@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-one-page-selector-shots retire-after=never
 // UX-one-page-selector-left: one page selector (the left pill) on Video, Music, Library, Browser; Home keeps its tab row.
 // Shots planning/app/shots/ops-<page>-<theme>-<size>.png at 1366x768 and 1440x900, mirage + light. Needs `npm run build`.
 // Run: node planning/app/checks/ux-one-page-selector-shots.mjs   (isolated data under %TEMP% via lib/fresh.mjs)

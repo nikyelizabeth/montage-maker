@@ -1,3 +1,4 @@
+// check: oneoff owner=c8-run retire-after=never
 // DAW-C8 in-app check: add an EQ insert to a mixer channel, bypass it, screenshot the insert strip at 1280x720.
 // Run after `npm run build`:  node planning/app/checks/c8-run.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

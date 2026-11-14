@@ -197,3 +197,35 @@ export async function chooseLibraryDir(): Promise<void> {
   const dir = await window.api.library.chooseDir()
   if (dir) await refreshLibrary()
 }
+
+/** SEC: whether Library / projects / app data sit inside OneDrive / Dropbox / Google Drive / iCloud. */
+export type CloudSyncCheckResult = {
+  findings: { role: string; path: string; summary: string }[]
+  warning: string | null
+  moveLibraryHint: string
+}
+
+/** Read-only Windows drive-encryption state (BitLocker / device encryption); anything unreadable is 'unknown'. */
+export async function readDiskEncryption(): Promise<'encrypted' | 'not-encrypted' | 'unknown'> {
+  try {
+    return (await window.api.security.diskEncryption()).state
+  } catch {
+    return 'unknown'
+  }
+}
+
+export async function openDiskEncryptionSettings(): Promise<void> {
+  try {
+    await window.api.security.openDiskEncryptionSettings()
+  } catch {
+    /* nothing to do: the app never changes the setting itself */
+  }
+}
+
+export async function checkLibraryCloudSync(): Promise<CloudSyncCheckResult | null> {
+  try {
+    return await window.api.library.cloudSyncCheck()
+  } catch {
+    return null
+  }
+}

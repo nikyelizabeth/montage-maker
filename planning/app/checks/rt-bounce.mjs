@@ -1,3 +1,4 @@
+// check: oneoff owner=rt-bounce retire-after=never
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
 import { mkdtempSync, existsSync, readFileSync } from 'node:fs'
 import os from 'node:os'

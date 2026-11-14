@@ -1,3 +1,4 @@
+// check: oneoff owner=ui10-run retire-after=never
 // UI-10 in-app checks: empty states (Library none/empty, Jobs, Timeline) and the Jobs toolbar at 1280.
 //   node planning/app/checks/ui10-run.mjs   (after npm run build)
 import path from 'node:path'

@@ -151,7 +151,7 @@ export function openPlayerWindow(raw: unknown): boolean {
     backgroundColor: windowBackground(),
     title: `Player · ${BRAND}`,
     autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false, autoplayPolicy: 'no-user-gesture-required' }
+    webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required' }
   })
   win = w
   if (plan.maximize) w.maximize()

@@ -62,6 +62,10 @@ struct LaunchRequest {
     // deny-write/deny-delete, hashed through that handle and kept locked until the process exists; any mismatch or
     // malformed value refuses the launch (closes swap-after-approval). Empty = not checked (test-only callers).
     std::wstring expectedSha256;
+    // NATIVE-scanner-suppress-plugin-dialogs: non-empty = the child starts on this (caller-created, never-shown) desktop of
+    // the current window station via STARTUPINFO.lpDesktop, so any window or message box it raises is not on the user's
+    // screen. The caller owns the desktop (and its DACL) and closes it after the child exits. Empty = inherit (default).
+    std::wstring desktopName;
     // RH-2c (threat model 5.1): a network-allowed launch (internetClient) tries to add dynamic WFP filters that block
     // loopback for the container. Adding WFP filters needs an administrator token, so unelevated it fails and the plugin
     // starts anyway with Launched.loopbackBlocked = false. true = fail closed instead (launch refused when not blocked).
@@ -363,6 +367,8 @@ inline bool launch(const LaunchRequest& r, Launched& out, std::wstring& err) {
     STARTUPINFOEXW si{};
     si.StartupInfo.cb = sizeof si;
     si.lpAttributeList = attrs;
+    std::wstring desktopPath = r.desktopName.empty() ? std::wstring() : L"WinSta0\\" + r.desktopName;
+    if (!desktopPath.empty()) si.StartupInfo.lpDesktop = desktopPath.data();
     PROCESS_INFORMATION pi{};
     std::wstring cmd = r.commandLine;
     // Working directory = the exe's own (container-readable) folder; an inherited cwd under the user profile is

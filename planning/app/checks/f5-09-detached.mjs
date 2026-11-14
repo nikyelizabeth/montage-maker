@@ -1,3 +1,4 @@
+// check: oneoff owner=f5-09-detached retire-after=never
 // F5b: in the detached Timeline window, a layer's opacity from its row menu reaches the editor as one undo step; the group folds there too.
 import { writeFileSync } from 'node:fs'
 const t = await (await fetch('http://127.0.0.1:9333/json')).json()

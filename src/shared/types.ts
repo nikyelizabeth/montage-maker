@@ -21,6 +21,7 @@ import type { WorkspaceMode } from './workspaceMode'
 import type { InspectorPrefs } from './inspector'
 import type { KeymapState } from './keymap'
 import { J2K_EXTS } from './jpeg2000'
+import type { GameAudioProject, GameMetadata } from './gameMetadata'
 
 export type MediaKind = 'image' | 'gif' | 'video'
 
@@ -259,6 +260,8 @@ export interface MediaItem {
   assetId?: string
   /** HDR transfer of a video, filled by scanning; only for the badge and notes (planning reads the file's colour at export). */
   hdr?: 'pq' | 'hlg'
+  /** Optional game-audio metadata (see `gameMetadata.ts`). Absent unless used. */
+  game?: GameMetadata
 }
 
 export interface AudioTrack {
@@ -281,6 +284,8 @@ export interface AudioTrack {
   eq?: Eq | null
   /** Narration is listed apart in the mixer; it plays on the music track like any other. */
   role?: 'narration'
+  /** Optional game-audio metadata (see `gameMetadata.ts`). Absent unless used. */
+  game?: GameMetadata
 }
 
 export interface RenderSettings {
@@ -306,7 +311,10 @@ export interface RenderSettings {
   filterMode: FilterMode
   alternateFilters: FilterName[]
   resolution: Resolution
+  /** Legacy float rate; stays authoritative for existing code and older builds. */
   fps: number
+  /** Exact rational form of `fps` (e.g. 30000/1001 for 29.97), derived on load; never edited alone. */
+  fpsRational?: { num: number; den: number }
   fitMode: FitMode
   /** Bars around fitted pictures: the background colour, or a blurred copy of the picture. */
   letterbox?: Letterbox
@@ -345,6 +353,17 @@ export interface SecurityOptions {
   autoUnlockPin?: boolean
   /** When on, digit keys are crypto-shuffled each time a PIN keypad is shown. Missing = off (owner default). */
   shuffleKeypad?: boolean
+  /**
+   * Clear clipboard text copied from protected projects/media after this many seconds (default 60; 0 = only on lock).
+   * Missing = 60.
+   */
+  protectedClipboardClearSeconds?: number
+  /** When true, refuse copying anything out of protected projects/media. Missing = false. */
+  blockProtectedCopy?: boolean
+  /** Hide the lock screen and the Security settings from screenshots/screen sharing (Windows content protection). Missing = on. */
+  hideFromCapture?: boolean
+  /** Also hide windows from capture while a protected area is unlocked. Missing = off. */
+  hideProtectedFromCapture?: boolean
 }
 
 export type UnlockMethod = 'primary' | 'master' | 'recovery' | 'questions'
@@ -745,6 +764,11 @@ export interface Project {
   fonts?: ImportedFont[]
   /** Free-text planning/production notes (`shared/montage/notes.ts`). Absent when empty; never exported into the video. */
   notes?: string
+  /**
+   * Optional game-audio project block (export-profile selection + defaults). Absent unless used;
+   * see `gameMetadata.ts`. Older builds ignore it; this build stamps `requires: game-metadata` when present.
+   */
+  gameAudio?: GameAudioProject
 }
 
 /** Text blocks for the export's hidden text window to draw into PNGs. */

@@ -1,3 +1,4 @@
+// check: oneoff owner=arch-b2-song-bar retire-after=never
 // FIX-ARCH-B2 (UIREVIEW-ARCH-B2 #1/#2): the Music Video studio bar with a SONG loaded (fixture:demo --kind combined has a
 // tempo map, so the centre slot also shows BAR|BEAT|TICK and the « 1x » rate buttons). Asserts at 1024x768 / 1366x768 /
 // 1440x900 / 1920x1080 in mirage, light and hc: one full "Export video", AI or More visible, no clipped bar item, no bar

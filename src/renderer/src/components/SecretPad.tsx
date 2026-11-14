@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { LockMode, SecurityState } from '../../../shared/types'
 import { Button } from '../ui'
+import { DigitEntry, takeFieldBytes } from './secretEntry'
 import {
   PIN_MAX,
   PIN_MIN,
-  cleanPin,
   digitOrderForPad,
   keypadKeys,
   pinDotCount,
@@ -82,15 +82,22 @@ export function SecretPad({
   mode: LockMode
   /** PIN length + auto-unlock setting (else PadSecurityContext, else read from main once). */
   security?: PadSecurity
-  /** One call per try (a wrong PIN is one failed attempt in the app's own counter). */
-  submit: (secret: string) => Promise<SecretReply>
+  /**
+   * One call per try (a wrong PIN is one failed attempt in the app's own counter). The secret is raw UTF-8 bytes the
+   * callee owns: it is a fresh copy, and the IPC layer zeroes it once the call settles.
+   */
+  submit: (secret: Uint8Array) => Promise<SecretReply>
   /** Element id of the field (unique per screen). */
   idBase?: string
   unlockLabel?: string
   /** Shown under the message line (for example the tries-left warning). */
   children?: React.ReactNode
 }): React.JSX.Element {
-  const [value, setValue] = useState('')
+  // The PIN lives in a byte buffer (no string); `count` only drives the dots and auto-submit. A password stays in its
+  // (uncontrolled) field until submit, when it is read once into bytes and the field is cleared.
+  const entry = useRef<DigitEntry>(null as unknown as DigitEntry)
+  if (!entry.current) entry.current = new DigitEntry(PIN_MAX)
+  const [count, setCount] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [retryIn, setRetryIn] = useCountdown()
   const [shake, setShake] = useState(false)
@@ -126,17 +133,27 @@ export function SecretPad({
   // unlock again) just because a parent re-rendered with a new function (senior review).
   const submitRef = useRef(submit)
   submitRef.current = submit
-  /** The full-length entry already auto-submitted; cleared as soon as the entry is shorter again. */
-  const autoSent = useRef<string | null>(null)
+  /** The full-length entry already auto-submitted (its length); cleared as soon as the entry is shorter again. */
+  const autoSent = useRef<number | null>(null)
+  // Never leave typed digits behind when the pad goes away.
+  useEffect(() => {
+    const e = entry.current
+    return () => e.clear()
+  }, [])
 
   const send = useCallback(
-    async (secret: string) => {
-      if (busy.current || retryIn > 0 || !secret) return
+    async (secret: Uint8Array) => {
+      if (busy.current || retryIn > 0 || !secret.length) {
+        secret.fill(0)
+        return
+      }
       busy.current = true
       const res = await submitRef.current(secret)
       busy.current = false
+      secret.fill(0)
+      entry.current.clear()
+      setCount(0)
       if (res.ok || res.lockedOut) return
-      setValue('')
       setShake(true)
       window.setTimeout(() => setShake(false), 400)
       if (res.retryIn) setRetryIn(res.retryIn)
@@ -147,31 +164,39 @@ export function SecretPad({
   )
 
   const trySubmit = (): void => {
-    if (!value) setError(`Type your ${mode === 'pin' ? 'PIN' : 'password'} first.`)
-    else if (mode === 'pin' && value.length < PIN_MIN) setError('A PIN has 4 to 8 digits.')
-    else void send(value)
+    if (mode === 'pin') {
+      const n = entry.current.length
+      if (!n) setError('Type your PIN first.')
+      else if (n < PIN_MIN) setError('A PIN has 4 to 8 digits.')
+      else void send(entry.current.take())
+      return
+    }
+    const field = inputRef.current
+    if (!field?.value) setError('Type your password first.')
+    else void send(takeFieldBytes(field))
   }
   // Auto-enter once the known PIN length is reached and the setting is on (pinEntry.ts). It is the same single unlock call as
   // ✓ / Enter (one counted attempt when wrong), made at most once per full-length entry.
   useEffect(() => {
-    if (value.length < (pinLength ?? PIN_MAX + 1)) autoSent.current = null
-    if (mode !== 'pin' || retryIn > 0 || !shouldAutoSubmit(value.length, pinLength, autoOn) || autoSent.current === value) return
-    autoSent.current = value
-    void send(value)
-  }, [mode, value, retryIn, send, pinLength, autoOn])
-  // The keypad edits the same field the form submits: there is no second verification path.
+    if (count < (pinLength ?? PIN_MAX + 1)) autoSent.current = null
+    if (mode !== 'pin' || retryIn > 0 || !shouldAutoSubmit(count, pinLength, autoOn) || autoSent.current === count) return
+    autoSent.current = count
+    void send(entry.current.take())
+  }, [mode, count, retryIn, send, pinLength, autoOn])
+  // The keypad and the typed digits fill the same buffer the form submits: there is no second verification path.
   const pressKey = (k: string): void => {
     if (retryIn > 0) return
-    if (k === KEY_DELETE) setValue((v) => v.slice(0, -1))
+    if (k === KEY_DELETE) entry.current.pop()
     else if (k === KEY_ENTER) {
       trySubmit()
       return
-    } else setValue((v) => (v.length >= PIN_MAX ? v : v + k))
+    } else entry.current.push(k)
+    setCount(entry.current.length)
     setError(null)
     inputRef.current?.focus()
   }
   const isPin = mode === 'pin'
-  const dots = pinDotCount(value.length, pinLength)
+  const dots = pinDotCount(count, pinLength)
   const progressId = idBase === 'login-secret' ? 'login-pin-progress' : `${idBase}-progress`
   const message = (
     <div className={`lock-error ${isPin ? 'pin-message' : ''}`} role="alert">
@@ -200,26 +225,41 @@ export function SecretPad({
           autoFocus
           autoComplete="off"
           inputMode={isPin ? 'numeric' : undefined}
-          value={value}
           disabled={retryIn > 0}
           placeholder={isPin ? 'Enter your PIN' : 'Enter your password'}
           aria-label={isPin ? 'PIN' : 'Password'}
           aria-describedby={isPin ? progressId : undefined}
           title={retryIn > 0 ? `Wait ${retryIn}s before trying again` : undefined}
+          onKeyDown={(e) => {
+            // PIN digits go straight into the byte buffer; the hidden field itself never holds them.
+            if (!isPin || e.ctrlKey || e.metaKey || e.altKey) return
+            if (e.key === 'Backspace') {
+              e.preventDefault()
+              pressKey(KEY_DELETE)
+            } else if (e.key.length === 1 && e.key >= '0' && e.key <= '9') {
+              e.preventDefault()
+              pressKey(e.key)
+            } else if (e.key.length === 1) e.preventDefault()
+          }}
           onChange={(e) => {
-            setValue(isPin ? cleanPin(e.target.value) : e.target.value)
+            // Paste or an input method: take any digits into the buffer and empty the field again.
+            if (isPin) {
+              for (const ch of e.target.value) entry.current.push(ch)
+              e.target.value = ''
+              setCount(entry.current.length)
+            }
             setError(null)
           }}
         />
         {isPin && (
           <>
-            <div className="pin-dots" aria-hidden="true" data-count={value.length} onClick={() => inputRef.current?.focus()}>
+            <div className="pin-dots" aria-hidden="true" data-count={count} onClick={() => inputRef.current?.focus()}>
               {Array.from({ length: dots }, (_, i) => (
-                <span key={i} className={i < value.length ? 'filled' : ''} />
+                <span key={i} className={i < count ? 'filled' : ''} />
               ))}
             </div>
             <span id={progressId} className="sr-only" aria-live="polite">
-              {pinProgressText(value.length, pinLength)}
+              {pinProgressText(count, pinLength)}
             </span>
           </>
         )}

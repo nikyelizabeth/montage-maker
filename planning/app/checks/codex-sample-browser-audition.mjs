@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-sample-browser-audition retire-after=never
 // DAW-D13c4 cp1. Run with: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/codex-sample-browser-audition.mjs
 // Real app, Music Studio on, one plain Library audio sample (1 s tone). Picking the row shows its waveform; Play starts the audio element,
 // Stop (and unpicking) pauses it, so nothing keeps playing in the background.

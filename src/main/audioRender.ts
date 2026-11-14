@@ -11,10 +11,11 @@
  */
 import { open, rm, type FileHandle } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
-import { DITHER_SEED, RENDER_CHANNELS, aiffHeader, containerLabel, containerOf, swapPcm, validateRenderRequest, wavHeader, wavSizeProblem, type RenderBitDepth, type RenderRequest } from '../shared/audioRender'
+import { DITHER_SEED, RENDER_CHANNELS, aiffHeader, containerLabel, containerOf, renderOutput, swapPcm, validateRenderRequest, wavHeader, wavSizeProblem, type RenderBitDepth, type RenderRequest } from '../shared/audioRender'
+import { ExportConverter } from './exportResample'
 import { MAX_RENDER_PULL_FRAMES } from '../shared/audioProtocol'
 import type { JobStatus, JobSummary } from '../shared/jobs'
-import { ChunkedWriter } from './chunked'
+import { ChunkedWriter, type DomainKey } from './chunked'
 import { renameRetrying } from './atomic'
 import type { AudioService } from './audioService'
 import type { InstrumentScore } from '../shared/music/instrumentScore'
@@ -61,7 +62,7 @@ export async function plainSink(file: string): Promise<RenderSink> {
 }
 
 /** A protected destination: `domainKey`/`domain` are the area's key and 16-byte id (from the keyring); the file is MMENC2. */
-export async function encryptedSink(file: string, domainKey: Buffer, domain: Buffer): Promise<RenderSink> {
+export async function encryptedSink(file: string, domainKey: DomainKey, domain: Buffer): Promise<RenderSink> {
   const w = await ChunkedWriter.create(domainKey, domain, file)
   return { write: (d) => w.write(d), commit: () => w.finish(), abort: () => w.abort() }
 }
@@ -214,7 +215,9 @@ export class AudioRenderJobs {
     const v = validateRenderRequest(p.request)
     if (!v.ok) return v
     if (!Number.isInteger(p.lengthSamples) || p.lengthSamples < 1 || !Number.isInteger(p.startSample) || p.startSample < 0) return { ok: false, error: 'There is nothing to render.' }
-    const size = wavSizeProblem(p.lengthSamples, RENDER_CHANNELS, p.request.bitDepth)
+    const shape = renderOutput(p.request, p.sampleRate, p.lengthSamples)
+    if (shape.convert && p.realtime) return { ok: false, error: 'Real-time bounces are written at the project rate in stereo.' }
+    const size = wavSizeProblem(shape.frames, shape.channels, p.request.bitDepth)
     if (size) return { ok: false, error: size }
     if (this.jobs.some((j) => (j.status === 'queued' || j.status === 'running') && samePath(j.p.file, p.file))) return { ok: false, error: 'Another render is already writing that file.' }
     const job: RJob = { id: randomUUID(), p, status: 'queued', createdAt: Date.now(), done: 0, total: p.lengthSamples, abort: new AbortController(), ...(batch ? { batch } : {}) }
@@ -283,8 +286,14 @@ export class AudioRenderJobs {
     aiff: boolean,
     bitDepth: number,
     frameBytes: number,
+    conv?: ExportConverter,
   ): Promise<{ result: RenderResult; warnings?: string[] }> {
     let bytes = 0
+    // With a converter the engine sends float frames; the file gets the converted, quantised bytes (byte counts are the file's).
+    const put = async (pcm: Uint8Array): Promise<void> => {
+      if (pcm.length > 0) await sink.write(aiff ? swapPcm(pcm, bitDepth === 16 ? 2 : 3) : pcm)
+      bytes += pcm.length
+    }
     const prepareUntil = Date.now() + PLUGIN_PREPARE_MS
     for (;;) {
       if (signal.aborted) throw new Error('cancelled')
@@ -301,13 +310,14 @@ export class AudioRenderJobs {
       if (typeof frames !== 'number' || typeof data !== 'string') throw new Error('The audio engine answered with an unexpected render.')
       const buf = Buffer.from(data, 'base64')
       if (buf.length !== frames * frameBytes) throw new Error('The audio engine sent a damaged piece of audio.')
-      if (buf.length > 0) await sink.write(aiff ? swapPcm(buf, bitDepth === 16 ? 2 : 3) : buf)
-      bytes += buf.length
+      await put(conv ? conv.push(buf) : buf)
       job.done += frames
       this.changed()
       if (r.result['done'] === true) {
         if (job.done !== job.total) throw new Error('The render ended early.')
-        const peak = Number(r.result['peak'])
+        if (conv) await put(conv.finish())
+        // Converted renders report the peak of what was quantised (resampling can raise inter-sample peaks above the mix's).
+        const peak = conv ? conv.peak : Number(r.result['peak'])
         const result: RenderResult = { frames: job.done, floatHash: String(r.result['floatHash']), peak, bytes }
         const warnings = peak > 1 && bitDepth !== 32 ? ['The mix is louder than full scale; the loudest parts were clipped. Lower the master or track levels.'] : undefined
         return { result, warnings }
@@ -333,29 +343,39 @@ export class AudioRenderJobs {
       if (signal.aborted) throw new Error('cancelled')
       instruments = { ...instruments, tracks: wired.tracks }
     }
+    // Another file rate or mono: the engine renders exact float and the app converts, so dither stays the last step (R12b).
+    const shape = renderOutput(job.p.request, job.p.sampleRate, job.total)
+    const engineDepth = shape.convert ? 32 : job.p.request.bitDepth
     const start = await this.service.request({
       type: 'renderOffline',
       sampleRate: job.p.sampleRate,
       startSample: job.p.startSample,
       lengthSamples: job.p.lengthSamples,
       format: 'wav',
-      bitDepth: job.p.request.bitDepth,
-      dither: job.p.request.dither,
+      bitDepth: engineDepth,
+      dither: shape.convert ? 'none' : job.p.request.dither,
       seed: DITHER_SEED,
       ...(instruments ? { instruments } : {})
     })
     if (!start.ok) throw new Error(start.error === 'timeout' || start.error === 'engine stopped' ? ENGINE_STOPPED : pluginRenderError(start.error, job.p.describeSlot))
     hold.sessionOpen = true
     const bypassed = bypassedPluginWarnings(start.result['bypassedPlugins'], job.p.describeSlot)
-    const channels = start.result['channels']
-    const bitDepth = start.result['bitDepth']
+    const engineChannels = start.result['channels']
     const total = start.result['totalFrames']
-    if (typeof channels !== 'number' || !Number.isInteger(channels) || channels < 1 || channels > 8 || bitDepth !== job.p.request.bitDepth || total !== job.total) throw new Error('The audio engine answered with an unexpected render.')
+    if (typeof engineChannels !== 'number' || !Number.isInteger(engineChannels) || engineChannels < 1 || engineChannels > 8 || start.result['bitDepth'] !== engineDepth || total !== job.total) throw new Error('The audio engine answered with an unexpected render.')
+    const bitDepth = job.p.request.bitDepth
+    const conv = shape.convert
+      ? new ExportConverter({ inChannels: engineChannels, mono: job.p.request.channels === 'mono', fromRate: job.p.sampleRate, toRate: shape.rate, bitDepth, tpdf: job.p.request.dither === 'tpdf', seed: DITHER_SEED })
+      : undefined
+    const channels = conv ? conv.outChannels : engineChannels
+    const frames = shape.convert ? shape.frames : total
     hold.sink = await job.p.openSink()
     const aiff = containerOf(job.p.request) === 'aiff'
-    await hold.sink.write(aiff ? aiffHeader(channels, job.p.sampleRate, bitDepth as 16 | 24, total, job.p.request.title) : wavHeader(channels, job.p.sampleRate, bitDepth as RenderBitDepth, total))
-    const frameBytes = channels * (job.p.request.bitDepth / 8)
-    const { result, warnings } = await this.pullOfflinePcm(job, signal, hold.sink, aiff, bitDepth as number, frameBytes)
+    await hold.sink.write(aiff ? aiffHeader(channels, shape.rate, bitDepth as 16 | 24, frames, job.p.request.title) : wavHeader(channels, shape.rate, bitDepth, frames))
+    const frameBytes = engineChannels * (engineDepth / 8)
+    const { result, warnings } = await this.pullOfflinePcm(job, signal, hold.sink, aiff, bitDepth, frameBytes, conv)
+    if (conv && result.bytes !== frames * channels * (bitDepth / 8)) throw new Error('The converted render has the wrong length.')
+    if (conv) result.frames = frames
     hold.sessionOpen = false
     job.result = result
     const all = [...bypassed, ...(warnings ?? [])]
@@ -381,7 +401,8 @@ export class AudioRenderJobs {
     const signal = job.abort.signal
     try {
       if (!(await this.service.ensureStarted())) throw new Error('The audio engine is not available.')
-      const space = await job.p.spaceProblem?.(job.total * RENDER_CHANNELS * (job.p.request.bitDepth / 8))
+      const shape = renderOutput(job.p.request, job.p.sampleRate, job.total)
+      const space = await job.p.spaceProblem?.(shape.frames * shape.channels * (job.p.request.bitDepth / 8))
       if (space) throw new Error(space)
       const prep = await job.p.prepare()
       if (signal.aborted) throw new Error('cancelled')

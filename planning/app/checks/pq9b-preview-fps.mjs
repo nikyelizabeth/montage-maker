@@ -1,3 +1,4 @@
+// check: oneoff owner=pq9b-preview-fps retire-after=never
 // PQ-9b item 1 (preview fps): plays a fixture project in the Preview and counts the distinct, exact frames drawn per second.
 // No app code changed: the engine's render() is wrapped from the page (check-only), so the numbers are what the loop really draws.
 //   powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/pq9b-preview-fps.mjs

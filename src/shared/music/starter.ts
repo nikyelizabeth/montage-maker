@@ -33,6 +33,7 @@ const template = (id: string, status: TemplateStatus, tracks: number): MusicTemp
 /** Data-driven list. `planned` entries are never shown (no inert choices); they arrive with their own release. */
 export const MUSIC_TEMPLATES: readonly MusicTemplate[] = [
   template('songwriter', 'available', 4),
+  template('vocal', 'available', 3),
   template('empty', 'available', 0),
   template('genre-electronic', 'planned', 0),
   template('genre-band', 'planned', 0)
@@ -88,6 +89,20 @@ export function starterMusicSection(options: StarterOptions = {}): MusicSection 
     master: { gainDb: 0 },
     markers: [],
     lengthBars: STARTER_DEFAULTS.bars
+  }
+  if (o.template === 'vocal') {
+    // DAW-E10 recording-artist template: data only (no audio). Lead vocal and Harmony vocal each get an empty take lane;
+    // a track's comp plays on that same track (FIX-DAW-E10 M2: no separate "comp" track). Backing track has no take lane.
+    // Pitch correction is a clip setting (Inspector > Pitch correction), so the template needs no insert slot for it.
+    section.tracks = [
+      { id: 'trk-1', type: 'audio', name: 'Lead vocal', gainDb: 0, pan: 0, mute: false, solo: false, clips: [] },
+      { id: 'trk-2', type: 'audio', name: 'Harmony vocal', gainDb: 0, pan: 0, mute: false, solo: false, clips: [] },
+      { id: 'trk-3', type: 'audio', name: 'Backing track', gainDb: 0, pan: 0, mute: false, solo: false, clips: [] }
+    ]
+    section.takeLanes = [
+      { id: 'lane-lead-vocal', trackId: 'trk-1', takeIds: [] },
+      { id: 'lane-harmony-vocal', trackId: 'trk-2', takeIds: [] }
+    ]
   }
   if (readMusic(section).status !== 'ok') throw new Error('starter section failed validation')
   return section

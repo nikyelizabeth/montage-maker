@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-music-toolbar retire-after=never
 // UX-video-efficiency-c cp3: Music Studio status-bar toolbar (shared Toolbar) at 1280x800, one screenshot.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-music-toolbar.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

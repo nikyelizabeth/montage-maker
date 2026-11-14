@@ -1,3 +1,4 @@
+// check: oneoff owner=claude-midi-recovery retire-after=never
 // DAW-D3b cp2: a finished-but-unplaced MIDI take (after restart) is offered on open and placed once as one edit.
 // Uses a saved project (stable path-hash identity), an unprotected profile and isolated data under %TEMP%.
 import fs from 'node:fs'

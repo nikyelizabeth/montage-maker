@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-sample-browser-drag retire-after=never
 // DAW-D13c cp4. Run with: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/codex-sample-browser-drag.mjs
 // Real app, Music Studio on, Library with one audio sample (deterministic 1 s sine WAV). The sample browser lists it. Dragging its row
 // onto the sampler adds one zone; Ctrl+Z removes it, Ctrl+Y adds it again, and the project saved and reopened keeps the zone.

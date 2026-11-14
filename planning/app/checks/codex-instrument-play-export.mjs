@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-instrument-play-export retire-after=never
 // DAW-D8c 7d-iv. Run with: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/codex-instrument-play-export.mjs
 // Real app, Music Studio on: a project with an instrument track and MIDI notes is opened, shown (screenshots for the help page),
 // exported with Mix as WAV through the in-service instrument path (not refused), and played once with Play/Stop.

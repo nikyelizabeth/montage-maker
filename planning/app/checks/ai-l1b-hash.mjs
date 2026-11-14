@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-l1b-hash retire-after=never
 // AI-L1b diagnostic: hash the GGUF with plain fetch (no app code) to tell network corruption from a downloader bug.
 import { createHash } from 'node:crypto'
 const url = 'https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf'

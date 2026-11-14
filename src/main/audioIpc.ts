@@ -2,11 +2,13 @@
  * IPC for Audio Device Setup (task DAW-B2). Editor window only (default delivery); refused unless the `musicStudio` flag or the
  * test hooks are on, so a video-only install never starts the audio service or lists a device. Replies are `{ ok, ... }`.
  */
-import { app } from 'electron'
+import { app, BrowserWindow, dialog, type IpcMainInvokeEvent } from 'electron'
+import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
 import { sanitizeLoudness } from '../shared/audioProtocol'
 import { findMeasured } from '../shared/audioRoundTrip'
+import { normalizeRoundTripInput } from '../shared/roundTripInput'
 import { parseMidiInputState, parseMidiOutputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
 import { SCREEN_KEYBOARD_DEVICE_ID, ScreenNoteLimiter, screenNoteToMessages } from '../shared/screenNote'
 import { FLAGS } from '../shared/startup'
@@ -18,14 +20,18 @@ import { DeviceController } from './audioDevices'
 import { RecordingBufferSwitcher, TakeXruns } from './audioRecordingBuffer'
 import { loadRecordingPreset, saveRecordingPreset, type PresetStore } from './audioRecordingPreset'
 import { RecordingSession } from './audioRecording'
+import { MonitorClient } from './audio/monitorClient'
+import { pathTracksFromRecording, registerMonitorClient, registerMonitorControl, setMonitorPathTracks } from './audio/monitorBridge'
+import { MonitorControl, cleanMonitorPatch, defaultMonitorState } from './audio/monitorControl'
 import { TunerTap } from './audioTuner'
 import { audioServiceStatus, devServiceBinaryPath, getAudioService, nativeServiceOptions, serviceBinaryPath, type AudioService } from './audioService'
 import { broadcast } from './ipcGuard'
-import { readAppJson, writeAppJson } from './storage'
+import { readAppJson, userDir, writeAppJson } from './storage'
+import { registerInsertPresetIpc } from './insertPresets'
 import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../shared/srcQuality'
 import path from 'node:path'
 import { APP_DOMAIN, keyring } from './keyring'
-import { getDataKey, isEncrypted } from './security'
+import { getDataKey, inDecoy, isEncrypted } from './security'
 import { RecordingStore, type Protection } from './recordingStore'
 import { registerProtectedAudioOutput } from './audioProtectionMigration'
 import { protectedAudioPaths } from './protectedAudioStore'
@@ -176,6 +182,8 @@ async function syncRecordingBuffer(): Promise<{ bufferNotice?: string }> {
 let debugNullRate: number | null = null
 let recFor: AudioService | null = null
 let rec: RecordingSession | null = null
+/** MX-2i cp3a: monitor section / cues / talkback; the settings carry over to a replaced service. */
+let monCtl: MonitorControl | null = null
 let recordingOperations = 0
 const recordingOperationWaiters = new Set<() => void>()
 let changingProtection = false
@@ -220,8 +228,13 @@ function recording(): { r: RecordingSession } | { error: string } {
   if ('error' in k) return k
   if (k.svc !== recFor || !rec) {
     recFor = k.svc
-    rec = new RecordingSession(k.svc, {
+    const mon = new MonitorClient(k.svc)
+    registerMonitorClient(mon) // MX-2e: PDC notices from the playback session reach it
+    monCtl = new MonitorControl(k.svc, monCtl ? { ...monCtl.state, talkbackOn: false } : undefined)
+    registerMonitorControl(monCtl)
+    rec =new RecordingSession(k.svc, {
       available: enabled,
+      onSetup: (tracks, setup) => mon.syncRecording(tracks, setup),
       capture: {
         store: recordingStore(),
         mediaDir: path.join(app.getPath('userData'), 'recordings', 'media'),
@@ -293,11 +306,11 @@ export const selectedMidiInputs = (): readonly string[] => selectedInputs
 /** The protection the open project/profile implies for newly written private data (recordings, MIDI take journals). */
 export function currentRecordingProtection(): Protection {
   const domain = recordingProjectDomain
-  return domain ? { protected: true, domain, key: () => keyring.keyFor(domain, 'project') }
+  return domain ? { protected: true, domain, key: () => keyring.handleFor(domain, 'project') }
     : isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKey() } : { protected: false }
 }
 function recordingStore(): RecordingStore {
-  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), currentRecordingProtection, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.keyFor(domain, 'project'), registerProtectedAudioOutput, (domain, id) => {
+  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), currentRecordingProtection, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.handleFor(domain, 'project'), registerProtectedAudioOutput, (domain, id) => {
     const ref = `mmaudio:${domain}:${id}`
     const p = protectedAudioPaths(ref)
     return { ref, file: p.file, metadata: p.metadata }
@@ -352,8 +365,10 @@ function registerRecordingIpc(handle: Handle): void {
       return { ok: false, error: (err as Error).message }
     }
   })
-  handle('audio:rec:configure', wrap(async (r, tracks) => {
+  handle('audio:rec:configure', wrap(async (r, tracks, graphTracks) => {
     const res = await r.configure(tracks)
+    // MX-2f cp0: which graph track each recording track feeds, so monitor sources follow that track's PDC latency.
+    if (res.ok) setMonitorPathTracks(pathTracksFromRecording(graphTracks, r.state.tracks.length))
     return res.ok ? { ...res, ...(await syncRecordingBuffer()) } : res
   }))
   handle('audio:rec:track', wrap(async (r, track, change) => {
@@ -361,6 +376,21 @@ function registerRecordingIpc(handle: Handle): void {
     const res = await r.setTrack(track, { armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined })
     return res.ok ? { ...res, ...(await syncRecordingBuffer()) } : res
   }))
+  // MX-2i cp3a: monitor section, cue mixes, talkback, feedback guard. `get` never starts the service.
+  handle('audio:monitor:get', () => ({ ok: true, state: monCtl?.state ?? defaultMonitorState() }))
+  handle('audio:monitor:set', wrap(async (_r, raw) => {
+    const p = cleanMonitorPatch(raw)
+    if (!p || !monCtl) return { ok: false, error: 'Bad monitor settings.' }
+    await monCtl.update(p)
+    return { ok: true, state: monCtl.state, status: await monCtl.status() }
+  }))
+  handle('audio:monitor:talkback', wrap(async (_r, action) => {
+    if ((action !== 'press' && action !== 'release') || !monCtl) return { ok: false, error: 'Bad talkback action.' }
+    const status = await monCtl.talkback(action)
+    return { ok: true, state: monCtl.state, status }
+  }))
+  handle('audio:monitor:status', wrap(async () => (monCtl ? { ok: true, state: monCtl.state, status: await monCtl.status() } : { ok: false, error: 'Monitoring is not running.' })))
+  handle('audio:monitor:clearFeedback', wrap(async () => (monCtl ? { ok: true, state: monCtl.state, status: await monCtl.clearFeedback() } : { ok: false, error: 'Monitoring is not running.' })))
   handle('audio:rec:start', wrap(async (r, raw) => {
     // Set before any await: a queued buffer switch re-checks this right before it reopens the device, and one already reopening is waited for.
     const sw = ctl ? bufferSwitcher(ctl) : null
@@ -566,10 +596,10 @@ export function registerAudioIpc(handle: Handle): void {
     return c.controlPanel()
   }))
   // DAW-ASIO2c §5: "Measure round trip…" and the stored results (the renderer shows Measured / Reported / not measured).
-  handle('audio:measureRoundTrip', wrap(async (c) => {
+  handle('audio:measureRoundTrip', wrap(async (c, inputChannel) => {
     if (rec?.hasOpenTake) return { ok: false, error: 'Stop recording before measuring the round trip.' }
     await switcher?.whenIdle()
-    return c.measureRoundTrip()
+    return c.measureRoundTrip(undefined, normalizeRoundTripInput(inputChannel))
   }))
   // DAW-ASIO2d: the stored measurement for the OPEN backend + driver + buffer + rate (null when none or no device is open).
   // Read only: nothing is opened, measured or written. The Record panel hands it to latencyIndicator for take compensation.
@@ -670,6 +700,28 @@ export function registerAudioIpc(handle: Handle): void {
     liveSrcQuality = quality
     srcQualityLoaded = true
     return { ok: true, quality }
+  })
+  // User presets of the built-in effects (src/main/insertPresets.ts): this profile's folder + data key, like plugin presets.
+  const owner = (e: unknown): BrowserWindow | null => BrowserWindow.fromWebContents((e as IpcMainInvokeEvent).sender)
+  const presetFilters = [{ name: 'Effect preset', extensions: ['json'] }]
+  registerInsertPresetIpc(handle, {
+    enabled,
+    decoy: inDecoy,
+    dir: userDir,
+    crypto: { encrypted: isEncrypted, key: getDataKey },
+    newId: () => `u-${randomUUID()}`,
+    pickImport: async (e) => {
+      const win = owner(e)
+      const opts = { title: 'Import an effect preset', filters: presetFilters, properties: ['openFile' as const] }
+      const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+      return r.canceled ? null : (r.filePaths[0] ?? null)
+    },
+    pickExport: async (e, defaultPath) => {
+      const win = owner(e)
+      const opts = { title: 'Export the effect preset', defaultPath, filters: presetFilters }
+      const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+      return r.canceled ? null : (r.filePath ?? null)
+    }
   })
   handle(
     'audio:diagnostics',

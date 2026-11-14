@@ -1,3 +1,4 @@
+// check: oneoff owner=f4b-34-frames retire-after=never
 // F4b: decode the whole export (plays end to end) and save one frame from each GIF's part.
 import { spawnSync } from 'node:child_process'
 import os from 'node:os'

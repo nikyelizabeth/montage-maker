@@ -5,6 +5,16 @@ export type MusicViewMode = 'arrange' | 'mix' | 'edit'
 export const MUSIC_VIEW_MODES: MusicViewMode[] = ['arrange', 'mix', 'edit']
 export const MUSIC_VIEW_KEY = 'mm.music.viewMode'
 
+/**
+ * Visible tab labels. F10: the piano-roll / clip view is "Editor" (not "Edit") so it does not collide with the Edit menu.
+ * Pro Tools mapping: Edit window → Editor (primary) / Arrange (full workspace); Mix window → Mix.
+ */
+export const MUSIC_VIEW_LABELS: Record<MusicViewMode, string> = {
+  arrange: 'Arrange',
+  mix: 'Mix',
+  edit: 'Editor'
+}
+
 export type MusicPanels = { arrangement: boolean; lower: boolean; mixer: boolean }
 
 /** Arrange = everything (the default layout), Mix = the mixer alone, Edit = arrangement with the lower editor panel. */
@@ -16,6 +26,16 @@ export function panelsFor(mode: MusicViewMode): MusicPanels {
 
 export function parseViewMode(v: unknown): MusicViewMode {
   return v === 'mix' || v === 'edit' ? v : 'arrange'
+}
+
+/**
+ * Toggle between Editor and Mix (Pro Tools Ctrl+= class). From Mix → Editor; from Editor or Arrange → Mix.
+ * Same tracks; view state only.
+ */
+export function toggleEditMix(mode: MusicViewMode = getMusicViewMode()): MusicViewMode {
+  const next: MusicViewMode = mode === 'mix' ? 'edit' : 'mix'
+  setMusicViewMode(next)
+  return next
 }
 
 /** The current mode is shared by the studio bar (page tabs) and the workspace: a tiny store, persisted as view state only. */

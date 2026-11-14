@@ -41,6 +41,22 @@
         "ux.projectOpenMs": { "status": "measured", "value": 190, "direction": "max", "unit": "ms", "source": "planning/app/shots/ux-speed-accepted-baseline.json 2026-11-10; max of 185/184/190; Open menu action to distinct fixture media id in renderer, editor canvas, no dialog, plus two animation frames; one-photo video-only fixture" }
       }
     },
+    "video": {
+      "machine": "Intel(R) Core(TM) i9-10900K CPU @ 3.70GHz, 20 threads, 31.9 GB RAM, NVIDIA GeForce RTX 4080 (driver 32.0.16.1088), Windows 11 10.0.26300; built app, isolated data, Preview plays the 540p proxy",
+      "warnOnly": true,
+      "note": "PERF-video-playback-budget 2026-11-12. warnOnly: a miss prints WARN and never fails. Results come from planning/app/checks/video-budget.mjs (QUIET PC); pass its JSON(s) to `npm run bench:budgets -- <file> --profile video`. Budgets are PROPOSED (docs/benchmarks/video-budget.md); metric names are worst case across the six clips (1080p/4K x H.264/HEVC/AV1, 10 s, 30 fps).",
+      "metrics": {
+        "video.playback.droppedPerMinWorst": { "status": "measured", "value": 0, "direction": "zero", "unit": "frames/min", "source": "docs/benchmarks/video-budget.md, 1x playback of all six clips, hardware decode on" },
+        "video.scrub.p95MsWorst": { "status": "measured", "value": 50, "direction": "max", "unit": "ms", "source": "docs/benchmarks/video-budget.md, seek -> settled -> rAF, 60 seeded seeks per clip; measured worst 35.6" },
+        "video.scrubSwDecode.p95MsWorst": { "status": "measured", "value": 50, "direction": "max", "unit": "ms", "source": "docs/benchmarks/video-budget.md, hardware decode off; measured worst 51.3 (4K HEVC)" },
+        "video.shuttle.worstGapMsWorst": { "status": "measured", "value": 33, "direction": "max", "unit": "ms", "source": "docs/benchmarks/video-budget.md, 2x/4x forward and 1x/2x reverse; measured worst 10" },
+        "video.proxy.readyMsPer10sSourceWorst": { "status": "measured", "value": 5000, "direction": "max", "unit": "ms", "source": "docs/benchmarks/video-budget.md, proxy ready time for a 10 s clip (0.5x realtime); measured worst 10575 (4K AV1)" },
+        "video.export.xRealtimeMin1080": { "status": "measured", "value": 1.5, "direction": "min", "unit": "x realtime", "source": "docs/benchmarks/video-budget.md, 1080p10 s clip to mp4-h264/hevc/av1; measured worst 1.32 (1080p AV1 source to H.264)" },
+        "video.export.xRealtimeMin4k": { "status": "measured", "value": 1, "direction": "min", "unit": "x realtime", "source": "docs/benchmarks/video-budget.md, 4K 10 s clip to the same codec; measured worst 0.36 (AV1)" },
+        "video.open.openIpcMs2Hour": { "status": "measured", "value": 3000, "direction": "max", "unit": "ms", "source": "docs/benchmarks/video-budget.md, Open IPC for a 2-hour / 720-scene project; measured 61" },
+        "video.memory.electronWorkingSetMiB": { "status": "measured", "value": 1200, "direction": "max", "unit": "MiB", "source": "docs/benchmarks/video-budget.md, sum of electron.exe working sets after playback; measured worst 841" }
+      }
+    },
     "lowEnd": {
       "machine": "none yet",
       "metrics": {},

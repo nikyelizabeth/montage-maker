@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.jetflanger",
+  "name": "Jet flanger",
+  "type": "flanger",
+  "mix": 0.5,
+  "params": [0.12, 4, 1.5, 0.8, 0.6, 0, 0]
+}

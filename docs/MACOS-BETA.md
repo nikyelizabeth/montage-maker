@@ -22,7 +22,8 @@ Protected profiles, saved passwords and AI keys use the macOS Keychain through E
 
 ## Known limitations (honest list)
 - Beta: no Mac has built or run this yet; the first run is the CI job `macos` in `.github/workflows/release-platforms.yml` (disabled until the repository variable `MAC_CI_ENABLED` is `true`).
-- The self-built macOS FFmpeg has no build script yet (`vendor/ffmpeg-mac`); packaging fails until it exists.
+- The self-built macOS FFmpeg (`scripts/ffmpeg/mac-build.sh` -> `vendor/ffmpeg-mac`, native per arch, same pinned sources as Windows/Linux, `montage-mirage` version string, VideoToolbox/AudioToolbox on, NVIDIA/Windows hooks off) exists but has never been run on a Mac. Only the configure flags are unit-tested.
+- Corresponding source: the mac build uses the same pinned archives in `artifacts/ffmpeg/src` as the Windows and Linux builds, so the existing release corresponding-source archive (`npm run` source-archive step, attached to every release) covers it; `mac-build.sh` adds no sources of its own.
 - Keychain `safeStorage` check (3552) not yet run on macOS.
 - Unsigned, not notarized.
 

@@ -33,7 +33,7 @@ export const COUNTDOWN_MAX = 600
 const DEFAULT_DONE: DoneActions = { notify: true, sound: false, openFolder: false, openLibrary: false, then: 'nothing' }
 
 export function defaultBackground(): BackgroundSettings {
-  const each = <T>(v: () => T): Record<JobKind, T> => ({ render: v(), convert: v(), split: v(), extract: v() })
+  const each = <T,>(v: () => T): Record<JobKind, T> => ({ render: v(), convert: v(), split: v(), extract: v() })
   return {
     closeBehavior: 'ask',
     hiddenTypes: each(() => true),

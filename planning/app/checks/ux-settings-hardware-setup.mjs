@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-settings-hardware-setup retire-after=never
 // UX-settings-hardware-setup: SettingsV1 shell — nav, Audio & MIDI, hardware wizard, cameras.
 // Run after `npm run build`:
 //   powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-settings-hardware-setup.mjs

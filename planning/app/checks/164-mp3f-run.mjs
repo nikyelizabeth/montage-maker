@@ -1,3 +1,4 @@
+// check: oneoff owner=164-mp3f-run retire-after=1.6.4
 // MP-3f: comparison view. Run: node planning/app/checks/164-mp3f-run.mjs   (after npm run build)
 // Queue clip01, clip02, photo01: wipe and side by side, shared transport (pause/seek), divider keys, still vs video, exit.
 import { writeFileSync } from 'node:fs'

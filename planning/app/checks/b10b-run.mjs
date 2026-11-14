@@ -1,3 +1,4 @@
+// check: oneoff owner=b10b-run retire-after=never
 // DAW-B10b in-app checks. Run after `npm run build`:  node planning/app/checks/b10b-run.mjs
 //   Journey 1 (music): New Music Project -> add audio x2 -> play -> fader/pan -> Mix as WAV (twice, byte-identical) -> save -> reopen.
 //   Journey 2 (video only, flag override ON): app start + video project open + Music Studio never entered -> audio-service spawn counter stays 0.

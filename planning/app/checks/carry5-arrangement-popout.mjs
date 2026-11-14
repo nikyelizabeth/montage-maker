@@ -1,3 +1,4 @@
+// check: oneoff owner=carry5-arrangement-popout retire-after=never
 // DAW-CARRY-5b CP2: the Arrangement in its own window. Opens it from the Window menu, checks the waveform peaks path (allowed
 // for the arrangement window only), splits a clip there (one music intent), editor Undo reverts it, a non-music intent from the
 // window is refused, record arm and the file drop target are absent, Dock back restores the docked arrangement.

@@ -1,4 +1,6 @@
 /** Third-party software shipped inside Montage Maker (About / Updates). Keep in step with package.json `dependencies` (test/notices.test.ts checks). */
+import { resolveBuildProfile, type BuildProfileId } from './codecBackends'
+
 export interface Notice {
   /** npm package name, or a product name for things not installed through npm. */
   name: string
@@ -28,6 +30,35 @@ export const NOTICES: Notice[] = [
   { name: 'Share Tech Mono', use: 'Counters, timecode and meters font (bundled woff2 via @fontsource/share-tech-mono)', licence: 'SIL Open Font License 1.1', source: 'https://fonts.google.com/specimen/Share+Tech+Mono and https://openfontlicense.org' },
   { name: 'Courier Prime', use: 'Stage script font (bundled woff2 via @fontsource/courier-prime)', licence: 'SIL Open Font License 1.1', source: 'https://github.com/quoteunquoteapps/CourierPrime and https://openfontlicense.org' }
 ]
+
+/**
+ * Public-safe (release) builds ship the LGPL FFmpeg (owner decision 2026-11-13 02:15): no GPL parts, no x264/x265/LAME.
+ * The licence texts and NOTICE-FFmpeg.txt are installed next to ffmpeg.exe (resources/ffmpeg); About shows the LGPL text.
+ */
+const PUBLIC_SAFE_FFMPEG: Record<string, Notice> = {
+  FFmpeg: {
+    name: 'FFmpeg',
+    use: 'Self-built ffmpeg.exe and ffprobe.exe 6.1.1-montage-mirage (LGPL build, same tree), run as separate programs for encode/decode/probe/export; you may replace them with your own build of the same version',
+    licence: 'LGPL-3.0-or-later (built without --enable-gpl and --enable-nonfree, without x264, x265 and LAME). Full texts: LICENSE-LGPL-3.0.txt and LICENSE-GPL-3.0.txt in the ffmpeg folder of the installation, and below',
+    source: 'Corresponding source archive attached to each release (NOTICE-FFmpeg.txt in the ffmpeg folder lists the configure flags); written request to the support address in About for at least three years after publication'
+  },
+  'ffmpeg-static': {
+    name: 'ffmpeg-static',
+    use: 'npm fallback package for development runs only; not shipped in this build, which runs the self-built LGPL ffmpeg.exe',
+    licence: 'GPL-3.0-or-later (development fallback binary, not shipped)',
+    source: 'https://github.com/eugeneware/ffmpeg-static'
+  },
+  'ffprobe-static': {
+    name: 'ffprobe-static',
+    use: 'npm fallback package for development runs only; not shipped in this build, which runs the self-built LGPL ffprobe.exe',
+    licence: 'MIT wrapper (binaries not shipped)',
+    source: 'https://github.com/joshwnj/ffprobe-static'
+  }
+}
+
+/** The notices for this build profile (public-safe swaps the FFmpeg entries for the LGPL build). */
+export const noticesFor = (profile: BuildProfileId = resolveBuildProfile()): Notice[] =>
+  profile === 'public-safe' ? NOTICES.map((n) => PUBLIC_SAFE_FFMPEG[n.name] ?? n) : NOTICES
 
 /** The packages above are matched to package.json names by this map (grouped entries list both). */
 export const NOTICE_PACKAGES: Record<string, string> = {

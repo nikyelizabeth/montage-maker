@@ -1,3 +1,4 @@
+// check: oneoff owner=ui7d-measure retire-after=never
 // UI-7d: Inspector kinds + "no long scroll" measurement. After `npm run build`:  node planning/app/checks/ui7d-measure.mjs [WxH]
 // The window starts maximised and Electron has no Browser.setWindowBounds, so the viewport is set with Emulation.setDeviceMetricsOverride
 // on one persistent DevTools connection (the override ends when the connection closes).

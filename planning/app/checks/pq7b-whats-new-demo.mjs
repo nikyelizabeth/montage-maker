@@ -1,3 +1,4 @@
+// check: oneoff owner=pq7b-whats-new-demo retire-after=never
 // PQ-7b: Help > What's new opens the licence-clean music demo as an unsaved Music Studio copy.
 // Isolated MM_DATA under %TEMP%. Screenshots: planning/app/shots/pq7b-*.png.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/pq7b-whats-new-demo.mjs

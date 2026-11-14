@@ -5,7 +5,7 @@
  * paths, no names). Electron-free; one instance per music playback session, so a video-only project never creates one
  * and never starts the service. A session end (lock, project close) drops the instance with the session.
  */
-import { PDC_PROTOCOL, validPdcChangedEvent, validPdcReport, type PdcReport } from '../shared/audioProtocol'
+import { PDC_PROTOCOL, pdcOutputFigures, validPdcChangedEvent, validPdcReport, type PdcReport } from '../shared/audioProtocol'
 import type { AudioService } from './audioService'
 
 /** Mix view poll period (2 Hz at most). */
@@ -44,7 +44,7 @@ export class PdcPoller {
         if (!validPdcChangedEvent(e.data)) return
         const d = e.data
         this.lastKey = keyOf(d)
-        this.deps.emit({ totalSamples: d.totalSamples, limited: d.limited, replans: d.replans, tracks: d.tracks.map((t) => ({ track: t.track, latencySamples: t.latencySamples })), duringRecording: d.duringRecording, changed: true })
+        this.deps.emit(notice(d, d.duringRecording, true))
       } else if (e.name === 'pluginSlot') this.poke() // a slot started, crashed or restarted: its latency may differ
     })
     deps.service.addReadyListener((restarted) => {
@@ -67,7 +67,7 @@ export class PdcPoller {
         const k = keyOf(r)
         if (k !== this.lastKey) {
           this.lastKey = k
-          this.deps.emit({ totalSamples: r.totalSamples, limited: r.limited, replans: r.replans, tracks: r.tracks.map((t) => ({ track: t.track, latencySamples: t.latencySamples })), duringRecording: false, changed: false })
+          this.deps.emit(notice(r, false, false))
         }
       }
       if (this.again) { this.again = false; this.poke() }
@@ -97,4 +97,13 @@ export class PdcPoller {
   }
 }
 
-const keyOf = (r: PdcReport): string => `${r.totalSamples}|${r.limited}|${r.tracks.map((t) => `${t.track}:${t.latencySamples}`).join(',')}`
+/** Only the known fields travel on (no extra service keys); 3589aa fields filled in for older services. */
+const notice = (r: PdcReport, duringRecording: boolean, changed: boolean): PdcWireNotice => ({
+  totalSamples: r.totalSamples, ...pdcOutputFigures(r), limited: r.limited, replans: r.replans,
+  tracks: r.tracks.map((t) => ({ track: t.track, latencySamples: t.latencySamples })), duringRecording, changed,
+})
+
+const keyOf = (r: PdcReport): string => {
+  const f = pdcOutputFigures(r)
+  return `${r.totalSamples}|${f.masterSamples}|${f.outputSamples}|${r.limited}|${r.tracks.map((t) => `${t.track}:${t.latencySamples}`).join(',')}`
+}

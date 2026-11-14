@@ -1,3 +1,4 @@
+// check: oneoff owner=bx-20-popout retire-after=never
 // BX: the same dialog in the pop-out Browser window: pop out, open Extract & Convert, check it is in front/focused, Esc, then run one conversion.
 // Run: node planning/app/checks/bx-20-popout.mjs   (test instance with -Hooks, test server on 9355, Library created)
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -31,7 +32,7 @@ out.open = await pop.ev(`await window.api.browser.do('testMenu', { id: 'media:co
 const m = document.querySelector('.modal-backdrop .modal'); const rect = m?.getBoundingClientRect(); const top = rect ? document.elementFromPoint(rect.x + 30, rect.y + 30) : null;
 return { dialog: !!m, inFront: !!(top && m.contains(top)), focused: document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName, source: document.querySelector('[data-testid="media-dialog-source"]')?.textContent, hiddenMsg: !!document.querySelector('.browser-start') }`)
 mkdirSync('planning/app/shots', { recursive: true })
-await pop.send('Page.bringToFront')
+if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await pop.send('Page.bringToFront')
 await wait(300)
 const shot = await pop.send('Page.captureScreenshot', { format: 'png' })
 writeFileSync('planning/app/shots/bx-20-popout-dialog.png', Buffer.from(shot.result.result?.data ?? shot.result.data, 'base64'))

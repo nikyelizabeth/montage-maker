@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
-import { FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, applyPreset, insertProblem } from '../src/shared/audioInserts'
+import { FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, applyPreset, canonicalParams, insertProblem, minInsertParams, presetFileVersion } from '../src/shared/audioInserts'
 import { INSTRUMENT_PRESETS, builtinPreset } from '../src/shared/music/instrumentPresets'
 
 const ROOT = path.join(process.cwd(), 'assets', 'music', 'presets')
@@ -85,7 +85,7 @@ test('bank-index lists every polysynth, insert and kit file', () => {
   assert.equal(byKind('insert').length, index.devices.inserts.count)
   assert.equal(byKind('synth-kit-recipe').length, index.devices.kits.count)
   assert.equal(index.devices.polysynth.count, 26)
-  assert.equal(index.devices.inserts.count, 18)
+  assert.equal(index.devices.inserts.count, 43)
   assert.equal(index.devices.kits.count, 2)
   for (const f of index.files) {
     const abs = path.join(process.cwd(), f.path)
@@ -137,21 +137,24 @@ test('compiled INSTRUMENT_PRESETS match every factory polysynth JSON file (picke
 
 test('every insert preset loads, applies cleanly, and reopens with stable hash', () => {
   const files = listJson('inserts')
-  assert.equal(files.length, 18)
+  assert.equal(files.length, 49)
   const ids = new Set<string>()
   const reopenParts: string[] = []
   for (const file of files) {
     const raw = readFileSync(path.join(ROOT, 'inserts', file), 'utf8')
     const p = JSON.parse(raw) as InsertFile
     assert.equal(p.format, 'montage-insert-preset')
-    assert.equal(p.version, 1)
+    // G4 (e): version 1 while a 1.6.10 build can apply it, 2 for new types / appended params
+    assert.equal(p.version, presetFileVersion(p), `${p.id} preset version`)
     assert.equal(p.licence, 'own-synthesis')
     assert.match(p.id, /^factory\.[a-z0-9]+$/)
     assert.equal(ids.has(p.id), false, `duplicate ${p.id}`)
     ids.add(p.id)
     assert.ok((INSERT_TYPES as readonly string[]).includes(p.type), p.type)
     assert.ok(p.mix >= 0 && p.mix <= 1)
-    assert.equal(p.params.length, INSERT_PARAMS[p.type].length)
+    // canonical stored form: the 1.6.10 parameters, plus appended ones only up to the last non-default value
+    assert.ok(p.params.length >= minInsertParams(p.type) && p.params.length <= INSERT_PARAMS[p.type].length, `${p.id} parameter count`)
+    assert.deepEqual(canonicalParams(p.type, p.params), p.params, `${p.id} is stored canonically`)
     for (let i = 0; i < p.params.length; i++) {
       const spec = INSERT_PARAMS[p.type][i]!
       const n = p.params[i]!
@@ -159,6 +162,7 @@ test('every insert preset loads, applies cleanly, and reopens with stable hash',
     }
     assert.equal(insertProblem(applyPreset('t', { name: p.name, type: p.type, mix: p.mix, params: p.params })), null, p.name)
     const again = JSON.parse(JSON.stringify({ id: p.id, type: p.type, mix: p.mix, params: p.params }))
+    assert.deepEqual(applyPreset('t', again), applyPreset('t', p), `${p.id} reopens identical`)
     reopenParts.push(sha256(canonical(again)))
   }
   const bankHash = sha256(reopenParts.slice().sort().join('\n'))
@@ -168,7 +172,7 @@ test('every insert preset loads, applies cleanly, and reopens with stable hash',
 })
 
 test('FACTORY_PRESETS covers every bank insert id/name/params (strip parity)', () => {
-  assert.equal(FACTORY_PRESETS.length, 18)
+  assert.equal(FACTORY_PRESETS.length, 49)
   const names = new Set(FACTORY_PRESETS.map((p) => p.name))
   assert.equal(names.size, FACTORY_PRESETS.length, 'factory preset names unique')
   const byId = new Map(FACTORY_PRESETS.map((p) => [p.id, p]))

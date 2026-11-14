@@ -183,7 +183,7 @@ test('DAW-E6-2: a plugin latency change while playing re-plans PDC, the total ho
     return (r.ok ? r.result : {}) as PdcReport
   }
   const lat = (p: { tracks: PdcReport['tracks'] }, id: string): number => p.tracks.find((t) => t.track === id)?.latencySamples ?? -1
-  const until = async <T>(what: string, get: () => Promise<T> | T, pred: (v: T) => boolean): Promise<T> => {
+  const until = async <T,>(what: string, get: () => Promise<T> | T, pred: (v: T) => boolean): Promise<T> => {
     const end = Date.now() + 20000
     for (;;) {
       const v = await get()
@@ -230,6 +230,126 @@ test('DAW-E6-2: a plugin latency change while playing re-plans PDC, the total ho
     const rec = await until('pdcChanged while recording', () => changes, (c) => c.some((e) => e.duringRecording && e.totalSamples === 768))
     assert.ok(rec.length >= 2)
     assert.ok((await svc.request({ type: 'recStop' })).ok)
+  } finally {
+    await svc.stop()
+  }
+})
+
+// 3589aab cp2: a master-only chain change (setInsert on "@master") re-plans nothing (no track moves) but changes the whole
+// mix's output latency: the service announces it with pdcChanged (masterSamples/outputSamples 72 for a 48 kHz limiter, then 0).
+test('3589aab: adding and removing a master limiter sends pdcChanged with outputSamples 72 then 0', { skip, timeout: 60000 }, async () => {
+  const svc = new AudioService({ ...opts!, startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const changes: PdcChangedEvent[] = []
+  svc.addEventListener((e) => {
+    if (e.name !== 'pdcChanged') return
+    assert.ok(validPdcChangedEvent(e.data), `pdcChanged passes the validator: ${JSON.stringify(e.data)}`)
+    changes.push(e.data as PdcChangedEvent)
+  })
+  const until = async (what: string, pred: () => boolean): Promise<void> => {
+    const end = Date.now() + 20000
+    while (!pred()) {
+      if (Date.now() > end) throw new Error(`timed out waiting for ${what}: ${JSON.stringify(changes)}`)
+      await new Promise((r) => setTimeout(r, 25))
+    }
+  }
+  const limiter = { type: 'setInsert', track: '@master', pos: 0, kind: 5, bypass: false, mix: 1, params: [-3, 80, 0] }
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.ok((await svc.request({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })).ok)
+    assert.ok((await svc.request({ type: 'setGraph', graph: graph(['a']) })).ok)
+    await new Promise((r) => setTimeout(r, 300))
+    const quiet = changes.length
+    const r = await svc.request(limiter as never)
+    assert.ok(r.ok, JSON.stringify(r))
+    await until('outputSamples 72', () => changes.slice(quiet).some((e) => e.outputSamples === 72))
+    const on = changes.slice(quiet).find((e) => e.outputSamples === 72)!
+    assert.equal(on.masterSamples, 72, 'master limiter look-ahead')
+    assert.equal(on.totalSamples, 0, 'track PDC total keeps its meaning')
+    assert.equal(on.duringRecording, false)
+    const get = await svc.request({ type: 'getPdc' } as never)
+    assert.ok(get.ok && validPdcReport(get.result) && get.result['outputSamples'] === 72, JSON.stringify(get))
+    const mark = changes.length
+    assert.ok((await svc.request({ ...limiter, kind: 0, params: [] } as never)).ok)
+    await until('outputSamples 0', () => changes.slice(mark).some((e) => e.outputSamples === 0))
+    assert.equal(changes.slice(mark).find((e) => e.outputSamples === 0)!.masterSamples, 0)
+    // a graph swap carrying the master chain is announced the same way
+    const mark2 = changes.length
+    assert.ok((await svc.request({ type: 'setGraph', graph: { ...graph(['a']), masterInserts: [{ kind: 5, bypass: false, mix: 1, params: [-3, 80, 0] }] } })).ok)
+    await until('outputSamples 72 after a graph swap', () => changes.slice(mark2).some((e) => e.outputSamples === 72))
+  } finally {
+    await svc.stop()
+  }
+})
+
+// 3589aab cp3: a hosted plugin on the master (MirageStubLatency: a pure 512-sample delay that reports 512) is output latency:
+// live getPdc/pdcChanged report the slot's latency as masterSamples/outputSamples (track total stays 0), and the export drops
+// the lockstep plugin's 512 samples so a click at timeline sample 1000 is the export's sample 1000.
+test('3589aab: master plugin latency is reported as output latency and dropped by the export (impulse on the timeline sample)', { skip: skipLat, timeout: 90000 }, async () => {
+  const svc = new AudioService({ ...opts!, startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const changes: PdcChangedEvent[] = []
+  const slots: PluginSlotEvent[] = []
+  svc.addEventListener((e) => {
+    if (e.name === 'pdcChanged' && validPdcChangedEvent(e.data)) changes.push(e.data)
+    if (e.name === 'pluginSlot') { const v = validatePluginSlotEvent(e.data); if (v.ok) slots.push(v.value) }
+  })
+  const AT = 1000, LEN = 8192
+  const g: GraphDescription = { master: 1, tracks: [{ id: 'a', gain: 1, pan: 0, clips: [{ start: AT, length: 1, source: { kind: 'click', amp: 0.5 } }] }] }
+  const render = async (): Promise<{ left: Float32Array; last: Record<string, unknown> }> => {
+    const start = await svc.request({ type: 'renderOffline', sampleRate: 48000, startSample: 0, lengthSamples: LEN, format: 'wav', bitDepth: 32, dither: 'none', seed: 1 } as never)
+    assert.ok(start.ok, JSON.stringify(start))
+    const chunks: Buffer[] = []
+    let last: Record<string, unknown> = {}
+    for (;;) {
+      const r = await svc.request({ type: 'renderPull', frames: 4096 })
+      assert.ok(r.ok, JSON.stringify(r))
+      if (r.result['preparing'] === true) { await new Promise((res) => setTimeout(res, 20)); continue }
+      chunks.push(Buffer.from(String(r.result['data']), 'base64'))
+      if (r.result['done'] === true) { last = r.result; break }
+    }
+    const all = Buffer.concat(chunks)
+    const left = new Float32Array(LEN)
+    for (let i = 0; i < LEN; i++) left[i] = all.readFloatLE(i * 8)
+    return { left, last }
+  }
+  const firstHit = (x: Float32Array): number => x.findIndex((v) => Math.abs(v) > 1e-6)
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    assert.ok((await svc.request({ type: 'setGraph', graph: g })).ok)
+    const ref = await render()
+    assert.equal(firstHit(ref.left), AT, 'reference: the click on its timeline sample')
+    const st = fs.statSync(latBin('latency'))
+    const add = await svc.request({
+      type: 'pluginSlotAdd', track: '@master', slot: 0, path: latStub('latency'), uid: '-', trusted: true, container: '', memoryLimitMb: 1024,
+      protectedProfile: false, size: st.size, mtimeMs: Math.round(st.mtimeMs), bypass: false, mix: 1,
+    } as never)
+    assert.ok(add.ok, JSON.stringify(add))
+    const wet = await render()
+    assert.equal(wet.last['preRollSamples'], 512, 'the lockstep master plugin latency is part of the dropped pre-roll')
+    assert.equal(firstHit(wet.left), AT, 'the export\'s first impulse is on the timeline sample')
+    assert.ok(Math.abs(wet.left[AT]! - ref.left[AT]!) < 1e-6, `same impulse level (${wet.left[AT]} vs ${ref.left[AT]})`)
+
+    // live: the slot starts with a clock; its latency (handoff + 512) is the master's output latency, PDC total stays 0
+    assert.ok((await svc.request({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256 })).ok)
+    assert.ok((await svc.request({ type: 'transport', action: 'play' })).ok)
+    const end = Date.now() + 20000
+    let ready: PluginSlotEvent | undefined
+    let pdc: PdcReport | null = null
+    while (Date.now() < end) {
+      ready = slots.find((e) => e.track === '@master' && e.state === 'ready')
+      if (ready) {
+        const r = await svc.request({ type: 'getPdc' } as never)
+        if (r.ok && validPdcReport(r.result) && r.result.outputSamples === ready.latency) { pdc = r.result; break }
+      }
+      await new Promise((r) => setTimeout(r, 50))
+    }
+    assert.ok(ready && pdc, `live master slot latency reported: ${JSON.stringify({ ready, slots, changes })}`)
+    console.log(`master stub: slot latency ${ready!.latency}, getPdc ${JSON.stringify(pdc)}`)
+    assert.ok(ready!.latency! >= 512, 'handoff + the plugin\'s 512')
+    assert.equal(pdc!.masterSamples, ready!.latency)
+    assert.equal(pdc!.totalSamples, 0, 'the master is not a track: no PDC re-plan')
+    const endEv = Date.now() + 5000
+    while (!changes.some((e) => e.outputSamples === ready!.latency) && Date.now() < endEv) await new Promise((r) => setTimeout(r, 25))
+    assert.ok(changes.some((e) => e.outputSamples === ready!.latency && e.masterSamples === ready!.latency), `pdcChanged announced it: ${JSON.stringify(changes)}`)
   } finally {
     await svc.stop()
   }
@@ -556,7 +676,7 @@ test('plugin editor in the real service: show, move, hide, refusals, host death 
       if (v.ok) editorEvents.push(v.value)
     }
   })
-  const waitFor = async <T>(list: T[], what: string, pred: (e: T) => boolean, ms = 20000): Promise<T> => {
+  const waitFor = async <T,>(list: T[], what: string, pred: (e: T) => boolean, ms = 20000): Promise<T> => {
     const until = Date.now() + ms
     for (;;) {
       const hit = list.find(pred)

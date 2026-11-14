@@ -1,17 +1,33 @@
 import { TICKS_PER_QUARTER, type TempoMap } from './timebase'
+import { getActiveSnapTransients, nearestTransient } from './transients'
 
-/** Snap grids of the arrangement: bar, beat (the signature's beat), 1/8 and 1/16 notes, or off. */
-export const SNAP_GRIDS = ['bar', 'beat', '1/8', '1/16', 'off'] as const
+/** Snap grids of the arrangement: bar, beat (the signature's beat), 1/8 and 1/16 notes, transients (Labs), or off. */
+export const SNAP_GRIDS = ['bar', 'beat', '1/8', '1/16', 'transients', 'off'] as const
 export type SnapGrid = (typeof SNAP_GRIDS)[number]
 
 export const isSnapGrid = (v: unknown): v is SnapGrid => typeof v === 'string' && (SNAP_GRIDS as readonly string[]).includes(v)
 
-/** Snaps a sample position to the nearest line of `grid` on the tempo map; 'off' returns the position unchanged (never negative). */
-export function snapSample(sample: number, grid: SnapGrid, map: TempoMap): number {
+/** Grids shown in the arrangement snap menu. Transients only when Labs snap-to-transients is on. */
+export function visibleSnapGrids(transientsEnabled: boolean): readonly SnapGrid[] {
+  return transientsEnabled ? SNAP_GRIDS : SNAP_GRIDS.filter((g) => g !== 'transients')
+}
+
+/**
+ * Snaps a sample position to the nearest line of `grid` on the tempo map.
+ * 'off' returns the position unchanged (never negative).
+ * 'transients' snaps to the active shared transient list (see transients.ts); with an empty list it behaves like 'off'.
+ * Pass `transients` to override the active list for tests or one-shot calls.
+ */
+export function snapSample(sample: number, grid: SnapGrid, map: TempoMap, transients?: readonly number[]): number {
   const s = Math.max(0, Math.round(sample))
   switch (grid) {
     case 'off':
       return s
+    case 'transients': {
+      const list = transients ?? getActiveSnapTransients()
+      const hit = nearestTransient(s, list)
+      return hit === null ? s : hit
+    }
     case 'bar':
       return map.quantize(s, 'bar')
     case 'beat': {
@@ -44,9 +60,16 @@ export function stepBeat(sample: number, dir: -1 | 1, map: TempoMap): number {
 }
 
 /** The snapped value nearest to any of `candidates` (e.g. other clips' edges) when within `radius` samples; otherwise the grid value. */
-export function snapWithin(sample: number, grid: SnapGrid, map: TempoMap, candidates: readonly number[] = [], radius = 0): number {
-  let best = snapSample(sample, grid, map)
-  let dist = grid === 'off' ? Infinity : Math.abs(best - sample)
+export function snapWithin(
+  sample: number,
+  grid: SnapGrid,
+  map: TempoMap,
+  candidates: readonly number[] = [],
+  radius = 0,
+  transients?: readonly number[]
+): number {
+  let best = snapSample(sample, grid, map, transients)
+  let dist = grid === 'off' || (grid === 'transients' && !(transients ?? getActiveSnapTransients()).length) ? Infinity : Math.abs(best - sample)
   for (const c of candidates) {
     const d = Math.abs(c - sample)
     if (d <= radius && d < dist) {

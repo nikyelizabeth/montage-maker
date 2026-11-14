@@ -1,3 +1,4 @@
+// check: oneoff owner=mixer-fader-alignment-d retire-after=never
 // FIX-mixer-fader-alignment-overflow-review: real-app check of the review fixes D1-D5 at 100 % UI scale.
 // D1 strip names on the Music Video full mixer look like the Music page ones (case, alignment, weight, colour);
 // D2 the popped-out mixer shows names, faders, dB, M/S/R and output of the first strips at scroll 0 (no header over the names);

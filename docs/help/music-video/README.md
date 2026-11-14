@@ -1,0 +1,19 @@
+# Music Video tools (1.6.15)
+
+These pages are the offline Markdown map for Music-video tools and polish (release 1.6.15 / R14). Open them from this folder or from Help (F1) once a topic ships in the app.
+
+**Status:** feature pages below are structure only until each feature lands. They do not claim controls that are not in the app yet. The Help panel (F1 / ? Help) and its offline search already work for shipped guides; see [In-app Help](../settings/in-app-help.md).
+
+| Topic | Page | App status |
+|---|---|---|
+| Beat / tempo analysis | [Beat and tempo analysis](beat-tempo-analysis.md) | Not available yet |
+| Cut to beat | [Cut to beat](cut-to-beat.md) | Not available yet |
+| Picture / music anchors | [Anchors](anchors.md) | Not available yet |
+| Music-driven visuals | [Music-driven visuals](music-driven-visuals.md) | Not available yet |
+| Lyrics timing | [Lyrics](lyrics.md) | Not available yet |
+| Transpose for picture | [Transpose](transpose.md) | Not available yet |
+| Loop browser | [Loop browser](loop-browser.md) | Not available yet |
+| Stem exchange | [Stem exchange](stem-exchange.md) | Not available yet |
+| Music Video workspace polish | [Workspace](workspace.md) | Partial — Music Video studio exists; R14 polish not shipped |
+
+Related: [Accessibility](../accessibility.md), [In-app Help](../settings/in-app-help.md), [Offline catalog](../OFFLINE-INDEX.md).

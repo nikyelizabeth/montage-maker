@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-keyboard-modes retire-after=never
 // UX-keyboard-pads-chords: Pads and Chords modes of the on-screen keyboard (shots + held/lit checks).
 // Run via planning/hw.ps1 check planning/app/checks/ux-keyboard-modes.mjs after `npm run build`.
 import path from 'node:path'

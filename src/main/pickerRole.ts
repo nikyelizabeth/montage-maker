@@ -6,7 +6,7 @@
 // gets the window's placement (numbers only) over the one-shot hand-off pipe, opens its own window hidden at exactly that
 // place, and says "shown" on a pipe the picker holds once that window is painted and visible; only then is the picker window
 // hidden and closed. Separate processes stay separate; the user sees one login screen whose tiles give way to the keypad.
-import { app, dialog, nativeTheme, screen, systemPreferences, type BrowserWindow } from 'electron'
+import { app, BrowserWindow, dialog, nativeTheme, screen, systemPreferences } from 'electron'
 import { CHANNEL } from './channel'
 import { splashHtml, splashRemainingMs, SPLASH_MIN_MS } from './splashHtml'
 import { testHooksOn } from '../shared/testHooks'
@@ -103,7 +103,11 @@ type Target = { id: string; location?: string; guest?: boolean }
 /** Without a window (the "open automatically" start): launch and, on failure, say so in a message box. */
 async function openWithoutWindow(env: PickerEnv, e: Target): Promise<void> {
   const msg = say(await launchProfile(deps(env), { id: e.id, location: e.location, guest: e.guest }, env.projectPath))
-  if (msg) await dialog.showMessageBox({ type: 'warning', message: msg, buttons: ['OK'] })
+  if (!msg) return
+  const opts = { type: 'warning' as const, message: msg, buttons: ['OK'] }
+  // Parent it to any window this process has (modal to the app); the "open automatically" start often has none.
+  const parent = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.isVisible())
+  await (parent ? dialog.showMessageBox(parent, opts) : dialog.showMessageBox(opts))
 }
 
 /**

@@ -1,3 +1,4 @@
+// check: oneoff owner=claude-sampler-editor retire-after=never
 // DAW-D10b cp3. Run with: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/claude-sampler-editor.mjs
 // Real app, Music Studio on: the Sampler editor adds two samples (test file picker), the zones are split by key range, one edit is changed,
 // undo/redo work, the project is saved and reopened with the same sampler, Mix as WAV is non-silent, and Play/Stop shows no error.

@@ -1,3 +1,4 @@
+// check: oneoff owner=claude-sampler-relink retire-after=never
 // DAW-D11b cp2. Run with: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/claude-sampler-relink.mjs
 // Real app, Music Studio on: a project whose sampler zone points at a sample that is not in the project shows "Relink…";
 // relinking (MM_TEST_PICK_SAMPLE) registers the file as a source and links the zone in one undoable edit; save/reopen keeps it;

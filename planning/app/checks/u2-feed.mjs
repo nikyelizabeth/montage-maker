@@ -1,3 +1,4 @@
+// check: oneoff owner=u2-feed retire-after=never
 // Local update feed for in-app update checks: node planning/app/checks/u2-feed.mjs [port]
 // Serves preview.yml and a dummy "installer" (random bytes, correct sha512) on 127.0.0.1 only. Nothing leaves the machine.
 import { createServer } from 'node:http'

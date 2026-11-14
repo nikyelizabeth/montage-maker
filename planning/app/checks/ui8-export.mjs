@@ -1,3 +1,4 @@
+// check: oneoff owner=ui8-export retire-after=never
 // UI-8 in-app checks: Inspector Export = summary + link; export dialog holds Size/FPS/Quality/Several videos; Quick step 5 holds them too.
 //   node planning/app/checks/ui8-export.mjs   (after npm run build)
 import path from 'node:path'

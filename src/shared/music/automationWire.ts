@@ -5,8 +5,8 @@
  * service insert position) and splits it (`automationParts`); the service reassembles and validates again (the native code
  * mirrors `AutomationStager`). Pure: no IO.
  */
-import { SNAPSHOT_CAPS, SNAPSHOT_KINDS, buildAutomationSnapshot, snapshotProblem, type AutomationSnapshot, type SnapshotKind } from './automationSnapshot'
-import { automationRange } from './automation'
+import { MAX_INSERTS, MAX_INSERT_PARAMS } from '../audioInserts'
+import { SNAPSHOT_CAPS, SNAPSHOT_KINDS, buildAutomationSnapshot, isInsertKind, snapshotKindRange, snapshotProblem, type AutomationSnapshot, type SnapshotKind } from './automationSnapshot'
 import type { MusicSection } from './model'
 import { TempoMap } from './timebase'
 
@@ -42,7 +42,7 @@ export function toWireLanes(s: AutomationSnapshot, posOf: (chain: string, slotId
   let dropped = 0
   for (const l of s.lanes) {
     const track = l.track === 'master' ? MASTER_TRACK : l.track
-    let pos: number | undefined
+    let pos: number | undefined = l.pos
     if (l.slot !== undefined) {
       const p = posOf(track, l.slot)
       if (p === null || !Number.isInteger(p) || p < 0 || p > MAX_WIRE_POS) { dropped++; continue }
@@ -105,12 +105,21 @@ export function automationParts(gen: number, lanes: readonly WireLane[], maxByte
 
 /** Whole-snapshot check of the wire form (the same rules as `snapshotProblem`, plus addresses and no duplicate lane). */
 export function wireLanesProblem(lanes: readonly WireLane[]): string | null {
-  const asSnapshot = { gen: 0, lanes: lanes.map((l) => ({ track: l.track, kind: l.kind, ...(l.pos !== undefined ? { slot: `p${l.pos}` } : {}), ...(l.param !== undefined ? { param: l.param } : {}), pts: l.pts })) }
+  const asSnapshot = {
+    gen: 0,
+    lanes: lanes.map((l) => ({
+      track: l.track,
+      kind: l.kind,
+      ...(l.pos !== undefined ? (isInsertKind(l.kind) ? { pos: l.pos } : { slot: `p${l.pos}` }) : {}),
+      ...(l.param !== undefined ? { param: l.param } : {}),
+      pts: l.pts
+    }))
+  }
   const p = snapshotProblem(asSnapshot)
   if (p) return p
   const seen = new Set<string>()
   for (const l of lanes) {
-    if (l.pos !== undefined && (!Number.isInteger(l.pos) || l.pos < 0 || l.pos > MAX_WIRE_POS)) return 'lane position is invalid'
+    if (l.pos !== undefined && !isInsertKind(l.kind) && (!Number.isInteger(l.pos) || l.pos < 0 || l.pos > MAX_WIRE_POS)) return 'lane position is invalid'
     const key = `${l.track}|${l.kind}|${l.pos ?? ''}|${l.param ?? ''}`
     if (seen.has(key)) return 'duplicate lane'
     seen.add(key)
@@ -121,6 +130,35 @@ export function wireLanesProblem(lanes: readonly WireLane[]): string | null {
 const isId = (x: unknown): boolean => typeof x === 'string' && x.length > 0 && x.length <= 64
 const whole = (x: unknown, lo: number, hi: number): boolean => typeof x === 'number' && Number.isInteger(x) && x >= lo && x <= hi
 
+/** Shape check of the points of ONE wire lane part (each triple: whole sample, value in range, hold flag 0 or 1). */
+function partPointsProblem(pts: unknown[], r: { min: number; max: number }): string | null {
+  for (let k = 0; k < pts.length; k += 3) {
+    const v = pts[k + 1]
+    if (!Number.isSafeInteger(pts[k]) || (pts[k] as number) < 0) return 'point samples must be whole and increasing'
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < r.min || v > r.max) return 'point value is out of range'
+    if (pts[k + 2] !== 0 && pts[k + 2] !== 1) return 'point hold flag is invalid'
+  }
+  return null
+}
+
+/** Shape check of ONE wire lane of a `setAutomation` part. */
+function partLaneProblem(raw: unknown): string | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return 'a lane is not an object'
+  const l = raw as Record<string, unknown>
+  for (const k of Object.keys(l)) if (!['i', 'track', 'kind', 'pos', 'param', 'pts'].includes(k)) return `unknown lane field ${k}`
+  if (!whole(l['i'], 0, SNAPSHOT_CAPS.lanes - 1)) return 'lane index is invalid'
+  if (!isId(l['track'])) return 'lane track is invalid'
+  if (!(SNAPSHOT_KINDS as readonly unknown[]).includes(l['kind'])) return 'lane kind is invalid'
+  const insert = isInsertKind(l['kind'])
+  const slotted = insert || l['kind'] === 'pluginMix' || l['kind'] === 'pluginParam'
+  if (slotted !== (l['pos'] !== undefined) || (l['pos'] !== undefined && !whole(l['pos'], 0, insert ? MAX_INSERTS - 1 : MAX_WIRE_POS))) return 'lane position is invalid'
+  const named = l['kind'] === 'pluginParam' || l['kind'] === 'insertParam'
+  if (named !== (l['param'] !== undefined) || (l['param'] !== undefined && !whole(l['param'], 0, l['kind'] === 'insertParam' ? MAX_INSERT_PARAMS - 1 : 0xffffffff))) return 'lane param is invalid'
+  const pts = l['pts']
+  if (!Array.isArray(pts) || pts.length === 0 || pts.length % 3 !== 0 || pts.length / 3 > MAX_PART_POINTS) return 'lane points are invalid'
+  return partPointsProblem(pts, snapshotKindRange(l['kind'] as SnapshotKind))
+}
+
 /** Shape check of ONE `setAutomation` request part (protocol validation; the whole snapshot is checked on reassembly). */
 export function automationPartProblem(m: Record<string, unknown>): string | null {
   if (!Number.isSafeInteger(m['gen']) || (m['gen'] as number) < 0) return 'gen is invalid'
@@ -128,24 +166,8 @@ export function automationPartProblem(m: Record<string, unknown>): string | null
   const lanes = m['lanes']
   if (!Array.isArray(lanes) || lanes.length > SNAPSHOT_CAPS.lanes) return 'lanes are missing or too many'
   for (const raw of lanes as unknown[]) {
-    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return 'a lane is not an object'
-    const l = raw as Record<string, unknown>
-    for (const k of Object.keys(l)) if (!['i', 'track', 'kind', 'pos', 'param', 'pts'].includes(k)) return `unknown lane field ${k}`
-    if (!whole(l['i'], 0, SNAPSHOT_CAPS.lanes - 1)) return 'lane index is invalid'
-    if (!isId(l['track'])) return 'lane track is invalid'
-    if (!(SNAPSHOT_KINDS as readonly unknown[]).includes(l['kind'])) return 'lane kind is invalid'
-    const plugin = l['kind'] === 'pluginMix' || l['kind'] === 'pluginParam'
-    if (plugin !== (l['pos'] !== undefined) || (l['pos'] !== undefined && !whole(l['pos'], 0, MAX_WIRE_POS))) return 'lane position is invalid'
-    if ((l['kind'] === 'pluginParam') !== (l['param'] !== undefined) || (l['param'] !== undefined && !whole(l['param'], 0, 0xffffffff))) return 'lane param is invalid'
-    const pts = l['pts']
-    if (!Array.isArray(pts) || pts.length === 0 || pts.length % 3 !== 0 || pts.length / 3 > MAX_PART_POINTS) return 'lane points are invalid'
-    const r = automationRange(l['kind'] as SnapshotKind)
-    for (let k = 0; k < pts.length; k += 3) {
-      const v = pts[k + 1]
-      if (!Number.isSafeInteger(pts[k]) || (pts[k] as number) < 0) return 'point samples must be whole and increasing'
-      if (typeof v !== 'number' || !Number.isFinite(v) || v < r.min || v > r.max) return 'point value is out of range'
-      if (pts[k + 2] !== 0 && pts[k + 2] !== 1) return 'point hold flag is invalid'
-    }
+    const bad = partLaneProblem(raw)
+    if (bad) return bad
   }
   return null
 }

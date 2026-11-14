@@ -1,13 +1,14 @@
 import { lstat, mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { writeAtomic } from './atomic'
+import type { DomainKey } from './chunked'
 import { encryptVerified, hashEncrypted, hashFile } from './library/copy'
 
 interface CopyOptions {
   source: string
   destination: string
   domain: string
-  key: () => Buffer | null
+  key: () => DomainKey | null
   /** Must durably update references and tolerate being called again after a crash. */
   switchReferences: (sha256: string) => Promise<void>
   /** A different saved project may share an existing verified encrypted copy. */
@@ -29,7 +30,7 @@ export async function copyAndSwitchAudio(options: CopyOptions): Promise<void> {
   if (!/^[0-9a-f]{32}$/.test(domain)) throw new Error('Invalid audio protection domain.')
   if (path.resolve(source).toLowerCase() === path.resolve(destination).toLowerCase()) throw new Error('The encrypted copy needs a separate destination.')
   const progressFile = destination + '.migration.json'
-  const keyFor = (id: Buffer): Buffer | null => id.toString('hex') === domain ? key() : null
+  const keyFor = (id: Buffer): DomainKey | null => id.toString('hex') === domain ? key() : null
   const save = async (progress: Progress): Promise<void> => {
     await writeAtomic(progressFile, JSON.stringify(progress))
     options.afterState?.(progress.state)

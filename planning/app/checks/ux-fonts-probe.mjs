@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-fonts-probe retire-after=never
 // UX-fonts-probe-evidence: live font probe (offline) + typography side-by-side shot.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-fonts-probe.mjs   (after npm run build)
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'

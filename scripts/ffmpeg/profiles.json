@@ -1,14 +1,15 @@
 {
-  "_comment": "Build-time distribution profiles (ARCH-codec-backends-and-build-profiles). Mirrors src/shared/codecBackends.ts allowedEncoders(); test/codecBackends.test.ts fails when they disagree. private = versions.json configureFlags unchanged. public-safe = only allow-listed encoders compiled in (allow-list changes only by owner decision after legal review).",
+  "_comment": "Build-time distribution profiles (ARCH-codec-backends-and-build-profiles). Mirrors src/shared/codecBackends.ts allowedEncoders(); test/codecBackends.test.ts fails when they disagree. private = versions.json configureFlags unchanged. public-safe = only allow-listed encoders compiled in (allow-list changes only by owner decision after legal review). addFlags = extra configure flags for that profile (OS filtering as for versions.json); public-safe Windows needs Media Foundation for h264_mf/aac_mf (owner 2026-11-13 02:15).",
   "private": {
     "dropFlags": [],
     "allowedEncoders": null
   },
   "public-safe": {
     "dropFlags": ["--enable-gpl", "--enable-libx264", "--enable-libx265", "--enable-libmp3lame"],
+    "addFlags": ["--enable-mediafoundation"],
     "forbiddenFlags": ["--enable-gpl", "--enable-nonfree", "--enable-libx264", "--enable-libx265"],
     "allowedEncoders": {
-      "win": ["libsvtav1", "libaom-av1", "libvpx-vp9", "libvpx", "ffv1", "png", "rawvideo", "wrapped_avframe", "vnull", "anull", "ass", "libopus", "libvorbis", "flac", "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_s16be", "pcm_s24be"],
+      "win": ["h264_mf", "libsvtav1", "libaom-av1", "libvpx-vp9", "libvpx", "ffv1", "png", "rawvideo", "wrapped_avframe", "vnull", "anull", "ass", "aac_mf", "libopus", "libvorbis", "flac", "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_s16be", "pcm_s24be"],
       "mac": ["libsvtav1", "libaom-av1", "libvpx-vp9", "libvpx", "ffv1", "png", "rawvideo", "wrapped_avframe", "vnull", "anull", "ass", "libopus", "libvorbis", "flac", "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_s16be", "pcm_s24be"],
       "linux": ["h264_nvenc", "h264_vaapi", "libsvtav1", "libaom-av1", "av1_vaapi", "libvpx-vp9", "libvpx", "ffv1", "png", "rawvideo", "wrapped_avframe", "vnull", "anull", "ass", "libopus", "libvorbis", "flac", "pcm_s16le", "pcm_s24le", "pcm_s32le", "pcm_f32le", "pcm_s16be", "pcm_s24be"]
     }

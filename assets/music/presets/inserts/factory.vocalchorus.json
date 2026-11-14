@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.vocalchorus",
+  "name": "Vocal chorus",
+  "type": "chorus",
+  "mix": 0.35,
+  "params": [0.6, 2.5, 18, 3, 1, 0, 0]
+}

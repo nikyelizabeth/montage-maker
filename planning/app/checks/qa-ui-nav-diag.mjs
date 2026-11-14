@@ -1,3 +1,4 @@
+// check: regression owner=qa-ui retire-after=never
 // Diagnostic for qa-ui "not reachable" surfaces: dumps the header/nav DOM after opening a project and after going Home.
 import { startFresh, wait } from './lib/fresh.mjs'
 const app = await startFresh({ port: 9470, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1366x768', MM_TEST_DPR: '1' } })

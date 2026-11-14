@@ -43,6 +43,7 @@ import {
   PROJECT_CLOSE_DEFAULT
 } from '../shared/securityPolicy'
 import { checkVerifier, makeVerifier, type Verifier } from './kdf'
+import { nfkcBytes, wipeSecret, type SecretInput } from '../shared/secretBytes'
 import { dataDir, now, sealerRefusal } from './platform'
 import { flushMidiBeforeRevocation, hasMidiFlusher, revokeMidiNow } from './midiLockFlush'
 import {
@@ -60,6 +61,13 @@ import {
   type LogMethod
 } from './securityLog'
 import { backupPath, loadVault, saveVault, saveVaultFresh, saveVaultSync } from './vaultFile'
+import {
+  isBackupUnlockMethod,
+  lockedOutUnlockResult,
+  normalizeUnlockText0,
+  primaryDecoyAfterFailureKind,
+  retryInSeconds
+} from './securityUnlockComplexityHelpers'
 
 const VERSION = 3
 
@@ -212,6 +220,11 @@ function stateOf(): SecurityState {
     idleMinutes: vault.options.idleMinutes,
     autoUnlockPin: vault.options.autoUnlockPin !== false,
     shuffleKeypad: !!vault.options.shuffleKeypad,
+    protectedClipboardClearSeconds:
+      typeof vault.options.protectedClipboardClearSeconds === 'number' ? vault.options.protectedClipboardClearSeconds : 60,
+    blockProtectedCopy: !!vault.options.blockProtectedCopy,
+    hideFromCapture: vault.options.hideFromCapture !== false,
+    hideProtectedFromCapture: !!vault.options.hideProtectedFromCapture,
     pinLength: exposedPinLength(),
     locked,
     needsNewSecret,
@@ -243,6 +256,10 @@ function stateOf(): SecurityState {
     idleMinutes: base.idleMinutes,
     autoUnlockPin: base.autoUnlockPin,
     shuffleKeypad: base.shuffleKeypad,
+    protectedClipboardClearSeconds: base.protectedClipboardClearSeconds,
+    blockProtectedCopy: false,
+    hideFromCapture: base.hideFromCapture,
+    hideProtectedFromCapture: false,
     pinLength: base.pinLength,
     locked: false,
     needsNewSecret: false,
@@ -452,7 +469,7 @@ async function loadLog(key: Buffer): Promise<void> {
   }
 }
 
-export function getSecurityLog(auth: string): Promise<{ ok: boolean; entries?: LogEntry[]; error?: string }> {
+export function getSecurityLog(auth: SecretInput): Promise<{ ok: boolean; entries?: LogEntry[]; error?: string }> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
@@ -462,7 +479,7 @@ export function getSecurityLog(auth: string): Promise<{ ok: boolean; entries?: L
   })
 }
 
-export function clearSecurityLog(auth: string): Promise<SecurityResult> {
+export function clearSecurityLog(auth: SecretInput): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
@@ -536,7 +553,7 @@ const keepFileBefore = (): Promise<void> => copyFile(vaultFile(), preFile(), con
  * (opens to the same key, survives serialization) and a copy of the vault from before is kept before the file
  * changes; if anything fails the old wrap stays and the caller carries on.
  */
-async function upgradeWrap(method: UnlockMethod, secret: string): Promise<void> {
+async function upgradeWrap(method: UnlockMethod, secret: SecretInput): Promise<void> {
   const old = vault.wraps[method]
   if (!old || !isLegacyWrap(old) || !dataKey || damaged) return
   try {
@@ -563,7 +580,7 @@ async function upgradeWrap(method: UnlockMethod, secret: string): Promise<void> 
 
 // --- unlocking ---------------------------------------------------------------------------------------------------
 
-function legacyMatches(secret: string): boolean {
+function legacyMatches(secret: SecretInput): boolean {
   if (!legacy) return false
   const a = scryptSync(secret, legacy.salt, 32)
   const b = Buffer.from(legacy.hash, 'hex')
@@ -626,8 +643,14 @@ async function backupFailure(method: UnlockMethod, text: string): Promise<Unlock
   return vault.backup.blockedUntil > t ? { ok: false, retryIn: Math.ceil((vault.backup.blockedUntil - t) / 1000), error } : { ok: false, error }
 }
 
+/** 4 to 8 ASCII digits, as text or as bytes (no string is made from a byte secret). */
+function isPinSecret(secret: SecretInput): boolean {
+  if (typeof secret === 'string') return /^\d{4,8}$/.test(secret)
+  return secret.length >= 4 && secret.length <= 8 && secret.every((b) => b >= 0x30 && b <= 0x39)
+}
+
 /** Common tail of a real unlock. */
-async function completeUnlock(key: Buffer, method: UnlockMethod, secret: string, wasLegacy: boolean): Promise<void> {
+async function completeUnlock(key: Buffer, method: UnlockMethod, secret: SecretInput, wasLegacy: boolean): Promise<void> {
   const t = now()
   const viaBackup = method === 'master' || method === 'recovery'
   if (wasLegacy) await keepFileBefore()
@@ -661,7 +684,7 @@ async function completeUnlock(key: Buffer, method: UnlockMethod, secret: string,
     vault.blockedUntil = 0
     if (vault.mode === 'password') vault.access.lastPasswordAt = t
     // A real PIN unlock records (or corrects) the PIN length for the keypad; wrong tries and decoys never get here.
-    if (method === 'primary' && vault.mode === 'pin' && /^\d{4,8}$/.test(secret)) vault.pinLength = secret.length
+    if (method === 'primary' && vault.mode === 'pin' && isPinSecret(secret)) vault.pinLength = secret.length
   }
   sessionAlert = vault.alert
   vault.alert = null
@@ -674,80 +697,124 @@ async function completeUnlock(key: Buffer, method: UnlockMethod, secret: string,
   if (!wasLegacy) await rm(preFile(), { force: true }).catch(() => {})
 }
 
-export function unlock(method: UnlockMethod, secret: string | string[]): Promise<UnlockResult> {
-  return serial(async () => {
-    if (decoy) {
-      decoy = false
-      hooks?.onDecoyChange?.()
-      emit()
-    }
-    if (!locked) return { ok: true }
-    if (damaged) return { ok: false, error: damagedMessage }
-    // No usable keyring: refuse before counting an attempt; nothing is changed or deleted.
-    const refusal = sealerRefusal()
-    if (refusal) return { ok: false, error: refusal }
-    const seq = lockSeq
-    const t = now()
-    const isBackup = method === 'master' || method === 'recovery'
-    const text0 = method === 'questions' ? normalizeAnswers(Array.isArray(secret) ? secret : [String(secret)]) : String(secret)
+function leaveDecoySessionIfNeeded(): void {
+  if (!decoy) return
+  decoy = false
+  hooks?.onDecoyChange?.()
+  emit()
+}
 
-    if (isBackup) {
-      if (t < vault.backup.blockedUntil) return { ok: false, retryIn: Math.ceil((vault.backup.blockedUntil - t) / 1000) }
-      const wrap = vault.wraps[method]
-      const text = method === 'recovery' ? normalizeRecoveryKey(String(secret)) : String(secret)
-      const key = wrap && text ? await unwrapKey(text, wrap, method) : null
-      // A decoy password is checked in the same step so a match costs the same time as a miss.
-      const isDecoy = method === 'master' && vault.mode === 'pin' ? await checkVerifier(String(secret), 'decoy-password', vault.decoy.password) : false
-      if (key && text) {
-        await completeUnlock(key, method, text, !!wrap && isLegacyWrap(wrap))
-        if (seq !== lockSeq) lock()
-        emit()
-        return { ok: true }
-      }
-      if (isDecoy) return startDecoy('password')
-      return backupFailure(method, text ?? '')
-    }
+/** Damaged vault or unavailable sealer: refuse before counting; nothing is changed or deleted. */
+function unlockDamagedOrSealerRefusal(): UnlockResult | null {
+  if (damaged) return { ok: false, error: damagedMessage }
+  const refusal = sealerRefusal()
+  return refusal ? { ok: false, error: refusal } : null
+}
 
-    if (vault.lockedOut && !vault.wraps.primary) return { ok: false, lockedOut: true, attemptsLeft: 0 }
-    if (vault.lockedOut) return { ok: false, lockedOut: true, attemptsLeft: 0 }
-    if (t < vault.blockedUntil) return { ok: false, retryIn: Math.ceil((vault.blockedUntil - t) / 1000) }
-    // The password is due: any PIN (real or decoy) gets the same refusal, uncounted.
-    if (method === 'primary' && pinRefused(t)) return { ok: false, passwordRequired: true }
+async function commitSuccessfulUnlock(
+  key: Buffer,
+  method: UnlockMethod,
+  secret: SecretInput,
+  wasLegacy: boolean,
+  seq: number
+): Promise<UnlockResult> {
+  await completeUnlock(key, method, secret, wasLegacy)
+  if (seq !== lockSeq) lock()
+  emit()
+  return { ok: true }
+}
 
-    if (method === 'primary' && legacy) {
-      if (!legacyMatches(text0)) return primaryFailure(method)
-      const key = generateDataKey()
-      vault.mode = legacy.mode
-      dataKey = key
-      installPrimary(await wrapKey(text0, key, legacy.mode === 'pin', 'primary'))
-      dataKey = null
-      vault.failures = 0
-      legacy = null
-      await persist()
-      await rm(legacyFile(), { force: true })
-      await completeUnlock(key, method, text0, false)
-      if (seq !== lockSeq) lock()
-      emit()
-      return { ok: true }
-    }
+async function unlockViaBackup(
+  method: 'master' | 'recovery',
+  secret: SecretInput | string[],
+  seq: number,
+  t: number
+): Promise<UnlockResult> {
+  if (t < vault.backup.blockedUntil) return { ok: false, retryIn: retryInSeconds(vault.backup.blockedUntil, t) }
+  const wrap = vault.wraps[method]
+  // A master password may arrive as bytes (already NFKC); a recovery key is normalised as text.
+  const text: SecretInput = method === 'recovery' ? (normalizeRecoveryKey(String(secret)) ?? '') : typeof secret === 'string' || secret instanceof Uint8Array ? secret : String(secret)
+  const present = text.length > 0
+  const key = wrap && present ? await unwrapKey(text, wrap, method) : null
+  // A decoy password is checked in the same step so a match costs the same time as a miss.
+  const isDecoy = method === 'master' && vault.mode === 'pin' ? await checkVerifier(text, 'decoy-password', vault.decoy.password) : false
+  if (key && present) return commitSuccessfulUnlock(key, method, text, !!wrap && isLegacyWrap(wrap), seq)
+  if (isDecoy) return startDecoy('password')
+  return backupFailure(method, typeof text === 'string' ? text : present ? '*' : '')
+}
 
-    const wrap = vault.wraps[method]
-    const key = wrap ? await unwrapKey(text0, wrap, method) : null
-    const decoyHit = method === 'primary' ? await checkVerifier(text0, 'decoy-primary', vault.decoy.primary) : false
-    if (key) {
-      await completeUnlock(key, method, text0, !!wrap && isLegacyWrap(wrap))
-      if (seq !== lockSeq) lock()
-      emit()
-      return { ok: true }
-    }
-    if (decoyHit) {
-      // A decoy entry counts like a wrong one (no oracle), but is not reported as a failed attempt.
-      const r = await primaryFailure(method, true)
-      if (r.lockedOut || r.retryIn !== undefined || r.error) return r
-      return startDecoy('primary')
-    }
-    return primaryFailure(method)
-  })
+/** `raw` is what was typed, un-normalised (the pre-D10 hash never normalised); `text0` is the NFKC form every newer wrap uses. */
+async function unlockViaLegacyPrimary(text0: SecretInput, seq: number, raw: SecretInput = text0): Promise<UnlockResult> {
+  if (!legacyMatches(raw)) return primaryFailure('primary')
+  const key = generateDataKey()
+  vault.mode = legacy!.mode
+  dataKey = key
+  installPrimary(await wrapKey(text0, key, legacy!.mode === 'pin', 'primary'))
+  dataKey = null
+  vault.failures = 0
+  legacy = null
+  await persist()
+  await rm(legacyFile(), { force: true })
+  return commitSuccessfulUnlock(key, 'primary', text0, false, seq)
+}
+
+async function unlockViaPrimaryWrap(method: UnlockMethod, text0: SecretInput, seq: number): Promise<UnlockResult> {
+  const wrap = vault.wraps[method]
+  const key = wrap ? await unwrapKey(text0, wrap, method) : null
+  const decoyHit = method === 'primary' ? await checkVerifier(text0, 'decoy-primary', vault.decoy.primary) : false
+  if (key) return commitSuccessfulUnlock(key, method, text0, !!wrap && isLegacyWrap(wrap), seq)
+  if (decoyHit) {
+    // A decoy entry counts like a wrong one (no oracle), but is not reported as a failed attempt.
+    const r = await primaryFailure(method, true)
+    if (primaryDecoyAfterFailureKind(r) === 'failure') return r
+    return startDecoy('primary')
+  }
+  return primaryFailure(method)
+}
+
+/** Named body of the former unlock `serial` anonymous (health id `<anonymous>#22`). */
+async function runUnlock(method: UnlockMethod, secret: SecretInput | string[]): Promise<UnlockResult> {
+  // Bytes are kept as bytes for a PIN/password and a master password; any other method needs text (answers, recovery key).
+  const bytes = secret instanceof Uint8Array && (method === 'primary' || method === 'master') ? secret : null
+  const norm = bytes ? nfkcBytes(bytes) : null
+  try {
+    return await runUnlockWith(method, bytes ? norm! : secret instanceof Uint8Array ? new TextDecoder().decode(secret) : secret, bytes)
+  } finally {
+    // `bytes` itself is wiped by unlock(); `norm` is a separate copy only when the input was not ASCII.
+    if (norm && norm !== bytes) wipeSecret(norm)
+  }
+}
+
+async function runUnlockWith(method: UnlockMethod, secret: SecretInput | string[], raw: Uint8Array | null): Promise<UnlockResult> {
+  leaveDecoySessionIfNeeded()
+  if (!locked) return { ok: true }
+  const early = unlockDamagedOrSealerRefusal()
+  if (early) return early
+  const seq = lockSeq
+  const t = now()
+  const text0: SecretInput = secret instanceof Uint8Array ? secret : normalizeUnlockText0(method, secret)
+
+  if (isBackupUnlockMethod(method)) return unlockViaBackup(method, secret, seq, t)
+
+  if (vault.lockedOut) return lockedOutUnlockResult()
+  if (t < vault.blockedUntil) return { ok: false, retryIn: retryInSeconds(vault.blockedUntil, t) }
+  // The password is due: any PIN (real or decoy) gets the same refusal, uncounted.
+  if (method === 'primary' && pinRefused(t)) return { ok: false, passwordRequired: true }
+
+  if (method === 'primary' && legacy) return unlockViaLegacyPrimary(text0, seq, raw ?? text0)
+  return unlockViaPrimaryWrap(method, text0, seq)
+}
+
+/**
+ * `secret` may be a Uint8Array (raw UTF-8 as typed, from the renderer): it is wiped here when the attempt is finished,
+ * whatever the outcome. Strings still work (tests, other callers) but cannot be wiped.
+ */
+export async function unlock(method: UnlockMethod, secret: SecretInput | string[]): Promise<UnlockResult> {
+  try {
+    return await serial(() => runUnlock(method, secret))
+  } finally {
+    if (secret instanceof Uint8Array) wipeSecret(secret)
+  }
 }
 
 async function startDecoy(which: 'primary' | 'password'): Promise<UnlockResult> {
@@ -767,7 +834,18 @@ type AuthResult = { ok: true } | { ok: false; retryIn?: number }
  * Settings changes need the current PIN/password or the master password (only the master password when the policy
  * says so). Wrong tries here have their own growing wait; they never disable the PIN or erase data (only the lock screen does).
  */
-async function authorize(auth: string): Promise<AuthResult> {
+async function authorize(auth: SecretInput): Promise<AuthResult> {
+  // A byte secret is NFKC-normalised for the KDF (ASCII returns the same array) and every byte copy is wiped afterwards.
+  const norm = typeof auth === 'string' ? auth : nfkcBytes(auth)
+  try {
+    return await authorizeWith(norm)
+  } finally {
+    if (norm !== auth) wipeSecret(norm)
+    wipeSecret(auth)
+  }
+}
+
+async function authorizeWith(auth: SecretInput): Promise<AuthResult> {
   if (!hasLock()) return { ok: true }
   if (!dataKey || decoy) return { ok: false }
   const t = now()
@@ -806,7 +884,7 @@ const denied = (a?: { retryIn?: number }): SecurityResult => ({
 })
 
 /** Checks the current secret for a section lock or a Security page unlock; counted and logged like any other try. */
-export function verifyAuth(auth: string): Promise<boolean> {
+export function verifyAuth(auth: SecretInput): Promise<boolean> {
   return serial(async () => {
     if (locked) return false
     const a = await authorize(auth)
@@ -815,7 +893,7 @@ export function verifyAuth(auth: string): Promise<boolean> {
 }
 
 /** Like verifyAuth, for the Security page (logged as a Security-page unlock). */
-export function unlockSettings(auth: string): Promise<SecurityResult> {
+export function unlockSettings(auth: SecretInput): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
@@ -827,13 +905,13 @@ export function unlockSettings(auth: string): Promise<SecurityResult> {
 // --- credentials -------------------------------------------------------------------------------------------------
 
 /** After a real credential changes, a decoy credential that now equals it is removed (it must never open real data). */
-async function dropCollidingDecoys(primarySecret: string | null, masterSecret: string | null): Promise<boolean> {
+async function dropCollidingDecoys(primarySecret: SecretInput | null, masterSecret: SecretInput | null): Promise<boolean> {
   let dropped = false
   for (const [k, purpose] of [['primary', 'decoy-primary'], ['password', 'decoy-password']] as const) {
     const v = vault.decoy[k]
     if (!v) continue
     for (const s of [primarySecret, masterSecret]) {
-      if (s && (await checkVerifier(s, purpose, v))) {
+      if (s && s.length > 0 && (await checkVerifier(s, purpose, v))) {
         delete vault.decoy[k]
         if (k === 'primary') delete vault.decoyPinLength
         dropped = true
@@ -843,7 +921,28 @@ async function dropCollidingDecoys(primarySecret: string | null, masterSecret: s
   return dropped
 }
 
-export function setPrimary(auth: string, mode: LockMode, secret: string): Promise<SecurityResult> {
+/**
+ * Runs `fn` with the NFKC form of a NEW credential (a PIN/password being set) and wipes every byte copy afterwards,
+ * the caller's array included, whatever happens. Text passes through (the KDF normalises it).
+ */
+async function withNewSecret<T>(secret: SecretInput | null, fn: (s: SecretInput | null) => Promise<T>): Promise<T> {
+  const norm = secret === null || typeof secret === 'string' ? secret : nfkcBytes(secret)
+  try {
+    return await fn(norm)
+  } finally {
+    if (norm !== secret) wipeSecret(norm)
+    wipeSecret(secret)
+  }
+}
+
+/** Text for the strength rules only (length and common-password list); a transient copy that cannot be wiped (docs/SECURITY.md). */
+const policyText = (s: SecretInput): string => (typeof s === 'string' ? s : new TextDecoder().decode(s))
+
+export function setPrimary(auth: SecretInput, mode: LockMode, secret: SecretInput): Promise<SecurityResult> {
+  return withNewSecret(secret, (s) => setPrimaryWith(auth, mode, s as SecretInput))
+}
+
+function setPrimaryWith(auth: SecretInput, mode: LockMode, secret: SecretInput): Promise<SecurityResult> {
   return serial(async () => {
     if (locked) return { ok: false, error: 'Unlock the app first.' }
     if (mode !== 'off') {
@@ -856,11 +955,11 @@ export function setPrimary(auth: string, mode: LockMode, secret: string): Promis
       if (!a.ok) return denied(a)
     }
     if (mode === 'pin') {
-      const p = pinProblem(secret)
+      const p = pinProblem(policyText(secret))
       if (p) return { ok: false, error: p }
     }
     if (mode === 'password') {
-      const p = passwordProblem(secret)
+      const p = passwordProblem(policyText(secret))
       if (p) return { ok: false, error: p }
     }
 
@@ -894,7 +993,11 @@ export function setPrimary(auth: string, mode: LockMode, secret: string): Promis
   })
 }
 
-export function setMaster(auth: string, value: string | null): Promise<SecurityResult> {
+export function setMaster(auth: SecretInput, value: SecretInput | null): Promise<SecurityResult> {
+  return withNewSecret(value, (v) => setMasterWith(auth, v))
+}
+
+function setMasterWith(auth: SecretInput, value: SecretInput | null): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
@@ -907,7 +1010,7 @@ export function setMaster(auth: string, value: string | null): Promise<SecurityR
       }
       delete vault.wraps.master
     } else {
-      const p = passwordProblem(value, MASTER_MIN)
+      const p = passwordProblem(policyText(value), MASTER_MIN)
       if (p) return { ok: false, error: p }
       vault.wraps.master = await wrapKey(value, dataKey!, false, 'master')
       if (await dropCollidingDecoys(null, value)) logEvent('credential-changed', undefined, 'decoy-removed')
@@ -919,7 +1022,7 @@ export function setMaster(auth: string, value: string | null): Promise<SecurityR
   })
 }
 
-export function newRecoveryKey(auth: string): Promise<SecurityResult> {
+export function newRecoveryKey(auth: SecretInput): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
@@ -935,7 +1038,7 @@ export function newRecoveryKey(auth: string): Promise<SecurityResult> {
   })
 }
 
-export function removeRecoveryKey(auth: string): Promise<SecurityResult> {
+export function removeRecoveryKey(auth: SecretInput): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
@@ -952,7 +1055,7 @@ export function removeRecoveryKey(auth: string): Promise<SecurityResult> {
   })
 }
 
-export function setQuestions(auth: string, prompts: string[] | null, answers: string[]): Promise<SecurityResult> {
+export function setQuestions(auth: SecretInput, prompts: string[] | null, answers: string[]): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
@@ -986,14 +1089,21 @@ export function setOptions(opts: SecurityOptions): Promise<void> {
       lockOnMinimize: !!opts.lockOnMinimize,
       idleMinutes: Math.max(0, Number(opts.idleMinutes) || 0),
       autoUnlockPin: opts.autoUnlockPin !== false,
-      shuffleKeypad: !!opts.shuffleKeypad
+      shuffleKeypad: !!opts.shuffleKeypad,
+      protectedClipboardClearSeconds:
+        typeof opts.protectedClipboardClearSeconds === 'number' && Number.isFinite(opts.protectedClipboardClearSeconds)
+          ? Math.max(0, Math.min(1800, Math.round(opts.protectedClipboardClearSeconds)))
+          : 60,
+      blockProtectedCopy: !!opts.blockProtectedCopy,
+      hideFromCapture: opts.hideFromCapture !== false,
+      hideProtectedFromCapture: !!opts.hideProtectedFromCapture
     }
     await persist()
     emit()
   })
 }
 
-export function setPolicy(auth: string, policy: RetryPolicy, confirm: string): Promise<SecurityResult> {
+export function setPolicy(auth: SecretInput, policy: RetryPolicy, confirm: string): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
@@ -1033,7 +1143,7 @@ export interface AccessSettings {
 }
 
 /** Password-after-lock, project auto-close and section locks (needs authentication). */
-export function setAccess(auth: string, next: AccessSettings): Promise<SecurityResult> {
+export function setAccess(auth: SecretInput, next: AccessSettings): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
@@ -1052,7 +1162,11 @@ export function setAccess(auth: string, next: AccessSettings): Promise<SecurityR
 }
 
 /** Optional decoy credentials: stored as check values only; they open nothing and are refused if they equal a real credential. */
-export function setDecoy(auth: string, which: 'primary' | 'password', secret: string | null): Promise<SecurityResult> {
+export function setDecoy(auth: SecretInput, which: 'primary' | 'password', secret: SecretInput | null): Promise<SecurityResult> {
+  return withNewSecret(secret, (s) => setDecoyWith(auth, which, s))
+}
+
+function setDecoyWith(auth: SecretInput, which: 'primary' | 'password', secret: SecretInput | null): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
@@ -1064,7 +1178,7 @@ export function setDecoy(auth: string, which: 'primary' | 'password', secret: st
       if (which === 'primary') delete vault.decoyPinLength
     } else {
       if (which === 'password' && vault.mode !== 'pin') return { ok: false, error: 'A separate decoy password is for PIN setups. Use the decoy PIN field instead.' }
-      const problem = which === 'primary' && vault.mode === 'pin' ? pinProblem(secret) : passwordProblem(secret, which === 'password' ? MASTER_MIN : undefined)
+      const problem = which === 'primary' && vault.mode === 'pin' ? pinProblem(policyText(secret)) : passwordProblem(policyText(secret), which === 'password' ? MASTER_MIN : undefined)
       if (problem) return { ok: false, error: problem }
       for (const m of ['primary', 'master'] as const) {
         const w = vault.wraps[m]
@@ -1096,7 +1210,7 @@ export function setDecoy(auth: string, which: 'primary' | 'password', secret: st
 export const sectionLocked = (name: SectionName): boolean => hasLock() && !decoy && vault.sections[name] && !sectionOpen.has(name)
 
 /** Opens a locked section after a PIN/password check (counted, logged). */
-export function openSection(name: SectionName, auth: string): Promise<SecurityResult> {
+export function openSection(name: SectionName, auth: SecretInput): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (!vault.sections[name]) return { ok: true }
@@ -1117,7 +1231,7 @@ export function closeSection(name: SectionName): void {
 
 // --- encryption, wipe --------------------------------------------------------------------------------------------
 
-export function setEncrypted(auth: string, on: boolean): Promise<SecurityResult> {
+export function setEncrypted(auth: SecretInput, on: boolean): Promise<SecurityResult> {
   return serial(async () => {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }

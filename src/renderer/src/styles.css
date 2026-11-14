@@ -642,6 +642,23 @@ h3:first-child {
 .mixer-tools { flex: 1 1 100%; min-width: 0; border-top: 1px solid var(--border); padding-top: 4px; }
 .mixer-tools-sum { cursor: pointer; font-size: var(--font-sm); color: var(--muted); }
 .mixer-tools-body { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+/* FIX-DAW-E8b #1: the opener keeps normal button height instead of stretching to the recorder block */
+.mixer-tools-body > .mixer-midi-map { align-self: flex-start; }
+/* FIX-DAW-E8b: Controller mapping dialog - stable width, fixed label | status | actions columns, armed row highlight */
+.ui-dialog.midi-learn-dialog { width: min(560px, calc(100vw - var(--space-6) * 2)); }
+/* The row list scrolls inside the body so the footer (Clear all / Done) always stays visible at 1366x768 */
+.ui-dialog.midi-learn-dialog > .ui-dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.ui-dialog.midi-learn-dialog > .ui-dialog-head, .ui-dialog.midi-learn-dialog > .ui-dialog-actions { flex: none; }
+.midi-learn-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; }
+.midi-learn-row { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--space-8) * 6.25) calc(var(--space-8) * 4.5); align-items: center; gap: var(--space-4); padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm, 4px); }
+.midi-learn-row.is-armed { background: var(--state-selected); box-shadow: inset 3px 0 0 var(--accent); }
+.midi-learn-label { min-width: 0; overflow-wrap: anywhere; color: var(--text); }
+.midi-learn-status { min-width: 0; font-size: var(--font-sm); color: var(--muted); }
+.midi-learn-status.is-bound { color: var(--text); font-weight: 600; }
+.midi-learn-row.is-armed .midi-learn-status { color: var(--text); }
+.midi-learn-actions { display: flex; gap: var(--space-3); }
+.midi-learn-heading { margin-top: var(--space-4); padding: var(--space-2) var(--space-3) 0; border-top: 1px solid var(--border); font-size: var(--font-sm); font-weight: 600; color: var(--muted); }
+.midi-learn-help-text { margin: 0; max-width: calc(var(--space-8) * 9); font-size: var(--font-sm); }
 .studio-notice.compact { flex: none; padding: 4px 12px; flex-direction: row; gap: 12px; }
 .studio-notice.compact h2 { font-size: var(--font-sm); }
 .studio-notice.compact p { max-width: none; font-size: var(--font-xs); }
@@ -658,7 +675,7 @@ h3:first-child {
 /* Mixer header: one row, view options in a menu that opens downward */
 .mixer.docked .mx-view { flex-wrap: nowrap; }
 .mixer.docked .mx-view-menu { width: auto; margin-left: auto; }
-.mixer.docked .mx-view-menu[open] .mx-tools { top: 100%; bottom: auto; flex-direction: column; align-items: stretch; }
+.mixer.docked .mx-view-menu[open] .mx-tools { flex-direction: column; align-items: stretch; width: 200px; padding: 6px; background: var(--surface-mixer); border: 1px solid var(--border); border-radius: 6px; }
 .mx-view-inline { display: contents; }
 .mx-view-inline > .mx-view-tools { display: contents; }
 .music-transport .transport-counter, .music-transport .transport-time, .music-transport .transport-tempo { padding: 2px 10px; }
@@ -720,6 +737,9 @@ h3:first-child {
 .transport-meterline .transport-ruler { flex: 1; min-width: 80px; height: 20px; border: 0; border-radius: var(--radius-sm); background: linear-gradient(var(--border), var(--border)) center / 100% 2px no-repeat; }
 .transport-meterline .transport-ruler:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .transport-loop { position: absolute; top: 0; bottom: 0; background: var(--accent-2); opacity: 0.35; }
+.transport-punch { position: absolute; top: 0; bottom: 0; background: var(--danger); opacity: 0.35; }
+.transport-punch.off { opacity: 0.18; outline: 1px dashed var(--danger); outline-offset: -1px; }
+.music-transport .transport-keys .transport-punch-btn[aria-pressed="true"] { color: var(--danger); border-color: var(--danger); }
 .transport-error { color: var(--muted); font-size: var(--font-sm); }
 .transport-notice { display: flex; gap: 8px; align-items: center; font-size: var(--font-sm); }
 .music-lanes { display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; }
@@ -741,7 +761,10 @@ h3:first-child {
 .take-track { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .take-track h4 { margin: 0; width: 100%; font-size: var(--font-sm); color: var(--muted); font-weight: 600; }
 .take-lane { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
-.take-lane li { display: flex; align-items: center; gap: 6px; font-size: var(--font-sm); }
+.take-lane li { display: flex; align-items: center; gap: 6px; font-size: var(--font-sm); padding: 1px 6px; border-radius: 4px; }
+.take-lane li.is-used { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
+.take-regions { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(4, max-content); gap: 4px 8px; align-items: center; }
+.take-regions li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; font-size: var(--font-sm); border-radius: 4px; }
 .mixer { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); overflow: auto; max-height: min(38vh, 560px); flex: none; position: sticky; bottom: 0; z-index: 3; background: var(--surface-mixer); }
 .mx-strips { display: flex; gap: 8px; }
 .mx-view { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
@@ -765,7 +788,7 @@ h3:first-child {
 .mx-fold { font-size: var(--font-xs); padding: 1px 6px; }
 .mixer.narrow .mx-fold { display: none; }
 /* MX-1 strip meters: L / R peak and RMS bars next to the fader, the clip latch and the peak readout under them. */
-.mx-meters { display: grid; grid-template-columns: repeat(3, 8px); column-gap: 2px; row-gap: 4px; align-items: stretch; justify-content: center; }
+.mx-meters { display: grid; grid-template-columns: repeat(4, 8px); column-gap: 2px; row-gap: 4px; align-items: stretch; justify-content: center; }
 .mx-strip .mx-meters .mu-meter.v { height: var(--mx-fader-h, 140px); }
 .mx-meters .mx-clip, .mx-meters .mu-readout { grid-column: 1 / -1; justify-self: center; }
 /* Pan knob (MixerV2): ring and arc in the strip colour; the value arc runs from centre to the pan position. */
@@ -784,6 +807,30 @@ h3:first-child {
 .mixer-inputs .mu-toggles { flex-wrap: wrap; align-items: center; min-width: 0; }
 .mixer-inputs .mu-toggles > p, .mixer-inputs .mu-toggles > output { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; word-break: normal; }
 .mixer-inputs > p { min-width: 0; overflow-wrap: anywhere; word-break: normal; }
+/* R12b multi-input / band setup dialog (Labs labs.inputPresets) */
+.multi-input-presets { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin: var(--space-3) 0; }
+.multi-input-presets .ui-textfield { flex: 1 1 160px; min-width: 0; }
+.multi-input-grid { display: flex; flex-direction: column; gap: 2px; max-height: min(50vh, 420px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2); }
+.multi-input-head, .multi-input-row { display: grid; grid-template-columns: 4rem minmax(6rem, 1.4fr) 7rem 5.5rem 8rem 2.5rem minmax(4rem, 1fr); gap: var(--space-2); align-items: center; }
+.multi-input-head { font-size: var(--font-xs); color: var(--muted); position: sticky; top: 0; background: var(--surface); z-index: 1; padding-bottom: var(--space-1); }
+.multi-input-ch { font-variant-numeric: tabular-nums; }
+.multi-input-row .ui-textfield { margin: 0; min-width: 0; }
+.multi-input-row .ui-label { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+.multi-input-row .ui-input { min-width: 0; width: 100%; }
+.multi-input-row .ui-hint { display: none; }
+/* MX-2i: monitoring (speakers, cue mixes, talkback) column in the mixer Tools area */
+.mixer-monitor { flex: 0 1 520px; min-width: 0; display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); align-self: flex-start; box-sizing: border-box; }
+.mixer-monitor > .mx-name, .mixer-monitor > output, .mixer-monitor > .monitor-feedback { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; }
+.monitor-speakers, .monitor-cue, .monitor-talkback { flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); border: 1px solid var(--border); border-radius: var(--radius-md); }
+.monitor-talkback { display: block; }
+.monitor-talkback-body { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-3); min-width: 0; }
+.monitor-box-head { margin: 0; font-weight: 600; }
+summary.monitor-box-head { cursor: pointer; }
+.monitor-tip { display: flex; flex-direction: column; min-width: 0; } /* a real box: the shared tooltip places itself by this element's rect */
+.monitor-send > .monitor-tip { flex: none; }
+.monitor-send { display: flex; align-items: flex-end; gap: var(--space-3); min-width: 0; }
+.monitor-send > .ui-slider { flex: 1 1 auto; min-width: 0; }
+.monitor-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); padding: var(--space-4); border: 1px solid var(--danger); border-radius: var(--radius-md); color: var(--text); }
 .mx-routing { display: flex; flex-direction: column; align-items: stretch; gap: 4px; width: 100%; }
 .mx-routing select, .mx-routing input[type="range"] { width: 100%; min-width: 0; }
 .mx-send { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -805,6 +852,11 @@ h3:first-child {
 .mx-menu-sum { cursor: pointer; font-size: var(--font-sm); line-height: 1; list-style: none; color: var(--muted, inherit); padding: 2px 0; }
 .mx-menu-sum::-webkit-details-marker { display: none; }
 .mx-menu[open] > .mx-menu-sum { color: var(--accent); }
+/* Floating strip ⋯ panel (DetailsMenu portals to body + position:fixed): pixel width so width:100% is not the viewport. */
+.mixer:not(.docked) .mx-menu[open] > .mx-tools,
+.mm-details-menu-panel > .mx-tools { width: 180px; padding: 6px; background: var(--surface-mixer); border: 1px solid var(--border); border-radius: 6px; }
+.mm-details-menu-panel > .mx-view-tools { width: 200px; flex-direction: column; align-items: stretch; }
+.mm-details-menu-panel > .mx-master-pop { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); width: max-content; min-width: 180px; max-width: 240px; padding: var(--space-2); text-align: left; background: var(--surface-mixer, var(--panel-2)); border: 1px solid var(--border); border-radius: 6px; }
 .mx-rows { margin: 0; width: 100%; font-size: var(--font-xs); }
 .mx-row { display: flex; justify-content: space-between; gap: 4px; padding: 1px 0; border-top: 1px solid var(--border); }
 .mx-row dt { color: var(--muted); }
@@ -837,7 +889,7 @@ h3:first-child {
 .mixer.docked .mx-chip { height: 14px; line-height: 14px; padding: 0 3px; }
 .mixer.docked .mx-knob, .mixer.docked .mx-knob-space { width: 24px; height: 24px; }
 .mixer.docked .mx-strip .mu-fader-row { gap: 2px; justify-content: center; }
-.mixer.docked .mx-meters { grid-template-columns: repeat(3, 4px); column-gap: 1px; }
+.mixer.docked .mx-meters { grid-template-columns: repeat(4, 4px); column-gap: 1px; }
 .mixer.docked .mx-strip .mu-toggles { flex-wrap: nowrap; gap: 1px; }
 .mixer.docked .mx-strip .mu-toggle { min-width: 0; padding: 0 3px; }
 .mixer.docked .mx-strip .t-lock { display: none; }
@@ -848,13 +900,15 @@ h3:first-child {
 .mixer.docked [data-testid="mixer-pending-track"] > p { display: none; }
 .mixer.docked [data-testid="mixer-pending-track"] .btn { font-size: var(--font-xs); padding: 1px 2px; }
 .mixer.docked .mx-menu { position: relative; }
-.mixer.docked .mx-menu[open] .mx-tools { position: absolute; right: 0; bottom: 100%; z-index: 5; width: 180px; padding: 6px; background: var(--surface-mixer); border: 1px solid var(--border); border-radius: 6px; }
+/* Panel surface when still in-tree; portaled open panels use .mm-details-menu-panel > .mx-tools above. */
+.mixer.docked .mx-menu[open] .mx-tools { width: 180px; padding: 6px; background: var(--surface-mixer); border: 1px solid var(--border); border-radius: 6px; }
 /* UX-music-mix-view-to-mixerv2: full Mix view = header row + one row of rounded strip cards (MixerV2.png) with the Master card at the right end. */
 .mixer:not(.docked) { flex-direction: column; flex-wrap: nowrap; gap: 8px; }
 .mixer:not(.docked) .mx-view { flex-wrap: nowrap; margin-bottom: 0; flex: none; }
 .mixer:not(.docked) .mx-view .mx-width { margin-left: auto; }
 .mixer:not(.docked) .mx-view-menu { position: relative; }
-.mixer:not(.docked) .mx-view-menu[open] .mx-tools { position: absolute; right: 0; top: 100%; z-index: 5; width: 200px; padding: 6px; flex-direction: column; align-items: stretch; background: var(--surface-mixer); border: 1px solid var(--border); border-radius: 6px; }
+/* Panel position is fixed by DetailsMenu (toolbar / music-dock edge no longer clips it). */
+.mixer:not(.docked) .mx-view-menu[open] .mx-tools { width: 200px; padding: 6px; flex-direction: column; align-items: stretch; background: var(--surface-mixer); border: 1px solid var(--border); border-radius: 6px; }
 .mx-filter { display: inline-flex; gap: 4px; }
 .mx-board { display: flex; flex: 0 0 auto; gap: 8px; min-width: 0; align-items: stretch; }
 .mixer:not(.docked) .mx-view-menu > summary { list-style: none; }
@@ -902,6 +956,7 @@ h3:first-child {
 .mu-plugslot-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .mu-plugslot-lat { color: var(--muted); font-size: var(--font-xs); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* DAW-E6-3: one line of load figures under a running slot */
+.mu-outputs-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .mu-plugslot-load { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); color: var(--muted); font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
 .mu-plugslot-crash .ui-notice-text { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex: 1; }
 /* UIREVIEW-DAW-E4a L1 / M2: slot notices stack text, then the action button on its own line; an unreadable slot gets a heading */
@@ -1027,10 +1082,12 @@ h3:first-child {
 .mixer.docked .mx-rowlabels .mx-knob-space { width: auto; }
 .mixer.docked .mx-board > .mx-strips .mx-cap { visibility: hidden; }
 .mixer .mx-master-menu { width: 100%; position: relative; }
-/* FIX-DAW-E6-3: Master options float LEFT of the master card (bottom-aligned with ⋯), so the dB readout and the PDC row stay
-   visible; the card lets the popover out only while it is open. */
-.mixer .mx-master:has(> .mx-master-menu[open]) { overflow: visible; z-index: 3; }
-.mixer .mx-master-menu[open] > .mx-master-pop { position: absolute; right: calc(100% + var(--space-2)); bottom: 0; z-index: 5; display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); width: max-content; min-width: 180px; max-width: 240px; padding: var(--space-2); text-align: left; background: var(--surface-mixer, var(--panel-2)); border: 1px solid var(--border); border-radius: 6px; }
+/* Open menus raise their strip/header above siblings so the fixed panel wins hit-testing. */
+.mixer .mx-view:has([open]) { position: relative; z-index: 30; }
+.mixer .mx-strip:has(> .mx-menu[open]) { z-index: 30; }
+/* Master options panel is fixed by DetailsMenu; keep surface/size only (no absolute that overflow:hidden would clip). */
+.mixer .mx-master:has(> .mx-master-menu[open]) { overflow: visible; z-index: 30; }
+.mixer .mx-master-menu[open] > .mx-master-pop { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-2); width: max-content; min-width: 180px; max-width: 240px; padding: var(--space-2); text-align: left; background: var(--surface-mixer, var(--panel-2)); border: 1px solid var(--border); border-radius: 6px; }
 .mixer .mx-master-pop .mx-panlaw, .mixer .mx-master-pop .mx-panlaw * { max-width: none; }
 .arrangement { display: flex; flex-direction: column; min-height: 0; }
 .arrangement:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -1218,6 +1275,8 @@ h3:first-child {
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   width: max-content;
   max-width: 100%;
   min-height: 48px;
@@ -1227,6 +1286,7 @@ h3:first-child {
   font-size: var(--font-sm, 12px);
   user-select: none;
 }
+.arr-empty-add { display: inline-flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* UX-music-add-audio-visible (F6): empty audio lane shell (CTA removed; right-click adds tracks). */
 .arr-lane-empty { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; pointer-events: none; }
 .arr-lane-empty .ui-btn { pointer-events: auto; }
@@ -8775,7 +8835,8 @@ html:has(.onb-screen) body {
 /* UQ-8 notification centre (NotifyHelpV1): side panel, taskbar-safe inside the window. */
 .notification-centre {
   position: fixed;
-  top: 48px;
+  /* --notification-top: measured bottom of the top bar (NotificationCentre), so the bell stays clickable. */
+  top: var(--notification-top, 48px);
   right: 0;
   bottom: 26px;
   z-index: 151;
@@ -8796,7 +8857,10 @@ html:has(.onb-screen) body {
 [data-notifications-open] .tutorial-panel,
 [data-notifications-open] .help-panel,
 [data-notifications-open] .assistant-panel {
+  top: var(--notification-top, 48px);
   right: min(380px, 100vw);
+  /* Same bottom as the centre so the status strip stays readable beside both panels. */
+  bottom: 26px;
 }
 .notification-centre-head {
   display: flex;
@@ -10668,6 +10732,28 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .mu-audio-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 14px; }
 .mu-audio-grid label, .mu-audio-test label { display: flex; flex-direction: column; gap: 3px; color: var(--muted); }
 .mu-audio-grid select { color: var(--text); }
+/* Timecode sync (FIX-ST6c-review): two shared Cards ("Follow", "Send LTC") on an aligned 4-column grid (the last column
+   a little wider so "Jump (music and video)" fits beside its (i); leader card 3 equal columns),
+   fields fill their column, each InfoTip sits right next to its field, status chip + Test loopback in one footer row. */
+.mu-sync { display: flex; flex-direction: column; gap: var(--space-4); }
+.mu-audio .mu-sync > h3 { margin-bottom: var(--space-2); }
+.mu-sync-card > [role='group'] { display: flex; flex-direction: column; gap: var(--space-4); }
+.mu-sync-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-height: var(--hit-target-min); }
+.mu-sync-eyebrow { font-size: var(--font-xs); font-weight: 700; text-transform: uppercase; color: var(--accent-2); }
+.mu-sync-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(0, 1.25fr); gap: var(--space-4) var(--space-5); align-items: end; }
+.mu-sync-grid.is-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.mu-sync-grid .ui-label { color: var(--muted); }
+.mu-sync-grid .ui-textfield { min-width: 0; }
+.mu-sync-grid .ui-input { width: 100%; min-width: 0; box-sizing: border-box; }
+.mu-sync-grid select { color: var(--text); }
+.mu-sync-field { display: flex; gap: var(--space-2); align-items: flex-end; min-width: 0; }
+.mu-sync-field > .ui-textfield { flex: 1; min-width: 0; }
+.mu-sync-field > .info-tip { flex: none; margin-bottom: var(--space-3); }
+.mu-sync-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.mu-sync-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 0; font-variant-numeric: tabular-nums; }
+.mu-sync-status .ui-badge { display: inline-flex; align-items: center; gap: var(--space-2); }
+.mu-sync-status .ui-badge::before { content: ''; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: currentColor; }
+.mu-sync-foot > .ui-btn { flex: none; margin-left: auto; }
 .mu-audio-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 0; align-items: center; }
 .mu-audio-facts dt { color: var(--muted); }
 .mu-audio-facts dd { margin: 0; font-variant-numeric: tabular-nums; }
@@ -10757,6 +10843,7 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .mu-meter.z-clip .mu-meter-bar { background: var(--danger); }
 .mu-meter.k-rms .mu-meter-bar { opacity: 0.8; }
 .mu-meter.k-lufs .mu-meter-bar { background: var(--accent); }
+.mixer .mx-meters .mu-meter.k-gr .mu-meter-bar, .mu-meter.k-gr .mu-meter-bar { background: var(--warn); }
 .mu-meter-hold { position: absolute; background: var(--text); }
 .mu-meter.v .mu-meter-hold { left: 0; right: 0; height: 2px; }
 .mu-meter.h .mu-meter-hold { top: 0; bottom: 0; width: 2px; }

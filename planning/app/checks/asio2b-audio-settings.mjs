@@ -1,3 +1,4 @@
+// check: oneoff owner=asio2b-audio-settings retire-after=never
 // DAW-ASIO2c cp4/cp5 extend it: Round-trip latency row + "Measure round trip…" (no cable -> no-loopback notice, shot per theme
 // as asio2c-roundtrip-<theme>-<size>.png) and the "Output channels" stereo-pair Select on the ASIO preview.
 // DAW-ASIO2b cp4: Settings › Audio (Audio device setup) in every theme. Real app, isolated data, default build (ASIO off).

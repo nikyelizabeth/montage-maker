@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-home-today-card retire-after=never
 // UX-home-today-card CP3: Today card (empty + rows) + Storage card on Home vs HomeV3.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-today-card.mjs
 // (after npm run build)

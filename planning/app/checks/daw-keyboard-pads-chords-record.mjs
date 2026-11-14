@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-keyboard-pads-chords-record retire-after=never
 // DAW-keyboard-pads-chords-sound cp3: a pad hit and a chord button pressed on the on-screen keyboard are recorded
 // as notes on an armed MIDI track (same screenNote path as the keys). Expect >= 1 (pad) + 3 (triad) = 4 notes.
 // Run via planning/hw.ps1 check planning/app/checks/daw-keyboard-pads-chords-record.mjs (needs `npm run build`).

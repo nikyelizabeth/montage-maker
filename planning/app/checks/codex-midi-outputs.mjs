@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-midi-outputs retire-after=never
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'

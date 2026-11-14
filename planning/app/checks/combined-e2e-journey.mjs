@@ -1,3 +1,4 @@
+// check: oneoff owner=combined-e2e-journey retire-after=never
 // QA-combined-project-end-to-end-journey (1.6.9): the Music Video ("combined") REFERENCE PRODUCTION, re-run every release.
 // One real-app journey (driven like daw-d18-journey): Create -> Connect -> Modify (tempo, anchors) -> Control (undo/redo across music
 // and video) -> Preserve (save, quit, reopen, snapshot hashes) -> Recover (cancel a render, kill the audio service) -> Render (export,

@@ -1,3 +1,4 @@
+// check: oneoff owner=fix-library-nav-inapp retire-after=never
 // FIX-library-nav-inapp-check (1.6.9): in-app click-through of the page selector and studio switch, and the Library folder restart check.
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/fix-library-nav-inapp.mjs
 // 1. From Home (New project) and from Library, Browser, Split, Convert and Jobs (page picked through the page selector in the studio bar),

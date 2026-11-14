@@ -171,7 +171,7 @@ public:
         droppedFrames = 0;
     }
 
-    // Frames rendered before the first delivered one (the PDC total: the master's latency after compensation).
+    // Frames rendered before the first delivered one (PDC total + master chain look-ahead: the whole mix's output latency).
     int64_t preRollFrames() const { return droppedFrames; }
 
 private:
@@ -217,7 +217,9 @@ private:
             const auto e = ctl->setPluginLatency (track, v, true);
             if (! e.empty()) { failed = true; failReason = e; return false; }
         }
-        droppedFrames = ctl->pdcTotal();
+        // 3589aa: plus the master chain's look-ahead (a master limiter delays the whole mix; PDC only aligns the tracks), so
+        // the export's first frame is the timeline's `spec.start` sample.
+        droppedFrames = ctl->outputLatency();
         for (int64_t left = droppedFrames; left > 0;)
         {
             const int n = (int) std::min<int64_t> (left, (int64_t) kPullFrames);

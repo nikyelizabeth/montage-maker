@@ -1,3 +1,4 @@
+// check: oneoff owner=164-mp3d-run retire-after=1.6.4
 // MP-3d: audio and subtitle tracks. Run: node planning/app/checks/164-mp3d-run.mjs   (after npm run build)
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readdirSync, writeFileSync } from 'node:fs'

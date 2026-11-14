@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import {
+  canMarkAllRead,
   demoNotifications,
   dndActive,
   dndUntilFromNow,
@@ -9,6 +10,7 @@ import {
   notificationFromJob,
   notificationFromToast,
   notificationFromUpdate,
+  notificationPanelTop,
   relativeAge,
   shouldSuppressToast,
   unreadCount,
@@ -86,6 +88,36 @@ describe('notifications (UQ-8)', () => {
     assert.equal(merged.length, 1)
     assert.equal(merged[0].read, true)
     assert.equal(merged[0].body, 'hello again')
+  })
+
+  it('action labels say what they do: no "Change folder" or "Details" that only open Jobs', () => {
+    const bad = notificationFromJob({ id: 'j4', type: 'render', title: 'Night', status: 'failed', destRoot: 'C:\\out' })
+    assert.ok(bad)
+    const all = [...demoNotifications(1_000_000), bad].flatMap((n) => n.actions)
+    for (const a of all) {
+      assert.notEqual(a.label, 'Change folder')
+      assert.notEqual(a.label, 'Details')
+      assert.notEqual(a.id, 'change-folder')
+      assert.notEqual(a.id, 'details')
+    }
+    assert.ok(bad.actions.some((a) => a.id === 'open-jobs' && a.label === 'Open Jobs'))
+    const plugin = demoNotifications(1_000_000).find((n) => n.id === 'demo:plugin')
+    assert.deepEqual(plugin?.actions.map((a) => a.label), ['Open Jobs'])
+  })
+
+  it('mark all read does not depend on Do not disturb', () => {
+    const items = demoNotifications(1_000_000)
+    assert.equal(canMarkAllRead(items), true)
+    assert.equal(canMarkAllRead(markAllRead(items)), false)
+    assert.equal(canMarkAllRead.length, 1, 'takes only the items, no DND input')
+  })
+
+  it('panel starts just below the measured top bar', () => {
+    assert.equal(notificationPanelTop(null), 48)
+    assert.equal(notificationPanelTop(0), 48)
+    assert.equal(notificationPanelTop(Number.NaN), 48)
+    assert.equal(notificationPanelTop(92), 94)
+    assert.equal(notificationPanelTop(71.4), 74)
   })
 
   it('relative age labels', () => {

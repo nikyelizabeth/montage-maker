@@ -1,3 +1,4 @@
+// check: oneoff owner=k1d-color retire-after=never
 // K1d diagnosis: where does the keyed export lose ~3 levels? Run: node planning/app/checks/k1d-color.mjs
 import { spawnSync } from 'node:child_process'
 import path from 'node:path'

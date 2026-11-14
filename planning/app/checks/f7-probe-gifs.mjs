@@ -1,3 +1,4 @@
+// check: oneoff owner=f7-probe-gifs retire-after=never
 // F7: what ffprobe reports for the GIF test media.
 import { spawnSync } from 'node:child_process'
 

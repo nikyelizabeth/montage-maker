@@ -1,3 +1,4 @@
+// check: oneoff owner=pq1-report-dialog retire-after=never
 // PQ-1: screenshot of Help > Report a problem… (review-then-save dialog) in the real app. Usage: node planning/app/checks/pq1-report-dialog.mjs
 import path from 'node:path'
 import { startFresh, wait } from './lib/fresh.mjs'

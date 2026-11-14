@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-drum-repeat retire-after=never
 // DAW-D14b cp3 in-app check: Drum rack Repeat control. New music project, drum track + pattern + kick, step 1 on, Repeat 3x, Convert twice,
 // Consolidate. Reports the clip count before/after and takes a screenshot. Run via planning/hw.ps1 check after `npm run build`.
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'

@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-carry-3c-takes retire-after=never
 // DAW-CARRY-3c in-app check (take lanes and comping): new music project + one audio clip, saved to a file. The file is then given
 // one take lane with two takes (recording a real take needs a device, so the saved music section is seeded the same way a recording
 // would store it). The app reopens the file, "Use" picks take 2, Ctrl+S saves, the app reopens again and the comp must still be

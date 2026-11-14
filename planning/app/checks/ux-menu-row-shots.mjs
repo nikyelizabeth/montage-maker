@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-menu-row-shots retire-after=never
 // UX-menu-row-shots-and-baselines cp1: Media and File menus open at mirage 1440x900 (menu row merge, 1.6.9).
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-menu-row-shots.mjs
 import path from 'node:path'

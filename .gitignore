@@ -8,6 +8,7 @@ dist-dev/
 planning/
 native/audio-service/build/
 native/audio-service/build-ninja/
+native/audio-service/build-as/
 artifacts/
 vendor/ffmpeg/*.exe
 vendor/ffmpeg/*.dll

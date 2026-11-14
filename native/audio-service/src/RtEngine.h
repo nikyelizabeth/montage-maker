@@ -33,6 +33,7 @@
 #include <thread>
 #include <vector>
 
+#include "ConvIr.h"
 #include "Dsp.h"
 #include "MeterTap.h"
 #include "Pdc.h"
@@ -320,6 +321,7 @@ struct Graph
     uint32_t gen = 0;
     std::vector<ClickEvt> clicks; // immutable with the graph
     float clickGain = 0.5f;
+    std::vector<mmdsp::TempoSeg> tempo; // tempo map (timeline samples, BPM) for synced inserts; immutable with the graph
     uint8_t panLaw = 1; // MX-4: index into the pan law table (see panGains); immutable with the graph, so live and offline agree
     std::vector<Track> tracks;
     std::atomic<bool> applied { false }; // set by the audio thread after the graph became current
@@ -384,6 +386,7 @@ struct ParamSlot
 {
     std::atomic<float> gain { 1.0f }, pan { 0.0f }, trim { 1.0f }; // trim: linear input gain before the inserts (MX-1b2)
     std::atomic<bool> mute { false }, solo { false };
+    std::atomic<uint8_t> tapMode { 0 }; // MX-2i cp1c: solo bus tap of this track, 0 none / 1 AFL (post-fader) / 2 PFL (pre-fader)
     std::atomic<bool> snap { true }; // new tenant: the smoothed state jumps to the target instead of gliding
     // MX-1 cp1 meters: one record per block (post-fader peak, sum of squares, frames) in a single-producer single-consumer ring.
     // The audio thread only writes a record and advances `mHead`; the control thread drains the ring, so a reading is always the
@@ -425,7 +428,14 @@ constexpr int kMaxAutoLanes = 256;
 constexpr uint32_t kMaxAutoPoints = 65536;
 constexpr size_t kMaxAutoTotal = 262144;
 constexpr int kAutoPositions = 4; // hosted effect insert positions per chain (Engine::kMaxPluginSlots)
-enum class AutoKind : uint8_t { Volume, Pan, PluginMix, PluginParam };
+// InsertMix / InsertParam (3589g): a built-in chain position's dry/wet (0..1) and one of its parameters (index into the type's
+// table, value in the parameter's own unit; the control side maps the lane's 0..1 through the shared range).
+enum class AutoKind : uint8_t { Volume, Pan, PluginMix, PluginParam, InsertMix, InsertParam };
+constexpr double kInsertParamBound = 1.0e6;   // magnitude bound of an InsertParam value (the chain's own sanity bound)
+constexpr int kMaxInsertParamLanes = 16;      // automated parameters per built-in position; more are `ignored`
+constexpr int64_t kInsertAutoGrid = 64;       // built-in parameters change on this content-sample grid (block-size independent)
+inline bool isPluginKind (AutoKind k) { return k == AutoKind::PluginMix || k == AutoKind::PluginParam; }
+inline bool isInsertKind (AutoKind k) { return k == AutoKind::InsertMix || k == AutoKind::InsertParam; }
 
 struct AutomationSpec
 {
@@ -433,8 +443,8 @@ struct AutomationSpec
     {
         std::string track; // graph track id or "@master"
         AutoKind kind = AutoKind::Volume;
-        int pos = -1;       // plugin insert position (PluginMix / PluginParam), else -1
-        uint32_t param = 0; // PluginParam: the plugin's stable parameter id
+        int pos = -1;       // plugin insert position (PluginMix / PluginParam) or built-in position (InsertMix / InsertParam), else -1
+        uint32_t param = 0; // PluginParam: the plugin's stable parameter id; InsertParam: the parameter index (0..kParams-1)
         std::vector<int64_t> at;
         std::vector<double> v;
         std::vector<uint8_t> hold;
@@ -447,6 +457,7 @@ inline void autoRange (AutoKind k, double& lo, double& hi)
 {
     if (k == AutoKind::Volume) { lo = -60.0; hi = 24.0; }
     else if (k == AutoKind::Pan) { lo = -1.0; hi = 1.0; }
+    else if (k == AutoKind::InsertParam) { lo = -kInsertParamBound; hi = kInsertParamBound; }
     else { lo = 0.0; hi = 1.0; }
 }
 
@@ -459,8 +470,9 @@ inline std::string automationProblem (const AutomationSpec& s)
     {
         const auto& l = s.lanes[i];
         if (l.track.empty() || l.track.size() > 64) return "lane track is invalid";
-        const bool plugin = l.kind == AutoKind::PluginMix || l.kind == AutoKind::PluginParam;
-        if (plugin != (l.pos >= 0) || l.pos >= kAutoPositions) return "lane position is invalid";
+        const bool plugin = isPluginKind (l.kind), insert = isInsertKind (l.kind);
+        if ((plugin || insert) != (l.pos >= 0) || l.pos >= (insert ? mmdsp::kMaxInserts : kAutoPositions)) return "lane position is invalid";
+        if (l.kind == AutoKind::InsertParam ? l.param >= (uint32_t) mmdsp::kParams : (l.kind != AutoKind::PluginParam && l.param != 0)) return "lane param is invalid";
         const size_t n = l.at.size();
         if (n == 0 || n > kMaxAutoPoints || l.v.size() != n || l.hold.size() != n) return "lane points are invalid";
         total += n;
@@ -498,6 +510,13 @@ struct Automation
     struct ParamLane { int16_t lane = -1; uint32_t id = 0; };
     std::array<std::array<std::array<ParamLane, mmph::kMaxParamLanes>, kAutoPositions>, kMaxTracks + 1> prm {};
     std::array<std::array<uint8_t, kAutoPositions>, kMaxTracks + 1> prmCount {};
+    // 3589g: built-in chain lanes per node and position: dry/wet lane index (-1 none) and up to kMaxInsertParamLanes parameter
+    // lanes (lane index + parameter index); insAny[node] = the node has at least one of them.
+    std::array<std::array<int16_t, mmdsp::kMaxInserts>, kMaxTracks + 1> imix {};
+    struct InsLane { int16_t lane = -1; uint8_t idx = 0; };
+    std::array<std::array<std::array<InsLane, kMaxInsertParamLanes>, mmdsp::kMaxInserts>, kMaxTracks + 1> iprm {};
+    std::array<std::array<uint8_t, mmdsp::kMaxInserts>, kMaxTracks + 1> iprmCount {};
+    std::array<uint8_t, kMaxTracks + 1> insAny {};
     std::unique_ptr<AutoCursor[]> cursor;
     std::atomic<bool> applied { false };
     int applies = 0, ignored = 0;
@@ -673,6 +692,8 @@ public:
         scratchPR.assign (kMaxBlock, 0.0f);
         scratchDL.assign (kMaxBlock, 0.0);
         scratchDR.assign (kMaxBlock, 0.0);
+        soloAccL.assign (kMaxBlock, 0.0); soloAccR.assign (kMaxBlock, 0.0); // MX-2i cp1c solo bus tap
+        soloOutL.assign (kMaxBlock, 0.0f); soloOutR.assign (kMaxBlock, 0.0f);
         busIn.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0);
         autoMixBuf.assign ((size_t) (kMaxWorkers + 1) * kAutoPositions * kMaxBlock, 0.0f); // DAW-E7c per-sample dry/wet curves
         autoPrmBuf.assign ((size_t) (kMaxWorkers + 1) * mmph::maxParamsFor (kMaxBlock), mmph::ParamEvt {}); // DAW-E7c2 changes
@@ -685,7 +706,7 @@ public:
     using PoolFactory = std::unique_ptr<WorkerHost> (*) (Engine&);
     inline static std::atomic<PoolFactory> poolFactory { nullptr };
     // DAW-MC2: the worker threads call back into this engine, so the pool is joined before any member goes away.
-    ~Engine() { workerHost = nullptr; workerOwner.reset(); }
+    ~Engine() { workerHost = nullptr; workerOwner.reset(); freeConvolvers(); }
 
     // ---------- control thread ----------
     uint64_t monoSourceOwner() const noexcept { return sourceOwner; } // 0 means unsupported; immutable after construction
@@ -711,14 +732,123 @@ public:
     }
     uint64_t blocksRendered() const { return blocksDone.load (std::memory_order_relaxed); }
     // Control thread: a zeroed delay/reverb buffer (2 x kHeavyFrames floats), allocated on first use and kept for the engine's
-    // life; nullptr when the pool is used up. The audio thread only sees it after the insert's `heavy` pointer is published.
+    // life (pinned memory, never freed while the engine lives); nullptr when the pool is used up. The audio thread only sees it
+    // after the insert's `heavy` pointer is published. 3589aa: a buffer given back (retireHeavy) is reused once detached.
+    int heavyFree() { collectHeavy(); return mmdsp::kHeavyBuffers - heavyUsed + heavySpareCount; } // 3589a: setGraph checks first
     float* claimHeavy()
     {
+        collectHeavy();
+        if (heavySpareCount > 0) return heavySpare[(size_t) --heavySpareCount];
         if (heavyUsed >= mmdsp::kHeavyBuffers) return nullptr;
         heavyPool[(size_t) heavyUsed].reset (new float[(size_t) mmdsp::kHeavyFrames * 2]());
         float* b = heavyPool[(size_t) heavyUsed++].get();
         if (memoryHook != nullptr) memoryHook (b, sizeof (float) * (size_t) mmdsp::kHeavyFrames * 2);
         return b;
+    }
+    // 3589aa control thread: insert position `pos` of chain `ci` was just given a type that needs no delay/reverb buffer while
+    // one is attached. The buffer stays attached (a removed delay/reverb keeps running while its wet level glides to 0) until
+    // the audio thread can no longer read it: 2 more blocks rendered AND kMaxBlock + kSlewSamples more frames (the block in
+    // flight plus the whole removal glide). Then collectHeavy detaches it, zeroes it here and keeps it for reuse. A position
+    // that needs a buffer again before that simply keeps its own.
+    void retireHeavy (int ci, int pos)
+    {
+        if (ci < 0 || ci > kMaxTracks || pos < 0 || pos >= mmdsp::kMaxInserts) return;
+        if (chains[(size_t) ci].ins[pos].heavy.load (std::memory_order_relaxed) == nullptr) return;
+        for (int i = 0; i < heavyRetireCount; ++i)
+            if (heavyRetire[(size_t) i].chain == ci && heavyRetire[(size_t) i].pos == pos) return; // already waiting: keep the earlier time
+        if (heavyRetireCount >= (int) heavyRetire.size()) return; // cannot happen: at most one entry per attached buffer
+        heavyRetire[(size_t) heavyRetireCount++] = { ci, pos, blocksRendered(), framesDone.load (std::memory_order_acquire) };
+    }
+    // Buffers waiting to be detached (diagnostics / tests).
+    int heavyRetiring() const { return heavyRetireCount; }
+    // Control thread: detaches and zeroes every retired buffer the audio thread can no longer read.
+    void collectHeavy()
+    {
+        const uint64_t blocks = blocksRendered();
+        const uint64_t frames = framesDone.load (std::memory_order_acquire);
+        for (int i = 0; i < heavyRetireCount;)
+        {
+            const auto r = heavyRetire[(size_t) i];
+            auto& ip = chains[(size_t) r.chain].ins[r.pos];
+            const bool wanted = mmdsp::needsHeavy ((mmdsp::FxType) ip.type.load (std::memory_order_relaxed));
+            const bool quiet = blocks >= r.block + 2 && frames >= r.frame + (uint64_t) kMaxBlock + (uint64_t) kSlewSamples;
+            if (! wanted && ! quiet) { ++i; continue; }
+            if (! wanted)
+                if (float* b = ip.heavy.exchange (nullptr, std::memory_order_acq_rel))
+                {
+                    std::memset (b, 0, sizeof (float) * (size_t) mmdsp::kHeavyFrames * 2);
+                    heavySpare[(size_t) heavySpareCount++] = b;
+                }
+            heavyRetire[(size_t) i] = heavyRetire[(size_t) --heavyRetireCount];
+        }
+    }
+
+    // ---- convolution reverb IRs (control thread) ----
+    // Publishes a fully built convolver on position `pos` of chain `ci` (the engine owns it from now on). The one it replaces
+    // moves to convOld, so the audio thread crossfades from it (mmdsp::convFadeFrames); collectConv detaches and frees it
+    // once the audio thread can no longer read it. An older IR still fading out is cut short (freed 2 blocks later).
+    void attachConv (int ci, int pos, std::unique_ptr<mmconv::Convolver> c)
+    {
+        if (ci < 0 || ci > kMaxTracks || pos < 0 || pos >= mmdsp::kMaxInserts || ! c) return;
+        collectConv();
+        auto& ip = chains[(size_t) ci].ins[pos];
+        if (mmconv::Convolver* was = ip.conv.load (std::memory_order_relaxed))
+        {
+            if (mmconv::Convolver* older = ip.convOld.exchange (was, std::memory_order_acq_rel)) retireConv (older, ci, pos, true, true);
+            retireConv (was, ci, pos, true, false);
+        }
+        ip.conv.store (c.release(), std::memory_order_release); // after convOld: see mmdsp::Chain::bindConv
+    }
+    // Position `pos` of chain `ci` no longer runs a convolution reverb: its convolvers are detached and freed once the removal
+    // glide is over (a removed insert keeps running while its wet level glides to 0), unless it becomes one again before.
+    void detachConv (int ci, int pos)
+    {
+        if (ci < 0 || ci > kMaxTracks || pos < 0 || pos >= mmdsp::kMaxInserts) return;
+        auto& ip = chains[(size_t) ci].ins[pos];
+        if (mmconv::Convolver* c = ip.conv.load (std::memory_order_relaxed)) retireConv (c, ci, pos, false, false);
+        collectConv();
+    }
+    int convRetiring() const { return (int) convRetire.size(); } // diagnostics / tests
+    size_t convBytes() const // memory held by attached and retiring convolvers (diagnostics / tests)
+    {
+        size_t b = 0;
+        for (int ci = 0; ci <= kMaxTracks; ++ci)
+            for (auto& ip : chains[(size_t) ci].ins)
+            {
+                if (auto* c = ip.conv.load (std::memory_order_relaxed)) b += c->bytes();
+                if (auto* c = ip.convOld.load (std::memory_order_relaxed)) b += c->bytes();
+            }
+        for (auto& r : convRetire) if (r.detached) b += r.c->bytes();
+        return b;
+    }
+    // Control thread: detaches convolvers the audio thread is done with (2 blocks AND the in-flight block plus the glide /
+    // crossfade in frames), then frees them 2 blocks after they were detached.
+    void collectConv()
+    {
+        const uint64_t blocks = blocksRendered();
+        const uint64_t frames = framesDone.load (std::memory_order_acquire);
+        const uint64_t fade = (uint64_t) std::max (kSlewSamples, mmdsp::convFadeFrames (sampleRate()));
+        for (size_t i = 0; i < convRetire.size();)
+        {
+            auto& r = convRetire[i];
+            if (r.detached)
+            {
+                if (blocks >= r.block + 2) { delete r.c; convRetire[i] = convRetire.back(); convRetire.pop_back(); continue; }
+                ++i; continue;
+            }
+            if (! (blocks >= r.block + 2 && frames >= r.frame + (uint64_t) kMaxBlock + fade)) { ++i; continue; }
+            auto& ip = chains[(size_t) r.chain].ins[r.pos];
+            auto& slot = r.old ? ip.convOld : ip.conv;
+            if (! r.old && mmdsp::needsConv ((mmdsp::FxType) ip.type.load (std::memory_order_relaxed)) && slot.load() == r.c)
+            {
+                convRetire[i] = convRetire.back(); convRetire.pop_back(); // wanted again: stays attached
+                continue;
+            }
+            mmconv::Convolver* expected = r.c;
+            slot.compare_exchange_strong (expected, nullptr, std::memory_order_acq_rel);
+            r.detached = true; r.block = blocks;
+            ++i;
+        }
     }
 
     // Control thread. Optional pin/prefault hook for engine-lifetime buffers (the service and the soak pass
@@ -744,6 +874,10 @@ public:
         add (scratchPR.data(), scratchPR.size() * sizeof (float));
         add (scratchDL.data(), scratchDL.size() * sizeof (double));
         add (scratchDR.data(), scratchDR.size() * sizeof (double));
+        add (soloAccL.data(), soloAccL.size() * sizeof (double));
+        add (soloAccR.data(), soloAccR.size() * sizeof (double));
+        add (soloOutL.data(), soloOutL.size() * sizeof (float));
+        add (soloOutR.data(), soloOutR.size() * sizeof (float));
         add (mcFloat.data(), mcFloat.size() * sizeof (float));
         add (mcDouble.data(), mcDouble.size() * sizeof (double));
         add (scratchL.data(), scratchL.size() * sizeof (double));
@@ -1008,6 +1142,12 @@ public:
     std::atomic<bool> denormalGuard { true }; // FTZ/DAZ during render; tests switch it off to measure the unprotected cost
     std::atomic<double> budgetScale { 1.0 }; // tests: shrink the time budget to provoke overrun counting
 
+    // MX-2i cp1c: the solo bus (AFL/PFL tap of the tracks whose tapMode != 0) of the LAST render() call, or nullptr when no track was
+    // tapped in it. Audio thread only, valid until the next render(); meaningful for calls of at most kMaxBlock frames (the device
+    // callback's chunks). Never part of the returned mix: the main output is identical with or without a tap.
+    const float* soloL() const noexcept { return soloBlockActive ? soloOutL.data() : nullptr; }
+    const float* soloR() const noexcept { return soloBlockActive ? soloOutR.data() : nullptr; }
+
     // ---------- audio thread ----------
     // Renders n frames of stereo. n of any size; processed in pieces of at most kMaxBlock.
     void render (float* outL, float* outR, int n)
@@ -1067,6 +1207,12 @@ private:
     std::array<SlotState, kMaxTracks> state {};
     SlotState masterState { 1.0f, 0.0f, 1.0f, 1.0f };
     std::array<ParamSlot, kMaxTracks> slots {};
+    // MX-2i cp1c: solo bus tap. tapSnap = per-slot tap mode snapshotted once per segment (workers and the tap read only this);
+    // soloAcc* = double accumulators, soloOut* = the block's solo bus as float (valid for the last render() of <= kMaxBlock frames).
+    std::array<uint8_t, kMaxTracks> tapSnap {};
+    std::vector<double> soloAccL, soloAccR;
+    std::vector<float> soloOutL, soloOutR;
+    bool soloBlockActive = false;
     std::vector<float> scratchMono, scratchSL, scratchSR, scratchTL, scratchTR, scratchPL, scratchPR;
     std::vector<double> scratchDL, scratchDR; // DAW-MC2 serial NodeOut terms
 
@@ -1141,6 +1287,41 @@ private:
     std::unique_ptr<mmdsp::Chain[]> chains; // kMaxTracks track chains + the master chain (index kMaxTracks)
     std::array<std::unique_ptr<float[]>, mmdsp::kHeavyBuffers> heavyPool;
     int heavyUsed = 0; // control thread only
+    // 3589aa: buffers given back and zeroed, ready for reuse; positions whose buffer is waiting to be detached. Control thread.
+    std::array<float*, mmdsp::kHeavyBuffers> heavySpare {};
+    int heavySpareCount = 0;
+    struct HeavyRetire { int chain = -1, pos = -1; uint64_t block = 0, frame = 0; };
+    std::array<HeavyRetire, mmdsp::kHeavyBuffers> heavyRetire {};
+    int heavyRetireCount = 0;
+    // Convolution reverb convolvers waiting to be detached (old = the convOld slot, else conv) or, once detached, freed.
+    // At most one entry per convolver (retireConv updates an existing one).
+    struct ConvRetire { mmconv::Convolver* c = nullptr; int chain = -1, pos = -1; bool old = false, detached = false; uint64_t block = 0, frame = 0; };
+    std::vector<ConvRetire> convRetire;
+    void retireConv (mmconv::Convolver* c, int ci, int pos, bool old, bool detached)
+    {
+        const uint64_t blocks = blocksRendered(), frames = framesDone.load (std::memory_order_acquire);
+        for (auto& r : convRetire)
+            if (r.c == c)
+            {
+                if (detached && ! r.detached) { r.detached = true; r.block = blocks; }
+                else if (! r.detached && old != r.old) { r.old = old; r.block = blocks; r.frame = frames; }
+                return;
+            }
+        convRetire.push_back ({ c, ci, pos, old, detached, blocks, frames });
+    }
+    void freeConvolvers()
+    {
+        for (auto& r : convRetire) if (r.detached) delete r.c;
+        convRetire.clear();
+        if (! chains) return;
+        for (int ci = 0; ci <= kMaxTracks; ++ci)
+            for (auto& ip : chains[(size_t) ci].ins)
+            {
+                delete ip.conv.exchange (nullptr);
+                delete ip.convOld.exchange (nullptr);
+            }
+    }
+    std::atomic<uint64_t> framesDone { 0 }; // frames rendered (all blocks, playing or not): the heavy pool's time base
     MemoryHook memoryHook = nullptr; // control thread only (lockRealtimeRegions)
     std::atomic<uint64_t> missing { 0 };
     std::array<std::atomic<bool>, kMaxTracks + 1> faulted {};
@@ -1162,7 +1343,8 @@ private:
     bool nodeActive (int node) const { return chains[(size_t) node].active() || hasPlugins (node); }
     // DAW-E7c2: where a node's plugin parameter lanes are evaluated (content sample = pos0 + i - lag) and the participant's
     // change buffer (mmph::maxParamsFor (kMaxBlock) entries).
-    struct ParamCtx { Automation* au = nullptr; int64_t pos0 = 0; int32_t lag = 0; mmph::ParamEvt* buf = nullptr; };
+    // tempo: the tempo map of the graph being mixed (synced inserts read it at pos0 - lag, the same content alignment as lanes).
+    struct ParamCtx { Automation* au = nullptr; int64_t pos0 = 0; int32_t lag = 0; mmph::ParamEvt* buf = nullptr; const std::vector<mmdsp::TempoSeg>* tempo = nullptr; };
     // `mixc[k]` (DAW-E7c): the automated dry/wet of insert k per sample of this block, or nullptr (its atomic mix).
     // `pc` (DAW-E7c2): parameter lanes, filled per insert just before it runs; nullptr = none.
     void runPlugins (int node, float* l, float* r, int n, const float* const* mixc, const ParamCtx* pc = nullptr)
@@ -1218,6 +1400,44 @@ private:
         }
         return any;
     }
+    // 3589g: a node's built-in chain with its automated parameters and dry/wet. Audio thread (or the worker owning the node);
+    // no allocation, no locks. The block is cut on the kInsertAutoGrid content-sample grid and each piece plays the lanes' values
+    // at the start of its grid cell (content sample = pos0 - lag + offset), so the result does not depend on the callback size
+    // (live == offline). Values change at most every 64 frames; the chain's own dry/wet slew smooths dry/wet steps.
+    void runChainAutomated (int node, float* l, float* r, int n, const ParamCtx& pc, const mmdsp::TempoView* tv)
+    {
+        Automation& au = *pc.au;
+        const auto& mixRow = au.imix[(size_t) node];
+        const auto& prm = au.iprm[(size_t) node];
+        const auto& cnt = au.iprmCount[(size_t) node];
+        mmdsp::ChainAuto ca;
+        for (int k = 0; k < mmdsp::kMaxInserts; ++k)
+        {
+            if (mixRow[(size_t) k] >= 0) ca.mixOn |= 1u << k;
+            for (int j = 0; j < cnt[(size_t) k]; ++j) ca.mask[k] |= 1u << prm[(size_t) k][(size_t) j].idx;
+        }
+        constexpr int64_t G = kInsertAutoGrid;
+        const int64_t s0 = pc.pos0 - pc.lag;
+        for (int off = 0; off < n;)
+        {
+            const int64_t s = s0 + off;
+            const int64_t cell = s - (((s % G) + G) % G);
+            const int len = (int) std::min<int64_t> ((int64_t) (n - off), cell + G - s);
+            for (int k = 0; k < mmdsp::kMaxInserts; ++k)
+            {
+                if (mixRow[(size_t) k] >= 0) ca.mix[k] = (float) std::clamp (au.value (mixRow[(size_t) k], cell), 0.0, 1.0);
+                for (int j = 0; j < cnt[(size_t) k]; ++j)
+                {
+                    const auto& il = prm[(size_t) k][(size_t) j];
+                    ca.p[k][il.idx] = (float) std::clamp (au.value (il.lane, cell), -kInsertParamBound, kInsertParamBound);
+                }
+            }
+            mmdsp::TempoView t2;
+            if (tv != nullptr) { t2 = *tv; t2.pos0 = tv->pos0 + off; }
+            chains[(size_t) node].process (l + off, r + off, len, rate, nullptr, tv != nullptr ? &t2 : nullptr, &ca);
+            off += len;
+        }
+    }
     // Runs a node's chain with the fault guard. Returns false when the node is (now) muted and the buffers hold silence.
     bool guardedChain (int node, float* l, float* r, int n, bool master, const float* const* mixc = nullptr, const ParamCtx* pc = nullptr)
     {
@@ -1226,7 +1446,11 @@ private:
             if (! master) { std::memset (l, 0, sizeof (float) * (size_t) n); std::memset (r, 0, sizeof (float) * (size_t) n); }
             return ! master;
         }
-        chains[(size_t) node].process (l, r, n, rate);
+        mmdsp::TempoView tv;
+        const bool hasTempo = pc != nullptr && pc->tempo != nullptr && ! pc->tempo->empty();
+        if (hasTempo) tv = { pc->tempo->data(), (int) pc->tempo->size(), pc->pos0 - pc->lag };
+        if (pc != nullptr && pc->au != nullptr && pc->au->insAny[(size_t) node] != 0) runChainAutomated (node, l, r, n, *pc, hasTempo ? &tv : nullptr);
+        else chains[(size_t) node].process (l, r, n, rate, nullptr, hasTempo ? &tv : nullptr);
         runPlugins (node, l, r, n, mixc, pc);
         if (! badSamples (l, r, n)) return true;
         faulted[(size_t) node].store (true, std::memory_order_release);
@@ -1625,9 +1849,9 @@ private:
     // DAW-MC2: with a worker pool and a level holding two or more tracks the tracks are rendered in parallel (pull summing, same
     // arithmetic); otherwise one thread pushes as before. Both give bit-identical output.
     void mixGraph (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, double* L, double* R, int n, int64_t pos0,
-                   bool useInserts = true)
+                   bool useInserts = true, bool tap = false)
     {
-        if (workerHost != nullptr && g->mcWidest >= 2 && g->mcLevels() > 0) { mixParallel (g, st, tg, L, R, n, pos0, useInserts); addClicks (g, L, R, n, pos0); return; }
+        if (workerHost != nullptr && g->mcWidest >= 2 && g->mcLevels() > 0) { mixParallel (g, st, tg, L, R, n, pos0, useInserts, tap); addClicks (g, L, R, n, pos0); return; }
         const NodeScratch sc { scratchMono.data(), scratchSL.data(), scratchSR.data(), autoMix (0), autoPrm (0) };
         NodeOut o { scratchTL.data(), scratchTR.data(), scratchPL.data(), scratchPR.data(), scratchDL.data(), scratchDR.data(), 0 };
         for (size_t ti = 0; ti < g->tracks.size(); ++ti)
@@ -1642,8 +1866,23 @@ private:
             PerfScope perf (*this, g->tracks[ti].slot, 0, n); // DAW-E6c
             renderTrack (g, ti, st, tg, n, pos0, useInserts, sc, o, in ? busL (ti) : nullptr, in ? busR (ti) : nullptr);
             pushTrack (g, ti, tg, o, L, R, n, useInserts, sc);
+            if (tap) tapTrack (g->tracks[ti].slot, o, n); // the serial scratch NodeOut is reused: tap before the next track
         }
         addClicks (g, L, R, n, pos0);
+    }
+
+    // MX-2i cp1c: read-only copy of one track's rendered terms into the solo accumulators. AFL = the track's own contribution to the
+    // master (a track routed to another track, kind 0, taps its post-fader output instead), PFL = the post-insert pre-fader signal.
+    // Delay: AFL via a delayed master edge (kind 2) is time-aligned, PFL and kind 0 are undelayed. Never writes the mix.
+    void tapTrack (int slot, const NodeOut& o, int n) noexcept
+    {
+        const uint8_t mode = tapSnap[(size_t) slot];
+        if (mode == 0) return;
+        double* L = soloAccL.data();
+        double* R = soloAccR.data();
+        if (mode == 2) { for (int i = 0; i < n; ++i) { L[i] += o.preL[i]; R[i] += o.preR[i]; } return; }
+        if (o.kind == 0) { for (int i = 0; i < n; ++i) { L[i] += o.postL[i]; R[i] += o.postR[i]; } return; }
+        addMasterTerms (o, L, R, n);
     }
 
     // Serial push of one rendered track: pre sends, post sends, then the main output (a later track's bus or the master), the same
@@ -1708,7 +1947,7 @@ private:
     // index. The audio thread claims and renders every node no worker has claimed, so it only ever waits (spins) for nodes a
     // worker is already rendering: the one documented exception to the no-waiting rule (spec section 2), measured as join time.
     void mixParallel (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, double* L, double* R, int n,
-                      int64_t pos0, bool useInserts)
+                      int64_t pos0, bool useInserts, bool tap = false)
     {
         if (++mcGen == 0) mcGen = 1;
         const uint32_t gen = mcGen;
@@ -1735,6 +1974,8 @@ private:
         if (mcWorstReset.exchange (false, std::memory_order_acq_rel)) mcWorstJoinNs.store (0, std::memory_order_relaxed);
         if (spun > mcWorstJoinNs.load (std::memory_order_relaxed)) mcWorstJoinNs.store (spun, std::memory_order_relaxed);
         for (size_t ti = 0; ti < g->tracks.size(); ++ti) addMasterTerms (mcNodes[ti], L, R, n);
+        if (tap)
+            for (size_t ti = 0; ti < g->tracks.size(); ++ti) tapTrack (g->tracks[ti].slot, mcNodes[ti], n);
     }
 
     static void mcRelax() noexcept
@@ -1884,7 +2125,7 @@ private:
             auto panT = [&] (int i) -> float { return lp < 0 ? tgP : (float) std::clamp (au->value (lp, pos0 + i - tr.autoPre), -1.0, 1.0); };
             const float* mixc[kAutoPositions] {};
             const bool hasMix = sc.mix != nullptr && fillMix (au, tr.slot, pos0, tr.autoPre, n, sc.mix, mixc);
-            const ParamCtx prmCtx { au, pos0, tr.autoPre, sc.prm }; // DAW-E7c2: parameter lanes, same content alignment as dry/wet
+            const ParamCtx prmCtx { au, pos0, tr.autoPre, sc.prm, &g->tempo }; // DAW-E7c2: parameter lanes, same content alignment as dry/wet
             // MX-1b2 input trim: the track's own sources (instrument, MIDI, audio clips) are scaled before pan and the insert chain.
             // A trim of exactly 1 (0 dB, the default) skips this block, so untrimmed graphs stay bit-exact. No allocation, no waiting.
             if (s.trim != 1.0f || tg.trim[tr.slot] != 1.0f)
@@ -2016,6 +2257,7 @@ private:
                 o.kind = 2;
                 return;
             }
+            const bool pfl = tapSnap[(size_t) tr.slot] == 2;
             for (int i = 0; i < n; ++i)
             {
                 if (const float tG = gainT (i); s.gain != tG)
@@ -2035,6 +2277,17 @@ private:
                 // unity gain and unity clip gain give back the decoded samples bit for bit.
                 o.postL[i] = v * s.pl; // the master adds this term, then (stereo) the next one: the same additions as before
                 o.postR[i] = v * s.pr;
+                if (pfl) // MX-2i cp1c: pre-fader copy for the PFL solo tap, written to buffers this path leaves unused (after the main terms)
+                {
+                    float pl2 = mono[i] * s.pl, pr2 = mono[i] * s.pr;
+                    if (stereo)
+                    {
+                        pl2 += sl[i] * (s.pan > 0.0f ? 1.0f - s.pan : 1.0f);
+                        pr2 += sr[i] * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
+                    }
+                    o.preL[i] = pl2;
+                    o.preR[i] = pr2;
+                }
                 if (stereo)
                 {
                     const double al = sl[i] * s.gain * (s.pan > 0.0f ? 1.0f - s.pan : 1.0f);
@@ -2085,7 +2338,7 @@ private:
         }
     }
 
-    void renderSegment (float* outL, float* outR, int n, int64_t outputSample)
+    void renderSegment (float* outL, float* outR, int n, int64_t outputSample, int blockOff)
     {
         double* L = accL.data();
         double* R = accR.data();
@@ -2107,9 +2360,22 @@ private:
             lawApplied = cur->panLaw;
             for (auto& st : state) panGains (st.pan, st.pl, st.pr, lawApplied);
         }
+        // MX-2i cp1c: snapshot the solo taps once per segment (before any worker is released); only the current graph is tapped.
+        bool tapAny = false;
+        for (int i = 0; i < kMaxTracks; ++i)
+        {
+            tapSnap[(size_t) i] = slots[(size_t) i].tapMode.load (std::memory_order_relaxed);
+            tapAny = tapAny || tapSnap[(size_t) i] != 0;
+        }
+        tapAny = tapAny && playing && cur != nullptr;
+        if (tapAny)
+        {
+            std::memset (soloAccL.data(), 0, sizeof (double) * (size_t) n);
+            std::memset (soloAccR.data(), 0, sizeof (double) * (size_t) n);
+        }
         if (playing)
         {
-            if (cur != nullptr && old == nullptr) mixGraph (cur, state, tg, L, R, n, playhead);
+            if (cur != nullptr && old == nullptr) mixGraph (cur, state, tg, L, R, n, playhead, true, tapAny);
             else if (cur != nullptr)
             {
                 const auto tf = std::chrono::steady_clock::now(); // stall attribution: a crossfade block counts as "graph swap"
@@ -2121,7 +2387,7 @@ private:
                 std::memset (xl, 0, sizeof (double) * (size_t) n);
                 std::memset (xr, 0, sizeof (double) * (size_t) n);
                 mixGraph (old, copy, tg, xl, xr, n, playhead, false); // the outgoing graph is dry: insert state advances once
-                mixGraph (cur, state, tg, L, R, n, playhead);
+                mixGraph (cur, state, tg, L, R, n, playhead, true, tapAny);
                 for (int i = 0; i < n; ++i)
                 {
                     const int k = fadePos + i;
@@ -2135,6 +2401,20 @@ private:
         else
             snapStates (tg);
         finishMonoSources (n);
+        if (tapAny)
+        {
+            if (! soloBlockActive) // first tapped segment of this block: earlier segments of the block carry silence
+            {
+                std::memset (soloOutL.data(), 0, sizeof (float) * kMaxBlock);
+                std::memset (soloOutR.data(), 0, sizeof (float) * kMaxBlock);
+                soloBlockActive = true;
+            }
+            for (int i = 0; i < n; ++i)
+            {
+                soloOutL[(size_t) (blockOff + i)] = (float) soloAccL[(size_t) i];
+                soloOutR[(size_t) (blockOff + i)] = (float) soloAccR[(size_t) i];
+            }
+        }
         if (old != nullptr)
         {
             fadePos += n;
@@ -2174,7 +2454,7 @@ private:
             PerfScope perf (*this, kMaxTracks, -1, n); // DAW-E6c
             const float* mixc[kAutoPositions] {};
             const bool hasMix = fillMix (am, kMaxTracks, mpos0, 0, n, autoMix (0), mixc);
-            const ParamCtx prmCtx { am, mpos0, 0, autoPrm (0) };
+            const ParamCtx prmCtx { am, mpos0, 0, autoPrm (0), cur != nullptr ? &cur->tempo : nullptr };
             guardedChain (kMaxTracks, outL, outR, n, true, hasMix ? mixc : nullptr, &prmCtx);
         }
         // Output stage (MX-0 cp5): nothing non-finite or extreme reaches the device; optional DC removal.
@@ -2206,6 +2486,7 @@ private:
         auto td = std::chrono::steady_clock::now();
         drain();
         acDrain += nsSince (td);
+        soloBlockActive = false;
         int done = 0;
         while (done < n)
         {
@@ -2220,10 +2501,11 @@ private:
             if (playing && loopOn && loopEnd > loopStart) seg = (int) std::min<int64_t> (seg, loopEnd - playhead);
             if (seg < 1) seg = 1; // cannot happen (due commands were applied), kept as a guard against an endless loop
             for (int i = 0; i < seg; ++i) posTag[(size_t) (done + i)] = playing ? playhead + i : -1; // DAW-D16b: timeline sample of each frame
-            renderSegment (L + done, R + done, seg, clockPos + done);
+            renderSegment (L + done, R + done, seg, clockPos + done, done);
             done += seg;
         }
         clockPos += n;
+        framesDone.fetch_add ((uint64_t) n, std::memory_order_release); // 3589aa: before blocksDone (heavy buffer reuse rule)
         blocksDone.fetch_add (1, std::memory_order_relaxed);
         publish();
     }
@@ -2239,8 +2521,22 @@ struct SendSpec
     bool post = false;
 };
 
+struct InsertSpec
+{
+    uint8_t type = 0;
+    bool bypass = false;
+    float mix = 1.0f;
+    std::array<float, mmdsp::kParams> p {};
+    // Convolution reverb user impulse response (protocol 28, `ir` field): loaded clip handles (ClipStore, interleaved stereo at
+    // the engine rate) and the IR layout. irCh 1 = clip channel 0 is the mono IR; 2 = the clip's L/R are the L->L / R->R IRs;
+    // 4 = true stereo, clip = L->L, L->R and irClip2 = R->L, R->R. irCh 0 = no user IR (the built-in IR plays).
+    uint32_t irClip = 0, irClip2 = 0;
+    uint8_t irCh = 0;
+};
+
 struct TrackSpec
 {
+    std::vector<InsertSpec> inserts; // 3589a: built-in chain, index = position (type 0 = empty); used when GraphSpec::chains
     // DAW-CARRY-2b routing. The tracks of a GraphSpec must be in mix order (a track after every track that feeds it).
     std::string outTo;      // "" = master, otherwise the id of a later track (group bus / aux return)
     bool noOutput = false;  // folder: renders nothing to the mix itself
@@ -2260,21 +2556,39 @@ struct GraphSpec
     uint8_t panLaw = 1; // MX-4: 0 = 0 dB, 1 = -3 dB (default), 2 = -4.5 dB, 3 = -6 dB
     std::vector<ClickEvt> clicks; // MU-7b metronome (sorted by sample, validated by setGraph); empty = none
     float clickGain = 0.5f;
+    // Tempo map for tempo-synced inserts: strictly increasing timeline samples, BPM kMinBpm..kMaxBpm, at most kMaxTempoSegs;
+    // empty = none (synced inserts use their manual time/rate).
+    std::vector<mmdsp::TempoSeg> tempo;
     std::vector<TrackSpec> tracks;
+    // 3589a: true = this spec is authoritative for every built-in chain (each track's `inserts` and `masterInserts`, absent
+    // positions empty), applied by setGraph. Graphs from the protocol set it (Main parseGraph); a GraphSpec built in C++
+    // without it leaves the chains as they are (setInsert only).
+    bool chains = false;
+    std::vector<InsertSpec> masterInserts;
 };
+
+// 3589a: writes one position into an authoritative spec (`@master` or a track id), so a re-publish of the spec (PDC re-plan,
+// offline render) carries the live chain. Trailing empty positions are dropped. false = not authoritative or no such track.
+inline bool patchSpecInsert (GraphSpec& g, const std::string& id, int pos, const InsertSpec& s)
+{
+    if (! g.chains || pos < 0 || pos >= mmdsp::kMaxInserts) return false;
+    std::vector<InsertSpec>* v = nullptr;
+    if (id == "@master") v = &g.masterInserts;
+    else
+        for (auto& t : g.tracks)
+            if (t.id == id) { v = &t.inserts; break; }
+    if (v == nullptr) return false;
+    if ((int) v->size() <= pos) v->resize ((size_t) pos + 1);
+    (*v)[(size_t) pos] = s;
+    while (! v->empty() && v->back().type == 0) v->pop_back();
+    return true;
+}
 
 struct ParamUpdate
 {
     std::optional<float> gain, pan, trim;
     std::optional<bool> mute, solo;
-};
-
-struct InsertSpec
-{
-    uint8_t type = 0;
-    bool bypass = false;
-    float mix = 1.0f;
-    std::array<float, mmdsp::kParams> p {};
+    std::optional<uint8_t> tap; // MX-2i cp1c solo bus tap: 0 none, 1 AFL, 2 PFL
 };
 
 class Controller
@@ -2295,6 +2609,10 @@ public:
         if (! (spec.clickGain >= 0.0f && spec.clickGain <= 1.0f)) return "click gain out of range";
         for (size_t i = 0; i < spec.clicks.size(); ++i)
             if (spec.clicks[i].level > 2 || spec.clicks[i].sample < -kMaxCountIn || (i > 0 && spec.clicks[i].sample < spec.clicks[i - 1].sample)) return "clicks must be sorted, at or after the count-in limit, level 0 to 2";
+        if (spec.tempo.size() > mmdsp::kMaxTempoSegs) return "too many tempo segments";
+        for (size_t i = 0; i < spec.tempo.size(); ++i)
+            if (! (spec.tempo[i].bpm >= mmdsp::kMinBpm && spec.tempo[i].bpm <= mmdsp::kMaxBpm) || (i > 0 && spec.tempo[i].sample <= spec.tempo[i - 1].sample))
+                return "tempo segments must be strictly increasing, 20 to 999 BPM";
         size_t clips = 0;
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
@@ -2336,6 +2654,19 @@ public:
         }
         if (clips > (size_t) kMaxClipsTotal) return "too many clips";
         if (atSample > kMaxSample) return "sample position out of range";
+        // 3589a: the built-in chains of an authoritative spec, checked before anything is touched (same rules as setInsert).
+        if (spec.chains)
+        {
+            if (spec.masterInserts.size() > (size_t) mmdsp::kMaxInserts) return "too many inserts";
+            for (auto& s : spec.masterInserts)
+                if (auto e = insertProblem (s); ! e.empty()) return e;
+            for (auto& t : spec.tracks)
+            {
+                if (t.inserts.size() > (size_t) mmdsp::kMaxInserts) return "too many inserts";
+                for (auto& s : t.inserts)
+                    if (auto e = insertProblem (s); ! e.empty()) return e;
+            }
+        }
 
         // Routing: every target exists and comes LATER in the list, so the graph is acyclic by construction and one pass
         // renders sources before the buses they feed. A cycle never reaches the audio thread.
@@ -2408,13 +2739,23 @@ public:
                 next[i].second = s;
                 fresh[i] = true;
             }
+        // 3589a: every delay/reverb position without a buffer needs one from the session pool (claimed below, after validation).
+        if (spec.chains)
+        {
+            releaseUnusedChains(); // 3589aa: removed tracks give their delay/reverb buffers back (reusable after the time rule)
+            int need = heavyNeeded (kMaxTracks, spec.masterInserts);
+            for (size_t i = 0; i < spec.tracks.size(); ++i) need += heavyNeeded (next[i].second, spec.tracks[i].inserts);
+            if (need > engine.heavyFree()) return "no delay/reverb buffer left (limit 8 per session)";
+        }
 
         // DAW-E6 PDC: own latency per track (built-in look-ahead on its slot + hosted plugins), then the per-edge delays.
+        // 3589a: an authoritative spec gives the built-in latency from its own chain (bypassed processors keep their latency).
         std::vector<int32_t> latencies (spec.tracks.size(), 0);
         std::vector<mmpdc::TrackIn> pin (spec.tracks.size());
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
-            latencies[i] = mmpdc::clampLatency ((int64_t) builtinLatency (next[i].second) + pluginLatencyOf (spec.tracks[i].id));
+            const int32_t own = spec.chains ? specLatency (spec.tracks[i].inserts) : builtinLatency (next[i].second);
+            latencies[i] = mmpdc::clampLatency ((int64_t) own + pluginLatencyOf (spec.tracks[i].id));
             pin[i].latency = latencies[i];
             pin[i].outTo = routing[i].outTo;
             for (auto& sd : routing[i].sends) pin[i].sends.push_back ({ sd.to, sd.post });
@@ -2446,6 +2787,7 @@ public:
         g->pdcLimited = pdc.limited;
         g->clicks = spec.clicks;
         g->clickGain = spec.clickGain;
+        g->tempo = spec.tempo;
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
             Track t;
@@ -2472,6 +2814,8 @@ public:
             std::stable_sort (t.clips.begin(), t.clips.end(), [] (const Clip& a, const Clip& b) { return a.start < b.start; });
             g->tracks.push_back (std::move (t));
             if (fresh[i]) writeParams (next[i].second, spec.tracks[i], true); // not audible until the swap
+            // 3589a: a fresh slot no running graph uses gets its chain now (clean state); every other chain after the swap.
+            if (spec.chains && fresh[i] && ! live[(size_t) next[i].second]) applyChain (next[i].second, spec.tracks[i].inserts, true);
         }
         buildSchedule (*g); // DAW-MC2: pull lists + levels, built here so the audio thread never allocates or sorts
         Graph* raw = g.get();
@@ -2488,6 +2832,14 @@ public:
         owned.push_back (std::move (g));
         lastSwapAt = atSample;
         if (au) autos.push_back (std::move (au));
+        if (spec.chains)
+        {
+            // Same writes as setInsert (parameters, mix, bypass, then type): the chain's click-free add/remove/replace glide
+            // applies; an unchanged chain is rewritten with equal values (no glide, no flush).
+            for (size_t i = 0; i < spec.tracks.size(); ++i)
+                if (! fresh[i] || live[(size_t) next[i].second]) applyChain (next[i].second, spec.tracks[i].inserts, fresh[i]);
+            applyChain (kMaxTracks, spec.masterInserts, false);
+        }
         model = std::move (next);
         // DAW-E6: keep what a latency change needs to re-plan (the spec is re-published as is), drop rings of removed tracks
         // (a graph still referencing one keeps it alive until reclaimed).
@@ -2516,7 +2868,9 @@ public:
         if (u.gain && ! (*u.gain >= 0.0f && *u.gain <= kMaxGain)) return "gain out of range";
         if (u.pan && ! (*u.pan >= -1.0f && *u.pan <= 1.0f)) return "pan out of range";
         if (u.trim && ! (*u.trim >= 0.0f && *u.trim <= kMaxTrim)) return "trim out of range";
+        if (u.tap && *u.tap > 2) return "bad solo tap";
         auto& p = engine.slot (s);
+        if (u.tap) p.tapMode.store (*u.tap, std::memory_order_relaxed);
         if (u.gain) p.gain.store (*u.gain);
         if (u.pan) p.pan.store (*u.pan);
         if (u.trim) p.trim.store (*u.trim);
@@ -2530,10 +2884,7 @@ public:
     std::string setInsert (const std::string& id, int pos, const InsertSpec& s)
     {
         if (pos < 0 || pos >= mmdsp::kMaxInserts) return "insert position out of range";
-        if (s.type >= mmdsp::kTypeCount) return "unknown processor type";
-        if (! (s.mix >= 0.0f && s.mix <= 1.0f)) return "dry/wet out of range";
-        for (float v : s.p)
-            if (! std::isfinite (v) || std::fabs (v) > 1.0e6f) return "parameter out of range";
+        if (auto e = insertProblem (s); ! e.empty()) return e;
         int ci = -1;
         if (id == "@master") ci = kMaxTracks;
         else
@@ -2547,13 +2898,20 @@ public:
             if (h == nullptr) return "no delay/reverb buffer left (limit 8 per session)";
             ip.heavy.store (h, std::memory_order_release);
         }
+        const int wasLat = mmdsp::insertLatency (ip, engine.sampleRate());
+        syncConv (ci, pos, s); // the IR is ready before the type says convolution reverb
         for (int i = 0; i < mmdsp::kParams; ++i) ip.p[(size_t) i].store (s.p[(size_t) i], std::memory_order_relaxed);
         ip.mix.store (s.mix);
         ip.bypass.store (s.bypass);
         const uint8_t wasType = ip.type.exchange (s.type);
+        const bool latChanged = mmdsp::insertLatency (ip, engine.sampleRate()) != wasLat;
+        if (! mmdsp::needsHeavy ((mmdsp::FxType) s.type)) engine.retireHeavy (ci, pos); // 3589aa: buffer back to the pool later
         if (engine.nodeFaulted (ci)) engine.clearNodeFault (ci); // the user changed the chain: try it again from a clean state
-        // DAW-E6: a processor with look-ahead came or went on a track: re-plan PDC (no-op when the latency is unchanged).
-        if (ci < kMaxTracks && wasType != s.type) return refreshPdc();
+        // 3589a: an authoritative spec follows the live chain, so a re-publish (PDC re-plan below) never reverts this edit.
+        if (hasLastSpec) patchSpecInsert (lastSpec, id, pos, s);
+        // DAW-E6: a processor with look-ahead came or went on a track, or its look-ahead setting (gate look-ahead, limiter
+        // true-peak mode) changed: re-plan PDC (no-op when the latency is unchanged). The master is output latency, not PDC.
+        if (ci < kMaxTracks && (wasType != s.type || latChanged)) return refreshPdc();
         return {};
     }
 
@@ -2576,7 +2934,7 @@ public:
                 if (tid == id) { ci = slot; break; }
         if (ci < 0) return 0;
         int sum = 0;
-        for (auto& ip : engine.chain (ci).ins) sum += mmdsp::latencyFor ((mmdsp::FxType) ip.type.load(), rate);
+        for (auto& ip : engine.chain (ci).ins) sum += mmdsp::insertLatency (ip, rate);
         return sum;
     }
 
@@ -2665,6 +3023,17 @@ public:
         return out;
     }
 
+    // MX5a: gain reduction (dB, <= 0) of each insert position of a track, trimmed after the last non-zero one (empty = none).
+    std::vector<float> takeInsertGr (const std::string& id)
+    {
+        std::vector<float> out;
+        const int ci = nodeOf (id);
+        if (ci < 0) return out;
+        for (int k = 0; k < mmdsp::kMaxInserts; ++k) out.push_back (mmdsp::insertGrDb (engine.chain (ci).ins[k]));
+        while (! out.empty() && out.back() == 0.0f) out.pop_back();
+        return out;
+    }
+
     // ---- DAW-E6 plugin delay compensation (control thread) ----
     // Hosted plugin latency of a track (sum of its plugin slots: handoff + the plugin's reported latency; a bypassed plugin
     // keeps it). Re-plans when anything changed: the last graph is re-published, so the new delays apply at the next graph
@@ -2695,6 +3064,18 @@ public:
         return setGraph (lastSpec, -1, cut);
     }
     int32_t pdcTotal() const { return pdcTotalSeen; }      // samples the master is late by after compensation
+    // 3589aa: look-ahead of the master's built-in chain (e.g. a master limiter; bypassed processors keep it). It delays the whole
+    // mix on top of pdcTotal(); the offline render drops both (OfflineRender::prime), getPdc reports both for video sync.
+    // 3589aab: plus the hosted plugin slots on the master (setPluginLatency("@master"): live = handoff + the plugin's latency,
+    // offline lockstep = the plugin's own latency). PDC never compensates them (the master is not a track), so they are output
+    // latency like the built-in look-ahead. Control thread.
+    int32_t masterLatency() const
+    {
+        int32_t sum = 0;
+        for (auto& ip : engine.chain (kMaxTracks).ins) sum += mmdsp::insertLatency (ip, engine.sampleRate());
+        return mmpdc::clampLatency ((int64_t) sum + pluginLatencyOf ("@master"));
+    }
+    int32_t outputLatency() const { return pdcTotalSeen + masterLatency(); } // whole-mix delay at the output (samples)
     bool pdcLimited() const { return pdcLimitedSeen; }
     uint64_t pdcReplanCount() const { return pdcReplans; }
     // Own latency per track of the last graph (diagnostics; ids only, never a path).
@@ -2751,6 +3132,7 @@ private:
         a->vol.fill (-1);
         a->pan.fill (-1);
         for (auto& row : a->mix) row.fill (-1);
+        for (auto& row : a->imix) row.fill (-1);
         size_t total = 0;
         for (auto& l : s.lanes) total += l.at.size();
         a->at.reserve (total);
@@ -2780,6 +3162,22 @@ private:
                         target = &pl.lane;
                     }
                 }
+                else if (l.kind == AutoKind::InsertMix && l.pos >= 0 && l.pos < mmdsp::kMaxInserts)
+                {
+                    target = &a->imix[(size_t) node][(size_t) l.pos];
+                    a->insAny[(size_t) node] = 1;
+                }
+                else if (l.kind == AutoKind::InsertParam && l.pos >= 0 && l.pos < mmdsp::kMaxInserts && l.param < (uint32_t) mmdsp::kParams)
+                {
+                    uint8_t& c = a->iprmCount[(size_t) node][(size_t) l.pos];
+                    if (c < kMaxInsertParamLanes)
+                    {
+                        auto& il = a->iprm[(size_t) node][(size_t) l.pos][c++];
+                        il.idx = (uint8_t) l.param;
+                        target = &il.lane;
+                        a->insAny[(size_t) node] = 1;
+                    }
+                }
             }
             if (target == nullptr) { ++a->ignored; continue; }
             *target = (int16_t) a->lanes.size();
@@ -2798,11 +3196,180 @@ private:
         for (auto& [tid, l] : pluginLatency) if (tid == id) return l;
         return 0;
     }
+    // ---- 3589a built-in chains carried by the graph ----
+    static std::string insertProblem (const InsertSpec& s)
+    {
+        if (s.type >= mmdsp::kTypeCount) return "unknown processor type";
+        if (! (s.mix >= 0.0f && s.mix <= 1.0f)) return "dry/wet out of range";
+        for (float v : s.p)
+            if (! std::isfinite (v) || std::fabs (v) > 1.0e6f) return "parameter out of range";
+        return {};
+    }
+    // Look-ahead of a spec chain: the same sum builtinLatency makes over a slot's live types (bypass keeps the latency).
+    int32_t specLatency (const std::vector<InsertSpec>& ins) const
+    {
+        int32_t sum = 0;
+        for (auto& s : ins) sum += mmdsp::latencyFor ((mmdsp::FxType) s.type, s.p.data(), engine.sampleRate());
+        return sum;
+    }
+    // 3589aa: delay/reverb positions on slots of tracks that left the graph are emptied so their buffers go back to the pool
+    // (Engine::retireHeavy). Only while the committed graph is the only one the audio thread may render (applied, nothing
+    // fading or waiting): then no graph uses those slots. Other positions of such a slot are left as they are (a fresh track
+    // on the slot rewrites its whole chain anyway).
+    void releaseUnusedChains()
+    {
+        reclaim();
+        if (owned.size() != 1 || ! owned[0]->applied.load()) return;
+        std::array<bool, kMaxTracks> used {};
+        for (auto& [id, s] : model) used[(size_t) s] = true;
+        for (int s = 0; s < kMaxTracks; ++s)
+            if (! used[(size_t) s])
+                for (int k = 0; k < mmdsp::kMaxInserts; ++k)
+                {
+                    auto& ip = engine.chain (s).ins[k];
+                    if (ip.conv.load() != nullptr && mmdsp::needsConv ((mmdsp::FxType) ip.type.load()))
+                    {
+                        ip.type.store (0);
+                        engine.detachConv (s, k); // the IR's memory goes too
+                        continue;
+                    }
+                    if (ip.heavy.load() == nullptr || ! mmdsp::needsHeavy ((mmdsp::FxType) ip.type.load())) continue;
+                    ip.type.store (0);
+                    engine.retireHeavy (s, k);
+                }
+    }
+    // FEATURE-convolution-reverb. Control thread. Position `pos` of chain `ci` is about to be written with `s`: a convolution
+    // reverb gets a convolver for its IR settings (built here when they changed: IR generation + partition FFTs, tens of ms
+    // for a long IR); any other type gives an attached convolver back (Engine::detachConv).
+    void syncConv (int ci, int pos, const InsertSpec& s)
+    {
+        auto& ip = engine.chain (ci).ins[pos];
+        if (! mmdsp::needsConv ((mmdsp::FxType) s.type))
+        {
+            if (ip.conv.load() != nullptr) engine.detachConv (ci, pos);
+            return;
+        }
+        const double rate = engine.sampleRate();
+        const bool user = userIrReady (s);
+        const uint64_t tag = user ? userConvTag (s, rate) : convTag (s, rate);
+        if (auto* have = ip.conv.load(); have != nullptr && have->tag == tag) return;
+        auto c = user ? buildUserConv (s, rate) : nullptr;
+        // A user IR that cannot be built: the built-in IR plays under the same tag (no rebuild on every write; main tells the editor).
+        if (c == nullptr) c = buildConv (s, rate);
+        if (c != nullptr) { c->tag = tag; engine.attachConv (ci, pos, std::move (c)); }
+    }
+    // Control thread. The user IR is used when source = own file (p7 = 1), the `ir` field named clips and every page of them
+    // is in the store (main sends the field only after endClip; a clip dropped meanwhile falls back to the built-in IR).
+    bool userIrReady (const InsertSpec& s) const
+    {
+        if (s.irCh == 0 || std::lround (s.p[7]) != 1 || store == nullptr) return false;
+        auto whole = [this] (uint32_t h)
+        {
+            auto b = store->find (h);
+            if (b == nullptr) return false;
+            const int64_t len = b->length.load();
+            if (len <= 0) return false;
+            for (int64_t pg = 0, n = (len + kPageFrames - 1) / kPageFrames; pg < n; ++pg)
+                if (! b->pageReady (pg)) return false;
+            return true;
+        };
+        return whole (s.irClip) && (s.irCh != 4 || whole (s.irClip2));
+    }
+    // Identity of a user IR: clip handles (main gives a new handle to every load), layout, trim and rate. Bit 63 keeps it
+    // apart from built-in tags.
+    static uint64_t userConvTag (const InsertSpec& s, double rate)
+    {
+        uint64_t h = 0xcbf29ce484222325ull;
+        for (uint64_t v : { (uint64_t) s.irClip, (uint64_t) s.irClip2, (uint64_t) s.irCh, (uint64_t) convTrimPermille (s), (uint64_t) std::llround (rate) })
+            h = (h ^ v) * 0x100000001b3ull;
+        return h | (1ull << 63);
+    }
+    std::unique_ptr<mmconv::Convolver> buildUserConv (const InsertSpec& s, double rate) const
+    {
+        if (! (rate > 0)) return nullptr;
+        auto a = store->find (s.irClip);
+        auto b = s.irCh == 4 ? store->find (s.irClip2) : nullptr;
+        if (a == nullptr || (s.irCh == 4 && b == nullptr)) return nullptr;
+        int64_t len = a->length.load();
+        if (b != nullptr) len = std::min (len, b->length.load());
+        if (len <= 0 || (double) len > mmconv::kMaxIrSeconds * rate) return nullptr;
+        mmconv::IrData ir;
+        ir.channels = s.irCh;
+        for (int c = 0; c < ir.channels; ++c) ir.ch[c].assign ((size_t) len, 0.0f);
+        // clip data is interleaved stereo; channel c of the IR = (clip, side) below
+        for (int c = 0; c < ir.channels; ++c)
+        {
+            const ClipBuf& src = (c >= 2) ? *b : *a;
+            const int side = ir.channels == 1 ? 0 : (c & 1);
+            for (int64_t i = 0; i < len; ++i) ir.ch[c][(size_t) i] = src.data[(size_t) (2 * i + side)];
+        }
+        mmconv::trimIr (ir, convTrimPermille (s) / 10.0);
+        const float* ch[mmconv::kMaxIrChannels] = {};
+        for (int c = 0; c < ir.channels; ++c) ch[c] = ir.ch[c].data();
+        return mmconv::Convolver::build (ch, ir.channels, ir.length(), rate);
+    }
+    static int convIrIndex (const InsertSpec& s) { return std::clamp ((int) std::lround (s.p[0]), 0, mmconv::kBuiltinIrCount - 1); }
+    static int convTrimPermille (const InsertSpec& s) { return (int) std::lround (10.0 * mmdsp::clampf (s.p[2], 10, 100)); }
+    // Identity of the built-in IR an insert asks for (0 is never a tag; user IRs use userConvTag).
+    static uint64_t convTag (const InsertSpec& s, double rate)
+    {
+        return 1u + (uint64_t) convIrIndex (s) + ((uint64_t) convTrimPermille (s) << 8) + ((uint64_t) std::llround (rate) << 20);
+    }
+    static std::unique_ptr<mmconv::Convolver> buildConv (const InsertSpec& s, double rate)
+    {
+        if (! (rate > 0)) return nullptr;
+        mmconv::IrData ir = mmconv::builtinIr (convIrIndex (s), rate);
+        mmconv::trimIr (ir, convTrimPermille (s) / 10.0);
+        const float* ch[mmconv::kMaxIrChannels] = {};
+        for (int c = 0; c < ir.channels; ++c) ch[c] = ir.ch[c].data();
+        return mmconv::Convolver::build (ch, ir.channels, ir.length(), rate);
+    }
+    // Delay/reverb positions of `ins` on chain `ci` that have no buffer attached yet.
+    int heavyNeeded (int ci, const std::vector<InsertSpec>& ins)
+    {
+        int n = 0;
+        for (size_t k = 0; k < ins.size() && k < (size_t) mmdsp::kMaxInserts; ++k)
+            if (mmdsp::needsHeavy ((mmdsp::FxType) ins[k].type) && engine.chain (ci).ins[k].heavy.load() == nullptr) ++n;
+        return n;
+    }
+    // Writes one position like setInsert (parameters, mix, bypass, then type). true = a value differed.
+    static bool writeInsert (mmdsp::InsertParams& ip, const InsertSpec& s)
+    {
+        bool changed = ip.type.load() != s.type || ip.mix.load() != s.mix || ip.bypass.load() != s.bypass;
+        for (int i = 0; i < mmdsp::kParams; ++i)
+        {
+            if (ip.p[i].load (std::memory_order_relaxed) != s.p[(size_t) i]) changed = true;
+            ip.p[i].store (s.p[(size_t) i], std::memory_order_relaxed);
+        }
+        ip.mix.store (s.mix);
+        ip.bypass.store (s.bypass);
+        ip.type.store (s.type);
+        return changed;
+    }
+    // Writes all kMaxInserts positions of chain `ci` (empty past the list). A fresh slot starts clean (flush, fault cleared);
+    // a faulted chain that changed is retried from a clean state, as with setInsert. Heavy buffers were counted by setGraph.
+    void applyChain (int ci, const std::vector<InsertSpec>& ins, bool fresh)
+    {
+        static const InsertSpec none {};
+        bool changed = false;
+        for (int k = 0; k < mmdsp::kMaxInserts; ++k)
+        {
+            const InsertSpec& s = k < (int) ins.size() ? ins[(size_t) k] : none;
+            auto& ip = engine.chain (ci).ins[k];
+            if (mmdsp::needsHeavy ((mmdsp::FxType) s.type) && ip.heavy.load() == nullptr)
+                if (float* h = engine.claimHeavy()) ip.heavy.store (h, std::memory_order_release);
+            syncConv (ci, k, s);
+            changed = writeInsert (ip, s) || changed;
+            if (! mmdsp::needsHeavy ((mmdsp::FxType) s.type)) engine.retireHeavy (ci, k); // 3589aa: no-op without a buffer
+        }
+        if (fresh || (changed && engine.nodeFaulted (ci))) engine.clearNodeFault (ci);
+    }
+
     int32_t builtinLatency (int slot) const
     {
         if (slot < 0 || slot >= kMaxTracks) return 0;
         int32_t sum = 0;
-        for (auto& ip : engine.chain (slot).ins) sum += mmdsp::latencyFor ((mmdsp::FxType) ip.type.load(), engine.sampleRate());
+        for (auto& ip : engine.chain (slot).ins) sum += mmdsp::insertLatency (ip, engine.sampleRate());
         return sum;
     }
     // Rings for a track: the cached ones when big enough (history kept across graph swaps), otherwise new zeroed ones.

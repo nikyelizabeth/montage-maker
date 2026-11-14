@@ -1,3 +1,4 @@
+// check: oneoff owner=fix-add-track-via-right-click retire-after=never
 // FIX-add-track-via-right-click: no Add audio buttons inside the track list;
 // right-click opens Add track ▸; toolbar green Add track remains; empty project shows hint.
 //   powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/fix-add-track-via-right-click.mjs

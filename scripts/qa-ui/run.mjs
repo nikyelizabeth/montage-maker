@@ -11,15 +11,34 @@
 //   npm run qa:ui -- --populated-only    populated matrix only (skips static + empty-state harness)
 // Output: planning/reports/qa-ui-<version>.md. Exit 1 when any critical/high check fails or is untested.
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { cpus, tmpdir } from 'node:os'
 import { createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { scanRenderer, findExcess } from '../design-check.mjs'
 import { renderReport, summarize } from './report.mjs'
+
+// Every temp dir this gate creates (result folders, focus logs) is removed when the process ends, also after a failure.
+// MM_KEEP_TEMP=1 keeps them for debugging. Weekly `npm run maint:check` prunes anything a killed run left behind.
+const createdTemps = []
+function makeTemp(prefix) {
+  const dir = mkdtempSync(path.join(tmpdir(), prefix))
+  createdTemps.push(dir)
+  return dir
+}
+process.on('exit', () => {
+  if (process.env.MM_KEEP_TEMP === '1') return
+  for (const d of createdTemps) { try { rmSync(d, { recursive: true, force: true }) } catch { /* best effort */ } }
+})
 import { parseShard } from './shard.mjs'
+import { appendCheckStat } from '../../planning/app/checks/lib/check-stats.mjs'
 export { parseShard, plannedShardCheckCount, plannedAllShardsCheckCount, PR_CHECK_TOTAL, prComboCheckCount } from './shard.mjs'
+
+/** Append one qa:ui stage/result row to planning/logs/check-stats.jsonl (local only). */
+function recordQaStat(check, ms, result, retried = false) {
+  try { appendCheckStat({ check, ms, result, retried }) } catch { /* never break the gate */ }
+}
 
 /** OS-level input tools are forbidden in harness checks (use CDP Input.* or DOM events). */
 const OS_INPUT_BANNED = [
@@ -58,17 +77,19 @@ export function guardOsLevelInput(checksRoot = 'planning/app/checks') {
 
 /** Count lines in MM_TEST_FOCUS_LOG (suppress:* = prevented steals; steal:* = foreground activations; reveal:* = showInactive). */
 export function countFocusLog(file) {
-  if (!file || !existsSync(file)) return { total: 0, suppress: 0, steal: 0, reveal: 0 }
+  if (!file || !existsSync(file)) return { total: 0, suppress: 0, steal: 0, reveal: 0, moved: 0 }
   const lines = readFileSync(file, 'utf8').split(/\r?\n/).filter(Boolean)
   let suppress = 0
   let steal = 0
   let reveal = 0
+  let moved = 0
   for (const line of lines) {
     if (line.includes('\tsuppress:')) suppress++
     else if (line.includes('\tsteal:')) steal++
     else if (line.includes('\treveal:')) reveal++
+    else if (line.includes('\tdesktop:moved:')) moved++
   }
-  return { total: lines.length, suppress, steal, reveal }
+  return { total: lines.length, suppress, steal, reveal, moved }
 }
 
 const ROOT = 'src/renderer/src'
@@ -128,7 +149,7 @@ async function populatedStage(argv) {
   const only = argv.find((a) => a.startsWith('--only='))
   if (only) args.push(only)
   const minutes = Number((argv.find((a) => a.startsWith('--harness-timeout=')) ?? '').slice(18)) || HARNESS_MINUTES.populated
-  const resultFile = path.join(mkdtempSync(path.join(tmpdir(), 'mm-qa-populated-')), 'results.json')
+  const resultFile = path.join(makeTemp('mm-qa-populated-'), 'results.json')
   args.push(`--result-file=${resultFile}`)
   console.log('qa:ui: populated harness (demo projects)')
   const r = await runHarness(['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'planning/hw.ps1', 'check', ...args],
@@ -151,9 +172,10 @@ export function runHarness(args, { timeoutMs, heartbeatMs = 60000, shotsDir = 'p
   return new Promise((resolve) => {
     // Default test windows to background (showInactive) so qa:ui does not steal the owner's focus/keyboard.
     const harnessEnv = { ...env }
-    if (!harnessEnv.MM_TEST_WINDOW_MODE) harnessEnv.MM_TEST_WINDOW_MODE = 'background'
+    // desktop = background + moved to another virtual desktop when one exists (docs/TESTING-WINDOWS.md).
+    if (!harnessEnv.MM_TEST_WINDOW_MODE) harnessEnv.MM_TEST_WINDOW_MODE = 'desktop'
     if (!harnessEnv.MM_TEST_FOCUS_LOG) {
-      const dir = mkdtempSync(path.join(tmpdir(), 'mm-qa-focus-'))
+      const dir = makeTemp('mm-qa-focus-')
       harnessEnv.MM_TEST_FOCUS_LOG = path.join(dir, 'focus.log')
     }
     const child = spawn(node, args, { env: harnessEnv, stdio: ['ignore', 'inherit', 'pipe'], windowsHide: true })
@@ -265,7 +287,7 @@ async function harnessStage(argv) {
   const { groups, shardIndex, skipCommon } = resolveShardGroups(argv, matrix)
   // Single CI shard: run one group; skip common rows on K>1 (shard 1 owns them). Multi-shard / default: coordinator as before.
   if (shardIndex != null) {
-    const resultFile = path.join(mkdtempSync(path.join(tmpdir(), 'mm-qa-shard-')), 'results.json')
+    const resultFile = path.join(makeTemp('mm-qa-shard-'), 'results.json')
     const shardArgs = [...args, `--repo=${process.cwd()}`, `--combos=${groups[0].join(',')}`, `--result-file=${resultFile}`, ...(skipCommon ? ['--skip-common'] : [])]
     console.log(`qa:ui: shard ${shardIndex} combos=${groups[0].join(',')} common=${skipCommon ? 'skip' : 'run'}`)
     const r = await runHarness(['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'planning/hw.ps1', 'check', ...shardArgs],
@@ -277,7 +299,7 @@ async function harnessStage(argv) {
   }
   // Take one hardware lock around all children, rather than serializing them on separate locks.
   // The coordinator is this harness file's --coordinator mode, reached through hw.ps1.
-  const resultDir = mkdtempSync(path.join(tmpdir(), 'mm-qa-results-'))
+  const resultDir = makeTemp('mm-qa-results-')
   const merged = path.join(resultDir, 'results.json')
   const r = await runHarness(['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'planning/hw.ps1', 'check', HARNESS,
     '--coordinator', `--results-dir=${resultDir}`, `--repo=${process.cwd()}`, `--groups=${groups.map((g) => g.join(',')).join('/')}`, ...args.slice(1)],
@@ -316,9 +338,9 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     for (const h of osHits) console.error(' ', h)
     process.exit(1)
   }
-  if (!process.env.MM_TEST_WINDOW_MODE) process.env.MM_TEST_WINDOW_MODE = 'background'
+  if (!process.env.MM_TEST_WINDOW_MODE) process.env.MM_TEST_WINDOW_MODE = 'desktop'
   if (!process.env.MM_TEST_FOCUS_LOG) {
-    const dir = mkdtempSync(path.join(tmpdir(), 'mm-qa-focus-'))
+    const dir = makeTemp('mm-qa-focus-')
     process.env.MM_TEST_FOCUS_LOG = path.join(dir, 'focus.log')
   }
   const windowMode = process.env.MM_TEST_WINDOW_MODE
@@ -328,10 +350,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
   const populatedOnly = argv.includes('--populated-only')
   const wantPopulated = argv.includes('--populated') || populatedOnly
   // Shard K>1 skips static/click-count so the four shard result sets stay disjoint and sum to the full pr count.
+  const qaStarted = Date.now()
   const head = populatedOnly || (shard && shard.index !== 1) ? [] : [...staticStages(argv), clickCountStage()]
   const main = populatedOnly ? [] : await harnessStage(argv)
   const populated = wantPopulated ? await populatedStage(argv) : []
   const results = [...head, ...main, ...populated]
+  // Flake/timing log: one row per stage result + one whole-run row (retried stays false until a driver retries).
+  const perMs = results.length ? Math.round((Date.now() - qaStarted) / results.length) : 0
+  for (const r of results) recordQaStat(`qa-ui:${r.stage}:${r.id}`, perMs, r.status, false)
+  recordQaStat('qa-ui', Date.now() - qaStarted, summarize(results).ok ? 'pass' : 'fail', false)
   const s = summarize(results)
   const focus = countFocusLog(focusLog)
   const file = `planning/reports/qa-ui-${pkg.version}.md`
@@ -349,11 +376,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToP
     meta: {
       Mode: mode,
       'Test window mode': windowMode,
-      'Focus log': `${focus.total} events (suppress ${focus.suppress}, steal ${focus.steal}, reveal ${focus.reveal})`
+      'Focus log': `${focus.total} events (suppress ${focus.suppress}, steal ${focus.steal}, reveal ${focus.reveal}, moved to desktop ${focus.moved})`
     }
   }))
   for (const r of results.filter((x) => x.status !== 'pass')) console.log(`${r.status.toUpperCase().padEnd(8)} [${r.severity}] ${r.stage}: ${r.id} ${r.detail}`)
   console.log(`qa:ui: ${s.ok ? 'PASS' : 'FAIL'} (pass ${s.passed}, fail ${s.failed}, untested ${s.untested}, blocking ${s.blockers.length}) -> ${file}`)
-  console.log(`qa:ui: MM_TEST_WINDOW_MODE=${windowMode}; focus log ${focus.total} (suppress ${focus.suppress}, steal ${focus.steal}, reveal ${focus.reveal}) -> ${focusLog}`)
+  console.log(`qa:ui: MM_TEST_WINDOW_MODE=${windowMode}; focus log ${focus.total} (suppress ${focus.suppress}, steal ${focus.steal}, reveal ${focus.reveal}, moved to desktop ${focus.moved}) -> ${focusLog}`)
   process.exit(s.ok ? 0 : 1)
 }

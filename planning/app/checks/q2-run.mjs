@@ -1,3 +1,4 @@
+// check: regression owner=q2-run retire-after=never
 // Q2: preview quality switch. Run: node planning/app/checks/q2-run.mjs
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

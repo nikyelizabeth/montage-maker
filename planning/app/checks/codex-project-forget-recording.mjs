@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-project-forget-recording retire-after=never
 // Actual isolated Electron/native key-revocation regression; no physical-device claim.
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
 import { readFileSync, writeFileSync, readdirSync, lstatSync } from 'node:fs'

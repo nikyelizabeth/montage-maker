@@ -1,3 +1,4 @@
+// check: oneoff owner=carry5-music-popout retire-after=never
 // DAW-CARRY-5: the Music mixer in its own window. Opens it from the Window menu, edits there (one intent, one music step),
 // undoes from the pop-out's own Undo and from the editor, checks editor-only controls are absent, then docks it back.
 // FIX-UX-DAW-CARRY-5-review: header (one title, Unsaved mark, Dock back flush right), Undo/Redo in the pop-out, strips + Master
@@ -100,7 +101,7 @@ try {
   await app.evOn(isMixer, `const b = document.querySelectorAll('[data-testid="mixer-mute"]')[0]; if (b.getAttribute('aria-pressed') !== 'true') b.click(); await new Promise((r) => setTimeout(r, 1200)); return true`)
   const walk = await cdpOn(isMixer, async ({ send, ev }) => {
     await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-    await send('Page.bringToFront')
+    if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
     await ev(`document.activeElement?.blur(); return true`)
     const seen = []
     for (let i = 0; i < 40; i++) {
@@ -121,7 +122,7 @@ try {
   await app.evOn(isMixer, `const b = document.querySelectorAll('[data-testid="mixer-mute"]')[0]; if (b.getAttribute('aria-pressed') !== 'true') b.click(); await new Promise((r) => setTimeout(r, 900)); return true`)
   const focus = await cdpOn(isMixer, async ({ send, ev }) => {
     await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-    await send('Page.bringToFront')
+    if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
     await ev(`document.querySelectorAll('[data-testid="mixer-mute"]')[0].focus(); document.querySelectorAll('[data-testid="mixer-mute"]')[0].blur(); document.querySelector('[data-testid="view-dock-back"]').focus(); return true`)
     for (let i = 0; i < 60; i++) {
       await tab(send)

@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-e1-measure retire-after=never
 // AI-E1 measurement (plain node; utilityProcess is Electron-only, so the SAME worker.ts runs as a node child process
 // with structured-clone IPC; the code path is identical, only the process host differs).
 // 1. Downloads the pinned ort-web runtime and CLIP files with the production downloader (hash verified against models.ts).

@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState } from 'r
 import { dbLabel, dbToFader, faderToDb } from '../../../shared/musicUi'
 import { commandById } from '../../../shared/commands'
 import { runCommand } from '../store/commands'
-import { usePopoverPlace } from '../components/usePopoverPlace'
+import { cssPoint, usePopoverPlace } from '../components/usePopoverPlace'
 import { rovingIndex, stepValue, tipText } from './keys'
 import { useMenuDismiss } from './useMenuDismiss'
 
@@ -222,13 +222,19 @@ export function menuStartIndex(items: { disabled?: boolean; checked?: boolean }[
 }
 
 /** Menu body (role=menu): roving focus, Enter/Space run, Escape calls onClose. Used by Menu, ContextMenu and the toolbar overflow. */
-export function MenuList({ entries, label, onClose }: { entries: MenuEntry[]; label: string; onClose: () => void }): React.JSX.Element {
+export function MenuList({ entries, label, onClose, ready = true }: {
+  entries: MenuEntry[]
+  label: string
+  onClose: () => void
+  /** False while the surrounding popover is still `visibility: hidden` (first placement): a hidden item cannot take focus. */
+  ready?: boolean
+}): React.JSX.Element {
   const items = entries.filter(isItem)
   const [idx, setIdx] = useState(() => menuStartIndex(items))
   const box = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    box.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]')[idx]?.focus()
-  }, [idx])
+    if (ready) box.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]')[idx]?.focus()
+  }, [idx, ready])
   const run = (it: (typeof items)[number]): void => {
     if (it.disabled) return
     onClose()
@@ -321,7 +327,7 @@ export function Menu({
       </button>
       {open ? (
         <div ref={ref} className="ui-popover" style={style} {...surfaceProps}>
-          <MenuList entries={entries} label={label} onClose={close} />
+          <MenuList entries={entries} label={label} onClose={close} ready={style.visibility !== 'hidden'} />
         </div>
       ) : null}
     </span>
@@ -356,15 +362,27 @@ export function SplitButton({
   )
 }
 
-/** Context menu at a point (right-click / Menu key). Clamped into the window by placing a zero-size anchor. */
+/**
+ * Context menu at a point (right-click / Menu key). `at` is in window pixels (clientX/clientY or a rect corner); the
+ * zero-size anchor is converted to CSS pixels under the UI-scale zoom here, then placed like any popover.
+ */
 export function ContextMenu({ at, entries, label, onClose }: { at: { x: number; y: number }; entries: MenuEntry[]; label: string; onClose: () => void }): React.JSX.Element {
   const { anchor, ref, style } = usePopoverPlace<HTMLSpanElement, HTMLDivElement>(true)
-  const { surfaceProps } = useMenuDismiss({ open: true, onClose: () => onClose(), refs: [ref] })
+  // Focus returns to where it was (the knob or row the menu was opened from) when the menu closes; a chosen item that
+  // moves focus itself (e.g. opens a dialog) runs after this and wins.
+  const opener = useRef<HTMLElement | null>(typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null))
+  const close = (): void => {
+    const el = opener.current
+    onClose()
+    if (el && el.isConnected && el !== document.body) el.focus()
+  }
+  const { surfaceProps } = useMenuDismiss({ open: true, onClose: () => close(), refs: [ref] })
+  const p = cssPoint(at.x, at.y)
   return (
     <>
-      <span ref={anchor} className="ui-ctx-anchor" style={{ position: 'fixed', left: at.x, top: at.y, width: 0, height: 0 }} />
+      <span ref={anchor} className="ui-ctx-anchor" style={{ position: 'fixed', left: p.x, top: p.y, width: 0, height: 0 }} />
       <div ref={ref} className="ui-popover" style={style} onContextMenu={(e) => e.preventDefault()} {...surfaceProps}>
-        <MenuList entries={entries} label={label} onClose={onClose} />
+        <MenuList entries={entries} label={label} onClose={close} ready={style.visibility !== 'hidden'} />
       </div>
     </>
   )

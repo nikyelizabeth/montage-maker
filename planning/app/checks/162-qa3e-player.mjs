@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa3e-player retire-after=1.6.2
 // QA3e part 1: media player with audio-only MP3 and animated alpha WebP: play, seek, loop, detached, lock closes.
 // Run (after npm run build and 162-qa3e-fixtures.mjs): node planning/app/checks/162-qa3e-player.mjs
 import { existsSync, writeFileSync } from 'node:fs'

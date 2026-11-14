@@ -480,6 +480,17 @@ export class PreviewEngine {
   /** Playback speed (one of `PLAY_RATES`; anything else is ignored). Music is silent at any rate other than 1. */
   setRate(r: number): void {
     if (!isPlayRate(r) || r === this.clock.rate) return
+    this.applyRate(r)
+  }
+
+  /** ST6c: timecode sync resolve = varispeed. A small continuous trim (0.9..1.1) that pulls the picture onto the incoming
+   *  timecode; video player only (the native audio engine has no varispeed). 1 returns to normal speed. */
+  setSyncRate(r: number): void {
+    if (!Number.isFinite(r) || r < 0.9 || r > 1.1 || r === this.clock.rate) return
+    this.applyRate(r)
+  }
+
+  private applyRate(r: number): void {
     this.clock.setRate(r)
     this.videos.rate = r
     this.layerVideos.rate = r

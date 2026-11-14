@@ -39,8 +39,8 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('file.saveUnencrypted'),
       SEP,
       c('file.export'),
-      { submenu: 'Import', items: [c('music.importMidi')] }, // empty (so left out) while the musicStudio flag is off
-      { submenu: 'Export', items: [c('file.exportTimeline'), c('file.sendTimeline'), c('music.exportWav'), c('music.exportMidi')] } // music rows left out while the musicStudio flag is off
+      { submenu: 'Import', items: [c('music.importMidi'), c('labs.trackTransfer')] }, // empty (so left out) while the musicStudio flag is off
+      { submenu: 'Export', items: [c('file.exportTimeline'), c('file.sendTimeline'), c('music.exportWav'), c('music.exportMidi'), c('labs.trackTransferExport')] } // music rows left out while the musicStudio flag is off
     ]
   },
   {
@@ -86,10 +86,14 @@ export const MENU_MODEL: readonly TopMenu[] = [
           SEP,
           c('music.clipGain'),
           c('music.clipFades'),
+          c('music.clipStretch'),
+          c('music.clipTune'),
           c('music.clipEnvelopeClear')
         ]
       },
       { submenu: 'Arrangement', items: [c('music.panLaw')] },
+      // The built-in effect commands (same studio scope as the other music rows).
+      { submenu: 'Mixer', items: [c('music.editEffects'), SEP, c('music.fxOpenEditor'), c('music.fxBypass'), c('music.fxSavePreset'), c('music.fxCompareAB')] },
       SEP,
       c('prefs.open'),
       // Security lives under Preferences (was the top-level Security menu; same ids and shortcuts).
@@ -215,7 +219,11 @@ export const MENU_MODEL: readonly TopMenu[] = [
       SEP,
       c('window.popOutMusicMixer'),
       c('window.popOutPianoRoll'),
-      c('window.popOutArrangement')
+      c('window.popOutArrangement'),
+      SEP,
+      c('output.pictureOpen'),
+      c('output.pictureStop'),
+      c('output.pictureCalibrate')
     ]
   },
   {

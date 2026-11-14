@@ -15,14 +15,25 @@ export function isMutedInMix(s: MusicSection, id: string): boolean {
 }
 
 /**
- * Solo: when any track is soloed, only the soloed track and the members of a soloed folder or bus are audible.
- * A muted track is never audible.
+ * Solo-safe for a strip: stays audible when someone else is soloed (keeps aux returns in the send path).
+ * Aux/return default on when the field is absent; other types default off. Explicit false opts out.
+ */
+export function isTrackSoloSafe(t: Pick<MusicTrack, 'type' | 'soloSafe'>): boolean {
+  if (t.soloSafe === true) return true
+  if (t.soloSafe === false) return false
+  return t.type === 'aux'
+}
+
+/**
+ * Solo: when any track is soloed, only the soloed track, members of a soloed folder/bus, and solo-safe strips are audible.
+ * A muted track is never audible. Soloing a solo-safe return never mutes that return.
  */
 export function isAudibleInMix(s: MusicSection, id: string): boolean {
   if (isMutedInMix(s, id)) return false
   if (!s.tracks.some((t) => t.solo)) return true
   const t = trackOf(s, id)
   if (!t) return false
+  if (isTrackSoloSafe(t)) return true
   return t.solo || mixAncestors(s, id).some((a) => trackOf(s, a)?.solo === true)
 }
 

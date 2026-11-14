@@ -1,8 +1,21 @@
 export type HwEncoderKind = 'nvenc' | 'qsv' | 'amf'
-export type EncoderKind = 'x264' | HwEncoderKind
+/** `mf` = the operating system's own encoder (Windows Media Foundation: h264_mf / hevc_mf). */
+export type EncoderKind = 'x264' | 'mf' | HwEncoderKind
 
 /** Build-time distribution profile (re-exported by exportFormats). `private` = internal, `public-safe` = public. */
 export type BuildProfileId = 'private' | 'public-safe'
+
+/** Profile baked in at bundle time (electron.vite.config define, from MM_BUILD_PROFILE when packaging). */
+declare const __MM_BUILD_PROFILE__: string | undefined
+const bakedBuildProfile = (): string | undefined => (typeof __MM_BUILD_PROFILE__ !== 'undefined' ? __MM_BUILD_PROFILE__ : undefined)
+
+/**
+ * The distribution profile: public-safe when the bundle was built as public-safe (baked, so a packaged app needs no env
+ * var and cannot be switched back to private by one) or when MM_BUILD_PROFILE says so (dev runs, tests).
+ */
+export function resolveBuildProfile(env: Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {}, baked: string | undefined = bakedBuildProfile()): BuildProfileId {
+  return baked === 'public-safe' || env['MM_BUILD_PROFILE'] === 'public-safe' ? 'public-safe' : 'private'
+}
 
 /**
  * Codec backend registry (ARCH-codec-backends-and-build-profiles, owner 2026-11-09 13:50 / 14:39, 2026-11-10 16:21).
@@ -96,7 +109,7 @@ export const CODEC_BACKENDS: readonly CodecBackend[] = [
   b({ encoder: 'h264_nvenc', codec: 'h264', kind: 'video', layer: 'hardware', delivery: 'driver-provided', os: WIN_LINUX, requires: 'NVIDIA GPU with NVENC', licence: 'driver-wrapper', patent: 'pending-review', encoderKind: 'nvenc', allowed: { 'public-safe': LINUX }, note: 'Public-safe on Linux per owner 2026-11-10 16:21 ("H.264 via GPU where available"); Windows pending legal review.' }),
   b({ encoder: 'h264_qsv', codec: 'h264', kind: 'video', layer: 'hardware', delivery: 'driver-provided', os: WIN_LINUX, requires: 'Intel GPU with Quick Sync', licence: 'driver-wrapper', patent: 'pending-review', encoderKind: 'qsv', allowed: { private: WIN }, note: 'Wired on Windows only.' }),
   b({ encoder: 'h264_amf', codec: 'h264', kind: 'video', layer: 'hardware', delivery: 'driver-provided', os: WIN, requires: 'AMD GPU with AMF', licence: 'driver-wrapper', patent: 'pending-review', encoderKind: 'amf', note: '' }),
-  b({ encoder: 'h264_mf', codec: 'h264', kind: 'video', layer: 'os', delivery: 'os-provided', os: WIN, requires: 'Windows Media Foundation H.264 encoder', licence: 'os-wrapper', patent: 'pending-review', encoderKind: 'x264', rank: 1, status: 'planned', note: 'OS-provided H.264; candidate public path once counsel confirms. Not wired yet.' }),
+  b({ encoder: 'h264_mf', codec: 'h264', kind: 'video', layer: 'os', delivery: 'os-provided', os: WIN, requires: 'Windows Media Foundation H.264 encoder', licence: 'os-wrapper', patent: 'pending-review', encoderKind: 'x264', rank: 1, allowed: { 'public-safe': WIN }, note: 'OS-provided H.264 (owner 2026-11-13: the public-safe H.264 path on Windows; private keeps libx264 first). Not a legal clearance.' }),
   b({ encoder: 'h264_videotoolbox', codec: 'h264', kind: 'video', layer: 'os', delivery: 'os-provided', os: MAC, requires: 'macOS VideoToolbox', licence: 'os-wrapper', patent: 'pending-review', encoderKind: 'x264', rank: -1, status: 'planned', note: 'Preferred macOS H.264 (OS-provided). No Mac build yet.' }),
   b({ encoder: 'h264_vaapi', codec: 'h264', kind: 'video', layer: 'hardware', delivery: 'driver-provided', os: LINUX, requires: 'Intel/AMD GPU with VAAPI', licence: 'driver-wrapper', patent: 'pending-review', encoderKind: 'qsv', status: 'planned', allowed: { 'public-safe': LINUX }, note: 'Public-safe on Linux per owner 2026-11-10 16:21. No Linux build yet.' }),
   // ---- HEVC (public-safe: off unless OS-provided and counsel confirms) ----
@@ -126,7 +139,7 @@ export const CODEC_BACKENDS: readonly CodecBackend[] = [
   b({ encoder: 'gif', codec: 'gif', kind: 'video', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'lgpl', patent: 'pending-review', encoderKind: 'x264', internal: true, note: 'Still/animated GIF export.' }),
   // ---- Audio ----
   b({ encoder: 'aac', codec: 'aac', kind: 'audio', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'lgpl', patent: 'pending-review', encoderKind: 'x264', note: 'FFmpeg native AAC (default for MP4/MKV).' }),
-  b({ encoder: 'aac_mf', codec: 'aac', kind: 'audio', layer: 'os', delivery: 'os-provided', os: WIN, requires: 'Windows Media Foundation AAC encoder', licence: 'os-wrapper', patent: 'pending-review', encoderKind: 'x264', rank: 1, status: 'planned', note: '' }),
+  b({ encoder: 'aac_mf', codec: 'aac', kind: 'audio', layer: 'os', delivery: 'os-provided', os: WIN, requires: 'Windows Media Foundation AAC encoder', licence: 'os-wrapper', patent: 'pending-review', encoderKind: 'x264', rank: 1, allowed: { 'public-safe': WIN }, note: 'Public-safe AAC on Windows (owner 2026-11-13): audioEncodeArgs / aacArgs route AAC here in public-safe (96/128/160/192 kbps, 44.1/48 kHz, up to stereo). Private keeps FFmpeg aac.' }),
   b({ encoder: 'aac_at', codec: 'aac', kind: 'audio', layer: 'os', delivery: 'os-provided', os: MAC, requires: 'macOS AudioToolbox', licence: 'os-wrapper', patent: 'pending-review', encoderKind: 'x264', rank: -1, status: 'planned', note: 'Preferred macOS AAC (OS-provided).' }),
   RF({ encoder: 'libopus', codec: 'opus', kind: 'audio', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'bsd', encoderKind: 'x264', note: 'Public-safe Linux default audio.' }),
   b({ encoder: 'libmp3lame', codec: 'mp3', kind: 'audio', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'lgpl', patent: 'pending-review', encoderKind: 'x264', note: 'No release decision based on presumed patent expiry (owner 2026-11-09 14:09).' }),
@@ -261,16 +274,37 @@ export const INTERNAL_ENCODER_USES: readonly InternalEncoderUse[] = [
   { file: 'src/main/render.ts', encoder: 'libx264', purpose: 'lossless temp file (-qp 0) for the overlay/title pass', publicRoute: 'ffv1' },
   { file: 'src/main/encoderArgs.ts', encoder: 'libx264', purpose: 'montage clip segments (CRF 18), 10-bit HDR segments', publicRoute: 'ffv1' },
   { file: 'src/main/encoderArgs.ts', encoder: 'hevc_nvenc', purpose: 'HDR intermediate segments on NVIDIA', publicRoute: 'ffv1' },
-  { file: 'src/main/extract.ts', encoder: 'libx264', purpose: 'extracted clip re-encode', publicRoute: 'libsvtav1 or h264_mf (owner decision)' },
-  { file: 'src/main/proxies.ts', encoder: 'libx264', purpose: 'editing proxies', publicRoute: 'mjpeg/ffv1 proxy (owner decision)' },
+  { file: 'src/main/extract.ts', encoder: 'h264_mf', purpose: 'precise-cut re-encode (H.264 + aac_mf in every profile)', publicRoute: null },
+  { file: 'src/main/proxies.ts', encoder: 'libx264', purpose: 'editing proxies', publicRoute: 'libvpx-vp9 (realtime, same .mp4)' },
+  { file: 'src/main/proxies.ts', encoder: 'aac', purpose: 'audio previews', publicRoute: 'aac_mf' },
+  { file: 'src/main/projectPreviews.ts', encoder: 'libx264', purpose: 'Home Music Video preview clips', publicRoute: 'libvpx-vp9' },
+  { file: 'src/main/projectPreviews.ts', encoder: 'aac', purpose: 'Home Music Video preview sound', publicRoute: 'aac_mf' },
+  { file: 'src/main/hardware.ts', encoder: 'libx264', purpose: 'hardware decode-test sample', publicRoute: 'h264_mf (software MFT)' },
+  { file: 'src/main/convert.ts', encoder: 'aac', purpose: 'Convert video outputs: sound', publicRoute: 'aac_mf' },
+  { file: 'src/shared/audioQuality.ts', encoder: 'aac', purpose: 'export / Convert / Split AAC', publicRoute: 'aac_mf' },
+  { file: 'src/shared/audioQuality.ts', encoder: 'libmp3lame', purpose: 'MP3 files (Convert, Split)', publicRoute: 'refused: not in the public-safe build' },
+  { file: 'src/main/audioEncode.ts', encoder: 'libmp3lame', purpose: 'MP3 mix renders', publicRoute: 'refused: not in the public-safe build' },
+  { file: 'src/main/split.ts', encoder: 'libx264', purpose: 'split tool keep-format H.264', publicRoute: 'h264_mf' },
+  { file: 'src/main/split.ts', encoder: 'libx265', purpose: 'split tool keep-format HEVC', publicRoute: 'refused: not in the public-safe build' },
+  { file: 'src/main/split.ts', encoder: 'libmp3lame', purpose: 'split tool keep-format MP3', publicRoute: 'refused: not in the public-safe build' },
   { file: 'src/main/proxies.ts', encoder: 'libvpx-vp9', purpose: 'alpha proxies', publicRoute: null },
-  { file: 'src/main/benchmark.ts', encoder: 'libx264', purpose: 'CPU benchmark', publicRoute: 'libsvtav1' },
-  { file: 'src/main/animatedWebp.ts', encoder: 'libx264', purpose: 'animated WebP → MP4 conversion', publicRoute: 'libvpx-vp9' },
-  { file: 'src/main/split.ts', encoder: 'mpeg4', purpose: 'split tool keep-format re-encode', publicRoute: 'pending legal review' },
-  { file: 'src/main/split.ts', encoder: 'alac', purpose: 'split tool keep-format audio', publicRoute: 'flac' },
-  { file: 'src/main/bgSegments.ts', encoder: 'mjpeg', purpose: 'background frame cache', publicRoute: 'png' },
-  { file: 'src/main/images.ts', encoder: 'mjpeg', purpose: 'still thumbnails', publicRoute: 'png' },
-  { file: 'src/main/library/embedder.ts', encoder: 'mjpeg', purpose: 'library analysis frames', publicRoute: 'png' },
+  { file: 'src/main/benchmark.ts', encoder: 'libx264', purpose: 'benchmark test clips and conversion source', publicRoute: 'ffv1' },
+  { file: 'src/main/animatedWebp.ts', encoder: 'libx264', purpose: 'animated WebP → MP4 conversion', publicRoute: 'png' },
+  { file: 'src/main/demo.ts', encoder: 'libx264', purpose: 'generated demo clips', publicRoute: 'libvpx-vp9' },
+  { file: 'src/main/demo.ts', encoder: 'aac', purpose: 'generated demo music', publicRoute: 'libopus' },
+  { file: 'src/main/encoderArgs.ts', encoder: 'libx264', purpose: 'CPU H.264 export', publicRoute: 'h264_mf' },
+  { file: 'src/main/split.ts', encoder: 'mpeg4', purpose: 'split tool keep-format re-encode', publicRoute: 'refused: pending legal review' },
+  { file: 'src/main/split.ts', encoder: 'alac', purpose: 'split tool keep-format audio', publicRoute: 'refused (choose FLAC)' },
+  // JPEG stills: public-safe has no mjpeg encoder; FFmpeg writes PNG and sharp re-encodes JPEG (stillFrame.ts).
+  // (bgSegments.ts / images.ts pipe sharp-made JPEGs INTO FFmpeg: the mjpeg decoder, not an encoder use.)
+  { file: 'src/main/thumbs.ts', encoder: 'mjpeg', purpose: 'video thumbnails (file + protected stdout)', publicRoute: 'png (+ sharp JPEG)' },
+  { file: 'src/main/frameStrip.ts', encoder: 'mjpeg', purpose: 'timeline frame strips (file + protected stdout)', publicRoute: 'png (+ sharp JPEG)' },
+  { file: 'src/main/customThumb.ts', encoder: 'mjpeg', purpose: 'custom thumbnail from a video frame', publicRoute: 'png (+ sharp JPEG)' },
+  { file: 'src/main/projectPreviews.ts', encoder: 'mjpeg', purpose: 'Home preview still frame', publicRoute: 'png (+ sharp JPEG)' },
+  { file: 'src/main/homeBackground.ts', encoder: 'mjpeg', purpose: 'Home background from a video frame', publicRoute: 'png (+ sharp JPEG)' },
+  { file: 'src/main/library/embedder.ts', encoder: 'mjpeg', purpose: 'library embedding frames', publicRoute: 'png' },
+  { file: 'src/main/benchmark.ts', encoder: 'mjpeg', purpose: 'benchmark test photos', publicRoute: 'png' },
+  { file: 'src/main/convert.ts', encoder: 'gif', purpose: 'Convert → animated GIF', publicRoute: 'refused: not in the public-safe build' },
   { file: 'src/main/ffmpeg.ts', encoder: 'libvpx-vp9', purpose: 'browser-playable previews (VP8 fallback)', publicRoute: null }
 ]
 

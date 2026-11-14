@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-restore-backup retire-after=never
 // PQ-2: Restore from backup dialog + Preferences backup control screenshots. Run: node planning/app/checks/codex-restore-backup.mjs
 import path from 'node:path'
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

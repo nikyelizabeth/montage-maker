@@ -5,7 +5,7 @@ import path from 'node:path'
 import { isProtectedPath } from '../shared/library'
 import { CUSTOM_THUMB_SIDE, customThumbName, thumbnailRefusal } from '../shared/customThumb'
 import { IMAGE_EXTS } from '../shared/types'
-import { runFfmpeg } from './ffmpeg'
+import { ffmpegJpegFile } from './stillFrame'
 import { cacheDir, resolveProtected, writeEncrypted } from './library/access'
 import { openImage } from './images'
 import { cachedThumbnail, sealThumbnail, thumbsDir } from './storage'
@@ -76,7 +76,7 @@ export async function frameOfFile(file: string, atSec = 0): Promise<{ data: Buff
   const tmp = path.join(thumbsDir(), `capture-${Date.now()}.jpg`)
   await mkdir(thumbsDir(), { recursive: true })
   try {
-    await runFfmpeg(['-ss', String(Math.max(0, atSec)), '-i', file, '-frames:v', '1', '-q:v', '2', '-threads', '1', '-update', '1', tmp])
+    await ffmpegJpegFile(['-ss', String(Math.max(0, atSec)), '-i', file, '-frames:v', '1'], 2, tmp)
     if (!existsSync(tmp)) throw new Error('No picture could be read from that file.')
     return { data: await readFile(tmp), sourceProtected: false }
   } finally {

@@ -1,3 +1,4 @@
+// check: oneoff owner=claude-sampler-protected-reopen retire-after=never
 // DAW-D11b cp3. Run with: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/claude-sampler-protected-reopen.mjs
 // A real protected project holding a relinked sampler plan (zone -> registered source): unlock, lock, reopen, identical sampler plan,
 // and no plaintext track name / sample name / zone source id in the isolated profile data, scratch or TEMP app folders.

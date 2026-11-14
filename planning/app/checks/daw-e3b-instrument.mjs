@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-e3b-instrument retire-after=never
 // DAW-E3b cp5 in-app check (isolated test instance, startFresh = temp MM_DATA): the test-only Mirage Stub Instrument VST3
 // (0.25 while a note is held) is scanned from a user folder (Trusted, confirmed warning), chosen as the INSTRUMENT of a MIDI
 // track from the mixer strip's Plugins dialog, the song plays (the stub plays the clip's notes: master meter > 0), the

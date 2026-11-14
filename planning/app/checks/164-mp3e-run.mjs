@@ -1,3 +1,4 @@
+// check: oneoff owner=164-mp3e-run retire-after=1.6.4
 // MP-3e: volume normalization. Run: node planning/app/checks/164-mp3e-run.mjs   (after npm run build)
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'

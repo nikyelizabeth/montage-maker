@@ -21,6 +21,8 @@ export function matchHdr(st: SplitStream, color: ColorInfo, plain: (s: SplitStre
   const ten = /10le$/.test(st.pixFmt ?? '')
   if (st.codec === 'hevc' || st.codec === 'prores' || st.codec === 'vp9' || (st.codec === 'h264' && ten)) {
     const a = plain(st.codec === 'hevc' || st.codec === 'h264' ? { ...st, pixFmt: ten ? st.pixFmt : 'yuv420p10le' } : st)
+    // The Windows H.264 encoder (public-safe builds) writes 8-bit only, so HDR is tone-mapped instead of tagged.
+    if (a.codec.includes('h264_mf')) return { ...plain(st), tonemap: true }
     let codec = a.codec
     if (st.codec === 'vp9') codec = withOption(withOption(codec, '-pix_fmt', 'yuv420p10le'), '-profile:v', '2')
     if (codec.includes('libx265')) codec = withOption(codec, '-x265-params', `${codec[codec.indexOf('-x265-params') + 1] ?? 'log-level=error'}:${x265HdrParams(color)}`)

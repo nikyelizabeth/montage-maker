@@ -7,6 +7,7 @@
 import { BrowserWindow, ipcMain, screen, type BrowserWindowConstructorOptions, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { chromeOptions, isIntegrated, parseChromeMode, type ChromeMode } from '../shared/chrome'
 import { resolvedNow } from './appearanceState'
+import { applyToWindow } from './captureProtection'
 import { decoyAllows } from './decoy'
 import { SPLASH_SIZE } from './splashHtml'
 import { WindowRegistry, deliveryOf, isAppUrl, type Sender, type WindowRole } from './windows'
@@ -69,6 +70,7 @@ function newWindow(role: WindowRole, options: BrowserWindowConstructorOptions): 
     w = new BrowserWindow(options)
   }
   if (process.platform !== 'darwin') w.removeMenu()
+  applyToWindow(w) // new windows follow the current screen-capture protection state
   return w
 }
 
@@ -307,9 +309,9 @@ export function closeOtherWindows(): void {
   for (const w of registry.others()) if (!w.isDestroyed()) w.destroy()
 }
 
-/** Destroys every workspace and monitor window now, without waiting for them (lock: before keys drop). */
+/** Destroys every workspace, monitor, player and picture-output window now, without waiting (lock: before keys drop). */
 export function closeViews(): void {
-  for (const role of ['workspace', 'monitor', 'player'] as const) for (const w of registry.windows(role)) if (!w.isDestroyed()) w.destroy()
+  for (const role of ['workspace', 'monitor', 'player', 'pictureOutput'] as const) for (const w of registry.windows(role)) if (!w.isDestroyed()) w.destroy()
   for (const fn of viewsClosedHooks) fn()
 }
 

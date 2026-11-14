@@ -1,3 +1,4 @@
+// check: oneoff owner=p4-sweep retire-after=never
 // P4: real-path (no MONTAGE_USER_DATA) sweep check. Instances use throwaway profile ids under the DEV registry root
 // (%APPDATA%\Montage Maker Dev Profiles\<id>, never the Stable folder), removed at the end.
 // Run: node planning/app/checks/p4-sweep.mjs   (after npm run build)

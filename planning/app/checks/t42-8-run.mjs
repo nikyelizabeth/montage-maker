@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-8-run retire-after=never
 // T42-8 (H3a): portal Popup menus. Run: node planning/app/checks/t42-8-run.mjs (after npm run build)
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-13-run retire-after=never
 // UI plan task 13 (H6): menus part 1 in the real app. Run: node planning/app/checks/t42-13-run.mjs  (after npm run build)
 import path from 'node:path'
 import { shotsDir, startFresh } from './lib/fresh.mjs'

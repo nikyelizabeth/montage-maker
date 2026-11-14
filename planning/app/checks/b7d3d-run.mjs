@@ -1,3 +1,4 @@
+// check: oneoff owner=b7d3d-run retire-after=never
 // DAW-B7d3d in-app check: "Add audio..." (file dialog answered by MM_TEST_PICK_AUDIO) puts a clip on the first audio track, the
 // waveform is drawn from the peak cache, play streams audio (output meter moves, playhead advances), a loop wraps, the ruler
 // locates. Generates its own WAV (3 s stereo, 48 kHz, rising/falling level). Run after `npm run build`:

@@ -1,3 +1,4 @@
+// check: oneoff owner=t33a-drop retire-after=never
 // Usage: node planning/app/checks/t33a-drop.mjs <x> <y> <path> [path...]
 // Drops OS files (real paths) at window coordinates x,y via CDP Input.dispatchDragEvent.
 const [x, y, ...files] = process.argv.slice(2)

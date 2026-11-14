@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-daw-soak-report retire-after=never
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 const combinedFile = 'docs/benchmarks/daw-1.6.6-combined-soak.json'

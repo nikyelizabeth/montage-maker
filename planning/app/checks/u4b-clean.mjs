@@ -1,3 +1,4 @@
+// check: oneoff owner=u4b-clean retire-after=never
 // Removes everything the installed-update test left under %TEMP%\mm-u4b\ (data, project copy, builds, install).
 // Stops any "Montage Maker U4b" process first and runs the test uninstaller if an install is still there.
 import { spawnSync } from 'node:child_process'

@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-mixer-polish retire-after=never
 // DAW-UI-polish cp2 in-app check: mixer strip band + In/Out row visible, arrangement/mixer split handle moves.
 // Run after `npm run build`:  powershell -File planning/hw.ps1 check planning/app/checks/daw-mixer-polish.mjs
 // MX_SIZE=3840x2160 for the 4K run.

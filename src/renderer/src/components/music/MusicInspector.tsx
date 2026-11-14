@@ -5,7 +5,8 @@ import { MUSIC_SECTIONS, musicKindOf, registerMusicInspector } from '../../../..
 import { dbLabel } from '../../../../shared/musicUi'
 import { getInspectorKind, setInspectorKind } from '../../store/inspectorKind'
 import { readEnvelope } from '../../../../shared/music/clipEnvelope'
-import { clipEnvelopeCommand, clipFadesCommand, clipGainCommand, duplicateClipCommand, newClipId, pianoCommand, musicCommand, playheadInsideClip, slipClipCommand, splitClipCommand } from '../../store/musicEdits'
+import { clipEnvelopeCommand, clipGainCommand, duplicateClipCommand, newClipId, pianoCommand, musicCommand, playheadInsideClip, slipClipCommand, splitClipCommand } from '../../store/musicEdits'
+import { arrangementApplyGroupFades } from './ArrangementHandlers'
 import { useMusicPlayhead } from '../../store/musicTransport'
 import { useMusicSelection } from '../../store/musicSelection'
 import { uiCmd, useUi } from '../../store/viewUi'
@@ -13,6 +14,7 @@ import { Button } from '../../ui/Button'
 import { InspectorShell } from '../InspectorShell'
 import { DerivedAudioActions } from './DerivedAudioActions'
 import { ClipStretchControls } from './ClipStretchControls'
+import { ClipTuneControls } from './ClipTuneControls'
 import type { SectionDef } from '../montageSections'
 import type { NoteEdit } from '../../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../../shared/music/midi'
@@ -140,8 +142,8 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
       <NumberField label="Start (seconds)" value={secs(clip.start)} min={0} step={0.001} testId="insp-clip-start" onCommit={(v) => note(musicCommand({ op: 'moveClip', id: clip.id, start: Math.round(v * sampleRate) }))} />
       <NumberField label="Source offset (seconds)" value={secs(clip.sourceStart)} min={0} max={slipMax === undefined ? undefined : secs(slipMax)} step={0.001} testId="insp-clip-slip" onCommit={(v) => note(musicCommand(slipClipCommand(clip, Math.round(v * sampleRate))))} />
       <NumberField label="Clip gain (dB)" value={clip.gainDb} min={MIN_GAIN_DB} max={MAX_GAIN_DB} step={0.1} testId="insp-clip-gain" onCommit={(v) => note(musicCommand(clipGainCommand(clip, v)))} />
-      <NumberField label="Fade in (seconds)" value={secs(clip.fadeIn)} min={0} step={0.001} testId="insp-clip-fade-in" onCommit={(v) => note(musicCommand(clipFadesCommand(clip, Math.round(v * sampleRate), clip.fadeOut)))} />
-      <NumberField label="Fade out (seconds)" value={secs(clip.fadeOut)} min={0} step={0.001} testId="insp-clip-fade-out" onCommit={(v) => note(musicCommand(clipFadesCommand(clip, clip.fadeIn, Math.round(v * sampleRate))))} />
+      <NumberField label="Fade in (seconds)" value={secs(clip.fadeIn)} min={0} step={0.001} testId="insp-clip-fade-in" onCommit={(v) => note(arrangementApplyGroupFades(clip.id, Math.round(v * sampleRate), clip.fadeOut))} />
+      <NumberField label="Fade out (seconds)" value={secs(clip.fadeOut)} min={0} step={0.001} testId="insp-clip-fade-out" onCommit={(v) => note(arrangementApplyGroupFades(clip.id, clip.fadeIn, Math.round(v * sampleRate)))} />
       <div className="inspector-actions">
         <Button data-testid="insp-clip-split" disabled={!playheadInsideClip(clip, playhead)} title="Split this clip at the playhead" onClick={() => note(musicCommand(splitClipCommand(clip, playhead, newClipId())))}>
           Split at playhead
@@ -160,6 +162,7 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
       )}
       <DerivedAudioActions clipIds={[...selected]} onError={setDerivedProblem} />
       <ClipStretchControls key={clip.id} clip={clip} />
+      <ClipTuneControls key={`tune-${clip.id}`} clip={clip} />
       {derivedProblem && <p role="alert" className="muted" data-testid="derive-problem">{derivedProblem}</p>}
       <p className="muted">Length {secs(clip.length)} s · source offset {secs(clip.sourceStart)} s. Drag the clip edges in the arrangement to trim.</p>
     </div>

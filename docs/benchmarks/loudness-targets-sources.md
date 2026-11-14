@@ -2,7 +2,7 @@
 
 Dated primary-source table for platform loudness presets. Internal evidence for builders (`R12b-targets-ui` and meter/export work). User-facing summary: [help/music/loudness-targets.md](../help/music/loudness-targets.md).
 
-**Fetched:** 2026-11-10 (Lane C, docs-only). Re-check URLs before shipping UI presets; platforms change guidance.
+**Fetched:** 2026-11-10 (Lane C, docs-only). **Re-checked:** 2026-11-13 (Lane B, cursor) — Spotify / YouTube Help / Apple Podcasts 893 / Apple Digital Masters / EBU R 128 v5 / ATSC A/85:2026-07 Annex M still match the table below. Re-check again before shipping UI presets; platforms change guidance.
 
 **Units:** LUFS (EBU) ≡ LKFS (ITU/ATSC) for the same ITU-R BS.1770 algorithm family. True peak = dBTP / dB FS true-peak per BS.1770.
 

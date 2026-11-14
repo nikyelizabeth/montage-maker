@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-completed-recording-recovery retire-after=never
 import { startFresh,wait,shotsDir } from './lib/fresh.mjs'
 import {readdirSync,lstatSync,readFileSync,writeFileSync,existsSync} from 'node:fs'
 import path from 'node:path'

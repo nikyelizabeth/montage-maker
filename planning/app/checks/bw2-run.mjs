@@ -1,3 +1,4 @@
+// check: oneoff owner=bw2-run retire-after=never
 // BW2: Browser media previews, Private Browsing, history. Run: node planning/app/checks/bw2-run.mjs (after npm run build)
 import http from 'node:http'
 import fs from 'node:fs'

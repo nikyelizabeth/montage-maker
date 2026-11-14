@@ -18,7 +18,8 @@ import { keyframeExpr, partSamples } from '../shared/parts'
 import { placeLayers } from '../shared/montage/layers'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
 import { placeTexts, textWork } from '../shared/montage/text'
-import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
+import { FFPROBE, probeMedia, runCapture, runFfmpeg, type RunOptions } from './ffmpeg'
+import { canSeal, runSealedTo, sealedRouting, type SealedTarget } from './sealedOutput'
 import { imageMeta, needsImagePipe, pipeStill, sharpInput } from './images'
 import { webpAnimation } from './animatedWebp'
 import { mapLimit } from './limits'
@@ -54,8 +55,8 @@ import { effectiveArrangement, lookKey, type FilterStep } from '../shared/montag
 import { ffDynamic, ffLook, FILTER_PIPELINE, lookCost, originalLook } from '../shared/montage/filters'
 import { gutterPx, isPlainGrid, panelRects, parseResolution, type PxRect } from '../shared/montage/layouts'
 import type { Arrangement, Scene } from '../shared/montage/model'
-import { clipFrames, panelFraming, sceneFrames } from '../shared/montage/resolve'
-import { sourceSpan } from '../shared/montage/speed'
+import { clipFrames, croppedSize, panelFraming, sceneFrames } from '../shared/montage/resolve'
+import { isRemapped, sourceSpan } from '../shared/montage/speed'
 import { laneJoins, sceneJoins, trimsOf, type Join } from '../shared/montage/transitions'
 import { isShaped, readsPixels, txShape, type ShapedKind } from '../shared/montage/txmath'
 import { maskInput, shapedGraph, shapedKey } from './txgraph'
@@ -172,6 +173,12 @@ export interface BatchHooks {
    * jobs), and its work folder (panel streams, sound, text images) is made inside it.
    */
   privateDir?: string
+  /**
+   * The output goes only into this protected Library area: the finished file (and every version/part) is written
+   * sealed (MMENC2, fragmented MP4 or a streaming container) and never exists as a plain file next to the output.
+   * Formats that need a seekable file (AVI, GIF, WAV) keep the restricted staging path and say so with a warning.
+   */
+  sealed?: SealedTarget
   /**
    * The finished picture went through the picture-stream cache (3514na): `remux` reused a cached one (nothing
    * composed or encoded), `made` encoded and kept it, `fallback` couldn't use it and took the single-pass path.
@@ -737,10 +744,56 @@ export function fitEncoder(video: VideoCodecId, e: EncoderRef, resolution: strin
   return Math.max(W, H) > encoderMaxSide(video, e.kind) && codecEncoders(video).includes('x264') ? CPU_ENCODER : e
 }
 
-/** The clip-segment (H.264) encoder for this montage's size. Public-safe segments are FFV1, made on the CPU. */
-const segmentEncoderFor = (planned: EncoderRef, s: RenderSettings): EncoderRef => {
+/** Panels at or above this area prepare on the final HW encoder when Auto left segments on the CPU (4K export). */
+const HW_SEGMENT_PANEL_PX = 3840 * 2160
+
+/**
+ * A single full-frame video that already matches the project size with no looks: encode once from the
+ * source (skips the intermediate segment encode that dominated 4K prepare).
+ */
+interface DirectClip {
+  path: string
+  start: number
+  frames: number
+}
+
+function directClipOf(sc: ScenePlan, s: RenderSettings, colors: Map<string, ColorInfo>): DirectClip | null {
+  if (hdrOf(s) || sc.bg || sc.lanes.length !== 1 || sc.scene.frameLook?.length) return null
+  const [W, H] = parseResolution(s.resolution)
+  const segs = sc.lanes[0].segments
+  if (segs.length !== 1) return null
+  const seg = segs[0]
+  const item = seg.clip.item
+  if (!item || item.kind !== 'video' || seg.join || seg.pad) return null
+  if (seg.skip || seg.lead || seg.frames !== sc.frames) return null
+  if (seg.clip.crop || seg.clip.flip || seg.clip.dynamic || seg.clip.kf || isRemapped(seg.clip)) return null
+  if (segmentSteps(seg.clip).length > 0) return null
+  if (seg.look.cw !== W || seg.look.ch !== H) return null
+  const size = croppedSize(item.width, item.height, seg.clip.crop)
+  if (size.w !== W || size.h !== H) return null
+  const color = colors.get(item.path)
+  if (color && needsConversion(color)) return null
+  return { path: item.path, start: inPoint(seg.clip), frames: seg.frames }
+}
+
+/**
+ * Clip-segment encoder for this montage. Public-safe segments stay FFV1 on the CPU.
+ * When Auto planned CPU segments but the final encoder is hardware and the largest panel is 4K-class,
+ * prepare on that same hardware encoder so decode/scale/encode is not stuck on libx264 at 4K.
+ */
+const segmentEncoderFor = (planned: EncoderRef, s: RenderSettings, final?: EncoderRef, biggestPanelPx = 0): EncoderRef => {
   if (resolveBuildProfile() === 'public-safe') return CPU_ENCODER
-  const e = fitEncoder('h264', isBlocked(planned) ? CPU_ENCODER : planned, s.resolution)
+  let pick = isBlocked(planned) ? CPU_ENCODER : planned
+  if (
+    pick.kind === 'x264' &&
+    final &&
+    final.kind !== 'x264' &&
+    !isBlocked(final) &&
+    biggestPanelPx >= HW_SEGMENT_PANEL_PX
+  ) {
+    pick = final
+  }
+  const e = fitEncoder('h264', pick, s.resolution)
   return hdrOf(s) ? hdrSegmentEncoder(e) : e
 }
 
@@ -1012,7 +1065,8 @@ export function exportScenePlans(project: Project, b: number, ctx: { signatures:
   const s = project.render
   const arrangement = batchArrangement(project, b)
   const byId = new Map(project.media.map((m) => [m.id, m]))
-  const segEnc = segmentEncoderFor(ctx.plan.segmentEncoder, s)
+  const [w, h] = parseResolution(s.resolution)
+  const segEnc = segmentEncoderFor(ctx.plan.segmentEncoder, s, ctx.plan.encoder, w * h)
   return arrangement.scenes.map((_, i) => planScene(arrangement, i, project, ctx.signatures, ctx.colors, segmentCacheTag(segEnc, hdrOf(s)), byId))
 }
 
@@ -1296,7 +1350,7 @@ export function describeBatch(project: Project, b: number, range: { start: numbe
   const montageFrames = Math.round(arrangement.duration * F)
   const cut = cutFor(montageFrames, F, range)
   const outFrames = batchOutFrames(montageFrames, cut)
-  const segEnc = segmentEncoderFor(ctx.plan.segmentEncoder, s)
+  const segEnc = segmentEncoderFor(ctx.plan.segmentEncoder, s, ctx.finalEncoder, W * H)
   const scenes = arrangement.scenes.map((_, i) => planScene(arrangement, i, project, ctx.signatures, ctx.colors, segmentCacheTag(segEnc, hdrOf(s)), byId))
   const have = (file: string): boolean => {
     const name = path.basename(file)
@@ -1392,7 +1446,7 @@ export async function sampleBatch(
   // The first scene that decodes something (scenes whose panels are all hidden decode nothing).
   const index = arrangement.scenes.findIndex((x) => !x.card && shownPanelCount(x.panels) > 0)
   if (index < 0) throw new Error('There is nothing to sample: no scene has clips.')
-  const segEnc = segmentEncoderFor(plan.segmentEncoder, s)
+  const segEnc = segmentEncoderFor(plan.segmentEncoder, s, plan.encoder, W * H)
   const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('sample') }, privateDir)
   await mkdir(dirs.cache, { recursive: true })
   // The sample times clips and composition; a media background is left out (the estimate costs it from the plan).
@@ -1501,10 +1555,15 @@ export async function sampleBatch(
   const todo = [...picked.todo].sort((x, y) => Number(!!x.join) - Number(!!y.join))
   const hw = segEnc.kind !== 'x264'
   const biggest = Math.max(1, ...todo.map((g) => g.look.cw * g.look.ch))
+  const segThreads = hw
+    ? biggest >= HW_SEGMENT_PANEL_PX
+      ? plan.threadsPerSegment
+      : Math.min(2, plan.threadsPerSegment)
+    : plan.threadsPerSegment
   const want: Want = {
     lane: 'segment',
     priority: 'background',
-    threads: hw ? Math.min(2, plan.threadsPerSegment) : plan.threadsPerSegment,
+    threads: segThreads,
     memMB: 100 + Math.round((biggest * 80) / 1048576),
     gpu: hw ? `${segEnc.kind}:${segEnc.device}` : null,
     gpuMemMB: 200
@@ -1625,14 +1684,17 @@ export function estimateBytes(project: Project, arrangement: Arrangement = proje
 async function addChaptersTo(
   file: string,
   chapters: string | null,
-  o: { work: string; fmt: ExportFormat; signal: AbortSignal; onWarning?: (message: string) => void }
+  o: { work: string; fmt: ExportFormat; signal: AbortSignal; onWarning?: (message: string) => void; sealed?: SealedTarget }
 ): Promise<void> {
   if (!chapters) return
   const meta = path.join(o.work, 'chapters.txt')
   const chaptered = partFile(file)
   try {
     await writeFile(meta, chapters)
-    await runFfmpeg(['-i', file, '-i', meta, '-map', '0', '-map_chapters', '1', '-c', 'copy', ...containerArgs(o.fmt), chaptered], { signal: o.signal })
+    const args = (input: string): string[] => ['-i', input, '-i', meta, '-map', '0', '-map_chapters', '1', '-c', 'copy', ...containerArgs(o.fmt), chaptered]
+    // A sealed file is read through a loopback stream and the result sealed again: never a plain copy.
+    if (o.sealed) await o.sealed.readable(file, (url) => runSealedTo(o.sealed!, args(url), { signal: o.signal }))
+    else await runFfmpeg(args(file), { signal: o.signal })
     await rename(chaptered, file)
   } catch (err) {
     await rm(chaptered, { force: true }).catch(() => {})
@@ -1880,11 +1942,16 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
 
     const hw = enc.kind !== 'x264'
     const biggest = Math.max(1, ...allSegments.map((g) => g.look.cw * g.look.ch))
+    // At 4K the CPU still decodes and filters while NVENC encodes; keep full thread share (the old cap of 2 starved decode).
+    const segThreads = hw
+      ? biggest >= HW_SEGMENT_PANEL_PX
+        ? plan.threadsPerSegment
+        : Math.min(2, plan.threadsPerSegment)
+      : plan.threadsPerSegment
     const want: Want = {
       lane: 'segment',
       priority: 'background',
-      // A hardware encoder does the encoding itself; the CPU only decodes and filters.
-      threads: hw ? Math.min(2, plan.threadsPerSegment) : plan.threadsPerSegment,
+      threads: segThreads,
       memMB: 100 + Math.round((biggest * 80) / 1048576),
       gpu: hw ? `${enc.kind}:${enc.device}` : null,
       gpuMemMB: 200
@@ -1981,7 +2048,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
 
   /** Prepare clips; on a hardware failure, retry every clip on the CPU (lanes never mix encoders). */
   const prepareWithFallback = async (): Promise<ScenePlan[]> => {
-    let enc = segmentEncoderFor(plan.segmentEncoder, s)
+    let enc = segmentEncoderFor(plan.segmentEncoder, s, plan.encoder, W * H)
     try {
       return await prepareSegments(enc)
     } catch (err) {
@@ -2007,13 +2074,47 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     }
   }
 
+  // Single full-frame matching clip: skip intermediate segments and encode once from the source.
+  // Not with equal parts, versions, cuts, JPEG 2000, layer media, or benchmark timing hooks.
+  // (Picture-stream remux is skipped for this path; one encode writes the finished file.)
+  const mayDirect =
+    sceneCount === 1 &&
+    !split &&
+    !versions.length &&
+    !cut &&
+    !j2k &&
+    !skipMain &&
+    !(project.layerMedia?.length) &&
+    !hooks.onTiming &&
+    !hooks.referenceOut
+  const segTag = segmentCacheTag(segmentEncoderFor(plan.segmentEncoder, s, plan.encoder, W * H), hdrOf(s))
+  const directProbe = mayDirect ? directClipOf(planAll(segTag)[0], s, hooks.colors) : null
+
   let t0 = Date.now()
-  const scenes = await prepareWithFallback()
+  let direct: DirectClip | null = null
+  let scenes: ScenePlan[]
+  if (directProbe) {
+    scenes = planAll(segTag)
+    direct = directProbe
+    segmentsTotal = 0
+    setPhase('prepare', 1)
+    report('segments', 0.8)
+  } else {
+    scenes = await prepareWithFallback()
+  }
   hooks.onTiming?.('segments', Date.now() - t0)
   if (stats) stats.ms.prepare = Date.now() - t0
 
   const work = await dirs.work()
   const part = pipelineFile(work, outFile, j2k)
+  // Sealed output (design NO-PLAINTEXT-ON-DISK 3.2): every file written next to `outFile` (the finished file, versions, parts)
+  // goes through the sealed writer; scratch inside `work`/the cache stays as it is (restricted when the content is protected).
+  const sealing = hooks.sealed && !j2k && canSeal(outFile) ? hooks.sealed : undefined
+  if (hooks.sealed && !sealing) hooks.onWarning?.('This format needs a seekable file, so it is written to the protected folder\'s restricted staging first and sealed when it is added.')
+  const route = sealing ? sealedRouting(sealing, path.dirname(outFile), work, (a: string[], o: RunOptions) => runFfmpeg(a, o)) : null
+  /** `runFfmpeg`, except that a file made next to the output is written sealed. */
+  const ff = (args: string[], opts: RunOptions = {}): Promise<void> => (route ? route.run(args, opts) : runFfmpeg(args, opts))
+  const readFile = <T,>(file: string, fn: (f: string) => Promise<T>): Promise<T> => (route ? route.read(file, fn) : fn(file))
   let finished = false
   try {
     t0 = Date.now()
@@ -2080,6 +2181,13 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     const overlayKey = workBefore ? await overlaysKey(overlays, work, (await workFiles()).filter((f) => !workBefore.has(f)), mediaStat, hdrOf(s)) : null
     if (stats) stats.ms.overlays = Date.now() - a0
     hooks.onTiming?.('stitch', Date.now() - t0)
+    // Overlays need prepared panel streams: leave the direct path and prepare them now.
+    if (direct && overlays) {
+      direct = null
+      const p0 = Date.now()
+      scenes = await prepareWithFallback()
+      if (stats) stats.ms.prepare = (stats.ms.prepare ?? 0) + (Date.now() - p0)
+    }
 
     /** Checks a finished file (removed when it fails); `frames`: its exact number of video frames. */
     const validate = async (file = part, len = outLen, frames?: number): Promise<void> => {
@@ -2088,7 +2196,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         await rm(file, { force: true })
         throw new Error(msg)
       }
-      const info = await probeMedia(file).catch(() => null)
+      const info = await readFile(file, (f) => probeMedia(f)).catch(() => null)
       const tolerance = 2 / s.fps + 0.05
       if (!info?.hasVideo || !info.duration || Math.abs(info.duration - len) > tolerance + (audioFile ? 0.05 : 0)) {
         await fail(`${what} failed validation (expected ${len.toFixed(2)}s, got ${info?.duration?.toFixed(2) ?? 'nothing'}).`)
@@ -2099,7 +2207,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         await fail(`${what} has the wrong audio codec (${info!.audioCodec ?? 'none'} instead of ${probeCodec(audioQ, MIX_SOURCE)}).`)
       }
       if (frames !== undefined) {
-        const n = await videoFrames(file, signal)
+        const n = await readFile(file, (f) => videoFrames(f, signal))
         if (n !== frames) await fail(`${what} has ${n} frames instead of ${frames}.`)
       }
     }
@@ -2165,7 +2273,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         const m0 = Date.now()
         setPhase('finalize', 0)
         try {
-          await runFfmpeg(
+          await ff(
             ['-i', file, ...(audioFile ? ['-i', audioFile] : []), '-map', '0:v', ...(audioFile ? ['-map', '1:a'] : []), '-c', 'copy', '-t', sec(outLen), ...containerArgs(fmt), part],
             { signal }
           )
@@ -2238,7 +2346,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         await scheduler.run(
           want,
           () =>
-            runFfmpeg(args(want.threads!, lanes), {
+            ff(args(want.threads!, lanes), {
               signal,
               onTime: (t) => {
                 setPhase('compose', Math.min(t, outLen) / outLen)
@@ -2257,6 +2365,10 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         if (n < 2) return false
         if (enc.kind !== 'x264') {
           hooks.onShared?.('separate', 'The graphics card encoder makes one version at a time.')
+          return false
+        }
+        if (sealing) {
+          hooks.onShared?.('separate', 'A protected folder takes one sealed version at a time.')
           return false
         }
         if (!shareFits(n, W * H, hooks.freeMemMB ?? freemem() / 1048576)) {
@@ -2293,6 +2405,54 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         // Resume: the main file is finished; the versions are made one after another below.
         if (skipMain) return
         if (split) await clearPieces()
+        // Matching full-frame source: one encode from the file (no intermediate segment).
+        if (direct) {
+          const src = direct
+          const e = formatEncodeArgs(fmt, enc, { quality: s.quality ?? 'standard', preset: 'veryfast', threads: plan.composeThreads }, true, hdrOf(s))
+          const seek = src.start ? ['-ss', sec(src.start)] : []
+          const want = encodeWant(enc)
+          await scheduler.run(
+            want,
+            () =>
+              ff(
+                [
+                  ...e.pre,
+                  ...seek,
+                  '-i',
+                  src.path,
+                  ...(audioFile ? ['-i', audioFile] : []),
+                  '-filter_complex',
+                  withSuffix('[0:v]format=yuv420p,setsar=1[v]', e.filterSuffix),
+                  '-map',
+                  '[v]',
+                  ...(audioFile ? ['-map', '1:a', '-c:a', 'copy'] : ['-an']),
+                  '-r',
+                  String(s.fps),
+                  ...e.codec,
+                  '-frames:v',
+                  String(cut ? cut.f1 - cut.f0 : src.frames),
+                  '-t',
+                  sec(outLen),
+                  ...containerArgs(fmt),
+                  part
+                ],
+                {
+                  signal,
+                  onTime: (t) => {
+                    setPhase('compose', Math.min(t, outLen) / outLen)
+                    report('compose', 0.85 + (Math.min(t, outLen) / outLen) * 0.15, Math.min(t, outLen))
+                  }
+                }
+              ),
+            signal
+          )
+          composeMs += Date.now() - c0
+          const f0 = Date.now()
+          setPhase('finalize', 0)
+          await validate()
+          finalizeMs += Date.now() - f0
+          return
+        }
         const tag = segmentCacheTag(enc, hdrOf(s)) || 'x264'
         const how = pictureOn
           ? await viaPicture(pictureNameFor('single', [sceneKeyOf(sc, s, W, H, tag, fmt)], enc), (tmp) =>
@@ -2408,7 +2568,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           await scheduler.run(
             want,
             () =>
-              runFfmpeg(
+              ff(
                 [
                   ...e.pre,
                   '-i', joined,
@@ -2432,7 +2592,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
             signal
           )
         } else {
-          await runFfmpeg(
+          await ff(
             [
               '-i', joined,
               ...(audioFile ? ['-i', audioFile] : []),
@@ -2469,7 +2629,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           const tmp = partFile(p.out)
           const { s0, s1 } = partSamples(p.f0, p.f1, span!.f0, s.fps, MIX_SOURCE.rate!)
           try {
-            await runFfmpeg(
+            await ff(
               [
                 '-i', file,
                 ...(audioFile ? ['-i', audioFile] : []),
@@ -2530,7 +2690,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
       } else {
         // Timeline markers become chapters (a copy pass; a failure only costs the chapters, never the video).
         const chapters = chapterMetadata(arrangement.markers, cut ? cut.f0 / s.fps : 0, outLen)
-        const addChapters = (file: string): Promise<void> => addChaptersTo(file, chapters, { work, fmt, signal, onWarning: hooks.onWarning })
+        const addChapters = (file: string): Promise<void> => addChaptersTo(file, chapters, { work, fmt, signal, onWarning: hooks.onWarning, sealed: sealing })
         if (j2k) {
           // JPEG 2000 master (3514mb): the checked intermediate becomes the sequence folder or MXF; chapters don't apply.
           report('compose', 0.99, outLen)

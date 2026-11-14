@@ -1,3 +1,4 @@
+// check: oneoff owner=j2k-import retire-after=never
 // FEATURE-jpeg2000-master-export (3514mb) cp4: import a .jp2 still and a JPEG 2000 MXF through Media › Import files… (the file
 // dialog answered by MM_TEST_PICK_MEDIA), check both get a thumbnail in the media list, then place them side by side and check
 // the Preview draws both (the preview proxies: browsers can't decode JPEG 2000). Fixtures are generated with vendor FFmpeg.

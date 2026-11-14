@@ -1,24 +1,26 @@
-﻿## STATE (updated 2026-11-12 by Claude)
-Last commit: (this commit) 1.6.11 midi: MU2-mpe-support cp3 piano-roll MPE expression lanes (display)
-Done: cp1 src/shared/music/mpe.ts + test/mpe.test.ts 6/6; cp2 mpeConfigFromEvents + test/mpeCapture.test.ts 2/2; cp3 MpeExpressionLanes.tsx under the piano roll velocity lane (Bend/Pressure/Slide, per-note polylines, only when the clip has an MPE zone; display only, editing stays in the controller event list), mpeLaneY helper; typecheck ok, ui:inventory complete, MAP regenerated. NOT done in cp3: in-app 1280x800 screenshot of the lanes
-Next action: in-app 1280x800 check of the lanes (needs a clip with RPN-6 + member-channel events, copy fixtures to %TEMP%), then cp4 pass MPE to built-in instruments and VST3 (DAW-E3), cp5 project-format/PQ-2 only if lanes need a stored field; direct lane editing is optional follow-up
+﻿## STATE (updated 2026-11-14 by claude-opus)
+Last commit: see git log, subject "FIX-vault-lease-recordingLock-test: ... (Claude)"
+Done: 1 (test rewritten via backend lease API), 2 (full npm test x2: 4972 pass/0 fail/7 skip; polySynthNative stale binary fixed by build:native), 3 (commit)
+Next action: none, task done.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-
-Status: ready
-Model: sonnet
-Id: MU2-mpe-support
+Status: done
+Model: opus
+Agents: claude-opus
+Id: FIX-vault-lease-recordingLock-test
+Release: 1.6.11
+Lane: A
+Overlap-ok: yes
+Size: small
+Depends: none
+Owns: test/recordingLock.test.ts, test/ (other tests broken by the same change), src/main/recordingStore.ts and src/main/vault/cryptoBackend.ts only if the test shows a real wipe bug, planning/reports/
+Must-not-touch: native/, release scripts
 
 ## Goal
-MU-2 from planning/roadmap/ADDENDUM-MUSIC-EXTRAS-2026-11-06.txt (release 1.6.11): MPE input (per-note pitch bend, pressure, slide; MPE zones), recording and editing per-note expression lanes in the piano roll, and passing MPE to built-in instruments and MPE-capable VST3 plugins (DAW-E3). Non-MPE devices unaffected.
-## Rules
-Real-time safe; deterministic MIDI fixtures for tests; project format change follows PQ-2 (formatVersion, migration with backup). UI check of expression lanes at 1280x800.
-Commit rule: when done, commit on develop ("1.6.11 midi: MU2-mpe-support ...", Codex adds "(Codex)") after the relevant tests pass. Never leave finished work uncommitted.
-
-
-## Runner 2026-11-12T16:32:29: held â€” agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
-## Manager 2026-11-12 16:57 PT
-The runner held this as 'waiting' but there is no unmet dependency: cp1 + cp2 are committed. Continue with cp3 (piano-roll expression lanes UI, 1280x800) and cp4. Do not report 'waiting'; if you stop early report 'partial' with the next checkpoint.
+Key-vault commit 2619c406c (cp2a 2b-3b-i: TakeWriter.pinKey uses a CryptoBackend lease) broke test/recordingLock.test.ts "writer-only lock fallback cannot pin another domain or keep its copy after close" (TypeError: copy.every is not a function â€” the test reads private `pinned` as a Buffer; it is now a KeyHandle lease). Seen in lane-b integration (planning/merge-b/FAILED-c478efc14e.md) and it will stop the 1.6.11 release (npm test runs inside release-auto).
+1. Rewrite the assertion to keep the SAME security guarantee through the backend API: after abandon/close the lease is released and its key bytes are wiped (e.g. backend test hook or leaseCopy wiped on release), another domain cannot be pinned, the caller's key is untouched. Do not weaken the test.
+2. Run the FULL npm test twice: 0 fail both times. Find and fix any other test broken by b2f69ba39 / 2619c406c the same way.
+3. Commit. Result: done only after both full runs pass.
+Note for the key-vault task (SEC-key-vault-process): every checkpoint commit must run the FULL npm test, not only typecheck.

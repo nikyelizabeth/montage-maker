@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-v2-13-vec-header retire-after=never
 // V2: is the protected folder's vec file ciphertext? Reads only the isolated test data folder (under %TEMP%\mm-c).
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'

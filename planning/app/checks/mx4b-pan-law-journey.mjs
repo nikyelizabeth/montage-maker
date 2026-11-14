@@ -1,3 +1,4 @@
+// check: oneoff owner=mx4b-pan-law-journey retire-after=never
 // MX-4b cp2 journey proof of the project pan law, real app, isolated data: new music project + a MONO tone clip, Save, Mix as WAV at the
 // default law (A), set -6 dB on the Mixer master strip, Mix as WAV (B: must differ from A), Undo (C: byte-identical to A = a project that
 // never had a law exports as before), Redo, Save, restart and reopen (law still -6, export D byte-identical to B), then protect the

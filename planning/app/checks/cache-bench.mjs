@@ -1,3 +1,4 @@
+// check: oneoff owner=cache-bench retire-after=never
 // Mirage media cache / intermediate benchmark (RESEARCH-mirage-media-cache-and-intermediate, Stage 1).
 // PROTOTYPE ONLY: not shipped, no export format, no project format. Uses the self-built vendor/ffmpeg.
 // Parts (npm run cache:bench -- --part <codecs|seek|panels|share|scrub> [--size WxH] [--seconds N] [--noise N] [--tag t]):

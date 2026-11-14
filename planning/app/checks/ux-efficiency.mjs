@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-efficiency retire-after=never
 // UX-video-efficiency-b cp3/cp4: Video Studio timeline toolbars at 1280x800 / 1440x900, overflow, selection toolbar, Tools popover, built-in layout presets.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-efficiency.mjs
 import { writeFileSync } from 'node:fs'

@@ -1,3 +1,4 @@
+// check: oneoff owner=g6-run retire-after=never
 // G6: media scope clarity. Run: node planning/app/checks/g6-run.mjs  (after npm run build)
 //  1 panel menu shows the three scopes   2 drop chooser (default Replace this clip)   3 "Add to this scene" changes only this scene's panel
 //  4 "Add to the whole panel" changes only the pool   5 menu: Replace with... opens the picker

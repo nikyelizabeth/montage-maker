@@ -29,6 +29,8 @@ import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { ensureCheckStats } from './check-stats.mjs'
+ensureCheckStats()
 
 const repo = process.cwd()
 const tm = path.join(repo, 'planning', 'spikes', 'tm')
@@ -45,6 +47,8 @@ function electronExe() {
 
 export async function startFresh(opts = {}) {
   const port = opts.port ?? 9371
+  // Page.bringToFront can activate the OS window (and switch the owner to the test desktop): only in foreground mode.
+  const foreground = (opts.env?.MM_TEST_WINDOW_MODE ?? process.env.MM_TEST_WINDOW_MODE) === 'foreground'
   const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14)
   const root = path.join(tmpdir(), 'mm-h1')
   const data = opts.data ?? path.join(root, `fresh-${stamp}`)
@@ -71,8 +75,9 @@ export async function startFresh(opts = {}) {
     if (project) env.MM_TEST_OPEN_PATH = project
     Object.assign(env, opts.env ?? {}) // e.g. { MM_ENABLE_LOCK: '1' } to test the lock in an isolated run
     // opts.app: another build's app folder or app.asar run by this repo's Electron (the old-flow baseline of the click counter); default = this repo.
-    const args = [opts.app ?? '.', `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1', ...(opts.args ?? [])] // opts.args e.g. Chromium no-throttle flags (harness only)
-    child = spawn(electronExe(), args, { cwd: repo, env, stdio: ['ignore', 'pipe', 'pipe'] })
+    // opts.cwd: run from another folder (the app looks for vendor/ffmpeg relative to its working folder; an empty folder = npm ffmpeg-static).
+    const args = [opts.app ?? (opts.cwd ? repo : '.'), `--remote-debugging-port=${port}`, '--remote-debugging-address=127.0.0.1', ...(opts.args ?? [])] // opts.args e.g. Chromium no-throttle flags (harness only)
+    child = spawn(electronExe(), args, { cwd: opts.cwd ?? repo, env, stdio: ['ignore', 'pipe', 'pipe'] })
     const launched = child
     const capture = (bytes) => { if (child === launched) launchOutput = (launchOutput + String(bytes)).slice(-12000) }
     child.stdout.on('data', capture)
@@ -143,7 +148,7 @@ export async function startFresh(opts = {}) {
     try {
       mkdirSync(path.dirname(file), { recursive: true })
       await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-      await send('Page.bringToFront')
+      if (foreground) await send('Page.bringToFront')
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
       await wait(500)
       const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
@@ -161,7 +166,7 @@ export async function startFresh(opts = {}) {
       mkdirSync(path.dirname(file), { recursive: true })
       await send('Page.enable')
       await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-      await send('Page.bringToFront')
+      if (foreground) await send('Page.bringToFront')
       // The real OS cursor may rest over the window (hover): park a synthetic pointer outside the content first.
       await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
       // A run with MM_TEST_WINDOW_SIZE + MM_TEST_DPR pins the viewport for the shot: at a fractional scale the OS window frame rounds the content size
@@ -277,7 +282,17 @@ return { imported: n, keys: Object.keys(s).slice(0, 12), total: (s.assets ?? s.i
     },
     /** Fixed paths for this run: work folder for projects and exports. */
     path: (...p) => path.join(work, ...p),
-    async stop() { kill() },
+    /** Kills the app and removes the isolated data + work folders this run created under %TEMP%\mm-h1 (never a caller-supplied data folder). `keep: true` leaves them for a post-run scan; MM_KEEP_TEMP=1 keeps them for debugging. */
+    async stop(o = {}) {
+      kill()
+      if (o.keep || process.env.MM_KEEP_TEMP === '1') return
+      await wait(300) // let Windows release file handles after taskkill
+      for (const dir of [work, opts.data ? null : data]) {
+        if (dir && path.resolve(dir).toLowerCase().startsWith(path.resolve(root).toLowerCase() + path.sep)) {
+          try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch { /* best effort; weekly prune catches leftovers */ }
+        }
+      }
+    },
     /** Closes the app (as the user quitting) and starts it again on the same data folder, no project; waits until it answers and clears start-up screens. */
     async restart(opts = {}) {
       if (opts.graceful && child?.pid) {

@@ -25,11 +25,30 @@ export const configureEncoderName = (encoder) => (encoder === 'libvpx' ? 'libvpx
 /** versions.json configureFlags are Windows-oriented; these never apply to a Linux build (nvenc via ffnvcodec headers stays). */
 const WINDOWS_ONLY_FLAG = /^--enable-(amf|libvpl|dxva2|d3d11va|schannel|mediafoundation)$|mingw/
 
+/** NVIDIA flags: no ffnvcodec/nvenc/cuvid on macOS (OS frameworks replace them, see MAC_ONLY_FLAGS). */
+const NVIDIA_FLAG = /^--enable-(ffnvcodec|nvenc|nvdec|cuvid)$/
+
+/** Added to every macOS build: Apple frameworks (VideoToolbox video, AudioToolbox audio). */
+export const MAC_ONLY_FLAGS = ['--enable-videotoolbox', '--enable-audiotoolbox']
+
 /** Configure flags for a profile: private = versions.json unchanged; public-safe drops GPL libs and compiles in only allowed encoders. */
 export function configureFlagsFor(profile, os = 'win', versions = loadVersions(), profiles = loadProfiles()) {
   const p = profiles[profile]
   if (!p) throw new Error(`unknown FFmpeg profile "${profile}" (use ${PROFILES.join(' or ')})`)
-  const base = versions.configureFlags.filter((f) => !p.dropFlags.includes(f) && !(os === 'linux' && WINDOWS_ONLY_FLAG.test(f)))
+  const notForOs = (f) => (os === 'linux' || os === 'mac') && WINDOWS_ONLY_FLAG.test(f) || (os === 'mac' && NVIDIA_FLAG.test(f))
+  let base = versions.configureFlags.filter((f) => !p.dropFlags.includes(f) && !notForOs(f))
+  // Profile-only flags (public-safe Media Foundation for the OS H.264/AAC encoders) go before --extra-version.
+  const add = (p.addFlags ?? []).filter((f) => !notForOs(f) && !base.includes(f))
+  if (add.length) {
+    const at = base.findIndex((f) => f.startsWith('--extra-version='))
+    base = [...base]
+    base.splice(at >= 0 ? at : base.length, 0, ...add)
+  }
+  if (os === 'mac') {
+    const extra = base.findIndex((f) => f.startsWith('--extra-version='))
+    base = [...base]
+    base.splice(extra >= 0 ? extra : base.length, 0, ...MAC_ONLY_FLAGS)
+  }
   if (!p.allowedEncoders) return base
   const list = p.allowedEncoders[os]
   if (!list) throw new Error(`profile ${profile} has no allow-list for ${os}`)

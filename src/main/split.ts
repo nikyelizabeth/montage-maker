@@ -3,7 +3,8 @@ import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { StrictModeError, UnavailableError, mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { partPath } from './convert'
-import { formatEncodeArgs, videoEncodeArgs, type EncodeArgs } from './encoders'
+import { canSeal, runSealedTo, type SealedTarget } from './sealedOutput'
+import { formatEncodeArgs, publicSafeKeepAudio, publicSafeKeepVideo, videoEncodeArgs, type EncodeArgs } from './encoders'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
 import { hdrField, isHdr, toSdr, type ColorInfo } from './hdr'
 import { matchHdr, type VideoEncode } from './splitVideo'
@@ -15,6 +16,7 @@ import { freeBytes, makeWorkDir } from './work'
 import { audioEncodeArgs, defaultAudio } from '../shared/audioQuality'
 import { cleanFileName, exportFormat } from '../shared/exportFormats'
 import { encoderLabel, type EncoderRef } from '../shared/perf'
+import { resolveBuildProfile, type BuildProfileId } from '../shared/codecBackends'
 import {
   audioStreams,
   baseName,
@@ -249,13 +251,15 @@ const PRORES_PROFILES: Record<string, number> = { Proxy: 0, LT: 1, Standard: 2, 
 const is8bit420 = (f: string | undefined): boolean => !f || /^(yuv420p|yuvj420p|nv12)$/.test(f)
 
 /** Encoder settings that keep a video stream's codec at very high quality; HDR sources: see `matchHdr`. */
-export function matchVideo(st: SplitStream, enc: EncoderRef, threads: number, color?: ColorInfo): VideoEncode {
-  return isHdr(color) ? matchHdr(st, color!, (s) => matchPlain(s, enc, threads)) : matchPlain(st, enc, threads)
+export function matchVideo(st: SplitStream, enc: EncoderRef, threads: number, color?: ColorInfo, profile: BuildProfileId = resolveBuildProfile()): VideoEncode {
+  return isHdr(color) ? matchHdr(st, color!, (s) => matchPlain(s, enc, threads, profile)) : matchPlain(st, enc, threads, profile)
 }
 
-function matchPlain(st: SplitStream, enc: EncoderRef, threads: number): EncodeArgs & { label: string } {
+function matchPlain(st: SplitStream, enc: EncoderRef, threads: number, profile: BuildProfileId): EncodeArgs & { label: string } {
   const t = String(threads)
   const fmt = st.pixFmt
+  const safe = profile === 'public-safe' ? publicSafeKeepVideo(st.codec, threads) : null
+  if (safe) return safe
   switch (st.codec) {
     case 'h264':
       if (enc.kind !== 'x264' && is8bit420(fmt)) return { ...videoEncodeArgs(enc, { quality: 'high', preset: 'medium', threads }), label: encoderLabel(enc) }
@@ -303,8 +307,10 @@ const kbps = (bps: number | undefined, fallback: number, min: number, max: numbe
   `${Math.max(min, Math.min(max, bps ? Math.ceil(bps / 16000) * 16 : fallback))}k`
 
 /** Encoder settings that keep a sound stream's codec, rate, channels and depth (lossless stays lossless). */
-export function matchAudio(st: SplitStream): string[] {
+export function matchAudio(st: SplitStream, profile: BuildProfileId = resolveBuildProfile()): string[] {
   const c = st.codec
+  const safe = profile === 'public-safe' ? publicSafeKeepAudio(c, st.bitrate, st.sampleRate, st.channels) : null
+  if (safe) return safe
   if (c === 'aac') return ['-c:a', 'aac', '-b:a', kbps(st.bitrate, 256, 96, 512)]
   if (c === 'mp3') return ['-c:a', 'libmp3lame', '-b:a', kbps(st.bitrate, 192, 32, 320)]
   if (c === 'opus') return ['-c:a', 'libopus', '-b:a', kbps(st.bitrate, 160, 32, 510)]
@@ -489,8 +495,11 @@ const audioTolerance = (codec: string | null): number => (codec === 'mp3' ? 0.06
  * frames within one either way (a copy can't trim a frame); re-encoded pieces must hold exactly the frames
  * asked for, except at the very end of a file whose sound outlasts its last frame.
  */
-export async function runPiece(src: SplitSource, s: SplitSettings, piece: PlannedPiece, copy: boolean, enc: EncoderRef, threads: number, out: string, signal: AbortSignal): Promise<PieceResult> {
-  const tmp = partPath(out)
+export async function runPiece(src: SplitSource, s: SplitSettings, piece: PlannedPiece, copy: boolean, enc: EncoderRef, threads: number, out: string, signal: AbortSignal, target?: SealedTarget): Promise<PieceResult> {
+  // Sealed: written under the final name through a pipe (the encrypted `.part` is renamed when complete); a container that
+  // needs a seekable file (AVI, WAV...) keeps the restricted staging path.
+  const seal = target && canSeal(out) ? target : undefined
+  const tmp = seal ? out : partPath(out)
   await rm(tmp, { force: true }).catch(() => {})
   const kept = keptStreams(src, s)
   const wantVideo = kept.some((x) => x === mainVideo(src))
@@ -504,14 +513,19 @@ export async function runPiece(src: SplitSource, s: SplitSettings, piece: Planne
       subs.set(x.index, file)
     }
     const { args, frames } = pieceArgs(src, s, piece, copy, enc, threads, tmp, subs)
-    await runFfmpeg(args, { signal })
-    const info = await probeMedia(tmp, signal)
+    if (seal) {
+      if (s.collision === 'replace') await rm(out, { force: true })
+      await runSealedTo(seal, args, { signal })
+    } else await runFfmpeg(args, { signal })
+    // A sealed piece is read back through a loopback stream, never decrypted to a file.
+    const readable = <T,>(fn: (file: string) => Promise<T>): Promise<T> => (seal ? seal.readable(tmp, fn) : fn(tmp))
+    const info = await readable((f) => probeMedia(f, signal))
     if (wantVideo && !info.hasVideo) throw new Error('The piece came out without its picture.')
     if (kept.some((x) => x.type === 'audio') && !info.hasAudio) throw new Error('The piece came out without its sound.')
     const len = piece.to - piece.at
     const result: PieceResult = { seconds: info.duration ?? undefined }
     if (wantVideo) {
-      const n = await videoFrames(tmp, signal)
+      const n = await readable((f) => videoFrames(f, signal))
       result.frames = n
       if (frames !== null) {
         const atEnd = piece.to >= src.duration - 1 / (src.fps ?? 30)
@@ -526,8 +540,10 @@ export async function runPiece(src: SplitSource, s: SplitSettings, piece: Planne
       const tol = copy ? 0.1 : audioTolerance(info.audioCodec)
       if (Math.abs(info.duration - len) > tol + (copy ? len * 0.001 : 0)) throw new Error(`The piece is ${info.duration.toFixed(3)} s long; ${len.toFixed(3)} s were planned.`)
     }
-    if (s.collision === 'replace') await rm(out, { force: true })
-    await rename(tmp, out)
+    if (!seal) {
+      if (s.collision === 'replace') await rm(out, { force: true })
+      await rename(tmp, out)
+    }
     return result
   } catch (err) {
     await rm(tmp, { force: true }).catch(() => {})

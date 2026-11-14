@@ -1,3 +1,4 @@
+// check: oneoff owner=baseline-refresh-pairs retire-after=never
 // UX-baseline-refresh-after-ui-batch: for every failing qa:ui visual row in planning/app/shots/qa-ui/results.json,
 // compose baseline (HEAD) | new shot | diff mask into planning/reports/fidelity/baseline-refresh/<row>.png
 // and print the changed-pixel bbox + zone split (chrome y<10%, status bar bottom 4%, body).

@@ -1,3 +1,4 @@
+// check: oneoff owner=b7d3-run retire-after=never
 // DAW-B7d3 in-app check: Music Studio workspace shows the transport bar; play moves the playhead (from transportState), the
 // ruler locates, and the loop range can be set and toggled. Run after `npm run build`: node planning/app/checks/b7d3-run.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

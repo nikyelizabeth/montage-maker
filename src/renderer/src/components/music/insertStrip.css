@@ -10,3 +10,63 @@
 .ins-param input[type='range'] { width: 100%; }
 .ins-param output { opacity: 0.8; }
 .ins-add { width: 100%; font-size: var(--font-xs); }
+
+/* Mixer strip chips and send bars as buttons (MX-5): the button fills its row, so the strip keeps its size and rows. */
+.mx-chip-hit { display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; line-height: inherit; text-align: left; text-decoration: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.mx-chip:has(> .mx-chip-hit:hover) { background: color-mix(in srgb, var(--strip-color, var(--border)) 34%, var(--panel)); }
+.mx-cap-hit:focus-visible, .mx-sendbar-hit:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* inset: the chip row clips its overflow (ellipsis), so an outside ring would lose its top and bottom */
+.mx-chip-hit:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; border-radius: 3px; }
+.mx-cap-hit { margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; align-self: flex-start; }
+.mx-cap-hit:hover { color: var(--text); }
+/* 4 px bars: the pseudo-element widens the click target over the gaps without changing the layout */
+.mx-sendbar-hit { position: relative; width: 100%; margin: 0; padding: 0; border: 0; cursor: pointer; overflow: visible; }
+.mx-sendbar-hit::after { content: ''; position: absolute; inset: -3px 0; }
+.mx-sendbar-hit i { border-radius: 2px; }
+.mx-sendbar-hit:hover { background: color-mix(in srgb, var(--accent) 25%, var(--border)); }
+
+/* Effects dialog of a strip: inserts then sends. Only the body scrolls, so Plugins… and Close stay on screen when an
+   editor makes the content taller than the window (same pattern as the MIDI learn dialog). */
+.ui-dialog:has(> .ui-dialog-body > .strip-slots) > .ui-dialog-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+.ui-dialog:has(> .ui-dialog-body > .strip-slots) > .ui-dialog-head,
+.ui-dialog:has(> .ui-dialog-body > .strip-slots) > .ui-dialog-actions { flex: none; }
+.strip-slots { display: flex; flex-direction: column; gap: var(--space-3); }
+.ins-sends { display: flex; flex-direction: column; gap: var(--space-2); }
+.ins-send { display: flex; align-items: center; gap: var(--space-2); }
+.ins-send-level { flex: 1; min-width: 0; }
+.ins-empty, .ins-why { margin: 0; font-size: var(--font-xs); color: var(--muted); }
+
+/* Docked built-in effect editor (fx/InsertEditor): header (presets, A/B, reset), optional curve, parameter grid. */
+.fx-editor { flex-basis: 100%; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border: var(--border-thin) solid var(--border); border-radius: var(--radius-md); background: var(--surface-raised); }
+.fx-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.fx-save { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.fx-params { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: var(--space-3) var(--space-2); align-items: start; }
+/* parametric EQ: its table runs band by band (shape, frequency, gain, Q), so four columns give one band per row and room
+   for the full shape names */
+.fx-editor[data-insert-type="parametricEq"] .fx-params { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.fx-param { min-width: 0; }
+.fx-param .ui-textfield { min-width: 0; }
+.fx-param select { width: 100%; }
+.fx-notice { font-size: var(--font-xs); }
+.fx-eq { width: 100%; height: 160px; background: var(--panel-2); border-radius: var(--radius-sm); touch-action: none; }
+.fx-eq-grid { stroke: var(--border); stroke-width: 0.5; }
+.fx-eq-grid.zero { stroke-width: 1; }
+.fx-eq-axis { fill: var(--text); opacity: 0.6; font-size: var(--font-min, 11px); }
+.fx-eq-line { fill: none; stroke: var(--accent); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.fx-eq-node circle, .fx-eq-pass path { fill: var(--panel); stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.fx-eq-node text { fill: var(--text); font-size: var(--font-min, 11px); pointer-events: none; }
+.fx-eq-node, .fx-eq-pass { cursor: grab; outline: none; }
+.fx-eq-node.off, .fx-eq-pass.off { opacity: 0.45; }
+.fx-param[data-wide] { grid-column: span 2; }
+.fx-param .ui-segmented-field { display: flex; flex-direction: column; gap: var(--space-1); }
+.fx-dyn { display: flex; align-items: flex-end; gap: var(--space-3); }
+.fx-dyn-curve { width: 160px; height: 160px; flex: none; background: var(--panel-2); border-radius: var(--radius-sm); }
+.fx-dyn-unity { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.fx-dyn-thr { stroke: var(--text); opacity: 0.4; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.fx-dyn-unit { font-size: var(--font-xs); opacity: 0.7; }
+.fx-gr { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); font-size: var(--font-xs); }
+.fx-gr-bar { width: 72px; }
+.fx-gr-none { opacity: 0.6; }
+.fx-decay { width: 100%; max-width: 320px; height: 80px; background: var(--panel-2); border-radius: var(--radius-sm); }
+.fx-readout { margin: 0; font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
+.fx-eq-node:focus-visible circle, .fx-eq-pass:focus-visible path { stroke-width: 3; stroke: var(--text); }

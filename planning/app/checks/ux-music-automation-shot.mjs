@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-music-automation-shot retire-after=never
 // UX-fidelity-music-i cp1: a music project whose section carries a volume and a pan curve (written to a project file, opened the way a user
 // opens one; no production hook) -> the arrangement shows read-only automation lanes. PNG: planning/reports/fidelity/music-automation.png
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-music-automation-shot.mjs

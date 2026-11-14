@@ -4,12 +4,14 @@ import { mkdir, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { runFfmpeg } from './ffmpeg'
+import { webpConvertArgs } from './encoderArgs'
 import { webpTiming } from '../shared/animatedWebp'
 
 /**
  * Animated WebP: FFmpeg (the build shipped here) can't decode it, so it is converted once into a
  * lossless-ish video that the GIF/video path already plays: H.264 (crf 14) when opaque, PNG-in-MOV
- * (lossless RGBA, decoded natively by every FFmpeg build) when it has transparency. Frame timing is
+ * (lossless RGBA, decoded natively by every FFmpeg build) when it has transparency or in a
+ * public-safe build (no x264 there; see `webpConvertArgs`). Frame timing is
  * kept exactly (constant rate at the delays' common step). The conversion is reached through
  * `localFile`/`localArgs`, so every FFmpeg/ffprobe read of the .webp sees the video instead.
  */
@@ -62,16 +64,15 @@ export async function convertAnimatedWebp(local: string, anim: WebpAnimation, ou
       for (let r = 0; r < t.repeats[i]; r++) yield f
     }
   })()
-  const alpha = anim.hasAlpha
-  const codec = alpha ? ['-c:v', 'png', '-pix_fmt', 'rgba'] : ['-c:v', 'libx264', '-preset', 'fast', '-crf', '14', '-pix_fmt', 'yuv420p']
+  const plan = webpConvertArgs(anim.hasAlpha)
   await mkdir(path.dirname(outFile), { recursive: true })
   const part = `${outFile}.part${path.extname(outFile)}`
   try {
     await runFfmpeg(
       [
         '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${anim.width}x${anim.height}`, '-framerate', String(t.fps), '-i', 'pipe:0',
-        '-vf', alpha ? 'format=rgba' : 'crop=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p,setsar=1',
-        ...codec, '-an', ...(alpha ? [] : ['-movflags', '+faststart']), part
+        '-vf', plan.vf,
+        ...plan.codec, '-an', ...plan.mux, part
       ],
       { signal, input: frames }
     )
@@ -83,7 +84,7 @@ export async function convertAnimatedWebp(local: string, anim: WebpAnimation, ou
   }
 }
 
-export const convertedExt = (anim: WebpAnimation): string => (anim.hasAlpha ? '.mov' : '.mp4')
+export const convertedExt = (anim: WebpAnimation): string => webpConvertArgs(anim.hasAlpha).ext
 
 const jobs = new Map<string, Promise<void>>()
 

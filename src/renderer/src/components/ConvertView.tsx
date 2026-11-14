@@ -5,6 +5,8 @@ import { AUDIO_CODECS, AUDIO_FILE_FORMATS, audioSummary, type AudioFileFormat } 
 import {
   audioSeconds,
   convertAudio,
+  convertOpUnavailable,
+  convertSettingsForBuild,
   DEFAULT_CONVERT,
   OPS,
   outputExt,
@@ -368,8 +370,40 @@ const toRequest = (m: ConvertSource): ConvertRequestItem => ({
   height: m.height
 })
 
+/**
+ * The conversion list. Ops the build can't run (GIF in public-safe) stay listed but disabled with the reason, so the
+ * user learns why instead of meeting an error when the job runs. `notice` reports a saved op that was swapped out.
+ */
+export function ConvertOpPicker({ op, notice, onChange }: { op: ConvertOp; notice: string | null; onChange: (op: ConvertOp) => void }): React.JSX.Element {
+  return (
+    <>
+      <label className="field" title="What to do with the selected files. Changing it updates which files are eligible and the settings below.">
+        <span>Conversion</span>
+        <select value={op} onChange={(e) => onChange(e.target.value as ConvertOp)}>
+          {(Object.keys(OPS) as ConvertOp[]).map((o) => {
+            const unavailable = convertOpUnavailable(o)
+            return (
+              <option key={o} value={o} disabled={!!unavailable} title={unavailable ?? undefined}>
+                {unavailable ? `${OPS[o].label} (not in this build)` : OPS[o].label}
+              </option>
+            )
+          })}
+        </select>
+      </label>
+      <p className="muted small">{OPS[op].description}</p>
+      {notice && (
+        <p className="muted small" role="status" data-testid="convert-op-fallback">
+          {notice}
+        </p>
+      )}
+    </>
+  )
+}
+
 export function ConvertView({ media, audio, settings, scan, onSettings, onImport, onCancelScan, onQueued }: Props): React.JSX.Element {
-  const s = settings.convert
+  // Saved settings may name an op this build can't run (GIF in public-safe): use the fallback and say so.
+  const fit = useMemo(() => convertSettingsForBuild(settings.convert), [settings.convert])
+  const s = fit.settings
   const set = (patch: Partial<ConvertSettings>): void => onSettings({ ...settings, convert: { ...s, ...patch } })
   const [filter, setFilter] = useState<LibraryFilter>(EMPTY_FILTER)
   const [onlyEligible, setOnlyEligible] = useState(true)
@@ -485,17 +519,7 @@ export function ConvertView({ media, audio, settings, scan, onSettings, onImport
 
       <aside className="panel convert-side">
         <h2>Convert</h2>
-        <label className="field" title="What to do with the selected files. Changing it updates which files are eligible and the settings below.">
-          <span>Conversion</span>
-          <select value={s.op} onChange={(e) => set({ op: e.target.value as ConvertOp })}>
-            {(Object.keys(OPS) as ConvertOp[]).map((op) => (
-              <option key={op} value={op}>
-                {OPS[op].label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <p className="muted small">{OPS[s.op].description}</p>
+        <ConvertOpPicker op={s.op} notice={fit.notice} onChange={(op) => set({ op })} />
         <div className="convert-settings">
           <OpSettings s={s} set={set} quick={settings.ui.mode === 'quick'} />
         </div>

@@ -3,6 +3,7 @@
 #include <juce_audio_devices/juce_audio_devices.h>
 #include "MidiInputQueue.h"
 #include "MidiInputLease.h"
+#include "MidiSyncInput.h"
 #include <chrono>
 #include <memory>
 #include <thread>
@@ -33,7 +34,9 @@ class PortInput : public juce::MidiInputCallback
         else if (n == 3 && kind == 0xb0 && (b[1] == 123 || b[1] == 120))
             for (auto& w : held) w.store (0, std::memory_order_relaxed);
     }
+    SyncInput sync; // ST6a: MIDI clock / MTC bytes for the sync follower; off until midiSyncSet
 public:
+    SyncInput& syncInput() noexcept { return sync; }
     bool isHeld (int pitch) const noexcept { return pitch >= 0 && pitch < 128 && (held[pitch >> 5].load (std::memory_order_relaxed) >> (pitch & 31) & 1u) != 0; }
 private:
     bool virtualPort = false;
@@ -95,8 +98,10 @@ public:
         if (interrupted.load (std::memory_order_acquire)) return;
         const int n = message.getRawDataSize();
         const auto* bytes = message.getRawData();
-        // Active sensing and timing-clock heartbeats are not musical events. Clock synchronization is staged separately.
-        if (n == 1 && (bytes[0] == 0xfe || bytes[0] == 0xf8)) { timing.fetch_add (1, std::memory_order_relaxed); return; }
+        // Active sensing and timing-clock heartbeats are not musical events. Clock/MTC bytes go to the sync queue (ST6a)
+        // when the follower is on; they never start, extend or interrupt a take.
+        if (n == 1 && bytes[0] == 0xfe) { timing.fetch_add (1, std::memory_order_relaxed); return; }
+        if (isSyncMessage (bytes, n)) { sync.offer (bytes, n, sync.isEnabled() ? hostClock() : 0); timing.fetch_add (1, std::memory_order_relaxed); return; }
         // Only MIDI1 channel-voice short messages; system/SysEx/UMP need a separate bounded contract.
         bool valid = n >= 2 && n <= 3 && bytes[0] >= 0x80 && bytes[0] < 0xf0 && std::isfinite (message.getTimeStamp());
         if (valid) valid = n == (((bytes[0] & 0xe0) == 0xc0) ? 2 : 3);

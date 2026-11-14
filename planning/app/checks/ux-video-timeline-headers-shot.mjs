@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-video-timeline-headers-shot retire-after=never
 // UX-video-timeline-tracks-b CP1: Advanced timeline track headers (150 px, M/S) with the mixer drawer closed.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-video-timeline-headers-shot.mjs   (after npm run build)
 import { spawnSync } from 'node:child_process'

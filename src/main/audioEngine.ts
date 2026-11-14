@@ -8,8 +8,9 @@
  */
 import { validateRequest, type AudioReply, type TransportAction } from '../shared/audioProtocol'
 import { insertRequest, type MusicInsert } from '../shared/audioInserts'
-import { validateGraphDescription, type GraphDescription, type GraphTrack } from '../shared/audioGraph'
+import { insertOnlyChanges, validateGraphDescription, type GraphDescription, type GraphInsert, type GraphTrack } from '../shared/audioGraph'
 import { automationParts, wireKey, wireLanesProblem, type WireLane } from '../shared/music/automationWire'
+import { MONITOR_PROTOCOL } from '../shared/monitorProtocol'
 import type { AudioService } from './audioService'
 
 /** DAW-E7c: automation snapshots go to the service at most this often (trailing edge, the newest wins). */
@@ -33,14 +34,29 @@ export class AudioEngineSession {
   private syncing = false
   private rebuilds = 0
   private lastRebuildError: string | null = null
-  /** Insert positions last set (key "track#pos"), resent after a rebuild. */
-  private readonly inserts = new Map<string, ReturnType<typeof insertRequest>>()
+  /** 3589a: true while `graph` is exactly what the running service has (insert-only updates may then use setInsert). */
+  private graphLive = false
+  /** setGraph calls run one after the other (the insert-only diff compares with the graph the previous call left). */
+  private graphChain: Promise<unknown> = Promise.resolve()
+  /** Graph swaps avoided by sending only the changed chain positions (diagnostics and tests). */
+  insertOnlyUpdates = 0
+  /** MX2j: AFL/PFL solo taps the playback wants (graph track id -> 1 AFL / 2 PFL); every other track is 0. */
+  private tapsWanted = new Map<string, 1 | 2>()
+  /** What the running service was told per track id (absent = never told: a fresh service's slots start at 0). */
+  private tapsSent = new Map<string, 0 | 1 | 2>()
+  /** A tapped track left the graph: the engine slot keeps its tap if reused, so tracks it was never told about get an explicit 0. */
+  private tapStale = false
 
   private readonly service: AudioService
 
   constructor(service: AudioService) {
     this.service = service
-    service.addReadyListener(() => void this.rebuild())
+    service.addReadyListener(() => {
+      // A ready service is a fresh process: no track has a tap.
+      this.tapsSent.clear()
+      this.tapStale = false
+      void this.rebuild()
+    })
     service.addEventListener((e) => {
       if (this.syncing || e.name !== 'engineStats') return
       const p = e.data['position']
@@ -56,16 +72,42 @@ export class AudioEngineSession {
     return this.service.status === 'ready'
   }
 
-  async setGraph(graph: unknown): Promise<AudioReply> {
+  /**
+   * The graph is the truth for every built-in chain (3589a). When only chains changed against the graph the service is
+   * playing, the changed positions go out as `setInsert` (no graph swap, no crossfade: a knob move never rebuilds the graph);
+   * if any of them is refused the whole graph is sent instead.
+   */
+  setGraph(graph: unknown): Promise<AudioReply> {
+    const run = this.graphChain.then(() => this.applyGraph(graph))
+    this.graphChain = run.catch(() => undefined)
+    return run
+  }
+
+  private async applyGraph(graph: unknown): Promise<AudioReply> {
     const g = validateGraphDescription(graph)
     if (!g.ok) return fail(g.error)
     const copy = structuredClone(g.value)
     if (!this.ready()) {
       this.graph = copy // sent when the service becomes ready
+      this.graphLive = false
       return fail('engine not ready')
+    }
+    const changes = this.graph && this.graphLive ? insertOnlyChanges(this.graph, copy) : null
+    if (changes && changes.length > 0) {
+      let r: AudioReply = fail('nothing sent')
+      for (const c of changes) {
+        r = await this.service.request({ type: 'setInsert', track: c.track, pos: c.pos, ...(c.insert ? { kind: c.insert.kind, bypass: c.insert.bypass, mix: c.insert.mix, params: c.insert.params, ...(c.insert.ir ? { ir: c.insert.ir } : {}) } : { kind: 0, bypass: false, mix: 1, params: [] }) })
+        if (!r.ok) break
+      }
+      if (r.ok) {
+        this.graph = copy
+        this.insertOnlyUpdates++
+        return r
+      }
     }
     const r = await this.service.request({ type: 'setGraph', graph: copy })
     if (r.ok) this.graph = copy
+    this.graphLive = r.ok
     return r
   }
 
@@ -77,6 +119,39 @@ export class AudioEngineSession {
     return r
   }
 
+  /**
+   * MX2j: the AFL/PFL solo taps of the current graph (setTrack `tap`, protocol 22). Only differences go out, after any graph
+   * swap queued before (same chain); a rebuilt service gets them again. The main mix never changes: a tap only copies a track
+   * to the monitor solo bus. Below protocol 22 nothing is sent (an error only when a tap is wanted).
+   */
+  setSoloTaps(taps: ReadonlyMap<string, 1 | 2>): Promise<{ ok: boolean; error?: string }> {
+    this.tapsWanted = new Map(taps)
+    const run = this.graphChain.then(() => this.sendTaps())
+    this.graphChain = run.catch(() => undefined)
+    return run
+  }
+
+  private async sendTaps(): Promise<{ ok: boolean; error?: string }> {
+    if (!this.graph || !this.ready()) return { ok: true } // sent by rebuild()
+    if (this.service.protocolVersion < MONITOR_PROTOCOL) return this.tapsWanted.size > 0 ? { ok: false, error: 'This audio engine has no AFL/PFL solo bus.' } : { ok: true }
+    const ids = new Set(this.graph.tracks.map((t: GraphTrack) => t.id))
+    for (const [id, v] of [...this.tapsSent]) {
+      if (ids.has(id)) continue
+      this.tapsSent.delete(id)
+      if (v !== 0) this.tapStale = true
+    }
+    let error: string | undefined
+    for (const id of ids) {
+      const want = this.tapsWanted.get(id) ?? 0
+      const have = this.tapsSent.get(id)
+      if (have === want || (have === undefined && want === 0 && !this.tapStale)) continue
+      const r = await this.service.request({ type: 'setTrack', track: id, tap: want })
+      if (r.ok) this.tapsSent.set(id, want)
+      else { this.tapsSent.delete(id); error ??= r.error }
+    }
+    return error === undefined ? { ok: true } : { ok: false, error }
+  }
+
   async setMaster(gain: number): Promise<AudioReply> {
     const r = this.ready() ? await this.service.request({ type: 'setMaster', gain }) : fail('engine not ready')
     if (this.graph && (r.ok || !this.ready())) this.graph.master = gain
@@ -84,17 +159,26 @@ export class AudioEngineSession {
   }
 
   /**
-   * DAW-C8: sets one insert position (`track` = graph track id or "@master"; `ins` null empties it). The session remembers
-   * every position so a restarted service gets the chains back with the graph; the reply carries `latencySamples` (chain total).
+   * DAW-C8: sets one insert position (`track` = graph track id or "@master"; `ins` null empties it); the reply carries
+   * `latencySamples` (chain total). 3589a: the position is written into the remembered graph, so a restarted service gets the
+   * chain back with the graph (the graph is the only copy of the chains).
    */
   async setInsert(track: string, pos: number, ins: MusicInsert | null): Promise<AudioReply> {
     const req = insertRequest(track, pos, ins)
     const checked = validateRequest({ ...req, id: 0 })
     if (!checked.ok) return fail(checked.error)
-    const key = `${track}#${pos}`
     const remember = () => {
-      if (req.kind === 0) this.inserts.delete(key)
-      else this.inserts.set(key, req)
+      if (!this.graph) return
+      let chain: GraphInsert[]
+      if (track === '@master') chain = this.graph.masterInserts ??= []
+      else {
+        const t = this.graph.tracks.find((x) => x.id === track)
+        if (!t) return
+        chain = t.inserts ??= []
+      }
+      while (chain.length <= pos) chain.push({ kind: 0, bypass: false, mix: 1, params: [] })
+      chain[pos] = { kind: req.kind, bypass: req.bypass, mix: req.mix, params: req.params.slice() }
+      while (chain.length > 0 && chain[chain.length - 1].kind === 0) chain.pop()
     }
     if (!this.ready()) {
       remember()
@@ -191,20 +275,21 @@ export class AudioEngineSession {
     this.lastRebuildError = null
     try {
       if (this.graph) {
+        // 3589a: the graph carries every built-in chain, so there is nothing else to replay for inserts.
         const r = await this.service.request({ type: 'setGraph', graph: this.graph })
+        this.graphLive = r.ok
         if (!r.ok) {
           this.lastRebuildError = `graph: ${r.error}`
           return
-        }
-        for (const req of this.inserts.values()) {
-          const { type, ...rest } = req
-          const ir = await this.service.request({ type, ...rest })
-          if (!ir.ok) this.lastRebuildError = `insert ${req.track}#${req.pos}: ${ir.error}`
         }
         this.autoSentKey = null // a fresh service has no automation
         if (this.autoWanted && this.autoWanted.length > 0) {
           const ar = await this.sendAutomation()
           if (ar && !ar.ok) this.lastRebuildError = `automation: ${ar.error}`
+        }
+        if (this.tapsWanted.size > 0) { // MX2j: an active AFL/PFL solo survives a service restart
+          const tr = await this.sendTaps()
+          if (!tr.ok) this.lastRebuildError = `solo tap: ${tr.error}`
         }
       }
       if (this.loop) {

@@ -1,3 +1,4 @@
+// check: oneoff owner=u4d-installed retire-after=never
 // U4d installed-build check:  node planning/app/checks/u4d-installed.mjs
 // Needs the installers from u4b-build.mjs (%TEMP%\mm-u4b\dist-A, dist-B). Same sandbox as u4b-run.mjs ("Montage Maker U4b",
 // own app id, data under %TEMP%\mm-u4b\data). Checks: a LONG export (planning/spikes/tm/f1-long.montage.json, 4K60, ~minutes)
@@ -59,7 +60,7 @@ async function shot(name) {
   await cdp(async (send) => {
     await send('Page.enable')
     await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-    await send('Page.bringToFront')
+    if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
     await wait(700)
     const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
     writeFileSync(file, Buffer.from(s.result.data, 'base64'))

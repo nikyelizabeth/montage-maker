@@ -5,12 +5,17 @@ import { readFileSync } from 'node:fs'
 import { mkdir, open, readdir, readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { renameRetrying, writeAtomic } from './atomic'
+import { nfkcBytes, secretFromText, secretLength, wipeSecret, type SecretInput } from '../shared/secretBytes'
 import { ARGON2_DEFAULT, deriveArgon2, isAcceptedArgon2, type Argon2Spec } from './kdf'
 import { tryAcquire, type HeldLock } from './ipcLock'
 import {
-  HIDDEN_SLOTS, VISIBLE_SLOTS, RegistryError, checkAvatar, cleanDisplayName, cleanLocation, isHiddenPasswordOk, isProfileId,
+  HIDDEN_PASSWORD_MIN, HIDDEN_SLOTS, VISIBLE_SLOTS, RegistryError, checkAvatar, cleanDisplayName, cleanLocation, isProfileId,
   normalizeUsername, normalizeVisibility, type HiddenEntry, type NewVisible, type VisibleEntry
 } from '../shared/profiles'
+
+/** A hidden-profile password is text or bytes of at least HIDDEN_PASSWORD_MIN characters (same rule as `isHiddenPasswordOk`). */
+export const hiddenPasswordOk = (p: unknown): p is SecretInput =>
+  (typeof p === 'string' || p instanceof Uint8Array) && secretLength(p) >= HIDDEN_PASSWORD_MIN
 
 const MAGIC = Buffer.from('MMPR')
 const VIS_MAGIC = Buffer.from('MMV1')
@@ -179,9 +184,14 @@ export class ProfileRegistry {
     })
   }
 
-  async createHidden(username: string, password: string, input: { displayName: string; location: string; id?: string }): Promise<HiddenHandle> {
-    const prep = await this.prepare(username, password)
-    return this.tx(async (s) => this.addHidden(s, prep, username, password, input))
+  /** A byte-array `password` is zeroed before this settles (success or failure). */
+  async createHidden(username: string, password: SecretInput, input: { displayName: string; location: string; id?: string }): Promise<HiddenHandle> {
+    try {
+      const prep = await this.prepare(username, password)
+      return await this.tx(async (s) => this.addHidden(s, prep, username, password, input))
+    } finally {
+      wipeSecret(password)
+    }
   }
 
   /**
@@ -189,7 +199,15 @@ export class ProfileRegistry {
    * the outcome; null when wrong or unknown. The lookup runs outside the lock; the sign-in rewrite (fresh nonce, lastUsed,
    * healing of missing copies) is best effort and never blocks the sign-in.
    */
-  async openHidden(username: string, password: string): Promise<HiddenHandle | null> {
+  async openHidden(username: string, password: SecretInput): Promise<HiddenHandle | null> {
+    try {
+      return await this.openHiddenWith(username, password)
+    } finally {
+      wipeSecret(password)
+    }
+  }
+
+  private async openHiddenWith(username: string, password: SecretInput): Promise<HiddenHandle | null> {
     const prep = await this.prepare(username, password)
     const { state } = await this.load()
     const found = state && state.salt.equals(prep.salt) ? this.lookup(state, prep, username) : null
@@ -240,16 +258,20 @@ export class ProfileRegistry {
   }
 
   /** Visible to hidden in one write; the visible bytes are scrubbed from the file and the backup. */
-  async makeHidden(id: string, username: string, password: string): Promise<HiddenHandle> {
-    const prep = await this.prepare(username, password)
-    return this.tx(async (s) => {
-      const i = s.visible.findIndex((e) => e?.id === id)
-      if (i < 0) throw new RegistryError('not-found', 'No such profile.')
-      const v = s.visible[i]!
-      const r = this.addHidden(s, prep, username, password, { displayName: v.displayName, location: v.location, id: v.id, lastUsed: v.lastUsed })
-      s.visible[i] = null
-      return { write: true, result: r.result }
-    })
+  async makeHidden(id: string, username: string, password: SecretInput): Promise<HiddenHandle> {
+    try {
+      const prep = await this.prepare(username, password)
+      return await this.tx(async (s) => {
+        const i = s.visible.findIndex((e) => e?.id === id)
+        if (i < 0) throw new RegistryError('not-found', 'No such profile.')
+        const v = s.visible[i]!
+        const r = this.addHidden(s, prep, username, password, { displayName: v.displayName, location: v.location, id: v.id, lastUsed: v.lastUsed })
+        s.visible[i] = null
+        return { write: true, result: r.result }
+      })
+    } finally {
+      wipeSecret(password)
+    }
   }
 
   /** Hidden to visible (needs a free visible place); the hidden slot becomes random bytes. */
@@ -325,7 +347,7 @@ export class ProfileRegistry {
   }
 
   /** Reads the file's salt and parameters (creating the registry if needed) and derives the keys; runs outside the lock. */
-  private async prepare(username: string, password: string): Promise<Prepared> {
+  private async prepare(username: string, password: SecretInput): Promise<Prepared> {
     let { state } = await this.load()
     if (!state) {
       await this.init()
@@ -335,7 +357,21 @@ export class ProfileRegistry {
     // One derivation per attempt, run even for unusable input so the work never depends on the answer.
     const u = normalizeUsername(username) ?? '\u0001invalid'
     this.stats.derivations++
-    const root = await deriveArgon2(`${u}\u0000${typeof password === 'string' ? password : ''}`, state.salt, state.kdf, HID_CONTEXT)
+    // NFKC(username NUL password) as bytes, built without a joined string: the NUL starts a new segment, so the
+    // parts normalise independently to the same bytes the joined text would give.
+    const head = secretFromText(`${u}\u0000`)
+    const pw = typeof password === 'string' ? secretFromText(password) : password instanceof Uint8Array ? nfkcBytes(password) : new Uint8Array(0)
+    const joined = new Uint8Array(head.length + pw.length)
+    joined.set(head)
+    joined.set(pw, head.length)
+    let root: Buffer
+    try {
+      root = await deriveArgon2(joined, state.salt, state.kdf, HID_CONTEXT)
+    } finally {
+      wipeSecret(joined)
+      wipeSecret(head)
+      if (pw !== password) wipeSecret(pw)
+    }
     const indexes: number[] = []
     for (let j = 0; indexes.length < REPLICAS; j++) {
       const i = Buffer.from(hkdfSync('sha256', root, Buffer.alloc(0), `mm:registry:slotindex:v1:${j}`, 4)).readUInt32BE(0) % HIDDEN_SLOTS
@@ -361,12 +397,12 @@ export class ProfileRegistry {
     return new HiddenHandle(prep.indexes, prep.key, entry)
   }
 
-  private addHidden(s: State, prep: Prepared, username: string, password: string, input: { displayName: string; location: string; id?: string; lastUsed?: number }) {
+  private addHidden(s: State, prep: Prepared, username: string, password: SecretInput, input: { displayName: string; location: string; id?: string; lastUsed?: number }) {
     if (!s.salt.equals(prep.salt)) throw new RegistryError('corrupt', 'The profile list changed while signing in. Try again.')
     const u = normalizeUsername(username)
     const displayName = cleanDisplayName(input.displayName)
     const location = cleanLocation(input.location)
-    if (!u || !displayName || !location || !isHiddenPasswordOk(password)) throw new RegistryError('invalid', 'The name, username, password (8 or more characters) or location is not valid.')
+    if (!u || !displayName || !location || !hiddenPasswordOk(password)) throw new RegistryError('invalid', 'The name, username, password (8 or more characters) or location is not valid.')
     const id = input.id ?? randomBytes(8).toString('hex')
     if (!isProfileId(id)) throw new RegistryError('invalid', 'The profile id is not valid.')
     if (s.visible.some((e) => e?.id === id)) {

@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-instrument-locate-offset retire-after=never
 // Real-service harness, under hw.ps1; production Main controllers, manual null clock.
 import assert from 'node:assert/strict'
 import fs from 'node:fs'

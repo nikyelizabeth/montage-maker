@@ -1,3 +1,4 @@
+// check: oneoff owner=pa-run retire-after=never
 // PA: Paste Attributes. Run: node planning/app/checks/pa-run.mjs
 // Style clip 1 (opacity + scale keyframes via the op layer), select it, Ctrl+Alt+C; select all, Ctrl+Alt+V, tick Transform + Opacity, paste; undo once.
 import { writeFileSync } from 'node:fs'

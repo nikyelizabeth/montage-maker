@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-d18-journey retire-after=never
 // DAW-D18 checkpoint 1: J1 Musician song journey end to end in the real app (isolated data, real native audio service).
 // Interfaces: the project's own default device for MIDI, the service's manual null clock (2 inputs) as the test audio interface.
 // Physical interfaces/controllers are NOT covered here and are recorded as untested.

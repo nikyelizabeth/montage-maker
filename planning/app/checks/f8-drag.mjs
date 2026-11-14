@@ -1,3 +1,4 @@
+// check: oneoff owner=f8-drag retire-after=never
 // Usage: node planning/app/checks/f8-drag.mjs <selector> <dx> <dy> <release|esc> <hold.png>
 // Real mouse drag (CDP Input) from the centre of the first element matching <selector>: press, move in steps, screenshot while held, then release or press Esc.
 import { writeFileSync } from 'node:fs'

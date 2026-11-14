@@ -37,6 +37,28 @@ Chords and arpeggios are written as MIDI notes. They are not played back from th
 
 ![Scale, chord and arpeggio panel in the piano roll](images/scale-chord-arpeggio-panel.png)
 
+## Scale-aware piano roll (Labs)
+
+When **Settings → Labs → Scale-aware piano roll** is on (off by default; 1.6.13 work-ahead):
+
+1. The piano roll shows a **Key and scale** strip. **Set clip key** saves the key on the active MIDI clip (one Undo). **Set project key** writes the same key onto every MIDI clip (one Undo).
+2. In-scale pitch rows are highlighted; out-of-scale rows are quieter. With a key set, new notes, drags and Up/Down snap into the scale (the existing Scale pad lock still overrides when it is on).
+3. **Fold selected to scale** (or all notes) moves pitches into the key as one Undo — the same fold as Scale and chords.
+4. **Ghost notes** (on by default) draws dashed notes from other MIDI tracks, aligned in time with the active clip. Ghosts are display-only; they cannot be selected or edited.
+
+Protected projects keep the stored key with the rest of the project encryption. Turn the Labs flag off to hide the strip; saved clip keys remain in the file.
+
+## Edit all tracks (Labs)
+
+When **Settings → Labs → Multi-clip MIDI editing** is on (off by default; 1.6.13 work-ahead), the toolbar shows a **Tracks** group:
+
+1. Tick **Edit all tracks**. Notes from every MIDI clip appear in one grid, each in its track's colour, placed in time against the active clip. Notes of other tracks are slightly faded.
+2. Click a note to select it; Ctrl/Cmd or Shift+click adds or removes notes, including notes from other tracks. Clicking a note of another track makes that track active. The track buttons also switch the active track.
+3. Drag a selection to move it (up or down changes pitch), or drag a note's right edge to resize. Arrows, Shift+Left/Right and Delete work on the whole selection. One action is one Undo step, even when it touches several clips.
+4. If a change would push a note outside its clip, the whole edit is refused and nothing changes.
+
+The velocity lane, controller lanes and note list still show the active clip only. Turn **Edit all tracks** off to return to single-clip editing; the selection is cleared. Protected projects stay encrypted as usual.
+
 ## Shortcuts
 
 While the note grid or a note has focus: Insert adds; Left/Right moves120ticks; Up/Down moves one semitone (one scale step while Scale lock for note entry is on); Shift+Left/Right changes duration120ticks; Delete removes selected notes; Ctrl/Cmd+A selects all. Shared Undo/Redo works as elsewhere. Text fields keep text editing/undo. Toolbar buttons keep Space/Enter activation. Space in the grid does not start playback.

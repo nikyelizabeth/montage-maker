@@ -4,8 +4,13 @@ import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { isProtectedPath } from '../shared/library'
+import type { HardwareInfo } from '../shared/perf'
+import { aacArgs } from '../shared/audioQuality'
+import { resolveBuildProfile, type BuildProfileId } from '../shared/codecBackends'
 import { encryptFile } from './chunked'
-import { alphaDecoder, probeMedia, runFfmpeg } from './ffmpeg'
+import { runFfmpegSealed, withoutFaststart } from './sealedOutput'
+import { alphaDecoder, probeMedia, runFfmpeg, runFfmpegBuffer } from './ffmpeg'
+import { getHardware } from './hardware'
 import { COLOR_VERSION, needsConversion, previewKeySuffix, toSdr, type ColorInfo } from './hdr'
 import { openImage } from './images'
 import { getMeta } from './metaCache'
@@ -228,6 +233,78 @@ function proxyScale(gif: boolean): string {
   return `scale=w=if(gt(ih\\,iw)\\,${side('iw')}\\,-2):h=if(gt(ih\\,iw)\\,-2\\,${side('ih')}):flags=${gif ? 'bicubic' : 'bilinear'}`
 }
 
+/**
+ * Hardware decode for video proxies when detection already verified one. Frames stay in system
+ * memory (no hwaccel_output_format) so the existing software scale/CRF/GOP path is unchanged.
+ * CUDA first (4K AV1 software decode is the budget miss), then D3D11VA.
+ */
+export function videoProxyHwAccelArgs(hw: Pick<HardwareInfo, 'tests'> | null | undefined): string[] {
+  if (!hw?.tests?.length) return []
+  const cuda = hw.tests.find((t) => t.ok && t.role === 'decode' && t.kind === 'cuda')
+  if (cuda) return ['-hwaccel', 'cuda', '-hwaccel_device', String(cuda.device)]
+  const d3d = hw.tests.find((t) => t.ok && t.role === 'decode' && t.kind === 'd3d11va')
+  if (d3d) return ['-hwaccel', 'd3d11va', '-hwaccel_device', String(d3d.device)]
+  return []
+}
+
+/**
+ * Picture/encode args for a silent 540p video proxy (scale, CRF, GOP). Private: H.264 (x264), kept stable for budget
+ * work. Public-safe has no x264, so it writes realtime VP9 into the same .mp4 (Chromium plays VP9-in-MP4), with the
+ * same short GOP for scrubbing.
+ */
+export function videoProxyEncodeArgs(opts: { gif: boolean; color?: ColorInfo }, profile: BuildProfileId = resolveBuildProfile()): string[] {
+  const codec =
+    profile === 'public-safe'
+      ? ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-crf', opts.gif ? '24' : '34', '-b:v', '0', '-g', '12', '-keyint_min', '12']
+      : ['-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'fastdecode', '-crf', opts.gif ? '18' : '26', '-g', '12', '-keyint_min', '12', '-sc_threshold', '0']
+  return [
+    '-an', '-sn', '-dn',
+    '-vf', `${proxyScale(opts.gif)},${opts.color ? `${toSdr(opts.color)},` : ''}format=yuv420p,setsar=1`,
+    ...codec,
+    '-fps_mode', 'vfr', '-movflags', '+faststart', '-threads', '2'
+  ]
+}
+
+/** Run the video proxy encode; retry once without hwaccel if the preferred decoder fails. */
+async function runVideoProxyFfmpeg(input: string, encode: string[], signal: AbortSignal, gif: boolean, sink: ProxySink): Promise<void> {
+  const pre = gif ? ['-ignore_loop', '1'] : []
+  const hw = videoProxyHwAccelArgs(getHardware())
+  try {
+    await sink([...hw, ...pre, '-i', input, ...encode])
+  } catch (err) {
+    if (!hw.length || signal.aborted) throw err
+    await sink([...pre, '-i', input, ...encode])
+  }
+}
+
+/** Runs FFmpeg with these arguments (no output) into the proxy file: a plain file, or a sealed cache file for protected items. */
+type ProxySink = (args: string[]) => Promise<void>
+
+/** The FFmpeg encode of a video, GIF, alpha-motion or audio preview into `sink`. */
+async function makeMotionProxy(r: ProxyRequest, color: ColorInfo | undefined, signal: AbortSignal, sink: ProxySink): Promise<void> {
+  if (r.kind === 'alpha' || r.kind === 'alphaMotion') {
+    const info = await probeMedia(r.path, signal)
+    await sink([
+      ...alphaDecoder(info),
+      ...(path.extname(r.path).toLowerCase() === '.gif' ? ['-ignore_loop', '1'] : []),
+      '-i', r.path,
+      '-an', '-sn', '-dn',
+      '-vf', `${proxyScale(false)},format=yuva420p,setsar=1`,
+      '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-auto-alt-ref', '0', '-deadline', 'realtime', '-cpu-used', '8',
+      '-crf', '30', '-b:v', '0', '-g', '12', '-row-mt', '1', '-threads', '2',
+      '-fps_mode', 'vfr'
+    ])
+  } else if (r.kind === 'audio') {
+    await sink(['-i', r.path, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '2', '-ar', '48000', ...aacArgs(160), '-movflags', '+faststart'])
+  } else {
+    // Timestamps are kept (vfr), so the preview samples the same source moments as the export.
+    // HDR (or BT.2020) sources: scaled down first (the tone map is the costly step), then converted to SDR.
+    // Prefer verified CUDA/D3D11VA decode (system memory) so 4K AV1 proxy ready stays under the budget;
+    // picture args (scale/CRF/GOP) are unchanged.
+    await runVideoProxyFfmpeg(r.path, videoProxyEncodeArgs({ gif: r.kind === 'gif', color }), signal, r.kind === 'gif', sink)
+  }
+}
+
 async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSignal): Promise<string> {
   let out = await target(r)
   if (!out) throw new Error('File not found')
@@ -244,6 +321,42 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
     } else color = undefined
   }
   const prot = isProtectedPath(r.path) ? await resolveProtected(r.path) : null
+  const stillProxy = r.kind === 'image' || (r.kind === 'alpha' && isStill(r.path))
+  if (prot && stillProxy) {
+    // Photos are decoded in memory and sealed straight into the area's cache: no plaintext file at all.
+    await scheduler.run({ lane: 'thumb', priority: priority === 'interactive' ? 'interactive' : 'background', threads: 2, memMB: 200 }, async () => {
+      const img = (await openImage(r.path)).resize(IMAGE_MAX, IMAGE_MAX, { fit: 'inside', withoutEnlargement: true })
+      const data = await (r.kind === 'image' ? img.jpeg({ quality: 85 }) : img.png()).toBuffer()
+      if (!data.length) throw new Error('empty proxy')
+      await writeEncrypted(out, prot.domain, data)
+      data.fill(0)
+    }, signal)
+    return out
+  }
+  // Alpha-motion previews are WebM, whose duration and cues FFmpeg can only write to a seekable file (measured: a piped
+  // WebM probes with no duration), so those keep the restricted-staging route below (docs/SECURITY.md, remaining exception).
+  if (prot && proxyExt(r) !== '.webm') {
+    // Video and audio previews of protected items: FFmpeg writes a fragmented MP4 (moov first) to a pipe and the bytes
+    // are sealed into the area's cache as they arrive, so no plaintext file exists at any point.
+    await scheduler.run(
+      { lane: 'thumb', priority: priority === 'interactive' ? 'interactive' : 'background', threads: 2, memMB: 200 },
+      async () => {
+        const key = keyring.handleFor(prot.domain, 'area')
+        if (!key) throw new Error('The protected folder was locked.')
+        await mkdir(path.dirname(out), { recursive: true })
+        const sink = (args: string[]): Promise<void> =>
+          runFfmpegSealed({ args: withoutFaststart(args), dst: out, ext: proxyExt(r).slice(1), domainKey: key, domain: Buffer.from(prot.domain, 'hex'), signal, locked: () => !keyring.isUnlocked(prot.domain, 'area') })
+        await makeMotionProxy(r, color, signal, sink)
+        const info = await stat(out)
+        if (!info.size) {
+          await rm(out, { force: true }).catch(() => {})
+          throw new Error('empty proxy')
+        }
+      },
+      signal
+    )
+    return out
+  }
   let part: string
   if (prot) part = await stagingTemp(prot.domain, proxyExt(r))
   else {
@@ -260,48 +373,11 @@ async function make(r: ProxyRequest, priority: ProxyPriority, signal: AbortSigna
         } else if (r.kind === 'alpha' && isStill(r.path)) {
           const img = await openImage(r.path)
           await img.resize(IMAGE_MAX, IMAGE_MAX, { fit: 'inside', withoutEnlargement: true }).png().toFile(part)
-        } else if (r.kind === 'alpha' || r.kind === 'alphaMotion') {
-          const info = await probeMedia(r.path, signal)
-          await runFfmpeg(
-            [
-              ...alphaDecoder(info),
-              ...(path.extname(r.path).toLowerCase() === '.gif' ? ['-ignore_loop', '1'] : []),
-              '-i', r.path,
-              '-an', '-sn', '-dn',
-              '-vf', `${proxyScale(false)},format=yuva420p,setsar=1`,
-              '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-auto-alt-ref', '0', '-deadline', 'realtime', '-cpu-used', '8',
-              '-crf', '30', '-b:v', '0', '-g', '12', '-row-mt', '1', '-threads', '2',
-              '-fps_mode', 'vfr',
-              part
-            ],
-            { signal }
-          )
-        } else if (r.kind === 'audio') {
-          await runFfmpeg(
-            ['-i', r.path, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '2', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', part],
-            { signal }
-          )
-        } else {
-          // Timestamps are kept (vfr), so the preview samples the same source moments as the export.
-          await runFfmpeg(
-            [
-              ...(r.kind === 'gif' ? ['-ignore_loop', '1'] : []),
-              '-i', r.path,
-              '-an', '-sn', '-dn',
-              // HDR (or BT.2020) sources: scaled down first (the tone map is the costly step), then converted to SDR.
-              '-vf', `${proxyScale(r.kind === 'gif')},${color ? `${toSdr(color)},` : ''}format=yuv420p,setsar=1`,
-              '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'fastdecode', '-crf', r.kind === 'gif' ? '18' : '26',
-              '-g', '12', '-keyint_min', '12', '-sc_threshold', '0',
-              '-fps_mode', 'vfr', '-movflags', '+faststart', '-threads', '2',
-              part
-            ],
-            { signal }
-          )
-        }
+        } else await makeMotionProxy(r, color, signal, (args) => runFfmpeg([...args, part], { signal }))
         const info = await stat(part)
         if (!info.size) throw new Error('empty proxy')
         if (prot) {
-          const key = keyring.keyFor(prot.domain, 'area')
+          const key = keyring.handleFor(prot.domain, 'area')
           if (!key) throw new Error('The protected folder was locked.')
           await mkdir(path.dirname(out), { recursive: true })
           await encryptFile(key, Buffer.from(prot.domain, 'hex'), part, out, { signal })
@@ -343,12 +419,15 @@ async function makeWaveform(file: string): Promise<Uint8Array | null> {
     if (held) return new Uint8Array(held)
   } else if (existsSync(out)) return new Uint8Array(await readFile(out))
   if (!prot) await mkdir(proxiesDir(), { recursive: true })
-  const raw = prot ? await stagingTemp(prot.domain, '.raw') : `${out}.part.raw`
+  const raw = `${out}.part.raw`
   try {
-    await scheduler.run({ lane: 'thumb', priority: 'background', threads: 1, memMB: 100 }, () =>
-      runFfmpeg(['-i', file, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '1', '-ar', String(SAMPLE_RATE), '-f', 's16le', raw])
-    )
-    const buf = await readFile(raw)
+    // Protected: the PCM comes back on stdout (never a plaintext file); plain items keep the file route.
+    const buf = await scheduler.run({ lane: 'thumb', priority: 'background', threads: 1, memMB: 100 }, async () => {
+      const args = ['-i', file, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '1', '-ar', String(SAMPLE_RATE), '-f', 's16le']
+      if (prot) return runFfmpegBuffer([...args, 'pipe:1'], { maxBytes: 1024 * 1024 * 1024 })
+      await runFfmpeg([...args, raw])
+      return readFile(raw)
+    })
     const samples = new Int16Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + (buf.length & ~1)))
     const per = SAMPLE_RATE / PEAK_RATE
     const peaks = new Uint8Array(Math.ceil(samples.length / per))

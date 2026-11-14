@@ -17,6 +17,12 @@ export type StretchOutcome = { ok: true; message: string } | { ok: false; proble
 
 const secs = (n: number, rate: number): string => (n / rate).toFixed(3)
 
+/** Sample rate of the project's music section (fixed when the project was made); 48 kHz when there is none. */
+export function musicSampleRate(): number {
+  const m = readMusic(getState().project.music)
+  return m.status === 'ok' ? m.section.sampleRate : 48000
+}
+
 export async function applyClipStretch(clipId: string, settings: StretchSettings): Promise<StretchOutcome> {
   const fail = (problem: string): StretchOutcome => ({ ok: false, problem })
   try {

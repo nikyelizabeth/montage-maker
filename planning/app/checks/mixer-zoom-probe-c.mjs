@@ -1,3 +1,4 @@
+// check: oneoff owner=mixer-zoom-probe-c retire-after=never
 // FIX-mixer-fader-alignment-overflow-c: which CSS width rule keeps a fixed panel inside the window under the root zoom (uiScale)?
 // Run: node planning/app/checks/mixer-zoom-probe-c.mjs   (after npm run build)
 import { startFresh } from './lib/fresh.mjs'

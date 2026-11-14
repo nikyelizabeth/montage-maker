@@ -1,3 +1,4 @@
+// check: oneoff owner=g3-run retire-after=never
 // G3: panel border / rounded corners / shadow, Preview vs export. Run: node planning/app/checks/g3-run.mjs (after npm run build)
 //  A  2x2 with gaps, panel 1: radius 40 + 6 px border + shadow; panel 4: radius only; panel 3: border only
 //  B  same, then undo (ops history) and the right-click menu text

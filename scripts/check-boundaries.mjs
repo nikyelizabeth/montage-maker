@@ -9,7 +9,7 @@ import { inventory, areaOf, slash } from './module-areas.mjs'
 // model = state/view-models/hooks, engine = renderer-side media engines, shell = entry points.
 const R = 'src/renderer/src/'
 const LAYER_DIRS = [['ui/', 'ui'], ['components/', 'view'], ['help/', 'view'], ['store/', 'model'], ['navigation/', 'model'], ['preview/', 'engine'], ['text/', 'engine'], ['hover/', 'engine']]
-const LAYER_FILES = { 'selection.ts': 'model', 'inspectorBus.ts': 'model', 'scrollMemory.ts': 'model', 'useShortcuts.ts': 'model', 'appearance.ts': 'model', 'util.ts': 'model', 'thumbQueue.ts': 'engine', 'App.tsx': 'shell', 'MonitorApp.tsx': 'shell', 'PlayerApp.tsx': 'shell', 'ViewApp.tsx': 'shell', 'main.tsx': 'shell', 'env.d.ts': 'shell' }
+const LAYER_FILES = { 'selection.ts': 'model', 'inspectorBus.ts': 'model', 'scrollMemory.ts': 'model', 'useShortcuts.ts': 'model', 'appearance.ts': 'model', 'util.ts': 'model', 'thumbQueue.ts': 'engine', 'App.tsx': 'shell', 'MonitorApp.tsx': 'shell', 'PlayerApp.tsx': 'shell', 'PictureOutputApp.tsx': 'shell', 'ViewApp.tsx': 'shell', 'main.tsx': 'shell', 'env.d.ts': 'shell' }
 export function rendererLayerOf(file) {
   if (!file.startsWith(R)) return undefined
   const rest = file.slice(R.length)
@@ -44,7 +44,13 @@ for (const file of files) {
   const area = areaOf(file)?.id
   const layer = rendererLayerOf(file)
   if (layer === 'unclassified') layerHit(file, LAYER_RULES.unclassified)
-  const source = parse(readFileSync(path.join(root, file), 'utf8'), { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'], createImportExpressions: true })
+  let source
+  try {
+    source = parse(readFileSync(path.join(root, file), 'utf8'), { sourceType: 'unambiguous', plugins: ['typescript', 'jsx'], createImportExpressions: true })
+  } catch (e) {
+    // Babel's message has no file name; name it so a parse failure is actionable.
+    throw new Error(`${file}: ${e.message}`, { cause: e })
+  }
   const specs = []
   function visit(node) {
     if (layer && node.type === 'MemberExpression' && node.object?.type === 'Identifier' && node.object.name === 'window' && !node.computed && node.property?.name === 'api') {

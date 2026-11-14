@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-click-count retire-after=never
 // UX-video-efficiency-c/d: in-app click/key counter for the 12 jobs of docs/spec/2026-11-07-video-ux-efficiency.md.
 // Dev-only: the counter is injected by this script into the page (capture-phase listeners on window); nothing is added to the app or the project.
 // Each job runs a scripted path; every click/keydown that reaches the page is counted. A job that cannot be driven is reported "not reachable" with the reason.

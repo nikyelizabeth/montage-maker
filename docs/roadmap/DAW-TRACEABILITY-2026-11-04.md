@@ -355,3 +355,21 @@ Owner principle 03:50 PT (one project, many workspaces, no loss of work) applies
 Not in 1.6.8 (stays `planned` in the matrix): MIDI Clock/MTC sync, de-esser, noise reduction, de-click and transient tools, harmonies, dialogue cleanup, breath/silence detection, note-level vocal editing, formant-preserving correction outside DAW-E9 high mode (planned, 1.6.25 final coverage or later); AU, CLAP and LV2 hosting (staged, not shipped); surround panner and multichannel export (1.6.9); FLAC/MP3/stems, mastering, Combined music+video (1.6.9).
 
 Dependencies noted at planning time: 3530 needs the 1.6.7 MIDI path (DAW-D tasks, not yet written when this was planned) and the 1.6.6 build; 3585 needs 3580. Licence check for the time-stretch library (3580) is a prerequisite for that task, not a planning decision.
+
+## 1.6.11 task status (REVIEW-1.6.11, 2026-11-12)
+
+The 1.6.8 table above was planned before the release split; DAW-E6 to DAW-E10 now ship in 1.6.11 (line 14). Current status per 1.6.11 theme, from git log and the queue on 2026-11-12:
+
+| Theme (addendum) | Task(s) | Status |
+|---|---|---|
+| PDC, plugin CPU/latency (2F/2E) | DAW-E6, E6b, E6c, 35651a | done |
+| Automation incl. plugin params (2E) | DAW-E7, E7b, E7c, E7d, 3570c1a | done |
+| MIDI learn, transport controllers (2C, ADDENDUM-DAW-v2 L94) | DAW-E8 (3575, haiku: pure table), DAW-E8b (3575b) | partial: storage, pump, dispatch, learn dialog, help done; in-app shot + build + UIREVIEW open; Record, send-level and plugin-parameter targets deferred (DEFERRED-FEATURES 2026-11-12); review fixes 3575c |
+| Control surfaces MCU/HUI (G-1) | DAW-G1 | partial: protocol + mapper only, remainder in queue-hold (not wired) |
+| MIDI Clock / MTC sync (L94) | ST6 (core), 3587ba (wiring), 3587c (LTC) | partial: pure core tested, not connected to a port or shown in the app |
+| Ableton Link | ST4 | interface + simulated model only; Link SDK is GPLv2+, needs owner licensing decision (not linked) |
+| MPE (MU-2) | MU2-mpe-support | partial: model, RPN-6 config, display lanes; passing MPE to instruments/VST3 in queue-hold |
+| Time-stretch / pitch (2G) | DAW-E9, E9b | done |
+| Vocal comping / pitch basics (2G) | DAW-E10, FIX-DAW-E10-review | done (low polish 35851c in hold) |
+| Monitoring, cue mixes, talkback (MX-2) | MX2 cp1, 3586b | partial: RT-safe core only; engine wiring + UI queued |
+| Multi-output instruments (G-2) | DAW-G2 | done |

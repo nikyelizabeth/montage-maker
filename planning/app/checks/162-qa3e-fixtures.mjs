@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa3e-fixtures retire-after=1.6.2
 // QA3e: makes the audio-only fixture (10 s sine MP3) next to the F6c fixtures. Run: node planning/app/checks/162-qa3e-fixtures.mjs
 import { existsSync, mkdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'

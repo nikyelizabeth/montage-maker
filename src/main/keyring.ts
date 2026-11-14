@@ -1,7 +1,9 @@
 import { createCipheriv, createDecipheriv, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto'
 import type { DomainKind, DomainRecord, DomainWrap, KdfParams, ScryptParams } from '../shared/library'
+import { nfkcBytes, secretFromText, wipeSecret, type SecretInput } from '../shared/secretBytes'
 import { ARGON2_DEFAULT, deriveArgon2, isAcceptedArgon2 } from './kdf'
 import { generateRecoveryKey, normalizeRecoveryKey } from './recoverykey'
+import { cryptoBackend, type KeyHandle } from './vault/cryptoBackend'
 
 export type { DomainKind, DomainRecord, DomainWrap, KdfParams }
 
@@ -37,10 +39,10 @@ export function isAcceptedKdf(p: unknown): p is KdfParams {
   return typeof N === 'number' && Number.isInteger(N) && N >= 2 ** ACCEPT_MIN_LOG2 && N <= 2 ** ACCEPT_MAX_LOG2 && (N & (N - 1)) === 0
 }
 
-const scrypt = (secret: Buffer, salt: Buffer, p: KdfParams): Promise<Buffer> =>
+const scrypt = (secret: Uint8Array, salt: Buffer, p: KdfParams): Promise<Buffer> =>
   new Promise((resolve, reject) => {
     if (!isAcceptedKdf(p)) return reject(new Error('Unsupported password cost in this file.'))
-    if ('alg' in p) return deriveArgon2(secret.toString('utf8'), salt, p).then(resolve, reject)
+    if ('alg' in p) return deriveArgon2(secret, salt, p).then(resolve, reject)
     scryptCb(secret, salt, KEY_LEN, { N: p.N, r: p.r, p: p.p, maxmem: 256 * p.N * p.r + 1024 * 1024 }, (err, key) => (err ? reject(err) : resolve(key)))
   })
 
@@ -48,7 +50,18 @@ const scrypt = (secret: Buffer, salt: Buffer, p: KdfParams): Promise<Buffer> =>
 const aadOf = (domainId: string, p: KdfParams): Buffer =>
   Buffer.from('alg' in p ? `${domainId}|argon2id|${p.v}|${p.m}|${p.t}|${p.p}` : domainId, 'utf8')
 
-const secretBytes = (s: string): Buffer => Buffer.from(s.normalize('NFKC'), 'utf8')
+/**
+ * Runs a KDF on a secret's bytes. Text and non-ASCII bytes are NFKC-normalised into a new array that is wiped afterwards
+ * (NFKC is idempotent, so already-normalised bytes are unchanged); a caller's own array stays the caller's to wipe.
+ */
+async function withBytes<T>(secret: SecretInput, fn: (b: Uint8Array) => Promise<T>): Promise<T> {
+  const bytes = typeof secret === 'string' ? secretFromText(secret) : nfkcBytes(secret)
+  try {
+    return await fn(bytes)
+  } finally {
+    if (bytes !== secret) wipeSecret(bytes)
+  }
+}
 
 let calibrated: ScryptParams | null = null
 
@@ -64,10 +77,10 @@ export async function calibrateKdf(targetMs = 700): Promise<ScryptParams> {
   return calibrated
 }
 
-export async function wrapDomainKey(secret: string, key: Buffer, domainId: string, kdf: KdfParams): Promise<DomainWrap> {
+export async function wrapDomainKey(secret: SecretInput, key: Buffer, domainId: string, kdf: KdfParams): Promise<DomainWrap> {
   const salt = randomBytes(16)
   const iv = randomBytes(12)
-  const kek = await scrypt(secretBytes(secret), salt, kdf)
+  const kek = await withBytes(secret, (b) => scrypt(b, salt, kdf))
   const c = createCipheriv('aes-256-gcm', kek, iv)
   c.setAAD(aadOf(domainId, kdf))
   const data = Buffer.concat([c.update(key), c.final()])
@@ -76,9 +89,9 @@ export async function wrapDomainKey(secret: string, key: Buffer, domainId: strin
 }
 
 /** The domain key, or null when the secret is wrong or the wrap belongs to another domain. */
-export async function unwrapDomainKey(secret: string, w: DomainWrap, domainId: string): Promise<Buffer | null> {
+export async function unwrapDomainKey(secret: SecretInput, w: DomainWrap, domainId: string): Promise<Buffer | null> {
   if (!w || !isAcceptedKdf(w.kdf)) return null
-  const kek = await scrypt(secretBytes(secret), Buffer.from(w.salt, 'base64'), w.kdf)
+  const kek = await withBytes(secret, (b) => scrypt(b, Buffer.from(w.salt, 'base64'), w.kdf))
   try {
     const d = createDecipheriv('aes-256-gcm', kek, Buffer.from(w.iv, 'base64'))
     d.setAAD(aadOf(domainId, w.kdf))
@@ -165,6 +178,16 @@ export class Keyring {
     return h && Keyring.fits(h, scope) ? h.key : null
   }
 
+  /**
+   * Opaque handle for a held domain key (same scope rules as keyFor), or null while locked. New code uses
+   * this with `cryptoBackend`; keyFor stays only for modules not yet migrated (SEC-key-vault-process).
+   */
+  handleFor(id: string | Buffer, scope?: KeyScope): KeyHandle | null {
+    const hex = typeof id === 'string' ? id : id.toString('hex')
+    const key = this.keyFor(hex, scope)
+    return key ? cryptoBackend.adopt(hex, key) : null
+  }
+
   /** The held entry for a record: present only when the key held under its id is of the record's kind. */
   private heldFor(rec: DomainRecord): Held | null {
     if (!ownId(rec)) return null
@@ -172,8 +195,8 @@ export class Keyring {
     return h && h.kind === rec.kind ? h : null
   }
 
-  async create(kind: DomainKind, password: string, o: CreateOptions = {}): Promise<{ record: DomainRecord; recoveryKey?: string }> {
-    if (!password) throw new Error('A password is required.')
+  async create(kind: DomainKind, password: SecretInput, o: CreateOptions = {}): Promise<{ record: DomainRecord; recoveryKey?: string }> {
+    if (!password.length) throw new Error('A password is required.')
     if (o.parent && !this.isUnlocked(o.parent)) throw new Error('Unlock the containing area first.')
     const id = newDomainId()
     const key = randomBytes(KEY_LEN)
@@ -193,7 +216,7 @@ export class Keyring {
    * Opens a domain with its password. The password is always checked against the record's wrap, also
    * when the id is already open: then it counts only if it opens the very key held, of the same kind.
    */
-  async unlock(rec: DomainRecord, password: string): Promise<boolean> {
+  async unlock(rec: DomainRecord, password: SecretInput): Promise<boolean> {
     if (!ownId(rec)) return false
     const held = this.keys.get(rec.id)
     if (!held && rec.parent && !this.isUnlocked(rec.parent)) return false
@@ -209,7 +232,7 @@ export class Keyring {
   }
 
   /** Checks a password without changing the lock state. */
-  async verify(rec: DomainRecord, password: string): Promise<boolean> {
+  async verify(rec: DomainRecord, password: SecretInput): Promise<boolean> {
     if (!ownId(rec)) return false
     const key = await unwrapDomainKey(password, rec.wrap, rec.id)
     if (!key) return false
@@ -220,8 +243,8 @@ export class Keyring {
   }
 
   /** Rewraps the same key under a new password; files need no re-encryption. */
-  async changePassword(rec: DomainRecord, current: string, next: string): Promise<DomainRecord | null> {
-    if (!next) throw new Error('A password is required.')
+  async changePassword(rec: DomainRecord, current: SecretInput, next: SecretInput): Promise<DomainRecord | null> {
+    if (!next.length) throw new Error('A password is required.')
     if (!ownId(rec)) return null
     const key = await unwrapDomainKey(current, rec.wrap, rec.id)
     if (!key) return null
@@ -236,9 +259,9 @@ export class Keyring {
   }
 
   /** Opens the domain with its recovery key and sets a new password. The recovery key stays valid. */
-  async recover(rec: DomainRecord, recoveryKey: string, next: string): Promise<DomainRecord | null> {
+  async recover(rec: DomainRecord, recoveryKey: string, next: SecretInput): Promise<DomainRecord | null> {
     const norm = normalizeRecoveryKey(recoveryKey)
-    if (!ownId(rec) || !rec.recovery || !norm || !next) return null
+    if (!ownId(rec) || !rec.recovery || !norm || !next.length) return null
     const key = await unwrapDomainKey(norm, rec.recovery, rec.id)
     if (!key) return null
     const held = this.keys.get(rec.id)
@@ -280,6 +303,7 @@ export class Keyring {
       }
     }
     for (const id of held) {
+      cryptoBackend.revoke(id)
       this.keys.get(id)?.key.fill(0)
       this.keys.delete(id)
     }
@@ -287,6 +311,16 @@ export class Keyring {
 
   lockAll(): void {
     this.lock([...this.keys.keys()])
+  }
+
+  /**
+   * Synchronous wipe for suspend/hibernate: listeners (which only start async cleanup) run, then every held
+   * key is zeroed and forgotten in the same tick, before any slower orderly lock. Returns how many were wiped.
+   */
+  zeroAll(): number {
+    const n = this.keys.size
+    this.lockAll()
+    return n
   }
 
   /** Testing aid: forget the calibrated cost. */

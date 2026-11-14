@@ -1,4 +1,5 @@
 import { CPU_ENCODER, X264_CRF, type EncoderRef, type OutputQuality } from '../shared/perf'
+import { mfVideoArgs } from '../shared/osEncoders'
 import type { HdrSettings } from '../shared/color'
 import { hdrKeyPart, hdrMetaFor, hdrOutTags, x265OutParams } from './hdr'
 import {
@@ -58,7 +59,11 @@ export function qsvDeviceArgs(device: number): string[] {
 
 const QSV_UPLOAD = ',format=nv12,hwupload=extra_hw_frames=64'
 
-export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures = true): EncodeArgs {
+/**
+ * H.264 final-encode arguments. The CPU kind is libx264 in private builds; public-safe builds have no libx264 (GPL), so
+ * their CPU-kind H.264 is the Windows encoder (h264_mf), per the owner's public-safe profile decision.
+ */
+export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures = true, profile: BuildProfileId = resolveBuildProfile()): EncodeArgs {
   const inject = injectFailures ? injectFailure : (_e: EncoderRef, c: string[]): string[] => c
   const decodeThreads = ['-threads', String(o.threads)]
   switch (e.kind) {
@@ -77,6 +82,8 @@ export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures 
         filterSuffix: e.device >= 0 ? QSV_UPLOAD : '',
         codec: inject(e, ['-c:v', 'h264_qsv', '-preset', 'medium', '-global_quality', String(QSV_GLOBAL_QUALITY[o.quality]), ...(e.device >= 0 ? [] : ['-pix_fmt', 'nv12'])])
       }
+    case 'mf':
+      return { pre: decodeThreads, filterSuffix: '', codec: inject(e, mfVideoArgs('h264', o.quality)) }
     case 'amf': {
       const qp = String(AMF_QP[o.quality])
       return {
@@ -86,12 +93,131 @@ export function videoEncodeArgs(e: EncoderRef, o: EncodeOptions, injectFailures 
       }
     }
     default:
+      if (profile === 'public-safe') return { pre: decodeThreads, filterSuffix: '', codec: mfVideoArgs('h264', o.quality) }
       return {
         pre: [],
         filterSuffix: '',
         codec: ['-c:v', 'libx264', '-preset', o.preset, '-crf', String(o.crf ?? X264_CRF[o.quality]), '-pix_fmt', 'yuv420p', '-threads', String(o.threads)]
       }
   }
+}
+
+// ---------- generated material (benchmark, demo media, animated WebP conversion) ----------
+// Private builds keep their exact x264/AAC arguments. Public-safe builds have no x264 and no FFmpeg AAC encoder, so
+// they use royalty-free encoders that are on the public-safe allow-list (scripts/ffmpeg/profiles.json).
+
+/** VP9 tuned for speed (realtime, cpu-used 8): generated sources only, where encode time matters more than size. */
+const vp9Fast = (crf: number): string[] => ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-crf', String(crf), '-b:v', '0', '-row-mt', '1', '-pix_fmt', 'yuv420p']
+
+/**
+ * Benchmark source clips and conversion source. `crf` is the x264 CRF of the private build; public-safe uses VP9 in
+ * MKV (natively decoded, honours forced key frames for the segment split). FFV1 would be lossless but grain makes it
+ * hundreds of MB at 1080p.
+ */
+export function benchSourceArgs(crf: number, profile: BuildProfileId = resolveBuildProfile()): { codec: string[]; ext: '.mp4' | '.mov' | '.mkv' } {
+  return profile === 'public-safe' ? { codec: vp9Fast(crf + 14), ext: '.mkv' } : { codec: ['-c:v', 'libx264', '-preset', 'ultrafast', '-crf', String(crf), '-pix_fmt', 'yuv420p'], ext: '.mp4' }
+}
+
+/** Benchmark test photos (several frames, `photo_%03d<ext>`): mjpeg JPEGs in private, PNGs in public-safe (no mjpeg). */
+export function benchStillArgs(profile: BuildProfileId = resolveBuildProfile()): { codec: string[]; ext: '.jpg' | '.png' } {
+  return profile === 'public-safe' ? { codec: ['-c:v', 'png', '-pix_fmt', 'rgb24'], ext: '.png' } : { codec: ['-q:v', '3'], ext: '.jpg' }
+}
+
+/** Demo-media clip and music encoders with their file extensions (the demo folder is regenerated when names change). */
+export function demoMediaArgs(profile: BuildProfileId = resolveBuildProfile()): { video: string[]; videoExt: '.mp4' | '.webm'; music: string[]; musicExt: '.m4a' | '.opus' } {
+  return profile === 'public-safe'
+    ? { video: vp9Fast(33), videoExt: '.webm', music: ['-c:a', 'libopus', '-b:a', '128k'], musicExt: '.opus' }
+    : { video: ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart'], videoExt: '.mp4', music: ['-c:a', 'aac', '-b:a', '160k'], musicExt: '.m4a' }
+}
+
+/**
+ * Animated WebP → video. Alpha (and every public-safe conversion): lossless PNG frames in MOV. Private opaque: x264
+ * CRF 14 MP4 as before.
+ */
+export function webpConvertArgs(hasAlpha: boolean, profile: BuildProfileId = resolveBuildProfile()): { codec: string[]; vf: string; ext: '.mov' | '.mp4'; mux: string[] } {
+  if (hasAlpha || profile === 'public-safe') return { codec: ['-c:v', 'png', '-pix_fmt', 'rgba'], vf: 'format=rgba', ext: '.mov', mux: [] }
+  return {
+    codec: ['-c:v', 'libx264', '-preset', 'fast', '-crf', '14', '-pix_fmt', 'yuv420p'],
+    vf: 'crop=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p,setsar=1',
+    ext: '.mp4',
+    mux: ['-movflags', '+faststart']
+  }
+}
+
+/**
+ * Home-screen Music Video preview segments (small, low quality, joined by stream copy). Public-safe: realtime VP9 in
+ * the same .mp4 (Chromium plays it); every segment uses the same args, so the concat copy stays valid.
+ */
+export function homePreviewVideoArgs(profile: BuildProfileId = resolveBuildProfile()): string[] {
+  return profile === 'public-safe' ? vp9Fast(38) : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28']
+}
+
+/**
+ * The one-second H.264 sample the hardware decode tests read (the QSV test names the h264_qsv decoder, so it must stay
+ * H.264). Public-safe has no x264: Windows' own software H.264 encoder (h264_mf without -hw_encoding, present on every
+ * Windows with Media Foundation) makes it instead.
+ */
+export function hardwareSampleArgs(profile: BuildProfileId = resolveBuildProfile()): string[] {
+  return profile === 'public-safe' ? ['-c:v', 'h264_mf', '-pix_fmt', 'nv12'] : ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p']
+}
+
+// ---------- JPEG stills (thumbnails, frame strips, home frames, library frames) ----------
+
+/**
+ * Public-safe has no mjpeg encoder (not on its allow-list), so a still comes out as one 8-bit PNG on stdout and the
+ * caller re-encodes it with sharp (stillFrame.ts) or uses the PNG bytes as they are.
+ */
+export const STILL_PNG_PIPE: readonly string[] = ['-pix_fmt', 'rgb24', '-threads', '1', '-f', 'image2pipe', '-c:v', 'png', 'pipe:1']
+
+/**
+ * Output options for one JPEG still, placed after the input and filter options. `q` = FFmpeg mjpeg quality (2 best ..
+ * 31); `out` = a `.jpg` file or 'pipe:1' (stdout). Private keeps its mjpeg arguments; public-safe returns the PNG pipe
+ * (`png: true`) whatever `out` is, so the caller writes the file itself.
+ */
+export function jpegStillArgs(q: number, out: string, profile: BuildProfileId = resolveBuildProfile()): { args: string[]; png: boolean } {
+  if (profile === 'public-safe') return { args: [...STILL_PNG_PIPE], png: true }
+  const enc = out === 'pipe:1' ? ['-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'] : ['-update', '1', out]
+  return { args: ['-q:v', String(q), '-threads', '1', ...enc], png: false }
+}
+
+/** FFmpeg's gif encoder is not on the public-safe allow-list, so Convert → GIF is refused there with this reason. */
+export const GIF_NOT_IN_BUILD = "GIF conversion isn't available in this build. Convert to MP4 or WebM instead."
+
+/** Throws GIF_NOT_IN_BUILD in public-safe; private keeps its implicit gif encoder (output named .gif). */
+export function assertGifEncoder(profile: BuildProfileId = resolveBuildProfile()): void {
+  if (profile === 'public-safe') throw new Error(GIF_NOT_IN_BUILD)
+}
+
+/** sharp JPEG quality (0..100) close to an FFmpeg mjpeg `-q:v` (2 → 90, 3 → 85, 5 → 75). */
+export const jpegQualityFor = (q: number): number => Math.min(95, Math.max(60, Math.round(100 - 5 * q)))
+
+// ---------- Split / Trim keep-format re-encode in public-safe builds ----------
+
+/** Codecs whose encoder is not in the public-safe FFmpeg (GPL, patent pools, or pending legal review). */
+const PUBLIC_SAFE_NO_VIDEO = new Set(['hevc', 'prores', 'mpeg4', 'mjpeg'])
+const PUBLIC_SAFE_NO_AUDIO = new Set(['mp3', 'ac3', 'eac3', 'alac'])
+const notInBuild = (codec: string, what: string): Error =>
+  new Error(`${codec.toUpperCase()} ${what} can't be re-encoded in its own format in this build. Keep it unchanged, or choose another format.`)
+
+/**
+ * Public-safe keep-format video: H.264 through the Windows encoder, AV1 on the CPU (no GPU driver encoder is on the
+ * public allow-list yet), refused codecs throw a plain reason. null = the private arguments are already allowed.
+ */
+export function publicSafeKeepVideo(codec: string, threads: number): (EncodeArgs & { label: string }) | null {
+  if (PUBLIC_SAFE_NO_VIDEO.has(codec)) throw notInBuild(codec, 'video')
+  if (codec === 'h264') return { ...videoEncodeArgs(CPU_ENCODER, { quality: 'high', preset: 'medium', threads }, true, 'public-safe'), label: 'Windows (H.264)' }
+  if (codec === 'av1') return { pre: [], filterSuffix: '', codec: ['-c:v', 'libaom-av1', '-crf', '24', '-b:v', '0', '-cpu-used', '6', '-row-mt', '1', '-threads', String(threads), '-pix_fmt', 'yuv420p'], label: 'CPU (AV1, slow)' }
+  return null
+}
+
+/**
+ * Public-safe keep-format sound: AAC through aac_mf (nearest accepted bitrate, at most 192 kbps; 44.1/48 kHz; up to
+ * stereo), refused codecs throw a plain reason. `bps` = source bits per second. null = the private arguments are allowed.
+ */
+export function publicSafeKeepAudio(codec: string, bps: number | undefined, rate: number | undefined, channels: number | undefined): string[] | null {
+  if (PUBLIC_SAFE_NO_AUDIO.has(codec)) throw notInBuild(codec, 'sound')
+  if (codec === 'aac') return audioEncodeArgs({ codec: 'aac', bitrate: bps ? bps / 1000 : 192 }, { rate, channels }, 'public-safe')
+  return null
 }
 
 /** The CPU AV1 encoder in use: SVT-AV1, or libaom when the FFmpeg build has no SVT-AV1 (set by the format test). */
@@ -141,6 +267,7 @@ export function formatEncodeArgs(f: ExportFormat, e: EncoderRef, o: EncodeOption
     case 'h264':
       return videoEncodeArgs(e, o, injectFailures)
     case 'hevc':
+      if (e.kind === 'mf') return { pre: ['-threads', threads], filterSuffix: '', codec: inject(e, mfVideoArgs('hevc', q)) }
       if (e.kind === 'nvenc') {
         return {
           pre: ['-threads', threads],

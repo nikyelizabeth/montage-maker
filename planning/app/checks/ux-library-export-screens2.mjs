@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-library-export-screens2 retire-after=never
 // UX-library-export-screens2: Projects/Captures places + Type/Date/Resolution/Tags/Rating filter chips.
 // After `npm run build`:
 //   powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-library-export-screens2.mjs

@@ -28,8 +28,13 @@ The first time a tool appears, a small tip may point at it. Choose **Got it** (o
 
 Press **Ctrl+K** and type a help topic (for example `export` or `protection`). Matching articles appear in a **HELP** group. Choosing one opens Help on that guide.
 
+## Offline Markdown catalog
+
+The same topics also live as Markdown under `docs/help/` for reading outside the app. [OFFLINE-INDEX.md](../OFFLINE-INDEX.md) lists page paths and search keywords (HD-3). Music-video tools planned for 1.6.15 are indexed under [music-video/](../music-video/README.md); stub pages say clearly when a tool is not in the app yet.
+
 ## Related
 
 - [Keyboard shortcuts](keyboard-shortcuts.md)
 - [Appearance](appearance.md) (Command Search placement)
 - Offline Markdown help under `docs/help/` (this folder) for reading outside the app
+- [COVERAGE.md](../COVERAGE.md) (feature inventory vs pages)

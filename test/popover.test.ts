@@ -1,6 +1,46 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { anchorInView, clipRect, placeFlyout, placePopover } from '../src/shared/popover'
+import { anchorInView, clipRect, placeFlyout, placePopover, toCssBox, zoomOf } from '../src/shared/popover'
+import { placeMenuPanel } from '../src/renderer/src/components/Popup'
+
+test('zoomOf: root style.zoom string; empty or invalid is 1', () => {
+  assert.equal(zoomOf('1.5'), 1.5)
+  assert.equal(zoomOf(''), 1)
+  assert.equal(zoomOf(undefined), 1)
+  assert.equal(zoomOf('0'), 1)
+  assert.equal(zoomOf('abc'), 1)
+})
+
+test('UI scale 150 %: window-px anchor converted to CSS px lands next to its control, inside the window', () => {
+  // Measured in UI-builtin-fx-editors-cp3: compressor knob at window x 424 / bottom 619 in a 1440x900 window at 150 %.
+  const z = zoomOf('1.5')
+  const knob = toCssBox({ left: 424, top: 589, width: 60, height: 30 }, z)
+  const pop = { width: 220 / z, height: 180 / z }
+  const vp = { width: 1440 / z, height: 900 / z }
+  const at = placePopover(knob, pop, vp)
+  // Written as CSS px and zoomed back by the root: within 40 window px of the knob and inside the window.
+  const winLeft = at.left * z
+  const winTop = at.top * z
+  assert.ok(Math.abs(winLeft - 424) <= 40, `left ${winLeft}`)
+  assert.ok(Math.abs(winTop - 619) <= 40, `top ${winTop}`)
+  assert.ok(winLeft + 220 <= 1440 && winTop + Math.min(180, at.maxHeight * z) <= 900)
+  // Unscaled is the identity.
+  assert.deepEqual(toCssBox({ left: 1, top: 2, width: 3, height: 4 }, 1), { left: 1, top: 2, width: 3, height: 4 })
+})
+
+test('legacy menu panel at 150 %: Edit > Mixer flyout and a right-click menu land beside their anchor, inside the window', () => {
+  // Window-px inputs measured with legacy-popup-zoom.mjs in a 1366x768 window at 150 % (before the fix the flyout was at x 1501).
+  const z = 1.5
+  const vp = { width: 1366, height: 768 }
+  const fly = placeMenuPanel(1, { left: 715, top: 329, width: 286, height: 42 }, { width: 300, height: 238 }, vp, z)
+  assert.ok(Math.abs(fly.left * z - 1001) <= 1, `flyout left ${fly.left * z}`)
+  assert.ok(Math.abs(fly.top * z - 329) <= 40, `flyout top ${fly.top * z}`)
+  assert.ok(fly.left * z + 300 <= 1366 && fly.top * z + 238 <= 768)
+  const ctx = placeMenuPanel(0, { left: 132, top: 518, width: 0, height: 0 }, { width: 300, height: 56 }, vp, z)
+  assert.ok(Math.abs(ctx.left * z - 132) <= 1 && Math.abs(ctx.top * z - 518) <= 1, `ctx ${ctx.left * z},${ctx.top * z}`)
+  // 100 %: unchanged from placing in window px.
+  assert.deepEqual(placeMenuPanel(0, { left: 277, top: 3, width: 38, height: 22 }, { width: 200, height: 420 }, vp, 1), (({ left, top, maxHeight }) => ({ left, top, maxHeight }))(placePopover({ left: 277, top: 3, width: 38, height: 22 }, { width: 200, height: 420 }, vp)))
+})
 
 test('clipRect: window cut by scroll areas; disjoint gives an empty box', () => {
   const win = { left: 0, top: 0, width: 1366, height: 768 }

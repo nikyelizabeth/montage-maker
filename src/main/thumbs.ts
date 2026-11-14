@@ -3,8 +3,8 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { isProtectedPath } from '../shared/library'
-import { runFfmpeg } from './ffmpeg'
-import { cacheDir, resolveProtected, stagingTemp, writeEncrypted } from './library/access'
+import { ffmpegJpegBuffer, ffmpegJpegFile } from './stillFrame'
+import { cacheDir, resolveProtected, writeEncrypted } from './library/access'
 import { openImage } from './images'
 import { scheduler, type Priority } from './scheduler'
 import { cachedThumbnail, sealThumbnail, thumbsDir } from './storage'
@@ -80,7 +80,7 @@ async function make(file: string, priority: Priority): Promise<string | null> {
         for (const seek of ['1', '0']) {
           try {
             // FFmpeg 6 image2 needs -update for a fixed .jpg name (self-built 6.1.1-montage-mirage).
-            await runFfmpeg(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color), '-q:v', '5', '-threads', '1', '-update', '1', part])
+            await ffmpegJpegFile(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color)], 5, part)
             if (existsSync(part)) break
           } catch {
             // Clips shorter than the seek point produce no frame; retry from the start.
@@ -129,16 +129,10 @@ async function makeProtected(file: string, priority: Priority): Promise<string |
       const img = await openImage(file).catch(() => null)
       jpeg = img ? await img.resize(SIZE, SIZE, { fit: 'inside', withoutEnlargement: true }).flatten({ background: '#1a1d24' }).jpeg({ quality: 72 }).toBuffer().catch(() => null) : null
     } else {
-      const part = await stagingTemp(r.domain, '.jpg').catch(() => null)
-      if (!part) return null
-      try {
-        for (const seek of ['1', '0']) {
-          await runFfmpeg(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color), '-q:v', '5', '-threads', '1', '-update', '1', part]).catch(() => {})
-          if (existsSync(part)) break
-        }
-        jpeg = existsSync(part) ? await readFile(part) : null
-      } finally {
-        await rm(part, { force: true }).catch(() => {})
+      // The frame comes back on stdout: no plaintext file exists for a protected item.
+      for (const seek of ['1', '0']) {
+        jpeg = await ffmpegJpegBuffer(['-ss', seek, '-i', file, '-frames:v', '1', '-vf', thumbFilter(color)], 5, { maxBytes: 8 * 1024 * 1024 }).catch(() => null)
+        if (jpeg?.length) break
       }
     }
     if (!jpeg?.length) return null

@@ -1,3 +1,4 @@
+// check: oneoff owner=picker-shots retire-after=never
 // Picker window (pickerHtml) screenshots: mirage (dark) and light at 1440x900 and 1440x2000, from the REAL generated HTML.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/picker-shots.mjs
 // Writes planning/app/shots/picker-{dark,light}-{900,2000}.png. Uses only a temp folder for the throwaway Electron main file.

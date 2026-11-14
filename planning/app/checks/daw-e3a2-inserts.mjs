@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-e3a2-inserts retire-after=never
 // DAW-E3a2 cp5 in-app check (isolated test instance, startFresh = temp MM_DATA): the test-only Mirage Stub Gain VST3 is
 // scanned from a user folder in the sandbox (DAW-E3d: and run sandboxed from a staged copy, no Trusted step), inserted on an
 // audio track from the mixer strip's Plugins dialog, played, its host killed through the test hook -> crash toast naming

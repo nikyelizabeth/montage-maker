@@ -1,0 +1,23 @@
+# Offline Markdown help catalog (HD-3)
+
+Local, searchable list of help pages that ship with the product tree. No network is required. The in-app Help panel (F1 / ? Help / contextual ?) searches shipped guide topics offline; this catalog indexes the Markdown files for offline reading and for future Guides deep-links.
+
+How to use without the app: open any path below in a Markdown viewer, or search this file for keywords.
+
+| Id | Title | Path | Keywords | Release note |
+|---|---|---|---|---|
+| in-app-help | In-app Help | [settings/in-app-help.md](settings/in-app-help.md) | F1, search, offline, what's this, Ctrl K HELP | Shipped (UQ-5 / HD-3 panel) |
+| accessibility | Accessibility | [accessibility.md](accessibility.md) | Narrator, NVDA, keyboard, screen reader | Partial foundation |
+| mv-index | Music Video tools index | [music-video/README.md](music-video/README.md) | music video, R14, 1.6.15 | Structure (1.6.15) |
+| mv-beat | Beat and tempo analysis | [music-video/beat-tempo-analysis.md](music-video/beat-tempo-analysis.md) | tempo, beat, BPM, analysis | Stub — not in app yet |
+| mv-cut | Cut to beat | [music-video/cut-to-beat.md](music-video/cut-to-beat.md) | cut, beat, snap, montage | Stub — not in app yet |
+| mv-anchor | Anchors | [music-video/anchors.md](music-video/anchors.md) | anchor, sync, tempo map | Stub — not in app yet |
+| mv-visuals | Music-driven visuals | [music-video/music-driven-visuals.md](music-video/music-driven-visuals.md) | modulation, visualizer, reactive | Stub — not in app yet |
+| mv-lyrics | Lyrics | [music-video/lyrics.md](music-video/lyrics.md) | lyrics, lyric video, timing | Stub — not in app yet |
+| mv-transpose | Transpose | [music-video/transpose.md](music-video/transpose.md) | transpose, pitch, picture | Stub — not in app yet |
+| mv-loops | Loop browser | [music-video/loop-browser.md](music-video/loop-browser.md) | loop, sample, pack, download | Stub — not in app yet |
+| mv-stems | Stem exchange | [music-video/stem-exchange.md](music-video/stem-exchange.md) | stems, exchange, export | Stub — not in app yet |
+| mv-workspace | Music Video workspace | [music-video/workspace.md](music-video/workspace.md) | music video, combined, studio pill | Partial — studio exists |
+| whats-new | What's new and Help replay | [whats-new.md](whats-new.md) | what's new, demo, dismiss, replay intro | Shipped dialog (1.6.9 list); 1.6.15 help + i18n scaffold |
+
+Studio folders (`music/`, `video/`, `library/`, `settings/`, `tutorials/`, …) keep their own pages; see [README.md](README.md). [COVERAGE.md](COVERAGE.md) remains the conservative feature inventory.

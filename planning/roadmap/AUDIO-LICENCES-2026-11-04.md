@@ -66,3 +66,9 @@ These were not fetched. The notes are from memory and must not be used as quoted
 - ASIO support would need Steinberg's ASIO licence agreement; WASAPI needs none.
 
 The ADR must pick one of these and record the cost and the purchase needed before a commercial release under "Commercial release prerequisites".
+
+## Ableton Link (ST4, 2026-11-12, Agent: Claude)
+- Link SDK (github.com/Ableton/link): GPLv2 or later, dual licensed with a proprietary licence from Ableton. Not verified online in this session (no web access); recorded from memory of the repository's LICENSE.md/README: confirm before relying on it.
+- Ableton's licensing contact per the repository README: link-devs@ableton.com (to be confirmed by the owner). Terms/fees unknown; no financial commitment made.
+- Result: incompatible with proprietary distribution without an agreement. The SDK is NOT linked or vendored. **Needs owner**: decide whether to request Ableton's commercial licence. Deferred in planning/roadmap/DEFERRED-FEATURES.md.
+- Built instead (our own code, no Link code): the backend interface and simulated-peer convergence model in src/shared/music/tempoSync.ts (off by default, peer count, local-subnet rule, tempo clamp), tested in test/tempoSync.test.ts. A Link adapter would implement TempoSyncBackend.

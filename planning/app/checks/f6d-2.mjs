@@ -1,3 +1,4 @@
+// check: oneoff owner=f6d-2 retire-after=never
 // F6d: Save/Undo with a real edit, Command Search effect, timeline undock zoom/scroll. node planning/app/checks/f6d-2.mjs
 import path from 'node:path'
 import { statSync } from 'node:fs'

@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-sample-browser-protected retire-after=never
 // DAW-D13c2 cp5. Run with: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/codex-sample-browser-protected.mjs
 // Real app, Music Studio on, a protected Library folder holding one audio sample (deterministic WAV). The sample browser row shows
 // "Locked (protected)"; dropping it on the sampler adds one zone; no file under the isolated data folder holds the sample's PCM bytes

@@ -1,3 +1,4 @@
+// check: oneoff owner=p-acc2-drop retire-after=never
 // Usage: node planning/app/checks/p-acc2-drop.mjs <port> <css selector> <file> [<file>...]
 // Drops real files on an element with CDP drag events (the page sees File objects with real paths).
 import { resolve } from 'node:path'

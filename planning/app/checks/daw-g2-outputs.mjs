@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-g2-outputs retire-after=never
 // DAW-G2 cp4 in-app check (isolated test instance, startFresh = temp MM_DATA): the test-only Mirage Stub MultiOut VST3
 // (3 stereo buses Main/Kick/Snare) is scanned from a user folder (Trusted), chosen as the INSTRUMENT of the MIDI track
 // "Lead"; while it plays, the plugin dialog shows an "Outputs" section (Output 1 = this track, Output 2/3 checkboxes).
@@ -36,6 +37,27 @@ const STRIPS = `return [...document.querySelectorAll('[data-testid="mixer-strip"
 const LINKED = `return [...document.querySelectorAll('[data-testid="mixer-strip"]')].some((s) => /Lead Output 2/.test(s.textContent))`
 const closeDialog = () => app.ev(`[...document.querySelectorAll('[role="dialog"] .ui-dialog-actions button')].find((b) => b.textContent.trim() === 'Close')?.click(); return true`)
 const openPlugins = () => app.ev(`const s = ${STRIP}; s?.querySelector('[data-testid="mixer-chips"][data-plugins]')?.click(); return !!s`)
+// a shot at another viewport size in ONE DevTools session (the metrics override ends with the session)
+const shotAtSize = async (file, width, height) => {
+  const t = (await app.targets())[0]
+  if (!t) return null
+  const ws = new WebSocket(t.webSocketDebuggerUrl)
+  let id = 0
+  const pending = new Map()
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) pending.get(m.id)(m) }
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('DevTools connection failed')) })
+  const send = (method, params = {}) => new Promise((resolve) => { const i = ++id; pending.set(i, resolve); ws.send(JSON.stringify({ id: i, method, params })) })
+  try {
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false })
+    await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: -1, y: -1, button: 'none', buttons: 0 })
+    await wait(900)
+    const vp = (await send('Runtime.evaluate', { expression: '[innerWidth, innerHeight]', returnByValue: true })).result?.result?.value
+    const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
+    await send('Emulation.clearDeviceMetricsOverride')
+    writeFileSync(file, Buffer.from(s.result.data, 'base64'))
+    return { file: path.basename(file), viewport: vp }
+  } finally { ws.close() }
+}
 try {
   const file = await app.makeProject({ name: 'g2-outputs', panels: [{ rect: { x: 0, y: 0, w: 1, h: 1 }, media: 'images/photo01.png' }] })
   const start = starterMusicSection({})
@@ -80,7 +102,7 @@ try {
   check('instrument slot ready while playing', !!ready)
 
   // 3. Outputs section: Output 1 fixed on the track, Output 2 and 3 offered
-  const outs = await poll(`const d = document.querySelector('[data-testid="instrument-outputs"]'); if (!d) return null; return { text: d.innerText.replace(/\\s+/g, ' ').trim(), boxes: [...d.querySelectorAll('input[type="checkbox"]')].map((i) => ({ id: i.dataset.testid, on: i.checked, off: i.disabled })) }`, 60)
+  const outs = await poll(`const d = document.querySelector('[data-testid="instrument-outputs"]'); if (!d) return null; return { text: d.innerText.replace(/\\s+/g, ' ').trim(), boxes: [...d.querySelectorAll('input[type="checkbox"]')].map((i) => ({ id: i.dataset.testid, on: i.checked, off: i.disabled || i.getAttribute('aria-disabled') === 'true' })) }`, 60)
   check('Outputs section: Output 1 (this track) fixed, Output 2 and 3 offered', !!outs && /Output 1 \(this track\)/.test(outs.text) && outs.boxes.length === 3 && outs.boxes[0].on && outs.boxes[0].off && !outs.boxes[1].on && !outs.boxes[2].on, outs)
 
   // 4. tick Output 2 -> linked channel "Lead Output 2" in the mixer, named in the hint
@@ -99,7 +121,38 @@ try {
     await app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.theme)}; ${t.contrast ? `r.dataset.contrast = 'high'` : 'delete r.dataset.contrast'}; await new Promise((x) => setTimeout(x, 500)); return true`)
     await app.shot(path.join(shotsDir, `daw-g2-outputs-${t.id}-${size}.png`))
   }
-  await app.ev(`const r = document.documentElement; r.dataset.skin = 'mirage'; r.dataset.theme = 'dark'; delete r.dataset.contrast; await new Promise((x) => setTimeout(x, 300)); return true`)
+  const setTheme = (t) => app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.theme)}; ${t.contrast ? `r.dataset.contrast = 'high'` : 'delete r.dataset.contrast'}; await new Promise((x) => setTimeout(x, 500)); return true`)
+  await setTheme(THEMES[0])
+
+  // FIX-DAW-G2-review #1: "Show in mixer" selects the linked strip and scrolls the mixer so it is in view (nothing else opens)
+  const locked = await app.ev(`const i = document.querySelector('[data-testid="instrument-output-0"]'); i.click(); return { checked: i.checked, aria: i.getAttribute('aria-disabled'), native: i.disabled }`)
+  check('Output 1 stays ticked and fixed (locked, click ignored)', locked?.checked === true && locked?.aria === 'true' && locked?.native === false, locked)
+  // #2: the instrument name has the header row to itself (latency moved to the stats line)
+  const head = await app.ev(`const s = document.querySelector('[data-testid="plugin-slot"][data-kind="instrument"]'); const n = s?.querySelector('.mu-plugslot-name'); return n ? { text: n.textContent, cut: n.scrollWidth > n.clientWidth, latInHead: !!s.querySelector('.mu-plugslot-head [data-testid="plugin-slot-latency"]'), buttons: [...s.querySelectorAll('.mu-plugslot-head button')].map((b) => b.textContent.trim()) } : null`)
+  check('slot header shows the full instrument name next to the badge (not cut), latency not in the header', !!head && /MirageStubMultiOut/.test(head.text) && !head.cut && !head.latInHead && head.buttons.includes('Remove'), head)
+  const showBtn = await app.ev(`const b = document.querySelector('[data-testid="instrument-output-show-1"]'); return b ? { text: b.textContent.trim(), tag: b.tagName, tab: b.tabIndex } : null`)
+  check('"Show in mixer" link next to the Output 2 hint (a keyboard-reachable button)', showBtn?.text === 'Show in mixer' && showBtn?.tag === 'BUTTON' && showBtn?.tab >= 0, showBtn)
+  const panelsBefore = await app.ev(`return document.querySelectorAll('[role="dialog"]').length`)
+  await app.ev(`document.querySelector('[data-testid="instrument-output-show-1"]').click(); return true`)
+  await wait(600)
+  const inView = await app.ev(`const s = [...document.querySelectorAll('[data-testid="mixer-strip"]')].find((x) => /Lead Output 2/.test(x.getAttribute('aria-label') ?? '')); const v = document.querySelector('[data-testid="mixer-strips"]'); if (!s || !v) return { found: !!s, view: !!v }; const a = s.getBoundingClientRect(), b = v.getBoundingClientRect(); return { ok: a.left >= b.left - 2 && a.right <= b.right + 2 && a.right <= innerWidth && s.dataset.selected === 'true', strip: [Math.round(a.left), Math.round(a.right)], view: [Math.round(b.left), Math.round(b.right)], selected: s.dataset.selected, id: s.dataset.trackId ?? null }`)
+  check('Show in mixer: "Lead Output 2" strip is selected and inside the mixer viewport', inView?.ok === true, inView)
+  check('Show in mixer opens no other panel or dialog', (await app.ev(`return document.querySelectorAll('[role="dialog"]').length`)) === panelsBefore)
+  await closeDialog(); await wait(400)
+  for (const t of THEMES) {
+    await setTheme(t)
+    await app.shot(path.join(shotsDir, `daw-g2-outputs-mixer-${t.id}-${size}.png`))
+  }
+  await setTheme(THEMES[0])
+
+  // focus: keyboard-style focus on the Output 2 box shows the focus ring; then a 1440x900 shot of the dialog
+  await openPlugins()
+  await poll(`return !!document.querySelector('[data-testid="instrument-output-1"]')`, 30)
+  const focus = await app.ev(`const i = document.querySelector('[data-testid="instrument-output-1"]'); i.focus({ focusVisible: true }); await new Promise((r) => setTimeout(r, 300)); const cs = getComputedStyle(i); return { focused: document.activeElement === i, visible: i.matches(':focus-visible'), outline: cs.outlineStyle + ' ' + cs.outlineWidth }`)
+  check('Output 2 checkbox takes keyboard focus with a visible focus ring', focus?.focused && focus?.visible && !/^none/.test(focus?.outline ?? 'none'), focus)
+  await app.shot(path.join(shotsDir, `daw-g2-outputs-focus-mirage-${size}.png`))
+  const big = await shotAtSize(path.join(shotsDir, 'daw-g2-outputs-mirage-1440x900.png'), 1440, 900)
+  check('1440x900 shot taken at a 1440x900 viewport', big?.viewport?.[0] === 1440 && big?.viewport?.[1] === 900, big)
 
   // 5. Undo removes the linked channel again (one step)
   await closeDialog(); await wait(300)

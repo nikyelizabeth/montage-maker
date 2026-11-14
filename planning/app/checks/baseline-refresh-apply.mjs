@@ -1,3 +1,4 @@
+// check: oneoff owner=baseline-refresh-apply retire-after=never
 // UX-baseline-refresh-after-ui-batch: copy ONLY the approved rows from the reviewed qa:ui shots into test/ui/baselines.
 // Approved = failing visual rows in planning/app/shots/qa-ui/results.json minus rows matching a regex in
 // planning/reports/fidelity/baseline-refresh/excluded.txt (one regex per line, '#' comments). The approved list is written

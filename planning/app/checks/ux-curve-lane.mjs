@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-curve-lane retire-after=never
 // UX-shared-curve-editor-b cp1/cp3/cp5: the shared curve lane in the Video keyframe lane (same drag / box-select / menu as before)
 // and in the Music Studio arrangement automation lanes (drag a point, undo restores it; double-click adds one; copy/paste;
 // Delete removes). Real CDP mouse and key events. PNGs: planning/app/shots/ux-curve-lane-{video,music}-<theme>-1440x900.png
@@ -32,7 +33,7 @@ try {
     await new Promise((r) => (ws.onopen = r))
     const send = (method, params = {}) => new Promise((res) => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method, params })) })
     await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-    await send('Page.bringToFront')
+    if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
     return send
   }
   let send = await connect()

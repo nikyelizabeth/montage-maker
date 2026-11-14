@@ -5,6 +5,7 @@ import { commitMusicLoop, locateMusic, musicLoop, musicPlayhead, musicPlaying, s
 import { getMetronome, setMetronome } from './musicMetronome'
 import { getState } from './project'
 import { registerCommands } from './commands'
+import { cycleSoloMode, toggleMonitorSwitch, toggleTalkback } from './musicMonitor'
 
 /**
  * Bindings of the Music Studio's own keys (scope `music`, so they never fire in Video Studio or while typing in a text field):
@@ -47,6 +48,11 @@ export function registerMusicShortcuts(): () => void {
     'music.loopToggle': { run: () => void toggleMusicLoop() },
     'music.metronomeToggle': { run: () => setMetronome({ enabled: !getMetronome().enabled }) },
     'music.tunerToggle': { run: () => { window.dispatchEvent(new CustomEvent(TUNER_TOGGLE_EVENT)) } },
+    'music.monitorDim': { run: () => void toggleMonitorSwitch('dim') },
+    'music.monitorMono': { run: () => void toggleMonitorSwitch('monoCheck') },
+    'music.monitorMute': { run: () => void toggleMonitorSwitch('mute') },
+    'music.talkback': { run: () => void toggleTalkback() },
+    'music.soloMode': { run: () => void cycleSoloMode() },
     'music.locateBack': { run: () => void stepMusicPlayhead(-1) },
     'music.locateForward': { run: () => void stepMusicPlayhead(1) }
   })

@@ -110,6 +110,7 @@ export interface HardwareInfo {
 
 export const ENCODER_LABELS: Record<EncoderKind, string> = {
   x264: 'CPU (x264)',
+  mf: 'Windows encoder',
   nvenc: 'NVIDIA NVENC',
   qsv: 'Intel Quick Sync',
   amf: 'AMD AMF'

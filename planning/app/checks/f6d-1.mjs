@@ -1,3 +1,4 @@
+// check: oneoff owner=f6d-1 retire-after=never
 // F6d checks 1+2: menu commands, Command Search, timeline undock/dock. node planning/app/checks/f6d-1.mjs
 import path from 'node:path'
 import { statSync } from 'node:fs'

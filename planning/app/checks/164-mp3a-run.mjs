@@ -1,3 +1,4 @@
+// check: oneoff owner=164-mp3a-run retire-after=1.6.4
 // MP-3a: playlist / queue panel. Run: node planning/app/checks/164-mp3a-run.mjs   (after npm run build)
 // Queue of 4 mixed items: panel, reorder (Alt+Down), remove, repeat all, shuffle, auto-advance (pictures), detached window.
 import { writeFileSync } from 'node:fs'

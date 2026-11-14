@@ -21,6 +21,7 @@ function rig(opts: { unlocked?: boolean; stored?: unknown } = {}) {
     inputs: () => ['in1'],
     recordingActive: () => false,
     dispatch: () => undefined,
+    learned: () => undefined,
     intervalMs: 5
   })
   const call = (c: string, ...a: unknown[]) => handlers.get(c)!(null, ...a) as Promise<any> // eslint-disable-line @typescript-eslint/no-explicit-any

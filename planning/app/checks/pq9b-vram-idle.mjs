@@ -1,3 +1,4 @@
+// check: oneoff owner=pq9b-vram-idle retire-after=never
 // PQ-9b item 2: idle VRAM of the built app's process tree (Windows "GPU Process Memory" counters, per pid).
 // Run via planning/hw.ps1 check. Output: planning/app/shots/pq9b-vram-idle.json. Needs `npm run build` first.
 import { spawnSync } from 'node:child_process'

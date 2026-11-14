@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-sample-slices-audition-protected retire-after=never
 // DAW-D13b4 cp2. Run with: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/codex-sample-slices-audition-protected.mjs
 // Real app, Music Studio on, a protected Library folder holding one audio sample (deterministic WAV). The sample is dropped on the sampler,
 // cut into 4 slices, slice 2 is auditioned (plain <audio> over media://), then the data folder is scanned for the sample's PCM bytes in

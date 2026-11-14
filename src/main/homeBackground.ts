@@ -10,6 +10,8 @@ import path from 'node:path'
 import { customThumbName } from '../shared/customThumb'
 import { openImage } from './images'
 import { runFfmpeg } from './ffmpeg'
+import { ffmpegJpegFile } from './stillFrame'
+import { resolveBuildProfile } from '../shared/exportFormats'
 import { cachedThumbnail, readThumbnail, sealThumbnail, thumbsDir } from './storage'
 
 const MAX_BYTES = 25 * 1024 * 1024
@@ -65,20 +67,10 @@ async function frameFromVideo(file: string, outJpg: string): Promise<void> {
   await mkdir(thumbsDir(), { recursive: true })
   const part = `${outJpg}.part`
   await rm(part, { force: true }).catch(() => {})
-  await runFfmpeg([
-    '-y',
-    '-ss',
-    '1',
-    '-i',
-    file,
-    '-frames:v',
-    '1',
-    '-vf',
-    `scale='min(${MAX_EDGE},iw)':'min(${MAX_EDGE},ih)':force_original_aspect_ratio=decrease`,
-    '-q:v',
-    '3',
-    part
-  ])
+  const input = ['-y', '-ss', '1', '-i', file, '-frames:v', '1', '-vf', `scale='min(${MAX_EDGE},iw)':'min(${MAX_EDGE},ih)':force_original_aspect_ratio=decrease`]
+  // Public-safe has no mjpeg encoder: PNG through sharp (stillFrame.ts). Private keeps its own argument order.
+  if (resolveBuildProfile() === 'public-safe') await ffmpegJpegFile(input, 3, part)
+  else await runFfmpeg([...input, '-q:v', '3', part])
   const { rename } = await import('node:fs/promises')
   await rename(part, outJpg)
 }

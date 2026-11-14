@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-21-run retire-after=never
 // T42-21 (plan task 21, W3): workspace presets in the app. Run after `npm run build`: node planning/app/checks/t42-21-run.mjs
 import { existsSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

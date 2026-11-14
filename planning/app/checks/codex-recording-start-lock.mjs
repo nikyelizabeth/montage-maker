@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-recording-start-lock retire-after=never
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
 import path from 'node:path'
 import { writeFileSync } from 'node:fs'

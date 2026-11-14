@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-carry-3e-protected-comp retire-after=never
 // DAW-CARRY-3e protected-profile check: an encrypted recorded take (debug null device, lock + profile encryption) gets two takes and a
 // comp over its second half in the music section handed to the playback sync and to Mix as WAV. The sync must load the take source
 // through the existing mmaudio handle path, the render job must finish with ONLY an encrypted .mmenc output, and no plaintext audio

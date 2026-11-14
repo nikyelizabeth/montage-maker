@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa3-j5 retire-after=1.6.2
 // QA3c journey 5: Library/Browser without a project, then create a project (hub button and File > New) without restart.
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

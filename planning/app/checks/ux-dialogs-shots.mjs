@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-dialogs-shots retire-after=never
 // UX-first-run-dialogs-and-splash cp5: migrated shared-Dialog screens in Mirage + one other theme, opened from the menu bar.
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-dialogs-shots.mjs
 import path from 'node:path'

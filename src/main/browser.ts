@@ -1,7 +1,9 @@
 /**
  * The isolated Browser (D4; design `docs/spec/2026-11-02-d4-browser-design.md`). Each tab is a `WebContentsView`
- * attached to the editor window, in its own session partition, with no preload, sandboxed, with node off and every
- * permission refused. Web pages therefore can never reach `handle()`, the app's preload API, `media://` or any file.
+ * attached to the editor window, in its own session partition, with no preload, sandboxed, with node off. Site
+ * permissions (camera, mic, location, notifications, clipboard, MIDI) are denied by default, prompted once, and
+ * remembered per origin (revocable in settings). Web pages therefore can never reach `handle()`, the app's preload
+ * API, `media://` or any file.
  * The renderer draws the toolbar and sends the rectangle the page should fill; this file owns tabs, navigation
  * checks, popup decisions, bookmarks/preferences storage and the Browser lock. The rules are in `shared/browser.ts`.
  */
@@ -109,6 +111,17 @@ import {
   type MediaSelection
 } from '../shared/pageMedia'
 import { EXTRACT_NOTICE } from '../shared/extract'
+import { checkSitePermission } from '../shared/browserPermissionCheck'
+import {
+  DANGEROUS_DOWNLOAD_EXT,
+  PROMPTABLE_PERMISSIONS,
+  SAFE_BROWSING_NOTICE,
+  clearSitePermission,
+  dangerousDownloadName,
+  originOfUrl,
+  rememberedDecision,
+  setSitePermission
+} from '../shared/browserPermissions'
 import { testHooksOn, testWindowMode } from '../shared/testHooks'
 import {
   applyPrefsPatch,
@@ -308,6 +321,66 @@ function captureHeld(): Held {
 
 // --- Sessions --------------------------------------------------------------------------------------------------------
 
+const PERMISSION_LABELS: Record<string, string> = {
+  media: 'camera and microphone',
+  geolocation: 'location',
+  notifications: 'notifications',
+  'clipboard-read': 'clipboard (read)',
+  'clipboard-sanitized-write': 'clipboard (write)',
+  midi: 'MIDI devices',
+  midiSysex: 'MIDI system-exclusive access'
+}
+
+/** Deny by default; use remembered decision; otherwise prompt once and store allow/deny for this origin. */
+async function decideSitePermission(wc: WebContents, permission: string): Promise<boolean> {
+  if (!PROMPTABLE_PERMISSIONS.has(permission)) return false
+  // Private Browsing never remembers and never grants sticky device access.
+  const tab = tabOf(wc.id)
+  const url = tab?.url || wc.getURL?.() || ''
+  const origin = originOfUrl(url)
+  if (!origin || locked || !data) return false
+  if (tab && isPrivateWin(winIdOf(tab.id))) return false
+  const map = data.prefs.sitePermissions ?? {}
+  const remembered = rememberedDecision(map, origin, permission)
+  if (remembered === 'allow') return true
+  if (remembered === 'deny') return false
+  const label = PERMISSION_LABELS[permission] ?? permission
+  const parent = tab ? hostOf(winIdOf(tab.id)) : null
+  const opts: Electron.MessageBoxOptions = {
+    type: 'question',
+    buttons: ['Block', 'Allow'],
+    defaultId: 0,
+    cancelId: 0,
+    title: 'Website permission',
+    message: `Allow ${origin} to use ${label}?`,
+    detail: 'Denied by default. Your choice is remembered for this site and can be changed in Settings → Privacy & security → Browser.'
+  }
+  // Modal to the Browser's own window (stays inside its work area); falls back to an unparented box if it is gone.
+  const res = parent ? await dialog.showMessageBox(parent, opts) : await dialog.showMessageBox(opts)
+  const allow = res.response === 1
+  data.prefs.sitePermissions = setSitePermission(map, origin, permission, allow ? 'allow' : 'deny')
+  touch()
+  push()
+  return allow
+}
+
+/** One-time Safe Browsing notice (no phishing/malware lists in the in-app Browser). */
+export async function maybeSafeBrowsingNotice(): Promise<void> {
+  if (!data || data.prefs.safeBrowsingNotice) return
+  const opts: Electron.MessageBoxOptions = {
+    type: 'info',
+    buttons: ['Got it'],
+    defaultId: 0,
+    title: 'Browser safety',
+    message: SAFE_BROWSING_NOTICE
+  }
+  const parent = hostOf(MAIN_WINDOW)
+  if (parent) await dialog.showMessageBox(parent, opts)
+  else await dialog.showMessageBox(opts)
+  data.prefs.safeBrowsingNotice = true
+  touch()
+}
+
 /** The session tabs use: a persistent partition inside the data folder, or a temporary one that lives in memory. */
 function browserSession(priv = false): Session {
   const prefs = data?.prefs ?? defaultPrefs()
@@ -316,20 +389,40 @@ function browserSession(priv = false): Session {
   const ses = electronSession.fromPartition(priv ? PRIVATE_PARTITION : prefs.rememberSignIns && !isGuestRole() ? 'persist:browser' : 'browser-temp')
   if (!hardened.has(ses)) {
     hardened.add(ses)
-    // Every permission request is refused and listed on the tab so the user knows why a feature did nothing.
+    // Permissions: deny by default; prompt once per origin+permission; remember allow/deny (revocable in settings).
     ses.setPermissionRequestHandler((wc, permission, cb) => {
-      const tab = tabOf(wc.id)
-      if (tab && !tab.denied.includes(permission)) {
-        tab.denied = [...tab.denied, permission].slice(-8)
-        push()
-      }
-      cb(false)
+      void decideSitePermission(wc, permission).then((allow) => {
+        if (!allow) {
+          const tab = tabOf(wc.id)
+          if (tab && !tab.denied.includes(permission)) {
+            tab.denied = [...tab.denied, permission].slice(-8)
+            push()
+          }
+        }
+        cb(allow)
+      }).catch(() => cb(false)) // deny by default: a failed decision never grants
     })
-    ses.setPermissionCheckHandler(() => false)
+    ses.setPermissionCheckHandler((_wc, permission, requestingOrigin) => {
+      return checkSitePermission({ locked: locked || !data, priv, permission, requestingOrigin, map: data?.prefs.sitePermissions })
+    })
     ses.setDevicePermissionHandler(() => false)
     ses.setDisplayMediaRequestHandler((_req, cb) => cb({}))
-    // A page can never write a file to disk. Extraction (D7) goes through the main process only: `extractionSession()`.
-    ses.on('will-download', (e) => e.preventDefault())
+    // Ordinary page downloads are cancelled; dangerous types get an explicit warning. Media save uses extraction (D7).
+    ses.on('will-download', (e, item) => {
+      e.preventDefault()
+      const name = item.getFilename?.() ?? item.getURL?.() ?? ''
+      if (dangerousDownloadName(name) || [...DANGEROUS_DOWNLOAD_EXT].some((ext) => name.toLowerCase().includes(`.${ext}`))) {
+        const opts: Electron.MessageBoxOptions = {
+          type: 'warning',
+          title: 'Program or script download blocked',
+          message: 'This file looks like a program or script. The in-app Browser will not save it.',
+          detail: `${name}\n\n${SAFE_BROWSING_NOTICE}`,
+          buttons: ['OK']
+        }
+        const parent = hostOf(MAIN_WINDOW)
+        void (parent ? dialog.showMessageBox(parent, opts) : dialog.showMessageBox(opts))
+      }
+    })
     // Nothing but web schemes leaves this session: no file:, media: or other app/OS scheme, in any frame or sub-request.
     ses.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, cb) => {
       let ok = false
@@ -1411,6 +1504,7 @@ async function start(): Promise<void> {
   }
   openInitial(initialUrls(d))
   openExtra(extra)
+  void maybeSafeBrowsingNotice()
 }
 
 /** Opens remembered or held extra windows (each with its tabs, or one blank tab). */
@@ -1532,7 +1626,24 @@ const tabFor = (id: unknown): Tab | undefined => (typeof id === 'number' ? tabs.
  * signed-in sites, clearing. They need no page, so they do not start the Browser's tabs. Every one is still refused while the
  * Browser is locked (`act` checks `locked` first; only 'unlock' and 'lock' pass).
  */
-const DATA_ACTIONS: ReadonlySet<string> = new Set(['prefsGet', 'prefs', 'pwState', 'pwReveal', 'pwReset', 'pwCopy', 'pwDelete', 'pwEdit', 'pwNeverRemove', 'pwDeleteAll', 'signins', 'signOutSite', 'clearHistory', 'clearSiteData'])
+const DATA_ACTIONS: ReadonlySet<string> = new Set([
+  'prefsGet',
+  'prefs',
+  'sitePermissionClear',
+  'safeBrowsingAck',
+  'pwState',
+  'pwReveal',
+  'pwReset',
+  'pwCopy',
+  'pwDelete',
+  'pwEdit',
+  'pwNeverRemove',
+  'pwDeleteAll',
+  'signins',
+  'signOutSite',
+  'clearHistory',
+  'clearSiteData'
+])
 const str = (v: unknown, max = 2048): string => String(v ?? '').slice(0, max)
 
 /** `win` is the Browser window the request came from (the main one for the editor's "New Browser window" menu item). */
@@ -1731,7 +1842,27 @@ async function actTabNav(action: string, p: Record<string, unknown>, win: number
 
 async function actPrefsActions(action: string, p: Record<string, unknown>, d: BrowserData): Promise<unknown> {
   if (action === 'prefsGet') {
-    return { ok: true, prefs: d.prefs, historyCount: d.history.length, canProtect: !!hooks?.lockConfigured() }
+    return {
+      ok: true,
+      prefs: d.prefs,
+      historyCount: d.history.length,
+      canProtect: !!hooks?.lockConfigured(),
+      sitePermissions: d.prefs.sitePermissions ?? {}
+    }
+  }
+  if (action === 'sitePermissionClear') {
+    const origin = String(p['origin'] ?? '')
+    const permission = typeof p['permission'] === 'string' ? p['permission'] : undefined
+    if (!origin) return { ok: false, error: 'Missing site.' }
+    d.prefs.sitePermissions = clearSitePermission(d.prefs.sitePermissions ?? {}, origin, permission)
+    touch()
+    push()
+    return { ok: true, sitePermissions: d.prefs.sitePermissions }
+  }
+  if (action === 'safeBrowsingAck') {
+    d.prefs.safeBrowsingNotice = true
+    touch()
+    return { ok: true }
   }
   if (action === 'prefs') {
     const before = d.prefs
@@ -1739,6 +1870,9 @@ async function actPrefsActions(action: string, p: Record<string, unknown>, d: Br
     const applied = applyPrefsPatch(before, patch, !!hooks?.lockConfigured())
     if (!applied.ok) return applied
     const next = applied.prefs
+    // Preserve permission map unless the patch explicitly replaces it.
+    if (!('sitePermissions' in patch)) next.sitePermissions = before.sitePermissions ?? {}
+    if (!('safeBrowsingNotice' in patch)) next.safeBrowsingNotice = before.safeBrowsingNotice
     d.prefs = next
     d.history = pruneHistory(d.history, next.historyDays, Date.now())
     if (before.rememberSignIns !== next.rememberSignIns && started) {

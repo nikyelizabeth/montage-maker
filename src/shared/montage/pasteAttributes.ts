@@ -45,7 +45,7 @@ export interface AttrGroupDef {
   copy?(src: Item, dst: Item, t: AttrTarget): boolean
 }
 
-const clone = <T>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T))
+const clone = <T,>(v: T): T => (v === undefined ? v : (JSON.parse(JSON.stringify(v)) as T))
 function put(dst: Item, key: string, v: unknown): void {
   if (v === undefined) delete dst[key]
   else dst[key] = clone(v)

@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-b5-run retire-after=never
 // DAW-B5: a real save/reload of a project with a typed music section. Run: node planning/app/checks/daw-b5-run.mjs (after npm run build)
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-first-run-setup-paths retire-after=never
 // UX-first-run-harness-and-shots cp1: fresh isolated data folder (under %TEMP%), Setup "skip" path.
 // Launches the built app with MONTAGE_USER_DATA + MM_TEST_HOOKS, drives the first-run Setup like a user
 // (Next once, then "Skip setup"), and reports whether the Home screen (.home-box) is reached.
@@ -67,7 +68,7 @@ try {
       ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) pending.get(m.id)(m) }
       const send = (method, params = {}) => new Promise((resolve) => { const i = ++id; pending.set(i, resolve); ws.send(JSON.stringify({ id: i, method, params })) })
       await send('Emulation.setFocusEmulationEnabled', { enabled: true })
-      await send('Page.bringToFront')
+      if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
       await wait(600)
       const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
       mkdirSync(path.dirname(file), { recursive: true })

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-login-profile-chooser retire-after=never
 // UX-login-profile-chooser: the lock screen in a real PROFILE process with 4 visible profiles + 1 hidden one.
 // Run after `npm run build`: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-login-profile-chooser.mjs
 // Isolated folders under %TEMP%\mm-lpc only.
@@ -85,7 +86,7 @@ const up = async () => {
 const shot = async (name) => {
   const f = path.join(dir, name)
   await cdp(async (send) => {
-    await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); await send('Page.bringToFront'); await wait(500)
+    await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront'); await wait(500)
     const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
     fs.writeFileSync(f, Buffer.from(s.result.data, 'base64'))
   })

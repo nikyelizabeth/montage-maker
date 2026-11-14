@@ -1,3 +1,4 @@
+// check: oneoff owner=c11-record retire-after=never
 // DAW-C11 in-app check: Record and Stop in the Mixer turn the take into a clip on an audio track (one undo step), at the playhead.
 // The input is the manual null clock with a test signal (audio:debugNull). Run after `npm run build`:  node planning/app/checks/c11-record.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

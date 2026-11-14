@@ -1,3 +1,4 @@
+// check: oneoff owner=p4-drive retire-after=never
 // P4 in-app checks: several real instances of the built app with the lock enabled (MM_ENABLE_LOCK=1) on throwaway
 // folders under %TEMP%\mm-p4. Run: node planning/app/checks/p4-drive.mjs   (after npm run build)
 // Never touches stable data or the user's dev data.

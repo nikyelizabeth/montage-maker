@@ -19,8 +19,8 @@
       }
     },
     "inserts": {
-      "count": 18,
-      "note": "Today INSERT_TYPES only; 3589 extra devices feature-flagged elsewhere"
+      "count": 43,
+      "note": "INSERT_TYPES only; preset version 2 presets (parametricEq factory.peq*, chorus/flanger, saturation/utility, and the dynamics, delay and reverb presets with appended parameters) are kept out of the strip menu until their editors land (3589h, 3589i)"
     },
     "kits": {
       "count": 2,
@@ -248,6 +248,131 @@
       "id": "factory.plate",
       "kind": "insert",
       "path": "assets/music/presets/inserts/factory.plate.json"
+    },
+    {
+      "id": "factory.peqvocal",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.peqvocal.json"
+    },
+    {
+      "id": "factory.peqkick",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.peqkick.json"
+    },
+    {
+      "id": "factory.peqbass",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.peqbass.json"
+    },
+    {
+      "id": "factory.peqair",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.peqair.json"
+    },
+    {
+      "id": "factory.peqlowcut80",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.peqlowcut80.json"
+    },
+    {
+      "id": "factory.peqtelephone",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.peqtelephone.json"
+    },
+    {
+      "id": "factory.vocalleveler",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.vocalleveler.json"
+    },
+    {
+      "id": "factory.drumbusglue",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.drumbusglue.json"
+    },
+    {
+      "id": "factory.basseven",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.basseven.json"
+    },
+    {
+      "id": "factory.drumgate",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.drumgate.json"
+    },
+    {
+      "id": "factory.mastertp",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.mastertp.json"
+    },
+    {
+      "id": "factory.streamtp",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.streamtp.json"
+    },
+    {
+      "id": "factory.dlyslap16",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.dlyslap16.json"
+    },
+    {
+      "id": "factory.dlyquarter",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.dlyquarter.json"
+    },
+    {
+      "id": "factory.dlypingpong8d",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.dlypingpong8d.json"
+    },
+    {
+      "id": "factory.rvbroom",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.rvbroom.json"
+    },
+    {
+      "id": "factory.rvbplate",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.rvbplate.json"
+    },
+    {
+      "id": "factory.rvbhall",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.rvbhall.json"
+    },
+    {
+      "id": "factory.vocalchorus",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.vocalchorus.json"
+    },
+    {
+      "id": "factory.jetflanger",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.jetflanger.json"
+    },
+    {
+      "id": "factory.satwarmth",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.satwarmth.json"
+    },
+    {
+      "id": "factory.sattapeglue",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.sattapeglue.json"
+    },
+    {
+      "id": "factory.satguitar",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.satguitar.json"
+    },
+    {
+      "id": "factory.utilmonocheck",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.utilmonocheck.json"
+    },
+    {
+      "id": "factory.utilwide150",
+      "kind": "insert",
+      "path": "assets/music/presets/inserts/factory.utilwide150.json"
     },
     {
       "id": "factory.kit.808",

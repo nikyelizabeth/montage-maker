@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-guided-click-picker retire-after=never
 // Clicks the "Tester" tile of the profile picker that covers the window (test instance only). Usage: node ai-guided-click-picker.mjs [port]
 const port = process.argv[2] ?? '9333'
 const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json()

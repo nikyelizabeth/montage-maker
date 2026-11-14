@@ -602,10 +602,10 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
       }
     }))
 
-  const startImport = async (paths: string[], how: 'reference' | 'copy', rec: boolean, dupes: 'skip' | 'keep'): Promise<void> => {
+  const startImport = async (paths: string[], how: 'reference' | 'copy', rec: boolean, dupes: 'skip' | 'keep', removeOriginal: 'off' | 'trash' | 'delete' = 'off'): Promise<void> => {
     if (!paths.length) return
     try {
-      await window.api.library.import(paths, how, folderId, rec, dupes)
+      await window.api.library.import(paths, how, folderId, rec, dupes, removeOriginal)
     } catch (err) {
       onNotice(errText(err))
     }
@@ -1218,10 +1218,10 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
             folder={folderName}
             protectedTarget={intoProtected}
             lib={lib}
-            onChoose={(how, dupes) => {
+            onChoose={(how, dupes, removeOriginal) => {
               const { paths, recursive: rec } = importAsk
               setImportAsk(null)
-              void startImport(paths, how, rec, dupes)
+              void startImport(paths, how, rec, dupes, removeOriginal)
             }}
             onCancel={() => setImportAsk(null)}
           />
@@ -2499,10 +2499,14 @@ function ImportDialog({
   folder: string | null
   protectedTarget: boolean
   lib: LibrarySnapshot
-  onChoose: (how: 'reference' | 'copy', dupes: 'skip' | 'keep') => void
+  onChoose: (how: 'reference' | 'copy', dupes: 'skip' | 'keep', removeOriginal: 'off' | 'trash' | 'delete') => void
   onCancel: () => void
 }): React.JSX.Element {
   const [dupes, setDupes] = useState<'skip' | 'keep'>('skip')
+  const [removeOn, setRemoveOn] = useState(false)
+  const [removeHow, setRemoveHow] = useState<'trash' | 'delete'>('trash')
+  const removal = removeOn ? removeHow : 'off'
+  const choose = (how: 'reference' | 'copy'): void => onChoose(how, dupes, how === 'copy' ? removal : 'off')
   return (
     <Dialog
       title={`Import ${count.toLocaleString()} ${count === 1 ? 'item' : 'items'} ${folder ? `into “${folder}”` : 'into the Library'}`}
@@ -2519,7 +2523,7 @@ function ImportDialog({
           <>
             <p>This is a protected folder: the files are copied into the Library and the copies are encrypted.</p>
             <div className="choice-grid">
-              <button className="choice" title="Start importing: encrypted copies are written inside the Library; the originals are not changed" onClick={() => onChoose('copy', dupes)}>
+              <button className="choice" title="Start importing: encrypted copies are written inside the Library; the originals are not changed" onClick={() => choose('copy')}>
                 <strong>Copy and encrypt</strong>
                 <span className="muted small">
                   Each encrypted copy is checked against its original before it's listed. Needs about as much free space as the files
@@ -2528,7 +2532,9 @@ function ImportDialog({
               </button>
             </div>
             <p className="warn small">
-              The originals stay where they are, unencrypted. They are never changed, moved or deleted by the app; remove them yourself if you no longer want unencrypted copies.
+              {removeOn
+                ? 'Each original is removed only after its encrypted copy is verified (see Originals below).'
+                : 'The originals stay where they are, unencrypted. Unless you choose to remove them below, they are never changed, moved or deleted by the app; remove them yourself if you no longer want unencrypted copies.'}
             </p>
           </>
         ) : (
@@ -2536,11 +2542,11 @@ function ImportDialog({
         )}
         {!protectedTarget && (
           <div className="choice-grid">
-            <button className="choice" title="Start importing without copying: the Library records where each file is" onClick={() => onChoose('reference', dupes)}>
+            <button className="choice" title="Start importing without copying: the Library records where each file is" onClick={() => choose('reference')}>
               <strong>Leave them where they are</strong>
               <span className="muted small">The Library remembers where the files are. Uses no extra space. If the files are moved or deleted, they show as missing (Relink finds them).</span>
             </button>
-            <button className="choice" title="Start importing: each file is copied into the Library folder and checked; the originals are not changed" onClick={() => onChoose('copy', dupes)}>
+            <button className="choice" title="Start importing: each file is copied into the Library folder and checked; the originals are not changed" onClick={() => choose('copy')}>
               <strong>Copy them into the Library</strong>
               <span className="muted small">
                 Copies go into {lib.root} and are checked against the originals before they're listed. Needs about as much free space as the files
@@ -2573,7 +2579,29 @@ function ImportDialog({
           </label>
           <span className="muted small">Only files the same size as something already there are read to compare.</span>
         </fieldset>
-        {!protectedTarget && <p className="muted small">Originals are only read: never changed, moved or deleted. Unencrypted folders store files unencrypted.</p>}
+        <fieldset className="lib-dupes">
+          <legend>Originals (only when the files are copied)</legend>
+          <label className="check small">
+            <input type="checkbox" checked={removeOn} onChange={(e) => setRemoveOn(e.target.checked)} />
+            Import and remove the original after its copy is verified
+          </label>
+          {removeOn && (
+            <>
+              <label className="check small">
+                <input type="radio" name="lib-remove" checked={removeHow === 'trash'} onChange={() => setRemoveHow('trash')} />
+                Move it to the Recycle Bin
+              </label>
+              <label className="check small">
+                <input type="radio" name="lib-remove" checked={removeHow === 'delete'} onChange={() => setRemoveHow('delete')} />
+                Delete it
+              </label>
+              <p className="warn small">
+                This is a normal delete: the original may remain recoverable, especially on SSDs. Turn on BitLocker / device encryption to protect free space. An original is only removed after its copy is checked byte for byte; if the check fails it stays.
+              </p>
+            </>
+          )}
+        </fieldset>
+        {!protectedTarget && !removeOn && <p className="muted small">Originals are only read: never changed, moved or deleted. Unencrypted folders store files unencrypted.</p>}
       </>
     </Dialog>
   )

@@ -1,3 +1,4 @@
+// check: oneoff owner=k10-dbg retire-after=never
 import { startFresh, wait } from './lib/fresh.mjs'
 let app
 try {

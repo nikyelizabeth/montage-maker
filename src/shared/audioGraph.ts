@@ -45,6 +45,25 @@ export interface ClipSource {
 const AUDIO_SOURCE_KEYS = ['handle', 'offset', 'loopFrames', 'gain', 'fadeIn', 'fadeOut', 'fadeInShape', 'fadeOutShape', 'env'] as const
 const MAX_ENV = 64
 export interface GraphClip { id?: string; start: number; length: number; source: ClipSource }
+/**
+ * 3589a: one built-in insert position of a chain (the `setInsert` fields). `kind` = native type id (audioInserts.ts
+ * INSERT_TYPE_ID, 0 = empty position); `params` in the native order (missing ones keep the type's defaults).
+ */
+/** `ir` (protocol 28): a convolution reverb's user impulse response as loaded clip handles (see graphIrProblem). */
+export interface GraphIr { clip: number; clip2?: number; channels: 1 | 2 | 4 }
+export interface GraphInsert { kind: number; bypass: boolean; mix: number; params: number[]; ir?: GraphIr }
+/** Mirrors native mmdsp::kMaxInserts, kParams, kTypeCount - 1 and kHeavyBuffers (delay/reverb buffers per engine). */
+export const MAX_GRAPH_INSERTS = 6
+export const MAX_GRAPH_INSERT_PARAMS = 32
+export const MAX_INSERT_KIND = 14
+/** Wire ids reserved for types that do not exist yet (G4 format note): refused. None at the moment. */
+export const RESERVED_INSERT_KINDS: readonly number[] = []
+/** Kinds and parameter counts a protocol 22 service knows; more needs protocol 23 (BUILTIN_FX_V2_PROTOCOL). */
+export const V1_MAX_INSERT_KIND = 8
+export const V1_MAX_INSERT_PARAMS = 16
+export const MAX_HEAVY_INSERTS = 8
+/** Native type ids that need a delay/reverb buffer (delay 7, reverb 8, chorus 12, flanger 13). */
+export const HEAVY_INSERT_KINDS: readonly number[] = [7, 8, 12, 13]
 /** DAW-CARRY-2b: a send tap; `to` is a later track of the graph, `level` linear. */
 export interface GraphSend { to: string; level: number; post?: boolean }
 export interface GraphTrack {
@@ -62,6 +81,11 @@ export interface GraphTrack {
   invert?: boolean
   folderGain?: number
   sends?: GraphSend[]
+  /**
+   * 3589a: the track's built-in chain (index = position). Every graph is authoritative for every chain: a track without
+   * `inserts` plays with an empty chain. Written only when non-empty, so graphs without inserts stay byte-equal.
+   */
+  inserts?: GraphInsert[]
 }
 const MAX_SENDS_PER_TRACK = 16
 /** MX-4: project pan law in dB for mono sources (default and pre-MX-4 behaviour: -3, constant power). */
@@ -70,7 +94,20 @@ export const DEFAULT_PAN_LAW_DB = -3
 /** MU-7b metronome clicks: [timeline sample, level] with level 0 accent, 1 beat, 2 subdivision; sorted by sample (planClicks output). */
 export type GraphClick = [number, number]
 export const MAX_GRAPH_CLICKS = 100_000
-export interface GraphDescription { master?: number; panLaw?: number; clicks?: GraphClick[]; clickGain?: number; tracks: GraphTrack[] }
+/**
+ * Tempo map for tempo-synced inserts (delay, chorus, flanger): [timeline sample, BPM]; the BPM holds from that sample on
+ * (the first segment also covers earlier samples). Samples whole and strictly increasing, BPM 20..999, 1..4096 segments
+ * (native mmdsp::kMinBpm/kMaxBpm/kMaxTempoSegs). Absent = no map: synced inserts use their manual time / rate.
+ */
+export type GraphTempoSeg = [number, number]
+export const MIN_GRAPH_BPM = 20
+export const MAX_GRAPH_BPM = 999
+export const MAX_GRAPH_TEMPO_SEGS = 4096
+/** Index of the tempo `sync` parameter (0 off, 1 on) per insert kind that can follow the tempo: delay 7, chorus 12, flanger 13. */
+export const TEMPO_SYNC_PARAM: Readonly<Record<number, number>> = { 7: 4, 12: 5, 13: 5 }
+/** True when a chain position follows the tempo map (a synced delay / chorus / flanger, bypassed or not). */
+export const insertUsesTempo = (x: GraphInsert): boolean => TEMPO_SYNC_PARAM[x.kind] !== undefined && x.params[TEMPO_SYNC_PARAM[x.kind]] === 1
+export interface GraphDescription { master?: number; panLaw?: number; clicks?: GraphClick[]; clickGain?: number; tracks: GraphTrack[]; masterInserts?: GraphInsert[]; tempo?: GraphTempoSeg[] }
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
@@ -95,6 +132,17 @@ function validateClicks(cl: unknown): string | null {
   return null
 }
 
+/** Tempo map (same rules as native parseGraph / Controller::setGraph). Returns an error string or null. */
+function validateTempo(tm: unknown): string | null {
+  if (!Array.isArray(tm) || tm.length < 1 || tm.length > MAX_GRAPH_TEMPO_SEGS) return 'bad or too many tempo segments'
+  let prev = -Infinity
+  for (const s of tm) {
+    if (!Array.isArray(s) || s.length !== 2 || !isInt(s[0], -MAX_COUNT_IN_SAMPLES, Number.MAX_SAFE_INTEGER) || !inRange(s[1], MIN_GRAPH_BPM, MAX_GRAPH_BPM) || s[0] <= prev) return 'bad tempo segment'
+    prev = s[0]
+  }
+  return null
+}
+
 /** Send taps on one track. Returns an error string or null. */
 function validateSends(sends: unknown): string | null {
   if (!Array.isArray(sends) || sends.length > MAX_SENDS_PER_TRACK) return 'bad or too many sends'
@@ -102,6 +150,34 @@ function validateSends(sends: unknown): string | null {
     if (!isPlain(sd) || !onlyKeys(sd, ['to', 'level', 'post']) || !isValidId(sd['to'])) return 'bad send'
     if (!inRange(sd['level'], 0, MAX_GAIN)) return 'send level out of range'
     if (sd['post'] !== undefined && typeof sd['post'] !== 'boolean') return 'bad send post flag'
+  }
+  return null
+}
+
+/**
+ * The `ir` field of a convolution reverb position (protocol 28, native parseInsertFields): loaded clip handles of the user
+ * impulse response and its layout; `clip2` (R->L, R->R) only and always for 4-channel true stereo. Error or null.
+ */
+export function graphIrProblem(ir: unknown, kind: number): string | null {
+  if (kind !== CONV_REVERB_GRAPH_KIND || !isPlain(ir) || !onlyKeys(ir, ['clip', 'clip2', 'channels'])) return 'bad impulse response'
+  if (!isInt(ir['clip'], 1, 0xffffffff) || !isInt(ir['channels'], 1, 4) || ir['channels'] === 3) return 'bad impulse response'
+  if ((ir['clip2'] !== undefined) !== (ir['channels'] === 4) || (ir['clip2'] !== undefined && !isInt(ir['clip2'], 1, 0xffffffff))) return 'bad impulse response'
+  return null
+}
+const CONV_REVERB_GRAPH_KIND = 14
+
+/** A built-in chain (same rules as native parseChain / setInsert). Adds its delay/reverb positions to `heavy`. Error or null. */
+function validateChain(list: unknown, heavy: { n: number }): string | null {
+  if (!Array.isArray(list) || list.length > MAX_GRAPH_INSERTS) return 'bad or too many inserts'
+  for (const x of list as unknown[]) {
+    if (!isPlain(x) || !onlyKeys(x, ['kind', 'bypass', 'mix', 'params', 'ir'])) return 'bad insert'
+    if (!isInt(x['kind'], 0, MAX_INSERT_KIND) || RESERVED_INSERT_KINDS.includes(x['kind'] as number)) return 'unknown processor type'
+    if (typeof x['bypass'] !== 'boolean') return 'bad bypass flag'
+    if (!inRange(x['mix'], 0, 1)) return 'dry/wet out of range'
+    const p = x['params']
+    if (!Array.isArray(p) || p.length > MAX_GRAPH_INSERT_PARAMS || !p.every((v) => inRange(v, -1e6, 1e6))) return 'parameter out of range'
+    if (x['ir'] !== undefined && graphIrProblem(x['ir'], x['kind'] as number)) return 'bad impulse response'
+    if (HEAVY_INSERT_KINDS.includes(x['kind'] as number)) heavy.n++
   }
   return null
 }
@@ -143,8 +219,12 @@ function validateClip(c: unknown): string | null {
 }
 
 /** One track (fields + clips). Mutates `seen` / `total`. Returns an error string or null. */
-function validateTrack(t: unknown, seen: Set<string>, total: { n: number }): string | null {
-  if (!isPlain(t) || !onlyKeys(t, ['id', 'gain', 'pan', 'trim', 'mute', 'solo', 'clips', 'outputTo', 'noOutput', 'invert', 'folderGain', 'sends'])) return 'bad track'
+function validateTrack(t: unknown, seen: Set<string>, total: { n: number }, heavy: { n: number }): string | null {
+  if (!isPlain(t) || !onlyKeys(t, ['id', 'gain', 'pan', 'trim', 'mute', 'solo', 'clips', 'outputTo', 'noOutput', 'invert', 'folderGain', 'sends', 'inserts'])) return 'bad track'
+  if (t['inserts'] !== undefined) {
+    const ie = validateChain(t['inserts'], heavy)
+    if (ie) return ie
+  }
   if (!isValidId(t['id'])) return 'bad track id'
   if (seen.has(t['id'])) return 'duplicate track id'
   seen.add(t['id'])
@@ -174,7 +254,16 @@ function validateTrack(t: unknown, seen: Set<string>, total: { n: number }): str
 
 /** Validates a graph description (untrusted input). Returns it unchanged on success. */
 export function validateGraphDescription(v: unknown): Checked<GraphDescription> {
-  if (!isPlain(v) || !onlyKeys(v, ['master', 'panLaw', 'tracks', 'clicks', 'clickGain'])) return bad('bad graph')
+  if (!isPlain(v) || !onlyKeys(v, ['master', 'panLaw', 'tracks', 'clicks', 'clickGain', 'masterInserts', 'tempo'])) return bad('bad graph')
+  if (v['tempo'] !== undefined) {
+    const te = validateTempo(v['tempo'])
+    if (te) return bad(te)
+  }
+  const heavy = { n: 0 }
+  if (v['masterInserts'] !== undefined) {
+    const me = validateChain(v['masterInserts'], heavy)
+    if (me) return bad(me)
+  }
   if (v['clickGain'] !== undefined && !inRange(v['clickGain'], 0, 1)) return bad('click gain out of range')
   if (v['clicks'] !== undefined) {
     const ce = validateClicks(v['clicks'])
@@ -187,22 +276,55 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
   const seen = new Set<string>()
   const total = { n: 0 }
   for (const t of tracks) {
-    const te = validateTrack(t, seen, total)
+    const te = validateTrack(t, seen, total, heavy)
     if (te) return bad(te)
   }
+  if (heavy.n > MAX_HEAVY_INSERTS) return bad(`more than ${MAX_HEAVY_INSERTS} delay or reverb inserts`)
   return { ok: true, value: v as unknown as GraphDescription }
 }
 
 // ---- building from a project's music section ----
+
+/**
+ * Map clip fade lengths + optional shapes onto graph `ClipSource` fade fields.
+ * Absent / unknown shape → `linear` (engine default). Used by the music→graph
+ * adapter and by Labs crossfade round-trip tests; keep call sites in sync when
+ * `sectionToGraph` copies fades.
+ */
+export function clipSourceFadeFields(clip: {
+  fadeIn: number
+  fadeOut: number
+  length: number
+  fadeInShape?: unknown
+  fadeOutShape?: unknown
+}): Pick<ClipSource, 'fadeIn' | 'fadeOut' | 'fadeInShape' | 'fadeOutShape'> {
+  const shape = (v: unknown): FadeShape => (v === 'equalPower' ? 'equalPower' : 'linear')
+  const len = Math.max(0, Math.floor(clip.length))
+  return {
+    fadeIn: Math.min(Math.max(0, Math.floor(clip.fadeIn)), len),
+    fadeOut: Math.min(Math.max(0, Math.floor(clip.fadeOut)), len),
+    fadeInShape: shape(clip.fadeInShape),
+    fadeOutShape: shape(clip.fadeOutShape)
+  }
+}
 
 export interface MusicClipInput { id: string; startSample: number; lengthSamples: number; source: ClipSource }
 export interface MusicTrackInput {
   id: string; gain?: number; pan?: number; trim?: number; mute?: boolean; solo?: boolean; clips: MusicClipInput[]
   /** Routing (DAW-CARRY-2b), passed through unchanged; absent fields keep the graph byte-equal to an unrouted one. */
   outputTo?: string; noOutput?: boolean; invert?: boolean; folderGain?: number; sends?: GraphSend[]
+  /** 3589a: built-in chain; written only when non-empty. */
+  inserts?: GraphInsert[]
 }
 /** What the music section of a project provides (DAW-B5 maps its model to this). Sample positions are at `sampleRate`. */
-export interface MusicSectionInput { sampleRate: number; masterGain?: number; panLawDb?: number; clicks?: GraphClick[]; clickGain?: number; tracks: MusicTrackInput[] }
+export interface MusicSectionInput {
+  sampleRate: number; masterGain?: number; panLawDb?: number; clicks?: GraphClick[]; clickGain?: number; tracks: MusicTrackInput[]; masterInserts?: GraphInsert[]
+  /** The project tempo map in timeline samples (music/graphTempo.ts). Written only when a chain has a synced insert, so every
+   *  other graph stays byte-equal and keeps working with a protocol 23 service. */
+  tempo?: GraphTempoSeg[]
+}
+
+const copyChain = (c: readonly GraphInsert[]): GraphInsert[] => c.map((x) => ({ kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params.slice(), ...(x.ir ? { ir: { ...x.ir } } : {}) }))
 
 const r6 = (n: number): number => Math.round(n * 1e6) / 1e6
 
@@ -224,6 +346,7 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
     ...(t.invert ? { invert: true } : {}),
     ...(t.folderGain !== undefined ? { folderGain: r6(t.folderGain) } : {}),
     ...(t.sends && t.sends.length > 0 ? { sends: t.sends.map((x) => ({ to: x.to, level: r6(x.level), post: x.post === true })) } : {}),
+    ...(t.inserts && t.inserts.length > 0 ? { inserts: copyChain(t.inserts) } : {}),
     clips: [...t.clips]
       .sort((a, b) => a.startSample - b.startSample || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .map((c) => ({
@@ -250,7 +373,37 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
   // The default law (-3 dB) is left out, so every graph of an untouched project stays byte-equal to before MX-4.
   const law = section.panLawDb !== undefined && section.panLawDb !== DEFAULT_PAN_LAW_DB ? { panLaw: section.panLawDb } : {}
   const click = section.clicks && section.clicks.length > 0 ? { clicks: section.clicks, ...(section.clickGain !== undefined ? { clickGain: r6(section.clickGain) } : {}) } : {}
-  return validateGraphDescription({ master: r6(section.masterGain ?? 1), ...law, ...click, tracks })
+  const masterChain = section.masterInserts && section.masterInserts.length > 0 ? { masterInserts: copyChain(section.masterInserts) } : {}
+  const synced = [section.masterInserts ?? [], ...tracks.map((t) => t.inserts ?? [])].some((c) => c.some(insertUsesTempo))
+  const tempo = synced && section.tempo && section.tempo.length > 0 ? { tempo: section.tempo.map((s): GraphTempoSeg => [s[0], s[1]]) } : {}
+  return validateGraphDescription({ master: r6(section.masterGain ?? 1), ...law, ...click, ...masterChain, ...tempo, tracks })
+}
+
+/** One chain position to send with `setInsert` (`track` = graph track id or "@master"; `insert` null = empty position). */
+export interface InsertPositionChange { track: string; pos: number; insert: GraphInsert | null }
+
+/**
+ * 3589a: when `next` differs from `prev` ONLY in built-in chains (same tracks in the same order, every other field equal),
+ * the positions to update with `setInsert` (no graph swap, no crossfade); otherwise null (send the whole graph).
+ * An empty list means the graphs are equal. Positions compare by value; a chain that got shorter empties its tail.
+ */
+export function insertOnlyChanges(prev: GraphDescription, next: GraphDescription): InsertPositionChange[] | null {
+  const strip = (g: GraphDescription): string => {
+    const { masterInserts: _m, tracks, ...rest } = g
+    return JSON.stringify({ ...rest, tracks: tracks.map(({ inserts: _i, ...t }) => t) })
+  }
+  if (strip(prev) !== strip(next)) return null
+  const out: InsertPositionChange[] = []
+  const diff = (track: string, a: readonly GraphInsert[] = [], b: readonly GraphInsert[] = []): void => {
+    for (let pos = 0; pos < Math.max(a.length, b.length); pos++) {
+      const x = a[pos] && a[pos].kind !== 0 ? a[pos] : null
+      const y = b[pos] && b[pos].kind !== 0 ? b[pos] : null
+      if (JSON.stringify(x) !== JSON.stringify(y)) out.push({ track, pos, insert: y ? { kind: y.kind, bypass: y.bypass, mix: y.mix, params: y.params.slice(), ...(y.ir ? { ir: { ...y.ir } } : {}) } : null })
+    }
+  }
+  diff('@master', prev.masterInserts, next.masterInserts)
+  next.tracks.forEach((t, i) => diff(t.id, prev.tracks[i].inserts, t.inserts))
+  return out
 }
 
 /** Deterministic JSON text of a description: fixed key order, no whitespace. */
@@ -268,11 +421,18 @@ export function serializeGraph(g: GraphDescription): string {
     ...(t.noOutput !== undefined ? { noOutput: t.noOutput } : {}),
     ...(t.invert !== undefined ? { invert: t.invert } : {}),
     ...(t.folderGain !== undefined ? { folderGain: t.folderGain } : {}),
-    ...(t.sends !== undefined ? { sends: t.sends.map((x) => ({ to: x.to, level: x.level, post: x.post })) } : {})
+    ...(t.sends !== undefined ? { sends: t.sends.map((x) => ({ to: x.to, level: x.level, post: x.post })) } : {}),
+    ...(t.inserts !== undefined && t.inserts.length > 0 ? { inserts: t.inserts.map(ins) } : {})
+  })
+  const ins = (x: GraphInsert): Record<string, unknown> => ({
+    kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params,
+    ...(x.ir ? { ir: { clip: x.ir.clip, ...(x.ir.clip2 !== undefined ? { clip2: x.ir.clip2 } : {}), channels: x.ir.channels } } : {})
   })
   return JSON.stringify({
     master: g.master, ...(g.panLaw !== undefined ? { panLaw: g.panLaw } : {}),
     ...(g.clicks !== undefined && g.clicks.length > 0 ? { clicks: g.clicks, ...(g.clickGain !== undefined ? { clickGain: g.clickGain } : {}) } : {}),
+    ...(g.masterInserts !== undefined && g.masterInserts.length > 0 ? { masterInserts: g.masterInserts.map(ins) } : {}),
+    ...(g.tempo !== undefined && g.tempo.length > 0 ? { tempo: g.tempo } : {}),
     tracks: g.tracks.map(track)
   })
 }

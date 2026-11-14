@@ -1,3 +1,4 @@
+// check: oneoff owner=b9b-run retire-after=never
 // DAW-B9b in-app check: arrangement (track headers, ruler, clips), click-to-locate, Shift-drag loop, snapped move and trim,
 // undo, delete. Run after `npm run build`:  node planning/app/checks/b9b-run.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

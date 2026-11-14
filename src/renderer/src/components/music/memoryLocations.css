@@ -1,0 +1,7 @@
+/* Memory locations dialog (PARITY-DAW-mix-pro): token gaps between filter, list, action row and Name field. */
+.mem-loc { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.mem-loc-list { display: flex; flex-direction: column; gap: var(--space-1); max-height: 200px; overflow-y: auto; padding: var(--space-1); border: var(--border-thin) solid var(--border); border-radius: var(--radius-md); background: var(--panel-2); }
+.mem-loc-row { width: 100%; }
+.mem-loc-empty { margin: 0; padding: var(--space-2); }
+.mem-loc-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.mem-loc > p[role='status'] { margin: 0; }

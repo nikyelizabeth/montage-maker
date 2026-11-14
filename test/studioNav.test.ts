@@ -121,14 +121,34 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
   const MUSIC_TRANSPORT_TRACK = ['music.toStart', 'music.record', 'music.loopIn', 'music.loopOut', 'music.muteTrack', 'music.soloTrack', 'music.armTrack', 'music.addGroupTrack', 'music.addReturnTrack',
     // DAW-E3a2: hosted effect inserts work (service slots + strip dialog).
     'music.insertPlugin',
+    // MX-5c: the strip's effects dialog (built-in inserts + sends) works; chips, send bars and Ctrl K open it.
+    'music.editEffects',
+    // R12b-master-ui: Mastering panel (chain / gain / reference A/B match) under Mixer › Tools.
+    'music.masteringPanel', 'music.editMasterEffects', 'music.masteringReferenceAB', 'music.masteringLoudnessMatch',
+    // UI-builtin-fx-editors: the effect editor commands act on the open (else first) built-in effect.
+    'music.fxOpenEditor', 'music.fxBypass', 'music.fxSavePreset', 'music.fxCompareAB',
     // DAW-E4a2: plugin slot settings (save refresh, relink, presets, apply/discard) work in the Plugins dialog.
     'music.pluginRelink', 'music.pluginSavePreset', 'music.pluginLoadPreset', 'music.pluginApplySaved', 'music.pluginDiscardOld',
     // DAW-E5a: plugin editor windows (show / dock / close) work through the host.
     'music.pluginEditorShow', 'music.pluginEditorDock', 'music.pluginEditorClose',
     // DAW-E7d: per-strip automation mode (mixer strip + track header buttons, recording works).
-    'music.automationMode']
+    'music.automationMode',
+    // PARITY-DAW-mix-pro: memory locations panel + add-at-playhead.
+    'music.memoryLocations', 'music.addMemoryLocation',
+    // FIX-DAW-E8b: Controller mapping dialog (DAW-E8b learn/unbind works; the Mixer registers it).
+    'music.controllerMapping',
+    // MX-2i cp3b: monitoring (speakers dim/mono/mute, talkback) works through the Monitoring panel and main's monitor control.
+    'music.monitorDim', 'music.monitorMono', 'music.monitorMute', 'music.talkback',
+    // MX2j: solo mode (in place / AFL / PFL) drives the live graph and the engine solo taps.
+    'music.soloMode',
+    // PARITY-DAW-track-punch: New track + punch marks (Transport / empty arrangement).
+    'music.addAudioTrack', 'music.addInstrumentTrack', 'music.removeTrack', 'music.punchIn', 'music.punchOut', 'music.punchToggle',
+    // PARITY-DAW-edit-mix: named views + Ctrl+= Editor ↔ Mix toggle.
+    'music.viewArrange', 'music.viewMix', 'music.viewEdit', 'music.toggleEditMix',
+    // PARITY-DAW-edit-modes: Grid / Slip / Shuffle / Spot + Spot dialog.
+    'music.editModeGrid', 'music.editModeSlip', 'music.editModeShuffle', 'music.editModeSpot', 'music.spotClip']
   // DAW-CARRY-3b1: clip edits (Arrangement keys split/duplicate; Command Search entries that run the edit or focus its Inspector field).
-  const CLIP_EDITS = ['music.splitClip', 'music.duplicateClip', 'music.clipSlip', 'music.clipGain', 'music.clipFades', 'music.clipEnvelopeClear', 'music.panLaw', 'music.showKeyboard', 'music.toggleComputerKeys',
+  const CLIP_EDITS = ['music.splitClip', 'music.duplicateClip', 'music.clipSlip', 'music.clipGain', 'music.clipFades', 'music.clipStretch', 'music.clipTune', 'music.clipEnvelopeClear', 'music.panLaw', 'music.showKeyboard', 'music.toggleComputerKeys',
     // FIX-UX-DAW-D16b-review: Freeze / Bounce (DAW-D9) and Cancel real-time bounce (DAW-D16b), all working features.
     'music.freezeTrack', 'music.bounceTrack', 'music.cancelBounce']
   // Only DAW commands that work are registered: device setup (DAW-B6), Add audio (DAW-B7d3d) and Mix as WAV (DAW-B8); any other must not exist yet.

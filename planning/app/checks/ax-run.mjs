@@ -1,3 +1,4 @@
+// check: oneoff owner=ax-run retire-after=never
 // AX: transparent PNG / WebP in a panel: Preview vs export, over the project colour, a per-panel colour and an overlapped panel.
 // Run: node planning/app/checks/ax-run.mjs   (after npm run build)
 import { mkdirSync, writeFileSync } from 'node:fs'

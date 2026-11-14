@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.basseven",
+  "name": "Bass even",
+  "type": "compressor",
+  "mix": 1,
+  "params": [-20, 4, 20, 120, 6, 2, 0, 0, 1]
+}

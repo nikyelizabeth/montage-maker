@@ -21,8 +21,8 @@ export function onRoundTripChanged(cb: () => void): () => void {
 }
 
 /** DAW-ASIO2c §5: "Measure round trip…" (main refuses it during a take; the reply carries the stored measurement). */
-export async function measureRoundTrip(): Promise<unknown> {
-  const r = await window.api.audio.measureRoundTrip()
+export async function measureRoundTrip(inputChannel = 1): Promise<unknown> {
+  const r = await window.api.audio.measureRoundTrip(inputChannel)
   for (const cb of [...roundTripListeners]) cb()
   return r
 }

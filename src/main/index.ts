@@ -1,3 +1,4 @@
+import './helperMode' // must stay first: headless helper starts (--mm-helper=...) never run the rest of main
 import {
   arm,
   backgroundState,
@@ -15,11 +16,13 @@ import {
   restoreApp,
   setPrivacyMode
 } from './background'
-import { crashDumpsAllowed, diagLog, logProcessGone, startDiagnostics } from './crashSetup'
+import { crashDumpsAllowed, createProtectedDumpGuard, diagLog, logProcessGone, scrubAfterProtectedRun, startDiagnostics } from './crashSetup'
 import { beginRun, endRunCleanly } from './crashNotice'
+import { installAppPermissionPolicy } from './sessionPermissions'
 import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
 import { changePrivacy, listedNow, securityRefusal, type PrivacyKey } from '../shared/privacy'
 import { resolveLocale, SOURCE_LOCALE } from '../shared/i18n'
+import { secretArg, secretArgOrNull, wipingSecrets } from '../shared/secretBytes'
 import { defaultBackground, normalizeBackground, type BackgroundSettings } from '../shared/background'
 import {
   app,
@@ -45,6 +48,7 @@ import { registerReplicaRelay } from './replicaRelay'
 import { installAppMenu } from './appMenu'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
 import { cancelLoudness, playerLoudness, enqueueInPlayerWindow,initPlayerWindow, openPlayerWindow, resetPlayerWindow, syncPlayerQueue, playerActionDone, playerAudioTrack, playerSubtitle, playerTracks, probeForPlayer, requestPlayerAction, takePlayerQueue } from './playerWindow'
+import { initPictureOutputWindow, stopPictureOutput } from './pictureOutputWindow'
 import { unbindStore } from './passwords'
 import { auditList, configureAudit, forgetAudit, recordAudit } from './opsAudit'
 import { createApprovals, type ApprovalBinding } from './opsApproval'
@@ -56,6 +60,7 @@ import { chromeOptions, parseChromeMode, type WindowInfo, type WindowState } fro
 import { broadcast, closeOtherWindows, closeSplashWindow, closeViews, createAppWindow, createSplashWindow, guardedHandle, integratedChrome, registry, setDecoyGate, onSessionEnd, onViewsClosed, onWindowGone } from './ipcGuard'
 import { appendFileSync, existsSync, readdirSync } from 'node:fs'
 import { testWindowPlacement } from './windows'
+import { stubDialogsForTests, type DialogLike } from './testDialogs'
 import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry, type FeedbackInput } from './diagnosticsBundle'
 import { readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import type { SystemStats } from '../shared/statusStrip'
@@ -65,7 +70,8 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, invokeInstallPrevious, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, testBundleSavePath, testCrashTarget, testDeviceScale, testHooksOn, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { desktopState, moveToDesktop } from './testDesktop'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
 import { flushMeta, forgetMeta, getMetaHash, setMetaHash } from './metaCache'
@@ -138,6 +144,8 @@ import { chooserTiles } from '../shared/loginChooser'
 import { tryAcquire, isAlive } from './ipcLock'
 import { acquireHeavyToken, acquireUpdaterOwner, createRunRegistry, othersRunningJobs, othersUnsaved, runChannel } from './runRegistry'
 import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup } from './library/backup'
+import { scanCloudSyncLocations } from './library/cloudSyncCheck'
+import { clearProtectedClipboard, setProtectedClipboardPrefs, writeProtectedClipboard } from './protectedClipboard'
 import type { BackupCheck, CopyProgress } from '../shared/library'
 import { measureMix } from './mix'
 import { effectiveArrangement } from '../shared/montage/effects'
@@ -161,9 +169,13 @@ import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
 import { createLiveLoopFinder } from './library/loopFindLive'
 import { registerMidiFileIpc } from './midiFileIpc'
+import { registerTrackTransferIpc } from './trackTransfer'
+import { registerTrackPresetIpc } from './trackPresetStore'
 import { registerInterchangeIpc } from './interchange/ipc'
 import { checkShellPath } from './shellOpen'
-import { cancelRenders, midiCaptureSources, pluginEditorRelay, registerAudioPlaybackIpc, resetPlayback, setPluginEditorHooks } from './audioPlaybackIpc'
+import { cancelRenders, midiCaptureSources, pluginEditorRelay, registerAudioPlaybackIpc, resetPlayback, setPluginEditorHooks, transportSnapshot } from './audioPlaybackIpc'
+import { registerTimecodeSyncIpc } from './timecodeSyncIpc'
+import type { ChaseTransportView } from '../shared/pictureOutputChase'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
 import { detectHardware, flushHardwareCache, getHardware } from './hardware'
@@ -217,6 +229,10 @@ import { deleteJobOutputs, outputDeletionPlan } from './jobCleanup'
 import { probeSplitSource, sourceProblem } from './split'
 import { cleanSplitSettings, type SplitSettings } from '../shared/split'
 import { APP_DOMAIN, keyring } from './keyring'
+import { bindSuspendWipe } from './suspendWipe'
+import { diskEncryptionStatus, DISK_ENCRYPTION_SETTINGS_URI } from './diskEncryptionStatus'
+import { createRecentsCleaner } from './winTraces'
+import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
 import { ProjectLockedError } from './projectFile'
 import {
   changeProjectPassword,
@@ -265,7 +281,7 @@ import {
   setMaintenance,
   type ImportHow
 } from './library/service'
-import { deliverOutputs, libraryOutput, prepareOutputs } from './library/outputs'
+import { deliverOutputs, libraryOutput, prepareOutputs, sealedTarget } from './library/outputs'
 import {
   configurePreparation,
   forgetSteps,
@@ -383,6 +399,7 @@ import { wipe } from './wipe'
 import { isLegacyProject, newerFileReason, normalizeProject, normalizeSession, withRequires } from '../shared/montage/migrate'
 import { withDerivedKinds } from '../shared/projectKind'
 import { INSTRUMENT_HOST_TRACK_TYPES, musicNeedsMigration } from '../shared/music/model'
+import { chainFormatGrowsOnSave } from '../shared/audioInserts'
 import type { ConvertSettings } from '../shared/convert'
 import { cleanVersions, type ExportRequest } from '../shared/exportFormats'
 import { cleanJ2k } from '../shared/jpeg2000'
@@ -466,6 +483,11 @@ function profileUserDataPath(): string {
 setDataDir(app.getPath('userData'))
 // PQ-1: local-only crash capture and structured log (no network; native dumps only for an unprotected data folder).
 startDiagnostics({ dataDir: app.getPath('userData'), roleKind: getRole().kind, crash: crashReporter })
+// SEC-hardening-c cp3: a run that ended with a protected area unlocked must leave no dump from that period.
+{
+  const scrubbed = scrubAfterProtectedRun(app.getPath('userData'), app.getPath('crashDumps'))
+  if (scrubbed > 0) diagLog()?.log('info', 'main', 'crash-dumps-scrubbed', undefined, { count: scrubbed })
+}
 // PQ-1 cp3: the previous run's unclean end (null if it quit normally); the renderer notice reads this.
 const previousRun = beginRun(app.getPath('userData'))
 if (previousRun.previousCrashAt) diagLog()?.log('warn', 'main', 'previous-run-unclean', undefined, { startedAt: previousRun.previousCrashAt })
@@ -651,6 +673,8 @@ const lockedFiles = new Set<string>()
 // DAW-E5a: plugin editor placement identity. Project files main itself opened or saved this session, with the protection main
 // saw for them (never taken from the window); the placement id is a hash of the path (no name or path in plugineditors.json).
 let pluginEditors: EditorController | null = null
+/** Set in registerIpc after timecode sync; picture output consumes chase (3587c) without a second policy. */
+let pictureChaseView: (() => ChaseTransportView | null) | null = null
 const editorProjectFiles = new Map<string, boolean>()
 let editorProject: { id: string; protectedProject: boolean | null } | null = null
 function noteEditorProject(file: string, protectedProject: boolean): void {
@@ -710,7 +734,9 @@ async function writeProjectTo(file: string, saved: Project, protection: DomainRe
     const newer = newerFileReason(old)
     if (newer) throw new Error(`This file can't be saved over: ${newer} Save the project under another name.`)
     // an older music section format is backed up before the first save in the new one (DAW-B5 migration rule)
-    if (old === null || isLegacyProject(old) || musicNeedsMigration((old as { music?: unknown }).music)) await backupProjectFile(file)
+    // ...and so is a file before the first save that writes a built-in effect older builds cannot read (G4 format note (f))
+    const oldMusic = old === null ? undefined : (old as { music?: unknown }).music
+    if (old === null || isLegacyProject(old) || musicNeedsMigration(oldMusic) || chainFormatGrowsOnSave(oldMusic, project.music)) await backupProjectFile(file)
     await rollingBackupProject(file, Date.now(), backupPolicyFor(settings?.backupKeep))
     // named-version history beside the rolling backups; best effort, never blocks or fails the save
     await snapshotOnSave(file, backupPolicyFor(settings?.backupKeep).keepLast)
@@ -792,6 +818,8 @@ function logTestFocus(kind: string): void {
 function installTestWindowBehaviour(): void {
   const mode = testWindowMode(process.env, app.isPackaged)
   if (!mode) return
+  // Native dialogs (message/error boxes, pickers) are never shown to the owner during test runs: auto-answered and logged.
+  stubDialogsForTests(dialog as unknown as DialogLike, logTestFocus)
   const quiet = mode === 'background' || mode === 'hidden'
   const proto = BrowserWindow.prototype
   const origShow = proto.show
@@ -800,12 +828,43 @@ function installTestWindowBehaviour(): void {
   const origMoveTop = proto.moveTop
   const origFlashFrame = proto.flashFrame
   const origSetAlwaysOnTop = proto.setAlwaysOnTop
+  const origMaximize = proto.maximize
+  // TEST-windows-background-and-desktop2: background windows also go to another virtual desktop (lane A=2, B=3, other=4).
+  const toDesktop = mode === 'background' && testDesktopPlacement(process.env, app.isPackaged)
+  const moved = new WeakSet<BrowserWindow>()
+  let hinted = false
+  const moveAway = (w: BrowserWindow): void => {
+    if (!toDesktop || moved.has(w) || w.isDestroyed()) return
+    const state = desktopState()
+    const target = state ? pickTestDesktop({ count: state.ids.length, current: state.current, lane: testLane(process.env, app.getAppPath()), override: process.env['MM_TEST_DESKTOP'] }) : null
+    if (target === null || !state) {
+      logTestFocus('desktop:fallback-background')
+      if (!hinted) console.log('[test-window] one virtual desktop only (or unavailable): background mode; create a second desktop with Win+Ctrl+D')
+      hinted = true
+      return
+    }
+    const hr = moveToDesktop(w.getNativeWindowHandle(), state.ids[target]!)
+    if (hr === 0) moved.add(w)
+    logTestFocus(hr === 0 ? `desktop:moved:${target + 1}` : `desktop:move-failed:${hr >>> 0}`)
+  }
+  // A window only joins a virtual desktop once shown: reveal it transparent, move it, then make it opaque (no flash on the owner's desktop).
+  const revealInactive = (w: BrowserWindow): void => {
+    if (!toDesktop || moved.has(w)) {
+      origShowInactive.call(w)
+      return
+    }
+    const opacity = w.getOpacity()
+    w.setOpacity(0)
+    origShowInactive.call(w)
+    moveAway(w)
+    w.setOpacity(opacity)
+  }
 
   proto.show = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['show']>) {
     logTestFocus(quiet ? 'suppress:show' : 'steal:show')
     if (mode === 'hidden') return
     if (mode === 'background') {
-      origShowInactive.call(this)
+      revealInactive(this)
       return
     }
     return origShow.apply(this, args)
@@ -813,7 +872,15 @@ function installTestWindowBehaviour(): void {
   proto.showInactive = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['showInactive']>) {
     if (mode === 'hidden') return
     if (quiet) logTestFocus('reveal:showInactive')
+    if (mode === 'background') return revealInactive(this)
     return origShowInactive.apply(this, args)
+  }
+  // maximize() shows AND activates the window: in quiet modes fill the work area of its display and reveal inactive instead.
+  proto.maximize = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['maximize']>) {
+    if (!quiet) return origMaximize.apply(this, args)
+    logTestFocus('suppress:maximize')
+    this.setBounds(screen.getDisplayMatching(this.getBounds()).workArea, false)
+    if (mode === 'background' && !this.isVisible()) this.showInactive()
   }
   proto.focus = function (this: BrowserWindow, ...args: Parameters<BrowserWindow['focus']>) {
     logTestFocus(quiet ? 'suppress:focus' : 'steal:focus')
@@ -846,7 +913,8 @@ function installTestWindowBehaviour(): void {
       /* older Electron: ignore */
     }
     if (!quiet || created.isDestroyed()) return
-    created.setFocusable(false)
+    // Manager 2026-11-12 20:44: NO setFocusable(false) here. On Windows it implies skipTaskbar (WS_EX_TOOLWINDOW), and tool windows
+    // show on EVERY virtual desktop (owner saw test windows on all desktops). Focus is already blocked by the patched show/focus/moveTop.
     created.setSkipTaskbar(false)
     const place = (): void => {
       if (created.isDestroyed()) return
@@ -861,6 +929,8 @@ function installTestWindowBehaviour(): void {
     }
     created.once('ready-to-show', place)
     place()
+    // Constructed with show: true (pop-outs, monitors): already on screen, so move it now; hidden ones move at their reveal.
+    if (created.isVisible()) moveAway(created)
     // A picker hand-off window reveals itself once its first screen is drawn (createWindow); never earlier, also under test hooks.
     if (mode === 'background' && !created.isVisible() && !handoffRevealPending) {
       created.once('ready-to-show', () => {
@@ -875,15 +945,8 @@ let handoffWindow: { placement: WindowPlacement; shownPipe: string | null } | nu
 /** True while the hand-off editor window is being created (read by the test-window hook at browser-window-created). */
 let handoffRevealPending = false
 
-function createWindow(): void {
-  // Startup plan (first run fullscreen, restore of the last state, Always options): bounds, maximize, fullscreen.
-  const plan = editorStartup(settings?.ui.window?.startup, settings ? settings.ui.window?.restoreFullscreen === true : undefined)
-  const testSize = testWindowSize(process.env, app.isPackaged)
-  const winMode = testWindowMode(process.env, app.isPackaged)
-  // Picker hand-off: the window takes the picker window's exact place and state, so the keypad appears where the tiles were.
-  const handoff = handoffWindow
-  handoffWindow = null
-  const fromPicker = handoff ? profileWindowStart(handoff.placement, screen.getAllDisplays().map((d) => d.workArea)) : null
+/** The picker window's place and state replace the startup plan (not under a fixed test size, which never maximizes or goes fullscreen). */
+function applyStartOverrides(plan: ReturnType<typeof editorStartup>, fromPicker: ReturnType<typeof profileWindowStart> | null, testSize: ReturnType<typeof testWindowSize>): void {
   if (fromPicker && !testSize) {
     plan.bounds = { x: fromPicker.x, y: fromPicker.y, width: fromPicker.width, height: fromPicker.height }
     plan.maximize = fromPicker.maximize
@@ -893,38 +956,57 @@ function createWindow(): void {
     plan.fullscreen = false
     plan.maximize = false
   }
+}
+
+/** Where a test-mode window of `size` is placed, from the current displays. */
+function quietWindowPlacement(size: { width: number; height: number }): ReturnType<typeof testWindowPlacement> {
+  return testWindowPlacement(
+    size,
+    screen.getAllDisplays().map((d) => ({
+      bounds: d.bounds,
+      workArea: d.workArea,
+      primary: d.id === screen.getPrimaryDisplay().id
+    }))
+  )
+}
+
+/** What the startup splash shows: version, channel, the default status text and the reduced-motion preference. */
+function startupSplashOptions(): { version: string; channelLabel: string; status: string; reducedMotion: boolean } {
+  const anim = systemPreferences.getAnimationSettings()
+  return {
+    version: app.getVersion(),
+    channelLabel: CHANNEL === 'dev' ? 'Development build' : '',
+    // Default until a truthful allowlisted phase is known — never imply the audio engine on video-only starts.
+    status: 'Starting…',
+    reducedMotion: anim.prefersReducedMotion || !anim.shouldRenderRichAnimation
+  }
+}
+
+function createWindow(): void {
+  // Startup plan (first run fullscreen, restore of the last state, Always options): bounds, maximize, fullscreen.
+  const plan = editorStartup(settings?.ui.window?.startup, settings ? settings.ui.window?.restoreFullscreen === true : undefined)
+  const testSize = testWindowSize(process.env, app.isPackaged)
+  const winMode = testWindowMode(process.env, app.isPackaged)
+  // Picker hand-off: the window takes the picker window's exact place and state, so the keypad appears where the tiles were.
+  const handoff = handoffWindow
+  handoffWindow = null
+  const fromPicker = handoff ? profileWindowStart(handoff.placement, screen.getAllDisplays().map((d) => d.workArea)) : null
+  applyStartOverrides(plan, fromPicker, testSize)
   // Splash (UX first run): only for real starts, never under test hooks or the fixed test size. The editor stays hidden
   // until its first paint (or 10 s), then the splash fades out (~150 ms) and is destroyed; editor show never waits on the fade.
   const bg = windowBackground()
-  const splashOpts = (() => {
-    const anim = systemPreferences.getAnimationSettings()
-    return {
-      version: app.getVersion(),
-      channelLabel: CHANNEL === 'dev' ? 'Development build' : '',
-      // Default until a truthful allowlisted phase is known — never imply the audio engine on video-only starts.
-      status: 'Starting…',
-      reducedMotion: anim.prefersReducedMotion || !anim.shouldRenderRichAnimation
-    }
-  })()
+  const splashOpts = startupSplashOptions()
   // No splash after the picker: the picker window itself stays up until this window is painted over it.
   const splash =
     handoff || testSize || testHooksOn(process.env, app.isPackaged)
       ? null
       : createSplashWindow(splashHtml(BRAND_NAME, bg, splashOpts), bg)
   const quietStart = winMode === 'background' || winMode === 'hidden'
+  // Quiet test modes never start fullscreen (first-run fullscreen would cover the owner's screen and activate).
+  if (quietStart) plan.fullscreen = false
   // Under any test window mode, start hidden then reveal through show()/showInactive so the focus log counts activations.
   const deferredShow = !!winMode
-  const place =
-    quietStart || testSize
-      ? testWindowPlacement(
-          testSize ?? { width: plan.bounds.width, height: plan.bounds.height },
-          screen.getAllDisplays().map((d) => ({
-            bounds: d.bounds,
-            workArea: d.workArea,
-            primary: d.id === screen.getPrimaryDisplay().id
-          }))
-        )
-      : { x: 0, y: 0 }
+  const place = quietStart || testSize ? quietWindowPlacement(testSize ?? { width: plan.bounds.width, height: plan.bounds.height }) : { x: 0, y: 0 }
   handoffRevealPending = handoff !== null
   win = createAppWindow('editor', {
     ...(splash || deferredShow || handoff ? { show: false } : {}),
@@ -939,7 +1021,7 @@ function createWindow(): void {
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
       // Always off under test hooks (timers/rAF/audio must keep running while unfocused).
       ...(winMode ? { backgroundThrottling: false } : {}),
       // The preview's muted video elements and music start from app controls, not page gestures.
@@ -1167,7 +1249,7 @@ const embedder = new Embedder({
   api: embedService,
   src: assetSrc,
   isUnlocked: (d) => keyring.isUnlocked(d, 'area'),
-  keyFor: (d) => keyring.keyFor(d, 'area'),
+  keyFor: (d) => keyring.handleFor(d, 'area'),
   model: () => MODELS.find((m) => m.id === CLIP_MODEL_ID) ?? null,
   enabled: () => settings?.indexing === 'smart' && modelCapabilities().aiModels && !inDecoy() && !isLocked()
 })
@@ -1194,6 +1276,23 @@ setSorter({
     return n
   }
 })
+
+let securitySurfaceOpen = false
+/** Screen-capture protection (SEC-hardening-c cp2): recomputed on lock changes, option changes and protected unlocks. */
+function refreshCaptureProtection(): void {
+  const st = getSecurityState()
+  setCaptureHidden(
+    shouldHideFromCapture({
+      forcedOff: captureForcedOff(process.env, app.isPackaged),
+      hideFromCapture: st.hideFromCapture !== false,
+      hideProtectedFromCapture: !!st.hideProtectedFromCapture,
+      locked: st.locked,
+      securitySurfaceOpen,
+      protectedUnlocked: keyring.unlockedIds().length > 0
+    }),
+    BrowserWindow.getAllWindows()
+  )
+}
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Handler =(e: IpcMainInvokeEvent, ...args: any[]) => unknown
@@ -1514,14 +1613,14 @@ function registerIpc(): void {
     return session && { ...session, protection: read.protection }
   }
   handle('session:get', async () => sessionFrom(await readSession()))
-  handle('session:unlock', async (_e, password: string) => {
-    const read = await unlockSession(str(password))
+  handle('session:unlock', (_e, password: unknown) => wipingSecrets([password], async () => {
+    const read = await unlockSession(secretArg(password))
     return read && !('locked' in read) ? sessionFrom(read) : { error: 'That password isn’t right.' }
-  })
-  handle('session:recover', async (_e, recoveryKey: string, next: string) => {
-    const read = await recoverSession(str(recoveryKey), str(next))
+  }))
+  handle('session:recover', (_e, recoveryKey: string, next: unknown) => wipingSecrets([next], async () => {
+    const read = await recoverSession(str(recoveryKey), secretArg(next))
     return read ? sessionFrom(read) : { error: 'That recovery key isn’t right.' }
-  })
+  }))
   handle('session:set', async (_e, data: SessionData) => {
     await writeSession(data)
     setRecordingProjectDomain(data.protection?.id ?? null)
@@ -1575,8 +1674,10 @@ function registerIpc(): void {
     return { me: r.folderId, m: new ProfileManager({ registry: new ProfileRegistry(profilesRoot), defaultParent: path.join(profilesRoot, 'profiles'), isLive: (id) => isAlive(guardName(id)) }) }
   }
   const confirmed = async (auth: unknown, needLock: boolean): Promise<string | null> => {
-    if (getSecurityState().mode === 'off') return needLock ? 'Set a PIN or password first (Security): there is nothing to confirm with.' : null
-    return (await verifyAuth(str(auth))) ? null : 'That PIN or password isn’t right.'
+    return wipingSecrets([auth], async () => {
+      if (getSecurityState().mode === 'off') return needLock ? 'Set a PIN or password first (Security): there is nothing to confirm with.' : null
+      return (await verifyAuth(secretArg(auth))) ? null : 'That PIN or password isn’t right.'
+    })
   }
   const noManager = { ok: false as const, error: 'Profiles are not set up.' }
   handle('profiles:list', async () => {
@@ -1717,18 +1818,20 @@ function registerIpc(): void {
     const x = manager()
     return x ? x.m.setVisibility(x.me, visibility, days) : noManager
   })
-  handle('profiles:createHidden', async (_e, input: unknown, auth: unknown) => {
-    const x = manager()
-    if (!x) return noManager
-    const bad = await confirmed(auth, true)
-    if (bad) return { ok: false, error: bad }
+  handle('profiles:createHidden', (_e, input: unknown, auth: unknown) => {
     const i = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>
-    const r = await x.m.createHidden(x.me, { displayName: i['displayName'], username: i['username'], password: i['password'] }, getSecurityState().mode !== 'off')
-    // The picker must from now on keep its window available to type a username.
-    if (r.ok) await markHiddenPossible()
-    return r
+    return wipingSecrets([i['password'], auth], async () => {
+      const x = manager()
+      if (!x) return noManager
+      const bad = await confirmed(auth, true)
+      if (bad) return { ok: false, error: bad }
+      const r = await x.m.createHidden(x.me, { displayName: i['displayName'], username: i['username'], password: i['password'] }, getSecurityState().mode !== 'off')
+      // The picker must from now on keep its window available to type a username.
+      if (r.ok) await markHiddenPossible()
+      return r
+    })
   })
-  handle('profiles:makeHidden', async (_e, username: unknown, password: unknown, auth: unknown) => {
+  handle('profiles:makeHidden', (_e, username: unknown, password: unknown, auth: unknown) => wipingSecrets([password, auth], async () => {
     const x = manager()
     if (!x) return noManager
     const bad = await confirmed(auth, true)
@@ -1743,15 +1846,15 @@ function registerIpc(): void {
       await applyPrivacy()
     }
     return r
-  })
-  handle('profiles:makeVisible', async (_e, username: unknown, password: unknown) => {
+  }))
+  handle('profiles:makeVisible', (_e, username: unknown, password: unknown) => wipingSecrets([password], async () => {
     const x = manager()
     if (!x) return noManager
     const r = await x.m.makeVisible(x.me, username, password)
     if (r.ok) await applyPrivacy()
     return r
-  })
-  handle('profiles:deleteHiddenSelf', async (_e, username: unknown, password: unknown) => {
+  }))
+  handle('profiles:deleteHiddenSelf', (_e, username: unknown, password: unknown) => wipingSecrets([password], async () => {
     const x = manager()
     if (!x) return noManager
     const r = await x.m.deleteHiddenSelf(x.me, username, password)
@@ -1761,7 +1864,7 @@ function registerIpc(): void {
       app.quit()
     }
     return r
-  })
+  }))
   if (getRole().kind === 'profile') void applyPrivacy()
   handle('profiles:deleteSelf', async (_e, auth: unknown) => {
     const x = manager()
@@ -1778,7 +1881,11 @@ function registerIpc(): void {
     return r
   })
   handle('security:get', () => getSecurityState(), true)
-  handle('security:unlock', (_e, method: UnlockMethod, secret: string | string[]) => unlock(method, secret), true)
+  handle('security:diskEncryption', () => diskEncryptionStatus(), true)
+  // Opens the fixed Windows settings page only (never a renderer-supplied URL); the app changes nothing itself.
+  handle('security:openDiskEncryptionSettings', () => shell.openExternal(DISK_ENCRYPTION_SETTINGS_URI).then(() => true, () => false), true)
+  // A PIN/password arrives as bytes (raw UTF-8); unlock() wipes that copy when the attempt ends. Text is still accepted for answers and the recovery key.
+  handle('security:unlock', (_e, method: UnlockMethod, secret: string | string[] | Uint8Array) => unlock(method, secret), true)
   handle(
     'security:lock',
     async () => {
@@ -1815,21 +1922,23 @@ function registerIpc(): void {
     const bad = securityRefusal(await readPrivacy(app.getPath('userData')), change)
     return bad ? { ok: false, error: bad } : null
   }
-  handle('security:setPrimary', async (_e, auth: string, mode: LockMode, secret: string) => {
+  // Every `auth`/new secret below arrives as bytes (or text from older callers) and is zeroed on every path.
+  handle('security:setPrimary', (_e, auth: unknown, mode: LockMode, secret: unknown) => wipingSecrets([auth, secret], async () => {
     const refusal = await privacyRefusal({ kind: 'lock', mode })
     if (refusal) return refusal
     const change = async () => {
       if (mode === 'off' && getDataKey() && await domainOwnsAudio(APP_DOMAIN)) return { ok: false as const, error: 'The app lock still protects encrypted recordings or mixes. Keep the lock so their key is not lost. Removing audio protection needs a verified copy workflow that is not available yet.' }
-      return setPrimary(str(auth), mode, str(secret))
+      return setPrimary(secretArg(auth), mode, secretArg(secret))
     }
     if (mode !== 'off') return change()
     const transition = documentLifetime.beginProtectionChange()
     try { return await serializeAudioProtection(() => withIdleRecording(change)) }
     finally { documentLifetime.finishProtectionChange(transition, { ok: false }) }
-  }, true)
-  handle('security:setMaster', (_e, auth: string, value: string | null) => (isGuestRole() ? { ok: false as const, error: 'A guest session has no app lock.' } : null) ?? setMaster(str(auth), value === null ? null : str(value)))
-  handle('security:newRecoveryKey', (_e, auth: string) => newRecoveryKey(str(auth)))
-  handle('security:removeRecoveryKey', (_e, auth: string) => removeRecoveryKey(str(auth)))
+  }), true)
+  handle('security:setMaster', (_e, auth: unknown, value: unknown) => wipingSecrets([auth, value], async () =>
+    (isGuestRole() ? { ok: false as const, error: 'A guest session has no app lock.' } : null) ?? setMaster(secretArg(auth), secretArgOrNull(value))))
+  handle('security:newRecoveryKey', (_e, auth: unknown) => wipingSecrets([auth], () => newRecoveryKey(secretArg(auth))))
+  handle('security:removeRecoveryKey', (_e, auth: unknown) => wipingSecrets([auth], () => removeRecoveryKey(secretArg(auth))))
   handle('security:saveRecoveryKey', async (_e, key: string) => {
     const res = await dialog.showSaveDialog(win!, {
       title: 'Save recovery key',
@@ -1849,34 +1958,46 @@ function registerIpc(): void {
     await writeFile(res.filePath, body, 'utf8')
     return res.filePath
   })
-  handle('security:setQuestions', (_e, auth: string, prompts: string[] | null, answers: string[]) =>
-    setQuestions(str(auth), prompts, (answers ?? []).map(str))
+  handle('security:setQuestions', (_e, auth: unknown, prompts: string[] | null, answers: string[]) =>
+    wipingSecrets([auth], () => setQuestions(secretArg(auth), prompts, (answers ?? []).map(str)))
   )
-  handle('security:setOptions', (_e, opts: SecurityOptions) => setOptions(opts))
-  handle('security:setPolicy', (_e, auth: string, policy: RetryPolicy, confirm: string) =>
-    setPolicy(str(auth), policy, str(confirm))
+  // The editor reports whether the Security settings are showing (they are hidden from screen capture while open).
+  handle('security:captureSurface', (_e, open: unknown) => {
+    securitySurfaceOpen = open === true && !isLocked()
+    refreshCaptureProtection()
+  }, true)
+  handle('security:setOptions', async (_e, opts: SecurityOptions) => {
+    await setOptions(opts)
+    refreshCaptureProtection()
+    setProtectedClipboardPrefs({
+      clearAfterMs: Math.round((opts.protectedClipboardClearSeconds ?? 60) * 1000),
+      blockCopy: !!opts.blockProtectedCopy
+    })
+  })
+  handle('security:setPolicy', (_e, auth: unknown, policy: RetryPolicy, confirm: string) =>
+    wipingSecrets([auth], () => setPolicy(secretArg(auth), policy, str(confirm)))
   )
-  handle('security:unlockSettings', (_e, auth: string) => unlockSettings(str(auth)))
-  handle('security:setAccess', (_e, auth: string, next: AccessSettings) => setAccess(str(auth), next))
-  handle('security:setDecoy', (_e, auth: string, which: 'primary' | 'password', secret: string | null) =>
-    setDecoy(str(auth), which === 'password' ? 'password' : 'primary', secret === null ? null : str(secret))
+  handle('security:unlockSettings', (_e, auth: unknown) => wipingSecrets([auth], () => unlockSettings(secretArg(auth))))
+  handle('security:setAccess', (_e, auth: unknown, next: AccessSettings) => wipingSecrets([auth], () => setAccess(secretArg(auth), next)))
+  handle('security:setDecoy', (_e, auth: unknown, which: 'primary' | 'password', secret: unknown) =>
+    wipingSecrets([auth, secret], () => setDecoy(secretArg(auth), which === 'password' ? 'password' : 'primary', secretArgOrNull(secret)))
   )
-  handle('security:openSection', (_e, name: SectionName, auth: string) => openSection(name === 'jobs' ? 'jobs' : 'library', str(auth)))
+  handle('security:openSection', (_e, name: SectionName, auth: unknown) => wipingSecrets([auth], () => openSection(name === 'jobs' ? 'jobs' : 'library', secretArg(auth))))
   handle('security:closeSection', (_e, name: SectionName) => closeSection(name === 'jobs' ? 'jobs' : 'library'))
-  handle('security:log', (_e, auth: string) => getSecurityLog(str(auth)))
-  handle('security:clearLog', (_e, auth: string) => clearSecurityLog(str(auth)))
+  handle('security:log', (_e, auth: unknown) => wipingSecrets([auth], () => getSecurityLog(secretArg(auth))))
+  handle('security:clearLog', (_e, auth: unknown) => wipingSecrets([auth], () => clearSecurityLog(secretArg(auth))))
   handle('security:dismissAlert', () => dismissAlert())
   handle('security:ackClose', () => ackCloseProject())
-  handle('security:setEncrypted', async (_e, auth: string, on: boolean) => {
+  handle('security:setEncrypted', (_e, auth: unknown, on: boolean) => wipingSecrets([auth], async () => {
     const refusal = await privacyRefusal({ kind: 'encrypt', on: !!on })
     if (refusal) return refusal
     const transition = documentLifetime.beginProtectionChange()
     try {
-      const result = await serializeAudioProtection(() => withIdleRecording(() => setEncrypted(str(auth), !!on)))
+      const result = await serializeAudioProtection(() => withIdleRecording(() => setEncrypted(secretArg(auth), !!on)))
       if (result.ok && on) void readWipeIndex().then((index) => queueProfileAudioProtection(index.projects)).catch(() => {})
       return result
     } finally { documentLifetime.finishProtectionChange(transition, { ok: false }) } // Effective app scope is rederived, never implicitly restored.
-  })
+  }))
 
   handle('fonts:pick', async () => {
     const res = await dialog.showOpenDialog(win!, {
@@ -2127,8 +2248,25 @@ function registerIpc(): void {
     await switchLibrary(res.filePaths[0])
     return res.filePaths[0]
   })
+  // SEC item 7: warn when Library / projects / app data sit inside cloud sync folders (never auto-move).
+  handle('library:cloudSyncCheck', async () => {
+    const snap = await librarySnapshot().catch(() => null)
+    const projectPaths = (snap?.references ?? [])
+      .map((r: { path?: string }) => r.path)
+      .filter((p: string | undefined): p is string => typeof p === 'string' && !!p)
+      .slice(0, 40)
+    const projectDir = typeof settings?.folders?.projects === 'string' ? settings.folders.projects : undefined
+    return scanCloudSyncLocations({
+      library: libraryDir(),
+      // Protected Library folders live under the Library root; a hit on the Library covers them.
+      protectedFolders: [],
+      projects: projectDir ? [projectDir, ...projectPaths] : projectPaths,
+      appData: app.getPath('userData')
+    })
+  })
   handle('ops:audit', (_e, entry: unknown) => recordAudit(entry))
   handle('ops:auditList', () => auditList())
+  handle('clipboard:writeProtected', (_e, text: unknown) => writeProtectedClipboard(typeof text === 'string' ? text : ''))
   // Feature flags for the renderer. The dev override (unpackaged + MM_TEST_HOOKS=1 + isolated data + MM_FLAG_MUSIC_STUDIO=1) is the only way to turn Music Studio on.
   if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
   handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true }))
@@ -2200,6 +2338,8 @@ function registerIpc(): void {
     return { ok: true }
   })
   registerMidiFileIpc(handle)
+  registerTrackTransferIpc(handle)
+  registerTrackPresetIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKey } })
   registerInterchangeIpc(handle)
   // DAW-D3 cp1c2b: the production MIDI capture host. Everything it needs (routes, tempo, clock position, project identity, lock
   // epoch, protection scope) is resolved here in main; the window only names intents and track ids. Available only behind musicStudio.
@@ -2242,9 +2382,23 @@ function registerIpc(): void {
     request: async (m) => { const s = midiCaptureSources.service(); return s ? s.request(m as Parameters<typeof s.request>[0]) : { ok: false } },
     inputs: () => selectedMidiInputs(),
     recordingActive: () => (midiHost?.state.capture.phase ?? 'idle') !== 'idle',
-    dispatch: (action) => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('midiControl:action', action) }
+    dispatch: (action) => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('midiControl:action', action) },
+    learned: bytes => { for (const w of BrowserWindow.getAllWindows()) if (!w.webContents.isDestroyed()) w.webContents.send('midiControl:learned', [...bytes]) }
   })
   app.on('before-quit', stopMidiControl)
+  // ST6c cp1: timecode sync (LTC/MTC follow + LTC leader), per profile. Runs only while sync is on and the audio service
+  // is already running (never starts it); Off, lock, sign-out and quit turn reader and leader off.
+  const timecodeSync = registerTimecodeSyncIpc(handle, {
+    enabled: () => FLAGS.musicStudio === true,
+    unlocked: () => !isLocked() && !inDecoy(),
+    storage: { read: () => readAppJson<unknown>('timecode-sync'), write: v => writeAppJson('timecode-sync', v) },
+    service: () => midiCaptureSources.service(),
+    transport: transportSnapshot,
+    apply: (step) => broadcast('timecodeSync:step', step) // editor only (windows.ts): the window that owns the transport
+  })
+  // Picture output (Phase 3) reads the same chase snapshot the transport follow uses — no second policy.
+  pictureChaseView = () => timecodeSync.chaseView()
+  app.on('before-quit', () => { void timecodeSync.stop() })
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
   // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves
@@ -2274,7 +2428,7 @@ function registerIpc(): void {
   })
   // Chats (this profile's data folder; encrypted when encryption is on). Neutral failures while locked or in a decoy.
   const chatsOk = (): boolean => !inDecoy() && !isLocked() && modelCapabilities().assistant
-  const chatGuard = <T>(fallback: T, fn: () => Promise<T>) => async (): Promise<T> => {
+  const chatGuard = <T,>(fallback: T, fn: () => Promise<T>) => async (): Promise<T> => {
     if (!chatsOk()) return fallback
     try {
       return await fn()
@@ -2342,7 +2496,7 @@ function registerIpc(): void {
     const r = await runOp(op)
     return { error: r.error, created: r.created }
   })
-  handle('library:import', (e, paths: string[], how: ImportHow, folderId: string | null, recursive: boolean, dupes: 'skip' | 'keep') => {
+  handle('library:import', (e, paths: string[], how: ImportHow, folderId: string | null, recursive: boolean, dupes: 'skip' | 'keep', removeOriginal?: unknown) => {
     if (how !== 'reference' && how !== 'copy') throw new Error('Choose reference or copy.')
     return startImport(
       paths.map(str),
@@ -2353,7 +2507,9 @@ function registerIpc(): void {
       (p) => {
         if (!e.sender.isDestroyed()) e.sender.send('library:importProgress', p)
       },
-      dupes === 'keep' ? 'keep' : 'skip'
+      dupes === 'keep' ? 'keep' : 'skip',
+      undefined,
+      removeOriginal === 'trash' || removeOriginal === 'delete' ? removeOriginal : 'off'
     )
   })
   handle('library:setPolicy', async (_e, p: PrepPolicy) => {
@@ -2551,7 +2707,7 @@ function registerIpc(): void {
     return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
   }
   /** Runs a whole-Library copy with nothing else changing the Library meanwhile. */
-  const exclusiveCopy = async <T>(why: string, needBytes: number, parent: string, fn: (signal: AbortSignal) => Promise<T>): Promise<T> => {
+  const exclusiveCopy = async <T,>(why: string, needBytes: number, parent: string, fn: (signal: AbortSignal) => Promise<T>): Promise<T> => {
     if (copying) throw new Error('A Library backup, restore or move is already running.')
     if (libraryBusy()) throw new Error('Wait for the Library’s imports and moves to finish first.')
     const free = await freeBytes(parent)
@@ -2768,15 +2924,15 @@ function registerIpc(): void {
     return { ...r, from }
   })
   // Passwords pass through here to the key derivation only; they are never stored or logged.
-  handle('library:protectSetup', (_e, password: string, recovery: boolean) => setupShared(str(password), !!recovery))
+  handle('library:protectSetup', (_e, password: unknown, recovery: boolean) => wipingSecrets([password], () => setupShared(secretArg(password), !!recovery)))
   // `domain` null is the shared protected area; otherwise a folder with its own password.
   const area = (d: unknown): string | null => (d ? str(d) : null)
-  handle('library:protectUnlock', (_e, password: string, domain: string | null) => unlockArea(area(domain), str(password)))
-  handle('library:protectRecover', (_e, recoveryKey: string, next: string, domain: string | null) =>
-    recoverArea(area(domain), str(recoveryKey), str(next))
+  handle('library:protectUnlock', (_e, password: unknown, domain: string | null) => wipingSecrets([password], () => unlockArea(area(domain), secretArg(password))))
+  handle('library:protectRecover', (_e, recoveryKey: string, next: unknown, domain: string | null) =>
+    wipingSecrets([next], () => recoverArea(area(domain), str(recoveryKey), secretArg(next)))
   )
-  handle('library:protectChangePassword', (_e, current: string, next: string, domain: string | null) =>
-    changeAreaPassword(area(domain), str(current), str(next))
+  handle('library:protectChangePassword', (_e, current: unknown, next: unknown, domain: string | null) =>
+    wipingSecrets([current, next], () => changeAreaPassword(area(domain), secretArg(current), secretArg(next)))
   )
   handle('library:protectNewRecoveryKey', (_e, domain: string | null) => newAreaRecoveryKey(area(domain)))
   handle('library:protectLock', (_e, domains: string[]) => lockAreas(Array.isArray(domains) ? domains.map(str) : []))
@@ -2785,8 +2941,8 @@ function registerIpc(): void {
     setAutoLock({ idleMinutes: Number(a?.idleMinutes) || 0, onSleep: !!a?.onSleep })
   )
   handle('library:newProtectedFolder', (_e, name: string, parent: string | null) => createProtectedFolder(str(name), parent ? str(parent) : null))
-  handle('library:newSeparateFolder', (_e, name: string, parent: string | null, password: string, recovery: boolean) =>
-    createSeparateFolder(str(name), parent ? str(parent) : null, str(password), !!recovery)
+  handle('library:newSeparateFolder', (_e, name: string, parent: string | null, password: unknown, recovery: boolean) =>
+    wipingSecrets([password], () => createSeparateFolder(str(name), parent ? str(parent) : null, secretArg(password), !!recovery))
   )
   handle('library:setStrict', async (_e, on: boolean) => {
     await setStrict(!!on)
@@ -2954,31 +3110,32 @@ function registerIpc(): void {
 
   // ---------- projects with their own password ----------
   const wrongPassword = { error: 'That password isn’t right.' }
-  handle('project:unlockFile', async (_e, file: string, password: string) => {
+  // Secrets arrive as bytes (or text from older callers); `wipingSecrets` zeroes them even on an early return or a throw.
+  handle('project:unlockFile', (_e, file: string, password: unknown) => wipingSecrets([password], async () => {
     const target = str(file)
     if (!lockedFiles.has(target)) return { error: 'Open the project again.' }
-    const read = await unlockProjectFile(target, str(password))
+    const read = await unlockProjectFile(target, secretArg(password))
     return read ? openedProject(target, read) : wrongPassword
-  })
-  handle('project:recoverFile', async (_e, file: string, recoveryKey: string, next: string) => {
+  }))
+  handle('project:recoverFile', (_e, file: string, recoveryKey: string, next: unknown) => wipingSecrets([next], async () => {
     const target = str(file)
     if (!lockedFiles.has(target)) return { error: 'Open the project again.' }
-    const read = await recoverProjectFile(target, str(recoveryKey), str(next))
+    const read = await recoverProjectFile(target, str(recoveryKey), secretArg(next))
     return read ? openedProject(target, read) : { error: 'That recovery key isn’t right.' }
-  })
-  handle('project:protect', async (_e, password: string, recovery: boolean, filePath: string | null) => {
+  }))
+  handle('project:protect', (_e, password: unknown, recovery: boolean, filePath: string | null) => wipingSecrets([password], async () => {
     const file = filePath ? str(filePath) : null
     const transition = documentLifetime.beginProtectionChange()
     let changedDomain: string | undefined
     try {
-      const made = await serializeAudioProtection(() => withIdleRecording(() => protectProject(str(password), !!recovery, file)))
+      const made = await serializeAudioProtection(() => withIdleRecording(() => protectProject(secretArg(password), !!recovery, file)))
       changedDomain = made.record.id
       setRecordingProjectDomain(made.record.id)
       await protectProjectJobs(made.record.id, file)
       if (file) await readProject(file)
       return made
     } finally { documentLifetime.finishProtectionChange(transition, { ok: changedDomain !== undefined, protectionId: changedDomain }) }
-  })
+  }))
   const audioDomain = (raw: unknown): string => {
     if (raw === null) return APP_DOMAIN
     if (typeof raw !== 'string' || !/^[0-9a-f]{32}$/.test(raw) || raw === APP_DOMAIN) throw new Error('Invalid project audio domain.')
@@ -3004,18 +3161,18 @@ function registerIpc(): void {
     })
     return result.response === 1 ? removeAudioOriginals(id, true) : { removed: [], retained: [] }
   })
-  handle('project:unprotect', async (_e, record: unknown, password: string, filePath: string | null) => {
+  handle('project:unprotect', (_e, record: unknown, password: unknown, filePath: string | null) => wipingSecrets([password], async () => {
     const r = projectRecord(record)
     const transition = documentLifetime.beginProtectionChange()
     let changed = false
     try {
-      if (!(await serializeAudioProtection(() => withIdleRecording(() => unprotectProject(r, str(password), filePath ? str(filePath) : null))))) return wrongPassword
+      if (!(await serializeAudioProtection(() => withIdleRecording(() => unprotectProject(r, secretArg(password), filePath ? str(filePath) : null))))) return wrongPassword
       changed = true
       unprotectProjectJobs(r.id)
       setRecordingProjectDomain(null)
       return { ok: true }
     } finally { documentLifetime.finishProtectionChange(transition, { ok: changed, protectionId: null }) }
-  })
+  }))
   /**
    * The window moved on from a protected project (another project, or its password was removed):
    * its key is dropped, unless exports of it are still to finish (they hold it until the app locks).
@@ -3031,10 +3188,10 @@ function registerIpc(): void {
       keyring.lock([target])
     })
   })
-  handle('project:changePassword', async (_e, record: unknown, current: string, next: string, filePath: string | null) => {
-    const updated = await serializeAudioProtection(() => changeProjectPassword(projectRecord(record), str(current), str(next), filePath ? str(filePath) : null))
+  handle('project:changePassword', (_e, record: unknown, current: unknown, next: unknown, filePath: string | null) => wipingSecrets([current, next], async () => {
+    const updated = await serializeAudioProtection(() => changeProjectPassword(projectRecord(record), secretArg(current), secretArg(next), filePath ? str(filePath) : null))
     return updated ? { record: updated } : wrongPassword
-  })
+  }))
   handle('project:newRecoveryKey', (_e, record: unknown, filePath: string | null) => serializeAudioProtection(() => newProjectRecoveryKey(projectRecord(record), filePath ? str(filePath) : null)))
   handle('project:lock', (_e, id: string) => lockProjects(openProjectIds().filter((x) => x === str(id))))
   /** The window's answer to `project:flush`; works while the app is locking, for protected autosaves only. */
@@ -3325,6 +3482,7 @@ function registerIpc(): void {
 
 app.whenReady().then(async () => {
   installTestWindowBehaviour()
+  installAppPermissionPolicy(process.env['ELECTRON_RENDERER_URL'] || undefined)
   // Second guard on the data folder (a junction, 8.3 name or drive-letter change can defeat Electron's path-keyed lock).
   if (lockEnabled()) {
     // The guard pipe also lets the picker reach a running profile: "open:<project>" (a path only, never a secret).
@@ -3415,7 +3573,7 @@ app.whenReady().then(async () => {
     if (!isLocked()) kickPreparation()
   })
   configurePreparation({ policy: 'balanced', pauseReason: prepPause })
-  setOutputDelivery({ deliver: deliverOutputs, prepare: prepareOutputs })
+  setOutputDelivery({ deliver: deliverOutputs, prepare: prepareOutputs, sealedTarget })
   // Exports queued before Library destinations were chosen keep the old behaviour: listed as references.
   onJobDone((id, type) => {
     // Not for projects with their own password: the plain index would tie their exports to the Library.
@@ -3436,6 +3594,7 @@ app.whenReady().then(async () => {
       documentLifetime.invalidate() // The locked-first security gate already denies grants; invalidate in this same synchronous hook.
       resetPlayback()
       cancelRenders()
+      clearProtectedClipboard() // SEC: protected copies leave the clipboard on lock
       // Pending Browser changes are written while the key is still held; then every page is destroyed.
       void flushBrowser().finally(forgetBrowser)
       closeBrowserViews()
@@ -3443,6 +3602,8 @@ app.whenReady().then(async () => {
     onChange: (state) => {
       const signature = JSON.stringify([state.locked, state.needsNewSecret, state.decoy, state.encrypted, state.mode])
       if (signature !== lifetimeSecuritySignature) { lifetimeSecuritySignature = signature; documentLifetime.invalidate() }
+      if (state.locked) securitySurfaceOpen = false
+      refreshCaptureProtection()
       broadcast('security:changed', state)
       refreshTray()
       refreshAppMenu()
@@ -3503,6 +3664,24 @@ app.whenReady().then(async () => {
     },
     decryptAll
   })
+  refreshCaptureProtection()
+  // Protected areas unlock without a security event; re-check cheaply while that option is on.
+  // The same poll keeps the crash-dump scrub marker (crashSetup.ts): present while any protected area is unlocked.
+  const dumpGuard = createProtectedDumpGuard(app.getPath('userData'))
+  const recentsCleaner = createRecentsCleaner(() => app.clearRecentDocuments()) // cp4: no Recent/jump-list entry outlives the last protected area
+  setInterval(() => {
+    const anyUnlocked = keyring.unlockedIds().length > 0
+    dumpGuard(anyUnlocked)
+    recentsCleaner(anyUnlocked)
+    if (getSecurityState().hideProtectedFromCapture) refreshCaptureProtection()
+  }, 1500).unref()
+  {
+    const st = getSecurityState()
+    setProtectedClipboardPrefs({
+      clearAfterMs: Math.round((st.protectedClipboardClearSeconds ?? 60) * 1000),
+      blockCopy: !!st.blockProtectedCopy
+    })
+  }
   await ensureSettings()
   if (isEncrypted() && !isLocked()) void readWipeIndex().then((index) => queueProfileAudioProtection(index.projects)).catch(() => {})
   void cleanStaleWork()
@@ -3549,12 +3728,8 @@ app.whenReady().then(async () => {
     lock('sleep-lock')
     void lockForSleep()
   }
-  powerMonitor.on('lock-screen', sleeping)
-  powerMonitor.on('suspend', () => {
-    // Every window pauses its playback; the app locks first when a lock is set (above).
-    broadcast('power:suspend')
-    sleeping()
-  })
+  // Suspend wipes every held key synchronously first (hiberfil.sys), then pauses windows and runs the orderly lock.
+  bindSuspendWipe(powerMonitor, { zeroKeys: () => { keyring.zeroAll() }, orderlyLock: sleeping, onSuspend: () => broadcast('power:suspend') })
   powerMonitor.on('resume', () => broadcast('power:resume'))
   setLockHooks({
     locking: (domains) => {
@@ -3642,6 +3817,16 @@ app.whenReady().then(async () => {
   for (const ev of ['display-added', 'display-removed', 'display-metrics-changed'] as const) screen.on(ev as 'display-added', () => pluginEditors?.displaysChanged())
   initMonitorWindows({ editor: () => win ?? null, isLocked, max: () => settings?.ui.maxMonitors })
   initPlayerWindow({ editor: () => win ?? null, isLocked, persist: () => !isGuestRole() && !inDecoy() })
+  // Picture output: Music / Music Video only (needs audio-master clock; never starts audio for video-only).
+  initPictureOutputWindow({
+    editor: () => win ?? null,
+    isLocked,
+    transportAllowed: () => FLAGS.musicStudio === true,
+    chaseView: () => pictureChaseView?.() ?? null
+  })
+  onViewsClosed(() => {
+    stopPictureOutput()
+  })
   // Started by the picker: its placement normally arrived long ago (the pipe opens first thing); never wait more than a moment for it.
   if (handoffArrived) await Promise.race([handoffArrived, new Promise((r) => setTimeout(r, HANDOFF_PLACEMENT_WAIT_MS))])
   createWindow()

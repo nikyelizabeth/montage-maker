@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-drum-clip-drag-d14d retire-after=never
 // DAW-D14d in-app check: Alt-drag duplicates a drum MIDI clip; a vertical drag onto an incompatible lane is refused (clip stays).
 // Synthetic pointer events (no OS mouse). Run via planning/hw.ps1 check after `npm run build`.
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'

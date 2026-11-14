@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-d17d-stems retire-after=never
 // DAW-D17d checkpoint 3: real app, isolated data. A music project with two MIDI instrument tracks; the Mix-as dialog is driven to
 // "Stems: one file per track". Per format (WAV, AIFF, FLAC, MP3) one real stem export (MM_TEST_STEMS_DIR) and one real mix export
 // (MM_TEST_SAVE_WAV) are made, then probed with the bundled ffmpeg (duration, channels, title tag). Screenshots of the dialog at

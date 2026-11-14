@@ -1,3 +1,4 @@
+// check: oneoff owner=ui0-run retire-after=never
 // UI-0 audit (1.6.2): screenshots of the current UI + DOM harvest of Properties controls.
 // Run (after npm run build): node planning/app/checks/ui0-run.mjs [1280|1920]
 import { writeFileSync } from 'node:fs'

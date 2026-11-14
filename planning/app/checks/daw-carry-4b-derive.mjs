@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-carry-4b-derive retire-after=never
 // DAW-CARRY-4b in-app check: select an audio clip, press Reverse, Consolidate and Bounce in the Clip section, and Undo each in ONE step.
 // Evidence per step: clip count, the clip's source name in the Inspector, finished audio-render jobs; the wav files exist in derived-audio.
 // Screenshot: planning/app/shots/daw-carry-4b-derive.png (Clip section with the buttons).

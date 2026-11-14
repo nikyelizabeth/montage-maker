@@ -1,3 +1,4 @@
+// check: oneoff owner=codec-audit retire-after=never
 // Codec audit of the ACTUAL delivered binaries (RESEARCH-codec-alternatives-feasibility, CP1).
 // Read-only: runs `-version`, `-encoders`, `-decoders`, `-muxers` on every ffmpeg/ffprobe it finds
 // (packaged dist first, then vendor/, then the npm fallbacks), hashes Electron's ffmpeg.dll and

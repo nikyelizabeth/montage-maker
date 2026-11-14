@@ -1,3 +1,4 @@
+// check: oneoff owner=sh1-run retire-after=never
 // SH1: Home / Project Hub. Run: node planning/app/checks/sh1-run.mjs  (after npm run build)
 import path from 'node:path'
 import { shotsDir, startFresh, wait } from './lib/fresh.mjs'

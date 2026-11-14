@@ -1,8 +1,10 @@
 import { useEffect, useRef } from 'react'
 import {
+  canMarkAllRead,
   dndActive,
   filterNotifications,
   NOTIFICATION_FILTERS,
+  notificationPanelTop,
   relativeAge,
   unreadCount,
   type AppNotification,
@@ -42,6 +44,26 @@ export function NotificationCentre({ onAction, onClose }: NotificationHandlers):
 
   useEffect(() => {
     panel.current?.focus({ preventScroll: true })
+  }, [])
+
+  // The Home bar and studio bars differ in height, so the panel (and Help beside it) start just
+  // under the measured bar: the bell, its badge and Help stay visible and clickable.
+  useEffect(() => {
+    const root = document.documentElement
+    const bar = document.querySelector<HTMLElement>('.header')
+    const place = (): void => {
+      const top = notificationPanelTop(bar?.getBoundingClientRect().bottom ?? null)
+      root.style.setProperty('--notification-top', `${top}px`)
+    }
+    place()
+    const ro = typeof ResizeObserver !== 'undefined' && bar ? new ResizeObserver(place) : null
+    if (ro && bar) ro.observe(bar)
+    window.addEventListener('resize', place)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', place)
+      root.style.removeProperty('--notification-top')
+    }
   }, [])
 
   return (
@@ -104,7 +126,7 @@ export function NotificationCentre({ onAction, onClose }: NotificationHandlers):
         )}
       </div>
       <footer className="notification-centre-foot">
-        <Button data-testid="notification-mark-all" onClick={() => markNotificationsRead()} disabled={unread === 0}>
+        <Button data-testid="notification-mark-all" onClick={() => markNotificationsRead()} disabled={!canMarkAllRead(items)}>
           Mark all read
         </Button>
         <Button

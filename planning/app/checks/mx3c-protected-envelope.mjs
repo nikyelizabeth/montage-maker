@@ -1,3 +1,4 @@
+// check: oneoff owner=mx3c-protected-envelope retire-after=never
 // MX-3c protected-profile proof of the clip gain envelope: new music project + 6 s tone clip, Alt+click draws an envelope, Ctrl+S saves,
 // the project is then protected with its own password (project:protect seals the saved file), Mix as WAV renders (must produce ONLY an
 // encrypted .mmenc), the app restarts and reopens the sealed file through the real unlock dialog: envelope points identical, the file on

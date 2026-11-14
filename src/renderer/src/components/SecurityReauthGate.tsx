@@ -16,7 +16,7 @@ export function SecurityReauthGate({
 }: {
   state: SecurityState
   /** One try = one call to the existing Security unlockSettings path (parent wires it). */
-  submit: (secret: string) => Promise<SecretReply>
+  submit: (secret: Uint8Array) => Promise<SecretReply>
 }): React.JSX.Element {
   const masterOnly = state.policy.requireMasterForSettings && state.hasMaster
   // Primary method per settings; optional "Use password instead" when a PIN profile also has a master password.

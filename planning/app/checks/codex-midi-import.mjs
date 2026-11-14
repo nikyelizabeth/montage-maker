@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-midi-import retire-after=never
 // DAW-D15b cp3 in-app check: File > Import > Import MIDI… in a new music project (the open dialog is answered with MM_TEST_OPEN_MIDI).
 // Reports the menu path, the result dialog text and the track list afterwards, then screenshots. Run via planning/hw.ps1 check after `npm run build`.
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'

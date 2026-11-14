@@ -1,3 +1,4 @@
+// check: oneoff owner=g4-run retire-after=never
 // G4: per-panel backgrounds, Preview vs export. Run: node planning/app/checks/g4-run.mjs (after npm run build)
 //  P0 photo (bars) on a colour   P1 photo on a picture   P2 photo on a looping video   P3 empty panel on a colour at 50%
 import { writeFileSync } from 'node:fs'

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-combined-fidelity-shot retire-after=never
 // UX-combined-fixture: open the seeded "Demo Combined" project (npm run fixture:demo -- --kind combined) in Combined Studio and shoot it.
 // Fixture: 8 generated video clips (gradient pictures + sine audio), title + 3 captions, song with Kick/Snare/Bass/Guitar/Vox stems,
 // a drum bus, a MIDI pad track, take lanes, and markers Intro / Verse 1 / Chorus / Verse 2 / Outro.

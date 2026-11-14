@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-music-menu-shot retire-after=never
 // UX-fidelity-music-l cp1: open the first Mixer strip menu in a seeded music project and check the popup stays inside the window.
 // PNG: planning/reports/fidelity/music-strip-menu.png
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-music-menu-shot.mjs

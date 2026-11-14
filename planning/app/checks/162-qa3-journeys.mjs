@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa3-journeys retire-after=1.6.2
 // QA3c: DAW journeys 2 and 5. node planning/app/checks/162-qa3-journeys.mjs (after npm run build)
 import { readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'

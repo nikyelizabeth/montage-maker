@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-e6b-hosting retire-after=never
 // DAW-E6b cp5 in-app check (isolated test instance, startFresh = temp MM_DATA): plugin hosting modes. The test-only Mirage
 // Stub Gain is scanned (sandboxed), Tools > Plugins... "Run plugins" switched to Shared (persists across reopening the
 // dialog), the stub inserted twice on Audio 1; while playing both slots run in ONE host process (service status `shared`);

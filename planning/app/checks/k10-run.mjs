@@ -1,3 +1,4 @@
+// check: oneoff owner=k10-run retire-after=never
 // K10: timeline markers. Run: node planning/app/checks/k10-run.mjs (after npm run build)
 // M key adds markers, ruler drawing (screenshot), next/previous jump, drag, Markers panel, export -> chapters via ffmpeg -i.
 import { spawnSync } from 'node:child_process'

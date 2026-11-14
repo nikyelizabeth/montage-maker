@@ -3,7 +3,7 @@ import { lstat, mkdir, open, readFile, rename, type FileHandle } from 'node:fs/p
 import path from 'node:path'
 import { parseProtectedRecordingRef } from '../shared/protectedAudio'
 import { encryptBuffer, decryptBuffer, isEncryptedBuffer } from './crypto'
-import { decryptChunked, encryptChunked, parseHeader } from './chunked'
+import { decryptChunked, encryptChunked, parseHeader, type DomainKey } from './chunked'
 import { crc32, parseJournal, type TakeJournal } from './recordingStore'
 import { writeAtomic } from './atomic'
 import { hashFile } from './library/copy'
@@ -19,7 +19,7 @@ interface Options {
   root: string
   takeId: string
   domain: string
-  key: () => Buffer | null
+  key: () => DomainKey | null
   registerOriginal: (original: RecordingOriginal) => Promise<void>
   /** Fault injection only; called after each durable state. */
   afterState?: (state: State | 'journal') => void
@@ -30,7 +30,7 @@ export function protectedRecordingPath(ref: string): { file: string; domain: str
   if (!parsed) throw new Error('Invalid protected recording reference.')
   return { domain: parsed.domain, file: path.join(dataDir(), 'recordings', parsed.takeId, 'protected', parsed.domain, `t${parsed.track}.mmrec`) }
 }
-function requireKey(key: () => Buffer | null): Buffer {
+function requireKey(key: () => DomainKey | null): DomainKey {
   const value = key()
   if (!value) throw new Error('Unlock this recording protection domain first.')
   return value
@@ -53,7 +53,7 @@ function encodeRecord(body: Buffer): Buffer {
   return record
 }
 /** Strict bounded-memory MMREC traversal. The hash reconstructs the original plain record bytes exactly. */
-async function visitTrack(file: string, encrypted: boolean, key: () => Buffer | null, output?: FileHandle): Promise<{ hash: string; channels: number; sampleRate: number; frames: number }> {
+async function visitTrack(file: string, encrypted: boolean, key: () => DomainKey | null, output?: FileHandle): Promise<{ hash: string; channels: number; sampleRate: number; frames: number }> {
   const input = await open(file, 'r')
   try {
     const size = (await input.stat()).size
@@ -83,11 +83,11 @@ async function visitTrack(file: string, encrypted: boolean, key: () => Buffer | 
     return { hash: hash.digest('hex'), channels, sampleRate, frames }
   } finally { await input.close() }
 }
-export async function hashProtectedRecording(file: string, key: () => Buffer | null): Promise<string> {
+export async function hashProtectedRecording(file: string, key: () => DomainKey | null): Promise<string> {
   requireKey(key)
   return (await visitTrack(file, true, key)).hash
 }
-export async function recordingCopySwitched(ref: string, hash: string, key: () => Buffer | null): Promise<boolean> {
+export async function recordingCopySwitched(ref: string, hash: string, key: () => DomainKey | null): Promise<boolean> {
   const parsed = parseProtectedRecordingRef(ref)
   if (!parsed) return false
   const take = path.join(dataDir(), 'recordings', parsed.takeId)

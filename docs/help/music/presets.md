@@ -14,9 +14,7 @@ Today the on-screen picker still shows the four compiled starters (**Init**, **K
 
 ### Insert effects
 
-On a mixer strip that supports inserts, open the insert menu and choose a factory preset (for example **Vocal presence**, **Drum glue**, **Small room**). Applying a preset is one undoable change. The factory bank mirrors those built-in names and adds more EQ, filter, dynamics, delay and reverb starting points for the processors that already exist.
-
-Processors that are not built yet (planned 3589 extras beyond today’s insert types) are not offered. Do not expect menu entries for unfinished devices.
+In a strip's **Effects on <track>** dialog, choose a factory preset from **+ Insert** (adds the effect with it), or from an open effect's **Presets ▾** (see [built-in effects](effects.md)), for example **Vocal presence**, **Drum glue**, **Small room**. Applying a preset is one undoable change. Every built-in effect type and its factory presets are offered, including the parametric EQ, chorus, flanger, saturation and utility. **Save as preset…** in the editor keeps your own settings in your profile.
 
 ### Drum kits (synth recipes)
 
@@ -29,7 +27,7 @@ There is no dedicated Command Search entry for “Factory presets” in this rel
 ## Limits and troubleshooting
 
 - Unknown preset ids saved in a project stay saved and show as a custom/kept voice; playback uses the default instrument voice until a known id is chosen again.
-- Insert presets only cover processors that exist today (`eq`, filters, compressor, limiter, gate, delay, reverb). Future effect devices stay feature-flagged until built.
+- Insert presets cover the built-in effects (EQ and parametric EQ, filters, compressor, limiter, gate, delay, reverb, chorus, flanger, saturation, utility). Future effect devices stay feature-flagged until built.
 - Synth drum kits have no PCM on disk yet; do not look for `.wav` factory drums in the Sampler.
 - No third-party or commissioned sample packs are part of this bank.
 

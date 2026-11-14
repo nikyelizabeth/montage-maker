@@ -1,3 +1,4 @@
+// check: oneoff owner=c11-forcequit retire-after=never
 // DAW-C11 in-app check: record on the manual null clock (test-hooks IPC audio:debugNull / audio:debugAdvance), force-quit the whole
 // app in the middle of the take (taskkill /F, as fresh.mjs `open` does), start it again and recover the take from the banner.
 // Run after `npm run build`:  node planning/app/checks/c11-forcequit.mjs

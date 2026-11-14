@@ -481,7 +481,7 @@ export const MIRAGE_BACKEND: StretchBackend = {
 
 /** Reserved backend ids (not bundled). Project data never names a backend; this list only documents the slots. */
 export const RESERVED_BACKENDS = [
-  { id: 'signalsmith', licence: 'MIT', status: 'candidate: npm signalsmith-stretch 1.3.2 (JS/WASM), not bundled yet' },
+  { id: 'signalsmith', licence: 'MIT', status: 'measured (npm signalsmith-stretch 1.3.2, DAW-E9b): not better than mirage-high on polyphonic/speech, not bundled' },
   { id: 'rubberband', licence: 'GPL v2+ or commercial licence', status: 'slot only: never bundled without a commercial licence' }
 ] as const
 

@@ -1,3 +1,4 @@
+// check: oneoff owner=164-qp-run retire-after=1.6.4
 // QP-1.6.4: Stop with compare on frees side B and the extracted-audio element. Run: node planning/app/checks/164-qp-run.mjs (after npm run build)
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

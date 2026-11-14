@@ -14,6 +14,8 @@ export type NotificationActionId =
   | 'open-folder'
   | 'play'
   | 'retry'
+  | 'open-jobs'
+  /** Older stored cards only; both open Jobs. */
   | 'change-folder'
   | 'details'
   | 'restart-update'
@@ -65,6 +67,20 @@ export function filterNotifications(
   if (filter === 'all') return [...items]
   const kinds = FILTER_KINDS[filter]
   return items.filter((n) => kinds.includes(n.kind))
+}
+
+/**
+ * Notification panel top in CSS px: just below the top bar's bottom edge (+2 px studio accent
+ * line), so the bell and Help stay visible; 48 px when no bar is measured.
+ */
+export function notificationPanelTop(barBottom: number | null): number {
+  if (barBottom == null || !Number.isFinite(barBottom) || barBottom <= 0) return 48
+  return Math.ceil(barBottom) + 2
+}
+
+/** "Mark all read" is enabled whenever something is unread; Do not disturb plays no part. */
+export function canMarkAllRead(items: readonly AppNotification[]): boolean {
+  return unreadCount(items) > 0
 }
 
 export function unreadCount(items: readonly AppNotification[]): number {
@@ -138,7 +154,8 @@ export function notificationFromJob(job: JobNotifyInput, now = Date.now()): AppN
   const actions: NotificationAction[] = []
   if (failed) {
     actions.push({ id: 'retry', label: 'Retry' })
-    if (job.destRoot) actions.push({ id: 'change-folder', label: 'Change folder' })
+    // Retrying with a different folder needs the export window; the card only links to Jobs, so say so.
+    actions.push({ id: 'open-jobs', label: 'Open Jobs' })
   } else {
     if (job.destRoot) actions.push({ id: 'open-folder', label: 'Open folder' })
     if (job.outputs && job.outputs.length > 0) actions.push({ id: 'play', label: 'Play' })
@@ -226,7 +243,7 @@ export function demoNotifications(now = Date.now()): AppNotification[] {
       read: false,
       actions: [
         { id: 'retry', label: 'Retry' },
-        { id: 'change-folder', label: 'Change folder' }
+        { id: 'open-jobs', label: 'Open Jobs' }
       ]
     },
     {
@@ -237,7 +254,7 @@ export function demoNotifications(now = Date.now()): AppNotification[] {
       body: 'Glitch Box crashed during scan',
       createdAt: now - 60 * 60 * 1000,
       read: true,
-      actions: [{ id: 'details', label: 'Details' }]
+      actions: [{ id: 'open-jobs', label: 'Open Jobs' }]
     },
     {
       id: 'demo:update',

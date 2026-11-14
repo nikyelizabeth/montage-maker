@@ -1,3 +1,4 @@
+// check: oneoff owner=ports retire-after=never
 // Usage: node planning/app/checks/ports.mjs  — lists live test processes started by `start.ps1 -Profiles` (random DevTools ports).
 // Prints one line per process: port, data folder, and the page titles/urls of its targets.
 import { readdirSync, readFileSync, statSync } from 'node:fs'

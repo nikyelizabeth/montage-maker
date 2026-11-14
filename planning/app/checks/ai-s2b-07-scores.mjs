@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-s2b-07-scores retire-after=never
 // S2b: print the dumped cosine scores (unfiled item vs each folder centroid), sorted by best score.
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

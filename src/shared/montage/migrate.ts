@@ -12,6 +12,7 @@ import {
   type SessionData
 } from '../types'
 import { deriveKinds, musicSection } from '../projectKind'
+import { fpsToRational } from '../music/timebase'
 import { normalizeBackgrounds } from './background'
 import { filterScope, projectEffects, ruleHash, scopeKey, setScope, transitionScope } from './effects'
 import { generateArrangement } from './generate'
@@ -21,10 +22,11 @@ import { normalizeOpacities } from './panelOpacity'
 import { normalizeStacking } from './panelLook'
 import { normalizeEdges } from './panelEdges'
 import { normalizePanelBgs } from './panelBackground'
-import { normalizeKeyframes } from './keyframes'
+import { normalizeKeyframes } from './keyframeHolders'
 import { cleanMarkers } from './markers'
 import { cleanNotes } from './notes'
 import { clampSpeed } from './speed'
+import { cleanGameAudioProject, GAME_METADATA_FEATURE, projectUsesGameMetadata } from '../gameMetadata'
 
 export const PROJECT_VERSION = 4
 
@@ -33,14 +35,21 @@ export const PROJECT_VERSION = 4
  * optional fields that older builds ignore safely; a feature goes here only when a file that uses
  * it must not be saved over by a build that doesn't know it.
  */
-export const KNOWN_FEATURES: readonly string[] = ['notes', 'markers', 'keyframes', 'speed', 'alternates']
+export const KNOWN_FEATURES: readonly string[] = ['notes', 'markers', 'keyframes', 'speed', 'alternates', GAME_METADATA_FEATURE]
 
 /**
  * The features a project actually uses (stamped into `requires` on every save). A 1.6.2 build doesn't know these, so it
  * opens such a file but refuses to save over it, instead of silently dropping the notes, markers, keyframes or speeds.
  * A project that uses none of them has no `requires` and stays freely editable by older builds.
  */
-export function deriveRequires(p: { notes?: string; arrangement: Arrangement }): string[] {
+export function deriveRequires(p: {
+  notes?: string
+  arrangement: Arrangement
+  gameAudio?: unknown
+  media?: Array<{ game?: unknown }>
+  audio?: Array<{ game?: unknown }>
+  music?: unknown
+}): string[] {
   const a = p.arrangement
   const out: string[] = []
   if (p.notes) out.push('notes')
@@ -50,11 +59,20 @@ export function deriveRequires(p: { notes?: string; arrangement: Arrangement }):
   if (a.scenes.some((s) => s.panels.some(hasKf)) || clips.some(hasKf) || [a.layers, a.texts, a.music].some((l) => l?.some(hasKf))) out.push('keyframes')
   if (clips.some((c) => (c.speed !== undefined && c.speed !== 1) || c.reverse || c.freeze || c.muteAudio)) out.push('speed')
   if (clips.some((c) => c.alts?.length) || a.music?.some((m) => m.alts?.length)) out.push('alternates')
+  if (projectUsesGameMetadata(p)) out.push(GAME_METADATA_FEATURE)
   return out
 }
 
 /** The project with `requires` recomputed (what a save writes); any older list is replaced, files needing unknown features are never saved over. */
-export function withRequires<T extends { notes?: string; arrangement: Arrangement; requires?: string[] }>(p: T): T {
+export function withRequires<T extends {
+  notes?: string
+  arrangement: Arrangement
+  requires?: string[]
+  gameAudio?: unknown
+  media?: Array<{ game?: unknown }>
+  audio?: Array<{ game?: unknown }>
+  music?: unknown
+}>(p: T): T {
   const { requires: _old, ...rest } = p
   const r = deriveRequires(p)
   return (r.length ? { ...rest, requires: r } : rest) as T
@@ -112,6 +130,10 @@ export function normalizeRender(raw: Partial<RenderSettings> | undefined): Rende
     }
   }
   if (!['contain', 'cover', 'adaptive'].includes(render.fitMode)) render.fitMode = 'contain'
+  // `fps` stays authoritative (older builds read it); the rational is always re-derived so it can't go stale.
+  const rational = fpsToRational(render.fps)
+  if (rational) render.fpsRational = rational
+  else delete render.fpsRational
   return render
 }
 
@@ -159,6 +181,7 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
   const musicRaw = musicSection((raw as Partial<Project>).music)
   const music = musicRaw && Object.keys(musicRaw).length ? (JSON.parse(JSON.stringify(musicRaw)) as Record<string, unknown>) : undefined
   const notes = cleanNotes((raw as Partial<Project>).notes)
+  const gameAudio = cleanGameAudioProject((raw as Partial<Project>).gameAudio)
   const kinds = deriveKinds({ ...base, layerMedia: Array.isArray(layerMedia) ? layerMedia : undefined, arrangement, music })
   return {
     version: 4,
@@ -170,7 +193,8 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
     ...(music ? { music } : {}),
     ...(Array.isArray(layerMedia) && layerMedia.length ? { layerMedia } : {}),
     ...(Array.isArray(fonts) && fonts.length ? { fonts: fonts.filter((f) => f && typeof f.family === 'string' && typeof f.path === 'string') } : {}),
-    ...(notes ? { notes } : {})
+    ...(notes ? { notes } : {}),
+    ...(gameAudio ? { gameAudio } : {})
   }
 }
 

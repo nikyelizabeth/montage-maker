@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-e7d-automation retire-after=never
 // DAW-E7d cp4 in-app check (isolated test instance, startFresh = temp MM_DATA; project files only in the run's temp folders).
 // The test-only Mirage Stub Gain VST3 (wet = 0.5 x dry) is scanned and inserted on an audio track playing a tone. Its slot menu
 // "Automate dry/wet" creates the lane under the track; a double-click on the lane draws a ramp (1 -> about 0). The strip's

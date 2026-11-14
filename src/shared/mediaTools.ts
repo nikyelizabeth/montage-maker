@@ -4,7 +4,8 @@
  */
 
 import type { ConvertOp, ConvertSettings } from './convert'
-import { DEFAULT_CONVERT } from './convert'
+import { convertSettingsForBuild, DEFAULT_CONVERT, GIF_NOT_IN_BUILD, gifConvertAvailable } from './convert'
+import { resolveBuildProfile, type BuildProfileId } from './codecBackends'
 import type { SplitSettings } from './split'
 
 /** Wizard steps on the Media tools board (MediaToolsV2). */
@@ -216,9 +217,10 @@ export function decideLossless(args: {
 }
 
 /** Apply a recipe's convert snapshot onto base convert settings (batch / saved recipes). */
-export function applyRecipeConvert(base: ConvertSettings, recipe: MediaToolsRecipe): ConvertSettings {
+export function applyRecipeConvert(base: ConvertSettings, recipe: MediaToolsRecipe, profile: BuildProfileId = resolveBuildProfile()): ConvertSettings {
   const c = recipe.convert ?? { ...DEFAULT_CONVERT, op: recipe.output.convertOp }
-  return {
+  // A saved recipe naming an op this build can't run (GIF in public-safe) gets the build's fallback op.
+  return convertSettingsForBuild({
     ...base,
     ...c,
     op: recipe.output.mode === 'convert' ? recipe.output.convertOp : c.op,
@@ -229,7 +231,7 @@ export function applyRecipeConvert(base: ConvertSettings, recipe: MediaToolsReci
         : recipe.cut.outSec == null
           ? null
           : Math.max(0, recipe.cut.outSec - recipe.cut.inSec)
-  }
+  }, profile).settings
 }
 
 /** Next step in the wizard (clamped). */
@@ -455,7 +457,7 @@ export interface AlsoMakeInfo {
 }
 
 /** Map an “Also make” chip to an existing Convert op (null = honest-disabled). */
-export function alsoMakeInfo(id: MediaToolsAlsoMake, base: ConvertSettings): AlsoMakeInfo {
+export function alsoMakeInfo(id: MediaToolsAlsoMake, base: ConvertSettings, profile: BuildProfileId = resolveBuildProfile()): AlsoMakeInfo {
   const trim = {
     trimStart: base.trimStart,
     trimDuration: base.trimDuration
@@ -489,6 +491,7 @@ export function alsoMakeInfo(id: MediaToolsAlsoMake, base: ConvertSettings): Als
         reason: 'Fits inside 1920×1080 (no crop/reframe engine yet).'
       }
     case 'gif':
+      if (!gifConvertAvailable(profile)) return { id, label: 'GIF', settings: null, reason: GIF_NOT_IN_BUILD }
       return {
         id,
         label: 'GIF',
@@ -510,6 +513,6 @@ export function alsoMakeInfo(id: MediaToolsAlsoMake, base: ConvertSettings): Als
 }
 
 /** All Also-make chips with settings resolved against the current convert snapshot. */
-export function alsoMakeCatalog(base: ConvertSettings): AlsoMakeInfo[] {
-  return (['audio-wav', 'aspect-9-16', 'aspect-1-1', 'aspect-16-9', 'gif', 'thumb'] as const).map((id) => alsoMakeInfo(id, base))
+export function alsoMakeCatalog(base: ConvertSettings, profile: BuildProfileId = resolveBuildProfile()): AlsoMakeInfo[] {
+  return (['audio-wav', 'aspect-9-16', 'aspect-1-1', 'aspect-16-9', 'gif', 'thumb'] as const).map((id) => alsoMakeInfo(id, base, profile))
 }

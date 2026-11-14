@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-track-groups retire-after=never
 // FIX-track-group-headers-music-same-as-video: Music/MV headers match Video GROUP_HEADER_H (14px);
 // multi-purpose fixture (Audio+MIDI+Drums); collapse-state shots with Music visible.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-track-groups.mjs

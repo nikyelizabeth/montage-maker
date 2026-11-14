@@ -1,3 +1,4 @@
+// check: oneoff owner=t30-ffcheck retire-after=never
 // T30: the export's opacity filter (ffOpacity + overlay) blends as blendChannel says.
 import { spawnSync } from 'node:child_process'
 

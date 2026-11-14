@@ -251,7 +251,7 @@ test('the detached player window may only fetch its queue, theme, a preview copy
 
 test('locking destroys the player window, and Library / Project Media double-click plays while Reveal stays a menu command', () => {
   const guard = readSource(new URL('../src/main/ipcGuard.ts', import.meta.url))
-  assert.ok(/\['workspace', 'monitor', 'player'\]/.test(guard))
+  assert.ok(/\['workspace', 'monitor', 'player', 'pictureOutput'\]/.test(guard))
   const lib = readSource(new URL('../src/renderer/src/components/LibraryView.tsx', import.meta.url))
   assert.ok(lib.includes('playFromList('))
   assert.ok(lib.includes("label: 'Show in Explorer'"), 'Reveal in File Explorer is still a separate command')

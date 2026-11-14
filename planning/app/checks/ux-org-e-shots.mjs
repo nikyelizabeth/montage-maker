@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-org-e-shots retire-after=never
 // UX-studio-organization-pass-e cp2/cp4: Settings (search hit / no hit), Convert, Jobs, Player, Browser in Mirage + Light
 // at 1366x768, 1920x1080, 2560x1440 (scale 1) and 1366x768 at 150%. Also measures the Jobs header overflow and Convert checkbox label heights.
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-org-e-shots.mjs

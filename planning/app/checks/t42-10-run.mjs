@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-10-run retire-after=never
 // UI plan task 10 (H4a): integrated title bar checks. Run: node planning/app/checks/t42-10-run.mjs (after npm run build)
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

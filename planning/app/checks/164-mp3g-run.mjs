@@ -1,3 +1,4 @@
+// check: oneoff owner=164-mp3g-run retire-after=1.6.4
 // MP-3g: send the marked range to the timeline. Run: node planning/app/checks/164-mp3g-run.mjs   (after npm run build)
 // clip01 (6 s): mark 2 s and 5 s, Actions > Send range to timeline; clip length/in, selection, undo/redo, no-range message.
 import { writeFileSync } from 'node:fs'

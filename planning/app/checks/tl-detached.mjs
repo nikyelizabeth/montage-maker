@@ -1,3 +1,4 @@
+// check: oneoff owner=tl-detached retire-after=never
 // Usage: MM_CDP_PORT=9333 node planning/app/checks/tl-detached.mjs <out-prefix> [w,h,dpr ...]
 // Measures the popped-out Timeline window (target url contains "view") at several sizes / device pixel
 // ratios with CDP Emulation, saves a real screenshot of each and prints the canvas/scroller numbers

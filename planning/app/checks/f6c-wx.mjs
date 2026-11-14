@@ -1,3 +1,4 @@
+// check: oneoff owner=f6c-wx retire-after=never
 // F6c part 3: still WebP, animated WebP, animated alpha WebP, transparent GIF, still GIF: Preview vs export, CPU x264 and "auto" encoder.
 // Records which encoder "auto" picks. Run: node planning/app/checks/f6c-wx.mjs (after npm run build)
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs'

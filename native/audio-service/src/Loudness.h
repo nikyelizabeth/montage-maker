@@ -89,11 +89,14 @@ class TruePeak
 public:
     static constexpr int kTapsPerPhase = 48;
 
+    static constexpr int kMaxFactor = 4;
+
+    // Allocation-free (fixed arrays), so the built-in true-peak limiter (Dsp.h) may call it on the audio thread on a rate change.
     void prepare (double fs)
     {
         factor = fs < 96000.0 ? 4 : (fs < 192000.0 ? 2 : 1);
         const int total = factor * kTapsPerPhase;
-        coeffs.assign ((size_t) total, 0.0);
+        coeffs.fill (0.0);
         if (factor > 1)
         {
             const double pi = 3.14159265358979323846, beta = 5.65; // Kaiser beta for ~60 dB
@@ -103,7 +106,7 @@ public:
             // window, index `total`, is sinc(taps/2) = 0 and is left out.
             const double centre = total * 0.5;
             const double i0b = besselI0 (beta);
-            std::vector<double> proto ((size_t) total);
+            std::array<double, kMaxFactor * kTapsPerPhase> proto {};
             for (int k = 0; k < total; ++k)
             {
                 const double t = ((double) k - centre) / (double) factor; // in input samples
@@ -123,6 +126,9 @@ public:
     }
     void clear() { hist.fill (0.0); pos = 0; }
     int oversampling() const { return factor; }
+    // Input samples between an input and the inter-sample values run() reports around it (the filter is centred on tap total/2).
+    static int groupDelay (int f) { return f > 1 ? kTapsPerPhase / 2 : 0; }
+    static int factorFor (double fs) { return fs < 96000.0 ? 4 : (fs < 192000.0 ? 2 : 1); }
 
     // Returns the largest absolute value among the input sample and its interpolated neighbours.
     double run (double x) noexcept
@@ -155,7 +161,7 @@ private:
         return sum;
     }
     int factor = 4;
-    std::vector<double> coeffs;
+    std::array<double, kMaxFactor * kTapsPerPhase> coeffs {};
     std::array<double, 2 * kTapsPerPhase> hist {};
     int pos = 0;
 };

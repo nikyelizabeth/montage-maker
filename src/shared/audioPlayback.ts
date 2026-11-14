@@ -3,7 +3,9 @@
  * renderer's transport / import requests (untrusted input), sequential placement of imported clips at the playhead, and the
  * rate gate that keeps `transportState` broadcasts to the renderer at or below 60 Hz.
  */
-import { buildGraphDescription, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type MusicClipInput } from './audioGraph'
+import { buildGraphDescription, clipSourceFadeFields, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type GraphIr, type GraphTempoSeg, type MusicClipInput } from './audioGraph'
+import { graphTempoMap } from './music/graphTempo'
+import { insertRequest, type MusicInsert } from './audioInserts'
 import type { TransportAction } from './audioProtocol'
 import { dbToGain } from './montage/audio'
 import { MASTER_OUTPUT, OUTPUT_TRACK_TYPES, mixAncestors, type MusicSection, type MusicTrack } from './music/model'
@@ -11,7 +13,9 @@ import type { Comp } from './music/comping'
 import { envelopeToGraph, readEnvelope } from './music/clipEnvelope'
 import { defaultLayout, defaultRouting } from './music/channelLayout'
 import { samplerFromInstrument } from './music/instrumentSampler'
-import { isAudibleInMix, isMutedInMix, mixOrder, trackOutput } from './music/mixer'
+import { convIrState, sectionIrSources } from './music/convIr'
+import { isAudibleInMix, isMutedInMix, isTrackSoloSafe, mixOrder, trackOutput } from './music/mixer'
+import { resolveSolo, soloTapMode, type SoloMode } from './monitorSection'
 
 export const MAX_IMPORT_ITEMS = 64
 export const MAX_REF_LENGTH = 2048
@@ -41,6 +45,11 @@ const trackComp = (section: MusicSection, trackId: string): Comp | undefined => 
 export function sectionRefs(section: MusicSection, other: (m: { kind: string; id: string }) => string | undefined = () => undefined): Record<string, string> {
   const byId = new Map((section.sources ?? []).map((s) => [s.id, s.ref]))
   const out: Record<string, string> = {}
+  // Convolution reverb impulse responses also name a project source by its bare id (shared/music/convIr.ts).
+  for (const id of sectionIrSources(section)) {
+    const ref = byId.get(id)
+    if (ref !== undefined) out[id] = ref
+  }
   for (const t of section.tracks) {
     // DAW-D10b: sampler zones name a project source by its bare id (not a mediaKey); the sample loader looks them up that way.
     for (const z of samplerFromInstrument(t.instrument as { [k: string]: unknown } | undefined)?.zones ?? []) {
@@ -74,6 +83,12 @@ export function validateMetronomeGraph(raw: unknown): { clicks: GraphClick[]; cl
   return { clicks: g.value.clicks, ...(g.value.clickGain !== undefined ? { clickGain: g.value.clickGain } : {}) }
 }
 
+/** The project tempo map for tempo-synced inserts (buildGraphDescription writes it only when a chain has one). */
+const withTempo = (section: MusicSection): { tempo?: GraphTempoSeg[] } => {
+  const tempo = graphTempoMap(section)
+  return tempo ? { tempo } : {}
+}
+
 /**
  * Graph for the section's audio tracks. `handleOf` gives the service handle of a media key; clips whose media has no handle
  * (not loaded, missing) are left out, so they play silence rather than failing the whole graph. Non-audio tracks carry no clips.
@@ -91,18 +106,27 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
     if (t.output && OUTPUT_TRACK_TYPES.includes(t.type) && JSON.stringify(trackOutput(section, t.id).matrix) !== stereo) return { ok: false, error: 'only the stereo output map is supported by the engine' }
   }
   const ordered = order.map((id) => byId.get(id)).filter((t): t is MusicTrack => t !== undefined)
+  // 3589a: the saved built-in chains play (and export: the offline render mixes this same graph). ARCH-builtin-fx-format-v2-g4:
+  // an insert made by a newer version (unknown type or extra parameters) plays as an empty, bypassed position (insertRequest);
+  // the mix render still refuses such a section (musicAudioLimitations names it), so no file is made without the effect.
+  const irOf = (ins: MusicInsert): GraphIr | undefined => graphIrFor(section, ins, handleOf)
   return buildGraphDescription({
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),
+    ...(section.master.inserts && section.master.inserts.length > 0 ? { masterInserts: graphChain(section.master.inserts, irOf) } : {}),
     ...(typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}),
     ...(metronome && metronome.clicks.length > 0 ? { clicks: metronome.clicks, ...(metronome.clickGain !== undefined ? { clickGain: metronome.clickGain } : {}) } : {}),
+    ...withTempo(section),
     tracks: ordered.map((t) => {
       const folders = mixAncestors(section, t.id).map((a) => byId.get(a)).filter((a): a is MusicTrack => a?.type === 'folder')
       const folderGain = folders.reduce((g, f) => g * dbToGain(f.gainDb), 1)
       const to = OUTPUT_TRACK_TYPES.includes(t.type) ? trackOutput(section, t.id).to : MASTER_OUTPUT
-      // Solo/mute are resolved here with the mixer rule (a soloed folder keeps its members audible), so the engine's own solo stays off.
-      // Only audio tracks follow solo; buses and returns follow mute (otherwise soloing a track would silence its own send returns).
-      const audible = t.type === 'audio' ? isAudibleInMix(section, t.id) : !isMutedInMix(section, t.id)
+      // Solo/mute are resolved here with the mixer rule (a soloed folder keeps its members audible; solo-safe returns stay up),
+      // so the engine's own solo stays off. Audio, buses and returns use isAudibleInMix; instrument hosts still follow mute only
+      // (their solo is applied in the instrument score path).
+      const audible = (t.type === 'audio' || t.type === 'bus' || t.type === 'aux' || t.type === 'folder')
+        ? isAudibleInMix(section, t.id)
+        : !isMutedInMix(section, t.id)
       return {
       id: t.id,
       gain: dbToGain(t.gainDb),
@@ -115,6 +139,7 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       ...(t.invert === true ? { invert: true } : {}),
       ...(folderGain !== 1 ? { folderGain } : {}),
       ...(t.sends && t.sends.length > 0 ? { sends: t.sends.map((s) => ({ to: s.to, level: dbToGain(s.level), post: s.post })) } : {}),
+      ...(t.inserts && t.inserts.length > 0 ? { inserts: graphChain(t.inserts, irOf) } : {}),
       clips: t.type !== 'audio'
         ? []
         : trackComp(section, t.id) !== undefined
@@ -132,8 +157,8 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
                 handle,
                 offset: c.sourceStart,
                 gain: dbToGain(c.gainDb),
-                fadeIn: Math.min(c.fadeIn, c.length),
-                fadeOut: Math.min(c.fadeOut, c.length),
+                // Labs crossfade shapes (equalPower) reach live/export via clipSourceFadeFields.
+                ...clipSourceFadeFields(c),
                 // MX-3: only a readable envelope is played; a hand-edited bad one is ignored (and kept in the file).
                 ...envOf(c)
               }
@@ -142,6 +167,48 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       }
     })
   })
+}
+
+/**
+ * MX2j: what the LIVE graph plays for a monitor solo mode. In place: the section as is (sectionToGraph applies solo, today's
+ * rule). AFL/PFL: soloing never changes the main mix (every solo flag cleared, mute still applies) and each soloed track (or
+ * member of a soloed folder) feeds the solo bus through its engine tap (resolveSolo/soloTapMode). Playback only: renders and
+ * exports never call this, so they keep the in-place rule.
+ */
+export function playbackSoloPlan(section: MusicSection, mode: SoloMode): { section: MusicSection; taps: Map<string, 1 | 2> } {
+  if (mode === 'in-place') return { section, taps: new Map() }
+  const byId = new Map(section.tracks.map((t) => [t.id, t]))
+  const soloed = (t: MusicTrack): boolean => t.type !== 'folder' && (t.solo || mixAncestors(section, t.id).some((a) => byId.get(a)?.type === 'folder' && byId.get(a)?.solo === true))
+  const routing = resolveSolo(section.tracks.map((t) => ({ id: t.id, solo: soloed(t), soloSafe: isTrackSoloSafe(t), mute: t.mute })), { mode, exclusive: false })
+  const taps = new Map<string, 1 | 2>()
+  for (const r of routing) { const tap = soloTapMode(r.soloBus); if (tap !== 0) taps.set(r.id, tap) }
+  return { section: section.tracks.some((t) => t.solo) ? { ...section, tracks: section.tracks.map((t) => (t.solo ? { ...t, solo: false } : t)) } : section, taps }
+}
+
+/** 3589a: a saved chain as graph positions (the same fields `setInsert` sends: native type id, bypass, dry/wet, parameters). */
+export function graphChain(list: readonly MusicInsert[], irOf: (ins: MusicInsert) => GraphIr | undefined = () => undefined): GraphInsert[] {
+  return list.map((x) => {
+    const r = insertRequest('', 0, x)
+    const ir = r.kind !== 0 ? irOf(x) : undefined
+    return { kind: r.kind, bypass: r.bypass, mix: r.mix, params: r.params, ...(ir ? { ir } : {}) }
+  })
+}
+
+/** Handle keys of a user impulse response's clips (the second clip carries R->L / R->R of a 4-channel IR). */
+export const irClipKey = (source: string, second = false): string => `${second ? 'ir2' : 'ir'}:${source}`
+
+/**
+ * The graph `ir` field of a convolution reverb that plays its own file, when its clips are loaded (`handleOf(irClipKey(..))`);
+ * undefined otherwise (the built-in IR plays; convIrState gives the editor the reason).
+ */
+export function graphIrFor(section: Pick<MusicSection, 'sources'>, ins: MusicInsert, handleOf: (key: string) => number | undefined): GraphIr | undefined {
+  const st = convIrState(ins, section)
+  if (st.kind !== 'user') return undefined
+  const channels = st.source.channels as 1 | 2 | 4
+  const clip = handleOf(irClipKey(st.source.id))
+  const clip2 = channels === 4 ? handleOf(irClipKey(st.source.id, true)) : undefined
+  if (clip === undefined || (channels === 4 && clip2 === undefined)) return undefined
+  return { clip, ...(clip2 !== undefined ? { clip2 } : {}), channels }
 }
 
 const envOf = (c: { gainEnv?: unknown; length: number }): { env?: Array<[number, number]> } => {

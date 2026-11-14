@@ -1,3 +1,4 @@
+// check: oneoff owner=mp1-run retire-after=never
 // MP-1: source-media player. Run: node planning/app/checks/mp1-run.mjs   (after npm run build)
 // Project Media double-click -> docked player (video, still); keys; Detach -> player window; Escape; missing file.
 import { writeFileSync } from 'node:fs'

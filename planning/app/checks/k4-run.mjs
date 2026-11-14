@@ -1,3 +1,4 @@
+// check: oneoff owner=k4-run retire-after=never
 // K4: clip speed, reverse, freeze: Preview vs export frames and durations. Run: node planning/app/checks/k4-run.mjs
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

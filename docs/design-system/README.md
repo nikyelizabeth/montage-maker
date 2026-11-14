@@ -2,6 +2,8 @@
 
 One component library (`src/renderer/src/ui/`, import from `'../ui'`) on one set of tokens (`src/shared/designTokens.ts`, generated to `src/renderer/src/ui/tokens.css` by `npm run ui:tokens`). Palette colours (`--bg`, `--panel`, `--text`, `--accent` ...) stay in `styles.css` / `src/shared/appearance.ts`; the theme engine (3435h slice A) overrides the same variables.
 
+**Catalogue inventory (UX-2 / UX-12):** [inventory/README.md](inventory/README.md) — component export list, visual identity (type/space/motion/accents), and hard-code / one-off control ratchet map. Pattern → file map stays in [PATTERNS.md](PATTERNS.md).
+
 ## Rules
 1. Use a library component before writing markup. If a control is missing, add it to `ui/` first (with a test in `test/uiLibrary.test.ts`), then use it.
 2. No raw colours or pixel sizes in library code. Use `var(--space-*)`, `--radius-*`, `--font-*`, `--shadow-*`, `--motion-*`, `--state-*`. `test/uiLibrary.test.ts` fails on `#hex`, `rgb()` and non-zero `px` in `ui.css`.

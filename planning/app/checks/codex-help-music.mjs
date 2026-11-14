@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-help-music retire-after=never
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
 import path from 'node:path'
 const app = await startFresh({ port: 9393, env: { MM_TEST_WINDOW_SIZE: '1280x800' } })

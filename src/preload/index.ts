@@ -6,6 +6,7 @@ import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } f
 import type { PresetApplyResult, PresetListResult, WorkspacePreset } from '../shared/workspacePreset'
 import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
+import { insertPresetBridge } from './insertPresets'
 import type { FolderCheck } from '../shared/setup'
 import type { WindowInfo, WindowState } from '../shared/chrome'
 import type { SystemStats } from '../shared/statusStrip'
@@ -23,6 +24,9 @@ import type { UiIntent, UiMessage } from '../shared/uiSync'
 import type { BrowserSnapshot } from '../shared/browser'
 import type { BrowserMenuEvent } from '../shared/browserMenu'
 import type { MonitorMessage, MonitorRef } from '../shared/monitors'
+import type { PictureDisplayChoice, PictureOutputClock, PictureOutputOpenResult, PictureOutputState } from '../shared/pictureOutput'
+import type { OverlayBurnIn, PictureOutputPrefs } from '../shared/pictureOutputOverlays'
+import type { Fps } from '../shared/music/timebase'
 import type {
   AppSettings,
   AudioTrack,
@@ -92,6 +96,32 @@ import type {
   PerfStatus
 } from '../shared/perf'
 
+/** A PIN/password as typed text or as bytes (a keypad or field that already reads bytes). */
+type Secret = string | Uint8Array
+
+/**
+ * Invokes a channel whose arguments at `secretAt` are secrets. Text is sent as raw UTF-8 bytes (NOT NFKC: main
+ * normalises, so a pre-D10 vault still matches what was typed); null stays null. Every byte array sent, the
+ * caller's own included, is zeroed once the call settles. Inlined here: this sandboxed preload imports no runtime code from shared.
+ */
+async function invokeSecret<T>(channel: string, args: unknown[], secretAt: number[]): Promise<T> {
+  const wire = args.slice()
+  const sent: Uint8Array[] = []
+  for (const i of secretAt) {
+    const v = wire[i]
+    if (typeof v === 'string') {
+      const b = new TextEncoder().encode(v)
+      wire[i] = b
+      sent.push(b)
+    } else if (v instanceof Uint8Array) sent.push(v)
+  }
+  try {
+    return (await ipcRenderer.invoke(channel, ...wire)) as T
+  } finally {
+    for (const b of sent) b.fill(0)
+  }
+}
+
 function listen<T>(channel: string, cb: (v: T) => void): () => void {
   const listener = (_e: unknown, v: T): void => cb(v)
   ipcRenderer.on(channel, listener)
@@ -149,9 +179,9 @@ const api = {
   getSession: (): Promise<SessionData | LockedSession | null> => ipcRenderer.invoke('session:get'),
   setSession: (s: SessionData): Promise<void> => ipcRenderer.invoke('session:set', s),
   /** The autosaved project has its own password. */
-  unlockSession: (password: string): Promise<SessionData | LockedSession | { error: string } | null> => ipcRenderer.invoke('session:unlock', password),
-  recoverSession: (recoveryKey: string, next: string): Promise<SessionData | LockedSession | { error: string } | null> =>
-    ipcRenderer.invoke('session:recover', recoveryKey, next),
+  unlockSession: (password: Secret): Promise<SessionData | LockedSession | { error: string } | null> => invokeSecret('session:unlock', [password], [0]),
+  recoverSession: (recoveryKey: string, next: Secret): Promise<SessionData | LockedSession | { error: string } | null> =>
+    invokeSecret('session:recover', [recoveryKey, next], [1]),
 
   pickFiles: (kind: 'media' | 'audio' | 'sampleRelink'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
   pickFolder: (): Promise<string[]> => ipcRenderer.invoke('media:pickFolder'),
@@ -221,16 +251,16 @@ const api = {
     pendingAudioProjects: (domain: string | null): Promise<number> => ipcRenderer.invoke('audio:protection:pending', domain),
     showAudioOriginal: (domain: string | null, index: number): Promise<void> => ipcRenderer.invoke('audio:protection:showOriginal', domain, index),
     removeAudioOriginals: (domain: string | null): Promise<{ removed: string[]; retained: string[] }> => ipcRenderer.invoke('audio:protection:removeOriginals', domain),
-    unlockFile: (file: string, password: string): Promise<OpenedProject | { error: string }> => ipcRenderer.invoke('project:unlockFile', file, password),
-    recoverFile: (file: string, recoveryKey: string, next: string): Promise<OpenedProject | { error: string }> =>
-      ipcRenderer.invoke('project:recoverFile', file, recoveryKey, next),
-    protect: (password: string, recovery: boolean, filePath: string | null): Promise<{ record: DomainRecord; recoveryKey?: string }> =>
-      ipcRenderer.invoke('project:protect', password, recovery, filePath),
-    unprotect: (record: DomainRecord, password: string, filePath: string | null): Promise<{ ok: true } | { error: string }> =>
-      ipcRenderer.invoke('project:unprotect', record, password, filePath),
+    unlockFile: (file: string, password: Secret): Promise<OpenedProject | { error: string }> => invokeSecret('project:unlockFile', [file, password], [1]),
+    recoverFile: (file: string, recoveryKey: string, next: Secret): Promise<OpenedProject | { error: string }> =>
+      invokeSecret('project:recoverFile', [file, recoveryKey, next], [2]),
+    protect: (password: Secret, recovery: boolean, filePath: string | null): Promise<{ record: DomainRecord; recoveryKey?: string }> =>
+      invokeSecret('project:protect', [password, recovery, filePath], [0]),
+    unprotect: (record: DomainRecord, password: Secret, filePath: string | null): Promise<{ ok: true } | { error: string }> =>
+      invokeSecret('project:unprotect', [record, password, filePath], [1]),
     forget: (id: string): Promise<void> => ipcRenderer.invoke('project:forget', id),
-    changePassword: (record: DomainRecord, current: string, next: string, filePath: string | null): Promise<{ record: DomainRecord } | { error: string }> =>
-      ipcRenderer.invoke('project:changePassword', record, current, next, filePath),
+    changePassword: (record: DomainRecord, current: Secret, next: Secret, filePath: string | null): Promise<{ record: DomainRecord } | { error: string }> =>
+      invokeSecret('project:changePassword', [record, current, next, filePath], [1, 2]),
     newRecoveryKey: (record: DomainRecord, filePath: string | null): Promise<{ record: DomainRecord; recoveryKey: string }> =>
       ipcRenderer.invoke('project:newRecoveryKey', record, filePath),
     lock: (id: string): Promise<void> => ipcRenderer.invoke('project:lock', id),
@@ -446,54 +476,80 @@ const api = {
     chooser: (): Promise<{ self: string | null; tiles: ChooserTile[] }> => ipcRenderer.invoke('profiles:chooser'),
     guestFromLock: (): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('profiles:guestFromLock'),
     switchFromLock:(): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('profiles:switchFromLock'),
-    setAccountSettings: (patch: Partial<AccountSettings>, auth: string): Promise<ProfileOp<{ settings: AccountSettings }>> => ipcRenderer.invoke('profiles:setAccountSettings', patch, auth),
+    setAccountSettings: (patch: Partial<AccountSettings>, auth: Secret): Promise<ProfileOp<{ settings: AccountSettings }>> => invokeSecret('profiles:setAccountSettings', [patch, auth], [1]),
     selfSignup: (name: string): Promise<ProfileOp<{ id: string }>> => ipcRenderer.invoke('profiles:selfSignup', name),
-    create: (input: { displayName: string; username?: string; parent?: string }, auth: string): Promise<ProfileOp<{ id: string; location: string }>> =>
-      ipcRenderer.invoke('profiles:create', input, auth),
+    create: (input: { displayName: string; username?: string; parent?: string }, auth: Secret): Promise<ProfileOp<{ id: string; location: string }>> =>
+      invokeSecret('profiles:create', [input, auth], [1]),
     rename: (id: string, name: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:rename', id, name),
     setUsername: (username: string | null): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setUsername', username),
-    setAdmin: (id: string, on: boolean, auth: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setAdmin', id, on, auth),
-    remove: (id: string, typed: string, auth: string): Promise<ProfileOp<{ folderKept: boolean }>> => ipcRenderer.invoke('profiles:remove', id, typed, auth),
-    deleteSelf: (auth: string): Promise<ProfileOp<{ folderKept: boolean }>> => ipcRenderer.invoke('profiles:deleteSelf', auth),
+    setAdmin: (id: string, on: boolean, auth: Secret): Promise<ProfileOp> => invokeSecret('profiles:setAdmin', [id, on, auth], [2]),
+    remove: (id: string, typed: string, auth: Secret): Promise<ProfileOp<{ folderKept: boolean }>> => invokeSecret('profiles:remove', [id, typed, auth], [2]),
+    deleteSelf: (auth: Secret): Promise<ProfileOp<{ folderKept: boolean }>> => invokeSecret('profiles:deleteSelf', [auth], [0]),
     pickFolder: (title: string): Promise<string | null> => ipcRenderer.invoke('setup:pickFolder', title, null),
     privacyGet: (): Promise<ProfilePrivacyInfo> => ipcRenderer.invoke('profiles:privacyGet'),
     privacySet: (key: string, on: boolean): Promise<ProfileOp> => ipcRenderer.invoke('profiles:privacySet', key, on),
     setVisibility: (visibility: 'always' | 'for-a-while' | 'unlisted', days?: number): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setVisibility', visibility, days),
-    createHidden: (input: { displayName: string; username: string; password: string }, auth: string): Promise<ProfileOp<{ id: string }>> => ipcRenderer.invoke('profiles:createHidden', input, auth),
-    makeHidden: (username: string, password: string, auth: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:makeHidden', username, password, auth),
-    makeVisible: (username: string, password: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:makeVisible', username, password),
-    deleteHiddenSelf: (username: string, password: string): Promise<ProfileOp<{ folderKept: boolean }>> => ipcRenderer.invoke('profiles:deleteHiddenSelf', username, password)
+    createHidden: async (input: { displayName: string; username: string; password: Secret }, auth: Secret): Promise<ProfileOp<{ id: string }>> => {
+      // The password sits inside the object, so its bytes are made here and zeroed with the rest once the call settles.
+      const pw = typeof input.password === 'string' ? new TextEncoder().encode(input.password) : input.password
+      try {
+        return await invokeSecret('profiles:createHidden', [{ ...input, password: pw }, auth], [1])
+      } finally {
+        pw.fill(0)
+      }
+    },
+    makeHidden: (username: string, password: Secret, auth: Secret): Promise<ProfileOp> => invokeSecret('profiles:makeHidden', [username, password, auth], [1, 2]),
+    makeVisible: (username: string, password: Secret): Promise<ProfileOp> => invokeSecret('profiles:makeVisible', [username, password], [1]),
+    deleteHiddenSelf: (username: string, password: Secret): Promise<ProfileOp<{ folderKept: boolean }>> => invokeSecret('profiles:deleteHiddenSelf', [username, password], [1])
+  },
+
+  clipboard: {
+    /** Copy text from a protected project/media with timed clear + Windows history exclusion (or refuse when blocked). */
+    writeProtected: (text: string): Promise<{ ok: true } | { ok: false; reason: 'blocked' | 'empty' }> =>
+      ipcRenderer.invoke('clipboard:writeProtected', text)
   },
 
   security: {
     get: (): Promise<SecurityState> => ipcRenderer.invoke('security:get'),
-    unlock: (method: UnlockMethod, secret: string | string[]): Promise<UnlockResult> =>
-      ipcRenderer.invoke('security:unlock', method, secret),
+    diskEncryption: (): Promise<{ state: 'encrypted' | 'not-encrypted' | 'unknown'; settingsUri: string }> => ipcRenderer.invoke('security:diskEncryption'),
+    openDiskEncryptionSettings: (): Promise<boolean> => ipcRenderer.invoke('security:openDiskEncryptionSettings'),
+    // A PIN/password/master password crosses IPC as bytes; this side wipes its copy once the call settles (main wipes its own).
+    unlock: async (method: UnlockMethod, secret: string | string[] | Uint8Array): Promise<UnlockResult> => {
+      // Same as shared/secretBytes secretFromRaw (inlined: this sandboxed preload has no runtime imports from shared).
+      const wire = typeof secret === 'string' && (method === 'primary' || method === 'master') ? new TextEncoder().encode(secret) : secret
+      try {
+        return await ipcRenderer.invoke('security:unlock', method, wire)
+      } finally {
+        if (wire instanceof Uint8Array) wire.fill(0)
+      }
+    },
     lock: (): Promise<void> => ipcRenderer.invoke('security:lock'),
     activity: (): Promise<void> => ipcRenderer.invoke('security:activity'),
     loadRecoveryKeyFile: (): Promise<string | null> => ipcRenderer.invoke('security:loadRecoveryKeyFile'),
-    setPrimary: (auth: string, mode: LockMode, secret: string): Promise<SecurityResult> =>
-      ipcRenderer.invoke('security:setPrimary', auth, mode, secret),
-    setMaster: (auth: string, value: string | null): Promise<SecurityResult> =>
-      ipcRenderer.invoke('security:setMaster', auth, value),
-    newRecoveryKey: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:newRecoveryKey', auth),
-    removeRecoveryKey: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:removeRecoveryKey', auth),
+    // `auth` (the current PIN/password) and any new PIN/password cross IPC as bytes; this side zeroes its copies once the call settles.
+    setPrimary: (auth: Secret, mode: LockMode, secret: Secret): Promise<SecurityResult> =>
+      invokeSecret('security:setPrimary', [auth, mode, secret], [0, 2]),
+    setMaster: (auth: Secret, value: Secret | null): Promise<SecurityResult> =>
+      invokeSecret('security:setMaster', [auth, value], [0, 1]),
+    newRecoveryKey: (auth: Secret): Promise<SecurityResult> => invokeSecret('security:newRecoveryKey', [auth], [0]),
+    removeRecoveryKey: (auth: Secret): Promise<SecurityResult> => invokeSecret('security:removeRecoveryKey', [auth], [0]),
     saveRecoveryKey: (key: string): Promise<string | null> => ipcRenderer.invoke('security:saveRecoveryKey', key),
-    setQuestions: (auth: string, prompts: string[] | null, answers: string[]): Promise<SecurityResult> =>
-      ipcRenderer.invoke('security:setQuestions', auth, prompts, answers),
+    setQuestions: (auth: Secret, prompts: string[] | null, answers: string[]): Promise<SecurityResult> =>
+      invokeSecret('security:setQuestions', [auth, prompts, answers], [0]),
     setOptions: (opts: SecurityOptions): Promise<void> => ipcRenderer.invoke('security:setOptions', opts),
-    setPolicy: (auth: string, policy: RetryPolicy, confirm: string): Promise<SecurityResult> =>
-      ipcRenderer.invoke('security:setPolicy', auth, policy, confirm),
-    setEncrypted: (auth: string, on: boolean): Promise<SecurityResult> =>
-      ipcRenderer.invoke('security:setEncrypted', auth, on),
-    unlockSettings: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:unlockSettings', auth),
-    setAccess: (auth: string, next: AccessSettingsInput): Promise<SecurityResult> => ipcRenderer.invoke('security:setAccess', auth, next),
-    setDecoy: (auth: string, which: 'primary' | 'password', secret: string | null): Promise<SecurityResult> =>
-      ipcRenderer.invoke('security:setDecoy', auth, which, secret),
-    openSection: (name: SectionName, auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:openSection', name, auth),
+    captureSurface: (open: boolean): Promise<void> => ipcRenderer.invoke('security:captureSurface', open),
+    setPolicy: (auth: Secret, policy: RetryPolicy, confirm: string): Promise<SecurityResult> =>
+      invokeSecret('security:setPolicy', [auth, policy, confirm], [0]),
+    setEncrypted: (auth: Secret, on: boolean): Promise<SecurityResult> =>
+      invokeSecret('security:setEncrypted', [auth, on], [0]),
+    unlockSettings: (auth: Secret): Promise<SecurityResult> => invokeSecret('security:unlockSettings', [auth], [0]),
+    setAccess: (auth: Secret, next: AccessSettingsInput): Promise<SecurityResult> => invokeSecret('security:setAccess', [auth, next], [0]),
+    setDecoy: (auth: Secret, which: 'primary' | 'password', secret: Secret | null): Promise<SecurityResult> =>
+      invokeSecret('security:setDecoy', [auth, which, secret], [0, 2]),
+    openSection: (name: SectionName, auth: Secret): Promise<SecurityResult> => invokeSecret('security:openSection', [name, auth], [1]),
     closeSection: (name: SectionName): Promise<void> => ipcRenderer.invoke('security:closeSection', name),
-    log: (auth: string): Promise<{ ok: boolean; entries?: SecurityLogEntry[]; error?: string }> => ipcRenderer.invoke('security:log', auth),
-    clearLog: (auth: string): Promise<SecurityResult> => ipcRenderer.invoke('security:clearLog', auth),
+    log: (auth: Secret): Promise<{ ok: boolean; entries?: SecurityLogEntry[]; error?: string }> => invokeSecret('security:log', [auth], [0]),
+    clearLog: (auth: Secret): Promise<SecurityResult> => invokeSecret('security:clearLog', [auth], [0]),
     dismissAlert: (): Promise<void> => ipcRenderer.invoke('security:dismissAlert'),
     ackClose: (): Promise<void> => ipcRenderer.invoke('security:ackClose'),
     onChanged: (cb: (s: SecurityState) => void): (() => void) => {
@@ -508,10 +564,16 @@ const api = {
     create: (): Promise<LibrarySnapshot> => ipcRenderer.invoke('library:create'),
     /** Picks the Library folder (opens a Library found there; nothing is moved). */
     chooseDir: (): Promise<string | null> => ipcRenderer.invoke('library:chooseDir'),
+    /** SEC: whether Library / projects / app data sit inside OneDrive / Dropbox / Google Drive / iCloud. */
+    cloudSyncCheck: (): Promise<{
+      findings: { role: string; path: string; summary: string }[]
+      warning: string | null
+      moveLibraryHint: string
+    }> => ipcRenderer.invoke('library:cloudSyncCheck'),
     op: (op: LibraryOp): Promise<Pick<OpResult, 'error' | 'created'>> => ipcRenderer.invoke('library:op', op),
     /** `dupes` 'skip' leaves out files whose exact content is already in that area. */
-    import: (paths: string[], how: 'reference' | 'copy', folderId: string | null, recursive: boolean, dupes: 'skip' | 'keep'): Promise<number> =>
-      ipcRenderer.invoke('library:import', paths, how, folderId, recursive, dupes),
+    import: (paths: string[], how: 'reference' | 'copy', folderId: string | null, recursive: boolean, dupes: 'skip' | 'keep', removeOriginal: 'off' | 'trash' | 'delete' = 'off'): Promise<number> =>
+      ipcRenderer.invoke('library:import', paths, how, folderId, recursive, dupes, removeOriginal),
     setPolicy: (p: PrepPolicy): Promise<void> => ipcRenderer.invoke('library:setPolicy', p),
     /** Queues these items again (including ones that need attention), first in line. */
     prepareNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:prepareNow', ids),
@@ -589,20 +651,20 @@ const api = {
     combineRemoveAdded: (id: string): Promise<{ removed: number; error?: string }> => ipcRenderer.invoke('library:combineRemoveAdded', id),
     cancelCopy: (): Promise<void> => ipcRenderer.invoke('library:cancelCopy'),
     onCopyProgress: (cb: (p: CopyProgress) => void): (() => void) => listen('library:copyProgress', cb),
-    protectSetup: (password: string, recovery: boolean): Promise<{ recoveryKey?: string }> => ipcRenderer.invoke('library:protectSetup', password, recovery),
+    protectSetup: (password: Secret, recovery: boolean): Promise<{ recoveryKey?: string }> => invokeSecret('library:protectSetup', [password, recovery], [0]),
     // `domain` null means the shared password's area.
-    protectUnlock: (password: string, domain: string | null = null): Promise<boolean> => ipcRenderer.invoke('library:protectUnlock', password, domain),
-    protectRecover: (recoveryKey: string, next: string, domain: string | null = null): Promise<boolean> =>
-      ipcRenderer.invoke('library:protectRecover', recoveryKey, next, domain),
-    protectChangePassword: (current: string, next: string, domain: string | null = null): Promise<boolean> =>
-      ipcRenderer.invoke('library:protectChangePassword', current, next, domain),
+    protectUnlock: (password: Secret, domain: string | null = null): Promise<boolean> => invokeSecret('library:protectUnlock', [password, domain], [0]),
+    protectRecover: (recoveryKey: string, next: Secret, domain: string | null = null): Promise<boolean> =>
+      invokeSecret('library:protectRecover', [recoveryKey, next, domain], [1]),
+    protectChangePassword: (current: Secret, next: Secret, domain: string | null = null): Promise<boolean> =>
+      invokeSecret('library:protectChangePassword', [current, next, domain], [0, 1]),
     protectNewRecoveryKey: (domain: string | null = null): Promise<string> => ipcRenderer.invoke('library:protectNewRecoveryKey', domain),
     protectLock: (domains: string[]): Promise<void> => ipcRenderer.invoke('library:protectLock', domains),
     protectLockAll: (): Promise<void> => ipcRenderer.invoke('library:protectLockAll'),
     setAutoLock: (a: AutoLock): Promise<void> => ipcRenderer.invoke('library:setAutoLock', a),
     newProtectedFolder: (name: string, parent: string | null): Promise<string> => ipcRenderer.invoke('library:newProtectedFolder', name, parent),
-    newSeparateFolder: (name: string, parent: string | null, password: string, recovery: boolean): Promise<{ id: string; recoveryKey?: string }> =>
-      ipcRenderer.invoke('library:newSeparateFolder', name, parent, password, recovery),
+    newSeparateFolder: (name: string, parent: string | null, password: Secret, recovery: boolean): Promise<{ id: string; recoveryKey?: string }> =>
+      invokeSecret('library:newSeparateFolder', [name, parent, password, recovery], [2]),
     /** Protected areas about to lock: drop their pictures, previews and playback now. */
     onLocked: (cb: (domains: string[]) => void): (() => void) => listen('library:locked', cb),
     setStrict: (on: boolean): Promise<void> => ipcRenderer.invoke('library:setStrict', on),
@@ -690,6 +752,36 @@ const api = {
     onMessage: (cb: (m: MonitorMessage) => void): (() => void) => listen('monitor:message', cb)
   },
 
+  /** Full-screen picture output (Phase 1a). Open/stop/displays/prefs are editor-only; the sink window only takes config + clock. */
+  pictureOutput: {
+    displays: (): Promise<PictureDisplayChoice[]> => ipcRenderer.invoke('pictureOutput:displays'),
+    open: (opts: {
+      displayId: number
+      offsetSamples?: number
+      fps?: string | Fps
+      dropFrame?: boolean
+      overlays?: PictureOutputPrefs['overlays']
+      markers?: { id: string; sample: number; name?: string }[]
+      tempo?: { sampleRate: number; tempo: unknown[]; sig: unknown[] } | null
+    }): Promise<PictureOutputOpenResult> => ipcRenderer.invoke('pictureOutput:open', opts),
+    stop: (): Promise<boolean> => ipcRenderer.invoke('pictureOutput:stop'),
+    state: (): Promise<PictureOutputState> => ipcRenderer.invoke('pictureOutput:state'),
+    take: (): Promise<PictureOutputState | null> => ipcRenderer.invoke('pictureOutput:take'),
+    prefs: (): Promise<PictureOutputPrefs | null> => ipcRenderer.invoke('pictureOutput:prefs'),
+    setPrefs: (p: PictureOutputPrefs): Promise<PictureOutputPrefs | null> => ipcRenderer.invoke('pictureOutput:setPrefs', p),
+    applyLastMeasurement: (displayId: number | string): Promise<PictureOutputPrefs | null> =>
+      ipcRenderer.invoke('pictureOutput:applyLastMeasurement', displayId),
+    recordMeasurement: (displayId: number | string, ms: number): Promise<PictureOutputPrefs | null> =>
+      ipcRenderer.invoke('pictureOutput:recordMeasurement', displayId, ms),
+    calibrate: (opts?: { repeatSec?: number }): Promise<{ ok: boolean; flashSample?: number; reason?: string }> =>
+      ipcRenderer.invoke('pictureOutput:calibrate', opts ?? {}),
+    onState: (cb: (s: PictureOutputState) => void): (() => void) => listen('pictureOutput:state', cb),
+    onDisplayGone: (cb: (m: { displayId: number }) => void): (() => void) => listen('pictureOutput:displayGone', cb),
+    onConfig: (cb: (s: PictureOutputState) => void): (() => void) => listen('pictureOutput:config', cb),
+    onClock: (cb: (c: PictureOutputClock & { frameIndex: number; overlay?: OverlayBurnIn }) => void): (() => void) =>
+      listen('pictureOutput:clock', cb)
+  },
+
   /**
    * Plugin Browser (DAW-E2, editor only, refused unless the Music Studio flag or the test hooks are on). A scan runs only
    * when `scan()` is called; folders are picked in a main-process dialog. Every reply is `{ ok, ... }`.
@@ -759,7 +851,7 @@ const api = {
     tone: (on: boolean): Promise<unknown> => ipcRenderer.invoke('audio:tone', on),
     controlPanel: (): Promise<unknown> => ipcRenderer.invoke('audio:controlPanel'),
     /** DAW-ASIO2c §5: plays the impulse on output 1 + 2, records input 1, stores the measured round trip for this setup. */
-    measureRoundTrip: (): Promise<unknown> => ipcRenderer.invoke('audio:measureRoundTrip'),
+    measureRoundTrip: (inputChannel?: number): Promise<unknown> => ipcRenderer.invoke('audio:measureRoundTrip', inputChannel),
     /** DAW-ASIO2d: the stored round trip for the open setup (backend + driver + buffer + rate), or null. Read only. */
     measuredRoundTrip: (): Promise<unknown> => ipcRenderer.invoke('audio:measuredRoundTrip'),
     /** Saved choice, what would be opened now (with fallback notices), and the live state. */
@@ -777,6 +869,14 @@ const api = {
     engineWorkersGet: (): Promise<unknown> => ipcRenderer.invoke('audio:engineWorkers:get'),
     engineWorkersSet: (value: 'auto' | number): Promise<unknown> => ipcRenderer.invoke('audio:engineWorkers:set', value),
     recPresetSet: (preset: { enabled: boolean; frames: number }): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:set', preset),
+    /** User presets of the built-in effects (list / save / rename / delete / import / export). */
+    insertPresets: insertPresetBridge((channel, ...args) => ipcRenderer.invoke(channel, ...args)),
+    /** Track / strip presets (main: trackPresetStore.ts). Replies are `{ ok, reason }`; no path crosses. */
+    trackPresets: {
+      list: (): Promise<unknown> => ipcRenderer.invoke('trackPresets:list'),
+      save: (preset: unknown, overwrite: boolean, protectedProject: boolean): Promise<unknown> => ipcRenderer.invoke('trackPresets:save', preset, overwrite, protectedProject),
+      remove: (id: string): Promise<unknown> => ipcRenderer.invoke('trackPresets:delete', id)
+    },
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
     /** Test hooks only: manual null clock with a test input of `channels` channels / advance it by `frames`. */
     debugNull: (channels: number, opts?: { realtime: boolean }): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels, opts),
@@ -807,12 +907,37 @@ const api = {
       import: (): Promise<unknown> => ipcRenderer.invoke('music:midi:import'),
       export: (section: unknown): Promise<unknown> => ipcRenderer.invoke('music:midi:export', section)
     },
+    /**
+     * Labs track import/export (1.6.13). Open/save dialogs run in main.
+     * `copyMedia` never decrypts sealed sources (ciphertext byte copy only).
+     */
+    trackTransfer: {
+      readSource: (): Promise<unknown> => ipcRenderer.invoke('music:track:readSource'),
+      copyMedia: (plan: unknown): Promise<unknown> => ipcRenderer.invoke('music:track:copyMedia', plan),
+      exportPackage: (bundle: unknown): Promise<unknown> => ipcRenderer.invoke('music:track:exportPackage', bundle)
+    },
     /** MIDI take intents (DAW-D3 cp1c). Track ids only; main resolves routes, tempo, project and protection. Editor window only. */
     midiCapture: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:capture', request),
+    /** Controller mapping (DAW-E8b). The table is per profile; `onAction` delivers mapped messages read by main. Editor window only. */
+    midiControl: {
+      get: (): Promise<unknown> => ipcRenderer.invoke('midiControl:get'),
+      set: (map: unknown): Promise<unknown> => ipcRenderer.invoke('midiControl:set', map),
+      onAction: (cb: (action: unknown) => void): (() => void) => listen<unknown>('midiControl:action', cb),
+      learn: (on: boolean): Promise<unknown> => ipcRenderer.invoke('midiControl:learn', on),
+      onLearned: (cb: (bytes: unknown) => void): (() => void) => listen<unknown>('midiControl:learned', cb)
+    },
+    /** Timecode sync (ST6c). Settings are per profile; `onStep` delivers chase steps (numbers only) for the transport. Editor window only. */
+    timecodeSync: {
+      get: (): Promise<unknown> => ipcRenderer.invoke('timecodeSync:get'),
+      set: (settings: unknown): Promise<unknown> => ipcRenderer.invoke('timecodeSync:set', settings),
+      status: (): Promise<unknown> => ipcRenderer.invoke('timecodeSync:status'),
+      loopback: (on: boolean): Promise<unknown> => ipcRenderer.invoke('timecodeSync:loopback', on),
+      onStep: (cb: (step: unknown) => void): (() => void) => listen<unknown>('timecodeSync:step', cb)
+    },
     /** Input recording (DAW-C2b). `available` is false in a normal build until the capture sink exists (DAW-C5): then show no record controls. */
     rec: {
       available: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:available'),
-      configure: (tracks: number[][]): Promise<unknown> => ipcRenderer.invoke('audio:rec:configure', tracks),
+      configure: (tracks: number[][], graphTracks?: (string | null)[]): Promise<unknown> => ipcRenderer.invoke('audio:rec:configure', tracks, graphTracks),
       track: (track: number, change: { armed?: boolean; gain?: number; monitor?: 'off' | 'software' }): Promise<unknown> => ipcRenderer.invoke('audio:rec:track', track, change),
       /** `opts`: punch/loop window (timeline samples), `playFrom` (pre-roll) and `play` (default true: the transport runs with the take). */
       start: (opts?: { window?: { punchIn?: number; punchOut?: number; loopStart?: number; loopEnd?: number }; playFrom?: number; play?: boolean }): Promise<unknown> => ipcRenderer.invoke('audio:rec:start', opts),
@@ -825,6 +950,17 @@ const api = {
       onStatus: (cb: (s: unknown) => void): (() => void) => listen('audio:rec:status', cb),
       /** DAW-C9: a take was stopped by lock, logout or device disconnect. `{ reason, message }`; the audio is kept as a recoverable take. */
       onNotice: (cb: (n: unknown) => void): (() => void) => listen('audio:rec:notice', cb)
+    },
+    /**
+     * MX-2i monitor section, cue (headphone) mixes, talkback and feedback guard. Replies `{ ok, state, status? }`; `get` never
+     * starts the audio service. `set` takes a patch `{ section?, feedbackAutoMute?, cue?: { index, ... }, talkback? }`.
+     */
+    monitor: {
+      get: (): Promise<unknown> => ipcRenderer.invoke('audio:monitor:get'),
+      set: (patch: unknown): Promise<unknown> => ipcRenderer.invoke('audio:monitor:set', patch),
+      talkback: (action: 'press' | 'release'): Promise<unknown> => ipcRenderer.invoke('audio:monitor:talkback', action),
+      status: (): Promise<unknown> => ipcRenderer.invoke('audio:monitor:status'),
+      clearFeedback: (): Promise<unknown> => ipcRenderer.invoke('audio:monitor:clearFeedback')
     },
     /** MU-7b chromatic tuner: analysis of input channel 0, never monitored or stored. `read` replies `{ ok, reading: { pitch, level, sampleRate, frames } }`. */
     tuner: {
@@ -845,7 +981,7 @@ const api = {
       /** DAW-CARRY-4: reverse / consolidate / bounce audio clips into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`. */
       clips: (section: unknown, op: 'reverse' | 'consolidate' | 'bounce', clipIds: string[], refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:clips', section, op, clipIds, refs),
       /** DAW-E9: stretch / pitch-shift one clip from its original audio. Reply `{ ok, made?, cached?, reset? }` or `{ ok: false, error }`. */
-      stretch: (section: unknown, clipId: string, settings: { ratio: number; semitones: number; quality: 'draft' | 'normal' | 'high'; warp?: Array<{ src: number; dst: number }> }, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:stretch', section, clipId, settings, refs)
+      stretch: (section: unknown, clipId: string, settings: { ratio: number; semitones: number; quality: 'draft' | 'normal' | 'high'; warp?: Array<{ src: number; dst: number }>; tune?: { scale: 'chromatic' | 'major' | 'minor'; key: number; amount: number; speed: number } }, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:stretch', section, clipId, settings, refs)
     }
   },
 

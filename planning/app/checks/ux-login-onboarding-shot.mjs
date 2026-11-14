@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-login-onboarding-shot retire-after=never
 // UX-fidelity-home-b CP5: shots of the profile chooser (Login.png), lock screen, and first-run onboarding (Onboarding.png).
 // Run after `npm run build`: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-login-onboarding-shot.mjs
 import { spawn, spawnSync } from 'node:child_process'
@@ -44,7 +45,7 @@ const ev = (body) => cdp(async (send) => {
 const shot = async (name) => {
   const f = path.join(dir, name)
   await cdp(async (send) => {
-    await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); await send('Page.bringToFront'); await wait(500)
+    await send('Page.enable'); await send('Emulation.setFocusEmulationEnabled', { enabled: true }); if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront'); await wait(500)
     const s = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
     writeFileSync(f, Buffer.from(s.result.data, 'base64'))
   })

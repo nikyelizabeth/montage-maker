@@ -1,3 +1,4 @@
+// check: oneoff owner=pq9b-open-export-cache retire-after=never
 // PQ-9b items 1 and 3: project open time (open -> project loaded) and cache/data size after a fixture export.
 //   powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/pq9b-open-export-cache.mjs
 import { readdirSync, statSync } from 'node:fs'

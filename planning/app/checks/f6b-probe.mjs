@@ -1,3 +1,4 @@
+// check: oneoff owner=f6b-probe retire-after=never
 // F6b probe: Rebuild banner before/after a split background. Run: node planning/app/checks/f6b-probe.mjs
 import path from 'node:path'
 import { shotsDir, startFresh, wait } from './lib/fresh.mjs'

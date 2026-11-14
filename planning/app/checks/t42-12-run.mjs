@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-12-run retire-after=never
 // UI plan task 12 (H5): the new Header in the real app. Run: node planning/app/checks/t42-12-run.mjs  (after npm run build)
 import path from 'node:path'
 import { shotsDir, startFresh } from './lib/fresh.mjs'

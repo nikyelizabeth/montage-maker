@@ -49,6 +49,12 @@ Files in progress (uncommitted): `planning/CODEX-TASK.md` (manager file, not min
 - Master M/S still not built (model has no field), as decided.
 - Result for this follow-up: partial (meter gradient verified; 1366x768 Add-row clipping failing).
 
+## Re-run of UX-mix-view-polish-shots (2026-11-12, Agent: Claude)
+- `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-music-mix-shot.mjs` (1440x900) and `...-1366.mjs` (1366x768) both ran. Each: every line PASS except one, `FAIL insert notice uses the shared Notice (icon, dismiss, not at x=0)` (`notice:false`: no `music-feature-notice` element is on screen in this fixture state, so the check has nothing to measure; unrelated to the knob/master/meter change, app and check left unchanged). The two 1366x768 layout failures from the previous run (Add group / Add return clipping) now PASS (`addBottom 659`, `limit 676`).
+- Six PNGs rewritten in planning/reports/fidelity/: `music-mix-{mirage,light,hc}-{1440x900,1366x768}.png`. Read the mirage 1440x900 shot: green-amber-red gradient visible on every strip meter, Master meter lit green, pan knobs and Master strip present.
+- `npm run fidelity:compose -- planning/designs/concept/MixerV2.png planning/reports/fidelity/music-mix-mirage-1440x900.png planning/reports/fidelity/music-mix.png` -> `wrote planning/reports/fidelity/music-mix.png (2896x900)`.
+- Follow-up needed (not done): the `music-feature-notice` check in `ux-music-mix-shot*.mjs` fails because the notice is not shown; either trigger the notice in the check or drop it from the Mix shot checks.
+
 ## Deviations
 - CODEX-TASK.md had no `## STATE` block (the prompt asks to read it). Recorded here instead.
 - Harness shots and the fidelity compose need `planning/hw.ps1`; not runnable in this session.

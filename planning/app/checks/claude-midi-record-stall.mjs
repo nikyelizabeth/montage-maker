@@ -1,3 +1,4 @@
+// check: oneoff owner=claude-midi-record-stall retire-after=never
 // DAW-D3b cp4: a stalled (suspended, not dead) native audio process during a live MIDI take in a PIN-protected profile.
 // Fail closed: the stop request must not hang the app forever, the take must not be reported as finished/placed from
 // data the engine never confirmed, journals hold no plaintext, and nothing resumes after restart + unlock.

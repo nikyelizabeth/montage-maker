@@ -143,10 +143,13 @@ test('Unlock (PIN dots and password): controls reachable by Tab, labelled, error
   unmount()
 })
 
-test('Unlock keypad: PIN profiles only; digits fill the PIN field, delete removes one, enter unlocks through the same call', async () => {
+/** The pad sends secrets as bytes that the IPC layer zeroes afterwards: record the text at call time. */
+const seen = (a: unknown[]): unknown[] => a.map((x) => (x instanceof Uint8Array ? new TextDecoder().decode(x) : x))
+
+test('Unlock keypad: PIN profiles only; digits fill the PIN buffer, delete removes one, enter unlocks through the same call', async () => {
   const calls: unknown[][] = []
   const api = (dom.window as unknown as { api: Record<string, unknown> }).api
-  api.security = { unlock: async (...a: unknown[]) => (calls.push(a), { ok: false, error: 'Wrong PIN.' }) }
+  api.security = { unlock: async (...a: unknown[]) => (calls.push(seen(a)),{ ok: false, error: 'Wrong PIN.' }) }
   mount(h(LockScreen, { state: lockState('pin'), name: 'Sam', onHome: () => {} }))
   const key = (k: string): HTMLButtonElement => doc.querySelector(`.keypad button[data-key="${k}"]`) as HTMLButtonElement
   const field = doc.querySelector('input[aria-label="PIN"]') as HTMLInputElement
@@ -158,10 +161,12 @@ test('Unlock keypad: PIN profiles only; digits fill the PIN field, delete remove
   assert.equal(key('enter').title, 'Unlock with this PIN (Enter)')
   assert.ok(doc.querySelector('.login-card-title .login-lock-icon svg.icon'), 'header padlock is the design-system lock icon, not an emoji')
   assert.ok(!doc.querySelector('.login-card-title')!.textContent!.includes('\u{1F512}'))
+  const filledDots = (): number => doc.querySelectorAll('.pin-dots span.filled').length
   for (const d of ['1', '2', '3', '4', '5']) act(() => key(d).click())
-  assert.equal(field.value, '12345')
+  assert.equal(filledDots(), 5)
+  assert.equal(field.value, '', 'the hidden field never holds the digits')
   act(() => key('delete').click())
-  assert.equal(field.value, '1234')
+  assert.equal(filledDots(), 4)
   await act(async () => key('enter').click())
   assert.deepEqual(calls, [['primary', '1234']], 'enter goes through security.unlock("primary", pin)')
   assert.equal(field.value, '', 'a wrong PIN clears the entry')
@@ -211,7 +216,7 @@ test('login footer theme label names the mode when it is not the default dark', 
 test('PIN dots: each digit fills a dot, delete empties it, live text counts, typing works, no auto-submit without a known length', async () => {
   const calls: unknown[][] = []
   const api = (dom.window as unknown as { api: Record<string, unknown> }).api
-  api.security = { unlock: async (...a: unknown[]) => (calls.push(a), { ok: false, error: 'Wrong PIN.' }) }
+  api.security = { unlock: async (...a: unknown[]) => (calls.push(seen(a)),{ ok: false, error: 'Wrong PIN.' }) }
   mount(h(LockScreen, { state: lockState('pin'), name: 'Sam', onHome: () => {} }))
   const key = (k: string): HTMLButtonElement => doc.querySelector(`.keypad button[data-key="${k}"]`) as HTMLButtonElement
   const dots = (): number => doc.querySelectorAll('.pin-dots span').length
@@ -227,14 +232,16 @@ test('PIN dots: each digit fills a dot, delete empties it, live text counts, typ
   assert.equal(live(), '2 of 4 to 8 digits entered')
   act(() => key('delete').click())
   assert.equal(filled(), 1, 'delete empties one dot')
-  // Physical keyboard: digits typed into the focused (hidden) input; letters are dropped.
+  act(() => key('delete').click())
+  assert.equal(filled(), 0)
+  // Physical keyboard / paste: digits arrive in the focused (hidden) input and go to the buffer; letters are dropped.
   const field = doc.querySelector('input[aria-label="PIN"]') as HTMLInputElement
   const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, 'value')!.set!
   act(() => {
     setter.call(field, '7a1234')
     field.dispatchEvent(new dom.window.Event('input', { bubbles: true }))
   })
-  assert.equal(field.value, '71234')
+  assert.equal(field.value, '', 'typed digits go to the byte buffer and the field is emptied again')
   assert.equal(filled(), 5, 'a fifth digit adds a fifth dot')
   assert.equal(dots(), 5)
   await act(async () => {})
@@ -248,14 +255,14 @@ test('PIN dots: each digit fills a dot, delete empties it, live text counts, typ
 test('Auto-unlock: ON submits once at the known length, OFF waits for ✓/Enter, ✓ always shown, legacy never auto-submits', async () => {
   const calls: unknown[][] = []
   const api = (dom.window as unknown as { api: Record<string, unknown> }).api
-  api.security = { unlock: async (...a: unknown[]) => (calls.push(a), { ok: false, error: 'Wrong PIN.' }) }
+  api.security = { unlock: async (...a: unknown[]) => (calls.push(seen(a)),{ ok: false, error: 'Wrong PIN.' }) }
   const key = (k: string): HTMLButtonElement => doc.querySelector(`.keypad button[data-key="${k}"]`) as HTMLButtonElement
   const type = async (digits: string): Promise<void> => {
     for (const d of digits) await act(async () => key(d).click())
   }
   const field = (): HTMLInputElement => doc.querySelector('input[aria-label="PIN"]') as HTMLInputElement
   const state = (extra: object) => ({ ...(lockState('pin') as object), ...extra }) as never
-  const record = (a: unknown[]): number => (calls as unknown[][]).push(a)
+  const record = (a: unknown[]): number => (calls as unknown[][]).push(seen(a))
 
   // ON (default): the 4th digit of a 4-digit PIN makes exactly one unlock call; wrong -> shake + clear.
   mount(h(LockScreen, { state: state({ pinLength: 4 }), name: 'Sam', onHome: () => {} }))
@@ -467,15 +474,17 @@ test('Security › Lock: immediate settings are switches; their explanation is a
   const state = { ...(lockState('pin') as object), locked: false, lockOnMinimize: false, idleMinutes: 0, autoUnlockPin: true, shuffleKeypad: false } as never
   mount(h(SecurityDialog, { state, onClose: () => {}, tabs: ['lock'] }))
   const switches = [...doc.querySelectorAll<HTMLElement>('[role=switch]')].map((s) => s.dataset.testid)
-  assert.deepEqual(switches, ['lock-on-minimize', 'auto-unlock-pin', 'shuffle-keypad'], 'Lock tab switches are role=switch')
+  const lockSwitches = ['lock-on-minimize', 'block-protected-copy', 'hide-from-capture', 'hide-protected-from-capture', 'auto-unlock-pin', 'shuffle-keypad']
+  assert.deepEqual(switches, lockSwitches, 'Lock tab switches are role=switch')
   assert.equal(doc.querySelector('.security input[type=checkbox]'), null, 'no raw checkbox left on the Lock tab')
-  for (const id of ['lock-on-minimize', 'auto-unlock-pin', 'shuffle-keypad']) {
+  for (const id of lockSwitches) {
     const sw = doc.querySelector<HTMLElement>(`[data-testid=${id}]`)!
     assert.equal(sw.closest('[title]'), null, `${id}: no title= tooltip`)
     act(() => sw.focus())
     const tip = doc.querySelector('[role=tooltip]')
     assert.ok(tip, `${id}: tooltip shown on focus`)
     if (id === 'auto-unlock-pin') assert.match(tip!.textContent ?? '', /A PIN set by an older version needs ✓ once; after that it unlocks automatically\./)
+    if (id === 'block-protected-copy') assert.match(tip!.textContent ?? '', /nothing can be copied out of a protected project/)
     if (id === 'shuffle-keypad') assert.match(tip!.textContent ?? '', /random order every time a PIN keypad is shown/)
     act(() => sw.blur())
     assert.equal(doc.querySelector('[role=tooltip]'), null, `${id}: tooltip hides on blur`)

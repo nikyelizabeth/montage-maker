@@ -4,6 +4,8 @@
  * Addresses can carry signed tokens, so nothing here (or in any message built here) shows a query string.
  */
 import { cleanAudio, type AudioQuality } from './audioQuality'
+import { resolveBuildProfile, type BuildProfileId } from './codecBackends'
+import { GIF_NOT_IN_BUILD, gifConvertAvailable } from './convert'
 import { alternateRef, tolerantPlaylist, type CompatRules, type FailureCode } from './extractCompat'
 import type { OutputQuality } from './perf'
 import type { LibraryOutputChoice } from './jobs'
@@ -476,7 +478,9 @@ const VIDEO_TO_MP4 = ['.mov', '.webm', '.mkv', '.avi', '.m4v', '.wmv', '.flv', '
 const PICTURE_TARGETS: readonly ConvertTarget[] = ['png', 'jpeg', 'webp']
 
 /** Which converter preset an item gets, or the reason it is kept as downloaded. `resize`: a size limit is set. */
-export function opFor(kind: MediaKind, file: string, target: ConvertTarget, resize = false): { op: ExtractOp } | { keep: string } {
+export function opFor(kind: MediaKind, file: string, target: ConvertTarget, resize = false, profile: BuildProfileId = resolveBuildProfile()): { op: ExtractOp } | { keep: string } {
+  // No GIF encoder in public-safe builds: keep the download rather than fail the job.
+  if (target === 'gif' && !gifConvertAvailable(profile)) return { keep: GIF_NOT_IN_BUILD }
   const ext = file.slice(file.lastIndexOf('.')).toLowerCase()
   const picture = PICTURE_TARGETS.includes(target)
   if (kind === 'image') return picture ? { op: 'imageConvert' } : { keep: 'Photos are saved as they are.' }
@@ -516,8 +520,12 @@ export const FORMAT_CHOICES: readonly FormatChoice[] = [
   { id: 'webp', label: 'WebP picture', target: 'webp', kinds: ['image'] }
 ]
 
-/** The format choices that do something for at least one of these kinds, in list order (always starting with Keep original). */
-export const formatsFor = (kinds: readonly MediaKind[]): FormatChoice[] => FORMAT_CHOICES.filter((f) => f.id === 'keep' || f.kinds.some((k) => kinds.includes(k)))
+/**
+ * The format choices that do something for at least one of these kinds, in list order (always starting with Keep original).
+ * GIF is left out where the build can't make it (public-safe); a remembered GIF choice then falls back like any missing one.
+ */
+export const formatsFor = (kinds: readonly MediaKind[], profile: BuildProfileId = resolveBuildProfile()): FormatChoice[] =>
+  FORMAT_CHOICES.filter((f) => (f.id === 'keep' || f.kinds.some((k) => kinds.includes(k))) && (f.target !== 'gif' || gifConvertAvailable(profile)))
 
 /** What the dialog remembers between uses. */
 export interface FormatMemory {

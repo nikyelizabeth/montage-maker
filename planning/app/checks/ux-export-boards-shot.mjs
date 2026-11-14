@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-export-boards-shot retire-after=never
 // UX-export-normal-and-advanced-build checkpoint 4: render the signed-off HTML boards (planning/mockups/export-normal-advanced)
 // inside the harness window (board CSS + boards.js injected over CDP; the app page is discarded) and shoot them as PNGs,
 // so fidelity side-by-sides can compare board and app. Output: planning/app/shots/board-export-<view>-<studio>-<theme>-<w>.png

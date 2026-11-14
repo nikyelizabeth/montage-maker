@@ -1,3 +1,4 @@
+// check: oneoff owner=b8-run retire-after=never
 // DAW-B8 in-app check: File > Export > Mix as WAV… renders the arrangement as a job (save dialog answered by MM_TEST_SAVE_WAV).
 // Generates a 3 s stereo 48 kHz WAV, imports it, opens the dialog, renders 24-bit, checks the job and the file. Run after `npm run build`:
 //   node planning/app/checks/b8-run.mjs

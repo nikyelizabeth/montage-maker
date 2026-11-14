@@ -55,23 +55,27 @@ test('never recommends from licensing assumptions: HEVC switched off falls back 
   assert.match(whyThis(r), /MP4 · HEVC \(H\.265\) isn't included in this build, so MP4 · H\.264 is used/)
 })
 
-test('backend registry (3495u2): public-safe Windows has no H.264/HEVC/AAC/Edit master; goals fall back to verified WebM VP9 or say why', () => {
+test('backend registry: public-safe Windows offers MP4 H.264 + AAC through the Windows encoders, no HEVC/Edit master', () => {
   const tests = [pass('mp4-h264'), pass('mp4-hevc'), pass('mov-prores'), pass('webm-vp9')]
   const caps = goalCapabilities(tests, false, { audioRender: false, codecs: PUBLIC_SAFE })
-  assert.equal(caps.formats['mp4-h264'].offered, false)
-  assert.match(caps.formats['mp4-h264'].reason ?? '', /H\.264 isn't included in this build/)
+  // H.264 resolves to h264_mf and AAC to aac_mf (owner 2026-11-13 public-safe profile).
+  assert.equal(caps.formats['mp4-h264'].offered, true, caps.formats['mp4-h264'].reason ?? '')
+  assert.equal(caps.formats['mp4-hevc'].offered, false)
   assert.equal(caps.formats['webm-vp9'].offered, true)
   const yt = recipe(resolveVideoGoal('share', 'youtube', null, project, caps))
-  assert.equal(yt.format, 'webm-vp9')
-  assert.equal(yt.fallbackNotInBuild, true)
-  assert.match(whyThis(yt), /^WebM · VP9 is an open format.*MP4 · H\.264 isn't included in this build, so WebM · VP9 is used\. Tested on this PC/)
-  assert.equal(recipe(resolveVideoGoal('archive', 'keep', null, project, caps)).format, 'webm-vp9')
-  // destinations where WebM would not truly play are unavailable with a reason, not a dead card
-  const tv = resolveVideoGoal('play', 'tv', null, project, caps)
-  assert.equal(tv.ok, false)
-  assert.match(tv.ok ? '' : tv.reason, /not included in this build/i)
+  assert.equal(yt.format, 'mp4-h264')
+  assert.equal(yt.fallbackNotInBuild ?? false, false)
+  // TV prefers HEVC; HEVC is not in this build, so H.264 is used.
+  assert.equal(recipe(resolveVideoGoal('play', 'tv', null, project, caps)).format, 'mp4-h264')
   const editor = goalChoices('video', project, caps).find((g) => g.id === 'editor')
   assert.equal(editor?.available, false)
+})
+
+test('backend registry: public-safe with the Windows H.264 encoder failing falls back to WebM VP9', () => {
+  const caps = goalCapabilities([fail('mp4-h264'), pass('webm-vp9')], false, { audioRender: false, codecs: PUBLIC_SAFE })
+  const yt = recipe(resolveVideoGoal('share', 'youtube', null, project, caps))
+  assert.equal(yt.format, 'webm-vp9')
+  assert.equal(recipe(resolveVideoGoal('archive', 'keep', null, project, caps)).format, 'webm-vp9')
 })
 
 test('backend registry: an encoder missing from this machine makes the format unavailable even if a test once passed', () => {

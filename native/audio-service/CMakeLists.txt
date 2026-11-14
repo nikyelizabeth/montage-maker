@@ -104,6 +104,8 @@ set_target_properties(mm_mc_bench PROPERTIES
 # Built-in processor tests (DAW-C8): plain C++17, deterministic fixtures. Run: build/Release/mm-dsp-test.exe
 add_executable(mm_dsp_test test/dsp_test.cpp)
 target_include_directories(mm_dsp_test PRIVATE src)
+# shared fixtures written by the TypeScript tests (e.g. the stereo width vectors the utility insert must reproduce)
+target_compile_definitions(mm_dsp_test PRIVATE MM_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../test/fixtures")
 set_target_properties(mm_dsp_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
@@ -127,6 +129,15 @@ set_target_properties(mm_rec_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-rec-test")
+
+# Input monitoring, cue mixes and talkback (MX-2): plain C++17. Run: build/Release/mm-monitor-mix-test.exe
+add_executable(mm_monitor_mix_test test/monitor_mix_test.cpp)
+target_include_directories(mm_monitor_mix_test PRIVATE src)
+target_link_libraries(mm_monitor_mix_test PRIVATE Threads::Threads) # MX-2i cp1c: the solo tap test drives RtEngine.h (+ GraphWorkers)
+set_target_properties(mm_monitor_mix_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-monitor-mix-test")
 
 # Sampler voice vs golden vectors from the TS oracle (DAW-D10). Plain C++17. Run: build/Release/mm-sampler-test.exe
 add_executable(mm_sampler_test test/sampler_test.cpp)
@@ -156,6 +167,35 @@ set_target_properties(mm_pdc_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-pdc-test")
+
+# AE-2 adaptive scheduling PROTOTYPE (src/AdaptiveSched.h): OFF by default, never part of the shipping engine or a release build.
+# Run: build/Release/mm-adaptive-sched-test.exe [--bench [tracks] [seconds]]
+option(MM_ADAPTIVE_SCHED "Build the AE-2 adaptive scheduling prototype test/bench (internal)" OFF)
+if(MM_ADAPTIVE_SCHED)
+    add_executable(mm_adaptive_sched_test test/adaptive_sched_test.cpp)
+    target_include_directories(mm_adaptive_sched_test PRIVATE src)
+    target_link_libraries(mm_adaptive_sched_test PRIVATE Threads::Threads)
+    set_target_properties(mm_adaptive_sched_test PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+        OUTPUT_NAME "mm-adaptive-sched-test")
+endif()
+
+# ST6b LTC timecode encoder/decoder (src/Ltc.h): plain C++17, deterministic fixtures. Run: build/Release/mm-ltc-test.exe
+add_executable(mm_ltc_test test/ltc_test.cpp)
+target_include_directories(mm_ltc_test PRIVATE src)
+set_target_properties(mm_ltc_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-ltc-test")
+
+# HW-SCARLETT-2f WASAPI shared dropout filter (src/XrunFilter.h): plain C++17. Run: build/Release/mm-xrun-test.exe
+add_executable(mm_xrun_test test/xrun_test.cpp)
+target_include_directories(mm_xrun_test PRIVATE src)
+set_target_properties(mm_xrun_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-xrun-test")
 
 # Output: native/audio-service/build/Release/mm-audio-service.exe (single-config layout for packaging).
 add_executable(mm_midi_test test/midi_test.cpp)
@@ -402,7 +442,7 @@ if(WIN32)
     mm_stub_latency(mm_host_stub_crash "MirageStubCrash" Mgsc 0 0 0 0 24000)
     # Test-only stub "plugins" (never shipped): GetPluginFactory crashes / hangs / tries to read a secret file in the user
     # profile (DAW-E2b sandbox proof). Output: build/Release/scan-stubs/*.vst3
-    foreach(mode CRASH HANG SECRET)
+    foreach(mode CRASH HANG SECRET DESKTOP DIALOG)
         string(TOLOWER ${mode} lower)
         add_library(mm_scan_stub_${lower} SHARED test/scan_stub.cpp)
         target_compile_definitions(mm_scan_stub_${lower} PRIVATE MM_STUB_${mode}=1)

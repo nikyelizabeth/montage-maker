@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-4-header retire-after=never
 // T42-4 (H1): record the current header (.topbar) height and row wrapping at two window widths. Run: node planning/app/checks/t42-4-header.mjs
 import path from 'node:path'
 import { shotsDir, startFresh, wait } from './lib/fresh.mjs'

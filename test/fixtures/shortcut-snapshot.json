@@ -499,6 +499,13 @@
       "Tools"
     ]
   },
+  "music.controllerMapping": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.performance": {
     "shortcut": null,
     "also": [],
@@ -507,62 +514,6 @@
     "menu": [
       "Tools"
     ]
-  },
-  "music.pluginRelink": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.pluginSavePreset": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.pluginLoadPreset": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.pluginApplySaved": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.pluginDiscardOld": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.pluginEditorShow": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.pluginEditorDock": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.pluginEditorClose": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
-    "local": false,
-    "menu": []
   },
   "music.exportWav": {
     "shortcut": null,
@@ -664,6 +615,55 @@
     "local": false,
     "menu": []
   },
+  "music.viewArrange": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.viewMix": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.viewEdit": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.toggleEditMix": {
+    "shortcut": "Mod+=",
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.addAudioTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.addInstrumentTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.removeTrack": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.addGroupTrack": {
     "shortcut": null,
     "also": [],
@@ -678,6 +678,27 @@
     "local": false,
     "menu": []
   },
+  "music.punchIn": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.punchOut": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.punchToggle": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.automationMode": {
     "shortcut": null,
     "also": [],
@@ -685,7 +706,150 @@
     "local": false,
     "menu": []
   },
+  "music.memoryLocations": {
+    "shortcut": "Mod+Shift+M",
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.addMemoryLocation": {
+    "shortcut": "Mod+Enter",
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.editEffects": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": [
+      "Edit > Mixer"
+    ]
+  },
+  "music.masteringPanel": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.editMasterEffects": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.masteringReferenceAB": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.masteringLoudnessMatch": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.fxOpenEditor": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": [
+      "Edit > Mixer"
+    ]
+  },
+  "music.fxBypass": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": [
+      "Edit > Mixer"
+    ]
+  },
+  "music.fxSavePreset": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": [
+      "Edit > Mixer"
+    ]
+  },
+  "music.fxCompareAB": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": [
+      "Edit > Mixer"
+    ]
+  },
   "music.insertPlugin": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginRelink": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginSavePreset": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginLoadPreset": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginApplySaved": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginDiscardOld": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginEditorShow": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginEditorDock": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.pluginEditorClose": {
     "shortcut": null,
     "also": [],
     "scope": "music",
@@ -720,6 +884,55 @@
     "local": false,
     "menu": []
   },
+  "music.monitorDim": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.monitorMono": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.monitorMute": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.soloMode": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "timecodeSync.openSettings": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "timecodeSync.toggleLeader": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "music.talkback": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.deleteClips": {
     "shortcut": "Delete",
     "also": [],
@@ -747,6 +960,41 @@
       "Edit > Music clip"
     ]
   },
+  "music.editModeGrid": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.editModeSlip": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.editModeShuffle": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.editModeSpot": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.spotClip": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.clipSlip": {
     "shortcut": null,
     "also": [],
@@ -755,6 +1003,24 @@
     "menu": []
   },
   "music.clipGain": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Music clip"
+    ]
+  },
+  "music.clipStretch": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Music clip"
+    ]
+  },
+  "music.clipTune": {
     "shortcut": null,
     "also": [],
     "scope": "global",
@@ -788,6 +1054,38 @@
     "local": false,
     "menu": [
       "Edit > Music clip"
+    ]
+  },
+  "labs.stripSilence": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "labs.crossfadeEditor": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "labs.trackTransfer": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Import"
+    ]
+  },
+  "labs.trackTransferExport": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Export"
     ]
   },
   "music.showKeyboard": {
@@ -1040,6 +1338,33 @@
     ]
   },
   "window.popOutArrangement": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "output.pictureOpen": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "output.pictureStop": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Window"
+    ]
+  },
+  "output.pictureCalibrate": {
     "shortcut": null,
     "also": [],
     "scope": "global",
@@ -1389,15 +1714,6 @@
       "Edit > Trim"
     ]
   },
-  "timeline.bladeAll": {
-    "shortcut": "Mod+Shift+K",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": [
-      "Edit > Trim"
-    ]
-  },
   "timeline.altNext": {
     "shortcut": "Alt+]",
     "also": [],
@@ -1407,13 +1723,6 @@
   },
   "timeline.altPrev": {
     "shortcut": "Alt+[",
-    "also": [],
-    "scope": "global",
-    "local": true,
-    "menu": []
-  },
-  "timeline.altPickFinal": {
-    "shortcut": null,
     "also": [],
     "scope": "global",
     "local": true,
@@ -1432,6 +1741,22 @@
     "scope": "global",
     "local": true,
     "menu": []
+  },
+  "timeline.altPickFinal": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.bladeAll": {
+    "shortcut": "Mod+Shift+K",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Trim"
+    ]
   },
   "timeline.handoffSend": {
     "shortcut": null,

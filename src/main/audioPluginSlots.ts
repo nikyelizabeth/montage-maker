@@ -299,32 +299,14 @@ export class PluginSlotRelay {
     for (const [k, w] of want) {
       const r = this.running.get(k)
       if (r) {
-        if (r.bypass !== w.bypass || r.mix !== w.mix) {
-          const reply = await this.deps.service.request({ type: 'pluginSlotSet', track: w.chain, slot: w.slot, bypass: w.bypass, mix: w.mix })
-          if (reply.ok) { r.bypass = w.bypass; r.mix = w.mix }
-        }
-        r.keepBlob = w.keepBlob
-        r.pluginVersion = w.pluginVersion
-        // DAW-E4a: a saved state the service does not hold yet ("Apply saved settings", undo of a state change)
-        // (DAW-E6b: not the saved state a moved slot was running past: its live settings were carried over)
-        if (w.restore && w.restore.crc32 !== r.stateCrc && w.restore.crc32 !== r.carriedPast) await this.sendState(w, r)
+        await this.updateRunning(w, r)
         continue
       }
       const plan = planSlot(w.plugin, host.cache, host.ctx)
       if (!plan.ok) { this.refused(w, plan.message); continue }
-      const after = w.slot === INSTRUMENT_SLOT ? 'The track is silent.' : 'Audio passes through.'
-      // DAW-E3d: a sandboxed slot launches from a staged copy (the LPAC cannot read the plugin's own folder or the install).
-      let stage: string | null = null
-      let launch = plan.launch
-      if (!launch.trusted) {
-        const stager = this.deps.stager
-        if (!stager) { this.refused(w, `${w.plugin.name} could not start. ${STAGE_TEXT['no-stager']} ${after}`); continue }
-        if (this.needSweep) { this.needSweep = false; await stager.sweep().catch(() => undefined) }
-        const s = await stager.stage(launch.path)
-        if (!s.ok) { this.refused(w, `${w.plugin.name} could not start. ${STAGE_TEXT[s.why]} ${after}`); continue }
-        stage = s.dir
-        launch = { ...launch, path: s.plugin }
-      }
+      const staged = await this.stagedLaunch(w, plan.launch)
+      if (!staged) continue
+      const { stage, launch } = staged
       const hostGroup = groupOf(w)
       const outputs = outputsOf(w)
       const reply = await this.deps.service.request({ type: 'pluginSlotAdd', track: w.chain, slot: w.slot, ...launch, bypass: w.bypass, mix: w.mix, ...(hostGroup !== undefined ? { hostGroup } : {}), ...(outputs !== undefined ? { outputs } : {}) })
@@ -345,6 +327,34 @@ export class PluginSlotRelay {
       if (moved) { run.carriedPast = w.restore?.crc32; await this.sendBytes(w, run, moved) }
       else if (w.restore) await this.sendState(w, run)
     }
+  }
+
+  /** A slot the service already runs: bypass/mix changes, then the saved state it does not hold yet. */
+  private async updateRunning(w: HostedSlot, r: Running): Promise<void> {
+    if (r.bypass !== w.bypass || r.mix !== w.mix) {
+      const reply = await this.deps.service.request({ type: 'pluginSlotSet', track: w.chain, slot: w.slot, bypass: w.bypass, mix: w.mix })
+      if (reply.ok) { r.bypass = w.bypass; r.mix = w.mix }
+    }
+    r.keepBlob = w.keepBlob
+    r.pluginVersion = w.pluginVersion
+    // DAW-E4a: a saved state the service does not hold yet ("Apply saved settings", undo of a state change)
+    // (DAW-E6b: not the saved state a moved slot was running past: its live settings were carried over)
+    if (w.restore && w.restore.crc32 !== r.stateCrc && w.restore.crc32 !== r.carriedPast) await this.sendState(w, r)
+  }
+
+  /**
+   * DAW-E3d: a sandboxed slot launches from a staged copy (the LPAC cannot read the plugin's own folder or the install).
+   * Returns the launch to use and the stage directory (null when trusted), or null after reporting why the slot cannot start.
+   */
+  private async stagedLaunch<L extends { trusted: boolean; path: string }>(w: HostedSlot, planned: L): Promise<{ stage: string | null; launch: L } | null> {
+    if (planned.trusted) return { stage: null, launch: planned }
+    const after = w.slot === INSTRUMENT_SLOT ? 'The track is silent.' : 'Audio passes through.'
+    const stager = this.deps.stager
+    if (!stager) { this.refused(w, `${w.plugin.name} could not start. ${STAGE_TEXT['no-stager']} ${after}`); return null }
+    if (this.needSweep) { this.needSweep = false; await stager.sweep().catch(() => undefined) }
+    const s = await stager.stage(planned.path)
+    if (!s.ok) { this.refused(w, `${w.plugin.name} could not start. ${STAGE_TEXT[s.why]} ${after}`); return null }
+    return { stage: s.dir, launch: { ...planned, path: s.plugin } }
   }
 
   /** DAW-E4a: moves a slot's saved state to the service (put chunks + apply). The outcome arrives as a `pluginState` event. */

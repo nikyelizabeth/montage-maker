@@ -78,7 +78,7 @@ test('plugin state in the real service: get/pull, apply 0.25, read-back identica
       if (v.ok) stateEvents.push(v.value)
     }
   })
-  const waitFor = async <T>(list: T[], what: string, pred: (e: T) => boolean, ms = 20000): Promise<T> => {
+  const waitFor = async <T,>(list: T[], what: string, pred: (e: T) => boolean, ms = 20000): Promise<T> => {
     const until = Date.now() + ms
     for (;;) {
       const i = list.findIndex(pred)

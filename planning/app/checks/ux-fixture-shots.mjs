@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-fixture-shots retire-after=never
 // UX-fixtures-side-by-side CP1: real-app screenshots of the fixture:demo projects at 1440x900.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-fixture-shots.mjs   (after npm run build)
 // Generates the fixtures itself (npm run fixture:demo, temp dir), opens Demo Song / Demo Video / Demo Combined and Home, saves PNGs

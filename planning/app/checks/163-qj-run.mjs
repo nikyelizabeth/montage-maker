@@ -1,3 +1,4 @@
+// check: oneoff owner=163-qj-run retire-after=1.6.3
 // QJ: ripple delete, frame trim, snapping, blade all / select right, keyframe move + ease, Attributes copied note.
 // Run: node planning/app/checks/163-qj-run.mjs
 import { writeFileSync } from 'node:fs'

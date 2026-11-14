@@ -9,7 +9,7 @@ Size: small
 Owns: existing Send-to registry/document-link handlers; Live targets and Video recording-open adapter; test/ cross-studio fixtures; docs/help/live/; feature-specific help/coverage and harness evidence; stage HANDOFF/CHECKLIST/report
 Must-not-touch: stable checkout/data; runner and release scripts; unrelated modules; queues outside activated task; central safety policy
 Tests: npm run typecheck; targeted existing tests selected at checkpoint 1 plus concrete checks below; npm test and npm run build before final task commit; native/RT checks if affected
-Depends: LIVE70-teleprompter; LIVE70-encrypted-library; Send-to 1.6.12; Documents 1.6.18
+Depends: LIVE70-teleprompter; LIVE70-encrypted-library; Send-to 1.6.12; Documents 1.6.22
 Agent: assigned at activation
 Output: validated checkpoint SHA(s), actual output, evidence and report
 

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { AUTO_LOCK_MINUTES, isProtectedPath, PROTECTION_STATE_LABEL, type LibrarySnapshot, type ProtectedArea } from '../../../shared/library'
 import { Dialog } from '../ui'
 import { InfoTip } from './InfoTip'
+import { useSecretFields } from './useSecretFields'
 
 export const MIN = 8
 export const errText = (err: unknown): string => ((err as Error)?.message ?? String(err)).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
@@ -53,14 +54,13 @@ export const areaTitle = (a: ProtectedArea, folderName?: string): string => (a.k
 
 /** Setting the password for protected folders; the recovery key (if chosen) is shown once afterwards. */
 export function ProtectSetupDialog({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }): React.JSX.Element {
-  const [pw, setPw] = useState('')
-  const [again, setAgain] = useState('')
+  const f = useSecretFields(['pw', 'again'])
   const [recovery, setRecovery] = useState(true)
   const [understood, setUnderstood] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [key, setKey] = useState<string | null>(null)
-  const problem = pw.length < MIN ? `Use at least ${MIN} characters.` : pw !== again ? 'The two passwords are different.' : !recovery && !understood ? 'Confirm that you understand there is no way back without the password.' : null
+  const problem = f.len('pw') < MIN ? `Use at least ${MIN} characters.` : !f.same ? 'The two passwords are different.' : !recovery && !understood ? 'Confirm that you understand there is no way back without the password.' : null
 
   if (key) return <RecoveryKeyShown title="Save the recovery key for protected folders" value={key} onDone={onDone} />
 
@@ -76,17 +76,18 @@ export function ProtectSetupDialog({ onDone, onCancel }: { onDone: () => void; o
             disabled={!!problem || busy}
             title={busy ? 'Setting up…' : problem ?? 'Sets the shared password. Nothing already in the Library is moved or encrypted'}
             onClick={async () => {
+              const bytes = f.takeMatching('pw', 'again')
+              if (!bytes) return setError('The two passwords are different.')
               setBusy(true)
               setError(null)
               try {
-                const r = await window.api.library.protectSetup(pw, recovery)
-                setPw('')
-                setAgain('')
+                const r = await window.api.library.protectSetup(bytes, recovery)
                 if (r.recoveryKey) setKey(r.recoveryKey)
                 else onDone()
               } catch (err) {
-                setError((err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+                setError(errText(err))
               } finally {
+                bytes.fill(0)
                 setBusy(false)
               }
             }}
@@ -114,14 +115,13 @@ export function ProtectSetupDialog({ onDone, onCancel }: { onDone: () => void; o
             type="password"
             autoComplete="new-password"
             title={`At least ${MIN} characters. Opens every folder that uses the shared password`}
-            value={pw}
-            onChange={(e) => setPw(e.target.value)}
+            {...f.bind('pw')}
             autoFocus
           />
         </label>
         <label className="field">
           <span>The same password again</span>
-          <input type="password" autoComplete="new-password" title="Type the password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
+          <input type="password" autoComplete="new-password" title="Type the password again to check for typos" {...f.bind('again')} />
         </label>
         <label className="check">
           <input
@@ -147,7 +147,7 @@ export function ProtectSetupDialog({ onDone, onCancel }: { onDone: () => void; o
           </div>
         )}
         {error && <p className="warn">{error}</p>}
-        {(pw || again) && problem && <p className="muted small">{problem}</p>}
+        {(f.len('pw') > 0 || f.len('again') > 0) && problem && <p className="muted small">{problem}</p>}
       </>
     </Dialog>
   )
@@ -157,31 +157,29 @@ export function ProtectSetupDialog({ onDone, onCancel }: { onDone: () => void; o
 export function ProtectUnlockDialog({ area, onDone, onCancel }: { area: ProtectedArea; onDone: () => void; onCancel: () => void }): React.JSX.Element {
   const hasRecovery = area.recovery
   const [mode, setMode] = useState<'password' | 'recover'>('password')
-  const [pw, setPw] = useState('')
   const [rk, setRk] = useState('')
-  const [next, setNext] = useState('')
-  const [again, setAgain] = useState('')
+  const f = useSecretFields(['next', 'again'])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const submit = async (): Promise<void> => {
+    const bytes = mode === 'password' ? f.take('pw') : f.takeMatching('next', 'again')
+    if (!bytes) return setError('The two new passwords are different.')
     setBusy(true)
     setError(null)
     try {
-      const ok = mode === 'password' ? await window.api.library.protectUnlock(pw, area.id) : await window.api.library.protectRecover(rk, next, area.id)
+      const ok = mode === 'password' ? await window.api.library.protectUnlock(bytes, area.id) : await window.api.library.protectRecover(rk, bytes, area.id)
       if (ok) {
-        setPw('')
-        setNext('')
-        setAgain('')
         setRk('')
         onDone()
       } else setError(mode === 'password' ? 'That password is not right.' : 'That recovery key is not right.')
     } catch (err) {
-      setError((err as Error).message.replace(/^Error invoking remote method '[^']+': (Error: )?/, ''))
+      setError(errText(err))
     } finally {
+      bytes.fill(0)
       setBusy(false)
     }
   }
-  const recoverProblem = !rk.trim() ? 'Enter the recovery key.' : next.length < MIN ? `Use at least ${MIN} characters for the new password.` : next !== again ? 'The two new passwords are different.' : null
+  const recoverProblem = !rk.trim() ? 'Enter the recovery key.' : f.len('next') < MIN ? `Use at least ${MIN} characters for the new password.` : !f.same ? 'The two new passwords are different.' : null
   return (
     <Dialog
       title={mode === 'password' ? `Unlock ${areaTitle(area)}` : 'Set a new password with the recovery key'}
@@ -193,12 +191,12 @@ export function ProtectUnlockDialog({ area, onDone, onCancel }: { area: Protecte
             type="submit"
             form="prot-unlock-form"
             className="primary"
-            disabled={busy || (mode === 'password' ? !pw : !!recoverProblem)}
+            disabled={busy || (mode === 'password' ? !f.len('pw') : !!recoverProblem)}
             title={
               busy
                 ? 'Checking…'
                 : mode === 'password'
-                  ? !pw
+                  ? !f.len('pw')
                     ? 'Type the password first'
                     : 'Opens the contents until they are locked again'
                   : recoverProblem ?? 'Sets the new password and unlocks; the recovery key keeps working'
@@ -226,7 +224,7 @@ export function ProtectUnlockDialog({ area, onDone, onCancel }: { area: Protecte
         id="prot-unlock-form"
         onSubmit={(e) => {
           e.preventDefault()
-          if (!busy && (mode === 'password' ? pw : !recoverProblem)) void submit()
+          if (!busy && (mode === 'password' ? f.len('pw') : !recoverProblem)) void submit()
         }}
       >
         {area.kind === 'separate' && mode === 'password' && <p className="muted small">This folder has its own password; the shared password doesn't open it.</p>}
@@ -237,8 +235,7 @@ export function ProtectUnlockDialog({ area, onDone, onCancel }: { area: Protecte
               type="password"
               autoComplete="current-password"
               title={area.kind === 'separate' ? "This folder's own password" : 'The shared password for protected folders'}
-              value={pw}
-              onChange={(e) => setPw(e.target.value)}
+              {...f.bind('pw')}
               autoFocus
             />
           </label>
@@ -261,13 +258,12 @@ export function ProtectUnlockDialog({ area, onDone, onCancel }: { area: Protecte
                 type="password"
                 autoComplete="new-password"
                 title={`At least ${MIN} characters. Replaces the forgotten password`}
-                value={next}
-                onChange={(e) => setNext(e.target.value)}
+                {...f.bind('next')}
               />
             </label>
             <label className="field">
               <span>The same new password again</span>
-              <input type="password" autoComplete="new-password" title="Type the new password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
+              <input type="password" autoComplete="new-password" title="Type the new password again to check for typos" {...f.bind('again')} />
             </label>
             <p className="muted small">The recovery key keeps working afterwards.</p>
           </>
@@ -280,12 +276,10 @@ export function ProtectUnlockDialog({ area, onDone, onCancel }: { area: Protecte
 
 /** A new password for an unlocked area. Files aren't re-encrypted; the recovery key stays as it is. */
 export function ChangePasswordDialog({ area, name, onDone, onCancel }: { area: ProtectedArea; name?: string; onDone: () => void; onCancel: () => void }): React.JSX.Element {
-  const [current, setCurrent] = useState('')
-  const [next, setNext] = useState('')
-  const [again, setAgain] = useState('')
+  const f = useSecretFields(['next', 'again'])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const problem = !current ? 'Enter the current password.' : next.length < MIN ? `Use at least ${MIN} characters for the new password.` : next !== again ? 'The two new passwords are different.' : null
+  const problem = !f.len('current') ? 'Enter the current password.' : f.len('next') < MIN ? `Use at least ${MIN} characters for the new password.` : !f.same ? 'The two new passwords are different.' : null
   return (
     <Dialog
       title={`Change the password of ${areaTitle(area, name)}`}
@@ -313,18 +307,22 @@ export function ChangePasswordDialog({ area, name, onDone, onCancel }: { area: P
         onSubmit={async (e) => {
           e.preventDefault()
           if (busy || problem) return
+          const current = f.take('current')
+          const next = f.takeMatching('next', 'again')
+          if (!next) {
+            current.fill(0)
+            return setError('The two new passwords are different.')
+          }
           setBusy(true)
           setError(null)
           try {
-            if (await window.api.library.protectChangePassword(current, next, area.id)) {
-              setCurrent('')
-              setNext('')
-              setAgain('')
-              onDone()
-            } else setError('The current password is not right.')
+            if (await window.api.library.protectChangePassword(current, next, area.id)) onDone()
+            else setError('The current password is not right.')
           } catch (err) {
             setError(errText(err))
           } finally {
+            current.fill(0)
+            next.fill(0)
             setBusy(false)
           }
         }}
@@ -336,21 +334,20 @@ export function ChangePasswordDialog({ area, name, onDone, onCancel }: { area: P
             type="password"
             autoComplete="current-password"
             title="The password that opens this area now"
-            value={current}
-            onChange={(e) => setCurrent(e.target.value)}
+            {...f.bind('current')}
             autoFocus
           />
         </label>
         <label className="field">
           <span>New password</span>
-          <input type="password" autoComplete="new-password" title={`At least ${MIN} characters`} value={next} onChange={(e) => setNext(e.target.value)} />
+          <input type="password" autoComplete="new-password" title={`At least ${MIN} characters`} {...f.bind('next')} />
         </label>
         <label className="field">
           <span>The same new password again</span>
-          <input type="password" autoComplete="new-password" title="Type the new password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
+          <input type="password" autoComplete="new-password" title="Type the new password again to check for typos" {...f.bind('again')} />
         </label>
         {error && <p className="warn">{error}</p>}
-        {(next || again) && problem && <p className="muted small">{problem}</p>}
+        {(f.len('next') > 0 || f.len('again') > 0) && problem && <p className="muted small">{problem}</p>}
       </form>
     </Dialog>
   )
@@ -426,8 +423,7 @@ export function NewProtectedFolderDialog({
   const sharedOk = sharedOpen && !parent?.protectedAlready && lib.mode !== 'encrypted'
   const [name, setName] = useState('')
   const [kind, setKind] = useState<'shared' | 'separate'>(sharedOk ? 'shared' : 'separate')
-  const [pw, setPw] = useState('')
-  const [again, setAgain] = useState('')
+  const f = useSecretFields(['pw', 'again'])
   const [recovery, setRecovery] = useState(true)
   const [understood, setUnderstood] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -438,9 +434,9 @@ export function NewProtectedFolderDialog({
     ? 'Give the folder a name.'
     : kind === 'shared'
       ? null
-      : pw.length < MIN
+      : f.len('pw') < MIN
         ? `Use at least ${MIN} characters.`
-        : pw !== again
+        : !f.same
           ? 'The two passwords are different.'
           : !recovery && !understood
             ? 'Confirm that you understand there is no way back without the password.'
@@ -472,20 +468,21 @@ export function NewProtectedFolderDialog({
         onSubmit={async (e) => {
           e.preventDefault()
           if (busy || problem) return
+          const bytes = kind === 'shared' ? null : f.takeMatching('pw', 'again')
+          if (kind !== 'shared' && !bytes) return setError('The two passwords are different.')
           setBusy(true)
           setError(null)
           try {
-            if (kind === 'shared') onDone(await window.api.library.newProtectedFolder(name, parent?.id ?? null))
+            if (!bytes) onDone(await window.api.library.newProtectedFolder(name, parent?.id ?? null))
             else {
-              const r = await window.api.library.newSeparateFolder(name, parent?.id ?? null, pw, recovery)
-              setPw('')
-              setAgain('')
+              const r = await window.api.library.newSeparateFolder(name, parent?.id ?? null, bytes, recovery)
               if (r.recoveryKey) setMade({ id: r.id, recoveryKey: r.recoveryKey })
               else onDone(r.id)
             }
           } catch (err) {
             setError(errText(err))
           } finally {
+            bytes?.fill(0)
             setBusy(false)
           }
         }}
@@ -526,11 +523,11 @@ export function NewProtectedFolderDialog({
           <>
             <label className="field">
               <span>Password for this folder</span>
-              <input type="password" autoComplete="new-password" title={`At least ${MIN} characters. Opens this folder only`} value={pw} onChange={(e) => setPw(e.target.value)} />
+              <input type="password" autoComplete="new-password" title={`At least ${MIN} characters. Opens this folder only`} {...f.bind('pw')} />
             </label>
             <label className="field">
               <span>The same password again</span>
-              <input type="password" autoComplete="new-password" title="Type the password again to check for typos" value={again} onChange={(e) => setAgain(e.target.value)} />
+              <input type="password" autoComplete="new-password" title="Type the password again to check for typos" {...f.bind('again')} />
             </label>
             <label className="check">
               <input
@@ -560,7 +557,7 @@ export function NewProtectedFolderDialog({
         )}
         <p className="muted small">Outside the folder, only a neutral label like “Protected folder 2” is shown. Nothing already in the Library is moved or encrypted.</p>
         {error && <p className="warn">{error}</p>}
-        {(name || pw || again) && problem && <p className="muted small">{problem}</p>}
+        {(name || f.len('pw') > 0 || f.len('again') > 0) && problem && <p className="muted small">{problem}</p>}
       </form>
     </Dialog>
   )

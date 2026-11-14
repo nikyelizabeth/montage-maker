@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-video-sidebyside retire-after=never
 // UX-fidelity-video-evidence CP1: side-by-side PNG (app left, board right) built in a scratch app window.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-video-sidebyside.mjs
 import { readFileSync } from 'node:fs'

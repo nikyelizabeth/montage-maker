@@ -11,7 +11,9 @@
  */
 import { SAMPLE_RATES, framesToSamples, samplesToFrames, MAX_BPM, MIN_BPM, type Fps } from './timebase'
 import { isInt, isMusicId, isObj, isSample } from './check'
-import type { MediaRef } from './model'
+
+/** Same shape as the music model's `MediaRef` (declared here so this module does not import `model.ts`, which imports it). */
+type MediaRef = { kind: 'project' | 'library' | 'music'; id: string }
 
 export const ANALYSIS_VERSION = 1
 export const ANALYSIS_CAPS = {

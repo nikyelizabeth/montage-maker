@@ -1,6 +1,6 @@
 {
   "name": "montage-maker",
-  "version": "1.6.10",
+  "version": "1.6.11",
   "description": "Desktop app for making compilation/montage videos from photos, gifs, videos and music",
   "main": "out/main/index.js",
   "scripts": {
@@ -29,24 +29,31 @@
     "harness:pdc": "node planning/app/checks/daw-e6-latency.mjs",
     "harness:perf": "node planning/app/checks/daw-e6c-performance.mjs",
     "harness:hosting": "node planning/app/checks/daw-e6b-hosting.mjs",
-    "harness:pluginstate":"node --import ./test/ts-hooks.mjs planning/app/checks/daw-e4a2-plugin-state.mjs",
+    "harness:pluginstate": "node --import ./test/ts-hooks.mjs planning/app/checks/daw-e4a2-plugin-state.mjs",
     "ui:inventory": "node --import ./test/ts-hooks.mjs scripts/ui-audit/inventory.ts",
     "ui:tokens": "node --import ./test/ts-hooks.mjs scripts/ui-tokens.ts",
     "ui:audit": "node --import ./test/ts-hooks.mjs scripts/ui-audit/audit.ts",
     "fixture:demo": "node --import ./test/ts-hooks.mjs scripts/fixture-demo.mjs",
     "fidelity:compose": "node scripts/compose-fidelity.mjs",
-    "help:shot":"node scripts/copy-help-shot.mjs",
+    "help:shot": "node scripts/copy-help-shot.mjs",
+    "maint:check": "node scripts/maintenance/check.mjs",
+    "maint:apply": "node scripts/maintenance/apply.mjs",
     "mockup:shoot": "electron scripts/shoot-mockup.cjs",
     "icons:build": "node scripts/make-icons.mjs",
     "build:native": "node scripts/build-native.mjs",
     "build:ffmpeg": "node scripts/ffmpeg/build.mjs",
+    "build:public-safe": "node scripts/ffmpeg/build-app-profile.mjs",
     "ffmpeg:source": "node scripts/ffmpeg/source-archive.mjs",
     "ffmpeg:audit": "node scripts/ffmpeg/audit.mjs",
+    "ffmpeg:release-gate": "node scripts/ffmpeg/release-gate.mjs",
+    "ffmpeg:notices": "node scripts/ffmpeg/notices.mjs",
     "compliance:manifest": "node --import ./test/ts-hooks.mjs scripts/ffmpeg/compliance-manifest.ts",
     "test:repeat": "node scripts/repeat-test.mjs",
+    "test:web": "set MM_WEB_E2E=1&& node --import ./test/ts-hooks.mjs --test --test-timeout=120000 --test-concurrency=1 test/web-quickflow.test.ts test/web-rendermount.test.ts",
     "test:native": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 test/native/audioServiceNative.test.ts test/native/audioEngineNative.test.ts test/native/audioServiceV2.test.ts test/native/audioClipNative.test.ts test/native/audioPlaybackNative.test.ts test/native/audioBusyProtectedNative.test.ts test/native/audioBufferSizesNative.test.ts test/native/audioDeviceSessionNative.test.ts test/native/audioAsioNative.test.ts test/native/audioRenderNative.test.ts test/native/automationNative.test.ts test/native/audioStemsNative.test.ts test/native/audioLoudnessNative.test.ts test/native/pluginSandboxNative.test.ts test/native/pluginHostNative.test.ts test/native/pluginGroupNative.test.ts test/native/pluginHostingService.test.ts test/native/pluginEngineNative.test.ts test/native/pluginSlotService.test.ts test/native/perfService.test.ts test/native/pluginScanNative.test.ts test/native/pluginInstrumentNative.test.ts",
     "test:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe",
     "test:pdc": "native\\audio-service\\build\\Release\\mm-pdc-test.exe",
+    "test:adaptive": "native\\audio-service\\build-as\\Release\\mm-adaptive-sched-test.exe",
     "test:handoff": "native\\audio-service\\build\\Release\\mm-plugin-handoff-test.exe",
     "test:loudness": "native\\audio-service\\build\\Release\\mm-loudness-test.exe",
     "test:mc": "native\\audio-service\\build\\Release\\mm-mc-bench.exe test",
@@ -59,17 +66,21 @@
     "soak:rt:128short": "native\\audio-service\\build\\Release\\mm-rt-test.exe soakbuf 120 128",
     "soak:rt:128short:loudness": "native\\audio-service\\build\\Release\\mm-rt-test.exe soakbuf 120 128 loudness",
     "soak:rt:seekloop": "native\\audio-service\\build\\Release\\mm-rt-test.exe seekloop",
-    "soak:rt:tracks":"native\\audio-service\\build\\Release\\mm-rt-test.exe tracksbuf",
+    "soak:rt:tracks": "native\\audio-service\\build\\Release\\mm-rt-test.exe tracksbuf",
     "test:asio:real": "set MM_ASIO_OPEN=1&& node --import ./test/ts-hooks.mjs --test --test-name-pattern=\"real driver\" test/native/audioAsioNative.test.ts",
-    "soak:rt:device:list":"node --import ./test/ts-hooks.mjs --test test/native/audioRtDeviceSoak.test.ts",
+    "soak:rt:device:list": "node --import ./test/ts-hooks.mjs --test test/native/audioRtDeviceSoak.test.ts",
     "soak:rt:device": "set MM_RT_DEVICE_SOAK_S=600&& node --import ./test/ts-hooks.mjs --test test/native/audioRtDeviceSoak.test.ts",
     "soak:rt:device:144": "set MM_RT_DEVICE_FRAMES=144&& set MM_RT_DEVICE_SOAK_S=600&& node --import ./test/ts-hooks.mjs --test test/native/audioRtDeviceSoak.test.ts",
     "soak:rt:device:1h": "set MM_RT_DEVICE_SOAK_S=3600&& node --import ./test/ts-hooks.mjs --test test/native/audioRtDeviceSoak.test.ts",
     "qb:pro3": "node --import ./test/ts-hooks.mjs --test --test-timeout=120000 planning/app/checks/qb-pro-readiness-3.test.ts",
     "soak:rt:legacy": "native\\audio-service\\build\\Release\\mm-rt-test.exe soak 60 legacy",
     "dist": "node scripts/dist.mjs dev",
+    "sec:helpers": "node planning/app/checks/sec-packaged-helpers.mjs",
+    "sec:cookie": "node planning/app/checks/sec-packaged-cookie.mjs",
+    "sec:fuses": "electron-fuses read --app \"dist-dev/win-unpacked/Montage Maker Dev.exe\"",
     "dist:public-safe": "node scripts/dist.mjs dev --profile=public-safe",
     "dist:stable": "node scripts/dist.mjs stable",
+    "dist:release": "node scripts/dist.mjs stable --profile=public-safe",
     "devbuild": "node scripts/devbuild/index.mjs",
     "lint:boundaries": "node scripts/check-boundaries.mjs",
     "lint:i18n": "node scripts/check-i18n-strings.mjs",
@@ -77,7 +88,9 @@
     "docs:map": "node scripts/docs-map.mjs",
     "docs:map:check": "node scripts/docs-map.mjs --check",
     "audit:release": "node scripts/audit-release.mjs",
+    "sec:updates": "node scripts/sec-updates.mjs",
     "sbom": "node scripts/sbom.mjs",
+    "sbom:legal": "node scripts/legal/sbom.mjs",
     "content:manifest-check": "node scripts/content/manifest-check.mjs",
     "bench:budgets": "node scripts/bench-budgets.mjs",
     "perf:budgets": "node scripts/bench-budgets.mjs --tolerance 20",
@@ -86,6 +99,7 @@
     "perf:arch:measure": "node planning/app/checks/arch-audit-perf-baseline.mjs",
     "bench:distsize": "node scripts/bench/dist-size.mjs",
     "bench:coldstart": "node scripts/bench/coldstart.mjs",
+    "bench:stretch": "node --import ./test/ts-hooks.mjs scripts/bench/stretch-bench.ts",
     "codec:audit": "node planning/app/checks/codec-audit.mjs",
     "codec:bench": "node planning/app/checks/codec-bench.mjs",
     "cache:bench": "node planning/app/checks/cache-bench.mjs",
@@ -98,13 +112,21 @@
     "scorecard": "node scripts/scorecard/index.mjs",
     "docs:copy-instrument-shots": "node -e \"const f=require('fs');const s='planning/app/shots/codex-instrument-';const d='docs/help/music/images/';f.copyFileSync(s+'picker-1280x800.png',d+'instrument-picker.png');f.copyFileSync(s+'bounce-1280x800.png',d+'instrument-bounce.png')\"",
     "ci:packaged-service": "node scripts/ci/check-packaged-service.mjs",
-    "verify:dev":"node scripts/verify-dev-env.mjs"
+    "verify:dev": "node scripts/verify-dev-env.mjs"
   },
   "build": {
     "appId": "com.montagemaker.app",
     "productName": "Montage Maker",
     "directories": {
       "output": "dist"
+    },
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "onlyLoadAppFromAsar": true,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "enableCookieEncryption": true
     },
     "files": [
       "out/**",
@@ -136,7 +158,10 @@
         {
           "from": "vendor/ffmpeg",
           "to": "ffmpeg",
-          "filter": ["**/*", "!README.md"]
+          "filter": [
+            "**/*",
+            "!README.md"
+          ]
         }
       ]
     },
@@ -189,7 +214,10 @@
         {
           "from": "vendor/ffmpeg-mac",
           "to": "ffmpeg",
-          "filter": ["ffmpeg", "ffprobe"]
+          "filter": [
+            "ffmpeg",
+            "ffprobe"
+          ]
         }
       ]
     },
@@ -236,7 +264,10 @@
         {
           "from": "vendor/ffmpeg-linux",
           "to": "ffmpeg",
-          "filter": ["ffmpeg", "ffprobe"]
+          "filter": [
+            "ffmpeg",
+            "ffprobe"
+          ]
         }
       ]
     },
@@ -282,26 +313,29 @@
     "electron-updater": "^6.8.11",
     "ffmpeg-static": "^5.3.0",
     "ffprobe-static": "^3.1.0",
-    "hash-wasm": "4.12.0",
+    "hash-wasm": "4.13.0",
     "heic-decode": "^2.1.0",
-    "immer": "^11.2.9",
+    "immer": "^11.2.10",
     "sharp": "^0.35.5"
   },
   "devDependencies": {
-    "@babel/parser": "7.29.12",
+    "@babel/parser": "^8.1.2",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.2.1",
+    "@vitejs/plugin-react": "^6.3.0",
     "axe-core": "^4.14.0",
-    "electron": "^45.2.3",
+    "electron": "^45.3.2",
     "electron-builder": "^26.18.0",
     "electron-vite": "^6.0.0",
-    "jsdom": "^31.0.0",
+    "jsdom": "^31.0.1",
+    "koffi": "^3.3.8",
+    "mp4-muxer": "^5.2.2",
+    "playwright-core": "^1.65.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",
-    "vite": "^8.3.6"
+    "vite": "^8.3.8"
   }
 }

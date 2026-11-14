@@ -1,3 +1,4 @@
+// check: oneoff owner=pq9b-video-only-no-services retire-after=never
 // PQ-9b item 4 (PL-2): a video/photo-only session must not start the audio service (or any music/AI/Live helper process).
 // Evidence: MM_TEST_SPAWN_LOG (written by src/main/audioIpc.ts on every audio-service spawn) stays absent/empty and no
 // mm-audio-service process exists under the app's process tree. Run via planning/hw.ps1 check. Needs `npm run build` first.

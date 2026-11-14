@@ -1,12 +1,25 @@
 # Music Studio view modes, velocity lane, automation lane and mixer
 
-The **Arrange / Mix / Edit** switch sits above the arrangement. It only changes what you see; it never changes the project, and a view you leave keeps its selection and scroll position.
+The **Arrange / Mix / Editor** switch sits above the arrangement. It only changes what you see; it never changes the project, and a view you leave keeps its selection and scroll position. Mute, solo and record-arm use the same commands in every view (including a [mixer in its own window](#the-mixer-in-its-own-window)).
 
 | View | Shows |
 | --- | --- |
 | **Arrange** | The arrangement, the lower panel and the mixer (the full workspace). |
 | **Mix** | The mixer only, with the strips, Master, metronome and tuner (see [The Mix view](#the-mix-view)). |
-| **Edit** | The arrangement with the piano roll, drum rack and clip editor under it. |
+| **Editor** | The arrangement with the piano roll, drum rack and clip editor under it (labelled Editor so it is not confused with the Edit menu). |
+
+**Toggle Editor ↔ Mix.** Press **Ctrl+=** (Command Search: *Toggle Editor and Mix views*) to switch between Editor and Mix in one step — the same Ctrl+= Edit ↔ Mix convention used in many DAWs. From Arrange, the toggle goes to Mix. You can also click the Mix or Editor tab, or run **Arrange view** / **Mix view** / **Editor view** from Command Search.
+
+## Coming from another DAW
+
+| Other DAW | Mirage |
+| --- | --- |
+| **Edit** window (tracks and clips) | **Editor** tab (arrangement + lower editor). **Arrange** is the full workspace with the mixer still visible. |
+| **Mix** window (faders) | **Mix** tab (mixer only), or **Window › Music mixer in its own window** for a second monitor. |
+| **Ctrl+=** Edit ↔ Mix | **Ctrl+=** (*Toggle Editor and Mix views*). |
+| Mute / Solo / Record | Same track, one command each (`music.muteTrack` / `music.soloTrack` / `music.armTrack`) in Arrange, Mix, Editor and a detached mixer. |
+
+Short stub with more mapping notes: [Coming from another DAW](switching-from-another-daw.md).
 
 ![The Arrange view at 1366 x 768](images/view-arrange.png)
 
@@ -50,6 +63,10 @@ Each card, top to bottom:
 - the **fader** with its level meter beside it and the **dB** value under it;
 - **M** (mute), **S** (solo, amber when on), **R** (record arm, red when on; audio tracks only) and the lock;
 - the **output** at the bottom ("Master" or the group or return it feeds).
+
+### Built-in insert effects play and export
+
+The built-in insert effects (**EQ**, **High pass**, **Low pass**, **Compressor**, **Limiter**, **Gate**, **Delay** and **Reverb**) on tracks, groups, returns and the Master are heard when you press Play and are in the mix you export with **Render mix**, in the order of the chain. Playback and export use the same processing, so the exported file sounds like what you heard. A bypassed insert stays in the chain without effect. A **Limiter** on a track delays that track slightly; the other tracks are delayed by the same amount, so everything stays in time and the export starts exactly at the song start. A **Limiter** on the **Master** delays the whole mix by the same small amount (about 1.5 ms) while you listen; the export leaves that delay out, so it also starts exactly at the song start and stays in sync with video. Up to 8 **Delay** and **Reverb** inserts can be used at the same time; with more, export is refused with a message (nothing is removed). Removing a Delay or Reverb, or deleting its track, frees its place a moment later, so you can move these effects between tracks as often as you like. Changing an effect setting while playing does not interrupt playback. VST3 effects on a track run after the built-in inserts ([details](plugins.md)).
 
 The top row has the **All / Tracks / Buses** filter (Buses appears only when the project has groups or returns), **Narrow / wide**, and a **⋯** menu with the fader height and **Fader top** (+6 or +12 dB). The pan law is in the **⋯** menu of the Master card. The recorder, metronome and tuner are under **Tools** below the strips. A strip's own **⋯** menu keeps its style, notes, routing and hide/pin.
 

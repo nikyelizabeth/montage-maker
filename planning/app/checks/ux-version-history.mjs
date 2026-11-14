@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-version-history retire-after=never
 // UX-never-lose-work-b cp3: Version history dialog (name a version, restore with confirmation). Run via planning/hw.ps1 check.
 import path from 'node:path'
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

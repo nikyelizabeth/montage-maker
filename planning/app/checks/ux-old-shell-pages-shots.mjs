@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-old-shell-pages-shots retire-after=never
 // UX-old-shell-pages: studio bar on Video Quick, Library, Convert, Split/Trim, Jobs, Browser at 1440x900.
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-old-shell-pages-shots.mjs
 import path from 'node:path'

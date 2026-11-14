@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-e6c-performance retire-after=never
 // DAW-E6c cp4 in-app check (isolated test instance, startFresh = temp MM_DATA): a music project with an audio track hosting the
 // test-only MirageStubBusy VST3 plays; Tools > Performance... opens the panel, which shows buffer/rate/engine load, one bar per
 // core, CPU per track / master / hosted plugin sorted by cost (plugin latency from PDC) and the (empty) dropout log; the table

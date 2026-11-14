@@ -7,13 +7,15 @@ import { isBackendId, validateChoice, type BackendId, type DeviceChoice } from '
 import { MAX_INSERTS, MAX_INSERT_PARAMS } from './audioInserts'
 import { validMidiBatch, type MidiWireEvent } from './audioMidi'
 import { validMidiDeviceId, validMidiInputIds } from './midiDevices'
-import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
+import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, MAX_INSERT_KIND, RESERVED_INSERT_KINDS, V1_MAX_INSERT_KIND, V1_MAX_INSERT_PARAMS, graphIrProblem, isValidId, validateGraphDescription, type GraphDescription } from './audioGraph'
 
 import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
 import { automationPartProblem, type AutomationPart } from './music/automationWire'
 import { HOST_GROUP_PROTOCOL, INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
 import { PLUGIN_STATE_FIELDS, PLUGIN_STATE_PROTOCOL, validatePluginStateRequest, type PluginStateRequest } from './plugins/pluginStateProtocol'
 import { PLUGIN_EDITOR_FIELDS, PLUGIN_EDITOR_PROTOCOL, validatePluginEditorRequest, type PluginEditorRequest } from './plugins/pluginEditorProtocol'
+import { MONITOR_FIELDS, MONITOR_PROTOCOL, validateMonitorRequest, type MonitorRequest } from './monitorProtocol'
+import { LTC_FIELDS, LTC_PROTOCOL, validateLtcRequest, type LtcRequest } from './ltcProtocol'
 
 const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
 
@@ -43,8 +45,62 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version21 (DAW-G2) adds multi-output instruments: the optional `outputs` (1..8 stereo buses) of an instrument slot's
  * `pluginSlotAdd`, the optional `outputs: [{ id, bus }]` of a `plugin: true` instrument track (the graph tracks that play
  * its extra output buses), the `outputs` field of the `pluginSlot` event and `plugin.linkedOutputs` of instrumentStatus.
+ * Version22 (MX-2b) adds input monitoring, cue mixes and talkback: monitorSource, monitorCue, monitorSend, monitorTalkback and
+ * monitorStatus (shared/monitorProtocol.ts). Monitoring never enters the track graph.
+ * Version23 (3589c, G4 format note) adds built-in insert kind 9 (parametricEq) and up to 32 insert params, in `setInsert`
+ * and in graph chains. Field-level: only a request that uses them needs 23, so an older service never gets one it would refuse.
+ * Version24 adds the graph `tempo` map (GraphTempoSeg: timeline samples + BPM, read by tempo-synced inserts) and the chorus /
+ * flanger insert kinds 12 / 13. Field-level like 23.
+ * Version25 adds the saturation / utility insert kinds 10 / 11. Field-level like 23.
+ * Version26 adds `midiOutputSystem` (MTC leader: quarter frames and full frames sent by the MIDI output worker).
+ * Version27 adds the convolution reverb insert kind 14. Field-level like 23.
+ * Version28 adds the optional `ir` field on a convolution reverb position (setInsert and graph chains): the user impulse
+ * response as loaded clip handles { clip, clip2?, channels }. Field-level like 23.
  */
-export const PROTOCOL_VERSION = 21
+export const PROTOCOL_VERSION = 28
+/** First protocol version with the `ir` insert field (user impulse responses). */
+export const CONV_USER_IR_PROTOCOL = 28
+/** First protocol version with insert kind 14 (convolution reverb). */
+export const CONV_REVERB_PROTOCOL = 27
+const CONV_REVERB_KIND = 14
+/** First protocol version with `midiOutputSystem`. */
+export const MTC_SEND_PROTOCOL = 26
+/** Most system messages in one `midiOutputSystem` request. */
+export const MAX_MIDI_SYSTEM_PACKETS = 64
+/** One MTC message for the output worker. bytes: [0xF1, dd] or the 10-byte full frame F0 7F dev 01 01 hr mn sc fr F7.
+ *  dueNs: when to send it, on the service host clock (the clock of ltcPull nowHostNs / transport hostTimeNs), 0..2^53 ns. */
+export interface MidiSystemPacket { bytes: number[]; dueNs: number }
+/** `midiOutputSystem` reply: queued = accepted from this request; refused / sent = running totals for the port;
+ *  nowHostNs = service host clock when the request was handled. */
+export interface MidiOutputSystemReply { queued: number; refused: number; sent: number; nowHostNs: number }
+/** Exactly the two MTC shapes the native validMtcSystemMessage accepts. */
+export function validMtcSystemBytes(b: unknown): b is number[] {
+  if (!Array.isArray(b) || !b.every((x) => typeof x === 'number' && Number.isInteger(x) && x >= 0 && x <= 255)) return false
+  if (b.length === 2) return b[0] === 0xf1 && b[1] < 0x80
+  if (b.length !== 10 || b[0] !== 0xf0 || b[1] !== 0x7f || b[3] !== 0x01 || b[4] !== 0x01 || b[9] !== 0xf7) return false
+  return b.slice(2, 9).every((x) => x < 0x80)
+}
+export function validMidiSystemPackets(v: unknown): v is MidiSystemPacket[] {
+  return Array.isArray(v) && v.length <= MAX_MIDI_SYSTEM_PACKETS && v.every((p) => {
+    if (typeof p !== 'object' || p === null || Array.isArray(p)) return false
+    const o = p as Record<string, unknown>
+    return Object.keys(o).length === 2 && validMtcSystemBytes(o['bytes']) && typeof o['dueNs'] === 'number' && Number.isInteger(o['dueNs']) && o['dueNs'] >= 0 && o['dueNs'] <= 2 ** 53
+  })
+}
+export function parseMidiOutputSystemReply(v: unknown): MidiOutputSystemReply | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null
+  const o = v as Record<string, unknown>
+  const n = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= 0
+  return n(o['queued']) && n(o['refused']) && n(o['sent']) && n(o['nowHostNs']) ? { queued: o['queued'], refused: o['refused'], sent: o['sent'], nowHostNs: o['nowHostNs'] } : null
+}
+/** First protocol version with insert kinds 10 / 11 (saturation, utility). */
+export const SAT_UTILITY_PROTOCOL = 25
+/** First protocol version with a graph `tempo` map and insert kinds 12 / 13 (chorus, flanger). */
+export const TEMPO_MAP_PROTOCOL = 24
+const V23_MAX_INSERT_KIND = 9
+const SAT_UTILITY_KINDS: readonly number[] = [10, 11]
+/** 3589c: first protocol version with insert kinds > 8 or more than 16 insert params. */
+export const BUILTIN_FX_V2_PROTOCOL = 23
 /** DAW-G2: first protocol version with multi-output instruments. */
 export const MULTI_OUTPUT_PROTOCOL = 21
 /** DAW-E7c: first protocol version with `setAutomation`. */
@@ -55,15 +111,28 @@ export const PERF_PROTOCOL = 18
 export const PDC_PROTOCOL = 17
 /** DAW-E6 `getPdc` reply: total = samples the master is late by after compensation (add to the output latency for video
  *  sync); limited = a compensating delay was clamped (65536 samples); tracks = own latency per graph track id (ids only). */
-export type PdcReport = { totalSamples: number; limited: boolean; replans: number; tracks: Array<{ track: string; latencySamples: number }> }
-/** Checks a `getPdc` reply (extra keys tolerated: newer service). */
+export type PdcReport = {
+  totalSamples: number; limited: boolean; replans: number; tracks: Array<{ track: string; latencySamples: number }>
+  /** 3589aa: master chain look-ahead + master plugin latency (samples). Absent from older services (= 0). */
+  masterSamples?: number
+  /** 3589aa: the whole live mix's delay against the timeline = totalSamples + masterSamples. Absent from older services
+   *  (= totalSamples). totalSamples keeps its meaning (track PDC total, mixer display). */
+  outputSamples?: number
+}
+/** Checks a `getPdc` reply (extra keys tolerated: newer service). The optional 3589aa fields must be valid when present. */
 export function validPdcReport(v: unknown): v is PdcReport {
   if (typeof v !== 'object' || v === null || Array.isArray(v)) return false
   const o = v as Record<string, unknown>
   const int = (x: unknown): boolean => typeof x === 'number' && Number.isInteger(x) && x >= 0
+  const optInt = (x: unknown): boolean => x === undefined || int(x)
   return int(o['totalSamples']) && typeof o['limited'] === 'boolean' && int(o['replans']) && Array.isArray(o['tracks']) &&
+    optInt(o['masterSamples']) && optInt(o['outputSamples']) &&
     (o['tracks'] as unknown[]).every((t) => typeof t === 'object' && t !== null && typeof (t as Record<string, unknown>)['track'] === 'string' &&
       int((t as Record<string, unknown>)['latencySamples']))
+}
+/** The report with the 3589aa fields filled in for older services (master 0, output = track total). */
+export function pdcOutputFigures(r: PdcReport): { masterSamples: number; outputSamples: number } {
+  return { masterSamples: r.masterSamples ?? 0, outputSamples: r.outputSamples ?? r.totalSamples }
 }
 /** DAW-E6-2 `pdcChanged` event (protocol 17 services built from DAW-E6-2 on): sent once per PDC re-plan (a hosted plugin
  *  changed its latency, a slot came or went, a look-ahead insert). `duringRecording` = a take was being recorded: the UI warns
@@ -78,6 +147,8 @@ export const MAX_ENGINE_WORKERS = 15
 export const ROUND_TRIP_CHUNK_FRAMES = 8000
 /** Test hook: the largest simulated cable delay of `openNullDevice` (`loopbackDelayFrames`). */
 export const MAX_LOOPBACK_DELAY_FRAMES = 4096
+/** Highest 1-based input channel `measureRoundTrip` may record (mirrors mmrec::kMaxDeviceInputs). */
+export const MAX_ROUND_TRIP_INPUT = 64
 /** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
 export const MAX_RENDER_PULL_FRAMES = 4096
 /** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
@@ -95,6 +166,8 @@ export type AudioRequest =
   | { type: 'midiOutputState' | 'midiClock'; id: number }
   | { type: 'midiOutputTestRead' | 'midiOutputDisconnect'; id: number; deviceId: string }
   | { type: 'midiOutputTestHold'; id: number; deviceId: string; on: boolean }
+  /** cancel = drop this port's not-yet-sent system messages first (locate/stop). */
+  | { type: 'midiOutputSystem'; id: number; deviceId: string; cancel: boolean; packets: MidiSystemPacket[] }
   | { type: 'midiBatch'; id: number; events: MidiWireEvent[] }
   | { type: 'midiStatus'; id: number }
   | { type: 'midiDevices'; id: number }
@@ -105,6 +178,8 @@ export type AudioRequest =
   | { type: 'midiInputLease'; id: number; deviceId: string }
   | { type: 'midiInputAck'; id: number; deviceId: string; leaseId: number }
   | { type: 'midiInputCapture'; id: number; deviceId: string; on: boolean }
+  | { type: 'midiSyncSet'; id: number; deviceId: string; on: boolean } // ST6a: MIDI clock/MTC bytes on or off for one input
+  | { type: 'midiSyncPull'; id: number; deviceId: string } // ST6a: drain queued clock/MTC packets {data, receivedHostNs}
   | { type: 'midiInputDisconnect'; id: number; deviceId: string }
   | { type: 'midiInputInject'; id: number; deviceId: string; messages: number[][] }
   /** DAW-D8c checkpoint 4. Test-hooks services only: no production caller until checkpoint 7 lifts the refusal. */
@@ -132,13 +207,13 @@ export type AudioRequest =
    * DAW-ASIO2c (v10): without `offset` plays the round-trip impulse once on the open output pair and records input 1 for
    * impulse + 1 s, then replies with the first chunk; with `offset` returns a further chunk of that last recording.
    */
-  | { type: 'measureRoundTrip'; id: number; offset?: number }
+  | { type: 'measureRoundTrip'; id: number; offset?: number; /** 1-based input to record, default 1 (HW-SCARLETT-2d). */ inputChannel?: number }
   // Real-time engine (DAW-B3)
   | { type: 'setGraph'; id: number; graph: GraphDescription }
   /** DAW-E7c (protocol 20): one ordered part of the automation snapshot (see shared/music/automationWire.ts). */
   | ({ type: 'setAutomation'; id: number } & AutomationPart)
   | ({ type: 'transport'; id: number } & TransportAction)
-  | { type: 'setTrack'; id: number; track: string; gain?: number; pan?: number; trim?: number; mute?: boolean; solo?: boolean }
+  | { type: 'setTrack'; id: number; track: string; gain?: number; pan?: number; trim?: number; mute?: boolean; solo?: boolean; tap?: 0 | 1 | 2 }
   | { type: 'setMaster'; id: number; gain: number }
   /** DAW-C8: one insert position of a track chain (`track` = a graph track id, or "@master"). `kind` 0 empties the position. */
   | { type: 'setInsert'; id: number; track: string; pos: number; kind: number; bypass: boolean; mix: number; params: number[] }
@@ -150,6 +225,8 @@ export type AudioRequest =
   | { type: 'getLatency'; id: number }
   | { type: 'getPdc'; id: number }
   | { type: 'getPerf'; id: number }
+  | MonitorRequest // MX-2b (protocol 22)
+  | LtcRequest // ST6b LTC reader / leader (protocol 22)
   /** The latest transportState snapshot, on demand. */
   | { type: 'getTransportState'; id: number }
   /** Who is the playback clock: 'audio' = the service (Music/Combined with a working device), 'video' = the preview clock (the service only follows). */
@@ -380,7 +457,15 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && anyInsert(type, msg, (x) => x['ir'] !== undefined)) return CONV_USER_IR_PROTOCOL // field-level
+  if (msg && anyInsert(type, msg, (x) => x['kind'] === CONV_REVERB_KIND)) return CONV_REVERB_PROTOCOL // field-level
+  if (msg && anyInsert(type, msg, (x) => SAT_UTILITY_KINDS.includes(x['kind'] as number))) return SAT_UTILITY_PROTOCOL // field-level
+  if (msg && usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL // field-level
+  if (msg && usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c: field-level
+  if (type === 'midiOutputSystem') return MTC_SEND_PROTOCOL
   if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
+  if (Object.prototype.hasOwnProperty.call(MONITOR_FIELDS, type)) return MONITOR_PROTOCOL // MX-2b
+  if (Object.prototype.hasOwnProperty.call(LTC_FIELDS, type)) return LTC_PROTOCOL // ST6b
   if (type === 'getPerf') return PERF_PROTOCOL // DAW-E6c
   if (type === 'getPdc') return PDC_PROTOCOL // DAW-E6
   if (Object.prototype.hasOwnProperty.call(PLUGIN_EDITOR_FIELDS, type)) return PLUGIN_EDITOR_PROTOCOL // DAW-E5a
@@ -389,6 +474,24 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (type === 'pluginSlotAdd' && msg && msg['hostGroup'] !== undefined) return HOST_GROUP_PROTOCOL // DAW-E6b: field-level
   if (msg && usesInstrumentPlugin(type, msg)) return INSTRUMENT_SLOT_PROTOCOL // DAW-E3b: field-level, same as the native gate
   return Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type) ? 13 : type === 'setEngineWorkers' ? 12 : V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+}
+/** True when a `setInsert`, or a chain of a `setGraph`, has an entry matching `test`. */
+function anyInsert(type: string, msg: Record<string, unknown>, test: (x: Record<string, unknown>) => boolean): boolean {
+  if (type === 'setInsert') return test(msg)
+  if (type !== 'setGraph' || !isPlain(msg['graph'])) return false
+  const g = msg['graph']
+  const chains: unknown[] = [g['masterInserts']]
+  if (Array.isArray(g['tracks'])) for (const t of g['tracks']) if (isPlain(t)) chains.push(t['inserts'])
+  return chains.some((c) => Array.isArray(c) && c.some((x) => isPlain(x) && test(x)))
+}
+/** 3589c: a `setInsert`, or a `setGraph` chain, with an insert kind or parameter count a protocol 22 service refuses. */
+function usesBuiltinFxV2(type: string, msg: Record<string, unknown>): boolean {
+  return anyInsert(type, msg, (x) => (typeof x['kind'] === 'number' && x['kind'] > V1_MAX_INSERT_KIND) || (Array.isArray(x['params']) && x['params'].length > V1_MAX_INSERT_PARAMS))
+}
+/** A `setGraph` with a `tempo` map, or an insert kind above 9 anywhere: a protocol 23 service refuses both. */
+function usesTempoMapFields(type: string, msg: Record<string, unknown>): boolean {
+  if (type === 'setGraph' && isPlain(msg['graph']) && msg['graph']['tempo'] !== undefined) return true
+  return anyInsert(type, msg, (x) => typeof x['kind'] === 'number' && x['kind'] > V23_MAX_INSERT_KIND)
 }
 /** DAW-E3b: the request addresses an instrument slot (slot -1) or carries a `plugin: true` instrument track (protocol 14). */
 function usesInstrumentPlugin(type: string, msg: Record<string, unknown>): boolean {
@@ -462,7 +565,7 @@ export function validWireVoice(v: unknown, sampleRate?: number): v is WireVoice 
     num(o['q'], 0.1, 1) && num(o['lfoHz'], 0, 20) && num(o['lfoDepth'], 0, 1) && num(o['gain'], 0, 0.25)
 }
 export const MAX_OFFLINE_SCORE = 4096
-const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel', 'midiInputSelect', 'midiInputState', 'midiInputPull', 'midiInputInject', 'midiInputCapture', 'midiInputDisconnect'])
+const V6_TYPES = new Set(['midiBatch', 'midiStatus', 'midiTestRead', 'midiDevices', 'midiCancel', 'midiInputSelect', 'midiInputState', 'midiInputPull', 'midiInputInject', 'midiInputCapture', 'midiInputDisconnect', 'midiSyncSet', 'midiSyncPull'])
 for (const type of ['midiOutputSelect', 'midiOutputState', 'midiOutputTestRead', 'midiOutputTestHold', 'midiOutputDisconnect', 'midiClock']) V6_TYPES.add(type)
 const V5_TYPES = new Set(['recConfigure', 'recTrack', 'recStart', 'recStop', 'recStatus', 'setNullInput', 'recSinkRead', 'recPull', 'setInsert', 'tunerTap', 'tunerRead'])
 const V4_TYPES = new Set(['renderPull', 'renderCancel', 'captureStart', 'captureRead'])
@@ -471,6 +574,18 @@ const V3_TYPES = new Set(['loadClip', 'endClip', 'unloadClip', 'dropClipRange'])
 export const MAX_CLIP_HANDLE = 0xffffffff
 export const MAX_CLIP_FRAMES_PROTOCOL = 0xffffffff
 const V2_TYPES = new Set(['getLatency', 'getTransportState', 'setClockMaster', 'setTransportReports', 'openNullDevice', 'advanceNull', 'renderOffline', 'getSecurity'])
+
+/** MX5a: the most insert positions a `meters` track entry reports gain reduction for. */
+export const MAX_GR_POSITIONS = 16
+/**
+ * MX5a: the optional `gr` array of one `meters` track entry: gain reduction in dB per insert position (<= 0, 0 = none or bypassed).
+ * Anything malformed (not an array, too long, non-finite, a positive value) is refused as a whole: null, never thrown.
+ */
+export function sanitizeInsertGr(raw: unknown): number[] | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_GR_POSITIONS) return null
+  for (const v of raw) if (typeof v !== 'number' || !Number.isFinite(v) || v > 0 || v < -200) return null
+  return raw.map((v) => (v === 0 ? 0 : (v as number)))
+}
 
 /** The version both sides speak: the lower of the two, or null when the client is older than we support. */
 export function negotiateVersion(clientVersion: number, serverVersion = PROTOCOL_VERSION): number | null {
@@ -563,13 +678,13 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   testTone: ['on'],
   debugUnplug: ['plugged'],
   deviceControlPanel: [],
-  measureRoundTrip: ['offset'],
+  measureRoundTrip: ['offset', 'inputChannel'],
   setGraph: ['graph'],
   setAutomation: ['gen', 'part', 'parts', 'lanes'],
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
-  setTrack: ['track', 'gain', 'pan', 'trim', 'mute', 'solo'],
+  setTrack: ['track', 'gain', 'pan', 'trim', 'mute', 'solo', 'tap'],
   setMaster: ['gain'],
-  setInsert: ['track', 'pos', 'kind', 'bypass', 'mix', 'params'],
+  setInsert: ['track', 'pos', 'kind', 'bypass', 'mix', 'params', 'ir'],
   getEngineState: [],
   renderBlocks: ['sampleRate', 'frames', 'blockSize'],
   getLatency: [],
@@ -608,11 +723,14 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   midiOutputTestRead: ['deviceId'],
   midiOutputDisconnect: ['deviceId'],
   midiOutputTestHold: ['deviceId', 'on'],
+  midiOutputSystem: ['deviceId', 'cancel', 'packets'],
   midiInputState: [],
   midiInputPull: ['deviceId'],
   midiInputLease: ['deviceId'],
   midiInputAck: ['deviceId', 'leaseId'],
   midiInputCapture: ['deviceId', 'on'],
+  midiSyncSet: ['deviceId', 'on'],
+  midiSyncPull: ['deviceId'],
   midiInputDisconnect: ['deviceId'],
   midiInputInject: ['deviceId', 'messages'],
   midiTestRead: [],
@@ -632,6 +750,8 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   ...PLUGIN_SLOT_FIELDS,
   ...PLUGIN_STATE_FIELDS,
   ...PLUGIN_EDITOR_FIELDS,
+  ...MONITOR_FIELDS,
+  ...LTC_FIELDS,
 }
 const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus', 'pluginSlot', 'pluginState', 'pluginEditor', 'pdcChanged'])
 export const MAX_OFFLINE_EVENTS = 256
@@ -705,11 +825,12 @@ function engineReqMidiInputInject(m: Record<string, unknown>): { ok: false; erro
 function engineReqSetInsert(m: Record<string, unknown>): { ok: false; error: string } | null {
   if (m['track'] !== '@master' && !isValidId(m['track'])) return bad('bad track id')
   if (!whole(m['pos'], 0, MAX_INSERTS - 1)) return bad('insert position out of range')
-  if (!whole(m['kind'], 0, 8)) return bad('unknown processor type')
+  if (!whole(m['kind'], 0, MAX_INSERT_KIND) || RESERVED_INSERT_KINDS.includes(m['kind'] as number)) return bad('unknown processor type')
   if (typeof m['bypass'] !== 'boolean') return bad('bad bypass flag')
   if (!num(m['mix'], 0, 1)) return bad('dry/wet out of range')
   const p = m['params']
   if (!Array.isArray(p) || p.length > MAX_INSERT_PARAMS || !p.every((x) => num(x, -1e6, 1e6))) return bad('parameter out of range')
+  if (m['ir'] !== undefined && graphIrProblem(m['ir'], m['kind'] as number)) return bad('bad impulse response')
   return null
 }
 
@@ -720,7 +841,8 @@ function engineReqSetTrack(m: Record<string, unknown>): { ok: false; error: stri
   if (m['trim'] !== undefined && !num(m['trim'], 0, MAX_TRIM)) return bad('trim out of range')
   if (m['mute'] !== undefined && typeof m['mute'] !== 'boolean') return bad('bad mute flag')
   if (m['solo'] !== undefined && typeof m['solo'] !== 'boolean') return bad('bad solo flag')
-  return ['gain', 'pan', 'trim', 'mute', 'solo'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
+  if (m['tap'] !== undefined && m['tap'] !== 0 && m['tap'] !== 1 && m['tap'] !== 2) return bad('bad solo tap') // MX-2i cp1c: 0 none, 1 AFL, 2 PFL
+  return ['gain', 'pan', 'trim', 'mute', 'solo', 'tap'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
 }
 
 function engineReqTransport(m: Record<string, unknown>): { ok: false; error: string } | null {
@@ -759,12 +881,6 @@ function engineReqRecTrack(m: Record<string, unknown>): { ok: false; error: stri
 /** Range checks for the engine requests (the native side repeats them). */
 function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
   switch (m['type']) {
-    case 'midiInputSelect': case 'midiOutputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI device selection')
-    case 'midiInputPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
-    case 'midiInputAck': return validMidiDeviceId(m['deviceId']) && whole(m['leaseId'], 1, 2 ** 40) ? null : bad('invalid MIDI input acknowledgement')
-    case 'midiInputCapture': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
-    case 'midiInputInject': return engineReqMidiInputInject(m)
-    case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
     case 'instrumentPrepare': return validateWireInstrumentTrackList(m['tracks'], 'invalid instrument tracks')
     case 'setGraph': {
       const g = validateGraphDescription(m['graph'])
@@ -779,6 +895,31 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
     case 'setInsert': return engineReqSetInsert(m)
     case 'setTrack': return engineReqSetTrack(m)
     case 'transport': return engineReqTransport(m)
+    case 'setEngineWorkers':
+      return whole(m['workers'], 0, MAX_ENGINE_WORKERS) ? null : bad('worker count out of range')
+    default:
+      return validateMidiRequest(m)
+  }
+}
+
+/** MIDI device and batch requests; anything else continues down the chain. */
+function validateMidiRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
+  switch (m['type']) {
+    case 'midiInputSelect': case 'midiOutputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI device selection')
+    case 'midiInputPull': case 'midiSyncPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
+    case 'midiInputAck': return validMidiDeviceId(m['deviceId']) && whole(m['leaseId'], 1, 2 ** 40) ? null : bad('invalid MIDI input acknowledgement')
+    case 'midiInputCapture': case 'midiSyncSet': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
+    case 'midiOutputSystem': return validMidiDeviceId(m['deviceId']) && typeof m['cancel'] === 'boolean' && validMidiSystemPackets(m['packets']) ? null : bad('invalid MIDI system messages')
+    case 'midiInputInject': return engineReqMidiInputInject(m)
+    case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
+    default:
+      return validateRenderRequest(m)
+  }
+}
+
+/** Null device, offline render, capture and bounce requests; anything else continues down the chain. */
+function validateRenderRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
+  switch (m['type']) {
     case 'renderBlocks':
       if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
       if (!whole(m['frames'], 1, 10_000_000)) return bad('frames out of range')
@@ -793,6 +934,7 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       if (m['loopbackDelayFrames'] !== undefined && !whole(m['loopbackDelayFrames'], 0, MAX_LOOPBACK_DELAY_FRAMES)) return bad('loopback delay out of range')
       return m['manual'] === undefined || typeof m['manual'] === 'boolean' ? null : bad('bad manual flag')
     case 'measureRoundTrip':
+      if (m['inputChannel'] !== undefined && !whole(m['inputChannel'], 1, MAX_ROUND_TRIP_INPUT)) return bad('input channel out of range')
       return m['offset'] === undefined || whole(m['offset'], 0, 192_000 + 64 + 4096) ? null : bad('offset out of range')
     case 'advanceNull':
       return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
@@ -807,6 +949,14 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return whole(m['lengthSamples'], 0, MAX_BOUNCE_SAMPLES) ? null : bad('length out of range')
     case 'bounceRead':
       return whole(m['frames'], 1, MAX_RENDER_PULL_FRAMES) ? null : bad('frames out of range')
+    default:
+      return validateRecRequest(m)
+  }
+}
+
+/** Recording, tuner and loudness requests; anything else continues to the clip/slot validators. */
+function validateRecRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
+  switch (m['type']) {
     case 'recConfigure': return engineReqRecConfigure(m)
     case 'recTrack': return engineReqRecTrack(m)
     case 'setNullInput':
@@ -830,8 +980,6 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
     case 'loudnessRead':
     case 'loudnessReset':
       return null
-    case 'setEngineWorkers':
-      return whole(m['workers'], 0, MAX_ENGINE_WORKERS) ? null : bad('worker count out of range')
     default:
       return validateClipOrSlotRequest(m)
   }
@@ -857,6 +1005,8 @@ function validateClipOrSlotRequest(m: Record<string, unknown>): { ok: false; err
       if (Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, m['type'] as string)) return validatePluginSlotRequest(m)
       if (Object.prototype.hasOwnProperty.call(PLUGIN_STATE_FIELDS, m['type'] as string)) return validatePluginStateRequest(m)
       if (Object.prototype.hasOwnProperty.call(PLUGIN_EDITOR_FIELDS, m['type'] as string)) return validatePluginEditorRequest(m)
+      if (Object.prototype.hasOwnProperty.call(MONITOR_FIELDS, m['type'] as string)) return validateMonitorRequest(m)
+      if (Object.prototype.hasOwnProperty.call(LTC_FIELDS, m['type'] as string)) return validateLtcRequest(m)
       return null
   }
 }

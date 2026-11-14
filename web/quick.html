@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Montage Mirage — Quick (Web)</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #14121c;
+    --bar: #1c1828;
+    --text: #f2eef8;
+    --muted: #9a93a8;
+    --accent: #c4a0ff;
+    --mark: linear-gradient(135deg, #7c5cff, #ff6bcb 55%, #ffb86b);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
+  #root { min-height: 100%; }
+  .web-app-shell { min-height: 100vh; display: flex; flex-direction: column; }
+  .web-app-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 10px 16px; background: var(--bar);
+    border-bottom: 1px solid #2a2438;
+  }
+  .web-brand { display: flex; align-items: center; gap: 10px; }
+  .web-mark {
+    width: 28px; height: 28px; border-radius: 6px;
+    background: var(--mark);
+    clip-path: polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%);
+  }
+  .web-wordmark { font-weight: 700; letter-spacing: 0.08em; font-size: 13px; }
+  .web-badge {
+    font-size: 11px; padding: 2px 8px; border: 1px solid var(--accent);
+    color: var(--accent); border-radius: 999px;
+  }
+  .web-shell-nav { display: flex; gap: 14px; color: var(--muted); }
+  .web-nav-current { color: var(--text); font-weight: 600; }
+  .web-nav-muted { opacity: 0.55; }
+  .web-app-main { flex: 1; padding: 12px 16px 24px; }
+  #web-preview { width: 100%; max-width: 640px; background: #000; display: block; }
+  .web-preview-controls { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  #web-status { margin-top: 8px; color: var(--muted); }
+  #web-export, #web-walk-steps { margin-top: 8px; margin-right: 8px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script type="module" src="/src/rendererQuick.tsx"></script>
+</body>
+</html>

@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-splash-shot retire-after=never
 // UX-first-run-dialogs-and-splash cp4 evidence: a REAL (non-test-hooks) start with isolated data; captures the splash window and times start-up.
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-splash-shot.mjs
 import { spawn, spawnSync } from 'node:child_process'
@@ -26,7 +27,7 @@ async function capture(t, file) {
     const r = await limit(new Promise((resolve) => {
       ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === 1) resolve(m) }
       ws.send(JSON.stringify({ id: 2, method: 'Page.enable' }))
-      ws.send(JSON.stringify({ id: 3, method: 'Page.bringToFront' }))
+      if (process.env.MM_TEST_WINDOW_MODE === 'foreground') ws.send(JSON.stringify({ id: 3, method: 'Page.bringToFront' }))
       ws.send(JSON.stringify({ id: 1, method: 'Page.captureScreenshot', params: { format: 'png', fromSurface: false } }))
     }), 8000, 'screenshot')
     writeFileSync(file, Buffer.from(r.result.data, 'base64'))

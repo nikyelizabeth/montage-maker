@@ -1,0 +1,44 @@
+{
+ "suite": "HW-SCARLETT-2-a5",
+ "started": "2026-11-13T22:19:25.457Z",
+ "host": "NikyPC",
+ "secs": 60,
+ "rate": 44100,
+ "cells": [
+  {
+   "backend": "wasapi-exclusive",
+   "bufferFrames": 2048,
+   "rate": 44100,
+   "outputId": "Speakers (Focusrite Usb Audio)",
+   "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+   "open": "ok",
+   "openResult": {
+    "state": "open",
+    "backend": "wasapi-exclusive",
+    "outputId": "Speakers (Focusrite Usb Audio)",
+    "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+    "sampleRate": 44100,
+    "bufferFrames": 2048,
+    "xruns": 0,
+    "outputLatencyMs": 92.9,
+    "inputLatencyMs": 92.9,
+    "outputChannelStart": 0,
+    "tone": false,
+    "nullClock": false,
+    "fallback": false
+   },
+   "inputChannel": 2,
+   "roundTrip": {
+    "found": true,
+    "latencySamples": 11947,
+    "latencyMs": 270.91,
+    "confidence": 0.92,
+    "secondBest": 0.516,
+    "recordedPeak": 1,
+    "frames": 44164,
+    "tookMs": 1180
+   }
+  }
+ ],
+ "finished": "2026-11-13T22:19:30.947Z"
+}

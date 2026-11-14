@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-music-bar-shot retire-after=never
 // UX-music-studio-bar-transport-to-mainv3: shots of the studio bar + transport + meter strip (Music), and the Video/Combined bars.
 // Run via planning/hw.ps1 check planning/app/checks/ux-music-bar-shot.mjs (needs `npm run build`). MM_SHOT_SIZE=1366x768 to change the size.
 import path from 'node:path'

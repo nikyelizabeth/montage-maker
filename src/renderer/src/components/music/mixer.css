@@ -1,0 +1,4 @@
+/* Solo-safe state of an aux return's S button (PARITY-DAW-mix-pro): a token dot and outline, distinct from "soloed" (filled). */
+.mixer .mx-strip .mu-toggle.t-solo[data-solo-safe='true'] { position: relative; border-color: var(--ok); }
+.mixer .mx-strip .mu-toggle.t-solo[data-solo-safe='true']::before { content: ''; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--ok); }
+.mixer .mx-strip .mu-toggle.t-solo[data-solo-safe='true'].on::before { background: var(--accent-fg); }

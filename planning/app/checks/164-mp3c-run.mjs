@@ -1,3 +1,4 @@
+// check: oneoff owner=164-mp3c-run retire-after=1.6.4
 // MP-3c: frame step. Run: node planning/app/checks/164-mp3c-run.mjs   (after npm run build)
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

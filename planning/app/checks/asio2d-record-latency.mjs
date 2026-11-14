@@ -1,3 +1,4 @@
+// check: oneoff owner=asio2d-record-latency retire-after=never
 // DAW-ASIO2d cp3: the Record panel's latency line uses the stored measured round trip for the OPEN setup.
 // Real app, isolated data (startFresh, %TEMP%), real WASAPI device as on this PC. No loopback cable here, so the stored rows are
 // SEEDED into the isolated profile's `audioroundtrips` app file (plain: the fresh profile has no password) — never a claim that

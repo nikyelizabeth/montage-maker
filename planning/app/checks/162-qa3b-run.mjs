@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa3b-run retire-after=1.6.2
 // QA3b-player-scale: media player MP1/MP2 matrix, DPR 2 Library card names, QF2 toolbar at 1280x720, 5,000-item numbers.
 // Run (after npm run build): node planning/app/checks/162-qa3b-run.mjs
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

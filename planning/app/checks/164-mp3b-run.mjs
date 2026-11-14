@@ -1,3 +1,4 @@
+// check: oneoff owner=164-mp3b-run retire-after=1.6.4
 // MP-3b: A-B repeat. Run: node planning/app/checks/164-mp3b-run.mjs   (after npm run build)
 // clip01 (6 s): mark A~1 s and B~3 s, repeat on, sample the playback position over several loops, clear, A-only.
 import { writeFileSync } from 'node:fs'

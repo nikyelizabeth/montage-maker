@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-a11y-b-shots retire-after=never
 // UX-accessibility-errors-empty-states-b cp3: Preferences > Accessibility at UI scale 80/150/200% and the empty states (Home Recent, Library, Jobs).
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-a11y-b-shots.mjs
 import path from 'node:path'

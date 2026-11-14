@@ -1,3 +1,4 @@
+// check: oneoff owner=p-acc2-cdp retire-after=never
 // Usage: node planning/app/checks/p-acc2-cdp.mjs <port> <url-substring or -> <file.js> [out.png]
 // Runs an async function body (file) in a page target of the process on <port> (works in the script-free picker too),
 // prints the JSON result, optionally saves a screenshot afterwards. "-" picks the first page.

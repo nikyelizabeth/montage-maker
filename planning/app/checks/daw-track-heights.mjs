@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-track-heights retire-after=never
 // DAW-UI-polish cp1 in-app check: compact / normal / expanded track heights, drag the bottom edge, waveform scales with the lane.
 // Run after `npm run build`:  powershell -File planning/hw.ps1 check planning/app/checks/daw-track-heights.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'

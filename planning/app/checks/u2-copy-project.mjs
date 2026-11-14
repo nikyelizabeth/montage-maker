@@ -1,3 +1,4 @@
+// check: oneoff owner=u2-copy-project retire-after=never
 // Copies the spike project into the isolated temp folder so a test may save over the copy, never the original.
 import { copyFileSync, mkdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'

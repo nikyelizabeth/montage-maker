@@ -1,3 +1,4 @@
+// check: oneoff owner=uireview-daw-e2-many retire-after=never
 // UIREVIEW-DAW-E2 (review only): Plugins dialog with a long list (40 files) at 1366x768 — does the dialog stay inside
 // the window, what scrolls, do Search/Scan stay reachable — and Ctrl K reaching the Plugins command.
 // Needs: npm run build, npm run build:native. Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/uireview-daw-e2-many.mjs

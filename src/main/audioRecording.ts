@@ -35,6 +35,8 @@ export interface RecordingOptions {
    * and flushed through the store before the next is requested; a protected profile's store only writes encrypted records.
    * Without it nothing is written (the service keeps a bounded memory queue only), which only the unit tests use.
    */
+  /** MX-2c: called after the track setup (channels, arm, monitor) changed, so the monitoring engine mirrors it. */
+  onSetup?: (tracks: number[][], setup: { armed: boolean; monitor: string }[]) => void
   capture?: { store: RecordingStore; sampleRate: () => number | null; /** Where finished takes are written as WAV files for clips (DAW-C11). */ mediaDir: string }
 }
 
@@ -258,6 +260,7 @@ export class RecordingSession {
       if (r.ok) {
         this.tracks = structuredClone((checked.value as Extract<AudioRequest, { type: 'recConfigure' }>).tracks)
         this.setup = this.tracks.map(() => ({ armed: false, gain: 1, monitor: 'off' as RecMonitor }))
+        this.opts.onSetup?.(this.tracks, this.setup)
       }
       return r
     } finally { this.inputOperations-- }
@@ -276,6 +279,7 @@ export class RecordingSession {
       if (r.ok && t) {
         const s = r.status.tracks[req.track]
         if (s) Object.assign(t, { armed: s.armed, gain: s.gain, monitor: s.monitor })
+        this.opts.onSetup?.(this.tracks, this.setup)
       }
       return r
     } finally { this.inputOperations-- }

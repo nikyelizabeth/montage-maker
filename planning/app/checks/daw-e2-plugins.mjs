@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-e2-plugins retire-after=never
 // DAW-E2 in-app check (isolated test instance): Music Studio -> Tools > Plugins..., Scan a test folder holding a stub
 // plugin that crashes on scan, a file that is not a plugin and (when installed and MM_REAL_PLUGIN_TESTS=1) one real free plugin. The crashing stub
 // must be listed as Quarantined with its reason, and the app must stay responsive during and after the scan.
@@ -74,7 +75,7 @@ const realTabWalk = async (app, steps) => {
     const ring = a.matches(':focus-visible') && ((cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || cs.boxShadow !== 'none');
     return name + (ring ? ' [ring]' : ' [no ring]') })()`
   try {
-    await send('Page.bringToFront')
+    if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
     await send('Emulation.setFocusEmulationEnabled', { enabled: true })
     await send('Runtime.evaluate', { expression: `document.querySelector('[data-testid="plugin-search"]').focus()` })
     const out = []

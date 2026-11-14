@@ -1,3 +1,4 @@
+// check: oneoff owner=i18n-pseudo-locale retire-after=never
 // PQ-3b: New Music Project dialog in the pseudo-locale (MM_LOCALE=en-XA): every string is accented, padded and bracketed,
 // and nothing clips or overlaps at 1280x800 (150 %) and 3840x2160 (100 %); the English run keeps the original text.
 // Run via: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/i18n-pseudo-locale.mjs (needs `npm run build`).

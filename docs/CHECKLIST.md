@@ -1,5 +1,19 @@
 # Checklist
 
+## 1.6.11 release checkpoint (2026-11-14, private draft)
+
+- [x] QA-1.6.11b gate `Result: done` for draft/private (planning/reports/QA-1.6.11b.md): tests 4921 / 4914 pass / 0 fail / 7 skipped; qa:ui 731 checks, 725 pass, 1 blocking check environment-blocked (Bitdefender toast), 5 untested.
+- [x] PREP-1.6.11: package and lockfile 1.6.11, HANDOFF updated; typecheck, full `npm test` and `npm run build` run for this commit (counts in planning/reports/PREP-1.6.11.md).
+- [x] DAW-E9 time-stretch and pitch shift: non-destructive render with Draft/Normal/High quality (partial: no warp-marker editing UI, no transient detection).
+- [x] DAW-E10 vocal production: comp region pick/step/remove, basic monophonic pitch correction, vocal template (partial: formant, harmonies, de-essing, dialogue cleanup, breath/silence detection, note-level editing not built).
+- [x] DAW-3589a: saved track/bus/master chains play live and render in the mix export; limiter look-ahead in PDC (export refuses unknown types or more than 8 delay/reverb).
+- [x] DAW-G2 multi-output instruments (dev builds): each output bus on its own mixer channel.
+- [ ] Partial: ST6b/ST6c LTC follow and MTC follow tested in-service loopback only (21/21); MTC send is generator only; no real two-computer cable or 1 h drift run.
+- [ ] Partial: built-in effects are usable behind `musicStudio` but live gain-reduction reading is not shown; automation lanes are largely read-only.
+- [ ] Not in 1.6.11: CLAP/AU/LV2 (staged only; VST3 hosting continues), MIDI Clock/MTC sync, de-esser, noise reduction, de-click, transient tools, harmonies, dialogue cleanup, breath detection, note-level vocal editing.
+- [ ] Unverified here: native/hardware/real-plugin runs, Scarlett and real ASIO, macOS and Linux, in-app DAW-E screenshots, packaged-app checks. Browser real OS click check blocked by a security toast until the owner dismisses it.
+- [ ] Open before any public build: senior-engineer blockers listed in HANDOFF "Unresolved issues" (FFmpeg public-safe profile gate, ASIO off, packaged artifact re-checks, lock-screen capture check, no plugin-host IPC).
+
 ## 1.6.8 release checkpoint (2026-11-08)
 
 - [x] QA-1.6.8f gate `Result: done` (planning/reports/QA-1.6.8f.md): qa:ui pr matrix 730 checks, 725 pass, 0 fail, 5 untested, 0 blocking; deterministic shots (no baseline refresh).

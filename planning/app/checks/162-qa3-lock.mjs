@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa3-lock retire-after=1.6.2
 // QA3a: locked / decoy states in the app (single instance, lock enabled). Run after npm run build: node planning/app/checks/162-qa3-lock.mjs
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

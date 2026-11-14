@@ -1,3 +1,4 @@
+// check: oneoff owner=bx-23-dock-jobs retire-after=never
 // BX: dock the Browser back from the editor window, wait for the jobs, list the Library.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms))
 const t = await (await fetch('http://127.0.0.1:9333/json')).json()

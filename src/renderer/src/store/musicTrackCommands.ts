@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import type { MusicSection } from '../../../shared/music/model'
+import { addMemoryLocationCommand, nextMemoryName } from '../../../shared/music/memoryLocations'
 import { stripArm } from '../../../shared/music/recording'
 import { registerCommands } from './commands'
 import { musicCommand } from './musicEdits'
@@ -10,6 +11,9 @@ import { getRecStrips, useRecStrips } from './recStrips'
 import { isViewWindow } from './project'
 import { focusedSlot, pluginSlotsAvailable, requestSlotAction, setPluginsDialog } from './plugins'
 import { SLOT_ACTIONS, SLOT_ACTION_COMMAND } from '../../../shared/plugins/slotActions'
+import { runDawAddTrack } from './musicAddTrack'
+import { requestRemoveTrack } from './musicRemoveTrack'
+import { musicPlayhead } from './musicTransport'
 
 /**
  * Registry bindings for the track toggles (UX audit F15): music.muteTrack / soloTrack / armTrack act on the selected track
@@ -56,6 +60,24 @@ export function useTrackCommands(section: MusicSection | null): void {
     },
     // DAW-E7d: the same per-strip mode the mixer strip and the arrangement header show (view state, not music data)
     'music.automationMode': { run: () => { const s = ref.current; const t = s && targetTrack(s); if (t) cycleAutomationMode(t.id) } },
+    'music.addMemoryLocation': {
+      run: () => {
+        const s = ref.current
+        if (!s || isViewWindow()) return
+        const name = nextMemoryName(s.markers ?? [])
+        musicCommand(addMemoryLocationCommand(crypto.randomUUID(), musicPlayhead(), name))
+      }
+    },
+    'music.addAudioTrack': { run: () => { if (ref.current) runDawAddTrack(ref.current, 'audio') } },
+    'music.addInstrumentTrack': { run: () => { if (ref.current) runDawAddTrack(ref.current, 'midiInstrument') } },
+    'music.removeTrack': {
+      run: () => {
+        const s = ref.current
+        const t = s && targetTrack(s)
+        if (!s || !t || isViewWindow()) return
+        requestRemoveTrack(s, t.id)
+      }
+    },
     'music.addGroupTrack': { run: () => { if (ref.current) addRoutingTrack(ref.current, 'bus') } },
     'music.addReturnTrack': { run: () => { if (ref.current) addRoutingTrack(ref.current, 'aux') } },
     // DAW-E3a2: opens the selected track's Plugins dialog (shown by its mixer strip; editor window only). UIREVIEW-DAW-E3a2 M3:

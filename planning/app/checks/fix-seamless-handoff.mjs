@@ -1,3 +1,4 @@
+// check: oneoff owner=fix-seamless-handoff retire-after=never
 // FIX-seamless-picker-to-keypad-handoff: real picker process -> click Nicole -> real profile process (spawned BY the picker).
 // Samples every top-level window of this run's processes every ~15 ms (Win32 EnumWindows: bounds, visible, cloaked, maximized,
 // taskbar-eligible) from before the click until the swap is over, and fails on:

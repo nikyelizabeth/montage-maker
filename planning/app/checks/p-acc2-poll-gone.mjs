@@ -1,3 +1,4 @@
+// check: oneoff owner=p-acc2-poll-gone retire-after=never
 // Usage: node planning/app/checks/p-acc2-poll-gone.mjs <folder> [seconds=30]  — polls until the folder is gone.
 import { existsSync, readdirSync } from 'node:fs'
 const [dir, secs = '30'] = process.argv.slice(2)

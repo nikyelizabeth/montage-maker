@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { scryptSync } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -443,6 +444,21 @@ test('auto-unlock setting: default on, persists, refused while locked', async ()
   assert.equal(getSecurityState().shuffleKeypad, false)
 })
 
+test('capture-protection options: lock screen default on, protected default off, both persist and are readable while locked', async () => {
+  fresh()
+  assert.equal(getSecurityState().hideFromCapture, true, 'default on')
+  assert.equal(getSecurityState().hideProtectedFromCapture, false, 'default off')
+  await setPrimary('', 'pin', '482913')
+  await setOptions({ ...getSecurityState(), hideFromCapture: false, hideProtectedFromCapture: true })
+  lock()
+  await restart()
+  assert.equal(getSecurityState().hideFromCapture, false)
+  assert.equal(getSecurityState().hideProtectedFromCapture, true)
+  assert.equal((await unlock('primary', '482913')).ok, true)
+  await setOptions({ ...getSecurityState(), shuffleKeypad: true })
+  assert.equal(getSecurityState().hideFromCapture, false, 'unrelated option changes keep it')
+})
+
 test('section locks need a counted PIN/password check and close when the app locks', async () => {
   fresh()
   await setPrimary('', 'password', 'a good password')
@@ -541,4 +557,107 @@ test('a throwing before-lock flush hook still zeros its borrowed key and deliver
   assert.equal(isLocked(), true); assert.equal(getVaultKey(), null); assert.equal(delivered, true)
   assert.ok(borrowed && (borrowed as Buffer).every(byte => byte === 0))
   assert.equal((await unlock('primary', 'recording flush test password')).ok, true)
+})
+
+test('decoy PIN on the limiting attempt matches a wrong PIN (no decoy session, no key)', async () => {
+  fresh()
+  await setPrimary('', 'pin', '482913')
+  await setMaster('482913', 'long master pw')
+  await setAccess('482913', NEVER)
+  assert.equal((await setPolicy('482913', { ...getSecurityState().policy, maxAttempts: 3 }, '')).ok, true)
+  assert.equal((await setDecoy('482913', 'primary', '135792')).ok, true)
+  lock()
+  await restart()
+  assert.equal((await unlock('primary', '000000')).attemptsLeft, 2)
+  assert.equal((await unlock('primary', '000001')).attemptsLeft, 1)
+  const wrong = await unlock('primary', '000002')
+  // Fresh vault again so the decoy is the limiting try (same counters).
+  fresh()
+  await setPrimary('', 'pin', '482913')
+  await setMaster('482913', 'long master pw')
+  await setAccess('482913', NEVER)
+  assert.equal((await setPolicy('482913', { ...getSecurityState().policy, maxAttempts: 3 }, '')).ok, true)
+  assert.equal((await setDecoy('482913', 'primary', '135792')).ok, true)
+  lock()
+  await restart()
+  assert.equal((await unlock('primary', '000000')).attemptsLeft, 2)
+  assert.equal((await unlock('primary', '000001')).attemptsLeft, 1)
+  const dec = await unlock('primary', '135792')
+  assert.deepEqual(dec, wrong)
+  assert.equal(inDecoy(), false)
+  assert.equal(getVaultKey(), null)
+  assert.equal(dec.lockedOut, true)
+})
+
+test('legacy security.json primary unlock installs pinEscrow', async () => {
+  const d = fresh()
+  const salt = 'legacy-salt-bytes!!'
+  const pin = '4821'
+  writeFileSync(
+    path.join(d, 'security.json'),
+    JSON.stringify({
+      mode: 'pin',
+      salt,
+      hash: scryptSync(pin, salt, 32).toString('hex'),
+      lockOnMinimize: false,
+      idleMinutes: 0
+    })
+  )
+  await restart()
+  assert.equal(getSecurityState().locked, true)
+  assert.equal((await unlock('primary', pin)).ok, true)
+  await __settled()
+  assert.ok(__vaultForTests().pinEscrow, 'legacy installPrimary seals escrow while dataKey is set')
+  assert.ok(getVaultKey())
+})
+
+// ---- secrets as bytes: the setters and settings auth take Uint8Array and zero it on every path ----
+
+const bytesOf = (s: string): Uint8Array => new TextEncoder().encode(s)
+const allZero = (b: Uint8Array): boolean => b.every((x) => x === 0)
+
+test('setPrimary/setMaster/setDecoy/unlockSettings take bytes and zero every array, on success and on failure', async () => {
+  fresh()
+  const pin = bytesOf('482913')
+  assert.equal((await setPrimary(bytesOf(''), 'pin', pin)).ok, true)
+  assert.ok(allZero(pin), 'new PIN zeroed after success')
+  const weak = bytesOf('111111')
+  assert.equal((await setPrimary(bytesOf('482913'), 'pin', weak)).ok, false)
+  assert.ok(allZero(weak), 'new PIN zeroed after a policy refusal')
+
+  const auth1 = bytesOf('482913')
+  const master = bytesOf('long master pw')
+  assert.equal((await setMaster(auth1, master)).ok, true)
+  assert.ok(allZero(auth1) && allZero(master), 'auth and master zeroed after success')
+
+  const wrongAuth = bytesOf('000000')
+  const m2 = bytesOf('another master pw')
+  assert.equal((await setMaster(wrongAuth, m2)).ok, false)
+  assert.ok(allZero(wrongAuth) && allZero(m2), 'auth and new master zeroed after a wrong auth')
+
+  const decoy = bytesOf('135792')
+  assert.equal((await setDecoy(bytesOf('482913'), 'primary', decoy)).ok, true)
+  assert.ok(allZero(decoy), 'decoy zeroed')
+  const decoy2 = bytesOf('246813')
+  const badAuth = bytesOf('999999')
+  assert.equal((await setDecoy(badAuth, 'primary', decoy2)).ok, false)
+  assert.ok(allZero(badAuth) && allZero(decoy2), 'decoy and auth zeroed after a refusal')
+
+  const okAuth = bytesOf('482913')
+  assert.equal((await unlockSettings(okAuth)).ok, true)
+  assert.ok(allZero(okAuth), 'settings auth zeroed after success')
+  const badSettings = bytesOf('777777')
+  assert.equal((await unlockSettings(badSettings)).ok, false)
+  assert.ok(allZero(badSettings), 'settings auth zeroed after failure')
+
+  lock()
+  assert.equal((await unlock('primary', '482913')).ok, true, 'a PIN set from bytes unlocks from text')
+})
+
+test('a non-ASCII master password set from raw bytes is NFKC-normalised like text', async () => {
+  fresh()
+  assert.equal((await setPrimary('', 'pin', '482913')).ok, true)
+  assert.equal((await setMaster('482913', bytesOf('Ｐａｓｓｗｏｒｄ１２３４'))).ok, true)
+  lock()
+  assert.equal((await unlock('master', 'Password1234')).ok, true)
 })

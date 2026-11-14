@@ -1,3 +1,4 @@
+// check: oneoff owner=u4b-run retire-after=never
 // Installed-build update test (U4b):  node planning/app/checks/u4b-run.mjs
 // Needs the builds from u4b-build.mjs. Everything lives under %TEMP%\mm-u4b\ : the silent install (inst\), the data
 // folder (data\), the project copy (proj\), the feed mode file. The product is "Montage Maker U4b" with its own app id, so
@@ -52,7 +53,7 @@ async function shot(name) {
   mkdirSync(shots, { recursive: true })
   const file = path.join(shots, `u4b-${name}.png`)
   await cdp(async (send) => {
-    await send('Page.bringToFront')
+    if (process.env.MM_TEST_WINDOW_MODE === 'foreground') await send('Page.bringToFront')
     await wait(250)
     const s = await send('Page.captureScreenshot', { format: 'png' })
     writeFileSync(file, Buffer.from(s.result.data, 'base64'))

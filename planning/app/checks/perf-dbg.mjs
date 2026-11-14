@@ -1,3 +1,4 @@
+// check: oneoff owner=perf-dbg retire-after=never
 // Debug: does Ctrl+A then an arrow / Delete edit the heavy project through the keyboard?
 import { startFresh } from './lib/fresh.mjs'
 import { buildHeavy } from './lib/heavy.mjs'

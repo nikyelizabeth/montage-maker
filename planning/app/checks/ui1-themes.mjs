@@ -1,3 +1,4 @@
+// check: oneoff owner=ui1-themes retire-after=never
 // UI-1 in-app checks: theme (system/light/dark) x accent, persistence, detached window, screenshots. Run after `npm run build`:
 //   node planning/app/checks/ui1-themes.mjs
 import path from 'node:path'

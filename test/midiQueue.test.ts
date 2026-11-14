@@ -10,4 +10,5 @@ test('native MIDI SPSC core: block boundaries, late events, atomic overflow and 
   assert.match(result.stdout, /200000-event SPSC pass/)
   assert.match(result.stdout, /Expected-generation dispatch: exact precheck\/snapshot and mid-callback replacement retained/)
   assert.match(result.stdout, /RT allocations=0 deallocations=0/)
+  assert.match(result.stdout, /ST6a sync input: .*callback allocations=0/)
 })

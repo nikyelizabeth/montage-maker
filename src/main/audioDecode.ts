@@ -30,6 +30,19 @@ export interface DecodeOptions {
   signal?: AbortSignal
   /** Resampler quality (ME-6). Default 'highest'. */
   quality?: SrcQuality
+  /** Two source channels (0-based) delivered as L/R unmixed, instead of the stereo downmix (true-stereo impulse responses). */
+  pick?: [number, number]
+}
+
+/** Interleaved stereo made of two channels of an interleaved `ch`-channel buffer, without mixing. */
+export function pickChannels(src: Float32Array, ch: number, pick: readonly [number, number]): Float32Array {
+  const frames = Math.floor(src.length / ch)
+  const out = new Float32Array(frames * 2)
+  for (let i = 0; i < frames; i++) {
+    out[2 * i] = src[i * ch + pick[0]]!
+    out[2 * i + 1] = src[i * ch + pick[1]]!
+  }
+  return out
 }
 
 export interface DecodedPcmChunk {
@@ -65,6 +78,8 @@ export async function* decodeToStereo(o: DecodeOptions): AsyncGenerator<DecodedP
   const chunkFrames = o.chunkFrames ?? DEFAULT_CHUNK_FRAMES
   if (!Number.isInteger(chunkFrames) || chunkFrames < 1 || chunkFrames > MAX_CHUNK_FRAMES) throw new Error('bad chunk size')
   if (o.signal?.aborted) throw new Error('aborted')
+  const pick = o.pick
+  if (pick && !pick.every((c) => Number.isInteger(c) && c >= 0 && c < ch)) throw new Error('bad channel pick')
 
   const child = spawn(o.bin, decodeArgs(o), { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true })
   let stderr = ''
@@ -99,7 +114,7 @@ export async function* decodeToStereo(o: DecodeOptions): AsyncGenerator<DecodedP
   const toChunk = (buf: Buffer): DecodedPcmChunk => {
     const aligned = new Float32Array(buf.length / 4)
     for (let i = 0; i < aligned.length; i++) aligned[i] = buf.readFloatLE(i * 4)
-    const samples = downmixToStereo(aligned, ch)
+    const samples = pick ? pickChannels(aligned, ch, pick) : downmixToStereo(aligned, ch)
     const c = { offsetFrames: offset, samples }
     offset += samples.length / 2
     return c

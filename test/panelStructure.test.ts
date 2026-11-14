@@ -21,7 +21,7 @@ function project(layout = 4): Project {
   return { version: 4, ...r, arrangement: generateArrangement(r) } as Project
 }
 
-const clone = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T
+const clone = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T
 const clipsByPanelId = (p: Project): Map<string, string[]> =>
   new Map(p.arrangement.scenes.flatMap((s) => s.panels.map((q): [string, string[]] => [`${s.id}/${q.id}`, q.clips.map((c) => `${c.id}:${c.sourceId}`)])))
 

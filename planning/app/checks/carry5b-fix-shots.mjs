@@ -1,3 +1,4 @@
+// check: oneoff owner=carry5b-fix-shots retire-after=never
 // FIX-UX-DAW-CARRY-5b-review M1-M3. M1/M2: a note selected in the Piano roll pop-out is readable in the editor's Inspector at
 // 1366x768 without scrolling (section header says "1 note selected · pitch C4 (60) · velocity …") and the Inspector body is inset
 // like the lower-panel tab row. M3: the Arrangement pop-out and its docked "separate window" placeholder in Mirage, Light, High

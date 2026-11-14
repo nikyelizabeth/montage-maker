@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-audio-copy-switch retire-after=never
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'

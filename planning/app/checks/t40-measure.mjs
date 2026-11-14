@@ -1,3 +1,4 @@
+// check: oneoff owner=t40-measure retire-after=never
 // Usage: node planning/app/checks/t40-measure.mjs <folder> [more folders...]
 // Counts files and total bytes per top-level subfolder (recursive) and lists the newest mtime of each group.
 import { readdirSync, statSync } from 'node:fs'

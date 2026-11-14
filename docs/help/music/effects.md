@@ -1,0 +1,112 @@
+# Built-in effects: editors, presets and A/B
+
+Every built-in effect on a mixer strip (EQ, parametric EQ, high-pass, low-pass, compressor, limiter, gate, delay, reverb, convolution reverb, chorus, flanger, saturation, utility) has an editor. It opens under the effect in **Effects on <track>**, the dialog a strip's effect rows open (see [mixer basics](basics.md)). One editor is open at a time.
+
+![The parametric EQ editor: response curve with six band nodes and the high-/low-pass handles, then one row per band (shape, frequency, gain, Q)](images/fx-editor-eq.png)
+
+## Open an editor
+
+- Click a built-in effect row on a mixer strip (for example **EQ** or **Comp**): the dialog opens with that effect's editor open.
+- In the dialog, click an effect's name to open or close its editor. **+ Insert** adds an effect and opens its editor; a factory preset from the same list is added with its editor closed, so click its name to open it.
+- Ctrl K **Open effect editor** (also **Edit › Mixer**) opens the editor of the effect you are editing, or else of the first built-in effect on the selected track. **Edit › Mixer** also has **Effects and sends…**, **Bypass effect**, **Save effect preset…** and **Compare A/B**.
+
+## Quick / Standard / Pro detail
+
+The **Detail** control at the top of **Effects on <track>** chooses Quick, Standard or Pro presentation for Music effect surfaces. It never changes the song. When settings differ from an effect’s defaults, Quick and Standard still show them and mark the effect with **●** (see [Quick, Standard and Pro detail](ux-levels.md)). Every effect command stays findable in Ctrl K.
+
+## Change settings
+
+- **Knobs**: drag up/down (hold Shift for fine moves), or focus a knob and press the arrow keys (Page Up/Down for bigger steps, Home/End for the lowest/highest value, Enter for the default). Frequencies and times move on a log scale, the same way their automation lane does. Double-click a knob to reset it.
+- **Lists and buttons**: shapes, slopes, note values and modes are lists or segmented buttons; on/off settings are switches.
+- **Dry/wet** mixes the processed sound with the original.
+- Each knob gesture (one drag, one held key, one wheel run) or each pick is **one Undo step**.
+- The header has **Presets ▾**, **A**/**B** and **Reset** (every setting of this effect back to its default).
+- Bypass an effect with its **●** button in the effect row, or Ctrl K **Bypass effect** (one Undo step).
+
+## The parametric EQ curve
+
+The curve shows the EQ's response (its settled shape; there is no live spectrum).
+
+- Drag a numbered node to change that band's frequency (left/right) and gain (up/down). Alt-drag or the wheel changes its Q (width).
+- Focus a node with Tab and use the arrow keys: Left/Right = frequency, Up/Down = gain, Page Up/Page Down = Q (Shift for fine steps), Home = that band's default frequency, gain and Q.
+- The triangles at the left and right edges are the high-pass and low-pass filters: drag them, or use Left/Right.
+- A band's **shape** list (Off, Bell, Low shelf, High shelf, Notch) switches it on or off; the high-/low-pass **slope** list does the same for the filters.
+
+## Dynamics: compressor, limiter, gate
+
+The compressor, limiter and gate editors start with a **transfer curve**: input level (across) against output level (up). The bend sits at the threshold (the limiter's flat top is its ceiling), and the knee and ratio shape it as you turn the knobs. Next to it, the **GR** meter is where gain reduction will show; for now it reads **–** (see [Limits](#limits)).
+
+- **Detector** (Peak / RMS) and **Key input** (Self / External) are segmented buttons: click one, or Tab to the group and use Left/Right.
+- The limiter's **Peak mode** chooses **Sample peak** or **True peak**. In True peak mode the curve labels the ceiling in **dBTP** (the Ceiling knob keeps its dBFS readout, same number), so a -1 dBTP ceiling also catches peaks between samples. The factory presets **Master limiter -1 dBTP** and **Streaming limiter -1 dBTP** use it.
+
+![The limiter editor: transfer curve with the ceiling, the empty GR meter, Ceiling, Release and Input gain knobs, and Peak mode set to True peak](images/fx-editor-limiter.png)
+
+## Time: delay, reverb, chorus, flanger
+
+- **Tempo sync** (a switch) locks the delay time, or the chorus/flanger rate, to the project tempo; **Note value** picks the length (1/4, 1/8 dotted, 1/16 …). The line under the header says what it works out to, for example **1/4 = 500 ms at 120 BPM**. It uses the tempo in force at the playhead (on a tempo ramp, the BPM where the ramp starts) and names that BPM. With no project tempo it says so and the **Time** (or **Rate**) knob is used instead. While sync is on, the Time knob is kept for that case and does not change the sound.
+- The reverb editor draws its **decay**: pre-delay first, then the tail falling 60 dB over the **Decay time**, labelled **RT60** with the same value as the knob. Below 0.2 s there is no fixed decay: the editor says **Tail length follows Size**, and Size and Damping set the tail.
+
+![The delay editor in the Light theme with Tempo sync on: "1/4 = 500 ms at 120 BPM" under the header](images/fx-editor-delay.png)
+
+![The reverb editor with a 2 s decay: the decay curve labelled RT60 2.00 s above the Size, Damping, Width, Pre-delay and Decay time knobs](images/fx-editor-reverb.png)
+
+## Convolution reverb
+
+**Convolution reverb** places the track in a recorded-style space: the sound is combined with an *impulse response* (the "echo fingerprint" of a room). Pick it from **+ Insert** like any other effect.
+
+- **Impulse response** picks one of six built-in spaces: **Small room**, **Studio room**, **Concert hall**, **Cathedral**, **Plate** and **Spring**. They are made by Montage Mirage itself, so they sound the same on every computer and need no download. Changing it while playing fades from the old space to the new one (about 50 ms), without a click.
+- **Pre-delay** (0–200 ms) waits before the reverb starts, which keeps a voice clear in front of the room.
+- **Decay trim** (10–100 %) shortens the space: it keeps that share of the impulse response and fades the end out.
+- **Width** (0–200 %) narrows or widens the reverb; 100 % is the space as made.
+- **Low cut** and **High cut** thin out the reverb's lows or darken its highs (Low cut below 20 Hz and High cut below 1000 Hz are off).
+- **Output gain** sets the reverb's level; **Dry/wet** mixes it with the original (new inserts start at 25 % wet).
+- The editor draws the space's **decay**: pre-delay, then the tail falling 60 dB over the space's reverb time, ending where Decay trim cuts it. The label names the space and how long it is.
+- Six factory presets cover the spaces: **Vocal room**, **Drum room**, **Concert hall**, **Vocal plate**, **Cathedral (long)** and **Guitar spring**.
+- Pre-delay, Width, Low cut, High cut, Output gain and Dry/wet can be automated. The space and Decay trim cannot: changing them rebuilds the reverb.
+- The effect delays its track by 128 samples (under 3 ms at 48 kHz); the mixer lines every other track up with it automatically, and exports drop that delay, so the export lines up with your timeline.
+
+## Utility
+
+**Utility** has Gain, Balance and Width knobs and switches for **Invert left**, **Invert right**, **Mono**, **Swap left / right** and **DC filter**. Its invert switches flip one channel inside the effect; the mixer strip's own **Invert polarity** button is a separate, track-level control.
+
+## Presets
+
+**Presets ▾** lists the factory presets for this effect type, then your own presets.
+
+- Pick one to load it (one Undo step).
+- **Save as preset…** asks for a name and saves the current settings to your profile (Ctrl K **Save effect preset…** does the same for the effect you are editing).
+- **Import preset file…** adds a preset file to your presets.
+- **Rename preset…**, **Export preset file…** and **Delete preset…** appear when you have presets of your own for this effect type. Each opens a small form under the header: pick the preset in **My preset**, then **Rename** (type the new name), **Export…** (choose where to save the file) or **Delete** (the form asks first; deleting cannot be undone). Factory presets cannot be renamed or deleted. Export is refused on a protected profile.
+
+## Compare A/B
+
+**A**/**B** keeps two versions of the settings while the editor is open. The first press makes **B** a copy of **A**; change B, then press again to hear A. Each switch is one Undo step ("Compare A/B"). The second version is not saved with the project: closing the editor keeps only the settings you are hearing. Ctrl K **Compare A/B** does the same for the effect you are editing.
+
+![The compressor editor in the Light theme: transfer curve, gain-reduction meter, knobs, key input and detector buttons](images/fx-editor-compressor.png)
+
+## Automation lanes
+
+Right-click a knob (or focus it and press **Shift+F10** or the Menu key; the first entry then has the focus, arrows move between entries and Escape closes just the menu) for:
+
+- **Show automation lane**: adds that parameter's lane to the track at the current value. It reads **Automation lane shown** when the lane already exists, and is not offered for mode switches (they cannot change while playing). Dry/wet has a lane too.
+- **Reset to default**: that one parameter.
+
+See [automation](automation.md) for drawing and recording moves.
+
+## Mix a song with built-in effects and export it
+
+You need no plugins. A worked example (checked end to end in the app): a vocal track with **Vocal presence (parametric)** then **Vocal leveler**, a drum track with **Noise gate (drums)** then **Gentle warmth**, a bus with **Quarter echo** then **Plate-ish**, and **Master limiter -1 dBTP** on the master. Add each one from **+ Insert** in the track's **Effects on <track>** dialog, then right-click a parameter and choose **Show automation lane** to automate it.
+
+![A song with built-in effects on three tracks and the master, and an automation lane under the vocal track](images/song-with-builtin-fx.png)
+
+- **Export mix** includes every effect and every automation lane: what you hear while playing is what the file contains (the real-time and the exported mix were compared sample by sample and are identical).
+- **Save** keeps the effects, their settings and the automation lanes with the song; reopening restores them all.
+- The master limiter at **-1 dBTP** keeps the exported file at or below that level in this example (measured true peak -1.05 dBTP).
+
+## Limits
+
+- The limiter holds its ceiling at 100% dry/wet, even against a large overload: with four hot tracks about 11 dB over a -1 dBTP ceiling the exported file measured -1.06 dBTP. Below 100% dry/wet the unlimited dry signal is mixed back in, so peaks can go above the ceiling; keep a master limiter at 100%.
+- The compressor, limiter and gate meters show no live gain reduction yet: the engine measures it but does not send that reading to the screen. The GR meter reads **–** rather than a made-up value.
+- With an editor open at 1366 x 768 the whole dialog scrolls; a fix that keeps the dialog's buttons in view is planned.
+- The convolution reverb uses its built-in spaces only; loading your own impulse-response files is planned.
+- Music Studio is behind the development `musicStudio` flag.

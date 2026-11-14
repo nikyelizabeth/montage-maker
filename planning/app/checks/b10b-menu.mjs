@@ -1,3 +1,4 @@
+// check: oneoff owner=b10b-menu retire-after=never
 // Debug helper for b10b-run: lists the File menu entries with the flag on in a music project.
 import { startFresh, wait } from './lib/fresh.mjs'
 const app = await startFresh({ port: 9380, env: { MM_FLAG_MUSIC_STUDIO: '1' } })

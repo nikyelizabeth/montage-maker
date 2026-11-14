@@ -55,6 +55,7 @@ import { HomePage, NamePrompt } from './components/HomePage'
 import { FALLBACK_NAME, needsNamePrompt, startRoute, type Profile } from '../../shared/profile'
 import { type Tab as SecurityTab } from './components/SecurityDialog'
 import { queuePrefsJump } from './components/prefsSectionMemory'
+import { toggleTimecodeLeader } from './store/timecodeSync'
 import { SectionLock } from './components/SectionLock'
 import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
@@ -100,7 +101,7 @@ import { readMusic } from '../../shared/music/model'
 import { CombinedPlayhead } from './components/CombinedPlayhead'
 import { pickAndImportAudio } from './store/musicImport'
 import { runClipEdit, runDeleteSelectedClips } from './store/musicEdits'
-import { focusClipField, focusPanLaw } from './components/music/focusFields'
+import { focusClipField, focusClipStretch, focusClipTune, focusPanLaw } from './components/music/focusFields'
 import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { MidiFileDialog } from './components/music/MidiFileDialog'
 import { exportMidiFile, importMidiFile, type MidiFileOutcome } from './store/midiFiles'
@@ -134,6 +135,7 @@ import { UpdatesDialog } from './components/UpdatesDialog'
 import { UpdateNotice } from './components/UpdateNotice'
 import { InstallUpdateFlow, type ProjectInfo, type SaveOutcome } from './components/InstallUpdateFlow'
 import { PreferencesDialog } from './components/PreferencesDialog'
+import { PictureOutputDialog } from './components/PictureOutputDialog'
 import { backupPolicyFor } from '../../shared/backupPolicy'
 import { SetupIntro, SetupWizard } from './components/SetupWizard'
 import { TutorialPanel, type HelpTab } from './help/TutorialPanel'
@@ -339,6 +341,7 @@ export default function App(): React.JSX.Element {
   const [showPlugins, setShowPlugins] = useState(false)
   const [showPerformance, setShowPerformance] = useState(false) // DAW-E6c
   const [showRenderMix, setShowRenderMix] = useState(false)
+  const [showPictureOutput, setShowPictureOutput] = useState(false)
   const [midiFile, setMidiFile] = useState<{ title: string; outcome: MidiFileOutcome } | null>(null)
   const [sendTimeline, setSendTimeline] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
@@ -2043,6 +2046,8 @@ export default function App(): React.JSX.Element {
     'music.duplicateClip': { run: () => noticeIfRefused(runClipEdit('duplicate')) },
     'music.clipSlip': { run: () => noticeIfRefused(focusClipField('insp-clip-slip')) },
     'music.clipGain': { run: () => noticeIfRefused(focusClipField('insp-clip-gain')) },
+    'music.clipStretch': { run: () => noticeIfRefused(focusClipStretch()) },
+    'music.clipTune': { run: () => noticeIfRefused(focusClipTune()) },
     'music.clipEnvelopeClear': { run: () => noticeIfRefused(runClipEdit('clearEnvelope')) },
     'music.panLaw': { run: () => noticeIfRefused(focusPanLaw()) },
     'music.clipFades': { run: () => noticeIfRefused(focusClipField('insp-clip-fade-in')) },
@@ -2161,6 +2166,8 @@ export default function App(): React.JSX.Element {
         setShowPrefs(true)
       }
     },
+    'timecodeSync.openSettings': { run: () => openPrefsAt('audio-midi', { pref: 'timecode-sync' }) }, // ST6c
+    'timecodeSync.toggleLeader': { run: () => void toggleTimecodeLeader() },
     'account.saveAndExit': {
       run: () =>
         guard('before exiting', () => {
@@ -2211,6 +2218,16 @@ export default function App(): React.JSX.Element {
     'window.popOutMusicMixer': { run: () => void window.api.workspace.popOut('musicMixer'), checked: () => detached.includes('musicMixer') },
     'window.popOutPianoRoll': { run: () => void window.api.workspace.popOut('pianoRoll'), checked: () => detached.includes('pianoRoll') },
     'window.popOutArrangement': { run: () => void window.api.workspace.popOut('arrangement'), checked: () => detached.includes('arrangement') },
+    'output.pictureOpen': { run: () => setShowPictureOutput(true) },
+    'output.pictureStop': { run: () => void window.api.pictureOutput.stop() },
+    'output.pictureCalibrate': {
+      run: () => {
+        void window.api.pictureOutput.calibrate().then((r) => {
+          if (!r.ok) setNotice(r.reason === 'not-open' ? 'Open picture output first, then calibrate.' : 'Could not start calibration.')
+          else setNotice('Calibration flash scheduled (white frame + beep).')
+        })
+      }
+    },
     'window.rememberPopouts': {
       run: () => setUi((ui) => ({ ...ui, rememberPopouts: ui.rememberPopouts === false })),
       label: () => (settings.ui.rememberPopouts === false ? 'Remember pop-outs: off' : 'Remember pop-outs: on')
@@ -2890,6 +2907,26 @@ export default function App(): React.JSX.Element {
             quick={readySettings.ui.mode === 'quick'}
           />
         )}
+        {showPictureOutput && (
+          <PictureOutputDialog
+            onClose={() => setShowPictureOutput(false)}
+            loadDisplays={() => window.api.pictureOutput.displays()}
+            openOutput={(opts) => window.api.pictureOutput.open(opts)}
+            loadPrefs={() => window.api.pictureOutput.prefs()}
+            savePrefs={(p) => window.api.pictureOutput.setPrefs(p)}
+            applyLastMeasurement={(id) => window.api.pictureOutput.applyLastMeasurement(id)}
+            projectContext={() => {
+              const r = readMusic(project.music)
+              if (r.status !== 'ok') return { markers: [], tempo: null, sampleRate: 48000 }
+              const s = r.section
+              return {
+                markers: (s.markers ?? []).map((m) => ({ id: m.id, sample: m.sample, name: m.name })),
+                tempo: { sampleRate: s.sampleRate, tempo: s.tempoMap, sig: s.timeSigMap },
+                sampleRate: s.sampleRate
+              }
+            }}
+          />
+        )}
         {midiFile && <MidiFileDialog title={midiFile.title} outcome={midiFile.outcome} onClose={() => setMidiFile(null)} />}
         {sendTimeline && (
           <SendTimelineDialog
@@ -3078,7 +3115,8 @@ export default function App(): React.JSX.Element {
                 if (out) void window.api.openPath(out)
                 return
               }
-              if (action === 'change-folder') {
+              // 'change-folder' / 'details' are ids of cards stored before they were relabelled.
+              if (action === 'open-jobs' || action === 'change-folder' || action === 'details') {
                 void runCommand('workspace.jobs')
                 return
               }
@@ -3101,10 +3139,6 @@ export default function App(): React.JSX.Element {
               }
               if (action === 'view' && n.kind === 'backup') {
                 setSnapshotsAsk(doc.filePath)
-                return
-              }
-              if (action === 'details') {
-                void runCommand('workspace.jobs')
               }
             }}
           />

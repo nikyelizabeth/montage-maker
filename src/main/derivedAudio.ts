@@ -12,6 +12,7 @@ import path from 'node:path'
 import { RENDER_CHANNELS, type RenderRequest } from '../shared/audioRender'
 import { reverseWav, type DerivedPlan, type MadeAudio } from '../shared/music/derivedAudio'
 import type { MusicSource } from '../shared/music/sources'
+import type { DomainKey } from './chunked'
 import { encryptedSink, plainSink, type AudioRenderJobs, type MediaPrep, type RealtimeCapture, type RenderSink } from './audioRender'
 
 /** Where a new derived file is created. `open` returns the sink and the `ref` the music source will carry. */
@@ -29,7 +30,7 @@ export function plainDest(dir: string): DerivedDest {
 }
 
 /** Protected profile: the file is MMENC2 under the area key. The key is asked for at open time, never kept. */
-export function encryptedDest(dir: string, domain: Buffer, key: () => Buffer | null, register?: (file: string) => Promise<void>): DerivedDest {
+export function encryptedDest(dir: string, domain: Buffer, key: () => DomainKey | null, register?: (file: string) => Promise<void>): DerivedDest {
   return {
     open: async (id) => {
       const k = key()

@@ -1,3 +1,4 @@
+// check: oneoff owner=mp2-run retire-after=never
 // MP-2: player editing actions (docked and detached) + the MP-1 checks that were left unverified.
 //   node planning/app/checks/mp2-run.mjs   (after npm run build)
 // Screenshots: planning/app/shots/162-mp-*.png and 162-mp2-*.png. Results: 162-mp2-results.json.

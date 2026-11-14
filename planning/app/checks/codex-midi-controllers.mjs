@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-midi-controllers retire-after=never
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
 import { mkdtempSync, existsSync, readFileSync, writeFileSync, readdirSync, lstatSync } from 'node:fs'
 import os from 'node:os'

@@ -1,3 +1,4 @@
+// check: oneoff owner=legal-edit-master-export-picker retire-after=never
 // LEGAL-rename-prores-and-vendor-tag: open Export video, assert Edit master (MOV) in the format
 // picker (no "ProRes"), shoot the dialog. Run via hw.ps1 check.
 import path from 'node:path'

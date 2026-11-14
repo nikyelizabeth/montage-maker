@@ -1,3 +1,4 @@
+// check: oneoff owner=uireview-daw-e5a retire-after=never
 // UIREVIEW-DAW-E5a (review tooling only, no product code): shots of the plugin editor UI added by DAW-E5a (slot Editor
 // button, refusal note, slot menu entries, "Plugin editors" dock list detached/parked, Mix view, Ctrl K) in all 7 themes at
 // 1366x768, 1440x900 and 1366x768 @150 %. Isolated test instance (startFresh = temp MM_DATA), project only in the run's temp

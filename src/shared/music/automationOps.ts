@@ -5,10 +5,16 @@
  * sample for absolute ones), the same way keyframes are addressed by `t`.
  */
 import { cleanEasing, type Easing } from '../montage/keyframes'
-import { AUTOMATION_CAPS, AUTOMATION_PROPS, automationRange, isPluginAutomationProp, type AutomationAnchor, type AutomationCurve, type AutomationParamRef, type AutomationPoint, type AutomationProp } from './automation'
-import type { MusicSection } from './model'
+import { AUTOMATION_CAPS, AUTOMATION_PROPS, automationRange, isSlotAutomationProp, type AutomationAnchor, type AutomationCurve, type AutomationParamRef, type AutomationPoint, type AutomationProp } from './automation'
 
 export { automationRange }
+
+/**
+ * The part of a music section these operations read and write. Structural on purpose: importing `MusicSection` from
+ * `model.ts` would put this module in a dependency cycle with it (`model.ts` runs these commands). Callers pass a
+ * `MusicSection` and get the same type back.
+ */
+export interface AutomationHost { automation?: AutomationCurve[]; tracks: ReadonlyArray<{ id: string }> }
 
 export type AutomationCommand =
   /** Adds a point; `create` makes the curve first when `curveId` does not exist yet (plugin lanes also give `param`). */
@@ -31,19 +37,19 @@ const clampV = (p: AutomationProp, v: number): number => {
 }
 
 const indexOfPos = (c: AutomationCurve, pos: number): number => c.points.findIndex((p) => p.pos === pos)
-const setCurves = (s: MusicSection, curves: AutomationCurve[]): MusicSection => ({ ...s, automation: curves })
-const replaceCurve = (s: MusicSection, c: AutomationCurve): MusicSection => setCurves(s, (s.automation ?? []).map((x) => (x.id === c.id ? c : x)))
+const setCurves = <S extends AutomationHost>(s: S, curves: AutomationCurve[]): S => ({ ...s, automation: curves })
+const replaceCurve = <S extends AutomationHost>(s: S, c: AutomationCurve): S => setCurves(s, (s.automation ?? []).map((x) => (x.id === c.id ? c : x)))
 const sorted = (pts: AutomationPoint[]): AutomationPoint[] => [...pts].sort((a, b) => a.pos - b.pos)
 
 /** The track a command's curve targets, for the locked-strip check (null: master or unknown). */
-export function automationCommandTarget(s: MusicSection, c: AutomationCommand): string | null {
+export function automationCommandTarget(s: AutomationHost, c: AutomationCommand): string | null {
   const curve = (s.automation ?? []).find((x) => x.id === c.curveId)
   const target = curve?.target ?? (c.op === 'automationAddPoint' ? c.create?.target : undefined)
   return target && target !== 'master' ? target : null
 }
 
 /** Runs one automation command. Returns the new section or the refusal text. */
-export function runAutomation(s: MusicSection, cmd: AutomationCommand): MusicSection | string {
+export function runAutomation<S extends AutomationHost>(s: S, cmd: AutomationCommand): S | string {
   const list = s.automation ?? []
   const curve = list.find((x) => x.id === cmd.curveId)
   if (!Number.isInteger(cmd.pos) || cmd.pos < 0) return 'a point position must be a whole number, 0 or more'
@@ -55,7 +61,7 @@ export function runAutomation(s: MusicSection, cmd: AutomationCommand): MusicSec
       if (!(AUTOMATION_PROPS as readonly string[]).includes(cmd.create.prop)) return 'that property cannot be automated'
       if (list.length >= AUTOMATION_CAPS.curves) return `a project holds at most ${AUTOMATION_CAPS.curves} automation curves`
       if (cmd.create.target !== 'master' && !s.tracks.some((t) => t.id === cmd.create!.target)) return 'that track is not there'
-      if (isPluginAutomationProp(cmd.create.prop) !== (cmd.create.param !== undefined)) return 'only plugin lanes name a plugin slot, and they must'
+      if (isSlotAutomationProp(cmd.create.prop) !== (cmd.create.param !== undefined)) return 'only effect lanes name an effect slot, and they must'
       base = { id: cmd.curveId, prop: cmd.create.prop, target: cmd.create.target, anchor: cmd.create.anchor, points: [], ...(cmd.create.param ? { param: { ...cmd.create.param } } : {}) }
     }
     if (indexOfPos(base, cmd.pos) !== -1) return 'there is already a point at that position: use automationSetPoint'

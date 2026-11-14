@@ -1,3 +1,4 @@
+// check: oneoff owner=fix-video-bar-narrow retire-after=never
 // FIX-video-bar-narrow-estimate-and-overflow: the export-estimate chip is visible at every width >= 1024 in the Video and Music Video
 // studio bars, the overflow is labelled "More ▾" and sits BEFORE the AI button, no "···" button, nothing clipped.
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/fix-video-bar-narrow.mjs

@@ -124,6 +124,19 @@ test('FIX-UX-music-commands-studio-scope-review: Media has Import MIDI after Add
   }
 })
 
+test('Edit > Mixer holds the effect commands; hidden in Video, shown in Music and Music Video', () => {
+  const ids = ['music.editEffects', 'music.fxOpenEditor', 'music.fxBypass', 'music.fxSavePreset', 'music.fxCompareAB']
+  const edit = MENU_MODEL.find((m) => m.id === 'edit')!
+  const mixer = edit.items.find((n) => 'submenu' in n && n.submenu === 'Mixer')
+  assert.ok(mixer && 'items' in mixer)
+  assert.deepEqual(menuCommandIds([{ ...edit, items: mixer.items }]), ids)
+  for (const id of ids) {
+    assert.equal(state(id, { musicStudio: true, studio: 'video' }).visible, false, `${id} hidden in Video`)
+    assert.equal(state(id, { musicStudio: true, studio: 'music' }).visible, true, `${id} shown in Music`)
+    assert.equal(state(id, { musicStudio: true, studio: 'combined' }).visible, true, `${id} shown in Music Video`)
+  }
+})
+
 test('shortcut list is generated from the registry, formatted per platform, with no duplicates', () => {
   const win = shortcutGroups('win32')
   const rows = win.flatMap((g) => g.rows)

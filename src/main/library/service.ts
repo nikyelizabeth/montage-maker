@@ -1,4 +1,4 @@
-import { app } from 'electron'
+import { app, shell } from 'electron'
 import { randomUUID } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import { readdir, rm, stat } from 'node:fs/promises'
@@ -28,13 +28,15 @@ import {
 } from '../../shared/library'
 import type { AudioTrack, MediaItem } from '../../shared/types'
 import { analysisTerms } from '../../shared/mediaIndex'
+import { markNotIndexed } from '../winTraces'
 import { MAX_SMART, cleanSmart, cleanSmartList, type SmartCollection } from '../../shared/smart'
 import { CHANNEL } from '../channel'
+import type { DomainKey } from '../chunked'
 import { keyring } from '../keyring'
 import { findMissing, relink, scanPaths } from '../scan'
 import { freeBytes, workRoot } from '../work'
 import { indexGuard } from './commit'
-import { copyVerified, encryptVerified, hashFile } from './copy'
+import { copyVerified, encryptVerified, hashFile, removeVerifiedOriginal, type OriginalRemoval } from './copy'
 import { readJournal, writeJournal, type ImportJournal } from './journal'
 import { LibraryStore } from './store'
 
@@ -78,6 +80,7 @@ export async function currentLibrary(): Promise<LibraryStore | null> {
     store = null
     if (!LibraryStore.exists(dir)) return null
     const s = await LibraryStore.open(dir)
+    markNotIndexed(s.root)
     await removeStaleParts(s.root)
     store = s
     return s
@@ -100,6 +103,7 @@ export async function createLibrary(): Promise<LibraryStore> {
   const existing = await currentLibrary()
   if (existing) return existing
   store = await LibraryStore.create(libraryDir(), 'plain')
+  markNotIndexed(store.root)
   notify()
   return store
 }
@@ -110,7 +114,7 @@ export function libraryDirChanged(): void {
   notify()
 }
 
-const keyFor = (d: string): Buffer | null => keyring.keyFor(d, 'area')
+const keyFor = (d: string): DomainKey | null => keyring.handleFor(d, 'area')
 
 /** The file to read for an asset; null for encrypted copies (they're read through the access layer). */
 export function assetPath(s: LibraryStore, a: Asset): string | null {
@@ -447,9 +451,12 @@ export async function startImport(
   onProgress: (p: ImportProgress) => void,
   dupes: ImportDuplicates = 'skip',
   /** Told which Library item each file became (or the exact copy already there that it matched). */
-  onAdded?: (file: string, a: Asset) => void
+  onAdded?: (file: string, a: Asset) => void,
+  /** Off by default. Only applies to copies; a normal delete of the original after its copy is verified. */
+  removeOriginal: OriginalRemoval = 'off'
 ): Promise<number> {
   if (maintenance) throw new Error(maintenance)
+  if (removeOriginal !== 'off' && how !== 'copy') throw new Error('Originals can only be removed when the files are copied into the Library.')
   const s = await currentLibrary()
   if (!s) throw new Error('Create the Library first.')
   const domain = contentDomain(folderId, s.openIndexes(), s.rootDomain)
@@ -459,12 +466,12 @@ export async function startImport(
   // Protected folders only hold encrypted copies; the originals are read, never changed or removed.
   if (domain && how !== 'copy')
     throw new Error(`${s.manifest.mode === 'encrypted' ? 'An encrypted Library keeps' : 'Protected folders keep'} encrypted copies. Choose to copy the files into the Library.`)
-  if (domain && !keyring.keyFor(domain, 'area')) throw new Error('That folder is locked.')
-  const journal = domain ? await readJournal(s.root, domain, keyring.keyFor(domain, 'area')!) : null
+  if (domain && !keyring.handleFor(domain, 'area')) throw new Error('That folder is locked.')
+  const journal = domain ? await readJournal(s.root, domain, keyring.handleFor(domain, 'area')!) : null
   const updateJournal = async (fn: (j: ImportJournal) => void): Promise<void> => {
     if (!domain || !journal) return
     fn(journal)
-    const key = keyring.keyFor(domain, 'area')
+    const key = keyring.handleFor(domain, 'area')
     if (!key) throw new Error('That folder was locked.')
     await writeJournal(s.root, domain, key, journal)
   }
@@ -512,6 +519,12 @@ export async function startImport(
     p.duplicates++
     onAdded?.(file, a)
   }
+  /** Optional: remove the original once its verified copy is listed and saved (re-checked byte for byte first). */
+  const dropOriginal = async (file: string, r: { sha256: string; size: number }): Promise<void> => {
+    if (removeOriginal === 'off' || abort.signal.aborted) return
+    if (await removeVerifiedOriginal(file, r, removeOriginal, (f) => shell.trashItem(f))) p.originalsRemoved = (p.originalsRemoved ?? 0) + 1
+    else p.originalsKept = (p.originalsKept ?? 0) + 1
+  }
   const add = (item: MediaItem | AudioTrack): void => {
     const size = item.size ?? 0
     if (how === 'reference') {
@@ -558,9 +571,9 @@ export async function startImport(
         }
         if (domain) {
           await updateJournal((j) => j.pending.push({ object, source: item.path, folderId }))
-          const key = keyring.keyFor(domain, 'area')
+          const key = keyring.handleFor(domain, 'area')
           if (!key) throw new Error('That folder was locked.')
-          const r = await encryptVerified(item.path, s.objectPath(object), key, domain, (d) => keyring.keyFor(d, 'area'), {
+          const r = await encryptVerified(item.path, s.objectPath(object), key, domain, (d) => keyring.handleFor(d, 'area'), {
             signal: abort.signal,
             onBytes: (n) => (p.bytesDone += n)
           })
@@ -568,6 +581,7 @@ export async function startImport(
           // Listed in the index before the journal lets go of it, so a crash can't lose track of the copy.
           await save(true)
           await updateJournal((j) => (j.pending = j.pending.filter((e) => e.object !== object)))
+          await dropOriginal(item.path, r)
           return
         }
         const r = await copyVerified(item.path, s.objectPath(object), {
@@ -575,7 +589,8 @@ export async function startImport(
           onBytes: (n) => (p.bytesDone += n)
         })
         push(toAsset({ ...item, size: r.size }, { type: 'object', object, encrypted: false }, folderId, origin, r.sha256), item.path)
-        await save()
+        await save(removeOriginal !== 'off')
+        await dropOriginal(item.path, r)
       } catch {
         if (domain) await updateJournal((j) => (j.pending = j.pending.filter((e) => e.object !== object))).catch(() => {})
         if (!abort.signal.aborted) fail(item.path)
@@ -663,12 +678,12 @@ export async function collectSources(items: (MediaItem | AudioTrack)[], folderId
   if (!s) throw new Error('Create the Library first.')
   const domain = contentDomain(folderId, s.openIndexes())
   if (domain === null) throw new Error('Choose a protected folder.')
-  if (!domain || !keyring.keyFor(domain, 'area')) throw new Error('That folder is locked or no longer exists.')
+  if (!domain || !keyring.handleFor(domain, 'area')) throw new Error('That folder is locked or no longer exists.')
   const ix = s.index(domain)!
-  const journal = await readJournal(s.root, domain, keyring.keyFor(domain, 'area')!)
+  const journal = await readJournal(s.root, domain, keyring.handleFor(domain, 'area')!)
   const updateJournal = async (fn: (j: ImportJournal) => void): Promise<void> => {
     fn(journal)
-    const key = keyring.keyFor(domain, 'area')
+    const key = keyring.handleFor(domain, 'area')
     if (!key) throw new Error('That folder was locked.')
     await writeJournal(s.root, domain, key, journal)
   }
@@ -702,9 +717,9 @@ export async function collectSources(items: (MediaItem | AudioTrack)[], folderId
         const object = LibraryStore.newObjectName('')
         await updateJournal((j) => j.pending.push({ object, source: item.path, folderId }))
         try {
-          const key = keyring.keyFor(domain, 'area')
+          const key = keyring.handleFor(domain, 'area')
           if (!key) throw new Error('That folder was locked.')
-          const r = await encryptVerified(item.path, s.objectPath(object), key, domain, (d) => keyring.keyFor(d, 'area'), {
+          const r = await encryptVerified(item.path, s.objectPath(object), key, domain, (d) => keyring.handleFor(d, 'area'), {
             signal: abort.signal,
             onBytes: (n) => onProgress((done += n), total)
           })

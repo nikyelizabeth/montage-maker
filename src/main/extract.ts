@@ -49,6 +49,8 @@ import type { MediaSelection } from '../shared/pageMedia'
 import { extractCompatMode, extractionSession, onBrowserLock, setMediaHandler, setRequestGuard } from './browser'
 import { extractFetch, forgetJob, initExtractNet, resetExtractNet, wasRefused } from './extractNet'
 import { runFfmpeg, probeMedia, type ProbeInfo } from './ffmpeg'
+import { mfAudioArgs, mfVideoArgs } from '../shared/osEncoders'
+import { routeOsEncoder } from './osEncoderProbe'
 import { addConvertJob, cancelJob, jobBrief, jobsLoaded, notifyJobs, pauseJob, referencedPaths, registerExternalJobs, resumeJob, watchJobs } from './jobs'
 import { keyring } from './keyring'
 import { outputStaging, privateJobDir } from './library/access'
@@ -670,8 +672,19 @@ async function cutRange(job: XJob, u: Unit, signal: AbortSignal): Promise<void> 
   const out = path.join(job.staging, String(u.index), 'cut', safeBase(path.basename(u.staged, ext)) + (precise ? '.mp4' : ext))
   await mkdir(path.dirname(out), { recursive: true })
   const len = cut.length === null ? [] : ['-t', cut.length.toFixed(3)]
+  // Precise cuts re-encode H.264 + AAC through the operating system's encoders (owner decision 2026-11-12), never the software x264 encoder.
+  let osArgs: string[] = []
+  if (precise) {
+    const [v, a] = await Promise.all([routeOsEncoder('h264'), routeOsEncoder('aac')])
+    const bad = v.route === 'none' ? v : u.info.hasAudio && a.route === 'none' ? a : null
+    if (bad) {
+      note(u, bad.notice ?? 'The Windows encoder is not available, so the precise cut could not run.')
+      throw new Fail('cut-failed')
+    }
+    osArgs = [...mfVideoArgs('h264', 'high'), ...mfAudioArgs('high')]
+  }
   const args = precise
-    ? ['-y', '-ss', cut.start.toFixed(3), '-i', u.staged, ...len, '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '256k', '-movflags', '+faststart', out]
+    ? ['-y', '-ss', cut.start.toFixed(3), '-i', u.staged, ...len, '-map', '0:v:0', '-map', '0:a:0?', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', ...osArgs, '-movflags', '+faststart', out]
     : ['-y', '-ss', cut.start.toFixed(3), '-i', u.staged, ...len, '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy', '-avoid_negative_ts', 'make_zero', ...(/^.(mp4|m4v|mov|m4a)$/i.test(ext) ? ['-movflags', '+faststart'] : []), out]
   note(u, `Cut ${formatClock(cut.start)}${cut.length === null ? ' to the end' : ' for ' + formatClock(cut.length)} (${precise ? 'precise' : 'fast'})`)
   try {

@@ -1,3 +1,4 @@
+// check: oneoff owner=claude-midi-record-quit retire-after=never
 // DAW-D3 cp4b: graceful quit (window close) during a live MIDI take in a PIN-protected profile.
 // The take must be journaled encrypted (no plaintext note data), and after restart + unlock recording must not resume.
 import fs from 'node:fs'

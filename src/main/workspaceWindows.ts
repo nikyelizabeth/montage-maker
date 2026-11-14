@@ -243,7 +243,7 @@ export function popOut(key: unknown, from?: SavedWindow): boolean {
     webPreferences: {
       preload: path.join(__dirname, '../preload/index.js'),
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
       autoplayPolicy: 'no-user-gesture-required'
     }
   })
@@ -307,7 +307,7 @@ export function openBrowserWindow(o: { bounds?: Rect | null; maximized?: boolean
     backgroundColor: windowBackground(),
     title: `Browser · ${BRAND}`,
     autoHideMenuBar: true,
-    webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: false, autoplayPolicy: 'no-user-gesture-required' }
+    webPreferences: { preload: path.join(__dirname, '../preload/index.js'), contextIsolation: true, sandbox: true, autoplayPolicy: 'no-user-gesture-required' }
   })
   extraBrowser.add(w)
   w.on('page-title-updated', (e) => e.preventDefault())

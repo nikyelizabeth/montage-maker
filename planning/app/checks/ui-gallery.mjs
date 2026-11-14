@@ -1,3 +1,4 @@
+// check: oneoff owner=ui-gallery retire-after=never
 // UI library gallery check: screenshots per theme/density/reduce-motion, text-clip scan, Fader/Knob keyboard assertions.
 // Run after `npm run build` via: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ui-gallery.mjs
 import { spawn, spawnSync } from 'node:child_process'

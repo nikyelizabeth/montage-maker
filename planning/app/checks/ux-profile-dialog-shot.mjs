@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-profile-dialog-shot retire-after=never
 // UX-profile-dialog-shot cp1: Settings > Profile… (Security menu) shot over the Home at 1440x900 in Mirage, Light and High contrast.
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-profile-dialog-shot.mjs
 import path from 'node:path'

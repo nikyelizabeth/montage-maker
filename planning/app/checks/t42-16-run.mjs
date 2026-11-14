@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-16-run retire-after=never
 // T42-16 (H9): Command Search palette. Run: node planning/app/checks/t42-16-run.mjs
 import { shotsDir, startFresh } from './lib/fresh.mjs'
 import path from 'node:path'

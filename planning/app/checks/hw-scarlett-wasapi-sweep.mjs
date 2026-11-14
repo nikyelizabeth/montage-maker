@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+// check: oneoff owner=hw-scarlett-wasapi-sweep retire-after=never
 // HW-SCARLETT-2: automated WASAPI sweep against the real Focusrite Scarlett Solo via mm-audio-service.
 // usage: node --import ./test/ts-hooks.mjs planning/app/checks/hw-scarlett-wasapi-sweep.mjs <a2|a6> [secs] [backend] [buffers,comma]
 // Query/open/close only; never changes drivers or Focusrite Control. Output metrics JSON -> planning/hw-results/.
@@ -33,6 +33,7 @@ const toneMode = mode === 'probe' || mode === 'a7'
 const onlyBackend = process.argv[4] || ''
 const onlyBuffers = (process.argv[5] || '').split(',').filter(Boolean).map(Number)
 const rate = 44100
+const inputChannel = Number(process.env.MM_RT_INPUT || 2) // a5: 1-based input the loopback cable feeds (Output R -> Input 2)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 if (!fs.existsSync(exe)) { console.error('missing binary', exe); process.exit(2) }
 
@@ -76,7 +77,7 @@ const saveOut = () => { fs.mkdirSync(outDir, { recursive: true }); fs.writeFileS
 const out = { suite: `HW-SCARLETT-2-${mode}`, started: new Date().toISOString(), host: os.hostname(), secs, rate, cells: [] }
 try {
   await c.start()
-  const hello = await c.req({ type: 'hello', version: 7 })
+  const hello = await c.req({ type: 'hello', version: mode === 'a5' ? 10 : 7 })
   if (!hello.ok) throw new Error(`hello failed: ${hello.error}`)
   for (const backend of ['wasapi-shared', 'wasapi-exclusive']) {
     if (onlyBackend && onlyBackend !== backend) continue
@@ -92,7 +93,51 @@ try {
       const cell = { backend, bufferFrames, rate, outputId: o.id, inputId: i?.id }
       const open = await c.req({ type: 'openDevice', backend, outputId: o.id, inputId: i?.id, sampleRate: rate, bufferFrames }, 30000)
       cell.open = open.ok ? 'ok' : open.error
-      if (open.ok) {
+      if (open.ok && mode === 'a5') {
+        // HW-SCARLETT-2d cp3: round trip (impulse out 1+2, record input <inputChannel>) over the Output R -> Input 2 cable
+        cell.openResult = open.result
+        cell.inputChannel = inputChannel
+        const t0 = Date.now()
+        const first = await c.req({ type: 'measureRoundTrip', inputChannel }, 30000)
+        if (!first.ok) cell.error = first.error
+        else {
+          const total = Number(first.result.frames), rec = new Float32Array(total)
+          let r = first.result
+          for (;;) {
+            const off = Number(r.offset), n = Number(r.count), bytes = Buffer.from(String(r.data), 'base64')
+            rec.set(new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)), off)
+            if (off + n >= total || n === 0) break
+            const next = await c.req({ type: 'measureRoundTrip', offset: off + n }, 30000)
+            if (!next.ok) { cell.error = next.error; break }
+            r = next.result
+          }
+          const m = 64, imp = new Float32Array(m)
+          for (let k = 0; k < m; k++) { const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * k) / (m - 1)); imp[k] = 0.5 * w * (((k * 2654435761) >>> 0) % 3 === 0 ? -1 : 1) } // = makeImpulse(64)
+          let eImp = 0; for (let k = 0; k < m; k++) eImp += imp[k] * imp[k]
+          let best = 0, bestScore = 0, second = 0, peak = 0
+          const scores = new Float64Array(Math.max(0, total - m + 1))
+          for (let k = 0; k < total; k++) peak = Math.max(peak, Math.abs(rec[k]))
+          for (let lag = 0; lag < scores.length; lag++) { let dot = 0, ew = 0; for (let k = 0; k < m; k++) { dot += imp[k] * rec[lag + k]; ew += rec[lag + k] * rec[lag + k] } scores[lag] = ew > 1e-12 ? dot / Math.sqrt(eImp * ew) : 0; if (scores[lag] > bestScore) { bestScore = scores[lag]; best = lag } }
+          for (let lag = 0; lag < scores.length; lag++) if (Math.abs(lag - best) > m && scores[lag] > second) second = scores[lag]
+          const found = bestScore >= 0.5 && second <= bestScore * 0.8
+          cell.roundTrip = { found, latencySamples: found ? best : null, latencyMs: found ? +(best / rate * 1000).toFixed(2) : null, confidence: +bestScore.toFixed(3), secondBest: +second.toFixed(3), recordedPeak: +peak.toFixed(4), frames: total, tookMs: Date.now() - t0 }
+        }
+        await c.req({ type: 'closeDevice' })
+      } else if (open.ok && mode === 'period') {
+        // HW-SCARLETT-2e cp1: real callback cadence from the engine block counter (frames per callback = rate * dt / blocks)
+        cell.openResult = open.result
+        cell.listedBufferSizes = (o.bufferSizes || o.buffers || [])
+        const s0 = await c.req({ type: 'getEngineState' }, 5000)
+        const t0 = Date.now()
+        await sleep(secs * 1000)
+        const s1 = await c.req({ type: 'getEngineState' }, 5000)
+        const dt = (Date.now() - t0) / 1000
+        if (s0.ok && s1.ok) {
+          const blocks = Number(s1.result.blocks) - Number(s0.result.blocks)
+          cell.cadence = { seconds: +dt.toFixed(2), blocks, callbacksPerSec: +(blocks / dt).toFixed(2), framesPerCallback: blocks > 0 ? +((rate * dt) / blocks).toFixed(1) : null, intervalMs: blocks > 0 ? +((dt * 1000) / blocks).toFixed(2) : null, xruns: s1.result.xruns, callbackOverruns: s1.result.callbackOverruns }
+        } else cell.error = s0.ok ? s1.error : s0.error
+        await c.req({ type: 'closeDevice' })
+      } else if (open.ok) {
         cell.openResult = open.result
         await c.req({ type: 'testTone', on: true })
         // record path: both inputs as one stereo track (in-memory queue only; nothing written to disk)

@@ -180,6 +180,49 @@ bool hardenTrustedChild() {
            SetProcessMitigationPolicy(ProcessImageLoadPolicy, &img, sizeof img);
 }
 
+// NATIVE-scanner-suppress-plugin-dialogs: a private desktop for the scan child. It is created in the launcher's window
+// station, never switched to (so it is never visible and gets no input), and its DACL grants only this user and, when the
+// child is sandboxed, the scan container. A plugin's own MessageBox during a scan lands here, not on the user's screen;
+// a plugin that then waits for an answer nobody can give is cut off by the existing scan timeout.
+HDESK createHiddenDesktop(const std::wstring& name, PSID containerSid, std::wstring& err) {
+    HANDLE token = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) { err = mmsb::lastErr(L"OpenProcessToken"); return nullptr; }
+    std::vector<BYTE> tu(256);
+    DWORD need = 0;
+    if (!GetTokenInformation(token, TokenUser, tu.data(), (DWORD)tu.size(), &need)) {
+        tu.resize(need);
+        if (!GetTokenInformation(token, TokenUser, tu.data(), (DWORD)tu.size(), &need)) { CloseHandle(token); err = mmsb::lastErr(L"GetTokenInformation"); return nullptr; }
+    }
+    CloseHandle(token);
+    EXPLICIT_ACCESSW ea[2]{};
+    ea[0].grfAccessPermissions = GENERIC_ALL;
+    ea[0].grfAccessMode = SET_ACCESS;
+    ea[0].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea[0].Trustee.ptstrName = (LPWSTR)((TOKEN_USER*)tu.data())->User.Sid;
+    DWORD n = 1;
+    if (containerSid) {
+        ea[1].grfAccessPermissions = DESKTOP_READOBJECTS | DESKTOP_WRITEOBJECTS | DESKTOP_CREATEWINDOW | DESKTOP_CREATEMENU | DESKTOP_ENUMERATE;
+        ea[1].grfAccessMode = SET_ACCESS;
+        ea[1].Trustee.TrusteeForm = TRUSTEE_IS_SID;
+        ea[1].Trustee.TrusteeType = TRUSTEE_IS_UNKNOWN;
+        ea[1].Trustee.ptstrName = (LPWSTR)containerSid;
+        n = 2;
+    }
+    PACL acl = nullptr;
+    if (SetEntriesInAclW(n, ea, nullptr, &acl) != ERROR_SUCCESS) { err = mmsb::lastErr(L"SetEntriesInAcl (desktop)"); return nullptr; }
+    SECURITY_DESCRIPTOR sd;
+    HDESK desk = nullptr;
+    if (!InitializeSecurityDescriptor(&sd, SECURITY_DESCRIPTOR_REVISION) || !SetSecurityDescriptorDacl(&sd, TRUE, acl, FALSE)) {
+        err = mmsb::lastErr(L"security descriptor (desktop)");
+    } else {
+        SECURITY_ATTRIBUTES sa{sizeof sa, &sd, FALSE};
+        desk = CreateDesktopW(name.c_str(), nullptr, nullptr, 0, GENERIC_ALL, &sa);
+        if (!desk) err = mmsb::lastErr(L"CreateDesktop (hidden scan desktop)");
+    }
+    LocalFree(acl);
+    return desk;
+}
+
 // Launcher (unsandboxed): see the header comment. Returns the child's exit code, or 70 with a stderr line on its own failure.
 // trusted (DAW-E2c --trusted): no container; the child runs with the restricted user token (mmsb::launch sandboxed = false),
 // Job 1 process / 1024 MB / kill on close plus the UI limits set here; everything else (checks, hash lock, pipe) is shared.
@@ -203,19 +246,26 @@ int runLauncher(const std::wstring& stage, const std::wstring& container, const 
     if (ownHash.empty()) return fail(L"hashing the scanner failed");
 
     std::wstring err;
+    PSID csid = nullptr;
     if (!trusted) {
         // A fresh profile per scan: delete any leftover with this name first (nothing a plugin wrote earlier is reused).
         mmsb::removeContainer(container);
-        PSID sid = mmsb::containerSid(container, err);
-        if (!sid) return fail(err);
-        const bool granted = mmsb::grantContainerReadExecute(stage, sid, err);
-        FreeSid(sid);
-        if (!granted) return fail(err);
+        csid = mmsb::containerSid(container, err);
+        if (!csid) return fail(err);
+        const bool granted = mmsb::grantContainerReadExecute(stage, csid, err);
+        if (!granted) { FreeSid(csid); return fail(err); }
     }
+    // Hidden desktop for the child (fails closed: without it a plugin dialog could reach the user's screen).
+    // Name: launcher pid + tick count (unique per launcher; the desktop dies with its last handle).
+    const std::wstring deskName = L"MMScan" + std::to_wstring(GetCurrentProcessId()) + L"_" + std::to_wstring(GetTickCount64());
+    HDESK desk = createHiddenDesktop(deskName, csid, err);
+    if (csid) FreeSid(csid);
+    if (!desk) return fail(err);
+    auto closeDesk = [&] { if (desk) { CloseDesktop(desk); desk = nullptr; } };
 
     SECURITY_ATTRIBUTES inheritable{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
     HANDLE rd = nullptr, wr = nullptr;
-    if (!CreatePipe(&rd, &wr, &inheritable, 0)) return fail(mmsb::lastErr(L"CreatePipe"));
+    if (!CreatePipe(&rd, &wr, &inheritable, 0)) { closeDesk(); return fail(mmsb::lastErr(L"CreatePipe")); }
     SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
 
     mmsb::LaunchRequest r;
@@ -232,10 +282,11 @@ int runLauncher(const std::wstring& stage, const std::wstring& container, const 
     r.memoryLimitMb = 1024;
     r.inherit = {wr};
     r.expectedSha256 = ownHash;
+    r.desktopName = deskName;
     mmsb::Launched l;
     const bool ok = mmsb::launch(r, l, err);
     CloseHandle(wr);  // only the child holds the write end now: EOF when it exits
-    if (!ok) { CloseHandle(rd); return fail(err); }
+    if (!ok) { CloseHandle(rd); closeDesk(); return fail(err); }
     if (trusted) {
         // launch() gives unsandboxed jobs no UI limits; the child waits for these before it loads the plugin.
         JOBOBJECT_BASIC_UI_RESTRICTIONS ui{};
@@ -244,6 +295,7 @@ int runLauncher(const std::wstring& stage, const std::wstring& container, const 
             const std::wstring why = mmsb::lastErr(L"SetInformationJobObject (UI limits)");
             CloseHandle(rd);
             mmsb::closeLaunched(l);  // kill on close ends the child
+            closeDesk();
             return fail(why);
         }
     }
@@ -263,6 +315,7 @@ int runLauncher(const std::wstring& stage, const std::wstring& container, const 
     DWORD code = 71;
     GetExitCodeProcess(l.process, &code);
     mmsb::closeLaunched(l);
+    closeDesk();
     if (!trusted) mmsb::removeContainer(container);
     return (int)code;
 }

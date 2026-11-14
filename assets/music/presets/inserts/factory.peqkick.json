@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.peqkick",
+  "name": "Kick tighten",
+  "type": "parametricEq",
+  "mix": 1,
+  "params": [1, 60, 3, 1.2, 1, 350, -4, 1.5, 1, 1000, 0, 1, 1, 3500, 3, 1.2, 1, 6000, 0, 1, 3, 12000, 0, 0.7, 24, 30, 0, 18000, 0]
+}

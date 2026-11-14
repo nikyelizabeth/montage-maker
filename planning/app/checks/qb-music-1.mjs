@@ -1,3 +1,4 @@
+// check: regression owner=qb-music-1 retire-after=never
 // QB-music-benchmark-1: Music Studio real-world benchmark (docs/benchmarks/REAL-WORLD.md, tasks M1/M2/M4/M5/M6 on this PC).
 // Real app, isolated data, real native audio service; the service's manual null clock is the test audio interface (no physical interface).
 // Measures: task completion + step times, mix WAV loudness/true peak (ffmpeg ebur128), stems-sum vs mix null residual,

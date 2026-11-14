@@ -5,9 +5,15 @@ The recorder captures armed inputs, shows their meters and keeps interrupted aud
 ## Use it
 
 1. In Music Studio, choose **Set up inputs**, or **Set up stereo pairs** when your device offers them.
-2. Arm each input with its **R** button. **M** enables software monitoring; avoid feedback between speakers and the microphone.
-3. Choose **Record**. Watch the input/CLIP and lost-frame indicators. Choose **Stop recording** when finished; do not use a transport view change as a substitute for Stop.
-4. An ordinary completed take becomes clips in one undo step. Save and reopen to verify it. If recovery is offered after an interruption, prefer **Keep recovered audio**; locked protected takes must be unlocked first. **Discard** removes the take, so keep it unless you deliberately want that loss.
+2. Arm each input with its **R** button (arrangement track header, mixer strip, or Record inputs). **M** enables software monitoring; avoid feedback between speakers and the microphone. The mixer in its own window shows **R** so you can see which strips are armed; arming still runs from the main Music window until the pop-out can reach the recorder.
+3. Optional punch: set **Punch in** and **Punch out** at the playhead (transport **More** menu), then turn **Punch** on (⌖). The arrangement and transport rulers show the punch range. With punch on, a take keeps only that range.
+4. Choose **Record**. Watch the input/CLIP and lost-frame indicators. Choose **Stop recording** when finished; do not use a transport view change as a substitute for Stop.
+5. An ordinary completed take becomes clips in one undo step. Save and reopen to verify it. If recovery is offered after an interruption, prefer **Keep recovered audio**; locked protected takes must be unlocked first. **Discard** removes the take, so keep it unless you deliberately want that loss.
+
+## Tracks
+
+- **Add audio track** / **Add instrument track** are on an empty arrangement, under **+ Add track**, and in Ctrl K / Command Search.
+- **Delete track** is on the track’s right-click menu (and Ctrl K when a track is selected). If the track has clips, the app asks before removing it; **Undo** brings the track back.
 
 New completed takes also keep a raw recovery fallback until you explicitly choose Keep or Discard. Adding clips in memory does not remove this fallback. Keep it while placement is unavailable or your edits are not safely saved; this can use extra disk space. Discarding the raw fallback does not delete separate recording WAVs already used by arrangement clips.
 
@@ -19,7 +25,7 @@ Use the visible Record/Stop recording controls; no dedicated global Record short
 
 Protected recordings are stored encrypted. When you stop one, each take is re-encrypted into the profile's protected audio store and added to the arrangement as an opaque encrypted reference; no plaintext copy is written, and an unlock is needed first if the profile is locked. If the export is interrupted the raw recording stays available for recovery and a retry produces the same files. An isolated native test-hook capture in a locked, encrypted profile was placed as a clip with a decoded waveform, survived lock/restart/unlock, and left no plaintext audio in the profile files (play and render of the placed clip are not yet checked end to end; physical input is untested).
 
-![Actual protected take placed as an encrypted clip](images/protected-take-placement.png) Recorded takes are shifted to compensate for input latency. A count-in is available (see [Metronome, count-in and tuner](metronome-tuner.md)); pre-roll, comp/take-selection editing and physical multichannel/device-unplug coverage are incomplete. Software monitoring adds device latency.
+![Actual protected take placed as an encrypted clip](images/protected-take-placement.png) Recorded takes are shifted to compensate for input latency. A count-in is available (see [Metronome, count-in and tuner](metronome-tuner.md)); punch marks gate what is kept (see above). Pre-roll, comp/take-selection editing and physical multichannel/device-unplug coverage are incomplete. Software monitoring adds device latency. Speakers, headphone (cue) mixes, talkback and the feedback guard: see [Monitoring](monitoring.md).
 
 If there is no input, open one in device setup. If capture reports lost frames/error, stop safely and retain the recovered data; do not treat a partial take as a clean recording. Lock, quit and sign-out coordinate a safe stop; after restart check recovery rather than assuming recording automatically resumed. Keep originals when protection conversion offers that option; deletion requires a separate explicit confirmation and safety checks.
 

@@ -1,0 +1,77 @@
+/* Labs Beat mapping panel — tokens only (design-system). Mounted when labs.beatMapping is on. */
+
+.beat-map-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+  min-width: 0;
+  max-width: 28rem;
+}
+
+.beat-map-panel__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+
+.beat-map-panel__title {
+  margin: 0;
+  font: var(--font-ui-strong, 600 0.875rem/1.3 system-ui, sans-serif);
+  color: var(--fg, inherit);
+}
+
+.beat-map-panel__status {
+  margin: 0;
+  font: var(--font-ui-small, 0.75rem/1.35 system-ui, sans-serif);
+  color: var(--fg-muted, inherit);
+}
+
+.beat-map-panel__status.is-error {
+  color: var(--danger);
+}
+
+.beat-map-panel__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  /* Keep Add/Apply above the default lower-panel fold; list scrolls inside. */
+  max-height: 4.5rem;
+  overflow: auto;
+}
+
+.beat-map-panel__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: var(--space-2, 8px);
+  align-items: end;
+}
+
+.beat-map-panel__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding-block: var(--space-1, 4px);
+  background: var(--bg-panel, var(--bg, transparent));
+}
+
+.beat-map-panel__tempo {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: var(--font-ui-small, 0.75rem/1.35 system-ui, sans-serif);
+  color: var(--fg-muted, inherit);
+}
+
+.beat-map-panel__tempo li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2, 8px);
+}

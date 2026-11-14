@@ -23,8 +23,8 @@ import { BOUNCE_MODES, bounceLatency, chooseBounceMode, type BounceMode } from '
 import { realtimeCapture } from './realtimeBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
-import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
-import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, planStems, renderFileFilter, renderSpan, stemFileProblem, stemSection, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, playbackSoloPlan, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
+import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, planStems, renderFileFilter, renderOutput, renderSpan, stemFileProblem, stemSection, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
 import { encodingSink, isEncoded } from './audioEncode'
 import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
@@ -46,6 +46,7 @@ import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionM
 import { AudioEngineSession } from './audioEngine'
 import { PluginSlotRelay, fileSlotStager } from './audioPluginSlots'
 import { PdcPoller } from './audioPdc'
+import { monitorPdcNotice, monitorSoloMode, onMonitorSoloMode, setMonitorSoloActive } from './audio/monitorBridge'
 import { PerfPoller } from './audioPerf'
 import type { PluginEditorEvent } from '../shared/plugins/pluginEditorProtocol'
 import { hostGroupForSlot, onHostingChange, pluginHostContext, recordPluginFailure } from './pluginScanIpc'
@@ -162,7 +163,7 @@ function playback(): { s: PlaybackSession } | { error: string } {
     onHostingChange(() => { void relay.resync() })
     // DAW-E6-3: PDC figures for the Mix view (ids and numbers only); polls only while the Mix view says it is open.
     pdcPoller?.dispose()
-    pdcPoller = new PdcPoller({ service: svc, emit: (n) => broadcast('audio:pdc', n) })
+    pdcPoller = new PdcPoller({ service: svc, emit: (n) => { monitorPdcNotice(n); broadcast('audio:pdc', n) } })
     pdcPoller.watch(pdcWatch)
     // DAW-E6c: performance figures (ids and numbers only); getPerf only while the Performance panel is open.
     perfPoller?.dispose()
@@ -212,6 +213,9 @@ export const midiCaptureSources = {
   position: (): number => lastTransport?.samplePosition ?? 0,
   section: (): MusicSection | null => lastSyncedSection
 }
+/** ST6c: the last transport report (service clock) for the timecode chase; null without a session. Never creates one. */
+export const transportSnapshot = (): { playing: boolean; samplePosition: number; sampleRate: number; hostTimeNs: number } | null =>
+  lastTransport ? { playing: lastTransport.playing, samplePosition: lastTransport.samplePosition, sampleRate: lastTransport.sampleRate, hostTimeNs: lastTransport.hostTimeNs } : null
 
 /** DAW-E5a: plugin editor hooks (index.ts wires the PluginEditorBroker). Ids and validated events only. */
 export interface PluginEditorHooks {
@@ -235,6 +239,8 @@ export function resetPlayback(): void {
   liveRefs = {}
   lastTransport = null
   lastSyncedSection = null
+  lastSyncArgs = null // MX2j: no project data is kept after a lock
+  setMonitorSoloActive(false)
   lastMetronomeKey = 'null'
   void closeProtectedAudioReaders()
   session?.pump.dispose()
@@ -438,6 +444,67 @@ async function startStemRender(c: StemRenderStart): Promise<unknown> {
   return batch.ok ? { ok: true, id: batch.ids[0], ids: batch.ids, file: folder, files } : { ok: false, error: batch.error }
 }
 
+/** MX2j: the last `audio:playback:sync` arguments, so a solo mode change can re-sync the same section. */
+let lastSyncArgs: { raw: unknown; refsRaw: unknown; metronomeRaw: unknown } | null = null
+
+/**
+ * `audio:playback:sync`. MX2j: the live graph follows the monitor solo mode (playbackSoloPlan): in place = today's graph solo;
+ * AFL/PFL = solo leaves the main mix alone and the soloed tracks get their engine solo tap. Renders and bounces never come here.
+ */
+async function playbackSync(s: PlaybackSession, raw: unknown, refsRaw: unknown, metronomeRaw: unknown): Promise<unknown> {
+  const m = readMusic(raw)
+  if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+  if (typeof refsRaw !== 'object' || refsRaw === null || Array.isArray(refsRaw)) return { ok: false, error: 'Bad media references.' }
+  const refs = cleanRefs(refsRaw)
+  if (!refs) return { ok: false, error: entriesCount(refsRaw) > MAX_REFS ? 'Too many media references.' : 'Bad media references.' }
+  lastSyncArgs = { raw, refsRaw, metronomeRaw }
+  const plan = playbackSoloPlan(m.section, monitorSoloMode())
+  const mix = plan.section
+  const metroKey = JSON.stringify(metronomeRaw ?? null)
+  // DAW-D18b: a fader/pan-only change while instruments play is sent as track levels, so the instrument keeps sounding.
+  // (MX2j: with AFL/PFL a solo change leaves `mix` unchanged, so it also lands here: only the taps change.)
+  const levels = live?.active && lastSyncedSection && metroKey === lastMetronomeKey && JSON.stringify(refs) === JSON.stringify(liveRefs) ? faderOnlyChanges(lastSyncedSection, mix) : null
+  if (levels) {
+    for (const l of levels) {
+      const r = await s.engine.setTrack(l.track, { gain: l.gain, pan: l.pan })
+      if (!r.ok) return { ok: false, error: r.error ?? 'The audio engine did not accept the level.' }
+    }
+    lastSyncedSection = mix
+    liveSection = mix
+    await applySoloTaps(s, plan.taps)
+    return { ok: true, missing: [], failed: [], loaded: [] }
+  }
+  lastMetronomeKey = metroKey
+  // A new graph retires the instrument host (the service does the same on setGraph); play starts a fresh one.
+  // DAW-E3e: a full sync while instruments play (an edit, a plugin slot change) re-seeds the host at the playhead below,
+  // instead of leaving the transport running with no instrument until the next Play.
+  const resumeAt = live?.active ? (lastTransport?.samplePosition ?? s.engine.state.position) : null
+  await live?.stop()
+  liveSection = instrumentsOn() && hasInstrumentClips(mix) ? mix : null
+  liveRefs = refs
+  lastSyncedSection = mix
+  // MU-7b: the metronome is a playback-only extra; renders and bounces sync without it, so clicks never reach an exported mix.
+  const metronome = metronomeRaw === undefined || metronomeRaw === null ? undefined : validateMetronomeGraph(metronomeRaw)
+  if (metronome === 'bad') return { ok: false, error: 'Bad metronome clicks.' }
+  const res = await s.sync(mix, refs, metronome)
+  if (res.ok) await applySoloTaps(s, plan.taps)
+  // DAW-E3a2: after the graph (a slot needs its track in the graph). A slot problem is shown on the slot, never fails the sync.
+  if (res.ok) await pluginSlots?.sync(m.section).catch(() => undefined)
+  if (res.ok && pluginSlots) editorHooks?.synced(m.section) // DAW-E5a: restore saved editors / close removed slots' editors
+  if (res.ok) pdcPoller?.poke() // DAW-E6-3: graph or slots changed
+  if (res.ok && resumeAt !== null && live && liveSection && instrumentsOn()) {
+    const resumed = await locateWithInstruments(s, { live, section: liveSection }, { action: 'locate', position: resumeAt } as TransportAction & { action: 'locate' })
+    if (!resumed.ok) broadcast('audio:instrument:notice', { message: resumed.error })
+  }
+  return res
+}
+
+/** MX2j: sends the solo taps; the monitor speakers follow the solo bus only while a tap is really on. Never fails the sync. */
+async function applySoloTaps(s: PlaybackSession, taps: ReadonlyMap<string, 1 | 2>): Promise<void> {
+  const r = await s.engine.setSoloTaps(taps).catch(() => ({ ok: false }))
+  setMonitorSoloActive(r.ok && taps.size > 0)
+}
+
 export function registerAudioPlaybackIpc(handle: Handle): void {
   handle('audio:render:start', async (e, raw: unknown, refsRaw: unknown, requestRaw: unknown) => {
     const m = readMusic(raw)
@@ -460,7 +527,8 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const container = containerOf(rq.value)
     const span = renderSpan(m.section, rq.value.range)
     if (!span.ok) return { ok: false, error: span.error }
-    const tooBig = wavSizeProblem(span.value.lengthSamples, RENDER_CHANNELS, rq.value.bitDepth)
+    const out = renderOutput(rq.value, m.section.sampleRate, span.value.lengthSamples)
+    const tooBig = wavSizeProblem(out.frames, out.channels, rq.value.bitDepth)
     if (tooBig) return { ok: false, error: tooBig }
     // DAW-D17b: stems go to a folder chosen in the dialog (the window never names a path); the file names come from the plan.
     if (rq.value.stems) return startStemRender({ sender: (e as { sender: Electron.WebContents }).sender, section: m.section, viaInstruments, domain, s: k.s, refs, request: rq.value, span: span.value, container })
@@ -653,47 +721,12 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     return fn(k.s, ...a)
   }
 
-  handle('audio:playback:sync', wrap(async (s, raw, refsRaw, metronomeRaw) => {
-    const m = readMusic(raw)
-    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
-    if (typeof refsRaw !== 'object' || refsRaw === null || Array.isArray(refsRaw)) return { ok: false, error: 'Bad media references.' }
-    const refs = cleanRefs(refsRaw)
-    if (!refs) return { ok: false, error: entriesCount(refsRaw) > MAX_REFS ? 'Too many media references.' : 'Bad media references.' }
-    const metroKey = JSON.stringify(metronomeRaw ?? null)
-    // DAW-D18b: a fader/pan-only change while instruments play is sent as track levels, so the instrument keeps sounding.
-    const levels = live?.active && lastSyncedSection && metroKey === lastMetronomeKey && JSON.stringify(refs) === JSON.stringify(liveRefs) ? faderOnlyChanges(lastSyncedSection, m.section) : null
-    if (levels) {
-      for (const l of levels) {
-        const r = await s.engine.setTrack(l.track, { gain: l.gain, pan: l.pan })
-        if (!r.ok) return { ok: false, error: r.error ?? 'The audio engine did not accept the level.' }
-      }
-      lastSyncedSection = m.section
-      liveSection = m.section
-      return { ok: true, missing: [], failed: [], loaded: [] }
-    }
-    lastMetronomeKey = metroKey
-    // A new graph retires the instrument host (the service does the same on setGraph); play starts a fresh one.
-    // DAW-E3e: a full sync while instruments play (an edit, a plugin slot change) re-seeds the host at the playhead below,
-    // instead of leaving the transport running with no instrument until the next Play.
-    const resumeAt = live?.active ? (lastTransport?.samplePosition ?? s.engine.state.position) : null
-    await live?.stop()
-    liveSection = instrumentsOn() && hasInstrumentClips(m.section) ? m.section : null
-    liveRefs = refs
-    lastSyncedSection = m.section
-    // MU-7b: the metronome is a playback-only extra; renders and bounces sync without it, so clicks never reach an exported mix.
-    const metronome = metronomeRaw === undefined || metronomeRaw === null ? undefined : validateMetronomeGraph(metronomeRaw)
-    if (metronome === 'bad') return { ok: false, error: 'Bad metronome clicks.' }
-    const res = await s.sync(m.section, refs, metronome)
-    // DAW-E3a2: after the graph (a slot needs its track in the graph). A slot problem is shown on the slot, never fails the sync.
-    if (res.ok) await pluginSlots?.sync(m.section).catch(() => undefined)
-    if (res.ok && pluginSlots) editorHooks?.synced(m.section) // DAW-E5a: restore saved editors / close removed slots' editors
-    if (res.ok) pdcPoller?.poke() // DAW-E6-3: graph or slots changed
-    if (res.ok && resumeAt !== null && live && liveSection && instrumentsOn()) {
-      const resumed = await locateWithInstruments(s, { live, section: liveSection }, { action: 'locate', position: resumeAt } as TransportAction & { action: 'locate' })
-      if (!resumed.ok) broadcast('audio:instrument:notice', { message: resumed.error })
-    }
-    return res
-  }))
+  // MX2j: a new solo mode re-syncs the last synced section (never creates the session or starts the service).
+  onMonitorSoloMode(() => {
+    const s = session, a = lastSyncArgs
+    if (s && a) void playbackSync(s, a.raw, a.refsRaw, a.metronomeRaw).catch(() => undefined)
+  })
+  handle('audio:playback:sync', wrap((s, raw, refsRaw, metronomeRaw) => playbackSync(s, raw, refsRaw, metronomeRaw)))
 
   // DAW-E6-3: the Mix view opened/closed. Never creates the session or starts the service (a video-only project never
   // syncs, so it has no poller); with a session the poller polls getPdc at most 2 Hz while open.

@@ -1,3 +1,4 @@
+// check: oneoff owner=mx1b-fader-feel retire-after=never
 // MX-1b in-app check: two strips selected (audio track + a group bus), one fader nudged from the keyboard. Both faders must
 // move by the same offset (the selection keeps offsets), the Alt-free relative move commits once, the max-peak and clip count
 // readouts exist, and the strips render at the chosen size. Keyboard path only (the synthetic pointer path is unit-tested).

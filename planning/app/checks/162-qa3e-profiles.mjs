@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qa3e-profiles retire-after=1.6.2
 // QA3e part 2: two profiles + a hidden profile in the app. Run (after npm run build): node planning/app/checks/162-qa3e-profiles.mjs
 // Uses lib/profiles.mjs (random DevTools ports found through DevToolsActivePort; the picker is driven with real mouse input).
 import { createServer } from 'node:http'

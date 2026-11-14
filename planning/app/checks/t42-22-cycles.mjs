@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-22-cycles retire-after=never
 // W4: repeated pop-out / dock / preset cycles; look for duplicated panels, leftover windows, listener growth.
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'
 import path from 'node:path'

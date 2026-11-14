@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-drum-play retire-after=never
 // DAW-D12b cp4 check: a drum pattern converted to a MIDI clip plays through the built-in instrument path in the real app.
 // 1) Node side (same modules the app uses): the converted clip's wire score from buildInstrumentScore (the function instrumentLive
 //    sends to the native service) has exactly two events (noteOn + noteOff) per drumPatternEvents event, with the same ticks.

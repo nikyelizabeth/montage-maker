@@ -1,7 +1,7 @@
 # Software Bill of Materials (legal inventory)
 
-Generated: 2026-11-09T23:24:47.082Z
-App package.json version: 1.6.8
+Generated: 2026-11-14T11:35:16.263Z
+App package.json version: 1.6.10
 
 **Engineering inventory only — not legal advice, patent clearance, or compliance certification.**
 Keep three compliance categories separate: (1) copyright / OSS, (2) codec patents, (3) trademarks / compatibility.
@@ -13,16 +13,16 @@ Machine-readable twin: [SBOM.json](./SBOM.json). CycloneDX npm check remains `np
 
 | Bucket | Count |
 |---|---|
-| totalComponents | 101 |
+| totalComponents | 102 |
 | npmProduction | 75 |
-| nonNpm | 26 |
-| flag:attribution-only | 70 |
-| flag:codec-patent-pool | 13 |
+| nonNpm | 27 |
+| flag:attribution-only | 71 |
+| flag:codec-patent-pool | 14 |
 | flag:copyleft | 25 |
-| flag:unknown/unverified | 5 |
-| flag:revenue-tiered | 2 |
-| flag:proprietary | 5 |
-| flag:trademark-guidelines | 2 |
+| flag:unknown/unverified | 4 |
+| flag:revenue-tiered | 3 |
+| flag:proprietary | 6 |
+| flag:trademark-guidelines | 3 |
 
 ## Flag legend
 
@@ -40,14 +40,15 @@ Machine-readable twin: [SBOM.json](./SBOM.json). CycloneDX npm check remains `np
 
 | Name | Version | Category | Licence | Flags | Notes |
 |---|---|---|---|---|---|
-| Electron (+ Chromium + Node) | 45.2.3 | runtime-shell | MIT (Electron); Chromium/Node carry own OSS licences in LICENSES.chromium.html | attribution-only, codec-patent-pool | Shell for the product. Packaged Chromium media may decode H.264/AAC etc. via ffmpeg.dll — patent questions are separate from MIT copyright. |
-| Electron/Chromium ffmpeg.dll | 45.2.3 | runtime-media | FFmpeg stack inside Electron build (verify per Electron release notes); Electron MIT wraps distribution | copyleft, codec-patent-pool, unknown/unverified | Packaged Chromium/Electron media stack uses this ffmpeg.dll (decode/playback), separate from app ffmpeg.exe/ffprobe.exe used for export/convert/probe. String hits are heuristic only — not a full decoder list. electron-bu |
-| ffmpeg.exe (npm ffmpeg-static / gyan essentials) | ffmpeg version 6.1.1-essentials_build-www.gyan.dev | dev-only-fallback (NOT packaged since FIX-package-drop-unused-ffmpeg-fallbacks) | GPL-3.0-or-later | not shipped | Excluded from packaged builds via build.files negations; used only by `npm run dev` when no self-built binary exists. Shipped ffmpeg.exe is the self-built 6.1.1-montage-mirage in resources/ffmpeg. Older provenance note: corresponding source/build scripts/patches for exact static binary still need verified archive/offer (owner option A after 3495f2: build oursel |
-| ffprobe.exe (npm ffprobe-static) | ffprobe version 4.0.2 | dev-only-fallback (NOT packaged since FIX-package-drop-unused-ffmpeg-fallbacks) | MIT wrapper; binary GPL-3.0-or-later | not shipped | Excluded from packaged builds (build.files `!node_modules/ffprobe-static/bin/**`); dev fallback only. Provenance of this 4.0.2 binary stays unestablished, which no longer matters for distribution. Shipped ffprobe.exe is the self-built 6.1.1-montage-mirage. |
+| Electron (+ Chromium + Node) | 45.3.2 | runtime-shell | MIT (Electron); Chromium/Node carry own OSS licences in LICENSES.chromium.html | attribution-only, codec-patent-pool | Shell for the product. Packaged Chromium media may decode H.264/AAC etc. via ffmpeg.dll — patent questions are separate from MIT copyright. |
+| Electron/Chromium ffmpeg.dll | 45.3.2 | runtime-media | FFmpeg stack inside Electron build (verify per Electron release notes); Electron MIT wraps distribution | copyleft, codec-patent-pool, unknown/unverified | Packaged Chromium/Electron media stack uses this ffmpeg.dll (decode/playback), separate from app ffmpeg.exe/ffprobe.exe used for export/convert/probe. String hits are heuristic only — not a full decoder list. electron-bu |
+| ffmpeg.exe (self-built, public-safe LGPL profile) | ffmpeg version 6.1.1-montage-mirage Copyright (c) 2000-2023 the FFmpeg developers | bundled-binary | LGPL-3.0-or-later (--enable-version3; no --enable-gpl, --enable-nonfree, x264, x265 or LAME) | copyleft, codec-patent-pool | Separate process spawned by main, replaceable by the user. Built from pinned source (scripts/ffmpeg/versions.json + profiles.json); LGPL/GPL texts and NOTICE-FFmpeg.txt ship next to it; corresponding source archive attac |
+| ffprobe.exe (self-built, public-safe LGPL profile) | ffprobe version 6.1.1-montage-mirage Copyright (c) 2007-2023 the FFmpeg developers | bundled-binary | LGPL-3.0-or-later (--enable-version3; no --enable-gpl, --enable-nonfree, x264, x265 or LAME) | copyleft, codec-patent-pool | Separate process spawned by main, replaceable by the user. Built from pinned source (scripts/ffmpeg/versions.json + profiles.json); LGPL/GPL texts and NOTICE-FFmpeg.txt ship next to it; corresponding source archive attac |
 | JUCE | 9.0.5 | native-vendored | JUCE 9 EULA (Starter free while revenue < US$20,000 / prior 12 months; Indie/Pro paid tiers) | revenue-tiered, proprietary | Statically linked into mm-audio-service.exe (extraResources). §2.3 restricts placing Framework under source-disclosing licences — counsel must review with GPL FFmpeg packaging. See docs/THIRD-PARTY-AUDIO.md. |
 | Steinberg VST3 SDK (when plugin hosting ships) | vendored with JUCE 9.0.5 tree; product host not shipping yet | native-sdk | MIT (VST 3.8+; JUCE vendors LICENSE.txt MIT) | attribution-only, trademark-guidelines | Copyright+licence text must ship in notices when hosting links. VST trademark/logo: separate Steinberg Usage Guidelines. No VST3 host in current product journeys (see DAW-FEATURE-MATRIX). |
 | Steinberg ASIO SDK | 2.3.4 (opt-in builds only; never committed) | native-sdk | Proprietary Steinberg Licensing Agreement | proprietary, trademark-guidelines | Agreement signed+submitted 2026-11-09; awaiting countersignature. Shipping builds keep JUCE_ASIO=0 until planning/legal/ASIO-EXECUTED. WASAPI always remains. |
 | mm-audio-service.exe | built from native/audio-service | native-binary | Proprietary app binary; embeds JUCE under EULA | proprietary, revenue-tiered | Packaged via electron-builder extraResources. Real-time audio; no FFmpeg link. |
+| mm-plugin-scanner.exe | built from native/audio-service (DAW-E2) | native-binary | Proprietary app binary; embeds JUCE under EULA and the VST3 SDK (MIT, vendored by JUCE) | proprietary, revenue-tiered, attribution-only, trademark-guidelines | Packaged via electron-builder extraResources. Short-lived child of main that reads one VST3 file per run; VST3 SDK copyright/licence text must stay in shipped notices; VST3 trademark usage guidelines apply. |
 | sharp + bundled libvips (+ codecs) | sharp 0.35.5; libvips 8.18.7 | image-stack | sharp Apache-2.0; libvips LGPL-3.0 (dynamic/bundled native); transitive codecs vary (aom, heif/libheif, mozjpeg, webp, …) | copyleft, attribution-only, codec-patent-pool | Used for stills/thumbs. LGPL obligations (dynamic linking / replaceability / notices) need counsel confirmation for the packaged layout. HEIC via libheif also appears through heic-decode. |
 | heic-decode (+ libheif) | 2.1.0 | image-stack | ISC (wrapper); libheif LGPL-3.0 | copyleft, attribution-only, codec-patent-pool | HEIC/HEIF import path. Patent questions for HEVC-in-HEIC are separate from LGPL copyright. |
 | Inter | bundled woff2 via fontsource | font | SIL Open Font License 1.1 | attribution-only | Offline via src/renderer/src/fonts/fonts.css |
@@ -78,19 +79,18 @@ Full list in SBOM.json `components` where `category=npm-production`. Direct depe
 - `electron-updater@6.8.11` — MIT [attribution-only]
 - `ffmpeg-static@5.3.0` — GPL-3.0-or-later [copyleft]
 - `ffprobe-static@3.1.0` — MIT [attribution-only]
-- `hash-wasm@4.12.0` — MIT [attribution-only]
+- `hash-wasm@4.13.0` — MIT [attribution-only]
 - `heic-decode@2.1.0` — ISC [attribution-only]
-- `immer@11.2.9` — MIT [attribution-only]
+- `immer@11.2.10` — MIT [attribution-only]
 - `sharp@0.35.5` — Apache-2.0 [attribution-only]
 
 ## Electron ffmpeg.dll vs app ffmpeg/ffprobe
 
 | Binary | Role | Identity |
 |---|---|---|
-| ffmpeg.exe (resources/ffmpeg) | export / convert / encode | ffmpeg version 6.1.1-montage-mirage (self-built); sha256 prefix `8a740bc5034e` (codec:audit 2026-11-11) |
-| ffprobe.exe (resources/ffmpeg) | probe | ffprobe version 6.1.1-montage-mirage (self-built); sha256 prefix `d30c34a60ed7` (codec:audit 2026-11-11) |
-| npm ffmpeg-static / ffprobe-static binaries | dev fallback only | gyan 6.1.1 essentials / 4.0.2; not packaged (build.files exclusions; `npm run audit:release` fails if found in dist) |
-| Electron ffmpeg.dll | Chromium playback/decode | Electron 45.2.3; sha256 `fc2e3525f8fbb9c25f67b804b6708119a4918b48f74dd3c0574194b8b560c26b`; bytes 3097600 |
+| ffmpeg.exe | export / convert / encode | ffmpeg version 6.1.1-montage-mirage Copyright (c) 2000-2023 the FFmpeg developers; sha256 `53524504dd5095f3cb6885ad05a4e9050798582683e09f05056ea204577d7112` |
+| ffprobe.exe | probe | ffprobe version 6.1.1-montage-mirage Copyright (c) 2007-2023 the FFmpeg developers; sha256 `690ded46fe944cfc9a2d805107c816ef1fe5ecd0aaf9483c36c229bf5a6466e7` |
+| Electron ffmpeg.dll | Chromium playback/decode | Electron 45.3.2; sha256 `8d53e5f607e362b5420a165424a5b07d70ff8ab3e5af23be0e790158d8c79235`; bytes 3097600 |
 
 Decoder string-hit heuristic on ffmpeg.dll (not a certified codec list):
 
@@ -241,5 +241,7 @@ Current public distribution status: releases repo is PRIVATE; new releases are D
 ## Regeneration
 
 ```
-node scripts/legal/sbom.mjs
+npm run sbom:legal -- --ffmpeg-dir vendor/ffmpeg-public-safe
 ```
+
+This inventory probes the public-safe (LGPL) FFmpeg that release builds ship. The codec matrix above still lists the private-build implementations (libx264, libx265, libmp3lame); those encoders are not inside the public-safe binary (see the `buildconf` above and docs/CODEC-LICENSING.md "Public-safe release profile").

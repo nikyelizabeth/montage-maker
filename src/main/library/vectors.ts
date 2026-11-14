@@ -1,5 +1,6 @@
 import { hkdfSync } from 'node:crypto'
-import { decryptChunked, encryptChunked, IntegrityError } from '../chunked'
+import { decryptChunked, encryptChunked, IntegrityError, type DomainKey } from '../chunked'
+import { cryptoBackend } from '../vault/cryptoBackend'
 
 /**
  * The vector sidecar (`vec-<domain>.bin`, more shards as `vec-<domain>-<n>.bin`): embeddings of Library items,
@@ -31,7 +32,8 @@ export interface QVec {
 /** Embeddings of one item: the mean vector first, then keyframes for a video. */
 export type VecSet = Map<string, QVec[]>
 
-export const vecKey = (domainKey: Buffer, domain: Buffer): Buffer => Buffer.from(hkdfSync('sha256', domainKey, domain, 'mm-vec-v1', 32))
+export const vecKey = (domainKey: DomainKey, domain: Buffer): Buffer =>
+  Buffer.isBuffer(domainKey) ? Buffer.from(hkdfSync('sha256', domainKey, domain, 'mm-vec-v1', 32)) : cryptoBackend.derive(domainKey, domain, 'mm-vec-v1', 32)
 
 /** int8 quantisation of a unit-length (or any) float vector. */
 export function quantise(v: ArrayLike<number>): QVec {
@@ -144,7 +146,7 @@ export function decodeShard(buf: Buffer): DecodedShard {
   return { index, count, records }
 }
 
-export const sealShard = (domainKey: Buffer, domain: Buffer, plain: Buffer): Buffer => {
+export const sealShard = (domainKey: DomainKey, domain: Buffer, plain: Buffer): Buffer => {
   const k = vecKey(domainKey, domain)
   try {
     return encryptChunked(k, domain, plain)
@@ -153,7 +155,7 @@ export const sealShard = (domainKey: Buffer, domain: Buffer, plain: Buffer): Buf
   }
 }
 
-export const openShard = (domainKey: Buffer, sealed: Buffer): Buffer => {
+export const openShard = (domainKey: DomainKey, sealed: Buffer): Buffer => {
   // The domain is in the sealed header; the key is derived from it the same way as when sealing.
   const domain = sealed.subarray(8, 24)
   const k = vecKey(domainKey, domain)

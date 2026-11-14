@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-blank-probe retire-after=never
 import { startFresh } from './lib/fresh.mjs'
 let app
 try {

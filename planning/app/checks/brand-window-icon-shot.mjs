@@ -1,3 +1,4 @@
+// check: oneoff owner=brand-window-icon-shot retire-after=never
 // BRAND-logo-icons-images-c CP2: window shot of the real app plus the packaged icon frames (what the titlebar/taskbar/tray get).
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/brand-window-icon-shot.mjs   (after npm run build)
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'

@@ -1,3 +1,4 @@
+// check: oneoff owner=carry5c-popout-meters retire-after=never
 // DAW-CARRY-5c CP4: the Music mixer pop-out's meters move while the editor plays (relayed frames, no input level, ≤ 30 Hz), a
 // non-mixer pop-out gets no frames even when it asks, and closing the mixer pop-out stops the editor's relay.
 // Fixture: 8 s stereo 440 Hz tone (peak 0.75 = -2.5 dBFS). Isolated data (startFresh). Run after `npm run build`:

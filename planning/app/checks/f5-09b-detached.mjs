@@ -1,3 +1,4 @@
+// check: oneoff owner=f5-09b-detached retire-after=never
 // F5b: the detached window's own Undo takes the opacity back; clicking the Backgrounds header folds the group there (view state), then unfolds.
 import { writeFileSync } from 'node:fs'
 const t = await (await fetch('http://127.0.0.1:9333/json')).json()

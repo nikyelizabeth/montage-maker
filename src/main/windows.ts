@@ -7,7 +7,7 @@
  * registered here, a sub-frame, or a page that is not the app's own is never trusted.
  */
 
-export type WindowRole = 'editor' | 'workspace' | 'monitor' | 'player' | 'worker'
+export type WindowRole = 'editor' | 'workspace' | 'monitor' | 'player' | 'pictureOutput' | 'worker'
 
 /** Who receives a message the main process sends. Anything not listed is `editor` only (fails closed). */
 export type Delivery = 'editor' | 'all' | 'views' | 'shared'
@@ -59,7 +59,12 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'project:loaded': 'editor',
   'project:flush': 'editor',
   // DAW-E5a: which plugin editors are open (keys, state, bounds) goes to the editor alone, never a view or the player.
-  'plugins:editors': 'editor'
+  'plugins:editors': 'editor',
+  // ST6c: timecode chase steps (locate/play/stop + speed ratio, numbers only) go to the window that owns the transport: the editor.
+  'timecodeSync:step': 'editor',
+  // Picture output (Phase 1a): open state to the editor; clock/config go via sendTo the picture window only.
+  'pictureOutput:state': 'editor',
+  'pictureOutput:displayGone': 'editor'
 }
 
 export const deliveryOf = (channel: string): Delivery => DELIVERY[channel] ?? 'editor'
@@ -130,6 +135,11 @@ export const VIEW_SEND: ReadonlySet<string> = new Set(['replica:request', 'repli
 export const PLAYER_INVOKE: ReadonlySet<string> = new Set(['player:take', 'player:probe', 'player:sync', 'player:act', 'player:tracks', 'player:audioTrack', 'player:loudness', 'player:loudnessCancel', 'player:resetWindow', 'player:subtitle', 'appearance:get', 'preview:peekProxy'])
 
 /**
+ * Picture output sink (Phase 1a): read theme + its own take/state only. No project, Library, settings write, or transport control.
+ */
+export const PICTURE_OUTPUT_INVOKE: ReadonlySet<string> = new Set(['pictureOutput:take', 'appearance:get'])
+
+/**
  * DAW-CARRY-5b: invokes a `workspace` window may use only while main's own registry says it shows one of these panels
  * (`panelOfSender`, never what the window claims). The Arrangement pop-out draws clip waveforms from the same peaks path as
  * the editor; the handler re-checks the media reference, protected peaks stay in the area's encrypted store, and a locked
@@ -144,6 +154,7 @@ export function mayInvoke(role: WindowRole | undefined, channel: string, panel?:
   if (role === 'workspace' && Object.hasOwn(VIEW_PANEL_INVOKE, channel)) return !!panel && VIEW_PANEL_INVOKE[channel]!.includes(panel)
   if (role === 'workspace' || role === 'monitor') return VIEW_INVOKE.has(channel)
   if (role === 'player') return PLAYER_INVOKE.has(channel)
+  if (role === 'pictureOutput') return PICTURE_OUTPUT_INVOKE.has(channel)
   return false
 }
 
@@ -153,6 +164,8 @@ export function maySend(role: WindowRole | undefined, channel: string): boolean 
   if (role === 'workspace') return VIEW_SEND.has(channel)
   // A monitor only reads: it may ask for a snapshot, never send an edit intent.
   if (role === 'monitor') return channel === 'replica:request'
+  // Picture output is receive-only (clock/config via main sendTo).
+  if (role === 'pictureOutput') return false
   return false
 }
 
@@ -216,6 +229,8 @@ export class WindowRegistry<W> {
     if (delivery === 'all' || delivery === 'views' || delivery === 'shared') for (const e of this.byId.values()) if (e.role === 'workspace' || e.role === 'monitor') out.push(e.win)
     // The player follows the theme and the lock messages, and nothing else.
     if (delivery === 'all') for (const e of this.byId.values()) if (e.role === 'player') out.push(e.win)
+    // Picture output follows theme/lock (all) and audio transport (shared) for late-bind frame pick.
+    if (delivery === 'all' || delivery === 'shared') for (const e of this.byId.values()) if (e.role === 'pictureOutput') out.push(e.win)
     return out
   }
 

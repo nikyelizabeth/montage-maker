@@ -300,6 +300,74 @@ test('MIDI output worker: explicit opaque route, exact bytes, cancellation ackno
   } finally { await normal.close() }
 })
 
+test('MIDI output system messages (MTC send): quarter frames in order at their due time, cancel drops pending ones, full frame passes', { skip }, async () => {
+  const s = await new Raw().start(['--test-hooks'])
+  const deviceId = 'mm-test-midi-output'
+  type Sent = { bytes: number[]; dueNs: number; sentNs: number; panic: boolean; system: boolean }
+  const read = async () => ((await s.req({ type: 'midiOutputTestRead', deviceId })).result! as { events: Sent[] }).events
+  const send = async (cancel: boolean, packets: Array<{ bytes: number[]; dueNs: number }>) => s.req({ type: 'midiOutputSystem', deviceId, cancel, packets })
+  const system: Sent[] = []
+  async function until(check: () => boolean, ms = 3000) {
+    for (const end = Date.now() + ms; Date.now() < end;) { system.push(...(await read()).filter(e => e.system)); if (check()) return; await sleep(5) }
+    assert.fail('MIDI worker did not send the expected system messages')
+  }
+  try {
+    assert.ok((await s.hello(PROTOCOL_VERSION)).ok)
+    assert.equal((await send(false, [])).ok, false, 'needs a selected output')
+    assert.ok((await s.req({ type: 'midiOutputSelect', ids: [deviceId] })).ok)
+    for (const bad of [[0x90, 60, 100], [0xf1, 0x80], [0xf2, 1, 2], [0xf0, 0x7f, 0x7f, 1, 1, 0, 0, 0, 0, 0xf8]]) {
+      assert.equal((await send(false, [{ bytes: bad, dueNs: 0 }])).ok, false, `refuses ${bad.join(',')}`)
+    }
+    const now = Number((await send(false, [])).result!['nowHostNs'])
+    assert.ok(now > 0)
+    // Quarter frames for 01:02:03:04 @ 25 fps, 10 ms apart, starting 30 ms from now.
+    const qf = [0x04, 0x10, 0x23, 0x30, 0x42, 0x50, 0x61, 0x72].map(d => [0xf1, d])
+    const r = await send(false, qf.map((bytes, k) => ({ bytes, dueNs: now + 30e6 + k * 10e6 })))
+    assert.equal(r.ok, true); assert.equal(r.result!['queued'], 8)
+    await until(() => system.length >= 8)
+    assert.deepEqual(system.slice(0, 8).map(e => e.bytes), qf, 'in order, exact bytes')
+    for (const e of system.slice(0, 8)) assert.ok(e.sentNs >= e.dueNs, 'never sent before it is due')
+    // A locate: pending quarter frames 400 ms out are cancelled; the full frame goes out now.
+    const later = Number((await send(false, qf.map((bytes, k) => ({ bytes, dueNs: now + 400e6 + k * 10e6 })))).result!['nowHostNs'])
+    const full = [0xf0, 0x7f, 0x7f, 0x01, 0x01, 0x21, 0x02, 0x03, 0x04, 0xf7]
+    assert.ok((await send(true, [{ bytes: full, dueNs: later }])).ok)
+    await until(() => system.some(e => e.bytes.length === 10))
+    await sleep(600)
+    system.push(...(await read()).filter(e => e.system))
+    assert.deepEqual(system.slice(8).map(e => e.bytes), [full], 'cancelled quarter frames never sent; one full frame')
+    assert.ok(system.every(e => !e.panic))
+  } finally { await s.close() }
+})
+
+test('MIDI sync input (ST6a): off by default, clock/transport/MTC bytes drained with host timestamps, never touches a take', { skip }, async () => {
+  const s = await new Raw().start(['--test-hooks'])
+  const deviceId = 'mm-test-midi-input'
+  type Pull = { packets: Array<{ data: number[]; receivedHostNs: number }>; enabled: boolean; accepted: number; dropped: number; nowHostNs: number }
+  const pull = async () => (await s.req({ type: 'midiSyncPull', deviceId })).result as unknown as Pull
+  try {
+    assert.ok((await s.hello(6)).ok)
+    assert.equal((await s.req({ type: 'midiSyncPull', deviceId })).ok, false, 'needs a selected input')
+    assert.ok((await s.req({ type: 'midiInputSelect', ids: [deviceId] })).ok)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0xf8], [0xfa]] })).ok)
+    const off = await pull()
+    assert.equal(off.enabled, false); assert.deepEqual(off.packets, []); assert.equal(off.accepted, 0)
+    assert.ok((await s.req({ type: 'midiSyncSet', deviceId, on: true })).ok)
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: true })).ok)
+    assert.ok((await s.req({ type: 'midiInputInject', deviceId, messages: [[0xfa], [0xf8], [0xf1, 0x25], [0xf2, 0x10, 0x01], [0xfc]] })).ok)
+    const st = (await s.req({ type: 'midiInputState' })).result!['streams'] as Array<{ interrupted: boolean; pending: boolean }>
+    assert.equal(st[0]?.interrupted, false, 'transport/MTC bytes never abort a take')
+    assert.equal(st[0]?.pending, false, 'and are never recorded as take events')
+    const on = await pull()
+    assert.equal(on.enabled, true)
+    assert.deepEqual(on.packets.map(p => p.data), [[0xfa], [0xf8], [0xf1, 0x25], [0xf2, 0x10, 0x01], [0xfc]])
+    assert.ok(on.packets.every((p, i, a) => p.receivedHostNs > 0 && (i === 0 || p.receivedHostNs >= a[i - 1]!.receivedHostNs) && p.receivedHostNs <= on.nowHostNs))
+    assert.equal(on.accepted, 5); assert.equal(on.dropped, 0)
+    assert.deepEqual((await pull()).packets, [], 'pull is destructive')
+    assert.ok((await s.req({ type: 'midiInputCapture', deviceId, on: false })).ok)
+    assert.equal((await s.req({ type: 'midiSyncSet', deviceId, on: 'yes' as unknown as boolean })).ok, false)
+  } finally { await s.close() }
+})
+
 test('MIDI port input: explicit selection, no auto-record, bounded capture, retained overflow and explicit reconnect', { skip }, async () => {
   const s = await new Raw().start(['--test-hooks'])
   const deviceId = 'mm-test-midi-input'
@@ -993,6 +1061,11 @@ test('measureRoundTrip (DAW-ASIO2c): null device with a simulated cable measures
     assert.ok(!none.ok && /no device or clock is open/.test(String(none.error)))
     assert.ok(!(await c.req({ type: 'measureRoundTrip', offset: 0 })).ok, 'nothing recorded yet')
     assert.ok((await c.req({ type: 'openNullDevice', sampleRate: 44100, bufferFrames: 512, manual: true })).ok)
+    // HW-SCARLETT-2d: the input channel is 1-based; 0 and > 64 are refused, 2 is accepted (an absent input records silence).
+    assert.ok(!(await c.req({ type: 'measureRoundTrip', inputChannel: 0 })).ok, 'input channel 0 refused')
+    assert.ok(!(await c.req({ type: 'measureRoundTrip', inputChannel: 65 })).ok, 'input channel 65 refused')
+    const ch2 = await c.req({ type: 'measureRoundTrip', inputChannel: 2 })
+    assert.ok(ch2.ok, ch2.error ?? '')
     const { samples } = await readRoundTrip(c)
     assert.equal(samples.length, 44100 + 64)
     assert.equal(samples.every((x) => x === 0), true, 'no cable: silence comes back')

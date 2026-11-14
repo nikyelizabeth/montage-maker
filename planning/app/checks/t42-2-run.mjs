@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-2-run retire-after=never
 // T42-2 (P2): DetachedRail, section rows, workspace.focus. Run: node planning/app/checks/t42-2-run.mjs
 import path from 'node:path'
 import { shotsDir, startFresh, wait } from './lib/fresh.mjs'

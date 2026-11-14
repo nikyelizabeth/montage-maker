@@ -1,3 +1,4 @@
+// check: oneoff owner=uireview-daw-e2-themes retire-after=never
 // UIREVIEW-DAW-E2 (review only, no product change): the Plugins dialog in every theme at 1366x768 and 1440x900,
 // a scanning state (hanging stub keeps the scan running), a long user-like folder path, keyboard focus walk and
 // layout measurements (dialog inside the window, no horizontal overflow, clipped text). Copy of daw-e2-plugins.mjs.

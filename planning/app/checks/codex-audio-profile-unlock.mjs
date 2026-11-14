@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-audio-profile-unlock retire-after=never
 // Run with: node --import ./test/ts-hooks.mjs planning/app/checks/codex-audio-profile-unlock.mjs
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'

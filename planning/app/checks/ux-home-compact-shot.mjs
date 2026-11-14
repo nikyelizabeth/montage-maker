@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-home-compact-shot retire-after=never
 // UX-fidelity-home-b CP4: shot of Home at 1366x768 (HomeCompact).
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-compact-shot.mjs   (after npm run build)
 import { spawnSync } from 'node:child_process'

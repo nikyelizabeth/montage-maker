@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-home-fidelity-sizes retire-after=never
 // UX-home-thumbnails-and-evidence CP3: Home shots at 1366x768, 2560x1440, 3440x1440 and 150% (CSS zoom 1.5 at 1440x900 = 960x600 layout),
 // plus a hover-actions shot. Fixture data with real covers. Run (after npm run build):
 //   powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-home-fidelity-sizes.mjs

@@ -1,3 +1,4 @@
+// check: oneoff owner=daw-carry-3b-clip-edit retire-after=never
 // DAW-CARRY-3b in-app check: select an audio clip, move the playhead inside it, Split at playhead (Inspector), undo it,
 // then check the clip count and that Split is disabled at the clip start. Screenshot: planning/app/shots/daw-carry-3b-split.png.
 // Run via planning/hw.ps1 check planning/app/checks/daw-carry-3b-clip-edit.mjs after `npm run build`.

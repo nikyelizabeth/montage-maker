@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-b3-shell-shots retire-after=never
 // UX-app-wide-design-standard-b3 cp1: shell surfaces in Mirage and Light at 1280x800 and 3840x2160.
 // Run after `npm run build`:  powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-b3-shell-shots.mjs
 // Surfaces: Home, Settings > Appearance, a dialog (About), a menu, a toast, Command Search, first-start/lock screen.

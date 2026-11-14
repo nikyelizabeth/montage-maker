@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-music-mix-shot retire-after=never
 // UX-music-mix-view-to-mixerv2: Music Mix view with a 6-track coloured fixture (inserts, sends, a group bus), checks + screenshots.
 // PNG: planning/reports/fidelity/music-mix-<theme>-<w>x<h>.png
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-music-mix-shot.mjs

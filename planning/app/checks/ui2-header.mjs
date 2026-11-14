@@ -1,3 +1,4 @@
+// check: oneoff owner=ui2-header retire-after=never
 // UI-2 in-app checks: header height <= 56 px, More menu holds what does not fit, active tab marking, menu look. After `npm run build`:
 //   node planning/app/checks/ui2-header.mjs
 import path from 'node:path'

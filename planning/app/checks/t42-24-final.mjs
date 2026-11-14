@@ -1,3 +1,4 @@
+// check: oneoff owner=t42-24-final retire-after=never
 // T42-24 (S2 final): performance + visual pass. Run after `npm run build`: node planning/app/checks/t42-24-final.mjs
 import path from 'node:path'
 import { shotsDir, startFresh, wait } from './lib/fresh.mjs'

@@ -102,7 +102,7 @@ const PREP: PrepPolicy[] = ['basic', 'balanced', 'editing', 'pause']
 const LIBRARY: LibrarySetup[] = ['keep', 'plain', 'mixed', 'encrypted']
 
 const text = (v: unknown, max = 1000): string | null => (typeof v === 'string' && v.trim() ? v.slice(0, max) : null)
-const pick = <T>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback)
+const pick = <T,>(v: unknown, list: readonly T[], fallback: T): T => (list.includes(v as T) ? (v as T) : fallback)
 
 /** The draft as read back from settings: every field checked, anything else dropped. */
 export function cleanDraft(raw: unknown, base: SetupDraft): SetupDraft {

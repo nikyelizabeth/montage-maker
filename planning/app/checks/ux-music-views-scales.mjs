@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-music-views-scales retire-after=never
 // UX-fidelity-music-n cp1: Arrange / Mix / Edit at 150% scale, Light, High contrast, 1366x768 and 2560x1440, with overflow check.
 // PNG: planning/reports/fidelity/music-view-<mode>-<variant>.png
 // Run: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-music-views-scales.mjs

@@ -3,9 +3,10 @@ import { validateRecStatus, validateTransportState, type RecStatusReport } from 
 import type { MeasuredRoundTrip } from '../../../../shared/audioRoundTrip'
 import { canArm, latencyIndicator, newMeter, updateMeter, type LatencyReport, type MeterState } from '../../../../shared/music/recording'
 import { watchMeasuredRoundTrip } from '../../store/audioDriverSettings'
-import { startRecording, stopRecording } from '../../store/musicRecord'
+import { recordingGraphTracks, startRecording, stopRecording } from '../../store/musicRecord'
 import { Button } from '../../ui'
 import { LevelMeter } from './Strip'
+import { inputPresetsUiEnabled, MultiInputSetup } from './MultiInputSetup'
 
 /**
  * Input strips of the recorder (DAW-C2b): arm, input meter with peak hold and a sticky clip light, the record button and the latency
@@ -29,8 +30,10 @@ export function RecordInputs(): React.JSX.Element | null {
   const latency = latencyReport ? latencyIndicator(latencyReport, measured) : null
   const meterRef = useRef<MeterState[]>([])
   const [recoverable, setRecoverable] = useState<RecoverableInfo[]>([])
+  const [bandSetup, setBandSetup] = useState(false)
   const recoveryEpoch = useRef(0)
   const mounted = useRef(false)
+  const showBandSetup = inputPresetsUiEnabled()
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false; recoveryEpoch.current++ }
@@ -124,7 +127,7 @@ export function RecordInputs(): React.JSX.Element | null {
   const setup = async (pairs = false): Promise<void> => {
     const inputs = status?.deviceInputs ?? 0
     const tracksFor = pairs ? Array.from({ length: Math.min(MAX_DEFAULT_TRACKS, Math.floor(inputs / 2)) }, (_, i) => [2 * i, 2 * i + 1]) : Array.from({ length: Math.min(MAX_DEFAULT_TRACKS, inputs) }, (_, i) => [i])
-    take(await window.api.audio.rec.configure(tracksFor))
+    take(await window.api.audio.rec.configure(tracksFor, recordingGraphTracks(tracksFor.length)))
   }
 
   return (
@@ -204,6 +207,11 @@ export function RecordInputs(): React.JSX.Element | null {
                 Set up stereo pairs
               </button>
             ) : null}
+            {showBandSetup ? (
+              <Button data-testid="rec-band-setup" disabled={!deviceOpen} onClick={() => setBandSetup(true)}>
+                Band setup…
+              </Button>
+            ) : null}
           </>
         ) : status?.recording ? (
           <button type="button" data-testid="rec-stop" onClick={() => void stop()}>
@@ -219,7 +227,20 @@ export function RecordInputs(): React.JSX.Element | null {
           {latency?.label ?? 'Latency unknown (no report from the audio service)'}
         </output>
         {error ? <output role="alert">{error}</output> : null}
+        {showBandSetup && tracks.length > 0 ? (
+          <Button data-testid="rec-band-setup" disabled={!deviceOpen || !!status?.recording} onClick={() => setBandSetup(true)}>
+            Band setup…
+          </Button>
+        ) : null}
       </div>
+      {bandSetup ? (
+        <MultiInputSetup
+          deviceInputs={status?.deviceInputs ?? 0}
+          peaks={tracks.map((t) => t.peak)}
+          onClose={() => setBandSetup(false)}
+          onConfigured={take}
+        />
+      ) : null}
     </div>
   )
 }

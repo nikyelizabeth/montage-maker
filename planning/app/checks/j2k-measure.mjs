@@ -1,3 +1,4 @@
+// check: oneoff owner=j2k-measure retire-after=never
 // FEATURE-jpeg2000-master-export (3514mb) cp3: speed/size of the master step (src/main/jpeg2000Export.ts) on a high-detail
 // 1080p25 intermediate (testsrc2 + film-grain noise: a worst case for intra-frame coding; flat montage photos are far smaller).
 // Run: node planning/app/checks/j2k-measure.mjs <seconds> <variant>   variant = seq-lossless | seq-vl | mxf-lossless | mxf-vl

@@ -12,7 +12,8 @@ import {
   resolveBuildProfile,
   resolveExportFormatId,
   setExportCodecs,
-  HEVC_ENCODE_FALLBACK_NOTICE
+  HEVC_ENCODE_FALLBACK_NOTICE,
+  PRORES_ENCODE_FALLBACK_NOTICE
 } from '../src/shared/exportFormats'
 import { cleanSplitSettings } from '../src/shared/split'
 import { CPU_ENCODER } from '../src/shared/perf'
@@ -45,7 +46,8 @@ test('flag off: HEVC encode options hidden; saved ids fall back to H.264 with no
   setExportCodecs({ hevcEncode: false })
   assert.deepEqual(
     offeredExportFormats().map((f) => f.id),
-    EXPORT_FORMATS.filter((f) => f.video !== 'hevc' && f.id !== 'j2k-master').map((f) => f.id)
+    // Edit master and JPEG 2000 follow hevcEncode unless set on their own (all three are off in public-safe).
+    EXPORT_FORMATS.filter((f) => f.video !== 'hevc' && f.video !== 'prores' && f.id !== 'j2k-master').map((f) => f.id)
   )
   assert.ok(!offeredExportFormats().some((f) => /HEVC|H\.265/.test(f.label)))
   const mp4 = resolveExportFormatId('mp4-hevc')
@@ -58,6 +60,21 @@ test('flag off: HEVC encode options hidden; saved ids fall back to H.264 with no
   assert.equal(formatOf({ format: 'mkv-hevc' }).id, 'mkv-h264')
   // Catalog and raw lookup still know HEVC (code path kept for licensed builds).
   assert.equal(exportFormat('mp4-hevc').video, 'hevc')
+})
+
+test('Edit master (prores_ks): offered in private, hidden in public-safe; a saved choice falls back to MP4 H.264 with a notice', () => {
+  assert.equal(exportCodecsForProfile('private').proresEncode, true)
+  assert.equal(exportCodecsForProfile('public-safe').proresEncode, false)
+  assert.ok(offeredExportFormats(exportCodecsForProfile('private')).some((f) => f.id === 'mov-prores'))
+  assert.ok(!offeredExportFormats(exportCodecsForProfile('public-safe')).some((f) => f.video === 'prores'))
+  assert.equal(resolveExportFormatId('mov-prores', exportCodecsForProfile('private')).id, 'mov-prores')
+  const ps = resolveExportFormatId('mov-prores', exportCodecsForProfile('public-safe'))
+  assert.equal(ps.id, 'mp4-h264')
+  assert.equal(ps.notice, PRORES_ENCODE_FALLBACK_NOTICE)
+  setExportCodecs(exportCodecsForProfile('public-safe'))
+  assert.equal(formatOf({ format: 'mov-prores' }).id, 'mp4-h264')
+  // Explicitly on wins over hevcEncode (a build with ProRes but no HEVC).
+  assert.ok(offeredExportFormats({ hevcEncode: false, proresEncode: true }).some((f) => f.id === 'mov-prores'))
 })
 
 test('flag off: main encode guard maps HEVC format to H.264 args', () => {

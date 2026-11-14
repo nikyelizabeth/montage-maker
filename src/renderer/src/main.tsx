@@ -21,6 +21,7 @@ else if (view === 'monitor') {
 else if (view === 'ui-gallery') void import('./ui/Gallery').then((m) => m.mountGallery())
 else if (view === 'audio-setup') void import('./components/music/AudioSetupPage').then((m) => m.mountAudioSetup())
 else if (view === 'player') void import('./PlayerApp').then((m) => m.mountPlayer())
+else if (view === 'pictureOutput') void import('./PictureOutputApp').then((m) => m.mountPictureOutput())
 else if (view) void import('./ViewApp').then((m) => m.mountView(view, new URLSearchParams(location.search).get('section') ?? undefined))
 else
   // Flags are decided by the main process (the dev override lives there); they are applied before the first render.

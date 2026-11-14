@@ -1,7 +1,23 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import type { SnapGrid } from '../../../../shared/music/snap'
-import { SNAP_GRIDS, isSnapGrid } from '../../../../shared/music/snap'
+import { isSnapGrid, visibleSnapGrids } from '../../../../shared/music/snap'
+import { SNAP_TO_TRANSIENTS_LABS_ID } from '../../../../shared/music/transients'
+import {
+  clearEditGroups,
+  EDIT_GROUPS_LABS_ID,
+  linkTracksForEditGroup,
+  listEditGroups,
+  trackIdsForClips
+} from '../../../../shared/music/editGroups'
+import {
+  EDIT_MODES,
+  EDIT_MODE_HINTS,
+  EDIT_MODE_LABELS,
+  getEditMode,
+  setEditMode,
+  subscribeEditMode
+} from '../../../../shared/music/editMode'
 import { barBeatLabel, clampPps, sampleToPx } from '../../../../shared/music/arrangementView'
 import type { TempoMap } from '../../../../shared/music/timebase'
 import type { TrackHeights } from '../../../../shared/music/trackHeights'
@@ -9,6 +25,38 @@ import { PRESETS, setAllPreset, zoomHeights } from '../../../../shared/music/tra
 import { Button } from '../../ui/Button'
 import { Popover } from '../../ui'
 import { RULER_H, trackSlotVar } from '../../../../shared/timelineVisuals'
+import { readMusic } from '../../../../shared/music/model'
+import { labsFlagEnabled } from '../LabsSettingsSection'
+import { getState } from '../../store/project'
+import { musicSampleRate } from '../../store/clipStretch'
+import { musicSelection } from '../../store/musicSelection'
+import { arrangementPrimeSnapTransients } from './ArrangementHandlers'
+
+function useLabsFlag(id: string): boolean {
+  const [on, setOn] = useState(() => labsFlagEnabled(id))
+  useEffect(() => {
+    const sync = (): void => setOn(labsFlagEnabled(id))
+    window.addEventListener('montage-labs-changed', sync)
+    return () => window.removeEventListener('montage-labs-changed', sync)
+  }, [id])
+  return on
+}
+
+function useSnapToTransientsLabs(): boolean {
+  return useLabsFlag(SNAP_TO_TRANSIENTS_LABS_ID)
+}
+
+function useEditGroupsLabs(): boolean {
+  return useLabsFlag(EDIT_GROUPS_LABS_ID)
+}
+
+function snapGridLabel(g: SnapGrid): string {
+  if (g === 'off') return 'Off'
+  if (g === 'bar') return 'Bar'
+  if (g === 'beat') return 'Beat'
+  if (g === 'transients') return 'Transients'
+  return g
+}
 
 export function readArrangementOverviewPref(): boolean {
   try {
@@ -53,6 +101,16 @@ export function ArrangementToolbarControls({
   pps: number
   zoomBy: (factor: number) => void
 }): React.JSX.Element {
+  const transientsLabs = useSnapToTransientsLabs()
+  const editGroupsLabs = useEditGroupsLabs()
+  const editMode = useSyncExternalStore(subscribeEditMode, getEditMode)
+  const [, setGroupTick] = useState(0)
+  const grids = visibleSnapGrids(transientsLabs)
+  useEffect(() => {
+    if (!transientsLabs && grid === 'transients') setGrid('beat')
+  }, [transientsLabs, grid, setGrid])
+  const selectValue = grids.includes(grid) ? grid : 'beat'
+  const groupCount = listEditGroups().reduce((n, g) => n + g.trackIds.length, 0)
   return (
     <>
       <span className="arr-height-label">Height</span>
@@ -70,6 +128,21 @@ export function ArrangementToolbarControls({
           </button>
         ))}
       </div>
+      <span className="arr-height-label">Edit</span>
+      <div role="radiogroup" aria-label="Edit mode" data-testid="arr-edit-mode">
+        {EDIT_MODES.map((m) => (
+          <Button
+            key={m}
+            kind="ghost"
+            data-testid={`arr-edit-mode-${m}`}
+            selected={editMode === m}
+            title={EDIT_MODE_HINTS[m]}
+            onClick={() => setEditMode(m)}
+          >
+            {EDIT_MODE_LABELS[m]}
+          </Button>
+        ))}
+      </div>
       <Popover label="Arrangement options" trigger="More ▾">
         <div className="arr-more">
           <div role="group" aria-label="Ruler">
@@ -82,14 +155,59 @@ export function ArrangementToolbarControls({
           </div>
           <label>
             Snap{' '}
-            <select data-testid="arr-snap" value={grid} onChange={(e) => isSnapGrid(e.target.value) && setGrid(e.target.value)}>
-              {SNAP_GRIDS.map((g) => (
+            <select
+              data-testid="arr-snap"
+              value={selectValue}
+              onChange={(e) => {
+                if (!isSnapGrid(e.target.value)) return
+                if (e.target.value === 'transients' && !transientsLabs) return
+                setGrid(e.target.value)
+                if (e.target.value === 'transients') {
+                  const music = readMusic(getState().project.music)
+                  if (music.status === 'ok') {
+                    const ids = music.section.tracks.flatMap((t) => (t.clips ?? []).map((c) => c.id))
+                    arrangementPrimeSnapTransients(music.section, ids, musicSampleRate())
+                  }
+                }
+              }}
+            >
+              {grids.map((g) => (
                 <option key={g} value={g}>
-                  {g === 'off' ? 'Off' : g === 'bar' ? 'Bar' : g === 'beat' ? 'Beat' : g}
+                  {snapGridLabel(g)}
                 </option>
               ))}
             </select>
           </label>
+          {editGroupsLabs ? (
+            <div role="group" aria-label="Edit groups" data-testid="arr-edit-groups">
+              <Button
+                data-testid="arr-edit-group-link"
+                title="Link tracks of the selected clips so move, trim, split, fade and delete apply together"
+                onClick={() => {
+                  const music = readMusic(getState().project.music)
+                  if (music.status !== 'ok') return
+                  const tracks = trackIdsForClips(music.section, musicSelection().clips)
+                  linkTracksForEditGroup(tracks)
+                  setGroupTick((n) => n + 1)
+                }}
+              >
+                Link selected tracks
+              </Button>
+              <Button
+                data-testid="arr-edit-group-clear"
+                title="Clear session edit groups"
+                onClick={() => {
+                  clearEditGroups()
+                  setGroupTick((n) => n + 1)
+                }}
+              >
+                Clear edit groups
+              </Button>
+              <span className="arr-hint" data-testid="arr-edit-group-status">
+                {groupCount ? `Edit group tracks: ${groupCount}` : 'No edit group'}
+              </span>
+            </div>
+          ) : null}
           <div role="group" aria-label="Vertical zoom">
             <button type="button" data-testid="arr-vzoom-out" aria-label="Shorter tracks" title="Shorter tracks (Alt+Down)" onClick={() => editHeights(zoomHeights(heights, ids, 0.8))}>
               ↧
@@ -106,7 +224,9 @@ export function ArrangementToolbarControls({
               +
             </button>
           </div>
-          <span className="arr-hint">Click the ruler to place the playhead · Shift-drag it for a loop · drag clip edges to trim</span>
+          <span className="arr-hint">
+            Click the ruler to place the playhead · Shift-drag it for a loop · drag clip edges to trim · Edit mode: {EDIT_MODE_HINTS[editMode]}
+          </span>
         </div>
       </Popover>
     </>

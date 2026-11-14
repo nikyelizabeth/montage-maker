@@ -1,3 +1,4 @@
+// check: oneoff owner=claude-note-transform retire-after=never
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'

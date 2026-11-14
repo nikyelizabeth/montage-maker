@@ -1,3 +1,4 @@
+// check: oneoff owner=ai-e1-pin-tokenizer retire-after=never
 // AI-E1: pins vocab.json and merges.txt of the CLIP repo (non-LFS files have no x-linked-etag, so the cross-check is
 // the git blob id from the tree API: sha1("blob <size>\0" + bytes) must equal it) and records size + sha256.
 import { createHash } from 'node:crypto'

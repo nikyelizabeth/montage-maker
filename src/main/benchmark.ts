@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { readdir, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { convertOne } from './convert'
+import { benchSourceArgs, benchStillArgs } from './encoderArgs'
 import { isBlocked } from './encoders'
 import { FFMPEG, probeMedia, runFfmpeg } from './ffmpeg'
 import { hardwareReady } from './hardware'
@@ -90,26 +91,30 @@ async function generate(dir: string, signal: AbortSignal): Promise<{ media: Medi
   // Light camera-like grain: heavier noise is nearly incompressible and exaggerates encoder differences.
   const grain = 'noise=alls=4:allf=t'
   report('Generating test clips', 0.01)
+  const clipSrc = benchSourceArgs(16)
   await runFfmpeg(
     [
       '-f', 'lavfi', '-i', `testsrc2=size=1280x720:rate=30,${grain}`,
       '-t', String(CLIPS * CLIP_SECONDS),
-      '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '16', '-pix_fmt', 'yuv420p',
+      ...clipSrc.codec,
       '-force_key_frames', `expr:gte(t,n_forced*${CLIP_SECONDS})`,
       '-f', 'segment', '-segment_time', String(CLIP_SECONDS), '-reset_timestamps', '1',
-      path.join(dir, 'clip_%03d.mp4')
+      path.join(dir, `clip_%03d${clipSrc.ext}`)
     ],
     { signal }
   )
   report('Generating test photos', 0.04)
+  const still = benchStillArgs()
   await runFfmpeg(
-    ['-f', 'lavfi', '-i', `testsrc2=size=1920x1080:rate=1,hue=h=t*37,${grain}`, '-frames:v', String(STILLS), '-q:v', '3', path.join(dir, 'photo_%03d.jpg')],
+    ['-f', 'lavfi', '-i', `testsrc2=size=1920x1080:rate=1,hue=h=t*37,${grain}`, '-frames:v', String(STILLS), ...still.codec, path.join(dir, `photo_%03d${still.ext}`)],
     { signal }
   )
   report('Generating the conversion source', 0.06)
-  const convertSrc = path.join(dir, 'convert-source.mov')
+  const convertCodec = benchSourceArgs(14)
+  // Private keeps its .mov source (x264); public-safe VP9 goes in MKV.
+  const convertSrc = path.join(dir, `convert-source${convertCodec.ext === '.mkv' ? '.mkv' : '.mov'}`)
   await runFfmpeg(
-    ['-f', 'lavfi', '-i', `testsrc2=size=1920x1080:rate=30,${grain}`, '-t', String(CONVERT_SECONDS), '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', convertSrc],
+    ['-f', 'lavfi', '-i', `testsrc2=size=1920x1080:rate=30,${grain}`, '-t', String(CONVERT_SECONDS), ...convertCodec.codec, convertSrc],
     { signal }
   )
   const names = (await readdir(dir)).filter((n) => /^(clip|photo)_/.test(n)).sort()

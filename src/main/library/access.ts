@@ -5,9 +5,12 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { protectedId, type Asset } from '../../shared/library'
-import { EncryptedReader, decryptChunked, decryptFile, encryptChunked } from '../chunked'
+import { EncryptedReader, decryptChunked, decryptFile, encryptChunked, type DomainKey } from '../chunked'
 import { keyring } from '../keyring'
-import { StrictModeError, registerProtectedAccess, type LocalFile } from '../protectedPaths'
+import { markNotIndexed } from '../winTraces'
+import { StrictModeError, registerProtectedAccess, type LocalFile, type LocalOptions } from '../protectedPaths'
+import { ProtectedStreamRegistry, type StreamLease } from '../protectedStreams'
+import { destroyScratch, resetScratch, setScratchRoot } from '../scratch'
 import { workRoot } from '../work'
 import { currentLibrary } from './service'
 import { domainName, inside, type LibraryStore } from './store'
@@ -43,11 +46,11 @@ export function setClosing(ids: string[], on: boolean): void {
 
 export const isClosing = (): boolean => closing.size > 0
 
-const usable = (d: Buffer | string): Buffer | null => {
+const usable = (d: Buffer | string): DomainKey | null => {
   const hex = typeof d === 'string' ? d : d.toString('hex')
-  return closing.has(hex) ? null : keyring.keyFor(hex, 'area')
+  return closing.has(hex) ? null : keyring.handleFor(hex, 'area')
 }
-const keyFor = (d: Buffer): Buffer | null => usable(d)
+const keyFor = (d: Buffer): DomainKey | null => usable(d)
 
 /** The encrypted item a `mmlib:` reference points at, while its area is unlocked. */
 export async function resolveProtected(p: string): Promise<Resolved | null> {
@@ -99,7 +102,30 @@ export async function openEncrypted(file: string): Promise<EncryptedReader> {
 
 /** Closes every open reader of these areas (streams being played stop with an error). */
 export async function closeReaders(domains: string[]): Promise<void> {
+  // First, synchronously: no stream of these areas serves another byte (a key wipe alone would not stop them).
+  for (const d of domains) streams.revokeDomain(d)
   await Promise.all([...readers].filter((r) => domains.includes(r.domain)).map((r) => r.close()))
+}
+
+/** Loopback streams for FFmpeg/ffprobe inputs: decrypted on the fly, never written to disk. */
+export const streams = new ProtectedStreamRegistry(openEncrypted)
+
+/** `MM_PROTECTED_STREAMS=0` returns to temporary decrypted copies for every input (fallback switch). */
+const streamsEnabled = (): boolean => process.env['MM_PROTECTED_STREAMS'] !== '0'
+
+async function localOrStage(p: string, signal?: AbortSignal, opts?: LocalOptions): Promise<LocalFile> {
+  if (!opts?.stream || !streamsEnabled()) return stage(p, signal)
+  const r = await resolveProtected(p)
+  if (!r) throw locked()
+  let lease: StreamLease
+  try {
+    lease = await streams.issue(r.file, r.domain, opts.ext)
+  } catch (err) {
+    // A lock is final; anything else (an input the stream can't serve) falls back to a copy, when strict mode allows one.
+    if (closing.has(r.domain) || !usable(r.domain)) throw err
+    return stage(p, signal)
+  }
+  return { file: lease.url, release: lease.release, revoked: lease.revoked }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -107,6 +133,7 @@ export async function closeReaders(domains: string[]): Promise<void> {
 
 const IDLE_MS = 90_000
 const stagingRoot = (): string => path.join(workRoot(), 'staging')
+setScratchRoot(() => path.join(workRoot(), 'scratch'))
 /** An area's staging folder; the id is checked so the folder is always inside staging. */
 const stagingDir = (domain: string): string => inside(stagingRoot(), path.join(stagingRoot(), domainName(domain)))
 
@@ -129,6 +156,7 @@ export const stagedCount = (): number => staged.size
 function restrict(dir: string): Promise<void> {
   if (restricted.has(dir) || process.platform !== 'win32') return Promise.resolve()
   restricted.add(dir)
+  markNotIndexed(dir)
   const user = process.env['USERDOMAIN'] ? `${process.env['USERDOMAIN']}\\${os.userInfo().username}` : os.userInfo().username
   return new Promise((resolve) => {
     execFile('icacls', [dir, '/inheritance:r', '/grant:r', `${user}:(OI)(CI)F`], { windowsHide: true }, () => resolve())
@@ -136,7 +164,7 @@ function restrict(dir: string): Promise<void> {
 }
 
 async function saveManifest(domain: string): Promise<void> {
-  const key = keyring.keyFor(domain, 'area')
+  const key = keyring.handleFor(domain, 'area')
   if (!key) return
   const list = [...staged.values()].filter((x) => x.domain === domain).map((x) => ({ file: path.basename(x.file), asset: x.asset }))
   const file = path.join(stagingDir(domain), 'staged.mmenc')
@@ -250,7 +278,11 @@ export async function privateJobDir(): Promise<string> {
 
 /** Removes every temporary decrypted copy of an area (on lock), or of all areas. */
 export async function clearStaging(domain?: string): Promise<void> {
+  // Crypto-erase the session's scratch files first (key zeroed synchronously). Scratch is session-wide, so a lock of any
+  // area ends it; later work starts a new session with a new key. Safe over convenient: a job of another area re-runs.
+  const erased = destroyScratch().then(resetScratch)
   for (const [k, x] of [...staged]) if (!domain || x.domain === domain) await removeStaged(k)
+  await erased.catch(() => {})
   if (domain) {
     let dir: string
     try {
@@ -268,12 +300,13 @@ export async function clearStaging(domain?: string): Promise<void> {
 export async function cleanStaleStaging(): Promise<void> {
   restricted.clear()
   await rm(stagingRoot(), { recursive: true, force: true }).catch(() => {})
+  await rm(path.join(workRoot(), 'scratch'), { recursive: true, force: true }).catch(() => {})
 }
 
 const MAX_BUFFER = 512 * 1024 * 1024
 
 registerProtectedAccess({
-  local: stage,
+  local: localOrStage,
   buffer: async (p) => {
     const r = await resolveProtected(p)
     if (!r) throw locked()

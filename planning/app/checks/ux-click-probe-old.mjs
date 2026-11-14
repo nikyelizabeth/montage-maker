@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-click-probe-old retire-after=never
 // Probe of the 1.6.6 UI for the baseline paths of jobs 6, 7, 9, 11 (UX-video-efficiency-measure-c cp3). Not a measurement.
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'

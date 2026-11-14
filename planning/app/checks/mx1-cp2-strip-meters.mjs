@@ -1,3 +1,4 @@
+// check: oneoff owner=mx1-cp2-strip-meters retire-after=never
 // MX-1 cp2 in-app check: the track strips show post-fader peak / RMS from the real native service while playing.
 // Fixture: 8 s stereo 440 Hz tone, envelope 0.15..0.75 (peak 0.75 = -2.5 dBFS), track fader at 0 dB, centre pan.
 // Run after `npm run build`:  powershell -File planning/hw.ps1 check planning/app/checks/mx1-cp2-strip-meters.mjs

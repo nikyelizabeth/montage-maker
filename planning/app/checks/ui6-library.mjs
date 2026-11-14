@@ -1,3 +1,4 @@
+// check: oneoff owner=ui6-library retire-after=never
 // UI-6 in-app checks: Library banner, breadcrumbs, Copied/Linked badges.
 //   node planning/app/checks/ui6-library.mjs   (after npm run build)
 import path from 'node:path'

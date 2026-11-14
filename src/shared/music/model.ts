@@ -24,8 +24,10 @@ import { addDrumRow, consolidateDrumClipList, createDrumPattern, DRUM_LIMITS, dr
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
 import { applyMidiCommand, validateMidiData, type MidiCommand, type MidiData } from './midi'
 import { sourcesOf, validateSources, type MusicSource } from './sources'
-import { clipStretchProblem, scaleClipShape, type ClipStretch } from './clipStretch'
+import { clipStretchProblem, scaleClipShape, type ClipStretch } from './clipStretchCore'
 import { CompError, compRegions, toTake, validateComping, type Comp, type CompPick, type CompRegion, type FadeCurve, type MusicTake, type NewTake, type TakeLane } from './comping'
+import { musicOpFamily, runMusicBatchCommands, wrapAutomationRunResult } from './musicModelComplexityHelpers'
+import { gameMetadataProblem, type GameMetadata } from '../gameMetadata'
 
 export type { MusicSource }
 
@@ -68,8 +70,17 @@ export interface MusicClip {
   gainDb: number
   fadeIn: number
   fadeOut: number
+  /**
+   * Optional fade curve for the clip fade-in / fade-out (Labs crossfade editor).
+   * Absent = linear (equal-gain), matching the engine default. Unknown/invalid values
+   * are refused on validate; older projects without these keys stay valid.
+   */
+  fadeInShape?: FadeCurve
+  fadeOutShape?: FadeCurve
   /** MX-3: gain envelope points (see clipEnvelope.ts); absent = none. Read it with `readEnvelope`, never trust it raw. */
   gainEnv?: Array<{ at: number; db: number }>
+  /** Optional game-audio metadata (see `gameMetadata.ts`). Absent unless used; unknown keys inside are kept. */
+  game?: GameMetadata
   [unknown: string]: unknown
 }
 /** DAW-C7: a send from a track to an aux return. `post` taps after the fader (follows it); otherwise pre-fader (not moved by it). */
@@ -88,6 +99,11 @@ export interface MusicTrack {
   pan: number
   mute: boolean
   solo: boolean
+  /**
+   * Solo-safe: when any other strip is soloed, this strip stays audible on the mix (returns stay in the send path).
+   * On aux/return strips the default is on (absent = on for aux; absent = off for other types). Explicit `false` opts out.
+   */
+  soloSafe?: boolean
   clips?: MusicClip[]
   /** DAW-C7: the folder or group bus this track belongs to (null or absent: top level). */
   parent?: string | null
@@ -95,7 +111,7 @@ export interface MusicTrack {
   invert?: boolean
   /** MX-1b2: input trim in dB before the inserts, -24..+24 (absent = 0). */
   inputTrimDb?: number
-  /** MX-1b2: strip lock. A locked strip refuses fader, pan, mute, solo, polarity, trim, output and send edits (absent = unlocked). */
+  /** MX-1b2: strip lock. A locked strip refuses fader, pan, mute, solo, polarity, trim, solo-safe, output and send edits (absent = unlocked). */
   locked?: boolean
   /** MX-1b2: strip note, plain text up to `NOTE_MAX` characters. Lives inside the sealed project like every other field; never put its text in errors, labels or logs. */
   note?: string
@@ -216,8 +232,18 @@ function validateClip(c: unknown, where: string): void {
   if (x.anchor !== 'musical' && x.anchor !== 'absolute') bad(`clip ${String(x.id)}: anchor must be musical or absolute`)
   if (!isDb(x.gainDb)) bad(`clip ${String(x.id)}: gain out of range`)
   if (!isSample(x.fadeIn) || !isSample(x.fadeOut) || (x.fadeIn as number) + (x.fadeOut as number) > (x.length as number)) bad(`clip ${String(x.id)}: fades out of range`)
+  if (x.fadeInShape !== undefined && x.fadeInShape !== 'linear' && x.fadeInShape !== 'equalPower') {
+    bad(`clip ${String(x.id)}: fadeInShape must be linear or equalPower`)
+  }
+  if (x.fadeOutShape !== undefined && x.fadeOutShape !== 'linear' && x.fadeOutShape !== 'equalPower') {
+    bad(`clip ${String(x.id)}: fadeOutShape must be linear or equalPower`)
+  }
   if (x.stretch !== undefined) {
     const p = clipStretchProblem(x.stretch)
+    if (p) bad(`clip ${String(x.id)}: ${p}`)
+  }
+  if (x.game !== undefined) {
+    const p = gameMetadataProblem(x.game)
     if (p) bad(`clip ${String(x.id)}: ${p}`)
   }
 }
@@ -301,6 +327,7 @@ function validateSectionTracks(tracks: unknown[]): number {
     if (!isDb(tr.gainDb)) bad(`track ${String(tr.id)}: gain out of range`)
     if (typeof tr.pan !== 'number' || !(tr.pan >= -1 && tr.pan <= 1)) bad(`track ${String(tr.id)}: pan out of range`)
     if (typeof tr.mute !== 'boolean' || typeof tr.solo !== 'boolean') bad(`track ${String(tr.id)}: mute/solo must be true or false`)
+    if (tr.soloSafe !== undefined && typeof tr.soloSafe !== 'boolean') bad(`track ${String(tr.id)}: soloSafe must be true or false`)
     if (tr.locked !== undefined && typeof tr.locked !== 'boolean') bad(`track ${String(tr.id)}: locked must be true or false`)
     if (tr.inputTrimDb !== undefined && !isTrimDb(tr.inputTrimDb)) bad(`track ${String(tr.id)}: input trim out of range`)
     if (tr.clips !== undefined) {
@@ -558,7 +585,7 @@ export type MusicCommand =
   | { op: 'removeTrack'; id: string }
   | { op: 'renameTrack'; id: string; name: string }
   | { op: 'reorderTrack'; id: string; to: number }
-  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; inputTrimDb?: number; locked?: boolean; note?: string | null; mute?: boolean; solo?: boolean; invert?: boolean; color?: string | null; icon?: string | null }
+  | { op: 'setTrack'; id: string; gainDb?: number; pan?: number; inputTrimDb?: number; locked?: boolean; note?: string | null; mute?: boolean; solo?: boolean; soloSafe?: boolean; invert?: boolean; color?: string | null; icon?: string | null }
   /** DAW-D9: sets the instrument preset of a midi/instrument/drum track; `null` removes it. Other track types are refused. */
   | { op: 'setInstrument'; id: string; instrument: MusicInstrument | null; sources?: MusicSource[] }
   /** DAW-D16: marks an instrument-playing track frozen (its stand-in audio track and clip) or clears the mark with `null`. */
@@ -583,7 +610,8 @@ export type MusicCommand =
    * edit (add, remove, reorder, bypass, dry/wet, parameter, paste, preset) is built with the pure helpers in `audioInserts.ts`
    * and applied as one command, so each is one undo step. `label` names the step ("Change EQ", "Bypass insert", ...).
    */
-  | { op: 'setInserts'; target: string; inserts: MusicInsert[]; label?: string }
+  /** `sources`: audio sources an insert names (a convolution reverb's own impulse response), added in the same undo step. */
+  | { op: 'setInserts'; target: string; inserts: MusicInsert[]; label?: string; sources?: MusicSource[] }
   /**
    * DAW-E4: replaces the hosted-plugin slots of a track (`target` = track id) or the master ("@master"). Built with the
    * pure helpers in `plugins/pluginState.ts` (add, remove, bypass, relink, discard previous, store host state); one
@@ -598,6 +626,10 @@ export type MusicCommand =
   | { op: 'setTempo'; tick: number; bpm: number }
   | { op: 'setTimeSig'; bar: number; num: number; den: number }
   | { op: 'addMarker'; id: string; sample: number; name: string; kind?: MarkerKind }
+  /** Rename a marker or memory location (one undo step). */
+  | { op: 'renameMarker'; id: string; name: string }
+  /** Remove a marker or memory location (one undo step). */
+  | { op: 'removeMarker'; id: string }
   /** DAW-C4: adds takes to a take lane (the lane is created when `laneId` is new). Each take's source must be in `sources`. */
   | { op: 'addTakes'; trackId: string; laneId: string; takes: NewTake[] }
   /** DAW-C4: sets a comp from picks (newest pick wins where picks overlap); replaces the comp with this id. */
@@ -611,8 +643,11 @@ export type MusicCommand =
   | { op: 'duplicateClip'; id: string; newId: string; start: number; trackId?: string }
   /** DAW-C6: clip gain as data (nondestructive). */
   | { op: 'setClipGain'; id: string; gainDb: number }
-  /** DAW-C6: fade lengths as data (nondestructive). Refused when the fades would be longer than the clip. */
-  | { op: 'setClipFades'; id: string; fadeIn: number; fadeOut: number }
+  /**
+   * DAW-C6: fade lengths as data (nondestructive). Refused when the fades would be longer than the clip.
+   * Optional shapes (Labs crossfade): when omitted, existing clip shapes are left unchanged.
+   */
+  | { op: 'setClipFades'; id: string; fadeIn: number; fadeOut: number; fadeInShape?: FadeCurve; fadeOutShape?: FadeCurve }
   /** MX-3: sets the clip's gain envelope (points relative to the clip start), or removes it with `points: null`. */
   | { op: 'setClipEnvelope'; id: string; points: Array<{ at: number; db: number }> | null }
   /**
@@ -653,6 +688,8 @@ export function commandLabel(c: MusicCommand): string {
     case 'setInserts': return c.label ?? 'Change inserts'
     case 'setPluginSlots': return c.label ?? 'Change plugins'
     case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
+    case 'renameMarker': return 'Rename location'
+    case 'removeMarker': return 'Remove location'
     case 'setClipEnvelope': return c.points === null ? 'Remove clip gain envelope' : 'Edit clip gain envelope'
     case 'setClipStretch': return c.stretch === null ? 'Reset stretch and pitch' : 'Stretch and pitch clip'
     case 'setDrumStep': return drumStepLabel(c.patch)
@@ -666,7 +703,7 @@ export function commandLabel(c: MusicCommand): string {
 }
 
 /** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
-const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'addMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
   addMidiTrack: 'Add MIDI track',
   removeEmptyMidiTrack: 'Remove empty MIDI track',
   midi: 'Edit MIDI clip',
@@ -754,7 +791,7 @@ const unsupported = (t: { type: string }): string => `${t.type} tracks are not s
 const mapTrack = (s: MusicSection, id: string, f: (t: MusicTrack) => MusicTrack): MusicSection => ({ ...s, tracks: s.tracks.map((t) => (t.id === id ? f(t) : t)) })
 
 /** MX-1b2: the setTrack fields a locked strip refuses (colour, icon and the lock itself stay editable). */
-const LOCKED_REFUSES = ['gainDb', 'pan', 'mute', 'solo', 'invert', 'inputTrimDb'] as const
+const LOCKED_REFUSES = ['gainDb', 'pan', 'mute', 'solo', 'soloSafe', 'invert', 'inputTrimDb'] as const
 
 /** The refusal for a command that would change the mix of a locked strip, or null when the command may proceed. */
 function lockRefusal(s: MusicSection, cmd: MusicCommand): Refusal | null {
@@ -871,7 +908,7 @@ function runTrackStructure(s: MusicSection, cmd: Extract<TrackOpsCommand, { op: 
     if (!MIX_TRACK_TYPES.includes(type)) return no(unsupported({ type }))
     if (findTrack(s, cmd.id)) return no('a track with this id exists')
     if (s.tracks.length >= MUSIC_CAPS.tracks) return no(`a project holds at most ${MUSIC_CAPS.tracks} tracks`)
-    const base = { id: cmd.id, type, name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false }
+    const base = { id: cmd.id, type, name: cmd.name, gainDb: 0, pan: 0, mute: false, solo: false, ...(type === 'aux' ? { soloSafe: true as const } : {}) }
     return { ...s, tracks: [...s.tracks, type === 'audio' ? { ...base, clips: [] } : base] }
   }
   if (cmd.op === 'removeTrack') {
@@ -949,7 +986,7 @@ function runTrackMix(s: MusicSection, cmd: Extract<TrackOpsCommand, { op: 'setTr
   if (typeof cmd.color === 'string' && !/^#[0-9a-fA-F]{6}$/.test(cmd.color)) return no('colour must be #rrggbb')
   if (typeof cmd.icon === 'string' && !TRACK_ICON_IDS.includes(cmd.icon)) return no('unknown track icon')
   if (cmd.inputTrimDb !== undefined && !isTrimDb(cmd.inputTrimDb)) return no('input trim out of range (-24 to +24 dB)')
-  const { color: _c, icon: _i, inputTrimDb: _t, locked: _l, note: _nt, ...plain } = defined
+  const { color: _c, icon: _i, inputTrimDb: _t, locked: _l, note: _nt, soloSafe: _ss, ...plain } = defined
   return mapTrack(s, cmd.id, (x) => {
     const out: MusicTrack = { ...x, ...plain }
     // A note is cleaned and capped here; empty removes it. The refusal text never repeats the note.
@@ -961,6 +998,8 @@ function runTrackMix(s: MusicSection, cmd: Extract<TrackOpsCommand, { op: 'setTr
     // `locked` is stored only while true.
     if (cmd.locked === false) delete out.locked
     else if (cmd.locked === true) out.locked = true
+    // Solo-safe: store the boolean; returns default on (see isTrackSoloSafe) so false is the meaningful opt-out.
+    if (cmd.soloSafe !== undefined) out.soloSafe = cmd.soloSafe
     // 0 dB is the default and is not stored.
     if (cmd.inputTrimDb === 0) delete out.inputTrimDb
     else if (cmd.inputTrimDb !== undefined) out.inputTrimDb = cmd.inputTrimDb
@@ -1080,7 +1119,7 @@ function runPluginSlots(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setPl
   return next
 }
 
-type TransportOpsCommand = Extract<MusicCommand, { op: 'setLoop' | 'setPunch' | 'setInserts' | 'setMaster' | 'setPanLaw' | 'setTempo' | 'setTimeSig' | 'addMarker' }>
+type TransportOpsCommand = Extract<MusicCommand, { op: 'setLoop' | 'setPunch' | 'setInserts' | 'setMaster' | 'setPanLaw' | 'setTempo' | 'setTimeSig' | 'addMarker' | 'renameMarker' | 'removeMarker' }>
 function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSection | Refusal {
   if (cmd.op === 'setLoop') {
     if (cmd.range === null) {
@@ -1100,11 +1139,14 @@ function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSectio
     const p = chainProblem(cmd.inserts)
     if (p) return no(p)
     const list = cmd.inserts.map((x) => ({ ...x, params: x.params.slice() }))
-    if (cmd.target === '@master') return { ...s, master: { ...s.master, inserts: list } }
-    const t = findTrack(s, cmd.target)
+    const known = s.sources ?? []
+    const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
+    const base: MusicSection = fresh.length ? { ...s, sources: [...known, ...fresh] } : s
+    if (cmd.target === '@master') return { ...base, master: { ...base.master, inserts: list } }
+    const t = findTrack(base, cmd.target)
     if (!t) return no('no such track')
     if (!MIX_TRACK_TYPES.includes(t.type)) return no(unsupported(t))
-    return mapTrack(s, t.id, (x) => ({ ...x, inserts: list }))
+    return mapTrack(base, t.id, (x) => ({ ...x, inserts: list }))
   }
   if (cmd.op === 'setMaster') {
     if (!isDb(cmd.gainDb)) return no('master gain out of range')
@@ -1123,8 +1165,23 @@ function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSectio
     const timeSigMap = s.timeSigMap.filter((e) => e.bar !== cmd.bar).concat({ bar: cmd.bar, num: cmd.num, den: cmd.den }).sort((a, b) => a.bar - b.bar)
     return { ...s, timeSigMap }
   }
-  if (s.markers.some((m) => m.id === cmd.id)) return no('a marker with this id exists')
-  return { ...s, markers: [...s.markers, { id: cmd.id, sample: cmd.sample, name: cmd.name, ...(cmd.kind ? { kind: cmd.kind } : {}) }] }
+  if (cmd.op === 'addMarker') {
+    if (s.markers.some((m) => m.id === cmd.id)) return no('a marker with this id exists')
+    if (!isSample(cmd.sample) || !isName(cmd.name)) return no('a marker is invalid')
+    if (cmd.kind !== undefined && cmd.kind !== 'marker' && cmd.kind !== 'memory') return no('marker kind must be marker or memory')
+    if (s.markers.length >= MUSIC_CAPS.markers) return no(`a project holds at most ${MUSIC_CAPS.markers} markers`)
+    return { ...s, markers: [...s.markers, { id: cmd.id, sample: cmd.sample, name: cmd.name, ...(cmd.kind ? { kind: cmd.kind } : {}) }] }
+  }
+  if (cmd.op === 'renameMarker') {
+    if (!s.markers.some((m) => m.id === cmd.id)) return no('no such marker')
+    if (!isName(cmd.name)) return no('a marker name is invalid')
+    return { ...s, markers: s.markers.map((m) => (m.id === cmd.id ? { ...m, name: cmd.name } : m)) }
+  }
+  if (cmd.op === 'removeMarker') {
+    if (!s.markers.some((m) => m.id === cmd.id)) return no('no such marker')
+    return { ...s, markers: s.markers.filter((m) => m.id !== cmd.id) }
+  }
+  return no(`unsupported transport op: ${String((cmd as { op?: unknown }).op)}`)
 }
 
 type ClipOpsCommand = Extract<MusicCommand, { op: 'addClip' | 'moveClip' | 'trimClip' | 'removeClip' | 'splitClip' | 'slipClip' | 'duplicateClip' | 'setClipGain' | 'setClipFades' | 'setClipEnvelope' }>
@@ -1252,7 +1309,22 @@ function runClipProperties(s: MusicSection, cmd: Extract<ClipOpsCommand, { op: '
     if (!at) return no('no such clip')
     if (!isInt(cmd.fadeIn) || !isInt(cmd.fadeOut) || cmd.fadeIn < 0 || cmd.fadeOut < 0) return no('fade length out of range')
     if (cmd.fadeIn + cmd.fadeOut > at.clip.length) return no('fades are longer than the clip')
-    return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, fadeIn: cmd.fadeIn, fadeOut: cmd.fadeOut } : x)) }))
+    if (cmd.fadeInShape !== undefined && cmd.fadeInShape !== 'linear' && cmd.fadeInShape !== 'equalPower') {
+      return no('fadeInShape must be linear or equalPower')
+    }
+    if (cmd.fadeOutShape !== undefined && cmd.fadeOutShape !== 'linear' && cmd.fadeOutShape !== 'equalPower') {
+      return no('fadeOutShape must be linear or equalPower')
+    }
+    return mapTrack(s, at.track.id, (t) => ({
+      ...t,
+      clips: (t.clips ?? []).map((x) => {
+        if (x.id !== cmd.id) return x
+        const next: MusicClip = { ...x, fadeIn: cmd.fadeIn, fadeOut: cmd.fadeOut }
+        if (cmd.fadeInShape !== undefined) next.fadeInShape = cmd.fadeInShape
+        if (cmd.fadeOutShape !== undefined) next.fadeOutShape = cmd.fadeOutShape
+        return next
+      })
+    }))
   }
   const at = locate(s, cmd.id)
   if (!at) return no('no such clip')
@@ -1347,75 +1419,35 @@ function runCompOps(s: MusicSection, cmd: CompOpsCommand): MusicSection | Refusa
   return comps.length ? { ...rest, comps } : rest
 }
 
+const isMusicSection = (r: MusicSection | Refusal): r is MusicSection => 'tracks' in r
+
+/** Nested batch runner (batches do not nest; first refusal aborts the whole batch). */
+function runBatch(s: MusicSection, cmd: Extract<MusicCommand, { op: 'batch' }>): MusicSection | Refusal {
+  return runMusicBatchCommands(s, cmd.commands, run, isMusicSection, no)
+}
+
+/** Family dispatch for one unlocked command (the prior `run` switch, split for complexity). */
+function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
+  const family = musicOpFamily(cmd.op)
+  if (family === 'midi') return runMidiOps(s, cmd as MidiOpsCommand)
+  if (family === 'drum') return runDrum(s, cmd as DrumCommand)
+  if (family === 'track') return runTrackOps(s, cmd as TrackOpsCommand)
+  if (family === 'routing') return runRoutingOps(s, cmd as RoutingOpsCommand)
+  if (family === 'instrumentOutput') return runInstrumentOutput(s, cmd as Extract<MusicCommand, { op: 'setInstrumentOutput' }>)
+  if (family === 'transport') return runTransportOps(s, cmd as TransportOpsCommand)
+  if (family === 'pluginSlots') return runPluginSlots(s, cmd as Extract<MusicCommand, { op: 'setPluginSlots' }>)
+  if (family === 'clip') return runClipOps(s, cmd as ClipOpsCommand)
+  if (family === 'clipStretch') return runClipStretch(s, cmd as Extract<MusicCommand, { op: 'setClipStretch' }>)
+  if (family === 'comp') return runCompOps(s, cmd as CompOpsCommand)
+  if (family === 'automation') return wrapAutomationRunResult(runAutomation(s, cmd as AutomationCommand), no)
+  if (family === 'batch') return runBatch(s, cmd as Extract<MusicCommand, { op: 'batch' }>)
+  return no(`unsupported music op: ${String((cmd as { op?: unknown }).op)}`)
+}
+
 function run(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
   const locked = lockRefusal(s, cmd)
   if (locked) return locked
-  switch (cmd.op) {
-    case 'addMidiTrack':
-    case 'removeEmptyMidiTrack':
-    case 'midi':
-    case 'moveMidiClip':
-    case 'duplicateMidiClip': return runMidiOps(s, cmd)
-    case 'addDrumPattern':
-    case 'addDrumRow':
-    case 'setDrumStep':
-    case 'addDrumTrack':
-    case 'drumPatternToMidiClip':
-    case 'midiClipToDrumPattern':
-    case 'consolidateDrumClips': return runDrum(s, cmd)
-    case 'addTrack':
-    case 'removeTrack':
-    case 'renameTrack':
-    case 'reorderTrack':
-    case 'setFrozen':
-    case 'setTrack':
-    case 'setInstrument': return runTrackOps(s, cmd)
-    case 'setParent':
-    case 'setSend':
-    case 'removeSend':
-    case 'setOutput': return runRoutingOps(s, cmd)
-    case 'setInstrumentOutput': return runInstrumentOutput(s, cmd)
-    case 'setLoop':
-    case 'setPunch':
-    case 'setInserts':
-    case 'setMaster':
-    case 'setPanLaw':
-    case 'setTempo':
-    case 'setTimeSig':
-    case 'addMarker': return runTransportOps(s, cmd)
-    case 'setPluginSlots': return runPluginSlots(s, cmd)
-    case 'addClip':
-    case 'moveClip':
-    case 'trimClip':
-    case 'removeClip':
-    case 'splitClip':
-    case 'slipClip':
-    case 'duplicateClip':
-    case 'setClipGain':
-    case 'setClipFades':
-    case 'setClipEnvelope': return runClipOps(s, cmd)
-    case 'setClipStretch': return runClipStretch(s, cmd)
-    case 'addTakes':
-    case 'setComp':
-    case 'clearComp': return runCompOps(s, cmd)
-    case 'automationAddPoint':
-    case 'automationSetPoint':
-    case 'automationMovePoint':
-    case 'automationRemovePoint': {
-      const r = runAutomation(s, cmd)
-      return typeof r === 'string' ? no(r) : r
-    }
-    case 'batch': {
-      let cur = s
-      for (const c of cmd.commands) {
-        if (c.op === 'batch') return no('batches do not nest')
-        const next = run(cur, c)
-        if (!('tracks' in next)) return next
-        cur = next
-      }
-      return cur
-    }
-  }
+  return dispatchMusicCommand(s, cmd)
 }
 
 /** DAW-C7: the folder/group ancestors of a track, nearest first. Capped, so a corrupt loop cannot hang. */

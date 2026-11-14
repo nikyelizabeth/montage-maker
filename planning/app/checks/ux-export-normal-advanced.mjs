@@ -1,3 +1,4 @@
+// check: oneoff owner=ux-export-normal-advanced retire-after=never
 // UX-export-normal-and-advanced-build checkpoint 4: real app, isolated data. Opens the export window from the Video,
 // Music and Music Video studios and shoots Normal + Advanced in all 7 themes. Asserts: the Normal|Advanced switch sits
 // in the same header place in both views; the window keeps a top/bottom margin inside the window (SIGNOFF note c) with

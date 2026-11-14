@@ -1,3 +1,4 @@
+// check: oneoff owner=f6c-bx retire-after=never
 // F6c part 1: every Browser right-click item (via the testMenu hook: the native menu cannot be clicked by a script), in the main
 // window and in the pop-out Browser window; Extract & Convert dialog + every format. Run: node planning/app/checks/f6c-bx.mjs (after npm run build)
 import http from 'node:http'

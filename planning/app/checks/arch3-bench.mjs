@@ -1,3 +1,4 @@
+// check: oneoff owner=arch3-bench retire-after=never
 // ARCH-3 render baseline (in-app): runs the app's own benchmark (Performance > Benchmark) on the isolated test instance
 // and saves the result. Run after `npm run build`:  node planning/app/checks/arch3-bench.mjs
 // Measures: export wall time per stage (segments, stitch, final), conversion time, output size, SSIM, CPU and any verified hardware encoder.

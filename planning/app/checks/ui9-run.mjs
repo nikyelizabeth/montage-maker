@@ -1,3 +1,4 @@
+// check: oneoff owner=ui9-run retire-after=never
 // UI-9 Quick mode: novice walkthrough using only Quick steps, mode-switch identity, overwrite warning.
 // Run (after npm run build): node planning/app/checks/ui9-run.mjs [1280|1920]
 import { writeFileSync } from 'node:fs'

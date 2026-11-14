@@ -1,3 +1,4 @@
+// check: oneoff owner=162-qf2-run retire-after=1.6.2
 // QF2: Library toolbar at 1280x720 and 1920x1080. Run after `npm run build`: node planning/app/checks/162-qf2-run.mjs
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'

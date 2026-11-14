@@ -1,3 +1,4 @@
+// check: oneoff owner=codex-drum-probe retire-after=never
 // Temporary probe for DAW-D12b cp3 layout: where the Drum rack body sits and what is on top of it.
 import { startFresh, wait } from './lib/fresh.mjs'
 const app = await startFresh({ port: 9399, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1920x1080' } })

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { anchorInView, clipRect, placePopover, type Box } from '../../../shared/popover'
+import { anchorInView, clipRect, placePopover, toCssBox, zoomOf, type Box } from '../../../shared/popover'
 
 /** The visible part of the window that `el` can be seen through: the window cut by every clipping (scrolling) ancestor. */
 function visibleArea(el: HTMLElement): Box {
@@ -10,9 +10,24 @@ function visibleArea(el: HTMLElement): Box {
     const cs = getComputedStyle(p)
     if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue
     const r = p.getBoundingClientRect()
-    boxes.push({ left: r.left + p.clientLeft, top: r.top + p.clientTop, width: p.clientWidth, height: p.clientHeight })
+    // clientWidth/clientLeft are layout lengths; the rect is in window px. Scale by the rect/layout ratio so the
+    // padding box is in the rect's units whatever zoom applies.
+    const sx = p.offsetWidth > 0 ? r.width / p.offsetWidth : 1
+    const sy = p.offsetHeight > 0 ? r.height / p.offsetHeight : 1
+    boxes.push({ left: r.left + p.clientLeft * sx, top: r.top + p.clientTop * sy, width: p.clientWidth * sx, height: p.clientHeight * sy })
   }
   return clipRect({ left: 0, top: 0, width: window.innerWidth, height: window.innerHeight }, boxes)
+}
+
+/** The root's UI-scale zoom (appearance.ts sets `document.documentElement.style.zoom`). */
+export function rootZoom(): number {
+  return zoomOf(globalThis.document?.documentElement.style.zoom)
+}
+
+/** A point in window pixels (clientX/clientY, rect corners) as CSS pixels for a fixed `left`/`top` under the root zoom. */
+export function cssPoint(x: number, y: number): { x: number; y: number } {
+  const z = rootZoom()
+  return { x: x / z, y: y / z }
 }
 
 /**
@@ -57,7 +72,10 @@ export function usePopoverPlace<A extends HTMLElement, P extends HTMLElement>(
       p.style.maxHeight = 'none'
       const r = p.getBoundingClientRect()
       p.style.maxHeight = prev
-      const at = placePopover({ left: a.left, top: a.top, width: a.width, height: a.height }, { width: r.width, height: r.height }, { width: window.innerWidth, height: window.innerHeight }, align)
+      // Rects and the window size are window px; the fixed left/top/max-height written below are CSS px under the root zoom.
+      const z = rootZoom()
+      const ca = toCssBox(a, z)
+      const at = placePopover({ left: ca.left, top: ca.top, width: ca.width, height: ca.height }, { width: r.width / z, height: r.height / z }, { width: window.innerWidth / z, height: window.innerHeight / z }, align)
       const key = `${at.left}|${at.top}|${at.maxHeight}`
       if (key === last) return
       last = key

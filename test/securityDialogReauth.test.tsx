@@ -98,8 +98,9 @@ test('wrong PIN: one unlockSettings call, shake/error, still no tabs; right PIN 
   const tries: string[] = []
   let answer: { ok: boolean; error?: string } = { ok: false, error: 'That is not right.' }
   api.security = {
-    unlockSettings: async (s: string) => {
-      tries.push(s)
+    // The pad sends bytes that are zeroed after the call: record the text now.
+    unlockSettings: async (s: Uint8Array) => {
+      tries.push(new TextDecoder().decode(s))
       return answer
     }
   }
@@ -164,8 +165,8 @@ test('PIN auto-unlock setting is passed to SecretPad (✓ still present)', async
   // auto-submit at full length when setting is on
   const tries: string[] = []
   api.security = {
-    unlockSettings: async (s: string) => {
-      tries.push(s)
+    unlockSettings: async (s: Uint8Array) => {
+      tries.push(new TextDecoder().decode(s))
       return { ok: false, error: 'no' }
     }
   }

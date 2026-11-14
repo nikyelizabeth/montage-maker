@@ -1,3 +1,4 @@
+// check: oneoff owner=fix-double-login-picker-flow retire-after=never
 // FIX-double-login-repro-in-app: real picker process -> click the profile -> real profile process, locked, guest enabled.
 // Fails if a second profile chooser appears after the picker, or if more than the expected windows exist.
 // Run after `npm run build`: node planning/app/checks/fix-double-login-picker-flow.mjs <label>   (label: before | after)

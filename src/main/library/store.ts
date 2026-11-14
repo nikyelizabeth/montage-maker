@@ -16,14 +16,14 @@ import {
   type LibraryView
 } from '../../shared/library'
 import { writeAtomic } from '../atomic'
-import { decryptChunked, encryptChunked, IntegrityError } from '../chunked'
+import { decryptChunked, encryptChunked, IntegrityError, type DomainKey } from '../chunked'
 import { decodeShard, encodeShard, joinShards, openShard, sealShard, shardRecords, type VecSet } from './vectors'
 
 const MANIFEST = 'library.json'
 const PLAIN_INDEX = 'index-plain.json'
 const PLAIN = '<plain>'
 
-export type KeyLookup = (domain: string) => Buffer | null
+export type KeyLookup = (domain: string) => DomainKey | null
 
 const hexId = (domain: string): Buffer => Buffer.from(domain, 'hex')
 
@@ -106,7 +106,7 @@ export class LibraryStore {
    * with that area's key (`<stamp>-<name>.mmenc`), so the backup doesn't keep in plain text what the
    * migration encrypts.
    */
-  async backupSealed(domain: string, key: Buffer): Promise<void> {
+  async backupSealed(domain: string, key: DomainKey): Promise<void> {
     const dir = path.join(this.root, 'backups')
     await mkdir(dir, { recursive: true })
     const stamp = new Date().toISOString().replace(/[:.]/g, '-')

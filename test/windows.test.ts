@@ -246,3 +246,13 @@ test('DAW-C10: transport and engine state reach the editor and views, never the 
   for (const ch of ['audio:transportState', 'audio:state']) assert.deepEqual(r.targets(deliveryOf(ch)), ['editor', 'timeline', 'monitor'], ch)
   for (const ch of ['audio:meters', 'audio:rec:status', 'audio:rec:notice', 'audio:instrument:notice']) assert.deepEqual(r.targets(deliveryOf(ch)), ['editor'], ch)
 })
+
+test('pictureOutput: shared transport + all theme/lock; closeViews destroys the role', () => {
+  const r = setup()
+  r.register(8, 'pictureOutput', 'picture')
+  assert.deepEqual(r.targets(deliveryOf('audio:transportState')), ['editor', 'timeline', 'monitor', 'picture'])
+  assert.ok(r.targets(deliveryOf('appearance:changed')).includes('picture'))
+  assert.ok(!r.targets(deliveryOf('audio:transportState')).includes('player'))
+  const src = readSource('src/main/ipcGuard.ts')
+  assert.ok(/pictureOutput/.test(src), 'closeViews must destroy pictureOutput on lock')
+})
