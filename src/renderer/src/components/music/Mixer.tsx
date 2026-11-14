@@ -216,10 +216,11 @@ function RoutingControls({ section, track }: { section: MusicSection; track: Mus
 function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Element {
   const lv = useStripLevel(id)
   return (
-    <div className="mx-meters" data-testid="mixer-strip-meters" data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-clip={lv.clip}>
+    <div className="mx-meters" data-testid="mixer-strip-meters" data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-gr={lv.grDb.toFixed(2)} data-clip={lv.clip}>
       <LevelMeter kind="peak" db={lv.peakDbL} hold={lv.hold.db} label={`${name} left`} vertical />
       <LevelMeter kind="peak" db={lv.peakDbR} hold={lv.hold.db} label={`${name} right`} vertical />
       <LevelMeter kind="rms" db={lv.rmsDb} label={name} vertical />
+      <LevelMeter kind="gr" db={lv.grDb} label={name} vertical />
       <button type="button" className={`mx-clip${lv.clip ? ' on' : ''}`} data-testid="mixer-clip" aria-pressed={lv.clip} aria-label={`Clip indicator of ${name}: ${lv.clips} clip${lv.clips === 1 ? '' : 's'}${lv.clip ? ', click to reset' : ''}`} title={lv.clip ? 'Clipped. Click to reset the clip indicator, the clip count, the max peak and the peak hold' : 'No clipping. Click to reset the clip count, the max peak and the peak hold'} onClick={() => resetStripClip(id)}>
         {lv.clip ? 'CLIP' : 'OK'}
         {lv.clips > 0 ? ` ×${lv.clips}` : ''}

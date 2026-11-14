@@ -565,6 +565,18 @@ export const MAX_CLIP_HANDLE = 0xffffffff
 export const MAX_CLIP_FRAMES_PROTOCOL = 0xffffffff
 const V2_TYPES = new Set(['getLatency', 'getTransportState', 'setClockMaster', 'setTransportReports', 'openNullDevice', 'advanceNull', 'renderOffline', 'getSecurity'])
 
+/** MX5a: the most insert positions a `meters` track entry reports gain reduction for. */
+export const MAX_GR_POSITIONS = 16
+/**
+ * MX5a: the optional `gr` array of one `meters` track entry: gain reduction in dB per insert position (<= 0, 0 = none or bypassed).
+ * Anything malformed (not an array, too long, non-finite, a positive value) is refused as a whole: null, never thrown.
+ */
+export function sanitizeInsertGr(raw: unknown): number[] | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_GR_POSITIONS) return null
+  for (const v of raw) if (typeof v !== 'number' || !Number.isFinite(v) || v > 0 || v < -200) return null
+  return raw.map((v) => (v === 0 ? 0 : (v as number)))
+}
+
 /** The version both sides speak: the lower of the two, or null when the client is older than we support. */
 export function negotiateVersion(clientVersion: number, serverVersion = PROTOCOL_VERSION): number | null {
   if (!Number.isInteger(clientVersion) || clientVersion < MIN_PROTOCOL_VERSION) return null

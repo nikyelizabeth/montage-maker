@@ -785,7 +785,7 @@ h3:first-child {
 .mx-fold { font-size: var(--font-xs); padding: 1px 6px; }
 .mixer.narrow .mx-fold { display: none; }
 /* MX-1 strip meters: L / R peak and RMS bars next to the fader, the clip latch and the peak readout under them. */
-.mx-meters { display: grid; grid-template-columns: repeat(3, 8px); column-gap: 2px; row-gap: 4px; align-items: stretch; justify-content: center; }
+.mx-meters { display: grid; grid-template-columns: repeat(4, 8px); column-gap: 2px; row-gap: 4px; align-items: stretch; justify-content: center; }
 .mx-strip .mx-meters .mu-meter.v { height: var(--mx-fader-h, 140px); }
 .mx-meters .mx-clip, .mx-meters .mu-readout { grid-column: 1 / -1; justify-self: center; }
 /* Pan knob (MixerV2): ring and arc in the strip colour; the value arc runs from centre to the pan position. */
@@ -886,7 +886,7 @@ summary.monitor-box-head { cursor: pointer; }
 .mixer.docked .mx-chip { height: 14px; line-height: 14px; padding: 0 3px; }
 .mixer.docked .mx-knob, .mixer.docked .mx-knob-space { width: 24px; height: 24px; }
 .mixer.docked .mx-strip .mu-fader-row { gap: 2px; justify-content: center; }
-.mixer.docked .mx-meters { grid-template-columns: repeat(3, 4px); column-gap: 1px; }
+.mixer.docked .mx-meters { grid-template-columns: repeat(4, 4px); column-gap: 1px; }
 .mixer.docked .mx-strip .mu-toggles { flex-wrap: nowrap; gap: 1px; }
 .mixer.docked .mx-strip .mu-toggle { min-width: 0; padding: 0 3px; }
 .mixer.docked .mx-strip .t-lock { display: none; }
@@ -10833,6 +10833,7 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .mu-meter.z-clip .mu-meter-bar { background: var(--danger); }
 .mu-meter.k-rms .mu-meter-bar { opacity: 0.8; }
 .mu-meter.k-lufs .mu-meter-bar { background: var(--accent); }
+.mixer .mx-meters .mu-meter.k-gr .mu-meter-bar, .mu-meter.k-gr .mu-meter-bar { background: var(--warn); }
 .mu-meter-hold { position: absolute; background: var(--text); }
 .mu-meter.v .mu-meter-hold { left: 0; right: 0; height: 2px; }
 .mu-meter.h .mu-meter-hold { top: 0; bottom: 0; width: 2px; }

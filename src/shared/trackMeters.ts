@@ -3,8 +3,10 @@
  * measured on whole blocks by the audio thread). This module only validates and reduces them; nothing here touches the audio path.
  */
 import { peakHold, type PeakHold } from './musicUi'
+import { sanitizeInsertGr } from './audioProtocol'
 
-export interface TrackMeter { id: string; peakL: number; peakR: number; rmsL: number; rmsR: number }
+/** `gr`: MX5a gain reduction (dB, <= 0) per insert position; absent when no insert reports any. */
+export interface TrackMeter { id: string; peakL: number; peakR: number; rmsL: number; rmsR: number; gr?: number[] }
 
 const MAX_TRACKS = 256
 const MAX_LEVEL = 1000 // linear; far above any real level, only to bound garbage
@@ -19,7 +21,8 @@ export function sanitizeTrackMeters(raw: unknown): TrackMeter[] {
     if (!r || typeof r !== 'object') continue
     const o = r as Record<string, unknown>
     if (typeof o['id'] !== 'string' || o['id'].length === 0 || o['id'].length > 128) continue
-    out.push({ id: o['id'], peakL: lvl(o['peakL']), peakR: lvl(o['peakR']), rmsL: lvl(o['rmsL']), rmsR: lvl(o['rmsR']) })
+    const gr = sanitizeInsertGr(o['gr'])
+    out.push({ id: o['id'], peakL: lvl(o['peakL']), peakR: lvl(o['peakR']), rmsL: lvl(o['rmsL']), rmsR: lvl(o['rmsR']), ...(gr ? { gr } : {}) })
   }
   return out
 }
@@ -40,9 +43,11 @@ export interface StripLevel {
   maxDb: number
   /** Whether the latest report was at or above full scale (an edge detector for `clips`). */
   over: boolean
+  /** MX5a: the deepest gain reduction (dB, <= 0) among the track's inserts in the latest report; 0 = none. */
+  grDb: number
 }
 
-export const SILENT_LEVEL: StripLevel = { peakDbL: -Infinity, peakDbR: -Infinity, rmsDb: -Infinity, hold: { db: -Infinity, at: 0 }, clip: false, clips: 0, maxDb: -Infinity, over: false }
+export const SILENT_LEVEL: StripLevel = { peakDbL: -Infinity, peakDbR: -Infinity, rmsDb: -Infinity, hold: { db: -Infinity, at: 0 }, clip: false, clips: 0, maxDb: -Infinity, over: false, grDb: 0 }
 
 /** Next strip state from a report (or from silence when the track sent none). The peak is the report's true sample peak. */
 export function nextStripLevel(prev: StripLevel, m: TrackMeter | null, now: number): StripLevel {
@@ -59,7 +64,8 @@ export function nextStripLevel(prev: StripLevel, m: TrackMeter | null, now: numb
     clip: prev.clip || over,
     clips: prev.clips + (over && !prev.over ? 1 : 0),
     maxDb: Math.max(prev.maxDb, top),
-    over
+    over,
+    grDb: m?.gr ? Math.min(0, ...m.gr) : 0
   }
 }
 

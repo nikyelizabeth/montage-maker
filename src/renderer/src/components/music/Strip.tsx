@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import {
-  dbLabel, dbToFader, faderToDb, meterFill, meterReading, meterZone, panFromDrag, panKnobAngle, panLabel, sliderKey, toggleStrip,
+  GR_METER_RANGE_DB, dbLabel, dbToFader, faderToDb, meterFill, meterReading, meterZone, panFromDrag, panKnobAngle, panLabel, sliderKey, toggleStrip,
   type MeterKind, type StripState, type StripToggle
 } from '../../../../shared/musicUi'
 import { Button } from '../../ui'
@@ -8,17 +8,18 @@ import { dragBegin, dragMove, nudgeFrac, type DragState, type PointerKind, type 
 
 /** Themed level meter (peak, RMS or LUFS). Values are dB; the reading is also text for assistive tech. */
 export function LevelMeter(p: { kind: MeterKind; db: number; hold?: number; label: string; vertical?: boolean }): React.JSX.Element {
-  const zone = meterZone(p.db)
-  const fill = Math.round(meterFill(p.db) * 100)
+  const gr = p.kind === 'gr' // MX5a: db is the gain reduction (<= 0); the bar grows with it, always in the mid zone colour
+  const zone = gr ? 'mid' : meterZone(p.db)
+  const fill = gr ? Math.round(Math.min(1, Math.max(0, -p.db / GR_METER_RANGE_DB)) * 100) : Math.round(meterFill(p.db) * 100)
   const hold = p.hold !== undefined ? Math.round(meterFill(p.hold) * 100) : null
   return (
     <div
       className={`mu-meter ${p.vertical ? 'v' : 'h'} z-${zone} k-${p.kind}`}
       role="meter"
-      aria-label={`${p.label} ${p.kind}`}
-      aria-valuemin={-60}
+      aria-label={`${p.label} ${gr ? 'gain reduction' : p.kind}`}
+      aria-valuemin={gr ? -GR_METER_RANGE_DB : -60}
       aria-valuemax={0}
-      aria-valuenow={p.db > -Infinity ? Math.max(-60, Math.min(0, p.db)) : -60}
+      aria-valuenow={gr ? Math.max(-GR_METER_RANGE_DB, Math.min(0, p.db)) : p.db > -Infinity ? Math.max(-60, Math.min(0, p.db)) : -60}
       aria-valuetext={meterReading(p.kind, p.db)}
     >
       <div className="mu-meter-bar" style={p.vertical ? { height: `${fill}%` } : { width: `${fill}%` }} />

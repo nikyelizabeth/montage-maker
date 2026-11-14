@@ -87,10 +87,14 @@ export function meterZone(db: number): MeterZone {
   return db >= 0 ? 'clip' : db >= -6 ? 'hot' : db >= -18 ? 'mid' : 'low'
 }
 
-export type MeterKind = 'peak' | 'rms' | 'lufs'
+export type MeterKind = 'peak' | 'rms' | 'lufs' | 'gr'
 
-/** Reading text for a meter: peak/RMS in dBFS, loudness in LUFS. */
+/** MX5a: the gain-reduction meter's full scale in dB (a bar grows with the reduction). */
+export const GR_METER_RANGE_DB = 24
+
+/** Reading text for a meter: peak/RMS in dBFS, loudness in LUFS, gain reduction in dB. */
 export function meterReading(kind: MeterKind, db: number): string {
+  if (kind === 'gr') return `${(Math.round(Math.min(0, db) * 10) / 10).toFixed(1)} dB`
   const v = db > -Infinity ? (Math.round(db * 10) / 10).toFixed(1) : '-inf'
   return `${v} ${kind === 'lufs' ? 'LUFS' : 'dBFS'}`
 }

@@ -943,6 +943,21 @@ static void testGainReduction()
         const auto gr2 = runP (FxType::Limiter, p, d2, 480);
         CHECK_NEAR (gr2.back(), -6.05, 0.2, "true-peak limiter: GR about 6 dB (ceiling minus its 0.05 dB margin)");
     }
+    // MX5a: what the strip reads (insertGrDb): the compressor's value, 0 when bypassed or empty, never positive or NaN
+    {
+        InsertParams ip;
+        CHECK (insertGrDb (ip) == 0.0f, "MX5a: empty position reports 0");
+        ip.type.store ((uint8_t) FxType::Compressor);
+        ip.meter.grDb.store (-4.5f);
+        CHECK (insertGrDb (ip) == -4.5f, "MX5a: active compressor reports its gain reduction");
+        ip.bypass.store (true);
+        CHECK (insertGrDb (ip) == 0.0f, "MX5a: bypassed insert reports 0 (its last value is stale)");
+        ip.bypass.store (false);
+        ip.meter.grDb.store (3.0f);
+        CHECK (insertGrDb (ip) == 0.0f, "MX5a: a positive value is refused as 0");
+        ip.meter.grDb.store (std::nanf (""));
+        CHECK (insertGrDb (ip) == 0.0f, "MX5a: NaN reports 0");
+    }
 }
 
 // Engine render with the new dynamics settings allocates nothing (true-peak filter set up on the audio thread included).

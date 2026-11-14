@@ -1051,6 +1051,15 @@ struct InsertParams
     InsertParams() { for (auto& v : p) v.store (0.0f); }
 };
 
+// MX5a: gain reduction (dB, <= 0) a strip shows for one position. 0 for an empty or bypassed position (a bypassed insert is not
+// processed, so its last value would be stale). Control thread; one relaxed load of the existing atomic, no new audio-thread work.
+inline float insertGrDb (const InsertParams& ip)
+{
+    if (ip.type.load (std::memory_order_relaxed) == 0 || ip.bypass.load (std::memory_order_relaxed)) return 0.0f;
+    const float g = ip.meter.grDb.load (std::memory_order_relaxed);
+    return (g < 0.0f && g > -200.0f) ? g : (g <= -200.0f ? -200.0f : 0.0f); // also maps NaN to 0
+}
+
 // Latency (frames) of one live position from its current type and parameters. Control thread (PDC sums).
 inline int insertLatency (const InsertParams& ip, double rate)
 {

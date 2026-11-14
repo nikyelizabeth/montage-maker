@@ -2920,6 +2920,17 @@ public:
         return out;
     }
 
+    // MX5a: gain reduction (dB, <= 0) of each insert position of a track, trimmed after the last non-zero one (empty = none).
+    std::vector<float> takeInsertGr (const std::string& id)
+    {
+        std::vector<float> out;
+        const int ci = nodeOf (id);
+        if (ci < 0) return out;
+        for (int k = 0; k < mmdsp::kMaxInserts; ++k) out.push_back (mmdsp::insertGrDb (engine.chain (ci).ins[k]));
+        while (! out.empty() && out.back() == 0.0f) out.pop_back();
+        return out;
+    }
+
     // ---- DAW-E6 plugin delay compensation (control thread) ----
     // Hosted plugin latency of a track (sum of its plugin slots: handoff + the plugin's reported latency; a bypassed plugin
     // keeps it). Re-plans when anything changed: the last graph is re-published, so the new delays apply at the next graph

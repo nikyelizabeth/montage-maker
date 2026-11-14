@@ -3486,6 +3486,12 @@ public:
                         put (t, "peakR", (double) r.peakR);
                         put (t, "rmsL", r.rmsL);
                         put (t, "rmsR", r.rmsR);
+                        if (auto gr = ctl->takeInsertGr (tid); ! gr.empty()) // MX5a: per insert position, dB <= 0; absent = none
+                        {
+                            juce::Array<juce::var> g;
+                            for (float v : gr) g.add ((double) v);
+                            t.getDynamicObject()->setProperty ("gr", g);
+                        }
                         list.add (t);
                     }
                     m.getDynamicObject()->setProperty ("tracks", list);
