@@ -2,7 +2,7 @@
  * Maintenance centre main helpers: read last maint:check report, plan/apply own-temp prune.
  * IPC channels in MAINT_IPC; register via registerMaintIpc from main/index.
  * Never deletes outside the allowlisted temp names; never runs without authorizeRepair confirm.
- * Decoy/locked sessions are refused by guardedHandle before these handlers run (no-op).
+ * Locked sessions refuse; decoy sessions get a neutral health snapshot (never real sizes) and repairs refuse.
  */
 
 import { existsSync, readFileSync, promises as fs } from 'node:fs'
@@ -19,8 +19,39 @@ import {
   buildMaintHealthSnapshot
 } from '../shared/maint'
 import type { StorageInfo, StorageKind } from '../shared/types'
+import { DECOY_REPLIES } from './decoy'
 
 const MAINT_FILE_RE = /^MAINT-(\d{4}-\d{2}-\d{2})\.md$/i
+
+/** Same wording as other locked IPC refusals. */
+export const MAINT_LOCKED_ERROR = 'Unlock the app first.'
+
+/** Repair/open refused while locked or in a decoy/hidden session. */
+export const MAINT_SESSION_REFUSED_ERROR = 'Maintenance is not available.'
+
+/**
+ * Proxies/thumbnails/waveforms still writing — clear would race the writers.
+ * Same idea as the render-cache guard while an export is active.
+ */
+export const MAINT_DERIVED_CACHE_BUSY_ERROR =
+  'Preview caches are still being built. Wait for proxies, thumbnails and waveforms to finish, then try again.'
+
+/** Empty health for decoy/hidden sessions — no report, sizes, or temp plan. */
+export function neutralMaintHealthSnapshot(): MaintHealthSnapshot {
+  return buildMaintHealthSnapshot({
+    report: null,
+    reportsHint: '',
+    previousRun: null,
+    storage: {
+      renderCache: { bytes: 0, files: 0 },
+      proxies: { bytes: 0, files: 0 },
+      thumbnails: { bytes: 0, files: 0 },
+      backups: { bytes: 0, files: 0 },
+      work: { bytes: 0, files: 0 }
+    },
+    tempPrunePlan: { prune: [], kept: [] }
+  })
+}
 
 export interface MaintHealthDeps {
   /** Directory that holds MAINT-*.md (typically planning/reports in a checkout). */
@@ -33,11 +64,17 @@ export interface MaintHealthDeps {
   previousRun?: () => { endedUncleanly: true; startedAt: string } | null
   /** Clear a storage kind; used for cache repair actions. */
   clearStorage?: (kind: StorageKind) => Promise<{ ok: boolean; error?: string }>
+  /** True while a proxy, thumbnail or waveform job is queued/running. */
+  derivedCacheBusy?: () => boolean
   /** Remove one relative temp path under tempRoot (tests inject a fake). */
   removeTempEntry?: (relName: string) => Promise<void>
   /** List temp entries for prune planning (tests inject). */
   listTempEntries?: () => Promise<MaintTempEntry[]>
   now?: () => number
+  /** App lock gate (same as other IPC). */
+  isLocked?: () => boolean
+  /** Decoy/hidden session gate (same as other IPC). */
+  inDecoy?: () => boolean
 }
 
 async function pathExists(p: string): Promise<boolean> {
@@ -142,6 +179,9 @@ function ownerAlive(folder: string): boolean {
 }
 
 export async function gatherMaintHealth(deps: MaintHealthDeps): Promise<MaintHealthSnapshot> {
+  // Decoy first: never surface real sizes/report paths even if somehow invoked while locked.
+  if (deps.inDecoy?.()) return neutralMaintHealthSnapshot()
+  if (deps.isLocked?.()) throw new Error(MAINT_LOCKED_ERROR)
   const report = await readMaintReportSummary(deps.reportsDir)
   const storage = deps.storageInfo ? await deps.storageInfo() : null
   const previousRun = deps.previousRun ? deps.previousRun() : null
@@ -185,6 +225,9 @@ export async function executeMaintRepair(
   id: MaintRepairId | string,
   confirmed: boolean
 ): Promise<MaintRepairResult> {
+  if (deps.inDecoy?.() || deps.isLocked?.()) {
+    return { ok: false, error: MAINT_SESSION_REFUSED_ERROR }
+  }
   const gate = authorizeRepair(id, confirmed)
   if (!gate.ok) return { ok: false, error: gate.error }
   const { action } = gate
@@ -194,6 +237,13 @@ export async function executeMaintRepair(
     // Refuse backups even if a caller invents an id — catalogue has no backups action.
     if (action.storageKind === 'backups') {
       return { ok: false, error: 'Project backups are not cleared from the Maintenance centre.' }
+    }
+    // Same pattern as render-cache + renderActive(): do not clear while writers still use the files.
+    if (
+      (action.storageKind === 'proxies' || action.storageKind === 'thumbnails') &&
+      deps.derivedCacheBusy?.()
+    ) {
+      return { ok: false, error: MAINT_DERIVED_CACHE_BUSY_ERROR }
     }
     return deps.clearStorage(action.storageKind)
   }
@@ -295,8 +345,13 @@ export interface MaintIpcDeps extends MaintHealthDeps {
   openPath: (file: string) => Promise<string>
 }
 
-/** Register maint:* handlers. Call from registerIpc only. */
+/** Register maint:* handlers. Call from registerIpc only. Also installs decoy neutral replies. */
 export function registerMaintIpc(handle: MaintIpcHandle, deps: MaintIpcDeps): void {
+  // Decoy allowlist: ipcGuard default-deny otherwise; replies never expose real sizes or paths.
+  DECOY_REPLIES[MAINT_IPC.health] = () => neutralMaintHealthSnapshot()
+  DECOY_REPLIES[MAINT_IPC.repair] = () => ({ ok: false, error: MAINT_SESSION_REFUSED_ERROR })
+  DECOY_REPLIES[MAINT_IPC.openReport] = () => MAINT_SESSION_REFUSED_ERROR
+
   handle(MAINT_IPC.health, async () => gatherMaintHealth(deps))
   handle(MAINT_IPC.repair, async (_e, id: unknown, confirmed: unknown) => {
     const repairId = typeof id === 'string' ? id : ''
@@ -304,6 +359,8 @@ export function registerMaintIpc(handle: MaintIpcHandle, deps: MaintIpcDeps): vo
     return executeMaintRepair(deps, repairId, okConfirm)
   })
   handle(MAINT_IPC.openReport, async (_e, filePath: unknown) => {
+    if (deps.inDecoy?.()) return MAINT_SESSION_REFUSED_ERROR
+    if (deps.isLocked?.()) throw new Error(MAINT_LOCKED_ERROR)
     const c = await resolveMaintReportToOpen(deps.reportsDir, filePath)
     if (!c.ok) return c.error
     return deps.openPath(c.path)

@@ -120,6 +120,7 @@ import {
   onProxyReady,
   pruneProxies,
   peekProxy,
+  proxyQueueSize,
   requestProxies,
   dropWanted,
   setWanted,
@@ -127,6 +128,7 @@ import {
   type ProxyPriority,
   type ProxyRequest
 } from './proxies'
+import { scheduler } from './scheduler'
 import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
 import { migrate, pendingMigrationSync, recoverMigration } from './migration'
 import { runDataMigrations } from './dataMigration'
@@ -3234,10 +3236,18 @@ function registerIpc(): void {
     return { ok: true }
   })
 
-  // Maintenance centre (R14): health snapshot + confirm-gated repairs; decoy refused by guardedHandle.
+  // Maintenance centre (R14): health + confirm-gated repairs; locked/decoy gated; proxy/thumb busy gated.
   registerMaintIpc(handle, {
     reportsDir: path.join(app.getAppPath(), 'planning', 'reports'),
     tempRoot: os.tmpdir(),
+    isLocked,
+    inDecoy,
+    // Proxies + audio waveforms share the proxy queue; thumbnails use the scheduler thumb lane.
+    derivedCacheBusy: () => {
+      const q = proxyQueueSize()
+      if (q.queued + q.running > 0) return true
+      return scheduler.snapshot().running.some((r) => r.label === 'making thumbnails' && r.count > 0)
+    },
     storageInfo: async () => {
       const [renderCache, proxies, thumbnails, backups, work] = await Promise.all([
         dirUsage(renderCacheDir()),
