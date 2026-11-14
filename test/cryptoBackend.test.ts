@@ -49,6 +49,30 @@ test('encryptBuffer/decryptBuffer: a handle and the raw key produce interoperabl
   assert.ok(h)
 })
 
+test('lease survives revoke (recording flush) until released, then fails; leaseCopy copies the bytes', () => {
+  const b = new JsCryptoBackend()
+  const id = randomBytes(16).toString('hex')
+  const key = randomBytes(32)
+  const h = b.adopt(id, key)
+  const lease = b.lease(h)
+  const iv = randomBytes(12)
+  const sealed = b.sealDirect(h, iv, Buffer.from('take'))
+  b.revoke(id)
+  key.fill(0) // the keyring zeroes the live key on lock
+  assert.throws(() => b.openDirect(h, iv, sealed), RevokedError)
+  assert.equal(b.openDirect(lease, iv, sealed).toString(), 'take')
+  assert.equal(b.isLive(lease), true)
+  b.release(lease)
+  assert.throws(() => b.openDirect(lease, iv, sealed), RevokedError)
+  b.release(lease) // idempotent
+  const raw = randomBytes(32)
+  const l2 = b.leaseCopy(id, raw)
+  const s2 = b.sealDirect(l2, iv, Buffer.from('x'))
+  raw.fill(0)
+  assert.equal(b.openDirect(l2, iv, s2).toString(), 'x')
+  b.release(l2)
+})
+
 test('tampered chunk or wrong last flag fails authentication and never returns plaintext', () => {
   const b = new JsCryptoBackend()
   const dom = randomBytes(16)

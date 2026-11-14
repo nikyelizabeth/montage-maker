@@ -17,12 +17,13 @@
 import { mkdir, open, readdir, readFile, rename, rm, stat, writeFile, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { createHash, randomBytes } from 'node:crypto'
-import { decryptBuffer, encryptBuffer, isEncryptedBuffer } from './crypto'
+import { decryptBuffer, encryptBuffer, isEncryptedBuffer, type BufferKey } from './crypto'
+import { cryptoBackend, type KeyHandle } from './vault/cryptoBackend'
 import { ChunkedWriter, encryptChunked } from './chunked'
 import { writeAtomic as writeAtomicFile } from './atomic'
 import { wavHeader } from '../shared/audioRender'
 
-export type Protection = { protected: false } | { protected: true; domain: string; key: () => Buffer | null }
+export type Protection = { protected: false } | { protected: true; domain: string; key: () => BufferKey | null }
 
 export type TakeState = 'recording' | 'stopped' | 'recovered' | 'discarded'
 
@@ -171,7 +172,8 @@ export class TakeWriter {
   private readonly dir: string
   private readonly j: TakeJournal
   private readonly prot: Protection
-  private pinned: Buffer | null = null
+  /** Lease (survives the lock revoke) on the domain key, wiped when the take closes. */
+  private pinned: KeyHandle | null = null
 
   constructor(dir: string, j: TakeJournal, prot: Protection, files: FileHandle[]) {
     this.dir = dir
@@ -233,12 +235,16 @@ export class TakeWriter {
   pinKey(flushKey?: { domain: string; key: Buffer }): void {
     if (!this.prot.protected || this.pinned || this.done) return
     // Only the trusted synchronous lock hook supplies this writer-only fallback, for its exact domain.
-    const k = this.prot.key() ?? (flushKey?.domain === this.prot.domain && Buffer.isBuffer(flushKey.key) && flushKey.key.length === 32 ? flushKey.key : null)
-    if (k) this.pinned = Buffer.from(k)
+    const k = this.prot.key()
+    if (k) {
+      this.pinned = Buffer.isBuffer(k) ? cryptoBackend.leaseCopy(this.prot.domain, k) : cryptoBackend.lease(k)
+    } else if (flushKey?.domain === this.prot.domain && Buffer.isBuffer(flushKey.key) && flushKey.key.length === 32) {
+      this.pinned = cryptoBackend.leaseCopy(flushKey.domain, flushKey.key)
+    }
   }
 
   private unpin(): void {
-    this.pinned?.fill(0)
+    if (this.pinned) cryptoBackend.release(this.pinned)
     this.pinned = null
   }
 
@@ -269,13 +275,13 @@ export class RecordingStore {
   private readonly root: string
   private readonly protection: () => Protection
 
-  private readonly domainKey?: (domain: string) => Buffer | null
+  private readonly domainKey?: (domain: string) => BufferKey | null
   private readonly protectedOutput?: (domain: string, file: string) => Promise<void>
 
   /** DAW-CARRY-1b: where one exported slice of a protected take lives in the profile's protected audio store (`ref` is the opaque `mmaudio:` reference). */
   private readonly protectedSlice?: (domain: string, id: string) => { ref: string; file: string; metadata: string }
 
-  constructor(root: string, protection: () => Protection, domainKey?: (domain: string) => Buffer | null, protectedOutput?: (domain: string, file: string) => Promise<void>, protectedSlice?: (domain: string, id: string) => { ref: string; file: string; metadata: string }) {
+  constructor(root: string, protection: () => Protection, domainKey?: (domain: string) => BufferKey | null, protectedOutput?: (domain: string, file: string) => Promise<void>, protectedSlice?: (domain: string, id: string) => { ref: string; file: string; metadata: string }) {
     this.root = root
     this.protection = protection
     this.domainKey = domainKey
@@ -393,7 +399,7 @@ export class RecordingStore {
     return res
   }
 
-  private protectionKey(j: TakeJournal | null): Buffer | null {
+  private protectionKey(j: TakeJournal | null): BufferKey | null {
     if (j?.protected && j.domain && this.domainKey) return this.domainKey(j.domain)
     const p = this.protection()
     if (!j?.protected || !p.protected || p.domain !== j.domain) return null

@@ -306,11 +306,11 @@ export const selectedMidiInputs = (): readonly string[] => selectedInputs
 /** The protection the open project/profile implies for newly written private data (recordings, MIDI take journals). */
 export function currentRecordingProtection(): Protection {
   const domain = recordingProjectDomain
-  return domain ? { protected: true, domain, key: () => keyring.keyFor(domain, 'project') }
+  return domain ? { protected: true, domain, key: () => keyring.handleFor(domain, 'project') }
     : isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKey() } : { protected: false }
 }
 function recordingStore(): RecordingStore {
-  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), currentRecordingProtection, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.keyFor(domain, 'project'), registerProtectedAudioOutput, (domain, id) => {
+  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), currentRecordingProtection, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.handleFor(domain, 'project'), registerProtectedAudioOutput, (domain, id) => {
     const ref = `mmaudio:${domain}:${id}`
     const p = protectedAudioPaths(ref)
     return { ref, file: p.file, metadata: p.metadata }

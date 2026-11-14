@@ -5,13 +5,15 @@
 import { open, mkdir, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
+import type { BufferKey } from './crypto'
+import { cryptoBackend } from './vault/cryptoBackend'
 import { encryptChunked, decryptChunked, parseHeader } from './chunked'
 import { isMusicId, isSample } from '../shared/music/check'
 import { TempoMap, SAMPLE_RATES, type TempoMapData } from '../shared/music/timebase'
 import { MIDI_TAKE_PACKET_CAP, validateRecordedMidiPacket, type RecordedMidiPacket, type MidiTakeWindow } from '../shared/music/midiRecording'
 import { validMidiDeviceId } from '../shared/midiDevices'
 
-export type MidiJournalProtection = { protected: false } | { protected: true; domain: string; key: () => Buffer | null }
+export type MidiJournalProtection = { protected: false } | { protected: true; domain: string; key: () => BufferKey | null }
 export interface MidiJournalContext {
   formatVersion: 1; projectToken: string; sampleRate: number; tempo: TempoMapData
   outputStartSample: number; projectStartSample: number
@@ -37,6 +39,18 @@ const ID = /^[0-9a-f]{32}$/
 const hash = (data: Buffer): Buffer => createHash('sha256').update(data).digest()
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 function need(ok: unknown, message: string): asserts ok { if (!ok) throw new Error(message) }
+/** A usable domain key: 32 raw bytes or a still-live backend handle. */
+function validKey(k: BufferKey | null): k is BufferKey {
+  return Buffer.isBuffer(k) ? k.length === 32 : !!k && cryptoBackend.isLive(k)
+}
+
+/** True while `current` is the same key authority as `held` (equal bytes, or the same live handle). */
+function sameAuthority(current: BufferKey | null, held: BufferKey): boolean {
+  if (!current) return false
+  if (Buffer.isBuffer(held)) return Buffer.isBuffer(current) && current.equals(held)
+  return !Buffer.isBuffer(current) && cryptoBackend.isLive(held) && current.h === held.h && current.epoch === held.epoch && current.domainId === held.domainId
+}
+
 function checkScope(scope: MidiJournalProtection): void {
   need(scope && typeof scope.protected === 'boolean', 'Invalid MIDI journal protection')
   if (scope.protected) need(ID.test(scope.domain) && typeof scope.key === 'function', 'Invalid MIDI journal key domain')
@@ -173,10 +187,9 @@ export class MidiRecordingJournal {
         need(plain.length <= MAX_BODY_BYTES - 1024, 'MIDI journal record is too large')
         if (this.scope.protected) {
           const key = this.scope.key()
-          need(Buffer.isBuffer(key) && key.length === 32, 'Unlock this MIDI recording protection domain first')
+          need(validKey(key), 'Unlock this MIDI recording protection domain first')
           // Complete encryption synchronously before asynchronous disk work; retain no key in this writer.
-          const copy = Buffer.from(key)
-          try { body = encryptChunked(copy, Buffer.from(this.scope.domain, 'hex'), plain) } finally { copy.fill(0) }
+          body = encryptChunked(key, Buffer.from(this.scope.domain, 'hex'), plain)
         } else body = Buffer.from(plain)
       } finally { plain.fill(0) }
       need(body.length <= MAX_BODY_BYTES, 'MIDI journal record is too large')
@@ -208,7 +221,7 @@ export async function recoverMidiJournal(root: string, id: string, scope: MidiJo
   const protection = ownScope(scope)
   const result: MidiJournalRecovery = { id, context: null, records: [], packetCount: 0, verifiedBytes: 0, complete: false, interrupted: true, endReason: null, locked: false, problem: null }
   const file = await open(midiJournalPath(root, id), 'r')
-  let key: Buffer | null = null
+  let key: BufferKey | null = null
   try {
     const size = (await file.stat()).size
     need(size >= HEADER_BYTES && size <= MAX_FILE_BYTES, 'MIDI journal has an invalid size; original bytes retained')
@@ -219,8 +232,8 @@ export async function recoverMidiJournal(root: string, id: string, scope: MidiJo
     if (protection.protected) {
       const available = protection.key()
       if (!available) { result.locked = true; result.problem = 'Unlock this MIDI recording protection domain first'; return result }
-      need(Buffer.isBuffer(available) && available.length === 32, 'Invalid MIDI recording key')
-      key = Buffer.from(available)
+      need(validKey(available), 'Invalid MIDI recording key')
+      key = Buffer.isBuffer(available) ? Buffer.from(available) : available
     }
     const headerHash = hash(header).toString('hex'); let previous = headerHash, at = HEADER_BYTES, sequence = 0
     const progress = initialProgress()
@@ -237,7 +250,7 @@ export async function recoverMidiJournal(root: string, id: string, scope: MidiJo
       need(checksum.equals(data.subarray(n)), 'MIDI journal record checksum failed')
       if (protection.protected) {
         const current = protection.key()
-        if (!Buffer.isBuffer(current) || !current.equals(key!)) { result.locked = true; throw new Error('MIDI recovery authority changed') }
+        if (!sameAuthority(current, key!)) { result.locked = true; throw new Error('MIDI recovery authority changed') }
       }
       let plain: Buffer
       if (protection.protected) { need(parseHeader(body).domain.toString('hex') === protection.domain, 'MIDI record key domain mismatch'); plain = decryptChunked(key!, body) }
@@ -266,15 +279,15 @@ export async function recoverMidiJournal(root: string, id: string, scope: MidiJo
   } finally {
     try { await file.close() } finally {
       if (protection.protected && key) {
-        let current: Buffer | null = null
+        let current: BufferKey | null = null
         try { current = protection.key() } catch { /* Treat provider failure as revoked authority. */ }
-        if (!Buffer.isBuffer(current) || !current.equals(key) || result.locked) {
+        if (!sameAuthority(current, key) || result.locked) {
           result.context = null; result.records = []; result.packetCount = 0; result.complete = false
           result.endReason = null; result.interrupted = true; result.locked = true
           result.problem = 'Unlock this MIDI recording protection domain first'
         }
       }
-      key?.fill(0)
+      if (Buffer.isBuffer(key)) key.fill(0)
     }
   }
   return result

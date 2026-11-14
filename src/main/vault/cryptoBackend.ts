@@ -57,6 +57,15 @@ export interface CryptoBackend {
   sealDirect(handle: KeyHandle, iv: Buffer, plain: Buffer): Buffer
   /** Inverse of sealDirect; throws Error('auth') when the tag does not verify. */
   openDirect(handle: KeyHandle, iv: Buffer, sealed: Buffer): Buffer
+  /**
+   * Recording safety: a private copy of a live key that SURVIVES `revoke` (lock/logout) so audio already captured
+   * can still be sealed and flushed. Returns a handle valid until `release`. Never used for anything but a flush.
+   */
+  lease(handle: KeyHandle): KeyHandle
+  /** Same as `lease`, for the synchronous lock hook that only holds the raw key bytes (copied, caller keeps its buffer). */
+  leaseCopy(domainId: string, key: Buffer): KeyHandle
+  /** Wipes the leased key (idempotent). */
+  release(lease: KeyHandle): void
 }
 
 const TAG = 16
@@ -154,6 +163,25 @@ export class JsCryptoBackend implements CryptoBackend {
     const s = this.slots.get(handle.h)
     if (!s || s.epoch !== handle.epoch || s.domainId !== handle.domainId) throw new RevokedError()
     return s.key
+  }
+
+  lease(handle: KeyHandle): KeyHandle {
+    return this.leaseCopy(handle.domainId, this.slotKey(handle))
+  }
+
+  leaseCopy(domainId: string, key: Buffer): KeyHandle {
+    const h = this.next++
+    // Not registered in byDomain: revoke(domainId) never reaches it. Epoch 0 marks a lease.
+    this.slots.set(h, { domainId, key: Buffer.from(key), epoch: 0, files: new Map() })
+    return { h, epoch: 0, domainId }
+  }
+
+  release(lease: KeyHandle): void {
+    const s = this.slots.get(lease.h)
+    if (!s || s.epoch !== 0) return
+    s.key.fill(0)
+    for (const k of s.files.values()) k.fill(0)
+    this.slots.delete(lease.h)
   }
 
   sealDirect(handle: KeyHandle, iv: Buffer, plain: Buffer): Buffer {
