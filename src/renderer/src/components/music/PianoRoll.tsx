@@ -47,6 +47,50 @@ const isBlackKey = isBlackPitch
 const auditionSink: AuditionSink | null = null
 const uid = (): string => crypto.randomUUID()
 interface Drag { x: number; y: number; clip: MidiClip; ids: readonly string[]; serial: number; resize: boolean; ticks: number; pitches: number; pitch: number }
+const plural = (n: number): string => (n === 1 ? 'note' : 'notes')
+
+/** The piano roll's context line (track name, clip number, snap scale); empty without a clip. */
+function pianoContextText(clip: MidiClip | undefined, clips: readonly MidiClip[], tracks: MusicSection['tracks'], snapKey: ScaleLock | null): string {
+  if (!clip) return ''
+  const keyStatus = snapKey ? `${NOTE_NAMES[snapKey.root % 12]} ${snapKey.scale}` : 'off'
+  return `${tracks.find(t => t.id === clip.trackId)?.name ?? 'MIDI'} · clip ${clips.indexOf(clip) + 1} · scale ${keyStatus}`
+}
+
+/** Labs multi-clip editing: the switch, the track buttons (each picks that track's first clip) and the selection summary. */
+function MultiTrackControls({ clip, clips, tracks, multiOn, multiSel, trackTint, onToggle, onPickTrack }: {
+  clip: MidiClip; clips: readonly MidiClip[]; tracks: MusicSection['tracks']; multiOn: boolean; multiSel: readonly NoteRef[]; trackTint: (trackId: string) => string
+  onToggle: (on: boolean) => void; onPickTrack: (firstClipId: string) => void
+}): React.JSX.Element {
+  const clipCount = new Set(multiSel.map(r => r.clipId)).size
+  return <fieldset className="piano-multi" data-testid="piano-multi">
+    <legend>Tracks</legend>
+    <label><input type="checkbox" checked={multiOn} data-testid="piano-multi-toggle" onChange={e => onToggle(e.target.checked)} /> Edit all tracks</label>
+    {multiOn && <span className="piano-multi-tracks" role="group" aria-label="Active track">{[...new Set(clips.map(c => c.trackId))].map(tid => {
+      const t = tracks.find(x => x.id === tid), first = clips.find(c => c.trackId === tid)!, current = tid === clip.trackId
+      return <button key={tid} type="button" className={`btn piano-multi-track${current ? ' active' : ''}`} data-testid="piano-multi-track" aria-pressed={current} style={{ ['--note-tint' as string]: trackTint(tid) }}
+        onClick={() => onPickTrack(first.id)}>{t?.name ?? 'MIDI'}</button>
+    })}</span>}
+    {multiOn && <span role="status" data-testid="piano-multi-status">{multiSel.length} {plural(multiSel.length)} selected across {clipCount} {clipCount === 1 ? 'clip' : 'clips'}</span>}
+  </fieldset>
+}
+
+/** Labs scale-aware piano roll: key and scale pickers, set/fold actions, ghost notes switch and the snap status. */
+function ScaleAwareControls({ clip, selectedCount, draftRoot, draftScale, ghostsOn, effectiveKey, snapKey, lock, onRoot, onScale, onGhosts, onApplyClip, onApplyProject, onFold }: {
+  clip: MidiClip; selectedCount: number; draftRoot: number; draftScale: ScaleName; ghostsOn: boolean; effectiveKey: ReturnType<typeof resolveEffectiveKey>; snapKey: ScaleLock | null; lock: ScaleLock | null
+  onRoot: (root: number) => void; onScale: (scale: ScaleName) => void; onGhosts: (on: boolean) => void; onApplyClip: () => void; onApplyProject: () => void; onFold: () => void
+}): React.JSX.Element {
+  return <fieldset className="piano-scale-aware" data-testid="piano-scale-aware">
+    <legend>Key and scale</legend>
+    <label>Key<select value={draftRoot} data-testid="piano-key-root" onChange={e => onRoot(Number(e.target.value))}>{PITCH_CLASS_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}</select></label>
+    <label>Scale<select value={draftScale} data-testid="piano-key-scale" onChange={e => onScale(e.target.value as ScaleName)}>{SCALE_NAMES.map(s => <option key={s} value={s}>{SCALE_LABEL[s]}</option>)}</select></label>
+    <Button onClick={onApplyClip} data-testid="piano-key-apply-clip">Set clip key</Button>
+    <Button onClick={onApplyProject} data-testid="piano-key-apply-project" title="Writes this key onto every MIDI clip (one undo step)">Set project key</Button>
+    <Button onClick={onFold} data-testid="piano-fold-to-scale" disabled={!clip.notes.length}>{selectedCount ? 'Fold selected to scale' : 'Fold all to scale'}</Button>
+    <label><input type="checkbox" checked={ghostsOn} data-testid="piano-ghosts-toggle" onChange={e => onGhosts(e.target.checked)} /> Ghost notes</label>
+    <span className="piano-scale-status" role="status" data-testid="piano-scale-status">{effectiveKey ? formatMusicalKey(effectiveKey) : 'No key set'}{snapKey && !lock ? ' · snap on' : ''}{lock ? ' · Scale pad lock on' : ''}</span>
+  </fieldset>
+}
+
 /** Docked editor follows the existing arrangement/Inspector host; no independent windows or clocks. */
 export function PianoRoll({ section, onContext }: { section: MusicSection; onContext?: (text: string) => void }): React.JSX.Element {
   const documentSerial = getDocumentSerial()
@@ -80,11 +124,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   }, [scaleAware, clip?.id, clip && 'musicalKey' in clip ? clip.musicalKey : null, section.keySig])
   // Labs scale-aware: persisted key drives snap/highlight when ScalePad lock is off.
   const snapKey = lock ?? (scaleAware && effectiveKey ? { root: effectiveKey.root, scale: effectiveKey.scale } : null)
-  const clipTrackIndex = clip ? section.tracks.findIndex(t => t.id === clip.trackId) : -1
-  const clipTrack = clipTrackIndex >= 0 ? section.tracks[clipTrackIndex] : undefined
-  const noteTint = clipTrack?.color ?? `var(${trackSlotVar(Math.max(0, clipTrackIndex))})`
-  const keyStatus = snapKey ? `${NOTE_NAMES[snapKey.root % 12]} ${snapKey.scale}` : 'off'
-  const contextText = clip ? `${clipTrack?.name ?? 'MIDI'} · clip ${clips.indexOf(clip) + 1} · scale ${keyStatus}` : ''
+  const contextText = pianoContextText(clip, clips, section.tracks, snapKey)
   useEffect(() => { onContext?.(contextText) }, [contextText, onContext])
   const existing = new Set(clip?.notes.map(n => n.id)), selected = new Set(sel.midi?.clipId === clip?.id ? sel.midi?.noteIds : [])
   const litPitches = new Set(clip?.notes.filter(n => selected.has(n.id)).map(n => n.pitch))
@@ -95,6 +135,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
   const multiNotes = multi && clip ? multiClipVisibleNotes(clips, clip.id, view) : []
   const multiKeys = new Set(multiSel.map(noteRefKey))
   const trackTint = (trackId: string): string => { const i = section.tracks.findIndex(t => t.id === trackId); return section.tracks[i]?.color ?? `var(${trackSlotVar(Math.max(0, i))})` }
+  const noteTint = trackTint(clip?.trackId ?? '')
   // One undo step for the whole selection; refused when the document changed since the gesture began.
   const commitMulti = (edit: MultiNoteEdit, refs: readonly NoteRef[] = multiSel, serial = documentSerial): void => {
     try {
@@ -202,6 +243,12 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
     if (!ticks && !pitches) return
     commitMulti(d.resize ? { type: 'resize', ticks } : { type: 'move', ticks, pitches }, d.refs, d.serial)
   }
+  // DAW-D7b / R12b: with scale lock or Labs key, one press moves by one scale step.
+  const movePitch = (from: MidiClip, dir: 1 | -1): void => {
+    const first = snapKey ? from.notes.find(n => n.id === ids[0]) : undefined
+    const pitches = snapKey && first ? scaleStepDelta(first.pitch, dir, snapKey.root, snapKey.scale) : dir
+    if (pitches) commit({ type: 'move', ids, ticks: 0, pitches })
+  }
   const keyDown = (e: React.KeyboardEvent): void => {
     const el = e.target as HTMLElement
     if (el.closest('input,textarea,select,[contenteditable="true"]')) return
@@ -227,13 +274,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
     else if (ids.length && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
       const ticks = e.key === 'ArrowLeft' ? -STEP : STEP
       commit(e.shiftKey ? { type: 'resize', ids, ticks } : { type: 'move', ids, ticks, pitches: 0 })
-    } else if (ids.length && ['ArrowUp', 'ArrowDown'].includes(e.key)) {
-      const dir = e.key === 'ArrowUp' ? 1 : -1
-      // DAW-D7b / R12b: with scale lock or Labs key, one press moves by one scale step.
-      const first = snapKey ? clip.notes.find(n => n.id === ids[0]) : undefined
-      const pitches = snapKey && first ? scaleStepDelta(first.pitch, dir, snapKey.root, snapKey.scale) : dir
-      if (pitches) commit({ type: 'move', ids, ticks: 0, pitches })
-    }
+    } else if (ids.length && ['ArrowUp', 'ArrowDown'].includes(e.key)) movePitch(clip, e.key === 'ArrowUp' ? 1 : -1)
     else if ([' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Delete'].includes(e.key)) { /* piano focus owns these; never dispatch transport */ }
     else handled = false
     if (handled) { e.preventDefault(); e.stopPropagation() }
@@ -251,26 +292,10 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
         <Button onClick={() => add()} data-testid="midi-add-note">Add note</Button>
         <Button onClick={() => { commit({ type: 'delete', ids }); choose([]) }} disabled={!ids.length} data-testid="midi-delete-notes">Delete notes</Button>
         <label>Zoom <select value={zoom} onChange={e => setZoom(Number(e.target.value))}><option value={8}>60 px/beat</option><option value={4}>120 px/beat</option><option value={2}>240 px/beat</option></select></label></>}
-      {multiAvailable && clip && <fieldset className="piano-multi" data-testid="piano-multi">
-        <legend>Tracks</legend>
-        <label><input type="checkbox" checked={multiOn} data-testid="piano-multi-toggle" onChange={e => { setMultiOn(e.target.checked); setMultiSel([]) }} /> Edit all tracks</label>
-        {multiOn && <span className="piano-multi-tracks" role="group" aria-label="Active track">{[...new Set(clips.map(c => c.trackId))].map(tid => {
-          const t = section.tracks.find(x => x.id === tid), first = clips.find(c => c.trackId === tid)!, current = tid === clip.trackId
-          return <button key={tid} type="button" className={`btn piano-multi-track${current ? ' active' : ''}`} data-testid="piano-multi-track" aria-pressed={current} style={{ ['--note-tint' as string]: trackTint(tid) }}
-            onClick={() => { cancelDrag(); setClipId(first.id) }}>{t?.name ?? 'MIDI'}</button>
-        })}</span>}
-        {multiOn && <span role="status" data-testid="piano-multi-status">{multiSel.length} {multiSel.length === 1 ? 'note' : 'notes'} selected across {new Set(multiSel.map(r => r.clipId)).size} {new Set(multiSel.map(r => r.clipId)).size === 1 ? 'clip' : 'clips'}</span>}
-      </fieldset>}
-      {scaleAware && clip && <fieldset className="piano-scale-aware" data-testid="piano-scale-aware">
-        <legend>Key and scale</legend>
-        <label>Key<select value={draftRoot} data-testid="piano-key-root" onChange={e => setDraftRoot(Number(e.target.value))}>{PITCH_CLASS_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}</select></label>
-        <label>Scale<select value={draftScale} data-testid="piano-key-scale" onChange={e => setDraftScale(e.target.value as ScaleName)}>{SCALE_NAMES.map(s => <option key={s} value={s}>{SCALE_LABEL[s]}</option>)}</select></label>
-        <Button onClick={applyClipKey} data-testid="piano-key-apply-clip">Set clip key</Button>
-        <Button onClick={applyProjectKey} data-testid="piano-key-apply-project" title="Writes this key onto every MIDI clip (one undo step)">Set project key</Button>
-        <Button onClick={foldToScale} data-testid="piano-fold-to-scale" disabled={!clip.notes.length}>{ids.length ? 'Fold selected to scale' : 'Fold all to scale'}</Button>
-        <label><input type="checkbox" checked={ghostsOn} data-testid="piano-ghosts-toggle" onChange={e => setGhostsOn(e.target.checked)} /> Ghost notes</label>
-        <span className="piano-scale-status" role="status" data-testid="piano-scale-status">{effectiveKey ? formatMusicalKey(effectiveKey) : 'No key set'}{snapKey && !lock && scaleAware ? ' · snap on' : ''}{lock ? ' · Scale pad lock on' : ''}</span>
-      </fieldset>}
+      {multiAvailable && clip && <MultiTrackControls clip={clip} clips={clips} tracks={section.tracks} multiOn={multiOn} multiSel={multiSel} trackTint={trackTint}
+        onToggle={on => { setMultiOn(on); setMultiSel([]) }} onPickTrack={firstClipId => { cancelDrag(); setClipId(firstClipId) }} />}
+      {scaleAware && clip && <ScaleAwareControls clip={clip} selectedCount={ids.length} draftRoot={draftRoot} draftScale={draftScale} ghostsOn={ghostsOn} effectiveKey={effectiveKey} snapKey={snapKey} lock={lock}
+        onRoot={setDraftRoot} onScale={setDraftScale} onGhosts={setGhostsOn} onApplyClip={applyClipKey} onApplyProject={applyProjectKey} onFold={foldToScale} />}
       <details className="piano-more" data-testid="piano-more" onToggle={e => setMoreOpen(e.currentTarget.open)}>
         <summary ref={more.anchor} className="btn" aria-label="More piano roll tools" title="Instrument, freeze, sampler, transform, scale and clip tools">More ▾</summary>
         {/* FIX-UX-DAW-D16b-review2 N1: fixed placement via the shared usePopoverPlace, so the body is never clipped by the lower panel's scroll area and stays inside the window. */}
@@ -326,7 +351,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
       </div>
       <MpeExpressionLanes clip={clip} scrollX={scroll.x} ticksPerPixel={zoom} width={size.w} selected={selected} />
       {allVisible.length > visible.length && <p className="warn">Dense view: showing the last {visible.length} of {allVisible.length} visible notes. Zoom in or use the note list to inspect every note. All notes are kept.</p>}
-      <p role="status" data-testid="midi-selection-count">{ids.length} {ids.length === 1 ? 'note' : 'notes'} selected · {clip.notes.length} {clip.notes.length === 1 ? 'note' : 'notes'} total</p>
+      <p role="status" data-testid="midi-selection-count">{ids.length} {plural(ids.length)} selected · {clip.notes.length} {plural(clip.notes.length)} total</p>
       <details><summary>Note list (keyboard and accessible selection)</summary>
         <div className="arr-toolbar"><Button disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>Previous notes</Button><span>Page {currentPage + 1} of {pageCount}</span><Button disabled={currentPage + 1 >= pageCount} onClick={() => setPage(currentPage + 1)}>Next notes</Button></div>
         <table><caption>Notes in this clip (32 per page)</caption><thead><tr><th>Select</th><th>Pitch</th><th>Tick</th><th>Duration</th><th>Velocity</th></tr></thead><tbody>{clip.notes.slice(currentPage * PAGE, (currentPage + 1) * PAGE).map(n => <tr key={n.id}><td><input type="checkbox" aria-label={`Select pitch ${n.pitch} at tick ${n.tick}`} checked={ids.includes(n.id)} onChange={() => choose(selectClip(ids, n.id, true))} /></td><td>{n.pitch}</td><td>{n.tick}</td><td>{n.duration}</td><td>{n.velocity}</td></tr>)}</tbody></table>
