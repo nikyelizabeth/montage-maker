@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
 import path from 'node:path'
-import { JsCryptoBackend, RevokedError } from '../src/main/vault/cryptoBackend'
+import { JsCryptoBackend, RevokedError, installCryptoBackend } from '../src/main/vault/cryptoBackend'
 import { VaultCryptoBackend } from '../src/main/vault/vaultBackend'
-import { makeHeader, encryptChunked, decryptChunked } from '../src/main/chunked'
+import { makeHeader, encryptChunked, decryptChunked, IntegrityError } from '../src/main/chunked'
 import { VaultClient } from '../src/main/vaultClient'
 
 const EXE = path.resolve('native/vault/build/Release/mm-vault.exe')
@@ -49,6 +49,34 @@ test('VaultCryptoBackend matches JsCryptoBackend for derive, chunk and direct op
     const badChunk = Buffer.from(sealed)
     badChunk[0] ^= 1
     assert.throws(() => vb.openChunk(vh, hdr.fileId, hdr.raw, n, badChunk), /auth/)
+  } finally {
+    v.close()
+  }
+})
+
+test('batched chunk ops: a multi-batch MMENC2 file sealed through the vault opens with raw JS and the reverse', opts, async () => {
+  const v = await VaultClient.launch(EXE)
+  try {
+    const vb = new VaultCryptoBackend(v)
+    const dom = randomBytes(16)
+    const key = randomBytes(32)
+    const vh = vb.adopt(dom.toString('hex'), Buffer.from(key))
+    installCryptoBackend(vb)
+    try {
+      // 4 KiB chunks, 45 of them: more than two batches, with a short last chunk
+      const plain = randomBytes(45 * 4096 - 1234)
+      const viaVault = encryptChunked(vh, dom, plain, 12)
+      assert.deepEqual(decryptChunked(key, viaVault), plain)
+      assert.deepEqual(decryptChunked(vh, viaVault), plain)
+      const viaJs = encryptChunked(key, dom, plain, 12)
+      assert.deepEqual(decryptChunked(vh, viaJs), plain)
+      // a flipped bit in a late batch fails as a whole, no partial plaintext
+      const bad = Buffer.from(viaJs)
+      bad[bad.length - 5000] ^= 1
+      assert.throws(() => decryptChunked(vh, bad), IntegrityError)
+    } finally {
+      vb.revoke(dom.toString('hex'))
+    }
   } finally {
     v.close()
   }

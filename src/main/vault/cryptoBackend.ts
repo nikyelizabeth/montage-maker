@@ -51,6 +51,13 @@ export interface CryptoBackend {
   /** Inverse of sealChunk; throws Error('auth') (never partial plaintext) when the tag does not verify. */
   openChunk(handle: KeyHandle, fileId: Buffer, headerRaw: Buffer, nonce: Buffer, sealed: Buffer): Buffer
   /**
+   * Several chunks of ONE file in one call (same bytes as repeated sealChunk/openChunk, in order). The vault backend
+   * pipelines the requests over its pipe, which is what keeps it near JS speed; openChunks throws Error('auth') on the
+   * first bad tag and returns no plaintext at all.
+   */
+  sealChunks(handle: KeyHandle, fileId: Buffer, headerRaw: Buffer, items: { nonce: Buffer; plain: Buffer }[]): Buffer[]
+  openChunks(handle: KeyHandle, fileId: Buffer, headerRaw: Buffer, items: { nonce: Buffer; sealed: Buffer }[]): Buffer[]
+  /**
    * Legacy whole-buffer format (MMENC1, crypto.ts): AES-256-GCM directly under the domain key, 12-byte `iv`,
    * no AAD. Output is ciphertext followed by the 16-byte tag. The caller owns the framing (magic | iv | tag | body).
    */
@@ -166,6 +173,14 @@ export class JsCryptoBackend implements CryptoBackend {
     }
   }
 
+  sealChunks(handle: KeyHandle, fileId: Buffer, headerRaw: Buffer, items: { nonce: Buffer; plain: Buffer }[]): Buffer[] {
+    return items.map((i) => this.sealChunk(handle, fileId, headerRaw, i.nonce, i.plain))
+  }
+
+  openChunks(handle: KeyHandle, fileId: Buffer, headerRaw: Buffer, items: { nonce: Buffer; sealed: Buffer }[]): Buffer[] {
+    return items.map((i) => this.openChunk(handle, fileId, headerRaw, i.nonce, i.sealed))
+  }
+
   private slotKey(handle: KeyHandle): Buffer {
     const s = this.slots.get(handle.h)
     if (!s || s.epoch !== handle.epoch || s.domainId !== handle.domainId) throw new RevokedError()
@@ -233,6 +248,8 @@ class SwitchableCryptoBackend implements CryptoBackend {
   derive(h: KeyHandle, s: Buffer, i: string, l: number): Buffer { return this.cur.derive(h, s, i, l) }
   sealChunk(h: KeyHandle, f: Buffer, hr: Buffer, n: Buffer, p: Buffer): Buffer { return this.cur.sealChunk(h, f, hr, n, p) }
   openChunk(h: KeyHandle, f: Buffer, hr: Buffer, n: Buffer, s: Buffer): Buffer { return this.cur.openChunk(h, f, hr, n, s) }
+  sealChunks(h: KeyHandle, f: Buffer, hr: Buffer, i: { nonce: Buffer; plain: Buffer }[]): Buffer[] { return this.cur.sealChunks(h, f, hr, i) }
+  openChunks(h: KeyHandle, f: Buffer, hr: Buffer, i: { nonce: Buffer; sealed: Buffer }[]): Buffer[] { return this.cur.openChunks(h, f, hr, i) }
   sealDirect(h: KeyHandle, iv: Buffer, p: Buffer): Buffer { return this.cur.sealDirect(h, iv, p) }
   openDirect(h: KeyHandle, iv: Buffer, s: Buffer): Buffer { return this.cur.openDirect(h, iv, s) }
   lease(h: KeyHandle): KeyHandle { return this.cur.lease(h) }

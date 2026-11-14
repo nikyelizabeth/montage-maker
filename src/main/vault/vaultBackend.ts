@@ -96,6 +96,14 @@ export class VaultCryptoBackend implements CryptoBackend {
     return this.map(() => this.client.openChunk(this.vh(handle), fileId, headerRaw, nonce, sealed))
   }
 
+  sealChunks(handle: KeyHandle, fileId: Buffer, headerRaw: Buffer, items: { nonce: Buffer; plain: Buffer }[]): Buffer[] {
+    return this.map(() => this.client.sealChunks(this.vh(handle), fileId, headerRaw, items))
+  }
+
+  openChunks(handle: KeyHandle, fileId: Buffer, headerRaw: Buffer, items: { nonce: Buffer; sealed: Buffer }[]): Buffer[] {
+    return this.map(() => this.client.openChunks(this.vh(handle), fileId, headerRaw, items))
+  }
+
   sealDirect(handle: KeyHandle, iv: Buffer, plain: Buffer): Buffer {
     return this.map(() => this.client.sealDirect(this.vh(handle), iv, plain))
   }
