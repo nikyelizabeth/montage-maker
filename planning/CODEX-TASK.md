@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-14 by claude-opus)
-Last commit: (this commit) check tags committed
-Done: fix1 (check registry tags: lane B's tag edits + lib/check-stats.mjs were only in the working tree, planning/ is gitignored, so the clean release checkout had untagged files)
-Next action: fix2 MTC full-frame test (test alone 20x), then fix3/4 qaUi file-level failures
-Failing: test/qaUiHarnessTimeout.test.ts, test/ui/qaUi.test.ts, MTC registration test (per release log)
+Last commit: (this commit) report + Status done
+Done: fix1 (c68d32ea5 tags + check-stats.mjs; also fixes 3/4: qa-ui run.mjs import), fix2 (MTC test polls, 20/20), full npm test x2 green (4928 pass/0 fail/7 skip)
+Next action: none; manager re-queues R-1.6.11
+Failing: none
 Files in progress (uncommitted): none of mine (runner/manager planning edits left alone)
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-R-1.6.11-release-tests

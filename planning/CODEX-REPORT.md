@@ -1,4 +1,8 @@
-# CODEX-REPORT: R12b-dither-src
+# CODEX-REPORT: FIX-R-1.6.11-release-tests
+
+Agent: claude-opus | Result: done | No journey affected (test/harness only). Root cause of 3 of 4 release failures: lane B's check tags + planning/app/checks/lib/check-stats.mjs were only in the working tree (planning/ gitignored), so the clean release checkout had untagged checks and qa-ui run.mjs crashed on a missing import; committed them (c68d32ea5). MTC send test made deterministic (polls instead of fixed sleeps), 20/20. Full npm test twice: 4935 tests, 4928 pass, 0 fail, 7 skipped both times. Manager: re-queue R-1.6.11. Details: planning/reports/FIX-R-1.6.11-release-tests.md.
+
+# (previous) CODEX-REPORT: R12b-dither-src
 
 Agent: claude-opus | Result: done | Journey: Mix as audio file intact (default request unchanged) and now writes another rate/mono; real in-app render produced a 44.1 kHz mono s16 WAV from a 48 kHz project. Own polyphase sinc SRC + mono fold-down + final TPDF identical to the service quantiser (src/main/exportResample.ts), Sample rate/Channels controls, help + screenshot. srcExport 10/10, render tests 32/32, full npm test 4935 (4928 pass, 0 fail, 7 skipped), build ok, harness passAll. UIREVIEW queued 3711c1. Details: planning/reports/R12b-dither-src.md.
 
