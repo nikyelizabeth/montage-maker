@@ -1,26 +1,26 @@
 ﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: see git log (SEC-packaged-probe-cookie-capture)
-Done: cp1 (cookie-probe, sec:cookie PASS), cp3 (SECURITY.md Open line, helper-kind unit test); cp2 = needs owner-attended screenshot (report)
-Next action: none; task done
+Last commit: see git log (SEC-suspend-wipe-harness-and-theme-check)
+Done: checkpoints 1, 2, 3
+Next action: none; task done (owner-attended real-hibernate run pending)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: sonnet
-Id: SEC-packaged-probe-cookie-capture
+Id: SEC-suspend-wipe-harness-and-theme-check
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: SEC-packaged-runtime-capture-cookie
-Owns: src/main/helperMode.ts, src/main/helperSpawn.ts (probe kinds only), planning/app/checks, planning/reports, docs/SECURITY.md, tests
-Must-not-touch: encryption formats, key handling, public release/signing (owner), export defaults, FFmpeg build, `dist:stable`, fuses (GrantFileProtocolExtraPrivileges stays enabled)
+Depends: SEC-suspend-wipe-bitlocker-status
+Owns: test/, planning/app/checks/, docs/SECURITY.md, docs/help/settings/sleep-and-drive-encryption.md, src/renderer/src/components/SecurityExtras.tsx (disk-encryption row only)
+Must-not-touch: keyring semantics, lock hook order, key formats; never change Windows settings
 
-# Manager decisions (already made)
-- The packaged exe cannot be driven by the harness (inspector fuse off, test hooks unpackaged-only). Do NOT enable either for the check. Follow the existing `--mm-helper=<kind>` pattern (wipe/watchdog, verified by `npm run sec:helpers`): headless, no window.
-- Dev channel build only (`dist-dev/win-unpacked/Montage Maker Dev.exe`), isolated user data under %TEMP%, never foreground.
+Remainder of SEC-suspend-wipe-bitlocker-status (report planning/reports/SEC-suspend-wipe-bitlocker-status.md).
 
-# Checkpoints
-1. Helper `--mm-helper=cookie-probe` (reads its own env, isolated userData): sets a cookie with a recognisable value in a partition, flushes, exits; second run reads it back. Check script `sec-packaged-cookie.mjs` also scans the Cookies file bytes for the plain value. Done when `npm run sec:cookie` prints PASS (value survives restart, not in file) with verbatim output in the report.
-2. Capture-protection: a packaged helper creates a hidden-capture window with `setContentProtection(true)` as the lock screen does, and the check captures the desktop (existing screenshot tooling in planning/app) and asserts the window area is blank; same window with protection off is visible. If no safe automated way exists, write "needs owner-attended screenshot" in the report; do not fake. Done when both screenshot paths are in the report.
-3. Update the "Open" line in docs/SECURITY.md; unit test that unknown helper kinds are still refused.
+Checkpoints
+1. In-app harness check (one) that opens Settings > Privacy & security > Overview in every theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast) and screenshots the "Windows drive encryption" row; row readable, button focus ring visible. Done when: screenshots reviewed (Read the PNGs) and a difference table is in the report. Copy one into docs/help/settings/images/ with `npm run help:shot` and reference it from the help page.
+2. Opt-in real-hibernate harness `MM_REAL_HIBERNATE_TESTS=1` (owner-attended, skipped by default): in the packaged dev app, trigger suspend, after resume assert the app is locked and held keys are gone. Done when: the check is skipped without the env var and documented in SECURITY.md.
+3. Full `npm test` and `npm run build` once before the last commit.
+
+Manager decisions already made: lock-screen keeps orderly lock only; suspend wipes everything regardless of the folder sleep setting.
