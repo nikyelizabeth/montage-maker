@@ -2,7 +2,9 @@
 
 Agent: claude-opus
 Result: done
-Verdict: **FAIL (one medium usability finding, no high)**. Fix task queued: planning/queue/MX5c1a-FIX-MX5c-strip-slots-dialog-scroll.md.
+Verdict: **FAIL (one medium usability finding, no high)**. Fix task queued: planning/queue/MX5c1a-FIX-MX5c-strip-slots-dialog-scroll.md (now planning/queue/3499v03-MX5c1a-FIX-MX5c-strip-slots-dialog-scroll.md).
+
+Re-promotion note (2026-11-13, claude-opus): the runner promoted this review a second time after it was done in fd384e5dd. Nothing was redone and no second fix task was queued; the existing fix task 3499v03 covers the findings.
 
 ## What I looked at (Read myself)
 - Board: planning/designs/concept/MixerV2.png (Mix view, insert chips, SENDS bars).
