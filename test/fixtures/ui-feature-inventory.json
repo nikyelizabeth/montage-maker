@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 286,
+    "commands": 287,
     "menuEntries": 190,
     "withShortcut": 99,
     "localShortcuts": 93,
-    "commandSearchOnly": 98,
+    "commandSearchOnly": 99,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -4869,6 +4869,51 @@
           "kind": "panel",
           "where": "Effect editor header",
           "label": "A / B",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.fxImportIr",
+      "label": "Import impulse response…",
+      "shortLabel": "Import IR",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "InsertStrip.fxImportIr",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Convolution reverb editor",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Import impulse response…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Convolution reverb editor",
+          "label": "Import impulse response…",
           "via": "direct"
         }
       ],

@@ -24,7 +24,8 @@ export const MUSIC_FX_SEARCHABLE_COMMAND_IDS = [
   'music.fxOpenEditor',
   'music.fxBypass',
   'music.fxSavePreset',
-  'music.fxCompareAB'
+  'music.fxCompareAB',
+  'music.fxImportIr'
 ] as const
 
 export function isMusicUxLevel(v: unknown): v is MusicUxLevel {

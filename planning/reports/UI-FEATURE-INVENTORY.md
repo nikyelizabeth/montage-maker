@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 285
+- commands: 287
 - menuEntries: 190
 - withShortcut: 99
 - localShortcuts: 93
-- commandSearchOnly: 97
+- commandSearchOnly: 99
 - dynamicMenus: 4
 - keyConflictsSameScope: 6
 
@@ -85,6 +85,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Redo | edit.redo | Edit > Redo | `Ctrl+Y` `Ctrl+Shift+Z` | global | unlocked | shared | P | Quick / page bar |
 | Undo history… | edit.history | Edit > Undo history… |  | global | unlocked | shared | S | Edit › Undo history… |
 | Preferences… | prefs.open | Edit > Preferences… |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
+| Maintenance centre… | prefs.maintenance | Ctrl K only |  | global | unlocked | settings | R | Ctrl K only |
 | Add audio… | music.addAudio | Media > Add audio… |  | global | unlocked, studio:music+combined, project-writable | music | P | Menu: Media > Add audio… |
 | Mute selected track | music.muteTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | P | Mixer / Arrangement track strip |
 | Solo selected track | music.soloTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | P | Mixer / Arrangement track strip |
@@ -102,6 +103,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Bypass effect | music.fxBypass | Edit > Mixer > Bypass effect |  | music | unlocked, studio:music+combined, project-writable | music | S | Effects on <track> › Inserts, ● button |
 | Save effect preset… | music.fxSavePreset | Edit > Mixer > Save effect preset… |  | music | unlocked, studio:music+combined | music | S | Effect editor › Presets |
 | Compare A/B | music.fxCompareAB | Edit > Mixer > Compare A/B |  | music | unlocked, studio:music+combined, project-writable | music | S | Effect editor header |
+| Import impulse response… | music.fxImportIr | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Convolution reverb editor |
 | Insert plugin... | music.insertPlugin | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer track strip insert chips |
 | Relink plugin... | music.pluginRelink | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Save plugin preset... | music.pluginSavePreset | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -365,13 +367,14 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 97 of 285 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 99 of 287 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
   - browser.forward (Browser: Forward)
   - browser.reload (Browser: Reload page)
   - browser.newTab (Browser: New tab)
+  - prefs.maintenance (Maintenance centre…)
   - account.saveAndExit (Save and exit)
   - music.deviceSetup (Audio device setup…)
   - music.controllerMapping (Controller mapping…)
@@ -403,6 +406,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.editMasterEffects (Effects on Master…)
   - music.masteringReferenceAB (Mastering: Mix / Reference)
   - music.masteringLoudnessMatch (Mastering: match loudness)
+  - music.fxImportIr (Import impulse response…)
   - music.insertPlugin (Insert plugin...)
   - music.pluginRelink (Relink plugin...)
   - music.pluginSavePreset (Save plugin preset...)
@@ -478,7 +482,5 @@ New features must be added to the registry (so they appear here, in menus and in
 - every menu item resolves to a command and every registered shortcut parses and is in the dispatch table
 
 ## Surfaces outside the registry (hand-maintained)
-
-Mix as audio file, Advanced > Audio (R12b, 2026-11-14): Sample rate (project rate or 44.1/48/88.2/96/176.4/192 kHz; MP3 up to 48 kHz) and Channels (Stereo / Mono, left and right averaged) selects; converted after the mix, dither last (`render-sample-rate`, `render-channels`).
 
 Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Audio device setup (Settings > Audio & MIDI and music.deviceSetup: driver, devices, sample rate, buffer size, Preview conversion quality, Processing threads (Auto / 1 (single) / 2..cores-1, applies at the next device open; Ctrl K finds it), recording buffer, test tone, round trip, MIDI ports), Plugins (music.pluginBrowser: Scan/Stop, search, All/Instruments/Effects/Quarantined, row actions Try again and Scan as Trusted… (sandbox-refused/timeout rows only, shared confirm dialog naming file, SHA-256 prefix, claimed vendor; "Trusted scan" note on Found rows), Add folder…/Remove), Plugins on <track> (DAW-E3a2, mixer strip insert chips or music.insertPlugin: Insert plugin... picker of scanned effects, per slot bypass, Dry/wet, latency, Remove, "Bypassed after a crash" + Re-enable), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".

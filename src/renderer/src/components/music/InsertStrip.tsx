@@ -14,7 +14,7 @@ import { EqCurve } from './fx/EqCurve'
 import { InsertEditor } from './fx/InsertEditor'
 import { INSERT_NAMES as NAMES } from './fx/insertEditorModel'
 import { FxVisual } from './fx/FxVisual'
-import { ConvIrPanel, withUserIr } from './fx/ConvIrPanel'
+import { ConvIrPanel, requestIrImport, withUserIr } from './fx/ConvIrPanel'
 import { bpmAtPlayhead, hasInsertLane, showInsertLane } from './fx/insertLanes'
 import { chainInserts, fxEditorShown, fxTarget, getOpenFx, requestFxAction, setOpenFx, type FxEditorAction } from './fx/fxFocus'
 import { registerCommands } from '../../store/commands'
@@ -182,7 +182,19 @@ const FX_COMMANDS = {
     }
   },
   'music.fxSavePreset': { run: (): void => fxEditorAction('save') },
-  'music.fxCompareAB': { run: (): void => fxEditorAction('ab') }
+  'music.fxCompareAB': { run: (): void => fxEditorAction('ab') },
+  'music.fxImportIr': {
+    run: (): void => {
+      const r = readMusic(store.getState().project.music)
+      if (r.status !== 'ok') return
+      const t = fxTarget(r.section, getOpenFx(), pluginTarget(r.section)?.id ?? null)
+      if (!t) return
+      const ins = t.insert?.type === 'convReverb' ? t.insert : (chainInserts(r.section, t.chain) ?? []).find((i) => i.type === 'convReverb' && !insertUnavailable(i))
+      // no convolution reverb on that chain: the effects dialog opens so one can be added
+      if (!ins) return openStripSlots(t.chain, null)
+      if (requestIrImport(ins.id)) openStripSlots(t.chain, { insert: ins.id })
+    }
+  }
 }
 // Bound while at least one mixer strip is on screen (the mixer owns the effects dialog). Counted, because the strips
 // mount and unmount independently and an unregister must not drop the binding another strip still relies on.

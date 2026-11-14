@@ -127,6 +127,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.masteringPanel', 'music.editMasterEffects', 'music.masteringReferenceAB', 'music.masteringLoudnessMatch',
     // UI-builtin-fx-editors: the effect editor commands act on the open (else first) built-in effect.
     'music.fxOpenEditor', 'music.fxBypass', 'music.fxSavePreset', 'music.fxCompareAB',
+    // convolution reverb user IR: Import impulse response… reaches the reverb's IR panel (import + refusals work).
+    'music.fxImportIr',
     // DAW-E4a2: plugin slot settings (save refresh, relink, presets, apply/discard) work in the Plugins dialog.
     'music.pluginRelink', 'music.pluginSavePreset', 'music.pluginLoadPreset', 'music.pluginApplySaved', 'music.pluginDiscardOld',
     // DAW-E5a: plugin editor windows (show / dock / close) work through the host.

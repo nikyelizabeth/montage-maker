@@ -800,6 +800,13 @@
       "Edit > Mixer"
     ]
   },
+  "music.fxImportIr": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.insertPlugin": {
     "shortcut": null,
     "also": [],
