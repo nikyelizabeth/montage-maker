@@ -6,9 +6,15 @@
  */
 import { cleanEasing, type Easing } from '../montage/keyframes'
 import { AUTOMATION_CAPS, AUTOMATION_PROPS, automationRange, isSlotAutomationProp, type AutomationAnchor, type AutomationCurve, type AutomationParamRef, type AutomationPoint, type AutomationProp } from './automation'
-import type { MusicSection } from './model'
 
 export { automationRange }
+
+/**
+ * The part of a music section these operations read and write. Structural on purpose: importing `MusicSection` from
+ * `model.ts` would put this module in a dependency cycle with it (`model.ts` runs these commands). Callers pass a
+ * `MusicSection` and get the same type back.
+ */
+export interface AutomationHost { automation?: AutomationCurve[]; tracks: ReadonlyArray<{ id: string }> }
 
 export type AutomationCommand =
   /** Adds a point; `create` makes the curve first when `curveId` does not exist yet (plugin lanes also give `param`). */
@@ -31,19 +37,19 @@ const clampV = (p: AutomationProp, v: number): number => {
 }
 
 const indexOfPos = (c: AutomationCurve, pos: number): number => c.points.findIndex((p) => p.pos === pos)
-const setCurves = (s: MusicSection, curves: AutomationCurve[]): MusicSection => ({ ...s, automation: curves })
-const replaceCurve = (s: MusicSection, c: AutomationCurve): MusicSection => setCurves(s, (s.automation ?? []).map((x) => (x.id === c.id ? c : x)))
+const setCurves = <S extends AutomationHost>(s: S, curves: AutomationCurve[]): S => ({ ...s, automation: curves })
+const replaceCurve = <S extends AutomationHost>(s: S, c: AutomationCurve): S => setCurves(s, (s.automation ?? []).map((x) => (x.id === c.id ? c : x)))
 const sorted = (pts: AutomationPoint[]): AutomationPoint[] => [...pts].sort((a, b) => a.pos - b.pos)
 
 /** The track a command's curve targets, for the locked-strip check (null: master or unknown). */
-export function automationCommandTarget(s: MusicSection, c: AutomationCommand): string | null {
+export function automationCommandTarget(s: AutomationHost, c: AutomationCommand): string | null {
   const curve = (s.automation ?? []).find((x) => x.id === c.curveId)
   const target = curve?.target ?? (c.op === 'automationAddPoint' ? c.create?.target : undefined)
   return target && target !== 'master' ? target : null
 }
 
 /** Runs one automation command. Returns the new section or the refusal text. */
-export function runAutomation(s: MusicSection, cmd: AutomationCommand): MusicSection | string {
+export function runAutomation<S extends AutomationHost>(s: S, cmd: AutomationCommand): S | string {
   const list = s.automation ?? []
   const curve = list.find((x) => x.id === cmd.curveId)
   if (!Number.isInteger(cmd.pos) || cmd.pos < 0) return 'a point position must be a whole number, 0 or more'

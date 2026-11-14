@@ -24,7 +24,7 @@ import { addDrumRow, consolidateDrumClipList, createDrumPattern, DRUM_LIMITS, dr
 import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
 import { applyMidiCommand, validateMidiData, type MidiCommand, type MidiData } from './midi'
 import { sourcesOf, validateSources, type MusicSource } from './sources'
-import { clipStretchProblem, scaleClipShape, type ClipStretch } from './clipStretch'
+import { clipStretchProblem, scaleClipShape, type ClipStretch } from './clipStretchCore'
 import { CompError, compRegions, toTake, validateComping, type Comp, type CompPick, type CompRegion, type FadeCurve, type MusicTake, type NewTake, type TakeLane } from './comping'
 import { musicOpFamily, runMusicBatchCommands, wrapAutomationRunResult } from './musicModelComplexityHelpers'
 import { gameMetadataProblem, type GameMetadata } from '../gameMetadata'
