@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-14 by claude-opus)
 Last commit: (this commit) cp2+cp3 IR load + protocol 28 `ir` field (98292a288 = cp1)
 Done: cp1 (MusicInsert.ir = { source } naming a MusicSource; shared/music/convIr.ts; setInserts `sources`; sectionRefs includes IR sources; fixture chains-1.6.12-conv-user.json; test/convIr.test.ts). cp2 (PlaybackSession.doSync loads user IR clips via resolver+ClipPump, keys ir:/ir2:<source>; 4-ch = two picked stereo clips (decodeToStereo `pick`); refusals at load via convIrRefusal; test/convIrLoad.test.ts). cp3 (graph/setInsert `ir { clip, clip2?, channels }` protocol 28 field-level instead of a setInsertIr message; native parseInsertFields, InsertSpec irClip/irClip2/irCh, Controller userIrReady/buildUserConv/userConvTag, fallback to built-in under the same tag; rt_test testConvUserIrNull ALL PASSED at workers 0/1/3 x 64/128/512).
-Next action: cp4 editor: show IR source (remove hidden on p7), "Import impulse response…" button in the conv reverb editor (registered command), readout name/length/layout, fallback reason from convIrState; jsdom test; harness shots. Then cp5 help, cp6 full checks + report.
-Failing: none (test:native not yet re-run after protocol 28; run it in cp6)
+cp4 code part (source shown, fx/ConvIrPanel.tsx, store/convIrImport.ts, jsdom test 4/4). Task closed partial: remainder in planning/queue/3591a0b-FEATURE-convolution-reverb-user-ir-finish.md (Ctrl K command, harness shots + themes, help, full checks).
+Next action: none here (follow-up 3591a0b).
+Failing: full npm test: polySynthNative stale binary (incremental native build), recordingLock.test.ts "copy.every is not a function" (untouched area); both in the report.
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FEATURE-convolution-reverb-user-ir

@@ -4,7 +4,7 @@ import {
   FACTORY_PRESETS, INSERT_TYPES, MAX_INSERTS, UNAVAILABLE_INSERT_LABEL, addInsert, applyPreset, changeInsert, fullParams, insertUnavailable, moveInsert, newInsert, removeInsert,
   type InsertType, type MusicInsert
 } from '../../../../shared/audioInserts'
-import { MAX_GAIN_DB, MIN_GAIN_DB, type MusicCommand, type MusicSend } from '../../../../shared/music/model'
+import { MAX_GAIN_DB, MIN_GAIN_DB, type MusicCommand, type MusicSend, type MusicSource } from '../../../../shared/music/model'
 import { stripChips } from '../../../../shared/mixerView'
 import { dbLabel } from '../../../../shared/musicUi'
 import { musicCommand } from '../../store/musicEdits'
@@ -14,6 +14,7 @@ import { EqCurve } from './fx/EqCurve'
 import { InsertEditor } from './fx/InsertEditor'
 import { INSERT_NAMES as NAMES } from './fx/insertEditorModel'
 import { FxVisual } from './fx/FxVisual'
+import { ConvIrPanel, withUserIr } from './fx/ConvIrPanel'
 import { bpmAtPlayhead, hasInsertLane, showInsertLane } from './fx/insertLanes'
 import { chainInserts, fxEditorShown, fxTarget, getOpenFx, requestFxAction, setOpenFx, type FxEditorAction } from './fx/fxFocus'
 import { registerCommands } from '../../store/commands'
@@ -92,6 +93,12 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
                   // no live gain-reduction reading reaches the renderer yet: the meter shows its empty state
                   <FxVisual ins={ins} bpm={bpmAtPlayhead()} />
                 )}
+                {ins.type === 'convReverb' ? (
+                  <ConvIrPanel ins={ins} sources={musicSources()} sampleRate={sampleRate} onPick={(source) => {
+                    const next = chain.map((x) => (x.id === ins.id ? withUserIr(x, source) : x))
+                    setNotice(musicCommand({ op: 'setInserts', target, inserts: next, label: 'Import impulse response', sources: [source] }) ?? '')
+                  }} />
+                ) : null}
               </InsertEditor>
             ) : null}
           </li>
@@ -139,6 +146,12 @@ export function openStripSlots(chain: string | null, focus: SlotsFocus = null): 
 }
 export function useStripSlots(): { chain: string; focus: SlotsFocus } | null {
   return useSyncExternalStore((l) => { slotsListeners.add(l); return () => slotsListeners.delete(l) }, () => slotsOpen)
+}
+
+/** The project's audio sources (a convolution reverb's impulse response names one). */
+function musicSources(): MusicSource[] {
+  const r = readMusic(store.getState().project.music)
+  return r.status === 'ok' ? r.section.sources ?? [] : []
 }
 
 /** The built-in effect the effect commands act on: the open editor's, else the first of the selected (or first sounding) track. */

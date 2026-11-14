@@ -63,6 +63,25 @@ export const convIrFileAccepted = (name: string): boolean => {
   return CONV_IR_EXTS.some((e) => n.endsWith(e))
 }
 
+/** Reply of the normal audio import (`audio:playback:import`) for one file. */
+export type IrImportReply = { ok?: boolean; error?: string; items?: { ref: string; name: string; duration: number; channels: number; sourceRate: number | null }[]; skipped?: { error: string }[] }
+
+/** Why a picked file name is not offered as an impulse response (null: WAV / AIFF). */
+export const irFileProblem = (file: string): string | null => (convIrFileAccepted(file) ? null : 'Choose a WAV or AIFF file for the impulse response.')
+
+/**
+ * The import reply for a picked IR file, checked as an impulse response and turned into the project source to use (an existing
+ * one when the same reference is already a source; `newId` names a new one), or the refusal text.
+ */
+export function irSourceFromImport(reply: IrImportReply | undefined, sources: readonly MusicSource[], sampleRate: number, newId: () => string): { ok: true; source: MusicSource } | { ok: false; reason: string } {
+  const it = reply?.items?.[0]
+  if (!reply || reply.ok === false || !it) return { ok: false, reason: reply?.skipped?.[0]?.error ?? reply?.error ?? 'The file could not be read.' }
+  const why = convIrRefusal({ channels: it.channels, seconds: it.duration })
+  if (why) return { ok: false, reason: why }
+  const known = sources.find((s) => s.ref === it.ref)
+  return { ok: true, source: known ?? { id: newId(), ref: it.ref, name: it.name, duration: it.duration, channels: it.channels, sampleRate: it.sourceRate ?? sampleRate } }
+}
+
 export type ConvIrState =
   | { kind: 'builtin' }
   | { kind: 'user'; source: MusicSource }

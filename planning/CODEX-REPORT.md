@@ -1,4 +1,16 @@
-# CODEX-REPORT: FIX-R-1.6.11-release-tests
+# CODEX-REPORT: FEATURE-convolution-reverb-user-ir
+
+Agent: claude-opus | Result: partial | Journey status: Music Studio convolution reverb can now play the user's own WAV/AIFF impulse response (mono/stereo/4-ch, ≤ 12 s; protected projects decrypt in memory); live == export (test:rt ALL PASSED, 0 diff at 64/128/512 x 0/1/3 workers); unusable files fall back to the built-in space with a message. Done: cp1 data model, cp2 main loading + refusals, cp3 protocol 28 `ir` field + native build, cp4 editor panel code + jsdom. Remaining (Ctrl K command, harness shots all themes, help, test:native, full npm test, build): planning/queue/3591a0b-FEATURE-convolution-reverb-user-ir-finish.md. Full npm test showed 2 failures outside this change (polySynthNative stale binary after incremental native build; recordingLock.test.ts "copy.every is not a function"). Commits 98292a288, 14e32b76a, + final. Details: planning/reports/FEATURE-convolution-reverb-user-ir.md.
+
+# (previous) CODEX-REPORT: UIREVIEW-R12b-dither-src
+
+Agent: claude-opus | Result: done | Journey status: the Music "Mix as audio file" journey is intact. Verdict FAIL: 0 high, 2 medium, 5 low. Medium 1: a lone "?" row under Channels duplicates the header "?". Medium 2: only Mirage and Light were shot at 1366x768, so the other themes and 1440x900 are unverified. Fix task: planning/queue/3711c1a-FIX-R12b-dither-src-review.md. Commit f9eb32f1c. Details: planning/reports/UIREVIEW-R12b-dither-src.md. No code change. The app was not re-shot because the check only shoots 2 themes and this task's Owns does not cover the check.
+
+# (previous) CODEX-REPORT: R12a-pq2-verify
+
+Agent: claude-opus | Result: waiting | Journey status unchanged. Depends R12a-contract-audit is not done (planning/queue-hold/3500e-R12a-contract-audit.md, Status queued; it waits on R12a-PQ8-refresh). No code, tests or commits. Manager: re-queue the audit, or drop this Depends (cp1-2 do not need the audit output). Details: planning/reports/R12a-pq2-verify.md.
+
+# (previous) CODEX-REPORT: FIX-R-1.6.11-release-tests
 
 Agent: claude-opus | Result: done | No journey affected (test/harness only). Root cause of 3 of 4 release failures: lane B's check tags + planning/app/checks/lib/check-stats.mjs were only in the working tree (planning/ gitignored), so the clean release checkout had untagged checks and qa-ui run.mjs crashed on a missing import; committed them (c68d32ea5). MTC send test made deterministic (polls instead of fixed sleeps), 20/20. Full npm test twice: 4935 tests, 4928 pass, 0 fail, 7 skipped both times. Manager: re-queue R-1.6.11. Details: planning/reports/FIX-R-1.6.11-release-tests.md.
 

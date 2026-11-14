@@ -210,7 +210,7 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
     // 1 = the user's own IR file attached to the insert (none attached = the built-in IR above). Hidden until user IRs can be
     // attached; the slot exists now so the saved format does not change again then.
-    { key: 'source', label: 'IR source', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Built-in', 'Own file'], hidden: true }
+    { key: 'source', label: 'IR source', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Built-in', 'Own file'] }
   ]
 }
 
