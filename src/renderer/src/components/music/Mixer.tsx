@@ -432,17 +432,76 @@ function FrozenControl({ section, track, setWhy }: { section: MusicSection; trac
   )
 }
 
+/** The record-arm state of an audio strip (null on other strips); a disabled one carries the reason it cannot arm. */
+function stripArmState(track: MusicSection['tracks'][number], ordinal: number, rec: ReturnType<typeof useRecStrips>) {
+  const liveArm = track.type === 'audio' && !isViewWindow()
+    ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null)
+    : null
+  return track.type === 'audio'
+    ? (liveArm ?? { inputLabel: null, armed: false, enabled: false, reason: isViewWindow() ? 'Record arm works in the main Music window (pop-out cannot reach the recorder yet).' : 'No audio input is open. Choose an input in device setup.' })
+    : null
+}
+
+/** The strip's send bars. The "Sends" caption opens the strip's sends (the first send's level, or the list to add one) where the track can send. */
+function SendArea({ track, sends }: { track: MusicSection['tracks'][number]; sends: ReturnType<typeof sendBars> }): React.JSX.Element {
+  const canSendHere = SEND_TRACK_TYPES.includes(track.type)
+  const sendsCap = canSendHere ? (
+    <button type="button" className="mx-cap mx-cap-hit" data-testid="mixer-sends-open" aria-label={sends.length ? `Sends of ${track.name}` : `Add a send to ${track.name}`}
+      title={sends.length ? `Sends of ${track.name}…` : `${track.name} has no sends: click to add one`} onClick={() => openStripSlots(track.id, sends[0] ? { send: sends[0].key } : null)}>Sends</button>
+  ) : <span className="mx-cap">Sends</span>
+  return sends.length > 0 ? (
+    <div className="mx-sendbars" data-testid="mixer-sendbars" role="group" aria-label={`${track.name} sends`}>
+      {sendsCap}
+      {sendSlots(sends).map((b, i) => !b ? (
+        <span key={`empty${i}`} className="mx-sendbar mx-slot-empty" aria-hidden="true" />
+      ) : 'more' in b ? (
+        <button type="button" key={b.key} className="mx-sendmore mx-cap-hit" data-testid="mixer-sendmore" aria-label={`${b.more} more sends of ${track.name}`} title={`Sends to ${b.names.join(', ')}`} onClick={() => openStripSlots(track.id, null)}>+{b.more}</button>
+      ) : (
+        <button type="button" key={b.key} className="mx-sendbar mx-sendbar-hit" data-testid="mixer-sendbar" aria-label={`Send level to ${b.name}`} title={`Send to ${b.name}: click for its level`} onClick={() => openStripSlots(track.id, { send: b.key })}><i style={{ width: `${Math.round(b.fill * 100)}%` }} /></button>
+      ))}
+    </div>
+  ) : (
+    <div className="mx-sendbars" data-testid="mixer-sendbars-empty" title={canSendHere ? undefined : `${track.name} has no sends`}>
+      {sendsCap}
+    </div>
+  )
+}
+
+/** Solo; on an aux return Ctrl+click toggles solo safe instead. */
+function SoloButton({ track, setWhy }: { track: MusicSection['tracks'][number]; setWhy: (why: string | null) => void }): React.JSX.Element {
+  return (
+    <Button
+      className="mu-toggle t-solo"
+      selected={!!track.solo}
+      tone="warn"
+      data-testid="mixer-solo"
+      data-solo-safe={track.type === 'aux' ? (track.soloSafe !== false ? 'true' : 'false') : undefined}
+      aria-label={track.type === 'aux' ? `Solo ${track.name}${track.soloSafe !== false ? ' (solo safe on)' : ' (solo safe off)'}` : `Solo ${track.name}`}
+      title={track.type === 'aux'
+        ? (track.soloSafe !== false
+          ? 'Solo. Solo safe is on: this return stays audible when other strips are soloed. Ctrl+click to turn solo safe off.'
+          : 'Solo. Solo safe is off: this return mutes when other strips are soloed. Ctrl+click to turn solo safe on.')
+        : 'Solo'}
+      onClick={(e) => {
+        if (track.type === 'aux' && (e.ctrlKey || e.metaKey)) {
+          const on = track.soloSafe !== false
+          setWhy(musicCommand({ op: 'setTrack', id: track.id, soloSafe: !on }))
+          return
+        }
+        setWhy(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))
+      }}
+    >
+      S
+    </Button>
+  )
+}
+
 function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, narrow, docked, pdc, onFader, onFaderEnd }: { section: MusicSection; track: MusicSection['tracks'][number]; ordinal: number; db: number; selected: boolean; folded: boolean; pinIndex: number; narrow: boolean; docked: boolean; pdc?: PdcNotice | null; onFader: (db: number, alt: boolean) => void; onFaderEnd: () => void }): React.JSX.Element {
   const rec = useRecStrips()
   const faderTop = useFaderTop()
   // PARITY-DAW-track-punch: always show R on audio strips. Live arm IPC is editor-only (audio:rec:*);
   // pop-out shows a disabled R until lane A opens rec invoke for the musicMixer panel.
-  const liveArm = track.type === 'audio' && !isViewWindow()
-    ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null)
-    : null
-  const arm = track.type === 'audio'
-    ? (liveArm ?? { inputLabel: null, armed: false, enabled: false, reason: isViewWindow() ? 'Record arm works in the main Music window (pop-out cannot reach the recorder yet).' : 'No audio input is open. Choose an input in device setup.' })
-    : null
+  const arm = stripArmState(track, ordinal, rec)
   // MX-1b2: a refused edit (a locked strip) shows its reason on the strip; the model is the authority, this only displays it.
   const [why, setWhy] = useState<string | null>(null)
   const pluginsOpen = usePluginsDialog() === track.id // DAW-E3a2 (strip click or the "Insert plugin..." command)
@@ -484,12 +543,6 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
   const color = track.color ?? `var(${trackSlotVar(slot)})`
   const nameOf = (id: string): string => section.tracks.find((x) => x.id === id)?.name ?? id
   const sends = sendBars(track, nameOf)
-  // the "Sends" caption opens the strip's sends (the first send's level, or the list to add one) where the track can send
-  const canSendHere = SEND_TRACK_TYPES.includes(track.type)
-  const sendsCap = canSendHere ? (
-    <button type="button" className="mx-cap mx-cap-hit" data-testid="mixer-sends-open" aria-label={sends.length ? `Sends of ${track.name}` : `Add a send to ${track.name}`}
-      title={sends.length ? `Sends of ${track.name}…` : `${track.name} has no sends: click to add one`} onClick={() => openStripSlots(track.id, sends[0] ? { send: sends[0].key } : null)}>Sends</button>
-  ) : <span className="mx-cap">Sends</span>
   const stripStyle = { '--strip-color': color, ...(pinIndex >= 0 ? { left: pinIndex * (narrow ? 64 : 92) } : {}) } as React.CSSProperties
   return (
     <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={stripStyle} data-testid="mixer-strip" data-track-id={track.id} data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
@@ -503,22 +556,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
       <StripSummaryRows track={track} inputLabel={arm?.inputLabel} outLabel={outLabel} panText={panLabel(pan)} />
       {/* The send area is always reserved (SEND_SLOTS rows) so faders, dB and M/S line up across the row; empty slots are invisible. */}
       {/* MX-5: a send bar opens that send's level in the effects dialog; "Sends" opens the list (add a send there). */}
-      {sends.length > 0 ? (
-        <div className="mx-sendbars" data-testid="mixer-sendbars" role="group" aria-label={`${track.name} sends`}>
-          {sendsCap}
-          {sendSlots(sends).map((b, i) => !b ? (
-            <span key={`empty${i}`} className="mx-sendbar mx-slot-empty" aria-hidden="true" />
-          ) : 'more' in b ? (
-            <button type="button" key={b.key} className="mx-sendmore mx-cap-hit" data-testid="mixer-sendmore" aria-label={`${b.more} more sends of ${track.name}`} title={`Sends to ${b.names.join(', ')}`} onClick={() => openStripSlots(track.id, null)}>+{b.more}</button>
-          ) : (
-            <button type="button" key={b.key} className="mx-sendbar mx-sendbar-hit" data-testid="mixer-sendbar" aria-label={`Send level to ${b.name}`} title={`Send to ${b.name}: click for its level`} onClick={() => openStripSlots(track.id, { send: b.key })}><i style={{ width: `${Math.round(b.fill * 100)}%` }} /></button>
-          ))}
-        </div>
-      ) : (
-        <div className="mx-sendbars" data-testid="mixer-sendbars-empty" title={canSendHere ? undefined : `${track.name} has no sends`}>
-          {sendsCap}
-        </div>
-      )}
+      <SendArea track={track} sends={sends} />
       <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
       <div className="mu-fader-row">
         <Fader db={db} label={track.name} maxDb={faderTop} onChange={faderMove} onEnd={onFaderEnd} />
@@ -533,29 +571,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
         <Button className="mu-toggle t-mute" selected={!!track.mute} data-testid="mixer-mute" aria-label={`Mute ${track.name}`} title="Mute" onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))}>
           M
         </Button>
-        <Button
-          className="mu-toggle t-solo"
-          selected={!!track.solo}
-          tone="warn"
-          data-testid="mixer-solo"
-          data-solo-safe={track.type === 'aux' ? (track.soloSafe !== false ? 'true' : 'false') : undefined}
-          aria-label={track.type === 'aux' ? `Solo ${track.name}${track.soloSafe !== false ? ' (solo safe on)' : ' (solo safe off)'}` : `Solo ${track.name}`}
-          title={track.type === 'aux'
-            ? (track.soloSafe !== false
-              ? 'Solo. Solo safe is on: this return stays audible when other strips are soloed. Ctrl+click to turn solo safe off.'
-              : 'Solo. Solo safe is off: this return mutes when other strips are soloed. Ctrl+click to turn solo safe on.')
-            : 'Solo'}
-          onClick={(e) => {
-            if (track.type === 'aux' && (e.ctrlKey || e.metaKey)) {
-              const on = track.soloSafe !== false
-              setWhy(musicCommand({ op: 'setTrack', id: track.id, soloSafe: !on }))
-              return
-            }
-            setWhy(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))
-          }}
-        >
-          S
-        </Button>
+        <SoloButton track={track} setWhy={setWhy} />
         {arm ? <ArmButton track={track} ordinal={ordinal} arm={arm} /> : null}
         <Button className="mu-toggle t-lock" selected={track.locked === true} data-testid="mixer-lock" aria-label={`Lock ${track.name}`} title={track.locked ? (INSTRUMENT_HOST_TRACK_TYPES.includes(track.type) ? 'Locked: fader, pan, mute and solo cannot change. Click to unlock.' : 'Locked: fader, pan, mute, solo, trim, record arm, output and sends cannot change. Click to unlock.') : 'Lock this strip against accidental changes'} onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, locked: !track.locked }))}>
           <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" />{track.locked ? <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /> : <path d="M5 7V5a3 3 0 0 1 5.6-1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />}</svg>
