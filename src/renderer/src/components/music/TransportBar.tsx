@@ -70,6 +70,19 @@ function TransportMeter(): React.JSX.Element {
 
 /** `midiTrackIds`: MIDI/instrument tracks of the open project. Recording needs exactly one of them selected; main resolves
  * everything else (inputs, tempo, punch, protection) and returns only the finished take as one command (one undo step). */
+/** The LCD START / END / LENGTH readout of the loop range (dashes when there is no loop). */
+function TransportRange({ loop, rate, tempoMap }: { loop: { start: number; end: number } | null; rate: number; tempoMap: TempoMap | null }): React.JSX.Element {
+  return (
+    <span className="transport-range" data-testid="transport-range">
+      <span><span className="counter-label">START</span> <span className="counter-value">{loop ? rangeText(loop.start, rate, tempoMap) : '—'}</span></span>
+      <span><span className="counter-label">END</span> <span className="counter-value">{loop ? rangeText(loop.end, rate, tempoMap) : '—'}</span></span>
+      <span><span className="counter-label">LENGTH</span> <span className="counter-value">{loop ? (tempoMap ? lengthText(loop.start, loop.end, rate, tempoMap) : formatPosition(loop.end - loop.start, rate)) : '—'}</span></span>
+    </span>
+  )
+}
+
+const recoveryText = (n: number): string => (n === 1 ? 'A finished MIDI recording from an earlier session was not placed.' : `${n} finished MIDI recordings from earlier sessions were not placed.`)
+
 export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempoMap = null, bpm }: { sampleRate: number; engineReady: boolean; midiTrackIds?: readonly string[]; tempoMap?: TempoMap | null; bpm?: number }): React.JSX.Element {
   const st = useTransportState()
   const selected = useMusicSelection().track
@@ -296,11 +309,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
             <span className="counter-label">TIME</span>
             <span className="counter-value">{formatPosition(position, rate)}</span>
           </span>
-          <span className="transport-range" data-testid="transport-range">
-            <span><span className="counter-label">START</span> <span className="counter-value">{showLoop ? rangeText(loop.start!, rate, tempoMap) : '—'}</span></span>
-            <span><span className="counter-label">END</span> <span className="counter-value">{showLoop ? rangeText(loop.end!, rate, tempoMap) : '—'}</span></span>
-            <span><span className="counter-label">LENGTH</span> <span className="counter-value">{showLoop ? (tempoMap ? lengthText(loop.start!, loop.end!, rate, tempoMap) : formatPosition(loop.end! - loop.start!, rate)) : '—'}</span></span>
-          </span>
+          <TransportRange loop={showLoop ? { start: loop.start!, end: loop.end! } : null} rate={rate} tempoMap={tempoMap} />
           {bpm !== undefined && (
             <span className="transport-tempo" data-testid="transport-tempo">
               <span className="counter-value">{bpm.toFixed(2)}</span>
@@ -345,7 +354,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
       </div>
       {recoverable.length > 0 && (
         <div className="transport-notice" role="status" data-testid="midi-recovery">
-          <span>{recoverable.length === 1 ? 'A finished MIDI recording from an earlier session was not placed.' : `${recoverable.length} finished MIDI recordings from earlier sessions were not placed.`}</span>
+          <span>{recoveryText(recoverable.length)}</span>
           <button type="button" data-testid="midi-recovery-place" onClick={() => void placeRecovered()}>Place it</button>
           <button type="button" data-testid="midi-recovery-dismiss" onClick={() => setRecoverable([])}>Not now</button>
         </div>

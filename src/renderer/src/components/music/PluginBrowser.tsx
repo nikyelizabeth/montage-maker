@@ -45,6 +45,26 @@ function fileName(p: string): string {
   return p.split(/[\\/]/).filter(Boolean).pop() ?? p
 }
 
+/** The count line under the filters: plugins found, problems, and the reminder that every file is scanned in its own process. */
+function PluginSummary({ total, quarantined }: { total: number; quarantined: number }): React.JSX.Element {
+  return (
+    <p className="mu-note" data-testid="plugin-summary">
+      {total - quarantined} plugin{total - quarantined === 1 ? '' : 's'}
+      {quarantined ? ` · ${quarantined} problem${quarantined === 1 ? '' : 's'}` : ''}
+      {' · each file is scanned in a separate process; a crash never takes down the app'}
+    </p>
+  )
+}
+
+function ScanProgress({ progress }: { progress: { done: number; total: number } }): React.JSX.Element {
+  return (
+    <div data-testid="plugin-scan-progress">
+      <ProgressBar label="Scanning plugins" value={progress.total ? progress.done / progress.total : undefined} />
+      <span className="mu-note">{progress.total ? `${progress.done} of ${progress.total} plugin files` : 'Looking for plugin files'}</span>
+    </div>
+  )
+}
+
 export function PluginBrowser(): React.JSX.Element {
   const [list, setList] = useState<PluginList | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -135,19 +155,8 @@ export function PluginBrowser(): React.JSX.Element {
           </InfoTip>
         </div>
       ) : null}
-      {list && list.rows.length > 0 ? (
-        <p className="mu-note" data-testid="plugin-summary">
-          {list.rows.length - quarantined} plugin{list.rows.length - quarantined === 1 ? '' : 's'}
-          {quarantined ? ` · ${quarantined} problem${quarantined === 1 ? '' : 's'}` : ''}
-          {' · each file is scanned in a separate process; a crash never takes down the app'}
-        </p>
-      ) : null}
-      {scanning && progress ? (
-        <div data-testid="plugin-scan-progress">
-          <ProgressBar label="Scanning plugins" value={progress.total ? progress.done / progress.total : undefined} />
-          <span className="mu-note">{progress.total ? `${progress.done} of ${progress.total} plugin files` : 'Looking for plugin files'}</span>
-        </div>
-      ) : null}
+      {list && list.rows.length > 0 ? <PluginSummary total={list.rows.length} quarantined={quarantined} /> : null}
+      {scanning && progress ? <ScanProgress progress={progress} /> : null}
       {error ? <ErrorNotice title="Plugins">{error}</ErrorNotice> : null}
       {list?.cacheState === 'rebuilt' && !rebuiltSeen ? (
         <Notice onDismiss={() => setRebuiltSeen(true)} testId="plugin-cache-rebuilt">The saved plugin list could not be read and was started again. Scan to fill it.</Notice>

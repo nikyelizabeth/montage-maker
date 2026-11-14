@@ -33,6 +33,22 @@ const whole = (text: string, lo: number, hi: number): number | null => {
   return text.trim() !== '' && Number.isInteger(n) && n >= lo && n <= hi ? n : null
 }
 
+/** The footer status line after the chip: chase figures, then the LTC and MTC leader states (empty until a status is known). */
+function statusDetail(status: TimecodeSyncStatusView | null, s: TimecodeSyncSettings, following: boolean): string {
+  if (!status) return ''
+  if (!status.serviceRunning) return 'Starts with the audio engine (open Music and press Play).'
+  return [
+    ...(following && status.state !== 'idle' ? [
+      status.timecode ?? '',
+      status.state === 'locked' ? `drift ${status.driftPpm.toFixed(1)} ppm` : '',
+      status.errors ? plural(status.errors, 'error') : '',
+      status.dropouts ? plural(status.dropouts, 'dropout') : '',
+    ] : []),
+    s.leader ? `Leader ${status.leaderRunning ? `sending ${status.leaderTimecode ?? ''}`.trim() : 'ready (sends while playing)'}` : '',
+    s.mtcLeader && s.mtcOutputId ? (status.mtcSend?.error ?? (status.mtcSend?.running ? 'MTC sending' : 'MTC ready (sends while playing)')) : '',
+  ].filter(Boolean).join(' · ')
+}
+
 export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; output?: DeviceInfo }): React.JSX.Element {
   const [s, setS] = useState<TimecodeSyncSettings>(DEFAULT_TIMECODE_SYNC_SETTINGS)
   const [notice, setNotice] = useState<string | undefined>()
@@ -73,16 +89,7 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
   const following = s.source !== 'off'
   const chip: { state: TimecodeSyncStatusView['state']; tone: Tone; label: string } | null =
     status?.serviceRunning && following ? { state: status.state, tone: STATE_TONE[status.state], label: STATE_LABEL[status.state] } : null
-  const rest = !status ? '' : !status.serviceRunning ? 'Starts with the audio engine (open Music and press Play).' : [
-    ...(following && status.state !== 'idle' ? [
-      status.timecode ?? '',
-      status.state === 'locked' ? `drift ${status.driftPpm.toFixed(1)} ppm` : '',
-      status.errors ? plural(status.errors, 'error') : '',
-      status.dropouts ? plural(status.dropouts, 'dropout') : '',
-    ] : []),
-    s.leader ? `Leader ${status.leaderRunning ? `sending ${status.leaderTimecode ?? ''}`.trim() : 'ready (sends while playing)'}` : '',
-    s.mtcLeader && s.mtcOutputId ? (status.mtcSend?.error ?? (status.mtcSend?.running ? 'MTC sending' : 'MTC ready (sends while playing)')) : '',
-  ].filter(Boolean).join(' · ')
+  const rest = statusDetail(status, s, following)
 
   const loopback = async (): Promise<void> => {
     const r = await setTimecodeLoopback(!status?.loopback)
