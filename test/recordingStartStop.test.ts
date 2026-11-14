@@ -72,7 +72,7 @@ test('actual security lock during native start reply seals all captured backlog 
   setDataDir(root); setSealer({ available: () => true, seal: text => Buffer.from('sealed:' + text), unseal: bytes => bytes.toString().slice(7) }); __resetForTests()
   let session: RecordingSession | undefined, stopped: Promise<unknown> | undefined, borrowed: Buffer | null = null
   const port = new Port(), entered = deferred(), release = deferred()
-  initSecurity({ onChange: () => {}, onWipe: async () => {}, encryptAll: async () => {}, decryptAll: async () => {}, beforeLock: key => { assert.equal(getDataKey(), null); borrowed = key; stopped = session!.safeStop('lock', { domain: APP_DOMAIN, key: key! }) } })
+  initSecurity({ onChange: () => {}, onWipe: async () => {}, encryptAll: async () => {}, decryptAll: async () => {}, beforeLock: handed => { const key = handed as Buffer | null; assert.equal(getDataKey(), null); borrowed = key; stopped = session!.safeStop('lock', { domain: APP_DOMAIN, key: key! }) } })
   try {
     assert.equal((await setPrimary('', 'password', 'pending recording password')).ok, true)
     assert.equal((await setEncrypted('pending recording password', true)).ok, true)

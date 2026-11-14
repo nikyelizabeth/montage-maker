@@ -232,14 +232,16 @@ export class TakeWriter {
    * Lock/logout: keeps a private copy of the key (the live one is zeroed by the lock) so the audio already captured can still be
    * sealed and flushed. Must be called synchronously before the key goes. The copy is zeroed when the take is closed.
    */
-  pinKey(flushKey?: { domain: string; key: Buffer }): void {
+  pinKey(flushKey?: { domain: string; key: BufferKey }): void {
     if (!this.prot.protected || this.pinned || this.done) return
     // Only the trusted synchronous lock hook supplies this writer-only fallback, for its exact domain.
     const k = this.prot.key()
     if (k) {
       this.pinned = Buffer.isBuffer(k) ? cryptoBackend.leaseCopy(this.prot.domain, k) : cryptoBackend.lease(k)
-    } else if (flushKey?.domain === this.prot.domain && Buffer.isBuffer(flushKey.key) && flushKey.key.length === 32) {
-      this.pinned = cryptoBackend.leaseCopy(flushKey.domain, flushKey.key)
+    } else if (flushKey?.domain === this.prot.domain) {
+      const fk = flushKey.key
+      if (Buffer.isBuffer(fk)) { if (fk.length === 32) this.pinned = cryptoBackend.leaseCopy(flushKey.domain, fk) }
+      else if (fk.domainId === flushKey.domain) this.pinned = cryptoBackend.lease(fk) // vault handle: leased, never exported
     }
   }
 

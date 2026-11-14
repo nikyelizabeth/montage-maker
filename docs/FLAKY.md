@@ -147,3 +147,7 @@ Not security/data tests. Rows `music-{mirage,light}`, `home-{mirage,light,hc}`, 
 ## vaultClient chunk-open throughput budget under full-suite load (SEC-key-vault cp3, 2026-11-14)
 
 Performance budget, not security/data. `test/vaultClient.test.ts` "chunk-open throughput" (pipelined vault open must reach 300 MB/s) failed in a full `npm test` at concurrency 8 (283 MB/s) and in three solo runs while the PC was busy (86-127 MB/s with the JS baseline itself down to 175-292 MB/s), and passed alone on a quiet PC (pipelined 506 MB/s, JS 721 MB/s) and in the cp2b full run (577 MB/s). The vault chunk path did not change in cp3. Cause: CPU contention. The budget stays; confirm it on a quiet PC (QUIET) before a release rather than widening it.
+
+## automationWire engine session re-send under full-suite load (SEC-key-vault cp6, 2026-11-14)
+
+`test/automationWire.test.ts` "engine session: throttled, deduplicated, never interleaves two streams, re-sends after a restart" failed once in a full `npm test` at concurrency 8 (`setAutomation` sent twice after the restart, expected once; test line 124) and passed solo and in the next solo run with owners.test.ts. Unrelated to the vault/security change; throttle timing under CPU load. Not security/data. Root cause not yet isolated: if it recurs, make the throttle timer injectable in the test.

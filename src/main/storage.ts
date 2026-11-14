@@ -7,7 +7,7 @@ import { DEFAULT_BACKUP_POLICY, planBackupRetention, type BackupEntry, type Back
 import { writeAtomic } from './atomic'
 import { createSnapshot, hourlyDue, listSnapshots, pruneSnapshots, restoreSnapshot, sealPlainCopy, sealPlainSnapshots, type SealPlainOps, type SnapshotInfo, type SnapshotKind, type SnapshotOptions } from './snapshots'
 import { CUSTOM_THUMB_PREFIX } from '../shared/customThumb'
-import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
+import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson, type BufferKey } from './crypto'
 import { getDataKeyHandle, isEncrypted } from './security'
 import type { KeyHandle } from './vault/cryptoBackend'
 import { isProtectedEnvelope } from './projectFile'
@@ -305,7 +305,7 @@ export async function readThumbnail(file: string): Promise<Buffer> {
 export const isThumbnailPath = (file: string): boolean =>
   path.resolve(path.dirname(file)).toLowerCase() === path.resolve(thumbsDir()).toLowerCase()
 
-async function convertBackups(key: Buffer, encrypt: boolean): Promise<void> {
+async function convertBackups(key: BufferKey, encrypt: boolean): Promise<void> {
   for (const f of await readdir(backupsDir()).catch(() => [] as string[])) {
     const full = path.join(backupsDir(), f)
     if (encrypt && f.endsWith('.json')) {
@@ -320,7 +320,7 @@ async function convertBackups(key: Buffer, encrypt: boolean): Promise<void> {
   }
 }
 
-async function convertProjects(key: Buffer, encrypt: boolean): Promise<void> {
+async function convertProjects(key: BufferKey, encrypt: boolean): Promise<void> {
   for (const file of (await readWipeIndex()).projects) {
     const buf = await readFile(file).catch(() => null)
     if (!buf) continue
@@ -336,7 +336,7 @@ async function convertProjects(key: Buffer, encrypt: boolean): Promise<void> {
   }
 }
 
-export async function encryptAll(key: Buffer): Promise<void> {
+export async function encryptAll(key: BufferKey): Promise<void> {
   for (const name of APP_FILES) {
     if (!existsSync(plainPath(name))) continue
     await writeFile(encPath(name), encryptBuffer(key, await readFile(plainPath(name))))
@@ -372,7 +372,7 @@ function isSealedHistoryCopy(buf: Buffer): boolean {
  * written before encryption was turned on are sealed with copy-over-delete (a plain copy is removed only after its
  * sealed copy is verified to open to the same bytes). A copy that cannot be sealed is kept as it is.
  */
-export async function sealPlainHistory(key: Buffer): Promise<{ sealed: number; failed: number }> {
+export async function sealPlainHistory(key: BufferKey): Promise<{ sealed: number; failed: number }> {
   const ops: SealPlainOps = {
     seal: (b) => encryptBuffer(key, b),
     open: (b) => decryptBuffer(key, b),
@@ -389,7 +389,7 @@ export async function sealPlainHistory(key: Buffer): Promise<{ sealed: number; f
   return { sealed, failed }
 }
 
-export async function decryptAll(key: Buffer): Promise<void> {
+export async function decryptAll(key: BufferKey): Promise<void> {
   for (const name of APP_FILES) {
     if (!existsSync(encPath(name))) continue
     await writeFile(plainPath(name), decryptBuffer(key, await readFile(encPath(name))))

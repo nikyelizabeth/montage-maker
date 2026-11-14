@@ -71,5 +71,5 @@ test('the main process wires owners and the lock path', () => {
   // The app lock forgets what windows reported.
   assert.match(src, /releasePlayback\(\)\s*dropWanted\(\)/)
   const sec = readSource('src/main/security.ts')
-  assert.match(sec, /locked = true\s*revokeMidiNow\(\)[^\n]*\s*try \{ hooks\?\.beforeLock\?\.\(dataKey\) \}\s*finally \{/)
+  assert.match(sec, /locked = true\s*revokeMidiNow\(\)[^\n]*\s*try \{ hooks\?\.beforeLock\?\.\(liveKey\(\)\) \}\s*finally \{/)
 })

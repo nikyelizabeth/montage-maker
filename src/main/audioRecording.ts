@@ -13,6 +13,7 @@
 import { MAX_COUNT_IN_SAMPLES } from '../shared/audioGraph'
 import { validateRecStatus, validateRequest, type AudioReply, type AudioRequest, type RecMonitor, type RecStatusReport } from '../shared/audioProtocol'
 import type { AudioService } from './audioService'
+import type { BufferKey } from './crypto'
 import type { ExportedTake, RecordingStore, TakeMark, TakeWriter } from './recordingStore'
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
@@ -165,7 +166,7 @@ export class RecordingSession {
    * lock destroys the key); the engine is stopped, every queued block is pulled, sealed and flushed, and the take is left
    * recoverable (journal still `recording`, so the next start offers it). Resolves when everything is on disk. No-op without a take.
    */
-  async safeStop(reason: StopReason, flushKey?: { domain: string; key: Buffer }): Promise<TakeInfo | null> {
+  async safeStop(reason: StopReason, flushKey?: { domain: string; key: BufferKey }): Promise<TakeInfo | null> {
     const pending = this.pendingStart
     if (pending) {
       pending.reason ??= reason // Cancellation is synchronous, before any key revocation.

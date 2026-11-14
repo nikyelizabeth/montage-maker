@@ -128,12 +128,12 @@ interface LegacyFile extends SecurityOptions {
 export interface SecurityHooks {
   onChange: (s: SecurityState) => void
   onWipe: (scope: WipeScope) => Promise<void>
-  encryptAll: (key: Buffer) => Promise<void>
-  decryptAll: (key: Buffer) => Promise<void>
+  encryptAll: (key: BufferKey) => Promise<void>
+  decryptAll: (key: BufferKey) => Promise<void>
   /** Ordinary access is already denied. Trusted main may synchronously copy this borrowed key only
    * for the existing recording writer's final encrypted flush; it is zeroed immediately after this hook.
    * Never expose it to IPC, retain the reference, or use it to start work/unlock another domain. */
-  beforeLock?: (recordingFlushKey: Buffer | null) => void
+  beforeLock?: (recordingFlushKey: BufferKey | null) => void
   /** The PIN/password lock is about to be removed (its key is destroyed): re-seal anything bound to the key. */
   beforeLockRemoved?: () => Promise<void>
   /** A decoy session starts or ends: the window must start from nothing (its memory may hold the other side's data). */
@@ -350,12 +350,14 @@ function emit(): void {
 }
 
 /** Long jobs get their own copy of the key: locking zeroes the live one, and a half-finished encryption must not continue with zeros. */
-async function withKeyCopy(key: Buffer, fn: (k: Buffer) => Promise<void> | undefined): Promise<void> {
-  const copy = Buffer.from(key)
+async function withKeyCopy(key: BufferKey, fn: (k: BufferKey) => Promise<void> | undefined): Promise<void> {
+  // A handle gets its own lease (released here, survives a lock's revoke); the raw key never leaves the vault.
+  const copy: BufferKey = Buffer.isBuffer(key) ? Buffer.from(key) : cryptoBackend.lease(key)
   try {
     await fn(copy)
   } finally {
-    copy.fill(0)
+    if (Buffer.isBuffer(copy)) copy.fill(0)
+    else cryptoBackend.release(copy)
   }
 }
 
@@ -461,7 +463,7 @@ export function lock(why: 'lock' | 'auto-lock' | 'sleep-lock' = 'lock'): void {
   logEvent(why)
   locked = true
   revokeMidiNow() // synchronous fail-closed: any immediate lock stops MIDI sealing before the key goes (Option A, no flush here)
-  try { hooks?.beforeLock?.(dataKey) }
+  try { hooks?.beforeLock?.(liveKey()) }
   finally {
     // A failing trusted cleanup hook must not retain the borrowed/live key or skip locked-state delivery.
     forgetKey()
@@ -1053,7 +1055,8 @@ function setPrimaryWith(auth: SecretInput, mode: LockMode, secret: SecretInput):
     if (mode === 'off') {
       if (resetting) return { ok: false, error: 'Choose a new PIN or password.' }
       await hooks?.beforeLockRemoved?.().catch(() => {})
-      if (vault.encrypted && dataKey) await withKeyCopy(dataKey, (k) => hooks?.decryptAll(k))
+      const live = liveKey()
+      if (vault.encrypted && live) await withKeyCopy(live, (k) => hooks?.decryptAll(k))
       vault = emptyVault(vault.options)
       forgetKey()
       log = []
@@ -1330,7 +1333,7 @@ export function setEncrypted(auth: SecretInput, on: boolean): Promise<SecurityRe
     if (!a.ok) return denied(a)
     if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     if (on === vault.encrypted) return { ok: true }
-    await withKeyCopy(dataKey!, (k) => (on ? hooks?.encryptAll(k) : hooks?.decryptAll(k)))
+    await withKeyCopy(liveKey()!, (k) => (on ? hooks?.encryptAll(k) : hooks?.decryptAll(k)))
     vault.encrypted = on
     logEvent('policy-changed', undefined, 'encryption')
     await persist()

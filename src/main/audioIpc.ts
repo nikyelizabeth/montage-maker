@@ -32,6 +32,7 @@ import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../shared/sr
 import path from 'node:path'
 import { APP_DOMAIN, keyring } from './keyring'
 import { getDataKeyHandle, inDecoy, isEncrypted } from './security'
+import type { BufferKey } from './crypto'
 import { RecordingStore, type Protection } from './recordingStore'
 import { registerProtectedAudioOutput } from './audioProtectionMigration'
 import { protectedAudioPaths } from './protectedAudioStore'
@@ -254,7 +255,7 @@ function recording(): { r: RecordingSession } | { error: string } {
  * Lock / logout while recording (DAW-C9): called from the lock's `beforeLock` hook while the key is still held. The key copy is
  * pinned synchronously, so the returned promise (which the lock does not wait for) can still seal and flush what was captured.
  */
-export async function stopRecordingSafely(reason: 'lock' | 'project' | 'logout' | 'quit', appFlushKey?: Buffer | null): Promise<void> {
+export async function stopRecordingSafely(reason: 'lock' | 'project' | 'logout' | 'quit', appFlushKey?: BufferKey | null): Promise<void> {
   if (!rec) return
   if (reason === 'project') {
     // Unlike synchronous profile revocation, explicit project-key removal can fail closed.

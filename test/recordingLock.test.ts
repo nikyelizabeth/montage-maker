@@ -26,7 +26,8 @@ test('actual security lock seals every queued app-vault recording frame while or
   __resetForTests()
   initSecurity({
     onChange: () => {}, onWipe: async () => {}, encryptAll: async () => {}, decryptAll: async () => {},
-    beforeLock: recordingFlushKey => {
+    beforeLock: flushKey => {
+      const recordingFlushKey = flushKey as Buffer | null // JS path: always a raw Buffer
       assert.equal(isLocked(), true); assert.equal(getDataKey(), null)
       assert.ok(recordingFlushKey?.some(byte => byte !== 0)); borrowed = recordingFlushKey
       stopping = session?.safeStop('lock', { domain: APP_DOMAIN, key: recordingFlushKey! })

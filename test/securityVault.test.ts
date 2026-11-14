@@ -533,7 +533,7 @@ test('locking while encryption is running does not hand the job a zeroed key', a
     encryptAll: async (k) => {
       lock()
       await new Promise((r) => setTimeout(r, 20))
-      seen = Buffer.from(k)
+      seen = Buffer.from(k as Buffer) // JS path: always a raw Buffer
     }
   })
   await setPrimary('', 'password', 'a good password')
@@ -546,7 +546,8 @@ test('locking while encryption is running does not hand the job a zeroed key', a
 test('a throwing before-lock flush hook still zeros its borrowed key and delivers the locked state', async () => {
   fresh(); __resetForTests()
   let borrowed: Buffer | null = null, delivered = false
-  initSecurity({ ...hooks, onChange: state => { delivered ||= state.locked }, beforeLock: key => {
+  initSecurity({ ...hooks, onChange: state => { delivered ||= state.locked }, beforeLock: handed => {
+    const key = handed as Buffer | null // JS path: always a raw Buffer
     assert.equal(isLocked(), true); assert.equal(getVaultKey(), null)
     assert.ok(key?.some(byte => byte !== 0)); borrowed = key
     throw new Error('injected trusted cleanup failure')
