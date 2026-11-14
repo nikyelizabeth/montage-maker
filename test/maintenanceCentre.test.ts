@@ -16,9 +16,16 @@ import {
   executeMaintRepair,
   findLatestMaintReportFile,
   gatherMaintHealth,
+  MAINT_DERIVED_CACHE_BUSY_ERROR,
+  MAINT_IPC,
+  MAINT_LOCKED_ERROR,
+  MAINT_SESSION_REFUSED_ERROR,
+  neutralMaintHealthSnapshot,
   readMaintReportSummary,
+  registerMaintIpc,
   resolveMaintReportToOpen
 } from '../src/main/maintHealth'
+import { DECOY_REPLIES } from '../src/main/decoy'
 import { MAINTENANCE_CENTRE_MOUNTED } from '../src/shared/maint'
 
 test('Maintenance centre is mounted in Preferences', () => {
@@ -208,6 +215,105 @@ test('resolveMaintReportToOpen refuses escape and non-MAINT names', async () => 
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('locked/decoy: health refuses or returns neutral; repair refuses; never real sizes', async () => {
+  const cleared: string[] = []
+  const realStorage = async () => ({
+    encrypted: false,
+    usage: {
+      renderCache: { bytes: 99, files: 9 },
+      proxies: { bytes: 88, files: 8 },
+      thumbnails: { bytes: 77, files: 7 },
+      backups: { bytes: 66, files: 6 },
+      work: { bytes: 55, files: 5 }
+    }
+  })
+  const base = {
+    reportsDir: path.join(os.tmpdir(), 'mm-maint-none'),
+    tempRoot: os.tmpdir(),
+    storageInfo: realStorage,
+    listTempEntries: async () => [{ name: 'mm-qa-secret', isDir: true, newestMs: 0 }],
+    clearStorage: async (kind: 'renderCache' | 'proxies' | 'thumbnails' | 'backups') => {
+      cleared.push(kind)
+      return { ok: true }
+    }
+  }
+
+  await assert.rejects(() => gatherMaintHealth({ ...base, isLocked: () => true }), (e: Error) => {
+    assert.match(e.message, new RegExp(MAINT_LOCKED_ERROR))
+    return true
+  })
+
+  const decoy = await gatherMaintHealth({ ...base, inDecoy: () => true })
+  const neutral = neutralMaintHealthSnapshot()
+  assert.deepEqual(decoy, neutral)
+  assert.equal(decoy.storage?.renderCache.bytes, 0)
+  assert.equal(decoy.storage?.proxies.files, 0)
+  assert.equal(decoy.report, null)
+  assert.deepEqual(decoy.tempPrunePlan?.prune, [])
+
+  const lockedRepair = await executeMaintRepair({ ...base, isLocked: () => true }, 'clear-proxies', true)
+  assert.equal(lockedRepair.ok, false)
+  assert.equal(lockedRepair.error, MAINT_SESSION_REFUSED_ERROR)
+  assert.deepEqual(cleared, [])
+
+  const decoyRepair = await executeMaintRepair({ ...base, inDecoy: () => true }, 'clear-render-cache', true)
+  assert.equal(decoyRepair.ok, false)
+  assert.equal(decoyRepair.error, MAINT_SESSION_REFUSED_ERROR)
+  assert.deepEqual(cleared, [])
+})
+
+test('clear-proxies and clear-thumbnails refuse while derived cache busy', async () => {
+  const cleared: string[] = []
+  const deps = {
+    reportsDir: '.',
+    tempRoot: os.tmpdir(),
+    derivedCacheBusy: () => true,
+    clearStorage: async (kind: 'renderCache' | 'proxies' | 'thumbnails' | 'backups') => {
+      cleared.push(kind)
+      return { ok: true }
+    }
+  }
+  const proxies = await executeMaintRepair(deps, 'clear-proxies', true)
+  assert.equal(proxies.ok, false)
+  assert.equal(proxies.error, MAINT_DERIVED_CACHE_BUSY_ERROR)
+  const thumbs = await executeMaintRepair(deps, 'clear-thumbnails', true)
+  assert.equal(thumbs.ok, false)
+  assert.equal(thumbs.error, MAINT_DERIVED_CACHE_BUSY_ERROR)
+  // Render cache still uses its own renderActive gate inside clearStorage — busy derived does not block it.
+  assert.equal((await executeMaintRepair(deps, 'clear-render-cache', true)).ok, true)
+  assert.deepEqual(cleared, ['renderCache'])
+
+  const idle = await executeMaintRepair(
+    { ...deps, derivedCacheBusy: () => false },
+    'clear-proxies',
+    true
+  )
+  assert.equal(idle.ok, true)
+  assert.deepEqual(cleared, ['renderCache', 'proxies'])
+})
+
+test('registerMaintIpc installs decoy neutral replies for maint channels', () => {
+  const handles: string[] = []
+  registerMaintIpc(
+    (channel, _fn) => {
+      handles.push(channel)
+    },
+    {
+      reportsDir: '.',
+      tempRoot: os.tmpdir(),
+      openPath: async () => ''
+    }
+  )
+  assert.deepEqual(handles.sort(), [MAINT_IPC.health, MAINT_IPC.openReport, MAINT_IPC.repair].sort())
+  const health = DECOY_REPLIES[MAINT_IPC.health]?.([]) as ReturnType<typeof neutralMaintHealthSnapshot>
+  assert.deepEqual(health, neutralMaintHealthSnapshot())
+  assert.equal(health.storage?.renderCache.bytes, 0)
+  const repair = DECOY_REPLIES[MAINT_IPC.repair]?.([]) as { ok: boolean; error?: string }
+  assert.equal(repair.ok, false)
+  assert.equal(repair.error, MAINT_SESSION_REFUSED_ERROR)
+  assert.equal(DECOY_REPLIES[MAINT_IPC.openReport]?.([]), MAINT_SESSION_REFUSED_ERROR)
 })
 
 test('buildMaintHealthSnapshot + disk prune only deletes allowlisted folders under temp', async () => {
