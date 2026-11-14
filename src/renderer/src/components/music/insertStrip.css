@@ -48,6 +48,11 @@
 .fx-param .ui-textfield { min-width: 0; }
 .fx-param select { width: 100%; }
 .fx-notice { font-size: var(--font-xs); }
+/* convolution reverb own impulse response: button + file readout on one row; each message (fallback, refusal) on its own line */
+.fx-conv-ir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.fx-conv-ir-file { font-size: var(--font-xs); min-width: 0; overflow-wrap: anywhere; }
+.fx-conv-ir .fx-notice { flex-basis: 100%; margin: 0; }
+.fx-conv-ir .fx-notice[role="alert"] { color: var(--danger); }
 .fx-eq { width: 100%; height: 160px; background: var(--panel-2); border-radius: var(--radius-sm); touch-action: none; }
 .fx-eq-grid { stroke: var(--border); stroke-width: 0.5; }
 .fx-eq-grid.zero { stroke-width: 1; }

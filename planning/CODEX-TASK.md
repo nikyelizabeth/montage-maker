@@ -1,9 +1,9 @@
 ﻿# Task
 
 ## STATE (updated 2026-11-14 by claude-opus)
-Last commit: (cp1, this commit) Import impulse response… command
-Done: cp1
-Next action: cp2 in-app harness check (planning/app/checks/) + screenshots in all themes, then cp3 help, cp4 full checks.
+Last commit: (cp2, this commit) harness check conv-ir-import.mjs pass at 1366x768 + 1440x900, panel layout CSS fix; cp1 = aef8b572c
+Done: cp1, cp2
+Next action: cp3 help page (docs/help/music/effects.md own-file steps + help:shot images), DAW-FEATURE-MATRIX, THIRD-PARTY-AUDIO; then cp4 full checks + report.
 Failing: none in the touched tests (commands, studioNav, shortcutSnapshot, convIrCommand, convIrPanel, stripSlots, musicUxLevels); typecheck clean
 Files in progress (uncommitted): none (test/j2kProbe.scratch.test.ts is not this task's; left untracked)
 
