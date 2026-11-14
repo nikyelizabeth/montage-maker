@@ -12,7 +12,7 @@ export const areas = [
   { id: 'tools', root: 'scripts', owner: 'Build/release tooling maintainers', entry: 'build-native.mjs, dist.mjs, check-boundaries.mjs, docs-map.mjs' },
   { id: 'tests', root: 'test', owner: 'Feature owners and QA maintainers', entry: 'ts-hooks.mjs, *.test.ts, native/*.test.ts' }
 ]
-const skip = new Set(['node_modules', 'build', 'build-ninja', 'out', 'dist', '.git', 'third_party'])
+const skip = new Set(['node_modules', 'build', 'build-ninja', 'build-as', 'out', 'dist', '.git', 'third_party'])
 export const slash = (s) => s.split(path.sep).join('/')
 export function inventory(root = process.cwd()) {
   const files = []
