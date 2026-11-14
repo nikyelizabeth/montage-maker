@@ -1,6 +1,11 @@
 # FIX-QA-1.6.11-ui-gate
-Agent: Claude
-Result: partial (checkpoints 1, 3, 4-cycle, 5 done; checkpoint 2 blocked by a Bitdefender toast on this PC)
+Agent: Claude (session 1), claude-opus (close-out session 2)
+Result: done (per Manager 2026-11-14 07:55): checkpoints 1, 3, 4 done; checkpoint 2 owner-blocked (environment), evidence: planning/app/shots/browser-real-clicks/mirage-1366x768-all-bookmarks-context-menu.png
+
+## Close-out session 2 (claude-opus, 2026-11-14)
+- Re-ran `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/browser-real-clicks.mjs`: exit 1, `runs.1366x768.ok: false`. The Bitdefender toast is still on screen (same position, shot `mirage-1366x768-all-bookmarks-context-menu.png`; also visible in `mirage-1366x768-menu-help-after-action.png`).
+- This run also flagged `Help.ok: false` (passed in session 1): after "What's new…" opened its modal, the reopen/close menu states were swapped. Status bar showed CPU 95%; recorded as a timing candidate in planning/reports/FLAKY-CANDIDATES.md, re-check together with the toast re-run.
+- No code changed in this session. QA-1.6.11b (queued `3600zz1b`) should treat "browser real OS clicks" as owner-blocked until the toast is dismissed.
 
 ## What / why
 Clear the QA-1.6.11 blockers (planning/reports/QA-1.6.11.md) so QA-1.6.11b can re-run.
