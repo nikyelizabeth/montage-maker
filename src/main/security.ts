@@ -1,4 +1,4 @@
-import { scryptSync, timingSafeEqual, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { hkdfSync, scryptSync, timingSafeEqual, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { constants } from 'node:fs'
 import { copyFile, rm } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
@@ -176,6 +176,27 @@ let dataHandle: KeyHandle | null = null
 const keyLive = (): boolean => dataKey !== null || dataHandle !== null
 /** The live data key in whichever form exists (raw Buffer on the JS path, opaque handle under the vault). */
 const liveKey = (): BufferKey | null => dataKey ?? dataHandle
+const SAME_SALT = Buffer.alloc(32)
+/**
+ * True when `raw` (a freshly unwrapped key) equals the live data key. Raw path: constant-time compare. Handle path: the
+ * live key never leaves the backend, so both sides are compared as HKDF fingerprints ('mm-keyring-same-v1', same as keyring.ts).
+ */
+function sameAsLive(raw: Buffer): boolean {
+  if (dataKey) return raw.length === dataKey.length && timingSafeEqual(raw, dataKey)
+  if (!dataHandle) return false
+  let fp: Buffer | null = null
+  try {
+    fp = cryptoBackend.derive(dataHandle, SAME_SALT, 'mm-keyring-same-v1', 32)
+    const mine = Buffer.from(hkdfSync('sha256', raw, SAME_SALT, 'mm-keyring-same-v1', 32))
+    const ok = timingSafeEqual(fp, mine)
+    mine.fill(0)
+    return ok
+  } catch {
+    return false
+  } finally {
+    fp?.fill(0)
+  }
+}
 let locked = false
 let needsNewSecret = false
 /** A decoy session: the real key is never held; windows see a blank, neutral workspace. */
@@ -577,13 +598,14 @@ const keepFileBefore = (): Promise<void> => copyFile(vaultFile(), preFile(), con
  */
 async function upgradeWrap(method: UnlockMethod, secret: SecretInput): Promise<void> {
   const old = vault.wraps[method]
+  // Handle path (vault): rewrap needs wrapWith, cp2f (a) cp3; until then a vault session leaves legacy wraps as they are.
   if (!old || !isLegacyWrap(old) || !dataKey || damaged) return
   try {
     const seal = (method === 'primary' && vault.mode === 'pin') || method === 'questions'
     const fresh = await wrapKey(secret, dataKey, seal, method)
     const copy = JSON.parse(JSON.stringify(fresh)) as WrappedKey
     const check = await unwrapKey(secret, copy, method)
-    if (!check || !check.equals(dataKey)) return
+    if (!check || !sameAsLive(check)) return
     check.fill(0)
     await keepFileBefore()
     if (method === 'primary') installPrimary(copy)
@@ -869,13 +891,13 @@ async function authorize(auth: SecretInput): Promise<AuthResult> {
 
 async function authorizeWith(auth: SecretInput): Promise<AuthResult> {
   if (!hasLock()) return { ok: true }
-  if (!dataKey || decoy) return { ok: false }
+  if (!keyLive() || decoy) return { ok: false }
   const t = now()
   if (t < authBlockedUntil) return { ok: false, retryIn: Math.ceil((authBlockedUntil - t) / 1000) }
   const tryWrap = async (m: UnlockMethod): Promise<boolean> => {
     const w = vault.wraps[m]
     const key = w ? await unwrapKey(auth, w, m) : null
-    const ok = !!key && !!dataKey && key.equals(dataKey)
+    const ok = !!key && keyLive() && sameAsLive(key)
     key?.fill(0)
     return ok
   }
