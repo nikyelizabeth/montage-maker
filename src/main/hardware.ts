@@ -8,7 +8,7 @@ import { readAppJson, writeAppJson } from './storage'
 import { makeWorkDir } from './work'
 import { CPU_ENCODER, type CodecTest, type EncoderRef, type GpuInfo, type GpuVendor, type HardwareInfo } from '../shared/perf'
 import { codecEncoders, EXPORT_FORMATS, formatTestId, resolveBuildProfile, type BuildProfileId, type ExportFormat, type FormatTest } from '../shared/exportFormats'
-import { audioOut, av1CpuOrder, containerArgs, formatEncodeArgs, getAv1CpuEncoder, pickAv1CpuEncoder, PROBE_NAMES, qsvDeviceArgs, setAv1CpuEncoder } from './encoders'
+import { audioOut, av1CpuOrder, containerArgs, formatEncodeArgs, getAv1CpuEncoder, hardwareSampleArgs, pickAv1CpuEncoder, PROBE_NAMES, qsvDeviceArgs, setAv1CpuEncoder } from './encoders'
 import { parseEncoderList } from '../shared/codecBackends'
 import { defaultAudio, MIX_SOURCE, probeCodec } from '../shared/audioQuality'
 
@@ -292,7 +292,7 @@ async function runTests(gpus: GpuInfo[], gpuQueryFailed: boolean, fake: Set<stri
   const missing = (v: string): { ok: false; reason: string } => ({ ok: false, reason: `No ${v} graphics found on this computer.` })
   try {
     const sample = path.join(dir, 'sample.mp4')
-    await ffmpeg(['-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-t', '1', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', sample])
+    await ffmpeg(['-f', 'lavfi', '-i', 'testsrc2=size=1280x720:rate=30', '-t', '1', ...hardwareSampleArgs(), sample])
     const dxgi = gpus.length || gpuQueryFailed ? await dxgiAdapters() : []
     const gpuFor = (vendorId: string, deviceId: string, taken: Set<number>): GpuInfo | undefined =>
       gpus.find((g) => !taken.has(g.index) && g.vendorId === vendorId && g.deviceId === deviceId)

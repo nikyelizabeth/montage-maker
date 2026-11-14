@@ -73,7 +73,7 @@ Resolution order: the encoder kind the user's performance settings chose (CPU, N
 | jpeg2000 | JPEG 2000 (masters, image sequence / MXF) | core | - | LGPL | pending review | planned | P | P | P |
 | gif | GIF (internal) | core | - | LGPL | pending review | implemented | P | P | P |
 | aac | AAC | core | - | LGPL | pending review | implemented | P | P | P |
-| aac_mf | AAC | OS | Media Foundation AAC | OS wrapper | pending review | planned | P | - | - |
+| aac_mf | AAC | OS | Media Foundation AAC | OS wrapper | pending review | implemented | P+S | - | - |
 | aac_at | AAC | OS | AudioToolbox | OS wrapper | pending review | planned | - | P | - |
 | libopus | Opus | core | - | BSD | royalty-free | implemented | P+S | P+S | P+S |
 | libmp3lame | MP3 | core | - | LGPL | pending review | implemented | P | P | P |
@@ -88,7 +88,15 @@ macOS and Linux columns are covered by unit tests with fake capability probes on
 
 ## Internal intermediates
 
-Every internal encoder use is listed in `INTERNAL_ENCODER_USES` (`src/shared/codecBackends.ts`) with its public-profile route, and a test fails when code uses an encoder the registry does not know. Main routes for a future public build: lossless/segment intermediates `libx264` → `ffv1` (same output after the final encode), stills `mjpeg` → `png`, split keep-format `alac` → `flac`; proxies, extracted clips, benchmark and MPEG-4 keep-format need an owner decision. The private profile is unchanged (encoder golden test).
+Every internal encoder use is listed in `INTERNAL_ENCODER_USES` (`src/shared/codecBackends.ts`) with its public-profile route, and a test fails when code uses an encoder the registry does not know. Main routes for a future public build: lossless/segment intermediates `libx264` → `ffv1` (same output after the final encode), stills `mjpeg` → `png` (not wired yet). The private profile is unchanged (encoder golden test).
+
+Rerouted in `public-safe` (2026-11-13, owner decision 02:15; `test/publicSafeCallSites.test.ts`, `test/publicSafeMainCallSites.test.ts`):
+- **AAC everywhere → `aac_mf`.** Export, Convert and Split choices go through `audioEncodeArgs` (bitrate snapped to 96/128/160/192 kbps, 44.1/48 kHz, more than two channels downmixed to stereo); fixed-bitrate sites (proxies, Home previews, Convert video outputs) use `aacArgs` (48 kHz stereo). Quick presets offer 128/160/192 kbps.
+- **MP3 is refused with a reason** (`MP3_NOT_IN_BUILD`) in `audioEncodeArgs` and the mix-render encoder; `audioFileFormats()` and `audioPresets()` leave it out.
+- **Video proxies and Home previews → realtime `libvpx-vp9`** in the same `.mp4` (Chromium plays VP9-in-MP4; same 12-frame GOP).
+- **Hardware decode-test sample → `h264_mf`** (software MFT, still H.264 because the QSV test names the `h264_qsv` decoder).
+- **Split keep-format:** H.264 → `h264_mf`, AV1 → `libaom-av1` on the CPU, AAC → `aac_mf`; HEVC, Edit master, MPEG-4, Motion JPEG, MP3, AC-3/E-AC-3 and ALAC are refused with a plain reason. HDR H.264 is tone-mapped (the Windows encoder is 8-bit).
+- **Precise cuts (`extract.ts`)** already use `h264_mf` + `aac_mf` in every profile.
 
 Rerouted so far (2026-11-10): in `public-safe` only, the lossless reference/temp file (`render.ts`, written as `.mkv`) uses `ffv1 -level 3` instead of `libx264 -qp 0` (`losslessTempArgs`; real encode/decode round trip on this PC is pixel-exact). Montage segments are rerouted too (2026-11-10, ARCH-codec-public-safe-segments-and-binary): in `public-safe` every clip/transition segment, background piece, joined background, lane file and concat chunk is FFV1 (`-level 3 -slices 4`, 8-bit 4:2:0 or 10-bit with the HDR colour tags) in a **`.mov`** container (`segmentExt`), made on the CPU whatever hardware encoder the settings chose, with the cache tag `ffv1` so private and public-safe segments never mix. Why MOV, not MKV: FFmpeg cannot mux FFV1 into `.mp4`, and MKV's 1 ms timestamps duplicated 12–13 of 107 frames once a lane was overlaid on the scene's colour base (verified on this PC at 30 and 29.97 fps); MOV keeps the MP4 chain's 1/90000 track timescale and is frame-exact (`test/segmentContainer.test.ts`). The private profile keeps `.mp4` + x264 byte for byte (encoder/SDR/scene goldens). FFV1 segments are far larger than x264 ones, so the export's disk check (`estimateBytes`) sizes them at 8 bits per pixel (10 for HDR) in public-safe (`segmentBitsPerPixel`; private stays 0.12). The export estimator uses the same size (2026-11-10, ARCH-codec-public-safe-binary-and-estimates): `segmentBytesPerMpf` (`src/shared/estimate.ts`) gives 8 bits per pixel for every picture kind in public-safe (FFV1 is intra-only, so a still costs as much per frame as video), and the learned size correction is stored under `segbytes|ffv1|<encoder>`, so FFV1 sizes never change private estimates. Measured on this PC (1280×720, 30 frames): clean test pattern 0.46 bits/px, heavy temporal noise 8.41 bits/px; the estimate's high end (20 bits/px, what the disk check adds up) covers both (`test/segmentEstimatePriors.test.ts`).
 

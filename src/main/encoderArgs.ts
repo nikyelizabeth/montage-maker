@@ -139,6 +139,52 @@ export function webpConvertArgs(hasAlpha: boolean, profile: BuildProfileId = res
   }
 }
 
+/**
+ * Home-screen Music Video preview segments (small, low quality, joined by stream copy). Public-safe: realtime VP9 in
+ * the same .mp4 (Chromium plays it); every segment uses the same args, so the concat copy stays valid.
+ */
+export function homePreviewVideoArgs(profile: BuildProfileId = resolveBuildProfile()): string[] {
+  return profile === 'public-safe' ? vp9Fast(38) : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28']
+}
+
+/**
+ * The one-second H.264 sample the hardware decode tests read (the QSV test names the h264_qsv decoder, so it must stay
+ * H.264). Public-safe has no x264: Windows' own software H.264 encoder (h264_mf without -hw_encoding, present on every
+ * Windows with Media Foundation) makes it instead.
+ */
+export function hardwareSampleArgs(profile: BuildProfileId = resolveBuildProfile()): string[] {
+  return profile === 'public-safe' ? ['-c:v', 'h264_mf', '-pix_fmt', 'nv12'] : ['-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p']
+}
+
+// ---------- Split / Trim keep-format re-encode in public-safe builds ----------
+
+/** Codecs whose encoder is not in the public-safe FFmpeg (GPL, patent pools, or pending legal review). */
+const PUBLIC_SAFE_NO_VIDEO = new Set(['hevc', 'prores', 'mpeg4', 'mjpeg'])
+const PUBLIC_SAFE_NO_AUDIO = new Set(['mp3', 'ac3', 'eac3', 'alac'])
+const notInBuild = (codec: string, what: string): Error =>
+  new Error(`${codec.toUpperCase()} ${what} can't be re-encoded in its own format in this build. Keep it unchanged, or choose another format.`)
+
+/**
+ * Public-safe keep-format video: H.264 through the Windows encoder, AV1 on the CPU (no GPU driver encoder is on the
+ * public allow-list yet), refused codecs throw a plain reason. null = the private arguments are already allowed.
+ */
+export function publicSafeKeepVideo(codec: string, threads: number): (EncodeArgs & { label: string }) | null {
+  if (PUBLIC_SAFE_NO_VIDEO.has(codec)) throw notInBuild(codec, 'video')
+  if (codec === 'h264') return { ...videoEncodeArgs(CPU_ENCODER, { quality: 'high', preset: 'medium', threads }, true, 'public-safe'), label: 'Windows (H.264)' }
+  if (codec === 'av1') return { pre: [], filterSuffix: '', codec: ['-c:v', 'libaom-av1', '-crf', '24', '-b:v', '0', '-cpu-used', '6', '-row-mt', '1', '-threads', String(threads), '-pix_fmt', 'yuv420p'], label: 'CPU (AV1, slow)' }
+  return null
+}
+
+/**
+ * Public-safe keep-format sound: AAC through aac_mf (nearest accepted bitrate, at most 192 kbps; 44.1/48 kHz; up to
+ * stereo), refused codecs throw a plain reason. `bps` = source bits per second. null = the private arguments are allowed.
+ */
+export function publicSafeKeepAudio(codec: string, bps: number | undefined, rate: number | undefined, channels: number | undefined): string[] | null {
+  if (PUBLIC_SAFE_NO_AUDIO.has(codec)) throw notInBuild(codec, 'sound')
+  if (codec === 'aac') return audioEncodeArgs({ codec: 'aac', bitrate: bps ? bps / 1000 : 192 }, { rate, channels }, 'public-safe')
+  return null
+}
+
 /** The CPU AV1 encoder in use: SVT-AV1, or libaom when the FFmpeg build has no SVT-AV1 (set by the format test). */
 export type Av1CpuEncoder = 'libsvtav1' | 'libaom-av1'
 /** This machine's OS for the backend registry. */

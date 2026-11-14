@@ -4,7 +4,7 @@ import { StrictModeError, UnavailableError, mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { partPath } from './convert'
 import { canSeal, runSealedTo, type SealedTarget } from './sealedOutput'
-import { formatEncodeArgs, videoEncodeArgs, type EncodeArgs } from './encoders'
+import { formatEncodeArgs, publicSafeKeepAudio, publicSafeKeepVideo, videoEncodeArgs, type EncodeArgs } from './encoders'
 import { FFPROBE, probeMedia, runCapture, runFfmpeg } from './ffmpeg'
 import { hdrField, isHdr, toSdr, type ColorInfo } from './hdr'
 import { matchHdr, type VideoEncode } from './splitVideo'
@@ -16,6 +16,7 @@ import { freeBytes, makeWorkDir } from './work'
 import { audioEncodeArgs, defaultAudio } from '../shared/audioQuality'
 import { cleanFileName, exportFormat } from '../shared/exportFormats'
 import { encoderLabel, type EncoderRef } from '../shared/perf'
+import { resolveBuildProfile, type BuildProfileId } from '../shared/codecBackends'
 import {
   audioStreams,
   baseName,
@@ -250,13 +251,15 @@ const PRORES_PROFILES: Record<string, number> = { Proxy: 0, LT: 1, Standard: 2, 
 const is8bit420 = (f: string | undefined): boolean => !f || /^(yuv420p|yuvj420p|nv12)$/.test(f)
 
 /** Encoder settings that keep a video stream's codec at very high quality; HDR sources: see `matchHdr`. */
-export function matchVideo(st: SplitStream, enc: EncoderRef, threads: number, color?: ColorInfo): VideoEncode {
-  return isHdr(color) ? matchHdr(st, color!, (s) => matchPlain(s, enc, threads)) : matchPlain(st, enc, threads)
+export function matchVideo(st: SplitStream, enc: EncoderRef, threads: number, color?: ColorInfo, profile: BuildProfileId = resolveBuildProfile()): VideoEncode {
+  return isHdr(color) ? matchHdr(st, color!, (s) => matchPlain(s, enc, threads, profile)) : matchPlain(st, enc, threads, profile)
 }
 
-function matchPlain(st: SplitStream, enc: EncoderRef, threads: number): EncodeArgs & { label: string } {
+function matchPlain(st: SplitStream, enc: EncoderRef, threads: number, profile: BuildProfileId): EncodeArgs & { label: string } {
   const t = String(threads)
   const fmt = st.pixFmt
+  const safe = profile === 'public-safe' ? publicSafeKeepVideo(st.codec, threads) : null
+  if (safe) return safe
   switch (st.codec) {
     case 'h264':
       if (enc.kind !== 'x264' && is8bit420(fmt)) return { ...videoEncodeArgs(enc, { quality: 'high', preset: 'medium', threads }), label: encoderLabel(enc) }
@@ -304,8 +307,10 @@ const kbps = (bps: number | undefined, fallback: number, min: number, max: numbe
   `${Math.max(min, Math.min(max, bps ? Math.ceil(bps / 16000) * 16 : fallback))}k`
 
 /** Encoder settings that keep a sound stream's codec, rate, channels and depth (lossless stays lossless). */
-export function matchAudio(st: SplitStream): string[] {
+export function matchAudio(st: SplitStream, profile: BuildProfileId = resolveBuildProfile()): string[] {
   const c = st.codec
+  const safe = profile === 'public-safe' ? publicSafeKeepAudio(c, st.bitrate, st.sampleRate, st.channels) : null
+  if (safe) return safe
   if (c === 'aac') return ['-c:a', 'aac', '-b:a', kbps(st.bitrate, 256, 96, 512)]
   if (c === 'mp3') return ['-c:a', 'libmp3lame', '-b:a', kbps(st.bitrate, 192, 32, 320)]
   if (c === 'opus') return ['-c:a', 'libopus', '-b:a', kbps(st.bitrate, 160, 32, 510)]

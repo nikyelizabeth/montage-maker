@@ -32,6 +32,8 @@ import {
 import type { WorkspaceMode } from '../shared/workspaceMode'
 import { decryptBuffer, encryptBuffer } from './crypto'
 import { probeMedia, runFfmpeg } from './ffmpeg'
+import { homePreviewVideoArgs } from './encoderArgs'
+import { aacArgs } from '../shared/audioQuality'
 import { projectCoverKey, readProject } from './projects'
 import { projectCover } from './covers'
 import { captureMusicWorkspaceStill } from './musicStillCapture'
@@ -686,12 +688,7 @@ async function refreshMusicVideoProxy(project: string, pk: Awaited<ReturnType<ty
         '-an',
         '-vf',
         `scale=${HOME_PREVIEW_PROXY_SIDE}:-2`,
-        '-c:v',
-        'libx264',
-        '-preset',
-        'veryfast',
-        '-crf',
-        '28',
+        ...homePreviewVideoArgs(),
         '-threads',
         '1',
         tmp
@@ -705,7 +702,7 @@ async function refreshMusicVideoProxy(project: string, pk: Awaited<ReturnType<ty
     const ffArgs: string[] = ['-y', '-f', 'concat', '-safe', '0', '-i', listFile]
     if (audioInputs[0]) {
       ffArgs.push('-ss', '0', '-t', String(proxySec), '-i', audioInputs[0])
-      ffArgs.push('-c:v', 'copy', '-c:a', 'aac', '-b:a', '96k', '-shortest', '-movflags', '+faststart', part)
+      ffArgs.push('-c:v', 'copy', ...aacArgs(96), '-shortest', '-movflags', '+faststart', part)
     } else {
       ffArgs.push('-c', 'copy', '-movflags', '+faststart', part)
     }

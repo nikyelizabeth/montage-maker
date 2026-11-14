@@ -5,6 +5,8 @@ import { mkdir, readdir, readFile, rename, rm, stat, utimes, writeFile } from 'n
 import path from 'node:path'
 import { isProtectedPath } from '../shared/library'
 import type { HardwareInfo } from '../shared/perf'
+import { aacArgs } from '../shared/audioQuality'
+import { resolveBuildProfile, type BuildProfileId } from '../shared/codecBackends'
 import { encryptFile } from './chunked'
 import { runFfmpegSealed, withoutFaststart } from './sealedOutput'
 import { alphaDecoder, probeMedia, runFfmpeg, runFfmpegBuffer } from './ffmpeg'
@@ -245,13 +247,20 @@ export function videoProxyHwAccelArgs(hw: Pick<HardwareInfo, 'tests'> | null | u
   return []
 }
 
-/** Picture/encode args for a silent 540p H.264 video proxy (scale, CRF, GOP). Kept stable for budget work. */
-export function videoProxyEncodeArgs(opts: { gif: boolean; color?: ColorInfo }): string[] {
+/**
+ * Picture/encode args for a silent 540p video proxy (scale, CRF, GOP). Private: H.264 (x264), kept stable for budget
+ * work. Public-safe has no x264, so it writes realtime VP9 into the same .mp4 (Chromium plays VP9-in-MP4), with the
+ * same short GOP for scrubbing.
+ */
+export function videoProxyEncodeArgs(opts: { gif: boolean; color?: ColorInfo }, profile: BuildProfileId = resolveBuildProfile()): string[] {
+  const codec =
+    profile === 'public-safe'
+      ? ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-crf', opts.gif ? '24' : '34', '-b:v', '0', '-g', '12', '-keyint_min', '12']
+      : ['-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'fastdecode', '-crf', opts.gif ? '18' : '26', '-g', '12', '-keyint_min', '12', '-sc_threshold', '0']
   return [
     '-an', '-sn', '-dn',
     '-vf', `${proxyScale(opts.gif)},${opts.color ? `${toSdr(opts.color)},` : ''}format=yuv420p,setsar=1`,
-    '-c:v', 'libx264', '-preset', 'veryfast', '-tune', 'fastdecode', '-crf', opts.gif ? '18' : '26',
-    '-g', '12', '-keyint_min', '12', '-sc_threshold', '0',
+    ...codec,
     '-fps_mode', 'vfr', '-movflags', '+faststart', '-threads', '2'
   ]
 }
@@ -286,7 +295,7 @@ async function makeMotionProxy(r: ProxyRequest, color: ColorInfo | undefined, si
       '-fps_mode', 'vfr'
     ])
   } else if (r.kind === 'audio') {
-    await sink(['-i', r.path, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '2', '-ar', '48000', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart'])
+    await sink(['-i', r.path, '-vn', '-sn', '-dn', '-map', '0:a:0', '-ac', '2', '-ar', '48000', ...aacArgs(160), '-movflags', '+faststart'])
   } else {
     // Timestamps are kept (vfr), so the preview samples the same source moments as the export.
     // HDR (or BT.2020) sources: scaled down first (the tone map is the costly step), then converted to SDR.

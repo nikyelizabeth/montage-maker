@@ -11,6 +11,8 @@
 import { spawn } from 'node:child_process'
 import type { RenderContainer } from '../shared/audioRender'
 import { DEFAULT_MP3_KBPS } from '../shared/audioRender'
+import { MP3_NOT_IN_BUILD } from '../shared/audioQuality'
+import { resolveBuildProfile, type BuildProfileId } from '../shared/codecBackends'
 import { FFMPEG } from './ffmpeg'
 import type { RenderSink } from './audioRender'
 
@@ -23,8 +25,10 @@ export interface EncodeOptions {
   bin?: string
 }
 
-export const encodeArgs = (o: EncodeOptions): string[] => {
-  const a = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'wav', '-i', 'pipe:0', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-vn']
+/** Public-safe builds have no MP3 encoder (libmp3lame is not in that FFmpeg): MP3 renders are refused with MP3_NOT_IN_BUILD. */
+export const encodeArgs = (o: EncodeOptions, profile: BuildProfileId = resolveBuildProfile()): string[] => {
+  if (o.container === 'mp3' && profile === 'public-safe') throw new Error(MP3_NOT_IN_BUILD)
+  const a =['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'wav', '-i', 'pipe:0', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-vn']
   if (o.title) a.push('-metadata', `title=${o.title}`)
   if (o.container === 'flac') a.push('-c:a', 'flac', '-sample_fmt', o.bitDepth === 16 ? 's16' : 's32', ...(o.bitDepth === 24 ? ['-bits_per_raw_sample', '24'] : []), '-f', 'flac')
   else a.push('-c:a', 'libmp3lame', '-b:a', `${o.kbps ?? DEFAULT_MP3_KBPS}k`, '-write_xing', '0', '-id3v2_version', '3', '-f', 'mp3')
