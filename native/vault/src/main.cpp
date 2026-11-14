@@ -26,7 +26,7 @@ constexpr size_t kTagBytes = 16;
 constexpr size_t kNonceBytes = 12;
 constexpr size_t kMaxKeys = 1024;
 
-enum Op : uint8_t { OP_HELLO = 1, OP_PING = 2, OP_IMPORT_KEY = 3, OP_REVOKE = 4, OP_SEAL_CHUNK = 5, OP_OPEN_CHUNK = 6 };
+enum Op : uint8_t { OP_HELLO = 1, OP_PING = 2, OP_IMPORT_KEY = 3, OP_REVOKE = 4, OP_SEAL_CHUNK = 5, OP_OPEN_CHUNK = 6, OP_DERIVE = 7, OP_SEAL_DIRECT = 8, OP_OPEN_DIRECT = 9, OP_DUP = 10 };
 enum Status : uint8_t { ST_OK = 0, ST_BAD_REQUEST = 1, ST_AUTH_FAIL = 2, ST_NO_HANDLE = 3, ST_NOT_AUTHENTICATED = 4, ST_INTERNAL = 5 };
 
 struct Bytes {
@@ -223,6 +223,55 @@ uint8_t chunkOp(bool seal, const uint8_t* p, size_t n, std::vector<uint8_t>& out
   return ST_OK;
 }
 
+// HKDF-SHA256 with caller salt/info; out up to 255*32 bytes. Empty salt = 32 zero bytes (RFC 5869).
+bool hkdf(const uint8_t* ikm, const uint8_t* salt, size_t saltLen, const uint8_t* info, size_t infoLen, uint8_t* out, size_t outLen) {
+  uint8_t zeros[32] = {0};
+  uint8_t prk[32];
+  if (!(saltLen ? hmac(salt, saltLen, ikm, kKeyBytes, prk) : hmac(zeros, 32, ikm, kKeyBytes, prk))) return false;
+  std::vector<uint8_t> msg(32 + infoLen + 1);
+  uint8_t t[32];
+  size_t done = 0, tlen = 0;
+  for (uint8_t i = 1; done < outLen; i++) {
+    std::memcpy(msg.data(), t, tlen);
+    std::memcpy(msg.data() + tlen, info, infoLen);
+    msg[tlen + infoLen] = i;
+    if (!hmac(prk, 32, msg.data(), tlen + infoLen + 1, t)) return false;
+    tlen = 32;
+    size_t take = outLen - done < 32 ? outLen - done : 32;
+    std::memcpy(out + done, t, take);
+    done += take;
+  }
+  SecureZeroMemory(prk, sizeof(prk));
+  SecureZeroMemory(t, sizeof(t));
+  SecureZeroMemory(msg.data(), msg.size());
+  return true;
+}
+
+// Derive payload: u64 handle | u16 length | u16 saltLen | salt | info. Reply: the derived bytes.
+uint8_t deriveOp(const uint8_t* p, size_t n, std::vector<uint8_t>& out) {
+  if (n < 12) return ST_BAD_REQUEST;
+  auto it = gHandles.find(rd64(p));
+  if (it == gHandles.end()) return ST_NO_HANDLE;
+  size_t length = rd16(p + 8), saltLen = rd16(p + 10);
+  if (length == 0 || length > 255 * 32 || 12 + saltLen > n) return ST_BAD_REQUEST;
+  out.assign(length, 0);
+  if (!hkdf(gSlab + it->second * kKeyBytes, p + 12, saltLen, p + 12 + saltLen, n - 12 - saltLen, out.data(), length)) return ST_INTERNAL;
+  return ST_OK;
+}
+
+// Direct payload (MMENC1: AES-256-GCM under the domain key itself, no AAD): u64 handle | nonce(12) | data
+uint8_t directOp(bool seal, const uint8_t* p, size_t n, std::vector<uint8_t>& out) {
+  if (n < 8 + kNonceBytes) return ST_BAD_REQUEST;
+  auto it = gHandles.find(rd64(p));
+  if (it == gHandles.end()) return ST_NO_HANDLE;
+  BCRYPT_KEY_HANDLE k = nullptr;
+  if (BCryptGenerateSymmetricKey(gAes, &k, nullptr, 0, gSlab + it->second * kKeyBytes, kKeyBytes, 0) < 0) return ST_INTERNAL;
+  bool authFail = false;
+  bool ok = gcm(seal, k, p + 8, nullptr, 0, p + 8 + kNonceBytes, n - 8 - kNonceBytes, out, authFail);
+  BCryptDestroyKey(k);
+  return ok ? ST_OK : authFail ? ST_AUTH_FAIL : ST_BAD_REQUEST;
+}
+
 bool serve(HANDLE pipe) {
   for (;;) {
     uint8_t head[9];
@@ -266,7 +315,30 @@ bool serve(HANDLE pipe) {
         out = {1 /*protocol*/, static_cast<uint8_t>(gLocked ? 1 : 0)};
         status = ST_OK;
         break;
+      case OP_DERIVE:
+        status = deriveOp(p, n, out);
+        break;
+      case OP_SEAL_DIRECT:
+        status = directOp(true, p, n, out);
+        break;
+      case OP_OPEN_DIRECT:
+        status = directOp(false, p, n, out);
+        break;
+      case OP_DUP:
       case OP_IMPORT_KEY: {
+        uint8_t dupKey[kKeyBytes];
+        if (op == OP_DUP) {
+          // Lease: a second slot holding a copy of an existing key, so it outlives a revoke of the original.
+          if (n != 8) break;
+          auto src = gHandles.find(rd64(p));
+          if (src == gHandles.end()) {
+            status = ST_NO_HANDLE;
+            break;
+          }
+          std::memcpy(dupKey, gSlab + src->second * kKeyBytes, kKeyBytes);
+          p = dupKey;
+          n = kKeyBytes;
+        }
         if (n != kKeyBytes) break;
         if (gFree.empty()) {
           status = ST_INTERNAL;
@@ -288,6 +360,7 @@ bool serve(HANDLE pipe) {
         out.resize(8);
         wr64(out.data(), h);
         status = ST_OK;
+        SecureZeroMemory(dupKey, sizeof(dupKey));
         break;
       }
       case OP_REVOKE: {

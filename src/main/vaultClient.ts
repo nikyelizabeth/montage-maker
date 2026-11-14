@@ -7,7 +7,7 @@ import { closeSync, openSync, readSync, writeSync } from 'node:fs'
  * ever sees opaque bigint handles. Calls are synchronous (blocking pipe I/O) so a vault backend can implement the
  * synchronous CryptoBackend interface. Protocol: native/vault/src/main.cpp header comment.
  */
-export const VAULT_OP = { hello: 1, ping: 2, importKey: 3, revoke: 4, seal: 5, open: 6 } as const
+export const VAULT_OP = { hello: 1, ping: 2, importKey: 3, revoke: 4, seal: 5, open: 6, derive: 7, sealDirect: 8, openDirect: 9, dup: 10 } as const
 export const VAULT_STATUS = { ok: 0, badRequest: 1, authFail: 2, noHandle: 3, notAuthenticated: 4, internal: 5 } as const
 
 export class VaultError extends Error {
@@ -130,6 +130,44 @@ export class VaultClient {
     const p = Buffer.alloc(8)
     p.writeBigUInt64LE(handle)
     this.call(VAULT_OP.revoke, p)
+  }
+
+  /** HKDF-SHA256(key, salt, info) -> `length` bytes (1..8160). The derived bytes cross the pipe by design (sub-keys). */
+  derive(handle: bigint, salt: Buffer, info: string, length: number): Buffer {
+    if (!Number.isInteger(length) || length < 1 || length > 255 * 32 || salt.length > 0xffff) throw new RangeError('bad derive request')
+    const infoBuf = Buffer.from(info, 'utf8')
+    const p = Buffer.alloc(12 + salt.length + infoBuf.length)
+    p.writeBigUInt64LE(handle, 0)
+    p.writeUInt16LE(length, 8)
+    p.writeUInt16LE(salt.length, 10)
+    salt.copy(p, 12)
+    infoBuf.copy(p, 12 + salt.length)
+    return Buffer.from(this.call(VAULT_OP.derive, p))
+  }
+
+  private direct(op: number, handle: bigint, iv: Buffer, data: Buffer): Buffer {
+    if (iv.length !== 12) throw new RangeError('iv must be 12 bytes')
+    const p = Buffer.alloc(8 + 12 + data.length)
+    p.writeBigUInt64LE(handle, 0)
+    iv.copy(p, 8)
+    data.copy(p, 20)
+    return Buffer.from(this.call(op, p))
+  }
+
+  /** MMENC1: AES-256-GCM directly under the held key, no AAD. Output = ciphertext + 16-byte tag. */
+  sealDirect(handle: bigint, iv: Buffer, plain: Buffer): Buffer {
+    return this.direct(VAULT_OP.sealDirect, handle, iv, plain)
+  }
+
+  openDirect(handle: bigint, iv: Buffer, sealed: Buffer): Buffer {
+    return this.direct(VAULT_OP.openDirect, handle, iv, sealed)
+  }
+
+  /** A new handle holding a copy of the key (survives revoke of the original; revoke it separately). */
+  dup(handle: bigint): bigint {
+    const p = Buffer.alloc(8)
+    p.writeBigUInt64LE(handle)
+    return this.call(VAULT_OP.dup, p).readBigUInt64LE(0)
   }
 
   private chunkPayload(handle: bigint, fileId: Buffer, headerRaw: Buffer, nonce: Buffer, data: Buffer): Buffer {
