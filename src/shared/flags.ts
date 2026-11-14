@@ -94,6 +94,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
       '1.6.13 work-ahead: split selected audio clips at quiet gaps using waveform peaks (or analysis RMS). Arrangement clip menu and Ctrl K open the dialog; one undo step. Off until enabled here.',
     risk: 'low',
     defaultEnabled: false
+  },
+  {
+    id: 'labs.crossfadeEditor',
+    name: 'Crossfade editor',
+    description:
+      '1.6.13 work-ahead: edit equal-gain or equal-power crossfades between two abutting or overlapping audio clips (zero-crossing snap when PCM is available). Arrangement clip menu and Ctrl K; one undo step. Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
   }
 ]
 

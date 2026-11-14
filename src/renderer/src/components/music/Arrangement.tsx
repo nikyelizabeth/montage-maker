@@ -32,6 +32,8 @@ import { loadStripSilenceInputs } from '../../store/stripSilencePeaks'
 import { BEAT_MAP_PLACE_EVENT, BEAT_MAPPING_LABS_ID } from './BeatMapPanel'
 import { labsFlagEnabled } from '../LabsSettingsSection'
 import { STRIP_SILENCE_LABS_ID, StripSilenceDialog } from './StripSilenceDialog'
+import { CROSSFADE_EDITOR_LABS_ID, CrossfadeEditor } from './CrossfadeEditor'
+import { resolveCrossfadePair, type CrossfadePairInput } from '../../../../shared/music/crossfadeEditor'
 import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { commitMusicLoop, locateMusic, musicLoop, musicPlayhead, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
 import { ClipWave, TakeLanesPanel } from './ArrangementLanes'
@@ -242,10 +244,27 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const [note, setNote] = useState('')
   /** Right-click Add track ▸ (owner FIX-add-track-via-right-click); insert below afterTrackId when set. */
   const [addTrackMenu, setAddTrackMenu] = useState<{ x: number; y: number; afterTrackId?: string | null } | null>(null)
-  /** Labs strip-silence clip context menu (window coords). */
+  /** Labs clip context menu (strip silence / crossfade; window coords). */
   const [clipMenu, setClipMenu] = useState<{ x: number; y: number; clipId: string } | null>(null)
   /** Open strip-silence dialog inputs (null = closed). */
   const [stripInputs, setStripInputs] = useState<readonly ClipPeaksInput[] | null>(null)
+  /** Labs crossfade editor pair (null = closed). */
+  const [crossfadePair, setCrossfadePair] = useState<CrossfadePairInput | null>(null)
+  /** Survives Arrangement re-renders so harness can read Apply results after the project updates. */
+  const crossfadeHookBag = useRef<{
+    lastAudition: { shape: string; windowSamples: number } | null
+    lastApply: {
+      ok: boolean
+      refused: string | null
+      clips: Array<{
+        id: string
+        fadeIn: number
+        fadeOut: number
+        fadeInShape?: string
+        fadeOutShape?: string
+      }>
+    } | null
+  }>({ lastAudition: null, lastApply: null })
   const [overviewOn, setOverviewOn] = useState(readArrangementOverviewPref)
   const openAddTrackContext = (e: ReactMouseEvent, afterTrackId?: string | null): void => {
     if (inView) return
@@ -261,6 +280,27 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     const ids = clipIds?.length ? clipIds : selected
     void loadStripSilenceInputs(section, ids).then((inputs) => setStripInputs(inputs))
   }
+  const openCrossfadeEditor = (clipIds?: readonly string[]): void => {
+    if (!labsFlagEnabled(CROSSFADE_EDITOR_LABS_ID)) {
+      setCrossfadePair(null)
+      return
+    }
+    const ids = clipIds && clipIds.length === 2 ? clipIds : selected
+    if (ids.length !== 2) {
+      setNote('Select two abutting or overlapping audio clips')
+      setCrossfadePair(null)
+      return
+    }
+    const pair = resolveCrossfadePair(section, ids[0]!, ids[1]!)
+    if (!pair) {
+      setNote('Select two audio clips on the same track that overlap or abut')
+      setCrossfadePair(null)
+      return
+    }
+    setCrossfadePair(pair)
+  }
+  const labsClipMenuOn = (): boolean =>
+    labsFlagEnabled(STRIP_SILENCE_LABS_ID) || labsFlagEnabled(CROSSFADE_EDITOR_LABS_ID)
   const addTrackMenuItems = useMemo((): MenuItem[] => {
     if (!addTrackMenu) return []
     const after = addTrackMenu.afterTrackId
@@ -279,9 +319,10 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     ]
   }, [addTrackMenu, section])
   const clipMenuItems = useMemo((): MenuItem[] => {
-    if (!clipMenu || !labsFlagEnabled(STRIP_SILENCE_LABS_ID)) return []
-    return [
-      {
+    if (!clipMenu || !labsClipMenuOn()) return []
+    const items: MenuItem[] = []
+    if (labsFlagEnabled(STRIP_SILENCE_LABS_ID)) {
+      items.push({
         label: 'Strip silence…',
         title: 'Split this clip (and other selected audio clips) at silent regions',
         onSelect: () => {
@@ -289,19 +330,45 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           if (!selected.includes(clipMenu.clipId)) setSelected([clipMenu.clipId])
           openStripSilence(ids)
         }
+      })
+    }
+    if (labsFlagEnabled(CROSSFADE_EDITOR_LABS_ID)) {
+      const ids =
+        selected.includes(clipMenu.clipId) && selected.length === 2
+          ? selected
+          : selected.length === 2
+            ? selected
+            : null
+      const pair = ids ? resolveCrossfadePair(section, ids[0]!, ids[1]!) : null
+      if (pair) {
+        items.push({
+          label: 'Crossfade…',
+          title: 'Edit the crossfade between the two selected audio clips',
+          onSelect: () => {
+            setSelected([pair.outClip.id, pair.inClip.id])
+            openCrossfadeEditor([pair.outClip.id, pair.inClip.id])
+          }
+        })
       }
-    ]
+    }
+    return items
   }, [clipMenu, selected, section]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (inView) return
     return registerCommands({
       [STRIP_SILENCE_LABS_ID]: {
         run: () => openStripSilence()
+      },
+      [CROSSFADE_EDITOR_LABS_ID]: {
+        run: () => openCrossfadeEditor()
       }
     })
   })
   useEffect(() => {
-    const w = window as unknown as { __mmStripSilence?: unknown }
+    const w = window as unknown as {
+      __mmStripSilence?: unknown
+      __mmCrossfadeEditor?: unknown
+    }
     w.__mmStripSilence = {
       open: () => openStripSilence(),
       openWithInputs: (inputs: readonly ClipPeaksInput[]) => {
@@ -314,8 +381,34 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       close: () => setStripInputs(null),
       labsOn: () => labsFlagEnabled(STRIP_SILENCE_LABS_ID)
     }
+    const bag = crossfadeHookBag.current
+    w.__mmCrossfadeEditor = {
+      open: () => openCrossfadeEditor(),
+      openWithPair: (pair: CrossfadePairInput) => {
+        if (!labsFlagEnabled(CROSSFADE_EDITOR_LABS_ID)) {
+          setCrossfadePair(null)
+          return
+        }
+        setCrossfadePair(pair)
+      },
+      close: () => setCrossfadePair(null),
+      labsOn: () => labsFlagEnabled(CROSSFADE_EDITOR_LABS_ID),
+      get lastAudition() {
+        return bag.lastAudition
+      },
+      set lastAudition(v: typeof bag.lastAudition) {
+        bag.lastAudition = v
+      },
+      get lastApply() {
+        return bag.lastApply
+      },
+      set lastApply(v: typeof bag.lastApply) {
+        bag.lastApply = v
+      }
+    }
     return () => {
       delete w.__mmStripSilence
+      delete w.__mmCrossfadeEditor
     }
   })
   const loop = useMusicLoop()
@@ -835,7 +928,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                         onPointerDown={(e) => onClipDown(e, c, ti)}
                         onDoubleClick={() => window.dispatchEvent(new CustomEvent(OPEN_LOWER_EVENT, { detail: 'audio' }))}
                         onContextMenu={(e) => {
-                          if (inView || !labsFlagEnabled(STRIP_SILENCE_LABS_ID)) return
+                          if (inView || !labsClipMenuOn()) return
                           e.preventDefault()
                           e.stopPropagation()
                           setAddTrackMenu(null)
@@ -958,6 +1051,36 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           onApply={(cmd: MusicCommand) => {
             const err = musicCommand(cmd)
             if (err) setNote(err)
+          }}
+        />
+      )}
+      {crossfadePair !== null && (
+        <CrossfadeEditor
+          pair={crossfadePair}
+          onClose={() => setCrossfadePair(null)}
+          onApply={(cmd: MusicCommand) => {
+            const err = musicCommand(cmd)
+            const music = projectStore.getState().project.music as MusicSection | undefined
+            const clips = (music?.tracks ?? []).flatMap((t) =>
+              (t.clips ?? []).map((c) => ({
+                id: c.id,
+                fadeIn: c.fadeIn,
+                fadeOut: c.fadeOut,
+                ...(c.fadeInShape ? { fadeInShape: c.fadeInShape } : {}),
+                ...(c.fadeOutShape ? { fadeOutShape: c.fadeOutShape } : {})
+              }))
+            )
+            crossfadeHookBag.current.lastApply = { ok: !err, refused: err, clips }
+            if (err) setNote(err)
+          }}
+          onAudition={(info) => {
+            crossfadeHookBag.current.lastAudition = {
+              shape: info.settings.shape,
+              windowSamples: info.windowSamples
+            }
+            setNote(
+              `Crossfade audition: ${info.settings.shape === 'equalPower' ? 'equal power' : 'equal gain'}, ${info.windowSamples} samples (curves only)`
+            )
           }}
         />
       )}

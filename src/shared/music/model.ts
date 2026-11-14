@@ -70,6 +70,13 @@ export interface MusicClip {
   gainDb: number
   fadeIn: number
   fadeOut: number
+  /**
+   * Optional fade curve for the clip fade-in / fade-out (Labs crossfade editor).
+   * Absent = linear (equal-gain), matching the engine default. Unknown/invalid values
+   * are refused on validate; older projects without these keys stay valid.
+   */
+  fadeInShape?: FadeCurve
+  fadeOutShape?: FadeCurve
   /** MX-3: gain envelope points (see clipEnvelope.ts); absent = none. Read it with `readEnvelope`, never trust it raw. */
   gainEnv?: Array<{ at: number; db: number }>
   /** Optional game-audio metadata (see `gameMetadata.ts`). Absent unless used; unknown keys inside are kept. */
@@ -220,6 +227,12 @@ function validateClip(c: unknown, where: string): void {
   if (x.anchor !== 'musical' && x.anchor !== 'absolute') bad(`clip ${String(x.id)}: anchor must be musical or absolute`)
   if (!isDb(x.gainDb)) bad(`clip ${String(x.id)}: gain out of range`)
   if (!isSample(x.fadeIn) || !isSample(x.fadeOut) || (x.fadeIn as number) + (x.fadeOut as number) > (x.length as number)) bad(`clip ${String(x.id)}: fades out of range`)
+  if (x.fadeInShape !== undefined && x.fadeInShape !== 'linear' && x.fadeInShape !== 'equalPower') {
+    bad(`clip ${String(x.id)}: fadeInShape must be linear or equalPower`)
+  }
+  if (x.fadeOutShape !== undefined && x.fadeOutShape !== 'linear' && x.fadeOutShape !== 'equalPower') {
+    bad(`clip ${String(x.id)}: fadeOutShape must be linear or equalPower`)
+  }
   if (x.stretch !== undefined) {
     const p = clipStretchProblem(x.stretch)
     if (p) bad(`clip ${String(x.id)}: ${p}`)
@@ -619,8 +632,11 @@ export type MusicCommand =
   | { op: 'duplicateClip'; id: string; newId: string; start: number; trackId?: string }
   /** DAW-C6: clip gain as data (nondestructive). */
   | { op: 'setClipGain'; id: string; gainDb: number }
-  /** DAW-C6: fade lengths as data (nondestructive). Refused when the fades would be longer than the clip. */
-  | { op: 'setClipFades'; id: string; fadeIn: number; fadeOut: number }
+  /**
+   * DAW-C6: fade lengths as data (nondestructive). Refused when the fades would be longer than the clip.
+   * Optional shapes (Labs crossfade): when omitted, existing clip shapes are left unchanged.
+   */
+  | { op: 'setClipFades'; id: string; fadeIn: number; fadeOut: number; fadeInShape?: FadeCurve; fadeOutShape?: FadeCurve }
   /** MX-3: sets the clip's gain envelope (points relative to the clip start), or removes it with `points: null`. */
   | { op: 'setClipEnvelope'; id: string; points: Array<{ at: number; db: number }> | null }
   /**
@@ -1260,7 +1276,22 @@ function runClipProperties(s: MusicSection, cmd: Extract<ClipOpsCommand, { op: '
     if (!at) return no('no such clip')
     if (!isInt(cmd.fadeIn) || !isInt(cmd.fadeOut) || cmd.fadeIn < 0 || cmd.fadeOut < 0) return no('fade length out of range')
     if (cmd.fadeIn + cmd.fadeOut > at.clip.length) return no('fades are longer than the clip')
-    return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, fadeIn: cmd.fadeIn, fadeOut: cmd.fadeOut } : x)) }))
+    if (cmd.fadeInShape !== undefined && cmd.fadeInShape !== 'linear' && cmd.fadeInShape !== 'equalPower') {
+      return no('fadeInShape must be linear or equalPower')
+    }
+    if (cmd.fadeOutShape !== undefined && cmd.fadeOutShape !== 'linear' && cmd.fadeOutShape !== 'equalPower') {
+      return no('fadeOutShape must be linear or equalPower')
+    }
+    return mapTrack(s, at.track.id, (t) => ({
+      ...t,
+      clips: (t.clips ?? []).map((x) => {
+        if (x.id !== cmd.id) return x
+        const next: MusicClip = { ...x, fadeIn: cmd.fadeIn, fadeOut: cmd.fadeOut }
+        if (cmd.fadeInShape !== undefined) next.fadeInShape = cmd.fadeInShape
+        if (cmd.fadeOutShape !== undefined) next.fadeOutShape = cmd.fadeOutShape
+        return next
+      })
+    }))
   }
   const at = locate(s, cmd.id)
   if (!at) return no('no such clip')

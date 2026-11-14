@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { commandById } from '../src/shared/commands'
+import { LABS_FLAGS } from '../src/shared/flags'
+import { clipSourceFadeFields } from '../src/shared/audioGraph'
 import { applyMusicCommand, emptyMusicSection } from '../src/shared/music/model'
 import {
   CLICK_FREE_ABS,
@@ -22,6 +25,16 @@ import {
 
 test('CROSSFADE_EDITOR_LABS_ID is stable', () => {
   assert.equal(CROSSFADE_EDITOR_LABS_ID, 'labs.crossfadeEditor')
+})
+
+test('labs.crossfadeEditor is listed and defaults off', () => {
+  const flag = LABS_FLAGS.find((f) => f.id === CROSSFADE_EDITOR_LABS_ID)
+  assert.ok(flag)
+  assert.equal(flag!.defaultEnabled, false)
+  assert.equal(flag!.risk, 'low')
+  const cmd = commandById(CROSSFADE_EDITOR_LABS_ID)
+  assert.ok(cmd)
+  assert.equal(cmd!.label, 'Crossfade…')
 })
 
 test('sanitizeCrossfadeSettings clamps and fills defaults', () => {
@@ -218,4 +231,75 @@ test('planCrossfadeCommand is one undo batch and applyMusicCommand keeps it', ()
   const b = clips.find((c) => c.id === 'c2')!
   assert.equal(a.fadeOut, 100)
   assert.equal(b.fadeIn, 100)
+  assert.equal(a.fadeOutShape, 'linear')
+  assert.equal(b.fadeInShape, 'linear')
+})
+
+test('planCrossfadeCommand persists equalPower shapes through clip → graph fade fields', () => {
+  const base = emptyMusicSection(48000)
+  const section = {
+    ...base,
+    tracks: [
+      {
+        id: 't1',
+        type: 'audio',
+        name: 'A',
+        gainDb: 0,
+        pan: 0,
+        mute: false,
+        solo: false,
+        clips: [
+          {
+            id: 'c1',
+            media: { kind: 'project' as const, id: 'm1' },
+            sourceStart: 0,
+            length: 1000,
+            start: 0,
+            anchor: 'absolute' as const,
+            gainDb: 0,
+            fadeIn: 0,
+            fadeOut: 0
+          },
+          {
+            id: 'c2',
+            media: { kind: 'project' as const, id: 'm1' },
+            sourceStart: 0,
+            length: 1000,
+            start: 800,
+            anchor: 'absolute' as const,
+            gainDb: 0,
+            fadeIn: 0,
+            fadeOut: 0
+          }
+        ]
+      }
+    ],
+    sources: [{ id: 'm1', ref: 'C:/a.wav', name: 'a', duration: 60, channels: 2, sampleRate: 48000 }]
+  }
+  const pair = resolveCrossfadePair(section, 'c1', 'c2')
+  assert.ok(pair)
+  const cmd = planCrossfadeCommand(pair!, {
+    shape: 'equalPower',
+    symmetry: 'symmetric',
+    lengthSamples: 200,
+    snapToZeroCrossing: false
+  })
+  assert.ok(cmd)
+  const next = applyMusicCommand(section, cmd!)
+  assert.equal(next.ok, true, !next.ok ? next.reason : '')
+  if (!next.ok) return
+  const clips = next.section.tracks[0]!.clips ?? []
+  const a = clips.find((c) => c.id === 'c1')!
+  const b = clips.find((c) => c.id === 'c2')!
+  assert.equal(a.fadeOut, 200)
+  assert.equal(b.fadeIn, 200)
+  assert.equal(a.fadeOutShape, 'equalPower')
+  assert.equal(b.fadeInShape, 'equalPower')
+  // Graph mapping helper (sectionToGraph should spread these onto ClipSource).
+  const outSrc = clipSourceFadeFields(a)
+  const inSrc = clipSourceFadeFields(b)
+  assert.equal(outSrc.fadeOutShape, 'equalPower')
+  assert.equal(inSrc.fadeInShape, 'equalPower')
+  assert.equal(outSrc.fadeOut, 200)
+  assert.equal(inSrc.fadeIn, 200)
 })

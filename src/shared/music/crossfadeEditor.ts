@@ -2,16 +2,13 @@
  * Crossfade editor + zero-crossing snap (Labs, 1.6.13 work-ahead).
  *
  * Control plane only — pure TypeScript, no I/O, never on the audio thread.
- * Plans one undo batch of `setClipFades` for an outgoing/incoming clip pair.
- * Shape (linear / equal-power) matches the engine fade rule in RtEngine.h for
- * audition curves; persisting shape onto MusicClip/graph sources is a wire follow-up
- * (clips currently carry fade lengths only).
+ * Plans one undo batch of `setClipFades` for an outgoing/incoming clip pair,
+ * including optional `fadeInShape` / `fadeOutShape` on the edge fades.
+ * Shape (linear / equal-power) matches the engine fade rule in RtEngine.h.
  *
  * Zero-crossing snap uses caller-provided PCM (already decoded in memory). Peak
  * envelopes alone are not sample-accurate — do not invent crossings from peaks.
  * Protected media stays encrypted in main; this module never sees paths or writes temps.
- *
- * Labs flag registration (`LABS_FLAGS`) and arrangement mount are a later wire task.
  */
 import type { MusicClip, MusicCommand, MusicSection } from './model'
 import { FADE_CURVES, type FadeCurve } from './comping'
@@ -64,14 +61,19 @@ export const DEFAULT_CROSSFADE_SETTINGS: CrossfadeSettings = {
 }
 
 export interface CrossfadePairInput {
-  outClip: Pick<MusicClip, 'id' | 'start' | 'length' | 'fadeIn' | 'fadeOut'>
-  inClip: Pick<MusicClip, 'id' | 'start' | 'length' | 'fadeIn' | 'fadeOut'>
+  outClip: Pick<MusicClip, 'id' | 'start' | 'length' | 'fadeIn' | 'fadeOut' | 'fadeInShape' | 'fadeOutShape'>
+  inClip: Pick<MusicClip, 'id' | 'start' | 'length' | 'fadeIn' | 'fadeOut' | 'fadeInShape' | 'fadeOutShape'>
   /**
    * Optional mono PCM covering each clip's source window (clip-local index 0 =
    * first sample of that clip). Used for zero-crossing snap and click-free checks.
    */
   outSamples?: ArrayLike<number> | null
   inSamples?: ArrayLike<number> | null
+}
+
+/** Absent / invalid clip shape → linear (engine default). */
+export function effectiveFadeShape(v: unknown): CrossfadeShape {
+  return v === 'equalPower' ? 'equalPower' : 'linear'
 }
 
 export interface CrossfadePlanOk {
@@ -373,20 +375,23 @@ export function planCrossfadeForPair(
 
 export function planChangesPair(
   plan: CrossfadePlanOk,
-  outClip: Pick<MusicClip, 'fadeIn' | 'fadeOut'>,
-  inClip: Pick<MusicClip, 'fadeIn' | 'fadeOut'>
+  outClip: Pick<MusicClip, 'fadeIn' | 'fadeOut' | 'fadeInShape' | 'fadeOutShape'>,
+  inClip: Pick<MusicClip, 'fadeIn' | 'fadeOut' | 'fadeInShape' | 'fadeOutShape'>
 ): boolean {
   return (
     plan.outFadeIn !== outClip.fadeIn ||
     plan.outFadeOut !== outClip.fadeOut ||
     plan.inFadeIn !== inClip.fadeIn ||
-    plan.inFadeOut !== inClip.fadeOut
+    plan.inFadeOut !== inClip.fadeOut ||
+    effectiveFadeShape(outClip.fadeOutShape) !== plan.shape ||
+    effectiveFadeShape(inClip.fadeInShape) !== plan.shape
   )
 }
 
 /**
- * One undo batch: setClipFades on both clips. Shape is returned on the plan for
- * audition / wire (not stored on MusicClip yet). Null when nothing would change.
+ * One undo batch: setClipFades on both clips, including edge fade shapes so
+ * equal-power / equal-gain survives save → graph mapping. Null when nothing
+ * would change.
  */
 export function planCrossfadeCommand(
   input: CrossfadePairInput,
@@ -405,8 +410,20 @@ export function planCrossfadeCommand(
   if (!planChangesPair(plan, earlier, later)) return null
 
   const commands: MusicCommand[] = [
-    { op: 'setClipFades', id: earlier.id, fadeIn: plan.outFadeIn, fadeOut: plan.outFadeOut },
-    { op: 'setClipFades', id: later.id, fadeIn: plan.inFadeIn, fadeOut: plan.inFadeOut }
+    {
+      op: 'setClipFades',
+      id: earlier.id,
+      fadeIn: plan.outFadeIn,
+      fadeOut: plan.outFadeOut,
+      fadeOutShape: plan.shape
+    },
+    {
+      op: 'setClipFades',
+      id: later.id,
+      fadeIn: plan.inFadeIn,
+      fadeOut: plan.inFadeOut,
+      fadeInShape: plan.shape
+    }
   ]
   return { op: 'batch', label: 'Edit crossfade', commands }
 }

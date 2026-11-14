@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 261,
+    "commands": 262,
     "menuEntries": 188,
     "withShortcut": 96,
     "localShortcuts": 93,
-    "commandSearchOnly": 75,
+    "commandSearchOnly": 76,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -5380,6 +5380,42 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "Arrangement.openStripSilence",
+      "owner": "shared",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "labs.crossfadeEditor",
+      "label": "Crossfade…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Arrangement.openCrossfadeEditor",
       "owner": "shared",
       "tiers": {
         "music": "advanced",

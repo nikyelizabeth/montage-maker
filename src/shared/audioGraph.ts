@@ -270,6 +270,29 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
 
 // ---- building from a project's music section ----
 
+/**
+ * Map clip fade lengths + optional shapes onto graph `ClipSource` fade fields.
+ * Absent / unknown shape → `linear` (engine default). Used by the music→graph
+ * adapter and by Labs crossfade round-trip tests; keep call sites in sync when
+ * `sectionToGraph` copies fades.
+ */
+export function clipSourceFadeFields(clip: {
+  fadeIn: number
+  fadeOut: number
+  length: number
+  fadeInShape?: unknown
+  fadeOutShape?: unknown
+}): Pick<ClipSource, 'fadeIn' | 'fadeOut' | 'fadeInShape' | 'fadeOutShape'> {
+  const shape = (v: unknown): FadeShape => (v === 'equalPower' ? 'equalPower' : 'linear')
+  const len = Math.max(0, Math.floor(clip.length))
+  return {
+    fadeIn: Math.min(Math.max(0, Math.floor(clip.fadeIn)), len),
+    fadeOut: Math.min(Math.max(0, Math.floor(clip.fadeOut)), len),
+    fadeInShape: shape(clip.fadeInShape),
+    fadeOutShape: shape(clip.fadeOutShape)
+  }
+}
+
 export interface MusicClipInput { id: string; startSample: number; lengthSamples: number; source: ClipSource }
 export interface MusicTrackInput {
   id: string; gain?: number; pan?: number; trim?: number; mute?: boolean; solo?: boolean; clips: MusicClipInput[]

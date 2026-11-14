@@ -47,7 +47,7 @@ function formatMs(samples: number, sampleRate: number): string {
  * Labs Crossfade editor dialog: shape, length, symmetric/asymmetric, equal
  * power/gain (linear), zero-crossing snap option, audition callback.
  * Shared ui/ only. Returns null when Labs is off.
- * Arrangement mount and Labs Settings row are a follow-up wire task.
+ * Arrangement opens this from the clip context menu and Ctrl K (`labs.crossfadeEditor`).
  */
 export function CrossfadeEditor({
   pair,
@@ -88,7 +88,7 @@ export function CrossfadeEditor({
           <Button
             data-testid="crossfade-audition"
             disabled={!onAudition || !(plan && plan.ok)}
-            title={onAudition ? 'Preview the crossfade curve' : 'Audition wires in a follow-up'}
+            title={onAudition ? 'Preview the crossfade curve' : 'Audition not available'}
             onClick={() => {
               if (!onAudition || !plan || !plan.ok) return
               onAudition({

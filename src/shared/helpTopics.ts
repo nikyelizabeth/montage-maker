@@ -277,6 +277,14 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'Crossfade editor (Labs)',
+        points: [
+          'In Music Studio, Settings → Labs can enable Crossfade editor (off by default). Select two abutting or overlapping audio clips on the same track, then right-click → Crossfade… or search Crossfade… in Ctrl K.',
+          'Choose equal gain or equal power, symmetric or asymmetric lengths, and optionally snap cuts to zero crossings when decoded PCM is available. Apply is one undo step; source files are not rewritten.',
+          'Full detail: docs/help/music/crossfade-editor.md.'
+        ]
+      },
+      {
         heading: 'Audio quality',
         text: [
           'Encoding quality is separate from the mixer: set it in the Export dialog\'s Sound section. Quick Mode offers presets (Small, Standard, High, Highest); Advanced adds codec, bitrate, bit depth, sample rate and channels.'
