@@ -7,8 +7,9 @@
  *          [--assets <comma-separated draft release asset names>]
  * Exits 1 (release refused) when the packaged FFmpeg was configured with --enable-gpl / --enable-nonfree / libx264 /
  * libx265, contains an encoder off the public-safe allow-list, lacks a required encoder (h264_mf, aac_mf), when an npm
- * ffmpeg-static/ffprobe-static binary is packaged, or when the FFmpeg corresponding-source archive is missing (locally,
- * and from the draft release's assets when --assets is given).
+ * ffmpeg-static/ffprobe-static binary is packaged, when the LGPL/GPL texts or NOTICE-FFmpeg.txt are not next to the
+ * packaged FFmpeg, or when the FFmpeg corresponding-source archive is missing (locally, and from the draft release's
+ * assets when --assets is given).
  */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
@@ -16,6 +17,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { FORBIDDEN_PUBLIC_SAFE_PATHS, leakedAsarBinaries } from './dist-profile.mjs'
 import { auditEncoders, parseEncoderList } from './profiles.mjs'
+import { NOTICE_FILES } from './notices.mjs'
 
 /** Configure fragments that refuse a release whatever the allow-list says. */
 export const FORBIDDEN_BUILDCONF = ['--enable-gpl', '--enable-nonfree', 'libx264', 'libx265']
@@ -27,8 +29,9 @@ export const SOURCE_ARCHIVE = /corresponding-source\.tar\.gz$/
  * Pure gate. `encoders` = names from `ffmpeg -encoders`; `buildconf` = `ffmpeg -buildconf` text; `leaked` = packaged
  * npm static binaries; `sourceArchives` = local archive file names; `releaseAssets` = draft asset names or null (not checked).
  */
-export function releaseGate({ encoders, buildconf, leaked = [], sourceArchives = [], releaseAssets = null, os = 'win' }) {
+export function releaseGate({ encoders, buildconf, leaked = [], sourceArchives = [], releaseAssets = null, os = 'win', noticeFiles = NOTICE_FILES }) {
   const problems = []
+  for (const f of NOTICE_FILES) if (!noticeFiles.includes(f)) problems.push(`licence notice missing next to the packaged FFmpeg: ${f} (npm run ffmpeg:notices)`)
   for (const f of FORBIDDEN_BUILDCONF) if (buildconf.includes(f)) problems.push(`packaged FFmpeg buildconf contains ${f}`)
   const audit = auditEncoders(encoders, buildconf, 'public-safe', os)
   if (audit.disallowed.length) problems.push(`encoders not allowed in public-safe: ${audit.disallowed.join(', ')}`)
@@ -73,6 +76,7 @@ async function main() {
     buildconf: run(['-buildconf']).stdout ?? '',
     leaked,
     sourceArchives: existsSync(sourceDir) ? readdirSync(sourceDir) : [],
+    noticeFiles: readdirSync(join(resources, 'ffmpeg')),
     releaseAssets: assetsArg === null ? null : assetsArg.split(',').map((s) => s.trim()).filter(Boolean)
   })
   console.log(`ffmpeg:release-gate ${bin}`)

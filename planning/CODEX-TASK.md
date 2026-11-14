@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-13T19:00 by claude-opus)
 Last commit: (cp2 commit, see git log)
 Done: cp2 (AAC -> aac_mf in public-safe: audioEncodeArgs/aacArgs/codecInfo, MP3 refused+hidden helpers, registry aac_mf implemented; resolveBuildProfile moved to codecBackends, re-exported by exportFormats); cp3 (proxies VP9-in-mp4, home previews VP9, hardware sample h264_mf, split keep-format helpers publicSafeKeepVideo/Audio, splitVideo HDR tone-map for h264_mf, audioEncode MP3 refused; test/publicSafeMainCallSites.test.ts)
-Next action: cp1 rebuild public-safe FFmpeg with MF (long MSYS2 build), then cp5 LGPL notices, cp4 badge, cp6 full checks
+; cp5 code (scripts/ffmpeg/notices.mjs stages LGPL/GPL texts + NOTICE next to ffmpeg.exe, build.mjs calls it, release gate requires them, About shows LGPL text via LegalNotices.tsx + noticesFor(profile))
+Next action: cp1 build running (npm run build:ffmpeg -- --profile public-safe); then audit + hashes into CODEC-LICENSING.md, cp5 About screenshot, cp4 badge, cp6 full checks
 Failing: none
 Files in progress (uncommitted): none
 

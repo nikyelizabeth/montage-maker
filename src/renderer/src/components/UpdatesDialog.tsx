@@ -1,5 +1,5 @@
 import type { UpdatesView } from '../../../shared/updates'
-import { NOTICES } from '../../../shared/notices'
+import { LegalNotices } from './LegalNotices'
 import { Button, Dialog } from '../ui'
 import { BrandLockup } from './BrandMark'
 import {
@@ -195,13 +195,7 @@ export function UpdatesDialog({ onClose, onInstall }: Props): React.JSX.Element 
                 Montage Mirage is built on the open-source software below. It runs FFmpeg as a separate program; FFmpeg’s source code and
                 licence text are available from the addresses given.
               </p>
-              <ul className="hint">
-                {NOTICES.map((n) => (
-                  <li key={n.name}>
-                    <strong>{n.name}</strong>: {n.use}. Licence: {n.licence}. {n.source}
-                  </li>
-                ))}
-              </ul>
+              <LegalNotices />
             </details>
             <details data-testid="updates-how-checked">
               <summary>How updates are checked</summary>

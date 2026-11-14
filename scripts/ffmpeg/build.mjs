@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url'
 import { pipeline } from 'node:stream/promises'
 import { Readable } from 'node:stream'
 import { PROFILES, auditEncoders, parseEncoderList } from './profiles.mjs'
+import { stageNotices } from './notices.mjs'
 
 const __dirname = dirname(fileURLToPath(import.meta.url))
 const root = join(__dirname, '../..')
@@ -289,6 +290,11 @@ async function main() {
       writeFileSync(dest, readFileSync(src))
       console.log(`staged ${dest}`)
     }
+  }
+  // The LGPL build ships its licence texts and NOTICE next to the programs (resources/ffmpeg).
+  if (profile === 'public-safe') {
+    stageNotices(vendorDir)
+    console.log(`staged licence notices in ${vendorDir}`)
   }
 
   console.log('')
