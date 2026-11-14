@@ -5,6 +5,18 @@ export type EncoderKind = 'x264' | 'mf' | HwEncoderKind
 /** Build-time distribution profile (re-exported by exportFormats). `private` = internal, `public-safe` = public. */
 export type BuildProfileId = 'private' | 'public-safe'
 
+/** Profile baked in at bundle time (electron.vite.config define, from MM_BUILD_PROFILE when packaging). */
+declare const __MM_BUILD_PROFILE__: string | undefined
+const bakedBuildProfile = (): string | undefined => (typeof __MM_BUILD_PROFILE__ !== 'undefined' ? __MM_BUILD_PROFILE__ : undefined)
+
+/**
+ * The distribution profile: public-safe when the bundle was built as public-safe (baked, so a packaged app needs no env
+ * var and cannot be switched back to private by one) or when MM_BUILD_PROFILE says so (dev runs, tests).
+ */
+export function resolveBuildProfile(env: Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {}, baked: string | undefined = bakedBuildProfile()): BuildProfileId {
+  return baked === 'public-safe' || env['MM_BUILD_PROFILE'] === 'public-safe' ? 'public-safe' : 'private'
+}
+
 /**
  * Codec backend registry (ARCH-codec-backends-and-build-profiles, owner 2026-11-09 13:50 / 14:39, 2026-11-10 16:21).
  *
@@ -127,7 +139,7 @@ export const CODEC_BACKENDS: readonly CodecBackend[] = [
   b({ encoder: 'gif', codec: 'gif', kind: 'video', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'lgpl', patent: 'pending-review', encoderKind: 'x264', internal: true, note: 'Still/animated GIF export.' }),
   // ---- Audio ----
   b({ encoder: 'aac', codec: 'aac', kind: 'audio', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'lgpl', patent: 'pending-review', encoderKind: 'x264', note: 'FFmpeg native AAC (default for MP4/MKV).' }),
-  b({ encoder: 'aac_mf', codec: 'aac', kind: 'audio', layer: 'os', delivery: 'os-provided', os: WIN, requires: 'Windows Media Foundation AAC encoder', licence: 'os-wrapper', patent: 'pending-review', encoderKind: 'x264', rank: 1, status: 'planned', allowed: { 'public-safe': WIN }, note: 'Public-safe AAC on Windows (owner 2026-11-13). Compiled into the public-safe binary; the export audio path (audioQuality.ts) is not routed to it yet.' }),
+  b({ encoder: 'aac_mf', codec: 'aac', kind: 'audio', layer: 'os', delivery: 'os-provided', os: WIN, requires: 'Windows Media Foundation AAC encoder', licence: 'os-wrapper', patent: 'pending-review', encoderKind: 'x264', rank: 1, allowed: { 'public-safe': WIN }, note: 'Public-safe AAC on Windows (owner 2026-11-13): audioEncodeArgs / aacArgs route AAC here in public-safe (96/128/160/192 kbps, 44.1/48 kHz, up to stereo). Private keeps FFmpeg aac.' }),
   b({ encoder: 'aac_at', codec: 'aac', kind: 'audio', layer: 'os', delivery: 'os-provided', os: MAC, requires: 'macOS AudioToolbox', licence: 'os-wrapper', patent: 'pending-review', encoderKind: 'x264', rank: -1, status: 'planned', note: 'Preferred macOS AAC (OS-provided).' }),
   RF({ encoder: 'libopus', codec: 'opus', kind: 'audio', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'bsd', encoderKind: 'x264', note: 'Public-safe Linux default audio.' }),
   b({ encoder: 'libmp3lame', codec: 'mp3', kind: 'audio', layer: 'core', delivery: 'bundled', os: ALL, requires: '', licence: 'lgpl', patent: 'pending-review', encoderKind: 'x264', note: 'No release decision based on presumed patent expiry (owner 2026-11-09 14:09).' }),

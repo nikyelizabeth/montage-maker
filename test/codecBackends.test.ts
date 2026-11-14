@@ -72,12 +72,13 @@ test('capability fallback: missing encoder falls back to the CPU path, then to l
   assert.match(none.reason!, /no encoder for it was found/)
 })
 
-test('public-safe Windows: royalty-free + Windows encoders; H.264 via h264_mf; HEVC/Edit master/MP3 and FFmpeg AAC not in the build', () => {
+test('public-safe Windows: royalty-free + Windows encoders; H.264 via h264_mf, AAC via aac_mf; HEVC/Edit master/MP3 and FFmpeg AAC not in the build', () => {
   const ctx = { profile: 'public-safe' as const, os: 'win' as OsId, present: null }
   assert.equal(resolveBackend('h264', ctx).backend?.encoder, 'h264_mf')
+  assert.equal(resolveBackend('aac', ctx).backend?.encoder, 'aac_mf')
   assert.ok(allowedEncoders('public-safe', 'win').includes('aac_mf'))
   assert.ok(!allowedEncoders('public-safe', 'win').includes('aac'))
-  for (const c of ['hevc', 'prores', 'aac', 'mp3'] as const) {
+  for (const c of ['hevc', 'prores', 'mp3'] as const) {
     const r = resolveBackend(c, ctx)
     assert.equal(r.backend, null, c)
     assert.match(r.reason!, /isn't included in this build/)

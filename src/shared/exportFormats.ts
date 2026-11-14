@@ -1,5 +1,5 @@
 import { audioBitrate, cleanAudio, MIX_SOURCE, type AudioCodec, type AudioQuality } from './audioQuality'
-import { resolveBackend, type BuildProfileId, type Resolution, type ResolveContext, type WorkflowCategory } from './codecBackends'
+import { resolveBackend, resolveBuildProfile, type BuildProfileId, type Resolution, type ResolveContext, type WorkflowCategory } from './codecBackends'
 import { cleanHdr, type HdrSettings } from './color'
 import { backgroundSoundOn } from './montage/audio'
 import type { DeliverableVariant } from './estimate'
@@ -93,17 +93,8 @@ const HEVC_TO_H264: Record<'mp4-hevc' | 'mkv-hevc', ExportFormatId> = {
 
 let exportCodecsOverride: ExportCodecCapabilities | null = null
 
-/** Profile baked in at bundle time (electron.vite.config define, from MM_BUILD_PROFILE when packaging). */
-declare const __MM_BUILD_PROFILE__: string | undefined
-const bakedBuildProfile = (): string | undefined => (typeof __MM_BUILD_PROFILE__ !== 'undefined' ? __MM_BUILD_PROFILE__ : undefined)
-
-/**
- * The distribution profile: public-safe when the bundle was built as public-safe (baked, so a packaged app needs no env
- * var and cannot be switched back to private by one) or when MM_BUILD_PROFILE says so (dev runs, tests).
- */
-export function resolveBuildProfile(env: NodeJS.ProcessEnv | Record<string, string | undefined> = typeof process !== 'undefined' ? process.env : {}, baked: string | undefined = bakedBuildProfile()): BuildProfileId {
-  return baked === 'public-safe' || env['MM_BUILD_PROFILE'] === 'public-safe' ? 'public-safe' : 'private'
-}
+// Lives in codecBackends (no imports) so audioQuality can use it without an import cycle.
+export { resolveBuildProfile }
 
 export function exportCodecsForProfile(profile: BuildProfileId): ExportCodecCapabilities {
   return { hevcEncode: profile !== 'public-safe', jpeg2000Encode: profile !== 'public-safe' }

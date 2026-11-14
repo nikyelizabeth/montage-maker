@@ -9,6 +9,7 @@ import path from 'node:path'
 import { allowedEncoders, parseEncoderList } from '../src/shared/codecBackends'
 import { benchSourceArgs, demoMediaArgs, videoEncodeArgs, webpConvertArgs } from '../src/main/encoderArgs'
 import { CPU_ENCODER, X264_CRF } from '../src/shared/perf'
+import { aacArgs, audioBitrate, audioEncodeArgs, audioFileFormats, audioPresets, MP3_NOT_IN_BUILD } from '../src/shared/audioQuality'
 
 const PUBLIC = new Set(allowedEncoders('public-safe', 'win'))
 const encodersIn = (args: string[]): string[] => args.flatMap((a, i) => (a === '-c:v' || a === '-c:a' ? [args[i + 1]] : []))
@@ -78,6 +79,48 @@ test('real encode: public-safe demo (VP9 WebM + Opus), benchmark source (VP9 MKV
     assert.match(encodeAndProbe(RF_BIN!, src, bench.codec, path.join(dir, `b${bench.ext}`)), /Video: vp9/)
     const webp = webpConvertArgs(false, 'public-safe')
     assert.match(encodeAndProbe(RF_BIN!, [...src, '-vf', webp.vf], webp.codec, path.join(dir, `w${webp.ext}`)), /Video: png/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('AAC: FFmpeg aac (private, unchanged) / aac_mf with accepted bitrate, rate and channels (public-safe)', () => {
+  const mix = { rate: 48000, channels: 2, bits: 24 }
+  assert.deepEqual(audioEncodeArgs({ codec: 'aac', bitrate: 320 }, mix, 'private'), ['-c:a', 'aac', '-b:a', '320k'])
+  assert.deepEqual(audioEncodeArgs({ codec: 'aac', bitrate: 192 }, { rate: 96000, channels: 6 }, 'private'), ['-c:a', 'aac', '-b:a', '192k'])
+  assert.deepEqual(aacArgs(160, 'private'), ['-c:a', 'aac', '-b:a', '160k'])
+  assert.deepEqual(aacArgs(96, 'private'), ['-c:a', 'aac', '-b:a', '96k'])
+  assert.deepEqual(audioEncodeArgs({ codec: 'aac', bitrate: 320 }, mix, 'public-safe'), ['-c:a', 'aac_mf', '-b:a', '192k'])
+  assert.deepEqual(audioEncodeArgs({ codec: 'aac', bitrate: 128 }, mix, 'public-safe'), ['-c:a', 'aac_mf', '-b:a', '128k'])
+  // 96 kHz 5.1 source: resampled to 48 kHz and downmixed to stereo, which aac_mf accepts.
+  assert.deepEqual(audioEncodeArgs({ codec: 'aac', bitrate: 192 }, { rate: 96000, channels: 6 }, 'public-safe'), ['-c:a', 'aac_mf', '-b:a', '192k', '-ar', '48000', '-ac', '2'])
+  assert.deepEqual(audioEncodeArgs({ codec: 'aac', bitrate: 192, rate: 96000 }, { rate: 96000, channels: 2 }, 'public-safe'), ['-c:a', 'aac_mf', '-b:a', '192k', '-ar', '48000'])
+  assertPublic(aacArgs(160, 'public-safe'), 'fixed AAC')
+  assert.deepEqual(audioPresets('mp4', { profile: 'public-safe' }).map((p) => p.q.bitrate), [128, 160, 192])
+  assert.equal(audioBitrate({ codec: 'aac', bitrate: 320 }, mix, 'public-safe').bps, 192000)
+})
+
+test('MP3: libmp3lame (private, unchanged) / refused with a reason and hidden (public-safe)', () => {
+  assert.deepEqual(audioEncodeArgs({ codec: 'mp3', bitrate: 192 }, { rate: 44100, channels: 2 }, 'private'), ['-c:a', 'libmp3lame', '-b:a', '192k'])
+  assert.throws(() => audioEncodeArgs({ codec: 'mp3', bitrate: 192 }, { rate: 44100, channels: 2 }, 'public-safe'), { message: MP3_NOT_IN_BUILD })
+  assert.deepEqual(audioFileFormats('private').map((f) => f.id), ['m4a', 'mp3', 'wav', 'flac'])
+  assert.deepEqual(audioFileFormats('public-safe').map((f) => f.id), ['m4a', 'wav', 'flac'])
+  assert.equal(audioPresets('mp3', { profile: 'public-safe' }).length, 0)
+})
+
+const MP4_BIN = binWith(['h264_mf', 'aac_mf'])
+test('real encode: public-safe H.264 + AAC args make an H.264/AAC MP4 through Media Foundation', { skip: !MP4_BIN && 'no local FFmpeg with h264_mf + aac_mf' }, () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mm-ps-mp4-'))
+  try {
+    const { codec } = videoEncodeArgs(CPU_ENCODER, { quality: 'standard', preset: 'medium', threads: 2 }, false, 'public-safe')
+    const audio = audioEncodeArgs({ codec: 'aac', bitrate: 192 }, { rate: 48000, channels: 2, bits: 24 }, 'public-safe')
+    console.log(`h264_mf + aac_mf via ${MP4_BIN}`)
+    const input = ['-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000', '-t', '1']
+    const probe = encodeAndProbe(MP4_BIN!, input, [...codec, ...audio], path.join(dir, 'o.mp4'))
+    assert.match(probe, /Video: h264/)
+    assert.match(probe, /Audio: aac/)
+    // Fixed-bitrate AAC from a mono 44.1 kHz source (proxies, Convert).
+    assert.match(encodeAndProbe(MP4_BIN!, ['-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=44100', '-t', '1'], aacArgs(160, 'public-safe'), path.join(dir, 'a.m4a')), /Audio: aac.*48000 Hz, stereo/)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

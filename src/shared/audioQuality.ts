@@ -3,6 +3,7 @@
  * sample rates, channel counts and bit depths offered. Used by the montage export, Convert and
  * Split / Trim. Encoding quality is separate from the mix (EQ, loudness), which happens before it.
  */
+import { resolveBuildProfile, type BuildProfileId } from './codecBackends'
 
 export type AudioCodec = 'aac' | 'opus' | 'mp3' | 'pcm' | 'flac'
 /** Video containers (montage export) and audio-only files (Convert, Split / Trim). */
@@ -60,6 +61,34 @@ export const AUDIO_FILE_FORMATS: { id: AudioFileFormat; label: string }[] = [
   { id: 'flac', label: 'FLAC (lossless)' }
 ]
 
+/**
+ * Public-safe builds (owner 2026-11-13 02:15) encode AAC only with the Windows encoder aac_mf, which takes 96/128/160/192
+ * kbps at 44.1 or 48 kHz, mono or stereo. They have no MP3 encoder (libmp3lame is not in that FFmpeg).
+ */
+export const AAC_MF_BITRATES = [96, 128, 160, 192] as const
+export const MP3_NOT_IN_BUILD = "MP3 isn't included in this build. Choose M4A (AAC), WAV or FLAC."
+
+/** What a codec offers in this build profile (public-safe AAC is limited to what aac_mf accepts). */
+export function codecInfo(codec: AudioCodec, profile: BuildProfileId = resolveBuildProfile()): CodecInfo {
+  const info = AUDIO_CODECS[codec]
+  if (codec !== 'aac' || profile !== 'public-safe') return info
+  return { ...info, bitrates: [...AAC_MF_BITRATES], defaultBitrate: 192, rates: [44100, 48000], maxChannels: 2 }
+}
+
+/**
+ * `-c:a` arguments for a fixed-bitrate AAC track (proxies, previews, Convert's video outputs). Private keeps FFmpeg's own
+ * `aac` exactly as before; public-safe uses aac_mf at the nearest bitrate it accepts and forces 48 kHz stereo, because the
+ * caller does not know the source's layout and aac_mf refuses other rates (and some channel layouts).
+ */
+export function aacArgs(kbps: number, profile: BuildProfileId = resolveBuildProfile()): string[] {
+  if (profile !== 'public-safe') return ['-c:a', 'aac', '-b:a', `${kbps}k`]
+  return ['-c:a', 'aac_mf', '-b:a', `${nearest(AAC_MF_BITRATES, kbps)}k`, '-ar', '48000', '-ac', '2']
+}
+
+/** Audio file formats this build can write (public-safe has no MP3). */
+export const audioFileFormats = (profile: BuildProfileId = resolveBuildProfile()): { id: AudioFileFormat; label: string }[] =>
+  profile === 'public-safe' ? AUDIO_FILE_FORMATS.filter((f) => f.id !== 'mp3') : AUDIO_FILE_FORMATS
+
 /** What each container used before audio options existed (the montage export keeps these by default). */
 const DEFAULTS: Record<AudioContainer, AudioQuality> = {
   mp4: { codec: 'aac', bitrate: 192 },
@@ -77,10 +106,10 @@ export const defaultAudio = (c: AudioContainer): AudioQuality => ({ ...DEFAULTS[
 const nearest = <T extends number>(list: readonly T[], v: number): T => list.reduce((best, x) => (Math.abs(x - v) < Math.abs(best - v) ? x : best), list[0])
 
 /** A valid choice for the container: the codec, then each value snapped to what that codec offers. */
-export function cleanAudio(c: AudioContainer, q: Partial<AudioQuality> | null | undefined): AudioQuality {
+export function cleanAudio(c: AudioContainer, q: Partial<AudioQuality> | null | undefined, profile: BuildProfileId = resolveBuildProfile()): AudioQuality {
   const codecs = CONTAINER_CODECS[c]
   const codec = q?.codec && codecs.includes(q.codec) ? q.codec : DEFAULTS[c].codec
-  const info = AUDIO_CODECS[codec]
+  const info = codecInfo(codec, profile)
   const base = codec === q?.codec ? q : DEFAULTS[c].codec === codec ? DEFAULTS[c] : {}
   const out: AudioQuality = { codec }
   if (info.bitrates) out.bitrate = nearest(info.bitrates, base?.bitrate ?? info.defaultBitrate!)
@@ -105,11 +134,13 @@ export const MIX_SOURCE: AudioSource = { rate: 48000, channels: 2, bits: 24 }
  * The rate, channels and depth that will be written: the source's unless the choice or the codec
  * needs another. A chosen rate or channel count is never above the source's (that adds size, not detail).
  */
-export function resolveAudio(q: AudioQuality, src: AudioSource): { rate: number; channels: number; depth: number | null } {
-  const info = AUDIO_CODECS[q.codec]
+export function resolveAudio(q: AudioQuality, src: AudioSource, profile: BuildProfileId = resolveBuildProfile()): { rate: number; channels: number; depth: number | null } {
+  const info = codecInfo(q.codec, profile)
   const srcRate = src.rate ?? 48000
   const keepRate = info.rates.includes(srcRate) ? srcRate : nearest(info.rates, srcRate)
-  const rate = q.rate == null || (src.rate != null && q.rate > src.rate && info.rates.includes(src.rate)) ? keepRate : q.rate
+  const chosen = q.rate == null || (src.rate != null && q.rate > src.rate && info.rates.includes(src.rate)) ? keepRate : q.rate
+  // A public-safe AAC choice saved by a private build may name a rate aac_mf refuses (e.g. 96 kHz).
+  const rate = profile === 'public-safe' && !info.rates.includes(chosen) ? nearest(info.rates, chosen) : chosen
   const srcCh = src.channels ?? 2
   const keepCh = srcCh <= info.maxChannels ? srcCh : 2
   const channels = q.channels == null || (src.channels != null && q.channels > src.channels) ? keepCh : q.channels
@@ -125,19 +156,23 @@ const PCM_CODEC: Record<number, string> = { 16: 'pcm_s16le', 24: 'pcm_s24le', 32
 
 /**
  * FFmpeg output options. `-ar` and `-ac` appear only when the rate or channels change, so nothing
- * is resampled or remixed unless it has to be.
+ * is resampled or remixed unless it has to be. Public-safe: AAC goes to aac_mf (bitrate, rate and channels snapped to
+ * what it accepts; more than two channels are downmixed to stereo) and MP3 throws MP3_NOT_IN_BUILD.
  */
-export function audioEncodeArgs(q: AudioQuality, src: AudioSource): string[] {
-  const r = resolveAudio(q, src)
+export function audioEncodeArgs(q: AudioQuality, src: AudioSource, profile: BuildProfileId = resolveBuildProfile()): string[] {
+  const r = resolveAudio(q, src, profile)
   const args: string[] = []
+  const safe = profile === 'public-safe'
   switch (q.codec) {
     case 'aac':
-      args.push('-c:a', 'aac', '-b:a', `${q.bitrate ?? 192}k`)
+      if (safe) args.push('-c:a', 'aac_mf', '-b:a', `${nearest(AAC_MF_BITRATES, q.bitrate ?? 192)}k`)
+      else args.push('-c:a', 'aac', '-b:a', `${q.bitrate ?? 192}k`)
       break
     case 'opus':
       args.push('-c:a', 'libopus', '-b:a', `${q.bitrate ?? 160}k`)
       break
     case 'mp3':
+      if (safe) throw new Error(MP3_NOT_IN_BUILD)
       args.push('-c:a', 'libmp3lame', '-b:a', `${q.bitrate ?? 192}k`)
       break
     case 'pcm':
@@ -159,12 +194,14 @@ export function probeCodec(q: AudioQuality, src: AudioSource): string {
 }
 
 /** Bits per second of the encoded sound, and how far real files stray from it (as a fraction). */
-export function audioBitrate(q: AudioQuality, src: AudioSource): { bps: number; spread: number } {
-  const r = resolveAudio(q, src)
+export function audioBitrate(q: AudioQuality, src: AudioSource, profile: BuildProfileId = resolveBuildProfile()): { bps: number; spread: number } {
+  const r = resolveAudio(q, src, profile)
   if (q.codec === 'pcm') return { bps: r.rate * r.channels * (r.depth ?? 24), spread: 0.01 }
   // FLAC typically stores music at 50-70 % of PCM.
   if (q.codec === 'flac') return { bps: r.rate * r.channels * (r.depth ?? 24) * 0.6, spread: 0.3 }
-  return { bps: (q.bitrate ?? AUDIO_CODECS[q.codec].defaultBitrate!) * 1000, spread: q.codec === 'opus' ? 0.15 : 0.03 }
+  const info = codecInfo(q.codec, profile)
+  const kbps = q.bitrate ?? info.defaultBitrate!
+  return { bps: (q.codec === 'aac' && profile === 'public-safe' ? nearest(info.bitrates!, kbps) : kbps) * 1000, spread: q.codec === 'opus' ? 0.15 : 0.03 }
 }
 
 export interface AudioPreset {
@@ -174,9 +211,11 @@ export interface AudioPreset {
 }
 
 /** Quick choices for a container: a few sensible settings of each codec it can hold. */
-export function audioPresets(c: AudioContainer, opts: { keepSource?: boolean } = {}): AudioPreset[] {
+export function audioPresets(c: AudioContainer, opts: { keepSource?: boolean; profile?: BuildProfileId } = {}): AudioPreset[] {
+  const profile = opts.profile ?? resolveBuildProfile()
   const out: AudioPreset[] = []
   for (const codec of CONTAINER_CODECS[c]) {
+    if (codec === 'mp3' && profile === 'public-safe') continue
     const name = AUDIO_CODECS[codec].label
     if (codec === 'aac' || codec === 'opus' || codec === 'mp3') {
       const levels: [string, number][] =
@@ -184,7 +223,9 @@ export function audioPresets(c: AudioContainer, opts: { keepSource?: boolean } =
           ? [['Small', 96], ['Standard', 160], ['High', 256]]
           : codec === 'mp3'
             ? [['Small', 128], ['Standard', 192], ['High', 320]]
-            : [['Small', 128], ['Standard', 192], ['High', 256], ['Highest', 320]]
+            : profile === 'public-safe'
+              ? [['Small', 128], ['Standard', 160], ['High', 192]]
+              : [['Small', 128], ['Standard', 192], ['High', 256], ['Highest', 320]]
       for (const [level, kbps] of levels) out.push({ id: `${codec}-${kbps}`, label: `${level} · ${name} ${kbps} kbps`, q: { codec, bitrate: kbps } })
     } else {
       if (opts.keepSource) out.push({ id: `${codec}-source`, label: `${name} · same depth as the source`, q: { codec } })
@@ -198,7 +239,7 @@ export function audioPresets(c: AudioContainer, opts: { keepSource?: boolean } =
 }
 
 /** The preset matching a choice exactly (rate and channels left to the source), or null. */
-export function presetOfAudio(c: AudioContainer, q: AudioQuality, opts: { keepSource?: boolean } = {}): string | null {
+export function presetOfAudio(c: AudioContainer, q: AudioQuality, opts: { keepSource?: boolean; profile?: BuildProfileId } = {}): string | null {
   if (q.rate != null || q.channels != null) return null
   return audioPresets(c, opts).find((p) => p.q.codec === q.codec && p.q.bitrate === q.bitrate && p.q.depth === q.depth)?.id ?? null
 }

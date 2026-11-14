@@ -1,35 +1,41 @@
-﻿## STATE (updated 2026-11-13 by Claude)
-Last commit: see Output below (MAINT-babel-parser-8.1.2-b)
-Done: 1, 2, 3
-Next action: none (task done)
-Failing: none (health:check had 18 pre-existing baseline failures, identical on 7.29.14)
+﻿## STATE (updated 2026-11-13T19:00 by claude-opus)
+Last commit: (cp2 commit, see git log)
+Done: cp2 (AAC -> aac_mf in public-safe: audioEncodeArgs/aacArgs/codecInfo, MP3 refused+hidden helpers, registry aac_mf implemented; resolveBuildProfile moved to codecBackends, re-exported by exportFormats)
+Next action: cp3 remaining call sites (hardware.ts probe, projectPreviews, proxies, split, splitVideo, extract, audioEncode MP3)
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: done
-Output: see git log subject "MAINT-babel-parser-8.1.2-b"
-Model: sonnet
-Agents: claude
-Id: MAINT-babel-parser-8.1.2-b
-Release: next
+Status: ready
+Model: opus
+Agents: claude-opus
+Id: LEGAL-public-safe-ffmpeg-release-profile-rest
+Release: 1.6.11
 Lane: A
-Size: small
-Depends: none
-Owns: package.json, package-lock.json, docs/DEPENDENCIES.md, scripts/check-boundaries.mjs, the .tsx file(s) containing bare `>` in JSX text (find via check)
-Must-not-touch: stable 1.2.0 paths, release scripts
+Overlap-ok: yes
+Size: large
+Depends: LEGAL-public-safe-ffmpeg-release-profile (done, see planning/reports/LEGAL-public-safe-ffmpeg-release-profile.md)
+Owns: src/shared/audioQuality.ts, src/main/audioEncode.ts, src/main/convert.ts, src/main/extract.ts, src/main/proxies.ts, src/main/split.ts, src/main/splitVideo.ts, src/main/hardware.ts, src/main/projectPreviews.ts, src/shared/codecBackends.ts, src/shared/osEncoders.ts, src/main/encoderArgs.ts, src/renderer/**/About*, src/renderer/**/Legal*, package.json (build/extraResources only), scripts/ffmpeg/*, docs/CODEC-LICENSING.md, docs/legal/SBOM.md, docs/legal/DISTRIBUTION-PROFILES.md, docs/help/**, test/
+Must-not-touch: planning/release-auto.ps1 (owner never-edit list; the manager wires the gate), native/, scripts/ffmpeg/versions.json private flags
+Patent: none known (routing to OS encoders, no copied feature)
 
-## Goal
-Upgrade @babel/parser 7.29.14 -> 8.1.2 (dev dependency used only by scripts/check-boundaries.mjs, scripts/health/metrics.mjs).
+## Owner decision (recorded)
+2026-11-13 02:15 PT, owner: release builds use the FFmpeg public-safe profile (LGPL; no --enable-gpl / --enable-nonfree / libx264 / libx265); private builds unchanged. H.264/HEVC/AAC in release builds only through Windows encoders (h264_mf/hevc_mf/aac_mf, "Uses Windows encoder" badge) or GPU encoders that pass their test.
 
-## Context (from MAINT-babel-parser-8.1.2, 2026-11-13)
-- engines `^22.18.0 || >=24.11.0` OK (Node 24.17.0); typecheck passed after the bump.
-- `npm run lint:boundaries` crashed: `SyntaxError: Unexpected token '>'. Did you mean '&gt;' or '{'>'}'? (2409:45)` in plugin jsx. Babel 8 rejects a bare `>` in JSX text; some .tsx file has it at line 2409, col 45 (the script prints no file name).
+## Manager decisions already made (by the parent task, Claude)
+- Public-safe allow-list (Windows) now has h264_mf and aac_mf; public-safe configure adds --enable-mediafoundation (profiles.json addFlags). HEVC stays OFF in public-safe (hevcEncode guard; hevc_mf needs the Store extension) until a separate decision.
+- CPU-kind H.264 export in public-safe = h264_mf (encoderArgs.videoEncodeArgs). Benchmark sources = VP9 MKV, demo media = VP9 WebM + Opus, animated WebP = PNG-in-MOV in public-safe. Private arguments unchanged (tests pin them).
+- Release gate = `npm run ffmpeg:release-gate` (scripts/ffmpeg/release-gate.mjs); release packaging = `npm run dist:release`. release-auto.ps1 was NOT edited (owner never-edit list); the manager switches `npm run dist:stable` â†’ `npm run dist:release` and adds `npm run ffmpeg:release-gate -- --resources <MainRepo>\dist\win-unpacked\resources --source-dir <MainRepo>\artifacts\ffmpeg\source` after packaging, plus `--assets <names>` after the draft upload.
+- Decoders: no change (FFmpeg software h264/hevc/aac decoders stay in the public-safe binary); listed as a counsel question in docs/CODEC-LICENSING.md.
 
 ## Checkpoints
-1. Make check-boundaries.mjs (and health/metrics.mjs) print the file name on parse errors. Done when a deliberate parse error names the file.
-2. Bump to 8.1.2, find every failing .tsx, replace bare `>` in JSX text with `{'>'}` (no behaviour change). Done when `npm run lint:boundaries` and health metrics run clean.
-3. Checks: typecheck, npm test, build, audit:release. Record licence (MIT) in docs/DEPENDENCIES.md.
+1. Rebuild the public-safe FFmpeg with Media Foundation: `npm run build:ffmpeg -- --profile public-safe` (via planning/hw.ps1 if it needs the lock). Done when `npm run ffmpeg:audit -- --profile public-safe --os win vendor/ffmpeg-public-safe` passes AND lists h264_mf + aac_mf, and the sha256 of ffmpeg.exe/ffprobe.exe + `-buildconf` are recorded in docs/CODEC-LICENSING.md ("Public-safe release profile").
+2. AAC in public-safe â†’ aac_mf: route `audioEncodeArgs` (src/shared/audioQuality.ts) and convert.ts's `-c:a aac` through the profile (mfAudioArgs; aac_mf accepts 96/128/160/192 kbps stereo only: map bitrates, refuse >2 channels with a clear message or downmix per existing rules); registry aac_mf status â†’ implemented. Done when test/exportGoals.test.ts shows mp4-h264 OFFERED in public-safe Windows (update its assertion), a unit test pins private args unchanged, and a real encode with the rebuilt binary makes an H.264+AAC MP4.
+3. Remaining hard-coded GPL/patent encoders: hardware.ts:295 (probe sample), projectPreviews.ts:~690, proxies.ts:~252, split.ts (x264/x265/libmp3lame), splitVideo.ts, extract.ts precise cut, audioEncode.ts + audioQuality.ts libmp3lame (MP3 not in public-safe: hide/refuse with a reason). Each routes by `resolveBuildProfile()`; INTERNAL_ENCODER_USES updated. Done when a test (extend test/publicSafeCallSites.test.ts) asserts every public-safe call-site encoder is in allowedEncoders('public-safe','win') and private args are byte-identical, and `grep -rn "libx264\|libx265\|libmp3lame" src` shows only private-profile branches.
+4. Export UI: "Uses Windows encoder" badge + pros/cons info tip (OS_ENCODER_BADGE/PROS/CONS) on H.264 in public-safe builds; follows ux-guidelines, shared components, all-themes screenshot self-check (Size small UI part: self-review table in the report, no separate UIREVIEW unless the change grows).
+5. LGPL notices: About/Legal page shows the FFmpeg LGPL-3.0 licence text, notices and the corresponding-source pointer; the installer folder gets the same text (build extraResources). FFmpeg stays a separate executable. Done when a test finds the notice text in the packaged resources list and the About page renders it (harness screenshot in desktop mode).
+6. `node scripts/legal/sbom.mjs` (add an npm script if refused) to regenerate docs/legal/SBOM.md with the public-safe binary; full `npm test`, typecheck, build; `npm run dist:release` in this worktree then `npm run ffmpeg:release-gate` â†’ PASS (quote output). Report planning/reports/LEGAL-public-safe-ffmpeg-release-profile-rest.md with remaining lawyer-review items.
 
-## Manager decisions
-- Source JSX fix is in scope (text-only, no visual change); revert package files on failure.
+## Rules
+No purchases, no publishing, no repo visibility changes. ASIO stays off in release builds. This does not make the build "cleared".

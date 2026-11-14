@@ -6,7 +6,7 @@ import { canSeal, runSealedTo, sealBuffer, type SealedTarget } from './sealedOut
 import { toSdrPrefix } from './hdr'
 import { imageMeta, openImage } from './images'
 import { canCopyAudio, convertAudio, outputExt, planUnit, type ConvertSettings, type ConvertSource } from '../shared/convert'
-import { audioEncodeArgs } from '../shared/audioQuality'
+import { aacArgs, audioEncodeArgs } from '../shared/audioQuality'
 import { VP9_CRF } from '../shared/exportFormats'
 import { qualityFromCrf, type EncoderRef } from '../shared/perf'
 
@@ -97,7 +97,7 @@ async function convertAv(item: ConvertSource, part: string, s: ConvertSettings, 
   const T = ['-threads', String(ctx.threads)]
   const enc = (): ReturnType<typeof videoEncodeArgs> =>
     videoEncodeArgs(ctx.encoder, { quality: s.videoQuality ?? qualityFromCrf(s.crf), crf: s.crf, preset: 'medium', threads: ctx.threads })
-  const audio = ['-c:a', 'aac', '-b:a', '160k']
+  const audio = aacArgs(160)
   // Every call ends with the output path. Sealed: that path is the final name and FFmpeg writes to a pipe.
   const go = (a: string[]): Promise<void> => (ctx.sealed ? runSealedTo(ctx.sealed, a, { signal }) : runFfmpeg(a, { signal }))
   // HDR (and BT.2020) sources become SDR BT.709 (plan §2.1); SDR sources: nothing is added and nothing is probed.
