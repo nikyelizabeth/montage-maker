@@ -2,56 +2,52 @@
 
 Agent: claude-opus
 Result: done
-Verdict: FAIL (0 high, 1 medium, 6 low). This is the last review round (review-loop cap), so the leftovers go to queue-hold polish (listed below). There is no fix round.
+Verdict: PASS (0 high, 0 medium, 5 low). This is a re-run after FIX-UX-notification-centre-review-shots (7ac2415e6). The earlier run of this review (54064ffd0, 2026-11-13) found 1 medium. That fix commit resolved it. This is the last review round under the review-loop cap, so the low items go to the queue-hold polish backlog. There is no fix round.
 
 ## Journey status
-Unchanged. No source changed; review only. The fixes in c80fd3105 behave as specified in both sizes.
+No journey changed. This task only reviewed; no source changed. The notification centre and Help panels work together at 1440 and 1366. The status strip stays readable while both are open.
 
-## Evidence (this session)
-- `node_modules/electron/dist/electron.exe` exists (restored by the manager at 17:35).
-- `npm run build`: ok (electron-vite, renderer built in 2.13 s).
-- `planning/hw.ps1 check planning/app/checks/ux-notification-centre.mjs` (desktop mode): **28 PASS / 0 FAIL**, `{"pass":true}`. Key lines:
+## Evidence (this session, develop at 250e92cf5)
+- `npm run build`: ok (main 2.23 s, renderer 3.65 s).
+- `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ux-notification-centre.mjs` (desktop mode) printed **28 PASS / 0 FAIL** and `{"pass":true}`. Key lines:
   - `PASS 1440: panel starts below the top bar {"panelTop":85,"barBottom":83,"bellClickable":true,"helpClickable":true}`
-  - `PASS 1440: no "Change folder" / "Details" labels {... "labels":["Open folder","Play","Retry","Open Jobs","Open Jobs","Restart now","Tonight","View"]}`
-  - `PASS 1440: Mark all read stays enabled with DND on (unread items) {"text":"Do not disturb · on","markAllDisabled":false}`
+  - `PASS 1440: Help sits left of Notifications, both below the bar {"help":{"left":680,"right":1060,"top":85},"notif":{"left":1060,"top":85},"barBottom":83}`
   - `PASS 1366: Help sits left of Notifications, both below the bar {"help":{"left":606,"right":986,"top":85},"notif":{"left":986,"top":85},"barBottom":83}`
+  - `PASS 1366: Mark all read stays enabled with DND on (unread items) {"text":"Do not disturb · on","markAllDisabled":false}`
   - `PASS 1366: bell click closes the centre again {"closed":true}`
-- I took the shots myself in this session. The shots task (FIX-UX-notification-centre-review-shots) is still parked, and the manager note said "Take the shots now". Shots: `planning/app/shots/ux-notification-centre-{all,dnd,help}-mirage-{1440,1366}.png` and `-exports-mirage-1440.png`.
-- I read the board `planning/designs/concept/NotifyHelpV1.png` and the shots help-1440, help-1366, dnd-1440 and all-1366.
+- I read these images: the board `planning/designs/concept/NotifyHelpV1.png` and the new shots `planning/app/shots/ux-notification-centre-help-mirage-1440.png`, `-help-mirage-1366.png`, `-dnd-mirage-1440.png` and `-all-mirage-1366.png`. This session's check run re-shot them.
 
-## Fix items from the first review: all verified
-| Item | Result |
-|---|---|
-| Panel covered the top bar; the bell and Help couldn't be clicked | Fixed. Panel top is 85, bar bottom is 83, and both buttons respond to clicks (1440 and 1366). |
-| Bell didn't close the panel | Fixed (`closed:true`). |
-| "Change folder" / "Details" labels with no backing action | Fixed. Both now read "Open Jobs". |
-| Mark all read looked disabled with DND on | Fixed. It stays enabled while items are unread and is disabled only when everything is read (help shot). |
-| Help and Notifications together | Fixed. Help sits directly to the left of Notifications and both start below the bar. |
+## Earlier medium item: verified fixed
+| Item | Before (54064ffd0) | Now |
+|---|---|---|
+| Help panel bottom with notifications open | The Help panel ran to the window bottom and covered the status strip. "Esc closes" was cut off and the "CPU" label was hidden. | Fixed. Help ends at the same bottom edge as Notifications (above the strip). At 1440 the strip reads in full: "… open as side panels over any studio · Esc closes", "CPU 91%", "Disk 308 GB free", "Ctrl+K Search everything", "? Shortcuts". At 1366 it reads "… Esc closes", "CPU 94%", the disk figure and the shortcuts. |
+
+The first-round fix items are still in place: the panel starts below the bar, the bell and Help respond to clicks, the bell closes the panel, the labels read "Open Jobs", and Mark all read stays enabled while items are unread.
 
 ## Difference table (board vs app, 1440 + 1366)
-| Element | Board | App | Difference | Severity |
-|---|---|---|---|---|
-| Help panel bottom with notifications open | Both panels end above the status strip (y≈862) | The notifications panel ends at `bottom: 26px`, but the Help panel runs to the window bottom and covers the status strip between x 680–1060 (1440) and 606–986 (1366). The hint text is cut off ("Esc c") and the CPU reading shows as "87%"/"93%" with no "CPU" label. | Status info is hidden while both panels are open | **medium** |
-| Panel widths | Help ≈440, Notifications ≈430 | 380 + 380 | Narrower, so card text is tighter; nothing is clipped | low (already deferred) |
-| Filter tabs | Pill segmented group, top right of the header | Full-width underline/filled tab row under the title | Different style; same tabs and order | low (already deferred) |
-| Card left accents | Only Export finished (green) and Export failed (red) have a coloured left bar | Every card has a coloured left bar (amber, pink, purple) | More colour than the board | low |
-| Update accent | Blue dot | Pink dot and bar | Colour differs | low (already deferred) |
-| Panel focus frame | Thin neutral border | A 2 px pink frame around the whole notifications panel when it has focus (dnd-1440, all-1366) | Heavy frame; it is a focus indicator, so keep it visible, but it could be thinner or inset | low |
-| Close (×) buttons on both panels | None | Present | Extra control; useful, keep | low (accepted) |
-
-Matches the board: titles, the four filters, card content and order, the time column, action buttons (with the agreed "Open Jobs" relabel), the primary "Restart now", the footer with Mark all read + Do not disturb · 1 h, the Help panel tabs (For this screen / Guides / Shortcuts), the search field, the "Shortcuts here" grid and the "Works offline" footer. The unread badge on the bell matches (2). At 1366 the notifications list scrolls and nothing is clipped.
-
-Not compared: the screen behind the panels. The board shows a studio and the shot shows Home, which is irrelevant to the panels.
+| Element | Board | App | Severity / status |
+|---|---|---|---|
+| Panel top / Help left of Notifications | Below the top bar, side by side | top 85 > bar 83, side by side | matches |
+| Status strip with both panels open | Fully visible | Fully visible (1440, 1366) | **fixed** (was medium) |
+| Titles, the 4 filters, card text and order, time column, actions, primary "Restart now", footer buttons | as board | as board ("Open Jobs" and "Edit master" are intentional relabels) | matches |
+| Help tabs, search field, "Shortcuts here" grid, "Works offline" footer | as board | as board (the content is Home help because the shot was taken on Home) | matches |
+| 1366 notification list | fits | scrolls, footer visible, nothing clipped | ok (taskbar-safe) |
+| Panel widths | Help ≈440, Notifications ≈430 | 380 + 380 | low (polish) |
+| Filter tabs | Pill group top right of the header | Full-width tab row under the title | low (polish) |
+| Card left accents | Coloured bar only on export finished/failed | Every card has a coloured bar | low (polish) |
+| Update accent | Blue | Pink | low (polish) |
+| Panel focus frame | Thin neutral border | 2 px pink frame on the focused notifications panel (dnd-1440, all-1366) | low (polish; keep a visible focus ring) |
+| Close (×) on both panels, "2 unread" next to title | not shown | shown | accepted (useful extras) |
 
 ## Leftovers for queue-hold polish (no fix round, review-loop cap)
-Polish backlog file: planning/queue-hold/UX-notification-centre1b-POLISH-help-panel-bottom.md.
-1. **medium**: Help, Tutorial and Assistant panels should also use `bottom: 26px` while notifications are open. Cause: the `src/renderer/src/styles.css:8851-8856` rule `[data-notifications-open] .help-panel` (and its siblings) sets `top` and `right` but not `bottom`. Done when the help-1440/1366 shots show the full status strip ("Esc closes", "CPU nn%").
-2. low: panel widths about 430–440 at 1440 (min with 100vw), plus pill tabs in the header.
-3. low: coloured left bar only on export success/failure cards; blue accent for updates.
-4. low: thinner or inset focus frame on the notifications panel.
+Backlog file: `planning/queue-hold/UX-notification-centre1b-POLISH-help-panel-bottom.md` (outside this task's Owns, so I did not edit it).
+- **Manager:** cp1 in that file (the medium Help panel bottom fix) is already done by 7ac2415e6 and verified here. Strike cp1 and keep cp2–cp5 (widths and pill tabs, accents and blue update colour, thinner or inset focus frame, full test plus all-themes check). The file name still says "help-panel-bottom" and could be renamed to `...-POLISH` when it is re-queued.
 
 ## Not done
-- Copying a help screenshot into docs/help/settings/images (FIX-shots cp3) is outside this task's Owns (planning/reports). It stays with the parked FIX-UX-notification-centre-review-shots task. Its cp1 (shots + PASS lines) is now done by this session's run, so that task only needs cp2 (its own table, which this review covers) and cp3.
+- Nothing in scope. The help screenshot copy into docs/help was done by FIX-UX-notification-centre-review-shots (cp3).
+
+## Deviations
+- The worktree had dirty planning files at entry: line-ending churn in many `planning/app/checks/*.mjs`, CODEX-* files and `docs/MAP.md`. I left them uncommitted. The commit holds only this report.
 
 ## Commits
-Report + STATE: see the commit that adds this file.
+Report: see the commit that adds this version of the file.
