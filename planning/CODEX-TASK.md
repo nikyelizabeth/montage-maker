@@ -1,5 +1,6 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: see git log (cp2a part 2b-3b-ii-b: app-key callers -> getDataKeyHandle)
+Last commit: see git log (vault throughput budget moved out of npm test into opt-in `npm run bench:vault`)
+Manager 13:36 urgent item DONE: throughput budget now runs only with MM_VAULT_BENCH=1 (npm run bench:vault: single 248 MB/s, pipelined x8 512 MB/s, JS 714 MB/s, budget passes); npm test keeps a pipelined openChunks correctness test; full npm test 5022 tests/5014 pass/0 fail/8 skipped; typecheck clean.
 Done: checkpoint 1; cp2a part 1 (src/main/vault/cryptoBackend.ts, Keyring.handleFor, revoke on lock, test/cryptoBackend.test.ts); cp2a part 2a (chunked.ts encryptChunked/decryptChunked/encryptFile/reencryptFile/ChunkedWriter/EncryptedReader/decryptFile take a handle or raw key; keyFor callbacks may return a handle; interop test); cp2a part 2b-1 (all src/main/library/* keyFor sites -> handleFor; journal, copy, store, sealedOutput types take DomainKey; CryptoBackend.derive for the vector sub-key; typecheck clean; library/vectors/protect/streams tests 60/60)
 Also done: cp2a part 2b-2 (proxies, jobs, projects+projectFile, audioPeaks, audioSources, embedder, index.ts -> handleFor; 64 tests pass).
 Also done: cp2a part 2b-3a (protectedAudioKey returns a handle; audioProtectionCopy, recordingProtectionCopy, derivedAudio.encryptedDest, audioRender.encryptedSink take DomainKey; CryptoBackend.sealDirect/openDirect; crypto.ts encryptBuffer/decryptBuffer accept a handle (BufferKey); typecheck clean; 34 audio-protection tests + cryptoBackend 6/6 pass).
@@ -8,14 +9,15 @@ Also done: cp2a part 2b-3b-ii-b (storage, projectPreviews, workspaceWindows (epo
 Also done: cp2a part 2b-3b-ii-a (projectCoverKey returns a KeyHandle; security.getDataKeyHandle() adopts the data key under the app domain, revoked in forgetKey; audioIpc recording protection uses it; full npm test 4972 pass/0 fail/7 skipped).
 Also done: cp2a lint-ban (test/rawKeyBan.test.ts: raw .keyFor()/getDataKey only in keyring.ts, security.ts, index.ts setAppKeySource; full npm test 4988 tests/4981 pass/0 fail/7 skipped; typecheck clean). cp2a complete.
 Also done: cp2b (native/vault/ standalone CMake project, `npm run build:vault`; mm-vault.exe: per-launch random pipe, user-SID-only DACL, FIRST_PIPE_INSTANCE, client PID == parent check, mutual HMAC proof of a stdin secret before any op, locked key slab, HKDF+AES-GCM seal/open, revoke, exits and wipes when the client or parent goes; src/main/vaultClient.ts sync client with pipelined sealChunks/openChunks; test/vaultClient.test.ts 5/5: cross-backend KAT vs JS, tamper/revoke, unauthenticated refusal, no orphan, throughput single 290 MB/s, pipelined x8 577 MB/s vs JS 820; full npm test 4994 tests/4987 pass/0 fail/7 skipped; typecheck clean; docs:map regenerated).
-Next action: cp3: VaultCryptoBackend implements CryptoBackend over vaultClient (sync API, pipelined reads in chunked.ts), JS fallback only via the explicit logged unlock-prompt choice (approval condition 3), KAT corpus of existing MMENC2 files, move wrap/unwrap/KDF (Argon2/scrypt licences in docs/DEPENDENCIES.md); cp4 process DACL after. Manager: delete test/vaultPing.scratch.test.ts (placeholder left because agents cannot delete).
-Failing: none
+Also done: cp3-a (native ops DERIVE/SEAL_DIRECT/OPEN_DIRECT/DUP in mm-vault; vaultClient derive/sealDirect/openDirect/dup; src/main/vault/vaultBackend.ts VaultCryptoBackend implements the full CryptoBackend incl. leases, same epoch/revoke semantics, adopt idempotent per buffer; test/vaultBackend.test.ts 2/2 byte parity vs JsCryptoBackend; typecheck clean; full npm test: only vaultClient throughput budget failed under 8-way load (283 vs 300 MB/s), passes solo on a quiet PC at 506 MB/s, logged in docs/FLAKY.md).
+Next action: cp3-b: select the backend at runtime (launch VaultClient at unlock, swap cryptoBackend via a setter, JS fallback only through the explicit logged unlock-prompt choice, approval condition 3), pipelined sealChunks/openChunks in chunked.ts, KAT corpus of existing MMENC2 files, move wrap/unwrap/KDF (Argon2/scrypt licences in docs/DEPENDENCIES.md); cp4 process DACL after. Manager: delete test/vaultPing.scratch.test.ts (placeholder left because agents cannot delete).
+Failing: test/vaultClient.test.ts throughput budget under full-suite load only (perf, flaky entry added); solo pass
 Files in progress (uncommitted): none
 
 # Task
 Status: ready
 Model: opus
-Id: SEC-key-vault-process-cp2e
+Id: SEC-key-vault-process-cp2f
 Release: 1.6.12 (manager 2026-11-14: moved from 1.6.11; design approved in planning/approvals/SEC-key-vault-process-cp1-APPROVED.md)
 Lane: A
 Overlap-ok: yes
@@ -54,3 +56,9 @@ Your 2b-3b-i commit broke test/recordingLock.test.ts (fix queued as 3600zz2a2). 
 
 
 
+
+
+
+
+## Manager 2026-11-14 13:36
+URGENT: test/vaultClient.test.ts "vault chunk-open throughput ... budget 300 MB/s" is a benchmark inside npm test; under normal load it measured 172-249 MB/s and now blocks every lane-B merge (logs/lanea-validated-merge-20261114-132335.log). Fix in your NEXT commit: move the throughput check out of npm test into an opt-in benchmark (e.g. npm run bench:vault, gated by MM_VAULT_BENCH=1), keep a correctness test in npm test, and record the real throughput in the report. The 300 MB/s gate is evaluated by the benchmark (design: below it, move the data path to shared memory). Run the full npm test before committing.

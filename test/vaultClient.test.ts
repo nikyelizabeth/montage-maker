@@ -111,7 +111,26 @@ test('vault exits when the client closes (no orphaned key holder)', opts, async 
   assert.throws(() => process.kill(pid, 0))
 })
 
-test('vault chunk-open throughput (64 KiB chunks) vs JS backend, budget 300 MB/s', opts, async () => {
+test('vault pipelined openChunks round-trips correctly (correctness only, no timing)', opts, async () => {
+  const v = await VaultClient.launch(EXE)
+  try {
+    const dom = randomBytes(16)
+    const h = v.importKey(randomBytes(32))
+    const hdr = makeHeader(dom)
+    const plain = randomBytes(65536)
+    const n = nonceOf(hdr.prefix, 0, false)
+    const sealed = v.sealChunk(h, hdr.fileId, hdr.raw, n, plain)
+    const out = v.openChunks(h, hdr.fileId, hdr.raw, Array.from({ length: 4 }, () => ({ nonce: n, sealed })))
+    assert.equal(out.length, 4)
+    for (const o of out) assert.ok(Buffer.from(o as Uint8Array).equals(plain))
+  } finally {
+    v.close()
+  }
+})
+
+// Opt-in benchmark: `npm run bench:vault` (MM_VAULT_BENCH=1). Not part of npm test because timing is load-sensitive.
+const benchOpts = { skip: have ? (process.env.MM_VAULT_BENCH === '1' ? false : 'set MM_VAULT_BENCH=1 (npm run bench:vault)') : opts.skip }
+test('vault chunk-open throughput (64 KiB chunks) vs JS backend, budget 300 MB/s', benchOpts, async () => {
   const v = await VaultClient.launch(EXE)
   try {
     const dom = randomBytes(16)
