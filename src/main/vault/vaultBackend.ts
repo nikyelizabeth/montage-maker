@@ -1,4 +1,5 @@
 import { RevokedError, type CryptoBackend, type KeyHandle } from './cryptoBackend'
+import type { KdfParams } from '../../shared/library'
 import { VAULT_STATUS, VaultError, type VaultClient } from '../vaultClient'
 
 interface Slot {
@@ -119,6 +120,39 @@ export class VaultCryptoBackend implements CryptoBackend {
 
   leaseCopy(domainId: string, key: Buffer): KeyHandle {
     return this.registerLease(domainId, this.client.importKey(key))
+  }
+
+  /** KDF in the vault; returns the KEK's vault handle (caller revokes it). The secret copy is wiped here. */
+  private kek(secret: Uint8Array, kdf: KdfParams, salt: Buffer): bigint {
+    const pw = Buffer.from(secret)
+    try {
+      return 'alg' in kdf ? this.client.argon2id(pw, salt, kdf.m, kdf.t, kdf.p) : this.client.scrypt(pw, salt, kdf.N, kdf.r, kdf.p)
+    } finally {
+      pw.fill(0)
+    }
+  }
+
+  async unwrapLease(domainId: string, secret: Uint8Array, kdf: KdfParams, salt: Buffer, iv: Buffer, aad: Buffer, sealed: Buffer): Promise<KeyHandle | null> {
+    const kek = this.kek(secret, kdf, salt)
+    try {
+      return this.registerLease(domainId, this.client.unwrapKey(kek, iv, aad, sealed))
+    } catch (e) {
+      // A wrong secret/AAD or a malformed record is "not unlocked"; a dead vault must still surface.
+      if (e instanceof VaultError && (e.status === VAULT_STATUS.authFail || e.status === VAULT_STATUS.badRequest)) return null
+      throw e
+    } finally {
+      this.client.revoke(kek)
+    }
+  }
+
+  async wrapWith(secret: Uint8Array, kdf: KdfParams, salt: Buffer, iv: Buffer, aad: Buffer, handle: KeyHandle): Promise<Buffer> {
+    const vh = this.vh(handle)
+    const kek = this.kek(secret, kdf, salt)
+    try {
+      return this.map(() => this.client.wrapKey(kek, iv, aad, vh))
+    } finally {
+      this.client.revoke(kek)
+    }
   }
 
   private registerLease(domainId: string, vh: bigint): KeyHandle {

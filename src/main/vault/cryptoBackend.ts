@@ -1,4 +1,6 @@
-import { createCipheriv, createDecipheriv, hkdfSync } from 'node:crypto'
+import { createCipheriv, createDecipheriv, hkdfSync, scrypt as scryptCb } from 'node:crypto'
+import type { KdfParams, ScryptParams } from '../../shared/library'
+import { deriveArgon2 } from '../kdf'
 
 /**
  * CryptoBackend: the one interface through which main-process code uses a held domain key without
@@ -73,11 +75,35 @@ export interface CryptoBackend {
   leaseCopy(domainId: string, key: Buffer): KeyHandle
   /** Wipes the leased key (idempotent). */
   release(lease: KeyHandle): void
+  /**
+   * Password unlock in one step: derives the key-encryption key from `secret` (already NFKC-normalised bytes; the
+   * caller wipes them) with `kdf`, opens the wrapped 32-byte domain key (AES-256-GCM, 12-byte `iv`, `aad`, `sealed` =
+   * ciphertext | 16-byte tag) and returns it as a lease-kind handle (epoch 0, not bound to the domain id; `release` it).
+   * Null when the secret or AAD is wrong. Rejects (never null) for unsupported KDF costs or a dead backend.
+   * Vault backend: neither the KEK nor the key ever exist in this process; it blocks the main thread while the KDF runs.
+   */
+  unwrapLease(domainId: string, secret: Uint8Array, kdf: KdfParams, salt: Buffer, iv: Buffer, aad: Buffer, sealed: Buffer): Promise<KeyHandle | null>
+  /** Seals the key behind `handle` under a KEK derived from `secret`/`kdf`/`salt`; returns ciphertext | 16-byte tag. */
+  wrapWith(secret: Uint8Array, kdf: KdfParams, salt: Buffer, iv: Buffer, aad: Buffer, handle: KeyHandle): Promise<Buffer>
   /** Number of live handles (domain keys and leases); a backend may only be swapped out at zero. */
   liveCount(): number
 }
 
 const TAG = 16
+
+/** Bounds for an scrypt cost read from a file (mirrors keyring.isAcceptedKdf; the vault enforces its own too). */
+function checkScrypt(p: ScryptParams): void {
+  const N = p.N
+  if (p.r !== 8 || p.p !== 1 || !Number.isInteger(N) || N < 2 ** 10 || N > 2 ** 21 || (N & (N - 1)) !== 0) throw new Error('Unsupported password cost in this file.')
+}
+
+async function jsKek(secret: Uint8Array, kdf: KdfParams, salt: Buffer): Promise<Buffer> {
+  if ('alg' in kdf) return deriveArgon2(secret, salt, kdf)
+  checkScrypt(kdf)
+  return new Promise((resolve, reject) =>
+    scryptCb(secret, salt, 32, { N: kdf.N, r: kdf.r, p: kdf.p, maxmem: 256 * kdf.N * kdf.r + 1024 * 1024 }, (e, k) => (e ? reject(e) : resolve(k)))
+  )
+}
 
 interface Slot {
   domainId: string
@@ -206,6 +232,35 @@ export class JsCryptoBackend implements CryptoBackend {
     this.slots.delete(lease.h)
   }
 
+  async unwrapLease(domainId: string, secret: Uint8Array, kdf: KdfParams, salt: Buffer, iv: Buffer, aad: Buffer, sealed: Buffer): Promise<KeyHandle | null> {
+    const kek = await jsKek(secret, kdf, salt)
+    try {
+      if (sealed.length !== 32 + TAG) return null
+      const d = createDecipheriv('aes-256-gcm', kek, iv)
+      d.setAAD(aad)
+      d.setAuthTag(sealed.subarray(32))
+      const key = Buffer.concat([d.update(sealed.subarray(0, 32)), d.final()])
+      const lease = this.leaseCopy(domainId, key)
+      key.fill(0)
+      return lease
+    } catch {
+      return null
+    } finally {
+      kek.fill(0)
+    }
+  }
+
+  async wrapWith(secret: Uint8Array, kdf: KdfParams, salt: Buffer, iv: Buffer, aad: Buffer, handle: KeyHandle): Promise<Buffer> {
+    const kek = await jsKek(secret, kdf, salt)
+    try {
+      const c = createCipheriv('aes-256-gcm', kek, iv)
+      c.setAAD(aad)
+      return Buffer.concat([c.update(this.slotKey(handle)), c.final(), c.getAuthTag()])
+    } finally {
+      kek.fill(0)
+    }
+  }
+
   sealDirect(handle: KeyHandle, iv: Buffer, plain: Buffer): Buffer {
     const c = createCipheriv('aes-256-gcm', this.slotKey(handle), iv)
     return Buffer.concat([c.update(plain), c.final(), c.getAuthTag()])
@@ -255,6 +310,8 @@ class SwitchableCryptoBackend implements CryptoBackend {
   lease(h: KeyHandle): KeyHandle { return this.cur.lease(h) }
   leaseCopy(d: string, k: Buffer): KeyHandle { return this.cur.leaseCopy(d, k) }
   release(l: KeyHandle): void { this.cur.release(l) }
+  unwrapLease(d: string, s: Uint8Array, k: KdfParams, sa: Buffer, iv: Buffer, aad: Buffer, sealed: Buffer): Promise<KeyHandle | null> { return this.cur.unwrapLease(d, s, k, sa, iv, aad, sealed) }
+  wrapWith(s: Uint8Array, k: KdfParams, sa: Buffer, iv: Buffer, aad: Buffer, h: KeyHandle): Promise<Buffer> { return this.cur.wrapWith(s, k, sa, iv, aad, h) }
   liveCount(): number { return this.cur.liveCount() }
 }
 
