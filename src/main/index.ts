@@ -232,6 +232,7 @@ import { deleteJobOutputs, outputDeletionPlan } from './jobCleanup'
 import { probeSplitSource, sourceProblem } from './split'
 import { cleanSplitSettings, type SplitSettings } from '../shared/split'
 import { APP_DOMAIN, keyring } from './keyring'
+import { startVaultIfEnabled, vaultExePath } from './vault/startVault'
 import { bindSuspendWipe } from './suspendWipe'
 import { diskEncryptionStatus, DISK_ENCRYPTION_SETTINGS_URI } from './diskEncryptionStatus'
 import { createRecentsCleaner } from './winTraces'
@@ -3607,6 +3608,30 @@ app.whenReady().then(async () => {
   if (dataMigration.status === 'failed') dialog.showErrorBox('Montage Maker could not update its data', dataMigration.message)
   setJobGate(() => acquireHeavyToken(scope))
   setInterval(() => void syncQuitInstall(), 5000).unref()
+  // Key vault (dark until MM_KEY_VAULT=1): must run before any key handle exists. Declined fallback = no start.
+  try {
+    await startVaultIfEnabled({
+      env: process.env,
+      exePath: vaultExePath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath() }),
+      confirmJsFallback: async (reason) => {
+        const r = await dialog.showMessageBox({
+          type: 'warning',
+          buttons: ['Quit', 'Continue without the key vault'],
+          defaultId: 0,
+          cancelId: 0,
+          title: 'Montage Maker',
+          message: 'The key vault could not start.',
+          detail: `${reason}\n\nContinuing keeps encryption keys inside the app process instead of the isolated vault process.`
+        })
+        return r.response === 1
+      },
+      log: (line) => console.warn(line)
+    })
+  } catch (e) {
+    dialog.showErrorBox('Montage Maker', e instanceof Error ? e.message : String(e))
+    app.exit(1)
+    return
+  }
   keyring.setAppKeySource(getDataKey)
   configureLibrary(() => settings?.libraryDir)
   configureCombine({
