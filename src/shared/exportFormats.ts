@@ -81,10 +81,13 @@ export interface ExportCodecCapabilities {
   hevcEncode: boolean
   /** JPEG 2000 master export (private only; unset = same as `hevcEncode`). */
   jpeg2000Encode?: boolean
+  /** Edit master (MOV, prores_ks) export: not in the public-safe FFmpeg (legal review item); unset = same as `hevcEncode`. */
+  proresEncode?: boolean
 }
 
 export const HEVC_ENCODE_FALLBACK_NOTICE = "H.265 export isn't available; using H.264."
 export const J2K_ENCODE_FALLBACK_NOTICE = "JPEG 2000 masters aren't available in this build; using MP4 H.264."
+export const PRORES_ENCODE_FALLBACK_NOTICE = "Edit masters (MOV) aren't available in this build; using MP4 H.264."
 
 const HEVC_TO_H264: Record<'mp4-hevc' | 'mkv-hevc', ExportFormatId> = {
   'mp4-hevc': 'mp4-h264',
@@ -97,7 +100,7 @@ let exportCodecsOverride: ExportCodecCapabilities | null = null
 export { resolveBuildProfile }
 
 export function exportCodecsForProfile(profile: BuildProfileId): ExportCodecCapabilities {
-  return { hevcEncode: profile !== 'public-safe', jpeg2000Encode: profile !== 'public-safe' }
+  return { hevcEncode: profile !== 'public-safe', jpeg2000Encode: profile !== 'public-safe', proresEncode: profile !== 'public-safe' }
 }
 
 /** Active export-codec capabilities for this process (override, else env profile, else private/ON). */
@@ -112,7 +115,7 @@ export function setExportCodecs(caps: ExportCodecCapabilities | null): void {
 
 /** Formats shown in user-facing encode/export pickers for the active profile. Catalog stays complete. */
 export function offeredExportFormats(caps: ExportCodecCapabilities = exportCodecs()): ExportFormat[] {
-  return EXPORT_FORMATS.filter((f) => !isAdvancedOnlyFormat(f.id) && (caps.hevcEncode || f.video !== 'hevc'))
+  return EXPORT_FORMATS.filter((f) => !isAdvancedOnlyFormat(f.id) && (caps.hevcEncode || f.video !== 'hevc') && (proresEncodeOn(caps) || f.video !== 'prores'))
 }
 
 /**
@@ -124,6 +127,7 @@ export function advancedExportFormats(caps: ExportCodecCapabilities = exportCode
 }
 /** JPEG 2000 encode follows the profile like HEVC does unless a caller sets it on its own. */
 const j2kEncodeOn = (caps: ExportCodecCapabilities): boolean => caps.jpeg2000Encode ?? caps.hevcEncode
+const proresEncodeOn = (caps: ExportCodecCapabilities): boolean => caps.proresEncode ?? caps.hevcEncode
 
 /**
  * Resolve a saved or requested format id. When HEVC encode is off, map to the matching H.264 sibling
@@ -139,6 +143,8 @@ export function resolveExportFormatId(
   }
   // A JPEG 2000 master saved in a private build never becomes an encode in a build without it.
   if (raw.video === 'jpeg2000' && !j2kEncodeOn(caps)) return { id: DEFAULT_FORMAT, remappedFromHevc: false, notice: J2K_ENCODE_FALLBACK_NOTICE }
+  // Same for an Edit master: public-safe FFmpeg has no prores_ks, so the choice falls back instead of failing at encode.
+  if (raw.video === 'prores' && !proresEncodeOn(caps)) return { id: DEFAULT_FORMAT, remappedFromHevc: false, notice: PRORES_ENCODE_FALLBACK_NOTICE }
   return { id: raw.id, remappedFromHevc: false, notice: null }
 }
 

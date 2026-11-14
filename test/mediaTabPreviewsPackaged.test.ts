@@ -31,7 +31,8 @@ before(() => {
   mediaDir = path.join(stub, 'media')
   mkdirSync(mediaDir, { recursive: true })
   video = path.join(mediaDir, 'clip.mp4')
-  image = path.join(mediaDir, 'photo.jpg')
+  // PNG + VP9: encoders every profile has (a public-safe dist/ FFmpeg has no mpeg4/mjpeg/x264 for the defaults).
+  image = path.join(mediaDir, 'photo.png')
   audio = path.join(mediaDir, 'tone.wav')
   const bin = existsSync(packagedFf) ? packagedFf : resolveTool('ffmpeg')
   const mk = (args: string[], out: string): void => {
@@ -39,7 +40,7 @@ before(() => {
     assert.equal(r.status, 0, r.stderr?.slice(-400) || `failed ${out}`)
     assert.ok(existsSync(out), out)
   }
-  mk(['-f', 'lavfi', '-i', 'testsrc=s=320x240:d=2', '-frames:v', '50', '-pix_fmt', 'yuv420p'], video)
+  mk(['-f', 'lavfi', '-i', 'testsrc=s=320x240:d=2', '-frames:v', '50', '-pix_fmt', 'yuv420p', '-c:v', 'libvpx-vp9', '-deadline', 'realtime'], video)
   mk(['-f', 'lavfi', '-i', 'color=c=green:s=160x120', '-frames:v', '1', '-update', '1'], image)
   mk(['-f', 'lavfi', '-i', 'sine=f=440:d=1', '-c:a', 'pcm_s16le'], audio)
 })

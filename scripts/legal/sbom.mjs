@@ -173,6 +173,23 @@ function staticComponents({ ffmpeg, ffprobe, electron, sharpVer, juceVer }) {
     notes: (electron.notes ?? []).join(' ')
   })
 
+  // `--ffmpeg-dir vendor/ffmpeg-public-safe`: inventory the self-built public-safe (LGPL) binaries that release builds ship.
+  if (ffmpeg.publicSafe) {
+    for (const [tool, probe] of [['ffmpeg', ffmpeg], ['ffprobe', ffprobe]]) {
+      components.push({
+        id: `binary:${tool}`,
+        name: `${tool}.exe (self-built, public-safe LGPL profile)`,
+        version: probe.versionLines?.[0] ?? 'unknown',
+        category: 'bundled-binary',
+        licence: 'LGPL-3.0-or-later (--enable-version3; no --enable-gpl, --enable-nonfree, x264, x265 or LAME)',
+        flags: [FLAG.copyleft, FLAG.patent],
+        source: probe.path,
+        sha256: probe.sha256 ?? null,
+        buildconf: probe.buildconf ?? null,
+        notes: 'Separate process spawned by main, replaceable by the user. Built from pinned source (scripts/ffmpeg/versions.json + profiles.json); LGPL/GPL texts and NOTICE-FFmpeg.txt ship next to it; corresponding source archive attached to each release. H.264/AAC encode via Windows Media Foundation (h264_mf/aac_mf). See docs/CODEC-LICENSING.md.'
+      })
+    }
+  } else {
   components.push({
     id: 'binary:ffmpeg',
     name: 'ffmpeg.exe (ffmpeg-static / gyan essentials)',
@@ -198,6 +215,7 @@ function staticComponents({ ffmpeg, ffprobe, electron, sharpVer, juceVer }) {
     buildconf: ffprobe.buildconf ?? null,
     notes: 'Different older build (4.0.2) from ffmpeg 6.1.1. Exact builder/dependency/source provenance NOT established — remediation before claiming GPL compliance.'
   })
+  }
 
   components.push({
     id: 'native:juce',
@@ -683,8 +701,12 @@ function toMarkdown(doc) {
   lines.push('## Regeneration')
   lines.push('')
   lines.push('```')
-  lines.push('node scripts/legal/sbom.mjs')
+  lines.push(doc.probes.ffmpeg.publicSafe ? 'npm run sbom:legal -- --ffmpeg-dir vendor/ffmpeg-public-safe' : 'npm run sbom:legal')
   lines.push('```')
+  if (doc.probes.ffmpeg.publicSafe) {
+    lines.push('')
+    lines.push('This inventory probes the public-safe (LGPL) FFmpeg that release builds ship. The codec matrix above still lists the private-build implementations (libx264, libx265, libmp3lame); those encoders are not inside the public-safe binary (see the `buildconf` above and docs/CODEC-LICENSING.md "Public-safe release profile").')
+  }
   lines.push('')
   return lines.join('\n')
 }
@@ -707,7 +729,15 @@ function main() {
     /* optional */
   }
 
-  const ffmpeg = probeFfmpeg(ffmpegPath, 'ffmpeg')
+  const dirAt = process.argv.indexOf('--ffmpeg-dir')
+  const ffmpegDir = dirAt >= 0 ? join(root, process.argv[dirAt + 1] ?? '') : null
+  if (ffmpegDir) {
+    const exe = (t) => join(ffmpegDir, process.platform === 'win32' ? `${t}.exe` : t)
+    if (!existsSync(exe('ffmpeg')) || !existsSync(exe('ffprobe'))) throw new Error(`--ffmpeg-dir: no ffmpeg/ffprobe in ${ffmpegDir}`)
+    ffmpegPath = exe('ffmpeg')
+    ffprobePath = exe('ffprobe')
+  }
+  const ffmpeg = { ...probeFfmpeg(ffmpegPath, 'ffmpeg'), publicSafe: !!ffmpegDir }
   const ffprobe = probeFfmpeg(ffprobePath, 'ffprobe')
   const electron = electronFfmpeg()
   const sharpVer = sharpVersions()

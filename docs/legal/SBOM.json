@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-09T23:24:47.082Z",
-  "appVersion": "1.6.8",
+  "generatedAt": "2026-11-14T11:35:16.263Z",
+  "appVersion": "1.6.10",
   "disclaimer": "Engineering inventory only — not legal advice.",
   "categoriesSeparate": [
     "copyright-oss",
@@ -8,16 +8,16 @@
     "trademarks-compatibility"
   ],
   "counts": {
-    "totalComponents": 101,
+    "totalComponents": 102,
     "npmProduction": 75,
-    "nonNpm": 26,
-    "flag:attribution-only": 70,
-    "flag:codec-patent-pool": 13,
+    "nonNpm": 27,
+    "flag:attribution-only": 71,
+    "flag:codec-patent-pool": 14,
     "flag:copyleft": 25,
-    "flag:unknown/unverified": 5,
-    "flag:revenue-tiered": 2,
-    "flag:proprietary": 5,
-    "flag:trademark-guidelines": 2
+    "flag:unknown/unverified": 4,
+    "flag:revenue-tiered": 3,
+    "flag:proprietary": 6,
+    "flag:trademark-guidelines": 3
   },
   "directDependencies": [
     {
@@ -85,8 +85,8 @@
     },
     {
       "name": "hash-wasm",
-      "range": "4.12.0",
-      "version": "4.12.0",
+      "range": "4.13.0",
+      "version": "4.13.0",
       "licence": "MIT",
       "flags": [
         "attribution-only"
@@ -103,8 +103,8 @@
     },
     {
       "name": "immer",
-      "range": "^11.2.9",
-      "version": "11.2.9",
+      "range": "^11.2.10",
+      "version": "11.2.10",
       "licence": "MIT",
       "flags": [
         "attribution-only"
@@ -124,7 +124,7 @@
     {
       "id": "runtime:electron",
       "name": "Electron (+ Chromium + Node)",
-      "version": "45.2.3",
+      "version": "45.3.2",
       "category": "runtime-shell",
       "licence": "MIT (Electron); Chromium/Node carry own OSS licences in LICENSES.chromium.html",
       "flags": [
@@ -137,7 +137,7 @@
     {
       "id": "runtime:electron-ffmpeg-dll",
       "name": "Electron/Chromium ffmpeg.dll",
-      "version": "45.2.3",
+      "version": "45.3.2",
       "category": "runtime-media",
       "licence": "FFmpeg stack inside Electron build (verify per Electron release notes); Electron MIT wraps distribution",
       "flags": [
@@ -145,8 +145,8 @@
         "codec-patent-pool",
         "unknown/unverified"
       ],
-      "source": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\node_modules\\electron\\dist\\ffmpeg.dll",
-      "sha256": "fc2e3525f8fbb9c25f67b804b6708119a4918b48f74dd3c0574194b8b560c26b",
+      "source": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\node_modules\\electron\\dist\\ffmpeg.dll",
+      "sha256": "8d53e5f607e362b5420a165424a5b07d70ff8ab3e5af23be0e790158d8c79235",
       "bytes": 3097600,
       "decoderStringHits": {
         "h264": 2,
@@ -166,33 +166,33 @@
     },
     {
       "id": "binary:ffmpeg",
-      "name": "ffmpeg.exe (ffmpeg-static / gyan essentials)",
-      "version": "ffmpeg version 6.1.1-essentials_build-www.gyan.dev Copyright (c) 2000-2023 the FFmpeg developers",
+      "name": "ffmpeg.exe (self-built, public-safe LGPL profile)",
+      "version": "ffmpeg version 6.1.1-montage-mirage Copyright (c) 2000-2023 the FFmpeg developers",
       "category": "bundled-binary",
-      "licence": "GPL-3.0-or-later (observed --enable-gpl --enable-version3)",
+      "licence": "LGPL-3.0-or-later (--enable-version3; no --enable-gpl, --enable-nonfree, x264, x265 or LAME)",
       "flags": [
         "copyleft",
         "codec-patent-pool"
       ],
-      "source": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\node_modules\\ffmpeg-static\\ffmpeg.exe",
-      "sha256": "04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00",
-      "buildconf": "--enable-gpl --enable-version3 --enable-static --pkg-config=pkgconf --disable-w32threads --disable-autodetect --enable-fontconfig --enable-iconv --enable-gnutls --enable-libxml2 --enable-gmp --enable-bzlib --enable-lzma --enable-zlib --enable-libsrt --enable-libssh --enable-libzmq --enable-avisynth --enable-sdl2 --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxvid --enable-libaom --enable-libopenjpeg --enable-libvpx --enable-mediafoundation --enable-libass --enable-libfreetype --enable-libfribidi --enable-libharfbuzz --enable-libvidstab --enable-libvmaf --enable-libzimg --enable-amf --enable-cuda-llvm --enable-cuvid --enable-ffnvcodec --enable-nvdec --enable-nvenc --enable-dxva2 --enable-d3d11va --enable-libvpl --enable-libgme --enable-libopenmpt --enable-libopencore-amrwb --enable-libmp3lame --enable-libtheora --enable-libvo-amrwbenc --enable-libgsm --enable-libopencore-amrnb --enable-libopus --enable-libspeex --enable-libvorbis --enable-librubberband",
-      "notes": "Separate process spawned by main. Provenance: www.gyan.dev essentials_build; corresponding source/build scripts/patches for exact static binary still need verified archive/offer (owner option A after 3495f2: build ourselves). See docs/CODEC-LICENSING.md."
+      "source": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\vendor\\ffmpeg-public-safe\\ffmpeg.exe",
+      "sha256": "53524504dd5095f3cb6885ad05a4e9050798582683e09f05056ea204577d7112",
+      "buildconf": "--prefix=/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix --pkg-config-flags=--static --extra-cflags='-I/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix/include -I/mingw64/include -IC:/msys64/mingw64/include/vpl -Wno-incompatible-pointer-types' --extra-ldflags='-L/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix/lib -lvpl -lole32 -lgdi32 -luuid -static-libgcc -static-libstdc++' --extra-libs='-lpthread -lm' --enable-version3 --enable-static --disable-shared --disable-autodetect --disable-doc --disable-ffplay --enable-ffprobe --enable-zlib --enable-libvpx --enable-libaom --enable-libsvtav1 --enable-libopus --enable-libvorbis --enable-libzimg --enable-ffnvcodec --enable-nvenc --enable-nvdec --enable-cuvid --enable-amf --enable-libvpl --enable-dxva2 --enable-d3d11va --enable-mediafoundation --disable-encoders --enable-encoder=h264_mf --enable-encoder=libsvtav1 --enable-encoder=libaom_av1 --enable-encoder=libvpx_vp9 --enable-encoder=libvpx_vp8 --enable-encoder=ffv1 --enable-encoder=png --enable-encoder=rawvideo --enable-encoder=wrapped_avframe --enable-encoder=vnull --enable-encoder=anull --enable-encoder=ass --enable-encoder=aac_mf --enable-encoder=libopus --enable-encoder=libvorbis --enable-encoder=flac --enable-encoder=pcm_s16le --enable-encoder=pcm_s24le --enable-encoder=pcm_s32le --enable-encoder=pcm_f32le --enable-encoder=pcm_s16be --enable-encoder=pcm_s24be --extra-version=montage-mirage",
+      "notes": "Separate process spawned by main, replaceable by the user. Built from pinned source (scripts/ffmpeg/versions.json + profiles.json); LGPL/GPL texts and NOTICE-FFmpeg.txt ship next to it; corresponding source archive attached to each release. H.264/AAC encode via Windows Media Foundation (h264_mf/aac_mf). See docs/CODEC-LICENSING.md."
     },
     {
       "id": "binary:ffprobe",
-      "name": "ffprobe.exe (ffprobe-static)",
-      "version": "ffprobe version 4.0.2 Copyright (c) 2007-2018 the FFmpeg developers",
+      "name": "ffprobe.exe (self-built, public-safe LGPL profile)",
+      "version": "ffprobe version 6.1.1-montage-mirage Copyright (c) 2007-2023 the FFmpeg developers",
       "category": "bundled-binary",
-      "licence": "MIT wrapper; inspected Windows binary GPL-3.0-or-later (--enable-gpl --enable-version3)",
+      "licence": "LGPL-3.0-or-later (--enable-version3; no --enable-gpl, --enable-nonfree, x264, x265 or LAME)",
       "flags": [
         "copyleft",
-        "unknown/unverified"
+        "codec-patent-pool"
       ],
-      "source": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\node_modules\\ffprobe-static\\bin\\win32\\x64\\ffprobe.exe",
-      "sha256": "4303ec85855340689b1f8aa5d9c1dc06ef3e3090682de3034edc3fca2b0798d5",
-      "buildconf": "--enable-gpl --enable-version3 --enable-sdl2 --enable-bzlib --enable-fontconfig --enable-gnutls --enable-iconv --enable-libass --enable-libbluray --enable-libfreetype --enable-libmp3lame --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenjpeg --enable-libopus --enable-libshine --enable-libsnappy --enable-libsoxr --enable-libtheora --enable-libtwolame --enable-libvpx --enable-libwavpack --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxml2 --enable-libzimg --enable-lzma --enable-zlib --enable-gmp --enable-libvidstab --enable-libvorbis --enable-libvo-amrwbenc --enable-libmysofa --enable-libspeex --enable-libxvid --enable-libaom --enable-libmfx --enable-amf --enable-ffnvcodec --enable-cuvid --enable-d3d11va --enable-nvenc --enable-nvdec --enable-dxva2 --enable-avisynth",
-      "notes": "Different older build (4.0.2) from ffmpeg 6.1.1. Exact builder/dependency/source provenance NOT established — remediation before claiming GPL compliance."
+      "source": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\vendor\\ffmpeg-public-safe\\ffprobe.exe",
+      "sha256": "690ded46fe944cfc9a2d805107c816ef1fe5ecd0aaf9483c36c229bf5a6466e7",
+      "buildconf": "--prefix=/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix --pkg-config-flags=--static --extra-cflags='-I/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix/include -I/mingw64/include -IC:/msys64/mingw64/include/vpl -Wno-incompatible-pointer-types' --extra-ldflags='-L/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix/lib -lvpl -lole32 -lgdi32 -luuid -static-libgcc -static-libstdc++' --extra-libs='-lpthread -lm' --enable-version3 --enable-static --disable-shared --disable-autodetect --disable-doc --disable-ffplay --enable-ffprobe --enable-zlib --enable-libvpx --enable-libaom --enable-libsvtav1 --enable-libopus --enable-libvorbis --enable-libzimg --enable-ffnvcodec --enable-nvenc --enable-nvdec --enable-cuvid --enable-amf --enable-libvpl --enable-dxva2 --enable-d3d11va --enable-mediafoundation --disable-encoders --enable-encoder=h264_mf --enable-encoder=libsvtav1 --enable-encoder=libaom_av1 --enable-encoder=libvpx_vp9 --enable-encoder=libvpx_vp8 --enable-encoder=ffv1 --enable-encoder=png --enable-encoder=rawvideo --enable-encoder=wrapped_avframe --enable-encoder=vnull --enable-encoder=anull --enable-encoder=ass --enable-encoder=aac_mf --enable-encoder=libopus --enable-encoder=libvorbis --enable-encoder=flac --enable-encoder=pcm_s16le --enable-encoder=pcm_s24le --enable-encoder=pcm_s32le --enable-encoder=pcm_f32le --enable-encoder=pcm_s16be --enable-encoder=pcm_s24be --extra-version=montage-mirage",
+      "notes": "Separate process spawned by main, replaceable by the user. Built from pinned source (scripts/ffmpeg/versions.json + profiles.json); LGPL/GPL texts and NOTICE-FFmpeg.txt ship next to it; corresponding source archive attached to each release. H.264/AAC encode via Windows Media Foundation (h264_mf/aac_mf). See docs/CODEC-LICENSING.md."
     },
     {
       "id": "native:juce",
@@ -245,6 +245,21 @@
       ],
       "source": "native/audio-service/build/Release/mm-audio-service.exe → resources/audio-service/",
       "notes": "Packaged via electron-builder extraResources. Real-time audio; no FFmpeg link."
+    },
+    {
+      "id": "native:mm-plugin-scanner",
+      "name": "mm-plugin-scanner.exe",
+      "version": "built from native/audio-service (DAW-E2)",
+      "category": "native-binary",
+      "licence": "Proprietary app binary; embeds JUCE under EULA and the VST3 SDK (MIT, vendored by JUCE)",
+      "flags": [
+        "proprietary",
+        "revenue-tiered",
+        "attribution-only",
+        "trademark-guidelines"
+      ],
+      "source": "native/audio-service/build/Release/mm-plugin-scanner.exe → resources/audio-service/",
+      "notes": "Packaged via electron-builder extraResources. Short-lived child of main that reads one VST3 file per run; VST3 SDK copyright/licence text must stay in shipped notices; VST3 trademark usage guidelines apply."
     },
     {
       "id": "image:sharp-libvips",
@@ -1082,15 +1097,15 @@
       "notes": "From package-lock.json production tree; also covered by npm run sbom -- --check"
     },
     {
-      "id": "npm:hash-wasm@4.12.0",
+      "id": "npm:hash-wasm@4.13.0",
       "name": "hash-wasm",
-      "version": "4.12.0",
+      "version": "4.13.0",
       "category": "npm-production",
       "licence": "MIT",
       "flags": [
         "attribution-only"
       ],
-      "source": "https://registry.npmjs.org/hash-wasm/-/hash-wasm-4.12.0.tgz",
+      "source": "https://registry.npmjs.org/hash-wasm/-/hash-wasm-4.13.0.tgz",
       "notes": "From package-lock.json production tree; also covered by npm run sbom -- --check"
     },
     {
@@ -1130,15 +1145,15 @@
       "notes": "From package-lock.json production tree; also covered by npm run sbom -- --check"
     },
     {
-      "id": "npm:immer@11.2.9",
+      "id": "npm:immer@11.2.10",
       "name": "immer",
-      "version": "11.2.9",
+      "version": "11.2.10",
       "category": "npm-production",
       "licence": "MIT",
       "flags": [
         "attribution-only"
       ],
-      "source": "https://registry.npmjs.org/immer/-/immer-11.2.9.tgz",
+      "source": "https://registry.npmjs.org/immer/-/immer-11.2.10.tgz",
       "notes": "From package-lock.json production tree; also covered by npm run sbom -- --check"
     },
     {
@@ -1708,46 +1723,47 @@
   "probes": {
     "ffmpeg": {
       "available": true,
-      "path": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\node_modules\\ffmpeg-static\\ffmpeg.exe",
+      "path": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\vendor\\ffmpeg-public-safe\\ffmpeg.exe",
       "label": "ffmpeg",
-      "sha256": "04e1307997530f9cf2fe35cba2ca7e8875ca91da02f89d6c7243df819c94ad00",
+      "sha256": "53524504dd5095f3cb6885ad05a4e9050798582683e09f05056ea204577d7112",
       "versionLines": [
-        "ffmpeg version 6.1.1-essentials_build-www.gyan.dev Copyright (c) 2000-2023 the FFmpeg developers",
-        "built with gcc 12.2.0 (Rev10, Built by MSYS2 project)",
-        "configuration: --enable-gpl --enable-version3 --enable-static --pkg-config=pkgconf --disable-w32threads --disable-autodetect --enable-fontconfig --enable-iconv --enable-gnutls --enable-libxml2 --enable-gmp --enable-bzlib --enable-lzma --enable-zlib --enable-libsrt --enable-libssh --enable-libzmq --enable-avisynth --enable-sdl2 --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxvid --enable-libaom --enable-libopenjpeg --enable-libvpx --enable-mediafoundation --enable-libass --enable-libfreetype --enable-libfribidi --enable-libharfbuzz --enable-libvidstab --enable-libvmaf --enable-libzimg --enable-amf --enable-cuda-llvm --enable-cuvid --enable-ffnvcodec --enable-nvdec --enable-nvenc --enable-dxva2 --enable-d3d11va --enable-libvpl --enable-libgme --enable-libopenmpt --enable-libopencore-amrwb --enable-libmp3lame --enable-libtheora --enable-libvo-amrwbenc --enable-libgsm --enable-libopencore-amrnb --enable-libopus --enable-libspeex --enable-libvorbis --enable-librubberband",
+        "ffmpeg version 6.1.1-montage-mirage Copyright (c) 2000-2023 the FFmpeg developers",
+        "built with gcc 16.2.0 (Rev6, Built by MSYS2 project)",
+        "configuration: --prefix=/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix --pkg-config-flags=--static --extra-cflags='-I/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix/include -I/mingw64/include -IC:/msys64/mingw64/include/vpl -Wno-incompatible-pointer-types' --extra-ldflags='-L/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix/lib -lvpl -lole32 -lgdi32 -luuid -static-libgcc -static-libstdc++' --extra-libs='-lpthread -lm' --enable-version3 --enable-static --disable-shared --disable-autodetect --disable-doc --disable-ffplay --enable-ffprobe --enable-zlib --enable-libvpx --enable-libaom --enable-libsvtav1 --enable-libopus --enable-libvorbis --enable-libzimg --enable-ffnvcodec --enable-nvenc --enable-nvdec --enable-cuvid --enable-amf --enable-libvpl --enable-dxva2 --enable-d3d11va --enable-mediafoundation --disable-encoders --enable-encoder=h264_mf --enable-encoder=libsvtav1 --enable-encoder=libaom_av1 --enable-encoder=libvpx_vp9 --enable-encoder=libvpx_vp8 --enable-encoder=ffv1 --enable-encoder=png --enable-encoder=rawvideo --enable-encoder=wrapped_avframe --enable-encoder=vnull --enable-encoder=anull --enable-encoder=ass --enable-encoder=aac_mf --enable-encoder=libopus --enable-encoder=libvorbis --enable-encoder=flac --enable-encoder=pcm_s16le --enable-encoder=pcm_s24le --enable-encoder=pcm_s32le --enable-encoder=pcm_f32le --enable-encoder=pcm_s16be --enable-encoder=pcm_s24be --extra-version=montage-mirage",
         "libavutil      58. 29.100 / 58. 29.100",
         "libavcodec     60. 31.102 / 60. 31.102",
         "libavformat    60. 16.100 / 60. 16.100",
         "libavdevice    60.  3.100 / 60.  3.100",
         "libavfilter     9. 12.100 /  9. 12.100"
       ],
-      "buildconf": "--enable-gpl --enable-version3 --enable-static --pkg-config=pkgconf --disable-w32threads --disable-autodetect --enable-fontconfig --enable-iconv --enable-gnutls --enable-libxml2 --enable-gmp --enable-bzlib --enable-lzma --enable-zlib --enable-libsrt --enable-libssh --enable-libzmq --enable-avisynth --enable-sdl2 --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxvid --enable-libaom --enable-libopenjpeg --enable-libvpx --enable-mediafoundation --enable-libass --enable-libfreetype --enable-libfribidi --enable-libharfbuzz --enable-libvidstab --enable-libvmaf --enable-libzimg --enable-amf --enable-cuda-llvm --enable-cuvid --enable-ffnvcodec --enable-nvdec --enable-nvenc --enable-dxva2 --enable-d3d11va --enable-libvpl --enable-libgme --enable-libopenmpt --enable-libopencore-amrwb --enable-libmp3lame --enable-libtheora --enable-libvo-amrwbenc --enable-libgsm --enable-libopencore-amrnb --enable-libopus --enable-libspeex --enable-libvorbis --enable-librubberband",
-      "gpl": true,
-      "version3": true
+      "buildconf": "--prefix=/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix --pkg-config-flags=--static --extra-cflags='-I/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix/include -I/mingw64/include -IC:/msys64/mingw64/include/vpl -Wno-incompatible-pointer-types' --extra-ldflags='-L/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix/lib -lvpl -lole32 -lgdi32 -luuid -static-libgcc -static-libstdc++' --extra-libs='-lpthread -lm' --enable-version3 --enable-static --disable-shared --disable-autodetect --disable-doc --disable-ffplay --enable-ffprobe --enable-zlib --enable-libvpx --enable-libaom --enable-libsvtav1 --enable-libopus --enable-libvorbis --enable-libzimg --enable-ffnvcodec --enable-nvenc --enable-nvdec --enable-cuvid --enable-amf --enable-libvpl --enable-dxva2 --enable-d3d11va --enable-mediafoundation --disable-encoders --enable-encoder=h264_mf --enable-encoder=libsvtav1 --enable-encoder=libaom_av1 --enable-encoder=libvpx_vp9 --enable-encoder=libvpx_vp8 --enable-encoder=ffv1 --enable-encoder=png --enable-encoder=rawvideo --enable-encoder=wrapped_avframe --enable-encoder=vnull --enable-encoder=anull --enable-encoder=ass --enable-encoder=aac_mf --enable-encoder=libopus --enable-encoder=libvorbis --enable-encoder=flac --enable-encoder=pcm_s16le --enable-encoder=pcm_s24le --enable-encoder=pcm_s32le --enable-encoder=pcm_f32le --enable-encoder=pcm_s16be --enable-encoder=pcm_s24be --extra-version=montage-mirage",
+      "gpl": false,
+      "version3": true,
+      "publicSafe": true
     },
     "ffprobe": {
       "available": true,
-      "path": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\node_modules\\ffprobe-static\\bin\\win32\\x64\\ffprobe.exe",
+      "path": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\vendor\\ffmpeg-public-safe\\ffprobe.exe",
       "label": "ffprobe",
-      "sha256": "4303ec85855340689b1f8aa5d9c1dc06ef3e3090682de3034edc3fca2b0798d5",
+      "sha256": "690ded46fe944cfc9a2d805107c816ef1fe5ecd0aaf9483c36c229bf5a6466e7",
       "versionLines": [
-        "ffprobe version 4.0.2 Copyright (c) 2007-2018 the FFmpeg developers",
-        "built with gcc 7.3.1 (GCC) 20180722",
-        "configuration: --enable-gpl --enable-version3 --enable-sdl2 --enable-bzlib --enable-fontconfig --enable-gnutls --enable-iconv --enable-libass --enable-libbluray --enable-libfreetype --enable-libmp3lame --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenjpeg --enable-libopus --enable-libshine --enable-libsnappy --enable-libsoxr --enable-libtheora --enable-libtwolame --enable-libvpx --enable-libwavpack --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxml2 --enable-libzimg --enable-lzma --enable-zlib --enable-gmp --enable-libvidstab --enable-libvorbis --enable-libvo-amrwbenc --enable-libmysofa --enable-libspeex --enable-libxvid --enable-libaom --enable-libmfx --enable-amf --enable-ffnvcodec --enable-cuvid --enable-d3d11va --enable-nvenc --enable-nvdec --enable-dxva2 --enable-avisynth",
-        "libavutil      56. 14.100 / 56. 14.100",
-        "libavcodec     58. 18.100 / 58. 18.100",
-        "libavformat    58. 12.100 / 58. 12.100",
-        "libavdevice    58.  3.100 / 58.  3.100",
-        "libavfilter     7. 16.100 /  7. 16.100"
+        "ffprobe version 6.1.1-montage-mirage Copyright (c) 2007-2023 the FFmpeg developers",
+        "built with gcc 16.2.0 (Rev6, Built by MSYS2 project)",
+        "configuration: --prefix=/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix --pkg-config-flags=--static --extra-cflags='-I/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix/include -I/mingw64/include -IC:/msys64/mingw64/include/vpl -Wno-incompatible-pointer-types' --extra-ldflags='-L/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix/lib -lvpl -lole32 -lgdi32 -luuid -static-libgcc -static-libstdc++' --extra-libs='-lpthread -lm' --enable-version3 --enable-static --disable-shared --disable-autodetect --disable-doc --disable-ffplay --enable-ffprobe --enable-zlib --enable-libvpx --enable-libaom --enable-libsvtav1 --enable-libopus --enable-libvorbis --enable-libzimg --enable-ffnvcodec --enable-nvenc --enable-nvdec --enable-cuvid --enable-amf --enable-libvpl --enable-dxva2 --enable-d3d11va --enable-mediafoundation --disable-encoders --enable-encoder=h264_mf --enable-encoder=libsvtav1 --enable-encoder=libaom_av1 --enable-encoder=libvpx_vp9 --enable-encoder=libvpx_vp8 --enable-encoder=ffv1 --enable-encoder=png --enable-encoder=rawvideo --enable-encoder=wrapped_avframe --enable-encoder=vnull --enable-encoder=anull --enable-encoder=ass --enable-encoder=aac_mf --enable-encoder=libopus --enable-encoder=libvorbis --enable-encoder=flac --enable-encoder=pcm_s16le --enable-encoder=pcm_s24le --enable-encoder=pcm_s32le --enable-encoder=pcm_f32le --enable-encoder=pcm_s16be --enable-encoder=pcm_s24be --extra-version=montage-mirage",
+        "libavutil      58. 29.100 / 58. 29.100",
+        "libavcodec     60. 31.102 / 60. 31.102",
+        "libavformat    60. 16.100 / 60. 16.100",
+        "libavdevice    60.  3.100 / 60.  3.100",
+        "libavfilter     9. 12.100 /  9. 12.100"
       ],
-      "buildconf": "--enable-gpl --enable-version3 --enable-sdl2 --enable-bzlib --enable-fontconfig --enable-gnutls --enable-iconv --enable-libass --enable-libbluray --enable-libfreetype --enable-libmp3lame --enable-libopencore-amrnb --enable-libopencore-amrwb --enable-libopenjpeg --enable-libopus --enable-libshine --enable-libsnappy --enable-libsoxr --enable-libtheora --enable-libtwolame --enable-libvpx --enable-libwavpack --enable-libwebp --enable-libx264 --enable-libx265 --enable-libxml2 --enable-libzimg --enable-lzma --enable-zlib --enable-gmp --enable-libvidstab --enable-libvorbis --enable-libvo-amrwbenc --enable-libmysofa --enable-libspeex --enable-libxvid --enable-libaom --enable-libmfx --enable-amf --enable-ffnvcodec --enable-cuvid --enable-d3d11va --enable-nvenc --enable-nvdec --enable-dxva2 --enable-avisynth",
-      "gpl": true,
+      "buildconf": "--prefix=/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix --pkg-config-flags=--static --extra-cflags='-I/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix/include -I/mingw64/include -IC:/msys64/mingw64/include/vpl -Wno-incompatible-pointer-types' --extra-ldflags='-L/c/Users/nickh/Projects/montage-maker-dev/artifacts/ffmpeg/prefix/lib -lvpl -lole32 -lgdi32 -luuid -static-libgcc -static-libstdc++' --extra-libs='-lpthread -lm' --enable-version3 --enable-static --disable-shared --disable-autodetect --disable-doc --disable-ffplay --enable-ffprobe --enable-zlib --enable-libvpx --enable-libaom --enable-libsvtav1 --enable-libopus --enable-libvorbis --enable-libzimg --enable-ffnvcodec --enable-nvenc --enable-nvdec --enable-cuvid --enable-amf --enable-libvpl --enable-dxva2 --enable-d3d11va --enable-mediafoundation --disable-encoders --enable-encoder=h264_mf --enable-encoder=libsvtav1 --enable-encoder=libaom_av1 --enable-encoder=libvpx_vp9 --enable-encoder=libvpx_vp8 --enable-encoder=ffv1 --enable-encoder=png --enable-encoder=rawvideo --enable-encoder=wrapped_avframe --enable-encoder=vnull --enable-encoder=anull --enable-encoder=ass --enable-encoder=aac_mf --enable-encoder=libopus --enable-encoder=libvorbis --enable-encoder=flac --enable-encoder=pcm_s16le --enable-encoder=pcm_s24le --enable-encoder=pcm_s32le --enable-encoder=pcm_f32le --enable-encoder=pcm_s16be --enable-encoder=pcm_s24be --extra-version=montage-mirage",
+      "gpl": false,
       "version3": true
     },
     "electron": {
-      "electronVersion": "45.2.3",
-      "ffmpegDllPath": "C:\\Users\\nickh\\Projects\\montage-maker-laneb\\node_modules\\electron\\dist\\ffmpeg.dll",
-      "ffmpegDllSha256": "fc2e3525f8fbb9c25f67b804b6708119a4918b48f74dd3c0574194b8b560c26b",
+      "electronVersion": "45.3.2",
+      "ffmpegDllPath": "C:\\Users\\nickh\\Projects\\montage-maker-dev\\node_modules\\electron\\dist\\ffmpeg.dll",
+      "ffmpegDllSha256": "8d53e5f607e362b5420a165424a5b07d70ff8ab3e5af23be0e790158d8c79235",
       "ffmpegDllBytes": 3097600,
       "decoderStringHits": {
         "h264": 2,

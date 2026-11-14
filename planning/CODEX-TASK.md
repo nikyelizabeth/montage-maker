@@ -1,14 +1,14 @@
 ﻿## STATE (updated 2026-11-14 by claude-opus)
-Last commit: (cp1 commit, see git log)
-Done: cp1 (public-safe FFmpeg rebuilt with Media Foundation: audit PASS 22 encoders incl. h264_mf+aac_mf; hashes + buildconf in CODEC-LICENSING.md; audit --details prints them; real H.264+AAC encode via vendor/ffmpeg-public-safe 27/27); cp2 (AAC -> aac_mf in public-safe: audioEncodeArgs/aacArgs/codecInfo, MP3 refused+hidden helpers, registry aac_mf implemented; resolveBuildProfile moved to codecBackends, re-exported by exportFormats); cp3 (proxies VP9-in-mp4, home previews VP9, hardware sample h264_mf, split keep-format helpers publicSafeKeepVideo/Audio, splitVideo HDR tone-map for h264_mf, audioEncode MP3 refused; test/publicSafeMainCallSites.test.ts)
+Last commit: (cp6 final commit, see git log)
+Done: ALL (cp1-cp6); cp6: sbom:legal --ffmpeg-dir, Edit master hidden in public-safe, dist:release + release gate PASS; cp1 (public-safe FFmpeg rebuilt with Media Foundation: audit PASS 22 encoders incl. h264_mf+aac_mf; hashes + buildconf in CODEC-LICENSING.md; audit --details prints them; real H.264+AAC encode via vendor/ffmpeg-public-safe 27/27); cp2 (AAC -> aac_mf in public-safe: audioEncodeArgs/aacArgs/codecInfo, MP3 refused+hidden helpers, registry aac_mf implemented; resolveBuildProfile moved to codecBackends, re-exported by exportFormats); cp3 (proxies VP9-in-mp4, home previews VP9, hardware sample h264_mf, split keep-format helpers publicSafeKeepVideo/Audio, splitVideo HDR tone-map for h264_mf, audioEncode MP3 refused; test/publicSafeMainCallSites.test.ts)
 ; cp5 code (scripts/ffmpeg/notices.mjs stages LGPL/GPL texts + NOTICE next to ffmpeg.exe, build.mjs calls it, release gate requires them, About shows LGPL text via LegalNotices.tsx + noticesFor(profile))
-Next action: cp4 commit (badge + help; shot needs the packaged dist:release app because dev runs use the private vendor/ffmpeg without MF), cp5 About shot taken (planning/app/shots/3600os2b-about-*.png), cp6 sbom:legal --ffmpeg-dir, full checks, dist:release + release gate
-Failing: none
-Files in progress (uncommitted): src/renderer/src/components/OsEncoderBadge.tsx, ExportSetup.tsx, docs/help/video/export-normal-advanced.md, scripts/ffmpeg/build-app-profile.mjs, scripts/legal/sbom.mjs, package.json (build:public-safe, sbom:legal)
+Next action: none (task done); follow-up queue/3600os2c-LEGAL-public-safe-stills-without-mjpeg.md
+Failing: test/mediaTabPreviewsPackaged.test.ts 2/4 while dist/win-unpacked holds the public-safe package (mjpeg stills) -> fixed by 3600os2c
+Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: LEGAL-public-safe-ffmpeg-release-profile-rest
