@@ -12,6 +12,7 @@ import {
   subKey,
   unwrapKey,
   wrapKey,
+  type BufferKey,
   type WrappedKey
 } from './crypto'
 import {
@@ -173,6 +174,8 @@ let dataKey: Buffer | null = null
 let dataHandle: KeyHandle | null = null
 /** True while an unlocked data key exists, in either representation. */
 const keyLive = (): boolean => dataKey !== null || dataHandle !== null
+/** The live data key in whichever form exists (raw Buffer on the JS path, opaque handle under the vault). */
+const liveKey = (): BufferKey | null => dataKey ?? dataHandle
 let locked = false
 let needsNewSecret = false
 /** A decoy session: the real key is never held; windows see a blank, neutral workspace. */
@@ -522,7 +525,7 @@ export function ackCloseProject(): void {
 
 const ESCROW_AAD = Buffer.from('mm:escrow:primary')
 
-function sealEscrow(key: Buffer, w: WrappedKey): string {
+function sealEscrow(key: BufferKey, w: WrappedKey): string {
   const k = subKey(key, 'pin-escrow')
   const iv = randomBytes(12)
   const c = createCipheriv('aes-256-gcm', k, iv)
@@ -532,7 +535,7 @@ function sealEscrow(key: Buffer, w: WrappedKey): string {
   return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64')
 }
 
-function openEscrow(key: Buffer, text: string): WrappedKey | null {
+function openEscrow(key: BufferKey, text: string): WrappedKey | null {
   try {
     const buf = Buffer.from(text, 'base64')
     const k = subKey(key, 'pin-escrow')
@@ -550,15 +553,17 @@ function openEscrow(key: Buffer, text: string): WrappedKey | null {
 /** Stores a primary wrap together with its escrow copy. */
 function installPrimary(w: WrappedKey): void {
   vault.wraps.primary = w
-  if (dataKey) vault.pinEscrow = sealEscrow(dataKey, w)
+  const key = liveKey()
+  if (key) vault.pinEscrow = sealEscrow(key, w)
 }
 
 /** Makes sure the escrow matches the primary wrap (older vaults get one at their first unlock). */
 function ensureEscrow(): boolean {
   const w = vault.wraps.primary
-  if (!w || !dataKey) return !!vault.pinEscrow
-  const cur = vault.pinEscrow ? openEscrow(dataKey, vault.pinEscrow) : null
-  if (!cur || cur.data !== w.data || cur.salt !== w.salt) vault.pinEscrow = sealEscrow(dataKey, w)
+  const key = liveKey()
+  if (!w || !key) return !!vault.pinEscrow
+  const cur = vault.pinEscrow ? openEscrow(key, vault.pinEscrow) : null
+  if (!cur || cur.data !== w.data || cur.salt !== w.salt) vault.pinEscrow = sealEscrow(key, w)
   return true
 }
 
