@@ -1,6 +1,6 @@
 # Built-in effects: editors, presets and A/B
 
-Every built-in effect on a mixer strip (EQ, parametric EQ, high-pass, low-pass, compressor, limiter, gate, delay, reverb, chorus, flanger, saturation, utility) has an editor. It opens under the effect in **Effects on <track>**, the dialog a strip's effect rows open (see [mixer basics](basics.md)). One editor is open at a time.
+Every built-in effect on a mixer strip (EQ, parametric EQ, high-pass, low-pass, compressor, limiter, gate, delay, reverb, convolution reverb, chorus, flanger, saturation, utility) has an editor. It opens under the effect in **Effects on <track>**, the dialog a strip's effect rows open (see [mixer basics](basics.md)). One editor is open at a time.
 
 ![The parametric EQ editor: response curve with six band nodes and the high-/low-pass handles, then one row per band (shape, frequency, gain, Q)](images/fx-editor-eq.png)
 
@@ -46,6 +46,21 @@ The compressor, limiter and gate editors start with a **transfer curve**: input 
 
 ![The reverb editor with a 2 s decay: the decay curve labelled RT60 2.00 s above the Size, Damping, Width, Pre-delay and Decay time knobs](images/fx-editor-reverb.png)
 
+## Convolution reverb
+
+**Convolution reverb** places the track in a recorded-style space: the sound is combined with an *impulse response* (the "echo fingerprint" of a room). Pick it from **+ Insert** like any other effect.
+
+- **Impulse response** picks one of six built-in spaces: **Small room**, **Studio room**, **Concert hall**, **Cathedral**, **Plate** and **Spring**. They are made by Montage Mirage itself, so they sound the same on every computer and need no download. Changing it while playing fades from the old space to the new one (about 50 ms), without a click.
+- **Pre-delay** (0–200 ms) waits before the reverb starts, which keeps a voice clear in front of the room.
+- **Decay trim** (10–100 %) shortens the space: it keeps that share of the impulse response and fades the end out.
+- **Width** (0–200 %) narrows or widens the reverb; 100 % is the space as made.
+- **Low cut** and **High cut** thin out the reverb's lows or darken its highs (Low cut below 20 Hz and High cut below 1000 Hz are off).
+- **Output gain** sets the reverb's level; **Dry/wet** mixes it with the original (new inserts start at 25 % wet).
+- The editor draws the space's **decay**: pre-delay, then the tail falling 60 dB over the space's reverb time, ending where Decay trim cuts it. The label names the space and how long it is.
+- Six factory presets cover the spaces: **Vocal room**, **Drum room**, **Concert hall**, **Vocal plate**, **Cathedral (long)** and **Guitar spring**.
+- Pre-delay, Width, Low cut, High cut, Output gain and Dry/wet can be automated. The space and Decay trim cannot: changing them rebuilds the reverb.
+- The effect delays its track by 128 samples (under 3 ms at 48 kHz); the mixer lines every other track up with it automatically, and exports drop that delay, so the export lines up with your timeline.
+
 ## Utility
 
 **Utility** has Gain, Balance and Width knobs and switches for **Invert left**, **Invert right**, **Mono**, **Swap left / right** and **DC filter**. Its invert switches flip one channel inside the effect; the mixer strip's own **Invert polarity** button is a separate, track-level control.
@@ -89,4 +104,5 @@ You need no plugins. A worked example (checked end to end in the app): a vocal t
 - The limiter holds its ceiling at 100% dry/wet, even against a large overload: with four hot tracks about 11 dB over a -1 dBTP ceiling the exported file measured -1.06 dBTP. Below 100% dry/wet the unlimited dry signal is mixed back in, so peaks can go above the ceiling; keep a master limiter at 100%.
 - The compressor, limiter and gate meters show no live gain reduction yet: the engine measures it but does not send that reading to the screen. The GR meter reads **–** rather than a made-up value.
 - With an editor open at 1366 x 768 the whole dialog scrolls; a fix that keeps the dialog's buttons in view is planned.
+- The convolution reverb uses its built-in spaces only; loading your own impulse-response files is planned.
 - Music Studio is behind the development `musicStudio` flag.

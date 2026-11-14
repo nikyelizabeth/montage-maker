@@ -7,7 +7,7 @@ import { STATE_CHUNK_BYTES, StateAssembler, stateChunks, validatePluginStateEven
 import { crc32, encodeBase64 } from '../src/shared/plugins/pluginState'
 
 test('protocol 15: pluginState* requests need 15 and are strictly validated', () => {
-  assert.equal(PROTOCOL_VERSION, 26) // 26 midiOutputSystem; 25 saturation/utility; 24 tempo map; 23 3589c parametricEq; 22 MX-2b; 21 DAW-G2 multi-output instruments; 20 DAW-E7c setAutomation; 19 DAW-E6b hostGroup; 18 DAW-E6c getPerf; 17 DAW-E6 getPdc; DAW-E5a pluginEditor; pluginState* still need 15
+  assert.equal(PROTOCOL_VERSION, 27) // 27 convolution reverb; 26 midiOutputSystem; 25 saturation/utility; 24 tempo map; 23 3589c parametricEq; 22 MX-2b; 21 DAW-G2 multi-output instruments; 20 DAW-E7c setAutomation; 19 DAW-E6b hostGroup; 18 DAW-E6c getPerf; 17 DAW-E6 getPdc; DAW-E5a pluginEditor; pluginState* still need 15
   for (const t of ['pluginStatePut', 'pluginStateApply', 'pluginStateGet', 'pluginStatePull', 'pluginStateRelease']) assert.equal(requiredVersion(t), 15)
   const base = { id: 1, track: 'a', slot: 0, epoch: 3 }
   assert.equal(validateRequest({ type: 'pluginStateGet', ...base }).ok, true)

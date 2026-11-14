@@ -19,7 +19,7 @@ const no = (m: unknown, re?: RegExp) => {
 const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 48000, format: 'wav', bitDepth: 24, dither: 'tpdf', seed: 12345 }
 
 test('version negotiation: lower of the two, v0 refused', () => {
-  assert.equal(PROTOCOL_VERSION, 26) // 26: midiOutputSystem (MTC send); 25: saturation/utility kinds 10/11; 24: graph tempo map + chorus/flanger; 23: 3589c parametricEq / 32 insert params; 22: MX-2b monitoring; 21: DAW-G2 multi-output instruments; 20: DAW-E7c setAutomation; 19: DAW-E6b hostGroup; 18: DAW-E6c getPerf; 17: DAW-E6 getPdc; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+  assert.equal(PROTOCOL_VERSION, 27) // 27: convolution reverb kind 14; 26: midiOutputSystem (MTC send); 25: saturation/utility kinds 10/11; 24: graph tempo map + chorus/flanger; 23: 3589c parametricEq / 32 insert params; 22: MX-2b monitoring; 21: DAW-G2 multi-output instruments; 20: DAW-E7c setAutomation; 19: DAW-E6b hostGroup; 18: DAW-E6c getPerf; 17: DAW-E6 getPdc; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
   assert.equal(negotiateVersion(1), 1)
   assert.equal(negotiateVersion(2), 2)
   assert.equal(negotiateVersion(3), 3)
@@ -45,7 +45,8 @@ test('version negotiation: lower of the two, v0 refused', () => {
   assert.equal(negotiateVersion(24), 24)
   assert.equal(negotiateVersion(25), 25)
   assert.equal(negotiateVersion(26), 26)
-  assert.equal(negotiateVersion(27), 26)
+  assert.equal(negotiateVersion(27), 27)
+  assert.equal(negotiateVersion(28), 27)
   // 26: midiOutputSystem (MTC send), MTC bytes only
   assert.equal(requiredVersion('midiOutputSystem'), 26)
   const sys = (packets: unknown, cancel: unknown = false) => validateRequest({ type: 'midiOutputSystem', id: 1, deviceId: 'out', cancel, packets }).ok
