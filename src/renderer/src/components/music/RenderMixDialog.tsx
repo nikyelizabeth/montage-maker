@@ -141,7 +141,19 @@ export function RenderMixDialog({
             {/* Music has three short groups (spec §3: Audio, Range, Metadata; After export and Presets have no Music
                 implementation yet), shown together so every mix control stays one view away. */}
             <section aria-label={MUSIC_SECTIONS[0].label}>
-              <h3>{MUSIC_SECTIONS[0].label}</h3>
+              {/* Codex decision (FIX-R12b-dither-src-review): one "?" per scope — header ExportHelp covers
+                  Normal/Advanced; this "?" sits on the Audio heading for mix-specific notes (not a lone row). */}
+              <div className="render-mix-section-head">
+                <h3>{MUSIC_SECTIONS[0].label}</h3>
+                <Popover label="About Mix as audio file" trigger={<span aria-hidden="true">?</span>}>
+                  <div className="render-mix-help" data-testid="render-help">
+                    <p>The mix is made by the audio engine, the same way it plays. FLAC and MP3 are encoded by the bundled FFmpeg. It runs as a job; video exports are not affected.</p>
+                    <p>Protected projects and encrypted profiles save the file encrypted (.mmenc). No unencrypted audio copy is written.</p>
+                    <p>Stems keep each track’s sends and effects. Muted, empty and (when some tracks are soloed) unsoloed tracks are skipped.</p>
+                    <p>Another sample rate or mono is converted after the mix (high-quality resampling), then dither is added last. When reducing to 16-bit, dither is TPDF at ±1 step. MP3 goes up to 48 kHz.</p>
+                  </div>
+                </Popover>
+              </div>
               {(
                 <>
                   <div className="render-mix-row">
@@ -168,7 +180,7 @@ export function RenderMixDialog({
                   )}
                   {stems !== 'mix' && <Checkbox label="Also save the full mix (Master)" checked={withMaster} onChange={(v) => set({ withMaster: v })} testId="render-stems-master" />}
                   {bits === 16 && container !== 'mp3' && (
-                    <Checkbox label="Add dither (TPDF, ±1 step) when reducing to 16-bit" checked={dither} onChange={(v) => set({ dither: v })} testId="render-dither" />
+                    <Checkbox label="Add dither when reducing to 16-bit" checked={dither} onChange={(v) => set({ dither: v })} testId="render-dither" />
                   )}
                   <Select
                     label="Sample rate"
@@ -177,11 +189,14 @@ export function RenderMixDialog({
                     testId="render-sample-rate"
                     options={[
                       { value: 'project', label: music ? `${music.sampleRate / 1000} kHz (project)` : 'Project rate' },
-                      ...EXPORT_SAMPLE_RATES.filter((r) => r !== music?.sampleRate).map((r) => ({
-                        value: String(r),
-                        label: `${r / 1000} kHz`,
-                        disabled: container === 'mp3' && r > MP3_MAX_RATE
-                      }))
+                      ...EXPORT_SAMPLE_RATES.filter((r) => r !== music?.sampleRate).map((r) => {
+                        const mp3Blocked = container === 'mp3' && r > MP3_MAX_RATE
+                        return {
+                          value: String(r),
+                          label: mp3Blocked ? `${r / 1000} kHz (WAV/FLAC only)` : `${r / 1000} kHz`,
+                          disabled: mp3Blocked
+                        }
+                      })
                     ]}
                   />
                   <Select
@@ -194,16 +209,6 @@ export function RenderMixDialog({
                       { value: 'mono', label: 'Mono (left and right averaged)' }
                     ]}
                   />
-                  <div className="render-mix-rate-row">
-                    <Popover label="About Mix as audio file" trigger={<span aria-hidden="true">?</span>}>
-                      <div className="render-mix-help" data-testid="render-help">
-                        <p>The mix is made by the audio engine, the same way it plays. FLAC and MP3 are encoded by the bundled FFmpeg. It runs as a job; video exports are not affected.</p>
-                        <p>Protected projects and encrypted profiles save the file encrypted (.mmenc). No unencrypted audio copy is written.</p>
-                        <p>Stems keep each track’s sends and effects. Muted, empty and (when some tracks are soloed) unsoloed tracks are skipped.</p>
-                        <p>Another sample rate or mono is converted after the mix (high-quality resampling), then dither is added last. MP3 goes up to 48 kHz.</p>
-                      </div>
-                    </Popover>
-                  </div>
                 </>
               )}
             </section>

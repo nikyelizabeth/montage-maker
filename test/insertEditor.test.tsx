@@ -162,9 +162,46 @@ test('FxVisual: transfer curve + empty GR meter, synced time readout, reverb dec
   const cv = newInsert('i1', 'convReverb') // studio room, whole IR
   show(cv)
   assert.equal(q('[data-testid="fx-conv-label"]')[0].textContent, 'Studio room · 1.1 s')
+  assert.equal(q('[data-testid="fx-conv-decay"]')[0].getAttribute('data-ir-kind'), 'builtin')
   cv.params = fullParams('convReverb', cv.params).map((v, i) => (INSERT_PARAMS.convReverb[i].key === 'ir' ? 2 : INSERT_PARAMS.convReverb[i].key === 'trim' ? 50 : INSERT_PARAMS.convReverb[i].key === 'predelay' ? 15 : v))
   show(cv)
   assert.match(q('[data-testid="fx-conv-decay"]')[0].getAttribute('aria-label') ?? '', /^Concert hall: 15 ms pre-delay, 60 dB down after 2.60 s, impulse response 1.56 s long$/)
+
+  // Own file + usable source: label and drawing describe the file, not the built-in space
+  const own = newInsert('i1', 'convReverb')
+  own.params = fullParams('convReverb', own.params).map((v, i) => (INSERT_PARAMS.convReverb[i].key === 'source' ? 1 : v))
+  own.ir = { source: 'ir1' }
+  const hall = { id: 'ir1', ref: 'm:hall', name: 'Hall IR stereo.wav', duration: 1.5, channels: 2, sampleRate: 48000 }
+  show(own, { sources: [hall] })
+  assert.equal(q('[data-testid="fx-conv-label"]')[0].textContent, 'Hall IR stereo.wav · 1.5 s')
+  assert.equal(q('[data-testid="fx-conv-decay"]')[0].getAttribute('data-ir-kind'), 'user')
+  assert.match(q('[data-testid="fx-conv-decay"]')[0].getAttribute('aria-label') ?? '', /^Hall IR stereo\.wav: 0 ms pre-delay, impulse response 1\.50 s long$/)
+
+  // Own file but missing source: fallback keeps the built-in space drawing
+  show({ ...own, ir: { source: 'missing' } }, { sources: [hall] })
+  assert.equal(q('[data-testid="fx-conv-label"]')[0].textContent, 'Studio room · 1.1 s')
+  assert.equal(q('[data-testid="fx-conv-decay"]')[0].getAttribute('data-ir-kind'), 'fallback')
+})
+
+test('convolution: Impulse response reads Fallback space while IR source is Own file', () => {
+  const tip = 'Plays when your own file cannot be used'
+  const builtin = newInsert('i1', 'convReverb')
+  mount(builtin)
+  const irBuilt = q('[data-testid="fx-param"][data-key="ir"]')[0]
+  assert.equal(irBuilt.querySelector('.ui-label')?.textContent, 'Impulse response')
+  assert.equal(irBuilt.getAttribute('title'), null)
+  assert.equal((irBuilt.querySelector('select') as HTMLSelectElement | null)?.disabled, false)
+
+  const own = newInsert('i1', 'convReverb')
+  own.params = fullParams('convReverb', own.params).map((v, i) => (INSERT_PARAMS.convReverb[i].key === 'source' ? 1 : v))
+  mount(own)
+  const irOwn = q('[data-testid="fx-param"][data-key="ir"]')[0]
+  assert.equal(irOwn.querySelector('.ui-label')?.textContent, 'Fallback space')
+  assert.equal(irOwn.getAttribute('title'), tip)
+  const sel = irOwn.querySelector('select') as HTMLSelectElement
+  assert.equal(sel.disabled, false, 'fallback space stays enabled')
+  assert.equal(sel.getAttribute('title'), tip)
+  assert.equal(sel.options.length, 6, 'built-in spaces still listed')
 })
 
 test('frequency knobs read in Hz/kHz and move on a log scale (like their lanes)', () => {

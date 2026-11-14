@@ -32,6 +32,42 @@ test('Maintenance centre is mounted in Preferences', () => {
   assert.equal(MAINTENANCE_CENTRE_MOUNTED, true)
 })
 
+test('MaintenancePanel layout: Status then Repair then collapsed Developer details; user intros omit npm run', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const src = readFileSync(join(process.cwd(), 'src/renderer/src/components/MaintenancePanel.tsx'), 'utf8')
+  const status = src.indexOf('data-testid="maintenance-status"')
+  const repair = src.indexOf('data-testid="maintenance-repair"')
+  const details = src.indexOf('data-testid="maintenance-developer-details"')
+  assert.ok(status >= 0 && repair >= 0 && details >= 0)
+  assert.ok(status < repair && repair < details, 'Status, then Repair, then Developer details')
+  assert.match(src, /title="Developer details"[\s\S]*?defaultOpen=\{false\}|title=['"]Developer details['"][\s\S]*?defaultOpen=\{false\}/)
+  // Confirm lives under the chosen repair row; Cancel restores focus; Escape closes.
+  assert.match(src, /data-testid=\{`maintenance-repair-row-\$\{a\.id\}`\}/)
+  assert.match(src, /data-testid="maintenance-confirm"/)
+  assert.match(src, /triggerRefs\.current\[id\]\?\.focus\(\)/)
+  assert.match(src, /key !== 'Escape'|key === 'Escape'/)
+  assert.match(src, /cancelConfirm/)
+  const statusIntroStart = src.indexOf('data-testid="maintenance-status-intro"')
+  const repairIntroStart = src.indexOf('data-testid="maintenance-repair-intro"')
+  const detailsStart = src.indexOf('data-testid="maintenance-developer-details"')
+  assert.ok(statusIntroStart >= 0 && repairIntroStart >= 0)
+  const statusIntro = src.slice(statusIntroStart, repairIntroStart)
+  const repairIntro = src.slice(repairIntroStart, detailsStart)
+  assert.doesNotMatch(statusIntro, /npm run/)
+  assert.doesNotMatch(repairIntro, /npm run/)
+  // CLI wording stays inside Developer details only.
+  assert.match(src.slice(detailsStart), /npm run maint:check/)
+})
+
+test('formatMaintReportCounts uses plain labels', async () => {
+  const { formatMaintReportCounts } = await import('../src/renderer/src/components/MaintenancePanel')
+  assert.equal(
+    formatMaintReportCounts({ patchRows: 1, minorRows: 3, majorRows: 1, securityRows: 0 }),
+    'Dependency updates: 1 patch, 3 minor, 1 major; security issues: 0'
+  )
+})
+
 test('every catalogue repair requires confirm; authorizeRepair refuses without it', () => {
   assert.ok(MAINT_REPAIR_ACTIONS.length >= 4)
   for (const a of MAINT_REPAIR_ACTIONS) {

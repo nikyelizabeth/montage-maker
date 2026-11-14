@@ -79,7 +79,7 @@ You can use an impulse-response file of your own instead of a built-in space:
 - The file becomes part of the project like an imported audio clip. In a protected project it is stored as protected project media and only decrypted in memory, never written to disk unencrypted.
 - If the file cannot be used later (missing from the project, or no longer one of the layouts above), the reverb never goes silent: the built-in space chosen in **Impulse response** plays and the editor says why.
 - What you hear while playing and what **Export mix** writes are the same.
-- The decay drawing and the **Impulse response** choice still describe the built-in space; they do not draw your file.
+- With a usable own file, the decay drawing labels that file (name · length) and draws a plain decay to its end. While **IR source** is **Own file**, the built-in space picker is labelled **Fallback space** (it stays enabled and plays when the own file cannot be used).
 
 ![A 3-channel file refused in the Light theme: Impulse responses must be mono, stereo or 4-channel true stereo; this file has 3 channels](images/fx-conv-ir-refused.png)
 
