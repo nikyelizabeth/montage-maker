@@ -945,6 +945,18 @@ let handoffWindow: { placement: WindowPlacement; shownPipe: string | null } | nu
 /** True while the hand-off editor window is being created (read by the test-window hook at browser-window-created). */
 let handoffRevealPending = false
 
+/** Where a test-mode window of `size` is placed, from the current displays. */
+function quietWindowPlacement(size: { width: number; height: number }): ReturnType<typeof testWindowPlacement> {
+  return testWindowPlacement(
+    size,
+    screen.getAllDisplays().map((d) => ({
+      bounds: d.bounds,
+      workArea: d.workArea,
+      primary: d.id === screen.getPrimaryDisplay().id
+    }))
+  )
+}
+
 /** What the startup splash shows: version, channel, the default status text and the reduced-motion preference. */
 function startupSplashOptions(): { version: string; channelLabel: string; status: string; reducedMotion: boolean } {
   const anim = systemPreferences.getAnimationSettings()
@@ -989,17 +1001,7 @@ function createWindow(): void {
   if (quietStart) plan.fullscreen = false
   // Under any test window mode, start hidden then reveal through show()/showInactive so the focus log counts activations.
   const deferredShow = !!winMode
-  const place =
-    quietStart || testSize
-      ? testWindowPlacement(
-          testSize ?? { width: plan.bounds.width, height: plan.bounds.height },
-          screen.getAllDisplays().map((d) => ({
-            bounds: d.bounds,
-            workArea: d.workArea,
-            primary: d.id === screen.getPrimaryDisplay().id
-          }))
-        )
-      : { x: 0, y: 0 }
+  const place = quietStart || testSize ? quietWindowPlacement(testSize ?? { width: plan.bounds.width, height: plan.bounds.height }) : { x: 0, y: 0 }
   handoffRevealPending = handoff !== null
   win = createAppWindow('editor', {
     ...(splash || deferredShow || handoff ? { show: false } : {}),

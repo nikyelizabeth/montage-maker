@@ -97,11 +97,8 @@ function pruneTemp(dry) {
   return { removed, bytes, kept: plan.kept.length, dry }
 }
 
-async function main() {
-  const outdated = parseOutdated(npmJson(['outdated', '--json'], 'npm outdated'))
-  const audit = parseAudit(npmJson(['audit', '--json', '--omit=dev'], 'npm audit'))
-
-  // Electron: installed vs latest in the same major, and latest stable overall.
+/** Electron: installed vs latest in the same major, and latest stable overall (null when it is not installed). */
+function electronStatus(outdated) {
   let electron = null
   const cur = outdated.find((r) => r.name === 'electron')?.current || npmJson(['ls', 'electron', '--json', '--depth=0'], 'npm ls electron')?.dependencies?.electron?.version
   if (cur) {
@@ -111,8 +108,11 @@ async function main() {
       if (Array.isArray(vers)) { electron.sameMajor = bestUpdate(cur, vers, 'minor') || cur; electron.latest = vers.filter((v) => !/[-+]/.test(v)).sort((a, b) => compareVersions(b, a))[0] }
     } catch (e) { errors.push(`electron: ${e.message}`) }
   }
+  return electron
+}
 
-  // Pinned native sources (FFmpeg, svt-av1, ...) and JUCE.
+/** Pinned native sources (FFmpeg, svt-av1, ...) and JUCE with their latest upstream tags. */
+async function pinStatuses() {
   const pins = []
   try {
     const versions = JSON.parse(fs.readFileSync(path.join(root, 'scripts', 'ffmpeg', 'versions.json'), 'utf8'))
@@ -131,8 +131,11 @@ async function main() {
     try { latest = latestTag(await tags({ host: 'github.com', path: 'juce-framework/JUCE' }))?.version || null } catch (e) { errors.push(`juce: ${e.message}`) }
     pins.push({ id: 'juce', version: version || 'unknown', latest, status: version ? pinStatus(version, latest) : 'unknown' })
   } catch (e) { errors.push(`juce header: ${e.message}`) }
+  return pins
+}
 
-  // Task files for everything the tool will not apply itself.
+/** Task files for everything the tool will not apply itself; returns the written paths. */
+function writeMaintTasks(outdated, pins) {
   const tasks = []
   if (!args['no-tasks']) {
     const queue = path.resolve(args.queue || path.join(root, 'planning', 'queue'))
@@ -159,6 +162,15 @@ async function main() {
       }
     }
   }
+  return tasks
+}
+
+async function main() {
+  const outdated = parseOutdated(npmJson(['outdated', '--json'], 'npm outdated'))
+  const audit = parseAudit(npmJson(['audit', '--json', '--omit=dev'], 'npm audit'))
+  const electron = electronStatus(outdated)
+  const pins = await pinStatuses()
+  const tasks = writeMaintTasks(outdated, pins)
 
   const prune = args['no-prune'] ? null : pruneTemp(Boolean(args['prune-dry']))
   if (prune) console.log(`Temp prune: ${prune.dry ? 'would remove' : 'removed'} ${prune.removed} folder(s), ${(prune.bytes / 1048576).toFixed(1)} MB; kept ${prune.kept}`)
