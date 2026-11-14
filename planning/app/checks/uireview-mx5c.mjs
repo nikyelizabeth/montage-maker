@@ -65,6 +65,15 @@ try {
   out.addedSend = await pick('[data-testid="strip-slots"] [data-testid="send-add"]', await app.ev(`return document.querySelector('[data-testid="send-add"] option:nth-child(2)')?.value ?? null`))
   out.postLabel = await app.ev(`const r = document.querySelector('[data-testid="send-row"]'); if (!r) return null; return [...r.querySelectorAll('button')].map((b) => ({ t: b.textContent.trim(), pressed: b.getAttribute('aria-pressed'), title: b.title || b.getAttribute('aria-label') }))`)
   out.dialog100 = await app.ev(geom)
+  // refusal with the compressor editor open: a send to a return that does not exist (an option added for the check)
+  out.refusal = await app.ev(`const s = document.querySelector('[data-testid="strip-slots"] [data-testid="send-add"] select, [data-testid="strip-slots"] select[data-testid="send-add"]'); if (!s) return 'no send-add';
+    const o = document.createElement('option'); o.value = 'missing-return'; o.textContent = 'x'; s.appendChild(o);
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'missing-return'); s.dispatchEvent(new Event('change', { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 500)); o.remove();
+    const p = document.querySelector('[data-testid="strip-slots-refused"]'); if (!p) return 'no refusal';
+    const b = p.closest('.ui-dialog-body').getBoundingClientRect(), q = p.getBoundingClientRect();
+    return { text: p.textContent.slice(0, 80), onScreen: q.top >= b.top - 1 && q.bottom <= b.bottom + 1 }`)
+  await app.shot(path.join(shotsDir, `${tag}-dialog-refusal-mirage-1366x768.png`))
   for (const t of THEMES) {
     await app.ev(look(t))
     await app.shot(path.join(shotsDir, `${tag}-dialog-${t.id}-1366x768.png`))
@@ -89,6 +98,17 @@ try {
     await app.shot(path.join(shotsDir, `${tag}-strip-mirage-${s}-1366x768.png`))
   }
   await app.ev(zoom(100))
+  // chip focus ring (inset, not clipped by the row) in mirage / light / hc
+  for (const t of [THEMES[0], THEMES[3], THEMES[6]]) {
+    await app.ev(look(t))
+    out[`chipRing-${t.id}`] = await app.ev(`const b = document.querySelector('[data-testid="mixer-strip"] [data-testid="mixer-chip-open"]'); if (!b) return null; b.focus(); await new Promise((r) => setTimeout(r, 200)); const cs = getComputedStyle(b); return { focusVisible: b.matches(':focus-visible'), outline: cs.outlineStyle + ' ' + cs.outlineWidth, offset: cs.outlineOffset }`)
+    await app.shot(path.join(shotsDir, `${tag}-chipring-${t.id}-1366x768.png`))
+  }
+  await app.ev(look(THEMES[0]))
+  // a chip opens the dialog focused on that insert's row
+  await click('[data-testid="mixer-strip"] [data-testid="mixer-chip-open"]')
+  out.chipFocusOnOpen = await app.ev(`const a = document.activeElement; return a ? (a.getAttribute('data-testid') || '') + ':' + (a.closest('[data-testid="insert-item"]')?.getAttribute('data-insert-type') ?? '') : null`)
+  out.chipEscape = await app.ev(esc)
   // send bar: opens the dialog with that send's slider focused; Escape returns focus to the bar
   await click('[data-testid="mixer-strip"] [data-testid="mixer-sendbar"]')
   out.sendFocus = await app.ev(`const a = document.activeElement; return a ? a.type + ':' + (a.getAttribute('aria-label') || '') : null`)

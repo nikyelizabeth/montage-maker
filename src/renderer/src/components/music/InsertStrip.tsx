@@ -56,7 +56,7 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
           const off = insertUnavailable(ins)
           const label = off ? UNAVAILABLE_INSERT_LABEL : NAMES[ins.type]
           return (
-          <li key={ins.id} className={`ins-item${ins.bypass || off ? ' bypassed' : ''}`} data-testid="insert-item" data-insert-type={ins.type} data-unavailable={off || undefined}>
+          <li key={ins.id} className={`ins-item${ins.bypass || off ? ' bypassed' : ''}`} data-testid="insert-item" data-insert-type={ins.type} data-insert-id={ins.id} data-unavailable={off || undefined}>
             <Button className="mu-toggle t-solo" selected={!ins.bypass && !off} disabled={off} tone="ok" aria-label={`${ins.bypass ? 'Enable' : 'Bypass'} ${label} on ${name}`} title={off ? label : ins.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'} data-testid="insert-bypass" onClick={() => send(changeInsert(chain, ins.id, { bypass: !ins.bypass }), ins.bypass ? 'Enable insert' : 'Bypass insert')}>
               ●
             </Button>
@@ -307,6 +307,18 @@ export function SendList({ trackId, name, sends, returns, focus, onWhy }: { trac
 }
 
 /**
+ * What the effects dialog focuses on open: the opened insert's name button (its editor sits below it), else "+ Insert"
+ * (opened from the empty row or "+n"), else the first insert when the chain is full. Null leaves the Dialog's default.
+ */
+export function stripSlotsFocusTarget(body: ParentNode | null, insertId: string | null): HTMLElement | null {
+  if (!body) return null
+  const row = insertId ? [...body.querySelectorAll<HTMLElement>('[data-testid="insert-item"]')].find((li) => li.dataset.insertId === insertId) : undefined
+  return row?.querySelector<HTMLElement>('[data-testid="insert-open"]:not(:disabled)')
+    ?? body.querySelector<HTMLElement>('[data-testid="insert-add"]')
+    ?? body.querySelector<HTMLElement>('[data-testid="insert-open"]:not(:disabled)')
+}
+
+/**
  * Effects dialog of one mixer strip (or the master): its built-in inserts (InsertStrip, with the clicked one open) and its
  * sends. Same modal surface as the strip's Plugins dialog; portalled so the mixer's stacking context cannot cover it.
  */
@@ -317,10 +329,19 @@ export function StripSlotsDialog({ chain, name, inserts, sends, returns, canSend
   const [why, setWhy] = useState<string | null>(null)
   const insertFocus = focus && 'insert' in focus ? focus.insert : null
   const sendFocus = focus && 'send' in focus ? focus.send : null
+  const body = useRef<HTMLDivElement>(null)
+  // Runs after the Dialog's own first-focus effect (parent effects run after child ones), so it replaces the default
+  // (the Inserts section toggle) with what the user opened the dialog for. A send's slider focuses itself (SendRow).
+  useEffect(() => {
+    if (sendFocus) return
+    stripSlotsFocusTarget(body.current, insertFocus)?.focus()
+  }, [])
   return createPortal(
     <Dialog title={`Effects on ${name}`} onClose={onClose} size="M"
       actions={<>{onPlugins ? <Button data-testid="strip-slots-plugins" onClick={onPlugins}>Plugins…</Button> : null}<Button onClick={onClose}>Close</Button></>}>
-      <div className="strip-slots" data-testid="strip-slots" data-chain={chain}>
+      <div ref={body} className="strip-slots" data-testid="strip-slots" data-chain={chain}>
+        {/* first in the body: with an editor open the end of the body is out of view */}
+        {why ? <p className="ins-why small" role="status" data-testid="strip-slots-refused">{why}</p> : null}
         <Section title="Inserts">
           <InsertStrip target={chain} name={name} inserts={inserts} sampleRate={sampleRate} initialOpen={insertFocus} />
         </Section>
@@ -329,7 +350,6 @@ export function StripSlotsDialog({ chain, name, inserts, sends, returns, canSend
             <SendList trackId={chain} name={name} sends={sends} returns={returns} focus={sendFocus} onWhy={setWhy} />
           </Section>
         ) : null}
-        {why ? <p className="ins-why small" role="status" data-testid="strip-slots-refused">{why}</p> : null}
       </div>
     </Dialog>,
     document.body

@@ -207,6 +207,38 @@ test('a send level move is one setSend undo step; pre/post toggles; the clicked 
   assert.equal(music().tracks.find((x) => x.id === 'r1')?.type, 'aux', 'the return is unchanged')
 })
 
+test('focus on open: the clicked insert from a chip, "+ Insert" from the empty row or the dialog top, never the Section toggle', () => {
+  fresh()
+  click(q('[data-testid="mixer-chip-open"]')[1]!) // the compressor
+  const row = (doc.activeElement as HTMLElement | null)?.closest('[data-testid="insert-item"]') as HTMLElement | null
+  assert.equal(doc.activeElement?.getAttribute('data-testid'), 'insert-open', 'the insert name button')
+  assert.equal(row?.dataset.insertId, 'cmp1', 'of the clicked insert')
+  act(() => openStripSlots(null))
+  act(() => openStripSlots('t1'))
+  assert.equal(doc.activeElement?.getAttribute('data-testid'), 'insert-add', 'opened at the top: + Insert')
+})
+
+test('a refused send shows its reason at the top of the body, before the Inserts section', () => {
+  fresh()
+  const box = doc.createElement('div')
+  doc.body.appendChild(box)
+  const r2 = createRoot(box)
+  // the return's own dialog offers itself as a send target: the model refuses a send to itself
+  act(() => r2.render(h(StripSlotsDialog, { chain: 'r1', name: 'Verb', inserts: [newInsert('cmp9', 'compressor')], sends: [], returns: [{ id: 'r1', name: 'Verb' }], canSend: true, sampleRate: 48000, focus: { insert: 'cmp9' }, onClose: () => {} })))
+  const add = q('[data-testid="send-add"] select, select[data-testid="send-add"]')[0] as unknown as HTMLSelectElement
+  assert.ok(add, 'add send select')
+  act(() => {
+    add.value = 'r1'
+    add.dispatchEvent(new dom.window.Event('change', { bubbles: true }))
+  })
+  const refused = q('[data-testid="strip-slots-refused"]')[0]
+  assert.ok(refused, 'refusal shown')
+  const inserts = q('[data-testid="strip-slots"] [data-testid="insert-strip"]')[0]!
+  assert.ok(refused.compareDocumentPosition(inserts) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'refusal comes before the Inserts')
+  act(() => r2.unmount())
+  box.remove()
+})
+
 test('a running plugin chip shows its editor through the broker; a crashed one opens Plugins instead', async () => {
   fresh()
   editorCalls.length = 0
