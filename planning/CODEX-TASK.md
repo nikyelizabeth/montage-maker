@@ -1,42 +1,55 @@
-﻿# Task
+﻿## STATE (updated 2026-11-14 by Claude)
+Last commit: see git log (cp2a part 2b-3b-ii-b: app-key callers -> getDataKeyHandle)
+Done: checkpoint 1; cp2a part 1 (src/main/vault/cryptoBackend.ts, Keyring.handleFor, revoke on lock, test/cryptoBackend.test.ts); cp2a part 2a (chunked.ts encryptChunked/decryptChunked/encryptFile/reencryptFile/ChunkedWriter/EncryptedReader/decryptFile take a handle or raw key; keyFor callbacks may return a handle; interop test); cp2a part 2b-1 (all src/main/library/* keyFor sites -> handleFor; journal, copy, store, sealedOutput types take DomainKey; CryptoBackend.derive for the vector sub-key; typecheck clean; library/vectors/protect/streams tests 60/60)
+Also done: cp2a part 2b-2 (proxies, jobs, projects+projectFile, audioPeaks, audioSources, embedder, index.ts -> handleFor; 64 tests pass).
+Also done: cp2a part 2b-3a (protectedAudioKey returns a handle; audioProtectionCopy, recordingProtectionCopy, derivedAudio.encryptedDest, audioRender.encryptedSink take DomainKey; CryptoBackend.sealDirect/openDirect; crypto.ts encryptBuffer/decryptBuffer accept a handle (BufferKey); typecheck clean; 34 audio-protection tests + cryptoBackend 6/6 pass).
+Also done: cp2a part 2b-3b-i (CryptoBackend.lease/leaseCopy/release: a lease survives revoke until released; recordingStore TakeWriter.pinKey now holds a lease, wiped on finish/abandon; Protection.key/domainKey return BufferKey; midiRecordingStore uses handles with sameAuthority; audioIpc project domain -> handleFor; typecheck clean; cryptoBackend + audioRecording + recordingStore + midiRecordingStore tests 36/36).
+Also done: cp2a part 2b-3b-ii-b (storage, projectPreviews, workspaceWindows (epoch token), settings, updates, pluginScanIpc/trackPreset CacheCrypto, chat fileIo, audioIpc, index.ts -> getDataKeyHandle; crypto.subKey accepts a handle via backend.derive, parity test; full npm test 4973 pass/0 fail/7 skipped; only security.ts + keyring.setAppKeySource still use the raw key).
+Also done: cp2a part 2b-3b-ii-a (projectCoverKey returns a KeyHandle; security.getDataKeyHandle() adopts the data key under the app domain, revoked in forgetKey; audioIpc recording protection uses it; full npm test 4972 pass/0 fail/7 skipped).
+Also done: cp2a lint-ban (test/rawKeyBan.test.ts: raw .keyFor()/getDataKey only in keyring.ts, security.ts, index.ts setAppKeySource; full npm test 4988 tests/4981 pass/0 fail/7 skipped; typecheck clean). cp2a complete.
+Next action: cp2b: vault skeleton + authenticated named pipe + benchmark (native/vault/, src/main/vaultClient.ts); needs lane/native build setup, consult CP1 approval conditions in planning/approvals/SEC-key-vault-process-cp1-APPROVED.md first.
+Failing: none
+Files in progress (uncommitted): none
 
-## STATE (updated 2026-11-14 by claude-opus)
-Last commit: (cp4, this commit) check tag fix + report; cp1 aef8b572c, cp2 1902545f8, cp3 b0af0eba7
-Done: cp1, cp2, cp3, cp4 (task done)
-Next action: none; follow-up planning/queue/3705a0c-UX-convolution-reverb-own-ir-editor-hints.md; UIREVIEW (queue-hold) can be re-queued by the manager.
-Failing: none (full npm test 4979 pass / 0 fail / 7 skipped; test:native 118/0/2; test:rt ALL PASSED; typecheck, build ok)
-Files in progress (uncommitted): none (test/j2kProbe.scratch.test.ts is not this task's; left untracked)
-
-Status: done
-Output: aef8b572c, 1902545f8, b0af0eba7, + cp4 commit
+# Task
+Status: ready
 Model: opus
-Agents: claude-opus
-Id: FEATURE-convolution-reverb-user-ir-finish
-Release: 1.6.12
+Id: SEC-key-vault-process-cp2e
+Release: 1.6.12 (manager 2026-11-14: moved from 1.6.11; design approved in planning/approvals/SEC-key-vault-process-cp1-APPROVED.md)
 Lane: A
-Size: medium
-Depends: FEATURE-convolution-reverb-user-ir
-Owns: src/shared/commands.ts (one command entry), src/renderer/src/components/music/fx (ConvIrPanel, convIrImport), src/renderer/src/components/music/InsertStrip.tsx, src/renderer/src/store/convIrImport.ts, src/renderer/src/styles or fx css (only if a layout fix is needed, tokens only), test/, docs/help/music/effects.md, docs/help/music/images/, docs/THIRD-PARTY-AUDIO.md, docs/DAW-FEATURE-MATRIX.md, test/fixtures/ui-feature-inventory.json, planning/app/checks/ (one check file)
-Must-not-touch: native/third_party, protected-media store contracts, the protocol 28 `ir` wire format, stable 1.2.0 data
-Patent: none known (convolution reverb with user impulse responses is decades-old common practice)
+Overlap-ok: yes
+Size: large
+Depends: 3600s3a, 3600s3d
+Owns: new native/vault/, src/main/vaultClient.ts, keyring.ts, chunked.ts, kdf.ts, tests, docs
+Must-not-touch: MMENC2 format, wrap formats, stable data
+Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 7
+Gate: NEW PROCESS KIND. First step is a written senior-engineer review of the design; manager approves before code (CURRENT-RULES platform gates).
 
-## Goal
-Finish the convolution reverb user-IR feature: the engine, main-side loading, data model and editor panel are on develop (report planning/reports/FEATURE-convolution-reverb-user-ir.md â€” read it first). What is left is discoverability (Ctrl K), real screenshots, help, and the full checks.
+Goal: `mm-vault.exe`, minimal process (no plugins/FFmpeg/web/UI) holding DEKs and doing MMENC2/AES-GCM/KDF; JS holds opaque handles.
 
-## Manager decisions (already made, keep them)
-- Stored form: `MusicInsert.ir = { source }` naming a `MusicSource`; p7 = source (0 built-in, 1 own file). Unusable file = built-in plays + reason in the editor.
-- Wire: protocol 28 field-level `ir { clip, clip2?, channels }` on graph chain positions and setInsert (not a separate message). 4-channel IR = two picked stereo clips.
-- IPC lives in `store/convIrImport.ts` (UI-layer ratchet); views call it.
-- Never bundle third-party IRs.
+Checkpoints
+1. Written design review (senior-engineer, sonnet) recorded in planning/reports. Done when: verdict and blockers listed.
+2. Skeleton: authenticated named pipe (user SID DACL, client check), handle API, throughput benchmark vs JS (budget: not slower than 300 MB/s chunk open).
+3. Move unwrap/wrap/KDF and chunk open/seal behind it with the existing tests green; fallback never silently weakens.
+4. Process DACL (no VM_READ/WRITE/DUP_HANDLE for ordinary callers); documented residual risk.
 
-## Checkpoints
-1. Command: register "Import impulse responseâ€¦" in the shared command registry (`src/shared/commands.ts`) so it appears in Ctrl K; it opens/acts on the open convolution reverb editor (like music.fxOpenEditor). Done when: commands snapshot/registry tests pass and a jsdom/unit test finds the command.
-2. In-app harness (MM_TEST_WINDOW_MODE=desktop, isolated MM_DATA): open a project copy, add a convolution reverb, choose Own file, import a generated stereo WAV IR (test fixture written by the check, never planning/ data in tests), show the readout; also a refused 3-channel file. Screenshots 1366x768 and 1440x900 in Mirage and Light, plus one shot per remaining theme reviewed (all-themes gate). Self-check table (element | board/expectation | app | fixed/MISSING) in the report. Done when: check passes and shots are listed.
-3. Help: docs/help/music/effects.md convolution section gets the own-file steps (Own file, Import impulse responseâ€¦, limits 12 s / mono-stereo-4ch, protected projects keep it encrypted, fallback message) + real harness screenshots via `npm run help:shot`; remove the "planned" limit line; DAW-FEATURE-MATRIX row; THIRD-PARTY-AUDIO note (user files only, nothing bundled); `npm run ui:inventory` for the feature inventory.
-4. Full checks: `npm run build:native` (full, so mm-synth-test relinks), `npm run test:native`, `npm run test:rt`, full `npm test`, `npm run build`, typecheck. Known unrelated failure to re-check and report (not quarantine): test/recordingLock.test.ts "copy.every is not a function". Report planning/reports/FEATURE-convolution-reverb-user-ir-finish.md; Status done; UI review 3591a1 follows.
 
-## Commit rule
-One commit per checkpoint, subject ends with (Claude); STATE updated before every commit.
 
-## Manager 2026-11-14 12:45
-develop npm test is red: "every planning/app/checks/*.mjs has a // check: registry tag" fails on planning/app/checks/conv-ir-import.mjs (added by this task). Add its // check: tag (see other check files) in your next commit and run the FULL npm test before committing.
+
+
+
+
+## Manager 2026-11-14 05:55
+Not waiting: cp2a part 1 landed (CryptoBackend + handleFor, test/cryptoBackend.test.ts). Continue cp2a: migrate the 45 keyFor call sites module by module, app key as handle, lint-ban keyFor; then cp2b vault skeleton. Report Result: partial (not waiting) while work remains. Model: opus.
+
+
+
+
+
+
+
+## Manager 2026-11-14 11:05
+Your 2b-3b-i commit broke test/recordingLock.test.ts (fix queued as 3600zz2a2). From now on run the FULL npm test before every checkpoint commit (not just typecheck); a red full suite blocks releases. Keep reporting Result: partial while work remains.
+
+
+
