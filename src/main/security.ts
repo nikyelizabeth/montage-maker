@@ -167,7 +167,12 @@ const emptyVault = (options?: SecurityOptions): VaultFile => ({
 let vault: VaultFile = emptyVault()
 let legacy: LegacyFile | null = null
 let hooks: SecurityHooks | null = null
+/** Raw data key: JS backend only. Under the key vault this stays null and `dataHandle` is used instead (migration in progress, SEC-key-vault cp2f (a)). */
 let dataKey: Buffer | null = null
+/** Opaque vault handle for the data key; null on the JS path. */
+let dataHandle: KeyHandle | null = null
+/** True while an unlocked data key exists, in either representation. */
+const keyLive = (): boolean => dataKey !== null || dataHandle !== null
 let locked = false
 let needsNewSecret = false
 /** A decoy session: the real key is never held; windows see a blank, neutral workspace. */
@@ -310,6 +315,7 @@ function forgetKey(): void {
   cryptoBackend.revoke(APP_KEY_DOMAIN)
   dataKey?.fill(0)
   dataKey = null
+  dataHandle = null
 }
 
 export function initSecurity(h: SecurityHooks): void {
@@ -485,7 +491,7 @@ export function getSecurityLog(auth: SecretInput): Promise<{ ok: boolean; entrie
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     return { ok: true, entries: [...log].reverse() }
   })
 }
@@ -495,7 +501,7 @@ export function clearSecurityLog(auth: SecretInput): Promise<SecurityResult> {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     log = []
     logEvent('log-cleared')
     return { ok: true }
@@ -1014,7 +1020,7 @@ function setMasterWith(auth: SecretInput, value: SecretInput | null): Promise<Se
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     if (value === null) {
       if (vault.policy.action === 'master' && !vault.wraps.recovery && vault.lockedOut) {
         return { ok: false, error: 'The PIN is switched off. Unlock with the master password first, then remove it.' }
@@ -1039,7 +1045,7 @@ export function newRecoveryKey(auth: SecretInput): Promise<SecurityResult> {
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     const key = generateRecoveryKey()
     vault.wraps.recovery = await wrapKey(key, dataKey!, false, 'recovery')
     logEvent('credential-changed', 'recovery')
@@ -1054,7 +1060,7 @@ export function removeRecoveryKey(auth: SecretInput): Promise<SecurityResult> {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.policy.action === 'master' && !vault.wraps.master) {
       return { ok: false, error: 'The retry limit needs a master password or recovery key. Change it first.' }
     }
@@ -1072,7 +1078,7 @@ export function setQuestions(auth: SecretInput, prompts: string[] | null, answer
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     if (prompts === null) {
       delete vault.wraps.questions
       vault.questions = []
@@ -1120,7 +1126,7 @@ export function setPolicy(auth: SecretInput, policy: RetryPolicy, confirm: strin
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     const next: RetryPolicy = {
       maxAttempts: Math.min(LIMIT_MAX, Math.max(0, Math.floor(Number(policy.maxAttempts) || 0))),
       action: policy.action,
@@ -1160,7 +1166,7 @@ export function setAccess(auth: SecretInput, next: AccessSettings): Promise<Secu
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     vault.access.passwordAfter = normalizePasswordAfter(next.passwordAfter)
     vault.projectClose = normalizeProjectClose(next.projectClose)
     vault.sections = { library: !!next.sections?.library, jobs: !!next.sections?.jobs }
@@ -1183,7 +1189,7 @@ function setDecoyWith(auth: SecretInput, which: 'primary' | 'password', secret: 
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     if (secret === null) {
       delete vault.decoy[which]
       if (which === 'primary') delete vault.decoyPinLength
@@ -1227,7 +1233,7 @@ export function openSection(name: SectionName, auth: SecretInput): Promise<Secur
     if (!vault.sections[name]) return { ok: true }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     sectionOpen.add(name)
     logEvent('section-unlocked', undefined, name)
     emit()
@@ -1248,7 +1254,7 @@ export function setEncrypted(auth: SecretInput, on: boolean): Promise<SecurityRe
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     if (on === vault.encrypted) return { ok: true }
     await withKeyCopy(dataKey!, (k) => (on ? hooks?.encryptAll(k) : hooks?.decryptAll(k)))
     vault.encrypted = on
