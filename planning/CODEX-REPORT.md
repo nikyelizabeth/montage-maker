@@ -1,4 +1,8 @@
-# CODEX-REPORT: FIX-QA-1.6.11-health
+# CODEX-REPORT: UIREVIEW-PARITY-DAW-mix-pro
+
+Agent: claude-opus | Result: done | Verdict FAIL (3 medium: memory locations dialog spacing, stale/wrong help images, solo-safe state invisible on return S button; 3 low evidence gaps). Lane B claims verified: unit tests 30/30 pass, harness re-run 5/5 pass. Fix queued: planning/queue-b/3613g1a-FIX-PARITY-DAW-mix-pro-review.md. Details: planning/reports/UIREVIEW-PARITY-DAW-mix-pro.md.
+
+# (previous) CODEX-REPORT: FIX-QA-1.6.11-health
 
 Agent: Claude | Result: done | `npm run health:check` now OK (cycles 7/7, no new complexity >= 40; 35 vs baseline 54), pure refactors, typecheck/build/full suite green. Duplication 0.67% vs 0.46% (rest is in native/ tests, out of Owns). Details: planning/reports/FIX-QA-1.6.11-health.md.
 

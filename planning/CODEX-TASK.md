@@ -1,16 +1,24 @@
-﻿# Task
+﻿## STATE (updated 2026-11-14 by claude-opus)
+Last commit: (this commit) UIREVIEW-PARITY-DAW-mix-pro: FAIL (3 medium), fix queued to queue-b 3613g1a
+Done: review report, harness re-run 5/5, unit tests 30/30, fix task queued
+Next action: none (task done)
+Failing: none
+Files in progress (uncommitted): none
+
+# Task
 Status: done
-Model: sonnet
-Agents: claude
-Id: QA-1.6.11b
-Release: 1.6.11
+Model: opus
+Agents: claude-opus
+Id: UIREVIEW-PARITY-DAW-mix-pro
+Release: 1.6.13
 Lane: A
-Depends: 3600os2e-FIX-QA-1.6.11-ui-gate, 3600os2f-FIX-QA-1.6.11-health
-Owns: planning/reports
+Overlap-ok: yes
+Size: small
+Depends: PARITY-DAW-mix-pro (done, merged 06:06)
+Owns: planning/reports, planning/app/shots
+Must-not-touch: native/
 
 ## Goal
-Re-run the full QA-1.6.11 gate exactly as planning/reports/QA-1.6.11.md (same command list, real output), plus the qa-engineer and senior-engineer reviews that were skipped. Result: done only when every blocking check passes. On pass the manager moves PREP-1.6.11 and R-1.6.11 back (draft/private release only). On fail, queue narrow FIX tasks and stop.
-
-## Manager decision 2026-11-14 08:47
-- The qa:ui "browser real OS clicks" check is blocked by a third-party Bitdefender toast on the owner PC covering the click target (evidence: planning/app/shots/browser-real-clicks/mirage-1366x768-all-bookmarks-context-menu.png, report planning/reports/FIX-QA-1.6.11-ui-gate.md). Re-run it once; if the toast still covers the target (look at the shot), record it as ENVIRONMENT-BLOCKED (owner action), not a product failure. It does not block this draft/private gate. Every other blocking check must pass.
-- FIX-QA-1.6.11-ui-gate is in queue-hold only for that owner-blocked item; its other checkpoints are done.
+Independent UI review of lane B's PARITY-DAW-mix-pro (solo-safe on returns, automation mode menu, memory locations panel). Follow planning/templates/UIREVIEW-TEMPLATE.md. Harness runs in the background / off the owner's screen.
+Check: menus fully visible (no clipping, see 3600fx1), shared UI components only, approved Mixer mockup intent kept, help page has no third-party product names, one undo step per action. Verify the report's checkpoint claims against the code (automation Touch/Latch/Write capture unit test exists and passes).
+Verdict PASS/FAIL; FAIL items become FIX tasks in planning/queue-b (lane B) with narrow Owns.
