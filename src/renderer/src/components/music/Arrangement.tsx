@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent as ReactMouseEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { patchCombinedAxis, useCombinedAxis } from '../../store/combinedAxis'
 import { musicSeekedLinked, setLinkSampleRate } from '../../store/combinedPlayheadLink'
@@ -21,6 +21,14 @@ import {
   barBeatLabel, clampPps, clipInRange, contentWidthPx, DEFAULT_PPS, dragClip, dragModeAt, EDGE_PX, pxToSample, rulerMarks, sampleToPx, visibleRange, zoomAround,
   type ClipGeom, type DragMode
 } from '../../../../shared/music/arrangementView'
+import {
+  getEditMode,
+  setEditMode,
+  slipSourceByDelta,
+  snapGridForEditMode,
+  subscribeEditMode
+} from '../../../../shared/music/editMode'
+import { ArrangementSpotDialog } from './ArrangementSpotDialog'
 import { stripArm } from '../../../../shared/music/recording'
 import type { ClipPeaksInput } from '../../../../shared/music/stripSilence'
 import { useRecStrips } from '../../store/recStrips'
@@ -46,7 +54,7 @@ import {
 } from './TrackImportDialog'
 import { resolveCrossfadePair, type CrossfadePairInput } from '../../../../shared/music/crossfadeEditor'
 import type { TrackTransferBundle } from '../../../../shared/music/trackTransfer'
-import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
+import { musicSelection, setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { commitMusicLoop, locateMusic, musicLoop, musicPlayhead, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
 import { ClipWave, TakeLanesPanel } from './ArrangementLanes'
 import { CLIP_GAIN_LANE_LABS_ID, ClipGainLane } from './ClipGainLane'
@@ -101,7 +109,7 @@ const AUTO_H = 40
 
 interface Drag {
   id: string
-  mode: DragMode
+  mode: DragMode | 'slip'
   trackIndex: number
   startX: number
   origin: ClipGeom
@@ -233,6 +241,9 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const [viewW, setViewW] = useState(900)
   const [mode, setMode] = useState<'bars' | 'seconds'>('bars')
   const [grid, setGrid] = useState<SnapGrid>('beat')
+  const editMode = useSyncExternalStore(subscribeEditMode, getEditMode)
+  const effectiveGrid = snapGridForEditMode(editMode, grid)
+  const [spotClipId, setSpotClipId] = useState<string | null>(null)
   const { clips: selected, track: selectedTrack } = useMusicSelection()
   const setSelected = setSelectedClips
   // Selecting a track or clip in a collapsed group expands it (and the Music section).
@@ -488,6 +499,20 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       },
       'labs.trackTransferExport': {
         run: () => exportSelectedTracks()
+      },
+      'music.editModeGrid': { run: () => setEditMode('grid') },
+      'music.editModeSlip': { run: () => setEditMode('slip') },
+      'music.editModeShuffle': { run: () => setEditMode('shuffle') },
+      'music.editModeSpot': { run: () => setEditMode('spot') },
+      'music.spotClip': {
+        run: () => {
+          const id = musicSelection().clips[0]
+          if (!id) {
+            setNote('Select one audio clip to spot.')
+            return
+          }
+          setSpotClipId(id)
+        }
       }
     })
   })
@@ -497,6 +522,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       __mmCrossfadeEditor?: unknown
       __mmTrackTransfer?: unknown
       __mmClipGainLane?: unknown
+      __mmEditMode?: unknown
     }
     w.__mmStripSilence = {
       open: () => openStripSilence(),
@@ -562,11 +588,21 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         cgBag.last = v
       }
     }
+    w.__mmEditMode = {
+      get: () => getEditMode(),
+      set: (m: string) => setEditMode(m as 'grid' | 'slip' | 'shuffle' | 'spot'),
+      openSpot: (id?: string) => {
+        const clipId = id ?? musicSelection().clips[0]
+        if (clipId) setSpotClipId(clipId)
+      },
+      spotOpen: () => !!spotClipId
+    }
     return () => {
       delete w.__mmStripSilence
       delete w.__mmCrossfadeEditor
       delete w.__mmTrackTransfer
       delete w.__mmClipGainLane
+      delete w.__mmEditMode
     }
   })
   const loop = useMusicLoop()
@@ -582,7 +618,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     }
   }, [section.tempoMap, section.timeSigMap, sr])
   const sources = useMemo(() => new Map((section.sources ?? []).map((s) => [s.id, s])), [section.sources])
-  const snap = (sample: number): number => (map ? snapSample(sample, grid, map) : Math.max(0, Math.round(sample)))
+  const snap = (sample: number): number => (map ? snapSample(sample, effectiveGrid, map) : Math.max(0, Math.round(sample)))
 
   useEffect(() => {
     const el = scroller.current
@@ -686,7 +722,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     loopDrag.current = null
   }
 
-  // ---- clips: select, move, trim
+  // ---- clips: select, move, trim (edit mode changes body-drag / commit path)
   const clipEdges = (skip: string): number[] => section.tracks.flatMap((t) => (t.clips ?? []).filter((c) => c.id !== skip).flatMap((c) => [c.start, c.start + c.length]))
   const onClipDown = (e: React.PointerEvent<HTMLDivElement>, c: MusicClip, trackIndex: number): void => {
     if (e.button !== 0) return
@@ -696,9 +732,11 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     const box = e.currentTarget.getBoundingClientRect()
     const src = c.media.kind === 'music' ? sources.get(c.media.id) : undefined
     capture(e)
+    let mode: DragMode | 'slip' = dragModeAt(e.clientX - box.left, box.width)
+    if (mode === 'move' && getEditMode() === 'slip') mode = 'slip'
     drag.current = {
       id: c.id,
-      mode: dragModeAt(e.clientX - box.left, box.width),
+      mode,
       trackIndex,
       startX: e.clientX,
       origin: { start: c.start, length: c.length, sourceStart: c.sourceStart },
@@ -711,12 +749,28 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     const d = drag.current
     if (!d) return
     const dx = e.clientX - d.startX
-    if (!d.moved && Math.abs(dx) < 3 && d.mode !== 'move') return
+    if (!d.moved && Math.abs(dx) < 3 && d.mode !== 'move' && d.mode !== 'slip') return
     d.moved = true
+    const delta = (dx / pps) * sr
+    if (d.mode === 'slip') {
+      const sourceStart = slipSourceByDelta(d.origin, delta, d.sourceSamples)
+      const next = { id: d.id, trackIndex: d.trackIndex, start: d.origin.start, length: d.origin.length, sourceStart }
+      previewRef.current = next
+      setPreview(next)
+      return
+    }
     const lanes = e.currentTarget.closest('.arr-lanes')?.getBoundingClientRect()
     const vis = d.mode === 'move' && lanes && visualLaneHs.length ? laneAtHeights(e.clientY - lanes.top, visualLaneHs) : -1
     const lane = vis >= 0 ? (visualToTrack[vis] ?? d.trackIndex) : d.trackIndex
-    const g = m ? dragClip(d.mode, d.origin, (dx / pps) * sr, { grid, map: m, sourceSamples: d.sourceSamples, edges: d.edges, radius: pxToSample(EDGE_PX, sr, pps) }) : d.origin
+    const g = m
+      ? dragClip(d.mode, d.origin, delta, {
+          grid: effectiveGrid,
+          map: m,
+          sourceSamples: d.sourceSamples,
+          edges: d.edges,
+          radius: pxToSample(EDGE_PX, sr, pps)
+        })
+      : d.origin
     const next = { id: d.id, trackIndex: lane, ...g }
     previewRef.current = next // read on release, which can arrive before the next render
     setPreview(next)
@@ -727,7 +781,9 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     const p = previewRef.current
     previewRef.current = null
     setPreview(null)
-    arrangementClipUp(d, p, section, setNote)
+    arrangementClipUp(d, p, section, setNote, {
+      openSpot: getEditMode() === 'spot' ? (id) => setSpotClipId(id) : undefined
+    })
   }
 
   // DAW-D14c: MIDI clips move on the tick grid (tempo independent: the clip start is stored in ticks); one undo step per drag.
@@ -1250,6 +1306,15 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           items={clipMenuItems}
         />
       )}
+      {spotClipId ? (
+        <ArrangementSpotDialog
+          clipId={spotClipId}
+          sampleRate={sr}
+          samplesPerBeat={map ? Math.round((60 / (section.tempoMap?.[0]?.bpm ?? 120)) * sr) : undefined}
+          initialSample={musicPlayhead()}
+          onClose={() => setSpotClipId(null)}
+        />
+      ) : null}
       {stripInputs !== null && (
         <StripSilenceDialog
           inputs={stripInputs}

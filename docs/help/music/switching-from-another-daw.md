@@ -6,7 +6,7 @@ Mirage keeps its own styling. Music Studio views use familiar Edit and Mix windo
 | --- | --- |
 | Edit window | **Editor** tab (or **Arrange** for the full layout with mixer). Shortcut path: **Ctrl+=** toggles Editor ↔ Mix. |
 | Mix window | **Mix** tab, or detach with **Window › Music mixer in its own window**. Track-based mixer: one strip per track, same Mute / Solo / Record arm as the arrangement. |
-| Shuffle / Slip / Spot / Grid edit modes | Arrangement edit behaviour follows the current snap and tool settings (grid snap, free placement, and spot-to-playhead); see [Music Studio view modes](view-modes.md). |
+| Shuffle / Slip / Spot / Grid edit modes | Arrangement toolbar **Edit** modes: [Grid / Slip / Shuffle / Spot](edit-modes.md). Command Search: Edit mode Grid / Slip / Shuffle / Spot, Spot clip… |
 | Mute / Solo / Record arm | Same controls on strips and headers; Command Search: Mute / Solo / Record-arm selected track. |
 | One project, Edit and Mix | Same tracks in every view — switching views never duplicates or copies the song. |
 

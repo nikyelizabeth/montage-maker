@@ -871,6 +871,12 @@ const api = {
     recPresetSet: (preset: { enabled: boolean; frames: number }): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:set', preset),
     /** User presets of the built-in effects (list / save / rename / delete / import / export). */
     insertPresets: insertPresetBridge((channel, ...args) => ipcRenderer.invoke(channel, ...args)),
+    /** Track / strip presets (main: trackPresetStore.ts). Replies are `{ ok, reason }`; no path crosses. */
+    trackPresets: {
+      list: (): Promise<unknown> => ipcRenderer.invoke('trackPresets:list'),
+      save: (preset: unknown, overwrite: boolean, protectedProject: boolean): Promise<unknown> => ipcRenderer.invoke('trackPresets:save', preset, overwrite, protectedProject),
+      remove: (id: string): Promise<unknown> => ipcRenderer.invoke('trackPresets:delete', id)
+    },
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
     /** Test hooks only: manual null clock with a test input of `channels` channels / advance it by `frames`. */
     debugNull: (channels: number, opts?: { realtime: boolean }): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels, opts),

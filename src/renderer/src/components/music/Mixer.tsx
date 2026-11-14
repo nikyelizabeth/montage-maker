@@ -4,6 +4,7 @@ import type { MusicInsert } from '../../../../shared/audioInserts'
 import { INSTRUMENT_HOST_TRACK_TYPES, MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
 import { Button, Select } from '../../ui'
 import { DetailsMenu } from '../../ui/DetailsMenu'
+import { TrackPresetDialog } from './TrackPresetDialog'
 import { InfoTip } from '../InfoTip'
 import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../../../../shared/audioGraph'
 import { stripArm } from '../../../../shared/music/recording'
@@ -366,6 +367,7 @@ function StripName({ track, selected }: { track: MixTrack; selected: boolean }):
 }
 
 function StripTools({ track, folded, pinIndex, setWhy, children }: { track: MixTrack; folded: boolean; pinIndex: number; setWhy: (w: string | null) => void; children?: React.ReactNode }): React.JSX.Element {
+  const [presetMode, setPresetMode] = useState<'save' | 'apply' | null>(null)
   return (
     <DetailsMenu className="mx-menu" data-testid="mixer-menu" summaryLabel={`Strip menu of ${track.name}`} summaryTitle="Details, style, note, hide and pin of this strip">
     <div className="mx-tools" role="group" aria-label={`${track.name} strip tools`}>
@@ -404,6 +406,13 @@ function StripTools({ track, folded, pinIndex, setWhy, children }: { track: MixT
       {TYPE_LABEL[track.type] ? <span className="mx-type">{TYPE_LABEL[track.type]}</span> : null}
       <button type="button" className="btn mx-hide" data-testid="mixer-hide" aria-label={`Hide ${track.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(track.id)}>Hide</button>
       <button type="button" className={`btn mx-pin${pinIndex >= 0 ? ' on' : ''}`} data-testid="mixer-pin" aria-pressed={pinIndex >= 0} aria-label={`Pin ${track.name} strip`} title={pinIndex >= 0 ? 'Pinned: stays at the left edge while the strips scroll. Click to unpin.' : 'Pin this strip at the left edge while the strips scroll (not saved)'} onClick={() => toggleStripPinned(track.id)}>{pinIndex >= 0 ? 'Pinned' : 'Pin'}</button>
+      {track.type === 'folder' ? null : (
+        <>
+          <Button className="mx-preset" data-testid="mixer-preset-save" aria-label={`Save ${track.name} as a preset`} title="Save this strip or track as a named preset" onClick={() => setPresetMode('save')}>Save as preset…</Button>
+          <Button className="mx-preset" data-testid="mixer-preset-apply" aria-label={`Apply a preset to ${track.name}`} title="Apply a saved preset to this strip (one undo step)" disabled={track.locked === true} onClick={() => setPresetMode('apply')}>Apply preset…</Button>
+        </>
+      )}
+      {presetMode ? <TrackPresetDialog mode={presetMode} trackId={track.id} trackName={track.name} onClose={() => setPresetMode(null)} /> : null}
       {children}
     </div>
     </DetailsMenu>

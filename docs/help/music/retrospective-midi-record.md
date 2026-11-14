@@ -1,0 +1,21 @@
+# Retrospective MIDI record (in development)
+
+Played something great while not recording? **Capture MIDI** turns the last phrase you played into a clip, so you never have to say "I wish I had pressed Record".
+
+> **Status:** the capture model is built and tested, but the button, the Command Search entry and the engine's live input memory are not turned on yet. This page describes what it will do so the behaviour is settled first.
+
+## How it will work
+
+1. Arm or select a MIDI or instrument track and play. The app quietly remembers your recent notes and controller moves (sustain, pitch bend, mod wheel) for that track only.
+2. Press **Capture MIDI** (button or Ctrl K). The **last phrase** becomes a clip on the track. A phrase ends where you paused for more than about two seconds.
+3. If the transport was playing, the clip lands **where you played it** in the song, following the tempo and tempo changes. If the transport was stopped, the clip lands at the playhead.
+4. Capture is **one Undo step** ("Capture MIDI"). Notes still held when you press Capture end at that moment.
+
+## Privacy and limits
+
+- The memory is **RAM only**. It is cleared when you lock the profile, close the project or quit, and it is never written to disk unless you capture a phrase into a clip.
+- Only armed or selected tracks keep a memory; deselecting a track forgets its history.
+- It keeps up to about 8,000 messages or ten minutes per track, whichever comes first. A jump in time (locate or loop wrap) starts a fresh memory so a phrase never straddles it.
+- System-exclusive messages are not remembered.
+- Capturing never changes the memory, so you can capture again with different placement.
+- Protected projects stay encrypted: the clip is ordinary project data and nothing is written as a plain temporary file.
