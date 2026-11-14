@@ -15,7 +15,7 @@ Protected projects keep media encrypted; envelopes are project data only (no pla
 
 ## Clip Gain Lane (Labs)
 
-A dedicated **Clip Gain Lane** under the clip is experimental: turn on **Clip gain lane** under Settings → Labs (private-dev builds). It stays off by default until the 1.6.13 wire task mounts it. Same gestures and the same linear-in-gain curve as the waveform overlay; **Clear** removes the envelope in one undo step.
+A dedicated **Clip Gain Lane** under the selected audio clip is experimental: turn on **Clip gain lane** under Settings → Labs (private-dev builds; off by default). Select an audio clip in Arrangement to show the lane under that clip. Same gestures and the same linear-in-gain curve as the waveform overlay; **Clear** removes the envelope in one undo step. The waveform overlay stays always-on.
 
 ## Curve rule (live = offline)
 

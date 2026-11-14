@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   CLIP_GAIN_LANE_LABS_ID,
   clipSupportsGainEnvelope,
@@ -40,7 +40,7 @@ export interface ClipGainLaneProps {
  * clears. Each gesture is one undo step. Returns null when Labs is off.
  *
  * Shared ui/ Button only for Clear. Reuses MX-3b envelopeEdit / envelopeView so
- * the drawn line matches live + offline gain. Arrangement mount is a wire task.
+ * the drawn line matches live + offline gain. Mounted under the selected clip in Arrangement.
  */
 export function ClipGainLane({
   clip,
@@ -51,7 +51,14 @@ export function ClipGainLane({
   snapSample,
   labsEnabled
 }: ClipGainLaneProps): React.JSX.Element | null {
-  const enabled = labsEnabled ?? labsFlagEnabled(CLIP_GAIN_LANE_LABS_ID)
+  const [labsOn, setLabsOn] = useState(() => labsFlagEnabled(CLIP_GAIN_LANE_LABS_ID))
+  useEffect(() => {
+    if (labsEnabled !== undefined) return
+    const sync = (): void => setLabsOn(labsFlagEnabled(CLIP_GAIN_LANE_LABS_ID))
+    window.addEventListener('montage-labs-changed', sync)
+    return () => window.removeEventListener('montage-labs-changed', sync)
+  }, [labsEnabled])
+  const enabled = labsEnabled ?? labsOn
   const box = useRef<HTMLDivElement>(null)
   const [draft, setDraft] = useState<EnvPoint[] | null>(null)
   const [sel, setSel] = useState<number | null>(null)

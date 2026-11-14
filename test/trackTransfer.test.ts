@@ -4,17 +4,22 @@ import { newInsert } from '../src/shared/audioInserts'
 import { defaultLayout, defaultRouting } from '../src/shared/music/channelLayout'
 import { applyMusicCommand, emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 import {
+  DEST_SOURCE_ID_RE,
   IMPORT_TRACKS_LABEL,
+  MAX_MEDIA_COPY_PLAN,
   TRACK_TRANSFER_BUNDLE_VERSION,
   TRACK_TRANSFER_LABS_ID,
   collectTrackDependencies,
   emptyDest,
   extractTrackBundle,
+  isValidDestSourceId,
   musicSectionFromProject,
   parseTrackTransferBundle,
+  patchImportCommandMediaRefs,
   planTrackExport,
   planTrackImport,
-  remapTrackBundle
+  remapTrackBundle,
+  sanitizeTransferBaseName
 } from '../src/shared/music/trackTransfer'
 
 function seqIds(prefix: string): () => string {
@@ -292,6 +297,66 @@ test('musicSectionFromProject reads project.music', () => {
 test('musicSectionFromProject refuses absent music', () => {
   const r = musicSectionFromProject({ title: 'x' })
   assert.equal(r.ok, false)
+})
+
+test('patchImportCommandMediaRefs rewrites addClip.source.ref', () => {
+  const cmd = {
+    op: 'batch' as const,
+    label: IMPORT_TRACKS_LABEL,
+    commands: [
+      {
+        op: 'addClip' as const,
+        trackId: 't1',
+        clip: {
+          id: 'c1',
+          media: { kind: 'music' as const, id: 'd1' },
+          length: 10,
+          start: 0
+        },
+        source: {
+          id: 'd1',
+          ref: 'C:\\old\\a.wav',
+          name: 'a',
+          duration: 1,
+          channels: 2,
+          sampleRate: 48000
+        }
+      }
+    ]
+  }
+  const patched = patchImportCommandMediaRefs(cmd, [{ destSourceId: 'd1', ref: 'C:\\new\\a.wav', ok: true }])
+  assert.equal(patched.op, 'batch')
+  if (patched.op !== 'batch') return
+  const add = patched.commands[0]
+  assert.ok(add && add.op === 'addClip' && add.source)
+  if (add.op !== 'addClip' || !add.source) return
+  assert.equal(add.source.ref, 'C:\\new\\a.wav')
+})
+
+test('labs.trackTransfer is listed in LABS_FLAGS (default off) and commands resolve', async () => {
+  const { LABS_FLAGS, labsFlagById } = await import('../src/shared/flags')
+  const { commandById } = await import('../src/shared/commands')
+  const flag = labsFlagById('labs.trackTransfer')
+  assert.ok(flag, 'labs.trackTransfer must be in LABS_FLAGS')
+  assert.equal(flag!.defaultEnabled, false)
+  assert.equal(flag!.risk, 'low')
+  assert.ok(LABS_FLAGS.some((f) => f.id === 'labs.trackTransfer'))
+  assert.ok(commandById('labs.trackTransfer'), 'labs.trackTransfer command')
+  assert.ok(commandById('labs.trackTransferExport'), 'labs.trackTransferExport command')
+})
+
+test('destSourceId regex rejects path traversal ids', () => {
+  assert.equal(isValidDestSourceId('../../x'), false)
+  assert.equal(isValidDestSourceId('a/b'), false)
+  assert.equal(isValidDestSourceId('a\\b'), false)
+  assert.equal(isValidDestSourceId('ok_id-1'), true)
+  assert.equal(DEST_SOURCE_ID_RE.test('tt-m3x-1'), true)
+  assert.equal(MAX_MEDIA_COPY_PLAN, 512)
+})
+
+test('sanitizeTransferBaseName strips path segments', () => {
+  assert.equal(sanitizeTransferBaseName('..\\..\\secret.wav'), 'secret.wav')
+  assert.equal(sanitizeTransferBaseName('/tmp/a b.wav'), 'a_b.wav')
 })
 
 test('ciphertext mediaCopy mode for .mmenc refs', () => {

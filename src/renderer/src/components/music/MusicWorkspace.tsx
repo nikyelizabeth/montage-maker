@@ -10,9 +10,9 @@ import { startTimecodeFollow } from '../../store/timecodeFollow'
 import { useEngineSection } from '../../store/automationControl'
 import { metronomeExtra, useMetronome } from '../../store/musicMetronome'
 import { sectionRefs } from '../../../../shared/audioPlayback'
-import { panelsFor, useMusicViewMode } from './musicViewMode'
+import { getMusicViewMode, panelsFor, setMusicViewMode, toggleEditMix, useMusicViewMode } from './musicViewMode'
 import { Button, Notice, Popover } from '../../ui'
-import { runCommand } from '../../store/commands'
+import { registerCommands, runCommand } from '../../store/commands'
 import { Detached } from '../PopOut'
 import { useDetached } from '../../store/workspace'
 import { Arrangement } from './Arrangement'
@@ -291,6 +291,28 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   useTrackCommands(section)
   usePluginEditorCommands() // DAW-E5a: Show / Dock / Close plugin editor (Ctrl K)
   useEditorProject()
+  // PARITY-DAW-edit-mix: Arrange / Mix / Editor views + Ctrl+= toggle (registry-only; studio bar tabs stay the click path).
+  useEffect(
+    () =>
+      registerCommands({
+        'music.viewArrange': { run: () => setMusicViewMode('arrange') },
+        'music.viewMix': { run: () => setMusicViewMode('mix') },
+        'music.viewEdit': { run: () => setMusicViewMode('edit') },
+        'music.toggleEditMix': { run: () => { toggleEditMix() } }
+      }),
+    []
+  )
+  // In-app check hook (same pattern as __mmSel): drive view mode without relying on synthetic Mod+= delivery.
+  useEffect(() => {
+    const w = window as unknown as { __mmMusicView?: unknown }
+    w.__mmMusicView = {
+      get: getMusicViewMode,
+      set: setMusicViewMode,
+      toggle: () => toggleEditMix(),
+      run: (id: string) => runCommand(id)
+    }
+    return () => { delete w.__mmMusicView }
+  }, [])
   const clips = section ? section.tracks.reduce((n, t) => n + (t.clips?.length ?? 0), 0) + (section.midi?.clips.length ?? 0) : 0
   const tempo = section?.tempoMap[0]?.bpm
   const sig = section?.timeSigMap[0]

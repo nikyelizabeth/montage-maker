@@ -138,12 +138,14 @@ test('Arrangement has no in-list Add audio buttons; right-click Add track menu i
   assert.equal(/data-testid="arr-lane-add-audio"/.test(src), false)
   assert.equal(/data-testid="arr-track-add-audio"/.test(src), false)
   assert.match(src, /data-testid="arr-add-track-hint"/)
-  assert.match(src, /Right-click to add a track/)
+  assert.match(src, /or right-click for more track types/)
+  assert.match(src, /EmptyAddTrackPrimaries/)
   assert.match(src, /label: 'Add track'/)
   assert.match(src, /runDawAddTrack\(section, c\.id, \{ afterTrackId:/)
   assert.match(src, /openAddTrackContext/)
   assert.match(src, /AddTrackButton/)
   assert.match(btn, /data-testid="arr-add-track"/)
+  assert.match(btn, /arr-add-audio-track/)
 })
 
 test('combinedVideoPaneHeight is chrome + content (no fixed 214 reserved for collapsed panels)', () => {

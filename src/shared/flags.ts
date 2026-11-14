@@ -102,6 +102,22 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
       '1.6.13 work-ahead: edit equal-gain or equal-power crossfades between two abutting or overlapping audio clips (zero-crossing snap when PCM is available). Arrangement clip menu and Ctrl K; one undo step. Off until enabled here.',
     risk: 'low',
     defaultEnabled: false
+  },
+  {
+    id: 'labs.trackTransfer',
+    name: 'Track import/export',
+    description:
+      '1.6.13 work-ahead: import selected tracks from another Mirage project (or export them as a .mmtracks.json package). File → Import/Export and Ctrl K; one undo step on import. Encrypted media stays sealed. Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.clipGainLane',
+    name: 'Clip gain lane',
+    description:
+      '1.6.13 work-ahead: show a dedicated Clip Gain Lane under the selected audio clip in Arrangement (points, linear-in-gain curve, Clear). Waveform overlay stays always-on. Off until enabled here; one undo step per gesture.',
+    risk: 'low',
+    defaultEnabled: false
   }
 ]
 

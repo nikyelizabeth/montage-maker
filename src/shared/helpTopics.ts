@@ -240,7 +240,16 @@ export const HELP_TOPICS: HelpTopic[] = [
       'silence',
       'labs',
       'threshold',
-      'arrangement'
+      'arrangement',
+      'track import',
+      'track export',
+      'import tracks',
+      'export tracks',
+      'mmtracks',
+      'clip gain',
+      'gain envelope',
+      'clip gain lane',
+      'envelope'
     ],
     view: 'montage',
     sections: [
@@ -282,6 +291,22 @@ export const HELP_TOPICS: HelpTopic[] = [
           'In Music Studio, Settings → Labs can enable Crossfade editor (off by default). Select two abutting or overlapping audio clips on the same track, then right-click → Crossfade… or search Crossfade… in Ctrl K.',
           'Choose equal gain or equal power, symmetric or asymmetric lengths, and optionally snap cuts to zero crossings when decoded PCM is available. Apply is one undo step; source files are not rewritten.',
           'Full detail: docs/help/music/crossfade-editor.md.'
+        ]
+      },
+      {
+        heading: 'Track import and export (Labs)',
+        points: [
+          'In Music Studio, Settings → Labs can enable Track import/export (off by default). File → Import → Import tracks… or Ctrl K opens a Mirage project picker; File → Export → Export tracks… writes a .mmtracks.json package of the selected tracks.',
+          'Import remaps clips, inserts, plugins, sends and automation as one undo step. Encrypted media is copied as sealed bytes only — never as plaintext.',
+          'Full detail: docs/help/music/track-import-export.md.'
+        ]
+      },
+      {
+        heading: 'Clip gain lane (Labs)',
+        points: [
+          'In Music Studio, Settings → Labs can enable Clip gain lane (off by default). Select an audio clip in Arrangement to show a dedicated gain envelope lane under that clip.',
+          'Alt+click creates a flat envelope; click the line to add points; drag to move; Clear or double-click removes it. Each gesture is one undo step. The always-on waveform overlay still works the same way.',
+          'Full detail: docs/help/music/clip-gain.md.'
         ]
       },
       {

@@ -169,6 +169,7 @@ import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
 import { createLiveLoopFinder } from './library/loopFindLive'
 import { registerMidiFileIpc } from './midiFileIpc'
+import { registerTrackTransferIpc } from './trackTransfer'
 import { registerInterchangeIpc } from './interchange/ipc'
 import { checkShellPath } from './shellOpen'
 import { cancelRenders, midiCaptureSources, pluginEditorRelay, registerAudioPlaybackIpc, resetPlayback, setPluginEditorHooks, transportSnapshot } from './audioPlaybackIpc'
@@ -2326,6 +2327,7 @@ function registerIpc(): void {
     return { ok: true }
   })
   registerMidiFileIpc(handle)
+  registerTrackTransferIpc(handle)
   registerInterchangeIpc(handle)
   // DAW-D3 cp1c2b: the production MIDI capture host. Everything it needs (routes, tempo, clock position, project identity, lock
   // epoch, protection scope) is resolved here in main; the window only names intents and track ids. Available only behind musicStudio.

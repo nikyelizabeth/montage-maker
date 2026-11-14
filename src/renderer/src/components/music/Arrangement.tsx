@@ -29,15 +29,35 @@ import { droppedItems, endDrag } from '../../store/dragPayload'
 import { clipEnvelopeCommand, musicCommand } from '../../store/musicEdits'
 import { registerCommands } from '../../store/commands'
 import { loadStripSilenceInputs } from '../../store/stripSilencePeaks'
+import {
+  bundleFromSourceSection,
+  exportSelectedTracksPackage,
+  prepareImportApply,
+  readSourceProjectMusicIpc
+} from '../../store/trackTransferIpc'
 import { BEAT_MAP_PLACE_EVENT, BEAT_MAPPING_LABS_ID } from './BeatMapPanel'
 import { labsFlagEnabled } from '../LabsSettingsSection'
 import { STRIP_SILENCE_LABS_ID, StripSilenceDialog } from './StripSilenceDialog'
 import { CROSSFADE_EDITOR_LABS_ID, CrossfadeEditor } from './CrossfadeEditor'
+import {
+  TRACK_TRANSFER_LABS_ID,
+  TrackImportDialog,
+  type TrackImportDialogProps
+} from './TrackImportDialog'
 import { resolveCrossfadePair, type CrossfadePairInput } from '../../../../shared/music/crossfadeEditor'
+import type { TrackTransferBundle } from '../../../../shared/music/trackTransfer'
 import { setSelectedClips, setSelectedTrack, useMusicSelection } from '../../store/musicSelection'
 import { commitMusicLoop, locateMusic, musicLoop, musicPlayhead, setMusicLoop, useMusicLoop, useMusicPlayhead } from '../../store/musicTransport'
 import { ClipWave, TakeLanesPanel } from './ArrangementLanes'
-import { AddTrackButton } from './AddTrackButton'
+import { CLIP_GAIN_LANE_LABS_ID, ClipGainLane } from './ClipGainLane'
+import { AddTrackButton, EmptyAddTrackPrimaries } from './AddTrackButton'
+import { Dialog } from '../../ui/Dialog'
+import {
+  cancelPendingRemoveTrack,
+  confirmPendingRemoveTrack,
+  requestRemoveTrack,
+  usePendingRemoveTrack
+} from '../../store/musicRemoveTrack'
 import {
   ArrangementOverviewRow,
   ArrangementRulerRows,
@@ -250,6 +270,11 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const [stripInputs, setStripInputs] = useState<readonly ClipPeaksInput[] | null>(null)
   /** Labs crossfade editor pair (null = closed). */
   const [crossfadePair, setCrossfadePair] = useState<CrossfadePairInput | null>(null)
+  /** Labs track import dialog (null = closed). */
+  const [trackImport, setTrackImport] = useState<{
+    bundle: TrackTransferBundle
+    sourceWarnings: readonly string[]
+  } | null>(null)
   /** Survives Arrangement re-renders so harness can read Apply results after the project updates. */
   const crossfadeHookBag = useRef<{
     lastAudition: { shape: string; windowSamples: number } | null
@@ -265,6 +290,10 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       }>
     } | null
   }>({ lastAudition: null, lastApply: null })
+  /** Harness: last Clip Gain Lane envelope command (one undo) + live clip env from the project store. */
+  const clipGainHookBag = useRef<{
+    last: { ok: boolean; refused: string | null; points: number | null } | null
+  }>({ last: null })
   const [overviewOn, setOverviewOn] = useState(readArrangementOverviewPref)
   const openAddTrackContext = (e: ReactMouseEvent, afterTrackId?: string | null): void => {
     if (inView) return
@@ -299,24 +328,116 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     }
     setCrossfadePair(pair)
   }
+  const openTrackImport = (): void => {
+    if (!labsFlagEnabled(TRACK_TRANSFER_LABS_ID)) {
+      setTrackImport(null)
+      return
+    }
+    void readSourceProjectMusicIpc().then((r) => {
+      if (!r.ok) {
+        if (r.cancelled) return
+        setNote(r.reason)
+        return
+      }
+      const ex = bundleFromSourceSection(r.section)
+      if (!ex.ok) {
+        setNote(ex.reason)
+        return
+      }
+      setTrackImport({ bundle: ex.bundle, sourceWarnings: ex.warnings })
+    })
+  }
+  const openTrackImportWithBundle = (
+    bundle: TrackTransferBundle,
+    sourceWarnings: readonly string[] = []
+  ): void => {
+    if (!labsFlagEnabled(TRACK_TRANSFER_LABS_ID)) {
+      setTrackImport(null)
+      return
+    }
+    setTrackImport({ bundle, sourceWarnings })
+  }
+  const exportSelectedTracks = (): void => {
+    if (!labsFlagEnabled(TRACK_TRANSFER_LABS_ID)) {
+      setNote('Turn on Track import/export in Settings → Labs')
+      return
+    }
+    const ids: string[] = []
+    if (selectedTrack) ids.push(selectedTrack)
+    else {
+      const hit = new Set<string>()
+      for (const t of section.tracks) {
+        if ((t.clips ?? []).some((c) => selected.includes(c.id))) hit.add(t.id)
+      }
+      for (const mc of section.midi?.clips ?? []) {
+        if (selected.includes(mc.id)) hit.add(mc.trackId)
+      }
+      ids.push(...hit)
+    }
+    if (!ids.length) {
+      setNote('Select a track (or clips on a track) to export')
+      return
+    }
+    void exportSelectedTracksPackage(section, ids).then((r) => {
+      if (!r.ok) {
+        if (r.cancelled) return
+        setNote(r.reason)
+        return
+      }
+      setNote(`Exported ${ids.length} track${ids.length === 1 ? '' : 's'} to ${r.file}`)
+    })
+  }
+  const trackTransferHookBag = useRef<{
+    lastApply: { ok: boolean; refused: string | null; tracks: number } | null
+  }>({ lastApply: null })
+  const applyTrackImport: TrackImportDialogProps['onApply'] = (command, mediaCopy) => {
+    void prepareImportApply(command, mediaCopy).then((prep) => {
+      if (!prep.ok) {
+        trackTransferHookBag.current.lastApply = { ok: false, refused: prep.reason, tracks: -1 }
+        setNote(prep.reason)
+        return
+      }
+      const err = musicCommand(prep.command)
+      const tracks = (projectStore.getState().project.music as MusicSection | undefined)?.tracks?.length ?? -1
+      trackTransferHookBag.current.lastApply = { ok: !err, refused: err, tracks }
+      if (err) setNote(err)
+    })
+  }
   const labsClipMenuOn = (): boolean =>
     labsFlagEnabled(STRIP_SILENCE_LABS_ID) || labsFlagEnabled(CROSSFADE_EDITOR_LABS_ID)
+  const pendingRemove = usePendingRemoveTrack()
   const addTrackMenuItems = useMemo((): MenuItem[] => {
     if (!addTrackMenu) return []
     const after = addTrackMenu.afterTrackId
-    return [
+    const items: MenuItem[] = [
       {
         label: 'Add track',
         items: DAW_ADD_TRACK_CHOICES.map((c) => ({
           label: c.label,
           title: c.title,
           onSelect: () => {
+            // Context menu keeps insert-below; registry commands append (toolbar / empty state / Ctrl K).
             const why = runDawAddTrack(section, c.id, { afterTrackId: after })
             if (why) setNote(why)
           }
         }))
       }
     ]
+    // Right-click on a track: Delete that track (confirm when it has clips).
+    if (after) {
+      const t = section.tracks.find((x) => x.id === after)
+      if (t) {
+        items.push({
+          label: 'Delete track',
+          title: `Remove “${t.name}” from the arrangement (Undo brings it back)`,
+          onSelect: () => {
+            const why = requestRemoveTrack(section, t.id)
+            if (why) setNote(why)
+          }
+        })
+      }
+    }
+    return items
   }, [addTrackMenu, section])
   const clipMenuItems = useMemo((): MenuItem[] => {
     if (!clipMenu || !labsClipMenuOn()) return []
@@ -361,6 +482,12 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       },
       [CROSSFADE_EDITOR_LABS_ID]: {
         run: () => openCrossfadeEditor()
+      },
+      [TRACK_TRANSFER_LABS_ID]: {
+        run: () => openTrackImport()
+      },
+      'labs.trackTransferExport': {
+        run: () => exportSelectedTracks()
       }
     })
   })
@@ -368,6 +495,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     const w = window as unknown as {
       __mmStripSilence?: unknown
       __mmCrossfadeEditor?: unknown
+      __mmTrackTransfer?: unknown
+      __mmClipGainLane?: unknown
     }
     w.__mmStripSilence = {
       open: () => openStripSilence(),
@@ -406,9 +535,38 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         bag.lastApply = v
       }
     }
+    const ttBag = trackTransferHookBag.current
+    w.__mmTrackTransfer = {
+      open: () => openTrackImport(),
+      openWithBundle: (bundle: TrackTransferBundle, sourceWarnings: readonly string[] = []) =>
+        openTrackImportWithBundle(bundle, sourceWarnings),
+      close: () => setTrackImport(null),
+      exportSelected: () => exportSelectedTracks(),
+      labsOn: () => labsFlagEnabled(TRACK_TRANSFER_LABS_ID),
+      get lastApply() {
+        return ttBag.lastApply
+      }
+    }
+    const cgBag = clipGainHookBag.current
+    w.__mmClipGainLane = {
+      labsOn: () => labsFlagEnabled(CLIP_GAIN_LANE_LABS_ID),
+      clipEnv: (id: string) => {
+        const music = projectStore.getState().project.music as MusicSection | undefined
+        const clip = (music?.tracks ?? []).flatMap((t) => t.clips ?? []).find((c) => c.id === id)
+        return clip && Array.isArray(clip.gainEnv) ? clip.gainEnv : null
+      },
+      get last() {
+        return cgBag.last
+      },
+      set last(v: typeof cgBag.last) {
+        cgBag.last = v
+      }
+    }
     return () => {
       delete w.__mmStripSilence
       delete w.__mmCrossfadeEditor
+      delete w.__mmTrackTransfer
+      delete w.__mmClipGainLane
     }
   })
   const loop = useMusicLoop()
@@ -630,6 +788,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   }
 
   const showLoop = loop.start !== null && loop.end !== null && loop.end > loop.start
+  const punch = section.punch
+  const showPunch = !!punch && punch.end > punch.start
   // The toolbar controls: a row of their own in the Music Studio; in Combined they sit in the ruler's header corner so the
   // timeline has one toolbar (the video one) and one overview (the video OverviewStrip).
   const toolbarControls = (
@@ -701,6 +861,17 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
       {showLoop && <LoopRange testId="arr-loop" enabled={loop.enabled} left={sampleToPx(loop.start!, sr, pps)} width={sampleToPx(loop.end! - loop.start!, sr, pps)} label={m ? `Loop ${barBeatLabel(loop.start!, m)}–${barBeatLabel(loop.end!, m)}` : 'Loop'} />}
       {showLoop && <InOutFlag kind="in" testId="arr-flag-in" left={sampleToPx(loop.start!, sr, pps)} />}
       {showLoop && <InOutFlag kind="out" testId="arr-flag-out" left={sampleToPx(loop.end!, sr, pps)} />}
+      {showPunch && punch && (
+        <LoopRange
+          testId="arr-punch"
+          enabled={punch.enabled}
+          left={sampleToPx(punch.start, sr, pps)}
+          width={sampleToPx(punch.end - punch.start, sr, pps)}
+          label={m ? `Punch ${barBeatLabel(punch.start, m)}–${barBeatLabel(punch.end, m)}` : 'Punch'}
+        />
+      )}
+      {showPunch && punch && <InOutFlag kind="in" testId="arr-punch-flag-in" left={sampleToPx(punch.start, sr, pps)} />}
+      {showPunch && punch && <InOutFlag kind="out" testId="arr-punch-flag-out" left={sampleToPx(punch.end, sr, pps)} />}
       {inSlot && hoverPx !== null && <span className="arr-hover-time" data-testid="arr-hover-time" style={{ left: hoverPx + 6 }}>{mmss(pxToSample(hoverPx, sr, pps) / sr)}</span>}
     </div>
   )
@@ -793,7 +964,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                 data-testid="arr-add-track-hint"
                 onContextMenu={(e) => openAddTrackContext(e, null)}
               >
-                Right-click to add a track
+                <EmptyAddTrackPrimaries />
+                <span className="arr-hint">or right-click for more track types</span>
               </div>
             ) : (
               trackGroups.map((grp) => {
@@ -915,36 +1087,70 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                     const cg = p ?? c
                     if (!clipInRange(cg.start, cg.length, range, pxToSample(40, sr, pps)) && !p) return null
                     const src = c.media.kind === 'music' ? sources.get(c.media.id) : undefined
+                    const clipLeft = sampleToPx(cg.start, sr, pps)
+                    const clipW = Math.max(2, sampleToPx(cg.length, sr, pps))
                     return (
-                      <div
-                        key={c.id}
-                        className={`music-clip arr-clip${selected.includes(c.id) ? ' selected' : ''}${p ? ' dragging' : ''}`}
-                        data-testid="music-clip"
-                        data-selected={selected.includes(c.id)}
-                        data-start={cg.start}
-                        data-length={cg.length}
-                        style={{ left: sampleToPx(cg.start, sr, pps), width: Math.max(2, sampleToPx(cg.length, sr, pps)), ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}
-                        title={src?.name ?? 'Missing audio'}
-                        onPointerDown={(e) => onClipDown(e, c, ti)}
-                        onDoubleClick={() => window.dispatchEvent(new CustomEvent(OPEN_LOWER_EVENT, { detail: 'audio' }))}
-                        onContextMenu={(e) => {
-                          if (inView || !labsClipMenuOn()) return
-                          e.preventDefault()
-                          e.stopPropagation()
-                          setAddTrackMenu(null)
-                          setClipMenu({ x: e.clientX, y: e.clientY, clipId: c.id })
-                        }}
-                        onPointerMove={onClipMove}
-                        onPointerUp={onClipUp}
-                        onPointerCancel={() => {
-                          drag.current = null
-                          previewRef.current = null
-                          setPreview(null)
-                        }}
-                      >
-                        <span className="arr-clip-title">{src?.name ?? 'Missing audio'}</span>
-                        <ClipWave clip={{ ...c, ...cg }} source={src ? { ref: src.ref, channels: src.channels, id: src.id } : undefined} sampleRate={sr} snap={snap} onEnvelope={p ? undefined : (pts) => setNote(musicCommand(clipEnvelopeCommand(c, pts)) ?? '')} />
-                      </div>
+                      <Fragment key={c.id}>
+                        <div
+                          className={`music-clip arr-clip${selected.includes(c.id) ? ' selected' : ''}${p ? ' dragging' : ''}`}
+                          data-testid="music-clip"
+                          data-selected={selected.includes(c.id)}
+                          data-start={cg.start}
+                          data-length={cg.length}
+                          style={{ left: clipLeft, width: clipW, ['--clip-tint' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}
+                          title={src?.name ?? 'Missing audio'}
+                          onPointerDown={(e) => onClipDown(e, c, ti)}
+                          onDoubleClick={() => window.dispatchEvent(new CustomEvent(OPEN_LOWER_EVENT, { detail: 'audio' }))}
+                          onContextMenu={(e) => {
+                            if (inView || !labsClipMenuOn()) return
+                            e.preventDefault()
+                            e.stopPropagation()
+                            setAddTrackMenu(null)
+                            setClipMenu({ x: e.clientX, y: e.clientY, clipId: c.id })
+                          }}
+                          onPointerMove={onClipMove}
+                          onPointerUp={onClipUp}
+                          onPointerCancel={() => {
+                            drag.current = null
+                            previewRef.current = null
+                            setPreview(null)
+                          }}
+                        >
+                          <span className="arr-clip-title">{src?.name ?? 'Missing audio'}</span>
+                          <ClipWave clip={{ ...c, ...cg }} source={src ? { ref: src.ref, channels: src.channels, id: src.id } : undefined} sampleRate={sr} snap={snap} onEnvelope={p ? undefined : (pts) => setNote(musicCommand(clipEnvelopeCommand(c, pts)) ?? '')} />
+                        </div>
+                        {selected.includes(c.id) && !p ? (
+                          <div
+                            data-testid="clip-gain-lane-host"
+                            style={{
+                              position: 'absolute',
+                              left: clipLeft,
+                              width: clipW,
+                              bottom: 0,
+                              zIndex: 4,
+                              boxSizing: 'border-box'
+                            }}
+                            onPointerDown={(e) => e.stopPropagation()}
+                          >
+                            <ClipGainLane
+                              clip={c}
+                              width={clipW}
+                              height={40}
+                              onEnvelopeCommand={(cmd) => {
+                                const err = musicCommand(cmd)
+                                const points =
+                                  cmd.op === 'setClipEnvelope' ? (cmd.points ? cmd.points.length : 0) : null
+                                clipGainHookBag.current.last = { ok: !err, refused: err, points }
+                                if (err) setNote(err)
+                              }}
+                              snapSample={(local) => {
+                                const snapped = snap(c.start + local)
+                                return Math.max(0, Math.min(c.length, snapped - c.start))
+                              }}
+                            />
+                          </div>
+                        ) : null}
+                      </Fragment>
                     )
                   })}
                   {map && (section.midi?.clips ?? []).filter((mc) => (midiPreview && midiPreview.id === mc.id && !midiDrag.current?.copy ? midiPreview.trackIndex === ti : mc.trackId === t.id)).map((mc) => {
@@ -1083,6 +1289,43 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
             )
           }}
         />
+      )}
+      {trackImport !== null && (
+        <TrackImportDialog
+          dest={section}
+          bundle={trackImport.bundle}
+          sourceWarnings={trackImport.sourceWarnings}
+          onClose={() => setTrackImport(null)}
+          onApply={applyTrackImport}
+        />
+      )}
+      {pendingRemove && (
+        <Dialog
+          title={`Delete “${pendingRemove.name}”?`}
+          size="S"
+          icon="warn"
+          danger={{ object: pendingRemove.name }}
+          onClose={cancelPendingRemoveTrack}
+          actions={
+            <>
+              <Button autoFocus data-testid="arr-delete-track-cancel" onClick={cancelPendingRemoveTrack}>Cancel</Button>
+              <Button
+                kind="danger"
+                data-testid="arr-delete-track-confirm"
+                onClick={() => {
+                  const why = confirmPendingRemoveTrack()
+                  if (why) setNote(why)
+                }}
+              >
+                Delete track
+              </Button>
+            </>
+          }
+        >
+          <p data-testid="arr-delete-track-msg">
+            This track has {pendingRemove.clips} clip{pendingRemove.clips === 1 ? '' : 's'}. Delete removes the track and its clips from the arrangement (the audio files stay). Undo brings the track back.
+          </p>
+        </Dialog>
       )}
     </div>
   )

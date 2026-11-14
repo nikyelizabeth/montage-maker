@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { MusicCommand } from '../../../../shared/music/model'
+import { readMusic, type MusicCommand, type MusicRange } from '../../../../shared/music/model'
 import { musicCommand } from '../../store/musicEdits'
 import { useMusicSelection } from '../../store/musicSelection'
 import { validateTransportState, type TransportState } from '../../../../shared/audioProtocol'
@@ -13,6 +13,7 @@ import { WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback
 import { registerCommands, runCommand } from '../../store/commands'
 import { commandById, commandState, type CommandContext } from '../../../../shared/commands'
 import { useCommandContext } from '../../store/commandContext'
+import { useProjectState } from '../../store/project'
 
 /** Minimal context for a window without App (the music pop-out): unlocked, Music Studio on, writable project. */
 const POPOUT_CONTEXT: CommandContext = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'montage', studio: 'music', musicStudio: true, capabilities: { assistant: false, aiModels: false } }
@@ -81,6 +82,9 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
   const loop = useMusicLoop()
   const held = useMusicPlayhead()
   const [error, setError] = useState<string | null>(null)
+  const projectMusic = useProjectState().project.music
+  const punchRead = readMusic(projectMusic)
+  const punch: MusicRange | undefined = punchRead.status === 'ok' ? punchRead.section.punch : undefined
   const rate = st?.sampleRate || sampleRate
   const reported = st ? Math.max(0, st.samplePosition - st.outputLatencySamples) : 0
   const playing = st?.playing === true
@@ -197,14 +201,33 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
     if (!loop.enabled && !validRange(loop)) return setError('Set a loop start and end first.')
     commitLoop({ ...loop, enabled: !loop.enabled })
   }
+  const validPunch = (p: MusicRange | undefined): p is MusicRange => !!p && p.end > p.start
+  const setPunchIn = (): void => {
+    const end = punch && punch.end > position ? punch.end : position + Math.max(1, Math.round(rate))
+    const why = musicCommand({ op: 'setPunch', range: { start: position, end, enabled: punch?.enabled === true && end > position } })
+    if (why) setError(why)
+  }
+  const setPunchOut = (): void => {
+    if (!punch || position <= punch.start) return setError('The punch-out must be after the punch-in.')
+    const why = musicCommand({ op: 'setPunch', range: { start: punch.start, end: position, enabled: punch.enabled } })
+    if (why) setError(why)
+  }
+  const togglePunch = (): void => {
+    if (!validPunch(punch)) return setError('Set punch-in and punch-out first.')
+    const why = musicCommand({ op: 'setPunch', range: { start: punch.start, end: punch.end, enabled: !punch.enabled } })
+    if (why) setError(why)
+  }
   // Registry bindings (F15): the buttons run the commands; the latest closures are bound while the bar is mounted.
-  const cmdRef = useRef({ toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut })
-  cmdRef.current = { toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut }
+  const cmdRef = useRef({ toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut, punchIn: setPunchIn, punchOut: setPunchOut, punchToggle: togglePunch })
+  cmdRef.current = { toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut, punchIn: setPunchIn, punchOut: setPunchOut, punchToggle: togglePunch }
   useEffect(() => registerCommands({
     'music.toStart': { run: () => { if (engineReadyRef.current) cmdRef.current.toStart() } },
     'music.record': { run: () => cmdRef.current.record() },
     'music.loopIn': { run: () => { if (engineReadyRef.current) cmdRef.current.loopIn() } },
-    'music.loopOut': { run: () => { if (engineReadyRef.current) cmdRef.current.loopOut() } }
+    'music.loopOut': { run: () => { if (engineReadyRef.current) cmdRef.current.loopOut() } },
+    'music.punchIn': { run: () => cmdRef.current.punchIn() },
+    'music.punchOut': { run: () => cmdRef.current.punchOut() },
+    'music.punchToggle': { run: () => cmdRef.current.punchToggle() }
   }), [])
   const engineReadyRef = useRef(engineReady)
   engineReadyRef.current = engineReady
@@ -220,6 +243,9 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
   const recordCmd = cmdState('music.record')
   const loopInCmd = cmdState('music.loopIn')
   const loopOutCmd = cmdState('music.loopOut')
+  const punchInCmd = cmdState('music.punchIn')
+  const punchOutCmd = cmdState('music.punchOut')
+  const punchToggleCmd = cmdState('music.punchToggle')
   // The bar's ruler always shows the first WINDOW_SECONDS; click jumps, dragging the head (or the ruler) scrubs, arrows nudge.
   const rulerRef = useRef<HTMLDivElement>(null)
   const scrub = usePlayheadScrub({
@@ -237,6 +263,10 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
   const showLoop = loop.start !== null && loop.end !== null && loop.end > loop.start
   const loopLeft = showLoop ? Math.min(1, loop.start! / windowSamples) : 0
   const loopRight = showLoop ? Math.min(1, loop.end! / windowSamples) : 0
+  const showPunch = validPunch(punch)
+  const punchLeft = showPunch ? Math.min(1, punch.start / windowSamples) : 0
+  const punchRight = showPunch ? Math.min(1, punch.end / windowSamples) : 0
+  const punchOn = showPunch && punch.enabled
 
   return (
     <div className="music-transport" data-testid="transport" data-playing={playing ? 'true' : 'false'} data-position={position}>
@@ -248,6 +278,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
           <IconButton label={recordCmd.disabled ? (recordCmd.why ?? 'Select one MIDI or instrument track to record') : 'Record MIDI on the selected track'} className="transport-rec" data-testid="transport-record-midi"
             selected={recording} tone="danger" disabled={recordCmd.disabled}onClick={() => void runCommand('music.record')}>●</IconButton>
           <IconButton label={loop.enabled ? 'Loop on (click to turn off)' : 'Loop off (click to turn on)'} className="transport-loop-btn" data-testid="loop-toggle" selected={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>⟲</IconButton>
+          <IconButton label={punchOn ? 'Punch on (click to turn off)' : 'Punch off (click to turn on)'} className="transport-punch-btn" data-testid="punch-toggle" selected={punchOn} disabled={punchToggleCmd.disabled} onClick={() => void runCommand('music.punchToggle')}>⌖</IconButton>
           <IconButton label="On-screen keyboard (pop-up)" data-testid="transport-keyboard" onClick={() => window.dispatchEvent(new Event('mm-toggle-keyboard-popup'))}>🎹</IconButton>
         </span>
         {/* One LCD panel (MainV3): BARS | BEATS, TIME, START/END/LENGTH and tempo. Bar positions only with a tempo map, never invented. */}
@@ -277,11 +308,13 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
             </span>
           )}
         </span>
-        <Popover label="Loop and fold options" trigger="More ▾">
+        <Popover label="Loop, punch and fold options" trigger="More ▾">
           <div className="transport-more" data-testid="transport-more">
             <span className="transport-loop-controls">
               <Button data-testid="loop-in" disabled={loopInCmd.disabled} onClick={() => void runCommand('music.loopIn')} title={loopInCmd.why ?? 'Set the loop start at the playhead'}>Loop in</Button>
               <Button data-testid="loop-out" disabled={loopOutCmd.disabled} onClick={() => void runCommand('music.loopOut')} title={loopOutCmd.why ?? 'Set the loop end at the playhead'}>Loop out</Button>
+              <Button data-testid="punch-in" disabled={punchInCmd.disabled} onClick={() => void runCommand('music.punchIn')} title={punchInCmd.why ?? 'Set punch-in at the playhead'}>Punch in</Button>
+              <Button data-testid="punch-out" disabled={punchOutCmd.disabled} onClick={() => void runCommand('music.punchOut')} title={punchOutCmd.why ?? 'Set punch-out at the playhead'}>Punch out</Button>
             </span>
             <span className="transport-fold" data-testid="midi-fold">
               <label title="When a recorded take is placed, move out-of-key notes to the nearest note in the chosen scale. The recording itself is kept unchanged. Drum tracks are never folded.">
@@ -306,6 +339,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
       {engineReady && <TransportMeter />}
       <div className="transport-ruler" data-testid="transport-ruler" role="slider" aria-label="Playhead position" title="Playhead position: drag or use the arrow keys to move it" aria-valuenow={Math.round(position)} ref={rulerRef} tabIndex={0} onPointerDown={scrub.onRulerPointerDown} onKeyDown={scrub.onKeyDown}>
         {showLoop && <div className="transport-loop" data-testid="transport-loop" style={{ left: `${loopLeft * 100}%`, width: `${(loopRight - loopLeft) * 100}%` }} />}
+        {showPunch && <div className={`transport-punch${punchOn ? '' : ' off'}`} data-testid="transport-punch" style={{ left: `${punchLeft * 100}%`, width: `${(punchRight - punchLeft) * 100}%` }} />}
         <Playhead testId="transport-playhead" left={`${ratio * 100}%`} dragging={scrub.dragging} bubble={scrub.bubble} snapTag={scrub.snapTag} onScrubStart={scrub.onScrubStart} />
       </div>
       </div>

@@ -10,8 +10,8 @@
  * main (`src/main/trackTransfer.ts`) to execute before apply. Protected media
  * must stay encrypted (ciphertext copy only; no plaintext temps).
  *
- * Labs flag registration (`LABS_FLAGS`), IPC registration and Arrangement mount
- * are a later wire task.
+ * Labs flag: `labs.trackTransfer`. IPC channels and Arrangement mount are wired
+ * from the track-import-export-wire task.
  */
 import { chainProblem, type MusicInsert } from '../audioInserts'
 import { readChain } from '../plugins/pluginState'
@@ -51,6 +51,32 @@ export const EXPORT_TRACKS_LABEL = 'Export tracks'
 
 /** Cap so a hostile selection cannot allocate without bound. */
 export const MAX_TRANSFER_TRACKS = MUSIC_CAPS.tracks
+
+/** Cap on media-copy plan length (IPC / main). */
+export const MAX_MEDIA_COPY_PLAN = 512
+
+/**
+ * Destination source ids used in copy dest names must be path-safe (no `..`,
+ * separators, or dots) so `${destSourceId}-${basename}` cannot escape destDir.
+ */
+export const DEST_SOURCE_ID_RE = /^[A-Za-z0-9_-]{1,64}$/
+
+export function isValidDestSourceId(id: unknown): id is string {
+  return typeof id === 'string' && DEST_SOURCE_ID_RE.test(id)
+}
+
+/**
+ * Basename-only filename for a copied media file. Strips path segments and
+ * characters that could confuse join/resolve; keeps a short extension.
+ */
+export function sanitizeTransferBaseName(name: string): string {
+  const base = String(name ?? '')
+    .replace(/^.*[/\\]/, '')
+    .replace(/[^\w.-]+/g, '_')
+    .replace(/^\.+/, '_')
+    .slice(0, 180)
+  return base || 'media'
+}
 
 export interface TrackTransferMediaRef {
   kind: 'project' | 'library' | 'music'
@@ -767,6 +793,28 @@ export function musicSectionFromProject(raw: unknown): TrackTransferResult<{ sec
   if (read.status === 'opaque') return { ok: false, reason: 'music section is an older opaque layout and cannot be edited' }
   if (read.status === 'newer') return { ok: false, reason: `music section is from a newer format (${read.version})` }
   return { ok: false, reason: read.reason }
+}
+
+/**
+ * After main copies media, rewrite `addClip.source.ref` (and nested batch commands)
+ * so the one undo Apply uses the destination paths / unchanged library refs.
+ */
+export function patchImportCommandMediaRefs(
+  command: MusicCommand,
+  copied: readonly { destSourceId: string; ref: string; ok: boolean }[]
+): MusicCommand {
+  const byId = new Map(copied.filter((c) => c.ok).map((c) => [c.destSourceId, c.ref]))
+  if (!byId.size) return command
+  const patchOne = (cmd: MusicCommand): MusicCommand => {
+    if (cmd.op === 'batch') {
+      return { ...cmd, commands: cmd.commands.map(patchOne) }
+    }
+    if (cmd.op === 'addClip' && cmd.source && byId.has(cmd.source.id)) {
+      return { ...cmd, source: { ...cmd.source, ref: byId.get(cmd.source.id)! } }
+    }
+    return cmd
+  }
+  return patchOne(command)
 }
 
 /** Empty destination helper for tests. */
