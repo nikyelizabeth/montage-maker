@@ -4,7 +4,7 @@ import { mkdir, open, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { EncryptedReader, encryptFile, reencryptFile } from '../chunked'
+import { EncryptedReader, encryptFile, reencryptFile, type DomainKey } from '../chunked'
 
 /** SHA-256 of a file, read in a stream (bounded memory). */
 export async function hashFile(file: string, signal?: AbortSignal, onBytes?: (n: number) => void): Promise<string> {
@@ -51,9 +51,9 @@ export async function removeVerifiedOriginal(
 export async function encryptVerified(
   src: string,
   dst: string,
-  domainKey: Buffer,
+  domainKey: DomainKey,
   domain: string,
-  keyFor: (d: Buffer) => Buffer | null,
+  keyFor: (d: Buffer) => DomainKey | null,
   opts: { signal?: AbortSignal; onBytes?: (n: number) => void } = {}
 ): Promise<{ sha256: string; size: number }> {
   const before = await stat(src)
@@ -90,9 +90,9 @@ export async function encryptVerified(
 export async function reencryptVerified(
   src: string,
   dst: string,
-  domainKey: Buffer,
+  domainKey: DomainKey,
   domain: string,
-  keyFor: (d: Buffer) => Buffer | null,
+  keyFor: (d: Buffer) => DomainKey | null,
   opts: { signal?: AbortSignal; onBytes?: (n: number) => void } = {}
 ): Promise<{ sha256: string; size: number }> {
   const tmp = `${dst}.part`
@@ -126,7 +126,7 @@ export async function reencryptVerified(
 export async function decryptVerified(
   src: string,
   dst: string,
-  keyFor: (d: Buffer) => Buffer | null,
+  keyFor: (d: Buffer) => DomainKey | null,
   opts: { signal?: AbortSignal; onBytes?: (n: number) => void } = {}
 ): Promise<{ sha256: string; size: number }> {
   const tmp = `${dst}.part`
@@ -162,7 +162,7 @@ export async function decryptVerified(
 }
 
 /** SHA-256 of an encrypted file's plaintext, decrypted a chunk range at a time (never all in memory). */
-export async function hashEncrypted(file: string, keyFor: (d: Buffer) => Buffer | null, signal?: AbortSignal): Promise<string> {
+export async function hashEncrypted(file: string, keyFor: (d: Buffer) => DomainKey | null, signal?: AbortSignal): Promise<string> {
   const r = await EncryptedReader.open(file, keyFor)
   const h = createHash('sha256')
   try {

@@ -5,7 +5,7 @@ import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { protectedId, type Asset } from '../../shared/library'
-import { EncryptedReader, decryptChunked, decryptFile, encryptChunked } from '../chunked'
+import { EncryptedReader, decryptChunked, decryptFile, encryptChunked, type DomainKey } from '../chunked'
 import { keyring } from '../keyring'
 import { markNotIndexed } from '../winTraces'
 import { StrictModeError, registerProtectedAccess, type LocalFile, type LocalOptions } from '../protectedPaths'
@@ -46,11 +46,11 @@ export function setClosing(ids: string[], on: boolean): void {
 
 export const isClosing = (): boolean => closing.size > 0
 
-const usable = (d: Buffer | string): Buffer | null => {
+const usable = (d: Buffer | string): DomainKey | null => {
   const hex = typeof d === 'string' ? d : d.toString('hex')
-  return closing.has(hex) ? null : keyring.keyFor(hex, 'area')
+  return closing.has(hex) ? null : keyring.handleFor(hex, 'area')
 }
-const keyFor = (d: Buffer): Buffer | null => usable(d)
+const keyFor = (d: Buffer): DomainKey | null => usable(d)
 
 /** The encrypted item a `mmlib:` reference points at, while its area is unlocked. */
 export async function resolveProtected(p: string): Promise<Resolved | null> {
@@ -164,7 +164,7 @@ function restrict(dir: string): Promise<void> {
 }
 
 async function saveManifest(domain: string): Promise<void> {
-  const key = keyring.keyFor(domain, 'area')
+  const key = keyring.handleFor(domain, 'area')
   if (!key) return
   const list = [...staged.values()].filter((x) => x.domain === domain).map((x) => ({ file: path.basename(x.file), asset: x.asset }))
   const file = path.join(stagingDir(domain), 'staged.mmenc')

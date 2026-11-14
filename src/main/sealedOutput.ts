@@ -12,7 +12,7 @@ import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { open, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { ChunkedWriter, MAGIC2 } from './chunked'
+import { ChunkedWriter, MAGIC2, type DomainKey } from './chunked'
 import { FFMPEG } from './ffmpeg'
 import { localArgs } from './protectedPaths'
 
@@ -38,7 +38,7 @@ export interface SealedTarget {
   /** Protection domain, hex. */
   domain: string
   /** The area key while the area is unlocked, else null (a lock mid-run fails the run and leaves nothing). */
-  key: () => Buffer | null
+  key: () => DomainKey | null
   /** Runs `fn` with a loopback stream URL of an already sealed file (probe, frame count); no plaintext copy is made. */
   readable: <T>(file: string, fn: (url: string) => Promise<T>) => Promise<T>
 }
@@ -128,7 +128,7 @@ export interface SealedRun {
   dst: string
   /** Container extension without a dot, for a destination whose name does not end in it (a cache file `x.mp4.mmenc`). */
   ext?: string
-  domainKey: Buffer
+  domainKey: DomainKey
   domain: Buffer
   signal?: AbortSignal
   onTime?: (seconds: number) => void

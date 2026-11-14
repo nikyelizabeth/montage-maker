@@ -1,6 +1,7 @@
 import { rm } from 'node:fs/promises'
 import { areasInside, AUTO_LOCK_MINUTES, contentDomain, isObjectName, nextProtectedLabel, type AutoLock, type DomainStub, type ImportProgress } from '../../shared/library'
 import { secretLength, wipingSecrets, type SecretInput } from '../../shared/secretBytes'
+import type { DomainKey } from '../chunked'
 import { keyring } from '../keyring'
 import { clearStaging, closeReaders, isClosing, setClosing, stagedCount } from './access'
 import { indexGuard } from './commit'
@@ -16,7 +17,7 @@ import { finishMoves } from './transfer'
  * are only in each area's encrypted index. Nothing here moves or encrypts existing items.
  */
 
-const keyFor = (d: string): Buffer | null => keyring.keyFor(d, 'area')
+const keyFor = (d: string): DomainKey | null => keyring.handleFor(d, 'area')
 const interrupted = new Map<string, ImportJournal['interrupted']>()
 
 /** What the rest of the app does when areas lock. */
@@ -160,7 +161,7 @@ export async function newRecoveryKey(domain: string | null): Promise<string> {
 async function opened(s: LibraryStore, domain: string): Promise<void> {
   lastOpened = Date.now()
   const ix = await s.loadIndex(domain, keyFor)
-  const key = keyring.keyFor(domain, 'area')!
+  const key = keyring.handleFor(domain, 'area')!
   let j = await readJournal(s.root, domain, key)
   if (j.pending.length) {
     // A move or copy may have finished into another area's index.
@@ -355,7 +356,7 @@ export async function importInterruptedAgain(onProgress: (p: ImportProgress) => 
 }
 
 async function dismissInterrupted(s: LibraryStore, domain: string): Promise<void> {
-  const key = keyring.keyFor(domain, 'area')
+  const key = keyring.handleFor(domain, 'area')
   if (!key) return
   const j = await readJournal(s.root, domain, key)
   j.interrupted = []

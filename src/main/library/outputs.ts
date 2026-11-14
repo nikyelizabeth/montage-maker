@@ -139,9 +139,9 @@ export function sealedTarget(out: LibraryOutput): SealedTarget | null {
   if (!domain || !keyring.isUnlocked(domain, 'area')) return null
   return {
     domain,
-    key: () => keyring.keyFor(domain, 'area'),
+    key: () => keyring.handleFor(domain, 'area'),
     readable: async (file, fn) => {
-      if (!keyring.keyFor(domain, 'area')) throw new Error(LOCKED_MID)
+      if (!keyring.handleFor(domain, 'area')) throw new Error(LOCKED_MID)
       const lease = await streams.issue(file, domain, path.extname(file))
       try {
         const r = await fn(lease.url)
@@ -189,7 +189,7 @@ async function adoptSealed(s: LibraryStore, file: string, out: LibraryOutput, or
       }
       if (w.abort.signal.aborted) throw new Error('cancelled')
       const ix = s.index(domain)
-      const key = keyring.keyFor(domain, 'area')
+      const key = keyring.handleFor(domain, 'area')
       if (!ix || !key) throw new Error('its folder is locked')
       const journal = await readJournal(s.root, domain, key)
       const object = LibraryStore.newObjectName('')

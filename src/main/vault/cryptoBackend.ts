@@ -37,6 +37,11 @@ export interface CryptoBackend {
   /** True while the handle is still valid. */
   isLive(handle: KeyHandle): boolean
   /**
+   * HKDF-SHA256(domain key, salt, info) -> `length` bytes: a purpose-bound sub-key (e.g. "mm-vec-v1"), never the
+   * domain key itself. The caller owns and wipes the result. Throws RevokedError for a stale handle.
+   */
+  derive(handle: KeyHandle, salt: Buffer, info: string, length: number): Buffer
+  /**
    * HKDF-SHA256(domain key, salt = fileId, info = "mm-file-v2") then AES-256-GCM over one chunk, exactly
    * the MMENC2 chunk format (AAD = whole 48-byte header, nonce = header prefix | index | last flag).
    * `headerRaw` is the 48-byte header; `fileId` and `nonce` are passed explicitly so the format logic
@@ -95,6 +100,12 @@ export class JsCryptoBackend implements CryptoBackend {
   isLive(handle: KeyHandle): boolean {
     const s = this.slots.get(handle.h)
     return !!s && s.epoch === handle.epoch && s.domainId === handle.domainId
+  }
+
+  derive(handle: KeyHandle, salt: Buffer, info: string, length: number): Buffer {
+    const s = this.slots.get(handle.h)
+    if (!s || s.epoch !== handle.epoch || s.domainId !== handle.domainId) throw new RevokedError()
+    return Buffer.from(hkdfSync('sha256', s.key, salt, info, length))
   }
 
   private fileKey(handle: KeyHandle, fileId: Buffer): Buffer {

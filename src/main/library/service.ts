@@ -31,6 +31,7 @@ import { analysisTerms } from '../../shared/mediaIndex'
 import { markNotIndexed } from '../winTraces'
 import { MAX_SMART, cleanSmart, cleanSmartList, type SmartCollection } from '../../shared/smart'
 import { CHANNEL } from '../channel'
+import type { DomainKey } from '../chunked'
 import { keyring } from '../keyring'
 import { findMissing, relink, scanPaths } from '../scan'
 import { freeBytes, workRoot } from '../work'
@@ -113,7 +114,7 @@ export function libraryDirChanged(): void {
   notify()
 }
 
-const keyFor = (d: string): Buffer | null => keyring.keyFor(d, 'area')
+const keyFor = (d: string): DomainKey | null => keyring.handleFor(d, 'area')
 
 /** The file to read for an asset; null for encrypted copies (they're read through the access layer). */
 export function assetPath(s: LibraryStore, a: Asset): string | null {
@@ -465,12 +466,12 @@ export async function startImport(
   // Protected folders only hold encrypted copies; the originals are read, never changed or removed.
   if (domain && how !== 'copy')
     throw new Error(`${s.manifest.mode === 'encrypted' ? 'An encrypted Library keeps' : 'Protected folders keep'} encrypted copies. Choose to copy the files into the Library.`)
-  if (domain && !keyring.keyFor(domain, 'area')) throw new Error('That folder is locked.')
-  const journal = domain ? await readJournal(s.root, domain, keyring.keyFor(domain, 'area')!) : null
+  if (domain && !keyring.handleFor(domain, 'area')) throw new Error('That folder is locked.')
+  const journal = domain ? await readJournal(s.root, domain, keyring.handleFor(domain, 'area')!) : null
   const updateJournal = async (fn: (j: ImportJournal) => void): Promise<void> => {
     if (!domain || !journal) return
     fn(journal)
-    const key = keyring.keyFor(domain, 'area')
+    const key = keyring.handleFor(domain, 'area')
     if (!key) throw new Error('That folder was locked.')
     await writeJournal(s.root, domain, key, journal)
   }
@@ -570,9 +571,9 @@ export async function startImport(
         }
         if (domain) {
           await updateJournal((j) => j.pending.push({ object, source: item.path, folderId }))
-          const key = keyring.keyFor(domain, 'area')
+          const key = keyring.handleFor(domain, 'area')
           if (!key) throw new Error('That folder was locked.')
-          const r = await encryptVerified(item.path, s.objectPath(object), key, domain, (d) => keyring.keyFor(d, 'area'), {
+          const r = await encryptVerified(item.path, s.objectPath(object), key, domain, (d) => keyring.handleFor(d, 'area'), {
             signal: abort.signal,
             onBytes: (n) => (p.bytesDone += n)
           })
@@ -677,12 +678,12 @@ export async function collectSources(items: (MediaItem | AudioTrack)[], folderId
   if (!s) throw new Error('Create the Library first.')
   const domain = contentDomain(folderId, s.openIndexes())
   if (domain === null) throw new Error('Choose a protected folder.')
-  if (!domain || !keyring.keyFor(domain, 'area')) throw new Error('That folder is locked or no longer exists.')
+  if (!domain || !keyring.handleFor(domain, 'area')) throw new Error('That folder is locked or no longer exists.')
   const ix = s.index(domain)!
-  const journal = await readJournal(s.root, domain, keyring.keyFor(domain, 'area')!)
+  const journal = await readJournal(s.root, domain, keyring.handleFor(domain, 'area')!)
   const updateJournal = async (fn: (j: ImportJournal) => void): Promise<void> => {
     fn(journal)
-    const key = keyring.keyFor(domain, 'area')
+    const key = keyring.handleFor(domain, 'area')
     if (!key) throw new Error('That folder was locked.')
     await writeJournal(s.root, domain, key, journal)
   }
@@ -716,9 +717,9 @@ export async function collectSources(items: (MediaItem | AudioTrack)[], folderId
         const object = LibraryStore.newObjectName('')
         await updateJournal((j) => j.pending.push({ object, source: item.path, folderId }))
         try {
-          const key = keyring.keyFor(domain, 'area')
+          const key = keyring.handleFor(domain, 'area')
           if (!key) throw new Error('That folder was locked.')
-          const r = await encryptVerified(item.path, s.objectPath(object), key, domain, (d) => keyring.keyFor(d, 'area'), {
+          const r = await encryptVerified(item.path, s.objectPath(object), key, domain, (d) => keyring.handleFor(d, 'area'), {
             signal: abort.signal,
             onBytes: (n) => onProgress((done += n), total)
           })

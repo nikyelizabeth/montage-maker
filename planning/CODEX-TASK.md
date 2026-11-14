@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: see git log (cp2a part 2a: chunked.ts accepts DomainKey = Buffer | KeyHandle)
-Done: checkpoint 1; cp2a part 1 (src/main/vault/cryptoBackend.ts, Keyring.handleFor, revoke on lock, test/cryptoBackend.test.ts); cp2a part 2a (chunked.ts encryptChunked/decryptChunked/encryptFile/reencryptFile/ChunkedWriter/EncryptedReader/decryptFile take a handle or raw key; keyFor callbacks may return a handle; interop test)
-Next action: cp2a part 2b: switch callers from keyring.keyFor to keyring.handleFor module by module (library/service.ts, transfer.ts, protect.ts, outputs.ts, access.ts, store.ts; then jobs, proxies, projects, audio*; ~45 sites), make appKey a handle (blocker 2), then lint-ban keyFor outside keyring + JS backend. Then cp2b: vault skeleton + pipe + benchmark (native/vault/).
+Last commit: see git log (cp2a part 2b-1: src/main/library/* uses handleFor)
+Done: checkpoint 1; cp2a part 1 (src/main/vault/cryptoBackend.ts, Keyring.handleFor, revoke on lock, test/cryptoBackend.test.ts); cp2a part 2a (chunked.ts encryptChunked/decryptChunked/encryptFile/reencryptFile/ChunkedWriter/EncryptedReader/decryptFile take a handle or raw key; keyFor callbacks may return a handle; interop test); cp2a part 2b-1 (all src/main/library/* keyFor sites -> handleFor; journal, copy, store, sealedOutput types take DomainKey; CryptoBackend.derive for the vector sub-key; typecheck clean; library/vectors/protect/streams tests 60/60)
+Next action: cp2a part 2b-2: remaining keyring.keyFor sites (audioPeaks.ts 2, audioIpc.ts 2, audioSources.ts 1, index.ts 1, jobs.ts 2, projects.ts 1, proxies.ts 3, protectedAudioStore.ts 1), make appKey a handle (blocker 2), then lint-ban keyFor outside keyring + JS backend. Then cp2b: vault skeleton + pipe + benchmark (native/vault/).
 Failing: none
 Files in progress (uncommitted): none
 

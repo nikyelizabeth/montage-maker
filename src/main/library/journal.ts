@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { writeAtomic } from '../atomic'
-import { decryptChunked, encryptChunked } from '../chunked'
+import { decryptChunked, encryptChunked, type DomainKey } from '../chunked'
 import { domainName, inside } from './store'
 
 /**
@@ -44,7 +44,7 @@ export function recoverJournal(j: ImportJournal, listed: Set<string>): { journal
 
 const file = (root: string, domain: string): string => inside(root, path.join(root, `journal-${domainName(domain)}.bin`))
 
-export async function readJournal(root: string, domain: string, key: Buffer): Promise<ImportJournal> {
+export async function readJournal(root: string, domain: string, key: DomainKey): Promise<ImportJournal> {
   const f = file(root, domain)
   if (!existsSync(f)) return emptyJournal()
   try {
@@ -55,6 +55,6 @@ export async function readJournal(root: string, domain: string, key: Buffer): Pr
   }
 }
 
-export async function writeJournal(root: string, domain: string, key: Buffer, j: ImportJournal): Promise<void> {
+export async function writeJournal(root: string, domain: string, key: DomainKey, j: ImportJournal): Promise<void> {
   await writeAtomic(file(root, domain), encryptChunked(key, Buffer.from(domain, 'hex'), Buffer.from(JSON.stringify(j), 'utf8')))
 }
