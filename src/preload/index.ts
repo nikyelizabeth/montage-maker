@@ -60,6 +60,7 @@ import type {
   UnlockResult
 } from '../shared/types'
 import type { SnapshotInfo } from '../shared/snapshotTypes'
+import type { MaintHealthSnapshot } from '../shared/maint'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
 import type { SmartCollection } from '../shared/smart'
 import type {
@@ -330,6 +331,15 @@ const api = {
   storage: {
     info: (): Promise<StorageInfo> => ipcRenderer.invoke('storage:info'),
     clear: (kind: StorageKind): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('storage:clear', kind)
+  },
+  /** Maintenance centre (Settings → Maintenance): health + confirm-gated repairs. */
+  maint: {
+    health: (): Promise<MaintHealthSnapshot> => ipcRenderer.invoke('maint:health'),
+    repair: (
+      id: string,
+      confirmed: boolean
+    ): Promise<{ ok: boolean; error?: string; pruned?: string[] }> => ipcRenderer.invoke('maint:repair', id, confirmed),
+    openReport: (filePath: string): Promise<string> => ipcRenderer.invoke('maint:openReport', filePath)
   },
   onProjectLoaded: (cb: (p: OpenedProject | LockedProjectFile) => void): (() => void) => listen('project:loaded', cb),
 

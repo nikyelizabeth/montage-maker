@@ -5,7 +5,7 @@ import { useMusicSelection } from '../../store/musicSelection'
 import { validateTransportState, type TransportState } from '../../../../shared/audioProtocol'
 import { commitMusicLoop, locateMusic, setMusicPlayhead, setMusicPlaying, useMusicLoop, useMusicPlayhead, validLoop } from '../../store/musicTransport'
 import { PITCH_CLASS_NAMES, SCALES, type ScaleName } from '../../../../shared/music/scales'
-import { Button, IconButton, Playhead, Popover, usePlayheadScrub } from '../../ui'
+import { Button, IconButton, Playhead, Popover, Select, Switch, usePlayheadScrub } from '../../ui'
 import type { TempoMap } from '../../../../shared/music/timebase'
 import { counterBars } from '../../../../shared/music/arrangementView'
 import { formatPosition, lengthText, METER_BARS, METER_FLOOR_DB, meterBarZone, meterLitBars, rangeText, tempoCaption } from '../../../../shared/music/transportFormat'
@@ -326,17 +326,29 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
               <Button data-testid="punch-out" disabled={punchOutCmd.disabled} onClick={() => void runCommand('music.punchOut')} title={punchOutCmd.why ?? 'Set punch-out at the playhead'}>Punch out</Button>
             </span>
             <span className="transport-fold" data-testid="midi-fold">
-              <label title="When a recorded take is placed, move out-of-key notes to the nearest note in the chosen scale. The recording itself is kept unchanged. Drum tracks are never folded.">
-                <input type="checkbox" data-testid="midi-fold-on" checked={fold.on} onChange={(e) => setFold({ ...fold, on: e.target.checked })} /> Fold to scale
-              </label>
+              <Switch
+                label="Fold to scale"
+                checked={fold.on}
+                testId="midi-fold-on"
+                title="When a recorded take is placed, move out-of-key notes to the nearest note in the chosen scale. The recording itself is kept unchanged. Drum tracks are never folded."
+                onChange={(on) => setFold({ ...fold, on })}
+              />
               {fold.on && (
                 <>
-                  <select aria-label="Fold key" data-testid="midi-fold-key" value={fold.key} onChange={(e) => setFold({ ...fold, key: Number(e.target.value) })}>
-                    {PITCH_CLASS_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
-                  </select>
-                  <select aria-label="Fold scale" data-testid="midi-fold-scale" value={fold.scale} onChange={(e) => setFold({ ...fold, scale: e.target.value as ScaleName })}>
-                    {(Object.keys(SCALES) as ScaleName[]).map((sc) => <option key={sc} value={sc}>{sc}</option>)}
-                  </select>
+                  <Select
+                    label="Fold key"
+                    testId="midi-fold-key"
+                    value={String(fold.key)}
+                    options={PITCH_CLASS_NAMES.map((n, i) => ({ value: String(i), label: n }))}
+                    onChange={(v) => setFold({ ...fold, key: Number(v) })}
+                  />
+                  <Select
+                    label="Fold scale"
+                    testId="midi-fold-scale"
+                    value={fold.scale}
+                    options={(Object.keys(SCALES) as ScaleName[]).map((sc) => ({ value: sc, label: sc }))}
+                    onChange={(v) => setFold({ ...fold, scale: v as ScaleName })}
+                  />
                 </>
               )}
             </span>
@@ -355,8 +367,8 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
       {recoverable.length > 0 && (
         <div className="transport-notice" role="status" data-testid="midi-recovery">
           <span>{recoveryText(recoverable.length)}</span>
-          <button type="button" data-testid="midi-recovery-place" onClick={() => void placeRecovered()}>Place it</button>
-          <button type="button" data-testid="midi-recovery-dismiss" onClick={() => setRecoverable([])}>Not now</button>
+          <Button data-testid="midi-recovery-place" onClick={() => void placeRecovered()}>Place it</Button>
+          <Button data-testid="midi-recovery-dismiss" onClick={() => setRecoverable([])}>Not now</Button>
         </div>
       )}
       {error && (

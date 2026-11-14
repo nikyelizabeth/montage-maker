@@ -2166,6 +2166,7 @@ export default function App(): React.JSX.Element {
         setShowPrefs(true)
       }
     },
+    'prefs.maintenance': { run: () => openPrefsAt('maintenance') },
     'timecodeSync.openSettings': { run: () => openPrefsAt('audio-midi', { pref: 'timecode-sync' }) }, // ST6c
     'timecodeSync.toggleLeader': { run: () => void toggleTimecodeLeader() },
     'account.saveAndExit': {
@@ -2995,6 +2996,13 @@ export default function App(): React.JSX.Element {
             onClose={() => {
               setShowPrefs(false)
               setSecurityTab(undefined)
+            }}
+            maintenanceApi={{
+              health: () => window.api.maint.health(),
+              repair: (id, confirmed) => window.api.maint.repair(id, confirmed),
+              openReport: async (filePath) => {
+                await window.api.maint.openReport(filePath)
+              }
             }}
           />
         )}

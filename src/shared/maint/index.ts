@@ -8,11 +8,8 @@ import type { StorageKind } from '../types'
 /** Preferences section id once PreferencesDialog / settingsSections wire it. */
 export const MAINT_SETTINGS_SECTION_ID = 'maintenance' as const
 
-/**
- * Until prefs + IPC are wired outside Owns, the panel exists but is not mounted.
- * Follow-up tasks set this true after PreferencesDialog mounts MaintenancePanel.
- */
-export const MAINTENANCE_CENTRE_MOUNTED = false
+/** True once PreferencesDialog mounts MaintenancePanel and maint IPC is live. */
+export const MAINTENANCE_CENTRE_MOUNTED = true
 
 /** Temp folder prefixes our tools create; nothing else is pruneable from this centre. */
 export const MAINT_OWN_TEMP_PREFIXES = [

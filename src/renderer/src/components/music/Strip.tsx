@@ -221,9 +221,9 @@ export function SlotList(p: { kind: 'Insert' | 'Send'; slots: (string | null)[];
     <ul className="mu-slots" aria-label={`${p.label} ${p.kind.toLowerCase()}s`}>
       {p.slots.map((s, i) => (
         <li key={i}>
-          <button type="button" className={`mu-slot${s ? ' used' : ''}`} disabled title={s ? `${p.kind} ${i + 1}: ${s}` : `${p.kind} ${i + 1}: empty`}>
+          <Button kind="ghost" className={`mu-slot${s ? ' used' : ''}`} disabled title={s ? `${p.kind} ${i + 1}: ${s}` : `${p.kind} ${i + 1}: empty`}>
             {s ?? 'Empty'}
-          </button>
+          </Button>
         </li>
       ))}
     </ul>

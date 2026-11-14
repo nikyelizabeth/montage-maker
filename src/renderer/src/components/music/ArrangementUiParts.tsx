@@ -22,8 +22,7 @@ import { barBeatLabel, clampPps, sampleToPx } from '../../../../shared/music/arr
 import type { TempoMap } from '../../../../shared/music/timebase'
 import type { TrackHeights } from '../../../../shared/music/trackHeights'
 import { PRESETS, setAllPreset, zoomHeights } from '../../../../shared/music/trackHeights'
-import { Button } from '../../ui/Button'
-import { Popover } from '../../ui'
+import { Button, IconButton, Popover, Select } from '../../ui'
 import { RULER_H, trackSlotVar } from '../../../../shared/timelineVisuals'
 import { readMusic } from '../../../../shared/music/model'
 import { labsFlagEnabled } from '../LabsSettingsSection'
@@ -116,16 +115,16 @@ export function ArrangementToolbarControls({
       <span className="arr-height-label">Height</span>
       <div role="group" aria-label="Track height, all tracks">
         {PRESETS.map((p) => (
-          <button
+          <Button
             key={p}
-            type="button"
+            kind="ghost"
             data-testid={`arr-height-${p}`}
-            aria-pressed={heights.all === p && !Object.keys(heights.per).length}
+            selected={heights.all === p && !Object.keys(heights.per).length}
             title={`${p[0].toUpperCase()}${p.slice(1)} track height (all tracks)`}
             onClick={() => editHeights(setAllPreset(heights, p))}
           >
             {p === 'compact' ? 'S' : p === 'normal' ? 'M' : 'L'}
-          </button>
+          </Button>
         ))}
       </div>
       <span className="arr-height-label">Edit</span>
@@ -146,38 +145,31 @@ export function ArrangementToolbarControls({
       <Popover label="Arrangement options" trigger="More ▾">
         <div className="arr-more">
           <div role="group" aria-label="Ruler">
-            <button type="button" data-testid="arr-ruler-bars" aria-pressed={mode === 'bars'} onClick={() => setMode('bars')}>
+            <Button kind="ghost" data-testid="arr-ruler-bars" selected={mode === 'bars'} onClick={() => setMode('bars')}>
               Bars
-            </button>
-            <button type="button" data-testid="arr-ruler-seconds" aria-pressed={mode === 'seconds'} onClick={() => setMode('seconds')}>
+            </Button>
+            <Button kind="ghost" data-testid="arr-ruler-seconds" selected={mode === 'seconds'} onClick={() => setMode('seconds')}>
               Seconds
-            </button>
+            </Button>
           </div>
-          <label>
-            Snap{' '}
-            <select
-              data-testid="arr-snap"
-              value={selectValue}
-              onChange={(e) => {
-                if (!isSnapGrid(e.target.value)) return
-                if (e.target.value === 'transients' && !transientsLabs) return
-                setGrid(e.target.value)
-                if (e.target.value === 'transients') {
-                  const music = readMusic(getState().project.music)
-                  if (music.status === 'ok') {
-                    const ids = music.section.tracks.flatMap((t) => (t.clips ?? []).map((c) => c.id))
-                    arrangementPrimeSnapTransients(music.section, ids, musicSampleRate())
-                  }
+          <Select
+            label="Snap"
+            testId="arr-snap"
+            value={selectValue}
+            options={grids.map((g) => ({ value: g, label: snapGridLabel(g) }))}
+            onChange={(v) => {
+              if (!isSnapGrid(v)) return
+              if (v === 'transients' && !transientsLabs) return
+              setGrid(v)
+              if (v === 'transients') {
+                const music = readMusic(getState().project.music)
+                if (music.status === 'ok') {
+                  const ids = music.section.tracks.flatMap((t) => (t.clips ?? []).map((c) => c.id))
+                  arrangementPrimeSnapTransients(music.section, ids, musicSampleRate())
                 }
-              }}
-            >
-              {grids.map((g) => (
-                <option key={g} value={g}>
-                  {snapGridLabel(g)}
-                </option>
-              ))}
-            </select>
-          </label>
+              }
+            }}
+          />
           {editGroupsLabs ? (
             <div role="group" aria-label="Edit groups" data-testid="arr-edit-groups">
               <Button
@@ -209,20 +201,20 @@ export function ArrangementToolbarControls({
             </div>
           ) : null}
           <div role="group" aria-label="Vertical zoom">
-            <button type="button" data-testid="arr-vzoom-out" aria-label="Shorter tracks" title="Shorter tracks (Alt+Down)" onClick={() => editHeights(zoomHeights(heights, ids, 0.8))}>
+            <IconButton kind="ghost" data-testid="arr-vzoom-out" label="Shorter tracks" shortcut="Alt+Down" title="Shorter tracks" onClick={() => editHeights(zoomHeights(heights, ids, 0.8))}>
               ↧
-            </button>
-            <button type="button" data-testid="arr-vzoom-in" aria-label="Taller tracks" title="Taller tracks (Alt+Up)" onClick={() => editHeights(zoomHeights(heights, ids, 1.25))}>
+            </IconButton>
+            <IconButton kind="ghost" data-testid="arr-vzoom-in" label="Taller tracks" shortcut="Alt+Up" title="Taller tracks" onClick={() => editHeights(zoomHeights(heights, ids, 1.25))}>
               ↥
-            </button>
+            </IconButton>
           </div>
           <div role="group" aria-label="Zoom">
-            <button type="button" data-testid="arr-zoom-out" aria-label="Zoom out" onClick={() => zoomBy(0.8)} disabled={pps <= clampPps(0)}>
+            <IconButton kind="ghost" data-testid="arr-zoom-out" label="Zoom out" disabled={pps <= clampPps(0)} onClick={() => zoomBy(0.8)}>
               −
-            </button>
-            <button type="button" data-testid="arr-zoom-in" aria-label="Zoom in" onClick={() => zoomBy(1.25)}>
+            </IconButton>
+            <IconButton kind="ghost" data-testid="arr-zoom-in" label="Zoom in" onClick={() => zoomBy(1.25)}>
               +
-            </button>
+            </IconButton>
           </div>
           <span className="arr-hint">
             Click the ruler to place the playhead · Shift-drag it for a loop · drag clip edges to trim · Edit mode: {EDIT_MODE_HINTS[editMode]}

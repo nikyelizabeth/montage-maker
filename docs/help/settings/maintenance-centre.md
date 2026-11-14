@@ -4,9 +4,9 @@ The Maintenance centre shows a read-only health summary and a few safe cleanup a
 
 ## Open it
 
-When wired into Settings: **Edit → Preferences → Maintenance**, or search settings for “maintenance”, “cache” or “repair”.
+**Edit → Preferences → Maintenance**, or Ctrl K **Maintenance centre…**, or search Settings for “maintenance”, “cache” or “repair”.
 
-Until Preferences mounts this panel, the modules ship in the app build but the section is not listed yet. Developers still use `npm run maint:check` and `npm run maint:apply` from a checkout.
+Developers still use `npm run maint:check` and `npm run maint:apply` from a checkout; dependency apply is not offered in the app.
 
 ## What you see
 
@@ -23,4 +23,4 @@ Every repair asks for confirmation in a danger box. Cancel leaves disk unchanged
 - [Report a problem](../report-a-problem.md) for a redacted diagnostics zip
 - Developer docs: `docs/MAINTENANCE.md` for `maint:check` / `maint:apply`
 
-Screenshots land here after Preferences mounts the panel and a harness shot is taken (`images/maintenance-centre.png`).
+![Maintenance centre](images/maintenance-centre.png)
