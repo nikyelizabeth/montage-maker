@@ -3115,7 +3115,8 @@ export default function App(): React.JSX.Element {
                 if (out) void window.api.openPath(out)
                 return
               }
-              if (action === 'change-folder') {
+              // 'change-folder' / 'details' are ids of cards stored before they were relabelled.
+              if (action === 'open-jobs' || action === 'change-folder' || action === 'details') {
                 void runCommand('workspace.jobs')
                 return
               }
@@ -3138,10 +3139,6 @@ export default function App(): React.JSX.Element {
               }
               if (action === 'view' && n.kind === 'backup') {
                 setSnapshotsAsk(doc.filePath)
-                return
-              }
-              if (action === 'details') {
-                void runCommand('workspace.jobs')
               }
             }}
           />
