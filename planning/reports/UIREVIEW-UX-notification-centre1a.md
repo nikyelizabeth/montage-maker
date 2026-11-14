@@ -1,0 +1,21 @@
+# UIREVIEW-UX-notification-centre1a
+
+Agent: claude-opus
+Result: waiting
+
+## Journey status
+Unchanged. No code or UI changed in this session.
+
+## Why waiting
+This task depends on `FIX-UX-notification-centre-review-shots`. That task ended `Result: blocked` (488fd012e) and took none of the shots this review needs: 1440 and 1366, with Help and Notifications open together.
+- Glob `planning/app/shots/*notif*` finds only the older shots: `ux-notification-centre-{all,exports,dnd}-mirage-1440.png`, `fix-browser-notifications-open.png` and `j2k-result-notifications-*`. None of them shows the fix in c80fd3105.
+- `node_modules/electron/dist/electron.exe` is still missing (Glob found nothing), so the shots can't be taken here.
+- I tried `node node_modules/electron/install.js` once and it was refused (dontAsk).
+
+Reviewing the old shots would only repeat the first UIREVIEW, and that would waste this last review round under the review-loop cap. So no difference table was written.
+
+## Needs manager
+Restore the Electron binary in lane A (see FIX-UX-notification-centre-review-shots.md, "Needs manager"). Then re-queue FIX-UX-notification-centre-review-shots, and after it this review, both unchanged.
+
+## Commits
+Report and STATE only, in the commit that adds this file.
