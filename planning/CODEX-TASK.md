@@ -1,12 +1,13 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: (cp2 commit) SEC-secrets-as-bytes-rest cp2 (part)
-Done: cp1 (all main-side IPC channels take Uint8Array secrets, wiped on every path; preload invokeSecret; tests securityVault 29/29, secretBytesChannels 4/4); cp2 part (SecretPad PIN buffer = DigitEntry bytes, password field read once via takeFieldBytes, SecurityReauthGate/SecurityDialog keep the confirmed auth as bytes (fresh copy per call), LockScreen unlock bytes, Browser lock text path via textFromSecret; secretEntry 4/4, a11yKeyboard/securityDialogReauth/browserLock/secretPadShuffle pass; harness ux-security-reauth 11/11)
-Next action: cp3 allow-list test, cp4 SECURITY.md line + MAP + report; remaining renderer fields (LockTab/RecoveryTab new-secret inputs, LockScreen master/recovery/setup, ProjectProtection, ProtectionDialogs) go to a follow-up queue file (their strings are already sent as bytes by the preload).
+Last commit: see git log (final commit "SEC-secrets-as-bytes-rest cp3-4")
+Done (final): cp1, cp2 core, cp3 allow-list test, cp4 SECURITY.md + MAP; full npm test 4823 tests / 4816 pass / 0 fail / 7 skipped; remainder in queue/3600s3db
+Earlier detail: cp1 (all main-side IPC channels take Uint8Array secrets, wiped on every path; preload invokeSecret; tests securityVault 29/29, secretBytesChannels 4/4); cp2 part (SecretPad PIN buffer = DigitEntry bytes, password field read once via takeFieldBytes, SecurityReauthGate/SecurityDialog keep the confirmed auth as bytes (fresh copy per call), LockScreen unlock bytes, Browser lock text path via textFromSecret; secretEntry 4/4, a11yKeyboard/securityDialogReauth/browserLock/secretPadShuffle pass; harness ux-security-reauth 11/11)
+Next action: none for this task (follow-up planning/queue/3600s3db-SEC-secrets-as-bytes-renderer-fields.md covers the remaining renderer fields).
 Failing: none
 Files in progress (uncommitted): none of mine (planning/* dirty files pre-existed)
 
 # Task
-Status: ready
+Status: done
 Model: sonnet
 Id: SEC-secrets-as-bytes-rest
 Release: 1.6.11
