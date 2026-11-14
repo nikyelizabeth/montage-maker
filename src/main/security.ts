@@ -43,6 +43,7 @@ import {
   PROJECT_CLOSE_DEFAULT
 } from '../shared/securityPolicy'
 import { checkVerifier, makeVerifier, type Verifier } from './kdf'
+import { nfkcBytes, wipeSecret, type SecretInput } from '../shared/secretBytes'
 import { dataDir, now, sealerRefusal } from './platform'
 import { flushMidiBeforeRevocation, hasMidiFlusher, revokeMidiNow } from './midiLockFlush'
 import {
@@ -552,7 +553,7 @@ const keepFileBefore = (): Promise<void> => copyFile(vaultFile(), preFile(), con
  * (opens to the same key, survives serialization) and a copy of the vault from before is kept before the file
  * changes; if anything fails the old wrap stays and the caller carries on.
  */
-async function upgradeWrap(method: UnlockMethod, secret: string): Promise<void> {
+async function upgradeWrap(method: UnlockMethod, secret: SecretInput): Promise<void> {
   const old = vault.wraps[method]
   if (!old || !isLegacyWrap(old) || !dataKey || damaged) return
   try {
@@ -579,7 +580,7 @@ async function upgradeWrap(method: UnlockMethod, secret: string): Promise<void> 
 
 // --- unlocking ---------------------------------------------------------------------------------------------------
 
-function legacyMatches(secret: string): boolean {
+function legacyMatches(secret: SecretInput): boolean {
   if (!legacy) return false
   const a = scryptSync(secret, legacy.salt, 32)
   const b = Buffer.from(legacy.hash, 'hex')
@@ -642,8 +643,14 @@ async function backupFailure(method: UnlockMethod, text: string): Promise<Unlock
   return vault.backup.blockedUntil > t ? { ok: false, retryIn: Math.ceil((vault.backup.blockedUntil - t) / 1000), error } : { ok: false, error }
 }
 
+/** 4 to 8 ASCII digits, as text or as bytes (no string is made from a byte secret). */
+function isPinSecret(secret: SecretInput): boolean {
+  if (typeof secret === 'string') return /^\d{4,8}$/.test(secret)
+  return secret.length >= 4 && secret.length <= 8 && secret.every((b) => b >= 0x30 && b <= 0x39)
+}
+
 /** Common tail of a real unlock. */
-async function completeUnlock(key: Buffer, method: UnlockMethod, secret: string, wasLegacy: boolean): Promise<void> {
+async function completeUnlock(key: Buffer, method: UnlockMethod, secret: SecretInput, wasLegacy: boolean): Promise<void> {
   const t = now()
   const viaBackup = method === 'master' || method === 'recovery'
   if (wasLegacy) await keepFileBefore()
@@ -677,7 +684,7 @@ async function completeUnlock(key: Buffer, method: UnlockMethod, secret: string,
     vault.blockedUntil = 0
     if (vault.mode === 'password') vault.access.lastPasswordAt = t
     // A real PIN unlock records (or corrects) the PIN length for the keypad; wrong tries and decoys never get here.
-    if (method === 'primary' && vault.mode === 'pin' && /^\d{4,8}$/.test(secret)) vault.pinLength = secret.length
+    if (method === 'primary' && vault.mode === 'pin' && isPinSecret(secret)) vault.pinLength = secret.length
   }
   sessionAlert = vault.alert
   vault.alert = null
@@ -707,7 +714,7 @@ function unlockDamagedOrSealerRefusal(): UnlockResult | null {
 async function commitSuccessfulUnlock(
   key: Buffer,
   method: UnlockMethod,
-  secret: string,
+  secret: SecretInput,
   wasLegacy: boolean,
   seq: number
 ): Promise<UnlockResult> {
@@ -719,23 +726,26 @@ async function commitSuccessfulUnlock(
 
 async function unlockViaBackup(
   method: 'master' | 'recovery',
-  secret: string | string[],
+  secret: SecretInput | string[],
   seq: number,
   t: number
 ): Promise<UnlockResult> {
   if (t < vault.backup.blockedUntil) return { ok: false, retryIn: retryInSeconds(vault.backup.blockedUntil, t) }
   const wrap = vault.wraps[method]
-  const text = method === 'recovery' ? normalizeRecoveryKey(String(secret)) : String(secret)
-  const key = wrap && text ? await unwrapKey(text, wrap, method) : null
+  // A master password may arrive as bytes (already NFKC); a recovery key is normalised as text.
+  const text: SecretInput = method === 'recovery' ? (normalizeRecoveryKey(String(secret)) ?? '') : typeof secret === 'string' || secret instanceof Uint8Array ? secret : String(secret)
+  const present = text.length > 0
+  const key = wrap && present ? await unwrapKey(text, wrap, method) : null
   // A decoy password is checked in the same step so a match costs the same time as a miss.
-  const isDecoy = method === 'master' && vault.mode === 'pin' ? await checkVerifier(String(secret), 'decoy-password', vault.decoy.password) : false
-  if (key && text) return commitSuccessfulUnlock(key, method, text, !!wrap && isLegacyWrap(wrap), seq)
+  const isDecoy = method === 'master' && vault.mode === 'pin' ? await checkVerifier(text, 'decoy-password', vault.decoy.password) : false
+  if (key && present) return commitSuccessfulUnlock(key, method, text, !!wrap && isLegacyWrap(wrap), seq)
   if (isDecoy) return startDecoy('password')
-  return backupFailure(method, text ?? '')
+  return backupFailure(method, typeof text === 'string' ? text : present ? '*' : '')
 }
 
-async function unlockViaLegacyPrimary(text0: string, seq: number): Promise<UnlockResult> {
-  if (!legacyMatches(text0)) return primaryFailure('primary')
+/** `raw` is what was typed, un-normalised (the pre-D10 hash never normalised); `text0` is the NFKC form every newer wrap uses. */
+async function unlockViaLegacyPrimary(text0: SecretInput, seq: number, raw: SecretInput = text0): Promise<UnlockResult> {
+  if (!legacyMatches(raw)) return primaryFailure('primary')
   const key = generateDataKey()
   vault.mode = legacy!.mode
   dataKey = key
@@ -748,7 +758,7 @@ async function unlockViaLegacyPrimary(text0: string, seq: number): Promise<Unloc
   return commitSuccessfulUnlock(key, 'primary', text0, false, seq)
 }
 
-async function unlockViaPrimaryWrap(method: UnlockMethod, text0: string, seq: number): Promise<UnlockResult> {
+async function unlockViaPrimaryWrap(method: UnlockMethod, text0: SecretInput, seq: number): Promise<UnlockResult> {
   const wrap = vault.wraps[method]
   const key = wrap ? await unwrapKey(text0, wrap, method) : null
   const decoyHit = method === 'primary' ? await checkVerifier(text0, 'decoy-primary', vault.decoy.primary) : false
@@ -763,14 +773,26 @@ async function unlockViaPrimaryWrap(method: UnlockMethod, text0: string, seq: nu
 }
 
 /** Named body of the former unlock `serial` anonymous (health id `<anonymous>#22`). */
-async function runUnlock(method: UnlockMethod, secret: string | string[]): Promise<UnlockResult> {
+async function runUnlock(method: UnlockMethod, secret: SecretInput | string[]): Promise<UnlockResult> {
+  // Bytes are kept as bytes for a PIN/password and a master password; any other method needs text (answers, recovery key).
+  const bytes = secret instanceof Uint8Array && (method === 'primary' || method === 'master') ? secret : null
+  const norm = bytes ? nfkcBytes(bytes) : null
+  try {
+    return await runUnlockWith(method, bytes ? norm! : secret instanceof Uint8Array ? new TextDecoder().decode(secret) : secret, bytes)
+  } finally {
+    // `bytes` itself is wiped by unlock(); `norm` is a separate copy only when the input was not ASCII.
+    if (norm && norm !== bytes) wipeSecret(norm)
+  }
+}
+
+async function runUnlockWith(method: UnlockMethod, secret: SecretInput | string[], raw: Uint8Array | null): Promise<UnlockResult> {
   leaveDecoySessionIfNeeded()
   if (!locked) return { ok: true }
   const early = unlockDamagedOrSealerRefusal()
   if (early) return early
   const seq = lockSeq
   const t = now()
-  const text0 = normalizeUnlockText0(method, secret)
+  const text0: SecretInput = secret instanceof Uint8Array ? secret : normalizeUnlockText0(method, secret)
 
   if (isBackupUnlockMethod(method)) return unlockViaBackup(method, secret, seq, t)
 
@@ -779,12 +801,20 @@ async function runUnlock(method: UnlockMethod, secret: string | string[]): Promi
   // The password is due: any PIN (real or decoy) gets the same refusal, uncounted.
   if (method === 'primary' && pinRefused(t)) return { ok: false, passwordRequired: true }
 
-  if (method === 'primary' && legacy) return unlockViaLegacyPrimary(text0, seq)
+  if (method === 'primary' && legacy) return unlockViaLegacyPrimary(text0, seq, raw ?? text0)
   return unlockViaPrimaryWrap(method, text0, seq)
 }
 
-export function unlock(method: UnlockMethod, secret: string | string[]): Promise<UnlockResult> {
-  return serial(() => runUnlock(method, secret))
+/**
+ * `secret` may be a Uint8Array (raw UTF-8 as typed, from the renderer): it is wiped here when the attempt is finished,
+ * whatever the outcome. Strings still work (tests, other callers) but cannot be wiped.
+ */
+export async function unlock(method: UnlockMethod, secret: SecretInput | string[]): Promise<UnlockResult> {
+  try {
+    return await serial(() => runUnlock(method, secret))
+  } finally {
+    if (secret instanceof Uint8Array) wipeSecret(secret)
+  }
 }
 
 async function startDecoy(which: 'primary' | 'password'): Promise<UnlockResult> {

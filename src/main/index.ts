@@ -1867,7 +1867,8 @@ function registerIpc(): void {
   handle('security:diskEncryption', () => diskEncryptionStatus(), true)
   // Opens the fixed Windows settings page only (never a renderer-supplied URL); the app changes nothing itself.
   handle('security:openDiskEncryptionSettings', () => shell.openExternal(DISK_ENCRYPTION_SETTINGS_URI).then(() => true, () => false), true)
-  handle('security:unlock', (_e, method: UnlockMethod, secret: string | string[]) => unlock(method, secret), true)
+  // A PIN/password arrives as bytes (raw UTF-8); unlock() wipes that copy when the attempt ends. Text is still accepted for answers and the recovery key.
+  handle('security:unlock', (_e, method: UnlockMethod, secret: string | string[] | Uint8Array) => unlock(method, secret), true)
   handle(
     'security:lock',
     async () => {

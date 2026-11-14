@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
 Last commit: (this commit) SEC-secrets-as-bytes cp1
+Done: cp2 PARTIAL = security:unlock (primary PIN/password + master) crosses IPC as raw UTF-8 Uint8Array; preload wipes its copy, main unlock() wipes the received copy and the NFKC copy (nfkcBytes in main; legacy scrypt vaults still checked against raw bytes); text still accepted; test/securityUnlockBytes.test.ts 3/3, securityVault 29/29 unchanged. NOT yet bytes: session:unlock, project:unlockFile/recoverFile/protect/unprotect/changePassword, library:protect*/newSeparateFolder, profiles:*Hidden*, security:setPrimary/setMaster/setDecoy/authorize (auth strings), recovery key, questions; strings in projects.ts/profileRegistry.ts/library/protect.ts
 Done: cp1 (SecretBytes in src/shared/secretBytes.ts; deriveArgon2/deriveScrypt/makeVerifier/checkVerifier/wrapKey/unwrapKey/wrapDomainKey/unwrapDomainKey accept string|Uint8Array; hash-wasm gets bytes; callee wipes only arrays it created; test/secretBytes.test.ts 5/5; keyring+securityVault+migration 74/74)
-Next action: cp2 - switch IPC channels/handlers (preload/index.ts, main/index.ts, security.ts, projects.ts, library/protect.ts, profileRegistry.ts) to Uint8Array and wipe received copies after KDF/unwrap
+Next action: finish cp2 for the remaining channels listed above (same pattern: preload converts, handler passes bytes, callee wipes in finally; keep string accepted), then cp3 (SecretPad keypad builds bytes; LockScreen/ProjectProtection/ProtectionDialogs/SecurityDialog/SecurityReauthGate fields cleared; unit test + one lock-screen harness check), then cp4 (lint/test forbidding new `secret: string` in audited modules)
 Failing: none
 Files in progress (uncommitted): none
 

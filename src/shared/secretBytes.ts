@@ -13,6 +13,30 @@ export function secretFromText(s: string): Uint8Array {
   return new TextEncoder().encode(s.normalize('NFKC'))
 }
 
+/**
+ * Raw UTF-8 bytes of what was typed, NOT normalised: what the renderer sends over IPC. Main applies `nfkcBytes` before a
+ * KDF, so a pre-D10 (scrypt, un-normalised) vault can still be checked against exactly what the user typed.
+ */
+export function secretFromRaw(s: string): Uint8Array {
+  return new TextEncoder().encode(s)
+}
+
+/**
+ * The NFKC form of UTF-8 bytes. ASCII (every PIN, most passwords) is already NFKC, so the same array comes back and no
+ * string is made. Otherwise a new array is returned and the caller wipes both.
+ */
+export function nfkcBytes(b: Uint8Array): Uint8Array {
+  let ascii = true
+  for (let i = 0; i < b.length; i++) {
+    if (b[i] >= 0x80) {
+      ascii = false
+      break
+    }
+  }
+  if (ascii) return b
+  return secretFromText(new TextDecoder().decode(b))
+}
+
 /** Bytes for a PIN keypad entry: digits '0'..'9' as ASCII, no intermediate string. Non-digit codes are rejected. */
 export function secretFromDigits(digits: ArrayLike<number>): Uint8Array {
   const out = new Uint8Array(digits.length)

@@ -479,8 +479,16 @@ const api = {
     get: (): Promise<SecurityState> => ipcRenderer.invoke('security:get'),
     diskEncryption: (): Promise<{ state: 'encrypted' | 'not-encrypted' | 'unknown'; settingsUri: string }> => ipcRenderer.invoke('security:diskEncryption'),
     openDiskEncryptionSettings: (): Promise<boolean> => ipcRenderer.invoke('security:openDiskEncryptionSettings'),
-    unlock: (method: UnlockMethod, secret: string | string[]): Promise<UnlockResult> =>
-      ipcRenderer.invoke('security:unlock', method, secret),
+    // A PIN/password/master password crosses IPC as bytes; this side wipes its copy once the call settles (main wipes its own).
+    unlock: async (method: UnlockMethod, secret: string | string[] | Uint8Array): Promise<UnlockResult> => {
+      // Same as shared/secretBytes secretFromRaw (inlined: this sandboxed preload has no runtime imports from shared).
+      const wire = typeof secret === 'string' && (method === 'primary' || method === 'master') ? new TextEncoder().encode(secret) : secret
+      try {
+        return await ipcRenderer.invoke('security:unlock', method, wire)
+      } finally {
+        if (wire instanceof Uint8Array) wire.fill(0)
+      }
+    },
     lock: (): Promise<void> => ipcRenderer.invoke('security:lock'),
     activity: (): Promise<void> => ipcRenderer.invoke('security:activity'),
     loadRecoveryKeyFile: (): Promise<string | null> => ipcRenderer.invoke('security:loadRecoveryKeyFile'),
