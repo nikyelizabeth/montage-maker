@@ -28,7 +28,7 @@
 }
 
 .beat-map-panel__status.is-error {
-  color: var(--tone-error, #c0392b);
+  color: var(--danger);
 }
 
 .beat-map-panel__list {

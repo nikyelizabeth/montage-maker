@@ -17,7 +17,7 @@ import {
   type SigEvent,
   type TempoEvent
 } from './music/timebase'
-import type { PictureOutputClock } from './pictureOutput'
+import type { PictureOutputClock } from './pictureOutputTypes'
 
 /** Film gauge for feet+frames. Only 35mm 4-perf is supported in Phase 1. */
 export const FILM_GAUGES = ['35mm-4perf'] as const

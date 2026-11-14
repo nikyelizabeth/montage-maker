@@ -10,6 +10,7 @@ import {
   type OverlayTempo,
   type PictureOverlayPrefs
 } from './pictureOutputOverlays'
+import type { PictureOutputClock } from './pictureOutputTypes'
 import type { DisplayInfo } from './windowState'
 
 /** Picture rates Phase 1 must support (display + burn-in math). */
@@ -18,18 +19,7 @@ export type PictureFpsKey = (typeof PICTURE_FPS_KEYS)[number]
 
 export const pictureFps = (key: PictureFpsKey): Fps => FPS[key]
 
-/** Audio-master clock snapshot consumed by the picture sink (design §3.2). */
-export interface PictureOutputClock {
-  /** Project timeline sample from the audio engine (or chased transport). */
-  sample: number
-  sampleRate: number
-  fps: Fps
-  /** Positive = picture late vs sound → show an earlier frame. */
-  offsetSamples: number
-  /** When chase is locked (3587c), sample already reflects chased position. */
-  chasing: boolean
-  playing: boolean
-}
+export type { PictureOutputClock }
 
 /** Open request from the editor (validated defensively). */
 export interface PictureOutputOpen {

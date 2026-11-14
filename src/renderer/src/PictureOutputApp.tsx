@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { BRAND_NAME } from '../../shared/brand'
 import { holdFrameOnMiss, type PictureOutputState } from '../../shared/pictureOutput'
 import type { OverlayBurnIn } from '../../shared/pictureOutputOverlays'
+import { PICTURE_OUTPUT_COLORS } from '../../shared/pictureOutputTypes'
 import './styles.css'
 
 /**
@@ -65,8 +66,8 @@ function PictureOutputApp(): React.JSX.Element {
       style={{
         position: 'fixed',
         inset: 0,
-        background: overlay?.flash ? '#fff' : '#000',
-        color: overlay?.flash ? '#000' : '#e8e8e8',
+        background: overlay?.flash ? PICTURE_OUTPUT_COLORS.flashBg : PICTURE_OUTPUT_COLORS.idleBg,
+        color: overlay?.flash ? PICTURE_OUTPUT_COLORS.flashText : PICTURE_OUTPUT_COLORS.idleText,
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -89,7 +90,7 @@ function PictureOutputApp(): React.JSX.Element {
             top: `${box.inset * 100}%`,
             right: `${box.inset * 100}%`,
             bottom: `${box.inset * 100}%`,
-            border: box.kind === 'action' ? '1px solid rgba(0,255,128,0.55)' : '1px solid rgba(255,200,0,0.55)',
+            border: `1px solid ${box.kind === 'action' ? PICTURE_OUTPUT_COLORS.safeAction : PICTURE_OUTPUT_COLORS.safeTitle}`,
             pointerEvents: 'none'
           }}
         />
@@ -105,7 +106,7 @@ function PictureOutputApp(): React.JSX.Element {
             right: `${(1 - s.progress) * 50}%`,
             top: '42%',
             height: 6,
-            background: 'rgba(255, 80, 80, 0.85)',
+            background: PICTURE_OUTPUT_COLORS.streamer,
             pointerEvents: 'none'
           }}
           title={s.name}
@@ -125,8 +126,8 @@ function PictureOutputApp(): React.JSX.Element {
             marginLeft: -24,
             marginTop: -24,
             borderRadius: '50%',
-            border: '3px solid #fff',
-            boxShadow: '0 0 0 2px rgba(255,80,80,0.9)',
+            border: `3px solid ${PICTURE_OUTPUT_COLORS.punchRing}`,
+            boxShadow: `0 0 0 2px ${PICTURE_OUTPUT_COLORS.punchHalo}`,
             pointerEvents: 'none'
           }}
           title={p.name}
@@ -140,10 +141,10 @@ function PictureOutputApp(): React.JSX.Element {
           {burn}
         </div>
       ) : null}
-      <div style={{ marginTop: 12, fontSize: 14, opacity: 0.7 }}>
+      <div style={{ marginTop: 12, fontSize: 'var(--font-lg, 15px)', opacity: 0.7 }}>
         {playing ? 'Playing' : 'Stopped'} · sample {sample}
       </div>
-      <div style={{ position: 'absolute', bottom: 16, opacity: 0.35, fontSize: 12 }}>
+      <div style={{ position: 'absolute', bottom: 16, opacity: 0.35, fontSize: 'var(--font-sm, 12px)' }}>
         Picture output · {BRAND_NAME}
       </div>
     </div>
