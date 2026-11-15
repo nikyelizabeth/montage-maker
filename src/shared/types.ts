@@ -262,6 +262,8 @@ export interface MediaItem {
   hdr?: 'pq' | 'hlg'
   /** Optional game-audio metadata (see `gameMetadata.ts`). Absent unless used. */
   game?: GameMetadata
+  /** Source-monitor In/Out marks in source seconds (see `montage/sourceMarks.ts`). Absent until a mark is set. */
+  marks?: { in?: number; out?: number }
 }
 
 export interface AudioTrack {

@@ -1,5 +1,6 @@
 import type { Draft } from 'immer'
 import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
+import { editFitToFill, editInsert, editOverwrite, editReplace, fitSpeed, inferPoints } from '../montage/pointEdit'
 import { rippleRemove } from '../montage/ripple'
 import { SPEED_MAX, SPEED_MIN } from '../montage/speed'
 import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/background'
@@ -80,7 +81,152 @@ function clipsCheck(p: Project, refs: ClipRef[], verb: 'remove' | 'move' | 'edit
   return null
 }
 
+const POINT = { t: 'num', min: 0, max: 86_400, optional: true } as const
+
+/** Resolve a project media row by id (3/4-point ops use mediaId, not Library asset id). */
+function mediaById(p: Project, id: unknown): import('../types').MediaItem | undefined {
+  return p.media.find((m) => m.id === id)
+}
+
+function pointMarksOf(a: Args): { srcIn?: number; srcOut?: number; timelineIn?: number; timelineOut?: number } {
+  return {
+    srcIn: a.srcIn as number | undefined,
+    srcOut: a.srcOut as number | undefined,
+    timelineIn: (a.timelineIn ?? a.at) as number | undefined,
+    timelineOut: a.timelineOut as number | undefined
+  }
+}
+
+function pointEditDefs(): OpDef[] {
+  const targetParams = {
+    sceneId: ID,
+    panelId: ID,
+    mediaId: ID,
+    at: POINT,
+    srcIn: POINT,
+    srcOut: POINT,
+    timelineIn: POINT,
+    timelineOut: POINT
+  }
+  const checkLane = (p: Project, a: Args, ctx: OpsContext): string | null => {
+    const s = sceneOf(p, a.sceneId)
+    const panel = s?.panels.find((x) => x.id === a.panelId)
+    if (!s || !panel || panel.mirrorOf !== null) return 'That scene or panel is not there, or the panel only mirrors another.'
+    if (ownerLocks(s, 'edit')) return 'That scene is kept fixed by the app.'
+    if ((panel as { locked?: boolean }).locked) return 'That lane is locked. Unlock it first.'
+    const item = mediaById(p, a.mediaId)
+    if (!item) return 'That media item is not in the project.'
+    if (item.assetId) {
+      const block = protectedBlock(ctx, item.assetId)
+      if (block) return block
+    }
+    const inferred = inferPoints(pointMarksOf(a), p.render.fps)
+    return inferred.ok ? null : inferred.reason
+  }
+  return [
+    {
+      name: 'edit.insert',
+      destructive: false,
+      description: 'Insert a marked source range onto a lane (later clips ripple; sync-locked peers get a black filler).',
+      target: 'project',
+      params: targetParams,
+      risk: () => 'safe',
+      check: checkLane,
+      apply: (d, a) => {
+        const item = mediaById(d, a.mediaId)!
+        const points = inferPoints(pointMarksOf(a), d.render.fps)
+        if (!points.ok) return fx(0, 0, 0, points.reason)
+        const r = editInsert(arr(d), { sceneId: a.sceneId as string, panelId: a.panelId as string, media: item, points: points.result }, d.render.fps)
+        return r.ok ? fx(r.result.refs.length, 0, 0, 'Inserts a marked range') : fx(0, 0, 0, r.reason)
+      }
+    },
+    {
+      name: 'edit.overwrite',
+      destructive: true,
+      description: 'Overwrite a timeline span with a marked source range (no ripple of later material).',
+      target: 'project',
+      params: targetParams,
+      risk: () => 'review',
+      check: checkLane,
+      apply: (d, a) => {
+        const item = mediaById(d, a.mediaId)!
+        const points = inferPoints(pointMarksOf(a), d.render.fps)
+        if (!points.ok) return fx(0, 0, 0, points.reason)
+        const r = editOverwrite(arr(d), { sceneId: a.sceneId as string, panelId: a.panelId as string, media: item, points: points.result }, d.render.fps)
+        return r.ok ? fx(r.result.refs.length, 1, 0, 'Overwrites a marked range') : fx(0, 0, 0, r.reason)
+      }
+    },
+    {
+      name: 'edit.replace',
+      destructive: false,
+      description: 'Replace a clip source with a marked range that matches its duration at the current speed.',
+      target: 'project',
+      params: { ref: { t: 'ref' }, mediaId: ID, srcIn: { t: 'num', min: 0, max: 86_400 }, srcOut: { t: 'num', min: 0, max: 86_400 } },
+      risk: () => 'safe',
+      check: (p, a, ctx) => {
+        const err = clipsCheck(p, [a.ref as ClipRef], 'edit')
+        if (err) return err
+        const panel = locate(arr(p), a.ref as ClipRef)?.panel
+        if (panel && (panel as { locked?: boolean }).locked) return 'That lane is locked. Unlock it first.'
+        const item = mediaById(p, a.mediaId)
+        if (!item) return 'That media item is not in the project.'
+        if (item.assetId) {
+          const block = protectedBlock(ctx, item.assetId)
+          if (block) return block
+        }
+        // Dry-run replace on a clone so the refusal message matches apply without mutating.
+        const probe = structuredClone(arr(p))
+        const r = editReplace(probe, { ref: a.ref as ClipRef, media: item, srcIn: a.srcIn as number, srcOut: a.srcOut as number }, p.render.fps)
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const item = mediaById(d, a.mediaId)!
+        const r = editReplace(arr(d), { ref: a.ref as ClipRef, media: item, srcIn: a.srcIn as number, srcOut: a.srcOut as number }, d.render.fps)
+        return r.ok ? fx(0, 0, 1, 'Replaces a clip source') : fx(0, 0, 0, r.reason)
+      }
+    },
+    {
+      name: 'edit.fitToFill',
+      destructive: true,
+      description: 'Fit a marked source range into a timeline span by retiming (refuses outside 0.25×..4×).',
+      target: 'project',
+      params: {
+        sceneId: ID,
+        panelId: ID,
+        mediaId: ID,
+        timelineIn: { t: 'num', min: 0, max: 86_400 },
+        timelineOut: { t: 'num', min: 0, max: 86_400 },
+        srcIn: { t: 'num', min: 0, max: 86_400 },
+        srcOut: { t: 'num', min: 0, max: 86_400 }
+      },
+      risk: () => 'review',
+      check: (p, a, ctx) => {
+        const base = checkLane(p, a, ctx)
+        if (base) return base
+        const points = inferPoints(
+          { srcIn: a.srcIn as number, srcOut: a.srcOut as number, timelineIn: a.timelineIn as number, timelineOut: a.timelineOut as number },
+          p.render.fps
+        )
+        if (!points.ok) return points.reason
+        const speedOr = fitSpeed(points.result.srcOut - points.result.srcIn, points.result.timelineOut - points.result.timelineIn)
+        return 'reason' in speedOr ? speedOr.reason : null
+      },
+      apply: (d, a) => {
+        const item = mediaById(d, a.mediaId)!
+        const points = inferPoints(
+          { srcIn: a.srcIn as number, srcOut: a.srcOut as number, timelineIn: a.timelineIn as number, timelineOut: a.timelineOut as number },
+          d.render.fps
+        )
+        if (!points.ok) return fx(0, 0, 0, points.reason)
+        const r = editFitToFill(arr(d), { sceneId: a.sceneId as string, panelId: a.panelId as string, media: item, points: points.result }, d.render.fps)
+        return r.ok ? fx(r.result.refs.length, 1, 0, `Fit-to-fill at ${r.result.speed}×`) : fx(0, 0, 0, r.reason)
+      }
+    }
+  ]
+}
+
 const defs: OpDef[] = [
+  ...pointEditDefs(),
   {
     name: 'clip.add',
     destructive: false,

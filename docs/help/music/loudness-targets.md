@@ -1,6 +1,8 @@
 # Loudness targets (platforms)
 
-Montage Mirage has the loudness targets for the main music, podcast and broadcast platforms ready in its code. The one-click controls are **not in the app yet**; do not look for them in Mix or Export. They will appear once the loudness meters are on screen.
+Montage Mirage has one-click loudness targets for the main music, podcast and broadcast platforms. Turn on **Normalize loudness** in the Mixer's Master section, then pick a target. The preview and the export both bring the whole mix to that level, at most +20 dB, and never change your own levels.
+
+The readout under the picker shows the measured loudness (once the mix is measured), the change normalization will apply, and a note about what the platform tends to do. Normalization does not check true peaks: the limiter keeps sample peaks below -1 dBFS, and you should still check your true-peak ceiling with an external meter.
 
 ## What each target means
 
@@ -19,25 +21,27 @@ Full sources, fetch dates and notes: [loudness-targets-sources.md](../../benchma
 
 ## Use it (today)
 
-1. Mix and export as you do now ([Mix as audio file](export-wav.md)).
-2. Measure with an external ITU-R BS.1770 meter if you need a platform level before the in-app meters ship.
-3. Prefer artistic dynamics; chasing "as loud as possible" only gets turned down on normalizing services.
+1. Open the Mixer and tick **Normalize loudness** in the Master section.
+2. Pick the target for your platform. Open the preview, then press **Measure now** so the preview uses the measured level; the export always measures.
+3. Read the readout, then mix and export as you do now ([Mix as audio file](export-wav.md)).
+4. Prefer artistic dynamics; chasing "as loud as possible" only gets turned down on normalizing services.
 
 ## Shortcuts
 
-None yet. Targets will register through Command Search when the controls ship.
+None yet.
 
 ## Limits and troubleshooting
 
-- The one-click targets and the "turned down / turned up" readout wait on the on-screen meter work.
+- Until the mix is measured, the preview plays without normalization. The export still applies it.
+- The targets are integrated LUFS values; the readout does not check true peak.
 - Hitting a number does not certify legal broadcast compliance.
 - The working targets are where the platform published no LUFS figure.
 - Protected / encrypted projects keep the same export protection rules as other mix exports.
 
 ## Interface levels
 
-No Quick/Standard/Pro difference yet — the feature is not exposed.
+No Quick/Standard/Pro difference: the same targets in every level.
 
 ## Evidence
 
-Sources table committed 2026-11-10 from primary platform and standards pages (see benchmarks doc); re-checked 2026-11-13 with no value changes. The target values are in the app's code and tested; no in-app harness screenshot yet because the controls are not built.
+Sources table committed 2026-11-10 from primary platform and standards pages (see benchmarks doc); re-checked 2026-11-13 with no value changes. The target values are in the app's code and unit-tested. In-app harness screenshots of the picker and readout: pending (see the R12b-targets-ui-b report).

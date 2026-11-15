@@ -30,6 +30,7 @@ import { patchSelectedMedia } from './MediaItemFields'
 import { renameMedia } from '../store/titles'
 import { moveItem } from '../util'
 import { enqueuePlayer, playFromList } from '../store/player'
+import { openSourceMonitor } from '../store/sourceMonitor'
 import { ContextMenu } from './ContextMenu'
 import type { MenuItem } from './Menu'
 import * as projectStore from '../store/project'
@@ -687,7 +688,7 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
     >
       <div
         className="thumb"
-        title="Click to select; Ctrl+click or Shift+click to select several. Double-click to play it in the media player. Drag the card to reorder, or onto a panel of the preview to replace its clip (Shift: insert). Right-click to add it to a panel." onClick={(e) => h.click(e, item.id)} onDoubleClick={() => h.play(item.id)}>
+        title="Click to select; Ctrl+click or Shift+click to select several. Double-click to play it in the media player. Drag the card to reorder, or onto a panel of the preview to replace its clip (Shift: insert). Right-click to add it to a panel." onClick={(e) => h.click(e, item.id)} onDoubleClick={(e) => (e.altKey && !item.missing ? openSourceMonitor(item.id) : h.play(item.id))}>
         <Thumb file={item.path} kind={item.kind} missing={item.missing} preview duration={item.naturalDuration ?? undefined} hdr={!!item.hdr} />
         <span className={`badge ${item.kind}`} title={item.hdr ? `HDR video (${item.hdr === 'pq' ? 'HDR10 / PQ' : 'HLG'})` : undefined}>
           {item.kind === 'image' ? 'photo' : item.kind}

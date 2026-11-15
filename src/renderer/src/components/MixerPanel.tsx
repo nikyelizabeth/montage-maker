@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { audioMix, backgroundSoundOn, LOUDNESS_TARGETS, MAX_NORMALIZE_BOOST, normalizeGain } from '../../../shared/montage/audio'
+import { audioMix, backgroundSoundOn, MAX_NORMALIZE_BOOST, normalizeGain } from '../../../shared/montage/audio'
+import { LOUDNESS_PRESETS, predictLoudness } from '../../../shared/loudnessPresets'
 import { locate, type ClipRef } from '../../../shared/montage/edit'
 import { cleanEq, eqSummary } from '../../../shared/montage/eq'
 import { readMusic } from '../../../shared/music/model'
@@ -261,6 +262,14 @@ function MonitorStrip(): React.JSX.Element {
   )
 }
 
+/** The mix stores only a LUFS value, so the picker offers one entry per distinct value (named by its first preset). */
+const TARGET_OPTIONS = LOUDNESS_PRESETS.filter((p, i, all) => all.findIndex((q) => q.lufs === p.lufs) === i)
+
+/** The preset a stored target belongs to (the first preset with that value names it). */
+function presetForTarget(target: number): (typeof LOUDNESS_PRESETS)[number] {
+  return LOUDNESS_PRESETS.find((t) => t.lufs === target) ?? LOUDNESS_PRESETS[0]
+}
+
 function NormalizeStatus({ project: p }: { project: Project }): React.JSX.Element | null {
   usePreviewState()
   useSyncExternalStore(onLoudness, loudnessVersion)
@@ -270,6 +279,8 @@ function NormalizeStatus({ project: p }: { project: Project }): React.JSX.Elemen
   const key = engine?.loudnessKey ?? null
   const lufs = key ? measuredLufs(key) : undefined
   const st = loudnessState()
+  const preset = presetForTarget(mix.normalize.target)
+  const prediction = typeof lufs === 'number' ? predictLoudness(lufs, preset) : null
   return (
     <div className="normalize-status">
       <p className="small">
@@ -281,6 +292,11 @@ function NormalizeStatus({ project: p }: { project: Project }): React.JSX.Elemen
               ? 'The mix is silent: nothing to normalize.'
               : `Measured ${lufs.toFixed(1)} LUFS: the preview and the export apply ${dbText(normalizeGain(lufs, mix.normalize.target))}.`}
       </p>
+      {prediction && (
+        <p className="hint" data-testid="loudness-readout">
+          {preset.note} {prediction.text} Normalization does not check true peaks ({preset.truePeakMax} dBTP is the platform ceiling); the limiter only keeps sample peaks below -1 dBFS.
+        </p>
+      )}
       {st.error && <p className="hint">Measuring failed: {st.error}</p>}
       <button
         disabled={st.running || !key || lufs !== undefined}
@@ -329,18 +345,18 @@ function MasterSection({ project: p }: { project: Project }): React.JSX.Element 
         <input
           type="checkbox"
           checked={!!mix.normalize}
-          onChange={(e) => editMix(e.target.checked ? 'Normalize loudness' : 'Stop normalizing loudness', { normalize: e.target.checked ? { target: LOUDNESS_TARGETS[0].lufs } : null })}
+          onChange={(e) => editMix(e.target.checked ? 'Normalize loudness' : 'Stop normalizing loudness', { normalize: e.target.checked ? { target: LOUDNESS_PRESETS[0].lufs } : null })}
         />{' '}
         Normalize loudness
         {mix.normalize && (
           <select
             value={mix.normalize.target}
             aria-label="Loudness target"
-            title="Loudness the whole mix is brought to, in LUFS (higher is louder)"
+            title="Platform loudness target the whole mix is brought to (LUFS; higher is louder)"
             onChange={(e) => editMix('Loudness target', { normalize: { target: Number(e.target.value) } })}
             onClick={(e) => e.preventDefault()}
           >
-            {LOUDNESS_TARGETS.map((t) => (
+            {TARGET_OPTIONS.map((t) => (
               <option key={t.lufs} value={t.lufs}>
                 {t.label}
               </option>

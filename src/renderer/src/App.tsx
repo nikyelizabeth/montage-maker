@@ -123,6 +123,8 @@ import type { MenuItem } from './components/Menu'
 import { registerCommands, runCommand } from './store/commands'
 import { cancelInstrumentBounce, getBounceUi, subscribeBounceUi } from './store/instrumentBounce'
 import { useShortcuts } from './useShortcuts'
+import { getLibrarySelection } from './store/librarySelection'
+import { openSourceMonitor } from './store/sourceMonitor'
 import { APP_COMMAND_IDS, resolveMenu, type AppCommand } from './store/menuItems'
 import { MENU_MODEL } from '../../shared/menuModel'
 import { commandById, isCommandId, type CommandContext } from '../../shared/commands'
@@ -2160,6 +2162,12 @@ export default function App(): React.JSX.Element {
     'security.signOut': { run: () => guard('to sign out', () => setShowSignOut(true)) },
     'media.importFiles': { run: async () => void (await importPaths(await window.api.pickFiles('media'))) },
     'media.importFolder': { run: async () => void (await importPaths(await window.api.pickFolder(), true)) },
+    'media.openSourceMonitor': {
+      run: () => {
+        const id = getLibrarySelection()[0]
+        if (id && store.getState().project.media.some((m) => m.id === id && !m.missing)) openSourceMonitor(id)
+      }
+    },
     'media.fromLibrary': { run: () => uiRun.current('fromLibrary', 'media') },
     'player.open': { run: () => openPage('player') },
     'player.openFile': { run: () => pickAndPlay() },

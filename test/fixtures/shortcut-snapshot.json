@@ -1526,6 +1526,13 @@
       "Media"
     ]
   },
+  "media.openSourceMonitor": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "media.fromLibrary": {
     "shortcut": null,
     "also": [],

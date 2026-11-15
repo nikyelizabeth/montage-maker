@@ -26,6 +26,13 @@ const onGrid = (sec: number, fps: number): number => {
   return (toFrame(sec, fps) * g.den) / g.num
 }
 
+/** Length of one frame in seconds on the project fps grid (rational rates included). */
+export const editFrameLen = frameLen
+/** Snap a time in seconds to the nearest whole frame on the project fps grid. */
+export const snapEditSeconds = onGrid
+/** Whole-frame count for a time in seconds on the project fps grid. */
+export const editToFrame = toFrame
+
 /**
  * Hand edits to a stored arrangement. Every edit keeps each panel's clips back to back (ripple):
  * trimming, removing or inserting a clip moves everything after it. A single scene then takes the

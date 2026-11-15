@@ -388,6 +388,7 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   'edit.redo': [{ kind: 'studio-bar', where: 'Quick / page bar', label: 'Redo', via: 'direct' }],
   'edit.history': [{ kind: 'panel', where: 'Edit › Undo history…', label: 'Undo history…', via: 'registry' }],
   // Project media panel (MediaLibrary.tsx)
+  'media.openSourceMonitor': [{ kind: 'panel', where: 'Project media panel (card menu)', label: 'Open in source monitor', via: 'direct' }],
   'media.fromLibrary': [{ kind: 'panel', where: 'Project media panel', label: 'From Library…', via: 'direct' }],
   // Music transport and mixer tools (music/TransportBar.tsx, MetronomePanel, TunerPanel, Mixer)
   'music.playStop': [
