@@ -76,27 +76,41 @@ try {
     out.shots.push(f)
   }
   await app.ev(look(THEMES[0]))
-  // UIREVIEW: invalid year -> where does the validation error appear (visible without scrolling?), then restore the valid year.
-  const setYear = (v) => `const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; const el = document.querySelector('[data-testid="render-tag-year"]'); const i = el?.tagName === 'INPUT' ? el : el?.querySelector('input'); s.call(i, ${JSON.stringify(v)}); i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 200)); return i.value`
-  await app.ev(setYear('26'))
-  await app.ev(`document.querySelector('[data-testid="render-start"]').click(); await new Promise((r) => setTimeout(r, 600)); return true`)
-  out.invalidYear = await app.ev(`
-    const e = document.querySelector('[data-testid="render-error"]')
-    if (!e) return { error: null }
-    let p = e.parentElement
+  // Invalid tags: the shared per-tag message shows inline on the field (in view, aria-invalid, focused on Render) and no job starts.
+  const setTag = (k, v) => `const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; const el = document.querySelector('[data-testid="render-tag-${k}"]'); const i = el?.tagName === 'INPUT' ? el : el?.querySelector('input'); s.call(i, ${JSON.stringify(v)}); i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 200)); return i.value`
+  const inline = (k) => `
+    const i = document.querySelector('[data-testid="render-tag-${k}"]')
+    const note = i?.getAttribute('aria-describedby') ? document.getElementById(i.getAttribute('aria-describedby')) : null
+    let p = i?.parentElement
     while (p && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement
-    const er = e.getBoundingClientRect(), pr = p ? p.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
-    const yi = document.querySelector('[data-testid="render-tag-year"]')
-    const yin = yi?.tagName === 'INPUT' ? yi : yi?.querySelector('input')
-    return { error: e.textContent, errTop: Math.round(er.top), errBottom: Math.round(er.bottom), viewTop: Math.round(pr.top), viewBottom: Math.round(pr.bottom), visible: er.top >= pr.top && er.bottom <= pr.bottom, yearAriaInvalid: yin?.getAttribute('aria-invalid') ?? null, yearInputMode: yin?.getAttribute('inputmode') ?? null, tabOrder: [...document.querySelectorAll('section[aria-label="Metadata"] input')].map((x) => x.closest('label')?.textContent?.trim() ?? x.getAttribute('aria-label')) }
-  `)
-  const ef = path.join(shotsDir, `r12b-formats-invalid-year-mirage-${SIZE}.png`)
-  await app.shot(ef)
-  out.invalidYearShot = ef
-  await app.ev(`document.querySelector('[data-testid="render-error"]')?.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 300)); return true`)
-  const ef2 = path.join(shotsDir, `r12b-formats-invalid-year-scrolled-mirage-${SIZE}.png`)
-  await app.shot(ef2)
-  await app.ev(setYear('2026'))
+    const pr = p ? p.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
+    const er = note?.getBoundingClientRect(), ir = i?.getBoundingClientRect()
+    const jobs = (await window.api.jobs.list()).filter((x) => x.type === 'audio-render').length
+    return { error: note?.textContent ?? null, errorColor: note ? getComputedStyle(note).color : null, inputBorder: i ? getComputedStyle(i).borderColor : null,
+      visible: !!er && er.top >= pr.top && er.bottom <= pr.bottom && ir.top >= pr.top, ariaInvalid: i?.getAttribute('aria-invalid') ?? null, inputMode: i?.getAttribute('inputmode') ?? null,
+      focused: document.activeElement === i, generalError: document.querySelector('[data-testid="render-error"]')?.textContent ?? null, jobs,
+      inputs: [...document.querySelectorAll('section[aria-label="Metadata"] input')].map((x) => x.dataset.testid) }
+  `
+  // Start scrolled to the top so Render has to bring Year into view itself.
+  await app.ev(`document.querySelector('section[aria-label="Audio"]')?.scrollIntoView({ block: 'start' }); await new Promise((r) => setTimeout(r, 300)); return true`)
+  await app.ev(setTag('year', '26'))
+  await app.ev(`document.querySelector('[data-testid="render-start"]').click(); await new Promise((r) => setTimeout(r, 700)); return true`)
+  out.invalidYear = await app.ev(inline('year'))
+  for (const t of [THEMES[0], THEMES[6]]) {
+    await app.ev(look(t))
+    const ef = path.join(shotsDir, `r12b-formats-invalid-year-${t.id}-${SIZE}.png`)
+    await app.shot(ef)
+    out.shots.push(ef)
+  }
+  await app.ev(look(THEMES[0]))
+  out.yearFixed = await app.ev(`${setTag('year', '2026').replace(/return i.value$/, '')}; return document.querySelector('[data-testid="render-tag-year"]').getAttribute('aria-invalid')`)
+  // ISRC: wrong length, shown on blur (no Render press).
+  await app.ev(`${setTag('isrc', 'GB-ABC-26').replace(/return i.value$/, '')}; i.focus(); i.blur(); await new Promise((r) => setTimeout(r, 300)); return true`)
+  out.invalidIsrc = await app.ev(inline('isrc'))
+  const ei = path.join(shotsDir, `r12b-formats-invalid-isrc-mirage-${SIZE}.png`)
+  await app.shot(ei)
+  out.shots.push(ei)
+  await app.ev(setTag('isrc', TAGS.isrc))
   await app.ev(`document.querySelector('[data-testid="render-start"]').click(); await new Promise((r) => setTimeout(r, 800)); return true`)
   out.error = await app.ev(`return document.querySelector('[data-testid="render-error"]')?.textContent ?? null`).catch(() => null)
   for (let i = 0; i < 90; i++) {
@@ -118,7 +132,11 @@ const tags = Object.fromEntries(Object.entries(out.probe?.format?.tags ?? {}).ma
 out.pass = {
   typed: !!out.typed && Object.values(out.typed).every((v) => typeof v === 'string' && v.length > 0),
   labels: ['Artist', 'Album', 'Year', 'Track number', 'Genre', 'ISRC', 'Comment'].every((l) => (out.labels ?? []).some((x) => x.startsWith(l))),
-  themeShots: out.shots.length === THEMES.length && out.shots.every((f) => existsSync(f)),
+  themeShots: out.shots.length === THEMES.length + 3 && out.shots.every((f) => existsSync(f)),
+  invalidYear: out.invalidYear?.error === 'The year must be four digits.' && out.invalidYear.visible === true && out.invalidYear.ariaInvalid === 'true' && out.invalidYear.focused === true && out.invalidYear.jobs === 0 && !out.invalidYear.generalError && out.invalidYear.inputMode === 'numeric',
+  yearFixed: out.yearFixed === null,
+  invalidIsrc: out.invalidIsrc?.error === 'The ISRC must be 12 characters, like GB-ABC-26-00001.' && out.invalidIsrc.visible === true && out.invalidIsrc.ariaInvalid === 'true' && out.invalidIsrc.jobs === 0,
+  tabOrder: (out.invalidYear?.inputs ?? []).join(',') === 'render-title,render-tag-artist,render-tag-album,render-tag-year,render-tag-track,render-tag-isrc,render-tag-genre,render-tag-comment',
   jobDone: !!out.jobs && out.jobs.every((s) => OK.has(s)),
   flac: out.probe?.streams?.[0]?.codec_name === 'flac',
   tagsInFile: tags.title === TAGS.title && tags.artist === TAGS.artist && tags.album === TAGS.album && tags.date === TAGS.year && tags.track === TAGS.track && tags.genre === TAGS.genre && tags.isrc === 'GBABC2600001' && tags.comment === TAGS.comment
