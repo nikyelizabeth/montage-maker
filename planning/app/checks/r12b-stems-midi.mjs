@@ -49,6 +49,23 @@ async function openDialog(app) {
   await app.ev(`document.querySelector('[data-testid="export-view-advanced"]')?.click(); await new Promise((r) => setTimeout(r, 300)); return true`)
 }
 
+/** A real (trusted) key press through DevTools, so :focus-visible behaves as for a keyboard user. */
+async function pressKey(app, key) {
+  const t = (await app.targets()).find((x) => !/picker|#view|#popout|[?&]view=/i.test(x.url))
+  const ws = new WebSocket(t.webSocketDebuggerUrl)
+  let id = 0
+  const pending = new Map()
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) pending.get(m.id)(m) }
+  await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('DevTools connection failed')) })
+  const send = (method, params = {}) => new Promise((resolve) => { const i = ++id; pending.set(i, resolve); ws.send(JSON.stringify({ id: i, method, params })) })
+  try {
+    const k = { key, code: key, windowsVirtualKeyCode: key === 'Tab' ? 9 : 0 }
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', ...k })
+    await wait(300)
+  } finally { ws.close() }
+}
+
 async function waitJobs(app, n) {
   for (let i = 0; i < 120; i++) {
     await wait(500)
@@ -106,6 +123,61 @@ try {
   await app.ev(`document.querySelector('[data-testid="render-start"]').click(); await new Promise((r) => setTimeout(r, 800)); return true`)
   out.stemsError = await app.ev(`return document.querySelector('[data-testid="render-error"]')?.textContent ?? null`).catch(() => null)
   out.allJobs = await waitJobs(app, 3 + 4)
+  // UIREVIEW extra shots (no render): keyboard focus on an "Also save as" box, the cap of 3 reached, MP3 at 96 kHz.
+  try {
+    await openDialog(app)
+    await app.ev(pickSelect('render-stems', 'mix'))
+    await app.ev(pickSelect('render-bits', 'wav24'))
+    const ticked = await app.ev(`return [...document.querySelectorAll('[data-testid^="render-also-"]')].filter((c) => c.checked).map((c) => c.dataset.testid)`)
+    for (const id of ticked) await app.ev(tick(id.replace('render-also-', '')))
+    await app.ev(tick('flac16'))
+    await app.ev(`document.querySelector('[data-testid="render-also"]')?.scrollIntoView({ block: 'center' }); document.querySelector('[data-testid="render-bits"]').focus(); await new Promise((r) => setTimeout(r, 200)); return true`)
+    await pressKey(app, 'Tab')
+    out.review = { focused: await app.ev(`const a = document.activeElement; return { testid: a?.dataset?.testid ?? null, focusVisible: !!a?.matches(':focus-visible'), outline: a ? getComputedStyle(a).outlineStyle + ' ' + getComputedStyle(a).outlineWidth : null }`) }
+    for (const t of [THEMES[0], THEMES[3], THEMES[6]]) {
+      await app.ev(look(t))
+      const f = path.join(shotsDir, `r12b-stems-midi-review-focus-${t.id}-${SIZE}.png`)
+      await app.shot(f)
+      out.shots.push(f)
+    }
+    await app.ev(look(THEMES[0]))
+    await app.ev(tick('mp324'))
+    await app.ev(tick('wav32'))
+    out.review.capTitles = await app.ev(`return [...document.querySelectorAll('[data-testid^="render-also-"]')].filter((c) => c.disabled).map((c) => (c.closest('label')?.title || c.title || '') )`)
+    for (const t of [THEMES[0], THEMES[3], THEMES[6]]) {
+      await app.ev(look(t))
+      const f = path.join(shotsDir, `r12b-stems-midi-review-cap-${t.id}-${SIZE}.png`)
+      await app.shot(f)
+      out.shots.push(f)
+    }
+    await app.ev(look(THEMES[0]))
+    await app.ev(pickSelect('render-sample-rate', '96000'))
+    out.review.mp3At96 = await app.ev(`const c = document.querySelector('[data-testid="render-also-mp324"]'); return { checked: c?.checked, disabled: c?.disabled, label: c?.closest('label')?.textContent ?? null, summary: document.querySelector('[data-testid="render-foot-summary"]')?.textContent ?? null }`)
+    await app.ev(`document.querySelector('[data-testid="render-also"]')?.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 300)); return true`)
+    const f = path.join(shotsDir, `r12b-stems-midi-review-mp3-96k-mirage-${SIZE}.png`)
+    await app.shot(f)
+    out.shots.push(f)
+    // Normal view with extra formats ticked: "Custom settings"; does picking a goal or Reset leave Custom?
+    await app.ev(pickSelect('render-sample-rate', 'project'))
+    const state = `return { custom: !!document.querySelector('.export-custom-chip'), selected: [...document.querySelectorAll('[data-testid^="export-goal-"]')].filter((e) => e.getAttribute('aria-checked') === 'true' || e.getAttribute('aria-pressed') === 'true' || e.classList.contains('on') || e.classList.contains('selected')).map((e) => e.dataset.testid), summary: document.querySelector('[data-testid="render-foot-summary"]')?.textContent ?? null }`
+    await app.ev(`document.querySelector('[data-testid="export-view-normal"]')?.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
+    out.review.normalBefore = await app.ev(state)
+    const nf = path.join(shotsDir, `r12b-stems-midi-review-normal-mirage-${SIZE}.png`)
+    await app.shot(nf)
+    out.shots.push(nf)
+    out.review.goalIds = await app.ev(`return [...document.querySelectorAll('[data-testid^="export-goal-"]')].map((e) => e.dataset.testid)`)
+    await app.ev(`document.querySelector('[data-testid^="export-goal-"]')?.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
+    out.review.normalAfterGoal = await app.ev(state)
+    await app.ev(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Reset to recommended')?.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
+    out.review.normalAfterReset = await app.ev(state)
+    const ng = path.join(shotsDir, `r12b-stems-midi-review-normal-after-goal-mirage-${SIZE}.png`)
+    await app.shot(ng)
+    out.shots.push(ng)
+    await app.ev(`document.querySelector('[data-testid="export-view-advanced"]')?.click(); await new Promise((r) => setTimeout(r, 300)); return true`)
+    await app.ev(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Cancel')?.click(); return true`)
+  } catch (e) {
+    out.reviewError = String(e)
+  }
 } catch (e) {
   out.error = String(e)
 }
@@ -127,7 +199,7 @@ out.pass = {
   sharedControls: out.kbpsShown === true && out.ditherShown === true,
   summary: out.summary === 'WAV 24-bit + FLAC 16-bit + MP3 192 kb/s · whole song',
   fits: out.fits?.ok === true,
-  themeShots: out.shots.length === THEMES.length + 1 && out.shots.every((f) => existsSync(f)),
+  themeShots: out.shots.length >= THEMES.length + 1 && out.shots.every((f) => existsSync(f)),
   noErrors: !out.mixError && !out.stemsError && !out.error,
   mixFiles: out.mixFiles.join('|') === 'Song.flac|Song.mp3|Song.wav',
   mixCodecs: out.mixProbe['Song.wav']?.codec === 'pcm_s24le' && out.mixProbe['Song.flac']?.codec === 'flac' && out.mixProbe['Song.mp3']?.codec === 'mp3',

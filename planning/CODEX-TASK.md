@@ -1,42 +1,39 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: c007be428 R12b-stems-midi cp2 code (final docs/report commit follows)
-Done: cp1, cp2 (code, tests, help, COVERAGE, harness passAll, full npm test 5222/0 fail, build ok)
-Next action: none (task done; UIREVIEW queued as planning/queue/3711e1-UIREVIEW-R12b-stems-midi.md)
+Last commit: (this commit) UIREVIEW-R12b-stems-midi: FAIL, fix task 3711e1a queued
+Done: cp1, cp2, cp3
+Next action: none (task done; fix runs as 3711e1a-FIX-R12b-stems-midi-review)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
+
 Status: done
-Output: 83f597f57, c007be428, final docs/report commit
-Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: R12b-stems-midi
+Id: UIREVIEW-R12b-stems-midi
 Release: 1.6.12
 Lane: A
-Size: medium
-Depends: R12b-formats
-Owns: src/main/**/stem*, src/shared/**/stem*, src/shared/**/midiExport*, test/**/stem*, docs/help/**/stems*, planning/reports/R12b-stems-midi.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
-Patent: none known
-Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
-Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
-Cursor-suitable: no
+Size: small
+Depends: R12b-stems-midi
+Owns: planning/reports/UIREVIEW-R12b-stems-midi.md, planning/reports/fidelity (review images only), planning/app/checks/r12b-stems-midi.mjs (extra review shots only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline, stable checkout/data
 
 # Goal
-Track stems + MIDI + multi-format batch via existing export queue (extend D17; do not rewrite).
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screen: Music "Mix as audio file" window, Advanced view, Audio group: the new **Also save as (up to 3)** checkbox row under Format (extra formats of the same mix or stems), the shared MP3 quality / dither controls it can reveal, the stems file count (counts every format), and the footer summary ("WAV 24-bit + FLAC 16-bit + MP3 192 kb/s Â· whole song").
+Target: there is no board for this dialog's Advanced groups. Judge against docs/spec/ux-guidelines.md, the other groups of the same dialog, and the export-window family (Normal/Advanced switch, header "?", pinned footer).
+Evidence: planning/app/shots/r12b-stems-midi-also-<theme>-1366x768.png (mirage, studio, hardware, light, gray, pink, hc) and r12b-stems-midi-stems-mirage-1366x768.png; report planning/reports/R12b-stems-midi.md. If a needed shot is missing (e.g. 1440x900, 150% scale, MP3 disabled at 96 kHz, keyboard focus on a checkbox), extend `planning/app/checks/r12b-stems-midi.mjs` and run it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/r12b-stems-midi.mjs` after `npm run build`.
+
+UX check (owner philosophy 2026-11-08): beyond looks, judge in a second table: discoverability of "Also save as"; label clarity; priority tier (it sits in Advanced only: Normal goals never produce several formats, so extra formats read as Custom in Normal â€” is that clear?); clutter of 7 inline checkboxes vs a compact control; greyed boxes at the cap of 3 (is the reason understandable?); small-window (1366x768) wrapping; keyboard/focus order; all 7 themes readable (checked/disabled states, focus rings).
 
 ## Checkpoints
-1. Audit D17 gaps vs DAW-F stems/MIDI acceptance. Done when gap list in report.
-2. Implement missing batch variants. Done when null/hash tests PASS; help updated.
+1. Read EVERY app shot yourself (Read the images). Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, estimate chip, honest UI: no control that does nothing, tokens/typography, all-themes gate).
+2. Write planning/reports/UIREVIEW-R12b-stems-midi.md: verdict PASS or FAIL, a difference table (element | expected | app | difference | severity high/medium/low) and the UX table.
+3. If any high or medium finding: write ONE fix task `planning/queue/3711e1a-FIX-R12b-stems-midi-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns: src/renderer/src/components/music/RenderMixDialog.tsx, src/renderer/src/styles.css (render-mix-* rules only), src/shared/exportGoals.ts (mix choice helpers only), docs/help/music/export-wav.md, docs/help/music/images/export-*.png, planning/app/checks/r12b-stems-midi.mjs, planning/reports/FIX-R12b-stems-midi-review.md; Depends: UIREVIEW-R12b-stems-midi) listing every finding, the done-when (re-shoot + Read the images + compare), and note that per the review-loop cap no second UIREVIEW follows unless a blocking/major defect remains. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
 
-
-## Binding rules (every task)
-- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
-- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
-- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
-- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
-- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
-- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
-- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
-- Unfinished controls stay dark/labelled; never mark mocks done.
+## Manager decisions (already made by the builder, R12b-stems-midi)
+- Extra formats are a checkbox row in Advanced > Audio, max 3 (`MAX_RENDER_VARIANTS`), listed in the Format list's order without the main format.
+- Dither box and MP3 quality are shared by every format (no per-format controls).
+- MP3 is greyed (label "(48 kHz or lower)") above 48 kHz; choosing such a rate drops an already-ticked MP3.
+- Extra mix files sit next to the save-dialog file, never overwrite silently (refused with a message); stems overwrite like before (unchanged D17b behaviour).
