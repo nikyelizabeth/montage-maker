@@ -1,43 +1,41 @@
-﻿Status: done
-Overlap-ok: yes (1.6.12 audio/native work)
-Model: opus
-Agents: claude-opus
-Id: R12b-EP2-follower-effect-targets
-Release: 1.6.12
-Lane: A
-Size: medium
-Depends: R12b-EP2-modulation-follower-engine
-Owns: native/audio-service/src/RtEngine.h, native/audio-service/src/Main.cpp, native/audio-service/test/rt_test.cpp, src/shared/audioGraph.ts, src/shared/audioProtocol.ts, src/shared/audioPlayback.ts, src/shared/music/modulat*, src/shared/music/stemsKey.ts, src/renderer/**/music/**/modulat*, test/**/modulat*, test/**/follower*, docs/help/music/modulation*, planning/reports/R12b-EP2-follower-effect-targets.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; src/shared/automation/** (SECREVIEW); GPL SDKs
-Patent: none known
-Tests: npm run typecheck; test/modulation*.test.ts; test/follower*.test.ts; npm run test:rt at 0/1/3 workers; full npm test + npm run build before the last commit
-
-## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) cp3+cp4 stems, control plane, dialog, help, report (cp1+cp2: 81de0e566)
-Done: cp1, cp2, cp3, cp4
-Next action: none (task done; report planning/reports/R12b-EP2-follower-effect-targets.md)
-Failing: none (automationWire 'engine session' timing test failed once under parallel load, passes alone)
+﻿## STATE (updated 2026-11-15 by Claude)
+Last commit: (this commit) UX-accent cp1: deriveBrandGradient helper + tests
+Done: cp1 derive helper (src/shared/brandDerive.ts, test/brandDerive.test.ts 5/5). Checkpoints per planning/mockups/accent-branding/proposed-BUILD-accent-matched-branding-avatar.md (cp1-5) plus SIGNOFF build notes a-d.
+Next action: cp2 Appearance wiring: add `matchBrandToAccent?: boolean` to Appearance + cleanAppearance, Appearance settings checkbox + "Brand colours" reset, apply --brand-a/--brand-b post-unlock only (not login), BrandMark/wordmark/AI button consume the tokens.
+Failing: none
 Files in progress (uncommitted): none
 
+# Task
+Status: ready
+Overlap-ok: yes (manager 2026-11-14)
+Model: opus
+Id: UX-accent-matched-branding-and-avatar
+Release: 1.6.10
+Lane: A (manager 2026-11-14)
+Size: medium
+Depends: DESIGN-accent-matched-branding-and-avatar-mockup (done; mockups + spec in planning/mockups/accent-branding/)
+Owns: src/renderer (appearance settings, brand/logo + AI button components, avatar), src/shared (prefs schema additions), test/ui
+Must-not-touch: login/sign-in screen branding, exported media, installer/app icons, profile encryption code paths beyond calling the existing protected storage API
+Tests: npm run typecheck, npm test, qa:ui across ALL themes (accent-tinted logo + contrast), migration test: existing profiles without the new prefs keep default brand and initials avatar
 # Goal
-Follow-up of R12b-EP2-modulation-follower-engine (report planning/reports/R12b-EP2-modulation-follower-engine.md; design
-section there): extend the engine audio follower beyond track volume / pan, and keep stems faithful.
+Build the approved 3491 design: accent-matched logo/wordmark/AI-button gradient (option in Appearance, live update, brand-colours reset, not on login) and profile picture (colour, library, PC file, project frame; crop; stored in protected profile storage). Owner request 2026-11-09 23:10.
 
-## Checkpoints
-1. Built-in effect targets (insertMix / insertParam): the follower value joins the built-in chain's 64-sample parameter grid
-   (kInsertAutoGrid) with the same combine rule; wire = `follow.prop` 2 insertMix / 3 insertParam + `pos` / `param` (new
-   protocol version, field-level). Done when rt_test shows a follower opening a filter (insertParam) bit-identical at
-   64/128/333/480 blocks and 0/1/3 workers, offline == real-time, no allocation.
-2. Master volume as a follower target (all tracks are earlier than the master). Done when rt_test ducks the master from a
-   track with the same checks.
-3. Stems: a stem render that leaves the follower source out still plays the follower movement (stemsKey: play the source
-   key-only, as sidechain keys do). Done when a stem test shows the ducked target in its stem equals the full mix's target.
-4. Control plane + help: notices updated, dialog offers the new targets, help Limits updated, offline help regenerated.
-Plugin parameter targets stay out (plugin parameter queue timing needs its own design + senior-engineer review).
+## Owner addition 2026-11-09 23:12
+Profile creation/setup flow gets an optional "Add a profile picture" step (same choices: colour/initials, library, PC file, project frame Ã¢â‚¬â€ for a brand-new profile with no library/projects yet, show colour + PC file and hide empty sources). Skippable ("Skip for now" keeps the initials avatar), changeable later in profile settings. Include it in the mockups and tests (new-profile flow with and without a picture; protected/encrypted profile stores it under the same protection).
 
-## Manager decisions (carried over)
-- Follower source must be an EARLIER track (mix order), like sidechain keys; detection once per block per edge; envelope
-  handed over on graph swaps; play-from-stop / locate reset the envelope (live == offline).
-- Combine rule clamp(lo, hi, centre + sum depth * response(out)); folded drivers' lane is clamped first, then the follower
-  adds (documented deviation).
-- Level mapping -60..0 dBFS -> 0..1 on a 32-sample content grid (peak detector).
+
+
+
+## Manager 2026-11-11 15:35
+SIGNOFF.md verdict PASS-with-notes (apply its notes). Remaining Depends: "1.6.9 cut".
+
+
+
+
+
+## Moved from lane B (2026-11-15T14:31:28)
+Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
+
+
+## Manager 2026-11-15 14:38
+Stale STATE block (from an unrelated HW-SCARLETT session) removed; 1.6.9 is long released, so that Depends is gone. Start at checkpoint 1.
