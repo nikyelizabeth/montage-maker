@@ -457,7 +457,9 @@ export function applyModulation(s: MusicSection, report?: ModulationReport): Mus
     const period = Math.min(...g.drivers.map((d) => d.src.period))
     // long songs: the regular grid takes at most 3/4 of the lane's points (the rest for jumps and the centre lane)
     const fit = Math.ceil(end / ((MOD_LANE_POINTS * 3) / 4) / MOD_MIN_STEP) * MOD_MIN_STEP
-    const step = Math.max(fit, roundStep(Number.isFinite(period) ? period / MOD_POINTS_PER_CYCLE : MOD_MAX_STEP / 4))
+    // held lanes (log / choice built-in parameters) are a staircase, not a polyline: 4x finer for the same error
+    const perCycle = MOD_POINTS_PER_CYCLE * (g.st.hold ? 4 : 1)
+    const step = Math.max(fit, roundStep(Number.isFinite(period) ? period / perCycle : MOD_MAX_STEP / 4))
     return { key, g, own, baseCurve, base, step }
   })
   // coarsen every lane together until the modulation fits its share of the engine's points
