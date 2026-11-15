@@ -26,7 +26,7 @@ constexpr size_t kTagBytes = 16;
 constexpr size_t kNonceBytes = 12;
 constexpr size_t kMaxKeys = 1024;
 
-enum Op : uint8_t { OP_HELLO = 1, OP_PING = 2, OP_IMPORT_KEY = 3, OP_REVOKE = 4, OP_SEAL_CHUNK = 5, OP_OPEN_CHUNK = 6, OP_DERIVE = 7, OP_SEAL_DIRECT = 8, OP_OPEN_DIRECT = 9, OP_DUP = 10, OP_KDF = 11, OP_WRAP = 12, OP_GENERATE = 13 };
+enum Op : uint8_t { OP_HELLO = 1, OP_PING = 2, OP_IMPORT_KEY = 3, OP_REVOKE = 4, OP_SEAL_CHUNK = 5, OP_OPEN_CHUNK = 6, OP_DERIVE = 7, OP_SEAL_DIRECT = 8, OP_OPEN_DIRECT = 9, OP_DUP = 10, OP_KDF = 11, OP_WRAP = 12, OP_GENERATE = 13, OP_TEST_SLAB_SCAN = 14 };
 enum Status : uint8_t { ST_OK = 0, ST_BAD_REQUEST = 1, ST_AUTH_FAIL = 2, ST_NO_HANDLE = 3, ST_NOT_AUTHENTICATED = 4, ST_INTERNAL = 5 };
 
 struct Bytes {
@@ -62,6 +62,28 @@ bool constantTimeEqual(const uint8_t* a, const uint8_t* b, size_t n) {
   return d == 0;
 }
 
+// Session wrap: the slab never holds a key in the clear. Each slot stores key XOR HMAC(gSession, nonce) with a fresh
+// random 16-byte nonce per store; an operation unwraps into a stack buffer (slotLoad) and the caller wipes it. gSession is
+// random per vault launch and lives outside the slab. A slab dump alone therefore reveals no key.
+uint8_t gSession[kKeyBytes];
+uint8_t gNonce[kMaxKeys][16];
+
+bool slotLoad(size_t slot, uint8_t out[kKeyBytes]) {
+  uint8_t pad[32];
+  if (!hmac(gSession, kKeyBytes, gNonce[slot], 16, pad)) return false;
+  for (size_t i = 0; i < kKeyBytes; i++) out[i] = static_cast<uint8_t>(gSlab[slot * kKeyBytes + i] ^ pad[i]);
+  SecureZeroMemory(pad, sizeof(pad));
+  return true;
+}
+
+bool slotStore(size_t slot, const uint8_t key[kKeyBytes]) {
+  uint8_t pad[32];
+  if (!randomBytes(gNonce[slot], 16) || !hmac(gSession, kKeyBytes, gNonce[slot], 16, pad)) return false;
+  for (size_t i = 0; i < kKeyBytes; i++) gSlab[slot * kKeyBytes + i] = static_cast<uint8_t>(key[i] ^ pad[i]);
+  SecureZeroMemory(pad, sizeof(pad));
+  return true;
+}
+
 // HKDF-SHA256(ikm = domain key, salt = fileId, info = "mm-file-v2"), 32 bytes: one expand block. An empty salt means
 // HashLen zero bytes (RFC 5869), which is what HMAC with an empty key already computes.
 bool fileKey(const uint8_t* key, const uint8_t* fid, size_t fidLen, uint8_t out[32]) {
@@ -95,8 +117,11 @@ BCRYPT_KEY_HANDLE fileAesKey(uint64_t handle, size_t slot, const uint8_t* fid, s
   if (gCache.key && gCache.handle == handle && gCache.fidLen == fidLen && std::memcmp(gCache.fid, fid, fidLen) == 0) return gCache.key;
   dropCache();
   if (fidLen > sizeof(gCache.fid)) return nullptr;
-  uint8_t fk[32];
-  if (!fileKey(gSlab + slot * kKeyBytes, fid, fidLen, fk)) return nullptr;
+  uint8_t fk[32], dk[kKeyBytes];
+  if (!slotLoad(slot, dk)) return nullptr;
+  bool fkOk = fileKey(dk, fid, fidLen, fk);
+  SecureZeroMemory(dk, sizeof(dk));
+  if (!fkOk) return nullptr;
   BCRYPT_KEY_HANDLE k = nullptr;
   bool ok = BCryptGenerateSymmetricKey(gAes, &k, nullptr, 0, fk, 32, 0) >= 0;
   SecureZeroMemory(fk, sizeof(fk));
@@ -186,6 +211,8 @@ void wipeAll() {
   dropCache();
   if (gSlab) SecureZeroMemory(gSlab, kMaxKeys * kKeyBytes);
   SecureZeroMemory(gSecret, sizeof(gSecret));
+  SecureZeroMemory(gSession, sizeof(gSession));
+  SecureZeroMemory(gNonce, sizeof(gNonce));
 }
 
 bool sendResponse(HANDLE pipe, uint8_t status, uint32_t reqId, const uint8_t* payload, size_t payloadLen) {
@@ -255,8 +282,11 @@ uint8_t deriveOp(const uint8_t* p, size_t n, std::vector<uint8_t>& out) {
   size_t length = rd16(p + 8), saltLen = rd16(p + 10);
   if (length == 0 || length > 255 * 32 || 12 + saltLen > n) return ST_BAD_REQUEST;
   out.assign(length, 0);
-  if (!hkdf(gSlab + it->second * kKeyBytes, p + 12, saltLen, p + 12 + saltLen, n - 12 - saltLen, out.data(), length)) return ST_INTERNAL;
-  return ST_OK;
+  uint8_t dk[kKeyBytes];
+  if (!slotLoad(it->second, dk)) return ST_INTERNAL;
+  bool ok = hkdf(dk, p + 12, saltLen, p + 12 + saltLen, n - 12 - saltLen, out.data(), length);
+  SecureZeroMemory(dk, sizeof(dk));
+  return ok ? ST_OK : ST_INTERNAL;
 }
 
 // Direct payload (MMENC1: AES-256-GCM under the domain key itself, no AAD): u64 handle | nonce(12) | data
@@ -265,7 +295,11 @@ uint8_t directOp(bool seal, const uint8_t* p, size_t n, std::vector<uint8_t>& ou
   auto it = gHandles.find(rd64(p));
   if (it == gHandles.end()) return ST_NO_HANDLE;
   BCRYPT_KEY_HANDLE k = nullptr;
-  if (BCryptGenerateSymmetricKey(gAes, &k, nullptr, 0, gSlab + it->second * kKeyBytes, kKeyBytes, 0) < 0) return ST_INTERNAL;
+  uint8_t dk[kKeyBytes];
+  if (!slotLoad(it->second, dk)) return ST_INTERNAL;
+  bool gen = BCryptGenerateSymmetricKey(gAes, &k, nullptr, 0, dk, kKeyBytes, 0) >= 0;
+  SecureZeroMemory(dk, sizeof(dk));
+  if (!gen) return ST_INTERNAL;
   bool authFail = false;
   bool ok = gcm(seal, k, p + 8, nullptr, 0, p + 8 + kNonceBytes, n - 8 - kNonceBytes, out, authFail);
   BCryptDestroyKey(k);
@@ -621,8 +655,8 @@ uint8_t adoptKey(const uint8_t* key, std::vector<uint8_t>& out) {
     if (!randomBytes(&h, sizeof(h))) return ST_INTERNAL;
   } while (h == 0 || gHandles.count(h));
   size_t slot = gFree.back();
+  if (!slotStore(slot, key)) return ST_INTERNAL;
   gFree.pop_back();
-  std::memcpy(gSlab + slot * kKeyBytes, key, kKeyBytes);
   gHandles[h] = slot;
   out.resize(8);
   wr64(out.data(), h);
@@ -693,14 +727,21 @@ uint8_t wrapOp(const uint8_t* p, size_t n, std::vector<uint8_t>& out) {
     if (dataLen != 8) return ST_BAD_REQUEST;
     auto src = gHandles.find(rd64(data));
     if (src == gHandles.end()) return ST_NO_HANDLE;
-    std::memcpy(plain, gSlab + src->second * kKeyBytes, kKeyBytes);
+    if (!slotLoad(src->second, plain)) return ST_INTERNAL;
     in = plain;
     inLen = kKeyBytes;
   } else if (dataLen != kKeyBytes + kTagBytes) {
     return ST_BAD_REQUEST;
   }
   BCRYPT_KEY_HANDLE k = nullptr;
-  if (BCryptGenerateSymmetricKey(gAes, &k, nullptr, 0, gSlab + kek->second * kKeyBytes, kKeyBytes, 0) < 0) {
+  uint8_t kekPlain[kKeyBytes];
+  if (!slotLoad(kek->second, kekPlain)) {
+    SecureZeroMemory(plain, sizeof(plain));
+    return ST_INTERNAL;
+  }
+  bool gen = BCryptGenerateSymmetricKey(gAes, &k, nullptr, 0, kekPlain, kKeyBytes, 0) >= 0;
+  SecureZeroMemory(kekPlain, sizeof(kekPlain));
+  if (!gen) {
     SecureZeroMemory(plain, sizeof(plain));
     return ST_INTERNAL;
   }
@@ -764,6 +805,16 @@ bool serve(HANDLE pipe) {
         out = {1 /*protocol*/, static_cast<uint8_t>(gLocked ? 1 : 0)};
         status = ST_OK;
         break;
+      case OP_TEST_SLAB_SCAN: {
+        // Test hook, only with MM_VAULT_TEST_SLAB set: reports whether the 32 given bytes occur anywhere in the slab.
+        // Reveals one bit about a key the caller already holds; proves keys are wrapped between operations.
+        if (n != kKeyBytes || GetEnvironmentVariableW(L"MM_VAULT_TEST_SLAB", nullptr, 0) == 0) break;
+        bool found = false;
+        for (size_t i = 0; i + kKeyBytes <= kMaxKeys * kKeyBytes && !found; i++) found = std::memcmp(gSlab + i, p, kKeyBytes) == 0;
+        out = {static_cast<uint8_t>(found ? 1 : 0)};
+        status = ST_OK;
+        break;
+      }
       case OP_DERIVE:
         status = deriveOp(p, n, out);
         break;
@@ -800,7 +851,10 @@ bool serve(HANDLE pipe) {
             status = ST_NO_HANDLE;
             break;
           }
-          std::memcpy(dupKey, gSlab + src->second * kKeyBytes, kKeyBytes);
+          if (!slotLoad(src->second, dupKey)) {
+            status = ST_INTERNAL;
+            break;
+          }
           p = dupKey;
           n = kKeyBytes;
         }
@@ -819,8 +873,12 @@ bool serve(HANDLE pipe) {
         } while (h == 0 || gHandles.count(h));
         if (!h) break;
         size_t slot = gFree.back();
+        if (!slotStore(slot, p)) {
+          status = ST_INTERNAL;
+          SecureZeroMemory(dupKey, sizeof(dupKey));
+          break;
+        }
         gFree.pop_back();
-        std::memcpy(gSlab + slot * kKeyBytes, p, kKeyBytes);
         gHandles[h] = slot;
         out.resize(8);
         wr64(out.data(), h);
@@ -1012,6 +1070,7 @@ int wmain(int argc, wchar_t** argv) {
   gLocked = VirtualLock(gSlab, kMaxKeys * kKeyBytes) != FALSE;
   excludeFromWerDumps(gSlab, kMaxKeys * kKeyBytes);
   for (size_t i = kMaxKeys; i-- > 0;) gFree.push_back(i);
+  if (!randomBytes(gSession, kKeyBytes)) return 4;
 
   // The per-launch secret arrives on stdin (not argv: argv is readable by other same-user processes).
   if (!readExact(GetStdHandle(STD_INPUT_HANDLE), gSecret, kKeyBytes)) return 5;
