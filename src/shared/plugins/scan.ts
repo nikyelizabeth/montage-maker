@@ -17,8 +17,23 @@ export const MAX_CHANNELS = 64
 export const MAX_CACHE_ENTRIES = 4096
 export const MAX_DETAIL = 300
 
-export type PluginFormat = 'VST3'
+export type PluginFormat = 'VST3' | 'CLAP'
 export type PluginCategory = 'instrument' | 'effect'
+
+/**
+ * CLAP plugin ids are free-form reverse-DNS strings; the scanner reports `CLAP-` + the first 32 upper-case hex digits of
+ * SHA-256(UTF-8 id) instead, so the uid fits every existing uid validator (letters, digits, '-', at most 64) and never
+ * carries plugin-chosen text. The host re-derives it from the factory's descriptors to find the class to create.
+ */
+export const CLAP_UID_RE = /^CLAP-[0-9A-F]{32}$/
+
+/** Plugin format of a plugin file by its extension (`.vst3` / `.clap`, any case); null for anything else. */
+export function pluginFormatForPath(p: string): PluginFormat | null {
+  const lower = p.toLowerCase()
+  if (lower.endsWith('.vst3')) return 'VST3'
+  if (lower.endsWith('.clap')) return 'CLAP'
+  return null
+}
 
 /** One accepted bus layout: channel count per input bus and per output bus. */
 export interface BusLayout { inputs: number[]; outputs: number[] }
@@ -118,7 +133,9 @@ export function parseDescription(v: unknown): PluginDescription | null {
   const vendor = text(v.vendor ?? '', true)
   const version = text(v.version ?? '', true)
   if (name === null || vendor === null || version === null) return null
-  if (v.format !== 'VST3') return null
+  if (v.format !== 'VST3' && v.format !== 'CLAP') return null
+  // A CLAP class is only ever named by its hashed id; a VST3 uid in that shape is refused too, so the two never mix.
+  if ((v.format === 'CLAP') !== CLAP_UID_RE.test(v.uid)) return null
   if (v.category !== 'instrument' && v.category !== 'effect') return null
   if (!Array.isArray(v.layouts) || v.layouts.length > MAX_LAYOUTS) return null
   const layouts: BusLayout[] = []
@@ -127,14 +144,15 @@ export function parseDescription(v: unknown): PluginDescription | null {
     if (!ok) return null
     layouts.push(ok)
   }
-  return { uid: v.uid, name, vendor, version, format: 'VST3', category: v.category, layouts }
+  return { uid: v.uid, name, vendor, version, format: v.format, category: v.category, layouts }
 }
 
 /**
  * Scanner stdout is exactly one JSON object `{ "v": 1, "plugins": [...] }` (whitespace around it allowed).
  * Anything else (oversize, extra keys, a bad record, duplicates) is invalid: the plugin file is quarantined.
+ * `expect` (the scanned file's format, see pluginFormatForPath) also makes a record of another format invalid.
  */
-export function parseScannerOutput(stdout: string): ScannerParse {
+export function parseScannerOutput(stdout: string, expect?: PluginFormat): ScannerParse {
   if (typeof stdout !== 'string') return { ok: false, detail: 'no output' }
   if (stdout.length > MAX_SCANNER_OUTPUT) return { ok: false, detail: 'output too large' }
   let raw: unknown
@@ -146,6 +164,7 @@ export function parseScannerOutput(stdout: string): ScannerParse {
   for (const p of raw.plugins) {
     const d = parseDescription(p)
     if (!d) return { ok: false, detail: 'a plugin description is invalid' }
+    if (expect && d.format !== expect) return { ok: false, detail: 'plugin format does not match the file' }
     if (seen.has(d.uid)) return { ok: false, detail: 'duplicate plugin id' }
     seen.add(d.uid)
     plugins.push(d)
@@ -176,9 +195,10 @@ function parseEntry(v: unknown): ScanCacheEntry | null {
   if (typeof v.scannedAt !== 'string' || v.scannedAt.length > 40) return null
   if (!Array.isArray(v.plugins) || v.plugins.length > MAX_PLUGINS_PER_FILE) return null
   const plugins: PluginDescription[] = []
+  const fileFormat = pluginFormatForPath(v.path) ?? 'VST3'
   for (const p of v.plugins) {
     const d = parseDescription(p)
-    if (!d) return null
+    if (!d || d.format !== fileFormat) return null
     plugins.push(d)
   }
   const quarantine = parseQuarantine(v.quarantine)
@@ -372,7 +392,7 @@ export function pluginRows(cache: ScanCache, query = '', filter: 'all' | 'instru
   const rows: PluginRow[] = []
   for (const e of cache.entries) {
     if (e.quarantine) {
-      rows.push({ key: `q:${e.path}`, name: baseName(e.displayPath), vendor: '', version: '', category: null, format: 'VST3', file: e.displayPath, status: 'quarantined', reason: QUARANTINE_TEXT[e.quarantine.reason], detail: e.quarantine.detail || null, trustedScan: !!e.trustedScan, canScanTrusted: canScanTrusted(e) })
+      rows.push({ key: `q:${e.path}`, name: baseName(e.displayPath), vendor: '', version: '', category: null, format: pluginFormatForPath(e.path) ?? 'VST3', file: e.displayPath, status: 'quarantined', reason: QUARANTINE_TEXT[e.quarantine.reason], detail: e.quarantine.detail || null, trustedScan: !!e.trustedScan, canScanTrusted: canScanTrusted(e) })
       continue
     }
     for (const p of e.plugins) {
