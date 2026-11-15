@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { readSource } from './helpers/source'
 import {
   armBrowserSendToProject,
+  browserSendToProjectBlockReason,
   browserSendToProjectPending,
   flushPendingSendToProject,
   markBrowserForceSendToProject,
@@ -71,6 +72,25 @@ test('Captures send refuses when the project is locked (REACH-10)', () => {
   setBrowserSendToProjectHost(null)
 })
 
+test('toolbar block reason: no Library / locked project (FIX-REACH-10)', () => {
+  setBrowserSendToProjectHost({
+    addAssets: () => {},
+    addJobOutputs: async () => {},
+    projectLocked: () => false,
+    notice: () => {}
+  })
+  assert.match(browserSendToProjectBlockReason(true) ?? '', /no Library/i)
+  assert.equal(browserSendToProjectBlockReason(false), null)
+  setBrowserSendToProjectHost({
+    addAssets: () => {},
+    addJobOutputs: async () => {},
+    projectLocked: () => true,
+    notice: () => {}
+  })
+  assert.match(browserSendToProjectBlockReason(false) ?? '', /locked/i)
+  setBrowserSendToProjectHost(null)
+})
+
 test('PageMedia / Captures / Downloads / dialog wire Send to project (REACH-10)', () => {
   const media = readSource(new URL('../src/renderer/src/components/PageMedia.tsx', import.meta.url))
   assert.match(media, /Send to project \$\{live\.length\}/)
@@ -79,9 +99,12 @@ test('PageMedia / Captures / Downloads / dialog wire Send to project (REACH-10)'
   assert.match(caps, /browser-capture-send/)
   assert.match(caps, /Send to project/)
   assert.match(caps, /flushPendingSendToProject/)
+  assert.match(caps, /Icon name="importFolder"/)
   const dl = readSource(new URL('../src/renderer/src/components/BrowserDownloads.tsx', import.meta.url))
   assert.match(dl, /browser-download-send/)
   assert.match(dl, /sendDownloadJobToProject/)
+  assert.match(dl, /Icon name="importFolder"/)
+  assert.match(media, /mm-seed-browser-page-media/)
   const dlg = readSource(new URL('../src/renderer/src/components/BrowserMediaDialog.tsx', import.meta.url))
   assert.match(dlg, /project: 'Send to project'/)
   assert.match(dlg, /armBrowserSendToProject\(ev\.ids\.length\)/)

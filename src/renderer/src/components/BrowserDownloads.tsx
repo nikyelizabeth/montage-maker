@@ -112,7 +112,7 @@ function DownloadRow({ job }: { job: JobSummary }): React.JSX.Element {
                 data-testid="browser-download-send"
                 onClick={() => sendDownloadJobToProject(job.id)}
               >
-                <Icon name="importFiles" />
+                <Icon name="importFolder" />
               </IconButton>
               <IconButton label="Open folder" data-testid="browser-download-open" onClick={() => void openBrowserDownloadFolder(job)}>
                 <Icon name="open" />

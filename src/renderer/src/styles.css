@@ -10482,7 +10482,11 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   align-items: center;
   gap: 6px;
 }
-/* REACH-09 fix: Media panel never scrolls sideways — range fieldset + Precise select + helpers fit the column */
+/* REACH-09/10 fix: Media panel never scrolls sideways — range fieldset + Precise select + helpers fit the column */
+.browser-sidewrap {
+  overflow-x: hidden;
+  min-width: 0;
+}
 .browser-side.browser-media,
 .browser-side.browser-media > *,
 .browser-side .media-range,
@@ -10494,6 +10498,7 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 }
 .browser-side.browser-media {
   overflow-x: hidden;
+  overflow-wrap: anywhere;
   width: 100%;
 }
 .browser-side .media-range {
@@ -10501,8 +10506,10 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   margin: 0;
   padding: 0;
   border: none;
+  min-width: 0; /* fieldset default min-content overflows the 324px column */
 }
 .browser-side .media-range legend,
+.browser-side .browser-media-range-legend,
 .browser-side .media-range p,
 .browser-side details[data-testid='browser-media-options'] > p,
 .browser-side.browser-media .output-dest,
@@ -10511,7 +10518,13 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   min-width: 0;
   max-width: 100%;
   overflow-wrap: anywhere;
-  word-break: normal;
+  word-break: break-word;
+}
+.browser-side .browser-media-range-legend {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
 }
 .browser-side .media-range .row.wrap {
   display: flex;
@@ -10544,6 +10557,28 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   min-width: 0;
   max-width: 100%;
   flex-wrap: wrap;
+}
+.browser-side.browser-media .browser-media-bulk {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+.browser-side.browser-media .browser-media-bulk > .ui-btn {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal; /* override .browser-media-bulk > .ui-btn nowrap that forces sideways scroll */
+}
+.browser-side .media-item {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.browser-side .media-list,
+.browser-side .media-group {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 .modal.thumb-dialog { width: 560px; max-width: 94vw; display: flex; flex-direction: column; gap: 8px; }

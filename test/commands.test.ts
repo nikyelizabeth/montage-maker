@@ -37,6 +37,20 @@ test('REACH-15: Audio device setup… is under View (Music / Music Video)', () =
   assert.ok(view.includes('music.deviceSetup'))
 })
 
+test('REACH-16: Play / stop music and Record MIDI are under Edit › Playback (Music / Music Video)', () => {
+  const play = commandById('music.playStop')
+  const rec = commandById('music.record')
+  assert.ok(play)
+  assert.ok(rec)
+  assert.equal(play!.category, 'Playback')
+  assert.equal(rec!.category, 'Playback')
+  assert.equal(play!.label, 'Play / stop music')
+  assert.equal(rec!.label, 'Record MIDI on the selected track')
+  const edit = menuCommandIds(MENU_MODEL.filter((m) => m.id === 'edit'))
+  assert.ok(edit.includes('music.playStop'))
+  assert.ok(edit.includes('music.record'))
+})
+
 test('validateCommands catches duplicates and collisions', () => {
   const a = { ...COMMANDS[0] }
   const b = { ...COMMANDS[1], id: 'file.other', shortcut: a.shortcut ?? 'Mod+N' }

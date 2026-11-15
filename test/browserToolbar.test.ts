@@ -40,6 +40,20 @@ test('toolbar: Send to project opens Media with Library + send arm (REACH-10); M
   assert.match(view, /export function requestBrowserSendToProject/)
 })
 
+test('toolbar: Send to project uses importFolder (not download) and states no-Library / locked when disabled (FIX-REACH-10)', () => {
+  const send = view.slice(view.indexOf('data-testid="browser-send-to-project"'), view.indexOf('data-testid="browser-send-to-project"') + 900)
+  assert.match(send, /Icon name="importFolder"/)
+  assert.doesNotMatch(send, /Icon name="download"/)
+  assert.doesNotMatch(send, /Icon name="importFiles"/)
+  assert.match(send, /disabled=\{!tab\?\.url \|\| !!sendBlock\}/)
+  assert.match(send, /Send to project: \$\{sendBlock\}/)
+  assert.match(view, /browserSendToProjectBlockReason\(libraryMissing\)/)
+  const store = readSource(new URL('../src/renderer/src/store/browserSendToProject.ts', import.meta.url))
+  assert.match(store, /export function browserSendToProjectBlockReason/)
+  assert.match(store, /no Library yet/)
+  assert.match(store, /project is locked/)
+})
+
 test('commands: Media, Save to Library, Send to project, Downloads, Captures and Browser home page are registered for Ctrl K and Tools > Browser (REACH-07/08/09/10)', async () => {
   const { commandById } = await import('../src/shared/commands')
   const { searchCommands } = await import('../src/shared/commandSearch')
