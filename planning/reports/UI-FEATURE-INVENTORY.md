@@ -6,13 +6,13 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 287
-- menuEntries: 190
-- withShortcut: 99
-- localShortcuts: 93
-- commandSearchOnly: 99
+- commands: 327
+- menuEntries: 204
+- withShortcut: 123
+- localShortcuts: 119
+- commandSearchOnly: 125
 - dynamicMenus: 4
-- keyConflictsSameScope: 6
+- keyConflictsSameScope: 12
 
 ## Dynamic menu sections (resolved in the renderer)
 
@@ -84,8 +84,20 @@ New features must be added to the registry (so they appear here, in menus and in
 | Undo | edit.undo | Edit > Undo | `Ctrl+Z` | global | unlocked | shared | P | Quick / page bar |
 | Redo | edit.redo | Edit > Redo | `Ctrl+Y` `Ctrl+Shift+Z` | global | unlocked | shared | P | Quick / page bar |
 | Undo history… | edit.history | Edit > Undo history… |  | global | unlocked | shared | S | Edit › Undo history… |
+| Match frame | edit.matchFrame | Ctrl K only | `F` | video | unlocked, workspace:montage | shared | S | Ctrl K only |
+| Reverse match frame | edit.reverseMatchFrame | Ctrl K only | `Shift+R` | video | unlocked, workspace:montage | shared | S | Ctrl K only |
 | Preferences… | prefs.open | Edit > Preferences… |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
 | Maintenance centre… | prefs.maintenance | Ctrl K only |  | global | unlocked | settings | R | Ctrl K only |
+| Add video to this music project | combined.addVideo | Edit > Music Video > Add video to this music project |  | global | unlocked, music-studio, project-writable | shared | A | Menu: Edit > Music Video > Add video to this music project |
+| Create synchronized music video | combined.createSynced | Edit > Music Video > Create synchronized music video |  | global | unlocked, music-studio, project-writable | shared | A | Menu: Edit > Music Video > Create synchronized music video |
+| Attach or create Music Studio session | combined.attachMusic | Edit > Music Video > Attach or create Music Studio session |  | global | unlocked, music-studio, project-writable | shared | A | Menu: Edit > Music Video > Attach or create Music Studio session |
+| Use this song in Montage | combined.useSongInMontage | Edit > Music Video > Use this song in Montage |  | global | unlocked, music-studio, project-writable | shared | A | Menu: Edit > Music Video > Use this song in Montage |
+| Send song to Video (live link) | sendTo.songToVideoLive | Ctrl K only |  | global | unlocked, music-studio, project-writable | shared | A | Ctrl K only |
+| Send song to Video (copy) | sendTo.songToVideoCopy | Ctrl K only |  | global | unlocked, music-studio, project-writable | shared | A | Ctrl K only |
+| Send clip audio to Music (live link) | sendTo.clipAudioToMusicLive | Ctrl K only |  | global | unlocked, music-studio, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Send clip audio to Music (copy) | sendTo.clipAudioToMusicCopy | Ctrl K only |  | global | unlocked, music-studio, project-writable, workspace:montage | shared | A | Ctrl K only |
+| Send image to Live | sendTo.imageToLive | Ctrl K only |  | global | unlocked | shared | R | Ctrl K only |
+| Send script to teleprompter | sendTo.scriptToTeleprompter | Ctrl K only |  | global | unlocked | shared | R | Ctrl K only |
 | Add audio… | music.addAudio | Media > Add audio… |  | global | unlocked, studio:music+combined, project-writable | music | P | Menu: Media > Add audio… |
 | Mute selected track | music.muteTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | P | Mixer / Arrangement track strip |
 | Solo selected track | music.soloTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | P | Mixer / Arrangement track strip |
@@ -170,6 +182,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Video Studio | studio.video | View > Video Studio | `Ctrl+Alt+1` | global | unlocked | shared | P | Studio bar page pill |
 | Music Studio | studio.music | View > Music Studio | `Ctrl+Alt+2` | global | unlocked, music-studio | shared | P | Studio bar page pill |
 | Music Video Studio | studio.combined | View > Music Video Studio | `Ctrl+Alt+3` | global | unlocked, music-studio | shared | P | Studio bar page pill |
+| Open associated music arrangement | combined.openMusicArrangement | Edit > Music Video > Open associated music arrangement |  | global | unlocked, music-studio | shared | A | Menu: Edit > Music Video > Open associated music arrangement |
 | Audio device setup… | music.deviceSetup | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
 | Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
 | Performance… | music.performance | Tools > Performance… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Performance… |
@@ -185,7 +198,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Show keyboard | music.showKeyboard | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Lower panel tabs |
 | Toggle computer keys | music.toggleComputerKeys | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
 | Focus preview | view.focusPreview | View > Focus preview |  | global | unlocked, workspace:montage | video | A | Montage toolbar |
-| Focus mode | view.focusMode | Ctrl K only | `F` | video | unlocked, workspace:montage | video | S | Preview view cluster (Advanced) |
+| Focus mode | view.focusMode | Ctrl K only | `Shift+F` | video | unlocked, workspace:montage | video | S | Preview view cluster (Advanced) |
 | Fullscreen | view.fullscreen | View > Fullscreen | `F11` | global | unlocked | shared | A | Menu: View > Fullscreen |
 | Expand all sections | view.expandSections | View > Expand all sections |  | global | unlocked, workspace:montage | video | A | Menu: View > Expand all sections |
 | Collapse all sections | view.collapseSections | View > Collapse all sections |  | global | unlocked, workspace:montage | video | A | Menu: View > Collapse all sections |
@@ -294,6 +307,7 @@ New features must be added to the registry (so they appear here, in menus and in
 |---|---|---|---|---|---|---|---|---|
 | Import files… | media.importFiles | Media > Import files… |  | global | unlocked, project-writable, studio:not-music | video | P | Montage toolbar (Quick) |
 | Import folder… | media.importFolder | Media > Import folder… |  | global | unlocked, project-writable, studio:not-music | video | S | Montage toolbar |
+| Open in source monitor | media.openSourceMonitor | Ctrl K only |  | global | unlocked, studio:not-music | video | S | Project media panel (card menu) |
 | Add from Library… | media.fromLibrary | Media > Add from Library… |  | global | unlocked, project-writable, studio:not-music | video | S | Project media panel |
 | Play a file… | player.openFile | Media > Play a file… |  | global | unlocked | player | S | Menu: Media > Play a file… |
 | Media Player | player.open | Media > Media Player |  | global | unlocked | player | video S, music S, combined S, home P, library S, browser S, player S | Studio bar page pill |
@@ -351,9 +365,19 @@ New features must be added to the registry (so they appear here, in menus and in
 | Select all to the left of the playhead | timeline.selectLeft | Edit > Trim > Select all to the left of the playhead |  (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
 | Select this row to the right of the playhead | timeline.selectRightRow | Edit > Trim > Select this row to the right of the playhead |  (local) | global | unlocked, workspace:montage, selection:clip | video | A | Timeline (keyboard) |
 | Select this row to the left of the playhead | timeline.selectLeftRow | Edit > Trim > Select this row to the left of the playhead |  (local) | global | unlocked, workspace:montage, selection:clip | video | A | Timeline (keyboard) |
-| Remove from timeline | timeline.delete | Edit > Remove from timeline | `Del` (local) | global | unlocked, workspace:montage, selection:clip | video | P | Timeline edit toolbar |
-| Ripple delete | timeline.rippleDelete | Ctrl K only | `Shift+Del` (local) | global | unlocked, workspace:montage, selection:clip | video | S | Timeline edit toolbar |
+| Lift | timeline.delete | Edit > Lift | `Del` (local) | global | unlocked, workspace:montage, selection:clip | video | P | Timeline edit toolbar |
+| Extract | timeline.rippleDelete | Ctrl K only | `Shift+Del` (local) | global | unlocked, workspace:montage, selection:clip | video | S | Timeline edit toolbar |
+| Lock / unlock lane | timeline.laneLock | Ctrl K only |  (local) | global | unlocked, workspace:montage, project-writable | video | S | Timeline (keyboard) |
+| Sync lock lane | timeline.laneSyncLock | Ctrl K only |  (local) | global | unlocked, workspace:montage, project-writable | video | S | Timeline (keyboard) |
 | Duplicate | timeline.duplicate | Edit > Duplicate | `Ctrl+D` (local) | global | unlocked, workspace:montage, selection:clip | video | S | Timeline edit toolbar |
+| Disable / enable clip | timeline.disableClip | Edit > Disable / enable clip | `V` (local) | global | unlocked, workspace:montage, selection:clip, project-writable | video | S | Edit › Disable / enable clip |
+| Insert edit | timeline.insert | Ctrl K only | `,` (local) | global | unlocked, workspace:montage, project-writable | video | S | SourceMonitor/TimelineView (keyboard) |
+| Overwrite edit | timeline.overwrite | Ctrl K only | `.` (local) | global | unlocked, workspace:montage, project-writable | video | S | SourceMonitor/TimelineView (keyboard) |
+| Replace edit | timeline.replace | Ctrl K only | `F11` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | video | S | SourceMonitor/TimelineView (keyboard) |
+| Fit to fill | timeline.fitToFill | Ctrl K only | `Shift+F11` (local) | global | unlocked, workspace:montage, project-writable | video | S | SourceMonitor/TimelineView (keyboard) |
+| Mark program In | timeline.markProgramIn | Ctrl K only | `I` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Mark program Out | timeline.markProgramOut | Ctrl K only | `O` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Clear program marks | timeline.clearProgramMarks | Ctrl K only |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Select all | timeline.selectAll | Edit > Select all | `Ctrl+A` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Zoom in | timeline.zoomIn | Edit > Timeline > Zoom in |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | Zoom out | timeline.zoomOut | Edit > Timeline > Zoom out |  (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
@@ -364,18 +388,42 @@ New features must be added to the registry (so they appear here, in menus and in
 | Previous marker | timeline.prevMarker | Edit > Timeline > Previous marker | `Alt+Shift+Left` (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
 | Markers… | timeline.markers | Edit > Timeline > Markers… |  (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
 | Add keyframe | timeline.addKeyframe | Edit > Clip > Add keyframe | `K` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| J cut: sound starts early | jl.toggleJ | Edit > Trim > J cut: sound starts early | `Shift+J` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | jlCuts (keyboard) |
+| L cut: sound plays on | jl.toggleL | Edit > Trim > L cut: sound plays on | `Shift+L` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | jlCuts (keyboard) |
+| Clear J/L cut | jl.clear | Edit > Trim > Clear J/L cut |  (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | jlCuts (keyboard) |
+| Trim mode | trimMode.toggle | Edit > Trim > Trim mode | `Shift+T` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | TrimMode (keyboard) |
+| Trim tool: ripple | trimMode.ripple | Edit > Trim > Trim tool: ripple | `B` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | TrimMode (keyboard) |
+| Trim tool: roll | trimMode.roll | Edit > Trim > Trim tool: roll | `N` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | TrimMode (keyboard) |
+| Trim tool: slip | trimMode.slip | Edit > Trim > Trim tool: slip | `Y` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | TrimMode (keyboard) |
+| Trim tool: slide | trimMode.slide | Edit > Trim > Trim tool: slide | `U` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | TrimMode (keyboard) |
+| Trim side: outgoing / incoming | trimMode.side | Ctrl K only | `Tab` (local) | global | unlocked, workspace:montage, selection:clip | shared | A | TrimMode (keyboard) |
+| Trim 1 frame earlier | trimMode.stepBack | Ctrl K only | `,` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | TrimMode (keyboard) |
+| Trim 1 frame later | trimMode.stepForward | Ctrl K only | `.` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | TrimMode (keyboard) |
+| Trim 10 frames earlier | trimMode.stepBackTen | Ctrl K only | `Shift+,` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | TrimMode (keyboard) |
+| Trim 10 frames later | trimMode.stepForwardTen | Ctrl K only | `Shift+.` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | TrimMode (keyboard) |
+| Dynamic trim backwards | trimMode.runBack | Ctrl K only | `J` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | TrimMode (keyboard) |
+| Dynamic trim stop | trimMode.runStop | Ctrl K only | `K` (local) | global | unlocked, workspace:montage, selection:clip | shared | A | TrimMode (keyboard) |
+| Dynamic trim forwards | trimMode.runForward | Ctrl K only | `L` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | TrimMode (keyboard) |
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 99 of 287 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 125 of 327 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
   - browser.forward (Browser: Forward)
   - browser.reload (Browser: Reload page)
   - browser.newTab (Browser: New tab)
+  - edit.matchFrame (Match frame)
+  - edit.reverseMatchFrame (Reverse match frame)
   - prefs.maintenance (Maintenance centre…)
   - account.saveAndExit (Save and exit)
+  - sendTo.songToVideoLive (Send song to Video (live link))
+  - sendTo.songToVideoCopy (Send song to Video (copy))
+  - sendTo.clipAudioToMusicLive (Send clip audio to Music (live link))
+  - sendTo.clipAudioToMusicCopy (Send clip audio to Music (copy))
+  - sendTo.imageToLive (Send image to Live)
+  - sendTo.scriptToTeleprompter (Send script to teleprompter)
   - music.deviceSetup (Audio device setup…)
   - music.controllerMapping (Controller mapping…)
   - music.playStop (Play / stop music)
@@ -451,6 +499,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - piano.selectAll (Select all MIDI notes)
   - view.focusMode (Focus mode)
   - home.pinTools (Pin tools to Home…)
+  - media.openSourceMonitor (Open in source monitor)
   - section.text (Text)
   - section.effects (Effects)
   - section.notes (Project notes)
@@ -465,17 +514,40 @@ New features must be added to the registry (so they appear here, in menus and in
   - timeline.handoffUse (Use edited audio from Music Studio)
   - timeline.handoffRevert (Back to the original audio)
   - timeline.handoffUnlink (Unlink from Music Studio)
-  - timeline.rippleDelete (Ripple delete)
+  - timeline.rippleDelete (Extract)
+  - timeline.laneLock (Lock / unlock lane)
+  - timeline.laneSyncLock (Sync lock lane)
+  - timeline.insert (Insert edit)
+  - timeline.overwrite (Overwrite edit)
+  - timeline.replace (Replace edit)
+  - timeline.fitToFill (Fit to fill)
+  - timeline.markProgramIn (Mark program In)
+  - timeline.markProgramOut (Mark program Out)
+  - timeline.clearProgramMarks (Clear program marks)
   - timeline.toggleGroups (Collapse/Expand all timeline groups)
+  - trimMode.side (Trim side: outgoing / incoming)
+  - trimMode.stepBack (Trim 1 frame earlier)
+  - trimMode.stepForward (Trim 1 frame later)
+  - trimMode.stepBackTen (Trim 10 frames earlier)
+  - trimMode.stepForwardTen (Trim 10 frames later)
+  - trimMode.runBack (Dynamic trim backwards)
+  - trimMode.runStop (Dynamic trim stop)
+  - trimMode.runForward (Dynamic trim forwards)
 
 ## Same-scope key conflicts
 
+- global:F11: view.fullscreen, timeline.replace
 - global:Space: preview.playPause, player.playPause
-- global:,: preview.stepBack, player.stepBack
-- global:.: preview.stepForward, player.stepForward
+- global:,: preview.stepBack, timeline.insert, trimMode.stepBack, player.stepBack
+- global:.: preview.stepForward, timeline.overwrite, trimMode.stepForward, player.stepForward
 - global:C: timeline.bladeTool, player.captureFrame
+- global:V: timeline.disableClip, player.fit
+- global:I: timeline.markProgramIn, player.info
 - global:M: timeline.addMarker, player.mute
-- global:K: timeline.addKeyframe, player.playPause
+- global:K: timeline.addKeyframe, trimMode.runStop, player.playPause
+- global:Shift+L: jl.toggleL, player.compareLayout
+- global:N: trimMode.roll, player.next
+- global:L: trimMode.runForward, player.loop
 
 ## Checks
 
@@ -483,4 +555,4 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Surfaces outside the registry (hand-maintained)
 
-Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals), Audio device setup (Settings > Audio & MIDI and music.deviceSetup: driver, devices, sample rate, buffer size, Preview conversion quality, Processing threads (Auto / 1 (single) / 2..cores-1, applies at the next device open; Ctrl K finds it), recording buffer, test tone, round trip, MIDI ports), Plugins (music.pluginBrowser: Scan/Stop, search, All/Instruments/Effects/Quarantined, row actions Try again and Scan as Trusted… (sandbox-refused/timeout rows only, shared confirm dialog naming file, SHA-256 prefix, claimed vendor; "Trusted scan" note on Found rows), Add folder…/Remove), Plugins on <track> (DAW-E3a2, mixer strip insert chips or music.insertPlugin: Insert plugin... picker of scanned effects, per slot bypass, Dry/wet, latency, Remove, "Bypassed after a crash" + Re-enable), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".
+Views (`Header.tsx` `View`): home, montage, library, convert, split, jobs, browser. Studios (`workspaceMode.ts`): video, music, combined. Other surfaces: Login/Lock screen, Setup wizard, Live/Capture/Image/Documents/Player (PlayerDock, MediaPlayer), detached pop-outs (PopOut, DetachedRail), dialogs (Preferences, Security, Storage, Performance, Export/RenderDialog (export window: Normal | Advanced views of the same settings; Normal = goal cards, Where/Size/Quality, summary + Why this?, Custom settings + Reset, Same as last time, My presets; Advanced = sectioned controls + technical summary; footer estimate + Estimate details (incl. "How it’s made" per output: Reused picture / Joined from rendered scenes / Rendered, reason behind its i); Music "Mix as audio file" uses the same window with Audio only/Stems/Mix goals; its Advanced Metadata group holds Title, Artist, Album, Year, Track number, Genre, ISRC, Comment), Audio device setup (Settings > Audio & MIDI and music.deviceSetup: driver, devices, sample rate, buffer size, Preview conversion quality, Processing threads (Auto / 1 (single) / 2..cores-1, applies at the next device open; Ctrl K finds it), recording buffer, test tone, round trip, MIDI ports), Plugins (music.pluginBrowser: Scan/Stop, search, All/Instruments/Effects/Quarantined, row actions Try again and Scan as Trusted… (sandbox-refused/timeout rows only, shared confirm dialog naming file, SHA-256 prefix, claimed vendor; "Trusted scan" note on Found rows), Add folder…/Remove), Plugins on <track> (DAW-E3a2, mixer strip insert chips or music.insertPlugin: Insert plugin... picker of scanned effects, per slot bypass, Dry/wet, latency, Remove, "Bypassed after a crash" + Re-enable), Profile manager, Restore backup, Updates, Shortcuts, Assistant). Per-surface controls (buttons inside panels, inspector fields, context menus) are not in the registry: see UI-AUDIT.md "Hidden/non-registry controls".

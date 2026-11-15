@@ -76,6 +76,27 @@ try {
     out.shots.push(f)
   }
   await app.ev(look(THEMES[0]))
+  // UIREVIEW: invalid year -> where does the validation error appear (visible without scrolling?), then restore the valid year.
+  const setYear = (v) => `const s = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; const el = document.querySelector('[data-testid="render-tag-year"]'); const i = el?.tagName === 'INPUT' ? el : el?.querySelector('input'); s.call(i, ${JSON.stringify(v)}); i.dispatchEvent(new Event('input', { bubbles: true })); await new Promise((r) => setTimeout(r, 200)); return i.value`
+  await app.ev(setYear('26'))
+  await app.ev(`document.querySelector('[data-testid="render-start"]').click(); await new Promise((r) => setTimeout(r, 600)); return true`)
+  out.invalidYear = await app.ev(`
+    const e = document.querySelector('[data-testid="render-error"]')
+    if (!e) return { error: null }
+    let p = e.parentElement
+    while (p && !/(auto|scroll)/.test(getComputedStyle(p).overflowY)) p = p.parentElement
+    const er = e.getBoundingClientRect(), pr = p ? p.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }
+    const yi = document.querySelector('[data-testid="render-tag-year"]')
+    const yin = yi?.tagName === 'INPUT' ? yi : yi?.querySelector('input')
+    return { error: e.textContent, errTop: Math.round(er.top), errBottom: Math.round(er.bottom), viewTop: Math.round(pr.top), viewBottom: Math.round(pr.bottom), visible: er.top >= pr.top && er.bottom <= pr.bottom, yearAriaInvalid: yin?.getAttribute('aria-invalid') ?? null, yearInputMode: yin?.getAttribute('inputmode') ?? null, tabOrder: [...document.querySelectorAll('section[aria-label="Metadata"] input')].map((x) => x.closest('label')?.textContent?.trim() ?? x.getAttribute('aria-label')) }
+  `)
+  const ef = path.join(shotsDir, `r12b-formats-invalid-year-mirage-${SIZE}.png`)
+  await app.shot(ef)
+  out.invalidYearShot = ef
+  await app.ev(`document.querySelector('[data-testid="render-error"]')?.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 300)); return true`)
+  const ef2 = path.join(shotsDir, `r12b-formats-invalid-year-scrolled-mirage-${SIZE}.png`)
+  await app.shot(ef2)
+  await app.ev(setYear('2026'))
   await app.ev(`document.querySelector('[data-testid="render-start"]').click(); await new Promise((r) => setTimeout(r, 800)); return true`)
   out.error = await app.ev(`return document.querySelector('[data-testid="render-error"]')?.textContent ?? null`).catch(() => null)
   for (let i = 0; i < 90; i++) {
