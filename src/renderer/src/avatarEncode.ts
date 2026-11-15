@@ -31,7 +31,20 @@ export function encodeAvatar(src: CanvasImageSource, w: number, h: number, zoom 
 
 /** Stores (base64) or clears (null) a profile picture through the protected profile storage API. */
 export function saveAvatar(id: string, b64: string | null): ReturnType<typeof window.api.profiles.setAvatar> {
-  return window.api.profiles.setAvatar(id, b64)
+  return window.api.profiles.setAvatar(id, b64).then((r) => {
+    window.dispatchEvent(new Event('mm-avatar-changed'))
+    return r
+  })
+}
+
+/** The signed-in profile's stored picture (base64) from the read-only login chooser, or null (none, hidden, guest, unavailable). */
+export async function loadSelfAvatar(): Promise<string | null> {
+  try {
+    const c = await window.api.profiles.chooser()
+    return c.tiles.find((t) => t.id === c.self)?.avatar ?? null
+  } catch {
+    return null
+  }
 }
 
 /** A solid colour picture, for the colour choice. */

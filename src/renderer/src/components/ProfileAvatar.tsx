@@ -1,4 +1,26 @@
+import { useEffect, useState } from 'react'
 import { avatarHue, initials } from '../../../shared/profile'
+import { loadSelfAvatar } from '../avatarEncode'
+
+/** The signed-in profile's stored picture (base64) or null; refreshes after the picture is changed. */
+export function useSelfAvatar(): string | null {
+  const [b64, setB64] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    const load = (): void => {
+      void loadSelfAvatar().then((a) => {
+        if (live) setB64(a)
+      })
+    }
+    load()
+    window.addEventListener('mm-avatar-changed', load)
+    return () => {
+      live = false
+      window.removeEventListener('mm-avatar-changed', load)
+    }
+  }, [])
+  return b64
+}
 
 /** Data URL for a stored avatar (base64 PNG or JPEG, see checkAvatar). Null when absent or not an image header. */
 export function avatarDataUrl(b64: string | undefined | null): string | null {

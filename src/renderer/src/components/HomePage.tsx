@@ -9,7 +9,7 @@ import { BrandLockup } from './BrandMark'
 import { LoginFooter, LoginWatermark } from './LoginParts'
 import { DISPLAY_NAME_MAX, displayNameProblem, type Profile } from '../../../shared/profile'
 export { ProfileAvatar } from './ProfileAvatar'
-import { ProfileAvatar } from './ProfileAvatar'
+import { ProfileAvatar, useSelfAvatar } from './ProfileAvatar'
 
 interface HomeProps {
   name: string
@@ -27,6 +27,7 @@ interface HomeProps {
 
 /** Shown at start (and from the unlock screen's "Switch user / home"): the app's title and the user tile(s). */
 export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode, onAddAccount, onGuest }: HomeProps): React.JSX.Element {
+  const selfAvatar = useSelfAvatar()
   const [guestNote, setGuestNote] = useState<string | null>(null)
   const [guestBusy, setGuestBusy] = useState(false)
   return (
@@ -47,7 +48,7 @@ export function HomePage({ name, hasLock, autoOpen, onOpen, onAutoOpen, addMode,
               title={hasLock ? `Unlock as ${name}` : `Open ${BRAND_NAME} as ${name}`}
               onClick={onOpen}
             >
-              <ProfileAvatar name={name} size="large" gradient />
+              <ProfileAvatar name={name} size="large" gradient avatar={selfAvatar} />
               <span className="login-profile-name">{name}</span>
               <span className="login-profile-kind">{hasLock ? 'Protected' : 'Open'}</span>
             </button>

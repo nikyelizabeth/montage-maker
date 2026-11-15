@@ -94,7 +94,8 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
   const pickerWasShown = afterPicker && tilesLoaded && tiles.self !== null
   // The card title uses the same name as the selected tile (the registry name), not the settings name.
   const selfId = tiles.self ?? 'me'
-  const title = tiles.list.find((t) => t.id === selfId)?.displayName ?? name
+  const selfTile = tiles.list.find((t) => t.id === selfId)
+  const title = selfTile?.displayName ?? name
   useEffect(() => {
     let live = true
     // The own tile alone is the fallback when the list cannot be read.
@@ -154,7 +155,7 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
           </div>
           <p className="login-choose">Choose a profile</p>
           <LoginTiles
-            self={{ id: tiles.self ?? 'me', displayName: name, protected: state.mode !== 'off' }}
+            self={{ id: tiles.self ?? 'me', displayName: name, avatar: selfTile?.avatar, protected: state.mode !== 'off' }}
             tiles={tiles.list}
             onSwitch={switchTo}
             onGuest={guestOn ? guestStart : undefined}
@@ -176,7 +177,7 @@ function UnlockScreen({ state, name, onHome }: ScreenProps): React.JSX.Element {
       </div>
       <div className="lock-box login-card login-bare" data-unlock-method={choosing ? 'choose' : (method ?? 'none')}>
         <div className="login-card-head login-who">
-          <ProfileAvatar name={title} size="large" gradient />
+          <ProfileAvatar name={title} size="large" gradient avatar={selfTile?.avatar} />
           <span className="login-card-title">
             <span aria-hidden="true" className="login-lock-icon">
               <Icon name="lock" size={16} />

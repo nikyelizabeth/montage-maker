@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-15 by Claude)
-Last commit: see git log (autocheck fix: lint:boundaries green again, avatarEncode classified as model layer + saveAvatar wrapper; ratchet ok 404 hits). Autocheck failure from 15:14 is FIXED.
+Last commit: see git log (cp3b done: avatar shown on LockScreen, HomePage tile, AccountMenu chip/header via useSelfAvatar + loadSelfAvatar; typecheck + lint:boundaries green).
 Done: cp3a (Profile Manager "Picture…" mode: colour swatches + PC file, crop/downscale to 24KB/128 via src/shared/avatarFit.ts + src/renderer/src/avatarEncode.ts, preload profiles.setAvatar, test/avatarFit 3/3, typecheck clean); cp1 derive helper (src/shared/brandDerive.ts); cp2 code wiring (matchBrandToAccent pref, AppearanceSettings checkbox + "Brand colours" + fallback line, applyAppearance sets --brand-tint-a/b + data-brand=match, BrandMark stops use --brand-a/b, styles.css scoped rules with login/locked-browser reset). Checkpoints per planning/mockups/accent-branding/proposed-BUILD-accent-matched-branding-avatar.md (cp1-5) plus SIGNOFF build notes a-d.
-Next action: cp3b (partly done: ProfileAvatar takes `avatar` prop + avatarDataUrl, LoginTiles passes t.avatar; still to wire: LockScreen, AccountMenu/home-avatar-dot, Profile Manager rows); add library + project-frame sources, circle crop zoom/pan UI, new-profile "Add a profile picture" step (cp4), harness shots + qa:ui all themes (cp2 leftover), help page, full npm test before last commit.
+Next action: cp3c: add library + project-frame sources, circle crop zoom/pan UI, new-profile "Add a profile picture" step (cp4), harness shots + qa:ui all themes (cp2 leftover), help page, full npm test before last commit.
 Failing: none
 Files in progress (uncommitted): none
 
