@@ -36,11 +36,14 @@ test('single pass vs picture stream + copy mux: same decoded video and audio (2 
   const dir = mkdtempSync(join(tmpdir(), 'mm-pic-'))
   try {
     // Two "scene composites" (panel streams laid side by side), 30 fps, as the export's segments are: x264 CRF 18 in MP4.
+    // Both carry the same colour tags, as the export's segments do (same encoder): lavfi sources tag themselves differently
+    // (testsrc2 untagged, smptebars bt470bg), and FFmpeg 9 re-initialises the filter graph at that join, which restarts
+    // trim's frame counter (range-only cut: 33 frames instead of 54). Not a product path.
     const fps = 30
     const sceneA = join(dir, 'scene_a.mp4')
     const sceneB = join(dir, 'scene_b.mp4')
     for (const [file, src] of [[sceneA, 'testsrc2=size=160x120:rate=30:duration=1.5'], [sceneB, 'smptebars=size=160x120:rate=30:duration=1.0']] as const) {
-      run(['-f', 'lavfi', '-i', src, '-f', 'lavfi', '-i', src.replace(/^\w+/, 'rgbtestsrc'), '-filter_complex', '[0:v][1:v]hstack[v]', '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-video_track_timescale', '90000', file])
+      run(['-f', 'lavfi', '-i', src, '-f', 'lavfi', '-i', src.replace(/^\w+/, 'rgbtestsrc'), '-filter_complex', '[0:v][1:v]hstack,setparams=range=tv:colorspace=bt709:color_primaries=bt709:color_trc=bt709[v]', '-map', '[v]', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p', '-video_track_timescale', '90000', file])
     }
     const joined = join(dir, 'scenes.mp4')
     const list = join(dir, 'list.txt')

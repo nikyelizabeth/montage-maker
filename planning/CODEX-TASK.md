@@ -1,32 +1,29 @@
-﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: 73e72fd3d SEC-scratch-intermediates-sequential-design cp1 (cp2 commit follows)
-Done: cp1 (fragmented FFV1 .mov frame-exact, segmentContainer 4/4), cp2 (scratchFfmpegWrite/Read, scratchFfmpeg.test.ts, 13/13 with neighbours)
-Next action: queue/3706g cp1: j2k intermediate on sealed scratch (senior-engineer consult first).
-Failing: none
-Files in progress (uncommitted): none
-
+﻿# Task
 Status: done
+Overlap-ok: yes (manager: last develop red)
 Model: sonnet
-Id: SEC-scratch-intermediates-sequential-design
+Agents: claude
+Id: FIX-renderPictureStream-overlay-range
 Release: 1.6.12
 Lane: A
-Overlap-ok: yes
-Size: large
-Depends: SEC-scratch-intermediates-sequential (cp1 table in planning/reports/SEC-scratch-intermediates-sequential.md)
-Owns: src/main/render.ts, src/main/privateRender.ts, src/main/mmencOutput.ts, src/main/scratch.ts, src/main/jpeg2000Export.ts, src/main/animatedWebp.ts, tests, docs/SECURITY.md
-Must-not-touch: MMENC2 format, key handling rules, export defaults and output formats a user chose
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md 3.3
+Size: small
+Depends: FIX-develop-red-mmencOutput-probe-real-ffmpeg
+Owns: test/renderPictureStream.test.ts, planning/reports/
+Must-not-touch: src/main/render.ts unless a real product bug is proven
 
-Goal: seal the export intermediates that only the next FFmpeg stage reads, smallest first, with measurement before any container change.
+## Goal
+`test/renderPictureStream.test.ts` ("single pass vs picture stream + copy mux") fails on the FFmpeg 9.0.2 build, the only red test left in full `npm test`.
 
-Manager decisions (already made):
-- Order: (1) JPEG 2000 `j2k-intermediate` (single reader, FFV1 fits NUT/MKV), (2) per-track WAV (PCM in NUT), (3) segments/composites only if measured frame-exact.
-- A consult of `senior-engineer` once for the reader design (registry lease per file, `mmenc:` inputs in concat lists, `-protocol_whitelist`) before code.
-- Animated WebP and alpha previews stay documented exceptions unless a duration is shown to survive (sequential WebM/MOV had none).
-- Never change a user's chosen output format. Public-safe FFV1 `.mov` segments keep the 1/90000 timescale.
+## Findings so far (from FIX-develop-red-mmencOutput-probe-real-ffmpeg)
+- Case `whole` (no overlay, no range) passes: 75 frames, video+audio identical.
+- Case `overlay+range`: the picture-only encode has 33 frames, expected 54 (graph `[1:v]format=rgba[l];[0:v][l]overlay=8:8:shortest=1[vfull];[vfull]trim=start_frame=10:end_frame=64,setpts=PTS-STARTPTS[v]`, logo input `-loop 1 -i logo.png`, `-r 30 -t 1.800000`).
+- Using the production input form (`-loop 1 -framerate 30 -t <len>`, as overlays.ts) did NOT fix it.
+- An overlay-only case (no range) reaches 75/75 frames, but its decoded video differs by 3 frames around frame 45 (the scene join) between two encodes of the same graph, and the differing hashes change from run to run: the overlay graph looks non-deterministic on this build (framesync / threading), so "remux == full render" cannot hold frame-exactly with an overlay.
 
-Checkpoints
-1. Measure: fragmented MOV/MP4 (`frag_keyframe+empty_moov`) for segments: concat + overlay frame counts equal to today's (extend `segmentContainer.test.ts`). Done when: test output quoted; result decides (3).
-2. Reader side: helper that gives a sealed scratch file as an `mmenc:` input for one FFmpeg run (lease released after). Done when: unit test with the real FFmpeg round trip.
-3. JPEG 2000 intermediate and per-track WAV on sealed scratch. Done when: marker scan test for an export reading protected content, preview/export parity test green, one in-app export check, SECURITY.md updated.
-4. Segments/composites per cp1 result, or documented exception. Done when: grep shows the remaining `privateJobDir` callers equal the SECURITY.md exceptions.
+## Checkpoints
+1. Find which of overlay, trim, `-t`, `-r` produces 33 frames (run the cases separately: range only, overlay only, both). Done when the cause is named in the report.
+2. If the product's overlay path (overlays.ts input form) is affected, fix the product or record it as a defect for the export owner; otherwise fix the test input. Done when `node --import ./test/ts-hooks.mjs --test test/renderPictureStream.test.ts` passes, or the remaining difference is explained and recorded.
+3. Never weaken the frame-count or decoded-audio assertions.
+
+## Manager decisions
+Whole-case equality stays strict; only overlay-case determinism may be relaxed, and only if the cause is proven to be encoder/filter non-determinism rather than a lost or duplicated frame.
