@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
 Last commit: ae7a2b336 cp1 in-app check (cp2 commit follows)
 Done: cp1 in-app check (planning/app/checks/sec-sealed-j2k-intermediate.mjs, 8/8; needs a fresh `npm run build` first); cp2 sealed per-track PCM + joined sequence (src/main/renderAudio.ts, scratchFfmpegTransform, test/renderAudioSealed.test.ts 2/2, SECURITY.md)
-Next action: cp3 segments/composites with a concat-list reader, or document the exception (grep privateJobDir callers vs SECURITY.md); then report + log line
+Next action: none; task done (cp3 = documented exceptions in SECURITY.md); follow-up queued as planning/queue/3706hb-SEC-scratch-intermediates-sealed-segments.md
 Failing: none
 Files in progress (uncommitted): none of mine; test/j2kProbe.scratch.test.ts, test/tmpMeasureFrameDrift.test.ts are pre-existing untracked
 
-Status: ready
+Status: done
 Model: sonnet
 Id: SEC-scratch-intermediates-j2k-wav-cp2
 Release: 1.6.12
