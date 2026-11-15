@@ -37,6 +37,7 @@ import { renderCacheDir } from './storage'
 import { readsProtectedContent, renderDirs } from './privateRender'
 import { mmencWriteUsable } from './mmencOutput'
 import { listLine, renderAudio, sec } from './renderAudio'
+import { laneSealable, sealedConcatCopy } from './segmentContainer'
 import { scratchPath, scratchRemove, scratchRouting, sealedAudioExt, sealedLossyOk } from './scratch'
 import {
   batchFinalMode,
@@ -2100,6 +2101,9 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   let finished = false
   /** The final audio mix of a protected export is a sealed scratch file (NUT) that the compose runs read through `mmenc:`. */
   const sealedAudioFiles: string[] = []
+  /** Lane files of a protected export are sealed scratch too (removed with the audio files). */
+  const sealedLanes = new Map<string, string>()
+  const sealScratch = (!!hooks.privateDir || readsProtectedContent(project0)) && (await mmencWriteUsable(FFMPEG))
   try {
     t0 = Date.now()
     const laneCount = scenes.reduce((n, sc) => n + sc.lanes.length, 0) || 1
@@ -2121,10 +2125,16 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
       for (const p of sc.lanes) {
         await hooks.waitIfPaused()
         const name = `lane_${sc.index}_${p.lane.panel}`
-        const laneFile = path.join(work, `${name}${segmentExt()}`)
-        if (!existsSync(laneFile)) {
+        const sealedLane = sealedLanes.get(name)
+        const sealLane = sealScratch && !sealedLane && laneSealable(p.segments.length, segmentExt())
+        const laneFile = sealedLane ?? path.join(work, `${name}${segmentExt()}`)
+        if (sealLane || (!sealedLane && !existsSync(laneFile))) {
           const l0 = Date.now()
-          await concatCopy(p.segments.map((g) => g.file), laneFile, work, name, signal)
+          if (sealLane) {
+            const sealedFile = await sealedConcatCopy(p.segments.map((g) => g.file), work, name, segmentExt(), signal)
+            sealedLanes.set(name, sealedFile)
+            sealedAudioFiles.push(sealedFile)
+          } else await concatCopy(p.segments.map((g) => g.file), laneFile, work, name, signal)
           laneMs += Date.now() - l0
           lanesDone++
           if (sceneCount === 1) {
@@ -2132,7 +2142,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
             report('assemble', 0.8)
           }
         }
-        files.set(p.lane.panel, laneFile)
+        files.set(p.lane.panel, sealedLanes.get(name) ?? laneFile)
       }
       return files
     }
