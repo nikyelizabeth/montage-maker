@@ -885,11 +885,11 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
           <span data-testid="mixer-hidden-list">
             <span className="muted small">{view.hidden.length} hidden (still playing): </span>
             {view.hidden.map((id) => (
-              <button key={id} type="button" className="btn" data-testid="mixer-show" onClick={() => toggleStripHidden(id)}>
+              <Button key={id} data-testid="mixer-show" onClick={() => toggleStripHidden(id)}>
                 Show {section.tracks.find((x) => x.id === id)?.name ?? id}
-              </button>
+              </Button>
             ))}
-            <button type="button" className="btn" data-testid="mixer-show-all" onClick={showAllStrips}>Show all</button>
+            <Button data-testid="mixer-show-all" onClick={showAllStrips}>Show all</Button>
           </span>
         ) : null}
         {/* FIX-UX-DAW-CARRY-5-review U4: one short line says where the editor-only controls are (help-text rule: no paragraph). */}
@@ -935,12 +935,12 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} sampleRate={section.sampleRate} {...(perfOn ? { pdc } : {})} />
       </div>
       <div className="mx-add" role="group" aria-label="Add routing track">
-        <button type="button" className="btn" data-testid="mixer-add-group" onClick={() => void runCommand('music.addGroupTrack')}>
+        <Button data-testid="mixer-add-group" onClick={() => void runCommand('music.addGroupTrack')}>
           Add group
-        </button>
-        <button type="button" className="btn" data-testid="mixer-add-return" onClick={() => void runCommand('music.addReturnTrack')}>
+        </Button>
+        <Button data-testid="mixer-add-return" onClick={() => void runCommand('music.addReturnTrack')}>
           Add return
-        </button>
+        </Button>
         {!isViewWindow() ? (
           <>
             <Button data-testid="mixer-add-vca" title="Add a VCA that controls the selected strips (moves their levels together, sums no audio)" onClick={() => void runCommand('music.addVca')}>
