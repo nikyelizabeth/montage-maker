@@ -234,9 +234,12 @@ export function setMusicFields(clips: MusicClip[], id: string, patch: Partial<Om
 /** Keeps edited music in step with the track list: removed tracks go, new ones are added at the end. */
 export function syncMusic(clips: MusicClip[], tracks: AudioTrack[]): MusicClip[] {
   const ids = new Set(tracks.map((t) => t.id))
-  const kept = clips.filter((c) => ids.has(c.sourceId))
+  // Sync-lock silence spacers have no track; keep them so peer shifts survive regenerate/sync.
+  const kept = clips.filter((c) => c.spacer === true || c.sourceId === '' || ids.has(c.sourceId))
   // a track stacked as an alternate take on a piece counts as used (else cycling would add it back as a new piece)
-  const used = new Set(kept.flatMap((c) => [c.sourceId, ...(c.alts ?? []).map((a) => a.sourceId)]))
+  const used = new Set(
+    kept.flatMap((c) => (c.spacer || !c.sourceId ? [] : [c.sourceId, ...(c.alts ?? []).map((a) => a.sourceId)]))
+  )
   let n = 0
   const id = (): string => {
     while (kept.some((c) => c.id === `m${n}`)) n++

@@ -385,6 +385,20 @@
       "Edit"
     ]
   },
+  "edit.matchFrame": {
+    "shortcut": "F",
+    "also": [],
+    "scope": "video",
+    "local": false,
+    "menu": []
+  },
+  "edit.reverseMatchFrame": {
+    "shortcut": "Shift+R",
+    "also": [],
+    "scope": "video",
+    "local": false,
+    "menu": []
+  },
   "prefs.open": {
     "shortcut": null,
     "also": [],
@@ -1297,7 +1311,7 @@
     ]
   },
   "view.focusMode": {
-    "shortcut": "F",
+    "shortcut": "Shift+F",
     "also": [],
     "scope": "video",
     "local": false,
@@ -1955,6 +1969,20 @@
     "local": true,
     "menu": []
   },
+  "timeline.laneLock": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.laneSyncLock": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
   "timeline.duplicate": {
     "shortcut": "Mod+D",
     "also": [],
@@ -1963,6 +1991,64 @@
     "menu": [
       "Edit"
     ]
+  },
+  "timeline.disableClip": {
+    "shortcut": "V",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit"
+    ]
+  },
+  "timeline.insert": {
+    "shortcut": ",",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.overwrite": {
+    "shortcut": ".",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.replace": {
+    "shortcut": "F11",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.fitToFill": {
+    "shortcut": "Shift+F11",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.markProgramIn": {
+    "shortcut": "I",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.markProgramOut": {
+    "shortcut": "O",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "timeline.clearProgramMarks": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
   },
   "timeline.copyAttributes": {
     "shortcut": "Mod+Alt+C",

@@ -167,12 +167,13 @@ export function laneWindow(scene: Scene, panel: ScenePanel): { from: number; to:
   return { from: panel.offset, to: panel.offset + scene.duration }
 }
 
-/** Removes clips from their panels (the library keeps the items). */
+/** Removes clips from their panels (the library keeps the items). Locked lanes are skipped (CE-sync-lock). */
 export function removeClips(a: Arrangement, refs: ClipRef[]): number {
   const drop = new Set(refs.map(refKey))
   let n = 0
   for (const scene of a.scenes)
     for (const p of scene.panels) {
+      if (p.locked === true) continue
       const before = p.clips.length
       p.clips = p.clips.filter((c) => !drop.has(refKey({ scene: scene.id, panel: p.id, clip: c.id })))
       n += before - p.clips.length
@@ -215,10 +216,10 @@ export interface MoveTarget {
 export function moveClips(a: Arrangement, refs: ClipRef[], target: MoveTarget): ClipRef[] {
   const scene = a.scenes.find((s) => s.id === target.scene)
   const dest = scene?.panels.find((p) => p.id === target.panel)
-  if (!scene || !dest || dest.mirrorOf !== null) return refs
+  if (!scene || !dest || dest.mirrorOf !== null || dest.locked === true) return refs
   const moving = refs
     .map((r) => locate(a, r))
-    .filter((l): l is Located => !!l)
+    .filter((l): l is Located => !!l && l.panel.locked !== true)
     .sort((x, y) => x.sceneIndex - y.sceneIndex || x.panel.index - y.panel.index || x.index - y.index)
   if (!moving.length) return refs
   const picked = new Set(moving.map((l) => l.clip))
@@ -453,6 +454,32 @@ export function setClipSpeed(c: ClipInstance, ch: SpeedChange, ripple: boolean, 
 }
 
 /**
+ * Disable or re-enable a clip on the timeline. Duration and neighbours stay put (no ripple).
+ * `true` stores `disabled`; `false` removes the field so old projects stay byte-stable when unused.
+ */
+export function setClipDisabled(c: ClipInstance, disabled: boolean): void {
+  if (disabled) c.disabled = true
+  else delete c.disabled
+}
+
+/**
+ * Disable or re-enable many clips. Skips missing refs. Returns how many clips changed.
+ * Call `settleEdits` after so a later recipe change cannot regenerate the timeline.
+ */
+export function setClipsDisabled(a: Arrangement, refs: ClipRef[], disabled: boolean): number {
+  let n = 0
+  for (const r of refs) {
+    const l = locate(a, r)
+    if (!l) continue
+    const was = !!l.clip.disabled
+    if (was === disabled) continue
+    setClipDisabled(l.clip, disabled)
+    n++
+  }
+  return n
+}
+
+/**
  * Freeze frame: shows the frame at `laneTime` for `seconds`, as a new still clip placed there (the clip is split
  * in two when `laneTime` is inside it). Later clips move later. Returns the new clip's ref, or null.
  */
@@ -533,7 +560,7 @@ export function fillPanel(a: Arrangement, sceneId: string, panelId: string, item
 export function insertClips(a: Arrangement, sceneId: string, panelId: string, before: string | null, items: { item: MediaItem; seconds: number; trimIn?: number }[], fps: number): ClipRef[] {
   const scene = a.scenes.find((s) => s.id === sceneId)
   const panel = scene?.panels.find((p) => p.id === panelId)
-  if (!scene || !panel || panel.mirrorOf !== null || !items.length) return []
+  if (!scene || !panel || panel.mirrorOf !== null || !items.length || panel.locked === true) return []
   const i = before === null ? -1 : panel.clips.findIndex((c) => c.id === before)
   const at = i < 0 ? panel.clips.length : i
   const taken = new Set<string>()

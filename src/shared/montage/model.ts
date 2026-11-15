@@ -102,6 +102,11 @@ export interface ClipInstance {
   freeze?: boolean
   /** The clip's own sound is left out. */
   muteAudio?: boolean
+  /**
+   * Timeline mute for picture and sound: the clip keeps its place and length (no ripple) but is not
+   * shown, heard or exported (black filler / silent). Absent or false = normal. Older builds ignore it.
+   */
+  disabled?: boolean
   /** Other shots / takes / cues stacked on this clip (see `alternates.ts`); the clip itself holds the active one. Older builds ignore them. */
   alts?: import('./alternates').ClipAlternate[]
   /** Optional game-audio metadata (see `../gameMetadata.ts`). Absent unless used; older builds ignore it. */
@@ -114,11 +119,16 @@ export interface ClipInstance {
  */
 export interface MusicClip {
   id: string
-  /** AudioTrack id. */
+  /** AudioTrack id. Empty when `spacer` (silence gap for sync lock). */
   sourceId: string
   /** Seconds into the track. */
   in: number
   duration: number
+  /**
+   * Silence spacer for sync lock (CE-sync-lock): advances the music timeline without reading a track.
+   * Omit / false = a normal piece. Older builds ignore unknown fields; syncMusic keeps spacers.
+   */
+  spacer?: boolean
   /** Title of this piece only (over the track's title and file name). */
   title?: string
   gain?: number
@@ -184,6 +194,17 @@ export interface ScenePanel {
   bg?: { color?: string; media?: string; a?: number }
   /** Keyframes (times from the start of the scene; see `keyframes.ts`). Older builds ignore them. */
   kf?: KeyframeMap
+  /**
+   * Lane lock (CE-sync-lock): when true, inserts/trims/moves/deletes that would mutate this lane are refused.
+   * Absent / false = unlocked (legacy). Omit on save when false.
+   */
+  locked?: boolean
+  /**
+   * Sync lock (CE-sync-lock): when true, insert / ripple-delete / ripple-trim that move later clip starts
+   * also shift every other sync-locked source panel (and music when `musicSyncLock`) by the same Δ.
+   * Absent / false = off (legacy). Link groups stay look-only.
+   */
+  syncLock?: boolean
 }
 
 export interface Scene {
@@ -260,6 +281,15 @@ export interface Arrangement {
   stretchFill?: StretchFill
   /** Timeline markers (K10). Kept when the arrangement is regenerated. */
   markers?: Marker[]
+  /**
+   * Music lane lock (CE-sync-lock). Absent / false = unlocked. Kept when the arrangement is regenerated.
+   */
+  musicLocked?: boolean
+  /**
+   * Music lane sync lock (CE-sync-lock): music shifts with sync-locked panel inserts/ripple deletes via silence spacers.
+   * Absent / false = off. Kept when the arrangement is regenerated.
+   */
+  musicSyncLock?: boolean
 }
 
 /**

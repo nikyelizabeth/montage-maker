@@ -63,16 +63,32 @@ export function generateArrangement(r: Recipe & { arrangement?: Arrangement }, o
   const fx = r.arrangement?.fx
   const stretchFill = r.arrangement?.stretchFill
   const markers = r.arrangement?.markers
+  const musicLocked = r.arrangement?.musicLocked
+  const musicSyncLock = r.arrangement?.musicSyncLock
   const kept = keepCards(
-    { ...a, ...(music ? { music: syncMusic(music, r.audio) } : {}), ...(layers?.length ? { layers } : {}), ...(texts?.length ? { texts } : {}), ...(fx ? { fx } : {}), ...(stretchFill ? { stretchFill } : {}), ...(markers?.length ? { markers } : {}) },
+    {
+      ...a,
+      ...(music ? { music: syncMusic(music, r.audio) } : {}),
+      ...(layers?.length ? { layers } : {}),
+      ...(texts?.length ? { texts } : {}),
+      ...(fx ? { fx } : {}),
+      ...(stretchFill ? { stretchFill } : {}),
+      ...(markers?.length ? { markers } : {}),
+      ...(musicLocked ? { musicLocked: true } : {}),
+      ...(musicSyncLock ? { musicSyncLock: true } : {})
+    },
     r.arrangement
   )
   return r.arrangement ? keepScopes(kept, r.arrangement) : kept
 }
 
-/** Scene and panel effect settings (and panel links) carried over to a new arrangement by id. */
+/** Scene and panel effect settings, panel links, and lane lock flags carried over to a new arrangement by id. */
 function keepScopes(a: Arrangement, old: Arrangement): Arrangement {
-  const scenes = new Map(old.scenes.filter((s) => s.effects || s.panels.some((p) => p.effects || p.link)).map((s) => [s.id, s]))
+  const scenes = new Map(
+    old.scenes
+      .filter((s) => s.effects || s.panels.some((p) => p.effects || p.link || p.locked || p.syncLock))
+      .map((s) => [s.id, s])
+  )
   if (!scenes.size) return a
   return {
     ...a,
@@ -85,7 +101,14 @@ function keepScopes(a: Arrangement, old: Arrangement): Arrangement {
         ...(o.effects ? { effects: o.effects } : {}),
         panels: s.panels.map((p) => {
           const q = panels.get(p.id)
-          return q && (q.effects || q.link) ? { ...p, ...(q.effects ? { effects: q.effects } : {}), ...(q.link ? { link: q.link } : {}) } : p
+          if (!q || !(q.effects || q.link || q.locked || q.syncLock)) return p
+          return {
+            ...p,
+            ...(q.effects ? { effects: q.effects } : {}),
+            ...(q.link ? { link: q.link } : {}),
+            ...(q.locked ? { locked: true } : {}),
+            ...(q.syncLock ? { syncLock: true } : {})
+          }
         })
       }
     })
@@ -134,12 +157,13 @@ function fromTimeline(t: Timeline, r: Recipe, hash: string): Arrangement {
 }
 
 /** Optional clip properties, copied only when set. */
-const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'transition' | 'look' | 'dynamic' | 'kf' | 'speed' | 'reverse' | 'freeze' | 'muteAudio'> => ({
+const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'transition' | 'look' | 'dynamic' | 'kf' | 'speed' | 'reverse' | 'freeze' | 'muteAudio' | 'disabled'> => ({
   ...(visualKeyframes(c.kf) ? { kf: visualKeyframes(c.kf) } : {}),
   ...(c.speed && c.speed !== 1 ? { speed: c.speed } : {}),
   ...(c.reverse ? { reverse: true } : {}),
   ...(c.freeze ? { freeze: true } : {}),
   ...(c.muteAudio ? { muteAudio: true } : {}),
+  ...(c.disabled ? { disabled: true } : {}),
   ...(c.in ? { in: c.in } : {}),
   ...(c.flip && c.flip !== 'none' ? { flip: c.flip } : {}),
   ...(c.crop ? { crop: c.crop } : {}),
@@ -147,6 +171,10 @@ const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'trans
   ...(c.look?.length ? { look: c.look } : {}),
   ...(c.dynamic ? { dynamic: c.dynamic } : {})
 })
+
+/** Library item for a clip's picture; disabled clips keep `sourceId` on the instance but export/preview as black. */
+const clipItem = (c: ClipInstance, byId: Map<string, MediaItem>): MediaItem | null =>
+  c.disabled || !c.sourceId ? null : (byId.get(c.sourceId) ?? null)
 
 /**
  * The timeline the renderer encodes for one scene. Clips whose item has left the library become
@@ -163,7 +191,7 @@ export function sceneTimeline(a: Arrangement, media: MediaItem[] | Map<string, M
     length: p.length,
     clips: p.clips.map(
       (c): Clip => ({
-        item: c.sourceId ? (byId.get(c.sourceId) ?? null) : null,
+        item: clipItem(c, byId),
         start: c.start,
         duration: c.duration,
         hold: c.hold,
@@ -224,14 +252,14 @@ export function montageTimeline(a: Arrangement, media: MediaItem[] | Map<string,
         if (to <= Math.max(0, from)) continue
         const start = scene.start + Math.max(0, from)
         lanes[i].clips.push({
-          item: c.sourceId ? (byId.get(c.sourceId) ?? null) : null,
+          item: clipItem(c, byId),
           start,
           duration: scene.start + to - start,
           hold: Math.min(c.hold, scene.start + to - start),
           filter: c.filter,
           ...clipExtras(c)
         })
-        if (c.sourceId) counted[i].add(c.sourceId)
+        if (c.sourceId && !c.disabled) counted[i].add(c.sourceId)
       }
     })
   }

@@ -15,6 +15,8 @@ import { Button } from '../ui/Button'
 import { Select } from '../ui/Fields'
 import { alternateCount } from '../../../shared/montage/alternates'
 import { addAlternateToSelected, cycleSelectedAlternates, pickFinalSelected, applyFields, applySpeed, applyToRefs, applyToSource, freezeAt, otherUses, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
+import { applyProjectOps } from '../store/ops'
+import { OPS_VERSION } from '../../../shared/oplayer/types'
 import { reshuffleEffects, useProjectState } from '../store/project'
 import { getSelection, useSelection } from '../store/selection'
 import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlayRuleText, ScopeCard, transitionRuleText, TransitionRuleFields } from './EffectRules'
@@ -434,11 +436,53 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         <AlternatesFields clips={clips} items={project.media} />
       </InspectorGroup>
 
+      <InspectorGroup title="Disable" hint="Keep the clip on the timeline but hide it from preview and export (V)" openFor={NONE_OPEN}>
+        <DisableFields scope={scope} clips={clips} />
+      </InspectorGroup>
+
       {videos.length > 0 && (
         <InspectorGroup title="Speed" hint="Slow motion, fast forward, reverse and freeze frame" openFor={NONE_OPEN}>
           <SpeedFields scope={scope} videos={videos} playhead={kfNow} />
         </InspectorGroup>
       )}
+    </div>
+  )
+}
+
+/** Disable / enable clips in the scope (same as timeline V / clip.disable). */
+function DisableFields({ scope, clips }: { scope: Scope; clips: ClipInstance[] }): React.JSX.Element {
+  const [note, setNote] = useState<string | null>(null)
+  const off = common(clips, (c) => String(!!c.disabled))
+  const setDisabled = (disabled: boolean): void => {
+    const refs = scopeRefs(scope)
+    if (!refs.length) {
+      setNote('Select a clip first.')
+      return
+    }
+    const r = applyProjectOps(
+      {
+        v: OPS_VERSION,
+        label: disabled ? `Disable ${refs.length === 1 ? 'clip' : `${refs.length} clips`}` : `Enable ${refs.length === 1 ? 'clip' : `${refs.length} clips`}`,
+        ops: [{ id: 'o1', op: 'clip.disable', args: { refs, disabled } }]
+      },
+      'user'
+    )
+    setNote(r.ok ? null : r.error || 'Could not change disable.')
+  }
+  return (
+    <div>
+      <label className="field check" title="The clip stays in place (no ripple) but is not shown, heard or exported. Press V on the timeline for the same action.">
+        <input
+          type="checkbox"
+          checked={off === 'true'}
+          ref={(el) => {
+            if (el) el.indeterminate = off === MIXED
+          }}
+          onChange={(e) => setDisabled(e.target.checked)}
+        />
+        <span>Disable clip (not shown or exported)</span>
+      </label>
+      {note && <p className="muted small">{note}</p>}
     </div>
   )
 }

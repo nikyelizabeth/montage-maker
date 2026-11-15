@@ -10,6 +10,7 @@ import {
   musicMixBtnEdit,
   nextSceneSelection,
   panelLabelBtnIndex,
+  panelLaneBtnEdit,
   panelSoundBtnEdit,
   panelsSummaryScrubs,
   rulerBandKind
@@ -38,6 +39,18 @@ test('panelSoundBtnEdit mute/solo copy and clear-on-unmute', () => {
   assert.deepEqual(panelSoundBtnEdit(0, 2, { mute: true }), { patch: { mute: undefined }, label: 'Unmute panel 3' })
   assert.deepEqual(panelSoundBtnEdit(1, 0, undefined), { patch: { solo: true }, label: 'Solo panel 1' })
   assert.deepEqual(panelSoundBtnEdit(1, 0, { solo: true }), { patch: { solo: undefined }, label: 'Unsolo panel 1' })
+  assert.equal(panelSoundBtnEdit(2, 0, undefined), null)
+})
+
+test('panelLaneBtnEdit lock and sync labels', () => {
+  assert.equal(panelLaneBtnEdit(0, { label: 'Main' }), null)
+  const lock = panelLaneBtnEdit(2, { locked: false, label: 'Main' })
+  assert.equal(lock?.kind, 'lock')
+  assert.equal(lock?.next, true)
+  assert.match(lock?.aria ?? '', /Lock Main/)
+  const sync = panelLaneBtnEdit(3, { syncLock: true, label: 'Music' })
+  assert.equal(sync?.kind, 'sync')
+  assert.equal(sync?.next, false)
 })
 
 test('panelLabelBtnIndex requires a valid row with mute/solo chrome', () => {

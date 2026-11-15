@@ -54,6 +54,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       { dynamic: 'redoSteps' },
       SEP,
       c('timeline.duplicate'),
+      c('timeline.disableClip'),
       c('timeline.delete'),
       c('timeline.selectAll'),
       SEP,

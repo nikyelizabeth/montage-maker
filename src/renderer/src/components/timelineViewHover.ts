@@ -34,8 +34,10 @@ export type HoverZoneFns = {
   markerAt: (x: number) => Marker | null
   musicAt: (x: number) => { m: { clip: MusicClip; start: number; crossfade: number }; edge: 'start' | 'end' | null } | null
   sceneEdgeAt: (x: number) => Scene | null
-  headerCtl: (r: number) => { sub: string; btns: boolean }
-  headerBtnAt: (x: number) => number
+  headerCtl: (r: number) => { sub: string; btns: boolean; lockBtns?: boolean }
+  headerBtnAt: (x: number, lockBtns?: boolean) => number
+  laneFlagsAt?: (row: number) => { locked?: boolean; syncLock?: boolean }
+  musicLaneFlags?: () => { locked?: boolean; syncLock?: boolean }
   timeAt: (x: number) => number
   xOf: (t: number) => number
 }
@@ -87,10 +89,14 @@ function hoverMusicRow(ctx: TimelineHoverCtx, x: number, y: number): { cursor: s
   if (!ctx.inMusic(y)) return null
   const mix = ctx.project.render.audioMix
   if (x < ctx.LABEL_W) {
-    const k = ctx.editable && ctx.LABEL_W >= 120 ? ctx.headerBtnAt(x) : -1
+    const lockBtns = ctx.LABEL_W >= 150
+    const k = ctx.editable && ctx.LABEL_W >= 120 ? ctx.headerBtnAt(x, lockBtns) : -1
     const cursor = k >= 0 ? 'pointer' : 'default'
+    const flags = ctx.musicLaneFlags?.() ?? {}
     if (k === 0) return { cursor, tip: mix?.musicMute ? 'Muted: click to unmute the music (same as the Mixer).' : 'Mute the music (same as the Mixer).' }
     if (k === 1) return { cursor, tip: mix?.musicSolo ? 'Soloed: click to unsolo the music.' : 'Solo the music: only soloed tracks are heard (same as the Mixer).' }
+    if (k === 2) return { cursor, tip: flags.locked ? 'Locked: click to unlock the music lane.' : 'Lock the music lane so it refuses edits.' }
+    if (k === 3) return { cursor, tip: flags.syncLock ? 'Sync lock on: music shifts with other sync-locked lanes.' : 'Sync lock: shift music with other sync-locked lanes on insert and extract.' }
     return { cursor, tip: 'Music: the soundtrack under the montage.' }
   }
   const hit = ctx.musicAt(x)
@@ -173,10 +179,14 @@ function blockAtRow(model: TimelineModel, row: TimelineBlock[] | undefined, t: n
 function hoverPanelLane(ctx: TimelineHoverCtx, x: number, y: number, r: number, join: JoinMark | null): { cursor: string; tip: string } {
   if (r >= 0 && x <= ctx.LABEL_W) {
     const cfg = ctx.project.panels[r]
-    const k = ctx.headerCtl(r).btns ? ctx.headerBtnAt(x) : -1
+    const hdr = ctx.headerCtl(r)
+    const k = hdr.btns ? ctx.headerBtnAt(x, !!hdr.lockBtns) : -1
     const cursor = ctx.editable ? 'pointer' : 'default'
+    const flags = ctx.laneFlagsAt?.(r) ?? {}
     if (k === 0) return { cursor, tip: cfg?.mute ? 'Muted: click to unmute this panel’s sound (same as the Mixer).' : 'Mute this panel’s sound (same as the Mixer).' }
     if (k === 1) return { cursor, tip: cfg?.solo ? 'Soloed: click to unsolo this panel.' : 'Solo this panel: only soloed panels are heard (same as the Mixer).' }
+    if (k === 2) return { cursor, tip: flags.locked ? `Locked: click to unlock ${panelLabel(r, cfg)}.` : `Lock ${panelLabel(r, cfg)} so it refuses edits.` }
+    if (k === 3) return { cursor, tip: flags.syncLock ? 'Sync lock on: this lane shifts with other sync-locked lanes.' : 'Sync lock: shift this lane with other sync-locked lanes on insert and extract.' }
     return { cursor, tip: `${panelLabel(r, cfg)}${ctx.editable ? '. Double-click to rename · right-click for the panel menu.' : ''}` }
   }
   if (join) {

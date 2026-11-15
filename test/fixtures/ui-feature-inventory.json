@@ -1,13 +1,13 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 299,
-    "menuEntries": 195,
-    "withShortcut": 99,
-    "localShortcuts": 93,
-    "commandSearchOnly": 106,
+    "commands": 311,
+    "menuEntries": 196,
+    "withShortcut": 108,
+    "localShortcuts": 103,
+    "commandSearchOnly": 117,
     "dynamicMenus": 4,
-    "keyConflictsSameScope": 6
+    "keyConflictsSameScope": 9
   },
   "dynamicMenus": [
     "File > <recent>",
@@ -2462,6 +2462,78 @@
           "via": "registry"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "edit.matchFrame",
+      "label": "Match frame",
+      "shortLabel": "Match frame",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "F",
+      "also": [],
+      "scope": "video",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/matchFrameApply.applyMatchFrame",
+      "owner": "shared",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "edit.reverseMatchFrame",
+      "label": "Reverse match frame",
+      "shortLabel": "Reverse match",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": "Shift+R",
+      "also": [],
+      "scope": "video",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "store/matchFrameApply.applyReverseMatchFrame",
+      "owner": "shared",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {
@@ -7494,7 +7566,7 @@
       "shortLabel": "Focus",
       "category": "View",
       "menus": [],
-      "shortcut": "F",
+      "shortcut": "Shift+F",
       "also": [],
       "scope": "video",
       "local": false,
@@ -11006,6 +11078,78 @@
       "permission": null
     },
     {
+      "id": "timeline.laneLock",
+      "label": "Lock / unlock lane",
+      "shortLabel": "Lock lane",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.menuActs",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.laneSyncLock",
+      "label": "Sync lock lane",
+      "shortLabel": "Sync lock",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.menuActs",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
       "id": "timeline.duplicate",
       "label": "Duplicate",
       "shortLabel": null,
@@ -11053,6 +11197,329 @@
           "shortcutText": "Ctrl+D"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "timeline.disableClip",
+      "label": "Disable / enable clip",
+      "shortLabel": "Disable",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Disable / enable clip"
+      ],
+      "shortcut": "V",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "selection:clip",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.menuActs",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Edit › Disable / enable clip",
+      "secondaryAccess": [
+        "menu",
+        "context-menu",
+        "inspector",
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Disable / enable clip",
+        "Disable clip"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Edit › Disable / enable clip",
+          "label": "Disable / enable clip",
+          "via": "registry",
+          "shortcutText": "V"
+        },
+        {
+          "kind": "context-menu",
+          "where": "Timeline clip menu",
+          "label": "Disable clip",
+          "via": "direct",
+          "shortcutText": "V"
+        },
+        {
+          "kind": "inspector",
+          "where": "Clip inspector › Disable",
+          "label": "Disable clip",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "timeline.insert",
+      "label": "Insert edit",
+      "shortLabel": "Insert",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": ",",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SourceMonitor/TimelineView.pointEdit",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "SourceMonitor/TimelineView (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.overwrite",
+      "label": "Overwrite edit",
+      "shortLabel": "Overwrite",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": ".",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SourceMonitor/TimelineView.pointEdit",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "SourceMonitor/TimelineView (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.replace",
+      "label": "Replace edit",
+      "shortLabel": "Replace",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "F11",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SourceMonitor/TimelineView.pointEdit",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "SourceMonitor/TimelineView (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.fitToFill",
+      "label": "Fit to fill",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "Shift+F11",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SourceMonitor/TimelineView.pointEdit",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "SourceMonitor/TimelineView (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.markProgramIn",
+      "label": "Mark program In",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "I",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.programMarks",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.markProgramOut",
+      "label": "Mark program Out",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "O",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.programMarks",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.clearProgramMarks",
+      "label": "Clear program marks",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.programMarks",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {

@@ -35,7 +35,17 @@ export const PROJECT_VERSION = 4
  * optional fields that older builds ignore safely; a feature goes here only when a file that uses
  * it must not be saved over by a build that doesn't know it.
  */
-export const KNOWN_FEATURES: readonly string[] = ['notes', 'markers', 'keyframes', 'speed', 'alternates', 'sequences', GAME_METADATA_FEATURE]
+export const KNOWN_FEATURES: readonly string[] = [
+  'notes',
+  'markers',
+  'keyframes',
+  'speed',
+  'alternates',
+  'sequences',
+  GAME_METADATA_FEATURE,
+  'core-edit-lane-lock',
+  'core-edit-disable'
+]
 
 /**
  * The features a project actually uses (stamped into `requires` on every save). A 1.6.2 build doesn't know these, so it
@@ -62,6 +72,20 @@ export function deriveRequires(p: {
   if (clips.some((c) => c.alts?.length) || a.music?.some((m) => m.alts?.length)) out.push('alternates')
   if (p.sequences?.length) out.push('sequences')
   if (projectUsesGameMetadata(p)) out.push(GAME_METADATA_FEATURE)
+  const usesLaneLock = (arr: Arrangement): boolean =>
+    !!(arr.musicLocked || arr.musicSyncLock || arr.scenes.some((s) => s.panels.some((pn) => pn.locked === true || pn.syncLock === true)))
+  if (usesLaneLock(a)) out.push('core-edit-lane-lock')
+  const usesDisable = (arr: Arrangement): boolean =>
+    arr.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => c.disabled === true)))
+  if (usesDisable(a)) out.push('core-edit-disable')
+  if (Array.isArray(p.sequences)) {
+    for (const seq of p.sequences) {
+      const sa = (seq as { arrangement?: Arrangement } | null)?.arrangement
+      if (!sa) continue
+      if (usesLaneLock(sa) && !out.includes('core-edit-lane-lock')) out.push('core-edit-lane-lock')
+      if (usesDisable(sa) && !out.includes('core-edit-disable')) out.push('core-edit-disable')
+    }
+  }
   return out
 }
 

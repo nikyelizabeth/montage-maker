@@ -1,7 +1,16 @@
 import type { Draft } from 'immer'
-import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
+import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, setClipsDisabled, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
+import {
+  isMusicLane,
+  lockRefusalForPanel,
+  lockRefusalForRefs,
+  setLaneLocked,
+  setLaneSyncLock,
+  type LaneTarget
+} from '../montage/laneLock'
 import { editFitToFill, editInsert, editOverwrite, editReplace, fitSpeed, inferPoints } from '../montage/pointEdit'
 import { rippleRemove } from '../montage/ripple'
+import { rippleTrim, rollTrim, slideTrim, slipTrim } from '../montage/trim'
 import { SPEED_MAX, SPEED_MIN } from '../montage/speed'
 import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/background'
 import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '../montage/bgAreas'
@@ -70,7 +79,7 @@ function protectedBlock(ctx: OpsContext, assetId: string): string | null {
   return null
 }
 
-/** Clips must exist and no scene of theirs may be locked by the app for this verb. */
+/** Clips must exist and no scene of theirs may be locked by the app for this verb; lane lock refuses too. */
 function clipsCheck(p: Project, refs: ClipRef[], verb: 'remove' | 'move' | 'edit'): string | null {
   const a = arr(p)
   for (const r of refs) {
@@ -78,7 +87,69 @@ function clipsCheck(p: Project, refs: ClipRef[], verb: 'remove' | 'move' | 'edit
     if (!l) return 'A clip in this action is no longer there.'
     if (ownerLocks(l.scene, verb)) return 'A clip is in a scene the app keeps fixed.'
   }
+  const lane = lockRefusalForRefs(a, refs, (panel) => p.panels[panel.index] ?? null)
+  return lane
+}
+
+function laneTargetOf(a: Args): LaneTarget | null {
+  if (a.lane === 'music') return { lane: 'music' }
+  if (typeof a.sceneId === 'string' && typeof a.panelId === 'string') return { sceneId: a.sceneId, panelId: a.panelId }
   return null
+}
+
+function laneLockDefs(): OpDef[] {
+  const params = {
+    sceneId: { t: 'str', max: 120, optional: true },
+    panelId: { t: 'str', max: 120, optional: true },
+    lane: { t: 'str', max: 16, optional: true }
+  } as const
+  const resolveTarget = (p: Project, a: Args): string | LaneTarget => {
+    const t = laneTargetOf(a)
+    if (!t) return 'Name a panel (`sceneId` + `panelId`) or the music lane (`lane: "music"`).'
+    if (isMusicLane(t)) return t
+    const s = sceneOf(p, t.sceneId)
+    const panel = s?.panels.find((x) => x.id === t.panelId)
+    if (!s || !panel || panel.mirrorOf !== null) return 'That scene or panel is not there, or the panel only mirrors another.'
+    return t
+  }
+  return [
+    {
+      name: 'lane.lock',
+      destructive: false,
+      description: 'Lock or unlock a timeline lane (panel or music). A locked lane refuses inserts, trims, moves and deletes.',
+      target: 'project',
+      params: { ...params, locked: { t: 'bool' } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const t = resolveTarget(p, a)
+        return typeof t === 'string' ? t : null
+      },
+      apply: (d, a) => {
+        const t = resolveTarget(d, a) as LaneTarget
+        const on = a.locked === true
+        setLaneLocked(arr(d), t, on)
+        return fx(0, 0, 1, on ? 'Locks a lane' : 'Unlocks a lane')
+      }
+    },
+    {
+      name: 'lane.syncLock',
+      destructive: false,
+      description: 'Turn sync lock on or off for a lane. Sync-locked peers shift together on insert and ripple delete.',
+      target: 'project',
+      params: { ...params, syncLock: { t: 'bool' } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const t = resolveTarget(p, a)
+        return typeof t === 'string' ? t : null
+      },
+      apply: (d, a) => {
+        const t = resolveTarget(d, a) as LaneTarget
+        const on = a.syncLock === true
+        setLaneSyncLock(arr(d), t, on)
+        return fx(0, 0, 1, on ? 'Turns sync lock on' : 'Turns sync lock off')
+      }
+    }
+  ]
 }
 
 const POINT = { t: 'num', min: 0, max: 86_400, optional: true } as const
@@ -113,7 +184,8 @@ function pointEditDefs(): OpDef[] {
     const panel = s?.panels.find((x) => x.id === a.panelId)
     if (!s || !panel || panel.mirrorOf !== null) return 'That scene or panel is not there, or the panel only mirrors another.'
     if (ownerLocks(s, 'edit')) return 'That scene is kept fixed by the app.'
-    if ((panel as { locked?: boolean }).locked) return 'That lane is locked. Unlock it first.'
+    const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+    if (locked) return locked
     const item = mediaById(p, a.mediaId)
     if (!item) return 'That media item is not in the project.'
     if (item.assetId) {
@@ -167,7 +239,10 @@ function pointEditDefs(): OpDef[] {
         const err = clipsCheck(p, [a.ref as ClipRef], 'edit')
         if (err) return err
         const panel = locate(arr(p), a.ref as ClipRef)?.panel
-        if (panel && (panel as { locked?: boolean }).locked) return 'That lane is locked. Unlock it first.'
+        if (panel) {
+          const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+          if (locked) return locked
+        }
         const item = mediaById(p, a.mediaId)
         if (!item) return 'That media item is not in the project.'
         if (item.assetId) {
@@ -225,8 +300,82 @@ function pointEditDefs(): OpDef[] {
   ]
 }
 
+function trimDefs(): OpDef[] {
+  const mediaOf = (p: Project, id: string | null | undefined) => p.media.find((m) => m.id === id)
+  const edgeParam = { t: 'str', max: 8 } as const
+  const deltaParam = { t: 'num', min: -3600, max: 3600 } as const
+  const near0 = (x: number): boolean => Math.abs(x) < 1e-9
+  const trimFacts = (r: { applied: number; requested: number; limitedBy: string; reason?: string }, label: string): Effect => {
+    const facts = [`Applied ${sec1(r.applied)} of ${sec1(r.requested)}`, ...(r.limitedBy !== 'none' ? [`Limited by ${r.limitedBy}`] : []), ...(r.reason ? [r.reason] : [])]
+    return { ...fx(0, 0, near0(r.applied) ? 0 : 1, label), facts }
+  }
+  return [
+    {
+      name: 'trim.ripple',
+      destructive: false,
+      description: 'Ripple-trim one clip edge by `delta` seconds (positive moves the edge later). Later clips follow; sync-locked peers open or close the same amount. Sources never change.',
+      target: 'project',
+      params: { ref: { t: 'ref' }, edge: edgeParam, delta: deltaParam },
+      risk: () => 'safe',
+      check: (p, a) => {
+        if (a.edge !== 'start' && a.edge !== 'end') return 'Edge must be start or end.'
+        return clipsCheck(p, [a.ref as ClipRef], 'edit')
+      },
+      apply: (d, a) => {
+        const r = rippleTrim(arr(d), a.ref as ClipRef, a.edge as 'start' | 'end', a.delta as number, d.render.fps, (id) => mediaOf(d, id))
+        if (!r.ok) return fx(0, 0, 0, r.report.reason ?? 'Ripple trim refused')
+        return trimFacts(r.report, 'Ripple-trims 1 clip')
+      }
+    },
+    {
+      name: 'trim.roll',
+      destructive: false,
+      description: 'Roll the edit between this clip and the next on the same lane by `delta` seconds (positive makes this clip longer). Lane length stays put.',
+      target: 'project',
+      params: { ref: { t: 'ref' }, delta: deltaParam },
+      risk: () => 'safe',
+      check: (p, a) => clipsCheck(p, [a.ref as ClipRef], 'edit'),
+      apply: (d, a) => {
+        const r = rollTrim(arr(d), a.ref as ClipRef, a.delta as number, d.render.fps, (id) => mediaOf(d, id))
+        if (!r.ok) return fx(0, 0, 0, r.report.reason ?? 'Roll refused')
+        return trimFacts(r.report, 'Rolls 1 edit')
+      }
+    },
+    {
+      name: 'trim.slide',
+      destructive: false,
+      description: 'Slide a clip earlier or later between its neighbours by `delta` seconds (positive moves it later). The clip keeps its length and source window.',
+      target: 'project',
+      params: { ref: { t: 'ref' }, delta: deltaParam },
+      risk: () => 'safe',
+      check: (p, a) => clipsCheck(p, [a.ref as ClipRef], 'edit'),
+      apply: (d, a) => {
+        const r = slideTrim(arr(d), a.ref as ClipRef, a.delta as number, d.render.fps, (id) => mediaOf(d, id))
+        if (!r.ok) return fx(0, 0, 0, r.report.reason ?? 'Slide refused')
+        return trimFacts(r.report, 'Slides 1 clip')
+      }
+    },
+    {
+      name: 'trim.slip',
+      destructive: false,
+      description: 'Slip the source window under a clip by `delta` montage seconds (drag right shows earlier source). Position and length stay put.',
+      target: 'project',
+      params: { ref: { t: 'ref' }, delta: deltaParam },
+      risk: () => 'safe',
+      check: (p, a) => clipsCheck(p, [a.ref as ClipRef], 'edit'),
+      apply: (d, a) => {
+        const r = slipTrim(arr(d), a.ref as ClipRef, a.delta as number, d.render.fps, (id) => mediaOf(d, id))
+        if (!r.ok) return fx(0, 0, 0, r.report.reason ?? 'Slip refused')
+        return trimFacts(r.report, 'Slips 1 clip')
+      }
+    }
+  ]
+}
+
 const defs: OpDef[] = [
   ...pointEditDefs(),
+  ...laneLockDefs(),
+  ...trimDefs(),
   {
     name: 'clip.add',
     destructive: false,
@@ -239,6 +388,8 @@ const defs: OpDef[] = [
       const panel = s?.panels.find((x) => x.id === a.panel)
       if (!s || !panel || panel.mirrorOf !== null) return 'That scene or panel is not there, or the panel only mirrors another.'
       if (ownerLocks(s, 'edit')) return 'That scene is kept fixed by the app.'
+      const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+      if (locked) return locked
       if (a.before && !panel.clips.some((c) => c.id === a.before)) return 'The clip to insert before is not there.'
       return protectedBlock(ctx, a.asset as string) ?? (ctx.mediaItem(a.asset as string) ? null : 'That Library item cannot be used in a project.')
     },
@@ -277,6 +428,7 @@ const defs: OpDef[] = [
     check: (p, a) => clipsCheck(p, refsOf(a), 'remove'),
     apply: (d, a) => {
       const r = rippleRemove(arr(d), refsOf(a), d.render.fps)
+      if (r.reason) return fx(0, 0, 0, r.reason)
       return { ...fx(0, r.removed, 0, `Removes ${r.removed} clip${r.removed === 1 ? '' : 's'} and closes ${sec1(r.closed)}`), facts: [`Montage shorter by ${sec1(r.closed)}`] }
     }
   },
@@ -410,6 +562,22 @@ const defs: OpDef[] = [
       if (gain !== undefined && gain !== gainNow) facts.push(`Clip volume: ${db1(gainNow)} -> ${db1(gain)}`)
       if (l.clip.duration !== lenBefore) facts.push(`Clip length: ${sec1(lenBefore)} -> ${sec1(l.clip.duration)}`)
       return { ...fx(0, 0, 1, 'Changes 1 clip'), ...(facts.length ? { facts } : {}) }
+    }
+  },
+  {
+    name: 'clip.disable',
+    destructive: false,
+    description:
+      'Disable or re-enable clips on the timeline. Disabled clips keep their place and length (no ripple) but are not shown, heard or exported (black / silent). Re-enable restores picture and sound from the same source.',
+    target: 'project',
+    params: { refs: { t: 'refs', max: 200 }, disabled: { t: 'bool' } },
+    risk: (a) => bigger(refsOf(a).length),
+    check: (p, a) => clipsCheck(p, refsOf(a), 'edit'),
+    apply: (d, a) => {
+      const refs = refsOf(a)
+      const n = setClipsDisabled(arr(d), refs, !!a.disabled)
+      if (n) settleEdits(arr(d), d.render.fps)
+      return fx(0, 0, n, a.disabled ? `Disables ${n} clip${n === 1 ? '' : 's'}` : `Re-enables ${n} clip${n === 1 ? '' : 's'}`)
     }
   },
   {

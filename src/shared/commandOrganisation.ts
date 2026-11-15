@@ -122,6 +122,8 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'edit.undo': 'primary',
   'edit.redo': 'primary',
   'edit.history': 'secondary',
+  'edit.matchFrame': 'secondary',
+  'edit.reverseMatchFrame': 'secondary',
   'prefs.open': 'rare',
   'account.saveAndExit': 'rare',
   // Navigation
@@ -363,6 +365,11 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   'timeline.handoffRevert': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Back to the original audio', via: 'direct' }],
   'timeline.handoffUnlink': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Unlink from Music Studio', via: 'direct' }],
   'timeline.duplicate': [{ kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Duplicate', via: 'registry', shortcutText: 'Ctrl+D' }],
+  'timeline.disableClip': [
+    { kind: 'panel', where: 'Edit › Disable / enable clip', label: 'Disable / enable clip', via: 'registry', shortcutText: 'V' },
+    { kind: 'context-menu', where: 'Timeline clip menu', label: 'Disable clip', via: 'direct', shortcutText: 'V' },
+    { kind: 'inspector', where: 'Clip inspector › Disable', label: 'Disable clip', via: 'direct' }
+  ],
   'timeline.delete': [
     { kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Lift', via: 'registry', shortcutText: 'Delete' },
     { kind: 'context-menu', where: 'Timeline clip menu', label: 'Lift', via: 'direct', shortcutText: 'Delete' }

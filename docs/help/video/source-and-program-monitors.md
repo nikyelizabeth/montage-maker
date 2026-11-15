@@ -33,8 +33,12 @@ Marks snap to whole frames and stay inside the clip. If the In would land after 
 | --- | --- |
 | **Space** or **K** | Play or pause |
 | **J** / **L** | Play backward / forward |
-| **,** / **.** | Step one frame back / forward |
+| **Left** / **Right** | Step one frame back / forward |
 
 Keys control the source monitor only while it has focus. It shows a focus ring and the status text "Keys control the source" so you can tell which monitor will respond.
 
-Screenshots in each theme will be added with the monitor commands (Ctrl K) in a later update.
+## Put the marked range on the timeline
+Use **Insert**, **Overwrite**, **Replace** and **Fit to fill** under the source picture (or drag the picture onto a lane). See [Insert, overwrite, replace and fit to fill](three-four-point-edits.md).
+
+## Match the frame under the playhead
+**F** opens the clip under the program playhead in the source monitor at the same source frame. **Shift+R** jumps the program playhead to the next timeline use of the source frame. See [Match frame](match-frame.md).

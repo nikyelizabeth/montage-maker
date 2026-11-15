@@ -335,6 +335,7 @@ export function planScene(
     const add = (clip: Clip, frames: number, play: number): void => {
       segments.push(make(clip, frames, play, at()))
     }
+    // Disabled clips arrive from sceneTimeline with item:null (black) and stay in joins for overlap parity.
     const { joins } = laneJoins(src.clips, F, CUT)
     const trims = trimsOf(joins)
     const joinInto = new Map(joins.map((j) => [j.index, j]))

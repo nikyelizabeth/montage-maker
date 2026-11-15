@@ -14,15 +14,20 @@ import {
   splitClip,
   type ClipRef
 } from './edit'
+import {
+  laneTimeAt,
+  lockRefusalForPanel,
+  panelFlags,
+  syncPanelPeers,
+  syncShiftInsert,
+  type LaneLockFlags
+} from './laneLock'
 import type { Arrangement, ClipInstance, Scene, ScenePanel } from './model'
 import { clampSpeed, clipSpeed, SPEED_MAX, SPEED_MIN } from './speed'
 import type { MediaItem } from '../types'
 
-/** Optional lane flags (CE-sync-lock). Absent = unlocked / not syncing. Read structurally so this
- * module does not depend on a model-field migration owned by CE-sync-lock. */
-export type LaneLockFlags = { locked?: boolean; syncLock?: boolean }
-
-export const laneFlags = (panel: ScenePanel): LaneLockFlags => panel as ScenePanel & LaneLockFlags
+export type { LaneLockFlags }
+export { panelFlags as laneFlags, syncPanelPeers as syncPeers, laneTimeAt }
 
 export interface PointMarks {
   srcIn?: number
@@ -101,23 +106,6 @@ function ownPanel(scene: Scene, panelId: string): ScenePanel | null {
   return panel
 }
 
-function lockRefusal(panel: ScenePanel): string | null {
-  if (laneFlags(panel).locked) return 'That lane is locked. Unlock it first.'
-  return null
-}
-
-/** Sync-locked source panels in the same scene (mirrors are not peers). */
-export function syncPeers(scene: Scene, panelId: string): ScenePanel[] {
-  const self = ownPanel(scene, panelId)
-  if (!self || !laneFlags(self).syncLock) return []
-  return scene.panels.filter((p) => p.id !== panelId && p.mirrorOf === null && laneFlags(p).syncLock)
-}
-
-/** Lane-local time of a montage time inside a scene (panel offset included). */
-export function laneTimeAt(scene: Scene, panel: ScenePanel, montageTime: number): number {
-  return montageTime - scene.start + panel.offset
-}
-
 function clipAtLaneTime(panel: ScenePanel, laneTime: number): ClipInstance | null {
   return panel.clips.find((c) => laneTime >= c.start - 1e-9 && laneTime < c.start + c.duration - 1e-9) ?? null
 }
@@ -150,22 +138,6 @@ function openRange(a: Arrangement, scene: Scene, panel: ScenePanel, from: number
   return next?.id ?? null
 }
 
-function insertBlack(a: Arrangement, sceneId: string, panelId: string, before: string | null, seconds: number, fps: number): ClipRef | null {
-  const scene = a.scenes.find((s) => s.id === sceneId)
-  const panel = scene ? ownPanel(scene, panelId) : null
-  if (!scene || !panel) return null
-  const dur = Math.max(editFrameLen(fps), snapEditSeconds(seconds, fps))
-  const i = before === null ? panel.clips.length : panel.clips.findIndex((c) => c.id === before)
-  const at = i < 0 ? panel.clips.length : i
-  const id = `${panel.id}.blk.${panel.clips.length}`
-  let unique = id
-  let n = 2
-  while (panel.clips.some((c) => c.id === unique)) unique = `${id}~${n++}`
-  const clip: ClipInstance = { id: unique, sourceId: null, start: 0, duration: dur, hold: 0, filter: 'none' }
-  panel.clips.splice(at, 0, clip)
-  return { scene: sceneId, panel: panelId, clip: unique }
-}
-
 function findBefore(panel: ScenePanel, laneTime: number): string | null {
   const t = laneTime
   const next = panel.clips.find((c) => c.start >= t - 1e-9)
@@ -184,11 +156,11 @@ export interface InsertArgs {
  * Insert: ripple later clips on this lane; sync-locked peers get a black filler of the same length
  * at the same lane-local time so their later clips shift by the same Δ. Link groups are untouched.
  */
-export function editInsert(a: Arrangement, args: InsertArgs, fps: number): PointEditResult<{ refs: ClipRef[] }> {
+export function editInsert(a: Arrangement, args: InsertArgs, fps: number, autoCrossfade = 0): PointEditResult<{ refs: ClipRef[] }> {
   const scene = a.scenes.find((s) => s.id === args.sceneId)
   const panel = scene ? ownPanel(scene, args.panelId) : null
   if (!scene || !panel) return { ok: false, reason: 'That scene or panel is not there, or the panel only mirrors another.' }
-  const locked = lockRefusal(panel)
+  const locked = lockRefusalForPanel(panel)
   if (locked) return { ok: false, reason: locked }
   const srcSpan = args.points.srcOut - args.points.srcIn
   const laneAt = laneTimeAt(scene, panel, args.points.timelineIn)
@@ -198,12 +170,7 @@ export function editInsert(a: Arrangement, args: InsertArgs, fps: number): Point
   const made = insertClips(a, scene.id, panel.id, before, [{ item: args.media, seconds: srcSpan, trimIn: args.points.srcIn }], fps)
   if (!made.length) return { ok: false, reason: 'Nothing was inserted.' }
   const dur = made.reduce((s, r) => s + (locate(a, r)?.clip.duration ?? 0), 0)
-  for (const peer of syncPeers(scene, panel.id)) {
-    const peerLane = laneTimeAt(scene, peer, args.points.timelineIn)
-    splitAt(a, scene, peer, peerLane, fps, undefined)
-    const peerBefore = findBefore(peer, peerLane)
-    insertBlack(a, scene.id, peer.id, peerBefore, dur, fps)
-  }
+  syncShiftInsert(a, scene, panel.id, args.points.timelineIn, dur, fps, autoCrossfade)
   settleEdits(a, fps)
   return { ok: true, result: { refs: made } }
 }
@@ -216,7 +183,7 @@ export function editOverwrite(a: Arrangement, args: InsertArgs, fps: number): Po
   const scene = a.scenes.find((s) => s.id === args.sceneId)
   const panel = scene ? ownPanel(scene, args.panelId) : null
   if (!scene || !panel) return { ok: false, reason: 'That scene or panel is not there, or the panel only mirrors another.' }
-  const locked = lockRefusal(panel)
+  const locked = lockRefusalForPanel(panel)
   if (locked) return { ok: false, reason: locked }
   const lo = laneTimeAt(scene, panel, args.points.timelineIn)
   const hi = laneTimeAt(scene, panel, args.points.timelineOut)
@@ -247,7 +214,7 @@ export interface ReplaceArgs {
 export function editReplace(a: Arrangement, args: ReplaceArgs, fps: number): PointEditResult<{ ref: ClipRef }> {
   const at = locate(a, args.ref)
   if (!at) return { ok: false, reason: 'That clip is no longer there.' }
-  const locked = lockRefusal(at.panel)
+  const locked = lockRefusalForPanel(at.panel)
   if (locked) return { ok: false, reason: locked }
   const srcIn = snapEditSeconds(Math.max(0, args.srcIn), fps)
   const srcOut = snapEditSeconds(Math.max(0, args.srcOut), fps)
@@ -285,7 +252,7 @@ export function editFitToFill(a: Arrangement, args: FitArgs, fps: number): Point
   const scene = a.scenes.find((s) => s.id === args.sceneId)
   const panel = scene ? ownPanel(scene, args.panelId) : null
   if (!scene || !panel) return { ok: false, reason: 'That scene or panel is not there, or the panel only mirrors another.' }
-  const locked = lockRefusal(panel)
+  const locked = lockRefusalForPanel(panel)
   if (locked) return { ok: false, reason: locked }
   const srcSpan = args.points.srcOut - args.points.srcIn
   const tlSpan = args.points.timelineOut - args.points.timelineIn

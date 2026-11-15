@@ -64,6 +64,15 @@
 .source-monitor-marks {
   font-variant-numeric: tabular-nums;
 }
+.source-monitor-edits {
+  min-width: 0;
+}
+.source-monitor-edits .ui-toolbar {
+  flex-wrap: wrap;
+}
 .source-monitor-note {
   min-height: 1.2em;
+}
+.source-monitor-picture[draggable='true'] {
+  cursor: grab;
 }

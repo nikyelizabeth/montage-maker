@@ -118,6 +118,10 @@ export const COMMANDS: readonly CommandDef[] = [
   def('edit.undo', 'Undo', 'Edit', 'store.undo', 'Undo the last change', { shortcut: 'Mod+Z', needs: ['unlocked'] }),
   def('edit.redo', 'Redo', 'Edit', 'store.redo', 'Redo the change that was undone', { shortcut: 'Mod+Y', also: ['Mod+Shift+Z'], needs: ['unlocked'] }),
   def('edit.history', 'Undo history…', 'Edit', 'App.setHistoryOpen', 'Show the History panel: named undo and redo steps for this session; click one to jump', { needs: ['unlocked'] }),
+  // CE-match-frame: view-only (no undo). Codex decision: Match frame takes F (familiar NLE convention); Focus mode moves to Shift+F
+  // (same as the Color timeline preset). Player fullscreen still owns F while the media player has focus.
+  def('edit.matchFrame', 'Match frame', 'Edit', 'store/matchFrameApply.applyMatchFrame', 'Open the clip under the playhead in the source monitor at the same source frame', { shortcut: 'F', scope: 'video', needs: ['unlocked', 'workspace:montage'], shortLabel: 'Match' }),
+  def('edit.reverseMatchFrame', 'Reverse match frame', 'Edit', 'store/matchFrameApply.applyReverseMatchFrame', 'Move the timeline playhead to the next place that uses the source monitor’s current frame (wraps; Ctrl K lists Match frame / Reverse match frame)', { shortcut: 'Shift+R', scope: 'video', needs: ['unlocked', 'workspace:montage'], shortLabel: 'Rev match' }),
   def('prefs.open', 'Preferences…', 'Edit', 'App.setShowPrefs', 'Start-up mode and workspace', { needs: ['unlocked'] }),
   def(
     'prefs.maintenance',
@@ -263,7 +267,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('piano.selectAll', 'Select all MIDI notes', 'Edit', 'PianoRoll.keyDown(Mod+A)', 'Select every note in the active MIDI clip', { shortcut: 'Mod+A', scope: 'piano', local: true, needs: ['unlocked', 'studio:music+combined'] }),
   // View (App.tsx viewItems)
   def('view.focusPreview', 'Focus preview', 'View', 'App.setFocusPreview', 'Show the preview on its own', { needs: ['unlocked', 'workspace:montage'], shortLabel: 'Focus' }),
-  def('view.focusMode', 'Focus mode', 'View', 'App.toggleFocusMode', 'Hide every side and lower panel so the preview and timeline fill the window; press again to restore the exact layout', { shortcut: 'F', scope: 'video', needs: ['unlocked', 'workspace:montage'], shortLabel: 'Focus' }),
+  def('view.focusMode', 'Focus mode', 'View', 'App.toggleFocusMode', 'Hide every side and lower panel so the preview and timeline fill the window; press again to restore the exact layout', { shortcut: 'Shift+F', scope: 'video', needs: ['unlocked', 'workspace:montage'], shortLabel: 'Focus' }),
   def('view.fullscreen', 'Fullscreen', 'View', 'window.api.window.toggleFullscreen', 'Fill the screen; press again to leave', { shortcut: 'F11', needs: ['unlocked'] }),
   def('view.expandSections', 'Expand all sections', 'View', 'App.setAllSections(true)', 'Open every Properties section', { needs: ['unlocked', 'workspace:montage'] }),
   def('view.collapseSections', 'Collapse all sections', 'View', 'App.setAllSections(false)', 'Close every Properties section', { needs: ['unlocked', 'workspace:montage'] }),
@@ -349,7 +353,29 @@ export const COMMANDS: readonly CommandDef[] = [
   // PARITY-VIDEO-tool-names: Lift = leave gap; Extract = close gap (Premiere Extract / Ripple Delete synonym). No shortLabel — same as label (F10).
   def('timeline.delete', 'Lift', 'Timeline', 'TimelineView.editKey(delete)', 'Lift the selected clips off the timeline and leave a gap (never deletes media)', { shortcut: 'Delete', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
   def('timeline.rippleDelete', 'Extract', 'Timeline', 'TimelineView.editKey(Shift+Delete)', 'Extract the selected clips and close the gap (never deletes media); same action other NLEs call Ripple delete', { shortcut: 'Shift+Delete', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
+  def('timeline.laneLock', 'Lock / unlock lane', 'Timeline', 'TimelineView.menuActs', 'Lock or unlock the lane of the selected clip (or the music lane when a music piece is selected). A locked lane refuses inserts, trims, moves and deletes', { local: true, needs: ['unlocked', 'workspace:montage', 'project-writable'], shortLabel: 'Lock lane' }),
+  def('timeline.laneSyncLock', 'Sync lock lane', 'Timeline', 'TimelineView.menuActs', 'Turn sync lock on or off for the lane of the selected clip (or the music lane). Sync-locked lanes shift together on insert and extract', { local: true, needs: ['unlocked', 'workspace:montage', 'project-writable'], shortLabel: 'Sync lock' }),
   def('timeline.duplicate', 'Duplicate', 'Timeline', 'TimelineView.editKey(Mod+D)', 'Duplicate the selected item', { shortcut: 'Mod+D', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
+  def(
+    'timeline.disableClip',
+    'Disable / enable clip',
+    'Timeline',
+    'TimelineView.menuActs',
+    'Disable the selected clips so they stay on the timeline (dimmed) but are not shown, heard or exported; press again to re-enable. Duration stays (no ripple)',
+    { shortcut: 'V', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip', 'project-writable'], shortLabel: 'Disable' }
+  ),
+  // CE-3pt-ui: three/four-point edits from the source monitor onto a program lane (one undo step each).
+  // Codex decision: keep preview/player frame-step on "," / "." and fullscreen on F11 as their own local/global
+  // handlers; these edit keys are also local (no workspace scope), so validateCommands stays clean. While the
+  // source monitor or timeline has focus, localCommandForKey prefers the edit commands registered there.
+  // G4: additive defaults — user overlays that never listed these ids pick them up automatically; no KEYMAP_VERSION bump.
+  def('timeline.insert', 'Insert edit', 'Timeline', 'SourceMonitor/TimelineView.pointEdit', 'Insert the marked source range at the playhead (or program In) on the target lane; later clips ripple', { shortcut: ',', local: true, needs: ['unlocked', 'workspace:montage', 'project-writable'], shortLabel: 'Insert' }),
+  def('timeline.overwrite', 'Overwrite edit', 'Timeline', 'SourceMonitor/TimelineView.pointEdit', 'Overwrite the program span with the marked source range (no ripple of later material)', { shortcut: '.', local: true, needs: ['unlocked', 'workspace:montage', 'project-writable'], shortLabel: 'Overwrite' }),
+  def('timeline.replace', 'Replace edit', 'Timeline', 'SourceMonitor/TimelineView.pointEdit', 'Replace the selected clip’s source with the marked range (same duration at the current speed)', { shortcut: 'F11', local: true, needs: ['unlocked', 'workspace:montage', 'project-writable', 'selection:clip'], shortLabel: 'Replace' }),
+  def('timeline.fitToFill', 'Fit to fill', 'Timeline', 'SourceMonitor/TimelineView.pointEdit', 'Fit the marked source range into the program In/Out by retiming (0.25×..4×)', { shortcut: 'Shift+F11', local: true, needs: ['unlocked', 'workspace:montage', 'project-writable'] }),
+  def('timeline.markProgramIn', 'Mark program In', 'Timeline', 'TimelineView.programMarks', 'Set the program In mark at the playhead for three/four-point edits', { shortcut: 'I', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.markProgramOut', 'Mark program Out', 'Timeline', 'TimelineView.programMarks', 'Set the program Out mark at the playhead for three/four-point edits', { shortcut: 'O', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.clearProgramMarks', 'Clear program marks', 'Timeline', 'TimelineView.programMarks', 'Clear the program In and Out marks used by insert, overwrite and fit to fill', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.copyAttributes', 'Copy Attributes', 'Edit', 'TimelineView.copyAttributes', 'Remember the settings of the selected clip (transform, opacity, effects, audio, speed, keyframes) to paste onto other clips', { shortcut: 'Mod+Alt+C', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
   def('timeline.pasteAttributes', 'Paste Attributes…', 'Edit', 'TimelineView.pasteAttributes', 'Choose which copied attributes to apply to the selected clips, in one undo step', { shortcut: 'Mod+Alt+V', local: true, needs: ['unlocked', 'workspace:montage', 'selection:clip'] }),
   def('timeline.selectAll', 'Select all', 'Timeline', 'TimelineView.editKey(Mod+A)', 'Select every item', { shortcut: 'Mod+A', local: true, needs: ['unlocked', 'workspace:montage'] }),

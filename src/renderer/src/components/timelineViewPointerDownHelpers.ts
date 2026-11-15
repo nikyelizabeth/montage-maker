@@ -13,7 +13,7 @@ export function groupHeaderAction(editable: boolean, inHdrBtn: boolean, altKey: 
   return 'toggle'
 }
 
-/** Music-row mute (0) / solo (1) label-column buttons. */
+/** Music-row mute (0) / solo (1) label-column buttons. Lock (2) / sync (3) are not mix patches. */
 export function musicMixBtnEdit(
   k: number,
   mix: Partial<Pick<AudioMix, 'musicMute' | 'musicSolo'>> | undefined | null
@@ -23,17 +23,43 @@ export function musicMixBtnEdit(
   return null
 }
 
-/** Panel-row mute (0) / solo (≥1) label-column buttons. */
+/** Panel-row mute (0) / solo (1) label-column buttons. Lock (2) / sync (3) use panelLaneBtnEdit. */
 export function panelSoundBtnEdit(
   k: number,
   row: number,
   cfg: { mute?: boolean; solo?: boolean } | undefined | null
 ): { patch: object; label: string } | null {
-  if (k < 0) return null
+  if (k !== 0 && k !== 1) return null
   if (k === 0) {
     return { patch: { mute: !cfg?.mute || undefined }, label: `${cfg?.mute ? 'Unmute' : 'Mute'} panel ${row + 1}` }
   }
   return { patch: { solo: !cfg?.solo || undefined }, label: `${cfg?.solo ? 'Unsolo' : 'Solo'} panel ${row + 1}` }
+}
+
+/** Panel/music lock (2) or sync-lock (3) header buttons (CE-sync-lock). */
+export function panelLaneBtnEdit(
+  k: number,
+  opts: { locked?: boolean; syncLock?: boolean; label: string }
+): { kind: 'lock' | 'sync'; next: boolean; undoLabel: string; aria: string } | null {
+  if (k === 2) {
+    const next = !opts.locked
+    return {
+      kind: 'lock',
+      next,
+      undoLabel: next ? `Lock ${opts.label}` : `Unlock ${opts.label}`,
+      aria: next ? `Lock ${opts.label}` : `Unlock ${opts.label}`
+    }
+  }
+  if (k === 3) {
+    const next = !opts.syncLock
+    return {
+      kind: 'sync',
+      next,
+      undoLabel: next ? `Sync lock ${opts.label}` : `Clear sync lock on ${opts.label}`,
+      aria: next ? `Turn sync lock on for ${opts.label}` : `Turn sync lock off for ${opts.label}`
+    }
+  }
+  return null
 }
 
 /** Label-column header button index, or -1 when the row has no mute/solo chrome. */

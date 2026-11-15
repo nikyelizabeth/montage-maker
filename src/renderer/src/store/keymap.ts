@@ -71,18 +71,21 @@ export const KEYMAP_PRESETS: readonly KeymapPreset[] = [
       'timeline.bladeSelected': { shortcut: 'Mod+K' },
       'timeline.rippleDelete': { shortcut: 'Shift+Delete' },
       'timeline.split': { shortcut: 'S' },
+      'timeline.insert': { shortcut: ',' },
+      'timeline.overwrite': { shortcut: '.' },
+      'timeline.replace': { shortcut: 'F11' },
+      'timeline.fitToFill': { shortcut: 'Shift+F11' },
       'search.open': { shortcut: 'Mod+F' }
     }
   },
   {
     id: 'color-timeline',
     name: 'Color timeline',
-    description: 'Blade on B, split on Mod+B, focus mode on Shift+F.',
+    description: 'Blade on B, split on Mod+B; Focus mode stays on Shift+F (default).',
     overlay: {
       'timeline.bladeTool': { shortcut: 'B' },
       'timeline.bladeSelected': { shortcut: 'Mod+B' },
       'timeline.bladeAll': { shortcut: 'Mod+Shift+B' },
-      'view.focusMode': { shortcut: 'Shift+F' },
       'browser.bookmarksBar': { shortcut: 'Mod+Alt+B' }
     }
   },

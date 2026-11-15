@@ -1127,7 +1127,8 @@ export class PreviewEngine {
     const ci = clipIndex ?? clipIndexAt(lane.clips, frameSeconds(L, fps))
     const clip = lane.clips[ci]
     if (!clip) return { clipIndex: -1, holding: false }
-    const item = clip.sourceId ? this.items.get(clip.sourceId) : undefined
+    // Disabled clips keep sourceId stored but paint as black (same as sceneTimeline item:null).
+    const item = !clip.disabled && clip.sourceId ? this.items.get(clip.sourceId) : undefined
     const f = clipFrames(clip, fps)
     const k = L - f.f0
     const holding = k >= f.play || k < 0

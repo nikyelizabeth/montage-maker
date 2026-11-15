@@ -1,15 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { frameStep } from '../../../shared/player'
 import { clearIn, clearMarks, clearOut, markedRange, readMarks, setIn, setOut, withMarks, type SourceMarks } from '../../../shared/montage/sourceMarks'
+import { commandById } from '../../../shared/commands'
 import type { MediaItem } from '../../../shared/types'
 import { editMedia } from '../store/renderEdits'
 import { closeSourceMonitor } from '../store/sourceMonitor'
+import { registerCommands, runCommand } from '../store/commands'
+import { effectiveCommands, localCommandForKey } from '../store/keymap'
+import { platformOf } from '../store/menuItems'
 import { mediaUrl } from '../util'
-import { Button, Slider } from '../ui'
+import { Button, Slider, Toolbar, type ToolbarItem } from '../ui'
+import {
+  armPointEditMode,
+  cancelPointEditPreview,
+  commitPointEdit,
+  endPointEditDrag,
+  startPointEditDrag,
+  type PointEditMode
+} from './pointEditUi'
 import './sourceMonitor.css'
 
 const FALLBACK_FPS = 30
 const RATES = [1, 2, 4, 8]
+
+const POINT_CMDS = ['timeline.insert', 'timeline.overwrite', 'timeline.replace', 'timeline.fitToFill'] as const
 
 /** hh:mm:ss:ff of a source time (frame-accurate at `fps`). */
 export function sourceTimecode(t: number, fps: number): string {
@@ -28,7 +42,8 @@ interface Props {
 /**
  * The source monitor: plays one project media item on its own (never the program preview, never the project playhead)
  * with In/Out marks stored on the item. Keys work only while this panel has focus: Space/K play-pause, L faster forward,
- * J back, comma / full stop step one frame, I In, O Out, X clear both, Alt+I / Alt+O clear one.
+ * J back, Left/Right step one frame, I In, O Out, X clear both, Alt+I / Alt+O clear one, and , . F11 Shift+F11 for
+ * three/four-point edits onto the timeline (CE-3pt-ui).
  */
 export function SourceMonitor({ item }: Props): React.JSX.Element {
   const video = useRef<HTMLVideoElement>(null)
@@ -51,7 +66,7 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
     setNote('')
   }, [item.id, item.naturalDuration])
 
-  const store = useCallback(
+  const storeMarks = useCallback(
     (next: SourceMarks | undefined, label: string, said: string) => {
       editMedia(label, (list) => list.map((m) => (m.id === item.id ? withMarks(m, next) : m)), { coalesce: `marks:${item.id}` })
       setNote(said)
@@ -81,8 +96,41 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
     void v.play().then(() => setPlaying(true), () => setPlaying(false))
   }
 
+  const runEdit = useCallback(
+    (mode: PointEditMode): void => {
+      const err = commitPointEdit(mode, item.id)
+      setNote(err ?? `${mode === 'fitToFill' ? 'Fit to fill' : mode[0]!.toUpperCase() + mode.slice(1)} done (one undo step)`)
+    },
+    [item.id]
+  )
+
+  useEffect(
+    () =>
+      registerCommands({
+        'timeline.insert': { run: () => runEdit('insert') },
+        'timeline.overwrite': { run: () => runEdit('overwrite') },
+        'timeline.replace': { run: () => runEdit('replace') },
+        'timeline.fitToFill': { run: () => runEdit('fitToFill') }
+      }),
+    [runEdit]
+  )
+
   const onKey = (e: React.KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey) return
+    if (e.key === 'Escape') {
+      cancelPointEditPreview()
+      setNote('Edit preview cancelled')
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
+    const mapped = localCommandForKey(e.nativeEvent, platformOf(), { typing: false, unlocked: true, studio: 'video' }, [...POINT_CMDS], effectiveCommands())
+    if (mapped) {
+      e.preventDefault()
+      e.stopPropagation()
+      void runCommand(mapped)
+      return
+    }
     const k = e.key.toLowerCase()
     let handled = true
     if (k === ' ' || k === 'k') (playing ? pause() : (setRateIx(0), play(0)))
@@ -93,14 +141,15 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
     } else if (k === 'j') {
       pause()
       seek(time - RATES[Math.min(rateIx + 1, RATES.length - 1)])
-    } else if (k === ',' || k === '.') {
+    } else if (k === 'arrowleft' || k === 'arrowright') {
+      // Codex decision: frame step moves to arrows so "," / "." can be insert / overwrite (CE-3pt-ui).
       pause()
-      seek(frameStep(time, k === '.' ? 1 : -1, fps, duration ?? 0))
+      seek(frameStep(time, k === 'arrowright' ? 1 : -1, fps, duration ?? 0))
     } else if (k === 'i' && timed) {
-      store(e.altKey ? clearIn(marks) : setIn(marks, time, fps, duration), e.altKey ? 'Clear source In' : 'Mark source In', e.altKey ? 'In cleared' : `In ${sourceTimecode(time, fps)}`)
+      storeMarks(e.altKey ? clearIn(marks) : setIn(marks, time, fps, duration), e.altKey ? 'Clear source In' : 'Mark source In', e.altKey ? 'In cleared' : `In ${sourceTimecode(time, fps)}`)
     } else if (k === 'o' && timed) {
-      store(e.altKey ? clearOut(marks) : setOut(marks, time, fps, duration), e.altKey ? 'Clear source Out' : 'Mark source Out', e.altKey ? 'Out cleared' : `Out ${sourceTimecode(time, fps)}`)
-    } else if (k === 'x' && timed) store(clearMarks(), 'Clear source marks', 'In and Out cleared')
+      storeMarks(e.altKey ? clearOut(marks) : setOut(marks, time, fps, duration), e.altKey ? 'Clear source Out' : 'Mark source Out', e.altKey ? 'Out cleared' : `Out ${sourceTimecode(time, fps)}`)
+    } else if (k === 'x' && timed) storeMarks(clearMarks(), 'Clear source marks', 'In and Out cleared')
     else handled = false
     if (handled) {
       e.preventDefault()
@@ -120,11 +169,25 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
     }
   }
 
+  const dragMode = (mode: PointEditMode) => (e: React.DragEvent): void => {
+    armPointEditMode(mode)
+    startPointEditDrag(e.dataTransfer, item.id, mode)
+    setNote(`Drag to the timeline to ${mode === 'fitToFill' ? 'fit to fill' : mode} (Esc cancels)`)
+  }
+
   const where = timed
     ? `Source ${sourceTimecode(time, fps)} of ${duration ? sourceTimecode(duration, fps) : '–'}`
     : 'Source (picture)'
   const markText = `In ${marks?.in !== undefined ? sourceTimecode(marks.in, fps) : '–'} · Out ${marks?.out !== undefined ? sourceTimecode(marks.out, fps) : '–'}`
   const url = mediaUrl(item.path)
+  const shortcutOf = (id: string): string | undefined => commandById(id)?.shortcut
+
+  const editItems: ToolbarItem[] = [
+    { id: 'insert', testId: 'source-insert', label: 'Insert', shortcut: shortcutOf('timeline.insert'), commandId: 'timeline.insert', group: 'edit', hint: 'Or drag this button onto a timeline lane' },
+    { id: 'overwrite', testId: 'source-overwrite', label: 'Overwrite', shortcut: shortcutOf('timeline.overwrite'), commandId: 'timeline.overwrite', group: 'edit' },
+    { id: 'replace', testId: 'source-replace', label: 'Replace', shortcut: shortcutOf('timeline.replace'), commandId: 'timeline.replace', group: 'edit' },
+    { id: 'fit', testId: 'source-fit-to-fill', label: 'Fit to fill', shortcut: shortcutOf('timeline.fitToFill'), commandId: 'timeline.fitToFill', group: 'edit' }
+  ]
 
   return (
     <div
@@ -132,7 +195,7 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
       data-testid="source-monitor"
       tabIndex={0}
       role="group"
-      aria-label={`Source monitor: ${item.title ?? item.name}. Keys: Space or K play, L faster, J back, comma and full stop step a frame, I In, O Out, X clear marks.`}
+      aria-label={`Source monitor: ${item.title ?? item.name}. Keys: Space or K play, L faster, J back, Left and Right step a frame, I In, O Out, X clear marks, comma insert, full stop overwrite, F11 replace, Shift+F11 fit to fill.`}
       onKeyDown={onKey}
       onFocus={() => setKeysHere(true)}
       onBlur={(e) => {
@@ -150,15 +213,28 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
           ✕
         </Button>
       </div>
-      <div className="source-monitor-picture">
+      <div
+        className="source-monitor-picture"
+        draggable
+        data-testid="source-monitor-drag"
+        title="Drag onto a timeline lane for the armed edit (use the Insert / Overwrite buttons, or hold Shift while dragging for overwrite)"
+        onDragStart={(e) => {
+          const mode: PointEditMode = e.shiftKey ? 'overwrite' : 'insert'
+          dragMode(mode)(e)
+        }}
+        onDragEnd={() => {
+          endPointEditDrag()
+        }}
+      >
         {item.kind === 'image' ? (
-          <img src={url} alt={item.title ?? item.name} />
+          <img src={url} alt={item.title ?? item.name} draggable={false} />
         ) : (
           <video
             ref={video}
             src={url}
             muted={false}
             preload="metadata"
+            draggable={false}
             onLoadedMetadata={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : null)}
             onTimeUpdate={onTime}
             onSeeked={onTime}
@@ -187,6 +263,9 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
           </div>
         </>
       )}
+      <div className="source-monitor-edits" data-testid="source-monitor-edits">
+        <Toolbar label="Three and four point edits" items={editItems} />
+      </div>
       <div className="source-monitor-note" role="status" aria-live="polite">
         {note}
       </div>

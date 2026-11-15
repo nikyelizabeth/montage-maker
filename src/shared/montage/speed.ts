@@ -17,6 +17,8 @@ export interface Remap {
   freeze?: boolean
   /** The clip's own sound is left out. */
   muteAudio?: boolean
+  /** Disabled clips stay on the timeline but contribute neither picture nor sound. */
+  disabled?: boolean
 }
 
 export const clampSpeed = (v: number): number => (Number.isFinite(v) ? Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(v * 1000) / 1000)) : 1)
@@ -28,10 +30,13 @@ export const clipSpeed = (c: Remap): number => (c.freeze ? 1 : c.speed && c.spee
 export const isRemapped = (c: Remap): boolean => !!c.freeze || !!c.reverse || clipSpeed(c) !== 1
 
 /**
- * Whether the clip's own sound is heard. Reversed and frozen clips are silent (stated in the inspector):
+ * Whether the clip's own sound is heard. Reversed, frozen and disabled clips are silent (stated in the inspector):
  * a reversed or still soundtrack is not offered, the pitch-kept stretch only applies to forward playback.
  */
-export const clipAudible = (c: Remap): boolean => !c.reverse && !c.freeze && !c.muteAudio
+export const clipAudible = (c: Remap): boolean => !c.reverse && !c.freeze && !c.muteAudio && !c.disabled
+
+/** Whether the clip paints its source picture (disabled clips are black fillers; sourceId stays on the stored clip). */
+export const clipShowsPicture = (c: { disabled?: boolean }): boolean => !c.disabled
 
 /**
  * Seconds of source the clip uses (the clip plays `play` seconds of output): `play × speed`, cut at the end of a
