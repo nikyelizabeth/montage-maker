@@ -58,7 +58,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 30; // 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 31; // 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -310,15 +310,25 @@ bool parseInsertFields (juce::DynamicObject* obj, mmrt::InsertSpec& out, juce::S
 }
 
 // 3589a: a chain in a graph = up to kMaxInserts entries { kind, bypass, mix, params }, array index = position (kind 0 = empty).
-bool parseChain (const juce::var& v, std::vector<mmrt::InsertSpec>& out, juce::String& error)
+// Protocol 31: a compressor / gate position of a TRACK chain may carry `key` = graph index of an earlier track (sidechain key;
+// Controller::setGraph checks it is earlier). The master chain takes no key; setInsert never carries one.
+bool parseChain (const juce::var& v, std::vector<mmrt::InsertSpec>& out, juce::String& error, bool allowKey)
 {
     if (! v.isArray() || v.size() > mmdsp::kMaxInserts) { error = "bad or too many inserts"; return false; }
     for (int k = 0; k < v.size(); ++k)
     {
         auto* o = v[k].getDynamicObject();
-        if (o == nullptr || ! onlyFields (o, "kind,bypass,mix,params,ir")) { error = "bad insert"; return false; }
+        if (o == nullptr || ! onlyFields (o, "kind,bypass,mix,params,ir,key")) { error = "bad insert"; return false; }
         mmrt::InsertSpec s;
         if (! parseInsertFields (o, s, error)) return false;
+        const auto kv = o->getProperty ("key");
+        if (! kv.isVoid())
+        {
+            int64_t kk = 0;
+            const bool keyable = s.type == (uint8_t) mmdsp::FxType::Compressor || s.type == (uint8_t) mmdsp::FxType::Gate;
+            if (! allowKey || ! keyable || ! intIn (kv, 0, mmrt::kMaxTracks - 1, kk)) { error = "bad key input"; return false; }
+            s.key = (int) kk;
+        }
         out.push_back (s);
     }
     return true;
@@ -332,7 +342,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
     auto* g = v.getDynamicObject();
     if (g == nullptr || ! onlyFields (g, "master,panLaw,tracks,clicks,clickGain,masterInserts,tempo")) { error = "bad graph"; return false; }
     out.chains = true;
-    if (g->hasProperty ("masterInserts") && ! parseChain (g->getProperty ("masterInserts"), out.masterInserts, error)) return false;
+    if (g->hasProperty ("masterInserts") && ! parseChain (g->getProperty ("masterInserts"), out.masterInserts, error, false)) return false;
     if (g->hasProperty ("clickGain")) // MU-7b metronome: gain 0..1 and clicks as [[timelineSample, level 0|1|2], ...] sorted by sample
     {
         double cg = 0.0;
@@ -483,7 +493,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
             if (s->hasProperty ("amp")) { if (! numIn (s->getProperty ("amp"), 0.0, 1.0, d)) { error = "amplitude out of range"; return false; } cl.amp = (float) d; }
             ts.clips.push_back (cl);
         }
-        if (t->hasProperty ("inserts") && ! parseChain (t->getProperty ("inserts"), ts.inserts, error)) return false;
+        if (t->hasProperty ("inserts") && ! parseChain (t->getProperty ("inserts"), ts.inserts, error, true)) return false;
         out.tracks.push_back (std::move (ts));
     }
     return true;

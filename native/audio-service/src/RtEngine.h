@@ -308,6 +308,15 @@ struct Track
     // playhead - autoPre (the PDC arrival of the track's content), the fader at playhead - autoPost (arrival + own latency).
     int32_t autoPre = 0, autoPost = 0;
     std::shared_ptr<mmpdc::DelayRing> ringSrc, ringPre, ringPost;
+    // Sidechain key edges (protocol 31, control side Controller::setGraph). keyIn: the keys THIS track's chain reads; `from` is an
+    // earlier track (always on the routed path, so its postL/R and ringPost exist), `pos` the chain position, `delay` the PDC
+    // delay of the source's post-fader signal (samples, from mmpdc::plan), l/r the edge's key buffer (kMaxBlock frames each,
+    // owned by the Graph). Never in `inputs` (no bus sum, no hasInput); only the schedule level counts them.
+    // keyOut (serial path): the (keyed track, keyIn index) pairs this source fills after it rendered.
+    struct KeyEdge { int from = -1; int pos = 0; int32_t delay = 0; float* l = nullptr; float* r = nullptr; };
+    struct KeyOut { int to = -1; int edge = -1; };
+    std::vector<KeyEdge> keyIn;
+    std::vector<KeyOut> keyOut;
 };
 
 // Immutable once handed to the engine.
@@ -331,6 +340,8 @@ struct Graph
     int mcWidest = 0; // tracks in the widest level; < 2 = nothing to run in parallel
     int32_t pdcTotal = 0;     // DAW-E6: compensated plugin latency of the whole graph at the master (samples)
     bool pdcLimited = false;  // DAW-E6: some compensating delay was clamped to mmpdc::kMaxPdc
+    // Sidechain key buffers of every Track::keyIn edge (2 x kMaxBlock floats per edge), allocated by setGraph; null = no key.
+    std::unique_ptr<float[]> keyMem;
     int mcLevels() const { return mcLevelStart.empty() ? 0 : (int) mcLevelStart.size() - 1; }
 };
 
@@ -352,6 +363,9 @@ inline void buildSchedule (Graph& g)
     for (int i = 0; i < n; ++i)
     {
         for (auto& e : g.tracks[(size_t) i].inputs) level[(size_t) i] = std::max (level[(size_t) i], level[(size_t) e.from] + 1);
+        // A keyed track reads its source's finished post-fader block: one level later than the source.
+        for (auto& k : g.tracks[(size_t) i].keyIn)
+            if (k.from >= 0 && k.from < i) level[(size_t) i] = std::max (level[(size_t) i], level[(size_t) k.from] + 1);
         maxLevel = std::max (maxLevel, level[(size_t) i]);
     }
     g.mcOrder.clear();
@@ -1425,7 +1439,8 @@ private:
     // no allocation, no locks. The block is cut on the kInsertAutoGrid content-sample grid and each piece plays the lanes' values
     // at the start of its grid cell (content sample = pos0 - lag + offset), so the result does not depend on the callback size
     // (live == offline). Values change at most every 64 frames; the chain's own dry/wet slew smooths dry/wet steps.
-    void runChainAutomated (int node, float* l, float* r, int n, const ParamCtx& pc, const mmdsp::TempoView* tv)
+    // keys: null or kMaxInserts entries for the whole block; each grid cell gets them offset to its first frame.
+    void runChainAutomated (int node, float* l, float* r, int n, const ParamCtx& pc, const mmdsp::TempoView* tv, const mmdsp::KeyIn* keys = nullptr)
     {
         Automation& au = *pc.au;
         const auto& mixRow = au.imix[(size_t) node];
@@ -1455,12 +1470,18 @@ private:
             }
             mmdsp::TempoView t2;
             if (tv != nullptr) { t2 = *tv; t2.pos0 = tv->pos0 + off; }
-            chains[(size_t) node].process (l + off, r + off, len, rate, nullptr, tv != nullptr ? &t2 : nullptr, &ca);
+            mmdsp::KeyIn kc[mmdsp::kMaxInserts] {};
+            if (keys != nullptr)
+                for (int k = 0; k < mmdsp::kMaxInserts; ++k)
+                    if (keys[k].l != nullptr) kc[k] = mmdsp::KeyIn { keys[k].l + off, keys[k].r != nullptr ? keys[k].r + off : nullptr };
+            chains[(size_t) node].process (l + off, r + off, len, rate, keys != nullptr ? kc : nullptr, tv != nullptr ? &t2 : nullptr, &ca);
             off += len;
         }
     }
     // Runs a node's chain with the fault guard. Returns false when the node is (now) muted and the buffers hold silence.
-    bool guardedChain (int node, float* l, float* r, int n, bool master, const float* const* mixc = nullptr, const ParamCtx* pc = nullptr)
+    // keys: the node's sidechain keys for this block (kMaxInserts entries) or null; the same array reaches both call sites.
+    bool guardedChain (int node, float* l, float* r, int n, bool master, const float* const* mixc = nullptr, const ParamCtx* pc = nullptr,
+                       const mmdsp::KeyIn* keys = nullptr)
     {
         if (faulted[(size_t) node].load (std::memory_order_relaxed))
         {
@@ -1470,8 +1491,8 @@ private:
         mmdsp::TempoView tv;
         const bool hasTempo = pc != nullptr && pc->tempo != nullptr && ! pc->tempo->empty();
         if (hasTempo) tv = { pc->tempo->data(), (int) pc->tempo->size(), pc->pos0 - pc->lag };
-        if (pc != nullptr && pc->au != nullptr && pc->au->insAny[(size_t) node] != 0) runChainAutomated (node, l, r, n, *pc, hasTempo ? &tv : nullptr);
-        else chains[(size_t) node].process (l, r, n, rate, nullptr, hasTempo ? &tv : nullptr);
+        if (pc != nullptr && pc->au != nullptr && pc->au->insAny[(size_t) node] != 0) runChainAutomated (node, l, r, n, *pc, hasTempo ? &tv : nullptr, keys);
+        else chains[(size_t) node].process (l, r, n, rate, keys, hasTempo ? &tv : nullptr);
         runPlugins (node, l, r, n, mixc, pc);
         if (! badSamples (l, r, n)) return true;
         faulted[(size_t) node].store (true, std::memory_order_release);
@@ -1886,6 +1907,9 @@ private:
             const bool in = g->tracks[ti].hasInput;
             PerfScope perf (*this, g->tracks[ti].slot, 0, n); // DAW-E6c
             renderTrack (g, ti, st, tg, n, pos0, useInserts, sc, o, in ? busL (ti) : nullptr, in ? busR (ti) : nullptr);
+            // The scratch NodeOut is reused by the next track: copy this source's keys out now.
+            if (useInserts)
+                for (auto& ko : g->tracks[ti].keyOut) fillKey (g->tracks[(size_t) ko.to].keyIn[(size_t) ko.edge], g->tracks[ti], o, n);
             pushTrack (g, ti, tg, o, L, R, n, useInserts, sc);
             if (tap) tapTrack (g->tracks[ti].slot, o, n); // the serial scratch NodeOut is reused: tap before the next track
         }
@@ -1904,6 +1928,17 @@ private:
         if (mode == 2) { for (int i = 0; i < n; ++i) { L[i] += o.preL[i]; R[i] += o.preR[i]; } return; }
         if (o.kind == 0) { for (int i = 0; i < n; ++i) { L[i] += o.postL[i]; R[i] += o.postR[i]; } return; }
         addMasterTerms (o, L, R, n);
+    }
+
+    // One sidechain key edge for this block: the source's post-fader output, delayed by the edge's PDC delay through the
+    // source's post ring (written by renderTrack this block; DelayRing::read is const, so several keyed nodes may read it at
+    // once), or copied as is. Audio thread or the worker rendering the keyed node; no allocation, no wait.
+    static void fillKey (const Track::KeyEdge& e, const Track& src, const NodeOut& so, int n) noexcept
+    {
+        if (e.l == nullptr || e.r == nullptr) return;
+        if (e.delay > 0 && src.ringPost) { src.ringPost->read (e.l, e.r, n, e.delay); return; }
+        std::memcpy (e.l, so.postL, sizeof (float) * (size_t) n);
+        std::memcpy (e.r, so.postR, sizeof (float) * (size_t) n);
     }
 
     // Serial push of one rendered track: pre sends, post sends, then the main output (a later track's bus or the master), the same
@@ -2077,6 +2112,9 @@ private:
             bl = dl;
             br = dr;
         }
+        // Keys: every source is in an earlier level (finished; its NodeOut and ring are kept for the whole block).
+        if (r.useInserts)
+            for (const auto& e : tr.keyIn) fillKey (e, r.g->tracks[(size_t) e.from], mcNodes[(size_t) e.from], n);
         renderTrack (r.g, (size_t) ti, *r.st, *r.tg, n, r.pos0, r.useInserts, mcScratch[(size_t) p], mcNodes[(size_t) ti], bl, br);
     }
 
@@ -2147,6 +2185,14 @@ private:
             const float* mixc[kAutoPositions] {};
             const bool hasMix = sc.mix != nullptr && fillMix (au, tr.slot, pos0, tr.autoPre, n, sc.mix, mixc);
             const ParamCtx prmCtx { au, pos0, tr.autoPre, sc.prm, &g->tempo }; // DAW-E7c2: parameter lanes, same content alignment as dry/wet
+            // Sidechain keys of this track's chain, already filled for this block (serial: by the source's fillKeys; parallel: by
+            // mcNode). Stack only; null positions key from their own input.
+            mmdsp::KeyIn keyArr[mmdsp::kMaxInserts] {};
+            const bool hasKeys = useInserts && ! tr.keyIn.empty();
+            if (hasKeys)
+                for (auto& e : tr.keyIn)
+                    if (e.pos >= 0 && e.pos < mmdsp::kMaxInserts) keyArr[e.pos] = mmdsp::KeyIn { e.l, e.r };
+            const mmdsp::KeyIn* keys = hasKeys ? keyArr : nullptr;
             // MX-1b2 input trim: the track's own sources (instrument, MIDI, audio clips) are scaled before pan and the insert chain.
             // A trim of exactly 1 (0 dB, the default) skips this block, so untrimmed graphs stay bit-exact. No allocation, no waiting.
             if (s.trim != 1.0f || tg.trim[tr.slot] != 1.0f)
@@ -2175,7 +2221,8 @@ private:
                 const float pol = tr.invert ? -1.0f : 1.0f;
                 // DAW-E6: own sources delayed by the bus input's arrival time. The sources are panned first (per-sample balance
                 // kept in mono/sl, which are free once read), delayed through the ring, then the bus input is added.
-                mmpdc::DelayRing* srcRing = useInserts && tr.srcDelay > 0 && bl != nullptr ? tr.ringSrc.get() : nullptr;
+                // A keyed track delayed by a late key has a source delay without a bus input (bl null): same ring, no bus term.
+                mmpdc::DelayRing* srcRing = useInserts && tr.srcDelay > 0 && (bl != nullptr || ! tr.keyIn.empty()) ? tr.ringSrc.get() : nullptr;
                 for (int i = 0; i < n; ++i)
                 {
                     if (const float tP = panT (i); s.pan != tP)
@@ -2203,13 +2250,16 @@ private:
                 {
                     srcRing->write (tl, tr2, n);
                     srcRing->read (tl, tr2, n, tr.srcDelay);
-                    for (int i = 0; i < n; ++i)
-                    {
-                        tl[i] = (float) (((double) tl[i] + bl[i] * mono[i]) * pol);
-                        tr2[i] = (float) (((double) tr2[i] + br[i] * sl[i]) * pol);
-                    }
+                    if (bl != nullptr)
+                        for (int i = 0; i < n; ++i)
+                        {
+                            tl[i] = (float) (((double) tl[i] + bl[i] * mono[i]) * pol);
+                            tr2[i] = (float) (((double) tr2[i] + br[i] * sl[i]) * pol);
+                        }
+                    else
+                        for (int i = 0; i < n; ++i) { tl[i] = (float) ((double) tl[i] * pol); tr2[i] = (float) ((double) tr2[i] * pol); }
                 }
-                if (useInserts && nodeActive (tr.slot)) guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr, &prmCtx);
+                if (useInserts && nodeActive (tr.slot)) guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr, &prmCtx, keys);
                 // tl/tr2 now hold the pre-fader signal (pre sends read it); the fader writes the post-fader copy.
                 for (int i = 0; i < n; ++i)
                 {
@@ -2263,7 +2313,7 @@ private:
                         tr2[i] += sr[i] * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
                     }
                 }
-                guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr, &prmCtx);
+                guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr, &prmCtx, keys);
                 for (int i = 0; i < n; ++i)
                 {
                     if (const float tG = gainT (i); s.gain != tG)
@@ -2559,6 +2609,9 @@ struct InsertSpec
     // 4 = true stereo, clip = L->L, L->R and irClip2 = R->L, R->R. irCh 0 = no user IR (the built-in IR plays).
     uint32_t irClip = 0, irClip2 = 0;
     uint8_t irCh = 0;
+    // Protocol 31 sidechain key (compressor / gate of a track chain only): graph index of an EARLIER track whose post-fader
+    // output feeds this position's detector; -1 = none (own input). Checked by Controller::setGraph.
+    int key = -1;
 };
 
 struct TrackSpec
@@ -2728,6 +2781,14 @@ public:
                 if (! (sd.level >= 0.0f && sd.level <= kMaxGain)) return "send level out of range";
                 r.sends.push_back (SendTap { to, sd.level, sd.post });
             }
+            // Protocol 31 sidechain keys: compressor / gate only, from an EARLIER track (a key is a routing edge: same order rule).
+            if (spec.chains)
+                for (auto& s : t.inserts)
+                    if (s.key >= 0)
+                    {
+                        if (s.type != (uint8_t) mmdsp::FxType::Compressor && s.type != (uint8_t) mmdsp::FxType::Gate) return "bad key input";
+                        if (s.key >= (int) i) return "routing cycle or tracks not in mix order";
+                    }
         }
         for (auto& r : routing)
         {
@@ -2736,6 +2797,12 @@ public:
         }
         for (auto& r : routing)
             r.routed = r.outTo != -1 || r.invert || r.hasInput || r.folderGain != 1.0f || ! r.sends.empty();
+        // A key source leaves the plain path: only the routed path writes the post-fader block (NodeOut::postL/R) and its ring.
+        std::vector<bool> keyed (spec.tracks.size(), false);
+        if (spec.chains)
+            for (size_t i = 0; i < spec.tracks.size(); ++i)
+                for (auto& s : spec.tracks[i].inserts)
+                    if (s.key >= 0) { routing[(size_t) s.key].routed = true; keyed[i] = true; }
 
         // Slot assignment: a track keeps its slot (and its smoothing state) across swaps.
         std::vector<std::pair<std::string, int>> next;
@@ -2786,8 +2853,23 @@ public:
             pin[i].latency = latencies[i];
             pin[i].outTo = routing[i].outTo;
             for (auto& sd : routing[i].sends) pin[i].sends.push_back ({ sd.to, sd.post });
+            if (keyed[i])
+            {
+                const auto& ins = spec.tracks[i].inserts;
+                int32_t pre = 0; // built-in look-ahead of the positions before the keyed one (bypassed ones keep theirs)
+                for (size_t k = 0; k < ins.size(); ++k)
+                {
+                    if (ins[k].key >= 0) pin[i].keys.push_back ({ ins[k].key, pre });
+                    pre = mmpdc::clampLatency ((int64_t) pre + mmdsp::latencyFor ((mmdsp::FxType) ins[k].type, ins[k].p.data(), engine.sampleRate()));
+                }
+            }
         }
         const mmpdc::Plan pdc = mmpdc::plan (pin);
+        // The source's post-fader ring must also serve its key edges (else the key would be silently undelayed).
+        std::vector<int32_t> keyPostMax (spec.tracks.size(), 0);
+        for (size_t i = 0; i < spec.tracks.size(); ++i)
+            for (size_t k = 0; k < pin[i].keys.size(); ++k)
+                keyPostMax[(size_t) pin[i].keys[k].from] = std::max (keyPostMax[(size_t) pin[i].keys[k].from], pdc.tracks[i].keyDelay[k]);
         std::vector<RingSet> rings (spec.tracks.size());
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
@@ -2795,14 +2877,15 @@ public:
             const auto& tp = pdc.tracks[i];
             r.srcDelay = tp.srcDelay;
             r.outDelay = tp.outDelay;
-            int32_t preMax = 0, postMax = r.outTo == -2 ? 0 : tp.outDelay;
+            int32_t preMax = 0, postMax = std::max (r.outTo == -2 ? 0 : tp.outDelay, keyPostMax[i]);
             for (size_t k = 0; k < r.sends.size(); ++k)
             {
                 r.sends[k].delay = tp.sendDelay[k];
                 (r.sends[k].post ? postMax : preMax) = std::max (r.sends[k].post ? postMax : preMax, tp.sendDelay[k]);
             }
             const bool ownSources = ! spec.tracks[i].clips.empty() || spec.tracks[i].instrument != nullptr;
-            const int32_t srcMax = r.hasInput && ownSources ? tp.srcDelay : 0;
+            // A keyed track can be delayed by a late key without having a bus input: its own sources then go through the ring too.
+            const int32_t srcMax = (r.hasInput || keyed[i]) && ownSources ? tp.srcDelay : 0;
             if (srcMax > 0 || preMax > 0 || postMax > 0) r.routed = true; // PDC runs on the routed path only
             rings[i] = ringsFor (spec.tracks[i].id, srcMax, preMax, postMax);
         }
@@ -2833,6 +2916,13 @@ public:
             t.ringSrc = rings[i].src;
             t.ringPre = rings[i].pre;
             t.ringPost = rings[i].post;
+            if (keyed[i])
+            {
+                size_t j = 0;
+                const auto& ins = spec.tracks[i].inserts;
+                for (size_t k = 0; k < ins.size(); ++k)
+                    if (ins[k].key >= 0) t.keyIn.push_back ({ ins[k].key, (int) k, pdc.tracks[i].keyDelay[j++], nullptr, nullptr });
+            }
             t.clips = spec.tracks[i].clips;
             // A handle that is not loaded (media missing, or not streamed yet) leaves buf null: the clip is silent, not an error.
             if (store != nullptr)
@@ -2843,6 +2933,23 @@ public:
             if (fresh[i]) writeParams (next[i].second, spec.tracks[i], true); // not audible until the swap
             // 3589a: a fresh slot no running graph uses gets its chain now (clean state); every other chain after the swap.
             if (spec.chains && fresh[i] && ! live[(size_t) next[i].second]) applyChain (next[i].second, spec.tracks[i].inserts, true);
+        }
+        // Sidechain key buffers: one stereo pair of kMaxBlock frames per edge, owned by this graph (none when nothing is keyed).
+        size_t keyCount = 0;
+        for (auto& t : g->tracks) keyCount += t.keyIn.size();
+        if (keyCount > 0)
+        {
+            g->keyMem.reset (new float[keyCount * 2 * (size_t) kMaxBlock]());
+            float* p = g->keyMem.get();
+            for (size_t i = 0; i < g->tracks.size(); ++i)
+                for (size_t j = 0; j < g->tracks[i].keyIn.size(); ++j)
+                {
+                    auto& e = g->tracks[i].keyIn[j];
+                    e.l = p;
+                    e.r = p + kMaxBlock;
+                    p += 2 * (size_t) kMaxBlock;
+                    g->tracks[(size_t) e.from].keyOut.push_back ({ (int) i, (int) j });
+                }
         }
         buildSchedule (*g); // DAW-MC2: pull lists + levels, built here so the audio thread never allocates or sorts
         Graph* raw = g.get();

@@ -145,7 +145,7 @@ test('controller: silence returns the "none" level verdict and no IR; refused wi
 
 test('protocol: measureSweep is protocol 29 and its fields are bounded', async () => {
   const { requiredVersion, validateRequest, sweepRequestMs, PROTOCOL_VERSION } = await import('../src/shared/audioProtocol')
-  assert.equal(PROTOCOL_VERSION, 30)
+  assert.equal(PROTOCOL_VERSION, 31)
   assert.equal(requiredVersion('measureSweep'), 29)
   assert.equal(validateRequest({ type: 'measureSweep', id: 1 }).ok, true)
   assert.equal(validateRequest({ type: 'measureSweep', id: 1, startHz: 20, endHz: 20000, seconds: 6, level: 0.5, tailSeconds: 3, inputChannel: 2 }).ok, true)

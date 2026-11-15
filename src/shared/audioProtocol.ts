@@ -61,7 +61,7 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 30
+export const PROTOCOL_VERSION = 31
 /**
  * Version31 adds the optional `key` field on a compressor / gate position of a graph chain (sidechain key input: graph index
  * of an earlier track). Field-level: only a graph with a key needs 31 (an older service would key from the insert's own input).

@@ -38,7 +38,7 @@ test('default stereo mode is not stored: new inserts and older files keep their 
 })
 
 test('protocol: only an insert with mid/side set needs protocol 30 (an older service would play it as stereo)', () => {
-  assert.equal(PROTOCOL_VERSION, STRIP_STEREO_MODE_PROTOCOL)
+  assert.ok(PROTOCOL_VERSION >= STRIP_STEREO_MODE_PROTOCOL)
   const comp = newInsert('c', 'compressor')
   assert.ok(requiredVersion('setInsert', insertRequest('t', 0, comp)) < STRIP_STEREO_MODE_PROTOCOL)
   for (const t of TYPES) {

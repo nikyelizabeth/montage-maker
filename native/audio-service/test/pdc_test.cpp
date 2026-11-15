@@ -96,6 +96,20 @@ static void testPlanner()
         CHECK (p.tracks[2].arrival == 200 && p.tracks[2].outDelay == 0, "return arrives at 200");
         CHECK (p.tracks[0].outDelay == 0 && p.tracks[1].outDelay == 200 && p.total == 200, "dry paths aligned with the return");
     }
+    { // sidechain key edges: the key lines up with the keyed position's input, never a negative delay
+        std::vector<TrackIn> in (3);
+        in[0].latency = 0;                                      // voice, no latency
+        in[1].latency = 64; in[1].keys.push_back ({ 0, 64 });   // keyed position after 64 samples of look-ahead
+        const Plan a = plan (in);
+        CHECK (a.tracks[1].keyDelay.size() == 1 && a.tracks[1].keyDelay[0] == 64 && a.tracks[1].arrival == 0, "key delayed by the look-ahead before the keyed position");
+        in[0].latency = 200;                                    // the source is now later than the keyed input
+        const Plan b = plan (in);
+        CHECK (b.tracks[1].arrival == 136 && b.tracks[1].keyDelay[0] == 0 && b.tracks[1].srcDelay == 136, "a late key delays the keyed track (as a late bus input does)");
+        CHECK (b.tracks[1].out == 200 && b.total == 200, "keyed track out = source out; graph total unchanged by the key");
+        in[1].keys = { { 2, 0 } };                              // a later track is ignored (the caller refuses it)
+        const Plan c = plan (in);
+        CHECK (c.tracks[1].keyDelay[0] == 0 && c.tracks[1].arrival == 0, "a key from a later track is ignored");
+    }
     { // a bus with its own sources: sources delayed to the bus input's arrival
         std::vector<TrackIn> in (2);
         in[0].latency = 300; in[0].outTo = 1;

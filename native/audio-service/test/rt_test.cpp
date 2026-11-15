@@ -1324,6 +1324,125 @@ static void testGraphChainsNull()
     }
 }
 
+// R12b-strip-sidechain-routing: a voice track keys the compressor of a music track. Voice hard left, music hard right, so the
+// right channel is the music alone. `limOnVoice`: a limiter on the voice (source latency); `limBeforeComp`: a limiter before
+// the keyed compressor (the key must line up with the compressor's delayed input). `keyed` false = no key edge.
+static GraphSpec sidechainGraph (bool keyed, bool limOnVoice = false, bool limBeforeComp = false)
+{
+    using mmdsp::FxType;
+    GraphSpec g;
+    g.chains = true;
+    auto voice = track ("voice", 1.0f, -1.0f, { sine (24000, 48000, 300.0f, 0.5f) });
+    if (limOnVoice) voice.inserts = { chainFx (FxType::Limiter) };
+    auto pad = track ("pad", 0.0f, -1.0f, { sine (0, 96000, 150.0f, 0.1f) }); // same level as the voice: parallel work; left only
+    auto music = track ("music", 1.0f, 1.0f, { sine (0, 96000, 1000.0f, 0.02f) }); // -34 dBFS: below the threshold on its own
+    auto comp = chainFx (FxType::Compressor);
+    comp.p[0] = -30.0f; comp.p[1] = 8.0f; comp.p[6] = 1.0f; // threshold, ratio, key source external
+    if (keyed) comp.key = 0;
+    music.inserts = limBeforeComp ? std::vector<InsertSpec> { chainFx (FxType::Limiter), comp } : std::vector<InsertSpec> { comp };
+    g.tracks = { voice, pad, music };
+    return g;
+}
+static double rmsR (const Out& o, int from, int to)
+{
+    double s = 0.0;
+    for (int i = from; i < to; ++i) s += (double) o.r[(size_t) i] * o.r[(size_t) i];
+    return std::sqrt (s / std::max (1, to - from));
+}
+static Out keyRender (const GraphSpec& g, int frames, int block, int workers, bool* noAlloc = nullptr)
+{
+    Engine e; e.setSampleRate (48000.0);
+    if (workers > 0) e.setWorkerHost (std::make_unique<GraphWorkers> (e, workers, false));
+    Controller ctl (e);
+    CHECK (ctl.setGraph (g).empty(), "keyed graph accepted");
+    ctl.play (0);
+    gAllocs.store (0);
+    gWorkerGuard.store (true);
+    Out o = renderAll (e, frames, block);
+    gWorkerGuard.store (false);
+    if (noAlloc != nullptr) *noAlloc = gAllocs.load() == 0;
+    return o;
+}
+
+static void testSidechainKey()
+{
+    std::printf ("sidechain key: voice ducks the music compressor, serial == multicore, 64 == 4096 blocks, PDC aligned, offline == real-time\n");
+    const int frames = 72000;
+    const GraphSpec g = sidechainGraph (true);
+    bool noAlloc = false;
+    const Out ref = keyRender (g, frames, 64, 0, &noAlloc);
+    CHECK (noAlloc, "no allocation while rendering a keyed graph");
+    const double before = rmsR (ref, 6000, 18000), after = rmsR (ref, 36000, 48000);
+    const double duck = 20.0 * std::log10 (before / std::max (after, 1e-12));
+    std::printf ("    music %.2f dB before the voice, %.2f dB under it: ducked %.2f dB\n", 20.0 * std::log10 (before), 20.0 * std::log10 (after), duck);
+    CHECK (duck > 12.0 && duck < 30.0, "the voice ducks the music by the expected amount (threshold -30, ratio 8, key -6 dBFS peak)");
+    const Out unkeyed = keyRender (sidechainGraph (false), frames, 64, 0);
+    const double flat = 20.0 * std::log10 (rmsR (unkeyed, 6000, 18000) / std::max (rmsR (unkeyed, 36000, 48000), 1e-12));
+    CHECK (std::fabs (flat) < 0.5, "without a key edge (source deleted) the compressor keys from its own quiet input: no ducking");
+    CHECK (same (keyRender (g, frames, 4096, 0), ref), "4096-frame blocks give the same output as 64 (the key acts on the same block)");
+    for (int w : { 1, 3 })
+    {
+        bool na = false;
+        CHECK (same (keyRender (g, frames, 64, w, &na), ref), "multicore output identical to serial");
+        CHECK (na, "no allocation on the audio thread or a worker with keys");
+        CHECK (same (keyRender (g, frames, 4096, w), ref), "multicore 4096-frame blocks identical to serial");
+    }
+
+    // PDC: latency on the source delays the keyed track; latency before the keyed position delays the key. In both cases the
+    // music channel is the plain keyed result shifted by the look-ahead, sample for sample.
+    const int lat = mmdsp::limiterLook (48000.0);
+    for (int mode = 0; mode < 2; ++mode)
+    {
+        const GraphSpec gl = sidechainGraph (true, mode == 0, mode == 1);
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        CHECK (ctl.setGraph (gl).empty(), "latency keyed graph accepted");
+        CHECK (ctl.pdcTotal() == lat, "PDC total = the limiter look-ahead");
+        for (int w : { 0, 3 })
+        {
+            const Out o = keyRender (gl, frames, 64, w);
+            double maxd = 0.0;
+            for (int i = 0; i + lat < frames; ++i) maxd = std::max (maxd, (double) std::fabs (o.r[(size_t) (i + lat)] - ref.r[(size_t) i]));
+            double off1 = 0.0;
+            for (int i = 0; i + lat + 1 < frames; ++i) off1 = std::max (off1, (double) std::fabs (o.r[(size_t) (i + lat + 1)] - ref.r[(size_t) i]));
+            std::printf ("    %s, %d workers: music vs plain keyed shifted by %d: max |diff| %.3g (one sample off: %.3g)\n",
+                         mode == 0 ? "limiter on the source" : "limiter before the keyed compressor", w, lat, maxd, off1);
+            CHECK (maxd <= 1e-6 && off1 > 1e-4, "key aligned within 0 samples under PDC");
+        }
+    }
+
+    // Offline export of the keyed graph equals the real-time render.
+    int64_t pre = -1;
+    const auto off = offlineFloats (g, frames, &pre);
+    double maxd = off.size() == (size_t) frames * 2 ? 0.0 : 1.0;
+    for (int i = 0; maxd == 0.0 && i < frames; ++i)
+        maxd = std::max ({ maxd, (double) std::fabs (ref.l[(size_t) i] - off[(size_t) i * 2]), (double) std::fabs (ref.r[(size_t) i] - off[(size_t) i * 2 + 1]) });
+    CHECK (pre == 0 && maxd == 0.0, "mix export of a keyed project nulls against the real-time render");
+
+    // Graph swap while keyed (same edge, the pad fader moves). A cut swap isolates the key: the compressor keeps its state and
+    // its key (no reset), so the music channel goes on sample for sample as without the swap. (A live swap crossfades from the
+    // dry outgoing graph, the same for every chain; that is not a key property.)
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        CHECK (ctl.setGraph (g).empty(), "keyed graph");
+        ctl.play (0);
+        GraphSpec g2 = g;
+        g2.tracks[1].gain = 0.5f;
+        const Out o = renderAll (e, frames, 64, [&] (int f) { if (f == 40000) CHECK (ctl.setGraph (g2, 40000, true).empty(), "swap while keyed"); });
+        double maxd = 0.0;
+        for (int i = 0; i < frames; ++i) maxd = std::max (maxd, (double) std::fabs (o.r[(size_t) i] - ref.r[(size_t) i]));
+        std::printf ("    swap with the same key edge: music vs no swap max |diff| %.3g\n", maxd);
+        CHECK (maxd == 0.0, "a graph swap with the same key edge keeps the compressor state and key (no reset)");
+    }
+    // Validation: a key from the same or a later track, or on another kind, is refused.
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        GraphSpec bad = g; bad.tracks[2].inserts[0].key = 2;
+        CHECK (ctl.setGraph (bad) == "routing cycle or tracks not in mix order", "self key refused");
+        bad.tracks[2].inserts[0].key = 0; bad.tracks[2].inserts[0].type = (uint8_t) mmdsp::FxType::Eq;
+        CHECK (ctl.setGraph (bad) == "bad key input", "key on an EQ refused");
+    }
+}
+
 // FEATURE-convolution-reverb: a convolution reverb on a track (its 128-frame latency compensated by PDC) and a longer IR on the
 // master. The offline render equals the real-time engine sample for sample at 64/128/512-frame callbacks and any worker count.
 static void testConvReverbNull()
@@ -3053,6 +3172,7 @@ int main (int argc, char** argv)
     testRouting();
     testRoutingOfflineParity();
     testGraphChainsNull();
+    testSidechainKey();
     testConvReverbNull();
     testConvUserIrNull();
     testGraphChainsAlignment();
