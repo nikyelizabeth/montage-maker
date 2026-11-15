@@ -508,7 +508,7 @@ const api = {
     switchFromLock:(): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('profiles:switchFromLock'),
     setAccountSettings: (patch: Partial<AccountSettings>, auth: Secret): Promise<ProfileOp<{ settings: AccountSettings }>> => invokeSecret('profiles:setAccountSettings', [patch, auth], [1]),
     selfSignup: (name: string): Promise<ProfileOp<{ id: string }>> => ipcRenderer.invoke('profiles:selfSignup', name),
-    create: (input: { displayName: string; username?: string; parent?: string }, auth: Secret): Promise<ProfileOp<{ id: string; location: string }>> =>
+    create: (input: { displayName: string; username?: string; parent?: string; avatar?: string }, auth: Secret): Promise<ProfileOp<{ id: string; location: string }>> =>
       invokeSecret('profiles:create', [input, auth], [1]),
     rename: (id: string, name: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:rename', id, name),
     setAvatar: (id: string, avatarBase64: string | null): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setAvatar', id, avatarBase64),
