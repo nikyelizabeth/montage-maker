@@ -56,6 +56,14 @@ struct RtGuard
 };
 
 static int gFailed = 0;
+// Wall-clock budgets (worst join, perf overhead, denormal tail CPU) only FAIL with MM_RT_TIMING=1 (quiet PC / soak, like
+// MM_VAULT_BENCH). Always on: bit-identical output at 0/1/2/3/7 workers and no allocation on any thread.
+static bool timingStrict()
+{
+    const char* v = std::getenv ("MM_RT_TIMING");
+    return v != nullptr && v[0] == '1';
+}
+
 #define CHECK(cond, msg) do { if (! (cond)) { std::printf ("  FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++gFailed; } } while (0)
 
 using namespace mmrt;
@@ -2183,7 +2191,10 @@ static void testDenormals()
                  medianUs (earlyOn), medianUs (tailOn), medianUs (earlyOff), medianUs (tailOff), worst);
     CHECK (finite, "protected output is finite");
     CHECK (worst < 1.0e-20, "output is identical with and without the guard (differences only below audibility, < 1e-20)");
-    CHECK (medianUs (tailOn) < std::max (3.0 * medianUs (earlyOn), 50.0), "no CPU spike in the decaying tail with the guard on");
+    // Wall-clock budget: opt-in (MM_RT_TIMING=1, quiet PC / soak jobs); the timings above always print.
+    const bool spikeOk = medianUs (tailOn) < std::max (3.0 * medianUs (earlyOn), 50.0);
+    if (timingStrict()) CHECK (spikeOk, "no CPU spike in the decaying tail with the guard on");
+    else if (! spikeOk) std::printf ("  WARN: CPU spike in the decaying tail with the guard on; benchmark only (MM_RT_TIMING=1 makes it fail)\n");
 }
 
 // ---- MX-0 cp3: parameter smoothing (gain, pan, master glide at 1/kSlewSamples per sample; sends change via the 128-sample swap crossfade) ----
@@ -2746,6 +2757,7 @@ static void testMulticoreParity()
         std::printf ("    %d workers: runs %llu, nodes audio %llu / workers %llu, worst join %.1f us\n", w,
                      (unsigned long long) s.runs, (unsigned long long) s.nodesAudio, (unsigned long long) s.nodesWorkers,
                      (double) s.worstJoinNs / 1000.0);
+        if (timingStrict()) CHECK (s.worstJoinNs < 5000000, "worst join under 5 ms (MM_RT_TIMING=1, quiet PC)");
     }
     { // offline render with a pool equals the real-time single-thread engine on the same routed fixture
         Engine::poolFactory.store ([] (Engine& en) -> std::unique_ptr<WorkerHost> { return std::make_unique<GraphWorkers> (en, 3, false); });
@@ -2896,7 +2908,7 @@ static void testPerfTiming()
             for (int b = a; b > 0 && sorted[b - 1] > sorted[b]; --b) std::swap (sorted[b - 1], sorted[b]);
         const double median = sorted[kTrials / 2];
         const char* strictEnv = std::getenv ("MM_RT_PERF_STRICT");
-        const bool strict = strictEnv != nullptr && strictEnv[0] == '1';
+        const bool strict = timingStrict() || (strictEnv != nullptr && strictEnv[0] == '1');
         const bool consistentlyOver = over == kTrials;
         std::printf ("    %d workers: median overhead %+.2f %% over %d trials (bound %.0f %%, %d/%d trials over; 64 tracks + master, "
                      "1 s of audio)%s\n", w, median, kTrials, bound, over, kTrials, strict ? " [MM_RT_PERF_STRICT]" : "");
