@@ -549,7 +549,12 @@ export function modTargetOptions(s: MusicSection): ModTargetOption[] {
 
 /** A short name for an assignment's parameter (its option label, or a "removed" text when the parameter is gone). */
 export function modTargetLabel(s: MusicSection, a: ModAssignment): string {
-  return modTargetOptions(s).find((o) => o.key === modTargetKey(a))?.label ?? `Removed parameter (${a.prop})`
+  return modTargetOptions(s).find((o) => o.key === modTargetKey(a))?.label ?? REMOVED_TARGET[a.prop]
+}
+/** Plain-language names for a target that no longer exists (users never see the internal prop ids). */
+const REMOVED_TARGET: Record<ModAssignment['prop'], string> = {
+  volume: 'Removed track volume', pan: 'Removed track pan', insertParam: 'Removed effect parameter', insertMix: 'Removed effect dry/wet',
+  pluginParam: 'Removed plugin parameter', pluginMix: 'Removed plugin dry/wet'
 }
 
 // ---- commands (each one undo step) ---------------------------------------------------------------------------------

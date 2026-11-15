@@ -109,8 +109,22 @@ try {
   check('four cards (LFO, Envelope, Steps, MIDI)', out.cards?.length === 4, out.cards)
   out.geometry = await app.ev(`const d = document.querySelector('${DLG}').closest('[role="dialog"]') ?? document.querySelector('${DLG}'); const r = d.getBoundingClientRect(); const l = document.querySelector('${DLG} .mod-list');
     const bars = [...document.querySelectorAll('${DLG} input[type="range"]')].map((x) => { const lab = x.closest('.ui-slider')?.querySelector('label, .ui-slider-label, span')?.textContent?.trim() ?? x.getAttribute('aria-label'); return lab + ':' + Math.round(x.getBoundingClientRect().width) });
-    return { dialog: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], win: [innerWidth, innerHeight], inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, list: { client: l.clientHeight, scroll: l.scrollHeight }, bars, backdrop: !!document.querySelector('.ui-dialog-backdrop, .modal-backdrop, [class*="backdrop"]') }`)
+    // per slider: does the value readout overlap a neighbouring slider's label or leave its card? (step/envelope collisions)
+    const boxes = (sel) => [...document.querySelectorAll('${DLG} ' + sel)].map((e) => e.getBoundingClientRect());
+    const hit = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5;
+    const labels = boxes('.ui-slider > .ui-label'); const reads = boxes('.ui-slider-readout');
+    const collide = reads.filter((rd) => labels.some((lb) => hit(rd, lb))).length;
+    const clipped = [...document.querySelectorAll('${DLG} .ui-slider-readout')].filter((e) => { const c = e.closest('.mod-card').getBoundingClientRect(); const b = e.getBoundingClientRect(); return b.right > c.right + 0.5 || e.scrollWidth > e.clientWidth + 1 }).length;
+    const wrapped = [...document.querySelectorAll('${DLG} .ui-slider > .ui-label')].filter((e) => e.getClientRects().length > 1 || e.getBoundingClientRect().height > 24).length;
+    const removes = [...document.querySelectorAll('${DLG} [data-testid="mod-remove"], ${DLG} [data-testid="mod-target-remove"]')].map((b) => b.dataset.testid + '=' + b.textContent.trim() + '|' + (b.getAttribute('aria-label') ?? ''));
+    return { dialog: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], win: [innerWidth, innerHeight], inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, list: { client: l.clientHeight, scroll: l.scrollHeight, clientW: l.clientWidth, scrollW: l.scrollWidth }, bars, collide, clipped, wrapped, removes, backdrop: !!document.querySelector('.ui-dialog-backdrop, .modal-backdrop, [class*="backdrop"]') }`)
   check('dialog inside the window, list scrolls', out.geometry?.inside && out.geometry.list.scroll > out.geometry.list.client, out.geometry)
+  check('no horizontal overflow in the list (scrollWidth <= clientWidth)', out.geometry?.list.scrollW <= out.geometry?.list.clientW, out.geometry?.list)
+  const barW = (name) => (out.geometry?.bars ?? []).filter((b) => b.startsWith(name + ':')).map((b) => Number(b.split(':')[1]))
+  check('Depth and Controller bars >= 140 px', barW('Depth').length > 0 && barW('Depth').every((w) => w >= 140) && barW('Controller').length === 1 && barW('Controller')[0] >= 140, { depth: barW('Depth'), controller: barW('Controller') })
+  check('slider values never touch a label, never clipped; labels on one line', out.geometry?.collide === 0 && out.geometry?.clipped === 0 && out.geometry?.wrapped === 0, { collide: out.geometry?.collide, clipped: out.geometry?.clipped, wrapped: out.geometry?.wrapped })
+  check('header "Remove modulator" differs from the target-row action', out.geometry?.removes.some((s) => s.startsWith('mod-remove=Remove modulator')) && out.geometry.removes.filter((s) => s.startsWith('mod-target-remove=')).every((s) => /\|Stop modulating /.test(s)), out.geometry?.removes)
+  check('removed target named in plain words', out.cards?.some((c) => c.targets.some((t) => /^Removed (effect|plugin) /.test(t))) && !out.cards?.some((c) => c.targets.some((t) => /insertParam|insertMix|pluginParam|pluginMix/.test(t))), out.cards?.map((c) => c.targets))
   out.notes = await app.ev(`const m = document.querySelector('[data-testid="mod-trigger"]'); const s = document.querySelector('[data-testid="mod-signal"]'); return { trigger: m ? m.options[m.selectedIndex]?.text : null, signal: s ? s.options[s.selectedIndex]?.text : null, gone: [...document.querySelectorAll('${DLG} .mod-why')].map((x) => x.textContent) }`)
   check('envelope trigger "Notes on Keys", MIDI signal CC', out.notes?.trigger === 'Notes on Keys' && /CC/.test(out.notes?.signal ?? ''), out.notes)
 

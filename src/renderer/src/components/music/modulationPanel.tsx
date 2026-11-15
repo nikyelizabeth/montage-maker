@@ -104,7 +104,7 @@ function MidiSettings(p: { m: Modulator; section: MusicSection; set: (patch: Mod
       <Select label="Source track" testId="mod-source" value={src.track} options={tracks} onChange={(v) => set({ source: { ...src, track: v } })} />
       <Select label="Signal" testId="mod-signal" value={src.signal ?? 'velocity'} options={SIGNALS}
         onChange={(v) => { const { number: _n, ...rest } = src; set({ source: { ...rest, signal: v, ...(v === 'cc' ? { number: 1 } : {}) } }) }} />
-      {src.signal === 'cc' ? <Slider label="Controller" value={src.number ?? 1} min={0} max={127} onChange={(v) => set({ source: { ...src, number: v } }, 'cc')} /> : null}
+      {src.signal === 'cc' ? <Slider className="mod-wide" label="Controller" value={src.number ?? 1} min={0} max={127} onChange={(v) => set({ source: { ...src, number: v } }, 'cc')} /> : null}
     </div>
   )
 }
@@ -113,12 +113,13 @@ function TargetRow(p: { section: MusicSection; m: Modulator; a: ModAssignment; w
   const { section, m, a } = p
   const key = modTargetKey(a)
   const assign = (patch: Partial<ModAssignment>, coalesce?: string): void => p.run(assignModulatorCommand(section, m.id, { ...a, ...patch }), coalesce && `mod:${m.id}:${key}:${coalesce}`)
+  const name = modTargetLabel(section, a)
   return (
     <li className="mod-target" data-testid="mod-target">
-      <span className="mod-target-name" title={modTargetLabel(section, a)}>{modTargetLabel(section, a)}</span>
+      <span className="mod-target-name">{name}</span>
       <Slider label="Depth" value={Math.round(a.depth * 100)} min={-100} max={100} format={pct} onChange={(v) => assign({ depth: v / 100 }, 'depth')} />
       <Select label="Response" testId="mod-curve" value={a.curve ?? 'linear'} options={CURVES} onChange={(v) => assign({ curve: v })} />
-      <Button data-testid="mod-target-remove" title="Stop modulating this parameter" onClick={() => p.run(unassignModulatorCommand(section, m.id, key))}>Remove</Button>
+      <Button kind="ghost" data-testid="mod-target-remove" aria-label={`Stop modulating ${name}`} title={`Stop modulating ${name}`} onClick={() => p.run(unassignModulatorCommand(section, m.id, key))}>Remove</Button>
       {p.why ? <p className="mod-why small" role="status">{p.why}</p> : null}
     </li>
   )
@@ -137,7 +138,7 @@ function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnT
         <Badge>{KIND_NAME[m.kind]}</Badge>
         <Switch label="On" testId="mod-enabled" checked={m.enabled !== false} onChange={(v) => set({ enabled: v }, undefined)} />
         <Switch label="Bipolar" testId="mod-bipolar" title="On: moves the parameter both ways around where it sits. Off: only upwards (or downwards with a negative depth)." checked={m.bipolar} onChange={(v) => set({ bipolar: v })} />
-        <Button data-testid="mod-remove" title="Remove this modulator (the parameters go back to their automation)" onClick={() => run(removeModulatorCommand(section, m.id))}>Remove</Button>
+        <Button data-testid="mod-remove" title="Remove this modulator (the parameters go back to their automation)" onClick={() => run(removeModulatorCommand(section, m.id))}>Remove modulator</Button>
       </header>
       {notPlaying && m.enabled !== false ? <Notice tone="neutral">{notPlaying}</Notice> : null}
       {m.kind === 'lfo' ? <LfoSettings m={m} set={set} /> : null}

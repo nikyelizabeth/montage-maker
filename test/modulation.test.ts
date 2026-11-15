@@ -294,7 +294,13 @@ test('target picker: volume/pan per track, master volume, built-in parameters + 
   assert.equal(new Set(modTargetOptions(s).map((o) => o.key)).size, labels.length, 'keys are unique')
   for (const o of modTargetOptions(s)) assert.equal(modulationListProblem([lfo('x', { targets: [{ ...o.target, depth: 0.1 }] })]), null, o.label)
   assert.equal(modTargetLabel(s, vol('sy', 0)), 'Synth · Volume')
-  assert.match(modTargetLabel(s, vol('gone', 0)), /Removed parameter/)
+  assert.equal(modTargetLabel(s, vol('gone', 0)), 'Removed track volume')
+  // a missing effect slot: plain words, never the internal prop id
+  const gone = { track: 'sy', prop: 'insertParam' as const, param: { slot: 'nope', key: 'freq' }, depth: 0.2 }
+  assert.equal(modTargetLabel(s, gone), 'Removed effect parameter')
+  assert.equal(modTargetLabel(s, { track: 'sy', prop: 'insertMix', param: { slot: 'nope' }, depth: 0.2 }), 'Removed effect dry/wet')
+  assert.equal(modTargetLabel(s, { track: 'sy', prop: 'pluginParam', param: { slot: 'nope', id: 3 }, depth: 0.2 }), 'Removed plugin parameter')
+  assert.equal(modTargetLabel(s, { track: 'sy', prop: 'pluginMix', param: { slot: 'nope' }, depth: 0.2 }), 'Removed plugin dry/wet')
 })
 
 test('commands: one undo step each, named; save/load keeps the modulators', () => {

@@ -1,17 +1,28 @@
 /* Modulation dialog (EP-2): token spacing only; cards use the panel surface like the memory locations list. */
+/* keep the requested 620 px (Dialog's width is a max-width; the shrink-to-fit content would make it narrower) inside the window */
+.ui-dialog.mod-dialog { width: min(620px, calc(100vw - var(--space-8) * 2)); }
 .mod { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .mod-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
 .mod-empty { margin: 0; }
-.mod-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: min(60vh, 520px); overflow-y: auto; min-width: 0; }
+/* vertical scroll only: every child below shrinks to the list width (min-width: 0), so nothing should overflow sideways */
+.mod-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: min(60vh, 520px); overflow-y: auto; overflow-x: hidden; min-width: 0; }
+.mod-list:empty { display: none; }
 .mod-card { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2) var(--space-3); border: var(--border-thin) solid var(--border); border-radius: var(--radius-md); background: var(--panel-2); min-width: 0; }
 .mod-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .mod-name { margin: 0; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-2); }
-/* sliders keep their label beside the bar: line them up with the bottom of the labelled selects in the same row */
-.mod-grid > .ui-slider, .mod-target > .ui-slider { align-self: end; min-height: 34px; }
-.mod-steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: var(--space-1) var(--space-2); }
-.mod-targets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
-.mod-target { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(120px, 1fr) minmax(110px, 0.8fr) auto; align-items: end; gap: var(--space-2); }
-.mod-target-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
+.mod-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr)); gap: var(--space-2) var(--space-5); align-items: end; min-width: 0; }
+.mod-grid > *, .mod-steps > *, .mod-target > * { min-width: 0; }
+.mod-wide { grid-column: span 2; }
+/* One label convention in the dialog: the label sits above like the shared Select, the value sits right beside its own bar.
+   The shared slider puts the label beside the bar, which collides in narrow grid cells. */
+.mod .ui-slider { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'label label' 'bar value'; grid-template-rows: auto minmax(var(--hit-target-min), auto); align-items: center; gap: var(--space-1) var(--space-2); }
+.mod .ui-slider > .ui-label { grid-area: label; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mod .ui-slider > .ui-range { grid-area: bar; width: 100%; min-width: 0; margin: 0; }
+.mod .ui-slider > .ui-slider-readout { grid-area: value; min-width: 5ch; text-align: start; white-space: nowrap; }
+.mod-steps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(112px, 100%), 1fr)); gap: var(--space-2) var(--space-5); min-width: 0; }
+.mod-targets { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+/* parameter name on its own line, then Depth | Response | Remove on one row aligned to the control bottoms */
+.mod-target { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(120px, 160px) auto; align-items: end; gap: var(--space-1) var(--space-2); }
+.mod-target-name { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
 .mod-target > .mod-why { grid-column: 1 / -1; }
 .mod-why { margin: 0; }

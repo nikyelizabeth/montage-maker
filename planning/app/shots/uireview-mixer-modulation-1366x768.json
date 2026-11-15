@@ -31,7 +31,7 @@
       ],
       "targets": [
         "Backing guitars · Volume",
-        "Removed parameter (insertParam)"
+        "Removed effect parameter"
       ]
     },
     {
@@ -64,38 +64,55 @@
     ],
     "inside": true,
     "list": {
-      "client": 446,
-      "scroll": 1186
+      "client": 461,
+      "scroll": 1429,
+      "clientW": 571,
+      "scrollW": 571
     },
     "bars": [
-      "Phase:61",
-      "Depth:32",
-      "Depth:32",
-      "Attack:60",
-      "Decay:60",
-      "Sustain:54",
-      "Release:51",
-      "Depth:32",
-      "Depth:32",
-      "Step 1:32",
-      "Step 2:32",
-      "Step 3:32",
-      "Step 4:32",
-      "Step 5:32",
-      "Step 6:32",
-      "Step 7:32",
-      "Step 8:32",
-      "Step 9:32",
-      "Step 10:32",
-      "Step 11:32",
-      "Step 12:32",
-      "Step 13:32",
-      "Step 14:32",
-      "Step 15:32",
-      "Step 16:32",
-      "Depth:32",
-      "Controller:39",
-      "Depth:32"
+      "Phase:139",
+      "Depth:275",
+      "Depth:275",
+      "Attack:139",
+      "Decay:132",
+      "Sustain:139",
+      "Release:132",
+      "Depth:275",
+      "Depth:275",
+      "Step 1:91",
+      "Step 2:91",
+      "Step 3:91",
+      "Step 4:91",
+      "Step 5:91",
+      "Step 6:91",
+      "Step 7:91",
+      "Step 8:91",
+      "Step 9:91",
+      "Step 10:91",
+      "Step 11:91",
+      "Step 12:91",
+      "Step 13:91",
+      "Step 14:91",
+      "Step 15:91",
+      "Step 16:91",
+      "Depth:275",
+      "Controller:328",
+      "Depth:275"
+    ],
+    "collide": 0,
+    "clipped": 0,
+    "wrapped": 0,
+    "removes": [
+      "mod-remove=Remove modulator|",
+      "mod-target-remove=Remove|Stop modulating Lead vocal · Volume",
+      "mod-target-remove=Remove|Stop modulating Backing guitars · Pan",
+      "mod-remove=Remove modulator|",
+      "mod-target-remove=Remove|Stop modulating Backing guitars · Volume",
+      "mod-target-remove=Remove|Stop modulating Removed effect parameter",
+      "mod-remove=Remove modulator|",
+      "mod-target-remove=Remove|Stop modulating Master · Volume",
+      "mod-remove=Remove modulator|",
+      "mod-target-remove=Remove|Stop modulating Lead vocal · Pan"
     ],
     "backdrop": false
   },
@@ -111,21 +128,21 @@
     "button:button|mod-add|Add modulator|in|ring",
     "button:button|mod-enabled|On|in|ring",
     "button:button|mod-bipolar|Bipolar|in|ring",
-    "button:button|mod-remove|Remove|in|ring",
+    "button:button|mod-remove|Remove modulator|in|ring",
     "select:select-one|mod-shape|Shape|in|ring",
     "select:select-one|mod-sync|Rate|in|ring",
     "select:select-one|mod-cycle|Cycle|in|ring",
     "input:range||Phase|in|ring",
     "input:range||Depth|in|ring",
     "select:select-one|mod-curve|Response|in|ring",
-    "button:button|mod-target-remove|Remove|in|ring",
+    "button:button|mod-target-remove|Stop modulating Lead vocal · Volume|in|ring",
     "input:range||Depth|in|ring",
     "select:select-one|mod-curve|Response|in|ring",
-    "button:button|mod-target-remove|Remove|in|ring",
+    "button:button|mod-target-remove|Stop modulating Backing guitars · Pan|in|ring",
     "select:select-one|mod-assign|Modulate|in|ring",
     "button:button|mod-enabled|On|in|ring",
     "button:button|mod-bipolar|Bipolar|in|ring",
-    "button:button|mod-remove|Remove|in|ring"
+    "button:button|mod-remove|Remove modulator|in|ring"
   ],
   "tabsVisibleRing": 18,
   "depthKeys": {
@@ -167,7 +184,7 @@
           ],
           "targets": [
             "Backing guitars · Volume",
-            "Removed parameter (insertParam)"
+            "Removed effect parameter"
           ]
         },
         {
@@ -204,41 +221,130 @@
         ],
         "inside": true,
         "list": {
-          "client": 446,
-          "scroll": 1186
+          "client": 461,
+          "scroll": 1429,
+          "clientW": 571,
+          "scrollW": 571
         },
         "bars": [
-          "Phase:61",
-          "Depth:32",
-          "Depth:32",
-          "Attack:60",
-          "Decay:60",
-          "Sustain:54",
-          "Release:51",
-          "Depth:32",
-          "Depth:32",
-          "Step 1:32",
-          "Step 2:32",
-          "Step 3:32",
-          "Step 4:32",
-          "Step 5:32",
-          "Step 6:32",
-          "Step 7:32",
-          "Step 8:32",
-          "Step 9:32",
-          "Step 10:32",
-          "Step 11:32",
-          "Step 12:32",
-          "Step 13:32",
-          "Step 14:32",
-          "Step 15:32",
-          "Step 16:32",
-          "Depth:32",
-          "Controller:39",
-          "Depth:32"
+          "Phase:139",
+          "Depth:275",
+          "Depth:275",
+          "Attack:139",
+          "Decay:132",
+          "Sustain:139",
+          "Release:132",
+          "Depth:275",
+          "Depth:275",
+          "Step 1:91",
+          "Step 2:91",
+          "Step 3:91",
+          "Step 4:91",
+          "Step 5:91",
+          "Step 6:91",
+          "Step 7:91",
+          "Step 8:91",
+          "Step 9:91",
+          "Step 10:91",
+          "Step 11:91",
+          "Step 12:91",
+          "Step 13:91",
+          "Step 14:91",
+          "Step 15:91",
+          "Step 16:91",
+          "Depth:275",
+          "Controller:328",
+          "Depth:275"
+        ],
+        "collide": 0,
+        "clipped": 0,
+        "wrapped": 0,
+        "removes": [
+          "mod-remove=Remove modulator|",
+          "mod-target-remove=Remove|Stop modulating Lead vocal · Volume",
+          "mod-target-remove=Remove|Stop modulating Backing guitars · Pan",
+          "mod-remove=Remove modulator|",
+          "mod-target-remove=Remove|Stop modulating Backing guitars · Volume",
+          "mod-target-remove=Remove|Stop modulating Removed effect parameter",
+          "mod-remove=Remove modulator|",
+          "mod-target-remove=Remove|Stop modulating Master · Volume",
+          "mod-remove=Remove modulator|",
+          "mod-target-remove=Remove|Stop modulating Lead vocal · Pan"
         ],
         "backdrop": false
       }
+    },
+    {
+      "name": "no horizontal overflow in the list (scrollWidth <= clientWidth)",
+      "pass": true,
+      "detail": {
+        "client": 461,
+        "scroll": 1429,
+        "clientW": 571,
+        "scrollW": 571
+      }
+    },
+    {
+      "name": "Depth and Controller bars >= 140 px",
+      "pass": true,
+      "detail": {
+        "depth": [
+          275,
+          275,
+          275,
+          275,
+          275,
+          275
+        ],
+        "controller": [
+          328
+        ]
+      }
+    },
+    {
+      "name": "slider values never touch a label, never clipped; labels on one line",
+      "pass": true,
+      "detail": {
+        "collide": 0,
+        "clipped": 0,
+        "wrapped": 0
+      }
+    },
+    {
+      "name": "header \"Remove modulator\" differs from the target-row action",
+      "pass": true,
+      "detail": [
+        "mod-remove=Remove modulator|",
+        "mod-target-remove=Remove|Stop modulating Lead vocal · Volume",
+        "mod-target-remove=Remove|Stop modulating Backing guitars · Pan",
+        "mod-remove=Remove modulator|",
+        "mod-target-remove=Remove|Stop modulating Backing guitars · Volume",
+        "mod-target-remove=Remove|Stop modulating Removed effect parameter",
+        "mod-remove=Remove modulator|",
+        "mod-target-remove=Remove|Stop modulating Master · Volume",
+        "mod-remove=Remove modulator|",
+        "mod-target-remove=Remove|Stop modulating Lead vocal · Pan"
+      ]
+    },
+    {
+      "name": "removed target named in plain words",
+      "pass": true,
+      "detail": [
+        [
+          "Lead vocal · Volume",
+          "Backing guitars · Pan"
+        ],
+        [
+          "Backing guitars · Volume",
+          "Removed effect parameter"
+        ],
+        [
+          "Master · Volume"
+        ],
+        [
+          "Lead vocal · Pan"
+        ]
+      ]
     },
     {
       "name": "envelope trigger \"Notes on Keys\", MIDI signal CC",
@@ -258,21 +364,21 @@
         "button:button|mod-add|Add modulator|in|ring",
         "button:button|mod-enabled|On|in|ring",
         "button:button|mod-bipolar|Bipolar|in|ring",
-        "button:button|mod-remove|Remove|in|ring",
+        "button:button|mod-remove|Remove modulator|in|ring",
         "select:select-one|mod-shape|Shape|in|ring",
         "select:select-one|mod-sync|Rate|in|ring",
         "select:select-one|mod-cycle|Cycle|in|ring",
         "input:range||Phase|in|ring",
         "input:range||Depth|in|ring",
         "select:select-one|mod-curve|Response|in|ring",
-        "button:button|mod-target-remove|Remove|in|ring",
+        "button:button|mod-target-remove|Stop modulating Lead vocal · Volume|in|ring",
         "input:range||Depth|in|ring",
         "select:select-one|mod-curve|Response|in|ring",
-        "button:button|mod-target-remove|Remove|in|ring",
+        "button:button|mod-target-remove|Stop modulating Backing guitars · Pan|in|ring",
         "select:select-one|mod-assign|Modulate|in|ring",
         "button:button|mod-enabled|On|in|ring",
         "button:button|mod-bipolar|Bipolar|in|ring",
-        "button:button|mod-remove|Remove|in|ring"
+        "button:button|mod-remove|Remove modulator|in|ring"
       ]
     },
     {

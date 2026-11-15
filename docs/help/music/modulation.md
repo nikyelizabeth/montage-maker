@@ -26,7 +26,8 @@ Click **Modulation…** under the mixer, or press **Ctrl K** and run **Modulatio
 | **On** | Turns the modulator off and on. When it is off, the parameters follow their automation again, exactly as before. |
 | **Bipolar** | On: the modulator moves the parameter both up and down from where it is. Off: it only moves the parameter upwards (or downwards when the depth is negative). |
 | **Response** | **Linear**, **Exponential** (gentle at first, then strong) or **Logarithmic** (strong at first, then gentle). |
-| **Remove** | Removes a parameter from the modulator, or removes the whole modulator. |
+| **Remove** (beside a parameter) | Stops the modulator moving that parameter. |
+| **Remove modulator** | Removes the whole modulator. Its parameters follow their automation again. |
 
 Each change is one Undo step. A slider drag is also one step.
 
