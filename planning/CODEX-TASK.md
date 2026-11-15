@@ -1,29 +1,32 @@
-﻿# Task
+﻿## STATE (updated 2026-11-15T12:00Z by claude-opus)
+Last commit: 5242253b3 FIX develop red: Mixer raw buttons -> ui Button (Claude)
+Done: cp1 (difference table + verdict FAIL), cp2 (fix 3712c1a + review 3712c1b queued)
+Next action: none; task done, fix runs as 3712c1a
+Failing: none
+Files in progress (uncommitted): none
+
+# Task
 Status: done
 Model: opus
-Id: UIREVIEW-REACH-11-hd-3-offline-help-viewer
-Release: reachable sweep (next dev build)
+Agents: claude-opus
+Id: UIREVIEW-R12b-G4-VCA-macros
+Release: 1.6.12
 Lane: A
 Size: small
-Depends: REACH-11-hd-3-offline-help-viewer
-Owns: planning/reports/UIREVIEW-REACH-11-hd-3-offline-help-viewer.md, planning/reports/fidelity (review images only), planning/queue-b (one fix task file only if FAIL)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Depends: R12b-G4-VCA-macros
+Owns: planning/reports/UIREVIEW-R12b-G4-VCA-macros.md, planning/app/checks/uireview-mixer-vca.mjs, planning/app/shots/uireview-mixer-vca-*
+Must-not-touch: stable checkout/data; runner/release scripts; src/** (review only: queue ONE fix task for high/medium findings)
+Patent: none known
+Tests: harness review check only (desktop mode)
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Help panel Guides â†’ Offline reference + opened Markdown page (HD-3).
-Targets: planning/designs/concept/NotifyHelpV1.png (Help panel intent) if present; else judge against docs/help/settings/in-app-help.md + ADDENDUM-UX-DESIGN-PHILOSOPHY (no SPEC panel chrome).
-Evidence: planning/app/shots/reach-11-offline-help-{mirage,light,hc}-1366x768.png, reach-11-offline-help-ctrlk-mirage-1366x768.png, docs/help/settings/images/offline-help-viewer-mirage.png; builder report planning/reports/REACH-11-hd-3-offline-help-viewer.md.
-
-UX check: duplicate controls; offline pages discoverable via Help menu/F1/?/Ctrl K; protected/offline honesty (no network claim); keyboard/focus; 1366 usability.
+Independent UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the mixer VCA and macro strips, Spill banner, VCA settings menu and Fold to faders (commits 4705dc97a + cp3b of R12b-G4-VCA-macros). Read planning/designs/concept/MixerV2.png and the shots planning/app/shots/mixer-vca-*. Check usability, keyboard (Tab to VCA fader / M / S / Spill / â‹¯, arrows, Esc ends Spill), all 7 themes, 1366x768 + 1440x900, and the open VCA menu panel (the builder's shots did not capture it).
 
 ## Checkpoints
-1. Read EVERY target board PNG (if present) and EVERY app shot yourself (Read the images).
-2. Write planning/reports/UIREVIEW-REACH-11-hd-3-offline-help-viewer.md: verdict PASS or FAIL, difference table (element | board | app | difference | severity). List MISSING with reason separately.
-3. If any high or medium difference: write ONE fix task `planning/queue-b/3614b111a-FIX-REACH-11-hd-3-offline-help-viewer-review.md` (Status: queued, Model: sonnet, Agents: claude,cursor, Lane: B, Depends: UIREVIEW-REACH-11-hd-3-offline-help-viewer) and note a follow-up review `3614b111b-UIREVIEW-...` must follow it. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+1. Difference table + verdict in the report. Done when every visible element is listed with severity.
+2. If high/medium: queue ONE fix task 3712c1a (+ review cap rule). Done when the file exists or the verdict is PASS.
 
-
-## Moved from lane B (2026-11-15T09:38:57)
-Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
-
+## Manager decisions (builder)
+- "Flip" is built as "Fold to faders" (neutral name); Spill = view filter only.
+- VCA strips also show in the docked mixer; dashed edge marks a control strip.
+- Known low items already queued in 3712ca: dB readout wraps in the narrow strip, HC â‹¯ button border.

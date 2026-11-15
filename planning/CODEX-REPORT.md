@@ -1,14 +1,18 @@
-# CODEX-REPORT: R12b-G4-VCA-macros
+# CODEX-REPORT: UIREVIEW-R12b-G4-VCA-macros
 
 Agent: claude-opus
-Result: done
+Result: done (verdict FAIL)
 
-Journey status: Music Studio mixing. A user can put strips under a VCA, ride their level together (relative, no summing), mute or solo them, nest VCAs, Spill, Fold to faders, add a fade macro, and export. The exported mix matches what was set: the harness null-check gave Left -13.90 dB, equal to the VCA level, and Right 0.00 dB. Existing journeys are unchanged: full npm test 5374 tests, 5366 pass, 0 fail, 8 skipped.
+Journey status: Music Studio mixing with VCAs works end to end (builder harness), but two usability defects need fixing before the VCA journey can count as done. The VCA settings panel is unreadable, and at 1366x768 the VCA strip controls are cut off.
 
-Commits: 4cc4304ea (cp1 model + automation), 08519b080 (cp2 macros), 4705dc97a (cp3a UI + commands), cp3b (help, harness, docked layout, shared Button).
+Full report: planning/reports/UIREVIEW-R12b-G4-VCA-macros.md
 
-Full report: planning/reports/R12b-G4-VCA-macros.md (tests, shots, board self-check table, deviations from the task's Owns, decisions).
+Findings:
+- high: VCA ⋯ panel has no background or border and draws over the strips in every theme. Cause: `.mx-vca-tools` doesn't get the `.mx-tools` popover surface rules (styles.css:883-884, :931).
+- high: in the docked mixer at 1366x768 the VCA dB, M/S, Spill and ⋯ (and the track strip bottoms) are cut off.
+- medium: Fold to faders overlaps the attribute checkboxes; the light 1366 panel shot caught only the tooltip; the keyboard walk wasn't verified.
+- low (accepted or queued): VCA as a strip instead of the board's bottom VCA row (recorded Flexible deviation); dB wrap and HC ⋯ border (already in 3712ca).
 
-Follow-ups queued:
-- planning/queue/3712c1-UIREVIEW-R12b-G4-VCA-macros.md
-- planning/queue/3712ca-R12b-G4-VCA-macros-finish.md: VCA lane UI, macro range editor, two low polish items.
+Follow-ups: planning/queue/3712c1a-FIX-R12b-G4-VCA-macros-review.md, then the last review planning/queue/3712c1b-UIREVIEW-R12b-G4-VCA-macros-fix.md (review cap).
+
+Checks: none run. This was a review of the committed shots; no code changed.
