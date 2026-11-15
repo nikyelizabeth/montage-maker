@@ -16,8 +16,9 @@
 .strip-thumb-ref { fill: none; stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .strip-thumb-line { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
 .ins-item.bypassed .strip-thumb-line { stroke: var(--muted); }
-/* bottom-right: the dynamics curves end top-right and the EQ line runs through the middle */
+/* bottom-right unless the curve ends there (shared/music/stripThumb.ts tagCorner, e.g. an EQ low-pass) */
 .strip-thumb-part { position: absolute; bottom: 1px; right: 1px; padding: 0 2px; border-radius: var(--radius-sm); font-size: var(--font-xs); line-height: 1; font-weight: 600; color: var(--text); background: var(--panel); }
+.strip-thumb[data-tag-corner="top-right"] .strip-thumb-part { bottom: auto; top: 1px; }
 
 /* Mixer strip chips and send bars as buttons (MX-5): the button fills its row, so the strip keeps its size and rows. */
 .mx-chip-hit { display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; line-height: inherit; text-align: left; text-decoration: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
@@ -79,6 +80,11 @@
 .fx-eq-node, .fx-eq-pass { cursor: grab; outline: none; }
 .fx-eq-node.off, .fx-eq-pass.off { opacity: 0.45; }
 .fx-param[data-wide] { grid-column: span 2; }
+/* segmented choices stay on one line ("Mid only" must not break next to a one-line Detector); a group of three or more
+   takes a third column so it keeps a full grid gap before its neighbour. The EQ grid's four columns are wide enough at 2. */
+.fx-param .ui-tabs-segmented .ui-tab { white-space: nowrap; }
+.fx-param[data-wide]:has(.ui-tab:nth-child(3)) { grid-column: span 3; }
+.fx-editor[data-insert-type="parametricEq"] .fx-param[data-wide] { grid-column: span 2; }
 .fx-param .ui-segmented-field { display: flex; flex-direction: column; gap: var(--space-1); }
 .fx-dyn { display: flex; align-items: flex-end; gap: var(--space-3); }
 .fx-dyn-curve { width: 160px; height: 160px; flex: none; background: var(--panel-2); border-radius: var(--radius-sm); }

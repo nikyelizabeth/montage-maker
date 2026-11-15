@@ -9,7 +9,7 @@ export function StripThumb({ ins, rate }: { ins: MusicInsert; rate: number }): R
   const t = stripThumb(ins, rate)
   if (!t) return null
   return (
-    <span className={`strip-thumb strip-thumb-${t.kind}`} data-testid="strip-thumb" data-part={t.part ?? undefined} title={t.label}>
+    <span className={`strip-thumb strip-thumb-${t.kind}`} data-testid="strip-thumb" data-part={t.part ?? undefined} data-tag-corner={t.part ? t.tagCorner : undefined} title={t.label}>
       <svg viewBox={`0 0 ${THUMB_W} ${THUMB_H}`} width={THUMB_W} height={THUMB_H} role="img" aria-label={t.label}>
         <path className="strip-thumb-ref" d={t.ref} />
         <path className="strip-thumb-line" d={t.d} />

@@ -8,15 +8,15 @@ The parametric EQ, compressor and gate on a mixer strip can work on the whole st
 
 - **EQ rows** (parametric EQ): the EQ's response from 20 Hz (left) to 20 kHz (right), the middle line is 0 dB, top and bottom are +18 / -18 dB. It is the same curve the open editor draws.
 - **Dynamics rows** (compressor, gate, limiter): the transfer curve, input level across, output level up, -60 to 0 dB. A straight diagonal means "no change"; the bend is the threshold.
-- A bypassed effect draws its line in grey.
-- An **M** or **S** tag means the effect works on the mid or the side only (below).
+- A bypassed effect draws its line in grey (the active ones keep the accent colour).
+- An **M** or **S** tag means the effect works on the mid or the side only (below). It sits in the bottom-right corner, or top-right when the curve ends at the bottom right (for example an EQ that cuts the highs), so it never hides the end of the curve.
 - The drawings come from the settings, not from the sound playing: they show the shape, not a live meter.
 
 ## Stereo mode: stereo, mid only, side only
 
-![The compressor editor in the Light theme with Stereo mode set to Side only, next to Detector and Dry/wet](images/strip-stereo-mode.png)
+![The compressor editor in the Light theme with Stereo mode set to Side only, beside Detector](images/strip-stereo-mode.png)
 
-**Stereo mode** is a segmented control in the parametric EQ, compressor and gate editors:
+**Stereo mode** is a segmented control in the parametric EQ, compressor and gate editors. From the keyboard, Tab moves to it and Left / Right picks a mode:
 
 - **Stereo** (the default): both channels are processed together, as before.
 - **Mid only**: only the part both channels share (mid = (left + right) / 2) is processed; the side passes unchanged.

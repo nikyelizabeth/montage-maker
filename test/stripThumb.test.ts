@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { INSERT_PARAMS, newInsert, type MusicInsert } from '../src/shared/audioInserts'
-import { THUMB_EQ_DB, THUMB_H, THUMB_W, stereoPart, stripThumb } from '../src/shared/music/stripThumb'
+import { THUMB_EQ_DB, THUMB_H, THUMB_TAG_H, THUMB_W, stereoPart, stripThumb, tagCorner } from '../src/shared/music/stripThumb'
 
 const pts = (d: string): [number, number][] => [...d.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])])
 const withParam = (ins: MusicInsert, key: string, v: number): MusicInsert => {
@@ -47,4 +47,17 @@ test('mid/side tag only when the stereo mode is not stereo', () => {
     assert.match(s.label, /side only$/)
   }
   assert.equal(stereoPart(newInsert('l', 'limiter')), null, 'the limiter has no stereo mode')
+})
+
+test('the mid/side tag moves top-right only when the curve ends in the bottom-right corner', () => {
+  assert.equal(tagCorner([[0, 20], [THUMB_W, 0]]), 'bottom-right', 'curve ending top-right')
+  assert.equal(tagCorner([[0, 10], [THUMB_W, 10]]), 'bottom-right', 'flat line through the middle: tie keeps bottom-right')
+  assert.equal(tagCorner([[0, 10], [THUMB_W - 4, 18], [THUMB_W, THUMB_H]]), 'top-right', 'low-pass end')
+  for (const t of ['compressor', 'gate'] as const) assert.equal(stripThumb(withParam(newInsert('x', t), 'stereoMode', 2))!.tagCorner, 'bottom-right', t)
+  assert.equal(stripThumb(withParam(newInsert('e', 'parametricEq'), 'stereoMode', 2))!.tagCorner, 'bottom-right', 'flat EQ')
+  // a strong high-frequency cut (high shelf at -24 dB from 4 kHz) pulls the end of the EQ curve into the bottom-right corner
+  const cut = withParam(withParam(withParam(newInsert('e', 'parametricEq'), 'stereoMode', 2), 'b6gain', -24), 'b6freq', 4000)
+  const p = pts(stripThumb(cut)!.d)
+  assert.ok(p[p.length - 1][1] > THUMB_H - THUMB_TAG_H, `end low: y ${p[p.length - 1][1]}`)
+  assert.equal(stripThumb(cut)!.tagCorner, 'top-right')
 })
