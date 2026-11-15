@@ -124,7 +124,7 @@ import { t } from './store/i18n'
 import { sourcesOf } from '../../shared/music/sources'
 import { isProtectedAudioRef } from '../../shared/protectedAudio'
 import type { MenuItem } from './components/Menu'
-import { registerCommands, runCommand } from './store/commands'
+import { getBindingsVersion, registerCommands, runCommand, subscribeBindings } from './store/commands'
 import { cancelInstrumentBounce, getBounceUi, subscribeBounceUi } from './store/instrumentBounce'
 import { useShortcuts } from './useShortcuts'
 import { getLibrarySelection } from './store/librarySelection'
@@ -482,6 +482,8 @@ export default function App(): React.JSX.Element {
   // Only the yes/no is subscribed, so a changing selection re-renders App when it becomes empty or non-empty, not on every click.
   const clipSelected = useSyncExternalStore(subscribeSelection, () => getSelection().keys.size > 0)
   const instrumentBounce = useSyncExternalStore(subscribeBounceUi, getBounceUi)
+  // REACH-22: menus omit unbound rows; re-resolve when MediaPlayer (and other late mounts) register handlers.
+  useSyncExternalStore(subscribeBindings, getBindingsVersion)
 
   // Command bindings (H2b): registered once; they call the latest closures that App assigns each render (below the early returns).
   const appCommands = useRef<Record<string, AppCommand>>({})
