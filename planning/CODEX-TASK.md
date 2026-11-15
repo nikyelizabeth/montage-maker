@@ -1,12 +1,13 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (cp1 commit) 1.6.12 mix: R12b-strip-finish cp1: de-esser
-Done: cp1 (de-esser DSP type 15 + protocol 32 + editor/readout + presets + fixtures + undo + help). Found already done before this task: saturation (type 10, 3589d) and strip presets (trackPresets.ts, sealed trackpresets.enc on protected profiles).
-Next action: cp2 = app harness check + real shot of the de-esser editor (help image), then report/STATE done; full npm test + build + test:native before the last commit.
-Failing: none
+Last commit: (cp2 commit) 1.6.12 mix: R12b-strip-finish cp2: de-esser in the app [major]
+Done: cp1 e8e3411bf (de-esser DSP/protocol/editor/presets/fixtures/help), cp2 (harness strip-de-esser passAll 1366+1440, strip chip names, bank files, help shot, report). Task done; UIREVIEW queued 3712b1.
+Next action: none (UIREVIEW-R12b-strip-finish runs next).
+Failing: none from this change (test:native full run cut at the 20-min limit: 106 pass, 2 unrelated timing/editor failures that pass alone)
 Files in progress (uncommitted): none of mine (pre-existing dirty planning files, docs/MAP.md and BUILTIN-FX-FORMAT.md manager text left untouched)
 
 # Task
-Status: ready
+Status: done
+Output: e8e3411bf + the cp2 commit
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus

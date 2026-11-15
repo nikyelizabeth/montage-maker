@@ -5,13 +5,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPE_ID, LATENCY_MS, applyPreset, changeInsert, chainFormatGrowsOnSave, defaultParams,
+  FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, INSERT_TYPE_ID, LATENCY_MS, applyPreset, changeInsert, chainFormatGrowsOnSave, defaultParams,
   insertGrowsFormat, insertProblem, insertRequest, newInsert, paramAutomatable, presetFileVersion
 } from '../src/shared/audioInserts'
 import { MAX_INSERT_KIND, validateGraphDescription } from '../src/shared/audioGraph'
 import { DE_ESSER_PROTOCOL, PROTOCOL_VERSION, requiredVersion, validateRequest } from '../src/shared/audioProtocol'
 import { sectionToGraph } from '../src/shared/audioPlayback'
 import { musicRenderRefusal } from '../src/shared/music/availability'
+import { stripChips } from '../src/shared/mixerView'
 import { applyMusicCommand } from '../src/shared/music/model'
 import { starterMusicSection } from '../src/shared/music/starter'
 
@@ -73,6 +74,14 @@ test('a de-esser on a track: one setInserts step (undo = the section before), gr
   assert.equal(musicRenderRefusal(set.section), null, 'a known type never blocks the mix render')
   assert.ok(insertGrowsFormat(newInsert('x', 'deEsser')))
   assert.ok(chainFormatGrowsOnSave(s, set.section), 'the writer backs the file up before the first save with a de-esser')
+})
+
+test('every built-in type has a short strip-chip name (never its raw saved id); the de-esser shows "De-ess"', () => {
+  for (const type of INSERT_TYPES) {
+    const [chip] = stripChips({ inserts: [{ type, bypass: false }] })
+    assert.ok(chip && chip.label !== type && chip.label.length <= 7, `${type}: ${chip?.label}`)
+  }
+  assert.equal(stripChips({ inserts: [{ type: 'deEsser', bypass: false }] })[0]?.label, 'De-ess')
 })
 
 test('a build that does not know the de-esser keeps it as an unavailable effect (sent as an empty bypassed position)', () => {

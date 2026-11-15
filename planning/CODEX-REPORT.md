@@ -1,12 +1,12 @@
-# CODEX-REPORT: FIX-R12b-strip-sidechain-review
+# CODEX-REPORT: R12b-strip-finish
 
 Agent: claude-opus
 Result: done
 
-Journey status: Music Studio "duck music under a voice" unchanged and passing; the not-playing Key source state is now readable.
+Journey status: Music Studio mixing: a voice track can be de-essed in the app (add De-esser, export, Ctrl Z). Existing journeys unchanged (npm test 0 fail, test:rt ALL PASSED).
 
-What: the Key source cell is two grid columns (three while a stored key does not play); the closed select reads "<track> — not playing"; the shared Select's error state marks it (red border, aria-invalid, reason note as accessible description; tooltip kept); 8 px from the select to the "Key high-pass" label.
+What: saturation and protected strip presets were already built (type 10; trackPresets with a sealed store); this task added the built-in **De-esser** (native type 15, protocol 32, split/wideband/listen, 3 presets, editor readout), short strip-chip names for every post-1.6.10 effect type, a harness check and help (music/strip-de-esser.md with a real shot).
 
-Evidence: stripKeySource 3/3; typecheck clean; build ok; full npm test 5322 tests, 5314 pass / 0 fail / 8 skip; review harness uireview-strip-sidechain-key passAll at 1366x768 and 1440x900 (new checks: label fits 171/231 px, aria-invalid + is-error, gap 8 px); gate-missing shots read in mirage, light, hc at both sizes.
+Evidence: native dsp_test de-esser fixtures pass (bit-identical below threshold, wideband -5.97 dB for range 6, block-size independent, no allocation); test:rt ALL PASSED (0/1/3 workers); full npm test 5332 tests, 5324 pass / 0 fail / 8 skip; build ok; typecheck clean; harness strip-de-esser passAll at 1366x768 and 1440x900 (export: 8 kHz bursts -4.68 dB, 300 Hz voice 0.000 dB; Wideband + Ctrl Z one undo step; 14 shots in 7 themes). test:native: partial. It was stopped at the 20-minute limit after 106 pass / 2 fail; both failures (WASAPI enum timing, CLAP editor resize) are unrelated and pass alone (8/8).
 
-Follow-ups: none (review-loop cap: no second UIREVIEW). Full report: planning/reports/FIX-R12b-strip-sidechain-review.md.
+Follow-ups: planning/queue/3712b1-UIREVIEW-R12b-strip-finish.md. Manager: append `deEsser | 15` to BUILTIN-FX-FORMAT.md table (a) (file had uncommitted manager text). Full report: planning/reports/R12b-strip-finish.md.

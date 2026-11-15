@@ -70,7 +70,11 @@ export const pruneView = (v: MixerView, existing: readonly string[]): MixerView 
   return { ...v, hidden: v.hidden.filter((x) => keep.has(x)), collapsed: v.collapsed.filter((x) => keep.has(x)), folded: v.folded.filter((x) => keep.has(x)) }
 }
 
-const CHIP_LABEL: Record<string, string> = { eq: 'EQ', highpass: 'HP', lowpass: 'LP', compressor: 'Comp', limiter: 'Limit', gate: 'Gate', delay: 'Delay', reverb: 'Reverb' }
+// Short names for the narrow strip chips; a type missing here would show its raw saved id.
+const CHIP_LABEL: Record<string, string> = {
+  eq: 'EQ', highpass: 'HP', lowpass: 'LP', compressor: 'Comp', limiter: 'Limit', gate: 'Gate', delay: 'Delay', reverb: 'Reverb',
+  parametricEq: 'P-EQ', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Sat', utility: 'Utility', convReverb: 'Conv', deEsser: 'De-ess'
+}
 export const CHIP_SLOTS = 3
 export interface InsertChip { label: string; bypass: boolean; more?: number }
 /** Insert slots of a strip card: the real inserts as chips (up to CHIP_SLOTS; the last shows "+n" when more exist), padded with null for empty slots. */

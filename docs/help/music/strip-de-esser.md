@@ -15,7 +15,9 @@ Add it from **Add insert** in **Effects on <track>** (pick **De-esser**, or one 
 | **Mode** | **Split** turns down only the highs from the frequency up (the voice's body stays as it is). **Wideband** turns the whole signal down while the "s" is there, which sounds more natural on some voices. |
 | **Listen** | On: you hear only what the de-esser listens to. Move **Frequency** until you hear mostly the "s" sounds, then switch Listen off. |
 
-The line under the controls says what the settings do, for example "Over -30 dB above 6.0 kHz: turns the highs from 6.0 kHz down by up to 6.0 dB".
+![Effects on Voice in the Light theme: the De-esser editor with Frequency 6 kHz, Threshold -30 dB, Range 6 dB, Release 60 ms, Mode Split, Listen off, and the line above the knobs saying what it does](images/strip-de-esser.png)
+
+The line above the knobs says what the settings do, for example "Over -30 dB above 6.0 kHz: turns the highs from 6.0 kHz down by up to 6.0 dB". On the mixer strip the effect shows as **De-ess**.
 
 - Every pick or knob gesture is **one Undo step**. Frequency, Threshold, Range and Release can be automated.
 - Below the threshold the de-esser leaves the sound exactly as it is (bit for bit), and it adds no delay.
