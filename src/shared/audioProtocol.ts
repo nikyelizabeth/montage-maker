@@ -62,7 +62,11 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
 export const PROTOCOL_VERSION = 30
-/** First protocol version with a non-stereo mode on the compressor, gate or parametric EQ. */
+/**
+ * Version31 adds the optional `key` field on a compressor / gate position of a graph chain (sidechain key input: graph index
+ * of an earlier track). Field-level: only a graph with a key needs 31 (an older service would key from the insert's own input).
+ */
+export const STRIP_KEY_PROTOCOL = 31/** First protocol version with a non-stereo mode on the compressor, gate or parametric EQ. */
 export const STRIP_STEREO_MODE_PROTOCOL = 30
 /** Insert kind -> index of its stereo mode parameter (native stereoModeIndex). */
 const STEREO_MODE_PARAM: Readonly<Record<number, number>> = { 4: 9, 6: 10, 9: 29 }
@@ -489,6 +493,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && anyInsert(type, msg, (x) => x['key'] !== undefined)) return STRIP_KEY_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, usesStereoMode)) return STRIP_STEREO_MODE_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['ir'] !== undefined)) return CONV_USER_IR_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['kind'] === CONV_REVERB_KIND)) return CONV_REVERB_PROTOCOL // field-level

@@ -277,6 +277,11 @@ export interface MusicInsert {
   mix: number
   /** Parameters in the order of `INSERT_PARAMS[type]`. */
   params: number[]
+  /**
+   * Sidechain key source (compressor and gate only): id of the track whose post-fader signal the detector hears. Absent = the
+   * insert's own input. Kept verbatim when it does not play (shared/music/keyRouting.ts); unknown to builds before 1.6.12.
+   */
+  keyFrom?: string
   [unknown: string]: unknown
 }
 

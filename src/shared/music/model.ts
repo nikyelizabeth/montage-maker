@@ -14,6 +14,7 @@ import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, MAX_TICKS, SAMPLE_RATES, TempoMap, va
 import { isInt, isMusicId, isObj, isSample } from './check'
 import { checkEnvelope, readEnvelope, sliceEnvelope, type EnvPoint } from './clipEnvelope'
 import { chainProblem, type MusicInsert } from '../audioInserts'
+import { feedsReachWithKeys, keyFromProblem } from './keyRouting'
 import { chainEditProblem, PLUGIN_STATE_CAPS, readSlot, sectionStateBytes } from '../plugins/pluginState'
 import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../audioGraph'
 import { ChannelLayoutError, defaultLayout, defaultRouting, parseRoutingMatrix, type RoutingMatrix } from './channelLayout'
@@ -1070,7 +1071,7 @@ function runRoutingOps(s: MusicSection, cmd: RoutingOpsCommand): MusicSection | 
     const target = findTrack(s, cmd.send.to)
     if (!target || target.type !== 'aux') return no('a send goes to an aux return')
     if (!isDb(cmd.send.level)) return no('send level out of range')
-    if (feedsReach(s, cmd.send.to, t.id)) return no('that send would make a loop')
+    if (feedsReach(s, cmd.send.to, t.id) || feedsReachWithKeys(s, cmd.send.to, t.id)) return no('that send would make a loop')
     const sends = t.sends ?? []
     const exists = sends.some((x) => x.id === cmd.send.id)
     if (!exists && sends.length >= MUSIC_CAPS.sendsPerTrack) return no(`a track holds at most ${MUSIC_CAPS.sendsPerTrack} sends`)
@@ -1089,7 +1090,7 @@ function runRoutingOps(s: MusicSection, cmd: RoutingOpsCommand): MusicSection | 
   if (cmd.to !== MASTER_OUTPUT) {
     const target = findTrack(s, cmd.to)
     if (!target || !OUTPUT_TARGET_TYPES.includes(target.type)) return no('an output goes to master, a group bus or an aux return')
-    if (cmd.to === cmd.id || outputChain(s, cmd.to).includes(cmd.id) || feedsReach(s, cmd.to, cmd.id)) return no('that output would make a loop')
+    if (cmd.to === cmd.id || outputChain(s, cmd.to).includes(cmd.id) || feedsReach(s, cmd.to, cmd.id) || feedsReachWithKeys(s, cmd.to, cmd.id)) return no('that output would make a loop')
   }
   let matrix: RoutingMatrix
   try {
@@ -1126,6 +1127,23 @@ function runPluginSlots(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setPl
   return next
 }
 
+/**
+ * A `setInserts` that sets or changes a sidechain key (`keyFrom`) on an insert is checked (keyFromProblem); a key carried
+ * unchanged from the stored chain is kept as it is, even when it no longer plays (data is never dropped by an unrelated edit).
+ */
+function newKeyProblem(s: MusicSection, target: string, inserts: readonly MusicInsert[]): string | null {
+  const before = target === '@master' ? s.master.inserts ?? [] : findTrack(s, target)?.inserts ?? []
+  for (const x of inserts) {
+    if (x.keyFrom === undefined) continue
+    const old = before.find((y) => y.id === x.id)
+    if (old && old.keyFrom === x.keyFrom && old.type === x.type) continue
+    if (typeof x.keyFrom !== 'string') return 'bad key source'
+    const p = keyFromProblem(s, target, x.type, x.keyFrom)
+    if (p) return p
+  }
+  return null
+}
+
 type TransportOpsCommand = Extract<MusicCommand, { op: 'setLoop' | 'setPunch' | 'setInserts' | 'setMaster' | 'setPanLaw' | 'setTempo' | 'setTimeSig' | 'addMarker' | 'renameMarker' | 'removeMarker' }>
 function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSection | Refusal {
   if (cmd.op === 'setLoop') {
@@ -1145,6 +1163,8 @@ function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSectio
   if (cmd.op === 'setInserts') {
     const p = chainProblem(cmd.inserts)
     if (p) return no(p)
+    const k = newKeyProblem(s, cmd.target, cmd.inserts)
+    if (k) return no(k)
     const list = cmd.inserts.map((x) => ({ ...x, params: x.params.slice() }))
     const known = s.sources ?? []
     const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
@@ -1530,6 +1550,14 @@ function unlinkTrack(x: MusicTrack, removed: string): MusicTrack {
   }
   if (x.parent === removed) y = { ...y, parent: null }
   if ((x.sends ?? []).some((s) => s.to === removed)) y = { ...y, sends: (x.sends ?? []).filter((s) => s.to !== removed) }
+  // A compressor/gate keyed from the removed track loses its key in the same step (it then keys from its own input).
+  if ((x.inserts ?? []).some((i) => i.keyFrom === removed)) {
+    y = { ...y, inserts: (x.inserts ?? []).map((i) => {
+      if (i.keyFrom !== removed) return i
+      const { keyFrom: _k, ...rest } = i
+      return rest as MusicInsert
+    }) }
+  }
   return y
 }
 

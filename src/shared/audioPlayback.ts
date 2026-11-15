@@ -3,7 +3,8 @@
  * renderer's transport / import requests (untrusted input), sequential placement of imported clips at the playhead, and the
  * rate gate that keeps `transportState` broadcasts to the renderer at or below 60 Hz.
  */
-import { buildGraphDescription, clipSourceFadeFields, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type GraphIr, type GraphTempoSeg, type MusicClipInput } from './audioGraph'
+import { keyEdges } from './music/keyRouting'
+import { KEY_INSERT_KINDS, buildGraphDescription, clipSourceFadeFields, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type GraphIr, type GraphTempoSeg, type MusicClipInput } from './audioGraph'
 import { graphTempoMap } from './music/graphTempo'
 import { insertRequest, type MusicInsert } from './audioInserts'
 import type { TransportAction } from './audioProtocol'
@@ -110,6 +111,13 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
   // an insert made by a newer version (unknown type or extra parameters) plays as an empty, bypassed position (insertRequest);
   // the mix render still refuses such a section (musicAudioLimitations names it), so no file is made without the effect.
   const irOf = (ins: MusicInsert): GraphIr | undefined => graphIrFor(section, ins, handleOf)
+  // Sidechain keys that play (keyEdges drops dangling and looping ones, so a bad stored key never refuses the graph): the
+  // source's graph index; mixOrder already put every source before its keyed track.
+  const keyAt = new Map<string, number>()
+  for (const e of keyEdges(section)) {
+    const src = pos.get(e.from)
+    if (src !== undefined && src < (pos.get(e.to) ?? -1)) keyAt.set(`${e.to}\u0000${e.pos}`, src)
+  }
   return buildGraphDescription({
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),
@@ -139,7 +147,7 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       ...(t.invert === true ? { invert: true } : {}),
       ...(folderGain !== 1 ? { folderGain } : {}),
       ...(t.sends && t.sends.length > 0 ? { sends: t.sends.map((s) => ({ to: s.to, level: dbToGain(s.level), post: s.post })) } : {}),
-      ...(t.inserts && t.inserts.length > 0 ? { inserts: graphChain(t.inserts, irOf) } : {}),
+      ...(t.inserts && t.inserts.length > 0 ? { inserts: graphChain(t.inserts, irOf, (p) => keyAt.get(`${t.id}\u0000${p}`)) } : {}),
       clips: t.type !== 'audio'
         ? []
         : trackComp(section, t.id) !== undefined
@@ -186,11 +194,12 @@ export function playbackSoloPlan(section: MusicSection, mode: SoloMode): { secti
 }
 
 /** 3589a: a saved chain as graph positions (the same fields `setInsert` sends: native type id, bypass, dry/wet, parameters). */
-export function graphChain(list: readonly MusicInsert[], irOf: (ins: MusicInsert) => GraphIr | undefined = () => undefined): GraphInsert[] {
-  return list.map((x) => {
+export function graphChain(list: readonly MusicInsert[], irOf: (ins: MusicInsert) => GraphIr | undefined = () => undefined, keyOf: (pos: number) => number | undefined = () => undefined): GraphInsert[] {
+  return list.map((x, pos) => {
     const r = insertRequest('', 0, x)
     const ir = r.kind !== 0 ? irOf(x) : undefined
-    return { kind: r.kind, bypass: r.bypass, mix: r.mix, params: r.params, ...(ir ? { ir } : {}) }
+    const key = KEY_INSERT_KINDS.includes(r.kind) ? keyOf(pos) : undefined
+    return { kind: r.kind, bypass: r.bypass, mix: r.mix, params: r.params, ...(ir ? { ir } : {}), ...(key !== undefined ? { key } : {}) }
   })
 }
 

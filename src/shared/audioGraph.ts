@@ -51,7 +51,13 @@ export interface GraphClip { id?: string; start: number; length: number; source:
  */
 /** `ir` (protocol 28): a convolution reverb's user impulse response as loaded clip handles (see graphIrProblem). */
 export interface GraphIr { clip: number; clip2?: number; channels: 1 | 2 | 4 }
-export interface GraphInsert { kind: number; bypass: boolean; mix: number; params: number[]; ir?: GraphIr }
+/**
+ * `key` (protocol 31, compressor 4 and gate 6 only): graph index of the track whose post-fader output feeds this position's
+ * detector (sidechain). Must be an earlier track (mix order), never on the master chain. Absent = the position's own input.
+ */
+export interface GraphInsert { kind: number; bypass: boolean; mix: number; params: number[]; ir?: GraphIr; key?: number }
+/** Insert kinds that accept a `key` (native compressor and gate). */
+export const KEY_INSERT_KINDS: readonly number[] = [4, 6]
 /** Mirrors native mmdsp::kMaxInserts, kParams, kTypeCount - 1 and kHeavyBuffers (delay/reverb buffers per engine). */
 export const MAX_GRAPH_INSERTS = 6
 export const MAX_GRAPH_INSERT_PARAMS = 32
@@ -166,11 +172,18 @@ export function graphIrProblem(ir: unknown, kind: number): string | null {
 }
 const CONV_REVERB_GRAPH_KIND = 14
 
-/** A built-in chain (same rules as native parseChain / setInsert). Adds its delay/reverb positions to `heavy`. Error or null. */
-function validateChain(list: unknown, heavy: { n: number }): string | null {
+/**
+ * A built-in chain (same rules as native parseChain / setInsert). Adds its delay/reverb positions to `heavy`. `trackIndex`:
+ * the chain's track in the graph (a `key` must name an earlier one); null for the master chain (no key). Error or null.
+ */
+function validateChain(list: unknown, heavy: { n: number }, trackIndex: number | null): string | null {
   if (!Array.isArray(list) || list.length > MAX_GRAPH_INSERTS) return 'bad or too many inserts'
   for (const x of list as unknown[]) {
-    if (!isPlain(x) || !onlyKeys(x, ['kind', 'bypass', 'mix', 'params', 'ir'])) return 'bad insert'
+    if (!isPlain(x) || !onlyKeys(x, ['kind', 'bypass', 'mix', 'params', 'ir', 'key'])) return 'bad insert'
+    if (x['key'] !== undefined) {
+      if (trackIndex === null || !KEY_INSERT_KINDS.includes(x['kind'] as number)) return 'bad key input'
+      if (!isInt(x['key'], 0, MAX_TRACKS) || (x['key'] as number) >= trackIndex) return 'routing cycle or tracks not in mix order'
+    }
     if (!isInt(x['kind'], 0, MAX_INSERT_KIND) || RESERVED_INSERT_KINDS.includes(x['kind'] as number)) return 'unknown processor type'
     if (typeof x['bypass'] !== 'boolean') return 'bad bypass flag'
     if (!inRange(x['mix'], 0, 1)) return 'dry/wet out of range'
@@ -222,7 +235,7 @@ function validateClip(c: unknown): string | null {
 function validateTrack(t: unknown, seen: Set<string>, total: { n: number }, heavy: { n: number }): string | null {
   if (!isPlain(t) || !onlyKeys(t, ['id', 'gain', 'pan', 'trim', 'mute', 'solo', 'clips', 'outputTo', 'noOutput', 'invert', 'folderGain', 'sends', 'inserts'])) return 'bad track'
   if (t['inserts'] !== undefined) {
-    const ie = validateChain(t['inserts'], heavy)
+    const ie = validateChain(t['inserts'], heavy, seen.size)
     if (ie) return ie
   }
   if (!isValidId(t['id'])) return 'bad track id'
@@ -261,7 +274,7 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
   }
   const heavy = { n: 0 }
   if (v['masterInserts'] !== undefined) {
-    const me = validateChain(v['masterInserts'], heavy)
+    const me = validateChain(v['masterInserts'], heavy, null)
     if (me) return bad(me)
   }
   if (v['clickGain'] !== undefined && !inRange(v['clickGain'], 0, 1)) return bad('click gain out of range')
@@ -324,7 +337,7 @@ export interface MusicSectionInput {
   tempo?: GraphTempoSeg[]
 }
 
-const copyChain = (c: readonly GraphInsert[]): GraphInsert[] => c.map((x) => ({ kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params.slice(), ...(x.ir ? { ir: { ...x.ir } } : {}) }))
+const copyChain = (c: readonly GraphInsert[]): GraphInsert[] => c.map((x) => ({ kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params.slice(), ...(x.ir ? { ir: { ...x.ir } } : {}), ...(x.key !== undefined ? { key: x.key } : {}) }))
 
 const r6 = (n: number): number => Math.round(n * 1e6) / 1e6
 
@@ -388,9 +401,11 @@ export interface InsertPositionChange { track: string; pos: number; insert: Grap
  * An empty list means the graphs are equal. Positions compare by value; a chain that got shorter empties its tail.
  */
 export function insertOnlyChanges(prev: GraphDescription, next: GraphDescription): InsertPositionChange[] | null {
+  // A sidechain key is a routing edge (engine schedule and key buffers): any key change needs the whole graph. Unchanged
+  // keys stay in the engine across `setInsert`, which never carries one.
   const strip = (g: GraphDescription): string => {
     const { masterInserts: _m, tracks, ...rest } = g
-    return JSON.stringify({ ...rest, tracks: tracks.map(({ inserts: _i, ...t }) => t) })
+    return JSON.stringify({ ...rest, tracks: tracks.map(({ inserts, ...t }) => ({ ...t, keys: (inserts ?? []).flatMap((x, i) => (x.key !== undefined ? [[i, x.key]] : [])) })) })
   }
   if (strip(prev) !== strip(next)) return null
   const out: InsertPositionChange[] = []
@@ -426,7 +441,8 @@ export function serializeGraph(g: GraphDescription): string {
   })
   const ins = (x: GraphInsert): Record<string, unknown> => ({
     kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params,
-    ...(x.ir ? { ir: { clip: x.ir.clip, ...(x.ir.clip2 !== undefined ? { clip2: x.ir.clip2 } : {}), channels: x.ir.channels } } : {})
+    ...(x.ir ? { ir: { clip: x.ir.clip, ...(x.ir.clip2 !== undefined ? { clip2: x.ir.clip2 } : {}), channels: x.ir.channels } } : {}),
+    ...(x.key !== undefined ? { key: x.key } : {})
   })
   return JSON.stringify({
     master: g.master, ...(g.panLaw !== undefined ? { panLaw: g.panLaw } : {}),

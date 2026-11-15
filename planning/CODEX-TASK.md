@@ -1,44 +1,78 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) FIX-R12b-strip-core-review
-Done: 1, 2, 3, 4, 5
-Next action: none - task done; manager signoff.
-Failing: none (docs:map:check stale, but docs/MAP.md was dirty before the task and is left uncommitted)
-Files in progress (uncommitted): none of this task's
+Last commit: (cp1 commit, see git log) 1.6.12 mix: R12b-strip-sidechain-routing cp1
+Done: cp1 (data + graph key field + protocol constant 31 + mix order/loop checks with key edges; test/stripSidechainKey.test.ts 7/7)
+Next action: cp2 engine - Main.cpp parseChain/parseInsertFields `key` (kinds 4/6, key < own index), kProtocolVersion 31 AND src/shared/audioProtocol.ts PROTOCOL_VERSION 31 together (TS already has STRIP_KEY_PROTOCOL = 31 + requiredVersion; PROTOCOL_VERSION left at 30 until native parses `key`), then RtEngine key edges per the senior-engineer list.
+Failing: none (docs:map:check reports MAP stale; docs/MAP.md was dirty on entry, not committed by this task)
+Files in progress (uncommitted): none of this task (pre-existing dirty: docs/MAP.md, planning/* harness/shot files)
 
 # Task
-
-Status: done
+Status: ready
+Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: FIX-R12b-strip-core-review
+Id: R12b-strip-sidechain-routing
 Release: 1.6.12
 Lane: A
-Size: small
-Depends: UIREVIEW-R12b-strip-core
-Owns: src/renderer/src/components/music/fx/stripThumb.tsx, src/renderer/src/components/music/insertStrip.css, src/shared/music/stripThumb.ts, test/stripThumb.test.ts, planning/app/checks/r12b-strip-core.mjs, docs/help/music/strip-mid-side.md, planning/reports/FIX-R12b-strip-core-review.md
-Must-not-touch: native/, src/main/automation/, src/shared/automation/, src/renderer/src/ui/ (shared SegmentedControl stays as is), planning/reports/fidelity/SIGNOFF.md, any baseline
+Size: large
+Depends: R12b-strip-core
+Owns: native/audio-service/src/RtEngine.h (key edges, schedule levels, key buffers, PDC key edge), native/audio-service/src/Pdc.h (key edge in plan), native/audio-service/src/Main.cpp (parseChain/parseInsertFields `key` field, kProtocolVersion 31), native/audio-service/test/strip_*, native/audio-service/test/rt_test.cpp (key routing fixtures), native/audio-service/test/pdc_test.cpp (key edge), src/shared/audioGraph.ts (GraphInsert.key, validateChain, buildGraphDescription), src/shared/audioPlayback.ts (sectionToGraph key index, mixOrder key edges), src/shared/audioInserts.ts (MusicInsert.keyFrom, insertProblem), src/shared/audioProtocol.ts (protocol 31 field-level), src/shared/music/** (mixOrder / routing cycle check incl. key edges), src/renderer/src/components/music/fx/** (Key source picker), src/renderer/src/components/music/InsertStrip.tsx, test/strip*, test/audioGraph*.test.ts, test/audioInserts*.test.ts, docs/help/music/strip-mid-side.md, docs/help/music/effects.md, planning/reports/R12b-strip-sidechain-routing.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; plugin sidechain buses (busNegotiation.ts: separate task)
 Patent: none known
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/stripThumb.test.ts (+ full npm test before the last commit: CSS change rule 2026-11-10 00:50)
+Tests: npm run typecheck; targeted tests; npm run build:native + npm run test:native; RT soak with a keyed chain (hw.ps1 soak-rt); full npm test + npm run build before last commit
+Placed-from: R12b-strip-core cp2 (claude-opus, 2026-11-15)
+Cursor-suitable: no
 
 # Goal
-Fix the medium differences in planning/reports/UIREVIEW-R12b-strip-core.md for the "Effects on <track>" dialog: strip thumbnails and the Stereo mode segmented control. Add no features and keep the shared SegmentedControl and the tokens.
+R12b-strip-core checkpoint 2, split out: "Sidechain key input wired. Done when ducking fixture PASS" at the ENGINE GRAPH level. The DSP side is done and tested (R12b-strip-core cp1: compressor/gate external key, Fx-level ducking rows in the STRIP error table). What is missing: nothing fills `mmdsp::Chain::process(..., const KeyIn* keys, ...)` - both call sites in RtEngine.h guardedChain/runChainAutomated pass nullptr - and no project/graph field names a key source.
 
-## Platform fit
-- Reuses: the shared SegmentedControl, the fx-param editor grid, and tokens.
-- Registers: nothing new.
-- Specialised: the strip thumbnail only.
-- New shared pattern: none.
+# Design (from R12b-strip-core; review with senior-engineer before coding, record its findings)
+Data
+- MusicInsert gets optional `keyFrom: string` (a track id; compressor and gate only). Unknown to 1.6.11 (kept verbatim by the forward-compatible reader; there it plays with its own input, as "External with nothing connected" does today). Validation: the id exists, is not the insert's own track, not the master; refused otherwise. Deleting the source track clears `keyFrom` in the same command (one undo step).
+- The key is the source track's POST-FADER signal (what you hear from it). Pre-fader can be a later option (a `keyPre` flag), not now.
+Graph / protocol
+- GraphInsert gets optional `key: number` = graph index of the source track (graph tracks are mix-ordered). validateChain/onlyFields accept `key` on kinds 4 and 6 only; Main.cpp parseChain/parseInsertFields the same. Field-level protocol 31 (an older service would silently key from self).
+- Mix order: a key edge is a routing edge for ordering. The renderer's mixOrder and the cycle check include key edges (source before keyed track); native setGraph refuses `key >= own index` ("routing cycle or tracks not in mix order", same rule as sends).
+Engine (RT rules: no locks/allocations/waits on the audio thread)
+- setGraph (control thread) builds, per keyed insert, an edge {from, toTrack, pos, delay} and allocates its key buffer pair (kMaxBlockDsp frames each) before publishing the graph; the graph owns them. Count bounded by kMaxTracks x kMaxInserts.
+- buildSchedule: level(keyed track) >= level(source) + 1, so the multicore level barrier orders them.
+- Parallel path: the keyed track reads mcNodes[from].postL/R (kept for the whole block), delayed through the source's PDC ring by the edge delay, into its key buffer before its chain runs.
+- Serial path: the shared scratch NodeOut is overwritten per track, so pushTrack(from) copies the post output (delayed) into each outgoing key edge's buffer, like busIn accumulation.
+- PDC: Pdc.h already anticipates it ("a sidechain feed is one more edge (delay A(t) - out(s))"): add the key edge to plan() so the key lines up with the keyed track's own (delayed) input at its insert. The edge adds no latency to the graph total unless the source arrives later than the keyed track (then the keyed track is delayed, as for sends).
+- Chain::process gets the KeyIn array for the keyed track (null entries for positions without a key). A source that is muted or silent gives a silent key (no ducking) - documented.
+- Offline render (mix export, stems) uses the same graph code path, so export = real time (null test on a keyed project).
+UI
+- Compressor/gate editor: a "Key source" list (None / each other track by name) next to Key input; picking a track also sets Key input = External (one command, one undo step). The strip thumbnail shows a small key mark when a key is connected.
+- Help: strip-mid-side.md Limits line replaced by a "Duck music under a voice" section with a real shot; effects.md Key input line updated.
 
-## Checkpoints
-1. **Stereo mode on one line (review #1, medium).** "Stereo / Mid only / Side only" stays on one line at 1366x768 and 1440x900, at the same height as Detector (Peak / RMS) beside it, with a clear gap (>= the grid gap token) before Dry/wet. Use insertStrip.css only. For example, `.fx-param[data-wide]` spans enough columns for its content, or its segmented buttons get `white-space: nowrap` with the cell growing (`grid-column: span 3` or `1 / -1` when needed). Do not shorten the labels and do not edit the shared ui/ component. Check the gate and parametric EQ editors too, since they share the same grid. Done when: editor-side shots at both sizes (mirage + light + hc), Read by you, show single-line choices at Detector height in all three editors.
-2. **Bypassed thumbnail evidence (review #2, medium).** The harness bypasses one row (for example the gate) and shoots `r12b-strip-rows-bypassed-<theme>-<size>.png` in all 7 themes. The bypassed curve must be clearly grey and still visible in Light and HC, and different from the active accent curve. If `--muted` is too faint in any theme, use a stronger existing token. Done when: you Read the bypassed shots in all 7 themes and record one line per theme in the report.
-3. **M/S tag never hides the curve end (review #3, low, if cheap).** When the curve's last point is in the bottom-right tag area (for example an EQ low-pass in Side only), place the tag top-right. Decide the corner in shared/music/stripThumb.ts (pure) and add a unit test in test/stripThumb.test.ts.
-4. **Keyboard (review #4, low).** The harness checks that Tab reaches the Stereo mode group and Right arrow moves Stereo -> Mid only (one undo step). Record the result.
-5. Re-shoot `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/r12b-strip-core.mjs 1366x768` and `1440x900` after `npm run build`. Read the new images and write planning/reports/FIX-R12b-strip-core-review.md with a before/after table (review # | before | after | fixed?). Update docs/help/music/images/strip-stereo-mode.png (`npm run help:shot`) if it changed, and commit the shots with `git add -f`.
+# Senior-engineer review of this design (2026-11-15, sonnet): APPROVE WITH CHANGES - all accepted, build them in
+1. A key source must be forced onto the ROUTED path in setGraph (o.postL/R is only written there); it leaves the plain bit-exact path - state it in cp2.
+2. Key edges are a separate `keyIn` list, never Track::inputs (that list feeds bus sums and hasInput); counted only in the schedule level.
+3. Fold each key-edge delay into the source's postMax so ringPost exists and is long enough (else the key is silently undelayed).
+4. PDC key delay = A(t) + sum of built-in latency of the keyed track's inserts BEFORE pos - out(s); add a per-key offset in TrackIn/plan() and feed(key.to) so the delay is never negative. Gate: key aligns to the pre-look-ahead input. Fixture with a limiter or gate before the keyed compressor.
+5. runChainAutomated splits blocks into cells: pass keys offset by `off` per cell; both Chain::process call sites pass the same KeyIn[kMaxInserts].
+6. Parallel: DelayRing::read must be const/side-effect free for several readers (verify). Serial: read the ring straight into the key buffer (memcpy at delay 0), not via scratch. Key buffers kMaxBlock (4096) frames.
+7. Loading: drop dangling/cyclic keyFrom with a warning (never refuse the project); sanitize in the renderer before setGraph (a refused graph would silence the mix). Do not copy keyFrom into presets, copy/paste to another project or imports; decide track-duplicate (safest: duplicate keeps no key).
+8. Stems: decide whether the key follows stem solo/mute (safest: the key is computed from the full-mix source state, so a music stem is ducked exactly as in the mix) - fixture.
+9. Graph swap while keyed: Fx resets on an `ext` change, so keep the key connected across a swap when the edge is unchanged; swap fixture (no click). No key buffer allocated when no insert is keyed. Bound: worst case ~12 MB, doubled during a swap.
+10. Mid/side + external key: the key stays raw L/R while the gain applies to M or S (already documented in strip-mid-side.md).
 
-Review-loop cap (CURRENT-RULES 2026-11-10 04:20 and owner 2026-11-13 03:33): no second UIREVIEW for this fix unless a blocking/major defect remains. Minor polish goes to the queue-hold polish backlog.
+# Checkpoints
+1. Data + graph + protocol 31 + mix order with key edges. Done when: unit tests (audioGraph, audioInserts, mixOrder) refuse cycles/self/master keys, keyFrom round-trips save/load byte-identical, an older-format reader keeps it, requiredVersion = 31 only with a key.
+2. Engine key edges (serial + parallel + PDC). Done when: native rt/pdc fixtures PASS - a voice track keying a music track's compressor ducks it by the expected dB on the same block in serial and multicore modes (identical output), with a 64-frame and a 4096-frame block, with plugin latency on the source (aligned within 0 samples), no allocation in render; RT soak with a keyed chain shows no new xruns; mix export of a keyed project nulls against the real-time render; plus the review fixtures: insert before the keyed compressor (latency offset), automated keyed chain (cells), graph swap while keyed (no reset), deleted source, stem render, no key buffers when nothing is keyed.
+3. UI picker + help + harness shots (7 themes) + undo. Done when: harness check picks a key source, exports, and the exported file is ducked (measured), Ctrl Z restores; help updated with real shots.
 
-## Manager decisions (keep them)
-- Reviewer decision: Key input "External" (with no source to pick) stays as it is. Help already says it keys from the effect's own input, and 3712aa adds the source picker. Do not hide it here.
-- Reviewer decision: the mixer strip insert list does not need an M/S hint. That is out of scope.
-- Mid/side is an appended stereoMode choice on the existing processors (builder decision, R12b-strip-core). Do not change the parameter format.
+# Manager decisions (made by claude-opus in R12b-strip-core; safest in-scope options)
+- Key = source post-fader; pre-fader deferred (keeps one edge kind; matches what the user hears).
+- Built-in compressor/gate only; plugin sidechain buses (busNegotiation.ts) are a separate task.
+- Muted/soloed-away source = silent key (no ducking), documented, never a hidden pre-mute tap.
+- Protocol field-level bump (31), same pattern as 23-30.
+
+# Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases.
+- No trademark product names in UI/help; Patent: line required.
+- User-visible feature ships docs/help + COVERAGE + harness shots.
+- Commit rule: after relevant tests pass, commit on develop with "1.6.12 mix: R12b-strip-sidechain-routing ... (<Agent>)"; never leave finished work uncommitted.
+- Unfinished controls stay dark/labelled; never mark mocks done.

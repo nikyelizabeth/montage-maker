@@ -11,6 +11,7 @@
 import { isMusicId, isObj } from './check'
 import { MASTER_OUTPUT, MIX_TRACK_TYPES, INSTRUMENT_HOST_TRACK_TYPES, type MusicCommand, type MusicInstrument, type MusicSection, type MusicTrack } from './model'
 import { insertProblem, type MusicInsert } from '../audioInserts'
+import { withoutKey } from './keyRouting'
 import { blobProblem, readSlot } from '../plugins/pluginState'
 import { presetName, presetSaveAllowed } from '../plugins/presets'
 
@@ -184,7 +185,7 @@ export function capturePreset(
   if (t.soloSafe !== undefined) body.soloSafe = t.soloSafe
   if (t.color) body.color = t.color
   if (t.icon) body.icon = t.icon
-  if (t.inserts?.length) body.inserts = clone(t.inserts)
+  if (t.inserts?.length) body.inserts = clone(t.inserts).map(withoutKey)
   const slots = t.pluginSlots
   if (Array.isArray(slots) && slots.length) body.pluginSlots = clone(slots)
   if (t.sends?.length) {
