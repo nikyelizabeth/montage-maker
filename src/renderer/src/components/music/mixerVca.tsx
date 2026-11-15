@@ -78,9 +78,12 @@ export function VcaStrip(p: { section: MusicSection; vca: VcaGroup; spilled: boo
           {ATTRS.map((a) => (
             <Checkbox key={a.key} label={a.label} testId={`mixer-vca-attr-${a.key}`} checked={vca.attrs?.[a.key] !== false} onChange={(on) => run(setVcaCommand(section, vca.id, { attrs: { ...vca.attrs, [a.key]: on } }, 'Change VCA attributes'))} />
           ))}
-          <Button data-testid="mixer-vca-fold" disabled={!fold} title={fold ? 'Write this VCA level into each member fader and set the VCA to 0 dB (the mix does not change)' : 'Nothing to fold: the VCA is at 0 dB, passes no level, or a member strip is locked'} onClick={() => run(fold)}>
-            Fold to faders
-          </Button>
+          <div className="mx-vca-fold">
+            <Button data-testid="mixer-vca-fold" disabled={!fold} title={fold ? 'Write this VCA level into each member fader and set the VCA to 0 dB (the mix does not change)' : 'Nothing to fold: the VCA is at 0 dB, passes no level, or a member strip is locked'} onClick={() => run(fold)}>
+              Fold to faders
+            </Button>
+            {fold ? null : <span className="muted small" data-testid="mixer-vca-fold-why">Nothing to fold</span>}
+          </div>
           <Button data-testid="mixer-vca-remove" tone="danger" title="Remove this VCA: members go back to their own faders" onClick={() => { if (p.spilled) p.onSpill(null); run(removeVcaCommand(section, vca.id)) }}>
             Remove VCA
           </Button>

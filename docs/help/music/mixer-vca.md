@@ -19,7 +19,7 @@ The VCA strip appears after the track strips, with a dashed edge so you can tell
 | **⋯ Members** | Tick the tracks the VCA controls. A track can be in more than one VCA. |
 | **⋯ Controlled by** | Nests this VCA under another one. The outer VCA moves everything the inner one controls (up to 4 levels). |
 | **⋯ Passes on** | Choose whether the VCA passes on its **Level**, **Mute** and **Solo**. |
-| **⋯ Fold to faders** | Writes the VCA level into each member's own fader and sets the VCA back to 0 dB. The mix does not change. This is not available when a member strip is locked. |
+| **⋯ Fold to faders** | Writes the VCA level into each member's own fader and sets the VCA back to 0 dB. The mix does not change. When there is nothing to fold (the VCA is at 0 dB, passes no level, or a member strip is locked), the button is greyed and says **Nothing to fold**. |
 | **⋯ Remove VCA** | Removes the VCA. Its members go back to their own faders, and its child VCAs move up one level. |
 
 ## VCA automation
@@ -39,6 +39,8 @@ A new macro starts at 100 % with the strips at their current levels. Moving it d
 - Bounce and Freeze render a track before its VCAs, in the same way they ignore the track's fader.
 - VCA and macro commands are not yet available through the automation API.
 
-Keyboard: **Tab** reaches the VCA fader, M, S, Spill and the settings button. **Arrow keys** move the fader (hold **Shift** for bigger steps). **Esc** ends Spill.
+Keyboard: **Tab** reaches the VCA fader, M, S, Spill and the settings button. **Arrow keys** move the fader (hold **Shift** for bigger steps). **Enter** on **⋯** opens the settings, **Esc** closes them and puts you back on **⋯**. **Esc** also ends Spill.
+
+In a short docked mixer (for example with Activity open on a small screen), the VCA fader gets shorter so the dB value, M, S, Spill and **⋯** stay in view.
 
 See also: [mixer basics](basics.md), [effects](effects.md).

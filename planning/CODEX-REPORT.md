@@ -1,16 +1,15 @@
-# CODEX-REPORT: FIX-R12b-stems-midi-review
+# CODEX-REPORT: FIX-R12b-G4-VCA-macros-review
 
 Agent: claude-opus
 Result: done
 
-Journey status: Music → Mix as audio file (Normal + Advanced, "Also save as") passes in the real app (harness r12b-stems-midi passAll true, 1366x768). No passing journey stage regressed: full suite 5412 tests, 5404 pass, 0 fail, 8 skipped.
+Journey status: Music → mixer → VCA (add, members, fader, Spill, Fold, export) passes in the real app at 1366x768 and 1440x900 (harness mixer-vca passAll at both sizes). No passing journey stage regressed: full suite 5412 tests, 5404 pass, 0 fail, 8 skipped.
 
-Full report: planning/reports/FIX-R12b-stems-midi-review.md
+Full report: planning/reports/FIX-R12b-G4-VCA-macros-review.md
 
-- H1: a goal pick or Reset to recommended in Normal now clears the "Also save as" extras, so Normal leaves "Custom settings" (probe: custom true → false).
-- M1: disabled extra-format boxes are dimmed with a muted label; in High contrast they get a dashed outline and keep full-contrast text.
-- M2: disabled boxes explain why in a tooltip (cap of 3 / MP3 at 48 kHz or lower).
-- L1: the summary and footer say "kbps" like the control and Activity.
-- Help page export-wav.md + export-also-save-as.png updated; offline help regenerated.
-- No second UIREVIEW: self-review found no blocking or major defect.
+- #1/#3: the VCA settings panel (portaled to body) now has the strip ⋯ popover surface in mixer.css: opaque, bordered, 220px, inside the window. Fold to faders is on its own row with "Nothing to fold" beside it when disabled.
+- #2: in the docked mixer the VCA and macro strips take the visible board height, and their fader shrinks. At 1366x768 with Activity open, dB, M, S, Spill and ⋯ are in view (board 147px).
+- #4/#5: the harness waits for the open panel in each of the 7 themes, probes the panel surface and the strip fit, and walks the strip with real keys (Tab order, focus rings, arrows, Enter/Esc on ⋯, Esc ends Spill). All pass at both sizes.
+- Help mixer-vca.md updated; offline help regenerated.
+- Manager: move planning/queue-hold/3712c1bb-UIREVIEW-R12b-G4-VCA-macros-fix.md back to queue (the last review round).
 - Manager: docs/MAP.md and many planning/ files were dirty on entry (not mine) and were left uncommitted.

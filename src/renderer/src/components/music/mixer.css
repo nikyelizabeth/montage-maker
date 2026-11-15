@@ -9,6 +9,19 @@
 .mixer .mx-vca-kind { align-self: center; font-size: var(--font-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 /* No inserts, sends or pan: the fader takes the free height, so the strip fits the docked row like the track strips. */
 .mixer .mx-vca .mu-fader-row { flex: 1 1 0; min-height: 48px; justify-content: center; }
+/* Docked at a short dock height (1366x768 with Activity open) the track strips are taller than the board, so the board scrolls
+   and the bottom of every strip starts out of view. VCA / macro strips have no inserts, sends or pan: they take the visible
+   board height instead (100cqh of the board, less the strip row's padding and scrollbar = --mx-sb) and their fader shrinks, so
+   dB, M/S, Spill and ⋯ stay visible without scrolling. When the board is taller than the track strips they still stretch. */
+.music-dock > .mixer.docked > .mx-board { container: mx-board / size; }
+.music-dock > .mixer.docked .mx-vca .mx-vca-db { white-space: nowrap; font-size: var(--font-xs); }
+/* Very short board (Activity open at 1366x768, ~150px): drop the "VCA" caption; the dashed edge, name and aria label still say VCA. */
+@container mx-board (max-height: 220px) {
+  .mx-strip.mx-vca .mx-vca-kind, .mx-strip.mx-macro .mx-vca-kind { display: none; }
+}
+.music-dock > .mixer.docked .mx-strip.mx-vca,
+.music-dock > .mixer.docked .mx-strip.mx-macro { align-self: flex-start; height: calc(100cqh - var(--mx-sb, 0px)); min-height: min-content; box-sizing: border-box; }
+.music-dock > .mixer.docked .mx-vca .mu-fader-row { flex: 1 1 0; min-height: 36px; }
 .mixer .mx-vca-row { display: flex; gap: 4px; justify-content: center; align-items: center; }
 .mixer .mx-vca-row { flex-wrap: nowrap; min-width: 0; }
 .mixer .mx-vca-row .btn { padding-inline: 4px; font-size: var(--font-xs); min-width: 0; }
@@ -16,6 +29,22 @@
 .mixer .mx-vca-menu > summary::-webkit-details-marker { display: none; }
 .mixer .mx-vca-db { margin: 0; text-align: center; font-variant-numeric: tabular-nums; font-size: var(--font-sm); }
 .mixer .mx-vca-tools { display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
+/* VCA settings panel: the open panel is portaled to <body> (outside .mixer), so it needs its own surface, like the other strip
+   ⋯ panels (.mm-details-menu-panel > .mx-tools). The in-tree rule covers a menu that is open before the portal mounts. */
+.mm-details-menu-panel > .mx-vca-tools,
+.mixer.docked .mx-vca-menu[open] .mx-vca-tools {
+  display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+  width: 220px; max-width: calc(100vw - 2 * var(--space-2, 8px)); box-sizing: border-box;
+  padding: 6px; text-align: left;
+  background: var(--surface-mixer, var(--panel-2)); border: 1px solid var(--border); border-radius: 6px;
+}
+.mm-details-menu-panel > .mx-vca-tools > p { margin: 4px 0 0; }
+.mm-details-menu-panel > .mx-vca-tools > p:first-child { margin-top: 0; }
+.mm-details-menu-panel > .mx-vca-tools .ui-textfield,
+.mm-details-menu-panel > .mx-vca-tools .ui-input { width: 100%; min-width: 0; box-sizing: border-box; }
+.mm-details-menu-panel > .mx-vca-tools .btn { font-size: var(--font-xs); min-height: 24px; justify-content: flex-start; }
+.mx-vca-fold { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mx-vca-fold > .btn { flex: none; }
 .mixer .mx-macro-targets { margin: 0; text-align: center; }
 .mixer .mx-why { margin: 0; color: var(--warn); overflow-wrap: anywhere; }
 .mixer .mx-spill { display: inline-flex; align-items: center; gap: 6px; }

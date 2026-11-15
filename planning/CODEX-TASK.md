@@ -1,48 +1,41 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: d093abf9e FIX-R12b-stems-midi-review cp2 (cp3 = final commit)
-Done: cp1, cp2, cp3 (images read + difference table, help + image + offline help, full npm test 5404 pass/0 fail/8 skip, build ok)
-Next action: none - task done.
+Last commit: (this commit) FIX-R12b-G4-VCA-macros-review cp1-3
+Done: cp1, cp2, cp3, whole-task done-when
+Next action: none (task done); manager moves queue-hold/3712c1bb UIREVIEW back to queue
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine (docs/MAP.md and other planning/ files were dirty on entry)
 
 # Task
-
 Status: done
-Output: a0292c56f d093abf9e + final cp3 commit
-Overlap-ok: yes (manager 2026-11-15)
+Overlap-ok: yes (manager 2026-11-15: mixer files are lane A-owned; lane B unmerged diff only overlaps by glob)
 Model: opus
 Agents: claude-opus
-Id: FIX-R12b-stems-midi-review
+Id: FIX-R12b-G4-VCA-macros-review
 Release: 1.6.12
 Lane: A
 Size: small
-Depends: UIREVIEW-R12b-stems-midi
-Owns: src/renderer/src/components/music/RenderMixDialog.tsx, src/renderer/src/styles.css (render-mix-* rules only), src/shared/exportGoals.ts (mix choice helpers only), docs/help/music/export-wav.md, docs/help/music/images/export-*.png, planning/app/checks/r12b-stems-midi.mjs, planning/reports/FIX-R12b-stems-midi-review.md
-Must-not-touch: native/, src/main/, other studios' export code, any baseline, planning/reports/fidelity/SIGNOFF.md, stable checkout/data
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/exportGoals.test.ts (and the test file that covers mixAlsoFormats/mixSummary if different; add a small case there â€” Owns extension for that one test file is allowed)
+Depends: UIREVIEW-R12b-G4-VCA-macros
+Owns: src/renderer/**/music/**/mixer*, planning/app/checks/mixer-vca*.mjs, planning/app/shots/mixer-vca-*, docs/help/music/mixer-vca.md, planning/reports/FIX-R12b-G4-VCA-macros-review.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; src/shared/automation/**; src/renderer/src/styles.css (put the fix in components/music/mixer.css)
 Patent: none known
+Tests: npm run typecheck; test/vca*.test.ts; full npm test + npm run build before the last commit (CSS change, manager rule 2026-11-10 00:50); harness planning/app/checks/mixer-vca.mjs (desktop mode)
 
 # Goal
-Fix the findings of planning/reports/UIREVIEW-R12b-stems-midi.md (Music "Mix as audio file", "Also save as").
-
-## Findings to fix
-- **H1 (high)** Normal view cannot leave "Custom settings" while extra formats are ticked: `audioRecipeChoices` (src/shared/exportGoals.ts) keeps `also`, and `recognizeAudioGoal` returns null whenever extras exist. Goal cards and "Reset to recommended" appear dead; hidden extras keep rendering. Evidence: shot `planning/app/shots/r12b-stems-midi-review-normal-after-goal-mirage-1366x768.png`, probe `normalAfterGoal/normalAfterReset` custom=true.
-- **M1 (medium)** Disabled "Also save as" boxes (cap of 3 reached; MP3 above 48 kHz) look identical to enabled ones in Mirage/Studio/Hardware/Gray/Pink/HC, label never dimmed (Light: only the box border fades). Shots `r12b-stems-midi-review-cap-{mirage,light,hc}-1366x768.png`.
-- **M2 (medium)** No reason at the disabled boxes at the cap (title empty); only the legend says "(up to 3)".
-- **L1 (low)** Footer/Normal summary say "MP3 192 kb/s" while the control and Activity say "192 kbps": use one unit (kbps, the existing wording) in `mixSummary`.
-- L2â€“L4: no change required (manager decision / existing pattern / cosmetic).
-
-## Manager decisions (made by the reviewer, safest option)
-- H1: a goal pick (and Reset) gives exactly that goal's recipe: it CLEARS the extra formats (`also: []`). Extras stay an Advanced-only choice; no Normal control for them. Keep `recognizeAudioGoal` returning null when extras exist (they are Custom). Data is not lost: only a dialog choice is reset by an explicit user action.
-- M1: disabled checkbox = dimmed box and label using the shared Checkbox/disabled tokens (fix in the shared component's disabled style only if it is missing there, else in render-mix-* rules); must be visible in all 7 themes incl. HC (HC: keep text contrast >= 4.5:1, show disabled with a dashed/dimmed box border, not only colour).
-- M2: when the cap is reached, the disabled boxes get `title="Up to 3 extra formats. Untick one to choose another."` (MP3 above 48 kHz keeps its label suffix and gets `title="MP3 is written at 48 kHz or lower."`). No extra inline text line (help-text rule).
+Fix the high/medium findings of planning/reports/UIREVIEW-R12b-G4-VCA-macros.md (read its difference table first). Board: planning/designs/concept/MixerV2.png; house style for strip â‹¯ panels = the existing `.mm-details-menu-panel > .mx-tools` popover (styles.css:883-884).
 
 ## Checkpoints
-1. H1 + L1 in src/shared/exportGoals.ts (+ unit test: a goal pick on choices with `also` gives `also: []` and is recognised as that goal; summary uses "kbps"). Update any test/harness expectation that pinned "kb/s" (r12b-stems-midi.mjs `summary` criterion). Done when: typecheck clean + the exportGoals test file passes (quote counts).
-2. M1 + M2 in RenderMixDialog.tsx / styles. Done when: `npm run build` then `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/r12b-stems-midi.mjs` passAll true, with the probe showing `normalAfterGoal.custom === false` (add it to the pass criteria), disabled boxes have the titles, and the review shots re-taken.
-3. Read the re-shot images yourself (review-cap mirage/light/hc, review-normal-after-goal, also-mirage, also-hc) and compare with the previous shots; difference table in planning/reports/FIX-R12b-stems-midi-review.md. Update docs/help/music/export-wav.md "Several formats at once" (one sentence: choosing a goal in Normal clears the extra formats). Full `npm test` (CSS change rule) + build before the last commit.
+1. VCA settings panel gets a real popover surface (review #1, #3). Root cause: mixerVca.tsx DetailsMenu body is `.mx-vca-tools`, but the panel surface rules (background `--surface-mixer`, 1px `--border`, radius 6px, fixed pixel width) only target `.mx-tools`. Give `.mm-details-menu-panel > .mx-vca-tools` (and the in-tree docked case `.mixer.docked .mx-vca-menu[open] .mx-vca-tools`) the same surface, a pixel width (about 220px) and text-align left, inside mixer.css using tokens. The panel must stay inside the work area (taskbar-safe rule) and must not spill past the mixer edge; "Controlled by" select at panel width. Fold to faders and its disabled reason sit on their own row. Done when the menu shots in all 7 themes x 1366x768 + 1440x900 show an opaque panel with no text over strip controls, and you Read mirage, light, hc, pink at both sizes and list them in the report.
+2. VCA strip reachable at 1366x768 (review #2). With the Activity panel open, the docked mixer cuts off the VCA dB, M/S, Spill and â‹¯ (and the track strips' dB/Read/M/S). Make the docked strips fit: the fader shrinks to the free height (min about 60px) so the bottom controls stay visible, or the strip area scrolls vertically with the controls kept visible. Keep the 1440x900 layout. Done when strip-*-1366x768 shots (Activity open, as the harness does) show VCA dB, M, S, Spill, â‹¯ fully, read in mirage + hc.
+3. Evidence + keyboard (review #4, #5). Make the harness actually open the panel in every theme (light 1366 caught only the tooltip: wait for `[data-testid=mixer-vca-menu][open]` / the portaled panel before the shot). Add a keyboard walk to mixer-vca.mjs: Tab reaches VCA fader, M, S, Spill, â‹¯ in order with a visible focus ring; ArrowUp/Down moves the VCA fader; Enter on â‹¯ opens the panel, Esc closes it and returns focus to â‹¯; Esc ends Spill. Done when the check prints pass for each step (quote the output) at both sizes.
 
-Commit rule: one commit per checkpoint, subject ends with `(<Agent>)`. Per the review-loop cap, NO second UIREVIEW follows unless a blocking/major defect remains; self-review in the report.
+## Done when (whole task)
+Re-shoot, Read the board and the new app shots yourself, and put a difference table (element | board | app | fixed/remaining) in the report. Typecheck + test/vca*.test.ts + full npm test + build are green (quote the counts).
 
-## Platform fit
-Reuses: shared Checkbox, Dialog, export-window family, exportGoals helpers. Registers: nothing new. Specialised: Music mix choices only. New shared pattern: no.
+## Follow-up review
+A new review `planning/queue/3712c1b-UIREVIEW-R12b-G4-VCA-macros-fix.md` is already queued (same structure as the parent UIREVIEW). Per the review cap, it is the last round; leftover polish goes to queue-hold.
+
+## Manager decisions (reviewer)
+- The panel fix goes in components/music/mixer.css (Owned), not styles.css.
+- The VCA strip stays where it is (dashed control strip before Master): the board's bottom VCA row is a recorded Flexible deviation, not a finding.
+- dB readout wrap and the HC â‹¯ border stay in 3712ca cp3 (not this task).
+- "Flip" stays "Fold to faders"; Spill is a view filter only.
