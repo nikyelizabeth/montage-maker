@@ -47,6 +47,21 @@ export async function loadSelfAvatar(): Promise<string | null> {
   }
 }
 
+/** Saved covers (data URLs) of recent projects, for the "frame from a project" source; empty when there are none. */
+export async function loadProjectFrames(max = 12): Promise<string[]> {
+  try {
+    const s = await window.api.getSettings()
+    const out: string[] = []
+    for (const f of (s?.ui.recent ?? []).slice(0, max)) {
+      const c = await window.api.projectCover(f)
+      if (c) out.push(c)
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
 /** A solid colour picture, for the colour choice. */
 export function colourAvatar(colour: string): string {
   const c = document.createElement('canvas')

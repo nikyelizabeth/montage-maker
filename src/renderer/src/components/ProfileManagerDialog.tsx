@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Dialog } from '../ui/Dialog'
-import { colourAvatar, encodeAvatar, saveAvatar } from '../avatarEncode'
+import { colourAvatar, loadProjectFrames, saveAvatar } from '../avatarEncode'
+import { AvatarCropper } from './AvatarCropper'
 import { ACCOUNT_SETTINGS_CHANGED, defaultAccountSettings, type AccountSettings } from '../../../shared/accounts'
 import { removalSummary, type ProfileRow } from '../../../shared/profileAdmin'
 import { PRIVACY_KEYS, PRIVACY_LABELS, shownOption, type PrivacyKey, type ProfilePrivacyInfo } from '../../../shared/privacy'
@@ -44,6 +45,24 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const [cropSrc, setCropSrc] = useState<string | null>(null)
+  const [covers, setCovers] = useState<string[]>([])
+  const onCropError = useCallback((t: string) => setError(t), [])
+  const inPicture = mode.k === 'picture'
+  useEffect(() => {
+    if (!inPicture) {
+      setCropSrc(null)
+      return
+    }
+    // Project frames: saved covers of recent projects. Sources with nothing to show are hidden.
+    let alive = true
+    void loadProjectFrames().then((c) => {
+      if (alive) setCovers(c)
+    })
+    return () => {
+      alive = false
+    }
+  }, [inPicture])
 
   const reload = useCallback(async () => {
     const r = await window.api.profiles.list()
@@ -218,22 +237,26 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
             onChange={(e) => {
               const f = e.target.files?.[0]
               if (!f) return
-              const url = URL.createObjectURL(f)
-              const img = new Image()
-              img.onload = () => {
-                const r = encodeAvatar(img, img.naturalWidth, img.naturalHeight)
-                URL.revokeObjectURL(url)
-                if (r.ok) void save(r.base64)
-                else setError(r.error)
-              }
-              img.onerror = () => {
-                URL.revokeObjectURL(url)
-                setError('That file is not a picture Montage Mirage can read.')
-              }
-              img.src = url
+              const rd = new FileReader()
+              rd.onload = () => setCropSrc(String(rd.result))
+              rd.onerror = () => setError('That file is not a picture Montage Mirage can read.')
+              rd.readAsDataURL(f)
             }}
           />
         </label>
+        {covers.length > 0 && (
+          <div className="field">
+            <span>A frame from one of your projects</span>
+            <div>
+              {covers.map((c, i) => (
+                <button key={i} type="button" aria-label={`Use project picture ${i + 1}`} disabled={busy} onClick={() => setCropSrc(c)} style={{ padding: 0, marginRight: 6, border: '2px solid var(--border)', background: 'none' }}>
+                  <img src={c} alt="" width={48} height={48} style={{ objectFit: 'cover', display: 'block' }} />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {cropSrc && <AvatarCropper src={cropSrc} busy={busy} onError={onCropError} onCancel={() => setCropSrc(null)} onUse={(b64) => void save(b64).then(() => setCropSrc(null))} />}
         <p className="muted">The picture is cropped to a square and made small. It stays on this computer.</p>
         <button type="button" disabled={busy || !row.avatar} onClick={() => void save(null)}>
           Remove picture
