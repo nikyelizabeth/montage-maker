@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyMusicCommand, type MusicCommand, type MusicSection } from '../src/shared/music/model'
-import { applyModulation, MOD_NOTICE, modTargetKey, modulationReport, sectionFollowers, type ModAssignment, type Modulator } from '../src/shared/music/modulation'
+import { applyModulation, followerCanTarget, MOD_NOTICE, modTargetKey, modulationReport, sectionFollowers, type ModAssignment, type Modulator } from '../src/shared/music/modulation'
 import { sectionToGraph } from '../src/shared/audioPlayback'
 import { insertOnlyChanges } from '../src/shared/audioGraph'
-import { FOLLOWER_PROTOCOL, requiredVersion } from '../src/shared/audioProtocol'
+import { newInsert } from '../src/shared/audioInserts'
+import { stemKeyPlan } from '../src/shared/music/stemsKey'
+import { FOLLOWER_PROTOCOL, FOLLOWER_TARGETS_PROTOCOL, requiredVersion } from '../src/shared/audioProtocol'
 
 const SR = 48000
 const must = (s: MusicSection | undefined, c: MusicCommand): MusicSection => {
@@ -22,6 +24,8 @@ function base(): MusicSection {
 const duck = (targets: ModAssignment[], extra: Partial<Modulator> = {}): Modulator =>
   ({ id: 'f', name: 'Duck', kind: 'follower', bipolar: false, attackSec: 0.005, releaseSec: 0.15, source: { track: 'kick' }, targets, ...extra })
 const vol = (track: string, depth: number, extra: Partial<ModAssignment> = {}): ModAssignment => ({ track, prop: 'volume', depth, ...extra })
+/** A plugin dry/wet target: not followed (plugin parameter timing is a separate design). */
+const plugin: ModAssignment = { track: 'pad', prop: 'pluginMix', depth: -1, param: { slot: 'p1' } }
 const graphOf = (s: MusicSection) => {
   const g = sectionToGraph(applyModulation(s), () => undefined)
   assert.ok(g.ok, g.ok ? '' : g.error)
@@ -49,7 +53,7 @@ test('follower: a valid assignment goes to the engine (no lane, no notice) and r
   assert.ok(requiredVersion('setGraph', { graph: graphOf(base()) as unknown as Record<string, unknown> }) < FOLLOWER_PROTOCOL)
 })
 
-test('follower: plain reasons for a later / same / removed / folder source, an effect or master target, and off', () => {
+test('follower: plain reasons for a later / same / removed / folder source, a master pan target, and off', () => {
   const key = (a: ModAssignment): string => `f\u0000${modTargetKey(a)}`
   const later = must(base(), { op: 'setModulation', modulators: [duck([vol('kick', -1)], { source: { track: 'pad' } })] })
   assert.equal(modulationReport(later).assignments[key(vol('kick', -1))], MOD_NOTICE.followerOrder)
@@ -59,14 +63,60 @@ test('follower: plain reasons for a later / same / removed / folder source, an e
   assert.equal(modulationReport(gone).modulators.f, MOD_NOTICE.followerSourceGone)
   const folder = must(base(), { op: 'setModulation', modulators: [duck([vol('pad', -1)], { source: { track: 'fold' } })] })
   assert.equal(modulationReport(folder).modulators.f, MOD_NOTICE.followerFolder)
-  const master = must(base(), { op: 'setModulation', modulators: [duck([vol('master', -1)])] })
-  assert.equal(modulationReport(master).assignments[key(vol('master', -1))], MOD_NOTICE.followerTarget)
+  const mpan: ModAssignment = { track: 'master', prop: 'pan', depth: -1 }
+  const master = must(base(), { op: 'setModulation', modulators: [duck([mpan])] }) // the master has no pan
+  assert.equal(modulationReport(master).assignments[key(mpan)], MOD_NOTICE.followerTarget)
   const off = must(base(), { op: 'setModulation', modulators: [duck([vol('pad', -1)], { enabled: false })] })
   assert.equal(modulationReport(off).modulators.f, MOD_NOTICE.off)
   for (const s of [later, self, gone, folder, master, off]) {
     assert.equal(sectionFollowers(applyModulation(s)).length, 0)
     assert.ok(graphOf(s).tracks.every((t) => t.follow === undefined), 'nothing that does not play reaches the engine')
   }
+})
+
+test('follower targets (protocol 34): built-in cutoff / dry-wet on a track, master volume and master effect reach the graph', () => {
+  let s = must(base(), { op: 'setInserts', target: 'pad', inserts: [newInsert('lp', 'lowpass')] } as MusicCommand)
+  s = must(s, { op: 'setInserts', target: '@master', inserts: [newInsert('ml', 'limiter'), newInsert('mlp', 'lowpass')] } as MusicCommand)
+  const cutoff: ModAssignment = { track: 'pad', prop: 'insertParam', depth: 0.6, param: { slot: 'lp', key: 'freq' } }
+  const wet: ModAssignment = { track: 'pad', prop: 'insertMix', depth: -0.5, param: { slot: 'lp' } }
+  const mwet: ModAssignment = { track: 'master', prop: 'insertMix', depth: -0.4, param: { slot: 'mlp' } }
+  s = must(s, { op: 'setModulation', modulators: [duck([cutoff, wet, vol('master', -0.7), mwet])] })
+  const r = modulationReport(s)
+  assert.deepEqual(r.assignments, {})
+  assert.equal((applyModulation(s).automation ?? []).length, 0, 'followers are never folded into lanes')
+  for (const a of [cutoff, wet, vol('master', -1), mwet]) assert.equal(followerCanTarget(s, a), true)
+  assert.equal(followerCanTarget(s, { track: 'master', prop: 'pan' }), false)
+  assert.equal(followerCanTarget(s, plugin), false)
+  const g = graphOf(s)
+  const kickAt = g.tracks.findIndex((t) => t.id === 'kick')
+  const t = { from: kickAt, attack: 0.005, release: 0.15, bipolar: false, curve: 0, lo: 0, hi: 1 }
+  assert.deepEqual(g.tracks.find((x) => x.id === 'pad')!.follow, [
+    { ...t, prop: 3, depth: 0.6, pos: 0, param: 0, min: 10, max: 22000, log: true },
+    { ...t, prop: 2, depth: -0.5, pos: 0 }
+  ])
+  assert.deepEqual(g.masterFollow, [{ ...t, prop: 0, depth: -0.7 }, { ...t, prop: 2, depth: -0.4, pos: 1 }])
+  assert.equal(requiredVersion('setGraph', { graph: g as unknown as Record<string, unknown> }), FOLLOWER_TARGETS_PROTOCOL)
+  // the effect goes away: a plain notice, nothing reaches the engine for it
+  const gone = must(s, { op: 'setInserts', target: 'pad', inserts: [] } as MusicCommand)
+  assert.ok(modulationReport(gone).assignments[`f\u0000${modTargetKey(cutoff)}`] !== undefined)
+  assert.equal(graphOf(gone).tracks.find((x) => x.id === 'pad')!.follow, undefined)
+})
+
+test('follower stems: a follower source outside the stem plays key-only (no output); a master follower keeps its source too', () => {
+  const s = must(base(), { op: 'setModulation', modulators: [duck([vol('pad', -1)])] })
+  const plan = stemKeyPlan(s, ['pad'])
+  assert.deepEqual([...(plan.keyOnly?.play ?? [])], ['kick'])
+  const g = sectionToGraph(applyModulation(plan.section), () => undefined, undefined, plan.keyOnly)
+  assert.ok(g.ok)
+  if (!g.ok) return
+  const kick = g.value.tracks.find((t) => t.id === 'kick')!
+  assert.equal(kick.noOutput, true, 'the source adds nothing to the stem file')
+  assert.equal(kick.mute, false, 'but it plays, so the follower hears it as in the full mix')
+  assert.equal(g.value.tracks.find((t) => t.id === 'pad')!.follow?.length, 1)
+  const m = must(base(), { op: 'setModulation', modulators: [duck([vol('master', -1)])] })
+  assert.deepEqual([...(stemKeyPlan(m, ['pad']).keyOnly?.play ?? [])], ['kick'])
+  // without followers (or keys) the stem is the plain solo, as before
+  assert.equal(stemKeyPlan(base(), ['pad']).keyOnly, null)
 })
 
 test('follower: an LFO on the same target still folds; the follower carries the tightest min / max; edits change the whole graph', () => {

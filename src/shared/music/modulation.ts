@@ -54,7 +54,8 @@ export const MOD_NOTICE = {
   followerFolder: 'A folder has no sound of its own. Choose a track, bus or return to follow.',
   followerSelf: 'A follower cannot listen to the track it moves.',
   followerOrder: 'A follower can only listen to a track that plays before the one it moves. Move the source track above it, or follow a track that feeds it.',
-  followerTarget: 'An audio follower can move a track’s volume or pan. Other parameters are not followed yet.',
+  followerTarget: 'An audio follower can move volume, pan or a built-in effect. Plugin parameters are not followed yet.',
+  followerChoice: 'An audio follower cannot move a switch or choice setting. Pick a parameter with a range.',
   noTempo: 'This modulator follows the tempo, and the tempo map cannot be read. It does not play.',
   targetGone: 'The parameter this modulator drives was removed. The assignment is kept but not played.',
   off: 'Switched off.',
@@ -516,14 +517,20 @@ export function applyModulation(s: MusicSection, report?: ModulationReport): Mus
 }
 
 /**
- * An audio follower assignment the engine plays: `source` and `target` are track ids, times in seconds, depth / lo / hi in
- * the target's normalised 0..1 range (volume -60..24 dB, pan -1..1). Engine-only: set on the folded section by
- * `applyModulation` as `followers`, read by `sectionToGraph`, never stored in a project.
+ * An audio follower assignment the engine plays: `source` is a track id, `target` a track id or `master`, times in seconds,
+ * depth / lo / hi in the target's normalised 0..1 range (volume -60..24 dB, pan -1..1, dry/wet 0..1, a built-in parameter
+ * over min..max, log-scaled when `log`). Insert targets carry the chain position `pos` (and `param`, the parameter index).
+ * Engine-only: set on the folded section by `applyModulation` as `followers`, read by `sectionToGraph`, never stored.
  */
 export interface EngineFollower {
   source: string
   target: string
-  prop: 'volume' | 'pan'
+  prop: 'volume' | 'pan' | 'insertMix' | 'insertParam'
+  pos?: number
+  param?: number
+  min?: number
+  max?: number
+  log?: boolean
   attackSec: number
   releaseSec: number
   bipolar: boolean
@@ -534,6 +541,34 @@ export interface EngineFollower {
 }
 /** The followers `applyModulation` left on a folded section (none: empty). */
 export const sectionFollowers = (s: MusicSection): readonly EngineFollower[] => ((s as { followers?: EngineFollower[] }).followers ?? [])
+
+/**
+ * Source -> target track pairs of the enabled audio followers whose source exists (`to` = a track id or `master`). For a stem
+ * render (stemsKey.ts): a source outside the stem is kept key-only so the follower moves its target as in the full mix.
+ * Unplayable assignments (later source, removed target) are included; keeping their source adds nothing to the stem file.
+ */
+export function followerEdges(s: MusicSection): Array<{ from: string; to: string }> {
+  if ((s as Record<string, unknown>).modulators === undefined) return []
+  const out: Array<{ from: string; to: string }> = []
+  for (const m of readModulators(s)) {
+    if (m.kind !== 'follower' || m.enabled === false || followerSourceProblem(s, m)) continue
+    for (const a of m.targets) if (a.track !== m.source!.track) out.push({ from: m.source!.track, to: a.track })
+  }
+  return out
+}
+
+/**
+ * Whether an audio follower can move this target kind: volume (a track or the master), a track's pan, a built-in effect's
+ * dry/wet or a ranged built-in parameter (not a choice / switch). Plugin parameters are not followed (their parameter queue
+ * timing is a separate design). The dialog offers only these; `engineFollowers` gives the others a notice.
+ */
+export function followerCanTarget(s: MusicSection, a: Pick<ModAssignment, 'track' | 'prop' | 'param'>): boolean {
+  if (a.prop === 'pluginParam' || a.prop === 'pluginMix') return false
+  if (a.prop === 'pan') return a.track !== 'master'
+  if (a.prop !== 'insertParam') return true
+  const spec = insertLaneState(s, asCurve({ ...a, depth: 0 } as ModAssignment, 'probe')).spec
+  return !!spec && !(spec.steps && spec.steps.length > 0) && spec.max > spec.min
+}
 
 /** Why a follower modulator cannot listen to its source (null: it can). */
 function followerSourceProblem(s: MusicSection, m: Modulator): string | null {
@@ -556,12 +591,24 @@ function engineFollowers(s: MusicSection, mods: readonly Modulator[], report?: M
     for (const a of m.targets) {
       const key = modTargetKey(a)
       const note = (n: string): void => { if (report) report.assignments[`${m.id}\u0000${key}`] = n }
-      if ((a.prop !== 'volume' && a.prop !== 'pan') || a.track === 'master') { note(MOD_NOTICE.followerTarget); continue }
+      if (a.prop === 'pluginParam' || a.prop === 'pluginMix' || (a.prop === 'pan' && a.track === 'master')) { note(MOD_NOTICE.followerTarget); continue }
       const st = targetState(s, a)
       if (!st.applied) { note(st.notice ?? MOD_NOTICE.targetGone); continue }
       if (a.track === source) { note(MOD_NOTICE.followerSelf); continue }
-      if ((order.get(source) ?? Infinity) >= (order.get(a.track) ?? -1)) { note(MOD_NOTICE.followerOrder); continue }
-      out.push({ key, f: { source, target: a.track, prop: a.prop, attackSec: m.attackSec ?? 0.01, releaseSec: m.releaseSec ?? 0.2, bipolar: m.bipolar, depth: a.depth, curve: a.curve ?? 'linear', lo: a.min ?? 0, hi: a.max ?? 1 } })
+      // every track plays before the master
+      if (a.track !== 'master' && (order.get(source) ?? Infinity) >= (order.get(a.track) ?? -1)) { note(MOD_NOTICE.followerOrder); continue }
+      let where: Pick<EngineFollower, 'pos' | 'param' | 'min' | 'max' | 'log'> = {}
+      if (a.prop === 'insertMix' || a.prop === 'insertParam') {
+        const ls = insertLaneState(s, asCurve(a, 'probe'))
+        if (a.prop === 'insertMix') where = { pos: ls.pos }
+        else {
+          const spec = ls.spec
+          // a choice parameter has steps, not a range a level can move along
+          if (!spec || (spec.steps && spec.steps.length > 0) || !(spec.max > spec.min)) { note(MOD_NOTICE.followerChoice); continue }
+          where = { pos: ls.pos, param: ls.index, min: spec.min, max: spec.max, log: paramLogScaled(spec) }
+        }
+      }
+      out.push({ key, f: { source, target: a.track, prop: a.prop, ...where, attackSec: m.attackSec ?? 0.01, releaseSec: m.releaseSec ?? 0.2, bipolar: m.bipolar, depth: a.depth, curve: a.curve ?? 'linear', lo: a.min ?? 0, hi: a.max ?? 1 } })
     }
   }
   return out

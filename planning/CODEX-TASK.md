@@ -1,4 +1,4 @@
-﻿Status: ready
+﻿Status: done
 Overlap-ok: yes (1.6.12 audio/native work)
 Model: opus
 Agents: claude-opus
@@ -13,9 +13,9 @@ Patent: none known
 Tests: npm run typecheck; test/modulation*.test.ts; test/follower*.test.ts; npm run test:rt at 0/1/3 workers; full npm test + npm run build before the last commit
 
 ## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) cp1+cp2 engine + wire
-Done: cp1 (insert dry/wet + parameter targets, engine + protocol 34 wire), cp2 (master volume / master insert targets)
-Next action: cp3 stems (stemsKey: follower source key-only in a stem without it), then cp4 control plane (engineFollowers insert/master targets, sectionToGraph pos/param/min/max/log + masterFollow, dialog targets, help).
+Last commit: (this commit) cp3+cp4 stems, control plane, dialog, help, report (cp1+cp2: 81de0e566)
+Done: cp1, cp2, cp3, cp4
+Next action: none (task done; report planning/reports/R12b-EP2-follower-effect-targets.md)
 Failing: none (automationWire 'engine session' timing test failed once under parallel load, passes alone)
 Files in progress (uncommitted): none
 

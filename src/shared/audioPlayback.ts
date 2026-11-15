@@ -120,14 +120,22 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
     const src = pos.get(e.from)
     if (src !== undefined && src < (pos.get(e.to) ?? -1)) keyAt.set(`${e.to}\u0000${e.pos}`, src)
   }
-  // EP-2 audio followers left by applyModulation (engine-only field): source graph index, only from an earlier track.
+  // EP-2 audio followers left by applyModulation (engine-only field): source graph index, only from an earlier track (any
+  // track for the master, which plays after all of them). Insert targets carry the chain position (and parameter + range).
   const followOf = new Map<string, GraphFollow[]>()
   for (const f of (section as { followers?: readonly EngineFollower[] }).followers ?? []) {
     const src = pos.get(f.source)
-    if (src === undefined || src >= (pos.get(f.target) ?? -1)) continue
+    if (src === undefined || (f.target !== 'master' && src >= (pos.get(f.target) ?? -1))) continue
     const list = followOf.get(f.target) ?? []
     if (list.length >= MAX_FOLLOW_PER_TRACK) continue
-    list.push({ from: src, prop: f.prop === 'pan' ? 1 : 0, attack: f.attackSec, release: f.releaseSec, bipolar: f.bipolar, depth: f.depth, curve: f.curve === 'exp' ? 1 : f.curve === 'log' ? 2 : 0, lo: f.lo, hi: f.hi })
+    const prop = f.prop === 'pan' ? 1 : f.prop === 'insertMix' ? 2 : f.prop === 'insertParam' ? 3 : 0
+    if (prop >= 2 && (f.pos === undefined || f.pos < 0)) continue
+    if (prop === 3 && (f.param === undefined || f.param < 0 || f.min === undefined || f.max === undefined)) continue
+    list.push({
+      from: src, prop, attack: f.attackSec, release: f.releaseSec, bipolar: f.bipolar, depth: f.depth, curve: f.curve === 'exp' ? 1 : f.curve === 'log' ? 2 : 0, lo: f.lo, hi: f.hi,
+      ...(prop >= 2 ? { pos: f.pos } : {}),
+      ...(prop === 3 ? { param: f.param, min: f.min, max: f.max, log: f.log === true } : {})
+    })
     followOf.set(f.target, list)
   }
   return buildGraphDescription({
@@ -137,6 +145,7 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
     ...(typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}),
     ...(metronome && metronome.clicks.length > 0 ? { clicks: metronome.clicks, ...(metronome.clickGain !== undefined ? { clickGain: metronome.clickGain } : {}) } : {}),
     ...withTempo(section),
+    ...(followOf.has('master') ? { masterFollow: followOf.get('master') } : {}),
     tracks: ordered.map((t) => {
       const folders = mixAncestors(section, t.id).map((a) => byId.get(a)).filter((a): a is MusicTrack => a?.type === 'folder')
       const folderGain = folders.reduce((g, f) => g * dbToGain(f.gainDb), 1)

@@ -3,13 +3,14 @@
  * assign each to parameters with a depth and response curve. Opened from the mixer's Add row and Ctrl K (`music.modulation`).
  * Every edit is one `setModulation` command built by shared/music/modulation.ts (a slider drag is one coalesced undo step).
  * What plays and what does not comes from `modulationReport` (the same fold the engine path uses), shown per modulator and
- * per target. The audio follower is played by the engine (volume and pan of a track after its source in the mix).
+ * per target. The audio follower is played by the engine (volume, pan, built-in effect dry/wet and ranged parameters of a
+ * track after its source in the mix, and the master's volume and effects).
  * Plugin parameters are listed by name from the slot's parameter list; a plugin parameter target has a Base control.
  */
 import { useMemo, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import {
-  addModulatorCommand, assignModulatorCommand, modTargetKey, modTargetLabel, modTargetOptions, modulationReport, modulatorsUnreadable,
+  addModulatorCommand, assignModulatorCommand, followerCanTarget, modTargetKey, modTargetLabel, modTargetOptions, modulationReport, modulatorsUnreadable,
   newModulator, readModulators, removeModulatorCommand, unassignModulatorCommand, updateModulatorCommand, type ModAssignment, type Modulator, type ModulatorPatch
 } from '../../../../shared/music/modulation'
 import type { LfoShape, MidiSignal, ModCurve, ModKind } from '../../../../shared/music/modulationModel'
@@ -159,9 +160,9 @@ function TargetRow(p: { section: MusicSection; m: Modulator; a: ModAssignment; w
 function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnType<typeof modulationReport>; run: (c: Parameters<typeof musicCommand>[0], coalesce?: string) => void }): React.JSX.Element {
   const { section, m, report, run } = p
   const lists = useAllSlotParams()
-  // an audio follower moves a track's volume or pan (what the engine follows), so only those are offered for it
+  // an audio follower is offered only what the engine follows (no plugin parameters, no switch / choice settings)
   const options = useMemo(() => modTargetOptions(section, pluginParamLookup(lists))
-    .filter((o) => m.kind !== 'follower' || ((o.target.prop === 'volume' || o.target.prop === 'pan') && o.target.track !== 'master')), [section, lists, m.kind])
+    .filter((o) => m.kind !== 'follower' || followerCanTarget(section, o.target)), [section, lists, m.kind])
   const taken = new Set(m.targets.map(modTargetKey))
   const set = (patch: ModulatorPatch, coalesce?: string): void => run(updateModulatorCommand(section, m.id, patch), coalesce && `mod:${m.id}:${coalesce}`)
   const notPlaying = report.modulators[m.id]

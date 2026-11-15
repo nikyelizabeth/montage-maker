@@ -1610,6 +1610,18 @@ static void testFollowerTargets()
             maxd = std::max ({ maxd, (double) std::fabs (ref.l[(size_t) i] - off[(size_t) i * 2]), (double) std::fabs (ref.r[(size_t) i] - off[(size_t) i * 2 + 1]) });
         std::printf ("    %s: offline vs real-time max |diff| %.3g\n", names[mode], maxd);
         CHECK (pre == 0 && maxd == 0.0, "mix export of a follower-target graph nulls against the real-time render");
+        // Pad stem (stemsKey.ts): the kick plays key-only (no output), the filler is soloed away. The pad (right channel)
+        // equals the full mix; the kick adds nothing to the stem.
+        {
+            GraphSpec st = g;
+            st.tracks[0].noOutput = true;
+            st.tracks[1].mute = true;
+            const Out so = keyRender (st, frames, 64, 0);
+            double md = 0.0, leak = 0.0;
+            for (int i = 0; i < frames; ++i) { md = std::max (md, (double) std::fabs (so.r[(size_t) i] - ref.r[(size_t) i])); leak = std::max (leak, (double) std::fabs (so.l[(size_t) i])); }
+            std::printf ("    %s: pad stem vs full mix max |diff| %.3g, kick leak on the left %.3g\n", names[mode], md, leak);
+            CHECK (md == 0.0 && leak < 1e-6, "a stem with the follower source key-only moves its target exactly as the full mix");
+        }
         // A cut swap during a burst hands the envelope over (same edge): no change.
         {
             Engine e; e.setSampleRate (48000.0); Controller ctl (e);

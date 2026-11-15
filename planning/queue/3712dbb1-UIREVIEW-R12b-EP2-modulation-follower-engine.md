@@ -26,5 +26,9 @@ Modulation dialog by R12b-EP2-modulation-follower-engine (commit on develop, see
 3. Verdict + at most ONE fix task (review-loop cap) for high/medium differences.
 
 ## Manager decisions (carried over)
-- Follower targets: track volume / pan only (engine); other targets show a plain notice.
+- Updated by R12b-EP2-follower-effect-targets (claude-opus): the follower's Modulate picker now offers track volume / pan,
+  built-in effect dry/wet and ranged parameters, master volume and master effects (shared `followerCanTarget`); plugin
+  parameters, switch / choice settings and master pan are not offered. Review the longer picker (an effect on Pad and the
+  master in the fixture) as part of checkpoint 1.
+- Follower targets (original): track volume / pan only (engine); other targets show a plain notice.
 - Source must come earlier in the mix (same rule as sidechain keys).

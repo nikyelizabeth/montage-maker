@@ -20,7 +20,7 @@ Click **Modulation…** under the mixer, or press **Ctrl K** and run **Modulatio
 | **Envelope** | Rises and falls each time it is triggered: **Attack**, **Decay**, **Sustain** and **Release**. **Trigger**: every 1/16 note to 8 bars, or the notes on a MIDI track. A new trigger starts again from the current level, so it does not click. |
 | **Step sequence** | Plays 4, 8 or 16 values in turn, one per **Step length**, in time with the song. |
 | **MIDI source** | Follows the MIDI on a track: **Note velocity**, a **Controller (CC)**, **Pitch bend**, **Channel pressure** or **Key pressure (MPE)**. The value stays until the next event. |
-| **Audio follower** | Follows how loud another track is (**Listens to**). **Attack** sets how fast it rises when the track gets louder, **Release** how fast it falls back. It moves a track's **Volume** or **Pan**. For example, to make a pad duck under the kick drum, let it listen to the kick and move the pad's volume with a negative depth. |
+| **Audio follower** | Follows how loud another track is (**Listens to**). **Attack** sets how fast it rises when the track gets louder, **Release** how fast it falls back. It moves a track's **Volume** or **Pan**, a built-in effect's **Dry/wet** or ranged parameter, or the **Master** volume and master effects. For example, to make a pad duck under the kick drum, let it listen to the kick and move the pad's volume with a negative depth; to open a filter with the drums, move the filter's **Frequency** with a positive depth. |
 
 | Control | What it does |
 | --- | --- |
@@ -49,11 +49,12 @@ In the arrangement, a modulated parameter's automation lane shows a **Modulated 
 
 ## Limits
 
-- An audio follower moves only a track's **Volume** or **Pan** (not effect parameters or the master yet).
-- It listens to a track that plays **before** the one it moves in the mix: put the source track above it (or follow a track that feeds its bus). Otherwise the dialog says why it does not play.
+- An audio follower moves a track's **Volume** or **Pan**, a built-in effect's **Dry/wet** or a parameter with a range (for example a filter **Frequency**), and the **Master** volume or a master effect. It does not move plugin parameters or switch settings (such as a detector mode); those are not offered.
+- On an effect parameter it moves in steps of about 1 millisecond, and the effect's dry/wet glides on its own, so nothing clicks.
+- It listens to a track that plays **before** the one it moves in the mix: put the source track above it (or follow a track that feeds its bus). Every track plays before the master, so any track can move the master. Otherwise the dialog says why it does not play.
 - It hears what you hear from the source: after its fader, so a muted source does not move anything. A level from -60 dB up to 0 dB moves the parameter from none to the full depth.
 - It reacts within about 1 millisecond (and the fader glides over about 5 milliseconds, so it never clicks). Playback and export give the same result.
-- When an exported stem leaves the source track out, that stem has no follower movement.
+- An exported stem that leaves the source track out still moves as in the full mix: the source plays silently for the follower and adds nothing to the stem file.
 - A plugin parameter appears under **Modulate** once it has an automation lane on that plugin (it is shown as **Parameter** and a number until the plugin's parameter names are available). The full list of a plugin's parameters by name is not shown yet.
 - Modulation follows the song up to its end (the last clip, note, loop or automation point) plus 2 seconds. After that, the last value holds.
 - Fast modulation on a long song is smoothed to fit the engine's point budget. If the budget runs out, a target shows **Too much modulation** and is not modulated.

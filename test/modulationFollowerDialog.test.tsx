@@ -71,9 +71,9 @@ test('Modulation dialog: add an audio follower, it listens to Kick and ducks the
   assert.equal(m?.kind, 'follower')
   assert.equal(m.source?.track, 'kick', 'a new follower listens to the first track')
   assert.equal((one('[data-testid="mod-follow-source"]') as HTMLSelectElement).value, 'kick')
-  // only track volume / pan are offered (no effect parameters, no master)
+  // what the engine follows is offered: track volume / pan and the master volume (no effects in this project)
   const labels = [...(one('[data-testid="mod-assign"]') as HTMLSelectElement).options].map((o) => o.textContent ?? '').slice(1)
-  assert.deepEqual(labels, ['Kick · Volume', 'Kick · Pan', 'Pad · Volume', 'Pad · Pan'])
+  assert.deepEqual(labels, ['Kick · Volume', 'Kick · Pan', 'Pad · Volume', 'Pad · Pan', 'Master · Volume'])
   const padVol = [...(one('[data-testid="mod-assign"]') as HTMLSelectElement).options].find((o) => o.textContent === 'Pad · Volume')!.value
   pick('[data-testid="mod-assign"]', padVol)
   const s = music()

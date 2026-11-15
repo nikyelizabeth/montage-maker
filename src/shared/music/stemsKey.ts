@@ -6,9 +6,12 @@
  * A source that plays in the full mix but not in the stem is rendered key-only: soloed (so its own sources, bus members and
  * instrument score play) but with no output and no sends outside the key-only set, so it adds nothing to the stem file.
  * A source that is muted or soloed away in the full mix stays a silent key, as in the full mix.
+ * Audio followers (modulation.ts) are handled the same way: the source of a follower whose target plays in the stem (or is
+ * the master, which every stem plays through) is kept key-only, so the follower hears what it hears in the full mix.
  */
 import { isAudibleInMix } from './mixer'
 import { keyEdges } from './keyRouting'
+import { followerEdges } from './modulation'
 import { feedTargets, type MusicSection } from './model'
 
 /** Tracks a stem graph renders key-only: `play` (no output, no sends leaving the set) and `silent` (muted). */
@@ -29,7 +32,7 @@ export function stemKeyPlan(section: MusicSection, trackIds: readonly string[]):
   const ids = new Set(trackIds)
   if (!ids.size) return { section, keyOnly: null }
   const plain = soloOnly(section, ids)
-  const edges = keyEdges(section)
+  const edges: Array<{ from: string; to: string }> = [...keyEdges(section), ...followerEdges(section)]
   if (!edges.length) return { section: plain, keyOnly: null }
   const sources = new Set<string>()
   // A keyed track that plays in the stem needs its source; a key-only source needs its own key sources and the tracks that
@@ -42,7 +45,7 @@ export function stemKeyPlan(section: MusicSection, trackIds: readonly string[]):
   for (let grew = true; grew;) {
     grew = false
     const sec = soloOnly(section, new Set([...ids, ...sources]))
-    for (const e of edges) if (isAudibleInMix(sec, e.to) && add(sec, e.from)) grew = true
+    for (const e of edges) if ((e.to === 'master' || isAudibleInMix(sec, e.to)) && add(sec, e.from)) grew = true
     for (const t of section.tracks) if (feedTargets(t).some((to) => sources.has(to)) && add(sec, t.id)) grew = true
   }
   if (!sources.size) return { section: plain, keyOnly: null }
