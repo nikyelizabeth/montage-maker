@@ -1,6 +1,13 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CommandContext } from '../../../shared/commands'
-import { groupOfCategory, groupResults, helpTopicIdFromResult, searchCommands, searchHelpArticles } from '../../../shared/commandSearch'
+import {
+  groupOfCategory,
+  groupResults,
+  helpPageIdFromResult,
+  helpTopicIdFromResult,
+  searchCommands,
+  searchHelpArticles
+} from '../../../shared/commandSearch'
 import type { HelpTopicId } from '../../../shared/helpTopics'
 import { getBinding, hasBinding, runCommand, unboundCommandWhy } from '../store/commands'
 import { platformOf } from '../store/menuItems'
@@ -15,16 +22,18 @@ function Marked({ text, marks }: { text: string; marks: number[] }): React.JSX.E
   )
 }
 
-/** Command Search (Ctrl/Cmd+K): static commands + HELP articles (UQ-5); nothing project- or profile-specific is indexed. */
+/** Command Search (Ctrl/Cmd+K): static commands + HELP articles (UQ-5 + HD-3 offline pages); nothing project- or profile-specific is indexed. */
 export function CommandSearch({
   ctx,
   onClose,
   onOpenHelpTopic,
+  onOpenHelpPage,
   returnFocus
 }: {
   ctx: CommandContext
   onClose: () => void
   onOpenHelpTopic?: (id: HelpTopicId) => void
+  onOpenHelpPage?: (id: string) => void
   /** Element that had focus before the palette opened; Esc restores it. Commands that open a dialog should focus this first so Dialog captures it as opener. */
   returnFocus?: HTMLElement | null
 }): React.JSX.Element {
@@ -36,7 +45,7 @@ export function CommandSearch({
   const results = useMemo(() => {
     const cmds = searchCommands(query, ctx, platformOf(), { labelOf: (id) => getBinding(id)?.label?.() }).map((r) => {
       // Help articles use synthetic ids; only real command ids need a bound handler.
-      if (!r.enabled || r.id.startsWith('help.topic.') || hasBinding(r.id)) return r
+      if (!r.enabled || r.id.startsWith('help.topic.') || r.id.startsWith('help.page.') || hasBinding(r.id)) return r
       return { ...r, enabled: false, why: unboundCommandWhy(r.id) }
     })
     const help = ctx.locked ? [] : searchHelpArticles(query)
@@ -80,6 +89,11 @@ export function CommandSearch({
     const topic = helpTopicIdFromResult(r.id)
     if (topic) {
       onOpenHelpTopic?.(topic)
+      return
+    }
+    const page = helpPageIdFromResult(r.id)
+    if (page) {
+      onOpenHelpPage?.(page)
       return
     }
     void runCommand(r.id)

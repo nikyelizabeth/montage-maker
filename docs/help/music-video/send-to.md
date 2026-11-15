@@ -3,10 +3,12 @@
 Send song or clip audio between Video and Music in the **same project**. Each send is either a **Live link** (edits follow) or a **Copy** (independent). Later studios (Live, teleprompter) appear in menus and Command Search but refuse until they ship.
 
 ## Open Send to
-- **Edit › Send to** — Song → Video (live or copy), Clip → Music (live or copy), and the later Live / teleprompter rows.
+- **Edit › Send to** or **Tools › Send to** — Song → Video (live or copy), Clip → Music (live or copy), and the later Live / teleprompter rows. (Tools › Browser › Send to project is separate: Browser media into the open project.)
 - Or press **Ctrl+K** (or **Ctrl+Shift+P**), type **Send** or **Send song** / **Send clip**, and choose a command.
 
 Undo (Ctrl+Z) reverses each change that writes to the project. A short toast shows **Live link** or **Copy** after a successful send, or a refusal reason when the target is not ready or nothing is selected.
+
+![Edit › Send to submenu](images/send-to-edit-menu.png)
 
 ![Command Search listing Send-to commands](images/send-to-ctrlk.png)
 

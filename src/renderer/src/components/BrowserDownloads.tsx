@@ -17,6 +17,7 @@ import {
   retryBrowserDownload,
   useBrowserDownloadJobs
 } from '../store/browserDownloads'
+import { sendDownloadJobToProject } from '../store/browserSendToProject'
 import { Icon } from './icons'
 
 /** Harness-only: `window.dispatchEvent(new CustomEvent('mm-seed-browser-downloads', { detail: JobSummary[] | null }))`. */
@@ -105,9 +106,18 @@ function DownloadRow({ job }: { job: JobSummary }): React.JSX.Element {
             </IconButton>
           )}
           {job.status === 'done' && (job.outputs.length > 0 || !!job.destRoot) && (
-            <IconButton label="Open folder" data-testid="browser-download-open" onClick={() => void openBrowserDownloadFolder(job)}>
-              <Icon name="open" />
-            </IconButton>
+            <>
+              <IconButton
+                label="Send to project: add the finished files to the open project (one undo step)"
+                data-testid="browser-download-send"
+                onClick={() => sendDownloadJobToProject(job.id)}
+              >
+                <Icon name="importFiles" />
+              </IconButton>
+              <IconButton label="Open folder" data-testid="browser-download-open" onClick={() => void openBrowserDownloadFolder(job)}>
+                <Icon name="open" />
+              </IconButton>
+            </>
           )}
         </span>
       </div>

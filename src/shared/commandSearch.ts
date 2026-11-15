@@ -1,11 +1,12 @@
 /**
  * Command Search (H9): pure fuzzy ranking over the static command table. Only `label`, `category` and `description` of
  * registry descriptors are indexed, so no project, scene, profile, preset, recent-file or window name can appear in results.
- * Help articles (UQ-5) come from the static HELP_TOPICS table and appear in a HELP group when the query matches.
+ * Help articles (UQ-5 + HD-3) come from HELP_TOPICS and the bundled offline Markdown catalog; both appear in HELP.
  */
 import { commandState, COMMANDS, type CommandContext, type CommandDef } from './commands'
 import { formatAccelerator, parseAccelerator, type AccPlatform } from './accelerator'
 import { HELP_TOPICS, searchHelp, type HelpTopicId } from './helpTopics'
+import { offlineHelpPage, searchOfflineHelp } from './offlineHelp'
 
 export interface SearchResult {
   id: string
@@ -25,11 +26,19 @@ export const SEARCH_GROUP_ORDER: readonly SearchGroup[] = ['PROJECT', 'MEDIA', '
 
 /** Prefix for synthetic help-article result ids (`help.topic.<HelpTopicId>`). */
 export const HELP_TOPIC_CMD_PREFIX = 'help.topic.'
+/** Prefix for bundled offline Markdown pages (`help.page.<offlineId>`). */
+export const HELP_PAGE_CMD_PREFIX = 'help.page.'
 
 export function helpTopicIdFromResult(id: string): HelpTopicId | null {
   if (!id.startsWith(HELP_TOPIC_CMD_PREFIX)) return null
   const topic = id.slice(HELP_TOPIC_CMD_PREFIX.length)
   return HELP_TOPICS.some((t) => t.id === topic) ? (topic as HelpTopicId) : null
+}
+
+export function helpPageIdFromResult(id: string): string | null {
+  if (!id.startsWith(HELP_PAGE_CMD_PREFIX)) return null
+  const page = id.slice(HELP_PAGE_CMD_PREFIX.length)
+  return offlineHelpPage(page) ? page : null
 }
 
 /** Group shown in the Ctrl K dropdown, derived only from the command's registry category (nothing user-specific is indexed). */
@@ -54,27 +63,46 @@ export function groupOfCategory(category: string): SearchGroup {
 }
 
 /**
- * Ranked help articles for Ctrl K (UQ-5). Empty query returns nothing (commands stay first); non-empty uses searchHelp.
- * Ids are static (`help.topic.<id>`); labels/summaries come only from HELP_TOPICS.
+ * Ranked help articles for Ctrl K (UQ-5 + HD-3). Empty query returns nothing (commands stay first).
+ * Topics use `help.topic.<id>`; offline Markdown pages use `help.page.<id>` (bundled, offline).
+ * Guided topics and offline pages are interleaved by fuzzy score so Markdown pages are not crowded out.
  */
 export function searchHelpArticles(query: string, limit = 12): SearchResult[] {
   const q = query.trim()
   if (!q) return []
-  const out: SearchResult[] = []
+  type Scored = SearchResult & { score: number }
+  const scored: Scored[] = []
   for (const topic of searchHelp(q)) {
-    if (out.length >= limit) break
     const label = topic.title
     const hit = fuzzy(q, `${topic.title} ${topic.summary} ${topic.keywords.join(' ')}`)
-    out.push({
+    scored.push({
       id: `${HELP_TOPIC_CMD_PREFIX}${topic.id}`,
       label,
       category: 'Help article',
       enabled: true,
       keys: [],
-      marks: hit?.marks.filter((i) => i < label.length) ?? []
+      marks: hit?.marks.filter((i) => i < label.length) ?? [],
+      score: hit?.score ?? 0
     })
   }
-  return out
+  const seenLabels = new Set(scored.map((r) => r.label.toLowerCase()))
+  for (const page of searchOfflineHelp(q)) {
+    if (seenLabels.has(page.title.toLowerCase())) continue
+    seenLabels.add(page.title.toLowerCase())
+    const label = page.title
+    const hit = fuzzy(q, `${page.title} ${page.summary} ${page.keywords.join(' ')}`)
+    scored.push({
+      id: `${HELP_PAGE_CMD_PREFIX}${page.id}`,
+      label,
+      category: 'Help article',
+      enabled: true,
+      keys: [],
+      marks: hit?.marks.filter((i) => i < label.length) ?? [],
+      score: hit?.score ?? 0
+    })
+  }
+  scored.sort((a, b) => b.score - a.score || a.label.localeCompare(b.label))
+  return scored.slice(0, limit).map(({ score: _s, ...r }) => r)
 }
 
 /** Splits ranked results into non-empty groups (fixed group order, rank preserved inside each group). */

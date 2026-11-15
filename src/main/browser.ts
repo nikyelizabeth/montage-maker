@@ -1328,7 +1328,7 @@ function chooseMenuBookmark(ctx: ChooseCtx, url: string, title: string, onBar: b
   say(bookmarkMessage(outcome, onBar))
 }
 
-function chooseMenuFetchMedia(ctx: ChooseCtx, mode: 'download' | 'library' | 'convert', fromLink: boolean): void {
+function chooseMenuFetchMedia(ctx: ChooseCtx, mode: 'download' | 'library' | 'project' | 'convert', fromLink: boolean): void {
   const { tab, click, d, say } = ctx
   const item = menuItemFor(tab, click, fromLink)
   if (!item) return say('That media cannot be fetched by address, so it cannot be downloaded.')

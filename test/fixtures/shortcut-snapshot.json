@@ -134,6 +134,15 @@
       "Tools > Browser"
     ]
   },
+  "browser.sendToProject": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
+    ]
+  },
   "browser.home": {
     "shortcut": null,
     "also": [],
@@ -582,7 +591,8 @@
     "scope": "global",
     "local": false,
     "menu": [
-      "Edit > Send to"
+      "Edit > Send to",
+      "Tools > Send to"
     ]
   },
   "sendTo.songToVideoCopy": {
@@ -591,7 +601,8 @@
     "scope": "global",
     "local": false,
     "menu": [
-      "Edit > Send to"
+      "Edit > Send to",
+      "Tools > Send to"
     ]
   },
   "sendTo.clipAudioToMusicLive": {
@@ -600,7 +611,8 @@
     "scope": "global",
     "local": false,
     "menu": [
-      "Edit > Send to"
+      "Edit > Send to",
+      "Tools > Send to"
     ]
   },
   "sendTo.clipAudioToMusicCopy": {
@@ -609,7 +621,8 @@
     "scope": "global",
     "local": false,
     "menu": [
-      "Edit > Send to"
+      "Edit > Send to",
+      "Tools > Send to"
     ]
   },
   "sendTo.imageToLive": {
@@ -618,7 +631,8 @@
     "scope": "global",
     "local": false,
     "menu": [
-      "Edit > Send to"
+      "Edit > Send to",
+      "Tools > Send to"
     ]
   },
   "sendTo.scriptToTeleprompter": {
@@ -627,7 +641,8 @@
     "scope": "global",
     "local": false,
     "menu": [
-      "Edit > Send to"
+      "Edit > Send to",
+      "Tools > Send to"
     ]
   },
   "music.deviceSetup": {

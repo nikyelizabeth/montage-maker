@@ -13,7 +13,10 @@ import {
   captureTitle,
   useBrowserCaptures
 } from '../store/browserCaptures'
+import { flushPendingSendToProject, sendCaptureAssetsToProject } from '../store/browserSendToProject'
 import type { AssetView } from '../../../shared/library'
+import { ContextMenu } from './ContextMenu'
+import type { MenuItem } from './Menu'
 import { Icon } from './icons'
 
 /** Harness-only: `window.dispatchEvent(new CustomEvent('mm-seed-browser-captures', { detail: AssetView[] | null }))`. */
@@ -32,10 +35,26 @@ export const BROWSER_CAPTURES_EMPTY =
 function CaptureRow({ asset }: { asset: AssetView }): React.JSX.Element {
   const title = captureTitle(asset)
   const meta = captureMeta(asset)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   // Title column takes the width (meta under it); Media icon = in-app Library, not the external-link glyph.
   // A raw native row target would need a control-allowlist bump (scripts/, Must-not-touch).
   return (
-    <li className="browser-bm browser-cap-row" data-testid="browser-capture-row" data-asset={asset.id}>
+    <li
+      className="browser-bm browser-cap-row"
+      data-testid="browser-capture-row"
+      data-asset={asset.id}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        setMenu({
+          x: e.clientX,
+          y: e.clientY,
+          items: [
+            { label: 'Send to project', title: 'Add this Library item to the open project (one undo step)', onSelect: () => sendCaptureAssetsToProject([asset]) },
+            { label: 'Show in Library', onSelect: () => void runCommand('workspace.library') }
+          ]
+        })
+      }}
+    >
       <div className="browser-cap-main">
         <span className="browser-row-title" title={title}>
           {title}
@@ -44,6 +63,13 @@ function CaptureRow({ asset }: { asset: AssetView }): React.JSX.Element {
       </div>
       <span className="browser-row-actions">
         <IconButton
+          label="Send to project: add this Library item to the open project (one undo step)"
+          data-testid="browser-capture-send"
+          onClick={() => sendCaptureAssetsToProject([asset])}
+        >
+          <Icon name="importFiles" />
+        </IconButton>
+        <IconButton
           label="Show in Library"
           data-testid="browser-capture-library"
           onClick={() => void runCommand('workspace.library')}
@@ -51,6 +77,7 @@ function CaptureRow({ asset }: { asset: AssetView }): React.JSX.Element {
           <Icon name="media" />
         </IconButton>
       </span>
+      {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
     </li>
   )
 }
@@ -68,6 +95,10 @@ export function BrowserCaptures({ isPrivate }: { isPrivate: boolean }): React.JS
     return () => window.removeEventListener(SEED_EVENT, on)
   }, [])
   const assets = seed != null ? browserCaptureAssets(seed) : live
+  // REACH-10: page-media Send to project arms a pending add; flush when Library delivery lands.
+  useEffect(() => {
+    flushPendingSendToProject(assets)
+  }, [assets])
   return (
     <aside className="browser-side" aria-label="Captures" data-testid="browser-captures">
       <div className="browser-card-head browser-side-head">

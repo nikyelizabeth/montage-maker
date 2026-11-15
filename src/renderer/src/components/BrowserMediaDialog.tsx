@@ -17,13 +17,19 @@ import {
 } from '../../../shared/extract'
 import { QUALITY_LABELS, type OutputQuality } from '../../../shared/perf'
 import { loadBrowserDownloadPrefs, saveBrowserDownloadPrefs } from '../store/browserDownloadPrefs'
+import { armBrowserSendToProject } from '../store/browserSendToProject'
 import { AudioQualityPicker } from './AudioQualityPicker'
 import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
 
 type Act = (a: string, p?: Record<string, unknown>) => Promise<{ ok: boolean; error?: string; [k: string]: unknown }>
 
-const TITLES = { download: 'Download media', library: 'Download to Library', convert: 'Extract & Convert' } as const
+const TITLES = {
+  download: 'Download media',
+  library: 'Download to Library',
+  project: 'Send to project',
+  convert: 'Extract & Convert'
+} as const
 /** Longest side the result may have (the picture is scaled to fit inside a square this size). */
 const SIZES: (number | null)[] = [null, 2160, 1440, 1080, 720, 480, 360]
 
@@ -60,9 +66,12 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
 
   useEffect(() => {
     void loadBrowserDownloadPrefs().then((p) => {
-      setPrefs(p)
-      setTarget(targetFromDownloadPrefs(p))
-      setMem(readMemory(p, choices))
+      // Send to project always files through the Library first (then addAssets when delivery lands).
+      const next = ev.mode === 'project' ? { ...p, library: true } : p
+      setPrefs(next)
+      setTarget(targetFromDownloadPrefs(next))
+      setMem(readMemory(next, choices))
+      if (ev.mode === 'project') void saveBrowserDownloadPrefs(next)
     })
     // choices identity follows ev.kinds for this dialog instance (keyed by mode+ids in the parent).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -82,7 +91,8 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
   }
 
   const start = (): void => {
-    const problem = ev.mode === 'download' ? null : targetProblem(target, lib, false)
+    const dest = ev.mode === 'project' ? { ...target, library: true } : target
+    const problem = ev.mode === 'download' ? null : targetProblem(dest, lib, false)
     if (problem) return setMsg(problem)
     const from = parseClock(fromText)
     const to = parseClock(toText)
@@ -90,7 +100,7 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
     const rp = rangeProblem({ from, to })
     if (rp) return setMsg(rp)
     if (name.trim() && !safeBase(name).trim()) return setMsg('Enter a file name.')
-    const withDest = downloadPrefsFromTarget(target, prefs)
+    const withDest = downloadPrefsFromTarget(dest, prefs)
     const next = ev.mode === 'convert' ? mergeFormatMemory(withDest, mem, formatTouched, choices) : withDest
     setPrefs(next)
     void saveBrowserDownloadPrefs(next)
@@ -98,8 +108,8 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
       from,
       to,
       precise,
-      keepFile: target.keepFile,
-      library: target.library ? { folderId: target.folderId } : null,
+      keepFile: dest.keepFile,
+      library: dest.library ? { folderId: dest.folderId } : null,
       convert: choice.target ?? 'keep',
       audio: audioFormat,
       videoQuality: mem.quality,
@@ -110,8 +120,10 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
     setBusy(true)
     void act('mediaPick', { id: ev.tabId, ids: ev.ids, mode, options }).then((r) => {
       setBusy(false)
-      if (r.ok) onClose()
-      else if (r['notice'] === true) setNotice(true)
+      if (r.ok) {
+        if (ev.mode === 'project') armBrowserSendToProject(ev.ids.length)
+        onClose()
+      } else if (r['notice'] === true) setNotice(true)
       else setMsg(r.error ?? 'The download could not be started.')
     })
   }
@@ -196,7 +208,16 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
                 )}
               </>
             )}
-            {ev.mode !== 'download' && <OutputDestination value={target} onChange={persistTarget} fileLabel="the Downloads folder" />}
+            {ev.mode !== 'download' && (
+              <OutputDestination
+                value={ev.mode === 'project' ? { ...target, library: true } : target}
+                onChange={(t) => persistTarget(ev.mode === 'project' ? { ...t, library: true } : t)}
+                fileLabel="the Downloads folder"
+              />
+            )}
+            {ev.mode === 'project' && (
+              <p className="muted small">Saves to the Library first, then adds it to the open project when the download finishes (one undo step).</p>
+            )}
             {ev.mode === 'convert' && (
               <>
                 {single && (
@@ -234,7 +255,7 @@ export function BrowserMediaDialog({ ev, act, onClose }: { ev: MediaDialogReques
                 Cancel
               </button>
             </div>
-            <p className="muted small">Progress is in the Jobs tab.</p>
+            <p className="muted small">{ev.mode === 'project' ? 'Progress is in Jobs and Downloads. Captures lists Library results.' : 'Progress is in the Jobs tab.'}</p>
           </>
         )}
       </div>

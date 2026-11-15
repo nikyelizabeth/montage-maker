@@ -12,22 +12,25 @@ The Browser workspace provides an isolated web browser inside Montage Maker for 
 
 ![Browser with the bookmarks bar and the Media box listing the pictures on the page, Mirage theme](images/browser-media-mirage.png)
 
-### Media on this page / Save to Library
+### Media on this page / Save to Library / Send to project
 1. Click **Media** in the toolbar (or search **Media on this page** with **Ctrl+K**, or choose **Tools** > **Browser** > **Media on this page**). The number on the button is how many video, audio and image items were found on the page.
 2. To save page media to the Library with **Add to the Library** already on, click **Save to Library** in the toolbar (or **Ctrl+K** then **Save to Library**, or **Tools** > **Browser** > **Save to Library**). That opens the same Media box and turns Library on if you had turned it off.
-3. Pick **All**, **Video**, **Audio** or **Images** in the filter row. The round-arrow button next to it is **Scan again**, for media the page loads later. **Hide small images** hides icons, spacers and tracking pixels.
-4. The Media box lists each item as a card: the title on one line (hover it for the full title and address), the kind and size below, and a preview. When a preview can't be made (for example a streamed video), the item shows an icon for its kind; hover it to see why ("No preview: …"). An item never shows an empty box.
-5. Use the download arrow on a card to save or download that item, or the open-in-tab button to play or look at it. To save several, tick them (or click **Select all**): **Save to Library N** (when Library is on) or **Download N**, plus **Extract & Convert…**, then appear above the list. **Download options** holds where the files go (Library and/or the Downloads folder) and the optional range. Click **Media** again or the **×** to close the box. Saved items then show under **Captures**.
+3. To save page media to the Library and add it to the open project, click **Send to project** in the toolbar (or **Ctrl+K** then **Send to project**, or **Tools** > **Browser** > **Send to project**). Tick items and use **Send to project N**. The download runs through Jobs; when Library delivery finishes, the items are added to the project (one undo step). You can also right-click an image, video or audio on the page and choose **Send to project…**.
+4. Pick **All**, **Video**, **Audio** or **Images** in the filter row. The round-arrow button next to it is **Scan again**, for media the page loads later. **Hide small images** hides icons, spacers and tracking pixels.
+5. The Media box lists each item as a card: the title on one line (hover it for the full title and address), the kind and size below, and a preview. When a preview can't be made (for example a streamed video), the item shows an icon for its kind; hover it to see why ("No preview: …"). An item never shows an empty box.
+6. Use the download arrow on a card to save or download that item, or the open-in-tab button to play or look at it. To save several, tick them (or click **Select all**): **Send to project N** (when you opened Send to project), **Save to Library N** (when Library is on) or **Download N**, plus **Extract & Convert…**, then appear above the list. **Download options** holds where the files go (Library and/or the Downloads folder) and the optional range. Click **Media** again or the **×** to close the box. Saved items then show under **Captures**.
 
 ![Media box with one item ticked: the bulk Save to Library and Extract & Convert buttons show, Mirage theme](images/browser-media-selected-mirage.png)
 
 ![Save to Library opens Media with Add to the Library on, Mirage theme](images/browser-save-to-library-mirage.png)
 
+![Send to project opens Media with Add to the Library on, Mirage theme](images/browser-send-to-project-mirage.png)
+
 ### Bookmarks, History, Downloads, Captures and Browser settings boxes
 Bookmarks, History, Downloads, Captures, Media and Browser settings each open in their own box on the right, with their own close button. While a box is open, its toolbar button (or the **⋯** button for Browser settings) is shown pressed. Click **Media**, **Downloads**, **Captures**, **Bookmarks** or **History** again to close its box; Browser settings closes with its **×**. **Delete all bookmarks** in Browser settings is red and asks you to click again to confirm.
 - **Bookmarks** (toolbar button): the list comes first, each bookmark a card with edit (pencil) and delete (bin) buttons. The folder button in the box header reveals the **New folder** name field. The **i** next to the heading explains the bookmarks bar.
-- **Downloads** (toolbar button, **Tools** > **Browser** > **Browser downloads**, or **Ctrl+K** then **Browser downloads**): media downloads from this Browser (started from Media on this page or a right-click). Each row shows the title with a right-aligned percent, a thin progress bar, and a one-line status; Pause, Resume, Cancel, Retry and Open folder are compact icon buttons when they apply. The **?** next to the heading explains Jobs, locking and Private windows. A badge on the toolbar button counts downloads still in progress. **Open Jobs…** opens the Jobs tab for archive and bulk actions.
-- **Captures** (toolbar button, **Tools** > **Browser** > **Browser captures**, or **Ctrl+K** then **Browser captures**): Library items saved from this Browser (the same set as **Captures (Browser)** in the Library). Each row shows the title, a short provenance line, and **Show in Library**. The **?** next to the heading explains Library and Private windows. **Open Library…** opens the Library.
+- **Downloads** (toolbar button, **Tools** > **Browser** > **Browser downloads**, or **Ctrl+K** then **Browser downloads**): media downloads from this Browser (started from Media on this page or a right-click). Each row shows the title with a right-aligned percent, a thin progress bar, and a one-line status; Pause, Resume, Cancel, Retry, **Send to project** (when finished) and Open folder are compact icon buttons when they apply. The **?** next to the heading explains Jobs, locking and Private windows. A badge on the toolbar button counts downloads still in progress. **Open Jobs…** opens the Jobs tab for archive and bulk actions.
+- **Captures** (toolbar button, **Tools** > **Browser** > **Browser captures**, or **Ctrl+K** then **Browser captures**): Library items saved from this Browser (the same set as **Captures (Browser)** in the Library). Each row shows the title, a short provenance line, **Send to project** (adds that Library item to the open project) and **Show in Library**. Right-click a row for the same actions. The **?** next to the heading explains Library and Private windows. **Open Library…** opens the Library.
 - **History** (toolbar button or **Ctrl+H**): search, then the list by day; each entry shows the site and time, with a bin button to delete it. **Clear history…** in the box header deletes the last hour, 24 hours, 7 days or all time, after you confirm. The same clearing is in **Settings** > **Security** > **Browser**.
 - **Browser settings…** (in the **⋯** menu): homepage, what opens first, search engine, bookmarks bar, popups and media extraction, one field under the other. The explanations sit behind the **i** buttons. Privacy and lock settings are in **Settings** > **Security** > **Browser**; the box has a **Security settings…** button.
 
@@ -72,7 +75,7 @@ Bookmarks, History, Downloads, Captures, Media and Browser settings each open in
 
 ### Browser right-click menu
 1. Right-click any link to open it in a new tab or window, copy the address, set it as your homepage, bookmark it, or choose **Download linked file**.
-2. Right-click an image, video, or audio element to **Open media in new tab**, **Download media**, **Download to Library…**, **Extract & Convert…**, or **Copy media address**.
+2. Right-click an image, video, or audio element to **Open media in new tab**, **Download media**, **Download to Library…**, **Send to project…**, **Extract & Convert…**, or **Copy media address**.
 3. Right-click an empty area of the page to navigate back/forward, reload, move the tab to a new window, or bookmark the page.
 
 ### Browser lock
@@ -93,7 +96,7 @@ Bookmarks, History, Downloads, Captures, Media and Browser settings each open in
 - **Ctrl+Shift+N**: Open a new private window (registered as **New private window** under File).
 - **Ctrl+H**: Open or close the History box (registered as **Browser history** under Tools).
 - **Ctrl+Shift+B**: Show or hide the bookmarks bar.
-- **Ctrl+K**, then **Media on this page**, **Save to Library**, **Browser downloads**, **Browser captures** or **Browser home page**: open the Media (with Library on for Save to Library), Downloads or Captures box, or go to the homepage.
+- **Ctrl+K**, then **Media on this page**, **Save to Library**, **Send to project**, **Browser downloads**, **Browser captures** or **Browser home page**: open the Media (with Library on for Save to Library / Send to project), Downloads or Captures box, or go to the homepage.
 - The **Private Browsing** toolbar button (an eye with a line through it) opens a private window, like **Ctrl+Shift+N**.
 - **Enter**: Navigate to the typed address or search query in the address bar.
 - Standard clipboard shortcuts (**Ctrl+C**, **Ctrl+V**, **Ctrl+A**) function in address inputs and editable page fields.

@@ -62,7 +62,7 @@
     "test:scopes": "native\\audio-service\\build\\Release\\mm-meter-scopes-test.exe",
     "test:mc": "native\\audio-service\\build\\Release\\mm-mc-bench.exe test",
     "bench:vault": "set MM_VAULT_BENCH=1&& node --import ./test/ts-hooks.mjs --test test/vaultClient.test.ts",
-    "bench:mc":"native\\audio-service\\build\\Release\\mm-mc-bench.exe bench",
+    "bench:mc": "native\\audio-service\\build\\Release\\mm-mc-bench.exe bench",
     "soak:rt": "native\\audio-service\\build\\Release\\mm-rt-test.exe soak 60",
     "soak:tracks": "native\\audio-service\\build\\Release\\mm-rt-test.exe tracksbuf",
     "soak:rt:buf": "native\\audio-service\\build\\Release\\mm-rt-test.exe soakbuf",
@@ -117,7 +117,8 @@
     "scorecard": "node scripts/scorecard/index.mjs",
     "docs:copy-instrument-shots": "node -e \"const f=require('fs');const s='planning/app/shots/codex-instrument-';const d='docs/help/music/images/';f.copyFileSync(s+'picker-1280x800.png',d+'instrument-picker.png');f.copyFileSync(s+'bounce-1280x800.png',d+'instrument-bounce.png')\"",
     "ci:packaged-service": "node scripts/ci/check-packaged-service.mjs",
-    "verify:dev": "node scripts/verify-dev-env.mjs"
+    "verify:dev": "node scripts/verify-dev-env.mjs",
+    "help:offline:gen": "node scripts/gen-offline-help.mjs"
   },
   "build": {
     "appId": "com.montagemaker.app",

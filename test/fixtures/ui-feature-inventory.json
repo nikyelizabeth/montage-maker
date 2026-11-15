@@ -2,10 +2,10 @@
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
     "commands": 340,
-    "menuEntries": 216,
+    "menuEntries": 217,
     "withShortcut": 123,
     "localShortcuts": 120,
-    "commandSearchOnly": 126,
+    "commandSearchOnly": 125,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -831,6 +831,84 @@
           "kind": "toolbar",
           "where": "Browser toolbar",
           "label": "Save to Library",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "browser.sendToProject",
+      "label": "Send to project",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [
+        "Tools > Browser > Send to project"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(browser) + requestBrowserSendToProject()",
+      "owner": "browser",
+      "tiers": {
+        "video": "primary",
+        "music": "primary",
+        "combined": "primary",
+        "home": "primary",
+        "library": "primary",
+        "browser": "primary",
+        "player": "primary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "player"
+      ],
+      "primaryLocation": "Browser toolbar",
+      "secondaryAccess": [
+        "menu",
+        "context-menu",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Send to project",
+        "Send to project…"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Browser toolbar",
+          "label": "Send to project",
+          "via": "direct"
+        },
+        {
+          "kind": "context-menu",
+          "where": "Browser page media menu",
+          "label": "Send to project…",
+          "via": "direct"
+        },
+        {
+          "kind": "context-menu",
+          "where": "Browser Captures row",
+          "label": "Send to project",
           "via": "direct"
         }
       ],
@@ -5190,51 +5268,6 @@
           "kind": "panel",
           "where": "Mixer › Add routing track",
           "label": "Add macro",
-          "via": "registry"
-        }
-      ],
-      "permission": null
-    },
-    {
-      "id": "music.modulation",
-      "label": "Modulation…",
-      "shortLabel": null,
-      "category": "Edit",
-      "menus": [],
-      "shortcut": null,
-      "also": [],
-      "scope": "music",
-      "local": false,
-      "needs": [
-        "unlocked",
-        "studio:music+combined",
-        "project-writable"
-      ],
-      "commandSearch": true,
-      "nativeMenu": false,
-      "handler": "Mixer.modulation",
-      "owner": "music",
-      "tiers": {
-        "music": "advanced",
-        "combined": "advanced"
-      },
-      "availableIn": [
-        "music",
-        "combined"
-      ],
-      "offeredOutsideOwner": [],
-      "primaryLocation": "Mixer › Add routing track",
-      "secondaryAccess": [
-        "Ctrl K"
-      ],
-      "screenLabels": [
-        "Modulation…"
-      ],
-      "surfaces": [
-        {
-          "kind": "panel",
-          "where": "Mixer › Add routing track",
-          "label": "Modulation…",
           "via": "registry"
         }
       ],
