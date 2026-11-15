@@ -346,6 +346,22 @@ build_zimg() {
   mark_done "${id}"
 }
 
+# Montage Mirage local patches (LGPL-2.1+, listed in docs/CODEC-LICENSING.md and shipped in the
+# corresponding-source archive from scripts/ffmpeg/patches). Idempotent: safe on a re-used source tree.
+apply_local_patches() {
+  local dir="$1"
+  local patches="${ROOT}/scripts/ffmpeg/patches"
+  cp -f "${patches}/mmencproto.c" "${dir}/libavformat/mmencproto.c"
+  if ! grep -q ff_mmenc_protocol "${dir}/libavformat/protocols.c"; then
+    sed -i 's/^extern const URLProtocol ff_md5_protocol;/&\nextern const URLProtocol ff_mmenc_protocol;/' "${dir}/libavformat/protocols.c"
+  fi
+  if ! grep -q CONFIG_MMENC_PROTOCOL "${dir}/libavformat/Makefile"; then
+    sed -i 's/^OBJS-\$(CONFIG_SUBFILE_PROTOCOL) .*/&\nOBJS-$(CONFIG_MMENC_PROTOCOL)             += mmencproto.o/' "${dir}/libavformat/Makefile"
+  fi
+  grep -q ff_mmenc_protocol "${dir}/libavformat/protocols.c" || { echo "mmenc patch: protocols.c not patched" >&2; exit 1; }
+  grep -q CONFIG_MMENC_PROTOCOL "${dir}/libavformat/Makefile" || { echo "mmenc patch: Makefile not patched" >&2; exit 1; }
+}
+
 build_ffmpeg() {
   local FF_VER
   FF_VER="$("${NODE_BIN}" -e "console.log(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).ffmpeg.version)" "${VERS_JSON}")"
@@ -374,6 +390,8 @@ build_ffmpeg() {
     FLAGS+=("${line}")
   done < <("${NODE_BIN}" "${ROOT}/scripts/ffmpeg/profiles.mjs" flags "${PROFILE}" win)
 
+  apply_local_patches "${FF_DIR}"
+
   echo "==> configure FFmpeg, profile ${PROFILE} (${#FLAGS[@]} flags)"
   (
     cd "${FF_DIR}"
@@ -385,7 +403,7 @@ build_ffmpeg() {
       --pkg-config-flags="--static" \
       --extra-cflags="-I${PREFIX}/include ${HOST_CFLAGS} -Wno-incompatible-pointer-types" \
       --extra-ldflags="-L${PREFIX}/lib ${HOST_LDFLAGS} -static-libgcc -static-libstdc++" \
-      --extra-libs="-lpthread -lm" \
+      --extra-libs="-lpthread -lm -lbcrypt" \
       "${FLAGS[@]}"
     echo "==> make FFmpeg"
     make -j"${JOBS}"
