@@ -1,9 +1,9 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (cp1 commit pending) R12b-stems-midi cp1 audit
-Done: cp1 (gap list in planning/reports/R12b-stems-midi.md: only multi-format batch variants missing)
-Next action: commit cp2 code (request variants + stemVariants.ts + main batch + dialog "Also save as"), then help/COVERAGE/harness shot, full test + build.
+Last commit: 83f597f57 R12b-stems-midi cp1 audit (cp2 code commit follows)
+Done: cp1; cp2 code (request variants, stemVariants.ts, main batch for mix + stems, dialog "Also save as")
+Next action: help (export-wav.md) + COVERAGE + real harness shot of "Also save as", full npm test + build, report, log, Status done.
 Failing: none (stemVariants 5/5, native stems 3/3, related 77/77, typecheck clean)
-Files in progress (uncommitted): src/shared/audioRender.ts, src/shared/stemVariants.ts, src/shared/exportGoals.ts, src/main/audioPlaybackIpc.ts, src/renderer/src/components/music/RenderMixDialog.tsx, src/renderer/src/styles.css, test/stemVariants.test.ts, test/native/stemVariantsNative.test.ts
+Files in progress (uncommitted): none
 
 # Task
 Status: ready

@@ -8488,6 +8488,9 @@ html:has(.onb-screen) body {
 .render-mix-row.render-mix-tags { align-items: flex-start; }
 .render-mix-row > .ui-textfield.render-mix-short { flex: 0 1 9rem; min-width: 0; }
 .render-mix-error { font-weight: 600; }
+/* Extra formats: a plain group (no fieldset frame), checkboxes wrap in rows under the label like other fields. */
+.render-mix-also { border: 0; margin: 0; padding: 0; min-inline-size: 0; display: flex; flex-wrap: wrap; column-gap: var(--space-4); row-gap: var(--space-2); }
+.render-mix-also > legend { padding: 0; margin-block-end: var(--space-2); }
 .render-mix-count { padding-bottom: var(--space-3); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .render-mix-section-head { display: flex; align-items: center; gap: var(--space-2); }
 .render-mix-section-head h3 { margin: 0; }

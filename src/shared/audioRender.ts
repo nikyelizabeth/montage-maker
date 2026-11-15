@@ -56,7 +56,16 @@ export interface RenderRequest {
   sampleRate?: ExportSampleRate
   /** 'mono' folds the mix to one channel (channel average); absent = the render's channels (stereo). */
   channels?: 'mono'
+  /**
+   * Further file formats of the same render (same range, tags, rate and channels), at most `MAX_RENDER_VARIANTS`. Each is its own
+   * job in one batch with the main format (see stemVariants.ts for the file names); none may repeat the main format or each other.
+   */
+  variants?: RenderVariant[]
 }
+
+/** One extra file format of a render. `kbps` is MP3 only (default 192); `dither` defaults to 'none'. */
+export interface RenderVariant { container: RenderContainer; bitDepth: RenderBitDepth; dither?: RenderDither; kbps?: number }
+export const MAX_RENDER_VARIANTS = 3
 
 /**
  * Metadata a mix file can carry besides its title. Where each lands:
@@ -158,8 +167,35 @@ function formatProblem(depth: unknown, dither: unknown, container: unknown, kbps
   return undefined
 }
 
+/** Same file format = same container, bit depth (MP3 ignores it) and MP3 bitrate; dither alone does not make another file. */
+export const renderFormatKey = (r: { container?: RenderContainer; bitDepth: RenderBitDepth; kbps?: number }): string => {
+  const c = r.container ?? 'wav'
+  return c === 'mp3' ? `mp3-${r.kbps ?? DEFAULT_MP3_KBPS}` : `${c}-${r.bitDepth}`
+}
+
+function validateVariants(raw: unknown, main: RenderRequest): Checked<RenderVariant[]> {
+  if (!Array.isArray(raw) || raw.length > MAX_RENDER_VARIANTS) return bad(`Choose at most ${MAX_RENDER_VARIANTS} extra formats.`)
+  const seen = new Set([renderFormatKey(main)])
+  const out: RenderVariant[] = []
+  for (const x of raw) {
+    if (!isPlain(x) || !Object.keys(x).every((k) => ['container', 'bitDepth', 'dither', 'kbps'].includes(k))) return bad('bad extra format')
+    const dither = x['dither'] ?? 'none'
+    const problem = formatProblem(x['bitDepth'], dither, x['container'], x['kbps'])
+    if (problem) return bad(problem)
+    if (x['container'] === 'mp3' && (main.sampleRate ?? 0) > MP3_MAX_RATE) return bad('MP3 is written at 48 kHz or lower.')
+    const v: RenderVariant = { container: x['container'] as RenderContainer, bitDepth: x['bitDepth'] as RenderBitDepth }
+    if (dither === 'tpdf') v.dither = 'tpdf'
+    if (x['kbps'] !== undefined) v.kbps = x['kbps'] as number
+    const key = renderFormatKey(v)
+    if (seen.has(key)) return bad('The same format is chosen twice.')
+    seen.add(key)
+    out.push(v)
+  }
+  return { ok: true, value: out }
+}
+
 export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
-  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither', 'container', 'kbps', 'title', 'tags', 'stems', 'sampleRate', 'channels'].includes(k))) return bad('bad render request')
+  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither', 'container', 'kbps', 'title', 'tags', 'stems', 'sampleRate', 'channels', 'variants'].includes(k))) return bad('bad render request')
   const checkedRange = validateRange(v['range'])
   if (!checkedRange.ok) return checkedRange
   const range = checkedRange.value
@@ -189,6 +225,11 @@ export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
   if (kbps !== undefined) value.kbps = kbps as number
   if (typeof title === 'string' && title.trim()) value.title = title.trim()
   if (tags !== undefined && Object.keys(tags as object).length) value.tags = { ...(tags as RenderTags) }
+  if (v['variants'] !== undefined) {
+    const vs = validateVariants(v['variants'], value)
+    if (!vs.ok) return vs
+    if (vs.value.length) value.variants = vs.value
+  }
   return { ok: true, value }
 }
 

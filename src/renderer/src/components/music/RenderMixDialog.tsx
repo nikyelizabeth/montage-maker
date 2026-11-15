@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { sectionRefs } from '../../../../shared/audioPlayback'
-import { EXPORT_SAMPLE_RATES, MAX_RENDER_COMMENT, MAX_RENDER_TITLE, MAX_TAIL_SECONDS, type RenderTagKey, MP3_KBPS, MP3_MAX_RATE, normalizeRenderTags, planStems, renderTagProblem, type ExportSampleRate, validateRenderRequest, type RenderBitDepth, type RenderContainer } from '../../../../shared/audioRender'
+import { EXPORT_SAMPLE_RATES, MAX_RENDER_COMMENT, MAX_RENDER_VARIANTS, MAX_RENDER_TITLE, MAX_TAIL_SECONDS, type RenderTagKey, MP3_KBPS, MP3_MAX_RATE, normalizeRenderTags, planStems, renderTagProblem, type ExportSampleRate, validateRenderRequest, type RenderBitDepth, type RenderContainer } from '../../../../shared/audioRender'
 import { readMusic } from '../../../../shared/music/model'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
-import { DEFAULT_MIX_CHOICES, exportViewOf, goalCapabilities, mixRenderRequest, mixSummary, type ExportView, type MixChoices } from '../../../../shared/exportGoals'
+import { DEFAULT_MIX_CHOICES, exportViewOf, goalCapabilities, mixAlsoFormats, mixRenderRequest, mixSummary, type ExportView, type MixChoices } from '../../../../shared/exportGoals'
 import * as store from '../../store/project'
 import { engineSectionNow } from '../../store/automationControl'
 import { Button, Checkbox, Dialog, Popover, SegmentedControl, Select, TextField } from '../../ui'
@@ -76,6 +76,8 @@ export function RenderMixDialog({
   const [c, setC] = useState<MixChoices>(DEFAULT_MIX_CHOICES)
   const set = (patch: Partial<MixChoices>): void => setC((x) => ({ ...x, ...patch }))
   const { stems, container, bits, dither, kbps, title, tags, withMaster, range, tail } = c
+  // Extra formats that will really be rendered (the main format and unknown keys drop out).
+  const also = mixAlsoFormats(c)
   const pick = (v: string): void => {
     const m = /^(wav|aiff|flac|mp3)_?(\d+)$/.exec(v)
     if (!m) return
@@ -107,7 +109,7 @@ export function RenderMixDialog({
   const hasLoop = !!music?.loop && music.loop.end > music.loop.start
   const caps = useMemo(() => goalCapabilities([], false, { audioRender: !refusal }), [refusal])
   // Same plan main uses for the stem files (read-only): tracks or groups, + 1 for the full mix when ticked.
-  const stemCount = music && stems !== 'mix' ? planStems(music, 'Mix', 'wav', { mode: stems, includeMaster: withMaster }).length : null
+  const stemCount = music && stems !== 'mix' ? planStems(music, 'Mix', 'wav', { mode: stems, includeMaster: withMaster }).length * (1 + also.length) : null
 
   const start = async (): Promise<void> => {
     if (!music) return setError('This project has no music to render.')
@@ -222,17 +224,38 @@ export function RenderMixDialog({
                     )}
                   </div>
                   <Select label="Format" value={`${container}${bits}`} onChange={pick} testId="render-bits" options={FORMATS} />
-                  {container === 'mp3' && (
+                  <fieldset className="render-mix-also" data-testid="render-also">
+                    <legend className="ui-label">Also save as (up to {MAX_RENDER_VARIANTS})</legend>
+                    {FORMATS.filter((f) => f.value !== `${container}${bits}`).map((f) => {
+                      const on = also.includes(f.value)
+                      const mp3High = f.value === 'mp324' && c.rate !== 'project' && c.rate > MP3_MAX_RATE
+                      return (
+                        <Checkbox
+                          key={f.value}
+                          label={mp3High ? `${f.label} (48 kHz or lower)` : f.label}
+                          checked={on}
+                          disabled={!on && (mp3High || also.length >= MAX_RENDER_VARIANTS)}
+                          onChange={(v) => set({ also: v ? [...also, f.value] : (c.also ?? []).filter((x) => x !== f.value) })}
+                          testId={`render-also-${f.value}`}
+                        />
+                      )
+                    })}
+                  </fieldset>
+                  {(container === 'mp3' || also.includes('mp324')) && (
                     <Select label="MP3 quality" value={String(kbps)} onChange={(v) => set({ kbps: Number(v) })} testId="render-kbps" options={MP3_KBPS.map((k) => ({ value: String(k), label: `${k} kbps` }))} />
                   )}
                   {stems !== 'mix' && <Checkbox label="Also save the full mix (Master)" checked={withMaster} onChange={(v) => set({ withMaster: v })} testId="render-stems-master" />}
-                  {bits === 16 && container !== 'mp3' && (
+                  {((bits === 16 && container !== 'mp3') || also.some((k) => k.endsWith('16'))) && (
                     <Checkbox label="Add dither when reducing to 16-bit" checked={dither} onChange={(v) => set({ dither: v })} testId="render-dither" />
                   )}
                   <Select
                     label="Sample rate"
                     value={String(c.rate)}
-                    onChange={(v) => set({ rate: v === 'project' ? 'project' : (Number(v) as ExportSampleRate) })}
+                    onChange={(v) => {
+                      const rate = v === 'project' ? 'project' : (Number(v) as ExportSampleRate)
+                      // MP3 has no rate above 48 kHz: an extra MP3 is dropped rather than left to fail at Render.
+                      set({ rate, ...(rate !== 'project' && rate > MP3_MAX_RATE ? { also: (c.also ?? []).filter((x) => x !== 'mp324') } : {}) })
+                    }}
                     testId="render-sample-rate"
                     options={[
                       { value: 'project', label: music ? `${music.sampleRate / 1000} kHz (project)` : 'Project rate' },

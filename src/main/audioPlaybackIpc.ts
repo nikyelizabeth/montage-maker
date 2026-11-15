@@ -24,7 +24,8 @@ import { realtimeCapture } from './realtimeBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, playbackSoloPlan, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
-import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, planStems, renderFileFilter, renderOutput, renderSpan, stemFileProblem, stemSection, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, renderFileFilter, renderOutput, renderSpan, stemFileProblem, stemSection, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { formatLabel, mixVariantFiles, planStemVariants, renderFormatRequests } from '../shared/stemVariants'
 import { encodingSink, isEncoded } from './audioEncode'
 import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
@@ -360,9 +361,13 @@ function slotNames(section: { tracks: readonly { id: string; name: string }[] })
   }
 }
 
-/** One stem's render job: its own section, instrument score and sampler sources, sink and space check. */
-function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planStems>[number], plainRequest: Omit<RenderRequest, 'stems'>, target: string): { job: RenderJobParams } | { error: string } {
-  const { domain, refs, container, span } = c
+/**
+ * One job of a stems or multi-format batch: its own section (only `trackIds` soloed; empty = the full mix), instrument score and
+ * sampler sources, sink in `plainRequest`'s format, and space check.
+ */
+function stemJob(c: StemRenderStart, folder: string, it: { trackIds: readonly string[] }, plainRequest: RenderRequest, target: string, title: string): { job: RenderJobParams } | { error: string } {
+  const { domain, refs, span } = c
+  const container = containerOf(plainRequest)
   const sec = stemSection(c.section, it.trackIds)
   let instr: InstrumentScore | undefined
   if (c.viaInstruments) {
@@ -383,7 +388,7 @@ function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planS
         attach: (tracks: InstrumentScore['tracks']) => attachSamplers(tracks, samplers, loaded),
         release: async () => { const hs = loaded.splice(0); for (const h of hs) await samplers.loader.unload(h).catch(() => undefined) }
       } } : {}),
-      title: `${domain ? 'Encrypted stem' : 'Stem'} ${String(it.index).padStart(2, '0')} ${it.name}`,
+      title,
       describeSlot: slotNames(sec),
       file: target,
       request: plainRequest,
@@ -402,14 +407,14 @@ function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planS
         else {
           await registerProtectedAudioOutput(domain, target)
           const key = protectedAudioKey(domain)
-          if (!key) throw new Error('Unlock this audio protection domain to render the stems.')
+          if (!key) throw new Error('Unlock this audio protection domain to render these files.')
           inner = await encryptedSink(target, key, Buffer.from(domain, 'hex'))
         }
-        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: c.request.bitDepth, kbps: c.request.kbps, title: c.request.title, tags: c.request.tags }) : inner
+        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: plainRequest.bitDepth, kbps: plainRequest.kbps, title: plainRequest.title, tags: plainRequest.tags }) : inner
       },
       spaceProblem: async (bytes: number) => {
         const free = await freeBytes(folder).catch(() => null)
-        return free !== null && free < bytes + 50e6 ? 'There is not enough free space for these stems on that drive.' : null
+        return free !== null && free < bytes + 50e6 ? 'There is not enough free space for these files on that drive.' : null
       }
     }
   }
@@ -417,31 +422,61 @@ function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planS
 
 /** DAW-D17b: stems go to a folder chosen in the dialog (the window never names a path); the file names come from the plan. */
 async function startStemRender(c: StemRenderStart): Promise<unknown> {
-  const { container, domain } = c
+  const { domain } = c
   const stemsAsk = c.request.stems!
   const folder = await chooseStemsFolder(c.sender)
   if (!folder) return { ok: false, cancelled: true }
-  const probe = outputFileProblem(path.join(folder, `x.${containerExtension(container)}`), container)
-  if (probe) return { ok: false, error: probe }
+  for (const r of renderFormatRequests(c.request)) {
+    const fmt = containerOf(r)
+    const probe = outputFileProblem(path.join(folder, `x.${containerExtension(fmt)}`), fmt)
+    if (probe) return { ok: false, error: probe }
+  }
   const fst = await stat(folder).catch(() => null)
   if (!fst?.isDirectory()) return { ok: false, error: "That folder can't be found." }
-  const plan = planStems(c.section, 'Mix', containerExtension(container), { mode: stemsAsk.mode, includeMaster: stemsAsk.master === true })
+  // Every stem in every chosen format (R12b-stems-midi): one batch, format by format.
+  const plan = planStemVariants(c.section, 'Mix', c.request, { mode: stemsAsk.mode, includeMaster: stemsAsk.master === true })
   if (!plan.length) return { ok: false, error: 'There is nothing audible to export as stems.' }
-  const { stems: _unused, ...plainRequest } = c.request
-  void _unused
+  const multi = !!c.request.variants?.length
   const files: string[] = []
   const items: RenderJobParams[] = []
   for (const it of plan) {
     const bad = stemFileProblem(it.file)
     if (bad) return { ok: false, error: bad }
     const stemTarget = path.resolve(domain ? path.join(folder, it.file) + '.mmenc' : path.join(folder, it.file))
-    const made = stemJob(c, folder, it, plainRequest, stemTarget)
+    const title = `${domain ? 'Encrypted stem' : 'Stem'} ${String(it.stem.index).padStart(2, '0')} ${it.stem.name}${multi ? ` (${formatLabel(it.request)})` : ''}`
+    const made = stemJob(c, folder, it.stem, it.request, stemTarget, title)
     if ('error' in made) return { ok: false, error: made.error }
     files.push(stemTarget)
     items.push(made.job)
   }
   const batch = renderJobs(c.s.service).addBatch(items)
   return batch.ok ? { ok: true, id: batch.ids[0], ids: batch.ids, file: folder, files } : { ok: false, error: batch.error }
+}
+
+/**
+ * R12b-stems-midi: the mix in the chosen format plus each extra format, as one batch of jobs. The main file is the save dialog's
+ * answer (the user confirmed any overwrite there); the extra files sit next to it and are never overwritten silently.
+ */
+async function startMixVariants(c: StemRenderStart, file: string): Promise<unknown> {
+  const reqs = renderFormatRequests(c.request)
+  const names = mixVariantFiles(path.basename(file), reqs)
+  const dir = path.dirname(file)
+  const files: string[] = []
+  const items: RenderJobParams[] = []
+  for (let i = 0; i < reqs.length; i++) {
+    const r = reqs[i]!
+    const name = path.join(dir, names[i]!)
+    const problem = outputFileProblem(name, containerOf(r))
+    if (problem) return { ok: false, error: problem }
+    const target = path.resolve(c.domain ? name + '.mmenc' : name)
+    if (i > 0 && (await stat(target).catch(() => null))) return { ok: false, error: `${path.basename(target)} already exists in that folder. Choose another name or remove the extra format.` }
+    const made = stemJob(c, dir, { trackIds: [] }, r, target, `${c.domain ? 'Encrypted mix' : 'Mix'} as ${formatLabel(r)}`)
+    if ('error' in made) return { ok: false, error: made.error }
+    files.push(target)
+    items.push(made.job)
+  }
+  const batch = renderJobs(c.s.service).addBatch(items)
+  return batch.ok ? { ok: true, id: batch.ids[0], ids: batch.ids, file: files[0], files } : { ok: false, error: batch.error }
 }
 
 /** MX2j: the last `audio:playback:sync` arguments, so a solo mode change can re-sync the same section. */
@@ -547,6 +582,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const dir = path.dirname(file)
     const st = await stat(dir).catch(() => null)
     if (!st?.isDirectory()) return { ok: false, error: "That folder can't be found." }
+    if (rq.value.variants?.length) return startMixVariants({ sender: (e as { sender: Electron.WebContents }).sender, section: m.section, viaInstruments, domain, s: k.s, refs, request: rq.value, span: span.value, container }, file)
     const target = path.resolve(domain ? file + '.mmenc' : file)
     let instruments: InstrumentScore | undefined
     if (viaInstruments) {

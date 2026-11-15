@@ -13,7 +13,7 @@
  * verified = this PC's test encode passed. Swapping a backend never changes a goal or a saved setting.
  */
 import type { ResolveContext } from './codecBackends'
-import { DEFAULT_MP3_KBPS as MP3_DEFAULT, MP3_KBPS, normalizeRenderTags, type ExportSampleRate, type RenderTagKey, type RenderTags, type RenderBitDepth, type RenderContainer, type RenderRange, type StemMode } from './audioRender'
+import { DEFAULT_MP3_KBPS as MP3_DEFAULT, MP3_KBPS, normalizeRenderTags, type ExportSampleRate, type RenderTagKey, type RenderTags, type RenderBitDepth, type RenderContainer, type RenderRange, type RenderVariant, type StemMode } from './audioRender'
 import { audioSummary as audioQualitySummary, cleanAudio, defaultAudio, type AudioQuality } from './audioQuality'
 import {
   DEFAULT_FORMAT,
@@ -626,6 +626,22 @@ export interface MixChoices {
   rate: 'project' | ExportSampleRate
   /** Fold the mix to one channel. */
   mono: boolean
+  /** Extra formats of the same render, as format keys (`flac16`, `mp324`, … same values as the Format list); absent = none. */
+  also?: string[]
+}
+
+/** The Format list's keys (`<container><bits>`; MP3 is `mp324`, its bitrate comes from `kbps`). */
+export const MIX_FORMAT_KEYS = ['wav16', 'wav24', 'wav32', 'aiff16', 'aiff24', 'flac16', 'flac24', 'mp324'] as const
+const parseFormatKey = (k: string): { container: RenderContainer; bits: RenderBitDepth } | null => {
+  const m = /^(wav|aiff|flac|mp3)(16|24|32)$/.exec(k)
+  return m && (MIX_FORMAT_KEYS as readonly string[]).includes(k) ? { container: m[1] as RenderContainer, bits: Number(m[2]) as RenderBitDepth } : null
+}
+
+/** The extra formats actually rendered: known keys, not the main format, no repeats, in the Format list's order. */
+export function mixAlsoFormats(c: Pick<MixChoices, 'container' | 'bits' | 'also'>): string[] {
+  const main = `${c.container}${c.container === 'mp3' ? 24 : c.bits}`
+  const want = new Set(c.also ?? [])
+  return MIX_FORMAT_KEYS.filter((k) => k !== main && want.has(k))
 }
 
 export const DEFAULT_MIX_CHOICES: MixChoices = { stems: 'mix', container: 'wav', bits: 24, dither: false, kbps: MP3_DEFAULT, title: '', tags: {}, withMaster: false, range: 'all', tail: '0', rate: 'project', mono: false }
@@ -642,9 +658,16 @@ export function mixRenderRequest(c: MixChoices): {
   stems?: { mode: StemMode; master?: true }
   sampleRate?: ExportSampleRate
   channels?: 'mono'
+  variants?: RenderVariant[]
 } {
   const range: RenderRange = c.range === 'loop' ? { kind: 'loop' } : { kind: 'all', tailSeconds: Number(c.tail) }
   const tags = normalizeRenderTags(c.tags ?? {})
+  // Extra formats share the dither choice (16-bit PCM only) and the MP3 quality.
+  const variants: RenderVariant[] = mixAlsoFormats(c).flatMap((k) => {
+    const f = parseFormatKey(k)
+    if (!f) return []
+    return [{ container: f.container, bitDepth: f.bits, ...(f.bits === 16 && c.dither && f.container !== 'mp3' ? { dither: 'tpdf' as const } : {}), ...(f.container === 'mp3' ? { kbps: c.kbps } : {}) }]
+  })
   return {
     range,
     bitDepth: c.bits,
@@ -655,7 +678,8 @@ export function mixRenderRequest(c: MixChoices): {
     ...(Object.keys(tags).length ? { tags } : {}),
     ...(c.stems !== 'mix' ? { stems: { mode: c.stems === 'groups' ? ('groups' as const) : ('tracks' as const), ...(c.withMaster ? { master: true as const } : {}) } } : {}),
     ...(c.rate !== 'project' ? { sampleRate: c.rate } : {}),
-    ...(c.mono ? { channels: 'mono' as const } : {})
+    ...(c.mono ? { channels: 'mono' as const } : {}),
+    ...(variants.length ? { variants } : {})
   }
 }
 
@@ -679,6 +703,8 @@ const sameMix = (a: MixChoices, b: MixChoices): boolean =>
 
 /** Which Music goal the choices are, or null = custom (Advanced changed something no goal makes). The hint wins ties. */
 export function recognizeAudioGoal(c: MixChoices, studio: ExportStudio, caps: GoalCapabilities, hint?: AudioSelection | null): AudioSelection | null {
+  // No goal makes several formats at once: extra formats read as custom.
+  if (mixAlsoFormats(c).length) return null
   const tries: AudioSelection[] = hint ? [hint] : []
   const goals = STUDIO_GOALS[studio].map(goalOf).filter((g): g is AudioGoal => g.kind === 'audio')
   // Each destination at its own recommended quality first (WAV 24-bit = "Release master", not "For mastering" at Balanced).
@@ -694,7 +720,9 @@ export function recognizeAudioGoal(c: MixChoices, studio: ExportStudio, caps: Go
 
 /** One line for the summary AND the footer, from the same choices (SIGNOFF note b). */
 export function mixSummary(c: MixChoices): string {
-  const what = c.container === 'mp3' ? `MP3 ${c.kbps} kb/s` : `${c.container.toUpperCase()} ${c.bits === 32 ? '32-bit float' : `${c.bits}-bit`}`
+  const one = (container: RenderContainer, bits: RenderBitDepth): string => (container === 'mp3' ? `MP3 ${c.kbps} kb/s` : `${container.toUpperCase()} ${bits === 32 ? '32-bit float' : `${bits}-bit`}`)
+  const extra = mixAlsoFormats(c).map(parseFormatKey).filter((f): f is NonNullable<typeof f> => !!f)
+  const what = [one(c.container, c.bits), ...extra.map((f) => one(f.container, f.bits))].join(' + ')
   const files = c.stems === 'mix' ? '' : c.stems === 'tracks' ? ' · one file per track' : ' · one file per group'
   const tail = Number(c.tail)
   const length = c.range === 'loop' ? 'loop range' : tail > 0 ? `whole song + ${tail} s tail` : 'whole song'
