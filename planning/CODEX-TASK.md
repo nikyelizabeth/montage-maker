@@ -1,25 +1,49 @@
-﻿# Task
-Status: done
-
-## STATE (updated 2026-11-14 by Claude)
-Last commit: see git log (SEC-vault-session-key-wrap)
-Done: cp1 session-wrapped slab (vaultSlabWrap 2/2, vaultClient 8/8 pass)
-Next action: real main/audio-service crash dump scan is queued as planning/queue/3710a-SEC-vault-real-crash-dumps.md
-Failing: none
+﻿## STATE (updated 2026-11-14 session 3 by claude-opus)
+Last commit: 18955ee39 (waiting note; no code commit by this task yet)
+Done: none
+Next action: when artifacts/clap-sdk/include/clap/clap.h + DOWNLOADED.txt exist (owner download), start checkpoint 1 (cmake/clap-sdk.cmake + PluginScanner CLAP path + fixture); keep TS *.clap discovery dark until the native scanner lands (else real CLAPs get quarantined).
+Failing: none (not started; Result: waiting x2 on owner CLAP SDK download — re-checked sessions 2 and 3, artifacts/clap-sdk/** and artifacts/**/clap* still empty)
 Files in progress (uncommitted): none
-Model: sonnet
-Id: SEC-vault-session-key-wrap
+
+# Task
+Status: ready
+Overlap-ok: yes (1.6.12 audio/native work)
+Model: opus
+Agents: claude-opus
+Id: R12a-G3-CLAP-native
 Release: 1.6.12
 Lane: A
-Size: medium
-Depends: SEC-vault-hardening-dumps-rest
-Owns: native/vault, src/main/vaultClient.ts, tests, docs/SECURITY.md
-Must-not-touch: MMENC2 format
+Size: large
+Depends: R12a-G3-CLAP (shared scan contract, commit in planning/reports/R12a-G3-CLAP.md); OWNER DOWNLOAD of the CLAP SDK (see "Owner action" below)
+Owns: native/audio-service/**/clap*, native/audio-service/**/Clap*, native/audio-service/src/PluginScanner.cpp, native/audio-service/src/PluginHost.cpp (CLAP branch only), native/audio-service/CMakeLists.txt (CLAP SDK include + CLAP fixture target only), src/shared/**/plugin*, src/main/pluginScanner.ts (CLAP discovery only), test/**/clap*, docs/help/music/**/plugins*, docs/DEPENDENCIES.md (CLAP row), notices (CLAP MIT text), planning/reports/R12a-G3-CLAP-native.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs; in-process unsafe load bypassing quarantine; project format (pluginState.ts format field) without the G4 approval below
+Patent: none known
+Tests: npm run typecheck; test/clapScan.test.ts + test/pluginScan.test.ts + test/pluginSlotActions.test.ts; npm run test:native (native touched); full npm test + npm run build before last commit; plugin crash isolation drills (crash/hang CLAP fixtures)
 
-Goal: remainder of SEC-vault-hardening-dumps-rest.
+# Owner action (blocking, no purchase)
+Agent sessions cannot fetch from the network (`git clone` / `git ls-remote` of https://github.com/free-audio/clap.git refused in R12a-G3-CLAP, 2026-11-14).
+Owner/manager: download the latest CLAP 1.x release source (MIT, headers only) from https://github.com/free-audio/clap/releases
+into `artifacts/clap-sdk/` (gitignored) so that `artifacts/clap-sdk/include/clap/clap.h` exists, and write
+`artifacts/clap-sdk/DOWNLOADED.txt` with tag + archive sha256 (same pattern as artifacts/ffmpeg/src/DOWNLOADED-2026-11-14.txt).
+Licence already cleared: planning/legal/G3-PLUGIN-FORMAT-LICENCES.md (CLAP = MIT, ship OK, attribution in notices; never commit SDK files).
+If the folder is still missing when this task starts: `Result: waiting` naming this owner action (do not hand-write the CLAP ABI headers: a self-written ABI tested only against a fixture built from the same header proves nothing).
 
-Checkpoints
-1. Vault holds the master key wrapped by a per-session random key and unwraps into a short-lived buffer per operation, wiping it after. Done when: unit/native test shows the unwrapped key is absent from the slab between operations (memory scan of the vault process or its test hook).
-2. Real crash of the main process and the audio service (test hook crash, isolated MONTAGE_USER_DATA under %TEMP%) with a planted key while unlocked; scan every new dump with filesContainKey (test/vaultDumpScan.test.ts). Done when: test passes or dumps are proven suppressed.
+# Goal
+Finish G-3 CLAP hosting on Windows on top of the shared contract that already accepts CLAP (scan.ts: format 'CLAP', uid `CLAP-` + 32 hex of SHA-256(id), format/path agreement, CLAP rows kept out of slot choices).
 
-Manager decisions (already made): dumps stay local, upload off; no new process types; WER exclusion of mm-vault.exe is done (crashSetup.excludeFromWer); suppress/scrub proof is in test/crashDumpKeyProof.test.ts.
+## Checkpoints
+1. Build wiring + scanner. CMake: `MM_CLAP_SDK_DIR` (default `<repo>/artifacts/clap-sdk/include`), fail closed with a clear message when missing; pin the version in a cmake/clap-sdk.cmake. PluginScanner.cpp: accept `.clap` (file DLL), load `clap_entry`, check `clap_version_is_compatible`, `init(path)`, `clap.plugin-factory`, list descriptors (uid = `CLAP-` + first 32 upper-case hex of SHA-256(id); category instrument if features contain "instrument", else effect; layouts from the audio-ports extension of a created+initialised instance, fallback stereo), `deinit`. Same sandbox/trusted/hidden-desktop paths as VST3. main pluginScanner.ts: discover `*.clap` in `%COMMONPROGRAMFILES%\CLAP` and `%LOCALAPPDATA%\Programs\Common\CLAP` + user folders, call `parseScannerOutput(out, pluginFormatForPath(file))`. Test-only fixture CLAP (gain 0.5, state, latency 64) built only with the SDK, never shipped. Done when: native scanner test lists the fixture with the expected uid/layout; crash + hang fixtures are quarantined (`crash` / `timeout`); clapScan tests pass.
+2. Host process: CLAP branch in mm-plugin-host (activate/start_processing on the plugin's audio thread only, process with sample-accurate note/param events, state ext save/load through the existing state protocol, latency ext â†’ PDC, gui ext embedded editor window through the existing editor protocol, all isolation modes as VST3). Done when: fixture CLAP round-trips state byte-exact; reported latency appears in PDC (native test); Individual/Shared/Grouped/Alone each exercised; host crash isolated (slot crash notice, project intact).
+3. Project format (G4) + recovery + help. Add `'CLAP'` to PluginRef.format in src/shared/plugins/pluginState.ts and lift the CLAP filter in slotActions.installedFromRows ONLY after manager G4 approval (write planning/approvals request first). Reopen with a missing CLAP is non-destructive (blob kept byte-for-byte, Relink offered). Help page docs/help/music/plugins*.md CLAP section + harness shot; Windows tested, macOS/Linux labelled "not tested". Done when: missing-plugin test passes for a CLAP slot; help + shot committed; notices carry CLAP MIT text.
+
+## Manager decisions (already made in R12a-G3-CLAP)
+- CLAP uid = `CLAP-` + 32 upper-case hex of SHA-256(UTF-8 plugin id): fits every existing uid validator (scan, slotPlan, pluginSlotProtocol `[A-Za-z0-9-]{1,64}`), never stores plugin-chosen text in keys; the host re-derives it per descriptor to find the class.
+- Scanner answers must match the file's format (`parseScannerOutput(stdout, expect)`), and a cache entry whose descriptions disagree with its path extension rejects the whole cache (rebuild).
+- CLAP rows are excluded from slot choices (`installedFromRows`) until checkpoint 3; the project format is not changed before G4 approval.
+- SDK stays outside git (licence doc Â§4); no hand-written CLAP ABI.
+
+## Binding rules (every task)
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; CLAP MIT attribution in notices; no GPL.
+- User-visible feature ships docs/help + COVERAGE + harness shots. Platforms: Win tested, macOS/Linux honestly "not tested".
+- Commit rule: "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted. Unfinished controls stay dark.
