@@ -1,47 +1,29 @@
-﻿## STATE (updated 2026-11-14 by claude)
-Last commit: see git log (SEC-scratch-intermediates-rest cp1 commit)
-Done: cp1 (measured: sequential sealed WebM has no duration, so alpha-motion previews and seek-back user outputs stay documented exceptions; test/mmencOutput.test.ts 8/8, SECURITY.md updated). cp2-cp3 moved to queue/3706e-SEC-scratch-intermediates-sequential-formats.md.
-Next action: none for this task; run 3706e.
+﻿## STATE (updated 2026-11-14 by Claude)
+Last commit: 6e0cd8be0 SEC-scratch-intermediates-rest cp1 (cp1 table of this task is in the commit made after it)
+Done: cp1 (inventory table in planning/reports/SEC-scratch-intermediates-sequential.md)
+Next action: run queue/3706f (measure fragmented MOV timing, reader helper, then j2k intermediate + track WAV on sealed scratch).
 Failing: none
 Files in progress (uncommitted): none
 
-# Task
 Status: done
-Overlap-ok: yes (manager 2026-11-14)
 Model: sonnet
-Id: SEC-scratch-intermediates-rest
-Release: 1.6.12 (manager 2026-11-14: moved from 1.6.11; design approved in planning/approvals/SEC-key-vault-process-cp1-APPROVED.md)
+Id: SEC-scratch-intermediates-sequential
+Release: 1.6.12
 Lane: A
 Overlap-ok: yes
 Size: large
-Depends: 3600s3h
-Owns: src/main/render.ts, src/main/privateRender.ts, src/main/jobs.ts (privateJobDir use only), src/main/estimate.ts (privateJobDir use only), src/main/extract.ts (outputStaging use only), src/main/library/access.ts, src/main/library/outputs.ts, src/main/animatedWebp.ts, src/main/proxies.ts (alpha-motion only), src/main/sealedOutput.ts, src/main/scratch.ts, tests, docs/SECURITY.md
-Must-not-touch: MMENC2 format, key handling rules
+Depends: SEC-scratch-intermediates-rest (cp1 evidence)
+Owns: src/main/render.ts, src/main/privateRender.ts, src/main/jobs.ts (privateJobDir use only), src/main/estimate.ts (privateJobDir use only), src/main/animatedWebp.ts, src/main/sealedOutput.ts, src/main/scratch.ts, src/main/mmencOutput.ts, tests, docs/SECURITY.md
+Must-not-touch: MMENC2 format, key handling rules, export defaults and output formats a user chose
 Design: planning/design/NO-PLAINTEXT-ON-DISK.md 3.3
 
-Goal: remainder of SEC-scratch-intermediates (cp1 done: protected video/audio previews are sealed through the pipe). Remaining plaintext: alpha-motion WebM previews (`proxies.ts`, `stagingTemp`), seek-only outputs in `outputStaging` (AVI, GIF, streamed WAV, classic MP4/MOV), export intermediates in `privateJobDir`, animated WebP.
+Goal: finish SEC-scratch-intermediates-rest checkpoints 2-3 using only sequential-safe containers (`sequentialMuxerArgs`: MKV/NUT/TS/fragmented MP4).
 
-Manager decisions (already made):
-- A piped WebM probes with no duration (measured, test/sealedOutput.test.ts history), so alpha previews and any other seek-required file need the `mmenc:` FFmpeg protocol (3600s3h) or stay an exception listed in SECURITY.md. Never fall back to a plain temp file silently.
-- Export intermediates the next FFmpeg stage reads: seek-free MKV/TS through `runFfmpegSealed` into scratch (`scratchWriter`), read back through a second `ProtectedStreamRegistry` over `openScratch` (revoked in `destroyScratch`); `render.ts` is in Owns for this, route through `sealedRouting`-style helper.
-- Scratch stays session-wide.
+Manager decisions (already made, from the cp1 session 2026-11-14):
+- Measured: a sequential (live) WebM has no duration, so alpha-motion previews and any seek-only user-chosen output (AVI, GIF, WAV, classic MP4/MOV) stay documented exceptions in SECURITY.md. Never change a user's chosen output format to seal it.
+- Export intermediates that only the next FFmpeg stage reads (never user-visible) may change container: use NUT/MKV/TS through `runFfmpegSealedSeekable` into scratch, read back through a `ProtectedStreamRegistry` over `openScratch`. Check each intermediate's codec fits (FFV1/PCM in NUT or MKV) and keep preview/export parity.
 
 Checkpoints
-1. Alpha-motion previews and seek-only `outputStaging` formats through `mmenc:` output (or documented exception). Done when: marker scan test for convert/split of those formats; SECURITY.md updated.
-2. `privateJobDir` intermediates (jobs.ts, estimate.ts, render.ts, privateRender.ts) on scratch; preview/export parity test green. Done when: marker scan test for export; in-app export check.
-3. Animated WebP on scratch; remove `stagingTemp`/`outputStaging`/`privateJobDir` plaintext code when no caller remains (or keep behind `MM_PROTECTED_STREAMS=0` with a test). Done when: grep shows no plaintext callers; SECURITY.md item 2 lists no exception.
-
-
-
-
-## Manager 2026-11-14 16:48
-SEC-key-vault-process core landed (handles, lease, vault skeleton + pipe, WER dump exclusion). Run after 3700s3f2 key-vault-wiring; check what the vault already covers and do only the remainder.
-
-
-
-
-## Manager 2026-11-14 18:32
-Held until 3706c SEC-mmenc-write-sequential is done (sequential-only mmenc: writes; see that task for the muxer settings). Then re-queue as 3706d.
-
-## Manager 2026-11-14 21:47
-mmenc: sequential write is built (owner rebuild 21:37). Use ONLY sequential-safe muxer settings (see SEC-mmenc-write-sequential decision: fragmented MP4, Matroska without cue rewrite, no AVI/GIF back-seek). Run after 3700a1 verify.
+1. List every `privateJobDir` intermediate (jobs.ts:1592, estimate.ts:549, extract.ts:1182, render.ts, privateRender.ts) with its container, codec and reader. Done when: table in the report.
+2. Move the ones that fit a sequential container onto sealed scratch. Done when: marker scan test for an export reading protected content; preview/export parity test green; in-app export check.
+3. Animated WebP intermediate on scratch, or documented exception. Remove plaintext code with no caller. Done when: grep shows the remaining callers are exactly the SECURITY.md exceptions.
