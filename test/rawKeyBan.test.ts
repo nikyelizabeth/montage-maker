@@ -25,8 +25,9 @@ test('raw keyFor()/getDataKey() are only used by keyring, security and the app-k
   assert.deepEqual(offenders, [])
 })
 
-test('index.ts uses getDataKey only to register the app key source', () => {
+test('index.ts registers the app key source as a Buffer-or-handle (getDataKeyLive), never the raw getDataKey', () => {
   const text = readFileSync(path.join(ROOT, 'main/index.ts'), 'utf8')
-  const uses = text.split('\n').filter((l) => /\bgetDataKey\b(?!Handle)/.test(l) && !/^\s*(getDataKey,|\/\/)/.test(l))
-  assert.deepEqual(uses.map((l) => l.trim()), ['keyring.setAppKeySource(getDataKey)'])
+  assert.equal(/\bgetDataKey\b(?!Handle)/.test(text), false)
+  const uses = text.split('\n').filter((l) => /\bgetDataKeyLive\b/.test(l) && !/^\s*(getDataKeyLive,|\/\/)/.test(l))
+  assert.deepEqual(uses.map((l) => l.trim()), ['keyring.setAppKeySource(getDataKeyLive)'])
 })

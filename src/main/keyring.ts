@@ -192,7 +192,7 @@ const ownId = (rec: DomainRecord | null | undefined): boolean => !!rec && typeof
 
 export class Keyring {
   private keys = new Map<string, Held>()
-  private appKey: () => Buffer | null = () => null
+  private appKey: () => Buffer | KeyHandle | null = () => null
   private listeners = new Set<LockListener>()
   private kdfOverride: KdfParams | null = null
 
@@ -206,7 +206,7 @@ export class Keyring {
   }
 
   /** The app vault's data key stands in for APP_DOMAIN (null while the app is locked or unencrypted). */
-  setAppKeySource(fn: () => Buffer | null): void {
+  setAppKeySource(fn: () => Buffer | KeyHandle | null): void {
     this.appKey = fn
   }
 
@@ -233,7 +233,11 @@ export class Keyring {
   /** The key for a domain id (hex string or the 16 header bytes), or null while locked. */
   keyFor(id: string | Buffer, scope?: KeyScope): Buffer | null {
     const hex = typeof id === 'string' ? id : id.toString('hex')
-    if (hex === APP_DOMAIN) return scope && scope !== 'area' ? null : this.appKey()
+    if (hex === APP_DOMAIN) {
+      if (scope && scope !== 'area') return null
+      const k = this.appKey()
+      return Buffer.isBuffer(k) ? k : null // a handle (vault) is never a raw key: use handleFor
+    }
     const h = this.keys.get(hex)
     return h && Keyring.fits(h, scope) ? h.key : null // null too when the key lives in mm-vault: use handleFor
   }
@@ -247,6 +251,11 @@ export class Keyring {
     if (hex !== APP_DOMAIN) {
       const h = this.keys.get(hex)
       if (h?.handle) return Keyring.fits(h, scope) ? h.handle : null
+    }
+    if (hex === APP_DOMAIN) {
+      if (scope && scope !== 'area') return null
+      const k = this.appKey()
+      if (k && !Buffer.isBuffer(k)) return k
     }
     const key = this.keyFor(hex, scope)
     return key ? cryptoBackend.adopt(hex, key) : null

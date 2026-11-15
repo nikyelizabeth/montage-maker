@@ -317,7 +317,7 @@ import {
   clearSecurityLog,
   closeSection,
   dismissAlert,
-  getDataKey,
+  getDataKeyLive,
   getDataKeyHandle,
   getSecurityLog,
   getSecurityState,
@@ -3632,7 +3632,7 @@ app.whenReady().then(async () => {
     app.exit(1)
     return
   }
-  keyring.setAppKeySource(getDataKey)
+  keyring.setAppKeySource(getDataKeyLive)
   configureLibrary(() => settings?.libraryDir)
   configureCombine({
     removeAdded: defaultRemoveAdded,

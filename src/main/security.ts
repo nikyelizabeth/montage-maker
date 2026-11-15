@@ -444,7 +444,10 @@ export const getDataKeyHandle = (): KeyHandle | null => {
 }
 
 /** The app lock's key for things bound to it (saved passwords): only while a lock exists, is open and has a real secret. */
-export const getVaultKey = (): Buffer | null => (hasLock() && !locked && !needsNewSecret ? dataKey : null)
+export const getVaultKey = (): BufferKey | null => (hasLock() && !locked && !needsNewSecret ? liveKey() : null)
+
+/** The data key as a Buffer (JS path) or the vault handle, same availability as getDataKey; for the keyring's app-domain source. */
+export const getDataKeyLive = (): BufferKey | null => (vault.encrypted && !locked ? liveKey() : null)
 
 export const lockOnMinimizeEnabled = (): boolean => vault.options.lockOnMinimize
 

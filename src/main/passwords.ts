@@ -15,7 +15,8 @@ import { readFile, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { emptyStore, normalizeStore, type PasswordStore } from '../shared/passwords'
 import { writeAtomic } from './atomic'
-import { decryptBuffer, encryptBuffer } from './crypto'
+import { decryptBuffer, encryptBuffer, type BufferKey } from './crypto'
+import { cryptoBackend } from './vault/cryptoBackend'
 import { getVaultKey, lockConfigured } from './security'
 import { PASSWORDS_FILE, userDir } from './storage'
 
@@ -36,8 +37,9 @@ interface Envelope {
 }
 
 const file = (): string => path.join(userDir(), PASSWORDS_FILE)
-const derive = (key: Buffer, info: string): Buffer => Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), info, 32))
-const fingerprint = (key: Buffer): string => createHash('sha256').update(derive(key, 'mm-browser-passwords-fp-v1')).digest('hex').slice(0, 16)
+const derive = (key: BufferKey, info: string): Buffer =>
+  Buffer.isBuffer(key) ? Buffer.from(hkdfSync('sha256', key, Buffer.alloc(0), info, 32)) : cryptoBackend.derive(key, Buffer.alloc(0), info, 32)
+const fingerprint = (key: BufferKey): string => createHash('sha256').update(derive(key, 'mm-browser-passwords-fp-v1')).digest('hex').slice(0, 16)
 
 /** Whether passwords can be stored now, and why not. */
 export function storeAvailability(): { ok: true } | { ok: false; reason: string } {
