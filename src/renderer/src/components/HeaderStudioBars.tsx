@@ -316,7 +316,7 @@ export function HeaderMontageStudioBar(p: {
           ),
           export: (
             <Button kind="primary" className="studio-export-btn" disabled={p.exportDisabled} title={p.exportTitle} data-testid="export-video-btn" onClick={() => void runCommand(exportCommand)}>
-              Export video
+              {commandCompactLabel(exportCommand) ?? 'Export video'}
             </Button>
           ),
           more: <Menu label="More ▾" ariaLabel="More" title="More" className="more-btn" items={p.barMore} align="right" />,
@@ -465,7 +465,7 @@ export function HeaderWorkspaceStudioBar(p: {
           estimate: p.estimate,
           export: (
             <button className="export-btn" data-testid="export-video-btn" disabled={p.exportDisabled} title={p.exportTitle} onClick={() => void runCommand('file.export')}>
-              Export video
+              {commandCompactLabel('file.export') ?? 'Export video'}
             </button>
           ),
           more: <Menu label="More ▾" ariaLabel="More" title="More" className="more-btn" items={p.more} align="right" />,
