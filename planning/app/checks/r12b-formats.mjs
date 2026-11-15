@@ -1,0 +1,107 @@
+// check: oneoff owner=r12b-formats retire-after=1.6.13
+// R12b-formats: Music "Mix as audio file" Advanced Metadata group (title + artist/album/year/track/genre/ISRC/comment).
+// Shots: every theme at 1366x768 with the Metadata group in view; one real FLAC 16-bit render with tags read back by ffprobe.
+// Run via: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/r12b-formats.mjs   (after `npm run build`)
+import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
+await import('../../../test/ts-hooks.mjs')
+const { starterMusicSection } = await import('../../../src/shared/music/starter.ts')
+const { FFPROBE } = await import('../../../src/main/ffmpeg.ts')
+import { writeFileSync, mkdtempSync, readFileSync, existsSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import os from 'node:os'
+import path from 'node:path'
+
+const scratch = mkdtempSync(path.join(os.tmpdir(), 'mm-r12b-formats-'))
+const mixFile = path.join(scratch, 'Mix formats.flac')
+const file = path.join(scratch, 'formats.montage.json')
+const out = { shots: [] }
+const OK = new Set(['done', 'completed', 'succeeded'])
+const THEMES = [
+  { id: 'mirage', skin: 'mirage' }, { id: 'studio', skin: 'studio' }, { id: 'hardware', skin: 'hardware' },
+  { id: 'light', skin: 'light' }, { id: 'gray', skin: 'gray' }, { id: 'pink', skin: 'pink' },
+  { id: 'hc', skin: 'mirage', contrast: true }
+]
+const SIZE = '1366x768'
+const TAGS = { title: 'First Light', artist: 'Ana Müller', album: 'Morning', year: '2026', track: '3', genre: 'Ambient', isrc: 'GB-ABC-26-00001', comment: 'Harness render' }
+const look = (t) => `const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.skin === 'light' ? 'light' : 'dark')}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 500)); return true`
+
+function writeProject(made) {
+  const start = starterMusicSection({})
+  const note = (id, pitch, i) => ({ id: `${id}${i}`, tick: i * 480, duration: 440, channel: 0, pitch, velocity: 96 })
+  const project = JSON.parse(readFileSync(made, 'utf8'))
+  project.music = { ...start,
+    tracks: [...start.tracks, { id: 'inst1', type: 'midi', name: 'Lead', gainDb: 0, pan: 0, mute: false, solo: false }],
+    midi: { formatVersion: 1, clips: [{ id: 'clip1', trackId: 'inst1', startTick: 0, lengthTicks: 3840, events: [], notes: [60, 64, 67, 72].map((p, i) => note('a', p, i)) }] } }
+  writeFileSync(file, JSON.stringify(project))
+}
+
+const app = await startFresh({ port: 9433, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_SAVEAS_PATH: file, MM_TEST_SAVE_WAV: mixFile, MM_TEST_WINDOW_SIZE: SIZE, MM_TEST_WINDOW_MODE: 'desktop' } })
+try {
+  await wait(1500)
+  const made = await app.makeProject({ name: 'formats', panels: [{ rect: { x: 0, y: 0, w: 1, h: 1 }, media: 'images/photo01.png' }] })
+  writeProject(made)
+  await app.open(file, { music: true })
+  for (let i = 0; i < 6; i++) {
+    await app.ev(`let b = document.querySelector('[data-studio="music"]'); if (!b) { document.querySelector('.studio-pill')?.click(); await new Promise((r) => setTimeout(r, 400)); b = [...document.querySelectorAll('[role^="menuitem"]')].find((i) => /^Music( Studio)?$/.test(i.textContent.trim())); } for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) b?.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })); await new Promise((r) => setTimeout(r, 300)); return !!b`)
+    await wait(1500)
+    if (await app.ev(`return !!document.querySelector('[data-testid="arrangement"]')`)) break
+  }
+  await app.ev(`const b = [...document.querySelectorAll('button, [role="menuitem"]')].find((e) => (e.textContent || '').trim() === 'File'); b.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
+  await app.ev(`const b = [...document.querySelectorAll('[role="menuitem"], button')].find((e) => e.getAttribute('role') === 'menuitem' && (e.textContent || '').trim().startsWith('Export') && (e.textContent || '').includes('▸')); b.click(); b.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await new Promise((r) => setTimeout(r, 400)); return true`)
+  await app.ev(`const b = [...document.querySelectorAll('[role="menuitem"], button')].find((e) => (e.textContent || '').trim().startsWith('Mix as')); if (!b) throw new Error('no Mix as menu item'); b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
+  await app.ev(`document.querySelector('[data-testid="export-view-advanced"]')?.click(); await new Promise((r) => setTimeout(r, 300)); return true`)
+  await app.ev(`const s = document.querySelector('[data-testid="render-bits"]'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, 'flac16'); s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 300)); return s.value`)
+  const fields = Object.entries(TAGS).map(([k, v]) => [k === 'title' ? 'render-title' : `render-tag-${k}`, v])
+  out.typed = await app.ev(`
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+    const got = {}
+    for (const [id, v] of ${JSON.stringify(fields)}) {
+      const el = document.querySelector('[data-testid="' + id + '"]')
+      const input = el?.tagName === 'INPUT' ? el : el?.querySelector('input')
+      if (!input) { got[id] = null; continue }
+      set.call(input, v)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await new Promise((r) => setTimeout(r, 60))
+      got[id] = input.value
+    }
+    return got
+  `)
+  out.labels = await app.ev(`return [...document.querySelectorAll('section[aria-label="Metadata"] label')].map((l) => l.textContent.trim())`)
+  out.overflow = await app.ev(`const d = document.querySelector('[data-testid="render-mix-dialog"]'); const r = d.getBoundingClientRect(); return { bottom: Math.round(r.bottom), vh: window.innerHeight }`)
+  await app.ev(`document.querySelector('section[aria-label="Metadata"]')?.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 300)); return true`)
+  for (const t of THEMES) {
+    await app.ev(look(t))
+    const f = path.join(shotsDir, `r12b-formats-${t.id}-${SIZE}.png`)
+    await app.shot(f)
+    out.shots.push(f)
+  }
+  await app.ev(look(THEMES[0]))
+  await app.ev(`document.querySelector('[data-testid="render-start"]').click(); await new Promise((r) => setTimeout(r, 800)); return true`)
+  out.error = await app.ev(`return document.querySelector('[data-testid="render-error"]')?.textContent ?? null`).catch(() => null)
+  for (let i = 0; i < 90; i++) {
+    await wait(500)
+    const s = await app.ev(`const j = await window.api.jobs.list(); return j.filter((x) => x.type === 'audio-render').map((x) => x.status + (x.error ? ': ' + x.error : ''))`)
+    if (s.length && s.every((x) => OK.has(x) || x.startsWith('failed') || x === 'cancelled')) { out.jobs = s; break }
+  }
+} catch (e) {
+  out.error = String(e)
+}
+await app.stop()
+
+out.mixExists = existsSync(mixFile)
+if (out.mixExists) {
+  const r = spawnSync(FFPROBE, ['-v', 'error', '-show_entries', 'stream=codec_name,sample_rate:format_tags', '-of', 'json', mixFile], { encoding: 'utf8' })
+  try { out.probe = JSON.parse(r.stdout) } catch { out.probe = r.stdout }
+}
+const tags = Object.fromEntries(Object.entries(out.probe?.format?.tags ?? {}).map(([k, v]) => [k.toLowerCase(), v]))
+out.pass = {
+  typed: !!out.typed && Object.values(out.typed).every((v) => typeof v === 'string' && v.length > 0),
+  labels: ['Artist', 'Album', 'Year', 'Track number', 'Genre', 'ISRC', 'Comment'].every((l) => (out.labels ?? []).some((x) => x.startsWith(l))),
+  themeShots: out.shots.length === THEMES.length && out.shots.every((f) => existsSync(f)),
+  jobDone: !!out.jobs && out.jobs.every((s) => OK.has(s)),
+  flac: out.probe?.streams?.[0]?.codec_name === 'flac',
+  tagsInFile: tags.title === TAGS.title && tags.artist === TAGS.artist && tags.album === TAGS.album && tags.date === TAGS.year && tags.track === TAGS.track && tags.genre === TAGS.genre && tags.isrc === 'GBABC2600001' && tags.comment === TAGS.comment
+}
+out.passAll = Object.values(out.pass).every(Boolean)
+console.log(JSON.stringify(out, null, 1))
+process.exit(out.passAll ? 0 : 1)

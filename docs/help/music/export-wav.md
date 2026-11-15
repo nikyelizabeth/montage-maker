@@ -11,7 +11,7 @@ The window opens in **Normal** (pick *Audio only*, *Stems* or *Mix*, then Where,
 3. Choose the format: WAV (16-bit, 24-bit or 32-bit float), AIFF (16 or 24-bit), FLAC (16 or 24-bit) or MP3 (128 to 320 kbps, under **MP3 quality**).
 4. Under **Sample rate**, keep the project rate (for example "48 kHz (project)") or pick 44.1, 48, 88.2, 96, 176.4 or 192 kHz. Under **Channels**, choose *Stereo* or *Mono (left and right averaged)*. See [Sample rate, mono and dither](#sample-rate-mono-and-dither).
 5. Choose the whole arrangement or a valid loop. For the whole arrangement, choose the tail after the last clip.
-6. An optional title tag is written to the file; no project name, date or software string is added. Optional TPDF dither applies to 16-bit output.
+6. Under **Metadata**, fill in any tags you want in the file: title, artist, album, year, track number, genre, ISRC and comment (see [Metadata tags](#metadata-tags)). Empty fields are not written, and no project name, date or software string is ever added. Optional TPDF dither applies to 16-bit output.
 7. Press **Choose file and render…** (or **Choose folder and render…** for stems). Follow progress/results in Jobs; closing the dialog does not cancel an already running job.
 8. Verify the output and keep your saved editable project as well as the mix.
 
@@ -23,9 +23,29 @@ With the project rate and *Stereo* the file holds exactly the engine's samples, 
 
 Converting can raise brief peaks between samples a little; if the Jobs list warns that the mix was clipped, lower the master by a dB or two and render again.
 
+## Metadata tags
+
+The **Metadata** group in Advanced holds the tags. Each format stores what it can:
+
+| Tag | WAV | AIFF | FLAC | MP3 |
+|---|---|---|---|---|
+| Title | yes | yes | yes | yes |
+| Artist | yes | yes | yes | yes |
+| Album, Year, Track number, Genre | yes | no | yes | yes |
+| ISRC | no | no | yes | yes |
+| Comment | yes | yes | yes | yes |
+
+- **Year** is four digits (2026). **Track number** is 1 to 999. **ISRC** is the 12-character recording code from your distributor or label; you may type it with hyphens (GB-ABC-26-00001), and it is saved without them.
+- AIFF text keeps plain letters only; other characters such as ü become `?`. Choose WAV or FLAC if the names need accents.
+- WAV tags use the standard RIFF INFO list, which has no ISRC field. Use FLAC or MP3 when the file must carry its ISRC.
+- In stems, every stem gets the same tags.
+- In a protected project the tags are inside the encrypted `.mmenc` file like the audio.
+
+![Mix as audio file, Advanced, Metadata group: Title, Artist, Album, Year, Track number, Genre, ISRC and Comment filled in; the footer reads "FLAC 16-bit · whole song"](images/export-metadata.png)
+
 ## Stems
 
-Under **Export as**, choose *Stems: one file per track* (or *one file per folder or group*) to save separate files instead of one mix. The dialog shows how many files will be written (one per audible track or group, plus one if *Also save the full mix* is ticked). The title tag, if set, is the same for every stem. Pick a folder (the app asks; nothing else is written outside it). Each stem is the track rendered on its own with its own level, pan, effects and sends (so its reverb return is included); muted tracks and empty tracks are left out, and when some tracks are soloed only the soloed ones are saved (hover the file count to see this reminder). Files are named `Mix - 01 <track name>.<ext>`, with characters Windows does not allow replaced by `_`. Tick *Also save the full mix* to add `Mix - 00 Master`. The stems are rendered one after the other as separate jobs; cancelling one cancels the rest and removes the stems already written; if one fails the ones not started are cancelled. In a protected project every stem is saved encrypted (`.mmenc`) and no unencrypted audio is written. Because stems are summed before the master's effects, adding them up matches the full mix only when the master bus has no processing. Stems are written at the sample rate and channel choice picked for the mix.
+Under **Export as**, choose *Stems: one file per track* (or *one file per folder or group*) to save separate files instead of one mix. The dialog shows how many files will be written (one per audible track or group, plus one if *Also save the full mix* is ticked). The metadata tags, if set, are the same for every stem. Pick a folder (the app asks; nothing else is written outside it). Each stem is the track rendered on its own with its own level, pan, effects and sends (so its reverb return is included); muted tracks and empty tracks are left out, and when some tracks are soloed only the soloed ones are saved (hover the file count to see this reminder). Files are named `Mix - 01 <track name>.<ext>`, with characters Windows does not allow replaced by `_`. Tick *Also save the full mix* to add `Mix - 00 Master`. The stems are rendered one after the other as separate jobs; cancelling one cancels the rest and removes the stems already written; if one fails the ones not started are cancelled. In a protected project every stem is saved encrypted (`.mmenc`) and no unencrypted audio is written. Because stems are summed before the master's effects, adding them up matches the full mix only when the master bus has no processing. Stems are written at the sample rate and channel choice picked for the mix.
 
 ![The Mix as audio file dialog set to Stems: one file per track, showing the file count](images/export-stems-dialog.png)
 
@@ -35,7 +55,7 @@ No dedicated export-mix shortcut is registered. Use the menu/current command sea
 
 ## Limits and troubleshooting
 
-WAV and AIFF are written by Montage Mirage from the engine's samples. FLAC and MP3 are encoded by the bundled FFmpeg while the mix is made (nothing is written to a temporary file). Because the encoder writes to a stream, FLAC files do not record their total length in the header (players still play them and decode every sample), and MP3 files have no gapless header, so the encoder's small start delay is not removed by players that ignore it. MP3 is lossy; use WAV, AIFF or FLAC for masters. Complete Music Video export comes later. Protected projects/encrypted profiles save encrypted audio with a `.mmenc` extension; this is not an ordinary plaintext WAV and must remain protected. No unencrypted fallback is written.
+WAV and AIFF are written by Montage Mirage from the engine's samples. FLAC and MP3 are encoded by the bundled FFmpeg while the mix is made (nothing is written to a temporary file). FLAC files record their exact length; because the encoder writes to a stream, their checksum (MD5) field stays empty, and MP3 files have no gapless header, so the encoder's small start delay is not removed by players that ignore it. MP3 is lossy; use WAV, AIFF or FLAC for masters. Complete Music Video export comes later. Protected projects/encrypted profiles save encrypted audio with a `.mmenc` extension; this is not an ordinary plaintext WAV and must remain protected. No unencrypted fallback is written.
 
 The built-in insert effects (EQ, filters, compressor, limiter, gate, delay, reverb) are rendered exactly as they play. If the dialog says unknown insert effects (saved by a newer version), more than 8 delay or reverb inserts, or non-audio processing are unsupported (groups, returns, sends, polarity and outputs are supported), rendering is disabled so the mix cannot silently omit it. Data remains saved. Use a version that actually supports the processing; do not strip the project to make the warning disappear unless you explicitly choose an undoable creative edit. A missing/locked source must be restored/unlocked through the normal project/profile path.
 
