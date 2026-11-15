@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 339,
+    "commands": 340,
     "menuEntries": 216,
     "withShortcut": 123,
     "localShortcuts": 120,
-    "commandSearchOnly": 125,
+    "commandSearchOnly": 126,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -5190,6 +5190,51 @@
           "kind": "panel",
           "where": "Mixer › Add routing track",
           "label": "Add macro",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.modulation",
+      "label": "Modulation…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.modulation",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Add routing track",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Modulation…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Add routing track",
+          "label": "Modulation…",
           "via": "registry"
         }
       ],

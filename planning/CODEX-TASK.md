@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) cp2 plugin + built-in targets integration; cp1 = 93fcfc136
-Done: cp1 (model, combine rule, fold at playbackSync + audio:render:start; modulation 16/16), cp2 (modulationEngine 3/3: saved JSON -> readMusic -> applyVcas -> applyModulation -> wire -> parts -> stager, plugin param/mix + built-in param/mix values)
-Next action: cp3 UI: Modulation panel (music lower panel / mixer), add modulator + assign to a parameter, register commands; help docs/help/music/modulation.md + COVERAGE + harness shots; real export check (tremolo depth measured).
+Last commit: (this commit) cp3a Modulation dialog + music.modulation command; cp1 93fcfc136, cp2 fdc27efca
+Done: cp1, cp2, cp3a (music/modulationPanel.tsx + modulation.css, Mixer Add row 'Modulation…' + registry command (advanced tier, automation HELD), fixtures + command map)
+Next action: cp3b: harness planning/app/checks/mixer-modulation.mjs (desktop mode, null clock): open dialog, add LFO square on a tone track volume, export mix, measure level swing; shots 7 themes x 2 sizes; help docs/help/music/modulation.md + README + COVERAGE; full npm test + build; report; UIREVIEW queue file.
 Failing: none
 Files in progress (uncommitted): none
 Design decision (Claude): modulators are pure functions of project time + project data, so they are folded into ordinary automation lanes on the control plane (same pattern as applyVcas); no new RT code; audio follower is stored but not played (needs engine signal access: follow-up).

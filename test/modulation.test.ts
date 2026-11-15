@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { applyMusicCommand, commandLabel, readMusic, type MusicCommand, type MusicSection } from '../src/shared/music/model'
 import {
   addModulatorCommand, applyModulation, assignModulatorCommand, lfoWave, MOD_LANE_POINTS, MOD_NOTICE, MOD_TOTAL_POINTS, modResponse,
-  modTargetKey, modulationListProblem, modulationReport, modulatorsUnreadable, newModulator, readModulators, removeModulatorCommand,
+  modTargetKey, modTargetLabel, modTargetOptions, modulationListProblem, modulationReport, modulatorsUnreadable, newModulator, readModulators, removeModulatorCommand,
   unassignModulatorCommand, updateModulatorCommand, type ModAssignment, type Modulator
 } from '../src/shared/music/modulation'
 import { buildAutomationSnapshot, compileCurve, snapshotProblem, snapshotValueAt } from '../src/shared/music/automationSnapshot'
@@ -283,6 +283,18 @@ test('long songs stay inside the engine caps', () => {
   assert.ok((e.automation ?? []).reduce((n, c) => n + c.points.length, 0) <= MOD_TOTAL_POINTS)
   assert.equal(snapshotProblem(buildAutomationSnapshot(e, { gen: 1 })), null)
   assert.equal((e.automation ?? []).length, 2)
+})
+
+test('target picker: volume/pan per track, master volume, built-in parameters + dry/wet; choices left out; labels for removed targets', () => {
+  const lp: MusicInsert = { id: 'lp1', type: 'lowpass', bypass: false, mix: 1, params: [1000, 12] }
+  const s = must(base(), { op: 'setInserts', target: 'sy', inserts: [lp] })
+  const labels = modTargetOptions(s).map((o) => o.label)
+  assert.deepEqual(labels.slice(0, 5), ['Synth · Volume', 'Synth · Pan', 'Synth · lowpass · Frequency', 'Synth · lowpass · Slope', 'Synth · lowpass · Dry/wet'])
+  assert.ok(labels.includes('Drums · Volume') && labels.includes('Master · Volume'))
+  assert.equal(new Set(modTargetOptions(s).map((o) => o.key)).size, labels.length, 'keys are unique')
+  for (const o of modTargetOptions(s)) assert.equal(modulationListProblem([lfo('x', { targets: [{ ...o.target, depth: 0.1 }] })]), null, o.label)
+  assert.equal(modTargetLabel(s, vol('sy', 0)), 'Synth · Volume')
+  assert.match(modTargetLabel(s, vol('gone', 0)), /Removed parameter/)
 })
 
 test('commands: one undo step each, named; save/load keeps the modulators', () => {

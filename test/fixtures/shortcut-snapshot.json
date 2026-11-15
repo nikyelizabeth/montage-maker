@@ -864,6 +864,13 @@
     "local": false,
     "menu": []
   },
+  "music.modulation": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.punchIn": {
     "shortcut": null,
     "also": [],

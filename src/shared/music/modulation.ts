@@ -27,6 +27,7 @@ import { insertLaneState } from './automationInsert'
 import { pluginLaneState } from './automationPlugin'
 import { compileCurve, SNAPSHOT_CAPS, snapshotValueAt } from './automationSnapshot'
 import type { MusicCommand, MusicSection } from './model'
+import { readChain } from '../plugins/pluginState'
 import { MOD_CAPS, modTargetKey, modulationListProblem, type LfoShape, type ModAssignment, type ModCurve, type Modulator } from './modulationModel'
 import { TempoMap, TICKS_PER_QUARTER } from './timebase'
 
@@ -505,6 +506,48 @@ export function modulationReport(s: MusicSection): ModulationReport {
     }
   }
   return r
+}
+
+// ---- picking targets -----------------------------------------------------------------------------------------------
+
+export interface ModTargetOption {
+  key: string
+  /** "<Track> · Volume", "<Track> · <effect> · <parameter>", "<Track> · <plugin> · Dry/wet". */
+  label: string
+  target: Pick<ModAssignment, 'track' | 'prop' | 'param'>
+}
+
+/**
+ * The parameters a modulator can be assigned to now: every track's volume and pan, the master volume, every built-in
+ * insert's automatable parameters and dry/wet, and every hosted plugin slot's dry/wet. (Plugin parameters by id are valid
+ * in the model; picking them needs the plugin's parameter list, which this list does not read.)
+ */
+export function modTargetOptions(s: MusicSection): ModTargetOption[] {
+  const out: ModTargetOption[] = []
+  const add = (label: string, target: ModTargetOption['target']): void => { out.push({ key: modTargetKey({ ...target, depth: 0 }), label, target }) }
+  const chain = (owner: string, name: string, inserts: readonly { id: string; type: string }[] | undefined, slotsRaw: unknown): void => {
+    for (const ins of inserts ?? []) {
+      const specs = (INSERT_PARAMS as Record<string, ReadonlyArray<{ key: string; label: string; steps?: readonly number[]; automatable?: boolean }>>)[ins.type] ?? []
+      for (const sp of specs) if (sp.automatable === true || (sp.automatable === undefined && !sp.steps)) add(`${name} · ${ins.type} · ${sp.label}`, { track: owner, prop: 'insertParam', param: { slot: ins.id, key: sp.key } })
+      add(`${name} · ${ins.type} · Dry/wet`, { track: owner, prop: 'insertMix', param: { slot: ins.id } })
+    }
+    const slots = readChain(slotsRaw)
+    if (slots.status === 'ok') for (const r of slots.slots) if (r.status === 'ok') add(`${name} · ${r.slot.plugin.name || 'Plugin'} · Dry/wet`, { track: owner, prop: 'pluginMix', param: { slot: r.slot.id } })
+  }
+  for (const t of s.tracks) {
+    if (t.type === 'folder') continue
+    add(`${t.name} · Volume`, { track: t.id, prop: 'volume' })
+    add(`${t.name} · Pan`, { track: t.id, prop: 'pan' })
+    chain(t.id, t.name, t.inserts, (t as Record<string, unknown>).pluginSlots)
+  }
+  add('Master · Volume', { track: 'master', prop: 'volume' })
+  chain('master', 'Master', s.master.inserts, (s.master as Record<string, unknown>).pluginSlots)
+  return out
+}
+
+/** A short name for an assignment's parameter (its option label, or a "removed" text when the parameter is gone). */
+export function modTargetLabel(s: MusicSection, a: ModAssignment): string {
+  return modTargetOptions(s).find((o) => o.key === modTargetKey(a))?.label ?? `Removed parameter (${a.prop})`
 }
 
 // ---- commands (each one undo step) ---------------------------------------------------------------------------------

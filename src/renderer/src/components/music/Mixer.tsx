@@ -33,6 +33,7 @@ import { meterReadout } from '../../../../shared/meterBridge'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { MixerVcaStrips } from './mixerVca'
+import { ModulationDialog } from './modulationPanel'
 import { addVcaCommand, readVcas, vcaTrackIds } from '../../../../shared/music/vca'
 import { addMacroCommand, readMacros } from '../../../../shared/music/macros'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
@@ -727,6 +728,7 @@ function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: n
 export function Mixer({ section, docked = false }: { section: MusicSection; docked?: boolean }): React.JSX.Element {
   const [midiMapOpen, setMidiMapOpen] = useState(false)
   const [memoryOpen, setMemoryOpen] = useState(false)
+  const [modulationOpen, setModulationOpen] = useState(false)
   // FIX-DAW-E8b #11: Ctrl K "Controller mapping…" opens the same dialog as the Mixer > Tools button (editor window only).
   useEffect(() => isViewWindow() ? undefined : registerCommands({
     'music.controllerMapping': { run: () => setMidiMapOpen(true) },
@@ -777,6 +779,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       // A new macro sits at 100% on the current levels; moving it down fades the picked strips together (up to 24 dB).
       musicCommand(addMacroCommand(s, { id: `macro-${crypto.randomUUID().slice(0, 8)}`, name: `Macro ${readMacros(s).length + 1}`, targets: picked.map((t) => ({ kind: 'gainDb' as const, id: t.id, min: Math.max(MIN_GAIN_DB, t.gainDb - 24), max: t.gainDb })) }))
     } },
+    'music.modulation': { run: () => setModulationOpen(true) },
   }), [])
   const [live, setLive] = useState<Record<string, number> | null>(null)
   const gesture = useRef<FaderGesture | null>(null)
@@ -949,6 +952,9 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
             <Button data-testid="mixer-add-macro" title="Add a macro: one slider that fades the selected strips together" onClick={() => void runCommand('music.addMacro')}>
               Add macro
             </Button>
+            <Button data-testid="mixer-modulation" title="LFOs, envelopes, step sequences and MIDI sources that move volume, pan and effect parameters" onClick={() => void runCommand('music.modulation')}>
+              Modulation…
+            </Button>
           </>
         ) : null}
       </div>
@@ -956,6 +962,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       {/* Outside the Tools disclosure so the registry command (music.controllerMapping) also opens it while Tools is collapsed. */}
       {!isViewWindow() && midiMapOpen ? <MidiLearnDialog section={section} onClose={() => setMidiMapOpen(false)} /> : null}
       {!isViewWindow() && memoryOpen ? <MemoryLocationsPanel section={section} onClose={() => setMemoryOpen(false)} /> : null}
+      {!isViewWindow() && modulationOpen ? <ModulationDialog section={section} onClose={() => setModulationOpen(false)} /> : null}
       {(() => {
         if (!slots) return null
         const owner = slots.chain === '@master' ? null : section.tracks.find((x) => x.id === slots.chain)
