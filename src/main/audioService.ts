@@ -22,6 +22,7 @@ import {
   encodeJson,
   parseJsonPayload,
   requiredVersion,
+  sweepRequestMs,
   validateIncoming,
   type AudioEvent,
   type AudioReply,
@@ -145,9 +146,12 @@ export class AudioService {
     if (!sock || this.state !== 'ready') return Promise.resolve({ type: 'reply', id: 0, ok: false, error: 'engine not ready' })
     const need = requiredVersion(req.type, req as unknown as Record<string, unknown>) // DAW-E3b: field-level protocol 14
     if (need > this.version) return Promise.resolve({ type: 'reply', id: 0, ok: false, error: `needs protocol ${need}` })
-    if (req.type !== 'listDevices') return this.send(sock, req)
+    // Requests that legitimately hold the service's single request thread for seconds: device enumeration, and the room
+    // sweep (it plays and records for sweep + tail before replying). Pings pause meanwhile so they are not taken for a hang.
+    const slowMs = req.type === 'listDevices' ? this.o.enumerationTimeoutMs : req.type === 'measureSweep' && req.offset === undefined ? sweepRequestMs(req) : 0
+    if (slowMs === 0) return this.send(sock, req)
     this.enumerating++
-    return this.send(sock, req, Math.max(this.o.enumerationTimeoutMs, this.o.requestTimeoutMs)).finally(() => {
+    return this.send(sock, req, Math.max(slowMs, this.o.requestTimeoutMs)).finally(() => {
       this.enumerating--
     })
   }

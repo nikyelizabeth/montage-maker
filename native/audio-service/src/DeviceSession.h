@@ -186,7 +186,47 @@ inline void roundTripImpulse (float (&out)[kImpulseLength])
     }
 }
 
-// One measurement: plays the impulse once on the open output pair and records input channel 1 for impulse + 1 s.
+// Acoustic Space Designer room measurement (protocol 29 `measureSweep`): exponential sine sweep. Mirrors sweepSample() of
+// src/shared/music/spaceMeasure.ts exactly (double maths, stored as float) because main divides the recording by its own copy
+// of the sweep. Limits mirror sweepSpecProblem(). Control thread only (allocates).
+constexpr double kSweepFadeSeconds = 0.01;
+constexpr double kSweepMaxSeconds = 30.0;
+constexpr double kSweepMaxTailSeconds = 15.0;
+
+// Empty = fine. `rate` is the open device's rate in Hz; frequencies in Hz, `level` linear 0..1.
+inline juce::String sweepProblem (double startHz, double endHz, double seconds, double level, double tailSeconds, int rate)
+{
+    if (rate < 8000 || rate > 192000) return "sample rate out of range";
+    if (! (seconds >= 1.0 && seconds <= kSweepMaxSeconds)) return "sweep length must be 1 to 30 seconds";
+    if (! (startHz >= 10.0 && startHz <= 1000.0)) return "start frequency must be 10 to 1000 Hz";
+    if (! (endHz >= startHz * 2.0 && endHz <= 0.48 * rate)) return "end frequency out of range for this sample rate";
+    if (! (level > 0.0 && level <= 1.0)) return "level must be above 0 and at most 1";
+    if (! (tailSeconds >= 0.0 && tailSeconds <= kSweepMaxTailSeconds)) return "tail must be 0 to 15 seconds";
+    return {};
+}
+
+inline std::vector<float> sweepSignal (double startHz, double endHz, double seconds, double level, int rate)
+{
+    const double pi = 3.14159265358979323846;
+    const int frames = (int) std::floor (seconds * rate + 0.5);
+    std::vector<float> out ((size_t) std::max (0, frames), 0.0f);
+    const double T = (double) frames / rate;
+    const double L = T / std::log (endHz / startHz);
+    const int fadeN = std::max (1, (int) std::floor (kSweepFadeSeconds * rate + 0.5));
+    for (int i = 0; i < frames; ++i)
+    {
+        const double t = (double) i / rate;
+        const double phase = 2.0 * pi * startHz * L * (std::exp (t / L) - 1.0);
+        double g = 1.0;
+        if (i < fadeN) g = 0.5 - 0.5 * std::cos ((pi * i) / fadeN);
+        else if (i >= frames - fadeN) g = 0.5 - 0.5 * std::cos ((pi * (frames - 1 - i)) / fadeN);
+        out[(size_t) i] = (float) (level * g * std::sin (phase));
+    }
+    return out;
+}
+
+// One measurement: plays the impulse (or a prepared signal such as the room sweep) once on the open output pair and records
+// one input channel for the prepared length.
 // Control thread: prepare() (allocates; only while idle), arm(), finished(), disarm(). Audio thread: begin()/step()/end() —
 // atomics and writes into the preallocated buffers only (no locks, IPC, disk or allocation). disarm() waits for a running
 // callback to leave step() so buffers are never touched by both threads.
@@ -194,10 +234,13 @@ class RoundTripCapture
 {
 public:
     // `loopbackDelay` >= 0 (test hook, null device only): input 1 is output 1 delayed by that many frames (a simulated cable).
-    void prepare (int frames, int loopbackDelay)
+    // `signal` (optional) replaces the impulse as the played sound; it is copied here so the audio thread owns no caller memory.
+    void prepare (int frames, int loopbackDelay, const std::vector<float>* signal = nullptr)
     {
         roundTripImpulse (imp);
-        total = std::max (kImpulseLength, frames);
+        if (signal != nullptr) sig = *signal;
+        else sig.clear();
+        total = std::max (std::max (kImpulseLength, (int) sig.size()), frames);
         rec.assign ((size_t) total, 0.0f);
         loop = std::max (-1, std::min (kMaxLoopbackDelay, loopbackDelay));
         played.assign (loop >= 0 ? (size_t) total : 0, 0.0f);
@@ -226,7 +269,7 @@ public:
     float step (float input) noexcept
     {
         if (pos >= total) return 0.0f;
-        const float o = pos < kImpulseLength ? imp[pos] : 0.0f;
+        const float o = ! sig.empty() ? (pos < (int) sig.size() ? sig[(size_t) pos] : 0.0f) : (pos < kImpulseLength ? imp[pos] : 0.0f);
         if (loop >= 0) { played[(size_t) pos] = o; input = pos >= loop ? played[(size_t) (pos - loop)] : 0.0f; }
         rec[(size_t) pos] = input;
         if (++pos == total) done.store (true, std::memory_order_release);
@@ -236,7 +279,7 @@ public:
 
 private:
     float imp[kImpulseLength] = {};
-    std::vector<float> rec, played;
+    std::vector<float> rec, played, sig;
     int total = 0, pos = 0, loop = -1;
     std::atomic<bool> armed { false }, busy { false }, done { false };
 };

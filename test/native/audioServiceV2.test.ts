@@ -1015,8 +1015,8 @@ test('null device (manual clock): position advances exactly, for any buffer size
 
 // DAW-ASIO2c §5: the round trip is measured by the real service path (impulse out, input 1 recorded on the audio thread) and
 // correlated in main with findRoundTrip. The null device's test-hook cable returns the impulse after exactly the injected delay.
-async function readRoundTrip(c: Raw): Promise<{ rate: number; samples: Float32Array }> {
-  const first = await c.req({ type: 'measureRoundTrip' })
+async function readRoundTrip(c: Raw, start: Record<string, unknown> = { type: 'measureRoundTrip' }): Promise<{ rate: number; samples: Float32Array }> {
+  const first = await c.req(start)
   assert.ok(first.ok, first.error ?? '')
   const total = Number(first.result!['frames'])
   const out = new Float32Array(total)
@@ -1027,7 +1027,7 @@ async function readRoundTrip(c: Raw): Promise<{ rate: number; samples: Float32Ar
     assert.equal(bytes.length, n * 4)
     out.set(new Float32Array(bytes.buffer, bytes.byteOffset, n), off)
     if (off + n >= total || n === 0) break
-    const next = await c.req({ type: 'measureRoundTrip', offset: off + n })
+    const next = await c.req({ type: start['type'], offset: off + n })
     assert.ok(next.ok, next.error ?? '')
     r = next.result!
   }
@@ -1093,6 +1093,45 @@ test('measureRoundTrip (DAW-ASIO2c): null device with a simulated cable measures
     }
   } finally {
     await plain.close()
+  }
+})
+
+// Acoustic Space Designer (protocol 29): the service plays the room sweep through the real capture path; its sweep equals
+// makeSweep() of spaceMeasure.ts, and deconvolving the recording of the simulated cable gives a single tap at the delay.
+test('measureSweep (protocol 29): native sweep = makeSweep, the cable comes back as an impulse at the delay; bad fields refused', { skip }, async () => {
+  const { makeSweep, deconvolve, onsetFrame } = await import('../../src/shared/music/spaceMeasure')
+  const c = await new Raw().start(['--test-hooks'])
+  try {
+    await c.hello(PROTOCOL_VERSION)
+    const delay = 211
+    assert.ok((await c.req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true, loopbackDelayFrames: delay })).ok)
+    const { rate, samples } = await readRoundTrip(c, { type: 'measureSweep', startHz: 30, endHz: 18000, seconds: 1, level: 0.4, tailSeconds: 0.5 })
+    assert.equal(rate, 48000)
+    assert.equal(samples.length, 48000 + 24000, 'sweep + tail')
+    const sweep = makeSweep({ startHz: 30, endHz: 18000, seconds: 1, level: 0.4, sampleRate: 48000 })
+    let maxDiff = 0
+    for (let i = 0; i < sweep.length; i++) maxDiff = Math.max(maxDiff, Math.abs(samples[delay + i]! - sweep[i]!))
+    assert.ok(maxDiff < 1e-6, `native sweep = makeSweep (max diff ${maxDiff})`)
+    const ir = deconvolve(sweep, samples, 4800)
+    let peak = 0
+    for (let i = 1; i < ir.length; i++) if (Math.abs(ir[i]!) > Math.abs(ir[peak]!)) peak = i
+    assert.equal(peak, delay, 'the cable is a single tap at the injected delay')
+    // Band-limited (30 Hz..18 kHz) pre-ringing may cross -20 dB a few frames early.
+    assert.ok(Math.abs(onsetFrame(ir) - delay) <= 4, `onset ${onsetFrame(ir)}`)
+    // Bounds: endHz above 0.48 x rate, a too-short sweep, a zero level and input 0 are refused with a reason.
+    assert.match(String((await c.req({ type: 'measureSweep', endHz: 23500 })).error), /end frequency/)
+    assert.ok(!(await c.req({ type: 'measureSweep', seconds: 0.5 })).ok)
+    assert.ok(!(await c.req({ type: 'measureSweep', level: 0 })).ok)
+    assert.ok(!(await c.req({ type: 'measureSweep', inputChannel: 0 })).ok)
+  } finally {
+    await c.close()
+  }
+  const v28 = await new Raw().start()
+  try {
+    await v28.hello(28)
+    assert.match(String((await v28.req({ type: 'measureSweep' })).error), /needs protocol 29/)
+  } finally {
+    await v28.close()
   }
 })
 

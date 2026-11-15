@@ -21,7 +21,9 @@ import {
   type Resolved,
   parseChannelNames
 } from '../shared/audioDevices'
-import type { AudioRequest } from '../shared/audioProtocol'
+import { MAX_SWEEP_FRAMES, type AudioRequest } from '../shared/audioProtocol'
+import { CONV_IR_MAX_SECONDS } from '../shared/music/convIr'
+import { SWEEP_DEFAULTS, deconvolve, levelVerdict, makeSweep, onsetFrame, peakDb, sweepSpecProblem, type LevelVerdict, type SweepSpec } from '../shared/music/spaceMeasure'
 import { findMeasured, findRoundTrip, makeImpulse, normalizeRoundTrips, storeRoundTrip, type MeasuredRoundTrip, type RoundTripKey } from '../shared/audioRoundTrip'
 import type { AudioService } from './audioService'
 
@@ -88,10 +90,13 @@ export const NO_LOOPBACK_MESSAGE = 'No loopback signal found. Connect output 1 t
 
 const MAX_ROUND_TRIP_FRAMES = 192_000 + 64 + 4096
 
-/** Reassembles the base64 float32 chunks of a `measureRoundTrip` recording; null on any inconsistency (untrusted reply). */
-export function readRoundTripChunks(first: Record<string, unknown>): { samples: Float32Array; next: number | null; add: (r: Record<string, unknown>) => boolean } | null {
+/**
+ * Reassembles the base64 float32 chunks of a `measureRoundTrip` (or, with `maxFrames` = MAX_SWEEP_FRAMES, `measureSweep`)
+ * recording; null on any inconsistency (untrusted reply).
+ */
+export function readRoundTripChunks(first: Record<string, unknown>, maxFrames = MAX_ROUND_TRIP_FRAMES): { samples: Float32Array; next: number | null; add: (r: Record<string, unknown>) => boolean } | null {
   const total = first['frames']
-  if (typeof total !== 'number' || !Number.isInteger(total) || total < 1 || total > MAX_ROUND_TRIP_FRAMES) return null
+  if (typeof total !== 'number' || !Number.isInteger(total) || total < 1 || total > maxFrames) return null
   const samples = new Float32Array(total)
   const state = { samples, next: 0 as number | null, add: (r: Record<string, unknown>): boolean => {
     const off = r['offset'], n = r['count'], data = r['data']
@@ -108,6 +113,14 @@ export function readRoundTripChunks(first: Record<string, unknown>): { samples: 
   } }
   return state.add(first) ? state : null
 }
+
+/** Options of a room measurement (Hz, seconds, linear level 0..1, 1-based input); absent fields use SWEEP_DEFAULTS, tail 3 s. */
+export interface SpaceMeasureRequest { startHz?: number; endHz?: number; seconds?: number; level?: number; tailSeconds?: number; inputChannel?: number }
+/**
+ * Result of a room measurement. `ir` is mono at `sampleRate`, starting 1 ms before the direct sound (null when nothing came
+ * back); `recordedPeakDb` is the recording's peak in dBFS and `level` the wizard's verdict on it.
+ */
+export interface SpaceMeasurement { sampleRate: number; recordedPeakDb: number; level: LevelVerdict; ir: Float32Array | null; latencyFrames: number }
 
 export class DeviceController {
   private backendCache: BackendInfo[] | null = null
@@ -297,6 +310,49 @@ export class DeviceController {
     const list = storeRoundTrip(await this.roundTrips(), key, r, now)
     if (this.roundTripStore) await this.roundTripStore.write(list)
     return { ok: true, value: findMeasured(list, key)! }
+  }
+
+  /**
+   * Acoustic Space Designer: plays the room sweep on output 1 + 2, records `inputChannel` (service, protocol 29), and
+   * deconvolves the recording here (offline, never on the audio thread). The IR is trimmed to 1 ms before the direct sound,
+   * which removes the interface latency; `latencyFrames` says how much was cut. A recording with no usable level returns the
+   * level verdict without an IR so the wizard can say what to fix.
+   */
+  async measureSpace(req: SpaceMeasureRequest = {}): Promise<Result<SpaceMeasurement>> {
+    if (!this.allowMeasure()) return fail('Stop recording before measuring a room.')
+    if (!this.roundTripKeyNow()) return fail('Open an audio device first.')
+    if (!this.current.inputId) return fail('Choose an input first: the measurement records a microphone.')
+    const rate = this.current.sampleRate!
+    const spec: SweepSpec = {
+      startHz: req.startHz ?? SWEEP_DEFAULTS.startHz,
+      endHz: Math.min(req.endHz ?? SWEEP_DEFAULTS.endHz, Math.floor(0.48 * rate)),
+      seconds: req.seconds ?? SWEEP_DEFAULTS.seconds,
+      level: req.level ?? SWEEP_DEFAULTS.level,
+      sampleRate: rate
+    }
+    const tailSeconds = Math.min(CONV_IR_MAX_SECONDS, Math.max(0.5, req.tailSeconds ?? 3))
+    const bad = sweepSpecProblem(spec)
+    if (bad) return fail(`The sweep settings cannot be used: ${bad}.`)
+    const input = req.inputChannel ?? 1
+    const first = await this.call({ type: 'measureSweep', startHz: spec.startHz, endHz: spec.endHz, seconds: spec.seconds, level: spec.level!, tailSeconds, ...(input !== 1 ? { inputChannel: input } : {}) })
+    if (!first.ok) return first
+    if (first.value['sampleRate'] !== rate) return fail('The device changed sample rate during the measurement. Try again.')
+    const rec = readRoundTripChunks(first.value, MAX_SWEEP_FRAMES)
+    if (!rec) return fail('The audio engine sent a recording that could not be read.')
+    while (rec.next !== null) {
+      const more = await this.call({ type: 'measureSweep', offset: rec.next })
+      if (!more.ok) return more
+      if (!rec.add(more.value)) return fail('The audio engine sent a recording that could not be read.')
+    }
+    const recordedPeakDb = peakDb(rec.samples)
+    const level = levelVerdict(recordedPeakDb)
+    if (level === 'none') return { ok: true, value: { sampleRate: rate, recordedPeakDb, level, ir: null, latencyFrames: 0 } }
+    // Only the tail after the sweep's end holds the complete room response, so the IR is at most tail long (minus latency).
+    const sweep = makeSweep(spec)
+    const raw = deconvolve(sweep, rec.samples, Math.max(1, rec.samples.length - sweep.length))
+    const start = Math.max(0, onsetFrame(raw) - Math.round(0.001 * rate))
+    const ir = raw.slice(start)
+    return { ok: true, value: { sampleRate: rate, recordedPeakDb, level, ir, latencyFrames: start } }
   }
 
   async close(): Promise<Result<DeviceState>> {

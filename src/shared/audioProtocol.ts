@@ -56,8 +56,25 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version27 adds the convolution reverb insert kind 14. Field-level like 23.
  * Version28 adds the optional `ir` field on a convolution reverb position (setInsert and graph chains): the user impulse
  * response as loaded clip handles { clip, clip2?, channels }. Field-level like 23.
+ * Version29 adds `measureSweep` (Acoustic Space Designer room measurement: plays an exponential sweep, records one input).
  */
-export const PROTOCOL_VERSION = 28
+export const PROTOCOL_VERSION = 29
+/** First protocol version with `measureSweep`. */
+export const MEASURE_SWEEP_PROTOCOL = 29
+/** Longest sweep and tail `measureSweep` accepts, seconds (native mmdev::kSweepMaxSeconds / kSweepMaxTailSeconds). */
+export const MAX_SWEEP_SECONDS = 30
+export const MAX_SWEEP_TAIL_SECONDS = 15
+/** Longest `measureSweep` recording in frames (sweep + tail at 192 kHz, +2 for rounding); chunk offsets stay below it. */
+export const MAX_SWEEP_FRAMES = (MAX_SWEEP_SECONDS + MAX_SWEEP_TAIL_SECONDS) * 192_000 + 2
+/**
+ * Reply deadline of a measuring `measureSweep` (ms): the service plays and records sweep + tail before it answers, plus
+ * 5 s of margin for the device to start (the native wait gives up 2.5 s after the expected end).
+ */
+export function sweepRequestMs(req: { seconds?: number; tailSeconds?: number }): number {
+  const s = typeof req.seconds === 'number' && Number.isFinite(req.seconds) ? Math.min(MAX_SWEEP_SECONDS, Math.max(0, req.seconds)) : 6
+  const t = typeof req.tailSeconds === 'number' && Number.isFinite(req.tailSeconds) ? Math.min(MAX_SWEEP_TAIL_SECONDS, Math.max(0, req.tailSeconds)) : 3
+  return Math.ceil((s + t) * 1000) + 5000
+}
 /** First protocol version with the `ir` insert field (user impulse responses). */
 export const CONV_USER_IR_PROTOCOL = 28
 /** First protocol version with insert kind 14 (convolution reverb). */
@@ -208,6 +225,11 @@ export type AudioRequest =
    * impulse + 1 s, then replies with the first chunk; with `offset` returns a further chunk of that last recording.
    */
   | { type: 'measureRoundTrip'; id: number; offset?: number; /** 1-based input to record, default 1 (HW-SCARLETT-2d). */ inputChannel?: number }
+  /**
+   * Protocol 29: no `offset` = play the room sweep (Hz, seconds, linear level 0..1; defaults 20 / 20000 / 6 / 0.5, tail 3 s)
+   * on the open output pair and record `inputChannel`; the reply is the first chunk. `offset` = read the recording from there.
+   */
+  | { type: 'measureSweep'; id: number; offset?: number; inputChannel?: number; startHz?: number; endHz?: number; seconds?: number; level?: number; tailSeconds?: number }
   // Real-time engine (DAW-B3)
   | { type: 'setGraph'; id: number; graph: GraphDescription }
   /** DAW-E7c (protocol 20): one ordered part of the automation snapshot (see shared/music/automationWire.ts). */
@@ -462,6 +484,7 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (msg && anyInsert(type, msg, (x) => SAT_UTILITY_KINDS.includes(x['kind'] as number))) return SAT_UTILITY_PROTOCOL // field-level
   if (msg && usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL // field-level
   if (msg && usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c: field-level
+  if (type === 'measureSweep') return MEASURE_SWEEP_PROTOCOL
   if (type === 'midiOutputSystem') return MTC_SEND_PROTOCOL
   if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
   if (Object.prototype.hasOwnProperty.call(MONITOR_FIELDS, type)) return MONITOR_PROTOCOL // MX-2b
@@ -679,6 +702,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   debugUnplug: ['plugged'],
   deviceControlPanel: [],
   measureRoundTrip: ['offset', 'inputChannel'],
+  measureSweep: ['offset', 'inputChannel', 'startHz', 'endHz', 'seconds', 'level', 'tailSeconds'],
   setGraph: ['graph'],
   setAutomation: ['gen', 'part', 'parts', 'lanes'],
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
@@ -936,6 +960,14 @@ function validateRenderRequest(m: Record<string, unknown>): { ok: false; error: 
     case 'measureRoundTrip':
       if (m['inputChannel'] !== undefined && !whole(m['inputChannel'], 1, MAX_ROUND_TRIP_INPUT)) return bad('input channel out of range')
       return m['offset'] === undefined || whole(m['offset'], 0, 192_000 + 64 + 4096) ? null : bad('offset out of range')
+    case 'measureSweep': {
+      // Outer bounds only (mirrors native parseRequest); the service checks endHz against the open device's rate.
+      if (m['inputChannel'] !== undefined && !whole(m['inputChannel'], 1, MAX_ROUND_TRIP_INPUT)) return bad('input channel out of range')
+      if (m['offset'] !== undefined && !whole(m['offset'], 0, MAX_SWEEP_FRAMES)) return bad('offset out of range')
+      const inRange = (k: string, lo: number, hi: number): boolean => m[k] === undefined || (typeof m[k] === 'number' && (m[k] as number) >= lo && (m[k] as number) <= hi)
+      if (!inRange('startHz', 10, 1000) || !inRange('endHz', 20, 92_160) || !inRange('seconds', 1, MAX_SWEEP_SECONDS) || !inRange('level', 1e-6, 1) || !inRange('tailSeconds', 0, MAX_SWEEP_TAIL_SECONDS)) return bad('sweep field out of range')
+      return null
+    }
     case 'advanceNull':
       return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
     case 'renderOffline':

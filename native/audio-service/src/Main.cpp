@@ -57,7 +57,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 28; // 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 29; // 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -108,6 +108,7 @@ int requiredVersion (const juce::String& t)
     if (t == "setEngineWorkers") return 12;
     if (t == "loudnessTap" || t == "loudnessRead" || t == "loudnessReset") return 11;
     if (t == "measureRoundTrip") return 10;
+    if (t == "measureSweep") return 29; // Acoustic Space Designer room sweep
     if (t == "deviceControlPanel") return 9;
     if (t == "bounceArm" || t == "bounceRead") return 8;
     if (t == "midiInputLease" || t == "midiInputAck" || t == "instrumentPrepare" || t == "instrumentActivate" || t == "instrumentRetire" || t == "instrumentStatus") return 7;
@@ -1063,7 +1064,8 @@ struct Request
     Choice choice;
     int loopbackDelay = -1;     // openNullDevice test hook (DAW-ASIO2c): simulated cable, -1 = none
     int roundTripInput = 1;     // measureRoundTrip: 1-based input channel to record (HW-SCARLETT-2d)
-    int64_t roundTripOffset = -1; // measureRoundTrip: -1 = measure now, else read the last recording from this frame
+    int64_t roundTripOffset = -1; // measureRoundTrip/measureSweep: -1 = measure now, else read the last recording from this frame
+    double sweepStartHz = 20.0, sweepEndHz = 20000.0, sweepSeconds = 6.0, sweepLevel = 0.5, sweepTail = 3.0; // measureSweep (Hz, s, linear)
     // DAW-B3
     mmrt::GraphSpec graph;
     // DAW-E7c: one setAutomation part (lane `i` = index in the whole snapshot; a repeated index continues that lane)
@@ -1169,6 +1171,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "setTransportReports") return "hz";
     if (t == "openNullDevice") return "sampleRate,bufferFrames,manual,loopbackDelayFrames";
     if (t == "measureRoundTrip") return "offset,inputChannel"; // DAW-ASIO2c (protocol 10)
+    if (t == "measureSweep") return "offset,inputChannel,startHz,endHz,seconds,level,tailSeconds"; // protocol 29
     if (t == "advanceNull") return "frames";
     if (t == "renderOffline") return "sampleRate,startSample,lengthSamples,format,bitDepth,dither,seed,events,instruments";
     if (t == "loadClip") return "handle,sampleRate,frames";
@@ -1658,6 +1661,20 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (obj->hasProperty ("offset") && ! intIn (obj->getProperty ("offset"), 0, 192000 + mmdev::kImpulseLength + mmdev::kRoundTripTail, out.roundTripOffset)) { error = "offset out of range"; return false; }
         if (obj->hasProperty ("inputChannel") && ! intIn (obj->getProperty ("inputChannel"), 1, mmrec::kMaxDeviceInputs, i)) { error = "input channel out of range"; return false; }
         if (obj->hasProperty ("inputChannel")) out.roundTripInput = (int) i;
+        return true;
+    }
+    if (t == "measureSweep") // ranges here are the outer bounds; sweepProblem() checks them against the device rate
+    {
+        const int64_t maxFrames = (int64_t) ((mmdev::kSweepMaxSeconds + mmdev::kSweepMaxTailSeconds) * 192000.0) + 2;
+        if (obj->hasProperty ("offset") && ! intIn (obj->getProperty ("offset"), 0, maxFrames, out.roundTripOffset)) { error = "offset out of range"; return false; }
+        if (obj->hasProperty ("inputChannel") && ! intIn (obj->getProperty ("inputChannel"), 1, mmrec::kMaxDeviceInputs, i)) { error = "input channel out of range"; return false; }
+        if (obj->hasProperty ("inputChannel")) out.roundTripInput = (int) i;
+        const auto num = [&] (const char* key, double lo, double hi, double& dst) {
+            return ! obj->hasProperty (key) || numIn (obj->getProperty (key), lo, hi, dst);
+        };
+        if (! num ("startHz", 10.0, 1000.0, out.sweepStartHz) || ! num ("endHz", 20.0, 92160.0, out.sweepEndHz)
+            || ! num ("seconds", 1.0, mmdev::kSweepMaxSeconds, out.sweepSeconds) || ! num ("level", 1e-6, 1.0, out.sweepLevel)
+            || ! num ("tailSeconds", 0.0, mmdev::kSweepMaxTailSeconds, out.sweepTail)) { error = "sweep field out of range"; return false; }
         return true;
     }
     if (t == "advanceNull")
@@ -2951,11 +2968,30 @@ public:
     std::string measureRoundTrip (int inputChannel = 1)
     {
         if (! isOpen() && ! nullOpen) return "no device or clock is open";
-        roundTripInputIdx.store (std::max (0, inputChannel - 1), std::memory_order_relaxed);
         if (rec.isRecording()) return "recording is running";
         const int rate = isOpen() ? lastSr : nullRate;
+        return runCapture (mmdev::kImpulseLength + rate, inputChannel, nullptr, rate);
+    }
+
+    // Acoustic Space Designer (protocol 29): plays the room sweep once and records `inputChannel` for sweep + tail. Main
+    // deconvolves the recording (spaceMeasure.ts); the chunks are read like the round trip's. Control thread only.
+    std::string measureSweep (double startHz, double endHz, double seconds, double level, double tailSeconds, int inputChannel)
+    {
+        if (! isOpen() && ! nullOpen) return "no device or clock is open";
+        if (rec.isRecording()) return "recording is running";
+        const int rate = isOpen() ? lastSr : nullRate;
+        const auto bad = mmdev::sweepProblem (startHz, endHz, seconds, level, tailSeconds, rate);
+        if (bad.isNotEmpty()) return bad.toStdString();
+        const auto sweep = mmdev::sweepSignal (startHz, endHz, seconds, level, rate);
+        return runCapture ((int) sweep.size() + (int) std::floor (tailSeconds * rate + 0.5), inputChannel, &sweep, rate);
+    }
+
+    // Shared by both measurements: prepares the lock-free capture, runs it to the end (or a deadline) and keeps the recording.
+    std::string runCapture (int frames, int inputChannel, const std::vector<float>* signal, int rate)
+    {
+        roundTripInputIdx.store (std::max (0, inputChannel - 1), std::memory_order_relaxed);
         roundTrip.disarm();
-        roundTrip.prepare (mmdev::kImpulseLength + rate, isNull() ? nullLoopback : -1);
+        roundTrip.prepare (frames, isNull() ? nullLoopback : -1, signal);
         roundTripRate = rate;
         roundTripValid = false;
         roundTrip.arm();
@@ -4893,6 +4929,15 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 reply = e.empty() ? replyOk (req.id, engine.roundTripChunk (0)) : replyError (req.id, e);
             }
             else reply = engine.hasRoundTrip() ? replyOk (req.id, engine.roundTripChunk (req.roundTripOffset)) : replyError (req.id, "no round-trip recording");
+        }
+        else if (req.type == "measureSweep") // protocol 29: no offset = play the sweep and record; offset = read the recording
+        {
+            if (req.roundTripOffset < 0)
+            {
+                const auto e = engine.measureSweep (req.sweepStartHz, req.sweepEndHz, req.sweepSeconds, req.sweepLevel, req.sweepTail, req.roundTripInput);
+                reply = e.empty() ? replyOk (req.id, engine.roundTripChunk (0)) : replyError (req.id, e);
+            }
+            else reply = engine.hasRoundTrip() ? replyOk (req.id, engine.roundTripChunk (req.roundTripOffset)) : replyError (req.id, "no sweep recording");
         }
         else if (req.type == "advanceNull")
         {
