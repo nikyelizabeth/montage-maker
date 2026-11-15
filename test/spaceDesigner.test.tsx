@@ -175,3 +175,90 @@ test('wizard: Cancel while measuring ignores the result and drops it in main; cl
   await flush()
   assert.equal(calls.filter((c) => c.op === 'clear').length, clears + 3, 'closing without saving drops the measurement')
 })
+
+const footer = (): string[] => [...doc.body.querySelectorAll('.space-designer .ui-dialog-actions button')].map((b) => b.textContent ?? '')
+const escape = async (el: Element): Promise<void> => {
+  await act(async () => { el.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+  await flush()
+}
+
+test('wizard footer: same secondary logic every step (extra, Cancel or Cancel measuring, primary)', async () => {
+  let closed = 0
+  act(() => root.render(h(SpaceDesigner, { onClose: () => { closed++ } })))
+  assert.deepEqual(footer(), ['Cancel', 'Next'])
+  measureReply = () => ({ ok: true, value: { level: 'ok', recordedPeakDb: -12, sampleRate: SR, seconds: 0.5, latencyMs: 3, overview: [1] } })
+  await click('space-check')
+  assert.match(q('space-verdict')!.className, /fx-notice/, 'the verdict is a status line')
+  assert.doesNotMatch(q('space-verdict')!.textContent ?? '', /\.$/)
+  await click('space-next')
+  assert.deepEqual(footer(), ['Back', 'Cancel', 'Start measuring'])
+  let release: (v: unknown) => void = () => undefined
+  measureReply = () => new Promise((r) => { release = r })
+  await act(async () => { (q('space-sweep') as HTMLButtonElement).click() })
+  assert.deepEqual(footer(), ['Back', 'Cancel measuring', 'Start measuring'])
+  release({ ok: true, value: { level: 'ok', recordedPeakDb: -10, sampleRate: SR, seconds: 0.9, latencyMs: 3, overview: [1, 0.5] } })
+  await flush()
+  assert.ok(q('space-step-result'))
+  assert.deepEqual(footer(), ['Measure again', 'Cancel', 'Save space'])
+  const length = [...doc.body.querySelectorAll('.space-grid .ui-slider')].find((s) => /Length/.test(s.textContent ?? ''))!
+  assert.equal(length.querySelector('label')!.textContent, 'Length (ms)')
+  assert.equal(length.querySelector('input')!.getAttribute('aria-valuetext'), 'All', 'length 0 reads "All"')
+  assert.equal(closed, 0)
+  act(() => root.render(h('div')))
+  await flush()
+})
+
+test('wizard: closing an unsaved result asks first; Keep editing keeps it, Discard drops it', async () => {
+  let closed = 0
+  const opener = doc.createElement('button')
+  doc.body.appendChild(opener)
+  opener.focus()
+  act(() => root.render(h(SpaceDesigner, { onClose: () => { closed++; act(() => root.render(h('div'))) } })))
+  measureReply = () => ({ ok: true, value: { level: 'ok', recordedPeakDb: -12, sampleRate: SR, seconds: 0.5, latencyMs: 3, overview: [1] } })
+  await click('space-check')
+  await click('space-next')
+  measureReply = () => ({ ok: true, value: { level: 'ok', recordedPeakDb: -10, sampleRate: SR, seconds: 0.9, latencyMs: 3, overview: [1, 0.5] } })
+  await click('space-sweep')
+  assert.ok(q('space-step-result'))
+  const clears = calls.filter((c) => c.op === 'clear').length
+
+  // Cancel → confirm with Keep editing focused; Keep editing keeps the result
+  await click('space-close')
+  assert.ok(q('space-discard'), 'Cancel on an unsaved result asks to discard')
+  assert.equal(doc.activeElement, q('space-keep'), 'Keep editing is the default focus')
+  await click('space-keep')
+  assert.equal(q('space-discard'), null)
+  assert.ok(q('space-step-result'), 'the result is still there')
+  assert.equal(closed, 0)
+  assert.equal(calls.filter((c) => c.op === 'clear').length, clears, 'nothing dropped in main')
+
+  // Escape on the wizard asks too; Escape on the question keeps editing
+  await escape(doc.body.querySelector('.space-designer')!)
+  assert.ok(q('space-discard'), 'Escape on Result asks to discard')
+  await escape(q('space-keep')!)
+  assert.equal(q('space-discard'), null)
+  assert.ok(q('space-step-result'))
+  assert.equal(closed, 0)
+
+  // × → Discard closes and drops the measurement; focus goes back to the opener
+  await act(async () => { (doc.body.querySelector('.space-designer .ui-dialog-x') as HTMLButtonElement).click() })
+  await flush()
+  await click('space-discard')
+  assert.equal(closed, 1)
+  assert.equal(q('space-step-result'), null)
+  assert.equal(calls.filter((c) => c.op === 'clear').length, clears + 1, 'the measurement is dropped only after Discard')
+  assert.equal(doc.activeElement, opener, 'focus returns to the button that opened the wizard')
+  opener.remove()
+})
+
+test('wizard keyboard: Tab order follows the footer order; Escape before a result closes at once', async () => {
+  let closed = 0
+  act(() => root.render(h(SpaceDesigner, { onClose: () => { closed++ } })))
+  const box = doc.body.querySelector('.space-designer')!
+  const order = [...box.querySelectorAll<HTMLElement>('button:not(:disabled), select:not(:disabled), input:not(:disabled)')].map((e) => e.dataset['testid'] ?? e.getAttribute('aria-label') ?? e.textContent)
+  assert.deepEqual(order, ['space-level', 'space-input', 'space-check', 'space-close', 'Close'], 'fields, then the footer left to right, × last')
+  await escape(box)
+  assert.equal(closed, 1, 'nothing to lose on the level step: Escape closes')
+  act(() => root.render(h('div')))
+  await flush()
+})

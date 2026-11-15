@@ -17,6 +17,8 @@ const HIGH_CUTS = ['0', '4000', '8000', '12000', '16000'] as const
 
 const linear = (db: Level): number => Math.pow(10, Number(db) / 20)
 const peakText = (db: number | null): string => (db === null ? 'nothing' : `${db.toFixed(1)} dBFS`)
+/** Length 0 keeps the whole response. */
+const lengthText = (ms: number): string => (ms === 0 ? 'All' : String(ms))
 
 /** What the level check found and what to change. */
 export function verdictText(s: Pick<Summary, 'level' | 'recordedPeakDb'>, input: number): string {
@@ -24,7 +26,7 @@ export function verdictText(s: Pick<Summary, 'level' | 'recordedPeakDb'>, input:
     case 'none': return `Nothing came back. Check that the speaker plays, the microphone is on input ${input} and its gain is up.`
     case 'low': return `Quiet (peak ${peakText(s.recordedPeakDb)}). It works, but a louder test level or more microphone gain gives a cleaner room.`
     case 'clipping': return `Too loud: the recording clipped (peak ${peakText(s.recordedPeakDb)}). Lower the test level or the microphone gain.`
-    default: return `Good level (peak ${peakText(s.recordedPeakDb)}).`
+    default: return `Good level (peak ${peakText(s.recordedPeakDb)})`
   }
 }
 
@@ -54,6 +56,7 @@ export function SpaceDesigner({ use, onClose }: { use?: { target: string; insert
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [elapsed, setElapsed] = useState(0)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
   // A cancelled sweep still finishes playing in the service; its reply is ignored (and dropped in main) when it arrives.
   const run = useRef(0)
   const saved = useRef(false)
@@ -119,28 +122,34 @@ export function SpaceDesigner({ use, onClose }: { use?: { target: string; insert
   const patch = (p: Partial<SpaceEdit>): void => setEdit((e) => ({ ...e, ...p }))
   const total = Number(length) + TAIL_SECONDS
   const canNext = check !== null && (check.level === 'ok' || check.level === 'low')
+  // An unsaved result is minutes of setup plus a measurement: ×, Escape and Cancel ask before dropping it.
+  const close = (): void => { if (step === 'result' && result && !saved.current) setConfirmDiscard(true); else onClose() }
+  const measuring = busy && step !== 'result'
 
-  const actions = step === 'level' ? (
+  // Same footer every step: [extra secondary] [Cancel | Cancel measuring] [primary].
+  const extra = step === 'sweep'
+    ? <Button kind="secondary" disabled={busy} onClick={() => setStep('level')} data-testid="space-back">Back</Button>
+    : step === 'result'
+      ? <Button kind="secondary" disabled={busy} onClick={() => { setStep('sweep'); setResult(null) }} data-testid="space-back">Measure again</Button>
+      : null
+  const primary = step === 'level'
+    ? <Button kind="primary" disabled={!canNext || busy} onClick={() => setStep('sweep')} data-testid="space-next">Next</Button>
+    : step === 'sweep'
+      ? <Button kind="primary" disabled={busy} onClick={() => void sweep()} data-testid="space-sweep">Start measuring</Button>
+      : <Button kind="primary" disabled={busy} onClick={() => void save()} data-testid="space-save">Save space</Button>
+  const actions = (
     <>
-      <Button kind="secondary" onClick={onClose}>Cancel</Button>
-      <Button kind="primary" disabled={!canNext || busy} onClick={() => setStep('sweep')} data-testid="space-next">Next</Button>
-    </>
-  ) : step === 'sweep' ? (
-    <>
-      <Button kind="secondary" disabled={busy} onClick={() => setStep('level')}>Back</Button>
-      {busy
+      {extra}
+      {measuring
         ? <Button kind="secondary" onClick={cancel} data-testid="space-cancel">Cancel measuring</Button>
-        : <Button kind="primary" onClick={() => void sweep()} data-testid="space-sweep">Start measuring</Button>}
-    </>
-  ) : (
-    <>
-      <Button kind="secondary" disabled={busy} onClick={() => { setStep('sweep'); setResult(null) }}>Measure again</Button>
-      <Button kind="primary" disabled={busy} onClick={() => void save()} data-testid="space-save">Save space</Button>
+        : <Button kind="secondary" disabled={busy} onClick={close} data-testid="space-close">Cancel</Button>}
+      {primary}
     </>
   )
 
   return createPortal(
-    <Dialog title="Measure a room" size="L" onClose={onClose} actions={actions} className="space-designer">
+    <>
+    <Dialog title="Measure a room" size="L" onClose={close} actions={actions} className="space-designer">
       <ol className="space-steps" aria-label="Steps">
         {(['level', 'sweep', 'result'] as const).map((s, i) => (
           <li key={s} className={step === s ? 'is-current' : undefined} aria-current={step === s ? 'step' : undefined}>{i + 1}. {s === 'level' ? 'Level check' : s === 'sweep' ? 'Sweep' : 'Result'}</li>
@@ -153,7 +162,7 @@ export function SpaceDesigner({ use, onClose }: { use?: { target: string; insert
             <Select label="Microphone input" testId="space-input" value={String(input)} options={Array.from({ length: 8 }, (_, i) => ({ value: String(i + 1), label: `Input ${i + 1}` }))} onChange={(v) => setInput(Number(v))} disabled={busy} />
           </div>
           <Button kind="secondary" disabled={busy} onClick={() => void levelCheck()} data-testid="space-check">{busy ? 'Playing test sweep…' : 'Play test sweep'}</Button>
-          {check ? <output role="status" className={`space-verdict is-${check.level}`} data-testid="space-verdict" data-level={check.level}>{verdictText(check, input)}</output> : null}
+          {check ? <output role="status" className={`fx-notice space-verdict is-${check.level}`} data-testid="space-verdict" data-level={check.level}>{verdictText(check, input)}</output> : null}
         </div>
       ) : null}
       {step === 'sweep' ? (
@@ -169,7 +178,7 @@ export function SpaceDesigner({ use, onClose }: { use?: { target: string; insert
           <output className="space-hint" data-testid="space-result-info">{result.seconds.toFixed(2)} s · {Math.round(result.sampleRate / 100) / 10} kHz · peak {peakText(result.recordedPeakDb)}</output>
           <div className="space-grid">
             <Slider label="Trim start (ms)" value={edit.trimStartMs} min={0} max={1000} step={5} reset={0} onChange={(v) => patch({ trimStartMs: v })} />
-            <Slider label="Length (ms, 0 = all)" value={edit.lengthMs} min={0} max={12000} step={50} reset={0} onChange={(v) => patch({ lengthMs: v })} />
+            <Slider label="Length (ms)" value={edit.lengthMs} min={0} max={12000} step={50} reset={0} format={lengthText} onChange={(v) => patch({ lengthMs: v })} />
             <Slider label="Fade in (ms)" value={edit.fadeInMs} min={0} max={1000} step={5} reset={0} onChange={(v) => patch({ fadeInMs: v })} />
             <Slider label="Fade out (ms)" value={edit.fadeOutMs} min={0} max={3000} step={10} reset={DEFAULT_SPACE_EDIT.fadeOutMs} onChange={(v) => patch({ fadeOutMs: v })} />
             <Select label="Low cut" testId="space-lowcut" value={String(edit.lowCutHz) as (typeof LOW_CUTS)[number]} options={LOW_CUTS.map((v) => ({ value: v, label: v === '0' ? 'Off' : `${v} Hz` }))} onChange={(v) => patch({ lowCutHz: Number(v) })} />
@@ -181,7 +190,25 @@ export function SpaceDesigner({ use, onClose }: { use?: { target: string; insert
         </div>
       ) : null}
       {error ? <output role="alert" className="fx-notice" data-testid="space-error">{error}</output> : null}
-    </Dialog>,
+    </Dialog>
+    {confirmDiscard ? (
+      <Dialog
+        title="Discard this measurement?"
+        icon="warn"
+        size="S"
+        onClose={() => setConfirmDiscard(false)}
+        className="space-discard"
+        actions={
+          <>
+            <Button autoFocus kind="secondary" onClick={() => setConfirmDiscard(false)} data-testid="space-keep">Keep editing</Button>
+            <Button kind="danger" onClick={() => { setConfirmDiscard(false); onClose() }} data-testid="space-discard">Discard</Button>
+          </>
+        }
+      >
+        <p className="muted">The room has not been saved as a space yet.</p>
+      </Dialog>
+    ) : null}
+    </>,
     document.body
   )
 }

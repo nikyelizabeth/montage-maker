@@ -39,6 +39,7 @@ const tag = 'space-designer'
 const state = `const d = document.querySelector('.space-designer'); const t = (s) => document.querySelector(s)?.textContent?.trim() ?? null;
   const r = d?.getBoundingClientRect(); const sel = document.querySelector('[data-testid="conv-ir-space"]');
   return { open: !!d, step: ['level', 'sweep', 'result'].find((s) => document.querySelector('[data-testid="space-step-' + s + '"]')) ?? null,
+    edges: r ? [Math.round(r.left), Math.round(r.right)] : null,
     inside: !!r && r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1,
     verdict: t('[data-testid="space-verdict"]'), level: document.querySelector('[data-testid="space-verdict"]')?.dataset.level ?? null,
     next: document.querySelector('[data-testid="space-next"]')?.disabled ?? null, bars: document.querySelector('[data-testid="space-overview"]')?.children.length ?? null,
@@ -123,7 +124,9 @@ const ok = out.added && out.cable?.ok !== false && out.panel?.measureBtn === tru
   out.level?.level === 'ok' && out.level?.next === false && out.sweepStep?.step === 'sweep' && out.lengthSet === true &&
   out.result?.step === 'result' && out.result?.bars === 240 && out.result?.inside === true && out.level?.inside === true &&
   // the cable's single tap sits at the start; reversed (live preview from main) it no longer does
-  out.result?.firstBar === '100%' && out.reversed?.bars === 240 && out.reversed?.firstBar !== '100%' &&
+  out.result?.firstBar === '100%' &&
+  // one dialog width through every step (the footer does not jump)
+  JSON.stringify(out.level0?.edges) === JSON.stringify(out.sweepStep?.edges) && JSON.stringify(out.sweepStep?.edges) === JSON.stringify(out.result?.edges) && out.reversed?.bars === 240 && out.reversed?.firstBar !== '100%' &&
   Array.isArray(out.axe) && !out.axe.some((v) => v.impact === 'critical') &&
   out.saved?.open === false && out.saved?.picker?.label === 'Test room' && /Test room/.test(out.saved?.file ?? '')
 out.pass = !!ok

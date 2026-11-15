@@ -33,17 +33,19 @@ Choose the **Sweep length** (3, 6 or 10 seconds; longer sweeps give a cleaner re
 
 ## 3. Result
 
-![Measure a room, step 3 in the Light theme: the impulse response overview, Trim start, Length, Fade in, Fade out, Low cut, High cut, Normalise, Reverse and Name, with Measure again and Save space](images/space-designer-result.png)
+![Measure a room, step 3 in the Light theme: the impulse response overview, Trim start, Length, Fade in, Fade out, Low cut, High cut, Normalise, Reverse and Name, with Measure again, Cancel and Save space](images/space-designer-result.png)
 
 The overview shows the measured impulse response (loudness over time) with its length, rate and the recorded peak. Shape it before saving; the overview follows every change:
 
-- **Trim start** (0–1000 ms) cuts the beginning; **Length** keeps that many milliseconds (0 = all, at most 12 seconds).
+- **Trim start** (0–1000 ms) cuts the beginning; **Length** keeps that many milliseconds (at most 12 seconds; at 0 it shows **All** and keeps the whole response).
 - **Fade in** (0–1000 ms) and **Fade out** (0–3000 ms, raised-cosine) soften the ends.
 - **Low cut** (Off, 40, 80, 120, 200 Hz) and **High cut** (Off, 4, 8, 12, 16 kHz) thin out rumble or darken the space.
 - **Normalise to -1 dBFS** (on by default) evens out the level; **Reverse** plays the room backwards (reverse reverb).
 - **Name** the space (empty = *Measured space*).
 
 **Save space** adds the space to the project and sets this convolution reverb to play it: one Undo step, **Save space**. **Measure again** goes back to the sweep.
+
+Every step has **Cancel** next to its main button (while a sweep plays it is **Cancel measuring**). On the Result step, **Cancel**, × or Escape first ask **Discard this measurement?**: **Keep editing** (the default) goes back to the result, **Discard** closes the wizard and drops the measurement.
 
 ## Use a saved space
 
