@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { createLogger, newCorrelationId, type Logger, type LogProcess } from './diagnosticsLog'
 
@@ -106,6 +107,21 @@ export function createProtectedDumpGuard(dataDir: string, now: () => number = Da
     if (anyUnlocked) markProtectedOpen(dataDir, now())
     else clearProtectedOpen(dataDir)
   }
+}
+
+/** Held on purpose so the planted key stays in this process's memory until it crashes (test hook only). */
+let plantedKey: Buffer | null = null
+
+/**
+ * Test-only (caller gates with testPlantKey): holds a random key in memory, writes its hex to `<dataDir>/planted-key.hex` for the
+ * scanner, and marks a protected area open exactly as an unlock would. Returns the hex.
+ */
+export function plantTestKey(dataDir: string): string {
+  plantedKey = randomBytes(32)
+  const hex = plantedKey.toString('hex')
+  writeFileSync(join(dataDir, 'planted-key.hex'), hex, 'utf8')
+  markProtectedOpen(dataDir)
+  return hex
 }
 
 /** Where WerAddExcludedApplication records opt-outs (HKCU, so no admin rights are needed). */

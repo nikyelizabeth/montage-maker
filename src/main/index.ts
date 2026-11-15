@@ -16,7 +16,7 @@ import {
   restoreApp,
   setPrivacyMode
 } from './background'
-import { crashDumpsAllowed, createProtectedDumpGuard, diagLog, logProcessGone, scrubAfterProtectedRun, startDiagnostics } from './crashSetup'
+import { crashDumpsAllowed, createProtectedDumpGuard, diagLog, logProcessGone, plantTestKey, scrubAfterProtectedRun, startDiagnostics } from './crashSetup'
 import { beginRun, endRunCleanly } from './crashNotice'
 import { installAppPermissionPolicy } from './sessionPermissions'
 import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
@@ -70,7 +70,7 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, invokeInstallPrevious, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { desktopState, moveToDesktop } from './testDesktop'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
@@ -1118,6 +1118,7 @@ function createWindow(): void {
   if (forcedCrash) {
     const wc = win.webContents
     wc.once('did-finish-load', () => {
+      if (testPlantKey(process.env, app.isPackaged)) plantTestKey(app.getPath('userData'))
       diagLog()?.log('warn', 'main', 'forced-crash', undefined, { target: forcedCrash })
       setTimeout(() => (forcedCrash === 'renderer' ? wc.forcefullyCrashRenderer() : process.crash()), 1500)
     })

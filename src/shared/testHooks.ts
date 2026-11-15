@@ -142,6 +142,14 @@ export function testCrashTarget(env: Record<string, string | undefined>, isPacka
   return t === 'main' || t === 'renderer' ? t : null
 }
 
+/**
+ * Test-only: MM_TEST_PLANT_KEY=1 together with MM_TEST_CRASH makes the process hold a random 32-byte key (never passed by env,
+ * so the environment block cannot hold it) and mark a protected area open before it crashes, so a real dump scan can look for it.
+ */
+export function testPlantKey(env: Record<string, string | undefined>, isPackaged: boolean): boolean {
+  return testHooksOn(env, isPackaged) && env['MM_TEST_PLANT_KEY'] === '1'
+}
+
 /** Test-only (PQ-6b): answers the "Save feedback / diagnostics report" dialog with MM_TEST_BUNDLE_PATH (a *.zip path). Same conditions as every hook. */
 export function testBundleSavePath(env: Record<string, string | undefined>, isPackaged: boolean): string | null {
   if (!testHooksOn(env, isPackaged)) return null

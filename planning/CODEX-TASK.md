@@ -1,30 +1,25 @@
-﻿# Task
+﻿## STATE (updated 2026-11-14 by Claude)
+Last commit: (this commit) SEC-vault-real-crash-dumps cp1+cp2
+Done: cp1 (real main + renderer crash, planted key, scan after restart), cp2 (audio-service --crash-test plants key, scan)
+Next action: none (task done)
+Failing: none
+Files in progress (uncommitted): none
 
+# Task
 Status: done
-Model: opus
-Id: UIREVIEW-CE-sync-lock
-Release: 1.6.18
-Lane: A (forwarded from B â€” Agents: claude-opus)
-Size: small
-Depends: CE-sync-lock
-Owns: planning/reports/UIREVIEW-CE-sync-lock.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Model: sonnet
+Id: SEC-vault-real-crash-dumps
+Release: 1.6.12
+Lane: A
+Size: medium
+Depends: SEC-vault-session-key-wrap
+Owns: src/main/crashSetup.ts, src/shared/testHooks.ts, native/audio-service (test crash hook only), tests, docs/SECURITY.md
+Must-not-touch: MMENC2 format, vault protocol ops, crash-dump suppression policy
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Video Advanced timeline lane headers with Lock (L) and Sync lock (Y) buttons, plus Music row L/Y.
-Targets: no dedicated mockup board (patent-safe ripple + sync lock + link groups; familiar NLE lock/sync). Judge against owner UX philosophy and CURRENT-RULES (all themes, screen-reader labels, Ctrl K, help).
-Evidence: planning/app/shots/lane-lock-headers-{mirage,light,hc}-1366x768.png and docs/help/video/images/lane-lock-sync-lock-*.png; report planning/reports/CE-sync-lock.md. If a needed shot is missing, re-run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/lane-lock-headers.mjs 1366x768` after `npm run build`.
+Goal: checkpoint 2 of SEC-vault-session-key-wrap: prove with REAL crashes that no dump holds a planted key.
 
-UX check: duplicate controls; look-alike buttons; priority tier; unclear labels/tooltips; command registry / Ctrl K; keyboard/focus; 1366 usability; themes (Mirage/Light/HC at minimum).
+Checkpoints
+1. Launch the app via planning/hw.ps1 check with isolated MONTAGE_USER_DATA under %TEMP%, MM_TEST_HOOKS=1, MM_TEST_CRASH=main (hook exists in src/shared/testHooks.ts), a protected area unlocked, a planted key in memory. After the crash and the next start, scan every new dump with filesContainKey (test/vaultDumpScan.test.ts). Done when: scan finds no key or no dump exists; output quoted.
+2. Add a test-only crash hook to the audio service (same gating as testHooks: MM_TEST_HOOKS + isolated MONTAGE_USER_DATA, never in a packaged build), crash it while unlocked, scan again. Done when: same proof for audio-service.
 
-## Checkpoints
-1. Read EVERY app shot yourself (Read the images). Check menu row, honest UI, tokens.
-2. Write planning/reports/UIREVIEW-CE-sync-lock.md: verdict PASS or FAIL; table element | expected | app | difference | severity. List MISSING with reasons.
-3. If any high or medium difference: write ONE fix task `planning/queue/3799a061a-FIX-CE-sync-lock-review.md` (Status: ready, Model: sonnet, Agents: claude,cursor, Lane: B, Owns from CE-sync-lock, Depends: UIREVIEW-CE-sync-lock) and note a new review `3799a061b-UIREVIEW-...` must follow. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
-
-
-## Moved from lane B (2026-11-14T20:38:35)
-Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
-
+Manager decisions (already made): dumps stay local, upload off; no new process types; slab session wrap is done (vaultSlabWrap 2/2); vault own crash is proven (vaultDumpScan).

@@ -5327,7 +5327,13 @@ int main (int argc, char** argv)
     if (crashDir.isNotEmpty()) mmcrash::install (crashDir.toWideCharPointer());
     if (crashTest)
     {
-        // Test hook only (needs --test-hooks): deliberately faults so the record can be proven.
+        // Test hook only (needs --test-hooks): deliberately faults so the record can be proven. Control thread, startup, never the
+        // audio callback. It first holds a random 32-byte key on the heap and writes its hex to <crash-dir>/planted-key.hex so a
+        // test can scan every dump for it (SEC-vault-real-crash-dumps); the key is never passed on the command line or environment.
+        static juce::HeapBlock<juce::uint8> plantedKey (32);
+        juce::Random::getSystemRandom().fillBitsRandomly (plantedKey.get(), 32);
+        if (crashDir.isNotEmpty())
+            juce::File (crashDir).getChildFile ("planted-key.hex").replaceWithText (juce::String::toHexString (plantedKey.get(), 32, 0));
         volatile int* bad = nullptr;
         *bad = 1;
     }
