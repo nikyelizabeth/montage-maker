@@ -4,6 +4,7 @@ import type { BgItem, BgLayer } from './background'
 import type { DynamicLook } from './filters'
 import type { KeyframeMap } from './keyframes'
 import type { Marker } from './markers'
+import type { LyricEvent } from './lyrics'
 
 /**
  * Where a scene's panels sit. Stored as a reference rather than pixels so changing the output
@@ -288,6 +289,11 @@ export interface Arrangement {
   stretchFill?: StretchFill
   /** Timeline markers (K10). Kept when the arrangement is regenerated. */
   markers?: Marker[]
+  /**
+   * Lyric timing events on the montage clock (R14-lyrics / REACH-04). Optional; stamped via
+   * `requires: lyrics` when present. Kept when the arrangement is regenerated.
+   */
+  lyrics?: LyricEvent[]
   /**
    * Music lane lock (CE-sync-lock). Absent / false = unlocked. Kept when the arrangement is regenerated.
    */

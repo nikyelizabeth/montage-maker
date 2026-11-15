@@ -1,25 +1,27 @@
 # Loop browser
 
-Browse tagged loops, audition them, and drag them onto the Music arrangement. Packs come from optional sound-pack install (local zip today); remote pack download stays off until an owner-approved source is configured.
+Browse Library audio and installed sound-pack loops, audition them, and drag them onto the Music arrangement. Remote pack download stays off until an owner-approved source is configured.
 
 ## Use it
 
-1. Open **Loop browser** in Music or Music Video when the panel is available.
-2. Filter by **tag** or search by name.
+1. In **Music** or **Music Video**, open **Tools › Loop browser…** (or Command Search: **Loop browser**).
+2. Filter by **tag** or search by name. Pack rows carry a `pack` tag and the pack id.
 3. Select a row and press **Play** to audition (preview stops when you pick another loop or press **Stop**).
 4. Drag a loop onto the arrangement to place it at the playhead on an audio track.
 
-Protected Library loops keep their protected references — nothing is written as plaintext outside the protected store.
+Protected Library loops keep their protected references — nothing is written as plaintext outside the protected store. Installed pack files live under your sound library folder (outside protected Library media).
 
 ## Shortcuts
 
-None dedicated yet. Use the shared Command Search for Music arrangement commands.
+| Action | How |
+| --- | --- |
+| Open Loop browser | Tools › Loop browser…, or Ctrl K → “Loop browser” |
 
 ## Limits and troubleshooting
 
-- Empty catalogue: import a **CC0** or **self-made** pack (see Optional sound packs) or tag Library audio for browsing later.
-- Remote pack download is **not configured** in this build.
+- Empty catalogue: import audio into the **Library**, or install a **CC0** / self-made pack into the sound library (see Optional sound packs). Remote pack download is **not configured** in this build (no catalogue pins or hosting URL yet).
 - Audition uses the ordinary media preview path, not the real-time audio engine thread.
+- Installed pack audio appears in this panel automatically once a pack is on disk; the Sound Pack Manager UI stays dark until pins ship.
 
 ## Interface levels
 
@@ -30,8 +32,10 @@ None dedicated yet. Use the shared Command Search for Music arrangement commands
 ## Related
 
 - [Optional sound packs](../music/sound-packs.md)
-- [Sample library](../music/sampler.md) (Library audio browser)
+- [Sample library](../music/sampler.md) (Library audio browser inside the sampler)
 
 ## Evidence
 
-Unit and jsdom tests cover tags, audition controls and drag MIME. App-shell harness screenshots land when the panel is mounted in Music Studio (follow-up Owns).
+![Loop browser in Music Studio](images/loop-browser-mirage-1366x768.png)
+
+Unit and jsdom tests cover tags, pack feed merge, audition controls and drag MIME. Harness: `planning/app/checks/reach-02-loop-browser.mjs` (REACH-03 reuses the same shot).

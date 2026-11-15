@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 331,
-    "menuEntries": 204,
+    "commands": 337,
+    "menuEntries": 216,
     "withShortcut": 123,
-    "localShortcuts": 119,
-    "commandSearchOnly": 129,
+    "localShortcuts": 120,
+    "commandSearchOnly": 123,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -768,6 +768,195 @@
           "kind": "toolbar",
           "where": "Browser toolbar",
           "label": "Media",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "browser.saveToLibrary",
+      "label": "Save to Library",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [
+        "Tools > Browser > Save to Library"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(browser) + requestBrowserSaveToLibrary()",
+      "owner": "browser",
+      "tiers": {
+        "video": "primary",
+        "music": "primary",
+        "combined": "primary",
+        "home": "primary",
+        "library": "primary",
+        "browser": "primary",
+        "player": "primary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "player"
+      ],
+      "primaryLocation": "Browser toolbar",
+      "secondaryAccess": [
+        "menu",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Save to Library"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Browser toolbar",
+          "label": "Save to Library",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "browser.downloads",
+      "label": "Browser downloads",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [
+        "Tools > Browser > Browser downloads"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(browser) + requestBrowserPanel(downloads)",
+      "owner": "browser",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "player"
+      ],
+      "primaryLocation": "Browser toolbar",
+      "secondaryAccess": [
+        "menu",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Downloads"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Browser toolbar",
+          "label": "Downloads",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "browser.captures",
+      "label": "Browser captures",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [
+        "Tools > Browser > Browser captures"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(browser) + requestBrowserPanel(captures)",
+      "owner": "browser",
+      "tiers": {
+        "video": "secondary",
+        "music": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "player"
+      ],
+      "primaryLocation": "Browser toolbar",
+      "secondaryAccess": [
+        "menu",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Captures"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Browser toolbar",
+          "label": "Captures",
           "via": "direct"
         }
       ],
@@ -3483,7 +3672,9 @@
       "label": "Send song to Video (live link)",
       "shortLabel": "Song → Video live",
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Send to > Send song to Video (live link)"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3494,7 +3685,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "store/sendToApply.songToVideoLive",
       "owner": "shared",
       "tiers": {
@@ -3516,7 +3707,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Send to > Send song to Video (live link)",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3529,7 +3720,9 @@
       "label": "Send song to Video (copy)",
       "shortLabel": "Song → Video copy",
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Send to > Send song to Video (copy)"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3540,7 +3733,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "store/sendToApply.songToVideoCopy",
       "owner": "shared",
       "tiers": {
@@ -3562,7 +3755,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Send to > Send song to Video (copy)",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3575,7 +3768,9 @@
       "label": "Send clip audio to Music (live link)",
       "shortLabel": "Clip → Music live",
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Send to > Send clip audio to Music (live link)"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3587,7 +3782,7 @@
         "workspace:montage"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "store/sendToApply.clipAudioToMusicLive",
       "owner": "shared",
       "tiers": {
@@ -3599,7 +3794,7 @@
         "combined"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Send to > Send clip audio to Music (live link)",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3612,7 +3807,9 @@
       "label": "Send clip audio to Music (copy)",
       "shortLabel": "Clip → Music copy",
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Send to > Send clip audio to Music (copy)"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3624,7 +3821,7 @@
         "workspace:montage"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "store/sendToApply.clipAudioToMusicCopy",
       "owner": "shared",
       "tiers": {
@@ -3636,7 +3833,7 @@
         "combined"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Send to > Send clip audio to Music (copy)",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3649,7 +3846,9 @@
       "label": "Send image to Live",
       "shortLabel": "Image → Live",
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Send to > Send image to Live"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3658,7 +3857,7 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "store/sendToApply.imageToLive",
       "owner": "shared",
       "tiers": {
@@ -3680,7 +3879,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Send to > Send image to Live",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3693,7 +3892,9 @@
       "label": "Send script to teleprompter",
       "shortLabel": "Script → teleprompter",
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Send to > Send script to teleprompter"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3702,7 +3903,7 @@
         "unlocked"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "store/sendToApply.scriptToTeleprompter",
       "owner": "shared",
       "tiers": {
@@ -3724,7 +3925,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Send to > Send script to teleprompter",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3842,6 +4043,53 @@
       ],
       "screenLabels": [],
       "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.loopBrowser",
+      "label": "Loop browser…",
+      "shortLabel": "Loops",
+      "category": "Tools",
+      "menus": [
+        "Tools > Loop browser…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "LoopBrowserHost.open",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Tools › Loop browser…",
+      "secondaryAccess": [
+        "menu",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Loop browser…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Tools › Loop browser…",
+          "label": "Loop browser…",
+          "via": "registry"
+        }
+      ],
       "permission": null
     },
     {
@@ -4345,6 +4593,43 @@
           "via": "registry"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "music.recoverMidi",
+      "label": "Recover MIDI takes…",
+      "shortLabel": "Recover MIDI",
+      "category": "Media",
+      "menus": [
+        "Media > Recover MIDI takes…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TransportBar.recoverMidi",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Media > Recover MIDI takes…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {
@@ -12128,6 +12413,52 @@
       ],
       "screenLabels": [],
       "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.lyrics",
+      "label": "Lyrics timing…",
+      "shortLabel": "Lyrics",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Timeline > Lyrics timing…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "studio:combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "LyricsHost.open",
+      "owner": "video",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Edit › Timeline › Lyrics timing…",
+      "secondaryAccess": [
+        "menu",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Lyrics timing…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Edit › Timeline › Lyrics timing…",
+          "label": "Lyrics timing…",
+          "via": "registry"
+        }
+      ],
       "permission": null
     },
     {

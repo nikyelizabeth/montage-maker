@@ -11,7 +11,9 @@ import {
   PackJobManager,
   licenceDigest,
   listInstalledPackIds,
-  listPackDirNames
+  listInstalledPackLoops,
+  listPackDirNames,
+  listSoundPackStatuses
 } from '../src/main/library/packJobs'
 import {
   FACTORY_SOUND_LIBRARY_TARGET_BYTES,
@@ -143,6 +145,18 @@ test('installLocal verifies checksum lock, writes mirage-pack + digest, verify p
     assert.equal(rec.licenceDigest, licenceDigest(pin.licenceId, pin.licenceText))
     assert.equal(rec.files[0]?.sha256, createHash('sha256').update(sample).digest('hex'))
     assert.deepEqual(await listInstalledPackIds(path.join(t.dir, 'SoundLibrary')), [pin.id])
+
+    const loops = await listInstalledPackLoops(path.join(t.dir, 'SoundLibrary'))
+    assert.equal(loops.length, 1)
+    assert.equal(loops[0]!.packId, pin.id)
+    assert.ok(loops[0]!.src.toLowerCase().endsWith(`${path.sep}files${path.sep}click.flac`.toLowerCase()) || loops[0]!.src.replace(/\\/g, '/').endsWith('files/click.flac'))
+    assert.ok(loops[0]!.id.startsWith(`pack:${pin.id}:`))
+
+    const statuses = await listSoundPackStatuses(path.join(t.dir, 'SoundLibrary'), [pin])
+    assert.equal(statuses.length, 1)
+    assert.equal(statuses[0]!.state, 'installed')
+    assert.equal(statuses[0]!.installedVersion, pin.version)
+    assert.ok(!('src' in statuses[0]!))
 
     const v = await mgr.verify(pin.id)
     assert.equal(v.ok, true)

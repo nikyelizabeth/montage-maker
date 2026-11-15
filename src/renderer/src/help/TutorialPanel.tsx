@@ -1,9 +1,25 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { HELP_TOPICS, helpTopic, searchHelp, type HelpTopic, type HelpTopicId } from '../../../shared/helpTopics'
+import { notificationPanelTop } from '../../../shared/notifications'
 import { screenHelpFor, type HelpScreen } from '../../../shared/screenHelp'
 import { pageTour, tourFor, type TourId, type TourView } from '../../../shared/tours'
 import { Button, IconButton } from '../ui/Button'
 import { useAppOverlay } from '../store/appOverlay'
+
+/**
+ * NotifyHelpV1 keycaps: board pairs columns (Space/R, L/Ctrl K, S/M). Source lists are
+ * column-major (left column then right); the 2-col grid is row-major, so interleave.
+ */
+export function boardShortcutPairs<T>(shortcuts: readonly T[]): T[] {
+  if (shortcuts.length < 2) return [...shortcuts]
+  const mid = Math.ceil(shortcuts.length / 2)
+  const out: T[] = []
+  for (let i = 0; i < mid; i++) {
+    out.push(shortcuts[i])
+    if (i + mid < shortcuts.length) out.push(shortcuts[i + mid])
+  }
+  return out
+}
 
 export type HelpTab = 'screen' | 'guides' | 'shortcuts'
 
@@ -129,6 +145,27 @@ export function TutorialPanel({
     else panel.current?.querySelector<HTMLElement>('.tutorial-body')?.scrollTo({ top: 0 })
   }, [topic])
 
+  // Sit below the measured top/studio bar so Export, AI, bell, Help and account stay clickable.
+  useEffect(() => {
+    const root = document.documentElement
+    const bar = document.querySelector<HTMLElement>('.header')
+    const place = (): void => {
+      const top = notificationPanelTop(bar?.getBoundingClientRect().bottom ?? null)
+      root.style.setProperty('--help-top', `${top}px`)
+    }
+    place()
+    const ro = typeof ResizeObserver !== 'undefined' && bar ? new ResizeObserver(place) : null
+    if (ro && bar) ro.observe(bar)
+    window.addEventListener('resize', place)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', place)
+      root.style.removeProperty('--help-top')
+    }
+  }, [])
+
+  const shortcutRows = useMemo(() => boardShortcutPairs(contextual.shortcuts), [contextual.shortcuts])
+
   return (
     <aside
       ref={panel}
@@ -251,7 +288,7 @@ export function TutorialPanel({
             </div>
             <h4 className="help-shortcuts-heading">Shortcuts here</h4>
             <dl className="help-shortcut-grid">
-              {contextual.shortcuts.map((s) => (
+              {shortcutRows.map((s) => (
                 <div key={s.keys + s.label} className="help-shortcut-row">
                   <dt>
                     <kbd>{s.keys}</kbd>
@@ -294,7 +331,7 @@ export function TutorialPanel({
             <h3>Shortcuts · {contextual.heading}</h3>
             <p className="muted small">These keys apply on this screen. Full list: Help → Keyboard shortcuts.</p>
             <dl className="help-shortcut-grid">
-              {contextual.shortcuts.map((s) => (
+              {shortcutRows.map((s) => (
                 <div key={s.keys + s.label} className="help-shortcut-row">
                   <dt>
                     <kbd>{s.keys}</kbd>

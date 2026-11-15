@@ -69,7 +69,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       },
       {
         submenu: 'Timeline',
-        items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers')]
+        items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers'), c('timeline.lyrics')]
       },
       { submenu: 'Clip', items: [c('timeline.split'), SEP, c('clip.addTransition'), c('text.addTitle'), c('render.fitToMusic'), c('timeline.addKeyframe')] },
       {
@@ -105,6 +105,20 @@ export const MENU_MODEL: readonly TopMenu[] = [
           c('combined.useSongInMontage'),
           SEP,
           c('combined.openMusicArrangement')
+        ]
+      },
+      // REACH-01 / R13-send-to: song↔Video and clip→Music (handlers from App registerSendTo); Live/teleprompter refuse until built.
+      {
+        submenu: 'Send to',
+        items: [
+          c('sendTo.songToVideoLive'),
+          c('sendTo.songToVideoCopy'),
+          SEP,
+          c('sendTo.clipAudioToMusicLive'),
+          c('sendTo.clipAudioToMusicCopy'),
+          SEP,
+          c('sendTo.imageToLive'),
+          c('sendTo.scriptToTeleprompter')
         ]
       },
       SEP,
@@ -166,6 +180,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       // UX-music-commands-studio-scope (F8): in Music Studio video imports hide; Add audio + Import MIDI stay.
       c('music.addAudio'),
       c('music.importMidi'),
+      c('music.recoverMidi'), // REACH-05: finished-but-unplaced MIDI takes after crash/restart
       SEP,
       c('workspace.library'),
       SEP,
@@ -202,11 +217,12 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('workspace.convert'),
       c('workspace.split'),
       c('music.pluginBrowser'), // DAW-E2; hidden outside Music / Music Video and while the musicStudio flag is off
+      c('music.loopBrowser'), // REACH-02; Library audio loops; same visibility as Plugins
       c('music.performance'), // DAW-E6c performance panel; same visibility as Plugins
       // Browser items (were the top-level Browser menu and two File rows): New Browser window, Private Browsing, history, the Browser page.
       {
         submenu: 'Browser',
-        items: [c('file.newBrowserWindow'), c('browser.newPrivateWindow'), c('browser.privateToggle'), SEP, c('browser.home'), c('browser.media'), c('browser.history'), c('browser.bookmarks'), c('browser.bookmarksBar'), c('browser.settings'), SEP, c('browser.lock'), c('workspace.browser')]
+        items: [c('file.newBrowserWindow'), c('browser.newPrivateWindow'), c('browser.privateToggle'), SEP, c('browser.home'), c('browser.media'), c('browser.saveToLibrary'), c('browser.downloads'), c('browser.captures'), c('browser.history'), c('browser.bookmarks'), c('browser.bookmarksBar'), c('browser.settings'), SEP, c('browser.lock'), c('workspace.browser')]
       },
       SEP,
       c('perf.open'),

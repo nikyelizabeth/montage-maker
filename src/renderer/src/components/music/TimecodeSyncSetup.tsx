@@ -44,8 +44,12 @@ function statusDetail(status: TimecodeSyncStatusView | null, s: TimecodeSyncSett
       status.errors ? plural(status.errors, 'error') : '',
       status.dropouts ? plural(status.dropouts, 'dropout') : '',
     ] : []),
-    s.leader ? `Leader ${status.leaderRunning ? `sending ${status.leaderTimecode ?? ''}`.trim() : 'ready (sends while playing)'}` : '',
-    s.mtcLeader && s.mtcOutputId ? (status.mtcSend?.error ?? (status.mtcSend?.running ? 'MTC sending' : 'MTC ready (sends while playing)')) : '',
+    s.leader ? `LTC ${status.leaderRunning ? `sending ${status.leaderTimecode ?? ''}`.trim() : 'ready (sends while playing)'}` : '',
+    s.mtcLeader
+      ? (s.mtcOutputId
+        ? (status.mtcSend?.error ?? (status.mtcSend?.running ? 'MTC sending' : 'MTC ready (sends while playing)'))
+        : 'MTC: choose an output')
+      : '',
   ].filter(Boolean).join(' · ')
 }
 
@@ -102,7 +106,7 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
       <h3>
         Timecode sync{' '}
         <InfoTip topic="Timecode sync">
-          Follow another machine (LTC on an audio input or MTC on a MIDI input) or send LTC from this one. Timecode gives position, not clock: for
+          Follow another machine (LTC on an audio input or MTC on a MIDI input) or send LTC or MTC from this one. Timecode gives position, not clock: for
           long sample-locked takes share a word clock. Help: Timecode sync and machine link.
         </InfoTip>
       </h3>
@@ -218,8 +222,17 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
           {chip && rest ? ' ' : null}
           {status && rest ? <span>{rest}</span> : null}
         </p>
-        <Button kind="secondary" data-testid="sync-loopback" disabled={!(s.source === 'ltc' && s.leader)} onClick={() => void loopback()}
-          title="Checks the LTC chain inside the audio engine without a cable (the reader decodes this machine's own leader). It does not test real cabling.">
+        <Button
+          kind="secondary"
+          data-testid="sync-loopback"
+          disabled={!(s.source === 'ltc' && s.leader)}
+          onClick={() => void loopback()}
+          title={
+            s.source === 'ltc' && s.leader
+              ? 'Checks the LTC chain inside the audio engine without a cable (the reader decodes this machine\'s own leader). It does not test real cabling.'
+              : 'Needs Follow LTC and Send LTC on'
+          }
+        >
           {status?.loopback ? 'Stop loopback test' : 'Test loopback'}
         </Button>
       </div>

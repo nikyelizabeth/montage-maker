@@ -17,6 +17,7 @@ import { BgAreaHandles } from './BgAreaHandles'
 import { LayerHandles } from './LayerHandles'
 import { previewDrawRefusal } from '../../../shared/montage/sceneAddPanel'
 import { AddPanelButton } from './AddPanelButton'
+import { Icon } from './icons'
 import { usePreviewPanels, type PanelActions } from './PreviewPanels'
 import { SourceMonitor } from './SourceMonitor'
 import { TrimMonitor, useTrimModeKeys } from './TrimMode'
@@ -413,11 +414,14 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
         )}
         <AddPanelButton className="icon-btn" scene={panels.sceneNow()?.id ?? null} compact onAdded={panels.openNew} />
         <button
+          className="preview-tool-draw"
           aria-pressed={drawingPanel}
+          aria-label="Draw panel"
           title={drawingPanel ? 'Leave Draw panel (Esc)' : 'Draw panel: drag a rectangle on the picture to make a new panel exactly there, in the scene at the playhead only. It snaps to edges and the grid (Alt: no snapping).'}
           onClick={() => (drawingPanel ? setDrawingPanel(false) : startDrawing())}
         >
-          Draw panel
+          <Icon name="panelDraw" />
+          <span className="preview-tool-label">Draw panel</span>
         </button>
         <span className="preview-corner" role="group" aria-label="Zoom, capture and view">
         <span className="zoom-ctl" role="group" aria-label="Zoom">

@@ -12,7 +12,7 @@ Two kinds of timecode are supported:
 1. Open **Settings > Audio & MIDI > Timecode sync** (Command Search: *Timecode sync settings*).
 2. To follow: choose **Follow: LTC (audio input)** and the input channel the LTC cable arrives on, or **MTC (MIDI input)** and the MIDI input.
 3. Choose the **Frame rate** the other machine uses and the **Start offset**: the timecode that matches the start of your song (often 01:00:00:00).
-4. To lead: tick **Send LTC (leader)** and choose an **LTC output channel** that carries nothing else. LTC *replaces* what plays on that channel; channels 1 and 2 are your main mix, so the window warns when you pick them. **LTC level** sets how loud the signal is (−24 to −6 dBFS); **User bits** are 8 hex digits sent with every frame.
+4. To lead: turn on **Send LTC** and choose an **LTC output channel** that carries nothing else. LTC *replaces* what plays on that channel; channels 1 and 2 are your main mix, so the window warns when you pick them. **LTC level** sets how loud the signal is (−24 to −6 dBFS); **User bits** are 8 hex digits sent with every frame.
 5. To send MTC: turn on **Send MTC** and choose the **MTC output**. The output must be turned on in **Settings > Audio & MIDI > MIDI devices**; otherwise the status line says so. MTC uses the same frame rate and start offset; 23.976 is sent as 24 and 29.97 non-drop as 30 (the usual MTC practice), with the real frame timing. A full-frame message goes out on play, stop and every jump, quarter frames while playing.
 6. Press Play on the leader. The follower's status line shows **Locking**, then **Locked** with the incoming timecode.
 

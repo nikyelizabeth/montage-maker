@@ -40,11 +40,32 @@ export const HEADER_WIDTHS = {
   /** Timecode (and optional bar|beat|tick) beside the combined transport. */
   transportTimecode: 118,
   /**
-   * Music Video centre slot when the project has a song (FIX-ARCH-B2 #1, measured in the built app at zoom 1): the BAR|BEAT|TICK
-   * block, the TIMECODE block, the docked transport (speed select, or the « 1x » rate buttons once the slot is at least
-   * TransportBar's 560 px), and the slot's left margin. Used only when `StudioBarLayoutInput.song` is set.
+   * Music Video bar with a song (FIX-ARCH-B2 / POLISH-B5): measured CSS px at zoom 1 from
+   * planning/app/checks/arch-b2-song-bar.mjs (Demo Combined). Left cluster + centre slot + right actions use these so
+   * TIMECODE can stay on at 1440 when it fits; Export / More / AI never clip. F9 Undo sits in the residual spacer and is
+   * not double-counted here (same as test/studioRegistry.test.ts drawnSongBar).
    */
-  songCentre: { margin: 12, transportFull: 259, transportPlayStop: 72, rate: 40, timecode: 129, bars: 148 },
+  songCentre: {
+    mark: 22,
+    pill: 173,
+    tabs: 224,
+    /** F9 Undo/Redo icon pair in the Music Video bar (icon-btn min 28 × 2 + gap + padding). */
+    undo: 72,
+    margin: 12,
+    transportFull: 259,
+    transportPlayStop: 70,
+    rate: 39,
+    timecode: 129,
+    bars: 148,
+    estimate: 128,
+    /** Short chip ("~4–17 s"); Music Video with a song uses this at width ≤ 1440 so TIMECODE can stay. */
+    estimateShort: 69,
+    export: 103,
+    more: 68,
+    assistant: 37,
+    /** Slack so Export / More never clip; at 1440 with TIMECODE on, AI may move into More. */
+    safety: 24
+  },
   /** Studio-bar left cluster: mark + page pill + Video|Music|Music Video tabs. */
   studioBarMark: 30,
   studioBarPill: 168,
@@ -151,6 +172,17 @@ export function studioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
   }
 
   const used = (): number => {
+    if (song) {
+      // Measured song chrome (POLISH-B5): mark + page pill + studio tabs + name + undo + centre + estimate/export/(mode|more)/AI.
+      let n = S.mark + gap + S.pill + gap + S.tabs + gap + name + gap + S.undo + gap
+      n += centre()
+      if (estimate) n += (width <= 1440 ? S.estimateShort : S.estimate) + gap
+      n += S.export + gap
+      if (mode) n += W.right.mode + gap
+      else if (overflow.length) n += S.more + gap
+      if (assistant) n += S.assistant + gap
+      return n + S.safety
+    }
     let n = W.studioBarMark + gap + W.studioBarPill + gap + W.studioBarTabs + gap + name + gap
     // F9: Undo/Redo sit next to the project name on every studio bar (Primary; never leave).
     n += W.right.undo + gap
@@ -203,7 +235,11 @@ export function studioBarLayout(inp: StudioBarLayoutInput): StudioBarLayout {
       if (width < ESTIMATE_MIN_WIDTH && estimate && used() > inner) estimate = false
     }
   }
-  for (const item of desc?.bar.hideOrder ?? BAR_HIDE_ITEMS) giveWay[item as BarHideItem]()
+  // With a song at laptop widths, prefer moving AI into More before dropping TIMECODE (POLISH-B5 / 1440 fit).
+  const hideOrder: readonly BarHideItem[] = song
+    ? ['mode', 'bars', 'assistant', 'timecode', 'transport', 'search', 'estimate']
+    : ((desc?.bar.hideOrder ?? BAR_HIDE_ITEMS) as readonly BarHideItem[])
+  for (const item of hideOrder) giveWay[item]()
 
   const out: StudioBarLayout = { mode, assistant, estimate, exportBtn: true, transport, timecode, search, overflow }
   if (song) out.bars = bars

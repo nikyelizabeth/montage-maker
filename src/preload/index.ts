@@ -470,6 +470,26 @@ const api = {
     onProgress: (cb: (p: ModelsProgress) => void): (() => void) => listen('models:progress', cb)
   },
 
+  /**
+   * Optional sound packs (REACH-03 / SOUND-PACKS). Renderer never passes write roots.
+   * `listLoops` feeds the Loop browser; remote download stays disabled in main until pins + URL exist.
+   */
+  soundPacks: {
+    list: (): Promise<{ ok: true; packs: Array<{ id: string; displayName: string; version: string; state: string; licenceSummary: string; tags: string[]; installedVersion: string | null }>; rootLabel: string; remoteEnabled: boolean } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('soundPacks:list'),
+    listLoops: (): Promise<{ ok: true; loops: Array<{ id: string; title: string; src: string; tags: string[]; packId?: string; licenceId?: string; durationSec?: number; bpm?: number }> } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('soundPacks:listLoops'),
+    setRoot: (): Promise<{ ok: true; packs: Array<{ id: string; displayName: string; version: string; state: string; licenceSummary: string; tags: string[]; installedVersion: string | null }>; rootLabel: string; remoteEnabled: boolean } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('soundPacks:setRoot'),
+    install: (packId: string): Promise<{ ok: true; record?: unknown } | { ok: false; reason: string }> => ipcRenderer.invoke('soundPacks:install', packId),
+    cancel: (): Promise<{ ok: true } | { ok: false; reason: string }> => ipcRenderer.invoke('soundPacks:cancel'),
+    verify: (packId: string): Promise<{ ok: true; record?: unknown } | { ok: false; reason: string }> => ipcRenderer.invoke('soundPacks:verify', packId),
+    remove: (packId: string, confirmed: boolean): Promise<{ ok: true } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('soundPacks:remove', packId, confirmed),
+    onProgress: (cb: (p: { jobId: string; packId: string; phase: string; bytesReceived?: number; bytesTotal?: number; reason?: string }) => void): (() => void) =>
+      listen('soundPacks:progress', cb)
+  },
+
   profile: {
     get: (): Promise<Profile> => ipcRenderer.invoke('profile:get'),
     set: (patch: Partial<Profile>): Promise<Profile> => ipcRenderer.invoke('profile:set', patch),

@@ -314,6 +314,7 @@ import { modelKey } from './index/semantic'
 import { starterSet } from '../shared/smart'
 import { assetSrc } from './library/service'
 import { createPackIndexer } from './library/samplePacks'
+import { PRODUCTION_SOUND_PACK_PINS, SoundPackService } from './library/soundPackService'
 import { configureCombine, defaultRemoveAdded, startCombineJob, removeCombineAdded, combineJobReport } from './library/combine'
 import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
@@ -675,6 +676,9 @@ let midiProjectToken: string | null = null
 /** Set when a project file was just opened successfully: the window's following `projectChanged` must keep the path-hash token
  * (a random one would make takes from an earlier session unrecoverable). Consumed by that call; a new/closed project gets a random id. */
 let midiTokenFromOpen: string | null = null
+/** Wired in registerIpc: openProjectFile must dispose any live MIDI take even when the renderer never fires projectChanged
+ * (locked-file open, hung window). Idempotent with the IPC path. */
+let resetMidiHostForProjectChange: (() => Promise<void>) | null = null
 
 /** Protected project files that asked for their password; only these can be unlocked by path. */
 const lockedFiles = new Set<string>()
@@ -700,6 +704,8 @@ async function openProjectFile(file: string): Promise<OpenedProject | LockedProj
   bumpProjectGeneration() // a take started on the previous project must fail closed (DAW-D3)
   midiProjectToken = createHash('sha256').update(path.resolve(file).toLowerCase()).digest('hex').slice(0, 32)
   midiTokenFromOpen = null
+  // Dispose before the open continues: generation bump alone leaves the flusher registered until the window's projectChanged.
+  try { await resetMidiHostForProjectChange?.() } catch { /* take already revoked by the generation bump; journal kept */ }
   try {
     const opened = await openedProject(file, await readProject(file))
     midiTokenFromOpen = midiProjectToken
@@ -1169,6 +1175,36 @@ const models = new ModelManager({
   }
 })
 
+/** Optional sound packs (SOUND-PACKS / REACH-03): local install + Loop browser feed; remote disabled. */
+const soundPacks = new SoundPackService({
+  defaultRoot: path.join(app.getPath('userData'), 'SoundLibrary'),
+  rootConfigPath: path.join(app.getPath('userData'), 'sound-library-root.json'),
+  pins: PRODUCTION_SOUND_PACK_PINS,
+  blocked: () => (inDecoy() ? 'decoy' : isLocked() ? 'locked' : null),
+  canManage: () => !isGuestRole() && getRole().kind !== 'picker',
+  onProgress: (p) => {
+    if (!inDecoy() && !isLocked()) broadcast('soundPacks:progress', p)
+  },
+  pickRoot: async () => {
+    if (!win) return null
+    const res = await dialog.showOpenDialog(win, {
+      title: 'Choose sound library folder',
+      properties: ['openDirectory', 'createDirectory']
+    })
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]!
+  },
+  pickZip: async () => {
+    if (!win) return null
+    const res = await dialog.showOpenDialog(win, {
+      title: 'Import sound pack zip',
+      properties: ['openFile'],
+      filters: [{ name: 'Sound pack', extensions: ['zip'] }]
+    })
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]!
+  }
+})
+void soundPacks.init().catch(() => {})
+
 /** Assistant language-model server (plan L1a): started on demand by main only (L2), killed on lock, decoy, quit and after 120 s idle. */
 const llama = new LlamaServer({
   prepare: createPrepare(modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)), MODELS, async () => {
@@ -1238,6 +1274,7 @@ async function assistantStatus(): Promise<AssistantStatus> {
 /** Lock, decoy and quit: ends downloads, the conversation, the model server and the index worker. Safe to call repeatedly. */
 function stopAiForLock(): void {
   models.cancelAll()
+  soundPacks.cancelActive()
   assistant.clear()
   chats.reset()
   cloud.cancel()
@@ -1645,6 +1682,14 @@ function registerIpc(): void {
   handle('models:download', (_e, id: unknown) => models.download(id))
   handle('models:cancel', (_e, id: unknown) => models.cancel(id))
   handle('models:remove', (_e, id: unknown) => models.remove(id))
+  // Sound packs (REACH-03): list/listLoops feed the Loop browser; install is local-zip only (empty pins → unknown-pack).
+  handle('soundPacks:list', () => soundPacks.list())
+  handle('soundPacks:listLoops', () => soundPacks.listLoops())
+  handle('soundPacks:setRoot', () => soundPacks.setRoot())
+  handle('soundPacks:install', (_e, packId: unknown) => soundPacks.install(packId))
+  handle('soundPacks:cancel', () => soundPacks.cancel())
+  handle('soundPacks:verify', (_e, packId: unknown) => soundPacks.verify(packId))
+  handle('soundPacks:remove', (_e, packId: unknown, confirmed: unknown) => soundPacks.remove(packId, confirmed))
   handle('profile:set', (_e, patch: unknown) => {
     if (isGuestRole()) throw new Error('A guest session cannot change profile settings.')
     return setProfile(patch)
@@ -2372,6 +2417,7 @@ function registerIpc(): void {
     })
     return midiHost
   }
+  resetMidiHostForProjectChange = async () => { await midiHost?.resetForProjectChange() }
   registerMidiCaptureIpc(handle, {
     enabled: () => FLAGS.musicStudio === true,
     host: getMidiHost,

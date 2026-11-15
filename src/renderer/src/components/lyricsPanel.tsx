@@ -25,7 +25,7 @@ export interface LyricsPanelProps {
 /**
  * Music Video lyric timing list (R14-lyrics). Manual add/edit/remove + LRC import.
  * Analysis assist stays labelled unfinished until R14-analysis-NF6 clears.
- * Mount from Combined timeline when project persistence wires `arrangement` lyrics.
+ * Mounted from Combined timeline via LyricsHost (Edit › Timeline › Lyrics timing… / Ctrl K).
  */
 export function LyricsPanel({
   events,
@@ -53,6 +53,7 @@ export function LyricsPanel({
     <div
       role="dialog"
       aria-label="Lyrics timing"
+      data-testid="lyrics-panel"
       style={{
         position: 'fixed',
         right: 16,

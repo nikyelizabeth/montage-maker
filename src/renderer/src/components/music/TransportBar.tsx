@@ -170,17 +170,29 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
     const refused = musicCommand(placed.placement.command)
     if (refused) setError(`The MIDI take was kept but not placed: ${refused}`)
   }
-  // Finished takes left by a crash/restart: offered on open, placed only when the person asks (one undo step each). Nothing is deleted.
+  // Finished takes left by a crash/restart: offered on open (and via Media › Recover MIDI takes… / Ctrl K), placed only when asked. Nothing is deleted.
   const [recoverable, setRecoverable] = useState<string[]>([])
+  const scanUnplaced = (opts?: { reportEmpty?: boolean }): void => {
+    void midiCapture({ action: 'unplaced' }).then((r) => {
+      const list = (r as { unplaced?: { id: string; complete: boolean; locked: boolean }[] }).unplaced
+      if (!r.ok || !Array.isArray(list)) {
+        if (opts?.reportEmpty) setError(r.error ?? 'Finished MIDI recordings could not be listed.')
+        return
+      }
+      const ids = list.filter((t) => t.complete && !t.locked).map((t) => t.id)
+      setRecoverable(ids)
+      if (opts?.reportEmpty && ids.length === 0) {
+        const locked = list.some((t) => t.locked)
+        setError(locked ? 'Saved MIDI recordings are locked. Unlock the profile, then try again.' : 'No unfinished MIDI recordings to place.')
+      } else if (ids.length > 0) setError(null)
+    }).catch(() => {
+      if (opts?.reportEmpty) setError('Finished MIDI recordings could not be listed.')
+    })
+  }
   useEffect(() => {
     if (midiTrackIds.length === 0) return
     let live = true
-    const scan = (): void => {
-      void midiCapture({ action: 'unplaced' }).then((r) => {
-        const list = (r as { unplaced?: { id: string; complete: boolean; locked: boolean }[] }).unplaced
-        if (live && r.ok && Array.isArray(list)) setRecoverable(list.filter((t) => t.complete && !t.locked).map((t) => t.id))
-      }).catch(() => undefined)
-    }
+    const scan = (): void => { if (live) scanUnplaced() }
     scan()
     window.addEventListener('mm:midi-project-changed', scan)
     return () => { live = false; window.removeEventListener('mm:midi-project-changed', scan) }
@@ -231,11 +243,12 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
     if (why) setError(why)
   }
   // Registry bindings (F15): the buttons run the commands; the latest closures are bound while the bar is mounted.
-  const cmdRef = useRef({ toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut, punchIn: setPunchIn, punchOut: setPunchOut, punchToggle: togglePunch })
-  cmdRef.current = { toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut, punchIn: setPunchIn, punchOut: setPunchOut, punchToggle: togglePunch }
+  const cmdRef = useRef({ toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut, punchIn: setPunchIn, punchOut: setPunchOut, punchToggle: togglePunch, recoverMidi: () => scanUnplaced({ reportEmpty: true }) })
+  cmdRef.current = { toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut, punchIn: setPunchIn, punchOut: setPunchOut, punchToggle: togglePunch, recoverMidi: () => scanUnplaced({ reportEmpty: true }) }
   useEffect(() => registerCommands({
     'music.toStart': { run: () => { if (engineReadyRef.current) cmdRef.current.toStart() } },
     'music.record': { run: () => cmdRef.current.record() },
+    'music.recoverMidi': { run: () => cmdRef.current.recoverMidi() },
     'music.loopIn': { run: () => { if (engineReadyRef.current) cmdRef.current.loopIn() } },
     'music.loopOut': { run: () => { if (engineReadyRef.current) cmdRef.current.loopOut() } },
     'music.punchIn': { run: () => cmdRef.current.punchIn() },

@@ -15,6 +15,15 @@ import {
 } from '../src/shared/music/loopBrowser'
 import { emptyMusicSection } from '../src/shared/music/model'
 import { loopBrowserIdsFromDrag, loopBrowserRefsFromDrag } from '../src/renderer/src/components/music/loopBrowserDrop'
+import { loopsFromLibraryAudio } from '../src/renderer/src/components/music/LoopBrowserHost'
+import type { AssetView } from '../src/shared/library'
+import {
+  isPackLoopAudioPath,
+  loopsFromPackInstall,
+  mergeLoopCatalogues,
+  packLoopEntryId
+} from '../src/shared/music/packLoopFeed'
+import { audioRefsFromLoopOrLibraryIds, setLoopCatalogue } from '../src/renderer/src/store/loopCatalogue'
 
 const L = (partial: Partial<LoopEntry> & Pick<LoopEntry, 'id' | 'title' | 'src'>): LoopEntry => ({
   tags: [],
@@ -101,6 +110,80 @@ test('loop browser drop into project: plan adds track + clip; apply lands clip o
   assert.equal(next.sources?.length, 1)
   assert.equal(next.sources![0]!.ref, 'C:\\packs\\a\\kick.wav')
   assert.equal(next.tracks[0]!.clips![0]!.media.kind, 'music')
+})
+
+test('loop browser host: Library audio maps to LoopEntry catalogue (non-audio skipped)', () => {
+  const assets = [
+    {
+      id: 'a1',
+      kind: 'audio',
+      title: 'Kick',
+      originalName: 'kick.wav',
+      tags: ['kick'],
+      src: 'C:\\lib\\kick.wav',
+      duration: 1.5
+    },
+    {
+      id: 'v1',
+      kind: 'video',
+      originalName: 'clip.mp4',
+      tags: [],
+      src: 'C:\\lib\\clip.mp4',
+      duration: 10
+    }
+  ] as unknown as AssetView[]
+  const loops = loopsFromLibraryAudio(assets)
+  assert.equal(loops.length, 1)
+  assert.deepEqual(loops[0], {
+    id: 'a1',
+    title: 'Kick',
+    src: 'C:\\lib\\kick.wav',
+    tags: ['kick'],
+    durationSec: 1.5
+  })
+})
+
+test('pack loop feed: audio files map to LoopEntry; non-audio skipped; ids stable', () => {
+  assert.equal(isPackLoopAudioPath('files/kick.wav'), true)
+  assert.equal(isPackLoopAudioPath('files/readme.txt'), false)
+  const rows = loopsFromPackInstall(
+    'PACK-FIXTURE',
+    'C:/SoundLibrary/packs/PACK-FIXTURE',
+    [
+      { path: 'files/kick.wav', licenceId: 'CC0-1.0' },
+      { path: 'NOTICE.txt', licenceId: 'CC0-1.0' },
+      { path: 'files/snare.flac', licenceId: 'self-made', title: 'Snap' }
+    ],
+    { join: (dir, ...parts) => `${dir}/${parts.join('/')}` }
+  )
+  assert.equal(rows.length, 2)
+  assert.equal(rows[0]!.id, packLoopEntryId('PACK-FIXTURE', 'files/kick.wav'))
+  assert.equal(rows[0]!.packId, 'PACK-FIXTURE')
+  assert.equal(rows[0]!.src, 'C:/SoundLibrary/packs/PACK-FIXTURE/files/kick.wav')
+  assert.ok(rows[0]!.tags.includes('pack'))
+  assert.equal(rows[1]!.title, 'Snap')
+})
+
+test('pack loop feed: merge prefers Library src and dedupes by path', () => {
+  const lib = [L({ id: 'a1', title: 'Lib Kick', src: 'C:\\packs\\a\\kick.wav', tags: ['lib'] })]
+  const pack = [
+    L({ id: 'pack:PACK-A:files/kick.wav', title: 'Pack Kick', src: 'C:/packs/a/kick.wav', tags: ['pack'], packId: 'PACK-A' }),
+    L({ id: 'pack:PACK-A:files/snare.wav', title: 'Pack Snare', src: 'C:/packs/a/snare.wav', tags: ['pack'], packId: 'PACK-A' })
+  ]
+  const merged = mergeLoopCatalogues(lib, pack)
+  assert.equal(merged.length, 2)
+  assert.equal(merged[0]!.id, 'a1')
+  assert.equal(merged[1]!.title, 'Pack Snare')
+})
+
+test('loop catalogue store: pack ids resolve when Library misses them', () => {
+  setLoopCatalogue([
+    L({ id: 'pack:PACK-A:files/snare.wav', title: 'Snare', src: 'C:\\SoundLibrary\\packs\\PACK-A\\files\\snare.wav', packId: 'PACK-A' })
+  ])
+  assert.deepEqual(audioRefsFromLoopOrLibraryIds(['pack:PACK-A:files/snare.wav']), [
+    'C:\\SoundLibrary\\packs\\PACK-A\\files\\snare.wav'
+  ])
+  setLoopCatalogue([])
 })
 
 test('loop browser drop: second loop at same playhead gets a new track (no overlap stack)', () => {

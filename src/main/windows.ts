@@ -26,6 +26,9 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'appearance:changed': 'all',
   // Model download progress: the Storage dialog lives in the editor.
   'models:progress': 'editor',
+  // Optional sound-pack jobs (REACH-03): Loop browser / future manager live in the editor.
+  'soundPacks:progress': 'editor',
+  'soundPacks:done': 'editor',
   // Automatic sorting (S2): the Library view and its undo bar live in the editor.
   'library:sorted': 'editor',
   'project:locked': 'all',

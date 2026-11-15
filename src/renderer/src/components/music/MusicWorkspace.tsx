@@ -22,6 +22,7 @@ import { LowerPanel } from './LowerPanel'
 import { TransportBar } from './TransportBar'
 import { useTrackCommands } from './useTrackCommands'
 import { PluginEditorsList } from './PluginEditorsList'
+import { LoopBrowserHost } from './LoopBrowserHost'
 import { useEditorProject, usePluginEditorCommands } from '../../store/plugins'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
@@ -397,6 +398,7 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
           </span>
         )}
       </div>
+      <LoopBrowserHost />
     </div>
   )
 }

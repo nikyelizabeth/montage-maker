@@ -269,3 +269,15 @@ test('music transport needs: engine and record target disable with a reason; unk
   assert.equal(state('music.loopOut', on).enabled, true)
   assert.equal(state('music.record', on).enabled, true)
 })
+
+test('music.recoverMidi is findable in Music Studio (Ctrl K / Media) and hidden elsewhere', () => {
+  const c = COMMANDS.find((x) => x.id === 'music.recoverMidi')
+  assert.ok(c, 'music.recoverMidi is registered')
+  assert.equal(c!.category, 'Media')
+  assert.equal(c!.label, 'Recover MIDI takes…')
+  const on = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'montage' as const, studio: 'music' as const, musicStudio: true, capabilities: { assistant: false, aiModels: false } }
+  assert.equal(commandState(c!, on).visible, true)
+  assert.equal(commandState(c!, on).enabled, true)
+  assert.equal(commandState(c!, { ...on, studio: 'video' }).visible, false)
+  assert.equal(commandState(c!, { ...on, musicStudio: false }).visible, false)
+})

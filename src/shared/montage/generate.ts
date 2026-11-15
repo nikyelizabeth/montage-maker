@@ -63,6 +63,7 @@ export function generateArrangement(r: Recipe & { arrangement?: Arrangement }, o
   const fx = r.arrangement?.fx
   const stretchFill = r.arrangement?.stretchFill
   const markers = r.arrangement?.markers
+  const lyrics = r.arrangement?.lyrics
   const musicLocked = r.arrangement?.musicLocked
   const musicSyncLock = r.arrangement?.musicSyncLock
   const kept = keepCards(
@@ -74,6 +75,7 @@ export function generateArrangement(r: Recipe & { arrangement?: Arrangement }, o
       ...(fx ? { fx } : {}),
       ...(stretchFill ? { stretchFill } : {}),
       ...(markers?.length ? { markers } : {}),
+      ...(lyrics?.length ? { lyrics } : {}),
       ...(musicLocked ? { musicLocked: true } : {}),
       ...(musicSyncLock ? { musicSyncLock: true } : {})
     },

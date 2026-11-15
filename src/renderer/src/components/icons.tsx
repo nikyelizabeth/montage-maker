@@ -41,8 +41,14 @@ const PATHS = {
   open: 'M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v4h-9v-9h4',
   refresh: 'M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3',
   download: 'M8 2v8M5 7l3 3 3-3M3 12.5h10',
+  /** Browser Captures box: a frame with a lens (distinct from Media / Downloads). */
+  captures: 'M2 5h3l1.5-1.5h3L11 5h3v8H2zM8 7.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z',
   folderAdd: 'M2 4h4l1.5 2H14v7H2zM8 7.5v4M6 9.5h4',
-  help: 'M6 6a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2v.5M8 12h.01'
+  help: 'M6 6a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2v.5M8 12h.01',
+  /** Preview "+ Add panel": a frame with a plus (readable in every theme, including Light). */
+  panelAdd: 'M3 3h10v10H3zM8 5.5v5M5.5 8h5',
+  /** Preview "Draw panel": a dashed frame suggesting drag-to-draw. */
+  panelDraw: 'M3 3h3M10 3h3M13 3v3M13 10v3M13 13h-3M6 13H3M3 13v-3M3 6V3'
 } as const
 
 export type IconName = keyof typeof PATHS

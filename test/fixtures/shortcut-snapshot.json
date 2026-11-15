@@ -98,7 +98,34 @@
       "Tools > Browser"
     ]
   },
+  "browser.downloads": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
+    ]
+  },
+  "browser.captures": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
+    ]
+  },
   "browser.media": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools > Browser"
+    ]
+  },
+  "browser.saveToLibrary": {
     "shortcut": null,
     "also": [],
     "scope": "global",
@@ -554,42 +581,54 @@
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Send to"
+    ]
   },
   "sendTo.songToVideoCopy": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Send to"
+    ]
   },
   "sendTo.clipAudioToMusicLive": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Send to"
+    ]
   },
   "sendTo.clipAudioToMusicCopy": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Send to"
+    ]
   },
   "sendTo.imageToLive": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Send to"
+    ]
   },
   "sendTo.scriptToTeleprompter": {
     "shortcut": null,
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Send to"
+    ]
   },
   "music.deviceSetup": {
     "shortcut": null,
@@ -598,7 +637,23 @@
     "local": false,
     "menu": []
   },
+  "music.bandSetup": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.pluginBrowser": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Tools"
+    ]
+  },
+  "music.loopBrowser": {
     "shortcut": null,
     "also": [],
     "scope": "global",
@@ -701,6 +756,15 @@
     "scope": "music",
     "local": false,
     "menu": []
+  },
+  "music.recoverMidi": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": [
+      "Media"
+    ]
   },
   "music.muteTrack": {
     "shortcut": null,
@@ -811,13 +875,6 @@
     "shortcut": null,
     "also": [],
     "scope": "music",
-    "local": false,
-    "menu": []
-  },
-  "music.bandSetup": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
     "local": false,
     "menu": []
   },
@@ -2175,6 +2232,15 @@
       "Edit > Timeline"
     ]
   },
+  "timeline.lyrics": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Timeline"
+    ]
+  },
   "timeline.addKeyframe": {
     "shortcut": "K",
     "also": [],
@@ -2184,22 +2250,134 @@
       "Edit > Clip"
     ]
   },
-  "trimMode.toggle": { "shortcut": "Shift+T", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
-  "jl.toggleJ": { "shortcut": "Shift+J", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
-  "jl.toggleL": { "shortcut": "Shift+L", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
-  "jl.clear": { "shortcut": null, "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
-  "trimMode.ripple": { "shortcut": "B", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
-  "trimMode.roll": { "shortcut": "N", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
-  "trimMode.slip": { "shortcut": "Y", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
-  "trimMode.slide": { "shortcut": "U", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
-  "trimMode.side": { "shortcut": "Tab", "also": [], "scope": "global", "local": true, "menu": [] },
-  "trimMode.stepBack": { "shortcut": ",", "also": [], "scope": "global", "local": true, "menu": [] },
-  "trimMode.stepForward": { "shortcut": ".", "also": [], "scope": "global", "local": true, "menu": [] },
-  "trimMode.stepBackTen": { "shortcut": "Shift+,", "also": [], "scope": "global", "local": true, "menu": [] },
-  "trimMode.stepForwardTen": { "shortcut": "Shift+.", "also": [], "scope": "global", "local": true, "menu": [] },
-  "trimMode.runBack": { "shortcut": "J", "also": [], "scope": "global", "local": true, "menu": [] },
-  "trimMode.runStop": { "shortcut": "K", "also": [], "scope": "global", "local": true, "menu": [] },
-  "trimMode.runForward": { "shortcut": "L", "also": [], "scope": "global", "local": true, "menu": [] },
+  "jl.toggleJ": {
+    "shortcut": "Shift+J",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Trim"
+    ]
+  },
+  "jl.toggleL": {
+    "shortcut": "Shift+L",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Trim"
+    ]
+  },
+  "jl.clear": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Trim"
+    ]
+  },
+  "trimMode.toggle": {
+    "shortcut": "Shift+T",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Trim"
+    ]
+  },
+  "trimMode.ripple": {
+    "shortcut": "B",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Trim"
+    ]
+  },
+  "trimMode.roll": {
+    "shortcut": "N",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Trim"
+    ]
+  },
+  "trimMode.slip": {
+    "shortcut": "Y",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Trim"
+    ]
+  },
+  "trimMode.slide": {
+    "shortcut": "U",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": [
+      "Edit > Trim"
+    ]
+  },
+  "trimMode.side": {
+    "shortcut": "Tab",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "trimMode.stepBack": {
+    "shortcut": ",",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "trimMode.stepForward": {
+    "shortcut": ".",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "trimMode.stepBackTen": {
+    "shortcut": "Shift+,",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "trimMode.stepForwardTen": {
+    "shortcut": "Shift+.",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "trimMode.runBack": {
+    "shortcut": "J",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "trimMode.runStop": {
+    "shortcut": "K",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "trimMode.runForward": {
+    "shortcut": "L",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
   "player.openFile": {
     "shortcut": null,
     "also": [],

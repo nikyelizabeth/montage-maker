@@ -5378,24 +5378,42 @@ input.narrow {
 .advanced[data-studio='combined'] .preview {
   container: mv-preview / inline-size;
 }
-/* Narrow Music Video preview: "+ Add panel" and "Draw panel" become icon buttons (the text stays the accessible name,
-   the tooltip says what they do), like the T+ / zoom / capture icons beside them. */
+/* Music Video preview tools: shared Icon + label; narrow width hides the label (aria-label stays the accessible name). */
+.preview-tools .preview-tool-draw,
+.preview-tools .add-panel > button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.preview-tools .preview-tool-draw .icon,
+.preview-tools .add-panel > button .icon {
+  flex: none;
+}
+/* Compact Add panel: icon only when the MV preview is narrow; label alone when wide. */
+.preview-tools .add-panel > button .icon {
+  display: none;
+}
 @container mv-preview (max-width: 620px) {
   .preview-tools .add-panel > button,
-  .preview-tools > button[aria-pressed]:not(.icon-btn) {
-    font-size: 0;
+  .preview-tools > button.preview-tool-draw {
     min-width: 28px;
     padding-inline: var(--space-3);
   }
-  .preview-tools .add-panel > button::before {
-    content: '⊞';
-    font-size: var(--font-sm);
+  .preview-tools .add-panel > button .icon {
+    display: block;
   }
-  .preview-tools > button[aria-pressed]:not(.icon-btn)::before {
-    content: '⬚';
-    font-size: var(--font-sm);
+  .preview-tools .add-panel > button .preview-tool-label,
+  .preview-tools > button.preview-tool-draw .preview-tool-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
-  /* Tighter icon buttons and gaps so the whole row (zoom, capture, focus, full screen) stays on one line at 1024 px. */
   .preview-tools .icon-btn {
     padding-inline: var(--space-2);
   }
@@ -8642,9 +8660,10 @@ html:has(.onb-screen) body {
 }
 .tutorial-panel {
   position: fixed;
-  top: 48px;
+  /* --help-top: measured under the studio/top bar (TutorialPanel); keeps Export/AI/Help clickable. */
+  top: var(--help-top, var(--notification-top, 48px));
   right: 0;
-  bottom: 0;
+  bottom: 26px;
   z-index: 150;
   display: flex;
   flex-direction: column;
@@ -8994,7 +9013,7 @@ html:has(.onb-screen) body {
 [data-notifications-open] .tutorial-panel,
 [data-notifications-open] .help-panel,
 [data-notifications-open] .assistant-panel {
-  top: var(--notification-top, 48px);
+  top: var(--help-top, var(--notification-top, 48px));
   right: min(440px, 100vw);
   /* Same bottom as the centre so the status strip stays readable beside both panels. */
   bottom: 26px;
@@ -9263,7 +9282,7 @@ html:has(.onb-screen) body {
   z-index: 1040;
   border-radius: 8px;
   outline: 2px solid var(--accent);
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45); /* design-check-allow: legacy literal with no token yet */
+  box-shadow: 0 0 0 9999px var(--scrim);
   pointer-events: none;
   transition:
     left 0.2s ease,
@@ -9288,7 +9307,10 @@ html:has(.onb-screen) body {
 }
 .tour-card h3 {
   margin: 4px 0 6px;
-  font-size: var(--font-lg);
+  font-size: var(--font-md);
+  font-weight: 700;
+  letter-spacing: normal;
+  text-transform: none;
 }
 .tour-card p {
   margin: 0 0 10px;
@@ -9742,6 +9764,119 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+}
+/* Downloads box: title + % · thin bar · one-line status + icon actions (~310 px, no wrap).
+   Must override `.browser-bm { align-items: center }` or the column shrinks children and the
+   progress track collapses to ~0 width (looks like a missing bar; title/% read as centred). */
+.browser-side .browser-dl-row {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: var(--space-1);
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+}
+.browser-side .browser-dl-topline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  width: 100%;
+}
+.browser-side .browser-dl-topline .browser-row-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+.browser-side .browser-dl-pct {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  font-size: var(--font-sm);
+  color: var(--muted);
+  text-align: right;
+}
+.browser-side .browser-dl-statusline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  width: 100%;
+}
+.browser-side .browser-dl-statusline .browser-row-meta {
+  flex: 1 1 auto;
+  min-width: 0;
+  text-align: left;
+}
+.browser-side .browser-dl-row .browser-row-actions {
+  flex: 0 0 auto;
+  margin-left: auto;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+.browser-side .browser-dl-row .ui-progress {
+  margin: 0;
+  width: 100%;
+  flex: none;
+  align-self: stretch;
+  height: var(--space-2);
+  min-height: var(--space-2);
+  background: color-mix(in srgb, var(--text) 18%, var(--panel-2));
+}
+.browser-side .browser-dl-row .ui-progress-fill {
+  background: var(--accent);
+}
+/* Captures box: title column gets remaining width (ellipsis only when too long); muted meta under it;
+   Library action stays a compact IconButton (Media glyph — not external-link). Override .browser-bm. */
+.browser-side .browser-cap-row {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: left;
+}
+.browser-side .browser-cap-row .browser-cap-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  text-align: left;
+}
+.browser-side .browser-cap-row .browser-row-title {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.browser-side .browser-cap-row .browser-row-meta {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.browser-side .browser-cap-row .browser-row-actions {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+/* Header "?" matches Downloads / box-head control size; focus ring comes from global :focus-visible only. */
+.browser-side-head .browser-cap-help .ui-btn,
+.browser-card-head .browser-cap-help .ui-btn {
+  min-width: 0;
+  min-height: 0;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  font-size: var(--font-sm);
+  line-height: 1;
+  border-radius: var(--radius-pill);
 }
 /* single-column form: label above field, so nothing is truncated at the box width */
 .browser-side .field {
@@ -10901,10 +11036,13 @@ body:has([data-testid="player-float"]) .lib-storage {
 .mu-sync-field > .ui-textfield { flex: 1; min-width: 0; }
 .mu-sync-field > .info-tip { flex: none; margin-bottom: var(--space-3); }
 .mu-sync-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
-.mu-sync-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 0; font-variant-numeric: tabular-nums; }
+/* Status chip + detail share the Badge's xs step so the chip never looks smaller than the text beside it. */
+.mu-sync-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); min-width: 0; font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
 .mu-sync-status .ui-badge { display: inline-flex; align-items: center; gap: var(--space-2); }
 .mu-sync-status .ui-badge::before { content: ''; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: currentColor; }
 .mu-sync-foot > .ui-btn { flex: none; margin-left: auto; }
+/* Main-mix Notice lines up with the field grid (shared Notice's inline margins inset it ~12 px otherwise). */
+.mu-sync-card .ui-notice.is-inline { margin-left: 0; margin-right: 0; }
 .mu-audio-facts { display: grid; grid-template-columns: max-content 1fr; gap: 2px 14px; margin: 0; align-items: center; }
 .mu-audio-facts dt { color: var(--muted); }
 .mu-audio-facts dd { margin: 0; font-variant-numeric: tabular-nums; }

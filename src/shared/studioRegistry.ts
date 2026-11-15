@@ -122,7 +122,7 @@ const MUSIC_VIDEO: StudioDescriptor = {
     status: ['jobs', 'estimate'],
     actions: ['file.export'],
     // 'bars' (BAR|BEAT|TICK, song only; FIX-ARCH-B2) gives way right after Quick|Advanced, before the timecode. Export,
-    // More and AI never give way off-screen.
+    // More and AI never give way off-screen. Song-loaded fit may prefer AI→More before TIMECODE (see studioBarLayout).
     hideOrder: ['mode', 'bars', 'timecode', 'transport', 'search', 'assistant', 'estimate']
   },
   transport: 'linked',

@@ -13,6 +13,7 @@ import {
 } from '../../../shared/extract'
 import { describeMedia, filterMedia, groupMedia, previewNote, type MediaFilter, type MediaItem } from '../../../shared/pageMedia'
 import { loadBrowserDownloadPrefs, saveBrowserDownloadPrefs } from '../store/browserDownloadPrefs'
+import { takeBrowserForceLibrary } from '../store/browserSaveToLibrary'
 import { InfoTip } from './InfoTip'
 import { Button, IconButton } from '../ui/Button'
 import { SegmentedControl } from '../ui/Tabs'
@@ -44,6 +45,8 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
   const [notice, setNotice] = useState<string | null>(null)
   /** Ids waiting for the "Before you download" notice; a row's Download button may send one item only. */
   const pending = useRef<string[]>([])
+  /** Set when Save to Library fires while Media is already mounted (take flag may already be cleared). */
+  const pendingForceFromEvent = useRef(false)
   const lib = useLibrary()
   const id = tab?.id
   const rev = tab?.media.rev ?? 0
@@ -54,12 +57,33 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
     return () => void window.api.browser.do('mediaOpen', { open: false }).catch(() => {})
   }, [])
   // Per-profile sticky download options (Library on / Downloads off until the user changes them).
+  // REACH-09 Save to Library chrome/commands force Library on when opening this box.
+  const applyForceLibrary = useCallback((p: BrowserDownloadPrefs): BrowserDownloadPrefs => {
+    if (!takeBrowserForceLibrary() && !pendingForceFromEvent.current) return p
+    pendingForceFromEvent.current = false
+    const next = { ...p, library: true }
+    void saveBrowserDownloadPrefs(next)
+    return next
+  }, [])
   useEffect(() => {
     void loadBrowserDownloadPrefs().then((p) => {
-      setPrefs(p)
-      setTarget(targetFromDownloadPrefs(p))
+      const next = applyForceLibrary(p)
+      setPrefs(next)
+      setTarget(targetFromDownloadPrefs(next))
     })
-  }, [])
+  }, [applyForceLibrary])
+  useEffect(() => {
+    const onForce = (): void => {
+      pendingForceFromEvent.current = true
+      void loadBrowserDownloadPrefs().then((p) => {
+        const next = applyForceLibrary(p)
+        setPrefs(next)
+        setTarget(targetFromDownloadPrefs(next))
+      })
+    }
+    window.addEventListener('mm-browser-save-to-library', onForce)
+    return () => window.removeEventListener('mm-browser-save-to-library', onForce)
+  }, [applyForceLibrary])
   const persistTarget = (t: OutputTarget): void => {
     setTarget(t)
     const next = downloadPrefsFromTarget(t, prefs)
@@ -123,7 +147,7 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
   }
 
   return (
-    <aside className="browser-side browser-media" aria-label="Media on this page">
+    <aside className="browser-side browser-media" aria-label="Media on this page" data-testid="browser-media-panel">
       <h3 className="browser-media-head browser-side-head">
         Media on this page
         <InfoTip topic="Media on this page">
@@ -169,15 +193,20 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
           )}
           {live.length > 0 && (
             <div className="browser-media-bulk" data-testid="browser-media-bulk">
-              <Button kind="primary" title="Download the selected items" onClick={() => send()}>
-                Download {live.length}
+              <Button
+                kind="primary"
+                data-testid="browser-media-save"
+                title={target.library ? 'Save the selected items to the Library' : 'Download the selected items'}
+                onClick={() => send()}
+              >
+                {target.library ? `Save to Library ${live.length}` : `Download ${live.length}`}
               </Button>
               <Button title="Choose a format, then download the selected items and convert them" onClick={extract}>
                 Extract &amp; Convert…
               </Button>
             </div>
           )}
-          <details>
+          <details open={target.library ? true : undefined} data-testid="browser-media-options">
             <summary title="Where the files go, only part of a video or sound, and conversion">Download options</summary>
             <OutputDestination value={target} onChange={persistTarget} fileLabel="the Downloads folder" />
             <p className="muted small">Extract &amp; Convert asks for the format, quality and file name in its own window.</p>
@@ -248,7 +277,7 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
                       <span className="media-row-actions">
                         <IconButton
                           kind="secondary"
-                          label="Download this item only"
+                          label={target.library ? 'Save this item to the Library' : 'Download this item only'}
                           data-testid="media-row-download"
                           onClick={(e) => {
                             e.preventDefault()

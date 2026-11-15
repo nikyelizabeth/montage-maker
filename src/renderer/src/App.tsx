@@ -70,7 +70,7 @@ import { AudioPanel } from './components/AudioPanel'
 import { MediaLibrary } from './components/MediaLibrary'
 import { RenderDialog } from './components/RenderDialog'
 import { TimelineView } from './components/TimelineView'
-import { BrowserView, requestBrowserPanel } from './components/BrowserView'
+import { BrowserView, requestBrowserPanel, requestBrowserSaveToLibrary } from './components/BrowserView'
 import { normalizeBackground } from '../../shared/background'
 import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
 import { Header } from './components/Header'
@@ -166,6 +166,8 @@ import { helpScreenOf } from '../../shared/screenHelp'
 import { appFirstUseWhere, appStripSaveStatus, appStudioStripLine } from './store/appComplexityHelpers'
 import { getMusicViewMode, setMusicViewMode } from './components/music/musicViewMode'
 import { registerCombinedActions } from './store/combined'
+import { registerSendTo } from './store/sendToRegister'
+import { getMusicSelection } from './store/music'
 import type { HelpTopicId } from '../../shared/helpTopics'
 import { AssistantPanel } from './components/AssistantPanel'
 import { clearChat } from './store/assistant'
@@ -184,6 +186,7 @@ import { SignOutDialog } from './components/SignOutDialog'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { initKeymapFromStorage } from './store/keymap'
 import { CommandSearch } from './components/CommandSearch'
+import { LyricsHost } from './components/LyricsHost'
 import { AddAccountDialog } from './components/AddAccountDialog'
 import { ACCOUNT_SETTINGS_CHANGED } from '../../shared/accounts'
 import { PreviewPlayer } from './components/PreviewPlayer'
@@ -504,6 +507,19 @@ export default function App(): React.JSX.Element {
           setMusicViewMode('arrange')
         },
         onRefuse: (reason) => setNotice(reason)
+      }),
+    []
+  )
+  // REACH-01 / R13-send-to: mount Send-to handlers (Ctrl K + Edit › Send to); selection = timeline soundtrack piece.
+  useEffect(
+    () =>
+      registerSendTo({
+        selection: () => {
+          const pieceId = getMusicSelection()
+          return pieceId ? { pieceId } : {}
+        },
+        onRefuse: (reason) => setNotice(reason),
+        onBadge: (badge) => setNotice(badge)
       }),
     []
   )
@@ -2119,6 +2135,24 @@ export default function App(): React.JSX.Element {
         requestBrowserPanel('media')
       }
     },
+    'browser.saveToLibrary': {
+      run: () => {
+        openPage('browser')
+        requestBrowserSaveToLibrary()
+      }
+    },
+    'browser.downloads': {
+      run: () => {
+        openPage('browser')
+        requestBrowserPanel('downloads')
+      }
+    },
+    'browser.captures': {
+      run: () => {
+        openPage('browser')
+        requestBrowserPanel('captures')
+      }
+    },
     'browser.home': {
       run: () => {
         openPage('browser')
@@ -3131,6 +3165,8 @@ export default function App(): React.JSX.Element {
             }}
           />
         )}
+        {/* REACH-04: Lyrics timing — registered while musicStudio is on; command needs Music Video studio. */}
+        {unlocked && FLAGS.musicStudio ? <LyricsHost /> : null}
         <PlayerDock unlocked={unlocked} view={view} host={playerHost} exportBusy={jobs.some((j) => j.status === 'running')} />
         {scopeMenu && unlocked && (
           <ContextMenu x={Math.round(window.innerWidth / 2) - 100} y={Math.round(window.innerHeight / 3)} items={scopeMenu.items} onClose={() => setScopeMenu(null)} />

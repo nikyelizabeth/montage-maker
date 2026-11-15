@@ -171,10 +171,15 @@ test('registration: lock stops reader/leader, forgets the settings and refuses c
   const r = rig({ stored: ltc() })
   try {
     assert.equal((await r.call('timecodeSync:set', { ...ltc(), level: 9 })).ok, false)
-    await wait(60)
+    // Poll instead of a fixed sleep: storage load is async and the 5 ms pump may fire late under a loaded full-suite run
+    // (laneb-check FAILED-827ff163a6 saw no reader:true after 60 ms; same file's MTC test already uses until() for that).
+    await until(() => r.requests.some(m => m['type'] === 'ltcSet' && m['reader'] === true))
     assert.ok(r.requests.some(m => m['type'] === 'ltcSet' && m['reader'] === true))
     r.state.unlocked = false
-    await wait(40)
+    await until(() => {
+      const last = r.requests.filter(m => m['type'] === 'ltcSet').at(-1)
+      return last?.['reader'] === false && last?.['leader'] === false
+    })
     const last = r.requests.filter(m => m['type'] === 'ltcSet').at(-1)!
     assert.deepEqual({ reader: last['reader'], leader: last['leader'] }, { reader: false, leader: false })
     assert.deepEqual((await r.call('timecodeSync:get')).settings, D)

@@ -10,9 +10,9 @@ These pages are the offline Markdown map for Music-video tools and polish (relea
 | Cut to beat | [Cut to beat](cut-to-beat.md) | Not available yet |
 | Picture / music anchors | [Anchors](anchors.md) | Not available yet |
 | Music-driven visuals | [Music-driven visuals](music-driven-visuals.md) | Not available yet |
-| Lyrics timing | [Lyrics](lyrics.md) | Not available yet |
+| Lyrics timing | [Lyrics](lyrics.md) | Music Video › Edit › Timeline › Lyrics timing… |
 | Transpose for picture | [Transpose](transpose.md) | Not available yet |
-| Loop browser | [Loop browser](loop-browser.md) | Not available yet |
+| Loop browser | [Loop browser](loops.md) | Tools › Loop browser… / Ctrl K (Library ∪ installed packs; remote download dark) |
 | Stem exchange | [Stem exchange](stem-exchange.md) | Not available yet |
 | Music Video workspace polish | [Workspace](workspace.md) | Partial — Music Video studio exists; R14 polish not shipped |
 | Combined lifecycle actions (R13) | [Music and video in one project](combined-actions.md) | Ctrl K + Edit › Music Video; App host mounted |

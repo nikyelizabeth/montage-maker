@@ -23,6 +23,7 @@ import { KB_DEFAULT_AMOUNT, KB_MAX_AMOUNT, KB_MODES, kenBurnsKeys, kenBurnsRects
 import { ATTR_KINDS, pasteAttributes, planPaste, type AttrKind } from '../montage/pasteAttributes'
 import { cleanNotes, NOTES_MAX } from '../montage/notes'
 import { cleanMarkerText, markerHex, markerTime, MARKER_DEFAULT_COLOR, MARKER_NAME_MAX, MARKER_NOTE_MAX, MAX_MARKERS, newMarkerId, type Marker } from '../montage/markers'
+import { applyLyricOp, lyricTime, type LyricEvent } from '../montage/lyrics'
 import { createSubclip, removeSubclip, renameSubclip, type Subclip } from '../montage/subclip'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
@@ -1093,6 +1094,7 @@ const defs: OpDef[] = [
   ...keyframeDefs(),
   ...kenBurnsDefs(),
   ...markerDefs(),
+  ...lyricDefs(),
   ...subclipDefs(),
   {
     name: 'project.notes.set',
@@ -1690,6 +1692,112 @@ function markerDefs(): OpDef[] {
         a2.markers = a2.markers!.filter((m) => m.id !== a.id)
         if (!a2.markers.length) delete a2.markers
         return fx(0, 1, 0, 'Removes a marker')
+      }
+    }
+  ]
+}
+
+/** Lyric timing on arrangement (R14-lyrics / REACH-04). Units: `t` / `end` are seconds on the montage clock. */
+function lyricDefs(): OpDef[] {
+  const T = { t: 'num', min: 0, max: 86_400 } as const
+  const END = { t: 'num', min: 0, max: 86_400, optional: true } as const
+  const TEXT = { t: 'str', max: 500 } as const
+  const list = (p: Project | Draft<Project>): LyricEvent[] | undefined => arr(p).lyrics
+  const write = (d: Draft<Project>, next: LyricEvent[]): void => {
+    const a2 = arr(d)
+    if (next.length) a2.lyrics = next
+    else delete a2.lyrics
+  }
+  return [
+    {
+      name: 'lyric.add',
+      destructive: false,
+      description: 'Add a lyric line at `t` seconds (montage time) with required `text` and optional range `end`.',
+      target: 'project',
+      params: { t: T, text: TEXT, end: END, id: { t: 'str', max: 120, optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const r = applyLyricOp(list(p), {
+          type: 'add',
+          t: a.t as number,
+          text: a.text as string,
+          ...(a.end !== undefined ? { end: a.end as number } : {}),
+          ...(a.id !== undefined ? { id: a.id as string } : {})
+        })
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const r = applyLyricOp(list(d), {
+          type: 'add',
+          t: a.t as number,
+          text: a.text as string,
+          ...(a.end !== undefined ? { end: a.end as number } : {}),
+          ...(a.id !== undefined ? { id: a.id as string } : {})
+        })
+        if (!r.ok) return fx(0, 0, 0, r.reason)
+        write(d, r.next)
+        const e = r.next[r.next.length - 1]!
+        return { ...fx(1, 0, 0, 'Adds a lyric'), facts: [`Lyric at ${lyricTime(e.t)}`] }
+      }
+    },
+    {
+      name: 'lyric.set',
+      destructive: false,
+      description: 'Change a lyric: `t`, `end` (or `clearEnd`), `text`.',
+      target: 'project',
+      params: {
+        id: ID,
+        t: { t: 'num', min: 0, max: 86_400, optional: true },
+        end: END,
+        clearEnd: { t: 'bool', optional: true },
+        text: { t: 'str', max: 500, optional: true }
+      },
+      risk: () => 'safe',
+      check: (p, a) => {
+        if (a.end !== undefined && a.clearEnd) return 'Give either end or clearEnd, not both.'
+        const r = applyLyricOp(list(p), {
+          type: 'set',
+          id: a.id as string,
+          ...(a.t !== undefined ? { t: a.t as number } : {}),
+          ...(a.clearEnd ? { end: null } : a.end !== undefined ? { end: a.end as number } : {}),
+          ...(a.text !== undefined ? { text: a.text as string } : {})
+        })
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const before = list(d)?.find((e) => e.id === a.id)?.t
+        const r = applyLyricOp(list(d), {
+          type: 'set',
+          id: a.id as string,
+          ...(a.t !== undefined ? { t: a.t as number } : {}),
+          ...(a.clearEnd ? { end: null } : a.end !== undefined ? { end: a.end as number } : {}),
+          ...(a.text !== undefined ? { text: a.text as string } : {})
+        })
+        if (!r.ok) return fx(0, 0, 0, r.reason)
+        write(d, r.next)
+        const after = r.next.find((e) => e.id === a.id)?.t
+        return {
+          ...fx(0, 0, 1, 'Changes a lyric'),
+          facts: before !== undefined && after !== undefined && before !== after ? [`Lyric: ${lyricTime(before)} -> ${lyricTime(after)}`] : undefined
+        }
+      }
+    },
+    {
+      name: 'lyric.remove',
+      destructive: false,
+      description: 'Remove a lyric timing event.',
+      target: 'project',
+      params: { id: ID },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const r = applyLyricOp(list(p), { type: 'remove', id: a.id as string })
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const r = applyLyricOp(list(d), { type: 'remove', id: a.id as string })
+        if (!r.ok) return fx(0, 0, 0, r.reason)
+        write(d, r.next)
+        return fx(0, 1, 0, 'Removes a lyric')
       }
     }
   ]

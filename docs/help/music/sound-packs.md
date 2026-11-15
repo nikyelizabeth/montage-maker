@@ -8,11 +8,12 @@ The factory sound library targets about **250 MB** compressed (up to **500 MB** 
 
 ## What you can do now
 
-- **Import a pinned pack from a local zip** — the app checks the archive size and SHA-256 against the built-in catalogue pin. A mismatch is refused; nothing is installed.
+- **Loop browser feed** — audio files from packs already installed under your sound library folder appear in **Tools › Loop browser…** (alongside Library audio).
+- **Import a pinned pack from a local zip** (IPC ready) — the app checks the archive size and SHA-256 against the built-in catalogue pin. A mismatch is refused; nothing is installed. This build ships with an **empty** pin catalogue, so there is nothing to import until a later content pack lands.
 - **Verify** an installed pack by re-checking each file hash and the pack licence digest.
 - **Remove** a pack only after you confirm. Remove deletes that pack’s folder under your sound library root only — never factory content.
 
-Remote download of packs is **not configured** in this build (no hosting or CDN). A later release may enable a pinned HTTPS source; until then, use a local zip that matches the catalogue pin.
+Remote download of packs is **not configured** in this build (no hosting or CDN). A later release may enable a pinned HTTPS source; until then, only a local zip that matches a catalogue pin can install.
 
 ## Licences
 

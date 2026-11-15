@@ -2,6 +2,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppOverlayOpen } from '../store/appOverlay'
 import type { LoginInfo } from '../../../shared/passwords'
 import { PageMedia } from './PageMedia'
+import { BrowserDownloads } from './BrowserDownloads'
+import { BrowserCaptures } from './BrowserCaptures'
+import { useActiveBrowserDownloadCount } from '../store/browserDownloads'
+import { markBrowserForceLibrary } from '../store/browserSaveToLibrary'
 import { COMPAT_CHANGES, HARD_GUARDS } from '../../../shared/extractCompat'
 import { BookmarksBar } from './BookmarksBar'
 import { ContextMenu } from './ContextMenu'
@@ -47,16 +51,30 @@ import {
   tabTitleBody
 } from './browserViewComplexityHelpers'
 
-type Panel = null | 'bookmarks' | 'settings' | 'media' | 'history'
+type Panel = null | 'bookmarks' | 'settings' | 'media' | 'history' | 'downloads' | 'captures'
 /** Tooltip tail of a toolbar box button while its box is open (the button is pressed; clicking again closes the box). */
 const BOX_OPEN_HINT = 'open. Click again to close it'
-const PANEL_NAMES: Record<Exclude<Panel, null>, string> ={ bookmarks: 'Bookmarks', settings: 'Browser settings', media: 'Media on this page', history: 'History' }
+const PANEL_NAMES: Record<Exclude<Panel, null>, string> = {
+  bookmarks: 'Bookmarks',
+  settings: 'Browser settings',
+  media: 'Media on this page',
+  history: 'History',
+  downloads: 'Downloads',
+  captures: 'Captures'
+}
 
 /** Commands (Command Search, Ctrl+H) ask the Browser to show a panel; if it is not mounted yet the request waits for it. */
 let pendingPanel: Panel = null
 export function requestBrowserPanel(p: Exclude<Panel, null>): void {
   pendingPanel = p
   window.dispatchEvent(new CustomEvent('mm-browser-panel', { detail: p }))
+}
+
+/** REACH-09: open Media with Library destination forced (no new IPC; reuse mediaPick → deliverOutputs). */
+export function requestBrowserSaveToLibrary(): void {
+  markBrowserForceLibrary()
+  requestBrowserPanel('media')
+  window.dispatchEvent(new CustomEvent('mm-browser-save-to-library'))
 }
 type Reply = { ok: boolean; error?: string }
 
@@ -850,6 +868,7 @@ export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreview
   const [parkHideReady, setParkHideReady] = useState(false)
   const page = useRef<HTMLDivElement>(null)
   const covered = useCovered()
+  const activeDownloads = useActiveBrowserDownloadCount()
 
   usePanelRequests(setPanel)
   useBrowserState(setSnap, setNote, setMediaEv)
@@ -1167,10 +1186,49 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
           <Icon name="media" /> Media
           {tab && tab.media.count > 0 ? <Badge tone="neutral">{tab.media.count}</Badge> : null}
         </Button>
+        <Button
+          data-testid="browser-save-to-library"
+          aria-pressed={panel === 'media'}
+          disabled={!tab?.url}
+          title={panel === 'media' ? `Save to Library: Media is ${BOX_OPEN_HINT}` : 'Save to Library: open Media on this page with Add to the Library on'}
+          onClick={() => {
+            // Action, not a toggle: open Media (or refresh) with Library destination on; close via Media / ×.
+            markBrowserForceLibrary()
+            setPanel('media')
+            window.dispatchEvent(new CustomEvent('mm-browser-save-to-library'))
+          }}
+        >
+          <Icon name="download" /> Save to Library
+        </Button>
         <Toolbar
           label="Browser tools"
           pressedLook
           items={[
+            {
+              id: 'downloads',
+              testId: 'browser-downloads-btn',
+              label: 'Downloads',
+              icon: (
+                <>
+                  <Icon name="download" />
+                  {activeDownloads > 0 ? <Badge tone="accent">{activeDownloads}</Badge> : null}
+                </>
+              ),
+              hint: panel === 'downloads' ? BOX_OPEN_HINT : 'media downloads from this Browser: progress, pause and cancel',
+              group: 'boxes',
+              pressed: panel === 'downloads',
+              run: () => setPanel((cur) => (cur === 'downloads' ? null : 'downloads'))
+            },
+            {
+              id: 'captures',
+              testId: 'browser-captures-btn',
+              label: 'Captures',
+              icon: <Icon name="captures" />,
+              hint: panel === 'captures' ? BOX_OPEN_HINT : 'Library items saved from this Browser',
+              group: 'boxes',
+              pressed: panel === 'captures',
+              run: () => setPanel((cur) => (cur === 'captures' ? null : 'captures'))
+            },
             { id: 'bookmarks', testId: 'browser-bookmarks', label: 'Bookmarks', icon: <Icon name="bookmarks" />, hint: panel === 'bookmarks' ? BOX_OPEN_HINT : 'search, open and edit your bookmarks', group: 'boxes', pressed: panel === 'bookmarks', run: () => setPanel((cur) => (cur === 'bookmarks' ? null : 'bookmarks')) },
             { id: 'history', testId: 'browser-history-btn', label: 'History', icon: <Icon name="history" />, shortcut: 'Ctrl+H', hint: panel === 'history' ? BOX_OPEN_HINT : undefined, group: 'boxes', pressed: panel === 'history', run: () => setPanel((cur) => (cur === 'history' ? null : 'history')) },
             {
@@ -1354,8 +1412,8 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
 
   function browserShellSide(): React.JSX.Element | null {
     if (!panel) return null
-    // Each box (Bookmarks, Media, History, Settings) is its own panel, opened from its own button or menu entry; no
-    // shared tab strip (owner 2026-11-08: "History and settings should be their own box"; Media is not with Bookmarks).
+    // Each box (Bookmarks, Media, History, Downloads, Settings) is its own panel, opened from its own button or menu
+    // Own boxes (owner 2026-11-08): History, settings, Downloads, Captures — never a Downloads|Captures|Bookmarks strip.
     return (
       <div className="browser-sidewrap" data-panel={panel}>
         <IconButton className="browser-side-close" label={`Close ${PANEL_NAMES[panel]}`} onClick={() => setPanel(null)}>
@@ -1364,6 +1422,8 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
         {panel === 'bookmarks' && <Bookmarks snap={liveSnap} act={act} startEdit={editBm} onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))} />}
         {panel === 'media' && <PageMedia tab={tab} act={act} onDialog={setMediaEv} />}
         {panel === 'history' && <History act={act} isPrivate={isPrivate} onOpen={(url) => void act('historyOpen', { url })} />}
+        {panel === 'downloads' && <BrowserDownloads isPrivate={isPrivate} />}
+        {panel === 'captures' && <BrowserCaptures isPrivate={isPrivate} />}
         {panel === 'settings' && <Settings snap={liveSnap} tab={tab} act={act} />}
         {isPrivate && (
           <div className="browser-private-card" data-testid="browser-private-card">

@@ -31,8 +31,8 @@ export type LoopBrowserProps = {
 
 /**
  * Loop browser: tag filter, search, audition, drag onto arrangement (same MIME as Library assets).
- * Mount behind the Music Video / Music Labs surface when wiring lands; catalogue is passed in
- * (Library audio and/or installed pack loops) so this panel stays free of pack-job I/O.
+ * Mounted from MusicWorkspace via LoopBrowserHost (Tools › Loop browser… / Ctrl K). Catalogue is
+ * passed in (Library audio and/or installed pack loops) so this panel stays free of pack-job I/O.
  */
 export function LoopBrowser({
   loops,

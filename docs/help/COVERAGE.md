@@ -22,7 +22,25 @@ Regenerate by scanning the declared source lines using the same conservative rul
 | Source | Feature/candidate | Page presence | Coverage state |
 |---|---|---|---|
 | R13-combined-actions | Add video / sync music video / attach music session / use song in Montage / open arrangement | present: [music-video/combined-actions.md](music-video/combined-actions.md) | present / unit tests + Ctrl K harness (`r13-combined-actions.mjs`) + Edit › Music Video |
-| R13-send-to | Send-to foundation (song↔Video, clip→Music, live vs copy; Ctrl K) | present: [music-video/send-to.md](music-video/send-to.md) | partial / unit tests + Ctrl K; App host mount may follow; Live/teleprompter refuse until those studios |
+| R13-send-to | Send-to foundation (song↔Video, clip→Music, live vs copy; Ctrl K + Edit › Send to) | present: [music-video/send-to.md](music-video/send-to.md) | present / App `registerSendTo` mounted (REACH-01); harness `r13-send-to.mjs`; Live/teleprompter refuse until those studios |
+
+## Reachable-features sweep — Browser Downloads (REACH-07)
+
+| Source | Feature/candidate | Page presence | Coverage state |
+|---|---|---|---|
+| REACH-07 / PLAN-reachable #7 | Browser Downloads panel | present: [browser/workspace.md](browser/workspace.md) (Downloads box section) | present / tested (toolbar + Tools › Browser + Ctrl K; extract jobs; harness `reach-07-browser-downloads.mjs`) |
+
+## Reachable-features sweep — Browser Captures (REACH-08)
+
+| Source | Feature/candidate | Page presence | Coverage state |
+|---|---|---|---|
+| REACH-08 / PLAN-reachable #8 | Browser Captures panel | present: [browser/workspace.md](browser/workspace.md) (Captures box section) | present / tested (toolbar + Tools › Browser + Ctrl K; Library provenance list; harness `reach-08-browser-captures.mjs`) |
+
+## Reachable-features sweep — Browser Save to Library (REACH-09)
+
+| Source | Feature/candidate | Page presence | Coverage state |
+|---|---|---|---|
+| REACH-09 / PLAN-reachable #9 | Browser Save to Library | present: [browser/workspace.md](browser/workspace.md) (Media / Save to Library section) | present / tested (toolbar + Tools › Browser + Ctrl K; opens Media with Library destination on; harness `reach-09-browser-save-to-library.mjs`) |
 
 ## 1.6.15 Music-video tools + polish (R14) — manual coverage
 
@@ -34,9 +52,9 @@ Release map: beat/tempo analysis, cut to beat, anchors, music-driven visuals, ly
 | RELEASE-MAP 1.6.15 / R14-beats | Cut to beat | present: [music-video/cut-to-beat.md](music-video/cut-to-beat.md) | partial / stub (not in app) |
 | RELEASE-MAP 1.6.15 / R14-anchor | Picture / music anchors | present: [music-video/anchors.md](music-video/anchors.md) | partial / stub (not in app) |
 | RELEASE-MAP 1.6.15 / R14-modulation-video | Music-driven visuals | present: [music-video/music-driven-visuals.md](music-video/music-driven-visuals.md) | partial / stub (not in app) |
-| RELEASE-MAP 1.6.15 / R14-lyrics | Lyrics timing | present: [music-video/lyrics.md](music-video/lyrics.md) | partial / stub (not in app) |
+| RELEASE-MAP 1.6.15 / R14-lyrics | Lyrics timing | present: [music-video/lyrics.md](music-video/lyrics.md) | present / tested (REACH-04: LyricsHost on Combined; `timeline.lyrics`; analysis assist still unfinished) |
 | RELEASE-MAP 1.6.15 / R14-transpose | Transpose for picture | present: [music-video/transpose.md](music-video/transpose.md) | partial / stub (not in app) |
-| RELEASE-MAP 1.6.15 / R14-loop-browser | Loop browser / downloads | present: [music-video/loop-browser.md](music-video/loop-browser.md) | partial / stub (not in app) |
+| RELEASE-MAP 1.6.15 / R14-loop-browser | Loop browser / downloads | present: [music-video/loops.md](music-video/loops.md), [music-video/loop-browser.md](music-video/loop-browser.md), [music/sound-packs.md](music/sound-packs.md) | present / tested (REACH-03: Library ∪ installed pack feed; remote download still dark / no pins) |
 | RELEASE-MAP 1.6.15 / R14-exchange | Stem exchange | present: [music-video/stem-exchange.md](music-video/stem-exchange.md) | partial / stub (not in app) |
 | RELEASE-MAP 1.6.15 / R14-workspace | Music Video workspace polish | present: [music-video/workspace.md](music-video/workspace.md) | present / tested (R14-workspace-preset: Music Video Production built-in + save/load; other R14 polish pages separate) |
 | RELEASE-MAP 1.6.15 / R14-help | Offline searchable Help (HD-3) | present: [settings/in-app-help.md](settings/in-app-help.md), [OFFLINE-INDEX.md](OFFLINE-INDEX.md) | partial / manual review (F1 panel shipped; Markdown catalog added) |
@@ -283,7 +301,9 @@ Release map: beat/tempo analysis, cut to beat, anchors, music-driven visuals, ly
 | [DAW-FEATURE-MATRIX.md:70](../DAW-FEATURE-MATRIX.md#L70) | \| Section 7 \| Host VST3 instruments and effects, restore state, survive scan failure, missing plugins \| planned \| 1.6.8 \| later \| none \| none / all unverified \| | missing | missing |
 | [DAW-FEATURE-MATRIX.md:71](../DAW-FEATURE-MATRIX.md#L71) | \| Section 7 \| Multitrack song with sends, sidechain, EQ/compression, automation, tempo changes; offline export timing matches \| planned \| later \| later \| none \| none / all unverified \| | missing | missing |
 | [DAW-FEATURE-MATRIX.md:72](../DAW-FEATURE-MATRIX.md#L72) | \| Section 7 \| Synchronized music video from one session: variable tempo, seeking, punch with video, beat cuts, export A/V sync \| planned \| later \| later \| none \| none / all unverified \| | missing | missing |
-| [DAW-FEATURE-MATRIX.md:73](../DAW-FEATURE-MATRIX.md#L73) | \| Section 7 \| Recover interrupted recordings and autosaved sessions without losing source or protected data \| planned \| 1.6.6 \| later \| none \| none / all unverified \| | present: [music/recording.md](music/recording.md) | partial / manual review |
+| [DAW-FEATURE-MATRIX.md:73](../DAW-FEATURE-MATRIX.md#L73) | \| Section 7 \| Recover interrupted recordings and autosaved sessions without losing source or protected data \| planned \| 1.6.6 \| later \| none \| none / all unverified \| | present: [music/recording.md](music/recording.md) | present / tested (REACH-05: MIDI notice on open + Media › Recover MIDI takes… / Ctrl K; audio Keep/Discard path separate; harness `claude-midi-recovery.mjs`) |
+| REACH-05 | MIDI record recovery UI on project open | present: [music/recording.md](music/recording.md) | present / tested (`music.recoverMidi`; harness `claude-midi-recovery.mjs`) |
+| REACH-06 | MIDI host dispose on project change | present: [music/recording.md](music/recording.md) | present / tested (`resetForProjectChange` via `projectChanged` IPC + `openProjectFile`; `test/midiCaptureHost.test.ts`, `test/midiCaptureIpc.test.ts`) |
 | [DAW-FEATURE-MATRIX.md:74](../DAW-FEATURE-MATRIX.md#L74) | \| Section 7 \| Long sessions, many tracks/notes, large libraries, simultaneous video previews: profiling and benchmarks \| planned \| later \| later \| none \| none / all unverified \| | missing | missing |
 | [DAW-FEATURE-MATRIX.md:75](../DAW-FEATURE-MATRIX.md#L75) | \| Section 7 \| Detached windows across monitors, accessibility, hidden/private, decoy/locked states, layouts, portability \| planned \| later \| later \| none \| none / all unverified \| | missing | missing |
 | [DAW-FEATURE-MATRIX.md:76](../DAW-FEATURE-MATRIX.md#L76) | \| Section 7 \| Platform-specific devices/backends and packaging on Windows, macOS, Linux \| partial: Windows WASAPI device setup done (DAW-B2); packaging, macOS, Linux planned \| 1.6.5 (Windows), later \| DAW-B2 \| `test/native/audioServiceNative.test.ts` \| Windows WASAPI shared / macOS, Linux planned, untested \| | missing | missing |

@@ -664,7 +664,7 @@ export const HELP_TOPICS: HelpTopic[] = [
     id: 'browser',
     title: 'Browser',
     summary: 'Browse websites in a walled-off tab: bookmarks, homepage, popup blocking and a lock.',
-    keywords: ['browser', 'web', 'website', 'internet', 'bookmark', 'homepage', 'popup', 'cookies', 'sign in', 'history', 'lock browser', 'search', 'download', 'extract', 'save video', 'media on this page'],
+    keywords: ['browser', 'web', 'website', 'internet', 'bookmark', 'homepage', 'popup', 'cookies', 'sign in', 'history', 'downloads', 'lock browser', 'search', 'download', 'extract', 'save video', 'media on this page'],
     view: 'browser',
     tour: 'browser',
     sections: [
@@ -689,7 +689,7 @@ export const HELP_TOPICS: HelpTopic[] = [
           'Only download media you have the right to save. Montage Mirage saves files and standard streams (HLS) that the page itself offers; it does not bypass copy protection (DRM), paywalls or "no download" protections, and refuses such media with an explanation.',
           'Click Media in the toolbar (the number is how many items were found), tick items, and choose Download selected or Extract & Convert selected. Every item shows a small preview or an icon for its kind; hover the icon to see why there is no preview (for example a streamed video, audio, or a picture format that is not previewed).',
           '"Where the files go" picks a normal file in the Downloads folder, a Library folder, or both; an encrypted Library folder stores an encrypted copy.',
-          'Downloads use your Browser session (so pages you signed in to work), but the session itself never leaves the Browser. Progress, Pause, Resume and Cancel are in the Jobs tab. Locking the Browser pauses downloads; they carry on when you unlock.',
+          'Downloads use your Browser session (so pages you signed in to work), but the session itself never leaves the Browser. Progress, Pause, Resume and Cancel are in the Browser Downloads box (toolbar Downloads, Tools › Browser › Browser downloads, or Ctrl+K) and also in the Jobs tab. Locking the Browser pauses downloads; they carry on when you unlock.',
           'While a result is converted or added to an encrypted folder, the downloaded original is an ordinary file in a private temporary folder until the job ends.'
         ]
       },

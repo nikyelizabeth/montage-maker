@@ -10,6 +10,8 @@ import { createWriteStream } from 'node:fs'
 import { copyFile, mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { inflateRawSync } from 'node:zlib'
+import { loopsFromInstallRecord } from '../../shared/music/packLoopFeed'
+import type { LoopEntry } from '../../shared/music/loopBrowser'
 import {
   canonicalLicencePayload,
   isPinned,
@@ -563,4 +565,90 @@ export async function listPackDirNames(root: string): Promise<string[]> {
   } catch {
     return []
   }
+}
+
+/**
+ * Loop browser feed: audio files from installed packs under `<root>/packs/<id>/`.
+ * Skips missing/corrupt records; confines each `src` with `within` + safe relative paths.
+ */
+export async function listInstalledPackLoops(root: string): Promise<LoopEntry[]> {
+  const lib = await readLibrary(root)
+  const rootAbs = path.resolve(root)
+  const out: LoopEntry[] = []
+  for (const row of lib.packs) {
+    if (row.state !== 'installed') continue
+    const packDir = path.resolve(rootAbs, 'packs', row.id)
+    if (!within(packDir, path.resolve(rootAbs, 'packs')) || packDir === path.resolve(rootAbs, 'packs')) continue
+    let record: SoundPackInstallRecord
+    try {
+      record = JSON.parse(await readFile(path.join(packDir, 'mirage-pack.json'), 'utf8')) as SoundPackInstallRecord
+    } catch {
+      continue
+    }
+    if (record.id !== row.id || !Array.isArray(record.files)) continue
+    const loops = loopsFromInstallRecord(record, packDir, {
+      join: (dir, ...parts) => path.join(dir, ...parts)
+    })
+    for (const L of loops) {
+      const abs = path.resolve(L.src)
+      if (!within(abs, packDir)) continue
+      out.push({ ...L, src: abs })
+    }
+  }
+  return out
+}
+
+/** Catalogue ∪ installed rows for `soundPacks:list` (no absolute filesystem paths). */
+export async function listSoundPackStatuses(
+  root: string,
+  pins: readonly SoundPackPin[]
+): Promise<
+  Array<{
+    id: string
+    displayName: string
+    version: string
+    state: string
+    licenceSummary: string
+    tags: string[]
+    installedVersion: string | null
+  }>
+> {
+  const lib = await readLibrary(root)
+  const installed = new Map(lib.packs.map((p) => [p.id, p]))
+  const seen = new Set<string>()
+  const out: Array<{
+    id: string
+    displayName: string
+    version: string
+    state: string
+    licenceSummary: string
+    tags: string[]
+    installedVersion: string | null
+  }> = []
+  for (const pin of pins) {
+    seen.add(pin.id)
+    const row = installed.get(pin.id)
+    out.push({
+      id: pin.id,
+      displayName: pin.displayName,
+      version: pin.version,
+      state: row?.state ?? 'absent',
+      licenceSummary: pin.licenceSummary,
+      tags: [...pin.tags],
+      installedVersion: row?.version ?? null
+    })
+  }
+  for (const row of lib.packs) {
+    if (seen.has(row.id)) continue
+    out.push({
+      id: row.id,
+      displayName: row.id,
+      version: row.version,
+      state: row.state,
+      licenceSummary: '',
+      tags: ['pack'],
+      installedVersion: row.version
+    })
+  }
+  return out
 }

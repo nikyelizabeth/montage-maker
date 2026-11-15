@@ -189,7 +189,10 @@ test('handler: the real context applies — a project-writable command is refuse
 })
 
 test('allow-list: the exposed set equals the reviewed snapshot; browser, plugin, record and capture stay held; privateToggle is destructive', () => {
-  const snap = JSON.parse(readFileSync(fileURLToPath(new URL('../docs/automation/exposed-commands.json', import.meta.url)), 'utf8')) as { exposed: string[] }
+  const snap = JSON.parse(readFileSync(fileURLToPath(new URL('../docs/automation/exposed-commands.json', import.meta.url)), 'utf8')) as { _note?: string; exposed: string[] }
+  // _note is the reviewed-allow-list explanation; regenerating this file must keep it (not only the exposed array).
+  assert.equal(typeof snap._note, 'string')
+  assert.match(String(snap._note), /NOT exposed unless/i, 'docs/automation/exposed-commands.json must keep its _note explaining reviewer gate')
   const exposed = commandCatalogue().filter((m) => m.exposed).map((m) => m.id)
   assert.deepEqual(exposed, snap.exposed, 'a new or re-classified registry id must be reviewed and added to docs/automation/exposed-commands.json')
   const by = Object.fromEntries(commandCatalogue().map((m) => [m.id, m]))

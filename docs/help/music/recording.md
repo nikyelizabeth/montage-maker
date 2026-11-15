@@ -52,6 +52,8 @@ If a password/protection change finishes after you opened another document, the 
 2. Choose **Record MIDI**. This arms the track, starts playback and begins the take. While a take runs, **Record MIDI** and Play are disabled and Stop is available.
 3. Play, then choose **Stop**. The take is placed on the selected track as one undo step (**Edit > Undo** removes the whole take).
 
+Opening another project, starting a new one, or closing the current project ends a live MIDI take immediately (the journal stays on disk for recovery). Prefer **Stop** first when you want the take placed in the project you are leaving.
+
 ![Actual Music Studio during a MIDI take](images/midi-record-live.png)
 
 ### Fold recorded notes to scale (optional)
@@ -60,9 +62,11 @@ Tick **Fold recorded notes to scale** next to the transport, then pick a key and
 
 ### A finished take that was never placed
 
-If the app was closed or crashed right after a take finished but before it was placed, the take is kept on disk. When you open the saved project again, Music Studio shows **A finished MIDI recording from an earlier session was not placed** with **Place it** and **Not now**. **Place it** adds the take as one undo step; **Not now** leaves it for later. Nothing is deleted either way. Only takes made in that same saved project are offered; a project that was never saved has no stable identity, so its takes are kept but not offered. A take that was interrupted before it ended is never offered, and a locked profile offers nothing until you unlock.
+If the app was closed or crashed right after a take finished but before it was placed, the take is kept on disk. When you open the saved project again, Music Studio shows **A finished MIDI recording from an earlier session was not placed** with **Place it** and **Not now**. **Place it** adds the take as one undo step; **Not now** leaves it for later. Nothing is deleted either way. To see the offer again in the same session (for example after **Not now**), use **Media › Recover MIDI takes…** or Command Search (Ctrl K) and type “Recover MIDI”. Only takes made in that same saved project are offered; a project that was never saved has no stable identity, so its takes are kept but not offered. A take that was interrupted before it ended is never offered, and a locked profile offers nothing until you unlock.
 
 ![Actual Music Studio offering an unplaced MIDI take after restart](images/midi-recovery-notice.png)
+
+![Command Search listing Recover MIDI takes after Not now](images/midi-recovery-ctrlk.png)
 
 Checked in the app harness with a test MIDI source: recording, placing and undoing a take; quitting during a take in a PIN-protected profile (the take's journal stayed on disk with no plaintext MIDI, and recording did not resume after unlock); offering and placing a finished take after a restart; and suspending the native audio process during a take in a PIN-protected profile (the take was not reported as finished, the app did not hang, and no plaintext MIDI was on disk). Physical MIDI keyboards and a real Windows sign-out were not checked in the app. Those cases are covered by unit tests only.
 

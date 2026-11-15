@@ -311,7 +311,13 @@ export function HeaderMontageStudioBar(p: {
           mode: p.modeSwitch,
           estimate: (
             <span className="studio-estimate" data-testid="studio-estimate">
-              <ToolbarEstimate project={p.project} verb="export" short={p.width < 1440} onOpen={p.onEstimate} />
+              <ToolbarEstimate
+                project={p.project}
+                verb="export"
+                // Song-loaded Music Video: short chip through 1440 so TIMECODE fits with Export/More/AI (POLISH-B5).
+                short={p.width < 1440 || (p.barFit.bars !== undefined && p.width <= 1440)}
+                onOpen={p.onEstimate}
+              />
             </span>
           ),
           export: (

@@ -32,7 +32,8 @@ import { ArrangementSpotDialog } from './ArrangementSpotDialog'
 import { stripArm } from '../../../../shared/music/recording'
 import type { ClipPeaksInput } from '../../../../shared/music/stripSilence'
 import { useRecStrips } from '../../store/recStrips'
-import { importAudioRefs, libraryAudioRefs } from '../../store/musicImport'
+import { importAudioRefs } from '../../store/musicImport'
+import { audioRefsFromLoopOrLibraryIds } from '../../store/loopCatalogue'
 import { droppedItems, endDrag } from '../../store/dragPayload'
 import { clipEnvelopeCommand, musicCommand } from '../../store/musicEdits'
 import { registerCommands } from '../../store/commands'
@@ -900,7 +901,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const onDrop = (e: React.DragEvent): void => {
     setOver(false)
     const pl = droppedItems(e.dataTransfer)
-    const refs = pl?.kind === 'assets' ? libraryAudioRefs(pl.ids) : Array.from(e.dataTransfer.files).map((f) => window.api.pathForFile(f)).filter(Boolean)
+    const refs = pl?.kind === 'assets' ? audioRefsFromLoopOrLibraryIds(pl.ids) : Array.from(e.dataTransfer.files).map((f) => window.api.pathForFile(f)).filter(Boolean)
     if (!pl && !e.dataTransfer.files.length) return
     e.preventDefault()
     endDrag()

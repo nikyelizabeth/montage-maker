@@ -16,6 +16,7 @@ export type NeedKey =
   | 'unlocked' //            the app is not on the lock screen
   | 'music-studio' //        the `musicStudio` flag is on (navigation / New Music; hidden everywhere while off)
   | 'studio:music+combined' // flag on AND this window is Music or Music Video (editing / Mix as WAV; UX audit F8)
+  | 'studio:combined' //      flag on AND this window is Music Video only (lyric timing / Combined timeline)
   | 'studio:not-music' //     hidden in Music Studio (video Media imports, View › Montage; UX audit F8)
   | 'project-writable' //     the open project is not locked with its own password (disabled when it is)
   | 'project-locked' //       only while the project is locked
@@ -85,6 +86,9 @@ export const COMMANDS: readonly CommandDef[] = [
   def('browser.settings', 'Browser settings', 'Tools', 'App.setView(browser) + requestBrowserPanel(settings)', 'Browsing preferences: homepage, search engine, bookmarks bar, popups, history', { needs: ['unlocked'] }),
   def('browser.bookmarksBar', 'Show bookmarks bar', 'Tools', 'window.api.browser.do(prefs showBar toggle)', 'Show or hide the Browser bookmarks bar', { needs: ['unlocked'], shortcut: 'Mod+Shift+B' }),
   def('browser.media', 'Media on this page', 'Tools', 'App.setView(browser) + requestBrowserPanel(media)', 'Show the Browser Media box: the video, audio and images found on the open page, to download', { needs: ['unlocked'] }),
+  def('browser.saveToLibrary', 'Save to Library', 'Tools', 'App.setView(browser) + requestBrowserSaveToLibrary()', 'Open Media on this page with Add to the Library on, so you can save page media to the Library', { needs: ['unlocked'] }),
+  def('browser.downloads', 'Browser downloads', 'Tools', 'App.setView(browser) + requestBrowserPanel(downloads)', 'Show the Browser Downloads box: media downloads in progress, pause, resume and cancel', { needs: ['unlocked'] }),
+  def('browser.captures', 'Browser captures', 'Tools', 'App.setView(browser) + requestBrowserPanel(captures)', 'Show the Browser Captures box: Library items saved from this Browser', { needs: ['unlocked'] }),
   def('browser.home', 'Browser home page', 'Tools', 'App.setView(browser) + window.api.browser.do(home)', 'Go to the Browser homepage in the open tab', { needs: ['unlocked'] }),
   def('library.addToProject', 'Library: Add selection to project', 'Edit', 'LibraryView registerCommands(addToProject)', 'Add the selected Library items to the open project', { needs: ['unlocked', 'project-writable'] }),
   def('library.favorite', 'Library: Favourite selection', 'Edit', 'LibraryView registerCommands(favorite)', 'Mark the selected Library items as favourites, or take them out if all already are', { needs: ['unlocked'] }),
@@ -161,6 +165,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('music.deviceSetup', 'Audio device setup…', 'View', 'App.setShowAudioSetup', 'Choose the audio output and input device, sample rate, buffer size and processing threads', { needs: ['unlocked', 'studio:music+combined'] }),
   def('music.bandSetup', 'Band setup…', 'Tools', 'RecordInputs.bandSetup', 'Map the inputs of the open audio device to named, coloured tracks (mono or stereo pairs), save the layout as a preset and create the tracks as one undo step (Labs: input presets)', { needs: ['unlocked', 'studio:music+combined', 'labs:input-presets', 'project-writable'], shortLabel: 'Band setup' }),
   def('music.pluginBrowser', 'Plugins…', 'Tools', 'App.setShowPlugins', 'List your VST3 plugins, scan plugin folders in a separate process, and see or clear quarantined plugins', { needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.loopBrowser', 'Loop browser…', 'Tools', 'LoopBrowserHost.open', 'Browse tagged Library audio loops, audition them, and drag them onto the Music arrangement', { needs: ['unlocked', 'studio:music+combined'], shortLabel: 'Loops' }),
   def('music.controllerMapping', 'Controller mapping…', 'Tools', 'Mixer.setMidiMapOpen', 'Map a MIDI controller to track volume, pan and transport (Learn, Unbind, Clear all); the mapping belongs to your profile, not the project', { needs: ['unlocked', 'studio:music+combined'] }),
   def('music.performance', 'Performance…', 'View', 'App.setShowPerformance', 'See CPU per track, bus and plugin, core load, buffer and dropouts with their likely cause', { needs: ['unlocked', 'studio:music+combined'] }),
   def('music.exportWav', 'Mix as audio file…', 'File', 'App.setShowRenderMix', 'Render the music arrangement to WAV, AIFF, FLAC or MP3, or export stems (one file per track or group), as a job; the video export is unaffected', { needs: ['unlocked', 'studio:music+combined'], shortLabel: 'Export mix' }),
@@ -175,6 +180,8 @@ export const COMMANDS: readonly CommandDef[] = [
   // UX-registry-music-transport (F15): no default keys (G4); the Music transport binds them while it is mounted.
   def('music.toStart', 'Music playhead to start', 'Playback', 'TransportBar.toStart', 'Move the music playhead to the start of the song', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'audio-engine'] }),
   def('music.record', 'Record MIDI on the selected track', 'Playback', 'TransportBar.record', 'Arm the selected MIDI or instrument track and record a take; it is placed as one undo step when you stop', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable', 'audio-engine', 'music-record-target'] }),
+  // REACH-05: re-offer finished-but-unplaced MIDI takes (crash/restart). Same notice as on project open; Place it stays one undo step.
+  def('music.recoverMidi', 'Recover MIDI takes…', 'Media', 'TransportBar.recoverMidi', 'Show finished MIDI recordings from an earlier session that were not placed yet (Place it adds one take as one undo step; Not now leaves them on disk)', { scope: 'music', needs: ['unlocked', 'studio:music+combined'], shortLabel: 'Recover MIDI' }),
   def('music.muteTrack', 'Mute selected track', 'Edit', 'useTrackCommands.mute', 'Mute or unmute the selected music track (the track picked in the arrangement or mixer)', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
   def('music.soloTrack', 'Solo selected track', 'Edit', 'useTrackCommands.solo', 'Solo or unsolo the selected music track', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
   def('music.armTrack', 'Record-arm selected track', 'Edit', 'useTrackCommands.arm', 'Arm or disarm the selected audio track for recording (needs an open input)', { scope: 'music', needs: ['unlocked', 'studio:music+combined'] }),
@@ -392,6 +399,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('timeline.nextMarker', 'Next marker', 'Timeline', 'TimelineView.onKeyDown(Alt+Shift+Right)', 'Move the playhead to the next marker', { shortcut: 'Alt+Shift+Right', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.prevMarker', 'Previous marker', 'Timeline', 'TimelineView.onKeyDown(Alt+Shift+Left)', 'Move the playhead to the previous marker', { shortcut: 'Alt+Shift+Left', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.markers', 'Markers…', 'Timeline', 'TimelineView.markersPanel', 'List the markers: jump to one, rename, recolour, remove, export chapters list as CSV or text', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.lyrics', 'Lyrics timing…', 'Timeline', 'LyricsHost.open', 'Time lyric lines on the Music Video clock: add at the playhead, edit, remove, or import LRC (one undo step each; analysis assist unfinished)', { local: true, needs: ['unlocked', 'workspace:montage', 'studio:combined'], shortLabel: 'Lyrics' }),
   def('timeline.addKeyframe', 'Add keyframe', 'Timeline', 'TimelineView.editKey(K)', 'Add a keyframe at the playhead for the property you edited last (Volume to start with) on the selected clip or music', { shortcut: 'K', local: true, needs: ['unlocked', 'workspace:montage'] }),
   // CE-trim-ui: trim mode. Audit of existing keys (checkpoint 1): Shift+T, B, N, Y, U, J, Tab are free in the timeline/preview
   // (T/N/J/K/L only exist as media-player or music-scope keys, which never share a focus with trim mode). "," "." are
@@ -524,6 +532,9 @@ function needHidesCommand(need: NeedKey, ctx: CommandContext): boolean {
     case 'studio:music+combined':
       // Music editing / Mix as WAV: flag on and this window is Music or Music Video (not Video-only or pages).
       return !ctx.musicStudio || (ctx.studio !== 'music' && ctx.studio !== 'combined')
+    case 'studio:combined':
+      // Music Video–only surfaces (REACH-04 lyrics): flag on and this window is Combined.
+      return !ctx.musicStudio || ctx.studio !== 'combined'
     case 'studio:not-music':
       // Video Media imports and View › Montage: not offered in Music Studio (no video project media there).
       return ctx.studio === 'music'

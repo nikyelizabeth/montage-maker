@@ -13,7 +13,9 @@ test('toolbar: Home sits with Back/Forward/Reload, Media is a visible button wit
   assert.match(media, /tab\.media\.count > 0 \? <Badge/)
 })
 
-test('toolbar: Bookmarks and History buttons open their own boxes; Lock is a visible button that reuses the Browser lock', () => {
+test('toolbar: Downloads, Captures, Bookmarks and History buttons open their own boxes; Lock is a visible button that reuses the Browser lock', () => {
+  assert.match(view, /id: 'downloads',\s*testId: 'browser-downloads-btn'[\s\S]*?setPanel\(\(cur\) => \(cur === 'downloads'/)
+  assert.match(view, /id: 'captures',\s*testId: 'browser-captures-btn'[\s\S]*?setPanel\(\(cur\) => \(cur === 'captures'/)
   assert.match(view, /id: 'bookmarks', testId: 'browser-bookmarks'[^\n]*setPanel/)
   assert.match(view, /id: 'history', testId: 'browser-history-btn'[^\n]*setPanel/)
   const lock = view.slice(view.indexOf("testId: 'browser-lock'"), view.indexOf("testId: 'browser-lock'") + 500)
@@ -21,13 +23,22 @@ test('toolbar: Bookmarks and History buttons open their own boxes; Lock is a vis
   assert.match(lock, /run: \(\) => void act\('lock'\)/)
 })
 
-test('commands: Media on this page and Browser home page are registered for Ctrl K and Tools > Browser (3451yi1a U2)', async () => {
+test('toolbar: Save to Library opens Media with Library forced (REACH-09); Media button stays', () => {
+  assert.match(view, /data-testid="browser-media"/)
+  assert.match(view, /data-testid="browser-save-to-library"/)
+  assert.match(view, /Save to Library/)
+  assert.match(view, /markBrowserForceLibrary\(\)/)
+  assert.match(view, /mm-browser-save-to-library/)
+  assert.match(view, /export function requestBrowserSaveToLibrary/)
+})
+
+test('commands: Media, Save to Library, Downloads, Captures and Browser home page are registered for Ctrl K and Tools > Browser (REACH-07/08/09)', async () => {
   const { commandById } = await import('../src/shared/commands')
   const { searchCommands } = await import('../src/shared/commandSearch')
   const { MENU_MODEL } = await import('../src/shared/menuModel')
   const ctx = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: true, workspace: 'browser', musicStudio: true, capabilities: { assistant: true, aiModels: true } } as const
   const tools = JSON.stringify(MENU_MODEL.find((m) => m.label === 'Tools'))
-  for (const [id, words] of [['browser.media', 'Media on this page'], ['browser.home', 'Browser home page']] as const) {
+  for (const [id, words] of [['browser.media', 'Media on this page'], ['browser.saveToLibrary', 'Save to Library'], ['browser.downloads', 'Browser downloads'], ['browser.captures', 'Browser captures'], ['browser.home', 'Browser home page']] as const) {
     const c = commandById(id)
     assert.ok(c, id)
     assert.deepEqual(c.needs, ['unlocked'])
@@ -36,6 +47,11 @@ test('commands: Media on this page and Browser home page are registered for Ctrl
   }
   const app = readSource(new URL('../src/renderer/src/App.tsx', import.meta.url))
   assert.match(app, /'browser\.media': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserPanel\('media'\)/)
+  assert.match(app, /'browser\.saveToLibrary': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserSaveToLibrary\(\)/)
+  assert.match(app, /'browser\.downloads': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserPanel\('downloads'\)/)
+  assert.match(app, /'browser\.captures': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserPanel\('captures'\)/)
+  const { APP_COMMAND_IDS } = await import('../src/renderer/src/store/menuItems')
+  assert.ok(APP_COMMAND_IDS.includes('browser.saveToLibrary'), 'App mounts browser.saveToLibrary handler')
 })
 
 test('boxes: rare actions sit behind menus/tips, rows are cards (3451yi1a)', () => {

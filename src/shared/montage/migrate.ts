@@ -24,6 +24,7 @@ import { normalizeEdges } from './panelEdges'
 import { normalizePanelBgs } from './panelBackground'
 import { normalizeKeyframes } from './keyframeHolders'
 import { cleanMarkers } from './markers'
+import { cleanLyricEvents, LYRICS_FEATURE } from './lyrics'
 import { cleanNotes } from './notes'
 import { clampSpeed } from './speed'
 import { cleanSubclips, projectUsesSubclips, SUBCLIP_FEATURE } from './subclip'
@@ -41,6 +42,7 @@ export const PROJECT_VERSION = 4
 export const KNOWN_FEATURES: readonly string[] = [
   'notes',
   'markers',
+  LYRICS_FEATURE,
   'keyframes',
   'speed',
   'alternates',
@@ -71,6 +73,7 @@ export function deriveRequires(p: {
   const out: string[] = []
   if (p.notes) out.push('notes')
   if (a.markers?.length) out.push('markers')
+  if (a.lyrics?.length) out.push(LYRICS_FEATURE)
   const hasKf = (h: { kf?: object }): boolean => !!h.kf && Object.keys(h.kf).length > 0
   const clips = a.scenes.flatMap((s) => s.panels.flatMap((pn) => pn.clips))
   if (a.scenes.some((s) => s.panels.some(hasKf)) || clips.some(hasKf) || [a.layers, a.texts, a.music].some((l) => l?.some(hasKf))) out.push('keyframes')
@@ -238,6 +241,12 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
     arrangement = { ...arrangement }
     if (markers) arrangement.markers = markers
     else delete arrangement.markers
+  }
+  if (arrangement.lyrics !== undefined) {
+    const lyrics = cleanLyricEvents(arrangement.lyrics)
+    arrangement = { ...arrangement }
+    if (lyrics) arrangement.lyrics = lyrics
+    else delete arrangement.lyrics
   }
   const layerMedia = (raw as Partial<Project>).layerMedia
   const fonts = (raw as Partial<Project>).fonts
