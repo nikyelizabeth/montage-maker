@@ -144,6 +144,7 @@ try {
     await app.ev(tick('mp324'))
     await app.ev(tick('wav32'))
     out.review.capTitles = await app.ev(`return [...document.querySelectorAll('[data-testid^="render-also-"]')].filter((c) => c.disabled).map((c) => (c.closest('label')?.title || c.title || '') )`)
+    out.review.capLook = await app.ev(`return [...document.querySelectorAll('[data-testid^="render-also-"]')].map((c) => ({ id: c.dataset.testid, disabled: c.disabled, opacity: Number(getComputedStyle(c).opacity), label: getComputedStyle(c.parentElement.querySelector('.ui-label')).color }))`)
     for (const t of [THEMES[0], THEMES[3], THEMES[6]]) {
       await app.ev(look(t))
       const f = path.join(shotsDir, `r12b-stems-midi-review-cap-${t.id}-${SIZE}.png`)
@@ -152,7 +153,7 @@ try {
     }
     await app.ev(look(THEMES[0]))
     await app.ev(pickSelect('render-sample-rate', '96000'))
-    out.review.mp3At96 = await app.ev(`const c = document.querySelector('[data-testid="render-also-mp324"]'); return { checked: c?.checked, disabled: c?.disabled, label: c?.closest('label')?.textContent ?? null, summary: document.querySelector('[data-testid="render-foot-summary"]')?.textContent ?? null }`)
+    out.review.mp3At96 = await app.ev(`const c = document.querySelector('[data-testid="render-also-mp324"]'); return { checked: c?.checked, disabled: c?.disabled, title: c?.title ?? null, label: c?.closest('label')?.textContent ?? null, summary: document.querySelector('[data-testid="render-foot-summary"]')?.textContent ?? null }`)
     await app.ev(`document.querySelector('[data-testid="render-also"]')?.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 300)); return true`)
     const f = path.join(shotsDir, `r12b-stems-midi-review-mp3-96k-mirage-${SIZE}.png`)
     await app.shot(f)
@@ -206,7 +207,16 @@ out.pass = {
   sameLength: durs.length === 3 && Math.max(...durs) - Math.min(...durs) < 0.1,
   stemCount: out.stemCount === '4 files',
   stemFiles: out.stemFiles.join('|') === 'Mix - 01 Lead.flac|Mix - 01 Lead.wav|Mix - 02 Bass.flac|Mix - 02 Bass.wav',
-  jobsDone: !!out.allJobs && out.allJobs.length === 7 && out.allJobs.every((s) => OK.has(s))
+  jobsDone: !!out.allJobs && out.allJobs.length === 7 && out.allJobs.every((s) => OK.has(s)),
+  // FIX-R12b-stems-midi-review: a goal pick leaves Custom (H1); disabled extras are dimmed (M1, Mirage) and say why (M2).
+  goalLeavesCustom: !out.reviewError && out.review?.normalBefore?.custom === true && out.review?.normalAfterGoal?.custom === false && out.review?.normalAfterReset?.custom === false,
+  capTitles: (out.review?.capTitles ?? []).length > 0 && out.review.capTitles.every((t) => t === 'Up to 3 extra formats. Untick one to choose another.'),
+  capDimmed: (() => {
+    const look = out.review?.capLook ?? []
+    const off = look.filter((l) => l.disabled), on = look.filter((l) => !l.disabled)
+    return off.length > 0 && on.length > 0 && off.every((l) => l.opacity < 0.6 && l.label !== on[0].label) && on.every((l) => l.opacity === 1)
+  })(),
+  mp3At96Title: out.review?.mp3At96?.disabled === true && out.review.mp3At96.title === 'MP3 is written at 48 kHz or lower.'
 }
 out.passAll = Object.values(out.pass).every(Boolean)
 console.log(JSON.stringify(out, null, 1))

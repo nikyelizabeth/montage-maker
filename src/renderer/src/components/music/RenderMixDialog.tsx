@@ -229,12 +229,15 @@ export function RenderMixDialog({
                     {FORMATS.filter((f) => f.value !== `${container}${bits}`).map((f) => {
                       const on = also.includes(f.value)
                       const mp3High = f.value === 'mp324' && c.rate !== 'project' && c.rate > MP3_MAX_RATE
+                      const capped = also.length >= MAX_RENDER_VARIANTS
+                      const why = on ? undefined : mp3High ? 'MP3 is written at 48 kHz or lower.' : capped ? `Up to ${MAX_RENDER_VARIANTS} extra formats. Untick one to choose another.` : undefined
                       return (
                         <Checkbox
                           key={f.value}
                           label={mp3High ? `${f.label} (48 kHz or lower)` : f.label}
                           checked={on}
-                          disabled={!on && (mp3High || also.length >= MAX_RENDER_VARIANTS)}
+                          disabled={!on && (mp3High || capped)}
+                          title={why}
                           onChange={(v) => set({ also: v ? [...also, f.value] : (c.also ?? []).filter((x) => x !== f.value) })}
                           testId={`render-also-${f.value}`}
                         />
