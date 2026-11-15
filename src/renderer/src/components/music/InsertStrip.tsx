@@ -14,6 +14,7 @@ import { EqCurve } from './fx/EqCurve'
 import { InsertEditor } from './fx/InsertEditor'
 import { INSERT_NAMES as NAMES } from './fx/insertEditorModel'
 import { FxVisual } from './fx/FxVisual'
+import { StripThumb } from './fx/stripThumb'
 import { ConvIrPanel, requestIrImport, withUserIr } from './fx/ConvIrPanel'
 import { bpmAtPlayhead, hasInsertLane, showInsertLane } from './fx/insertLanes'
 import { chainInserts, fxEditorShown, fxTarget, getOpenFx, requestFxAction, setOpenFx, type FxEditorAction } from './fx/fxFocus'
@@ -70,6 +71,7 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
             <button type="button" className="ins-name" data-testid="insert-open" aria-expanded={off ? undefined : open === ins.id} disabled={off} title={off ? label : showDot ? `${label}: custom settings (still saved)` : `Edit ${label}`} onClick={() => setOpen(open === ins.id ? null : ins.id)}>
               {label}{showDot ? ' ●' : ''}
             </button>
+            {off ? null : <StripThumb ins={ins} rate={sampleRate} />}
             <button type="button" className="mu-toggle" aria-label={`Move ${label} up`} disabled={i === 0} onClick={() => send(moveInsert(chain, ins.id, i - 1), 'Move insert')}>
               ↑
             </button>

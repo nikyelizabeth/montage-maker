@@ -3771,7 +3771,7 @@
       "id": "music.pluginBrowser",
       "label": "Plugins…",
       "shortLabel": null,
-      "category": "View",
+      "category": "Tools",
       "menus": [
         "Tools > Plugins…"
       ],

@@ -36,7 +36,8 @@ The curve shows the EQ's response (its settled shape; there is no live spectrum)
 
 The compressor, limiter and gate editors start with a **transfer curve**: input level (across) against output level (up). The bend sits at the threshold (the limiter's flat top is its ceiling), and the knee and ratio shape it as you turn the knobs. Next to it, the **GR** meter is where gain reduction will show; for now it reads **–** (see [Limits](#limits)).
 
-- **Detector** (Peak / RMS) and **Key input** (Self / External) are segmented buttons: click one, or Tab to the group and use Left/Right.
+- **Detector** (Peak / RMS) and **Key input** (Self / External) are segmented buttons: click one, or Tab to the group and use Left/Right. Choosing a key source track is not in the app yet: **External** with nothing connected keys from the effect's own input.
+- **Stereo mode** (Stereo / Mid only / Side only, also on the parametric EQ) processes the whole signal, only the mid or only the side: see [Channel strip: mid/side and strip thumbnails](strip-mid-side.md).
 - The limiter's **Peak mode** chooses **Sample peak** or **True peak**. In True peak mode the curve labels the ceiling in **dBTP** (the Ceiling knob keeps its dBFS readout, same number), so a -1 dBTP ceiling also catches peaks between samples. The factory presets **Master limiter -1 dBTP** and **Streaming limiter -1 dBTP** use it.
 
 ![The limiter editor: transfer curve with the ceiling, the empty GR meter, Ceiling, Release and Input gain knobs, and Peak mode set to True peak](images/fx-editor-limiter.png)
