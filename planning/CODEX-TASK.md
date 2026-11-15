@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-14 session 6 by claude-opus)
-Last commit: cp1 "1.6.12 plugins: R12a-G3-CLAP-native cp1 CLAP scanner ..." (see git log)
+Last commit: 88afbca76 1.6.12 plugins: R12a-G3-CLAP-native cp2 part (cp1 = 609cfd0d7). Task closed partial; remainder = queue/3710b1a.
 Done: cp1 (MM_CLAP_HOSTING AUTO/ON/OFF in cmake/clap-sdk.cmake, built with SDK 1.2.10; src/ClapUid.h + src/ClapScan.h; PluginScanner .clap path + --formats; fixtures build/Release/clap-stubs/MirageStubClap{GAIN,CRASH,HANG}.clap; main: answer format checked against file, standardClapFolders, listPluginFiles {clap} opt-in (app still VST3-only); CLAP notice + DEPENDENCIES row; test/native/clapScanNative.test.ts 3/3)
 Done (cp2 part): src/ClapInstance.h (CLAP class as juce::AudioPluginInstance: activate main thread, start/stop_processing on the unit thread, split-block param values + note/MIDI events, state ext, latency ext -> PDC, embedded gui ext editor, thread-check/latency/gui/params/state/log/ports host exts); PluginHost.cpp CLAP branch; mm-clap-host-test via test/native/clapHostNative.test.ts ALL PASSED (trusted + LPAC: uid select, gain 0.5 bit-exact, latency 64, state byte-exact, foreign state refused, crash -> restart with state).
 Next action: follow-up queue/3710b1a (CLAP in group/shared modes + paced real time, param/note event fixture tests, gui fixture + editor test, service Main.cpp .clap path) then cp3 (G4 request first).
@@ -7,7 +7,8 @@ Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
+Output: 609cfd0d7, 88afbca76 (partial; follow-up planning/queue/3710b1a-R12a-G3-CLAP-native-modes-gui.md)
 Overlap-ok: yes (1.6.12 audio/native work)
 Model: opus
 Agents: claude-opus

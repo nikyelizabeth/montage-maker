@@ -1,34 +1,43 @@
 # R12a-G3-CLAP-native — report
 Agent: claude-opus
-Date: 2026-11-14 (fifth session)
-Result: waiting
+Date: 2026-11-14 (session 6; sessions 1-5 waited on the owner CLAP SDK download)
+Result: partial — checkpoint 1 done, checkpoint 2 core done; remainder in planning/queue/3710b1a-R12a-G3-CLAP-native-modes-gui.md
 
 ## Journey status
-No journey change (CLAP hosting stays dark; build wiring only).
+No user-visible journey change: CLAP stays dark in the app (no .clap discovery in the scan IPC, CLAP rows still filtered from slot choices). Existing VST3 journeys unchanged (VST3 host/group/scan native tests pass).
 
-## What happened
-- The task's blocking dependency is the owner action "download the CLAP 1.x SDK into `artifacts/clap-sdk/`".
-- Sessions 1-4: Glob `artifacts/clap-sdk/**`, `artifacts/*clap*/**`, `artifacts/**/clap*` → "No files found" each time. No code changed.
-- Session 5 (re-checked): Glob `artifacts/clap*/**` → "No files found"; Glob `artifacts/**/clap.h` → "No files found"; `git ls-files --others --ignored --exclude-standard -- "*clap*"` → only `planning/research/recognition/models/clap-htsat-unfused.md` (unrelated audio model). Grep `clap_version_is_compatible` over the repo → no files (JUCE does not vendor CLAP headers here).
-- Instead of a sixth empty stop, did the one SDK-independent part of checkpoint 1 (rule: never repeat a waiting stop without taking the next safe in-scope step):
-  - New `native/audio-service/cmake/clap-sdk.cmake`: `MM_ENABLE_CLAP` option (OFF = CLAP dark), `MM_CLAP_SDK_DIR` cache path defaulting to `<repo>/artifacts/clap-sdk/include`, fail-closed FATAL_ERROR when `clap/clap.h`/`clap/version.h` or `DOWNLOADED.txt` is missing, version pin read from `clap/version.h` (CLAP 1.x, >= 1.2.0), `mm_clap_configure(target)` adds the SDK include (SYSTEM) and `MM_CLAP=0|1`.
-  - `native/audio-service/CMakeLists.txt`: include it and call `mm_clap_configure` for `mm_plugin_scanner` and `mm_plugin_host` (CLAP SDK include only, per Owns).
-- Codex decision: `MM_ENABLE_CLAP` defaults OFF, so today's build and every release build are unchanged; checkpoint 1 flips the default (or `scripts/build-native.mjs` passes it) once the scanner CLAP code exists and the SDK is present. Not done: scanner/host CLAP code (needs the real headers; no hand-written ABI), TS `*.clap` discovery (stays dark, else real CLAPs get quarantined `crash` before the native path exists), notices/DEPENDENCIES rows (would claim shipping something not shipped).
+## What / why
+- Checkpoint 1 (commit 609cfd0d7): CLAP reading in mm-plugin-scanner.
+  - `native/audio-service/cmake/clap-sdk.cmake`: `MM_CLAP_HOSTING` AUTO (default) / ON / OFF. AUTO builds CLAP when a verified SDK is present (clap.h, version.h, DOWNLOADED.txt, 1.x >= 1.2.0) and otherwise prints why it is left out, so a clean checkout (release build) without the gitignored SDK still builds VST3-only. ON fails closed. (Replaces session 5's `MM_ENABLE_CLAP` option, whose cached OFF would have stuck in existing build dirs.)
+  - `src/ClapUid.h` (CLAP- + 32 hex SHA-256, BCrypt), `src/ClapScan.h` (clap_entry, ABI check, init(path), factory descriptors, instrument feature, main audio-port channels of a created+initialised instance, stereo fallback, deinit). `PluginScanner.cpp`: `.clap` accepted, CLAP branch under `#if MM_CLAP`, `--formats` answers "VST3" or "VST3 CLAP". Same sandbox / Trusted / hidden-desktop paths.
+  - Test-only fixtures (never shipped, only with the SDK): `test/clap_stub.cpp` -> build/Release/clap-stubs/MirageStubClap{GAIN,CRASH,HANG}.clap (gain class: stereo, gain 0.5, 12-byte state, latency 64; synth class: no audio-ports).
+  - `src/main/pluginScanner.ts`: scanner answers are checked against the file's format (`parseScannerOutput(out, pluginFormatForPath(path))`); `standardClapFolders()`; `listPluginFiles(..., { clap: true })` opt-in. pluginScanIpc unchanged (dark).
+  - CLAP MIT notice (`src/shared/notices.ts`) and DEPENDENCIES row with the 1.2.10 tarball sha256.
+- Checkpoint 2 core (commit 88afbca76): CLAP units in mm-plugin-host.
+  - `src/ClapInstance.h`: a CLAP class as `juce::AudioPluginInstance`, so the existing unit code (bus negotiation, split-block parameter values, state mailbox, editor protocol, latency/PDC, blame, group modes) runs it unchanged. Main thread: create/init/activate/state/gui/on_main_thread; unit thread: start_processing on first block, process, stop_processing when the worker ends. No allocation/locks on the audio thread (events and input scratch sized in prepareToPlay). Host extensions: thread-check, latency, gui (request_resize), params, state, log, audio-ports, note-ports. Embedded Win32 gui editor (set_parent on the editor window's HWND).
+  - `PluginHost.cpp` (CLAP branch only): `.clap` accepted in CLAP builds, load via ClapInstance, CLAP state = plugin bytes (plugin's load decides refusal), mainThreadTick in serveUnit, audioThreadEnd at the end of processLoop.
 
-## Commits
-- see CODEX-LOG line for this session (cmake wiring commit).
+## Tests (real output, this session)
+- `node --import ./test/ts-hooks.mjs --test test/native/clapScanNative.test.ts`: 3 pass / 0 fail (direct, sandboxed, Trusted list both classes with uids CLAP-6644F3D3…/CLAP-E7FEE01C… and layouts [2]/[2], []/[2]; crash -> quarantined "exit code 0xC0000005", hang -> "no answer within 4 s", text file -> "No plugin was found", no stage left).
+- `test/native/clapHostNative.test.ts` (runs mm-clap-host-test.exe): ALL PASSED, trusted containment and LPAC: unknown uid load-failed; ready, latency 64; 100 blocks 0.5 x input bit-exact; state 12 bytes, set gain 0.25 ok, bit-exact at 0.25, read-back byte-identical; foreign bytes refused, host alive; kill -> crashes 1, restarts 1, state re-applied 1, restored gain bit-exact. First run failed 1 check per mode because the test sent an offline block to the dead host before restarting (desyncs lockstep); removed that call (the VST3 test does not do it either; format-independent supervisor behaviour).
+- `test/clapScan.test.ts test/pluginScan.test.ts test/pluginSlotActions.test.ts test/pluginScanRunner.test.ts test/native/pluginScanNative.test.ts`: 44 pass / 0 fail / 1 skip (real installed plugins, opt-in).
+- `test/native/pluginHostNative.test.ts test/native/pluginGroupNative.test.ts test/native/clapScanNative.test.ts`: 5 pass / 0 fail (VST3 host, groups shared/grouped/individual + blame unchanged).
+- `test/notices.test.ts` 2/2. `npm run typecheck` clean. `npm run build:native` ok (CLAP SDK 1.2.10 detected). `npm run docs:map` regenerated (new files only).
+- NOT run this session: full `npm test`, `npm run build`, full `npm run test:native` (task is partial; the follow-up runs them before its last commit).
 
-## Tests
-- `npm run build:native` (default, CLAP OFF): configure + build succeeded; mm-plugin-scanner.exe and mm-plugin-host.exe rebuilt.
-- `cmake -S native/audio-service -B %TEMP%/mm-clap-cfg -DMM_ENABLE_CLAP=ON`: exit 1 as intended — "CMake Error at cmake/clap-sdk.cmake:20 (message): MM_ENABLE_CLAP: CLAP SDK not found. Expected C:/Users/nickh/Projects/montage-maker-dev/artifacts/clap-sdk/include/clap/clap.h. Download a CLAP 1.x release ... -- Configuring incomplete, errors occurred!"
-- `npm run test:native`: tests 121, pass 119, fail 0, cancelled 0, skipped 2.
-- No TS change, so typecheck/unit tests not affected.
+## Not done (follow-up 3710b1a)
+- CLAP in Shared/Grouped/Individual group hosts + paced real-time run + process-crash blame (cp2).
+- Parameter/note event sample-accuracy tests with a param + instrument fixture (code path exists, untested).
+- Editor test with a gui fixture (code path exists, untested).
+- Service `Main.cpp` path validator/stage name accept .clap (outside this task's Owns).
+- G4 approval request for checkpoint 3; checkpoint 3 itself (project format, slots, help + shot) only after approval.
 
-## Waiting on
-Owner/manager: download the latest CLAP 1.x release source (MIT, headers only) from https://github.com/free-audio/clap/releases into `artifacts/clap-sdk/` so `artifacts/clap-sdk/include/clap/clap.h` exists, and write `artifacts/clap-sdk/DOWNLOADED.txt` with tag + archive sha256. Nothing else in this task can progress without it; please keep the task in queue-hold until the download lands.
+## Decisions (Codex decision = safest option)
+- AUTO build mode instead of default-ON: never breaks a checkout without the gitignored SDK; release builds stay VST3-only unless the SDK is present.
+- App-side CLAP discovery stays off until the scanner says CLAP and cp3 is approved (a scanner without CLAP would quarantine real CLAP files).
+- request_restart ignored for now (no deactivate/activate cycle); documented in ClapInstance.h.
+- Input buffers copied to scratch (no in-place assumption).
 
-## Manager: delete
-- `%TEMP%/mm-clap-cfg` (scratch CMake configure folder, outside the repo).
-
-## Notes
-- `git status` on entry was not clean (many modified planning/ files and screenshots from other lanes/runner); not touched, not committed.
+## Follow-ups / deviations
+- Follow-up: planning/queue/3710b1a-R12a-G3-CLAP-native-modes-gui.md. Original text saved: planning/roadmap/tasks/R12a-G3-CLAP-native-original.md.
+- Deviation: replaced session 5's `MM_ENABLE_CLAP` with `MM_CLAP_HOSTING` (reason above).
