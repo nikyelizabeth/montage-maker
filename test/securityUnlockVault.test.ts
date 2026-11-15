@@ -14,9 +14,12 @@ import {
   __settled,
   getDataKey,
   getDataKeyHandle,
+  getDataKeyLive,
+  getVaultKey,
   getSecurityLog,
   initSecurity,
   lock,
+  setPrimary,
   unlock,
   verifyAuth
 } from '../src/main/security'
@@ -66,6 +69,34 @@ async function writeV2(d: string, key: Buffer): Promise<void> {
     })
   )
 }
+
+test('a new lock under the vault never puts the data key in main (setPrimary, lock, unlock)', { skip: haveVault ? false : 'mm-vault.exe not built (npm run build:vault)' }, async () => {
+  const v = await VaultClient.launch(EXE)
+  try {
+    installCryptoBackend(new VaultCryptoBackend(v))
+    fresh()
+    const r = await setPrimary('', 'pin', '4821')
+    assert.equal(r.ok, true, JSON.stringify(r))
+    assert.equal(getDataKey(), null, 'no raw key in main after setPrimary')
+    const live = getVaultKey()
+    assert.ok(live && !Buffer.isBuffer(live), 'live key is an opaque handle')
+    assert.equal(getDataKeyLive(), null, 'not encrypted: no data-key source yet')
+    lock()
+    assert.equal(cryptoBackend.liveCount(), 0, 'lock releases the handle')
+    assert.equal(getVaultKey(), null)
+    await restart()
+    assert.equal((await unlock('primary', '4821')).ok, true)
+    assert.equal(getDataKey(), null, 'no raw key in main after unlock')
+    assert.ok(getVaultKey() && !Buffer.isBuffer(getVaultKey()))
+    lock()
+    await __settled()
+    assert.equal(cryptoBackend.liveCount(), 0)
+  } finally {
+    __resetForTests()
+    v.close()
+    installCryptoBackend(new JsCryptoBackend())
+  }
+})
 
 test('unlock under the vault keeps the data key as a handle (legacy upgrade, restart, master, auth, log)', { skip: haveVault ? false : 'mm-vault.exe not built (npm run build:vault)' }, async () => {
   const v = await VaultClient.launch(EXE)
