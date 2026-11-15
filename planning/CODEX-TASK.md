@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: ce39415ca UIREVIEW-R12b-G4-VCA-macros: FAIL ... (Claude)
-Done: none
-Next action: wait for 3712c1a FIX-R12b-G4-VCA-macros-review to land (still queued, no report/commit), then run cp1-cp2.
+Last commit: e1ab28820 UIREVIEW-R12b-G4-VCA-macros-fix: waiting ... (Claude)
+Done: none (2nd waiting run, 2026-11-15)
+Next action: wait for 3712c1a FIX-R12b-G4-VCA-macros-review to land (still queued, no report/commit after 2 runs), then run cp1-cp2.
 Failing: none
 Files in progress (uncommitted): none
 
