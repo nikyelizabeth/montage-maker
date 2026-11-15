@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: e1ab28820 UIREVIEW-R12b-G4-VCA-macros-fix: waiting ... (Claude)
-Done: none (2nd waiting run, 2026-11-15)
-Next action: wait for 3712c1a FIX-R12b-G4-VCA-macros-review to land (still queued, no report/commit after 2 runs), then run cp1-cp2.
+Last commit: 17215aedb UIREVIEW-R12b-G4-VCA-macros-fix: 2nd waiting ... (Claude)
+Done: none (3rd run: the review is re-queued as planning/queue/3712c1bb-UIREVIEW-R12b-G4-VCA-macros-fix.md, which sorts after the fix 3712c1a)
+Next action: none here; the runner promotes 3712c1a (fix) and then 3712c1bb (this review).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: blocked
 Model: opus
 Agents: claude-opus
 Id: UIREVIEW-R12b-G4-VCA-macros-fix
