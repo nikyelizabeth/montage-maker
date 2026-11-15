@@ -33,7 +33,11 @@ test('a container that needs a seekable file is refused before FFmpeg starts', a
 const root = process.cwd()
 const BIN = ['vendor/ffmpeg-public-safe/ffmpeg.exe', 'vendor/ffmpeg/ffmpeg.exe']
   .map((p) => path.join(root, p))
-  .find((p) => existsSync(p) && /\bmmenc\b/.test(spawnSync(p, ['-hide_banner', '-protocols'], { encoding: 'utf8' }).stdout ?? '') && /mmenc_header/.test(spawnSync(p, ['-hide_banner', '-h', 'protocol=mmenc'], { encoding: 'utf8' }).stdout ?? ''))
+  .find((p) => {
+    if (!existsSync(p) || !/\bmmenc\b/.test(spawnSync(p, ['-hide_banner', '-protocols'], { encoding: 'utf8' }).stdout ?? '')) return false
+    const help = spawnSync(p, ['-hide_banner', '-h', 'protocol=mmenc'], { encoding: 'utf8' }).stdout ?? ''
+    return /mmenc_header/.test(help) && /mmenc_keyfd/.test(help)
+  })
 const skip = BIN ? false : 'no local FFmpeg built with mmenc: write support (npm run build:ffmpeg)'
 
 test('a seek-back muxer (classic mp4) fails and leaves no final file', { skip }, async () => {
