@@ -1,12 +1,12 @@
-# CODEX-REPORT: R12b-strip-sidechain-finish
+# CODEX-REPORT: UIREVIEW-R12b-strip-sidechain-finish
 
 Agent: claude-opus
 Result: done
 
-Journey status: Music Studio mix journey gains "duck music under a voice" end to end (Key source picker → playback → mix and stem export ducked → one-step undo); no passing stage regressed (npm test 0 fail).
+Journey status: unchanged (review only, no product code).
 
-Done: cp1 ffef86da1 (automated keyed chain 64/333/4096 + 0/3 workers + live == offline; stems keep the key: key follows the full-mix source via stemsKey.ts key-only tracks, rt fixture == full mix, native keyed stems sum to the mix within 1 LSB, music stem ducked 11.50 dB; keyed vs unkeyed soak 0 xruns, synthetic not QUIET; test:native 126 pass/0 fail/2 skip), cp2 deb212ed3 (Key source picker, one undo step "Set key source", not-playing reason, K mark), cp3 (harness strip-sidechain-key passAll 1366x768 + 1440x900: export ducked 19.65 dB, 0.00 dB after Ctrl Z; 14 theme shots; help "Duck music under a voice").
+Verdict: FAIL with one medium — a stored sidechain key that does not play shows "Missing t" in the closed Key source select (the "(not playing)" text is clipped at 1366x768 and 1440x900 in all 7 themes; no warning style). Everything else checked passed: picker directly after Key input, one-step undo, Tab order Self → Key source → Key high-pass with a 2 px accent focus ring, the reason shown as a tooltip on keyboard focus plus aria-description, bypassed K mark grey, axe found no violations.
 
-Tests: test:rt ALL PASSED, test:pdc passed, test:native 128/126/0 fail/2 skip, npm test 5322 tests 5314 pass 0 fail 8 skip, typecheck clean, build ok.
+Evidence: new review check planning/app/checks/uireview-strip-sidechain-key.mjs — 1366x768 passAll (11/11); 1440x900 10/10 functional checks pass (its axe step failed on my root selector, fixed and re-run at 1366). 41 shots per size: planning/app/shots/strip-sidechain-review-*.png.
 
-Deviations: minimal edits outside Owns for the stem decision (audioPlayback.ts sectionToGraph keyOnly arg, audioPump.ts, audioPlaybackIpc.ts stem job, audioStemsNative test); docs/MAP.md dirty on entry, not regenerated/committed. Details and follow-ups: planning/reports/R12b-strip-sidechain-finish.md. UI review 3712aab1 already queued.
+Follow-up: planning/queue/3712aab1a-FIX-R12b-strip-sidechain-review.md (opus; medium + 4 px spacing). No second UIREVIEW (review-loop cap). Low items left for the polish backlog. Full report: planning/reports/UIREVIEW-R12b-strip-sidechain-finish.md.
