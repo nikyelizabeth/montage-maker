@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (cp4+cp5, this commit) help + harness + shots; cp1 = 4fba4e18b, cp2+cp3 = f0094097b
+Last commit: 2211b337e cp4+cp5 [major] help + harness + shots; cp1 = 4fba4e18b, cp2+cp3 = f0094097b
 Done: cp1, cp2, cp3, cp4, cp5
 Next action: none (task done; UIREVIEW 3705c1 queued)
 Failing: none from this task (full suite: foreign untagged planning/app/checks/polish-b6-help.mjs; 2 load-timing tests pass alone)
@@ -8,7 +8,7 @@ Files in progress (uncommitted): none
 # Task
 
 Status: done
-Output: 4fba4e18b, f0094097b, final cp4+cp5 commit
+Output: 4fba4e18b, f0094097b, 2211b337e
 Model: opus
 Agents: claude-opus
 Id: FEATURE-acoustic-space-designer-ui
