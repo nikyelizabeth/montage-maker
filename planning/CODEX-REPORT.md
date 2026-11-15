@@ -1,11 +1,21 @@
-# CODEX-REPORT: R12a-G3-CLAP-native-modes-gui
+# CODEX-REPORT: FIX-R12b-input-presets-review
 
-Agent: claude-opus | Result: done | Journey status: no journey stage changed or regressed; CLAP stays dark in the app (no .clap discovery, slot protocol .vst3 only). VST3 host/group/slot native tests pass unchanged.
+Agent: Claude
+Result: done
+Commit: 0bbeb6b8b (develop)
+Full report: planning/reports/FIX-R12b-input-presets-review.md
 
-Full report: planning/reports/R12a-G3-CLAP-native-modes-gui.md
+## Journey status
+Music Studio recording journey unchanged. Labs `labs.inputPresets` (default off) hides Band setup everywhere; with it on the dialog opens and sets up tracks (harness ALL PASS at 1440x900 and 1366x768).
 
-- cp1-3 (dcfefb27d): CLAP + VST3 in shared/grouped/individual group hosts under paced real time; CLAP crashing in process inside a group blamed alone; parameter id 7, CLAP-dialect notes and MIDI-dialect events exact at sample offsets; gui ext editor through the editor protocol. Fixed: CLAP editor reopen (editorBeingDeleted), CLAP editor focus steal (JUCE TopLevelWindow auto-toFront skipped for CLAP editors).
-- cp4 (efb798157): service accepts .clap only when built with the CLAP SDK; clapSlotService 2/2 (trusted + LPAC staged).
-- cp5: planning/approvals/G4-CLAP-plugin-format-REQUEST.md (checkpoint 3 not implemented until approved).
-- Tests: typecheck clean; clap/plugin native tests green (6/6, 2/2, 11/11); build ok; npm test 5189 pass / 10 fail, all outside this task (mmenc/FFmpeg from 570c49a6c with fix queued as 3700a0, FFmpeg/video, rtEngine timeout under load that passes alone); test:native combined run stopped at the 20-min limit (102 ok / 0 not ok before it stopped); the remaining 8 files all pass when run on their own (see report).
-- Follow-up: planning/queue/3710b1b-R12a-editor-focus-vst3-and-clap-tests.md. Manager: regenerate docs/MAP.md on a clean tree.
+## Done
+M1 colour swatch + name; M2 Monitor Off/Software, no clipping; M3 pairing state (Mono / Stereo 1+2) + action (Pair with next / Split) + reason tooltip on the last row; M4 `music.bandSetup` in the command registry (new need `labs:input-presets`; bound by RecordInputs only with an open input) so it is in Ctrl K; M5 friendly heading ("this audio input") + long text behind the i popover; L1 note "Set up 3 tracks (renamed or created)." and help page updated.
+
+## Tests
+typecheck clean; related tests pass; full `npm test`: 5299 tests, 5291 pass, 0 fail, 8 skipped; build ok; docs:map regenerated.
+
+## Not done / deferred
+Arm column "R ✓" wording and spacing of the "About this setup" row (queue-hold polish, review-loop cap). Recorder strip reads `deviceInputs` only at mount (pre-existing, not part of this task). Gray/pink/studio/hardware themes, 125-200% scales and a real multi-input device were not shot.
+
+## Manager: delete
+None.
