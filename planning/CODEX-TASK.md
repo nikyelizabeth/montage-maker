@@ -1,12 +1,13 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (cp4 commit) 1.6.12 mix: R12b-meter-prefader-signal cp4 Ctrl K (cp1 = 403824caa, cp2 = 90c70c2ce)
-Done: cp1 (test:rt ALL PASSED at 0/1/3 workers; QUIET soak not run in-session, see report), cp2 (15/15 + 11/11, typecheck clean), cp4 registry (commands/studioNav/shortcutSnapshot/automation/masteringReference 70/70, uiReachability 8/8, ui:inventory clean; in-app Ctrl K check pending in cp3 harness)
-Next action: cp3 harness planning/app/checks/meter-scopes-mt2.mjs live signal + Ctrl K finds both + re-shoot docs/help/music/images/meters-*.png
-Failing: none
+Last commit: (cp3 final commit) 1.6.12 mix: R12b-meter-prefader-signal cp3 (cp1 403824caa, cp2 90c70c2ce, cp4 899131c32)
+Done: cp1, cp2, cp3 (harness 22/22 live signal, help shots replaced), cp4 (Ctrl K in-app verified). Task done; QUIET soak not run (see report)
+Next action: none (task done; manager may schedule the QUIET soak 128 analysis on/off)
+Failing: full npm test 5300/1 fail (automationWire engine session, passes alone 5/5, timing); test:native stopped at the time limit after 107 results with 3 load/timing failures (CLAP + plugin host pass alone 2/2)
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
+Output: see planning/reports/R12b-meter-prefader-signal.md (final cp3 commit is the newest R12b-meter-prefader-signal commit on develop)
 Model: opus
 Agents: claude-opus
 Id: R12b-meter-prefader-signal

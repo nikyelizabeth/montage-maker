@@ -16,9 +16,11 @@ Everything here is display only. It never changes the sound, the project or an e
 | Meter type | Peak + RMS (default), Peak, RMS, VU, K-20, K-14, K-12 | Which bars each strip shows. Peak = every sample peak (left and right). RMS = average level of the louder channel. VU = a VU-style average that reaches 99 % of a steady level in 300 ms; 0 VU = -18 dBFS RMS. K-20/14/12 = K-system scale: 0 = -20 / -14 / -12 dBFS RMS. |
 | Fall | Fast (40 dB/s), Medium (20 dB/s, default), Slow (8 dB/s) | How fast a bar falls after a peak. A new peak always shows at once. |
 | Peak hold | Off, 1.5 s (default), 3 s, Until reset | How long the thin hold line stays. **Until reset** keeps it until you click the strip's clip indicator. |
-| Pre-fader | off | **Not ready yet.** Strips always meter after the fader; the switch stays disabled until the engine reports a pre-fader level. |
+| Pre-fader | off (default), on | Off: strips show the level after the fader (what the strip sends on). On: strips show the level just before the fader (after input trim, pan and the effects), so a strip still moves when it is muted or its fader is all the way down. The switch becomes available the first time the audio engine reports pre-fader levels (play something once); it is then remembered. |
 
-The strip readout under the meter follows the type: dB for Peak and RMS, VU units for VU, K units (for example `+2.0 K-14`) for the K scales. The max-peak readout and the clip indicator always use the sample peak.
+The strip readout under the meter follows the type: dB for Peak and RMS, VU units for VU, K units (for example `+2.0 K-14`) for the K scales. With Pre-fader on, the bars and this readout show the pre-fader level. The max-peak readout and the clip indicator always use the post-fader sample peak (what leaves the strip).
+
+**Open it from anywhere:** Ctrl K › **Meter options** opens Mixer › Tools and moves to Meters. Ctrl K › **Mastering: loudness and scopes** turns the master analysis on or off.
 
 The options are a per-profile view preference: every project opens with the same choice.
 
@@ -47,6 +49,6 @@ Windows: tested. macOS and Linux: the analysis code is plain C++ and the panel i
 
 ## Limits
 
-- Pre-fader strip metering is not available yet (switch disabled).
+- The Pre-fader switch stays unavailable on a new profile until something has played once (the levels come from the audio engine, never estimated from the fader).
 - Scopes cover the master output only, not single tracks.
 - See also [Mastering panel](mastering.md), [Loudness targets](loudness-targets.md) and [Monitoring](monitoring.md).

@@ -226,8 +226,11 @@ function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Elem
   const opts = useMeterBridge()
   const b = useBridgeLevel(lv, opts)
   const hold = opts.hold === 'off' ? undefined : b.holdDb
+  // The numeric peak follows the tap; CLIP and max stay post-fader (what leaves the strip).
+  const preTap = opts.tap === 'pre' && lv.pre !== null
+  const peakReadDb = preTap ? Math.max(b.peakDbL, b.peakDbR) : lv.hold.db
   return (
-    <div className="mx-meters" data-testid="mixer-strip-meters" data-mode={opts.mode} data-tap={opts.tap === 'pre' && lv.pre ? 'pre' : 'post'} data-pre-peak-l={lv.pre ? lv.pre.peakDbL.toFixed(2) : ''} data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-shown-l={b.peakDbL.toFixed(2)} data-avg={b.avgDb.toFixed(2)} data-hold={hold === undefined ? 'off' : hold.toFixed(2)} data-gr={lv.grDb.toFixed(2)} data-clip={lv.clip}>
+    <div className="mx-meters" data-testid="mixer-strip-meters" data-mode={opts.mode} data-tap={preTap ? 'pre' : 'post'} data-pre-peak-l={lv.pre ? lv.pre.peakDbL.toFixed(2) : ''} data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-shown-l={b.peakDbL.toFixed(2)} data-avg={b.avgDb.toFixed(2)} data-hold={hold === undefined ? 'off' : hold.toFixed(2)} data-gr={lv.grDb.toFixed(2)} data-clip={lv.clip}>
       {b.showPeak ? <LevelMeter kind="peak" db={b.peakDbL} hold={hold} label={`${name} left`} vertical /> : null}
       {b.showPeak ? <LevelMeter kind="peak" db={b.peakDbR} hold={hold} label={`${name} right`} vertical /> : null}
       {b.average ? <LevelMeter kind="rms" db={b.avgDb} hold={b.showPeak ? undefined : hold} label={b.average === 'rms' ? name : `${name} ${meterReadout(opts.mode, b.avgDb)}`} vertical /> : null}
@@ -240,7 +243,7 @@ function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Elem
         {`max ${lv.maxDb > -Infinity ? dbLabel(lv.maxDb) : '-inf'} dB`}
       </output>
       <output className="mu-readout" data-testid="mixer-peak-readout" aria-live="off">
-        {b.showPeak ? (lv.hold.db > -Infinity ? `${dbLabel(lv.hold.db)} dB` : '-inf dB') : meterReadout(opts.mode, b.avgDb)}
+        {b.showPeak ? (peakReadDb > -Infinity ? `${dbLabel(peakReadDb)} dB` : '-inf dB') : meterReadout(opts.mode, b.avgDb)}
       </output>
       {/* MX-1b: clip warnings are announced once per new clip, not on every report */}
       <span className="sr-only" role="status" data-testid="mixer-clip-live">{lv.clips > 0 ? `${name} clipped, ${lv.clips} time${lv.clips === 1 ? '' : 's'}` : ''}</span>

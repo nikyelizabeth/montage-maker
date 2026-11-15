@@ -20,10 +20,21 @@ const MAX_LEVEL = 1000 // linear; far above any real level, only to bound garbag
 const lvl = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(MAX_LEVEL, Math.max(0, x)) : 0)
 const PRE_KEYS = ['prePeakL', 'prePeakR', 'preRmsL', 'preRmsR'] as const
 
-/** Pre-fader levels only when all four fields are numbers: a partial record means an older or broken report, not silence. */
+const LEVEL_KEYS = ['peakL', 'peakR', 'rmsL', 'rmsR'] as const
+const isNum = (x: unknown): boolean => typeof x === 'number' && Number.isFinite(x)
+
+/**
+ * Pre-fader levels only when all four fields are numbers: a partial record means an older or broken report, not silence.
+ * Reads the service's flat fields (prePeakL...) or an already sanitized `pre` object (main sanitizes, then the renderer and the
+ * mixer pop-out relay sanitize the same data again).
+ */
 function preLevels(o: Record<string, unknown>): ChannelLevels | undefined {
-  if (!PRE_KEYS.every((k) => typeof o[k] === 'number' && Number.isFinite(o[k]))) return undefined
-  return { peakL: lvl(o['prePeakL']), peakR: lvl(o['prePeakR']), rmsL: lvl(o['preRmsL']), rmsR: lvl(o['preRmsR']) }
+  if (PRE_KEYS.every((k) => isNum(o[k]))) return { peakL: lvl(o['prePeakL']), peakR: lvl(o['prePeakR']), rmsL: lvl(o['preRmsL']), rmsR: lvl(o['preRmsR']) }
+  const p = o['pre']
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return undefined
+  const q = p as Record<string, unknown>
+  if (!LEVEL_KEYS.every((k) => isNum(q[k]))) return undefined
+  return { peakL: lvl(q['peakL']), peakR: lvl(q['peakR']), rmsL: lvl(q['rmsL']), rmsR: lvl(q['rmsR']) }
 }
 
 /** Whether a report shows the service meters pre-fader (any track carries the pre fields). */

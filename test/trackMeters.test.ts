@@ -12,6 +12,9 @@ test('pre-fader fields: kept only when all four are numbers; strip level carries
   assert.equal(out[1]!.pre, undefined, 'a partial pre record is not a pre-fader report')
   assert.deepEqual(out[2]!.pre, { peakL: 1000, peakR: 0, rmsL: 0, rmsR: 0 }, 'bounded like post levels')
   assert.equal(reportsPreFader(out), true)
+  // Main sanitizes, then the renderer (and the pop-out relay) sanitize the same data again: the result must not change.
+  assert.deepEqual(sanitizeTrackMeters(JSON.parse(JSON.stringify(out))), out, 'sanitizing twice keeps the pre levels')
+  assert.equal(sanitizeTrackMeters([{ id: 'x', peakL: 0, peakR: 0, rmsL: 0, rmsR: 0, pre: { peakL: 1, peakR: 'x', rmsL: 0, rmsR: 0 } }])[0]!.pre, undefined, 'a malformed nested pre is dropped')
   assert.equal(reportsPreFader(sanitizeTrackMeters([{ id: 'a', peakL: 1, peakR: 1, rmsL: 1, rmsR: 1 }])), false, 'older service: no capability')
   // Muted strip: post silent, pre live.
   const lv = nextStripLevel(SILENT_LEVEL, out[0]!, 1000)

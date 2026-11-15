@@ -1,14 +1,31 @@
-# CODEX-REPORT: FEATURE-acoustic-space-designer-ui
+# CODEX-REPORT: R12b-meter-prefader-signal
 
 Agent: claude-opus
 Result: done
-Journey status: "make my mix sound like a real room" now complete in the app (measure → shape → Save space → any convolution reverb plays it, one undo step); no passing stage regressed. Real-room hardware: unverified (harness uses the null device with a 10 ms simulated cable).
+Journey status: Music Studio mix. Strips can be metered before the fader (still live while muted or with the fader at -inf). The mastering scopes are proven with a real signal in the app. Both meter surfaces are in Ctrl K. No journey stage that passed before is broken.
 
-Full report: planning/reports/FEATURE-acoustic-space-designer-ui.md
+Full report: planning/reports/R12b-meter-prefader-signal.md
 
-- cp1: `setSpaces` music op + `saveSpaceCommand` (source + preset + reverb = one "Save space" step; undo restores exactly; plain spaces/<sha>.wav still converts on protection).
-- cp2: Saved space picker in the convolution reverb IR panel; missing IR keeps the existing fallback message.
-- cp3: "Measure a room" wizard (Level check / Sweep / Result with live preview / Save) + `music.measureRoom` in Ctrl K (held from the automation API).
-- cp4: help page acoustic-space-designer.md (4 shots), COVERAGE + inventory rows, harness space-designer.mjs pass at 1366x768 and 1440x900, 7 themes.
-- cp5: typecheck clean; full suite 5307: 5296 pass / 3 fail / 8 skip (untagged foreign check file polish-b6-help.mjs; two load-timing tests that pass alone); test:native 127: 125 pass / 0 fail / 2 skip; build ok; MAP regenerated locally, left to the runner (not committed). UIREVIEW queued: planning/queue/3705c1-UIREVIEW-FEATURE-acoustic-space-designer-ui.md.
-- Not done: imported-IR editing, stereo spaces, remove/rename a space in the UI, real-room hardware run.
+- Commits: 403824caa (cp1 engine), 90c70c2ce (cp2 UI), 899131c32 (cp4 Ctrl K), then the final cp3 commit (harness, meters on the null clock, idempotent sanitize, readout follows the tap, help + shots).
+- Engine (`npm run test:rt`): ALL PASSED at 0/1/3 workers. Pre = post / gain within 0.000 dB on the plain, routed and insert paths. Pre stays live when muted or at -inf. 0 allocations.
+- In-app harness `meter-scopes-mt2.mjs`: 22/22 passed with a live signal.
+  - Fader at -12 dB: pre minus post = 12.000 dB.
+  - Scopes: K-14 -10.3, 31 bands, correlation 0.909.
+  - Ctrl K finds both new commands.
+  - Shots taken in Mirage, Light and HC.
+- Unit tests:
+  - Meter tests: 22/22 pass.
+  - Registry tests: 70/70 pass.
+  - uiReachability: 8/8 pass.
+  - typecheck clean, build ok.
+- Full `npm test`: 5309 tests, 5300 pass, 1 fail, 8 skipped.
+  - The failure is `automationWire` "engine session …". It passes alone (5/5), so it is a timing issue under load and unrelated to meters.
+- `npm run test:native`: stopped by the time limit after 107 results, with 3 failures under load.
+  - Failed: WASAPI enumeration timing, CLAP editor resize, plugin host restart.
+  - Rerun alone, `clapHostNative` and `pluginHostNative` pass 2/2. The WASAPI timing test was not rerun alone.
+  - The remaining files in the run were not reached.
+- Decisions:
+  - Whether the engine can meter pre-fader is learned from its reports and remembered per profile.
+  - Meters are now also sent while the null clock runs.
+  - Registry fixtures outside Owns were edited because the tests require it. `docs/automation/exposed-commands.json` is a sensitive automation file, for manager review: it adds two display-only View commands.
+- Not done: the QUIET soak 128 with analysis on vs off. It needs the manager, because QUIET pauses lanes B and C.

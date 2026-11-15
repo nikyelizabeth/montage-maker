@@ -3540,6 +3540,46 @@ public:
         }
         for (auto& ev : plugins.takeStateEvents()) sendJson (h, eventMsg ("pluginState", stateEventJson (ev))); // DAW-E4a
         for (auto& ev : plugins.takeEditorEvents()) sendJson (h, eventMsg ("pluginEditor", editorEventJson (ev))); // DAW-E5a
+        // Control thread, about 10 Hz: output/input peak, per-track post- and pre-fader levels (linear) and, while the tap is on,
+        // loudness. Sent for a real device and for the null clock (test device, or the silent fallback after an unplug), which
+        // renders the same graph.
+        const auto sendMeters = [&]
+        {
+            lastMeter = now;
+            auto m = makeObject();
+            put (m, "outputPeak", (double) outPeak.exchange (0.0f));
+            put (m, "inputPeak", (double) inPeak.exchange (0.0f));
+            if (ctl != nullptr) // MX-1 cp1: post-fader peak and RMS per track since the previous report (whole blocks, RT-safe)
+            {
+                juce::Array<juce::var> list;
+                for (auto& [tid, r] : ctl->takeMeters())
+                {
+                    if (r.frames == 0) continue; // nothing played: the UI shows silence
+                    auto t = makeObject();
+                    put (t, "id", juce::String (tid));
+                    put (t, "peakL", (double) r.peakL);
+                    put (t, "peakR", (double) r.peakR);
+                    put (t, "rmsL", r.rmsL);
+                    put (t, "rmsR", r.rmsR);
+                    // Pre-fader level (linear, same units as peakL/rmsL); its presence tells the UI the service can meter pre-fader.
+                    put (t, "prePeakL", (double) r.prePeakL);
+                    put (t, "prePeakR", (double) r.prePeakR);
+                    put (t, "preRmsL", r.preRmsL);
+                    put (t, "preRmsR", r.preRmsR);
+                    if (auto gr = ctl->takeInsertGr (tid); ! gr.empty()) // MX5a: per insert position, dB <= 0; absent = none
+                    {
+                        juce::Array<juce::var> g;
+                        for (float v : gr) g.add ((double) v);
+                        t.getDynamicObject()->setProperty ("gr", g);
+                    }
+                    list.add (t);
+                }
+                m.getDynamicObject()->setProperty ("tracks", list);
+            }
+            if (loudOn) put (m, "loudness", loudnessJson()); // DAW-GAP-MT1 (protocol 11), only while the tap is on
+            sendJson (h, eventMsg ("meters", m));
+        };
+        if (device == nullptr && nullOpen && now - lastMeter > 100) sendMeters();
         bool changed = checkAsioReset(); // ASIO only; WASAPI never enters it
         if (device != nullptr)
         {
@@ -3556,42 +3596,7 @@ public:
                 { markDisconnected ("device removed"); changed = true; }
             }
             if (changed) sendJson (h, eventMsg ("deviceState", state()));
-            if (device != nullptr && now - lastMeter > 100)
-            {
-                lastMeter = now;
-                auto m = makeObject();
-                put (m, "outputPeak", (double) outPeak.exchange (0.0f));
-                put (m, "inputPeak", (double) inPeak.exchange (0.0f));
-                if (ctl != nullptr) // MX-1 cp1: post-fader peak and RMS per track since the previous report (whole blocks, RT-safe)
-                {
-                    juce::Array<juce::var> list;
-                    for (auto& [tid, r] : ctl->takeMeters())
-                    {
-                        if (r.frames == 0) continue; // nothing played: the UI shows silence
-                        auto t = makeObject();
-                        put (t, "id", juce::String (tid));
-                        put (t, "peakL", (double) r.peakL);
-                        put (t, "peakR", (double) r.peakR);
-                        put (t, "rmsL", r.rmsL);
-                        put (t, "rmsR", r.rmsR);
-                        // Pre-fader level (linear, same units as peakL/rmsL); its presence tells the UI the service can meter pre-fader.
-                        put (t, "prePeakL", (double) r.prePeakL);
-                        put (t, "prePeakR", (double) r.prePeakR);
-                        put (t, "preRmsL", r.preRmsL);
-                        put (t, "preRmsR", r.preRmsR);
-                        if (auto gr = ctl->takeInsertGr (tid); ! gr.empty()) // MX5a: per insert position, dB <= 0; absent = none
-                        {
-                            juce::Array<juce::var> g;
-                            for (float v : gr) g.add ((double) v);
-                            t.getDynamicObject()->setProperty ("gr", g);
-                        }
-                        list.add (t);
-                    }
-                    m.getDynamicObject()->setProperty ("tracks", list);
-                }
-                if (loudOn) put (m, "loudness", loudnessJson()); // DAW-GAP-MT1 (protocol 11), only while the tap is on
-                sendJson (h, eventMsg ("meters", m));
-            }
+            if (now - lastMeter > 100) sendMeters();
             if (device != nullptr && now - lastStats > 250)
             {
                 lastStats = now;
