@@ -68,6 +68,12 @@ Regenerate by scanning the declared source lines using the same conservative rul
 |---|---|---|---|
 | REACH-16 / PLAN-reachable #16 | Music transport in menus (Play / stop + Record MIDI) | present: [music/basics.md](music/basics.md), [music/recording.md](music/recording.md) | present / tested (Edit › Playback + Ctrl K + transport; harness `reach-16-music-transport-menu.mjs`) |
 
+## Reachable-features sweep — Mixer plugin manager two-pane (REACH-19)
+
+| Source | Feature/candidate | Page presence | Coverage state |
+|---|---|---|---|
+| REACH-19 / PLAN-reachable #19 | Mixer plugin manager two-pane remainder | present: [music/plugins.md](music/plugins.md) | present / tested (Tools › Plugins… + Ctrl K; list + scan/folders/details panes; Scan new only LIVE; Re-scan all / Favourites / Latency / CLAP still dark; harness `reach-19-plugin-manager-two-pane.mjs`) |
+
 ## 1.6.15 Music-video tools + polish (R14) — manual coverage
 
 Release map: beat/tempo analysis, cut to beat, anchors, music-driven visuals, lyrics, transpose, loop browser/downloads, stem exchange, accessibility, budgets, help/demo/tutorials/what's new. Structure pages are present; feature UI is not shipped — coverage stays **partial** (stub) or **missing** until each feature task lands with screenshots.

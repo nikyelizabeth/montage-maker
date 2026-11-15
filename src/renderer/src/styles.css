@@ -11200,14 +11200,25 @@ body:has([data-testid="player-float"]) .lib-storage {
 .mu-audio-planned { margin: 0; padding-left: 18px; color: var(--muted); }
 .mu-audio-table { border-collapse: collapse; width: 100%; }
 .mu-audio-table th, .mu-audio-table td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--border); }
-/* Plugins dialog (FIX-DAW-E2): one width whatever the list holds; only the plugin list scrolls, so Search/Scan,
-   filters, Plugin folders, Add folder and the Close footer stay in view with hundreds of plugins. */
+/* Plugins dialog (FIX-DAW-E2 + REACH-19 two-pane): list left, scan/folders/details right; only the list scrolls. */
 .ui-dialog:has(> .ui-dialog-body > .mu-plugins) { width: calc(100vw - var(--space-6) * 2); }
 .ui-dialog-body:has(> .mu-plugins) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-.mu-plugins { flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; margin: 0; }
-.mu-plugins > * { flex-shrink: 0; }
-.mu-plugins > .mu-plugins-scroll { flex: 0 1 auto; min-height: calc(var(--space-8) * 4); overflow-y: auto; border-bottom: var(--border-thin) solid var(--border); }
+.mu-plugins { flex: 1 1 auto; min-height: 0; width: 100%; max-width: none; margin: 0; display: flex; flex-direction: column; }
+.mu-plugins-layout { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(calc(var(--space-8) * 7), 28%); gap: var(--space-4); align-items: stretch; }
+.mu-plugins-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.mu-plugins-main > * { flex-shrink: 0; }
+.mu-plugins-main > .mu-plugins-scroll { flex: 0 1 auto; min-height: calc(var(--space-8) * 4); overflow-y: auto; border: var(--border-thin) solid var(--border); border-radius: var(--radius-md); }
+.mu-plugins-side { min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border: var(--border-thin) solid var(--border); border-radius: var(--radius-md); background: var(--panel); }
+.mu-plugins-scan-card,
+.mu-plugins-folders-card { display: flex; flex-direction: column; gap: var(--space-2); }
+.mu-plugins-scan-card h3,
+.mu-plugins-folders-card h3,
+.mu-plugins-selected h3 { margin: 0; font: inherit; font-weight: 600; }
+.mu-plugins-scan-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.mu-plugins-selected-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.mu-plugins-safety { margin: 0; }
 .mu-plugins-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-overlay); }
+.mu-plugins-scroll tr.is-selected td { background: var(--state-selected); }
 /* POLISH-plugins-dialog: Name keeps a usable min width; Status reason wraps before the name wraps. */
 .mu-plugins-scroll th:nth-child(1),
 .mu-plugins-scroll td:nth-child(1) { min-width: calc(var(--space-8) * 3); }
@@ -11223,7 +11234,7 @@ body:has([data-testid="player-float"]) .lib-storage {
 /* POLISH-DAW-G2 U3: Show in mixer reads as an action (link affordance), not hint text. */
 .mu-outputs-show { text-decoration: underline; text-underline-offset: 2px; }
 .mu-plugins-detail { display: block; font-size: var(--font-xs); }
-.mu-plugins-selected { padding: var(--space-3) 0; border-bottom: var(--border-thin) solid var(--border); }
+.mu-plugins-selected { padding: var(--space-2) 0 0; border-top: var(--border-thin) solid var(--border); }
 .mu-plugins-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); margin: 0; }
 .mu-plugins-facts dt { color: var(--text-muted); }
 .mu-plugins-facts dd { margin: 0; }
