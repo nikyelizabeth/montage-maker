@@ -1,43 +1,41 @@
-﻿## STATE (updated 2026-11-14 by Claude, sixth session: sequential-only write written per manager 21:12; needs owner rebuild to compile/test)
-Last commit: see git log (3600s3h2 sequential mmenc write, Claude)
-Done: cp1 code (mmencproto.c write side, UNBUILT), cp2 TS helper src/main/mmencOutput.ts + test/mmencOutput.test.ts (3 pass, 3 skipped without rebuilt ffmpeg), SECURITY.md note
-Next action: owner runs `npm run build:ffmpeg` (~15 min); then `node --import ./test/ts-hooks.mjs --test test/mmencOutput.test.ts` must pass all 6 and ffmpeg:audit public-safe must pass; follow-up queue/3600s3h3 covers it.
-Failing: none known (C not compiled yet; compile errors possible)
+﻿## STATE (updated 2026-11-15T00:30 by claude-opus)
+Last commit: efb798157 cp4 service .clap path (final commit: cp5 G4 request + report)
+Done: cp1, cp2, cp3, cp4, cp5 (all)
+Next action: none in this task; follow-up queue/3710b1b (VST3 editor focus, CLAP tests in test:native); cp3 of the original task waits for G4 approval (planning/approvals/G4-CLAP-plugin-format-REQUEST.md).
+Failing: npm test 10 failures unrelated to this task (mmencOutput whitelist + sealed output from 570c49a6c, FFmpeg/video tests, rtEngine timeout under load passes alone); see report
 Files in progress (uncommitted): none
-Design finding for cp1 (do not repeat the manager-decision as written): "seek backward rewrites the affected chunk (read-modify-seal)" would reuse an AES-GCM key+nonce (nonce = prefix|index|last) with different plaintext, which breaks GCM confidentiality/authenticity. MMENC2 must not change, so: during writing keep chunks in a scratch sealed with a process-only random key and a unique per-write counter nonce (slot = nonce|ct|tag, rewritable, also serves read-back for faststart/AVIO_FLAG_READ_WRITE); at close re-seal each chunk exactly once into the final MMENC2 file (last flag only on the final, possibly empty, chunk; header from a random file id + nonce prefix + domain id option) and delete the scratch. Needs a new write option for the domain id and fsync/rename-on-success, fail closed.
 
+# Task
 Status: done
-Overlap-ok: yes (manager 2026-11-14)
+Output: dcfefb27d, efb798157, final report commit
+Overlap-ok: yes (1.6.12 audio/native work)
 Model: opus
-Id: 3600s3h2
+Agents: claude-opus
+Id: R12a-G3-CLAP-native-modes-gui
 Release: 1.6.12
 Lane: A
-Size: large
-Depends: none (mmenc: read protocol cp1-cp3b is on develop, 85be7b1cf)
-Owns: scripts/ffmpeg/patches/mmencproto.c, scripts/ffmpeg/msys2-build.sh, src/main/ffmpegMmenc*.ts (or wherever cp3 put the mmenc: helpers), src/main/sealedOutput.ts, tests, docs/SECURITY.md, docs/CODEC-LICENSING.md
-Must-not-touch: MMENC2 format, key handling rules
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md 3.3
+Size: medium
+Depends: R12a-G3-CLAP-native (commits 609cfd0d7 cp1, 88afbca76 cp2 part); CLAP SDK in artifacts/clap-sdk (present, 1.2.10)
+Owns: native/audio-service/**/clap*, native/audio-service/**/Clap*, native/audio-service/src/PluginHost.cpp (CLAP branch only), native/audio-service/src/Main.cpp (plugin path validator + sandboxed stage name: accept .clap only when the service build has MM_CLAP), native/audio-service/CMakeLists.txt (CLAP fixture/test targets only), test/**/clap*, planning/approvals/G4-CLAP-plugin-format-REQUEST.md, planning/reports/R12a-G3-CLAP-native-modes-gui.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c; planning/queue-hold; src/shared/plugins/pluginState.ts format field and slotActions CLAP filter (G4 not approved yet); GPL SDKs; the VST3 path behaviour
+Patent: none known
+Tests: npm run typecheck; test/native/clapHostNative.test.ts + test/native/clapScanNative.test.ts + test/native/pluginHostNative.test.ts + test/native/pluginGroupNative.test.ts; npm run test:native; full npm test + npm run build before the last commit
 
-Goal: the `mmenc:` FFmpeg protocol is read-only today (`mmenc_open` returns EROFS on AVIO_FLAG_WRITE, scripts/ffmpeg/patches/mmencproto.c:307). SEC-scratch-intermediates-rest (alpha WebM previews, AVI/GIF/WAV/classic MP4 outputs) needs a seekable sealed OUTPUT so FFmpeg can write a seek-required file without a plaintext temp file.
+## Goal
+Finish checkpoint 2 of R12a-G3-CLAP-native (original text: planning/roadmap/tasks/R12a-G3-CLAP-native-original.md) and prepare checkpoint 3.
 
-Manager decisions (made by the agent that found the gap, 2026-11-14):
-- Reuse MMENC2 chunk format and the inherited-fd key rules unchanged; the writer buffers one chunk, seals, writes to the inner file; seek backward rewrites the affected chunk (read-modify-seal) and the final size/footer is written on close.
-- Fail closed: any error removes nothing silently and reports; never fall back to a plain file.
-- Same LGPL-2.1+ patch file, same source-archive shipping; update CODEC-LICENSING if wording changes.
+## Checkpoints
+1. Isolation modes + real time. Extend native/audio-service/test/clap_host_test.cpp: the CLAP fixture in Shared / Grouped / Individual group hosts (copy the GroupCtl usage of test/plugin_group_test.cpp) next to the VST3 stub gain, and a paced real-time run (Pacer pattern of plugin_host_test.cpp). Done when: mm-clap-host-test prints ALL PASSED with each mode exercised and a CLAP crash in a group blames only the CLAP unit (add a MirageStubClapPCRASH variant that crashes in process after 0.5 s).
+2. Events. Fixture gets one automatable param (id 7 "gain", 0..1) and a note-port instrument class; test: parameter changes at block offsets reach the plugin sample-accurately (block split path), note on/off arrive at their offsets (CLAP dialect), a MIDI-dialect plugin gets CLAP_EVENT_MIDI. Done when: the native test checks exact sample positions.
+3. Editor. Fixture gains a gui ext (Win32 child window, fixed size 320x200, can_resize false); test the editor protocol through the host as test/plugin_host_test.cpp testEditor does (shown, moved, hidden, closed, rect reported). Done when: test passes in desktop mode (MM_TEST_WINDOW_MODE=desktop; never foreground).
+4. Service path. Main.cpp plugin path validator (line ~1018 `endsWithIgnoreCase(".vst3")`) and the sandboxed stage-name check (~545) accept `.clap` only when built with MM_CLAP (add mm_clap_configure(mm_audio_service)); test through the service (pluginSlotService pattern) that a CLAP slot loads. App side stays dark (no .clap discovery in pluginScanIpc, slots still filter CLAP).
+5. G4 request for checkpoint 3: write planning/approvals/G4-CLAP-plugin-format-REQUEST.md (add 'CLAP' to PluginRef.format, lift the installedFromRows CLAP filter, missing-CLAP reopen non-destructive, migration none: additive enum value, old builds see an unknown format -> keep blob byte-for-byte). Do NOT implement checkpoint 3 until approved.
 
-Checkpoints
-1. Write support in mmencproto.c (sequential + backward seek for moov/Cues/header patch-ups), build via msys2-build.sh. Done when: test writes MP4 (faststart), WebM (alpha), AVI and GIF through `mmenc:` output, opens them back through the read protocol, and a byte scan of the output file finds no plaintext marker; ffmpeg:audit public-safe still PASS.
-2. TS helper `runFfmpegSealedSeekable` (key on inherited fd, kill on lock) beside the cp3 input helper. Done when: unit test with a real ffmpeg, typecheck clean.
-3. SECURITY.md/HANDOFF updated; then SEC-scratch-intermediates-rest becomes runnable.
-
-
-## Manager decision 2026-11-14 18:30 (security gate)
-The design finding is correct: rewriting a sealed chunk would reuse an AES-GCM key+nonce. FORBIDDEN. Decision: mmenc: write support is SEQUENTIAL ONLY (append chunks, never rewrite). Callers must use muxer settings that never seek back: MP4/MOV -movflags frag_keyframe+empty_moov+default_base_moof (no faststart; fragmented is fine for scratch), WebM/Matroska -live 1 / no cue rewrite (or -cues_to_front 0 with reserve_index_space 0), and for AVI/GIF intermediates use a sequential format instead (e.g. NUT or Matroska) when the output is scratch. A write attempt that seeks backward must fail closed (EIO), never fall back to plaintext. MMENC2 format unchanged.
-Build: this needs an FFmpeg rebuild, so it runs right AFTER 3706b MAINT-ffmpeg-9.0.2-rebuild and uses the same build path (npm run build:ffmpeg / scripts/ffmpeg/build.mjs). If the rebuild cannot run inside an agent session (tool timeout), report exactly which command must run and how long, and the manager will schedule it.
-
-## Manager 2026-11-14 20:13
-BLOCKED on a manual FFmpeg rebuild (npm run build:ffmpeg exceeds the agent Bash cap). Stop now; do not retry. The manager re-queues this after the rebuild.
-
-
-## Manager 2026-11-14 21:12
-FFmpeg 9.0.2 now built by the owner. Implement the sequential-only mmenc: write support in scripts/ffmpeg/patches/mmencproto.c + the TS helper + tests that do not need the new binary; then STOP and report exactly that an owner rebuild (npm run build:ffmpeg, ~15 min) is needed to test it. Do not loop on the build.
+## Manager decisions (already made)
+- CLAP uid = CLAP- + 32 upper-case hex of SHA-256(UTF-8 id) (src/ClapUid.h), shared by scanner and host.
+- CMake MM_CLAP_HOSTING=AUTO: CLAP is built when a verified SDK is in artifacts/clap-sdk (DOWNLOADED.txt + version 1.x >= 1.2.0); ON fails closed; clean checkouts without the SDK build VST3 only. `mm-plugin-scanner --formats` says which.
+- The app keeps CLAP dark: listPluginFiles discovers .clap only with { clap: true }; pluginScanIpc passes VST3 folders only. Turn it on only after the scanner reports CLAP and checkpoint 3 is approved.
+- CLAP state is the plugin's own bytes (no JUCE wrapper); the plugin's state->load decides refusal.
+- CLAP input and output buffers are kept separate (input copied to a scratch buffer), no in-place assumption.
+- request_restart (port/latency change outside activate) is ignored for now; latency is read after activate and when the plugin calls latency.changed.
+- Real installed CLAP plugins only with MM_REAL_PLUGIN_TESTS=1 (owner-attended).
