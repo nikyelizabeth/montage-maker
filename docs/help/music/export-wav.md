@@ -38,10 +38,13 @@ The **Metadata** group in Advanced holds the tags. Each format stores what it ca
 - **Year** is four digits (2026). **Track number** is 1 to 999. **ISRC** is the 12-character recording code from your distributor or label; you may type it with hyphens (GB-ABC-26-00001), and it is saved without them.
 - AIFF text keeps plain letters only; other characters such as ü become `?`. Choose WAV or FLAC if the names need accents.
 - WAV tags use the standard RIFF INFO list, which has no ISRC field. Use FLAC or MP3 when the file must carry its ISRC.
+- If a Year, Track number or ISRC is not valid, the message appears in red under that field as soon as you leave it. If you press the render button anyway, the dialog moves to the first wrong field and puts the cursor in it; nothing is rendered until it is fixed or emptied.
 - In stems, every stem gets the same tags.
 - In a protected project the tags are inside the encrypted `.mmenc` file like the audio.
 
-![Mix as audio file, Advanced, Metadata group: Title, Artist, Album, Year, Track number, Genre, ISRC and Comment filled in; the footer reads "FLAC 16-bit · whole song"](images/export-metadata.png)
+![Mix as audio file, Advanced, Metadata group: Title on its own row, Artist and Album side by side, Year, Track number and ISRC side by side, then Genre and Comment; the footer reads "FLAC 16-bit · whole song"](images/export-metadata.png)
+
+![The same group after pressing render with Year "26": the Year field has a red border and the message "The year must be four digits." under it](images/export-metadata-invalid-year.png)
 
 ## Stems
 
