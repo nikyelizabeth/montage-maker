@@ -64,12 +64,15 @@ function KeySourceControl({ picker }: { picker: KeySourcePicker }): React.JSX.El
     { value: NO_KEY, label: 'None' },
     ...picker.options.map((o) => ({ value: o.id, label: o.name })),
     // A stored key that does not play stays visible (and kept) until another pick replaces it.
-    ...(stored !== null && !listed ? [{ value: stored, label: `${picker.valueName ?? 'Missing track'} (not playing)` }] : [])
+    ...(stored !== null && !listed ? [{ value: stored, label: `${picker.valueName ?? 'Missing track'} — not playing` }] : [])
   ]
   const title = picker.problem ? `Not playing: ${picker.problem}` : 'Track whose sound drives the detector (what you hear from it)'
+  // The shared field's error state marks a stored key the engine ignores: red border, aria-invalid, and the reason as the
+  // field note (its accessible description). The cell is two columns wide (three with a problem) so a track name plus "not playing" fits closed.
+  const reason = picker.problem ? picker.problem.charAt(0).toUpperCase() + picker.problem.slice(1) : undefined
   return (
-    <div className="fx-param" data-testid="fx-key-source" data-key="keyFrom" data-plays={stored !== null && !picker.problem ? '' : undefined} data-problem={picker.problem ?? undefined}>
-      <Select label="Key source" value={stored ?? NO_KEY} title={title} options={options} onChange={(v) => {
+    <div className="fx-param" data-wide="" data-testid="fx-key-source" data-key="keyFrom" data-plays={stored !== null && !picker.problem ? '' : undefined} data-problem={picker.problem ?? undefined}>
+      <Select label="Key source" value={stored ?? NO_KEY} title={title} error={reason} options={options} onChange={(v) => {
         const next = v === NO_KEY ? null : v
         if (next !== stored) picker.onPick(next)
       }} />

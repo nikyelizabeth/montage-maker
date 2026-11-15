@@ -1,12 +1,12 @@
-# CODEX-REPORT: UIREVIEW-R12b-strip-sidechain-finish
+# CODEX-REPORT: FIX-R12b-strip-sidechain-review
 
 Agent: claude-opus
 Result: done
 
-Journey status: unchanged (review only, no product code).
+Journey status: Music Studio "duck music under a voice" unchanged and passing; the not-playing Key source state is now readable.
 
-Verdict: FAIL with one medium — a stored sidechain key that does not play shows "Missing t" in the closed Key source select (the "(not playing)" text is clipped at 1366x768 and 1440x900 in all 7 themes; no warning style). Everything else checked passed: picker directly after Key input, one-step undo, Tab order Self → Key source → Key high-pass with a 2 px accent focus ring, the reason shown as a tooltip on keyboard focus plus aria-description, bypassed K mark grey, axe found no violations.
+What: the Key source cell is two grid columns (three while a stored key does not play); the closed select reads "<track> — not playing"; the shared Select's error state marks it (red border, aria-invalid, reason note as accessible description; tooltip kept); 8 px from the select to the "Key high-pass" label.
 
-Evidence: new review check planning/app/checks/uireview-strip-sidechain-key.mjs — 1366x768 passAll (11/11); 1440x900 10/10 functional checks pass (its axe step failed on my root selector, fixed and re-run at 1366). 41 shots per size: planning/app/shots/strip-sidechain-review-*.png.
+Evidence: stripKeySource 3/3; typecheck clean; build ok; full npm test 5322 tests, 5314 pass / 0 fail / 8 skip; review harness uireview-strip-sidechain-key passAll at 1366x768 and 1440x900 (new checks: label fits 171/231 px, aria-invalid + is-error, gap 8 px); gate-missing shots read in mirage, light, hc at both sizes.
 
-Follow-up: planning/queue/3712aab1a-FIX-R12b-strip-sidechain-review.md (opus; medium + 4 px spacing). No second UIREVIEW (review-loop cap). Low items left for the polish backlog. Full report: planning/reports/UIREVIEW-R12b-strip-sidechain-finish.md.
+Follow-ups: none (review-loop cap: no second UIREVIEW). Full report: planning/reports/FIX-R12b-strip-sidechain-review.md.

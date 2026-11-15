@@ -61,7 +61,9 @@ const state = (type) => app.ev(`const li = document.querySelector('[data-testid=
   const lab = s ? (s.labels?.[0]?.textContent ?? s.getAttribute('aria-label') ?? null) : null;
   const rb = (e) => { if (!e) return null; const b = e.getBoundingClientRect(); return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) } };
   const next = box?.nextElementSibling; const nextLabel = next ? [...next.querySelectorAll('*')].find((e) => e.children.length === 0 && /Key high-pass/.test(e.textContent)) : null;
-  return { value: s?.value ?? null, shown: s ? s.options[s.selectedIndex]?.textContent : null, options: s ? [...s.options].map((o) => o.textContent) : null, title: s?.title ?? null, label: lab, plays: box?.hasAttribute('data-plays') ?? null, problem: box?.dataset.problem ?? null, keyInput: ki,
+  let fit = null; if (s) { const cs = getComputedStyle(s); const m = document.createElement('span'); m.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;font:' + cs.font + ';letter-spacing:' + cs.letterSpacing; m.textContent = s.options[s.selectedIndex]?.textContent ?? ''; document.body.appendChild(m);
+    const textW = Math.ceil(m.getBoundingClientRect().width); m.remove(); const availW = Math.floor(s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (cs.appearance === 'none' ? 0 : 20)); fit = { textW, availW, fits: textW <= availW, appearance: cs.appearance, invalid: s.getAttribute('aria-invalid'), errorClass: s.classList.contains('is-error'), border: cs.borderTopColor } }
+  return { fit, value: s?.value ?? null, shown: s ? s.options[s.selectedIndex]?.textContent : null, options: s ? [...s.options].map((o) => o.textContent) : null, title: s?.title ?? null, label: lab, plays: box?.hasAttribute('data-plays') ?? null, problem: box?.dataset.problem ?? null, keyInput: ki,
     afterKeyInput: box?.previousElementSibling?.dataset.key === 'keySource', mark: !!thumb?.querySelector('[data-testid="strip-thumb-key"]'), markColor: thumb?.querySelector('[data-testid="strip-thumb-key"]') ? getComputedStyle(thumb.querySelector('[data-testid="strip-thumb-key"]')).color : null, thumbLabel: thumb?.getAttribute('title') ?? thumb?.getAttribute('aria-label') ?? null,
     selBox: rb(s), nextLabelBox: rb(nextLabel), gapToNext: s && nextLabel ? Math.round(nextLabel.getBoundingClientRect().left - s.getBoundingClientRect().right) : null }`)
 const shootThemes = async (tag, scrollType) => {
@@ -106,6 +108,8 @@ try {
   // 1. Compressor, None.
   out.compNone = await poll(`return document.querySelector('[data-testid="insert-item"][data-insert-type="compressor"] [data-testid="fx-key-source"]') ? true : null`, 8000) && await state('compressor')
   check('compressor None: picker right after Key input, None + Voice, Self, no mark', out.compNone?.afterKeyInput && out.compNone.value === '' && out.compNone.keyInput === 'Self' && !out.compNone.mark, out.compNone)
+  const gapOk = (st) => !!st?.nextLabelBox && !!st.selBox && (st.nextLabelBox.y > st.selBox.y + st.selBox.h || st.gapToNext >= 8)
+  check('compressor: >= 8 px from the select to "Key high-pass" (or it sits on the next row)', gapOk(out.compNone), { gap: out.compNone?.gapToNext, sel: out.compNone?.selBox, next: out.compNone?.nextLabelBox })
   await shootThemes('comp-none', 'compressor')
 
   // 2. Keyboard path: tab order around the picker and its focus ring.
@@ -156,6 +160,7 @@ try {
   await openInsert('gate')
   out.gateMissing = await poll(`return document.querySelector('[data-testid="insert-item"][data-insert-type="gate"] [data-testid="fx-key-source"]') ? true : null`, 8000) && await state('gate')
   check('gate: stored key that does not play is listed "(not playing)" with a reason, no mark', out.gateMissing?.value === 'sc-gone' && /not playing/.test(out.gateMissing.shown ?? '') && /^Not playing: /.test(out.gateMissing.title ?? '') && !out.gateMissing.mark, out.gateMissing)
+  check('gate: closed select shows its whole label, warning (error) state, >= 8 px to "Key high-pass"', out.gateMissing?.fit?.fits && out.gateMissing.fit.invalid === 'true' && out.gateMissing.fit.errorClass && gapOk(out.gateMissing),{ fit: out.gateMissing?.fit, gap: out.gateMissing?.gapToNext })
   await shootThemes('gate-missing', 'gate')
 
   // 7. Gate: Voice, then None.

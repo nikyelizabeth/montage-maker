@@ -89,6 +89,10 @@
 .fx-param[data-wide]:has(.ui-tab:nth-child(3)) { grid-column: span 3; }
 .fx-editor[data-insert-type="parametricEq"] .fx-param[data-wide] { grid-column: span 2; }
 .fx-param .ui-segmented-field { display: flex; flex-direction: column; gap: var(--space-1); }
+/* Key source: a full 8 px from the next parameter's label so the select's focus ring never touches it */
+.fx-param[data-key="keyFrom"] { padding-inline-end: var(--space-2); }
+/* a stored key that does not play reads "<track> — not playing" closed: three columns so it is not clipped */
+.fx-param[data-key="keyFrom"][data-problem] { grid-column: span 3; }
 .fx-dyn { display: flex; align-items: flex-end; gap: var(--space-3); }
 .fx-dyn-curve { width: 160px; height: 160px; flex: none; background: var(--panel-2); border-radius: var(--radius-sm); }
 .fx-dyn-unity { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
