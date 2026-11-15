@@ -405,7 +405,7 @@ function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planS
           if (!key) throw new Error('Unlock this audio protection domain to render the stems.')
           inner = await encryptedSink(target, key, Buffer.from(domain, 'hex'))
         }
-        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: c.request.bitDepth, kbps: c.request.kbps, title: c.request.title }) : inner
+        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: c.request.bitDepth, kbps: c.request.kbps, title: c.request.title, tags: c.request.tags }) : inner
       },
       spaceProblem: async (bytes: number) => {
         const free = await freeBytes(folder).catch(() => null)
@@ -591,7 +591,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
           inner = await encryptedSink(target, key, Buffer.from(domain, 'hex'))
         }
         // FLAC/MP3: the encoder's stdout goes into the same sink (never a temp file), so protected output stays encrypted.
-        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: rq.value.bitDepth, kbps: rq.value.kbps, title: rq.value.title }) : inner
+        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: rq.value.bitDepth, kbps: rq.value.kbps, title: rq.value.title, tags: rq.value.tags }) : inner
       },
       spaceProblem: async (bytes) => {
         const free = await freeBytes(dir).catch(() => null)

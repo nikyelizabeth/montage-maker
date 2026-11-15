@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { sectionRefs } from '../../../../shared/audioPlayback'
-import { EXPORT_SAMPLE_RATES, MAX_RENDER_TITLE, MAX_TAIL_SECONDS, MP3_KBPS, MP3_MAX_RATE, planStems, type ExportSampleRate, validateRenderRequest, type RenderBitDepth, type RenderContainer } from '../../../../shared/audioRender'
+import { EXPORT_SAMPLE_RATES, MAX_RENDER_COMMENT, MAX_RENDER_TITLE, MAX_TAIL_SECONDS, type RenderTagKey, MP3_KBPS, MP3_MAX_RATE, planStems, type ExportSampleRate, validateRenderRequest, type RenderBitDepth, type RenderContainer } from '../../../../shared/audioRender'
 import { readMusic } from '../../../../shared/music/model'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
@@ -36,6 +36,17 @@ const MUSIC_SECTIONS: { id: 'audio' | 'range' | 'meta'; label: string }[] = [
   { id: 'meta', label: 'Metadata' }
 ]
 
+/** Tag fields after the title, in the order players usually show them. */
+const TAG_FIELDS: { key: RenderTagKey; label: string; max: number }[] = [
+  { key: 'artist', label: 'Artist', max: MAX_RENDER_TITLE },
+  { key: 'album', label: 'Album', max: MAX_RENDER_TITLE },
+  { key: 'year', label: 'Year', max: 4 },
+  { key: 'track', label: 'Track number', max: 3 },
+  { key: 'genre', label: 'Genre', max: MAX_RENDER_TITLE },
+  { key: 'isrc', label: 'ISRC', max: 15 },
+  { key: 'comment', label: 'Comment', max: MAX_RENDER_COMMENT }
+]
+
 export function RenderMixDialog({
   onClose,
   onNotice,
@@ -52,7 +63,7 @@ export function RenderMixDialog({
 }): React.JSX.Element {
   const [c, setC] = useState<MixChoices>(DEFAULT_MIX_CHOICES)
   const set = (patch: Partial<MixChoices>): void => setC((x) => ({ ...x, ...patch }))
-  const { stems, container, bits, dither, kbps, title, withMaster, range, tail } = c
+  const { stems, container, bits, dither, kbps, title, tags, withMaster, range, tail } = c
   const pick = (v: string): void => {
     const m = /^(wav|aiff|flac|mp3)_?(\d+)$/.exec(v)
     if (!m) return
@@ -150,6 +161,7 @@ export function RenderMixDialog({
                     <p>The mix is made by the audio engine, the same way it plays. FLAC and MP3 are encoded by the bundled FFmpeg. It runs as a job; video exports are not affected.</p>
                     <p>Protected projects and encrypted profiles save the file encrypted (.mmenc). No unencrypted audio copy is written.</p>
                     <p>Stems keep each track’s sends and effects. Muted, empty and (when some tracks are soloed) unsoloed tracks are skipped.</p>
+                    <p>Tags: WAV keeps all but ISRC; AIFF keeps title, artist and comment (plain letters only); FLAC and MP3 keep all of them. Empty fields are not written.</p>
                     <p>Another sample rate or mono is converted after the mix (high-quality resampling), then dither is added last. When reducing to 16-bit, dither is TPDF at ±1 step. MP3 goes up to 48 kHz.</p>
                   </div>
                 </Popover>
@@ -242,6 +254,17 @@ export function RenderMixDialog({
                   onChange={(v) => set({ title: v })}
                   data-testid="render-title"
                 />
+                {TAG_FIELDS.map((f) => (
+                  <TextField
+                    key={f.key}
+                    label={f.label}
+                    type="text"
+                    maxLength={f.max}
+                    value={tags[f.key] ?? ''}
+                    onChange={(v) => set({ tags: { ...tags, [f.key]: v } })}
+                    data-testid={`render-tag-${f.key}`}
+                  />
+                ))}
             </section>
           </div>
         )}

@@ -13,7 +13,7 @@
  * verified = this PC's test encode passed. Swapping a backend never changes a goal or a saved setting.
  */
 import type { ResolveContext } from './codecBackends'
-import { DEFAULT_MP3_KBPS as MP3_DEFAULT, MP3_KBPS, type ExportSampleRate, type RenderBitDepth, type RenderContainer, type RenderRange, type StemMode } from './audioRender'
+import { DEFAULT_MP3_KBPS as MP3_DEFAULT, MP3_KBPS, normalizeRenderTags, type ExportSampleRate, type RenderTagKey, type RenderTags, type RenderBitDepth, type RenderContainer, type RenderRange, type StemMode } from './audioRender'
 import { audioSummary as audioQualitySummary, cleanAudio, defaultAudio, type AudioQuality } from './audioQuality'
 import {
   DEFAULT_FORMAT,
@@ -616,6 +616,8 @@ export interface MixChoices {
   dither: boolean
   kbps: number
   title: string
+  /** Further tags as typed (empty = not written); normalized by `mixRenderRequest`. */
+  tags: Partial<Record<RenderTagKey, string>>
   withMaster: boolean
   range: 'all' | 'loop'
   /** Seconds after the last clip, as typed. */
@@ -626,7 +628,7 @@ export interface MixChoices {
   mono: boolean
 }
 
-export const DEFAULT_MIX_CHOICES: MixChoices = { stems: 'mix', container: 'wav', bits: 24, dither: false, kbps: MP3_DEFAULT, title: '', withMaster: false, range: 'all', tail: '0', rate: 'project', mono: false }
+export const DEFAULT_MIX_CHOICES: MixChoices = { stems: 'mix', container: 'wav', bits: 24, dither: false, kbps: MP3_DEFAULT, title: '', tags: {}, withMaster: false, range: 'all', tail: '0', rate: 'project', mono: false }
 
 /** The audio RenderRequest for the choices. Project rate + stereo add no fields, so default choices send the same request as before. */
 export function mixRenderRequest(c: MixChoices): {
@@ -636,11 +638,13 @@ export function mixRenderRequest(c: MixChoices): {
   container?: RenderContainer
   kbps?: number
   title?: string
+  tags?: RenderTags
   stems?: { mode: StemMode; master?: true }
   sampleRate?: ExportSampleRate
   channels?: 'mono'
 } {
   const range: RenderRange = c.range === 'loop' ? { kind: 'loop' } : { kind: 'all', tailSeconds: Number(c.tail) }
+  const tags = normalizeRenderTags(c.tags ?? {})
   return {
     range,
     bitDepth: c.bits,
@@ -648,6 +652,7 @@ export function mixRenderRequest(c: MixChoices): {
     ...(c.container !== 'wav' ? { container: c.container } : {}),
     ...(c.container === 'mp3' ? { kbps: c.kbps } : {}),
     ...(c.title.trim() ? { title: c.title.trim() } : {}),
+    ...(Object.keys(tags).length ? { tags } : {}),
     ...(c.stems !== 'mix' ? { stems: { mode: c.stems === 'groups' ? ('groups' as const) : ('tracks' as const), ...(c.withMaster ? { master: true as const } : {}) } } : {}),
     ...(c.rate !== 'project' ? { sampleRate: c.rate } : {}),
     ...(c.mono ? { channels: 'mono' as const } : {})
@@ -709,7 +714,7 @@ export const ADVANCED_SECTIONS: readonly { id: AdvancedSectionId; label: string;
   { id: 'colour', label: 'Colour and HDR', built: true, music: false },
   { id: 'range', label: 'Range and parts', built: true, music: true },
   { id: 'captions', label: 'Captions and chapters', built: false, music: false },
-  // Video metadata (title, artist, copyright) needs pipeline work; Music has its title tag.
+  // Video metadata (title, artist, copyright) needs pipeline work; Music writes title, artist, album, year, track, genre, ISRC, comment.
   { id: 'meta', label: 'Metadata', built: false, music: true },
   { id: 'batch', label: 'Several videos', built: true, music: false },
   { id: 'after', label: 'After export', built: true, music: true },

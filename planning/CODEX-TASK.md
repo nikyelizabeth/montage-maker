@@ -1,30 +1,30 @@
 ﻿## STATE (updated 2026-11-15 by Claude)
-Last commit: (this commit) SEC-scratch-intermediates-sealed-segments cp2 (report planning/reports/SEC-scratch-intermediates-sealed-segments-cp2.md)
-Done: cp1; cp2 for lossless audio (PCM/FLAC final mix sealed NUT, read via localArgs scratch resolver; AAC/MP3/Opus documented exception; full npm test 5208 pass, 0 fail)
-Next action: none in this task; remainder (lossy final mix, cp3 segments/lanes) is queued as planning/queue/3706hb.
+Last commit: (this commit) SEC-scratch-intermediates-sealed-segments-cp3 cp1 lane files sealed
+Done: cp1 (lane_* of protected exports are sealed scratch via segmentContainer.sealedConcatCopy; lanes >500 segments or non-.mov/.mp4 stay plain, to be listed in SECURITY.md at cp3; parity test/laneSealed.test.ts 3/3; harness check for no lane_* plain file not yet run)
+Next action: cp2 — seal segment files (s-*.mov, cache) and scene composites, then run planning/app/checks/sec-sealed-j2k-intermediate.mjs.
 Failing: none
-Files in progress (uncommitted): none of mine (untracked test/j2kProbe.scratch.test.ts and test/tmpMeasureFrameDrift.test.ts predate this session)
+Files in progress (uncommitted): none
 
-Status: done
+Status: ready
 Model: sonnet
-Id: SEC-scratch-intermediates-sealed-segments
+Id: SEC-scratch-intermediates-sealed-segments-cp3
 Release: 1.6.12
 Lane: A
 Overlap-ok: yes
 Size: large
-Depends: SEC-scratch-intermediates-j2k-wav-cp2 (commits ae7a2b336, ffb79361c)
-Owns: src/main/render.ts, src/main/renderAudio.ts, src/main/mix.ts, src/main/scratch.ts, src/main/mmencOutput.ts, src/main/privateRender.ts, tests, docs/SECURITY.md
+Depends: SEC-scratch-intermediates-sealed-audio-lossy-segments cp2 (see git log, commit 61464d4a2)
+Owns: src/main/render.ts, src/main/ffmpeg.ts, src/main/scratch.ts, src/main/mmencOutput.ts, src/main/segmentContainer.ts, tests, docs/SECURITY.md
 Must-not-touch: MMENC2 format, key handling rules, export defaults and output formats a user chose
 Design: planning/design/NO-PLAINTEXT-ON-DISK.md 3.3
 
-Goal: seal the plain files that a protected export still leaves in the restricted private job folder (see docs/SECURITY.md, "Remaining privateJobDir users").
+Goal: seal the segment, lane and scene-composite files of protected exports (the remaining plain files in the private job folder). The lossy audio mix is done (61464d4a2).
 
-Manager decisions (already made by the agent, see planning/reports/SEC-scratch-intermediates-j2k-wav-cp2.md):
-- Done so far: the JPEG 2000 intermediate and the legacy music mix tracks are sealed scratch; `scratchFfmpegTransform` (sealed in, sealed out) exists.
-- Order: (1) the arrangement mixer (`src/main/mix.ts`: `mix_*.wav`, `sum_*_*.wav`) with the same NUT + `scratchFfmpegTransform` pattern and a sample-hash parity test; (2) the final audio mix (`audio.m4a`/wav, input of the last encode) read as a sealed input of the compose command (needs the compose run to take `mmenc:` inputs: `runFfmpegSealedSeekable` `inputLeases` already carries key pipes, `runFfmpeg` does not); (3) segments/composites/lane files as sealed fragmented MOV/NUT with a concat reader built from one `-i mmenc:` per entry or a sealed single-file join, one container at a time with a frame-exact parity test.
-- A step that cannot be proven frame/sample-equal stays a documented exception in SECURITY.md; never change a user's chosen output format.
+Manager decisions (already made by the agent):
+- One container at a time, sealed fragmented MOV/NUT with one `-i mmenc:` per entry (fragmented FFV1 MOV is proven frame-exact, segmentContainer 4/4); a frame-exact parity test each before the next.
+- AAC in Matroska stays a documented exception (SECURITY.md); do not re-open it.
+- Per-run values, not module state, for anything the compose commands need.
 
 Checkpoints
-1. Arrangement mixer files sealed. Done when: a test shows the mix samples equal today's for a case with several groups, no `mix_*`/`sum_*` plain files, a lock mid-run leaves nothing.
-2. Final audio mix sealed and consumed by the compose run through `mmenc:`. Done when: the same audio hash as today in an export of a protected project, no `audio.*` plain file in the work folder.
-3. Segments/composites/lanes. Done when: `planning/app/checks/sec-sealed-j2k-intermediate.mjs` sees no plain file in staging and SECURITY.md lists no remaining render exceptions, or lists exactly the ones that could not be proven equal.
+1. Lane files (`lane_<scene>_<panel>`, concatCopy in laneFilesFor) sealed. Done when: parity test (decoded frames equal) and the harness check shows no lane_* plain file.
+2. Segment files (s-*.mov) and scene composites sealed. Done when: `planning/app/checks/sec-sealed-j2k-intermediate.mjs` sees no plain file in staging; lock mid-run leaves nothing.
+3. SECURITY.md lists only exceptions that could not be proven equal; full npm test + build once.

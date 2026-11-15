@@ -11,7 +11,7 @@
  */
 import { open, rm, type FileHandle } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
-import { DITHER_SEED, RENDER_CHANNELS, aiffHeader, containerLabel, containerOf, renderOutput, swapPcm, validateRenderRequest, wavHeader, wavSizeProblem, type RenderBitDepth, type RenderRequest } from '../shared/audioRender'
+import { DITHER_SEED, RENDER_CHANNELS, aiffHeader, containerLabel, containerOf, renderOutput, swapPcm, validateRenderRequest, wavHeader, wavInfoChunk, wavSizeProblem, type RenderBitDepth, type RenderRequest } from '../shared/audioRender'
 import { ExportConverter } from './exportResample'
 import { MAX_RENDER_PULL_FRAMES } from '../shared/audioProtocol'
 import type { JobStatus, JobSummary } from '../shared/jobs'
@@ -370,8 +370,11 @@ export class AudioRenderJobs {
     const channels = conv ? conv.outChannels : engineChannels
     const frames = shape.convert ? shape.frames : total
     hold.sink = await job.p.openSink()
-    const aiff = containerOf(job.p.request) === 'aiff'
-    await hold.sink.write(aiff ? aiffHeader(channels, shape.rate, bitDepth as 16 | 24, frames, job.p.request.title) : wavHeader(channels, shape.rate, bitDepth, frames))
+    const kind = containerOf(job.p.request)
+    const aiff = kind === 'aiff'
+    const { title, tags } = job.p.request
+    // FLAC/MP3 get their tags from the encoder arguments; the WAV stream piped to it stays bare.
+    await hold.sink.write(aiff ? aiffHeader(channels, shape.rate, bitDepth as 16 | 24, frames, title, tags) : wavHeader(channels, shape.rate, bitDepth, frames, kind === 'wav' ? wavInfoChunk(title, tags) : null))
     const frameBytes = engineChannels * (engineDepth / 8)
     const { result, warnings } = await this.pullOfflinePcm(job, signal, hold.sink, aiff, bitDepth, frameBytes, conv)
     if (conv && result.bytes !== frames * channels * (bitDepth / 8)) throw new Error('The converted render has the wrong length.')
