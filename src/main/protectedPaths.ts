@@ -77,6 +77,19 @@ export function registerProtectedAccess(a: ProtectedAccess): void {
 
 const noop = (): void => {}
 
+/**
+ * Sealed scratch files (MMENC2 under the session key, see scratch.ts) named as an FFmpeg `-i` input are read through `mmenc:`
+ * exactly like protected Library items, so every launcher that goes through `localArgs` can take one. scratch.ts registers this.
+ */
+export interface ScratchInputs {
+  is: (p: string) => boolean
+  lease: (p: string) => Promise<MmencLease>
+}
+let scratchInputs: ScratchInputs | null = null
+export function registerScratchInputs(s: ScratchInputs): void {
+  scratchInputs = s
+}
+
 async function plainOrDecrypted(p: string, signal?: AbortSignal, opts?: LocalOptions): Promise<LocalFile> {
   if (!isProtectedPath(p)) return { file: p, release: noop }
   if (!access) throw new Error('This item is in a protected Library folder that is not available.')
@@ -141,13 +154,23 @@ export async function localArgs(
 ): Promise<{ args: string[]; release: () => void; revoked: () => boolean; mmenc: MmencLease[] }> {
   // An input (`-i x.webp`) may be an animated WebP; outputs and filters are never touched.
   const isInput = (i: number): boolean => /\.webp$/i.test(args[i]) && args[i - 1] === '-i'
-  if (!args.some(isProtectedPath) && !args.some((_, i) => isInput(i))) return { args: withStreamOptions(args), release: noop, revoked: () => false, mmenc: [] }
+  const isScratch = (i: number): boolean => !!scratchInputs && args[i - 1] === '-i' && scratchInputs.is(args[i])
+  if (!args.some(isProtectedPath) && !args.some((_, i) => isInput(i) || isScratch(i))) return { args: withStreamOptions(args), release: noop, revoked: () => false, mmenc: [] }
   const held: LocalFile[] = []
   const mm: MmencLease[] = []
   try {
     const out: string[] = []
     for (let i = 0; i < args.length; i++) {
       const a = args[i]
+      if (isScratch(i)) {
+        if (!opts?.mmenc || mm.length >= MAX_MMENC_INPUTS) throw new Error('A sealed scratch input needs the mmenc reader, which this launch cannot use.')
+        const lease = await scratchInputs!.lease(a)
+        held.push({ file: a, release: () => lease.release(), revoked: () => lease.revoked(), mmenc: lease })
+        out.splice(out.length - 1, 0, '-protocol_whitelist', 'mmenc,file', '-mmenc_keyfd', String(3 + mm.length))
+        mm.push(lease)
+        out.push(`mmenc:${a}`)
+        continue
+      }
       if (!isProtectedPath(a) && !isInput(i)) {
         out.push(a)
         continue

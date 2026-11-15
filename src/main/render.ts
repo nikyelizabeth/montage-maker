@@ -2092,6 +2092,8 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   const ff = (args: string[], opts: RunOptions = {}): Promise<void> => (route ? route.run(args, opts) : runFfmpeg(args, opts))
   const readFile = <T,>(file: string, fn: (f: string) => Promise<T>): Promise<T> => (route ? route.read(file, fn) : fn(file))
   let finished = false
+  /** The final audio mix of a protected export is a sealed scratch file (NUT) that the compose runs read through `mmenc:`. */
+  const sealedAudioFiles: string[] = []
   try {
     t0 = Date.now()
     const laneCount = scenes.reduce((n, sc) => n + sc.lanes.length, 0) || 1
@@ -2139,6 +2141,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     const audioFile = isLegacyMix(project, arrangement)
       ? await renderAudio(project.audio, s, total, work, signal, mixQ, audioRange, sealAudio)
       : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, mixQ, audioRange, sealAudio)
+    if (audioFile && sealAudio) sealedAudioFiles.push(audioFile)
     if (stats) stats.ms.audio = Date.now() - a0
     a0 = Date.now()
     setPhase('overlays', 0)
@@ -2712,6 +2715,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     // An unfinished file never stays behind under the part name (a stopped or failed export starts it over).
     if (!finished) await removeUnfinished([part, ...versions.map((v) => partFile(v.out))])
     if (scratchJ2k) await scratchRemove(part)
+    for (const f of sealedAudioFiles) await scratchRemove(f)
     await rm(work, { recursive: true, force: true }).catch(() => {})
   }
 }

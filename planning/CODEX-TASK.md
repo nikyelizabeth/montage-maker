@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-15 by Claude)
-Last commit: see git log (cp1 commit "SEC-scratch-intermediates-sealed-segments cp1"; before it c8e41f6e3)
-Done: cp1 (arrangement mixer mix_*/sum_* sealed; audio:measure sealed; test/mixSealed.test.ts 2/2, with renderAudioSealed+scratch+mix 17/17, typecheck clean)
-Next action: cp2 — final audio mix (audio.m4a/wav in work) sealed and consumed by the compose run via mmenc: inputs (runFfmpeg has no inputLeases; use runFfmpegSealedSeekable/scratchFfmpegRead pattern), then cp3 segments/composites/lanes.
+Last commit: (this commit) SEC-scratch-intermediates-sealed-segments cp2 (report planning/reports/SEC-scratch-intermediates-sealed-segments-cp2.md)
+Done: cp1; cp2 for lossless audio (PCM/FLAC final mix sealed NUT, read via localArgs scratch resolver; AAC/MP3/Opus documented exception; full npm test 5208 pass, 0 fail)
+Next action: none in this task; remainder (lossy final mix, cp3 segments/lanes) is queued as planning/queue/3706hb.
 Failing: none
 Files in progress (uncommitted): none of mine (untracked test/j2kProbe.scratch.test.ts and test/tmpMeasureFrameDrift.test.ts predate this session)
 
-Status: ready
+Status: done
 Model: sonnet
 Id: SEC-scratch-intermediates-sealed-segments
 Release: 1.6.12

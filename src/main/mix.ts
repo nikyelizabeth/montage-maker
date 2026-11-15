@@ -2,7 +2,7 @@ import { mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { audioOut } from './encoders'
 import { FFMPEG, probeMedia, runFfmpeg } from './ffmpeg'
-import { scratchFfmpegRead, scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove } from './scratch'
+import { sealedAudioArgs, sealedAudioExt, scratchFfmpegRead, scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove } from './scratch'
 import { mapLimit } from './limits'
 import { defaultAudio, type AudioQuality } from '../shared/audioQuality'
 import { getMeta } from './metaCache'
@@ -180,11 +180,16 @@ async function encodeMix(
   // AAC rings past full scale when loud sound starts on the very first sample; a de-click fade avoids it.
   master.push('afade=t=in:d=0.02')
   const enc = audioOut(quality)
-  const out = path.join(work, enc.file)
+  // Sealed lossless mix (PCM/FLAC): a sealed NUT the compose run reads through `mmenc:`, never `audio.*` in `work`.
+  // Lossy codecs keep the plain `audio.*` (documented exception, see `sealedAudioExt`); their input is still sealed.
+  const ext = sealed ? sealedAudioExt(quality.codec) : null
+  const out = ext ? await scratchPath(ext) : path.join(work, enc.file)
   await scheduler.run(
     WANT,
     () =>
-      sealed
+      ext
+        ? scratchFfmpegTransform({ files: [sum], dst: out, signal, args: ([input]) => [...input, '-af', master.join(','), ...sealedAudioArgs(enc.args)] })
+        : sealed
         ? scratchFfmpegRead({ files: [sum], bin: FFMPEG, signal, args: ([input]) => ['-y', ...input, '-af', master.join(','), ...enc.args, out] }).then(() => undefined)
         : runFfmpeg(['-i', sum, '-af', master.join(','), ...enc.args, out], { signal }),
     signal

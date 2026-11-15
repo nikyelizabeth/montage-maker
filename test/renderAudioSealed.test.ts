@@ -5,9 +5,9 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { renderAudio } from '../src/main/renderAudio'
-import { FFMPEG } from '../src/main/ffmpeg'
+import { FFMPEG, runFfmpeg } from '../src/main/ffmpeg'
 import { mmencWriteUsable } from '../src/main/mmencOutput'
-import { destroyScratch, resetScratch, setScratchRoot } from '../src/main/scratch'
+import { destroyScratch, resetScratch, scratchFfmpegRead, scratchRemove, setScratchRoot } from '../src/main/scratch'
 import { DEFAULT_RENDER_SETTINGS, type AudioTrack } from '../src/shared/types'
 
 /**
@@ -25,6 +25,8 @@ const sampleHash = (file: string): string => {
   assert.equal(r.status, 0, r.stderr)
   return r.stdout.trim()
 }
+const sealedHash = async (file: string): Promise<string> =>
+  (await scratchFfmpegRead({ files: [file], bin: FFMPEG, args: ([i]) => ['-loglevel', 'error', ...i, '-map', '0:a', '-c:a', 'pcm_s16le', '-f', 'md5', '-'] })).toString().trim()
 const track = (file: string, duration: number, id: string): AudioTrack => ({ id, path: file, name: path.basename(file), duration } as AudioTrack)
 
 test('sealed music mix equals the plain mix (loop), leaves no track_*.wav and no scratch files', { skip }, async (t) => {
@@ -48,7 +50,9 @@ test('sealed music mix equals the plain mix (loop), leaves no track_*.wav and no
     const plain = await renderAudio(audio, s, 7, plainWork, signal, q, undefined, false)
     const sealed = await renderAudio(audio, s, 7, sealedWork, signal, q, undefined, true)
     assert.ok(plain && sealed)
-    assert.equal(sampleHash(sealed!), sampleHash(plain!), 'same samples as today')
+    assert.equal(await sealedHash(sealed!), sampleHash(plain!), 'same samples as today')
+    assert.deepEqual(readdirSync(sealedWork).filter((n) => /^audio\./.test(n)), [], 'the final mix is no plain audio.* file in the work folder')
+    await scratchRemove(sealed!)
     assert.ok(readdirSync(plainWork).some((n) => /^track_\d+\.wav$/.test(n)), 'the plain path still writes track_i.wav (control)')
     assert.deepEqual(readdirSync(sealedWork).filter((n) => /^track_/.test(n) || n === 'audio.txt'), [], 'no per-track WAV or concat list in the work folder')
     const left = existsSync(path.join(dir, 'scratch')) ? readdirSync(path.join(dir, 'scratch')) : []
@@ -58,7 +62,27 @@ test('sealed music mix equals the plain mix (loop), leaves no track_*.wav and no
     const rs = { start: 0.5, end: 2.5 }
     const p2 = await renderAudio([track(a, 1, 'a')], s, 3, plainWork, signal, q, rs, false)
     const s2 = await renderAudio([track(a, 1, 'a')], s, 3, sealedWork, signal, q, rs, true)
-    assert.equal(sampleHash(s2!), sampleHash(p2!), 'single track + range: same samples')
+    assert.equal(await sealedHash(s2!), sampleHash(p2!), 'single track + range: same samples')
+    await scratchRemove(s2!)
+
+    // The compose run consumes the sealed final mix as an ordinary `-i` (runFfmpeg resolves it through mmenc): FLAC and PCM copied into a video file.
+    const mux = (src: string, out: string): Promise<void> =>
+      runFfmpeg(['-y', '-f', 'lavfi', '-i', 'color=c=black:s=64x48:r=10:d=7', '-i', src, '-map', '0:v', '-map', '1:a', '-c:v', 'mpeg4', '-c:a', 'copy', '-t', '7', out], { signal })
+    for (const [name, quality, container] of [['FLAC', { codec: 'flac' as const, depth: 16 as const }, 'mkv'], ['PCM', q, 'mov']] as const) {
+      const pf = await renderAudio(audio, s, 7, plainWork, signal, quality, undefined, false)
+      const sf = await renderAudio(audio, s, 7, sealedWork, signal, quality, undefined, true)
+      assert.ok(pf && sf)
+      await mux(pf!, path.join(dir, `plain.${container}`))
+      await mux(sf!, path.join(dir, `sealed.${container}`))
+      assert.equal(sampleHash(path.join(dir, `sealed.${container}`)), sampleHash(path.join(dir, `plain.${container}`)), `${name} mix muxed from the sealed input has the same samples`)
+      assert.deepEqual(readdirSync(sealedWork).filter((n) => /^audio\./.test(n)), [], `no plain audio.* in work (${name})`)
+      await scratchRemove(sf!)
+    }
+    // Documented exception (docs/SECURITY.md): AAC keeps its plain audio.m4a, since a sequential sealed container cannot carry the encoder-delay edit list (measured: 1920 extra samples).
+    const sa = await renderAudio(audio, s, 7, sealedWork, signal, { codec: 'aac' as const, bitrate: 192 }, undefined, true)
+    assert.equal(path.dirname(sa!), sealedWork, 'a lossy mix is still written to the work folder')
+    rmSync(sa!, { force: true })
+    assert.deepEqual(existsSync(path.join(dir, 'scratch')) ? readdirSync(path.join(dir, 'scratch')) : [], [], 'nothing left in scratch')
   } finally {
     await destroyScratch()
     resetScratch()

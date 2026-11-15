@@ -4,7 +4,7 @@ import { audioOut } from './encoderArgs'
 import { FFMPEG, runFfmpeg } from './ffmpeg'
 import { mapLimit } from './limits'
 import { scheduler } from './scheduler'
-import { scratchFfmpegRead, scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove } from './scratch'
+import { sealedAudioArgs, sealedAudioExt, scratchFfmpegRead, scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove } from './scratch'
 import { defaultAudio, type AudioQuality } from '../shared/audioQuality'
 import type { AudioTrack, RenderSettings } from '../shared/types'
 
@@ -72,13 +72,25 @@ export async function renderAudio(
         signal
       })
     }
-    await scratchFfmpegRead({
+    const ext = sealedAudioExt(quality.codec)
+    if (!ext) {
+      // Lossy codec: plain `audio.*` stays (documented exception); the tracks themselves were read sealed.
+      await scratchFfmpegRead({
+        files: [joined],
+        bin: FFMPEG,
+        signal,
+        args: ([input]) => ['-y', ...(repeats > 1 ? ['-stream_loop', String(repeats - 1)] : []), ...input, '-af', af, ...enc.args, out]
+      })
+      return out
+    }
+    const sealedOut = await scratchPath(ext)
+    await scratchFfmpegTransform({
       files: [joined],
-      bin: FFMPEG,
+      dst: sealedOut,
       signal,
-      args: ([input]) => ['-y', ...(repeats > 1 ? ['-stream_loop', String(repeats - 1)] : []), ...input, '-af', af, ...enc.args, out]
+      args: ([input]) => [...(repeats > 1 ? ['-stream_loop', String(repeats - 1)] : []), ...input, '-af', af, ...sealedAudioArgs(enc.args)]
     })
-    return out
+    return sealedOut
   } finally {
     for (const f of scratch) await scratchRemove(f).catch(() => {})
   }

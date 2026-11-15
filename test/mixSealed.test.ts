@@ -16,7 +16,7 @@ process.env['MM_STUB_USERDATA'] ??= mkdtempSync(path.join(tmpdir(), 'mm-mixseale
 const { measureMix, mixAudio } = await import('../src/main/mix')
 const { FFMPEG } = await import('../src/main/ffmpeg')
 const { mmencWriteUsable } = await import('../src/main/mmencOutput')
-const { destroyScratch, resetScratch, setScratchRoot } = await import('../src/main/scratch')
+const { destroyScratch, resetScratch, scratchFfmpegRead, scratchRemove, setScratchRoot } = await import('../src/main/scratch')
 
 /**
  * SEC-scratch-intermediates-sealed-segments cp1: the arrangement mixer's group partials (mix_*.wav) and sum rounds
@@ -40,6 +40,9 @@ const sampleHash = (file: string): string => {
   assert.equal(r.status, 0, r.stderr)
   return r.stdout.trim()
 }
+
+const sealedHash = async (file: string): Promise<string> =>
+  (await scratchFfmpegRead({ files: [file], bin: FFMPEG, args: ([i]) => ['-loglevel', 'error', ...i, '-map', '0:a', '-c:a', 'pcm_s16le', '-f', 'md5', '-'] })).toString().trim()
 
 function build(clip: string, normalize: boolean): Project {
   const media: MediaItem[] = Array.from({ length: CLIPS }, (_, i) => ({
@@ -90,7 +93,11 @@ test('sealed arrangement mix equals the plain mix, leaves no mix_*/sum_* plain f
       const plain = await mixAudio(project, a, total, plainWork, signal, undefined, q, undefined, false)
       const sealed = await mixAudio(project, a, total, sealedWork, signal, undefined, q, undefined, true)
       assert.ok(plain && sealed)
-      assert.equal(sampleHash(sealed!), sampleHash(plain!), `same samples as today (normalize ${normalize})`)
+      assert.equal(await sealedHash(sealed!), sampleHash(plain!), `same samples as today (normalize ${normalize})`)
+      assert.ok(readdirSync(plainWork).some((n) => /^audio\./.test(n)), 'the plain path writes audio.* in work (control)')
+      assert.deepEqual(readdirSync(sealedWork).filter((n) => /^audio\./.test(n)), [], 'the final mix is no plain audio.* file in the work folder')
+      assert.deepEqual(leftIn(path.join(dir, 'scratch')).length, 1, 'only the sealed final mix is left in scratch (the caller removes it)')
+      await scratchRemove(sealed!)
       assert.ok(readdirSync(plainWork).some((n) => /^mix_\d+\.wav$/.test(n)), 'the plain path still writes mix_g.wav (control)')
       assert.ok(readdirSync(plainWork).some((n) => /^sum_\d+_\d+\.wav$/.test(n)), 'the plain path still writes sum_*.wav (control)')
       assert.deepEqual(readdirSync(sealedWork).filter((n) => /^(mix_|sum_)/.test(n)), [], 'no partial or sum WAV in the work folder')

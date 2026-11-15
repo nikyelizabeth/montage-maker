@@ -7,6 +7,7 @@ import { ChunkedWriter, EncryptedReader, HEADER_LEN, decryptChunked, encryptChun
 import { deliverKeys, issueMmenc, keyStdio, revokeMmencDomain, type MmencLease } from './mmencInput'
 import { ProtectedStreamRegistry } from './protectedStreams'
 import { runFfmpegSealedSeekable, type SealedSeekableRun } from './mmencOutput'
+import { registerScratchInputs } from './protectedPaths'
 import os from 'node:os'
 
 /**
@@ -167,7 +168,57 @@ export async function scratchFfmpegWrite(run: Omit<SealedSeekableRun, 'domain' |
   })
 }
 
-type ScratchRunOpts = { signal?: AbortSignal; onTime?: (s: number) => void }
+/** Encoder arguments for the final mix written as a sealed NUT: the same codec options, minus the WAV-only RF64 switch. */
+export function sealedAudioArgs(args: string[]): string[] {
+  const out: string[] = []
+  for (let i = 0; i < args.length; i++) {
+    if (args[i] === '-rf64') i++
+    else out.push(args[i])
+  }
+  return out
+}
+
+/**
+ * Container of the sealed final mix, or null when it cannot be sealed with a proven equal result. AAC/MP3/Opus carry encoder
+ * delay and tail padding in an edit list that a sequential (never seeking back) container cannot hold: a copy into the video
+ * then has extra samples (measured: 1920 more for AAC), so those stay a documented exception (docs/SECURITY.md). PCM and FLAC
+ * have no delay, so NUT (exact timestamps) gives the same samples as the plain file.
+ */
+export function sealedAudioExt(codec: 'aac' | 'opus' | 'mp3' | 'pcm' | 'flac'): string | null {
+  return codec === 'pcm' || codec === 'flac' ? '.nut' : null
+}
+
+/** A read lease (key by inherited pipe) for one sealed scratch file. */
+async function scratchLease(file: string): Promise<MmencLease> {
+  const { domain } = ensureKey()
+  const dom = Buffer.from(domain)
+  if (!existsSync(file)) throw new Error('The scratch file is gone.')
+  const fd = await open(file, 'r')
+  const head = Buffer.alloc(HEADER_LEN)
+  try {
+    await fd.read(head, 0, HEADER_LEN, 0)
+  } finally {
+    await fd.close()
+  }
+  const { fileId } = parseHeader(head)
+  return issueMmenc({
+    file,
+    domain: dom.toString('hex'),
+    key: () => {
+      const k = keyFor(dom)
+      if (!k) throw new Error('Scratch space is closed (locked or quitting).')
+      return fileKey(k, fileId)
+    }
+  })
+}
+
+// A scratch file named as an FFmpeg `-i` input of any launcher that resolves inputs through `localArgs` is read sealed (`s-*` files in the scratch folder).
+registerScratchInputs({
+  is: (p) => path.dirname(p) === scratchRoot() && /^s-[0-9a-f]{20}(\.[a-z0-9]+)?$/.test(path.basename(p)),
+  lease: scratchLease
+})
+
+type ScratchRunOpts ={ signal?: AbortSignal; onTime?: (s: number) => void }
 
 /**
  * Routes an export's FFmpeg runs so that the one intermediate `sealedFile` is written sealed (MMENC2, session key) and read
