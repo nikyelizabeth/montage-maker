@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (cp2 commit) 1.6.12 mix: R12b-meter-prefader-signal cp2 UI pre tap (cp1 = 403824caa)
-Done: cp1 (test:rt ALL PASSED at 0/1/3 workers; QUIET soak not run in-session, see report), cp2 (trackMeters/meterBridge/meterScopes 15/15, uiSync/audioProtocolGr 11/11, typecheck clean)
-Next action: cp4 Ctrl K entries music.meterOptions + music.masteringScopes, then cp3 harness live signal + shots
+Last commit: (cp4 commit) 1.6.12 mix: R12b-meter-prefader-signal cp4 Ctrl K (cp1 = 403824caa, cp2 = 90c70c2ce)
+Done: cp1 (test:rt ALL PASSED at 0/1/3 workers; QUIET soak not run in-session, see report), cp2 (15/15 + 11/11, typecheck clean), cp4 registry (commands/studioNav/shortcutSnapshot/automation/masteringReference 70/70, uiReachability 8/8, ui:inventory clean; in-app Ctrl K check pending in cp3 harness)
+Next action: cp3 harness planning/app/checks/meter-scopes-mt2.mjs live signal + Ctrl K finds both + re-shoot docs/help/music/images/meters-*.png
 Failing: none
 Files in progress (uncommitted): none
 

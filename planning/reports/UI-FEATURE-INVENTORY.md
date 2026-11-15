@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 329
+- commands: 331
 - menuEntries: 204
 - withShortcut: 123
 - localShortcuts: 119
-- commandSearchOnly: 127
+- commandSearchOnly: 129
 - dynamicMenus: 4
 - keyConflictsSameScope: 12
 
@@ -194,6 +194,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Toggle Editor and Mix views | music.toggleEditMix | Ctrl K only | `Ctrl+=` | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Memory locations… | music.memoryLocations | Ctrl K only | `Ctrl+Shift+M` | music | unlocked, studio:music+combined | music | S | Mixer › Tools |
 | Mastering panel | music.masteringPanel | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Mixer › Tools › Mastering |
+| Meter options | music.meterOptions | Ctrl K only |  | music | unlocked, studio:music+combined | music | A | Mixer › Tools › Meters |
+| Mastering: loudness and scopes | music.masteringScopes | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Mixer › Tools › Mastering › Scopes |
 | Show plugin editor | music.pluginEditorShow | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Dock plugin editor | music.pluginEditorDock | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Close plugin editor | music.pluginEditorClose | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -409,7 +411,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 127 of 329 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 129 of 331 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -457,6 +459,8 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.editMasterEffects (Effects on Master…)
   - music.masteringReferenceAB (Mastering: Mix / Reference)
   - music.masteringLoudnessMatch (Mastering: match loudness)
+  - music.meterOptions (Meter options)
+  - music.masteringScopes (Mastering: loudness and scopes)
   - music.fxImportIr (Import impulse response…)
   - music.measureRoom (Measure a room…)
   - music.insertPlugin (Insert plugin...)

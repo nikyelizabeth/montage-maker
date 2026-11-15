@@ -872,6 +872,20 @@
     "local": false,
     "menu": []
   },
+  "music.meterOptions": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.masteringScopes": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.fxOpenEditor": {
     "shortcut": null,
     "also": [],

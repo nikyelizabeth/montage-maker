@@ -156,6 +156,8 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'music.editMasterEffects': 'secondary',
   'music.masteringReferenceAB': 'secondary',
   'music.masteringLoudnessMatch': 'secondary',
+  'music.meterOptions': 'advanced',
+  'music.masteringScopes': 'secondary',
   // the strip shows Open and Bypass on every effect row (primary there); as commands they are secondary like Save / A-B
   'music.fxOpenEditor': 'secondary',
   'music.fxBypass': 'secondary',
@@ -420,6 +422,8 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   'music.editMasterEffects': [{ kind: 'panel', where: 'Mixer › Tools › Mastering', label: 'Effects on Master…', via: 'direct' }],
   'music.masteringReferenceAB': [{ kind: 'panel', where: 'Mixer › Tools › Mastering › Reference A/B', label: 'Mix / Reference', via: 'direct' }],
   'music.masteringLoudnessMatch': [{ kind: 'panel', where: 'Mixer › Tools › Mastering › Reference A/B', label: 'Match loudness', via: 'direct' }],
+  'music.meterOptions': [{ kind: 'panel', where: 'Mixer › Tools › Meters', label: 'Meters', via: 'registry' }],
+  'music.masteringScopes': [{ kind: 'panel', where: 'Mixer › Tools › Mastering › Scopes', label: 'Loudness and scopes', via: 'direct' }],
   'music.fxOpenEditor': [{ kind: 'panel', where: 'Effects on <track> › Inserts, effect name', label: 'Edit <effect>', via: 'direct' }],
   'music.fxBypass': [{ kind: 'panel', where: 'Effects on <track> › Inserts, ● button', label: 'Bypass <effect> on <track>', via: 'direct' }],
   'music.fxSavePreset': [{ kind: 'panel', where: 'Effect editor › Presets', label: 'Save as preset…', via: 'direct' }],

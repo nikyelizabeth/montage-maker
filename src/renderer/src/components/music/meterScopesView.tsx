@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { registerCommands } from '../../store/commands'
 import { METER_BALLISTICS, METER_HOLDS, METER_MODES, type MeterBallistics, type MeterHold, type MeterMode } from '../../../../shared/meterBridge'
 import { SCOPE_BAND_COUNT, bandLabel, correlationLabel, kMeterValue, type KScale, type ScopesReading } from '../../../../shared/meterScopes'
 import { SegmentedControl, Select, Switch } from '../../ui'
@@ -10,6 +11,21 @@ import { setMeterBridge, useMeterBridge, usePreFaderAvailable } from './meterOpt
 export function MeterOptionsPanel(): React.JSX.Element {
   const o = useMeterBridge()
   const preAvailable = usePreFaderAvailable()
+  useEffect(
+    () =>
+      registerCommands({
+        'music.meterOptions': {
+          run: () => {
+            const tools = document.querySelector<HTMLDetailsElement>('[data-testid="mixer-tools"]')
+            if (tools) tools.open = true
+            const panel = document.querySelector<HTMLElement>('[data-testid="meter-options"]')
+            panel?.scrollIntoView({ block: 'nearest' })
+            panel?.querySelector<HTMLElement>('select, button, input')?.focus()
+          }
+        }
+      }),
+    []
+  )
   return (
     <section className="mixer-monitor" data-testid="meter-options" role="group" aria-label="Meter options">
       <h4 className="mx-name">
@@ -77,6 +93,10 @@ export function MasteringScopes({ scopes, on, onToggle, error }: { scopes: Scope
   const vu = s && (s.vuL !== null || s.vuR !== null) ? Math.max(s.vuL ?? -Infinity, s.vuR ?? -Infinity) : null
   const corr = s?.correlation ?? null
   const bal = s?.balance ?? null
+  // Ctrl K toggle: registered once; reads the latest state through a ref so it never re-registers per render.
+  const toggle = useRef({ on, onToggle })
+  toggle.current = { on, onToggle }
+  useEffect(() => registerCommands({ 'music.masteringScopes': { run: () => toggle.current.onToggle(!toggle.current.on) } }), [])
   return (
     <div className="monitor-speakers" data-testid="mastering-scopes" role="group" aria-label="Scopes">
       <h5 className="mx-cap monitor-box-head">

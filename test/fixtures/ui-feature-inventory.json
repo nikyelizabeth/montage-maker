@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 329,
+    "commands": 331,
     "menuEntries": 204,
     "withShortcut": 123,
     "localShortcuts": 119,
-    "commandSearchOnly": 127,
+    "commandSearchOnly": 129,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -5283,6 +5283,94 @@
           "kind": "panel",
           "where": "Mixer › Tools › Mastering › Reference A/B",
           "label": "Match loudness",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.meterOptions",
+      "label": "Meter options",
+      "shortLabel": "Meters",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MeterOptionsPanel.focus",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Tools › Meters",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Meters"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Tools › Meters",
+          "label": "Meters",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.masteringScopes",
+      "label": "Mastering: loudness and scopes",
+      "shortLabel": "Scopes",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MasteringScopes.toggle",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Tools › Mastering › Scopes",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Loudness and scopes"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Tools › Mastering › Scopes",
+          "label": "Loudness and scopes",
           "via": "direct"
         }
       ],
