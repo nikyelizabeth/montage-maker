@@ -1,0 +1,545 @@
+/**
+ * Universal modulation (EP-2): modulators (LFO, envelope, step sequence, MIDI source, audio follower) driving built-in and
+ * plugin parameters, volume and pan. Stored as `MusicSection.modulators` (written only through the `setModulation` command,
+ * one undo step per change; shape in `modulationModel.ts`).
+ *
+ * Combine rule (one rule for every parameter, in the parameter's normalised 0..1 range):
+ *   value(t) = clamp(lo, hi, centre(t) + sum over modulators of depth * response(out(t)))
+ *   - centre(t): the parameter's automation lane at t when it has one, else its own stored value (volume 0 dB, track pan,
+ *     built-in parameter / dry-wet), else the assignment's `base` (plugin parameters, whose value lives in the plugin).
+ *   - out(t): the modulator's output, 0..1 (unipolar) or -1..1 (bipolar); response = linear, exp (x^2) or log (sqrt x),
+ *     sign kept. Several modulators on one parameter add. lo/hi: the tightest of the assignments' min/max.
+ * So automation draws where the parameter sits and modulation moves around it; switching modulation off gives exactly the
+ * automation back.
+ *
+ * Engine side: `applyModulation` is the only place the engine path reads modulators. Every source here is a pure function of
+ * project time and project data (tempo map, MIDI clips), so it is folded into ordinary automation lanes on the control
+ * plane, sampled densely and with a breakpoint on both sides of every jump, and the result is exact at every breakpoint
+ * against the engine's own lane evaluation (`snapshotValueAt`). Live playback and export therefore play the same values,
+ * and the audio thread gains no new work, lock or allocation. The audio follower needs the signal itself: it is stored
+ * and validated but not played yet (status says so). Past the end of the song (+ a 2 s tail) the last value holds.
+ * Pure functions, no IO.
+ */
+import { INSERT_PARAMS, paramLogScaled, paramToNorm } from '../audioInserts'
+import { arrangementEnd } from '../audioRender'
+import { automationRange, type AutomationCurve, type AutomationParamRef } from './automation'
+import { insertLaneState } from './automationInsert'
+import { pluginLaneState } from './automationPlugin'
+import { compileCurve, SNAPSHOT_CAPS, snapshotValueAt } from './automationSnapshot'
+import type { MusicCommand, MusicSection } from './model'
+import { MOD_CAPS, modTargetKey, modulationListProblem, type LfoShape, type ModAssignment, type ModCurve, type Modulator } from './modulationModel'
+import { TempoMap, TICKS_PER_QUARTER } from './timebase'
+
+export { MOD_CAPS, modulationListProblem, modTargetKey }
+export type { ModAssignment, Modulator } from './modulationModel'
+
+/** Points of one modulated lane / of all modulated lanes together (half the engine's total, the rest stays for automation). */
+export const MOD_LANE_POINTS = 16384
+export const MOD_TOTAL_POINTS = SNAPSHOT_CAPS.totalPoints / 2
+/** Lane spacing bounds in samples (the engine moves built-in parameters on a 64-sample grid). */
+export const MOD_MIN_STEP = 64
+export const MOD_MAX_STEP = 4096
+/** Lane points per LFO cycle at the finest spacing. */
+export const MOD_POINTS_PER_CYCLE = 32
+const TAIL_SEC = 2
+
+export const MOD_NOTICE = {
+  follower: 'The audio follower is saved but does not play yet: it needs the engine to listen to the source track.',
+  noTempo: 'This modulator follows the tempo, and the tempo map cannot be read. It does not play.',
+  targetGone: 'The parameter this modulator drives was removed. The assignment is kept but not played.',
+  off: 'Switched off.',
+  tooDense: 'Too much modulation for this song length: this target is not modulated. Remove a modulator or use slower ones.'
+} as const
+
+/** The section's modulators, validated (an unreadable list gives none: it is kept in the file, never rewritten here). */
+export function readModulators(s: MusicSection): Modulator[] {
+  const raw = (s as Record<string, unknown>).modulators
+  if (raw === undefined || modulationListProblem(raw) !== null) return []
+  return raw as Modulator[]
+}
+
+/** True when the section holds a modulator list this build cannot read (shown to the user; the data stays as it is). */
+export function modulatorsUnreadable(s: MusicSection): boolean {
+  const raw = (s as Record<string, unknown>).modulators
+  return raw !== undefined && modulationListProblem(raw) !== null
+}
+
+// ---- sources -------------------------------------------------------------------------------------------------------
+
+/** A prepared modulator: output at a whole project sample, and the samples where the output jumps or bends. */
+export interface ModSource {
+  out: (sample: number) => number
+  /** Sorted fractional sample positions of jumps / kinks inside [0, end]. */
+  edges: number[]
+  /** Shortest smooth cycle in samples (sets the lane spacing); Infinity for piecewise-linear sources. */
+  period: number
+}
+
+export interface ModContext { sr: number; tempo?: TempoMap; end: number; section: MusicSection }
+
+/** Unipolar LFO wave at cycle fraction f (0..1). Sine starts at 0 at phase 0. */
+export function lfoWave(shape: LfoShape, f: number): number {
+  switch (shape) {
+    case 'sine': return 0.5 - 0.5 * Math.cos(2 * Math.PI * f)
+    case 'triangle': return f < 0.5 ? 2 * f : 2 - 2 * f
+    case 'square': return f < 0.5 ? 1 : 0
+    case 'sawUp': return f
+    case 'sawDown': return 1 - f
+  }
+}
+
+const frac = (x: number): number => x - Math.floor(x)
+const beatsAt = (tempo: TempoMap, sample: number): number => tempo.samplesToTicks(sample) / TICKS_PER_QUARTER
+const sampleOfBeat = (tempo: TempoMap, beat: number): number => tempo.ticksToSamplesExact(beat * TICKS_PER_QUARTER)
+
+/** Shortest beat in samples (fastest tempo of the map). */
+function shortestBeat(s: MusicSection, sr: number): number {
+  const bpm = Math.max(1, ...s.tempoMap.map((e) => e.bpm))
+  return (sr * 60) / bpm
+}
+
+/** Samples where a cycle counted in beats crosses `k * len + offset` (all k) inside [0, end]. */
+function beatGrid(tempo: TempoMap, len: number, offset: number, end: number, cap: number): number[] {
+  const out: number[] = []
+  const last = beatsAt(tempo, end)
+  for (let k = Math.ceil(-offset / len); k * len + offset <= last && out.length <= cap; k++) {
+    const b = k * len + offset
+    if (b >= 0) out.push(sampleOfBeat(tempo, b))
+  }
+  return out
+}
+
+function lfoSource(m: Modulator, c: ModContext, cap: number): ModSource | string {
+  const shape = m.shape ?? 'sine'
+  const ph = m.phase ?? 0
+  const jumps = shape === 'square' ? [0, 0.5] : shape === 'sawUp' || shape === 'sawDown' ? [0] : shape === 'triangle' ? [0, 0.5] : []
+  if (m.rateHz !== undefined) {
+    const hz = m.rateHz
+    const edges: number[] = []
+    for (const j of jumps) {
+      for (let k = Math.ceil(ph - j); ; k++) {
+        const at = ((k + j - ph) / hz) * c.sr
+        if (at > c.end || edges.length > cap) break
+        if (at >= 0) edges.push(at)
+      }
+    }
+    return { out: (x) => lfoWave(shape, frac((x / c.sr) * hz + ph)), edges: edges.sort((a, b) => a - b), period: c.sr / hz }
+  }
+  if (!c.tempo) return MOD_NOTICE.noTempo
+  const tempo = c.tempo
+  const len = m.rateBeats!
+  const edges = jumps.flatMap((j) => beatGrid(tempo, len, (j - ph) * len, c.end, cap)).sort((a, b) => a - b)
+  return { out: (x) => lfoWave(shape, frac(beatsAt(tempo, x) / len + ph)), edges, period: len * shortestBeat(c.section, c.sr) }
+}
+
+function stepSource(m: Modulator, c: ModContext, cap: number): ModSource | string {
+  if (!c.tempo) return MOD_NOTICE.noTempo
+  const tempo = c.tempo
+  const steps = m.steps!
+  const len = m.stepBeats!
+  return {
+    out: (x) => steps[Math.floor(beatsAt(tempo, x) / len + 1e-9) % steps.length],
+    edges: beatGrid(tempo, len, 0, c.end, cap),
+    period: Infinity
+  }
+}
+
+/** Gate events (sample, on) of an envelope, sorted; an on while open retriggers. */
+function envelopeGates(m: Modulator, c: ModContext, cap: number): Array<{ at: number; on: boolean }> | string {
+  const t = m.trigger!
+  const ev: Array<{ at: number; on: boolean }> = []
+  if (t.everyBeats !== undefined) {
+    if (!c.tempo) return MOD_NOTICE.noTempo
+    const tempo = c.tempo
+    for (const b of beatGrid(tempo, t.everyBeats, 0, c.end, cap)) {
+      const beat = beatsAt(tempo, b)
+      ev.push({ at: b, on: true }, { at: sampleOfBeat(tempo, beat + t.everyBeats / 2), on: false })
+    }
+  } else {
+    if (!c.tempo) return MOD_NOTICE.noTempo
+    const tempo = c.tempo
+    for (const clip of c.section.midi?.clips ?? []) {
+      if (clip.trackId !== t.track) continue
+      for (const n of clip.notes) {
+        ev.push({ at: tempo.ticksToSamplesExact(clip.startTick + n.tick), on: true })
+        ev.push({ at: tempo.ticksToSamplesExact(clip.startTick + n.tick + n.duration), on: false })
+        if (ev.length > cap * 2) break
+      }
+    }
+  }
+  // offs sort before ons at the same instant (a new note right after an old one retriggers)
+  return ev.sort((a, b) => a.at - b.at || Number(a.on) - Number(b.on))
+}
+
+/**
+ * ADSR envelope, linear segments, retriggered from its current level (no jump unless a time is 0). The gate is open while
+ * any trigger note is held.
+ */
+function envelopeSource(m: Modulator, c: ModContext, cap: number): ModSource | string {
+  const gates = envelopeGates(m, c, cap)
+  if (typeof gates === 'string') return gates
+  const sr = c.sr
+  const A = (m.attackSec ?? 0.01) * sr
+  const D = (m.decaySec ?? 0.2) * sr
+  const S = m.sustain ?? 0.7
+  const R = (m.releaseSec ?? 0.3) * sr
+  // level after `dt` samples of an open gate that opened at level l0
+  const openLevel = (l0: number, dt: number): number => {
+    const ta = A * (1 - l0)
+    if (dt < ta) return l0 + dt / A
+    const td = dt - ta
+    if (td < D) return 1 - (1 - S) * (td / D)
+    return S
+  }
+  // release falls at full scale per R samples, so it reaches 0 after R * l1
+  const closedLevel = (l1: number, dt: number): number => (R <= 0 ? 0 : Math.max(0, l1 - dt / R))
+  // walk the gates once: the level at each state change and the kinks (end of attack, decay, release)
+  const starts: number[] = []
+  const levels: number[] = []
+  const open: boolean[] = []
+  const edges: number[] = []
+  let held = 0
+  let level = 0
+  let since = 0
+  let isOpen = false
+  const levelAt = (x: number): number => (isOpen ? openLevel(level, x - since) : closedLevel(level, x - since))
+  for (const g of gates) {
+    const nowLevel = levelAt(g.at)
+    const wasOpen: boolean = isOpen
+    held = Math.max(0, held + (g.on ? 1 : -1))
+    const willOpen = held > 0
+    if (g.on || wasOpen !== willOpen) {
+      level = nowLevel
+      since = g.at
+      isOpen = willOpen
+      starts.push(g.at)
+      levels.push(level)
+      open.push(isOpen)
+      edges.push(g.at)
+      if (isOpen) { const ta = A * (1 - level); edges.push(g.at + ta, g.at + ta + D) } else edges.push(g.at + R * level)
+    }
+  }
+  const out = (x: number): number => {
+    let lo = -1
+    let hi = starts.length
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (starts[mid] <= x) lo = mid; else hi = mid }
+    if (lo < 0) return 0
+    return open[lo] ? openLevel(levels[lo], x - starts[lo]) : closedLevel(levels[lo], x - starts[lo])
+  }
+  return { out, edges: edges.filter((e) => e >= 0 && e <= c.end).sort((a, b) => a - b), period: Infinity }
+}
+
+/** Held value of a MIDI signal from the source track's clips (last event wins; before the first event 0). */
+function midiSource(m: Modulator, c: ModContext, cap: number): ModSource | string {
+  if (!c.tempo) return MOD_NOTICE.noTempo
+  const tempo = c.tempo
+  const src = m.source!
+  const ch = (x: number): boolean => src.channel === undefined || src.channel === x
+  const ev: Array<{ at: number; v: number }> = []
+  for (const clip of c.section.midi?.clips ?? []) {
+    if (clip.trackId !== src.track) continue
+    const at = (tick: number): number => tempo.ticksToSamplesExact(clip.startTick + tick)
+    if (src.signal === 'velocity') {
+      for (const n of clip.notes) if (ch(n.channel)) ev.push({ at: at(n.tick), v: n.velocity / 127 })
+    } else {
+      for (const e of clip.events) {
+        if (e.type !== src.signal || !ch(e.channel) || e.tick > clip.lengthTicks) continue
+        if (src.signal === 'cc' && e.number !== src.number) continue
+        if (src.signal === 'polyPressure' && src.number !== undefined && e.number !== src.number) continue
+        ev.push({ at: at(e.tick), v: (e.value ?? 0) / (src.signal === 'pitchBend' ? 16383 : 127) })
+      }
+    }
+    if (ev.length > cap) break
+  }
+  ev.sort((a, b) => a.at - b.at)
+  const ats = ev.map((e) => e.at)
+  const out = (x: number): number => {
+    let lo = -1
+    let hi = ev.length
+    while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (ats[mid] <= x) lo = mid; else hi = mid }
+    return lo < 0 ? (src.signal === 'pitchBend' ? 0.5 : 0) : ev[lo].v
+  }
+  return { out, edges: ats.filter((e) => e >= 0 && e <= c.end), period: Infinity }
+}
+
+/** The modulator's unipolar source, or why it does not play. Output is mapped to -1..1 for bipolar modulators. */
+export function prepareModulator(m: Modulator, c: ModContext, cap = MOD_LANE_POINTS): ModSource | string {
+  if (m.enabled === false) return MOD_NOTICE.off
+  let s: ModSource | string
+  switch (m.kind) {
+    case 'lfo': s = lfoSource(m, c, cap); break
+    case 'step': s = stepSource(m, c, cap); break
+    case 'envelope': s = envelopeSource(m, c, cap); break
+    case 'midi': s = midiSource(m, c, cap); break
+    default: return MOD_NOTICE.follower
+  }
+  if (typeof s === 'string' || !m.bipolar) return s
+  const uni = s.out
+  return { ...s, out: (x) => 2 * uni(x) - 1 }
+}
+
+/** Response curve applied to a modulator output (-1..1), sign kept. */
+export function modResponse(curve: ModCurve | undefined, x: number): number {
+  const a = Math.abs(x)
+  const y = curve === 'exp' ? a * a : curve === 'log' ? Math.sqrt(a) : a
+  return x < 0 ? -y : y
+}
+
+// ---- targets -------------------------------------------------------------------------------------------------------
+
+const PROP_RANGE = { volume: automationRange('volume'), pan: automationRange('pan') }
+/** Normalised 0..1 -> lane units (volume dB, pan -1..1; effect lanes are 0..1 already). */
+function fromNorm(prop: ModAssignment['prop'], n: number): number {
+  if (prop === 'volume' || prop === 'pan') { const r = PROP_RANGE[prop]; return r.min + (r.max - r.min) * n }
+  return n
+}
+function toNorm(prop: ModAssignment['prop'], v: number): number {
+  if (prop === 'volume' || prop === 'pan') { const r = PROP_RANGE[prop]; return (v - r.min) / (r.max - r.min) }
+  return v
+}
+
+/** The automation curve shape an assignment's target has (for lookups and the lane we write). */
+function asCurve(a: ModAssignment, id: string): AutomationCurve {
+  const param: AutomationParamRef | undefined = a.param ? { slot: a.param.slot, ...(a.param.id !== undefined ? { id: a.param.id } : {}), ...(a.param.key !== undefined ? { key: a.param.key } : {}) } : undefined
+  return { id, prop: a.prop, target: a.track, anchor: 'absolute', points: [], ...(param ? { param } : {}) }
+}
+
+const sameTarget = (c: AutomationCurve, a: ModAssignment): boolean =>
+  c.prop === a.prop && c.target === a.track && (c.param?.slot ?? '') === (a.param?.slot ?? '') && c.param?.id === a.param?.id && c.param?.key === a.param?.key
+
+export interface TargetState {
+  applied: boolean
+  notice: string | null
+  /** The parameter's own value, normalised, when no lane exists (null: use the assignment's base). */
+  own: number | null
+  /** Lane points should hold (choice or log-scaled built-in parameters: the engine re-tessellates linear segments there). */
+  hold: boolean
+}
+
+/** Whether an assignment's parameter exists and can play, and its own stored value. */
+export function targetState(s: MusicSection, a: ModAssignment): TargetState {
+  const gone = { applied: false, notice: MOD_NOTICE.targetGone, own: null, hold: false }
+  const track = a.track === 'master' ? null : s.tracks.find((t) => t.id === a.track)
+  if (a.track !== 'master' && !track) return gone
+  if (a.prop === 'volume') return { applied: true, notice: null, own: toNorm('volume', 0), hold: false }
+  if (a.prop === 'pan') return { applied: true, notice: null, own: toNorm('pan', track?.pan ?? 0), hold: false }
+  const c = asCurve(a, 'probe')
+  if (a.prop === 'insertParam' || a.prop === 'insertMix') {
+    const st = insertLaneState(s, c)
+    if (!st.applied || !st.insert) return gone
+    if (a.prop === 'insertMix') return { applied: true, notice: null, own: Math.min(1, Math.max(0, st.insert.mix)), hold: false }
+    const spec = st.spec ?? INSERT_PARAMS[st.insert.type][st.index]
+    const v = st.insert.params[st.index] ?? spec.def
+    return { applied: true, notice: null, own: paramToNorm(spec, v), hold: !!spec.steps || paramLogScaled(spec) }
+  }
+  const st = pluginLaneState(s, c)
+  if (!st.applied) return { ...gone, notice: st.notice ?? MOD_NOTICE.targetGone }
+  return { applied: true, notice: null, own: null, hold: false }
+}
+
+// ---- folding into automation ---------------------------------------------------------------------------------------
+
+interface Driver { a: ModAssignment; src: ModSource }
+
+/** End of the baked range: the song (clips, comps, MIDI), the loop and every automation point, plus a tail. */
+export function modulationEnd(s: MusicSection, tempo?: TempoMap): number {
+  let end = arrangementEnd(s)
+  if (s.loop) end = Math.max(end, s.loop.end)
+  for (const c of s.automation ?? []) {
+    const p = c.points[c.points.length - 1]
+    if (!p) continue
+    end = Math.max(end, c.anchor === 'absolute' ? p.pos : tempo ? tempo.ticksToSamples(p.pos) : 0)
+  }
+  return end > 0 ? Math.ceil(end + TAIL_SEC * s.sampleRate) : 0
+}
+
+const roundStep = (x: number): number => Math.min(MOD_MAX_STEP, Math.max(MOD_MIN_STEP, Math.ceil(x / MOD_MIN_STEP) * MOD_MIN_STEP))
+
+/** Lane sample positions: a regular grid, the centre lane's breakpoints, and both sides of every source jump. */
+function laneGrid(end: number, step: number, base: readonly number[] | null, drivers: readonly Driver[]): number[] {
+  const at = new Set<number>()
+  for (let x = 0; x < end; x += step) at.add(x)
+  at.add(end)
+  if (base) {
+    for (let i = 0; i < base.length; i += 3) {
+      if (base[i] > end) break
+      at.add(base[i])
+      // a hold that ends while modulation ramps: keep the step exact
+      if (base[i + 2] === 1 && i + 3 < base.length && base[i + 3] - 1 > base[i]) at.add(Math.min(end, base[i + 3] - 1))
+    }
+  }
+  for (const d of drivers) {
+    // the last whole sample before the jump and the first one on or after it (a jump exactly on a sample belongs to it)
+    // (an edge within rounding error of a whole sample gets both readings, so float error never leaves a jump unpinned)
+    const pin = (c: number): void => {
+      if (c - 1 >= 0 && c - 1 <= end) at.add(c - 1)
+      if (c >= 0 && c <= end) at.add(c)
+    }
+    for (const e of d.src.edges) {
+      pin(Math.ceil(e))
+      const r = Math.round(e)
+      if (Math.abs(e - r) < 1e-6) { pin(r); pin(r + 1) }
+    }
+  }
+  return [...at].sort((x, y) => x - y)
+}
+
+/** Modulated value (lane units) of one target at sample x: centre from the lane (engine-equivalent) or own value, plus the drivers. */
+export function modulatedValueAt(x: number, drivers: readonly Driver[], base: readonly number[] | null, own: number | null): number {
+  const a0 = drivers[0].a
+  const centre = base ? toNorm(a0.prop, snapshotValueAt(base, x)) : own ?? a0.base ?? 0.5
+  let sum = 0
+  let lo = 0
+  let hi = 1
+  for (const d of drivers) {
+    sum += d.a.depth * modResponse(d.a.curve, d.src.out(x))
+    lo = Math.max(lo, d.a.min ?? 0)
+    hi = Math.min(hi, d.a.max ?? 1)
+  }
+  if (hi < lo) hi = lo
+  return fromNorm(a0.prop, Math.min(hi, Math.max(lo, centre + sum)))
+}
+
+export interface ModulationReport {
+  /** Modulator id -> why it does not play (absent: plays). */
+  modulators: Record<string, string>
+  /** `${modulatorId}\u0000${modTargetKey}` -> why that assignment does not play. */
+  assignments: Record<string, string>
+  /** Lanes written and their total points. */
+  lanes: number
+  points: number
+}
+
+/**
+ * The section as the engine plays it: modulators folded into automation lanes (see the module comment), the `modulators` key
+ * dropped. Returns the same object when the section has no `modulators` key. Run after `applyVcas` (a track's volume lane
+ * then already holds its VCA lanes, and modulation adds on top). The result applied again is unchanged.
+ */
+export function applyModulation(s: MusicSection, report?: ModulationReport): MusicSection {
+  const raw = (s as Record<string, unknown>).modulators
+  if (raw === undefined) return s
+  const { modulators: _drop, ...rest } = s as MusicSection & { modulators?: unknown }
+  const mods = readModulators(s)
+  if (mods.length === 0) return rest as MusicSection
+  let tempo: TempoMap | undefined
+  try { tempo = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate) } catch { tempo = undefined }
+  const end = modulationEnd(s, tempo)
+  if (end <= 0) return rest as MusicSection
+  const ctx: ModContext = { sr: s.sampleRate, tempo, end, section: s }
+
+  // group the playing assignments by target
+  const groups = new Map<string, { drivers: Driver[]; st: TargetState }>()
+  for (const m of mods) {
+    const src = prepareModulator(m, ctx)
+    if (typeof src === 'string') { if (report) report.modulators[m.id] = src; continue }
+    for (const a of m.targets) {
+      const key = modTargetKey(a)
+      let g = groups.get(key)
+      if (!g) {
+        const st = targetState(s, a)
+        if (!st.applied) { if (report) report.assignments[`${m.id}\u0000${key}`] = st.notice ?? MOD_NOTICE.targetGone; continue }
+        g = { drivers: [], st }
+        groups.set(key, g)
+      }
+      g.drivers.push({ a, src })
+    }
+  }
+  if (groups.size === 0) return rest as MusicSection
+
+  const curves = s.automation ?? []
+  const usedIds = new Set(curves.map((c) => c.id))
+  const replaced = new Set<AutomationCurve>()
+  const written: AutomationCurve[] = []
+  const plans = [...groups.entries()].map(([key, g]) => {
+    const own = curves.filter((c) => sameTarget(c, g.drivers[0].a))
+    const baseCurve = own.find((c) => c.points.length > 0 && (c.anchor === 'absolute' || tempo)) ?? null
+    const base = baseCurve ? compileCurve(baseCurve, tempo) : null
+    const period = Math.min(...g.drivers.map((d) => d.src.period))
+    // long songs: the regular grid takes at most 3/4 of the lane's points (the rest for jumps and the centre lane)
+    const fit = Math.ceil(end / ((MOD_LANE_POINTS * 3) / 4) / MOD_MIN_STEP) * MOD_MIN_STEP
+    const step = Math.max(fit, roundStep(Number.isFinite(period) ? period / MOD_POINTS_PER_CYCLE : MOD_MAX_STEP / 4))
+    return { key, g, own, baseCurve, base, step }
+  })
+  // coarsen every lane together until the modulation fits its share of the engine's points
+  let grids = plans.map((p) => laneGrid(end, p.step, p.base, p.g.drivers))
+  for (let round = 0; round < 8 && grids.reduce((n, x) => n + x.length, 0) > MOD_TOTAL_POINTS; round++) {
+    for (const p of plans) p.step = Math.min(MOD_MAX_STEP * 64, p.step * 2)
+    grids = plans.map((p) => laneGrid(end, p.step, p.base, p.g.drivers))
+  }
+  let total = 0
+  plans.forEach((p, i) => {
+    const xs = grids[i]
+    if (xs.length > MOD_LANE_POINTS || total + xs.length > MOD_TOTAL_POINTS) {
+      if (report) for (const d of p.g.drivers) report.assignments[`${idOf(mods, d)}\u0000${p.key}`] = MOD_NOTICE.tooDense
+      return
+    }
+    total += xs.length
+    const k = p.g.st.hold ? 'hold' : 'linear'
+    const points = xs.map((x) => ({ pos: x, v: modulatedValueAt(x, p.g.drivers, p.base, p.g.st.own), e: { k } as AutomationCurve['points'][number]['e'] }))
+    let id = p.baseCurve?.id ?? `${p.g.drivers[0].a.track}.mod`
+    for (let n = 2; !p.baseCurve && usedIds.has(id); n++) id = `${p.g.drivers[0].a.track}.mod${n}`
+    usedIds.add(id)
+    for (const c of p.own) replaced.add(c)
+    written.push({ ...asCurve(p.g.drivers[0].a, id), points })
+  })
+  if (report) { report.lanes = written.length; report.points = total }
+  const out: MusicSection = { ...(rest as MusicSection), automation: [...curves.filter((c) => !replaced.has(c)), ...written] }
+  return out
+}
+
+function idOf(mods: readonly Modulator[], d: Driver): string {
+  return mods.find((m) => m.targets.includes(d.a))?.id ?? '?'
+}
+
+/** What plays and what does not, for the UI (no lanes are built for the answer beyond what `applyModulation` does). */
+export function modulationReport(s: MusicSection): ModulationReport {
+  const r: ModulationReport = { modulators: {}, assignments: {}, lanes: 0, points: 0 }
+  applyModulation(s, r)
+  for (const m of readModulators(s)) {
+    if (r.modulators[m.id] !== undefined) continue
+    for (const a of m.targets) {
+      const st = targetState(s, a)
+      if (!st.applied) r.assignments[`${m.id}\u0000${modTargetKey(a)}`] = st.notice ?? MOD_NOTICE.targetGone
+    }
+  }
+  return r
+}
+
+// ---- commands (each one undo step) ---------------------------------------------------------------------------------
+
+const setModulation = (modulators: Modulator[], label: string): MusicCommand => ({ op: 'setModulation', modulators, label })
+
+/** Default new modulator of a kind (sync LFO 1 bar sine; envelope every beat; 8-step sequence of 1/8 notes). */
+export function newModulator(id: string, kind: Modulator['kind'], name: string): Modulator {
+  const base = { id, name, kind, bipolar: kind === 'lfo', targets: [] as ModAssignment[] }
+  switch (kind) {
+    case 'lfo': return { ...base, shape: 'sine', rateBeats: 4, phase: 0 }
+    case 'step': return { ...base, steps: [1, 0.25, 0.75, 0.25, 1, 0.5, 0.75, 0], stepBeats: 0.5 }
+    case 'envelope': return { ...base, attackSec: 0.01, decaySec: 0.2, sustain: 0.6, releaseSec: 0.3, trigger: { everyBeats: 1 } }
+    case 'midi': return { ...base, source: { track: '', signal: 'velocity' } }
+    case 'follower': return { ...base, attackSec: 0.01, releaseSec: 0.2, source: { track: '' } }
+  }
+}
+
+export function addModulatorCommand(s: MusicSection, m: Modulator): MusicCommand {
+  return setModulation([...readModulators(s), m], 'Add modulator')
+}
+
+export function removeModulatorCommand(s: MusicSection, id: string): MusicCommand {
+  return setModulation(readModulators(s).filter((m) => m.id !== id), 'Remove modulator')
+}
+
+export type ModulatorPatch = Partial<Omit<Modulator, 'id' | 'targets'>>
+export function updateModulatorCommand(s: MusicSection, id: string, patch: ModulatorPatch, label = 'Change modulator'): MusicCommand {
+  return setModulation(readModulators(s).map((m) => (m.id === id ? { ...m, ...patch } : m)), label)
+}
+
+/** Assigns (or re-sets the depth/curve/range of) one target of a modulator. */
+export function assignModulatorCommand(s: MusicSection, id: string, a: ModAssignment): MusicCommand {
+  const key = modTargetKey(a)
+  return setModulation(readModulators(s).map((m) => (m.id !== id ? m : { ...m, targets: [...m.targets.filter((x) => modTargetKey(x) !== key), a] })), 'Assign modulation')
+}
+
+export function unassignModulatorCommand(s: MusicSection, id: string, targetKey: string): MusicCommand {
+  return setModulation(readModulators(s).map((m) => (m.id !== id ? m : { ...m, targets: m.targets.filter((x) => modTargetKey(x) !== targetKey) })), 'Remove modulation target')
+}

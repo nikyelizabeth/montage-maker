@@ -1,31 +1,43 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: b1ced2abc UIREVIEW-R12b-G4-VCA-macros-fix: waiting loop removed
-Done: none (review not started; Depends FIX-R12b-G4-VCA-macros-review not done)
-Next action: manager runs queue/3712c1a, then re-queues queue-hold/3712c1bb
+Last commit: (this commit) cp1 modulator types + assignment model + engine fold
+Done: cp1 (model, combine rule, applyModulation fold into automation lanes at playbackSync + audio:render:start; modulation 16/16)
+Next action: cp2 integration test: modulated insert/volume through the real engine render (rtEngine-style test) proving export = folded lanes; then cp3 UI (Modulation panel in the mixer strip/inspector, dark-safe) + help + shots.
 Failing: none
 Files in progress (uncommitted): none
+Design decision (Claude): modulators are pure functions of project time + project data, so they are folded into ordinary automation lanes on the control plane (same pattern as applyVcas); no new RT code; audio follower is stored but not played (needs engine signal access: follow-up).
 
 # Task
-Status: blocked
+Status: ready
+Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-R12b-G4-VCA-macros-fix
+Id: R12b-EP2-modulation
 Release: 1.6.12
 Lane: A
-Size: small
-Depends: FIX-R12b-G4-VCA-macros-review
-Owns: planning/reports/UIREVIEW-R12b-G4-VCA-macros-fix.md
-Must-not-touch: stable checkout/data; runner/release scripts; src/**, test/**, any baseline (review only)
+Size: large
+Depends: R12b-G4-VCA-macros
+Owns: native/audio-service/**/modulat*, src/shared/**/modulat*, src/renderer/**/music/**/modulat*, test/**/modulat*, docs/help/music/**/modulation*, planning/reports/R12b-EP2-modulation.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
 Patent: none known
-Tests: none (review of committed shots; take a missing shot with planning/app/checks/mixer-vca.mjs in desktop mode only if needed)
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; RT-safe modulation; project save/restore
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
 # Goal
-Independent final UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the fix 3712c1a for the mixer VCA settings panel, the 1366x768 VCA strip, and the keyboard walk. Read planning/reports/UIREVIEW-R12b-G4-VCA-macros.md (findings #1-#5), planning/reports/FIX-R12b-G4-VCA-macros-review.md, planning/designs/concept/MixerV2.png and the new planning/app/shots/mixer-vca-* shots (all 7 themes, both sizes; open at least mirage, light, hc, pink).
+EP-2 universal modulation: LFO/envelope/step/follower/MIDI-MPE on built-in or plugin params; depth/range/curve; combine with automation predictably; saved; undoable.
 
 ## Checkpoints
-1. Difference table + UX table + verdict in the report. Done when each of findings #1-#5 is marked fixed/remaining with the shot that proves it.
-2. Review cap (CURRENT-RULES 2026-11-10 04:20): this is the LAST round. Remaining blocking/major defects: one FIX file into planning/queue-hold (not queue) and say so in the report. Minor polish goes to queue-hold too. Done when the report names the file or says PASS.
+1. Modulator types + assignment model. Done when unit tests cover combine rules.
+2. Plugin param + built-in targets. Done when integration tests PASS.
+3. Help + Music Channel hooks. Done when shots+COVERAGE.
 
-## Manager decisions
-- Same review as the earlier copy of this task, re-queued with the name 3712c1bb so it sorts after the fix 3712c1a. The runner can then run the fix before this review.
-- If FIX-R12b-G4-VCA-macros-review is still not done when this runs, stop with Result: waiting naming it. Do not review the old pre-fix shots.
+
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
+- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
+- Unfinished controls stay dark/labelled; never mark mocks done.
