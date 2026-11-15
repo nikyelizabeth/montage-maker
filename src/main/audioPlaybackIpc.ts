@@ -24,7 +24,8 @@ import { realtimeCapture } from './realtimeBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, playbackSoloPlan, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
-import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, renderFileFilter, renderOutput, renderSpan, stemFileProblem, stemSection, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, renderFileFilter, renderOutput, renderSpan, stemFileProblem, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { stemKeyPlan } from '../shared/music/stemsKey'
 import { formatLabel, mixVariantFiles, planStemVariants, renderFormatRequests } from '../shared/stemVariants'
 import { encodingSink, isEncoded } from './audioEncode'
 import { testHooksOn } from '../shared/testHooks'
@@ -368,7 +369,8 @@ function slotNames(section: { tracks: readonly { id: string; name: string }[] })
 function stemJob(c: StemRenderStart, folder: string, it: { trackIds: readonly string[] }, plainRequest: RenderRequest, target: string, title: string): { job: RenderJobParams } | { error: string } {
   const { domain, refs, span } = c
   const container = containerOf(plainRequest)
-  const sec = stemSection(c.section, it.trackIds)
+  // A key source outside the stem plays key-only, so the stem ducks as in the full mix (stemsKey.ts).
+  const { section: sec, keyOnly } = stemKeyPlan(c.section, it.trackIds)
   let instr: InstrumentScore | undefined
   if (c.viaInstruments) {
     const built = buildInstrumentScore(sec, span.startSample, span.lengthSamples)
@@ -398,7 +400,7 @@ function stemJob(c: StemRenderStart, folder: string, it: { trackIds: readonly st
       prepare: async () => {
         await live?.stop()
         lastMetronomeKey = '' // the service graph is now the stem's: the next editor sync must be a full one
-        const s = await c.s.sync(sec, refs)
+        const s = await c.s.sync(sec, refs, undefined, keyOnly)
         return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
       },
       openSink: async () => {

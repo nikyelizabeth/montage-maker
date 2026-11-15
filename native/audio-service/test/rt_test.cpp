@@ -553,6 +553,7 @@ private:
 // happen), catch-up (no wait at all: the block was already due because an earlier block started late). `affinity=last` pins the pacer thread to the last logical CPU, `affinity=not0` to every CPU but CPU 0.
 static bool gGaps = false;
 static bool gLoudness = false; // DAW-GAP-MT1: soak/soakbuf with the master tap on and a loudness analyser thread draining it
+static bool gKeyed = false;    // soak/soakbuf: t0 keys compressors on t1..t4 and a gate on t5 (sidechain key edges under pacing)
 static const char* gAffinity = nullptr;
 #ifdef _WIN32
 struct GapRecord { double atS, lateUs, wakeLateUs, stepUs, stepRanUs; int cpuBefore, cpuAfter; const char* cls; };
@@ -637,7 +638,19 @@ static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
             char id[8]; std::snprintf (id, sizeof id, "t%d", t);
             g.tracks.push_back (track (id, 0.5f, (t - 8) / 8.0f, { sine (0, (int64_t) 100000000, 110.0f * (float) (t + 1), 0.05f) }));
         }
-        c.setGraph (g); c.play(); c.setLoop (0, 48000 * 5, true);
+        if (gKeyed)
+        {
+            g.chains = true;
+            for (int t = 1; t <= 5; ++t)
+            {
+                const auto type = t == 5 ? mmdsp::FxType::Gate : mmdsp::FxType::Compressor;
+                InsertSpec k; k.type = (uint8_t) type; k.mix = 1.0f; mmdsp::defaultParams (type, k.p.data());
+                k.p[6] = 1.0f; k.key = 0; // key source external, from t0
+                g.tracks[(size_t) t].inserts = { k };
+            }
+        }
+        if (! c.setGraph (g).empty()) { std::printf ("SOAK %4d frames: graph refused\n", bs); continue; }
+        c.play(); c.setLoop (0, 48000 * 5, true);
         pacer.lock (e);
         std::atomic<bool> stopP { false };
         std::thread prod ([&] { int i = 0; while (! stopP) { ParamUpdate u; u.gain = 0.4f + 0.1f * (float) (i++ % 5); c.setTrack ("t3", u); std::this_thread::sleep_for (std::chrono::milliseconds (10)); } });
@@ -779,6 +792,7 @@ static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
         stopP = true; prod.join();
         if (analyser.joinable()) analyser.join();
         const auto s = e.stats();
+        if (gKeyed) std::printf ("SOAKKEY %4d frames: 5 keyed inserts (4 compressors + 1 gate keyed from t0)\n", bs);
         std::printf ("SOAK %4d frames: %d s, 16 tracks sine + loop: deadline misses (xruns) %lld, callback overruns %llu, cpu avg %.2f%%, cpu peak %.2f%%, late commands %llu\n",
                      bs, seconds, misses, (unsigned long long) s.overruns, s.cpuAvg * 100.0, s.cpuPeak * 100.0, (unsigned long long) s.lateCommands);
         if (gLoudness)
@@ -1441,6 +1455,116 @@ static void testSidechainKey()
         bad.tracks[2].inserts[0].key = 0; bad.tracks[2].inserts[0].type = (uint8_t) mmdsp::FxType::Eq;
         CHECK (ctl.setGraph (bad) == "bad key input", "key on an EQ refused");
     }
+}
+
+// Offline render of `g` with an optional automation snapshot; interleaved L R floats with the pre-roll dropped.
+static std::vector<float> offlineKeyed (const GraphSpec& g, int frames, const AutomationSpec* s = nullptr)
+{
+    OfflineSpec o; o.sampleRate = 48000; o.start = 0; o.length = frames; o.bitDepth = 32;
+    OfflineRender off; ClipStore store;
+    std::vector<float> lr;
+    if (! off.begin (g, &store, o).empty()) return lr;
+    if (s != nullptr && ! off.setAutomation (*s).empty()) { off.end(); return lr; }
+    std::vector<uint8_t> bytes;
+    while (! off.done()) if (off.pull (frames, bytes) <= 0) break;
+    lr.resize (bytes.size() / 4);
+    if (! bytes.empty()) std::memcpy (lr.data(), bytes.data(), bytes.size());
+    off.end();
+    return lr;
+}
+static double maxDiffLr (const std::vector<float>& a, const std::vector<float>& b, int ch)
+{
+    if (a.size() != b.size() || a.empty()) return 1.0;
+    double d = 0.0;
+    for (size_t i = (size_t) ch; i < a.size(); i += 2) d = std::max (d, (double) std::fabs (a[i] - b[i]));
+    return d;
+}
+
+// R12b-strip-sidechain-finish cp1: (a) a parameter lane on the keyed compressor's threshold (runChainAutomated cuts the block
+// into 64-sample cells, the key is offset per cell) gives the same output at 64/333/4096-frame blocks, serial or multicore, and
+// live == offline. (b) The stem of the music track: the voice is rendered key-only (audible, no output, no sends: what
+// stemsKey.ts makes of a soloed-away key source that plays in the full mix), so the stem's music is ducked sample for sample
+// as in the full mix, also with latency on the voice. A stem that silences the voice instead (plain solo) does not duck.
+static void testSidechainKeyAutomatedAndStem()
+{
+    std::printf ("sidechain key: automated keyed threshold 64 == 333 == 4096 and live == offline; music stem with a key-only voice == full mix\n");
+    const int frames = 72000;
+    const GraphSpec g = sidechainGraph (true);
+    AutomationSpec s;
+    s.gen = 3;
+    AutomationSpec::Lane thr;
+    thr.track = "music"; thr.kind = AutoKind::InsertParam; thr.pos = 0; thr.param = 0;
+    thr.at = { 20000, 60000 }; thr.v = { -40.0, -20.0 }; thr.hold = { 0, 0 };
+    s.lanes = { thr };
+
+    Out ref;
+    for (int w : { 0, 3 })
+        for (int block : { 64, 333, 4096 })
+        {
+            Engine e; e.setSampleRate (48000.0);
+            if (w > 0) e.setWorkerHost (std::make_unique<GraphWorkers> (e, w, false));
+            Controller ctl (e);
+            CHECK (ctl.setGraph (g).empty(), "keyed graph accepted");
+            int applied = -1, ignored = -1;
+            CHECK (ctl.setAutomation (s, &applied, &ignored).empty() && applied == 1 && ignored == 0, "threshold lane applied to the keyed compressor");
+            ctl.play (0);
+            gAllocs.store (0);
+            gWorkerGuard.store (true);
+            const Out o = renderAll (e, frames, block);
+            gWorkerGuard.store (false);
+            CHECK (gAllocs.load() == 0, "no allocation with an automated keyed chain");
+            if (w == 0 && block == 64) { ref = o; continue; }
+            double d = 0.0;
+            for (int i = 0; i < frames; ++i) d = std::max ({ d, (double) std::fabs (o.l[(size_t) i] - ref.l[(size_t) i]), (double) std::fabs (o.r[(size_t) i] - ref.r[(size_t) i]) });
+            std::printf ("    automated key, %d workers, block %d vs serial 64: max |diff| %.3g\n", w, block, d);
+            CHECK (d == 0.0, "automated keyed chain: identical at every block size and worker count");
+        }
+    // The lane changes the ducking: under the voice the threshold is higher at the end (-20 dB) than at the start of the voice.
+    const Out plainKeyed = keyRender (g, frames, 64, 0);
+    const double dAuto = 20.0 * std::log10 (rmsR (ref, 52000, 58000) / std::max (rmsR (plainKeyed, 52000, 58000), 1e-12));
+    std::printf ("    music under the voice near the end: automated threshold vs fixed -30: %+.2f dB\n", dAuto);
+    CHECK (dAuto > 1.0, "the automated threshold acts on the keyed compressor (less ducking at -20 than at -30)");
+    const auto offA = offlineKeyed (g, frames, &s);
+    double dl = offA.size() == (size_t) frames * 2 ? 0.0 : 1.0;
+    for (int i = 0; dl == 0.0 && i < frames; ++i)
+        dl = std::max ({ dl, (double) std::fabs (ref.l[(size_t) i] - offA[(size_t) i * 2]), (double) std::fabs (ref.r[(size_t) i] - offA[(size_t) i * 2 + 1]) });
+    std::printf ("    automated key: offline vs live max |diff| %.3g\n", dl);
+    CHECK (dl == 0.0, "automated keyed chain: live == offline sample for sample");
+
+    // (b) stems. Full mix vs the music stem: the voice renders key-only, the pad (not in the stem, not a key source) is silent.
+    for (int lim = 0; lim < 2; ++lim)
+    {
+        const GraphSpec full = sidechainGraph (true, lim == 1);
+        GraphSpec stem = full;
+        stem.tracks[0].noOutput = true; // key-only voice
+        stem.tracks[1].mute = true;     // pad soloed away
+        const auto offFull = offlineKeyed (full, frames), offStem = offlineKeyed (stem, frames);
+        double leak = offStem.empty() ? 1.0 : 0.0;
+        for (size_t i = 0; i < offStem.size(); i += 2) leak = std::max (leak, (double) std::fabs (offStem[i]));
+        const double dr = maxDiffLr (offFull, offStem, 1);
+        std::printf ("    music stem%s: right (music) vs full mix max |diff| %.3g, voice leak on the left %.3g\n", lim ? " (limiter on the voice)" : "", dr, leak);
+        CHECK (dr == 0.0, "the music stem is ducked exactly as in the full mix (key-only source)");
+        // The left channel holds only the hard-right music's pan-law residue (cos(pi/2), ~1e-18); the voice peaks at 0.5.
+        CHECK (leak < 1e-12, "a key-only source adds nothing to the stem");
+        // Live keyed stem == offline keyed stem.
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        CHECK (ctl.setGraph (stem).empty(), "stem graph with a key-only source accepted");
+        ctl.play (0);
+        const int64_t pre = ctl.outputLatency();
+        const Out live = renderAll (e, frames + (int) pre, 64);
+        double dlive = offStem.size() == (size_t) frames * 2 ? 0.0 : 1.0;
+        for (int i = 0; dlive == 0.0 && i < frames; ++i) dlive = std::max (dlive, (double) std::fabs (live.r[(size_t) (i + pre)] - offStem[(size_t) i * 2 + 1]));
+        CHECK (dlive == 0.0, "key-only stem: live == offline");
+    }
+    GraphSpec silenced = sidechainGraph (true);
+    silenced.tracks[0].mute = true; silenced.tracks[1].mute = true;
+    const auto offS = offlineKeyed (silenced, frames);
+    double b = 0.0, a = 0.0;
+    for (int i = 6000; i < 18000; ++i) b += (double) offS[(size_t) i * 2 + 1] * offS[(size_t) i * 2 + 1];
+    for (int i = 36000; i < 48000; ++i) a += (double) offS[(size_t) i * 2 + 1] * offS[(size_t) i * 2 + 1];
+    const double flat = 10.0 * std::log10 (b / std::max (a, 1e-24));
+    std::printf ("    stem with the voice silenced instead: ducking %.2f dB\n", flat);
+    CHECK (std::fabs (flat) < 0.5, "a silenced (muted) key source gives no ducking (why the stem keeps it key-only)");
 }
 
 // FEATURE-convolution-reverb: a convolution reverb on a track (its 128-frame latency compensated by PDC) and a longer IR on the
@@ -3125,7 +3249,7 @@ int main (int argc, char** argv)
     gMainThread = std::this_thread::get_id();
     // A trailing `noprio` runs any soak without the real-time thread/memory setup (the pre-fix baseline, for A/B on one machine).
     std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: long soaks show progress, a crash still shows how far the run got
-    // Trailing options in any order: `noprio`, `spin<us>`, `pacer=event`, `gaps`, `affinity=last|not0`, `loudness` (soak/soakbuf only).
+    // Trailing options in any order: `noprio`, `spin<us>`, `pacer=event`, `gaps`, `affinity=last|not0`, `loudness`, `keyed` (soak/soakbuf only).
     bool rtSetup = true;
     while (argc >= 3)
     {
@@ -3135,6 +3259,7 @@ int main (int argc, char** argv)
         else if (last == "pacer=event") gEventPacer = true;
         else if (last == "gaps") gGaps = true;
         else if (last == "loudness") gLoudness = true;
+        else if (last == "keyed") gKeyed = true;
         else if (last == "affinity=last") gAffinity = "last";
         else if (last == "affinity=not0") gAffinity = "not0";
         else if (last.rfind ("workers=", 0) == 0) gSoakWorkers = std::clamp (std::atoi (last.c_str() + 8), 0, kMaxWorkers);
@@ -3173,6 +3298,7 @@ int main (int argc, char** argv)
     testRoutingOfflineParity();
     testGraphChainsNull();
     testSidechainKey();
+    testSidechainKeyAutomatedAndStem();
     testConvReverbNull();
     testConvUserIrNull();
     testGraphChainsAlignment();

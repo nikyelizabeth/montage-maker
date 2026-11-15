@@ -11,6 +11,7 @@ import type { AudioEvent } from '../shared/audioProtocol'
 import { MAX_BINARY_BYTES } from '../shared/audioProtocol'
 import { encodeClipChunk, CreditWindow } from '../shared/audioStream'
 import { irClipKey, mediaKey, sectionToGraph } from '../shared/audioPlayback'
+import type { StemKeyOnly } from '../shared/music/stemsKey'
 import { convIrRefusal, sectionIrSources } from '../shared/music/convIr'
 import type { GraphClick } from '../shared/audioGraph'
 import type { MusicSection } from '../shared/music/model'
@@ -211,13 +212,14 @@ export class PlaybackSession {
   }
 
   /** Brings the service in line with the section. Calls run one after the other. */
-  sync(section: MusicSection, refs: Readonly<Record<string, string>>, metronome?: { clicks: GraphClick[]; clickGain?: number }): Promise<SyncResult> {
-    const run = this.chain.then(() => this.doSync(section, refs, metronome))
+  /** `keyOnly`: a stem render's key-only tracks (stemsKey.ts); absent for playback and the full mix. */
+  sync(section: MusicSection, refs: Readonly<Record<string, string>>, metronome?: { clicks: GraphClick[]; clickGain?: number }, keyOnly?: StemKeyOnly | null): Promise<SyncResult> {
+    const run = this.chain.then(() => this.doSync(section, refs, metronome, keyOnly))
     this.chain = run.catch(() => undefined)
     return run
   }
 
-  private async doSync(section: MusicSection, refs: Readonly<Record<string, string>>, metronome?: { clicks: GraphClick[]; clickGain?: number }): Promise<SyncResult> {
+  private async doSync(section: MusicSection, refs: Readonly<Record<string, string>>, metronome?: { clicks: GraphClick[]; clickGain?: number }, keyOnly?: StemKeyOnly | null): Promise<SyncResult> {
     const res: SyncResult = { ok: true, missing: [], failed: [], loaded: [] }
     if (!(await this.service.ensureStarted())) return { ...res, ok: false, error: 'The audio engine is not available.' }
     const used = new Set<string>()
@@ -246,7 +248,7 @@ export class PlaybackSession {
       }
     }
     const graphNow = async (): Promise<string | null> => {
-      const g = sectionToGraph(section, (k) => this.handles.get(k)?.handle, metronome)
+      const g = sectionToGraph(section, (k) => this.handles.get(k)?.handle, metronome, keyOnly)
       if (!g.ok) return g.error
       const r = await this.engine.setGraph(g.value)
       if (r.ok) {

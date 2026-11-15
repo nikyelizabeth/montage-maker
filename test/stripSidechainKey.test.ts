@@ -9,6 +9,8 @@ import { applyMusicCommand, readMusic, type MusicSection } from '../src/shared/m
 import { mixOrder } from '../src/shared/music/mixer'
 import { droppedKeyEdges, keyEdges, keyFromProblem, keySourceCandidates, withoutKey } from '../src/shared/music/keyRouting'
 import { starterMusicSection } from '../src/shared/music/starter'
+import { stemKeyPlan } from '../src/shared/music/stemsKey'
+import { stemSection } from '../src/shared/audioRender'
 
 const handleOf = (): number => 1
 
@@ -145,4 +147,56 @@ test('insertOnlyChanges: a key change needs the whole graph; a parameter change 
   assert.equal(ch![0]!.insert!.key, undefined)
   assert.deepEqual(ch![0]!.insert!.params, [-30])
   assert.equal(requiredVersion('setInsert', { type: 'setInsert', track: 'b', pos: 0, ...ch![0]!.insert! } as Record<string, unknown>) < STRIP_KEY_PROTOCOL, true)
+})
+
+// R12b-strip-sidechain-finish cp1: a stem keeps its key sources as in the full mix (key-only), never adds them to the file.
+test('stem of the keyed music: the voice is key-only (soloed, no output, sends to the mix dropped), the pad silent', () => {
+  const { s, music, voice } = song()
+  let k = keyed(s, music, voice)
+  k = apply(k, { op: 'addTrack', id: 'pad', name: 'Pad', type: 'audio' })
+  k = apply(k, { op: 'addTrack', id: 'aux1', name: 'Reverb', type: 'aux' })
+  k = apply(k, { op: 'setSend', trackId: voice, send: { id: 'sv', to: 'aux1', level: -6, post: true } })
+  const plan = stemKeyPlan(k, [music])
+  assert.ok(plan.keyOnly)
+  assert.deepEqual([...plan.keyOnly!.play], [voice])
+  assert.deepEqual([...plan.keyOnly!.silent], [])
+  assert.deepEqual(plan.section.tracks.filter((t) => t.solo).map((t) => t.id).sort(), [music, voice].sort())
+  const g = sectionToGraph(plan.section, handleOf, undefined, plan.keyOnly)
+  assert.ok(g.ok, g.ok ? '' : g.error)
+  if (!g.ok) return
+  const v = g.value.tracks.find((t) => t.id === voice)!
+  assert.equal(v.mute, false, 'the key source plays')
+  assert.equal(v.noOutput, true, 'and outputs nothing')
+  assert.equal(v.sends, undefined, 'its send to the reverb return is dropped')
+  assert.equal(g.value.tracks.find((t) => t.id === 'pad')!.mute, true)
+  const mi = g.value.tracks.findIndex((t) => t.id === music)
+  assert.equal(g.value.tracks[mi]!.inserts![1]!.key, g.value.tracks.findIndex((t) => t.id === voice))
+  // The same stem without the plan (plain solo) would silence the key: that is what the plan prevents.
+  const plainG = sectionToGraph(stemSection(k, [music]), handleOf)
+  assert.ok(plainG.ok && plainG.value.tracks.find((t) => t.id === voice)!.mute === true)
+  // Playback and the full mix are untouched.
+  assert.deepEqual(stemKeyPlan(k, []), { section: k, keyOnly: null })
+  const full = sectionToGraph(k, handleOf)
+  assert.ok(full.ok && full.value.tracks.find((t) => t.id === voice)!.noOutput === undefined)
+})
+
+test('stem key plan: a voice stem needs no key-only track; a muted source stays a silent key; a source bus brings its members key-only', () => {
+  const { s, music, voice } = song()
+  const k = keyed(s, music, voice)
+  assert.equal(stemKeyPlan(k, [voice]).keyOnly, null, 'the voice stem: the music is not a key source')
+  assert.equal(stemKeyPlan(k, [music, voice]).keyOnly, null, 'both in the stem: nothing extra')
+  const muted = apply(k, { op: 'setTrack', id: voice, mute: true })
+  assert.equal(stemKeyPlan(muted, [music]).keyOnly, null, 'muted in the full mix: silent key, as in the full mix')
+  // voice -> bus1, bus1 keys music: the stem of music plays bus1 and the voice key-only, bus1 outputs nothing.
+  let b = apply(s, { op: 'setOutput', id: voice, to: 'bus1' })
+  b = keyed(b, music, 'bus1')
+  const plan = stemKeyPlan(b, [music])
+  assert.deepEqual([...plan.keyOnly!.play].sort(), ['bus1', voice].sort())
+  const g = sectionToGraph(plan.section, handleOf, undefined, plan.keyOnly)
+  assert.ok(g.ok, g.ok ? '' : g.error)
+  if (!g.ok) return
+  const vt = g.value.tracks.find((t) => t.id === voice)!
+  assert.equal(vt.outputTo, 'bus1', 'the member still feeds the key-only bus')
+  assert.equal(vt.noOutput, undefined)
+  assert.equal(g.value.tracks.find((t) => t.id === 'bus1')!.noOutput, true)
 })

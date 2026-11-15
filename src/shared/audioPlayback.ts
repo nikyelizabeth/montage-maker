@@ -4,6 +4,7 @@
  * rate gate that keeps `transportState` broadcasts to the renderer at or below 60 Hz.
  */
 import { keyEdges } from './music/keyRouting'
+import type { StemKeyOnly } from './music/stemsKey'
 import { KEY_INSERT_KINDS, buildGraphDescription, clipSourceFadeFields, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type GraphIr, type GraphTempoSeg, type MusicClipInput } from './audioGraph'
 import { graphTempoMap } from './music/graphTempo'
 import { insertRequest, type MusicInsert } from './audioInserts'
@@ -94,7 +95,7 @@ const withTempo = (section: MusicSection): { tempo?: GraphTempoSeg[] } => {
  * Graph for the section's audio tracks. `handleOf` gives the service handle of a media key; clips whose media has no handle
  * (not loaded, missing) are left out, so they play silence rather than failing the whole graph. Non-audio tracks carry no clips.
  */
-export function sectionToGraph(section: MusicSection, handleOf: (key: string) => number | undefined, metronome?: { clicks: GraphClick[]; clickGain?: number }): Checked<GraphDescription> {
+export function sectionToGraph(section: MusicSection, handleOf: (key: string) => number | undefined, metronome?: { clicks: GraphClick[]; clickGain?: number }, keyOnly?: StemKeyOnly | null): Checked<GraphDescription> {
   // DAW-CARRY-2b: routing. Tracks go to the engine in mix order (sources before the buses and returns they feed).
   const order = mixOrder(section)
   const pos = new Map(order.map((id, i) => [id, i]))
@@ -135,18 +136,22 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       const audible = (t.type === 'audio' || t.type === 'bus' || t.type === 'aux' || t.type === 'folder')
         ? isAudibleInMix(section, t.id)
         : !isMutedInMix(section, t.id)
+      // Stem render (stemsKey.ts): a key-only track plays for its keys but feeds nothing outside the key-only set.
+      const ko = keyOnly?.play.has(t.id) === true
+      const toKept = to === MASTER_OUTPUT ? !ko : !ko || keyOnly!.play.has(to)
+      const sends = (t.sends ?? []).filter((s) => !ko || keyOnly!.play.has(s.to))
       return {
       id: t.id,
       gain: dbToGain(t.gainDb),
       pan: t.pan,
       ...(t.inputTrimDb !== undefined && t.inputTrimDb !== 0 ? { trim: dbToGain(t.inputTrimDb) } : {}),
-      mute: !audible,
+      mute: !audible || keyOnly?.silent.has(t.id) === true,
       solo: false,
-      ...(to !== MASTER_OUTPUT ? { outputTo: to } : {}),
-      ...(t.type === 'folder' ? { noOutput: true } : {}),
+      ...(to !== MASTER_OUTPUT && toKept ? { outputTo: to } : {}),
+      ...(t.type === 'folder' || !toKept ? { noOutput: true } : {}),
       ...(t.invert === true ? { invert: true } : {}),
       ...(folderGain !== 1 ? { folderGain } : {}),
-      ...(t.sends && t.sends.length > 0 ? { sends: t.sends.map((s) => ({ to: s.to, level: dbToGain(s.level), post: s.post })) } : {}),
+      ...(sends.length > 0 ? { sends: sends.map((s) => ({ to: s.to, level: dbToGain(s.level), post: s.post })) } : {}),
       ...(t.inserts && t.inserts.length > 0 ? { inserts: graphChain(t.inserts, irOf, (p) => keyAt.get(`${t.id}\u0000${p}`)) } : {}),
       clips: t.type !== 'audio'
         ? []
