@@ -1017,7 +1017,7 @@ juce::var stateEventJson (const mmph::StateEvent& e) // DAW-E4a (protocol 15): f
     put (o, "epoch", (juce::int64) e.epoch);
     put (o, "op", juce::String (e.op));
     put (o, "result", juce::String (e.result));
-    if (e.op == "get" && e.result == "ready")
+    if ((e.op == "get" || e.op == "params") && e.result == "ready")
     {
         put (o, "bytes", (juce::int64) e.bytes);
         put (o, "crc32", juce::String::toHexString ((juce::int64) e.crc).paddedLeft ('0', 8));
@@ -1118,6 +1118,7 @@ struct Request
     std::optional<float> pluginMix;
     // DAW-E4a (protocol 15)
     uint32_t pluginEpoch = 0, stateOffset = 0, stateTotal = 0, stateBytes = 0, stateCrc = 0;
+    bool stateParams = false; // pluginStatePull / pluginStateRelease of the parameter list
     std::vector<uint8_t> stateData;
     // DAW-E5a (protocol 16)
     uint32_t editorOp = 0;
@@ -1216,8 +1217,9 @@ const char* fieldsFor (const juce::String& t)
     // DAW-E4a (protocol 15)
     if (t == "pluginStatePut") return "track,slot,epoch,offset,total,data";
     if (t == "pluginStateApply") return "track,slot,epoch,bytes,crc32";
-    if (t == "pluginStateGet" || t == "pluginStateRelease") return "track,slot,epoch";
-    if (t == "pluginStatePull") return "track,slot,epoch,offset";
+    if (t == "pluginStateGet" || t == "pluginStateParams") return "track,slot,epoch";
+    if (t == "pluginStateRelease") return "track,slot,epoch,params";
+    if (t == "pluginStatePull") return "track,slot,epoch,offset,params";
     if (t == "pluginEditor") return "track,slot,epoch,op,x,y,w,h,title,activate"; // DAW-E5a (protocol 16)
     if (t == "tunerRead") return "frames";
     if (t == "recStart") return "origin,punchIn,punchOut,loopStart,loopEnd";
@@ -1884,13 +1886,20 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
             out.stateCrc = (uint32_t) cv.toString().getHexValue64();
             return true;
         }
-        if (t == "pluginStatePull")
+        if (t == "pluginStatePull" || t == "pluginStateRelease")
         {
+            // `params: true` = the parameter list read by pluginStateParams (its own buffer), not the state
+            if (obj->hasProperty ("params"))
+            {
+                if (! obj->getProperty ("params").isBool()) { error = "bad params flag"; return false; }
+                out.stateParams = (bool) obj->getProperty ("params");
+            }
+            if (t == "pluginStateRelease") return true;
             if (! intIn (obj->getProperty ("offset"), 0, cap, i)) { error = "state offset out of range"; return false; }
             out.stateOffset = (uint32_t) i;
             return true;
         }
-        if (t == "pluginStateGet" || t == "pluginStateRelease") return true;
+        if (t == "pluginStateGet" || t == "pluginStateParams") return true;
         error = "unknown plugin state request";
         return false;
     }
@@ -4466,11 +4475,12 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 if (req.type == "pluginStatePut") e = run->statePut (req.stateOffset, req.stateTotal, req.stateData.data(), req.stateData.size());
                 else if (req.type == "pluginStateApply") { e = run->stateApply (req.stateBytes, req.stateCrc); if (e.empty()) put (r, "accepted", true); }
                 else if (req.type == "pluginStateGet") { run->stateGet(); put (r, "accepted", true); }
-                else if (req.type == "pluginStateRelease") run->stateRelease();
+                else if (req.type == "pluginStateParams") { run->paramsGet(); put (r, "accepted", true); }
+                else if (req.type == "pluginStateRelease") run->stateRelease (req.stateParams);
                 else if (req.type == "pluginStatePull")
                 {
                     std::vector<uint8_t> chunk; uint32_t total = 0;
-                    e = run->statePull (req.stateOffset, chunk, total);
+                    e = run->statePull (req.stateOffset, chunk, total, req.stateParams);
                     if (e.empty())
                     {
                         put (r, "offset", (juce::int64) req.stateOffset);

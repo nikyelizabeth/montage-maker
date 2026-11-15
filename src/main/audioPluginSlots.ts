@@ -11,7 +11,9 @@ import { StateAssembler, stateChunks, validatePluginStateEvent, type PluginState
 import { validatePluginEditorEvent, type PluginEditorEvent, type PluginEditorOp } from '../shared/plugins/pluginEditorProtocol'
 import { hostedSlots, installedPlugins, planSlot, slotStateText, type HostedSlot, type SlotPlanContext } from '../shared/plugins/slotPlan'
 import type { ScanCache } from '../shared/plugins/scan'
+import type { PluginParamInfo } from '../shared/music/automationControl'
 import type { AudioService } from './audioService'
+import { parsePluginParamList } from './pluginParams'
 import { prepareStagingRoot, removeStage, stagePlugin, sweepStages, type Staged } from './pluginScanner'
 
 /** What the renderer gets for one project slot (event channel `plugins:slot`). */
@@ -137,6 +139,9 @@ interface Running {
   outputs?: number
   /** DAW-E6b: the saved state's CRC when this slot was moved with its live settings (that saved state is not re-sent). */
   carriedPast?: string
+  /** The plugin's parameter list read for `paramsEpoch` (asked once per load; [] when the read failed). */
+  params?: PluginParamInfo[]
+  paramsEpoch?: number
 }
 
 /** DAW-E4a: one slot's state read from the running plugin for a save (bytes are opaque; main never parses them). */
@@ -223,6 +228,48 @@ export class PluginSlotRelay {
    */
   private readonly noRefresh = new Set<string>()
   private readonly getWaiters = new Map<string, (e: PluginStateEvent) => void>()
+  private readonly paramsWaiters = new Map<string, (e: PluginStateEvent) => void>()
+
+  /**
+   * The parameters of a running slot (id + bounded name, parsePluginParamList), read from its plugin once per load and
+   * cached; [] when the slot is not running or the read failed (not retried for that load). Serialised with state reads.
+   */
+  paramList(chain: string, slotId: string): Promise<PluginParamInfo[]> {
+    const run = this.chain.then(() => this.doParamList(chain, slotId))
+    this.chain = run.catch(() => undefined)
+    return run
+  }
+
+  private async doParamList(chain: string, slotId: string): Promise<PluginParamInfo[]> {
+    const found = [...this.running].find(([k, x]) => x.slotId === slotId && splitKey(k)[0] === chain)
+    if (!found) return []
+    const [k, r] = found
+    if (r.params && r.paramsEpoch === r.epoch) return r.params
+    const epoch = r.epoch
+    const slot = splitKey(k)[1]
+    const ev = await new Promise<PluginStateEvent | null>((resolve) => {
+      const timer = setTimeout(() => { this.paramsWaiters.delete(k); resolve(null) }, STATE_CAPTURE_TIMEOUT_MS)
+      this.paramsWaiters.set(k, (e) => { clearTimeout(timer); this.paramsWaiters.delete(k); resolve(e) })
+      void this.deps.service.request({ type: 'pluginStateParams', track: chain, slot, epoch }).then((reply) => {
+        if (!reply.ok) { clearTimeout(timer); this.paramsWaiters.delete(k); resolve(null) }
+      })
+    })
+    let list: PluginParamInfo[] = []
+    if (ev && ev.result === 'ready' && ev.bytes !== undefined && ev.crc32 !== undefined) {
+      const asm = new StateAssembler(ev.bytes, ev.crc32)
+      let problem: string | null = null
+      while (!asm.done && problem === null) {
+        const p = await this.deps.service.request({ type: 'pluginStatePull', track: chain, slot, epoch, offset: asm.nextOffset, params: true })
+        problem = p.ok ? asm.add(p.result) : p.error
+      }
+      await this.deps.service.request({ type: 'pluginStateRelease', track: chain, slot, epoch, params: true })
+      const bytes = problem === null ? asm.finish() : null
+      list = (bytes && parsePluginParamList(bytes)) ?? []
+    }
+    const now = this.running.get(k)
+    if (now && now.epoch === epoch) { now.params = list; now.paramsEpoch = epoch }
+    return list
+  }
 
   /** Plugin name of a slot the service runs (export report and render failure text, cp4); null when not running. */
   nameOf(chain: string, slot: number): string | null {
@@ -391,6 +438,7 @@ export class PluginSlotRelay {
     const k = keyOf(e.track, e.slot)
     const r = this.running.get(k)
     if (!r || e.epoch !== r.epoch) return
+    if (e.op === 'params') { this.paramsWaiters.get(k)?.(e); return }
     if (e.op === 'get') { this.getWaiters.get(k)?.(e); return }
     if (e.result === 'applied') {
       if (this.noRefresh.delete(refreshKey(e.track, r.slotId))) this.deps.emit({ chain: e.track, slotId: r.slotId, pluginName: r.name, state: 'ready', message: null, forcedBypass: false, latency: 0, crashed: false, stateNotice: true })

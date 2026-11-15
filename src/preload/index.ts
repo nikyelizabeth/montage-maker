@@ -834,6 +834,8 @@ const api = {
     onSlot: (cb: (n: unknown) => void): (() => void) => listen('plugins:slot', cb),
     /** DAW-E3a2: "Re-enable" a slot bypassed after a crash. */
     reenableSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:slot:reenable', chain, slotId),
+    /** A running slot's parameters (id + bounded name); [] when it does not run or its plugin did not list them. */
+    slotParams: (chain: string, slotId: string): Promise<{ ok: boolean; params?: { id: number; name: string }[] }> => ipcRenderer.invoke('plugins:slot:params', chain, slotId),
     /** DAW-E4a2: save refresh: the current settings of every running hosted slot (base64), or why a slot kept its old ones. */
     captureStates: (): Promise<unknown> => ipcRenderer.invoke('plugins:captureStates'),
     /** DAW-E4a2: this profile's presets of one plugin (names only), one preset's state, save one (main checks the protected rule). */

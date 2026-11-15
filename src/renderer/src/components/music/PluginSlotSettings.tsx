@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/plugins/slotActions'
 import { runCommand } from '../../store/commands'
 import { getState as getProjectState } from '../../store/project'
-import { editorOf, editorsAvailable, pluginService, refreshPluginStatesForSave, setFocusedSlot, type PresetRow } from '../../store/plugins'
+import { editorOf, editorsAvailable, pluginService, refreshPluginStatesForSave, setFocusedSlot, slotParams, useSlotParams, type PresetRow } from '../../store/plugins'
 import { Button, Menu, Notice, Select, TextField } from '../../ui'
 import type { MenuEntry } from '../../ui'
 
@@ -44,7 +44,7 @@ export function runSlotCommand(chain: string, slotId: string, action: SlotAction
 
 /** The slot's menu ("⋯" button; right-click on the row opens the same entries). */
 export function slotMenuEntries(chain: string, slot: PluginSlot, view: SlotView): SlotMenuItem[] {
-  return [...slotActions(slot, view).map((a) => ({ id: a, label: SLOT_ACTION_LABEL[a], run: () => runSlotCommand(chain, slot.id, a) })), ...editorMenuEntries(chain, slot, view), ...automateMenuEntries(chain, slot)]
+  return [...slotActions(slot, view).map((a) => ({ id: a, label: SLOT_ACTION_LABEL[a], run: () => runSlotCommand(chain, slot.id, a) })), ...editorMenuEntries(chain, slot, view), ...automateMenuEntries(chain, slot, slotParams(chain, slot.id))]
 }
 
 /**
@@ -74,6 +74,7 @@ export function editorMenuEntries(chain: string, slot: PluginSlot, view: SlotVie
 }
 
 export function SlotMenu({ chain, slot, view, track }: { chain: string; slot: PluginSlot; view: SlotView; track: string }): React.JSX.Element | null {
+  useSlotParams(chain, slot.id) // asks for the running plugin's parameters; re-renders the menu when they arrive
   const entries = slotMenuEntries(chain, slot, view)
   if (!entries.length) return null
   return (

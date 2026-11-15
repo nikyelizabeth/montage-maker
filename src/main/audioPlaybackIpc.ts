@@ -795,6 +795,12 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     if (typeof chainRaw !== 'string' || typeof slotIdRaw !== 'string' || chainRaw.length > 128 || slotIdRaw.length > 128) return { ok: false, error: 'Bad slot.' }
     return { ok: (await pluginSlots?.reenable(chainRaw, slotIdRaw)) ?? false }
   }))
+  // A running slot's parameters (id + name bounded by parsePluginParamList) for its Automate menu and the Modulate picker.
+  // Ids only in; never starts the audio service (no relay = nothing runs = no list).
+  handle('plugins:slot:params', wrap(async (_s, chainRaw, slotIdRaw) => {
+    if (typeof chainRaw !== 'string' || typeof slotIdRaw !== 'string' || chainRaw.length > 128 || slotIdRaw.length > 128) return { ok: false, error: 'Bad slot.' }
+    return { ok: true, params: (await pluginSlots?.paramList(chainRaw, slotIdRaw)) ?? [] }
+  }))
   // DAW-E4a2: save refresh. Reads the current settings of every running hosted slot (relay.captureStates: one slot after the
   // other, bounded, failures keep the old blob and emit a notice). Never starts the audio service: without a relay nothing runs,
   // so there is nothing to read. Music Studio gate as the sync; refused while locked by the handle wrapper; editor window only.

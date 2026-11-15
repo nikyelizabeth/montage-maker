@@ -471,6 +471,24 @@ void unloadUnit(Unit& u) {
     modsDrop(u.id);
 }
 
+// Message thread: the parameters automation can drive (u.params, sorted by id) as u32 count, then per entry u32 id, u16 name
+// bytes, UTF-8 name (at most kParamNameBytes, cut at a code point boundary), at most kParamsMax entries. The names are the
+// plugin's text: main strips and bounds them again; nothing here interprets them.
+uint32_t writeParamList(Unit& u, std::vector<uint8_t>& out) {
+    auto put32 = [&](uint32_t v) { for (int i = 0; i < 4; ++i) out.push_back((uint8_t)(v >> (8 * i))); };
+    const uint32_t n = (uint32_t)std::min<size_t>(u.params.size(), mmph::kParamsMax);
+    put32(n);
+    for (uint32_t k = 0; k < n; ++k) {
+        const auto name = u.params[k].second->getName(64).toStdString(); // juce::String -> UTF-8
+        size_t len = std::min<size_t>(name.size(), mmph::kParamNameBytes);
+        while (len > 0 && len < name.size() && ((uint8_t)name[len] & 0xC0u) == 0x80u) --len; // not inside a code point
+        put32(u.params[k].first);
+        out.push_back((uint8_t)(len & 0xFF)); out.push_back((uint8_t)(len >> 8));
+        out.insert(out.end(), name.begin(), name.begin() + (std::ptrdiff_t)len);
+    }
+    return (uint32_t)mmph::kStOk;
+}
+
 // Message thread, every loop pass: the unit's state request, its editor, its latency.
 void serveUnit(Unit& u) {
     if (gCtl) gCtl->busyUnit.store(u.id);
@@ -493,7 +511,8 @@ void serveUnit(Unit& u) {
                 if (juce::AudioProcessor::getXmlFromBinary(data, (int)n) == nullptr) return false;
                 plugin->setStateInformation(data, (int)n);
                 return true;
-            }))
+            },
+            [&](std::vector<uint8_t>& out) { return writeParamList(u, out); }))
         SetEvent(u.stateRep());
 #if MM_CLAP
     if (auto* c = dynamic_cast<mmclap::ClapInstance*>(plugin)) c->mainThreadTick(); // CLAP main-thread callbacks, latency, resize

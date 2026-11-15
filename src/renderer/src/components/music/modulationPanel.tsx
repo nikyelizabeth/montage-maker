@@ -14,6 +14,7 @@ import {
 } from '../../../../shared/music/modulation'
 import type { LfoShape, MidiSignal, ModCurve, ModKind } from '../../../../shared/music/modulationModel'
 import { musicCommand } from '../../store/musicEdits'
+import { pluginParamLookup, useAllSlotParams } from '../../store/plugins'
 import { Badge, Button, Dialog, Notice, Select, Slider, Switch } from '../../ui'
 import './modulation.css'
 
@@ -114,7 +115,8 @@ function TargetRow(p: { section: MusicSection; m: Modulator; a: ModAssignment; w
   const { section, m, a } = p
   const key = modTargetKey(a)
   const assign = (patch: Partial<ModAssignment>, coalesce?: string): void => p.run(assignModulatorCommand(section, m.id, { ...a, ...patch }), coalesce && `mod:${m.id}:${key}:${coalesce}`)
-  const name = modTargetLabel(section, a)
+  const lists = useAllSlotParams()
+  const name = modTargetLabel(section, a, pluginParamLookup(lists))
   return (
     <li className="mod-target" data-testid="mod-target">
       <span className="mod-target-name">{name}</span>
@@ -133,7 +135,8 @@ function TargetRow(p: { section: MusicSection; m: Modulator; a: ModAssignment; w
 
 function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnType<typeof modulationReport>; run: (c: Parameters<typeof musicCommand>[0], coalesce?: string) => void }): React.JSX.Element {
   const { section, m, report, run } = p
-  const options = useMemo(() => modTargetOptions(section), [section])
+  const lists = useAllSlotParams()
+  const options = useMemo(() => modTargetOptions(section, pluginParamLookup(lists)), [section, lists])
   const taken = new Set(m.targets.map(modTargetKey))
   const set = (patch: ModulatorPatch, coalesce?: string): void => run(updateModulatorCommand(section, m.id, patch), coalesce && `mod:${m.id}:${coalesce}`)
   const notPlaying = report.modulators[m.id]

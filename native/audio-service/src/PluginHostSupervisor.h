@@ -600,6 +600,14 @@ public:
         if (r == StateResult::Fault) kill();
         return r;
     }
+    template <typename Alloc>
+    StateResult getParams (Alloc&& alloc)
+    {
+        if (state != HostState::Ready || ! proc.process) return StateResult::Dead;
+        const StateResult r = stateClient.params (std::forward<Alloc> (alloc));
+        if (r == StateResult::Fault) kill();
+        return r;
+    }
     bool stateChannelOpen() const { return ! stateClient.isClosed(); }
 
     // ---- DAW-E5a: plugin editor over the editor block of the same mailbox (design section 15; owning thread only) ----
@@ -876,7 +884,7 @@ struct StateEvent
     std::string track;
     int slot = 0;
     uint32_t epoch = 0;
-    std::string op, result; // op: set | get; result: applied | ready | refused | too-large | timeout | not-running | fault
+    std::string op, result; // op: set | get | params; result: applied | ready | refused | too-large | timeout | not-running | fault
     uint32_t bytes = 0, crc = 0;
 };
 
@@ -1020,17 +1028,21 @@ public:
         return {};
     }
     void stateGet() { { std::lock_guard<std::mutex> g (mu); wantGet = true; } SetEvent (cmdEv); }
-    std::string statePull (uint32_t offset, std::vector<uint8_t>& out, uint32_t& total)
+    // The parameter list read (event op "params"); its bytes go to paramsBuf, never to lastGood / readBuf.
+    void paramsGet() { { std::lock_guard<std::mutex> g (mu); wantParams = true; } SetEvent (cmdEv); }
+    // `params` = pull / release the parameter list instead of the state.
+    std::string statePull (uint32_t offset, std::vector<uint8_t>& out, uint32_t& total, bool params = false)
     {
         std::lock_guard<std::mutex> g (mu);
-        if (! readBuf) return "no state to read";
-        total = (uint32_t) readBuf->size();
+        const StateBuf& b = params ? paramsBuf : readBuf;
+        if (! b) return params ? "no parameter list to read" : "no state to read";
+        total = (uint32_t) b->size();
         if (offset > total || (offset == total && total != 0)) return "state offset out of range";
         const uint32_t n = std::min (kStateChunkBytes, total - offset);
-        out.assign (readBuf->begin() + offset, readBuf->begin() + offset + n);
+        out.assign (b->begin() + offset, b->begin() + offset + n);
         return {};
     }
-    void stateRelease() { std::lock_guard<std::mutex> g (mu); readBuf.reset(); }
+    void stateRelease (bool params = false) { std::lock_guard<std::mutex> g (mu); (params ? paramsBuf : readBuf).reset(); }
     std::vector<StateEvent> takeStateEvents() { std::lock_guard<std::mutex> g (mu); std::vector<StateEvent> o; o.swap (stateEvents); return o; }
     // The state a render session's own host starts with (the live slot's last applied or read state); seeded before the
     // render runner's thread starts.
@@ -1123,9 +1135,9 @@ private:
         }
     }
 
-    StateBuf staging, pendingSet, lastGood, readBuf; // staging: control thread only; the rest under mu
+    StateBuf staging, pendingSet, lastGood, readBuf, paramsBuf; // staging: control thread only; the rest under mu
     uint32_t staged = 0;
-    bool wantGet = false;
+    bool wantGet = false, wantParams = false;
     std::vector<StateEvent> stateEvents;
 
     void postState (const char* op, StateResult r, const char* okName, uint32_t bytes = 0, uint32_t crc = 0)
@@ -1154,8 +1166,8 @@ private:
     // Runner thread, host ready: a state main sent while the plugin runs, then a read request.
     void serviceState()
     {
-        StateBuf p; bool g = false;
-        { std::lock_guard<std::mutex> l (mu); p = std::move (pendingSet); g = wantGet; wantGet = false; }
+        StateBuf p; bool g = false, pl = false;
+        { std::lock_guard<std::mutex> l (mu); p = std::move (pendingSet); g = wantGet; wantGet = false; pl = wantParams; wantParams = false; }
         if (p)
         {
             const StateResult r = host.setState (p->data(), (uint32_t) p->size());
@@ -1174,8 +1186,20 @@ private:
             }
             else postState ("get", r == StateResult::Ok ? StateResult::NoMemory : r, "ready");
         }
+        if (pl)
+        {
+            StateBuf b;
+            const StateResult r = host.getParams ([&b] (uint32_t n) -> uint8_t* { b = makeStateBuf (n); return b ? b->data() : nullptr; });
+            if (r == StateResult::Ok && b)
+            {
+                const uint32_t crc = stateCrc32 (b->data(), b->size());
+                { std::lock_guard<std::mutex> l (mu); paramsBuf = b; }
+                postState ("params", r, "ready", (uint32_t) b->size(), crc);
+            }
+            else postState ("params", r == StateResult::Ok ? StateResult::NoMemory : r, "ready");
+        }
     }
-    bool stateWork() { std::lock_guard<std::mutex> l (mu); return pendingSet != nullptr || wantGet; }
+    bool stateWork() { std::lock_guard<std::mutex> l (mu); return pendingSet != nullptr || wantGet || wantParams; }
 
     HostLaunch launch;
     HANDLE file = INVALID_HANDLE_VALUE, cmdEv = nullptr;
@@ -1232,11 +1256,12 @@ private:
                 if (host.state == HostState::Ready) serviceState();
                 else if (host.state != HostState::Stopped)
                 {
-                    bool g = false; StateBuf p;
-                    { std::lock_guard<std::mutex> l (mu); g = wantGet; wantGet = false; p = std::move (pendingSet); }
+                    bool g = false, pl = false; StateBuf p;
+                    { std::lock_guard<std::mutex> l (mu); g = wantGet; wantGet = false; pl = wantParams; wantParams = false; p = std::move (pendingSet); }
                     if (p) { std::lock_guard<std::mutex> l (mu); lastGood = p; } // applied at the next successful start
                     if (p) postState ("set", StateResult::Dead, "applied");
                     if (g) postState ("get", StateResult::Dead, "ready");
+                    if (pl) postState ("params", StateResult::Dead, "ready");
                 }
             }
             if (! offline) serviceEditor(); // DAW-E5a
