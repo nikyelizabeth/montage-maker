@@ -1,41 +1,40 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: 2211b337e cp4+cp5 [major] help + harness + shots; cp1 = 4fba4e18b, cp2+cp3 = f0094097b
-Done: cp1, cp2, cp3, cp4, cp5
-Next action: none (task done; UIREVIEW 3705c1 queued)
-Failing: none from this task (full suite: foreign untagged planning/app/checks/polish-b6-help.mjs; 2 load-timing tests pass alone)
+Last commit: (cp1 commit) 1.6.12 mix: R12b-meter-prefader-signal cp1 engine pre-fader meter
+Done: cp1 (test:rt ALL PASSED at 0/1/3 workers; QUIET soak not run in-session, see report)
+Next action: cp2 UI - sanitizeTrackMeters pre fields, capability-driven PRE_FADER_METERS_AVAILABLE, useBridgeLevel tap 'pre'
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
-
-Status: done
-Output: 4fba4e18b, f0094097b, 2211b337e
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: FEATURE-acoustic-space-designer-ui
-Release: 1.6.12 (owner approved 2026-11-11 19:24 PT)
+Id: R12b-meter-prefader-signal
+Release: 1.6.12
 Lane: A
 Size: medium
-Depends: FEATURE-acoustic-space-designer (cp1+cp2 on develop), FIX-FEATURE-convolution-reverb-review (3705a1a, same editor panel)
-Owns: src/shared/music (spacePresets.ts, model ops for spaces), src/renderer/src/components/music/fx (ConvIrPanel + new SpaceDesigner wizard), src/renderer/src/store (space save flow), src/shared/commands.ts + commandOrganisation.ts (one command), test/, docs/help/music, planning/app/checks, planning/reports
-Must-not-touch: native/third_party, native/audio-service (protocol 29 measureSweep is done), src/main/spaceIrStore.ts encryption path (reviewed + tested; change only with a new encrypted-save test)
-Patent: none known (sine-sweep IR measurement is textbook, Farina 2000; convolution reverb already shipped)
+Depends: R12b-meter-scopes-MT2
+Owns: native/audio-service/src/RtEngine.h (ParamSlot meter ring + MeterAcc/publishMeter only), native/audio-service/src/Main.cpp (meters event track fields only), native/audio-service/test/rt_test.cpp (meter cases), src/shared/trackMeters.ts, src/shared/meterBridge.ts, src/renderer/src/components/music/meterOptions.ts, src/renderer/src/components/music/meterScopesView.tsx, src/renderer/src/components/music/Mixer.tsx (StripMeters only), src/shared/commands.ts (two new entries), test/trackMeters.test.ts, test/meterBridge.test.ts, docs/help/music/meters.md, docs/help/music/images/meters-*.png, planning/app/checks/meter-scopes-mt2.mjs, planning/reports/R12b-meter-prefader-signal.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue*; unrelated modules; GPL code
+Patent: none known
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/trackMeters.test.ts test/meterBridge.test.ts test/meterScopes.test.ts; npm run build:native + npm run test:rt + npm run test:native; RT soak (QUIET) analysis-on vs off not worse; full npm test + npm run build before last commit
+Parent: 3711a-R12b-meter-scopes-MT2 (partial remainder)
 
-## Goal
-Finish the Acoustic Space Designer on top of what FEATURE-acoustic-space-designer delivered:
-- done already (do not redo): `src/shared/music/spaceMeasure.ts` (sweep, deconvolution, onset, level verdict), protocol 29 `measureSweep` (native + shared), `DeviceController.measureSpace`, `src/shared/music/spacePresets.ts` (SpaceEdit/SpacePreset, applySpaceEdit, encodeWavFloat32, putSpace/removeSpace/sectionSpaces/insertWithSpace/insertSpace), `src/main/spaceIrStore.ts` + `src/main/spaceDesigner.ts`, IPC `audio:space:measure|preview|save|clear`, preload `window.api.audio.space.*`.
-- this task: the project op, the picker, the wizard UI, help, harness shots.
+# Goal
+Finish MT2's remaining items: real pre-fader strip metering from the engine, scope readings with a real signal in the harness (help shots with live values), and Ctrl K entries for the new meter surfaces.
 
 ## Checkpoints
-1. Project op: `setSpaces` music op (or extend `setInserts` with `spaces`) that adds the saved IR source + the preset (and optionally points the current convolution reverb at it) as ONE undo step "Save space". Done when a unit test shows apply + undo restore sources, spaces and the insert exactly, and the protected-project migration (migrateMusicAudio) still converts a plain space IR source (test with a plain `spaces/<sha>.wav` ref).
-2. Picker: ConvIrPanel lists the section's spaces (sectionSpaces) next to "Import impulse responseâ€¦"; choosing one = insertWithSpace; the current one shown (insertSpace). Done when a jsdom test picks a space and the insert plays it (convIrState kind user), and an IR source whose file is missing still falls back with the existing message.
-3. Wizard "Measure a roomâ€¦" (shared Dialog + tokens, ux-guidelines; command registered for Ctrl K): steps Level check (play a short 1 s sweep at the chosen level, show recordedPeakDb + verdict none/low/ok/clipping with what to fix), Sweep (length 3/6/10 s, input channel, progress, Cancel), Result (peak overview from `audio:space:measure`, edit controls trim/length/fades/normalise/reverse/low+high cut with live `audio:space:preview`, name, Save). Also "Editâ€¦" for an imported IR file is OUT of scope here (needs a decode-to-memory path): list it under Not done. Done when a jsdom test walks the three steps with a stubbed `window.api.audio.space` and Save dispatches the op of cp1.
-4. Help page docs/help/music/acoustic-space-designer.md (+ COVERAGE.md row, feature inventory row), harness check planning/app/checks/space-designer.mjs (null device with `loopbackDelayFrames` gives a real measurable "room"), screenshots 1366+1440 in all themes (all-themes gate), fidelity table in the report. Real hardware (Scarlett Solo 3rd gen loopback via hw.ps1) optional; otherwise label "hardware unverified".
-5. Full npm test + build + test:native before the last commit; queue the UIREVIEW (3705c1-UIREVIEW-FEATURE-acoustic-space-designer-ui.md, template planning/templates/UIREVIEW-TEMPLATE.md).
+1. Engine pre-fader meter. In `Engine` the per-track `MeterAcc` gains a pre-fader accumulator fed where the fader is applied (routed path: after inserts / pre sends; insert path: before the fader gain); `MeterRec` carries `ppl, ppr, psl, psr`; `meters.tracks[]` gets `prePeakL/prePeakR/preRmsL/preRmsR`. Audio thread: no allocation, no lock (assert in rt_test as for MX-1 meters). Done when rt_test proves pre = post / gain for a static fader and pre stays live with mute on / fader at -inf, 0 allocations; test:rt and test:native pass; QUIET soak 128 analysis-on not worse than baseline (contaminated runs invalid).
+2. UI: `sanitizeTrackMeters` accepts the pre fields; `PRE_FADER_METERS_AVAILABLE` becomes capability-driven (true only when the service reports pre fields); `useBridgeLevel` uses pre values when `tap === 'pre'`. Done when test/trackMeters + test/meterBridge cover pre selection and the Pre-fader switch is enabled only with a capable service.
+3. Real signal in the harness: give `meter-scopes-mt2.mjs` a signal source that reaches the master (import a short generated WAV fixture into an audio track from a temp copy, or route the monitored null test input to a track that plays to master), then assert K-meter shows a number, spectrum has > 1 band drawn, correlation is a number, strip meter `shownL >= peakL`, pre vs post differ when the fader is at -12 dB. Re-shoot Mirage/Light/HC and replace docs/help/music/images/meters-*.png. Done when the check passes with live values.
+4. Ctrl K: register `music.meterOptions` ("Meter options": opens Mixer â€º Tools and scrolls to Meters) and `music.masteringScopes` ("Mastering: loudness and scopes" toggle) in src/shared/commands.ts; `npm run ui:inventory` clean. Done when inventory lists both and the harness finds them in Ctrl K.
 
-## Manager decisions (made by FEATURE-acoustic-space-designer, keep them)
-- Deconvolution runs in main (TypeScript, offline), not natively: the audio thread only plays the sweep and records (lock-free RoundTripCapture), which meets "not on the RT thread"; the native sweep generator mirrors `sweepSample` exactly (native test: max diff < 1e-6).
-- The measured IR never reaches the renderer; only a 240-bucket peak overview does. It stays in main memory until saved, and is dropped on any keyring lock.
-- Saved spaces are ordinary music sources: protected project/profile â†’ `mmaudio:` encrypted in memory (encryptChunked) + encrypted metadata, registered like recordings; plain â†’ `<data>/spaces/<sha256>.wav`. Content-addressed (same IR = same file).
-- `MusicSection.spaces` is an optional array; unknown/malformed entries are kept and not offered (never a corrupt project). Removing a preset keeps its source.
-- Mono IR per measurement (one microphone input). Stereo = two measurements combined is a later improvement, not required here.
-- Video Studio has no insert chain yet: "use from all studios" means everywhere the convolution reverb exists (Music Studio, Music Video). Record Video dialogue room matching as a follow-up idea in the report, do not build an insert chain for it here.
+## Manager decisions (made by the MT2 agent)
+- Pre-fader metering is an audio-thread change: it was NOT faked in MT2 (no post/gain derivation; that would be wrong with mute or a fader at -inf). The switch stays disabled with "Not ready" until checkpoint 1.
+- 0 VU = -18 dBFS RMS (EBU R68 alignment); K-meters use flat RMS over 600 ms; meter options are a per-profile view preference (localStorage `mm.meterBridge`), never in the project.
+- Scopes ride on the MT1 tap (`loudness.scopes`, protocol 11 unchanged); the mastering panel switches the tap on/off via `audio:loudnessTap` (running engine only, never starts the service).
+
+## Binding rules (every task)
+- No protected plaintext on disk/shared cache; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL. User-visible feature ships docs/help + COVERAGE + harness shots.
+- Commit rule: "<release> <area>: <Id> ... (<Agent>)" after relevant tests pass.

@@ -2543,6 +2543,77 @@ static void testTrackMeters()
     }
 }
 
+// ---- Pre-fader strip meter: the level the fader multiplies, live while muted or at -inf ----
+static void testPreFaderMeters()
+{
+    std::printf ("pre-fader meters: pre = post / gain on the plain, routed and insert paths; live when muted or at -inf; no allocation\n");
+    auto compressor = [] {
+        InsertSpec s; s.type = (uint8_t) mmdsp::FxType::Compressor; s.mix = 1.0f;
+        mmdsp::defaultParams (mmdsp::FxType::Compressor, s.p.data()); s.p[0] = -30.0f; s.p[1] = 4.0f;
+        return s;
+    };
+    const float gain = 0.25f; // -12.04 dB
+    const double gainDb = dbOf (gain);
+    for (int block : { 64, 480, 1024 })
+    {
+        GraphSpec g; g.master = 1.0f;
+        g.tracks.push_back (track ("a", gain, 0.0f, { sine (0, 200000, 440.0f, 0.5f) }));                // plain path
+        TrackSpec b = track ("b", gain, 0.3f, { sine (0, 200000, 660.0f, 0.4f) }); b.outTo = "g";       // routed path
+        g.tracks.push_back (b);
+        g.tracks.push_back (track ("c", gain, -0.2f, { sine (0, 200000, 550.0f, 0.5f) }));              // insert path
+        g.tracks.push_back (track ("m", 1.0f, 0.0f, { sine (0, 200000, 330.0f, 0.5f) }, true));         // muted
+        g.tracks.push_back (track ("z", 0.0f, 0.0f, { sine (0, 200000, 220.0f, 0.5f) }));               // fader at -inf
+        g.tracks.push_back (track ("g", 1.0f, 0.0f, {}));
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "pre-fader graph");
+        CHECK (c.setInsert ("c", 0, compressor()).empty(), "compressor insert");
+        c.play (0);
+        renderAll (e, 9600, block); // past the fader/pan glide
+        c.takeMeters();
+        // Drained every ~100 blocks (as the 100 ms report does) and merged: peaks by max, RMS by frame-weighted mean square.
+        std::map<std::string, MeterReading> got;
+        std::map<std::string, std::array<double, 4>> ms; // rmsL, rmsR, preRmsL, preRmsR squared * frames
+        auto drain = [&] {
+            for (auto& [id, r] : c.takeMeters())
+            {
+                auto& m = got[id];
+                auto& q = ms[id];
+                m.peakL = std::max (m.peakL, r.peakL); m.peakR = std::max (m.peakR, r.peakR);
+                m.prePeakL = std::max (m.prePeakL, r.prePeakL); m.prePeakR = std::max (m.prePeakR, r.prePeakR);
+                const double f = (double) r.frames;
+                q[0] += r.rmsL * r.rmsL * f; q[1] += r.rmsR * r.rmsR * f; q[2] += r.preRmsL * r.preRmsL * f; q[3] += r.preRmsR * r.preRmsR * f;
+                m.frames += r.frames;
+            }
+        };
+        const long before = gAllocs.load();
+        renderAll (e, 48000, block, [&] (int f) { if (f > 0 && (f / block) % 100 == 0) drain(); });
+        CHECK (gAllocs.load() == before, "pre-fader metering allocates nothing on the audio thread");
+        drain();
+        for (auto& [id, m] : got)
+            if (m.frames > 0)
+            {
+                const auto& q = ms[id];
+                const double f = (double) m.frames;
+                m.rmsL = std::sqrt (q[0] / f); m.rmsR = std::sqrt (q[1] / f); m.preRmsL = std::sqrt (q[2] / f); m.preRmsR = std::sqrt (q[3] / f);
+            }
+        for (const char* id : { "a", "b", "c" })
+        {
+            const auto& r = got[id];
+            const double dPeak = dbOf (r.peakL) - dbOf (r.prePeakL), dRms = dbOf (r.rmsR) - dbOf (r.preRmsR);
+            std::printf ("  block %4d %s: post-pre peakL %.3f dB, rmsR %.3f dB (fader %.3f dB)\n", block, id, dPeak, dRms, gainDb);
+            CHECK (r.prePeakL > 0.0f && r.preRmsR > 0.0, "pre-fader level present");
+            CHECK (std::fabs (dPeak - gainDb) < 0.05 && std::fabs (dRms - gainDb) < 0.05, "pre = post / gain for a static fader");
+        }
+        for (const char* id : { "m", "z" })
+        {
+            const auto& r = got[id];
+            CHECK (r.frames == 48000, "silent fader still reports its frames");
+            CHECK (r.peakL == 0.0f && r.rmsL == 0.0, "post-fader is silent when muted or at -inf");
+            CHECK (r.prePeakL > 0.2f && r.prePeakL <= 0.5f && r.preRmsL > 0.1, "pre-fader stays live when muted or at -inf (0.5 sine, any pan law)");
+        }
+    }
+}
+
 // ---- MX-1b2 cp1: input trim sits before the inserts ----
 static void testInputTrim()
 {
@@ -3001,6 +3072,7 @@ int main (int argc, char** argv)
     testNullTests();
     testPanLaws();
     testTrackMeters();
+    testPreFaderMeters();
     testInputTrim();
     testMetronomeClicks();
     }

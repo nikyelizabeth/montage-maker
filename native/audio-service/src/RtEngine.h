@@ -393,7 +393,9 @@ struct ParamSlot
     // exact aggregate of whole blocks (no torn sums/frames, no lost peak). If the control thread stalls for the whole ring the
     // newest record is dropped and counted in `meterDrops`.
     static constexpr uint32_t kMeterRing = 256; // blocks per track (power of two)
-    struct MeterRec { float pl, pr; double sl, sr; uint32_t frames; };
+    // pl/pr/sl/sr: post-fader peak (linear) and sum of squares; ppl/ppr/psl/psr: the same taken just before the fader (pre-fader,
+    // so it stays live while muted or at -inf).
+    struct MeterRec { float pl, pr; double sl, sr; float ppl, ppr; double psl, psr; uint32_t frames; };
     std::unique_ptr<MeterRec[]> mRing { new MeterRec[kMeterRing]() }; // allocated at construction, never on the audio thread
     std::atomic<uint32_t> mHead { 0 }, mTail { 0 };
     std::atomic<uint64_t> meterDrops { 0 };
@@ -412,12 +414,25 @@ struct MeterAcc
         sl += l * l;
         sr += r * r;
     }
+    // Pre-fader tap: the signal the fader multiplies (after trim, pan, polarity and inserts). Audio thread, no allocation.
+    float ppl = 0.0f, ppr = 0.0f;
+    double psl = 0.0, psr = 0.0;
+    void addPre (double l, double r)
+    {
+        const float al = (float) std::fabs (l), ar = (float) std::fabs (r);
+        if (al > ppl) ppl = al;
+        if (ar > ppr) ppr = ar;
+        psl += l * l;
+        psr += r * r;
+    }
 };
 
 struct MeterReading
 {
     float peakL = 0.0f, peakR = 0.0f;
     double rmsL = 0.0, rmsR = 0.0;
+    float prePeakL = 0.0f, prePeakR = 0.0f; // pre-fader, linear
+    double preRmsL = 0.0, preRmsR = 0.0;
     uint64_t frames = 0;
 };
 
@@ -927,7 +942,7 @@ public:
     {
         auto& p = slots[(size_t) s];
         MeterReading r;
-        double sl = 0.0, sr = 0.0;
+        double sl = 0.0, sr = 0.0, psl = 0.0, psr = 0.0;
         const uint32_t head = p.mHead.load (std::memory_order_acquire);
         uint32_t tail = p.mTail.load (std::memory_order_relaxed);
         for (; tail != head; ++tail)
@@ -935,8 +950,12 @@ public:
             const auto& m = p.mRing[tail & (ParamSlot::kMeterRing - 1)];
             r.peakL = std::max (r.peakL, m.pl);
             r.peakR = std::max (r.peakR, m.pr);
+            r.prePeakL = std::max (r.prePeakL, m.ppl);
+            r.prePeakR = std::max (r.prePeakR, m.ppr);
             sl += m.sl;
             sr += m.sr;
+            psl += m.psl;
+            psr += m.psr;
             r.frames += m.frames;
         }
         p.mTail.store (tail, std::memory_order_release);
@@ -944,6 +963,8 @@ public:
         {
             r.rmsL = std::sqrt (sl / (double) r.frames);
             r.rmsR = std::sqrt (sr / (double) r.frames);
+            r.preRmsL = std::sqrt (psl / (double) r.frames);
+            r.preRmsR = std::sqrt (psr / (double) r.frames);
         }
         return r;
     }
@@ -1830,7 +1851,7 @@ private:
         auto& p = slots[(size_t) s];
         const uint32_t h = p.mHead.load (std::memory_order_relaxed);
         if (h - p.mTail.load (std::memory_order_acquire) >= ParamSlot::kMeterRing) { p.meterDrops.fetch_add (1, std::memory_order_relaxed); return; }
-        p.mRing[h & (ParamSlot::kMeterRing - 1)] = ParamSlot::MeterRec { a.pl, a.pr, a.sl, a.sr, (uint32_t) n };
+        p.mRing[h & (ParamSlot::kMeterRing - 1)] = ParamSlot::MeterRec { a.pl, a.pr, a.sl, a.sr, a.ppl, a.ppr, a.psl, a.psr, (uint32_t) n };
         p.mHead.store (h + 1, std::memory_order_release);
     }
     struct MeterScope
@@ -2201,6 +2222,7 @@ private:
                     o.postL[i] = tl[i] * k;
                     o.postR[i] = tr2[i] * k;
                     meter.acc.add (o.postL[i], o.postR[i]);
+                    meter.acc.addPre (tl[i], tr2[i]);
                 }
                 o.kind = tr.outTo == -1 ? 1 : 0;
                 if (useInserts)
@@ -2253,6 +2275,7 @@ private:
                     o.dL[i] = ol;
                     o.dR[i] = orr;
                     meter.acc.add (ol, orr);
+                    meter.acc.addPre (tl[i], tr2[i]);
                 }
                 o.kind = 2;
                 return;
@@ -2273,6 +2296,7 @@ private:
                 }
                 const float v = mono[i] * s.gain;
                 double ml = v * s.pl, mr = v * s.pr;
+                double pml = (double) mono[i] * s.pl, pmr = (double) mono[i] * s.pr; // pre-fader meter tap (same pan, no gain)
                 // Stereo audio keeps its image: the pan control is a balance (the louder side stays at unity), so centre,
                 // unity gain and unity clip gain give back the decoded samples bit for bit.
                 o.postL[i] = v * s.pl; // the master adds this term, then (stereo) the next one: the same additions as before
@@ -2296,8 +2320,11 @@ private:
                     o.dR[i] = ar;
                     ml += al;
                     mr += ar;
+                    pml += sl[i] * (s.pan > 0.0f ? 1.0f - s.pan : 1.0f);
+                    pmr += sr[i] * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
                 }
                 meter.acc.add (ml, mr);
+                meter.acc.addPre (pml, pmr);
             }
             o.kind = stereo ? 3 : 1;
         }

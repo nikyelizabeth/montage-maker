@@ -3574,6 +3574,11 @@ public:
                         put (t, "peakR", (double) r.peakR);
                         put (t, "rmsL", r.rmsL);
                         put (t, "rmsR", r.rmsR);
+                        // Pre-fader level (linear, same units as peakL/rmsL); its presence tells the UI the service can meter pre-fader.
+                        put (t, "prePeakL", (double) r.prePeakL);
+                        put (t, "prePeakR", (double) r.prePeakR);
+                        put (t, "preRmsL", r.preRmsL);
+                        put (t, "preRmsR", r.preRmsR);
                         if (auto gr = ctl->takeInsertGr (tid); ! gr.empty()) // MX5a: per insert position, dB <= 0; absent = none
                         {
                             juce::Array<juce::var> g;
