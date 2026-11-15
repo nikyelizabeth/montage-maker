@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (cp1, this commit) setSpaces op + saveSpaceCommand
-Done: cp1
-Next action: cp2 picker in ConvIrPanel (sectionSpaces list, insertWithSpace, jsdom test)
+Last commit: (cp2+cp3, this commit) picker + Measure a room wizard + music.measureRoom; cp1 = 4fba4e18b
+Done: cp1, cp2, cp3
+Next action: cp4 help page docs/help/music/acoustic-space-designer.md + COVERAGE row + harness check planning/app/checks/space-designer.mjs (null device loopbackDelayFrames) + shots all themes
 Failing: none
 Files in progress (uncommitted): none
 

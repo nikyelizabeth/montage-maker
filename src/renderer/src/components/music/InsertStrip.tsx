@@ -15,7 +15,9 @@ import { InsertEditor } from './fx/InsertEditor'
 import { INSERT_NAMES as NAMES } from './fx/insertEditorModel'
 import { FxVisual } from './fx/FxVisual'
 import { StripThumb } from './fx/stripThumb'
-import { ConvIrPanel, requestIrImport, withUserIr } from './fx/ConvIrPanel'
+import { ConvIrPanel, requestIrImport, requestSpaceMeasure, withUserIr } from './fx/ConvIrPanel'
+import { insertWithSpace } from '../../../../shared/music/spacePresets'
+import { projectSpaces } from '../../store/spaceSave'
 import { bpmAtPlayhead, hasInsertLane, showInsertLane } from './fx/insertLanes'
 import { chainInserts, fxEditorShown, fxTarget, getOpenFx, requestFxAction, setOpenFx, type FxEditorAction } from './fx/fxFocus'
 import { registerCommands } from '../../store/commands'
@@ -96,9 +98,12 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
                   <FxVisual ins={ins} bpm={bpmAtPlayhead()} />
                 )}
                 {ins.type === 'convReverb' ? (
-                  <ConvIrPanel ins={ins} sources={musicSources()} sampleRate={sampleRate} onPick={(source) => {
+                  <ConvIrPanel ins={ins} sources={musicSources()} sampleRate={sampleRate} target={target} spaces={projectSpaces()} onPick={(source) => {
                     const next = chain.map((x) => (x.id === ins.id ? withUserIr(x, source) : x))
                     setNotice(musicCommand({ op: 'setInserts', target, inserts: next, label: 'Import impulse response', sources: [source] }) ?? '')
+                  }} onSpace={(preset) => {
+                    const next = chain.map((x) => (x.id === ins.id ? insertWithSpace(x, preset) : x))
+                    setNotice(musicCommand({ op: 'setInserts', target, inserts: next, label: 'Choose space' }) ?? '')
                   }} />
                 ) : null}
               </InsertEditor>
@@ -185,18 +190,19 @@ const FX_COMMANDS = {
   },
   'music.fxSavePreset': { run: (): void => fxEditorAction('save') },
   'music.fxCompareAB': { run: (): void => fxEditorAction('ab') },
-  'music.fxImportIr': {
-    run: (): void => {
-      const r = readMusic(store.getState().project.music)
-      if (r.status !== 'ok') return
-      const t = fxTarget(r.section, getOpenFx(), pluginTarget(r.section)?.id ?? null)
-      if (!t) return
-      const ins = t.insert?.type === 'convReverb' ? t.insert : (chainInserts(r.section, t.chain) ?? []).find((i) => i.type === 'convReverb' && !insertUnavailable(i))
-      // no convolution reverb on that chain: the effects dialog opens so one can be added
-      if (!ins) return openStripSlots(t.chain, null)
-      if (requestIrImport(ins.id)) openStripSlots(t.chain, { insert: ins.id })
-    }
-  }
+  'music.fxImportIr': { run: (): void => convReverbAction(requestIrImport) },
+  'music.measureRoom': { run: (): void => convReverbAction(requestSpaceMeasure) }
+}
+/** Runs `request` on the convolution reverb being edited, else the first one on the target chain (opening its editor). */
+function convReverbAction(request: (insertId: string) => boolean): void {
+  const r = readMusic(store.getState().project.music)
+  if (r.status !== 'ok') return
+  const t = fxTarget(r.section, getOpenFx(), pluginTarget(r.section)?.id ?? null)
+  if (!t) return
+  const ins = t.insert?.type === 'convReverb' ? t.insert : (chainInserts(r.section, t.chain) ?? []).find((i) => i.type === 'convReverb' && !insertUnavailable(i))
+  // no convolution reverb on that chain: the effects dialog opens so one can be added
+  if (!ins) return openStripSlots(t.chain, null)
+  if (request(ins.id)) openStripSlots(t.chain, { insert: ins.id })
 }
 // Bound while at least one mixer strip is on screen (the mixer owns the effects dialog). Counted, because the strips
 // mount and unmount independently and an unregister must not drop the binding another strip still relies on.

@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 328,
+    "commands": 329,
     "menuEntries": 204,
     "withShortcut": 123,
     "localShortcuts": 119,
-    "commandSearchOnly": 126,
+    "commandSearchOnly": 127,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -5519,6 +5519,51 @@
           "kind": "panel",
           "where": "Convolution reverb editor",
           "label": "Import impulse response…",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.measureRoom",
+      "label": "Measure a room…",
+      "shortLabel": "Measure room",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "InsertStrip.measureRoom",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Convolution reverb editor",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Measure a room…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Convolution reverb editor",
+          "label": "Measure a room…",
           "via": "direct"
         }
       ],
