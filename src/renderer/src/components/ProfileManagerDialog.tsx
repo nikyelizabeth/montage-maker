@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Dialog } from '../ui/Dialog'
+import { colourAvatar, encodeAvatar } from '../avatarEncode'
 import { ACCOUNT_SETTINGS_CHANGED, defaultAccountSettings, type AccountSettings } from '../../../shared/accounts'
 import { removalSummary, type ProfileRow } from '../../../shared/profileAdmin'
 import { PRIVACY_KEYS, PRIVACY_LABELS, shownOption, type PrivacyKey, type ProfilePrivacyInfo } from '../../../shared/privacy'
@@ -9,6 +10,7 @@ type Mode =
   | { k: 'add' }
   | { k: 'accounts' }
   | { k: 'rename'; row: ProfileRow }
+  | { k: 'picture'; row: ProfileRow }
   | { k: 'username' }
   | { k: 'remove'; row: ProfileRow }
   | { k: 'delete-self'; row: ProfileRow }
@@ -189,6 +191,53 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
           <span>Name</span>
           <input value={name} maxLength={40} autoFocus onChange={(e) => setName(e.target.value)} />
         </label>
+      </>
+    )
+  } else if (mode.k === 'picture') {
+    const row = mode.row
+    const save = (b64: string | null): Promise<void> => run(() => window.api.profiles.setAvatar(row.id, b64), b64 ? 'Picture saved.' : 'Picture removed. Initials are shown again.')
+    const SWATCHES = [210, 160, 30, 340, 270, 0].map((h) => `hsl(${h} 55% 42%)`) /* design-check-allow: avatar colour choices */
+    body = (
+      <>
+        <h3>Profile picture</h3>
+        {error && <p className="lock-error">{error}</p>}
+        <div className="field">
+          <span>Colour</span>
+          <div className="avatar-swatches">
+            {SWATCHES.map((c) => (
+              <button key={c} type="button" className="avatar-swatch" aria-label={`Use colour ${c}`} style={{ background: c, width: 28, height: 28, borderRadius: '50%', border: '2px solid var(--border)', marginRight: 6 }} disabled={busy} onClick={() => void save(colourAvatar(c))} />
+            ))}
+          </div>
+        </div>
+        <label className="field">
+          <span>A picture from this computer</span>
+          <input
+            type="file"
+            accept="image/png,image/jpeg"
+            disabled={busy}
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (!f) return
+              const url = URL.createObjectURL(f)
+              const img = new Image()
+              img.onload = () => {
+                const r = encodeAvatar(img, img.naturalWidth, img.naturalHeight)
+                URL.revokeObjectURL(url)
+                if (r.ok) void save(r.base64)
+                else setError(r.error)
+              }
+              img.onerror = () => {
+                URL.revokeObjectURL(url)
+                setError('That file is not a picture Montage Mirage can read.')
+              }
+              img.src = url
+            }}
+          />
+        </label>
+        <p className="muted">The picture is cropped to a square and made small. It stays on this computer.</p>
+        <button type="button" disabled={busy || !row.avatar} onClick={() => void save(null)}>
+          Remove picture
+        </button>
       </>
     )
   } else if (mode.k === 'username') {
@@ -459,6 +508,11 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
                   {r.can.rename && (
                     <button type="button" onClick={() => go({ k: 'rename', row: r }, r.displayName)}>
                       Rename
+                    </button>
+                  )}
+                  {(r.isSelf || r.can.rename) && (
+                    <button type="button" onClick={() => go({ k: 'picture', row: r })}>
+                      Picture…
                     </button>
                   )}
                   {r.can.grant && (

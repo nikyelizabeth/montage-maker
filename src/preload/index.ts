@@ -511,6 +511,7 @@ const api = {
     create: (input: { displayName: string; username?: string; parent?: string }, auth: Secret): Promise<ProfileOp<{ id: string; location: string }>> =>
       invokeSecret('profiles:create', [input, auth], [1]),
     rename: (id: string, name: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:rename', id, name),
+    setAvatar: (id: string, avatarBase64: string | null): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setAvatar', id, avatarBase64),
     setUsername: (username: string | null): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setUsername', username),
     setAdmin: (id: string, on: boolean, auth: Secret): Promise<ProfileOp> => invokeSecret('profiles:setAdmin', [id, on, auth], [2]),
     remove: (id: string, typed: string, auth: Secret): Promise<ProfileOp<{ folderKept: boolean }>> => invokeSecret('profiles:remove', [id, typed, auth], [2]),
