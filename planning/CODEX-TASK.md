@@ -1,12 +1,13 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) R12a-editor-focus-vst3-and-clap-tests cp1-cp3
+Last commit: 6ede2a0a1 R12a-editor-focus-vst3-and-clap-tests cp1-cp3 (+ report/log commit)
 Done: cp1 (EditorWindow skips auto-activation for every editor, activate check added), cp2 (CLAP files in test:native), cp3 (combined test:native finishes in ~51 s, per-file times in the report)
-Next action: write report + log, set Status done
+Next action: none - task done (report planning/reports/R12a-editor-focus-vst3-and-clap-tests.md)
 Failing: none (docs:map:check says docs/MAP.md stale - not in Owns, left to the runner)
 Files in progress (uncommitted): none of this task's
 
 # Task
-Status: ready
+Status: done
+Output: 6ede2a0a1
 Model: opus
 Agents: claude-opus
 Id: R12a-editor-focus-vst3-and-clap-tests

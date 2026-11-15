@@ -1,21 +1,16 @@
-# CODEX-REPORT: FIX-R12b-input-presets-review
+# CODEX-REPORT: R12a-editor-focus-vst3-and-clap-tests
 
-Agent: Claude
+Agent: claude-opus
 Result: done
-Commit: 0bbeb6b8b (develop)
-Full report: planning/reports/FIX-R12b-input-presets-review.md
+Journey status: unchanged (plugin editor journey keeps working; VST3 editors no longer grab the focus on show).
 
-## Journey status
-Music Studio recording journey unchanged. Labs `labs.inputPresets` (default off) hides Band setup everywhere; with it on the dialog opens and sets up tracks (harness ALL PASS at 1440x900 and 1366x768).
+Full report: planning/reports/R12a-editor-focus-vst3-and-clap-tests.md
 
-## Done
-M1 colour swatch + name; M2 Monitor Off/Software, no clipping; M3 pairing state (Mono / Stereo 1+2) + action (Pair with next / Split) + reason tooltip on the last row; M4 `music.bandSetup` in the command registry (new need `labs:input-presets`; bound by RecordInputs only with an open input) so it is in Ctrl K; M5 friendly heading ("this audio input") + long text behind the i popover; L1 note "Set up 3 tracks (renamed or created)." and help page updated.
-
-## Tests
-typecheck clean; related tests pass; full `npm test`: 5299 tests, 5291 pass, 0 fail, 8 skipped; build ok; docs:map regenerated.
-
-## Not done / deferred
-Arm column "R ✓" wording and spacing of the "About this setup" row (queue-hold polish, review-loop cap). Recorder strip reads `deviceInputs` only at mount (pre-existing, not part of this task). Gray/pink/studio/hardware themes, 125-200% scales and a real multi-input device were not shot.
-
-## Manager: delete
-None.
+- cp1: EditorWindow::visibilityChanged no longer calls JUCE's toFront(true) for any editor (VST3 and CLAP); explicit
+  activate=1 Show still activates. plugin_host_test testEditor: re-show keeps the focus; activate=1 took the foreground
+  when run alone ("activate: editor took the foreground"), reported as an OS foreground-lock refusal in the parallel suite.
+- cp2: clapScanNative / clapHostNative / clapSlotService in `npm run test:native`.
+- cp3: combined test:native finished in 4/4 runs (~51 s wall): 127 tests, 125 pass / 0 fail / 2 skip (run 1 exited 1 with
+  the failure lost to output truncation; runs 2-4 green). Stall not reproduced; per-file table in the report.
+- typecheck clean; full npm test 5291 pass / 0 fail / 8 skip; build ok. docs:map:check says MAP stale (not in Owns).
+- Commit: 6ede2a0a1.
