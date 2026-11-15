@@ -17,6 +17,9 @@
 //       1024 MB, kill on close, plus UI limits set right after launch; child mode --answer-trusted waits for those limits and
 //       enables the creation-time mitigations itself before the plugin loads. Exit 67 has no special meaning there.
 //   mm-plugin-scanner --remove-containers <names...>             deletes scan container profiles ("removed"/"absent" lines)
+//   mm-plugin-scanner --formats                                  prints the plugin formats this build reads ("VST3" or "VST3 CLAP")
+// R12a-G3-CLAP-native: a .clap file is read through the CLAP ABI (src/ClapScan.h) when built with the CLAP SDK; the
+// sandbox, Trusted, hidden-desktop and answer paths are the same as for VST3. Without the SDK a .clap answers no plugins.
 // Exit 67 = the plugin module was refused inside the sandbox (Win32 error 5 on load).
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -33,6 +36,9 @@
 #include <vector>
 
 #include "Sandbox.h"
+#if MM_CLAP
+#include "ClapScan.h"
+#endif
 
 #include <juce_core/juce_core.h>
 #include <juce_events/juce_events.h>
@@ -84,6 +90,30 @@ std::string describe(const juce::PluginDescription& d) {
     return j;
 }
 
+#if MM_CLAP
+std::string cleanUtf8(const char* s) {
+    if (!s) return {};
+    return cleanText(juce::String::fromUTF8(s, (int)strnlen(s, 4 * kMaxText)));
+}
+
+std::string describeClap(const mmclap::ScannedClass& c) {
+    std::string name = c.name.empty() ? "Unnamed plugin" : c.name;
+    std::string j = "{\"uid\":" + jsonString(c.uid);
+    j += ",\"name\":" + jsonString(name);
+    j += ",\"vendor\":" + jsonString(c.vendor);
+    j += ",\"version\":" + jsonString(c.version);
+    j += ",\"format\":\"CLAP\",\"category\":";
+    j += c.instrument ? "\"instrument\"" : "\"effect\"";
+    j += ",\"layouts\":[{\"inputs\":[" + (c.inputs ? std::to_string(c.inputs) : std::string()) + "],\"outputs\":[" +
+         (c.outputs ? std::to_string(c.outputs) : std::string()) + "]}]}";
+    return j;
+}
+#endif
+
+bool isClapPath(const std::wstring& path) {
+    return path.size() > 5 && _wcsicmp(path.c_str() + path.size() - 5, L".clap") == 0;
+}
+
 bool writeAll(HANDLE h, const std::string& s) {
     const char* p = s.data();
     DWORD left = (DWORD)s.size();
@@ -124,11 +154,11 @@ HANDLE takePipeAnswer(const std::wstring& value) {
     return h;
 }
 
-// Absolute drive path ending in .vst3 only (main already sanitised it; this is a second, cheap check).
+// Absolute drive path ending in .vst3 or .clap only (main already sanitised it; this is a second, cheap check).
 bool validPluginPath(const std::wstring& path) {
     if (path.size() < 8 || path.size() > 32767 || path.find(L'\0') != std::wstring::npos) return false;
     if (!iswalpha(path[0]) || path[1] != L':' || path[2] != L'\\' || path.find(L':', 2) != std::wstring::npos) return false;
-    return _wcsicmp(path.c_str() + path.size() - 5, L".vst3") == 0;
+    return _wcsicmp(path.c_str() + path.size() - 5, L".vst3") == 0 || isClapPath(path);
 }
 
 // The Windows binary JUCE loads: the file itself, or Contents\<arch>-win\<name> inside a bundle folder.
@@ -346,6 +376,10 @@ int main() {
     if (!argv || argc < 2) return 64;
     const std::wstring mode = argv[1];
     if (mode == L"--remove-containers") { const int rc = removeContainers(argc, argv); LocalFree(argv); return rc; }
+    if (mode == L"--formats") {
+        LocalFree(argv);
+        return writeAll(GetStdHandle(STD_OUTPUT_HANDLE), MM_CLAP ? "VST3 CLAP\n" : "VST3\n") ? 0 : 66;
+    }
     if (mode == L"--sandbox") {
         if (argc != 5) { LocalFree(argv); return 64; }
         const std::wstring stage = argv[2], container = argv[3], plugin = argv[4];
@@ -381,7 +415,13 @@ int main() {
 
     std::string body;
     int count = 0;
-    {
+    if (isClapPath(path)) {
+#if MM_CLAP
+        const std::string utf8 = juce::String(path.c_str()).toStdString();
+        for (const auto& c : mmclap::scanClapFile(pluginBinary(path), utf8, kMaxPlugins, cleanUtf8))
+            body += (count++ ? "," : "") + describeClap(c);
+#endif
+    } else {
         juce::ScopedJuceInitialiser_GUI init;
         juce::VST3PluginFormatHeadless format;
         juce::OwnedArray<juce::PluginDescription> found;

@@ -54,7 +54,7 @@ Primary-source matrix: `planning/legal/G3-PLUGIN-FORMAT-LICENCES.md` (R12a-G3-li
 
 | Format | Version / pin | Licence | Source (primary) | Ship OK? | Obligations |
 |---|---|---|---|---|---|
-| CLAP | fetch at implement (record SHA) | MIT | https://github.com/free-audio/clap (`LICENSE`) | **YES** | Keep copyright + MIT text in shipped notices |
+| CLAP | **1.2.10** (`clap-1.2.10.tar.gz` sha256 `58fdb977c6678859c15d57942378b651399178f49a3a8ecad1813b9f231dc096`, artifacts/clap-sdk/DOWNLOADED.txt; pin 1.x >= 1.2.0 in native/audio-service/cmake/clap-sdk.cmake) | MIT | https://github.com/free-audio/clap (`LICENSE`) | **YES** | Copyright + MIT text in shipped notices (src/shared/notices.ts `CLAP`); headers compiled into mm-plugin-scanner/mm-plugin-host only when the SDK is present (MM_CLAP_HOSTING=AUTO) |
 | LV2 | fetch at implement (record SHA) | ISC | https://github.com/lv2/lv2 (`COPYING`) | **YES** | Keep copyright + ISC notice on distributed headers; do not ship GPL plugins inside Mirage |
 | AU host (macOS) | Xcode / macOS SDK | Apple platform frameworks (not redistributed) | System `AudioUnit` / `AudioToolbox` | **YES** | Dynamic link only; never vendor system SDK into git; Win/Linux = N/A |
 | Apple AudioUnitSDK (optional helpers) | fetch at implement if needed | Apache-2.0 | https://github.com/apple/AudioUnitSDK (`LICENSE.txt`) | **YES** if used | Apache licence + NOTICE retention; no Apple trademark/logo grant (§6) |
@@ -63,6 +63,7 @@ Primary-source matrix: `planning/legal/G3-PLUGIN-FORMAT-LICENCES.md` (R12a-G3-li
 
 | Date | Change |
 |---|---|
+| 2026-11-14 | Agent: claude-opus (Lane A, R12a-G3-CLAP-native cp1). CLAP SDK 1.2.10 (MIT) linked into the plug-in scanner (headers only, outside git); notice added; app-side CLAP discovery still dark. |
 | 2026-11-13 | Agent: cursor (Lane B). G-3 primary sources re-fetched (CLAP MIT, LV2 ISC, AudioUnitSDK Apache-2.0, AU logo PDF); ship decisions unchanged; no packages installed; no product link yet. |
 | 2026-11-10 | Agent: cursor (Lane C). G-3 licence matrix draft rows added from primary fetches; no packages installed; no product link yet. |
 

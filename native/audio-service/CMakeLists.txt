@@ -269,7 +269,7 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
         OUTPUT_NAME "mm-plugin-scanner")
-    # R12a-G3-CLAP-native: CLAP SDK include + MM_CLAP define (OFF/dark until the SDK download lands).
+    # R12a-G3-CLAP-native: CLAP SDK include + MM_CLAP define (cmake/clap-sdk.cmake: AUTO = built when the SDK is present).
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/clap-sdk.cmake)
     mm_clap_configure(mm_plugin_scanner)
 
@@ -466,6 +466,24 @@ if(WIN32)
             OUTPUT_NAME "Stub${mode}"
             SUFFIX ".vst3")
     endforeach()
+    # R12a-G3-CLAP-native test-only CLAP fixtures (never shipped; only with the CLAP SDK): gain/synth classes, and
+    # entry-init crash / hang variants. Output: build/Release/clap-stubs/*.clap
+    if(MM_CLAP)
+        foreach(mode GAIN CRASH HANG)
+            string(TOLOWER ${mode} lower)
+            add_library(mm_clap_stub_${lower} SHARED test/clap_stub.cpp)
+            mm_clap_configure(mm_clap_stub_${lower})
+            if(NOT mode STREQUAL "GAIN")
+                target_compile_definitions(mm_clap_stub_${lower} PRIVATE MM_CLAP_STUB_${mode}=1)
+            endif()
+            set_target_properties(mm_clap_stub_${lower} PROPERTIES
+                MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+                RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release/clap-stubs"
+                RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug/clap-stubs"
+                OUTPUT_NAME "MirageStubClap${mode}"
+                SUFFIX ".clap")
+        endforeach()
+    endif()
 endif()
 
 # D8 unexposed JUCE instrument DSP leaf; no production service/graph consumer is enabled.
