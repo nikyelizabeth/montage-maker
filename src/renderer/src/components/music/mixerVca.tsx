@@ -47,13 +47,9 @@ export function VcaStrip(p: { section: MusicSection; vca: VcaGroup; spilled: boo
       aria-label={`VCA ${vca.name}`}
       style={vca.color ? ({ '--strip-color': vca.color } as React.CSSProperties) : undefined}
     >
-      <div className="mx-top">
-        <h4 className="mx-name" title={`VCA ${vca.name}: moves ${members.length} track${members.length === 1 ? '' : 's'} with their own faders; sums no audio`}>{vca.name}</h4>
-        <span className="mx-vca-kind muted small">VCA{parentName ? ` › ${parentName}` : ''}</span>
-      </div>
-      <Button className="mx-vca-spill" data-testid="mixer-vca-spill" selected={p.spilled} title={p.spilled ? 'Show every strip again (Esc)' : 'Show only the tracks this VCA controls'} onClick={() => p.onSpill(p.spilled ? null : vca.id)}>
-        Spill
-      </Button>
+      <div className="mx-top" />
+      <h4 className="mx-name" title={`VCA ${vca.name}: moves ${members.length} track${members.length === 1 ? '' : 's'} with their own faders; sums no audio`}>{vca.name}</h4>
+      <span className="mx-vca-kind">VCA{parentName ? ` › ${parentName}` : ''}</span>
       <div className="mu-fader-row">
         <Fader db={vca.gainDb} label={`VCA ${vca.name}`} maxDb={p.faderTop} onChange={(db) => run(setVcaCommand(section, vca.id, { gainDb: Math.round(db * 10) / 10 }, 'Move VCA'), { coalesce: `vca:${vca.id}` })} />
       </div>
@@ -62,7 +58,11 @@ export function VcaStrip(p: { section: MusicSection; vca: VcaGroup; spilled: boo
         <Button className="mu-toggle t-mute" selected={vca.mute} data-testid="mixer-vca-mute" aria-label={`Mute VCA ${vca.name}`} title="Mute every track this VCA controls" onClick={() => run(setVcaCommand(section, vca.id, { mute: !vca.mute }, vca.mute ? 'Unmute VCA' : 'Mute VCA'))}>M</Button>
         <Button className="mu-toggle t-solo" tone="warn" selected={vca.solo} data-testid="mixer-vca-solo" aria-label={`Solo VCA ${vca.name}`} title="Solo every track this VCA controls" onClick={() => run(setVcaCommand(section, vca.id, { solo: !vca.solo }, vca.solo ? 'Unsolo VCA' : 'Solo VCA'))}>S</Button>
       </div>
-      <DetailsMenu className="mx-menu mx-vca-menu" data-testid="mixer-vca-menu" summaryClassName="btn" summaryLabel="VCA" summaryTitle={`VCA ${vca.name}: members, parent, attributes`}>
+      <div className="mx-vca-row">
+      <Button className="mx-vca-spill" data-testid="mixer-vca-spill" selected={p.spilled} title={p.spilled ? 'Show every strip again (Esc)' : 'Spill: show only the tracks this VCA controls'} onClick={() => p.onSpill(p.spilled ? null : vca.id)}>
+        Spill
+      </Button>
+      <DetailsMenu className="mx-menu mx-vca-menu" data-testid="mixer-vca-menu" summaryClassName="btn" summaryLabel="VCA settings" summaryTitle={`${vca.name}: members, parent, attributes, fold`}>
         <div className="mx-vca-tools" role="group" aria-label={`VCA ${vca.name} settings`}>
           <p className="muted small">Members</p>
           {section.tracks.filter((t) => t.type !== 'folder').map((t) => (
@@ -86,6 +86,7 @@ export function VcaStrip(p: { section: MusicSection; vca: VcaGroup; spilled: boo
           </Button>
         </div>
       </DetailsMenu>
+      </div>
       {why ? <p className="mx-why small" role="status" data-testid="mixer-vca-why">{why}</p> : null}
       <div className="mx-band" />
     </section>
@@ -103,10 +104,9 @@ export function MacroStrip(p: { section: MusicSection; macro: MixMacro }): React
   }).filter((x): x is string => x !== null)
   return (
     <section className="mx-strip mx-macro" data-testid="mixer-macro" data-macro-id={macro.id} aria-label={`Macro ${macro.name}`}>
-      <div className="mx-top">
-        <h4 className="mx-name" title={names.join(', ') || 'No targets'}>{macro.name}</h4>
-        <span className="mx-vca-kind muted small">Macro</span>
-      </div>
+      <div className="mx-top" />
+      <h4 className="mx-name" title={names.join(', ') || 'No targets'}>{macro.name}</h4>
+      <span className="mx-vca-kind">Macro</span>
       <Slider
         label={macro.name}
         value={Math.round(macro.value * 100)}

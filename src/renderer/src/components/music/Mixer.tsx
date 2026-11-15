@@ -878,7 +878,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
         {spill ? (
           <span className="mx-spill" data-testid="mixer-spill-banner" role="status">
             <span className="small">Spill: {vcas.find((v) => v.id === spill)?.name}</span>
-            <button type="button" className="btn" data-testid="mixer-spill-close" title="Show every strip again (Esc)" onClick={() => setSpill(null)}>Show all</button>
+            <Button data-testid="mixer-spill-close" title="Show every strip again (Esc)" onClick={() => setSpill(null)}>Show all</Button>
           </span>
         ) : null}
         {view.hidden.length > 0 ? (
@@ -930,7 +930,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
             <button type="button" className="btn" data-testid="mixer-hide" aria-label={`Hide ${t.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(t.id)}>Hide</button>
           </section>
         ))}
-        {!docked ? <MixerVcaStrips section={section} spill={spill} faderTop={faderTop} onSpill={setSpill} /> : null}
+        <MixerVcaStrips section={section} spill={spill} faderTop={faderTop} onSpill={setSpill} />
       </div>
       <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} sampleRate={section.sampleRate} {...(perfOn ? { pdc } : {})} />
       </div>
@@ -943,12 +943,12 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
         </button>
         {!isViewWindow() ? (
           <>
-            <button type="button" className="btn" data-testid="mixer-add-vca" title="Add a VCA that controls the selected strips (moves their levels together, sums no audio)" onClick={() => void runCommand('music.addVca')}>
+            <Button data-testid="mixer-add-vca" title="Add a VCA that controls the selected strips (moves their levels together, sums no audio)" onClick={() => void runCommand('music.addVca')}>
               Add VCA
-            </button>
-            <button type="button" className="btn" data-testid="mixer-add-macro" title="Add a macro: one slider that fades the selected strips together" onClick={() => void runCommand('music.addMacro')}>
+            </Button>
+            <Button data-testid="mixer-add-macro" title="Add a macro: one slider that fades the selected strips together" onClick={() => void runCommand('music.addMacro')}>
               Add macro
-            </button>
+            </Button>
           </>
         ) : null}
       </div>

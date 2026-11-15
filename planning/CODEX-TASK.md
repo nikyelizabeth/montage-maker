@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-15T10:40Z by claude-opus)
-Last commit: (cp1 commit, see git log) 1.6.12 mix: R12b-G4-VCA-macros cp1
-Done: cp1 (4cc4304ea: VCA model + automation without summing, test/vca.test.ts 11/11); cp2 (macros: shared/music/macroModel.ts + macros.ts, setMacros op, fixture nested+attrs+save/load, test/vcaMacros.test.ts 4/4)
-cp3a UI code committed (mixerVca.tsx VCA + macro strips, Spill, Fold to faders, Add VCA/Add macro registry commands, held from automation).
-Next action: cp3b help docs/help/music/mixer-vca.md (+ README/COVERAGE), harness check planning/app/checks/mixer-vca.mjs (build, add VCA, spill, fold, export null check) + shots in 7 themes; full npm test + build; report.
+﻿## STATE (updated 2026-11-15T13:30Z by claude-opus)
+Last commit: cp3b (help, harness mixer-vca passAll 1366x768 + 1440x900, docked layout) on top of 4705dc97a
+Done: cp1 4cc4304ea, cp2 08519b080, cp3a 4705dc97a, cp3b (final commit). Full npm test 5374/5366 pass/0 fail/8 skip, build ok.
+Next action: none (task done); follow-ups planning/queue/3712c1-UIREVIEW-R12b-G4-VCA-macros.md and 3712ca-R12b-G4-VCA-macros-finish.md
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
+Output: 4cc4304ea, 08519b080, 4705dc97a, cp3b commit (see git log)
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
