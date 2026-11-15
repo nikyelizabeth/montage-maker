@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: see git log (cp2 commit: SEC mmenc ffmpeg protocol cp2)
-Done: cp1 (patch built, mmencProtocol 3/3, ffmpeg:audit PASS); cp2 (numbers in planning/reports/SEC-mmenc-ffmpeg-protocol.md: mmenc: within 8% of plain, faster than HTTP in all 6 cases)
-Next action: cp3 switch input path in src/main/ffmpeg.ts / protectedPaths.ts to `mmenc:` with inherited key pipe (extra stdio fd 3), HTTP kept as fallback; senior-engineer design review first (one consult), then leak + lock tests
+Last commit: see git log (SEC mmenc ffmpeg protocol cp3)
+Done: cp1, cp2, cp3 for runFfmpegNow/runFfmpegBuffer (mmencInput.ts, mmencInput.test.ts 5/5)
+Next action: follow-up planning/queue/3700s3fa-SEC-mmenc-ffmpeg-protocol-cp3b.md (ffprobe/runCapture, other localArgs callers, end-to-end access.ts test)
 Failing: none
 Files in progress (uncommitted): none of this task's
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14)
 Model: opus
 Id: SEC-mmenc-ffmpeg-protocol

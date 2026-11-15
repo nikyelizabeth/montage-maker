@@ -1,5 +1,6 @@
 import { stat } from 'node:fs/promises'
 import { isProtectedPath } from '../shared/library'
+import { MAX_MMENC_INPUTS, type MmencLease } from './mmencInput'
 
 /**
  * How code that reads media (FFmpeg, ffprobe, sharp, sizes) reaches encrypted Library items
@@ -12,6 +13,8 @@ export interface LocalFile {
   release: () => void
   /** Set for a stream URL: true once a lock cut the stream, so the job must fail whatever FFmpeg's exit code says. */
   revoked?: () => boolean
+  /** Set when FFmpeg reads the item itself through `mmenc:` (`file` is then unused); the key travels by inherited pipe. */
+  mmenc?: MmencLease
 }
 
 export interface ProtectedAccess {
@@ -27,6 +30,8 @@ export interface ProtectedAccess {
 export interface LocalOptions {
   /** The caller can read a loopback stream URL (an FFmpeg/ffprobe input): no plaintext copy is made. */
   stream?: boolean
+  /** The caller is an FFmpeg launch that delivers keys by inherited pipe (`mmenc:` input); falls back to a stream when unavailable. */
+  mmenc?: boolean
   /** File extension of the item (helps FFmpeg's format probe on a stream URL). */
   ext?: string
 }
@@ -49,7 +54,7 @@ export const LOCAL_PROTOCOLS = 'file,pipe,crc,subfile,concat'
 export function withLocalWhitelist(args: string[]): string[] {
   const out: string[] = []
   for (let i = 0; i < args.length; i++) {
-    if (args[i] === '-i' && i + 1 < args.length && !/^[a-z][a-z0-9+.-]{1,}:\/\//i.test(args[i + 1])) out.push('-protocol_whitelist', LOCAL_PROTOCOLS)
+    if (args[i] === '-i' && i + 1 < args.length && !/^[a-z][a-z0-9+.-]{1,}:\/\//i.test(args[i + 1]) && !args[i + 1].startsWith('mmenc:')) out.push('-protocol_whitelist', LOCAL_PROTOCOLS)
     out.push(args[i])
   }
   return out
@@ -83,10 +88,10 @@ async function plainOrDecrypted(p: string, signal?: AbortSignal, opts?: LocalOpt
  * converted video: cached for ordinary files, a temporary file next to the decrypted copy for
  * protected ones (released with it, never kept in plain).
  */
-export async function localFile(p: string, signal?: AbortSignal, opts?: { stream?: boolean }): Promise<LocalFile> {
+export async function localFile(p: string, signal?: AbortSignal, opts?: { stream?: boolean; mmenc?: boolean }): Promise<LocalFile> {
   const webp = /\.webp$/i.test(p)
   // An animated WebP is converted from a real file, so it never streams.
-  const l = await plainOrDecrypted(p, signal, { stream: !!opts?.stream && !webp, ext: /\.[a-z0-9]{1,8}$/i.exec(p)?.[0] })
+  const l = await plainOrDecrypted(p, signal, { stream: !!opts?.stream && !webp, mmenc: !!opts?.mmenc && !webp, ext: /\.[a-z0-9]{1,8}$/i.exec(p)?.[0] })
   if (!webp) return l
   try {
     const { playableWebp } = await import('./animatedWebp')
@@ -129,11 +134,16 @@ export function asVideoInput(out: string[]): void {
 }
 
 /** Replaces protected references in an argument list with local files for one process run. */
-export async function localArgs(args: string[], signal?: AbortSignal): Promise<{ args: string[]; release: () => void; revoked: () => boolean }> {
+export async function localArgs(
+  args: string[],
+  signal?: AbortSignal,
+  opts?: { mmenc?: boolean }
+): Promise<{ args: string[]; release: () => void; revoked: () => boolean; mmenc: MmencLease[] }> {
   // An input (`-i x.webp`) may be an animated WebP; outputs and filters are never touched.
   const isInput = (i: number): boolean => /\.webp$/i.test(args[i]) && args[i - 1] === '-i'
-  if (!args.some(isProtectedPath) && !args.some((_, i) => isInput(i))) return { args: withStreamOptions(args), release: noop, revoked: () => false }
+  if (!args.some(isProtectedPath) && !args.some((_, i) => isInput(i))) return { args: withStreamOptions(args), release: noop, revoked: () => false, mmenc: [] }
   const held: LocalFile[] = []
+  const mm: MmencLease[] = []
   try {
     const out: string[] = []
     for (let i = 0; i < args.length; i++) {
@@ -143,12 +153,23 @@ export async function localArgs(args: string[], signal?: AbortSignal): Promise<{
         continue
       }
       // Only `-i` inputs can read a stream; any other use of the reference still needs a file.
-      const l = await localFile(a, signal, { stream: args[i - 1] === '-i' })
+      const isIn = args[i - 1] === '-i'
+      const l = await localFile(a, signal, { stream: isIn, mmenc: isIn && !!opts?.mmenc && mm.length < MAX_MMENC_INPUTS })
       held.push(l)
       if (/\.webp$/i.test(a) && !/\.webp$/i.test(l.file)) asVideoInput(out)
-      out.push(l.file)
+      if (l.mmenc) {
+        // Per-input options go just before this input's `-i`; the key pipe is fd 3 + its position.
+        out.splice(out.length - 1, 0, '-protocol_whitelist', 'mmenc,file', '-mmenc_keyfd', String(3 + mm.length))
+        mm.push(l.mmenc)
+        out.push(`mmenc:${l.mmenc.input.file}`)
+      } else out.push(l.file)
     }
-    return { args: withStreamOptions(out), release: () => held.forEach((l) => l.release()), revoked: () => held.some((l) => l.revoked?.()) }
+    return {
+      args: withStreamOptions(out),
+      release: () => held.forEach((l) => l.release()),
+      revoked: () => held.some((l) => l.revoked?.()),
+      mmenc: mm
+    }
   } catch (err) {
     held.forEach((l) => l.release())
     throw err

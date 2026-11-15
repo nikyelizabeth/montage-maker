@@ -22,8 +22,16 @@ Test run: `node --import ./test/ts-hooks.mjs --test test/mmencThroughput.test.ts
 ## Observation (not fixed, out of scope)
 During the HTTP runs Node printed `MaxListenersExceededWarning: 11 close listeners added to [ServerResponse]` (src/main/protectedStreams.ts handler adds a close listener per slice on one response). Harmless for output, but worth a small cleanup in the stage that keeps HTTP as fallback.
 
-## Not done
-- cp3: switch the input path to `mmenc:` (src/main/ffmpeg.ts, protectedPaths.ts) with HTTP as fallback; leak + lock tests green. It needs the vault's inherited key-handle delivery (spawn with an extra stdio pipe carrying the per-file key, revocation on lock) and a `senior-engineer` design review first (new IPC/handle surface). Left as the next action in STATE; task stays `Status: ready`.
+## cp3 (Agent: Claude, 2026-11-14)
+senior-engineer reviewed the design once (verdict: proceed with changes). Accepted: lock kills the child with `revoked()` set first; one pipe per input (fd 3+k, cap 16, excess falls back to HTTP); functional probe (seals a throwaway file and decodes it) cached per binary path+mtime; key is a closure, wiped after write; whitelist `mmenc,file` per input.
+Changes: new `src/main/mmencInput.ts`; `protectedPaths.ts` (`localArgs(args, signal, { mmenc })` returns `mmenc` leases, emits `-protocol_whitelist mmenc,file -mmenc_keyfd N -i mmenc:<file>`); `library/access.ts` (`mmencInput()` derives the per-file key with `cryptoBackend.derive(handle, fileId, 'mm-file-v2', 32)`, so it works with handle/vault keys; `closeReaders` also revokes mmenc leases); `ffmpeg.ts` (`runFfmpegNow`, `runFfmpegBuffer` opt in). Typecheck clean.
+Tests: `node --import ./test/ts-hooks.mjs --test test/mmencInput.test.ts` -> tests 5, pass 5, fail 0 (real patched FFmpeg: probe, two inputs on fd 3+4 equal to plain md5, wrong key and throwing key fail cleanly, lock kills a `-re` job within 5 s with revoked() true, key absent from argv and from JSON of the lease). Together with mmencProtocol.test.ts and protectedStreams.test.ts (the existing leak scan, mid-job lock and runFfmpegBuffer tests): 13/14 pass, the 1 failure was my new test's own lease-count assertion, fixed and re-run 5/5. `npm run docs:map` regenerated. Full `npm test` not run this session.
+Not verified: whether the existing protectedStreams tests took the mmenc or the HTTP path (depends on the FFmpeg binary found); no end-to-end test through access.ts with the vault backend yet.
+
+## Not done (follow-up `planning/queue/3700s3fa-SEC-mmenc-ffmpeg-protocol-cp3b.md`)
+- ffprobe/`runCapture` and every other `localArgs` caller (render.ts, mix.ts, proxies.ts, ...) still use the HTTP path; end-to-end access.ts test; HTTP listener warning cleanup; SECURITY.md wording.
+
+Result: partial
 
 ## Deviations
 - Bash refused an env-var prefix (`MM_MEASURE=1 node ...`), so the opt-in gate also accepts the marker file `planning/MM_MEASURE`. Manager: delete `planning/MM_MEASURE` is NOT required (it only enables the measurement), but may be removed if undesired.

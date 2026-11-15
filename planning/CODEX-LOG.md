@@ -433,6 +433,8 @@
 2026-11-14 | SEC-vault-hardening-dumps | Agent: Claude | none | waiting | Depends 3600s3f still not done (native/vault absent, no commits); second waiting, no changes
 2026-11-14 | SEC-mmenc-ffmpeg-protocol | Agent: Claude | none | waiting | Depends 3600s3f (SEC-key-vault-process) still partial (no vault code, gate pending); no changes
 2026-11-14 | SEC-mmenc-ffmpeg-protocol | Agent: Claude | none | waiting | Depends 3600s3f still not done (native/vault absent, no commits); second waiting, no changes
+2026-11-14 | SEC-mmenc-ffmpeg-protocol | Agent: Claude | fa7309140 | partial | cp1+cp2 done: mmenc: within 8% of plain, faster than HTTP stage in all 6 cases; cp3 input switch (needs vault key pipe + senior-engineer review) remains
+2026-11-14 | SEC-mmenc-ffmpeg-protocol | Agent: Claude | see git log | partial | cp3: runFfmpegNow/runFfmpegBuffer read protected inputs via mmenc: (fd pipe per input, kill on lock, functional probe, HTTP fallback); mmencInput 5/5, typecheck clean; ffprobe and other spawn sites queued as 3700s3fa
 2026-11-14 | TL-scale | Agent: claude | (no commit) | waiting | Depends TL-track-ui, TL-keymap-ui, TL-history, TL-CC8 all still queued (queue/4812, 4815, 4816, 4822), no develop commits; no code/tests; report planning/reports/TL-scale.md
 2026-11-14 | TL-scale | Agent: claude | (no commit) | waiting | Second check: Depends TL-track-ui, TL-keymap-ui, TL-history, TL-CC8 still Status: queued (4812, 4815, 4816, 4822); no code/tests; report planning/reports/TL-scale.md
 2026-11-14 | TL-T03 | Agent: Claude | (no commit) | waiting | Depends TL-demo still Status: queued (queue/4827); no code/tests; report planning/reports/TL-T03.md

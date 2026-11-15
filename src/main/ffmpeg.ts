@@ -9,6 +9,7 @@ import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
 import { colorOf, type ColorInfo, type ProbeFrame, type ProbeStream } from './hdr'
 import { localArgs, localFile } from './protectedPaths'
+import { deliverKeys, keyStdio, mmencUsable, type MmencLease } from './mmencInput'
 import { getRole, workFolderName } from './profileContext'
 import { gifDuration } from '../shared/stillGif'
 import { isVfr } from '../shared/player'
@@ -64,9 +65,9 @@ export async function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<
 
 async function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
   // Encrypted Library items are read from temporary decrypted copies, released when FFmpeg exits.
-  const local = await localArgs(args, opts.signal)
+  const local = await localArgs(args, opts.signal, { mmenc: await mmencUsable(FFMPEG) })
   try {
-    await spawnFfmpeg(local.args, opts).catch(async (err) => {
+    await spawnFfmpeg(local.args, opts, local.mmenc).catch(async (err) => {
       if (local.revoked()) await dropOutput(args)
       throw err
     })
@@ -86,11 +87,15 @@ async function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
  * the run fails it (FFmpeg exits 0 after a cut-off read). The caller writes the result encrypted.
  */
 export async function runFfmpegBuffer(args: string[], opts: { signal?: AbortSignal; maxBytes?: number } = {}): Promise<Buffer> {
-  const local = await localArgs(args, opts.signal)
+  const local = await localArgs(args, opts.signal, { mmenc: await mmencUsable(FFMPEG) })
   try {
     const out = await new Promise<Buffer>((resolve, reject) => {
       if (opts.signal?.aborted) return reject(new Error('cancelled'))
-      const proc = spawn(FFMPEG, ['-hide_banner', '-nostdin', '-loglevel', 'error', ...local.args], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+      const proc = spawn(FFMPEG, ['-hide_banner', '-nostdin', '-loglevel', 'error', ...local.args], {
+        windowsHide: true,
+        stdio: keyStdio(['ignore', 'pipe', 'pipe'], local.mmenc)
+      })
+      deliverKeys(proc, local.mmenc)
       const chunks: Buffer[] = []
       let bytes = 0
       let over = false
@@ -136,13 +141,14 @@ async function dropOutput(args: string[]): Promise<void> {
   await rm(last, { force: true }).catch(() => {})
 }
 
-function spawnFfmpeg(args: string[], opts: RunOptions): Promise<void> {
+function spawnFfmpeg(args: string[], opts: RunOptions, keys: MmencLease[] = []): Promise<void> {
   return new Promise((resolve, reject) => {
     if (opts.signal?.aborted) return reject(new Error('cancelled'))
     const proc = spawn(FFMPEG, ['-hide_banner', '-y', '-progress', 'pipe:1', '-nostats', ...args], {
       windowsHide: true,
-      stdio: [opts.input ? 'pipe' : 'ignore', 'pipe', 'pipe']
+      stdio: keyStdio([opts.input ? 'pipe' : 'ignore', 'pipe', 'pipe'], keys)
     })
+    deliverKeys(proc, keys)
     if (opts.input) {
       proc.stdin!.on('error', () => {})
       if (Buffer.isBuffer(opts.input)) proc.stdin!.end(opts.input)
