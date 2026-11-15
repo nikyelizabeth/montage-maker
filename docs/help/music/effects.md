@@ -12,7 +12,7 @@ Every built-in effect on a mixer strip (EQ, parametric EQ, high-pass, low-pass, 
 
 ## Quick / Standard / Pro detail
 
-The **Detail** control at the top of **Effects on <track>** chooses Quick, Standard or Pro presentation for Music effect surfaces. It never changes the song. When settings differ from an effect’s defaults, Quick and Standard still show them and mark the effect with **●** (see [Quick, Standard and Pro detail](ux-levels.md)). Every effect command stays findable in Ctrl K.
+The **Detail** control at the top of **Effects on <track>** chooses Quick, Standard or Pro presentation for Music effect surfaces. It never changes the song. When settings differ from an effect’s defaults, Quick and Standard still show them and mark the effect with **●**; its open editor shows a one-line **● Custom settings** with a **?** that explains it (see [Quick, Standard and Pro detail](ux-levels.md)). Every effect command stays findable in Ctrl K.
 
 ## Change settings
 
@@ -58,7 +58,7 @@ The compressor, limiter and gate editors start with a **transfer curve**: input 
 - **Pre-delay** (0–200 ms) waits before the reverb starts, which keeps a voice clear in front of the room.
 - **Decay trim** (10–100 %) shortens the space: it keeps that share of the impulse response and fades the end out.
 - **Width** (0–200 %) narrows or widens the reverb; 100 % is the space as made.
-- **Low cut** and **High cut** thin out the reverb's lows or darken its highs (Low cut below 20 Hz and High cut below 1000 Hz are off).
+- **Low cut** and **High cut** thin out the reverb's lows or darken its highs. At 0 the knob reads **Off** (Low cut below 20 Hz and High cut below 1000 Hz also have no effect).
 - **Output gain** sets the reverb's level; **Dry/wet** mixes it with the original (new inserts start at 25 % wet).
 - The editor draws the space's **decay**: pre-delay, then the tail falling 60 dB over the space's reverb time, ending where Decay trim cuts it. The label names the space and how long it is.
 - Six factory presets cover the spaces: **Vocal room**, **Drum room**, **Concert hall**, **Vocal plate**, **Cathedral (long)** and **Guitar spring**.
@@ -69,8 +69,8 @@ The compressor, limiter and gate editors start with a **transfer curve**: input 
 
 You can use an impulse-response file of your own instead of a built-in space:
 
-1. Open the convolution reverb's editor and set **IR source** to **Own file**. Until a file is chosen the editor says *No impulse response file is chosen yet; the built-in space plays.*
-2. Press **Import impulse response…** under the decay drawing and pick the file. Ctrl K **Import impulse response…** does the same for the convolution reverb you are editing (else the first one on the selected track), opening its editor first when needed.
+1. Open the convolution reverb's editor and set **IR source** (under the decay drawing, first on the row with the import button) to **Own file**. Until a file is chosen the editor says *No impulse response file is chosen yet; the built-in space plays.*
+2. Press **Import impulse response…** next to it and pick the file. Ctrl K **Import impulse response…** does the same for the convolution reverb you are editing (else the first one on the selected track), opening its editor first when needed.
 3. The editor shows what plays: the file name, its length and its layout, for example *Hall IR stereo.wav · 1.50 s · stereo*. The import is one Undo step.
 
 ![The convolution reverb editor with IR source set to Own file and the imported file shown as Hall IR stereo.wav · 1.50 s · stereo](images/fx-conv-ir-own-file.png)

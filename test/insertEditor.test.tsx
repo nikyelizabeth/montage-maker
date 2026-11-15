@@ -63,9 +63,11 @@ test('every built-in type: one control per parameter, one knob gesture = one val
     const shown = INSERT_PARAMS[type].filter((s) => !s.hidden)
     assert.equal(params.length, shown.length, `${type}: one control per parameter`)
     assert.equal(q('[data-testid="fx-mix"]').length, 1, `${type}: dry/wet`)
-    params.forEach((p, k) => assert.match(p.textContent ?? '', new RegExp(shown[k].label.replace(/[()/]/g, '.')), `${type}: label ${k}`))
+    // convolution: IR source is drawn first, on the import row; the rest keep table order
+    const order = type === 'convReverb' ? [...shown.filter((s) => s.key === 'source'), ...shown.filter((s) => s.key !== 'source')] : shown
+    params.forEach((p, k) => assert.match(p.textContent ?? '', new RegExp(order[k].label.replace(/[()/]/g, '.')), `${type}: label ${k}`))
     const k = INSERT_PARAMS[type].indexOf(shown.find((s) => !s.steps)!)
-    const dial = q('[role="slider"]', params[shown.indexOf(INSERT_PARAMS[type][k])])[0]
+    const dial = q('[role="slider"]', params[order.indexOf(INSERT_PARAMS[type][k])])[0]
     assert.ok(dial, `${type}: knob for ${INSERT_PARAMS[type][k].key}`)
     // a held key repeats keydown; the release ends the gesture
     key(dial, 'keydown', 'ArrowUp'); key(dial, 'keydown', 'ArrowUp'); key(dial, 'keydown', 'PageUp')
@@ -173,7 +175,7 @@ test('FxVisual: transfer curve + empty GR meter, synced time readout, reverb dec
   own.ir = { source: 'ir1' }
   const hall = { id: 'ir1', ref: 'm:hall', name: 'Hall IR stereo.wav', duration: 1.5, channels: 2, sampleRate: 48000 }
   show(own, { sources: [hall] })
-  assert.equal(q('[data-testid="fx-conv-label"]')[0].textContent, 'Hall IR stereo.wav · 1.5 s')
+  assert.equal(q('[data-testid="fx-conv-label"]')[0].textContent, 'Hall IR stereo.wav · 1.50 s', 'same precision as the file readout')
   assert.equal(q('[data-testid="fx-conv-decay"]')[0].getAttribute('data-ir-kind'), 'user')
   assert.match(q('[data-testid="fx-conv-decay"]')[0].getAttribute('aria-label') ?? '', /^Hall IR stereo\.wav: 0 ms pre-delay, impulse response 1\.50 s long$/)
 
@@ -202,6 +204,50 @@ test('convolution: Impulse response reads Fallback space while IR source is Own 
   assert.equal(sel.disabled, false, 'fallback space stays enabled')
   assert.equal(sel.getAttribute('title'), tip)
   assert.equal(sel.options.length, 6, 'built-in spaces still listed')
+})
+
+test('convolution: cut filters read "Off" at 0 Hz (display only), IR source sits before Import and the knobs, fallback select is wide', () => {
+  const cv = newInsert('i1', 'convReverb')
+  const at = (k: string) => INSERT_PARAMS.convReverb.findIndex((s) => s.key === k)
+  const text = (k: string) => q(`[data-testid="fx-param"][data-key="${k}"] [role="slider"]`)[0].getAttribute('aria-valuetext')
+  mount(cv)
+  assert.equal(text('lowcut'), 'Off')
+  assert.equal(text('highcut'), 'Off')
+  cv.params = fullParams('convReverb', cv.params).map((v, i) => (i === at('lowcut') ? 200 : i === at('highcut') ? 8000 : v))
+  const hns = mount(cv)
+  assert.equal(text('lowcut'), '200 Hz')
+  assert.equal(text('highcut'), '8 kHz')
+  assert.equal(hns.changes.length, 0, 'display only: nothing written')
+  assert.equal(fullParams('convReverb', cv.params)[at('lowcut')], 200)
+
+  // IR source on the import row: DOM (= Tab) order is IR source -> Import -> first knob
+  const panel = h('div', { className: 'fx-conv-ir', 'data-testid': 'conv-ir' }, h('button', { type: 'button', 'data-testid': 'conv-ir-import' }, 'Import impulse response…'))
+  act(() => root.render(h(InsertEditor, { ins: newInsert('i1', 'convReverb'), owner: 'Vocal', presets: null, onChange: () => {}, onShowLane: () => null, hasLane: () => false }, h('svg', { 'data-testid': 'vis' }), panel)))
+  const row = q('[data-testid="fx-conv-row"]')[0]
+  assert.ok(row, 'import row')
+  assert.equal(row.firstElementChild?.getAttribute('data-key'), 'source', 'IR source first on the row')
+  assert.equal(q('[data-testid="fx-params"] [data-key="source"], .fx-params [data-key="source"]').length, 0, 'not in the knob grid')
+  const focusables = q('button, [role="slider"], select, [role="tab"], [role="radio"], input').filter((e) => !e.closest('.fx-head'))
+  const src = focusables.findIndex((e) => e.closest('[data-key="source"]'))
+  const imp = focusables.findIndex((e) => e.getAttribute('data-testid') === 'conv-ir-import')
+  const knob = focusables.findIndex((e) => e.closest('.fx-params'))
+  assert.ok(src >= 0 && src < imp && imp < knob, `tab order source ${src} < import ${imp} < first knob ${knob}`)
+  assert.ok(q('[data-testid="vis"]')[0].compareDocumentPosition(row) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'drawing above the row')
+  assert.equal(q('.fx-params [data-key="ir"]')[0].hasAttribute('data-wide'), true, 'built-in space select spans two columns')
+})
+
+test('custom settings: one-line indicator with a "?" (no paragraph, no "open this editor")', () => {
+  const comp = { ...newInsert('i1', 'convReverb'), mix: 0.4 }
+  const render = (uxLevel: 'standard' | 'pro'): void => act(() => root.render(h(InsertEditor, { ins: comp, owner: 'Vocal', presets: null, uxLevel, onChange: () => {}, onShowLane: () => null, hasLane: () => false })))
+  render('pro')
+  assert.equal(q('[data-testid="fx-pro-modified"]').length, 0, 'Pro: no indicator')
+  render('standard')
+  const hint = q('[data-testid="fx-pro-modified"]')[0]
+  assert.ok(hint, 'Standard + custom value: indicator shown (data stays visible)')
+  assert.equal(q('p', hint).length, 0, 'no paragraph until "?" is opened')
+  assert.equal(hint.querySelector('.fx-pro-modified-text')?.textContent, '● Custom settings')
+  assert.doesNotMatch(hint.textContent ?? '', /open this editor/i)
+  assert.equal(q('[data-testid="fx-pro-modified-help"]').length, 1, '"?" carries the Ctrl K hint')
 })
 
 test('frequency knobs read in Hz/kHz and move on a log scale (like their lanes)', () => {

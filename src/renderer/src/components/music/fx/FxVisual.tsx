@@ -141,7 +141,7 @@ function ConvDecay({ ins, sources }: { ins: MusicInsert; sources: readonly Music
       <svg className="fx-decay" viewBox={`0 0 ${W} ${H / 2}`} role="img" data-testid="fx-conv-decay" data-ir-kind="user" aria-label={`${name}: ${pre.toFixed(0)} ms pre-delay, impulse response ${seconds.toFixed(2)} s long`}>
         <line className="fx-eq-grid" x1={0} x2={W} y1={y(-60)} y2={y(-60)} />
         <path className="fx-eq-line" d={path} />
-        <text className="fx-eq-axis" data-testid="fx-conv-label" x={W - 4} y={12} textAnchor="end">{name} · {seconds.toFixed(1)} s</text>
+        <text className="fx-eq-axis" data-testid="fx-conv-label" x={W - 4} y={12} textAnchor="end">{name} · {seconds.toFixed(2)} s</text>
       </svg>
     )
   }

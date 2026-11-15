@@ -1,10 +1,10 @@
-import { Notice } from '../../ui'
+import { Popover } from '../../ui'
 import type { MusicUxLevel } from './musicUxLevels'
 import { showModifiedIndicator } from './musicUxLevels'
 
 /**
- * UX-3: when Quick/Standard would hide Pro chrome, still show that custom settings exist and
- * how to inspect them (open editor / Ctrl K). Never rewrites project data.
+ * UX-3: when Quick/Standard would hide Pro chrome, still show that custom settings exist. One line inside the open editor
+ * (owner help-text rule: explanations go behind "?"); the "?" says how to find the editor again. Never rewrites project data.
  */
 export function ProModifiedHint({
   level,
@@ -17,9 +17,14 @@ export function ProModifiedHint({
 }): React.JSX.Element | null {
   if (!showModifiedIndicator(level, modified)) return null
   return (
-    <Notice tone="accent" testId="fx-pro-modified">
-      ● Custom settings on {effectName}. Values stay as saved — open this editor or search Ctrl K
-      (Effects and sends, Open effect editor) to inspect or change them.
-    </Notice>
+    <div className="fx-pro-modified" data-testid="fx-pro-modified">
+      <span className="fx-pro-modified-text">● Custom settings</span>
+      <Popover label={`About custom settings on ${effectName}`} trigger="?" testId="fx-pro-modified-help">
+        <p className="fx-pro-modified-tip">
+          {effectName} uses settings beyond this view. Values stay as saved. Search Ctrl K (Effects and sends, Open effect editor) to
+          come back to them.
+        </p>
+      </Popover>
+    </div>
   )
 }

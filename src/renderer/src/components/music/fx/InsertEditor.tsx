@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { Children, useEffect, useRef, useState } from 'react'
 import { INSERT_PARAMS, fullParams, type InsertPreset, type MusicInsert, type ParamSpec, type UserInsertPreset } from '../../../../../shared/audioInserts'
 import { convWantsUserIr } from '../../../../../shared/music/convIr'
 import { Button, ContextMenu, Knob, Menu, SegmentedControl, Select, Switch, TextField, type MenuEntry } from '../../../ui'
@@ -48,15 +48,25 @@ function bridge(): PresetBridge | null {
   return api ?? null
 }
 
+/** Tooltip on the Impulse response choice while IR source is Own file (it is the fallback space). */
+const FALLBACK_SPACE_TIP = 'Plays when your own file cannot be used'
+
+/** Convolution cut filters: 0 Hz means the filter is off (display only; the value stays 0). */
+const CONV_OFF_AT_ZERO = new Set(['lowcut', 'highcut'])
+const offAtZero = (spec: ParamSpec) => (v: number): string => (v === 0 ? 'Off' : formatParam(spec, v))
+
 /**
  * One parameter: a list for choices (each pick commits), else a knob on the automation-lane scale (log for Hz / ms ranges)
  * that changes locally while dragged or keyed and commits once when the pointer or key is released (one undo step).
  * Right-click or Shift+F10 opens the parameter menu.
  */
-/** Tooltip on the Impulse response choice while IR source is Own file (it is the fallback space). */
-const FALLBACK_SPACE_TIP = 'Plays when your own file cannot be used'
-
-function ParamControl({ spec, value, onCommit, onMenu, testId, title }: { spec: ParamSpec; value: number; onCommit: (v: number) => void; onMenu: (at: { x: number; y: number }) => void; testId: string; /** Optional tooltip on the control (e.g. Fallback space). */ title?: string }): React.JSX.Element {
+function ParamControl({ spec, value, onCommit, onMenu, testId, title, format, wide }: {
+  spec: ParamSpec; value: number; onCommit: (v: number) => void; onMenu: (at: { x: number; y: number }) => void; testId: string
+  /** Optional tooltip on the control (e.g. Fallback space). */ title?: string
+  /** Value text override (display only). */ format?: (v: number) => string
+  /** Span two grid columns so a long choice name is not clipped. */ wide?: boolean
+}): React.JSX.Element {
+  const text = format ?? ((v: number) => formatParam(spec, v))
   const [local, setLocalState] = useState<number | null>(null)
   const localRef = useRef<number | null>(null)
   const setLocal = (n: number | null): void => {
@@ -111,7 +121,7 @@ function ParamControl({ spec, value, onCommit, onMenu, testId, title }: { spec: 
       )
     }
     return (
-      <div {...common}>
+      <div {...common} data-wide={wide ? '' : undefined}>
         <Select label={spec.label} value={String(value)} title={title} options={steps.map((s) => ({ value: String(s), label: formatParam(spec, s) }))} onChange={(v) => {
           const n = Number(v)
           if (n !== value) onCommit(n)
@@ -124,7 +134,7 @@ function ParamControl({ spec, value, onCommit, onMenu, testId, title }: { spec: 
       setLocal(null)
       if (spec.def !== value) onCommit(spec.def)
     }}>
-      <Knob label={spec.label} value={local ?? knobOf(spec, value)} min={0} max={1} step={KNOB_STEP} reset={knobOf(spec, spec.def)} format={(n) => formatParam(spec, valueOfKnob(spec, n))} onChange={setLocal} />
+      <Knob label={spec.label} value={local ?? knobOf(spec, value)} min={0} max={1} step={KNOB_STEP} reset={knobOf(spec, spec.def)} format={(n) => text(valueOfKnob(spec, n))} onChange={setLocal} />
     </div>
   )
 }
@@ -226,6 +236,28 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
       }
     ]
   }
+  const conv = ins.type === 'convReverb'
+  const sourceIndex = conv ? specs.findIndex((s) => s.key === 'source' && !s.hidden) : -1
+  const [visual, ...rest] = conv ? Children.toArray(children) : []
+  const control = (k: number): React.JSX.Element => {
+    const s = specs[k]
+    // Own file: the built-in space picker is the fallback; keep it enabled and rename it so that is clear.
+    const fallbackSpace = conv && s.key === 'ir' && convWantsUserIr(ins)
+    const spec = fallbackSpace ? { ...s, label: 'Fallback space' } : s
+    return (
+      <ParamControl
+        key={s.key}
+        spec={spec}
+        value={values[k]}
+        testId="fx-param"
+        title={fallbackSpace ? FALLBACK_SPACE_TIP : undefined}
+        format={conv && CONV_OFF_AT_ZERO.has(s.key) ? offAtZero(s) : undefined}
+        wide={conv && s.key === 'ir'}
+        onCommit={(v) => onChange({ params: { [k]: v } }, `Change ${spec.label}`)}
+        onMenu={(at) => setMenu({ at, key: s.key, index: k })}
+      />
+    )
+  }
   const abLabel = `Compare A/B: editing ${ab.side}${ab.other ? '' : ' (B starts as a copy)'}`
   const switchAb = (): void => {
     const r = abSwitch(ab, settingsOf(ins))
@@ -275,25 +307,18 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
           <Button kind="secondary" onClick={() => setManage(null)}>Cancel</Button>
         </form>
       ) : null}
-      {children}
+      {conv ? (
+        <>
+          {visual}
+          {/* IR source decides whether the import matters, so it sits first on the import row (and first in Tab order) */}
+          <div className="fx-conv-row" data-testid="fx-conv-row">
+            {sourceIndex >= 0 ? control(sourceIndex) : null}
+            {rest}
+          </div>
+        </>
+      ) : children}
       <div className="fx-params">
-        {specs.map((s, k) => {
-          if (s.hidden) return null
-          // Own file: the built-in space picker is the fallback; keep it enabled and rename it so that is clear.
-          const fallbackSpace = s.key === 'ir' && convWantsUserIr(ins)
-          const spec = fallbackSpace ? { ...s, label: 'Fallback space' } : s
-          return (
-            <ParamControl
-              key={s.key}
-              spec={spec}
-              value={values[k]}
-              testId="fx-param"
-              title={fallbackSpace ? FALLBACK_SPACE_TIP : undefined}
-              onCommit={(v) => onChange({ params: { [k]: v } }, `Change ${spec.label}`)}
-              onMenu={(at) => setMenu({ at, key: s.key, index: k })}
-            />
-          )
-        })}
+        {specs.map((s, k) => (s.hidden || (conv && k === sourceIndex) ? null : control(k)))}
         <ParamControl spec={{ ...MIX_SPEC, def: defaultSettings(ins.type).mix }} value={ins.mix} testId="fx-mix" onCommit={(v) => onChange({ mix: v }, `Change ${name} dry/wet`)} onMenu={(at) => setMenu({ at, key: null, index: -1 })} />
       </div>
       {notice ? <output role="status" className="fx-notice">{notice}</output> : null}
