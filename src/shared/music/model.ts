@@ -29,6 +29,7 @@ import { clipStretchProblem, scaleClipShape, type ClipStretch } from './clipStre
 import { CompError, compRegions, toTake, validateComping, type Comp, type CompPick, type CompRegion, type FadeCurve, type MusicTake, type NewTake, type TakeLane } from './comping'
 import { musicOpFamily, runMusicBatchCommands, wrapAutomationRunResult } from './musicModelComplexityHelpers'
 import { gameMetadataProblem, type GameMetadata } from '../gameMetadata'
+import { vcaListProblem } from './vcaModel'
 
 export type { MusicSource }
 
@@ -625,6 +626,8 @@ export type MusicCommand =
    * An empty list removes the key. "Save space" sends it in a batch with the setInserts that points a reverb at it.
    */
   | { op: 'setSpaces'; spaces: unknown[]; sources?: MusicSource[]; label?: string }
+  /** G-4: replaces the mixer VCA list (`vca.ts`: build it with the command helpers there). Validated; an empty list removes the key. */
+  | { op: 'setVcas'; vcas: unknown[]; label?: string }
   /** `source` (for a `music` media reference): added to `sources` in the same step when its id is not listed yet. */
   | { op: 'addClip'; trackId: string; clip: NewClip; source?: MusicSource }
   | { op: 'moveClip'; id: string; start: number; trackId?: string }
@@ -695,6 +698,7 @@ export function commandLabel(c: MusicCommand): string {
     case 'setInserts': return c.label ?? 'Change inserts'
     case 'setPluginSlots': return c.label ?? 'Change plugins'
     case 'setSpaces': return c.label ?? 'Change spaces'
+    case 'setVcas': return c.label ?? 'Change VCA'
     case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
     case 'renameMarker': return 'Rename location'
     case 'removeMarker': return 'Remove location'
@@ -711,7 +715,7 @@ export function commandLabel(c: MusicCommand): string {
 }
 
 /** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
-const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'setSpaces' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'setSpaces' | 'setVcas' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
   addMidiTrack: 'Add MIDI track',
   removeEmptyMidiTrack: 'Remove empty MIDI track',
   midi: 'Edit MIDI clip',
@@ -1464,6 +1468,16 @@ function runSetSpaces(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setSpac
   return { ...base, spaces: cmd.spaces.map((p) => (typeof p === 'object' && p !== null ? structuredClone(p) : p)) }
 }
 
+function runSetVcas(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setVcas' }>): MusicSection | Refusal {
+  const p = vcaListProblem(cmd.vcas, new Set(s.tracks.map((t) => t.id)))
+  if (p) return no(p)
+  if (cmd.vcas.length === 0) {
+    const { vcas: _old, ...rest } = s
+    return rest as MusicSection
+  }
+  return { ...s, vcas: structuredClone(cmd.vcas) }
+}
+
 /** Nested batch runner (batches do not nest; first refusal aborts the whole batch). */
 function runBatch(s: MusicSection, cmd: Extract<MusicCommand, { op: 'batch' }>): MusicSection | Refusal {
   return runMusicBatchCommands(s, cmd.commands, run, isMusicSection, no)
@@ -1480,6 +1494,7 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (family === 'transport') return runTransportOps(s, cmd as TransportOpsCommand)
   if (family === 'pluginSlots') return runPluginSlots(s, cmd as Extract<MusicCommand, { op: 'setPluginSlots' }>)
   if (family === 'spaces') return runSetSpaces(s, cmd as Extract<MusicCommand, { op: 'setSpaces' }>)
+  if (family === 'vcas') return runSetVcas(s, cmd as Extract<MusicCommand, { op: 'setVcas' }>)
   if (family === 'clip') return runClipOps(s, cmd as ClipOpsCommand)
   if (family === 'clipStretch') return runClipStretch(s, cmd as Extract<MusicCommand, { op: 'setClipStretch' }>)
   if (family === 'comp') return runCompOps(s, cmd as CompOpsCommand)

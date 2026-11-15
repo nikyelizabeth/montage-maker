@@ -77,6 +77,7 @@ export type MusicOpFamily =
   | 'transport'
   | 'pluginSlots'
   | 'spaces'
+  | 'vcas'
   | 'clip'
   | 'clipStretch'
   | 'comp'
@@ -92,6 +93,7 @@ const FAMILY_OPS: ReadonlyArray<{ family: MusicOpFamily; ops: readonly string[] 
   { family: 'transport', ops: MUSIC_OP_TRANSPORT },
   { family: 'pluginSlots', ops: ['setPluginSlots'] },
   { family: 'spaces', ops: ['setSpaces'] },
+  { family: 'vcas', ops: ['setVcas'] },
   { family: 'clip', ops: MUSIC_OP_CLIP },
   { family: 'clipStretch', ops: ['setClipStretch'] },
   { family: 'comp', ops: MUSIC_OP_COMP },

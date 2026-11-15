@@ -117,7 +117,8 @@ function mapInsertLane(pts: number[], st: InsertLaneState): number[] | null {
   return out.length / 3 > SNAPSHOT_CAPS.pointsPerLane ? null : out
 }
 
-function compileCurve(c: AutomationCurve, tempo?: TempoMap): number[] | null {
+/** One curve as engine breakpoints (sample, value, hold triples); null when over the per-lane cap. Musical curves need `tempo`. */
+export function compileCurve(c: AutomationCurve, tempo?: TempoMap): number[] | null {
   const at = (i: number): number => Math.round(c.anchor === 'absolute' ? c.points[i].pos : tempo!.ticksToSamples(c.points[i].pos))
   const out: number[] = []
   const push = (sample: number, v: number, hold: 0 | 1): void => {

@@ -24,6 +24,7 @@ import { realtimeCapture } from './realtimeBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, playbackSoloPlan, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
+import { applyVcas } from '../shared/music/vca'
 import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, renderFileFilter, renderOutput, renderSpan, stemFileProblem, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
 import { stemKeyPlan } from '../shared/music/stemsKey'
 import { formatLabel, mixVariantFiles, planStemVariants, renderFormatRequests } from '../shared/stemVariants'
@@ -495,7 +496,8 @@ async function playbackSync(s: PlaybackSession, raw: unknown, refsRaw: unknown, 
   const refs = cleanRefs(refsRaw)
   if (!refs) return { ok: false, error: entriesCount(refsRaw) > MAX_REFS ? 'Too many media references.' : 'Bad media references.' }
   lastSyncArgs = { raw, refsRaw, metronomeRaw }
-  const plan = playbackSoloPlan(m.section, monitorSoloMode())
+  // G-4: VCAs folded in before the solo plan (a VCA solo solos its members) and the fader-only fast path (a VCA move is a level change).
+  const plan = playbackSoloPlan(applyVcas(m.section), monitorSoloMode())
   const mix = plan.section
   const metroKey = JSON.stringify(metronomeRaw ?? null)
   // DAW-D18b: a fader/pan-only change while instruments play is sent as track levels, so the instrument keeps sounding.
@@ -544,8 +546,10 @@ async function applySoloTaps(s: PlaybackSession, taps: ReadonlyMap<string, 1 | 2
 
 export function registerAudioPlaybackIpc(handle: Handle): void {
   handle('audio:render:start', async (e, raw: unknown, refsRaw: unknown, requestRaw: unknown) => {
-    const m = readMusic(raw)
-    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    const read = readMusic(raw)
+    if (read.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    // G-4: the render plays what playback plays: VCAs folded in before stems (their solo plan) and the instrument score.
+    const m = { ...read, section: applyVcas(read.section) }
     // MIDI/instrument tracks are rendered by the in-service instrument path; the audio graph sees an audio-only section.
     const viaInstruments = instrumentsOn() && !!m.section.midi?.clips.length
     // The graph keeps the instrument tracks (as clip-less tracks: the service attaches the sources to them by id, and their
