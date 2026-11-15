@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: (this commit) SEC-scratch-intermediates-sequential-design cp1
-Done: cp1 (fragmented FFV1 .mov frame-exact: concat copy + overlay equal to classic, segmentContainer.test.ts 4/4)
-Next action: cp2 reader helper (senior-engineer consult once first), then cp3 j2k-intermediate + per-track WAV.
+Last commit: 73e72fd3d SEC-scratch-intermediates-sequential-design cp1 (cp2 commit follows)
+Done: cp1 (fragmented FFV1 .mov frame-exact, segmentContainer 4/4), cp2 (scratchFfmpegWrite/Read, scratchFfmpeg.test.ts, 13/13 with neighbours)
+Next action: queue/3706g cp1: j2k intermediate on sealed scratch (senior-engineer consult first).
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: sonnet
 Id: SEC-scratch-intermediates-sequential-design
 Release: 1.6.12

@@ -1,8 +1,11 @@
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { spawn } from 'node:child_process'
+import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { ChunkedWriter, EncryptedReader, decryptChunked, encryptChunked } from './chunked'
+import { ChunkedWriter, EncryptedReader, HEADER_LEN, decryptChunked, encryptChunked, fileKey, parseHeader } from './chunked'
+import { deliverKeys, issueMmenc, keyStdio, revokeMmencDomain, type MmencLease } from './mmencInput'
+import { runFfmpegSealedSeekable, type SealedSeekableRun } from './mmencOutput'
 import os from 'node:os'
 
 /**
@@ -112,6 +115,8 @@ export async function scratchRemove(file: string): Promise<void> {
  */
 export async function destroyScratch(): Promise<void> {
   closed = true
+  // Stop FFmpeg processes that hold a scratch key before the key goes (they keep it after open).
+  if (sessionDomain) revokeMmencDomain(sessionDomain.toString('hex'))
   sessionKey?.fill(0)
   sessionKey = null
   sessionDomain = null
@@ -119,6 +124,84 @@ export async function destroyScratch(): Promise<void> {
   const pending = [...writers]
   await Promise.all([...open.map((r) => r.close()), ...pending.map((w) => w.abort())]).catch(() => {})
   await rm(scratchRoot(), { recursive: true, force: true }).catch(() => {})
+}
+
+/**
+ * FFmpeg writes a sealed scratch file itself (no plain bytes on disk): `run.dst` gets a fresh MMENC2 file under the
+ * session key. The container must be sequentially writable (see `sequentialMuxerArgs`). Control thread only.
+ */
+export async function scratchFfmpegWrite(run: Omit<SealedSeekableRun, 'domain' | 'key'>): Promise<void> {
+  const { domain } = ensureKey()
+  const dom = Buffer.from(domain)
+  await mkdir(path.dirname(run.dst), { recursive: true })
+  // The writer's own lease carries the scratch domain, so `destroyScratch` kills the process through revokeMmencDomain.
+  await runFfmpegSealedSeekable({
+    ...run,
+    domain: dom,
+    key: (fileId) => {
+      const k = keyFor(dom)
+      if (!k) throw new Error('Scratch space is closed (locked or quitting).')
+      return fileKey(k, fileId)
+    },
+    locked: () => run.locked?.() === true || !scratchActive()
+  })
+}
+
+/**
+ * Runs `bin` with sealed scratch files as inputs: `args(inputs)` receives, per file in order, the complete
+ * input option group (`-protocol_whitelist ... -mmenc_keyfd N -i mmenc:<file>`) to splice into the command. Keys travel through inherited pipes (never argv); the lease lets `destroyScratch` kill the process.
+ * Resolves with stdout; throws on a non-zero exit or when the scratch was destroyed meanwhile.
+ */
+export async function scratchFfmpegRead(run: { files: string[]; args: (inputs: string[][]) => string[]; bin: string; signal?: AbortSignal }): Promise<Buffer> {
+  const { domain } = ensureKey()
+  const dom = Buffer.from(domain)
+  const leases: MmencLease[] = []
+  try {
+    for (const file of run.files) {
+      if (!existsSync(file)) throw new Error('The scratch file is gone.')
+      const fd = await open(file, 'r')
+      const head = Buffer.alloc(HEADER_LEN)
+      try {
+        await fd.read(head, 0, HEADER_LEN, 0)
+      } finally {
+        await fd.close()
+      }
+      const { fileId } = parseHeader(head)
+      leases.push(
+        issueMmenc({
+          file,
+          domain: dom.toString('hex'),
+          key: () => {
+            const k = keyFor(dom)
+            if (!k) throw new Error('Scratch space is closed (locked or quitting).')
+            return fileKey(k, fileId)
+          }
+        })
+      )
+    }
+    const argv = ['-hide_banner', '-nostdin', ...run.args(leases.map((l, k) => ['-protocol_whitelist', 'mmenc,file', '-mmenc_keyfd', String(3 + k), '-i', `mmenc:${l.input.file}`]))]
+    return await new Promise<Buffer>((resolve, reject) => {
+      const proc = spawn(run.bin, argv, { windowsHide: true, stdio: keyStdio(['ignore', 'pipe', 'pipe'], leases) })
+      deliverKeys(proc, leases)
+      const out: Buffer[] = []
+      let stderr = ''
+      proc.stdout!.on('data', (c: Buffer) => out.push(c))
+      proc.stderr!.on('data', (c: Buffer) => {
+        stderr = (stderr + c.toString()).slice(-8000)
+      })
+      const onAbort = (): void => void proc.kill('SIGKILL')
+      run.signal?.addEventListener('abort', onAbort, { once: true })
+      proc.on('error', reject)
+      proc.on('close', (code) => {
+        run.signal?.removeEventListener('abort', onAbort)
+        if (leases.some((l) => l.revoked()) || !scratchActive()) return reject(new Error('Scratch space is closed (locked or quitting).'))
+        if (code !== 0) return reject(new Error(`ffmpeg exited with code ${code}\n${stderr.split(/\r?\n/).slice(-6).join('\n')}`.trim()))
+        resolve(Buffer.concat(out))
+      })
+    })
+  } finally {
+    for (const l of leases) l.release()
+  }
 }
 
 /** After a lock the next unlock starts a new session with a new key. */
