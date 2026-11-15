@@ -54,14 +54,14 @@ Under **Export as**, choose *Stems: one file per track* (or *one file per folder
 
 ## Several formats at once
 
-**Also save as** (Advanced, under **Format**) adds up to three more formats of the same render, for example a WAV 24-bit master, a FLAC 16-bit copy and an MP3 for sharing. Every format uses the same range, tags, sample rate and channels; the **Add dither when reducing to 16-bit** box applies to every 16-bit file, and **MP3 quality** to the MP3. The line at the bottom of the window lists all formats ("WAV 24-bit + FLAC 16-bit + MP3 192 kb/s · whole song"). With three extras chosen the other boxes are greyed until you untick one. When the sample rate is above 48 kHz, MP3 cannot be added (MP3 goes up to 48 kHz).
+**Also save as** (Advanced, under **Format**) adds up to three more formats of the same render, for example a WAV 24-bit master, a FLAC 16-bit copy and an MP3 for sharing. Every format uses the same range, tags, sample rate and channels; the **Add dither when reducing to 16-bit** box applies to every 16-bit file, and **MP3 quality** to the MP3. The line at the bottom of the window lists all formats ("WAV 24-bit + FLAC 16-bit + MP3 192 kbps · whole song"). With three extras chosen the other boxes are greyed until you untick one (point at a greyed box to see why). When the sample rate is above 48 kHz, MP3 cannot be added (MP3 goes up to 48 kHz). Extra formats are an Advanced choice: choosing a goal (or **Reset to recommended**) in Normal clears them and renders just that goal's format.
 
 - **One mix file:** the main file gets the name you choose in the save dialog; the others are saved next to it with the same name and their own extension (`Song.wav`, `Song.flac`, `Song.mp3`). When two formats share an extension, the format is added in brackets: `Song (16-bit).wav`. An extra file that already exists is never overwritten: the dialog says so and nothing is rendered; choose another name or untick that format.
 - **Stems:** every stem is saved in every format in the chosen folder (`Mix - 01 Drums.wav`, `Mix - 01 Drums.flac`, …); the file count beside **Export as** counts them all.
 - All files are one batch in Activity and Jobs, rendered one after the other ("Mix as WAV 24-bit", "Mix as FLAC 16-bit", …). Cancelling one cancels the rest and removes the files of that batch already written; if one fails, the ones not started are cancelled.
 - Each format is made from the same engine samples: a FLAC holds exactly the samples of the WAV at the same bit depth (checked bit for bit in the tests). In a protected project every file is saved encrypted (`.mmenc`).
 
-![Mix as audio file, Advanced: Format WAV 24-bit with FLAC 16-bit and MP3 ticked under "Also save as (up to 3)"; the footer reads "WAV 24-bit + FLAC 16-bit + MP3 192 kb/s · whole song"](images/export-also-save-as.png)
+![Mix as audio file, Advanced: Format WAV 24-bit with FLAC 16-bit and MP3 ticked under "Also save as (up to 3)"; the footer reads "WAV 24-bit + FLAC 16-bit + MP3 192 kbps · whole song"](images/export-also-save-as.png)
 
 ![The same dialog set to Stems: one file per track with FLAC 24-bit ticked; the count reads "4 files" for two tracks in two formats](images/export-stems-formats.png)
 

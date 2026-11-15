@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: a0292c56f FIX-R12b-stems-midi-review cp1 (cp2 commit pending)
-Done: cp1 (H1 goal pick clears also, L1 kbps; 24/24 tests), cp2 (M1 dimmed disabled boxes, M2 titles; build ok, hw check r12b-stems-midi passAll true)
-Next action: cp3 - read re-shot images, difference table in planning/reports/FIX-R12b-stems-midi-review.md, help export-wav.md sentence, full npm test + build, report/log/status done.
+Last commit: d093abf9e FIX-R12b-stems-midi-review cp2 (cp3 = final commit)
+Done: cp1, cp2, cp3 (images read + difference table, help + image + offline help, full npm test 5404 pass/0 fail/8 skip, build ok)
+Next action: none - task done.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: a0292c56f d093abf9e + final cp3 commit
 Overlap-ok: yes (manager 2026-11-15)
 Model: opus
 Agents: claude-opus

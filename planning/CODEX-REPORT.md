@@ -1,17 +1,16 @@
-# CODEX-REPORT: FIX-FEATURE-acoustic-space-designer-ui-review
+# CODEX-REPORT: FIX-R12b-stems-midi-review
 
 Agent: claude-opus
 Result: done
 
-Journey status: the Music Studio journey "measure a room → save space → reverb plays it" passes in the real app at 1366x768 and 1440x900 (harness pass, axe []). No passing journey stage regressed: full suite 5410 tests, 5402 pass, 0 fail, 8 skipped.
+Journey status: Music → Mix as audio file (Normal + Advanced, "Also save as") passes in the real app (harness r12b-stems-midi passAll true, 1366x768). No passing journey stage regressed: full suite 5412 tests, 5404 pass, 0 fail, 8 skipped.
 
-Full report: planning/reports/FIX-FEATURE-acoustic-space-designer-ui-review.md
+Full report: planning/reports/FIX-R12b-stems-midi-review.md
 
-- Slider values now sit next to their own sliders at both sizes. The wizard keeps one 760 px width through all steps (edges are equal in every step).
-- The IR source control is top-aligned with a left label.
-- The footer has a consistent Cancel or Cancel measuring in every step.
-- Closing an unsaved result now asks "Discard this measurement?", with Keep editing as the default.
-- The verdict is shown as a status line, and Length shows "All" at 0.
-- Help page and 4 help images are refreshed.
-- No second UIREVIEW: no blocking or major defect is left. Manager SIGNOFF is pending.
-- Manager: docs/MAP.md in the working tree is regenerated but not committed. The difference is test counts from scratch files outside this task. Restore it, or let the runner regenerate it.
+- H1: a goal pick or Reset to recommended in Normal now clears the "Also save as" extras, so Normal leaves "Custom settings" (probe: custom true → false).
+- M1: disabled extra-format boxes are dimmed with a muted label; in High contrast they get a dashed outline and keep full-contrast text.
+- M2: disabled boxes explain why in a tooltip (cap of 3 / MP3 at 48 kHz or lower).
+- L1: the summary and footer say "kbps" like the control and Activity.
+- Help page export-wav.md + export-also-save-as.png updated; offline help regenerated.
+- No second UIREVIEW: self-review found no blocking or major defect.
+- Manager: docs/MAP.md and many planning/ files were dirty on entry (not mine) and were left uncommitted.
