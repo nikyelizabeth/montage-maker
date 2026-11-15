@@ -1457,6 +1457,100 @@ static void testSidechainKey()
     }
 }
 
+// EP-2 audio follower: kick-like bursts on track 0 (hard left) duck a steady pad on track 2 (hard right) through a follower on
+// the pad's volume (depth -1). Track 1 is a quiet left-only filler whose fader the swap test moves. Right channel = pad alone.
+static GraphSpec followerGraph (bool follow, int curve = 0)
+{
+    GraphSpec g;
+    std::vector<Clip> bursts;
+    for (int64_t s = 12000; s < 96000; s += 24000) bursts.push_back (sine (s, 2400, 100.0f, 0.8f));
+    auto kick = track ("kick", 1.0f, -1.0f, bursts);
+    auto fill = track ("fill", 0.2f, -1.0f, { sine (0, 96000, 220.0f, 0.1f) });
+    auto pad = track ("pad", 1.0f, 1.0f, { sine (0, 96000, 1000.0f, 0.1f) });
+    if (follow)
+    {
+        TrackSpec::FollowSpec f;
+        f.from = 0; f.prop = 0; f.attack = 0.001f; f.release = 0.02f; f.depth = -1.0f; f.curve = (uint8_t) curve; f.lo = 0.0f; f.hi = 1.0f;
+        pad.follow.push_back (f);
+    }
+    g.tracks = { kick, fill, pad };
+    return g;
+}
+static double dbR (const Out& o, int from, int to) { return 20.0 * std::log10 (std::max (rmsR (o, from, to), 1e-12)); }
+
+static void testFollower()
+{
+    std::printf ("audio follower: kick bursts duck the pad volume, blocks 64/128/333/480 identical, serial == multicore, offline == real-time\n");
+    const int frames = 96000;
+    const GraphSpec g = followerGraph (true);
+    bool noAlloc = false;
+    const Out ref = keyRender (g, frames, 64, 0, &noAlloc);
+    CHECK (noAlloc, "no allocation while rendering a follower graph");
+    const Out plain = keyRender (followerGraph (false), frames, 64, 0);
+    // Burst 2 covers 36000..38400; the slew (256 samples) and the attack settle in its first ~400 samples.
+    // Release 20 ms from -1.9 dBFS reaches -60 dBFS (out 0) about 9.6 k samples after the burst: measure from 50000 on.
+    const double under = dbR (ref, 36800, 38200), between = dbR (ref, 50000, 59000);
+    const double plainUnder = dbR (plain, 36800, 38200), plainBetween = dbR (plain, 50000, 59000);
+    const double duck = plainUnder - under;
+    std::printf ("    pad %.2f dB between bursts (no follower %.2f), %.2f dB under a burst: ducked %.2f dB\n", between, plainBetween, under, duck);
+    CHECK (duck > 40.0, "the kick ducks the pad (peak -1.9 dBFS -> out 0.97, depth -1: volume pushed to the -60 dB floor)");
+    CHECK (std::fabs (between - plainBetween) < 0.05, "between bursts the pad is back at its own level (release 20 ms)");
+    // The duck starts after the burst starts (causal, at most one 32-sample cell plus the slew) and never before it.
+    CHECK (std::fabs (dbR (ref, 35000, 35990) - dbR (plain, 35000, 35990)) < 0.05, "no duck before the burst (the follower never looks ahead)");
+    for (int b : { 128, 333, 480 })
+        CHECK (same (keyRender (g, frames, b, 0), ref), "block sizes 64/128/333/480 give bit-identical output");
+    for (int w : { 1, 3 })
+    {
+        bool na = false;
+        CHECK (same (keyRender (g, frames, 64, w, &na), ref), "multicore output identical to serial");
+        CHECK (na, "no allocation on the audio thread or a worker with followers");
+        CHECK (same (keyRender (g, frames, 333, w), ref), "multicore 333-frame blocks identical to serial");
+    }
+    // Curves change the shape, not the timing: exp (x^2) ducks less than linear for the same output (about out 0.5, -30 dBFS,
+    // some 3.1 k samples into the release).
+    {
+        const Out ex = keyRender (followerGraph (true, 1), frames, 64, 0);
+        const double tail = dbR (ref, 41300, 41700), tailExp = dbR (ex, 41300, 41700);
+        std::printf ("    release tail 41300..41700: linear %.2f dB, exp %.2f dB\n", tail, tailExp);
+        CHECK (tailExp > tail, "exp response ducks less on the release tail than linear");
+    }
+
+    // Offline export equals the real-time render.
+    int64_t pre = -1;
+    const auto off = offlineFloats (g, frames, &pre);
+    double maxd = off.size() == (size_t) frames * 2 ? 0.0 : 1.0;
+    for (int i = 0; maxd == 0.0 && i < frames; ++i)
+        maxd = std::max ({ maxd, (double) std::fabs (ref.l[(size_t) i] - off[(size_t) i * 2]), (double) std::fabs (ref.r[(size_t) i] - off[(size_t) i * 2 + 1]) });
+    std::printf ("    offline vs real-time max |diff| %.3g\n", maxd);
+    CHECK (pre == 0 && maxd == 0.0, "mix export of a follower graph nulls against the real-time render");
+
+    // Graph swap (cut) with the same follower edge while a burst ducks: the envelope is handed over, the pad goes on unchanged.
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        CHECK (ctl.setGraph (g).empty(), "follower graph");
+        ctl.play (0);
+        GraphSpec g2 = g;
+        g2.tracks[1].gain = 0.5f;
+        const Out o = renderAll (e, frames, 64, [&] (int f) { if (f == 37056) CHECK (ctl.setGraph (g2, 37056, true).empty(), "swap while following"); });
+        double md = 0.0;
+        for (int i = 0; i < frames; ++i) md = std::max (md, (double) std::fabs (o.r[(size_t) i] - ref.r[(size_t) i]));
+        std::printf ("    cut swap during a burst: pad vs no swap max |diff| %.3g\n", md);
+        CHECK (md == 0.0, "a graph swap with the same follower edge keeps the envelope (no reset, no gap)");
+    }
+    // Validation: a follower from the same or a later track, bad values and too many are refused.
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        GraphSpec bad = g; bad.tracks[2].follow[0].from = 2;
+        CHECK (ctl.setGraph (bad) == "routing cycle or tracks not in mix order", "self follower refused");
+        bad = g; bad.tracks[0].follow = g.tracks[2].follow;
+        CHECK (ctl.setGraph (bad) == "routing cycle or tracks not in mix order", "follower from a later track refused");
+        bad = g; bad.tracks[2].follow[0].lo = 0.8f; bad.tracks[2].follow[0].hi = 0.2f;
+        CHECK (ctl.setGraph (bad) == "follower value out of range", "lo above hi refused");
+        bad = g; bad.tracks[2].follow.assign ((size_t) kMaxFollowPerTrack + 1, g.tracks[2].follow[0]);
+        CHECK (ctl.setGraph (bad) == "too many followers", "more than 8 followers on a track refused");
+    }
+}
+
 // Offline render of `g` with an optional automation snapshot; interleaved L R floats with the pre-roll dropped.
 static std::vector<float> offlineKeyed (const GraphSpec& g, int frames, const AutomationSpec* s = nullptr)
 {
@@ -3298,6 +3392,7 @@ int main (int argc, char** argv)
     testRoutingOfflineParity();
     testGraphChainsNull();
     testSidechainKey();
+    testFollower();
     testSidechainKeyAutomatedAndStem();
     testConvReverbNull();
     testConvUserIrNull();

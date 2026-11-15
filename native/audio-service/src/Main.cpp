@@ -58,7 +58,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 32; // 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 33; // 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -396,7 +396,7 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
     for (int i = 0; i < tracks.size(); ++i)
     {
         auto* t = tracks[i].getDynamicObject();
-        if (t == nullptr || ! onlyFields (t, "id,gain,pan,trim,mute,solo,clips,outputTo,noOutput,invert,folderGain,sends,inserts")) { error = "bad track"; return false; }
+        if (t == nullptr || ! onlyFields (t, "id,gain,pan,trim,mute,solo,clips,outputTo,noOutput,invert,folderGain,sends,inserts,follow")) { error = "bad track"; return false; }
         mmrt::TrackSpec ts;
         if (! validId (t->getProperty ("id"))) { error = "bad track id"; return false; }
         ts.id = t->getProperty ("id").toString().toStdString();
@@ -427,6 +427,27 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
                 ss.level = (float) d;
                 if (sd->hasProperty ("post")) { if (! sd->getProperty ("post").isBool()) { error = "bad send post flag"; return false; } ss.post = (bool) sd->getProperty ("post"); }
                 ts.sends.push_back (std::move (ss));
+            }
+        }
+        // Protocol 33 audio followers (src/shared/audioGraph.ts GraphFollow); setGraph checks the order rule and the totals.
+        if (t->hasProperty ("follow"))
+        {
+            const auto fl = t->getProperty ("follow");
+            if (! fl.isArray() || fl.size() > mmrt::kMaxFollowPerTrack) { error = "bad or too many followers"; return false; }
+            for (int j = 0; j < fl.size(); ++j)
+            {
+                auto* fo = fl[j].getDynamicObject();
+                if (fo == nullptr || ! onlyFields (fo, "from,prop,attack,release,bipolar,depth,curve,lo,hi") || ! fo->getProperty ("bipolar").isBool()) { error = "bad follower"; return false; }
+                mmrt::TrackSpec::FollowSpec fs;
+                int64_t from = 0, prop = 0, curve = 0;
+                double at = 0, rl = 0, dp = 0, lo = 0, hi = 0;
+                if (! intIn (fo->getProperty ("from"), 0, mmrt::kMaxTracks - 1, from) || ! intIn (fo->getProperty ("prop"), 0, 1, prop) || ! intIn (fo->getProperty ("curve"), 0, 2, curve)) { error = "bad follower"; return false; }
+                if (! numIn (fo->getProperty ("attack"), 0.0, 30.0, at) || ! numIn (fo->getProperty ("release"), 0.0, 30.0, rl) || ! numIn (fo->getProperty ("depth"), -1.0, 1.0, dp)
+                    || ! numIn (fo->getProperty ("lo"), 0.0, 1.0, lo) || ! numIn (fo->getProperty ("hi"), 0.0, 1.0, hi) || lo > hi) { error = "follower value out of range"; return false; }
+                fs.from = (int) from; fs.prop = (uint8_t) prop; fs.curve = (uint8_t) curve;
+                fs.attack = (float) at; fs.release = (float) rl; fs.depth = (float) dp; fs.lo = (float) lo; fs.hi = (float) hi;
+                fs.bipolar = (bool) fo->getProperty ("bipolar");
+                ts.follow.push_back (fs);
             }
         }
         const auto clips = t->getProperty ("clips");

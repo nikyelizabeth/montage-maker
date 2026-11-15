@@ -61,7 +61,13 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 32
+export const PROTOCOL_VERSION = 33
+/**
+ * Version33 adds the optional `follow` list on a graph track (audio followers: the engine follows an earlier track's
+ * post-fader level and moves this track's volume / pan, audioGraph.ts GraphFollow). Field-level: only a graph with a
+ * follower needs 33 (an older service refuses the unknown field).
+ */
+export const FOLLOWER_PROTOCOL = 33
 /** Version32 adds the de-esser insert kind 15. Field-level like 23. */
 export const DE_ESSER_PROTOCOL = 32
 const DE_ESSER_KIND = 15
@@ -497,6 +503,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && usesFollow(type, msg)) return FOLLOWER_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['kind'] === DE_ESSER_KIND)) return DE_ESSER_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['key'] !== undefined)) return STRIP_KEY_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, usesStereoMode)) return STRIP_STEREO_MODE_PROTOCOL // field-level
@@ -533,6 +540,11 @@ function anyInsert(type: string, msg: Record<string, unknown>, test: (x: Record<
   const chains: unknown[] = [g['masterInserts']]
   if (Array.isArray(g['tracks'])) for (const t of g['tracks']) if (isPlain(t)) chains.push(t['inserts'])
   return chains.some((c) => Array.isArray(c) && c.some((x) => isPlain(x) && test(x)))
+}
+/** A `setGraph` with a non-empty `follow` list on any track. */
+function usesFollow(type: string, msg: Record<string, unknown>): boolean {
+  if (type !== 'setGraph' || !isPlain(msg['graph']) || !Array.isArray(msg['graph']['tracks'])) return false
+  return msg['graph']['tracks'].some((t) => isPlain(t) && Array.isArray(t['follow']) && t['follow'].length > 0)
 }
 /** 3589c: a `setInsert`, or a `setGraph` chain, with an insert kind or parameter count a protocol 22 service refuses. */
 function usesBuiltinFxV2(type: string, msg: Record<string, unknown>): boolean {

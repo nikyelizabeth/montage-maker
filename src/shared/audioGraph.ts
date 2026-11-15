@@ -92,7 +92,19 @@ export interface GraphTrack {
    * `inserts` plays with an empty chain. Written only when non-empty, so graphs without inserts stay byte-equal.
    */
   inserts?: GraphInsert[]
+  /** Protocol 33: audio followers this track's volume / pan listen to (see GraphFollow). Written only when non-empty. */
+  follow?: GraphFollow[]
 }
+/**
+ * Protocol 33 audio follower (EP-2): the engine follows the post-fader peak of an EARLIER track (`from` = its graph index) and
+ * moves this track's volume (`prop` 0) or pan (1). attack / release in seconds 0..30; out = the level in dBFS mapped -60..0 ->
+ * 0..1 (bipolar: -1..1); value = clamp(lo, hi, centre + sum depth * response(out)) in the parameter's normalised 0..1 range
+ * (volume -60..24 dB, pan -1..1); centre = its automation lane, else 0 dB / the track pan. curve 0 linear, 1 exp, 2 log.
+ */
+export interface GraphFollow { from: number; prop: 0 | 1; attack: number; release: number; bipolar: boolean; depth: number; curve: 0 | 1 | 2; lo: number; hi: number }
+/** Follow entries per track / per graph (native kMaxFollowPerTrack / kMaxFollowTotal). */
+export const MAX_FOLLOW_PER_TRACK = 8
+export const MAX_FOLLOW_TOTAL = 64
 const MAX_SENDS_PER_TRACK = 16
 /** MX-4: project pan law in dB for mono sources (default and pre-MX-4 behaviour: -3, constant power). */
 export const PAN_LAWS_DB = [0, -3, -4.5, -6] as const
@@ -231,12 +243,31 @@ function validateClip(c: unknown): string | null {
   return null
 }
 
+/** Follow entries of the track at graph index `index` (sources must be earlier). Mutates `count`. Error or null. */
+function validateFollow(f: unknown, index: number, count: { n: number }): string | null {
+  if (!Array.isArray(f) || f.length > MAX_FOLLOW_PER_TRACK) return 'bad or too many followers'
+  count.n += f.length
+  if (count.n > MAX_FOLLOW_TOTAL) return 'too many followers'
+  for (const x of f as unknown[]) {
+    if (!isPlain(x) || !onlyKeys(x, ['from', 'prop', 'attack', 'release', 'bipolar', 'depth', 'curve', 'lo', 'hi'])) return 'bad follower'
+    if (!isInt(x['from'], 0, MAX_TRACKS) || (x['from'] as number) >= index) return 'routing cycle or tracks not in mix order'
+    if (!isInt(x['prop'], 0, 1) || !isInt(x['curve'], 0, 2) || typeof x['bipolar'] !== 'boolean') return 'bad follower'
+    if (!inRange(x['attack'], 0, 30) || !inRange(x['release'], 0, 30) || !inRange(x['depth'], -1, 1)) return 'follower value out of range'
+    if (!inRange(x['lo'], 0, 1) || !inRange(x['hi'], 0, 1) || (x['lo'] as number) > (x['hi'] as number)) return 'follower value out of range'
+  }
+  return null
+}
+
 /** One track (fields + clips). Mutates `seen` / `total`. Returns an error string or null. */
-function validateTrack(t: unknown, seen: Set<string>, total: { n: number }, heavy: { n: number }): string | null {
-  if (!isPlain(t) || !onlyKeys(t, ['id', 'gain', 'pan', 'trim', 'mute', 'solo', 'clips', 'outputTo', 'noOutput', 'invert', 'folderGain', 'sends', 'inserts'])) return 'bad track'
+function validateTrack(t: unknown, seen: Set<string>, total: { n: number }, heavy: { n: number }, follow: { n: number } = { n: 0 }): string | null {
+  if (!isPlain(t) || !onlyKeys(t, ['id', 'gain', 'pan', 'trim', 'mute', 'solo', 'clips', 'outputTo', 'noOutput', 'invert', 'folderGain', 'sends', 'inserts', 'follow'])) return 'bad track'
   if (t['inserts'] !== undefined) {
     const ie = validateChain(t['inserts'], heavy, seen.size)
     if (ie) return ie
+  }
+  if (t['follow'] !== undefined) {
+    const fe = validateFollow(t['follow'], seen.size, follow)
+    if (fe) return fe
   }
   if (!isValidId(t['id'])) return 'bad track id'
   if (seen.has(t['id'])) return 'duplicate track id'
@@ -288,8 +319,9 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
   if (!Array.isArray(tracks) || tracks.length > MAX_TRACKS) return bad('bad or too many tracks')
   const seen = new Set<string>()
   const total = { n: 0 }
+  const follow = { n: 0 }
   for (const t of tracks) {
-    const te = validateTrack(t, seen, total, heavy)
+    const te = validateTrack(t, seen, total, heavy, follow)
     if (te) return bad(te)
   }
   if (heavy.n > MAX_HEAVY_INSERTS) return bad(`more than ${MAX_HEAVY_INSERTS} delay or reverb inserts`)
@@ -328,6 +360,8 @@ export interface MusicTrackInput {
   outputTo?: string; noOutput?: boolean; invert?: boolean; folderGain?: number; sends?: GraphSend[]
   /** 3589a: built-in chain; written only when non-empty. */
   inserts?: GraphInsert[]
+  /** Protocol 33 audio followers; written only when non-empty. */
+  follow?: GraphFollow[]
 }
 /** What the music section of a project provides (DAW-B5 maps its model to this). Sample positions are at `sampleRate`. */
 export interface MusicSectionInput {
@@ -340,6 +374,7 @@ export interface MusicSectionInput {
 const copyChain = (c: readonly GraphInsert[]): GraphInsert[] => c.map((x) => ({ kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params.slice(), ...(x.ir ? { ir: { ...x.ir } } : {}), ...(x.key !== undefined ? { key: x.key } : {}) }))
 
 const r6 = (n: number): number => Math.round(n * 1e6) / 1e6
+const copyFollow = (f: GraphFollow): GraphFollow => ({ from: f.from, prop: f.prop, attack: r6(f.attack), release: r6(f.release), bipolar: f.bipolar, depth: r6(f.depth), curve: f.curve, lo: r6(f.lo), hi: r6(f.hi) })
 
 /**
  * Pure function: the same section always yields the same description (and the same JSON text, see `serializeGraph`).
@@ -360,6 +395,7 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
     ...(t.folderGain !== undefined ? { folderGain: r6(t.folderGain) } : {}),
     ...(t.sends && t.sends.length > 0 ? { sends: t.sends.map((x) => ({ to: x.to, level: r6(x.level), post: x.post === true })) } : {}),
     ...(t.inserts && t.inserts.length > 0 ? { inserts: copyChain(t.inserts) } : {}),
+    ...(t.follow && t.follow.length > 0 ? { follow: t.follow.map(copyFollow) } : {}),
     clips: [...t.clips]
       .sort((a, b) => a.startSample - b.startSample || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
       .map((c) => ({
@@ -437,7 +473,8 @@ export function serializeGraph(g: GraphDescription): string {
     ...(t.invert !== undefined ? { invert: t.invert } : {}),
     ...(t.folderGain !== undefined ? { folderGain: t.folderGain } : {}),
     ...(t.sends !== undefined ? { sends: t.sends.map((x) => ({ to: x.to, level: x.level, post: x.post })) } : {}),
-    ...(t.inserts !== undefined && t.inserts.length > 0 ? { inserts: t.inserts.map(ins) } : {})
+    ...(t.inserts !== undefined && t.inserts.length > 0 ? { inserts: t.inserts.map(ins) } : {}),
+    ...(t.follow !== undefined && t.follow.length > 0 ? { follow: t.follow.map((f) => ({ from: f.from, prop: f.prop, attack: f.attack, release: f.release, bipolar: f.bipolar, depth: f.depth, curve: f.curve, lo: f.lo, hi: f.hi })) } : {})
   })
   const ins = (x: GraphInsert): Record<string, unknown> => ({
     kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params,
