@@ -818,7 +818,14 @@ h3:first-child {
 .multi-input-presets { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: flex-end; margin: var(--space-3) 0; }
 .multi-input-presets .ui-textfield { flex: 1 1 160px; min-width: 0; }
 .multi-input-grid { display: flex; flex-direction: column; gap: 2px; max-height: min(50vh, 420px); overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-md); padding: var(--space-2); }
-.multi-input-head, .multi-input-row { display: grid; grid-template-columns: 4rem minmax(6rem, 1.4fr) 7rem 5.5rem 8rem 2.5rem minmax(4rem, 1fr); gap: var(--space-2); align-items: center; }
+.multi-input-head, .multi-input-row { display: grid; grid-template-columns: 3.5rem minmax(6rem, 1.4fr) 9rem 12.5rem 6rem 2.5rem minmax(4rem, 1fr); gap: var(--space-2); align-items: center; }
+.multi-input-heading { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
+.multi-input-colour { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.multi-input-colour .ui-textfield { flex: 1 1 auto; min-width: 0; }
+.multi-input-swatch { flex: none; width: 1rem; height: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-2, transparent); }
+.multi-input-pairing { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.multi-input-pair-state { flex: none; min-width: 4.2rem; font-variant-numeric: tabular-nums; }
+.multi-input-pairing .ui-btn, .multi-input-pairing button { white-space: nowrap; }
 .multi-input-head { font-size: var(--font-xs); color: var(--muted); position: sticky; top: 0; background: var(--surface); z-index: 1; padding-bottom: var(--space-1); }
 .multi-input-ch { font-variant-numeric: tabular-nums; }
 .multi-input-row .ui-textfield { margin: 0; min-width: 0; }

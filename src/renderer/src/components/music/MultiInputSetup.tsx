@@ -2,8 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { labsFlagEnabled } from '../LabsSettingsSection'
 import {
   defaultMultiInputGrid,
+  friendlyInterfaceLabel,
   INPUT_PRESETS_LABS_ID,
   INPUT_ROW_COLORS,
+  inputColorName,
+  inputPairBlockedReason,
+  inputPairingLabels,
   makeInputPreset,
   pairGridRow,
   presetsForInterface,
@@ -13,6 +17,7 @@ import {
 } from '../../../../shared/music/inputPresets'
 import { linearToDb, newMeter, updateMeter, type MeterState } from '../../../../shared/music/recording'
 import { Button, Dialog, Select, TextField } from '../../ui'
+import { InfoTip } from '../InfoTip'
 import { LevelMeter } from './Strip'
 import {
   applyMultiInputSetup,
@@ -23,13 +28,13 @@ import {
 } from '../../store/inputPresets'
 
 const MONITOR_OPTIONS: { value: 'off' | 'software'; label: string }[] = [
-  { value: 'off', label: 'Monitor off' },
+  { value: 'off', label: 'Off' },
   { value: 'software', label: 'Software' }
 ]
 
 const COLOR_OPTIONS = [
   { value: '', label: 'Default' },
-  ...INPUT_ROW_COLORS.map((c) => ({ value: c, label: c }))
+  ...INPUT_ROW_COLORS.map((c) => ({ value: c, label: inputColorName(c) }))
 ]
 
 export function inputPresetsUiEnabled(): boolean {
@@ -155,8 +160,8 @@ export function MultiInputSetup({ deviceInputs, peaks = [], onClose, onConfigure
         </>
       }
     >
-      <p className="muted small">
-        Map up to {Math.min(deviceInputs, 16)} inputs on <strong>{interfaceLabel}</strong> to named tracks. One undo step creates or renames the tracks; recording stays encrypted for protected projects.
+      <p className="multi-input-heading small">
+        Map up to {Math.min(deviceInputs, 16)} inputs on <strong>{friendlyInterfaceLabel(interfaceLabel)}</strong> to named tracks.
       </p>
       {deviceInputs <= 0 ? <p role="alert">No audio input is open. Choose an input in device setup first.</p> : null}
 
@@ -193,6 +198,8 @@ export function MultiInputSetup({ deviceInputs, peaks = [], onClose, onConfigure
             ? `${row.channels[0]! + 1}+${row.channels[1]! + 1}`
             : String((row.channels[0] ?? 0) + 1)
           const monitorValue: 'off' | 'software' = row.monitor === 'software' || row.monitor === 'auto' ? 'software' : 'off'
+          const pairing = inputPairingLabels(row.pairing, row.channels)
+          const blocked = inputPairBlockedReason(rows, i)
           return (
             <div key={`${row.inputIndex}-${row.pairing}-${row.channels.join('-')}`} className="multi-input-row" role="row" data-testid="multi-input-row">
               <span role="cell" className="multi-input-ch">{chLabel}</span>
@@ -204,27 +211,34 @@ export function MultiInputSetup({ deviceInputs, peaks = [], onClose, onConfigure
                   onChange={(v) => updateRow(i, { name: v })}
                 />
               </span>
-              <span role="cell">
+              <span role="cell" className="multi-input-colour">
+                <span
+                  className="multi-input-swatch"
+                  data-testid="multi-input-swatch"
+                  aria-hidden="true"
+                  style={row.color ? { background: row.color } : undefined}
+                />
                 <Select
                   label={`Colour ${chLabel}`}
                   value={row.color ?? ''}
                   testId="multi-input-color"
-                  options={COLOR_OPTIONS}
+                  options={row.color && inputColorName(row.color) === 'Custom' ? [...COLOR_OPTIONS, { value: row.color, label: 'Custom' }] : COLOR_OPTIONS}
                   onChange={(v) => updateRow(i, { color: v || null })}
                 />
               </span>
-              <span role="cell" className="mu-toggles">
+              <span role="cell" className="multi-input-pairing">
+                <span className="multi-input-pair-state" data-testid="multi-input-pair-state">{pairing.state}</span>
                 {row.pairing === 'mono' ? (
                   <Button
                     data-testid="multi-input-pair"
-                    title="Pair with next mono input as stereo"
-                    disabled={!rows[i + 1] || rows[i + 1]!.pairing !== 'mono'}
+                    title={blocked ?? 'Pair with the next mono input as one stereo track'}
+                    disabled={blocked !== null}
                     onClick={() => {
                       const next = pairGridRow(rows, i)
                       if (next) setRows(next)
                     }}
                   >
-                    Stereo
+                    {pairing.action}
                   </Button>
                 ) : (
                   <Button
@@ -235,7 +249,7 @@ export function MultiInputSetup({ deviceInputs, peaks = [], onClose, onConfigure
                       if (next) setRows(next)
                     }}
                   >
-                    Mono
+                    {pairing.action}
                   </Button>
                 )}
               </span>
@@ -268,6 +282,12 @@ export function MultiInputSetup({ deviceInputs, peaks = [], onClose, onConfigure
         })}
       </div>
 
+      <p className="multi-input-heading small">
+        <InfoTip topic="Band setup">
+          One undo step creates or renames the tracks. Recording stays encrypted for protected projects. Details: help page Band setup (input presets).
+        </InfoTip>
+        <span className="muted">About this setup</span>
+      </p>
       {note ? <output data-testid="multi-input-note" role="status">{note}</output> : null}
       {error ? <output role="alert" data-testid="multi-input-error">{error}</output> : null}
     </Dialog>

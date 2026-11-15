@@ -4,6 +4,7 @@
  * Views call these helpers instead of `window.api` (UI layer rule).
  */
 import {
+  bandSetupDoneNote,
   parseInputPresets,
   planCreateTracksFromInputs,
   serializeInputPresets,
@@ -111,6 +112,6 @@ export async function applyMultiInputSetup(rows: readonly InputPresetRow[], devi
   return {
     ok: true,
     reply: status,
-    note: `Created ${plan.configureChannels.length} track${plan.configureChannels.length === 1 ? '' : 's'} from inputs.`
+    note: bandSetupDoneNote(plan.configureChannels.length)
   }
 }

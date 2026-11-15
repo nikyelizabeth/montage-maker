@@ -1,39 +1,35 @@
-﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) UIREVIEW-R12b-stems-midi: FAIL, fix task 3711e1a queued
-Done: cp1, cp2, cp3
-Next action: none (task done; fix runs as 3711e1a-FIX-R12b-stems-midi-review)
+﻿## STATE (updated 2026-11-15 by Claude)
+Last commit: see CODEX-LOG line for FIX-R12b-input-presets-review
+Done: cp1-cp7 (M1-M5, L1, shots)
+Next action: none, task done
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: opus
-Agents: claude-opus
-Id: UIREVIEW-R12b-stems-midi
+Model: sonnet
+Id: FIX-R12b-input-presets-review
 Release: 1.6.12
 Lane: A
 Size: small
-Depends: R12b-stems-midi
-Owns: planning/reports/UIREVIEW-R12b-stems-midi.md, planning/reports/fidelity (review images only), planning/app/checks/r12b-stems-midi.mjs (extra review shots only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline, stable checkout/data
+Depends: UIREVIEW-R12b-input-presets
+Owns: src/renderer/src/components/music/MultiInputSetup.tsx, src/renderer/src/components/music/RecordInputs.tsx, src/renderer/src/store/inputPresets.ts, src/shared/music/inputPresets.ts, src/shared/commands.ts (one command entry only), src/renderer/src/styles.css (the `.multi-input-*` block only), docs/help/music/input-presets.md, test/inputPresets.test.ts, planning/reports/FIX-R12b-input-presets-review.md
+Must-not-touch: native/, scripts/, any baseline, planning/reports/fidelity/SIGNOFF.md
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screen: Music "Mix as audio file" window, Advanced view, Audio group: the new **Also save as (up to 3)** checkbox row under Format (extra formats of the same mix or stems), the shared MP3 quality / dither controls it can reveal, the stems file count (counts every format), and the footer summary ("WAV 24-bit + FLAC 16-bit + MP3 192 kb/s Â· whole song").
-Target: there is no board for this dialog's Advanced groups. Judge against docs/spec/ux-guidelines.md, the other groups of the same dialog, and the export-window family (Normal/Advanced switch, header "?", pinned footer).
-Evidence: planning/app/shots/r12b-stems-midi-also-<theme>-1366x768.png (mirage, studio, hardware, light, gray, pink, hc) and r12b-stems-midi-stems-mirage-1366x768.png; report planning/reports/R12b-stems-midi.md. If a needed shot is missing (e.g. 1440x900, 150% scale, MP3 disabled at 96 kHz, keyboard focus on a checkbox), extend `planning/app/checks/r12b-stems-midi.mjs` and run it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/r12b-stems-midi.mjs` after `npm run build`.
-
-UX check (owner philosophy 2026-11-08): beyond looks, judge in a second table: discoverability of "Also save as"; label clarity; priority tier (it sits in Advanced only: Normal goals never produce several formats, so extra formats read as Custom in Normal â€” is that clear?); clutter of 7 inline checkboxes vs a compact control; greyed boxes at the cap of 3 (is the reason understandable?); small-window (1366x768) wrapping; keyboard/focus order; all 7 themes readable (checked/disabled states, focus rings).
+Fix the medium findings of `planning/reports/UIREVIEW-R12b-input-presets.md` (Labs `labs.inputPresets` stays default off). Evidence shots: `planning/app/shots/uireview-r12b-*.png`; check: `planning/app/checks/uireview-r12b-input-presets.mjs` (run with `planning/hw.ps1 check`; one size per run, edit `R12B_SIZE` default).
 
 ## Checkpoints
-1. Read EVERY app shot yourself (Read the images). Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, estimate chip, honest UI: no control that does nothing, tokens/typography, all-themes gate).
-2. Write planning/reports/UIREVIEW-R12b-stems-midi.md: verdict PASS or FAIL, a difference table (element | expected | app | difference | severity high/medium/low) and the UX table.
-3. If any high or medium finding: write ONE fix task `planning/queue/3711e1a-FIX-R12b-stems-midi-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns: src/renderer/src/components/music/RenderMixDialog.tsx, src/renderer/src/styles.css (render-mix-* rules only), src/shared/exportGoals.ts (mix choice helpers only), docs/help/music/export-wav.md, docs/help/music/images/export-*.png, planning/app/checks/r12b-stems-midi.mjs, planning/reports/FIX-R12b-stems-midi-review.md; Depends: UIREVIEW-R12b-stems-midi) listing every finding, the done-when (re-shoot + Read the images + compare), and note that per the review-loop cap no second UIREVIEW follows unless a blocking/major defect remains. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+1. M1 Colour column: the Select shows raw hex (`#e5484c`) and clips at 7rem. Show a colour swatch plus a short name (Red, Orange, Yellow, Green, ...) from `INPUT_ROW_COLORS`, no clipping at 100/150%. Done when: the check's `clipped` list stays empty and the shot shows swatch + name; `inputPresets.test.ts` covers the colour-name mapping.
+2. M2 Monitor column: "Monitor off" is cut off in the Select ("Monitor of|"). Widen the column (or shorten labels to Off / Software) so full text shows at 1366x768. Done when: no `scrollWidth > clientWidth` on `[data-testid="multi-input-monitor"]` selects in the check.
+3. M3 Pairing button shows the action ("Stereo" on a mono row) so the row state is unclear, and the last row has a disabled "Stereo" with no reason. Show state ("Mono" / "Stereo 1+2") plus a clear action (a toggle with pressed state, or label "Pair with next" / "Split"), and give the disabled last row a tooltip reason. Done when: test asserts state and action labels; shot shows both.
+4. M4 Not in the command registry: register "Band setup..." in `src/shared/commands.ts` (Music studio scope, enabled only when Labs on and a device is open) so it appears in Ctrl K; Mixer button stays as the second access point. Done when: a registry test (existing commands test pattern) lists it and the Labs-off case hides it.
+5. M5 Interface label reads `unknown` (raw id) in "Map up to 4 inputs on unknown". Use a friendly fallback ("this audio input") when the device name is unavailable. Also replace the long intro paragraph by a short one-line heading and move the rest behind the `?` popover/help link (CURRENT-RULES "Help text stays out of the way"). Done when: shot shows no long paragraph and no "unknown".
+6. L1 (do if cheap): note says "Created 3 tracks" although existing tracks were renamed; say "Set up 3 tracks (renamed or created)". Help page: say Band setup is inside the mixer **Tools: recorder, ...** section and update the Pairing wording from checkpoint 3.
+7. Re-shoot mirage/light/hc at 1440x900 and 1366x768, Read both images and write a short difference table in the report. Per the review-loop cap (CURRENT-RULES 2026-11-10 04:20), no further UIREVIEW task: leftover polish goes to queue-hold.
 
-## Manager decisions (already made by the builder, R12b-stems-midi)
-- Extra formats are a checkbox row in Advanced > Audio, max 3 (`MAX_RENDER_VARIANTS`), listed in the Format list's order without the main format.
-- Dither box and MP3 quality are shared by every format (no per-format controls).
-- MP3 is greyed (label "(48 kHz or lower)") above 48 kHz; choosing such a rate drops an already-ticked MP3.
-- Extra mix files sit next to the save-dialog file, never overwrite silently (refused with a message); stems overwrite like before (unchanged D17b behaviour).
+## Manager decisions (from the reviewer)
+- Feature stays dark behind Labs; no concept board exists, so review used help page + owner UX philosophy.
+- Pre-existing, NOT fixed here (separate task if wanted): the recorder strip reads `deviceInputs` only at mount, so opening a device after the mixer mounted leaves "No audio input is open" until the strip remounts (push events only arrive while recording).
+- Band setup stays inside the collapsed mixer Tools section (tier Secondary); only the command registry entry is added for discoverability.

@@ -94,6 +94,8 @@ import { touchRecentMeta } from '../../shared/recentMeta'
 import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
 import { demoMusicSection } from '../../shared/music/demoProject'
+import { INPUT_PRESETS_LABS_ID } from '../../shared/music/inputPresets'
+import { labsFlagEnabled } from './components/LabsSettingsSection'
 import { WhatsNewDialog } from './components/WhatsNewDialog'
 import { CombinedMusicLanes } from './components/music/CombinedMusicLanes'
 import { CombinedAudioStatus } from './components/music/CombinedAudioStatus'
@@ -2339,6 +2341,7 @@ export default function App(): React.JSX.Element {
     clipSelected,
     instrumentBounce,
     musicStudio: FLAGS.musicStudio,
+    inputPresets: labsFlagEnabled(INPUT_PRESETS_LABS_ID),
     capabilities: { assistant: true, aiModels: true }
   }
   // A menu with no applicable rows (Trim, Timeline, Clip, Playback outside Montage) is left out of the bar.

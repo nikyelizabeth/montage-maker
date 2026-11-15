@@ -139,6 +139,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.memoryLocations', 'music.addMemoryLocation',
     // FIX-DAW-E8b: Controller mapping dialog (DAW-E8b learn/unbind works; the Mixer registers it).
     'music.controllerMapping',
+    // FIX-R12b-input-presets-review: Band setup (Labs labs.inputPresets; RecordInputs binds it while an input is open).
+    'music.bandSetup',
     // MX-2i cp3b: monitoring (speakers dim/mono/mute, talkback) works through the Monitoring panel and main's monitor control.
     'music.monitorDim', 'music.monitorMono', 'music.monitorMute', 'music.talkback',
     // MX2j: solo mode (in place / AFL / PFL) drives the live graph and the engine solo taps.

@@ -4,17 +4,20 @@ Save named input layouts per audio interface and map many device inputs to track
 
 ## Use it
 
-1. Open Music Studio, open a real input in [device setup](devices.md), then open the mixer recording strip.
-2. Choose **Band setup…** (only when the Labs flag is on).
-3. Name each input, pick a colour, optionally pair consecutive monos into stereo, set monitor and arm.
-4. Choose **Create tracks from inputs** — tracks are created or renamed in one undo step, and the recorder is configured to those channels.
-5. To reuse the layout later, enter a preset name (for example `Scarlett: Vox on 1, Guitar on 2`) and **Save preset**. Presets are stored for the current interface only.
+1. Open Music Studio, open a real input in [device setup](devices.md), then open the mixer's **Tools: recorder, monitoring, ...** section.
+2. Choose **Band setup…** there, or press Ctrl K and type "Band setup" (only when the Labs flag is on and an input is open).
+3. Name each input, pick a colour (shown as a swatch and a name such as Red or Blue), set monitor (Off or Software) and arm.
+4. Pairing: each row says **Mono** or **Stereo 1+2**. On a mono row, **Pair with next** joins it with the next mono input into one stereo track; on a stereo row, **Split** returns two mono inputs. The last row cannot pair (its tooltip says why).
+5. Choose **Create tracks from inputs**. Existing audio tracks are renamed and missing ones are created ("Set up 3 tracks (renamed or created)") in one undo step, and the recorder is configured to those channels.
+6. To reuse the layout later, enter a preset name (for example `Scarlett: Vox on 1, Guitar on 2`) and **Save preset**. Presets are stored for the current interface only.
+
+The **i** button next to the heading explains the undo step and encryption in short.
 
 Protected projects still record encrypted audio; this dialog does not write plaintext takes.
 
 ## Shortcuts
 
-No dedicated global shortcut. Use the **Band setup…** control under the recording inputs.
+No dedicated key. Use **Band setup…** in the mixer's Tools section or Ctrl K.
 
 ## Limits
 

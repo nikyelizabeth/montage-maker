@@ -3,6 +3,7 @@ import { validateRecStatus, validateTransportState, type RecStatusReport } from 
 import type { MeasuredRoundTrip } from '../../../../shared/audioRoundTrip'
 import { canArm, latencyIndicator, newMeter, updateMeter, type LatencyReport, type MeterState } from '../../../../shared/music/recording'
 import { watchMeasuredRoundTrip } from '../../store/audioDriverSettings'
+import { registerCommands } from '../../store/commands'
 import { recordingGraphTracks, startRecording, stopRecording } from '../../store/musicRecord'
 import { Button } from '../../ui'
 import { LevelMeter } from './Strip'
@@ -106,6 +107,10 @@ export function RecordInputs(): React.JSX.Element | null {
       if (available && !security.locked && !security.needsNewSecret && !security.decoy) loadRecoverable()
     })
   }, [available])
+
+  // M4: Ctrl K "Band setup…" opens the same dialog as the button; bound only while Labs is on, an input is open and nothing records.
+  const bandReady = showBandSetup && available && (status?.deviceInputs ?? 0) > 0 && !status?.recording
+  useEffect(() => bandReady ? registerCommands({ 'music.bandSetup': { run: () => setBandSetup(true) } }) : undefined, [bandReady])
 
   if (!available) return null
 

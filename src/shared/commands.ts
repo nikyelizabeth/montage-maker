@@ -29,6 +29,7 @@ export type NeedKey =
   | 'bounce-realtime' //      disabled unless a real-time bounce is running
   | 'audio-engine' //         disabled while the audio engine is not ready (unknown = met)
   | 'music-record-target' //  disabled until one MIDI or instrument track is selected and nothing is recording (unknown = met)
+  | 'labs:input-presets' //   the Labs flag `labs.inputPresets` is on (hidden while off; Band setup, R12b)
 
 /** Capability names from `capabilitiesFor` (shared/entitlements.ts). Display only; main enforces. */
 export type CommandPermission = 'assistant' | 'aiModels'
@@ -158,6 +159,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('sendTo.imageToLive', 'Send image to Live', 'Edit', 'store/sendToApply.imageToLive', 'Send an image to Live Studio (not available in this build yet)', { needs: ['unlocked'], shortLabel: 'Image → Live' }),
   def('sendTo.scriptToTeleprompter', 'Send script to teleprompter', 'Edit', 'store/sendToApply.scriptToTeleprompter', 'Send a script to the teleprompter (not available in this build yet)', { needs: ['unlocked'], shortLabel: 'Script → teleprompter' }),
   def('music.deviceSetup', 'Audio device setup…', 'View', 'App.setShowAudioSetup', 'Choose the audio output and input device, sample rate, buffer size and processing threads', { needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.bandSetup', 'Band setup…', 'Tools', 'RecordInputs.bandSetup', 'Map the inputs of the open audio device to named, coloured tracks (mono or stereo pairs), save the layout as a preset and create the tracks as one undo step (Labs: input presets)', { needs: ['unlocked', 'studio:music+combined', 'labs:input-presets', 'project-writable'], shortLabel: 'Band setup' }),
   def('music.pluginBrowser', 'Plugins…', 'Tools', 'App.setShowPlugins', 'List your VST3 plugins, scan plugin folders in a separate process, and see or clear quarantined plugins', { needs: ['unlocked', 'studio:music+combined'] }),
   def('music.controllerMapping', 'Controller mapping…', 'Tools', 'Mixer.setMidiMapOpen', 'Map a MIDI controller to track volume, pan and transport (Learn, Unbind, Clear all); the mapping belongs to your profile, not the project', { needs: ['unlocked', 'studio:music+combined'] }),
   def('music.performance', 'Performance…', 'View', 'App.setShowPerformance', 'See CPU per track, bus and plugin, core load, buffer and dropouts with their likely cause', { needs: ['unlocked', 'studio:music+combined'] }),
@@ -496,6 +498,8 @@ export interface CommandContext {
   audioEngineReady?: boolean
   /** One MIDI/instrument track is selected and no take is recording. Unset = not known, so `music-record-target` counts as met. */
   musicRecordable?: boolean
+  /** Labs `labs.inputPresets` is on. Unset = off, so `labs:input-presets` commands are hidden. */
+  inputPresets?: boolean
   capabilities:{ assistant: boolean; aiModels: boolean }
   /** Checked state of toggle commands, from real state. */
   checked?: Readonly<Record<string, boolean>>
@@ -520,6 +524,7 @@ function needHidesCommand(need: NeedKey, ctx: CommandContext): boolean {
     case 'studio:not-music':
       // Video Media imports and View › Montage: not offered in Music Studio (no video project media there).
       return ctx.studio === 'music'
+    case 'labs:input-presets': return !ctx.inputPresets
     case 'project-locked': return !ctx.projectLocked
     case 'project-protected': return ctx.projectLocked || !ctx.projectProtected
     case 'project-unprotected': return ctx.projectLocked || ctx.projectProtected

@@ -47,7 +47,7 @@ const contexts: CommandContext[] = [
   { ...base, studio: 'video' },
   { ...base, studio: 'video', projectProtected: true, projectEncrypted: true },
   { ...base, studio: 'video', projectLocked: true },
-  { ...base, studio: 'music' },
+  { ...base, studio: 'music', inputPresets: true }, // Band setup is hidden while Labs input presets is off
   { ...base, studio: 'combined' }
 ]
 

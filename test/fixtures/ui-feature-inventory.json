@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 327,
+    "commands": 328,
     "menuEntries": 204,
     "withShortcut": 123,
     "localShortcuts": 119,
-    "commandSearchOnly": 125,
+    "commandSearchOnly": 126,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -3765,6 +3765,46 @@
       ],
       "screenLabels": [],
       "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.bandSetup",
+      "label": "Band setup…",
+      "shortLabel": "Band setup",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "labs:input-presets",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "RecordInputs.bandSetup",
+      "owner": "music",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Tools: recorder",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Band setup…"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Tools: recorder",
+          "label": "Band setup…",
+          "via": "registry"
+        }
+      ],
       "permission": null
     },
     {

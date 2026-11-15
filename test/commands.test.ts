@@ -245,6 +245,20 @@ test('E8b R1: unbound Controller mapping is unavailable with Open the Mixer firs
   assert.equal(unboundCommandWhy('file.save'), 'Not available right now')
 })
 
+test('R12b M4: Band setup is in the registry, hidden while Labs input presets is off, shown (and bound only with an open input) when on', () => {
+  const c = commandById('music.bandSetup')
+  assert.ok(c, 'music.bandSetup is registered')
+  const ctx = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'montage', studio: 'music' as const, musicStudio: true, capabilities: { assistant: false, aiModels: false } }
+  assert.equal(commandState(c!, ctx).visible, false, 'Labs off: hidden')
+  assert.equal(commandState(c!, { ...ctx, inputPresets: false }).visible, false)
+  assert.equal(commandState(c!, { ...ctx, inputPresets: true }).visible, true)
+  assert.equal(commandState(c!, { ...ctx, inputPresets: true, studio: 'video' }).visible, false, 'not in the Video studio')
+  assert.equal(commandState(c!, { ...ctx, inputPresets: true, projectLocked: true }).enabled, false)
+  clearCommands()
+  assert.equal(hasBinding('music.bandSetup'), false)
+  assert.equal(unboundCommandWhy('music.bandSetup'), 'Open an audio input and the Mixer first')
+})
+
 test('music transport needs: engine and record target disable with a reason; unknown counts as met', () => {
   const on = { musicStudio: true, studio: 'music' as const }
   assert.equal(state('music.toStart', { ...on, audioEngineReady: false }).enabled, false)
