@@ -272,6 +272,8 @@ if(WIN32)
     # R12a-G3-CLAP-native: CLAP SDK include + MM_CLAP define (cmake/clap-sdk.cmake: AUTO = built when the SDK is present).
     include(${CMAKE_CURRENT_LIST_DIR}/cmake/clap-sdk.cmake)
     mm_clap_configure(mm_plugin_scanner)
+    # The service accepts a .clap slot path only when it was built with CLAP (Main.cpp validPluginPath).
+    mm_clap_configure(mm_audio_service)
 
     # DAW-E3 plugin host: child of the audio service (src/PluginHostSupervisor.h), one plugin per process, launched through
     # the RH-2 launcher (src/Sandbox.h). Shipped beside mm-audio-service.exe.

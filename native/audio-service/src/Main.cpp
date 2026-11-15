@@ -542,7 +542,8 @@ struct StageLease
     }
 };
 
-// The stage folder of a sandboxed add: `pluginPath` = <stage>\<name>.vst3, <stage> = <root>\<16 lower-case hex>, a real
+// The stage folder of a sandboxed add: `pluginPath` = <stage>\<name>.vst3 (or .clap in a CLAP build: validPluginPath
+// decides the extension), <stage> = <root>\<16 lower-case hex>, a real
 // folder (not a link) whose final path is exactly that (root canonical, taken at service start). pinPluginBinary then
 // checks the binary's own final path, so everything launched lies inside this folder. Empty + `why` when refused.
 static std::wstring checkStage (const std::wstring& root, const std::wstring& pluginPath, std::string& why)
@@ -1015,7 +1016,8 @@ juce::var stateEventJson (const mmph::StateEvent& e) // DAW-E4a (protocol 15): f
 }
 
 // pluginSlotAdd path: absolute drive path, backslashes only, no quotes/control characters, no "." / ".." component, no
-// UNC or device prefix, ends in .vst3, at most 1024 characters. The service re-checks the file by handle (pinPluginBinary).
+// UNC or device prefix, ends in .vst3 (or .clap when this service was built with the CLAP SDK, MM_CLAP), at most 1024
+// characters. The service re-checks the file by handle (pinPluginBinary).
 bool validPluginPath (const juce::String& p)
 {
     if (p.length() < 8 || p.length() > 1024) return false;
@@ -1028,6 +1030,9 @@ bool validPluginPath (const juce::String& p)
     juce::StringArray parts;
     parts.addTokens (p.substring (3), "\\", "");
     for (auto& s : parts) if (s.isEmpty() || s == "." || s == "..") return false;
+#if MM_CLAP
+    if (p.endsWithIgnoreCase (".clap")) return true;
+#endif
     return p.endsWithIgnoreCase (".vst3");
 }
 
