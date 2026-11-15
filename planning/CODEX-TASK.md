@@ -1,42 +1,40 @@
-﻿## STATE (updated 2026-11-14 by claude-opus, session 4)
-Last commit: (this session) UIREVIEW-FEATURE-convolution-reverb: verdict FAIL (4 medium), fix task 3705a1a queued
-Done: cp1, cp2, cp3
-Next action: none; task done. The fix runs as queue/3705a1a-FIX-FEATURE-convolution-reverb-review.md
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
 Overlap-ok: yes (manager 2026-11-14)
 Model: opus
-Agents: claude-opus
-Id: UIREVIEW-FEATURE-convolution-reverb
+Id: UIREVIEW-R12b-input-presets
 Release: 1.6.12
 Lane: A
 Size: small
-Depends: FEATURE-convolution-reverb-user-ir
-Owns: planning/reports/UIREVIEW-FEATURE-convolution-reverb.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Depends: R12b-input-presets
+Owns: planning/reports/UIREVIEW-R12b-input-presets.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
 Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: the convolution reverb editor in **Effects on <track>** (Music Studio): IR choice, knobs, decay drawing, IR source + import button and readout (added by 3591a).
-Targets: the existing built-in effect editor pattern (planning/designs/concept boards used by UI-builtin-fx-editors; see planning/reports/UI-builtin-fx-editors*.md for the board names) and docs/spec/ux-guidelines.md.
-Evidence: the shots listed in planning/reports/FEATURE-convolution-reverb-user-ir.md. If a needed shot is missing, take it with the existing check script via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>` (every theme; 1440x900 and 1366x768).
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Multi-input / band setup dialog (Labs `labs.inputPresets` on) opened from Music mixer **Band setupâ€¦**.
+Targets: no concept board yet â€” review against docs/help/music/input-presets.md + builder report planning/reports/R12b-input-presets.md + owner UX philosophy (ADDENDUM-UX-DESIGN-PHILOSOPHY). Prefer a follow-up mockup task if layout needs a board.
+Evidence: take desktop-mode shots with Labs flag on (mirage/light/hc; 1440x900 and 1366x768) via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check â€¦` or the existing harness pattern; store under planning/reports/fidelity/.
 
-UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls; look-alike buttons with different behaviour; control in the wrong priority tier; unclear labels/tooltips (does "Impulse response", "Decay trim" read clearly?); import action missing from Ctrl K; next step not obvious; clutter; 1366x768 usability; keyboard/focus; screen reader names (zero critical a11y violations).
+UX check: duplicate controls; unclear labels; actions not in command registry; small-window usability; keyboard/focus; Labs-off must hide Band setup entirely.
+
 ## Checkpoints
-1. Read EVERY target board PNG and EVERY app shot yourself. Check the standing owner rules in planning/CURRENT-RULES.md that apply (honest UI: no control that does nothing; tokens/typography; help text behind "?" only).
-2. Write planning/reports/UIREVIEW-FEATURE-convolution-reverb.md: verdict PASS or FAIL, then a table: element | board | app | difference | severity.
-3. If any high or medium difference: write ONE fix task `planning/queue/3591a1a-FIX-FEATURE-convolution-reverb-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3591a, Depends: UIREVIEW-FEATURE-convolution-reverb) listing every difference, done-when (re-shoot + Read both images + compare). Review-loop cap: at most one fix round. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+1. Enable Labs `labs.inputPresets`, open Band setup with a multi-input device (or test hooks), Read every app shot.
+2. Write planning/reports/UIREVIEW-R12b-input-presets.md: verdict PASS or FAIL + difference/usability tables.
+3. If high/medium: one fix task `planning/queue/3619r41a-FIX-R12b-input-presets-review.md` + new review after it. Else Status done.
+Never change product code in this task. Commit the report (`git add -f`).
+
+## Manager decisions (from builder)
+- Feature ships dark behind Labs until 1.6.11 publishes.
+- Monitor UI is off|software only (matches RecMonitor IPC).
 
 
+## Moved from lane B (2026-11-13T07:54:06)
+Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
 
 
 
 
 
 ## Manager 2026-11-14 17:53
-Dependency done (convolution user-IR + finish merged). Run the review now.
+R12b-input-presets is done (report Result: done). Run the review now.
