@@ -1,4 +1,5 @@
-﻿## STATE (updated 2026-11-14 by Claude, 14th session)
+﻿## STATE (updated 2026-11-14 by Claude, 16th session: Result partial/waiting on owner; Bash works again. Re-ran ffmpeg:audit and ffmpeg:release-gate: both still FAIL as expected (vendor/ffmpeg = old GPL binary; dist has no public-safe build/notices). Nothing changed. Only remaining step: owner runs `npm run build:ffmpeg -- --profile public-safe` and packages, then re-run audit, release-gate, full npm test, test:native. Do not re-run this task until then.)
+## (previous) STATE (updated 2026-11-14 by Claude, 14th session)
 Last commit: see git log (MAINT-ffmpeg-9.0.2-verify partial)
 Done: checkpoints 1, 4 (source archive regenerated after fixing tar bug, notices, manifest, docs rows), typecheck clean. Report: planning/reports/MAINT-ffmpeg-9.0.2-verify.md
 Next action: owner copies artifacts/ffmpeg/bin/* into vendor/ffmpeg, runs public-safe build, then re-run ffmpeg:audit, ffmpeg:release-gate, npm test (summary was truncated), test:native.
