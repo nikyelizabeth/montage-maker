@@ -12,13 +12,14 @@
 //   3 LowPass    same as HighPass.
 //   4 Compressor p0 threshold dB, p1 ratio, p2 attack ms, p3 release ms, p4 knee dB, p5 makeup dB. Stereo linked detector.
 //                Appended (G4 format note, defaults = the 1.6.10 sound): p6 key source 0 self / 1 external (no key connected =
-//                self), p7 key high-pass Hz (< 20 = off, 20..500, 24 dB/oct, detector only), p8 detector 0 peak / 1 RMS (10 ms).
+//                self), p7 key high-pass Hz (< 20 = off, 20..500, 24 dB/oct, detector only), p8 detector 0 peak / 1 RMS (10 ms),
+//                p9 stereo mode 0 stereo / 1 mid only / 2 side only (stereoMode).
 //   5 Limiter    p0 ceiling dBFS (dBTP in true-peak mode), p1 release ms, p2 input gain dB. Look-ahead (reports latency), the
 //                output never exceeds the ceiling. Appended: p3 mode 0 sample peak / 1 true peak (4x oversampled detector,
 //                mmloud::TruePeak; its look-ahead also covers the interpolation filter).
 //   6 Gate       p0 threshold dB, p1 ratio (1 = off, large = gate), p2 attack ms, p3 release ms, p4 hold ms, p5 range dB (<= 0).
 //                Appended: p6 key source, p7 key high-pass Hz (as the compressor), p8 look-ahead ms (0..10, reported as
-//                latency), p9 hysteresis dB (0..12; 2 = the 1.6.10 gate).
+//                latency), p9 hysteresis dB (0..12; 2 = the 1.6.10 gate), p10 stereo mode (as the compressor's p9).
 //   Key input: Chain::process takes an optional key buffer per position (KeyIn); external key source with no buffer = self.
 //   7 Delay      p0 time ms (1..1000), p1 feedback 0..0.95, p2 damping Hz, p3 ping-pong 0/1.
 //                Appended: p4 tempo sync 0/1 (no tempo map in the graph = the manual time p0), p5 note value index 0..17
@@ -40,7 +41,8 @@
 //                (0..200, mid/side, the maths of src/shared/music/stereoWidth.ts in double precision), p3 invert left 0/1,
 //                p4 invert right 0/1, p5 mono 0/1 (both = (L+R)/2), p6 swap L/R 0/1, p7 DC filter 0/1 (5 Hz, first order).
 //                Order: polarity, swap, DC filter, mono or width, balance + gain. Gain, balance and width glide over ~5 ms.
-//   9 ParametricEq 6 bands (shape, freq Hz, gain dB, Q at 4b), HP/LP slope + freq at 24..27, output dB at 28; see BuiltinEq.h.
+//   9 ParametricEq 6 bands (shape, freq Hz, gain dB, Q at 4b), HP/LP slope + freq at 24..27, output dB at 28, stereo mode
+//                at 29 (as the compressor's p9); see BuiltinEq.h.
 //                Its parameter glides run on 16-frame steps counted from its reset, so it stays block-size independent too.
 //  14 ConvReverb Convolution reverb (Convolver.h). p0 built-in IR index 0..5 (ConvIr.h BuiltinIr), p1 pre-delay ms (0..200),
 //                p2 decay trim % (10..100 of the IR kept, faded out), p3 stereo width % (0..200, mid/side on the wet), p4 low cut Hz
@@ -202,6 +204,16 @@ inline int limiterLook (double rate) { return std::clamp ((int) std::lround (0.0
 // filter is centred on its middle tap: 24 frames at 4x and 2x, none at 192 kHz and above where it does not oversample).
 inline int truePeakDelay (double rate) { return mmloud::TruePeak::groupDelay (mmloud::TruePeak::factorFor (rate)); }
 inline bool limiterTruePeak (const float* p) { return p[3] >= 0.5f; }
+// Stereo mode of the compressor (p9), gate (p10) and parametric EQ (p29): 0 stereo (L/R, linked), 1 mid only, 2 side only.
+// In a mid/side mode the processor sees mid = (L + R) / 2 in L and side = (L - R) / 2 in R, works on one of them (its own
+// detector reads that one too, unless an external key is connected), and the result is decoded back to L/R.
+inline int stereoModeIndex (FxType t) { return t == FxType::Compressor ? 9 : (t == FxType::Gate ? 10 : (t == FxType::ParametricEq ? 29 : -1)); }
+inline int stereoMode (FxType t, const float* p)
+{
+    const int i = stereoModeIndex (t);
+    if (i < 0) return 0;
+    return p[i] >= 1.5f ? 2 : (p[i] >= 0.5f ? 1 : 0);
+}
 // Gate look-ahead in frames (p8 ms, 0..10; clamped to kMaxLat above 96 kHz).
 inline int gateLook (const float* p, double rate) { return std::clamp ((int) std::lround (clampf (p[8], 0, 10) * 0.001 * rate), 0, kMaxLat); }
 // Saturation oversampling: half-band FIR orders (length 4K + 3). Stage A runs at 2x (passband 0..0.208 fs2, stopband from
@@ -407,29 +419,40 @@ public:
         // So is a change of the detector input (key source, or the key connected/disconnected), so no stale filter state leaks.
         const int lat = latencyFor (t, p, rate);
         const bool ext = (t == FxType::Compressor || t == FxType::Gate) && p[6] >= 0.5f && keyL != nullptr;
-        if (t != cur || rate != curRate || (needsHeavy (t) && heavy != curHeavy) || lat != curLat || ext != curExt)
+        // A changed stereo mode means a different signal in each channel's filter/detector state: start clean.
+        const int ms = stereoMode (t, p);
+        if (t != cur || rate != curRate || (needsHeavy (t) && heavy != curHeavy) || lat != curLat || ext != curExt || ms != curMs)
         {
             cur = t; curRate = rate; reset (t, rate, heavy);
-            curLat = lat; curExt = ext;
+            curLat = lat; curExt = ext; curMs = ms;
         }
         const float* kl = ext ? keyL : nullptr;
         const float* kr = ext ? (keyR != nullptr ? keyR : keyL) : nullptr;
+        if (ms != 0)
+        {
+            for (int i = 0; i < n; ++i) { const float a = L[i], b = R[i]; L[i] = 0.5f * (a + b); R[i] = 0.5f * (a - b); }
+            // own detector: the processed component only (on both detector inputs)
+            if (kl == nullptr) kl = kr = ms == 1 ? L : R;
+        }
+        const bool doL = ms != 2, doR = ms != 1;
         switch (t)
         {
             case FxType::Eq: eq (p, L, R, n, rate); break;
             case FxType::HighPass: case FxType::LowPass: pass (t == FxType::HighPass, p, L, R, n, rate); break;
-            case FxType::Compressor: comp (p, L, R, kl, kr, n, rate, m); break;
+            case FxType::Compressor: comp (p, L, R, kl, kr, n, rate, m, doL, doR); break;
             case FxType::Limiter: limit (p, L, R, n, rate, m); break;
-            case FxType::Gate: gate (p, L, R, kl, kr, n, rate, m); break;
+            case FxType::Gate: gate (p, L, R, kl, kr, n, rate, m, doL, doR); break;
             case FxType::Delay: delay (p, L, R, n, rate, heavy, tv); break;
             case FxType::Reverb: reverb (p, L, R, n, rate, heavy); break;
-            case FxType::ParametricEq: peq.process (p, L, R, n, rate); break;
+            case FxType::ParametricEq: peq.process (p, L, R, n, rate, doL, doR); break;
             case FxType::Chorus: case FxType::Flanger: modulation (t == FxType::Flanger, p, L, R, n, rate, heavy, tv); break;
             case FxType::Saturation: saturate (p, L, R, n, rate); break;
             case FxType::Utility: utility (p, L, R, n, rate); break;
             case FxType::ConvReverb: convReverb (p, L, R, n, rate); break;
             default: break;
         }
+        if (ms != 0)
+            for (int i = 0; i < n; ++i) { const float mid = L[i], side = R[i]; L[i] = mid + side; R[i] = mid - side; }
         float pk = 0.0f;
         for (int i = 0; i < n; ++i) pk = std::max (pk, std::max (std::fabs (L[i]), std::fabs (R[i])));
         m.peak.store (pk, std::memory_order_relaxed);
@@ -489,6 +512,7 @@ private:
     double curRate = 0;
     int curLat = 0;            // latency the state was set up for (frames)
     bool curExt = false;       // the detector reads an external key
+    int curMs = 0;             // stereo mode the state was set up for (stereoMode)
     Bq bq[4];                  // EQ / pass filters; the compressor and gate use bq[0..1] as their key high-pass
     ParametricEq peq;
 
@@ -692,7 +716,8 @@ private:
     }
 
     // ---- compressor: feed-forward, peak (or RMS) detector in dB, soft knee, attack/release on the gain reduction ----
-    void comp (const float* p, float* L, float* R, const float* kl, const float* kr, int n, double rate, Meter& m)
+    // doL / doR: channels the gain applies to (mid/side mode: one of mid in L, side in R).
+    void comp (const float* p, float* L, float* R, const float* kl, const float* kr, int n, double rate, Meter& m, bool doL, bool doR)
     {
         const double thr = clampf (p[0], -60, 0), ratio = clampf (p[1], 1, 100), knee = clampf (p[4], 0, 24), mk = clampf (p[5], -24, 24);
         const double ca = coef (clampf (p[2], 0.05f, 500), rate), cr = coef (clampf (p[3], 1, 5000), rate);
@@ -720,7 +745,8 @@ private:
             grState = c * grState + (1 - c) * target;
             worst = std::min (worst, grState);
             const float g = (float) dbToLin (grState + mk);
-            L[i] *= g; R[i] *= g;
+            if (doL) L[i] *= g;
+            if (doR) R[i] *= g;
         }
         m.grDb.store ((float) worst, std::memory_order_relaxed);
     }
@@ -728,7 +754,8 @@ private:
     // ---- gate / expander ----
     // The detector runs on the undelayed key (or input); with look-ahead the audio is delayed by gateLook frames, so the gate
     // is already open when a transient arrives. The hysteresis (p9) is how far below the threshold the level must fall to close.
-    void gate (const float* p, float* L, float* R, const float* kl, const float* kr, int n, double rate, Meter& m)
+    // doL / doR as for comp(); the look-ahead delays both channels so they stay aligned.
+    void gate (const float* p, float* L, float* R, const float* kl, const float* kr, int n, double rate, Meter& m, bool doL, bool doR)
     {
         const double thr = clampf (p[0], -90, 0), ratio = clampf (p[1], 1, 100), range = clampf (p[5], -90, 0);
         const double ca = coef (clampf (p[2], 0.05f, 200), rate), cr = coef (clampf (p[3], 1, 5000), rate), cl = coef (5.0, rate);
@@ -753,10 +780,11 @@ private:
             const double c = targetLin > gateGain ? ca : cr;
             gateGain = c * gateGain + (1 - c) * targetLin;
             worst = std::min (worst, linToDb (gateGain));
-            if (la == 0) { L[i] *= (float) gateGain; R[i] *= (float) gateGain; continue; }
+            const float gL = doL ? (float) gateGain : 1.0f, gR = doR ? (float) gateGain : 1.0f;
+            if (la == 0) { L[i] *= gL; R[i] *= gR; continue; }
             ring[0][lw] = L[i]; ring[1][lw] = R[i];
             const int rp = (lw + cap - la) % cap;
-            L[i] = ring[0][rp] * (float) gateGain; R[i] = ring[1][rp] * (float) gateGain;
+            L[i] = ring[0][rp] * gL; R[i] = ring[1][rp] * gR;
             lw = (lw + 1) % cap;
         }
         m.grDb.store ((float) worst, std::memory_order_relaxed);

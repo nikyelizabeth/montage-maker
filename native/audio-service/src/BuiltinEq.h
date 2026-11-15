@@ -8,6 +8,8 @@
 //                        gain dB -24..24 (ignored by notch), Q 0.1..18
 //   24 high-pass slope dB/oct (0 = off, 6, 12, 18, 24, 36, 48), 25 high-pass frequency Hz 10..22000,
 //   26 low-pass slope (same values), 27 low-pass frequency Hz 10..22000, 28 output gain dB -24..24.
+//   29 stereo mode (appended): 0 stereo, 1 mid only, 2 side only. Fx (Dsp.h) encodes mid/side around process() and passes
+//      the channel mask; this class only filters the channels it is told to.
 //
 // Smoothing: the work is cut into 16-frame sub-blocks counted from the last reset (not from the block start), so for constant
 // parameters the output does not depend on the host block size (offline render = real time, bit for bit). A parameter change
@@ -49,8 +51,11 @@ public:
     }
 
     // Audio thread, RT-safe (no locks, allocation or logging): processes n frames of L/R in place with parameters p[].
-    void process (const float* p, float* L, float* R, int n, double rate)
+    // doL / doR: which channels are filtered (mid/side mode passes mid in L and side in R and filters only one of them);
+    // a channel left out is not touched at all.
+    void process (const float* p, float* L, float* R, int n, double rate, bool doL = true, bool doR = true)
     {
+        useL = doL; useR = doR;
         if (rate != curRate) { curRate = rate; fresh = true; }
         rampSub = std::max (1, (int) std::lround (0.020 * rate / kPeqSub));
         fadeSub = std::max (1, (int) std::lround (0.010 * rate / kPeqSub));
@@ -120,6 +125,9 @@ private:
     double curRate = 0;
     int subPos = 0, rampSub = 60, fadeSub = 30;
     bool fresh = true;
+    bool useL = true, useR = true;   // channels this call filters
+
+    void run2 (Bq& b, float* L, float* R, int m) { if (useL) b.run (0, L, m); if (useR) b.run (1, R, m); }
 
     static Pass makePass (bool high) { Pass x; x.high = high; return x; }
 
@@ -265,8 +273,8 @@ private:
         for (int i = 0; i < m; ++i)
         {
             const float w = a.a0 + span * (float) (subPos + i + 1) / (float) kPeqSub;
-            L[i] = dl[i] + (L[i] - dl[i]) * w;
-            R[i] = dr[i] + (R[i] - dr[i]) * w;
+            if (useL) L[i] = dl[i] + (L[i] - dl[i]) * w;
+            if (useR) R[i] = dr[i] + (R[i] - dr[i]) * w;
         }
     }
 
@@ -281,10 +289,10 @@ private:
             if (stateQuiet (s.bq)) { s.bq.reset(); s.live = false; return; }
         }
         s.live = true;
-        if (full) { s.bq.run (0, L, m); s.bq.run (1, R, m); return; }
+        if (full) { run2 (s.bq, L, R, m); return; }
         float dl[kPeqSub], dr[kPeqSub];
         std::memcpy (dl, L, sizeof (float) * (size_t) m); std::memcpy (dr, R, sizeof (float) * (size_t) m);
-        s.bq.run (0, L, m); s.bq.run (1, R, m);
+        run2 (s.bq, L, R, m);
         blend (s.amt, dl, dr, L, R, m);
     }
 
@@ -294,8 +302,8 @@ private:
         const bool full = x.amt.a0 == 1.0f && x.amt.a1 == 1.0f;
         float dl[kPeqSub], dr[kPeqSub];
         if (! full) { std::memcpy (dl, L, sizeof (float) * (size_t) m); std::memcpy (dr, R, sizeof (float) * (size_t) m); }
-        if (x.odd) { x.st[0].run (0, L, m); x.st[0].run (1, R, m); }
-        for (int i = 1; i <= x.stages; ++i) { x.st[i].run (0, L, m); x.st[i].run (1, R, m); }
+        if (x.odd) run2 (x.st[0], L, R, m);
+        for (int i = 1; i <= x.stages; ++i) run2 (x.st[i], L, R, m);
         if (! full) blend (x.amt, dl, dr, L, R, m);
     }
 
@@ -306,7 +314,8 @@ private:
         for (int i = 0; i < m; ++i)
         {
             const float g = outLin0 + span * (float) (subPos + i + 1) / (float) kPeqSub;
-            L[i] *= g; R[i] *= g;
+            if (useL) L[i] *= g;
+            if (useR) R[i] *= g;
         }
     }
 };

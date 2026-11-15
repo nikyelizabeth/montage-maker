@@ -1935,8 +1935,11 @@ static void benchConvolver()
     }
 }
 
+#include "strip_fixtures.h"
+
 int main()
 {
+    testStripCore();
     testConvolver();
     testBuiltinIrs();
     benchConvolver();

@@ -47,11 +47,11 @@ test('the 1.6.10 types keep their ids and parameter tables (append-only)', () =>
 
 test('dynamics (3589d): appended params, short 1.6.10 arrays mean defaults, canonical storage', () => {
   const keys = (t: 'compressor' | 'limiter' | 'gate'): string => INSERT_PARAMS[t].map((p) => p.key).join()
-  assert.equal(keys('compressor'), 'threshold,ratio,attack,release,knee,makeup,keySource,keyHighPass,detector')
+  assert.equal(keys('compressor'), 'threshold,ratio,attack,release,knee,makeup,keySource,keyHighPass,detector,stereoMode')
   assert.equal(keys('limiter'), 'ceiling,release,input,mode')
-  assert.equal(keys('gate'), 'threshold,ratio,attack,release,hold,range,keySource,keyHighPass,lookahead,hysteresis')
+  assert.equal(keys('gate'), 'threshold,ratio,attack,release,hold,range,keySource,keyHighPass,lookahead,hysteresis,stereoMode')
   // native defaults: the gate's hysteresis 2 dB is the 1.6.10 hard-coded value
-  assert.deepEqual(fullParams('gate', [-50, 20, 1, 100, 50, -80]), [-50, 20, 1, 100, 50, -80, 0, 0, 0, 2])
+  assert.deepEqual(fullParams('gate', [-50, 20, 1, 100, 50, -80]), [-50, 20, 1, 100, 50, -80, 0, 0, 0, 2, 0])
   // latency-changing and state-resetting choices are not automatable; continuous key filter and hysteresis are
   const auto = (t: 'compressor' | 'limiter' | 'gate', k: string): boolean => INSERT_PARAMS[t].find((p) => p.key === k)?.automatable === true
   assert.equal(auto('gate', 'lookahead'), false)
@@ -84,11 +84,12 @@ test('dynamics (3589d): appended params, short 1.6.10 arrays mean defaults, cano
   assert.equal(insertRequest('t', 0, old).params.length, 6)
 })
 
-test('parametricEq: 29 automatable params, choices refused off their steps, out of range refused', () => {
+test('parametricEq: 29 automatable params (+ appended stereo mode), choices refused off their steps, out of range refused', () => {
   const spec = INSERT_PARAMS.parametricEq
-  assert.equal(spec.length, 29)
+  assert.equal(spec.length, 30)
   assert.equal(INSERT_TYPE_ID.parametricEq, 9)
-  assert.ok(spec.every((p) => p.automatable), 'every parameter is marked automatable for 3589g')
+  assert.ok(spec.slice(0, 29).every((p) => p.automatable), 'every 1.6.11 parameter is marked automatable for 3589g')
+  assert.equal(spec[29].key, 'stereoMode')
   const ins = newInsert('p1', 'parametricEq')
   assert.equal(insertProblem(ins), null)
   assert.equal(insertGrowsFormat(ins), true)

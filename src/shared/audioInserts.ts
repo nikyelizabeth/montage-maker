@@ -15,6 +15,8 @@ export type InsertType = (typeof INSERT_TYPES)[number]
 export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14 }
 /** The types a 1.6.10 build knows, with their parameter counts: a chain using anything else grows the saved format. */
 const V1_PARAM_COUNTS: Partial<Record<InsertType, number>> = { eq: 12, highpass: 2, lowpass: 2, compressor: 6, limiter: 3, gate: 6, delay: 4, reverb: 3 }
+/** Types added after 1.6.10 that later got appended parameters: their parameter count in the release that added them. */
+const FIRST_PARAM_COUNTS: Partial<Record<InsertType, number>> = { parametricEq: 29 }
 
 export interface ParamSpec {
   key: string
@@ -59,6 +61,14 @@ const keyParams = (): ParamSpec[] => [
   { key: 'keySource', label: 'Key input', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Self', 'External'] },
   { key: 'keyHighPass', label: 'Key high-pass', unit: 'Hz', min: 0, max: 500, def: 0, automatable: true }
 ]
+
+/**
+ * Stereo mode of the compressor, gate and parametric EQ (native stereoMode in Dsp.h): stereo (left/right, linked), or only the
+ * mid ((L+R)/2) or only the side ((L-R)/2) is processed and the other part passes unchanged. A mode change restarts the
+ * processor's state, so it is a choice and not automatable.
+ */
+export const STEREO_MODE_LABELS = ['Stereo', 'Mid only', 'Side only'] as const
+const stereoModeParam = (): ParamSpec => ({ key: 'stereoMode', label: 'Stereo mode', unit: '', min: 0, max: 2, def: 0, steps: [0, 1, 2], stepLabels: STEREO_MODE_LABELS })
 
 // ---- tempo sync (delay, chorus, flanger): note values, native noteBeats() in Dsp.h ----
 /** Note value choices: index / 3 = 1/1 .. 1/32, index % 3 = straight, dotted, triplet. 9 = 1/8. */
@@ -106,7 +116,8 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'knee', label: 'Knee', unit: 'dB', min: 0, max: 24, def: 6 },
     { key: 'makeup', label: 'Makeup gain', unit: 'dB', min: -24, max: 24, def: 0 },
     ...keyParams(),
-    { key: 'detector', label: 'Detector', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Peak', 'RMS'] }
+    { key: 'detector', label: 'Detector', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Peak', 'RMS'] },
+    stereoModeParam()
   ],
   limiter: [
     { key: 'ceiling', label: 'Ceiling', unit: 'dBFS', min: -24, max: 0, def: -1 },
@@ -125,7 +136,8 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     ...keyParams(),
     // look-ahead delays the audio and is reported to PDC, so it is a choice and not automatable
     { key: 'lookahead', label: 'Look-ahead', unit: 'ms', min: 0, max: 10, def: 0, steps: GATE_LOOKAHEAD_MS, stepLabels: GATE_LOOKAHEAD_MS.map((v) => (v === 0 ? 'Off' : `${v} ms`)) },
-    { key: 'hysteresis', label: 'Hysteresis', unit: 'dB', min: 0, max: 12, def: 2, automatable: true }
+    { key: 'hysteresis', label: 'Hysteresis', unit: 'dB', min: 0, max: 12, def: 2, automatable: true },
+    stereoModeParam()
   ],
   delay: [
     { key: 'time', label: 'Time', unit: 'ms', min: 1, max: 1000, def: 350 },
@@ -154,7 +166,8 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     ...peqBand(1, 2, 80, 0.7), ...peqBand(2, 1, 250, 1), ...peqBand(3, 1, 1000, 1),
     ...peqBand(4, 1, 2500, 1), ...peqBand(5, 1, 6000, 1), ...peqBand(6, 3, 12000, 0.7),
     ...peqPass('hp', 'High-pass', 30), ...peqPass('lp', 'Low-pass', 18000),
-    { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 24, def: 0, automatable: true }
+    { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
+    stereoModeParam()
   ],
   // chorus / flanger: wet only (the insert's dry/wet blends), LFO phase 0 at render start; synced = one LFO cycle per note
   chorus: [
@@ -279,7 +292,7 @@ export function defaultParams(type: InsertType): number[] {
 // are stored only when one differs from its default, so opening, editing old parameters and re-saving never grows a file.
 
 /** Fewest stored parameters a type accepts (its 1.6.10 count; the full table for types added since). */
-export const minInsertParams = (type: InsertType): number => V1_PARAM_COUNTS[type] ?? INSERT_PARAMS[type].length
+export const minInsertParams = (type: InsertType): number => V1_PARAM_COUNTS[type] ?? FIRST_PARAM_COUNTS[type] ?? INSERT_PARAMS[type].length
 
 /** The full parameter list of a known type: stored values, then the defaults of the parameters it does not store. */
 export function fullParams(type: InsertType, params: readonly number[]): number[] {

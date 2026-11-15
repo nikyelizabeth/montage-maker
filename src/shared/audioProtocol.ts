@@ -58,8 +58,14 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version28 adds the optional `ir` field on a convolution reverb position (setInsert and graph chains): the user impulse
  * response as loaded clip handles { clip, clip2?, channels }. Field-level like 23.
  * Version29 adds `measureSweep` (Acoustic Space Designer room measurement: plays an exponential sweep, records one input).
+ * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
+ * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 29
+export const PROTOCOL_VERSION = 30
+/** First protocol version with a non-stereo mode on the compressor, gate or parametric EQ. */
+export const STRIP_STEREO_MODE_PROTOCOL = 30
+/** Insert kind -> index of its stereo mode parameter (native stereoModeIndex). */
+const STEREO_MODE_PARAM: Readonly<Record<number, number>> = { 4: 9, 6: 10, 9: 29 }
 /** First protocol version with `measureSweep`. */
 export const MEASURE_SWEEP_PROTOCOL = 29
 /** Longest sweep and tail `measureSweep` accepts, seconds (native mmdev::kSweepMaxSeconds / kSweepMaxTailSeconds). */
@@ -483,6 +489,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && anyInsert(type, msg, usesStereoMode)) return STRIP_STEREO_MODE_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['ir'] !== undefined)) return CONV_USER_IR_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['kind'] === CONV_REVERB_KIND)) return CONV_REVERB_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => SAT_UTILITY_KINDS.includes(x['kind'] as number))) return SAT_UTILITY_PROTOCOL // field-level
@@ -501,6 +508,12 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (type === 'pluginSlotAdd' && msg && msg['hostGroup'] !== undefined) return HOST_GROUP_PROTOCOL // DAW-E6b: field-level
   if (msg && usesInstrumentPlugin(type, msg)) return INSTRUMENT_SLOT_PROTOCOL // DAW-E3b: field-level, same as the native gate
   return Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type) ? 13 : type === 'setEngineWorkers' ? 12 : V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
+}
+/** An insert entry (setInsert or graph chain) whose stereo mode parameter is set to mid only / side only. */
+function usesStereoMode(x: Record<string, unknown>): boolean {
+  const at = typeof x['kind'] === 'number' ? STEREO_MODE_PARAM[x['kind']] : undefined
+  const p = x['params']
+  return at !== undefined && Array.isArray(p) && p.length > at && p[at] !== 0
 }
 /** True when a `setInsert`, or a chain of a `setGraph`, has an entry matching `test`. */
 function anyInsert(type: string, msg: Record<string, unknown>, test: (x: Record<string, unknown>) => boolean): boolean {
