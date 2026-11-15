@@ -7,7 +7,8 @@ import path from 'node:path'
 import { decryptChunked, fileKey, makeHeader } from './chunked'
 import { readFile } from 'node:fs/promises'
 import { FFMPEG } from './ffmpeg'
-import { issueMmenc, type MmencInput } from './mmencInput'
+import { deliverKeys, issueMmenc, keyStdio, mmencUsable, type MmencInput } from './mmencInput'
+import { localArgs } from './protectedPaths'
 
 /**
  * Sealed FFmpeg OUTPUT through the self-built `mmenc:` protocol (scripts/ffmpeg/patches/mmencproto.c, write side).
@@ -94,18 +95,23 @@ export async function runFfmpegSealedSeekable(run: SealedSeekableRun): Promise<v
   const bin = run.bin ?? FFMPEG
   const header = makeHeader(run.domain, run.chunkLog2)
   const part = `${run.dst}.part`
+  // Protected inputs (Library items) are resolved as `runFfmpeg` does: key pipes are fd 3.. for the inputs, the output key follows.
+  const local = await localArgs(run.args, run.signal, { mmenc: await mmencUsable(bin) })
+  const outFd = 3 + local.mmenc.length
   const lease = issueMmenc({ file: part, domain: run.domain.toString('hex'), key: () => run.key(header.fileId) } as MmencInput)
   try {
     await new Promise<void>((resolve, reject) => {
       const args = [
         '-hide_banner', '-y', '-nostdin', '-progress', 'pipe:1', '-nostats',
-        '-protocol_whitelist', 'mmenc,file',
-        ...run.args, '-f', c.fmt, ...c.args,
-        '-mmenc_keyfd', '3', '-mmenc_header', header.raw.toString('hex'), `mmenc:${part}`
+        // A protected input that could not use `mmenc:` is served over loopback HTTP.
+        '-protocol_whitelist', local.args.some((a) => a.startsWith('http://127.0.0.1')) ? 'mmenc,file,http,tcp' : 'mmenc,file',
+        ...local.args, '-f', c.fmt, ...c.args,
+        '-mmenc_keyfd', String(outFd), '-mmenc_header', header.raw.toString('hex'), `mmenc:${part}`
       ]
-      const proc = spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
+      const proc = spawn(bin, args, { windowsHide: true, stdio: [...keyStdio(['ignore', 'pipe', 'pipe'], local.mmenc), 'pipe'] })
+      deliverKeys(proc, local.mmenc)
       let failed: Error | null = null
-      const k = proc.stdio[3] as NodeJS.WritableStream
+      const k = proc.stdio[outFd] as NodeJS.WritableStream
       k.on('error', () => undefined)
       let key: Buffer | null = null
       try {
@@ -143,7 +149,7 @@ export async function runFfmpegSealedSeekable(run: SealedSeekableRun): Promise<v
         resolve()
       })
     })
-    if (lease.revoked() || run.locked?.()) throw new Error(LOCKED)
+    if (lease.revoked() || run.locked?.() || local.revoked()) throw new Error(LOCKED)
     await rename(part, run.dst)
   } catch (err) {
     await rm(part, { force: true }).catch(() => {})
@@ -151,6 +157,7 @@ export async function runFfmpegSealedSeekable(run: SealedSeekableRun): Promise<v
     throw err
   } finally {
     lease.release()
+    local.release()
   }
 }
 
