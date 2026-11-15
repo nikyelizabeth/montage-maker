@@ -9,6 +9,7 @@ import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
 import { colorOf, type ColorInfo, type ProbeFrame, type ProbeStream } from './hdr'
 import { localArgs, localFile } from './protectedPaths'
+import { isProtectedPath } from '../shared/library'
 import { deliverKeys, keyStdio, mmencUsable, type MmencLease } from './mmencInput'
 import { getRole, workFolderName } from './profileContext'
 import { gifDuration } from '../shared/stillGif'
@@ -188,9 +189,12 @@ function spawnFfmpeg(args: string[], opts: RunOptions, keys: MmencLease[] = []):
 }
 
 export async function runCapture(bin: string, args: string[], signal?: AbortSignal): Promise<string> {
-  const local = await localArgs(args, signal)
+  // ffprobe takes its file positionally; localArgs only treats `-i` inputs as stream/mmenc inputs.
+  const last = args.length - 1
+  const named = last > 0 && /^ffprobe(\.exe)?$/i.test(path.basename(bin)) && isProtectedPath(args[last]) && args[last - 1] !== '-i' ? [...args.slice(0, last), '-i', args[last]] : args
+  const local = await localArgs(named, signal, { mmenc: await mmencUsable(bin) })
   try {
-    const out = await capture(bin, local.args, signal)
+    const out = await capture(bin, local.args, signal, local.mmenc)
     if (local.revoked()) throw new Error(LOCKED_MID_JOB)
     return out
   } finally {
@@ -198,16 +202,17 @@ export async function runCapture(bin: string, args: string[], signal?: AbortSign
   }
 }
 
-function capture(bin: string, args: string[], signal?: AbortSignal): Promise<string> {
+function capture(bin: string, args: string[], signal?: AbortSignal, keys: MmencLease[] = []): Promise<string> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('cancelled'))
-    const proc = spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+    const proc = spawn(bin, args, { windowsHide: true, stdio: keyStdio(['ignore', 'pipe', 'ignore'], keys) })
+    deliverKeys(proc, keys)
     let out = ''
     const onAbort = (): void => {
       proc.kill('SIGKILL')
     }
     signal?.addEventListener('abort', onAbort, { once: true })
-    proc.stdout.on('data', (c: Buffer) => (out += c.toString()))
+    proc.stdout!.on('data', (c: Buffer) => (out += c.toString()))
     proc.on('error', reject)
     proc.on('close', (code) => {
       signal?.removeEventListener('abort', onAbort)

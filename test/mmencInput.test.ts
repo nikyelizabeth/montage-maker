@@ -131,6 +131,38 @@ test('locking the area kills the reading FFmpeg and revoked() is already true wh
   }
 })
 
+test('ffprobe probes a protected item through mmenc: with no HTTP stream, file given positionally', { skip }, async () => {
+  const probeBin = path.join(path.dirname(BIN!), 'ffprobe.exe')
+  assert.equal(await mmencUsable(probeBin), true, 'the ffprobe functional probe passes')
+  const dir = mkdtempSync(path.join(tmpdir(), 'mmenc-in-'))
+  try {
+    const a = fixture(dir, 'a', 2)
+    let streamAsked = 0
+    let mmencAsked = 0
+    registerProtectedAccess({
+      local: async (_p, _s, o) => {
+        if (o?.stream && !o.mmenc) streamAsked++
+        if (o?.mmenc) mmencAsked++
+        assert.ok(o?.mmenc, 'ffprobe opted in to mmenc')
+        const l = lease(a)
+        return { file: 'unused', release: l.release, revoked: l.revoked, mmenc: l }
+      },
+      buffer: async () => Buffer.alloc(0),
+      stat: async () => null
+    })
+    const { runCapture } = await import('../src/main/ffmpeg')
+    const out = await runCapture(probeBin, ['-v', 'error', '-show_entries', 'format=format_name:stream=codec_name,duration', '-of', 'json', 'mmlib:11111111-1111-1111-1111-111111111111.wav'])
+    const json = JSON.parse(out) as { format: { format_name: string }; streams: { codec_name: string }[] }
+    assert.equal(json.format.format_name, 'wav')
+    assert.equal(json.streams[0].codec_name, 'pcm_s16le')
+    assert.equal(streamAsked, 0, 'no loopback stream was requested')
+    assert.equal(mmencAsked, 1)
+    assert.equal(mmencLiveCount(), 0)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
 test('localArgs puts the key in neither argv nor the lease object, one fd per input, HTTP/plain inputs untouched', async () => {
   const key = randomBytes(32)
   const made: MmencLease[] = []

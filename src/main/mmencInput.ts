@@ -134,21 +134,39 @@ export function mmencUsable(bin: string): Promise<boolean> {
   return p
 }
 
+function wavSilence(dataBytes: number): Buffer {
+  const h = Buffer.alloc(44 + dataBytes)
+  h.write('RIFF', 0)
+  h.writeUInt32LE(36 + dataBytes, 4)
+  h.write('WAVEfmt ', 8)
+  h.writeUInt32LE(16, 16)
+  h.writeUInt16LE(1, 20)
+  h.writeUInt16LE(1, 22)
+  h.writeUInt32LE(8000, 24)
+  h.writeUInt32LE(16000, 28)
+  h.writeUInt16LE(2, 32)
+  h.writeUInt16LE(16, 34)
+  h.write('data', 36)
+  h.writeUInt32LE(dataBytes, 40)
+  return h
+}
+
 async function probe(bin: string): Promise<boolean> {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-probe-'))
   try {
     const domainKey = randomBytes(32)
-    const plain = randomBytes(4096)
+    const isProbe = /^ffprobe(\.exe)?$/i.test(path.basename(bin))
+    // ffprobe has no raw-audio input options, so it reads a tiny real WAV (44-byte header + 4096 silent bytes).
+    const plain = isProbe ? wavSilence(4096) : randomBytes(4096)
     const enc = encryptChunked(domainKey, randomBytes(16), plain, 12)
     const file = path.join(dir, 'p.mmenc')
     await writeFile(file, enc)
     const key = fileKey(domainKey, enc.subarray(24, 40))
     return await new Promise<boolean>((resolve) => {
-      const p = spawn(
-        bin,
-        ['-hide_banner', '-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'mmenc,file', '-mmenc_keyfd', '3', '-f', 'u8', '-ar', '8000', '-ac', '1', '-i', `mmenc:${file}`, '-f', 'null', '-'],
-        { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] }
-      )
+      const args = isProbe
+        ? ['-v', 'error', '-protocol_whitelist', 'mmenc,file', '-mmenc_keyfd', '3', '-show_entries', 'format=format_name', '-of', 'csv=p=0', `mmenc:${file}`]
+        : ['-hide_banner', '-nostdin', '-loglevel', 'error', '-protocol_whitelist', 'mmenc,file', '-mmenc_keyfd', '3', '-f', 'u8', '-ar', '8000', '-ac', '1', '-i', `mmenc:${file}`, '-f', 'null', '-']
+      const p = spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] })
       const t = setTimeout(() => p.kill('SIGKILL'), 15_000)
       const k = p.stdio[3] as NodeJS.WritableStream
       k.on('error', () => undefined)
