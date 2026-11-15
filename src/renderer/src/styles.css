@@ -8484,6 +8484,10 @@ html:has(.onb-screen) body {
 .render-mix-form { display: flex; flex-direction: column; gap: var(--space-4); }
 .render-mix-row { display: flex; align-items: flex-end; gap: var(--space-4); }
 .render-mix-row > .ui-textfield { flex: 1; }
+/* Tag rows: labels stay level when one field shows its inline error below. Year/Track hold 4 and 3 digits; ISRC takes the rest. */
+.render-mix-row.render-mix-tags { align-items: flex-start; }
+.render-mix-row > .ui-textfield.render-mix-short { flex: 0 1 9rem; min-width: 0; }
+.render-mix-error { font-weight: 600; }
 .render-mix-count { padding-bottom: var(--space-3); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .render-mix-section-head { display: flex; align-items: center; gap: var(--space-2); }
 .render-mix-section-head h3 { margin: 0; }

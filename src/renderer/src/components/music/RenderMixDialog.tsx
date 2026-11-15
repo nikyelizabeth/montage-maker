@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { sectionRefs } from '../../../../shared/audioPlayback'
-import { EXPORT_SAMPLE_RATES, MAX_RENDER_COMMENT, MAX_RENDER_TITLE, MAX_TAIL_SECONDS, type RenderTagKey, MP3_KBPS, MP3_MAX_RATE, planStems, type ExportSampleRate, validateRenderRequest, type RenderBitDepth, type RenderContainer } from '../../../../shared/audioRender'
+import { EXPORT_SAMPLE_RATES, MAX_RENDER_COMMENT, MAX_RENDER_TITLE, MAX_TAIL_SECONDS, type RenderTagKey, MP3_KBPS, MP3_MAX_RATE, normalizeRenderTags, planStems, renderTagProblem, type ExportSampleRate, validateRenderRequest, type RenderBitDepth, type RenderContainer } from '../../../../shared/audioRender'
 import { readMusic } from '../../../../shared/music/model'
 import { musicRenderRefusal } from '../../../../shared/music/availability'
 import { audioOnlySection } from '../../../../shared/music/instrumentScore'
@@ -36,16 +36,28 @@ const MUSIC_SECTIONS: { id: 'audio' | 'range' | 'meta'; label: string }[] = [
   { id: 'meta', label: 'Metadata' }
 ]
 
-/** Tag fields after the title, in the order players usually show them. */
-const TAG_FIELDS: { key: RenderTagKey; label: string; max: number }[] = [
-  { key: 'artist', label: 'Artist', max: MAX_RENDER_TITLE },
-  { key: 'album', label: 'Album', max: MAX_RENDER_TITLE },
-  { key: 'year', label: 'Year', max: 4 },
-  { key: 'track', label: 'Track number', max: 3 },
-  { key: 'genre', label: 'Genre', max: MAX_RENDER_TITLE },
-  { key: 'isrc', label: 'ISRC', max: 15 },
-  { key: 'comment', label: 'Comment', max: MAX_RENDER_COMMENT }
+type TagField = { key: RenderTagKey; label: string; max: number; numeric?: boolean; short?: boolean }
+/** Tag fields after the title, laid out in reading order (rows left to right, top to bottom): short fields share a row. */
+const TAG_ROWS: TagField[][] = [
+  [
+    { key: 'artist', label: 'Artist', max: MAX_RENDER_TITLE },
+    { key: 'album', label: 'Album', max: MAX_RENDER_TITLE }
+  ],
+  [
+    { key: 'year', label: 'Year', max: 4, numeric: true, short: true },
+    { key: 'track', label: 'Track number', max: 3, numeric: true, short: true },
+    { key: 'isrc', label: 'ISRC', max: 15 }
+  ],
+  [{ key: 'genre', label: 'Genre', max: MAX_RENDER_TITLE }],
+  [{ key: 'comment', label: 'Comment', max: MAX_RENDER_COMMENT }]
 ]
+const TAG_ORDER: RenderTagKey[] = TAG_ROWS.flat().map((f) => f.key)
+
+/** The shared contract's message for one typed tag (normalized the same way as the request), or null when it is empty or fine. */
+function tagError(k: RenderTagKey, raw: string | undefined): string | null {
+  const v = normalizeRenderTags({ [k]: raw ?? '' })[k]
+  return v ? renderTagProblem(k, v) : null
+}
 
 export function RenderMixDialog({
   onClose,
@@ -78,7 +90,16 @@ export function RenderMixDialog({
   }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const read = readMusic(store.getState().project.music)
+  // Tag errors show once a field was left (blur) or Render was pressed, then follow the typing until fixed.
+  const [shownTags, setShownTags] = useState<ReadonlySet<RenderTagKey>>(new Set())
+  const showTag = (k: RenderTagKey): void => setShownTags((s) => (s.has(k) ? s : new Set(s).add(k)))
+  const formRef = useRef<HTMLDivElement>(null)
+  const errorRef = useRef<HTMLDivElement>(null)
+  // The form scrolls inside the dialog; a new engine/limitation error would otherwise land below the visible area.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [error])
+  const read =readMusic(store.getState().project.music)
   const music = read.status === 'ok' ? read.section : null
   // MIDI/instrument tracks are made by the instrument path (Main rebuilds the same audio-only view); only what is still unsupported is refused.
   const limitation = music ? musicRenderRefusal(audioOnlySection(music)) : null
@@ -91,6 +112,20 @@ export function RenderMixDialog({
   const start = async (): Promise<void> => {
     if (!music) return setError('This project has no music to render.')
     if (limitation) return setError(limitation)
+    const badTag = TAG_ORDER.find((k) => tagError(k, tags[k]))
+    if (badTag) {
+      // Inline error on the field itself (Advanced view, where the fields live); no job starts.
+      setError('')
+      setShownTags(new Set(TAG_ORDER.filter((k) => tagError(k, tags[k]))))
+      // Tags are only edited in Advanced; show it for this dialog without changing the saved view preference.
+      if (view !== 'advanced') setViewState('advanced')
+      requestAnimationFrame(() => {
+        const input = formRef.current?.querySelector<HTMLInputElement>(`[data-testid="render-tag-${badTag}"]`)
+        input?.focus()
+        input?.scrollIntoView({ block: 'center' })
+      })
+      return
+    }
     const request = mixRenderRequest(c)
     const v = validateRenderRequest(request)
     if (!v.ok) return setError(v.error === 'bad tail length' ? `The tail must be between 0 and ${MAX_TAIL_SECONDS} seconds.` : v.error)
@@ -144,7 +179,7 @@ export function RenderMixDialog({
         </>
       }
     >
-      <div data-testid="render-mix-dialog" className="render-mix-form export-dialog">
+      <div ref={formRef} data-testid="render-mix-dialog" className="render-mix-form export-dialog">
         {limitation && view === 'advanced' && <p className="warn" role="alert" data-testid="render-feature-notice">{limitation}</p>}
         {view === 'normal' && <MusicNormal choices={c} onChoices={setC} caps={caps} refusal={refusal} hasLoop={hasLoop} />}
         {view === 'advanced' && (
@@ -254,17 +289,30 @@ export function RenderMixDialog({
                   onChange={(v) => set({ title: v })}
                   data-testid="render-title"
                 />
-                {TAG_FIELDS.map((f) => (
-                  <TextField
-                    key={f.key}
-                    label={f.label}
-                    type="text"
-                    maxLength={f.max}
-                    value={tags[f.key] ?? ''}
-                    onChange={(v) => set({ tags: { ...tags, [f.key]: v } })}
-                    data-testid={`render-tag-${f.key}`}
-                  />
-                ))}
+                {TAG_ROWS.map((row) => {
+                  const fields = row.map((f) => (
+                    <TextField
+                      key={f.key}
+                      label={f.label}
+                      type="text"
+                      className={f.short ? 'render-mix-short' : undefined}
+                      inputMode={f.numeric ? 'numeric' : undefined}
+                      maxLength={f.max}
+                      value={tags[f.key] ?? ''}
+                      onChange={(v) => set({ tags: { ...tags, [f.key]: v } })}
+                      onBlur={() => showTag(f.key)}
+                      error={shownTags.has(f.key) ? (tagError(f.key, tags[f.key]) ?? undefined) : undefined}
+                      data-testid={`render-tag-${f.key}`}
+                    />
+                  ))
+                  return row.length > 1 ? (
+                    <div key={row[0].key} className="render-mix-row render-mix-tags">
+                      {fields}
+                    </div>
+                  ) : (
+                    fields
+                  )
+                })}
             </section>
           </div>
         )}
@@ -272,7 +320,7 @@ export function RenderMixDialog({
           {stems === 'mix' ? 'Render button: Choose file and render' : 'Render button: Choose folder and render'}
         </span>
         {error && (
-          <div className="transport-error" role="alert" data-testid="render-error">
+          <div ref={errorRef} className="render-mix-error ui-tone-error" role="alert" data-testid="render-error">
             {error}
           </div>
         )}
