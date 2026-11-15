@@ -106,6 +106,26 @@ test('real public-safe segment chain: FFV1 .mov segments, concat copy and overla
       const got = md5s(['-i', lane, '-filter_complex', `color=c=black:s=320x240:r=${fps},format=yuv420p[b];[0:v]${restamp}[a];[b][a]overlay[v]`, '-map', '[v]', '-frames:v', String(want.length), '-pix_fmt', 'yuv420p'])
       assert.deepEqual(got, want, `overlay keeps every frame once (${fps})`)
     }
+    // Sequential-writable container measurement (SEC-scratch-intermediates-sequential-design cp1): fragmented MOV
+    // (`frag_keyframe+empty_moov`, needs no seek back so it can be sealed as it is written) gives the same frames
+    // through concat copy and overlay as the classic .mov above.
+    {
+      const fps = '30000/1001'
+      const counts = [37, 41, 29]
+      const segs = counts.map((n, i) => {
+        const f = join(dir, `frag${i}${ext}`)
+        execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=320x240:rate=${fps}`, '-an', '-frames:v', String(n), ...e.codec, '-r', fps, '-video_track_timescale', '90000', '-movflags', 'frag_keyframe+empty_moov', f], { windowsHide: true })
+        return f
+      })
+      const list = join(dir, 'frag.txt')
+      writeFileSync(list, segs.map((s) => `file '${s.replace(/\\/g, '/')}'`).join('\n'))
+      const lane = join(dir, `fraglane${ext}`)
+      execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', '-movflags', 'frag_keyframe+empty_moov', lane], { windowsHide: true })
+      const want = counts.flatMap((n) => md5s(['-f', 'lavfi', '-i', `testsrc2=size=320x240:rate=${fps}`, '-frames:v', String(n), '-pix_fmt', 'yuv420p']))
+      assert.deepEqual(md5s(['-i', lane]), want, 'fragmented lane decodes lossless')
+      const got = md5s(['-i', lane, '-filter_complex', `color=c=black:s=320x240:r=${fps},format=yuv420p[b];[0:v]settb=1001/30000,setpts=N[a];[b][a]overlay[v]`, '-map', '[v]', '-frames:v', String(want.length), '-pix_fmt', 'yuv420p'])
+      assert.deepEqual(got, want, 'fragmented lane overlay keeps every frame once')
+    }
     // HDR segments (10-bit FFV1 with colour tags) mux into .mov too, and the tags survive.
     const h = join(dir, `hdr${ext}`)
     execFileSync(ff, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30', '-an', '-frames:v', '5', ...segmentEncodeArgs(CPU_ENCODER, 2, hdr, 'public-safe').codec, '-r', '30', '-video_track_timescale', '90000', h], { windowsHide: true })
