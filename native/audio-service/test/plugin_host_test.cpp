@@ -319,6 +319,22 @@ static void testEditor (const std::wstring& stub)
     // show again, then close
     n = slot.editorPublish (desired (kEdShow, kModeShown, 160, 160, 0, 0, L"Mirage Stub Gain"));
     CHECK (waitAck (slot, n, r) && r.state == kEdStateShown, "shown again");
+    {
+        HWND h2 = editorWindowOf (slot.pid());
+        CHECK (h2 != nullptr && GetForegroundWindow() != h2, "re-shown (no activate) without taking the focus");
+        // An explicit user Show (activate = 1) asks for the foreground. Let the host take it if this process may give it;
+        // the OS foreground lock can still refuse it (test run from a background console): reported, not failed.
+        AllowSetForegroundWindow (slot.pid());
+        EditorDesired a = desired (kEdShow, kModeShown, 160, 160, 0, 0, L"Mirage Stub Gain");
+        a.activate = 1;
+        n = slot.editorPublish (a);
+        CHECK (waitAck (slot, n, r) && r.ackStatus == kAckApplied && r.state == kEdStateShown, "activating show acknowledged");
+        bool front = false;
+        for (int i = 0; i < 50 && ! front; ++i) { front = h2 && GetForegroundWindow() == h2; if (! front) Sleep (10); }
+        if (front) std::printf ("  activate: editor took the foreground\n");
+        else std::printf ("  activate: foreground refused by the OS foreground lock (foreground is not this test's window) - reported, not failed\n");
+        CHECK (h2 && IsWindowVisible (h2), "activating show keeps the editor visible");
+    }
     n = slot.editorPublish (desired (kEdClose, kModeClosed, 0, 0, 0, 0));
     CHECK (waitAck (slot, n, r) && r.state == kEdStateClosed && r.reason == kEdReasonCommand, "closed by command");
     Sleep (100);

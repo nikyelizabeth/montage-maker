@@ -1,35 +1,51 @@
-﻿## STATE (updated 2026-11-15 by Claude)
-Last commit: see CODEX-LOG line for FIX-R12b-input-presets-review
-Done: cp1-cp7 (M1-M5, L1, shots)
-Next action: none, task done
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-15 by claude-opus)
+Last commit: (this commit) R12a-editor-focus-vst3-and-clap-tests cp1-cp3
+Done: cp1 (EditorWindow skips auto-activation for every editor, activate check added), cp2 (CLAP files in test:native), cp3 (combined test:native finishes in ~51 s, per-file times in the report)
+Next action: write report + log, set Status done
+Failing: none (docs:map:check says docs/MAP.md stale - not in Owns, left to the runner)
+Files in progress (uncommitted): none of this task's
 
 # Task
-
-Status: done
-Model: sonnet
-Id: FIX-R12b-input-presets-review
+Status: ready
+Model: opus
+Agents: claude-opus
+Id: R12a-editor-focus-vst3-and-clap-tests
 Release: 1.6.12
 Lane: A
 Size: small
-Depends: UIREVIEW-R12b-input-presets
-Owns: src/renderer/src/components/music/MultiInputSetup.tsx, src/renderer/src/components/music/RecordInputs.tsx, src/renderer/src/store/inputPresets.ts, src/shared/music/inputPresets.ts, src/shared/commands.ts (one command entry only), src/renderer/src/styles.css (the `.multi-input-*` block only), docs/help/music/input-presets.md, test/inputPresets.test.ts, planning/reports/FIX-R12b-input-presets-review.md
-Must-not-touch: native/, scripts/, any baseline, planning/reports/fidelity/SIGNOFF.md
+Depends: R12a-G3-CLAP-native-modes-gui (commits dcfefb27d, efb798157)
+Owns: native/audio-service/src/PluginHost.cpp (EditorWindow class only), native/audio-service/test/plugin_host_test.cpp (testEditor only), package.json ("test:native" script line only), planning/reports/R12a-editor-focus-vst3-and-clap-tests.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c; planning/queue-hold; src/shared/plugins/pluginState.ts (G4 CLAP not approved); the editor protocol (PluginHandoff.h); ClapInstance.h
+Patent: none known
+Tests: npm run typecheck; test/native/pluginHostNative.test.ts + test/native/pluginSlotService.test.ts + test/native/clapHostNative.test.ts; npm run test:native; full npm test + npm run build before the last commit
 
-# Goal
-Fix the medium findings of `planning/reports/UIREVIEW-R12b-input-presets.md` (Labs `labs.inputPresets` stays default off). Evidence shots: `planning/app/shots/uireview-r12b-*.png`; check: `planning/app/checks/uireview-r12b-input-presets.mjs` (run with `planning/hw.ps1 check`; one size per run, edit `R12B_SIZE` default).
+## Goal
+Make "an editor shown by the service never takes the focus" hold for VST3 editors by design, not by luck, and run the CLAP native tests with the native suite.
+
+## Background (found in R12a-G3-CLAP-native-modes-gui)
+JUCE's `TopLevelWindow::visibilityChanged()` calls `toFront (true)` on every show of a non-temporary window, i.e.
+`SetForegroundWindow`. The host's `EditorWindow` (PluginHost.cpp) shows with SW_SHOWNA, so the documented contract ("shown
+without taking the focus; only an explicit user Show activates") only holds while the Windows foreground lock refuses the
+request. In mm-clap-host-test the CLAP editor took the foreground 4/4 runs; with the override below it did not (proof in
+planning/reports/R12a-G3-CLAP-native-modes-gui.md). The CLAP task applied the override to CLAP editors only (`quiet`
+flag), because the VST3 path was out of its bounds. VST3 editors still call toFront(true) on show.
 
 ## Checkpoints
-1. M1 Colour column: the Select shows raw hex (`#e5484c`) and clips at 7rem. Show a colour swatch plus a short name (Red, Orange, Yellow, Green, ...) from `INPUT_ROW_COLORS`, no clipping at 100/150%. Done when: the check's `clipped` list stays empty and the shot shows swatch + name; `inputPresets.test.ts` covers the colour-name mapping.
-2. M2 Monitor column: "Monitor off" is cut off in the Select ("Monitor of|"). Widen the column (or shorten labels to Off / Software) so full text shows at 1366x768. Done when: no `scrollWidth > clientWidth` on `[data-testid="multi-input-monitor"]` selects in the check.
-3. M3 Pairing button shows the action ("Stereo" on a mono row) so the row state is unclear, and the last row has a disabled "Stereo" with no reason. Show state ("Mono" / "Stereo 1+2") plus a clear action (a toggle with pressed state, or label "Pair with next" / "Split"), and give the disabled last row a tooltip reason. Done when: test asserts state and action labels; shot shows both.
-4. M4 Not in the command registry: register "Band setup..." in `src/shared/commands.ts` (Music studio scope, enabled only when Labs on and a device is open) so it appears in Ctrl K; Mixer button stays as the second access point. Done when: a registry test (existing commands test pattern) lists it and the Labs-off case hides it.
-5. M5 Interface label reads `unknown` (raw id) in "Map up to 4 inputs on unknown". Use a friendly fallback ("this audio input") when the device name is unavailable. Also replace the long intro paragraph by a short one-line heading and move the rest behind the `?` popover/help link (CURRENT-RULES "Help text stays out of the way"). Done when: shot shows no long paragraph and no "unknown".
-6. L1 (do if cheap): note says "Created 3 tracks" although existing tracks were renamed; say "Set up 3 tracks (renamed or created)". Help page: say Band setup is inside the mixer **Tools: recorder, ...** section and update the Pairing wording from checkpoint 3.
-7. Re-shoot mirage/light/hc at 1440x900 and 1366x768, Read both images and write a short difference table in the report. Per the review-loop cap (CURRENT-RULES 2026-11-10 04:20), no further UIREVIEW task: leftover polish goes to queue-hold.
+1. EditorWindow: drop the `quiet` flag and skip the automatic activation for every editor (`visibilityChanged()` does not
+   call TopLevelWindow's toFront); keep `d.activate -> toFront (true)` for an explicit user Show. Done when: the
+   plugin_host_test testEditor check "shown without taking the focus" passes AND a new check proves a `kEdShow` with
+   `activate = 1` does bring the window to the foreground (or is refused only by the OS foreground lock, reported, not
+   failed); pluginHostNative + pluginSlotService (editor relay) + clapHostNative green.
+2. package.json "test:native": add test/native/clapScanNative.test.ts, test/native/clapHostNative.test.ts,
+   test/native/clapSlotService.test.ts (they skip themselves without the CLAP SDK). Done when: `npm run test:native` runs
+   them (pass or skip with the reason) and is green.
 
-## Manager decisions (from the reviewer)
-- Feature stays dark behind Labs; no concept board exists, so review used help page + owner UX philosophy.
-- Pre-existing, NOT fixed here (separate task if wanted): the recorder strip reads `deviceInputs` only at mount, so opening a device after the mixer mounted leaves "No audio input is open" until the strip remounts (push events only arrive while recording).
-- Band setup stays inside the collapsed mixer Tools section (tier Secondary); only the command registry entry is added for discoverability.
+3. Find which test:native file stalled the combined run in R12a-G3-CLAP-native-modes-gui (it was stopped after 20 min,
+   102 ok / 0 not ok; every file passed when run alone). Done when: `npm run test:native` finishes, with the run time
+   of each file recorded in the report.
+
+## Manager decisions (already made)
+- The focus fix is a bug fix toward the documented editor contract (design section 15), not a behaviour change request.
+- ResizableWindow::visibilityChanged's other step (updateLastPosIfShowing) is not used by the editor host (bounds are
+  reported from GetWindowRect every pump); skipping it is accepted.
+- No change to the editor protocol or the service relay.

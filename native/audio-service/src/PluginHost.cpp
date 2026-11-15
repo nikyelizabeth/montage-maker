@@ -58,17 +58,17 @@ namespace {
 class EditorWindow final : public juce::DocumentWindow
 {
 public:
-    EditorWindow (std::function<void()> onClose, bool noAutoActivate)
-        : juce::DocumentWindow ("Plugin editor", juce::Colours::black, juce::DocumentWindow::closeButton, false), closed (std::move (onClose)),
-          quiet (noAutoActivate)
+    explicit EditorWindow (std::function<void()> onClose)
+        : juce::DocumentWindow ("Plugin editor", juce::Colours::black, juce::DocumentWindow::closeButton, false), closed (std::move (onClose))
     {
         setUsingNativeTitleBar (true);
     }
     void closeButtonPressed() override { if (closed) closed(); }
-    // JUCE's TopLevelWindow::visibilityChanged calls toFront (true) on every show, so SW_SHOWNA alone does not keep the focus
-    // where it was (it only holds when the Windows foreground lock refuses the request). `quiet` windows (CLAP editors for
-    // now) skip it; an explicit user "Show" still activates through toFront in apply().
-    void visibilityChanged() override { if (! quiet) juce::DocumentWindow::visibilityChanged(); }
+    // JUCE's TopLevelWindow::visibilityChanged calls toFront (true) (SetForegroundWindow) on every show, so SW_SHOWNA alone
+    // would keep the focus only while the Windows foreground lock refuses that request. Skipped for every editor (VST3 and
+    // CLAP): an explicit user "Show" activates through toFront in EditorHost::apply. ResizableWindow's other step here
+    // (remembering the last position) is not needed: bounds are read from GetWindowRect every pump.
+    void visibilityChanged() override {}
     // TopLevelWindow adds windowAppearsOnTaskbar by default (also when JUCE recreates the peer): never for an editor.
     int getDesktopWindowStyleFlags() const override
     {
@@ -77,7 +77,6 @@ public:
 
 private:
     std::function<void()> closed;
-    bool quiet = false;
 };
 
 class EditorHost
@@ -139,11 +138,7 @@ private:
         if (! plugin.hasEditor()) { state = mmph::kEdStateUnavailable; reason = mmph::kEdReasonNoEditor; return false; }
         editor = plugin.createEditorIfNeeded();
         if (! editor) { state = mmph::kEdStateUnavailable; reason = mmph::kEdReasonCreateFailed; return false; }
-        bool quiet = false;
-#if MM_CLAP
-        quiet = dynamic_cast<mmclap::ClapInstance*> (&plugin) != nullptr; // CLAP editors never take the focus on show
-#endif
-        window = std::make_unique<EditorWindow> ([this] { userClosed = true; }, quiet);
+        window = std::make_unique<EditorWindow> ([this] { userClosed = true; });
         const bool resizable = editor->isResizable();
         window->setContentNonOwned (editor, true); // the window's size follows the editor's (and the editor's limits)
         window->setResizable (resizable, false);
