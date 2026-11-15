@@ -86,7 +86,7 @@ test('dialog choices: "Also save as" becomes variants (dither and MP3 quality sh
   const r = mixRenderRequest(c)
   assert.deepEqual(r.variants, [{ container: 'flac', bitDepth: 16, dither: 'tpdf' }, { container: 'mp3', bitDepth: 24, kbps: 320 }])
   assert.ok(validateRenderRequest(r).ok)
-  assert.equal(mixSummary(c), 'WAV 24-bit + FLAC 16-bit + MP3 320 kb/s · whole song')
+  assert.equal(mixSummary(c), 'WAV 24-bit + FLAC 16-bit + MP3 320 kbps · whole song')
   assert.equal(mixSummary(DEFAULT_MIX_CHOICES), 'WAV 24-bit · whole song')
 })
 

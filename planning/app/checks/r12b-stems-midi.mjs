@@ -197,7 +197,7 @@ out.pass = {
   ticked: (out.ticked ?? []).every(Boolean),
   cap: out.capDisabled === true && out.afterUntick === false,
   sharedControls: out.kbpsShown === true && out.ditherShown === true,
-  summary: out.summary === 'WAV 24-bit + FLAC 16-bit + MP3 192 kb/s · whole song',
+  summary: out.summary === 'WAV 24-bit + FLAC 16-bit + MP3 192 kbps · whole song',
   fits: out.fits?.ok === true,
   themeShots: out.shots.length >= THEMES.length + 1 && out.shots.every((f) => existsSync(f)),
   noErrors: !out.mixError && !out.stemsError && !out.error,

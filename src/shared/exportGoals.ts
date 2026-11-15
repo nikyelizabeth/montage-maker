@@ -508,7 +508,7 @@ export function withEstimate(line: string, est?: SummaryEstimate): string {
 }
 
 export function audioSummary(r: AudioRecipe): string {
-  const what = r.container === 'mp3' ? `MP3 ${r.kbps} kb/s` : `${r.container.toUpperCase()} ${r.bitDepth === 32 ? '32-bit float' : `${r.bitDepth}-bit`}`
+  const what = r.container === 'mp3' ? `MP3 ${r.kbps} kbps` : `${r.container.toUpperCase()} ${r.bitDepth === 32 ? '32-bit float' : `${r.bitDepth}-bit`}`
   return r.stems ? `${what} · ${r.stems === 'tracks' ? 'one file per track' : 'one file per group'}` : what
 }
 
@@ -686,10 +686,11 @@ export function mixRenderRequest(c: MixChoices): {
 /**
  * A Music goal pick as dialog choices. MP3 keeps the dialog's own MP3 entry (bit depth 24, which MP3 ignores), so a goal
  * produces the same request as picking the same options by hand. Length, title and "also save the mix" stay as they are.
+ * Extra formats are cleared: no goal makes several formats, so keeping them would leave the pick reading as "Custom".
  */
 export function audioRecipeChoices(r: AudioRecipe, c: MixChoices): MixChoices {
   // Goals write at the project rate in stereo, so a converted rate or mono reads as "custom", never as a goal.
-  return { ...c, container: r.container, bits: r.container === 'mp3' ? 24 : r.bitDepth, dither: r.dither === 'tpdf', kbps: r.kbps ?? c.kbps, stems: r.stems ?? 'mix', rate: 'project', mono: false }
+  return { ...c, container: r.container, bits: r.container === 'mp3' ? 24 : r.bitDepth, dither: r.dither === 'tpdf', kbps: r.kbps ?? c.kbps, stems: r.stems ?? 'mix', rate: 'project', mono: false, also: [] }
 }
 
 export interface AudioSelection {
@@ -720,7 +721,7 @@ export function recognizeAudioGoal(c: MixChoices, studio: ExportStudio, caps: Go
 
 /** One line for the summary AND the footer, from the same choices (SIGNOFF note b). */
 export function mixSummary(c: MixChoices): string {
-  const one = (container: RenderContainer, bits: RenderBitDepth): string => (container === 'mp3' ? `MP3 ${c.kbps} kb/s` : `${container.toUpperCase()} ${bits === 32 ? '32-bit float' : `${bits}-bit`}`)
+  const one = (container: RenderContainer, bits: RenderBitDepth): string => (container === 'mp3' ? `MP3 ${c.kbps} kbps` : `${container.toUpperCase()} ${bits === 32 ? '32-bit float' : `${bits}-bit`}`)
   const extra = mixAlsoFormats(c).map(parseFormatKey).filter((f): f is NonNullable<typeof f> => !!f)
   const what = [one(c.container, c.bits), ...extra.map((f) => one(f.container, f.bits))].join(' + ')
   const files = c.stems === 'mix' ? '' : c.stems === 'tracks' ? ' · one file per track' : ' · one file per group'

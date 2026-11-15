@@ -80,6 +80,23 @@ test('Normal recognises the dialog default (WAV 24-bit mix = Release master) and
   assert.deepEqual(recognizeAudioGoal(flac, 'music', caps, hint), hint)
 })
 
+test('a goal pick (and Reset) clears "Also save as" extras, so the pick is recognised instead of staying Custom', () => {
+  const withExtras: MixChoices = { ...DEFAULT_MIX_CHOICES, container: 'aiff', bits: 16, also: ['flac16', 'mp324'] }
+  assert.equal(recognizeAudioGoal(withExtras, 'music', caps), null, 'extra formats read as Custom')
+  assert.equal(recognizeAudioGoal({ ...DEFAULT_MIX_CHOICES, also: ['flac16'] }, 'music', caps), null, 'even on a goal format')
+  const r = resolveAudioGoal('mix', 'master', null, caps)
+  assert.ok(r.ok)
+  const picked = audioRecipeChoices(r.recipe, withExtras)
+  assert.deepEqual(picked.also, [])
+  assert.equal('variants' in mixRenderRequest(picked), false, 'no hidden extra files are rendered')
+  assert.deepEqual(recognizeAudioGoal(picked, 'music', caps), { goal: 'mix', where: 'master', quality: r.recipe.quality })
+})
+
+test('MP3 quality reads in kbps everywhere (the control and Activity wording)', () => {
+  assert.equal(mixSummary({ ...DEFAULT_MIX_CHOICES, container: 'mp3', bits: 24, kbps: 192 }), 'MP3 192 kbps · whole song')
+  assert.equal(mixSummary({ ...DEFAULT_MIX_CHOICES, also: ['mp324'], kbps: 320 }), 'WAV 24-bit + MP3 320 kbps · whole song')
+})
+
 test('footer and summary come from the same choices (SIGNOFF note b); the dialog sends mixRenderRequest', () => {
   const r = resolveAudioGoal('mix', 'master', null, caps)
   assert.ok(r.ok)
