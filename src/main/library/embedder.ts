@@ -6,6 +6,7 @@ import { resolveBuildProfile, type BuildProfileId } from '../../shared/exportFor
 import type { DomainKey } from '../chunked'
 import { STILL_PNG_PIPE } from '../encoderArgs'
 import { FFMPEG } from '../ffmpeg'
+import { deliverKeys, keyStdio, mmencUsable, type MmencLease } from '../mmencInput'
 import { EmbedServiceError } from '../index/embedService'
 import { MAX_FRAMES, QueryCache, frameTimes, meanUnit, modelKey, needsEmbedding, normaliseQuery, orphanVectorIds, rankByMeaning, usableVectors, zeroShotTags, type VocabVec } from '../index/semantic'
 import { localArgs } from '../protectedPaths'
@@ -57,18 +58,19 @@ export function frameArgs(file: string, kind: Asset['kind'], at: number | null, 
   return ['-nostdin', '-hide_banner', '-loglevel', 'error', ...seek, '-i', file, ...out]
 }
 
-function runFrame(args: string[], signal: AbortSignal): Promise<Uint8Array> {
+function runFrame(args: string[], signal: AbortSignal, keys: MmencLease[] = []): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(new Error('cancelled'))
-    const proc = spawn(FFMPEG, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    const proc = spawn(FFMPEG, args, { windowsHide: true, stdio: keyStdio(['ignore', 'pipe', 'pipe'], keys) })
+    deliverKeys(proc, keys)
     const chunks: Buffer[] = []
     let bytes = 0
     let log = ''
-    proc.stdout.on('data', (c: Buffer) => {
+    proc.stdout!.on('data', (c: Buffer) => {
       bytes += c.length
       if (bytes <= MAX_FRAME_BYTES) chunks.push(c)
     })
-    proc.stderr.on('data', (c: Buffer) => {
+    proc.stderr!.on('data', (c: Buffer) => {
       if (log.length < 4000) log += c.toString()
     })
     const kill = (): void => void proc.kill('SIGKILL')
@@ -84,9 +86,9 @@ function runFrame(args: string[], signal: AbortSignal): Promise<Uint8Array> {
 }
 
 async function cutFrame(file: string, kind: Asset['kind'], at: number | null, signal: AbortSignal): Promise<Uint8Array> {
-  const local = await localArgs(frameArgs(file, kind, at), signal)
+  const local = await localArgs(frameArgs(file, kind, at), signal, { mmenc: await mmencUsable(FFMPEG) })
   try {
-    return await runFrame(local.args, signal)
+    return await runFrame(local.args, signal, local.mmenc)
   } finally {
     local.release()
   }

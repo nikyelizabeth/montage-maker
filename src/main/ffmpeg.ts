@@ -254,6 +254,9 @@ export interface ProbeInfo {
 
 /** Protected items are decrypted once; the stream read, the first-frame read and the duration fallback share that copy. */
 export async function probeMedia(file: string, signal?: AbortSignal): Promise<ProbeInfo> {
+  // Each probe call opens a protected item itself (mmenc: key by pipe, HTTP stream as the fallback), so no
+  // shared stream is needed; an animated WebP still needs the one converted copy below.
+  if (!/\.webp$/i.test(file)) return probeLocal(file, signal)
   const local = await localFile(file, signal, { stream: true })
   try {
     // The probe's own runCapture calls get the protocol whitelist for the stream URL.

@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { ANALYSIS_SECONDS, QUALITY_FRAMES, QUALITY_H, QUALITY_W, SILENCE_DB, SILENCE_MIN, buildAnalysis, type MediaAnalysis } from '../../shared/mediaIndex'
 import type { Asset } from '../../shared/library'
 import { FFMPEG } from '../ffmpeg'
+import { deliverKeys, keyStdio, mmencUsable, type MmencLease } from '../mmencInput'
 import { localArgs } from '../protectedPaths'
 import { scheduler } from '../scheduler'
 
@@ -34,20 +35,21 @@ export function qualityArgs(file: string, kind: Asset['kind'], duration: number)
   return ['-nostdin', '-hide_banner', '-loglevel', 'error', '-t', String(ANALYSIS_SECONDS), '-i', file, '-an', '-vf', `fps=${n}/${span.toFixed(3)},${size}`, '-frames:v', String(n), '-f', 'rawvideo', 'pipe:1']
 }
 
-function run(args: string[], signal: AbortSignal): Promise<{ log: string; grey: Uint8Array }> {
+function run(args: string[], signal: AbortSignal, keys: MmencLease[] = []): Promise<{ log: string; grey: Uint8Array }> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) return reject(new Error('cancelled'))
-    const proc = spawn(FFMPEG, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    const proc = spawn(FFMPEG, args, { windowsHide: true, stdio: keyStdio(['ignore', 'pipe', 'pipe'], keys) })
+    deliverKeys(proc, keys)
     let log = ''
     const grey: Buffer[] = []
     let greyBytes = 0
-    proc.stdout.on('data', (c: Buffer) => {
+    proc.stdout!.on('data', (c: Buffer) => {
       if (greyBytes < MAX_GREY) {
         grey.push(c)
         greyBytes += c.length
       }
     })
-    proc.stderr.on('data', (c: Buffer) => {
+    proc.stderr!.on('data', (c: Buffer) => {
       if (log.length < MAX_LOG) log += c.toString()
     })
     const kill = (): void => void proc.kill('SIGKILL')
@@ -66,15 +68,15 @@ function run(args: string[], signal: AbortSignal): Promise<{ log: string; grey: 
 export async function analyse(file: string, a: Pick<Asset, 'kind' | 'duration' | 'hasAudio'> & Partial<Pick<Asset, 'width' | 'height'>>, base: Pick<MediaAnalysis, 'source' | 'version'>, signal: AbortSignal): Promise<MediaAnalysis> {
   const duration = a.duration ?? 0
   const both = AbortSignal.any([signal, AbortSignal.timeout(LIMIT_MS)])
-  const local = await localArgs(analysisArgs(file, a.kind, !!a.hasAudio), both)
+  const local = await localArgs(analysisArgs(file, a.kind, !!a.hasAudio), both, { mmenc: await mmencUsable(FFMPEG) })
   try {
-    const { log, grey } = await scheduler.run({ lane: 'index', priority: 'background', threads: 2, memMB: 200 }, () => run(local.args, both), both)
+    const { log, grey } = await scheduler.run({ lane: 'index', priority: 'background', threads: 2, memMB: 200 }, () => run(local.args, both, local.mmenc), both)
     // Quality pass (blur, exposure, hashes). Its failure only leaves those fields out; a cancel still stops everything.
     let frames: Uint8Array | undefined
     if (a.kind !== 'audio') {
-      const q = await localArgs(qualityArgs(file, a.kind, duration), both)
+      const q = await localArgs(qualityArgs(file, a.kind, duration), both, { mmenc: await mmencUsable(FFMPEG) })
       try {
-        frames = (await scheduler.run({ lane: 'index', priority: 'background', threads: 1, memMB: 100 }, () => run(q.args, both), both)).grey
+        frames = (await scheduler.run({ lane: 'index', priority: 'background', threads: 1, memMB: 100 }, () => run(q.args, both, q.mmenc), both)).grey
       } catch (err) {
         if (both.aborted) throw err
       } finally {
