@@ -80,6 +80,14 @@ export function syncReadout(ins: MusicInsert, bpm: number | null | undefined): s
   return ins.type === 'delay' ? `${name} = ${len} at ${Number(bpm!.toFixed(2))} BPM` : `1 cycle per ${name} = ${len} at ${Number(bpm!.toFixed(2))} BPM`
 }
 
+/** What the de-esser does with its settings, in one line ("listen" says the output is only the detector band). */
+export function deEssReadout(ins: MusicInsert): string {
+  const khz = `${(at(ins, 'freq') / 1000).toFixed(1)} kHz`
+  if (at(ins, 'listen') === 1) return `Listening to the detector: only the sound above ${khz} plays`
+  const what = at(ins, 'mode') === 1 ? 'the whole signal' : `the highs from ${khz}`
+  return `Over ${at(ins, 'threshold').toFixed(0)} dB above ${khz}: turns ${what} down by up to ${at(ins, 'range').toFixed(1)} dB`
+}
+
 function Decay({ ins }: { ins: MusicInsert }): React.JSX.Element {
   const pre = at(ins, 'predelay')
   const decay = at(ins, 'decay')
@@ -173,6 +181,7 @@ export function FxVisual({ ins, bpm, grDb, sources }: {
   if (isDynamics(ins.type)) return <Transfer ins={ins as MusicInsert & { type: DynamicsType }} grDb={grDb} />
   if (ins.type === 'reverb') return <Decay ins={ins} />
   if (ins.type === 'convReverb') return <ConvDecay ins={ins} sources={sources ?? projectSources()} />
+  if (ins.type === 'deEsser') return <p className="fx-readout" data-testid="fx-deess">{deEssReadout(ins)}</p>
   const sync = syncReadout(ins, bpm)
   return sync ? <p className="fx-readout" data-testid="fx-sync">{sync}</p> : null
 }

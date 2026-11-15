@@ -1,38 +1,41 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) FIX-R12b-strip-sidechain-review: Key source readable when not playing
-Done: 1, 2, 3
-Next action: none — task done (no second UIREVIEW, review-loop cap)
+Last commit: (cp1 commit) 1.6.12 mix: R12b-strip-finish cp1: de-esser
+Done: cp1 (de-esser DSP type 15 + protocol 32 + editor/readout + presets + fixtures + undo + help). Found already done before this task: saturation (type 10, 3589d) and strip presets (trackPresets.ts, sealed trackpresets.enc on protected profiles).
+Next action: cp2 = app harness check + real shot of the de-esser editor (help image), then report/STATE done; full npm test + build + test:native before the last commit.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine (pre-existing dirty planning files, docs/MAP.md and BUILTIN-FX-FORMAT.md manager text left untouched)
 
 # Task
-Status: done
+Status: ready
+Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: FIX-R12b-strip-sidechain-review
+Id: R12b-strip-finish
 Release: 1.6.12
 Lane: A
-Size: small
-Depends: UIREVIEW-R12b-strip-sidechain-finish
-Owns: src/renderer/src/components/music/fx/InsertEditor.tsx, src/renderer/src/components/music/insertStrip.css, test/stripKeySource.test.tsx, planning/app/checks/strip-sidechain-key.mjs, planning/app/checks/uireview-strip-sidechain-key.mjs, planning/app/shots/strip-sidechain-*.png, planning/reports/FIX-R12b-strip-sidechain-review.md
-Must-not-touch: native/**; src/shared/** (keyRouting logic is correct); stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c
+Size: medium
+Depends: R12b-strip-core
+Owns: native/audio-service/**/deess*, native/audio-service/**/sat*, src/renderer/**/music/**/strip*, src/shared/**/stripPreset*, test/**/strip*, docs/help/music/**/strip*, planning/reports/R12b-strip-finish.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; brand/model names for emulations
 Patent: none known
-Output: (this commit)
-Tests: node --import ./test/ts-hooks.mjs --test test/stripKeySource.test.tsx; npm run typecheck; FULL npm test before the commit (CSS change, manager rule 2026-11-10); harness shots (desktop mode)
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
 # Goal
-Fix the findings of planning/reports/UIREVIEW-R12b-strip-sidechain-finish.md in the Key source picker of the compressor/gate insert editor.
+MX-6 finish: de-esser, saturation, unified strip presets/templates (protected encrypted).
 
-# Findings to fix
-1. MEDIUM â€” a stored key that does not play shows "Missing t" in the closed select (label "Missing track (not playing)" clipped by the 93 px cell at 1366x768 and 1440x900, all 7 themes); no warning styling, reason only in the tooltip. Evidence: planning/app/shots/strip-sidechain-review-gate-missing-*-{1366x768,1440x900}.png.
-2. LOW (same cell) â€” the select ends 4 px before the "Key high-pass" label; its focus ring nearly touches the label (strip-sidechain-review-focus-*.png).
+## Checkpoints
+1. De-esser + saturation DSP+UI. Done when fixtures+undo.
+2. Strip presets/templates save/load (protected encrypted). Done when tests PASS; help.
 
-# Manager decisions (already made by the reviewer)
-- Keep the shared ui `Select` and the stored key (never drop it); keep the tooltip + aria-description reason.
-- Make the not-playing state readable in the closed control: e.g. give the Key source cell more width (span 2 like `.fx-param[data-wide]`) and/or a short closed label such as "<name> â€” not playing", plus a warning style from existing tokens (e.g. the field's error/warning state of the shared component) on the select while `data-problem` is set. Pick the variant that fits both sizes without clipping; no new raw colours.
-- No second UIREVIEW (review-loop cap: this is not a blocking/major defect). Self-review with shots instead.
 
-# Checkpoints
-1. Picker cell readable. Done when: `node --import ./test/ts-hooks.mjs --test test/stripKeySource.test.tsx` has a case asserting the not-playing control carries the warning state (data-problem + the shared component's warning/invalid attribute) and the full not-playing text, passes; `npm run typecheck` clean.
-2. Shots. Done when: `planning/hw.ps1 check planning/app/checks/uireview-strip-sidechain-key.mjs 1366x768` and `1440x900` both `passAll: true`, the check additionally asserts the closed select shows its whole label (`scrollWidth <= clientWidth` or measured text fits) and the gap to "Key high-pass" is >= 8 px; Read gate-missing in mirage, light, hc at both sizes and confirm "not playing" is fully visible.
-3. Full `npm test` passes; report planning/reports/FIX-R12b-strip-sidechain-review.md with a before/after table; one commit ending `(Claude)`.
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
+- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
+- Unfinished controls stay dark/labelled; never mark mocks done.

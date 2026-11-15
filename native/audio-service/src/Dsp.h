@@ -50,6 +50,11 @@
 //                (-24..24), p7 IR source 0 built-in / 1 the user IR attached to the insert (none attached = the built-in p0).
 //                p0, p2 and p7 choose the IR: the control thread builds the convolver (InsertParams::conv), so automation of
 //                those three has no effect on the audio thread. Wet only, latency mmconv::kLat frames; an IR change crossfades.
+//  15 DeEsser    p0 frequency Hz (2000..12000; the detector hears everything above it through a 24 dB/oct Butterworth
+//                high-pass), p1 threshold dB (-60..0, linked peak of the detector band), p2 range dB (0..24, the most it ever
+//                reduces), p3 release ms (10..500; attack fixed at 0.5 ms), p4 mode 0 split (a high shelf at p0 whose gain is the
+//                reduction, so mainly the band above p0 drops) / 1 wideband (the whole signal), p5 listen 0/1 (output = the
+//                detector band, to tune p0). Below the threshold the output is the input bit for bit. No latency, no heavy buffer.
 #pragma once
 
 #include <algorithm>
@@ -109,8 +114,8 @@ constexpr float kSlew = 1.0f / 256.0f;          // dry/wet and bypass glide per 
 
 // Ids are append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): never renumber, a removed type keeps its id.
 enum class FxType : uint8_t { None = 0, Eq = 1, HighPass = 2, LowPass = 3, Compressor = 4, Limiter = 5, Gate = 6, Delay = 7, Reverb = 8, ParametricEq = 9,
-                               Saturation = 10, Utility = 11, Chorus = 12, Flanger = 13, ConvReverb = 14 };
-constexpr int kTypeCount = 15;
+                               Saturation = 10, Utility = 11, Chorus = 12, Flanger = 13, ConvReverb = 14, DeEsser = 15 };
+constexpr int kTypeCount = 16;
 // A wire id this build can run.
 inline bool typeKnown (int k) { return k > 0 && k < kTypeCount; }
 
@@ -176,6 +181,7 @@ inline void defaultParams (FxType t, float* p)
         case FxType::Saturation: p[0] = 0; p[1] = 6; p[2] = 0; p[3] = 0; p[4] = 1; p[5] = 2; break;
         case FxType::Utility: p[0] = 0; p[1] = 0; p[2] = 100; break;
         case FxType::ConvReverb: p[0] = 1; p[1] = 0; p[2] = 100; p[3] = 100; break; // studio room, whole IR, width as recorded
+        case FxType::DeEsser: p[0] = 6000; p[1] = -30; p[2] = 6; p[3] = 60; break; // split mode, listen off
         case FxType::ParametricEq:
             // 6 flat bands (low shelf, 4 bells, high shelf), high-/low-pass off, output 0 dB: a bit-exact passthrough
             p[0] = 2; p[1] = 80; p[2] = 0; p[3] = 0.7f;
@@ -449,6 +455,7 @@ public:
             case FxType::Saturation: saturate (p, L, R, n, rate); break;
             case FxType::Utility: utility (p, L, R, n, rate); break;
             case FxType::ConvReverb: convReverb (p, L, R, n, rate); break;
+            case FxType::DeEsser: deEss (p, L, R, n, rate, m); break;
             default: break;
         }
         if (ms != 0)
@@ -477,6 +484,7 @@ public:
         for (auto& b : bq) b.reset();
         peq.reset();
         env = 0; grState = 0; gateEnv = 0; gateGain = 1; hold = 0; gateOpen = false; keyMs = 0; keyHpWas = false;
+        deGr = 1.0e9; deF = 0;
         look = limiterLook (rate);
         prevPk = 0;
         if (t == FxType::Limiter)
@@ -747,6 +755,41 @@ private:
             const float g = (float) dbToLin (grState + mk);
             if (doL) L[i] *= g;
             if (doR) R[i] *= g;
+        }
+        m.grDb.store ((float) worst, std::memory_order_relaxed);
+    }
+
+    // ---- de-esser: linked peak of the band above p0 (bq[0..1], 24 dB/oct) drives a gain reduction pulled down to the
+    // threshold (no ratio: everything over it is removed), at most p2 dB. Split mode applies it as a high shelf at p0 (bq[2],
+    // Q 0.707) whose gain follows the reduction sample by sample; at 0 dB its coefficients are b == a, so it passes the input
+    // bit for bit. Audio thread; no allocation; the shelf is re-designed only when the reduction or the frequency changes.
+    double deGr = 1.0e9, deF = 0;  // reduction (dB) and frequency the shelf in bq[2] was designed for
+    void deEss (const float* p, float* L, float* R, int n, double rate, Meter& m)
+    {
+        const double f = clampf (p[0], 2000, 12000), thr = clampf (p[1], -60, 0), range = clampf (p[2], 0, 24);
+        const double ca = coef (0.5, rate), cr = coef (clampf (p[3], 10, 500), rate);
+        const bool wide = p[4] >= 0.5f, listen = p[5] >= 0.5f;
+        bq[0].highPass (f, butterQ (2, 0), rate);
+        bq[1].highPass (f, butterQ (2, 1), rate);
+        double worst = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            const float dl = bq[1].tick (0, bq[0].tick (0, L[i])), dr = bq[1].tick (1, bq[0].tick (1, R[i]));
+            const double over = linToDb (std::max (std::fabs (dl), std::fabs (dr))) - thr;
+            const double target = over > 0 ? -std::min (range, over) : 0.0; // <= 0
+            const double c = target < grState ? ca : cr;
+            grState = flushD (c * grState + (1 - c) * target);
+            worst = std::min (worst, grState);
+            if (listen) { L[i] = dl; R[i] = dr; continue; }
+            if (wide)
+            {
+                if (grState == 0.0) continue; // nothing to remove: the input passes unchanged
+                const double g = dbToLin (grState);
+                L[i] = (float) (L[i] * g); R[i] = (float) (R[i] * g);
+                continue;
+            }
+            if (grState != deGr || f != deF) { bq[2].highShelf (f, grState, 0.7071067811865476, rate); deGr = grState; deF = f; }
+            L[i] = bq[2].tick (0, L[i]); R[i] = bq[2].tick (1, R[i]);
         }
         m.grDb.store ((float) worst, std::memory_order_relaxed);
     }

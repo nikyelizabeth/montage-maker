@@ -9,10 +9,10 @@ export const MAX_INSERTS = 6
 export const MAX_INSERT_PARAMS = 32
 
 /** Append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): the saved string is the identity, ids are never renumbered. */
-export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility', 'convReverb'] as const
+export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility', 'convReverb', 'deEsser'] as const
 export type InsertType = (typeof INSERT_TYPES)[number]
 /** Native type id (0 is "none"). */
-export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14 }
+export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14, deEsser: 15 }
 /** The types a 1.6.10 build knows, with their parameter counts: a chain using anything else grows the saved format. */
 const V1_PARAM_COUNTS: Partial<Record<InsertType, number>> = { eq: 12, highpass: 2, lowpass: 2, compressor: 6, limiter: 3, gate: 6, delay: 4, reverb: 3 }
 /** Types added after 1.6.10 that later got appended parameters: their parameter count in the release that added them. */
@@ -224,11 +224,23 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     // 1 = the user's own IR file attached to the insert (none attached = the built-in IR above). Hidden until user IRs can be
     // attached; the slot exists now so the saved format does not change again then.
     { key: 'source', label: 'IR source', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Built-in', 'Own file'] }
+  ],
+  // de-esser (native deEss in Dsp.h): the detector hears everything above `freq` (24 dB/oct); whatever goes over the threshold
+  // is removed, at most `range` dB; attack 0.5 ms. Split turns down a high shelf at `freq`, wideband the whole signal. Below
+  // the threshold the output is the input unchanged. No latency.
+  deEsser: [
+    { key: 'freq', label: 'Frequency', unit: 'Hz', min: 2000, max: 12000, def: 6000, automatable: true },
+    { key: 'threshold', label: 'Threshold', unit: 'dB', min: -60, max: 0, def: -30, automatable: true },
+    { key: 'range', label: 'Range', unit: 'dB', min: 0, max: 24, def: 6, automatable: true },
+    { key: 'release', label: 'Release', unit: 'ms', min: 10, max: 500, def: 60, automatable: true },
+    { key: 'mode', label: 'Mode', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Split', 'Wideband'] },
+    // output = only what the detector hears, to find the frequency of the sibilance
+    { key: 'listen', label: 'Listen', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Off', 'On'] }
   ]
 }
 
 /** Default dry/wet per type: reverb, delay and modulation start as sends-like blends, the rest are fully in the signal path. */
-export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25 }
+export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25, deEsser: 1 }
 
 /** Saturation latency in frames per oversampling factor (native saturationLatency; independent of the sample rate). */
 export const SATURATION_LATENCY_FRAMES: Readonly<Record<number, number>> = { 1: 0, 2: 43, 4: 50 }
@@ -540,6 +552,10 @@ export const FACTORY_PRESETS: InsertPreset[] = [
   { id: 'factory.convplate', name: 'Vocal plate', type: 'convReverb', mix: 0.22, params: [4, 20, 80, 100, 200, 0, 0, 0] },
   { id: 'factory.convcathedral', name: 'Cathedral (long)', type: 'convReverb', mix: 0.3, params: [3, 40, 100, 130, 120, 8000, -2, 0] },
   { id: 'factory.convspring', name: 'Guitar spring', type: 'convReverb', mix: 0.3, params: [5, 0, 100, 60, 150, 0, 0, 0] },
+  // de-esser: frequency Hz, threshold dB, range dB, release ms, mode (0 split, 1 wideband), listen
+  { id: 'factory.deessvoice', name: 'Voice de-ess', type: 'deEsser', mix: 1, params: [6500, -32, 6, 60, 0, 0] },
+  { id: 'factory.deesshigh', name: 'Bright voice de-ess', type: 'deEsser', mix: 1, params: [8000, -36, 8, 50, 0, 0] },
+  { id: 'factory.deessgentle', name: 'Gentle wideband de-ess', type: 'deEsser', mix: 1, params: [5500, -28, 4, 80, 1, 0] },
 ]
 
 /** Preset file version for a preset (G4 format note (e)): 2 when it uses a type or parameters a 1.6.10 build does not know. */
