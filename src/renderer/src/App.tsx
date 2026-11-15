@@ -380,6 +380,8 @@ export default function App(): React.JSX.Element {
   const [showWhatsNew, setShowWhatsNew] = useState(false)
   const [showSendFeedback, setShowSendFeedback] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
+  /** Focus before Command Search opened; Dialogs opened from a command restore to this (not body). */
+  const searchReturnFocus = useRef<HTMLElement | null>(null)
   // Accounts: what the Home page's "Add account" does here, whether this is a guest session, and the pending request to open it.
   const [addMode, setAddMode] = useState<string | null>(null)
   const [guest, setGuest] = useState<boolean | null>(null)
@@ -892,6 +894,18 @@ export default function App(): React.JSX.Element {
     window.addEventListener('mm-open-security', on)
     return () => window.removeEventListener('mm-open-security', on)
   }, [openPrefsAt])
+  // POLISH-B4b E8b R3: dialog "?" → Open Help lands on a Guides topic (Controller mapping from MidiLearnDialog).
+  useEffect(() => {
+    const on = (e: Event): void => {
+      const topic = (e as CustomEvent<{ topic?: HelpTopicId }>).detail?.topic
+      if (!topic) return
+      setHelpTopic(topic)
+      setHelpTab('guides')
+      setShowTutorial(true)
+    }
+    window.addEventListener('mm-open-help', on)
+    return () => window.removeEventListener('mm-open-help', on)
+  }, [])
 
   useEffect(() => {
     if (!notice) return
@@ -2046,7 +2060,6 @@ export default function App(): React.JSX.Element {
     'file.home': { run: () => openPage('home') },
     'file.new': { run: newProject },
     'file.newMusic': { run: newMusicProject },
-    'music.deviceSetup': { run: () => setShowAudioSetup(true) },
     'music.pluginBrowser': { run: () => setShowPlugins(true) },
     'music.performance': { run: () => setShowPerformance(true) },
     'music.exportWav': { run: () => setShowRenderMix(true) },
@@ -2172,7 +2185,34 @@ export default function App(): React.JSX.Element {
     'player.open': { run: () => openPage('player') },
     'player.openFile': { run: () => pickAndPlay() },
     'help.shortcuts': { run: () => setShowShortcuts(true) },
-    'search.open': { run: () => setShowSearch(true) },
+    'search.open': {
+      run: () => {
+        const a = document.activeElement
+        if (a instanceof HTMLElement && a !== document.body && document.body.contains(a)) {
+          searchReturnFocus.current = a
+        } else {
+          // Programmatic clicks often leave body focused; keep a stable opener for Dialog restore.
+          const fallback =
+            document.querySelector<HTMLElement>('[data-testid="topbar-search"]') ??
+            document.querySelector<HTMLElement>('.studio-switch button.active, .header .studio-switch [aria-pressed="true"]')
+          if (fallback) searchReturnFocus.current = fallback
+        }
+        setShowSearch(true)
+      }
+    },
+    'music.deviceSetup': {
+      run: () => {
+        const el = searchReturnFocus.current
+        if (el && document.contains(el)) {
+          try {
+            el.focus()
+          } catch {
+            /* detached */
+          }
+        }
+        setShowAudioSetup(true)
+      }
+    },
     'edit.undo': { run: store.undo, label: () => (doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo') },
     'edit.redo': { run: store.redo, label: () => (doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo') },
     'edit.history': {
@@ -3079,6 +3119,7 @@ export default function App(): React.JSX.Element {
         {showSearch && unlocked && (
           <CommandSearch
             ctx={cmdCtx}
+            returnFocus={searchReturnFocus.current}
             onClose={() => setShowSearch(false)}
             onOpenHelpTopic={(id) => {
               setHelpTopic(id)

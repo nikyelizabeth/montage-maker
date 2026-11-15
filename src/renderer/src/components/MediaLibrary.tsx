@@ -31,6 +31,10 @@ import { renameMedia } from '../store/titles'
 import { moveItem } from '../util'
 import { enqueuePlayer, playFromList } from '../store/player'
 import { openSourceMonitor } from '../store/sourceMonitor'
+import { removeSubclip, subclipTrim, withSubclips, type Subclip } from '../../../shared/montage/subclip'
+import { rangeTarget } from '../../../shared/montage/edit'
+import { addTrimmedClip } from '../store/clipEdits'
+import { activePreview } from '../preview/active'
 import { ContextMenu } from './ContextMenu'
 import type { MenuItem } from './Menu'
 import * as projectStore from '../store/project'
@@ -306,6 +310,32 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
         const s = live.current.selection
         startDrag(e.dataTransfer, 'media', s.has(id) ? s.ids() : [id])
         e.dataTransfer.effectAllowed = 'copyMove'
+      },
+      /** Drag a named subclip: parent media id + trim handles (MIME for a timeline drop follow-up). */
+      dragSubclip: (e: React.DragEvent, mediaId: string, sc: Subclip) => {
+        setDragId(mediaId)
+        startDrag(e.dataTransfer, 'media', [mediaId])
+        e.dataTransfer.setData('application/x-mm-subclip', JSON.stringify({ mediaId, subclipId: sc.id, in: sc.in, out: sc.out }))
+        e.dataTransfer.effectAllowed = 'copy'
+      },
+      addSubclipToTimeline: (mediaId: string, sc: Subclip) => {
+        const p = projectStore.getState().project
+        const m = p.media.find((x) => x.id === mediaId)
+        if (!m) return
+        const trim = subclipTrim(sc, m.naturalDuration)
+        if (!trim) return
+        const where = rangeTarget(p.arrangement, activePreview()?.now() ?? 0, null)
+        if (!where) return
+        addTrimmedClip(where, m, trim.trimIn, trim.seconds)
+      },
+      removeSubclip: (mediaId: string, scId: string) => {
+        onChange((list) =>
+          list.map((m) => {
+            if (m.id !== mediaId) return m
+            const r = removeSubclip(m.subclips as Subclip[] | undefined, scId)
+            return r.ok ? withSubclips(m, r.list) : m
+          })
+        )
       },
       dragEnd: () => {
         setDragId(null)
@@ -660,6 +690,9 @@ interface CardProps {
     click: (e: React.MouseEvent, id: string) => void
     play: (id: string) => void
     dragStart: (e: React.DragEvent, id: string) => void
+    dragSubclip: (e: React.DragEvent, mediaId: string, sc: Subclip) => void
+    addSubclipToTimeline: (mediaId: string, sc: Subclip) => void
+    removeSubclip: (mediaId: string, scId: string) => void
     dragEnd: () => void
     drop: (id: string) => void
     menu: (e: React.MouseEvent, id: string) => void
@@ -694,6 +727,11 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
           {item.kind === 'image' ? 'photo' : item.kind}
           {item.hdr ? ' HDR' : ''}
         </span>
+        {!!item.subclips?.length && (
+          <span className="badge" title={`${item.subclips.length} named range${item.subclips.length === 1 ? '' : 's'} of this clip`} style={{ left: 'auto', right: 4, top: 22 }}>
+            Subclips
+          </span>
+        )}
         <span className="status-badges">
           {item.missing && (
             <span className="st-missing" title="The file could not be found. Use Relink to point the project at it again.">
@@ -758,6 +796,51 @@ const Card = memo(function Card({ item, index, selected, dragging, layout, durat
         <div className="name">
           <TitleEdit shown={displayTitle(item)} title={item.title} name={item.name} tip={titleTip(item)} onRename={(t) => h.rename(item.id, t)} />
         </div>
+        {!!item.subclips?.length && (
+          <ul className="muted small" style={{ listStyle: 'none', margin: '4px 0 0', padding: 0 }} aria-label="Subclips">
+            {(item.subclips as Subclip[]).map((sc) => (
+              <li
+                key={sc.id}
+                draggable
+                onDragStart={(e) => {
+                  e.stopPropagation()
+                  h.dragSubclip(e, item.id, sc)
+                }}
+                onDragEnd={h.dragEnd}
+                title="Drag to the timeline (or use Add on timeline). Same source file; non-destructive."
+                style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '2px 0' }}
+              >
+                <span className="badge" style={{ position: 'static', flex: 'none' }}>
+                  Subclip
+                </span>
+                <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{sc.name}</span>
+                <span>{formatTime(sc.in)}–{formatTime(sc.out)}</span>
+                <Button
+                  kind="ghost"
+                  className="link"
+                  title="Insert this range on the timeline at the playhead"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    h.addSubclipToTimeline(item.id, sc)
+                  }}
+                >
+                  Add
+                </Button>
+                <Button
+                  kind="ghost"
+                  className="link"
+                  title="Remove this subclip (the file is kept)"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    h.removeSubclip(item.id, sc.id)
+                  }}
+                >
+                  ✕
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
         {(view === 'detailed' || view === 'list') && (
           <div className="meta muted small" title={`${item.name}\n${item.path}`}>
             {kindName}

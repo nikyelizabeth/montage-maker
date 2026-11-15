@@ -25,7 +25,7 @@ This is MIDI1 data editing, without universal device support, native SysEx input
 
 ## Controller mapping
 
-Map a hardware controller to the mixer and transport: press Ctrl+K and type "controller", or open the Mixer, expand **Tools: recorder, metronome, tuner** and choose **Controller mapping…**. Each row is one target: Play, Stop, Loop, and the volume and pan of every track, with its current binding (for example "Note 36, channel 1") or "Not bound" in the middle column. Choose **Learn**, then move a knob or press a key on the controller; the row is highlighted and keyboard focus moves to its **Cancel** until the first usable message is bound (screen readers hear "Learning …"). **Unbind** removes one binding. **Clear all…** asks first, then removes every binding of your profile; **Cancel** (selected by default) keeps them. If a message or target is already bound, the dialog says so and nothing changes. The **?** button in the dialog header gives a short reminder.
+Map a hardware controller to the mixer and transport: press Ctrl+K and type "controller", or open the Mixer, expand **Tools: recorder, monitoring, metronome, tuner** and choose **Controller mapping…**. Each row is one target: Play, Stop, Loop, and the volume and pan of every track, with its current binding (for example "Note 36, channel 1") or "Not bound" in the middle column. Choose **Learn**, then move a knob or press a key on the controller; the row is highlighted and keyboard focus moves to its **Cancel** until the first usable message is bound (screen readers hear "Learning …"). **Unbind** removes one binding. **Clear all…** asks first, then removes every binding of your profile; **Cancel** (selected by default) keeps them. If a message or target is already bound, the dialog says so and nothing changes. The **?** button in the dialog header gives a short reminder.
 
 ![Controller mapping dialog with a bound Play row and the extra groups](images/controller-mapping.png)
 
@@ -35,6 +35,8 @@ Map a hardware controller to the mixer and transport: press Ctrl+K and type "con
 - Not yet available: Record from a controller (it has no row; an older Record binding stays listed as "Not available yet"), locate/jump, plugin-parameter targets and send-level targets.
 - The mapping belongs to your profile, not the project: it is not saved in project files or shared with a project you send. While a MIDI recording take is running, mapped control pauses so the take keeps the input.
 - A mapped fader or pan move is one undo step per sweep and goes through the same command as dragging the control.
+- The dialog **?** button opens a short reminder and **Open Help: Controller mapping**, which opens in-app Help on Guides › Music, mixer and EQ › Controller mapping (this page is the full offline reference).
+- If the Mixer panel is hidden, Ctrl K still lists **Controller mapping…** but marks it unavailable with “Open the Mixer first” (Enter does nothing).
 
 ## MIDI Clock and MTC chase (not yet in the app)
 

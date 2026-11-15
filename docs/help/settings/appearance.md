@@ -14,7 +14,7 @@ Pick a theme from the **Theme** list or click a card under **Theme previews**. C
 
 - **Music surfaces**: the look of the Music Studio panels (Mirage by default).
 - **Accent colour**: eight presets, or **Your own colour**. A colour too dark to see is refused. The accent colours what is selected or active and the keyboard focus.
-- **Accessibility**: Reduce motion (Follow Windows or on/off), UI scale, colour-blind-safe track colours, High contrast (dark themes) and Plain counter font.
+- **Accessibility**: Reduce motion (Follow Windows or on/off), UI scale, colour-blind-safe track colours, High contrast and Plain counter font.
 
 ## Search settings
 

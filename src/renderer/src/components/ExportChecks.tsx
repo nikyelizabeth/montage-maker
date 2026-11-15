@@ -36,7 +36,7 @@ export function ExportChecks({ project, onRelink }: Props): React.JSX.Element {
   const shown = (result?.findings ?? []).filter((f) => !ignored.has(keyOf(f)))
 
   return (
-    <section data-testid="export-checks">
+    <section className="export-checks-box" data-testid="export-checks">
       <h3>Before you export</h3>
       {!result && <p className="muted small">Checking the project…</p>}
       {result && shown.length === 0 && <p className="muted small" data-testid="export-checks-clear">No problems found.</p>}

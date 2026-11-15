@@ -2,7 +2,7 @@ import { Fragment, useEffect, useId, useMemo, useRef, useState } from 'react'
 import type { CommandContext } from '../../../shared/commands'
 import { groupOfCategory, groupResults, helpTopicIdFromResult, searchCommands, searchHelpArticles } from '../../../shared/commandSearch'
 import type { HelpTopicId } from '../../../shared/helpTopics'
-import { getBinding, runCommand } from '../store/commands'
+import { getBinding, hasBinding, runCommand, unboundCommandWhy } from '../store/commands'
 import { platformOf } from '../store/menuItems'
 
 function Marked({ text, marks }: { text: string; marks: number[] }): React.JSX.Element {
@@ -19,18 +19,26 @@ function Marked({ text, marks }: { text: string; marks: number[] }): React.JSX.E
 export function CommandSearch({
   ctx,
   onClose,
-  onOpenHelpTopic
+  onOpenHelpTopic,
+  returnFocus
 }: {
   ctx: CommandContext
   onClose: () => void
   onOpenHelpTopic?: (id: HelpTopicId) => void
+  /** Element that had focus before the palette opened; Esc restores it. Commands that open a dialog should focus this first so Dialog captures it as opener. */
+  returnFocus?: HTMLElement | null
 }): React.JSX.Element {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
   const listId = useId()
   const listRef = useRef<HTMLUListElement>(null)
+  const ran = useRef(false)
   const results = useMemo(() => {
-    const cmds = searchCommands(query, ctx, platformOf(), { labelOf: (id) => getBinding(id)?.label?.() })
+    const cmds = searchCommands(query, ctx, platformOf(), { labelOf: (id) => getBinding(id)?.label?.() }).map((r) => {
+      // Help articles use synthetic ids; only real command ids need a bound handler.
+      if (!r.enabled || r.id.startsWith('help.topic.') || hasBinding(r.id)) return r
+      return { ...r, enabled: false, why: unboundCommandWhy(r.id) }
+    })
     const help = ctx.locked ? [] : searchHelpArticles(query)
     return groupResults([...cmds, ...help]).flatMap((g) => g.items)
     // The context is a fresh object each render; its facts are cheap to recompute only when the query changes or the palette opens.
@@ -40,10 +48,34 @@ export function CommandSearch({
   useEffect(() => {
     listRef.current?.querySelector(`[id="${listId}-${active}"]`)?.scrollIntoView?.({ block: 'nearest' })
   }, [active, listId])
+  useEffect(() => {
+    return () => {
+      // Esc / backdrop: put focus back. A run() leaves restoration to the opened dialog's opener capture.
+      if (ran.current) return
+      const el = returnFocus
+      if (el && document.contains(el)) {
+        try {
+          el.focus()
+        } catch {
+          /* detached */
+        }
+      }
+    }
+  }, [returnFocus])
 
   const run = (i: number): void => {
     const r = results[i]
     if (!r || !r.enabled) return
+    ran.current = true
+    // Focus the pre-search opener before the command opens a Dialog, so Dialog's openerRef is not the (unmounting) search input.
+    const el = returnFocus
+    if (el && document.contains(el)) {
+      try {
+        el.focus()
+      } catch {
+        /* detached */
+      }
+    }
     onClose()
     const topic = helpTopicIdFromResult(r.id)
     if (topic) {

@@ -434,19 +434,22 @@ export function useEditorProject(): void {
   useEffect(() => { if (!isViewWindow()) setEditorProject(filePath) }, [filePath])
 }
 
+/** POLISH-DAW-E5a P3: one Dock explanation for the Editor toggle title and the Plugin editors list tip. */
+export const EDITOR_DOCK_TIP = 'Dock: hide the editor window and keep it in the Plugin editors list (the plugin keeps running)'
+
 /**
- * FIX-DAW-E5a M2: what the slot row's Editor button does now. Shown (detached) -> it docks the window (button pressed);
- * docked or closed -> it shows it. Exported for tests.
+ * FIX-DAW-E5a M2 / POLISH P4: real toggle with a fixed accessible name + aria-pressed; title describes the click action.
  */
 export function editorToggle(state: EditorEntry['state'] | undefined, pluginName: string, trackName: string): { action: 'show' | 'dock'; pressed: boolean; title: string; label: string } {
+  const label = `${pluginName} editor on ${trackName}`
   return state === 'detached'
-    ? { action: 'dock', pressed: true, title: 'Dock the plugin editor window (the plugin keeps running)', label: `Dock ${pluginName} editor on ${trackName}` }
-    : { action: 'show', pressed: false, title: 'Show the plugin editor window', label: `Show ${pluginName} editor on ${trackName}` }
+    ? { action: 'dock', pressed: true, title: EDITOR_DOCK_TIP, label }
+    : { action: 'show', pressed: false, title: 'Show the plugin editor window', label }
 }
 
-/** FIX-DAW-E5a L2: tooltips of the Plugin editors list buttons ("Dock" stays, spec section 15; the tooltip explains it). */
+/** FIX-DAW-E5a L2 / POLISH P3: tooltips of the Plugin editors list buttons ("Dock" stays, spec section 15). */
 export const EDITOR_LIST_TIPS = {
-  dock: 'Hide the window and keep it in this list; the plugin keeps running',
+  dock: EDITOR_DOCK_TIP,
   show: 'Show the plugin editor window',
   close: 'Close the window; the plugin keeps running'
 } as const

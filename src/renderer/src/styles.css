@@ -618,7 +618,8 @@ h3:first-child {
 .music-workspace > .music-status { border-bottom: 0; border-top: 1px solid var(--border); padding: 3px 12px; font-size: var(--font-sm); }
 .music-main { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; overflow: auto; }
 .music-main > * { flex-shrink: 0; min-width: 0; }
-.music-body[data-mode='mix'] > .mixer { flex: 1 1 0; max-height: none; position: static; overflow: auto; }
+/* POLISH-B4b E5a P2: Mix page pins Add / Tools; the board scrolls so buttons are never half-cut under the editors list. */
+.music-body[data-mode='mix'] > .mixer { flex: 1 1 0; max-height: none; position: static; overflow-x: auto; overflow-y: hidden; display: flex; flex-direction: column; flex-wrap: nowrap; }
 /* UX audit F22: on the Mix page the strips share the free width (92px up to 160px each); the master keeps the right edge. */
 .music-body[data-mode='mix'] > .mixer .mx-strips { flex: 1 1 auto; min-width: 0; }
 .music-body[data-mode='mix'] > .mixer .mx-strips > .mx-strip { flex: 1 1 92px; width: auto; max-width: 160px; }
@@ -630,7 +631,8 @@ h3:first-child {
 .music-dock.detached { width: 168px; border-left: 1px solid var(--border); }
 .music-dock.detached > .panel-detached { justify-content: flex-start; padding: 12px 8px; font-size: var(--font-sm); }
 .mx-popout-hint { display: inline-flex; align-items: center; }
-.music-dock > .mixer { flex: 1 1 0; min-height: 0; max-height: none; position: static; border-top: 0; flex-wrap: wrap; align-content: flex-start; overflow: auto; }
+/* POLISH-B4b E5a P1: vertical scroll lives on .mx-board so Add / Tools rows are never half-cut at the dock edge. */
+.music-dock > .mixer { flex: 1 1 0; min-height: 0; max-height: none; position: static; border-top: 0; flex-wrap: wrap; align-content: flex-start; overflow-x: auto; overflow-y: hidden; }
 .mixer.docked .mx-view { flex: 1 1 100%; }
 .mixer.docked .mx-strips { flex: 0 1 auto; min-width: 0; overflow-x: auto; }
 .mixer.docked .mx-master { margin-left: 0; position: static; flex: none; align-self: stretch; }
@@ -763,8 +765,13 @@ h3:first-child {
 .take-lane { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .take-lane li { display: flex; align-items: center; gap: 6px; font-size: var(--font-sm); padding: 1px 6px; border-radius: 4px; }
 .take-lane li.is-used { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); font-weight: 600; }
-.take-regions { list-style: none; margin: 0; padding: 0; width: 100%; display: grid; grid-template-columns: repeat(4, max-content); gap: 4px 8px; align-items: center; }
+/* POLISH-DAW-E10 N1: no width:100% — Clear / Crossfade / Curve stay on the same flex wrap row when they fit. */
+.take-regions { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, max-content); gap: 4px 8px; align-items: center; }
 .take-regions li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; font-size: var(--font-sm); border-radius: 4px; }
+.take-comp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.take-empty { margin: 0; color: var(--muted); font-size: var(--font-sm); }
+/* POLISH-DAW-E9b N1: gap above the first warp marker row matches the main Stretch row rhythm. */
+[data-testid='insp-clip-warp-list'] { margin-top: var(--space-3); display: flex; flex-direction: column; gap: var(--space-2); }
 .mixer { display: flex; gap: 8px; padding: 8px; border-top: 1px solid var(--border); overflow: auto; max-height: min(38vh, 560px); flex: none; position: sticky; bottom: 0; z-index: 3; background: var(--surface-mixer); }
 .mx-strips { display: flex; gap: 8px; }
 .mx-view { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 6px; }
@@ -848,7 +855,8 @@ summary.monitor-box-head { cursor: pointer; }
 .mx-send { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .mx-add { display: flex; flex-direction: column; gap: 4px; align-self: flex-start; }
 /* MX-1b: the master strip stays pinned at the right edge while the strips scroll sideways. */
-.mx-master { margin-left: auto; border-left: 1px solid var(--border); padding-left: 12px; position: sticky; right: 0; z-index: 1; background: var(--bg); }
+/* POLISH-B4b L1: Master sits next to the last strip on Music and Music Video (no auto gap). Sticky right keeps it in view when strips scroll. */
+.mx-master { margin-left: 0; border-left: 1px solid var(--border); padding-left: 12px; position: sticky; right: 0; z-index: 1; background: var(--bg); }
 /* Pan law lives inside the Master strip and must not spill over it (Main.png: Master docked right) */
 .mx-master { overflow: hidden; max-width: 160px; box-sizing: border-box; }
 .mx-master .mx-panlaw, .mx-master .mx-panlaw * { max-width: 100%; box-sizing: border-box; font-size: var(--font-xs); }
@@ -1083,7 +1091,12 @@ summary.monitor-box-head { cursor: pointer; }
 /* Docked (MainV3 right panel): header, the board filling the dock height, then Add group / Add return and Tools. */
 .music-dock > .mixer.docked { flex-direction: column; flex-wrap: nowrap; }
 .mixer.docked .mx-view, .mixer.docked .mx-add, .mixer.docked .mixer-tools { flex: none; }
-.mixer.docked .mx-board { flex: 1 0 auto; }
+/* Board is the only vertical scroller; Add/Tools stay whole below it (E5a P1/P2). */
+.mixer.docked .mx-board { flex: 1 1 0; min-height: 0; overflow-x: auto; overflow-y: auto; scroll-padding-block-end: var(--space-2); }
+.music-body[data-mode='mix'] > .mixer .mx-view,
+.music-body[data-mode='mix'] > .mixer .mx-add,
+.music-body[data-mode='mix'] > .mixer .mixer-tools { flex: none; }
+.music-body[data-mode='mix'] > .mixer .mx-board { flex: 1 1 0; min-height: 0; overflow-x: auto; overflow-y: auto; scroll-padding-block-end: var(--space-2); }
 /* Whole strips only: the row is cut at a strip boundary (max-width from the measurement) and scrolls one strip at a time. */
 .mixer.docked .mx-strips { scroll-snap-type: x mandatory; }
 .mixer.docked .mx-strips > .mx-strip { scroll-snap-align: start; }
@@ -2116,8 +2129,10 @@ button.primary {
 }
 .panel-chips {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--space-1);
-  white-space: nowrap;
+  max-width: 100%;
+  /* Wrap inside the chip group so Compact tiles never clip P1/P2/shared over PHOTO / ⋯ (tile-sizes HC polish). */
 }
 .chip-mini {
   font-size: 10px; /* design-check-allow: intentional non-token size (icon/badge/hero text) */
@@ -2438,12 +2453,36 @@ button.primary {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  /* Board rhythm: ~20–25 px under MIRAGE, ~28–35 px before tiles (seamless-handoff polish). */
+  gap: 0;
+}
+.login-top > .login-brand {
+  margin-bottom: var(--space-7);
+}
+.login-top > .login-choose {
+  margin: 0 0 var(--space-8);
+}
+.login-top > .notice {
+  margin: 0 0 var(--space-6);
+}
+.login-top > .login-profiles {
+  margin-bottom: var(--space-6);
 }
 .login-choose {
   margin: 0;
   color: var(--muted);
   font-size: var(--font-md);
+}
+/* Larger windows: scale the picker lockup toward the board (~180–195 px). */
+@media (min-width: 1280px) and (min-height: 800px) {
+  .login-stage-tiles .login-brand .brand-mark { width: 88px; height: 88px; }
+  .login-stage-tiles .login-brand .brand-wordmark-stacked { font-size: 34px; } /* design-check-allow: intentional non-token size (picker lockup at large windows) */
+  .login-stage-tiles .login-brand .brand-lockup-stacked { gap: var(--space-5); }
+  .login-stage-tiles .login-profile { width: 140px; }
+}
+@media (min-width: 1440px) and (min-height: 860px) {
+  .login-stage-tiles .login-brand .brand-mark { width: 96px; height: 96px; }
+  .login-stage-tiles .login-brand .brand-wordmark-stacked { font-size: 38px; } /* design-check-allow: intentional non-token size (picker lockup at large windows) */
 }
 .login-profiles {
   display: flex;
@@ -2470,8 +2509,30 @@ button.login-profile {
   color: var(--text);
   cursor: pointer;
 }
-.login-add {
-  padding: 8px 16px;
+.login-add,
+a.pk-add.login-add {
+  /* Same secondary pill as "Sign in with username and password" (seamless-handoff / login-keypad polish). */
+  display: inline-block;
+  padding: var(--space-4) var(--space-6);
+  border-radius: var(--radius-pill);
+  border: 1px solid color-mix(in srgb, var(--text) 22%, transparent);
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+  color: var(--text);
+  text-decoration: none;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.login-add:hover,
+a.pk-add.login-add:hover {
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+  border-color: color-mix(in srgb, var(--text) 22%, transparent);
+}
+.pk-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: var(--space-4);
 }
 .login-profile.selected {
   border: 2px solid var(--accent);
@@ -2564,7 +2625,9 @@ button.login-profile {
 /* Short windows: the login column (logo, tiles, card with keypad, footer) fits without scrolling down to 700 px high. */
 @media (max-height: 950px) {
   .lock-screen.login-screen { row-gap: 16px; }
-  .login-top { gap: 8px; }
+  .login-top { gap: 0; }
+  .login-top > .login-brand { margin-bottom: var(--space-6); }
+  .login-top > .login-choose { margin: 0 0 var(--space-7); }
   .login-brand .brand-lockup-stacked { gap: 10px; }
   .login-brand .brand-mark { width: 56px; height: 56px; }
   .login-brand .brand-wordmark-stacked { font-size: 24px; } /* design-check-allow: intentional non-token size (compact login logo on short windows) */
@@ -2573,7 +2636,9 @@ button.login-profile {
 }
 @media (max-height: 800px) {
   .lock-screen.login-screen { row-gap: 8px; padding: 8px 16px; }
-  .login-top { gap: 6px; }
+  .login-top { gap: 0; }
+  .login-top > .login-brand { margin-bottom: var(--space-5); }
+  .login-top > .login-choose { margin: 0 0 var(--space-6); }
   .login-brand .brand-lockup-stacked { gap: 6px; }
   .login-brand .brand-mark { width: 48px; height: 48px; }
   .login-brand .brand-wordmark-stacked { font-size: 20px; } /* design-check-allow: intentional non-token size (compact login logo on short windows) */
@@ -2706,6 +2771,7 @@ button.link:hover {
   font-weight: 600;
   letter-spacing: 0.18em;
   color: var(--muted);
+  min-height: 1em;
 }
 .keypad button:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text) 22%, transparent);
@@ -2804,9 +2870,29 @@ button.link:hover {
   --login-pad-rows: calc(4 * clamp(52px, 8.4vh, 72px) + 3 * clamp(6px, 1.5vh, 14px)); /* design-check-allow: same clamps as the keypad */
   min-height: calc(var(--login-pad-rows) + var(--login-pad-rest)); /* design-check-allow: keypad height reserve */
   --login-pad-rest: 182px; /* design-check-allow: measured keypad remainder */
+  /* Keep height for hand-over geometry; never draw an empty bordered frame (HC / forced colours). */
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
 @media (max-height: 800px) {
   .login-pad-body { --login-pad-rest: 174px; } /* design-check-allow: measured keypad remainder (short windows) */
+}
+@media (forced-colors: active) {
+  .login-pad-body:empty,
+  [data-picker-stage='handover'] .login-pad-body {
+    border: none !important;
+    outline: none !important;
+    forced-color-adjust: none;
+    background: transparent !important;
+  }
+  .login-stage-tiles .brand-wordmark-stacked,
+  .login-stage-tiles .brand-wordmark {
+    forced-color-adjust: none;
+  }
+  .profile-avatar {
+    outline: 2px solid CanvasText;
+  }
 }
 .lock-box.login-card.login-bare .login-who {
   flex-direction: column;
@@ -2842,7 +2928,8 @@ button.link:hover {
   justify-content: center;
   flex-wrap: wrap;
   gap: var(--space-4);
-  margin-top: var(--space-3);
+  /* Board: ~18 px between bottom key row and action pills (POLISH-v5-login-keypad). */
+  margin-top: var(--space-6);
 }
 .ui-btn.login-pill {
   border-radius: var(--radius-pill);
@@ -2876,6 +2963,12 @@ button.link:hover {
   min-height: 18px;
   margin-top: 8px;
   font-size: var(--font-sm);
+}
+:root[data-contrast='high'] .lock-error,
+:root[data-contrast='high'] .lock-box.login-card .lock-error.pin-message {
+  /* Bold danger ink; High contrast danger already clears 4.5:1 on black. */
+  color: var(--danger);
+  font-weight: 700;
 }
 
 /* Security dialog re-auth gate: unlock card only until verify (no tab bar behind it). */
@@ -6486,10 +6579,24 @@ input.narrow {
   block-size: min(820px, calc(100vh - var(--space-8) * 2));
   overflow: hidden;
 }
-/* Music has 3 goals and a short form: a narrower, shorter window, same header/footer behaviour. */
+/* Music has 3 goals and a short form: a narrower, shorter window, same header/footer behaviour.
+   Height fits Normal content (<60 px empty body) while keeping Normal/Advanced switch still (3511c1c). */
 .ui-dialog.export-window.export-window-music {
   inline-size: min(900px, calc(100vw - 240px));
-  block-size: min(640px, calc(100vh - var(--space-8) * 2));
+  block-size: min(460px, calc(100vh - var(--space-8) * 2));
+}
+/* Board: checks in a bordered box; sticky at the top of the Advanced body so J2K options don't scroll them away. */
+.export-checks-box {
+  margin-block-end: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-thin) solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--panel-2);
+}
+.export-window .ui-dialog-body > .export-checks-box {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
 }
 .export-window .ui-dialog-body {
   flex: 1 1 auto;
@@ -7186,7 +7293,8 @@ input.narrow {
 }
 .mixer-panel {
   position: fixed;
-  top: 48px;
+  /* POLISH-B4b L2: clear the menu row + studio bar (Export stays visible at 1366). */
+  top: max(48px, calc(var(--space-8) * 4.5));
   right: 8px;
   bottom: 8px;
   z-index: 60;
@@ -8862,7 +8970,8 @@ html:has(.onb-screen) body {
   z-index: 151;
   display: flex;
   flex-direction: column;
-  width: min(380px, 100vw);
+  /* ~430–440 at 1440; still fits at 1366 via 100vw. */
+  width: min(440px, 100vw);
   background: var(--panel);
   border-left: 1px solid var(--border);
   box-shadow: -8px 0 24px rgba(0, 0, 0, 0.35); /* design-check-allow: legacy literal with no token yet */
@@ -8871,20 +8980,22 @@ html:has(.onb-screen) body {
   outline: none;
 }
 .notification-centre:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
+  /* Thinner inset focus frame; still visible in every theme. */
+  outline: 1px solid var(--focus);
+  outline-offset: -1px;
 }
 [data-notifications-open] .tutorial-panel,
 [data-notifications-open] .help-panel,
 [data-notifications-open] .assistant-panel {
   top: var(--notification-top, 48px);
-  right: min(380px, 100vw);
+  right: min(440px, 100vw);
   /* Same bottom as the centre so the status strip stays readable beside both panels. */
   bottom: 26px;
 }
 .notification-centre-head {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
   padding: 10px 12px;
   border-bottom: 1px solid var(--border);
@@ -8901,28 +9012,35 @@ html:has(.onb-screen) body {
   color: var(--muted);
 }
 .notification-filters {
-  display: flex;
-  gap: 2px;
-  padding: 6px 10px 0;
-  border-bottom: 1px solid var(--border);
+  display: inline-flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  margin: 0 12px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--panel-2);
+  width: calc(100% - 24px);
+  box-sizing: border-box;
 }
-.notification-filters button {
+.notification-filters button,
+.notification-filters .ui-btn {
   flex: 1;
-  padding: 7px 8px;
+  padding: 6px 8px;
   border: none;
-  border-bottom: 2px solid transparent;
-  border-radius: 6px 6px 0 0;
+  border-radius: 999px;
   background: transparent;
   color: var(--muted);
   font-size: var(--font-sm);
+  box-shadow: none;
   cursor: pointer;
 }
 .notification-filters button.active,
 .notification-filters button.is-selected,
-.notification-filters button[aria-selected='true'] {
-  color: var(--text);
-  border-bottom-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+.notification-filters button[aria-selected='true'],
+.notification-filters .ui-btn.active,
+.notification-filters .ui-btn[aria-selected='true'] {
+  color: var(--accent-fg);
+  background: var(--accent);
 }
 .notification-list {
   flex: 1;
@@ -8942,22 +9060,18 @@ html:has(.onb-screen) body {
   padding: 9px;
   border-radius: 8px;
   background: var(--panel-2);
-  box-shadow: inset 3px 0 0 var(--muted);
+  /* No default left bar; only export finished/failed and updates keep a colour accent. */
+  box-shadow: none;
 }
-.notification-card.tone-ok {
+.notification-card[data-kind='export'].tone-ok {
   box-shadow: inset 3px 0 0 var(--ok);
 }
-.notification-card.tone-error {
+.notification-card[data-kind='export'].tone-error {
   box-shadow: inset 3px 0 0 var(--danger);
 }
-.notification-card.tone-warn {
-  box-shadow: inset 3px 0 0 var(--warn);
-}
-.notification-card.tone-info {
+/* Update cards: cool info bar from the shared accent-2 token (tokens only; board wants blue when accent is blue). */
+.notification-card[data-kind='update'] {
   box-shadow: inset 3px 0 0 var(--accent-2);
-}
-.notification-card.tone-accent {
-  box-shadow: inset 3px 0 0 var(--mirage-violet, var(--accent));
 }
 .notification-card.read {
   opacity: 0.85;
@@ -10319,8 +10433,8 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-recent-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 10px; text-align: left; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 6px; cursor: pointer; }
 .hub-recent-item:hover { border-color: var(--accent); }
 .hub-recent-item span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hub-recent-blank { display: block; flex: none; background: linear-gradient(135deg, var(--accent-soft), var(--panel-2)); border-radius: 4px; }
-.hub-recent-placeholder { display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--accent-soft), var(--panel-2)); color: var(--muted); }
+.hub-recent-blank { display: block; flex: none; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 38%, var(--panel-2)), var(--panel)); border-radius: 4px; }
+.hub-recent-placeholder { display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, color-mix(in srgb, var(--accent) 42%, var(--panel-2)), color-mix(in srgb, var(--accent-2) 28%, var(--panel))); color: var(--muted); }
 .hub-continue-sections { display: flex; gap: 3px; width: 100%; margin-top: 8px; }
 .hub-continue-sections > span { flex: 1; height: 6px; border-radius: 2px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); opacity: 0.45; }
 .hub-continue-sections > span:nth-child(2n) { opacity: 0.25; }
@@ -10719,11 +10833,21 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .player-dock.player-float { width: 340px; height: auto; min-width: 300px; min-height: 0; max-height: calc(100vh - 120px); z-index: 35; }
 .player.v-float { grid-template-rows: auto auto; }
 .player.v-float .player-head { padding: var(--space-2) var(--space-3); }
-.player.v-float .player-stage { flex: none; height: 170px; }
+/* Float picture centred in the stage (equal left/right margins; 3511a3). */
+.player.v-float .player-stage { flex: none; height: 170px; display: flex; align-items: center; justify-content: center; }
+.player.v-float .player-media { width: auto; height: auto; max-width: 100%; max-height: 100%; }
 .player.v-float .player-bar { padding: var(--space-2) var(--space-3); }
 .player-float .player.v-float > .player-queue { max-height: none; min-height: 0; }
 .player.v-float .player-queue ol { max-height: 124px; }
 .player.v-float .player-queue li { height: 40px; }
+/* Keep Library "change…" footer clear of the floating player (3511a3). */
+body:has([data-testid="player-float"]) .library-ws {
+  padding-bottom: 240px;
+}
+body:has([data-testid="player-float"]) .lib-storage {
+  position: relative;
+  z-index: 1;
+}
 
 /* Music Studio design primitives (SH-3, internal; shown only in the dev gallery). All colours are theme tokens. */
 .mu-gallery { height: 100vh; overflow: auto; padding: 12px 16px; background: var(--bg); color: var(--text); font-size: var(--font-md); }
@@ -10800,7 +10924,20 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .mu-plugins > * { flex-shrink: 0; }
 .mu-plugins > .mu-plugins-scroll { flex: 0 1 auto; min-height: calc(var(--space-8) * 4); overflow-y: auto; border-bottom: var(--border-thin) solid var(--border); }
 .mu-plugins-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-overlay); }
+/* POLISH-plugins-dialog: Name keeps a usable min width; Status reason wraps before the name wraps. */
+.mu-plugins-scroll th:nth-child(1),
+.mu-plugins-scroll td:nth-child(1) { min-width: calc(var(--space-8) * 3); }
+.mu-plugins-scroll td:nth-child(5) { white-space: normal; max-width: calc(var(--space-8) * 4); }
 .mu-plugins-scroll td:last-child { width: 1%; white-space: nowrap; }
+/* POLISH-DAW-E4a N1: not-processing cue without opacity on the label/value (readable in Light + HC). */
+.mu-plugslot-mix-idle .ui-label,
+.mu-plugslot-mix-idle .ui-slider-readout { color: var(--muted); }
+.mu-plugslot-mix-idle .ui-range { opacity: var(--state-disabled-opacity); }
+:root[data-contrast='high'] .mu-plugslot-mix-idle .ui-label,
+:root[data-contrast='high'] .mu-plugslot-mix-idle .ui-slider-readout { color: var(--text); }
+.mu-plugpanel-title { margin: 0; font: inherit; font-weight: 600; color: var(--text); }
+/* POLISH-DAW-G2 U3: Show in mixer reads as an action (link affordance), not hint text. */
+.mu-outputs-show { text-decoration: underline; text-underline-offset: 2px; }
 .mu-plugins-detail { display: block; font-size: var(--font-xs); }
 .mu-plugins-selected { padding: var(--space-3) 0; border-bottom: var(--border-thin) solid var(--border); }
 .mu-plugins-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); margin: 0; }
@@ -11299,20 +11436,24 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
   flex: 1 1 auto;
 }
 .settings-wizard-step-btn {
-  display: flex;
+  display: grid;
+  grid-template-columns: calc(var(--space-7) + var(--space-2)) 1fr; /* ~28px badge column; titles share one left edge */
   gap: var(--space-3);
+  align-items: start;
   width: 100%;
   text-align: left;
-  border: 0;
-  background: transparent;
+  border: var(--border-thin) solid var(--border);
+  background: var(--panel-2);
   color: var(--text);
   font: inherit;
-  padding: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-sm);
   cursor: pointer;
 }
 .settings-wizard-step.is-current .settings-wizard-step-btn {
   background: var(--state-selected);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 var(--border-thin) var(--accent);
 }
 .settings-wizard-step-btn:hover {
   background: var(--state-hover);
@@ -11323,29 +11464,32 @@ button.mx-value:hover, button.mx-value:focus-visible { border-color: var(--borde
 }
 .settings-wizard-mark {
   flex: 0 0 auto;
-  width: var(--space-5);
-  height: var(--space-5);
+  width: calc(var(--space-7) + var(--space-2)); /* 28px */
+  height: calc(var(--space-7) + var(--space-2));
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--panel-2);
+  justify-self: center;
+  background: var(--panel);
   color: var(--muted);
   font-size: var(--font-sm);
+  font-weight: 650;
 }
 .settings-wizard-step.is-done .settings-wizard-mark {
   background: var(--accent);
-  color: var(--text);
+  color: var(--accent-fg);
 }
 .settings-wizard-step.is-current .settings-wizard-mark {
   background: var(--accent);
-  color: var(--text);
+  color: var(--accent-fg);
 }
 .settings-wizard-texts {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   min-width: 0;
+  text-align: left;
 }
 .settings-wizard-step-title {
   font-weight: 600;

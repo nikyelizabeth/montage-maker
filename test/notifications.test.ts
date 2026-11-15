@@ -74,6 +74,42 @@ describe('notifications (UQ-8)', () => {
     assert.equal(notificationFromJob({ id: 'j3', type: 'render', title: 'x', status: 'running' }), null)
   })
 
+  it('J2K sequence finished card: Open folder, no Play; MXF and mp4 keep Play (3514mb1c N2)', () => {
+    const seq = notificationFromJob({
+      id: 'j2k-seq',
+      type: 'render',
+      title: 'Film',
+      status: 'done',
+      destRoot: 'C:\\out',
+      outputs: ['C:\\out\\Film_j2k']
+    })
+    assert.ok(seq)
+    assert.ok(seq.actions.some((a) => a.id === 'open-folder'))
+    assert.ok(!seq.actions.some((a) => a.id === 'play'))
+
+    const mxf = notificationFromJob({
+      id: 'j2k-mxf',
+      type: 'render',
+      title: 'Film',
+      status: 'done',
+      destRoot: 'C:\\out',
+      outputs: ['C:\\out\\Film.mxf']
+    })
+    assert.ok(mxf)
+    assert.ok(mxf.actions.some((a) => a.id === 'play'))
+
+    const mp4 = notificationFromJob({
+      id: 'j-mp4',
+      type: 'render',
+      title: 'Coast',
+      status: 'done',
+      destRoot: 'C:\\out',
+      outputs: ['C:\\out\\a.mp4']
+    })
+    assert.ok(mp4)
+    assert.ok(mp4.actions.some((a) => a.id === 'play'))
+  })
+
   it('maps update ready', () => {
     const n = notificationFromUpdate({ version: '1.6.8', state: 'downloaded' })
     assert.ok(n)

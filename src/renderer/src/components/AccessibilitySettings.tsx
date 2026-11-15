@@ -50,7 +50,7 @@ export function AccessibilitySettings({ ui, onChange }: Props): React.JSX.Elemen
       />
       <PrefsBooleanRow
         testId="high-contrast-pref"
-        label="High contrast (dark themes)"
+        label="High contrast"
         checked={a.highContrast === true}
         onChange={(on) => {
           const { highContrast: _h, ...rest } = a

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { destroyScratch, resetScratch, scratchPath, scratchRouting, setScratchRoot } from '../src/main/scratch'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { cleanJ2k, j2kOutputExt, j2kPixFmt, j2kSequenceName, j2kVideoFilter, J2K_DEFAULTS, j2kSizeRatio, j2kResultLine, scaleJ2kSize, type J2kOptions } from '../src/shared/jpeg2000'
+import { cleanJ2k, j2kOutputExt, j2kPixFmt, j2kProblem, j2kSequenceName, j2kVideoFilter, J2K_DEFAULTS, j2kSizeRatio, j2kResultLine, scaleJ2kSize, type J2kOptions } from '../src/shared/jpeg2000'
 import {
   advancedExportFormats, DEFAULT_FORMAT, EXPORT_FORMATS, exportFormat, exportOutputExt, formatAvailability, formatBackends, hdrRefusal, j2kRequestProblem,
   offeredExportFormats, resolveExportFormatId, workflowCategory
@@ -42,7 +42,11 @@ test('result line (3514mb1a): names the sequence folder and its WAV, or the MXF 
   const seq = j2kResultLine('C:\\Out\\Film_j2k')!
   assert.equal(seq.kind, 'sequence')
   assert.equal(seq.name, 'Film_j2k')
-  assert.match(seq.text, /^Folder Film_j2k \(.*Film\.wav/)
+  assert.match(seq.text, /^Folder Film_j2k \(one picture file per frame, plus Film\.wav\)$/)
+  const silent = j2kResultLine('C:\\Out\\Film_j2k', { hasSound: false })!
+  assert.equal(silent.kind, 'sequence')
+  assert.match(silent.text, /^Folder Film_j2k \(one picture file per frame\)$/)
+  assert.doesNotMatch(silent.text, /\.wav/)
   const mxf = j2kResultLine('C:/Out/Film.mxf')!
   assert.equal(mxf.kind, 'mxf')
   assert.match(mxf.text, /^MXF file Film\.mxf/)
@@ -72,6 +76,12 @@ test('format entry: advanced-only, private-only, lossless-master category, FFV1 
   assert.equal(PROBE_NAMES.jpeg2000, 'ffv1')
   assert.deepEqual(formatEncodeArgs(exportFormat('mov-prores'), CPU_ENCODER, { quality: 'standard', preset: 'veryfast', threads: 4 }, false).codec, ['-c:v', 'prores_ks', '-profile:v', '2', '-pix_fmt', 'yuv422p10le', '-threads', '4'])
   assert.match(hdrRefusal(J2K, { transfer: 'pq' } as never)!, /SDR/)
+})
+
+test('Colour option / reason use prime marks X′Y′Z′ (3514mb1c N4)', () => {
+  const reason = j2kProblem({ ...J2K_DEFAULTS, colour: 'xyz', depth: 16 })!
+  assert.match(reason, /X′Y′Z′/)
+  assert.equal(reason.includes("X'Y'Z'"), false)
 })
 
 test('options: cleanJ2k repairs X′Y′Z′, names, refusals', () => {

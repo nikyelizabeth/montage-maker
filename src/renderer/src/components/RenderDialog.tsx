@@ -358,7 +358,11 @@ export function RenderDialog(props: Props): React.JSX.Element {
                   ))}
                 </ul>
                 {job.outputs.map((o) => {
-                  const line = isProtectedPath(o) ? null : j2kResultLine(o)
+                  if (isProtectedPath(o)) return null
+                  // WAV clause only when this montage has sound (3514mb1c N5).
+                  const hasSound =
+                    project.audio.length > 0 || project.media.some((m) => m.kind === 'video' && m.hasAudio !== false)
+                  const line = j2kResultLine(o, { hasSound })
                   return line ? (
                     <p key={`j2k-${o}`} className="small" data-testid="j2k-result-name">
                       {line.text}

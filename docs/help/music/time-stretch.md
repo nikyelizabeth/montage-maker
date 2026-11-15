@@ -15,6 +15,8 @@ Make an audio clip longer or shorter without changing its pitch, or change its p
    - **High · High CPU**: best for chords and full mixes; sharp drum hits can soften slightly. Formants (the character of a voice) are not preserved when the pitch changes.
 5. Press **Apply stretch**. The new audio is made in the Jobs list (where you can cancel it); when it is done the clip shows its new length and a line such as "Stretched 2.000 s → 4.000 s (192000 samples)".
 
+If the audio engine is not running, Apply stretch explains that nothing was changed and asks you to check **Audio** in the status bar, then try again.
+
 **Remove stretch** plays the original audio again at its original length. **Undo** (Ctrl+Z) brings back the clip as it was before, in one step.
 
 ## What happens to your audio

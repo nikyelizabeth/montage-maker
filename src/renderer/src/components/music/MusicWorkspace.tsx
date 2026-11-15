@@ -94,12 +94,21 @@ function loadDock(): number {
 
 // Feature-limitation notices hidden in this app session (session storage: view state only, never part of the project).
 const NOTICE_KEY = 'mm.music.hiddenNotices'
+/** POLISH-DAW-E10 N4: takes intro dismissed per profile (Electron partition / localStorage), never project data. */
+const TAKES_NOTICE_KEY = 'mm.music.takesNoticeHidden'
 function loadHiddenNotices(): string[] {
   try {
     const v: unknown = JSON.parse(sessionStorage.getItem(NOTICE_KEY) ?? '[]')
     return Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []
   } catch {
     return []
+  }
+}
+function loadTakesNoticeHidden(): boolean {
+  try {
+    return localStorage.getItem(TAKES_NOTICE_KEY) === '1'
+  } catch {
+    return false
   }
 }
 
@@ -323,6 +332,15 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
   // The insert-effects notice can be hidden for this session; a different limitation text (another project or feature) shows again.
   // Mix render keeps refusing on its own (RenderMixDialog / main), so hiding the notice never hides the refusal.
   const { noticeHidden, hideNotice } = useHiddenNotice(limitation)
+  const [takesNoticeHidden, setTakesNoticeHidden] = useState(loadTakesNoticeHidden)
+  const hideTakesNotice = (): void => {
+    setTakesNoticeHidden(true)
+    try {
+      localStorage.setItem(TAKES_NOTICE_KEY, '1')
+    } catch {
+      /* view state only */
+    }
+  }
   // DAW-E7d: the engine plays the section with the strips' automation modes and live gesture overrides applied
   const syncError = useEngineSync(ready, useEngineSection(section))
   return (
@@ -336,7 +354,11 @@ export function MusicWorkspace({ music, view }: { music: unknown; view: Workspac
       {/* UX-8: music Activity centre on the existing jobs queue (mix/stems/bounce/stretch); hidden when empty. */}
       <MusicActivityCentre />
       {limitation && !noticeHidden && <Notice testId="music-feature-notice" onDismiss={hideNotice}>{limitation}</Notice>}
-      {!!section?.takeLanes?.length && !!section.takes?.length && <p className="muted small" data-testid="music-takes-notice">Earlier recording passes are saved as take lanes. Pick takes and fades in the take lanes panel under the arrangement; a track with a comp plays the comp.</p>}
+      {!!section?.takeLanes?.length && !!section.takes?.length && !takesNoticeHidden && (
+        <Notice testId="music-takes-notice" onDismiss={hideTakesNotice} dismissLabel="Dismiss take lanes tip">
+          Earlier recording passes are saved as take lanes. Pick takes and fades in the take lanes panel under the arrangement; a track with a comp plays the comp.
+        </Notice>
+      )}
       {section && <MusicBody section={section} />}
       <div className={`studio-notice${section ? ' compact' : ''}`} data-testid="music-empty" data-state={section ? (clips ? 'content' : 'empty') : read.status}>
         {section && clips === 0 && (

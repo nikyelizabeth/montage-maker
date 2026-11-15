@@ -46,6 +46,7 @@ import { DECOY_REPLIES } from './decoy'
 import { electronSealer, setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { installAppMenu } from './appMenu'
+import { startAutomation } from './automation'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
 import { cancelLoudness, playerLoudness, enqueueInPlayerWindow,initPlayerWindow, openPlayerWindow, resetPlayerWindow, syncPlayerQueue, playerActionDone, playerAudioTrack, playerSubtitle, playerTracks, probeForPlayer, requestPlayerAction, takePlayerQueue } from './playerWindow'
 import { initPictureOutputWindow, stopPictureOutput } from './pictureOutputWindow'
@@ -2408,6 +2409,20 @@ function registerIpc(): void {
   // Picture output (Phase 3) reads the same chase snapshot the transport follow uses — no second policy.
   pictureChaseView = () => timecodeSync.chaseView()
   app.on('before-quit', () => { void timecodeSync.stop() })
+  // Local automation API: off unless the test-hook switch is on (src/main/automation).
+  void startAutomation({
+    editor: () => win ?? null,
+    isLocked,
+    inDecoy,
+    // Fail closed: any lock/encryption on the profile or a protected project means no pixels leave the app (renderer-only surfaces are not visible here).
+    protectedVisible: () => isEncrypted() || lockConfigured() || editorProject?.protectedProject === true,
+    context: () => ({
+      projectLocked: isLocked(),
+      projectProtected: editorProject?.protectedProject === true,
+      projectEncrypted: isEncrypted(),
+      windowsOpen: !!win && !win.isDestroyed()
+    })
+  }).catch(() => undefined)
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
   // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves

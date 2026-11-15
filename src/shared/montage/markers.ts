@@ -143,3 +143,49 @@ export function chapterMetadata(list: readonly Marker[] | undefined, from: numbe
   const esc = (t: string): string => t.replace(/[=;#\\\n\r]/g, (c) => (c === '\n' || c === '\r' ? ' ' : `\\${c}`))
   return ';FFMETADATA1\n' + chapters.map((c) => `[CHAPTER]\nTIMEBASE=1/1000\nSTART=${c.s}\nEND=${c.e}\ntitle=${esc(c.title)}\n`).join('')
 }
+
+/**
+ * YouTube description chapter lines: `0:00 Title` (or `0:00:00` when ≥ 1 h). Uses each marker's start `t`.
+ * Platform rules we document (not enforced as a hard refuse — the text is still produced):
+ * - first chapter at 0:00
+ * - at least three chapters
+ * - neighbouring starts at least 10 seconds apart
+ */
+export const YOUTUBE_CHAPTER_MIN_GAP = 10
+export const YOUTUBE_CHAPTER_MIN_COUNT = 3
+
+/** `m:ss` or `h:mm:ss` with no fractional seconds (YouTube description style). */
+export function youtubeChapterClock(t: number): string {
+  const s = Math.max(0, Math.floor(t + 1e-9))
+  const h = Math.floor(s / 3600)
+  const m = Math.floor((s % 3600) / 60)
+  const sec = s % 60
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}`
+  return `${m}:${String(sec).padStart(2, '0')}`
+}
+
+export interface YoutubeChapterCheck {
+  /** Description body (one chapter per line, CRLF). Empty when there are no markers. */
+  text: string
+  /** True when first / count / 10 s gap rules are all met. */
+  ok: boolean
+  /** Human reasons when `ok` is false (for UI tips / help). */
+  warnings: string[]
+}
+
+/** Builds YouTube description chapter text and reports the documented rules. */
+export function youtubeChapterText(list: readonly Marker[] | undefined): YoutubeChapterCheck {
+  const sorted = sortedMarkers(list)
+  const warnings: string[] = []
+  if (!sorted.length) return { text: '', ok: false, warnings: ['Add at least three markers (first at 0:00) to use as chapters.'] }
+  if (sorted[0].t > MARKER_EPS) warnings.push('The first chapter should start at 0:00.')
+  if (sorted.length < YOUTUBE_CHAPTER_MIN_COUNT) warnings.push(`Add at least ${YOUTUBE_CHAPTER_MIN_COUNT} chapters.`)
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i].t - sorted[i - 1].t + 1e-9 < YOUTUBE_CHAPTER_MIN_GAP) {
+      warnings.push(`Keep at least ${YOUTUBE_CHAPTER_MIN_GAP} seconds between chapters.`)
+      break
+    }
+  }
+  const lines = sorted.map((m) => `${youtubeChapterClock(m.t)} ${m.name || 'Marker'}`)
+  return { text: lines.join('\r\n') + '\r\n', ok: warnings.length === 0, warnings }
+}

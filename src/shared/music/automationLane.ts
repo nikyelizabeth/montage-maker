@@ -20,9 +20,21 @@ export const LANE_VALUE_INSET = 7
 /** Inset for a lane `height` px high (smaller in very short lanes so the value range keeps half the height). */
 export const laneInset = (height: number): number => Math.max(0, Math.min(LANE_VALUE_INSET, height / 4))
 
+/**
+ * Display range for volume lanes (data still uses KF_PROPS −60..+24). A tighter window makes
+ * −18/0/−6/−12 dB shapes readable in a 40 px lane (POLISH-B4b curve editor).
+ */
+/** −30..+6 keeps −12↔0 above 8 px in a 40 px lane while still covering typical mix moves. */
+export const VOLUME_LANE_RANGE = { min: -30, max: 6 } as const
+
+/** Visual min/max for lane y mapping (volume uses VOLUME_LANE_RANGE; others use automationRange). */
+export function laneDisplayRange(prop: AutomationCurve['prop']): { min: number; max: number } {
+  return prop === 'volume' ? VOLUME_LANE_RANGE : rangeOf(prop)
+}
+
 /** Value -> y in a lane `height` px high (max at the top, min at the bottom, inset by half a diamond). */
 export function valueToY(prop: AutomationCurve['prop'], v: number, height: number): number {
-  const { min, max } = rangeOf(prop)
+  const { min, max } = laneDisplayRange(prop)
   const t = max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0
   const pad = laneInset(height)
   return pad + (1 - t) * Math.max(0, height - 2 * pad)
@@ -51,9 +63,9 @@ export function planAutomationMove(c: AutomationCurve, positions: readonly numbe
   return out
 }
 
-/** y inside a lane `height` px high -> value (the inverse of `valueToY`, clamped to the property range). */
+/** y inside a lane `height` px high -> value (the inverse of `valueToY`, clamped to the display range). */
 export function yToValue(prop: AutomationCurve['prop'], y: number, height: number): number {
-  const { min, max } = rangeOf(prop)
+  const { min, max } = laneDisplayRange(prop)
   const pad = laneInset(height)
   const span = Math.max(1, height - 2 * pad)
   const t = Math.min(1, Math.max(0, 1 - (y - pad) / span))

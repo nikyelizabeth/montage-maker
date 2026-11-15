@@ -4,7 +4,7 @@ import { readSource } from './helpers/source'
 import { COMMANDS, commandById, commandState, isCommandId, shortcutGroups, validateCommands, type CommandContext } from '../src/shared/commands'
 import { allToolIds } from '../src/shared/toolbarModel'
 import { MENU_MODEL, menuCommandIds, unresolvedMenuIds } from '../src/shared/menuModel'
-import { registerCommand, runCommand, clearCommands, hasBinding } from '../src/renderer/src/store/commands'
+import { registerCommand, runCommand, clearCommands, hasBinding, unboundCommandWhy } from '../src/renderer/src/store/commands'
 
 const base: CommandContext = {
   locked: false,
@@ -19,6 +19,13 @@ const state = (id: string, over: Partial<CommandContext> = {}) => commandState(c
 
 test('command table is sound: unique ids, parsable accelerators, no global collisions', () => {
   assert.deepEqual(validateCommands(), [])
+})
+
+test('POLISH-plugins-dialog: Plugins… sits under Tools (same group as its menu), not View', () => {
+  const c = commandById('music.pluginBrowser')
+  assert.ok(c)
+  assert.equal(c!.category, 'Tools')
+  assert.equal(c!.label, 'Plugins…')
 })
 
 test('validateCommands catches duplicates and collisions', () => {
@@ -229,6 +236,13 @@ test('store: unknown ids are refused, last registration wins, unregister only re
   assert.equal(await runCommand('file.save'), false)
   assert.deepEqual(calls, ['b'])
   void MENU_MODEL
+})
+
+test('E8b R1: unbound Controller mapping is unavailable with Open the Mixer first', () => {
+  clearCommands()
+  assert.equal(hasBinding('music.controllerMapping'), false)
+  assert.equal(unboundCommandWhy('music.controllerMapping'), 'Open the Mixer first')
+  assert.equal(unboundCommandWhy('file.save'), 'Not available right now')
 })
 
 test('music transport needs: engine and record target disable with a reason; unknown counts as met', () => {

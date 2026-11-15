@@ -10,7 +10,7 @@ Open **Estimate details** in the Export window. The **How it’s made** line say
 - **Joined from rendered scenes**: every scene is already rendered; they are joined and copied without re-encoding.
 - **Rendered**: the picture is new or changed, so the video is rendered.
 
-When you export several files at once, each file is listed with its own line.
+When you export several files at once, each file is listed with its own line. If every file uses the same plan, the line is shown once as **All N files:** (for example **All 3 files: Made together**).
 
 Some exports are always rendered: MKV and WebM files, and exports split into equal parts. Projects with overlays (such as text or images drawn over the picture) are estimated as **Rendered**, because the overlays are only drawn during the export; the export may still finish quicker than the estimate.
 
@@ -34,9 +34,11 @@ The extra files go into the same folder as the main file and follow the same “
 
 For a **Part** or **Each panel**, **Also make** stays in its place but is greyed out: its **i** says why, and your ticks are kept for when you go back to **Whole** (nothing extra is made meanwhile). It is not shown for several videos at once, or when the montage changes layout between scenes (or has inserted scenes).
 
-With extra files, the size in the summary line and at the bottom of the window is the total, for example “≈ 3.1 MB for 3 files”. In **Estimate details**, **Video length** lists the size of each file (for example “1920×1080, 1280×720, 608×1080”), and the summary line names the same encoder as the estimate (for example “CPU (x264)” when **Settings › Performance** uses the processor).
+![Also make disabled for Part, Mirage](images/export-versions-also-make-disabled-mirage.png)
 
-In **Estimate details**, **How it’s made** lists each file:
+With extra files, the size in the summary line and at the bottom of the window is the total, for example “≈ 3.1 MB for 3 files”. In **Estimate details**, **Video length** lists the size of each file (for example “1920×1080, 1280×720, 608×1080”), and the summary line names the same short encoder as the estimate (for example “NVIDIA NVENC” without the device name; the full device name stays in Estimate details).
+
+In **Estimate details**, **How it’s made** lists each file (or one shared **All N files** line when every file uses the same plan):
 
 - **Made together**: all the files are made in one pass over the panels, which is quicker than making them one by one. This needs enough free memory.
 - **Rendered** with the reason “The graphics card encoder makes one version at a time” or “there is not enough free memory”: the files are made one after another, each from the start.

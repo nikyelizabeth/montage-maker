@@ -35,6 +35,11 @@ export function hasBinding(id: string): boolean {
   return bindings.has(id)
 }
 
+/** Ctrl K reason when a visible command has no mounted handler (E8b R1 option A). */
+export function unboundCommandWhy(id: string): string {
+  return id === 'music.controllerMapping' ? 'Open the Mixer first' : 'Not available right now'
+}
+
 /** Run a command by id. Returns false when the id is unknown or has no handler bound. */
 export async function runCommand(id: string): Promise<boolean> {
   const b = bindings.get(id)

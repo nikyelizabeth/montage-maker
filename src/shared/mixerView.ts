@@ -15,7 +15,8 @@ export interface MixerView {
 }
 
 export const FADER_HEIGHT_DEFAULT = 90
-export const FADER_HEIGHT_MIN = 90
+/** POLISH-B4b L3: allow shorter faders so name/dB/M/S stay on screen at 125%/150% without scrolling. */
+export const FADER_HEIGHT_MIN = 60
 export const FADER_HEIGHT_MAX = 360
 export const FADER_HEIGHT_STEP = 30
 

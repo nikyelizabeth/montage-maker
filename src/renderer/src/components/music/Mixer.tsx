@@ -320,6 +320,19 @@ function StripPerfDetail({ trackId, pdc, loads, sampleRate }: { trackId: string;
 
 const additiveKey = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean => e.ctrlKey || e.metaKey || e.shiftKey
 
+/** POLISH-DAW-G2 U1: linked output strips show a middle ellipsis so "Out 2" / "Out 3" stay distinct; title keeps the full name. */
+export function shortStripName(name: string, maxChars = 14): string {
+  const m = /^(.*?)\s+(Output\s+(\d+))$/i.exec(name)
+  if (m) {
+    const out = `Out ${m[3]}`
+    const headBudget = Math.max(2, maxChars - out.length - 1)
+    const head = m[1].length > headBudget ? m[1].slice(0, headBudget) : m[1]
+    return `${head}…${out}`
+  }
+  if (name.length <= maxChars) return name
+  return `${name.slice(0, Math.max(1, maxChars - 1))}…`
+}
+
 function StripName({ track, selected }: { track: MixTrack; selected: boolean }): React.JSX.Element {
   const [editing, setEditing] = useState(false)
   const nameDone = useRef(false)
@@ -370,7 +383,7 @@ function StripName({ track, selected }: { track: MixTrack; selected: boolean }):
       }}
     >
       {trackIconGlyph(track.icon) ? <span aria-hidden="true">{trackIconGlyph(track.icon)} </span> : null}
-      {track.name}
+      <span className="mx-name-text" data-testid="mixer-name-text">{shortStripName(track.name)}</span>
     </h4>
   )
 }

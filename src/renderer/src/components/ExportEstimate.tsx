@@ -4,6 +4,7 @@ import { formatBytes } from './StorageDialog'
 import { formatTime } from '../../../shared/timeline'
 import { BASIS_LABELS, CRITICAL_FREE, estimateSizesText, ROLE_LABELS, SPACE_LABELS, type ExportEstimate, type ExportStrategy, type Range, type SpaceStatus, type VolumeNeed } from '../../../shared/estimate'
 import type { ExportRequest } from '../../../shared/exportFormats'
+import { shortEncoderLabel } from '../../../shared/perf'
 import type { Project, StorageInfo, StorageKind } from '../../../shared/types'
 import { publishEstimate, useSharedEstimate } from '../store/exportRequest'
 
@@ -34,24 +35,32 @@ export const STRATEGY_LABELS: Record<ExportStrategy, string> = {
 
 /** One entry per output that carries a strategy; empty for an older reply without one (then nothing is shown). */
 export function strategyItems(est: ExportEstimate): Array<{ file: string; label: string; reason: string }> {
-  return est.batches.flatMap((b) =>
+  const items = est.batches.flatMap((b) =>
     b.strategy && STRATEGY_LABELS[b.strategy] ? [{ file: b.label, label: STRATEGY_LABELS[b.strategy], reason: b.reason ?? '' }] : []
   )
+  // Same label+reason on every row → one shared line ("All N files: Made together").
+  if (items.length > 1 && items.every((it) => it.label === items[0].label && it.reason === items[0].reason)) {
+    return [{ file: `All ${items.length} files`, label: items[0].label, reason: items[0].reason }]
+  }
+  return items
 }
 
 /** The estimate's "How it's made" value: a short label per output, the plain reason behind "i". */
 export function EstimateStrategy({ est }: { est: ExportEstimate }): React.JSX.Element | null {
   const items = strategyItems(est)
   if (items.length === 0) return null
-  const many = est.batches.length > 1
+  const many = items.length > 1 || (est.batches.length > 1 && items[0]?.file.startsWith('All '))
+  const shared = items.length === 1 && est.batches.length > 1 && items[0].file.startsWith('All ')
   return (
     <span className="estimate-strategy" data-testid="export-estimate-strategy">
       {items.map((it, i) => (
         <span key={i} className="estimate-strategy-item">
           {i > 0 && <span className="muted"> · </span>}
-          {many && <span className="muted">{it.file}: </span>}
+          {(many || shared) && <span className="muted">{it.file}: </span>}
           {it.label}{' '}
-          {it.reason && <InfoTip topic={many ? `how ${it.file} is made` : 'how this export is made'}>{it.reason}</InfoTip>}
+          {it.reason && (
+            <InfoTip topic={shared || items.length === 1 ? 'how this export is made' : `how ${it.file} is made`}>{it.reason}</InfoTip>
+          )}
         </span>
       ))}
     </span>
@@ -66,7 +75,7 @@ export function estimateParts(est: ExportEstimate): { size: string; time: string
   const out = est.volumes.find((v) => v.roles.includes('output'))
   const files = est.durations.length
   return {
-    encoder: est.encoderLabel,
+    encoder: shortEncoderLabel(est.encoderLabel),
     size: `≈ ${formatBytes(est.size.mid)}${files > 1 ? ` for ${files.toLocaleString()} files` : ''}`,
     time: timeRange(est.time),
     free: out && out.free !== null ? `${formatBytes(Math.max(0, out.free - out.reserved))} free` : null

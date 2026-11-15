@@ -7,6 +7,7 @@ The keyframe lane under the timeline shows the animated properties of the select
 - Click a diamond to select it and move the playhead there. Shift or Ctrl+click adds to the selection; drag on empty space to box-select; **Ctrl+A** selects all.
 - Drag a selection to move it (it snaps to the playhead, the item's ends and other keys).
 - Right-click for the easing presets (Linear, Ease in, Ease out, Ease in-out, Hold), **Custom curve…** and delete.
+- **Double-click** on empty lane space does **not** add a keyframe here (unlike the Music Studio [automation lane](../music/view-modes.md#automation-lane)). Add keys with the diamond controls in the Inspector, or copy/paste from another item.
 
 ## Copy and paste between items
 

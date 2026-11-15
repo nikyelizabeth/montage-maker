@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { audioMix } from '../../../shared/montage/audio'
 import { displayTitle } from '../../../shared/titles'
 import { MAX_GAIN_DB, MIN_GAIN_DB, readMusic } from '../../../shared/music/model'
@@ -21,7 +22,8 @@ interface DrawerStrip {
   tone: 'video' | 'music' | 'voice' | 'bg' | 'master'
   db: number
   range: [number, number]
-  onDb: (db: number, coalesce?: boolean) => void
+  /** `coalesceKey` merges one gesture; Strip rotates the key on pointer-up so the next drag is a new undo step. */
+  onDb: (db: number, coalesceKey: string) => void
   mute?: { on: boolean; onClick: () => void }
   meter?: string
   disabled?: boolean
@@ -30,6 +32,7 @@ interface DrawerStrip {
 /** One compact drawer strip; the level is the shared music `Fader` (horizontal), the same control as the Music strips. */
 function Strip({ s }: { s: DrawerStrip }): React.JSX.Element {
   const clamp = (db: number): number => Math.round(Math.max(s.range[0], Math.min(s.range[1], Number.isFinite(db) ? db : s.range[0])) * 10) / 10
+  const gesture = useRef(0)
   return (
     <div className={`mixer-drawer-strip tone-${s.tone}${s.disabled ? ' is-disabled' : ''}`} data-testid="mixer-drawer-strip">
       <div className="mixer-drawer-head">
@@ -44,8 +47,18 @@ function Strip({ s }: { s: DrawerStrip }): React.JSX.Element {
           </Button>
         )}
       </div>
+      {/* L6: muted Video audio stays adjustable (mute is independent of level), so never inert the fader for mute alone. */}
       <div className="mixer-drawer-fader" inert={s.disabled || undefined}>
-        <Fader horizontal db={s.db} label={s.name} maxDb={DRAWER_TOP_DB} onChange={(db) => s.onDb(clamp(db), true)} />
+        <Fader
+          horizontal
+          db={s.db}
+          label={s.name}
+          maxDb={DRAWER_TOP_DB}
+          onChange={(db) => s.onDb(clamp(db), `drawer:${s.key}:${gesture.current}`)}
+          onEnd={() => {
+            gesture.current += 1
+          }}
+        />
       </div>
       {s.meter ? <Meter id={s.meter} /> : <div className="mixer-drawer-nometer" />}
     </div>
@@ -88,7 +101,7 @@ export function MixerDrawer({ combined = false }: { combined?: boolean }): React
       tone: 'music',
       db: sec.master.gainDb,
       range: SONG_RANGE,
-      onDb: (gainDb, c) => void musicCommand({ op: 'setMaster', gainDb }, c ? { coalesce: 'song:master' } : {})
+      onDb: (gainDb, coalesce) => void musicCommand({ op: 'setMaster', gainDb }, { coalesce })
     })
     for (const t of sec.tracks) {
       if (t.type !== 'audio' && t.type !== 'bus') continue
@@ -99,7 +112,7 @@ export function MixerDrawer({ combined = false }: { combined?: boolean }): React
         db: t.gainDb,
         range: SONG_RANGE,
         disabled: !!t.locked,
-        onDb: (gainDb, c) => void musicCommand({ op: 'setTrack', id: t.id, gainDb }, c ? { coalesce: `song:${t.id}:gain` } : {}),
+        onDb: (gainDb, coalesce) => void musicCommand({ op: 'setTrack', id: t.id, gainDb }, { coalesce }),
         mute: { on: t.mute, onClick: () => void musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute }) }
       })
     }
@@ -113,8 +126,8 @@ export function MixerDrawer({ combined = false }: { combined?: boolean }): React
       db: mix.panelsGain,
       range: VIDEO_RANGE,
       meter: 'panels',
-      disabled: mix.panelsMute,
-      onDb: (panelsGain, c) => editMix('Video sound level', { panelsGain }, c ? 'mix:panels' : undefined),
+      // L6: keep the fader live while muted (same as music strips); mute only silences output.
+      onDb: (panelsGain, coalesce) => editMix('Video sound level', { panelsGain }, coalesce),
       mute: { on: mix.panelsMute, onClick: () => editMix(mix.panelsMute ? 'Include video sound' : 'Leave out video sound', { panelsMute: !mix.panelsMute }) }
     },
     ...p.audio.map(
@@ -124,7 +137,7 @@ export function MixerDrawer({ combined = false }: { combined?: boolean }): React
         tone: t.role === 'narration' ? 'voice' : 'music',
         db: t.gain ?? 0,
         range: VIDEO_RANGE,
-        onDb: (gain, c) => editTrack(t.id, { gain }, `Level of ${displayTitle(t)}`, c ? `track:${t.id}:gain` : undefined),
+        onDb: (gain, coalesce) => editTrack(t.id, { gain }, `Level of ${displayTitle(t)}`, coalesce),
         mute: { on: !!t.mute, onClick: () => editTrack(t.id, { mute: !t.mute }, t.mute ? `Unmute ${displayTitle(t)}` : `Mute ${displayTitle(t)}`) }
       })
     ),
@@ -135,7 +148,7 @@ export function MixerDrawer({ combined = false }: { combined?: boolean }): React
       db: mix.master,
       range: VIDEO_RANGE,
       meter: 'master',
-      onDb: (master, c) => editMix('Master level', { master }, c ? 'mix:master' : undefined)
+      onDb: (master, coalesce) => editMix('Master level', { master }, coalesce)
     }
   ]
   return (

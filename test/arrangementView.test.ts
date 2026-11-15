@@ -4,7 +4,7 @@ import { TempoMap } from '../src/shared/music/timebase'
 import { snapSample, snapWithin } from '../src/shared/music/snap'
 import { clampPps, clipInRange, dragClip, dragModeAt, laneAt, pxToSample, rulerMarks, sampleToPx, selectClip, visibleRange, zoomAround } from '../src/shared/music/arrangementView'
 
-import { automationValueText, curvesForTrack, laneLine, valueToY } from '../src/shared/music/automationLane'
+import { automationValueText, curvesForTrack, laneLine, valueToY, yToValue, VOLUME_LANE_RANGE } from '../src/shared/music/automationLane'
 import type { AutomationCurve } from '../src/shared/music/automation'
 
 test('automation lane: point tooltip values carry their unit', () => {
@@ -12,6 +12,19 @@ test('automation lane: point tooltip values carry their unit', () => {
   assert.equal(automationValueText('pan', 1), 'R 100%')
   assert.equal(automationValueText('pan', -0.5), 'L 50%')
   assert.equal(automationValueText('pan', 0), 'C')
+})
+
+test('automation lane: volume uses a tighter display range so mid-level shapes span more than 8 px', () => {
+  assert.equal(VOLUME_LANE_RANGE.min, -30)
+  assert.equal(VOLUME_LANE_RANGE.max, 6)
+  const y0 = valueToY('volume', 0, 40)
+  const y12 = valueToY('volume', -12, 40)
+  const y18 = valueToY('volume', -18, 40)
+  assert.ok(Math.abs(y12 - y0) > 8, `0 to −12 dB span ${Math.abs(y12 - y0)} px`)
+  assert.ok(Math.abs(y18 - y0) > 8, `0 to −18 dB span ${Math.abs(y18 - y0)} px`)
+  for (const v of [-30, -18, -12, -6, 0, 6]) {
+    assert.ok(Math.abs(yToValue('volume', valueToY('volume', v, 40), 40) - v) < 1e-9, `round-trip ${v}`)
+  }
 })
 
 test('automation lane: curves per track, y from range, line spans the lane and follows points', () => {

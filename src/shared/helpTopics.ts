@@ -314,6 +314,12 @@ export const HELP_TOPICS: HelpTopic[] = [
         text: [
           'Encoding quality is separate from the mixer: set it in the Export dialog\'s Sound section. Quick Mode offers presets (Small, Standard, High, Highest); Advanced adds codec, bitrate, bit depth, sample rate and channels.'
         ]
+      },
+      {
+        heading: 'Controller mapping',
+        text: [
+          'Map a MIDI controller to mixer faders, pan and transport from Mixer › Tools › Controller mapping…, or Ctrl K › Controller mapping…. Learn binds the next CC or note-on; Unbind and Clear all manage your profile map (not the project). Full detail: docs/help/music/controllers.md.'
+        ]
       }
     ],
     related: ['export', 'effects', 'troubleshooting']

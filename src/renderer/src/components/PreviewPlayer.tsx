@@ -19,6 +19,8 @@ import { previewDrawRefusal } from '../../../shared/montage/sceneAddPanel'
 import { AddPanelButton } from './AddPanelButton'
 import { usePreviewPanels, type PanelActions } from './PreviewPanels'
 import { SourceMonitor } from './SourceMonitor'
+import { TrimMonitor, useTrimModeKeys } from './TrimMode'
+import { useTrimState } from '../store/trimMode'
 import { useSourceMonitorId } from '../store/sourceMonitor'
 
 interface Props extends Omit<PanelActions, 'onLeaveFocus'> {
@@ -65,6 +67,16 @@ const typing =(el: EventTarget | null): boolean => {
 export function PreviewPlayer(props: Props): React.JSX.Element {
   const sourceId = useSourceMonitorId()
   const source = sourceId ? props.project.media.find((m) => m.id === sourceId) : undefined
+  useTrimModeKeys()
+  const trimOn = useTrimState().on
+  // Trim mode (CE-trim-ui) takes the source monitor's place: outgoing | incoming two-up beside the program monitor.
+  if (trimOn)
+    return (
+      <div className="monitors" data-testid="monitors">
+        <TrimMonitor project={props.project} />
+        <ProgramMonitor {...props} />
+      </div>
+    )
   // Single-monitor layout is the default: the source monitor only appears when a media item was opened in it.
   if (!source) return <ProgramMonitor {...props} />
   return (

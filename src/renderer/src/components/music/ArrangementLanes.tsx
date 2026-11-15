@@ -271,22 +271,27 @@ export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSecti
     const el = q(`comp-region-${want.trackId}-${want.index}`) ?? q(`comp-region-${want.trackId}-${want.index - 1}`) ?? q(`comp-clear-${want.trackId}`)
     if (el && document.activeElement !== el) el.focus()
   })
-  // Shown only for the selected track that has take lanes, so it never fills the page under the timeline.
+  // POLISH-DAW-E10: show for the selected track (empty state when it has no take lanes yet).
+  if (!selectedTrack) return null
   const trackIds = [...new Set((section.takeLanes ?? []).map((l) => l.trackId))].filter((id) => id === selectedTrack)
-  if (trackIds.length === 0) return null
+  const showEmpty = trackIds.length === 0
+  const ids = showEmpty ? [selectedTrack] : trackIds
+  const headTrack = section.tracks.find((t) => t.id === selectedTrack)
   const sr = section.sampleRate
   return (
     <details ref={panelRef} className="take-lanes" data-testid="take-lanes" open>
-      <summary className="take-lanes-head">Takes</summary>
-      {trackIds.map((trackId) => {
-        const track = section.tracks.find((t) => t.id === trackId)
+      <summary className="take-lanes-head" data-testid="take-lanes-heading">{headTrack?.name ?? selectedTrack} takes</summary>
+      {ids.map((trackId) => {
         const comp = (section.comps ?? []).find((c) => c.trackId === trackId)
         const rows = takeLaneRows(section, trackId)
         const fades = comp ? autoCrossfades(comp.regions, comp.fadeLength, comp.fadeCurve) : []
         const pick = (takeId: string, start: number, end: number): void => setMsg(pickTakeCommand(trackId, takeId, start, end) ?? '')
+        const hasTakes = rows.some((r) => r.takes.length > 0)
         return (
           <section key={trackId} className="take-track" data-testid={`take-track-${trackId}`}>
-            <h4>{track?.name ?? trackId} takes</h4>
+            {!hasTakes ? (
+              <p className="take-empty" data-testid="take-lanes-empty">Record on this track to create takes.</p>
+            ) : null}
             {rows.map((row) => (
               <ul key={row.laneId} className="take-lane" data-testid={`take-lane-${row.laneId}`}>
                 {row.takes.map((t, i) => {
@@ -335,37 +340,39 @@ export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSecti
                 })}
               </ul>
             )}
-            <Button
-              disabled={!comp}
-              data-testid={`comp-clear-${trackId}`}
-              onClick={() => setMsg(musicCommand({ op: 'clearComp', trackId }) ?? '')}
-              aria-label="Clear the comp so the track plays its own clips again"
-            >
-              Clear comp
-            </Button>
-            <TextField
-              label="Crossfade (samples)"
-              type="number"
-              min={0}
-              step={1}
-              value={String(comp?.fadeLength ?? 0)}
-              disabled={!comp}
-              data-testid={`comp-fade-${trackId}`}
-              onChange={(v) => {
-                const first = comp?.regions[0]
-                if (comp && first) setMsg(pickTakeCommand(trackId, first.takeId, first.start, first.end, { length: Number(v), curve: comp.fadeCurve }) ?? '')
-              }}
-            />
-            <Select<FadeCurve>
-              label="Curve"
-              value={comp?.fadeCurve ?? 'linear'}
-              disabled={!comp}
-              options={FADE_CURVES.map((c) => ({ value: c, label: c === 'equalPower' ? 'Equal power' : 'Linear' }))}
-              onChange={(c) => {
-                const first = comp?.regions[0]
-                if (comp && first) setMsg(pickTakeCommand(trackId, first.takeId, first.start, first.end, { length: comp.fadeLength, curve: c }) ?? '')
-              }}
-            />
+            <div className="take-comp-actions">
+              <Button
+                disabled={!comp}
+                data-testid={`comp-clear-${trackId}`}
+                onClick={() => setMsg(musicCommand({ op: 'clearComp', trackId }) ?? '')}
+                aria-label="Clear the comp so the track plays its own clips again"
+              >
+                Clear comp
+              </Button>
+              <TextField
+                label="Crossfade (samples)"
+                type="number"
+                min={0}
+                step={1}
+                value={String(comp?.fadeLength ?? 0)}
+                disabled={!comp}
+                data-testid={`comp-fade-${trackId}`}
+                onChange={(v) => {
+                  const first = comp?.regions[0]
+                  if (comp && first) setMsg(pickTakeCommand(trackId, first.takeId, first.start, first.end, { length: Number(v), curve: comp.fadeCurve }) ?? '')
+                }}
+              />
+              <Select<FadeCurve>
+                label="Curve"
+                value={comp?.fadeCurve ?? 'linear'}
+                disabled={!comp}
+                options={FADE_CURVES.map((c) => ({ value: c, label: c === 'equalPower' ? 'Equal power' : 'Linear' }))}
+                onChange={(c) => {
+                  const first = comp?.regions[0]
+                  if (comp && first) setMsg(pickTakeCommand(trackId, first.takeId, first.start, first.end, { length: comp.fadeLength, curve: c }) ?? '')
+                }}
+              />
+            </div>
             {comp && (
               <p className="muted small" data-testid={`comp-summary-${trackId}`}>
                 {comp.regions.length} comp region(s), {fades.length} crossfade(s)

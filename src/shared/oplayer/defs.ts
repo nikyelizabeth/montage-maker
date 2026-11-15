@@ -1,4 +1,5 @@
 import type { Draft } from 'immer'
+import { clearClipJL, JL_MAX, jlRefusal, setClipJL } from '../montage/jl'
 import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, setClipsDisabled, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
 import {
   isMusicLane,
@@ -22,6 +23,7 @@ import { KB_DEFAULT_AMOUNT, KB_MAX_AMOUNT, KB_MODES, kenBurnsKeys, kenBurnsRects
 import { ATTR_KINDS, pasteAttributes, planPaste, type AttrKind } from '../montage/pasteAttributes'
 import { cleanNotes, NOTES_MAX } from '../montage/notes'
 import { cleanMarkerText, markerHex, markerTime, MARKER_DEFAULT_COLOR, MARKER_NAME_MAX, MARKER_NOTE_MAX, MAX_MARKERS, newMarkerId, type Marker } from '../montage/markers'
+import { createSubclip, removeSubclip, renameSubclip, type Subclip } from '../montage/subclip'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
 import { bgPatch, copyPanelBg, setPanelBg } from '../montage/panelBackground'
@@ -34,7 +36,7 @@ import { restackPanel, restackWhy, type Restack } from '../montage/panelLook'
 import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
-import type { FilterName, Project, TransitionKind } from '../types'
+import type { FilterName, MediaItem, Project, TransitionKind } from '../types'
 import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
 import { cleanSequenceName, createSequence, duplicateSequence, MAX_SEQUENCES, removeSequence, removeSequenceRefusal, renameSequence, SEQUENCE_NAME_MAX, sequenceArrangement } from './sequences'
 
@@ -581,6 +583,46 @@ const defs: OpDef[] = [
     }
   },
   {
+    name: 'jl.set',
+    destructive: false,
+    description:
+      'J/L cut: a clip’s own sound starts `audioIn` seconds before its picture (J) and/or keeps playing `audioOut` seconds after it (L). Clamped to the source handles; 0 removes that side. Picture, length and neighbours do not move.',
+    target: 'project',
+    params: { ref: { t: 'ref' }, audioIn: { t: 'num', min: 0, max: JL_MAX, optional: true }, audioOut: { t: 'num', min: 0, max: JL_MAX, optional: true } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const bad = clipsCheck(p, [a.ref as ClipRef], 'edit')
+      if (bad) return bad
+      if (a.audioIn === undefined && a.audioOut === undefined) return 'Give audioIn, audioOut or both.'
+      const l = locate(arr(p), a.ref as ClipRef)!
+      const item = p.media.find((m) => m.id === l.clip.sourceId)
+      return jlRefusal(l.clip, !!item && item.kind === 'video' && item.hasAudio !== false)
+    },
+    apply: (d, a) => {
+      const l = locate(arr(d), a.ref as ClipRef)!
+      const item = d.media.find((m) => m.id === l.clip.sourceId)
+      const got = setClipJL(l.clip, { audioIn: a.audioIn as number | undefined, audioOut: a.audioOut as number | undefined }, item?.naturalDuration ?? null)
+      return { ...fx(0, 0, 1, 'Changes 1 clip'), facts: [`Sound leads the picture by ${sec1(got.audioIn)}, trails it by ${sec1(got.audioOut)}`] }
+    }
+  },
+  {
+    name: 'jl.clear',
+    destructive: false,
+    description: 'Removes the J/L cut from clips: their sound lines up with their picture again.',
+    target: 'project',
+    params: { refs: { t: 'refs', max: 200 } },
+    risk: (a) => bigger(refsOf(a).length),
+    check: (p, a) => clipsCheck(p, refsOf(a), 'edit'),
+    apply: (d, a) => {
+      let n = 0
+      for (const r of refsOf(a)) {
+        const l = locate(arr(d), r)
+        if (l && clearClipJL(l.clip)) n++
+      }
+      return fx(0, 0, n, `Clears the J/L cut on ${n} clip${n === 1 ? '' : 's'}`)
+    }
+  },
+  {
     name: 'clip.freeze',
     destructive: false,
     description: 'Freeze frame: show the frame of a video clip at `at` (seconds into its panel lane) as a still for `seconds` (the clip is split there; later clips move later). The freeze is silent.',
@@ -1051,6 +1093,7 @@ const defs: OpDef[] = [
   ...keyframeDefs(),
   ...kenBurnsDefs(),
   ...markerDefs(),
+  ...subclipDefs(),
   {
     name: 'project.notes.set',
     destructive: false,
@@ -1490,6 +1533,84 @@ function kenBurnsDefs(): OpDef[] {
         const list = hits(d, a) as Hit[]
         for (const h of list) put(d, h, null)
         return fx(0, list.length, 0, `Removes pan and zoom from ${list.length} clip${list.length === 1 ? '' : 's'}`)
+      }
+    }
+  ]
+}
+
+/** Named ranges of a library item (CE-subclips-ranges): create, rename, remove. */
+function subclipDefs(): OpDef[] {
+  const MEDIA = { t: 'str', max: 120 } as const
+  const NAME = { t: 'str', max: 120, optional: true, empty: true } as const
+  const T = { t: 'num', min: 0, max: 86_400 } as const
+  const findMedia = (p: Project | Draft<Project>, id: unknown): MediaItem | undefined =>
+    typeof id === 'string' ? p.media.find((m) => m.id === id) : undefined
+  const put = (item: MediaItem, list: Subclip[] | undefined): void => {
+    if (list?.length) item.subclips = list
+    else delete item.subclips
+  }
+  return [
+    {
+      name: 'subclip.create',
+      destructive: false,
+      description: 'Create a named non-destructive subclip (`in`/`out` source seconds) on a project media item. Same source file; no sidecar.',
+      target: 'project',
+      params: { mediaId: MEDIA, name: NAME, in: T, out: T },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const m = findMedia(p, a.mediaId)
+        if (!m) return 'That media item is not in the project.'
+        const r = createSubclip(m.subclips as Subclip[] | undefined, { name: a.name as string | undefined, in: a.in as number, out: a.out as number }, m.naturalDuration)
+        return r.ok ? null : r.error
+      },
+      apply: (d, a) => {
+        const m = findMedia(d, a.mediaId)!
+        const r = createSubclip(m.subclips as Subclip[] | undefined, { name: a.name as string | undefined, in: a.in as number, out: a.out as number }, m.naturalDuration)
+        if (!r.ok) return fx(0, 0, 0, 'No change')
+        put(m, r.list)
+        return { ...fx(1, 0, 0, 'Adds a subclip'), facts: [`Subclip ${r.created.name}`] }
+      }
+    },
+    {
+      name: 'subclip.rename',
+      destructive: false,
+      description: 'Rename a subclip on a project media item.',
+      target: 'project',
+      params: { mediaId: MEDIA, id: ID, name: { t: 'str', max: 120, empty: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const m = findMedia(p, a.mediaId)
+        if (!m) return 'That media item is not in the project.'
+        const r = renameSubclip(m.subclips as Subclip[] | undefined, a.id as string, a.name as string)
+        return r.ok ? null : r.error
+      },
+      apply: (d, a) => {
+        const m = findMedia(d, a.mediaId)!
+        const r = renameSubclip(m.subclips as Subclip[] | undefined, a.id as string, a.name as string)
+        if (!r.ok) return fx(0, 0, 0, 'No change')
+        put(m, r.list)
+        return fx(0, 0, 1, 'Renames a subclip')
+      }
+    },
+    {
+      name: 'subclip.remove',
+      destructive: false,
+      description: 'Remove a subclip from a project media item (the source file is untouched).',
+      target: 'project',
+      params: { mediaId: MEDIA, id: ID },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const m = findMedia(p, a.mediaId)
+        if (!m) return 'That media item is not in the project.'
+        const r = removeSubclip(m.subclips as Subclip[] | undefined, a.id as string)
+        return r.ok ? null : r.error
+      },
+      apply: (d, a) => {
+        const m = findMedia(d, a.mediaId)!
+        const r = removeSubclip(m.subclips as Subclip[] | undefined, a.id as string)
+        if (!r.ok) return fx(0, 0, 0, 'No change')
+        put(m, r.list)
+        return fx(0, 1, 0, 'Removes a subclip')
       }
     }
   ]

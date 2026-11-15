@@ -1,13 +1,13 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 311,
-    "menuEntries": 196,
-    "withShortcut": 108,
-    "localShortcuts": 103,
-    "commandSearchOnly": 117,
+    "commands": 327,
+    "menuEntries": 204,
+    "withShortcut": 123,
+    "localShortcuts": 119,
+    "commandSearchOnly": 125,
     "dynamicMenus": 4,
-    "keyConflictsSameScope": 9
+    "keyConflictsSameScope": 12
   },
   "dynamicMenus": [
     "File > <recent>",
@@ -11987,6 +11987,627 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "jl.toggleJ",
+      "label": "J cut: sound starts early",
+      "shortLabel": "J cut",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Trim > J cut: sound starts early"
+      ],
+      "shortcut": "Shift+J",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "jlCuts.toggleJ",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "jlCuts (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "jl.toggleL",
+      "label": "L cut: sound plays on",
+      "shortLabel": "L cut",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Trim > L cut: sound plays on"
+      ],
+      "shortcut": "Shift+L",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "jlCuts.toggleL",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "jlCuts (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "jl.clear",
+      "label": "Clear J/L cut",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [
+        "Edit > Trim > Clear J/L cut"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "jlCuts.clear",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "jlCuts (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "trimMode.toggle",
+      "label": "Trim mode",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [
+        "Edit > Trim > Trim mode"
+      ],
+      "shortcut": "Shift+T",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TrimMode.toggle",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TrimMode (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "trimMode.ripple",
+      "label": "Trim tool: ripple",
+      "shortLabel": "Ripple",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Trim > Trim tool: ripple"
+      ],
+      "shortcut": "B",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TrimMode.tool(ripple)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TrimMode (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "trimMode.roll",
+      "label": "Trim tool: roll",
+      "shortLabel": "Roll",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Trim > Trim tool: roll"
+      ],
+      "shortcut": "N",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TrimMode.tool(roll)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TrimMode (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "trimMode.slip",
+      "label": "Trim tool: slip",
+      "shortLabel": "Slip",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Trim > Trim tool: slip"
+      ],
+      "shortcut": "Y",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TrimMode.tool(slip)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TrimMode (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "trimMode.slide",
+      "label": "Trim tool: slide",
+      "shortLabel": "Slide",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Trim > Trim tool: slide"
+      ],
+      "shortcut": "U",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TrimMode.tool(slide)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TrimMode (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "trimMode.side",
+      "label": "Trim side: outgoing / incoming",
+      "shortLabel": "Side",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "Tab",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TrimMode.side",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TrimMode (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "trimMode.stepBack",
+      "label": "Trim 1 frame earlier",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": ",",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TrimMode.step(-1)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TrimMode (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "trimMode.stepForward",
+      "label": "Trim 1 frame later",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": ".",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TrimMode.step(1)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TrimMode (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "trimMode.stepBackTen",
+      "label": "Trim 10 frames earlier",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "Shift+,",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TrimMode.step(-10)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TrimMode (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "trimMode.stepForwardTen",
+      "label": "Trim 10 frames later",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "Shift+.",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TrimMode.step(10)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TrimMode (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "trimMode.runBack",
+      "label": "Dynamic trim backwards",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "J",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TrimMode.run(-1)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TrimMode (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "trimMode.runStop",
+      "label": "Dynamic trim stop",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "K",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TrimMode.stop",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TrimMode (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "trimMode.runForward",
+      "label": "Dynamic trim forwards",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "L",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TrimMode.run(1)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "TrimMode (keyboard)",
       "secondaryAccess": [
         "shortcut",
         "Ctrl K"

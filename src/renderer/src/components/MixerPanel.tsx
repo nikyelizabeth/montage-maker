@@ -521,8 +521,12 @@ function OverlaySection({ project: p }: { project: Project }): React.JSX.Element
   if (!layers.length) return null
   return (
     <section className="mixer-section">
-      <h4>Overlay sound</h4>
-      <p className="hint">Overlay videos are silent until their sound is switched on. Any solo silences them.</p>
+      <h4>
+        Overlay sound{' '}
+        <Popover label="About overlay sound" trigger="?" testId="mixer-help-overlay">
+          <p className="small">Overlay videos are silent until their sound is switched on. Any solo silences them.</p>
+        </Popover>
+      </h4>
       {layers.map((l) => (
         <Strip
           key={l.id}
@@ -548,8 +552,12 @@ function BackgroundSection({ project: p }: { project: Project }): React.JSX.Elem
   const solo = !!mix.bgSolo
   return (
     <section className="mixer-section">
-      <h4>Background sound</h4>
-      <p className="hint">Background videos are silent unless their background plays its sound. Another channel&apos;s solo silences them.</p>
+      <h4>
+        Background sound{' '}
+        <Popover label="About background sound" trigger="?" testId="mixer-help-background">
+          <p className="small">Background videos are silent unless their background plays its sound. Another channel&apos;s solo silences them.</p>
+        </Popover>
+      </h4>
       <Strip
         label="Backgrounds"
         meter="background"
@@ -606,7 +614,11 @@ export function MixerPanel({ windowed = false, combined = false }: { windowed?: 
       <VideoSection project={project} />
       <OverlaySection project={project} />
       <BackgroundSection project={project} />
-      <p className="hint">Group and master levels never change the levels of the clips or tracks inside them. Every change is one undo step.</p>
+      <p className="mixer-panel-foot">
+        <Popover label="About group and master levels" trigger="?" testId="mixer-help-group-master">
+          <p className="small">Group and master levels never change the levels of the clips or tracks inside them. Every change is one undo step.</p>
+        </Popover>
+      </p>
     </aside>
   )
 }

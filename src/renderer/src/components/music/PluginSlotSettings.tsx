@@ -7,7 +7,10 @@ import {
 import { runCommand } from '../../store/commands'
 import { getState as getProjectState } from '../../store/project'
 import { editorOf, editorsAvailable, pluginService, refreshPluginStatesForSave, setFocusedSlot, type PresetRow } from '../../store/plugins'
-import { Button, Menu, Notice, Section, Select, TextField } from '../../ui'
+import { Button, Menu, Notice, Select, TextField } from '../../ui'
+import type { MenuEntry } from '../../ui'
+
+type SlotMenuItem = Exclude<MenuEntry, { separator: true }>
 import { automateSlotEntries, type PluginParamInfo } from '../../../../shared/music/automationControl'
 import { addAutomationLane, hasAutomationLane } from '../../store/automationControl'
 
@@ -40,7 +43,7 @@ export function runSlotCommand(chain: string, slotId: string, action: SlotAction
 }
 
 /** The slot's menu ("⋯" button; right-click on the row opens the same entries). */
-export function slotMenuEntries(chain: string, slot: PluginSlot, view: SlotView): { id: string; label: string; run: () => void }[] {
+export function slotMenuEntries(chain: string, slot: PluginSlot, view: SlotView): SlotMenuItem[] {
   return [...slotActions(slot, view).map((a) => ({ id: a, label: SLOT_ACTION_LABEL[a], run: () => runSlotCommand(chain, slot.id, a) })), ...editorMenuEntries(chain, slot, view), ...automateMenuEntries(chain, slot)]
 }
 
@@ -55,17 +58,18 @@ export function automateMenuEntries(chain: string, slot: PluginSlot, params: rea
 }
 
 /**
- * DAW-E5a: the plugin editor entries of a hosted slot (registry commands "Show / Dock / Close plugin editor" with this
- * slot focused, same as Ctrl K). Dock and Close only while the slot's editor is open.
+ * DAW-E5a / POLISH P5: Show / Dock / Close stay listed; disabled (not missing) when that action does not apply.
+ * While shown, Show reads "Bring plugin editor to front".
  */
-export function editorMenuEntries(chain: string, slot: PluginSlot, view: SlotView): { id: string; label: string; run: () => void }[] {
+export function editorMenuEntries(chain: string, slot: PluginSlot, view: SlotView): SlotMenuItem[] {
   if (view.engine !== 'host' || !editorsAvailable()) return []
   const open = editorOf(chain, slot.id)
   const run = (id: string) => (): void => { setFocusedSlot(chain, slot.id); void runCommand(id) }
+  const shown = open?.state === 'detached'
   return [
-    { id: 'editorShow', label: 'Show plugin editor', run: run('music.pluginEditorShow') },
-    ...(open?.state === 'detached' ? [{ id: 'editorDock', label: 'Dock plugin editor', run: run('music.pluginEditorDock') }] : []),
-    ...(open ? [{ id: 'editorClose', label: 'Close plugin editor', run: run('music.pluginEditorClose') }] : []),
+    { id: 'editorShow', label: shown ? 'Bring plugin editor to front' : 'Show plugin editor', disabled: shown, run: run('music.pluginEditorShow') },
+    { id: 'editorDock', label: 'Dock plugin editor', disabled: !shown, run: run('music.pluginEditorDock') },
+    { id: 'editorClose', label: 'Close plugin editor', disabled: !open, run: run('music.pluginEditorClose') },
   ]
 }
 
@@ -189,11 +193,15 @@ export function SlotActionPanel({ chain, raw, installed, panel, onEdit, onClose 
       else close()
     })()
   }
+  // POLISH-DAW-E4a N2: non-collapsible heading — Cancel is the only way to close (no Section caret stub).
   return (
     <div ref={box} className="mu-plugpanel" data-testid={`plugin-panel-${panel.action}`} data-slot-id={slot.id}>
-      <Section title={title}>
-        {panel.action === 'savePreset' ? <form className="mu-plugpanel-form" onSubmit={savePreset}>{content}</form> : content}
-      </Section>
+      <section className="ui-section">
+        <h3 className="mu-plugpanel-title">{title}</h3>
+        <div className="ui-section-body">
+          {panel.action === 'savePreset' ? <form className="mu-plugpanel-form" onSubmit={savePreset}>{content}</form> : content}
+        </div>
+      </section>
     </div>
   )
 }

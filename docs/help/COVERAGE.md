@@ -301,3 +301,7 @@ Manual add (R12b-stems-midi, 2026-11-15): Music mix/stems export in several form
 Manual add (CE-3pt-ui, 2026-11-15): three/four-point edits from the source monitor — page [video/three-four-point-edits.md](video/three-four-point-edits.md) + updated [video/source-and-program-monitors.md](video/source-and-program-monitors.md); harness `planning/app/checks/CE-3pt-ui-shots.mjs` (insert real-click + Mirage/Light/HC shots). Coverage **present**.
 
 Manual add (CE-match-frame, 2026-11-15): Match frame (F) / Reverse match frame (Shift+R) — page [video/match-frame.md](video/match-frame.md) + link from [video/source-and-program-monitors.md](video/source-and-program-monitors.md); unit fixture `test/matchFrame.test.ts` (both directions). Coverage **partial** (no harness shot yet; lane B Owns exclude source-monitor panel wiring).
+
+Manual add (CE-jl-cuts, 2026-11-14): J and L cuts (Shift+J / Shift+L, Inspector "Sound offset (J/L cut)", ops `jl.set` / `jl.clear`) — page [video/jl-cuts.md](video/jl-cuts.md); unit `test/jl.test.ts`; harness `planning/app/checks/CE-jl-cuts.mjs` (14 checks pass at 100% and 150%; Mirage/Light + Mirage@150 images). Timeline edge drag not yet built (stated on the page). Coverage **present**.
+
+Manual add (CE-trim-ui, 2026-11-15): Trim mode (Shift+T), ripple/roll/slip/slide (B/N/Y/U), `,` `.` and J/K/L dynamic trim — page [video/trim-mode.md](video/trim-mode.md); unit `test/trimMode.test.ts`; harness `planning/app/checks/CE-trim-ui.mjs` (7 checks pass at 100% and 150%; Mirage/Light/HC + Mirage@150 images). Coverage **present**.
