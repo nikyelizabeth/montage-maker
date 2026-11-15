@@ -18,6 +18,8 @@ import { LayerHandles } from './LayerHandles'
 import { previewDrawRefusal } from '../../../shared/montage/sceneAddPanel'
 import { AddPanelButton } from './AddPanelButton'
 import { usePreviewPanels, type PanelActions } from './PreviewPanels'
+import { SourceMonitor } from './SourceMonitor'
+import { useSourceMonitorId } from '../store/sourceMonitor'
 
 interface Props extends Omit<PanelActions, 'onLeaveFocus'> {
   project: Project
@@ -60,7 +62,20 @@ const typing =(el: EventTarget | null): boolean => {
 }
 
 /** Live preview with transport controls; Space plays/pauses, comma and full stop step one frame. */
-export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSettings, onAddToPanel, mediaProblem }: Props): React.JSX.Element {
+export function PreviewPlayer(props: Props): React.JSX.Element {
+  const sourceId = useSourceMonitorId()
+  const source = sourceId ? props.project.media.find((m) => m.id === sourceId) : undefined
+  // Single-monitor layout is the default: the source monitor only appears when a media item was opened in it.
+  if (!source) return <ProgramMonitor {...props} />
+  return (
+    <div className="monitors" data-testid="monitors">
+      <SourceMonitor item={source} />
+      <ProgramMonitor {...props} />
+    </div>
+  )
+}
+
+function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, onAddToPanel, mediaProblem }: Props): React.JSX.Element {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine = useRef<PreviewEngine | null>(null)

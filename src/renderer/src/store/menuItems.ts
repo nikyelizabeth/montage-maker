@@ -80,7 +80,7 @@ export interface AppCommand {
 export const APP_COMMAND_IDS: readonly string[] = [
   'file.home', 'file.new', 'file.open', 'file.newBrowserWindow', 'browser.newPrivateWindow', 'browser.privateToggle', 'browser.history', 'browser.bookmarks', 'browser.settings', 'browser.bookmarksBar', 'browser.media', 'browser.home', 'browser.lock', 'file.save', 'file.saveAs', 'file.rename', 'file.cover', 'file.versionHistory', 'file.restoreBackup','file.saveUnencrypted', 'file.export', 'file.exportTimeline', 'file.sendTimeline',
   'project.unlock', 'project.lock', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.protect', 'project.collect',
-  'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'media.fromLibrary', 'player.openFile', 'player.open', 'help.shortcuts', 'search.open',
+  'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'media.fromLibrary', 'media.openSourceMonitor', 'player.openFile', 'player.open', 'help.shortcuts', 'search.open',
   'edit.undo', 'edit.redo', 'edit.history', 'prefs.open',
   'studio.video', 'studio.music', 'studio.combined', 'file.newMusic', 'music.deviceSetup', 'music.pluginBrowser', 'music.performance', 'music.addAudio', 'music.exportWav', 'music.importMidi', 'music.exportMidi', 'music.cancelBounce',
   // UX-music-add-audio-visible (F7): bind Edit › Music clip / Arrangement rows (handlers already lived on App for Ctrl K).

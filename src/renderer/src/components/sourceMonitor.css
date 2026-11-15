@@ -1,0 +1,69 @@
+/* Source monitor (1.6.18 CE-monitors): shared tokens only, so every theme and scale follows. */
+.monitors {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+.source-monitor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border, transparent);
+  border-radius: 6px;
+}
+.source-monitor:focus-visible,
+.source-monitor:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.source-monitor-head,
+.source-monitor-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.source-monitor-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-monitor-title {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.source-monitor-focus {
+  flex: none;
+  color: var(--text-dim, inherit);
+  font-size: 11px;
+}
+.source-monitor:focus-within .source-monitor-focus {
+  color: var(--focus);
+}
+.source-monitor-picture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 120px;
+  background: var(--bg);
+}
+.source-monitor-picture video,
+.source-monitor-picture img {
+  max-width: 100%;
+  /* Keep the transport and marks row on screen below the picture, at every window size and scale. */
+  max-height: clamp(120px, 34vh, 360px);
+}
+.source-monitor-scrub {
+  width: 100%;
+}
+.source-monitor-clock,
+.source-monitor-marks {
+  font-variant-numeric: tabular-nums;
+}
+.source-monitor-note {
+  min-height: 1.2em;
+}

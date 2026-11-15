@@ -257,7 +257,7 @@ test('locking destroys the player window, and Library / Project Media double-cli
   assert.ok(lib.includes("label: 'Show in Explorer'"), 'Reveal in File Explorer is still a separate command')
   assert.ok(!/open: \(a: AssetView\) => \{[^}]*showItem/.test(lib), 'double-click no longer reveals')
   const media = readSource(new URL('../src/renderer/src/components/MediaLibrary.tsx', import.meta.url))
-  assert.ok(media.includes('onDoubleClick={() => h.play(item.id)}'))
+  assert.ok(media.includes(': h.play(item.id))'), 'plain double-click still plays (Alt+double-click opens the source monitor)')
   const dock = readSource(new URL('../src/renderer/src/components/PlayerDock.tsx', import.meta.url))
   assert.ok(dock.includes('closePlayer()') && dock.includes('onLocked'))
   const win = readSource(new URL('../src/main/playerWindow.ts', import.meta.url))

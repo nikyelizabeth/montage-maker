@@ -3,6 +3,7 @@ import { FILTER_LABELS, type FilterName, type MediaItem, type RenderSettings } f
 import { displayTitle } from '../../../shared/titles'
 import { patchSelectedMedia } from './MediaItemFields'
 import { enqueuePlayer } from '../store/player'
+import { openSourceMonitor } from '../store/sourceMonitor'
 import type { Selection } from '../selection'
 
 type Handlers = {
@@ -50,6 +51,12 @@ export function buildMediaLibraryMenuItems(
       disabled: many || !chosen[0] || !!chosen[0].missing,
       title: many ? 'Select one item to play it' : 'Play or view this item in the media player (also: double-click)',
       onSelect: () => chosen[0] && handlers.play(chosen[0].id)
+    },
+    {
+      label: 'Open in source monitor',
+      disabled: many || !chosen[0] || !!chosen[0].missing,
+      title: many ? 'Select one item to open it' : 'Open this item in the source monitor to set in/out marks (also: Alt+double-click)',
+      onSelect: () => chosen[0] && openSourceMonitor(chosen[0].id)
     },
     ...(['next', 'end'] as const).map((where) => ({
       label: where === 'next' ? 'Play next' : 'Add to player queue',

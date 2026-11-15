@@ -292,6 +292,7 @@ export const COMMANDS: readonly CommandDef[] = [
   // Media (App.importPaths, the same call MediaLibrary's Add buttons make)
   def('media.importFiles', 'Import files…', 'Media', 'App.importPaths(pickFiles)', 'Choose photos, GIFs and videos to add to the end of this project\'s media', { needs: ['unlocked', 'project-writable', 'studio:not-music'], shortLabel: 'Import' }),
   def('media.importFolder', 'Import folder…', 'Media', 'App.importPaths(pickFolder)', 'Choose a folder whose media to add to this project', { needs: ['unlocked', 'project-writable', 'studio:not-music'], shortLabel: 'Folder' }),
+  def('media.openSourceMonitor', 'Open in source monitor', 'Media', 'App.openSourceMonitor(selection)', 'Show the selected media item in the source monitor beside the program monitor, with its own in and out marks (Alt+double-click on a card does the same)', { needs: ['unlocked', 'studio:not-music'], shortLabel: 'Source' }),
   def('media.fromLibrary', 'Add from Library…', 'Media', 'App.setPicker(media)', 'Pick photos, GIFs and videos kept in the Library to add to this project\'s media', { needs: ['unlocked', 'project-writable', 'studio:not-music'] }),
   // AI
   def('ai.openAssistant', 'AI', 'AI', 'App.setShowAssistant', 'Open or close AI', { needs: ['unlocked'], permission: 'assistant' }),

@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 298,
+    "commands": 299,
     "menuEntries": 195,
     "withShortcut": 99,
     "localShortcuts": 93,
-    "commandSearchOnly": 105,
+    "commandSearchOnly": 106,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -8674,6 +8674,63 @@
           "kind": "panel",
           "where": "Project media panel",
           "label": "Add folder",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "media.openSourceMonitor",
+      "label": "Open in source monitor",
+      "shortLabel": "Source",
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:not-music"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.openSourceMonitor(selection)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Project media panel (card menu)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Open in source monitor"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Project media panel (card menu)",
+          "label": "Open in source monitor",
           "via": "direct"
         }
       ],
