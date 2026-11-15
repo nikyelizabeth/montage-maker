@@ -264,6 +264,8 @@ export interface MediaItem {
   game?: GameMetadata
   /** Source-monitor In/Out marks in source seconds (see `montage/sourceMarks.ts`). Absent until a mark is set. */
   marks?: { in?: number; out?: number }
+  /** Named non-destructive ranges of this item (see `montage/subclip.ts`). Absent until one is created. */
+  subclips?: Array<{ id: string; name: string; in: number; out: number }>
 }
 
 export interface AudioTrack {

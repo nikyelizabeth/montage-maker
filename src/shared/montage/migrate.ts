@@ -26,6 +26,9 @@ import { normalizeKeyframes } from './keyframeHolders'
 import { cleanMarkers } from './markers'
 import { cleanNotes } from './notes'
 import { clampSpeed } from './speed'
+import { cleanSubclips, projectUsesSubclips, SUBCLIP_FEATURE } from './subclip'
+import { readMarks } from './sourceMarks'
+import { hasJL, JL_FEATURE } from './jl'
 import { cleanGameAudioProject, GAME_METADATA_FEATURE, projectUsesGameMetadata } from '../gameMetadata'
 
 export const PROJECT_VERSION = 4
@@ -44,7 +47,10 @@ export const KNOWN_FEATURES: readonly string[] = [
   'sequences',
   GAME_METADATA_FEATURE,
   'core-edit-lane-lock',
-  'core-edit-disable'
+  'core-edit-disable',
+  'core-edit-source-marks',
+  SUBCLIP_FEATURE,
+  JL_FEATURE
 ]
 
 /**
@@ -57,7 +63,7 @@ export function deriveRequires(p: {
   arrangement: Arrangement
   sequences?: unknown[]
   gameAudio?: unknown
-  media?: Array<{ game?: unknown }>
+  media?: Array<{ game?: unknown; marks?: unknown; subclips?: unknown; naturalDuration?: number | null }>
   audio?: Array<{ game?: unknown }>
   music?: unknown
 }): string[] {
@@ -78,14 +84,19 @@ export function deriveRequires(p: {
   const usesDisable = (arr: Arrangement): boolean =>
     arr.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => c.disabled === true)))
   if (usesDisable(a)) out.push('core-edit-disable')
+  const usesJL = (arr: Arrangement): boolean => arr.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => hasJL(c))))
+  if (usesJL(a)) out.push(JL_FEATURE)
   if (Array.isArray(p.sequences)) {
     for (const seq of p.sequences) {
       const sa = (seq as { arrangement?: Arrangement } | null)?.arrangement
       if (!sa) continue
       if (usesLaneLock(sa) && !out.includes('core-edit-lane-lock')) out.push('core-edit-lane-lock')
       if (usesDisable(sa) && !out.includes('core-edit-disable')) out.push('core-edit-disable')
+      if (usesJL(sa) && !out.includes(JL_FEATURE)) out.push(JL_FEATURE)
     }
   }
+  if (p.media?.some((m) => readMarks(m.marks, m.naturalDuration ?? null))) out.push('core-edit-source-marks')
+  if (projectUsesSubclips(p.media)) out.push(SUBCLIP_FEATURE)
   return out
 }
 
@@ -95,7 +106,7 @@ export function withRequires<T extends {
   arrangement: Arrangement
   requires?: string[]
   gameAudio?: unknown
-  media?: Array<{ game?: unknown }>
+  media?: Array<{ game?: unknown; marks?: unknown; subclips?: unknown; naturalDuration?: number | null }>
   audio?: Array<{ game?: unknown }>
   music?: unknown
 }>(p: T): T {
@@ -197,7 +208,16 @@ export function cleanSequences(raw: unknown): Sequence[] | undefined {
 
 export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | LegacyProject) & { version?: number }): Project {
   const render = normalizeRender(raw.render)
-  const media: MediaItem[] = (raw.media ?? []).map((m) => ({ ...m, panels: m.panels ?? [] }))
+  const media: MediaItem[] = (raw.media ?? []).map((m) => {
+    const base = { ...m, panels: m.panels ?? [] }
+    const dur = base.naturalDuration ?? null
+    const marks = readMarks(base.marks, dur)
+    const subclips = cleanSubclips(base.subclips, dur)
+    const { marks: _m, subclips: _s, ...rest } = base
+    void _m
+    void _s
+    return { ...rest, ...(marks ? { marks } : {}), ...(subclips ? { subclips } : {}) }
+  })
   const base = {
     media,
     audio: raw.audio ?? [],

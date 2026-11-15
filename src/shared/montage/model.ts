@@ -103,6 +103,13 @@ export interface ClipInstance {
   /** The clip's own sound is left out. */
   muteAudio?: boolean
   /**
+   * J cut (CE-jl-cuts): the clip's sound starts this many output seconds BEFORE its picture. Absent = 0.
+   * Clamped to the source handle (`jl.ts`). Older builds ignore it (the project `requires` core-edit-jl).
+   */
+  audioIn?: number
+  /** L cut: the clip's sound keeps playing this many output seconds AFTER its picture ends. Absent = 0. */
+  audioOut?: number
+  /**
    * Timeline mute for picture and sound: the clip keeps its place and length (no ripple) but is not
    * shown, heard or exported (black filler / silent). Absent or false = normal. Older builds ignore it.
    */

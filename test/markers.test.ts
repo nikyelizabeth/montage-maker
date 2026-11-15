@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyPatches, enablePatches, produce, produceWithPatches } from 'immer'
 import { generateArrangement } from '../src/shared/montage/generate'
-import { chapterMetadata, cleanMarkers, markersCsv, markersText, nextMarker, previousMarker, snapTime, type Marker } from '../src/shared/montage/markers'
+import { chapterMetadata, cleanMarkers, markersCsv, markersText, nextMarker, previousMarker, snapTime, youtubeChapterClock, youtubeChapterText, type Marker } from '../src/shared/montage/markers'
 import { normalizeProject } from '../src/shared/montage/migrate'
 import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
 import type { Batch, OpsContext } from '../src/shared/oplayer/types'
@@ -108,4 +108,27 @@ test('list exports and navigation helpers', () => {
   assert.equal(nextMarker(list, 80), null)
   assert.equal(snapTime(1.3, [1.25, 9], 0.1), 1.25)
   assert.equal(snapTime(2, [1.25, 9], 0.1), 2)
+})
+
+test('YouTube chapter text: clocks, first at 0:00, count and 10 s gap rules', () => {
+  assert.equal(youtubeChapterClock(0), '0:00')
+  assert.equal(youtubeChapterClock(75), '1:15')
+  assert.equal(youtubeChapterClock(3661), '1:01:01')
+  const good: Marker[] = [
+    { id: 'a', t: 0, name: 'Intro', color: '#f5a524' },
+    { id: 'b', t: 12, name: 'Verse', color: '#f5a524' },
+    { id: 'c', t: 30, end: 40, name: 'Chorus', color: '#f5a524' }
+  ]
+  const yt = youtubeChapterText(good)
+  assert.equal(yt.ok, true)
+  assert.equal(yt.text, '0:00 Intro\r\n0:12 Verse\r\n0:30 Chorus\r\n')
+  const bad = youtubeChapterText([
+    { id: 'a', t: 5, name: 'Late', color: '#f5a524' },
+    { id: 'b', t: 8, name: 'Close', color: '#f5a524' }
+  ])
+  assert.equal(bad.ok, false)
+  assert.ok(bad.warnings.some((w) => w.includes('0:00')))
+  assert.ok(bad.warnings.some((w) => w.includes('3')))
+  assert.ok(bad.warnings.some((w) => w.includes('10')))
+  assert.equal(bad.text, '0:05 Late\r\n0:08 Close\r\n')
 })

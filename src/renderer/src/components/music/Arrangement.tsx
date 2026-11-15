@@ -1272,7 +1272,14 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                 return (
                 <div key={c.id} className="arr-row arr-auto-row" data-testid="arr-automation-lane" data-prop={c.prop} data-applied={pl.notice ? 'false' : 'true'} style={{ height: AUTO_H }}>
                   <div className="arr-head arr-auto-head" style={{ width: HEADER_W, ['--auto-track' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}>
-                    <span className="arr-auto-label" title={`${t.name}: ${laneLabel} automation. Double-click the lane to add a point; drag, box-select, right-click for easing, Delete removes.`}>{laneLabel}</span>
+                    <span
+                      className="arr-auto-label"
+                      data-testid="arr-auto-point-count"
+                      title={`${t.name}: ${laneLabel} automation · ${c.points.length} point${c.points.length === 1 ? '' : 's'}. Double-click the lane to add a point; drag, box-select, right-click for easing, Delete removes.`}
+                    >
+                      {laneLabel}
+                      <span className="muted small"> · {c.points.length}</span>
+                    </span>
                     {pl.notice ? <AutomationLaneNotice notice={pl.notice} /> : null}
                   </div>
                   <AutomationLane

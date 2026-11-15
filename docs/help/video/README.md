@@ -2,8 +2,12 @@
 
 This folder is reserved for truthful pages written from tested current behavior. No feature is documented as complete merely because this folder exists. See ../COVERAGE.md for missing pages; each exposed feature needs real harness evidence and a current page.
 
+- [Mixer](mixer.md) — listening volume, panel/track levels, mute, EQ, loudness, drawer
 - [Video editing tool names](editing-tool-names.md) — Lift / Extract / Export (Deliver) / Ripple · Roll · Slip glossary
 - [Disable clip](disable-clip.md) — keep a clip on the timeline (V) without showing or exporting it
 - [Source and program monitors](source-and-program-monitors.md) — source In/Out marks beside the program preview
 - [Insert, overwrite, replace and fit to fill](three-four-point-edits.md) — three/four-point edits from the source monitor
 - [Match frame](match-frame.md) — F / Shift+R between program playhead and source monitor
+- [Trim mode](trim-mode.md) — two-up view of a cut; ripple, roll, slip, slide with keys and J / K / L (Shift+T)
+- [J and L cuts](jl-cuts.md) — a clip's sound starts before or plays on after its picture (Shift+J / Shift+L, Inspector values)
+- [Subclips and chapter markers](subclips-and-chapters.md) — named ranges of a library clip; YouTube chapter text from markers

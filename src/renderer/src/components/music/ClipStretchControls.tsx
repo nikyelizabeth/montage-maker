@@ -19,11 +19,16 @@ function WarpRow({ index, marker, rate, disabled, reveal, edited, onTarget, onRe
   const [error, setError] = useState<string | undefined>(undefined)
   const rowRef = useRef<HTMLDivElement>(null)
   const n = index + 1
-  // FIX-DAW-E9b-review #4: a just-added row is scrolled into the short lower panel and its field focused.
+  // FIX-DAW-E9b-review #4 / POLISH N2: scroll the new row into view; prefer start so the Stretch & pitch heading stays visible when both fit.
   useEffect(() => {
     if (!reveal) return
-    rowRef.current?.scrollIntoView({ block: 'nearest' })
-    rowRef.current?.querySelector('input')?.focus({ preventScroll: true })
+    const row = rowRef.current
+    if (!row) return
+    const group = row.closest('.ui-section, [data-testid="clip-stretch"]') as HTMLElement | null
+    const parent = row.offsetParent as HTMLElement | null
+    const fits = !!(group && parent && group.offsetHeight <= parent.clientHeight)
+    row.scrollIntoView({ block: fits ? 'start' : 'nearest' })
+    row.querySelector('input')?.focus({ preventScroll: true })
   }, [reveal])
   // Once the edit is applied (or dropped) the field shows the stored time again, in the same format as Original.
   useEffect(() => { if (!edited) { setText(null); setError(undefined) } }, [edited])

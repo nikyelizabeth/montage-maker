@@ -1,6 +1,6 @@
 # Take lanes and comping
 
-When a track has recorded takes (for example one per loop pass), the **take lanes panel** appears under the arrangement. Each track with takes lists them: "Take 1 · start, length".
+The **take lanes panel** under the arrangement follows the selected track. Its heading names that track (for example **Lead vocal takes** / **Harmony vocal takes**). When the track has no takes yet it shows "Record on this track to create takes." After you record, each take is listed as "Take 1 · start, length".
 
 ![Take lanes panel with a comp picked](images/take-lanes.png)
 

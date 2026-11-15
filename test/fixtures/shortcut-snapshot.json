@@ -2156,6 +2156,22 @@
       "Edit > Clip"
     ]
   },
+  "trimMode.toggle": { "shortcut": "Shift+T", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
+  "jl.toggleJ": { "shortcut": "Shift+J", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
+  "jl.toggleL": { "shortcut": "Shift+L", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
+  "jl.clear": { "shortcut": null, "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
+  "trimMode.ripple": { "shortcut": "B", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
+  "trimMode.roll": { "shortcut": "N", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
+  "trimMode.slip": { "shortcut": "Y", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
+  "trimMode.slide": { "shortcut": "U", "also": [], "scope": "global", "local": true, "menu": ["Edit > Trim"] },
+  "trimMode.side": { "shortcut": "Tab", "also": [], "scope": "global", "local": true, "menu": [] },
+  "trimMode.stepBack": { "shortcut": ",", "also": [], "scope": "global", "local": true, "menu": [] },
+  "trimMode.stepForward": { "shortcut": ".", "also": [], "scope": "global", "local": true, "menu": [] },
+  "trimMode.stepBackTen": { "shortcut": "Shift+,", "also": [], "scope": "global", "local": true, "menu": [] },
+  "trimMode.stepForwardTen": { "shortcut": "Shift+.", "also": [], "scope": "global", "local": true, "menu": [] },
+  "trimMode.runBack": { "shortcut": "J", "also": [], "scope": "global", "local": true, "menu": [] },
+  "trimMode.runStop": { "shortcut": "K", "also": [], "scope": "global", "local": true, "menu": [] },
+  "trimMode.runForward": { "shortcut": "L", "also": [], "scope": "global", "local": true, "menu": [] },
   "player.openFile": {
     "shortcut": null,
     "also": [],

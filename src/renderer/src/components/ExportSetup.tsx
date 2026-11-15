@@ -21,8 +21,10 @@ import { useLibrary } from '../store/library'
 import { editExportDraft, resolveExport, retestExportFormats, setExportDialogOpen, useExportDraft, useSharedEstimate } from '../store/exportRequest'
 import type { DeliverableVariant, SpaceStatus } from '../../../shared/estimate'
 import {
+  cleanFileName,
   exportAudio,
   exportFormat,
+  exportOutputExt,
   formatAvailability,
   hdrOf,
   hdrRefusal,
@@ -180,7 +182,7 @@ function J2kFields({ value, onChange }: { value: J2kOptions; onChange: (o: J2kOp
           value={o.mode}
           onChange={(mode) => set({ mode })}
           items={[
-            { id: 'lossless', label: 'Lossless', title: 'Reversible 5/3 wavelet: every pixel comes back exactly' },
+            { id: 'lossless', label: 'Lossless', title: 'Every pixel comes back exactly' },
             { id: 'visually-lossless', label: 'Visually lossless', title: 'Irreversible 9/7 wavelet at a fixed high quality: about 40% smaller' }
           ]}
         />
@@ -322,6 +324,12 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const files = targets?.files ?? []
   const fileCount = equal ? (splitProblem ? 0 : split.count) : files.length
   const base = exportFileBase
+  // Board: Save to shows the folder plus the file name when known (typed name); never invent a timestamp name.
+  const typedName = cleanFileName(name)
+  const savePath =
+    typedName.length > 0
+      ? `${outputDir.replace(/[\\/]+$/, '')}${/[\\/]/.test(outputDir) ? (outputDir.includes('\\') ? '\\' : '/') : '\\'}${typedName}${exportOutputExt(fmt, request)}`
+      : outputDir
 
   const audio = exportAudio(s)
   // Presets load the same way in both views (Normal then recognises the goal or shows Custom).
@@ -465,8 +473,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
               <div>
                 <h3>Save to</h3>
                 <div className="row">
-                  <span className="path" title={outputDir}>
-                    {outputDir}
+                  <span className="path" title={savePath} data-testid="export-save-path">
+                    {savePath}
                   </span>
                   <Button title="Chooses the folder the exported files are saved in" onClick={props.onChooseOutputDir}>
                     Change…
@@ -899,8 +907,8 @@ export function ExportSetup(props: Props): React.JSX.Element {
 <section>
           <h3>Save to</h3>
           <div className="row">
-            <span className="path" title={outputDir}>
-              {outputDir}
+            <span className="path" title={savePath} data-testid="export-save-path-adv">
+              {savePath}
             </span>
             <button title="Chooses the folder the exported files are saved in" onClick={props.onChooseOutputDir}>Change…</button>
           </div>
@@ -995,10 +1003,9 @@ export function ExportSetup(props: Props): React.JSX.Element {
       <div className="export-dialog">
         {view === 'normal' && exportShellNormal()}
 
-        {/* Advanced: the section nav and pane start right under the header (board 02); "Before you export" follows them. */}
-        {view === 'advanced' && exportShellAdvanced()}
-
+        {/* Advanced: checks first so "Before you export" stays sticky while the Format/J2K pane scrolls (3514mb1c N1). */}
         {view === 'advanced' && checks}
+        {view === 'advanced' && exportShellAdvanced()}
 
         <ExportEstimatePanel
           project={project}

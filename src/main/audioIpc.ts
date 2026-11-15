@@ -6,7 +6,7 @@ import { app, BrowserWindow, dialog, type IpcMainInvokeEvent } from 'electron'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
-import { sanitizeLoudness } from '../shared/audioProtocol'
+import { MAX_LOOPBACK_DELAY_FRAMES, sanitizeLoudness } from '../shared/audioProtocol'
 import { findMeasured } from '../shared/audioRoundTrip'
 import { normalizeRoundTripInput } from '../shared/roundTripInput'
 import { parseMidiInputState, parseMidiOutputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
@@ -104,7 +104,11 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
     ...(testHooks() && process.env['MM_TEST_SPAWN_LOG'] ? { onSpawn: () => fs.appendFileSync(process.env['MM_TEST_SPAWN_LOG']!, 'spawn\n') } : {}),
     onEvent: (e) => {
       if (e.name === 'deviceState') {
-        if (ctl) ctl.handleEvent('deviceState', e.data) // broadcasts through ctl.onState
+        if (ctl && debugNullHold) {
+          // Keep the synthetic open key from audio:debugNull until the next real open/close from the UI.
+          ;(ctl as unknown as { current: typeof debugNullHold }).current = debugNullHold
+          ctl.onState?.(debugNullHold)
+        } else if (ctl) ctl.handleEvent('deviceState', e.data) // broadcasts through ctl.onState
         else broadcast('audio:state', undefined)
       } else if (e.name === 'meters') {
         const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0)
@@ -187,6 +191,8 @@ async function syncRecordingBuffer(): Promise<{ bufferNotice?: string }> {
 
 /** Test hooks only: the rate of the manual null clock opened by `audio:debugNull` (null otherwise). */
 let debugNullRate: number | null = null
+/** While set, ignore native deviceState events so a late "closed" after openNullDevice cannot wipe the synthetic open key used for Measure. */
+let debugNullHold: import('../shared/audioDevices').DeviceState | null = null
 let recFor: AudioService | null = null
 let rec: RecordingSession | null = null
 /** MX-2i cp3a: monitor section / cues / talkback; the settings carry over to a replaced service. */
@@ -598,12 +604,16 @@ export function registerAudioIpc(handle: Handle): void {
     await switcher?.whenIdle()
     switcher?.reset()
     takeXruns.reopened()
+    debugNullHold = null
+    debugNullRate = null
     return c.open(choice)
   }))
   handle('audio:close', wrap(async (c) => {
     if (rec?.hasOpenTake) return takeOpen
     await switcher?.whenIdle()
     switcher?.reset()
+    debugNullHold = null
+    debugNullRate = null
     return c.close()
   }))
   handle('audio:tone', wrap((c, on) => c.tone(on)))
@@ -646,14 +656,62 @@ export function registerAudioIpc(handle: Handle): void {
     const k = musicAudioService()
     if ('error' in k) return { ok: false, error: k.error }
     if (typeof channels !== 'number' || !Number.isInteger(channels) || channels < 0 || channels > 8) return { ok: false, error: 'Bad channel count.' }
-    if (opts !== undefined && (typeof opts !== 'object' || opts === null || Object.keys(opts).some((x) => x !== 'realtime') || typeof (opts as { realtime?: unknown }).realtime !== 'boolean')) return { ok: false, error: 'Bad options.' }
-    const manual = (opts as { realtime?: boolean } | undefined)?.realtime !== true
+    // Optional: realtime clock + loopbackDelayFrames (test-only cable delay for Measure round trip shots).
+    if (opts !== undefined) {
+      if (typeof opts !== 'object' || opts === null) return { ok: false, error: 'Bad options.' }
+      const o = opts as { realtime?: unknown; loopbackDelayFrames?: unknown }
+      for (const key of Object.keys(o)) {
+        if (key !== 'realtime' && key !== 'loopbackDelayFrames') return { ok: false, error: 'Bad options.' }
+      }
+      if (o.realtime !== undefined && typeof o.realtime !== 'boolean') return { ok: false, error: 'Bad options.' }
+      if (
+        o.loopbackDelayFrames !== undefined &&
+        (typeof o.loopbackDelayFrames !== 'number' ||
+          !Number.isInteger(o.loopbackDelayFrames) ||
+          o.loopbackDelayFrames < 0 ||
+          o.loopbackDelayFrames > MAX_LOOPBACK_DELAY_FRAMES)
+      ) {
+        return { ok: false, error: 'Bad options.' }
+      }
+    }
+    const o = opts as { realtime?: boolean; loopbackDelayFrames?: number } | undefined
+    const manual = o?.realtime !== true
+    const loopbackDelayFrames = o?.loopbackDelayFrames
     if (!(await k.svc.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
-    for (const req of [{ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual }, { type: 'setNullInput', channels }] as const) {
+    // Close any real device first: openNullDevice refuses while a device is open.
+    const ctrl = controller()
+    if (!('error' in ctrl)) {
+      const closed = await ctrl.c.close()
+      if (!closed.ok) return { ok: false, error: closed.error }
+    }
+    const openReq =
+      loopbackDelayFrames !== undefined
+        ? ({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual, loopbackDelayFrames } as const)
+        : ({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual } as const)
+    for (const req of [openReq, { type: 'setNullInput', channels } as const]) {
       const r = await k.svc.request(req)
       if (!r.ok) return { ok: false, error: r.error }
     }
     debugNullRate = 48000
+    // Native nullClock reports state "closed" (no AudioIODevice). Adopt a synthetic open key so
+    // Measure round trip… on the test page can store a real delay/rate result (test hooks only).
+    if (!('error' in ctrl)) {
+      const adopted = {
+        state: 'open' as const,
+        backend: 'wasapi-shared' as const,
+        outputId: 'null-test',
+        inputId: 'null-test',
+        sampleRate: 48000,
+        bufferFrames: 256,
+        xruns: 0,
+        outputLatencyMs: null,
+        inputLatencyMs: null,
+        tone: false
+      }
+      debugNullHold = adopted
+      ;(ctrl.c as unknown as { current: typeof adopted }).current = adopted
+      ctrl.c.onState?.(adopted)
+    }
     return { ok: true }
   })
   handle('audio:debugAdvance', async (_e: unknown, frames: unknown) => {

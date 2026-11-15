@@ -28,6 +28,22 @@ test('displayTitle never shows a content-hash file name', () => {
   assert.equal(displayTitle('deadbeef.mp4', 'video'), 'deadbeef.mp4')
 })
 
+test('queueFrom keeps Library titles even when the path stem is a content hash (3511a3)', () => {
+  const hashPath = 'C:\\\\lib\\\\3f9a1c07d2b84e55a6c0b1d9e8f7a2c3.mp4'
+  const q = queueFrom(
+    [
+      { path: hashPath, title: 'clip1.mp4' },
+      { path: 'C:\\\\lib\\\\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mp4', title: 'clip2.mp4' },
+      { path: 'C:\\\\lib\\\\bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.mp4', title: 'clip3.mp4' }
+    ],
+    hashPath
+  )!
+  assert.deepEqual(
+    q.items.map((it) => displayTitle(it.title, it.kind)),
+    ['clip1.mp4', 'clip2.mp4', 'clip3.mp4']
+  )
+})
+
 test('MP-3 A-B repeat: ranges from the marks (A only, A+B, B before A, end clamp)', () => {
   assert.deepEqual(abRange(2, null, 10), { start: 2, end: 10 }) // A only: to the end
   assert.deepEqual(abRange(2, 5, 10), { start: 2, end: 5 })

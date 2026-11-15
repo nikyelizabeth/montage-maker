@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import { clearMidiControls, learnMidiControl, MIDI_LEARNABLE_TRANSPORT_ACTIONS, midiControlExtraBindings, removeMidiControlBinding, validateMidiControlMap, type MidiControlMap, type MidiControlSource, type MidiControlTarget } from '../../../../shared/midiControlMap'
 import { Button, Dialog, Notice, Popover } from '../../ui'
+import { runCommand } from '../../store/commands'
 import { loadMidiControlMap, onMidiLearned, saveMidiControlMap, setMidiLearn } from '../../store/midiControl'
 
 /**
@@ -117,7 +118,12 @@ export function MidiLearnDialog({ section, onClose }: { section: MusicSection; o
   ]
   const extra = midiControlExtraBindings(map, section.tracks.map(t => t.id))
   const unavailableRows: ExtraRow[] = extra.unavailable.map(b => ({ id: b.id, label: 'Record', source: b.source }))
-  const orphanRows: ExtraRow[] = extra.orphans.map(b => ({ id: b.id, label: b.target.kind === 'trackPan' ? 'Pan' : 'Volume', source: b.source }))
+  // POLISH-DAW-E8b R4/R5: orphan rows name the target and that the track is not in this project.
+  const orphanRows: ExtraRow[] = extra.orphans.map(b => ({
+    id: b.id,
+    label: `${b.target.kind === 'trackPan' ? 'Pan' : 'Volume'} (track not in this project)`,
+    source: b.source,
+  }))
   const bindingFor = (t: MidiControlTarget) => map.bindings.find(b => targetKey(b.target) === targetKey(t))
   const armedLabel = learning ? targets.find(x => targetKey(x.target) === targetKey(learning))?.label ?? '' : ''
 
@@ -125,9 +131,24 @@ export function MidiLearnDialog({ section, onClose }: { section: MusicSection; o
     <Dialog title="Controller mapping" onClose={onClose} size="M" className="midi-learn-dialog"
       headExtra={
         <Popover label="About controller mapping" testId="midi-learn-help" trigger={<span aria-hidden="true">?</span>}>
-          <p className="midi-learn-help-text">
-            Press Learn, then move a fader or knob (CC) or press a pad or key (note) on your MIDI controller. Bindings belong to your profile, not the project. More in Help: “Edit MIDI controller data”, section Controller mapping.
-          </p>
+          {(close) => (
+            <div className="midi-learn-help-text">
+              <p>
+                Press Learn, then move a fader or knob (CC) or press a pad or key (note) on your MIDI controller. Bindings belong to your profile, not the project.
+              </p>
+              <Button
+                data-testid="midi-learn-help-open"
+                onClick={() => {
+                  close()
+                  // Opens Help (F1); App listens for mm-open-help to land on Guides › Music, mixer and EQ › Controller mapping when wired.
+                  window.dispatchEvent(new CustomEvent('mm-open-help', { detail: { topic: 'music-mixer', heading: 'Controller mapping' } }))
+                  void runCommand('help.tutorial')
+                }}
+              >
+                Open Help: Controller mapping
+              </Button>
+            </div>
+          )}
         </Popover>
       }
       actions={<>
@@ -160,8 +181,15 @@ export function MidiLearnDialog({ section, onClose }: { section: MusicSection; o
         </ul>
       )}
       {confirmClear ? (
-        <Dialog title="Clear all controller bindings?" size="S" icon="warn" onClose={() => setConfirmClear(false)} actions={<>
-          <Button autoFocus data-testid="midi-learn-clear-cancel" onClick={() => setConfirmClear(false)}>Cancel</Button>
+        <Dialog title="Clear all controller bindings?" size="S" icon="warn" onClose={() => {
+          setConfirmClear(false)
+          // POLISH-DAW-E8b R2: Cancel returns focus to Clear all…
+          queueMicrotask(() => document.querySelector<HTMLElement>('[data-testid="midi-learn-clear"]')?.focus())
+        }} actions={<>
+          <Button autoFocus data-testid="midi-learn-clear-cancel" onClick={() => {
+            setConfirmClear(false)
+            queueMicrotask(() => document.querySelector<HTMLElement>('[data-testid="midi-learn-clear"]')?.focus())
+          }}>Cancel</Button>
           <Button kind="danger" data-testid="midi-learn-clear-ok" onClick={clearAll}>Clear all</Button>
         </>}>
           <p data-testid="midi-learn-clear-confirm">This removes all {map.bindings.length} controller {map.bindings.length === 1 ? 'binding' : 'bindings'} from your profile, including those for other projects. You can learn them again.</p>

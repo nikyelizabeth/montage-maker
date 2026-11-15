@@ -59,7 +59,22 @@ export function Popover({ label, trigger, children, disabled, testId }: {
   }
   return (
     <span ref={anchor} className="ui-tooltip-anchor">
-      <button ref={btn} type="button" className="ui-btn ui-btn-secondary" disabled={disabled} data-testid={testId} aria-haspopup="dialog" aria-expanded={open} onKeyDown={onPanelKey} aria-label={typeof trigger === 'string' && !label.toLowerCase().includes(trigger.replace(/[▾\s]+$/u, '').toLowerCase()) ? `${trigger.replace(/\s*▾$/u, '')} (${label})` : label} onClick={() => setOpen(!open)}>
+      <button
+        ref={btn}
+        type="button"
+        className="ui-btn ui-btn-secondary"
+        /* Keep focus while busy (e.g. Measuring…): HTML disabled would drop focus to body. */
+        aria-disabled={disabled || undefined}
+        data-testid={testId}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onKeyDown={onPanelKey}
+        aria-label={typeof trigger === 'string' && !label.toLowerCase().includes(trigger.replace(/[▾\s]+$/u, '').toLowerCase()) ? `${trigger.replace(/\s*▾$/u, '')} (${label})` : label}
+        onClick={() => {
+          if (disabled) return
+          setOpen(!open)
+        }}
+      >
         {trigger}
       </button>
       {open && !disabled ? (

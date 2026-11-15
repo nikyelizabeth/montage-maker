@@ -8,6 +8,8 @@
     "build": "electron-vite build",
     "start": "electron-vite preview",
     "typecheck": "tsc --noEmit",
+    "mirage": "node scripts/mirage-cli.mjs",
+    "mirage:catalogue": "node --import ./test/ts-hooks.mjs scripts/mirage-cli.mjs commands --offline",
     "check:tokens": "node scripts/check-no-tokens.mjs out package.json",
     "test": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 --test-concurrency=8 test/*.test.ts test/*.test.tsx test/ui/*.test.ts",
     "design:check": "node scripts/design-check.mjs",

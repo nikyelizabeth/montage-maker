@@ -114,12 +114,25 @@ export const j2kSequenceName = (folderName: string): string =>
 /**
  * The export result names a JPEG 2000 master in words (3514mb1a): its path is cut short on screen, and a sequence is a
  * folder (no Play / Split). `null` for any other output (no other format writes `_j2k` folders or `.mxf` files).
+ * `hasSound`: when false, a sequence line omits the WAV clause (silent masters); default true keeps prior wording for callers that don't know.
  */
-export function j2kResultLine(output: string): { kind: 'sequence' | 'mxf'; name: string; text: string } | null {
+export function j2kResultLine(
+  output: string,
+  opts?: { hasSound?: boolean }
+): { kind: 'sequence' | 'mxf'; name: string; text: string } | null {
   const name = output.split(/[\\/]/).pop() ?? output
   if (/\.mxf$/i.test(name)) return { kind: 'mxf', name, text: `MXF file ${name} (JPEG 2000 pictures and the sound in one file)` }
-  if (name.endsWith(J2K_FOLDER_SUFFIX) && name.length > J2K_FOLDER_SUFFIX.length)
-    return { kind: 'sequence', name, text: `Folder ${name} (one picture file per frame, plus ${j2kSequenceName(name)}.wav when the montage has sound)` }
+  if (name.endsWith(J2K_FOLDER_SUFFIX) && name.length > J2K_FOLDER_SUFFIX.length) {
+    const base = j2kSequenceName(name)
+    const sound = opts?.hasSound !== false
+    return {
+      kind: 'sequence',
+      name,
+      text: sound
+        ? `Folder ${name} (one picture file per frame, plus ${base}.wav)`
+        : `Folder ${name} (one picture file per frame)`
+    }
+  }
   return null
 }
 

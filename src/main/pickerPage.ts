@@ -124,9 +124,9 @@ a.login-profile:hover{background:var(--panel-2)}
 a.login-profile:focus-visible,.pk-add:focus-visible,.pk-pill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 h1.login-choose{font-weight:400}
 .login-profiles{flex-wrap:wrap;max-width:760px}
-.pk-add{padding:8px 16px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--panel-2);color:var(--text);text-decoration:none}
-.pk-add:hover{border-color:var(--accent)}
-.pk-links{display:flex;flex-direction:column;align-items:center;gap:10px}
+.pk-add{display:inline-block;padding:var(--space-4) var(--space-6);border:1px solid color-mix(in srgb,var(--text) 22%,transparent);border-radius:var(--radius-pill);background:color-mix(in srgb,var(--text) 10%,transparent);color:var(--text);text-decoration:none;cursor:pointer;box-sizing:border-box}
+.pk-add:hover{background:color-mix(in srgb,var(--text) 18%,transparent)}
+.pk-links{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:var(--space-4)}
 .pk-pill{display:inline-block;padding:var(--space-4) var(--space-6);border-radius:var(--radius-pill);border:1px solid color-mix(in srgb,var(--text) 22%,transparent);background:color-mix(in srgb,var(--text) 10%,transparent);color:var(--text);text-decoration:none;cursor:pointer}
 .pk-pill:hover{background:color-mix(in srgb,var(--text) 18%,transparent)}
 .auto{font-size:var(--font-md);margin:0;max-width:520px;text-align:center}.auto a{color:var(--accent-2)}
