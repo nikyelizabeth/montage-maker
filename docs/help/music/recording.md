@@ -49,7 +49,7 @@ If a password/protection change finishes after you opened another document, the 
 ## Record MIDI
 
 1. In Music Studio, select a MIDI or instrument track and open a MIDI input in [device setup](devices.md).
-2. Choose **Record MIDI**. This arms the track, starts playback and begins the take. While a take runs, **Record MIDI** and Play are disabled and Stop is available.
+2. Choose **Record MIDI** on the transport, or **Edit › Playback › Record MIDI on the selected track** (also Ctrl K). This arms the track, starts playback and begins the take. While a take runs, **Record MIDI** and Play are disabled and Stop is available.
 3. Play, then choose **Stop**. The take is placed on the selected track as one undo step (**Edit > Undo** removes the whole take).
 
 Opening another project, starting a new one, or closing the current project ends a live MIDI take immediately (the journal stays on disk for recovery). Prefer **Stop** first when you want the take placed in the project you are leaving.

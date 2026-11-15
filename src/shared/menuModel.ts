@@ -74,7 +74,23 @@ export const MENU_MODEL: readonly TopMenu[] = [
       { submenu: 'Clip', items: [c('timeline.split'), SEP, c('clip.addTransition'), c('text.addTitle'), c('render.fitToMusic'), c('timeline.addKeyframe')] },
       {
         submenu: 'Playback',
-        items: [c('preview.playPause'), c('playback.stop'), c('playback.reverse'), SEP, c('preview.stepBack'), c('preview.stepForward'), SEP, c('playback.slower'), c('playback.faster'), c('playback.normal')]
+        // REACH-16 subset: music play/record were Ctrl K + transport only; same Playback submenu as video preview
+        // (studio needs hide video rows in Music / Music Video and hide music rows elsewhere).
+        items: [
+          c('preview.playPause'),
+          c('playback.stop'),
+          c('playback.reverse'),
+          SEP,
+          c('preview.stepBack'),
+          c('preview.stepForward'),
+          SEP,
+          c('playback.slower'),
+          c('playback.faster'),
+          c('playback.normal'),
+          SEP,
+          c('music.playStop'),
+          c('music.record')
+        ]
       },
       // UX-music-add-audio-visible (F6/F7): Music clip + Arrangement hold existing music.* commands. Named "Music clip"
       // (not a second "Clip") until UX-music-commands-studio-scope hides the video Clip submenu in Music context.

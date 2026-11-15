@@ -11,6 +11,7 @@ import { counterBars } from '../../../../shared/music/arrangementView'
 import { formatPosition, lengthText, METER_BARS, METER_FLOOR_DB, meterBarZone, meterLitBars, rangeText, tempoCaption } from '../../../../shared/music/transportFormat'
 import { WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
 import { registerCommands, runCommand } from '../../store/commands'
+import { MUSIC_RECORD_EVENT } from '../../store/musicShortcuts'
 import { commandById, commandState, type CommandContext } from '../../../../shared/commands'
 import { useCommandContext } from '../../store/commandContext'
 import { useProjectState } from '../../store/project'
@@ -247,7 +248,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
   cmdRef.current = { toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut, punchIn: setPunchIn, punchOut: setPunchOut, punchToggle: togglePunch, recoverMidi: () => scanUnplaced({ reportEmpty: true }) }
   useEffect(() => registerCommands({
     'music.toStart': { run: () => { if (engineReadyRef.current) cmdRef.current.toStart() } },
-    'music.record': { run: () => cmdRef.current.record() },
+    // music.record is App-bound (REACH-16); this bar listens for MUSIC_RECORD_EVENT instead of overwriting that binding.
     'music.recoverMidi': { run: () => cmdRef.current.recoverMidi() },
     'music.loopIn': { run: () => { if (engineReadyRef.current) cmdRef.current.loopIn() } },
     'music.loopOut': { run: () => { if (engineReadyRef.current) cmdRef.current.loopOut() } },
@@ -255,6 +256,11 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
     'music.punchOut': { run: () => cmdRef.current.punchOut() },
     'music.punchToggle': { run: () => cmdRef.current.punchToggle() }
   }), [])
+  useEffect(() => {
+    const onRecord = (): void => { void cmdRef.current.record() }
+    window.addEventListener(MUSIC_RECORD_EVENT, onRecord)
+    return () => window.removeEventListener(MUSIC_RECORD_EVENT, onRecord)
+  }, [])
   const engineReadyRef = useRef(engineReady)
   engineReadyRef.current = engineReady
   // Enabled state and reason come from the registry; the engine facts are local to this bar. The pop-out has no App context.

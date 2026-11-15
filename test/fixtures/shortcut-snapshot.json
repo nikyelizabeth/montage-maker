@@ -737,7 +737,9 @@
     "also": [],
     "scope": "music",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Playback"
+    ]
   },
   "music.loopToggle": {
     "shortcut": "L",
@@ -772,7 +774,9 @@
     "also": [],
     "scope": "music",
     "local": false,
-    "menu": []
+    "menu": [
+      "Edit > Playback"
+    ]
   },
   "music.recoverMidi": {
     "shortcut": null,

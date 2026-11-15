@@ -44,6 +44,16 @@ export function peekBrowserForceSendToProject(): boolean {
   return forceSend
 }
 
+/**
+ * Why the toolbar Send to project control should stay disabled (besides no tab URL).
+ * Session model is one open project: "no project" surfaces as locked / not writable.
+ */
+export function browserSendToProjectBlockReason(libraryMissing: boolean): string | null {
+  if (libraryMissing) return 'there is no Library yet. Set one up in the Library tab first.'
+  if (host?.projectLocked()) return 'the project is locked. Unlock it before adding items.'
+  return null
+}
+
 /** After mediaPick starts for Send to project: add the next `count` Browser captures. */
 export function armBrowserSendToProject(count: number): void {
   pendingSince = Date.now() - 1500

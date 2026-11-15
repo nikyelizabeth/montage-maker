@@ -2,10 +2,10 @@
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
     "commands": 341,
-    "menuEntries": 223,
+    "menuEntries": 226,
     "withShortcut": 123,
     "localShortcuts": 120,
-    "commandSearchOnly": 126,
+    "commandSearchOnly": 123,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -4023,7 +4023,7 @@
       "shortLabel": null,
       "category": "View",
       "menus": [
-        "View"
+        "View > Audio device setup…"
       ],
       "shortcut": null,
       "also": [],
@@ -4034,7 +4034,7 @@
         "studio:music+combined"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "App.setShowAudioSetup",
       "owner": "music",
       "tiers": {
@@ -4046,7 +4046,7 @@
         "combined"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "View",
+      "primaryLocation": "Menu: View > Audio device setup…",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -4424,7 +4424,9 @@
       "label": "Play / stop music",
       "shortLabel": null,
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Edit > Playback > Play / stop music"
+      ],
       "shortcut": "Space",
       "also": [],
       "scope": "music",
@@ -4434,7 +4436,7 @@
         "studio:music+combined"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "musicShortcuts.playStop",
       "owner": "music",
       "tiers": {
@@ -4448,6 +4450,7 @@
       "offeredOutsideOwner": [],
       "primaryLocation": "Music transport",
       "secondaryAccess": [
+        "menu",
         "transport",
         "shortcut",
         "Ctrl K"
@@ -4639,7 +4642,9 @@
       "label": "Record MIDI on the selected track",
       "shortLabel": null,
       "category": "Playback",
-      "menus": [],
+      "menus": [
+        "Edit > Playback > Record MIDI on the selected track"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "music",
@@ -4652,7 +4657,7 @@
         "music-record-target"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "TransportBar.record",
       "owner": "music",
       "tiers": {
@@ -4666,6 +4671,7 @@
       "offeredOutsideOwner": [],
       "primaryLocation": "Music transport",
       "secondaryAccess": [
+        "menu",
         "Ctrl K"
       ],
       "screenLabels": [

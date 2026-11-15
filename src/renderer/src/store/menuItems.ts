@@ -83,6 +83,8 @@ export const APP_COMMAND_IDS: readonly string[] = [
   'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'media.fromLibrary', 'media.openSourceMonitor', 'player.openFile', 'player.open', 'help.shortcuts', 'search.open',
   'edit.undo', 'edit.redo', 'edit.history', 'prefs.open',
   'studio.video', 'studio.music', 'studio.combined', 'file.newMusic', 'music.deviceSetup', 'music.pluginBrowser', 'music.performance', 'music.addAudio', 'music.exportWav', 'music.importMidi', 'music.exportMidi', 'music.cancelBounce',
+  // REACH-16: play/record must be App-bound so Edit › Playback resolves while Music Studio is selected (Lazy MusicWorkspace binds too late for the first menu paint).
+  'music.playStop', 'music.record',
   // UX-music-add-audio-visible (F7): bind Edit › Music clip / Arrangement rows (handlers already lived on App for Ctrl K).
   'music.splitClip', 'music.deleteClips', 'music.duplicateClip', 'music.clipGain', 'music.clipFades', 'music.clipStretch', 'music.clipTune', 'music.clipEnvelopeClear', 'music.panLaw',
   'workspace.montage', 'workspace.library', 'workspace.convert', 'workspace.split', 'workspace.jobs', 'workspace.browser',

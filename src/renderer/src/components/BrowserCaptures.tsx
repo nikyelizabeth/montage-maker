@@ -67,7 +67,7 @@ function CaptureRow({ asset }: { asset: AssetView }): React.JSX.Element {
           data-testid="browser-capture-send"
           onClick={() => sendCaptureAssetsToProject([asset])}
         >
-          <Icon name="importFiles" />
+          <Icon name="importFolder" />
         </IconButton>
         <IconButton
           label="Show in Library"

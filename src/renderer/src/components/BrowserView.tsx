@@ -6,7 +6,7 @@ import { BrowserDownloads } from './BrowserDownloads'
 import { BrowserCaptures } from './BrowserCaptures'
 import { useActiveBrowserDownloadCount } from '../store/browserDownloads'
 import { markBrowserForceLibrary, useLibraryMissing } from '../store/browserSaveToLibrary'
-import { markBrowserForceSendToProject } from '../store/browserSendToProject'
+import { browserSendToProjectBlockReason, markBrowserForceSendToProject } from '../store/browserSendToProject'
 import { COMPAT_CHANGES, HARD_GUARDS } from '../../../shared/extractCompat'
 import { BookmarksBar } from './BookmarksBar'
 import { ContextMenu } from './ContextMenu'
@@ -23,7 +23,7 @@ export function openBrowserSecurity(): void {
 }
 import type { LockMode } from '../../../shared/types'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
-import type { MediaDialogRequest } from '../../../shared/browserMenu'
+import { buildMenu, type MediaDialogRequest } from '../../../shared/browserMenu'
 import { barVisible, blankBrowserSnapshot, DEFAULT_HOMEPAGE, groupHistoryByDay, HISTORY_RANGES, HISTORY_RETENTION, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type HistoryEntry, type HistoryRange, type TabView } from '../../../shared/browser'
 import {
   addBrowserBookmarkToHome,
@@ -872,6 +872,8 @@ export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreview
   const [editBm, setEditBm] = useState<string | null>(null)
   const [addBm, setAddBm] = useState<{ id: string; title: string; url: string } | null>(null)
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  /** Harness-only: show the page media context menu in the DOM (overlay child windows are not in Page.captureScreenshot). */
+  const [harnessMenu, setHarnessMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [parkedStill, setParkedStill] = useState<string | null>(null)
   /** After a capture (or when there is nothing to capture), allow bounds(visible=false). */
   const [parkHideReady, setParkHideReady] = useState(false)
@@ -880,6 +882,7 @@ export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreview
   const activeDownloads = useActiveBrowserDownloadCount()
   /** Fresh / no-Library profiles: store hook (optional api.library; lock tests omit it). */
   const libraryMissing = useLibraryMissing()
+  const sendBlock = browserSendToProjectBlockReason(libraryMissing)
 
   usePanelRequests(setPanel)
   useBrowserState(setSnap, setNote, setMediaEv)
@@ -895,6 +898,43 @@ export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreview
   const unlock = useCallback((secret: string) => act('unlock', { auth: secret }), [act])
 
   const tab = snap?.state.tabs.find((t) => t.id === snap.state.active)
+  useEffect(() => {
+    const on = (e: Event): void => {
+      const detail = (e as CustomEvent<{ x?: number; y?: number } | null>).detail
+      if (!detail) {
+        setHarnessMenu(null)
+        return
+      }
+      const rect = page.current?.getBoundingClientRect()
+      const x = detail.x ?? (rect ? rect.left + 80 : 120)
+      const y = detail.y ?? (rect ? rect.top + 80 : 180)
+      const entries = buildMenu({
+        locked: false,
+        pageUrl: tab?.url || 'https://example.org/coast',
+        linkUrl: '',
+        srcUrl: 'https://example.org/coast/waves.wav',
+        mediaType: 'audio',
+        media: { certainty: 'likely', note: '' },
+        canBack: false,
+        canForward: false,
+        hasSelection: false,
+        editable: false,
+        canPaste: false
+      })
+      setHarnessMenu({
+        x,
+        y,
+        items: entries.map((en) => ({
+          label: en.label,
+          disabled: !en.enabled,
+          title: en.reason,
+          onSelect: () => setHarnessMenu(null)
+        }))
+      })
+    }
+    window.addEventListener('mm-harness-browser-media-menu', on)
+    return () => window.removeEventListener('mm-harness-browser-media-menu', on)
+  }, [tab?.url])
   const blank = tabIsBlank(tab)
   /** Page content is ready; menus/dialogs park it via `covered` (still + hide), they do not clear readiness. */
   const pageReady = browserPageReady({ hasSnap: !!snap, locked: !!snap?.state.locked, tab })
@@ -1222,11 +1262,15 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
         <Button
           data-testid="browser-send-to-project"
           aria-pressed={panel === 'media'}
-          disabled={!tab?.url}
+          disabled={!tab?.url || !!sendBlock}
           title={
-            panel === 'media'
-              ? `Send to project: Media is ${BOX_OPEN_HINT}`
-              : 'Send to project: open Media on this page, save to the Library, then add to the open project'
+            !tab?.url
+              ? 'Send to project: open a page first'
+              : sendBlock
+                ? `Send to project: ${sendBlock}`
+                : panel === 'media'
+                  ? `Send to project: Media is ${BOX_OPEN_HINT}`
+                  : 'Send to project: open Media on this page, save to the Library, then add to the open project'
           }
           onClick={() => {
             markBrowserForceLibrary()
@@ -1235,7 +1279,7 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
             window.dispatchEvent(new CustomEvent('mm-browser-send-to-project'))
           }}
         >
-          <Icon name="importFiles" /> Send to project
+          <Icon name="importFolder" /> Send to project
         </Button>
         <Toolbar
           label="Browser tools"
@@ -1499,6 +1543,7 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
     >
       {browserShellTabs()}
       {tabMenu && <ContextMenu {...tabMenu} onClose={() => setTabMenu(null)} />}
+      {harnessMenu && <ContextMenu {...harnessMenu} onClose={() => setHarnessMenu(null)} />}
       {browserShellBar()}
       {browserShellBookmarksBar()}
       {browserShellAddBm()}

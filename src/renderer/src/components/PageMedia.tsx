@@ -31,9 +31,13 @@ const FILTERS: { id: MediaFilter; label: string }[] = [
 
 const iconOf = (m: MediaItem): string => (m.kind === 'audio' ? '♪' : m.kind === 'image' || m.kind === 'gif' ? '▣' : '▶')
 
+/** Harness-only: `window.dispatchEvent(new CustomEvent('mm-seed-browser-page-media', { detail: MediaItem[] | null }))`. */
+const SEED_EVENT = 'mm-seed-browser-page-media'
+
 /** "Media on this page" (D6): lists what was found on the current tab and lets the user pick items; D7 downloads them. */
 export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; act: Act; onDialog: (r: MediaDialogRequest) => void }): React.JSX.Element {
-  const [items, setItems] = useState<MediaItem[]>([])
+  const [liveItems, setLiveItems] = useState<MediaItem[]>([])
+  const [seedItems, setSeedItems] = useState<MediaItem[] | null>(null)
   const [kind, setKind] = useState<MediaFilter>('all')
   const [hideSmall, setHideSmall] = useState(true)
   const [chosen, setChosen] = useState<string[]>([])
@@ -52,6 +56,7 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
   const lib = useLibrary()
   const id = tab?.id
   const rev = tab?.media.rev ?? 0
+  const items = seedItems ?? liveItems
 
   // Pages are only scanned while this sidebar is open.
   useEffect(() => {
@@ -93,6 +98,14 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
       window.removeEventListener('mm-browser-send-to-project', onForce)
     }
   }, [applyForceLibrary])
+  useEffect(() => {
+    const onSeed = (e: Event): void => {
+      const detail = (e as CustomEvent<MediaItem[] | null>).detail
+      setSeedItems(Array.isArray(detail) ? detail : null)
+    }
+    window.addEventListener(SEED_EVENT, onSeed)
+    return () => window.removeEventListener(SEED_EVENT, onSeed)
+  }, [])
   const persistTarget = (t: OutputTarget): void => {
     setTarget(t)
     const next = downloadPrefsFromTarget(t, prefs)
@@ -100,8 +113,8 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
     void saveBrowserDownloadPrefs(next)
   }
   const load = useCallback(() => {
-    if (id === undefined) return setItems([])
-    void window.api.browser.do('mediaList', { id }).then((r) => setItems(Array.isArray(r['items']) ? (r['items'] as MediaItem[]) : []))
+    if (id === undefined) return setLiveItems([])
+    void window.api.browser.do('mediaList', { id }).then((r) => setLiveItems(Array.isArray(r['items']) ? (r['items'] as MediaItem[]) : []))
   }, [id])
   useEffect(load, [load, rev])
   useEffect(() => {
@@ -234,9 +247,15 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
           <details open={target.library ? true : undefined} data-testid="browser-media-options">
             <summary title="Where the files go, only part of a video or sound, and conversion">Download options</summary>
             <OutputDestination value={target} onChange={persistTarget} fileLabel="the Downloads folder" />
-            <p className="muted small">Extract &amp; Convert asks for the format, quality and file name in its own window.</p>
             <fieldset className="media-range">
-              <legend className="muted small">Only part of the video or sound (optional)</legend>
+              <legend className="muted small browser-media-range-legend">
+                Only part of the video or sound (optional)
+                <InfoTip topic="Only part of the video or sound">
+                  <p className="small">Enter From and To as seconds (90) or minutes:seconds (1:30). Applies to every selected video or sound; photos and GIFs are kept whole. For streams only the needed parts are downloaded when the stream says how long they are.</p>
+                  <p className="small">Extract &amp; Convert asks for the format, quality and file name in its own window.</p>
+                  <p className="small">While a result is converted or added to an encrypted Library folder, the downloaded original sits as an ordinary file in a private temporary folder and is removed afterwards.</p>
+                </InfoTip>
+              </legend>
               <div className="row wrap">
                 <label className="muted small">
                   From <input aria-label="From" size={7} placeholder="0:00" value={fromText} onChange={(e) => setFromText(e.target.value)} />
@@ -249,9 +268,7 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
                   <option value="fast">Fast (no re-encoding, may start a little early)</option>
                 </select>
               </div>
-              <p className="muted small">Seconds (90) or minutes:seconds (1:30). Applies to every selected video or sound; photos and GIFs are kept whole. For streams only the needed parts are downloaded when the stream says how long they are.</p>
             </fieldset>
-            <p className="muted small">While a result is converted or added to an encrypted Library folder, the downloaded original sits as an ordinary file in a private temporary folder and is removed afterwards.</p>
           </details>
           {notice && (
             <div role="alertdialog" aria-label="Before you download" className="notice">
