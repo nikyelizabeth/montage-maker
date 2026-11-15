@@ -1,28 +1,34 @@
-# UIREVIEW — REACH-19 Plugins two-pane manager
+# UIREVIEW-REACH-19-plugin-manager-two-pane
 Agent: claude
 Result: done
-Verdict: **FAIL** (2 medium, 3 low). One fix task queued; new review required after it.
+Verdict: **FAIL** (medium differences; one fix task queued)
 
-Reviewed (images read): PluginsV1.png, reach-19-plugin-manager-two-pane-{mirage,light,hc}-1366x768.png, builder report. No product code changed.
+Reviewed: PluginsV2.png (board) and reach-19-plugin-manager-two-pane-{mirage,light,hc}-1366x768.png, all read. Product code untouched.
 
-## Differences (board vs app)
-| # | element | board | app | severity |
-|---|---|---|---|---|
-| 1 | Evidence state | populated list: stars, Name/Maker/Category/Format/Status, red crashed row | all 3 shots show the EMPTY state ("No scan yet", "No plugins listed yet"). Rows, selection highlight, status dots, Problems filter and the selected-plugin Retry scan pane are not visible in any shot; harness 11/11 cannot be judged by eye | **medium** |
-| 2 | Folder paths in right pane | single-line paths, truncated if needed | paths wrap into 3 lines each ("C:\Program / Files\Common / Files\VST3") and break mid-word ("Progra / ms"); pane is cramped, list pane has ~50% dead width | **medium** |
-| 3 | Column headers / format badge / maker / category | present | not verifiable (no rows shown) — see #1 | (part of #1) |
-| 4 | Re-scan all | enabled | disabled, with a small "i" under it (and another "i" beside Run plugins). Look-alike disabled primary beside the live one; acceptable per builder decision but two bare "i" buttons are unlabeled clutter | low |
-| 5 | Run plugins (Each alone / Per track / Shared) | not on board | segmented control sits between filters and list, same visual weight as filters; Secondary/Advanced tier, better in the right pane or behind the "i" | low |
-| 6 | Top bar title / Done | "Plug-in manager", Done | "Plugins" dialog title, Close | low — Flexible (builder decision holds) |
-| 7 | Themes | — | Mirage, Light, HC all readable; focus ring on search visible in each; no clipping | pass |
+## What passes
+- Folder paths are single-line with ellipsis (`C:\Users\Public\Docum...`); the mid-word wrap from the first review is gone.
+- Populated list: 9 rows, Problems badge 9, selected quarantined row with detail.
+- Run plugins (Advanced tier) sits in the side pane under Scan, not in the list header. No duplicate controls.
+- Menu row present. Mirage, Light and HC are all readable, with visible focus ring and selection.
+- Re-scan all is visibly dimmer than Scan new only, which reads as intentional secondary rather than a look-alike disabled primary.
 
-## MISSING-with-reason (accepted, not failures)
-Favourites filter/star, Latency column, force Re-scan all (need IPC; follow-up 3614b192), CLAP rows/folder (INTENTIONAL, no scanner). Done→Close kept for harness compatibility.
+## Difference table
+| element | board | app | severity |
+|---|---|---|---|
+| Status column | one short word (`OK`) | the message ("The scanner crashed while reading this plugin. exit code 0xC0000005") wraps to 5-6 lines in a ~150px cell, so each row is 160-300px tall and only ~3.5 of 9 rows are visible | medium |
+| Selected-plugin actions | Retry scan and Run isolated are visible beside the detail | the detail block starts at the bottom of the side pane; "Retry scan" is not visible in any shot and needs scrolling. The task required it in the shot. | medium |
+| Horizontal scrollbars | none | list and side pane both show horizontal scrollbars, so content is clipped. "Quarantined: The scanner crashed" is cut at the pane edge. | medium |
+| Name cell | left-aligned, bold | centred and wrapping (`Crashes On / Scan.vst3`); it does not line up with the left-aligned header | low |
+| Summary line | "N plug-ins" | "0 plugins · 9 problems" | low |
+| Evidence state | healthy plugins mixed with problems | all 9 rows are Quarantined, so the OK-row and star styling is not demonstrated | low |
+| Re-scan all / Favourites / Latency / CLAP / chains pane | present | absent | MISSING by manager decision (3614b192) |
+| Page vs dialog | full page | modal dialog | MISSING, accepted Flexible-tier deviation (dialog reachable via Tools › Plugins…) |
+| Host studio | n/a | Music Video studio, because Music blanks (React #185) | not failed, per manager decision |
 
-## UX check
-- Duplicates: none. Command registry/Ctrl K: `music.pluginBrowser` reported present (not re-verified here).
-- Priority tier: Scan new only (Primary) good; Run plugins mode is Advanced and over-prominent (#5).
-- 1366x768: dialog fits, no overflow; keyboard focus lands on search.
+## Checks
+- Ctrl K / Tools access: not changed by this fix; the dialog opens from Tools › Plugins….
+- Keyboard focus: the search field shows a focus ring in all three themes.
+- 1366x768: the dialog fits inside the window. Density is the problem (see Status column).
 
-## Fix required
-`planning/queue-b/3614b191a-FIX-REACH-19-plugin-manager-two-pane-review.md`, then review `3614b191b-UIREVIEW-...`.
+## Follow-up
+Fix task: `planning/queue-b/3614b191c-FIX-REACH-19-plugin-manager-two-pane-review.md`. A new review `3614b191d-UIREVIEW-...` must follow it. Per the review-loop cap, this is the one fix round; anything further goes to queue-hold.
