@@ -13,11 +13,13 @@ Add it from **Add insert** in **Effects on <track>** (pick **De-esser**, or one 
 | **Range** (0–24 dB) | The most it ever turns down, so it never swallows a word. |
 | **Release** (10–500 ms) | How fast it lets go after the "s". It reacts within half a millisecond. |
 | **Mode** | **Split** turns down only the highs from the frequency up (the voice's body stays as it is). **Wideband** turns the whole signal down while the "s" is there, which sounds more natural on some voices. |
-| **Listen** | On: you hear only what the de-esser listens to. Move **Frequency** until you hear mostly the "s" sounds, then switch Listen off. |
+| **Listen** (under **Detector**) | On: you hear only what the de-esser detects. Move **Frequency** until you hear mostly the "s" sounds, then switch Listen off. |
 
-![Effects on Voice in the Light theme: the De-esser editor with Frequency 6 kHz, Threshold -30 dB, Range 6 dB, Release 60 ms, Mode Split, Listen off, and the line above the knobs saying what it does](images/strip-de-esser.png)
+![Effects on Voice in the Light theme: the De-esser editor with Frequency 6 kHz, Threshold -30 dB, Range 6 dB, Release 60 ms, Mode Split, Listen off under Detector, the line above the knobs saying what it does and the GR meter on the right](images/strip-de-esser.png)
 
-The line above the knobs says what the settings do, for example "Over -30 dB above 6.0 kHz: turns the highs from 6.0 kHz down by up to 6.0 dB". On the mixer strip the effect shows as **De-ess**.
+The line above the knobs says what the settings do, for example "Cuts the highs above 6 kHz by up to 6.0 dB when they pass -30.0 dB". The **GR** meter beside it shows how much the de-esser is cutting right now: watch it jump on the "s" sounds while you set **Threshold** and **Range**. It reads **–** while the audio engine sends no reading. On the mixer strip the effect shows as **De-ess**.
+
+Keyboard: **Tab** moves through the controls, **Left/Right** picks Split or Wideband, **Space** turns Listen on or off.
 
 - Every pick or knob gesture is **one Undo step**. Frequency, Threshold, Range and Release can be automated.
 - Below the threshold the de-esser leaves the sound exactly as it is (bit for bit), and it adds no delay.
@@ -38,6 +40,5 @@ Checked on every build (native test "de-esser"): a signal below the threshold co
 
 ## Limits
 
-- No live gain-reduction reading on the meters yet (see [Built-in effects](effects.md#limits)).
 - No mid/side or sidechain key on the de-esser.
 - Music Studio is behind the development `musicStudio` flag.

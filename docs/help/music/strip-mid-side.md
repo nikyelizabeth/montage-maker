@@ -54,7 +54,7 @@ The engine's results are checked against the textbook values on every build (nat
 ## Limits
 
 - A key comes from another track's sound only: no key from a plug-in's sidechain bus, a recording input or the master.
-- No live spectrum behind the EQ curve and no live gain-reduction reading on the meters yet (see [Built-in effects](effects.md#limits)).
+- No live spectrum behind the EQ curve yet.
 - Music Studio is behind the development `musicStudio` flag.
 
 See also [Built-in effects](effects.md).

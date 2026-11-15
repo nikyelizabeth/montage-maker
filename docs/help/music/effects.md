@@ -34,7 +34,7 @@ The curve shows the EQ's response (its settled shape; there is no live spectrum)
 
 ## Dynamics: compressor, limiter, gate
 
-The compressor, limiter and gate editors start with a **transfer curve**: input level (across) against output level (up). The bend sits at the threshold (the limiter's flat top is its ceiling), and the knee and ratio shape it as you turn the knobs. Next to it, the **GR** meter is where gain reduction will show; for now it reads **–** (see [Limits](#limits)).
+The compressor, limiter and gate editors start with a **transfer curve**: input level (across) against output level (up). The bend sits at the threshold (the limiter's flat top is its ceiling), and the knee and ratio shape it as you turn the knobs. Next to it, the **GR** meter shows how far the effect is turning the sound down right now (bar and dB value); it reads **–** while there is no live reading (see [Limits](#limits)).
 
 - **Detector** (Peak / RMS) and **Key input** (Self / External) are segmented buttons: click one, or Tab to the group and use Left/Right. **Key source** (next to Key input) picks the track whose sound drives the detector, for example the voice that ducks the music ([how](strip-mid-side.md#duck-music-under-a-voice)). The key is what you hear from that track (after its effects and fader): a muted source gives no key, so nothing is ducked. **External** with no source (None) keys from the effect's own input.
 - **Stereo mode** (Stereo / Mid only / Side only, also on the parametric EQ) processes the whole signal, only the mid or only the side: see [Channel strip: mid/side and strip thumbnails](strip-mid-side.md).
@@ -129,6 +129,6 @@ You need no plugins. A worked example (checked end to end in the app): a vocal t
 ## Limits
 
 - The limiter holds its ceiling at 100% dry/wet, even against a large overload: with four hot tracks about 11 dB over a -1 dBTP ceiling the exported file measured -1.06 dBTP. Below 100% dry/wet the unlimited dry signal is mixed back in, so peaks can go above the ceiling; keep a master limiter at 100%.
-- The compressor, limiter and gate meters show no live gain reduction yet: the engine measures it but does not send that reading to the screen. The GR meter reads **–** rather than a made-up value.
+- The GR meter shows the engine's live reading while the audio engine runs (about ten updates a second); with the engine stopped or not reporting that track it reads **–** rather than a made-up value.
 - With an editor open at 1366 x 768 the whole dialog scrolls; a fix that keeps the dialog's buttons in view is planned.
 - Music Studio is behind the development `musicStudio` flag.

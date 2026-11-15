@@ -68,12 +68,49 @@ test('de-esser editor: six controls, Mode segmented, Listen a switch, each pick 
   assert.deepEqual(hns.changes.map((c) => c.change), [{ params: { 5: 1 } }])
 })
 
-test('de-esser readout follows the settings', () => {
+test('de-esser readout follows the settings, in the knobs\' own number format', () => {
   const ins = newInsert('d1', 'deEsser')
   mount(ins)
-  assert.equal(q('[data-testid="fx-deess"]')[0]?.textContent, 'Over -30 dB above 6.0 kHz: turns the highs from 6.0 kHz down by up to 6.0 dB')
-  assert.equal(deEssReadout({ ...ins, params: [8000, -36, 8, 50, 1, 0] }), 'Over -36 dB above 8.0 kHz: turns the whole signal down by up to 8.0 dB')
-  assert.equal(deEssReadout({ ...ins, params: [7000, -30, 6, 60, 0, 1] }), 'Listening to the detector: only the sound above 7.0 kHz plays')
+  assert.equal(q('[data-testid="fx-deess"]')[0]?.textContent, 'Cuts the highs above 6 kHz by up to 6.0 dB when they pass -30.0 dB')
+  const freqKnob = q('[data-testid="fx-param"][data-key="freq"]')[0]!
+  assert.ok(freqKnob.textContent!.includes('6 kHz'), 'knob and readout show the same frequency text')
+  assert.equal(deEssReadout({ ...ins, params: [8500, -36, 8, 50, 1, 0] }), 'Turns the whole signal down by up to 8.0 dB when the highs above 8.5 kHz pass -36.0 dB')
+  assert.equal(deEssReadout({ ...ins, params: [7000, -30, 6, 60, 0, 1] }), 'Listening to the detector: only the sound above 7 kHz plays')
+})
+
+test('de-esser shows the live gain-reduction meter like the compressor: value when one arrives, empty state otherwise', () => {
+  const ins = newInsert('d1', 'deEsser')
+  act(() => root.render(h(FxVisual, { ins, grDb: -4.7 })))
+  const gr = q('[data-testid="fx-gr"]')
+  assert.equal(gr.length, 1)
+  assert.equal(gr[0]!.getAttribute('data-live'), 'true')
+  assert.equal(gr[0]!.querySelector('meter')?.getAttribute('aria-label'), 'Gain reduction 4.7 dB')
+  assert.equal(gr[0]!.querySelector('.fx-gr-value')?.textContent, '-4.7 dB')
+  act(() => root.render(h(FxVisual, { ins })))
+  assert.equal(q('[data-testid="fx-gr"]')[0]!.getAttribute('data-live'), null)
+  assert.equal(q('[data-testid="fx-deess"]').length, 1, 'the readout stays beside the meter')
+})
+
+test('Listen has a "Detector" caption and says what it does in its tooltip', () => {
+  mount(newInsert('d1', 'deEsser'))
+  const p = q('[data-testid="fx-param"][data-key="listen"]')[0]!
+  assert.equal(p.getAttribute('data-caption'), '')
+  assert.equal(p.querySelector('.ui-segmented-label')?.textContent, 'Detector')
+  assert.equal(p.querySelector('[title]')?.getAttribute('title'), 'Hear only what the de-esser detects')
+})
+test('Space on Listen / a Mode segment stays with the control; on a knob it still reaches the window (play/stop)', () => {
+  mount(newInsert('d1', 'deEsser'))
+  const seen: string[] = []
+  const onWin = (e: Event): void => { seen.push(((e.target as HTMLElement).getAttribute('role') ?? '')) }
+  dom.window.addEventListener('keydown', onWin)
+  try {
+    const space = (el: Element): void => { act(() => { el.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true })) }) }
+    space(q('[data-key="listen"] [role="switch"]')[0]!)
+    space(q('[data-key="mode"] [role="tab"]')[0]!)
+    assert.deepEqual(seen, [], 'the switch and the segment keep Space')
+    space(q('[data-key="freq"] [role="slider"]')[0]!)
+    assert.deepEqual(seen, ['slider'])
+  } finally { dom.window.removeEventListener('keydown', onWin) }
 })
 
 test('an edit from the editor is one setInserts command: undo gives the exact previous chain', () => {

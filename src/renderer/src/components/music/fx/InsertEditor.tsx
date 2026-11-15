@@ -88,6 +88,8 @@ function bridge(): PresetBridge | null {
 /** Tooltip on the Impulse response choice while IR source is Own file (it is the fallback space). */
 const FALLBACK_SPACE_TIP = 'Plays when your own file cannot be used'
 
+const DEESS_LISTEN_TIP = 'Hear only what the de-esser detects'
+
 /** Convolution cut filters: 0 Hz means the filter is off (display only; the value stays 0). */
 const CONV_OFF_AT_ZERO = new Set(['lowcut', 'highcut'])
 const offAtZero = (spec: ParamSpec) => (v: number): string => (v === 0 ? 'Off' : formatParam(spec, v))
@@ -97,11 +99,12 @@ const offAtZero = (spec: ParamSpec) => (v: number): string => (v === 0 ? 'Off' :
  * that changes locally while dragged or keyed and commits once when the pointer or key is released (one undo step).
  * Right-click or Shift+F10 opens the parameter menu.
  */
-function ParamControl({ spec, value, onCommit, onMenu, testId, title, format, wide }: {
+function ParamControl({ spec, value, onCommit, onMenu, testId, title, format, wide, caption }: {
   spec: ParamSpec; value: number; onCommit: (v: number) => void; onMenu: (at: { x: number; y: number }) => void; testId: string
   /** Optional tooltip on the control (e.g. Fallback space). */ title?: string
   /** Value text override (display only). */ format?: (v: number) => string
   /** Span two grid columns so a long choice name is not clipped. */ wide?: boolean
+  /** Group caption above a switch, like a segmented control's label, so it lines up with the knob row. */ caption?: string
 }): React.JSX.Element {
   const text = format ?? ((v: number) => formatParam(spec, v))
   const [local, setLocalState] = useState<number | null>(null)
@@ -142,7 +145,8 @@ function ParamControl({ spec, value, onCommit, onMenu, testId, title, format, wi
     if (kind === 'switch') {
       // Switch title names what "on" means (e.g. sync "Tempo") when it is not just "On".
       return (
-        <div {...common}>
+        <div {...common} data-caption={caption ? '' : undefined}>
+          {caption ? <span className="ui-segmented-label" aria-hidden="true">{caption}</span> : null}
           <Switch label={spec.label} checked={value === 1} title={title ?? formatParam(spec, 1)} onChange={(on) => onCommit(on ? 1 : 0)} />
         </div>
       )
@@ -281,13 +285,15 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
     // Own file: the built-in space picker is the fallback; keep it enabled and rename it so that is clear.
     const fallbackSpace = conv && s.key === 'ir' && convWantsUserIr(ins)
     const spec = fallbackSpace ? { ...s, label: 'Fallback space' } : s
+    const listen = ins.type === 'deEsser' && s.key === 'listen'
     return (
       <ParamControl
         key={s.key}
         spec={spec}
         value={values[k]}
         testId="fx-param"
-        title={fallbackSpace ? FALLBACK_SPACE_TIP : undefined}
+        title={fallbackSpace ? FALLBACK_SPACE_TIP : listen ? DEESS_LISTEN_TIP : undefined}
+        caption={listen ? 'Detector' : undefined}
         format={conv && CONV_OFF_AT_ZERO.has(s.key) ? offAtZero(s) : undefined}
         wide={conv && s.key === 'ir'}
         onCommit={(v) => onChange({ params: { [k]: v } }, `Change ${spec.label}`)}
@@ -311,7 +317,12 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
     return off
   }, [ins.id])
   return (
-    <div className="fx-editor" role="group" aria-label={`${name} on ${owner}`} data-testid="fx-editor" data-insert-type={ins.type} data-ux-level={level} data-modified={modified || undefined}>
+    <div className="fx-editor" role="group" aria-label={`${name} on ${owner}`} data-testid="fx-editor" data-insert-type={ins.type} data-ux-level={level} data-modified={modified || undefined}
+      onKeyDown={(e) => {
+        // Space on a focused button, switch or segment activates it (keyboard users toggle Listen / pick Mode); the window's
+        // Space = play/stop listener would otherwise cancel that. On a knob Space still plays/stops.
+        if (e.key === ' ' && !e.ctrlKey && !e.altKey && !e.metaKey && (e.target as HTMLElement).closest?.('button, [role="switch"], [role="tab"]')) e.stopPropagation()
+      }}>
       <ProModifiedHint level={level} modified={modified} effectName={name} />
       <div className="fx-head">
         <Menu label={`${name} presets`} trigger={<span>Presets ▾</span>} entries={presetEntries} />

@@ -89,6 +89,10 @@
 .fx-param[data-wide]:has(.ui-tab:nth-child(3)) { grid-column: span 3; }
 .fx-editor[data-insert-type="parametricEq"] .fx-param[data-wide] { grid-column: span 2; }
 .fx-param .ui-segmented-field { display: flex; flex-direction: column; gap: var(--space-1); }
+/* a captioned switch (de-esser Listen) sits in its column like a knob: caption on top, centred, same gap as Mode's caption */
+.fx-param[data-caption] { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+/* the de-esser readout and its GR meter share the visual slot: sentence on the left, meter on the right */
+.fx-deess { align-items: center; justify-content: space-between; }
 /* Key source: a full 8 px from the next parameter's label so the select's focus ring never touches it */
 .fx-param[data-key="keyFrom"] { padding-inline-end: var(--space-2); }
 /* a stored key that does not play reads "<track> — not playing" closed: three columns so it is not clipped */

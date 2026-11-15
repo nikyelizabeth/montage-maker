@@ -79,6 +79,29 @@ async function saved() {
   }
   return was ? JSON.parse(was) : null
 }
+/** Real key presses in the app window through DevTools (Input.dispatchKeyEvent). */
+async function keys(a) {
+  const ts = await (await fetch(`http://127.0.0.1:${a.port}/json`)).json()
+  const page = ts.find((t) => t.type === 'page' && t.url.startsWith('file:') && !t.url.includes('#text-worker'))
+  const ws = new WebSocket(page.webSocketDebuggerUrl)
+  let id = 0
+  const pending = new Map()
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) pending.get(m.id)(m) }
+  await new Promise((r) => (ws.onopen = r))
+  const send = (method, params = {}) => new Promise((resolve) => { const i = ++id; pending.set(i, resolve); ws.send(JSON.stringify({ id: i, method, params })) })
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true })
+  const press = async (key, code, vk) => {
+    // Space needs a keyDown with text so a focused button is activated (rawKeyDown alone sends no click)
+    await send('Input.dispatchKeyEvent', key === ' ' ? { type: 'keyDown', key, code, windowsVirtualKeyCode: vk, text: ' ', unmodifiedText: ' ' } : { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk })
+    await wait(150)
+  }
+  return { press, close: () => ws.close() }
+}
+// Focus ring of the focused element (outline or box-shadow), as the user sees it.
+const FOCUS_INFO = `const a = document.activeElement; if (!a || a === document.body) return { body: true }; const cs = getComputedStyle(a);
+  const ring = (cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow && cs.boxShadow !== 'none');
+  return { tag: a.tagName, role: a.getAttribute('role'), label: (a.getAttribute('aria-label') ?? a.textContent ?? '').trim().slice(0, 40), ring: !!ring }`
 const deOf = (p) => p?.music?.tracks.find((t) => t.id === 'de-voice')?.inserts?.[0]
 const setSelect = (sel, v) => app.ev(`const s = document.querySelector(${JSON.stringify(sel)}); if (!s) return null; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, ${JSON.stringify(v)}); s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 700)); return s.value`)
 const FINAL = new Set(['done', 'completed', 'succeeded', 'failed', 'cancelled'])
@@ -153,7 +176,34 @@ try {
   await app.ev(`document.querySelector('[data-testid="mixer-strip"][data-track-id="de-voice"] [data-testid="mixer-chip-open"]')?.click(); await new Promise((r) => setTimeout(r, 900)); return true`)
   if (!(await poll(editorState, 3000))) await app.ev(`document.querySelector('[data-testid="insert-item"][data-insert-type="deEsser"] [data-testid="insert-open"]')?.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
   out.editor = await poll(editorState, 8000)
-  check('editor: Frequency, Threshold, Range, Release, Mode, Listen; Split; Listen off; readout', JSON.stringify(out.editor?.keys) === JSON.stringify(['freq', 'threshold', 'range', 'release', 'mode', 'listen']) && out.editor?.mode === 'Split' && out.editor?.listen === 'false' && out.editor?.readout === 'Over -30 dB above 6.0 kHz: turns the highs from 6.0 kHz down by up to 6.0 dB', out.editor)
+  check('editor: Frequency, Threshold, Range, Release, Mode, Listen; Split; Listen off; readout', JSON.stringify(out.editor?.keys) === JSON.stringify(['freq', 'threshold', 'range', 'release', 'mode', 'listen']) && out.editor?.mode === 'Split' && out.editor?.listen === 'false' && out.editor?.readout === 'Cuts the highs above 6 kHz by up to 6.0 dB when they pass -30.0 dB', out.editor)
+  out.freqText = await app.ev(`return { knob: document.querySelector('[data-testid="fx-editor"] [data-key="freq"]')?.textContent ?? null, readout: document.querySelector('[data-testid="fx-deess"]')?.textContent ?? null }`)
+  check('Frequency reads the same in knob and readout ("6 kHz")', /6 kHz/.test(out.freqText?.knob ?? '') && /above 6 kHz/.test(out.freqText?.readout ?? ''), out.freqText)
+  out.layout = await app.ev(`const ed = document.querySelector('[data-testid="fx-editor"]'); const c = (k) => { const r = ed.querySelector('[data-key="' + k + '"]').getBoundingClientRect(); return { l: Math.round(r.left), r: Math.round(r.right), t: Math.round(r.top), cx: Math.round(r.left + r.width / 2) } };
+    const sw = ed.querySelector('[data-key="listen"] [role="switch"]').getBoundingClientRect();
+    return { range: c('range'), listen: c('listen'), mode: c('mode'), mix: (() => { const r = ed.querySelector('[data-testid="fx-mix"]').getBoundingClientRect(); return { l: Math.round(r.left), t: Math.round(r.top) } })(),
+      caption: ed.querySelector('[data-key="listen"] .ui-segmented-label')?.textContent ?? null, title: ed.querySelector('[data-key="listen"] [title]')?.getAttribute('title') ?? null, switchCx: Math.round(sw.left + sw.width / 2) }`)
+  check('second row: Listen sits in the Range column with caption "Detector" and its tooltip; Mode | Listen | Dry/wet on one row',
+    out.layout && out.layout.listen.l === out.layout.range.l && out.layout.caption === 'Detector' && out.layout.title === 'Hear only what the de-esser detects' && out.layout.mode.t === out.layout.listen.t && out.layout.mix.t === out.layout.listen.t && out.layout.mix.l > out.layout.listen.l, out.layout)
+
+  // Live gain reduction while the "s" bursts play (null clock, real time): the GR meter beside the readout moves.
+  await app.ev(`document.querySelector('[data-testid="transport-play"]')?.click(); return true`)
+  out.gr = { min: 0, live: false, samples: 0 }
+  const grShot = path.join(shotsDir, `strip-de-esser-gr-${size}.png`)
+  for (const end = Date.now() + 7000; Date.now() < end;) {
+    const g = await app.ev(`const m = document.querySelector('[data-testid="fx-gr"]'); const v = m?.querySelector('.fx-gr-value')?.textContent ?? null; return { live: m?.dataset.live === 'true', db: v === null ? null : parseFloat(v) }`).catch(() => null)
+    if (g) {
+      out.gr.samples++
+      out.gr.live ||= g.live
+      if (typeof g.db === 'number' && g.db < out.gr.min) {
+        out.gr.min = g.db
+        if (g.db <= -1 && !out.gr.shot) { await app.shot(grShot); out.gr.shot = path.basename(grShot); out.gr.shotDb = g.db }
+      }
+    }
+    await wait(60)
+  }
+  await app.ev(`document.querySelector('[data-testid="transport-stop"]')?.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
+  check('while the s-bursts play the GR meter shows a live, non-zero reduction (<= -1 dB, range 6)', out.gr.live && out.gr.min <= -1 && out.gr.min >= -6.5 && !!out.gr.shot, out.gr)
   check('editor inside the dialog', out.editor?.inside)
   for (const t of THEMES) {
     await app.ev(look(t))
@@ -173,6 +223,31 @@ try {
   await app.ev(`document.activeElement?.blur?.(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true })); await new Promise((r) => setTimeout(r, 900)); return true`)
   const u = deOf(await saved())
   check('Ctrl Z: Split again (one undo step)', u && fullParams('deEsser', u.params)[4] === 0, { params: u?.params })
+
+  // Keyboard (real key presses through DevTools): from Release, Tab reaches Mode, ArrowRight picks Wideband, Tab reaches
+  // Listen, Space turns it on; the focused control shows a focus ring.
+  const kb = await keys(app)
+  try {
+    await app.ev(`document.querySelector('[data-testid="fx-editor"] [data-key="release"] [tabindex], [data-testid="fx-editor"] [data-key="release"] input, [data-testid="fx-editor"] [data-key="release"] [role="slider"]')?.focus(); return true`)
+    const inKey = (k) => `return !!document.activeElement?.closest('[data-testid="fx-editor"] [data-key="${k}"]')`
+    for (let i = 0; i < 4 && !(await app.ev(inKey('mode'))); i++) await kb.press('Tab', 'Tab', 9)
+    out.kbMode = await app.ev(`${FOCUS_INFO.replace('return { tag', 'const inMode = !!a.closest(\'[data-key="mode"]\'); return { inMode, tag')}`)
+    await kb.press('ArrowRight', 'ArrowRight', 39)
+    await wait(600)
+    out.kbModeAfter = await app.ev(editorState)
+    for (let i = 0; i < 4 && !(await app.ev(inKey('listen'))); i++) await kb.press('Tab', 'Tab', 9)
+    out.kbListen = await app.ev(FOCUS_INFO)
+    await kb.press(' ', 'Space', 32)
+    await wait(600)
+    out.kbListenAfter = await app.ev(editorState)
+    const focusShot = path.join(shotsDir, `strip-de-esser-focus-${size}.png`)
+    await app.shot(focusShot)
+    out.focusShot = path.basename(focusShot)
+    out.kbFocusAfter = await app.ev(FOCUS_INFO)
+  } finally { kb.close() }
+  check('keyboard: Tab reaches Mode with a focus ring', out.kbMode?.inMode && out.kbMode?.ring, out.kbMode)
+  check('keyboard: ArrowRight selects Wideband', out.kbModeAfter?.mode === 'Wideband', out.kbModeAfter)
+  check('keyboard: Tab reaches Listen, Space turns it on, focus ring visible', out.kbListen?.role === 'switch' &&out.kbListenAfter?.listen === 'true' && out.kbFocusAfter?.ring && out.kbFocusAfter?.role === 'switch', { listen: out.kbListen, after: out.kbListenAfter, focus: out.kbFocusAfter })
 } catch (e) {
   check('check ran to the end', false, String(e).slice(0, 400))
 } finally {

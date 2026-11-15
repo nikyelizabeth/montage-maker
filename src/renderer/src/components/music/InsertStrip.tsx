@@ -15,6 +15,7 @@ import { EqCurve } from './fx/EqCurve'
 import { InsertEditor, type KeySourcePicker } from './fx/InsertEditor'
 import { INSERT_NAMES as NAMES, KEY_SOURCE_LABEL, keyedChain } from './fx/insertEditorModel'
 import { FxVisual } from './fx/FxVisual'
+import { useInsertGr } from '../../store/trackMeters'
 import { StripThumb } from './fx/stripThumb'
 import { ConvIrPanel, requestIrImport, requestSpaceMeasure, withUserIr } from './fx/ConvIrPanel'
 import { insertWithSpace } from '../../../../shared/music/spacePresets'
@@ -115,8 +116,7 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
                 {ins.type === 'parametricEq' ? (
                   <EqCurve params={fullParams(ins.type, ins.params)} rate={sampleRate} owner={name} onCommit={(params, l) => send(changeInsert(chain, ins.id, { params }), l)} />
                 ) : (
-                  // no live gain-reduction reading reaches the renderer yet: the meter shows its empty state
-                  <FxVisual ins={ins} bpm={bpmAtPlayhead()} />
+                  <LiveFxVisual ins={ins} target={target} pos={i} />
                 )}
                 {ins.type === 'convReverb' ? (
                   <ConvIrPanel ins={ins} sources={musicSources()} sampleRate={sampleRate} target={target} spaces={projectSpaces()} onPick={(source) => {
@@ -158,6 +158,12 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
       {notice ? <output role="status">{notice}</output> : null}
     </div>
   )
+}
+
+/** The effect's drawing with the engine's live gain reduction for its chain position (empty meter while none arrives). */
+function LiveFxVisual({ ins, target, pos }: { ins: MusicInsert; target: string; pos: number }): React.JSX.Element | null {
+  const grDb = useInsertGr(target, pos)
+  return <FxVisual ins={ins} bpm={bpmAtPlayhead()} grDb={grDb} />
 }
 
 /** Where the strip's effects dialog opens: an insert's editor, a send's level, or the top (null). */

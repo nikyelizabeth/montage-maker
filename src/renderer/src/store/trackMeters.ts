@@ -8,6 +8,8 @@ import { onAudioMeters } from './viewUi'
  * until a strip mounts.
  */
 let levels = new Map<string, StripLevel>()
+/** Gain reduction (dB, <= 0) per insert position of each track in the latest report; [] = reported, nothing reducing. */
+let insertGr = new Map<string, readonly number[]>()
 const listeners = new Set<() => void>()
 let off: (() => void) | null = null
 
@@ -17,6 +19,7 @@ function ingest(m: unknown): void {
   const next = new Map<string, StripLevel>()
   for (const id of new Set([...levels.keys(), ...reported.keys()])) next.set(id, nextStripLevel(levels.get(id) ?? SILENT_LEVEL, reported.get(id) ?? null, now))
   levels = next
+  insertGr = new Map([...reported].map(([id, t]) => [id, t.gr ?? []]))
   for (const l of listeners) l()
 }
 
@@ -27,7 +30,8 @@ function subscribe(cb: () => void): () => void {
   return () => {
     listeners.delete(cb)
     if (listeners.size === 0 && off) {
-      off()
+      // a bridge without meter events (jsdom test stubs) may hand back no unsubscribe function
+      if (typeof off === 'function') off()
       off = null
     }
   }
@@ -35,6 +39,18 @@ function subscribe(cb: () => void): () => void {
 
 export function useStripLevel(id: string): StripLevel {
   return useSyncExternalStore(subscribe, () => levels.get(id) ?? SILENT_LEVEL)
+}
+
+/**
+ * Live gain reduction (dB, <= 0) of the insert at chain position `pos` of track `id` (the service reports positions in chain
+ * order, trailing zeros trimmed). Null while the track is not in the latest meter report (service off, video-only session).
+ */
+export function insertGrOf(id: string, pos: number): number | null {
+  const gr = insertGr.get(id)
+  return gr ? gr[pos] ?? 0 : null
+}
+export function useInsertGr(id: string, pos: number): number | null {
+  return useSyncExternalStore(subscribe, () => insertGrOf(id, pos))
 }
 
 /** The user clicked a strip's clip indicator: clear its latch and peak hold. */
