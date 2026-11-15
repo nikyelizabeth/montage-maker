@@ -3612,6 +3612,7 @@ app.whenReady().then(async () => {
   try {
     await startVaultIfEnabled({
       env: process.env,
+      requireHash: app.isPackaged,
       exePath: vaultExePath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath() }),
       confirmJsFallback: async (reason) => {
         const r = await dialog.showMessageBox({
@@ -3625,7 +3626,8 @@ app.whenReady().then(async () => {
         })
         return r.response === 1
       },
-      log: (line) => console.warn(line)
+      log: (line) => console.warn(line),
+      onVaultDied: () => lock() // keys died with the vault: lock, the user re-unlocks and keys are re-derived
     })
   } catch (e) {
     dialog.showErrorBox('Montage Maker', e instanceof Error ? e.message : String(e))

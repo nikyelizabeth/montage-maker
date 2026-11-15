@@ -111,6 +111,24 @@ test('vault exits when the client closes (no orphaned key holder)', opts, async 
   assert.throws(() => process.kill(pid, 0))
 })
 
+test('vault killed while in use: onDeath fires once, later calls throw (fail closed); a deliberate close does not fire it', opts, async () => {
+  const v = await VaultClient.launch(EXE)
+  let died = 0
+  v.onDeath(() => { died++ })
+  v.importKey(randomBytes(32))
+  ;(v as unknown as { child: { kill: () => void } }).child.kill()
+  await new Promise((r) => setTimeout(r, 800))
+  assert.equal(died, 1)
+  assert.throws(() => v.importKey(randomBytes(32)))
+  v.close()
+  const w = await VaultClient.launch(EXE)
+  let d2 = 0
+  w.onDeath(() => { d2++ })
+  w.close()
+  await new Promise((r) => setTimeout(r, 500))
+  assert.equal(d2, 0)
+})
+
 test('vault process DACL: same-user callers cannot read memory, duplicate handles or inject; query/terminate still work', opts, async () => {
   const v = await VaultClient.launch(EXE)
   const pid = (v as unknown as { child: { pid: number } }).child.pid

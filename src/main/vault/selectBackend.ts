@@ -12,6 +12,8 @@ export interface SelectOptions {
    */
   confirmJsFallback: (reason: string) => Promise<boolean>
   log: (line: string) => void
+  /** Vault process exited while in use: every key it held is gone. The caller fails closed (locks) so the user re-unlocks. */
+  onVaultDied?: () => void
   /** Install target; tests pass a fresh one. Defaults to the global switchable facade. */
   install?: (b: CryptoBackend, log: (line: string) => void) => void
 }
@@ -27,6 +29,10 @@ export async function selectCryptoBackend(o: SelectOptions): Promise<SelectResul
     const info = client.ping()
     if (!info.keysLocked) o.log('mm-vault: key pages are not VirtualLock\'ed (lock quota refused); continuing, surfaced in Security status')
     install(new VaultCryptoBackend(client), o.log)
+    if (o.onVaultDied) {
+      const died = o.onVaultDied
+      client.onDeath(() => { o.log('mm-vault exited unexpectedly; failing closed'); died() })
+    }
     return { backend: 'vault', keysLocked: info.keysLocked }
   } catch (e) {
     try { client?.close() } catch { /* already gone */ }

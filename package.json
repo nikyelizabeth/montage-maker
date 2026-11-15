@@ -162,6 +162,10 @@
           "to": "vault/mm-vault.exe"
         },
         {
+          "from": "native/vault/build/Release/mm-vault.exe.sha256",
+          "to": "vault/mm-vault.exe.sha256"
+        },
+        {
           "from": "vendor/ffmpeg",
           "to": "ffmpeg",
           "filter": [

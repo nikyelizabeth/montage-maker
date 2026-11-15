@@ -53,7 +53,7 @@ test('linux build config: AppImage + deb x64, ids unchanged, service shipped wit
 test('windows resources stay Windows-only (a Linux build must not look for .exe or the Windows ffmpeg)', () => {
   assert.equal(pkg.build.extraResources, undefined)
   const winRes = pkg.build.win.extraResources.map((r: { to: string }) => r.to)
-  assert.deepEqual(winRes, ['audio-service/mm-audio-service.exe', 'audio-service/mm-plugin-scanner.exe', 'audio-service/mm-plugin-host.exe', 'vault/mm-vault.exe', 'ffmpeg'])
+  assert.deepEqual(winRes, ['audio-service/mm-audio-service.exe', 'audio-service/mm-plugin-scanner.exe', 'audio-service/mm-plugin-host.exe', 'vault/mm-vault.exe', 'vault/mm-vault.exe.sha256', 'ffmpeg'])
   assert.equal(pkg.build.publish[0].repo, 'montage-maker-releases')
 })
 

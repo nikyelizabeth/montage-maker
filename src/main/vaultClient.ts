@@ -102,12 +102,26 @@ export class VaultClient {
         client.close()
         throw e
       }
+      child.once('exit', () => { if (!client.closed) client.notifyDeath() })
       child.unref()
       return client
     } catch (e) {
       child.kill()
       throw e
     }
+  }
+
+  private deathListeners: (() => void)[] = []
+
+  /** Called once if the vault process exits while the client is still open (crash or kill). Keys are gone; callers must lock. */
+  onDeath(cb: () => void): void {
+    this.deathListeners.push(cb)
+  }
+
+  private notifyDeath(): void {
+    const ls = this.deathListeners
+    this.deathListeners = []
+    for (const cb of ls) { try { cb() } catch { /* a listener failure must not hide the others */ } }
   }
 
   private hello(secret: Buffer): void {
