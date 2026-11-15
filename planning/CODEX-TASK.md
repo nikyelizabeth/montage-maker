@@ -1,8 +1,8 @@
-﻿## STATE (updated 2026-11-14 session 3 by claude-opus)
-Last commit: 18955ee39 (waiting note; no code commit by this task yet)
+﻿## STATE (updated 2026-11-14 session 4 by claude-opus)
+Last commit: e354696ac (waiting note; no code commit by this task yet)
 Done: none
 Next action: when artifacts/clap-sdk/include/clap/clap.h + DOWNLOADED.txt exist (owner download), start checkpoint 1 (cmake/clap-sdk.cmake + PluginScanner CLAP path + fixture); keep TS *.clap discovery dark until the native scanner lands (else real CLAPs get quarantined).
-Failing: none (not started; Result: waiting x2 on owner CLAP SDK download — re-checked sessions 2 and 3, artifacts/clap-sdk/** and artifacts/**/clap* still empty)
+Failing: none (not started; Result: waiting x2 on owner CLAP SDK download — re-checked sessions 2, 3 and 4, artifacts/clap-sdk/** and artifacts/**/clap* still empty)
 Files in progress (uncommitted): none
 
 # Task

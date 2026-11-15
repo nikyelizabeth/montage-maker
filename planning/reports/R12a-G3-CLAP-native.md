@@ -1,6 +1,6 @@
 # R12a-G3-CLAP-native — report
 Agent: claude-opus
-Date: 2026-11-14 (third session)
+Date: 2026-11-14 (fourth session)
 Result: waiting
 
 ## Journey status
@@ -11,6 +11,7 @@ No journey change (no code touched).
 - Session 1: Glob `artifacts/clap-sdk/**/*.{h,txt}` and `artifacts/*clap*/**` → no files.
 - Session 2 (re-checked): Glob `artifacts/*clap*/**` → "No files found"; Glob `**/clap.h` under `artifacts/` → "No files found". The SDK is still missing; nothing new since session 1.
 - Session 3 (re-checked): Glob `artifacts/clap-sdk/**` → "No files found"; Glob `artifacts/**/clap*` → "No files found". Still missing. No other in-scope step is SDK-independent and safe (cmake pin needs the downloaded tag; TS discovery stays dark, see below; notices/DEPENDENCIES rows would claim shipping something not shipped).
+- Session 4 (re-promoted again, re-checked): Glob `artifacts/clap-sdk/**` → "No files found"; Glob `artifacts/**/clap*` → "No files found". Nothing new. Manager: please keep this task in queue-hold until `artifacts/clap-sdk/include/clap/clap.h` exists; re-promoting it without the download only burns an Opus session.
 - Per the task text, the CLAP ABI is not hand-written; cp1 build wiring, scanner and fixture all compile against the SDK headers.
 - Considered doing only the TS part of cp1 (discover `*.clap` in `src/main/pluginScanner.ts`) without the SDK. Codex decision: NOT done. The native scanner cannot scan CLAP yet, so discovered `.clap` files would come back as scan failures and could be quarantined (`crash`) in the user's scan cache, hiding real plugins after the native path lands. Safest option = keep discovery dark until the native scanner exists (same checkpoint).
 
