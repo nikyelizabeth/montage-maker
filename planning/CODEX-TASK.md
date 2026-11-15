@@ -1,32 +1,27 @@
-﻿## STATE (updated 2026-11-15T12:00Z by claude-opus)
-Last commit: 5242253b3 FIX develop red: Mixer raw buttons -> ui Button (Claude)
-Done: cp1 (difference table + verdict FAIL), cp2 (fix 3712c1a + review 3712c1b queued)
-Next action: none; task done, fix runs as 3712c1a
+﻿## STATE (updated 2026-11-15 by claude-opus)
+Last commit: ce39415ca UIREVIEW-R12b-G4-VCA-macros: FAIL ... (Claude)
+Done: none
+Next action: wait for 3712c1a FIX-R12b-G4-VCA-macros-review to land (still queued, no report/commit), then run cp1-cp2.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-R12b-G4-VCA-macros
+Id: UIREVIEW-R12b-G4-VCA-macros-fix
 Release: 1.6.12
 Lane: A
 Size: small
-Depends: R12b-G4-VCA-macros
-Owns: planning/reports/UIREVIEW-R12b-G4-VCA-macros.md, planning/app/checks/uireview-mixer-vca.mjs, planning/app/shots/uireview-mixer-vca-*
-Must-not-touch: stable checkout/data; runner/release scripts; src/** (review only: queue ONE fix task for high/medium findings)
+Depends: FIX-R12b-G4-VCA-macros-review
+Owns: planning/reports/UIREVIEW-R12b-G4-VCA-macros-fix.md
+Must-not-touch: stable checkout/data; runner/release scripts; src/**, test/**, any baseline (review only)
 Patent: none known
-Tests: harness review check only (desktop mode)
+Tests: none (review of committed shots; take a missing shot with planning/app/checks/mixer-vca.mjs in desktop mode only if needed)
 
 # Goal
-Independent UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the mixer VCA and macro strips, Spill banner, VCA settings menu and Fold to faders (commits 4705dc97a + cp3b of R12b-G4-VCA-macros). Read planning/designs/concept/MixerV2.png and the shots planning/app/shots/mixer-vca-*. Check usability, keyboard (Tab to VCA fader / M / S / Spill / â‹¯, arrows, Esc ends Spill), all 7 themes, 1366x768 + 1440x900, and the open VCA menu panel (the builder's shots did not capture it).
+Independent final UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the fix 3712c1a for the mixer VCA settings panel, the 1366x768 VCA strip, and the keyboard walk. Read planning/reports/UIREVIEW-R12b-G4-VCA-macros.md (findings #1-#5), planning/reports/FIX-R12b-G4-VCA-macros-review.md, planning/designs/concept/MixerV2.png and the new planning/app/shots/mixer-vca-* shots (all 7 themes, both sizes; open at least mirage, light, hc, pink).
 
 ## Checkpoints
-1. Difference table + verdict in the report. Done when every visible element is listed with severity.
-2. If high/medium: queue ONE fix task 3712c1a (+ review cap rule). Done when the file exists or the verdict is PASS.
-
-## Manager decisions (builder)
-- "Flip" is built as "Fold to faders" (neutral name); Spill = view filter only.
-- VCA strips also show in the docked mixer; dashed edge marks a control strip.
-- Known low items already queued in 3712ca: dB readout wraps in the narrow strip, HC â‹¯ button border.
+1. Difference table + UX table + verdict in the report. Done when each of findings #1-#5 is marked fixed/remaining with the shot that proves it.
+2. Review cap (CURRENT-RULES 2026-11-10 04:20): this is the LAST round. Remaining blocking/major defects: one FIX file into planning/queue-hold (not queue) and say so in the report. Minor polish goes to queue-hold too. Done when the report names the file or says PASS.
