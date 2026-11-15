@@ -1,4 +1,4 @@
-# Modulation: LFOs, envelopes, step sequences and MIDI sources
+# Modulation: LFOs, envelopes, step sequences, MIDI sources and audio followers
 
 A modulator moves a parameter for you over time. You can make a volume tremolo, a filter sweep that follows the tempo, a rhythmic gate, or an effect that opens up with each note. One modulator can move several parameters, and one parameter can be moved by several modulators.
 
@@ -20,6 +20,7 @@ Click **Modulation…** under the mixer, or press **Ctrl K** and run **Modulatio
 | **Envelope** | Rises and falls each time it is triggered: **Attack**, **Decay**, **Sustain** and **Release**. **Trigger**: every 1/16 note to 8 bars, or the notes on a MIDI track. A new trigger starts again from the current level, so it does not click. |
 | **Step sequence** | Plays 4, 8 or 16 values in turn, one per **Step length**, in time with the song. |
 | **MIDI source** | Follows the MIDI on a track: **Note velocity**, a **Controller (CC)**, **Pitch bend**, **Channel pressure** or **Key pressure (MPE)**. The value stays until the next event. |
+| **Audio follower** | Follows how loud another track is (**Listens to**). **Attack** sets how fast it rises when the track gets louder, **Release** how fast it falls back. It moves a track's **Volume** or **Pan**. For example, to make a pad duck under the kick drum, let it listen to the kick and move the pad's volume with a negative depth. |
 
 | Control | What it does |
 | --- | --- |
@@ -48,7 +49,11 @@ In the arrangement, a modulated parameter's automation lane shows a **Modulated 
 
 ## Limits
 
-- The audio follower (a modulator that follows the level of another track) is saved in projects but does not play yet, so you cannot add one.
+- An audio follower moves only a track's **Volume** or **Pan** (not effect parameters or the master yet).
+- It listens to a track that plays **before** the one it moves in the mix: put the source track above it (or follow a track that feeds its bus). Otherwise the dialog says why it does not play.
+- It hears what you hear from the source: after its fader, so a muted source does not move anything. A level from -60 dB up to 0 dB moves the parameter from none to the full depth.
+- It reacts within about 1 millisecond (and the fader glides over about 5 milliseconds, so it never clicks). Playback and export give the same result.
+- When an exported stem leaves the source track out, that stem has no follower movement.
 - A plugin parameter appears under **Modulate** once it has an automation lane on that plugin (it is shown as **Parameter** and a number until the plugin's parameter names are available). The full list of a plugin's parameters by name is not shown yet.
 - Modulation follows the song up to its end (the last clip, note, loop or automation point) plus 2 seconds. After that, the last value holds.
 - Fast modulation on a long song is smoothed to fit the engine's point budget. If the budget runs out, a target shows **Too much modulation** and is not modulated.

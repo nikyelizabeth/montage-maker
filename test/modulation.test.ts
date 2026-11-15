@@ -258,10 +258,11 @@ test('plugin targets: centre from the assignment base; a missing slot is kept bu
   assert.equal((applyModulation(s).automation ?? []).length, 0)
 })
 
-test('audio follower is stored but does not play yet (the report says why)', () => {
+test('audio follower is never folded into a lane; a later source gets a plain reason (engine path: modulationFollower.test.ts)', () => {
   const f: Modulator = { id: 'f', name: 'Follow', kind: 'follower', bipolar: false, source: { track: 'dr' }, targets: [vol('sy', -0.2)] }
   const s = must(base(), { op: 'setModulation', modulators: [f] })
-  assert.deepEqual(modulationReport(s).modulators, { f: MOD_NOTICE.follower })
+  assert.deepEqual(modulationReport(s).modulators, {})
+  assert.equal(modulationReport(s).assignments[`f\u0000${modTargetKey(vol('sy', -0.2))}`], MOD_NOTICE.followerOrder)
   assert.equal((applyModulation(s).automation ?? []).length, 0)
 })
 

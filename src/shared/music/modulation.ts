@@ -16,9 +16,12 @@
  * project time and project data (tempo map, MIDI clips), so it is folded into ordinary automation lanes on the control
  * plane, sampled densely and with a breakpoint on both sides of every jump, and the result is exact at every breakpoint
  * against the engine's own lane evaluation (`snapshotValueAt`). Live playback and export therefore play the same values,
- * and the audio thread gains no new work, lock or allocation. The audio follower needs the signal itself: it is stored
- * and validated but not played yet (status says so). Past the end of the song (+ a 2 s tail) the last value holds.
- * Pure functions, no IO.
+ * and the audio thread gains no new work, lock or allocation. The audio follower needs the signal itself, so it is NOT
+ * folded: `applyModulation` hands each playable follower assignment to the graph (`followers` on the folded section ->
+ * `follow` on the graph track, protocol 33) and the engine follows the source's post-fader peak (see GraphFollow). A
+ * follower moves a track's volume or pan and listens to a track that comes EARLIER in the mix (the engine renders it
+ * first). When a target also has folded drivers, its lane is clamped first and the follower adds on top (clamped again).
+ * Past the end of the song (+ a 2 s tail) the last value holds. Pure functions, no IO.
  */
 import { INSERT_PARAMS, paramLogScaled, paramToNorm } from '../audioInserts'
 import { arrangementEnd } from '../audioRender'
@@ -29,6 +32,7 @@ import { pluginLaneState } from './automationPlugin'
 import { compileCurve, SNAPSHOT_CAPS, snapshotValueAt } from './automationSnapshot'
 import type { MusicCommand, MusicSection } from './model'
 import { readChain } from '../plugins/pluginState'
+import { mixOrder } from './mixer'
 import { MOD_CAPS, modTargetKey, modulationListProblem, type LfoShape, type ModAssignment, type ModCurve, type Modulator } from './modulationModel'
 import { TempoMap, TICKS_PER_QUARTER } from './timebase'
 
@@ -46,7 +50,11 @@ export const MOD_POINTS_PER_CYCLE = 32
 const TAIL_SEC = 2
 
 export const MOD_NOTICE = {
-  follower: 'The audio follower is saved but does not play yet: it needs the engine to listen to the source track.',
+  followerSourceGone: 'The track this follower listens to was removed. Choose another source track.',
+  followerFolder: 'A folder has no sound of its own. Choose a track, bus or return to follow.',
+  followerSelf: 'A follower cannot listen to the track it moves.',
+  followerOrder: 'A follower can only listen to a track that plays before the one it moves. Move the source track above it, or follow a track that feeds it.',
+  followerTarget: 'An audio follower can move a track’s volume or pan. Other parameters are not followed yet.',
   noTempo: 'This modulator follows the tempo, and the tempo map cannot be read. It does not play.',
   targetGone: 'The parameter this modulator drives was removed. The assignment is kept but not played.',
   off: 'Switched off.',
@@ -273,7 +281,7 @@ export function prepareModulator(m: Modulator, c: ModContext, cap = MOD_LANE_POI
     case 'step': s = stepSource(m, c, cap); break
     case 'envelope': s = envelopeSource(m, c, cap); break
     case 'midi': s = midiSource(m, c, cap); break
-    default: return MOD_NOTICE.follower
+    default: return MOD_NOTICE.followerTarget // the engine plays followers (applyModulation never folds one)
   }
   if (typeof s === 'string' || !m.bipolar) return s
   const uni = s.out
@@ -422,18 +430,32 @@ export interface ModulationReport {
 export function applyModulation(s: MusicSection, report?: ModulationReport): MusicSection {
   const raw = (s as Record<string, unknown>).modulators
   if (raw === undefined) return s
-  const { modulators: _drop, ...rest } = s as MusicSection & { modulators?: unknown }
+  const { modulators: _drop, ...without } = s as MusicSection & { modulators?: unknown }
   const mods = readModulators(s)
-  if (mods.length === 0) return rest as MusicSection
+  if (mods.length === 0) return without as MusicSection
+  // audio followers go to the engine; their lo / hi are finished once the folded drivers are known (below)
+  const followers = engineFollowers(s, mods, report)
+  const withFollowers = (x: MusicSection, groups?: Map<string, { drivers: Driver[] }>): MusicSection => {
+    if (followers.length === 0) return x
+    const out = followers.map(({ key, f }) => {
+      let { lo, hi } = f
+      for (const d of groups?.get(key)?.drivers ?? []) { lo = Math.max(lo, d.a.min ?? 0); hi = Math.min(hi, d.a.max ?? 1) }
+      for (const o of followers) if (o.key === key) { lo = Math.max(lo, o.f.lo); hi = Math.min(hi, o.f.hi) }
+      return { ...f, lo, hi: Math.max(lo, hi) }
+    })
+    return { ...x, followers: out } as MusicSection
+  }
+  const rest = without as MusicSection
   let tempo: TempoMap | undefined
   try { tempo = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate) } catch { tempo = undefined }
   const end = modulationEnd(s, tempo)
-  if (end <= 0) return rest as MusicSection
+  if (end <= 0) return withFollowers(rest)
   const ctx: ModContext = { sr: s.sampleRate, tempo, end, section: s }
 
   // group the playing assignments by target
   const groups = new Map<string, { drivers: Driver[]; st: TargetState }>()
   for (const m of mods) {
+    if (m.kind === 'follower') continue // engineFollowers above
     const src = prepareModulator(m, ctx)
     if (typeof src === 'string') { if (report) report.modulators[m.id] = src; continue }
     for (const a of m.targets) {
@@ -448,7 +470,7 @@ export function applyModulation(s: MusicSection, report?: ModulationReport): Mus
       g.drivers.push({ a, src })
     }
   }
-  if (groups.size === 0) return rest as MusicSection
+  if (groups.size === 0) return withFollowers(rest)
 
   const curves = s.automation ?? []
   const usedIds = new Set(curves.map((c) => c.id))
@@ -490,6 +512,58 @@ export function applyModulation(s: MusicSection, report?: ModulationReport): Mus
   })
   if (report) { report.lanes = written.length; report.points = total }
   const out: MusicSection = { ...(rest as MusicSection), automation: [...curves.filter((c) => !replaced.has(c)), ...written] }
+  return withFollowers(out, groups)
+}
+
+/**
+ * An audio follower assignment the engine plays: `source` and `target` are track ids, times in seconds, depth / lo / hi in
+ * the target's normalised 0..1 range (volume -60..24 dB, pan -1..1). Engine-only: set on the folded section by
+ * `applyModulation` as `followers`, read by `sectionToGraph`, never stored in a project.
+ */
+export interface EngineFollower {
+  source: string
+  target: string
+  prop: 'volume' | 'pan'
+  attackSec: number
+  releaseSec: number
+  bipolar: boolean
+  depth: number
+  curve: ModCurve
+  lo: number
+  hi: number
+}
+/** The followers `applyModulation` left on a folded section (none: empty). */
+export const sectionFollowers = (s: MusicSection): readonly EngineFollower[] => ((s as { followers?: EngineFollower[] }).followers ?? [])
+
+/** Why a follower modulator cannot listen to its source (null: it can). */
+function followerSourceProblem(s: MusicSection, m: Modulator): string | null {
+  const t = s.tracks.find((x) => x.id === m.source?.track)
+  if (!t) return MOD_NOTICE.followerSourceGone
+  return t.type === 'folder' ? MOD_NOTICE.followerFolder : null
+}
+
+/** The playable follower assignments (keyed by target), with a notice in `report` for each one that does not play. */
+function engineFollowers(s: MusicSection, mods: readonly Modulator[], report?: ModulationReport): Array<{ key: string; f: EngineFollower }> {
+  const out: Array<{ key: string; f: EngineFollower }> = []
+  let order: Map<string, number> | null = null
+  for (const m of mods) {
+    if (m.kind !== 'follower') continue
+    if (m.enabled === false) { if (report) report.modulators[m.id] = MOD_NOTICE.off; continue }
+    const why = followerSourceProblem(s, m)
+    if (why) { if (report) report.modulators[m.id] = why; continue }
+    const source = m.source!.track
+    order ??= new Map(mixOrder(s).map((id, i) => [id, i]))
+    for (const a of m.targets) {
+      const key = modTargetKey(a)
+      const note = (n: string): void => { if (report) report.assignments[`${m.id}\u0000${key}`] = n }
+      if ((a.prop !== 'volume' && a.prop !== 'pan') || a.track === 'master') { note(MOD_NOTICE.followerTarget); continue }
+      const st = targetState(s, a)
+      if (!st.applied) { note(st.notice ?? MOD_NOTICE.targetGone); continue }
+      if (a.track === source) { note(MOD_NOTICE.followerSelf); continue }
+      if ((order.get(source) ?? Infinity) >= (order.get(a.track) ?? -1)) { note(MOD_NOTICE.followerOrder); continue }
+      out.push({ key, f: { source, target: a.track, prop: a.prop, attackSec: m.attackSec ?? 0.01, releaseSec: m.releaseSec ?? 0.2, bipolar: m.bipolar, depth: a.depth, curve: a.curve ?? 'linear', lo: a.min ?? 0, hi: a.max ?? 1 } })
+    }
+  }
   return out
 }
 

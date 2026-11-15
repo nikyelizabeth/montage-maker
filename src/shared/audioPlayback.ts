@@ -5,7 +5,8 @@
  */
 import { keyEdges } from './music/keyRouting'
 import type { StemKeyOnly } from './music/stemsKey'
-import { KEY_INSERT_KINDS, buildGraphDescription, clipSourceFadeFields, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type GraphIr, type GraphTempoSeg, type MusicClipInput } from './audioGraph'
+import { KEY_INSERT_KINDS, MAX_FOLLOW_PER_TRACK, buildGraphDescription, clipSourceFadeFields, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphFollow, type GraphInsert, type GraphIr, type GraphTempoSeg, type MusicClipInput } from './audioGraph'
+import type { EngineFollower } from './music/modulation'
 import { graphTempoMap } from './music/graphTempo'
 import { insertRequest, type MusicInsert } from './audioInserts'
 import type { TransportAction } from './audioProtocol'
@@ -119,6 +120,16 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
     const src = pos.get(e.from)
     if (src !== undefined && src < (pos.get(e.to) ?? -1)) keyAt.set(`${e.to}\u0000${e.pos}`, src)
   }
+  // EP-2 audio followers left by applyModulation (engine-only field): source graph index, only from an earlier track.
+  const followOf = new Map<string, GraphFollow[]>()
+  for (const f of (section as { followers?: readonly EngineFollower[] }).followers ?? []) {
+    const src = pos.get(f.source)
+    if (src === undefined || src >= (pos.get(f.target) ?? -1)) continue
+    const list = followOf.get(f.target) ?? []
+    if (list.length >= MAX_FOLLOW_PER_TRACK) continue
+    list.push({ from: src, prop: f.prop === 'pan' ? 1 : 0, attack: f.attackSec, release: f.releaseSec, bipolar: f.bipolar, depth: f.depth, curve: f.curve === 'exp' ? 1 : f.curve === 'log' ? 2 : 0, lo: f.lo, hi: f.hi })
+    followOf.set(f.target, list)
+  }
   return buildGraphDescription({
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),
@@ -153,6 +164,7 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       ...(folderGain !== 1 ? { folderGain } : {}),
       ...(sends.length > 0 ? { sends: sends.map((s) => ({ to: s.to, level: dbToGain(s.level), post: s.post })) } : {}),
       ...(t.inserts && t.inserts.length > 0 ? { inserts: graphChain(t.inserts, irOf, (p) => keyAt.get(`${t.id}\u0000${p}`)) } : {}),
+      ...(followOf.has(t.id) ? { follow: followOf.get(t.id) } : {}),
       clips: t.type !== 'audio'
         ? []
         : trackComp(section, t.id) !== undefined

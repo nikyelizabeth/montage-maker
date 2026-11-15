@@ -47,7 +47,7 @@ test('de-esser: values out of range or off the choices are refused, never clampe
 })
 
 test('protocol: only a request with a de-esser needs 32; the validator and the graph accept kind 15', () => {
-  assert.equal(PROTOCOL_VERSION, DE_ESSER_PROTOCOL)
+  assert.ok(PROTOCOL_VERSION >= DE_ESSER_PROTOCOL) // 33 added the audio follower
   const req = { ...insertRequest('t1', 0, newInsert('d', 'deEsser')), id: 1 }
   assert.equal(req.kind, 15)
   assert.equal(requiredVersion('setInsert', req), DE_ESSER_PROTOCOL)

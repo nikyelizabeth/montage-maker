@@ -1,11 +1,12 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) cp1 + cp2 engine follower
-Done: cp1 (design + senior-engineer review, report), cp2 (rt_test testFollower ALL PASSED at 0/1/3 workers)
-Next action: cp3 - applyModulation hands follower assignments to sectionToGraph (`followers` -> graph `follow`), report notices, Follower in the Modulation dialog, help Limits + offline help.
-Failing: none
+Last commit: (this commit) cp3 control plane + dialog + help; task done
+Done: cp1, cp2, cp3 (all)
+Next action: none (follow-ups queued: 3712dbb1 UIREVIEW, 3712dbc effect/master targets + stems)
+Failing: none (test:native CLAP editor load flake, passes alone)
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
+Output: cp1+cp2 commit + cp3 commit (git log --grep R12b-EP2-modulation-follower-engine)
 Overlap-ok: yes (1.6.12 audio/native work)
 Model: opus
 Agents: claude-opus

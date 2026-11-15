@@ -1,9 +1,9 @@
 /**
- * Modulation dialog (EP-2): add modulators (LFO, envelope, step sequence, MIDI source), set them up, and assign each to
- * parameters with a depth and response curve. Opened from the mixer's Add row and Ctrl K (`music.modulation`).
+ * Modulation dialog (EP-2): add modulators (LFO, envelope, step sequence, MIDI source, audio follower), set them up, and
+ * assign each to parameters with a depth and response curve. Opened from the mixer's Add row and Ctrl K (`music.modulation`).
  * Every edit is one `setModulation` command built by shared/music/modulation.ts (a slider drag is one coalesced undo step).
  * What plays and what does not comes from `modulationReport` (the same fold the engine path uses), shown per modulator and
- * per target. The audio follower is not offered: it does not play yet (a saved one is listed with its reason).
+ * per target. The audio follower is played by the engine (volume and pan of a track after its source in the mix).
  * Plugin parameters are listed by name from the slot's parameter list; a plugin parameter target has a Base control.
  */
 import { useMemo, useState } from 'react'
@@ -18,8 +18,9 @@ import { pluginParamLookup, useAllSlotParams } from '../../store/plugins'
 import { Badge, Button, Dialog, Notice, Select, Slider, Switch } from '../../ui'
 import './modulation.css'
 
-const KINDS: Array<{ value: Exclude<ModKind, 'follower'>; label: string }> = [
-  { value: 'lfo', label: 'LFO' }, { value: 'envelope', label: 'Envelope' }, { value: 'step', label: 'Step sequence' }, { value: 'midi', label: 'MIDI source' }
+const KINDS: Array<{ value: ModKind; label: string }> = [
+  { value: 'lfo', label: 'LFO' }, { value: 'envelope', label: 'Envelope' }, { value: 'step', label: 'Step sequence' }, { value: 'midi', label: 'MIDI source' },
+  { value: 'follower', label: 'Audio follower' }
 ]
 const KIND_NAME: Record<ModKind, string> = { lfo: 'LFO', envelope: 'Envelope', step: 'Steps', midi: 'MIDI', follower: 'Follower' }
 const SHAPES: Array<{ value: LfoShape; label: string }> = [
@@ -111,6 +112,28 @@ function MidiSettings(p: { m: Modulator; section: MusicSection; set: (patch: Mod
   )
 }
 
+function FollowerSettings(p: { m: Modulator; section: MusicSection; set: (patch: ModulatorPatch, coalesce?: string) => void }): React.JSX.Element {
+  const { m, set } = p
+  const ms = (v: number): string => `${v} ms`
+  const src = m.source?.track ?? ''
+  const tracks = p.section.tracks.filter((t) => t.type !== 'folder').map((t) => ({ value: t.id, label: t.name }))
+  if (!tracks.some((t) => t.value === src)) tracks.unshift({ value: src, label: 'Removed track' })
+  return (
+    <div className="mod-grid">
+      <Select label="Listens to" testId="mod-follow-source" value={src} options={tracks} onChange={(v) => set({ source: { track: v } })} />
+      <Slider label="Attack" value={Math.round((m.attackSec ?? 0.01) * 1000)} min={0} max={500} format={ms} onChange={(v) => set({ attackSec: v / 1000 }, 'attack')} />
+      <Slider label="Release" value={Math.round((m.releaseSec ?? 0.2) * 1000)} min={0} max={2000} format={ms} onChange={(v) => set({ releaseSec: v / 1000 }, 'release')} />
+    </div>
+  )
+}
+
+/** The source a new MIDI source / audio follower starts with (a stored modulator needs a real track), or null: none fits. */
+function defaultSource(section: MusicSection, kind: ModKind): string | null {
+  if (kind === 'midi') return section.tracks.find((t) => MIDI_TYPES.has(t.type))?.id ?? null
+  if (kind === 'follower') return section.tracks.find((t) => t.type !== 'folder')?.id ?? null
+  return ''
+}
+
 function TargetRow(p: { section: MusicSection; m: Modulator; a: ModAssignment; why: string | undefined; run: (c: Parameters<typeof musicCommand>[0], coalesce?: string) => void }): React.JSX.Element {
   const { section, m, a } = p
   const key = modTargetKey(a)
@@ -136,7 +159,9 @@ function TargetRow(p: { section: MusicSection; m: Modulator; a: ModAssignment; w
 function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnType<typeof modulationReport>; run: (c: Parameters<typeof musicCommand>[0], coalesce?: string) => void }): React.JSX.Element {
   const { section, m, report, run } = p
   const lists = useAllSlotParams()
-  const options = useMemo(() => modTargetOptions(section, pluginParamLookup(lists)), [section, lists])
+  // an audio follower moves a track's volume or pan (what the engine follows), so only those are offered for it
+  const options = useMemo(() => modTargetOptions(section, pluginParamLookup(lists))
+    .filter((o) => m.kind !== 'follower' || ((o.target.prop === 'volume' || o.target.prop === 'pan') && o.target.track !== 'master')), [section, lists, m.kind])
   const taken = new Set(m.targets.map(modTargetKey))
   const set = (patch: ModulatorPatch, coalesce?: string): void => run(updateModulatorCommand(section, m.id, patch), coalesce && `mod:${m.id}:${coalesce}`)
   const notPlaying = report.modulators[m.id]
@@ -154,6 +179,7 @@ function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnT
       {m.kind === 'envelope' ? <EnvelopeSettings m={m} section={section} set={set} /> : null}
       {m.kind === 'step' ? <StepSettings m={m} set={set} /> : null}
       {m.kind === 'midi' ? <MidiSettings m={m} section={section} set={set} /> : null}
+      {m.kind === 'follower' ? <FollowerSettings m={m} section={section} set={set} /> : null}
       <ul className="mod-targets" aria-label="Modulated parameters">
         {m.targets.map((a) => <TargetRow key={modTargetKey(a)} section={section} m={m} a={a} why={report.assignments[`${m.id}\u0000${modTargetKey(a)}`]} run={run} />)}
       </ul>
@@ -168,12 +194,15 @@ export function ModulationDialog(p: { section: MusicSection; onClose: () => void
   const { section } = p
   const mods = readModulators(section)
   const report = useMemo(() => modulationReport(section), [section])
-  const [kind, setKind] = useState<Exclude<ModKind, 'follower'>>('lfo')
+  const [kind, setKind] = useState<ModKind>('lfo')
   const [why, setWhy] = useState<string | null>(null)
   const run = (c: Parameters<typeof musicCommand>[0], coalesce?: string): void => setWhy(musicCommand(c, coalesce ? { coalesce } : {}))
   const add = (): void => {
     const n = mods.filter((m) => m.kind === kind).length + 1
-    run(addModulatorCommand(section, newModulator(`mod-${crypto.randomUUID().slice(0, 8)}`, kind, `${KINDS.find((k) => k.value === kind)!.label} ${n}`)))
+    const source = defaultSource(section, kind)
+    if (source === null) { setWhy(kind === 'midi' ? 'Add a MIDI or instrument track first: a MIDI source listens to one.' : 'Add a track first: an audio follower listens to one.'); return }
+    const m = newModulator(`mod-${crypto.randomUUID().slice(0, 8)}`, kind, `${KINDS.find((k) => k.value === kind)!.label} ${n}`)
+    run(addModulatorCommand(section, m.source ? { ...m, source: { ...m.source, track: source } } : m))
   }
   return (
     <Dialog title="Modulation" onClose={p.onClose} width={620} className="mod-dialog">

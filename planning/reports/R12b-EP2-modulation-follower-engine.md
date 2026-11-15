@@ -1,7 +1,59 @@
 # R12b-EP2-modulation-follower-engine
 
 Agent: claude-opus
-Result: (in progress)
+Result: done
+
+## Journey status
+Music Studio mixing: "make a pad duck under the kick" is now possible end to end: Modulation dialog -> Audio follower
+(Listens to Kick) -> Modulate Pad · Volume, depth negative -> live playback and mix export play the same ducking. No
+journey stage regressed (full npm test green).
+
+## What / why
+- cp1 design (below) + senior-engineer review (2 blockers accepted and built).
+- cp2 engine: RtEngine.h follower edges (Track::followIn/followOut, Graph::followMem, FollowState, followDetect,
+  followSum, carryFollowers, followEpoch), buildSchedule counts follow edges, gainT/panT apply the combine rule, setGraph
+  validates (earlier source, <= 8 per track, <= 64 per graph, value ranges) and forces the source onto the routed path;
+  Main.cpp parses `follow`; protocol 33 (kProtocolVersion / PROTOCOL_VERSION / FOLLOWER_PROTOCOL).
+- cp3 control plane + UI: `applyModulation` no longer folds followers; `engineFollowers` returns the playable ones as
+  `followers` on the folded section (lo/hi = tightest with the folded drivers of the same target) and plain notices
+  (followerSourceGone / Folder / Self / Order / Target, off); MOD_NOTICE.follower ("does not play yet") removed;
+  `sectionToGraph` writes `follow` (earlier source only, <= 8); the Modulation dialog offers **Audio follower** (Listens to,
+  Attack, Release; Modulate lists only track volume / pan); help page title, type table and Limits updated, offline help
+  regenerated; docs/MAP.md regenerated.
+- Small adjacent fix (same dialog, same journey): a new MIDI source / follower starts with a real source track (the empty
+  id was refused by setModulation, so "Add modulator" with type MIDI source silently failed); with no fitting track the
+  dialog says what to add first.
+
+## Commits
+- cp1+cp2: "R12b-EP2-modulation-follower-engine cp1+cp2: audio follower runs in the engine ..." (develop)
+- cp3: final commit of this task (see `Output:` / git log).
+
+## Tests (real output)
+- `npm run test:rt` (mm-rt-test, suite at 0/1/3 workers): testFollower at each worker count:
+  `pad -23.01 dB between bursts (no follower -23.01), -82.99 dB under a burst: ducked 60.00 dB`,
+  `release tail 41300..41700: linear -64.41 dB, exp -43.44 dB`, `cut swap during a burst: pad vs no swap max |diff| 0`,
+  blocks 64/128/333/480 and 1/3 workers bit-identical, offline == real-time (CHECKed), no allocation; `ALL PASSED`.
+- `node --test test/followerWire.test.ts` + 7 version-pin files: 70/70.
+- modulationFollower + modulation + modulationEngine + modulationOverlay: 27/27; modulationFollowerDialog (jsdom: adds a
+  follower from the dialog, picks Pad · Volume, report has no notice, engine follower present): 1/1.
+- `npm run typecheck`: clean. `npm run build`: ok.
+- Full `npm test`: first run 5439 tests, 5430 pass, 1 fail (stripDeEsser pinned PROTOCOL_VERSION == 32; fixed to >= 32,
+  7/7); final run `tests 5439, pass 5431, fail 0, skipped 8`.
+- `npm run test:native`: 128 tests, 125 pass, 1 fail, 2 skipped: "CLAP unit in the real plugin host ... editor" (the same
+  load flake the parent recorded); alone `test/native/clapHostNative.test.ts` 1/1 pass. Not related to this change.
+- In-app harness: not run (the jsdom dialog check covers adding a follower; screenshots of the new card + a help image
+  are in the queued UIREVIEW 3712dbb1).
+
+## Deviations
+- Touched outside `Owns:` (Overlap-ok task, needed for the wire): src/shared/audioGraph.ts, src/shared/audioPlayback.ts,
+  version-pin tests (asioDevices, audioProtocolV2, automationWire, pluginSlotProtocol, pluginStateProtocol, spaceMeasure,
+  stripDeEsser), docs/MAP.md, src/shared/offlineHelpPages.generated.ts.
+- Follower targets limited to track volume / pan (Codex decision, reason in the design); effect / master targets and stem
+  faithfulness -> follow-up 3712dbc.
+
+## Follow-ups
+- planning/queue/3712dbb1-UIREVIEW-R12b-EP2-modulation-follower-engine.md (UI review + harness shots + help image).
+- planning/queue/3712dbc-R12b-EP2-follower-effect-targets.md (built-in effect + master targets, stems keep the source).
 
 ## cp1 design: the audio follower runs in the engine
 
