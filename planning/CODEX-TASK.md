@@ -1,54 +1,43 @@
-﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) cp3 control plane + dialog + help; task done
-Done: cp1, cp2, cp3 (all)
-Next action: none (follow-ups queued: 3712dbb1 UIREVIEW, 3712dbc effect/master targets + stems)
-Failing: none (test:native CLAP editor load flake, passes alone)
-Files in progress (uncommitted): none
-
-Status: done
-Output: cp1+cp2 commit + cp3 commit (git log --grep R12b-EP2-modulation-follower-engine)
+﻿Status: ready
 Overlap-ok: yes (1.6.12 audio/native work)
 Model: opus
 Agents: claude-opus
-Id: R12b-EP2-modulation-follower-engine
+Id: R12b-EP2-follower-effect-targets
 Release: 1.6.12
 Lane: A
-Size: large
-Depends: R12b-EP2-modulation-finish-b
-Owns: native/audio-service/**/modulat*, native/audio-service/**/Follower*, native/audio-service/src/RtEngine.h, native/audio-service/src/Engine*, native/audio-service/src/Main.cpp, native/audio-service/test/rt_test.cpp, src/shared/audioProtocol.ts, src/shared/**/modulat*, src/shared/music/automationWire.ts, src/renderer/**/music/**/modulat*, test/**/modulat*, test/**/follower*, docs/help/music/modulation*, docs/spec/2026-11-12-automation-native-apply.md, planning/reports/R12b-EP2-modulation-follower-engine.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; src/shared/automation/** (automation API exposure needs the SECREVIEW); GPL SDKs
+Size: medium
+Depends: R12b-EP2-modulation-follower-engine
+Owns: native/audio-service/src/RtEngine.h, native/audio-service/src/Main.cpp, native/audio-service/test/rt_test.cpp, src/shared/audioGraph.ts, src/shared/audioProtocol.ts, src/shared/audioPlayback.ts, src/shared/music/modulat*, src/shared/music/stemsKey.ts, src/renderer/**/music/**/modulat*, test/**/modulat*, test/**/follower*, docs/help/music/modulation*, planning/reports/R12b-EP2-follower-effect-targets.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; src/shared/automation/** (SECREVIEW); GPL SDKs
 Patent: none known
-Tests: npm run typecheck; test/modulation*.test.ts; npm run test:native + test:rt at 0/1/3 workers (planning/hw.ps1 test-rt); full npm test + npm run build before the last commit
+Tests: npm run typecheck; test/modulation*.test.ts; test/follower*.test.ts; npm run test:rt at 0/1/3 workers; full npm test + npm run build before the last commit
+
+## STATE (updated 2026-11-15 by claude-opus)
+Last commit: (this commit) cp1+cp2 engine + wire
+Done: cp1 (insert dry/wet + parameter targets, engine + protocol 34 wire), cp2 (master volume / master insert targets)
+Next action: cp3 stems (stemsKey: follower source key-only in a stem without it), then cp4 control plane (engineFollowers insert/master targets, sectionToGraph pos/param/min/max/log + masterFollow, dialog targets, help).
+Failing: none (automationWire 'engine session' timing test failed once under parallel load, passes alone)
+Files in progress (uncommitted): none
 
 # Goal
-Parent cp2 of R12b-EP2-modulation-finish-b (planning/reports/R12b-EP2-modulation-finish-b.md; original text
-planning/roadmap/tasks/R12b-EP2-modulation-finish-original.md): the audio follower runs in the engine. cp1 (host parameter
-list) and cp3 (overlay shots) are done there.
+Follow-up of R12b-EP2-modulation-follower-engine (report planning/reports/R12b-EP2-modulation-follower-engine.md; design
+section there): extend the engine audio follower beyond track volume / pan, and keep stems faithful.
 
 ## Checkpoints
-1. Design (write it into the report, consult senior-engineer once: RT path): follower = an edge like the protocol-31
-   sidechain key (RtEngine.h Track::KeyEdge / keyIn / keyOut, Graph::keyMem, buildSchedule levels): source = an EARLIER
-   track's post-fader block, PDC delay from mmpdc::plan; the target track evaluates a control-rate envelope (peak or RMS on a
-   fixed 32-sample grid in TIMELINE samples, one-pole attack/release from attackSec/releaseSec, state per edge pre-allocated
-   by setGraph) and applies value = clamp(lo, hi, centre + sum depth * response(env)) where centre = the lane value the
-   engine already evaluates (or the static value / base). Grid-aligned so block sizes 64/128/333/480 give identical output.
-   Wire: a field-level protocol addition (new PROTOCOL_VERSION; update the version-pinning tests' comment lines), sent only
-   when a follower exists. Done when the design is reviewed and recorded.
-2. rt_test follower fixture: a sidechain-like duck (source = kick-like bursts on track A, target = track B volume, depth
-   -1) measured in dB at fixed positions; block sizes 64/128/333/480 bit-identical; offline render == real-time render;
-   test:rt passes at 0/1/3 workers; allocations in render() = 0. Done when rt_test prints the duck depth and ALL PASSED.
-3. Control plane + UI: `applyModulation` leaves follower assignments to the engine (the other kinds keep the fold);
-   modulationReport no longer reports MOD_NOTICE.follower for a valid source that is an earlier track (a later/same track
-   gets a plain-language reason); Modulation dialog offers Follower (source track picker, attack, release); help "Limits"
-   updated + offline help regenerated. Done when modulation*.test.ts covers the wire + report and a harness/jsdom check
-   adds a follower from the dialog.
+1. Built-in effect targets (insertMix / insertParam): the follower value joins the built-in chain's 64-sample parameter grid
+   (kInsertAutoGrid) with the same combine rule; wire = `follow.prop` 2 insertMix / 3 insertParam + `pos` / `param` (new
+   protocol version, field-level). Done when rt_test shows a follower opening a filter (insertParam) bit-identical at
+   64/128/333/480 blocks and 0/1/3 workers, offline == real-time, no allocation.
+2. Master volume as a follower target (all tracks are earlier than the master). Done when rt_test ducks the master from a
+   track with the same checks.
+3. Stems: a stem render that leaves the follower source out still plays the follower movement (stemsKey: play the source
+   key-only, as sidechain keys do). Done when a stem test shows the ducked target in its stem equals the full mix's target.
+4. Control plane + help: notices updated, dialog offers the new targets, help Limits updated, offline help regenerated.
+Plugin parameter targets stay out (plugin parameter queue timing needs its own design + senior-engineer review).
 
 ## Manager decisions (carried over)
-- LFO/envelope/step/MIDI stay on the control plane (`applyModulation`); only the follower runs in the engine.
-- Combine rule clamp(lo, hi, centre + sum depth * response(out)); switching modulation off gives the automation back exactly.
-- Point budget 16384 per lane / 131072 total; past song end + 2 s the last value holds.
-- `music.modulation` stays HELD from the automation API until the SECREVIEW passes.
-- (claude-opus 2026-11-15) Follower source must be an EARLIER track (same order rule as sidechain keys and routing), so the
-  level schedule already orders it; no new scheduling mechanism and no one-block-late reads.
-- (claude-opus 2026-11-15) Host parameter list done over the state mailbox (op 6) without a protocol bump; see the parent
-  report.
+- Follower source must be an EARLIER track (mix order), like sidechain keys; detection once per block per edge; envelope
+  handed over on graph swaps; play-from-stop / locate reset the envelope (live == offline).
+- Combine rule clamp(lo, hi, centre + sum depth * response(out)); folded drivers' lane is clamped first, then the follower
+  adds (documented deviation).
+- Level mapping -60..0 dBFS -> 0..1 on a 32-sample content grid (peak detector).

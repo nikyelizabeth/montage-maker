@@ -362,11 +362,20 @@ struct Track
     struct KeyOut { int to = -1; int edge = -1; };
     std::vector<KeyEdge> keyIn;
     std::vector<KeyOut> keyOut;
-    // EP-2 audio followers (control side, Controller::setGraph). followIn: edges that move THIS track's volume (prop 0) or pan
-    // (prop 1); `from` is an earlier track (routed path: its postL/R exist). a / r: one-pole coefficients per 32-sample cell
-    // (0 = instant). depth -1..1, curve 0 linear / 1 exp (x^2) / 2 log (sqrt x), lo..hi: normalised clamp range. `st` points
-    // into Graph::followMem. followOut (serial path): the (target, followIn index) pairs this source detects for.
-    struct FollowEdge { int from = -1; uint8_t prop = 0; double a = 0.0, r = 0.0; bool bipolar = false; float depth = 0.0f; uint8_t curve = 0; float lo = 0.0f, hi = 1.0f; FollowState* st = nullptr; };
+    // EP-2 audio followers (control side, Controller::setGraph). followIn: edges that move THIS track's volume (prop 0), pan
+    // (1), a built-in insert's dry/wet (2) or parameter (3); `from` is an earlier track (routed path: its postL/R exist).
+    // a / r: one-pole coefficients per 32-sample cell (0 = instant). depth -1..1, curve 0 linear / 1 exp (x^2) / 2 log
+    // (sqrt x), lo..hi: normalised clamp range. Insert targets: `pos` = chain position, `param` = parameter index (prop 3),
+    // nmin..nmax the parameter's range in its own unit, `logScale` = normalised log(v / nmin) / log(nmax / nmin) (nmin > 0).
+    // `st` points into Graph::followMem. followOut (serial path): the (target, followIn index) pairs this source detects for;
+    // target -1 = Graph::masterFollow.
+    struct FollowEdge
+    {
+        int from = -1; uint8_t prop = 0; double a = 0.0, r = 0.0; bool bipolar = false; float depth = 0.0f; uint8_t curve = 0; float lo = 0.0f, hi = 1.0f;
+        int pos = 0, param = 0; float nmin = 0.0f, nmax = 1.0f; bool logScale = false;
+        FollowState* st = nullptr;
+        bool sameTarget (const FollowEdge& o) const noexcept { return prop == o.prop && (prop < 2 || (pos == o.pos && (prop == 2 || param == o.param))); }
+    };
     std::vector<FollowEdge> followIn;
     std::vector<KeyOut> followOut;
 };
@@ -394,8 +403,10 @@ struct Graph
     bool pdcLimited = false;  // DAW-E6: some compensating delay was clamped to mmpdc::kMaxPdc
     // Sidechain key buffers of every Track::keyIn edge (2 x kMaxBlock floats per edge), allocated by setGraph; null = no key.
     std::unique_ptr<float[]> keyMem;
-    // Follower state of every Track::followIn edge, allocated by setGraph; null = no follower.
+    // Follower state of every Track::followIn and masterFollow edge, allocated by setGraph; null = no follower.
     std::unique_ptr<FollowState[]> followMem;
+    // Followers on the master (volume prop 0, master insert dry/wet 2 / parameter 3); `from` = any track. Control side.
+    std::vector<Track::FollowEdge> masterFollow;
     int mcLevels() const { return mcLevelStart.empty() ? 0 : (int) mcLevelStart.size() - 1; }
 };
 
@@ -1436,7 +1447,14 @@ private:
     // DAW-E7c2: where a node's plugin parameter lanes are evaluated (content sample = pos0 + i - lag) and the participant's
     // change buffer (mmph::maxParamsFor (kMaxBlock) entries).
     // tempo: the tempo map of the graph being mixed (synced inserts read it at pos0 - lag, the same content alignment as lanes).
-    struct ParamCtx { Automation* au = nullptr; int64_t pos0 = 0; int32_t lag = 0; mmph::ParamEvt* buf = nullptr; const std::vector<mmdsp::TempoSeg>* tempo = nullptr; };
+    // fol: the node's follower edges (track followIn or Graph::masterFollow) or null; folIns = some edge targets the chain.
+    struct ParamCtx { Automation* au = nullptr; int64_t pos0 = 0; int32_t lag = 0; mmph::ParamEvt* buf = nullptr; const std::vector<mmdsp::TempoSeg>* tempo = nullptr;
+                      const std::vector<Track::FollowEdge>* fol = nullptr; bool folIns = false; };
+    static bool hasInsertFollower (const std::vector<Track::FollowEdge>& f) noexcept
+    {
+        for (const auto& e : f) if (e.prop >= 2) return true;
+        return false;
+    }
     // `mixc[k]` (DAW-E7c): the automated dry/wet of insert k per sample of this block, or nullptr (its atomic mix).
     // `pc` (DAW-E7c2): parameter lanes, filled per insert just before it runs; nullptr = none.
     void runPlugins (int node, float* l, float* r, int n, const float* const* mixc, const ParamCtx* pc = nullptr)
@@ -1499,16 +1517,20 @@ private:
     // keys: null or kMaxInserts entries for the whole block; each grid cell gets them offset to its first frame.
     void runChainAutomated (int node, float* l, float* r, int n, const ParamCtx& pc, const mmdsp::TempoView* tv, const mmdsp::KeyIn* keys = nullptr)
     {
-        Automation& au = *pc.au;
-        const auto& mixRow = au.imix[(size_t) node];
-        const auto& prm = au.iprm[(size_t) node];
-        const auto& cnt = au.iprmCount[(size_t) node];
+        Automation* au = pc.au != nullptr && pc.au->insAny[(size_t) node] != 0 ? pc.au : nullptr;
         mmdsp::ChainAuto ca;
-        for (int k = 0; k < mmdsp::kMaxInserts; ++k)
-        {
-            if (mixRow[(size_t) k] >= 0) ca.mixOn |= 1u << k;
-            for (int j = 0; j < cnt[(size_t) k]; ++j) ca.mask[k] |= 1u << prm[(size_t) k][(size_t) j].idx;
-        }
+        if (au != nullptr)
+            for (int k = 0; k < mmdsp::kMaxInserts; ++k)
+            {
+                if (au->imix[(size_t) node][(size_t) k] >= 0) ca.mixOn |= 1u << k;
+                for (int j = 0; j < au->iprmCount[(size_t) node][(size_t) k]; ++j) ca.mask[k] |= 1u << au->iprm[(size_t) node][(size_t) k][(size_t) j].idx;
+            }
+        // Insert followers (EP-2): the lane (or, without one, the chain's own value) is the centre; one value per grid cell.
+        const std::vector<Track::FollowEdge>* fol = pc.folIns ? pc.fol : nullptr;
+        auto& chain = chains[(size_t) node];
+        const uint32_t laneMix = ca.mixOn; // which values come from lanes (follower bits are added below)
+        uint32_t laneMask[mmdsp::kMaxInserts];
+        for (int k = 0; k < mmdsp::kMaxInserts; ++k) laneMask[k] = ca.mask[k];
         constexpr int64_t G = kInsertAutoGrid;
         const int64_t s0 = pc.pos0 - pc.lag;
         for (int off = 0; off < n;)
@@ -1516,15 +1538,47 @@ private:
             const int64_t s = s0 + off;
             const int64_t cell = s - (((s % G) + G) % G);
             const int len = (int) std::min<int64_t> ((int64_t) (n - off), cell + G - s);
-            for (int k = 0; k < mmdsp::kMaxInserts; ++k)
-            {
-                if (mixRow[(size_t) k] >= 0) ca.mix[k] = (float) std::clamp (au.value (mixRow[(size_t) k], cell), 0.0, 1.0);
-                for (int j = 0; j < cnt[(size_t) k]; ++j)
+            if (au != nullptr)
+                for (int k = 0; k < mmdsp::kMaxInserts; ++k)
                 {
-                    const auto& il = prm[(size_t) k][(size_t) j];
-                    ca.p[k][il.idx] = (float) std::clamp (au.value (il.lane, cell), -kInsertParamBound, kInsertParamBound);
+                    const int ml = au->imix[(size_t) node][(size_t) k];
+                    if (ml >= 0) ca.mix[k] = (float) std::clamp (au->value (ml, cell), 0.0, 1.0);
+                    for (int j = 0; j < au->iprmCount[(size_t) node][(size_t) k]; ++j)
+                    {
+                        const auto& il = au->iprm[(size_t) node][(size_t) k][(size_t) j];
+                        ca.p[k][il.idx] = (float) std::clamp (au->value (il.lane, cell), -kInsertParamBound, kInsertParamBound);
+                    }
                 }
-            }
+            if (fol != nullptr)
+                for (size_t i = 0; i < fol->size(); ++i)
+                {
+                    const auto& e = (*fol)[i];
+                    if (e.prop < 2 || e.pos < 0 || e.pos >= mmdsp::kMaxInserts || e.param < 0 || e.param >= mmdsp::kParams) continue;
+                    bool first = true; // several edges on one target are summed once (by the first)
+                    for (size_t j = 0; j < i; ++j) if ((*fol)[j].sameTarget (e)) { first = false; break; }
+                    if (! first) continue;
+                    double sum = 0.0, lo = 0.0, hi = 1.0;
+                    followSum (*fol, e, cell, sum, lo, hi);
+                    const int k = e.pos;
+                    if (e.prop == 2)
+                    {
+                        const double c = ((laneMix >> k) & 1u) != 0 ? (double) ca.mix[k] : (double) chain.ins[k].mix.load (std::memory_order_relaxed);
+                        ca.mix[k] = (float) std::clamp (c + sum, lo, hi);
+                        ca.mixOn |= 1u << k;
+                    }
+                    else
+                    {
+                        const int j = e.param;
+                        const double v = ((laneMask[k] >> j) & 1u) != 0 ? (double) ca.p[k][j] : (double) chain.ins[k].p[j].load (std::memory_order_relaxed);
+                        const double mn = e.nmin, mx = e.nmax;
+                        const double x = std::clamp (v, mn, mx);
+                        const double c = e.logScale ? std::log (x / mn) / std::log (mx / mn) : (x - mn) / (mx - mn);
+                        const double t = std::clamp (c + sum, lo, hi);
+                        const double out = t <= 0.0 ? mn : t >= 1.0 ? mx : (e.logScale ? mn * std::pow (mx / mn, t) : mn + (mx - mn) * t);
+                        ca.p[k][j] = (float) std::clamp (out, mn, mx);
+                        ca.mask[k] |= 1u << j;
+                    }
+                }
             mmdsp::TempoView t2;
             if (tv != nullptr) { t2 = *tv; t2.pos0 = tv->pos0 + off; }
             mmdsp::KeyIn kc[mmdsp::kMaxInserts] {};
@@ -1548,7 +1602,7 @@ private:
         mmdsp::TempoView tv;
         const bool hasTempo = pc != nullptr && pc->tempo != nullptr && ! pc->tempo->empty();
         if (hasTempo) tv = { pc->tempo->data(), (int) pc->tempo->size(), pc->pos0 - pc->lag };
-        if (pc != nullptr && pc->au != nullptr && pc->au->insAny[(size_t) node] != 0) runChainAutomated (node, l, r, n, *pc, hasTempo ? &tv : nullptr, keys);
+        if (pc != nullptr && ((pc->au != nullptr && pc->au->insAny[(size_t) node] != 0) || pc->folIns)) runChainAutomated (node, l, r, n, *pc, hasTempo ? &tv : nullptr, keys);
         else chains[(size_t) node].process (l, r, n, rate, keys, hasTempo ? &tv : nullptr);
         runPlugins (node, l, r, n, mixc, pc);
         if (! badSamples (l, r, n)) return true;
@@ -1763,26 +1817,28 @@ private:
     static void carryFollowers (const Graph* from, Graph* to) noexcept
     {
         if (from == nullptr || to == nullptr || ! from->followMem || ! to->followMem) return;
+        auto take = [&] (const std::vector<Track::FollowEdge>& olds, Track::FollowEdge& e) noexcept
+        {
+            for (auto& f : olds)
+                if (f.st != nullptr && f.sameTarget (e) && f.a == e.a && f.r == e.r && from->tracks[(size_t) f.from].slot == to->tracks[(size_t) e.from].slot)
+                {
+                    FollowState& d = *e.st;
+                    const FollowState& s = *f.st;
+                    d.env = s.env; d.acc = s.acc; d.next = s.next; d.epoch = s.epoch; d.last = s.last;
+                    if (s.next != INT64_MIN) d.put (floorDiv (s.next, kFollowGrid), followUnipolar (s.env));
+                    return;
+                }
+        };
         auto carry = [&] (const Track& t, Track::FollowEdge& e) noexcept
         {
             for (auto& u : from->tracks)
-            {
-                if (u.slot != t.slot) continue;
-                for (auto& f : u.followIn)
-                    if (f.st != nullptr && f.prop == e.prop && f.a == e.a && f.r == e.r && from->tracks[(size_t) f.from].slot == to->tracks[(size_t) e.from].slot)
-                    {
-                        FollowState& d = *e.st;
-                        const FollowState& s = *f.st;
-                        d.env = s.env; d.acc = s.acc; d.next = s.next; d.epoch = s.epoch; d.last = s.last;
-                        if (s.next != INT64_MIN) d.put (floorDiv (s.next, kFollowGrid), followUnipolar (s.env));
-                        return;
-                    }
-                return;
-            }
+                if (u.slot == t.slot) { take (u.followIn, e); return; }
         };
         for (auto& t : to->tracks)
             for (auto& e : t.followIn)
                 if (e.st != nullptr) carry (t, e);
+        for (auto& e : to->masterFollow)
+            if (e.st != nullptr) take (from->masterFollow, e);
     }
 
     // DAW-E6: a locate or a fresh start forgets the delayed history (no audio from the old position plays late); a loop wrap
@@ -1999,7 +2055,8 @@ private:
                 for (auto& ko : g->tracks[ti].keyOut) fillKey (g->tracks[(size_t) ko.to].keyIn[(size_t) ko.edge], g->tracks[ti], o, n);
             // Followers read only postL/R (always written by the routed path), so the dry outgoing graph of a fade detects too:
             // each graph owns its own follower state.
-            for (auto& fo : g->tracks[ti].followOut) followDetect (g->tracks[(size_t) fo.to].followIn[(size_t) fo.edge], o, n, pos0 - g->tracks[ti].autoPost);
+            for (auto& fo : g->tracks[ti].followOut)
+                followDetect (fo.to < 0 ? g->masterFollow[(size_t) fo.edge] : g->tracks[(size_t) fo.to].followIn[(size_t) fo.edge], o, n, pos0 - g->tracks[ti].autoPost);
             pushTrack (g, ti, tg, o, L, R, n, useInserts, sc);
             if (tap) tapTrack (g->tracks[ti].slot, o, n); // the serial scratch NodeOut is reused: tap before the next track
         }
@@ -2067,12 +2124,19 @@ private:
     // false = no follower on `prop`. Read-only on the edge state; same thread as followDetect for this node.
     static bool followSum (const Track& tr, uint8_t prop, int64_t c, double& sum, double& lo, double& hi) noexcept
     {
+        Track::FollowEdge want;
+        want.prop = prop;
+        return followSum (tr.followIn, want, c, sum, lo, hi);
+    }
+    // Same for the target of `want` (prop, and pos / param for insert targets) among `edges`.
+    static bool followSum (const std::vector<Track::FollowEdge>& edges, const Track::FollowEdge& want, int64_t c, double& sum, double& lo, double& hi) noexcept
+    {
         bool any = false;
         sum = 0.0; lo = 0.0; hi = 1.0;
         const int64_t k = floorDiv (c, kFollowGrid);
-        for (const auto& e : tr.followIn)
+        for (const auto& e : edges)
         {
-            if (e.prop != prop || e.st == nullptr) continue;
+            if (! e.sameTarget (want) || e.st == nullptr) continue;
             any = true;
             double x = e.st->get (k);
             if (e.bipolar) x = 2.0 * x - 1.0;
@@ -2174,6 +2238,9 @@ private:
         mcJoinNs.fetch_add (spun, std::memory_order_relaxed);
         if (mcWorstReset.exchange (false, std::memory_order_acq_rel)) mcWorstJoinNs.store (0, std::memory_order_relaxed);
         if (spun > mcWorstJoinNs.load (std::memory_order_relaxed)) mcWorstJoinNs.store (spun, std::memory_order_relaxed);
+        // Master followers: every source node is finished; detected here exactly once per block (the serial path does it in
+        // mixGraph right after the source rendered).
+        for (const auto& e : g->masterFollow) followDetect (e, mcNodes[(size_t) e.from], n, pos0 - g->tracks[(size_t) e.from].autoPost);
         for (size_t ti = 0; ti < g->tracks.size(); ++ti) addMasterTerms (mcNodes[ti], L, R, n);
         if (tap)
             for (size_t ti = 0; ti < g->tracks.size(); ++ti) tapTrack (g->tracks[ti].slot, mcNodes[ti], n);
@@ -2323,7 +2390,7 @@ private:
             // EP-2 followers: value = clamp(lo, hi, centre + sum) in the normalised range (volume -60..24 dB, pan -1..1); the
             // centre is the lane value at that content sample, else 0 dB / the static pan. Tracks without followers: unchanged.
             bool folVol = false, folPan = false;
-            for (const auto& e : tr.followIn) (e.prop == 0 ? folVol : folPan) = true;
+            for (const auto& e : tr.followIn) { if (e.prop == 0) folVol = true; else if (e.prop == 1) folPan = true; }
             auto gainT = [&] (int i) -> float
             {
                 if (lv < 0 && ! folVol) return tgG;
@@ -2349,7 +2416,8 @@ private:
             };
             const float* mixc[kAutoPositions] {};
             const bool hasMix = sc.mix != nullptr && fillMix (au, tr.slot, pos0, tr.autoPre, n, sc.mix, mixc);
-            const ParamCtx prmCtx { au, pos0, tr.autoPre, sc.prm, &g->tempo }; // DAW-E7c2: parameter lanes, same content alignment as dry/wet
+            // DAW-E7c2: parameter lanes, same content alignment as dry/wet; insert followers read the same content grid.
+            const ParamCtx prmCtx { au, pos0, tr.autoPre, sc.prm, &g->tempo, &tr.followIn, hasInsertFollower (tr.followIn) };
             // Sidechain keys of this track's chain, already filled for this block (serial: by the source's fillKeys; parallel: by
             // mcNode). Stack only; null positions key from their own input.
             mmdsp::KeyIn keyArr[mmdsp::kMaxInserts] {};
@@ -2672,14 +2740,26 @@ private:
         Automation* am = playing && cur != nullptr ? autoCur : nullptr;
         const int lmv = am != nullptr ? am->vol[(size_t) kMaxTracks] : -1;
         const int64_t mpos0 = playhead - n - (cur != nullptr ? cur->pdcTotal : 0);
+        // EP-2 master followers (only while playing, like the lanes): every source track is earlier than the master and its
+        // content is not later than the master's (pdcTotal covers every track's latency), so E[k] is written before it is read.
+        const std::vector<Track::FollowEdge>* mfol = playing && cur != nullptr && ! cur->masterFollow.empty() ? &cur->masterFollow : nullptr;
+        bool mfVol = false;
+        if (mfol != nullptr) for (const auto& e : *mfol) if (e.prop == 0) mfVol = true;
         double mv = std::numeric_limits<double>::quiet_NaN();
         float mk = mt;
         for (int i = 0; i < n; ++i)
         {
             float tM = mt;
-            if (lmv >= 0)
+            if (lmv >= 0 || mfVol)
             {
-                const double v = am->value (lmv, mpos0 + i);
+                double v = lmv >= 0 ? am->value (lmv, mpos0 + i) : 0.0;
+                if (mfVol)
+                {
+                    double sum = 0.0, lo = 0.0, hi = 1.0;
+                    Track::FollowEdge want;
+                    followSum (*mfol, want, mpos0 + i, sum, lo, hi);
+                    v = -60.0 + 84.0 * std::clamp ((v + 60.0) / 84.0 + sum, lo, hi);
+                }
                 if (! (v == mv)) { mv = v; mk = (float) std::clamp ((double) mt * std::pow (10.0, v / 20.0), 0.0, (double) kMaxGain); }
                 tM = mk;
             }
@@ -2696,7 +2776,7 @@ private:
             PerfScope perf (*this, kMaxTracks, -1, n); // DAW-E6c
             const float* mixc[kAutoPositions] {};
             const bool hasMix = fillMix (am, kMaxTracks, mpos0, 0, n, autoMix (0), mixc);
-            const ParamCtx prmCtx { am, mpos0, 0, autoPrm (0), cur != nullptr ? &cur->tempo : nullptr };
+            const ParamCtx prmCtx { am, mpos0, 0, autoPrm (0), cur != nullptr ? &cur->tempo : nullptr, mfol, mfol != nullptr && hasInsertFollower (*mfol) };
             guardedChain (kMaxTracks, outL, outR, n, true, hasMix ? mixc : nullptr, &prmCtx);
         }
         // Output stage (MX-0 cp5): nothing non-finite or extreme reaches the device; optional DC removal.
@@ -2795,7 +2875,13 @@ struct TrackSpec
     std::shared_ptr<MonoSource> instrument; // opt-in only; never shared across Engines/offline renders
     // Protocol 33 audio followers on this track's volume (prop 0) / pan (1): `from` = graph index of an EARLIER track,
     // attack / release seconds 0..30, depth -1..1, curve 0..2, lo / hi normalised 0..1 (lo <= hi). Checked by setGraph.
-    struct FollowSpec { int from = -1; uint8_t prop = 0; float attack = 0.0f, release = 0.0f; bool bipolar = false; float depth = 0.0f; uint8_t curve = 0; float lo = 0.0f, hi = 1.0f; };
+    // Protocol 34: prop 2 = built-in insert dry/wet at chain position `pos`, prop 3 = its parameter `param` with range
+    // nmin..nmax (the parameter's own unit, |x| <= kInsertParamBound) and `logScale` (nmin > 0).
+    struct FollowSpec
+    {
+        int from = -1; uint8_t prop = 0; float attack = 0.0f, release = 0.0f; bool bipolar = false; float depth = 0.0f; uint8_t curve = 0; float lo = 0.0f, hi = 1.0f;
+        int pos = 0, param = 0; float nmin = 0.0f, nmax = 1.0f; bool logScale = false;
+    };
     std::vector<FollowSpec> follow;
 };
 
@@ -2814,7 +2900,25 @@ struct GraphSpec
     // without it leaves the chains as they are (setInsert only).
     bool chains = false;
     std::vector<InsertSpec> masterInserts;
+    // Protocol 34 followers on the master: prop 0 volume, 2 / 3 master insert dry/wet / parameter; `from` = any track.
+    std::vector<TrackSpec::FollowSpec> masterFollow;
 };
+
+// Value checks of one follower spec (the order rule is checked by the caller). master: pan is not a master target.
+inline const char* followSpecError (const TrackSpec::FollowSpec& f, bool master) noexcept
+{
+    if (f.prop > 3 || (master && f.prop == 1) || f.curve > 2) return "bad follower";
+    if (! (f.attack >= 0.0f && f.attack <= 30.0f && f.release >= 0.0f && f.release <= 30.0f && f.depth >= -1.0f && f.depth <= 1.0f
+           && f.lo >= 0.0f && f.hi <= 1.0f && f.lo <= f.hi)) return "follower value out of range";
+    if (f.prop >= 2 && (f.pos < 0 || f.pos >= mmdsp::kMaxInserts)) return "bad follower";
+    if (f.prop == 3)
+    {
+        if (f.param < 0 || f.param >= mmdsp::kParams) return "bad follower";
+        if (! (std::isfinite (f.nmin) && std::isfinite (f.nmax) && f.nmin < f.nmax && f.nmin >= -kInsertParamBound && f.nmax <= kInsertParamBound)
+            || (f.logScale && ! (f.nmin > 0.0f))) return "follower value out of range";
+    }
+    return nullptr;
+}
 
 // 3589a: writes one position into an authoritative spec (`@master` or a track id), so a re-publish of the spec (PDC re-plan,
 // offline render) carries the live chain. Trailing empty positions are dropped. false = not authoritative or no such track.
@@ -2849,6 +2953,16 @@ public:
     // parameter of a live track has been touched.
     // `cut` (DAW-E6-2): the swap has no crossfade. Only for a graph published before the engine produced any output that
     // matters (an offline render applying its plugin latency before the first frame); live playback always crossfades.
+    // A checked follower spec -> its engine edge (one-pole coefficients per 32-sample cell; 0 s = follow at once). Control thread.
+    Track::FollowEdge followEdgeOf (const TrackSpec::FollowSpec& f)
+    {
+        auto coef = [&] (float sec) { return sec > 0.0f ? std::exp (-(double) kFollowGrid / ((double) sec * engine.sampleRate())) : 0.0; };
+        Track::FollowEdge e;
+        e.from = f.from; e.prop = f.prop; e.a = coef (f.attack); e.r = coef (f.release); e.bipolar = f.bipolar; e.depth = f.depth;
+        e.curve = f.curve; e.lo = f.lo; e.hi = f.hi; e.pos = f.pos; e.param = f.param; e.nmin = f.nmin; e.nmax = f.nmax; e.logScale = f.logScale;
+        return e;
+    }
+
     std::string setGraph (const GraphSpec& spec, int64_t atSample = -1, bool cut = false)
     {
         if (spec.tracks.size() > (size_t) kMaxTracks) return "too many tracks";
@@ -2963,13 +3077,17 @@ public:
             for (auto& f : t.follow)
             {
                 if (f.from < 0 || f.from >= (int) i) return "routing cycle or tracks not in mix order";
-                if (f.prop > 1 || f.curve > 2) return "bad follower";
-                if (! (f.attack >= 0.0f && f.attack <= 30.0f && f.release >= 0.0f && f.release <= 30.0f && f.depth >= -1.0f && f.depth <= 1.0f
-                       && f.lo >= 0.0f && f.hi <= 1.0f && f.lo <= f.hi)) return "follower value out of range";
+                if (const char* e = followSpecError (f, false)) return e;
             }
         }
         {
-            size_t followTotal = 0;
+            if (spec.masterFollow.size() > (size_t) kMaxFollowPerTrack) return "too many followers";
+            for (auto& f : spec.masterFollow)
+            {
+                if (f.from < 0 || f.from >= (int) spec.tracks.size()) return "bad follower";
+                if (const char* e = followSpecError (f, true)) return e;
+            }
+            size_t followTotal = spec.masterFollow.size();
             for (auto& t : spec.tracks) followTotal += t.follow.size();
             if (followTotal > (size_t) kMaxFollowTotal) return "too many followers";
         }
@@ -2988,6 +3106,7 @@ public:
                     if (s.key >= 0) { routing[(size_t) s.key].routed = true; keyed[i] = true; }
         for (auto& t : spec.tracks) // a follower source too (its post-fader block is read)
             for (auto& f : t.follow) routing[(size_t) f.from].routed = true;
+        for (auto& f : spec.masterFollow) routing[(size_t) f.from].routed = true;
 
         // Slot assignment: a track keeps its slot (and its smoothing state) across swaps.
         std::vector<std::pair<std::string, int>> next;
@@ -3108,12 +3227,7 @@ public:
                 for (size_t k = 0; k < ins.size(); ++k)
                     if (ins[k].key >= 0) t.keyIn.push_back ({ ins[k].key, (int) k, pdc.tracks[i].keyDelay[j++], nullptr, nullptr });
             }
-            for (auto& f : spec.tracks[i].follow)
-            {
-                // One-pole coefficient per 32-sample cell; 0 s = follow at once.
-                auto coef = [&] (float sec) { return sec > 0.0f ? std::exp (-(double) kFollowGrid / ((double) sec * engine.sampleRate())) : 0.0; };
-                t.followIn.push_back ({ f.from, f.prop, coef (f.attack), coef (f.release), f.bipolar, f.depth, f.curve, f.lo, f.hi, nullptr });
-            }
+            for (auto& f : spec.tracks[i].follow) t.followIn.push_back (followEdgeOf (f));
             t.clips = spec.tracks[i].clips;
             // A handle that is not loaded (media missing, or not streamed yet) leaves buf null: the clip is silent, not an error.
             if (store != nullptr)
@@ -3143,20 +3257,23 @@ public:
                 }
         }
         // Follower state: one FollowState per edge, owned by this graph (none when nothing follows).
-        size_t followCount = 0;
+        for (auto& f : spec.masterFollow) g->masterFollow.push_back (followEdgeOf (f));
+        size_t followCount = g->masterFollow.size();
         for (auto& t : g->tracks) followCount += t.followIn.size();
         if (followCount > 0)
         {
             g->followMem.reset (new FollowState[followCount]);
             FollowState* p = g->followMem.get();
+            auto bind = [&] (Track::FollowEdge& e, int to, int edge)
+            {
+                std::fill (std::begin (p->cellK), std::end (p->cellK), INT64_MIN);
+                std::fill (std::begin (p->cellU), std::end (p->cellU), 0.0f);
+                e.st = p++;
+                g->tracks[(size_t) e.from].followOut.push_back ({ to, edge });
+            };
             for (size_t i = 0; i < g->tracks.size(); ++i)
-                for (size_t j = 0; j < g->tracks[i].followIn.size(); ++j)
-                {
-                    std::fill (std::begin (p->cellK), std::end (p->cellK), INT64_MIN);
-                    std::fill (std::begin (p->cellU), std::end (p->cellU), 0.0f);
-                    g->tracks[i].followIn[j].st = p++;
-                    g->tracks[(size_t) g->tracks[i].followIn[j].from].followOut.push_back ({ (int) i, (int) j });
-                }
+                for (size_t j = 0; j < g->tracks[i].followIn.size(); ++j) bind (g->tracks[i].followIn[j], (int) i, (int) j);
+            for (size_t j = 0; j < g->masterFollow.size(); ++j) bind (g->masterFollow[j], -1, (int) j);
         }
         buildSchedule (*g); // DAW-MC2: pull lists + levels, built here so the audio thread never allocates or sorts
         Graph* raw = g.get();

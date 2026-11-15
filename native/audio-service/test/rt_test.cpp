@@ -1551,6 +1551,99 @@ static void testFollower()
     }
 }
 
+// Protocol 34 follower targets on followerGraph: mode 0 = none, 1 = the pad's low pass cutoff (insertParam, 200 Hz, log
+// 20..20000 Hz, depth +1: the kick opens the filter), 2 = the same low pass's dry/wet (insertMix, centre 0, depth +1: the kick
+// fades the filter in), 3 = master volume (depth -1). The pad's 1 kHz tone is ~-110 dB through the closed 48 dB/oct filter.
+// insert: 0 none, 1 the low pass fully wet, 2 the low pass fully dry.
+static GraphSpec followerTargetGraph (int mode, int insert)
+{
+    GraphSpec g = followerGraph (false);
+    g.chains = true;
+    if (insert != 0)
+    {
+        InsertSpec s; s.type = (uint8_t) mmdsp::FxType::LowPass; s.mix = insert == 2 ? 0.0f : 1.0f;
+        mmdsp::defaultParams (mmdsp::FxType::LowPass, s.p.data()); s.p[0] = 200.0f; s.p[1] = 48;
+        g.tracks[2].inserts = { s };
+    }
+    TrackSpec::FollowSpec f;
+    f.from = 0; f.attack = 0.001f; f.release = 0.02f; f.depth = mode == 3 ? -1.0f : 1.0f; f.lo = 0.0f; f.hi = 1.0f;
+    if (mode == 1) { f.prop = 3; f.pos = 0; f.param = 0; f.nmin = 20.0f; f.nmax = 20000.0f; f.logScale = true; g.tracks[2].follow.push_back (f); }
+    if (mode == 2) { f.prop = 2; f.pos = 0; g.tracks[2].follow.push_back (f); }
+    if (mode == 3) { f.prop = 0; g.masterFollow.push_back (f); }
+    return g;
+}
+
+static void testFollowerTargets()
+{
+    std::printf ("audio follower targets: filter cutoff / dry-wet / master volume, blocks 64/128/333/480 identical, serial == multicore, offline == real-time\n");
+    const int frames = 96000;
+    const char* names[] = { "", "low pass cutoff", "low pass dry/wet", "master volume" };
+    for (int mode = 1; mode <= 3; ++mode)
+    {
+        const int insert = mode == 1 ? 1 : mode == 2 ? 2 : 0;
+        const GraphSpec g = followerTargetGraph (mode, insert);
+        bool noAlloc = false;
+        const Out ref = keyRender (g, frames, 64, 0, &noAlloc);
+        CHECK (noAlloc, "no allocation while rendering a follower-target graph");
+        const Out plain = keyRender (followerTargetGraph (0, insert), frames, 64, 0);
+        const double under = dbR (ref, 36800, 38200), between = dbR (ref, 50000, 59000);
+        const double plainUnder = dbR (plain, 36800, 38200), plainBetween = dbR (plain, 50000, 59000);
+        std::printf ("    %s: pad %.2f dB between bursts (no follower %.2f), %.2f dB under a burst (no follower %.2f)\n", names[mode], between, plainBetween, under, plainUnder);
+        if (mode == 1) CHECK (under - plainUnder > 60.0, "the kick opens the closed low pass (the pad comes through under a burst)");
+        // dry/wet: the kick peak (-1.9 dBFS) maps to out ~0.97, so ~3 % dry stays: about 30 dB, not the filter's full depth
+        else CHECK (plainUnder - under > (mode == 2 ? 25.0 : 40.0), mode == 2 ? "the kick fades the closed low pass in (the pad is filtered away under a burst)" : "the kick ducks the master");
+        CHECK (std::fabs (between - plainBetween) < 0.05, "between bursts the target is back at its own value");
+        CHECK (std::fabs (dbR (ref, 35000, 35990) - dbR (plain, 35000, 35990)) < 0.05, "nothing moves before the burst (no look-ahead)");
+        for (int b : { 128, 333, 480 })
+            CHECK (same (keyRender (g, frames, b, 0), ref), "block sizes 64/128/333/480 give bit-identical output");
+        for (int w : { 1, 3 })
+        {
+            bool na = false;
+            CHECK (same (keyRender (g, frames, 64, w, &na), ref), "multicore output identical to serial");
+            CHECK (na, "no allocation on the audio thread or a worker with follower targets");
+            CHECK (same (keyRender (g, frames, 333, w), ref), "multicore 333-frame blocks identical to serial");
+        }
+        int64_t pre = -1;
+        const auto off = offlineFloats (g, frames, &pre);
+        double maxd = off.size() == (size_t) frames * 2 ? 0.0 : 1.0;
+        for (int i = 0; maxd == 0.0 && i < frames; ++i)
+            maxd = std::max ({ maxd, (double) std::fabs (ref.l[(size_t) i] - off[(size_t) i * 2]), (double) std::fabs (ref.r[(size_t) i] - off[(size_t) i * 2 + 1]) });
+        std::printf ("    %s: offline vs real-time max |diff| %.3g\n", names[mode], maxd);
+        CHECK (pre == 0 && maxd == 0.0, "mix export of a follower-target graph nulls against the real-time render");
+        // A cut swap during a burst hands the envelope over (same edge): no change.
+        {
+            Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+            CHECK (ctl.setGraph (g).empty(), "follower-target graph");
+            ctl.play (0);
+            GraphSpec g2 = g;
+            g2.tracks[1].gain = 0.5f;
+            const Out o = renderAll (e, frames, 64, [&] (int f) { if (f == 37056) CHECK (ctl.setGraph (g2, 37056, true).empty(), "swap while following"); });
+            double md = 0.0;
+            for (int i = 0; i < frames; ++i) md = std::max (md, (double) std::fabs (o.r[(size_t) i] - ref.r[(size_t) i]));
+            std::printf ("    %s: cut swap during a burst max |diff| %.3g\n", names[mode], md);
+            CHECK (md == 0.0, "a graph swap with the same follower-target edge keeps the envelope");
+        }
+    }
+    // Validation of the new fields.
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        const GraphSpec g = followerTargetGraph (1, 1);
+        GraphSpec bad = g; bad.tracks[2].follow[0].param = mmdsp::kParams;
+        CHECK (ctl.setGraph (bad) == "bad follower", "parameter index out of range refused");
+        bad = g; bad.tracks[2].follow[0].pos = mmdsp::kMaxInserts;
+        CHECK (ctl.setGraph (bad) == "bad follower", "chain position out of range refused");
+        bad = g; bad.tracks[2].follow[0].nmin = 0.0f;
+        CHECK (ctl.setGraph (bad) == "follower value out of range", "log range from 0 refused");
+        bad = g; bad.tracks[2].follow[0].nmax = 10.0f; bad.tracks[2].follow[0].nmin = 10.0f;
+        CHECK (ctl.setGraph (bad) == "follower value out of range", "empty range refused");
+        const GraphSpec m = followerTargetGraph (3, 0);
+        bad = m; bad.masterFollow[0].prop = 1;
+        CHECK (ctl.setGraph (bad) == "bad follower", "master pan follower refused (the master has no pan)");
+        bad = m; bad.masterFollow[0].from = 3;
+        CHECK (ctl.setGraph (bad) == "bad follower", "master follower from a missing track refused");
+    }
+}
+
 // Offline render of `g` with an optional automation snapshot; interleaved L R floats with the pre-roll dropped.
 static std::vector<float> offlineKeyed (const GraphSpec& g, int frames, const AutomationSpec* s = nullptr)
 {
@@ -3393,6 +3486,7 @@ int main (int argc, char** argv)
     testGraphChainsNull();
     testSidechainKey();
     testFollower();
+    testFollowerTargets();
     testSidechainKeyAutomatedAndStem();
     testConvReverbNull();
     testConvUserIrNull();

@@ -61,7 +61,13 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 33
+export const PROTOCOL_VERSION = 34
+/**
+ * Version34 adds follower targets on built-in inserts (`prop` 2 dry/wet, 3 parameter with `pos` / `param` / `min` / `max` /
+ * `log`) and the graph's `masterFollow` list (master volume / master inserts). Field-level: only a graph that uses either
+ * needs 34; plain volume / pan followers still need 33.
+ */
+export const FOLLOWER_TARGETS_PROTOCOL = 34
 /**
  * Version33 adds the optional `follow` list on a graph track (audio followers: the engine follows an earlier track's
  * post-fader level and moves this track's volume / pan, audioGraph.ts GraphFollow). Field-level: only a graph with a
@@ -503,6 +509,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && usesFollowerTargets(type, msg)) return FOLLOWER_TARGETS_PROTOCOL // field-level
   if (msg && usesFollow(type, msg)) return FOLLOWER_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['kind'] === DE_ESSER_KIND)) return DE_ESSER_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['key'] !== undefined)) return STRIP_KEY_PROTOCOL // field-level
@@ -545,6 +552,13 @@ function anyInsert(type: string, msg: Record<string, unknown>, test: (x: Record<
 function usesFollow(type: string, msg: Record<string, unknown>): boolean {
   if (type !== 'setGraph' || !isPlain(msg['graph']) || !Array.isArray(msg['graph']['tracks'])) return false
   return msg['graph']['tracks'].some((t) => isPlain(t) && Array.isArray(t['follow']) && t['follow'].length > 0)
+}
+/** A `setGraph` with a `masterFollow` list or a track follower on a built-in insert (prop 2 / 3). */
+function usesFollowerTargets(type: string, msg: Record<string, unknown>): boolean {
+  if (type !== 'setGraph' || !isPlain(msg['graph'])) return false
+  const g = msg['graph']
+  if (Array.isArray(g['masterFollow']) && g['masterFollow'].length > 0) return true
+  return Array.isArray(g['tracks']) && g['tracks'].some((t) => isPlain(t) && Array.isArray(t['follow']) && t['follow'].some((f) => isPlain(f) && typeof f['prop'] === 'number' && f['prop'] >= 2))
 }
 /** 3589c: a `setInsert`, or a `setGraph` chain, with an insert kind or parameter count a protocol 22 service refuses. */
 function usesBuiltinFxV2(type: string, msg: Record<string, unknown>): boolean {

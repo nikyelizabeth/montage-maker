@@ -100,8 +100,17 @@ export interface GraphTrack {
  * moves this track's volume (`prop` 0) or pan (1). attack / release in seconds 0..30; out = the level in dBFS mapped -60..0 ->
  * 0..1 (bipolar: -1..1); value = clamp(lo, hi, centre + sum depth * response(out)) in the parameter's normalised 0..1 range
  * (volume -60..24 dB, pan -1..1); centre = its automation lane, else 0 dB / the track pan. curve 0 linear, 1 exp, 2 log.
+ * Protocol 34: `prop` 2 = the built-in insert dry/wet (0..1) at chain position `pos`, 3 = that insert's parameter `param`
+ * normalised over min..max in its own unit (`log`: log(v / min) / log(max / min), min > 0); centre = its lane, else the
+ * insert's current value; the engine applies it on the chain's 64-sample parameter grid. A graph's `masterFollow` takes
+ * the same entries for the master (volume 0, master insert 2 / 3; any track may be the source).
  */
-export interface GraphFollow { from: number; prop: 0 | 1; attack: number; release: number; bipolar: boolean; depth: number; curve: 0 | 1 | 2; lo: number; hi: number }
+export interface GraphFollow {
+  from: number; prop: 0 | 1 | 2 | 3; attack: number; release: number; bipolar: boolean; depth: number; curve: 0 | 1 | 2; lo: number; hi: number
+  pos?: number; param?: number; min?: number; max?: number; log?: boolean
+}
+/** Magnitude bound of a built-in parameter value (native kInsertParamBound). */
+export const FOLLOW_PARAM_BOUND = 1e6
 /** Follow entries per track / per graph (native kMaxFollowPerTrack / kMaxFollowTotal). */
 export const MAX_FOLLOW_PER_TRACK = 8
 export const MAX_FOLLOW_TOTAL = 64
@@ -125,7 +134,7 @@ export const MAX_GRAPH_TEMPO_SEGS = 4096
 export const TEMPO_SYNC_PARAM: Readonly<Record<number, number>> = { 7: 4, 12: 5, 13: 5 }
 /** True when a chain position follows the tempo map (a synced delay / chorus / flanger, bypassed or not). */
 export const insertUsesTempo = (x: GraphInsert): boolean => TEMPO_SYNC_PARAM[x.kind] !== undefined && x.params[TEMPO_SYNC_PARAM[x.kind]] === 1
-export interface GraphDescription { master?: number; panLaw?: number; clicks?: GraphClick[]; clickGain?: number; tracks: GraphTrack[]; masterInserts?: GraphInsert[]; tempo?: GraphTempoSeg[] }
+export interface GraphDescription { master?: number; panLaw?: number; clicks?: GraphClick[]; clickGain?: number; tracks: GraphTrack[]; masterInserts?: GraphInsert[]; tempo?: GraphTempoSeg[]; masterFollow?: GraphFollow[] }
 
 export type Checked<T> = { ok: true; value: T } | { ok: false; error: string }
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
@@ -243,17 +252,30 @@ function validateClip(c: unknown): string | null {
   return null
 }
 
-/** Follow entries of the track at graph index `index` (sources must be earlier). Mutates `count`. Error or null. */
-function validateFollow(f: unknown, index: number, count: { n: number }): string | null {
+/**
+ * Follow entries of the track at graph index `index` (sources must be earlier), or of the master (`index` null: any track of
+ * `trackCount`, no pan). Mutates `count`. Error or null.
+ */
+function validateFollow(f: unknown, index: number | null, count: { n: number }, trackCount = MAX_TRACKS): string | null {
   if (!Array.isArray(f) || f.length > MAX_FOLLOW_PER_TRACK) return 'bad or too many followers'
   count.n += f.length
   if (count.n > MAX_FOLLOW_TOTAL) return 'too many followers'
   for (const x of f as unknown[]) {
-    if (!isPlain(x) || !onlyKeys(x, ['from', 'prop', 'attack', 'release', 'bipolar', 'depth', 'curve', 'lo', 'hi'])) return 'bad follower'
-    if (!isInt(x['from'], 0, MAX_TRACKS) || (x['from'] as number) >= index) return 'routing cycle or tracks not in mix order'
-    if (!isInt(x['prop'], 0, 1) || !isInt(x['curve'], 0, 2) || typeof x['bipolar'] !== 'boolean') return 'bad follower'
+    if (!isPlain(x) || !onlyKeys(x, ['from', 'prop', 'attack', 'release', 'bipolar', 'depth', 'curve', 'lo', 'hi', 'pos', 'param', 'min', 'max', 'log'])) return 'bad follower'
+    if (index === null ? !isInt(x['from'], 0, trackCount - 1) : !isInt(x['from'], 0, MAX_TRACKS) || (x['from'] as number) >= index) return index === null ? 'bad follower' : 'routing cycle or tracks not in mix order'
+    if (!isInt(x['prop'], 0, 3) || (index === null && x['prop'] === 1) || !isInt(x['curve'], 0, 2) || typeof x['bipolar'] !== 'boolean') return 'bad follower'
     if (!inRange(x['attack'], 0, 30) || !inRange(x['release'], 0, 30) || !inRange(x['depth'], -1, 1)) return 'follower value out of range'
     if (!inRange(x['lo'], 0, 1) || !inRange(x['hi'], 0, 1) || (x['lo'] as number) > (x['hi'] as number)) return 'follower value out of range'
+    const ins = (x['prop'] as number) >= 2
+    const par = x['prop'] === 3
+    if ((x['pos'] !== undefined) !== ins || [x['param'], x['min'], x['max'], x['log']].some((v) => (v !== undefined) !== par)) return 'bad follower'
+    if (ins && !isInt(x['pos'], 0, MAX_GRAPH_INSERTS - 1)) return 'bad follower'
+    if (par) {
+      if (!isInt(x['param'], 0, MAX_GRAPH_INSERT_PARAMS - 1) || typeof x['log'] !== 'boolean') return 'bad follower'
+      const lo = x['min']
+      const hi = x['max']
+      if (!inRange(lo, -FOLLOW_PARAM_BOUND, FOLLOW_PARAM_BOUND) || !inRange(hi, -FOLLOW_PARAM_BOUND, FOLLOW_PARAM_BOUND) || (lo as number) >= (hi as number) || (x['log'] === true && !((lo as number) > 0))) return 'follower value out of range'
+    }
   }
   return null
 }
@@ -298,7 +320,7 @@ function validateTrack(t: unknown, seen: Set<string>, total: { n: number }, heav
 
 /** Validates a graph description (untrusted input). Returns it unchanged on success. */
 export function validateGraphDescription(v: unknown): Checked<GraphDescription> {
-  if (!isPlain(v) || !onlyKeys(v, ['master', 'panLaw', 'tracks', 'clicks', 'clickGain', 'masterInserts', 'tempo'])) return bad('bad graph')
+  if (!isPlain(v) || !onlyKeys(v, ['master', 'panLaw', 'tracks', 'clicks', 'clickGain', 'masterInserts', 'tempo', 'masterFollow'])) return bad('bad graph')
   if (v['tempo'] !== undefined) {
     const te = validateTempo(v['tempo'])
     if (te) return bad(te)
@@ -323,6 +345,10 @@ export function validateGraphDescription(v: unknown): Checked<GraphDescription> 
   for (const t of tracks) {
     const te = validateTrack(t, seen, total, heavy, follow)
     if (te) return bad(te)
+  }
+  if (v['masterFollow'] !== undefined) {
+    const fe = validateFollow(v['masterFollow'], null, follow, tracks.length)
+    if (fe) return bad(fe)
   }
   if (heavy.n > MAX_HEAVY_INSERTS) return bad(`more than ${MAX_HEAVY_INSERTS} delay or reverb inserts`)
   return { ok: true, value: v as unknown as GraphDescription }
@@ -366,6 +392,8 @@ export interface MusicTrackInput {
 /** What the music section of a project provides (DAW-B5 maps its model to this). Sample positions are at `sampleRate`. */
 export interface MusicSectionInput {
   sampleRate: number; masterGain?: number; panLawDb?: number; clicks?: GraphClick[]; clickGain?: number; tracks: MusicTrackInput[]; masterInserts?: GraphInsert[]
+  /** Protocol 34 followers on the master; written only when non-empty. */
+  masterFollow?: GraphFollow[]
   /** The project tempo map in timeline samples (music/graphTempo.ts). Written only when a chain has a synced insert, so every
    *  other graph stays byte-equal and keeps working with a protocol 23 service. */
   tempo?: GraphTempoSeg[]
@@ -374,7 +402,12 @@ export interface MusicSectionInput {
 const copyChain = (c: readonly GraphInsert[]): GraphInsert[] => c.map((x) => ({ kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params.slice(), ...(x.ir ? { ir: { ...x.ir } } : {}), ...(x.key !== undefined ? { key: x.key } : {}) }))
 
 const r6 = (n: number): number => Math.round(n * 1e6) / 1e6
-const copyFollow = (f: GraphFollow): GraphFollow => ({ from: f.from, prop: f.prop, attack: r6(f.attack), release: r6(f.release), bipolar: f.bipolar, depth: r6(f.depth), curve: f.curve, lo: r6(f.lo), hi: r6(f.hi) })
+// Insert-target fields only when present (protocol 33 entries stay byte-equal); min / max keep their full precision.
+const followTail = (f: GraphFollow): Partial<GraphFollow> => ({
+  ...(f.pos !== undefined ? { pos: f.pos } : {}),
+  ...(f.param !== undefined ? { param: f.param, min: f.min, max: f.max, log: f.log } : {})
+})
+const copyFollow = (f: GraphFollow): GraphFollow => ({ from: f.from, prop: f.prop, attack: r6(f.attack), release: r6(f.release), bipolar: f.bipolar, depth: r6(f.depth), curve: f.curve, lo: r6(f.lo), hi: r6(f.hi), ...followTail(f) })
 
 /**
  * Pure function: the same section always yields the same description (and the same JSON text, see `serializeGraph`).
@@ -425,7 +458,8 @@ export function buildGraphDescription(section: MusicSectionInput): Checked<Graph
   const masterChain = section.masterInserts && section.masterInserts.length > 0 ? { masterInserts: copyChain(section.masterInserts) } : {}
   const synced = [section.masterInserts ?? [], ...tracks.map((t) => t.inserts ?? [])].some((c) => c.some(insertUsesTempo))
   const tempo = synced && section.tempo && section.tempo.length > 0 ? { tempo: section.tempo.map((s): GraphTempoSeg => [s[0], s[1]]) } : {}
-  return validateGraphDescription({ master: r6(section.masterGain ?? 1), ...law, ...click, ...masterChain, ...tempo, tracks })
+  const mf = section.masterFollow && section.masterFollow.length > 0 ? { masterFollow: section.masterFollow.map(copyFollow) } : {}
+  return validateGraphDescription({ master: r6(section.masterGain ?? 1), ...law, ...click, ...masterChain, ...tempo, ...mf, tracks })
 }
 
 /** One chain position to send with `setInsert` (`track` = graph track id or "@master"; `insert` null = empty position). */
@@ -474,8 +508,9 @@ export function serializeGraph(g: GraphDescription): string {
     ...(t.folderGain !== undefined ? { folderGain: t.folderGain } : {}),
     ...(t.sends !== undefined ? { sends: t.sends.map((x) => ({ to: x.to, level: x.level, post: x.post })) } : {}),
     ...(t.inserts !== undefined && t.inserts.length > 0 ? { inserts: t.inserts.map(ins) } : {}),
-    ...(t.follow !== undefined && t.follow.length > 0 ? { follow: t.follow.map((f) => ({ from: f.from, prop: f.prop, attack: f.attack, release: f.release, bipolar: f.bipolar, depth: f.depth, curve: f.curve, lo: f.lo, hi: f.hi })) } : {})
+    ...(t.follow !== undefined && t.follow.length > 0 ? { follow: t.follow.map(fol) } : {})
   })
+  const fol = (f: GraphFollow): Record<string, unknown> => ({ from: f.from, prop: f.prop, attack: f.attack, release: f.release, bipolar: f.bipolar, depth: f.depth, curve: f.curve, lo: f.lo, hi: f.hi, ...followTail(f) })
   const ins = (x: GraphInsert): Record<string, unknown> => ({
     kind: x.kind, bypass: x.bypass, mix: x.mix, params: x.params,
     ...(x.ir ? { ir: { clip: x.ir.clip, ...(x.ir.clip2 !== undefined ? { clip2: x.ir.clip2 } : {}), channels: x.ir.channels } } : {}),
@@ -486,6 +521,7 @@ export function serializeGraph(g: GraphDescription): string {
     ...(g.clicks !== undefined && g.clicks.length > 0 ? { clicks: g.clicks, ...(g.clickGain !== undefined ? { clickGain: g.clickGain } : {}) } : {}),
     ...(g.masterInserts !== undefined && g.masterInserts.length > 0 ? { masterInserts: g.masterInserts.map(ins) } : {}),
     ...(g.tempo !== undefined && g.tempo.length > 0 ? { tempo: g.tempo } : {}),
+    ...(g.masterFollow !== undefined && g.masterFollow.length > 0 ? { masterFollow: g.masterFollow.map(fol) } : {}),
     tracks: g.tracks.map(track)
   })
 }
