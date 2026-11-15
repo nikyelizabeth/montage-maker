@@ -874,6 +874,17 @@ void installCrashHandling() {
   SetUnhandledExceptionFilter(crashFilter);
 }
 
+// Defence in depth for crashes that reach WER despite the filter (e.g. a fault inside the filter itself): ask WER to
+// leave the key slab out of any dump it writes. Resolved dynamically so the exe does not need wer.lib; failure is
+// harmless because crashFilter already prevents WER from running in the normal case.
+void excludeFromWerDumps(void* p, size_t n) {
+  typedef HRESULT(WINAPI * Fn)(PVOID, DWORD);
+  HMODULE m = LoadLibraryW(L"wer.dll");
+  if (!m) return;
+  Fn f = reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(m, "WerRegisterExcludedMemory")));
+  if (f) f(p, static_cast<DWORD>(n));
+}
+
 typedef LONG(NTAPI* NtQueryInformationProcessFn)(HANDLE, ULONG, PVOID, ULONG, PULONG);
 
 bool debuggerAttached() {
@@ -999,6 +1010,7 @@ int wmain(int argc, wchar_t** argv) {
   gSlab = static_cast<uint8_t*>(VirtualAlloc(nullptr, kMaxKeys * kKeyBytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
   if (!gSlab) return 4;
   gLocked = VirtualLock(gSlab, kMaxKeys * kKeyBytes) != FALSE;
+  excludeFromWerDumps(gSlab, kMaxKeys * kKeyBytes);
   for (size_t i = kMaxKeys; i-- > 0;) gFree.push_back(i);
 
   // The per-launch secret arrives on stdin (not argv: argv is readable by other same-user processes).
