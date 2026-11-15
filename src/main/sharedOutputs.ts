@@ -19,6 +19,8 @@ export interface SharedOutputOptions {
   duration: string
   /** Input index of the mixed sound (copied into every file), or null for none. */
   audioInput: number | null
+  /** Audio codec options for the mixed sound; default `-c:a copy` (an encoded mix). A sealed lossy mix is encoded here. */
+  audioCodec?: string[]
   /** Container options before each output file (`containerArgs`). */
   container: string[]
 }
@@ -37,7 +39,7 @@ export function sharedOutputArgs(graph: string, outs: readonly SharedOutput[], o
   if (outs.some((x) => x.enc.pre.join('\u0000') !== pre.join('\u0000'))) throw new Error('These versions need different encoder set-ups and are made one after another.')
   const tail = (x: SharedOutput, label: string): string[] => [
     '-map', label,
-    ...(o.audioInput !== null ? ['-map', `${o.audioInput}:a`, '-c:a', 'copy'] : ['-an']),
+    ...(o.audioInput !== null ? ['-map', `${o.audioInput}:a`, ...(o.audioCodec ?? ['-c:a', 'copy'])] : ['-an']),
     '-r', String(o.fps), ...x.enc.codec,
     '-t', o.duration,
     ...o.container,

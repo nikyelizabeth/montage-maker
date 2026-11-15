@@ -4,7 +4,7 @@ import { audioOut } from './encoderArgs'
 import { FFMPEG, runFfmpeg } from './ffmpeg'
 import { mapLimit } from './limits'
 import { scheduler } from './scheduler'
-import { sealedAudioArgs, sealedAudioExt, scratchFfmpegRead, scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove } from './scratch'
+import { sealedAudioArgs, sealedAudioExt, sealedLossyPcmArgs, scratchFfmpegRead, scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove } from './scratch'
 import { defaultAudio, type AudioQuality } from '../shared/audioQuality'
 import type { AudioTrack, RenderSettings } from '../shared/types'
 
@@ -27,7 +27,9 @@ export async function renderAudio(
   signal: AbortSignal,
   quality: AudioQuality = defaultAudio('mp4'),
   range?: { start: number; end: number },
-  sealed = false
+  sealed = false,
+  /** With `sealed`: the final mix is sealed too (default). False keeps an encoded plain `audio.*` (`sealedLossyOk` false). */
+  sealedMix = sealed
 ): Promise<string | null> {
   const audioLen = audio.reduce((sum, t) => sum + t.duration, 0)
   if (!audio.length || audioLen <= 0) return null
@@ -72,9 +74,8 @@ export async function renderAudio(
         signal
       })
     }
-    const ext = sealedAudioExt(quality.codec)
-    if (!ext) {
-      // Lossy codec: plain `audio.*` stays (documented exception); the tracks themselves were read sealed.
+    // Lossy codec: a sealed float-PCM mix that the compose run encodes (see `sealedLossyPcmArgs`); lossless: the final file itself.
+    if (!sealedMix && !sealedAudioExt(quality.codec)) {
       await scratchFfmpegRead({
         files: [joined],
         bin: FFMPEG,
@@ -83,12 +84,14 @@ export async function renderAudio(
       })
       return out
     }
+    const ext = sealedAudioExt(quality.codec) ?? '.nut'
+    const outArgs = sealedAudioExt(quality.codec) ? sealedAudioArgs(enc.args) : sealedLossyPcmArgs(enc.args)
     const sealedOut = await scratchPath(ext)
     await scratchFfmpegTransform({
       files: [joined],
       dst: sealedOut,
       signal,
-      args: ([input]) => [...(repeats > 1 ? ['-stream_loop', String(repeats - 1)] : []), ...input, '-af', af, ...sealedAudioArgs(enc.args)]
+      args: ([input]) => [...(repeats > 1 ? ['-stream_loop', String(repeats - 1)] : []), ...input, '-af', af, ...outArgs]
     })
     return sealedOut
   } finally {

@@ -37,7 +37,7 @@ import { renderCacheDir } from './storage'
 import { readsProtectedContent, renderDirs } from './privateRender'
 import { mmencWriteUsable } from './mmencOutput'
 import { listLine, renderAudio, sec } from './renderAudio'
-import { scratchPath, scratchRemove, scratchRouting } from './scratch'
+import { scratchPath, scratchRemove, scratchRouting, sealedAudioExt, sealedLossyOk } from './scratch'
 import {
   batchFinalMode,
   batchOutFrames,
@@ -530,6 +530,8 @@ function audioWork(s: RenderSettings): { audioCodec: AudioQuality['codec']; audi
   return { audioCodec: q.codec, audioBps: bps, audioSpread: spread }
 }
 
+const COPY_AUDIO = ['-c:a', 'copy']
+
 function composeArgs(
   sc: ScenePlan,
   laneFiles: Map<number, string>,
@@ -548,7 +550,9 @@ function composeArgs(
   /** Only these frames go into the file (finished files only). */
   cut?: Cut,
   /** Output options and file replacing the finished file's (equal parts: the segment muxer). */
-  sink?: string[]
+  sink?: string[],
+  /** The mix is already encoded (copied), or a sealed float-PCM mix that is encoded here. */
+  audioCodec: string[] = COPY_AUDIO
 ): string[] {
   const fmt = formatOf(s)
   const duration = (cut ? cut.f1 - cut.f0 : sc.frames) / s.fps
@@ -587,7 +591,7 @@ function composeArgs(
     ...(audioFile ? ['-i', audioFile] : []),
     '-filter_complex', withSuffix(withCut(graph, cut), e.filterSuffix),
     '-map', '[v]',
-    ...(audioFile ? ['-map', `${lanes + (withOverlays ? overlays.count : 0)}:a`, '-c:a', 'copy'] : ['-an']),
+    ...(audioFile ? ['-map', `${lanes + (withOverlays ? overlays.count : 0)}:a`, ...audioCodec] : ['-an']),
     '-r', String(s.fps), ...e.codec,
     '-t', sec(duration),
     ...(sink ?? [...containerArgs(fmt), out])
@@ -608,7 +612,8 @@ function sharedComposeArgs(
   enc: EncoderRef,
   threads: number,
   overlays: OverlayPlan | null,
-  cut: Cut | undefined
+  cut: Cut | undefined,
+  audioCodec: string[] = COPY_AUDIO
 ): string[] {
   const fmt = formatOf(s)
   const duration = (cut ? cut.f1 - cut.f0 : sc.frames) / s.fps
@@ -621,6 +626,7 @@ function sharedComposeArgs(
     fps: s.fps,
     duration: sec(duration),
     audioInput: audioFile ? lanes + (overlays ? overlays.count : 0) : null,
+    audioCodec,
     container: containerArgs(fmt)
   })
   return [...r.pre, ...inputs, ...(audioFile ? ['-i', audioFile] : []), '-filter_complex', r.graph, ...r.outputs]
@@ -2138,10 +2144,14 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     // Equal parts: the sound is mixed once in 32-bit float and each part's samples are encoded on their own.
     const mixQ: AudioQuality = split ? { codec: 'pcm', depth: 32 } : audioQ
     const sealAudio = (!!hooks.privateDir || readsProtectedContent(project0)) && (await mmencWriteUsable(FFMPEG))
+    // Lossy mix (AAC/Opus): sealed as float PCM when the result is proven equal for this container (`sealedLossyOk`), else a plain encoded audio.*.
+    const sealMix = sealAudio && (!!sealedAudioExt(mixQ.codec) || sealedLossyOk(mixQ.codec, formatOf(s).container))
     const audioFile = isLegacyMix(project, arrangement)
-      ? await renderAudio(project.audio, s, total, work, signal, mixQ, audioRange, sealAudio)
-      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, mixQ, audioRange, sealAudio)
+      ? await renderAudio(project.audio, s, total, work, signal, mixQ, audioRange, sealAudio, sealMix)
+      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, mixQ, audioRange, sealAudio, sealMix)
     if (audioFile && sealAudio) sealedAudioFiles.push(audioFile)
+    // A sealed lossy mix is float PCM (never an encoded plain file): every compose that muxes it encodes it with the export's audio settings.
+    const audioCodec = audioFile && sealMix && !sealedAudioExt(mixQ.codec) ? audioEncodeArgs(mixQ, MIX_SOURCE) : COPY_AUDIO
     if (stats) stats.ms.audio = Date.now() - a0
     a0 = Date.now()
     setPhase('overlays', 0)
@@ -2254,7 +2264,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         setPhase('finalize', 0)
         try {
           await ff(
-            ['-i', file, ...(audioFile ? ['-i', audioFile] : []), '-map', '0:v', ...(audioFile ? ['-map', '1:a'] : []), '-c', 'copy', '-t', sec(outLen), ...containerArgs(fmt), part],
+            ['-i', file, ...(audioFile ? ['-i', audioFile] : []), '-map', '0:v', ...(audioFile ? ['-map', '1:a'] : []), '-c:v', 'copy', ...(audioFile ? audioCodec : []), '-t', sec(outLen), ...containerArgs(fmt), part],
             { signal }
           )
           await validate()
@@ -2337,7 +2347,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         )
       }
       versionPass = (enc, v, tmp) =>
-        encode(enc, (threads, lanes) => sharedComposeArgs(sc, lanes, audioFile, s, [{ out: tmp, filter: variantFilter(v.variant, W, H) }], enc, threads, overlays, cut))
+        encode(enc, (threads, lanes) => sharedComposeArgs(sc, lanes, audioFile, s, [{ out: tmp, filter: variantFilter(v.variant, W, H) }], enc, threads, overlays, cut, audioCodec))
       /** The main file and every version from one compose; false (nothing left behind) when it can't or fails. */
       const shared = async (enc: EncoderRef): Promise<boolean> => {
         const n = versions.length + (skipMain ? 0 : 1)
@@ -2359,7 +2369,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         const outs = skipMain ? vOuts : [{ out: part, filter: '' }, ...vOuts]
         try {
           for (const o of outs) await rm(o.out, { force: true })
-          await encode(enc, (threads, lanes) => sharedComposeArgs(sc, lanes, audioFile, s, outs, enc, threads, overlays, cut), Math.max(encodeWant(enc).memMB ?? 0, sharedMemMB(n, W * H)))
+          await encode(enc, (threads, lanes) => sharedComposeArgs(sc, lanes, audioFile, s, outs, enc, threads, overlays, cut, audioCodec), Math.max(encodeWant(enc).memMB ?? 0, sharedMemMB(n, W * H)))
           if (!skipMain) await validate()
           for (const o of vOuts) await validate(o.out, outLen, outFrames)
           hooks.onShared?.('shared')
@@ -2405,7 +2415,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
                   withSuffix('[0:v]format=yuv420p,setsar=1[v]', e.filterSuffix),
                   '-map',
                   '[v]',
-                  ...(audioFile ? ['-map', '1:a', '-c:a', 'copy'] : ['-an']),
+                  ...(audioFile ? ['-map', '1:a', ...audioCodec] : ['-an']),
                   '-r',
                   String(s.fps),
                   ...e.codec,
@@ -2442,7 +2452,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         const single = how === 'off' || how === 'fallback'
         if (single) {
           await encode(enc, (threads, lanes) =>
-            composeArgs(sc, lanes, split ? null : audioFile, s, part, enc, threads, false, undefined, overlays, cut, split ? splitSink(enc) : undefined)
+            composeArgs(sc, lanes, split ? null : audioFile, s, part, enc, threads, false, undefined, overlays, cut, split ? splitSink(enc) : undefined, audioCodec)
           )
         }
         composeMs += Date.now() - c0 - (muxMs - mux0)
@@ -2556,7 +2566,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
                   ...(withAudio ? ['-i', audioFile] : []),
                   '-filter_complex', graph,
                   '-map', '[v]',
-                  ...(withAudio ? ['-map', `${1 + (overlays?.count ?? 0)}:a`, '-c:a', 'copy'] : ['-an']),
+                  ...(withAudio ? ['-map', `${1 + (overlays?.count ?? 0)}:a`, ...audioCodec] : ['-an']),
                   '-r', String(s.fps), ...e.codec,
                   '-t', sec(outLen),
                   ...(split ? splitSink(enc) : [...containerArgs(fmt), target ?? part])
@@ -2578,7 +2588,8 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
               ...(audioFile ? ['-i', audioFile] : []),
               '-map', '0:v',
               ...(audioFile ? ['-map', '1:a'] : []),
-              '-c', 'copy',
+              '-c:v', 'copy',
+              ...(audioFile ? audioCodec : []),
               '-t', sec(total),
               ...containerArgs(fmt),
               part

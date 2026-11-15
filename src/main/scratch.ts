@@ -188,6 +188,26 @@ export function sealedAudioExt(codec: 'aac' | 'opus' | 'mp3' | 'pcm' | 'flac'): 
   return codec === 'pcm' || codec === 'flac' ? '.nut' : null
 }
 
+/**
+ * Lossy codecs (AAC/MP3/Opus): the sealed mix is float PCM (NUT) holding the exact samples the encoder would have received,
+ * with only the export's rate/channel choice applied; the compose run does the encoding (`audioEncodeArgs`), so no encoded
+ * `audio.*` ever exists as a plain file and the encoder's delay/edit list is written by the final muxer itself.
+ */
+export function sealedLossyPcmArgs(args: string[]): string[] {
+  const out = ['-c:a', 'pcm_f32le']
+  for (let i = 0; i < args.length; i++) if (args[i] === '-ar' || args[i] === '-ac') out.push(args[i], args[++i])
+  return out
+}
+
+/**
+ * Whether a lossy mix may be sealed (encoded in the compose) with decoded samples equal to the plain path. Measured
+ * (test/renderAudioSealedLossy.test.ts): AAC in mp4/mov and Opus in mkv/webm are equal; AAC copied into Matroska keeps
+ * encoder priming (+640 samples), so the sealed result is exact but not equal: that one stays a documented exception.
+ */
+export function sealedLossyOk(codec: 'aac' | 'opus' | 'mp3' | 'pcm' | 'flac', container: string): boolean {
+  return codec === 'opus' || (codec === 'aac' && container !== 'mkv')
+}
+
 /** A read lease (key by inherited pipe) for one sealed scratch file. */
 async function scratchLease(file: string): Promise<MmencLease> {
   const { domain } = ensureKey()

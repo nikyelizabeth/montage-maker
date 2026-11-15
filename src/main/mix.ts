@@ -2,7 +2,7 @@ import { mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { audioOut } from './encoders'
 import { FFMPEG, probeMedia, runFfmpeg } from './ffmpeg'
-import { sealedAudioArgs, sealedAudioExt, scratchFfmpegRead, scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove } from './scratch'
+import { sealedAudioArgs, sealedAudioExt, sealedLossyPcmArgs, scratchFfmpegRead, scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove } from './scratch'
 import { mapLimit } from './limits'
 import { defaultAudio, type AudioQuality } from '../shared/audioQuality'
 import { getMeta } from './metaCache'
@@ -146,7 +146,9 @@ export async function mixAudio(
   /** Only this part (seconds of the montage) is kept. */
   range?: { start: number; end: number },
   /** Protected content: the partials and the sum are sealed scratch (NUT, session key), never plain WAV in `work`. */
-  sealed = false
+  sealed = false,
+  /** With `sealed`: the final mix is sealed too (default). False keeps an encoded plain `audio.*` (`sealedLossyOk` false). */
+  sealedMix = sealed
 ): Promise<string | null> {
   const mix = audioMix(project.render)
   const events = await heardEvents(audioEvents(project, a), signal)
@@ -154,7 +156,7 @@ export async function mixAudio(
   const scratch: string[] = []
   try {
     const sum = await sumEvents(events, Math.round(duration * RATE), work, signal, sealed ? scratch : undefined)
-    return await encodeMix(sum, mix, range, quality, work, signal, onWarning, sealed)
+    return await encodeMix(sum, mix, range, quality, work, signal, onWarning, sealed, sealedMix)
   } finally {
     for (const f of scratch) await scratchRemove(f).catch(() => {})
   }
@@ -168,7 +170,8 @@ async function encodeMix(
   work: string,
   signal: AbortSignal,
   onWarning: ((text: string) => void) | undefined,
-  sealed: boolean
+  sealed: boolean,
+  sealedMix: boolean
 ): Promise<string> {
   let normalizeDb = 0
   if (mix.normalize) {
@@ -181,14 +184,16 @@ async function encodeMix(
   master.push('afade=t=in:d=0.02')
   const enc = audioOut(quality)
   // Sealed lossless mix (PCM/FLAC): a sealed NUT the compose run reads through `mmenc:`, never `audio.*` in `work`.
-  // Lossy codecs keep the plain `audio.*` (documented exception, see `sealedAudioExt`); their input is still sealed.
-  const ext = sealed ? sealedAudioExt(quality.codec) : null
+  // Lossy codecs (AAC/MP3/Opus): a sealed float-PCM mix the compose run encodes (see `sealedLossyPcmArgs`), never `audio.*` in `work`.
+  const lossless = sealedAudioExt(quality.codec)
+  // `sealedMix` false with `sealed` true (AAC in Matroska, not provably equal): the encoded plain `audio.*` stays, its input is sealed.
+  const ext = sealed && sealedMix ? lossless ?? '.nut' : null
   const out = ext ? await scratchPath(ext) : path.join(work, enc.file)
   await scheduler.run(
     WANT,
     () =>
       ext
-        ? scratchFfmpegTransform({ files: [sum], dst: out, signal, args: ([input]) => [...input, '-af', master.join(','), ...sealedAudioArgs(enc.args)] })
+        ? scratchFfmpegTransform({ files: [sum], dst: out, signal, args: ([input]) => [...input, '-af', master.join(','), ...(lossless ? sealedAudioArgs(enc.args) : sealedLossyPcmArgs(enc.args))] })
         : sealed
         ? scratchFfmpegRead({ files: [sum], bin: FFMPEG, signal, args: ([input]) => ['-y', ...input, '-af', master.join(','), ...enc.args, out] }).then(() => undefined)
         : runFfmpeg(['-i', sum, '-af', master.join(','), ...enc.args, out], { signal }),

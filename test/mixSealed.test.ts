@@ -110,6 +110,21 @@ test('sealed arrangement mix equals the plain mix, leaves no mix_*/sum_* plain f
         assert.deepEqual(leftIn(path.join(dir, 'scratch')), [], 'measuring leaves no scratch file')
       }
     }
+    // Lossy final mix (AAC): a sealed float-PCM file, no plain audio.m4a; with sealedMix false (AAC in Matroska) the encoded plain file stays.
+    const project = build(clip, false)
+    const a = effectiveArrangement(project)
+    const total = Math.round(a.duration * FPS) / FPS
+    const lossyWork = path.join(dir, 'lossy')
+    mkdirSync(lossyWork)
+    const aac = { codec: 'aac' as const, bitrate: 192 }
+    const lossy = await mixAudio(project, a, total, lossyWork, signal, undefined, aac, undefined, true, true)
+    assert.ok(lossy)
+    assert.notEqual(path.dirname(lossy!), lossyWork, 'the lossy mix is sealed scratch')
+    assert.deepEqual(readdirSync(lossyWork).filter((n) => /^audio\./.test(n)), [], 'no plain audio.m4a in work')
+    await scratchRemove(lossy!)
+    const kept = await mixAudio(project, a, total, lossyWork, signal, undefined, aac, undefined, true, false)
+    assert.equal(path.dirname(kept!), lossyWork, 'the documented exception keeps the plain audio.m4a')
+    assert.deepEqual(leftIn(path.join(dir, 'scratch')), [], 'nothing left in scratch')
   } finally {
     await destroyScratch()
     resetScratch()

@@ -7,7 +7,7 @@ import path from 'node:path'
 import { renderAudio } from '../src/main/renderAudio'
 import { FFMPEG, runFfmpeg } from '../src/main/ffmpeg'
 import { mmencWriteUsable } from '../src/main/mmencOutput'
-import { destroyScratch, resetScratch, scratchFfmpegRead, scratchRemove, setScratchRoot } from '../src/main/scratch'
+import { destroyScratch, resetScratch, scratchFfmpegRead, scratchRemove, sealedLossyOk, setScratchRoot } from '../src/main/scratch'
 import { DEFAULT_RENDER_SETTINGS, type AudioTrack } from '../src/shared/types'
 
 /**
@@ -78,8 +78,8 @@ test('sealed music mix equals the plain mix (loop), leaves no track_*.wav and no
       assert.deepEqual(readdirSync(sealedWork).filter((n) => /^audio\./.test(n)), [], `no plain audio.* in work (${name})`)
       await scratchRemove(sf!)
     }
-    // Documented exception (docs/SECURITY.md): AAC keeps its plain audio.m4a, since a sequential sealed container cannot carry the encoder-delay edit list (measured: 1920 extra samples).
-    const sa = await renderAudio(audio, s, 7, sealedWork, signal, { codec: 'aac' as const, bitrate: 192 }, undefined, true)
+    // Documented exception (docs/SECURITY.md): AAC copied into Matroska keeps its plain audio.m4a (sealedLossyOk false; sealed PCM would give other samples).
+    const sa = await renderAudio(audio, s, 7, sealedWork, signal, { codec: 'aac' as const, bitrate: 192 }, undefined, true, sealedLossyOk('aac', 'mkv'))
     assert.equal(path.dirname(sa!), sealedWork, 'a lossy mix is still written to the work folder')
     rmSync(sa!, { force: true })
     assert.deepEqual(existsSync(path.join(dir, 'scratch')) ? readdirSync(path.join(dir, 'scratch')) : [], [], 'nothing left in scratch')
