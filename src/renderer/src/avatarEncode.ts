@@ -29,6 +29,11 @@ export function encodeAvatar(src: CanvasImageSource, w: number, h: number, zoom 
   return { ok: true, base64: best }
 }
 
+/** Stores (base64) or clears (null) a profile picture through the protected profile storage API. */
+export function saveAvatar(id: string, b64: string | null): ReturnType<typeof window.api.profiles.setAvatar> {
+  return window.api.profiles.setAvatar(id, b64)
+}
+
 /** A solid colour picture, for the colour choice. */
 export function colourAvatar(colour: string): string {
   const c = document.createElement('canvas')

@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-15 by Claude)
-Last commit: see git log (cp3a commit: avatar picker slice)
+Last commit: see git log (autocheck fix: lint:boundaries green again, avatarEncode classified as model layer + saveAvatar wrapper; ratchet ok 404 hits). Autocheck failure from 15:14 is FIXED.
 Done: cp3a (Profile Manager "Picture…" mode: colour swatches + PC file, crop/downscale to 24KB/128 via src/shared/avatarFit.ts + src/renderer/src/avatarEncode.ts, preload profiles.setAvatar, test/avatarFit 3/3, typecheck clean); cp1 derive helper (src/shared/brandDerive.ts); cp2 code wiring (matchBrandToAccent pref, AppearanceSettings checkbox + "Brand colours" + fallback line, applyAppearance sets --brand-tint-a/b + data-brand=match, BrandMark stops use --brand-a/b, styles.css scoped rules with login/locked-browser reset). Checkpoints per planning/mockups/accent-branding/proposed-BUILD-accent-matched-branding-avatar.md (cp1-5) plus SIGNOFF build notes a-d.
 Next action: cp3b: make ProfileAvatar.tsx draw the stored avatar image (row.avatar / login tiles / account menu) with initials fallback; add library + project-frame sources, circle crop zoom/pan UI, new-profile "Add a profile picture" step (cp4), harness shots + qa:ui all themes (cp2 leftover), help page, full npm test before last commit.
 Failing: none
@@ -39,3 +39,8 @@ Reason: no lane B agent available until ?. Lane B may already have commits for t
 
 ## Manager 2026-11-15 14:38
 Stale STATE block (from an unrelated HW-SCARLETT session) removed; 1.6.9 is long released, so that Depends is gone. Start at checkpoint 1.
+
+
+## Runner automatic check FAILED (2026-11-15T15:14:45)
+After commit(s) 94446dd..9ccfed5: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261115-151439.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Dialog } from '../ui/Dialog'
-import { colourAvatar, encodeAvatar } from '../avatarEncode'
+import { colourAvatar, encodeAvatar, saveAvatar } from '../avatarEncode'
 import { ACCOUNT_SETTINGS_CHANGED, defaultAccountSettings, type AccountSettings } from '../../../shared/accounts'
 import { removalSummary, type ProfileRow } from '../../../shared/profileAdmin'
 import { PRIVACY_KEYS, PRIVACY_LABELS, shownOption, type PrivacyKey, type ProfilePrivacyInfo } from '../../../shared/privacy'
@@ -195,7 +195,7 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
     )
   } else if (mode.k === 'picture') {
     const row = mode.row
-    const save = (b64: string | null): Promise<void> => run(() => window.api.profiles.setAvatar(row.id, b64), b64 ? 'Picture saved.' : 'Picture removed. Initials are shown again.')
+    const save = (b64: string | null): Promise<void> => run(() => saveAvatar(row.id, b64), b64 ? 'Picture saved.' : 'Picture removed. Initials are shown again.')
     const SWATCHES = [210, 160, 30, 340, 270, 0].map((h) => `hsl(${h} 55% 42%)`) /* design-check-allow: avatar colour choices */
     body = (
       <>
