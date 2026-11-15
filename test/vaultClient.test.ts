@@ -136,6 +136,25 @@ foreach ($m in @(@('vmread',0x10),@('vmwrite',0x20),@('vmop',0x8),@('dup',0x40),
   }
 })
 
+test('vault crash handler: an access violation wipes and ends with exit 13 (no WER dialog/dump), and the app sees a dead vault', opts, async () => {
+  const prev = process.env.MM_VAULT_TEST_CRASH
+  // the vault reads the hook from its own environment at PING time, so it is set before launch
+  process.env.MM_VAULT_TEST_CRASH = '1'
+  const v2 = await VaultClient.launch(EXE)
+  const child2 = (v2 as unknown as { child: import('node:child_process').ChildProcess }).child
+  const exited2 = new Promise<number | null>((resolve) => child2.once('exit', (code) => resolve(code)))
+  try {
+    v2.importKey(randomBytes(32))
+    assert.throws(() => v2.ping())
+    const code = await Promise.race([exited2, new Promise<string>((r) => setTimeout(() => r('timeout'), 15000))])
+    assert.equal(code, 13)
+  } finally {
+    if (prev === undefined) delete process.env.MM_VAULT_TEST_CRASH
+    else process.env.MM_VAULT_TEST_CRASH = prev
+    try { v2.close() } catch { /* already dead */ }
+  }
+})
+
 test('vault pipelined openChunks round-trips correctly (correctness only, no timing)', opts, async () => {
   const v = await VaultClient.launch(EXE)
   try {

@@ -759,6 +759,8 @@ bool serve(HANDLE pipe) {
     std::vector<uint8_t> out;
     switch (op) {
       case OP_PING:
+        // Test hook (can only crash this process, never read anything): proves the crash handler wipes and exits.
+        if (GetEnvironmentVariableW(L"MM_VAULT_TEST_CRASH", nullptr, 0) > 0) *static_cast<volatile int*>(nullptr) = 1;
         out = {1 /*protocol*/, static_cast<uint8_t>(gLocked ? 1 : 0)};
         status = ST_OK;
         break;
@@ -855,6 +857,50 @@ bool serve(HANDLE pipe) {
   }
 }
 
+// Crash handling: any unhandled exception wipes the key slab FIRST and then ends the process with a fixed code,
+// without MiniDumpWriteDump and with the Windows error dialog / WER report suppressed, so no dump of this process
+// is produced at all (a dump would otherwise contain the key pages). A debugger-detected exit uses the same wipe.
+constexpr UINT kExitCrash = 13;
+constexpr UINT kExitDebugger = 12;
+
+LONG WINAPI crashFilter(EXCEPTION_POINTERS*) {
+  wipeAll();
+  TerminateProcess(GetCurrentProcess(), kExitCrash);  // not ExitProcess: no DLL detach / further user code
+  return EXCEPTION_EXECUTE_HANDLER;
+}
+
+void installCrashHandling() {
+  SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
+  SetUnhandledExceptionFilter(crashFilter);
+}
+
+typedef LONG(NTAPI* NtQueryInformationProcessFn)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+
+bool debuggerAttached() {
+  if (IsDebuggerPresent()) return true;
+  BOOL remote = FALSE;
+  if (CheckRemoteDebuggerPresent(GetCurrentProcess(), &remote) && remote) return true;
+  static NtQueryInformationProcessFn nq = reinterpret_cast<NtQueryInformationProcessFn>(
+      reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess")));
+  if (nq) {
+    ULONG_PTR port = 0;  // ProcessDebugPort = 7
+    if (nq(GetCurrentProcess(), 7, &port, sizeof(port), nullptr) >= 0 && port != 0) return true;
+  }
+  return false;
+}
+
+// Speed bump, not a guarantee (a debugger can hide itself from these checks): attaching a debugger to the vault
+// wipes the keys and ends the process, which the app treats as a locked vault.
+DWORD WINAPI watchDebugger(LPVOID) {
+  for (;;) {
+    if (debuggerAttached()) {
+      wipeAll();
+      TerminateProcess(GetCurrentProcess(), kExitDebugger);
+    }
+    Sleep(200);
+  }
+}
+
 DWORD WINAPI watchParent(LPVOID param) {
   WaitForSingleObject(static_cast<HANDLE>(param), INFINITE);
   wipeAll();
@@ -940,6 +986,9 @@ int wmain(int argc, wchar_t** argv) {
     std::fprintf(stderr, "process lockdown failed\n");
     return 11;
   }
+  installCrashHandling();
+  if (debuggerAttached()) return kExitDebugger;  // nothing is in memory yet
+  CreateThread(nullptr, 0, watchDebugger, nullptr, 0, nullptr);
   if (BCryptOpenAlgorithmProvider(&gAes, BCRYPT_AES_ALGORITHM, nullptr, 0) < 0 ||
       BCryptSetProperty(gAes, BCRYPT_CHAINING_MODE, reinterpret_cast<PUCHAR>(const_cast<wchar_t*>(BCRYPT_CHAIN_MODE_GCM)), sizeof(BCRYPT_CHAIN_MODE_GCM), 0) < 0 ||
       BCryptOpenAlgorithmProvider(&gHmac, BCRYPT_SHA256_ALGORITHM, nullptr, BCRYPT_ALG_HANDLE_HMAC_FLAG) < 0) {
