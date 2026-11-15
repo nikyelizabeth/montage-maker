@@ -76,6 +76,7 @@ export type MusicOpFamily =
   | 'instrumentOutput'
   | 'transport'
   | 'pluginSlots'
+  | 'spaces'
   | 'clip'
   | 'clipStretch'
   | 'comp'
@@ -90,6 +91,7 @@ const FAMILY_OPS: ReadonlyArray<{ family: MusicOpFamily; ops: readonly string[] 
   { family: 'instrumentOutput', ops: ['setInstrumentOutput'] },
   { family: 'transport', ops: MUSIC_OP_TRANSPORT },
   { family: 'pluginSlots', ops: ['setPluginSlots'] },
+  { family: 'spaces', ops: ['setSpaces'] },
   { family: 'clip', ops: MUSIC_OP_CLIP },
   { family: 'clipStretch', ops: ['setClipStretch'] },
   { family: 'comp', ops: MUSIC_OP_COMP },

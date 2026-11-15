@@ -618,6 +618,12 @@ export type MusicCommand =
    * undo step. Corrupt/newer slots may only be carried unchanged. An empty list removes the key.
    */
   | { op: 'setPluginSlots'; target: string; slots: unknown[]; label?: string }
+  /**
+   * Replaces the section's space presets (`spacePresets.ts`: build the list with putSpace/removeSpace so entries this build
+   * cannot read are carried unchanged). `sources`: the presets' IR audio, added in the same step when not listed yet.
+   * An empty list removes the key. "Save space" sends it in a batch with the setInserts that points a reverb at it.
+   */
+  | { op: 'setSpaces'; spaces: unknown[]; sources?: MusicSource[]; label?: string }
   /** `source` (for a `music` media reference): added to `sources` in the same step when its id is not listed yet. */
   | { op: 'addClip'; trackId: string; clip: NewClip; source?: MusicSource }
   | { op: 'moveClip'; id: string; start: number; trackId?: string }
@@ -687,6 +693,7 @@ export function commandLabel(c: MusicCommand): string {
     case 'setInstrument': return c.instrument ? 'Change instrument' : 'Remove instrument'
     case 'setInserts': return c.label ?? 'Change inserts'
     case 'setPluginSlots': return c.label ?? 'Change plugins'
+    case 'setSpaces': return c.label ?? 'Change spaces'
     case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
     case 'renameMarker': return 'Rename location'
     case 'removeMarker': return 'Remove location'
@@ -703,7 +710,7 @@ export function commandLabel(c: MusicCommand): string {
 }
 
 /** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
-const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'setSpaces' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
   addMidiTrack: 'Add MIDI track',
   removeEmptyMidiTrack: 'Remove empty MIDI track',
   midi: 'Edit MIDI clip',
@@ -1421,6 +1428,22 @@ function runCompOps(s: MusicSection, cmd: CompOpsCommand): MusicSection | Refusa
 
 const isMusicSection = (r: MusicSection | Refusal): r is MusicSection => 'tracks' in r
 
+/** Upper bound on stored presets, so a runaway caller cannot grow the project without limit. */
+const SPACES_MAX = 512
+
+function runSetSpaces(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setSpaces' }>): MusicSection | Refusal {
+  if (!Array.isArray(cmd.spaces)) return no('spaces must be a list')
+  if (cmd.spaces.length > SPACES_MAX) return no(`at most ${SPACES_MAX} spaces`)
+  const known = s.sources ?? []
+  const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
+  const base: MusicSection = fresh.length ? { ...s, sources: [...known, ...fresh] } : s
+  if (cmd.spaces.length === 0) {
+    const { spaces: _old, ...rest } = base
+    return rest as MusicSection
+  }
+  return { ...base, spaces: cmd.spaces.map((p) => (typeof p === 'object' && p !== null ? structuredClone(p) : p)) }
+}
+
 /** Nested batch runner (batches do not nest; first refusal aborts the whole batch). */
 function runBatch(s: MusicSection, cmd: Extract<MusicCommand, { op: 'batch' }>): MusicSection | Refusal {
   return runMusicBatchCommands(s, cmd.commands, run, isMusicSection, no)
@@ -1436,6 +1459,7 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (family === 'instrumentOutput') return runInstrumentOutput(s, cmd as Extract<MusicCommand, { op: 'setInstrumentOutput' }>)
   if (family === 'transport') return runTransportOps(s, cmd as TransportOpsCommand)
   if (family === 'pluginSlots') return runPluginSlots(s, cmd as Extract<MusicCommand, { op: 'setPluginSlots' }>)
+  if (family === 'spaces') return runSetSpaces(s, cmd as Extract<MusicCommand, { op: 'setSpaces' }>)
   if (family === 'clip') return runClipOps(s, cmd as ClipOpsCommand)
   if (family === 'clipStretch') return runClipStretch(s, cmd as Extract<MusicCommand, { op: 'setClipStretch' }>)
   if (family === 'comp') return runCompOps(s, cmd as CompOpsCommand)

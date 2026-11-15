@@ -11,7 +11,8 @@
  */
 import type { MusicInsert } from '../audioInserts'
 import { CONV_IR_MAX_SECONDS } from './convIr'
-import type { MusicSection } from './model'
+import type { MusicCommand, MusicSection } from './model'
+import type { MusicSource } from './sources'
 
 /** Edits applied to the IR when a preset is saved. Times in milliseconds, frequencies in Hz (0 = off). */
 export interface SpaceEdit {
@@ -109,6 +110,7 @@ export const removeSpace = (spaces: unknown, id: string): unknown[] =>
 export function insertWithSpace(ins: MusicInsert, preset: SpacePreset): MusicInsert {
   if (ins.type !== 'convReverb') return ins
   const params = [...ins.params]
+  while (params.length < 8) params.push(0)
   params[7] = 1
   return { ...ins, params, ir: { ...(typeof ins.ir === 'object' && ins.ir !== null ? ins.ir : {}), source: preset.source } }
 }
@@ -118,6 +120,30 @@ export function insertSpace(ins: Pick<MusicInsert, 'type' | 'params'> & { ir?: u
   if (ins.type !== 'convReverb' || ins.params[7] !== 1) return null
   const src = typeof ins.ir === 'object' && ins.ir !== null ? (ins.ir as { source?: unknown }).source : undefined
   return spaces.find((p) => p.source === src) ?? null
+}
+
+/** The `audio:space:save` reply value (main's SavedSpaceIr + the cleaned preset name). Durations in seconds, rate in Hz. */
+export interface SavedSpaceReply { ref: string; name: string; duration: number; channels: number; sourceRate: number; presetName: string }
+
+/** The saved IR as a project source: the existing one when the same reference is already a source (content-addressed). */
+export function spaceSourceFromSave(v: SavedSpaceReply, sources: readonly MusicSource[], newId: () => string): MusicSource {
+  return sources.find((s) => s.ref === v.ref) ?? { id: newId(), ref: v.ref, name: v.presetName, duration: v.duration, channels: v.channels, sampleRate: v.sourceRate }
+}
+
+/** Where "Save space" points the new preset: the convolution reverb `insertId` in the chain of `target` (track id or "@master"). */
+export interface SpaceUse { target: string; chain: readonly MusicInsert[]; insertId: string }
+
+/**
+ * "Save space" as ONE command (one undo step): adds the IR source and the preset, and, with `use`, sets that convolution
+ * reverb to play it. Existing (also malformed) presets are kept.
+ */
+export function saveSpaceCommand(section: Pick<MusicSection, 'sources'> & { spaces?: unknown }, source: MusicSource, preset: SpacePreset, use?: SpaceUse): MusicCommand {
+  const commands: MusicCommand[] = [{ op: 'setSpaces', spaces: putSpace(section.spaces, preset), sources: [source], label: 'Save space' }]
+  if (use && use.chain.some((i) => i.id === use.insertId && i.type === 'convReverb')) {
+    const inserts = use.chain.map((i) => (i.id === use.insertId ? insertWithSpace(i, preset) : i))
+    commands.push({ op: 'setInserts', target: use.target, inserts, label: 'Save space', sources: [source] })
+  }
+  return { op: 'batch', label: 'Save space', commands }
 }
 
 // ---- edits (offline, on the control side; never on the audio thread) ---------------------------------------------------
