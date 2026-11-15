@@ -57,4 +57,4 @@ Shots (all 7 themes for stereo, 2 for nofile/refused, both sizes): planning/app/
 - No UIREVIEW queued (review-loop cap).
 
 ## Commits
-See CODEX-LOG line / Output.
+d485433cd (product, tests, help, check, shots, this report, polish file). Output: d485433cd
