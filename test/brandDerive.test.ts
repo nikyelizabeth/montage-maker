@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ACCENTS, THEME_MODES, SKIN_SURFACES, HIGH_CONTRAST_SURFACES, HIGH_CONTRAST_LIGHT_SURFACES, contrast, skinBase, type ThemeSkin } from '../src/shared/appearance'
+import { readFileSync } from 'node:fs'
+import { cleanAppearance, ACCENTS, THEME_MODES, SKIN_SURFACES, HIGH_CONTRAST_SURFACES, HIGH_CONTRAST_LIGHT_SURFACES, contrast, skinBase, type ThemeSkin } from '../src/shared/appearance'
 import { BRAND } from '../src/shared/designTokens'
 import { deriveBrandGradient } from '../src/shared/brandDerive'
 
@@ -49,4 +50,16 @@ test('high contrast is always one solid colour that reads', () => {
 
 test('invalid custom input falls back to the default brand', () => {
   assert.equal(deriveBrandGradient({ custom: 'red' }, 'mirage').mode, 'default')
+})
+
+test('matchBrandToAccent is kept only when true; old profiles without it keep the house brand', () => {
+  assert.equal(cleanAppearance({ theme: 'mirage', accent: 'blue' }).matchBrandToAccent, undefined)
+  assert.equal(cleanAppearance({ matchBrandToAccent: false }).matchBrandToAccent, undefined)
+  assert.equal(cleanAppearance({ matchBrandToAccent: true }).matchBrandToAccent, true)
+})
+
+test('styles.css: the tint reaches mark, wordmark and AI button only; login and the locked Browser reset to the house brand', () => {
+  const css = readFileSync(new URL('../src/renderer/src/styles.css', import.meta.url), 'utf8')
+  assert.match(css, /:root\[data-brand='match'\] :is\(\.brand-mark, \.brand-wordmark, \.ai-btn\) \{ --brand-a: var\(--brand-tint-a\)/)
+  assert.match(css, /:root\[data-brand='match'\] :is\(\.login-screen, \.browser-locked\) :is\(\.brand-mark, \.brand-wordmark, \.ai-btn\) \{ --brand-a: #ff4f9a/)
 })

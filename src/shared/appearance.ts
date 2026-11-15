@@ -54,6 +54,8 @@ export interface Appearance {
   daw?: Exclude<DawStyle, 'mirage'>
   /** A colour of the user's own (#rrggbb). Used instead of `accent` while set; only kept when it passes `checkCustomAccent`. */
   custom?: string
+  /** True = in-app brand mark, MIRAGE wordmark and AI button use accent-derived colours (`deriveBrandGradient`). Login, exports and app icons always keep the house brand. Absent = house brand; Appearance turns it on when a custom accent is saved. */
+  matchBrandToAccent?: boolean
   /** Settings > Accessibility: true = no animations, false = animate even if Windows asks for less; absent = follow Windows. */
   reduceMotion?: boolean
   /** Settings > Accessibility: UI scale in percent (80-200); absent = 100. */
@@ -312,6 +314,7 @@ export function cleanAppearance(v: unknown): Appearance {
     theme: o['theme'] === 'dark' ? 'mirage' : isThemeMode(o['theme']) ? o['theme'] : DEFAULT_APPEARANCE.theme,
     accent: isAccent(o['accent']) ? o['accent'] : DEFAULT_APPEARANCE.accent,
     ...(custom ? { custom } : {}),
+    ...(o['matchBrandToAccent'] === true ? { matchBrandToAccent: true } : {}),
     ...(isDawStyle(o['daw']) && o['daw'] !== 'mirage' ? { daw: o['daw'] } : {}),
     ...(typeof o['reduceMotion'] === 'boolean' ? { reduceMotion: o['reduceMotion'] } : {}),
     ...(uiScale ? { uiScale } : {}),

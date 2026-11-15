@@ -132,6 +132,10 @@
 /* Fixed brand gradient (LogoOptical): same in every theme, so not a theme token. */
 .brand-wordmark, .login-screen, .browser-locked, .ai-btn { --brand-a: #ff4f9a; --brand-b: #9b7bff; } /* design-check-allow: brand gradient */
 /* Dark ink on the brand gradient (keypad tick): ~6:1 on --brand-a, ~5.4:1 on --brand-b in every theme. The locked Browser's card uses the same keypad. */
+/* Accent-matched brand (Appearance): the in-app mark, wordmark and AI button take the derived pair; login and the locked Browser never do. */
+.brand-mark { --brand-a: #ff4f9a; --brand-b: #9b7bff; } /* design-check-allow: brand gradient */
+:root[data-brand='match'] :is(.brand-mark, .brand-wordmark, .ai-btn) { --brand-a: var(--brand-tint-a); --brand-b: var(--brand-tint-b); }
+:root[data-brand='match'] :is(.login-screen, .browser-locked) :is(.brand-mark, .brand-wordmark, .ai-btn) { --brand-a: #ff4f9a; --brand-b: #9b7bff; } /* design-check-allow: brand gradient */
 .login-screen, .browser-locked { --brand-ink: #10131a; } /* design-check-allow: brand gradient ink */
 :root[data-accent='mirage'] { --accent: #ff4f9a; --accent-2: #ff8fc0; --accent-fg: #10131a; } /* design-check-allow: theme palette definition */
 :root[data-accent='blue'] { --accent: #3b82f6; --accent-2: #7db0ff; --accent-fg: #10131a; } /* design-check-allow: theme palette definition */

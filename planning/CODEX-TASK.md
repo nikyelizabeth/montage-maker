@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-15 by Claude)
-Last commit: (this commit) UX-accent cp1: deriveBrandGradient helper + tests
-Done: cp1 derive helper (src/shared/brandDerive.ts, test/brandDerive.test.ts 5/5). Checkpoints per planning/mockups/accent-branding/proposed-BUILD-accent-matched-branding-avatar.md (cp1-5) plus SIGNOFF build notes a-d.
-Next action: cp2 Appearance wiring: add `matchBrandToAccent?: boolean` to Appearance + cleanAppearance, Appearance settings checkbox + "Brand colours" reset, apply --brand-a/--brand-b post-unlock only (not login), BrandMark/wordmark/AI button consume the tokens.
+Last commit: d288c3cf0 UX-accent cp1 (cp2 commit follows it)
+Done: cp1 derive helper (src/shared/brandDerive.ts); cp2 code wiring (matchBrandToAccent pref, AppearanceSettings checkbox + "Brand colours" + fallback line, applyAppearance sets --brand-tint-a/b + data-brand=match, BrandMark stops use --brand-a/b, styles.css scoped rules with login/locked-browser reset). Checkpoints per planning/mockups/accent-branding/proposed-BUILD-accent-matched-branding-avatar.md (cp1-5) plus SIGNOFF build notes a-d.
+Next action: cp2 leftover: desktop-mode harness screenshots (Appearance + studio bar, 2 accents x Mirage/Light, login still default) and qa:ui all-themes check; then cp3 profile picture picker (checkAvatar/setAvatar in src/shared/profiles.ts, src/main/profileRegistry.ts, ProfileAvatar.tsx).
 Failing: none
 Files in progress (uncommitted): none
 
