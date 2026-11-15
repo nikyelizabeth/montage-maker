@@ -16,6 +16,7 @@ import { PLUGIN_STATE_FIELDS, PLUGIN_STATE_PROTOCOL, validatePluginStateRequest,
 import { PLUGIN_EDITOR_FIELDS, PLUGIN_EDITOR_PROTOCOL, validatePluginEditorRequest, type PluginEditorRequest } from './plugins/pluginEditorProtocol'
 import { MONITOR_FIELDS, MONITOR_PROTOCOL, validateMonitorRequest, type MonitorRequest } from './monitorProtocol'
 import { LTC_FIELDS, LTC_PROTOCOL, validateLtcRequest, type LtcRequest } from './ltcProtocol'
+import { sanitizeScopes, type ScopesReading } from './meterScopes'
 
 const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
 
@@ -363,6 +364,8 @@ export interface LoudnessReading {
   frames: number
   drops: number
   droppedFrames: number
+  /** Mastering scopes from the same tap (see meterScopes.ts); null when absent (older service) or malformed. */
+  scopes: ScopesReading | null
 }
 
 /** Validates the `loudness` object of a `meters` event or a loudness reply; anything malformed gives null (never throws). */
@@ -398,6 +401,7 @@ export function sanitizeLoudness(v: unknown): LoudnessReading | null {
     if (x === undefined) return null
     out[k] = x
   }
+  out['scopes'] = sanitizeScopes(o['scopes'])
   return out as unknown as LoudnessReading
 }
 

@@ -57,6 +57,7 @@
     "test:adaptive": "native\\audio-service\\build-as\\Release\\mm-adaptive-sched-test.exe",
     "test:handoff": "native\\audio-service\\build\\Release\\mm-plugin-handoff-test.exe",
     "test:loudness": "native\\audio-service\\build\\Release\\mm-loudness-test.exe",
+    "test:scopes": "native\\audio-service\\build\\Release\\mm-meter-scopes-test.exe",
     "test:mc": "native\\audio-service\\build\\Release\\mm-mc-bench.exe test",
     "bench:vault": "set MM_VAULT_BENCH=1&& node --import ./test/ts-hooks.mjs --test test/vaultClient.test.ts",
     "bench:mc":"native\\audio-service\\build\\Release\\mm-mc-bench.exe bench",

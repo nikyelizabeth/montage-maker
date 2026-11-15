@@ -25,6 +25,7 @@
 #include "RtEngine.h"
 #include "XrunFilter.h"
 #include "Loudness.h"
+#include "MeterScopes.h"
 #include "RtThread.h"
 #include "GraphWorkers.h"
 #include "OfflineRender.h"
@@ -2861,6 +2862,7 @@ public:
         if (rt == nullptr) return;
         rt->masterTap.clear();
         loud.prepare (rt->sampleRate());
+        scopes.prepare (rt->sampleRate());
         loudDropsBase = rt->masterTap.drops.load();
         loudDroppedBase = rt->masterTap.droppedFrames.load();
     }
@@ -2888,6 +2890,7 @@ public:
             const int n = rt->masterTap.read (loudBuf.data(), 8192);
             if (n <= 0) break;
             loud.process (loudBuf.data(), n);
+            scopes.process (loudBuf.data(), n);
             total += (uint32_t) n;
         }
     }
@@ -2914,6 +2917,36 @@ public:
         put (o, "frames", (juce::int64) r.frames);
         put (o, "drops", (juce::int64) (rt != nullptr ? rt->masterTap.drops.load() - loudDropsBase : 0));
         put (o, "droppedFrames", (juce::int64) (rt != nullptr ? rt->masterTap.droppedFrames.load() - loudDroppedBase : 0));
+        put (o, "scopes", scopesJson());
+        return o;
+    }
+
+    // Mastering scopes from the same drained tap (MeterScopes.h). Levels dBFS (sine RMS), null = silence/undefined.
+    // peakL/peakR cover the interval since the previous reading.
+    mmscope::Scopes scopes;
+    juce::var scopesJson()
+    {
+        auto o = makeObject();
+        const auto num = [] (double v, double q) { return std::isfinite (v) ? juce::var (std::round (v * q) / q) : juce::var(); };
+        const auto s = scopes.read();
+        const auto p = scopes.takePeaks();
+        put (o, "rmsL", num (s.rmsL, 100.0));
+        put (o, "rmsR", num (s.rmsR, 100.0));
+        put (o, "mid", num (s.mid, 100.0));
+        put (o, "side", num (s.side, 100.0));
+        put (o, "vuL", num (s.vuL, 100.0));
+        put (o, "vuR", num (s.vuR, 100.0));
+        put (o, "peakL", num (mmloud::dbOf (p[0]), 100.0));
+        put (o, "peakR", num (mmloud::dbOf (p[1]), 100.0));
+        put (o, "correlation", num (s.correlation, 1000.0));
+        put (o, "correlationMin", num (s.correlationMin, 1000.0));
+        put (o, "balance", num (s.balance, 1000.0));
+        juce::Array<juce::var> bands;
+        for (double b : s.bands) bands.add (num (b, 10.0));
+        put (o, "bands", bands);
+        juce::Array<juce::var> gonio;
+        scopes.forEachGonioPoint ([&] (float side, float mid) { gonio.add (num (side, 1000.0)); gonio.add (num (mid, 1000.0)); });
+        put (o, "gonio", gonio);
         return o;
     }
 

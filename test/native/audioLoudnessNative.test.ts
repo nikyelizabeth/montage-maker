@@ -65,6 +65,16 @@ test('loudness tap over the protocol: steady sine, reset, flood drops counted',{
     assert.ok(r.lra !== null && r.lra < 0.1, 'steady: no loudness range')
     assert.ok(r.truePeakL! < -20 && r.truePeakL! > -26, 'level of a -20 dBFS sine after the centre pan law')
     assert.ok(r.truePeakL! >= r.samplePeakL! - 1e-6, 'true peak never below the sample peak')
+    // Mastering scopes from the same tap: centred mono sine = correlation +1, balance 0, no side, RMS = peak - 3.01 dB.
+    const sc = r.scopes
+    assert.ok(sc, 'scopes object present while the tap is on')
+    console.log(`  scopes: rms ${sc.rmsL}/${sc.rmsR} vu ${sc.vuL} corr ${sc.correlation} bal ${sc.balance} side ${sc.side} 1k band ${sc.bands[17]}`)
+    assert.ok(sc.correlation !== null && Math.abs(sc.correlation - 1) < 0.01, 'correlation +1')
+    assert.ok(sc.balance !== null && Math.abs(sc.balance) < 0.01, 'balance centred')
+    assert.equal(sc.side, null)
+    assert.ok(sc.rmsL !== null && Math.abs(sc.rmsL - (r.samplePeakL! - 3.0103)) < 0.05, 'RMS = sine peak - 3.01 dB')
+    assert.ok(sc.bands[17] !== null && Math.abs(sc.bands[17]! - sc.rmsL!) < 0.5, '1 kHz band holds the sine')
+    assert.equal(sc.gonio.length, 256)
 
     // Reset: a new measurement, tap stays on.
     const fresh = await reading(svc, 'loudnessReset')

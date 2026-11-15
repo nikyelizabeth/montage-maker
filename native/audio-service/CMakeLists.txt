@@ -122,6 +122,15 @@ set_target_properties(mm_loudness_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-loudness-test")
 
+# Mastering scopes (correlation, balance, RMS/K base, VU, 1/3-octave spectrum, goniometer): plain C++17, synthesised sines.
+# Run: build/Release/mm-meter-scopes-test.exe
+add_executable(mm_meter_scopes_test test/meter_scopes_test.cpp)
+target_include_directories(mm_meter_scopes_test PRIVATE src)
+set_target_properties(mm_meter_scopes_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-meter-scopes-test")
+
 # Recording core tests (DAW-C2): plain C++17, simulated input. Run: build/Release/mm-rec-test.exe
 add_executable(mm_rec_test test/rec_test.cpp)
 target_include_directories(mm_rec_test PRIVATE src)
