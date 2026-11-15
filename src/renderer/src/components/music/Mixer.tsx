@@ -32,7 +32,7 @@ import { useBridgeLevel, useMeterBridge } from './meterOptions'
 import { meterReadout } from '../../../../shared/meterBridge'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
-import { MixerVcaStrips } from './mixerVca'
+import { MixerVcaStrips, VcaMemberChip } from './mixerVca'
 import { ModulationDialog } from './modulationPanel'
 import { addVcaCommand, readVcas, vcaTrackIds } from '../../../../shared/music/vca'
 import { addMacroCommand, readMacros } from '../../../../shared/music/macros'
@@ -595,6 +595,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
       <div className="mu-fader-row">
         <Fader db={db} label={track.name} maxDb={faderTop} onChange={faderMove} onEnd={onFaderEnd} />
         <StripMeters id={track.id} name={track.name} />
+        <VcaMemberChip section={section} trackId={track.id} />
       </div>
       <ValueEntry
         testId="mixer-db" label={`${track.name} volume`} text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
@@ -777,7 +778,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       const s = sectionRef.current
       const picked = s.tracks.filter((t) => selectionRef.current.has(t.id) && FADER_STRIP_TYPES.includes(t.type))
       // A new macro sits at 100% on the current levels; moving it down fades the picked strips together (up to 24 dB).
-      musicCommand(addMacroCommand(s, { id: `macro-${crypto.randomUUID().slice(0, 8)}`, name: `Macro ${readMacros(s).length + 1}`, targets: picked.map((t) => ({ kind: 'gainDb' as const, id: t.id, min: Math.max(MIN_GAIN_DB, t.gainDb - 24), max: t.gainDb })) }))
+      musicCommand(addMacroCommand(s, { id: `macro-${crypto.randomUUID().slice(0, 8)}`, name: `Macro ${readMacros(s).length + 1}`, value: 1, targets: picked.map((t) => ({ kind: 'gainDb' as const, id: t.id, min: Math.max(MIN_GAIN_DB, t.gainDb - 24), max: t.gainDb })) }))
     } },
     'music.modulation': { run: () => setModulationOpen(true) },
   }), [])

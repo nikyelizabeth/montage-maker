@@ -7,6 +7,7 @@ import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
 import { curvesForTrack, propLabel } from '../../../../shared/music/automationLane'
 import { AutomationLane, AutomationLaneNotice, AutomationModeButton } from './AutomationLane'
+import { AutomationVcaLanes } from './AutomationVcaLanes'
 import { isPluginAutomationProp } from '../../../../shared/music/automation'
 import { pluginLaneLabel, pluginLaneState } from '../../../../shared/music/automationPlugin'
 import { useInstalledPlugins } from '../../store/plugins'
@@ -1310,6 +1311,10 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                 )
               })
             )}
+            {musicSectionOpen ? (
+              <AutomationVcaLanes section={section} headerW={HEADER_W} height={AUTO_H} sr={sr} pps={pps} width={width} tempo={map}
+                onSeek={(at) => { void locateMusic(at); if (linked) musicSeekedLinked(at) }} />
+            ) : null}
           </div>
           {/* the playhead spans the ruler and every lane; its position is the only thing that changes at 60 Hz */}
           {hoverPx !== null && <div style={{ position: 'absolute', top: 0, bottom: 0, left: HEADER_W, right: 0, pointerEvents: 'none' }}><HoverLine testId="arr-hover" left={hoverPx} />{!inSlot && <span className="arr-hover-time" data-testid="arr-hover-time" style={{ left: hoverPx + 6, top: 2 }}>{mmss(pxToSample(hoverPx, sr, pps) / sr)}</span>}</div>}

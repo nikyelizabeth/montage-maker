@@ -1,0 +1,157 @@
+{
+  "size": "1440x900",
+  "shots": [
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-lane-mirage-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-lane-studio-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-lane-hardware-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-lane-light-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-lane-gray-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-lane-pink-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-lane-hc-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-macro-mirage-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-macro-studio-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-macro-hardware-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-macro-light-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-macro-gray-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-macro-pink-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-macro-hc-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-chip-mirage-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-chip-studio-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-chip-hardware-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-chip-light-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-chip-gray-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-chip-pink-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-chip-hc-1440x900.png"
+  ],
+  "base": {
+    "left": -18.051931663910093,
+    "right": -15.051713380047701,
+    "leftMid": -18.051931663908725
+  },
+  "chip": {
+    "text": "VCA −3 dB",
+    "db": "-3",
+    "onRight": false,
+    "dbText": "-3.0 dB",
+    "dbLines": 1,
+    "dbClipped": false
+  },
+  "automate": {
+    "before": "Automate VCA level",
+    "after": "Level lane shown",
+    "disabled": true
+  },
+  "dbl": {
+    "x": 80,
+    "clipW": 160,
+    "el": "arr-auto-svg"
+  },
+  "lane": {
+    "id": "auto-dfca0cfc-31e",
+    "prop": "volume",
+    "target": "vca1",
+    "anchor": "musical",
+    "points": [
+      {
+        "pos": 0,
+        "v": 0,
+        "e": {
+          "k": "linear"
+        }
+      },
+      {
+        "pos": 1920,
+        "v": -24.526442307692307,
+        "e": {
+          "k": "linear"
+        }
+      }
+    ]
+  },
+  "laneMix": {
+    "left": -42.57837954894867,
+    "right": -15.051713380047701,
+    "leftMid": -30.31284704683125
+  },
+  "rangeUi": {
+    "min": "-12",
+    "max": "0",
+    "kind": "gainDb"
+  },
+  "macroMix": {
+    "right": -27.051700789929694
+  },
+  "chipInView": true,
+  "hcEdge": "solid 1px",
+  "passAll": true,
+  "results": [
+    {
+      "name": "the stereo WAV is imported and the project saved",
+      "pass": true
+    },
+    {
+      "name": "VCA strip and macro strip in the docked mixer",
+      "pass": true
+    },
+    {
+      "name": "baseline export (VCA at -3 dB)",
+      "pass": true
+    },
+    {
+      "name": "member chip \"VCA −3 dB\" on Left only",
+      "pass": true
+    },
+    {
+      "name": "VCA dB readout on one line, not clipped",
+      "pass": true
+    },
+    {
+      "name": "VCA menu opens",
+      "pass": true
+    },
+    {
+      "name": "\"Automate VCA level\" then shows \"Level lane shown\" (disabled)",
+      "pass": true
+    },
+    {
+      "name": "the VCA lane row appears in the arrangement",
+      "pass": true
+    },
+    {
+      "name": "VCA lane saved with the 0 dB start point and a lower point",
+      "pass": true
+    },
+    {
+      "name": "member faders unchanged by the lane",
+      "pass": true
+    },
+    {
+      "name": "export: Left follows the VCA lane (holds the low point after it, between on the ramp), Right unchanged",
+      "pass": true
+    },
+    {
+      "name": "macro settings open",
+      "pass": true
+    },
+    {
+      "name": "range saved as -12..0 dB (Level)",
+      "pass": true
+    },
+    {
+      "name": "macro at 0% puts Right at the new range start (-12 dB)",
+      "pass": true
+    },
+    {
+      "name": "export: Right 12 dB lower",
+      "pass": true
+    },
+    {
+      "name": "member chip inside the visible mixer board",
+      "pass": true
+    },
+    {
+      "name": "HC: the ⋯ settings button has a visible edge",
+      "pass": true
+    }
+  ]
+}

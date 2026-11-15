@@ -5,10 +5,10 @@
  * refuses the whole move, so a macro never half-applies. Control plane only.
  */
 import type { MusicCommand, MusicSection } from './model'
-import { macroKindRange, macroListProblem, MACRO_CAPS, type MacroTarget, type MixMacro } from './macroModel'
+import { macroKindRange, macroListProblem, MACRO_CAPS, type MacroTarget, type MacroTargetKind, type MixMacro } from './macroModel'
 import { readVcas } from './vca'
 
-export { MACRO_CAPS, macroListProblem }
+export { MACRO_CAPS, macroKindRange, macroListProblem }
 export type { MacroTarget, MacroTargetKind, MixMacro } from './macroModel'
 
 /** The section's macros, validated (an unreadable list gives none and stays in the file as it is). */
@@ -27,8 +27,10 @@ export function macroTargetValue(t: MacroTarget, v: number): number {
 
 const setMacros = (macros: MixMacro[], label: string): MusicCommand => ({ op: 'setMacros', macros, label })
 
-export function addMacroCommand(s: MusicSection, m: { id: string; name: string; targets?: MacroTarget[] }): MusicCommand {
-  return setMacros([...readMacros(s), { id: m.id, name: m.name, value: 0, targets: [...(m.targets ?? [])] }], 'Add macro')
+/** New macro; `value` (0..1, default 0) is where the control starts and should match the levels its targets already hold. */
+export function addMacroCommand(s: MusicSection, m: { id: string; name: string; targets?: MacroTarget[]; value?: number }): MusicCommand {
+  const value = typeof m.value === 'number' && Number.isFinite(m.value) ? clamp(m.value, { min: 0, max: 1 }) : 0
+  return setMacros([...readMacros(s), { id: m.id, name: m.name, value, targets: [...(m.targets ?? [])] }], 'Add macro')
 }
 
 export function removeMacroCommand(s: MusicSection, id: string): MusicCommand {
@@ -38,6 +40,30 @@ export function removeMacroCommand(s: MusicSection, id: string): MusicCommand {
 /** Renames a macro or changes its targets (the mix does not move until the macro does). */
 export function editMacroCommand(s: MusicSection, id: string, patch: { name?: string; targets?: MacroTarget[] }): MusicCommand {
   return setMacros(readMacros(s).map((m) => (m.id === id ? { ...m, ...patch } : m)), patch.targets ? 'Change macro targets' : 'Rename macro')
+}
+
+/** Range a target gets when its kind changes: pan sweeps the whole field, a level fades from -24 dB to unity. */
+const DEFAULT_RANGE: Record<MacroTargetKind, { min: number; max: number }> = { pan: { min: -1, max: 1 }, gainDb: { min: -24, max: 0 }, vcaGain: { min: -24, max: 0 } }
+
+/**
+ * Changes one target of macro `id` (index `index` in its target list): its kind and/or the value it reaches at 0 (`min`)
+ * and at 1 (`max`), in one undo step. Values are clamped to the kind's range (dB for levels, -1..1 for pan); `min` may be
+ * above `max` (the macro then turns the value down). A track target switches between level and pan only; a VCA target
+ * stays a VCA level. Changing the kind starts from that kind's default range. The mix does not move until the macro does.
+ * Null when the macro or target is not there or the kind switch is not allowed.
+ */
+export function editMacroTargetCommand(s: MusicSection, id: string, index: number, patch: { kind?: MacroTargetKind; min?: number; max?: number }): MusicCommand | null {
+  const macros = readMacros(s)
+  const m = macros.find((x) => x.id === id)
+  const t = m?.targets[index]
+  if (!m || !t) return null
+  const kind = patch.kind ?? t.kind
+  if ((kind === 'vcaGain') !== (t.kind === 'vcaGain')) return null
+  const r = macroKindRange(kind)
+  const from = kind === t.kind ? { min: t.min, max: t.max } : DEFAULT_RANGE[kind]
+  const num = (v: number | undefined, fallback: number): number => clamp(typeof v === 'number' && Number.isFinite(v) ? v : fallback, r)
+  const next: MacroTarget = { ...t, kind, min: num(patch.min, from.min), max: num(patch.max, from.max) }
+  return setMacros(macros.map((x) => (x.id === id ? { ...x, targets: x.targets.map((y, i) => (i === index ? next : y)) } : x)), kind === t.kind ? 'Change macro range' : 'Change macro target')
 }
 
 /**

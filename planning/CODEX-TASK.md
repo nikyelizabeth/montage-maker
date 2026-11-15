@@ -1,39 +1,36 @@
-﻿# Task
+﻿## STATE (updated 2026-11-15 by claude-opus)
+Last commit: 363d5e34e docs: regenerate MAP after validated lane B merge (runner)
+Done: cp1, cp2, cp3 (task DONE); full npm test 5418/5410 pass/0 fail/8 skip, build ok, typecheck clean, harness passAll 1366+1440
+Next action: none (task done; report planning/reports/R12b-G4-VCA-macros-finish.md)
+Failing: none
+Files in progress (uncommitted): none
 
+# Task
 Status: done
+Output: see the R12b-G4-VCA-macros-finish commit on develop
+Overlap-ok: yes (manager 2026-11-15)
 Model: opus
-Id: UIREVIEW-REACH-10-browser-send-to-project
-Release: reachable sweep (next dev build)
+Agents: claude-opus
+Id: R12b-G4-VCA-macros-finish
+Release: 1.6.12
 Lane: A
-Size: small
-Depends: FIX-REACH-10-browser-send-to-project-review
-Owns: planning/reports/UIREVIEW-REACH-10-browser-send-to-project.md, planning/queue-b (one fix task file only if FAIL)
-Must-not-touch: src/, native/, test/, scripts/, baselines
+Size: medium
+Depends: R12b-G4-VCA-macros
+Owns: src/renderer/**/music/**/mixer*, src/renderer/**/music/**/Automation*, src/shared/**/vca*, src/shared/**/macro*, test/**/vca*, docs/help/music/mixer-vca.md, planning/app/checks/mixer-vca*.mjs, planning/reports/R12b-G4-VCA-macros-finish.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; src/shared/automation/** (automation API exposure needs the SECREVIEW)
+Patent: none known
+Tests: npm run typecheck; test/vca*.test.ts; full npm test + npm run build before the last commit (CSS changes)
 
 # Goal
-UI reviewer (independent). You did NOT build this screen. Re-review Browser Send to project after FIX-REACH-10.
-
-Targets / evidence:
-- Context menu with **Send to projectâ€¦**: `planning/app/shots/reach-10-ctx-{mirage,light,hardware,hc}-1366x768.png`
-- Media bulk **Send to project N** (Library on, items selected): `planning/app/shots/reach-10-media-bulk-*-1366x768.png`
-- Captures row Send: `planning/app/shots/reach-10-captures-*-1366x768.png`
-- Finished Downloads row Send: `planning/app/shots/reach-10-downloads-*-1366x768.png`
-- Overview: `planning/app/shots/reach-10-browser-send-to-project-*-1366x768.png`
-- Builder report: `planning/reports/FIX-REACH-10-browser-send-to-project-review.md`
-- Board intent: BrowserV5 Send to project (page menu + Library/project path)
+Finish the G-4 VCA work from R12b-G4-VCA-macros (report planning/reports/R12b-G4-VCA-macros.md, "Not done").
 
 ## Checkpoints
-1. Read EVERY listed app shot yourself (Read the images). Check standing owner rules (menu row; honest UI; tokens).
-2. Write/replace `planning/reports/UIREVIEW-REACH-10-browser-send-to-project.md`: verdict PASS or FAIL; difference table (element | board/intent | app | difference | severity); MISSING with reason.
-3. If any high or medium difference: write ONE fix task `planning/queue-b/3614b101c-FIX-REACH-10-browser-send-to-project-review.md` (Status: ready, Lane: B, Owns from parent FIX) and note that a new review `3614b101d-UIREVIEW-â€¦` must follow. Then set Status: done.
-4. If PASS: set Status: done.
+1. VCA volume lane in the arrangement: a VCA gets an automation lane entry (Automate VCA level) using the existing `automationAddPoint` with `create.target = <vca id>`, `prop: 'volume'` (model already accepts it; applyVcas sums it into members). Done when a jsdom/unit test adds a point through the UI path and the harness export shows the member level following the lane.
+2. Macro target range editor in the macro strip menu (per target: kind, min, max via shared Select / number fields; editMacroCommand). Done when a unit test edits a range in one undo step and the harness moves the macro to the new range.
+3. Polish: VCA dB readout on one line in the narrow strip; visible border for the â‹¯ settings button in high contrast; a small "VCA Â±x dB" chip on member strips. Done when shots in 7 themes x 2 sizes are read and listed in the report.
 
-Never change product code in this task. Commit the report (`git add -f`).
-
-## Manager decisions (from builder)
-Keep one open project only; Documents target stays dark; no new IPC. Harness context-menu shot uses DOM ContextMenu seeded from `buildMenu` (overlay child windows are not in CDP screenshots).
-
-
-## Moved from lane B (2026-11-15T11:43:54)
-Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
-
+## Manager decisions (from the parent task)
+- VCAs fold into members in TS (`applyVcas`) at playbackSync and audio:render:start; bounce/freeze stay pre-VCA.
+- "Flip" = Fold to faders (neutral name). Spill is a view filter only.
+- music.addVca / music.addMacro stay HELD from the automation API until the SECREVIEW passes.
+- Macro moves write absolute target values (one batch); a locked target refuses the whole move.

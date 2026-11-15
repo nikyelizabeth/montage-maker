@@ -27,7 +27,24 @@
 .mixer .mx-vca-row .btn { padding-inline: 4px; font-size: var(--font-xs); min-width: 0; }
 .mixer .mx-vca-menu > summary { list-style: none; }
 .mixer .mx-vca-menu > summary::-webkit-details-marker { display: none; }
-.mixer .mx-vca-db { margin: 0; text-align: center; font-variant-numeric: tabular-nums; font-size: var(--font-sm); }
+/* One line in every strip width ("-13.9 dB" wrapped in the narrow strip). */
+.mixer .mx-vca-db { margin: 0; text-align: center; font-variant-numeric: tabular-nums; font-size: var(--font-xs); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+/* High contrast: the ⋯ settings buttons of VCA and macro strips get the same visible edge as the other strip buttons. */
+:root[data-contrast='high'] .mixer .mx-vca-menu > summary { border: 1px solid var(--text); }
+/* Member strips: what their VCAs add, over the top of the fader row (the +dB end, where the cap rarely sits) so the strip
+   layout stays the same with or without it, and it stays in view when a short docked board cuts the strip foot off. */
+.mixer .mx-strip .mu-fader-row:has(> .mx-vca-chip) { position: relative; }
+.mixer .mx-vca-chip {
+  position: absolute; left: 50%; top: 0; transform: translateX(-50%); z-index: 1;
+  padding: 0 4px; border-radius: 4px; white-space: nowrap;
+  font-size: var(--font-xs); line-height: 1.4; font-variant-numeric: tabular-nums;
+  color: var(--text); background: var(--surface-mixer, var(--panel-2)); border: 1px dashed var(--border);
+}
+.mixer .mx-vca-chip.is-muted { border-color: var(--warn); }
+:root[data-contrast='high'] .mixer .mx-vca-chip { border: 1px solid var(--text); }
+.mm-details-menu-panel > .mx-macro-tools .mx-macro-target { display: grid; gap: 2px; padding-top: 4px; border-top: 1px solid var(--border); }
+.mm-details-menu-panel > .mx-macro-tools .mx-macro-target:first-child { border-top: 0; padding-top: 0; }
+.mm-details-menu-panel > .mx-macro-tools .mx-macro-owner { margin: 0; font-weight: 600; }
 .mixer .mx-vca-tools { display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
 /* VCA settings panel: the open panel is portaled to <body> (outside .mixer), so it needs its own surface, like the other strip
    ⋯ panels (.mm-details-menu-panel > .mx-tools). The in-tree rule covers a menu that is open before the portal mounts. */
