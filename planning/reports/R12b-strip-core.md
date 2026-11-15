@@ -91,7 +91,7 @@ Undo | one step | one step (harness) | ok
 
 ## Commits
 - b78382ee9 cp1 (mid/side DSP + protocol 30 + error table)
-- cp3 commit: see CODEX-LOG line (editor/thumbnails/help/harness)
+- 57cdddf36 cp3 (editor Stereo mode, strip thumbnails, help, harness)
 
 ## Follow-ups
 - 3712a1-UIREVIEW-R12b-strip-core (review of thumbnails + Stereo mode UI).
