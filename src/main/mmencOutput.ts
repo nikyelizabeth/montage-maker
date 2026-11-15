@@ -1,0 +1,197 @@
+import { spawn } from 'node:child_process'
+import { randomBytes } from 'node:crypto'
+import { existsSync, statSync } from 'node:fs'
+import { mkdtemp, rename, rm } from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { decryptChunked, fileKey, makeHeader } from './chunked'
+import { readFile } from 'node:fs/promises'
+import { FFMPEG } from './ffmpeg'
+import { issueMmenc, type MmencInput } from './mmencInput'
+
+/**
+ * Sealed FFmpeg OUTPUT through the self-built `mmenc:` protocol (scripts/ffmpeg/patches/mmencproto.c, write side).
+ * Design: planning/design/NO-PLAINTEXT-ON-DISK.md 3.3, decision "sequential only" (manager 2026-11-14).
+ *
+ * FFmpeg appends MMENC2 chunks itself, so a result bound for a protected destination never exists as a plain file
+ * and needs no pipe through main. The protocol refuses every backward seek (EIO, fail closed): a muxer that patches
+ * earlier bytes would force a rewrite of a sealed chunk, i.e. a reused AES-GCM key + nonce. Callers must therefore
+ * pick a muxer setup that never seeks back (`sequentialMuxerArgs`); anything else is refused up front.
+ *
+ * - The header (fresh file id + nonce prefix) is made here and passed as `-mmenc_header` (it is not secret). The
+ *   per-file key travels through one inherited pipe (fd 3), never in argv, the environment or a file.
+ * - Output goes to `<dst>.part` (already MMENC2) and is renamed only after FFmpeg exited 0 and the file decrypted
+ *   and authenticated in full; on any failure, cancel or lock neither `dst` nor `dst.part` is left.
+ *
+ * Thread: main-process control code only.
+ */
+
+/** Containers whose FFmpeg muxer never seeks back when given these options. AVI/GIF/WAV/classic MP4 are NOT here. */
+const SEQUENTIAL: Record<string, { fmt: string; args: string[] }> = {
+  mp4: { fmt: 'mp4', args: ['-movflags', 'frag_keyframe+empty_moov+default_base_moof'] },
+  m4v: { fmt: 'mp4', args: ['-movflags', 'frag_keyframe+empty_moov+default_base_moof'] },
+  mov: { fmt: 'mov', args: ['-movflags', 'frag_keyframe+empty_moov+default_base_moof'] },
+  // Matroska/WebM: live mode writes no Cues and no size patch-ups.
+  mkv: { fmt: 'matroska', args: ['-live', '1'] },
+  webm: { fmt: 'webm', args: ['-live', '1'] },
+  mka: { fmt: 'matroska', args: ['-live', '1'] },
+  // Sequential scratch format for intermediates that would otherwise be AVI/GIF/WAV.
+  nut: { fmt: 'nut', args: [] },
+  ts: { fmt: 'mpegts', args: [] },
+  flac: { fmt: 'flac', args: [] },
+  mp3: { fmt: 'mp3', args: ['-write_xing', '0'] },
+  ogg: { fmt: 'ogg', args: [] },
+  opus: { fmt: 'opus', args: [] }
+}
+
+/** Muxer arguments that keep `ext` from seeking back; null when the container cannot be written sequentially. */
+export function sequentialMuxerArgs(ext: string): { fmt: string; args: string[] } | null {
+  const e = ext.toLowerCase().replace(/^\./, '')
+  const m = SEQUENTIAL[e]
+  return m ? { fmt: m.fmt, args: [...m.args] } : null
+}
+
+/** Arguments that would make a muxer seek back (or a plain output): refused rather than silently stripped. */
+const FORBIDDEN = new Set(['faststart', '+faststart'])
+export function assertNoSeekBack(args: string[]): void {
+  args.forEach((a, i) => {
+    if (a === '-movflags' && args[i + 1] && args[i + 1].split(/[+,]/).some((f) => FORBIDDEN.has(f))) {
+      throw new Error('faststart rewrites the file start and cannot be written to a sealed output.')
+    }
+    if (a === '-f' && args[i + 1] === 'pipe') throw new Error('Unexpected output format.')
+  })
+}
+
+export interface SealedSeekableRun {
+  /** FFmpeg arguments up to, not including, the output. */
+  args: string[]
+  /** Final destination; the file appears here only when complete. */
+  dst: string
+  domain: Buffer
+  /** Per-file key for the new file's id (caller side wipes nothing; this wipes the copy it gets). Throws when the area is locked. */
+  key: (fileId: Buffer) => Buffer
+  /** Container extension without a dot; defaults to the destination's extension. */
+  ext?: string
+  signal?: AbortSignal
+  onTime?: (seconds: number) => void
+  /** True once the protected area was locked. */
+  locked?: () => boolean
+  /** Test seam: replaces the FFmpeg binary. */
+  bin?: string
+  /** Test seam: chunk size log2 (default 20 = 1 MiB is made by makeHeader). */
+  chunkLog2?: number
+}
+
+const LOCKED = 'A protected folder was locked while this was running, so it was stopped.'
+
+/** Runs FFmpeg writing a sealed file. Resolves when `dst` exists, complete and authenticated; otherwise leaves nothing. */
+export async function runFfmpegSealedSeekable(run: SealedSeekableRun): Promise<void> {
+  const ext = run.ext ?? run.dst.slice(run.dst.lastIndexOf('.') + 1)
+  const c = sequentialMuxerArgs(ext)
+  if (!c) throw new Error('This format needs a seekable output file, which a protected destination cannot have without a plain copy. Choose MKV, MP4 or another streaming format.')
+  assertNoSeekBack(run.args)
+  if (run.signal?.aborted) throw new Error('cancelled')
+  const bin = run.bin ?? FFMPEG
+  const header = makeHeader(run.domain, run.chunkLog2)
+  const part = `${run.dst}.part`
+  const lease = issueMmenc({ file: part, domain: run.domain.toString('hex'), key: () => run.key(header.fileId) } as MmencInput)
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const args = [
+        '-hide_banner', '-y', '-nostdin', '-progress', 'pipe:1', '-nostats',
+        '-protocol_whitelist', 'mmenc,file', '-mmenc_keyfd', '3', '-mmenc_header', header.raw.toString('hex'),
+        ...run.args, '-f', c.fmt, ...c.args, `mmenc:${part}`
+      ]
+      const proc = spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
+      let failed: Error | null = null
+      const k = proc.stdio[3] as NodeJS.WritableStream
+      k.on('error', () => undefined)
+      let key: Buffer | null = null
+      try {
+        key = lease.input.key()
+        k.end(key)
+      } catch (e) {
+        k.end()
+        failed = e as Error
+        proc.kill('SIGKILL')
+      } finally {
+        key?.fill(0)
+      }
+      lease.attach(proc)
+      let stderr = ''
+      proc.stdout!.on('data', (chunk: Buffer) => {
+        const m = [...chunk.toString().matchAll(/out_time_us=(\d+)/g)].pop()
+        if (m && run.onTime) run.onTime(Number(m[1]) / 1e6)
+      })
+      proc.stderr!.on('data', (chunk: Buffer) => {
+        stderr = (stderr + chunk.toString()).slice(-8000)
+      })
+      const onAbort = (): void => {
+        failed ??= new Error('cancelled')
+        proc.kill('SIGKILL')
+      }
+      run.signal?.addEventListener('abort', onAbort, { once: true })
+      proc.on('error', (e) => {
+        run.signal?.removeEventListener('abort', onAbort)
+        reject(e)
+      })
+      proc.on('close', (code) => {
+        run.signal?.removeEventListener('abort', onAbort)
+        if (failed) return reject(failed)
+        if (code !== 0) return reject(new Error(`ffmpeg exited with code ${code}\n${stderr.split(/\r?\n/).slice(-6).join('\n')}`.trim()))
+        resolve()
+      })
+    })
+    if (lease.revoked() || run.locked?.()) throw new Error(LOCKED)
+    await rename(part, run.dst)
+  } catch (err) {
+    await rm(part, { force: true }).catch(() => {})
+    await rm(run.dst, { force: true }).catch(() => {})
+    throw err
+  } finally {
+    lease.release()
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Capability probe: functional, because a binary without the write side answers EROFS.
+
+const probed = new Map<string, Promise<boolean>>()
+
+/** True when this FFmpeg binary can write a sealed MMENC2 file (a tiny NUT file is written, opened and compared). `MM_MMENC=0` turns it off. */
+export function mmencWriteUsable(bin: string): Promise<boolean> {
+  if (process.env['MM_MMENC'] === '0') return Promise.resolve(false)
+  let stamp = 0
+  try {
+    stamp = existsSync(bin) ? statSync(bin).mtimeMs : 0
+  } catch {
+    stamp = 0
+  }
+  const id = `${bin}|${stamp}`
+  let p = probed.get(id)
+  if (!p) {
+    p = probeWrite(bin).catch(() => false)
+    probed.set(id, p)
+  }
+  return p
+}
+
+async function probeWrite(bin: string): Promise<boolean> {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-wprobe-'))
+  try {
+    const domainKey = randomBytes(32)
+    const dst = path.join(dir, 'w.nut')
+    await runFfmpegSealedSeekable({
+      bin,
+      args: ['-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono', '-t', '0.2'],
+      dst,
+      domain: randomBytes(16),
+      key: (fileId) => fileKey(domainKey, fileId),
+      chunkLog2: 10 // several small chunks: exercises the chunk boundary and last-chunk logic
+    })
+    const plain = decryptChunked(domainKey, await readFile(dst))
+    return plain.length > 0
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+}

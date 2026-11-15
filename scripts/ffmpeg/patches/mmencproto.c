@@ -14,6 +14,15 @@
  * Lesser General Public License for more details.
  *
  * Usage:   ffmpeg -protocol_whitelist mmenc,file -mmenc_keyfd 3 -i mmenc:<path to MMENC2 file> ...
+ * Output:  ffmpeg ... -protocol_whitelist mmenc,file -mmenc_keyfd 3 -mmenc_header <96 hex chars> <muxer args> mmenc:<out>
+ *
+ * Writing is SEQUENTIAL ONLY: chunks are appended once and never rewritten, so no (key, nonce) pair
+ * ever seals two different plaintexts. The caller (src/main/mmencOutput.ts) creates the 48-byte header
+ * (fresh file id and nonce prefix) and derives the per-file key from it. A chunk is sealed only when
+ * more data follows (so it is provably not the last); close seals the remainder, possibly empty, as
+ * the last chunk. Any seek that is not to the current position fails with EIO, any error aborts
+ * without writing the last chunk (the file then fails to open), and nothing is ever written plain.
+ * Muxers must therefore not seek back (fragmented MP4, Matroska -live 1, NUT, ...).
  *
  * The 32-byte per-file AES-256 key is read once from the inherited file descriptor `keyfd`
  * (an anonymous pipe the parent passes as an extra stdio handle) and the descriptor is closed
@@ -70,6 +79,12 @@ typedef struct MmencContext {
     int64_t cached;             /* index of the chunk in `plain`, -1 = none */
     int64_t cached_len;
 
+    int writing;
+    char *header_hex;           /* option: the 48-byte header as 96 hex characters (write only) */
+    int64_t wfill;              /* plaintext bytes buffered in `plain` (write only) */
+    int64_t windex;             /* index of the chunk being filled */
+    int wfailed;                /* set until the header is written, and after any error */
+
 #if MM_HAVE_GCM
     BCRYPT_ALG_HANDLE alg;
     BCRYPT_KEY_HANDLE key;
@@ -78,13 +93,17 @@ typedef struct MmencContext {
 
 #define OFFSET(x) offsetof(MmencContext, x)
 #define D AV_OPT_FLAG_DECODING_PARAM
+#define E AV_OPT_FLAG_ENCODING_PARAM
 static const AVOption mmenc_options[] = {
     { "mmenc_keyfd", "inherited descriptor that delivers the 32-byte file key", OFFSET(keyfd),
-      AV_OPT_TYPE_INT, { .i64 = -1 }, -1, INT32_MAX, D },
+      AV_OPT_TYPE_INT, { .i64 = -1 }, -1, INT32_MAX, D | E },
+    { "mmenc_header", "MMENC2 header for a new file, 96 hex characters", OFFSET(header_hex),
+      AV_OPT_TYPE_STRING, { .str = NULL }, 0, 0, E },
     { NULL }
 };
 #undef OFFSET
 #undef D
+#undef E
 
 static const AVClass mmenc_class = {
     .class_name = "mmenc",
@@ -155,6 +174,38 @@ static int mm_open_chunk(MmencContext *c, int64_t index, int last, const uint8_t
         return AVERROR_INVALIDDATA; /* wrong key, changed, reordered, appended or cut file */
     return (int)ct_len;
 }
+
+/* Seals one chunk into `out` (plain_len + 16 bytes). Each (index, last) is used for exactly one chunk. */
+static int mm_seal_chunk(MmencContext *c, int64_t index, int last, const uint8_t *plain,
+                         int64_t plain_len, uint8_t *out)
+{
+    BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO info;
+    uint8_t nonce[MM_NONCE_LEN];
+    uint8_t empty = 0, outempty = 0;
+    ULONG got = 0;
+    NTSTATUS st;
+
+    memcpy(nonce, c->header + 40, 7);
+    nonce[7]  = (uint8_t)(index >> 24);
+    nonce[8]  = (uint8_t)(index >> 16);
+    nonce[9]  = (uint8_t)(index >> 8);
+    nonce[10] = (uint8_t)index;
+    nonce[11] = last ? 1 : 0;
+
+    BCRYPT_INIT_AUTH_MODE_INFO(info);
+    info.pbNonce    = nonce;
+    info.cbNonce    = MM_NONCE_LEN;
+    info.pbAuthData = c->header;
+    info.cbAuthData = MM_HEADER_LEN;
+    info.pbTag      = out + plain_len;
+    info.cbTag      = MM_TAG_LEN;
+
+    st = BCryptEncrypt(c->key, plain_len ? (PUCHAR)plain : &empty, (ULONG)plain_len, &info, NULL, 0,
+                       plain_len ? out : &outempty, (ULONG)plain_len, &got, 0);
+    if (st < 0 || (int64_t)got != plain_len)
+        return AVERROR_EXTERNAL;
+    return 0;
+}
 #else
 static void mm_wipe(void *p, size_t n)
 {
@@ -172,6 +223,12 @@ static void mm_crypto_close(MmencContext *c) {}
 
 static int mm_open_chunk(MmencContext *c, int64_t index, int last, const uint8_t *sealed,
                          int64_t sealed_len, uint8_t *out)
+{
+    return AVERROR(ENOSYS);
+}
+
+static int mm_seal_chunk(MmencContext *c, int64_t index, int last, const uint8_t *plain,
+                         int64_t plain_len, uint8_t *out)
 {
     return AVERROR(ENOSYS);
 }
@@ -242,6 +299,60 @@ static int mm_load_chunk(MmencContext *c, int64_t index)
     return ret;
 }
 
+static int mm_inner_write(MmencContext *c, const uint8_t *buf, int64_t len)
+{
+    while (len > 0) {
+        int n = ffurl_write(c->inner, buf, (int)FFMIN(len, (int64_t)1 << 20));
+        if (n <= 0)
+            return n < 0 ? n : AVERROR(EIO);
+        buf += n;
+        len -= n;
+    }
+    return 0;
+}
+
+/* Seals and appends the buffered chunk. Called with last = 0 only when more data follows. */
+static int mm_flush_chunk(MmencContext *c, int last)
+{
+    int ret = mm_seal_chunk(c, c->windex, last, c->plain, c->wfill, c->sealed);
+    if (ret < 0)
+        return ret;
+    ret = mm_inner_write(c, c->sealed, c->wfill + MM_TAG_LEN);
+    if (ret < 0)
+        return ret;
+    c->windex++;
+    c->wfill = 0;
+    return 0;
+}
+
+static int mmenc_write(URLContext *h, const unsigned char *buf, int size)
+{
+    MmencContext *c = h->priv_data;
+    int done = 0;
+
+    if (c->wfailed)
+        return AVERROR(EIO);
+    while (done < size) {
+        int64_t n;
+        int ret;
+
+        if (c->wfill == c->chunk_size) { /* full and more data follows: it is not the last chunk */
+            ret = mm_flush_chunk(c, 0);
+            if (ret < 0) {
+                c->wfailed = 1;
+                return ret;
+            }
+        }
+        n = FFMIN((int64_t)(size - done), c->chunk_size - c->wfill);
+        memcpy(c->plain + c->wfill, buf + done, n);
+        c->wfill += n;
+        c->pos   += n;
+        done     += (int)n;
+    }
+    c->size = c->pos;
+    return size;
+}
+
 static int mmenc_read(URLContext *h, unsigned char *buf, int size)
 {
     MmencContext *c = h->priv_data;
@@ -268,6 +379,24 @@ static int64_t mmenc_seek(URLContext *h, int64_t pos, int whence)
     MmencContext *c = h->priv_data;
     int64_t target;
 
+    if (c->writing) {
+        /* No rewrite, ever: only position queries succeed. A muxer that must patch earlier bytes
+         * (faststart, Cues, AVI index, GIF/WAV header sizes) fails here instead of reusing a nonce. */
+        if (whence == AVSEEK_SIZE)
+            return AVERROR(ENOSYS);
+        switch (whence & ~AVSEEK_FORCE) {
+        case SEEK_SET: target = pos;          break;
+        case SEEK_CUR: target = c->pos + pos; break;
+        case SEEK_END: target = c->pos + pos; break;
+        default:       return AVERROR(EINVAL);
+        }
+        if (target == c->pos)
+            return target;
+        c->wfailed = 1;
+        av_log(h, AV_LOG_ERROR, "mmenc: sealed output is sequential, refusing to seek back "
+               "(use a muxer that does not seek, e.g. fragmented MP4 or Matroska -live 1)\n");
+        return AVERROR(EIO);
+    }
     if (whence == AVSEEK_SIZE)
         return c->size;
     switch (whence & ~AVSEEK_FORCE) {
@@ -285,7 +414,13 @@ static int64_t mmenc_seek(URLContext *h, int64_t pos, int whence)
 static int mmenc_close(URLContext *h)
 {
     MmencContext *c = h->priv_data;
+    int ret = 0;
 
+    if (c->writing && c->inner && c->plain && c->sealed && !c->wfailed) {
+        /* The remainder (possibly empty) is the last chunk. After any error it is not written, so
+         * the truncated file can never open as complete. */
+        ret = mm_flush_chunk(c, 1);
+    }
     mm_crypto_close(c);
     if (c->plain) {
         mm_wipe(c->plain, c->chunk_size);
@@ -293,7 +428,10 @@ static int mmenc_close(URLContext *h)
     }
     av_freep(&c->sealed);
     mm_wipe(c->header, sizeof(c->header));
-    return ffurl_closep(&c->inner);
+    {
+        int r2 = ffurl_closep(&c->inner);
+        return ret < 0 ? ret : r2;
+    }
 }
 
 static int mmenc_open(URLContext *h, const char *filename, int flags, AVDictionary **options)
@@ -304,8 +442,10 @@ static int mmenc_open(URLContext *h, const char *filename, int flags, AVDictiona
     char *inner_url;
     int ret;
 
-    if (flags & AVIO_FLAG_WRITE)
-        return AVERROR(EROFS);
+    c->writing = !!(flags & AVIO_FLAG_WRITE);
+    if (c->writing && (flags & AVIO_FLAG_READ))
+        return AVERROR(EINVAL); /* no read-back: output is append only */
+    c->wfailed = 1;             /* until the header is on disk */
     c->cached = -1;
     c->inner_pos = -1;
 
@@ -330,12 +470,50 @@ static int mmenc_open(URLContext *h, const char *filename, int flags, AVDictiona
         ret = AVERROR(ENOMEM);
         goto fail;
     }
-    ret = ffurl_open_whitelist(&c->inner, inner_url, AVIO_FLAG_READ,
+    ret = ffurl_open_whitelist(&c->inner, inner_url, c->writing ? AVIO_FLAG_WRITE : AVIO_FLAG_READ,
                                &h->interrupt_callback, options, h->protocol_whitelist,
                                h->protocol_blacklist, h);
     av_free(inner_url);
     if (ret < 0)
         goto fail;
+
+    if (c->writing) {
+        int i;
+
+        if (!c->header_hex || strlen(c->header_hex) != 2 * MM_HEADER_LEN) {
+            av_log(h, AV_LOG_ERROR, "mmenc: -mmenc_header (96 hex characters) is required to write\n");
+            ret = AVERROR(EINVAL);
+            goto fail;
+        }
+        for (i = 0; i < MM_HEADER_LEN; i++) {
+            int hi = av_toupper(c->header_hex[2 * i]), lo = av_toupper(c->header_hex[2 * i + 1]);
+            hi = hi >= 'A' ? hi - 'A' + 10 : hi - '0';
+            lo = lo >= 'A' ? lo - 'A' + 10 : lo - '0';
+            if (hi < 0 || hi > 15 || lo < 0 || lo > 15) {
+                ret = AVERROR(EINVAL);
+                goto fail;
+            }
+            c->header[i] = (uint8_t)(hi << 4 | lo);
+        }
+        if (memcmp(c->header, "MMENC2", 6) != 0 || c->header[6] != 1 ||
+            c->header[7] < 10 || c->header[7] > 24) {
+            ret = AVERROR(EINVAL);
+            goto fail;
+        }
+        c->chunk_log2 = c->header[7];
+        c->chunk_size = (int64_t)1 << c->chunk_log2;
+        c->sealed = av_malloc(c->chunk_size + MM_TAG_LEN);
+        c->plain  = av_malloc(c->chunk_size);
+        if (!c->sealed || !c->plain) {
+            ret = AVERROR(ENOMEM);
+            goto fail;
+        }
+        ret = mm_inner_write(c, c->header, MM_HEADER_LEN);
+        if (ret < 0)
+            goto fail;
+        c->wfailed = 0;
+        return 0;
+    }
 
     ret = mm_inner_read(c, 0, c->header, MM_HEADER_LEN);
     if (ret < 0)
@@ -389,6 +567,7 @@ const URLProtocol ff_mmenc_protocol = {
     .name                = "mmenc",
     .url_open2           = mmenc_open,
     .url_read            = mmenc_read,
+    .url_write           = mmenc_write,
     .url_seek            = mmenc_seek,
     .url_close           = mmenc_close,
     .priv_data_size      = sizeof(MmencContext),
