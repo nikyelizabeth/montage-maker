@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { decryptChunked, fileKey, makeHeader } from '../src/main/chunked'
@@ -87,3 +87,33 @@ for (const ext of ['mp4', 'webm', 'mkv']) {
     }
   })
 }
+
+// Measured limit (SEC-scratch-intermediates-rest cp1): a sequential (live) WebM has no Duration or Cues, so alpha-motion
+// previews (proxies.ts, VP9+alpha WebM) stay a documented exception on restricted staging. If a future FFmpeg writes a
+// duration sequentially, this test fails on purpose: then switch proxies.ts to runFfmpegSealedSeekable.
+test('sealed alpha webm is sealed and VP9 but has no duration (why alpha previews stay an exception)', { skip }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mmenc-alpha-'))
+  try {
+    const domainKey = randomBytes(32)
+    const dst = path.join(dir, 'alpha.webm')
+    await runFfmpegSealedSeekable({
+      bin: BIN,
+      args: ['-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=10', '-t', '2', '-vf', 'format=yuva420p', '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-auto-alt-ref', '0', '-deadline', 'realtime', '-cpu-used', '8', '-g', '12'],
+      dst,
+      domain: randomBytes(16),
+      key: (fileId) => fileKey(domainKey, fileId),
+      chunkLog2: 12
+    })
+    const enc = readFileSync(dst)
+    assert.ok(!enc.includes(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])), 'no plaintext EBML marker in the sealed file')
+    const plainPath = path.join(dir, 'plain.webm')
+    writeFileSync(plainPath, decryptChunked(domainKey, enc))
+    const probe = spawnSync(BIN!.replace(/ffmpeg\.exe$/, 'ffprobe.exe'), ['-v', 'error', '-show_entries', 'format=duration:stream=codec_name', '-of', 'json', plainPath], { encoding: 'utf8' })
+    console.log(probe.stdout.replace(/\s+/g, ' '))
+    const j = JSON.parse(probe.stdout)
+    assert.equal(j.streams[0].codec_name, 'vp9')
+    assert.equal(j.format.duration, undefined, 'sequential WebM carries no duration')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
