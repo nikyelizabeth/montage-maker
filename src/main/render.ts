@@ -2135,9 +2135,10 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     const audioQ = exportAudio(s)
     // Equal parts: the sound is mixed once in 32-bit float and each part's samples are encoded on their own.
     const mixQ: AudioQuality = split ? { codec: 'pcm', depth: 32 } : audioQ
+    const sealAudio = (!!hooks.privateDir || readsProtectedContent(project0)) && (await mmencWriteUsable(FFMPEG))
     const audioFile = isLegacyMix(project, arrangement)
-      ? await renderAudio(project.audio, s, total, work, signal, mixQ, audioRange, (!!hooks.privateDir || readsProtectedContent(project0)) && (await mmencWriteUsable(FFMPEG)))
-      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, mixQ, audioRange)
+      ? await renderAudio(project.audio, s, total, work, signal, mixQ, audioRange, sealAudio)
+      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, mixQ, audioRange, sealAudio)
     if (stats) stats.ms.audio = Date.now() - a0
     a0 = Date.now()
     setPhase('overlays', 0)

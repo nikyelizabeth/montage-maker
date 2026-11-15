@@ -208,7 +208,7 @@ export function scratchRouting(sealedFile: string, work: string, plain: (args: s
  * input option group (`-protocol_whitelist ... -mmenc_keyfd N -i mmenc:<file>`) to splice into the command. Keys travel through inherited pipes (never argv); the lease lets `destroyScratch` kill the process.
  * Resolves with stdout; throws on a non-zero exit or when the scratch was destroyed meanwhile.
  */
-export async function scratchFfmpegRead(run: { files: string[]; args: (inputs: string[][]) => string[]; bin: string; signal?: AbortSignal }): Promise<Buffer> {
+export async function scratchFfmpegRead(run: { files: string[]; args: (inputs: string[][]) => string[]; bin: string; signal?: AbortSignal; onStderr?: (tail: string) => void }): Promise<Buffer> {
   const { domain } = ensureKey()
   const dom = Buffer.from(domain)
   const leases: MmencLease[] = []
@@ -252,6 +252,7 @@ export async function scratchFfmpegRead(run: { files: string[]; args: (inputs: s
         run.signal?.removeEventListener('abort', onAbort)
         if (leases.some((l) => l.revoked()) || !scratchActive()) return reject(new Error('Scratch space is closed (locked or quitting).'))
         if (code !== 0) return reject(new Error(`ffmpeg exited with code ${code}\n${stderr.split(/\r?\n/).slice(-6).join('\n')}`.trim()))
+        run.onStderr?.(stderr)
         resolve(Buffer.concat(out))
       })
     })

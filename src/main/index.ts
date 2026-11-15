@@ -150,6 +150,9 @@ import { scanCloudSyncLocations } from './library/cloudSyncCheck'
 import { clearProtectedClipboard, setProtectedClipboardPrefs, writeProtectedClipboard } from './protectedClipboard'
 import type { BackupCheck, CopyProgress } from '../shared/library'
 import { measureMix } from './mix'
+import { readsProtectedContent } from './privateRender'
+import { mmencWriteUsable } from './mmencOutput'
+import { FFMPEG as FFMPEG_BIN } from './ffmpeg'
 import { effectiveArrangement } from '../shared/montage/effects'
 import type { Loudness } from '../shared/montage/audio'
 import { checkInputs, clearRenderCache, removeRenderParts } from './render'
@@ -3309,7 +3312,9 @@ function registerIpc(): void {
       const a = effectiveArrangement(project)
       const fps = project.render.fps
       work = await makeWorkDir('loudness')
-      return await measureMix(project, a, Math.round(a.duration * fps) / fps, work, abort.signal)
+      // Protected media: the loudness measurement's partial mixes are sealed scratch, not plain WAV in the temp folder.
+      const sealed = readsProtectedContent(project) && (await mmencWriteUsable(FFMPEG_BIN))
+      return await measureMix(project, a, Math.round(a.duration * fps) / fps, work, abort.signal, sealed)
     } catch (err) {
       return { error: abort.signal.aborted ? 'Cancelled.' : (err as Error).message.split('\n')[0] }
     } finally {
