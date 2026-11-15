@@ -137,22 +137,6 @@ export function PluginBrowser(): React.JSX.Element {
             value={filter}
             onChange={setFilter}
           />
-          {hosting ? (
-            <div className="mu-plugins-hosting" data-testid="plugin-hosting">
-              <SegmentedControl
-                label="Run plugins"
-                showLabel
-                items={HOSTING.map((h) => ({ ...h, testId: `plugin-hosting-${h.id}` }))}
-                value={hosting.mode}
-                onChange={(mode) => void changeHosting({ kind: 'mode', mode })}
-              />
-              <InfoTip topic="Plugin hosting">
-                <p><b>Each alone</b> (default): every plugin runs in its own process. A crash affects only that plugin.</p>
-                <p><b>Per track</b>: the plugins of one track share a process. <b>Shared</b>: all plugins share as few processes as possible. Both use less memory and start faster; a crash restarts the other plugins of that process with their settings.</p>
-                <p>Plugins that crashed, hung or were quarantined, and plugins set to Always run alone, always run alone. Sandboxed plugins only share with copies of the same plugin.</p>
-              </InfoTip>
-            </div>
-          ) : null}
           {list && list.rows.length > 0 ? <PluginSummary total={list.rows.length} quarantined={quarantined} /> : null}
           {scanning && progress ? <ScanProgress progress={progress} /> : null}
           {error ? <ErrorNotice title="Plugins">{error}</ErrorNotice> : null}
@@ -268,13 +252,30 @@ export function PluginBrowser(): React.JSX.Element {
             </InfoTip>
           </section>
 
+          {hosting ? (
+            <div className="mu-plugins-hosting" data-testid="plugin-hosting">
+              <SegmentedControl
+                label="Run plugins"
+                showLabel
+                items={HOSTING.map((h) => ({ ...h, testId: `plugin-hosting-${h.id}` }))}
+                value={hosting.mode}
+                onChange={(mode) => void changeHosting({ kind: 'mode', mode })}
+              />
+              <InfoTip topic="Plugin hosting">
+                <p><b>Each alone</b> (default): every plugin runs in its own process. A crash affects only that plugin.</p>
+                <p><b>Per track</b>: the plugins of one track share a process. <b>Shared</b>: all plugins share as few processes as possible. Both use less memory and start faster; a crash restarts the other plugins of that process with their settings.</p>
+                <p>Plugins that crashed, hung or were quarantined, and plugins set to Always run alone, always run alone. Sandboxed plugins only share with copies of the same plugin.</p>
+              </InfoTip>
+            </div>
+          ) : null}
+
           <section className="mu-plugins-folders-card" aria-label="Plugin folders">
             <h3>Plugin folders</h3>
             <table className="mu-audio-table mu-plugins-folders" data-testid="plugin-folders">
               <tbody>
                 {(list?.folders ?? []).map((f) => (
                   <tr key={`${f.standard ? 's' : 'u'}:${f.path}`}>
-                    <td>{f.path}</td>
+                    <td><span className="mu-plugins-path" title={f.path}>{f.path}</span></td>
                     <td>{f.standard ? <span className="mu-note" title="Standard VST3 folder">Standard</span> : <Button kind="ghost" disabled={scanning} onClick={() => void act(() => pluginService.removeFolder(f.path))}>Remove</Button>}</td>
                   </tr>
                 ))}
@@ -299,7 +300,7 @@ export function PluginBrowser(): React.JSX.Element {
                 <dt>Format</dt><dd>{selected.format}</dd>
                 <dt>Status</dt><dd>{selected.status === 'quarantined' ? `Quarantined${selected.reason ? `: ${selected.reason}` : ''}` : 'Found'}{selected.trustedScan ? ' (Trusted scan)' : ''}</dd>
                 {selected.detail ? <><dt>Detail</dt><dd>{selected.detail}</dd></> : null}
-                <dt>File</dt><dd className="mu-plugins-path">{selected.file}</dd>
+                <dt>File</dt><dd><span className="mu-plugins-path" title={selected.file}>{selected.file}</span></dd>
                 {hosting && selected.uid ? (
                   <>
                     <dt className="mu-plugins-hosting-dt">Hosting</dt>
