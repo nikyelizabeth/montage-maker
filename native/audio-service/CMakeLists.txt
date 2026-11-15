@@ -483,6 +483,16 @@ if(WIN32)
                 OUTPUT_NAME "MirageStubClap${mode}"
                 SUFFIX ".clap")
         endforeach()
+        # CLAP unit through the real mm-plugin-host (Win32, no JUCE): gain, latency, state, crash/restart, LPAC.
+        add_executable(mm_clap_host_test test/clap_host_test.cpp)
+        target_compile_definitions(mm_clap_host_test PRIVATE UNICODE _UNICODE)
+        target_include_directories(mm_clap_host_test PRIVATE src)
+        target_link_libraries(mm_clap_host_test PRIVATE userenv advapi32 ws2_32 ole32 oleaut32 winmm bcrypt)
+        add_dependencies(mm_clap_host_test mm_plugin_host mm_clap_stub_gain)
+        set_target_properties(mm_clap_host_test PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+            OUTPUT_NAME "mm-clap-host-test")
     endif()
 endif()
 
