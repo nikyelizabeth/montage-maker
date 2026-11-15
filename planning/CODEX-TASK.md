@@ -1,12 +1,13 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: 83f597f57 R12b-stems-midi cp1 audit (cp2 code commit follows)
-Done: cp1; cp2 code (request variants, stemVariants.ts, main batch for mix + stems, dialog "Also save as")
-Next action: help (export-wav.md) + COVERAGE + real harness shot of "Also save as", full npm test + build, report, log, Status done.
-Failing: none (stemVariants 5/5, native stems 3/3, related 77/77, typecheck clean)
+Last commit: c007be428 R12b-stems-midi cp2 code (final docs/report commit follows)
+Done: cp1, cp2 (code, tests, help, COVERAGE, harness passAll, full npm test 5222/0 fail, build ok)
+Next action: none (task done; UIREVIEW queued as planning/queue/3711e1-UIREVIEW-R12b-stems-midi.md)
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
+Output: 83f597f57, c007be428, final docs/report commit
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
