@@ -30,6 +30,7 @@ import { CompError, compRegions, toTake, validateComping, type Comp, type CompPi
 import { musicOpFamily, runMusicBatchCommands, wrapAutomationRunResult } from './musicModelComplexityHelpers'
 import { gameMetadataProblem, type GameMetadata } from '../gameMetadata'
 import { vcaListProblem } from './vcaModel'
+import { macroListProblem } from './macroModel'
 
 export type { MusicSource }
 
@@ -628,6 +629,8 @@ export type MusicCommand =
   | { op: 'setSpaces'; spaces: unknown[]; sources?: MusicSource[]; label?: string }
   /** G-4: replaces the mixer VCA list (`vca.ts`: build it with the command helpers there). Validated; an empty list removes the key. */
   | { op: 'setVcas'; vcas: unknown[]; label?: string }
+  /** G-4: replaces the mixer macro list (`macros.ts` builds it; moving a macro is a batch with the values it sets). */
+  | { op: 'setMacros'; macros: unknown[]; label?: string }
   /** `source` (for a `music` media reference): added to `sources` in the same step when its id is not listed yet. */
   | { op: 'addClip'; trackId: string; clip: NewClip; source?: MusicSource }
   | { op: 'moveClip'; id: string; start: number; trackId?: string }
@@ -699,6 +702,7 @@ export function commandLabel(c: MusicCommand): string {
     case 'setPluginSlots': return c.label ?? 'Change plugins'
     case 'setSpaces': return c.label ?? 'Change spaces'
     case 'setVcas': return c.label ?? 'Change VCA'
+    case 'setMacros': return c.label ?? 'Change macros'
     case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
     case 'renameMarker': return 'Rename location'
     case 'removeMarker': return 'Remove location'
@@ -715,7 +719,7 @@ export function commandLabel(c: MusicCommand): string {
 }
 
 /** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
-const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'setSpaces' | 'setVcas' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'setSpaces' | 'setVcas' | 'setMacros' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
   addMidiTrack: 'Add MIDI track',
   removeEmptyMidiTrack: 'Remove empty MIDI track',
   midi: 'Edit MIDI clip',
@@ -1478,6 +1482,16 @@ function runSetVcas(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setVcas' 
   return { ...s, vcas: structuredClone(cmd.vcas) }
 }
 
+function runSetMacros(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setMacros' }>): MusicSection | Refusal {
+  const p = macroListProblem(cmd.macros)
+  if (p) return no(p)
+  if (cmd.macros.length === 0) {
+    const { macros: _old, ...rest } = s
+    return rest as MusicSection
+  }
+  return { ...s, macros: structuredClone(cmd.macros) }
+}
+
 /** Nested batch runner (batches do not nest; first refusal aborts the whole batch). */
 function runBatch(s: MusicSection, cmd: Extract<MusicCommand, { op: 'batch' }>): MusicSection | Refusal {
   return runMusicBatchCommands(s, cmd.commands, run, isMusicSection, no)
@@ -1494,7 +1508,7 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (family === 'transport') return runTransportOps(s, cmd as TransportOpsCommand)
   if (family === 'pluginSlots') return runPluginSlots(s, cmd as Extract<MusicCommand, { op: 'setPluginSlots' }>)
   if (family === 'spaces') return runSetSpaces(s, cmd as Extract<MusicCommand, { op: 'setSpaces' }>)
-  if (family === 'vcas') return runSetVcas(s, cmd as Extract<MusicCommand, { op: 'setVcas' }>)
+  if (family === 'vcas') return cmd.op === 'setMacros' ? runSetMacros(s, cmd) : runSetVcas(s, cmd as Extract<MusicCommand, { op: 'setVcas' }>)
   if (family === 'clip') return runClipOps(s, cmd as ClipOpsCommand)
   if (family === 'clipStretch') return runClipStretch(s, cmd as Extract<MusicCommand, { op: 'setClipStretch' }>)
   if (family === 'comp') return runCompOps(s, cmd as CompOpsCommand)
