@@ -7,7 +7,7 @@ import path from 'node:path'
 import { decryptChunked, fileKey, makeHeader } from './chunked'
 import { readFile } from 'node:fs/promises'
 import { FFMPEG } from './ffmpeg'
-import { deliverKeys, issueMmenc, keyStdio, mmencUsable, type MmencInput } from './mmencInput'
+import { deliverKeys, issueMmenc, keyStdio, mmencUsable, type MmencInput, type MmencLease } from './mmencInput'
 import { localArgs } from './protectedPaths'
 
 /**
@@ -75,6 +75,11 @@ export interface SealedSeekableRun {
   ext?: string
   signal?: AbortSignal
   onTime?: (seconds: number) => void
+  /**
+   * Sealed scratch files read as inputs (`scratchFfmpegTransform` builds the groups in `args`, key pipes fd 3..).
+   * Cannot be combined with protected Library inputs in the same run (their pipes would take the same fds).
+   */
+  inputLeases?: MmencLease[]
   /** True once the protected area was locked. */
   locked?: () => boolean
   /** Test seam: replaces the FFmpeg binary. */
@@ -97,7 +102,13 @@ export async function runFfmpegSealedSeekable(run: SealedSeekableRun): Promise<v
   const part = `${run.dst}.part`
   // Protected inputs (Library items) are resolved as `runFfmpeg` does: key pipes are fd 3.. for the inputs, the output key follows.
   const local = await localArgs(run.args, run.signal, { mmenc: await mmencUsable(bin) })
-  const outFd = 3 + local.mmenc.length
+  const inputLeases = run.inputLeases ?? []
+  if (inputLeases.length && local.mmenc.length) {
+    local.release()
+    throw new Error('A sealed scratch input and a protected Library input cannot be read in the same run.')
+  }
+  const keyLeases = [...local.mmenc, ...inputLeases]
+  const outFd = 3 + keyLeases.length
   const lease = issueMmenc({ file: part, domain: run.domain.toString('hex'), key: () => run.key(header.fileId) } as MmencInput)
   try {
     await new Promise<void>((resolve, reject) => {
@@ -108,8 +119,8 @@ export async function runFfmpegSealedSeekable(run: SealedSeekableRun): Promise<v
         ...local.args, '-f', c.fmt, ...c.args,
         '-mmenc_keyfd', String(outFd), '-mmenc_header', header.raw.toString('hex'), `mmenc:${part}`
       ]
-      const proc = spawn(bin, args, { windowsHide: true, stdio: [...keyStdio(['ignore', 'pipe', 'pipe'], local.mmenc), 'pipe'] })
-      deliverKeys(proc, local.mmenc)
+      const proc = spawn(bin, args, { windowsHide: true, stdio: [...keyStdio(['ignore', 'pipe', 'pipe'], keyLeases), 'pipe'] })
+      deliverKeys(proc, keyLeases)
       let failed: Error | null = null
       const k = proc.stdio[outFd] as NodeJS.WritableStream
       k.on('error', () => undefined)
@@ -149,7 +160,7 @@ export async function runFfmpegSealedSeekable(run: SealedSeekableRun): Promise<v
         resolve()
       })
     })
-    if (lease.revoked() || run.locked?.() || local.revoked()) throw new Error(LOCKED)
+    if (lease.revoked() || run.locked?.() || local.revoked() || inputLeases.some((l) => l.revoked())) throw new Error(LOCKED)
     await rename(part, run.dst)
   } catch (err) {
     await rm(part, { force: true }).catch(() => {})

@@ -151,8 +151,7 @@ export async function destroyScratch(): Promise<void> {
  * FFmpeg writes a sealed scratch file itself (no plain bytes on disk): `run.dst` gets a fresh MMENC2 file under the
  * session key. The container must be sequentially writable (see `sequentialMuxerArgs`). Control thread only.
  */
-export async function scratchFfmpegWrite(run: Omit<SealedSeekableRun, 'domain' | 'key'>): Promise<void> {
-  const { domain } = ensureKey()
+export async function scratchFfmpegWrite(run: Omit<SealedSeekableRun, 'domain' | 'key'>): Promise<void> {  const { domain } = ensureKey()
   const dom = Buffer.from(domain)
   await mkdir(path.dirname(run.dst), { recursive: true })
   // The writer's own lease carries the scratch domain, so `destroyScratch` kills the process through revokeMmencDomain.
@@ -256,6 +255,45 @@ export async function scratchFfmpegRead(run: { files: string[]; args: (inputs: s
         resolve(Buffer.concat(out))
       })
     })
+  } finally {
+    for (const l of leases) l.release()
+  }
+}
+
+/**
+ * Reads sealed scratch files and writes a new sealed scratch file (`dst`), never a plain byte in between.
+ * `args(inputs)` gets one input option group per file (see `scratchFfmpegRead`) and returns the arguments up to,
+ * not including, the output. Control thread only.
+ */
+export async function scratchFfmpegTransform(run: { files: string[]; args: (inputs: string[][]) => string[]; dst: string; signal?: AbortSignal; onTime?: (s: number) => void; bin?: string }): Promise<void> {
+  const { domain } = ensureKey()
+  const dom = Buffer.from(domain)
+  const leases: MmencLease[] = []
+  try {
+    for (const file of run.files) {
+      if (!existsSync(file)) throw new Error('The scratch file is gone.')
+      const fd = await open(file, 'r')
+      const head = Buffer.alloc(HEADER_LEN)
+      try {
+        await fd.read(head, 0, HEADER_LEN, 0)
+      } finally {
+        await fd.close()
+      }
+      const { fileId } = parseHeader(head)
+      leases.push(
+        issueMmenc({
+          file,
+          domain: dom.toString('hex'),
+          key: () => {
+            const k = keyFor(dom)
+            if (!k) throw new Error('Scratch space is closed (locked or quitting).')
+            return fileKey(k, fileId)
+          }
+        })
+      )
+    }
+    const groups = leases.map((l, k) => ['-protocol_whitelist', 'mmenc,file', '-mmenc_keyfd', String(3 + k), '-i', `mmenc:${l.input.file}`])
+    await scratchFfmpegWrite({ args: run.args(groups), dst: run.dst, signal: run.signal, onTime: run.onTime, bin: run.bin, inputLeases: leases })
   } finally {
     for (const l of leases) l.release()
   }

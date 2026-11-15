@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: 44cf168ab SEC-scratch-intermediates-j2k-wav report (cp1 in-app check commit follows)
-Done: cp1 in-app check (planning/app/checks/sec-sealed-j2k-intermediate.mjs, 8/8; needs a fresh `npm run build` first)
-Next action: cp2 per-track track_i.wav on sealed scratch in render.ts renderAudio (~547)
+Last commit: ae7a2b336 cp1 in-app check (cp2 commit follows)
+Done: cp1 in-app check (planning/app/checks/sec-sealed-j2k-intermediate.mjs, 8/8; needs a fresh `npm run build` first); cp2 sealed per-track PCM + joined sequence (src/main/renderAudio.ts, scratchFfmpegTransform, test/renderAudioSealed.test.ts 2/2, SECURITY.md)
+Next action: cp3 segments/composites with a concat-list reader, or document the exception (grep privateJobDir callers vs SECURITY.md); then report + log line
 Failing: none
 Files in progress (uncommitted): none of mine; test/j2kProbe.scratch.test.ts, test/tmpMeasureFrameDrift.test.ts are pre-existing untracked
 

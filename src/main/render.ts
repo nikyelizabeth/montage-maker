@@ -18,7 +18,7 @@ import { keyframeExpr, partSamples } from '../shared/parts'
 import { placeLayers } from '../shared/montage/layers'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
 import { placeTexts, textWork } from '../shared/montage/text'
-import { FFPROBE, probeMedia, runCapture, runFfmpeg, type RunOptions } from './ffmpeg'
+import { FFMPEG, FFPROBE, probeMedia, runCapture, runFfmpeg, type RunOptions } from './ffmpeg'
 import { canSeal, runSealedTo, sealedRouting, type SealedTarget } from './sealedOutput'
 import { imageMeta, needsImagePipe, pipeStill, sharpInput } from './images'
 import { webpAnimation } from './animatedWebp'
@@ -35,6 +35,8 @@ import { kindFromFrames, stillImageInput } from '../shared/stillGif'
 import { scheduler, type Want } from './scheduler'
 import { renderCacheDir } from './storage'
 import { readsProtectedContent, renderDirs } from './privateRender'
+import { mmencWriteUsable } from './mmencOutput'
+import { listLine, renderAudio, sec } from './renderAudio'
 import { scratchPath, scratchRemove, scratchRouting } from './scratch'
 import {
   batchFinalMode,
@@ -77,7 +79,6 @@ const CONCAT_CHUNK = 500
 const MIN_SEGMENT_BYTES = 1024
 const CACHE_CAP_BYTES = 8e9
 
-const sec = (n: number): string => n.toFixed(3)
 
 const validColor = (c: string | undefined): string => (c && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : BLACK)
 
@@ -242,7 +243,6 @@ export const partFile = (file: string): string => {
   return `${file.slice(0, file.length - ext.length)}.part${ext}`
 }
 
-const listLine = (f: string): string => `file '${f.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`
 
 /** `background`: the scene's one colour (`sceneBaseColor`), which pads the panel's pictures. */
 function lookFor(rect: PxRect, s: RenderSettings, cfg: PanelConfig | undefined, background: string): Look {
@@ -528,43 +528,6 @@ function audioWork(s: RenderSettings): { audioCodec: AudioQuality['codec']; audi
   const q = exportAudio(s)
   const { bps, spread } = audioBitrate(q, MIX_SOURCE)
   return { audioCodec: q.codec, audioBps: bps, audioSpread: spread }
-}
-
-/** Mixes the music into one file (with the export's audio settings) so the final encode has a single audio input. */
-async function renderAudio(
-  audio: AudioTrack[],
-  s: RenderSettings,
-  duration: number,
-  work: string,
-  signal: AbortSignal,
-  quality: AudioQuality = defaultAudio('mp4'),
-  range?: { start: number; end: number }
-): Promise<string | null> {
-  const audioLen = audio.reduce((sum, t) => sum + t.duration, 0)
-  if (!audio.length || audioLen <= 0) return null
-  const distinct = [...new Set(audio.map((t) => t.path))]
-  const normalized = new Map<string, string>()
-  await mapLimit(distinct, 2, async (p, i) => {
-    const out = path.join(work, `track_${i}.wav`)
-    await scheduler.run(
-      { lane: 'work', priority: 'background', threads: 1, memMB: 100 },
-      () => runFfmpeg(['-i', p, '-vn', '-ac', '2', '-ar', '48000', '-c:a', 'pcm_s16le', out], { signal }),
-      signal
-    )
-    normalized.set(p, out)
-  }, signal)
-  const repeats = s.loopAudio && audioLen < duration ? Math.ceil(duration / audioLen) : 1
-  const sequence = Array.from({ length: repeats }, () => audio.map((t) => normalized.get(t.path)!)).flat()
-  const list = path.join(work, 'audio.txt')
-  await writeFile(list, sequence.map(listLine).join('\n'))
-  const fade = Math.min(s.audioFadeOut, duration / 2)
-  let af = `apad,atrim=end=${sec(duration)}`
-  if (fade > 0) af += `,afade=t=out:st=${sec(duration - fade)}:d=${sec(fade)}`
-  if (range) af += `,atrim=start=${sec(range.start)}:end=${sec(range.end)},asetpts=PTS-STARTPTS`
-  const enc = audioOut(quality)
-  const out = path.join(work, enc.file)
-  await runFfmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-af', af, ...enc.args, out], { signal })
-  return out
 }
 
 function composeArgs(
@@ -2173,7 +2136,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     // Equal parts: the sound is mixed once in 32-bit float and each part's samples are encoded on their own.
     const mixQ: AudioQuality = split ? { codec: 'pcm', depth: 32 } : audioQ
     const audioFile = isLegacyMix(project, arrangement)
-      ? await renderAudio(project.audio, s, total, work, signal, mixQ, audioRange)
+      ? await renderAudio(project.audio, s, total, work, signal, mixQ, audioRange, (!!hooks.privateDir || readsProtectedContent(project0)) && (await mmencWriteUsable(FFMPEG)))
       : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, mixQ, audioRange)
     if (stats) stats.ms.audio = Date.now() - a0
     a0 = Date.now()
