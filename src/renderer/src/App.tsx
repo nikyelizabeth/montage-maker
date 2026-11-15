@@ -124,7 +124,9 @@ import { t } from './store/i18n'
 import { sourcesOf } from '../../shared/music/sources'
 import { isProtectedAudioRef } from '../../shared/protectedAudio'
 import type { MenuItem } from './components/Menu'
-import { getBindingsVersion, registerCommands, runCommand, subscribeBindings } from './store/commands'
+import { registerCommands, runCommand } from './store/commands'
+import { MenuBarBindings } from './components/MenuBarBindings'
+import type { BarMenu } from './components/MenuBar'
 import { cancelInstrumentBounce, getBounceUi, subscribeBounceUi } from './store/instrumentBounce'
 import { useShortcuts } from './useShortcuts'
 import { getLibrarySelection } from './store/librarySelection'
@@ -482,8 +484,6 @@ export default function App(): React.JSX.Element {
   // Only the yes/no is subscribed, so a changing selection re-renders App when it becomes empty or non-empty, not on every click.
   const clipSelected = useSyncExternalStore(subscribeSelection, () => getSelection().keys.size > 0)
   const instrumentBounce = useSyncExternalStore(subscribeBounceUi, getBounceUi)
-  // REACH-22: menus omit unbound rows; re-resolve when MediaPlayer (and other late mounts) register handlers.
-  useSyncExternalStore(subscribeBindings, getBindingsVersion)
 
   // Command bindings (H2b): registered once; they call the latest closures that App assigns each render (below the early returns).
   const appCommands = useRef<Record<string, AppCommand>>({})
@@ -2419,14 +2419,16 @@ export default function App(): React.JSX.Element {
     .reverse()
     .slice(0, HISTORY_MENU_LIMIT)
     .map((s) => ({ label: s.label, onSelect: () => jumpHistory(s.id) }))
-  const headerMenus = MENU_MODEL.map((m) => ({
-    id: m.id,
-    label: m.label,
-    items: resolveMenu(m.items, {
-      ctx: cmdCtx,
-      dynamic: { recent: recentItems, presets: presetItems, undoSteps: undoStepItems, redoSteps: redoStepItems }
-    })
-  })).filter((m) => m.items.length > 0)
+  // Resolved inside MenuBarBindings so a late-registered handler (REACH-22) re-renders only the menu row.
+  const resolveHeaderMenus = (): BarMenu[] =>
+    MENU_MODEL.map((m) => ({
+      id: m.id,
+      label: m.label,
+      items: resolveMenu(m.items, {
+        ctx: cmdCtx,
+        dynamic: { recent: recentItems, presets: presetItems, undoSteps: undoStepItems, redoSteps: redoStepItems }
+      })
+    })).filter((m) => m.items.length > 0)
 
   const ctx: MontageCtx = {
     project,
@@ -3435,6 +3437,8 @@ export default function App(): React.JSX.Element {
       aria-hidden={gate !== null}
       data-notifications-open={notifUi.open ? '1' : undefined}
     >
+      <MenuBarBindings resolve={resolveHeaderMenus}>
+      {(headerMenus) => (
       <Header
         view={view}
         onView={openPage}
@@ -3471,6 +3475,8 @@ export default function App(): React.JSX.Element {
         guest={guest === true}
         unlocked={unlocked}
       />
+      )}
+      </MenuBarBindings>
 
       {appShellPages()}
       {appShellMontage()}

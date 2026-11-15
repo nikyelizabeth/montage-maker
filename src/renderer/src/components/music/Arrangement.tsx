@@ -554,37 +554,33 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     }
     return items
   }, [clipMenu, selected, section]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Registered once per inView change; the handlers call the latest closures through the ref. Re-registering on every render
+  // notified binding subscribers on every Arrangement render and, with App subscribed, looped into React #185.
+  const arrangeCommandRuns = useRef<Record<string, () => void>>({})
+  arrangeCommandRuns.current = {
+    [STRIP_SILENCE_LABS_ID]: () => openStripSilence(),
+    [CROSSFADE_EDITOR_LABS_ID]: () => openCrossfadeEditor(),
+    [TRACK_TRANSFER_LABS_ID]: () => openTrackImport(),
+    'labs.trackTransferExport': () => exportSelectedTracks(),
+    'music.editModeGrid': () => setEditMode('grid'),
+    'music.editModeSlip': () => setEditMode('slip'),
+    'music.editModeShuffle': () => setEditMode('shuffle'),
+    'music.editModeSpot': () => setEditMode('spot'),
+    'music.spotClip': () => {
+      const id = musicSelection().clips[0]
+      if (!id) {
+        setNote('Select one audio clip to spot.')
+        return
+      }
+      setSpotClipId(id)
+    }
+  }
   useEffect(() => {
     if (inView) return
-    return registerCommands({
-      [STRIP_SILENCE_LABS_ID]: {
-        run: () => openStripSilence()
-      },
-      [CROSSFADE_EDITOR_LABS_ID]: {
-        run: () => openCrossfadeEditor()
-      },
-      [TRACK_TRANSFER_LABS_ID]: {
-        run: () => openTrackImport()
-      },
-      'labs.trackTransferExport': {
-        run: () => exportSelectedTracks()
-      },
-      'music.editModeGrid': { run: () => setEditMode('grid') },
-      'music.editModeSlip': { run: () => setEditMode('slip') },
-      'music.editModeShuffle': { run: () => setEditMode('shuffle') },
-      'music.editModeSpot': { run: () => setEditMode('spot') },
-      'music.spotClip': {
-        run: () => {
-          const id = musicSelection().clips[0]
-          if (!id) {
-            setNote('Select one audio clip to spot.')
-            return
-          }
-          setSpotClipId(id)
-        }
-      }
-    })
-  })
+    return registerCommands(
+      Object.fromEntries(Object.keys(arrangeCommandRuns.current).map((id) => [id, { run: () => arrangeCommandRuns.current[id]?.() }]))
+    )
+  }, [inView])
   useEffect(() => {
     const w = window as unknown as {
       __mmStripSilence?: unknown
