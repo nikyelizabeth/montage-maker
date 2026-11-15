@@ -99,8 +99,9 @@ export async function runFfmpegSealedSeekable(run: SealedSeekableRun): Promise<v
     await new Promise<void>((resolve, reject) => {
       const args = [
         '-hide_banner', '-y', '-nostdin', '-progress', 'pipe:1', '-nostats',
-        '-protocol_whitelist', 'mmenc,file', '-mmenc_keyfd', '3', '-mmenc_header', header.raw.toString('hex'),
-        ...run.args, '-f', c.fmt, ...c.args, `mmenc:${part}`
+        '-protocol_whitelist', 'mmenc,file',
+        ...run.args, '-f', c.fmt, ...c.args,
+        '-mmenc_keyfd', '3', '-mmenc_header', header.raw.toString('hex'), `mmenc:${part}`
       ]
       const proc = spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe', 'pipe'] })
       let failed: Error | null = null

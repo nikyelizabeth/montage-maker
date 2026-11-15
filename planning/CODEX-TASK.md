@@ -1,15 +1,35 @@
-﻿# Task
+﻿## STATE (updated 2026-11-14 by Claude)
+Last commit: see git log (SEC-mmenc-write-verify)
+Done: cp1 (7/7 pass, 0 skipped), cp2 (byte scan in test; public-safe audit not runnable: no public-safe binary), cp3 (HANDOFF + SECURITY)
+Next action: none for this task; SEC-scratch-intermediates-rest may now run.
+Failing: none
+Files in progress (uncommitted): none
+
 Status: done
 Overlap-ok: yes (manager 2026-11-14)
-Model: sonnet
-Agents: claude
-Id: FIX-ffmpeg-whitelist-mmencOutput
+Model: opus
+Id: SEC-mmenc-write-verify
 Release: 1.6.12
 Lane: A
 Size: small
-Owns: test/ffmpegProtocolWhitelist.test.ts, src/main/mmencOutput.ts (whitelist args only), planning/reports/
+Depends: owner has run `npm run build:ffmpeg` after commit of 3600s3h2 (vendor ffmpeg lists `mmenc_header` in `ffmpeg -h protocol=mmenc`)
+Owns: scripts/ffmpeg/patches/mmencproto.c, src/main/mmencOutput.ts, test/mmencOutput.test.ts, docs/SECURITY.md, docs/HANDOFF.md
+Must-not-touch: MMENC2 format, key handling rules
 
-## Goal
-develop npm test is red again: test/ffmpegProtocolWhitelist.test.ts "every direct FFmpeg spawn site has a recorded whitelist decision" â€” new spawn site src/main/mmencOutput.ts (from SEC-mmenc-write-sequential) has no recorded decision. Confirm it passes an explicit -protocol_whitelist with only what it needs (mmenc + pipe/file as required; never network protocols) and record the decision with its reason. Do not loosen the test.
-Also seen in the same run (logs/laneb-check for lane-b cc5fadf84f): "native real-time core: all headless tests pass" failed on multicore worst-join / perf-timing overhead while the PC was busy (owner FFmpeg build 21:31-21:37). Re-run npm run test:rt twice on an idle moment; if it fails only on timing budgets under load, report it as a timing-sensitive candidate in planning/reports/FLAKY-CANDIDATES.md (do not change budgets); if it fails consistently, report the failing assertion.
-FULL npm test before commit.
+Goal: verify and finish the sequential sealed output written in 3600s3h2 (report planning/reports/3600s3h2.md).
+
+Checkpoints
+1. Done when `node --import ./test/ts-hooks.mjs --test test/mmencOutput.test.ts` passes all 6 (none skipped) with the rebuilt binary; fix any C compile/logic error found. Add a test that a seek-back muxer (e.g. classic mp4 via raw `-f mp4` without movflags) fails and leaves no dst/.part.
+2. `npm run ffmpeg:audit` public-safe PASS; byte scan shows no plaintext marker.
+3. HANDOFF + SECURITY updated; SEC-scratch-intermediates-rest becomes runnable (callers use NUT/Matroska for AVI/GIF/WAV intermediates).
+
+Manager decisions: sequential only (no chunk rewrite, GCM nonce reuse); never fall back to plain; no agent-run full FFmpeg rebuild.
+
+## Manager 2026-11-14 21:31
+BLOCKED until the owner runs `npm run build:ffmpeg` again (requested 21:31). Stop now; the manager re-queues this after the rebuild.
+
+
+
+
+## Manager 2026-11-14 21:47
+Owner rebuilt FFmpeg with the sequential mmenc write patch (artifacts/ffmpeg/bin/ffmpeg.exe 21:37 PT). Run test/mmencOutput.test.ts (expect 6 pass, 0 skipped) and do checkpoints 1-3 now.

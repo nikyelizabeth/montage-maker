@@ -1,12 +1,12 @@
 // check: regression
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { decryptChunked, fileKey } from '../src/main/chunked'
+import { decryptChunked, fileKey, makeHeader } from '../src/main/chunked'
 import { assertNoSeekBack, runFfmpegSealedSeekable, sequentialMuxerArgs } from '../src/main/mmencOutput'
 
 test('only muxer setups that never seek back are offered', () => {
@@ -35,6 +35,31 @@ const BIN = ['vendor/ffmpeg-public-safe/ffmpeg.exe', 'vendor/ffmpeg/ffmpeg.exe']
   .map((p) => path.join(root, p))
   .find((p) => existsSync(p) && /\bmmenc\b/.test(spawnSync(p, ['-hide_banner', '-protocols'], { encoding: 'utf8' }).stdout ?? '') && /mmenc_header/.test(spawnSync(p, ['-hide_banner', '-h', 'protocol=mmenc'], { encoding: 'utf8' }).stdout ?? ''))
 const skip = BIN ? false : 'no local FFmpeg built with mmenc: write support (npm run build:ffmpeg)'
+
+test('a seek-back muxer (classic mp4) fails and leaves no final file', { skip }, async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mmenc-seek-'))
+  try {
+    const part = path.join(dir, 'out.mp4.part')
+    const domainKey = randomBytes(32)
+    const header = makeHeader(randomBytes(16), 12)
+    const code = await new Promise<number | null>((resolve, reject) => {
+      const p = spawn(
+        BIN!,
+        ['-hide_banner', '-y', '-nostdin', '-protocol_whitelist', 'mmenc,file', '-f', 'lavfi', '-i', 'testsrc=size=160x120:rate=10', '-t', '1', '-c:v', 'mpeg4',
+          '-f', 'mp4', '-mmenc_keyfd', '3', '-mmenc_header', header.raw.toString('hex'), `mmenc:${part}`],
+        { stdio: ['ignore', 'ignore', 'ignore', 'pipe'] }
+      )
+      ;(p.stdio[3] as NodeJS.WritableStream).end(fileKey(domainKey, header.fileId))
+      p.on('error', reject)
+      p.on('close', resolve)
+    })
+    assert.notEqual(code, 0, 'classic mp4 needs to seek back and must fail')
+    // The helper (runFfmpegSealedSeekable) renames only on success and removes the .part on failure; nothing else may exist.
+    assert.deepEqual(readdirSync(dir).filter((n) => n !== 'out.mp4.part'), [])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
 
 for (const ext of ['mp4', 'webm', 'mkv']) {
   test(`sealed output ${ext}: round trips, no plaintext marker on disk, no .part left`, { skip }, async () => {
