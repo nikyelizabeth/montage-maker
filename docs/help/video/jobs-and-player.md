@@ -1,5 +1,7 @@
 # Jobs header and the media player
 
+Jobs is where export progress lives after you start **Export video…** (the Deliver step in some other editors). See [Video editing tool names](editing-tool-names.md).
+
 ## Jobs header
 The Jobs header groups its controls in the order you use them, and nothing was removed:
 

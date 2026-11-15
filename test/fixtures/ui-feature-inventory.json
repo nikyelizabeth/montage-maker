@@ -2,10 +2,10 @@
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
     "commands": 298,
-    "menuEntries": 190,
+    "menuEntries": 195,
     "withShortcut": 99,
     "localShortcuts": 93,
-    "commandSearchOnly": 110,
+    "commandSearchOnly": 105,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 6
   },
@@ -3172,7 +3172,9 @@
       "label": "Add video to this music project",
       "shortLabel": "Add video",
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Music Video > Add video to this music project"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3183,7 +3185,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "store/combined/applyCombinedActions.addVideo",
       "owner": "shared",
       "tiers": {
@@ -3205,7 +3207,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Music Video > Add video to this music project",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3218,7 +3220,9 @@
       "label": "Create synchronized music video",
       "shortLabel": "Sync music video",
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Music Video > Create synchronized music video"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3229,7 +3233,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "store/combined/applyCombinedActions.createSynced",
       "owner": "shared",
       "tiers": {
@@ -3251,7 +3255,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Music Video > Create synchronized music video",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3264,7 +3268,9 @@
       "label": "Attach or create Music Studio session",
       "shortLabel": "Attach music",
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Music Video > Attach or create Music Studio session"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3275,7 +3281,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "store/combined/applyCombinedActions.attachMusic",
       "owner": "shared",
       "tiers": {
@@ -3297,7 +3303,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Music Video > Attach or create Music Studio session",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3310,7 +3316,9 @@
       "label": "Use this song in Montage",
       "shortLabel": "Song in Montage",
       "category": "Edit",
-      "menus": [],
+      "menus": [
+        "Edit > Music Video > Use this song in Montage"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3321,7 +3329,7 @@
         "project-writable"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "store/combined/applyCombinedActions.useSongInMontage",
       "owner": "shared",
       "tiers": {
@@ -3343,7 +3351,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Music Video > Use this song in Montage",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -3356,7 +3364,9 @@
       "label": "Open associated music arrangement",
       "shortLabel": "Open arrangement",
       "category": "View",
-      "menus": [],
+      "menus": [
+        "Edit > Music Video > Open associated music arrangement"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -3366,7 +3376,7 @@
         "music-studio"
       ],
       "commandSearch": true,
-      "nativeMenu": false,
+      "nativeMenu": true,
       "handler": "store/combined/applyCombinedActions.openMusicArrangement",
       "owner": "shared",
       "tiers": {
@@ -3388,7 +3398,7 @@
         "player"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "Menu: Edit > Music Video > Open associated music arrangement",
       "secondaryAccess": [
         "Ctrl K"
       ],
@@ -10827,11 +10837,11 @@
     },
     {
       "id": "timeline.delete",
-      "label": "Remove from timeline",
-      "shortLabel": "Remove",
+      "label": "Lift",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [
-        "Edit > Remove from timeline"
+        "Edit > Lift"
       ],
       "shortcut": "Delete",
       "also": [],
@@ -10858,18 +10868,26 @@
       "primaryLocation": "Timeline edit toolbar",
       "secondaryAccess": [
         "menu",
+        "context-menu",
         "shortcut",
         "Ctrl K"
       ],
       "screenLabels": [
-        "Remove"
+        "Lift"
       ],
       "surfaces": [
         {
           "kind": "toolbar",
           "where": "Timeline edit toolbar",
-          "label": "Remove",
+          "label": "Lift",
           "via": "registry",
+          "shortcutText": "Delete"
+        },
+        {
+          "kind": "context-menu",
+          "where": "Timeline clip menu",
+          "label": "Lift",
+          "via": "direct",
           "shortcutText": "Delete"
         }
       ],
@@ -10877,8 +10895,8 @@
     },
     {
       "id": "timeline.rippleDelete",
-      "label": "Ripple delete",
-      "shortLabel": "Ripple",
+      "label": "Extract",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [],
       "shortcut": "Shift+Delete",
@@ -10910,21 +10928,20 @@
         "Ctrl K"
       ],
       "screenLabels": [
-        "Ripple",
-        "Ripple delete"
+        "Extract"
       ],
       "surfaces": [
         {
           "kind": "toolbar",
           "where": "Timeline edit toolbar",
-          "label": "Ripple",
+          "label": "Extract",
           "via": "registry",
           "shortcutText": "Shift+Delete"
         },
         {
           "kind": "context-menu",
           "where": "Timeline clip menu",
-          "label": "Ripple delete",
+          "label": "Extract",
           "via": "direct",
           "shortcutText": "Shift+Delete"
         }

@@ -363,10 +363,13 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   'timeline.handoffRevert': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Back to the original audio', via: 'direct' }],
   'timeline.handoffUnlink': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Unlink from Music Studio', via: 'direct' }],
   'timeline.duplicate': [{ kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Duplicate', via: 'registry', shortcutText: 'Ctrl+D' }],
-  'timeline.delete': [{ kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Remove', via: 'registry', shortcutText: 'Delete' }],
+  'timeline.delete': [
+    { kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Lift', via: 'registry', shortcutText: 'Delete' },
+    { kind: 'context-menu', where: 'Timeline clip menu', label: 'Lift', via: 'direct', shortcutText: 'Delete' }
+  ],
   'timeline.rippleDelete': [
-    { kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Ripple', via: 'registry', shortcutText: 'Shift+Delete' },
-    { kind: 'context-menu', where: 'Timeline clip menu', label: 'Ripple delete', via: 'direct', shortcutText: 'Shift+Delete' }
+    { kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Extract', via: 'registry', shortcutText: 'Shift+Delete' },
+    { kind: 'context-menu', where: 'Timeline clip menu', label: 'Extract', via: 'direct', shortcutText: 'Shift+Delete' }
   ],
   'view.focusMode': [{ kind: 'toolbar', where: 'Preview view cluster (Advanced)', label: 'Focus', via: 'registry' }],
   'timeline.copyAttributes': [{ kind: 'context-menu', where: 'Timeline clip menu', label: 'Copy Attributes', via: 'direct', shortcutText: 'Ctrl+Alt+C' }],

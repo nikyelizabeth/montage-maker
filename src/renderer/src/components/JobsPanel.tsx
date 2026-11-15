@@ -423,7 +423,7 @@ export function JobsPanel({ jobs, performance, onPerformance, onOpenPerformance,
         <div className="jobs-toolbar-group jobs-toolbar-primary" role="group" aria-label="Jobs">
           <h2>Render queue</h2>
           <PopOutButton id="jobs" label="Jobs" />
-          <span className="muted small jobs-bg-note" title="Exports keep running when you close the Export window; progress stays here">
+          <span className="muted small jobs-bg-note" title="Exports (the Deliver step in some editors) keep running when you close the Export window; progress stays here on Jobs">
             Keep working while exporting
           </span>
           <button title="Open Performance settings: mode, video encoder, files at a time, processor threads and memory, with a benchmark of this computer." onClick={onOpenPerformance}>

@@ -10,8 +10,11 @@ import { studioBarLayout } from '../src/shared/headerLayout'
 
 test('CommandDef shortLabel: compact surfaces use shortLabel ?? label', () => {
   assert.equal(commandCompactLabel('security.lockNow'), 'Lock')
-  assert.equal(commandCompactLabel('timeline.delete'), 'Remove')
-  assert.equal(commandCompactLabel('timeline.rippleDelete'), 'Ripple')
+  assert.equal(commandCompactLabel('timeline.delete'), 'Lift')
+  assert.equal(commandCompactLabel('timeline.rippleDelete'), 'Extract')
+  assert.equal(commandById('timeline.delete')!.label, 'Lift')
+  assert.equal(commandById('timeline.rippleDelete')!.label, 'Extract')
+  assert.equal(commandCompactLabel('file.export'), 'Export video')
   assert.equal(commandCompactLabel('studio.video'), 'Video')
   assert.equal(commandCompactLabel('workspace.jobs'), 'Jobs')
   assert.equal(commandById('workspace.split')?.label, 'Split / Trim')

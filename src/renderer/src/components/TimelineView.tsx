@@ -95,7 +95,7 @@ import { openSection } from './PreviewPanels'
 import { onProtectedThumbsForgotten, onThumbRefreshed } from './Thumb'
 import { Toolbar, Popover, applyToolbarPrefs, moveToolbarItem, parseToolbarPrefs, type ToolbarItem, type ToolbarPrefs } from '../ui'
 import { editKeyDecision, jumpMatchStatus, overviewStorageFlag, timelineHasSelection, timelineMusicOnlyHint } from './timelineViewComplexityHelpers'
-import { commandCompactLabel } from '../../../shared/commands'
+import { commandById, commandCompactLabel } from '../../../shared/commands'
 import type { TimelineBlock as Block, TimelineModel as Model, JoinMark, TextPress, TimelineDrag as Drag } from './timelineViewTypes'
 import { computeTimelineBandLayout } from './timelineViewBandLayout'
 import { resolveTimelineHover } from './timelineViewHover'
@@ -419,6 +419,7 @@ function buildTimelineClipContextMenuItems(
     pasteAttrs: () => void
     hasCopied: boolean
     setSelectedLength: (s: number) => void
+    removeSelected: () => void
     rippleDeleteSelected: () => void
   }
 ): MenuItem[] {
@@ -458,7 +459,18 @@ function buildTimelineClipContextMenuItems(
       { label: 'Copy Attributes', title: 'Remember this clip’s settings to paste onto other clips (Ctrl+Alt+C)', shortcut: 'Ctrl+Alt+C', disabled: refs.length !== 1, onSelect: () => acts.copyAttrs() },
       { label: 'Paste Attributes…', title: 'Choose which copied attributes to apply to the selected clips (Ctrl+Alt+V)', shortcut: 'Ctrl+Alt+V', disabled: !acts.hasCopied, onSelect: () => acts.pasteAttrs() },
       { separator: true, label: '' },
-      { label: 'Ripple delete', title: 'Remove the clip(s) and close the gap: the scene gets shorter and everything after it moves back (Shift+Delete)', shortcut: 'Shift+Delete', onSelect: () => acts.rippleDeleteSelected() }
+      {
+        label: commandById('timeline.delete')?.label ?? 'Lift',
+        title: commandById('timeline.delete')?.description ?? 'Lift the clip(s) and leave a gap (Delete)',
+        shortcut: 'Delete',
+        onSelect: () => acts.removeSelected()
+      },
+      {
+        label: commandById('timeline.rippleDelete')?.label ?? 'Extract',
+        title: commandById('timeline.rippleDelete')?.description ?? 'Extract the clip(s) and close the gap (Shift+Delete)',
+        shortcut: 'Shift+Delete',
+        onSelect: () => acts.rippleDeleteSelected()
+      }
     )
   if (block.ref)
     items.push({ separator: true, label: '' }, { label: panelMenuLabel, onSelect: openPanelMenu })
@@ -2977,6 +2989,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       pasteAttrs,
       hasCopied: !!getCopied(),
       setSelectedLength,
+      removeSelected,
       rippleDeleteSelected
     })
     setMenu({ ...at, items })
@@ -3235,19 +3248,19 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       {
         id: 'remove',
         commandId: 'timeline.delete',
-        label: commandCompactLabel('timeline.delete') ?? 'Remove',
+        label: commandCompactLabel('timeline.delete') ?? 'Lift',
         shortcut: 'Delete',
         group: 'clip',
-        hint: timelineMusicOnlyHint('remove', !!musicSel, count) ?? 'remove the selected clips from the timeline; the library keeps them',
+        hint: timelineMusicOnlyHint('remove', !!musicSel, count) ?? 'lift the selected clips and leave a gap; the library keeps them',
         disabled: !count && !musicSel
       },
       {
         id: 'ripple',
         commandId: 'timeline.rippleDelete',
-        label: commandCompactLabel('timeline.rippleDelete') ?? 'Ripple',
+        label: commandCompactLabel('timeline.rippleDelete') ?? 'Extract',
         shortcut: 'Shift+Delete',
         group: 'clip',
-        hint: 'remove the selected clips and close the gap; the library keeps them',
+        hint: 'extract the selected clips and close the gap; the library keeps them',
         disabled: !count
       },
       {
