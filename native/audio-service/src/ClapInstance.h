@@ -429,6 +429,9 @@ public:
         stopTimer();
         inst.liveEditor = nullptr;
         if (created) gui->destroy(plug);
+        // A hosted editor clears the processor's active editor itself (as JUCE's VST3 window does); otherwise
+        // createEditorIfNeeded keeps returning this deleted editor's slot and every later open fails.
+        processor.editorBeingDeleted(this);
     }
     bool ok() const { return created; }
     void resized() override {

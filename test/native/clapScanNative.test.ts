@@ -1,6 +1,7 @@
 // R12a-G3-CLAP-native checkpoint 1: the real mm-plugin-scanner.exe reads test-only CLAP fixtures
 // (native/audio-service/test/clap_stub.cpp) directly, inside the RH-2 sandbox and as a Trusted scan. The gain class
-// reports its stereo main ports, the synth class (no audio-ports extension) gets the stereo fallback, uids are
+// reports its stereo main ports, the synth class (no audio-ports extension) gets the stereo fallback, the note/MIDI
+// instrument classes report their stereo main output, uids are
 // CLAP- + 32 hex of SHA-256(id); a CLAP whose entry init crashes or hangs is quarantined and the pass survives.
 // Skipped (with the reason) off Windows or when the scanner was built without the CLAP SDK.
 import assert from 'node:assert/strict'
@@ -30,13 +31,15 @@ const uid = (id: string): string => `CLAP-${createHash('sha256').update(id, 'utf
 const expected = [
   { uid: uid('com.montagemirage.test.clapgain'), name: 'Mirage Stub CLAP Gain', vendor: 'Montage Mirage Test', version: '1.0.0', format: 'CLAP', category: 'effect', layouts: [{ inputs: [2], outputs: [2] }] },
   { uid: uid('com.montagemirage.test.clapsynth'), name: 'Mirage Stub CLAP Synth', vendor: 'Montage Mirage Test', version: '1.0.0', format: 'CLAP', category: 'instrument', layouts: [{ inputs: [], outputs: [2] }] },
+  { uid: uid('com.montagemirage.test.clapnotes'), name: 'Mirage Stub CLAP Notes', vendor: 'Montage Mirage Test', version: '1.0.0', format: 'CLAP', category: 'instrument', layouts: [{ inputs: [], outputs: [2] }] },
+  { uid: uid('com.montagemirage.test.clapmidi'), name: 'Mirage Stub CLAP MIDI', vendor: 'Montage Mirage Test', version: '1.0.0', format: 'CLAP', category: 'instrument', layouts: [{ inputs: [], outputs: [2] }] },
 ]
 
 test('scanner reports its formats', { skip: process.platform !== 'win32' || !existsSync(exe) ? 'scanner not built' : false }, () => {
   assert.ok(formats === 'VST3' || formats === 'VST3 CLAP', formats)
 })
 
-test('CLAP fixture: direct, sandboxed and Trusted scans list both classes with hashed uids and layouts', { skip, timeout: 90000 }, async () => {
+test('CLAP fixture: direct, sandboxed and Trusted scans list all four classes with hashed uids and layouts', { skip, timeout: 90000 }, async () => {
   await prepareStagingRoot(sb.stagingRoot)
   const dir = path.join(root, 'CLAP')
   mkdirSync(dir, { recursive: true })

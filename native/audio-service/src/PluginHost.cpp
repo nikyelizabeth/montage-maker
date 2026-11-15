@@ -58,12 +58,17 @@ namespace {
 class EditorWindow final : public juce::DocumentWindow
 {
 public:
-    explicit EditorWindow (std::function<void()> onClose)
-        : juce::DocumentWindow ("Plugin editor", juce::Colours::black, juce::DocumentWindow::closeButton, false), closed (std::move (onClose))
+    EditorWindow (std::function<void()> onClose, bool noAutoActivate)
+        : juce::DocumentWindow ("Plugin editor", juce::Colours::black, juce::DocumentWindow::closeButton, false), closed (std::move (onClose)),
+          quiet (noAutoActivate)
     {
         setUsingNativeTitleBar (true);
     }
     void closeButtonPressed() override { if (closed) closed(); }
+    // JUCE's TopLevelWindow::visibilityChanged calls toFront (true) on every show, so SW_SHOWNA alone does not keep the focus
+    // where it was (it only holds when the Windows foreground lock refuses the request). `quiet` windows (CLAP editors for
+    // now) skip it; an explicit user "Show" still activates through toFront in apply().
+    void visibilityChanged() override { if (! quiet) juce::DocumentWindow::visibilityChanged(); }
     // TopLevelWindow adds windowAppearsOnTaskbar by default (also when JUCE recreates the peer): never for an editor.
     int getDesktopWindowStyleFlags() const override
     {
@@ -72,6 +77,7 @@ public:
 
 private:
     std::function<void()> closed;
+    bool quiet = false;
 };
 
 class EditorHost
@@ -133,7 +139,11 @@ private:
         if (! plugin.hasEditor()) { state = mmph::kEdStateUnavailable; reason = mmph::kEdReasonNoEditor; return false; }
         editor = plugin.createEditorIfNeeded();
         if (! editor) { state = mmph::kEdStateUnavailable; reason = mmph::kEdReasonCreateFailed; return false; }
-        window = std::make_unique<EditorWindow> ([this] { userClosed = true; });
+        bool quiet = false;
+#if MM_CLAP
+        quiet = dynamic_cast<mmclap::ClapInstance*> (&plugin) != nullptr; // CLAP editors never take the focus on show
+#endif
+        window = std::make_unique<EditorWindow> ([this] { userClosed = true; }, quiet);
         const bool resizable = editor->isResizable();
         window->setContentNonOwned (editor, true); // the window's size follows the editor's (and the editor's limits)
         window->setResizable (resizable, false);
