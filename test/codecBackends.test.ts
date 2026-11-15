@@ -240,7 +240,7 @@ test('public-safe lossless temp uses FFV1; private intermediate args unchanged',
 })
 
 const vendorProbe = join(root, 'vendor/ffmpeg/ffprobe.exe')
-test('real FFV1 round trip on this PC: lossless temp (.mkv) pixel-exact; .mp4 segment container cannot hold FFV1', { skip: !(existsSync(vendorFfmpeg) && existsSync(vendorProbe)) && 'no vendor ffmpeg/ffprobe' }, () => {
+test('real FFV1 round trip on this PC: lossless temp (.mkv) pixel-exact; FFV1 in .mp4 muxes on the 9.0.2 build', { skip: !(existsSync(vendorFfmpeg) && existsSync(vendorProbe)) && 'no vendor ffmpeg/ffprobe' }, () => {
   const dir = mkdtempSync(join(tmpdir(), 'mm-ffv1-'))
   try {
     const probe = (file: string): string => execFileSync(vendorProbe, ['-v', 'error', '-count_packets', '-show_entries', 'stream=codec_name,width,height,nb_read_packets', '-of', 'csv=p=0', file], { encoding: 'utf8', windowsHide: true }).trim()
@@ -255,9 +255,11 @@ test('real FFV1 round trip on this PC: lossless temp (.mkv) pixel-exact; .mp4 se
     const decoded = md5s(['-i', mkv])
     assert.equal(decoded.length, 30)
     assert.deepEqual(decoded, md5s(['-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=30,format=yuv420p', '-t', '1']), 'FFV1 decode is pixel-exact')
-    // Why public-safe segments use .mov (segmentExt): FFV1 cannot be muxed into .mp4 (test/segmentContainer.test.ts).
+    // Public-safe segments use .mov (segmentExt). FFmpeg 6.1 could not mux FFV1 into .mp4; the 9.0.2 build can (seen
+    // 2026-11-14), so that is no longer asserted: .mov stays the container, it is the one the lane tests exercise.
     const mp4 = join(dir, 'seg.mp4')
-    assert.throws(() => execFileSync(vendorFfmpeg, [...src, '-c:v', 'ffv1', '-pix_fmt', 'yuv420p', mp4], { windowsHide: true, stdio: 'pipe' }))
+    execFileSync(vendorFfmpeg, [...src, '-c:v', 'ffv1', '-pix_fmt', 'yuv420p', mp4], { windowsHide: true, stdio: 'pipe' })
+    assert.equal(probe(mp4), 'ffv1,320,240,30')
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
