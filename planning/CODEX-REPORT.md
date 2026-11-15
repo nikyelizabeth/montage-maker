@@ -1,12 +1,14 @@
-# CODEX-REPORT: FIX-R12b-strip-core-review
+# CODEX-REPORT: R12b-strip-sidechain-routing
 
 Agent: claude-opus
-Result: done
-Journey status: Music Studio mix, "Effects on <track>". No journey stage that passed before is broken. The Stereo mode control sits on one line in the EQ, compressor and gate editors. The bypassed thumbnail is proven in all 7 themes. The keyboard path is checked with real keys.
+Result: partial
 
-Full report: planning/reports/FIX-R12b-strip-core-review.md
+Journey status: Music Studio mix journey unchanged (no regression; sidechain key engine-complete but not yet reachable from the UI, stays dark until the follow-up adds the picker).
 
-- Review #1 and #2 (medium) and #3 and #4 (low) are fixed.
-- Harness r12b-strip-core: passAll at 1366x768 and 1440x900.
-- Full npm test: 5302 pass, 0 fail, 8 skipped. Typecheck is clean and the build is ok.
-- docs/MAP.md was already dirty on entry and reports stale. I left it uncommitted.
+Done: cp1 c80801fa2 (keyFrom data, keyRouting.ts, graph `key`, mix order + loop checks with keys, presets/transfers drop keys) and cp2 core 903d3b7b1 (protocol 31 native + TS; engine key edges serial + parallel + PDC). npm run test:rt ALL PASSED (new fixture: 19.65 dB duck, serial == 1/3 workers, 64 == 4096 blocks, no allocation, PDC alignment exact, offline == real-time, cut swap keeps the key); npm run test:pdc passed; typecheck clean; key/protocol TS suites pass.
+
+Not run: full npm test, npm run build, full test:native, keyed RT soak.
+
+Follow-ups: planning/queue/3712aab-R12b-strip-sidechain-finish.md (cp2 remainder + UI picker + harness + help), planning/queue/3712aab1-UIREVIEW-R12b-strip-sidechain-finish.md. Original text: planning/roadmap/tasks/R12b-strip-sidechain-routing-original.md.
+
+Full report: planning/reports/R12b-strip-sidechain-routing.md

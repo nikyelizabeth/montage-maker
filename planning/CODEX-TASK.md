@@ -1,12 +1,13 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (cp1 commit, see git log) 1.6.12 mix: R12b-strip-sidechain-routing cp1
-Done: cp1 (data + graph key field + protocol constant 31 + mix order/loop checks with key edges; test/stripSidechainKey.test.ts 7/7)
-Next action: cp2 engine - Main.cpp parseChain/parseInsertFields `key` (kinds 4/6, key < own index), kProtocolVersion 31 AND src/shared/audioProtocol.ts PROTOCOL_VERSION 31 together (TS already has STRIP_KEY_PROTOCOL = 31 + requiredVersion; PROTOCOL_VERSION left at 30 until native parses `key`), then RtEngine key edges per the senior-engineer list.
+Last commit: cp2 "1.6.12 mix: R12b-strip-sidechain-routing cp2" (after c80801fa2 cp1)
+Done: cp1, cp2 core (engine key edges serial+parallel+PDC, protocol 31 native+TS; test:rt ALL PASSED, test:pdc passed)
+Next action: follow-up 3712b (queued): cp2 remainder (automated keyed chain cells fixture, stem fixture, keyed RT soak, full test:native) then cp3 UI picker + help + harness shots.
 Failing: none (docs:map:check reports MAP stale; docs/MAP.md was dirty on entry, not committed by this task)
 Files in progress (uncommitted): none of this task (pre-existing dirty: docs/MAP.md, planning/* harness/shot files)
 
 # Task
-Status: ready
+Status: done
+Output: c80801fa2 (cp1), 903d3b7b1 (cp2); Result: partial, remainder in planning/queue/3712aab-R12b-strip-sidechain-finish.md
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
