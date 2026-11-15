@@ -1,4 +1,4 @@
-import { Children, useEffect, useRef, useState } from 'react'
+import { Children, Fragment, useEffect, useRef, useState } from 'react'
 import { INSERT_PARAMS, fullParams, type InsertPreset, type MusicInsert, type ParamSpec, type UserInsertPreset } from '../../../../../shared/audioInserts'
 import { convWantsUserIr } from '../../../../../shared/music/convIr'
 import { Button, ContextMenu, Knob, Menu, SegmentedControl, Select, Switch, TextField, type MenuEntry } from '../../../ui'
@@ -41,6 +41,40 @@ export interface InsertEditorProps {
   children?: React.ReactNode
   /** UX-3 level; defaults to the Music Studio session preference. */
   uxLevel?: MusicUxLevel
+  /** Compressor and gate on a track: the Key source picker shown next to Key input (absent: no picker, e.g. the master). */
+  keySource?: KeySourcePicker
+}
+
+/** The Key source picker's data: the stored source (null = None), the tracks it may name, why a stored key does not play. */
+export interface KeySourcePicker {
+  value: string | null
+  /** The stored source's track name (it may be missing from `options` when it cannot play). */
+  valueName?: string
+  options: ReadonlyArray<{ id: string; name: string }>
+  problem: string | null
+  onPick: (from: string | null) => void
+}
+
+const NO_KEY = ''
+
+function KeySourceControl({ picker }: { picker: KeySourcePicker }): React.JSX.Element {
+  const stored = picker.value
+  const listed = stored !== null && picker.options.some((o) => o.id === stored)
+  const options = [
+    { value: NO_KEY, label: 'None' },
+    ...picker.options.map((o) => ({ value: o.id, label: o.name })),
+    // A stored key that does not play stays visible (and kept) until another pick replaces it.
+    ...(stored !== null && !listed ? [{ value: stored, label: `${picker.valueName ?? 'Missing track'} (not playing)` }] : [])
+  ]
+  const title = picker.problem ? `Not playing: ${picker.problem}` : 'Track whose sound drives the detector (what you hear from it)'
+  return (
+    <div className="fx-param" data-testid="fx-key-source" data-key="keyFrom" data-plays={stored !== null && !picker.problem ? '' : undefined} data-problem={picker.problem ?? undefined}>
+      <Select label="Key source" value={stored ?? NO_KEY} title={title} options={options} onChange={(v) => {
+        const next = v === NO_KEY ? null : v
+        if (next !== stored) picker.onPick(next)
+      }} />
+    </div>
+  )
 }
 
 function bridge(): PresetBridge | null {
@@ -143,7 +177,7 @@ function ParamControl({ spec, value, onCommit, onMenu, testId, title, format, wi
  * Generic editor of one built-in effect, built from its parameter table (labels, units, ranges, choices): every parameter,
  * dry/wet, the preset menu (factory + this profile's presets), A/B compare and reset. Docked under the insert in the strip.
  */
-export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, presets, children, uxLevel }: InsertEditorProps): React.JSX.Element {
+export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, presets, children, uxLevel, keySource }: InsertEditorProps): React.JSX.Element {
   const sessionLevel = useMusicUxLevel()
   const level = uxLevel ?? sessionLevel
   const name = INSERT_NAMES[ins.type]
@@ -318,7 +352,9 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
         </>
       ) : children}
       <div className="fx-params">
-        {specs.map((s, k) => (s.hidden || (conv && k === sourceIndex) ? null : control(k)))}
+        {specs.map((s, k) => (s.hidden || (conv && k === sourceIndex) ? null : s.key === 'keySource' && keySource ? (
+          <Fragment key={s.key}>{control(k)}<KeySourceControl picker={keySource} /></Fragment>
+        ) : control(k)))}
         <ParamControl spec={{ ...MIX_SPEC, def: defaultSettings(ins.type).mix }} value={ins.mix} testId="fx-mix" onCommit={(v) => onChange({ mix: v }, `Change ${name} dry/wet`)} onMenu={(at) => setMenu({ at, key: null, index: -1 })} />
       </div>
       {notice ? <output role="status" className="fx-notice">{notice}</output> : null}

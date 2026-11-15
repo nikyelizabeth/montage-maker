@@ -135,6 +135,19 @@ export function withoutKey<T extends { keyFrom?: unknown }>(ins: T): T {
   return rest as T
 }
 
+/**
+ * The stored key of insert `insertId` on `target` (null: none) and whether the engine plays it; `reason` says why not (the
+ * Key source picker's tooltip; the strip shows its key mark only for a key that plays).
+ */
+export function keyStatus(s: { tracks: ReadonlyArray<KeyTrackLike> }, target: string, insertId: string): { from: string; plays: boolean; reason: string | null } | null {
+  const mine = (k: KeyEdge): boolean => k.to === target && k.insertId === insertId
+  const e = storedKeyEdges(s.tracks).find(mine)
+  if (!e) return null
+  if (keyEdges(s).some(mine)) return { from: e.from, plays: true, reason: null }
+  const shape = edgeShapeProblem(new Map(s.tracks.map((t) => [t.id, t])), e)
+  return { from: e.from, plays: false, reason: shape ?? 'that key would make a loop with another key or route' }
+}
+
 /** The tracks a keyed insert on `target` may listen to, in stored order (for the Key source picker). */
 export function keySourceCandidates(s: { tracks: ReadonlyArray<KeyTrackLike & { name?: unknown }> }, target: string, type: unknown): Array<{ id: string; name: string }> {
   return s.tracks

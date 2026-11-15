@@ -4,15 +4,16 @@ import {
   FACTORY_PRESETS, INSERT_TYPES, MAX_INSERTS, UNAVAILABLE_INSERT_LABEL, addInsert, applyPreset, changeInsert, fullParams, insertUnavailable, moveInsert, newInsert, removeInsert,
   type InsertType, type MusicInsert
 } from '../../../../shared/audioInserts'
-import { MAX_GAIN_DB, MIN_GAIN_DB, type MusicCommand, type MusicSend, type MusicSource } from '../../../../shared/music/model'
+import { MAX_GAIN_DB, MIN_GAIN_DB, type MusicCommand, type MusicSection, type MusicSend, type MusicSource } from '../../../../shared/music/model'
+import { insertTakesKey, keySourceCandidates, keyStatus } from '../../../../shared/music/keyRouting'
 import { stripChips } from '../../../../shared/mixerView'
 import { dbLabel } from '../../../../shared/musicUi'
 import { musicCommand } from '../../store/musicEdits'
 import { chipProblem, chipTitle, editorsAvailable, showEditor, type ChipStatus } from '../../store/plugins'
 import { Button, Dialog, Section, Select, Slider } from '../../ui'
 import { EqCurve } from './fx/EqCurve'
-import { InsertEditor } from './fx/InsertEditor'
-import { INSERT_NAMES as NAMES } from './fx/insertEditorModel'
+import { InsertEditor, type KeySourcePicker } from './fx/InsertEditor'
+import { INSERT_NAMES as NAMES, KEY_SOURCE_LABEL, keyedChain } from './fx/insertEditorModel'
 import { FxVisual } from './fx/FxVisual'
 import { StripThumb } from './fx/stripThumb'
 import { ConvIrPanel, requestIrImport, requestSpaceMeasure, withUserIr } from './fx/ConvIrPanel'
@@ -56,6 +57,24 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
     const p = FACTORY_PRESETS[index]
     if (p) send(addInsert(chain, applyPreset(crypto.randomUUID().slice(0, 12), p)), `Add ${p.name}`)
   }
+  // Sidechain keys: only a track's compressor and gate take one (the master chain has no key input from tracks).
+  const keySec = target !== '@master' && chain.some((x) => insertTakesKey(x.type)) ? musicSection() : null
+  const trackName = (id: string): string | undefined => keySec?.tracks.find((t) => t.id === id)?.name
+  const keyOf = (ins: MusicInsert): { picker: KeySourcePicker; playing: string | null } | null => {
+    if (!keySec || !insertTakesKey(ins.type)) return null
+    const st = keyStatus(keySec, target, ins.id)
+    const from = st?.from ?? null
+    return {
+      playing: st?.plays ? trackName(st.from) ?? st.from : null,
+      picker: {
+        value: from,
+        valueName: from !== null ? trackName(from) : undefined,
+        options: keySourceCandidates(keySec, target, ins.type),
+        problem: st && !st.plays ? st.reason : null,
+        onPick: (f) => send(keyedChain(chain, ins.id, f), KEY_SOURCE_LABEL)
+      }
+    }
+  }
   return (
     <div className="ins-strip" data-testid="insert-strip" role="group" aria-label={`Inserts of ${name}`}>
       <ol className="ins-list">
@@ -65,6 +84,7 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
           const label = off ? UNAVAILABLE_INSERT_LABEL : NAMES[ins.type]
           const modified = !off && insertUsesProSettings(ins)
           const showDot = showModifiedIndicator(level, modified)
+          const keyed = off ? null : keyOf(ins)
           return (
           <li key={ins.id} className={`ins-item${ins.bypass || off ? ' bypassed' : ''}`} data-testid="insert-item" data-insert-type={ins.type} data-insert-id={ins.id} data-unavailable={off || undefined} data-modified={modified || undefined}>
             <Button className="mu-toggle t-solo" selected={!ins.bypass && !off} disabled={off} tone="ok" aria-label={`${ins.bypass ? 'Enable' : 'Bypass'} ${label} on ${name}`} title={off ? label : ins.bypass ? 'Bypassed: click to enable' : 'Active: click to bypass'} data-testid="insert-bypass" onClick={() => send(changeInsert(chain, ins.id, { bypass: !ins.bypass }), ins.bypass ? 'Enable insert' : 'Bypass insert')}>
@@ -73,7 +93,7 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
             <button type="button" className="ins-name" data-testid="insert-open" aria-expanded={off ? undefined : open === ins.id} disabled={off} title={off ? label : showDot ? `${label}: custom settings (still saved)` : `Edit ${label}`} onClick={() => setOpen(open === ins.id ? null : ins.id)}>
               {label}{showDot ? ' ●' : ''}
             </button>
-            {off ? null : <StripThumb ins={ins} rate={sampleRate} />}
+            {off ? null : <StripThumb ins={ins} rate={sampleRate} keyName={keyed?.playing ?? null} />}
             <button type="button" className="mu-toggle" aria-label={`Move ${label} up`} disabled={i === 0} onClick={() => send(moveInsert(chain, ins.id, i - 1), 'Move insert')}>
               ↑
             </button>
@@ -90,6 +110,7 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
                 onChange={(change, l) => send(changeInsert(chain, ins.id, change), l)}
                 onShowLane={(key) => showInsertLane(target, ins, key)}
                 hasLane={(key) => hasInsertLane(target, ins.id, key)}
+                keySource={keyed?.picker}
               >
                 {ins.type === 'parametricEq' ? (
                   <EqCurve params={fullParams(ins.type, ins.params)} rate={sampleRate} owner={name} onCommit={(params, l) => send(changeInsert(chain, ins.id, { params }), l)} />
@@ -153,6 +174,12 @@ export function openStripSlots(chain: string | null, focus: SlotsFocus = null): 
 }
 export function useStripSlots(): { chain: string; focus: SlotsFocus } | null {
   return useSyncExternalStore((l) => { slotsListeners.add(l); return () => slotsListeners.delete(l) }, () => slotsOpen)
+}
+
+/** The project's music section (key sources name its tracks); null when it does not read. */
+function musicSection(): MusicSection | null {
+  const r = readMusic(store.getState().project.music)
+  return r.status === 'ok' ? r.section : null
 }
 
 /** The project's audio sources (a convolution reverb's impulse response names one). */
