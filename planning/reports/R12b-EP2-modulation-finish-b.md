@@ -1,6 +1,59 @@
 # R12b-EP2-modulation-finish-b
 
 Agent: claude-opus
+Result: partial (cp1 + cp3 done; cp2 engine follower -> planning/queue/3712dbb-R12b-EP2-modulation-follower-engine.md)
+
+Journey status: Music Studio creator journey unchanged (no regression); the slot's Automate menu and the Modulate picker now
+name a hosted plugin's parameters ("Automate Gain", "Bass · Stub Param · Gain") instead of only "Parameter <id>".
+
+## What / why
+- cp1 host parameter list (design below, senior-engineer reviewed): plugin host -> service -> main validator -> renderer
+  store -> both menus. Touched modules: native PluginHandoff.h (StateOp 6, StateClient::params, StateServer paramsFn),
+  PluginHost.cpp (writeParamList), PluginHostSupervisor.h (paramsGet, paramsBuf), Main.cpp (pluginStateParams, `params`
+  flag), src/shared/plugins/pluginStateProtocol.ts, src/main/pluginParams.ts (new), src/main/audioPluginSlots.ts
+  (paramList, paramsWaiters), src/main/audioPlaybackIpc.ts (`plugins:slot:params`), preload, renderer store/plugins.ts,
+  PluginSlotSettings.tsx, modulationPanel.tsx; spec docs/spec/2026-11-05-plugin-host-design.md section 10.
+- cp3: overlay harness at both sizes, shots read, help image + offline help.
+
+## Commits
+- cp1: R12b-EP2-modulation-finish-b cp1: host parameter list (see git log)
+- cp3: R12b-EP2-modulation-finish-b cp3: overlay shots + help image
+- final: report/STATE/log commit
+
+## Tests (real output)
+- npm run typecheck: clean (no output).
+- test/pluginParamList.test.ts 6/6 (hostile list: duplicates, NUL/BEL, bidi, zero-width, 300-char, broken UTF-8, U+2028,
+  leading combining marks; malformed lists refused whole; 4096 entries); with pluginStateProtocol/pluginStateRelay/
+  pluginHosting: 18 pass 0 fail.
+- test/native/pluginParamListNative.test.ts 1/1: the real host lists [{id 0, "Gain"}, {id 1, "Bypass"}] (Bypass = the VST3
+  bypass parameter JUCE's wrapper adds); "Automate Gain" and "Bass · Stub Param · Gain" in both menus; state buffer untouched.
+- npm run test:native (dot reporter): 128 tests, 1 fail: clapHostNative "the plugin's own child window is embedded in it and
+  visible" + "moved; size held" (clap_host_test.cpp:382/399). Rerun alone: pass. Load flake of the CLAP editor window check,
+  not this change (editor code untouched).
+- automationNative + pluginStateService native: pass.
+- full npm test: tests 5433, pass 5425, fail 0, skipped 8. npm run build: ok.
+- Harness: hw.ps1 check mixer-modulation-overlay.mjs 1366x768 passAll, 1440x900 passAll (6 checks each, 7 themes shot).
+  Shots read: planning/app/shots/mixer-modulation-overlay-{mirage,light,hc}-1366x768.png, -hardware-1440x900.png: dashed
+  overlay, chip and lane line readable in each; nothing to fix. Help image docs/help/music/images/modulation-overlay.png.
+
+## Codex decisions
+- No protocol bump for the list: an older service refuses `pluginStateParams` ("unknown request") and main shows no list
+  (cached [] for that load). Avoids touching 8 version-pinning tests; recorded in the spec.
+- Params buffer separate from the state read buffer (review blocker 2); main routes op "params" to its own waiters
+  (review blocker 1); validator strips by Unicode category (review answer).
+- Renderer asks for the list lazily (slot menu shown, Modulate picker open) and only for ready/restarted slots; main asks the
+  host once per slot epoch.
+
+## Deviations
+- Edited files outside Owns (needed for the cp1 path, Overlap-ok task): native/audio-service/src/PluginHandoff.h,
+  src/main/audioPluginSlots.ts, src/shared/plugins/pluginStateProtocol.ts, docs/spec/2026-11-05-plugin-host-design.md,
+  docs/MAP.md (regenerated), src/shared/offlineHelpPages.generated.ts (regenerated).
+- cp2 not started (large RT engine work); its text is reproduced in the follow-up file (parent original stays in
+  planning/roadmap/tasks/R12b-EP2-modulation-finish-original.md).
+
+## Follow-ups
+- planning/queue/3712dbb-R12b-EP2-modulation-follower-engine.md (cp2: engine follower, design via sidechain key edges).
+- Size large UI change? No: cp1 only adds names to existing menus, so no UIREVIEW was queued.
 
 ## cp1 design: host parameter list (plugin-controlled data across process boundaries)
 

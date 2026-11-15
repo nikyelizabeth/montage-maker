@@ -1,11 +1,12 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) R12b-EP2-modulation-finish-b cp3: overlay shots + help image
+Last commit: (this commit) R12b-EP2-modulation-finish-b: report, Result partial
 Done: cp1, cp3
-Next action: cp2 audio follower in the engine (rt_test fixture first) - split to follow-up file if not finished.
+Next action: none here; cp2 continues in planning/queue/3712dbb-R12b-EP2-modulation-follower-engine.md.
 Failing: none (clapHostNative editor checks failed once in the parallel native run, passed alone: load flake)
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
+Output: cp1 + cp3 commits on develop (see planning/reports/R12b-EP2-modulation-finish-b.md); cp2 -> queue/3712dbb
 Overlap-ok: yes (1.6.12 audio/native work)
 Model: opus
 Agents: claude-opus
