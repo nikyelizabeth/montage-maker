@@ -1,29 +1,35 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: see git log (SEC key vault wiring cp4 (Claude))
-Done: cp1-cp5 all done (cp1 KAT corpus; cp2/cp3/cp5 under SEC-key-vault-process; cp4 hash check at launch + sidecar packaging + onDeath fail-closed lock + native fallback dialog)
-Next action: none; task done (see planning/reports/SEC-key-vault-wiring.md)
-Failing: none (full suite: only linuxPackaging, fixed, and mediaOrder 20k timing under 8-way load, passes solo)
-Files in progress (uncommitted): none of mine
+Last commit: see git log (SEC vault hardening dumps cp4/cp5)
+Done: cp2, cp3 (vault, earlier commits), cp4 vault part, cp5
+Next action: queue/3700s3f3 does the other-process dump scans, WerAddExcludedApplication, session-key wrap
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 Status: done
 Overlap-ok: yes (manager 2026-11-14)
 Model: opus
-Agents: claude-opus, claude
-Id: SEC-key-vault-wiring
-Release: 1.6.12
+Id: SEC-vault-hardening-dumps
+Release: 1.6.12 (manager 2026-11-14: moved from 1.6.11; design approved in planning/approvals/SEC-key-vault-process-cp1-APPROVED.md)
 Lane: A
+Overlap-ok: yes
 Size: large
-Depends: SEC-key-vault-process (cp1-cp4 parts done; see planning/reports/SEC-key-vault-process.md and SEC-key-vault-process-cp2f.md)
-Owns: src/main/vault/, src/main/vaultClient.ts, native/vault/, src/main/chunked.ts, src/main/keyring.ts, src/main/security.ts, src/main/index.ts (vault startup/unlock only), src/renderer/** (unlock prompt dialog only), scripts/ (vault exe packaging only), test/, docs/SECURITY.md, docs/DEPENDENCIES.md, planning/reports/
-Must-not-touch: MMENC2 header/nonce layout, aadOf wrap format, DomainWrap JSON, KDF params; release scripts
+Depends: 3600s3f
+Owns: native/vault/, src/main/crashSetup.ts, audio service/plugin host crash hooks (key-region exclusion only), tests, docs/SECURITY.md
+Must-not-touch: MMENC2 format
+Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 7
 
-## Goal
-Finish the key vault per planning/approvals/SEC-key-vault-process-cp1-APPROVED.md (conditions still apply: Strict vault OFF by default; never lock users out; no re-encryption of existing files).
-Remaining (from the cp2f report "Not done"), one commit per checkpoint, FULL npm test before each:
-1. MMENC2 KAT corpus: cross-backend seal/open on existing files (JSâ†”vault) + tamper/last-chunk tests.
-2. Move wrap/unwrap/KDF into the vault (reference Argon2 CC0/Apache, standalone BSD-2 scrypt; KATs vs hash-wasm / Node scrypt; licences in DEPENDENCIES.md).
-3. Pipelined chunk calls in chunked.ts (batch 16-64, 2-4 in flight); record throughput with npm run bench:vault (opt-in).
-4. Wire into app startup/unlock: vault exe packaged under the install dir with hash check at launch; visible unlock prompt when the vault is unavailable (choose JS backend explicitly, logged); vault crash while unlocked â†’ fail closed and re-unlock.
-5. cp4 process DACL (deny VM_READ/WRITE/OPERATION/CREATE_THREAD/DUP_HANDLE; parent gets SYNCHRONIZE + QUERY_LIMITED_INFORMATION).
-Report Result: partial while checkpoints remain.
+Goal: shortest key lifetime and safe crash dumps.
+
+Checkpoints
+1. VirtualLock pages, SecureZeroMemory on lock/quit, master key wrapped by session key, unwrap per operation, optional two-page split. Done when: unit test and a memory scan of the vault finds the test key only during an operation.
+2. Debugger detection -> wipe + lock. Done when: test attaches/simulates and keys are gone.
+3. Own crash handler: wipe first, MiniDumpWriteDump excluding the key region; WerAddExcludedApplication; crashpad small, upload off.
+4. Dump-scan test: crash vault, audio service, plugin host, FFmpeg wrapper, main and renderer while unlocked with a planted test key; scan all dumps; build fails if found.
+5. SECURITY.md threat-model paragraph. VBS enclave recorded in DEFERRED-FEATURES.md (needs owner code signing), not built.
+
+
+
+
+## Manager 2026-11-14 16:48
+SEC-key-vault-process core landed (handles, lease, vault skeleton + pipe, WER dump exclusion). Run after 3700s3f2 key-vault-wiring; check what the vault already covers and do only the remainder.
