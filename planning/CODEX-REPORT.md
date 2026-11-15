@@ -1,3 +1,8 @@
-# CODEX-REPORT: R12a-G3-CLAP-native
+# CODEX-REPORT: R12b-meter-scopes-MT2
 
-Agent: claude-opus | Result: waiting (third session; re-checked again: Glob `artifacts/clap-sdk/**` and `artifacts/**/clap*` empty) | Journey status: no journey stage changed (no code touched). Still waiting on the owner action named in the task: CLAP 1.x SDK download into `artifacts/clap-sdk/` (`include/clap/clap.h` + `DOWNLOADED.txt`). Re-checked: Glob `artifacts/*clap*/**` and `artifacts/**/clap.h` found no files, so checkpoint 1 cannot start (the task forbids a hand-written CLAP ABI). TS-only `*.clap` discovery was deliberately not done: without the native scanner, real CLAP plugins would be quarantined in the scan cache. No commits, no tests run. Details: planning/reports/R12a-G3-CLAP-native.md.
+Agent: claude-opus | Result: partial (remainder queued as planning/queue/3711ab-R12b-meter-prefader-signal.md) | Journey status: no journey stage regressed; Music mixing gains meter options and master scopes (display only). Video-only never starts the audio service (new `audio:loudnessTap` only switches a ready engine).
+
+cp1 done: off-RT mastering scopes (`native/audio-service/src/MeterScopes.h`: correlation, balance, L/R + M/S RMS for K-meters, VU, peaks, 31 1/3-octave bands, goniometer) from the MT1 tap, carried as `loudness.scopes` (protocol 11). `npm run test:scopes` ALL PASSED within tolerances at 44.1/48/96/192 kHz, 0 allocations after prepare, 0.42 % of a core. Audio thread unchanged.
+cp2 partial: Mixer › Tools › Meters (type Peak+RMS/Peak/RMS/VU/K-20/14/12, fall, hold; pre-fader disabled "Not ready"), Mastering › Scopes UI, help page docs/help/music/meters.md + shots, COVERAGE; harness planning/app/checks/meter-scopes-mt2.mjs 11/11. Not done: engine pre-fader meter (RT change + soak), live-signal harness shots, Ctrl K entries → 3711ab.
+
+Details, fixture table, test output and decisions: planning/reports/R12b-meter-scopes-MT2.md.

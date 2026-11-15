@@ -2467,7 +2467,7 @@
     {
       "id": "edit.matchFrame",
       "label": "Match frame",
-      "shortLabel": "Match frame",
+      "shortLabel": "Match",
       "category": "Edit",
       "menus": [],
       "shortcut": "F",
@@ -2503,7 +2503,7 @@
     {
       "id": "edit.reverseMatchFrame",
       "label": "Reverse match frame",
-      "shortLabel": "Reverse match",
+      "shortLabel": "Rev match",
       "category": "Edit",
       "menus": [],
       "shortcut": "Shift+R",

@@ -859,6 +859,8 @@ const api = {
     open: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:open', choice),
     close: (): Promise<unknown> => ipcRenderer.invoke('audio:close'),
     tone: (on: boolean): Promise<unknown> => ipcRenderer.invoke('audio:tone', on),
+    /** Master loudness + scopes analysis on/off (running engine only; never starts it). */
+    loudnessTap: (on: boolean): Promise<unknown> => ipcRenderer.invoke('audio:loudnessTap', on),
     controlPanel: (): Promise<unknown> => ipcRenderer.invoke('audio:controlPanel'),
     /** DAW-ASIO2c §5: plays the impulse on output 1 + 2, records input 1, stores the measured round trip for this setup. */
     measureRoundTrip: (inputChannel?: number): Promise<unknown> => ipcRenderer.invoke('audio:measureRoundTrip', inputChannel),

@@ -27,6 +27,9 @@ import { MidiLearnDialog } from './MidiLearnDialog'
 import { TunerPanel } from './TunerPanel'
 import { MonitorPanel } from './MonitorPanel'
 import { MasteringPanel } from './MasteringPanel'
+import { MeterOptionsPanel } from './meterScopesView'
+import { useBridgeLevel, useMeterBridge } from './meterOptions'
+import { meterReadout } from '../../../../shared/meterBridge'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
@@ -219,11 +222,15 @@ function RoutingControls({ section, track }: { section: MusicSection; track: Mus
  */
 function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Element {
   const lv = useStripLevel(id)
+  // Meter options (Tools › Meters): which bars, how fast they fall, how long the hold stays. Display only.
+  const opts = useMeterBridge()
+  const b = useBridgeLevel(lv, opts)
+  const hold = opts.hold === 'off' ? undefined : b.holdDb
   return (
-    <div className="mx-meters" data-testid="mixer-strip-meters" data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-gr={lv.grDb.toFixed(2)} data-clip={lv.clip}>
-      <LevelMeter kind="peak" db={lv.peakDbL} hold={lv.hold.db} label={`${name} left`} vertical />
-      <LevelMeter kind="peak" db={lv.peakDbR} hold={lv.hold.db} label={`${name} right`} vertical />
-      <LevelMeter kind="rms" db={lv.rmsDb} label={name} vertical />
+    <div className="mx-meters" data-testid="mixer-strip-meters" data-mode={opts.mode} data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-shown-l={b.peakDbL.toFixed(2)} data-avg={b.avgDb.toFixed(2)} data-hold={hold === undefined ? 'off' : hold.toFixed(2)} data-gr={lv.grDb.toFixed(2)} data-clip={lv.clip}>
+      {b.showPeak ? <LevelMeter kind="peak" db={b.peakDbL} hold={hold} label={`${name} left`} vertical /> : null}
+      {b.showPeak ? <LevelMeter kind="peak" db={b.peakDbR} hold={hold} label={`${name} right`} vertical /> : null}
+      {b.average ? <LevelMeter kind="rms" db={b.avgDb} hold={b.showPeak ? undefined : hold} label={b.average === 'rms' ? name : `${name} ${meterReadout(opts.mode, b.avgDb)}`} vertical /> : null}
       <LevelMeter kind="gr" db={lv.grDb} label={name} vertical />
       <button type="button" className={`mx-clip${lv.clip ? ' on' : ''}`} data-testid="mixer-clip" aria-pressed={lv.clip} aria-label={`Clip indicator of ${name}: ${lv.clips} clip${lv.clips === 1 ? '' : 's'}${lv.clip ? ', click to reset' : ''}`} title={lv.clip ? 'Clipped. Click to reset the clip indicator, the clip count, the max peak and the peak hold' : 'No clipping. Click to reset the clip count, the max peak and the peak hold'} onClick={() => resetStripClip(id)}>
         {lv.clip ? 'CLIP' : 'OK'}
@@ -233,7 +240,7 @@ function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Elem
         {`max ${lv.maxDb > -Infinity ? dbLabel(lv.maxDb) : '-inf'} dB`}
       </output>
       <output className="mu-readout" data-testid="mixer-peak-readout" aria-live="off">
-        {lv.hold.db > -Infinity ? `${dbLabel(lv.hold.db)} dB` : '-inf dB'}
+        {b.showPeak ? (lv.hold.db > -Infinity ? `${dbLabel(lv.hold.db)} dB` : '-inf dB') : meterReadout(opts.mode, b.avgDb)}
       </output>
       {/* MX-1b: clip warnings are announced once per new clip, not on every report */}
       <span className="sr-only" role="status" data-testid="mixer-clip-live">{lv.clips > 0 ? `${name} clipped, ${lv.clips} time${lv.clips === 1 ? '' : 's'}` : ''}</span>
@@ -903,10 +910,11 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       })()}
       {!isViewWindow() && (
         <details className="mixer-tools" data-testid="mixer-tools">
-          <summary className="mixer-tools-sum">Tools: recorder, monitoring, mastering, metronome, tuner, memory</summary>
+          <summary className="mixer-tools-sum">Tools: recorder, monitoring, meters, mastering, metronome, tuner, memory</summary>
           <div className="mixer-tools-body">
             <RecordInputs />
             <MonitorPanel />
+            <MeterOptionsPanel />
             <MasteringPanel section={section} />
             <Button className="mixer-midi-map" data-testid="mixer-midi-map" title="Map a MIDI controller to faders, pan and transport" onClick={() => setMidiMapOpen(true)}>Controller mapping…</Button>
             <Button data-testid="mixer-memory-locations" title="Add, rename and recall memory locations and markers" onClick={() => setMemoryOpen(true)}>Memory locations…</Button>

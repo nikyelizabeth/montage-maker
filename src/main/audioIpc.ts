@@ -108,7 +108,7 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
         else broadcast('audio:state', undefined)
       } else if (e.name === 'meters') {
         const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0)
-        // DAW-GAP-MT1: `loudness` only while the service's loudness tap is on (no UI consumer yet: MT2 scopes).
+        // `loudness` (with `scopes`) only while the service's loudness tap is on (switched by the mastering panel).
         const loudness = sanitizeLoudness(e.data['loudness'])
         broadcast('audio:meters', { outputPeak: n(e.data['outputPeak']), inputPeak: n(e.data['inputPeak']), tracks: sanitizeTrackMeters(e.data['tracks']), ...(loudness ? { loudness } : {}) })
       }
@@ -572,8 +572,18 @@ export function registerAudioIpc(handle: Handle): void {
     const devices = validateMidiDevices(reply.result)
     return devices ? { ok: true, devices } : { ok: false, error: 'The MIDI device list could not be read safely.' }
   })
+  // Master loudness + scopes tap (mastering panel). Only switches a running engine: metering never starts the audio service.
+  handle('audio:loudnessTap', async (_e, on: unknown) => {
+    if (typeof on !== 'boolean') return { ok: false, error: 'bad loudness flag' }
+    const k = musicAudioService()
+    if ('error' in k) return { ok: false, error: k.error }
+    if (k.svc.status !== 'ready') return { ok: false, error: 'The audio engine is not running.' }
+    const reply = await k.svc.request({ type: 'loudnessTap', on })
+    if (!reply.ok) return { ok: false, error: reply.error }
+    return { ok: true, loudness: sanitizeLoudness(reply.result) }
+  })
   registerRecordingIpc(handle)
-  const wrap = (fn: (c: DeviceController, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
+  const wrap =(fn: (c: DeviceController, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
     const k = controller()
     if ('error' in k) return { ok: false, error: k.error }
     return fn(k.c, ...a)

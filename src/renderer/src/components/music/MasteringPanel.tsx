@@ -8,6 +8,8 @@ import { musicCommand } from '../../store/musicEdits'
 import { registerCommands } from '../../store/commands'
 import { onAudioMeters } from '../../store/viewUi'
 import { LevelMeter } from './Strip'
+import { MasteringScopes } from './meterScopesView'
+import { setMasterAnalysis } from '../../store/meterTap'
 import { InsertStrip, openStripSlots } from './InsertStrip'
 import {
   EMPTY_MASTERING_METERS,
@@ -49,6 +51,18 @@ export function MasteringPanel({ section }: { section: MusicSection }): React.JS
   const gainDb = section.master.gainDb
 
   useEffect(() => onAudioMeters((m) => setMeters(masteringMetersFromEvent(m))), [])
+
+  // Master loudness + scopes analysis: off until asked for; switched off again when the panel goes away.
+  const [tapError, setTapError] = useState<string | null>(null)
+  const [tapOn, setTapOn] = useState(false)
+  const setTap = async (on: boolean): Promise<void> => {
+    const r = await setMasterAnalysis(on)
+    setTapError(r.ok ? null : r.error)
+    if (!r.ok) return
+    setTapOn(on)
+    setMeters((m) => ({ ...m, loudness: on ? r.loudness : null }))
+  }
+  useEffect(() => () => void setMasterAnalysis(false), [])
 
   useEffect(
     () =>
@@ -152,12 +166,14 @@ export function MasteringPanel({ section }: { section: MusicSection }): React.JS
           Peak {formatPeakDb(peakDb)}
           {meters.loudness
             ? ` · Integrated ${formatLufs(integrated)} · True peak ${formatPeakDb(truePeak)}`
-            : ' · Loudness — (tap off; play with the loudness meter enabled once available)'}
+            : ' · Loudness — (turn on Loudness and scopes below)'}
         </p>
         <Button data-testid="mastering-hold-mix" disabled={integrated === null} onClick={holdMix} title="Store the live integrated loudness as the mix level for matching">
           Hold mix LUFS
         </Button>
       </div>
+
+      <MasteringScopes scopes={meters.loudness?.scopes ?? null} on={tapOn} onToggle={(on) => void setTap(on)} error={tapError} />
 
       <div className="monitor-speakers" data-testid="mastering-reference" role="group" aria-label="Reference A/B">
         <h5 className="mx-cap monitor-box-head">Reference A/B</h5>

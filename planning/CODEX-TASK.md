@@ -1,12 +1,12 @@
-﻿## STATE (updated 2026-11-14T22:30 by claude-opus)
-Last commit: (cp1 commit, see git log) 1.6.12 audio: R12b-meter-scopes-MT2 cp1 off-RT mastering scopes
-Done: cp1 (native MeterScopes.h + mm-meter-scopes-test fixtures ALL PASSED, loudness.scopes on protocol 11, src/shared/meterScopes.ts)
-Next action: cp2 — mastering panel scopes UI (correlation/balance/K-meter/spectrum/goniometer from loudness.scopes) + mixer meter-bridge options (pre/post, peak/RMS/VU/K/LUFS, ballistics), help page + shots + COVERAGE.
-Failing: none
+﻿## STATE (updated 2026-11-14T23:40 by claude-opus)
+Last commit: cp2 commit "1.6.12 audio: R12b-meter-scopes-MT2 cp2 meter options + mastering scopes UI ..." (see git log)
+Done: cp1 (off-RT scopes, fixtures ALL PASSED); cp2 partial (meter options type/fall/hold, scopes UI, loudnessTap IPC, help + shots, harness 11/11)
+Next action: none in this task — remainder (engine pre-fader meter + RT soak, real-signal harness shots, Ctrl K entries) is queued as planning/queue/3711ab-R12b-meter-prefader-signal.md
+Failing: none (UI layer allowlist failure from the first full run fixed; test passes alone)
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
