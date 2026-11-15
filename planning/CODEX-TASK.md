@@ -1,8 +1,8 @@
-﻿## STATE (updated 2026-11-14 session 4 by claude-opus)
-Last commit: e354696ac (waiting note; no code commit by this task yet)
-Done: none
-Next action: when artifacts/clap-sdk/include/clap/clap.h + DOWNLOADED.txt exist (owner download), start checkpoint 1 (cmake/clap-sdk.cmake + PluginScanner CLAP path + fixture); keep TS *.clap discovery dark until the native scanner lands (else real CLAPs get quarantined).
-Failing: none (not started; Result: waiting x2 on owner CLAP SDK download — re-checked sessions 2, 3 and 4, artifacts/clap-sdk/** and artifacts/**/clap* still empty)
+﻿## STATE (updated 2026-11-14 session 5 by claude-opus)
+Last commit: (this session) cp1 part: native/audio-service/cmake/clap-sdk.cmake + CMakeLists mm_clap_configure on scanner/host
+Done: cp1-cmake-wiring (MM_ENABLE_CLAP OFF by default, fail-closed when ON without SDK, version pin 1.x >= 1.2.0 from clap/version.h)
+Next action: when artifacts/clap-sdk/include/clap/clap.h + DOWNLOADED.txt exist (owner download), finish checkpoint 1 (PluginScanner CLAP path under #if MM_CLAP + fixture + turn MM_ENABLE_CLAP on); keep TS *.clap discovery dark until the native scanner lands (else real CLAPs get quarantined).
+Failing: none (still waiting on owner CLAP SDK download — re-checked sessions 2-5, artifacts/clap-sdk/** empty)
 Files in progress (uncommitted): none
 
 # Task

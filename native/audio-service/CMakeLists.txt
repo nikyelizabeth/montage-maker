@@ -260,6 +260,9 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
         OUTPUT_NAME "mm-plugin-scanner")
+    # R12a-G3-CLAP-native: CLAP SDK include + MM_CLAP define (OFF/dark until the SDK download lands).
+    include(${CMAKE_CURRENT_LIST_DIR}/cmake/clap-sdk.cmake)
+    mm_clap_configure(mm_plugin_scanner)
 
     # DAW-E3 plugin host: child of the audio service (src/PluginHostSupervisor.h), one plugin per process, launched through
     # the RH-2 launcher (src/Sandbox.h). Shipped beside mm-audio-service.exe.
@@ -287,6 +290,7 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
         OUTPUT_NAME "mm-plugin-host")
+    mm_clap_configure(mm_plugin_host)
 
     # Host integration test (Win32, no JUCE): real mm-plugin-host.exe + the test-only stub gain VST3 below.
     add_executable(mm_plugin_host_test test/plugin_host_test.cpp)
