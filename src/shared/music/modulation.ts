@@ -511,6 +511,45 @@ export function modulationReport(s: MusicSection): ModulationReport {
   return r
 }
 
+// ---- arrangement overlay -------------------------------------------------------------------------------------------
+
+/** What an automation lane plays once modulation is applied (read-only; the lane itself is unchanged). */
+export interface ModOverlay {
+  /** Names of the modulators that move this lane's parameter and play, in list order. */
+  names: string[]
+  /** The modulated lane exactly as `applyModulation` writes it for the engine (absolute samples, lane units). */
+  curve: AutomationCurve
+}
+
+/**
+ * Automation lane id -> the modulated curve that plays instead of it, from the same `applyModulation` fold the engine is
+ * given. Lanes whose parameter is not modulated (or whose modulators are off, gone or over budget) have no entry.
+ */
+export function modulationOverlays(s: MusicSection): Map<string, ModOverlay> {
+  const out = new Map<string, ModOverlay>()
+  const lanes = s.automation ?? []
+  if ((s as Record<string, unknown>).modulators === undefined || lanes.length === 0) return out
+  const report: ModulationReport = { modulators: {}, assignments: {}, lanes: 0, points: 0 }
+  const folded = applyModulation(s, report).automation ?? []
+  const mods = readModulators(s)
+  for (const c of lanes) {
+    const f = folded.find((x) => x.id === c.id)
+    // an untouched lane keeps its object; a modulated one is rewritten under the same id
+    if (!f || f === c) continue
+    const names = mods.filter((m) => report.modulators[m.id] === undefined && m.targets.some((a) => sameTarget(c, a) && report.assignments[`${m.id}\u0000${modTargetKey(a)}`] === undefined)).map((m) => m.name)
+    if (names.length > 0) out.set(c.id, { names, curve: f })
+  }
+  return out
+}
+
+/** "Modulated by A", "Modulated by A and B", "Modulated by A, B and 2 more" (the chip on a modulated lane). */
+export function modulatedByText(names: readonly string[]): string {
+  if (names.length <= 1) return `Modulated by ${names[0] ?? ''}`.trim()
+  if (names.length === 2) return `Modulated by ${names[0]} and ${names[1]}`
+  if (names.length === 3) return `Modulated by ${names[0]}, ${names[1]} and ${names[2]}`
+  return `Modulated by ${names[0]}, ${names[1]} and ${names.length - 2} more`
+}
+
 // ---- picking targets -----------------------------------------------------------------------------------------------
 
 export interface ModTargetOption {

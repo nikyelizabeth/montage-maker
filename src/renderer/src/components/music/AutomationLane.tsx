@@ -33,7 +33,7 @@ export function AutomationLaneNotice({ notice }: { notice: string }): React.JSX.
  * (diamonds, drag, box select, easing menu, Delete, copy/paste shared with the keyframe lane). Every edit is one music command,
  * so one undo step; the curve keeps its anchoring (musical ticks follow the tempo map, absolute samples do not).
  */
-export function AutomationLane({ curve, trackName, sr, pps, width, height, tempo, onSeek, notice, color, stickyLeft = 0 }: { curve: AutomationCurve; trackName: string; sr: number; pps: number; width: number; height: number; tempo: TempoMap | null; onSeek: (sample: number) => void; notice?: string | null; /** Track colour for the lane line (FIX-DAW-E7d-review). */ color?: string; /** Width of the sticky track header: transient notes pin just right of it so they stay in view. */ stickyLeft?: number }): React.JSX.Element {
+export function AutomationLane({ curve, trackName, sr, pps, width, height, tempo, onSeek, notice, color, stickyLeft = 0, overlay }: { curve: AutomationCurve; trackName: string; sr: number; pps: number; width: number; height: number; tempo: TempoMap | null; onSeek: (sample: number) => void; notice?: string | null; /** Track colour for the lane line (FIX-DAW-E7d-review). */ color?: string; /** Width of the sticky track header: transient notes pin just right of it so they stay in view. */ stickyLeft?: number; /** Read-only SVG drawn over the lane line (the modulated curve). */ overlay?: React.ReactNode }): React.JSX.Element {
   const t = tempo ?? undefined
   const stripOff = useAutomationMode(curve.target) === 'off'
   const [note, setNote] = useState<string | null>(null)
@@ -60,6 +60,7 @@ export function AutomationLane({ curve, trackName, sr, pps, width, height, tempo
       backdrop: (
         <svg className="arr-auto-svg" width={width} height={height} style={{ position: 'absolute', left: 0, top: 0, pointerEvents: 'none' }} aria-hidden="true">
           <polyline className="arr-auto-line" data-testid="arr-automation-line" points={laneLine(curve, sr, pps, width, height, t).map((q) => `${q.x.toFixed(1)},${q.y.toFixed(1)}`).join(' ')} />
+          {overlay}
         </svg>
       ),
       points: curve.points.map((p) => ({ id: String(p.pos), t: secOf(p.pos), v: p.v, e: p.e, rowLabel: `${trackName} ${label}`, y: valueToY(curve.prop, p.v, height), valueText: automationValueText(curve.prop, p.v) }))

@@ -1,12 +1,13 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (cp1 commit, this one) R12b-EP2-modulation-finish cp1 plugin parameter picking
-Done: cp1 (shared option list by name + Base control + engine-lane test; the host does not send parameter names yet -> follow-up)
-Next action: cp3 arrangement overlay (shared overlay fold + jsdom test), then follow-up file for cp2 engine follower + host parameter list
-Failing: none
+Last commit: (this commit) R12b-EP2-modulation-finish cp3 overlay; before it 883c48599 cp1
+Done: cp1 (shared, host list missing), cp3 code + tests (shots blocked by develop crash). Task closed partial.
+Next action: none here - queue/3712da1 (FIX app bindings render loop, critical) then queue/3712db (host param list, engine follower, overlay shots)
+Failing: full suite: checkRegistry flags untracked lane B planning/app/checks/_tmp-reach19-diag.mjs (not ours); harness: new music project blanks the app (React #185, from lane B 06e3de4dd) -> 3712da1
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
+Output: 883c48599, (this commit)
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus

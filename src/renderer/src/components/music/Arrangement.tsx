@@ -7,6 +7,8 @@ import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
 import { curvesForTrack, propLabel } from '../../../../shared/music/automationLane'
 import { AutomationLane, AutomationLaneNotice, AutomationModeButton } from './AutomationLane'
+import { modulationOverlays } from '../../../../shared/music/modulation'
+import { ModulationChip, ModulationOverlayLine } from './modulationOverlay'
 import { AutomationVcaLanes } from './AutomationVcaLanes'
 import { isPluginAutomationProp } from '../../../../shared/music/automation'
 import { pluginLaneLabel, pluginLaneState } from '../../../../shared/music/automationPlugin'
@@ -271,6 +273,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const editHeights = (next: TrackHeights): void => putHeights(filePath, next)
   const editGroups = (next: typeof groupsView): void => putTrackGroups(filePath, next)
   const trackGroups = useMemo(() => groupMusicTracks(section.tracks), [section.tracks])
+  const modOverlays = useMemo(() => modulationOverlays(section), [section])
   const musicSectionOpen = !isCollapsed(groupsView, sectionKey('music'))
   const trackIndexById = useMemo(() => new Map(section.tracks.map((t, i) => [t.id, i])), [section.tracks])
   /** Visible (expanded) lanes in on-screen order → `section.tracks` index, for vertical clip moves. */
@@ -1271,8 +1274,9 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
               {curvesForTrack(section.automation, t.id).map((c) => {
                 const pl = pluginLaneState(section, c, installedPlugins ?? undefined)
                 const laneLabel = isPluginAutomationProp(c.prop) ? pluginLaneLabel(c, pl.slot) : propLabel(c.prop)
+                const mod = modOverlays.get(c.id)
                 return (
-                <div key={c.id} className="arr-row arr-auto-row" data-testid="arr-automation-lane" data-prop={c.prop} data-applied={pl.notice ? 'false' : 'true'} style={{ height: AUTO_H }}>
+                <div key={c.id} className="arr-row arr-auto-row" data-testid="arr-automation-lane" data-prop={c.prop} data-applied={pl.notice ? 'false' : 'true'} data-modulated={mod ? 'true' : undefined} style={{ height: AUTO_H }}>
                   <div className="arr-head arr-auto-head" style={{ width: HEADER_W, ['--auto-track' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}>
                     <span
                       className="arr-auto-label"
@@ -1283,8 +1287,10 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                       <span className="muted small"> · {c.points.length}</span>
                     </span>
                     {pl.notice ? <AutomationLaneNotice notice={pl.notice} /> : null}
+                    {mod ? <ModulationChip names={mod.names} /> : null}
                   </div>
                   <AutomationLane
+                    overlay={mod ? <ModulationOverlayLine overlay={mod} sr={sr} pps={pps} width={width} height={AUTO_H} /> : undefined}
                     notice={pl.notice}
                     color={t.color ?? `var(${trackSlotVar(ti)})`}
                     stickyLeft={HEADER_W}

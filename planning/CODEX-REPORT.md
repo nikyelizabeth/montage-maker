@@ -1,13 +1,26 @@
-# CODEX-REPORT: UIREVIEW-FIX-R12b-EP2-modulation-review
+# CODEX-REPORT: R12b-EP2-modulation-finish
 
 Agent: claude-opus
-Result: done
-Verdict: PASS
+Result: partial (full report: planning/reports/R12b-EP2-modulation-finish.md)
 
-Journey status: Music → Mixer → Modulation… works with mouse and keyboard at 1366x768 and 1440x900. Every card is readable, including Step sequence, Envelope, MIDI and the removed target. The list scrolls vertically only. No regressions.
+## Journey status (first)
+- CRITICAL regression on develop, not from this task: creating a new music project blanks the app (React #185, "Maximum update depth exceeded").
+  - Cause: lane B 06e3de4dd (REACH-22) subscribes App to the command-binding version (App.tsx:486). A register/unregister in an effect cleanup then loops.
+  - The previously passing mixer-modulation harness now fails at setup.
+  - Fix queued: queue/3712da1-FIX-app-command-bindings-render-loop.md (ready, runs next).
 
-Review harness `uireview-mixer-modulation.mjs` passed all checks at 1366x768 and at 1440x900 (13/13 each): `collide 0, clipped 0, wrapped 0`, list `scrollW 571 = clientW 571`, Depth bars 275 px and Controller 328 px. The Tab walk stays in the dialog with a ring on every stop, and Esc returns focus to "Modulation…". I read the shots for all 7 themes.
+## Done
+- cp1 (883c48599): the Modulate picker lists plugin parameters by name from the slot parameter list (`PluginParamLookup`); parameters that already have a lane or an assignment are listed by id; Base control. The host does not send parameter names yet, so that moves to the follow-up.
+- cp3 (this commit): `modulationOverlays` (same `applyModulation` fold), a dashed read-only overlay on the lane, the "Modulated by <name>" chip, help text, and the harness check script.
 
-All 7 findings from UIREVIEW-R12b-EP2-modulation are fixed: #1–#2 high and #3–#7 medium. Two low items are left: the empty-state spacing and the badge that repeats the card name. They are in planning/queue-hold/3712d1c-POLISH-modulation-dialog.md. This was the last review round allowed (review cap).
+## Tests
+- modulation, modulationEngine, modulationOverlay, automationPlugin: 27/27 pass. Typecheck clean. Build ok.
+- Full suite: 1 failure. checkRegistry flags an untracked lane B file, planning/app/checks/_tmp-reach19-diag.mjs, which is not ours. Manager: delete that file.
+- Harness mixer-modulation-overlay 1366x768: fails at setup because of the crash above. Shots deferred.
 
-Full report: planning/reports/UIREVIEW-FIX-R12b-EP2-modulation-review.md.
+## Follow-ups
+- queue/3712da1 FIX (critical)
+- queue/3712db: host parameter list, audio follower in the engine, overlay shots in 7 themes x 2 sizes
+
+## Deviation
+- Minimal mount edits in Arrangement.tsx and AutomationLane.tsx, both outside Owns.
