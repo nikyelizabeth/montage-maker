@@ -84,6 +84,10 @@ You can use an impulse-response file of your own instead of a built-in space:
 
 ![A 3-channel file refused in the Light theme: Impulse responses must be mono, stereo or 4-channel true stereo; this file has 3 channels](images/fx-conv-ir-refused.png)
 
+### Measure a room
+
+**Measure a room…** (under Import impulse response…) records a real room with your speaker and microphone and saves it as a space; **Saved space** then lists the project's spaces for every convolution reverb. See [Acoustic Space Designer](acoustic-space-designer.md).
+
 ## Utility
 
 **Utility** has Gain, Balance and Width knobs and switches for **Invert left**, **Invert right**, **Mono**, **Swap left / right** and **DC filter**. Its invert switches flip one channel inside the effect; the mixer strip's own **Invert polarity** button is a separate, track-level control.

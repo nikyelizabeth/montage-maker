@@ -14,6 +14,7 @@ Regenerate by scanning the declared source lines using the same conservative rul
 |---|---|---|---|
 | R14-maintenance-center-mount | Settings → Maintenance (health + confirm-gated repairs) | present: [settings/maintenance-centre.md](settings/maintenance-centre.md) | partial / harness shot + manual review |
 | R12b-strip-core | Mid/side stereo mode (EQ, compressor, gate) + strip thumbnails; external key routing not yet (Limits) | present: [music/strip-mid-side.md](music/strip-mid-side.md) | partial / harness shots (7 themes) + manual review |
+| FEATURE-acoustic-space-designer-ui | Acoustic Space Designer: Measure a room… wizard (level check, sweep, result edits, Save space) + saved-space picker in the convolution reverb; mono only, imported-IR editing not yet (Limits) | present: [music/acoustic-space-designer.md](music/acoustic-space-designer.md) | partial / harness shots (7 themes, null-cable room) + manual review; real room hardware unverified |
 
 ## 1.6.15 Combined lifecycle (R13) — manual coverage
 

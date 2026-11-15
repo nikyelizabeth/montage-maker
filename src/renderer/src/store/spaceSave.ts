@@ -5,6 +5,28 @@ import * as store from './project'
 
 type Reply<T> = { ok: true; value: T } | { ok: false; error: string }
 
+/** Level verdict of a measurement (see shared/music/spaceMeasure levelVerdict). */
+export type SpaceVerdict = 'none' | 'low' | 'ok' | 'clipping'
+/** What the renderer gets of a measurement (main keeps the IR itself). Peak in dBFS, seconds, ms; overview peaks 0..1. */
+export interface SpaceSummary { level: SpaceVerdict; recordedPeakDb: number | null; sampleRate: number; seconds: number; latencyMs: number; overview: number[] }
+
+/** Plays the sweep and records it (main keeps the IR). `level` linear 0..1, `seconds` sweep length, `tailSeconds` recorded after it. */
+export async function measureSpace(req: { seconds: number; level: number; inputChannel: number; tailSeconds: number }): Promise<Reply<SpaceSummary>> {
+  const r = (await window.api.audio.space.measure(req)) as Reply<SpaceSummary> | undefined
+  return r ?? { ok: false, error: 'The room could not be measured.' }
+}
+
+/** Overview of the pending IR with `edit` applied, or null (nothing pending). */
+export async function previewSpace(edit: SpaceEdit): Promise<number[] | null> {
+  const r = (await window.api.audio.space.preview(edit)) as Reply<number[]> | undefined
+  return r?.ok ? r.value : null
+}
+
+/** Drops the pending measurement in main. */
+export function clearSpace(): void {
+  void window.api.audio.space.clear()
+}
+
 /** The usable space presets of the open project (empty when there is no readable music section). */
 export function projectSpaces(): SpacePreset[] {
   const r = readMusic(store.getState().project.music)

@@ -1,14 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { DEFAULT_SPACE_EDIT, type SpaceEdit } from '../../../../../shared/music/spacePresets'
-import { saveMeasuredSpace } from '../../../store/spaceSave'
+import { clearSpace, measureSpace, previewSpace, saveMeasuredSpace, type SpaceSummary as Summary } from '../../../store/spaceSave'
 import { Button, Checkbox, Dialog, ProgressBar, SegmentedControl, Select, Slider, TextField } from '../../../ui'
 import './spaceDesigner.css'
-
-type Verdict = 'none' | 'low' | 'ok' | 'clipping'
-/** The renderer-side summary of a measurement (main keeps the IR itself). Peak in dBFS, times in seconds / ms, overview 0..1. */
-interface Summary { level: Verdict; recordedPeakDb: number | null; sampleRate: number; seconds: number; latencyMs: number; overview: number[] }
-type Reply<T> = { ok: true; value: T } | { ok: false; error: string }
 
 /** Test level choices in dBFS (the sweep's peak); the service takes a linear 0..1 level. */
 const LEVELS = ['-24', '-18', '-12', '-6'] as const
@@ -47,7 +42,6 @@ function Overview({ peaks, label }: { peaks: readonly number[]; label: string })
  * that convolution reverb at it (one undo step "Save space"). Closing without saving drops the measurement.
  */
 export function SpaceDesigner({ use, onClose }: { use?: { target: string; insertId: string }; onClose: () => void }): React.JSX.Element {
-  const api = window.api.audio.space
   const [step, setStep] = useState<'level' | 'sweep' | 'result'>('level')
   const [level, setLevel] = useState<Level>('-12')
   const [input, setInput] = useState(1)
@@ -64,7 +58,7 @@ export function SpaceDesigner({ use, onClose }: { use?: { target: string; insert
   const run = useRef(0)
   const saved = useRef(false)
 
-  useEffect(() => () => { if (!saved.current) void api.clear() }, [api])
+  useEffect(() => () => { if (!saved.current) clearSpace() }, [])
   useEffect(() => {
     if (!busy || step !== 'sweep') return
     const started = Date.now()
@@ -75,10 +69,10 @@ export function SpaceDesigner({ use, onClose }: { use?: { target: string; insert
     if (step !== 'result' || !result) return
     let live = true
     const t = setTimeout(() => {
-      void (api.preview(edit) as Promise<Reply<number[]> | undefined>).then((r) => { if (live && r?.ok) setOverview(r.value) })
+      void previewSpace(edit).then((v) => { if (live && v) setOverview(v) })
     }, 120)
     return () => { live = false; clearTimeout(t) }
-  }, [api, edit, step, result])
+  }, [edit, step, result])
 
   const measure = async (seconds: number): Promise<Summary | null> => {
     const mine = ++run.current
@@ -86,10 +80,9 @@ export function SpaceDesigner({ use, onClose }: { use?: { target: string; insert
     setBusy(true)
     setElapsed(0)
     try {
-      const r = (await api.measure({ seconds, level: linear(level), inputChannel: input, tailSeconds: TAIL_SECONDS })) as Reply<Summary> | undefined
+      const r = await measureSpace({ seconds, level: linear(level), inputChannel: input, tailSeconds: TAIL_SECONDS })
       // cancelled meanwhile: main kept the late result as pending, drop it
-      if (mine !== run.current) { void api.clear(); return null }
-      if (!r) { setError('The room could not be measured.'); return null }
+      if (mine !== run.current) { clearSpace(); return null }
       if (!r.ok) { setError(r.error); return null }
       return r.value
     } finally {
@@ -112,7 +105,7 @@ export function SpaceDesigner({ use, onClose }: { use?: { target: string; insert
   const cancel = (): void => {
     run.current++
     setBusy(false)
-    void api.clear()
+    clearSpace()
   }
   const save = async (): Promise<void> => {
     setBusy(true)

@@ -23,7 +23,7 @@ const SAVED_REF = 'C:/data/spaces/' + 'ef'.repeat(32) + '.wav'
     playback: { importRefs: async () => null },
     space: {
       measure: async (arg: { seconds: number }) => { calls.push({ op: 'measure', arg }); return measureReply(arg) },
-      preview: async (edit: { reverse: boolean }) => { calls.push({ op: 'preview', arg: edit }); return { ok: true, value: edit.reverse ? [0.1, 0.5, 1] : [1, 0.5, 0.1] } },
+      preview: async (edit: { reverse: boolean }) => { calls.push({ op: 'preview', arg: edit }); return { ok: true, value: edit.reverse ? [0.1, 0.5, 1] : [1, 0.6, 0.3, 0.1] } },
       save: async (req: { name: string }) => { calls.push({ op: 'save', arg: req }); return { ok: true, value: { ref: SAVED_REF, name: 'x.wav', duration: 0.9, channels: 1, sourceRate: 48000, presetName: req.name.trim() || 'Measured space' } } },
       clear: async () => { calls.push({ op: 'clear', arg: null }); return { ok: true } }
     }

@@ -594,6 +594,13 @@ export function registerAudioIpc(handle: Handle): void {
     if ('error' in k) return { ok: false, error: k.error }
     return fn(k.c, ...a)
   }
+  // Test hooks only: the native null clock reports "closed", so a state read would wipe the synthetic open key of
+  // audio:debugNull (the music Record panel polls measuredRoundTrip). Read-only handlers keep the held state instead.
+  const refreshUnlessHeld = async (c: DeviceController): Promise<unknown> => {
+    if (!debugNullHold) return c.refreshState()
+    ;(c as unknown as { current: typeof debugNullHold }).current = debugNullHold
+    return debugNullHold
+  }
   handle('audio:backends', wrap((c) => c.backends(true)))
   handle('audio:devices', wrap((c, backend, refresh) => c.devices(backend, refresh === true)))
   // The person's own device change replaces any switch made for recording: nothing is restored over it.
@@ -644,7 +651,7 @@ export function registerAudioIpc(handle: Handle): void {
   // DAW-ASIO2d: the stored measurement for the OPEN backend + driver + buffer + rate (null when none or no device is open).
   // Read only: nothing is opened, measured or written. The Record panel hands it to latencyIndicator for take compensation.
   handle('audio:measuredRoundTrip', wrap(async (c) => {
-    await c.refreshState()
+    await refreshUnlessHeld(c)
     const key = c.roundTripKeyNow()
     return { ok: true, value: key ? (findMeasured(await c.roundTrips(), key) ?? null) : null }
   }))
@@ -731,7 +738,7 @@ export function registerAudioIpc(handle: Handle): void {
       const r = await c.resolveSaved(saved)
       if (!r.ok) return r
       const backends = await c.backends()
-      return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await c.refreshState(), bufferNotice: switcher?.lastNotice ?? null, roundTrips: await c.roundTrips() }
+      return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await refreshUnlessHeld(c), bufferNotice: switcher?.lastNotice ?? null, roundTrips: await c.roundTrips() }
     })
   )
   // The saved choice alone, for a new music project's sample rate. Reads one file; the engine is not started and no device is listed.

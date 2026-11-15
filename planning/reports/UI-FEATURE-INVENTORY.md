@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 327
+- commands: 329
 - menuEntries: 204
 - withShortcut: 123
 - localShortcuts: 119
-- commandSearchOnly: 125
+- commandSearchOnly: 127
 - dynamicMenus: 4
 - keyConflictsSameScope: 12
 
@@ -70,6 +70,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Split / Trim | workspace.split | Tools > Split / Trim |  | global | unlocked | tools | S | Studio bar page pill |
 | Jobs | workspace.jobs | Tools > Jobs |  | global | unlocked | tools | S | Studio bar page pill |
 | Browser | workspace.browser | Tools > Browser > Browser |  | global | unlocked | browser | S | Studio bar page pill |
+| Band setup… | music.bandSetup | Ctrl K only |  | global | unlocked, studio:music+combined, labs:input-presets, project-writable | music | - | Mixer › Tools: recorder |
 | Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
 | Controller mapping… | music.controllerMapping | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Performance… | perf.open | Tools > Performance… |  | global | unlocked | settings | R | Menu: Tools > Performance… |
@@ -117,6 +118,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Save effect preset… | music.fxSavePreset | Edit > Mixer > Save effect preset… |  | music | unlocked, studio:music+combined | music | S | Effect editor › Presets |
 | Compare A/B | music.fxCompareAB | Edit > Mixer > Compare A/B |  | music | unlocked, studio:music+combined, project-writable | music | S | Effect editor header |
 | Import impulse response… | music.fxImportIr | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Convolution reverb editor |
+| Measure a room… | music.measureRoom | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Convolution reverb editor |
 | Insert plugin... | music.insertPlugin | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer track strip insert chips |
 | Relink plugin... | music.pluginRelink | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Save plugin preset... | music.pluginSavePreset | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -407,7 +409,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 125 of 327 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 127 of 329 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -425,6 +427,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - sendTo.imageToLive (Send image to Live)
   - sendTo.scriptToTeleprompter (Send script to teleprompter)
   - music.deviceSetup (Audio device setup…)
+  - music.bandSetup (Band setup…)
   - music.controllerMapping (Controller mapping…)
   - music.playStop (Play / stop music)
   - music.loopToggle (Music loop on/off)
@@ -455,6 +458,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.masteringReferenceAB (Mastering: Mix / Reference)
   - music.masteringLoudnessMatch (Mastering: match loudness)
   - music.fxImportIr (Import impulse response…)
+  - music.measureRoom (Measure a room…)
   - music.insertPlugin (Insert plugin...)
   - music.pluginRelink (Relink plugin...)
   - music.pluginSavePreset (Save plugin preset...)

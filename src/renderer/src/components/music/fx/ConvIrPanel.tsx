@@ -116,7 +116,7 @@ export function ConvIrPanel({ ins, sources, sampleRate, onPick, spaces = [], onS
           label="Saved space"
           testId="conv-ir-space"
           value={current?.id ?? ''}
-          options={[{ value: '', label: current ? current.name : 'Choose a saved space…', disabled: true }, ...spaces.map((p) => ({ value: p.id, label: p.name }))]}
+          options={[{ value: '', label: 'Choose a saved space…', disabled: true }, ...spaces.map((p) => ({ value: p.id, label: p.name }))]}
           onChange={(id) => { const p = spaces.find((x) => x.id === id); if (p) onSpace(p) }}
         />
       ) : null}

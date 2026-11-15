@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (cp2+cp3, this commit) picker + Measure a room wizard + music.measureRoom; cp1 = 4fba4e18b
-Done: cp1, cp2, cp3
-Next action: cp4 help page docs/help/music/acoustic-space-designer.md + COVERAGE row + harness check planning/app/checks/space-designer.mjs (null device loopbackDelayFrames) + shots all themes
-Failing: none
+Last commit: (cp4+cp5, this commit) help + harness + shots; cp1 = 4fba4e18b, cp2+cp3 = f0094097b
+Done: cp1, cp2, cp3, cp4, cp5
+Next action: none (task done; UIREVIEW 3705c1 queued)
+Failing: none from this task (full suite: foreign untagged planning/app/checks/polish-b6-help.mjs; 2 load-timing tests pass alone)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 4fba4e18b, f0094097b, final cp4+cp5 commit
 Model: opus
 Agents: claude-opus
 Id: FEATURE-acoustic-space-designer-ui
