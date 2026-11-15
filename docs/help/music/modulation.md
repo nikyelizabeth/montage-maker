@@ -1,0 +1,54 @@
+# Modulation: LFOs, envelopes, step sequences and MIDI sources
+
+A modulator moves a parameter for you over time. You can make a volume tremolo, a filter sweep that follows the tempo, a rhythmic gate, or an effect that opens up with each note. One modulator can move several parameters, and one parameter can be moved by several modulators.
+
+![The Modulation dialog in the Light theme: an LFO named LFO 1 (Square, free rate 1.0 Hz, phase 0 %) that moves Left · Volume with a depth of 10 %.](images/modulation.png)
+
+## Open Modulation
+
+Click **Modulation…** under the mixer, or press **Ctrl K** and run **Modulation…**.
+
+## Add a modulator
+
+1. Choose a **Type** and click **Add modulator**.
+2. Under **Modulate**, choose a parameter: a track's **Volume** or **Pan**, the master **Volume**, a parameter of a built-in effect, or the **Dry/wet** of a built-in effect or plugin.
+3. Set **Depth**. At 100 %, the modulator can move the parameter across its whole range. A negative depth moves it the other way.
+
+| Type | What it does |
+| --- | --- |
+| **LFO** | Repeats a **Shape** (Sine, Triangle, Square, Ramp up, Ramp down). **Rate**: **Follows tempo** repeats every 1/16 note to 8 bars, so it follows tempo changes. **Free (Hz)** repeats at a fixed speed. **Phase** moves where the cycle starts. |
+| **Envelope** | Rises and falls each time it is triggered: **Attack**, **Decay**, **Sustain** and **Release**. **Trigger**: every 1/16 note to 8 bars, or the notes on a MIDI track. A new trigger starts again from the current level, so it does not click. |
+| **Step sequence** | Plays 4, 8 or 16 values in turn, one per **Step length**, in time with the song. |
+| **MIDI source** | Follows the MIDI on a track: **Note velocity**, a **Controller (CC)**, **Pitch bend**, **Channel pressure** or **Key pressure (MPE)**. The value stays until the next event. |
+
+| Control | What it does |
+| --- | --- |
+| **On** | Turns the modulator off and on. When it is off, the parameters follow their automation again, exactly as before. |
+| **Bipolar** | On: the modulator moves the parameter both up and down from where it is. Off: it only moves the parameter upwards (or downwards when the depth is negative). |
+| **Response** | **Linear**, **Exponential** (gentle at first, then strong) or **Logarithmic** (strong at first, then gentle). |
+| **Remove** | Removes a parameter from the modulator, or removes the whole modulator. |
+
+Each change is one Undo step. A slider drag is also one step.
+
+## How modulation works with automation
+
+Automation sets where a parameter sits. Modulation moves the parameter around that point:
+
+- If the parameter has an automation lane, the modulator moves it around the lane's value.
+- Without a lane, it moves it around the parameter's own value: the fader position, the track pan, the effect's setting, or the dry/wet of the effect or plugin.
+- When several modulators move the same parameter, their movements add up. The result never goes past the ends of the parameter's range.
+
+Playback and export use the same values, so what you hear is what you export.
+
+## Limits
+
+- The audio follower (a modulator that follows the level of another track) is saved in projects but does not play yet, so you cannot add one.
+- Plugin parameters other than dry/wet cannot be chosen in the dialog yet.
+- Modulation follows the song up to its end (the last clip, note, loop or automation point) plus 2 seconds. After that, the last value holds.
+- Fast modulation on a long song is smoothed to fit the engine's point budget. If the budget runs out, a target shows **Too much modulation** and is not modulated.
+- Built-in effect parameters with a frequency or time scale (for example a filter frequency) move in small steps of a few milliseconds.
+- Modulation commands are not yet available through the automation API.
+
+Keyboard: **Tab** moves through the controls. **Arrow keys** move a slider (hold **Shift** for bigger steps). **Esc** closes the dialog.
+
+See also: [automation](automation.md), [effects](effects.md), [VCA groups and macros](mixer-vca.md).

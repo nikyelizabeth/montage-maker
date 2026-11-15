@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) cp3a Modulation dialog + music.modulation command; cp1 93fcfc136, cp2 fdc27efca
-Done: cp1, cp2, cp3a (music/modulationPanel.tsx + modulation.css, Mixer Add row 'Modulation…' + registry command (advanced tier, automation HELD), fixtures + command map)
-Next action: cp3b: harness planning/app/checks/mixer-modulation.mjs (desktop mode, null clock): open dialog, add LFO square on a tone track volume, export mix, measure level swing; shots 7 themes x 2 sizes; help docs/help/music/modulation.md + README + COVERAGE; full npm test + build; report; UIREVIEW queue file.
+Last commit: (this commit) cp3b harness + help + report; cp1 93fcfc136, cp2 fdc27efca, cp3a 04ba1c8be
+Done: cp1, cp2, cp3a, cp3b (harness mixer-modulation.mjs passAll 1366x768 + 1440x900, export +8.400/-8.400 dB, 7-theme shots, help music/modulation.md + README + COVERAGE, full npm test 5386 pass/0 fail/8 skip, build ok)
+Next action: none in this task; follow-ups queue/3712d1-UIREVIEW-R12b-EP2-modulation.md and queue/3712da-R12b-EP2-modulation-finish.md (engine follower, plugin parameter picking, lane overlay).
 Failing: none
 Files in progress (uncommitted): none
 Design decision (Claude): modulators are pure functions of project time + project data, so they are folded into ordinary automation lanes on the control plane (same pattern as applyVcas); no new RT code; audio follower is stored but not played (needs engine signal access: follow-up).
 
 # Task
-Status: ready
+Status: done
+Output: 93fcfc136, fdc27efca, 04ba1c8be, cp3b commit (see git log)
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus

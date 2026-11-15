@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 331
-- menuEntries: 204
+- commands: 341
+- menuEntries: 223
 - withShortcut: 123
-- localShortcuts: 119
-- commandSearchOnly: 129
+- localShortcuts: 120
+- commandSearchOnly: 126
 - dynamicMenus: 4
 - keyConflictsSameScope: 12
 
@@ -60,6 +60,10 @@ New features must be added to the registry (so they appear here, in menus and in
 | Browser settings | browser.settings | Tools > Browser > Browser settings |  | global | unlocked | browser | R | Browser ⋯ menu |
 | Show bookmarks bar | browser.bookmarksBar | Tools > Browser > Show bookmarks bar | `Ctrl+Shift+B` | global | unlocked | browser | A | Browser ⋯ menu |
 | Media on this page | browser.media | Tools > Browser > Media on this page |  | global | unlocked | browser | P | Browser toolbar |
+| Save to Library | browser.saveToLibrary | Tools > Browser > Save to Library |  | global | unlocked | browser | P | Browser toolbar |
+| Send to project | browser.sendToProject | Tools > Browser > Send to project |  | global | unlocked, project-writable | browser | P | Browser toolbar |
+| Browser downloads | browser.downloads | Tools > Browser > Browser downloads |  | global | unlocked | browser | S | Browser toolbar |
+| Browser captures | browser.captures | Tools > Browser > Browser captures |  | global | unlocked | browser | S | Browser toolbar |
 | Browser home page | browser.home | Tools > Browser > Browser home page |  | global | unlocked | browser | P | Browser toolbar |
 | Browser: Back | browser.back | Ctrl K only |  | global | unlocked | browser | P | Browser toolbar |
 | Browser: Forward | browser.forward | Ctrl K only |  | global | unlocked | browser | P | Browser toolbar |
@@ -72,6 +76,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Browser | workspace.browser | Tools > Browser > Browser |  | global | unlocked | browser | S | Studio bar page pill |
 | Band setup… | music.bandSetup | Ctrl K only |  | global | unlocked, studio:music+combined, labs:input-presets, project-writable | music | - | Mixer › Tools: recorder |
 | Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
+| Loop browser… | music.loopBrowser | Tools > Loop browser… |  | global | unlocked, studio:music+combined | music | S | Tools › Loop browser… |
 | Controller mapping… | music.controllerMapping | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Performance… | perf.open | Tools > Performance… |  | global | unlocked | settings | R | Menu: Tools > Performance… |
 | Pin tools to Home… | home.pinTools | Ctrl K only |  | global | unlocked | shared | A | Ctrl K only |
@@ -94,12 +99,12 @@ New features must be added to the registry (so they appear here, in menus and in
 | Create synchronized music video | combined.createSynced | Edit > Music Video > Create synchronized music video |  | global | unlocked, music-studio, project-writable | shared | A | Menu: Edit > Music Video > Create synchronized music video |
 | Attach or create Music Studio session | combined.attachMusic | Edit > Music Video > Attach or create Music Studio session |  | global | unlocked, music-studio, project-writable | shared | A | Menu: Edit > Music Video > Attach or create Music Studio session |
 | Use this song in Montage | combined.useSongInMontage | Edit > Music Video > Use this song in Montage |  | global | unlocked, music-studio, project-writable | shared | A | Menu: Edit > Music Video > Use this song in Montage |
-| Send song to Video (live link) | sendTo.songToVideoLive | Ctrl K only |  | global | unlocked, music-studio, project-writable | shared | A | Ctrl K only |
-| Send song to Video (copy) | sendTo.songToVideoCopy | Ctrl K only |  | global | unlocked, music-studio, project-writable | shared | A | Ctrl K only |
-| Send clip audio to Music (live link) | sendTo.clipAudioToMusicLive | Ctrl K only |  | global | unlocked, music-studio, project-writable, workspace:montage | shared | A | Ctrl K only |
-| Send clip audio to Music (copy) | sendTo.clipAudioToMusicCopy | Ctrl K only |  | global | unlocked, music-studio, project-writable, workspace:montage | shared | A | Ctrl K only |
-| Send image to Live | sendTo.imageToLive | Ctrl K only |  | global | unlocked | shared | R | Ctrl K only |
-| Send script to teleprompter | sendTo.scriptToTeleprompter | Ctrl K only |  | global | unlocked | shared | R | Ctrl K only |
+| Send song to Video (live link) | sendTo.songToVideoLive | Edit > Send to > Send song to Video (live link); Tools > Send to > Send song to Video (live link) |  | global | unlocked, music-studio, project-writable | shared | A | Menu: Edit > Send to > Send song to Video (live link) |
+| Send song to Video (copy) | sendTo.songToVideoCopy | Edit > Send to > Send song to Video (copy); Tools > Send to > Send song to Video (copy) |  | global | unlocked, music-studio, project-writable | shared | A | Menu: Edit > Send to > Send song to Video (copy) |
+| Send clip audio to Music (live link) | sendTo.clipAudioToMusicLive | Edit > Send to > Send clip audio to Music (live link); Tools > Send to > Send clip audio to Music (live link) |  | global | unlocked, music-studio, project-writable, workspace:montage | shared | A | Menu: Edit > Send to > Send clip audio to Music (live link) |
+| Send clip audio to Music (copy) | sendTo.clipAudioToMusicCopy | Edit > Send to > Send clip audio to Music (copy); Tools > Send to > Send clip audio to Music (copy) |  | global | unlocked, music-studio, project-writable, workspace:montage | shared | A | Menu: Edit > Send to > Send clip audio to Music (copy) |
+| Send image to Live | sendTo.imageToLive | Edit > Send to > Send image to Live; Tools > Send to > Send image to Live |  | global | unlocked | shared | R | Menu: Edit > Send to > Send image to Live |
+| Send script to teleprompter | sendTo.scriptToTeleprompter | Edit > Send to > Send script to teleprompter; Tools > Send to > Send script to teleprompter |  | global | unlocked | shared | R | Menu: Edit > Send to > Send script to teleprompter |
 | Add audio… | music.addAudio | Media > Add audio… |  | global | unlocked, studio:music+combined, project-writable | music | P | Menu: Media > Add audio… |
 | Mute selected track | music.muteTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | P | Mixer / Arrangement track strip |
 | Solo selected track | music.soloTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | P | Mixer / Arrangement track strip |
@@ -109,6 +114,9 @@ New features must be added to the registry (so they appear here, in menus and in
 | Delete track | music.removeTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Add group track | music.addGroupTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
 | Add return track | music.addReturnTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
+| Add VCA | music.addVca | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
+| Add mixer macro | music.addMacro | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Mixer › Add routing track |
+| Modulation… | music.modulation | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Mixer › Add routing track |
 | Automation mode | music.automationMode | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Mixer / Arrangement track strip |
 | Add memory location | music.addMemoryLocation | Ctrl K only | `Ctrl+Enter` | music | unlocked, studio:music+combined, project-writable | music | S | Memory locations dialog |
 | Effects and sends… | music.editEffects | Edit > Mixer > Effects and sends… |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer track strip insert chips, send bars and ⋯ › Sends |
@@ -285,6 +293,28 @@ New features must be added to the registry (so they appear here, in menus and in
 | Player: mark In | player.markIn | Media > Marks > Player: mark In | `Shift+I` (local) | global | unlocked | player | S | Player controls (page/float: ⋯ menu) |
 | Player: mark Out | player.markOut | Media > Marks > Player: mark Out | `Shift+O` (local) | global | unlocked | player | S | Player controls (page/float: ⋯ menu) |
 
+### Media
+
+| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
+|---|---|---|---|---|---|---|---|---|
+| Recover MIDI takes… | music.recoverMidi | Media > Recover MIDI takes… |  | music | unlocked, studio:music+combined | music | S | Menu: Media > Recover MIDI takes… |
+| Import files… | media.importFiles | Media > Import files… |  | global | unlocked, project-writable, studio:not-music | video | P | Montage toolbar (Quick) |
+| Import folder… | media.importFolder | Media > Import folder… |  | global | unlocked, project-writable, studio:not-music | video | S | Montage toolbar |
+| Open in source monitor | media.openSourceMonitor | Ctrl K only |  | global | unlocked, studio:not-music | video | S | Project media panel (card menu) |
+| Add from Library… | media.fromLibrary | Media > Add from Library… |  | global | unlocked, project-writable, studio:not-music | video | S | Project media panel |
+| Play a file… | player.openFile | Media > Play a file… |  | global | unlocked | player | S | Menu: Media > Play a file… |
+| Media Player | player.open | Media > Media Player |  | global | unlocked | player | video S, music S, combined S, home P, library S, browser S, player S | Studio bar page pill |
+| Player: add to project | player.addToProject | Media > Send to > Player: add to project |  (local) | global | unlocked | player | S | Player controls / keyboard |
+| Player: assign to selected panel | player.assignToPanel | Media > Send to > Player: assign to selected panel |  (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: open in Split / Trim | player.openInSplit | Media > Send to > Player: open in Split / Trim |  (local) | global | unlocked | player | S | Player controls / keyboard |
+| Player: send marked range to timeline | player.sendRange | Media > Send to > Player: send marked range to timeline |  (local) | global | unlocked | player | S | Player controls / keyboard |
+| Player: capture frame | player.captureFrame | Media > Marks > Player: capture frame | `C` (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: set as thumbnail | player.setThumbnail | Media > Marks > Player: set as thumbnail |  (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: add to Library | player.addToLibrary | Media > Send to > Player: add to Library |  (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: show in Library | player.showInLibrary | Media > Send to > Player: show in Library |  (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: show in Project Media | player.showInProjectMedia | Media > Send to > Player: show in Project Media |  (local) | global | unlocked | player | A | Player controls / keyboard |
+| Player: media properties | player.properties | Media > Send to > Player: media properties |  (local) | global | unlocked | player | A | Player controls / keyboard |
+
 ### Window
 
 | Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
@@ -304,27 +334,6 @@ New features must be added to the registry (so they appear here, in menus and in
 | Stop picture output | output.pictureStop | Window > Stop picture output |  | global | unlocked, music-studio | shared | P | Menu: Window > Stop picture output |
 | Calibrate picture output | output.pictureCalibrate | Window > Calibrate picture output |  | global | unlocked, music-studio | shared | A | Menu: Window > Calibrate picture output |
 | Remember pop-outs | window.rememberPopouts | Window > Remember pop-outs |  | global | unlocked | shared | R | Menu: Window > Remember pop-outs |
-
-### Media
-
-| Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
-|---|---|---|---|---|---|---|---|---|
-| Import files… | media.importFiles | Media > Import files… |  | global | unlocked, project-writable, studio:not-music | video | P | Montage toolbar (Quick) |
-| Import folder… | media.importFolder | Media > Import folder… |  | global | unlocked, project-writable, studio:not-music | video | S | Montage toolbar |
-| Open in source monitor | media.openSourceMonitor | Ctrl K only |  | global | unlocked, studio:not-music | video | S | Project media panel (card menu) |
-| Add from Library… | media.fromLibrary | Media > Add from Library… |  | global | unlocked, project-writable, studio:not-music | video | S | Project media panel |
-| Play a file… | player.openFile | Media > Play a file… |  | global | unlocked | player | S | Menu: Media > Play a file… |
-| Media Player | player.open | Media > Media Player |  | global | unlocked | player | video S, music S, combined S, home P, library S, browser S, player S | Studio bar page pill |
-| Player: add to project | player.addToProject | Media > Send to > Player: add to project |  (local) | global | unlocked | player | S | Player controls / keyboard |
-| Player: assign to selected panel | player.assignToPanel | Media > Send to > Player: assign to selected panel |  (local) | global | unlocked | player | A | Player controls / keyboard |
-| Player: open in Split / Trim | player.openInSplit | Media > Send to > Player: open in Split / Trim |  (local) | global | unlocked | player | S | Player controls / keyboard |
-| Player: send marked range to timeline | player.sendRange | Media > Send to > Player: send marked range to timeline |  (local) | global | unlocked | player | S | Player controls / keyboard |
-| Player: capture frame | player.captureFrame | Media > Marks > Player: capture frame | `C` (local) | global | unlocked | player | A | Player controls / keyboard |
-| Player: set as thumbnail | player.setThumbnail | Media > Marks > Player: set as thumbnail |  (local) | global | unlocked | player | A | Player controls / keyboard |
-| Player: add to Library | player.addToLibrary | Media > Send to > Player: add to Library |  (local) | global | unlocked | player | A | Player controls / keyboard |
-| Player: show in Library | player.showInLibrary | Media > Send to > Player: show in Library |  (local) | global | unlocked | player | A | Player controls / keyboard |
-| Player: show in Project Media | player.showInProjectMedia | Media > Send to > Player: show in Project Media |  (local) | global | unlocked | player | A | Player controls / keyboard |
-| Player: media properties | player.properties | Media > Send to > Player: media properties |  (local) | global | unlocked | player | A | Player controls / keyboard |
 
 ### AI
 
@@ -391,6 +400,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Next marker | timeline.nextMarker | Edit > Timeline > Next marker | `Alt+Shift+Right` (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
 | Previous marker | timeline.prevMarker | Edit > Timeline > Previous marker | `Alt+Shift+Left` (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
 | Markers… | timeline.markers | Edit > Timeline > Markers… |  (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
+| Lyrics timing… | timeline.lyrics | Edit > Timeline > Lyrics timing… |  (local) | global | unlocked, workspace:montage, studio:combined | video | S | Edit › Timeline › Lyrics timing… |
 | Add keyframe | timeline.addKeyframe | Edit > Clip > Add keyframe | `K` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | J cut: sound starts early | jl.toggleJ | Edit > Trim > J cut: sound starts early | `Shift+J` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | jlCuts (keyboard) |
 | L cut: sound plays on | jl.toggleL | Edit > Trim > L cut: sound plays on | `Shift+L` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | jlCuts (keyboard) |
@@ -411,7 +421,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 129 of 331 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 126 of 341 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -422,12 +432,6 @@ New features must be added to the registry (so they appear here, in menus and in
   - edit.reverseMatchFrame (Reverse match frame)
   - prefs.maintenance (Maintenance centre…)
   - account.saveAndExit (Save and exit)
-  - sendTo.songToVideoLive (Send song to Video (live link))
-  - sendTo.songToVideoCopy (Send song to Video (copy))
-  - sendTo.clipAudioToMusicLive (Send clip audio to Music (live link))
-  - sendTo.clipAudioToMusicCopy (Send clip audio to Music (copy))
-  - sendTo.imageToLive (Send image to Live)
-  - sendTo.scriptToTeleprompter (Send script to teleprompter)
   - music.deviceSetup (Audio device setup…)
   - music.bandSetup (Band setup…)
   - music.controllerMapping (Controller mapping…)
@@ -449,6 +453,9 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.removeTrack (Delete track)
   - music.addGroupTrack (Add group track)
   - music.addReturnTrack (Add return track)
+  - music.addVca (Add VCA)
+  - music.addMacro (Add mixer macro)
+  - music.modulation (Modulation…)
   - music.punchIn (Set punch-in at playhead)
   - music.punchOut (Set punch-out at playhead)
   - music.punchToggle (Punch on/off)

@@ -335,7 +335,9 @@ export function targetState(s: MusicSection, a: ModAssignment): TargetState {
   }
   const st = pluginLaneState(s, c)
   if (!st.applied) return { ...gone, notice: st.notice ?? MOD_NOTICE.targetGone }
-  return { applied: true, notice: null, own: null, hold: false }
+  // a plugin's dry/wet is stored on its slot; its parameters live inside the plugin (the assignment's base stands in)
+  const mix = st.slot?.mix
+  return { applied: true, notice: null, own: a.prop === 'pluginMix' && typeof mix === 'number' && Number.isFinite(mix) ? Math.min(1, Math.max(0, mix)) : null, hold: false }
 }
 
 // ---- folding into automation ---------------------------------------------------------------------------------------
