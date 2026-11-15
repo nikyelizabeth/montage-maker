@@ -44,4 +44,8 @@ No Quick/Standard/Pro difference: the same targets in every level.
 
 ## Evidence
 
-Sources table committed 2026-11-10 from primary platform and standards pages (see benchmarks doc); re-checked 2026-11-13 with no value changes. The target values are in the app's code and unit-tested. In-app harness screenshots of the picker and readout: pending (see the R12b-targets-ui-b report).
+Sources table committed 2026-11-10 from primary platform and standards pages (see benchmarks doc); re-checked 2026-11-13 with no value changes. The target values are in the app's code and unit-tested. The picker in the Mixer's Master section:
+
+![Loudness target picker in the Mixer's Master section](images/loudness-target-picker.png)
+
+Harness check: `planning/app/checks/r12b-targets-ui-b.mjs` (5/5). The readout line after measuring is covered by unit tests only, not by a screenshot.

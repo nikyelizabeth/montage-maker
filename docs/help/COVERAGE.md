@@ -289,3 +289,5 @@ Release map: beat/tempo analysis, cut to beat, anchors, music-driven visuals, ly
 237 candidate statements; 13 related page references present (all partial/manual review); 224 without a related new page. No whole-feature completion score is inferred.
 
 Manual add (MX-9 / R12b-targets-sources, 2026-11-10): platform loudness preset **sources** documented at [music/loudness-targets.md](music/loudness-targets.md) + [benchmarks/loudness-targets-sources.md](../benchmarks/loudness-targets-sources.md). One-click UI not shipped — coverage remains **partial** until `R12b-targets-ui` + meters.
+
+Manual add (R12b-targets-ui-b, 2026-11-14): the platform preset picker + measured readout now exist in the Mixer's Master section; page [music/loudness-targets.md](music/loudness-targets.md) has a real harness screenshot (`images/loudness-target-picker.png`, check `planning/app/checks/r12b-targets-ui-b.mjs` 5/5). Readout text after measuring is unit-tested only; coverage **present** for the picker, partial for the measured readout screenshot.
