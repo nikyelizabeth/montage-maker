@@ -5,6 +5,7 @@ import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { ChunkedWriter, EncryptedReader, HEADER_LEN, decryptChunked, encryptChunked, fileKey, parseHeader } from './chunked'
 import { deliverKeys, issueMmenc, keyStdio, revokeMmencDomain, type MmencLease } from './mmencInput'
+import { ProtectedStreamRegistry } from './protectedStreams'
 import { runFfmpegSealedSeekable, type SealedSeekableRun } from './mmencOutput'
 import os from 'node:os'
 
@@ -104,6 +105,25 @@ export async function openScratch(file: string): Promise<EncryptedReader> {
   return r
 }
 
+/** Loopback reader for sealed scratch files (probe, frame count, a transcode input): decrypted on the fly, never to disk. */
+const scratchStreams = new ProtectedStreamRegistry(openScratch)
+
+/**
+ * Runs `fn` with a loopback URL of a sealed scratch file. Fails when the scratch is destroyed meanwhile
+ * (FFmpeg exits 0 after a cut-off HTTP read, so the revocation is checked after `fn`). Control thread only.
+ */
+export async function scratchReadable<T>(file: string, fn: (url: string) => Promise<T>): Promise<T> {
+  const { domain } = ensureKey()
+  const lease = await scratchStreams.issue(file, domain.toString('hex'), path.extname(file))
+  try {
+    const r = await fn(lease.url)
+    if (lease.revoked() || !scratchActive()) throw new Error('Scratch space is closed (locked or quitting).')
+    return r
+  } finally {
+    lease.release()
+  }
+}
+
 export async function scratchRemove(file: string): Promise<void> {
   await rm(file, { force: true }).catch(() => {})
   await rm(`${file}.part`, { force: true }).catch(() => {})
@@ -115,6 +135,7 @@ export async function scratchRemove(file: string): Promise<void> {
  */
 export async function destroyScratch(): Promise<void> {
   closed = true
+  scratchStreams.revokeAll()
   // Stop FFmpeg processes that hold a scratch key before the key goes (they keep it after open).
   if (sessionDomain) revokeMmencDomain(sessionDomain.toString('hex'))
   sessionKey?.fill(0)
@@ -145,6 +166,42 @@ export async function scratchFfmpegWrite(run: Omit<SealedSeekableRun, 'domain' |
     },
     locked: () => run.locked?.() === true || !scratchActive()
   })
+}
+
+type ScratchRunOpts = { signal?: AbortSignal; onTime?: (s: number) => void }
+
+/**
+ * Routes an export's FFmpeg runs so that the one intermediate `sealedFile` is written sealed (MMENC2, session key) and read
+ * through a loopback stream, never as a plain file; every other run goes to `plain` unchanged. Control thread only.
+ * `faststart` is dropped from the muxer flags (a sealed container is fragmented, so it never seeks back).
+ */
+export function scratchRouting(sealedFile: string, work: string, plain: (args: string[], opts: ScratchRunOpts) => Promise<void>, bin?: string) {
+  const isSealedDst = (f: string): boolean => f === sealedFile
+  const sealedRun = (args: string[], opts: ScratchRunOpts): Promise<void> => {
+    const dst = args[args.length - 1]
+    const body: string[] = []
+    const rest = args.slice(0, -1)
+    for (let i = 0; i < rest.length; i++) {
+      if (rest[i] === '-movflags' && /^[+-]?faststart$/.test(rest[i + 1] ?? '')) i++
+      else body.push(rest[i])
+    }
+    return scratchFfmpegWrite({ args: body, dst, signal: opts.signal, onTime: opts.onTime, bin })
+  }
+  const run = async (args: string[], opts: ScratchRunOpts = {}): Promise<void> => {
+    if (!isSealedDst(args[args.length - 1])) return plain(args, opts)
+    const i = args.indexOf('-filter_complex')
+    // Windows refuses command lines over 32,767 characters: a long graph goes in a file, as runFfmpeg does.
+    if (i < 0 || args.reduce((n, a) => n + a.length + 3, 0) <= 24_000) return sealedRun(args, opts)
+    const script = path.join(work, `graph-${randomBytes(8).toString('hex')}.txt`)
+    await writeFile(script, args[i + 1])
+    try {
+      await sealedRun([...args.slice(0, i), '-filter_complex_script', script, ...args.slice(i + 2)], opts)
+    } finally {
+      await rm(script, { force: true }).catch(() => {})
+    }
+  }
+  const read = <T,>(file: string, fn: (f: string) => Promise<T>): Promise<T> => (isSealedDst(file) ? scratchReadable(file, fn) : fn(file))
+  return { isSealedDst, run, read }
 }
 
 /**

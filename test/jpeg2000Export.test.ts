@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { destroyScratch, resetScratch, scratchPath, scratchRouting, setScratchRoot } from '../src/main/scratch'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { cleanJ2k, j2kOutputExt, j2kPixFmt, j2kSequenceName, j2kVideoFilter, J2K_DEFAULTS, j2kSizeRatio, j2kResultLine, scaleJ2kSize, type J2kOptions } from '../src/shared/jpeg2000'
@@ -157,6 +158,38 @@ test('real: sequence (.jp2, 12-bit 5/3) — folder with 3 frames + 24-bit WAV, d
   const filter = j2kVideoFilter(J2K_DEFAULTS)
   assert.deepEqual(md5s(['-framerate', '25', '-i', join(target, 'Film_%06d.jp2'), '-pix_fmt', j2kPixFmt(J2K_DEFAULTS)]), md5s(['-i', input, '-map', '0:v', '-vf', filter]))
   assert.ok(readdirSync(work).length === 0, 'LUT folder removed')
+}))
+
+const sealedReal = { skip: real.skip || (!/mmenc_header/.test(execFileSync(FF, ['-hide_banner', '-h', 'protocol=mmenc'], { encoding: 'utf8', windowsHide: true })) && 'ffmpeg has no mmenc: write support') }
+
+test('real: protected content — the intermediate is sealed scratch (no plain file), the master equals the one made from a plain intermediate', sealedReal, () => withDir(async (dir) => {
+  const scratchDir = join(dir, 'scratch')
+  setScratchRoot(() => scratchDir)
+  resetScratch()
+  try {
+    const plain = intermediate(dir)
+    const part = await scratchPath('.mov')
+    const route = scratchRouting(part, join(dir, 'work'), async () => undefined, FF)
+    // The same arguments the pipeline gives (`containerArgs` adds faststart for MOV); the route must make them sealable.
+    await route.run([
+      '-f', 'lavfi', '-i', 'testsrc2=size=320x240:rate=25', '-f', 'lavfi', '-i', 'sine=frequency=440:sample_rate=48000',
+      '-map', '0:v', '-map', '1:a', '-frames:v', '3', '-pix_fmt', 'yuv420p', ...J2K_INTERMEDIATE_ARGS('2'), '-c:a', 'pcm_s24le', '-t', '0.12', '-movflags', '+faststart', part
+    ])
+    assert.equal(readFileSync(part).subarray(0, 6).toString(), 'MMENC2')
+    const target = join(dir, 'Reel.mxf')
+    const work = join(dir, 'work')
+    mkdirSync(work, { recursive: true })
+    const o = opts({ wrapper: 'mxf', depth: 10 })
+    await route.read(part, (url) => writeJ2kMaster(url, target, o, { signal: new AbortController().signal, work, seconds: 0.12, frames: 3, audio: true }))
+    assert.equal(probe(target, 'stream=codec_name'), 'jpeg2000\npcm_s24le')
+    assert.deepEqual(md5s(['-i', target, '-map', '0:v', '-pix_fmt', j2kPixFmt(o)]), md5s(['-i', plain, '-map', '0:v', '-vf', j2kVideoFilter(o)]))
+    // Nothing plain of the intermediate: the only intermediate is the MMENC2 scratch file, none in the work folder.
+    assert.deepEqual(readdirSync(work), [])
+    assert.deepEqual(readdirSync(scratchDir).filter((f) => !f.endsWith('.mov')), [])
+  } finally {
+    await destroyScratch()
+    resetScratch()
+  }
 }))
 
 test('real: MXF (10-bit 5/3) — one file, JPEG 2000 + PCM 24-bit, bit-exact; replace keeps other files in a sequence folder', real, () => withDir(async (dir) => {

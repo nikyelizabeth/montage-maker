@@ -35,6 +35,7 @@ import { kindFromFrames, stillImageInput } from '../shared/stillGif'
 import { scheduler, type Want } from './scheduler'
 import { renderCacheDir } from './storage'
 import { readsProtectedContent, renderDirs } from './privateRender'
+import { scratchPath, scratchRemove, scratchRouting } from './scratch'
 import {
   batchFinalMode,
   batchOutFrames,
@@ -1718,8 +1719,15 @@ async function removeUnfinished(files: string[]): Promise<void> {
 const pipelineFile = (work: string, outFile: string, j2k: unknown): string => (j2k ? path.join(work, 'j2k-intermediate.mov') : partFile(outFile))
 
 /** Makes the JPEG 2000 master from the checked intermediate, then removes the intermediate; returns the master's size in bytes. */
-async function finishJ2kMaster(part: string, outFile: string, j2k: NonNullable<ReturnType<typeof cleanJ2k>>, opts: Parameters<typeof writeJ2kMaster>[3]): Promise<number> {
-  const bytes = await writeJ2kMaster(part, outFile, j2k, opts)
+async function finishJ2kMaster(
+  part: string,
+  outFile: string,
+  j2k: NonNullable<ReturnType<typeof cleanJ2k>>,
+  /** Gives FFmpeg something it can read: the file itself, or a loopback stream of a sealed one. */
+  readable: <T>(file: string, fn: (input: string) => Promise<T>) => Promise<T>,
+  opts: Parameters<typeof writeJ2kMaster>[3]
+): Promise<number> {
+  const bytes = await readable(part, (input) => writeJ2kMaster(input, outFile, j2k, opts))
   await rm(part, { force: true }).catch(() => {})
   return bytes
 }
@@ -2107,12 +2115,16 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   if (stats) stats.ms.prepare = Date.now() - t0
 
   const work = await dirs.work()
-  const part = pipelineFile(work, outFile, j2k)
+  // A JPEG 2000 master of protected content: its lossless intermediate is a sealed scratch file (SECURITY.md, "Sealed scratch"), never plain.
+  // `hooks.privateDir` is set by the job for any export that reads protected content (including a password-protected project).
+  const scratchJ2k = !!j2k && (!!hooks.privateDir || readsProtectedContent(project0))
+  const part = scratchJ2k ? await scratchPath('.mov') : pipelineFile(work, outFile, j2k)
   // Sealed output (design NO-PLAINTEXT-ON-DISK 3.2): every file written next to `outFile` (the finished file, versions, parts)
   // goes through the sealed writer; scratch inside `work`/the cache stays as it is (restricted when the content is protected).
   const sealing = hooks.sealed && !j2k && canSeal(outFile) ? hooks.sealed : undefined
   if (hooks.sealed && !sealing) hooks.onWarning?.('This format needs a seekable file, so it is written to the protected folder\'s restricted staging first and sealed when it is added.')
-  const route = sealing ? sealedRouting(sealing, path.dirname(outFile), work, (a: string[], o: RunOptions) => runFfmpeg(a, o)) : null
+  const plainRun = (a: string[], o: RunOptions): Promise<void> => runFfmpeg(a, o)
+  const route = scratchJ2k ? scratchRouting(part, work, plainRun) : sealing ? sealedRouting(sealing, path.dirname(outFile), work, plainRun) : null
   /** `runFfmpeg`, except that a file made next to the output is written sealed. */
   const ff = (args: string[], opts: RunOptions = {}): Promise<void> => (route ? route.run(args, opts) : runFfmpeg(args, opts))
   const readFile = <T,>(file: string, fn: (f: string) => Promise<T>): Promise<T> => (route ? route.read(file, fn) : fn(file))
@@ -2695,7 +2707,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         if (j2k) {
           // JPEG 2000 master (3514mb): the checked intermediate becomes the sequence folder or MXF; chapters don't apply.
           report('compose', 0.99, outLen)
-          const bytes = await finishJ2kMaster(part, outFile, j2k, { signal, work, seconds: outLen, frames: outFrames, audio: !!audioFile, onProgress: (f) => setPhase('finalize', f) })
+          const bytes = await finishJ2kMaster(part, outFile, j2k, readFile, { signal, work, seconds: outLen, frames: outFrames, audio: !!audioFile, onProgress: (f) => setPhase('finalize', f) })
           if (stats) stats.outputBytes = bytes
         } else if (!skipMain) {
           await addChapters(part)
@@ -2735,6 +2747,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   } finally {
     // An unfinished file never stays behind under the part name (a stopped or failed export starts it over).
     if (!finished) await removeUnfinished([part, ...versions.map((v) => partFile(v.out))])
+    if (scratchJ2k) await scratchRemove(part)
     await rm(work, { recursive: true, force: true }).catch(() => {})
   }
 }
