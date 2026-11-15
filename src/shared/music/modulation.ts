@@ -24,6 +24,7 @@ import { INSERT_PARAMS, paramLogScaled, paramToNorm } from '../audioInserts'
 import { arrangementEnd } from '../audioRender'
 import { automationRange, type AutomationCurve, type AutomationParamRef } from './automation'
 import { insertLaneState } from './automationInsert'
+import type { PluginParamInfo } from './automationControl'
 import { pluginLaneState } from './automationPlugin'
 import { compileCurve, SNAPSHOT_CAPS, snapshotValueAt } from './automationSnapshot'
 import type { MusicCommand, MusicSection } from './model'
@@ -520,13 +521,35 @@ export interface ModTargetOption {
 }
 
 /**
- * The parameters a modulator can be assigned to now: every track's volume and pan, the master volume, every built-in
- * insert's automatable parameters and dry/wet, and every hosted plugin slot's dry/wet. (Plugin parameters by id are valid
- * in the model; picking them needs the plugin's parameter list, which this list does not read.)
+ * A hosted plugin slot's parameters, as the slot's "Automate <parameter>" menu lists them (`automateSlotEntries`).
+ * `track` = `master` or a music track id. Undefined / empty: the list is not known (the plugin is not loaded or not hosted).
  */
-export function modTargetOptions(s: MusicSection): ModTargetOption[] {
+export type PluginParamLookup = (track: string, slot: string) => readonly PluginParamInfo[] | undefined
+
+/** Most plugin parameters listed per slot (a plugin with thousands of parameters would bury every other choice). */
+export const MOD_PLUGIN_PARAMS_LISTED = 512
+
+/**
+ * The parameters a modulator can be assigned to now: every track's volume and pan, the master volume, every built-in
+ * insert's automatable parameters and dry/wet, every hosted plugin slot's dry/wet, and each slot's plugin parameters by
+ * name. Plugin parameters come from `pluginParams` (the same list the slot's Automate menu uses); a parameter that already
+ * has an automation lane or a modulation assignment on that slot is listed too (by name when the list knows it, else
+ * "Parameter <id>"), so an assigned target always keeps its row.
+ */
+export function modTargetOptions(s: MusicSection, pluginParams?: PluginParamLookup): ModTargetOption[] {
   const out: ModTargetOption[] = []
   const add = (label: string, target: ModTargetOption['target']): void => { out.push({ key: modTargetKey({ ...target, depth: 0 }), label, target }) }
+  // parameter ids the project already refers to, per `${owner}\u0000${slot}` (lanes and modulation assignments)
+  const known = new Map<string, Set<number>>()
+  const note = (owner: string, slot: string | undefined, id: number | undefined): void => {
+    if (slot === undefined || id === undefined) return
+    const k = `${owner}\u0000${slot}`
+    const set = known.get(k) ?? new Set<number>()
+    set.add(id)
+    known.set(k, set)
+  }
+  for (const c of s.automation ?? []) if (c.prop === 'pluginParam') note(c.target, c.param?.slot, c.param?.id)
+  for (const m of readModulators(s)) for (const a of m.targets) if (a.prop === 'pluginParam') note(a.track, a.param?.slot, a.param?.id)
   const chain = (owner: string, name: string, inserts: readonly { id: string; type: string }[] | undefined, slotsRaw: unknown): void => {
     for (const ins of inserts ?? []) {
       const specs = (INSERT_PARAMS as Record<string, ReadonlyArray<{ key: string; label: string; steps?: readonly number[]; automatable?: boolean }>>)[ins.type] ?? []
@@ -534,7 +557,19 @@ export function modTargetOptions(s: MusicSection): ModTargetOption[] {
       add(`${name} · ${ins.type} · Dry/wet`, { track: owner, prop: 'insertMix', param: { slot: ins.id } })
     }
     const slots = readChain(slotsRaw)
-    if (slots.status === 'ok') for (const r of slots.slots) if (r.status === 'ok') add(`${name} · ${r.slot.plugin.name || 'Plugin'} · Dry/wet`, { track: owner, prop: 'pluginMix', param: { slot: r.slot.id } })
+    if (slots.status !== 'ok') return
+    for (const r of slots.slots) {
+      if (r.status !== 'ok') continue
+      const plugin = r.slot.plugin.name || 'Plugin'
+      add(`${name} · ${plugin} · Dry/wet`, { track: owner, prop: 'pluginMix', param: { slot: r.slot.id } })
+      const listed = new Map<number, string>()
+      for (const p of pluginParams?.(owner, r.slot.id) ?? []) {
+        if (listed.size >= MOD_PLUGIN_PARAMS_LISTED) break
+        if (Number.isInteger(p.id) && p.id >= 0 && p.id <= 0xffffffff && !listed.has(p.id)) listed.set(p.id, p.name.trim())
+      }
+      for (const id of known.get(`${owner}\u0000${r.slot.id}`) ?? []) if (!listed.has(id)) listed.set(id, '')
+      for (const [id, pname] of listed) add(`${name} · ${plugin} · ${pname || `Parameter ${id}`}`, { track: owner, prop: 'pluginParam', param: { slot: r.slot.id, id } })
+    }
   }
   for (const t of s.tracks) {
     if (t.type === 'folder') continue
@@ -548,8 +583,8 @@ export function modTargetOptions(s: MusicSection): ModTargetOption[] {
 }
 
 /** A short name for an assignment's parameter (its option label, or a "removed" text when the parameter is gone). */
-export function modTargetLabel(s: MusicSection, a: ModAssignment): string {
-  return modTargetOptions(s).find((o) => o.key === modTargetKey(a))?.label ?? REMOVED_TARGET[a.prop]
+export function modTargetLabel(s: MusicSection, a: ModAssignment, pluginParams?: PluginParamLookup): string {
+  return modTargetOptions(s, pluginParams).find((o) => o.key === modTargetKey(a))?.label ?? REMOVED_TARGET[a.prop]
 }
 /** Plain-language names for a target that no longer exists (users never see the internal prop ids). */
 const REMOVED_TARGET: Record<ModAssignment['prop'], string> = {

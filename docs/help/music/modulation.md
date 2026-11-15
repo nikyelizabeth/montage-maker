@@ -11,7 +11,7 @@ Click **Modulation…** under the mixer, or press **Ctrl K** and run **Modulatio
 ## Add a modulator
 
 1. Choose a **Type** and click **Add modulator**.
-2. Under **Modulate**, choose a parameter: a track's **Volume** or **Pan**, the master **Volume**, a parameter of a built-in effect, or the **Dry/wet** of a built-in effect or plugin.
+2. Under **Modulate**, choose a parameter: a track's **Volume** or **Pan**, the master **Volume**, a parameter of a built-in effect, or the **Dry/wet** of a built-in effect or plugin, or a plugin parameter.
 3. Set **Depth**. At 100 %, the modulator can move the parameter across its whole range. A negative depth moves it the other way.
 
 | Type | What it does |
@@ -26,6 +26,7 @@ Click **Modulation…** under the mixer, or press **Ctrl K** and run **Modulatio
 | **On** | Turns the modulator off and on. When it is off, the parameters follow their automation again, exactly as before. |
 | **Bipolar** | On: the modulator moves the parameter both up and down from where it is. Off: it only moves the parameter upwards (or downwards when the depth is negative). |
 | **Response** | **Linear**, **Exponential** (gentle at first, then strong) or **Logarithmic** (strong at first, then gentle). |
+| **Base** (plugin parameters) | Where the plugin parameter sits when it has no automation lane. The modulator moves it around this point. |
 | **Remove** (beside a parameter) | Stops the modulator moving that parameter. |
 | **Remove modulator** | Removes the whole modulator. Its parameters follow their automation again. |
 
@@ -44,7 +45,7 @@ Playback and export use the same values, so what you hear is what you export.
 ## Limits
 
 - The audio follower (a modulator that follows the level of another track) is saved in projects but does not play yet, so you cannot add one.
-- Plugin parameters other than dry/wet cannot be chosen in the dialog yet.
+- A plugin parameter appears under **Modulate** once it has an automation lane on that plugin (it is shown as **Parameter** and a number until the plugin's parameter names are available). The full list of a plugin's parameters by name is not shown yet.
 - Modulation follows the song up to its end (the last clip, note, loop or automation point) plus 2 seconds. After that, the last value holds.
 - Fast modulation on a long song is smoothed to fit the engine's point budget. If the budget runs out, a target shows **Too much modulation** and is not modulated.
 - Built-in effect parameters with a frequency or time scale (for example a filter frequency) move in small steps of a few milliseconds.

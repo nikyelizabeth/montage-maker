@@ -9,7 +9,7 @@ import { INSERT_PARAMS, insertParamIndex, newInsert, normToParam, type MusicInse
 import { snapshotValueAt } from '../src/shared/music/automationSnapshot'
 import { AutomationStager, automationPartProblem, automationParts, sectionAutomationWire, type WireLane } from '../src/shared/music/automationWire'
 import { applyMusicCommand, readMusic, type MusicCommand, type MusicSection } from '../src/shared/music/model'
-import { applyModulation, lfoWave, type Modulator } from '../src/shared/music/modulation'
+import { applyModulation, assignModulatorCommand, lfoWave, modTargetLabel, modTargetOptions, newModulator, readModulators, type Modulator } from '../src/shared/music/modulation'
 import { applyVcas } from '../src/shared/music/vca'
 import { newSlot } from '../src/shared/plugins/pluginState'
 import type { PluginDescription } from '../src/shared/plugins/scan'
@@ -107,6 +107,23 @@ test('built-in parameters: centre from the stored value, engine units, exact jum
   near(snapshotValueAt(mix.pts, 0), 0, 1e-9, '0.8 - 0.8 at the hit')
   near(snapshotValueAt(mix.pts, 6000), 0.4, 1e-9, 'half way through the decay')
   near(snapshotValueAt(mix.pts, 13000), 0.8, 1e-9, 'decayed: the insert dry/wet')
+})
+
+test('a plugin parameter picked by name from the option list reaches the engine on the slot position with its id', () => {
+  const params = [{ id: 7, name: 'Cutoff' }, { id: 0x80000001, name: '  Resonance ' }, { id: 7, name: 'duplicate' }, { id: -1, name: 'bad' }]
+  const lookup = (track: string, slot: string): typeof params | undefined => (track === 't1' && slot === 's1' ? params : undefined)
+  let s = project([newModulator('w', 'lfo', 'Wobble')])
+  const opts = modTargetOptions(s, lookup).filter((o) => o.target.prop === 'pluginParam')
+  assert.deepEqual(opts.map((o) => o.label), ['Bass · Mirage Stub Gain · Cutoff', 'Bass · Mirage Stub Gain · Resonance'])
+  const res = opts.find((o) => o.label.endsWith('Resonance'))!
+  s = must(s, assignModulatorCommand(s, 'w', { ...res.target, depth: 0.25, base: 0.3 }))
+  assert.equal(modTargetLabel(s, readModulators(s)[0].targets[0], lookup), 'Bass · Mirage Stub Gain · Resonance')
+  // without the parameter list the assigned parameter keeps its row (by id), so the dialog never loses it
+  assert.ok(modTargetOptions(s).some((o) => o.label === `Bass · Mirage Stub Gain · Parameter ${0x80000001}`))
+  const lane = engineLanes(s).find((l) => l.kind === 'pluginParam')!
+  assert.deepEqual({ track: lane.track, pos: lane.pos, param: lane.param }, { track: 't1', pos: 0, param: 0x80000001 })
+  // LFO default: 1 bar sine (2 s at 120 bpm), bipolar, around the base 0.3
+  for (let x = 0; x < 8 * SR; x += 2003) near(snapshotValueAt(lane.pts, x), 0.3 + 0.25 * sine(0.5, x), 0.25 * 0.01, `x=${x}`)
 })
 
 test('switching every modulator off sends exactly the plain automation (here: none)', () => {

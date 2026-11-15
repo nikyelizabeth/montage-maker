@@ -4,6 +4,7 @@
  * Every edit is one `setModulation` command built by shared/music/modulation.ts (a slider drag is one coalesced undo step).
  * What plays and what does not comes from `modulationReport` (the same fold the engine path uses), shown per modulator and
  * per target. The audio follower is not offered: it does not play yet (a saved one is listed with its reason).
+ * Plugin parameters are listed by name from the slot's parameter list; a plugin parameter target has a Base control.
  */
 import { useMemo, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
@@ -120,6 +121,11 @@ function TargetRow(p: { section: MusicSection; m: Modulator; a: ModAssignment; w
       <Slider label="Depth" value={Math.round(a.depth * 100)} min={-100} max={100} format={pct} onChange={(v) => assign({ depth: v / 100 }, 'depth')} />
       <Select label="Response" testId="mod-curve" value={a.curve ?? 'linear'} options={CURVES} onChange={(v) => assign({ curve: v })} />
       <Button kind="ghost" data-testid="mod-target-remove" aria-label={`Stop modulating ${name}`} title={`Stop modulating ${name}`} onClick={() => p.run(unassignModulatorCommand(section, m.id, key))}>Remove</Button>
+      {/* a plugin parameter's value lives inside the plugin: without an automation lane, Base is where the modulation centres
+          (its own row under Depth, so Depth | Response | Remove keep their columns) */}
+      {a.prop === 'pluginParam'
+        ? <Slider className="mod-base" label="Base" value={Math.round((a.base ?? 0.5) * 100)} min={0} max={100} format={pct} onChange={(v) => assign({ base: v / 100 }, 'base')} />
+        : null}
       {p.why ? <p className="mod-why small" role="status">{p.why}</p> : null}
     </li>
   )
@@ -150,7 +156,7 @@ function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnT
       </ul>
       <Select label="Modulate" testId="mod-assign" value=""
         options={[{ value: '', label: m.targets.length ? 'Add a parameter…' : 'Choose a parameter…' }, ...options.filter((o) => !taken.has(o.key)).map((o) => ({ value: o.key, label: o.label }))]}
-        onChange={(k) => { const o = options.find((x) => x.key === k); if (o) run(assignModulatorCommand(section, m.id, { ...o.target, depth: m.bipolar ? 0.25 : 0.5 })) }} />
+        onChange={(k) => { const o = options.find((x) => x.key === k); if (o) run(assignModulatorCommand(section, m.id, { ...o.target, depth: m.bipolar ? 0.25 : 0.5, ...(o.target.prop === 'pluginParam' ? { base: 0.5 } : {}) })) }} />
     </section>
   )
 }
