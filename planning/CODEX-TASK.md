@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-14T17:40 by claude-opus)
-Last commit: (this commit) acoustic space cp1: room sweep + deconvolution
-Done: cp1 (spaceMeasure.ts sweep/deconvolve/onset/level, protocol 29 measureSweep native+shared, DeviceController.measureSpace, supervisor long-request ping pause)
-Next action: cp2 space preset model (src/shared/music/spacePresets.ts: preset = IR source + edit ops trim/fade/normalise/reverse/EQ), save as project source via the existing protected media import path, use from the convolution reverb.
-Failing: none (spaceMeasure 8/8, protocol files 90/90, native measureSweep+measureRoundTrip 2/2)
+﻿## STATE (updated 2026-11-14T18:30 by claude-opus)
+Last commit: (this commit) acoustic space cp2: space presets, encrypted IR save, IPC; cp1 = ceb6121af
+Done: cp1, cp2 (model + save path + IPC). cp3 (op, picker, wizard UI, help, harness, UIREVIEW) moved to queue/3705c-FEATURE-acoustic-space-designer-ui.md
+Next action: none in this task (Status done, Result partial); continue in 3705c.
+Failing: see report "Full suite"
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus

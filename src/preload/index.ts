@@ -864,6 +864,16 @@ const api = {
     measureRoundTrip: (inputChannel?: number): Promise<unknown> => ipcRenderer.invoke('audio:measureRoundTrip', inputChannel),
     /** DAW-ASIO2d: the stored round trip for the open setup (backend + driver + buffer + rate), or null. Read only. */
     measuredRoundTrip: (): Promise<unknown> => ipcRenderer.invoke('audio:measuredRoundTrip'),
+    /**
+     * Acoustic Space Designer: measure a room (sweep out, microphone in; the IR stays in main), preview edits on it, save it
+     * as project audio (encrypted in a protected project), or forget it. Results are `{ ok, value }` / `{ ok: false, error }`.
+     */
+    space: {
+      measure: (opts?: unknown): Promise<unknown> => ipcRenderer.invoke('audio:space:measure', opts),
+      preview: (edit: unknown): Promise<unknown> => ipcRenderer.invoke('audio:space:preview', edit),
+      save: (req: unknown): Promise<unknown> => ipcRenderer.invoke('audio:space:save', req),
+      clear: (): Promise<unknown> => ipcRenderer.invoke('audio:space:clear')
+    },
     /** Saved choice, what would be opened now (with fallback notices), and the live state. */
     setup: (): Promise<unknown> => ipcRenderer.invoke('audio:setup'),
     savePrefs: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:savePrefs', choice),

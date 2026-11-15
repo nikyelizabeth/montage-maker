@@ -36,6 +36,12 @@ import type { BufferKey } from './crypto'
 import { RecordingStore, type Protection } from './recordingStore'
 import { registerProtectedAudioOutput } from './audioProtectionMigration'
 import { protectedAudioPaths } from './protectedAudioStore'
+import { SpaceDesigner } from './spaceDesigner'
+
+/** The last measured room IR (main memory only) between the wizard's measure and save steps. */
+const spaceDesigner = new SpaceDesigner()
+// A room recorded while a protected project was open must not outlive its lock.
+keyring.onLock(() => spaceDesigner.clear())
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -602,6 +608,19 @@ export function registerAudioIpc(handle: Handle): void {
     await switcher?.whenIdle()
     return c.measureRoundTrip(undefined, normalizeRoundTripInput(inputChannel))
   }))
+  // Acoustic Space Designer: measure a room (sweep out, microphone in; the IR stays in main memory), preview edits, and save
+  // it as project audio (encrypted for a protected project or profile). The renderer adds the returned source and preset.
+  handle('audio:space:measure', wrap(async (c, opts) => {
+    if (rec?.hasOpenTake) return { ok: false, error: 'Stop recording before measuring a room.' }
+    await switcher?.whenIdle()
+    return spaceDesigner.measure(c, opts)
+  }))
+  handle('audio:space:preview', wrap((_c, edit) => {
+    const v = spaceDesigner.preview(edit)
+    return v ? { ok: true, value: v } : { ok: false, error: 'Measure a room first.' }
+  }))
+  handle('audio:space:save', wrap((_c, req) => spaceDesigner.save(req, activeAudioProtectionDomain(), registerProtectedAudioOutput)))
+  handle('audio:space:clear', wrap(() => { spaceDesigner.clear(); return { ok: true } }))
   // DAW-ASIO2d: the stored measurement for the OPEN backend + driver + buffer + rate (null when none or no device is open).
   // Read only: nothing is opened, measured or written. The Record panel hands it to latencyIndicator for take compensation.
   handle('audio:measuredRoundTrip', wrap(async (c) => {
