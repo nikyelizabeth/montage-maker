@@ -1,30 +1,41 @@
-﻿## STATE (updated 2026-11-15 by Claude)
-Last commit: (this commit) SEC-scratch-intermediates-sealed-segments-cp3 cp1 lane files sealed
-Done: cp1 (lane_* of protected exports are sealed scratch via segmentContainer.sealedConcatCopy; lanes >500 segments or non-.mov/.mp4 stay plain, to be listed in SECURITY.md at cp3; parity test/laneSealed.test.ts 3/3; harness check for no lane_* plain file not yet run)
-Next action: cp2 — seal segment files (s-*.mov, cache) and scene composites, then run planning/app/checks/sec-sealed-j2k-intermediate.mjs.
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-15 by claude-opus)
+Last commit: (cp1 commit pending) R12b-stems-midi cp1 audit
+Done: cp1 (gap list in planning/reports/R12b-stems-midi.md: only multi-format batch variants missing)
+Next action: commit cp2 code (request variants + stemVariants.ts + main batch + dialog "Also save as"), then help/COVERAGE/harness shot, full test + build.
+Failing: none (stemVariants 5/5, native stems 3/3, related 77/77, typecheck clean)
+Files in progress (uncommitted): src/shared/audioRender.ts, src/shared/stemVariants.ts, src/shared/exportGoals.ts, src/main/audioPlaybackIpc.ts, src/renderer/src/components/music/RenderMixDialog.tsx, src/renderer/src/styles.css, test/stemVariants.test.ts, test/native/stemVariantsNative.test.ts
 
+# Task
 Status: ready
-Model: sonnet
-Id: SEC-scratch-intermediates-sealed-segments-cp3
+Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
+Model: opus
+Agents: claude-opus
+Id: R12b-stems-midi
 Release: 1.6.12
 Lane: A
-Overlap-ok: yes
-Size: large
-Depends: SEC-scratch-intermediates-sealed-audio-lossy-segments cp2 (see git log, commit 61464d4a2)
-Owns: src/main/render.ts, src/main/ffmpeg.ts, src/main/scratch.ts, src/main/mmencOutput.ts, src/main/segmentContainer.ts, tests, docs/SECURITY.md
-Must-not-touch: MMENC2 format, key handling rules, export defaults and output formats a user chose
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md 3.3
+Size: medium
+Depends: R12b-formats
+Owns: src/main/**/stem*, src/shared/**/stem*, src/shared/**/midiExport*, test/**/stem*, docs/help/**/stems*, planning/reports/R12b-stems-midi.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
+Patent: none known
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
-Goal: seal the segment, lane and scene-composite files of protected exports (the remaining plain files in the private job folder). The lossy audio mix is done (61464d4a2).
+# Goal
+Track stems + MIDI + multi-format batch via existing export queue (extend D17; do not rewrite).
 
-Manager decisions (already made by the agent):
-- One container at a time, sealed fragmented MOV/NUT with one `-i mmenc:` per entry (fragmented FFV1 MOV is proven frame-exact, segmentContainer 4/4); a frame-exact parity test each before the next.
-- AAC in Matroska stays a documented exception (SECURITY.md); do not re-open it.
-- Per-run values, not module state, for anything the compose commands need.
+## Checkpoints
+1. Audit D17 gaps vs DAW-F stems/MIDI acceptance. Done when gap list in report.
+2. Implement missing batch variants. Done when null/hash tests PASS; help updated.
 
-Checkpoints
-1. Lane files (`lane_<scene>_<panel>`, concatCopy in laneFilesFor) sealed. Done when: parity test (decoded frames equal) and the harness check shows no lane_* plain file.
-2. Segment files (s-*.mov) and scene composites sealed. Done when: `planning/app/checks/sec-sealed-j2k-intermediate.mjs` sees no plain file in staging; lock mid-run leaves nothing.
-3. SECURITY.md lists only exceptions that could not be proven equal; full npm test + build once.
+
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
+- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
+- Unfinished controls stay dark/labelled; never mark mocks done.
