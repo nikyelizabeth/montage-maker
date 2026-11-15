@@ -44,6 +44,8 @@ Playback and export use the same values, so what you hear is what you export.
 
 In the arrangement, a modulated parameter's automation lane shows a **Modulated by** chip with the modulator's name, and a dashed line drawn over the lane: that is what plays. The dashed line cannot be edited; edit the lane's points as usual, or change the modulator in **Modulation**.
 
+![The arrangement with two tracks. The Left track's Pan lane has a "Modulated by Wobble" chip and a dashed square wave over its line; the Right track's Pan lane has neither.](images/modulation-overlay.png)
+
 ## Limits
 
 - The audio follower (a modulator that follows the level of another track) is saved in projects but does not play yet, so you cannot add one.

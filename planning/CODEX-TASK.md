@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) R12b-EP2-modulation-finish-b cp1: host parameter list
-Done: cp1
-Next action: cp2 audio follower in the engine (rt_test fixture first), then cp3 overlay shots.
+Last commit: (this commit) R12b-EP2-modulation-finish-b cp3: overlay shots + help image
+Done: cp1, cp3
+Next action: cp2 audio follower in the engine (rt_test fixture first) - split to follow-up file if not finished.
 Failing: none (clapHostNative editor checks failed once in the parallel native run, passed alone: load flake)
 Files in progress (uncommitted): none
 
