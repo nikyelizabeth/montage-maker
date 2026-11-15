@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { createLogger, newCorrelationId, type Logger, type LogProcess } from './diagnosticsLog'
@@ -105,6 +106,28 @@ export function createProtectedDumpGuard(dataDir: string, now: () => number = Da
     if (anyUnlocked) markProtectedOpen(dataDir, now())
     else clearProtectedOpen(dataDir)
   }
+}
+
+/** Where WerAddExcludedApplication records opt-outs (HKCU, so no admin rights are needed). */
+export const WER_EXCLUDED_KEY = 'HKCU\\Software\\Microsoft\\Windows\\Windows Error Reporting\\ExcludedApplications'
+
+/**
+ * Asks Windows Error Reporting never to report crashes of `exeName` (same effect as WerAddExcludedApplication, written
+ * directly so it needs no native call). Called from the control thread at first launch for the key vault exe, whose
+ * memory holds keys. Returns true when the value is in place; false on non-Windows or any registry failure (best effort).
+ */
+export function excludeFromWer(exeName: string, run: (file: string, args: string[]) => void = defaultRegRun): boolean {
+  if (process.platform !== 'win32' || !/^[\w.-]+\.exe$/i.test(exeName)) return false
+  try {
+    run('reg.exe', ['add', WER_EXCLUDED_KEY, '/v', exeName, '/t', 'REG_DWORD', '/d', '1', '/f'])
+    return true
+  } catch {
+    return false
+  }
+}
+
+function defaultRegRun(file: string, args: string[]): void {
+  execFileSync(file, args, { stdio: 'ignore', windowsHide: true, timeout: 10000 })
 }
 
 export interface CrashApp {

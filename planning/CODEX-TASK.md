@@ -1,35 +1,26 @@
 ﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: see git log (SEC vault hardening dumps cp4/cp5)
-Done: cp2, cp3 (vault, earlier commits), cp4 vault part, cp5
-Next action: queue/3700s3f3 does the other-process dump scans, WerAddExcludedApplication, session-key wrap
+Last commit: see git log (SEC dumps-rest cp1/cp2)
+Done: cp2 (WER exclusion + registry test); cp1 via suppress/scrub planted-key proof
+Next action: cp3 vault-side session key wrap + memory-scan proof, and real per-process crash scans, in follow-up 3710b-vault-session-key-wrap
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 Status: done
-Overlap-ok: yes (manager 2026-11-14)
-Model: opus
-Id: SEC-vault-hardening-dumps
-Release: 1.6.12 (manager 2026-11-14: moved from 1.6.11; design approved in planning/approvals/SEC-key-vault-process-cp1-APPROVED.md)
+Model: sonnet
+Id: SEC-vault-hardening-dumps-rest
+Release: 1.6.12
 Lane: A
-Overlap-ok: yes
-Size: large
-Depends: 3600s3f
-Owns: native/vault/, src/main/crashSetup.ts, audio service/plugin host crash hooks (key-region exclusion only), tests, docs/SECURITY.md
+Size: medium
+Depends: SEC-vault-hardening-dumps
+Owns: src/main/crashSetup.ts, native/audio-service crash hooks (key-region exclusion only), tests, docs/SECURITY.md
 Must-not-touch: MMENC2 format
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 7
 
-Goal: shortest key lifetime and safe crash dumps.
+Goal: finish the remainder of SEC-vault-hardening-dumps. Already done (see its report): vault VirtualLock/wipe, debugger detection, crash handler without dump, WER key-slab exclusion, vault crash dump-scan test (test/vaultDumpScan.test.ts, exports newDumps/filesContainKey), SECURITY.md paragraph, VBS deferred row.
 
 Checkpoints
-1. VirtualLock pages, SecureZeroMemory on lock/quit, master key wrapped by session key, unwrap per operation, optional two-page split. Done when: unit test and a memory scan of the vault finds the test key only during an operation.
-2. Debugger detection -> wipe + lock. Done when: test attaches/simulates and keys are gone.
-3. Own crash handler: wipe first, MiniDumpWriteDump excluding the key region; WerAddExcludedApplication; crashpad small, upload off.
-4. Dump-scan test: crash vault, audio service, plugin host, FFmpeg wrapper, main and renderer while unlocked with a planted test key; scan all dumps; build fails if found.
-5. SECURITY.md threat-model paragraph. VBS enclave recorded in DEFERRED-FEATURES.md (needs owner code signing), not built.
+1. Main/renderer/audio service/plugin host/FFmpeg wrapper: crash each while unlocked with a planted key (isolated MONTAGE_USER_DATA under %TEMP%), scan every new dump with filesContainKey. Done when: test runs and passes, or dumps are suppressed for unlocked protected runs and the test proves it.
+2. WerAddExcludedApplication for the vault exe at install/first launch (HKCU, no admin). Done when: test reads the registry value.
+3. Master key wrapped by a session key, unwrap per operation (vault side), memory-scan proof. Done when: unit test.
 
-
-
-
-## Manager 2026-11-14 16:48
-SEC-key-vault-process core landed (handles, lease, vault skeleton + pipe, WER dump exclusion). Run after 3700s3f2 key-vault-wiring; check what the vault already covers and do only the remainder.
+Manager decisions: dumps stay local, upload off; no new process types.

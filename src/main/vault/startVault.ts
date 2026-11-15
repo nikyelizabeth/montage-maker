@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { selectCryptoBackend, type SelectResult } from './selectBackend'
 import { VaultClient } from '../vaultClient'
+import { excludeFromWer } from '../crashSetup'
 
 /** The key vault ships dark: it starts only when MM_KEY_VAULT=1 until the packaging + unlock-prompt steps land. */
 export function vaultEnabled(env: NodeJS.ProcessEnv): boolean {
@@ -55,6 +56,8 @@ export async function startVaultIfEnabled(o: StartVaultOptions): Promise<SelectR
     launch: async () => {
       if (!exe) throw new Error('mm-vault.exe was not found')
       verifyVaultExe(exe, o.requireHash ?? false)
+      // Best effort and idempotent: keeps Windows Error Reporting from collecting the process that holds keys.
+      excludeFromWer(path.basename(exe))
       return VaultClient.launch(exe)
     },
     confirmJsFallback: o.confirmJsFallback,
