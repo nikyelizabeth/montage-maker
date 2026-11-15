@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { linToDb, nextStripLevel, resetStripLevel, sanitizeTrackMeters, SILENT_LEVEL } from '../src/shared/trackMeters'
+import { linToDb, nextStripLevel, reportsPreFader, resetStripLevel, sanitizeTrackMeters, SILENT_LEVEL } from '../src/shared/trackMeters'
+
+test('pre-fader fields: kept only when all four are numbers; strip level carries them in dB', () => {
+  const out = sanitizeTrackMeters([
+    { id: 'a', peakL: 0, peakR: 0, rmsL: 0, rmsR: 0, prePeakL: 0.5, prePeakR: 0.25, preRmsL: 0.1, preRmsR: 0.2 },
+    { id: 'b', peakL: 0.1, peakR: 0.1, rmsL: 0.05, rmsR: 0.05, prePeakL: 0.5, prePeakR: 'x', preRmsL: 0.1, preRmsR: 0.1 },
+    { id: 'c', peakL: 0.1, peakR: 0.1, rmsL: 0.05, rmsR: 0.05, prePeakL: 5000, prePeakR: -1, preRmsL: 0, preRmsR: 0 }
+  ])
+  assert.deepEqual(out[0]!.pre, { peakL: 0.5, peakR: 0.25, rmsL: 0.1, rmsR: 0.2 })
+  assert.equal(out[1]!.pre, undefined, 'a partial pre record is not a pre-fader report')
+  assert.deepEqual(out[2]!.pre, { peakL: 1000, peakR: 0, rmsL: 0, rmsR: 0 }, 'bounded like post levels')
+  assert.equal(reportsPreFader(out), true)
+  assert.equal(reportsPreFader(sanitizeTrackMeters([{ id: 'a', peakL: 1, peakR: 1, rmsL: 1, rmsR: 1 }])), false, 'older service: no capability')
+  // Muted strip: post silent, pre live.
+  const lv = nextStripLevel(SILENT_LEVEL, out[0]!, 1000)
+  assert.equal(lv.peakDbL, -Infinity)
+  assert.ok(lv.pre !== null)
+  assert.ok(Math.abs(lv.pre.peakDbL - linToDb(0.5)) < 1e-9 && Math.abs(lv.pre.peakDbR - linToDb(0.25)) < 1e-9)
+  assert.ok(Math.abs(lv.pre.rmsDb - linToDb(0.2)) < 1e-9, 'pre RMS = louder channel')
+  assert.equal(lv.clip, false, 'clip latch follows the post-fader output only')
+  assert.equal(nextStripLevel(lv, null, 1100).pre, null, 'no report: no pre level')
+})
 
 test('sanitizeTrackMeters drops malformed entries and bounds numbers', () => {
   assert.deepEqual(sanitizeTrackMeters(undefined), [])

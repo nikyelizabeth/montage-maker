@@ -217,7 +217,7 @@ function RoutingControls({ section, track }: { section: MusicSection; track: Mus
 }
 
 /**
- * MX-1: post-fader level of one strip, from the audio thread's per-block reports. Left and right peak bars share one peak hold, the
+ * MX-1: level of one strip (post-fader, or pre-fader when chosen in Meter options), from the audio thread's per-block reports. Left and right peak bars share one peak hold, the
  * RMS bar is the louder channel, and the CLIP latch (a sample at or above 0 dBFS) stays lit until it is clicked.
  */
 function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Element {
@@ -227,7 +227,7 @@ function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Elem
   const b = useBridgeLevel(lv, opts)
   const hold = opts.hold === 'off' ? undefined : b.holdDb
   return (
-    <div className="mx-meters" data-testid="mixer-strip-meters" data-mode={opts.mode} data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-shown-l={b.peakDbL.toFixed(2)} data-avg={b.avgDb.toFixed(2)} data-hold={hold === undefined ? 'off' : hold.toFixed(2)} data-gr={lv.grDb.toFixed(2)} data-clip={lv.clip}>
+    <div className="mx-meters" data-testid="mixer-strip-meters" data-mode={opts.mode} data-tap={opts.tap === 'pre' && lv.pre ? 'pre' : 'post'} data-pre-peak-l={lv.pre ? lv.pre.peakDbL.toFixed(2) : ''} data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-shown-l={b.peakDbL.toFixed(2)} data-avg={b.avgDb.toFixed(2)} data-hold={hold === undefined ? 'off' : hold.toFixed(2)} data-gr={lv.grDb.toFixed(2)} data-clip={lv.clip}>
       {b.showPeak ? <LevelMeter kind="peak" db={b.peakDbL} hold={hold} label={`${name} left`} vertical /> : null}
       {b.showPeak ? <LevelMeter kind="peak" db={b.peakDbR} hold={hold} label={`${name} right`} vertical /> : null}
       {b.average ? <LevelMeter kind="rms" db={b.avgDb} hold={b.showPeak ? undefined : hold} label={b.average === 'rms' ? name : `${name} ${meterReadout(opts.mode, b.avgDb)}`} vertical /> : null}

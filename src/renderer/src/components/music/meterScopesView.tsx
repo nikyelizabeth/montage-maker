@@ -4,11 +4,12 @@ import { SCOPE_BAND_COUNT, bandLabel, correlationLabel, kMeterValue, type KScale
 import { SegmentedControl, Select, Switch } from '../../ui'
 import { InfoTip } from '../InfoTip'
 import { LevelMeter } from './Strip'
-import { PRE_FADER_METERS_AVAILABLE, setMeterBridge, useMeterBridge } from './meterOptions'
+import { setMeterBridge, useMeterBridge, usePreFaderAvailable } from './meterOptions'
 
 /** Mixer meter-bridge options: one place for every strip meter (view preference, never part of the project). */
 export function MeterOptionsPanel(): React.JSX.Element {
   const o = useMeterBridge()
+  const preAvailable = usePreFaderAvailable()
   return (
     <section className="mixer-monitor" data-testid="meter-options" role="group" aria-label="Meter options">
       <h4 className="mx-name">
@@ -42,10 +43,10 @@ export function MeterOptionsPanel(): React.JSX.Element {
       />
       <Switch
         label="Pre-fader"
-        checked={o.tap === 'pre'}
-        disabled={!PRE_FADER_METERS_AVAILABLE}
+        checked={preAvailable && o.tap === 'pre'}
+        disabled={!preAvailable}
         testId="meter-tap-pre"
-        title={PRE_FADER_METERS_AVAILABLE ? 'Meter the signal before the fader' : 'Not ready: strips meter after the fader (pre-fader metering is coming)'}
+        title={preAvailable ? 'Meter the signal before the fader (still moves when the strip is muted or the fader is down)' : 'Available once the audio engine has reported pre-fader levels: play the song once'}
         onChange={(on) => setMeterBridge({ tap: on ? 'pre' : 'post' })}
       />
     </section>

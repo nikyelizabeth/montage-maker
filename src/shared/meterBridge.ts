@@ -1,6 +1,6 @@
 /**
  * Mixer meter-bridge options: what each strip meter shows (peak / RMS / VU / K-system), how fast it falls (ballistics), how
- * long the peak hold stays, and where it is tapped (post-fader; pre-fader needs an engine tap that is not built yet).
+ * long the peak hold stays, and where it is tapped (post-fader, or pre-fader when the engine reports it).
  * Pure display logic on top of the per-track reports (trackMeters.ts, about 10 per second); nothing here touches the audio path
  * and nothing changes the project or an export. Stored per profile as a view preference.
  */
@@ -54,7 +54,7 @@ export const VU_TAU_S = 0.3 / Math.log(100)
 const pick = <T extends string>(v: unknown, list: readonly { id: T }[], fallback: T): T =>
   typeof v === 'string' && list.some((x) => x.id === v) ? (v as T) : fallback
 
-/** Validates stored options; unknown values fall back to the defaults. `pre` is refused until the engine reports it. */
+/** Validates stored options; unknown values fall back to the defaults. `pre` is refused unless the engine reports it. */
 export function sanitizeMeterBridge(v: unknown, preAvailable = false): MeterBridgeOptions {
   const o = typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {}
   return {
@@ -63,6 +63,18 @@ export function sanitizeMeterBridge(v: unknown, preAvailable = false): MeterBrid
     hold: pick(o['hold'], METER_HOLDS, DEFAULT_METER_BRIDGE.hold),
     tap: o['tap'] === 'pre' && preAvailable ? 'pre' : 'post'
   }
+}
+
+/** dBFS levels a strip meters: peak per channel and RMS of the louder channel. */
+export interface TapLevels { peakDbL: number; peakDbR: number; rmsDb: number }
+
+/**
+ * The levels for the chosen tap point. `pre` uses the pre-fader levels of the report; a report without them (older service, or
+ * none yet) falls back to post-fader so the strip never shows an invented level.
+ */
+export function tapLevel(lv: TapLevels & { pre: TapLevels | null }, tap: MeterTapPoint): TapLevels {
+  const src = tap === 'pre' && lv.pre ? lv.pre : lv
+  return { peakDbL: src.peakDbL, peakDbR: src.peakDbR, rmsDb: src.rmsDb }
 }
 
 /** Which bars a strip shows for a mode. */

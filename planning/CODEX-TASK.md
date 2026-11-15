@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (cp1 commit) 1.6.12 mix: R12b-meter-prefader-signal cp1 engine pre-fader meter
-Done: cp1 (test:rt ALL PASSED at 0/1/3 workers; QUIET soak not run in-session, see report)
-Next action: cp2 UI - sanitizeTrackMeters pre fields, capability-driven PRE_FADER_METERS_AVAILABLE, useBridgeLevel tap 'pre'
+Last commit: (cp2 commit) 1.6.12 mix: R12b-meter-prefader-signal cp2 UI pre tap (cp1 = 403824caa)
+Done: cp1 (test:rt ALL PASSED at 0/1/3 workers; QUIET soak not run in-session, see report), cp2 (trackMeters/meterBridge/meterScopes 15/15, uiSync/audioProtocolGr 11/11, typecheck clean)
+Next action: cp4 Ctrl K entries music.meterOptions + music.masteringScopes, then cp3 harness live signal + shots
 Failing: none
 Files in progress (uncommitted): none
 

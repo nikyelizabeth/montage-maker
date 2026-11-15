@@ -3,10 +3,22 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   DEFAULT_METER_BRIDGE, RELEASE_DB_PER_SEC, VU_REFERENCE_DBFS, holdLevel, kOffset, meterBars, meterReadout, releaseLevel,
-  sanitizeMeterBridge, vuLevel
+  sanitizeMeterBridge, tapLevel, vuLevel
 } from '../src/shared/meterBridge'
 
 const near = (a: number, b: number, tol: number, msg?: string): void => assert.ok(Math.abs(a - b) <= tol, `${msg ?? ''} ${a} vs ${b}`)
+
+test('tap point: pre uses the pre-fader levels, post (or no pre report) the post-fader ones', () => {
+  const post = { peakDbL: -18, peakDbR: -20, rmsDb: -24 }
+  const pre = { peakDbL: -6, peakDbR: -8, rmsDb: -12 }
+  assert.deepEqual(tapLevel({ ...post, pre }, 'pre'), pre)
+  assert.deepEqual(tapLevel({ ...post, pre }, 'post'), post)
+  assert.deepEqual(tapLevel({ ...post, pre: null }, 'pre'), post, 'no pre report: post-fader, never an invented level')
+  // Muted strip: post is silent, pre still live.
+  const muted = { peakDbL: -Infinity, peakDbR: -Infinity, rmsDb: -Infinity, pre }
+  assert.deepEqual(tapLevel(muted, 'pre'), pre)
+  assert.equal(tapLevel(muted, 'post').peakDbL, -Infinity)
+})
 
 test('stored options: unknown values fall back, pre-fader refused until the engine reports it', () => {
   assert.deepEqual(sanitizeMeterBridge(null), DEFAULT_METER_BRIDGE)
