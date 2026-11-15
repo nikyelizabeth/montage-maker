@@ -50,6 +50,7 @@ export type MenuId =
   | 'media:newtab'
   | 'media:download'
   | 'media:library'
+  | 'media:project'
   | 'media:convert'
   | 'media:copy'
   | 'page:home'
@@ -106,6 +107,7 @@ export function buildMenu(i: MenuInput): MenuEntry[] {
       item('media:newtab', 'Open media in new tab', web, web ? undefined : problem ?? undefined),
       item('media:download', 'Download media', ok, problem ?? undefined),
       item('media:library', 'Download to Library…', ok, problem ?? undefined),
+      item('media:project', 'Send to project…', ok, problem ?? undefined),
       item('media:convert', 'Extract & Convert…', ok, problem ?? undefined),
       item('media:copy', 'Copy media address', web, web ? undefined : problem ?? undefined)
     ])
@@ -148,7 +150,8 @@ export type BrowserMenuEvent =
 
 /** What the media dialog (right-click menu, or the Media on this page sidebar) needs to know about what it was opened for. */
 export interface MediaDialogRequest {
-  mode: 'download' | 'library' | 'convert'
+  /** `project` = Library destination, then add to the open project when delivery finishes (REACH-10). */
+  mode: 'download' | 'library' | 'convert' | 'project'
   tabId: number
   ids: string[]
   /** One item's title, or "N items". */

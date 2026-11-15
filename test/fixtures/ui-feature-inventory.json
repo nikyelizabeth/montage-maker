@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 340,
-    "menuEntries": 216,
+    "commands": 341,
+    "menuEntries": 223,
     "withShortcut": 123,
     "localShortcuts": 120,
     "commandSearchOnly": 126,
@@ -831,6 +831,84 @@
           "kind": "toolbar",
           "where": "Browser toolbar",
           "label": "Save to Library",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "browser.sendToProject",
+      "label": "Send to project",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [
+        "Tools > Browser > Send to project"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setView(browser) + requestBrowserSendToProject()",
+      "owner": "browser",
+      "tiers": {
+        "video": "primary",
+        "music": "primary",
+        "combined": "primary",
+        "home": "primary",
+        "library": "primary",
+        "browser": "primary",
+        "player": "primary"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "player"
+      ],
+      "primaryLocation": "Browser toolbar",
+      "secondaryAccess": [
+        "menu",
+        "context-menu",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Send to project",
+        "Send to project…"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Browser toolbar",
+          "label": "Send to project",
+          "via": "direct"
+        },
+        {
+          "kind": "context-menu",
+          "where": "Browser page media menu",
+          "label": "Send to project…",
+          "via": "direct"
+        },
+        {
+          "kind": "context-menu",
+          "where": "Browser Captures row",
+          "label": "Send to project",
           "via": "direct"
         }
       ],
@@ -3673,7 +3751,8 @@
       "shortLabel": "Song → Video live",
       "category": "Edit",
       "menus": [
-        "Edit > Send to > Send song to Video (live link)"
+        "Edit > Send to > Send song to Video (live link)",
+        "Tools > Send to > Send song to Video (live link)"
       ],
       "shortcut": null,
       "also": [],
@@ -3721,7 +3800,8 @@
       "shortLabel": "Song → Video copy",
       "category": "Edit",
       "menus": [
-        "Edit > Send to > Send song to Video (copy)"
+        "Edit > Send to > Send song to Video (copy)",
+        "Tools > Send to > Send song to Video (copy)"
       ],
       "shortcut": null,
       "also": [],
@@ -3769,7 +3849,8 @@
       "shortLabel": "Clip → Music live",
       "category": "Edit",
       "menus": [
-        "Edit > Send to > Send clip audio to Music (live link)"
+        "Edit > Send to > Send clip audio to Music (live link)",
+        "Tools > Send to > Send clip audio to Music (live link)"
       ],
       "shortcut": null,
       "also": [],
@@ -3808,7 +3889,8 @@
       "shortLabel": "Clip → Music copy",
       "category": "Edit",
       "menus": [
-        "Edit > Send to > Send clip audio to Music (copy)"
+        "Edit > Send to > Send clip audio to Music (copy)",
+        "Tools > Send to > Send clip audio to Music (copy)"
       ],
       "shortcut": null,
       "also": [],
@@ -3847,7 +3929,8 @@
       "shortLabel": "Image → Live",
       "category": "Edit",
       "menus": [
-        "Edit > Send to > Send image to Live"
+        "Edit > Send to > Send image to Live",
+        "Tools > Send to > Send image to Live"
       ],
       "shortcut": null,
       "also": [],
@@ -3893,7 +3976,8 @@
       "shortLabel": "Script → teleprompter",
       "category": "Edit",
       "menus": [
-        "Edit > Send to > Send script to teleprompter"
+        "Edit > Send to > Send script to teleprompter",
+        "Tools > Send to > Send script to teleprompter"
       ],
       "shortcut": null,
       "also": [],

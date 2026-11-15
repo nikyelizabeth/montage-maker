@@ -14,6 +14,7 @@ import {
 import { describeMedia, filterMedia, groupMedia, previewNote, type MediaFilter, type MediaItem } from '../../../shared/pageMedia'
 import { loadBrowserDownloadPrefs, saveBrowserDownloadPrefs } from '../store/browserDownloadPrefs'
 import { takeBrowserForceLibrary } from '../store/browserSaveToLibrary'
+import { armBrowserSendToProject, takeBrowserForceSendToProject } from '../store/browserSendToProject'
 import { InfoTip } from './InfoTip'
 import { Button, IconButton } from '../ui/Button'
 import { SegmentedControl } from '../ui/Tabs'
@@ -45,8 +46,9 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
   const [notice, setNotice] = useState<string | null>(null)
   /** Ids waiting for the "Before you download" notice; a row's Download button may send one item only. */
   const pending = useRef<string[]>([])
-  /** Set when Save to Library fires while Media is already mounted (take flag may already be cleared). */
+  /** Set when Save to Library / Send to project fires while Media is already mounted (take flag may already be cleared). */
   const pendingForceFromEvent = useRef(false)
+  const [sendToProject, setSendToProject] = useState(false)
   const lib = useLibrary()
   const id = tab?.id
   const rev = tab?.media.rev ?? 0
@@ -57,9 +59,12 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
     return () => void window.api.browser.do('mediaOpen', { open: false }).catch(() => {})
   }, [])
   // Per-profile sticky download options (Library on / Downloads off until the user changes them).
-  // REACH-09 Save to Library chrome/commands force Library on when opening this box.
+  // REACH-09/10 chrome forces Library on (and Send to project arms the bulk CTA).
   const applyForceLibrary = useCallback((p: BrowserDownloadPrefs): BrowserDownloadPrefs => {
-    if (!takeBrowserForceLibrary() && !pendingForceFromEvent.current) return p
+    const forceSend = takeBrowserForceSendToProject()
+    if (forceSend) setSendToProject(true)
+    const forceLib = takeBrowserForceLibrary() || pendingForceFromEvent.current || forceSend
+    if (!forceLib) return p
     pendingForceFromEvent.current = false
     const next = { ...p, library: true }
     void saveBrowserDownloadPrefs(next)
@@ -82,7 +87,11 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
       })
     }
     window.addEventListener('mm-browser-save-to-library', onForce)
-    return () => window.removeEventListener('mm-browser-save-to-library', onForce)
+    window.addEventListener('mm-browser-send-to-project', onForce)
+    return () => {
+      window.removeEventListener('mm-browser-save-to-library', onForce)
+      window.removeEventListener('mm-browser-send-to-project', onForce)
+    }
   }, [applyForceLibrary])
   const persistTarget = (t: OutputTarget): void => {
     setTarget(t)
@@ -123,21 +132,27 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
     })
   }
   const send = (ids: string[] = live): void => {
-    const problem = targetProblem(target, lib, false)
+    const dest = sendToProject ? { ...target, library: true } : target
+    const problem = targetProblem(dest, lib, false)
     if (problem) return setMsg(problem)
     const from = parseClock(fromText)
     const to = parseClock(toText)
     if (from === 'bad' || to === 'bad') return setMsg('Enter From and To as seconds (90) or minutes and seconds (1:30).')
     const rp = rangeProblem({ from, to })
     if (rp) return setMsg(rp)
-    const next = downloadPrefsFromTarget(target, prefs)
+    const next = downloadPrefsFromTarget(dest, prefs)
     setPrefs(next)
     void saveBrowserDownloadPrefs(next)
-    const options = { from, to, precise, keepFile: target.keepFile, library: target.library ? { folderId: target.folderId } : null }
+    const options = { from, to, precise, keepFile: dest.keepFile, library: dest.library ? { folderId: dest.folderId } : null }
     pending.current = ids
     void act('mediaPick', { id, ids, mode: 'download', options }).then((r) => {
       if (r['notice'] === true) return setNotice(r.error ?? '')
-      setMsg(r.ok ? 'Started. Progress is in the Jobs tab.' : (r.error ?? ''))
+      if (r.ok && sendToProject) {
+        armBrowserSendToProject(ids.length)
+        setMsg('Started. When it finishes, the item is added to the open project.')
+      } else {
+        setMsg(r.ok ? 'Started. Progress is in the Jobs tab.' : (r.error ?? ''))
+      }
       if (r.ok) setChosen((c) => c.filter((x) => !ids.includes(x)))
     })
   }
@@ -196,10 +211,20 @@ export function PageMedia({ tab, act, onDialog }: { tab: TabView | undefined; ac
               <Button
                 kind="primary"
                 data-testid="browser-media-save"
-                title={target.library ? 'Save the selected items to the Library' : 'Download the selected items'}
+                title={
+                  sendToProject
+                    ? 'Save the selected items to the Library and add them to the open project'
+                    : target.library
+                      ? 'Save the selected items to the Library'
+                      : 'Download the selected items'
+                }
                 onClick={() => send()}
               >
-                {target.library ? `Save to Library ${live.length}` : `Download ${live.length}`}
+                {sendToProject
+                  ? `Send to project ${live.length}`
+                  : target.library
+                    ? `Save to Library ${live.length}`
+                    : `Download ${live.length}`}
               </Button>
               <Button title="Choose a format, then download the selected items and convert them" onClick={extract}>
                 Extract &amp; Convert…

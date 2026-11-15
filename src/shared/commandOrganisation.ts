@@ -102,6 +102,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'browser.home': 'primary',
   'browser.media': 'primary',
   'browser.saveToLibrary': 'primary',
+  'browser.sendToProject': 'primary',
   'browser.lock': 'primary',
   'library.addToProject': 'primary',
   'library.favorite': 'secondary',
@@ -502,6 +503,11 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   'browser.home': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Home', via: 'direct' }],
   'browser.media': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Media', via: 'direct' }],
   'browser.saveToLibrary': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Save to Library', via: 'direct' }],
+  'browser.sendToProject': [
+    { kind: 'toolbar', where: 'Browser toolbar', label: 'Send to project', via: 'direct' },
+    { kind: 'context-menu', where: 'Browser page media menu', label: 'Send to project…', via: 'direct' },
+    { kind: 'context-menu', where: 'Browser Captures row', label: 'Send to project', via: 'direct' }
+  ],
   'browser.downloads': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Downloads', via: 'direct' }],
   'browser.captures': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Captures', via: 'direct' }],
   'browser.bookmarks': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Bookmarks', via: 'direct' }],

@@ -46,17 +46,18 @@ test('screen help covers music arrange and montage', () => {
   assert.equal(screenHelpFor('montage', 'quick').heading, 'Montage · Quick')
 })
 
-test('Ctrl K HELP group: articles from static HELP_TOPICS only', () => {
+test('Ctrl K HELP group: guided topics and offline Markdown pages', () => {
   assert.equal(groupOfCategory('Help article'), 'HELP')
   assert.deepEqual(searchHelpArticles(''), [])
   const found = searchHelpArticles('export')
   assert.ok(found.length > 0)
-  assert.ok(found.every((r) => r.category === 'Help article' && r.id.startsWith('help.topic.')))
+  assert.ok(found.every((r) => r.category === 'Help article' && (r.id.startsWith('help.topic.') || r.id.startsWith('help.page.'))))
   const ids = new Set(HELP_TOPICS.map((t) => t.id))
-  for (const r of found) {
+  for (const r of found.filter((x) => x.id.startsWith('help.topic.'))) {
     const topic = helpTopicIdFromResult(r.id)
     assert.ok(topic && ids.has(topic))
     assert.ok(HELP_TOPICS.some((t) => t.title === r.label))
   }
+  assert.ok(found.some((r) => r.id.startsWith('help.page.')), 'export query should also hit offline Markdown pages')
   assert.equal(helpTopicIdFromResult('help.tutorial'), null)
 })

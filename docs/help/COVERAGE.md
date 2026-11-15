@@ -4,7 +4,7 @@ Generated2026-11-06 from every checkbox in CHECKLIST.md and every data row in th
 
 Page present means only a related page file exists. Coverage remains **partial / manual review** until the exact feature behavior, current screenshot, shortcuts, limits and links pass QA. A general Music page never completes an entire broad DAW matrix row. Missing pages remain missing even if an old in-app topic exists.
 
-**HD-3 / offline help (updated 2026-11-13, R14-help-viewer):** the in-app Help panel (Help menu, F1, ? Help, contextual ?, Ctrl K HELP group) ships with UQ-5 and works offline (no network). Markdown under `docs/help/` remains the offline reference; [OFFLINE-INDEX.md](OFFLINE-INDEX.md) catalogs pages for offline search and future Guides deep-links. Loading every Markdown file inside the panel Guides tab is not required for F1/search acceptance.
+**HD-3 / offline help (updated 2026-11-15, REACH-11):** the in-app Help panel (Help menu, F1, ? Help, contextual ?, Ctrl K HELP group) ships with UQ-5 and works offline (no network). Bundled Markdown pages from `docs/help/` open in Guides (Offline reference) and via Ctrl K (`help.page.*`); regenerate with `npm run help:offline:gen`. [OFFLINE-INDEX.md](OFFLINE-INDEX.md) remains the human catalog.
 
 Regenerate by scanning the declared source lines using the same conservative rule; do not remove rows to improve the number. This documentation-only checkpoint uses a planning helper rather than adding product code.
 
@@ -24,7 +24,7 @@ Regenerate by scanning the declared source lines using the same conservative rul
 | Source | Feature/candidate | Page presence | Coverage state |
 |---|---|---|---|
 | R13-combined-actions | Add video / sync music video / attach music session / use song in Montage / open arrangement | present: [music-video/combined-actions.md](music-video/combined-actions.md) | present / unit tests + Ctrl K harness (`r13-combined-actions.mjs`) + Edit › Music Video |
-| R13-send-to | Send-to foundation (song↔Video, clip→Music, live vs copy; Ctrl K + Edit › Send to) | present: [music-video/send-to.md](music-video/send-to.md) | present / App `registerSendTo` mounted (REACH-01); harness `r13-send-to.mjs`; Live/teleprompter refuse until those studios |
+| R13-send-to | Send-to foundation (song↔Video, clip→Music, live vs copy; Ctrl K + Edit/Tools › Send to) | present: [music-video/send-to.md](music-video/send-to.md) | present / App `registerSendTo` mounted (REACH-01); menus Edit+Tools (REACH-12); harness `r13-send-to.mjs` + `reach-12-send-to-menu.mjs`; Live/teleprompter refuse until those studios |
 
 ## Reachable-features sweep — Browser Downloads (REACH-07)
 
@@ -43,6 +43,18 @@ Regenerate by scanning the declared source lines using the same conservative rul
 | Source | Feature/candidate | Page presence | Coverage state |
 |---|---|---|---|
 | REACH-09 / PLAN-reachable #9 | Browser Save to Library | present: [browser/workspace.md](browser/workspace.md) (Media / Save to Library section) | present / tested (toolbar + Tools › Browser + Ctrl K; opens Media with Library destination on; harness `reach-09-browser-save-to-library.mjs`) |
+
+## Reachable-features sweep — Browser Send to project (REACH-10)
+
+| Source | Feature/candidate | Page presence | Coverage state |
+|---|---|---|---|
+| REACH-10 / PLAN-reachable #10 | Browser Send to project | present: [browser/workspace.md](browser/workspace.md) (Media / Send to project + Captures/Downloads + page right-click) | present / tested (toolbar + Tools › Browser + Ctrl K; page context `Send to project…`; Captures/Downloads Send; harness `reach-10-browser-send-to-project.mjs`) |
+
+## Reachable-features sweep — HD-3 offline Help viewer (REACH-11)
+
+| Source | Feature/candidate | Page presence | Coverage state |
+|---|---|---|---|
+| REACH-11 / PLAN-reachable #11 | Offline Markdown Help viewer | present: [settings/in-app-help.md](settings/in-app-help.md) + bundled `docs/help/` catalog | present / tested (Guides Offline reference + Ctrl K `help.page.*`; no new IPC; harness `reach-11-offline-help-viewer.mjs`) |
 
 ## 1.6.15 Music-video tools + polish (R14) — manual coverage
 

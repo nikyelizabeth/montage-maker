@@ -70,7 +70,8 @@ import { AudioPanel } from './components/AudioPanel'
 import { MediaLibrary } from './components/MediaLibrary'
 import { RenderDialog } from './components/RenderDialog'
 import { TimelineView } from './components/TimelineView'
-import { BrowserView, requestBrowserPanel, requestBrowserSaveToLibrary } from './components/BrowserView'
+import { BrowserView, requestBrowserPanel, requestBrowserSaveToLibrary, requestBrowserSendToProject } from './components/BrowserView'
+import { setBrowserSendToProjectHost } from './store/browserSendToProject'
 import { normalizeBackground } from '../../shared/background'
 import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
 import { Header } from './components/Header'
@@ -359,6 +360,7 @@ export default function App(): React.JSX.Element {
   const [showIntro, setShowIntro] = useState(false)
   const [showTutorial, setShowTutorial] = useState(false)
   const [helpTopic, setHelpTopic] = useState<HelpTopicId | null>(null)
+  const [helpOfflinePage, setHelpOfflinePage] = useState<string | null>(null)
   const [helpTab, setHelpTab] = useState<HelpTab>('screen')
   const [showAssistant, setShowAssistant] = useState(false)
   const [assistantStatus, setAssistantStatus] = useState<AssistantStatus | null>(null)
@@ -917,6 +919,7 @@ export default function App(): React.JSX.Element {
     const on = (e: Event): void => {
       const topic = (e as CustomEvent<{ topic?: HelpTopicId }>).detail?.topic
       if (!topic) return
+      setHelpOfflinePage(null)
       setHelpTopic(topic)
       setHelpTab('guides')
       setShowTutorial(true)
@@ -1352,6 +1355,17 @@ export default function App(): React.JSX.Element {
     },
     [media, importPaths, addAssets, lib]
   )
+
+  // REACH-10: Browser Captures / Downloads / page Send to project call into App without new IPC.
+  useEffect(() => {
+    setBrowserSendToProjectHost({
+      addAssets: (assets) => addAssets(assets),
+      addJobOutputs: (id) => addJobOutputs(id),
+      projectLocked: () => !!projectLockRef.current,
+      notice: setNotice
+    })
+    return () => setBrowserSendToProjectHost(null)
+  }, [addAssets, addJobOutputs])
 
   const projectFiles = useCallback(() => {
     const p = store.getState().project
@@ -2139,6 +2153,12 @@ export default function App(): React.JSX.Element {
       run: () => {
         openPage('browser')
         requestBrowserSaveToLibrary()
+      }
+    },
+    'browser.sendToProject': {
+      run: () => {
+        openPage('browser')
+        requestBrowserSendToProject()
       }
     },
     'browser.downloads': {
@@ -3159,7 +3179,14 @@ export default function App(): React.JSX.Element {
             returnFocus={searchReturnFocus.current}
             onClose={() => setShowSearch(false)}
             onOpenHelpTopic={(id) => {
+              setHelpOfflinePage(null)
               setHelpTopic(id)
+              setHelpTab('guides')
+              setShowTutorial(true)
+            }}
+            onOpenHelpPage={(id) => {
+              setHelpTopic(null)
+              setHelpOfflinePage(id)
               setHelpTab('guides')
               setShowTutorial(true)
             }}
@@ -3190,6 +3217,7 @@ export default function App(): React.JSX.Element {
             mode={mode}
             screen={helpScreen}
             initialTopic={helpTopic}
+            initialOfflinePage={helpOfflinePage}
             initialTab={helpTab}
             onTour={startTour}
             onDemo={() => void openDemo()}
@@ -3197,6 +3225,7 @@ export default function App(): React.JSX.Element {
             onClose={() => {
               setShowTutorial(false)
               setHelpTopic(null)
+              setHelpOfflinePage(null)
             }}
           />
         )}

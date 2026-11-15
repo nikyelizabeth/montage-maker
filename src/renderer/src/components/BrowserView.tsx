@@ -5,7 +5,8 @@ import { PageMedia } from './PageMedia'
 import { BrowserDownloads } from './BrowserDownloads'
 import { BrowserCaptures } from './BrowserCaptures'
 import { useActiveBrowserDownloadCount } from '../store/browserDownloads'
-import { markBrowserForceLibrary } from '../store/browserSaveToLibrary'
+import { markBrowserForceLibrary, useLibraryMissing } from '../store/browserSaveToLibrary'
+import { markBrowserForceSendToProject } from '../store/browserSendToProject'
 import { COMPAT_CHANGES, HARD_GUARDS } from '../../../shared/extractCompat'
 import { BookmarksBar } from './BookmarksBar'
 import { ContextMenu } from './ContextMenu'
@@ -75,6 +76,14 @@ export function requestBrowserSaveToLibrary(): void {
   markBrowserForceLibrary()
   requestBrowserPanel('media')
   window.dispatchEvent(new CustomEvent('mm-browser-save-to-library'))
+}
+
+/** REACH-10: open Media with Library on + Send to project bulk CTA (page pick → Library → open project). */
+export function requestBrowserSendToProject(): void {
+  markBrowserForceLibrary()
+  markBrowserForceSendToProject()
+  requestBrowserPanel('media')
+  window.dispatchEvent(new CustomEvent('mm-browser-send-to-project'))
 }
 type Reply = { ok: boolean; error?: string }
 
@@ -869,6 +878,8 @@ export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreview
   const page = useRef<HTMLDivElement>(null)
   const covered = useCovered()
   const activeDownloads = useActiveBrowserDownloadCount()
+  /** Fresh / no-Library profiles: store hook (optional api.library; lock tests omit it). */
+  const libraryMissing = useLibraryMissing()
 
   usePanelRequests(setPanel)
   useBrowserState(setSnap, setNote, setMediaEv)
@@ -1187,18 +1198,44 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
           {tab && tab.media.count > 0 ? <Badge tone="neutral">{tab.media.count}</Badge> : null}
         </Button>
         <Button
+          kind={panel === 'media' ? 'secondary' : 'primary'}
           data-testid="browser-save-to-library"
           aria-pressed={panel === 'media'}
           disabled={!tab?.url}
-          title={panel === 'media' ? `Save to Library: Media is ${BOX_OPEN_HINT}` : 'Save to Library: open Media on this page with Add to the Library on'}
+          title={
+            libraryMissing
+              ? 'Save to Library: there is no Library yet. Set one up in the Library tab first.'
+              : panel === 'media'
+                ? `Save to Library: Media is ${BOX_OPEN_HINT}`
+                : 'Save to Library: open Media on this page with Add to the Library on'
+          }
           onClick={() => {
             // Action, not a toggle: open Media (or refresh) with Library destination on; close via Media / ×.
+            // Extra Library effect stays honest: checkbox stays disabled when missing (no new IPC).
             markBrowserForceLibrary()
             setPanel('media')
             window.dispatchEvent(new CustomEvent('mm-browser-save-to-library'))
           }}
         >
           <Icon name="download" /> Save to Library
+        </Button>
+        <Button
+          data-testid="browser-send-to-project"
+          aria-pressed={panel === 'media'}
+          disabled={!tab?.url}
+          title={
+            panel === 'media'
+              ? `Send to project: Media is ${BOX_OPEN_HINT}`
+              : 'Send to project: open Media on this page, save to the Library, then add to the open project'
+          }
+          onClick={() => {
+            markBrowserForceLibrary()
+            markBrowserForceSendToProject()
+            setPanel('media')
+            window.dispatchEvent(new CustomEvent('mm-browser-send-to-project'))
+          }}
+        >
+          <Icon name="importFiles" /> Send to project
         </Button>
         <Toolbar
           label="Browser tools"

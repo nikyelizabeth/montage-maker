@@ -69,6 +69,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | Tools | Show bookmarks bar (Ctrl+Shift+B) | `browser.bookmarksBar` | `browser.do('prefs', { showBar: !showBar })` |
 | Tools | Media on this page | `browser.media` | `setView('browser')` + `requestBrowserPanel('media')` |
 | Tools | Save to Library | `browser.saveToLibrary` | `setView('browser')` + `requestBrowserSaveToLibrary()` |
+| Tools | Send to project | `browser.sendToProject` | `setView('browser')` + `requestBrowserSendToProject()` (Media with Library on; page pick → Library → open project; Captures/Downloads rows also Send) |
 | Tools | Browser downloads | `browser.downloads` | `setView('browser')` + `requestBrowserPanel('downloads')` |
 | Tools | Browser captures | `browser.captures` | `setView('browser')` + `requestBrowserPanel('captures')` |
 | Edit | Library selection actions (no default keys; registered only while the Library page, not a picker, is mounted) | `library.addToProject`, `library.favorite` | `registerCommands` in `LibraryView.tsx`; act on the current selection, same calls as the action bar buttons |

@@ -32,26 +32,43 @@ test('toolbar: Save to Library opens Media with Library forced (REACH-09); Media
   assert.match(view, /export function requestBrowserSaveToLibrary/)
 })
 
-test('commands: Media, Save to Library, Downloads, Captures and Browser home page are registered for Ctrl K and Tools > Browser (REACH-07/08/09)', async () => {
+test('toolbar: Send to project opens Media with Library + send arm (REACH-10); Media button stays', () => {
+  assert.match(view, /data-testid="browser-send-to-project"/)
+  assert.match(view, /Send to project/)
+  assert.match(view, /markBrowserForceSendToProject\(\)/)
+  assert.match(view, /mm-browser-send-to-project/)
+  assert.match(view, /export function requestBrowserSendToProject/)
+})
+
+test('commands: Media, Save to Library, Send to project, Downloads, Captures and Browser home page are registered for Ctrl K and Tools > Browser (REACH-07/08/09/10)', async () => {
   const { commandById } = await import('../src/shared/commands')
   const { searchCommands } = await import('../src/shared/commandSearch')
   const { MENU_MODEL } = await import('../src/shared/menuModel')
   const ctx = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: true, workspace: 'browser', musicStudio: true, capabilities: { assistant: true, aiModels: true } } as const
   const tools = JSON.stringify(MENU_MODEL.find((m) => m.label === 'Tools'))
-  for (const [id, words] of [['browser.media', 'Media on this page'], ['browser.saveToLibrary', 'Save to Library'], ['browser.downloads', 'Browser downloads'], ['browser.captures', 'Browser captures'], ['browser.home', 'Browser home page']] as const) {
+  for (const [id, words, needs] of [
+    ['browser.media', 'Media on this page', ['unlocked']],
+    ['browser.saveToLibrary', 'Save to Library', ['unlocked']],
+    ['browser.sendToProject', 'Send to project', ['unlocked', 'project-writable']],
+    ['browser.downloads', 'Browser downloads', ['unlocked']],
+    ['browser.captures', 'Browser captures', ['unlocked']],
+    ['browser.home', 'Browser home page', ['unlocked']]
+  ] as const) {
     const c = commandById(id)
     assert.ok(c, id)
-    assert.deepEqual(c.needs, ['unlocked'])
+    assert.deepEqual(c.needs, needs)
     assert.ok(searchCommands(words, ctx as never, 'win32', { limit: 50 }).some((h) => h.id === id), `${id} in Ctrl K`)
     assert.ok(tools.includes(`"${id}"`), `${id} under Tools`)
   }
   const app = readSource(new URL('../src/renderer/src/App.tsx', import.meta.url))
   assert.match(app, /'browser\.media': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserPanel\('media'\)/)
   assert.match(app, /'browser\.saveToLibrary': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserSaveToLibrary\(\)/)
+  assert.match(app, /'browser\.sendToProject': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserSendToProject\(\)/)
   assert.match(app, /'browser\.downloads': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserPanel\('downloads'\)/)
   assert.match(app, /'browser\.captures': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserPanel\('captures'\)/)
   const { APP_COMMAND_IDS } = await import('../src/renderer/src/store/menuItems')
   assert.ok(APP_COMMAND_IDS.includes('browser.saveToLibrary'), 'App mounts browser.saveToLibrary handler')
+  assert.ok(APP_COMMAND_IDS.includes('browser.sendToProject'), 'App mounts browser.sendToProject handler')
 })
 
 test('boxes: rare actions sit behind menus/tips, rows are cards (3451yi1a)', () => {

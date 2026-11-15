@@ -1,6 +1,6 @@
 # Offline Markdown help catalog (HD-3)
 
-Local, searchable list of help pages that ship with the product tree. No network is required. The in-app Help panel (F1 / ? Help / contextual ?) searches shipped guide topics offline; this catalog indexes the Markdown files for offline reading and for future Guides deep-links.
+Local, searchable list of help pages that ship with the product tree. No network is required. The in-app Help panel (F1 / ? Help / contextual ?) searches guided topics and opens these Markdown pages from Guides → Offline reference and Ctrl K (REACH-11); this catalog indexes paths and keywords for humans and for the generator (`npm run help:offline:gen`).
 
 How to use without the app: open any path below in a Markdown viewer, or search this file for keywords.
 
@@ -20,7 +20,7 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | mv-stems | Stem exchange | [music-video/stem-exchange.md](music-video/stem-exchange.md) | stems, exchange, export | Stub — not in app yet |
 | mv-workspace | Music Video workspace | [music-video/workspace.md](music-video/workspace.md) | music video, combined, studio pill | Partial — studio exists |
 | mv-actions | Music and video in one project | [music-video/combined-actions.md](music-video/combined-actions.md) | add video, sync, attach music, montage song, arrangement | Present — Ctrl K + Edit › Music Video + harness shot |
-| mv-send-to | Send to another studio | [music-video/send-to.md](music-video/send-to.md) | send to, live link, copy, Ctrl K, song, clip | Partial — CX-5 foundation + Ctrl K |
+| mv-send-to | Send to another studio | [music-video/send-to.md](music-video/send-to.md) | send to, live link, copy, Ctrl K, Edit, Tools, song, clip | Live — Edit/Tools › Send to + Ctrl K (REACH-01/12) |
 | whats-new | What's new and Help replay | [whats-new.md](whats-new.md) | what's new, demo, dismiss, replay intro | Shipped dialog (1.6.9 list); 1.6.15 help + i18n scaffold |
 
 Studio folders (`music/`, `video/`, `library/`, `settings/`, `tutorials/`, …) keep their own pages; see [README.md](README.md). [COVERAGE.md](COVERAGE.md) remains the conservative feature inventory.

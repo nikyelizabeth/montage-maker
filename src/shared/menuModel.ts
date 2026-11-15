@@ -222,7 +222,21 @@ export const MENU_MODEL: readonly TopMenu[] = [
       // Browser items (were the top-level Browser menu and two File rows): New Browser window, Private Browsing, history, the Browser page.
       {
         submenu: 'Browser',
-        items: [c('file.newBrowserWindow'), c('browser.newPrivateWindow'), c('browser.privateToggle'), SEP, c('browser.home'), c('browser.media'), c('browser.saveToLibrary'), c('browser.downloads'), c('browser.captures'), c('browser.history'), c('browser.bookmarks'), c('browser.bookmarksBar'), c('browser.settings'), SEP, c('browser.lock'), c('workspace.browser')]
+        items: [c('file.newBrowserWindow'), c('browser.newPrivateWindow'), c('browser.privateToggle'), SEP, c('browser.home'), c('browser.media'), c('browser.saveToLibrary'), c('browser.sendToProject'), c('browser.downloads'), c('browser.captures'), c('browser.history'), c('browser.bookmarks'), c('browser.bookmarksBar'), c('browser.settings'), SEP, c('browser.lock'), c('workspace.browser')]
+      },
+      // REACH-12: same Send-to studio commands as Edit › Send to (second discoverability path; not Browser › Send to project).
+      {
+        submenu: 'Send to',
+        items: [
+          c('sendTo.songToVideoLive'),
+          c('sendTo.songToVideoCopy'),
+          SEP,
+          c('sendTo.clipAudioToMusicLive'),
+          c('sendTo.clipAudioToMusicCopy'),
+          SEP,
+          c('sendTo.imageToLive'),
+          c('sendTo.scriptToTeleprompter')
+        ]
       },
       SEP,
       c('perf.open'),
