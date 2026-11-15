@@ -850,6 +850,20 @@
     "local": false,
     "menu": []
   },
+  "music.addVca": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.addMacro": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.punchIn": {
     "shortcut": null,
     "also": [],

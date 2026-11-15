@@ -32,6 +32,9 @@ import { useBridgeLevel, useMeterBridge } from './meterOptions'
 import { meterReadout } from '../../../../shared/meterBridge'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
+import { MixerVcaStrips } from './mixerVca'
+import { addVcaCommand, readVcas, vcaTrackIds } from '../../../../shared/music/vca'
+import { addMacroCommand, readMacros } from '../../../../shared/music/macros'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
 import { pluginChips, pluginSlotsAvailable, setPluginsDialog, startSlotNotices, useChainRuntime, useInstalledPlugins, usePluginsDialog, type ChipStatus } from '../../store/plugins'
 import { PluginSlotsDialog } from './PluginSlotsDialog'
@@ -748,6 +751,33 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
   const filter = docked || (filterPick === 'buses' && !hasBuses) ? 'all' : filterPick
   const trackKey = section.tracks.map((t) => t.id).join(',')
   useEffect(() => pruneMixerView(trackKey ? trackKey.split(',') : []), [trackKey])
+  // G-4 Spill: the mixer shows only the tracks one VCA controls (view only; every track keeps playing). Esc shows all again.
+  const [spillPick, setSpill] = useState<string | null>(null)
+  const vcas = readVcas(section)
+  const spill = spillPick && vcas.some((v) => v.id === spillPick) ? spillPick : null
+  const spillIds = spill ? new Set(vcaTrackIds(vcas, spill)) : null
+  useEffect(() => {
+    if (!spill) return
+    const esc = (e: KeyboardEvent): void => { if (e.key === 'Escape' && !e.defaultPrevented) setSpill(null) }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [spill])
+  // G-4: Add VCA / Add macro act on the selected strips (Ctrl K and the Add row run the same registry commands).
+  const selectionRef = useRef(selection)
+  selectionRef.current = selection
+  useEffect(() => isViewWindow() ? undefined : registerCommands({
+    'music.addVca': { run: () => {
+      const s = sectionRef.current
+      const n = readVcas(s).length + 1
+      musicCommand(addVcaCommand(s, { id: `vca-${crypto.randomUUID().slice(0, 8)}`, name: `VCA ${n}`, members: s.tracks.filter((t) => selectionRef.current.has(t.id) && t.type !== 'folder').map((t) => t.id) }))
+    } },
+    'music.addMacro': { run: () => {
+      const s = sectionRef.current
+      const picked = s.tracks.filter((t) => selectionRef.current.has(t.id) && FADER_STRIP_TYPES.includes(t.type))
+      // A new macro sits at 100% on the current levels; moving it down fades the picked strips together (up to 24 dB).
+      musicCommand(addMacroCommand(s, { id: `macro-${crypto.randomUUID().slice(0, 8)}`, name: `Macro ${readMacros(s).length + 1}`, targets: picked.map((t) => ({ kind: 'gainDb' as const, id: t.id, min: Math.max(MIN_GAIN_DB, t.gainDb - 24), max: t.gainDb })) }))
+    } },
+  }), [])
   const [live, setLive] = useState<Record<string, number> | null>(null)
   const gesture = useRef<FaderGesture | null>(null)
   // Board measurement (view only): the docked row shows whole strips only (H2), and cards outside the scrolling strip row (Master,
@@ -845,6 +875,12 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
         ) : null}
         </div>
         </DetailsMenu>
+        {spill ? (
+          <span className="mx-spill" data-testid="mixer-spill-banner" role="status">
+            <span className="small">Spill: {vcas.find((v) => v.id === spill)?.name}</span>
+            <button type="button" className="btn" data-testid="mixer-spill-close" title="Show every strip again (Esc)" onClick={() => setSpill(null)}>Show all</button>
+          </span>
+        ) : null}
         {view.hidden.length > 0 ? (
           <span data-testid="mixer-hidden-list">
             <span className="muted small">{view.hidden.length} hidden (still playing): </span>
@@ -866,7 +902,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       <div className="mx-board" ref={boardRef} style={{ '--mx-sb': `${sbPx}px` } as React.CSSProperties}>
       {docked ? <RowLabels /> : null}
       <div className="mx-strips" data-testid="mixer-strips" style={fitPx ? { maxWidth: fitPx } : undefined}>
-        {section.tracks.map((t, idx) => stripHiddenReason(section.tracks, view, t.id) || (filter === 'tracks' && isBus(t)) || (filter === 'buses' && !isBus(t)) ? null : FADER_STRIP_TYPES.includes(t.type) ? (
+        {section.tracks.map((t, idx) => stripHiddenReason(section.tracks, view, t.id) || (spillIds && !spillIds.has(t.id)) || (filter === 'tracks' && isBus(t)) || (filter === 'buses' && !isBus(t)) ? null : FADER_STRIP_TYPES.includes(t.type) ? (
           <TrackStrip
             key={t.id}
             section={section}
@@ -894,6 +930,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
             <button type="button" className="btn" data-testid="mixer-hide" aria-label={`Hide ${t.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(t.id)}>Hide</button>
           </section>
         ))}
+        {!docked ? <MixerVcaStrips section={section} spill={spill} faderTop={faderTop} onSpill={setSpill} /> : null}
       </div>
       <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} sampleRate={section.sampleRate} {...(perfOn ? { pdc } : {})} />
       </div>
@@ -904,6 +941,16 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
         <button type="button" className="btn" data-testid="mixer-add-return" onClick={() => void runCommand('music.addReturnTrack')}>
           Add return
         </button>
+        {!isViewWindow() ? (
+          <>
+            <button type="button" className="btn" data-testid="mixer-add-vca" title="Add a VCA that controls the selected strips (moves their levels together, sums no audio)" onClick={() => void runCommand('music.addVca')}>
+              Add VCA
+            </button>
+            <button type="button" className="btn" data-testid="mixer-add-macro" title="Add a macro: one slider that fades the selected strips together" onClick={() => void runCommand('music.addMacro')}>
+              Add macro
+            </button>
+          </>
+        ) : null}
       </div>
       {/* The recorder, metronome and tuner drive the audio service from the main window only (DAW-CARRY-5). */}
       {/* Outside the Tools disclosure so the registry command (music.controllerMapping) also opens it while Tools is collapsed. */}

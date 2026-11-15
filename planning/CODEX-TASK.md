@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-15T10:40Z by claude-opus)
 Last commit: (cp1 commit, see git log) 1.6.12 mix: R12b-G4-VCA-macros cp1
 Done: cp1 (4cc4304ea: VCA model + automation without summing, test/vca.test.ts 11/11); cp2 (macros: shared/music/macroModel.ts + macros.ts, setMacros op, fixture nested+attrs+save/load, test/vcaMacros.test.ts 4/4)
-Next action: cp3 mixer UI: VCA strips (fader/mute/solo/name, members picker), spill (show only a VCA's members), fold to faders, macro strip; help docs/help/music/mixer-vca.md; harness check + shots in all themes.
+cp3a UI code committed (mixerVca.tsx VCA + macro strips, Spill, Fold to faders, Add VCA/Add macro registry commands, held from automation).
+Next action: cp3b help docs/help/music/mixer-vca.md (+ README/COVERAGE), harness check planning/app/checks/mixer-vca.mjs (build, add VCA, spill, fold, export null check) + shots in 7 themes; full npm test + build; report.
 Failing: none
 Files in progress (uncommitted): none
 

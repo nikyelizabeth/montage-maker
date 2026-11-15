@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 337,
+    "commands": 339,
     "menuEntries": 216,
     "withShortcut": 123,
     "localShortcuts": 120,
-    "commandSearchOnly": 123,
+    "commandSearchOnly": 125,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -5100,6 +5100,96 @@
           "kind": "panel",
           "where": "Mixer › Add routing track",
           "label": "Add return",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.addVca",
+      "label": "Add VCA",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.addVca",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Add routing track",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Add VCA"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Add routing track",
+          "label": "Add VCA",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.addMacro",
+      "label": "Add mixer macro",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.addMacro",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Add routing track",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Add macro"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Add routing track",
+          "label": "Add macro",
           "via": "registry"
         }
       ],

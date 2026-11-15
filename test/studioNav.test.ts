@@ -154,7 +154,9 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     // PARITY-DAW-edit-mix: named views + Ctrl+= Editor ↔ Mix toggle.
     'music.viewArrange', 'music.viewMix', 'music.viewEdit', 'music.toggleEditMix',
     // PARITY-DAW-edit-modes: Grid / Slip / Shuffle / Spot + Spot dialog.
-    'music.editModeGrid', 'music.editModeSlip', 'music.editModeShuffle', 'music.editModeSpot', 'music.spotClip']
+    'music.editModeGrid', 'music.editModeSlip', 'music.editModeShuffle', 'music.editModeSpot', 'music.spotClip',
+    // R12b-G4: VCA groups (no summing, folded into members for playback and export) and mixer macros; the Mixer registers both.
+    'music.addVca', 'music.addMacro']
   // DAW-CARRY-3b1: clip edits (Arrangement keys split/duplicate; Command Search entries that run the edit or focus its Inspector field).
   const CLIP_EDITS = ['music.splitClip', 'music.duplicateClip', 'music.clipSlip', 'music.clipGain', 'music.clipFades', 'music.clipStretch', 'music.clipTune', 'music.clipEnvelopeClear', 'music.panLaw', 'music.showKeyboard', 'music.toggleComputerKeys',
     // FIX-UX-DAW-D16b-review: Freeze / Bounce (DAW-D9) and Cancel real-time bounce (DAW-D16b), all working features.

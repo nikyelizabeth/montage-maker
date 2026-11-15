@@ -2,3 +2,15 @@
 .mixer .mx-strip .mu-toggle.t-solo[data-solo-safe='true'] { position: relative; border-color: var(--ok); }
 .mixer .mx-strip .mu-toggle.t-solo[data-solo-safe='true']::before { content: ''; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--ok); }
 .mixer .mx-strip .mu-toggle.t-solo[data-solo-safe='true'].on::before { background: var(--accent-fg); }
+
+/* G-4 VCA and macro strips: control strips (no meters, no inserts). A dashed edge tells them apart from audio strips in every theme. */
+.mixer .mx-strip.mx-vca, .mixer .mx-strip.mx-macro { border-style: dashed; align-items: stretch; }
+.mixer .mx-strip.mx-vca.selected { border-style: solid; }
+.mixer .mx-vca .mx-top, .mixer .mx-macro .mx-top { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 6px; }
+.mixer .mx-vca-kind { font-size: var(--font-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.mixer .mx-vca .mu-fader-row { flex: 1 1 auto; justify-content: center; }
+.mixer .mx-vca-db { margin: 0; text-align: center; font-variant-numeric: tabular-nums; font-size: var(--font-sm); }
+.mixer .mx-vca-tools { display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
+.mixer .mx-macro-targets { margin: 0; text-align: center; }
+.mixer .mx-why { margin: 0; color: var(--warn); overflow-wrap: anywhere; }
+.mixer .mx-spill { display: inline-flex; align-items: center; gap: 6px; }
