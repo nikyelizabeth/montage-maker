@@ -159,6 +159,8 @@ export const MENU_MODEL: readonly TopMenu[] = [
       SEP,
       c('view.focusPreview'),
       c('view.mixer'),
+      // REACH-15: was Ctrl K only; View matches the command category (Music / Music Video only).
+      c('music.deviceSetup'),
       c('view.fullscreen'),
       SEP,
       c('view.expandSections'),

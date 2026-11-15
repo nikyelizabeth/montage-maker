@@ -4022,7 +4022,9 @@
       "label": "Audio device setup…",
       "shortLabel": null,
       "category": "View",
-      "menus": [],
+      "menus": [
+        "View"
+      ],
       "shortcut": null,
       "also": [],
       "scope": "global",
@@ -4044,7 +4046,7 @@
         "combined"
       ],
       "offeredOutsideOwner": [],
-      "primaryLocation": "Ctrl K only",
+      "primaryLocation": "View",
       "secondaryAccess": [
         "Ctrl K"
       ],

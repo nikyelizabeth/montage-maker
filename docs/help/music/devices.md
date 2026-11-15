@@ -4,7 +4,9 @@ Audio device setup chooses the input/output used by Music Studio. Development MI
 
 ## Use it
 
-1. Open **Audio device setup…** from the Music view/menu. Choose the available backend/output/input, sample rate and buffer settings, then apply/open as offered.
+1. In Music or Music Video Studio, open **View › Audio device setup…** (or Ctrl K and type *Audio device setup*). Choose the available backend/output/input, sample rate and buffer settings, then apply/open as offered.
+
+   ![View menu with Audio device setup…](images/device-setup-view-menu.png)
 2. Open **Advanced: latency & dropouts** to read the actual buffer, latency and dropout statistics (closed by default). Some drivers use a fixed actual buffer/rate; requested values do not guarantee lower latency.
    - **Buffer size** lists the sizes the open device reports (16, 32, 64 … 4096, and 8192/16384 where the device offers them). If the device reports none, the standard list 16–4096 is shown.
    - **16 and 32 frames**: very low latency, may cause dropouts on busy projects; plugins hosted out of process add one buffer.
@@ -72,7 +74,7 @@ If no clear click comes back you see **No loopback signal found. Connect output 
 
 ## Shortcuts
 
-No dedicated device-setup shortcut is registered. Use the working menu/control; MIDI connection requires explicit user action.
+No dedicated device-setup shortcut is registered. Use **View › Audio device setup…**, Ctrl K, or Settings › Audio & MIDI; MIDI connection requires explicit user action.
 
 ## Limits and troubleshooting
 

@@ -28,6 +28,15 @@ test('POLISH-plugins-dialog: Plugins… sits under Tools (same group as its menu
   assert.equal(c!.label, 'Plugins…')
 })
 
+test('REACH-15: Audio device setup… is under View (Music / Music Video)', () => {
+  const c = commandById('music.deviceSetup')
+  assert.ok(c)
+  assert.equal(c!.category, 'View')
+  assert.equal(c!.label, 'Audio device setup…')
+  const view = menuCommandIds(MENU_MODEL.filter((m) => m.id === 'view'))
+  assert.ok(view.includes('music.deviceSetup'))
+})
+
 test('validateCommands catches duplicates and collisions', () => {
   const a = { ...COMMANDS[0] }
   const b = { ...COMMANDS[1], id: 'file.other', shortcut: a.shortcut ?? 'Mod+N' }

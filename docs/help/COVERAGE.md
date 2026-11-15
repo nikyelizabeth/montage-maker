@@ -56,6 +56,12 @@ Regenerate by scanning the declared source lines using the same conservative rul
 |---|---|---|---|
 | REACH-11 / PLAN-reachable #11 | Offline Markdown Help viewer | present: [settings/in-app-help.md](settings/in-app-help.md) + bundled `docs/help/` catalog | present / tested (Guides Offline reference + Ctrl K `help.page.*`; no new IPC; harness `reach-11-offline-help-viewer.mjs`) |
 
+## Reachable-features sweep — Music device setup menu row (REACH-15)
+
+| Source | Feature/candidate | Page presence | Coverage state |
+|---|---|---|---|
+| REACH-15 / PLAN-reachable #15 | Music device setup menu row | present: [music/devices.md](music/devices.md) | present / tested (View › Audio device setup… + Ctrl K; Settings › Audio & MIDI unchanged; harness `reach-15-device-setup-menu.mjs`) |
+
 ## 1.6.15 Music-video tools + polish (R14) — manual coverage
 
 Release map: beat/tempo analysis, cut to beat, anchors, music-driven visuals, lyrics, transpose, loop browser/downloads, stem exchange, accessibility, budgets, help/demo/tutorials/what's new. Structure pages are present; feature UI is not shipped — coverage stays **partial** (stub) or **missing** until each feature task lands with screenshots.

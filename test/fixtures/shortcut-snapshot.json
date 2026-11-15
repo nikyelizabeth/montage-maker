@@ -650,7 +650,9 @@
     "also": [],
     "scope": "global",
     "local": false,
-    "menu": []
+    "menu": [
+      "View"
+    ]
   },
   "music.bandSetup": {
     "shortcut": null,
