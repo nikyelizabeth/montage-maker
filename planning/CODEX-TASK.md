@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (cp2 commit, see git log; cp1 ffef86da1) R12b-strip-sidechain-finish cp2
-Done: cp2 Key source picker (InsertEditor keySource prop, keyedChain one setInserts "Set key source", keyStatus reason tooltip, K mark on the thumbnail; no Ctrl K entry: insert params are not registered there); cp1 (a) automated keyed chain 64/333/4096 + 0/3 workers + live == offline; (b) stems: key follows the full-mix source (stemsKey.ts key-only tracks), rt fixture + native keyed stems null test; (c) full test:native 126 pass/0 fail/2 skip; (d) soak:rt keyed vs unkeyed 0 xruns at 64/256/512/1024 (synthetic pacer, not QUIET)
-Next action: cp3 harness planning/app/checks/strip-sidechain-key.mjs (pick key source, export mix, measure ducking, Ctrl Z), 7-theme picker shots at 1366x768 + 1440x900, help strip-mid-side.md "Duck music under a voice" + effects.md Key input line
+Last commit: (cp3 commit, see git log; cp1 ffef86da1, cp2 deb212ed3) R12b-strip-sidechain-finish cp3
+Done: cp3 harness strip-sidechain-key passAll 1366x768 + 1440x900 (export ducked 19.65 dB, 0.00 dB after Ctrl Z), 14 shots, help strip-mid-side.md + effects.md; npm test 5314/0/8, build ok; cp2 Key source picker (InsertEditor keySource prop, keyedChain one setInserts "Set key source", keyStatus reason tooltip, K mark on the thumbnail; no Ctrl K entry: insert params are not registered there); cp1 (a) automated keyed chain 64/333/4096 + 0/3 workers + live == offline; (b) stems: key follows the full-mix source (stemsKey.ts key-only tracks), rt fixture + native keyed stems null test; (c) full test:native 126 pass/0 fail/2 skip; (d) soak:rt keyed vs unkeyed 0 xruns at 64/256/512/1024 (synthetic pacer, not QUIET)
+Next action: none (task done; UIREVIEW 3712aab1 already queued)
 Failing: none
 Files in progress (uncommitted): none (docs/MAP.md + planning/* dirty on entry, not mine)
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
