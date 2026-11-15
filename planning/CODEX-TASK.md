@@ -1,32 +1,34 @@
-﻿# Task
+﻿## STATE (updated 2026-11-15 by claude-opus)
+Last commit: (this commit) UIREVIEW-R12b-EP2-modulation: FAIL
+Done: cp1 (difference table + verdict in planning/reports/UIREVIEW-R12b-EP2-modulation.md), cp2 (fix 3712d1a + review 3712d1b queued)
+Next action: none — task done; runner promotes 3712d1a.
+Failing: none
+Files in progress (uncommitted): none
 
+# Task
 Status: done
+Overlap-ok: yes (manager 2026-11-15)
 Model: opus
-Id: UIREVIEW-REACH-19-plugin-manager-two-pane
-Release: reachable sweep (next dev build)
+Agents: claude-opus
+Id: UIREVIEW-R12b-EP2-modulation
+Release: 1.6.12
 Lane: A
 Size: small
-Depends: REACH-19-mixer-plugin-manager-two-pane-remainder
-Owns: planning/reports/UIREVIEW-REACH-19-plugin-manager-two-pane.md, planning/reports/fidelity (review images only), planning/queue-b (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Depends: R12b-EP2-modulation
+Owns: planning/reports/UIREVIEW-R12b-EP2-modulation.md, planning/app/checks/uireview-mixer-modulation.mjs, planning/app/shots/uireview-mixer-modulation-*
+Must-not-touch: stable checkout/data; runner/release scripts; src/** (review only: queue ONE fix task for high/medium findings)
+Patent: none known
+Tests: harness review check only (desktop mode)
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Music **Plugins** dialog (Plugin Browser / plug-in manager).
-Targets: planning/designs/concept/PluginsV1.png (two-pane list + scan/folders/details).
-Evidence: planning/app/shots/reach-19-plugin-manager-two-pane-{mirage,light,hc}-1366x768.png and planning/reports/REACH-19-mixer-plugin-manager-two-pane-remainder.md. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/reach-19-plugin-manager-two-pane.mjs`.
-
-Builder Codex decisions (do not fail for these if reason holds): Favourites filter, Latency column, force **Re-scan all**, and CLAP rows stay dark (need IPC / host latency / CLAP scanner â€” Must-not-touch INTENTIONAL). **Scan new only** is the LIVE scan. Close footer (not Done) kept so existing harnesses keep working.
-
-UX check (owner philosophy): duplicate controls; look-alike buttons; priority tier; labels; command registry/Ctrl K; clutter; 1366x768; keyboard/focus. High/medium â†’ one fix task then a new review.
+Independent UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the Modulation dialog opened from Mixer â€º Modulationâ€¦ (commits 04ba1c8be cp3a + the cp3b commit of R12b-EP2-modulation). There is no board for this dialog: judge it against docs/spec/ux-guidelines.md, the shared Dialog/Select/Slider/Switch components and the neighbouring Memory locations dialog. Shots: planning/app/shots/mixer-modulation-*-{1366x768,1440x900}.png (7 themes) + mixer-modulation-empty-mirage-*. Check usability (can a Logic/Ableton user find depth, rate, shape, the parameter picker), keyboard (Tab order, arrows on sliders, Esc closes), all 7 themes, both sizes, an Envelope / Step sequence / MIDI source card (the builder's shots show only an LFO), a target whose effect was removed (notice text), and a dialog with 3+ modulators (scrolling inside .mod-list).
 
 ## Checkpoints
-1. Read PluginsV1.png and EVERY app shot yourself (Read the images). Check CURRENT-RULES standing UI rules.
-2. Write planning/reports/UIREVIEW-REACH-19-plugin-manager-two-pane.md: verdict PASS or FAIL; difference table; MISSING-with-reason separate.
-3. If any high/medium: write ONE fix `planning/queue-b/3614b191a-FIX-REACH-19-plugin-manager-two-pane-review.md` (Status: ready) and require a follow-up review `3614b191b-UIREVIEW-...`. Then Status: done.
-4. If PASS: Status: done. Manager SIGNOFF.
-Never change product code. Commit the report (`git add -f`).
+1. Difference table + verdict in the report. Done when every visible element is listed with severity.
+2. If high/medium: queue ONE fix task 3712d1a (+ review cap rule). Done when the file exists or the verdict is PASS.
 
-
-## Moved from lane B (2026-11-15T12:04:34)
-Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
-
+## Manager decisions (builder)
+- Modulation lives in a dialog opened from the mixer Add row and Ctrl K (`music.modulation`, advanced tier), not a new panel or lower-panel tab (no new navigation surface).
+- The audio follower is not offered in the UI because it does not play yet; plugin parameters other than dry/wet are not pickable yet (both in 3712da).
+- Sliders keep the shared label-beside-bar layout; in the grid they are bottom-aligned with the labelled selects.
+- Effect parameter labels use the insert type id like the automation lanes ("lowpass Â· Frequency"): change both together or neither.

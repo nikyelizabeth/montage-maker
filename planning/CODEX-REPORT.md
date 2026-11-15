@@ -1,15 +1,13 @@
-# CODEX-REPORT: R12b-G4-VCA-macros-finish
+# CODEX-REPORT: UIREVIEW-R12b-EP2-modulation
 
 Agent: claude-opus
 Result: done
 
-Journey status: Music → mixer → VCA now covers VCA level automation. The arrangement lane is followed in export. Left measures −12.26 dB half-way along the ramp and −24.53 dB after the point; Right is unchanged. Macros can now have their target ranges edited. The existing VCA journey has no regression: mixer-vca.mjs gave passAll on the rerun. The first run missed the menu-open timing in the light theme only.
+Journey status: Music → Mixer → Modulation… works with mouse and keyboard at 1366x768 and 1440x900. You can open the dialog, add a modulator, pick a target, set the depth and close it (Esc returns focus to the button). There is no crash and no data loss. The Step sequence card is visually broken: step labels wrap and values collide with the next label. The list also shows a horizontal scrollbar.
 
-Full report: planning/reports/R12b-G4-VCA-macros-finish.md
+Verdict: FAIL — 2 high, 5 medium, 5 low. Fix task planning/queue/3712d1a-FIX-R12b-EP2-modulation-review.md and final review planning/queue/3712d1b-UIREVIEW-FIX-R12b-EP2-modulation-review.md are queued.
 
-- cp1: the VCA strip's ⋯ menu has an "Automate VCA level" entry. VCA lane rows appear in the arrangement (AutomationVcaLanes.tsx).
-- cp2: editMacroTargetCommand and a Macro settings panel with Level/Pan and the value at 0 % and at 100 %. New macros now start at 100 %. Before this, they were stored at 0 %, so the first nudge made the mix jump.
-- cp3: the VCA dB readout stays on one line; the ⋯ button has a visible edge in high contrast; member strips show a "VCA ±x dB" chip.
-- Tests: vca suites 18/18. Full npm test: 5418 tests, 5410 pass, 0 fail, 8 skipped. Build ok, typecheck clean. Harness mixer-vca-finish: passAll at 1366x768 and 1440x900.
-- Deviation: a minimal Arrangement.tsx insert, which is outside Owns.
-- Low polish items: the chip width in narrow docked strips, and the macro 0% readout box.
+Evidence: new review harness planning/app/checks/uireview-mixer-modulation.mjs passAll at 1366x768 and 1440x900 (8/8 each). It uses 4 modulators: LFO, Envelope with a removed target, 16 steps and MIDI CC. It measures Depth bars at 32 px and checks Tab order and visible rings across 18 presses. Arrow keys move Depth, and Esc closes the dialog. Shots are in planning/app/shots/uireview-mixer-modulation-*.
+
+Full report: planning/reports/UIREVIEW-R12b-EP2-modulation.md
+No product code changed.
