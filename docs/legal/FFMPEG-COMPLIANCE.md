@@ -95,7 +95,7 @@ Target after 3495f2: **one** self-built FFmpeg tree produces both `ffmpeg.exe` a
 
 ### 3.1 Pinned versions
 
-Canonical pins live in [`scripts/ffmpeg/versions.json`](../../scripts/ffmpeg/versions.json). Baseline aligns with today’s product major: **FFmpeg 6.1.1** (`n6.1.1`). Dependency versions are the minimum set needed for §1; SHA-256 fields are filled on first successful download by the build/archive scripts and recorded in the corresponding-source MANIFEST.
+Canonical pins live in [`scripts/ffmpeg/versions.json`](../../scripts/ffmpeg/versions.json). Current pin (2026-11-14): **FFmpeg 9.0.2** (`9.0.2-montage-mirage`; previously 6.1.1 / `n6.1.1`). Dependency versions are the minimum set needed for §1; SHA-256 fields are filled on first successful download by the build/archive scripts and recorded in the corresponding-source MANIFEST.
 
 ### 3.2 Configure flags (minimal GPL product build)
 

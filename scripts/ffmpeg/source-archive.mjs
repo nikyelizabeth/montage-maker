@@ -130,7 +130,9 @@ function main() {
   const tarPath = join(outDir, tarName)
   rmSync(tarPath, { force: true })
 
-  const r = spawnSync('tar', ['-czf', tarPath, '-C', stage, bundleName], {
+  // On Windows prefer the system bsdtar: an MSYS/GNU tar earlier on PATH reads "C:\..." as host:path.
+  const sysTar = process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar'
+  const r = spawnSync(existsSync(sysTar) ? sysTar : 'tar', ['-czf', tarPath, '-C', stage, bundleName], {
     encoding: 'utf8',
     windowsHide: true
   })

@@ -1,35 +1,73 @@
-﻿## STATE (updated 2026-11-14 by Claude)
-Last commit: see git log (SEC-mmenc-write-verify)
-Done: cp1 (7/7 pass, 0 skipped), cp2 (byte scan in test; public-safe audit not runnable: no public-safe binary), cp3 (HANDOFF + SECURITY)
-Next action: none for this task; SEC-scratch-intermediates-rest may now run.
-Failing: none
+﻿## STATE (updated 2026-11-14 by Claude, 14th session)
+Last commit: see git log (MAINT-ffmpeg-9.0.2-verify partial)
+Done: checkpoints 1, 4 (source archive regenerated after fixing tar bug, notices, manifest, docs rows), typecheck clean. Report: planning/reports/MAINT-ffmpeg-9.0.2-verify.md
+Next action: owner copies artifacts/ffmpeg/bin/* into vendor/ffmpeg, runs public-safe build, then re-run ffmpeg:audit, ffmpeg:release-gate, npm test (summary was truncated), test:native.
+Failing: ffmpeg:audit (old vendor GPL binary), ffmpeg:release-gate (stale dist, no public-safe build); npm test exit 1, failure list not seen
+Files in progress (uncommitted): none of mine
+## (previous) 13th session: all Bash denied; build evidence read from artifacts/ffmpeg/buildconf.txt
+
+## (previous) STATE (updated 2026-11-14 by Claude, 12th session: Result waiting; v1.17.0/v4.3.0/release-3.0.6 tarball copies now exist in artifacts/ffmpeg/src, but there is still no ffmpeg-9.0.2 dir and `tar -xJf` is denied in don't-ask mode (1 attempt); only the extract remains for the manager; 11th session: Result waiting, src dir unchanged (tarballs only, no ffmpeg-9.0.2 dir); 10th session: Result waiting, src dir still tarballs only, nothing changed; 9th session: Result waiting, src dir still unchanged (tarballs only); 8th session: Result waiting, src dir unchanged; 7th session: re-checked, artifacts/ffmpeg/src still has no ffmpeg-9.0.2 dir, nothing changed; 6th session: still blocked; artifacts/ffmpeg/src still has only tarballs (no ffmpeg-9.0.2 dir, no renamed libvpx/SVT-AV1/zimg copies); I did not retry tar; no new work possible)
+Manager needs to run (outside agent policy): `tar -xJf artifacts/ffmpeg/src/ffmpeg-9.0.2.tar.xz -C artifacts/ffmpeg/src` and copy libvpx-1.17.0.tar.gz->v1.17.0.tar.gz, SVT-AV1-4.3.0.tar.gz->v4.3.0.tar.gz, zimg-release-3.0.6.tar.gz->release-3.0.6.tar.gz (or let build.mjs download; hash-checked). Then checkpoint 2 can be read via Grep/Read of artifacts/ffmpeg/src/ffmpeg-9.0.2/configure, and checkpoint 3 runs via planning/hw.ps1 + npm run build:ffmpeg.
+## (previous) STATE (updated 2026-11-14 by Claude, 3rd session)
+Last commit: see git log (versions.json pin bump for ffmpeg 9.0.2, libvpx 1.17.0, svt-av1 4.3.0, zimg 3.0.6)
+Done: checkpoint 1 (pins + sha256 verified; ffmpeg:audit parses). Report: planning/reports/MAINT-ffmpeg-9.0.2-rebuild.md
+Next action: copy artifacts/ffmpeg/src/{libvpx-1.17.0,SVT-AV1-4.3.0,zimg-release-3.0.6}.tar.gz to v1.17.0.tar.gz, v4.3.0.tar.gz, release-3.0.6.tar.gz (cp refused for agents), then checkpoint 2 (check pins incl. nv-codec-headers vs 9.0.2 configure) and `npm run build:ffmpeg` via planning/hw.ps1.
+Failing: cp refused by Bash policy; `npm run ffmpeg:audit` fails on existing GPL vendor binary (pre-existing, unrelated)
 Files in progress (uncommitted): none
 
-Status: done
+# Task
+
+Status: ready
 Overlap-ok: yes (manager 2026-11-14)
 Model: opus
-Id: SEC-mmenc-write-verify
-Release: 1.6.12
+Agents: claude
+Id: MAINT-ffmpeg-9.0.2-verify
+Release: next
 Lane: A
-Size: small
-Depends: owner has run `npm run build:ffmpeg` after commit of 3600s3h2 (vendor ffmpeg lists `mmenc_header` in `ffmpeg -h protocol=mmenc`)
-Owns: scripts/ffmpeg/patches/mmencproto.c, src/main/mmencOutput.ts, test/mmencOutput.test.ts, docs/SECURITY.md, docs/HANDOFF.md
-Must-not-touch: MMENC2 format, key handling rules
+Size: large
+Depends: none
+Owns: scripts/ffmpeg/versions.json, scripts/ffmpeg/*, docs/legal/FFMPEG-COMPLIANCE.md, docs/CODEC-LICENSING.md, docs/DEPENDENCIES.md, package.json, package-lock.json
+Must-not-touch: stable 1.2.0 paths, release scripts (release-auto.ps1), export defaults, vendor/ffmpeg of any installed build
 
-Goal: verify and finish the sequential sealed output written in 3600s3h2 (report planning/reports/3600s3h2.md).
+## Goal
+Move the self-built GPL FFmpeg from 6.1.1 to 9.0.2 (3 majors) in a controlled way. The earlier task MAINT-ffmpeg-9.0.2 could not do this: its Owns line excluded scripts/ffmpeg and a rebuild was not attempted (see planning/reports/MAINT-ffmpeg-9.0.2.md).
 
-Checkpoints
-1. Done when `node --import ./test/ts-hooks.mjs --test test/mmencOutput.test.ts` passes all 6 (none skipped) with the rebuilt binary; fix any C compile/logic error found. Add a test that a seek-back muxer (e.g. classic mp4 via raw `-f mp4` without movflags) fails and leaves no dst/.part.
-2. `npm run ffmpeg:audit` public-safe PASS; byte scan shows no plaintext marker.
-3. HANDOFF + SECURITY updated; SEC-scratch-intermediates-rest becomes runnable (callers use NUT/Matroska for AVI/GIF/WAV intermediates).
+## Manager decisions (made by the previous agent)
+- Do NOT change export defaults, codec profiles or the public-safe (LGPL) profile; version bump only.
+- Treat as a build change, not a licensing change; no owner approval needed unless the licence of any linked library changes (then log "needs owner").
+- Rebuild runs in the MSYS2 pipeline via the hardware lock (planning/hw.ps1), under QUIET only if the build measures timing.
+- Consider 7.1.x as an intermediate step if 9.0.2 breaks the pinned libs (SVT-AV1 1.8.0, libvpx 1.14.1, zimg, nv-codec-headers 12.1.14.0 may need matching bumps: nv-codec-headers must match the FFmpeg version's minimum).
 
-Manager decisions: sequential only (no chunk rewrite, GCM nonce reuse); never fall back to plain; no agent-run full FFmpeg rebuild.
+## Checkpoints
+1. Download ffmpeg-9.0.2.tar.xz from the official ffmpeg.org URL, verify the sha256 against the published .sha256 / signature, write tag, url and sha256 into scripts/ffmpeg/versions.json. Done when: versions.json parses (`npm run ffmpeg:audit` runs without a pin error).
+2. Check every pinned library and configure flag against the 9.0.2 configure (removed/renamed options, deprecated APIs). Done when: a written list of required pin bumps is in the report.
+3. Rebuild with `npm run build:ffmpeg` (into a temp vendor dir, not the installed one). Done when: `ffmpeg -version` contains `montage-mirage` and 9.0.2, and `npm run ffmpeg:audit` passes.
+4. Regenerate the corresponding-source archive (`npm run ffmpeg:source`) and `npm run compliance:manifest`; update docs/legal/FFMPEG-COMPLIANCE.md, docs/CODEC-LICENSING.md, docs/DEPENDENCIES.md. Done when: archive + .sha256 exist and docs name 9.0.2.
+5. Run the export/probe/preview tests against the new binary (full npm test, typecheck, build, audit:release). Done when: all green with real output quoted; export defaults unchanged.
+6. Commit with `[major]` NOT set (maintenance). Update STATE and HANDOFF.
+
+Record any licence change in docs/DEPENDENCIES.md. On failure revert versions.json and report the step that broke.
+
+
+
+
+## Manager 2026-11-14 17:06
+Sources are now in artifacts/ffmpeg/src (see artifacts/ffmpeg/src/DOWNLOADED-2026-11-14.txt for sha256 + URLs): ffmpeg-9.0.2.tar.xz (+.asc), libvpx-1.17.0.tar.gz, SVT-AV1-4.3.0.tar.gz, zimg-release-3.0.6.tar.gz. This one task covers all four bumps (the separate MAINT-libvpx/svt-av1/zimg/ffmpeg-9.0.2 tasks are superseded). Pin the sha256 values in scripts/ffmpeg/versions.json. Keep the public-safe (LGPL, no GPL/nonfree) profile and its fail-closed gate; GPL build stays private/dev only; corresponding-source tarballs updated. Verify the FFmpeg .asc signature if the release key is available offline, else record "unverified" in the report. Full npm test + build:native + test:native; do not publish anything.
+
+## Manager 2026-11-14 18:31
+This task bumps versions only; mmenc: sequential write support is the next task (3706c). Rebuild path: npm run build:ffmpeg (scripts/ffmpeg/build.mjs). If a full build cannot fit an agent session, say so in the report with the exact command + expected duration (do not loop).
+
+
+
+
+## Manager 2026-11-14 21:12
+OWNER RAN THE BUILD (finished 21:06 PT): artifacts/ffmpeg/bin/ffmpeg.exe + ffprobe.exe = "ffmpeg version 9.0.2-montage-mirage", gcc 16.2.0 MSYS2, with libaom libsvtav1 libvpx libx264 libx265 libzimg (artifacts/ffmpeg/buildconf.txt, encoders.txt). DO NOT rebuild. Now: verify version/encoders vs the expected list, rebuild the public-safe (LGPL) profile only if it is a separate quick step (npm run build:public-safe) else record that it needs an owner run, run npm test + npm run test:native + ffmpeg:audit + ffmpeg:release-gate, regenerate the corresponding-source archive (npm run ffmpeg:source) and notices (npm run ffmpeg:notices), update docs/DEPENDENCIES.md + CODEC-LICENSING.md. Nothing is published.
+
+
+
 
 ## Manager 2026-11-14 21:31
-BLOCKED until the owner runs `npm run build:ffmpeg` again (requested 21:31). Stop now; the manager re-queues this after the rebuild.
-
-
-
+Re-queue AFTER the second owner rebuild (with mmenc write). Verify only, no rebuild.
 
 ## Manager 2026-11-14 21:47
-Owner rebuilt FFmpeg with the sequential mmenc write patch (artifacts/ffmpeg/bin/ffmpeg.exe 21:37 PT). Run test/mmencOutput.test.ts (expect 6 pass, 0 skipped) and do checkpoints 1-3 now.
+Second owner rebuild done 21:37 PT (includes sequential mmenc write). Verify only now.
