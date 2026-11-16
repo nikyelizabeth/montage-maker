@@ -5,7 +5,7 @@ import test from 'node:test'
 import {
   FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, INSERT_TYPE_ID, MAX_INSERTS, MAX_INSERT_PARAMS, addInsert, applyPreset, chainFormatGrowsOnSave, chainProblem, changeInsert, copyChain,
   defaultParams, fullParams, insertGrowsFormat, insertProblem, insertRequest, minInsertParams, moveInsert, musicChainsGrowFormat, newInsert, presetFileVersion,
-  removeInsert, NOTE_VALUE_LABELS, noteBeats, SATURATION_LATENCY_FRAMES, CONV_REVERB_LATENCY_FRAMES, CONV_BUILTIN_IRS, convDecayEnvelope, convIrSeconds, type InsertType, type MusicInsert
+  removeInsert, NOTE_VALUE_LABELS, noteBeats, SATURATION_LATENCY_FRAMES, OVERSAMPLE_LATENCY_FRAMES, limiterLatencyFrames, oversampleFactor, canonicalParams, CONV_REVERB_LATENCY_FRAMES, CONV_BUILTIN_IRS, convDecayEnvelope, convIrSeconds, type InsertType, type MusicInsert
 } from '../src/shared/audioInserts'
 import { HEAVY_INSERT_KINDS, MAX_GRAPH_INSERT_PARAMS, MAX_INSERT_KIND } from '../src/shared/audioGraph'
 import { CONV_REVERB_PROTOCOL, PROTOCOL_VERSION, SAT_UTILITY_PROTOCOL, requiredVersion, validateRequest } from '../src/shared/audioProtocol'
@@ -47,8 +47,8 @@ test('the 1.6.10 types keep their ids and parameter tables (append-only)', () =>
 
 test('dynamics (3589d): appended params, short 1.6.10 arrays mean defaults, canonical storage', () => {
   const keys = (t: 'compressor' | 'limiter' | 'gate'): string => INSERT_PARAMS[t].map((p) => p.key).join()
-  assert.equal(keys('compressor'), 'threshold,ratio,attack,release,knee,makeup,keySource,keyHighPass,detector,stereoMode')
-  assert.equal(keys('limiter'), 'ceiling,release,input,mode')
+  assert.equal(keys('compressor'), 'threshold,ratio,attack,release,knee,makeup,keySource,keyHighPass,detector,stereoMode,oversample')
+  assert.equal(keys('limiter'), 'ceiling,release,input,mode,oversample')
   assert.equal(keys('gate'), 'threshold,ratio,attack,release,hold,range,keySource,keyHighPass,lookahead,hysteresis,stereoMode')
   // native defaults: the gate's hysteresis 2 dB is the 1.6.10 hard-coded value
   assert.deepEqual(fullParams('gate', [-50, 20, 1, 100, 50, -80]), [-50, 20, 1, 100, 50, -80, 0, 0, 0, 2, 0])
@@ -172,6 +172,40 @@ test('delay/reverb appended params, chorus and flanger (12, 13), note values', (
     assert.equal(presetFileVersion(p!), 2, id)
     assert.equal(insertProblem(applyPreset('x', p!)), null, id)
   }
+})
+
+test('compressor / limiter oversampling: appended choice, 1x default, latency mirror of native latencyFor', () => {
+  const keys = (t: InsertType): string => INSERT_PARAMS[t].map((p) => p.key).join()
+  assert.equal(keys('compressor'), 'threshold,ratio,attack,release,knee,makeup,keySource,keyHighPass,detector,stereoMode,oversample')
+  assert.equal(keys('limiter'), 'ceiling,release,input,mode,oversample')
+  for (const t of ['compressor', 'limiter', 'saturation'] as const) {
+    const os = INSERT_PARAMS[t].find((p) => p.key === 'oversample')!
+    assert.deepEqual(os.steps, [1, 2, 4, 8], t)
+    assert.deepEqual(os.stepLabels, ['1x', '2x', '4x', '8x'], t)
+    assert.equal(os.automatable, undefined, `${t}: a latency choice is not automatable`)
+    assert.equal(os.def, t === 'saturation' ? 2 : 1, t)
+  }
+  // a new compressor / limiter is stored in the short 1.6.10 form: the 1x default never grows a saved file
+  assert.equal(newInsert('c', 'compressor').params.length, 6)
+  assert.equal(newInsert('l', 'limiter').params.length, 3)
+  assert.equal(insertGrowsFormat(newInsert('l', 'limiter')), false)
+  const l8 = { ...newInsert('l', 'limiter'), params: canonicalParams('limiter', [...defaultParams('limiter').slice(0, 4), 8]) }
+  assert.deepEqual(l8.params, [-1, 80, 0, 0, 8])
+  assert.equal(insertGrowsFormat(l8), true)
+  assert.equal(insertProblem(l8), null)
+  // native oversampleFactorFrom: saved 0 (no parameter) = 1x, values in between round down
+  assert.deepEqual([undefined, 0, 1, 2, 3, 4, 5, 8].map(oversampleFactor), [1, 1, 1, 2, 4, 4, 4, 8])
+  assert.equal(SATURATION_LATENCY_FRAMES, OVERSAMPLE_LATENCY_FRAMES)
+  // the frames mm-dsp-test measured at 48 kHz (oversample_test.h), and the 44.1 / 96 kHz cases it checks
+  assert.deepEqual([1, 2, 4, 8].map((f) => limiterLatencyFrames(48000, false, f)), [72, 116, 123, 126])
+  assert.deepEqual([1, 2, 4, 8].map((f) => limiterLatencyFrames(48000, true, f)), [96, 128, 123, 126])
+  assert.equal(limiterLatencyFrames(44100, true, 2), 44 + 66 + 12)
+  assert.equal(limiterLatencyFrames(96000, true, 2), 44 + 144)
+  assert.equal(limiterLatencyFrames(48000, true, undefined), 96)
+  // the native header documents the appended parameters
+  const dsp = fs.readFileSync('native/audio-service/src/Dsp.h', 'utf8')
+  assert.match(dsp, /p10 oversampling 1 \/ 2 \/ 4 \/ 8/)
+  assert.match(dsp, /p4 oversampling 1 \/ 2 \/ 4 \/ 8/)
 })
 
 test('saturation (10) and utility (11): tables, protocol 25, latency, presets', () => {

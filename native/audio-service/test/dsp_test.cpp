@@ -2077,6 +2077,7 @@ int main()
     benchTimeFx();
     testSaturation();
     testOversample();
+    testOversampleDynamics();
     testUtility();
     testSatUtilityEngine();
     testDeEsser();

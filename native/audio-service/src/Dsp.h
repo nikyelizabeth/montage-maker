@@ -13,10 +13,12 @@
 //   4 Compressor p0 threshold dB, p1 ratio, p2 attack ms, p3 release ms, p4 knee dB, p5 makeup dB. Stereo linked detector.
 //                Appended (G4 format note, defaults = the 1.6.10 sound): p6 key source 0 self / 1 external (no key connected =
 //                self), p7 key high-pass Hz (< 20 = off, 20..500, 24 dB/oct, detector only), p8 detector 0 peak / 1 RMS (10 ms),
-//                p9 stereo mode 0 stereo / 1 mid only / 2 side only (stereoMode).
+//                p9 stereo mode 0 stereo / 1 mid only / 2 side only (stereoMode), p10 oversampling 1 / 2 / 4 / 8 (0 = 1x;
+//                detector, gain computer and gain run at the high rate through Oversample.h; latency oversampleLatency).
 //   5 Limiter    p0 ceiling dBFS (dBTP in true-peak mode), p1 release ms, p2 input gain dB. Look-ahead (reports latency), the
 //                output never exceeds the ceiling. Appended: p3 mode 0 sample peak / 1 true peak (4x oversampled detector,
-//                mmloud::TruePeak; its look-ahead also covers the interpolation filter).
+//                mmloud::TruePeak; its look-ahead also covers the interpolation filter). p4 oversampling 1 / 2 / 4 / 8 (0 = 1x):
+//                the detector reads the oversampled input and the gain is applied at the high rate (limiterLatency).
 //   6 Gate       p0 threshold dB, p1 ratio (1 = off, large = gate), p2 attack ms, p3 release ms, p4 hold ms, p5 range dB (<= 0).
 //                Appended: p6 key source, p7 key high-pass Hz (as the compressor), p8 look-ahead ms (0..10, reported as
 //                latency), p9 hysteresis dB (0..12; 2 = the 1.6.10 gate), p10 stereo mode (as the compressor's p9).
@@ -174,8 +176,8 @@ inline void defaultParams (FxType t, float* p)
             break;
         case FxType::HighPass: p[0] = 80; p[1] = 12; break;
         case FxType::LowPass: p[0] = 12000; p[1] = 12; break;
-        case FxType::Compressor: p[0] = -18; p[1] = 3; p[2] = 10; p[3] = 120; p[4] = 6; p[5] = 0; break;
-        case FxType::Limiter: p[0] = -1; p[1] = 80; p[2] = 0; break;
+        case FxType::Compressor: p[0] = -18; p[1] = 3; p[2] = 10; p[3] = 120; p[4] = 6; p[5] = 0; p[10] = 1; break;
+        case FxType::Limiter: p[0] = -1; p[1] = 80; p[2] = 0; p[4] = 1; break;
         case FxType::Gate: p[0] = -50; p[1] = 20; p[2] = 1; p[3] = 100; p[4] = 50; p[5] = -80; p[9] = 2; break;
         case FxType::Delay: p[0] = 350; p[1] = 0.35f; p[2] = 6000; p[3] = 0; p[5] = 9; break;
         case FxType::Reverb: p[0] = 0.5f; p[1] = 0.5f; p[2] = 1.0f; break;
@@ -254,10 +256,35 @@ constexpr int oversampleLatency (int factor)
 // Saturation oversampling factor from p5 (1, 2, 4 or 8).
 inline int satFactor (const float* p) { return oversampleFactorFrom (p[5]); }
 inline int saturationLatency (const float* p) { return oversampleLatency (satFactor (p)); }
+// Compressor (p10) and limiter (p4) oversampling factor; saved projects without the parameter hold 0 = 1x.
+inline int compFactor (const float* p) { return oversampleFactorFrom (p[10]); }
+inline int limiterFactor (const float* p) { return oversampleFactorFrom (p[4]); }
+// The factor a processor runs at (1 for types without oversampling). A change restarts the processor's state.
+inline int fxFactor (FxType t, const float* p)
+{
+    return t == FxType::Compressor ? compFactor (p) : (t == FxType::Limiter ? limiterFactor (p) : (t == FxType::Saturation ? satFactor (p) : 1));
+}
+// Oversampled true-peak mode: the true-peak detector runs at rate * f (4x material at 48 kHz needs no further interpolation);
+// its delay in base frames. 24 high-rate frames whenever it interpolates, a whole number of base frames for f = 2, 4, 8.
+inline int limiterTpDelay (const float* p, double rate)
+{
+    if (! limiterTruePeak (p)) return 0;
+    const int f = limiterFactor (p);
+    return f <= 1 ? truePeakDelay (rate) : truePeakDelay (rate * f) / f;
+}
+// Limiter latency in base frames: look-ahead + true-peak filter (+ the oversampling cascade and one frame for the gain ramp,
+// see limitOs). The look-ahead and the gain smoothing stay at the base rate at any factor, so the attack and release sound
+// the same at 1x and 8x.
+inline int limiterLatency (const float* p, double rate)
+{
+    const int f = limiterFactor (p);
+    return limiterLook (rate) + limiterTpDelay (p, rate) + (f > 1 ? oversampleLatency (f) + 1 : 0);
+}
 // The latency (frames) an insert reports to PDC. The one formula the audio thread and every control-thread sum use.
 inline int latencyFor (FxType t, const float* p, double rate)
 {
-    if (t == FxType::Limiter) return limiterLook (rate) + (limiterTruePeak (p) ? truePeakDelay (rate) : 0);
+    if (t == FxType::Limiter) return limiterLatency (p, rate);
+    if (t == FxType::Compressor) return oversampleLatency (compFactor (p));
     if (t == FxType::Gate) return gateLook (p, rate);
     if (t == FxType::Saturation) return saturationLatency (p);
     if (t == FxType::ConvReverb) return mmconv::kLat;
@@ -450,8 +477,11 @@ public:
         const bool ext = (t == FxType::Compressor || t == FxType::Gate) && p[6] >= 0.5f && keyL != nullptr;
         // A changed stereo mode means a different signal in each channel's filter/detector state: start clean.
         const int ms = stereoMode (t, p);
-        if (t != cur || rate != curRate || (needsHeavy (t) && heavy != curHeavy) || lat != curLat || ext != curExt || ms != curMs)
+        // A changed oversampling factor means other filter histories and rates: start clean.
+        const int os = fxFactor (t, p);
+        if (t != cur || rate != curRate || (needsHeavy (t) && heavy != curHeavy) || lat != curLat || ext != curExt || ms != curMs || os != curOs)
         {
+            curOs = os; // before reset(): the limiter prepares its true-peak detector for rate * os
             cur = t; curRate = rate; reset (t, rate, heavy);
             curLat = lat; curExt = ext; curMs = ms;
         }
@@ -468,8 +498,11 @@ public:
         {
             case FxType::Eq: eq (p, L, R, n, rate); break;
             case FxType::HighPass: case FxType::LowPass: pass (t == FxType::HighPass, p, L, R, n, rate); break;
-            case FxType::Compressor: comp (p, L, R, kl, kr, n, rate, m, doL, doR); break;
-            case FxType::Limiter: limit (p, L, R, n, rate, m); break;
+            case FxType::Compressor:
+                if (os > 1) compOs (p, L, R, kl, kr, n, rate, m, doL, doR, os);
+                else comp (p, L, R, kl, kr, n, rate, m, doL, doR);
+                break;
+            case FxType::Limiter: if (os > 1) limitOs (p, L, R, n, rate, m, os); else limit (p, L, R, n, rate, m); break;
             case FxType::Gate: gate (p, L, R, kl, kr, n, rate, m, doL, doR); break;
             case FxType::Delay: delay (p, L, R, n, rate, heavy, tv); break;
             case FxType::Reverb: reverb (p, L, R, n, rate, heavy); break;
@@ -511,12 +544,13 @@ public:
         env = 0; grState = 0; gateEnv = 0; gateGain = 1; hold = 0; gateOpen = false; keyMs = 0; keyHpWas = false;
         deGr = 1.0e9; deF = 0;
         look = limiterLook (rate);
-        prevPk = 0;
+        prevPk = 0; osAvg = 1.0f;
         if (t == FxType::Limiter)
         {
-            // allocation-free; the filter is only rebuilt when the oversampling factor changes (a rate change)
-            const int f = mmloud::TruePeak::factorFor (rate);
-            for (auto& x : tp) { if (f != tpFactor) x.prepare (rate); else x.clear(); }
+            // allocation-free; the filter is only rebuilt when its interpolation factor changes (a rate or oversampling change)
+            const double tpRate = rate * (curOs > 1 ? curOs : 1);
+            const int f = mmloud::TruePeak::factorFor (tpRate);
+            for (auto& x : tp) { if (f != tpFactor) x.prepare (tpRate); else x.clear(); }
             tpFactor = f;
         }
         lw = 0; relG = 1.0; sum = 0; dqHead = dqTail = 0; mw = 0;
@@ -526,7 +560,7 @@ public:
         curRate = rate;
         dw = 0; dsm = -1.0; dsmR = -1.0; dampL = dampR = 0;
         lfo = 0; cw = 0;
-        for (int ch = 0; ch < 2; ++ch) { satOs[ch].clear(); dcX[ch] = dcY[ch] = 0; }
+        for (int ch = 0; ch < 2; ++ch) { satOs[ch].clear(); keyOs[ch].clear(); dcX[ch] = dcY[ch] = 0; }
         gDrive = gPost = gWidth = gLeft = gRight = Glide {};
         std::memset (dqIdx, 0, sizeof (dqIdx)); std::memset (dqVal, 0, sizeof (dqVal));
         sampleIdx = 0;
@@ -546,6 +580,7 @@ private:
     int curLat = 0;            // latency the state was set up for (frames)
     bool curExt = false;       // the detector reads an external key
     int curMs = 0;             // stereo mode the state was set up for (stereoMode)
+    int curOs = 1;             // oversampling factor the state was set up for (fxFactor)
     Bq bq[4];                  // EQ / pass filters; the compressor and gate use bq[0..1] as their key high-pass
     ParametricEq peq;
     Multiband mb;              // multiband compressor; its look-ahead shares `ring` / `lw` (one type at a time per Fx)
@@ -564,6 +599,7 @@ private:
     mmloud::TruePeak tp[2];    // true-peak detector per channel (limiter p3 = 1)
     int tpFactor = 0;          // oversampling factor tp[] is prepared for (0 = not yet)
     double prevPk = 0;         // true-peak mode: the previous detector value (a gain covers both intervals around a sample)
+    float osAvg = 1.0f;        // oversampled limiter: the previous frame's gain (the start of this frame's gain ramp)
     int lw = 0;
     double relG = 1.0;
     float mring[kMaxLook + 1] = {};   // m[j] values for the moving average (D + 1 entries)
@@ -583,8 +619,10 @@ private:
     double lfo = 0;
     int cw = 0;
 
-    // saturation (oversampling cascade per channel, Oversample.h) and utility; DC blocker shared
+    // saturation (oversampling cascade per channel, Oversample.h) and utility; DC blocker shared. The oversampled compressor
+    // and limiter use satOs for the audio path and keyOs for the detector input (one type at a time per Fx).
     Oversampler satOs[2];
+    Oversampler keyOs[2];
     double dcX[2] = { 0, 0 }, dcY[2] = { 0, 0 };
     Glide gDrive, gPost, gWidth, gLeft, gRight;
 
@@ -767,18 +805,74 @@ private:
                 lvl = 10.0 * std::log10 (keyMs + 1.0e-24);
             }
             else lvl = linToDb (std::max (std::fabs (a), std::fabs (b)));
-            const double over = lvl - thr;
-            double outDb;
-            if (2 * over < -knee) outDb = lvl;
-            else if (knee > 0 && 2 * std::fabs (over) <= knee) outDb = lvl + (1.0 / ratio - 1.0) * (over + knee / 2) * (over + knee / 2) / (2 * knee);
-            else outDb = thr + over / ratio;
-            const double target = outDb - lvl; // <= 0
+            const double target = compTarget (lvl, thr, ratio, knee);
             const double c = target < grState ? ca : cr;
             grState = c * grState + (1 - c) * target;
             worst = std::min (worst, grState);
             const float g = (float) dbToLin (grState + mk);
             if (doL) L[i] *= g;
             if (doR) R[i] *= g;
+        }
+        m.grDb.store ((float) worst, std::memory_order_relaxed);
+    }
+    // Gain-computer target (dB, <= 0) for a detector level `lvl` dB: soft knee of width `knee` dB around the threshold.
+    static double compTarget (double lvl, double thr, double ratio, double knee)
+    {
+        const double over = lvl - thr;
+        double outDb;
+        if (2 * over < -knee) outDb = lvl;
+        else if (knee > 0 && 2 * std::fabs (over) <= knee) outDb = lvl + (1.0 / ratio - 1.0) * (over + knee / 2) * (over + knee / 2) / (2 * knee);
+        else outDb = thr + over / ratio;
+        return outDb - lvl;
+    }
+
+    // ---- compressor at f = 2, 4 or 8 x the rate (p10): the detector, gain computer, attack/release and the gain itself
+    // run on the oversampled signal, so the gain modulation's sidebands above the base Nyquist are filtered out instead of
+    // folding back. Both channels go through the cascade (also the one a mid/side mode leaves alone) so they stay aligned
+    // with the reported latency. The key high-pass and the mid/side matrix stay at the base rate (linear, unaffected).
+    // Audio thread: no allocation, fixed per-Fx cascades.
+    void compOs (const float* p, float* L, float* R, const float* kl, const float* kr, int n, double rate, Meter& m, bool doL, bool doR, int f)
+    {
+        const double fr = rate * f;
+        const double thr = clampf (p[0], -60, 0), ratio = clampf (p[1], 1, 100), knee = clampf (p[4], 0, 24), mk = clampf (p[5], -24, 24);
+        const double ca = coef (clampf (p[2], 0.05f, 500), fr), cr = coef (clampf (p[3], 1, 5000), fr);
+        const bool hp = keyHighPass (p, rate), rms = p[8] >= 0.5f;
+        const double cms = coef (10.0, fr);
+        // detector source per side: 0 the main left samples, 1 the main right samples, 2 its own cascade (a connected or
+        // filtered key). Unfiltered self keying reuses the main cascade: the same input gives the same oversampled samples.
+        const int srcA = hp ? 2 : ((kl == nullptr || kl == L) ? 0 : (kl == R ? 1 : 2));
+        const int srcB = hp ? 2 : ((kr == nullptr || kr == R) ? 1 : (kr == L ? 0 : 2));
+        float ul[8], ur[8], ua[8], ub[8];
+        double worst = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            float a, b;
+            keySample (L, R, kl, kr, i, hp, a, b); // reads L[i] / R[i] before they are overwritten
+            satOs[0].up (L[i], f, ul);
+            satOs[1].up (R[i], f, ur);
+            const float* da = srcA == 0 ? ul : (srcA == 1 ? ur : ua);
+            const float* db = srcB == 0 ? ul : (srcB == 1 ? ur : ub);
+            if (srcA == 2) keyOs[0].up (a, f, ua);
+            if (srcB == 2) keyOs[1].up (b, f, ub);
+            for (int k = 0; k < f; ++k)
+            {
+                double lvl;
+                if (rms)
+                {
+                    keyMs = cms * keyMs + (1 - cms) * 0.5 * ((double) da[k] * da[k] + (double) db[k] * db[k]);
+                    lvl = 10.0 * std::log10 (keyMs + 1.0e-24);
+                }
+                else lvl = linToDb (std::max (std::fabs (da[k]), std::fabs (db[k])));
+                const double target = compTarget (lvl, thr, ratio, knee);
+                const double c = target < grState ? ca : cr;
+                grState = c * grState + (1 - c) * target;
+                worst = std::min (worst, grState);
+                const float g = (float) dbToLin (grState + mk);
+                if (doL) ul[k] *= g;
+                if (doR) ur[k] *= g;
+            }
+            L[i] = satOs[0].down (ul, f);
+            R[i] = satOs[1].down (ur, f);
         }
         m.grDb.store ((float) worst, std::memory_order_relaxed);
     }
@@ -911,6 +1005,74 @@ private:
             const int rp = (lw + cap - D - G) % cap;
             float ol = ring[0][rp] * avg, orr = ring[1][rp] * avg;
             const float c = (float) ceil;
+            L[i] = ol > c ? c : (ol < -c ? -c : ol);
+            R[i] = orr > c ? c : (orr < -c ? -c : orr);
+            lw = (lw + 1) % cap;
+            ++sampleIdx;
+            worst = std::min (worst, (double) avg);
+        }
+        m.grDb.store ((float) linToDb (worst), std::memory_order_relaxed);
+    }
+
+    // ---- limiter at f = 2, 4 or 8 x the rate (p4) ----
+    // The detector reads the input oversampled (keyOs): the frame's peak is the largest of its f high-rate samples (true-peak
+    // mode: mmloud::TruePeak at rate * f over them, delay limiterTpDelay). Look-ahead, sliding minimum, average and release are
+    // the base-rate ones of limit(), so the timing matches 1x. The delayed input is oversampled by an identical cascade
+    // (satOs), so its high-rate samples at frame n are exactly the detector's samples at frame A = n - D - G - 1. The gain
+    // ramps linearly over those samples from the previous frame's average to this one's (a staircase would leave steps that
+    // the way down turns into overshoot). Every frame's raw gain covers its own and the previous frame's samples, so both
+    // ends of the ramp are <= the raw gain of frame A and so is every point between: the oversampled output never exceeds
+    // the ceiling. A final base-rate clip covers the down filter's small overshoot. Audio thread: no allocation.
+    void limitOs (const float* p, float* L, float* R, int n, double rate, Meter& m, int f)
+    {
+        const int D = look;
+        const bool tpm = limiterTruePeak (p);
+        const int G = limiterTpDelay (p, rate);
+        const double ceil = dbToLin (clampf (p[0], -24, 0)), inG = dbToLin (clampf (p[2], -12, 24));
+        const double ceilT = tpm ? ceil * kTpMargin : ceil;
+        const double rel = 1.0 - coef (clampf (p[1], 1, 2000), rate);
+        const int cap = kMaxLat + 1;
+        const int dqN = kMaxLook + 2;
+        const float c = (float) ceil;
+        float dl[8], dr[8], al[8], ar[8];
+        double worst = 1.0;
+        for (int i = 0; i < n; ++i)
+        {
+            const float xl = (float) (L[i] * inG), xr = (float) (R[i] * inG);
+            keyOs[0].up (xl, f, dl);
+            keyOs[1].up (xr, f, dr);
+            double t = 0;
+            if (tpm) for (int k = 0; k < f; ++k) t = std::max ({ t, tp[0].run (dl[k]), tp[1].run (dr[k]) });
+            else for (int k = 0; k < f; ++k) t = std::max ({ t, std::fabs ((double) dl[k]), std::fabs ((double) dr[k]) });
+            const double pk = std::max (t, prevPk); // this frame's raw gain also covers the previous frame (the gain ramp)
+            prevPk = t;
+            const double raw = pk > ceilT ? ceilT / pk : 1.0;
+            relG = std::min (raw, relG + (1.0 - relG) * rel);
+            const float g = (float) std::min (raw, relG);
+            while (dqHead != dqTail)
+            {
+                const int last = (dqTail + dqN - 1) % dqN;
+                if (dqVal[last] >= g) dqTail = last; else break;
+            }
+            dqIdx[dqTail] = sampleIdx; dqVal[dqTail] = g; dqTail = (dqTail + 1) % dqN;
+            while (dqIdx[dqHead] < sampleIdx - D) dqHead = (dqHead + 1) % dqN;
+            const float mn = dqVal[dqHead];
+            sum += (double) mn - (double) mring[mw];
+            mring[mw] = mn; mw = (mw + 1) % (D + 1);
+            const float avg = (float) (sum / (double) (D + 1));
+            ring[0][lw] = xl; ring[1][lw] = xr;
+            const int rp = (lw + cap - D - G - 1) % cap;
+            satOs[0].up (ring[0][rp], f, al);
+            satOs[1].up (ring[1][rp], f, ar);
+            for (int k = 0; k < f; ++k)
+            {
+                const float gk = osAvg + (avg - osAvg) * (float) (k + 1) / (float) f;
+                const float ol = al[k] * gk, orr = ar[k] * gk;
+                al[k] = ol > c ? c : (ol < -c ? -c : ol);
+                ar[k] = orr > c ? c : (orr < -c ? -c : orr);
+            }
+            osAvg = avg;
+            const float ol = satOs[0].down (al, f), orr = satOs[1].down (ar, f);
             L[i] = ol > c ? c : (ol < -c ? -c : ol);
             R[i] = orr > c ? c : (orr < -c ? -c : orr);
             lw = (lw + 1) % cap;
@@ -1237,7 +1399,8 @@ inline float insertGrDb (const InsertParams& ip)
 inline int insertLatency (const InsertParams& ip, double rate)
 {
     const auto t = (FxType) ip.type.load();
-    if (t != FxType::Limiter && t != FxType::Gate && t != FxType::Saturation && t != FxType::ConvReverb && t != FxType::Multiband) return 0;
+    if (t != FxType::Limiter && t != FxType::Gate && t != FxType::Saturation && t != FxType::ConvReverb && t != FxType::Multiband
+        && t != FxType::Compressor) return 0;
     float p[kParams];
     for (int j = 0; j < kParams; ++j) p[j] = ip.p[j].load (std::memory_order_relaxed);
     return latencyFor (t, p, rate);

@@ -47,24 +47,47 @@ struct Oversampler
     float run (float x, int factor, F&& fn)
     {
         if (factor <= 1) return fn (x);
+        float s[8];
+        up (x, factor, s);
+        for (int k = 0; k < factor; ++k) s[k] = fn (s[k]);
+        return down (s, factor);
+    }
+
+    // The two halves of run(), for processors that link several channels at the high rate (compressor, limiter): up() writes
+    // `factor` samples (time order) for one base-rate input, down() takes them back to one base-rate output. The up and down
+    // filters keep separate histories, so up / process / down per sample gives exactly the floats run() gives.
+    void up (float x, int factor, float* o)
+    {
+        if (factor <= 1) { o[0] = x; return; }
         const HalfBands& hb = halfBands();
         float s2[2];
         a.up (x, hb.a, s2[0], s2[1]);
+        if (factor == 2) { o[0] = s2[0]; o[1] = s2[1]; return; }
         for (int s = 0; s < 2; ++s)
         {
-            if (factor == 2) { s2[s] = fn (s2[s]); continue; }
             float s4[2];
             b.up (s2[s], hb.b, s4[0], s4[1]);
-            if (factor == 4) { s4[0] = fn (s4[0]); s4[1] = fn (s4[1]); }
+            if (factor == 4) { o[2 * s] = s4[0]; o[2 * s + 1] = s4[1]; continue; }
+            const double* hc = halfBandC().c;
+            for (int t = 0; t < 2; ++t) c.up (s4[t], hc, o[4 * s + 2 * t], o[4 * s + 2 * t + 1]);
+        }
+    }
+    float down (const float* y, int factor)
+    {
+        if (factor <= 1) return y[0];
+        const HalfBands& hb = halfBands();
+        if (factor == 2) return a.down (y[0], y[1], hb.a);
+        float s2[2];
+        for (int s = 0; s < 2; ++s)
+        {
+            float s4[2];
+            if (factor == 4) { s4[0] = y[2 * s]; s4[1] = y[2 * s + 1]; }
             else
             {
                 const double* hc = halfBandC().c;
                 for (int t = 0; t < 2; ++t)
                 {
-                    float s8[2];
-                    c.up (s4[t], hc, s8[0], s8[1]);
-                    const float y0 = fn (s8[0]), y1 = fn (s8[1]); // time order (argument order is unspecified)
-                    const float e = c.down (y0, y1, hc);
+                    const float e = c.down (y[4 * s + 2 * t], y[4 * s + 2 * t + 1], hc);
                     s4[t] = hold4x; hold4x = e;
                 }
             }
