@@ -9,10 +9,10 @@ export const MAX_INSERTS = 6
 export const MAX_INSERT_PARAMS = 32
 
 /** Append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): the saved string is the identity, ids are never renumbered. */
-export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility', 'convReverb', 'deEsser'] as const
+export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility', 'convReverb', 'deEsser', 'multiband'] as const
 export type InsertType = (typeof INSERT_TYPES)[number]
 /** Native type id (0 is "none"). */
-export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14, deEsser: 15 }
+export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14, deEsser: 15, multiband: 16 }
 /** The types a 1.6.10 build knows, with their parameter counts: a chain using anything else grows the saved format. */
 const V1_PARAM_COUNTS: Partial<Record<InsertType, number>> = { eq: 12, highpass: 2, lowpass: 2, compressor: 6, limiter: 3, gate: 6, delay: 4, reverb: 3 }
 /** Types added after 1.6.10 that later got appended parameters: their parameter count in the release that added them. */
@@ -94,6 +94,20 @@ const eqBand = (n: number, freq: number, q: number): ParamSpec[] => [
   { key: `f${n}`, label: `Band ${n} frequency`, unit: 'Hz', min: 20, max: 20000, def: freq },
   { key: `g${n}`, label: `Band ${n} gain`, unit: 'dB', min: -24, max: 24, def: 0 },
   { key: `q${n}`, label: `Band ${n} Q`, unit: '', min: 0.1, max: n === 1 || n === 4 ? 4 : 18, def: q }
+]
+
+// ---- multiband compressor (MX-7), native layout in native/audio-service/src/Multiband.h ----
+export const MB_MAX_BANDS = 5
+/** Look-ahead choices in ms (each one is a latency the engine reports to PDC). */
+export const MB_LOOKAHEAD_MS = [0, 1, 2, 5, 10] as const
+/** Index of band n's (1-based) threshold; ratio, attack, release, gain follow. */
+export const mbBandParam = (n: number): number => 5 + 5 * (n - 1)
+const mbBand = (n: number, attack: number, release: number): ParamSpec[] => [
+  { key: `b${n}threshold`, label: `Band ${n} threshold`, unit: 'dB', min: -60, max: 0, def: -20, automatable: true },
+  { key: `b${n}ratio`, label: `Band ${n} ratio`, unit: ':1', min: 1, max: 20, def: 2, automatable: true },
+  { key: `b${n}attack`, label: `Band ${n} attack`, unit: 'ms', min: 0.1, max: 200, def: attack, automatable: true },
+  { key: `b${n}release`, label: `Band ${n} release`, unit: 'ms', min: 5, max: 2000, def: release, automatable: true },
+  { key: `b${n}gain`, label: `Band ${n} gain`, unit: 'dB', min: -24, max: 24, def: 0, automatable: true }
 ]
 
 /** Parameter tables in native order (p[0], p[1], ...). */
@@ -236,11 +250,24 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'mode', label: 'Mode', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Split', 'Wideband'] },
     // output = only what the detector hears, to find the frequency of the sibilance
     { key: 'listen', label: 'Listen', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Off', 'On'] }
+  ],
+  // multiband compressor (native Multiband.h): 3..5 bands split by Linkwitz-Riley crossovers whose bands sum flat; each band
+  // has its own compressor (6 dB soft knee, linked peak detector) and gain. Crossovers are kept ascending by the engine.
+  // Look-ahead is a latency reported to PDC, so it is a choice (MB_LOOKAHEAD_MS) and not automatable; band count restarts state.
+  multiband: [
+    { key: 'bands', label: 'Bands', unit: '', min: 3, max: 5, def: 3, steps: [3, 4, 5], stepLabels: ['3', '4', '5'] },
+    { key: 'x1', label: 'Crossover 1', unit: 'Hz', min: 20, max: 20000, def: 150, automatable: true },
+    { key: 'x2', label: 'Crossover 2', unit: 'Hz', min: 20, max: 20000, def: 1500, automatable: true },
+    { key: 'x3', label: 'Crossover 3', unit: 'Hz', min: 20, max: 20000, def: 6000, automatable: true },
+    { key: 'x4', label: 'Crossover 4', unit: 'Hz', min: 20, max: 20000, def: 12000, automatable: true },
+    ...mbBand(1, 20, 200), ...mbBand(2, 10, 150), ...mbBand(3, 5, 100), ...mbBand(4, 5, 100), ...mbBand(5, 3, 80),
+    { key: 'lookahead', label: 'Look-ahead', unit: 'ms', min: 0, max: 10, def: 0, steps: MB_LOOKAHEAD_MS, stepLabels: MB_LOOKAHEAD_MS.map((m) => (m === 0 ? 'Off' : `${m} ms`)) },
+    { key: 'output', label: 'Output', unit: 'dB', min: -24, max: 24, def: 0, automatable: true }
   ]
 }
 
 /** Default dry/wet per type: reverb, delay and modulation start as sends-like blends, the rest are fully in the signal path. */
-export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25, deEsser: 1 }
+export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25, deEsser: 1, multiband: 1 }
 
 /** Saturation latency in frames per oversampling factor (native saturationLatency; independent of the sample rate). */
 export const SATURATION_LATENCY_FRAMES: Readonly<Record<number, number>> = { 1: 0, 2: 43, 4: 50 }
@@ -556,6 +583,10 @@ export const FACTORY_PRESETS: InsertPreset[] = [
   { id: 'factory.deessvoice', name: 'Voice de-ess', type: 'deEsser', mix: 1, params: [6500, -32, 6, 60, 0, 0] },
   { id: 'factory.deesshigh', name: 'Bright voice de-ess', type: 'deEsser', mix: 1, params: [8000, -36, 8, 50, 0, 0] },
   { id: 'factory.deessgentle', name: 'Gentle wideband de-ess', type: 'deEsser', mix: 1, params: [5500, -28, 4, 80, 1, 0] },
+  // multiband: bands, crossovers 1..4 Hz, then per band threshold dB, ratio, attack ms, release ms, gain dB; look-ahead ms, output dB
+  { id: 'factory.mbglue', name: 'Mix bus glue (3 bands)', type: 'multiband', mix: 1, params: [3, 120, 2500, 6000, 12000, -24, 2, 30, 250, 0, -22, 2, 15, 150, 0, -24, 2, 8, 100, 0, -20, 2, 5, 100, 0, -20, 2, 3, 80, 0, 0, 0] },
+  { id: 'factory.mbvocal', name: 'Vocal smoother (4 bands)', type: 'multiband', mix: 1, params: [4, 200, 1200, 5000, 12000, -30, 1.5, 20, 200, 0, -24, 2.5, 8, 120, 0, -28, 3, 3, 80, 0, -30, 4, 1, 60, -1, -20, 2, 3, 80, 0, 0, 0] },
+  { id: 'factory.mbmaster', name: 'Master 5 bands (look-ahead)', type: 'multiband', mix: 1, params: [5, 90, 400, 2500, 8000, -18, 2, 30, 300, 0, -18, 1.8, 20, 200, 0, -18, 1.6, 10, 150, 0, -20, 2, 5, 100, 0, -22, 2, 3, 80, 0, 2, 0] },
 ]
 
 /** Preset file version for a preset (G4 format note (e)): 2 when it uses a type or parameters a 1.6.10 build does not know. */

@@ -61,7 +61,10 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 34
+export const PROTOCOL_VERSION = 35
+/** Version35 adds the multiband compressor insert kind 16. Field-level like 23. */
+export const MULTIBAND_PROTOCOL = 35
+const MULTIBAND_KIND = 16
 /**
  * Version34 adds follower targets on built-in inserts (`prop` 2 dry/wet, 3 parameter with `pos` / `param` / `min` / `max` /
  * `log`) and the graph's `masterFollow` list (master volume / master inserts). Field-level: only a graph that uses either
@@ -509,6 +512,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && anyInsert(type, msg, (x) => x['kind'] === MULTIBAND_KIND)) return MULTIBAND_PROTOCOL // field-level
   if (msg && usesFollowerTargets(type, msg)) return FOLLOWER_TARGETS_PROTOCOL // field-level
   if (msg && usesFollow(type, msg)) return FOLLOWER_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['kind'] === DE_ESSER_KIND)) return DE_ESSER_PROTOCOL // field-level

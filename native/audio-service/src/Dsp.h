@@ -55,6 +55,8 @@
 //                reduces), p3 release ms (10..500; attack fixed at 0.5 ms), p4 mode 0 split (a high shelf at p0 whose gain is the
 //                reduction, so mainly the band above p0 drops) / 1 wideband (the whole signal), p5 listen 0/1 (output = the
 //                detector band, to tune p0). Below the threshold the output is the input bit for bit. No latency, no heavy buffer.
+//  16 Multiband  3..5 band compressor, Linkwitz-Riley crossovers; parameter layout and behaviour in Multiband.h. Latency =
+//                its look-ahead (p30 ms, mbLook). No heavy buffer (the look-ahead uses the Fx's own delay line).
 #pragma once
 
 #include <algorithm>
@@ -114,8 +116,9 @@ constexpr float kSlew = 1.0f / 256.0f;          // dry/wet and bypass glide per 
 
 // Ids are append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): never renumber, a removed type keeps its id.
 enum class FxType : uint8_t { None = 0, Eq = 1, HighPass = 2, LowPass = 3, Compressor = 4, Limiter = 5, Gate = 6, Delay = 7, Reverb = 8, ParametricEq = 9,
-                               Saturation = 10, Utility = 11, Chorus = 12, Flanger = 13, ConvReverb = 14, DeEsser = 15 };
-constexpr int kTypeCount = 16;
+                               Saturation = 10, Utility = 11, Chorus = 12, Flanger = 13, ConvReverb = 14, DeEsser = 15,
+                               Multiband = 16 };
+constexpr int kTypeCount = 17;
 // A wire id this build can run.
 inline bool typeKnown (int k) { return k > 0 && k < kTypeCount; }
 
@@ -182,6 +185,16 @@ inline void defaultParams (FxType t, float* p)
         case FxType::Utility: p[0] = 0; p[1] = 0; p[2] = 100; break;
         case FxType::ConvReverb: p[0] = 1; p[1] = 0; p[2] = 100; p[3] = 100; break; // studio room, whole IR, width as recorded
         case FxType::DeEsser: p[0] = 6000; p[1] = -30; p[2] = 6; p[3] = 60; break; // split mode, listen off
+        case FxType::Multiband:
+            // 3 bands split at 150 Hz / 1.5 kHz (4th and 5th split at 6 / 12 kHz when used); per band threshold, ratio, attack,
+            // release, gain; look-ahead off, output 0 dB
+            p[0] = 3; p[1] = 150; p[2] = 1500; p[3] = 6000; p[4] = 12000;
+            p[5] = -20; p[6] = 2; p[7] = 20; p[8] = 200; p[9] = 0;
+            p[10] = -20; p[11] = 2; p[12] = 10; p[13] = 150; p[14] = 0;
+            p[15] = -20; p[16] = 2; p[17] = 5; p[18] = 100; p[19] = 0;
+            p[20] = -20; p[21] = 2; p[22] = 5; p[23] = 100; p[24] = 0;
+            p[25] = -20; p[26] = 2; p[27] = 3; p[28] = 80; p[29] = 0;
+            break;
         case FxType::ParametricEq:
             // 6 flat bands (low shelf, 4 bells, high shelf), high-/low-pass off, output 0 dB: a bit-exact passthrough
             p[0] = 2; p[1] = 80; p[2] = 0; p[3] = 0.7f;
@@ -241,6 +254,7 @@ inline int latencyFor (FxType t, const float* p, double rate)
     if (t == FxType::Gate) return gateLook (p, rate);
     if (t == FxType::Saturation) return saturationLatency (p);
     if (t == FxType::ConvReverb) return mmconv::kLat;
+    if (t == FxType::Multiband) return std::clamp ((int) std::lround (clampf (p[30], 0, 10) * 0.001 * rate), 0, kMaxLat); // mbLook
     return 0;
 }
 // With the type's default parameters (tests).
@@ -396,6 +410,7 @@ inline double dcPole (double rate) { return std::exp (-6.283185307179586 * 5.0 /
 } // namespace mmdsp
 
 #include "BuiltinEq.h"
+#include "Multiband.h"
 
 namespace mmdsp
 {
@@ -456,6 +471,7 @@ public:
             case FxType::Utility: utility (p, L, R, n, rate); break;
             case FxType::ConvReverb: convReverb (p, L, R, n, rate); break;
             case FxType::DeEsser: deEss (p, L, R, n, rate, m); break;
+            case FxType::Multiband: m.grDb.store ((float) mb.process (p, L, R, n, rate, ring, lw), std::memory_order_relaxed); break;
             default: break;
         }
         if (ms != 0)
@@ -483,6 +499,7 @@ public:
         curHeavy = heavy;
         for (auto& b : bq) b.reset();
         peq.reset();
+        mb.reset();
         env = 0; grState = 0; gateEnv = 0; gateGain = 1; hold = 0; gateOpen = false; keyMs = 0; keyHpWas = false;
         deGr = 1.0e9; deF = 0;
         look = limiterLook (rate);
@@ -523,6 +540,7 @@ private:
     int curMs = 0;             // stereo mode the state was set up for (stereoMode)
     Bq bq[4];                  // EQ / pass filters; the compressor and gate use bq[0..1] as their key high-pass
     ParametricEq peq;
+    Multiband mb;              // multiband compressor; its look-ahead shares `ring` / `lw` (one type at a time per Fx)
 
     // dynamics
     double env = 0, grState = 0;
@@ -1228,7 +1246,7 @@ inline float insertGrDb (const InsertParams& ip)
 inline int insertLatency (const InsertParams& ip, double rate)
 {
     const auto t = (FxType) ip.type.load();
-    if (t != FxType::Limiter && t != FxType::Gate && t != FxType::Saturation && t != FxType::ConvReverb) return 0;
+    if (t != FxType::Limiter && t != FxType::Gate && t != FxType::Saturation && t != FxType::ConvReverb && t != FxType::Multiband) return 0;
     float p[kParams];
     for (int j = 0; j < kParams; ++j) p[j] = ip.p[j].load (std::memory_order_relaxed);
     return latencyFor (t, p, rate);

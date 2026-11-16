@@ -172,7 +172,7 @@ test('every insert preset loads, applies cleanly, and reopens with stable hash',
 })
 
 test('FACTORY_PRESETS covers every bank insert id/name/params (strip parity)', () => {
-  assert.equal(FACTORY_PRESETS.length, 52)
+  assert.equal(FACTORY_PRESETS.length, 55)
   const names = new Set(FACTORY_PRESETS.map((p) => p.name))
   assert.equal(names.size, FACTORY_PRESETS.length, 'factory preset names unique')
   const byId = new Map(FACTORY_PRESETS.map((p) => [p.id, p]))

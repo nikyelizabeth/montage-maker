@@ -1,47 +1,41 @@
-﻿## STATE (updated 2026-11-15 by Claude)
-Last commit: see git log (shared Checkbox/Button/Slider to satisfy the raw-controls allowlist; full npm test 5444 pass, 0 fail; lint:boundaries ok).
-TASK CLOSED as partial: remainder (harness shots, qa:ui all themes, Library source) is in queue/UX-accent-matched-branding-and-avatar-b-library-and-qa.md.
-Done: cp4 (Add-a-profile form has optional "Profile picture (optional)" fieldset via shared PictureChoice, passes avatar to profiles.create which already stores it via registry; skip = initials; self-signup path unchanged; no unit test added), cp3c (crop UI, project frames; Library source NOT built: no library listing reachable from the dialog, hidden as an empty source), cp3b (avatar on lock screen, home tile, account menu), cp3a (Profile Manager "Picture…" mode: colour swatches + PC file, crop/downscale to 24KB/128 via src/shared/avatarFit.ts + src/renderer/src/avatarEncode.ts, preload profiles.setAvatar, test/avatarFit 3/3, typecheck clean); cp1 derive helper (src/shared/brandDerive.ts); cp2 code wiring (matchBrandToAccent pref, AppearanceSettings checkbox + "Brand colours" + fallback line, applyAppearance sets --brand-tint-a/b + data-brand=match, BrandMark stops use --brand-a/b, styles.css scoped rules with login/locked-browser reset). Checkpoints per planning/mockups/accent-branding/proposed-BUILD-accent-matched-branding-avatar.md (cp1-5) plus SIGNOFF build notes a-d.
-Next action: cp5 done (help text in docs/help/settings/appearance.md; help.test + offlineHelp.test pass). Remaining: Library avatar source (needs a library listing API), UI-FEATURE-INVENTORY regeneration (npm run ui:inventory), harness shots + qa:ui all themes (cp2 leftover), full npm test before last commit.
+﻿## STATE (updated 2026-11-15 by claude-opus)
+Last commit: (cp1, this commit) R12b-multiband cp1
+Done: cp1 (native Multiband.h type 16, LR4 crossovers + allpass alignment, per-band comp, look-ahead -> latencyFor/insertLatency/PDC; shared table/protocol 35/presets; dsp fixtures)
+Next action: cp2 - editor visual (FxVisual band display) + help page docs/help/music/strip-multiband.md + COVERAGE + harness shots; full npm test + build before the last commit.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (dirty planning/* files were dirty on entry; not mine, not committed)
 
 # Task
-Status: done
-Overlap-ok: yes (manager 2026-11-14)
+Status: ready
+Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
-Id: UX-accent-matched-branding-and-avatar
-Release: 1.6.10
-Lane: A (manager 2026-11-14)
-Size: medium
-Depends: DESIGN-accent-matched-branding-and-avatar-mockup (done; mockups + spec in planning/mockups/accent-branding/)
-Owns: src/renderer (appearance settings, brand/logo + AI button components, avatar), src/shared (prefs schema additions), test/ui
-Must-not-touch: login/sign-in screen branding, exported media, installer/app icons, profile encryption code paths beyond calling the existing protected storage API
-Tests: npm run typecheck, npm test, qa:ui across ALL themes (accent-tinted logo + contrast), migration test: existing profiles without the new prefs keep default brand and initials avatar
+Agents: claude-opus
+Id: R12b-multiband
+Release: 1.6.12
+Lane: A
+Size: large
+Depends: R12b-strip-core
+Owns: native/audio-service/**/multiband*, src/renderer/**/music/**/multiband*, test/**/multiband*, docs/help/music/**/multiband*, planning/reports/R12b-multiband.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
+Patent: none known
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; latency reported to PDC
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
+
 # Goal
-Build the approved 3491 design: accent-matched logo/wordmark/AI-button gradient (option in Appearance, live update, brand-colours reset, not on login) and profile picture (colour, library, PC file, project frame; crop; stored in protected profile storage). Owner request 2026-11-09 23:10.
+MX-7 multiband compressor (3–5 bands); linear-phase only if measured feasible; latency→PDC.
 
-## Owner addition 2026-11-09 23:12
-Profile creation/setup flow gets an optional "Add a profile picture" step (same choices: colour/initials, library, PC file, project frame Ã¢â‚¬â€ for a brand-new profile with no library/projects yet, show colour + PC file and hide empty sources). Skippable ("Skip for now" keeps the initials avatar), changeable later in profile settings. Include it in the mockups and tests (new-profile flow with and without a picture; protected/encrypted profile stores it under the same protection).
-
-
-
-
-## Manager 2026-11-11 15:35
-SIGNOFF.md verdict PASS-with-notes (apply its notes). Remaining Depends: "1.6.9 cut".
+## Checkpoints
+1. DSP bands + fixtures. Done when tolerances table quoted.
+2. Latency→PDC + UI + help. Done when tests PASS.
 
 
-
-
-
-## Moved from lane B (2026-11-15T14:31:28)
-Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
-
-
-## Manager 2026-11-15 14:38
-Stale STATE block (from an unrelated HW-SCARLETT session) removed; 1.6.9 is long released, so that Depends is gone. Start at checkpoint 1.
-
-
-## Runner automatic check FAILED (2026-11-15T15:14:45)
-After commit(s) 94446dd..9ccfed5: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261115-151439.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
+- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
+- Unfinished controls stay dark/labelled; never mark mocks done.

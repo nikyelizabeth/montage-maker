@@ -18,7 +18,7 @@ import { starterMusicSection } from '../src/shared/music/starter'
 
 test('de-esser: wire id 15, table with units and ranges, no latency', () => {
   assert.equal(INSERT_TYPE_ID.deEsser, 15)
-  assert.equal(MAX_INSERT_KIND, 15)
+  assert.ok(MAX_INSERT_KIND >= 15) // 16: multiband compressor
   const t = INSERT_PARAMS.deEsser
   assert.deepEqual(t.map((p) => p.key), ['freq', 'threshold', 'range', 'release', 'mode', 'listen'])
   assert.deepEqual(defaultParams('deEsser'), [6000, -30, 6, 60, 0, 0])
@@ -53,7 +53,7 @@ test('protocol: only a request with a de-esser needs 32; the validator and the g
   assert.equal(requiredVersion('setInsert', req), DE_ESSER_PROTOCOL)
   assert.ok(requiredVersion('setInsert', insertRequest('t1', 0, newInsert('c', 'compressor'))) < DE_ESSER_PROTOCOL)
   assert.equal(validateRequest(req as unknown as Record<string, unknown>).ok, true)
-  assert.equal(validateRequest({ ...req, kind: 16 } as unknown as Record<string, unknown>).ok, false, 'kind 16 does not exist')
+  assert.equal(validateRequest({ ...req, kind: 17 } as unknown as Record<string, unknown>).ok, false, 'kind 17 does not exist')
 })
 
 test('a de-esser on a track: one setInserts step (undo = the section before), graph kind 15, renders, backup before the first save', () => {

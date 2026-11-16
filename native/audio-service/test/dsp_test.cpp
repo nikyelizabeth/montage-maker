@@ -2039,6 +2039,7 @@ static void benchConvolver()
 }
 
 #include "strip_fixtures.h"
+#include "multiband_fixtures.h"
 
 int main()
 {
@@ -2075,6 +2076,8 @@ int main()
     testUtility();
     testSatUtilityEngine();
     testDeEsser();
+    testMultiband();
+    benchMultiband();
     benchSatUtility();
     if (gFailed == 0) std::printf ("ALL PASSED\n");
     else std::printf ("%d CHECK(S) FAILED\n", gFailed);
