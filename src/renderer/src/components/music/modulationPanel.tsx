@@ -17,7 +17,11 @@ import type { LfoShape, MidiSignal, ModCurve, ModKind } from '../../../../shared
 import { musicCommand } from '../../store/musicEdits'
 import { pluginParamLookup, useAllSlotParams } from '../../store/plugins'
 import { Badge, Button, Dialog, Notice, Select, Slider, Switch } from '../../ui'
+import { INSERT_NAMES } from './fx/insertEditorModel'
 import './modulation.css'
+
+/** Effect type id -> the name the effect editor shows ("highpass" -> "High pass"). */
+const effectName = (type: string): string | undefined => (INSERT_NAMES as Record<string, string>)[type]
 
 const KINDS: Array<{ value: ModKind; label: string }> = [
   { value: 'lfo', label: 'LFO' }, { value: 'envelope', label: 'Envelope' }, { value: 'step', label: 'Step sequence' }, { value: 'midi', label: 'MIDI source' },
@@ -140,7 +144,7 @@ function TargetRow(p: { section: MusicSection; m: Modulator; a: ModAssignment; w
   const key = modTargetKey(a)
   const assign = (patch: Partial<ModAssignment>, coalesce?: string): void => p.run(assignModulatorCommand(section, m.id, { ...a, ...patch }), coalesce && `mod:${m.id}:${key}:${coalesce}`)
   const lists = useAllSlotParams()
-  const name = modTargetLabel(section, a, pluginParamLookup(lists))
+  const name = modTargetLabel(section, a, pluginParamLookup(lists), effectName)
   return (
     <li className="mod-target" data-testid="mod-target">
       <span className="mod-target-name">{name}</span>
@@ -152,7 +156,8 @@ function TargetRow(p: { section: MusicSection; m: Modulator; a: ModAssignment; w
       {a.prop === 'pluginParam'
         ? <Slider className="mod-base" label="Base" value={Math.round((a.base ?? 0.5) * 100)} min={0} max={100} format={pct} onChange={(v) => assign({ base: v / 100 }, 'base')} />
         : null}
-      {p.why ? <p className="mod-why small" role="status">{p.why}</p> : null}
+      {/* the same boxed notice as the card's own notices (removed source, off) */}
+      {p.why ? <div className="mod-why"><Notice tone="neutral" testId="mod-target-why">{p.why}</Notice></div> : null}
     </li>
   )
 }
@@ -160,9 +165,11 @@ function TargetRow(p: { section: MusicSection; m: Modulator; a: ModAssignment; w
 function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnType<typeof modulationReport>; run: (c: Parameters<typeof musicCommand>[0], coalesce?: string) => void }): React.JSX.Element {
   const { section, m, report, run } = p
   const lists = useAllSlotParams()
-  // an audio follower is offered only what the engine follows (no plugin parameters, no switch / choice settings)
-  const options = useMemo(() => modTargetOptions(section, pluginParamLookup(lists))
-    .filter((o) => m.kind !== 'follower' || followerCanTarget(section, o.target)), [section, lists, m.kind])
+  // an audio follower is offered only what the engine follows (no plugin parameters, no switch / choice settings) on a track
+  // that plays after its source (or the master); stored assignments that break the rule keep their row and notice
+  const follow = m.kind === 'follower' ? m.source?.track : undefined
+  const options = useMemo(() => modTargetOptions(section, pluginParamLookup(lists), effectName)
+    .filter((o) => m.kind !== 'follower' || followerCanTarget(section, o.target, follow)), [section, lists, m.kind, follow])
   const taken = new Set(m.targets.map(modTargetKey))
   const set = (patch: ModulatorPatch, coalesce?: string): void => run(updateModulatorCommand(section, m.id, patch), coalesce && `mod:${m.id}:${coalesce}`)
   const notPlaying = report.modulators[m.id]

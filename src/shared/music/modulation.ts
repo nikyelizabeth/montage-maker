@@ -562,8 +562,16 @@ export function followerEdges(s: MusicSection): Array<{ from: string; to: string
  * dry/wet or a ranged built-in parameter (not a choice / switch). Plugin parameters are not followed (their parameter queue
  * timing is a separate design). The dialog offers only these; `engineFollowers` gives the others a notice.
  */
-export function followerCanTarget(s: MusicSection, a: Pick<ModAssignment, 'track' | 'prop' | 'param'>): boolean {
+export function followerCanTarget(s: MusicSection, a: Pick<ModAssignment, 'track' | 'prop' | 'param'>, source?: string): boolean {
   if (a.prop === 'pluginParam' || a.prop === 'pluginMix') return false
+  // with a known source track: the same "plays before" rule `engineFollowers` applies (the master always plays last)
+  if (source !== undefined && s.tracks.some((t) => t.id === source)) {
+    if (a.track === source) return false
+    if (a.track !== 'master') {
+      const order = new Map(mixOrder(s).map((id, i) => [id, i]))
+      if ((order.get(source) ?? Infinity) >= (order.get(a.track) ?? -1)) return false
+    }
+  }
   if (a.prop === 'pan') return a.track !== 'master'
   if (a.prop !== 'insertParam') return true
   const spec = insertLaneState(s, asCurve({ ...a, depth: 0 } as ModAssignment, 'probe')).spec
@@ -686,6 +694,12 @@ export interface ModTargetOption {
  */
 export type PluginParamLookup = (track: string, slot: string) => readonly PluginParamInfo[] | undefined
 
+/**
+ * A built-in effect type id ("highpass") -> the name the effect editor and strip show ("High pass"). The names live with the
+ * editors in the renderer; without a lookup (or for an unknown type) the label falls back to the type id.
+ */
+export type EffectNameLookup = (type: string) => string | undefined
+
 /** Most plugin parameters listed per slot (a plugin with thousands of parameters would bury every other choice). */
 export const MOD_PLUGIN_PARAMS_LISTED = 512
 
@@ -696,8 +710,9 @@ export const MOD_PLUGIN_PARAMS_LISTED = 512
  * has an automation lane or a modulation assignment on that slot is listed too (by name when the list knows it, else
  * "Parameter <id>"), so an assigned target always keeps its row.
  */
-export function modTargetOptions(s: MusicSection, pluginParams?: PluginParamLookup): ModTargetOption[] {
+export function modTargetOptions(s: MusicSection, pluginParams?: PluginParamLookup, effectName?: EffectNameLookup): ModTargetOption[] {
   const out: ModTargetOption[] = []
+  const fx = (type: string): string => effectName?.(type) || type
   const add = (label: string, target: ModTargetOption['target']): void => { out.push({ key: modTargetKey({ ...target, depth: 0 }), label, target }) }
   // parameter ids the project already refers to, per `${owner}\u0000${slot}` (lanes and modulation assignments)
   const known = new Map<string, Set<number>>()
@@ -713,8 +728,8 @@ export function modTargetOptions(s: MusicSection, pluginParams?: PluginParamLook
   const chain = (owner: string, name: string, inserts: readonly { id: string; type: string }[] | undefined, slotsRaw: unknown): void => {
     for (const ins of inserts ?? []) {
       const specs = (INSERT_PARAMS as Record<string, ReadonlyArray<{ key: string; label: string; steps?: readonly number[]; automatable?: boolean }>>)[ins.type] ?? []
-      for (const sp of specs) if (sp.automatable === true || (sp.automatable === undefined && !sp.steps)) add(`${name} · ${ins.type} · ${sp.label}`, { track: owner, prop: 'insertParam', param: { slot: ins.id, key: sp.key } })
-      add(`${name} · ${ins.type} · Dry/wet`, { track: owner, prop: 'insertMix', param: { slot: ins.id } })
+      for (const sp of specs) if (sp.automatable === true || (sp.automatable === undefined && !sp.steps)) add(`${name} · ${fx(ins.type)} · ${sp.label}`, { track: owner, prop: 'insertParam', param: { slot: ins.id, key: sp.key } })
+      add(`${name} · ${fx(ins.type)} · Dry/wet`, { track: owner, prop: 'insertMix', param: { slot: ins.id } })
     }
     const slots = readChain(slotsRaw)
     if (slots.status !== 'ok') return
@@ -743,8 +758,8 @@ export function modTargetOptions(s: MusicSection, pluginParams?: PluginParamLook
 }
 
 /** A short name for an assignment's parameter (its option label, or a "removed" text when the parameter is gone). */
-export function modTargetLabel(s: MusicSection, a: ModAssignment, pluginParams?: PluginParamLookup): string {
-  return modTargetOptions(s, pluginParams).find((o) => o.key === modTargetKey(a))?.label ?? REMOVED_TARGET[a.prop]
+export function modTargetLabel(s: MusicSection, a: ModAssignment, pluginParams?: PluginParamLookup, effectName?: EffectNameLookup): string {
+  return modTargetOptions(s, pluginParams, effectName).find((o) => o.key === modTargetKey(a))?.label ?? REMOVED_TARGET[a.prop]
 }
 /** Plain-language names for a target that no longer exists (users never see the internal prop ids). */
 const REMOVED_TARGET: Record<ModAssignment['prop'], string> = {

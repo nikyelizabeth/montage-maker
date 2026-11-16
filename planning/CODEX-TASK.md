@@ -1,116 +1,64 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) UIREVIEW R12b combined: 4 verdicts FAIL (medium), fix task 3713a2 queued
-Done: cp1 follower check + shots (1366/1440 passAll), cp2 help shot + offline help, multiband/snapshots/refmatch shots read, report planning/reports/UIREVIEW-R12b-combined-1.md, fix queue/3713a2, polish queue-hold/3713a2p
-Next action: none (task done)
+Last commit: (this commit) cp1 follower F1-F3 + cp5 harness H1
+Done: cp1 (F1 effect display names via EffectNameLookup/INSERT_NAMES; F2 followerCanTarget(s, a, source) order filter; F3 boxed Notice; unit test + check 10/10 passAll 1366 + 1440, shots read); cp5 H1 (cause: 3840x2160 @300% = 1281x720 DIP screen clamps the window; fresh.mjs defaults MM_TEST_DPR=1 with MM_TEST_WINDOW_SIZE -> 1440x900 run reports win [1440,900])
+Next action: cp2 multiband M1-M3
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: done
-Overlap-ok: yes (manager 2026-11-15 combined review)
+Status: ready
+Overlap-ok: yes (combined review fix)
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-R12b-combined-modulation-multiband-snapshots-refmatch
+Id: FIX-R12b-combined-review
 Release: 1.6.12
 Lane: A
 Size: medium
-Owns: planning/app/checks/uireview-mixer-modulation*.mjs, planning/app/shots/*modulation*, docs/help/music/modulation.md, docs/help/music/images/modulation*, src/shared/offlineHelpPages.generated.ts, src/renderer/**/music/**/modulat*, planning/reports/UIREVIEW-R12b-EP2-modulation-follower-engine.md,planning/app/checks/*multiband*.mjs, planning/app/shots/*multiband*, docs/help/music/strip-multiband.md, docs/help/music/images/strip-multiband*, src/shared/offlineHelpPages.generated.ts, src/renderer/**/music/**/multiband*, planning/reports/UIREVIEW-R12b-multiband.md,planning/app/checks/*snapshots*.mjs, planning/app/shots/*snapshots*, docs/help/music/mixer-snapshots.md, docs/help/music/images/mixer-snapshots*, src/shared/offlineHelpPages.generated.ts, src/renderer/**/music/**/snapshot*, planning/reports/UIREVIEW-R12b-snapshots.md,planning/app/checks/reference-match.mjs, planning/app/shots/reference-match*, docs/help/music/reference-match.md, docs/help/music/images/reference-match*, src/shared/offlineHelpPages.generated.ts, src/renderer/**/music/**/reference*, planning/reports/UIREVIEW-R12b-reference-match.md
+Depends: UIREVIEW-R12b-combined-modulation-multiband-snapshots-refmatch
+Owns: src/renderer/src/components/music/modulationPanel.tsx, src/shared/music/modulation.ts, src/renderer/src/components/music/fx/multibandVisual.tsx, src/renderer/src/components/music/fx/multibandModel.ts, src/renderer/src/components/music/fx/InsertEditor.tsx (multiband layout only), src/renderer/src/components/music/snapshotPanel.tsx, src/renderer/src/components/music/referenceMatchPanel.tsx, src/renderer/src/styles (only the modulation / multiband / snapshot / reference-match selectors), planning/app/checks/uireview-mixer-modulation*.mjs, planning/app/checks/strip-multiband.mjs, planning/app/checks/mixer-snapshots.mjs, planning/app/checks/reference-match.mjs, planning/app/checks/lib/fresh.mjs (H1 only), planning/app/shots/*modulation*, planning/app/shots/*multiband*, planning/app/shots/*snapshots*, planning/app/shots/reference-match*, docs/help/music/modulation.md, docs/help/music/strip-multiband.md, docs/help/music/mixer-snapshots.md, docs/help/music/reference-match.md, docs/help/music/images/*, src/shared/offlineHelpPages.generated.ts, test/ (tests for the changed pure logic), planning/reports/FIX-R12b-combined-review.md
+Must-not-touch: native/, engine behaviour of modulation / multiband / snapshots / reference match, project format, command ids
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/<modulation*|multiband*|mixerSnapshot*|referenceMatch*|offlineHelp>.test.ts; full npm test once before the last commit (CSS changes)
 
 ## Goal
-One combined UI review round (owner 2026-11-15: batch reviews) replacing four separate reviews. Review each feature exactly as its original review file says (copied below), one section per feature in ONE report planning/reports/UIREVIEW-R12b-combined-1.md, with one verdict per feature. Write ONE combined fix task for all blocking/major findings (queue/3713a2-FIX-R12b-combined-review.md, Status: ready); minor polish goes to queue-hold. No re-review round unless a fix touches a high/critical finding.
+Fix every medium finding of planning/reports/UIREVIEW-R12b-combined-1.md in one task. Read that report first (tables per feature).
+No board exists; follow docs/spec/ux-guidelines.md and the shared components/tokens. No re-review round (no high finding):
+self-check with shots and a difference table in the report.
 
-
----
-## Original: 3712dbb1-UIREVIEW-R12b-EP2-modulation-follower-engine.md
-### Goal
-Independent UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the Audio follower card added to the
-Modulation dialog by R12b-EP2-modulation-follower-engine (commit on develop, see its report): Type "Audio follower",
-"Listens to" source picker, Attack / Release sliders, Modulate picker limited to track Volume / Pan, plain-language notices
-(later / same / removed / folder source, effect or master target).
+## Platform fit
+Reuses: shared Notice, MenuButton/Popover, Segmented, Knob, table styles. Registers: nothing new (no command ids). Specialised:
+multiband per-band rows. New shared pattern: none.
 
 ## Checkpoints
-1. Extend the existing modulation harness check (planning/app/checks/uireview-mixer-modulation.mjs or mixer-modulation.mjs)
-   to add an Audio follower (Kick -> Pad volume) and shoot the card at 1366x768 and 1440x900 in all 7 themes. Done when the
-   check passes and the shots are read (difference table in the report: element | expectation | app | fixed / reason).
-2. Help: add one real harness shot of the follower card to docs/help/music/modulation.md (`npm run help:shot`), regenerate
-   offline help. Done when the image is in the page and offlineHelp tests pass.
-3. Verdict + at most ONE fix task (review-loop cap) for high/medium differences.
+1. Follower (F1-F3). F1: the Modulate picker and target names use the effect display name (as the editor/strip uses, e.g.
+   "High-pass"), never the internal type id (`modTargetOptions` label in src/shared/music/modulation.ts). F2: a follower's
+   picker does not offer its own source track nor targets the follower cannot play (the "plays before" rule), except the
+   master; keep the existing notice for stored assignments. F3: the "plays before" notice uses the same boxed notice as the
+   removed-source notice. Done when: a unit test covers F1/F2 labels/filtering, uireview-mixer-modulation-follower.mjs
+   asserts no `highpass` in the picker and no `Kick Â· ` option on a Kick follower, and the re-shot cards are Read.
+2. Multiband (M1-M3). M1: frequency labels on the drawing (e.g. 100 Hz, 1 kHz, 10 kHz ticks) and each crossover value at its
+   line. M2: one row per band with a "Band n" header (threshold, ratio, attack, release, gain) and the crossovers in their own
+   row; no crossover knob in a band row. M3: the drawing keeps its width whether or not GR shows a value (reserve the meter
+   column). Done when strip-multiband.mjs shoots 3 and 5 bands + GR at 1366x768 in all 7 themes, measures drawing width with
+   and without GR (equal Â±1 px), adds a real-key Tab walk across Bands (focus ring visible), and the shots are Read.
+3. Snapshots (S1-S2). S1: "Snapshots" opens from the shared menu button (same chrome as the mixer's "â€¦"/view menus, space
+   after the caret). S2: the panel gets the popover elevation (shadow) and is placed so it does not cover the mixer header
+   row; toasts stay above popovers or the panel avoids the toast area. Done when mixer-snapshots.mjs adds a shot with 8 saved
+   snapshots (panel scrolls inside 70vh), a Tab walk through the panel (rings visible), all 7 themes Read.
+4. Reference match (R1-R3). R1: comparison table rows left-aligned regular weight with a header row (like the snapshot Compare
+   table). R2: each move shows one short line inline; the explanation goes behind the row's "?" / tooltip (help text out of
+   the way); drop the bullets next to the tick boxes. R3: reference-match.mjs also shoots the top of the box (reference / mix
+   lines, Choose referenceâ€¦, Capture mix while playing, Mix from fileâ€¦) before and during capture, in all 7 themes.
+   Done when the shots are Read and the capture next step is judged in the report.
+5. Harness H1: the follower check reports `win [1285,700]` for both 1366x768 and 1440x900. Find why MM_TEST_WINDOW_SIZE does
+   not resize in desktop mode (planning/app/checks/lib/fresh.mjs or the main-process test hook); if the fix is outside Owns,
+   write it in the report under "Manager" instead. Done when a 1440x900 run reports a larger inner size, or the cause is
+   documented.
+6. Help: update the four help pages' shots where the UI changed (`npm run help:shot`), regenerate offline help, offlineHelp
+   tests pass. Report planning/reports/FIX-R12b-combined-review.md with a difference table (element | review | app now |
+   fixed/reason) and a UI self-review section.
 
-## Manager decisions (carried over)
-- Updated by R12b-EP2-follower-effect-targets (claude-opus): the follower's Modulate picker now offers track volume / pan,
-  built-in effect dry/wet and ranged parameters, master volume and master effects (shared `followerCanTarget`); plugin
-  parameters, switch / choice settings and master pan are not offered. Review the longer picker (an effect on Pad and the
-  master in the fixture) as part of checkpoint 1.
-- Follower targets (original): track volume / pan only (engine); other targets show a plain notice.
-- Source must come earlier in the mix (same rule as sidechain keys).
-
-
----
-## Original: 3712e1-UIREVIEW-R12b-multiband.md
-### Goal
-Independent UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the Multiband compressor editor added by
-R12b-multiband (see planning/reports/R12b-multiband.md): band drawing above the knobs (log 20 Hz..20 kHz, crossover lines,
-per-band gain line, ratio / "off" labels, look-ahead note) with the shared GR meter; Bands 3/4/5 segmented; only the
-crossovers and band controls in use shown; generic knob grid for 20 (3 bands) to 32 (5 bands) controls.
-No board exists for this editor: review against docs/spec/ux-guidelines.md and the other built-in effect editors.
-
-## Checkpoints
-1. Run planning/app/checks/strip-multiband.mjs at 1366x768 and 1440x900 (shots in all 7 themes + 5-band shot + GR shot),
-   Read the shots. Done when the difference table (element | expectation | app | fixed / reason) is in the report.
-2. Usability: with 5 bands the editor shows 32 knobs in one grid - judge whether per-band grouping (e.g. a band selector
-   or one row per band) is needed; keyboard Tab order and focus ring on the Bands segment. Done when the verdict names it.
-3. Verdict + at most ONE fix task (review-loop cap) for high/medium differences.
-
-## Manager decisions (carried over from R12b-multiband, claude-opus)
-- Minimum-phase Linkwitz-Riley crossovers only; linear phase not built (needs long FIR latency + per-insert buffers);
-  listed under Limits in the help page.
-- One GR meter (most reduction of any band); per-band meters would need a Meter/protocol change - not in scope.
-- Bands and Look-ahead are choices (not automatable): band count restarts state, look-ahead changes the PDC latency.
-
-
----
-## Original: 3712f1-UIREVIEW-R12b-snapshots.md
-### Goal
-Independent UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the mixer Snapshots menu added by R12b-snapshots
-(see planning/reports/R12b-snapshots.md): Mix A/B, selected-strip A/B, Name + Save mix + Save as template, saved-mix rows
-(Recall, Compare, Update, Rename, Remove) with the Compare table, Templates list (Apply, Remove, "protected" tag).
-No board exists for this menu: review against docs/spec/ux-guidelines.md and the other mixer menus (view options, VCA menu).
-
-## Checkpoints
-1. Run planning/app/checks/mixer-snapshots.mjs at 1366x768 and 1440x900 (7 theme shots each), Read the shots. Done when the
-   difference table (element | expectation | app | fixed / reason) is in the report.
-2. Usability: the "Snapshots" summary looks like plain text next to "..." (no button chrome) - judge discoverability; the
-   per-strip A/B row (only with exactly one strip selected) - judge whether it also needs a place on the strip; keyboard Tab
-   order and focus rings inside the panel; panel height with many snapshots (scrolls at 70vh). Done when the verdict names each.
-3. Verdict + at most ONE fix task (review-loop cap) for high/medium differences.
-
-## Manager decisions (carried over from R12b-snapshots, claude-opus)
-- Hosted plugin slots are not part of a snapshot (strip presets cover plugin state); listed under Limits in the help page.
-- Templates match strips by name; protected templates are stored sealed only and applied only to protected projects.
-- Recall/A-B/Apply are one batch of ordinary mixer commands; locked strips are skipped and reported, never forced.
-
-
----
-## Original: 3713a1-UIREVIEW-R12b-reference-match.md
-### Goal
-Independent UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the Reference match box added by R12b-reference-match
-(see planning/reports/R12b-reference-match.md) in Mixer â€º Tools â€º Mastering: reference / mix lines, Choose referenceâ€¦, Capture mix
-while playing / Stop capture, Mix from fileâ€¦, comparison table, Strength (Gentle/Normal/Full), move list with tick boxes and
-detail text, Preview moves, Undo match. No board exists: review against docs/spec/ux-guidelines.md and the rest of the
-Mastering panel.
-
-## Checkpoints
-1. Run planning/app/checks/reference-match.mjs at 1366x768 and 1440x900 (7 theme shots each), Read the shots. Done when the
-   difference table (element | expectation | app | fixed / reason) is in the report.
-2. Usability: comparison table alignment (row headings centred and bold in the shots - judge against other mixer tables); move
-   detail text length inline vs behind a tooltip/"?" (help-text-out-of-the-way rule); capture flow discoverability (needs
-   transport play); whether a Ctrl K command "Reference match" is wanted (needs src/shared/commands.ts + snapshot fixture).
-   Done when the verdict names each.
-3. Verdict + at most ONE fix task (review-loop cap) for high/medium differences.
-
-## Manager decisions (carried over from R12b-reference-match, claude-opus)
-- Profiles are session memory only (never project/disk/cache); only previewed moves become project edits (one batch "Reference match").
-- Moves: 6-band parametric EQ "refmatch-eq" + Utility "refmatch-width" on Master, before a master limiter, re-used on re-apply;
-  master volume never pushes the measured peak over -1 dBFS (rest = limiter advice); dynamics = advice only.
-- Reference A/B playback stays dark (not part of this task).
-- No new command id: the box is reached through the existing music.masteringPanel command.
+## Manager decisions (from the combined review, claude-opus)
+- No new command id for Reference match (stays under music.masteringPanel).
+- Per-strip snapshot A/B stays in the menu (strip entry = polish in queue-hold).
+- Low polish items are in planning/queue-hold/3713a2p-POLISH-R12b-combined-review.md; do not do them here.
+- One review round only: no UIREVIEW after this fix.

@@ -92,8 +92,16 @@ try {
   check('three follower cards', out.cards?.length === 3, out.cards?.map((c) => c.name))
   check('first card listens to Kick, modulates Pad volume', out.cards?.[0]?.listensTo === 'Kick' && out.cards[0].targets.some((t) => /Pad/.test(t)), out.cards?.[0])
   check('removed source shown as "Removed track"', out.cards?.[2]?.listensTo === 'Removed track', out.cards?.[2]?.listensTo)
+  // F1: effect display names, never the internal type id; F2: a Kick follower offers no Kick target, a follower of the last
+  // track only the master; F3: the "plays before" notice is the shared boxed notice
+  const opts = (out.cards ?? []).flatMap((c) => [...(c.modulate ?? []), ...c.targets])
+  check('F1 no "highpass" type id in pickers or target names', opts.length > 0 && opts.every((o) => !/highpass/.test(o)) && opts.some((o) => /High pass/.test(o)), opts.filter((o) => / · /.test(o) && o.split(' · ').length > 2))
+  check('F2 Kick follower offers no "Kick · " option', (out.cards?.[0]?.modulate ?? []).length > 1 && out.cards[0].modulate.every((o) => !o.startsWith('Kick · ')), out.cards?.[0]?.modulate)
+  check('F2 follower of the last track offers only master targets', (out.cards?.[1]?.modulate ?? []).slice(1).every((o) => o.startsWith('Master · ')), out.cards?.[1]?.modulate)
+  out.whyBoxed = await app.ev(`const c = document.querySelectorAll('${CARD}')[1]; const n = c?.querySelector('.mod-target [data-testid="mod-target-why"]'); return n ? { text: n.innerText.replace(/\\s+/g, ' '), cls: n.className } : null`)
+  check('F3 "plays before" notice is the boxed shared notice', !!out.whyBoxed && /plays before/.test(out.whyBoxed.text), out.whyBoxed)
   out.geometry = await app.ev(`const d = document.querySelector('${DLG}').closest('[role="dialog"]') ?? document.querySelector('${DLG}'); const r = d.getBoundingClientRect(); const l = document.querySelector('${DLG} .mod-list');
-    return { dialog: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], win: [innerWidth, innerHeight], inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, list: l ? { client: l.clientHeight, scroll: l.scrollHeight, clientW: l.clientWidth, scrollW: l.scrollWidth } : null }`)
+    return { dialog: [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)], win: [innerWidth, innerHeight], outer: [outerWidth, outerHeight], screen: [screen.width, screen.height, screen.availWidth, screen.availHeight], dpr: devicePixelRatio, inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight, list: l ? { client: l.clientHeight, scroll: l.scrollHeight, clientW: l.clientWidth, scrollW: l.scrollWidth } : null }`)
   check('dialog inside the window, no horizontal overflow', out.geometry?.inside && (!out.geometry.list || out.geometry.list.scrollW <= out.geometry.list.clientW), out.geometry)
 
   await shot('top-mirage')

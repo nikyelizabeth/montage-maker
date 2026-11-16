@@ -46,6 +46,10 @@ function electronExe() {
 }
 
 export async function startFresh(opts = {}) {
+  // A fixed test size needs a scale the display can hold: at the OS scale (300 % on a 3840x2160 panel = 1281x720 DIP) Windows
+  // clamps a 1366x768 or 1440x900 window to the screen, so every size gave the same 1285x700 layout. Scale 1 unless the
+  // check sets MM_TEST_DPR itself (the shot is then pinned to exactly WxH, see shot()).
+  if (/^\d+x\d+$/.test(opts.env?.MM_TEST_WINDOW_SIZE ?? '') && !opts.env.MM_TEST_DPR) opts = { ...opts, env: { ...opts.env, MM_TEST_DPR: '1' } }
   const port = opts.port ?? 9371
   // Page.bringToFront can activate the OS window (and switch the owner to the test desktop): only in foreground mode.
   const foreground = (opts.env?.MM_TEST_WINDOW_MODE ?? process.env.MM_TEST_WINDOW_MODE) === 'foreground'

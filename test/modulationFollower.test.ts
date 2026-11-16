@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyMusicCommand, type MusicCommand, type MusicSection } from '../src/shared/music/model'
-import { applyModulation, followerCanTarget, MOD_NOTICE, modTargetKey, modulationReport, sectionFollowers, type ModAssignment, type Modulator } from '../src/shared/music/modulation'
+import { applyModulation, followerCanTarget, MOD_NOTICE, modTargetKey, modTargetLabel, modTargetOptions, modulationReport, sectionFollowers, type ModAssignment, type Modulator } from '../src/shared/music/modulation'
 import { sectionToGraph } from '../src/shared/audioPlayback'
 import { insertOnlyChanges } from '../src/shared/audioGraph'
 import { newInsert } from '../src/shared/audioInserts'
@@ -72,6 +72,28 @@ test('follower: plain reasons for a later / same / removed / folder source, a ma
     assert.equal(sectionFollowers(applyModulation(s)).length, 0)
     assert.ok(graphOf(s).tracks.every((t) => t.follow === undefined), 'nothing that does not play reaches the engine')
   }
+})
+
+test('follower picker: effect display names, never the type id; only targets that play after the source (or the master)', () => {
+  let s = must(base(), { op: 'setInserts', target: 'pad', inserts: [newInsert('hp', 'highpass')] } as MusicCommand)
+  s = must(s, { op: 'setInserts', target: 'kick', inserts: [newInsert('khp', 'highpass')] } as MusicCommand)
+  s = must(s, { op: 'setInserts', target: '@master', inserts: [newInsert('mhp', 'highpass')] } as MusicCommand)
+  const names = (t: string): string | undefined => (t === 'highpass' ? 'High pass' : undefined)
+  const all = modTargetOptions(s, undefined, names)
+  assert.ok(all.some((o) => o.label === 'Pad · High pass · Frequency') && all.some((o) => o.label === 'Master · High pass · Dry/wet'))
+  assert.ok(all.every((o) => !o.label.includes('highpass')), 'no internal type id with a name lookup')
+  assert.equal(modTargetLabel(s, { track: 'pad', prop: 'insertMix', param: { slot: 'hp' }, depth: 0.5 }, undefined, names), 'Pad · High pass · Dry/wet')
+  // without a lookup the label falls back to the type id (shared callers that know no names)
+  assert.ok(modTargetOptions(s).some((o) => o.label === 'Pad · highpass · Dry/wet'))
+  // a Kick follower: no Kick target (its own source), Pad and the master are offered
+  const kick = all.filter((o) => followerCanTarget(s, o.target, 'kick')).map((o) => o.label)
+  assert.ok(kick.every((l) => !l.startsWith('Kick · ')), kick.join(', '))
+  assert.ok(kick.includes('Pad · Volume') && kick.includes('Pad · High pass · Frequency') && kick.includes('Master · Volume') && kick.includes('Master · High pass · Dry/wet'))
+  // a Pad follower: Kick plays before Pad, so only the master is left
+  const pad = all.filter((o) => followerCanTarget(s, o.target, 'pad')).map((o) => o.label)
+  assert.ok(pad.length > 0 && pad.every((l) => l.startsWith('Master · ')), pad.join(', '))
+  // a removed source: the order cannot be judged, the kind filter alone applies (the card shows the removed-source notice)
+  assert.ok(all.filter((o) => followerCanTarget(s, o.target, 'gone')).some((o) => o.label === 'Kick · Volume'))
 })
 
 test('follower targets (protocol 34): built-in cutoff / dry-wet on a track, master volume and master effect reach the graph', () => {
