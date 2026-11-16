@@ -1,21 +1,21 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) R12b-reference-match cp2 (cp1 = 5b973d700)
-Done: cp1, cp2 (panel + preview/undo + help; harness passAll 1366x768 + 1440x900; full npm test 5477 pass 0 fail 8 skip)
-Next action: none - task done; UIREVIEW queued as planning/queue/3713a1-UIREVIEW-R12b-reference-match.md
+Last commit: (cp1 commit) 1.6.12 mix: R12b-ME4-bus-os cp1 bus formats + up/down-mix rules
+Done: cp1 (src/shared/music/busFormat.ts, test/busFormat.test.ts 11/11)
+Next action: cp2 native Oversample.h (2x/4x/8x half-band cascade + latency formula) with a native impulse test proving reported latency == measured.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: done
+Status: ready
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: R12b-reference-match
+Id: R12b-ME4-bus-os
 Release: 1.6.12
 Lane: A
-Size: medium
-Depends: DAW-GAP-MT1-meter-engine; R12b-strip-core
-Owns: native/audio-service/**/reference*, src/renderer/**/music/**/reference*, test/**/reference*, docs/help/music/**/reference*, planning/reports/R12b-reference-match.md
+Size: large
+Depends: R12b-strip-core
+Owns: native/audio-service/**/bus*, native/audio-service/**/oversample*, src/shared/**/busFormat*, test/**/bus*, docs/help/music/**/bus*, planning/reports/R12b-ME4-bus-os.md
 Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
 Patent: none known
 Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
@@ -23,11 +23,11 @@ Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-Reference-track match assist: analyse compare + suggested moves; preview/undo. No competitor trademark names.
+ME-4 bus format graph + oversampling for nonlinear processors; PDC latency reported accurately.
 
 ## Checkpoints
-1. Analysis compare + suggestions. Done when fixture report shows suggested moves.
-2. Preview/undo + help. Done when tests PASS.
+1. Bus format + up/down-mix rules documented+tested. Done when fixtures PASS.
+2. Oversampling + PDC latency. Done when reported latency matches measurement.
 
 
 ## Binding rules (every task)
