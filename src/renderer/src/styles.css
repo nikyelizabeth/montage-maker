@@ -685,7 +685,15 @@ h3:first-child {
 .mx-view-inline { display: contents; }
 .mx-view-inline > .mx-view-tools { display: contents; }
 /* MX-8 Snapshots menu */
-.mixsnap { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: var(--space-3); min-width: calc(var(--space-8) * 11); max-height: 70vh; overflow-y: auto; padding: var(--space-3); background: var(--surface-mixer); border: 1px solid var(--border); border-radius: var(--radius-sm, 4px); }
+.mixsnap { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: var(--space-3); min-width: calc(var(--space-8) * 11); max-height: 70vh; overflow-y: auto; padding: var(--space-3); background: var(--surface-mixer); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-2); }
+/* the opener is a shared secondary button ("Snapshots ▾", no native marker); it sits on the header row's bottom edge so the
+   panel opens below the whole header (a wrapped "docked right · drag to resize" line stays visible) */
+.mx-view > .mixsnap-menu { width: auto; align-self: flex-end; }
+.mixsnap-sum { list-style: none; cursor: pointer; white-space: nowrap; gap: var(--space-1); }
+.mixsnap-sum::-webkit-details-marker { display: none; }
+/* popover layer like the shared popovers (200), so toasts (300) stay above the open panel; DetailsMenu sets the panel's
+   layer inline, so only !important can lower it for this one panel */
+.mm-details-menu-panel:has(> .mixsnap) { z-index: 200 !important; }
 .mixsnap-row { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: var(--space-2); }
 .mixsnap-row .ui-textfield { flex: 1 1 auto; }
 .mixsnap-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }

@@ -39,6 +39,23 @@ function DiffTable(p: { rows: MixChange[] }): React.JSX.Element {
   )
 }
 
+/**
+ * The open panel is portaled to the end of the page, so Tab from the opener would skip it: when the panel mounts open while
+ * its opener has focus (Enter / Space / click on "Snapshots"), focus moves to the panel's first control once the panel is
+ * visible (DetailsMenu reveals it after placing it). Esc returns focus to the opener (DetailsMenu).
+ */
+function focusInto(el: HTMLDivElement | null): void {
+  const panel = el?.closest<HTMLElement>('.mm-details-menu-panel')
+  if (!el || !panel || !document.activeElement?.closest('[data-testid="mixer-snapshots"] > summary')) return
+  let frames = 0
+  const step = (): void => {
+    if (!el.isConnected || frames++ > 20) return
+    if (getComputedStyle(panel).visibility !== 'visible') { requestAnimationFrame(step); return }
+    el.querySelector<HTMLElement>('button:not([disabled]), input:not([disabled])')?.focus()
+  }
+  requestAnimationFrame(step)
+}
+
 export function SnapshotMenu(p: { section: MusicSection; selected: ReadonlySet<string> }): React.JSX.Element {
   const s = p.section
   const [msg, setMsg] = useState<string | null>(null)
@@ -69,8 +86,8 @@ export function SnapshotMenu(p: { section: MusicSection; selected: ReadonlySet<s
   }
 
   return (
-    <DetailsMenu className="mx-menu mixsnap-menu" data-testid="mixer-snapshots" summaryClassName="btn" summary="Snapshots" summaryLabel="Mix snapshots" summaryTitle="Mix A/B, saved mixes and mix templates" onClose={() => { setMsg(null); setRenaming(null); setReplaceAsk(false) }}>
-      <div className="mixsnap"onFocus={tpl.reload} onMouseEnter={tpl.reload}>
+    <DetailsMenu className="mx-menu mixsnap-menu" data-testid="mixer-snapshots" summaryClassName="ui-btn ui-btn-secondary mixsnap-sum" summary={<>Snapshots <span aria-hidden="true">▾</span></>} summaryLabel="Mix snapshots" summaryTitle="Mix A/B, saved mixes and mix templates" onClose={() => { setMsg(null); setRenaming(null); setReplaceAsk(false) }}>
+      <div className="mixsnap" ref={focusInto} onFocus={tpl.reload} onMouseEnter={tpl.reload}>
         <div className="mixsnap-row" role="group" aria-label="Mix A/B">
           <span className="small">Mix</span>
           {(['a', 'b'] as const).map((x) => (

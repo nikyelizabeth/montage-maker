@@ -118,6 +118,24 @@ async function faderDown(id, n) {
   }
   await wait(600)
 }
+/** Real key presses in the app window through DevTools (Input.dispatchKeyEvent), so Tab moves focus and :focus-visible applies. */
+async function keys(port) {
+  const ts = await (await fetch(`http://127.0.0.1:${port}/json`)).json()
+  const page = ts.find((t) => t.type === 'page' && t.url.startsWith('file:') && !t.url.includes('#text-worker'))
+  const ws = new WebSocket(page.webSocketDebuggerUrl)
+  let id = 0
+  const pending = new Map()
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) pending.get(m.id)(m) }
+  await new Promise((r) => (ws.onopen = r))
+  const send = (method, params = {}) => new Promise((resolve) => { const i = ++id; pending.set(i, resolve); ws.send(JSON.stringify({ id: i, method, params })) })
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true })
+  const press = async (key, code, vk) => {
+    await send('Input.dispatchKeyEvent', key === 'Enter' ? { type: 'keyDown', key, code, windowsVirtualKeyCode: vk, text: '\r', unmodifiedText: '\r' } : { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk })
+    await wait(150)
+  }
+  return { press, close: () => ws.close() }
+}
 const undo = () => app.ev(`document.activeElement?.blur?.(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })); await new Promise((r) => setTimeout(r, 700)); return true`)
 
 try {
@@ -169,6 +187,8 @@ try {
     await app.ev(look(t))
     await app.ev(openMenu)
     out.panelByTheme[t.id] = await app.ev(panelInfo)
+    // a theme switch can land on the menu's idle / blur dismissal: reopen once and read again
+    if (!out.panelByTheme[t.id]) { await app.ev(openMenu); out.panelByTheme[t.id] = await app.ev(panelInfo) }
     const f = path.join(shotsDir, `mixer-snapshots-${t.id}-${size}.png`)
     await app.shot(f); out.shots.push(f)
   }
@@ -224,6 +244,44 @@ try {
   await app.ev(closeMenu)
   p = await saved()
   check('template brings Right back to its saved level', trk(p, 'vr')?.gainDb === rB, trk(p, 'vr')?.gainDb)
+
+  // S1: the opener is the shared secondary button "Snapshots ▾" (no native marker)
+  out.opener = await app.ev(`const s = document.querySelector('${MENU} > summary'); const cs = getComputedStyle(s); const r = s.getBoundingClientRect();
+    return { cls: s.className, text: s.textContent, list: cs.listStyleType, border: cs.borderTopStyle + ' ' + cs.borderTopWidth, bg: cs.backgroundColor, h: Math.round(r.height) }`)
+  check('S1 opener: shared button chrome, "Snapshots ▾" with a space, no marker', /\bui-btn\b/.test(out.opener?.cls ?? '') && out.opener.text === 'Snapshots ▾' && out.opener.list === 'none' && !/none|0px/.test(out.opener.border), out.opener)
+  // 8 saved snapshots: the panel scrolls inside 70vh
+  await app.ev(openMenu)
+  for (let i = 0; i < 7; i++) await click('mixsnap-save')
+  out.many = await app.ev(`const t = document.querySelector('${PANEL} .mixsnap'); const h = document.querySelector('[data-testid="mixer"] .mx-view'); const pr = document.querySelector('${PANEL}').getBoundingClientRect(); const hr = h.getBoundingClientRect();
+    const cs = getComputedStyle(t); const pz = Number(getComputedStyle(document.querySelector('${PANEL}')).zIndex); const toasts = document.querySelector('.ui-toasts');
+    return { items: document.querySelectorAll('${PANEL} [data-testid="mixsnap-item"]').length, scrollH: t.scrollHeight, clientH: t.clientHeight, max: cs.maxHeight, vh: innerHeight,
+      shadow: cs.boxShadow, panelTop: Math.round(pr.top), headerBottom: Math.round(hr.bottom), panelZ: pz, toastZ: toasts ? Number(getComputedStyle(toasts).zIndex) : 300, inWindow: pr.bottom <= innerHeight && pr.right <= innerWidth && pr.left >= 0 }`)
+  check('8 snapshots listed; the panel scrolls inside 70vh and stays in the window', out.many?.items === 8 && out.many.scrollH > out.many.clientH && out.many.clientH <= Math.ceil(out.many.vh * 0.7) + 1 && out.many.inWindow, out.many)
+  check('S2 panel: popover shadow, opens below the whole mixer header, toasts layered above it', out.many?.shadow && out.many.shadow !== 'none' && out.many.panelTop >= out.many.headerBottom - 1 && out.many.panelZ < out.many.toastZ, out.many)
+  for (const t of THEMES) {
+    await app.ev(look(t))
+    await app.ev(openMenu)
+    if (!(await app.ev(panelInfo))) await app.ev(openMenu)
+    out.manyByTheme = { ...out.manyByTheme, [t.id]: !!(await app.ev(panelInfo)) }
+    await app.shot(path.join(shotsDir, `mixer-snapshots-many-${t.id}-${size}.png`))
+  }
+  await app.ev(look(THEMES[0]))
+  check('8-snapshot panel open in every theme shot', Object.values(out.manyByTheme ?? {}).length === 7 && Object.values(out.manyByTheme).every(Boolean), out.manyByTheme)
+  // Real-key walk: Enter on the focused opener, then Tab through the panel; every stop shows a focus ring
+  await app.ev(closeMenu)
+  await app.ev(`const s = document.querySelector('${MENU} > summary'); s.focus(); return document.activeElement === s`)
+  const kb = await keys(size === '1366x768' ? 9407 : 9408)
+  const focusAt = `const a = document.activeElement; const cs = a ? getComputedStyle(a) : null; const ring = !!cs && ((cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow && cs.boxShadow !== 'none'));
+    return { inPanel: !!a?.closest('${PANEL}'), id: a?.dataset?.testid ?? a?.closest('[data-testid]')?.dataset.testid ?? a?.tagName, text: (a?.textContent ?? '').trim().slice(0, 20), ring, visible: !!a?.matches?.(':focus-visible') }`
+  out.walk = []
+  try {
+    out.openerRing = await app.ev(focusAt)
+    await kb.press('Enter', 'Enter', 13)
+    await wait(400)
+    out.openedByKey = await app.ev(`return !!document.querySelector('${MENU}')?.open`)
+    for (let i = 0; i < 10; i++) { await kb.press('Tab', 'Tab', 9); out.walk.push(await app.ev(focusAt)); if (i === 3) await app.shot(path.join(shotsDir, `mixer-snapshots-tab-${size}.png`)) }
+  } finally { kb.close() }
+  check('Tab walk: Enter opens the panel, Tab moves through its controls with a visible ring', out.openedByKey && out.walk.filter((w) => w.inPanel).length >= 6 && out.walk.filter((w) => w.inPanel).every((w) => w.ring && w.visible), { opener: out.openerRing, openedByKey: out.openedByKey, walk: out.walk.map((w) => `${w.inPanel ? 'panel' : 'OUT'}:${w.id}:${w.text}:${w.ring ? 'ring' : 'NO'}`) })
 } catch (err) {
   check('no exception', false, String(err?.stack ?? err))
 } finally {
