@@ -1,8 +1,9 @@
 import type { AssetView } from '../../../shared/library'
 import type { MediaScope } from '../../../shared/montage/panelScope'
+import { subclipTrim } from '../../../shared/montage/subclip'
 import type { MediaItem, Project } from '../../../shared/types'
-import { addToScene, dropOnPanel } from './clipEdits'
-import type { DragPayload } from './dragPayload'
+import { addToScene, addTrimmedClip, dropOnPanel } from './clipEdits'
+import type { DragPayload, SubclipDragPayload } from './dragPayload'
 import { assetToMedia } from './library'
 import { addFilesToPanel } from './panelMedia'
 
@@ -90,4 +91,29 @@ export function applyDropScope(scope: MediaScope, t: DropTargetInfo, use: Pick<D
   if (t.same) return 0
   const first = items.slice(0, 1)
   return dropOnPanel(plan(t.clip ? 'replace' : 'add'), first, lengths.slice(0, 1), added.filter((m) => first.includes(m))).length
+}
+
+/**
+ * Resolve a dragged subclip against the project: same refuse rules as media drag (missing /
+ * protected-blocked / removed), then map in/out to insert handles via subclipTrim.
+ */
+export function resolveSubclipDrop(
+  sc: SubclipDragPayload,
+  p: Pick<Project, 'media'>,
+  mediaProblem?: (m: MediaItem) => string | null
+): { ok: true; item: MediaItem; trimIn: number; seconds: number } | { ok: false; why: string } {
+  const m = p.media.find((x) => x.id === sc.mediaId)
+  const problem = m ? (mediaProblem?.(m) ?? (m.missing ? 'Missing' : null)) : 'Removed'
+  if (!m || problem) return { ok: false, why: `Can't be used here: ${(problem ?? 'Removed').toLowerCase()}` }
+  const trim = subclipTrim({ in: sc.in, out: sc.out }, m.naturalDuration)
+  if (!trim) return { ok: false, why: "That subclip range can't be placed" }
+  return { ok: true, item: m, trimIn: trim.trimIn, seconds: trim.seconds }
+}
+
+/**
+ * Insert one trimmed clip from a resolved subclip drop (addTrimmedClip / insertClips with trimIn).
+ * Returns 1 on success, 0 when the insert refused.
+ */
+export function applySubclipDrop(where: { scene: string; panel: string; before: string | null }, resolved: { item: MediaItem; trimIn: number; seconds: number }): number {
+  return addTrimmedClip(where, resolved.item, resolved.trimIn, resolved.seconds) ? 1 : 0
 }

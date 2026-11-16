@@ -26,6 +26,7 @@ import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
 import { applyMidiCommand, validateMidiData, type MidiCommand, type MidiData } from './midi'
 import { sourcesOf, validateSources, type MusicSource } from './sources'
 import { clipStretchProblem, scaleClipShape, type ClipStretch } from './clipStretchCore'
+import { clipOfflineProblem, type ClipOffline } from './clipOfflineCore'
 import { CompError, compRegions, toTake, validateComping, type Comp, type CompPick, type CompRegion, type FadeCurve, type MusicTake, type NewTake, type TakeLane } from './comping'
 import { musicOpFamily, runMusicBatchCommands, wrapAutomationRunResult } from './musicModelComplexityHelpers'
 import { gameMetadataProblem, type GameMetadata } from '../gameMetadata'
@@ -86,6 +87,8 @@ export interface MusicClip {
   gainEnv?: Array<{ at: number; db: number }>
   /** Optional game-audio metadata (see `gameMetadata.ts`). Absent unless used; unknown keys inside are kept. */
   game?: GameMetadata
+  /** R12b: offline process history + the original range it renders from (see clipOfflineCore.ts). Optional; never together with `stretch`. */
+  offline?: ClipOffline
   [unknown: string]: unknown
 }
 /** DAW-C7: a send from a track to an aux return. `post` taps after the fader (follows it); otherwise pre-fader (not moved by it). */
@@ -246,6 +249,11 @@ function validateClip(c: unknown, where: string): void {
   if (x.stretch !== undefined) {
     const p = clipStretchProblem(x.stretch)
     if (p) bad(`clip ${String(x.id)}: ${p}`)
+  }
+  if (x.offline !== undefined) {
+    const p = clipOfflineProblem(x.offline)
+    if (p) bad(`clip ${String(x.id)}: ${p}`)
+    if (x.stretch !== undefined) bad(`clip ${String(x.id)}: a clip cannot have both stretch and offline processes`)
   }
   if (x.game !== undefined) {
     const p = gameMetadataProblem(x.game)
@@ -674,6 +682,11 @@ export type MusicCommand =
    * Start, gain and anchor stay; fades and gain envelope scale to the new length. `source` is added when new (see clipStretch.ts).
    */
   | { op: 'setClipStretch'; id: string; media: MediaRef; sourceStart: number; length: number; stretch: ClipStretch | null; source?: MusicSource }
+  /**
+   * R12b: points the clip at its offline-processed (derived) audio with the process history, or back at the original (`offline: null`).
+   * Same shape as `setClipStretch` (see clipOffline.ts); refused on a stretched clip.
+   */
+  | { op: 'setClipOffline'; id: string; media: MediaRef; sourceStart: number; length: number; offline: ClipOffline | null; source?: MusicSource }
   /** DAW-D12b cp1: adds a drum pattern (its id must be new). Patterns are data until converted to a MIDI clip. */
   | { op: 'addDrumPattern'; id: string; length: number; stepTicks: number }
   /** DAW-D12b cp1: adds a row (kick, snare, ...) with every step off. */
@@ -716,6 +729,7 @@ export function commandLabel(c: MusicCommand): string {
     case 'removeMarker': return 'Remove location'
     case 'setClipEnvelope': return c.points === null ? 'Remove clip gain envelope' : 'Edit clip gain envelope'
     case 'setClipStretch': return c.stretch === null ? 'Reset stretch and pitch' : 'Stretch and pitch clip'
+    case 'setClipOffline': return c.offline === null ? 'Reset offline processes' : 'Process clip offline'
     case 'setDrumStep': return drumStepLabel(c.patch)
     case 'batch': return c.label
     case 'automationAddPoint':
@@ -728,6 +742,7 @@ export function commandLabel(c: MusicCommand): string {
 
 /** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
 const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'setSpaces' | 'setVcas' | 'setMacros' | 'setModulation' | 'setMixSnapshots' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
+  setClipOffline: 'Process clip offline',
   addMidiTrack: 'Add MIDI track',
   removeEmptyMidiTrack: 'Remove empty MIDI track',
   midi: 'Edit MIDI clip',
@@ -1423,6 +1438,28 @@ function runClipStretch(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setCl
   return mapTrack(withSource, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((c) => (c.id === cmd.id ? clip : c)) }))
 }
 
+/** R12b: swaps the clip's audio for its offline-processed render (or back to the original); same rules as `runClipStretch`. */
+function runClipOffline(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setClipOffline' }>): MusicSection | Refusal {
+  const at = locate(s, cmd.id)
+  if (!at) return no('no such clip')
+  if (!EDITABLE_TRACK_TYPES.includes(at.track.type)) return no(unsupported(at.track))
+  if (at.clip.stretch !== undefined) return no('reset the stretch before processing this clip offline')
+  if (!isSample(cmd.sourceStart) || !isSample(cmd.length) || cmd.length < 1) return no('clip range out of range')
+  if (cmd.offline !== null) {
+    const p = clipOfflineProblem(cmd.offline)
+    if (p) return no(p)
+  }
+  const known = s.sources ?? []
+  const addSource = cmd.source !== undefined && !known.some((x) => x.id === cmd.source!.id)
+  if (cmd.source !== undefined && cmd.source.id !== cmd.media.id) return no('the new audio does not match the clip')
+  if (cmd.media.kind === 'music' && !known.some((x) => x.id === cmd.media.id) && !addSource) return no('that audio source is not in the project')
+  const withSource: MusicSection = addSource ? { ...s, sources: [...known, cmd.source!] } : s
+  const { offline: _old, gainEnv: _env, ...plain } = at.clip
+  const shape = scaleClipShape(at.clip, cmd.length)
+  const clip: MusicClip = { ...plain, ...shape, media: { kind: cmd.media.kind, id: cmd.media.id }, sourceStart: cmd.sourceStart, length: cmd.length, ...(cmd.offline ? { offline: cmd.offline } : {}) }
+  return mapTrack(withSource, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((c) => (c.id === cmd.id ? clip : c)) }))
+}
+
 type CompOpsCommand = Extract<MusicCommand, { op: 'addTakes' | 'setComp' | 'clearComp' }>
 function runCompOps(s: MusicSection, cmd: CompOpsCommand): MusicSection | Refusal {
   if (cmd.op === 'addTakes') {
@@ -1541,6 +1578,7 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (family === 'mixSnapshots') return runSetMixSnapshots(s, cmd as Extract<MusicCommand, { op: 'setMixSnapshots' }>)
   if (family === 'clip') return runClipOps(s, cmd as ClipOpsCommand)
   if (family === 'clipStretch') return runClipStretch(s, cmd as Extract<MusicCommand, { op: 'setClipStretch' }>)
+  if (family === 'clipOffline') return runClipOffline(s, cmd as Extract<MusicCommand, { op: 'setClipOffline' }>)
   if (family === 'comp') return runCompOps(s, cmd as CompOpsCommand)
   if (family === 'automation') return wrapAutomationRunResult(runAutomation(s, cmd as AutomationCommand), no)
   if (family === 'batch') return runBatch(s, cmd as Extract<MusicCommand, { op: 'batch' }>)

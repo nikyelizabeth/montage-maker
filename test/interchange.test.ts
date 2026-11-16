@@ -15,6 +15,18 @@ import { markerColour, writeOtio } from '../src/main/interchange/otio'
 import { fcpXmlLimits } from '../src/main/interchange/fcpxml'
 import { findSendApps, isSendAppId } from '../src/main/interchange/sendTo'
 import { rateOf, timecode, toFrames } from '../src/main/interchange/time'
+import {
+  applyInterchange,
+  hasUnsafeDoctype,
+  isNetworkPath,
+  mediaPathFromRef,
+  resolveMediaRef,
+  parseEdl,
+  parseFcp7,
+  parseFcpx,
+  parseInterchange,
+  parseOtio
+} from '../src/shared/interchange'
 import type { Arrangement, ClipInstance } from '../src/shared/montage/model'
 import { normalizePanels } from '../src/shared/project'
 import { DEFAULT_AUDIO_MIX, DEFAULT_RENDER_SETTINGS, type MediaItem, type Project } from '../src/shared/types'
@@ -265,6 +277,7 @@ test('fcp xml: escaped names, pathurl, shared file ids, speed and level filters,
 test('save dialog: extension picks the format, names are made safe', () => {
   assert.equal(formatForFile('C:/x/Cut.EDL'), 'edl')
   assert.equal(formatForFile('C:/x/Cut.xml'), 'fcpxml')
+  assert.equal(formatForFile('C:/x/Cut.fcpxml'), 'fcpx')
   assert.equal(formatForFile('C:/x/Cut.otio'), 'otio')
   assert.equal(formatForFile('C:/x.y/Cut'), 'otio')
   assert.equal(defaultTimelineName('My: "cut"?'), 'My cut')
@@ -272,6 +285,117 @@ test('save dialog: extension picks the format, names are made safe', () => {
   // Round-trip finding (3514gb): "Trip.montage.json" reached the writers as "Trip.montage".
   assert.equal(defaultTimelineName('Trip.montage'), 'Trip')
   assert.equal(defaultTimelineName('.montage'), 'Montage')
+})
+
+test('safe paths and XML: refuse network/mmlib and unsafe DTD', () => {
+  assert.equal(mediaPathFromRef('https://evil.example/a.mp4'), null)
+  assert.equal(mediaPathFromRef('mmlib:secret'), null)
+  assert.equal(mediaPathFromRef('file:///C:/clips/a%20b.mp4'), 'C:\\clips\\a b.mp4')
+  assert.equal(mediaPathFromRef('file://localhost/C:/clips/x.mp4'), 'C:\\clips\\x.mp4')
+  assert.equal(hasUnsafeDoctype('<!DOCTYPE xmeml SYSTEM "http://x">'), true)
+  assert.equal(hasUnsafeDoctype('<!DOCTYPE xmeml [ <!ENTITY a "b"> ]>'), true)
+  assert.equal(hasUnsafeDoctype('<!DOCTYPE xmeml>'), false)
+})
+
+test('network/UNC references are never checked on disk and are reported for manual relink', () => {
+  const unc = '\\\\evil\\share\\a.mp4'
+  const calls: string[] = []
+  const opts = { exists: (p: string) => (calls.push(p), true) }
+  const edl = `TITLE: t\nFCM: NON-DROP FRAME\n001  AX  V  C  00:00:00:00 00:00:01:00 00:00:00:00 00:00:01:00\n* FROM CLIP NAME: a\n* SOURCE FILE: ${unc}\n`
+  const fcp7 = `<?xml version="1.0"?><xmeml version="4"><sequence><name>s</name><rate><timebase>25</timebase></rate><media><video><track><clipitem id="c1"><name>a</name><start>0</start><end>25</end><in>0</in><out>25</out><file id="f1"><name>a</name><pathurl>file://evil/share/a.mp4</pathurl></file></clipitem></track></video></media></sequence></xmeml>`
+  const fcpx = `<?xml version="1.0"?><fcpxml version="1.9"><resources><format id="r1" frameDuration="1/25s"/><asset id="a1" name="a" src="file:////evil/share/a.mp4" start="0s" duration="1s" format="r1"/></resources><library><event><project name="p"><sequence format="r1"><spine><asset-clip ref="a1" offset="0s" duration="1s"/></spine></sequence></project></event></library></fcpxml>`
+  const otio = JSON.stringify({
+    OTIO_SCHEMA: 'Timeline.1',
+    name: 't',
+    tracks: { OTIO_SCHEMA: 'Stack.1', children: [{ OTIO_SCHEMA: 'Track.1', kind: 'Video', children: [{ OTIO_SCHEMA: 'Clip.2', name: 'a', source_range: { OTIO_SCHEMA: 'TimeRange.1', start_time: { OTIO_SCHEMA: 'RationalTime.1', value: 0, rate: 25 }, duration: { OTIO_SCHEMA: 'RationalTime.1', value: 25, rate: 25 } }, media_references: { DEFAULT_MEDIA: { OTIO_SCHEMA: 'ExternalReference.1', target_url: '//evil/share/a.mp4' } }, active_media_reference_key: 'DEFAULT_MEDIA' }] }] }
+  })
+  const cases: Array<[string, () => { missingMedia: string[] }]> = [
+    ['edl', () => parseEdl(edl, opts)],
+    ['fcp7', () => parseFcp7(fcp7, opts)],
+    ['fcpx', () => parseFcpx(fcpx, opts)],
+    ['otio', () => parseOtio(otio, opts)]
+  ]
+  for (const [name, run] of cases) {
+    const r = run()
+    assert.equal(r.missingMedia.length > 0, true, `${name}: reported`)
+    assert.match(r.missingMedia[0]!, /network path — relink manually/, name)
+  }
+  assert.deepEqual(calls, [], 'no existence check for network paths')
+  assert.equal(isNetworkPath('\\\\?\\UNC\\evil\\share\\a.mp4'), true)
+  assert.equal(isNetworkPath('file:///C:/clips/a.mp4'), false)
+  assert.equal(isNetworkPath('C:\\clips\\a.mp4'), false)
+  const local: string[] = []
+  assert.equal(resolveMediaRef('C:\\clips\\a.mp4', local, opts), 'C:\\clips\\a.mp4')
+  assert.deepEqual(calls, ['C:\\clips\\a.mp4'])
+})
+
+test('golden round-trip: OTIO export → parse → clip times/paths/speed', () => {
+  const p = project()
+  const text = buildInterchange(p, 'otio').text
+  const { timeline, missingMedia } = parseOtio(text)
+  assert.equal(missingMedia.length, 0)
+  const v = timeline.video[0]!.clips
+  assert.equal(v.length, 4) // filler omitted by writer placement; protected becomes MissingReference still present
+  assert.equal(v[0]!.path, 'C:\\clips\\a b.mp4')
+  assert.deepEqual([v[0]!.at, v[0]!.duration, v[0]!.sourceIn, v[0]!.speed], [0, 2, 1, 1])
+  assert.equal(v[2]!.path, null) // protected
+  assert.equal(v[3]!.speed, 2)
+  assert.equal(timeline.markers[0]!.name, 'Drop & go')
+})
+
+test('golden round-trip: FCP 7 XML and EDL export → parse', () => {
+  const p = project()
+  const xml = buildInterchange(p, 'fcpxml').text
+  const x = parseFcp7(xml)
+  assert.ok(x.timeline.video[0]!.clips.length >= 2)
+  assert.equal(x.timeline.video[0]!.clips[0]!.path, 'C:\\clips\\a b.mp4')
+  assert.ok(x.timeline.video[0]!.clips.some((c) => c.speed === 2))
+
+  const edl = buildInterchange(p, 'edl').text
+  const e = parseEdl(edl, { fps: 25 })
+  assert.ok(e.timeline.video[0]!.clips.length >= 2)
+  assert.equal(e.timeline.video[0]!.clips[0]!.path, 'C:\\clips\\a b.mp4')
+  assert.ok(e.timeline.video[0]!.clips.some((c) => Math.abs(c.speed - 2) < 0.01))
+})
+
+test('golden round-trip: FCPXML writer → parseFcpx', () => {
+  const p = project()
+  const text = buildInterchange(p, 'fcpx').text
+  assert.ok(text.includes('<fcpxml version="1.11">'))
+  const { timeline } = parseFcpx(text)
+  assert.ok(timeline.video[0]!.clips.length >= 1)
+  assert.equal(timeline.video[0]!.clips[0]!.path, 'C:\\clips\\a b.mp4')
+})
+
+test('apply + re-export: OTIO round-trip through project', () => {
+  const p = project()
+  const exported = buildInterchange(p, 'otio')
+  const parsed = parseInterchange(exported.text, 'otio')
+  const blank = project()
+  blank.media = []
+  blank.audio = []
+  blank.arrangement = {
+    ...blank.arrangement!,
+    scenes: [],
+    duration: 0,
+    music: [],
+    markers: []
+  }
+  const applied = applyInterchange(blank, parsed.timeline, parsed.missingMedia)
+  assert.ok(applied.project.media.some((m) => m.path.includes('a b.mp4')))
+  assert.ok(applied.project.arrangement?.scenes[0]?.panels.length)
+  const again = buildInterchange(applied.project, 'otio')
+  const re = parseOtio(again.text)
+  assert.equal(re.timeline.video[0]!.clips[0]!.path, 'C:\\clips\\a b.mp4')
+  assert.ok(Math.abs(re.timeline.video[0]!.clips[0]!.duration - 2) < 0.05)
+})
+
+test('parseInterchange auto format from file name', () => {
+  const p = project()
+  const otio = buildInterchange(p, 'otio').text
+  assert.equal(parseInterchange(otio, 'auto', 'cut.otio').timeline.video.length, 1)
+  const xml = buildInterchange(p, 'fcpxml').text
+  assert.ok(parseInterchange(xml, 'auto', 'cut.xml').timeline.video.length >= 1)
 })
 
 test('fcp xml: a video file without sound declares no audio stream (round-trip finding)', () => {

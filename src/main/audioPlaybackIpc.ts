@@ -16,6 +16,9 @@ import { mkdir, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { deriveAudio, encryptedDest, plainDest, type DerivablePlan, type DeriveTransform } from './derivedAudio'
 import { stretchTransform } from './stretchAudio'
+import { offlineTransform } from './offlineAudio'
+import { planOffline } from '../shared/music/clipOffline'
+import type { OfflineHistory } from '../shared/music/offlineProcess'
 import { planStretch, type StretchSettings } from '../shared/music/clipStretch'
 import { sweepDerivedAudio } from './derivedAudioSweep'
 import { planInstrumentBounce } from '../shared/music/instrumentBounce'
@@ -701,6 +704,26 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const tooBig = wavSizeProblem(planned.plan.outputLength, RENDER_CHANNELS, 32)
     if (tooBig) return { ok: false, error: tooBig }
     return deriveFromPlan(planned.plan, refs, undefined, stretchTransform(planned.plan))
+  })
+
+  /**
+   * R12b: process one audio clip offline (normalize, gain, reverse, fades, DC removal, silence, pitch, time) into NEW audio rendered
+   * from its ORIGINAL range (reply `{ ok, made?, cached?, reset? }`; the window applies `offlineCommand` as one undo step).
+   * Same protected-media rules as stretch: encrypted destination, in-memory work only.
+   */
+  handle('audio:derive:offline', async (_e, raw: unknown, idRaw: unknown, historyRaw: unknown, refsRaw: unknown) => {
+    const m = readMusic(raw)
+    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    if (typeof idRaw !== 'string' || idRaw.length < 1 || idRaw.length > 200) return { ok: false, error: 'Select a clip first.' }
+    const refs = cleanRefs(refsRaw)
+    if (!refs) return { ok: false, error: 'Bad media references.' }
+    const planned = planOffline(m.section, idRaw, historyRaw as OfflineHistory)
+    if (!planned.ok) return { ok: false, error: planned.reason }
+    if (planned.plan.reset) return { ok: true, reset: true }
+    if (planned.plan.cached) return { ok: true, cached: planned.plan.cached.id }
+    const tooBig = wavSizeProblem(planned.plan.outputLength, RENDER_CHANNELS, 32)
+    if (tooBig) return { ok: false, error: tooBig }
+    return deriveFromPlan(planned.plan, refs, undefined, offlineTransform(planned.plan))
   })
 
   async function deriveFromPlan(plan: DerivablePlan, refs: Record<string, string>, rt?: { latency: number }, transform?: DeriveTransform): Promise<unknown> {

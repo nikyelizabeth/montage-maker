@@ -8,10 +8,10 @@ import { useTrackCommands } from './useTrackCommands'
 const COMBINED_WANT_HEIGHT = 560
 
 /**
- * Combined Studio: the project's music tracks (waveforms, clips, section ruler) in a band under the video timeline.
- * It is the same Arrangement the Music Studio shows, read from the same project music; nothing is copied. No audio
- * engine work happens here (playback sync belongs to the Music Studio workspace), and a project without music gets the
- * shared empty state with the real "Add audio" command. Features not built yet (energy curve, cuts, pulse) are not drawn.
+ * Music Video studio: the project's music tracks (waveforms, clips, section ruler) in a band under the video timeline.
+ * Same Arrangement as Music Studio, read from the same project music — nothing is copied. No audio engine work here
+ * (playback sync belongs to the Music Studio workspace). A project without music gets the shared empty state with the
+ * real "Add audio" command. This band is arrangement tracks only (no separate analysis overlay lanes).
  */
 export function CombinedMusicLanes({ music, onWantHeight }: { music: unknown; onWantHeight?: (px: number) => void }): React.JSX.Element {
   // The two bands need room: ask the timeline pane for it once when Combined opens (never shrinks a taller pane).

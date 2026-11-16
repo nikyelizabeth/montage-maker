@@ -21,10 +21,13 @@ Both also appear in **Ctrl K** (Command Search). Focus mode is **Shift+F** so it
 - If nothing is under the playhead, Match frame asks you to move onto a clip.
 - If that source frame is not used on the timeline, Reverse match frame says so and does not move.
 - Speed, reverse, freeze and hold are honoured: the source time matches what preview and export show.
-- The source monitor may need a follow-up wire to scrub to the pending seek; the matched time is still remembered for reverse match.
 
 ## Interface levels
 Available in Video and Music Video when a montage is open. Quick / Standard / Pro do not hide it.
 
 ## Evidence
-Unit fixture `test/matchFrame.test.ts` (CE-match-frame): speed 0.25/4, reverse, freeze, hold, multi-use, none, and both-direction round-trip on a fixture clip. Harness screenshot deferred (lane B Owns exclude `planning/app` UI panels).
+Unit fixture `test/matchFrame.test.ts` (CE-match-frame): speed 0.25/4, reverse, freeze, hold, multi-use, none, and both-direction round-trip on a fixture clip.
+
+Harness `planning/app/checks/CE-match-frame-seek.mjs` (CE-match-frame-source-seek-wire): Match frame (F) opens the source monitor and scrubs to the matched source frame; Reverse match (Shift+R) returns the program playhead to the same frame. Shot:
+
+![Source monitor after Match frame (F), Mirage theme](images/ce-match-frame-seek-mirage.png)

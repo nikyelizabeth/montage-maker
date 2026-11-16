@@ -4,7 +4,13 @@ import { clearIn, clearMarks, clearOut, markedRange, readMarks, setIn, setOut, w
 import { commandById } from '../../../shared/commands'
 import type { MediaItem } from '../../../shared/types'
 import { editMedia } from '../store/renderEdits'
-import { closeSourceMonitor } from '../store/sourceMonitor'
+import {
+  closeSourceMonitor,
+  peekPendingSourceSeek,
+  setSourceMonitorTime,
+  subscribeSourceMonitor,
+  takePendingSourceSeek
+} from '../store/sourceMonitor'
 import { registerCommands, runCommand } from '../store/commands'
 import { effectiveCommands, localCommandForKey } from '../store/keymap'
 import { platformOf } from '../store/menuItems'
@@ -47,6 +53,8 @@ interface Props {
  */
 export function SourceMonitor({ item }: Props): React.JSX.Element {
   const video = useRef<HTMLVideoElement>(null)
+  // Match-frame pending seek kept locally until the <video> can hold it (load can reset currentTime if we only seek once).
+  const wantSeek = useRef<number | null>(null)
   const [time, setTime] = useState(0)
   const [duration, setDuration] = useState<number | null>(item.naturalDuration)
   const [playing, setPlaying] = useState(false)
@@ -64,6 +72,7 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
     setRateIx(0)
     setDuration(item.naturalDuration)
     setNote('')
+    wantSeek.current = null
   }, [item.id, item.naturalDuration])
 
   const storeMarks = useCallback(
@@ -80,7 +89,42 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
     const end = duration ?? Infinity
     v.currentTime = Math.min(Math.max(0, t), end)
     setTime(v.currentTime)
+    setSourceMonitorTime(v.currentTime)
   }
+
+  // Match frame (CE-match-frame-seek): pull store pending into wantSeek; apply when the element can seek; publish live time for reverse match.
+  const applyWantSeek = useCallback((): void => {
+    const t = wantSeek.current
+    if (t === null) return
+    if (item.kind === 'image') {
+      setTime(t)
+      setSourceMonitorTime(t)
+      wantSeek.current = null
+      return
+    }
+    const v = video.current
+    if (!v || v.readyState < 1) return
+    const end = Number.isFinite(v.duration) ? v.duration : duration ?? Infinity
+    const clamped = Math.min(Math.max(0, t), end)
+    if (Math.abs(v.currentTime - clamped) > 1e-3) {
+      v.currentTime = clamped
+      return
+    }
+    wantSeek.current = null
+    setTime(v.currentTime)
+    setSourceMonitorTime(v.currentTime)
+  }, [duration, item.kind])
+
+  const consumePendingSeek = useCallback((): void => {
+    const pending = peekPendingSourceSeek()
+    if (pending !== null) wantSeek.current = takePendingSourceSeek()
+    applyWantSeek()
+  }, [applyWantSeek])
+
+  useEffect(() => {
+    consumePendingSeek()
+    return subscribeSourceMonitor(consumePendingSeek)
+  }, [consumePendingSeek, item.id])
 
   const pause = (): void => {
     video.current?.pause()
@@ -161,10 +205,12 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
     const v = video.current
     if (!v) return
     setTime(v.currentTime)
+    setSourceMonitorTime(v.currentTime)
     if (range && playing && v.currentTime >= range.end) {
       v.pause()
       v.currentTime = range.end
       setTime(range.end)
+      setSourceMonitorTime(range.end)
       setPlaying(false)
     }
   }
@@ -235,9 +281,15 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
             muted={false}
             preload="metadata"
             draggable={false}
-            onLoadedMetadata={(e) => setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : null)}
+            onLoadedMetadata={(e) => {
+              setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : null)
+              applyWantSeek()
+            }}
             onTimeUpdate={onTime}
-            onSeeked={onTime}
+            onSeeked={() => {
+              applyWantSeek()
+              onTime()
+            }}
             onEnded={() => setPlaying(false)}
           />
         )}

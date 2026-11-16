@@ -39,8 +39,8 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('file.saveUnencrypted'),
       SEP,
       c('file.export'),
-      { submenu: 'Import', items: [c('music.importMidi'), c('labs.trackTransfer')] }, // empty (so left out) while the musicStudio flag is off
-      { submenu: 'Export', items: [c('file.exportTimeline'), c('file.sendTimeline'), c('music.exportWav'), c('music.exportMidi'), c('labs.trackTransferExport')] } // music rows left out while the musicStudio flag is off
+      { submenu: 'Import', items: [c('file.importTimeline'), c('music.importMidi'), c('labs.trackTransfer')] },
+      { submenu: 'Export', items: [c('file.exportTimeline'), c('file.sendTimeline'), c('music.exportWav'), c('music.exportMidi'), c('labs.trackTransferExport')] }
     ]
   },
   {
@@ -69,7 +69,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       },
       {
         submenu: 'Timeline',
-        items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers'), c('timeline.lyrics')]
+        items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers'), c('timeline.editIndex'), c('timeline.lyrics')]
       },
       { submenu: 'Clip', items: [c('timeline.split'), SEP, c('clip.addTransition'), c('text.addTitle'), c('render.fitToMusic'), c('timeline.addKeyframe')] },
       {

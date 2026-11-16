@@ -45,14 +45,27 @@ function fileName(p: string): string {
   return p.split(/[\\/]/).filter(Boolean).pop() ?? p
 }
 
-/** Count line under the filters (safety note lives in the scan pane). */
+/** Count line under the filters: all listed plug-ins, then problem count (safety note lives in the scan pane). */
 function PluginSummary({ total, quarantined }: { total: number; quarantined: number }): React.JSX.Element {
   return (
     <p className="mu-note" data-testid="plugin-summary">
-      {total - quarantined} plugin{total - quarantined === 1 ? '' : 's'}
+      {total} plug-in{total === 1 ? '' : 's'}
       {quarantined ? ` · ${quarantined} problem${quarantined === 1 ? '' : 's'}` : ''}
     </p>
   )
+}
+
+/** Short Status chip label; long reason/detail go on the row title and the side-pane detail. */
+function statusChip(r: PluginRow): { label: 'Quarantined' | 'OK'; tone: 'warn' | 'ok' } {
+  return r.status === 'quarantined' ? { label: 'Quarantined', tone: 'warn' } : { label: 'OK', tone: 'ok' }
+}
+
+/** Full status text for title tooltips and the selected detail Status field. */
+function statusTitle(r: PluginRow): string {
+  if (r.status === 'quarantined') {
+    return ['Quarantined', r.reason, r.detail].filter(Boolean).join(' — ')
+  }
+  return r.trustedScan ? 'OK (Trusted scan)' : 'OK'
 }
 
 function ScanProgress({ progress }: { progress: { done: number; total: number } }): React.JSX.Element {
@@ -160,35 +173,29 @@ export function PluginBrowser(): React.JSX.Element {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => (
+                  {rows.map((r) => {
+                    const chip = statusChip(r)
+                    const alone = hosting && r.uid ? aloneReason(hosting, r.uid) : null
+                    const rowTitle = [r.file, statusTitle(r), alone ? ALONE_TEXT[alone] : null].filter(Boolean).join('\n')
+                    return (
                     <tr
                       key={r.key}
                       data-testid={r.status === 'quarantined' ? 'plugin-row-quarantined' : 'plugin-row'}
                       className={selectedKey === r.key ? 'is-selected' : undefined}
-                      title={r.file}
+                      title={rowTitle}
                     >
                       <td>
-                        <Button kind="ghost" aria-pressed={selectedKey === r.key} onClick={() => setSelectedKey(selectedKey === r.key ? null : r.key)} data-testid="plugin-select">{r.name}</Button>
+                        <Button kind="ghost" className="mu-plugins-name" aria-pressed={selectedKey === r.key} onClick={() => setSelectedKey(selectedKey === r.key ? null : r.key)} data-testid="plugin-select" title={r.name}>{r.name}</Button>
                       </td>
                       <td>{r.status === 'quarantined' ? '—' : r.vendor || <span className="mu-note">Unknown</span>}</td>
                       <td>{r.category === 'instrument' ? 'Instrument' : r.category === 'effect' ? 'Effect' : '—'}</td>
                       <td data-testid="plugin-format">{r.format}</td>
                       <td>
-                        {r.status === 'quarantined' ? (
-                          <>
-                            <Badge tone="warn">Quarantined</Badge> <span data-testid="plugin-reason">{r.reason}</span>
-                            {r.detail ? <span className="mu-note mu-plugins-detail" data-testid="plugin-detail">{r.detail}</span> : null}
-                          </>
-                        ) : (
-                          <>
-                            <Badge tone="neutral">Found</Badge>
-                            {r.trustedScan ? <span className="mu-note" data-testid="plugin-trusted-scan" title="Read by a Trusted scan, outside the plugin sandbox"> Trusted scan</span> : null}
-                            {(() => {
-                              const why = hosting && r.uid ? aloneReason(hosting, r.uid) : null
-                              return why ? <span className="mu-note" data-testid="plugin-alone-note"> · {ALONE_TEXT[why]}</span> : null
-                            })()}
-                          </>
-                        )}
+                        <span data-testid={r.status === 'quarantined' ? 'plugin-reason' : 'plugin-status-ok'}>
+                          <Badge tone={chip.tone}>{chip.label}</Badge>
+                        </span>
+                        {alone ? <span className="sr-only" data-testid="plugin-alone-note">{ALONE_TEXT[alone]}</span> : null}
+                        {r.trustedScan ? <span className="sr-only" data-testid="plugin-trusted-scan">Trusted scan</span> : null}
                       </td>
                       <td>
                         {r.status === 'quarantined' ? (
@@ -217,7 +224,8 @@ export function PluginBrowser(): React.JSX.Element {
                         ) : null}
                       </td>
                     </tr>
-                  ))}
+                    )
+                  })}
                 </tbody>
               </table>
             </div>
@@ -227,6 +235,72 @@ export function PluginBrowser(): React.JSX.Element {
         </div>
 
         <aside className="mu-plugins-side" aria-label="Scan and plug-in details" data-testid="plugin-browser-side">
+          {selected ? (
+            <section className="mu-plugins-selected" aria-label={`Selected plugin: ${selected.name}`} data-testid="plugin-selected">
+              <h3>{selected.name}</h3>
+              <dl className="mu-plugins-facts">
+                <dt>Vendor</dt><dd>{selected.status === 'quarantined' ? '—' : selected.vendor || 'Unknown'}</dd>
+                <dt>Version</dt><dd>{selected.version || '—'}</dd>
+                <dt>Type</dt><dd>{selected.category === 'instrument' ? 'Instrument' : selected.category === 'effect' ? 'Effect' : '—'}</dd>
+                <dt>Format</dt><dd>{selected.format}</dd>
+                <dt>Status</dt>
+                <dd data-testid="plugin-selected-status">
+                  {selected.status === 'quarantined' ? 'Quarantined' : 'OK'}
+                  {selected.trustedScan ? ' (Trusted scan)' : ''}
+                </dd>
+                {selected.status === 'quarantined' && selected.reason ? (
+                  <><dt>Reason</dt><dd data-testid="plugin-selected-reason">{selected.reason}</dd></>
+                ) : null}
+                {selected.detail ? <><dt>Detail</dt><dd data-testid="plugin-detail">{selected.detail}</dd></> : null}
+                <dt>File</dt><dd><span className="mu-plugins-path" title={selected.file}>{selected.file}</span></dd>
+                {hosting && selected.uid ? (
+                  <>
+                    <dt className="mu-plugins-hosting-dt">Hosting</dt>
+                    <dd className="mu-plugins-hosting-row">
+                      <Switch
+                        label="Always run alone"
+                        checked={hosting.alone.includes(selected.uid)}
+                        onChange={(on) => void changeHosting({ kind: 'alone', key: selected.uid!, alone: on })}
+                        testId="plugin-run-alone"
+                      />
+                      {hosting.history[selected.uid] ? (
+                        <>
+                          <span className="mu-note" data-testid="plugin-history">Isolated automatically after {historyText(hosting.history[selected.uid]!)}</span>
+                          <Button kind="ghost" onClick={() => void changeHosting({ kind: 'forget', key: selected.uid! })} data-testid="plugin-forget-history" title="Let this plugin share a process again (the next crash isolates it again)">Forget</Button>
+                        </>
+                      ) : null}
+                    </dd>
+                  </>
+                ) : null}
+              </dl>
+              {selected.status === 'quarantined' ? (
+                <div className="mu-plugins-selected-actions">
+                  <Button
+                    kind="secondary"
+                    disabled={scanning}
+                    title="Read this file again at the next scan"
+                    onClick={() => void act(() => pluginService.clearQuarantine(selected.file))}
+                    data-testid="plugin-side-try-again"
+                  >
+                    Retry scan
+                  </Button>
+                  {selected.canScanTrusted ? (
+                    <Button
+                      kind="ghost"
+                      disabled={scanning}
+                      onClick={() => void askTrusted(selected.file)}
+                      data-testid="plugin-side-scan-trusted"
+                    >
+                      Scan as Trusted…
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+            </section>
+          ) : (
+            <p className="mu-note" data-testid="plugin-side-empty">Select a plug-in to see details.</p>
+          )}
+
           <section className="mu-plugins-scan-card" data-testid="plugin-scan-card" aria-label="Scan">
             <p className="mu-note" data-testid="plugin-last-scan">{lastScanLabel}</p>
             {scanning && progress ? <ProgressBar label="Scanning plugins" value={progress.total ? progress.done / progress.total : undefined} /> : null}
@@ -289,65 +363,6 @@ export function PluginBrowser(): React.JSX.Element {
           <p className="mu-note mu-plugins-safety" data-testid="plugin-safety">
             Each plug-in is scanned in its own process so a crash never takes down the app.
           </p>
-
-          {selected ? (
-            <section className="mu-plugins-selected" aria-label={`Selected plugin: ${selected.name}`} data-testid="plugin-selected">
-              <h3>{selected.name}</h3>
-              <dl className="mu-plugins-facts">
-                <dt>Vendor</dt><dd>{selected.status === 'quarantined' ? '—' : selected.vendor || 'Unknown'}</dd>
-                <dt>Version</dt><dd>{selected.version || '—'}</dd>
-                <dt>Type</dt><dd>{selected.category === 'instrument' ? 'Instrument' : selected.category === 'effect' ? 'Effect' : '—'}</dd>
-                <dt>Format</dt><dd>{selected.format}</dd>
-                <dt>Status</dt><dd>{selected.status === 'quarantined' ? `Quarantined${selected.reason ? `: ${selected.reason}` : ''}` : 'Found'}{selected.trustedScan ? ' (Trusted scan)' : ''}</dd>
-                {selected.detail ? <><dt>Detail</dt><dd>{selected.detail}</dd></> : null}
-                <dt>File</dt><dd><span className="mu-plugins-path" title={selected.file}>{selected.file}</span></dd>
-                {hosting && selected.uid ? (
-                  <>
-                    <dt className="mu-plugins-hosting-dt">Hosting</dt>
-                    <dd className="mu-plugins-hosting-row">
-                      <Switch
-                        label="Always run alone"
-                        checked={hosting.alone.includes(selected.uid)}
-                        onChange={(on) => void changeHosting({ kind: 'alone', key: selected.uid!, alone: on })}
-                        testId="plugin-run-alone"
-                      />
-                      {hosting.history[selected.uid] ? (
-                        <>
-                          <span className="mu-note" data-testid="plugin-history">Isolated automatically after {historyText(hosting.history[selected.uid]!)}</span>
-                          <Button kind="ghost" onClick={() => void changeHosting({ kind: 'forget', key: selected.uid! })} data-testid="plugin-forget-history" title="Let this plugin share a process again (the next crash isolates it again)">Forget</Button>
-                        </>
-                      ) : null}
-                    </dd>
-                  </>
-                ) : null}
-              </dl>
-              {selected.status === 'quarantined' ? (
-                <div className="mu-plugins-selected-actions">
-                  <Button
-                    kind="secondary"
-                    disabled={scanning}
-                    title="Read this file again at the next scan"
-                    onClick={() => void act(() => pluginService.clearQuarantine(selected.file))}
-                    data-testid="plugin-side-try-again"
-                  >
-                    Retry scan
-                  </Button>
-                  {selected.canScanTrusted ? (
-                    <Button
-                      kind="ghost"
-                      disabled={scanning}
-                      onClick={() => void askTrusted(selected.file)}
-                      data-testid="plugin-side-scan-trusted"
-                    >
-                      Scan as Trusted…
-                    </Button>
-                  ) : null}
-                </div>
-              ) : null}
-            </section>
-          ) : (
-            <p className="mu-note" data-testid="plugin-side-empty">Select a plug-in to see details.</p>
-          )}
         </aside>
       </div>
       {confirm ? (

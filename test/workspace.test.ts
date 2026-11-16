@@ -73,7 +73,7 @@ test('one window per panel; the detached list follows the panel order', () => {
   assert.deepEqual(o.detached(), ['timeline'])
   o.clear()
   assert.deepEqual(o.detached(), [])
-  assert.deepEqual([...PANELS], ['library', 'preview', 'timeline', 'properties', 'mixer', 'jobs', 'browser', 'transport', 'arrangement', 'musicMixer', 'pianoRoll', 'history'])
+  assert.deepEqual([...PANELS], ['library', 'preview', 'timeline', 'properties', 'mixer', 'jobs', 'browser', 'transport', 'arrangement', 'musicMixer', 'pianoRoll', 'history', 'editIndex'])
 })
 
 test('main wiring: layout saved before windows close, never from the window manager when locked', () => {

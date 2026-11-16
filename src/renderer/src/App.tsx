@@ -109,7 +109,7 @@ import { focusClipField, focusClipStretch, focusClipTune, focusPanLaw } from './
 import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { MidiFileDialog } from './components/music/MidiFileDialog'
 import { exportMidiFile, importMidiFile, type MidiFileOutcome } from './store/midiFiles'
-import { exportTimelineFile, sendTimelineTo } from './store/timelineInterchange'
+import { exportTimelineFile, importTimelineFile, sendTimelineTo } from './store/timelineInterchange'
 import { SendTimelineDialog } from './components/SendTimelineDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
@@ -196,6 +196,7 @@ import { ACCOUNT_SETTINGS_CHANGED } from '../../shared/accounts'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
 import { HistoryPanel } from './components/HistoryPanel'
+import { EditIndexPanel } from './components/EditIndexPanel'
 import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
 import { assetToMedia, assetToTrack, forgetLibrary, movedAssets, refreshLibrary, useLibrary, useLibraryTitles } from './store/library'
 import {
@@ -223,6 +224,7 @@ import { projectBaseName, projectNameOf, projectNameProblem, renamedRecent, same
 import { lockOpenProjectsWhenAppLocks as lockProjectsOnAppLockPref } from '../../shared/lockOpenProjectsWhenAppLocks'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { captureHistoryLocation, jumpHistory, setHistoryOpen, setHistoryStudioHooks, useHistoryOpen } from './store/historyPanel'
+import { setEditIndexOpen, useEditIndexOpen } from './store/editIndexPanel'
 import { setHistoryLocationProvider } from './store/project'
 import { HISTORY_MENU_LIMIT } from '../../shared/history'
 import { setAdvancedMode } from './store/editorMode'
@@ -1069,6 +1071,7 @@ export default function App(): React.JSX.Element {
   )
   const mixerOpen = useMixerOpen()
   const historyOpen = useHistoryOpen()
+  const editIndexOpen = useEditIndexOpen()
   useEffect(() => {
     setHistoryLocationProvider(captureHistoryLocation)
     setHistoryStudioHooks({
@@ -2104,6 +2107,7 @@ export default function App(): React.JSX.Element {
     'music.record': { run: () => { window.dispatchEvent(new Event(MUSIC_RECORD_EVENT)) } },
     'music.importMidi': { run: () => void importMidiFile().then((o) => o && setMidiFile({ title: 'Import MIDI', outcome: o })) },
     'music.exportMidi': { run: () => void exportMidiFile().then((o) => o && setMidiFile({ title: 'Export MIDI', outcome: o })) },
+    'file.importTimeline': { run: () => void importTimelineFile().then((o) => o && setMidiFile({ title: 'Import timeline', outcome: o })) },
     'file.exportTimeline': { run: () => void exportTimelineFile().then((o) => o && setMidiFile({ title: 'Export timeline', outcome: o })) },
     'file.sendTimeline': { run: () => setSendTimeline(true) },
     // Keys for these live in the Arrangement (local); App bindings are the menu + Command Search path to the same edit.
@@ -2282,6 +2286,13 @@ export default function App(): React.JSX.Element {
         if (detached.includes('history')) void window.api.workspace.popOut('history')
         else setHistoryOpen(true)
       }
+    },
+    'timeline.editIndex': {
+      run: () => {
+        if (detached.includes('editIndex')) void window.api.workspace.popOut('editIndex')
+        else setEditIndexOpen(true)
+      },
+      checked: () => editIndexOpen || detached.includes('editIndex')
     },
     'prefs.open': {
       run: () => {
@@ -2812,6 +2823,7 @@ export default function App(): React.JSX.Element {
 
         {view === 'montage' && !projectLock && mixerOpen && !detached.includes('mixer') && <MixerPanel combined={studio === 'combined' && FLAGS.musicStudio} />}
         {!projectLock && historyOpen && !detached.includes('history') && <HistoryPanel />}
+        {view === 'montage' && !projectLock && editIndexOpen && !detached.includes('editIndex') && <EditIndexPanel />}
       </>
     )
   }

@@ -15,6 +15,7 @@ import { InspectorShell } from '../InspectorShell'
 import { DerivedAudioActions } from './DerivedAudioActions'
 import { ClipStretchControls } from './ClipStretchControls'
 import { ClipTuneControls } from './ClipTuneControls'
+import { ClipOfflineControls } from './ClipOfflineControls'
 import type { SectionDef } from '../montageSections'
 import type { NoteEdit } from '../../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../../shared/music/midi'
@@ -153,6 +154,7 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
       )}
       <DerivedAudioActions clipIds={[...selected]} onError={setDerivedProblem} />
       <ClipStretchControls key={clip.id} clip={clip} />
+      <ClipOfflineControls key={`offline-${clip.id}`} clip={clip} />
       <ClipTuneControls key={`tune-${clip.id}`} clip={clip} />
       {derivedProblem && <p role="alert" className="muted" data-testid="derive-problem">{derivedProblem}</p>}
       <p className="muted">Length {secs(clip.length)} s · source offset {secs(clip.sourceStart)} s. Drag the clip edges in the arrangement to trim.</p>

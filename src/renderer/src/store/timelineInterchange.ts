@@ -1,10 +1,11 @@
+import type { Project } from '../../../shared/types'
 import type { MidiFileOutcome } from './midiFiles'
+import * as store from './project'
 import { getState } from './project'
 
 /**
- * File > Export > Timeline for other editors… and Send timeline to… (FEATURE-timeline-interchange).
- * Main shows the save dialog, picks OTIO / FCP 7 XML / EDL from the chosen extension and writes the
- * file; this lists what the format doesn't carry so nothing is dropped silently. `null` = cancelled.
+ * File › Import/Export › Timeline interchange (OTIO / FCP 7 XML / FCPXML / EDL).
+ * Main shows the dialogs; this applies the result and lists missing media / not-translated notes.
  */
 type Reply = {
   ok?: boolean
@@ -18,15 +19,31 @@ type Reply = {
   importHint?: string
 }
 
+type ImportReply = {
+  ok?: boolean
+  cancelled?: boolean
+  error?: string
+  file?: string
+  project?: Project
+  missingMedia?: string[]
+  warnings?: string[]
+  tracks?: { video: number; audio: number }
+}
+
 export interface TimelineApp {
   id: string
   name: string
   /** The timeline format written for this editor (`interchange:apps`). */
-  format?: 'otio' | 'fcpxml' | 'edl'
+  format?: 'otio' | 'fcpxml' | 'edl' | 'fcpx'
   importHint?: string
 }
 
-const FORMAT_LABEL: Record<NonNullable<TimelineApp['format']>, string> = { otio: 'OTIO file', fcpxml: 'FCP 7 XML file', edl: 'EDL file' }
+const FORMAT_LABEL: Record<NonNullable<TimelineApp['format']>, string> = {
+  otio: 'OTIO file',
+  fcpxml: 'FCP 7 XML file',
+  fcpx: 'FCPXML file',
+  edl: 'EDL file'
+}
 
 /** Secondary line of a Send to row: what picking it writes and that it starts the editor. */
 export function timelineAppDetail(app: TimelineApp): string {
@@ -66,6 +83,30 @@ function outcome(r: Reply | undefined): MidiFileOutcome | null {
 export async function exportTimelineFile(): Promise<MidiFileOutcome | null> {
   const c = current()
   return outcome((await window.api.exportTimeline(c.project, c.protectedBy, c.name)) as Reply | undefined)
+}
+
+export async function importTimelineFile(): Promise<MidiFileOutcome | null> {
+  const c = current()
+  const r = (await window.api.importTimeline(c.project, c.protectedBy)) as ImportReply | undefined
+  if (r?.cancelled) return null
+  if (!r?.ok || !r.project) return { ok: false, message: r?.error ?? "The timeline couldn't be imported.", warnings: [] }
+  const imported = r.project
+  store.edit('Import timeline', (d) => {
+    d.media = imported.media as typeof d.media
+    d.audio = imported.audio as typeof d.audio
+    d.arrangement = imported.arrangement as typeof d.arrangement
+    d.render = { ...d.render, fps: imported.render.fps, resolution: imported.render.resolution }
+  })
+  const warnings = [...(r.warnings ?? [])]
+  const missing = r.missingMedia ?? []
+  if (missing.length) warnings.push(`Missing media (${missing.length}): ${missing.slice(0, 8).map((p) => p.split(/[\\/]/).pop()).join(', ')}${missing.length > 8 ? '…' : ''}`)
+  const file = (r.file ?? '').split(/[\\/]/).pop()
+  const t = r.tracks
+  return {
+    ok: true,
+    message: `Imported ${file}${t ? ` (${plural(t.video, 'video track')}, ${plural(t.audio, 'sound track')})` : ''}. Media stay linked where they are.`,
+    warnings
+  }
 }
 
 export async function timelineApps(): Promise<TimelineApp[]> {

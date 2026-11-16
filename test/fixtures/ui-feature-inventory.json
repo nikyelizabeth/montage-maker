@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 342,
-    "menuEntries": 226,
+    "commands": 344,
+    "menuEntries": 228,
     "withShortcut": 123,
     "localShortcuts": 120,
     "commandSearchOnly": 124,
@@ -1934,6 +1934,44 @@
           "via": "direct"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "file.importTimeline",
+      "label": "Timeline from other editors…",
+      "shortLabel": "Import timeline",
+      "category": "File",
+      "menus": [
+        "File > Import > Timeline from other editors…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.importTimelineFile",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Import > Timeline from other editors…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {
@@ -12680,6 +12718,43 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.editIndex",
+      "label": "Edit index…",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [
+        "Edit > Timeline > Edit index…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setEditIndexOpen",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Edit > Timeline > Edit index…",
       "secondaryAccess": [
         "Ctrl K"
       ],
