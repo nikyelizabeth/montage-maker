@@ -1,33 +1,33 @@
-﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: 3677ab320 cp1; cp2 = this commit (R12b-multiband cp2 ... [major])
-Done: cp1, cp2 (editor drawing + unused-band filter, help strip-multiband.md + shot, harness strip-multiband.mjs passAll 1366/1440, report)
-Next action: none - task done; UI review queued as planning/queue/3712e1-UIREVIEW-R12b-multiband.md
-Failing: none (full npm test 5450/2 fail/8 skip; both failures were pins fixed in this commit, re-run 18/18)
-Files in progress (uncommitted): none (dirty planning/* files were dirty on entry; not mine, not committed)
+﻿## STATE (updated 2026-11-15T13:00Z by claude-opus)
+Last commit: (cp1 commit) R12b-snapshots cp1: snapshot store + A/B + diff + undo
+Done: cp1 (src/shared/music/mixerSnapshot.ts + mixerSnapshotModel.ts, model.ts setMixSnapshots op, test/mixerSnapshot.test.ts 9/9)
+Next action: cp2 - Mixer UI (Snapshots menu: save/recall with diff, A/B, per-strip A/B, import template from another project incl. protected unlock), help page + harness shots.
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
-Status: done
+Status: ready
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: R12b-multiband
+Id: R12b-snapshots
 Release: 1.6.12
 Lane: A
-Size: large
-Depends: R12b-strip-core
-Owns: native/audio-service/**/multiband*, src/renderer/**/music/**/multiband*, test/**/multiband*, docs/help/music/**/multiband*, planning/reports/R12b-multiband.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
+Size: medium
+Depends: R12b-strip-finish
+Owns: src/shared/**/mixerSnapshot*, src/renderer/**/music/**/snapshot*, test/**/snapshot*, docs/help/music/**/snapshot*, planning/reports/R12b-snapshots.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; plaintext copies of protected mixer templates
 Patent: none known
-Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; latency reported to PDC
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
 Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-MX-7 multiband compressor (3–5 bands); linear-phase only if measured feasible; latency→PDC.
+MX-8 mixer snapshots/mix versions: named save/recall/A/B, undoable diff; per-strip A/B; import templates with protected unlock.
 
 ## Checkpoints
-1. DSP bands + fixtures. Done when tolerances table quoted.
-2. Latency→PDC + UI + help. Done when tests PASS.
+1. Snapshot store + A/B + diff + undo. Done when unit tests PASS.
+2. Per-strip A/B + import template. Done when protected-path test PASS; help+shots.
 
 
 ## Binding rules (every task)

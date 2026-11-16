@@ -30,6 +30,7 @@ import { CompError, compRegions, toTake, validateComping, type Comp, type CompPi
 import { musicOpFamily, runMusicBatchCommands, wrapAutomationRunResult } from './musicModelComplexityHelpers'
 import { gameMetadataProblem, type GameMetadata } from '../gameMetadata'
 import { vcaListProblem } from './vcaModel'
+import { mixSnapshotStoreProblem } from './mixerSnapshotModel'
 import { macroListProblem } from './macroModel'
 import { modulationListProblem } from './modulationModel'
 
@@ -634,6 +635,8 @@ export type MusicCommand =
   | { op: 'setMacros'; macros: unknown[]; label?: string }
   /** EP-2: replaces the modulator list (`modulation.ts` builds it). Validated; an empty list removes the key. */
   | { op: 'setModulation'; modulators: unknown[]; label?: string }
+  /** MX-8: replaces the mixer snapshot store (`mixerSnapshot.ts` builds it). Validated; `null` removes the key. */
+  | { op: 'setMixSnapshots'; store: unknown; label?: string }
   /** `source` (for a `music` media reference): added to `sources` in the same step when its id is not listed yet. */
   | { op: 'addClip'; trackId: string; clip: NewClip; source?: MusicSource }
   | { op: 'moveClip'; id: string; start: number; trackId?: string }
@@ -707,6 +710,7 @@ export function commandLabel(c: MusicCommand): string {
     case 'setVcas': return c.label ?? 'Change VCA'
     case 'setMacros': return c.label ?? 'Change macros'
     case 'setModulation': return c.label ?? 'Change modulation'
+    case 'setMixSnapshots': return c.label || 'Change mix snapshots'
     case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
     case 'renameMarker': return 'Rename location'
     case 'removeMarker': return 'Remove location'
@@ -723,7 +727,7 @@ export function commandLabel(c: MusicCommand): string {
 }
 
 /** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
-const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'setSpaces' | 'setVcas' | 'setMacros' | 'setModulation' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'setSpaces' | 'setVcas' | 'setMacros' | 'setModulation' | 'setMixSnapshots' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
   addMidiTrack: 'Add MIDI track',
   removeEmptyMidiTrack: 'Remove empty MIDI track',
   midi: 'Edit MIDI clip',
@@ -1506,6 +1510,16 @@ function runSetModulation(s: MusicSection, cmd: Extract<MusicCommand, { op: 'set
   return { ...s, modulators: structuredClone(cmd.modulators) }
 }
 
+function runSetMixSnapshots(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setMixSnapshots' }>): MusicSection | Refusal {
+  if (cmd.store === null) {
+    const { mixSnapshots: _old, ...rest } = s
+    return rest as MusicSection
+  }
+  const p = mixSnapshotStoreProblem(cmd.store)
+  if (p) return no(p)
+  return { ...s, mixSnapshots: structuredClone(cmd.store) }
+}
+
 /** Nested batch runner (batches do not nest; first refusal aborts the whole batch). */
 function runBatch(s: MusicSection, cmd: Extract<MusicCommand, { op: 'batch' }>): MusicSection | Refusal {
   return runMusicBatchCommands(s, cmd.commands, run, isMusicSection, no)
@@ -1524,6 +1538,7 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (family === 'spaces') return runSetSpaces(s, cmd as Extract<MusicCommand, { op: 'setSpaces' }>)
   if (family === 'vcas') return cmd.op === 'setMacros' ? runSetMacros(s, cmd) : runSetVcas(s, cmd as Extract<MusicCommand, { op: 'setVcas' }>)
   if (family === 'modulation') return runSetModulation(s, cmd as Extract<MusicCommand, { op: 'setModulation' }>)
+  if (family === 'mixSnapshots') return runSetMixSnapshots(s, cmd as Extract<MusicCommand, { op: 'setMixSnapshots' }>)
   if (family === 'clip') return runClipOps(s, cmd as ClipOpsCommand)
   if (family === 'clipStretch') return runClipStretch(s, cmd as Extract<MusicCommand, { op: 'setClipStretch' }>)
   if (family === 'comp') return runCompOps(s, cmd as CompOpsCommand)
