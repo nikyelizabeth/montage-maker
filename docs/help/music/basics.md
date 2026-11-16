@@ -106,4 +106,4 @@ Quick/Standard/Pro across every studio is planned, not three fully shipped music
 
 ![Real Music Studio starter project](images/music-overview.png)
 
-Related: [Devices](devices.md), [Recording](recording.md), [WAV export](export-wav.md). Full creator journey status is in J1; this page is not a claim that mastering/artwork/music-video stages are complete.
+Related: [Devices](devices.md), [Recording](recording.md), [Mix as audio file](export-wav.md). Full creator journey status is in J1; this page is not a claim that mastering/artwork/music-video stages are complete.

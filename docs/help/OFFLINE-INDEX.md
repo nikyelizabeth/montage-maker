@@ -17,6 +17,7 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | mv-lyrics | Lyrics | [music-video/lyrics.md](music-video/lyrics.md) | lyrics, lyric video, timing, LRC | Music Video › Edit › Timeline › Lyrics timing… (REACH-04) |
 | mv-transpose | Transpose | [music-video/transpose.md](music-video/transpose.md) | transpose, pitch, picture | Stub — not in app yet |
 | mv-loops | Loop browser | [music-video/loops.md](music-video/loops.md) | loop, sample, pack, download, Ctrl K | Present — Tools › Loop browser… (Library ∪ installed packs; remote download dark) |
+| music-export | Mix as audio file | [music/export-wav.md](music/export-wav.md) | mix, stems, WAV, AIFF, FLAC, MP3, export, File Export | Live — File › Export › Mix as audio file… + Ctrl K (REACH-28) |
 | mv-stems | Stem exchange | [music-video/stem-exchange.md](music-video/stem-exchange.md) | stems, exchange, export | Stub — not in app yet |
 | mv-workspace | Music Video workspace | [music-video/workspace.md](music-video/workspace.md) | music video, combined, studio pill | Partial — studio exists |
 | mv-actions | Music and video in one project | [music-video/combined-actions.md](music-video/combined-actions.md) | add video, sync, attach music, montage song, arrangement | Present — Ctrl K + Edit › Music Video + harness shot |

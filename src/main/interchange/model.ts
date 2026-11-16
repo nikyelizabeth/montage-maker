@@ -1,6 +1,6 @@
 /**
- * Timeline interchange (FEATURE-timeline-interchange-otio-send-to): a neutral, editor-agnostic view
- * of a project's resolved arrangement, read-only. The OTIO, EDL and FCP XML writers only read this.
+ * Timeline interchange: a neutral, editor-agnostic view of a project's resolved arrangement,
+ * read-only. The OTIO, EDL and FCP XML writers only read this. Types live in shared/interchange.
  *
  * Times are seconds on the project's output timeline (the same `scene.start + clip.start - offset`
  * mapping as `montageTimeline` / `previewHit`). Nothing here changes the project.
@@ -9,69 +9,10 @@ import { effectiveArrangement } from '../../shared/montage/effects'
 import { audioMix, musicClips, musicTimeline } from '../../shared/montage/audio'
 import type { Arrangement, ClipInstance, Scene, ScenePanel } from '../../shared/montage/model'
 import { PROTECTED_PREFIX } from '../../shared/library'
+import type { IxClip, IxMarker, IxOffline, IxTimeline, IxTrack } from '../../shared/interchange/types'
 import type { MediaItem, Project } from '../../shared/types'
 
-export type IxOffline = 'filler' | 'protected' | 'missing' | 'removed'
-
-export interface IxClip {
-  /** Display name in the receiving editor. */
-  name: string
-  /** Absolute file path; null for fillers and for media that must not leave the app (protected). */
-  path: string | null
-  /** Why `path` is null or the file is unusable. */
-  offline?: IxOffline
-  kind: 'video' | 'image' | 'gif' | 'audio' | 'filler'
-  /** Seconds on the output timeline where the clip starts (record in). */
-  at: number
-  /** Seconds it lasts on the output timeline. */
-  duration: number
-  /** Seconds into the source where it starts (source in). */
-  sourceIn: number
-  /** Playback speed (1 = normal; negative = reverse; 0 = freeze frame). */
-  speed: number
-  /** Natural length of the source in seconds when known (video/audio). */
-  sourceLength: number | null
-  /** Clip sound level in dB (0 = unchanged). */
-  gainDb: number
-  fadeIn?: number
-  fadeOut?: number
-  /** Transition into this clip from the previous one on the same track (dissolve/fade only). */
-  transitionIn?: { kind: 'dissolve' | 'fade'; duration: number }
-  /** Video clips only: the clip's own sound plays (has sound, not muted, not reversed/frozen). */
-  sound?: boolean
-  /** Video clips only: the source file has a sound stream (false when the project knows it has none). */
-  fileHasSound?: boolean
-}
-
-export interface IxTrack {
-  kind: 'video' | 'audio'
-  name: string
-  clips: IxClip[]
-}
-
-export interface IxMarker {
-  at: number
-  /** Range length in seconds (0 = a point). */
-  duration: number
-  name: string
-  /** #rrggbb */
-  color: string
-  note?: string
-}
-
-export interface IxTimeline {
-  name: string
-  fps: number
-  width: number
-  height: number
-  duration: number
-  /** Video tracks bottom first (panel 1 is the last, i.e. on top, as in the montage's stacking). */
-  video: IxTrack[]
-  audio: IxTrack[]
-  markers: IxMarker[]
-  /** What the project uses that the neutral timeline leaves out (shown before saving and in the file's notes). */
-  notTranslated: string[]
-}
+export type { IxClip, IxMarker, IxOffline, IxTimeline, IxTrack }
 
 const EPS = 1e-6
 /** Protected items are written without their file or title. */

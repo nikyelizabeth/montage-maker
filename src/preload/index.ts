@@ -354,9 +354,11 @@ const api = {
     library?: LibraryOutputChoice | null
   ): Promise<string> => ipcRenderer.invoke('jobs:addRender', p, skippedInputs, request ?? null, protectedBy ?? null, projectFile ?? null, library ?? null),
   exportTargets: (p: Project, request: ExportRequest): Promise<ExportTargets> => ipcRenderer.invoke('export:targets', p, request),
-  /** Timeline interchange: main asks where to save (.otio / .xml / .edl) and refuses protected projects. */
-  exportTimeline: (p: Project, protectedBy: string | null, name: string, preferred?: 'otio' | 'edl' | 'fcpxml'): Promise<unknown> =>
+  /** Timeline interchange: main asks where to save (.otio / .xml / .fcpxml / .edl) and refuses protected projects. */
+  exportTimeline: (p: Project, protectedBy: string | null, name: string, preferred?: 'otio' | 'edl' | 'fcpxml' | 'fcpx'): Promise<unknown> =>
     ipcRenderer.invoke('interchange:export', p, protectedBy, name, preferred ?? null),
+  /** Timeline interchange import: open dialog, parse, apply; refuses protected projects. */
+  importTimeline: (p: Project, protectedBy: string | null): Promise<unknown> => ipcRenderer.invoke('interchange:import', p, protectedBy),
   /** Editors found on this computer (ids and names only). */
   timelineApps: (): Promise<unknown> => ipcRenderer.invoke('interchange:apps'),
   /** Saves the timeline for one of `timelineApps`, starts it and shows the file. */
@@ -1032,7 +1034,9 @@ const api = {
       /** DAW-CARRY-4: reverse / consolidate / bounce audio clips into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`. */
       clips: (section: unknown, op: 'reverse' | 'consolidate' | 'bounce', clipIds: string[], refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:clips', section, op, clipIds, refs),
       /** DAW-E9: stretch / pitch-shift one clip from its original audio. Reply `{ ok, made?, cached?, reset? }` or `{ ok: false, error }`. */
-      stretch: (section: unknown, clipId: string, settings: { ratio: number; semitones: number; quality: 'draft' | 'normal' | 'high'; warp?: Array<{ src: number; dst: number }>; tune?: { scale: 'chromatic' | 'major' | 'minor'; key: number; amount: number; speed: number } }, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:stretch', section, clipId, settings, refs)
+      stretch: (section: unknown, clipId: string, settings: { ratio: number; semitones: number; quality: 'draft' | 'normal' | 'high'; warp?: Array<{ src: number; dst: number }>; tune?: { scale: 'chromatic' | 'major' | 'minor'; key: number; amount: number; speed: number } }, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:stretch', section, clipId, settings, refs),
+      /** R12b: process one clip offline from its original audio through a step history. Reply `{ ok, made?, cached?, reset? }` or `{ ok: false, error }`. */
+      offline: (section: unknown, clipId: string, history: unknown, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:offline', section, clipId, history, refs)
     }
   },
 

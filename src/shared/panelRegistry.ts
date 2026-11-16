@@ -25,7 +25,9 @@ const DEFAULT_DOCK: Readonly<Record<PanelId, LayoutRegion>> = {
   musicMixer: 'bottom',
   pianoRoll: 'bottom',
   // Floating panel (like mixer): not in the Automatic Advanced dock set; pop-out only via Edit › Undo history…
-  history: 'bottom'
+  history: 'bottom',
+  // Floating list (CE-edit-index): Ctrl K / Timeline › Edit index…; pop-out via panel registry
+  editIndex: 'bottom'
 }
 
 const MUSIC_ONLY: readonly PanelId[] = ['arrangement', 'musicMixer', 'transport', 'pianoRoll']

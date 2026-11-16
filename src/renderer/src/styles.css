@@ -7457,6 +7457,145 @@ input.narrow {
   letter-spacing: 0.04em;
   font-size: var(--font-sm);
 }
+
+/* Edit index (CE-edit-index): floating list alternative to the timeline canvas (UX-10). */
+.edit-index-panel {
+  position: fixed;
+  top: 48px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 60;
+  width: 520px;
+  max-width: calc(100% - 16px);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5); /* design-check-allow: legacy literal with no token yet */
+  color: var(--text);
+}
+.edit-index-panel.windowed {
+  position: static;
+  width: auto;
+  max-width: none;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.edit-index-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 8px;
+}
+.edit-index-head h3 {
+  margin: 0;
+  font-size: var(--font-md);
+}
+.edit-index-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.edit-index-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.edit-index-toolbar input[type='search'] {
+  width: 100%;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--panel-2);
+  color: var(--text);
+}
+.edit-index-sorts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.edit-index-sorts button {
+  padding: 2px 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: var(--font-xs);
+}
+.edit-index-sorts button.is-active {
+  color: var(--text);
+  border-color: var(--accent-2);
+  background: var(--hover);
+}
+.edit-index-note {
+  margin: 0 0 6px;
+}
+.edit-index-list {
+  flex: 1;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.edit-index-list:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.edit-index-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: 0.9fr 0.7fr 1.1fr 1.2fr 0.45fr 0.7fr;
+  gap: 4px;
+  align-items: center;
+  padding: 0 8px;
+  box-sizing: border-box;
+  cursor: pointer;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--font-xs);
+}
+.edit-index-row:hover {
+  background: var(--hover);
+}
+.edit-index-row.is-selected {
+  background: var(--hover-strong);
+}
+.edit-index-row.is-focused {
+  outline: 1px solid var(--accent-2);
+  outline-offset: -1px;
+}
+.edit-index-row.is-disabled {
+  opacity: 0.65;
+}
+.edit-index-cell {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.edit-index-cell.badges {
+  display: flex;
+  gap: 3px;
+  justify-content: flex-end;
+}
+.edit-index-cell.badges .badge {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--hover);
+  color: var(--muted);
+  font-size: var(--font-xs);
+}
+.edit-index-cell.badges .badge.off {
+  color: var(--text);
+  outline: 1px dashed var(--border);
+}
 .mixer-panel > header {
   position: sticky;
   top: -10px;
@@ -11221,8 +11360,8 @@ body:has([data-testid="player-float"]) .lib-storage {
 .mu-plugins-layout { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(calc(var(--space-8) * 9), 32%); gap: var(--space-4); align-items: stretch; }
 .mu-plugins-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: var(--space-2); }
 .mu-plugins-main > * { flex-shrink: 0; }
-.mu-plugins-main > .mu-plugins-scroll { flex: 0 1 auto; min-height: calc(var(--space-8) * 4); overflow-y: auto; border: var(--border-thin) solid var(--border); border-radius: var(--radius-md); }
-.mu-plugins-side { min-width: 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border: var(--border-thin) solid var(--border); border-radius: var(--radius-md); background: var(--panel); }
+.mu-plugins-main > .mu-plugins-scroll { flex: 0 1 auto; min-height: calc(var(--space-8) * 4); overflow-x: hidden; overflow-y: auto; border: var(--border-thin) solid var(--border); border-radius: var(--radius-md); }
+.mu-plugins-side { min-width: 0; min-height: 0; overflow-x: hidden; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); border: var(--border-thin) solid var(--border); border-radius: var(--radius-md); background: var(--panel); }
 .mu-plugins-scan-card,
 .mu-plugins-folders-card { display: flex; flex-direction: column; gap: var(--space-2); }
 .mu-plugins-scan-card h3,
@@ -11233,11 +11372,45 @@ body:has([data-testid="player-float"]) .lib-storage {
 .mu-plugins-safety { margin: 0; }
 .mu-plugins-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-overlay); }
 .mu-plugins-scroll tr.is-selected td { background: var(--state-selected); }
-/* POLISH-plugins-dialog: Name keeps a usable min width; Status reason wraps before the name wraps. */
+/* Dense list: fixed columns, single-line ellipsis; Status is a chip only (long text is in the side pane + row title). */
+.mu-plugins-scroll .mu-audio-table { table-layout: fixed; width: 100%; }
+.mu-plugins-scroll th,
+.mu-plugins-scroll td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
 .mu-plugins-scroll th:nth-child(1),
-.mu-plugins-scroll td:nth-child(1) { min-width: calc(var(--space-8) * 3); }
-.mu-plugins-scroll td:nth-child(5) { white-space: normal; max-width: calc(var(--space-8) * 4); }
-.mu-plugins-scroll td:last-child { width: 1%; white-space: nowrap; }
+.mu-plugins-scroll td:nth-child(1) { width: 28%; }
+.mu-plugins-scroll th:nth-child(2),
+.mu-plugins-scroll td:nth-child(2) { width: 16%; }
+.mu-plugins-scroll th:nth-child(3),
+.mu-plugins-scroll td:nth-child(3) { width: 12%; }
+.mu-plugins-scroll th:nth-child(4),
+.mu-plugins-scroll td:nth-child(4) { width: 10%; }
+.mu-plugins-scroll th:nth-child(5),
+.mu-plugins-scroll td:nth-child(5) { width: 18%; }
+.mu-plugins-scroll td:last-child { width: 16%; }
+.mu-plugins-scroll .mu-plugins-name.ui-btn {
+  display: block;
+  justify-content: flex-start;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 0;
+  padding-inline: 0;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mu-plugins-scroll td .ui-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.mu-plugins-scroll td .ui-btn {
+  min-height: 0;
+  min-width: 0;
+  padding-block: var(--space-1);
+}
 /* POLISH-DAW-E4a N1: not-processing cue without opacity on the label/value (readable in Light + HC). */
 .mu-plugslot-mix-idle .ui-label,
 .mu-plugslot-mix-idle .ui-slider-readout { color: var(--muted); }
@@ -11248,10 +11421,19 @@ body:has([data-testid="player-float"]) .lib-storage {
 /* POLISH-DAW-G2 U3: Show in mixer reads as an action (link affordance), not hint text. */
 .mu-outputs-show { text-decoration: underline; text-underline-offset: 2px; }
 .mu-plugins-detail { display: block; font-size: var(--font-xs); }
-.mu-plugins-selected { padding: var(--space-2) 0 0; border-top: var(--border-thin) solid var(--border); }
-.mu-plugins-facts { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-1) var(--space-4); margin: 0; }
+/* Selected plug-in is first in the side pane (Retry scan visible without scrolling); sticky if the pane scrolls. */
+.mu-plugins-selected {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: calc(var(--space-3) * -1) calc(var(--space-3) * -1) 0;
+  padding: var(--space-3);
+  border-bottom: var(--border-thin) solid var(--border);
+  background: var(--panel);
+}
+.mu-plugins-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-4); margin: 0; }
 .mu-plugins-facts dt { color: var(--text-muted); }
-.mu-plugins-facts dd { margin: 0; }
+.mu-plugins-facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 /* Folder + selected-file paths: one line, ellipsis; full path in title/tooltip (FIX-REACH-19). */
 .mu-plugins-path {
   display: block;

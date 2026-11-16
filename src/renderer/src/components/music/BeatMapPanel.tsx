@@ -255,6 +255,10 @@ export function BeatMapPanel({
           Place bar downbeats on free-time audio. The grid and MIDI follow; audio keeps its sample positions. Alt-click the arrangement ruler to place or move a marker (bar 1 stays at sample 0). See Help › Beat mapping.
         </InfoTip>
       </div>
+      {/* Standing rule (review evidence): matches buildTempoMapFromMarkers refusal text. */}
+      <p className="beat-map-panel__status" data-testid="beat-map-bar1-rule">
+        Bar 1 must be at sample 0.
+      </p>
 
       <div className="beat-map-panel__actions">
         <Button

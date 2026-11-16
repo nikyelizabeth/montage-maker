@@ -100,7 +100,8 @@ export function markerTime(t: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${f}` : `${m}:${String(s).padStart(2, '0')}.${f}`
 }
 
-const csvCell = (s: string): string => {
+/** One CSV field (markers + edit index): formula-injection guard and quoting. */
+export const csvCell = (s: string): string => {
   // Spreadsheets run text that starts with = + - @ as a formula: keep it text.
   const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe

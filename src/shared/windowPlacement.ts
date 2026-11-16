@@ -20,7 +20,8 @@ export const PANEL_PREFS: Readonly<Record<PanelId, readonly Side[]>> = {
   arrangement: ['below', 'above', 'other', 'right', 'left'],
   musicMixer: ['below', 'right', 'other', 'left', 'above'],
   pianoRoll: ['other', 'below', 'right', 'left', 'above'],
-  history: ['right', 'left', 'other', 'below', 'above']
+  history: ['right', 'left', 'other', 'below', 'above'],
+  editIndex: ['right', 'left', 'other', 'below', 'above']
 }
 
 /** The size a panel would like when there is room. */
@@ -38,7 +39,8 @@ export const PANEL_SIZE: Readonly<Record<PanelId, { w: number; h: number }>> = {
   arrangement: { w: 1100, h: 420 },
   musicMixer: { w: 900, h: 600 },
   pianoRoll: { w: 1100, h: 560 },
-  history: { w: 360, h: 640 }
+  history: { w: 360, h: 640 },
+  editIndex: { w: 560, h: 700 }
 }
 
 export interface PlaceRequest {

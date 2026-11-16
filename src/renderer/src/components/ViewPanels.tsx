@@ -14,6 +14,7 @@ import { AudioPanel } from './AudioPanel'
 import { InspectorShell } from './InspectorShell'
 import { JobsPanel } from './JobsPanel'
 import { HistoryPanel } from './HistoryPanel'
+import { EditIndexPanel } from './EditIndexPanel'
 import { MediaLibrary } from './MediaLibrary'
 import { MixerPanel } from './MixerPanel'
 import { montageSections, type MontageCtx, type SectionDef } from './montageSections'
@@ -170,4 +171,9 @@ export function JobsBody(): React.JSX.Element | null {
 /** Edit History in its own window (E7); jumps go to the editor as intents. */
 export function HistoryBody(): React.JSX.Element {
   return <HistoryPanel windowed />
+}
+
+/** Edit index in its own window (CE-edit-index); selection syncs through the shared selection store. */
+export function EditIndexBody(): React.JSX.Element {
+  return <EditIndexPanel windowed />
 }

@@ -38,6 +38,7 @@
   "src/renderer/src/components/Header.tsx": 5,
   "src/renderer/src/components/HeaderStudioBars.tsx": 7,
   "src/renderer/src/components/HistoryPanel.tsx": 2,
+  "src/renderer/src/components/EditIndexPanel.tsx": 4,
   "src/renderer/src/components/HomePage.tsx": 13,
   "src/renderer/src/components/HubView.tsx": 3,
   "src/renderer/src/components/InfoTip.tsx": 1,

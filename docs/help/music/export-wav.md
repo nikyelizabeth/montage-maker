@@ -2,6 +2,8 @@
 
 **File → Export → Mix as audio file…** (Ctrl K: "mix", "mp3", "flac", "stems"; or click the mix estimate chip in the Music studio bar) renders the music arrangement through the audio engine as a background job. It does not export the video part of the project. The **?** beside the **Audio** heading repeats the short notes below: the mix is made the same way it plays; FLAC and MP3 are encoded by the bundled FFmpeg; protected projects and encrypted profiles save the file encrypted (`.mmenc`) and no unencrypted copy is written; stems keep each track's sends and effects; another sample rate or mono is converted after the mix, with dither added last (TPDF at ±1 step when reducing to 16-bit).
 
+![File › Export with Mix as audio file… and Export MIDI…](images/export-file-menu.png)
+
 The window opens in **Normal** (pick *Audio only*, *Stems* or *Mix*, then Where, Length and Quality) or in the view you used last; **Advanced** holds every control listed below, and the **?** in the window's title row explains the two views. Both views edit the same choices, and the line at the bottom of the window always describes the file that will be rendered. See [Export: Normal and Advanced](../video/export-normal-advanced.md).
 
 ## Use it
@@ -50,7 +52,7 @@ The **Metadata** group in Advanced holds the tags. Each format stores what it ca
 
 Under **Export as**, choose *Stems: one file per track* (or *one file per folder or group*) to save separate files instead of one mix. The dialog shows how many files will be written (one per audible track or group, plus one if *Also save the full mix* is ticked). The metadata tags, if set, are the same for every stem. Pick a folder (the app asks; nothing else is written outside it). Each stem is the track rendered on its own with its own level, pan, effects and sends (so its reverb return is included); muted tracks and empty tracks are left out, and when some tracks are soloed only the soloed ones are saved (hover the file count to see this reminder). Files are named `Mix - 01 <track name>.<ext>`, with characters Windows does not allow replaced by `_`. Tick *Also save the full mix* to add `Mix - 00 Master`. The stems are rendered one after the other as separate jobs; cancelling one cancels the rest and removes the stems already written; if one fails the ones not started are cancelled. In a protected project every stem is saved encrypted (`.mmenc`) and no unencrypted audio is written. Because stems are summed before the master's effects, adding them up matches the full mix only when the master bus has no processing. Stems are written at the sample rate and channel choice picked for the mix.
 
-![The Mix as audio file dialog set to Stems: one file per track, showing the file count](images/export-stems-dialog.png)
+![Mix as audio file, Advanced: Stems one file per track, Format WAV 24-bit, file count beside Export as, Sample rate and Channels, footer summarising the render](images/export-stems-dialog.png)
 
 ## Several formats at once
 
@@ -69,7 +71,13 @@ MIDI is exported separately with **File → Export → Export MIDI…** (tempo m
 
 ## Shortcuts
 
-No dedicated export-mix shortcut is registered. Use the menu/current command search action.
+| Action | Where |
+|---|---|
+| Open Mix as audio file… | **File › Export › Mix as audio file…** |
+| Same command | Ctrl K → type `mix`, `stems`, `flac` or `mp3` |
+| Estimate chip | Music studio bar (opens the same window) |
+
+No dedicated single-key shortcut is registered for the mix export.
 
 ## Limits and troubleshooting
 

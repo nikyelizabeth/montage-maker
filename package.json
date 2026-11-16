@@ -118,7 +118,8 @@
     "docs:copy-instrument-shots": "node -e \"const f=require('fs');const s='planning/app/shots/codex-instrument-';const d='docs/help/music/images/';f.copyFileSync(s+'picker-1280x800.png',d+'instrument-picker.png');f.copyFileSync(s+'bounce-1280x800.png',d+'instrument-bounce.png')\"",
     "ci:packaged-service": "node scripts/ci/check-packaged-service.mjs",
     "verify:dev": "node scripts/verify-dev-env.mjs",
-    "help:offline:gen": "node scripts/gen-offline-help.mjs"
+    "help:offline:gen": "node scripts/gen-offline-help.mjs",
+    "help:coverage:gen": "node scripts/gen-help-coverage.mjs"
   },
   "build": {
     "appId": "com.montagemaker.app",

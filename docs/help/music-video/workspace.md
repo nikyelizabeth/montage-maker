@@ -22,6 +22,11 @@ Save your own layout with **Window › Save workspace layout…**. Custom layout
 - Workspace layouts: **View › Workspace presets**, **Window › Save workspace layout…**, **Window › Manage presets…**.
 - Help: F1 or **? Help**.
 
+## Music band under the timeline
+When the project has music, Music Video shows the same arrangement tracks (waveforms, clips, section ruler) in a band under the picture timeline. It is not a second copy of the song. A project with no music shows the empty state with **Add audio**.
+
+This band does **not** add separate energy-curve, cut-marker, or pulse overlay lanes. Beat / cut-to-beat and related R14 analysis tools stay on their own stub pages until those features ship ([Beat and tempo analysis](beat-tempo-analysis.md), [Cut to beat](cut-to-beat.md)).
+
 ## Limits and troubleshooting
 - Other R14 tools (beat tools, lyrics, loop browser, stem exchange, and so on) ship on their own help pages as they land.
 - Music features remain behind Music Studio availability; video-only projects do not start the audio service.
@@ -34,4 +39,5 @@ Quick / Standard / Pro follow the shared mode rules; unfinished R14 tools stay d
 ## Evidence
 - Built-in preset and custom save/load: `test/workspacePreset.test.ts` (R14 Music Video Production).
 - Studio naming and pill behaviour: earlier Music Video rename / nav work.
+- Music band honesty (arrangement only; no energy/cuts/pulse teaser): REACH-29 — `test/reach29CombinedMusicLanesHonesty.test.ts`, harness `planning/app/checks/reach-29-combined-music-lanes.mjs`.
 - Further R14 polish screenshots land with each feature.

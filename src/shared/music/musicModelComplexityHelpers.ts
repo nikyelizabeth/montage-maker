@@ -82,6 +82,7 @@ export type MusicOpFamily =
   | 'mixSnapshots'
   | 'clip'
   | 'clipStretch'
+  | 'clipOffline'
   | 'comp'
   | 'automation'
   | 'batch'
@@ -100,6 +101,7 @@ const FAMILY_OPS: ReadonlyArray<{ family: MusicOpFamily; ops: readonly string[] 
   { family: 'mixSnapshots', ops: ['setMixSnapshots'] },
   { family: 'clip', ops: MUSIC_OP_CLIP },
   { family: 'clipStretch', ops: ['setClipStretch'] },
+  { family: 'clipOffline', ops: ['setClipOffline'] },
   { family: 'comp', ops: MUSIC_OP_COMP },
   { family: 'automation', ops: MUSIC_OP_AUTOMATION },
   { family: 'batch', ops: ['batch'] },

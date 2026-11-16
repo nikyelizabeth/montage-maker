@@ -74,8 +74,8 @@ import { copyAttributes, getCopied, openPasteDialog, usePasteDialog } from '../s
 import { addMarkerAt, gotoMarker, moveMarker, removeMarker, setMarker } from '../store/markerEdits'
 import { markerSnapPoints, markerTime, MARKER_COLORS, snapTime as snapToPoints, type Marker } from '../../../shared/montage/markers'
 import { MarkersPanel } from './MarkersPanel'
-import { applyDropScope, resolveDragItems } from '../store/panelDropScope'
-import { draggedNow, droppedEffect, droppedItems, endDrag, isEffectDrag } from '../store/dragPayload'
+import { applyDropScope, applySubclipDrop, resolveDragItems, resolveSubclipDrop } from '../store/panelDropScope'
+import { draggedNow, droppedEffect, droppedItems, droppedSubclip, endDrag, isEffectDrag } from '../store/dragPayload'
 import { useLibrary } from '../store/library'
 import { lastDropScope, rememberDropScope } from '../store/panelMenu'
 import { dropChoices, laneOf, SCOPE_LABEL, SCOPE_TIP } from '../../../shared/montage/panelScope'
@@ -2934,6 +2934,29 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       const picked = selectedRefs()
       const refs = picked.some((r) => refKey(r) === refKey(target)) ? picked : [target]
       applyToRefs(refs, effectFields(fx), fx.type === 'filter' ? 'Apply filter' : 'Apply transition')
+      return
+    }
+    // Named subclip: insert one trimmed clip (trimIn + span), refuse missing/protected like media drag.
+    const sub = editable ? droppedSubclip(e.dataTransfer) : null
+    if (sub) {
+      e.preventDefault()
+      endDrag()
+      const rect = scroller.current!.getBoundingClientRect()
+      const x = e.clientX - rect.left
+      const row = rowAt(e.clientY - rect.top)
+      const a = project.arrangement
+      const onLabel = x < LABEL_W
+      const at = sceneAt(a, onLabel ? playhead.current : timeAt(x))
+      const cell = at && row >= 0 ? at.scene.panels.find((q) => q.index === row) : undefined
+      const lane = at && cell ? at.scene.panels.find((q) => q.id === (laneOf(a, at.scene.id, cell.id) ?? '')) : undefined
+      if (!at || !cell || !lane) return
+      const local = (onLabel ? playhead.current : timeAt(x)) - at.scene.start + lane.offset
+      const shown = lane.clips.find((c) => local >= c.start - 1e-9 && local < c.start + c.duration - 1e-9)
+      const resolved = resolveSubclipDrop(sub, project, mediaProblem)
+      if (!resolved.ok) return setPanelNote(resolved.why)
+      if (!applySubclipDrop({ scene: at.scene.id, panel: lane.id, before: shown?.id ?? null }, resolved)) {
+        setPanelNote('Could not place that subclip here')
+      }
       return
     }
     const pl = droppedItems(e.dataTransfer)

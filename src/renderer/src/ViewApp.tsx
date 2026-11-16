@@ -14,7 +14,7 @@ import { TransportBar, useTransportState } from './components/music/TransportBar
 import { Arrangement } from './components/music/Arrangement'
 import { setMusicPlayhead } from './store/musicTransport'
 import { TimelineView } from './components/TimelineView'
-import { HistoryBody, JobsBody, MixerBody, SectionsBody, sectionTitle } from './components/ViewPanels'
+import { EditIndexBody, HistoryBody, JobsBody, MixerBody, SectionsBody, sectionTitle } from './components/ViewPanels'
 import { startViewMode, useShared, viewRedo, viewUndo } from './store/viewReplica'
 import { startViewUi, uiCmd, uiSet, useUi } from './store/viewUi'
 import './styles.css'
@@ -74,6 +74,8 @@ function Body({ panel, section }: { panel: PanelId; section?: string }): React.J
       return <JobsBody />
     case 'history':
       return <HistoryBody />
+    case 'editIndex':
+      return <EditIndexBody />
     case 'transport':
       return <TransportBar sampleRate={48000} engineReady />
     case 'musicMixer':

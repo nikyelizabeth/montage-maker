@@ -11,7 +11,7 @@ import {
 // to what can pop out (main's popOut, ViewApp's ready state, AdvancedView's region pop-out buttons) and needs review.
 const POP_OUT_AT_B1: Record<string, boolean> = {
   library: true, preview: false, timeline: true, properties: true, mixer: true, jobs: true, browser: true,
-  transport: true, arrangement: true, musicMixer: true, pianoRoll: true, history: true
+  transport: true, arrangement: true, musicMixer: true, pianoRoll: true, history: true, editIndex: true
 }
 
 test('parity: canPopOut per panel id equals the pre-B1 VIEW_READY result and the frozen table', () => {
