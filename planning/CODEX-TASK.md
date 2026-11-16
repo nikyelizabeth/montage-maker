@@ -1,12 +1,12 @@
-﻿## STATE (updated 2026-11-15T13:00Z by claude-opus)
-Last commit: (cp1 commit) R12b-snapshots cp1: snapshot store + A/B + diff + undo
-Done: cp1 (src/shared/music/mixerSnapshot.ts + mixerSnapshotModel.ts, model.ts setMixSnapshots op, test/mixerSnapshot.test.ts 9/9)
-Next action: cp2 - Mixer UI (Snapshots menu: save/recall with diff, A/B, per-strip A/B, import template from another project incl. protected unlock), help page + harness shots.
+﻿## STATE (updated 2026-11-15T15:30Z by claude-opus)
+Last commit: (cp2 commit) R12b-snapshots cp2: Snapshots menu, A/B, mix templates, help
+Done: cp1, cp2 (task done; report planning/reports/R12b-snapshots.md; UIREVIEW queued 3712f1)
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus

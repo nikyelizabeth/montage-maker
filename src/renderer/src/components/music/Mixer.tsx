@@ -33,6 +33,8 @@ import { meterReadout } from '../../../../shared/meterBridge'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { MixerVcaStrips, VcaMemberChip } from './mixerVca'
+import { SnapshotMenu } from './snapshotPanel'
+import { abToggleCommand } from '../../../../shared/music/mixerSnapshot'
 import { ModulationDialog } from './modulationPanel'
 import { addVcaCommand, readVcas, vcaTrackIds } from '../../../../shared/music/vca'
 import { addMacroCommand, readMacros } from '../../../../shared/music/macros'
@@ -781,6 +783,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       musicCommand(addMacroCommand(s, { id: `macro-${crypto.randomUUID().slice(0, 8)}`, name: `Macro ${readMacros(s).length + 1}`, value: 1, targets: picked.map((t) => ({ kind: 'gainDb' as const, id: t.id, min: Math.max(MIN_GAIN_DB, t.gainDb - 24), max: t.gainDb })) }))
     } },
     'music.modulation': { run: () => setModulationOpen(true) },
+    'music.mixAb': { run: () => { const r = abToggleCommand(sectionRef.current); if (r.ok) musicCommand(r.command) } },
   }), [])
   const [live, setLive] = useState<Record<string, number> | null>(null)
   const gesture = useRef<FaderGesture | null>(null)
@@ -879,6 +882,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
         ) : null}
         </div>
         </DetailsMenu>
+        {!isViewWindow() ? <SnapshotMenu section={section} selected={selection} /> : null}
         {spill ? (
           <span className="mx-spill" data-testid="mixer-spill-banner" role="status">
             <span className="small">Spill: {vcas.find((v) => v.id === spill)?.name}</span>

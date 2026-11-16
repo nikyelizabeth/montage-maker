@@ -684,6 +684,15 @@ h3:first-child {
 .mixer.docked .mx-view-menu[open] .mx-tools { flex-direction: column; align-items: stretch; width: 200px; padding: 6px; background: var(--surface-mixer); border: 1px solid var(--border); border-radius: 6px; }
 .mx-view-inline { display: contents; }
 .mx-view-inline > .mx-view-tools { display: contents; }
+/* MX-8 Snapshots menu */
+.mixsnap { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: var(--space-3); min-width: calc(var(--space-8) * 11); max-height: 70vh; overflow-y: auto; padding: var(--space-3); background: var(--surface-mixer); border: 1px solid var(--border); border-radius: var(--radius-sm, 4px); }
+.mixsnap-row { display: flex; flex-wrap: wrap; justify-content: flex-start; align-items: center; gap: var(--space-2); }
+.mixsnap-row .ui-textfield { flex: 1 1 auto; }
+.mixsnap-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.mixsnap-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
+.mixsnap-diff { width: 100%; border-collapse: collapse; margin-top: var(--space-2); }
+.mixsnap-diff th, .mixsnap-diff td { text-align: left; padding: var(--space-1) var(--space-2); border-bottom: 1px solid var(--border); }
+.mixsnap h4 { margin: var(--space-2) 0 0; color: var(--muted); }
 .music-transport .transport-counter, .music-transport .transport-time, .music-transport .transport-tempo { padding: 2px 10px; }
 .transport-time { font-variant-numeric: tabular-nums; min-width: 6.5em; }
 /* Mirage counter (Main.png): accent BARS | BEATS, TIME and BPM readouts in bordered panels */

@@ -1,14 +1,15 @@
-# CODEX-REPORT: R12b-multiband
+# CODEX-REPORT: R12b-snapshots
 
 Agent: claude-opus
-Result: done (full report: planning/reports/R12b-multiband.md)
+Result: done (full report: planning/reports/R12b-snapshots.md)
 
-Journey: Music Studio mix — a track takes a Multiband compressor; edit, undo, play (live GR) and export work end to end
-(harness strip-multiband passAll at 1366x768 and 1440x900). No journey regressed.
+Journey: Music Studio mix — save named mixes, Compare (diff), Recall (one undo step), mix A/B and strip A/B, profile mix
+templates (protected ones sealed only and applied only to protected projects). Harness mixer-snapshots passAll at 1366x768 and
+1440x900: export after Recall equals the original export exactly. No journey regressed.
 
-- Native type 16 (protocol 35): 3–5 bands, Linkwitz-Riley crossovers with allpass alignment (flat sum 0.0000 dB), per-band
-  threshold/ratio/attack/release/gain, look-ahead reported to PDC (engine chain latency 96 frames at 2 ms). Linear phase not
-  built (latency/memory); recorded under Limits.
-- Tests: dsp fixtures pass; test:rt ALL PASSED (0/1/3 workers); multibandEditor 7/7; full npm test 5450 pass / 2 fail / 8
-  skip — both failures were protocol/control-count pins, fixed in the final commit and re-run 18/18; build ok.
-- Follow-up: planning/queue/3712e1-UIREVIEW-R12b-multiband.md.
+Tests: mixerSnapshot 9/9, mixerSnapshotTemplates 7/7 (protected path), full npm test 5476 tests / 5468 pass / 0 fail / 8 skip,
+typecheck clean, build ok.
+
+Manager: `music.mixAb` was added to docs/automation/exposed-commands.json (sensitive path) - please confirm.
+
+Follow-up: planning/queue/3712f1-UIREVIEW-R12b-snapshots.md

@@ -922,6 +922,12 @@ const api = {
       save: (preset: unknown, overwrite: boolean, protectedProject: boolean): Promise<unknown> => ipcRenderer.invoke('trackPresets:save', preset, overwrite, protectedProject),
       remove: (id: string): Promise<unknown> => ipcRenderer.invoke('trackPresets:delete', id)
     },
+    /** MX-8 mix templates (main: mixerSnapshotTemplateStore.ts). Replies are `{ ok, reason }`; no path crosses. */
+    mixTemplates: {
+      list: (): Promise<unknown> => ipcRenderer.invoke('mixTemplates:list'),
+      save: (template: unknown, overwrite: boolean, protectedProject: boolean): Promise<unknown> => ipcRenderer.invoke('mixTemplates:save', template, overwrite, protectedProject),
+      remove: (id: string): Promise<unknown> => ipcRenderer.invoke('mixTemplates:delete', id)
+    },
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
     /** Test hooks only: manual null clock with a test input of `channels` channels / advance it by `frames`. Optional `loopbackDelayFrames` for Measure round-trip shots. */
     debugNull: (channels: number, opts?: { realtime?: boolean; loopbackDelayFrames?: number }): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels, opts),

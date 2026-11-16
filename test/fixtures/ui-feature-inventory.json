@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 341,
+    "commands": 342,
     "menuEntries": 226,
     "withShortcut": 123,
     "localShortcuts": 120,
-    "commandSearchOnly": 123,
+    "commandSearchOnly": 124,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -5238,6 +5238,51 @@
           "where": "Mixer › Add routing track",
           "label": "Add VCA",
           "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.mixAb",
+      "label": "Switch mix A/B",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.mixAb",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Snapshots",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Mix A / B"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Snapshots",
+          "label": "Mix A / B",
+          "via": "direct"
         }
       ],
       "permission": null
