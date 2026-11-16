@@ -1,0 +1,220 @@
+{
+  "size": "1366x768",
+  "shots": [
+    "uireview-mixer-modulation-follower-top-mirage-1366x768.png",
+    "uireview-mixer-modulation-follower-later-mirage-1366x768.png",
+    "uireview-mixer-modulation-follower-removed-mirage-1366x768.png",
+    "uireview-mixer-modulation-follower-card-studio-1366x768.png",
+    "uireview-mixer-modulation-follower-card-hardware-1366x768.png",
+    "uireview-mixer-modulation-follower-card-light-1366x768.png",
+    "uireview-mixer-modulation-follower-card-gray-1366x768.png",
+    "uireview-mixer-modulation-follower-card-pink-1366x768.png",
+    "uireview-mixer-modulation-follower-card-hc-1366x768.png"
+  ],
+  "cards": [
+    {
+      "name": "Follower 1",
+      "text": "Follower 1 Follower On Bipolar Remove modulator Listens to Kick Pad Later vocal Attack 10 ms Release 200 ms Pad · Volume Depth -50% Response Linear Exponential Logarithmic Remove Modulate Add a parameter… Kick · Volume Kick · Pan Pad · Pan Pad · highpass · Frequency Pad · highpass · Slope Pad · highpass · Dry/wet Later vocal · Volume Later vocal · Pan Master · Volume Master · highpass · Frequency Master · highpass · Slope Master · highpass · Dry/wet",
+      "listensTo": "Kick",
+      "sources": [
+        "Kick",
+        "Pad",
+        "Later vocal"
+      ],
+      "modulate": [
+        "Add a parameter…",
+        "Kick · Volume",
+        "Kick · Pan",
+        "Pad · Pan",
+        "Pad · highpass · Frequency",
+        "Pad · highpass · Slope",
+        "Pad · highpass · Dry/wet",
+        "Later vocal · Volume",
+        "Later vocal · Pan",
+        "Master · Volume",
+        "Master · highpass · Frequency",
+        "Master · highpass · Slope",
+        "Master · highpass · Dry/wet"
+      ],
+      "targets": [
+        "Pad · Volume"
+      ],
+      "sliders": [
+        "Attack 10 ms",
+        "Release 200 ms",
+        "Depth -50%"
+      ]
+    },
+    {
+      "name": "Follower 2",
+      "text": "Follower 2 Follower On Bipolar Remove modulator Listens to Kick Pad Later vocal Attack 5 ms Release 150 ms Pad · Pan Depth 40% Response Linear Exponential Logarithmic Remove A follower can only listen to a track that plays before the one it moves. Move the source track above it, or follow a track that feeds it. Modulate Add a parameter… Kick · Volume Kick · Pan Pad · Volume Pad · highpass · Frequency Pad · highpass · Slope Pad · highpass · Dry/wet Later vocal · Volume Later vocal · Pan Master · ",
+      "listensTo": "Later vocal",
+      "sources": [
+        "Kick",
+        "Pad",
+        "Later vocal"
+      ],
+      "modulate": [
+        "Add a parameter…",
+        "Kick · Volume",
+        "Kick · Pan",
+        "Pad · Volume",
+        "Pad · highpass · Frequency",
+        "Pad · highpass · Slope",
+        "Pad · highpass · Dry/wet",
+        "Later vocal · Volume",
+        "Later vocal · Pan",
+        "Master · Volume",
+        "Master · highpass · Frequency",
+        "Master · highpass · Slope",
+        "Master · highpass · Dry/wet"
+      ],
+      "targets": [
+        "Pad · Pan"
+      ],
+      "sliders": [
+        "Attack 5 ms",
+        "Release 150 ms",
+        "Depth 40%"
+      ]
+    },
+    {
+      "name": "Follower 3",
+      "text": "Follower 3 Follower On Bipolar Remove modulator ℹ The track this follower listens to was removed. Choose another source track. Listens to Removed track Kick Pad Later vocal Attack 20 ms Release 300 ms Pad · Volume Depth 30% Response Linear Exponential Logarithmic Remove Modulate Add a parameter… Kick · Volume Kick · Pan Pad · Pan Pad · highpass · Frequency Pad · highpass · Slope Pad · highpass · Dry/wet Later vocal · Volume Later vocal · Pan Master · Volume Master · highpass · Frequency Master ·",
+      "listensTo": "Removed track",
+      "sources": [
+        "Removed track",
+        "Kick",
+        "Pad",
+        "Later vocal"
+      ],
+      "modulate": [
+        "Add a parameter…",
+        "Kick · Volume",
+        "Kick · Pan",
+        "Pad · Pan",
+        "Pad · highpass · Frequency",
+        "Pad · highpass · Slope",
+        "Pad · highpass · Dry/wet",
+        "Later vocal · Volume",
+        "Later vocal · Pan",
+        "Master · Volume",
+        "Master · highpass · Frequency",
+        "Master · highpass · Slope",
+        "Master · highpass · Dry/wet"
+      ],
+      "targets": [
+        "Pad · Volume"
+      ],
+      "sliders": [
+        "Attack 20 ms",
+        "Release 300 ms",
+        "Depth 30%"
+      ]
+    }
+  ],
+  "geometry": {
+    "dialog": [
+      333,
+      60,
+      620,
+      579
+    ],
+    "win": [
+      1285,
+      700
+    ],
+    "inside": true,
+    "list": {
+      "client": 420,
+      "scroll": 752,
+      "clientW": 571,
+      "scrollW": 571
+    }
+  },
+  "passAll": true,
+  "results": [
+    {
+      "name": "the WAV is imported and the project saved",
+      "pass": true
+    },
+    {
+      "name": "Modulation… opens the dialog",
+      "pass": true
+    },
+    {
+      "name": "three follower cards",
+      "pass": true,
+      "detail": [
+        "Follower 1",
+        "Follower 2",
+        "Follower 3"
+      ]
+    },
+    {
+      "name": "first card listens to Kick, modulates Pad volume",
+      "pass": true,
+      "detail": {
+        "name": "Follower 1",
+        "text": "Follower 1 Follower On Bipolar Remove modulator Listens to Kick Pad Later vocal Attack 10 ms Release 200 ms Pad · Volume Depth -50% Response Linear Exponential Logarithmic Remove Modulate Add a parameter… Kick · Volume Kick · Pan Pad · Pan Pad · highpass · Frequency Pad · highpass · Slope Pad · highpass · Dry/wet Later vocal · Volume Later vocal · Pan Master · Volume Master · highpass · Frequency Master · highpass · Slope Master · highpass · Dry/wet",
+        "listensTo": "Kick",
+        "sources": [
+          "Kick",
+          "Pad",
+          "Later vocal"
+        ],
+        "modulate": [
+          "Add a parameter…",
+          "Kick · Volume",
+          "Kick · Pan",
+          "Pad · Pan",
+          "Pad · highpass · Frequency",
+          "Pad · highpass · Slope",
+          "Pad · highpass · Dry/wet",
+          "Later vocal · Volume",
+          "Later vocal · Pan",
+          "Master · Volume",
+          "Master · highpass · Frequency",
+          "Master · highpass · Slope",
+          "Master · highpass · Dry/wet"
+        ],
+        "targets": [
+          "Pad · Volume"
+        ],
+        "sliders": [
+          "Attack 10 ms",
+          "Release 200 ms",
+          "Depth -50%"
+        ]
+      }
+    },
+    {
+      "name": "removed source shown as \"Removed track\"",
+      "pass": true,
+      "detail": "Removed track"
+    },
+    {
+      "name": "dialog inside the window, no horizontal overflow",
+      "pass": true,
+      "detail": {
+        "dialog": [
+          333,
+          60,
+          620,
+          579
+        ],
+        "win": [
+          1285,
+          700
+        ],
+        "inside": true,
+        "list": {
+          "client": 420,
+          "scroll": 752,
+          "clientW": 571,
+          "scrollW": 571
+        }
+      }
+    }
+  ]
+}

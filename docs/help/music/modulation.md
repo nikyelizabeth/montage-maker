@@ -22,6 +22,8 @@ Click **Modulation…** under the mixer, or press **Ctrl K** and run **Modulatio
 | **MIDI source** | Follows the MIDI on a track: **Note velocity**, a **Controller (CC)**, **Pitch bend**, **Channel pressure** or **Key pressure (MPE)**. The value stays until the next event. |
 | **Audio follower** | Follows how loud another track is (**Listens to**). **Attack** sets how fast it rises when the track gets louder, **Release** how fast it falls back. It moves a track's **Volume** or **Pan**, a built-in effect's **Dry/wet** or ranged parameter, or the **Master** volume and master effects. For example, to make a pad duck under the kick drum, let it listen to the kick and move the pad's volume with a negative depth; to open a filter with the drums, move the filter's **Frequency** with a positive depth. |
 
+![The Modulation dialog with an audio follower named Follower 1: it listens to Kick (Attack 10 ms, Release 200 ms) and moves Pad · Volume with a depth of -50 %. Below it, Follower 2 listens to Later vocal and says it can only listen to a track that plays before the one it moves.](images/modulation-follower.png)
+
 | Control | What it does |
 | --- | --- |
 | **On** | Turns the modulator off and on. When it is off, the parameters follow their automation again, exactly as before. |
