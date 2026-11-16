@@ -1,30 +1,37 @@
-﻿Status: done
+﻿## STATE (updated 2026-11-15T21:30 by claude-opus)
+Last commit: (this commit) UIREVIEW ME4 oversample dynamics: verdict FAIL, fix task 3713b11a queued
+Done: cp1 (4 shots read), cp2 (report), cp3 (fix task queued)
+Next action: none; task done
+Failing: none
+Files in progress (uncommitted): none of mine (dirty planning files from the runner left untouched)
+
+# Task
+
+Status: done
 Model: opus
-Id: R12b3-UIREVIEW-R12b2-offline-processing-shots-review
-Release: 1.6.13
+Agents: claude-opus
+Id: UIREVIEW-R12b-ME4-oversample-dynamics
+Release: 1.6.12
 Lane: A
 Size: small
-Depends: R12b2-offline-processing-shots-review
-Owns: planning/reports/R12b3-UIREVIEW-R12b2-offline-processing-shots-review.md, planning/reports/fidelity (review images only)
+Depends: R12b-ME4-oversample-dynamics
+Owns: planning/reports/UIREVIEW-R12b-ME4-oversample-dynamics.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
 Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Patent: none known
 
 # Goal
-UI reviewer (template planning/templates/UIREVIEW-TEMPLATE.md; owner rules 2026-11-08). You did NOT build this. Review the "Offline processes" inspector group (src/renderer/src/components/music/ClipOfflineControls.tsx) in the Music Studio Clip inspector.
-Evidence: planning/app/shots/r12b2-offline-{heading-mirage,mirage,light,hc,edited-mirage}-1366x768.png (check: planning/app/checks/r12b2-offline-processing.mjs, run via planning/hw.ps1 check after npm run build) and the copies docs/help/music/images/offline-processes-{mirage,light,hc}.png. Other themes (Studio, Hardware, Gray, Pink) and 1440x900 are not shot yet: shoot them if you judge it necessary.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screen: Music > Mixer > "Effects on <track>" dialog: the Compressor and Limiter editors, which gained an **Oversampling** 1x / 2x / 4x / 8x segmented choice (same control as the Saturation's) after Stereo mode / Peak mode.
+Targets: there is no dedicated board. Judge consistency with the existing insert editors (Saturation's Oversampling, the de-esser / multiband editors, planning/designs/concept boards for the mixer FX dialog if present) and docs/spec/ux-guidelines.md.
+Evidence: planning/app/shots/me4-os-compressor-{mirage,light}-1366x768.png and me4-os-limiter-{mirage,light}-1366x768.png. Check script: planning/app/checks/me4-oversample-dynamics.mjs. To shoot more themes or 1440x900, run it via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/me4-oversample-dynamics.mjs <size>` and extend THEMES in a copy if needed (all-themes rule).
+Builder notes (planning/reports/R12b-ME4-oversample-dynamics.md):
+- There is no separate Advanced tier in the insert editor; the choice sits in the generic parameter grid.
+- On the compressor (11 controls) it sits below the fold at 1366x768 and is reached by scrolling inside the dialog.
 
-Builder-noted observations to verify (not verdicts):
-- Step rows are cramped at 1366x768: switch label, number field label, field and Up/Down/Remove wrap onto several lines and the number field label sits above the field in a narrow column; the lower panel shows only ~2 rows at a time.
-- With Activity open the lower panel is small; the group heading and the steps are never visible together without scrolling.
-- Up/Down/Remove are text buttons at the same weight as Add process / Apply.
-- No command-registry / Ctrl K entry exists for "Offline processes" (cp2 was skipped: needs edits to src/shared/commands.ts, App.tsx, menuModel.ts, menuItems.ts, outside the Owns of R12b2).
+UX check (owner philosophy 2026-11-08): duplicate controls; look-alike controls with different behaviour; priority tier (is a 1x default latency/CPU choice placed sensibly next to Stereo mode / Peak mode?); unclear labels or missing tooltip (does the user learn that 2xâ€“8x adds latency and CPU without reading the help?); 1366x768 usability (scroll); keyboard/focus on the segmented control; all 7 themes readable.
 
 ## Checkpoints
-1. Read every shot yourself. Table 1: element | expectation (docs/spec/ux-guidelines.md, sibling "Stretch & pitch" group) | app | difference | severity. Table 2: UX philosophy checks (priority tier, duplicates, labels, keyboard/focus, registry/Ctrl K access, 1366x768 usability, all themes readable).
-2. Write planning/reports/R12b3-UIREVIEW-R12b2-offline-processing-shots-review.md with verdict PASS or FAIL.
-3. High/medium findings: ONE fix task planning/queue-b/R12b3a-FIX-offline-processing-ui.md (Status: ready, Lane B or A as the Owns require) plus a follow-up review; at most one review round (CURRENT-RULES review-loop cap). Command-registry access goes in the fix task as a separate checkpoint (Owns must then include src/shared/commands.ts, src/renderer/src/App.tsx, src/shared/menuModel.ts, src/renderer/src/store/menuItems.ts, and lane A overlap must be checked).
-4. Never change product code in this task. Commit the report with git add -f.
-
-
-## Moved from lane B (2026-11-15T20:07:32)
-Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
-
+1. Read EVERY app shot yourself (Read the images). Check the standing owner rules in planning/CURRENT-RULES.md that apply (help text stays out of the way: no explanation paragraphs in the editor; tooltips/"?" instead).
+2. Write planning/reports/UIREVIEW-R12b-ME4-oversample-dynamics.md: verdict PASS or FAIL, then a table: element | expected | app | difference | severity (high / medium / low), plus the UX table.
+3. If any high or medium finding: write ONE fix task `planning/queue/3713b11a-FIX-R12b-ME4-oversample-dynamics-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns: src/shared/audioInserts.ts (labels/tooltips only), src/renderer/src/components/music/fx/*, docs/help/music/effects.md, Depends: UIREVIEW-R12b-ME4-oversample-dynamics). List every finding with its done-when (re-shoot + Read the image). Review-loop cap: no second UIREVIEW; minor polish goes to queue-hold. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
