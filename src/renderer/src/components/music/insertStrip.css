@@ -108,4 +108,17 @@
 /* POLISH-conv-reverb: decay spans the editor width like the EQ curve. */
 .fx-decay { width: 100%; height: 80px; background: var(--panel-2); border-radius: var(--radius-sm); }
 .fx-readout { margin: 0; font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
+/* Multiband: the drawing takes the row, the GR meter + look-ahead sit in a fixed side column so the drawing never changes
+   width when the meter starts showing a value. Crossover values label their lines. */
+.fx-mb { align-items: stretch; }
+.fx-mb .fx-mb-drawing { flex: 1 1 0; min-width: 0; height: 96px; }
+.fx-mb-side { flex: none; width: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); text-align: center; }
+.fx-mb-xlabel { fill: var(--text); font-size: var(--font-min, 11px); font-variant-numeric: tabular-nums; }
+/* one row per group: a fixed header column ("Band 2"), then the controls on the knob grid */
+.fx-mb-params { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-3); }
+/* five columns after the header: a band's five controls (and bands + look-ahead + output + dry/wet) stay on one line */
+.fx-mb-row { display: grid; grid-template-columns: 72px repeat(5, minmax(0, 1fr)); gap: var(--space-2); align-items: start; padding-block-start: var(--space-2); border-block-start: var(--border-thin) solid var(--border); }
+.fx-mb-row[data-row="general"] { padding-block-start: 0; border-block-start: 0; }
+.fx-mb-row .fx-param[data-wide], .fx-mb-row .fx-param[data-wide]:has(.ui-tab:nth-child(3)) { grid-column: span 2; }
+.fx-mb-head { align-self: center; font-size: var(--font-xs); font-weight: 600; white-space: nowrap; }
 .fx-eq-node:focus-visible circle, .fx-eq-pass:focus-visible path { stroke-width: 3; stroke: var(--text); }

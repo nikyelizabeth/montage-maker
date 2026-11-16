@@ -25,7 +25,7 @@ const { createRoot } = await import('react-dom/client')
 const { InsertEditor } = await import('../src/renderer/src/components/music/fx/InsertEditor')
 const { INSERT_PARAMS, INSERT_TYPES, FACTORY_PRESETS, changeInsert, fullParams, newInsert } = await import('../src/shared/audioInserts')
 const model = await import('../src/renderer/src/components/music/fx/insertEditorModel')
-const { mbParamUnused } = await import('../src/renderer/src/components/music/fx/multibandModel')
+const { mbParamUnused, mbParamRows } = await import('../src/renderer/src/components/music/fx/multibandModel')
 const { applyMusicCommand, emptyMusicSection } = await import('../src/shared/music/model')
 type Ins = import('../src/shared/audioInserts').MusicInsert
 type Change = import('../src/renderer/src/components/music/fx/InsertEditor').InsertChange
@@ -66,8 +66,13 @@ test('every built-in type: one control per parameter, one knob gesture = one val
     assert.equal(params.length, shown.length, `${type}: one control per parameter`)
     assert.equal(q('[data-testid="fx-mix"]').length, 1, `${type}: dry/wet`)
     // convolution: IR source is drawn first, on the import row; the rest keep table order
-    const order = type === 'convReverb' ? [...shown.filter((s) => s.key === 'source'), ...shown.filter((s) => s.key !== 'source')] : shown
-    params.forEach((p, k) => assert.match(p.textContent ?? '', new RegExp(order[k].label.replace(/[()/]/g, '.')), `${type}: label ${k}`))
+    // multiband: grouped rows (general, crossovers, one per band) with short labels inside each named row
+    const mbRows = type === 'multiband' ? mbParamRows(ins) : null
+    const mbOrder = mbRows ? [...mbRows.general.map((k) => ({ k, label: INSERT_PARAMS.multiband[k].label })), ...mbRows.crossovers, ...mbRows.bands.flatMap((b) => b.controls)] : null
+    const order = type === 'convReverb' ? [...shown.filter((s) => s.key === 'source'), ...shown.filter((s) => s.key !== 'source')]
+      : mbOrder ? mbOrder.map((r) => INSERT_PARAMS.multiband[r.k]) : shown
+    const labels = mbOrder ? mbOrder.map((r) => r.label) : order.map((s) => s.label)
+    params.forEach((p, k) => assert.match(p.textContent ?? '', new RegExp(labels[k].replace(/[()/]/g, '.')), `${type}: label ${k}`))
     const k = INSERT_PARAMS[type].indexOf(shown.find((s) => !s.steps)!)
     const dial = q('[role="slider"]', params[order.indexOf(INSERT_PARAMS[type][k])])[0]
     assert.ok(dial, `${type}: knob for ${INSERT_PARAMS[type][k].key}`)

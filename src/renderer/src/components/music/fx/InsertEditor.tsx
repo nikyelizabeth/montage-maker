@@ -7,7 +7,7 @@ import {
   presetsOfType, settingsOf, valueOfKnob, type AbState, type InsertSettings
 } from './insertEditorModel'
 import { registerFxEditor, takeFxAction, type FxEditorAction } from './fxFocus'
-import { mbParamUnused } from './multibandModel'
+import { mbParamRows } from './multibandModel'
 import { ProModifiedHint } from '../ProModifiedHint'
 import { insertUsesProSettings, type MusicUxLevel } from '../musicUxLevels'
 import { useMusicUxLevel } from '../musicUxLevelStore'
@@ -281,7 +281,7 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
   const conv = ins.type === 'convReverb'
   const sourceIndex = conv ? specs.findIndex((s) => s.key === 'source' && !s.hidden) : -1
   const [visual, ...rest] = conv ? Children.toArray(children) : []
-  const control = (k: number): React.JSX.Element => {
+  const control = (k: number, shortLabel?: string): React.JSX.Element => {
     const s = specs[k]
     // Own file: the built-in space picker is the fallback; keep it enabled and rename it so that is clear.
     const fallbackSpace = conv && s.key === 'ir' && convWantsUserIr(ins)
@@ -290,7 +290,8 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
     return (
       <ParamControl
         key={s.key}
-        spec={spec}
+        // a short on-screen label inside a named group (multiband "Band 2" row: "Ratio"); the undo name keeps the full label
+        spec={shortLabel ? { ...spec, label: shortLabel } : spec}
         value={values[k]}
         testId="fx-param"
         title={fallbackSpace ? FALLBACK_SPACE_TIP : listen ? DEESS_LISTEN_TIP : undefined}
@@ -302,6 +303,9 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
       />
     )
   }
+  const mixControl = (
+    <ParamControl spec={{ ...MIX_SPEC, def: defaultSettings(ins.type).mix }} value={ins.mix} testId="fx-mix" onCommit={(v) => onChange({ mix: v }, `Change ${name} dry/wet`)} onMenu={(at) => setMenu({ at, key: null, index: -1 })} />
+  )
   const abLabel = `Compare A/B: editing ${ab.side}${ab.other ? '' : ' (B starts as a copy)'}`
   const switchAb = (): void => {
     const r = abSwitch(ab, settingsOf(ins))
@@ -366,14 +370,46 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
           </div>
         </>
       ) : children}
-      <div className="fx-params">
-        {specs.map((s, k) => (s.hidden || (conv && k === sourceIndex) || mbParamUnused(ins, s.key) ? null : s.key === 'keySource' && keySource ? (
-          <Fragment key={s.key}>{control(k)}<KeySourceControl picker={keySource} /></Fragment>
-        ) : control(k)))}
-        <ParamControl spec={{ ...MIX_SPEC, def: defaultSettings(ins.type).mix }} value={ins.mix} testId="fx-mix" onCommit={(v) => onChange({ mix: v }, `Change ${name} dry/wet`)} onMenu={(at) => setMenu({ at, key: null, index: -1 })} />
-      </div>
+      {ins.type === 'multiband' ? (
+        <MultibandParams ins={ins} control={control} mix={mixControl} />
+      ) : (
+        <div className="fx-params">
+          {specs.map((s, k) => (s.hidden || (conv && k === sourceIndex) ? null : s.key === 'keySource' && keySource ? (
+            <Fragment key={s.key}>{control(k)}<KeySourceControl picker={keySource} /></Fragment>
+          ) : control(k)))}
+          {mixControl}
+        </div>
+      )}
       {notice ? <output role="status" className="fx-notice">{notice}</output> : null}
       {menu ? <ContextMenu at={menu.at} label={menu.key === null ? 'Dry/wet' : specs[menu.index].label} entries={paramMenu(menu.key, menu.index)} onClose={() => setMenu(null)} /> : null}
+    </div>
+  )
+}
+
+/**
+ * Multiband compressor controls grouped so 3-5 bands stay scannable: a general row (bands, look-ahead, output, dry/wet), the
+ * crossovers in their own row, then one row per band with a "Band n" header (threshold, ratio, attack, release, gain). Only
+ * the crossovers and bands the chosen band count uses are shown. Tab order follows the rows.
+ */
+function MultibandParams({ ins, control, mix }: { ins: MusicInsert; control: (k: number, shortLabel?: string) => React.JSX.Element; mix: React.ReactNode }): React.JSX.Element {
+  const rows = mbParamRows(ins)
+  return (
+    <div className="fx-params fx-mb-params" data-testid="fx-mb-params">
+      <div className="fx-mb-row" role="group" aria-label="Multiband settings" data-row="general">
+        <span className="fx-mb-head" aria-hidden="true" />
+        {rows.general.map((k) => control(k))}
+        {mix}
+      </div>
+      <div className="fx-mb-row" role="group" aria-labelledby={`${ins.id}-mb-x`} data-row="crossovers">
+        <span className="fx-mb-head" id={`${ins.id}-mb-x`}>Crossovers</span>
+        {rows.crossovers.map((r) => control(r.k, r.label))}
+      </div>
+      {rows.bands.map((b) => (
+        <div key={b.n} className="fx-mb-row" role="group" aria-labelledby={`${ins.id}-mb-b${b.n}`} data-row={`band${b.n}`} data-testid="fx-mb-band-row">
+          <span className="fx-mb-head" id={`${ins.id}-mb-b${b.n}`}>Band {b.n}</span>
+          {b.controls.map((r) => control(r.k, r.label))}
+        </div>
+      ))}
     </div>
   )
 }

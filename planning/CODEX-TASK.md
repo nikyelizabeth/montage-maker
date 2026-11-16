@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) cp1 follower F1-F3 + cp5 harness H1
-Done: cp1 (F1 effect display names via EffectNameLookup/INSERT_NAMES; F2 followerCanTarget(s, a, source) order filter; F3 boxed Notice; unit test + check 10/10 passAll 1366 + 1440, shots read); cp5 H1 (cause: 3840x2160 @300% = 1281x720 DIP screen clamps the window; fresh.mjs defaults MM_TEST_DPR=1 with MM_TEST_WINDOW_SIZE -> 1440x900 run reports win [1440,900])
-Next action: cp2 multiband M1-M3
+Last commit: (this commit) cp2 multiband M1-M3 (prev 7ba1a238d cp1+cp5)
+Done: cp2 (M1 axis ticks 100 Hz/1 kHz/10 kHz + crossover values on the lines; M2 general / Crossovers / Band n rows via mbParamRows, 5 columns per row; M3 fixed 88 px side column for GR + look-ahead; strip-multiband 18/18 passAll 1366x768: width 387 = 387 with GR, Tab walk 13 stops in row order with rings, 3/5-band + GR shots in 7 themes read: mirage gr, light 5b, hc 5b, light gr, tab); cp1 (F1 effect display names via EffectNameLookup/INSERT_NAMES; F2 followerCanTarget(s, a, source) order filter; F3 boxed Notice; unit test + check 10/10 passAll 1366 + 1440, shots read); cp5 H1 (cause: 3840x2160 @300% = 1281x720 DIP screen clamps the window; fresh.mjs defaults MM_TEST_DPR=1 with MM_TEST_WINDOW_SIZE -> 1440x900 run reports win [1440,900])
+Next action: cp3 snapshots S1-S2
 Failing: none
 Files in progress (uncommitted): none
 

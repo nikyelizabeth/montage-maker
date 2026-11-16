@@ -111,7 +111,33 @@ const editorState = `const ed = document.querySelector('[data-testid="fx-editor"
   const svg = document.querySelector('[data-testid="fx-mb-bands"]');
   return { keys: [...ed.querySelectorAll('[data-testid="fx-param"]')].map((p) => p.dataset.key), bands: svg?.getAttribute('data-bands') ?? null,
     crossovers: document.querySelectorAll('[data-testid="fx-mb-crossover"]').length, label: svg?.getAttribute('aria-label') ?? null,
+    drawW: svg ? +svg.getBoundingClientRect().width.toFixed(1) : null,
+    ticks: [...document.querySelectorAll('[data-testid="fx-mb-tick"]')].map((t) => t.textContent),
+    xlabels: [...document.querySelectorAll('[data-testid="fx-mb-crossover-label"]')].map((t) => t.textContent),
+    rows: [...ed.querySelectorAll('.fx-mb-row')].map((g) => ({ row: g.dataset.row, head: g.querySelector('.fx-mb-head')?.textContent ?? '', keys: [...g.querySelectorAll('[data-testid="fx-param"]')].map((p) => p.dataset.key) })),
     inside: !!(d && r.left >= d.left - 1 && r.right <= d.right + 1) }`
+/** Real key presses in the app window through DevTools (Input.dispatchKeyEvent), so Tab moves focus and :focus-visible applies. */
+async function keys(port) {
+  const ts = await (await fetch(`http://127.0.0.1:${port}/json`)).json()
+  const page = ts.find((t) => t.type === 'page' && t.url.startsWith('file:') && !t.url.includes('#text-worker'))
+  const ws = new WebSocket(page.webSocketDebuggerUrl)
+  let id = 0
+  const pending = new Map()
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) pending.get(m.id)(m) }
+  await new Promise((r) => (ws.onopen = r))
+  const send = (method, params = {}) => new Promise((resolve) => { const i = ++id; pending.set(i, resolve); ws.send(JSON.stringify({ id: i, method, params })) })
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true })
+  const press = async (key, code, vk) => {
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk })
+    await wait(150)
+  }
+  return { press, close: () => ws.close() }
+}
+// Where focus is in the multiband editor and whether its ring shows (outline or box-shadow on the element or its knob face)
+const focusState = `const a = document.activeElement; const p = a?.closest('[data-testid="fx-param"], [data-testid="fx-mix"]'); const row = a?.closest('.fx-mb-row');
+  const cs = a ? getComputedStyle(a) : null; const ring = !!cs && ((cs.outlineStyle !== 'none' && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow && cs.boxShadow !== 'none'));
+  return { key: p?.dataset.key ?? (p ? 'mix' : null), row: row?.dataset.row ?? null, tag: a?.tagName ?? null, role: a?.getAttribute('role') ?? null, ring, visible: !!a?.matches?.(':focus-visible') }`
 
 try {
   await wait(1500)
@@ -158,18 +184,31 @@ try {
   check('editor: band drawing with 3 bands / 2 crossovers, 20 controls (bands, 2 crossovers, 3 x 5 band controls, look-ahead, output)',
     out.editor?.bands === '3' && out.editor?.crossovers === 2 && out.editor?.keys.length === 20 && !out.editor.keys.includes('x3') && !out.editor.keys.includes('b4ratio'), out.editor)
   check('editor inside the dialog', out.editor?.inside)
+  // M1: frequency axis + crossover values on the drawing; M2: general / crossovers / one row per band, no crossover in a band row
+  check('M1 drawing: 100 Hz / 1 kHz / 10 kHz ticks and the crossover values 150 Hz / 1.5 kHz', JSON.stringify(out.editor?.ticks) === '["100 Hz","1 kHz","10 kHz"]' && JSON.stringify(out.editor?.xlabels) === '["150 Hz","1.5 kHz"]', { ticks: out.editor?.ticks, x: out.editor?.xlabels })
+  const rows3 = out.editor?.rows ?? []
+  check('M2 rows: general, Crossovers, Band 1..3 (5 controls each, no crossover in a band row)',
+    rows3.map((r) => r.row).join() === 'general,crossovers,band1,band2,band3' && rows3.slice(2).every((r, i) => r.head === `Band ${i + 1}` && r.keys.length === 5 && r.keys.every((k) => !/^x\d/.test(k))) && rows3[1].keys.join() === 'x1,x2', rows3)
 
-  await app.ev(`document.querySelector('[data-testid="transport-play"]')?.click(); return true`)
-  out.gr = { min: 0, live: false }
-  for (const end = Date.now() + 5000; Date.now() < end;) {
-    const g = await app.ev(`const m = document.querySelector('[data-testid="fx-gr"]'); const v = m?.querySelector('.fx-gr-value')?.textContent ?? null; return { live: m?.dataset.live === 'true', db: v === null ? null : parseFloat(v) }`).catch(() => null)
-    if (g) { out.gr.live ||= g.live; if (typeof g.db === 'number') out.gr.min = Math.min(out.gr.min, g.db) }
-    await wait(80)
+  const playOnce = async (ms) => {
+    await app.ev(`document.querySelector('[data-testid="transport-play"]')?.click(); return true`)
+    const gr = { min: 0, live: false, drawW: [] }
+    for (const end = Date.now() + ms; Date.now() < end;) {
+      const g = await app.ev(`const m = document.querySelector('[data-testid="fx-gr"]'); const v = m?.querySelector('.fx-gr-value')?.textContent ?? null; const s = document.querySelector('[data-testid="fx-mb-bands"]'); return { live: m?.dataset.live === 'true', db: v === null ? null : parseFloat(v), w: s ? +s.getBoundingClientRect().width.toFixed(1) : null }`).catch(() => null)
+      if (g) { gr.live ||= g.live; if (typeof g.db === 'number') { gr.min = Math.min(gr.min, g.db); if (g.live) gr.drawW.push(g.w) } }
+      await wait(80)
+    }
+    return gr
   }
+  const stop = () => app.ev(`document.querySelector('[data-testid="transport-stop"]')?.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
+  out.gr = await playOnce(5000)
   const grShot = path.join(shotsDir, `strip-multiband-gr-${size}.png`)
   await app.shot(grShot)
-  await app.ev(`document.querySelector('[data-testid="transport-stop"]')?.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
-  check('while it plays the GR meter shows a live reduction (<= -6 dB, the low band)', out.gr.live && out.gr.min <= -6, out.gr)
+  await stop()
+  check('while it plays the GR meter shows a live reduction (<= -6 dB, the low band)', out.gr.live && out.gr.min <= -6, { min: out.gr.min, live: out.gr.live })
+  // M3: the drawing keeps its width whether or not the meter shows a value
+  out.widths = { noGr: out.editor?.drawW, withGr: [...new Set(out.gr.drawW)] }
+  check('M3 drawing width equal (±1 px) with and without a GR value', out.widths.withGr.length > 0 && out.widths.withGr.every((w) => Math.abs(w - out.widths.noGr) <= 1), out.widths)
 
   for (const t of THEMES) {
     await app.ev(look(t))
@@ -177,18 +216,51 @@ try {
     const f = path.join(shotsDir, `strip-multiband-${t.id}-${size}.png`)
     await app.shot(f)
     out.shots.push(f)
+    // GR in every theme: play briefly, shoot while the meter is live
+    await app.ev(`document.querySelector('[data-testid="transport-play"]')?.click(); return true`)
+    await poll(`return document.querySelector('[data-testid="fx-gr"]')?.dataset.live === 'true'`, 4000)
+    await wait(600)
+    const g = path.join(shotsDir, `strip-multiband-gr-${t.id}-${size}.png`)
+    await app.shot(g)
+    out.shots.push(g)
+    await stop()
   }
   await app.ev(look(THEMES[0]))
-  check('7 theme shots of the editor', out.shots.length === 7 && out.shots.every((f) => existsSync(f)))
+  check('7 theme shots of the editor + 7 with live GR', out.shots.length === 14 && out.shots.every((f) => existsSync(f)))
+
+  // Real-key Tab walk from the Bands choice through the rows: logical order (rows never go back) and a visible focus ring
+  await app.ev(`const t = document.querySelector('[data-testid="fx-editor"] [data-key="bands"] [role="tab"][aria-selected="true"]') ?? document.querySelector('[data-testid="fx-editor"] [data-key="bands"] [role="tab"]'); t?.focus(); t?.scrollIntoView({ block: 'center' }); return !!t`)
+  const kb = await keys(size === '1366x768' ? 9401 : 9402)
+  out.walk = [await app.ev(focusState)]
+  try {
+    for (let i = 0; i < 12; i++) {
+      await kb.press('Tab', 'Tab', 9)
+      out.walk.push(await app.ev(focusState))
+      if (i === 6) await app.shot(path.join(shotsDir, `strip-multiband-tab-${size}.png`))
+    }
+  } finally { kb.close() }
+  const ORDER = ['general', 'crossovers', 'band1', 'band2', 'band3']
+  const idx = out.walk.map((w) => ORDER.indexOf(w.row))
+  check('Tab walk: Bands -> general row -> Crossovers -> Band 1 -> Band 2, in order, focus ring visible on every stop',
+    idx.every((v, i) => v >= 0 && (i === 0 || v >= idx[i - 1])) && idx.at(-1) >= 3 && out.walk.slice(1).every((w) => w.ring && w.visible), out.walk.map((w) => `${w.row}:${w.key}:${w.ring ? 'ring' : 'NO'}`))
+  await app.ev(`document.activeElement?.blur?.(); return true`)
 
   // 5 bands: one change in the project, all bands' controls shown; Ctrl Z gives 3 back.
   await app.ev(`[...document.querySelectorAll('[data-testid="fx-editor"] [data-key="bands"] [role="tab"]')].find((b) => b.textContent.trim() === '5')?.click(); await new Promise((r) => setTimeout(r, 700)); return true`)
   out.five = await app.ev(editorState)
   const f5 = mbOf(await saved())
   check('5 bands: stored, 4 crossovers drawn, 32 controls', f5 && fullParams('multiband', f5.params)[0] === 5 && out.five?.crossovers === 4 && out.five?.keys.length === 32, { bands: f5 && fullParams('multiband', f5.params)[0], five: out.five })
+  const rows5 = out.five?.rows ?? []
+  check('5 bands: Crossovers row x1..x4 and Band 1..5 rows', rows5.length === 7 && rows5[1].keys.join() === 'x1,x2,x3,x4' && rows5.at(-1).head === 'Band 5', rows5.map((r) => `${r.head}:${r.keys.length}`))
   const shot5 = path.join(shotsDir, `strip-multiband-5bands-${size}.png`)
   await app.ev(`document.querySelector('[data-testid="fx-multiband"]')?.scrollIntoView({ block: 'nearest' }); return true`)
   await app.shot(shot5)
+  for (const t of THEMES) {
+    await app.ev(look(t))
+    await app.ev(`document.querySelector('[data-testid="fx-mb-params"] [data-row="band3"]')?.scrollIntoView({ block: 'center' }); return true`)
+    await app.shot(path.join(shotsDir, `strip-multiband-5bands-${t.id}-${size}.png`))
+  }
+  await app.ev(look(THEMES[0]))
   await app.ev(`document.activeElement?.blur?.(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true })); await new Promise((r) => setTimeout(r, 900)); return true`)
   const u = mbOf(await saved())
   out.undo = await app.ev(editorState)

@@ -134,6 +134,29 @@ test('editor: 3 bands show 2 crossovers and 3 bands of controls; 5 bands show al
   assert.equal(changes.length, 0)
 })
 
+test('multiband layout: general row, crossovers row, one "Band n" row each (short labels); drawing labels its axis and crossovers', () => {
+  const ins = ai.newInsert('m', 'multiband')
+  const rows = mb.mbParamRows({ params: ai.fullParams('multiband', ins.params).map((v, i) => (i === 0 ? 4 : v)) })
+  assert.deepEqual(rows.crossovers.map((r) => r.label), ['Bands 1–2', 'Bands 2–3', 'Bands 3–4'])
+  assert.deepEqual(rows.bands.map((b) => b.n), [1, 2, 3, 4])
+  assert.deepEqual(rows.bands[1]!.controls.map((c) => c.label), ['Threshold', 'Ratio', 'Attack', 'Release', 'Gain'])
+  assert.deepEqual(rows.bands[1]!.controls.map((c) => ai.INSERT_PARAMS.multiband[c.k]!.key), ['b2threshold', 'b2ratio', 'b2attack', 'b2release', 'b2gain'])
+  assert.deepEqual(rows.general.map((k) => ai.INSERT_PARAMS.multiband[k]!.key), ['bands', 'lookahead', 'output'])
+  mount(ins)
+  const groups = q('[data-testid="fx-mb-params"] > [role="group"]')
+  assert.deepEqual(groups.map((g) => g.getAttribute('data-row')), ['general', 'crossovers', 'band1', 'band2', 'band3'])
+  const keysIn = (g: HTMLElement): string[] => [...g.querySelectorAll('[data-testid="fx-param"]')].map((p) => p.getAttribute('data-key')!)
+  assert.deepEqual(keysIn(groups[1]!), ['x1', 'x2'])
+  assert.deepEqual(keysIn(groups[3]!), ['b2threshold', 'b2ratio', 'b2attack', 'b2release', 'b2gain'])
+  assert.ok(keysIn(groups[2]!).every((k) => !k.startsWith('x')), 'no crossover in a band row')
+  assert.equal(groups[3]!.querySelector('.fx-mb-head')?.textContent, 'Band 2')
+  assert.ok(groups[0]!.querySelector('[data-testid="fx-mix"]'), 'dry/wet in the general row')
+  act(() => root.render(h(FxVisual, { ins, grDb: null })))
+  assert.deepEqual(q('[data-testid="fx-mb-tick"]').map((t) => t.textContent), ['100 Hz', '1 kHz', '10 kHz'])
+  assert.deepEqual(q('[data-testid="fx-mb-crossover-label"]').map((t) => t.textContent), ['150 Hz', '1.5 kHz'])
+  assert.equal(q('[data-testid="fx-mb-side"] [data-testid="fx-gr"]').length, 1, 'the meter sits in the fixed side column')
+})
+
 test('multiband drawing: live gain-reduction meter like the compressor, look-ahead noted', () => {
   const ins = { ...ai.newInsert('m', 'multiband') }
   ins.params = ai.fullParams('multiband', ins.params).map((v, i) => (i === 30 ? 5 : v))
