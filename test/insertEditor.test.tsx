@@ -103,7 +103,7 @@ test('modes are segmented controls, on/off choices are switches; each pick is on
   assert.deepEqual(seg.map((b) => b.textContent), ['Soft clip', 'Tape', 'Tube', 'Hard clip'])
   act(() => seg[2].click())
   assert.deepEqual(hns.changes.map((c) => c.change), [{ params: { 0: 2 } }])
-  assert.deepEqual(q('[data-testid="fx-param"][data-key="oversample"] [role="tab"]').map((b) => b.textContent), ['1x', '2x', '4x'])
+  assert.deepEqual(q('[data-testid="fx-param"][data-key="oversample"] [role="tab"]').map((b) => b.textContent), ['1x', '2x', '4x', '8x'])
   assert.equal(q('[data-testid="fx-param"][data-key="autoGain"] [role="switch"]').length, 1)
 
   const ut = newInsert('i1', 'utility')

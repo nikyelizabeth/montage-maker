@@ -1498,6 +1498,7 @@ static void testSaturation()
             CHECK (fin, "saturation output finite and bounded");
         }
     CHECK (same, "(c) saturation: offline == RT for any block size (bit-identical, 4 modes x 1/2/4x)");
+    // 8x: oversample_test.h
     // auto gain keeps a signal below the knee at its level; the tube DC offset is removed
     {
         const double g = gainDb (FxType::Saturation, { { 1, 12 }, { 5, 1 } }, 1000.0, 0.01);
@@ -1510,6 +1511,8 @@ static void testSaturation()
         CHECK (std::fabs (mean) < 1.0e-3, "tube mode: DC offset removed");
     }
 }
+
+#include "oversample_test.h"
 
 static void testUtility()
 {
@@ -2073,6 +2076,7 @@ int main()
     testTempoEngine();
     benchTimeFx();
     testSaturation();
+    testOversample();
     testUtility();
     testSatUtilityEngine();
     testDeEsser();

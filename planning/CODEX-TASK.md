@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (cp1 commit) 1.6.12 mix: R12b-ME4-bus-os cp1 bus formats + up/down-mix rules
-Done: cp1 (src/shared/music/busFormat.ts, test/busFormat.test.ts 11/11)
-Next action: cp2 native Oversample.h (2x/4x/8x half-band cascade + latency formula) with a native impulse test proving reported latency == measured.
-Failing: none
+Last commit: (cp2 commit) 1.6.12 mix: R12b-ME4-bus-os cp2 oversampling cascade 1x-8x + PDC latency (cp1 = 858ac610c)
+Done: cp1 (busFormat.ts), cp2 (Oversample.h, saturation 8x, latency reported == measured 0/43/50/53)
+Next action: none in this task; compressor/limiter oversampling continues in planning/queue/3713b1-R12b-ME4-oversample-dynamics.md
+Failing: test:native CLAP editor-window geometry check (clap_host_test.cpp:399), not related to this change (plugin host does not compile Dsp.h)
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus

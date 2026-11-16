@@ -28,7 +28,7 @@ Keyboard: **Tab** moves through the controls, **Left/Right** picks Split or Wide
 
 ## Saturation
 
-**Saturation** (Soft clip, Tape, Tube, Hard clip) adds warmth or drive; its presets are **Gentle warmth**, **Tape glue** and **Drive guitar**. **Oversampling** 2x or 4x keeps the highs clean at strong drive and adds a short delay that the mixer compensates. See [Built-in effects](effects.md).
+**Saturation** (Soft clip, Tape, Tube, Hard clip) adds warmth or drive; its presets are **Gentle warmth**, **Tape glue** and **Drive guitar**. **Oversampling** 2x, 4x or 8x keeps the highs clean at strong drive (8x is the cleanest on hot material and costs the most CPU) and adds a short delay that the mixer compensates. See [Built-in effects](effects.md).
 
 ## Strip presets
 

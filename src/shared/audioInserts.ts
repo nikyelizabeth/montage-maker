@@ -199,7 +199,7 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     ...syncParams('Rate', 0)
   ],
   // drive is applied before the shaper (whose ceiling is 0 dBFS); auto gain divides by the drive again, so signals below the
-  // soft knee (-6 dBFS after drive) keep their level. Oversampling 2x / 4x adds a fixed latency (SATURATION_LATENCY_FRAMES).
+  // soft knee (-6 dBFS after drive) keep their level. Oversampling 2x / 4x / 8x adds a fixed latency (SATURATION_LATENCY_FRAMES).
   saturation: [
     { key: 'mode', label: 'Mode', unit: '', min: 0, max: 3, def: 0, steps: [0, 1, 2, 3], stepLabels: ['Soft clip', 'Tape', 'Tube', 'Hard clip'] },
     { key: 'drive', label: 'Drive', unit: 'dB', min: 0, max: 36, def: 6, automatable: true },
@@ -207,7 +207,7 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'tone', label: 'Tone', unit: 'dB', min: -12, max: 12, def: 0, automatable: true },
     { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
     { key: 'autoGain', label: 'Auto gain', unit: '', min: 0, max: 1, def: 1, steps: [0, 1], stepLabels: ['Off', 'On'] },
-    { key: 'oversample', label: 'Oversampling', unit: '', min: 1, max: 4, def: 2, steps: [1, 2, 4], stepLabels: ['1x', '2x', '4x'] }
+    { key: 'oversample', label: 'Oversampling', unit: '', min: 1, max: 8, def: 2, steps: [1, 2, 4, 8], stepLabels: ['1x', '2x', '4x', '8x'] }
   ],
   // order: polarity, swap, DC filter, mono, width (shared/music/stereoWidth.ts maths), balance, gain
   utility: [
@@ -269,8 +269,8 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
 /** Default dry/wet per type: reverb, delay and modulation start as sends-like blends, the rest are fully in the signal path. */
 export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25, deEsser: 1, multiband: 1 }
 
-/** Saturation latency in frames per oversampling factor (native saturationLatency; independent of the sample rate). */
-export const SATURATION_LATENCY_FRAMES: Readonly<Record<number, number>> = { 1: 0, 2: 43, 4: 50 }
+/** Saturation latency in frames per oversampling factor (native oversampleLatency; independent of the sample rate). */
+export const SATURATION_LATENCY_FRAMES: Readonly<Record<number, number>> = { 1: 0, 2: 43, 4: 50, 8: 53 }
 /** Convolution reverb latency in frames at any sample rate (native mmconv::kLat, the head partition). */
 export const CONV_REVERB_LATENCY_FRAMES = 128
 

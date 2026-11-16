@@ -179,7 +179,11 @@ test('saturation (10) and utility (11): tables, protocol 25, latency, presets', 
   assert.equal(keys('saturation'), 'mode,drive,tone,output,autoGain,oversample')
   assert.equal(keys('utility'), 'gain,balance,width,invertL,invertR,mono,swap,dcFilter')
   assert.deepEqual([INSERT_TYPE_ID.saturation, INSERT_TYPE_ID.utility], [10, 11])
-  assert.deepEqual(SATURATION_LATENCY_FRAMES, { 1: 0, 2: 43, 4: 50 })
+  assert.deepEqual(SATURATION_LATENCY_FRAMES, { 1: 0, 2: 43, 4: 50, 8: 53 })
+  // every oversampling choice has a latency (the native mm-dsp-test measures each one)
+  const os = INSERT_PARAMS.saturation.find((p) => p.key === 'oversample')!
+  assert.deepEqual(os.steps, [1, 2, 4, 8])
+  for (const f of os.steps!) assert.ok(f in SATURATION_LATENCY_FRAMES)
   for (const t of ['saturation', 'utility'] as const) {
     const ins = newInsert('s', t)
     assert.equal(ins.params.length, INSERT_PARAMS[t].length)

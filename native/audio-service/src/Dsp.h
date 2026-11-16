@@ -35,7 +35,7 @@
 //  10 Saturation p0 mode 0 soft clip (linear below 0.5, C2 tanh knee to a 1.0 ceiling) / 1 tape (tanh) / 2 tube (asymmetric:
 //                tanh above 0, tanh(1.5x)/1.5 below, then a 5 Hz DC blocker) / 3 hard clip (+-1), p1 drive dB (0..36, before the
 //                shaper), p2 tone dB (-12..12, tilt around 1 kHz: low shelf -tone/2, high shelf +tone/2), p3 output dB (-24..24),
-//                p4 auto gain 0/1 (divides by the drive), p5 oversampling 1 / 2 / 4 (Kaiser half-band FIRs, see HalfBand2x;
+//                p4 auto gain 0/1 (divides by the drive), p5 oversampling 1 / 2 / 4 / 8 (Kaiser half-band cascade, Oversample.h;
 //                latency saturationLatency frames, independent of the sample rate). Drive 0 dB soft clip = linear below -6 dBFS.
 //  11 Utility    p0 gain dB (-100..24; -100 = silence), p1 balance % (-100..100, the louder side stays at unity), p2 width %
 //                (0..200, mid/side, the maths of src/shared/music/stereoWidth.ts in double precision), p3 invert left 0/1,
@@ -235,18 +235,25 @@ inline int stereoMode (FxType t, const float* p)
 }
 // Gate look-ahead in frames (p8 ms, 0..10; clamped to kMaxLat above 96 kHz).
 inline int gateLook (const float* p, double rate) { return std::clamp ((int) std::lround (clampf (p[8], 0, 10) * 0.001 * rate), 0, kMaxLat); }
-// Saturation oversampling: half-band FIR orders (length 4K + 3). Stage A runs at 2x (passband 0..0.208 fs2, stopband from
-// 0.292 fs2, ~110 dB), stage B at 4x (passband up to ~0.11 fs4, stopband from ~0.39 fs4).
-constexpr int kHbA = 21, kHbB = 6;
-// Oversampling factor from p5 (1, 2 or 4; the renderer only sends those).
-inline int satFactor (const float* p) { return p[5] >= 3.0f ? 4 : (p[5] >= 1.5f ? 2 : 1); }
-// Saturation latency in frames: up + down through stage A is 2 kHbA + 1 base frames; at 4x stage B adds kHbB + 0.5 and one
-// extra 2x-rate frame of delay rounds it to whole frames. src/shared/audioInserts.ts SATURATION_LATENCY_FRAMES mirrors it.
-inline int saturationLatency (const float* p)
+// Oversampling cascade (Oversample.h): half-band FIR orders (length 4K + 3). Stage A runs at 2x (passband 0..0.208 fs2,
+// stopband from 0.292 fs2, ~110 dB), stage B at 4x (passband up to ~0.11 fs4, stopband from ~0.39 fs4), stage C at 8x
+// (passband up to ~0.055 fs8, stopband from ~0.445 fs8; K = 5 is the shortest odd order that reaches the ~110 dB of the
+// other stages over that transition). kHbC must be odd so 8x rounds to whole base frames.
+constexpr int kHbA = 21, kHbB = 6, kHbC = 5;
+// Oversampling factor from a parameter value: 1, 2, 4 or 8 (anything between rounds down to a supported factor).
+inline int oversampleFactorFrom (float v) { return v >= 6.0f ? 8 : (v >= 3.0f ? 4 : (v >= 1.5f ? 2 : 1)); }
+// Latency in base-rate frames of one pass through the cascade at any sample rate: 1x 0, 2x 43, 4x 50, 8x 53 (derivation in
+// Oversample.h). src/shared/audioInserts.ts SATURATION_LATENCY_FRAMES mirrors it.
+constexpr int oversampleLatency (int factor)
 {
-    const int f = satFactor (p);
-    return f == 4 ? 2 * kHbA + 1 + kHbB + 1 : (f == 2 ? 2 * kHbA + 1 : 0);
+    return factor >= 8 ? 2 * kHbA + 1 + (2 * kHbB + 2 + kHbC + 1) / 2
+         : factor >= 4 ? 2 * kHbA + 1 + kHbB + 1
+         : factor >= 2 ? 2 * kHbA + 1
+         : 0;
 }
+// Saturation oversampling factor from p5 (1, 2, 4 or 8).
+inline int satFactor (const float* p) { return oversampleFactorFrom (p[5]); }
+inline int saturationLatency (const float* p) { return oversampleLatency (satFactor (p)); }
 // The latency (frames) an insert reports to PDC. The one formula the audio thread and every control-thread sum use.
 inline int latencyFor (FxType t, const float* p, double rate)
 {
@@ -409,6 +416,7 @@ inline double glideCoef (double rate) { return 1.0 - std::exp (-1.0 / (0.005 * r
 inline double dcPole (double rate) { return std::exp (-6.283185307179586 * 5.0 / rate); }
 } // namespace mmdsp
 
+#include "Oversample.h"
 #include "BuiltinEq.h"
 #include "Multiband.h"
 
@@ -518,7 +526,7 @@ public:
         curRate = rate;
         dw = 0; dsm = -1.0; dsmR = -1.0; dampL = dampR = 0;
         lfo = 0; cw = 0;
-        for (int ch = 0; ch < 2; ++ch) { hbA[ch].clear(); hbB[ch].clear(); hold2x[ch] = 0; dcX[ch] = dcY[ch] = 0; }
+        for (int ch = 0; ch < 2; ++ch) { satOs[ch].clear(); dcX[ch] = dcY[ch] = 0; }
         gDrive = gPost = gWidth = gLeft = gRight = Glide {};
         std::memset (dqIdx, 0, sizeof (dqIdx)); std::memset (dqVal, 0, sizeof (dqVal));
         sampleIdx = 0;
@@ -575,10 +583,8 @@ private:
     double lfo = 0;
     int cw = 0;
 
-    // saturation (oversampling stages, the one 2x-rate frame that rounds the 4x latency) and utility; DC blocker shared
-    HalfBand2x<kHbA> hbA[2];
-    HalfBand2x<kHbB> hbB[2];
-    float hold2x[2] = { 0, 0 };
+    // saturation (oversampling cascade per channel, Oversample.h) and utility; DC blocker shared
+    Oversampler satOs[2];
     double dcX[2] = { 0, 0 }, dcY[2] = { 0, 0 };
     Glide gDrive, gPost, gWidth, gLeft, gRight;
 
@@ -1142,30 +1148,15 @@ private:
         const double post = (p[4] >= 0.5f ? 1.0 / drive : 1.0) * dbToLin (clampf (p[3], -24, 24));
         const int os = satFactor (p);
         const double k = glideCoef (rate), dcR = dcPole (rate);
-        const HalfBands& hb = halfBands();
         float* io[2] = { L, R };
+        const auto shaper = [mode] (float v) { return shape (mode, v); };
         for (int i = 0; i < n; ++i)
         {
             const double g = gDrive.next (drive, k), q = gPost.next (post, k);
             for (int ch = 0; ch < 2; ++ch)
             {
                 const float x = (float) (io[ch][i] * g);
-                float y;
-                if (os == 1) y = shape (mode, x);
-                else
-                {
-                    float a[2];
-                    hbA[ch].up (x, hb.a, a[0], a[1]);
-                    for (int s = 0; s < 2; ++s)
-                    {
-                        if (os == 2) { a[s] = shape (mode, a[s]); continue; }
-                        float b0, b1;
-                        hbB[ch].up (a[s], hb.b, b0, b1);
-                        const float d = hbB[ch].down (shape (mode, b0), shape (mode, b1), hb.b);
-                        a[s] = hold2x[ch]; hold2x[ch] = d;
-                    }
-                    y = hbA[ch].down (a[0], a[1], hb.a);
-                }
+                const float y = satOs[ch].run (x, os, shaper);
                 double z = y;
                 if (mode == 2) { const double o = z - dcX[ch] + dcR * dcY[ch]; dcX[ch] = z; dcY[ch] = flushD (o); z = o; }
                 io[ch][i] = (float) (z * q);
