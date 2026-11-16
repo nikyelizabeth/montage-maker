@@ -17,7 +17,8 @@ test('stereo mode sits at the native index of every strip processor', () => {
   for (const t of TYPES) {
     const i = INSERT_PARAMS[t].findIndex((p) => p.key === 'stereoMode')
     assert.equal(i, native[t as keyof typeof native], `${t} index`)
-    assert.equal(i, INSERT_PARAMS[t].length - 1, `${t}: appended last`)
+    // appended after the older parameters; only the later Oversampling choice (ME-4) may follow it
+    assert.deepEqual(INSERT_PARAMS[t].slice(i + 1).map((p) => p.key), t === 'compressor' ? ['oversample'] : [], `${t}: appended last`)
     const s = INSERT_PARAMS[t][i]
     assert.deepEqual([s.def, s.steps, s.stepLabels], [0, [0, 1, 2], STEREO_MODE_LABELS])
     assert.ok(!s.automatable, 'a mode change restarts the processor: not automatable')
@@ -42,7 +43,7 @@ test('protocol: only an insert with mid/side set needs protocol 30 (an older ser
   const comp = newInsert('c', 'compressor')
   assert.ok(requiredVersion('setInsert', insertRequest('t', 0, comp)) < STRIP_STEREO_MODE_PROTOCOL)
   for (const t of TYPES) {
-    const idx = INSERT_PARAMS[t].length - 1
+    const idx = INSERT_PARAMS[t].findIndex((p) => p.key === 'stereoMode')
     const r = changeInsert([newInsert('a', t)], 'a', { params: { [idx]: 1 } })
     assert.ok(r.ok)
     if (!r.ok) continue
@@ -52,7 +53,7 @@ test('protocol: only an insert with mid/side set needs protocol 30 (an older ser
 
 test('choosing mid or side stores the mode; back to stereo trims it again; out of range refused', () => {
   for (const t of TYPES) {
-    const idx = INSERT_PARAMS[t].length - 1
+    const idx = INSERT_PARAMS[t].findIndex((p) => p.key === 'stereoMode')
     const ins = newInsert('a', t)
     const side = changeInsert([ins], 'a', { params: { [idx]: 2 } })
     assert.ok(side.ok, t)
