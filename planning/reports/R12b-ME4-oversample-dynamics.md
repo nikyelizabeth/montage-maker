@@ -31,6 +31,9 @@ Music mix/master journey: no stage regressed. New: compressor and limiter each g
   - 3 × test/stripStereoMode.test.ts assumed stereo mode was the compressor's last parameter (`compressor: appended last 9 !== 10`, `compressor 5 !== 30`, `assert.ok(back.ok)`). Fixed in cp3: it now finds the parameter by key, and only `oversample` may follow it. That file alone now passes 4/4. It is outside Owns, but the fix is test-only and needed by this change.
   - 1 × test/timelineVisual.test.ts "30-track fixture: planning one frame stays under 16 ms at every zoom": `pps 200: worst frame 43.57 ms`, and on rerun `pps 40: worst frame 66.65 ms`. This is a frame-time budget on the timeline-drawing code that this task does not touch. The swinging values and the app's ~97–99 % CPU readout point to machine load. Not fixed; flagged here as an unrelated failure.
 
+- npm run test:native: the run started, but its output was cut off before the summary, so I have no pass/fail count to report. The changed native code is covered by mm-dsp-test (dspEngine.test.ts, which passed), rebuilt with build:native.
+- UIREVIEW queued: planning/queue/3713b11-UIREVIEW-R12b-ME4-oversample-dynamics.md.
+
 ## Known limit (documented, not hidden)
 True-peak mode at 2x–8x on full-band white noise pushed about 20 dB into the limiter: −0.882 dBTP on the BS.1770 meter, 0.118 dB over the −1 ceiling. The test bounds it below 0.2 dB. The cause: the cascade's 20–24 kHz transition band does not match the meter's interpolator. A gain ramp instead of a staircase was tried and did not change it. Music-like material holds within 0.01 dB. The help advises strict delivery specs to use True peak at 1x or lower the ceiling by 0.2 dB. Possible exact fix (follow-up idea, not queued): a meter-aligned base-rate true-peak detector next to the oversampled one (needs fractional cascade-delay alignment).
 
