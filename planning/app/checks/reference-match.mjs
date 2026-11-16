@@ -57,6 +57,11 @@ const undoKey = () => app.ev(`document.activeElement?.blur?.(); document.dispatc
 const showPanel = `const t = document.querySelector('[data-testid="mixer-tools"]'); if (t && !t.open) { t.open = true; await new Promise((r) => setTimeout(r, 400)) }
   const p = document.querySelector('${P}'); if (!p) return false; p.scrollIntoView({ block: 'start' })
   document.querySelector('${P} [data-testid="reference-match-undo"]')?.scrollIntoView({ block: 'end' }); await new Promise((r) => setTimeout(r, 400)); return true`
+// The top of the box in view (heading, reference / mix lines, the three buttons) and what it shows
+const showTop = `const t = document.querySelector('[data-testid="mixer-tools"]'); if (t && !t.open) { t.open = true; await new Promise((r) => setTimeout(r, 400)) }
+  document.querySelector('${P}')?.scrollIntoView({ block: 'start' }); await new Promise((r) => setTimeout(r, 400)); return true`
+const topInfo = `const p = document.querySelector('${P}'); if (!p) return null;
+  return { lines: [...p.querySelectorAll(':scope > p.muted')].map((x) => x.textContent.replace(/\\s+/g, ' ').trim()), buttons: [...p.querySelectorAll(':scope > button')].map((b) => b.textContent.trim()) }`
 // A float WAV made in the page: sines of [Hz, amplitude] on both channels plus a 700 Hz anti-phase (side) part.
 const giveFile = (testid, name, parts, side) => app.ev(`
   const n = ${SR} * 6, b = new ArrayBuffer(44 + n * 8), v = new DataView(b)
@@ -86,6 +91,12 @@ try {
     await app.ev(`document.querySelector('[data-testid="music-view-mix"]')?.click(); await new Promise((r) => setTimeout(r, 1200)); return true`)
   }
   check('Reference match panel shown under Mixer › Tools › Mastering', await poll(showPanel, 10000))
+  // R3: the top of the box (reference / mix lines, Choose reference…, Capture mix while playing, Mix from file…) before anything
+  // is measured, in every theme
+  out.topBefore = await app.ev(topInfo)
+  check('R3 top of the box before measuring: both lines + the three buttons', out.topBefore?.buttons?.join('|') === 'Choose reference…|Capture mix while playing|Mix from file…' && out.topBefore.lines.length === 2, out.topBefore)
+  for (const t of THEMES) { await app.ev(look(t)); await app.ev(showTop); await app.shot(path.join(shotsDir, `reference-match-top-${t.id}-${size}.png`)) }
+  await app.ev(look(THEMES[0]))
 
   const flat = [[60, 0.05], [250, 0.05], [1000, 0.05], [2500, 0.05], [6000, 0.05], [12000, 0.05]]
   const refParts = [[60, 0.16], [250, 0.08], [1000, 0.08], [2500, 0.08], [6000, 0.08], [12000, 0.04]]
@@ -99,6 +110,12 @@ try {
   out.moves = await app.ev(`return [...document.querySelectorAll('${P} [data-testid="reference-match-moves"] li')].map((l) => l.dataset.testid + ': ' + l.textContent.slice(0, 80))`)
   const has = (id) => (out.moves ?? []).some((m) => m.startsWith(`reference-match-move-${id}:`))
   check('suggested moves: Low end, Air, Master volume, Width', has('eq-low') && has('eq-air') && has('gain') && has('width'), out.moves)
+  // R1: header row, left-aligned regular-weight row headings; R2: one short line per move, detail behind "?", no bullets
+  out.table = await app.ev(`const t = document.querySelector('${P} [data-testid="reference-match-compare"]'); const th = t.querySelector('tbody th'); const cs = getComputedStyle(th);
+    return { head: [...t.querySelectorAll('thead th')].map((x) => x.textContent), weight: cs.fontWeight, align: cs.textAlign }`)
+  check('R1 table: header row, row headings left + regular weight', out.table?.head?.length === 2 && Number(out.table.weight) <= 400 && /left|start/.test(out.table.align), out.table)
+  out.moveRows = await app.ev(`return [...document.querySelectorAll('${P} [data-testid="reference-match-moves"] li')].map((l) => ({ list: getComputedStyle(l).listStyleType, text: l.innerText.replace(/\\s+/g, ' ').trim(), tip: !!l.querySelector('button[aria-label], button[title]') && [...l.querySelectorAll('button')].some((b) => /\\?|about|info/i.test((b.getAttribute('aria-label') || '') + b.textContent)), h: Math.round(l.getBoundingClientRect().height) }))`)
+  check('R2 moves: no bullets, one short line each (no inline explanation), a "?" per row', (out.moveRows ?? []).length >= 4 && out.moveRows.every((m) => m.list === 'none' && m.tip && !/relative to its total level|The reference has/.test(m.text) && m.h <= 40), out.moveRows)
   check('both profiles show integrated LUFS, peak and crest', [out.ref, out.mix].every((t) => /LUFS · peak .* dBFS · crest .* dB/.test(t ?? '')), { ref: out.ref, mix: out.mix })
 
   out.panelByTheme = {}
@@ -128,6 +145,23 @@ try {
   await undoKey()
   p = await saved()
   check('Ctrl Z takes the match back in one step', JSON.stringify(master(p)) === JSON.stringify(before), master(p))
+
+  // R3: the top of the box during a live capture (transport playing), in every theme
+  // a real-time null device so the master scopes run without the owner's audio hardware
+  out.nullClock = await app.ev(`await window.api.audio.close(); return await window.api.audio.debugNull(2, { realtime: true })`).catch((e) => String(e))
+  await wait(800)
+  await app.ev(showTop)
+  check('Capture mix while playing pressed', await click('reference-match-capture'))
+  await app.ev(`document.querySelector('[data-testid="transport-play"]')?.click(); return true`)
+  out.capture = await poll(`const b = document.querySelector('${P} [data-testid="reference-match-capture-stop"]'); const n = Number(/\\((\\d+) readings\\)/.exec(b?.textContent ?? '')?.[1] ?? 0); return n > 0 ? b.textContent.trim() : null`, 10000)
+  if (!out.capture) out.captureText = await app.ev(`return document.querySelector('${P} [data-testid="reference-match-capture-stop"]')?.textContent ?? 'no stop button'`)
+  check('during capture: "Stop capture (n readings)" counts up while playing', !!out.capture, { text: out.capture ?? out.captureText, nullClock: out.nullClock })
+  out.topDuring = await app.ev(topInfo)
+  for (const t of THEMES) { await app.ev(look(t)); await app.ev(showTop); await app.shot(path.join(shotsDir, `reference-match-capture-${t.id}-${size}.png`)) }
+  await app.ev(look(THEMES[0]))
+  await click('reference-match-capture-stop')
+  await app.ev(`document.querySelector('[data-testid="transport-stop"]')?.click(); return true`)
+  out.afterCapture = await app.ev(topInfo)
 } catch (err) {
   check('no exception', false, String(err?.stack ?? err))
 } finally {

@@ -211,8 +211,15 @@ export function ReferenceMatchPanel({
 
       {cmp && (
         <>
-          <table className="small" data-testid="reference-match-compare">
+          {/* same look as the mixer's snapshot Compare table: header row, left-aligned regular rows */}
+          <table className="small mixsnap-diff refmatch-table" data-testid="reference-match-compare">
             <caption className="mx-cap">Reference compared with the mix</caption>
+            <thead>
+              <tr>
+                <th scope="col">Measure</th>
+                <th scope="col">Reference vs mix</th>
+              </tr>
+            </thead>
             <tbody>
               {cmp.regions.map((r) => (
                 <tr key={r.id}>
@@ -242,9 +249,10 @@ export function ReferenceMatchPanel({
               The mix is already close to the reference: no move suggested.
             </p>
           ) : (
-            <ul className="mx-list" data-testid="reference-match-moves">
+            <ul className="mx-list refmatch-moves" data-testid="reference-match-moves">
+              {/* one short line per move; the explanation sits behind the row's "?" (help text out of the way) */}
               {moves.map((m) => (
-                <li key={m.id} data-testid={`reference-match-move-${m.id}`}>
+                <li key={m.id} className="refmatch-move" data-testid={`reference-match-move-${m.id}`}>
                   {m.applicable ? (
                     <Checkbox
                       label={m.label}
@@ -262,7 +270,7 @@ export function ReferenceMatchPanel({
                   ) : (
                     <span>{m.label}</span>
                   )}
-                  <span className="muted small"> {m.detail}</span>
+                  <InfoTip topic={m.label}>{m.detail}</InfoTip>
                 </li>
               ))}
             </ul>
