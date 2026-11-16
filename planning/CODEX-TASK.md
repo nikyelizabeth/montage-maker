@@ -1,43 +1,30 @@
-﻿Status: ready
-Overlap-ok: yes (1.6.12 audio/native work, follow-up of 3713b)
+﻿Status: done
 Model: opus
-Agents: claude-opus
-Id: R12b-ME4-oversample-dynamics
-Release: 1.6.12
+Id: R12b3-UIREVIEW-R12b2-offline-processing-shots-review
+Release: 1.6.13
 Lane: A
-Size: medium
-Depends: R12b-ME4-bus-os
-Owns: native/audio-service/src/Dsp.h (compressor/limiter oversampling only), native/audio-service/src/Oversample.h, native/audio-service/test/oversample_test.h, native/audio-service/test/dsp_test.cpp (one call line), src/shared/audioInserts.ts (compressor/limiter oversample params + latency mirror), test/audioInserts.test.ts, docs/help/music/strip-*.md, docs/help/music/effects.md, planning/reports/R12b-ME4-oversample-dynamics.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c; planning/queue-hold; saturation 1x/2x/4x output (bit-identical test must stay green); unrelated modules
-Patent: none known
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/dspEngine.test.ts test/audioInserts.test.ts test/multibandNative.test.ts; npm run test:native; full npm test + npm run build before the last commit
-
-## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) R12b-ME4-oversample-dynamics cp1+cp2
-Done: cp1 compressor oversampling, cp2 limiter oversampling (native + shared table/latency mirror; editor shows the choice through the generic path)
-Next action: cp3 help pages (strip-compressor/limiter, effects.md, 8x CPU cost) + harness shot of each editor at 1366x768 in two themes, full npm test + build, report.
-Failing: none (dspEngine + multibandNative + audioInserts + insertEditor 33/33, typecheck clean)
-Files in progress (uncommitted): none
+Size: small
+Depends: R12b2-offline-processing-shots-review
+Owns: planning/reports/R12b3-UIREVIEW-R12b2-offline-processing-shots-review.md, planning/reports/fidelity (review images only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Finish ME-4 oversampling: the compressor and the limiter get an Oversampling choice 1x / 2x / 4x / 8x through the shared
-`Oversampler` cascade (native Oversample.h, landed in 3713b), with the latency reported to PDC from `oversampleLatency`.
+UI reviewer (template planning/templates/UIREVIEW-TEMPLATE.md; owner rules 2026-11-08). You did NOT build this. Review the "Offline processes" inspector group (src/renderer/src/components/music/ClipOfflineControls.tsx) in the Music Studio Clip inspector.
+Evidence: planning/app/shots/r12b2-offline-{heading-mirage,mirage,light,hc,edited-mirage}-1366x768.png (check: planning/app/checks/r12b2-offline-processing.mjs, run via planning/hw.ps1 check after npm run build) and the copies docs/help/music/images/offline-processes-{mirage,light,hc}.png. Other themes (Studio, Hardware, Gray, Pink) and 1440x900 are not shot yet: shoot them if you judge it necessary.
+
+Builder-noted observations to verify (not verdicts):
+- Step rows are cramped at 1366x768: switch label, number field label, field and Up/Down/Remove wrap onto several lines and the number field label sits above the field in a narrow column; the lower panel shows only ~2 rows at a time.
+- With Activity open the lower panel is small; the group heading and the steps are never visible together without scrolling.
+- Up/Down/Remove are text buttons at the same weight as Add process / Apply.
+- No command-registry / Ctrl K entry exists for "Offline processes" (cp2 was skipped: needs edits to src/shared/commands.ts, App.tsx, menuModel.ts, menuItems.ts, outside the Owns of R12b2).
 
 ## Checkpoints
-1. Compressor oversampling (appended parameter, default 1x so old projects are bit-identical). Done when: mm-dsp-test shows
-   reported latency == measured impulse latency at 1/2/4/8x, compressor output at 1x bit-identical to before (hash of the
-   existing dynamics golden), offline == RT for 64/333 blocks, no allocation in render.
-2. Limiter oversampling (appended parameter, default 1x; true-peak mode keeps working on top). Done when: latency
-   reported == measured in sample-peak and true-peak modes at every factor, ceiling never exceeded, 1x bit-identical.
-3. UI + help: Oversampling selector in the compressor/limiter editors (generic stepLabels path, Advanced tier), help pages,
-   one harness shot of each editor at 1366x768 in two themes. Done when shots are Read and the help names 8x CPU cost.
+1. Read every shot yourself. Table 1: element | expectation (docs/spec/ux-guidelines.md, sibling "Stretch & pitch" group) | app | difference | severity. Table 2: UX philosophy checks (priority tier, duplicates, labels, keyboard/focus, registry/Ctrl K access, 1366x768 usability, all themes readable).
+2. Write planning/reports/R12b3-UIREVIEW-R12b2-offline-processing-shots-review.md with verdict PASS or FAIL.
+3. High/medium findings: ONE fix task planning/queue-b/R12b3a-FIX-offline-processing-ui.md (Status: ready, Lane B or A as the Owns require) plus a follow-up review; at most one review round (CURRENT-RULES review-loop cap). Command-registry access goes in the fix task as a separate checkpoint (Owns must then include src/shared/commands.ts, src/renderer/src/App.tsx, src/shared/menuModel.ts, src/renderer/src/store/menuItems.ts, and lane A overlap must be checked).
+4. Never change product code in this task. Commit the report with git add -f.
 
-## Manager decisions (made in 3713b)
-- One cascade for all nonlinear built-ins: `mmdsp::Oversampler` (A K=21 at 2x, B K=6 at 4x, C K=5 at 8x, holds round each
-  stage to whole frames). Latencies 0 / 43 / 50 / 53 frames at any sample rate; `SATURATION_LATENCY_FRAMES` mirrors them.
-- Appended parameters default to 1x for existing processors (no change to saved projects or their sound); saturation keeps
-  its 2x default.
-- The compressor runs detector + gain computer + gain application at the oversampled rate (the nonlinearity is the gain
-  modulation); keep the key-input/stereo-mode paths at base rate if oversampling them would change the M/S tests.
-- Bus formats (busFormat.ts) are a pure model for now; engine/multichannel bus adoption belongs to the surround/pan task
-  (proposed 3616-F-surround-pan) and the 1.8.8 immersive work, not here.
+
+## Moved from lane B (2026-11-15T20:07:32)
+Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
+
