@@ -7,7 +7,7 @@ Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14)
 Model: opus
 Id: UX-accent-matched-branding-and-avatar
