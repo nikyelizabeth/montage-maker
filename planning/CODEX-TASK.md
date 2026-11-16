@@ -1,41 +1,13 @@
-﻿## STATE (updated 2026-11-15T15:30Z by claude-opus)
-Last commit: (cp2 commit) R12b-snapshots cp2: Snapshots menu, A/B, mix templates, help
-Done: cp1, cp2 (task done; report planning/reports/R12b-snapshots.md; UIREVIEW queued 3712f1)
-Next action: none (task done)
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 Status: done
-Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
-Model: opus
-Agents: claude-opus
-Id: R12b-snapshots
+Overlap-ok: yes (manager 2026-11-15; develop red)
+Model: sonnet
+Agents: claude
+Id: FIX-follower-protocol-test
 Release: 1.6.12
 Lane: A
-Size: medium
-Depends: R12b-strip-finish
-Owns: src/shared/**/mixerSnapshot*, src/renderer/**/music/**/snapshot*, test/**/snapshot*, docs/help/music/**/snapshot*, planning/reports/R12b-snapshots.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; plaintext copies of protected mixer templates
-Patent: none known
-Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
-Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
-Cursor-suitable: no
+Size: small
+Owns: test/followerWire.test.ts, test/stripDeEsser.test.ts, any other test that pins the current audio protocol number, planning/reports/
 
-# Goal
-MX-8 mixer snapshots/mix versions: named save/recall/A/B, undoable diff; per-strip A/B; import templates with protected unlock.
-
-## Checkpoints
-1. Snapshot store + A/B + diff + undo. Done when unit tests PASS.
-2. Per-strip A/B + import template. Done when protected-path test PASS; help+shots.
-
-
-## Binding rules (every task)
-- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
-- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
-- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
-- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
-- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
-- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
-- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
-- Unfinished controls stay dark/labelled; never mark mocks done.
+## Goal
+test/followerWire.test.ts:29 "follower wire (34): â€¦ " fails: 35 !== 34 â€” multiband (3712e) bumped the audio protocol to 35. Tests should assert "a request using feature X needs at least X's minimum protocol" and "the current protocol is >= X", not pin the latest number. Fix followerWire and check every other test that pins the current protocol (grep for the protocol constant / literal 32-35) the same way, so the next native bump does not break them again. Do not change product code. FULL npm test before commit.
