@@ -11,6 +11,7 @@ import { LevelMeter } from './Strip'
 import { MasteringScopes } from './meterScopesView'
 import { setMasterAnalysis } from '../../store/meterTap'
 import { InsertStrip, openStripSlots } from './InsertStrip'
+import { ReferenceMatchPanel } from './referenceMatchPanel'
 import {
   EMPTY_MASTERING_METERS,
   formatLufs,
@@ -206,6 +207,8 @@ export function MasteringPanel({ section }: { section: MusicSection }): React.JS
           Reference media playback — not ready (level match works; file/track audition stays dark).
         </output>
       </div>
+
+      <ReferenceMatchPanel section={section} loudness={meters.loudness} analysisOn={tapOn} onAnalysis={(on) => void setTap(on)} />
 
       <div className="monitor-speakers" data-testid="mastering-assistant-dark" role="group" aria-label="Master assistant (unfinished)">
         <h5 className="mx-cap monitor-box-head">Master assistant</h5>

@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (this commit) R12b-reference-match cp1
-Done: cp1 (analysis compare + suggestions: src/renderer/src/components/music/referenceMatch.ts, test/referenceMatch.test.ts 9/9)
-Next action: cp2 - referenceMatchPanel.tsx (load reference file via decodeAudioData + PcmAnalyser in slices, live mix capture from master scopes, move list with checkboxes, Preview = matchCommand batch one undo step, Undo via undoScope('music') when scopedUndoLabel is "Reference match"), mount in MasteringPanel, help docs/help/music/reference-match.md + shot, full npm test + build.
+Last commit: (this commit) R12b-reference-match cp2 (cp1 = 5b973d700)
+Done: cp1, cp2 (panel + preview/undo + help; harness passAll 1366x768 + 1440x900; full npm test 5477 pass 0 fail 8 skip)
+Next action: none - task done; UIREVIEW queued as planning/queue/3713a1-UIREVIEW-R12b-reference-match.md
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus

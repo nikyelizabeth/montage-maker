@@ -1,0 +1,150 @@
+{
+  "size": "1440x900",
+  "shots": [
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\reference-match-mirage-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\reference-match-studio-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\reference-match-hardware-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\reference-match-light-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\reference-match-gray-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\reference-match-pink-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\reference-match-hc-1440x900.png"
+  ],
+  "ref": "reference.wav · 6 s · -12.7 LUFS · peak -6.7 dBFS · crest 9.1 dB",
+  "mix": "mix.wav · 6 s · -16.7 LUFS · peak -11.9 dBFS · crest 9.4 dB",
+  "compare": [
+    "Low end+4.6 dB",
+    "Low mids−1.4 dB",
+    "Mids−0.9 dB",
+    "Upper mids−1.4 dB",
+    "Presence−1.4 dB",
+    "Air−7.5 dB",
+    "Loudness+4.0 dB",
+    "Width (side)+10.1 dB",
+    "Mix crest vs reference+0.3 dB"
+  ],
+  "moves": [
+    "reference-match-move-eq-low: Low end +3.0 dB (low shelf 80 Hz) The reference has +4.6 dB more low end (20 Hz–",
+    "reference-match-move-eq-air: Air −5.0 dB (high shelf 12 kHz) The reference has −7.5 dB less air (10 kHz–20 kH",
+    "reference-match-move-gain: Master volume +4.0 dB The reference is 4.0 LU louder; peaks stay under -1 dBFS.",
+    "reference-match-move-width: Stereo width 150 % (Utility on Master) The reference is 10.1 dB wider (side agai"
+  ],
+  "panelByTheme": {
+    "mirage": {
+      "w": 404,
+      "h": 756,
+      "color": "rgb(156, 162, 178)",
+      "inWindow": true
+    },
+    "studio": {
+      "w": 404,
+      "h": 756,
+      "color": "rgb(153, 159, 175)",
+      "inWindow": true
+    },
+    "hardware": {
+      "w": 404,
+      "h": 756,
+      "color": "rgb(154, 161, 176)",
+      "inWindow": true
+    },
+    "light": {
+      "w": 404,
+      "h": 756,
+      "color": "rgb(83, 91, 106)",
+      "inWindow": true
+    },
+    "gray": {
+      "w": 404,
+      "h": 756,
+      "color": "rgb(197, 201, 208)",
+      "inWindow": true
+    },
+    "pink": {
+      "w": 404,
+      "h": 756,
+      "color": "rgb(207, 165, 189)",
+      "inWindow": true
+    },
+    "hc": {
+      "w": 404,
+      "h": 756,
+      "color": "rgb(208, 212, 224)",
+      "inWindow": true
+    }
+  },
+  "status": "Applied 4 moves as one step. Play to listen; Undo (or Ctrl Z) takes it back.",
+  "before": {
+    "gain": 0,
+    "inserts": []
+  },
+  "after": {
+    "gain": 4,
+    "inserts": [
+      "refmatch-eq",
+      "refmatch-width"
+    ]
+  },
+  "results": [
+    {
+      "name": "music project with one audio track saved",
+      "pass": true
+    },
+    {
+      "name": "Reference match panel shown under Mixer › Tools › Mastering",
+      "pass": true
+    },
+    {
+      "name": "reference file handed to the picker",
+      "pass": true
+    },
+    {
+      "name": "reference measured",
+      "pass": true
+    },
+    {
+      "name": "mix file handed to the picker",
+      "pass": true
+    },
+    {
+      "name": "mix measured, compare shown",
+      "pass": true
+    },
+    {
+      "name": "suggested moves: Low end, Air, Master volume, Width",
+      "pass": true
+    },
+    {
+      "name": "both profiles show integrated LUFS, peak and crest",
+      "pass": true
+    },
+    {
+      "name": "panel inside the window width in every theme",
+      "pass": true
+    },
+    {
+      "name": "Preview moves pressed",
+      "pass": true
+    },
+    {
+      "name": "master has the refmatch EQ + Utility and a louder master volume",
+      "pass": true
+    },
+    {
+      "name": "Undo match pressed",
+      "pass": true
+    },
+    {
+      "name": "Undo match restores the master exactly",
+      "pass": true
+    },
+    {
+      "name": "Preview again",
+      "pass": true
+    },
+    {
+      "name": "Ctrl Z takes the match back in one step",
+      "pass": true
+    }
+  ],
+  "passAll": true
+}
