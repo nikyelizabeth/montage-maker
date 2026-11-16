@@ -5,6 +5,7 @@ import { readMusic } from '../../../../../shared/music/model'
 import type { MusicSource } from '../../../../../shared/music/sources'
 import { getState as getProjectState } from '../../../store/project'
 import { formatParam } from './insertEditorModel'
+import { MultibandVisual } from './multibandVisual'
 
 /**
  * Read-only drawings above a built-in effect's controls: the transfer curve and gain-reduction meter of compressor, gate and
@@ -197,6 +198,7 @@ export function FxVisual({ ins, bpm, grDb, sources }: {
   if (ins.type === 'reverb') return <Decay ins={ins} />
   if (ins.type === 'convReverb') return <ConvDecay ins={ins} sources={sources ?? projectSources()} />
   if (ins.type === 'deEsser') return <DeEss ins={ins} grDb={grDb} />
+  if (ins.type === 'multiband') return <MultibandVisual ins={ins} meter={<GrMeter grDb={grDb} />} />
   const sync = syncReadout(ins, bpm)
   return sync ? <p className="fx-readout" data-testid="fx-sync">{sync}</p> : null
 }

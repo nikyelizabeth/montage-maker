@@ -1,25 +1,14 @@
-# CODEX-REPORT: R12b-EP2-follower-effect-targets
+# CODEX-REPORT: R12b-multiband
 
 Agent: claude-opus
-Result: done (full report: planning/reports/R12b-EP2-follower-effect-targets.md)
+Result: done (full report: planning/reports/R12b-multiband.md)
 
-## Journey status (first)
-- Music Studio mixing: no regression (full npm test 5442 tests, 5434 pass, 0 fail, 8 skipped; build ok).
-- New: an audio follower can open a built-in filter / move any ranged built-in parameter or dry/wet, and duck the master or
-  move a master effect; stems keep the follower movement when the source track is not in the stem.
+Journey: Music Studio mix — a track takes a Multiband compressor; edit, undo, play (live GR) and export work end to end
+(harness strip-multiband passAll at 1366x768 and 1440x900). No journey regressed.
 
-## Done
-- cp1 insert dry/wet + parameter targets in the engine (64-sample chain grid, centre = lane or live value), protocol 34.
-- cp2 master volume / master insert targets (`masterFollow`).
-- cp3 stems: follower sources kept key-only (stemsKey.ts); rt_test pad stem == full mix (0 diff) for all three targets.
-- cp4 control plane, dialog target list (`followerCanTarget`), notices, help + offline help.
-
-## Tests
-- test:rt ALL PASSED at 0/1/3 workers (cutoff +112 dB, dry/wet 28 dB, master 60 dB; blocks/workers bit-identical,
-  offline == real-time, swap 0 diff, stem 0 diff, no allocation).
-- typecheck clean; follower/modulation tests 33/33; full npm test 0 fail; build ok.
-- Flake seen once: automationWire "engine session" timing test under parallel load (passes alone 5/5).
-
-## Not done / follow-ups
-- Plugin parameter follower targets (separate design + senior-engineer review), per the task.
-- UI review of the longer target list: folded into queued 3712dbb1.
+- Native type 16 (protocol 35): 3–5 bands, Linkwitz-Riley crossovers with allpass alignment (flat sum 0.0000 dB), per-band
+  threshold/ratio/attack/release/gain, look-ahead reported to PDC (engine chain latency 96 frames at 2 ms). Linear phase not
+  built (latency/memory); recorded under Limits.
+- Tests: dsp fixtures pass; test:rt ALL PASSED (0/1/3 workers); multibandEditor 7/7; full npm test 5450 pass / 2 fail / 8
+  skip — both failures were protocol/control-count pins, fixed in the final commit and re-run 18/18; build ok.
+- Follow-up: planning/queue/3712e1-UIREVIEW-R12b-multiband.md.

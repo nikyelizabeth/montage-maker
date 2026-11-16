@@ -25,6 +25,7 @@ const { createRoot } = await import('react-dom/client')
 const { InsertEditor } = await import('../src/renderer/src/components/music/fx/InsertEditor')
 const { INSERT_PARAMS, INSERT_TYPES, FACTORY_PRESETS, changeInsert, fullParams, newInsert } = await import('../src/shared/audioInserts')
 const model = await import('../src/renderer/src/components/music/fx/insertEditorModel')
+const { mbParamUnused } = await import('../src/renderer/src/components/music/fx/multibandModel')
 const { applyMusicCommand, emptyMusicSection } = await import('../src/shared/music/model')
 type Ins = import('../src/shared/audioInserts').MusicInsert
 type Change = import('../src/renderer/src/components/music/fx/InsertEditor').InsertChange
@@ -60,7 +61,8 @@ test('every built-in type: one control per parameter, one knob gesture = one val
     const hns = mount(ins)
     const params = q('[data-testid="fx-param"]')
     // hidden parameters (an unfinished feature's slot, e.g. the convolution reverb's IR source) get no control
-    const shown = INSERT_PARAMS[type].filter((s) => !s.hidden)
+    // multiband: the crossovers and bands above the chosen band count get no control either
+    const shown = INSERT_PARAMS[type].filter((s) => !s.hidden && !mbParamUnused(ins, s.key))
     assert.equal(params.length, shown.length, `${type}: one control per parameter`)
     assert.equal(q('[data-testid="fx-mix"]').length, 1, `${type}: dry/wet`)
     // convolution: IR source is drawn first, on the import row; the rest keep table order

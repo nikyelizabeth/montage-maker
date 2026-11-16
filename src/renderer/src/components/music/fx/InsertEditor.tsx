@@ -7,6 +7,7 @@ import {
   presetsOfType, settingsOf, valueOfKnob, type AbState, type InsertSettings
 } from './insertEditorModel'
 import { registerFxEditor, takeFxAction, type FxEditorAction } from './fxFocus'
+import { mbParamUnused } from './multibandModel'
 import { ProModifiedHint } from '../ProModifiedHint'
 import { insertUsesProSettings, type MusicUxLevel } from '../musicUxLevels'
 import { useMusicUxLevel } from '../musicUxLevelStore'
@@ -366,7 +367,7 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
         </>
       ) : children}
       <div className="fx-params">
-        {specs.map((s, k) => (s.hidden || (conv && k === sourceIndex) ? null : s.key === 'keySource' && keySource ? (
+        {specs.map((s, k) => (s.hidden || (conv && k === sourceIndex) || mbParamUnused(ins, s.key) ? null : s.key === 'keySource' && keySource ? (
           <Fragment key={s.key}>{control(k)}<KeySourceControl picker={keySource} /></Fragment>
         ) : control(k)))}
         <ParamControl spec={{ ...MIX_SPEC, def: defaultSettings(ins.type).mix }} value={ins.mix} testId="fx-mix" onCommit={(v) => onChange({ mix: v }, `Change ${name} dry/wet`)} onMenu={(at) => setMenu({ at, key: null, index: -1 })} />

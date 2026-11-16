@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-15 by claude-opus)
-Last commit: (cp1, this commit) R12b-multiband cp1
-Done: cp1 (native Multiband.h type 16, LR4 crossovers + allpass alignment, per-band comp, look-ahead -> latencyFor/insertLatency/PDC; shared table/protocol 35/presets; dsp fixtures)
-Next action: cp2 - editor visual (FxVisual band display) + help page docs/help/music/strip-multiband.md + COVERAGE + harness shots; full npm test + build before the last commit.
-Failing: none
+Last commit: 3677ab320 cp1; cp2 = this commit (R12b-multiband cp2 ... [major])
+Done: cp1, cp2 (editor drawing + unused-band filter, help strip-multiband.md + shot, harness strip-multiband.mjs passAll 1366/1440, report)
+Next action: none - task done; UI review queued as planning/queue/3712e1-UIREVIEW-R12b-multiband.md
+Failing: none (full npm test 5450/2 fail/8 skip; both failures were pins fixed in this commit, re-run 18/18)
 Files in progress (uncommitted): none (dirty planning/* files were dirty on entry; not mine, not committed)
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus

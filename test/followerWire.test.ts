@@ -42,7 +42,7 @@ test('follower wire (34): insert dry/wet and parameter targets, master followers
   assert.equal(err(master([{ ...duck, from: 2 }])), 'bad follower') // no such track
   assert.equal(err({ ...graph(Array(MAX_FOLLOW_PER_TRACK).fill(duck)), masterFollow: Array(MAX_FOLLOW_PER_TRACK).fill(duck) }), 'ok')
 
-  assert.equal(PROTOCOL_VERSION, FOLLOWER_TARGETS_PROTOCOL)
+  assert.ok(PROTOCOL_VERSION >= FOLLOWER_TARGETS_PROTOCOL) // 35: multiband compressor kind 16
   assert.equal(requiredVersion('setGraph', { graph: graph([cutoff]) }), FOLLOWER_TARGETS_PROTOCOL)
   assert.equal(requiredVersion('setGraph', { graph: master([duck]) }), FOLLOWER_TARGETS_PROTOCOL)
   assert.equal(requiredVersion('setGraph', { graph: graph([duck]) }), FOLLOWER_PROTOCOL) // plain volume / pan stays 33
