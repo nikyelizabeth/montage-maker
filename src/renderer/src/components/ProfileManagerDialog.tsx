@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Dialog } from '../ui/Dialog'
+import { Button } from '../ui/Button'
 import { colourAvatar, loadProjectFrames, saveAvatar } from '../avatarEncode'
 import { AvatarCropper } from './AvatarCropper'
 import { ACCOUNT_SETTINGS_CHANGED, defaultAccountSettings, type AccountSettings } from '../../../shared/accounts'
@@ -36,13 +37,13 @@ function PictureChoice({ covers, busy, onPick, onError }: { covers: string[]; bu
         <span>Colour</span>
         <div className="avatar-swatches">
           {SWATCHES.map((c) => (
-            <button key={c} type="button" className="avatar-swatch" aria-label={`Use colour ${c}`} style={{ background: c, width: 28, height: 28, borderRadius: '50%', border: '2px solid var(--border)', marginRight: 6 }} disabled={busy} onClick={() => onPick(colourAvatar(c))} />
+            <Button key={c} kind="ghost" className="avatar-swatch" aria-label={`Use colour ${c}`} style={{ background: c, width: 28, height: 28, borderRadius: '50%', border: '2px solid var(--border)', marginRight: 6 }} disabled={busy} onClick={() => onPick(colourAvatar(c))} />
           ))}
         </div>
       </div>
       <label className="field">
         <span>A picture from this computer</span>
-        <input
+        <input /* qa-ui-allow: native file picker, no shared file control exists */
           type="file"
           accept="image/png,image/jpeg"
           disabled={busy}
@@ -61,9 +62,9 @@ function PictureChoice({ covers, busy, onPick, onError }: { covers: string[]; bu
           <span>A frame from one of your projects</span>
           <div>
             {covers.map((c, i) => (
-              <button key={i} type="button" aria-label={`Use project picture ${i + 1}`} disabled={busy} onClick={() => setCropSrc(c)} style={{ padding: 0, marginRight: 6, border: '2px solid var(--border)', background: 'none' }}>
+              <Button key={i} kind="ghost" aria-label={`Use project picture ${i + 1}`} disabled={busy} onClick={() => setCropSrc(c)} style={{ padding: 0, marginRight: 6, border: '2px solid var(--border)', background: 'none' }}>
                 <img src={c} alt="" width={48} height={48} style={{ objectFit: 'cover', display: 'block' }} />
-              </button>
+              </Button>
             ))}
           </div>
         </div>
@@ -214,9 +215,9 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
           <PictureChoice covers={covers} busy={busy} onPick={(b64) => setNewAvatar(b64)} onError={onCropError} />
           <p className="muted">{newAvatar ? 'Picture chosen.' : 'No picture: the profile shows its initials. You can add one later with Picture…'}</p>
           {newAvatar && (
-            <button type="button" disabled={busy} onClick={() => setNewAvatar(null)}>
+            <Button disabled={busy} onClick={() => setNewAvatar(null)}>
               Skip for now
-            </button>
+            </Button>
           )}
         </fieldset>
         {authField}
@@ -277,9 +278,9 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
         {error && <p className="lock-error">{error}</p>}
         <PictureChoice covers={covers} busy={busy} onPick={(b64) => void save(b64)} onError={onCropError} />
         <p className="muted">The picture is cropped to a square and made small. It stays on this computer.</p>
-        <button type="button" disabled={busy || !row.avatar} onClick={() => void save(null)}>
+        <Button disabled={busy || !row.avatar} onClick={() => void save(null)}>
           Remove picture
-        </button>
+        </Button>
       </>
     )
   } else if (mode.k === 'username') {
@@ -553,9 +554,9 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
                     </button>
                   )}
                   {(r.isSelf || r.can.rename) && (
-                    <button type="button" onClick={() => go({ k: 'picture', row: r })}>
+                    <Button onClick={() => go({ k: 'picture', row: r })}>
                       Picture…
-                    </button>
+                    </Button>
                   )}
                   {r.can.grant && (
                     <button type="button" onClick={() => go({ k: 'admin', row: r, on: true })}>

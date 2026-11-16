@@ -4,6 +4,7 @@ import { deriveBrandGradient } from '../../../shared/brandDerive'
 import { resolveSkin } from '../../../shared/appearance'
 import type { UiPrefs } from '../../../shared/types'
 import { resolvedTheme } from '../appearance'
+import { Checkbox } from '../ui/Toggle'
 
 interface Props {
   ui: UiPrefs
@@ -126,18 +127,15 @@ export function AppearanceSettings({ ui, onChange }: Props): React.JSX.Element {
       <div className="field">
         <span id="brand-match-label">Logo and AI button</span>
         <span className="inline">
-          <label>
-            <input
-              type="checkbox"
-              data-testid="brand-match"
-              checked={!!a.matchBrandToAccent}
-              onChange={(e) => {
-                const { matchBrandToAccent: _m, ...rest } = a
-                onChange({ ...ui, appearance: e.target.checked ? { ...rest, matchBrandToAccent: true } : rest })
-              }}
-            />{' '}
-            Match logo and AI button to accent
-          </label>{' '}
+          <Checkbox
+            label="Match logo and AI button to accent"
+            testId="brand-match"
+            checked={!!a.matchBrandToAccent}
+            onChange={(v) => {
+              const { matchBrandToAccent: _m, ...rest } = a
+              onChange({ ...ui, appearance: v ? { ...rest, matchBrandToAccent: true } : rest })
+            }}
+          />{' '}
           <button
             type="button"
             data-testid="brand-colours-reset"

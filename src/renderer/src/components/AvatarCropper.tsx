@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { encodeAvatar } from '../avatarEncode'
+import { Button } from '../ui/Button'
+import { Slider } from '../ui/Fields'
 
 /** Circle crop for a profile picture: zoom and move the picture inside the circle, then use it. Local only. */
 export function AvatarCropper({
@@ -45,21 +47,12 @@ export function AvatarCropper({
   return (
     <div className="field avatar-cropper">
       <canvas ref={canvas} width={SIDE} height={SIDE} aria-label="Picture preview" style={{ width: SIDE, height: SIDE, borderRadius: '50%', border: '2px solid var(--border)' }} />
-      <label>
-        <span>Zoom</span>
-        <input type="range" min={1} max={4} step={0.05} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} />
-      </label>
-      <label>
-        <span>Left / right</span>
-        <input type="range" min={-1} max={1} step={0.05} value={px} disabled={zoom === 1 && !!img && img.naturalWidth <= img.naturalHeight} onChange={(e) => setPx(Number(e.target.value))} />
-      </label>
-      <label>
-        <span>Up / down</span>
-        <input type="range" min={-1} max={1} step={0.05} value={py} disabled={zoom === 1 && !!img && img.naturalHeight <= img.naturalWidth} onChange={(e) => setPy(Number(e.target.value))} />
-      </label>
+      <Slider label="Zoom" min={1} max={4} step={0.05} reset={1} value={zoom} onChange={setZoom} />
+      <Slider label="Left / right" min={-1} max={1} step={0.05} reset={0} value={px} disabled={zoom === 1 && !!img && img.naturalWidth <= img.naturalHeight} onChange={setPx} />
+      <Slider label="Up / down" min={-1} max={1} step={0.05} reset={0} value={py} disabled={zoom === 1 && !!img && img.naturalHeight <= img.naturalWidth} onChange={setPy} />
       <div>
-        <button
-          type="button"
+        <Button
+          kind="primary"
           disabled={busy || !img}
           onClick={() => {
             if (!img) return
@@ -69,10 +62,10 @@ export function AvatarCropper({
           }}
         >
           Use this picture
-        </button>{' '}
-        <button type="button" disabled={busy} onClick={onCancel}>
+        </Button>{' '}
+        <Button disabled={busy} onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
     </div>
   )
