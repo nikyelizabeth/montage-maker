@@ -2,9 +2,9 @@
 
 A **mix snapshot** keeps the whole mix of a project under a name, so you can try something and get back to it: every strip's fader, pan, mute, solo, polarity, input trim, solo-safe, output, sends and built-in effects, the master fader and master effects, and the level, mute and solo of each VCA. Snapshots are saved in the project.
 
-Open **Snapshots** at the top of the mixer.
+Open **Snapshots ▾** at the top of the mixer (with the keyboard: Tab to it and press Enter; Esc closes it).
 
-![The Snapshots menu of the mixer in the Light theme: Mix A / B, the Name field with Save mix and Save as template, the saved mix "Rough" with Recall, Compare, Update, Rename and Remove, and the Compare table showing that recalling "Rough" moves the Left fader from -13.8 dB to 0.0 dB](images/mixer-snapshots.png)
+![The Snapshots menu of the mixer in the Light theme, open under the Snapshots button: Mix A / B, the Name field with Save mix and Save as template, the saved mix "Rough" with Recall, Compare, Update, Rename and Remove, and the Compare table showing that recalling "Rough" moves the Left fader from -13.8 dB to 0.0 dB](images/mixer-snapshots.png)
 
 | Control | What it does |
 |---|---|

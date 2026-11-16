@@ -4,7 +4,7 @@
 
 Open **Mixer › Tools › Mastering** and scroll to **Reference match**.
 
-![Reference match in the Light theme: the reference and mix lines with LUFS, peak and crest, the comparison table (Low end +4.6 dB, Air -7.5 dB, Loudness +4.0 dB, Width +10.1 dB), the Gentle / Normal / Full strength choice, the four suggested moves with tick boxes, Preview moves and Undo match](images/reference-match.png)
+![Reference match in the Light theme: Capture mix while playing and Mix from file…, the comparison table with its Measure / Reference vs mix header (Low end +4.6 dB, Air -7.5 dB, Loudness +4.0 dB, Width +10.1 dB), the Gentle / Normal / Full strength choice, the four suggested moves as one line each with a tick box and an i button, Preview moves and Undo match](images/reference-match.png)
 
 ## Steps
 
@@ -12,7 +12,7 @@ Open **Mixer › Tools › Mastering** and scroll to **Reference match**.
 2. Measure the mix, either way:
    - **Capture mix while playing**: turns on *Loudness and scopes* and listens to the master output while you play. Play the loudest typical part (a chorus) for at least a few seconds, then **Stop capture**. Silent moments are skipped.
    - **Mix from file…**: a bounce of your mix (File › Export › Mix as…).
-3. Read the comparison and the suggested moves. Untick a move you do not want.
+3. Read the comparison and the suggested moves. Each move's **i** button explains why it is suggested. Untick a move you do not want.
 4. **Preview moves**, then play. **Undo match** (or **Ctrl Z**) takes the whole step back.
 
 | Line | What it means |
