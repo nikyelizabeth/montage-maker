@@ -29,6 +29,69 @@ test('a container that needs a seekable file is refused before FFmpeg starts', a
   )
 })
 
+// Stub FFmpeg (node + script through the `bin`/`binArgs` seams): writes a sealed MMENC2 file to the `mmenc:` output
+// and exits 0. MM_STUB_CUT=1 drops the final ("last"-flag) chunk, as mmencproto.c's close does after a refused seek.
+const STUB = `
+const { createCipheriv } = require('node:crypto')
+const { writeFileSync } = require('node:fs')
+const a = process.argv.slice(2)
+const header = Buffer.from(a[a.indexOf('-mmenc_header') + 1], 'hex')
+const out = a.find((x) => x.startsWith('mmenc:')).slice(6)
+const got = []
+const s = new (require('node:net').Socket)({ fd: Number(a[a.indexOf('-mmenc_keyfd') + 1]), readable: true, writable: false })
+s.on('data', (d) => got.push(d))
+s.on('end', () => write(Buffer.concat(got)))
+function write(key) {
+const chunk = 2 ** header[7]
+const plain = Buffer.alloc(chunk * 2 + 100, 7)
+const n = Math.ceil(plain.length / chunk)
+const parts = [header]
+for (let i = 0; i < n; i++) {
+  const last = i === n - 1
+  if (last && process.env.MM_STUB_CUT === '1') break
+  const nonce = Buffer.alloc(12); header.subarray(40, 47).copy(nonce, 0); nonce.writeUInt32BE(i, 7); nonce[11] = last ? 1 : 0
+  const c = createCipheriv('aes-256-gcm', key, nonce); c.setAAD(header)
+  parts.push(c.update(plain.subarray(i * chunk, (i + 1) * chunk)), c.final(), c.getAuthTag())
+}
+writeFileSync(out, Buffer.concat(parts))
+}
+`
+
+for (const cut of [false, true]) {
+  test(`stub FFmpeg exiting 0 ${cut ? 'with the final chunk missing is refused, nothing left' : 'with a complete file is kept'}`, async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'mmenc-stub-'))
+    const stub = path.join(dir, 'stub.cjs')
+    writeFileSync(stub, STUB)
+    const domainKey = randomBytes(32)
+    const dst = path.join(dir, 'out.mkv')
+    const saved = process.env['MM_STUB_CUT']
+    process.env['MM_STUB_CUT'] = cut ? '1' : '0'
+    try {
+      const run = runFfmpegSealedSeekable({
+        bin: process.execPath,
+        binArgs: [stub],
+        args: [],
+        dst,
+        domain: randomBytes(16),
+        key: (fileId) => fileKey(domainKey, fileId),
+        chunkLog2: 10
+      })
+      if (cut) {
+        await assert.rejects(run, /not written completely/)
+        assert.deepEqual(readdirSync(dir), ['stub.cjs'])
+      } else {
+        await run
+        assert.equal(decryptChunked(domainKey, readFileSync(dst)).length, 1024 * 2 + 100)
+        assert.deepEqual(readdirSync(dir).sort(), ['out.mkv', 'stub.cjs'])
+      }
+    } finally {
+      if (saved === undefined) delete process.env['MM_STUB_CUT']
+      else process.env['MM_STUB_CUT'] = saved
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+}
+
 // Needs a binary built with the write side of mmencproto.c (npm run build:ffmpeg).
 const root = process.cwd()
 const BIN = ['vendor/ffmpeg-public-safe/ffmpeg.exe', 'vendor/ffmpeg/ffmpeg.exe']

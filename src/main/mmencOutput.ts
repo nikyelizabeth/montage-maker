@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process'
-import { randomBytes } from 'node:crypto'
+import { createDecipheriv, randomBytes } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
-import { mkdtemp, rename, rm } from 'node:fs/promises'
+import { mkdtemp, open, rename, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { decryptChunked, fileKey, makeHeader } from './chunked'
+import { decryptChunked, fileKey, HEADER_LEN, IntegrityError, layout, makeHeader, type Header } from './chunked'
 import { readFile } from 'node:fs/promises'
 import { FFMPEG } from './ffmpeg'
 import { deliverKeys, issueMmenc, keyStdio, mmencUsable, type MmencInput, type MmencLease } from './mmencInput'
@@ -21,8 +21,11 @@ import { localArgs } from './protectedPaths'
  *
  * - The header (fresh file id + nonce prefix) is made here and passed as `-mmenc_header` (it is not secret). The
  *   per-file key travels through one inherited pipe (fd 3), never in argv, the environment or a file.
- * - Output goes to `<dst>.part` (already MMENC2) and is renamed only after FFmpeg exited 0 and the file decrypted
- *   and authenticated in full; on any failure, cancel or lock neither `dst` nor `dst.part` is left.
+ * - Output goes to `<dst>.part` (already MMENC2) and is renamed only after FFmpeg exited 0, the header is the one
+ *   made here, the size is a valid chunk layout and the final chunk authenticates with the "last" flag
+ *   (`authenticateSealedEnd`). Because every nonce carries the chunk index and the last flag, this proves the file
+ *   was not cut short; earlier chunks are written once in order (no seek back) and are authenticated on every read.
+ *   On any failure, cancel or lock neither `dst` nor `dst.part` is left.
  *
  * Thread: main-process control code only.
  */
@@ -84,11 +87,52 @@ export interface SealedSeekableRun {
   locked?: () => boolean
   /** Test seam: replaces the FFmpeg binary. */
   bin?: string
+  /** Test seam: arguments placed before FFmpeg's (e.g. a stub script when `bin` is node). */
+  binArgs?: string[]
   /** Test seam: chunk size log2 (default 20 = 1 MiB is made by makeHeader). */
   chunkLog2?: number
 }
 
 const LOCKED = 'A protected folder was locked while this was running, so it was stopped.'
+const INCOMPLETE = 'The protected output was not written completely, so it was not kept.'
+const TAG = 16
+
+/**
+ * Checks that a sealed `.part` is complete: header equal to the one we issued, a size that is a valid chunk layout,
+ * and the final chunk opening with the "last" nonce flag. Nonce layout mirrors chunked.ts `nonce()` (prefix | index
+ * u32 BE | last). Throws (fail closed) otherwise. `fileKeyBuf` is the per-file key; the caller wipes it.
+ */
+export async function authenticateSealedEnd(file: string, header: Header, fileKeyBuf: Buffer): Promise<void> {
+  const fh = await open(file, 'r')
+  try {
+    const size = (await fh.stat()).size
+    const lay = layout(size, header.chunkSize)
+    if (!lay) throw new IntegrityError(INCOMPLETE)
+    const head = Buffer.alloc(HEADER_LEN)
+    const hr = await fh.read(head, 0, HEADER_LEN, 0)
+    if (hr.bytesRead !== HEADER_LEN || !head.equals(header.raw)) throw new IntegrityError(INCOMPLETE)
+    const lastIndex = lay.chunks - 1
+    const start = HEADER_LEN + lastIndex * (header.chunkSize + TAG)
+    const sealed = Buffer.alloc(size - start)
+    const cr = await fh.read(sealed, 0, sealed.length, start)
+    if (cr.bytesRead !== sealed.length || sealed.length < TAG) throw new IntegrityError(INCOMPLETE)
+    const nonce = Buffer.alloc(12)
+    header.prefix.copy(nonce, 0)
+    nonce.writeUInt32BE(lastIndex, 7)
+    nonce[11] = 1
+    const d = createDecipheriv('aes-256-gcm', fileKeyBuf, nonce)
+    d.setAAD(header.raw)
+    d.setAuthTag(sealed.subarray(sealed.length - TAG))
+    try {
+      const plain = Buffer.concat([d.update(sealed.subarray(0, sealed.length - TAG)), d.final()])
+      plain.fill(0)
+    } catch {
+      throw new IntegrityError(INCOMPLETE)
+    }
+  } finally {
+    await fh.close()
+  }
+}
 
 /** Runs FFmpeg writing a sealed file. Resolves when `dst` exists, complete and authenticated; otherwise leaves nothing. */
 export async function runFfmpegSealedSeekable(run: SealedSeekableRun): Promise<void> {
@@ -119,7 +163,7 @@ export async function runFfmpegSealedSeekable(run: SealedSeekableRun): Promise<v
         ...local.args, '-f', c.fmt, ...c.args,
         '-mmenc_keyfd', String(outFd), '-mmenc_header', header.raw.toString('hex'), `mmenc:${part}`
       ]
-      const proc = spawn(bin, args, { windowsHide: true, stdio: [...keyStdio(['ignore', 'pipe', 'pipe'], keyLeases), 'pipe'] })
+      const proc = spawn(bin, [...(run.binArgs ?? []), ...args], { windowsHide: true, stdio: [...keyStdio(['ignore', 'pipe', 'pipe'], keyLeases), 'pipe'] })
       deliverKeys(proc, keyLeases)
       let failed: Error | null = null
       const k = proc.stdio[outFd] as NodeJS.WritableStream
@@ -161,6 +205,15 @@ export async function runFfmpegSealedSeekable(run: SealedSeekableRun): Promise<v
       })
     })
     if (lease.revoked() || run.locked?.() || local.revoked() || inputLeases.some((l) => l.revoked())) throw new Error(LOCKED)
+    // Exit code 0 is not proof: mmencproto.c's close skips the final chunk after a refused seek and still returns 0
+    // (fix pending in the next FFmpeg rebuild), so a muxer that ignores the failed seek leaves a cut file.
+    let fk: Buffer | null = null
+    try {
+      fk = run.key(header.fileId)
+      await authenticateSealedEnd(part, header, fk)
+    } finally {
+      fk?.fill(0)
+    }
     await rename(part, run.dst)
   } catch (err) {
     await rm(part, { force: true }).catch(() => {})
