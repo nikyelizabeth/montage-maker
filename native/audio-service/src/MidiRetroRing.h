@@ -35,6 +35,7 @@ template <uint32_t Capacity> class RetroRing
     std::atomic<uint64_t> collisions { 0 };          // a writer lapped by another writer on the same slot (needs Capacity concurrent callbacks)
     static uint64_t bits (double v) noexcept { uint64_t u; std::memcpy (&u, &v, sizeof u); return u; }
     static double real (uint64_t u) noexcept { double v; std::memcpy (&v, &u, sizeof v); return v; }
+    friend struct RetroRingTestAccess; // midi_test.cpp only: sets a slot's sequence to model a writer mid-copy
 public:
     static constexpr uint32_t capacity = Capacity;
     bool isEnabled() const noexcept { return enabled.load (std::memory_order_acquire); }
@@ -91,6 +92,9 @@ public:
         {
             const auto& slot = slots[pos & (Capacity - 1)];
             const auto s1 = slot.sequence.load (std::memory_order_acquire);
+            // Claimed by packet `pos`'s writer but not published yet: stop here (resume = pos) so the next read returns it;
+            // skipping would move `resume` past a packet that is about to exist (a lost note-off in a captured phrase).
+            if (s1 == 2 * pos + 1) break;
             if (s1 != 2 * pos + 2) { ++skipped; continue; }
             const auto packed = slot.bytes.load (std::memory_order_relaxed);
             RetroPacket p;

@@ -109,7 +109,9 @@ public:
         for (int i = 0; i < n; ++i)
         {
             double sig[kSpeakers];
-            const double xl = l[i], xr = r[i];
+            // The input can carry monitor/talkback added after the master sanitiser: a NaN/Inf would stick in the
+            // double-precision crossover state until the stage resets, so non-finite samples become silence here.
+            const double xl = std::isfinite (l[i]) ? (double) l[i] : 0.0, xr = std::isfinite (r[i]) ? (double) r[i] : 0.0;
             if (bm)
             {
                 sig[0] = hp[1].step (hp[0].step (xl));

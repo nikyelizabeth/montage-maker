@@ -14,12 +14,14 @@
 #include "RtEngine.h"
 #include "SampleStream.h"
 
+#include <exception>
+#include <functional>
 #include <map>
 
 namespace mmstream
 {
 constexpr int64_t kMinBudgetBytes = (int64_t) 4 * 1024 * 1024;           // 128 blocks
-constexpr int64_t kMaxBudgetBytes = (int64_t) 8 * 1024 * 1024 * 1024;    // 8 GiB
+constexpr int64_t kMaxBudgetBytes = (int64_t) 4 * 1024 * 1024 * 1024;    // 4 GiB (the largest UI choice, sampleStreamBudget.ts)
 constexpr int64_t kDefaultBudgetBytes = (int64_t) 512 * 1024 * 1024;
 constexpr int64_t kMaxHeadFrames = (int64_t) kBlockFrames * 64;           // ~5.5 s at 48 kHz, 2 MiB per sample
 constexpr size_t kMaxQueuedAsks = 256;
@@ -56,6 +58,9 @@ public:
     bool isStreamed (uint32_t handle) const { return entries.count (handle) != 0; }
     int64_t headCapacity (uint32_t handle) const { auto it = entries.find (handle); return it == entries.end() ? 0 : it->second.head; }
 
+    // Control thread. Creates the pool for `bytes`; may throw (std::bad_alloc, std::system_error). Replaceable by tests.
+    std::function<std::unique_ptr<BlockPool> (int64_t)> makePool = [] (int64_t bytes) { return std::make_unique<BlockPool> (bytes); };
+
     // The pool the engine advances once per audio callback; null until the first streamed sample is used.
     BlockPool* poolPtr() const noexcept { return pool.get(); }
 
@@ -70,7 +75,14 @@ public:
         if (! headBuf || headBuf->length.load() < e.head) { error = "streamed clip head not loaded"; return {}; }
         for (int64_t p = 0; p < (e.head + mmrt::kPageFrames - 1) / mmrt::kPageFrames; ++p)
             if (! headBuf->pageReady (p) && p * mmrt::kPageFrames < headBuf->length.load()) { error = "streamed clip head not loaded"; return {}; }
-        if (! pool) pool = std::make_unique<BlockPool> (budget);
+        if (! pool)
+        {
+            // The whole budget (up to kMaxBudgetBytes) is allocated here at once; a machine short of memory must get an error
+            // reply, not a terminated service (bad_alloc, or system_error when the reader thread cannot start).
+            try { pool = makePool (budget); }
+            catch (const std::exception&) { pool.reset(); }
+            if (! pool) { error = "not enough memory for the stream budget"; return {}; }
+        }
         auto s = StreamedSample::create (*pool, std::unique_ptr<BlockSource> (new Source (*this, handle)), e.frames, error);
         if (! s) return {};
         error = pool->add (s, e.head, headBuf->data.data(), headBuf->length.load());

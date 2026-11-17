@@ -13,6 +13,14 @@
 #include <malloc.h>
 #endif
 
+namespace mmmidi
+{
+struct RetroRingTestAccess
+{
+    template <uint32_t C> static void setSequence (RetroRing<C>& r, uint64_t pos, uint64_t seq) { r.slots[pos & (C - 1)].sequence.store (seq); }
+};
+}
+
 static std::atomic<size_t> allocations { 0 };
 static thread_local bool rtMemoryGuard = false;
 static std::atomic<size_t> rtAllocations { 0 }, rtDeallocations { 0 };
@@ -286,6 +294,18 @@ int main()
         small.setEnabled (false);
         check (small.read (0, page, 64, resume, skipped) == 0 && ! small.push (note, 3, 0, 0, 8));
         check (! small.push (note, 0, 0, 0, 0) && ! small.push (note, 4, 0, 0, 0));
+
+        // A writer that claimed packet `pos` but has not published it yet: the read stops there (resume = pos), so the
+        // packet is returned by the next read instead of being skipped for good.
+        {
+            static RetroRing<16> mid;
+            mid.setEnabled (true);
+            check (mid.push (note, 3, 0, 0, 1) && mid.push (note, 3, 0, 0, 2) && mid.push (note, 3, 0, 0, 3));
+            RetroRingTestAccess::setSequence (mid, 1, 2 * 1 + 1); // packet 1 "mid-copy"
+            check (mid.read (0, page, 64, resume, skipped) == 1 && resume == 1 && skipped == 0 && page[0].receivedHostNs == 1);
+            RetroRingTestAccess::setSequence (mid, 1, 2 * 1 + 2); // published
+            check (mid.read (resume, page, 64, resume, skipped) == 2 && page[0].receivedHostNs == 2 && page[1].receivedHostNs == 3 && resume == 3);
+        }
 
         // Concurrency: 4 unsynchronised producers (backend callbacks need not be serialised) against a reader that keeps
         // snapshotting. Every returned packet must be whole (its fields agree), and sequence numbers strictly increase.

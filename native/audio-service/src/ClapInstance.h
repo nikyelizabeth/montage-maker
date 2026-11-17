@@ -25,6 +25,7 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include "ClapScan.h"  // kClapLoadFlags
 #include "ClapUid.h"
 
 namespace mmclap {
@@ -83,15 +84,21 @@ public:
     // initialises it. nullptr on failure with `detail`: 10 no class in the file, 11 no class with this uid, 12 refused.
     static std::unique_ptr<ClapInstance> create(const std::wstring& path, const std::wstring& uid, uint32_t& detail) {
         detail = 10;
-        HMODULE m = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR);
+        // Same search rules as the scanner (ClapScan.h kClapLoadFlags), so a file that scans also loads.
+        HMODULE m = LoadLibraryExW(path.c_str(), nullptr, kClapLoadFlags);
         if (!m) { detail |= (GetLastError() & 0xFFFFu) << 16; return nullptr; }
         auto* entry = reinterpret_cast<const clap_plugin_entry_t*>(GetProcAddress(m, "clap_entry"));
-        if (!entry || !clap_version_is_compatible(entry->clap_version) || !entry->init || !entry->deinit || !entry->get_factory) return nullptr;
+        if (!entry || !clap_version_is_compatible(entry->clap_version) || !entry->init || !entry->deinit || !entry->get_factory) { FreeLibrary(m); return nullptr; }
         int& refs = entryCounts()[m];
-        if (refs == 0 && !entry->init(juce::String(path.c_str()).toRawUTF8())) { entryCounts().erase(m); return nullptr; }
+        if (refs == 0 && !entry->init(juce::String(path.c_str()).toRawUTF8())) { entryCounts().erase(m); FreeLibrary(m); return nullptr; }
         ++refs;
         EntryRef ref{m, entry};
-        auto release = [ref] { if (--entryCounts()[ref.module] == 0) { ref.entry->deinit(); entryCounts().erase(ref.module); } };
+        // A failure inside create(): drop this call's entry reference (deinit when it was the last) and its LoadLibrary
+        // reference. No instance of this call exists any more, so nothing of ours runs in the module after this.
+        auto release = [ref] {
+            if (--entryCounts()[ref.module] == 0) { ref.entry->deinit(); entryCounts().erase(ref.module); }
+            FreeLibrary(ref.module);
+        };
         auto* f = static_cast<const clap_plugin_factory_t*>(entry->get_factory(CLAP_PLUGIN_FACTORY_ID));
         if (!f || !f->get_plugin_count || !f->get_plugin_descriptor || !f->create_plugin) { release(); return nullptr; }
         const std::string want = juce::String(uid.c_str()).toStdString();
@@ -107,7 +114,13 @@ public:
         fillHost(*ctx);
         const clap_plugin_t* p = f->create_plugin(f, &ctx->host, pick->id);
         if (!p) { release(); return nullptr; }
-        if (!p->init || !p->init(p)) { if (p->destroy) p->destroy(p); release(); return nullptr; }  // destroy after a failed init
+        // Every plugin function the instance calls without a check must exist (CLAP requires them; a broken plugin is refused).
+        if (!p->init || !p->destroy || !p->activate || !p->deactivate || !p->start_processing || !p->stop_processing || !p->process) {
+            if (p->destroy) p->destroy(p);
+            release();
+            return nullptr;
+        }
+        if (!p->init(p)) { p->destroy(p); release(); return nullptr; }  // destroy after a failed init
         // Main ports decide the JUCE buses, which are fixed at construction.
         int inCh = 0, outCh = 0;
         if (auto* ap = p->get_extension ? static_cast<const clap_plugin_audio_ports_t*>(p->get_extension(p, CLAP_EXT_AUDIO_PORTS)) : nullptr; ap && ap->count && ap->get) {
@@ -305,6 +318,8 @@ private:
         state = static_cast<const clap_plugin_state_t*>(ext(CLAP_EXT_STATE));
         latencyExt = static_cast<const clap_plugin_latency_t*>(ext(CLAP_EXT_LATENCY));
         gui = static_cast<const clap_plugin_gui_t*>(ext(CLAP_EXT_GUI));
+        // The editor calls create/destroy unconditionally: a gui extension without them counts as no editor.
+        if (gui && (!gui->create || !gui->destroy || !gui->is_api_supported)) gui = nullptr;
         params = static_cast<const clap_plugin_params_t*>(ext(CLAP_EXT_PARAMS));
         instrument = false;
         if (desc.features)

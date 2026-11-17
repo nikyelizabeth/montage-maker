@@ -17,6 +17,10 @@
 
 namespace mmclap {
 
+// DLL search rules for a .clap file, shared by the scanner and the host (ClapInstance.h) so a file that scans also loads:
+// the plugin's own folder + the safe default directories (no current directory, no PATH).
+constexpr DWORD kClapLoadFlags = LOAD_LIBRARY_SEARCH_DEFAULT_DIRS | LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR;
+
 struct ScannedClass {
     std::string uid, name, vendor, version;
     bool instrument = false;
@@ -55,11 +59,11 @@ inline int mainChannels(const clap_plugin_t* p, const clap_plugin_audio_ports_t*
 inline std::vector<ScannedClass> scanClapFile(const std::wstring& binary, const std::string& pathUtf8, int maxClasses,
                                               const std::function<std::string(const char*)>& clean) {
     std::vector<ScannedClass> out;
-    HMODULE m = LoadLibraryExW(binary.c_str(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH);
+    HMODULE m = LoadLibraryExW(binary.c_str(), nullptr, kClapLoadFlags);
     if (!m) return out;
     auto* entry = reinterpret_cast<const clap_plugin_entry_t*>(GetProcAddress(m, "clap_entry"));
-    if (!entry || !clap_version_is_compatible(entry->clap_version) || !entry->init || !entry->get_factory || !entry->deinit) return out;
-    if (!entry->init(pathUtf8.c_str())) return out;
+    if (!entry || !clap_version_is_compatible(entry->clap_version) || !entry->init || !entry->get_factory || !entry->deinit) { FreeLibrary(m); return out; }
+    if (!entry->init(pathUtf8.c_str())) { FreeLibrary(m); return out; }
     auto* factory = static_cast<const clap_plugin_factory_t*>(entry->get_factory(CLAP_PLUGIN_FACTORY_ID));
     if (factory && factory->get_plugin_count && factory->get_plugin_descriptor && factory->create_plugin) {
         clap_host_t host{CLAP_VERSION, nullptr, "Montage Mirage plugin scanner", "Montage Mirage", "", "1",

@@ -7,6 +7,7 @@
 
 #include <cstring>
 #include <cstdio>
+#include <limits>
 #include <memory>
 #include <vector>
 #include <cstdlib>
@@ -599,6 +600,14 @@ static void testSpeakerStage()
         // A Sub channel the device lacks: no bass management, Left full range.
         const auto od = runSpeakers (*st, lo, zero, 48000.0, 2);
         CHECK (nearf (peakFrom (od.o[0], F / 2), 1.0f, 0.01f), "Sub missing on the device: Left stays full range");
+        // A NaN/Inf in the input (talkback added after the master sanitiser) does not stick in the crossover state.
+        auto bad = sine (1000.0, F);
+        bad[100] = std::numeric_limits<float>::quiet_NaN(); bad[101] = std::numeric_limits<float>::infinity();
+        const auto on = runSpeakers (*st, bad, bad);
+        bool finite = true;
+        for (int s = 0; s < 3; ++s) for (float v : on.o[s]) finite = finite && std::isfinite (v);
+        CHECK (finite, "non-finite input never reaches the outputs or the crossover state");
+        CHECK (nearf (peakFrom (on.o[0], F / 2), 1.0f, 0.01f), "the stage keeps working after a NaN");
     }
 
     // Real-time safety: no allocation in process.

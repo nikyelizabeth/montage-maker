@@ -60,6 +60,19 @@ static void testHeadAndStream()
     CHECK (p && avail == 1 && p[0] == (float) (len - 1), "partial last block length");
     CHECK (s->frames (len, avail) == nullptr, "past the end");
     pool.remove (s);
+
+    // An extreme pitch ratio asks for a huge span: one call marks at most kMaxPrefetchBlocks blocks.
+    std::atomic<int> farReads { 0 };
+    const int64_t farLen = kBlockFrames * (kMaxPrefetchBlocks * 3);
+    BlockPool big ((int64_t) (kMaxPrefetchBlocks * 3 + 4) * kBlockBytes);
+    auto f = StreamedSample::create (big, std::make_unique<RampReader> (&farReads, farLen), farLen, e);
+    CHECK (big.add (f, kBlockFrames).empty(), "far add");
+    const int before = farReads.load();
+    f->prefetch (kBlockFrames, farLen * 25000);
+    CHECK (waitResident (*f, kMaxPrefetchBlocks * kBlockFrames), "last capped block loads");
+    std::this_thread::sleep_for (std::chrono::milliseconds (50));
+    CHECK (farReads.load() - before == (int) kMaxPrefetchBlocks && ! f->resident ((kMaxPrefetchBlocks + 1) * kBlockFrames), "prefetch span capped");
+    big.remove (f);
 }
 
 static void testBudgetAndEviction()
@@ -381,6 +394,19 @@ static void testBroker()
     CHECK (s->frames (kBlockFrames * 4 + 1, avail) == nullptr, "forgotten sample plays misses, memory still valid (pinned)");
     CHECK (br.answer (7, kBlockFrames * 5, kBlockFrames, blk.data()) == "unknown streamed clip", "late answer after forget refused");
     CHECK (StreamBroker().sampleFor (3, nullptr, e) == nullptr && e == "clip is not streamed", "undeclared handle");
+    CHECK (StreamBroker().setBudget (kMaxBudgetBytes + 1) == "stream budget out of range", "budget above 4 GiB refused");
+
+    // Not enough memory for the budget: an error reply, no pool, the service keeps running; a later try may succeed.
+    StreamBroker low;
+    CHECK (low.setBudget (kMinBudgetBytes).empty() && low.declare (5, kBlockFrames * 4, kBlockFrames).empty(), "low-memory declare");
+    mmrt::ClipStore store2;
+    const auto head2 = ramp (0, kBlockFrames);
+    CHECK (store2.load (5, low.headCapacity (5)).empty() && store2.write (5, 0, kBlockFrames, head2.data()).empty() && store2.end (5, kBlockFrames).empty(), "low-memory head");
+    low.makePool = [] (int64_t) -> std::unique_ptr<BlockPool> { throw std::bad_alloc(); };
+    CHECK (! low.sampleFor (5, store2.find (5), e) && e == "not enough memory for the stream budget" && low.poolPtr() == nullptr, "bad_alloc becomes an error reply");
+    low.makePool = [] (int64_t b) { return std::make_unique<BlockPool> (b); };
+    CHECK (low.sampleFor (5, store2.find (5), e) && e.empty() && low.poolPtr() != nullptr, "retry after memory frees up");
+    low.forget (5);
 }
 
 int main()

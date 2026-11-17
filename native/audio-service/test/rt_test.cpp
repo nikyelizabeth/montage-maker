@@ -23,6 +23,7 @@
  #pragma comment(lib, "winmm.lib")
 #endif
 #include "../src/GraphWorkers.h"
+#include <limits>
 
 // QB-music-pro-readiness-2: process working set in MB (0 when unavailable), sampled by the long soak.
 static double workingSetMb ()
@@ -3833,6 +3834,13 @@ int main (int argc, char** argv)
         testGraphReclaimRace();
         std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
         return gFailed == 0 ? 0 : 1;
+    }
+    {
+        // setSampleRate refuses rates filter design cannot handle and keeps the previous one.
+        auto e = std::make_unique<Engine>(); // large object: never on the stack
+        CHECK (e->setSampleRate (44100.0) && e->sampleRate() == 44100.0, "44.1 kHz accepted");
+        CHECK (! e->setSampleRate (10.0) && ! e->setSampleRate (0.0) && ! e->setSampleRate (-48000.0) && ! e->setSampleRate (1.0e7), "out-of-range rates refused");
+        CHECK (! e->setSampleRate (std::numeric_limits<double>::quiet_NaN()) && e->sampleRate() == 44100.0, "NaN refused, rate kept");
     }
     testMulticoreParity();
     testMulticoreInstruments();

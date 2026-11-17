@@ -32,6 +32,9 @@
 namespace mmstream
 {
 constexpr int kBlockFrames = 4096;                    // stereo float32 => 32 KiB per block
+// Most blocks one prefetch call marks (bounds the audio thread's walk; at extreme pitch ratios a voice reads only a few frames
+// per block, so marking further ahead would ask for blocks it never touches before they are evicted).
+constexpr int64_t kMaxPrefetchBlocks = 64;
 constexpr size_t kBlockFloats = (size_t) kBlockFrames * 2;
 constexpr int64_t kBlockBytes = (int64_t) kBlockFloats * (int64_t) sizeof (float);
 constexpr int64_t kMaxSampleFrames = (int64_t) 48000 * 3600; // one hour; far above any instrument sample
@@ -228,12 +231,14 @@ public:
         avail = std::min<int64_t> (start + kBlockFrames, len) - frame;
         return pool.data (s) + (size_t) (frame - start) * 2;
     }
-    // Audio thread, wait-free. Requests the blocks covering [from, from + ahead) that are not resident.
+    // Audio thread, wait-free. Requests the blocks covering [from, from + ahead) that are not resident, at most
+    // kMaxPrefetchBlocks of them (bounded work per call whatever the pitch ratio).
     void prefetch (int64_t from, int64_t ahead) noexcept
     {
         if (ahead < 1 || from >= len) return;
         const int64_t a = std::max<int64_t> (0, from), z = std::min<int64_t> (len - 1, from + ahead - 1);
-        for (int64_t b = a / kBlockFrames; b <= z / kBlockFrames; ++b)
+        const int64_t first = a / kBlockFrames, last = std::min<int64_t> (z / kBlockFrames, first + kMaxPrefetchBlocks - 1);
+        for (int64_t b = first; b <= last; ++b)
             if (slot[(size_t) b].load (std::memory_order_relaxed) < 0) wanted[(size_t) b].store (1, std::memory_order_relaxed);
     }
     void countUnderrun() noexcept { underruns.fetch_add (1, std::memory_order_relaxed); }

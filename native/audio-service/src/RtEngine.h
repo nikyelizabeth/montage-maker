@@ -1183,8 +1183,15 @@ public:
         return p;
     }
 
-    // Not while driven.
-    void setSampleRate (double sr) { rate = sr; }
+    // Not while driven. Device/render rates only: outside 8 kHz..768 kHz (or not finite) is refused and the rate is kept,
+    // because filter design (Bq::w0) needs rate/2 above its lowest corner frequency. Returns false when refused.
+    static constexpr double kMinSampleRate = 8000.0, kMaxSampleRate = 768000.0;
+    bool setSampleRate (double sr)
+    {
+        if (! (sr >= kMinSampleRate && sr <= kMaxSampleRate)) return false;
+        rate = sr;
+        return true;
+    }
     double sampleRate() const { return rate; }
 
     // The owner sets this to true BEFORE a device starts calling render() and to false AFTER it stopped. While false the
