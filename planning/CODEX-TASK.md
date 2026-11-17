@@ -1,41 +1,41 @@
-﻿## STATE (updated 2026-11-16T17:00 by claude-opus)
-Last commit: 4dfa2628c (cp2+cp3); final report commit follows
-Done: all checkpoints. cp1 tooltips; cp2 7 themes x 2 sizes + focus passAll; cp3 Dry/wet before Oversampling; cp4 help unchanged; cp5 report planning/reports/FIX-R12b-ME4-oversample-dynamics-review.md; full npm test 5528/5520/0 fail/8 skip
-Next action: none (task done)
+﻿## STATE (updated 2026-11-16 by claude-opus)
+Last commit: (this commit) cp1 surroundPan.ts + tests
+Done: cp1 layout registry (LCR/5.1/7.1/7.1.4 rings), gain law, normalised automation params, parse; cp2 stereo gate (planSpatialProcessing) proven by test. 13/13 test/surroundPan.test.ts, typecheck clean.
+Next action: report + one combined follow-up (engine multichannel bus + native kernel + model field + automation props + UI mount + help/shots); full npm test; final commit.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-
-Status: done
+Status: ready
+Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: FIX-R12b-ME4-oversample-dynamics-review
+Id: R12b-surround-pan
 Release: 1.6.12
 Lane: A
-Size: small
-Depends: UIREVIEW-R12b-ME4-oversample-dynamics
-Owns: src/shared/audioInserts.ts (labels/tooltips only), src/renderer/src/components/music/fx/*, docs/help/music/effects.md, planning/app/checks/me4-oversample-dynamics.mjs, planning/app/shots/me4-os-*, planning/reports/FIX-R12b-ME4-oversample-dynamics-review.md
-Must-not-touch: native/, src/renderer/src/ui/* (shared library), planning/reports/fidelity/SIGNOFF.md, any baseline
-Patent: none known
+Size: large
+Depends: R12b-strip-core; R12b-ME4-bus-os
+Owns: native/audio-service/**/surround*, native/audio-service/**/pan*, src/renderer/**/music/**/surround*, src/shared/**/surround*, test/**/surround*, docs/help/music/**/surround*, planning/reports/R12b-surround-pan.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; Atmos/Dolby/trademark layout names in UI/help
+Patent: none known (HOA/Ambisonics clear per checklist; no Atmos brand)
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
 # Goal
-Fix the medium findings of planning/reports/UIREVIEW-R12b-ME4-oversample-dynamics.md (Music > Mixer > "Effects on <track>": compressor / limiter / saturation Oversampling 1x / 2x / 4x / 8x). Small UI task: self-review in this task (Read the shots, difference table in the report). Review-loop cap: NO second UIREVIEW; leftover minor polish goes to planning/queue-hold.
-
-## Platform fit
-Reuses: SegmentedControl (`TabItem.title` already supported), `oversampleParam`, OVERSAMPLE_LATENCY_FRAMES / limiterLatencyFrames. Registers: nothing new. Specialised: none. New shared pattern: no (an optional per-step tooltip on ParamSpec, read by the existing segmented branch).
+Surround panner DSP/UI + layouts registry. Stereo projects load with no spatial processing. Generic layout names only (no Atmos/Dolby).
 
 ## Checkpoints
-1. Tooltip with the cost of each factor (finding 1). Add an optional per-step tooltip to the oversample ParamSpec (e.g. `stepTitles`) and pass it as `title` on each SegmentedControl item in InsertEditor's segmented branch. Text short, neutral, no paragraph in the editor: 1x "No oversampling: no added latency"; 2x/4x/8x "Less aliasing; adds N samples of latency and about Fx the CPU" with N from OVERSAMPLE_LATENCY_FRAMES (compressor/saturation) â€” for the limiter either the limiter's own extra latency or a generic "adds latency" wording; never a wrong number. Applies to saturation, compressor and limiter alike.
-   Done when: a unit test (test/insertEditor.test.tsx or test/audioInserts.test.ts) asserts each Oversampling pill has a non-empty title naming latency; typecheck clean.
-2. All-themes + keyboard evidence (finding 2). Extend planning/app/checks/me4-oversample-dynamics.mjs THEMES to Mirage, Studio, Hardware, Light, Gray, Pink, High contrast; shoot compressor + limiter at 1366x768 and 1440x900; one shot with keyboard focus on the Oversampling group (Tab to it, Right arrow) showing the focus ring; one shot hovering a pill showing the tooltip if the harness can capture it (else assert the title attribute).
-   Done when: check passAll, and you Read every new image and list per theme: label readable, selected pill distinct from unselected, focus ring visible, nothing clipped.
-3. Compressor row (finding 3, low, only if cheap inside fx/*): Dry/wet should not float half-cut beside Oversampling at 1366x768 (e.g. keep Dry/wet in the knob rows or give Oversampling its own full row). If it needs shared grid/ui changes, skip and note it.
-   Done when: re-shot compressor at 1366x768 Read and the row reads cleanly; or a one-line skip reason in the report.
-4. Help: docs/help/music/effects.md Oversampling bullet mentions the tooltip only if wording changed; regenerate offline help if the md changes.
-5. Report planning/reports/FIX-R12b-ME4-oversample-dynamics-review.md with the self-review difference table (finding | before | after | fixed/skipped-with-reason), tests (real output), shots. Targeted tests + typecheck per checkpoint; full npm test once before the last commit.
+1. Layout registry + panner automation. Done when unit tests PASS.
+2. UI + help; stereo path untouched. Done when tests prove stereo projects skip spatial processing.
 
-## Manager decisions (from the review)
-- Oversampling stays in the generic grid after Stereo mode / Peak mode (priority tier accepted); no Advanced tier is to be invented here.
-- Compressor needing an inner scroll at 1366x768 is acceptable.
-- Duplicate `ui-tab-<value>` ids in shared Tabs and the compressor's empty right column are polish backlog, out of scope.
+
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
+- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
+- Unfinished controls stay dark/labelled; never mark mocks done.
