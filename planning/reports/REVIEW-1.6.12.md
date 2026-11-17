@@ -1,6 +1,6 @@
 # REVIEW-1.6.12
 Agent: claude
-Result: partial
+Result: done
 
 ## Scope and honesty
 About 100 commits carry the `1.6.12` tag since the prior release. I reviewed the **new trust boundaries first** (IPC, child processes, protocol validation, protected-project gates, plugin host) by reading the code and diffs. I did not read every commit, and I ran no tests or builds (the task is review-only and Must-not-touch src/native). Areas NOT covered are listed at the end.
@@ -23,8 +23,16 @@ No critical or high findings in the reviewed areas.
 - **Hardware insert ping**: see finding 2; integers only, range-checked twice.
 - **Plugin editor focus change** (6ede2a0a1): `visibilityChanged` is a no-op for every editor; the explicit user Show still activates. No security impact, and it has a native test.
 
+## Second pass (RT native code and mix-template store; read-only, no tests run)
+No critical/high; one new low note.
+- **Record taps** (RtEngine.h, 45728fe65): tap buffers (`recOut`, `recAccL/R`) are allocated once on the control thread (`ensureRecordTaps`) and published with a release store on `recReady`; the audio thread reads only after an acquire load, and never frees or resizes them. Per-block work is memset/memcpy/loops over `n <= kMaxBlock`, with `recOff + n` bounded by the block size. No locks, no allocation, no IPC on the audio thread. The tap only copies, so the main mix is unchanged. Lost sources clear their flags before a swap (`dropLostRecordTaps`), so a new slot tenant is never recorded or silenced in the old source's place.
+- **Hardware insert** (Dsp.h `HwIo`, `hwClaim`): one writer per device output per chunk through an atomic claim (CAS on the chunk id), so two inserts can't write one send at once; the staging memset happens only for the winner; lock-free; no device = delayed pass-through with a bounded ring. OK.
+- **Mix-template store** (mixerSnapshotTemplateStore.ts): sealed `.enc` when the profile is encrypted, plaintext copy removed, atomic write, size cap before read, damaged files renamed aside (plaintext sealed first), locked = refused, protected templates refused in an unencrypted profile (defence in depth in the store and the IPC). The IPC defaults to protected unless the window says otherwise, which fails safe. OK.
+- Low (5): `setRecordTaps` sets `recTap` (release) and `recSilence` (relaxed) per slot as separate stores, so a block can see the tap before the silence flag. Effect is one block of un-silenced master print at take start; benign, and the take starts after the arm. Optional: store silence first, or use release on both.
+- Still unverified: I did not run rt_test/rec_test; the commit messages' "no allocation" results are taken from them, not reproduced.
+
 ## Not reviewed (carry to QA-1.6.12 / a follow-up REVIEW)
-Surround panner and Master format, multiband, de-esser, sidechain routing, VCA/macros, modulation, snapshots and mix templates (sealed-store path only skimmed through its commit message), CD/DDP mastering, multichannel/stem export, monitor speakers, CLAP host commits (R12a-G3-CLAP*), strip-core / formats, and the native RT code in RtEngine.h and Dsp.h (RT-safety: allocation, locks) for the record taps and hardware insert. The commit messages report rt_test/rec_test with no-allocation checks, but I did not verify them.
+Surround panner and Master format, multiband, de-esser, sidechain routing, VCA/macros, modulation, snapshots and mix templates (sealed-store path only skimmed through its commit message), CD/DDP mastering, multichannel/stem export, monitor speakers, CLAP host commits (R12a-G3-CLAP*), strip-core / formats, and the rest of the native RT code beyond the record taps and hardware insert (covered in the second pass above). The commit messages report rt_test/rec_test with no-allocation checks, but I did not verify them.
 
 ## Follow-ups
 Checkpoint 2 (critical/high fixed or queued) is satisfied: none found. The remaining coverage is in the "Not reviewed" list; a second review pass should take the RT native code and the mix-template store. Findings 2-4 are small and can be one combined fix task or go to queue-hold.

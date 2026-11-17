@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-17 by claude)
-Last commit: (see git log, REVIEW-1.6.12 report commit)
-Done: checkpoint 1 partial - security-first pass over disc IPC/runner, protocol 39 validation, hardware ping, plugin focus; report planning/reports/REVIEW-1.6.12.md (no critical/high).
-Next action: second pass over RT native code (RtEngine.h record taps, hardware insert Dsp.h), mix-template store, CLAP host, surround/multiband/modulation; then write one combined fix task for findings 1-4.
+Last commit: (see git log, REVIEW-1.6.12 second pass commit)
+Done: both passes (IPC/protocol/disc, then record taps, hardware insert, mix-template store); no critical/high; follow-up planning/queue/REVIEW-1.6.12b-fixes.md written. Task DONE.
+Next action: none (QA-1.6.12 covers the remaining unreviewed areas).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: sonnet
 Agents: claude
 Id: REVIEW-1.6.12
