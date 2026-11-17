@@ -1,8 +1,8 @@
 // Record sources and rate conversion for recording (R12b-resampling). Pure and Electron-free.
 //
-// Record source: what an audio track records. Today the engine records device inputs only; the internal sources (another
-// track's output, a bus or aux return, the master) are the model the engine side follows (bounded tap after the track's
-// fader, read by RecEngine like an input channel). This module decides which sources a target track may record and why not.
+// Record source: what an audio track records: device inputs, another track's post-fader output, a bus or aux return, or the
+// master (R12b-resampling-b: the engine taps them after the fader, preallocated, and RecEngine reads a tap like an input
+// channel). This module decides which sources a target track may record and why not, and builds what the recorder is told.
 //
 // Feedback rule: a target may not record a signal its own output reaches (outputs and sends, through any number of buses),
 // because the recorded audio would come back into the source while it is monitored. The master is the exception every DAW
@@ -24,7 +24,8 @@ export type RecordSource =
 
 export const INPUT_SOURCE_MAX_CHANNELS = 8
 const TRACK_SOURCE_TYPES: readonly string[] = ['audio', 'midi', 'instrument', 'drum']
-const BUS_SOURCE_TYPES: readonly string[] = ['bus', 'aux', 'folder']
+// A folder has no output of its own in the engine (its tracks play straight on), so there is nothing to record from it.
+const BUS_SOURCE_TYPES: readonly string[] = ['bus', 'aux']
 
 export type SourceCheck = { ok: true; silenceTarget: boolean } | { ok: false; reason: string }
 
@@ -54,6 +55,41 @@ export function checkRecordSource(section: MusicSection, targetId: string, sourc
       if (feedsReach(section, target.id, src.id)) return { ok: false, reason: `${target.name} already plays into ${src.name}, so recording it would feed back.` }
       return { ok: true, silenceTarget: false }
     }
+  }
+}
+
+/**
+ * What the recorder is told for one recording track (`recConfigure`, protocol 39 for internal sources): input channels as
+ * before, a track or bus by its graph id (graph ids are the music track ids), or the master with the target as the track left
+ * out of the mix. Refused sources never produce a spec, so a feedback configuration never reaches the engine.
+ */
+export type RecordSourceSpec = number[] | { source: 'track' | 'bus'; id: string } | { source: 'master'; silence: string }
+export function recordSourceSpec(section: MusicSection, targetId: string, source: RecordSource, deviceInputs: number): { ok: true; spec: RecordSourceSpec } | { ok: false; reason: string } {
+  const check = checkRecordSource(section, targetId, source, deviceInputs)
+  if (!check.ok) return check
+  switch (source.kind) {
+    case 'input': return { ok: true, spec: [...source.channels] }
+    case 'track':
+    case 'bus': return { ok: true, spec: { source: source.kind, id: source.id } }
+    case 'master': return { ok: true, spec: { source: 'master', silence: targetId } }
+  }
+}
+
+/** Two sources are the same choice (picker selection). */
+export function sameRecordSource(a: RecordSource, b: RecordSource): boolean {
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'input' && b.kind === 'input') return a.channels.length === b.channels.length && a.channels.every((c, i) => c === b.channels[i])
+  if ((a.kind === 'track' || a.kind === 'bus') && (b.kind === 'track' || b.kind === 'bus')) return a.id === b.id
+  return true
+}
+
+/** Stable string key of a source (picker values). */
+export function recordSourceKey(s: RecordSource): string {
+  switch (s.kind) {
+    case 'input': return `in:${s.channels.join(',')}`
+    case 'track':
+    case 'bus': return `${s.kind}:${s.id}`
+    case 'master': return 'master'
   }
 }
 

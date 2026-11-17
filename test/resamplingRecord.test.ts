@@ -2,7 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyMusicCommand, emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 import { recordingCommands, type RecordedFile } from '../src/shared/music/recordedTakes'
-import { checkRecordSource, convertSamples, placementAtProjectRate, recordSourceOptions, startForEngine } from '../src/shared/music/recordRouting'
+import { checkRecordSource, convertSamples, placementAtProjectRate, recordSourceKey, recordSourceOptions, recordSourceSpec, sameRecordSource, startForEngine, type RecordSource } from '../src/shared/music/recordRouting'
+import { RECORD_SOURCE_PROTOCOL, requiredVersion, validateRecStatus, validateRequest } from '../src/shared/audioProtocol'
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../src/main/audioService'
 
 let n = 0
 const id = (): string => `id${++n}`
@@ -82,4 +87,111 @@ test('record sources: inputs, tracks, buses and master with the feedback rule', 
   const rows = recordSourceOptions(s, 'vox', 2)
   assert.deepEqual(rows.map((r) => r.label), ['Input 1', 'Input 2', 'Inputs 1+2', 'Vox', 'Guitar', 'Print', 'Bus A', 'Master'])
   assert.deepEqual(rows.filter((r) => r.disabledReason).map((r) => r.label), ['Vox', 'Bus A'])
+})
+
+test('record source specs: refused sources never produce a spec; a master print names its own track to silence', () => {
+  const s = section()
+  assert.deepEqual(recordSourceSpec(s, 'print', { kind: 'input', channels: [0, 1] }, 2), { ok: true, spec: [0, 1] })
+  assert.deepEqual(recordSourceSpec(s, 'print', { kind: 'track', id: 'vox' }, 0), { ok: true, spec: { source: 'track', id: 'vox' } })
+  assert.deepEqual(recordSourceSpec(s, 'print', { kind: 'bus', id: 'busA' }, 0), { ok: true, spec: { source: 'bus', id: 'busA' } })
+  assert.deepEqual(recordSourceSpec(s, 'print', { kind: 'master' }, 0), { ok: true, spec: { source: 'master', silence: 'print' } })
+  const refusedCases: [string, RecordSource][] = [['vox', { kind: 'bus', id: 'busA' }], ['vox', { kind: 'track', id: 'vox' }], ['print', { kind: 'input', channels: [3] }]]
+  for (const [target, src] of refusedCases) {
+    const r = recordSourceSpec(s, target, src, 2)
+    assert.equal(r.ok, false, `${target} <- ${JSON.stringify(src)} refused`)
+  }
+  // folders have no output of their own: never offered as a source
+  const withFolder = { ...s, tracks: [...s.tracks, { ...s.tracks[3]!, id: 'fold', name: 'Folder', type: 'folder' }] } as MusicSection
+  assert.ok(!recordSourceOptions(withFolder, 'print', 0).some((o) => o.label === 'Folder'))
+  assert.equal(recordSourceSpec(withFolder, 'print', { kind: 'bus', id: 'fold' }, 0).ok, false)
+  assert.ok(sameRecordSource({ kind: 'input', channels: [0, 1] }, { kind: 'input', channels: [0, 1] }))
+  assert.ok(!sameRecordSource({ kind: 'track', id: 'a' }, { kind: 'bus', id: 'a' }))
+  assert.equal(recordSourceKey({ kind: 'bus', id: 'busA' }), 'bus:busA')
+})
+
+test('protocol 39: recConfigure source specs are validated and need 39 only when used; status carries tap latency', () => {
+  const ok = (tracks: unknown): boolean => validateRequest({ type: 'recConfigure', id: 1, tracks }).ok
+  assert.ok(ok([[0], { source: 'track', id: 'vox' }, { source: 'bus', id: 'busA' }, { source: 'master', silence: 'print' }, { source: 'master' }]))
+  assert.ok(!ok([{ source: 'track' }]), 'track needs an id')
+  assert.ok(!ok([{ source: 'master', id: 'x' }]), 'master takes no id')
+  assert.ok(!ok([{ source: 'track', id: 'vox', silence: 'print' }]), 'only a master print silences')
+  assert.ok(!ok([{ source: 'track', id: '@master' }]), 'reserved id')
+  assert.ok(!ok([{ source: 'input', id: 'x' }]), 'unknown kind')
+  assert.ok(!ok([{ source: 'master', extra: 1 }]), 'unknown field')
+  assert.ok(!ok([{ source: 'track', id: 'x'.repeat(129) }]), 'id too long')
+  assert.equal(requiredVersion('recConfigure', { tracks: [[0], [1]] }), 5)
+  assert.equal(requiredVersion('recConfigure', { tracks: [[0], { source: 'master' }] }), RECORD_SOURCE_PROTOCOL)
+  const status = { recording: false, deviceInputs: 0, samplePosition: 0, startPosition: 0, sinkDroppedFrames: 0, tracks: [{ armed: true, gain: 1, monitor: 'off', peak: 0, clipped: false, clippedSamples: 0, recordedFrames: 0, lostFrames: 0, source: 'master', tapLatency: 300 }] }
+  assert.ok(validateRecStatus(status).ok)
+  assert.ok(validateRecStatus({ ...status, sourceLost: true }).ok)
+  assert.ok(!validateRecStatus({ ...status, tracks: [{ ...status.tracks[0], tapLatency: -1 }] }).ok)
+  assert.ok(!validateRecStatus({ ...status, tracks: [{ ...status.tracks[0], source: 'bus' }] }).ok)
+})
+
+test('a track that recorded an internal source is placed by its own tap latency, not the device round trip', () => {
+  const plan = recordingCommands(emptyMusicSection(), 48000, [
+    { track: 0, takes: [file({ sampleRate: 48000, timelinePos: 48000, frames: 48000 })] },
+    { track: 1, takes: [file({ sampleRate: 48000, timelinePos: 48000, frames: 48000 })], compensation: 300 },
+    { track: 2, takes: [file({ sampleRate: 48000, timelinePos: 48000, frames: 48000 })], compensation: 0 }
+  ], id, 1000)
+  const r = applyMusicCommand(emptyMusicSection(), { op: 'batch', label: 'Record', commands: plan.commands })
+  assert.ok(r.ok)
+  assert.deepEqual(r.section.tracks.map((t) => t.clips![0]!.start), [47000, 47700, 48000])
+})
+
+// The real service (test hooks, manual null clock, no inputs): track "a" (DC 0.25) recorded through its tap, and a master print
+// that leaves its own track "b" (DC 0.5) out of the mix. Peaks prove the right signal reached each recorder track.
+const svcOpts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
+test('real service: record a track tap and a master print with the target silenced (protocol 39)', { skip: svcOpts ? false : 'native binary not built', timeout: 60000 }, async () => {
+  const svc = new AudioService({ ...svcOpts!, args: [...(svcOpts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000 })
+  const req = async (r: Parameters<AudioService['request']>[0]): Promise<Record<string, unknown>> => {
+    const reply = await svc.request(r)
+    assert.ok(reply.ok, reply.ok ? '' : `${r.type}: ${reply.error}`)
+    return reply.ok ? reply.result : {}
+  }
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    await req({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual: true })
+    await req({ type: 'setGraph', graph: { tracks: [
+      { id: 'a', clips: [{ start: 0, length: 96000, source: { kind: 'dc', amp: 0.25 } }] },
+      { id: 'b', clips: [{ start: 0, length: 96000, source: { kind: 'dc', amp: 0.5 } }] }
+    ] } })
+    const bad = await svc.request({ type: 'recConfigure', tracks: [{ source: 'track', id: 'nope' }] })
+    assert.ok(!bad.ok && /not in the playing project/.test(bad.error))
+    const self = await svc.request({ type: 'recConfigure', tracks: [{ source: 'track', id: 'b' }, { source: 'master', silence: 'b' }] })
+    assert.ok(!self.ok && /cannot be silenced/.test(self.error), 'a tapped track is never silenced')
+    await req({ type: 'recConfigure', tracks: [{ source: 'track', id: 'a' }, { source: 'master', silence: 'b' }] })
+    await req({ type: 'recTrack', track: 0, armed: true })
+    await req({ type: 'recTrack', track: 1, armed: true })
+    await req({ type: 'transport', action: 'play' })
+    await req({ type: 'recStart' })
+    await req({ type: 'advanceNull', frames: 8192 })
+    const st = validateRecStatus(await req({ type: 'recStatus' }))
+    assert.ok(st.ok)
+    const [ta, tm] = st.value.tracks
+    assert.equal(ta!.source, 'track')
+    assert.equal(tm!.source, 'master')
+    assert.equal(ta!.tapLatency, 0)
+    assert.ok(ta!.recordedFrames >= 4096 && tm!.recordedFrames === ta!.recordedFrames, `recorded ${ta!.recordedFrames} / ${tm!.recordedFrames}`)
+    // centre pan at the default -3 dB law: 0.25 * 0.7071; the master carries only "a" (b is silenced)
+    assert.ok(Math.abs(ta!.peak - 0.25 * Math.SQRT1_2) < 1e-3, `a peak ${ta!.peak}`)
+    assert.ok(Math.abs(tm!.peak - 0.25 * Math.SQRT1_2) < 1e-3, `master print peak ${tm!.peak} (b would add 0.35)`)
+    await req({ type: 'recStop' })
+    // after the take b is back in the mix: the taps stay for the meters, the print silence ends (recEndSilence)
+    await req({ type: 'advanceNull', frames: 4096 })
+    const after = validateRecStatus(await req({ type: 'recStatus' }))
+    assert.ok(after.ok && Math.abs(after.value.tracks[1]!.peak - 0.75 * Math.SQRT1_2) < 1e-3, `master meter after the take ${after.ok ? after.value.tracks[1]!.peak : ''}`)
+  } finally { await svc.stop() }
+})
+
+// The native fixtures of the record tap (rec_test.cpp, built by npm run build:native): a tone on A recorded onto B equals A's
+// post-fader output sample-exact, the master print equals a bounce with the target silent, PDC alignment, slot reuse.
+const recExe = path.join(process.cwd(), 'native', 'audio-service', 'build', 'Release', process.platform === 'win32' ? 'mm-rec-test.exe' : 'mm-rec-test')
+test('native record tap fixtures pass', { skip: fs.existsSync(recExe) ? false : 'native rec test program not built', timeout: 60000 }, () => {
+  const r = spawnSync(recExe, [], { encoding: 'utf8', timeout: 55000 })
+  const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
+  assert.equal(r.status, 0, out)
+  for (const part of ['record tap: configure and controller rules', 'record tap: track A onto track B is A\'s post-fader output, block 4096', 'record tap: a bus return',
+    'record tap: master print onto B equals a bounce with B silent, block 4096', 'a source removed from the graph is never replaced', 'placement latency follows plugin delay compensation'])
+    assert.ok(out.includes(part), `ran: ${part}`)
 })

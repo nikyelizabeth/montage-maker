@@ -94,12 +94,13 @@ function recordedTracks(raw: unknown): RecordedTrack[] {
   const take = raw as { tracks?: unknown } | undefined
   if (!take || !Array.isArray(take.tracks)) return []
   const out: RecordedTrack[] = []
-  for (const t of take.tracks as { track?: unknown; takes?: unknown }[]) {
+  for (const t of take.tracks as { track?: unknown; takes?: unknown; compensation?: unknown }[]) {
     if (typeof t?.track !== 'number' || !Array.isArray(t.takes)) continue
     const takes = (t.takes as Record<string, unknown>[]).filter(
       (x) => typeof x.file === 'string' && typeof x.timelinePos === 'number' && typeof x.frames === 'number' && typeof x.channels === 'number' && typeof x.sampleRate === 'number' && typeof x.cycle === 'number'
     ) as unknown as RecordedTrack['takes']
-    out.push({ track: t.track, takes })
+    // R12b-resampling-b: an internal source's own lateness replaces the device compensation for that track.
+    out.push(typeof t.compensation === 'number' ? { track: t.track, takes, compensation: t.compensation } : { track: t.track, takes })
   }
   return out
 }

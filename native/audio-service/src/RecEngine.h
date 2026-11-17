@@ -36,6 +36,12 @@ constexpr int64_t kNoPunchIn = -(int64_t (1) << 60);
 constexpr int64_t kNoPunchOut = int64_t (1) << 60;
 constexpr float kMinInputGain = 0.0f;
 constexpr float kMaxInputGain = 4.0f;  // +12 dB, same range as track gain (MAX_ROUTE_GAIN)
+// R12b-resampling-b internal sources: tap t (0..kMaxTaps-1) is a stereo signal of the device callback's chunk, given to process()
+// as taps[2t] (left) and taps[2t+1] (right). The service uses taps 0..63 for the engine's track slots (post-fader output) and
+// kTapMaster for the master mix; this header only knows the numbers.
+constexpr int kMaxTaps = 65;
+constexpr int kTapMaster = 64;
+constexpr int kTapChannels = 2 * kMaxTaps;
 
 // Safe input gain: NaN and infinities fall back to unity; the rest is clamped to [0, 4].
 inline float clampInputGain (float g)
@@ -61,7 +67,19 @@ public:
     struct TrackConfig
     {
         int channelCount = 0;                       // 1..kMaxTrackChannels
-        int inputs[kMaxTrackChannels] = {};         // device input channel index per track channel
+        int inputs[kMaxTrackChannels] = {};         // device input channel index per track channel (tap tracks: tap channels)
+        int tap = -1;                               // -1 = device inputs; else the internal source 0..kMaxTaps-1 (stereo)
+
+        // A track recording internal source `t`: two channels reading taps[2t] and taps[2t+1].
+        static TrackConfig fromTap (int t)
+        {
+            TrackConfig c;
+            c.tap = t;
+            c.channelCount = 2;
+            c.inputs[0] = 2 * t;
+            c.inputs[1] = 2 * t + 1;
+            return c;
+        }
     };
 
     RecEngine() = default;
@@ -75,6 +93,12 @@ public:
         for (const auto& t : tracks)
         {
             if (t.channelCount < 1 || t.channelCount > kMaxTrackChannels) return "bad channel count";
+            if (t.tap >= 0)
+            {
+                if (t.tap >= kMaxTaps || t.channelCount != 2 || t.inputs[0] != 2 * t.tap || t.inputs[1] != 2 * t.tap + 1) return "bad record source";
+                continue;
+            }
+            if (t.tap != -1) return "bad record source";
             for (int c = 0; c < t.channelCount; ++c)
                 if (t.inputs[c] < 0 || t.inputs[c] >= deviceInputs) return "input channel not available";
         }
@@ -168,8 +192,9 @@ public:
     bool isRecording() const { return recording.load (std::memory_order_acquire); }
 
     // ---- audio thread -------------------------------------------------------------------------------------------
-    // in: device input channels (entries may be null = silence), n frames.
-    void process (const float* const* in, int nIn, int n)
+    // in: device input channels (entries may be null = silence), n frames. taps: kTapChannels internal source channels of the
+    // same n frames (nullptr, or entries null = silence), read by tracks configured with a tap.
+    void process (const float* const* in, int nIn, int n, const float* const* taps = nullptr)
     {
         BusyGuard guard (busy);
         const int tracks = count.load();
@@ -187,8 +212,7 @@ public:
             uint64_t clipN = 0;
             for (int c = 0; c < nc; ++c)
             {
-                const int idx = t.cfg.inputs[c];
-                const float* src = (idx < nIn) ? in[idx] : nullptr;
+                const float* src = source (t, c, in, nIn, taps);
                 if (src == nullptr) continue;
                 for (int i = 0; i < n; ++i)
                 {
@@ -226,7 +250,7 @@ public:
                 {
                     Track& t = store[ti];
                     if (t.active.load (std::memory_order_relaxed))
-                        writeFrames (t, in, nIn, done + (int) a, (int) (b - a), pos + a, cycle);
+                        writeFrames (t, in, nIn, taps, done + (int) a, (int) (b - a), pos + a, cycle);
                 }
             }
             pos += seg;
@@ -269,6 +293,7 @@ public:
             Track& t = store[ti];
             if (t.monitor.load (std::memory_order_relaxed) != (uint8_t) MonitorMode::Software) continue;
             if (! t.armed.load (std::memory_order_relaxed)) continue;
+            if (t.cfg.tap >= 0) continue; // an internal source is already in the mix: monitoring it again would double it
             const float g = t.gain.load (std::memory_order_relaxed);
             const int nc = t.cfg.channelCount;
             const int i0 = t.cfg.inputs[0], i1 = t.cfg.inputs[nc > 1 ? 1 : 0];
@@ -334,6 +359,7 @@ public:
     bool isArmed (int t) const { return valid (t) && store[t].armed.load(); }
     MonitorMode monitorMode (int t) const { return valid (t) ? (MonitorMode) store[t].monitor.load() : MonitorMode::Off; }
     int channels (int t) const { return valid (t) ? store[t].cfg.channelCount : 0; }
+    int tapOf (int t) const { return valid (t) ? store[t].cfg.tap : -1; } // internal source of track t, -1 = device inputs
     // Control thread only (it is the one that reconfigures), so no guard is needed for these.
     bool anyArmed() const
     {
@@ -363,7 +389,7 @@ private:
 
     // Audio thread: copies `cnt` frames (block offset `off`, first frame at timeline sample `tpos`) into the track's ring and
     // starts a new take when the loop cycle changed since the last kept frame.
-    void writeFrames (Track& t, const float* const* in, int nIn, int off, int cnt, int64_t tpos, int64_t cycle)
+    void writeFrames (Track& t, const float* const* in, int nIn, const float* const* taps, int off, int cnt, int64_t tpos, int64_t cycle)
     {
         const int nc = t.cfg.channelCount;
         const float g = t.gain.load (std::memory_order_relaxed);
@@ -387,8 +413,7 @@ private:
             float* dst = &t.ring[(size_t) ((w + (uint64_t) i) & (kRingFrames - 1)) * (size_t) nc];
             for (int c = 0; c < nc; ++c)
             {
-                const int idx = t.cfg.inputs[c];
-                const float* src = (idx < nIn) ? in[idx] : nullptr;
+                const float* src = source (t, c, in, nIn, taps);
                 dst[c] = src != nullptr ? src[off + i] * g : 0.0f;
             }
         }
@@ -398,6 +423,14 @@ private:
     }
 
     bool valid (int t) const { return t >= 0 && t < count.load (std::memory_order_acquire); }
+
+    // Audio thread: channel c of a track's source (a device input, or a tap channel; configure() bounds both indexes).
+    static const float* source (const Track& t, int c, const float* const* in, int nIn, const float* const* taps)
+    {
+        const int idx = t.cfg.inputs[c];
+        if (t.cfg.tap >= 0) return taps != nullptr ? taps[idx] : nullptr;
+        return idx < nIn ? in[idx] : nullptr;
+    }
 
     struct BusyGuard
     {

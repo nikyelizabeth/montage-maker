@@ -59,7 +59,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 38; // 38: hardware insert (kind 17) + measureRoundTrip `outputChannel`; 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 39; // 39: recConfigure record sources (track / bus / master taps); 38: hardware insert (kind 17) + measureRoundTrip `outputChannel`; 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -1168,6 +1168,9 @@ struct Request
     mmrt::OfflineSpec offline;
     // DAW-C2b (protocol v5)
     std::vector<mmrec::RecEngine::TrackConfig> recTracks;
+    // R12b-resampling-b (protocol 39): per recording track its internal source ("" = device inputs, "@master", or a graph track
+    // id) and the graph track to leave out of the mix while it records (a master print's own track; "" = none).
+    std::vector<std::string> recSources, recSilence;
     int insertPos = 0;
     mmrt::InsertSpec insert;
     // DAW-E3a2 (protocol 13)
@@ -1803,6 +1806,45 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         for (int k = 0; k < tracks.size(); ++k)
         {
             const auto ch = tracks[k];
+            // Protocol 39: { source: "track" | "bus" | "master", id?: graph track id, silence?: graph track id }. The slot is
+            // resolved by the handler (the graph may not be known here); the TrackConfig is a placeholder until then.
+            // (an array var also answers isObject(): test the object itself)
+            if (const auto* so = ch.isArray() ? nullptr : ch.getDynamicObject(); so != nullptr)
+            {
+                for (const auto& prop : so->getProperties())
+                {
+                    const auto key = prop.name.toString();
+                    if (key != "source" && key != "id" && key != "silence") { error = "unknown record source field"; return false; }
+                }
+                const auto src = so->getProperty ("source");
+                if (! src.isString()) { error = "bad record source"; return false; }
+                const auto kind = src.toString();
+                const auto idVar = so->getProperty ("id"), silVar = so->getProperty ("silence");
+                auto idOk = [] (const juce::var& v) { return v.isString() && v.toString().isNotEmpty() && v.toString().length() <= 128 && v.toString() != "@master"; };
+                std::string sourceId;
+                if (kind == "master")
+                {
+                    if (! idVar.isVoid()) { error = "the master source takes no id"; return false; }
+                    sourceId = "@master";
+                }
+                else if (kind == "track" || kind == "bus")
+                {
+                    if (! idOk (idVar)) { error = "bad record source id"; return false; }
+                    sourceId = idVar.toString().toStdString();
+                }
+                else { error = "bad record source"; return false; }
+                std::string silence;
+                if (! silVar.isVoid())
+                {
+                    if (kind != "master") { error = "only a master print silences its track"; return false; }
+                    if (! idOk (silVar)) { error = "bad record target id"; return false; }
+                    silence = silVar.toString().toStdString();
+                }
+                out.recTracks.push_back (mmrec::RecEngine::TrackConfig::fromTap (mmrec::kTapMaster));
+                out.recSources.push_back (sourceId);
+                out.recSilence.push_back (silence);
+                continue;
+            }
             if (! ch.isArray() || ch.size() < 1 || ch.size() > mmrec::kMaxTrackChannels) { error = "bad channel count"; return false; }
             mmrec::RecEngine::TrackConfig cfg;
             cfg.channelCount = ch.size();
@@ -1812,6 +1854,8 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
                 cfg.inputs[c] = (int) i;
             }
             out.recTracks.push_back (cfg);
+            out.recSources.emplace_back();
+            out.recSilence.emplace_back();
         }
         return true;
     }
@@ -2702,6 +2746,57 @@ public:
     int64_t recStartPos = 0;
     int64_t recWindowOrigin = 0;
     std::vector<int> sinkTakesSent;   // takes already reported by recPull, per track (sinkMx)
+    // R12b-resampling-b record sources (control thread): per configured recording track the source id ("" device inputs,
+    // "@master", or a graph track id), the track a master print leaves out of the mix, and the tap latency latched at recStart
+    // (samples the recorded signal is late against the playhead: placement compensation instead of the device round trip).
+    std::vector<std::string> recSourceIds, recSilenceIds;
+    std::vector<int32_t> recTapLatencyAtStart;
+    const float* recTapPtrs[mmrec::kTapChannels] = {}; // audio thread: this chunk's tap channels (RecEngine::process)
+
+    // Control thread. Resolves the internal sources to engine slots, starts the taps (for the meters; the silence of a master
+    // print waits for recStart) and configures the recorder. Nothing changes when a source is not in the playing project.
+    std::string recConfigure (std::vector<mmrec::RecEngine::TrackConfig> tracks, const std::vector<std::string>& sources, const std::vector<std::string>& silence)
+    {
+        if (rec.isRecording()) return "cannot reconfigure while recording";
+        std::vector<std::string> tapIds;
+        for (size_t k = 0; k < tracks.size() && k < sources.size(); ++k)
+        {
+            const auto& id = sources[k];
+            if (id.empty() || id == "@master") continue;
+            const int slot = ctl != nullptr ? ctl->nodeOf (id) : -1;
+            if (slot < 0 || slot >= mmrt::kMaxTracks) return "a record source is not in the playing project";
+            tracks[k] = mmrec::RecEngine::TrackConfig::fromTap (slot);
+            if (std::find (tapIds.begin(), tapIds.end(), id) == tapIds.end()) tapIds.push_back (id);
+        }
+        for (const auto& s : silence)
+            if (! s.empty() && std::find (tapIds.begin(), tapIds.end(), s) != tapIds.end()) return "a track recorded elsewhere cannot be silenced";
+        const auto previousTaps = activeTapIds();
+        if (ctl != nullptr)
+            if (auto e = ctl->setRecordTaps (tapIds, {}); ! e.empty()) return e;
+        if (auto e = rec.configure (tracks, inputCount()); ! e.empty())
+        {
+            if (ctl != nullptr) ctl->setRecordTaps (previousTaps, {}); // the old recorder setup stays: so do its taps
+            return e;
+        }
+        recSourceIds = sources;
+        recSilenceIds = silence;
+        recSourceIds.resize (tracks.size());
+        recSilenceIds.resize (tracks.size());
+        recTapLatencyAtStart.assign (tracks.size(), 0);
+        return {};
+    }
+    std::vector<std::string> activeTapIds() const
+    {
+        std::vector<std::string> ids;
+        for (const auto& id : recSourceIds)
+            if (! id.empty() && id != "@master" && std::find (ids.begin(), ids.end(), id) == ids.end()) ids.push_back (id);
+        return ids;
+    }
+    // Control thread: taps stay (meters), every master-print silence ends. After a take and after a refused start.
+    void recEndSilence()
+    {
+        if (ctl != nullptr) ctl->setRecordTaps (activeTapIds(), {});
+    }
 
     int inputCount() const { return device != nullptr ? devIn : (nullOpen ? nullInCh.load() : 0); }
 
@@ -2756,9 +2851,27 @@ public:
         sinkCapFloats = kSinkFloats / (size_t) rec.trackCount();
         for (auto& s : sink) s.reserve (std::min (sinkCapFloats, (size_t) 1 << 20));
         sinkDropped = 0;
+        // R12b-resampling-b: every internal source must still be the slot it was configured with (a removed or replaced track is
+        // never recorded in its place); armed master prints leave their own track out of the mix for the take.
+        {
+            std::vector<std::string> silence;
+            for (int ti = 0; ti < rec.trackCount() && ti < (int) recSourceIds.size(); ++ti)
+            {
+                const auto& id = recSourceIds[(size_t) ti];
+                if (! id.empty() && id != "@master" && (ctl == nullptr || ctl->nodeOf (id) != rec.tapOf (ti)))
+                    return "a record source left the project: choose the source again";
+                if (! recSilenceIds[(size_t) ti].empty() && rec.isArmed (ti)) silence.push_back (recSilenceIds[(size_t) ti]);
+            }
+            if (ctl != nullptr)
+                if (auto e = ctl->setRecordTaps (activeTapIds(), silence); ! e.empty()) return e;
+            recTapLatencyAtStart.assign ((size_t) rec.trackCount(), 0);
+            for (int ti = 0; ti < rec.trackCount() && ti < (int) recSourceIds.size(); ++ti)
+                if (rec.tapOf (ti) >= 0 && ctl != nullptr)
+                    recTapLatencyAtStart[(size_t) ti] = std::max<int32_t> (0, ctl->recordTapLatency (recSourceIds[(size_t) ti]));
+        }
         recStartPos = rt->publishedPlayhead();
         armed = rec.start();
-        if (armed == 0) return "no track is armed";
+        if (armed == 0) { recEndSilence(); return "no track is armed"; }
         recWriterStop = false;
         recWriter = std::thread ([this] {
             for (;;)
@@ -2867,9 +2980,17 @@ public:
             put (t, "clippedSamples", (juce::int64) s.clippedSamples);
             put (t, "recordedFrames", (juce::int64) s.recordedFrames);
             put (t, "lostFrames", (juce::int64) s.lostFrames);
+            // R12b-resampling-b: an internal source records no device latency; its own lateness (latched at recStart) is the
+            // placement compensation of its takes.
+            if (rec.tapOf (ti) >= 0)
+            {
+                put (t, "source", rec.tapOf (ti) == mmrec::kTapMaster ? "master" : "track");
+                put (t, "tapLatency", (int) (ti < (int) recTapLatencyAtStart.size() ? recTapLatencyAtStart[(size_t) ti] : 0));
+            }
             tracks.add (t);
         }
         put (o, "tracks", juce::var (tracks));
+        if (ctl != nullptr && ctl->recordTapLost()) put (o, "sourceLost", true); // a recorded source left the project mid-take
         return o;
     }
 
@@ -3853,7 +3974,12 @@ public:
                 for (int c = 0; c < nInRec; ++c) inOff[c] = in[c] != nullptr ? in[c] + off : nullptr;
                 if (rec.trackCount() > 0)
                 {
-                    rec.process (inOff, nInRec, m);
+                    // R12b-resampling-b internal sources of this chunk: the tapped track slots (nullptr when not tapped) and the
+                    // master mix before the monitor section. Pointer stores only.
+                    for (int s = 0; s < mmrt::kMaxTracks; ++s) { recTapPtrs[2 * s] = rt->recTapL (s); recTapPtrs[2 * s + 1] = rt->recTapR (s); }
+                    recTapPtrs[2 * mmrec::kTapMaster] = mixL;
+                    recTapPtrs[2 * mmrec::kTapMaster + 1] = mixR;
+                    rec.process (inOff, nInRec, m, recTapPtrs);
                     rec.mixMonitor (inOff, nInRec, mixL, mixR, m);
                 }
                 if (monOn) mon.process (inOff, nInRec, m, nullptr, 0, mixL, mixR, soloL, soloR); // main monitor bus; the cue pairs follow the device write
@@ -5391,7 +5517,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             reply = replyOk (req.id, engine.bounceRead (req.frames));
         else if (req.type == "recConfigure")
         {
-            const auto e = engine.rec.configure (req.recTracks, engine.inputCount());
+            const auto e = engine.recConfigure (req.recTracks, req.recSources, req.recSilence);
             reply = e.empty() ? replyOk (req.id, engine.recStatusJson (false)) : replyError (req.id, juce::String (e));
         }
         else if (req.type == "recTrack")
@@ -5425,7 +5551,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         else if (req.type == "recStop")
         {
             if (! engine.rec.isRecording()) reply = replyError (req.id, "not recording");
-            else { engine.recHalt(); reply = replyOk (req.id, engine.recStatusJson (true)); }
+            else { engine.recHalt(); engine.recEndSilence(); reply = replyOk (req.id, engine.recStatusJson (true)); }
         }
         else if (req.type == "recStatus")
             reply = replyOk (req.id, engine.recStatusJson (false));

@@ -472,6 +472,10 @@ struct ParamSlot
     std::atomic<bool> mute { false }, solo { false };
     std::atomic<uint8_t> tapMode { 0 }; // MX-2i cp1c: solo bus tap of this track, 0 none / 1 AFL (post-fader) / 2 PFL (pre-fader)
     std::atomic<bool> snap { true }; // new tenant: the smoothed state jumps to the target instead of gliding
+    // R12b-resampling-b record tap (control thread writes, audio thread reads once per block):
+    //   recTap      copy this slot's post-fader output into its record tap buffer (Engine::recTapL/R) every block
+    //   recSilence  leave the slot out of the mix (like mute, gain glides to 0) while a master print records onto it
+    std::atomic<bool> recTap { false }, recSilence { false };
     // MX-1 cp1 meters: one record per block (post-fader peak, sum of squares, frames) in a single-producer single-consumer ring.
     // The audio thread only writes a record and advances `mHead`; the control thread drains the ring, so a reading is always the
     // exact aggregate of whole blocks (no torn sums/frames, no lost peak). If the control thread stalls for the whole ring the
@@ -1265,6 +1269,30 @@ public:
     // callback's chunks). Never part of the returned mix: the main output is identical with or without a tap.
     const float* soloL() const noexcept { return soloBlockActive ? soloOutL.data() : nullptr; }
     const float* soloR() const noexcept { return soloBlockActive ? soloOutR.data() : nullptr; }
+
+    // R12b-resampling-b record taps. Control thread, before the first ParamSlot::recTap is set: allocates the tap buffers once
+    // (kMaxTracks x 2 x kMaxBlock floats, never freed or moved while the engine lives, so the audio thread may read them as soon
+    // as it sees a flag set with release order).
+    void ensureRecordTaps()
+    {
+        if (! recOut.empty()) return;
+        recOut.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0f);
+        recAccL.assign (kMaxBlock, 0.0);
+        recAccR.assign (kMaxBlock, 0.0);
+        if (memoryHook != nullptr)
+        {
+            memoryHook (recOut.data(), recOut.size() * sizeof (float));
+            memoryHook (recAccL.data(), recAccL.size() * sizeof (double));
+            memoryHook (recAccR.data(), recAccR.size() * sizeof (double));
+        }
+        recReady.store (true, std::memory_order_release); // the audio thread looks at the buffers only after seeing this
+    }
+    // Audio thread, after render() of at most kMaxBlock frames (the device callback's chunks): the slot's post-fader output of
+    // that call (silence while stopped, while the slot is not in the current graph, or during the frames before a swap made it
+    // current), or nullptr when the slot was not tapped in it. The outgoing graph of a crossfade is never tapped (like the solo
+    // bus), so a tap does not follow the 10 ms blend of a graph swap. Valid until the next render().
+    const float* recTapL (int s) const noexcept { return s >= 0 && s < kMaxTracks && recSnap[(size_t) s] ? recOut.data() + (size_t) s * 2 * kMaxBlock : nullptr; }
+    const float* recTapR (int s) const noexcept { return s >= 0 && s < kMaxTracks && recSnap[(size_t) s] ? recOut.data() + (size_t) s * 2 * kMaxBlock + kMaxBlock : nullptr; }
     // R12b test probe: wide master row `ch` (speaker index of the master format) at frame i of the last mixed segment, before
     // the stereo fold. Same thread as render(); meaningless for a stereo master.
     double wideProbe (int ch, int i) const noexcept
@@ -1340,6 +1368,14 @@ private:
     std::vector<double> soloAccL, soloAccR;
     std::vector<float> soloOutL, soloOutR;
     bool soloBlockActive = false;
+    // R12b-resampling-b record taps (audio thread; buffers allocated by ensureRecordTaps). recSnap = ParamSlot::recTap snapshotted
+    // once per renderBlock (segments and the accessors read only this), recOff = block offset of the segment being mixed.
+    std::vector<float> recOut;
+    std::vector<double> recAccL, recAccR;
+    std::array<uint8_t, kMaxTracks> recSnap {};
+    bool recAny = false;
+    int recOff = 0;
+    std::atomic<bool> recReady { false };
     std::vector<float> scratchMono, scratchSL, scratchSR, scratchTL, scratchTR, scratchPL, scratchPR;
     std::vector<double> scratchDL, scratchDR; // DAW-MC2 serial NodeOut terms
 
@@ -1905,7 +1941,8 @@ private:
         for (int i = 0; i < kMaxTracks; ++i)
         {
             auto& s = slots[(size_t) i];
-            const bool audible = ! s.mute.load (std::memory_order_relaxed) && (! anySolo || s.solo.load (std::memory_order_relaxed));
+            const bool audible = ! s.mute.load (std::memory_order_relaxed) && (! anySolo || s.solo.load (std::memory_order_relaxed))
+                                 && ! s.recSilence.load (std::memory_order_relaxed); // R12b-resampling-b: master print target
             t.audible[i] = audible;
             t.gain[i] = audible ? std::clamp (s.gain.load (std::memory_order_relaxed), 0.0f, kMaxGain) : 0.0f;
             t.pan[i] = std::clamp (s.pan.load (std::memory_order_relaxed), -1.0f, 1.0f);
@@ -2094,6 +2131,7 @@ private:
             pushTrack (g, ti, tg, o, L, R, n, useInserts, sc);
             if (g->masterFormat != 0) addMasterTermsWide (g, ti, st, o, n);
             if (tap) tapTrack (g->tracks[ti].slot, o, n); // the serial scratch NodeOut is reused: tap before the next track
+            if (recAny && g == cur) recordTap (g->tracks[ti], o, n);
         }
         surroundFold (g, L, R, n);
         addClicks (g, L, R, n, pos0);
@@ -2214,6 +2252,31 @@ private:
         if (mode == 2) { for (int i = 0; i < n; ++i) { L[i] += o.preL[i]; R[i] += o.preR[i]; } return; }
         if (o.kind == 0) { for (int i = 0; i < n; ++i) { L[i] += o.postL[i]; R[i] += o.postR[i]; } return; }
         addMasterTerms (o, L, R, n);
+    }
+
+    // R12b-resampling-b: read-only copy of one track's post-fader output of this segment into its record tap buffer at recOff.
+    // A track routed to another track (kind 0: a track into a bus, a bus into a bus) gives its post-fader output, late by its own
+    // PDC position autoPost; a master-bound track gives its contribution to the master (the same terms the master sums, so its
+    // delayed master edge aligns it with the master: late by pdcTotal). Controller::recordTapLatency says which. Audio thread
+    // (serial push or after the parallel join); no allocation, no wait.
+    void recordTap (const Track& tr, const NodeOut& o, int n) noexcept
+    {
+        const int s = tr.slot;
+        if (s < 0 || s >= kMaxTracks || recSnap[(size_t) s] == 0) return;
+        float* L = recOut.data() + (size_t) s * 2 * kMaxBlock + (size_t) recOff;
+        float* R = L + kMaxBlock;
+        if (o.kind == 0)
+        {
+            std::memcpy (L, o.postL, sizeof (float) * (size_t) n);
+            std::memcpy (R, o.postR, sizeof (float) * (size_t) n);
+            return;
+        }
+        double* aL = recAccL.data();
+        double* aR = recAccR.data();
+        std::memset (aL, 0, sizeof (double) * (size_t) n);
+        std::memset (aR, 0, sizeof (double) * (size_t) n);
+        addMasterTerms (o, aL, aR, n);
+        for (int i = 0; i < n; ++i) { L[i] = (float) aL[i]; R[i] = (float) aR[i]; }
     }
 
     // One sidechain key edge for this block: the source's post-fader output, delayed by the edge's PDC delay through the
@@ -2389,6 +2452,8 @@ private:
         }
         if (tap)
             for (size_t ti = 0; ti < g->tracks.size(); ++ti) tapTrack (g->tracks[ti].slot, mcNodes[ti], n);
+        if (recAny && g == cur)
+            for (size_t ti = 0; ti < g->tracks.size(); ++ti) recordTap (g->tracks[ti], mcNodes[ti], n);
     }
 
     static void mcRelax() noexcept
@@ -2830,6 +2895,7 @@ private:
             tapAny = tapAny || tapSnap[(size_t) i] != 0;
         }
         tapAny = tapAny && playing && cur != nullptr;
+        recOff = blockOff; // R12b-resampling-b: record taps write this segment at its block offset
         if (tapAny)
         {
             std::memset (soloAccL.data(), 0, sizeof (double) * (size_t) n);
@@ -2962,6 +3028,20 @@ private:
         drain();
         acDrain += nsSince (td);
         soloBlockActive = false;
+        // R12b-resampling-b: snapshot the record taps once per block and start every tapped buffer silent, so frames no segment
+        // writes (stopped, slot not in the current graph yet) read as silence. The acquire pairs with the release store made
+        // after ensureRecordTaps allocated the buffers.
+        recAny = false;
+        if (recReady.load (std::memory_order_acquire))
+            for (int s = 0; s < kMaxTracks; ++s)
+            {
+                const bool on = slots[(size_t) s].recTap.load (std::memory_order_acquire);
+                recSnap[(size_t) s] = on ? 1 : 0;
+                if (! on) continue;
+                recAny = true;
+                std::memset (recOut.data() + (size_t) s * 2 * kMaxBlock, 0, sizeof (float) * (size_t) n);
+                std::memset (recOut.data() + (size_t) s * 2 * kMaxBlock + kMaxBlock, 0, sizeof (float) * (size_t) n);
+            }
         int done = 0;
         while (done < n)
         {
@@ -3441,6 +3521,7 @@ public:
         Graph* raw = g.get();
         // DAW-E7c: the lanes resolved against THIS graph's slots travel with the swap (one command: never a stale mapping).
         std::unique_ptr<Automation> au = hasAutomation ? resolveAutomation (lastAutomation, next) : nullptr;
+        dropLostRecordTaps (next); // R12b-resampling-b: before the swap can hand a tapped slot to a new tenant
         Command c;
         c.type = CmdType::Swap;
         c.at = atSample;
@@ -3461,6 +3542,11 @@ public:
             applyChain (kMaxTracks, spec.masterInserts, false);
         }
         model = std::move (next);
+        // R12b-resampling-b: how late each track's record tap is (Engine::recordTap): routed tracks give their own post-fader
+        // output (PDC position `out`), master-bound tracks their master-aligned contribution (the PDC total).
+        tapLatencies.clear();
+        for (size_t i = 0; i < spec.tracks.size(); ++i)
+            tapLatencies.emplace_back (spec.tracks[i].id, routing[i].outTo == -1 ? pdc.total : (int32_t) std::min<int64_t> ((int64_t) pdc.tracks[i].out, INT32_MAX));
         // DAW-E6: keep what a latency change needs to re-plan (the spec is re-published as is), drop rings of removed tracks
         // (a graph still referencing one keeps it alive until reclaimed).
         if (&spec != &lastSpec) lastSpec = spec;
@@ -3478,6 +3564,52 @@ public:
         reclaim();
         return {};
     }
+
+    // R12b-resampling-b record taps. Control thread. Taps the post-fader output of every id in `tapIds` (read through
+    // Engine::recTapL/R(nodeOf(id))) and leaves every id in `silenceIds` out of the mix (ids not in the graph play nothing and are
+    // skipped); replaces the previous set (empty lists clear every flag and the lost mark). Refused (nothing changed) when a tap
+    // id is not in the committed graph, or when a silenced track is also tapped (it would record silence).
+    std::string setRecordTaps (const std::vector<std::string>& tapIds, const std::vector<std::string>& silenceIds)
+    {
+        std::vector<int> tapSlots, silenceSlots;
+        std::vector<std::string> silenced;
+        for (const auto& id : tapIds)
+        {
+            const int s = id == "@master" ? -1 : nodeOf (id);
+            if (s < 0) return "a record source is not in the playing project";
+            tapSlots.push_back (s);
+        }
+        for (const auto& id : silenceIds)
+        {
+            const int s = id == "@master" ? -1 : nodeOf (id);
+            if (s < 0) continue; // a track that is not in the graph plays nothing: nothing to leave out
+            if (std::find (tapIds.begin(), tapIds.end(), id) != tapIds.end()) return "a track recorded elsewhere cannot be silenced";
+            silenceSlots.push_back (s);
+            silenced.push_back (id);
+        }
+        if (! tapSlots.empty()) engine.ensureRecordTaps();
+        for (int s = 0; s < kMaxTracks; ++s)
+        {
+            auto& p = engine.slot (s);
+            p.recTap.store (std::find (tapSlots.begin(), tapSlots.end(), s) != tapSlots.end(), std::memory_order_release);
+            p.recSilence.store (std::find (silenceSlots.begin(), silenceSlots.end(), s) != silenceSlots.end(), std::memory_order_relaxed);
+        }
+        recTapIds = tapIds;
+        recSilenceIds = std::move (silenced);
+        recTapLost = false;
+        return {};
+    }
+    // Samples the record tap of track `id` is late against the playhead in the committed graph (-1: not in it). "@master" = the
+    // master mix as the device callback hands it to the recorder (after the master chain): the whole output latency.
+    int32_t recordTapLatency (const std::string& id) const
+    {
+        if (id == "@master") return outputLatency();
+        for (const auto& [tid, l] : tapLatencies)
+            if (tid == id) return l;
+        return -1;
+    }
+    // True once a tapped or silenced track left the graph since setRecordTaps (its flags were cleared; the take misses it).
+    bool recordTapLost() const { return recTapLost; }
 
     std::string setTrack (const std::string& id, const ParamUpdate& u)
     {
@@ -3721,6 +3853,34 @@ private:
     Engine& engine;
     std::vector<std::unique_ptr<Graph>> owned;
     std::vector<std::pair<std::string, int>> model; // track id -> slot (committed)
+    // R12b-resampling-b: the ids setRecordTaps resolved; a graph that drops one (or moves it to another slot) clears its flags
+    // first, so a slot handed to a new tenant is never recorded or silenced in its place.
+    std::vector<std::string> recTapIds, recSilenceIds;
+    bool recTapLost = false;
+    std::vector<std::pair<std::string, int32_t>> tapLatencies; // committed graph: track id -> record tap latency (samples)
+    void dropLostRecordTaps (const std::vector<std::pair<std::string, int>>& next)
+    {
+        auto slotIn = [] (const std::vector<std::pair<std::string, int>>& m, const std::string& id) {
+            for (const auto& [tid, slot] : m) if (tid == id) return slot;
+            return -1;
+        };
+        auto drop = [&] (std::vector<std::string>& ids, bool tap) {
+            for (size_t i = 0; i < ids.size();)
+            {
+                const int was = slotIn (model, ids[i]);
+                if (was >= 0 && slotIn (next, ids[i]) == was) { ++i; continue; }
+                if (was >= 0)
+                {
+                    if (tap) engine.slot (was).recTap.store (false, std::memory_order_release);
+                    else engine.slot (was).recSilence.store (false, std::memory_order_relaxed);
+                }
+                ids.erase (ids.begin() + (std::ptrdiff_t) i);
+                recTapLost = true;
+            }
+        };
+        drop (recTapIds, true);
+        drop (recSilenceIds, false);
+    }
     uint32_t nextGen = 1;
     int64_t loopStartSeen = 0, loopEndSeen = 0;
     bool loopOnSeen = false;

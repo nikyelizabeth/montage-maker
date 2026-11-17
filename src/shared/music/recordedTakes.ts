@@ -30,7 +30,9 @@ export interface RecordedFile {
   sampleRate: number
   cycle: number
 }
-export interface RecordedTrack { track: number; takes: RecordedFile[] }
+/** compensation: set for a track that recorded an internal source (R12b-resampling-b: a track, bus or the master); it replaces
+ * the device compensation for that track (an internal signal never went through the device, only through plugin latency). */
+export interface RecordedTrack { track: number; takes: RecordedFile[]; compensation?: number }
 
 export interface RecordingCommands {
   commands: MusicCommand[]
@@ -77,7 +79,9 @@ export function recordingCommands(section: MusicSection | null, projectRate: num
     }
     // Placement and compensation are worked out in the take's own samples (the device rate), then converted to project samples.
     const takeRate = takes[0]!.sampleRate
-    const placed = takes.map((t) => placementAtProjectRate(placeCompensated(t, comp), takeRate, projectRate))
+    const own = rt.compensation
+    const trackComp = own !== undefined ? (Number.isSafeInteger(own) && own > 0 ? own : 0) : comp
+    const placed = takes.map((t) => placementAtProjectRate(placeCompensated(t, trackComp), takeRate, projectRate))
     if (takeRate !== projectRate) problems.push(`Input ${rt.track + 1} was recorded at ${takeRate} Hz; it plays and exports converted to the project's ${projectRate} Hz (the file keeps its rate).`)
     if (placed.some((p) => p.length <= 0)) {
       problems.push(`Input ${rt.track + 1} is shorter than the input latency, so it was not added. The recording is saved.`)

@@ -61,7 +61,15 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 38
+export const PROTOCOL_VERSION = 39
+/**
+ * Version39 (R12b-resampling-b) lets a `recConfigure` track record an internal source instead of device inputs:
+ * `{ source: 'track' | 'bus', id }` (that graph track's post-fader output) or `{ source: 'master', silence? }` (the master mix;
+ * `silence` = the graph track left out of the mix while the take runs). Field-level: only a configuration with a source needs 39.
+ * The status then reports per such track `source` and `tapLatency` (samples the recorded signal is late: its placement
+ * compensation) and `sourceLost` when a recorded source left the project mid-take.
+ */
+export const RECORD_SOURCE_PROTOCOL = 39
 /**
  * Version38 (R12b-hardware-inserts) adds the hardware insert kind 17 (send pair out, return pair in, measured round trip as
  * its latency) and the optional `outputChannel` of `measureRoundTrip` (the ping on that insert's send pair). Field-level: only
@@ -340,7 +348,7 @@ export type AudioRequest =
   | { type: 'bounceRead'; id: number; frames: number }
   // Protocol v5 (DAW-C2b): multitrack input recording. Track = index into the configured list (not a graph track id).
   /** Declares the recording tracks: per track the device input channel index of each of its 1..8 channels. Refused while recording; resets arm/gain/monitor. */
-  | { type: 'recConfigure'; id: number; tracks: number[][] }
+  | { type: 'recConfigure'; id: number; tracks: RecTrackSpec[] }
   /** Arm, input gain (clamped 0..4 by the service) and software monitor for one recording track. */
   | { type: 'recTrack'; id: number; track: number; armed?: boolean; gain?: number; monitor?: RecMonitor }
   /**
@@ -477,8 +485,19 @@ export interface RecStatusReport {
   recOrigin?: number
   loopCycle?: number
   sinkDroppedFrames: number
-  tracks: { armed: boolean; gain: number; monitor: RecMonitor; peak: number; clipped: boolean; clippedSamples: number; recordedFrames: number; lostFrames: number }[]
+  /** Protocol 39: a recorded internal source left the project during the take (that part of the take is silent). */
+  sourceLost?: boolean
+  tracks: {
+    armed: boolean; gain: number; monitor: RecMonitor; peak: number; clipped: boolean; clippedSamples: number; recordedFrames: number; lostFrames: number
+    /** Protocol 39: present on a track recording an internal source; tapLatency = samples it is late (latched at recStart). */
+    source?: 'track' | 'master'; tapLatency?: number
+  }[]
 }
+
+/** Protocol 39: one `recConfigure` track recording an internal source (ids are graph track ids, never names or paths). */
+export type RecSourceSpec = { source: 'track' | 'bus'; id: string } | { source: 'master'; silence?: string }
+export type RecTrackSpec = number[] | RecSourceSpec
+const MAX_REC_SOURCE_ID = 128
 
 export function validateRecStatus(v: unknown): Checked<RecStatusReport> {
   if (!isPlain(v) || typeof v['recording'] !== 'boolean' || !Array.isArray(v['tracks']) || v['tracks'].length > MAX_REC_TRACKS) return bad('bad recording status')
@@ -490,7 +509,10 @@ export function validateRecStatus(v: unknown): Checked<RecStatusReport> {
     if (!isPlain(t) || typeof t['armed'] !== 'boolean' || typeof t['clipped'] !== 'boolean' || !REC_MONITORS.includes(t['monitor'] as never)) return bad('bad recording track')
     if (!num(t['gain'], 0, MAX_REC_INPUT_GAIN) || !num(t['peak'], 0, 1e6)) return bad('bad recording track')
     for (const k of ['clippedSamples', 'recordedFrames', 'lostFrames']) if (!whole(t[k], 0, Number.MAX_SAFE_INTEGER)) return bad('bad recording track')
+    if (t['source'] !== undefined && t['source'] !== 'track' && t['source'] !== 'master') return bad('bad recording track')
+    if (t['tapLatency'] !== undefined && !whole(t['tapLatency'], 0, 2 ** 31 - 1)) return bad('bad recording track')
   }
+  if (v['sourceLost'] !== undefined && typeof v['sourceLost'] !== 'boolean') return bad('bad recording status')
   return { ok: true, value: v as unknown as RecStatusReport }
 }
 
@@ -532,6 +554,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && type === 'recConfigure' && Array.isArray(msg['tracks']) && (msg['tracks'] as unknown[]).some((t) => !Array.isArray(t))) return RECORD_SOURCE_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['kind'] === HARDWARE_INSERT_KIND)) return HARDWARE_INSERT_PROTOCOL // field-level
   if (msg && type === 'measureRoundTrip' && msg['outputChannel'] !== undefined && msg['outputChannel'] !== 1) return HARDWARE_INSERT_PROTOCOL
   if (msg && usesSurround(type, msg)) return SURROUND_PROTOCOL // field-level
@@ -976,7 +999,20 @@ function engineReqTransport(m: Record<string, unknown>): { ok: false; error: str
 function engineReqRecConfigure(m: Record<string, unknown>): { ok: false; error: string } | null {
   const t = m['tracks']
   if (!Array.isArray(t) || t.length > MAX_REC_TRACKS) return bad('bad or too many recording tracks')
+  const idOk = (v: unknown): boolean => typeof v === 'string' && v.length > 0 && v.length <= MAX_REC_SOURCE_ID && v !== '@master'
   for (const ch of t) {
+    if (isPlain(ch)) { // protocol 39 internal source (the service resolves the ids against the playing graph)
+      if (Object.keys(ch).some((k) => !['source', 'id', 'silence'].includes(k))) return bad('unknown record source field')
+      const s = ch['source']
+      if (s === 'master') {
+        if (ch['id'] !== undefined) return bad('the master source takes no id')
+        if (ch['silence'] !== undefined && !idOk(ch['silence'])) return bad('bad record target id')
+      } else if (s === 'track' || s === 'bus') {
+        if (!idOk(ch['id'])) return bad('bad record source id')
+        if (ch['silence'] !== undefined) return bad('only a master print silences its track')
+      } else return bad('bad record source')
+      continue
+    }
     if (!Array.isArray(ch) || ch.length < 1 || ch.length > MAX_REC_TRACK_CHANNELS) return bad('bad channel count')
     if (!ch.every((x) => whole(x, 0, MAX_REC_DEVICE_INPUTS - 1))) return bad('bad input channel')
   }
