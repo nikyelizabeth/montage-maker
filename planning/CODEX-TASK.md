@@ -1,11 +1,11 @@
-﻿## STATE (updated 2026-11-17T13:05:00Z by cursor)
-Last commit: (this checkpoint)
-Done: cp1–4 code+tests+help (burn re-check, sealed internal take, setRecordTaps order, hardware-insert monitor warn); typecheck clean; burnDataDiscIpc 4/4; resamplingRecord 12/12; mm-rec-test all passed
-Next action: full npm test once; report + CODEX-LOG + Status done; final commit
+﻿## STATE (updated 2026-11-17T13:20:00Z by cursor)
+Last commit: 503ac5b59 + (final report commit)
+Done: all four checkpoints; typecheck clean; burnDataDiscIpc 4/4; resamplingRecord 12/12; mm-rec-test all passed; full npm test 5759/5749/0 fail/10 skip; test:native 128/126/0 fail/2 skip; build ok; report + log
+Next action: none (task done)
 Failing: none
-Files in progress (uncommitted): none after this commit (report pending)
+Files in progress (uncommitted): none after final commit
 
-Status: ready
+Status: done
 Model: sonnet
 Agents: cursor,claude
 Id: REVIEW-1.6.12b-fixes
