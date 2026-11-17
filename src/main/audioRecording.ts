@@ -20,7 +20,8 @@ const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 const PULL_FRAMES = 4096
 const PULL_IDLE_MS = 40
 
-export type RecResult = { ok: true; status: RecStatusReport } | { ok: false; error: string }
+/** layout (configure / status replies): what each configured recording track records (R12b-resampling-b record sources). */
+export type RecResult = { ok: true; status: RecStatusReport; layout?: RecTrackSpec[] } | { ok: false; error: string }
 
 interface TrackSetup {
   armed: boolean
@@ -267,6 +268,7 @@ export class RecordingSession {
         this.tracks = structuredClone((checked.value as Extract<AudioRequest, { type: 'recConfigure' }>).tracks)
         this.setup = this.tracks.map(() => ({ armed: false, gain: 1, monitor: 'off' as RecMonitor }))
         this.opts.onSetup?.(this.tracks.map(inputChannels), this.setup)
+        return { ...r, layout: structuredClone(this.tracks) }
       }
       return r
     } finally { this.inputOperations-- }
@@ -531,7 +533,8 @@ export class RecordingSession {
   }
 
   async status(): Promise<RecResult> {
-    return this.send({ type: 'recStatus' })
+    const r = await this.send({ type: 'recStatus' })
+    return r.ok ? { ...r, layout: structuredClone(this.tracks) } : r
   }
 
   /** On every ready event: sends the track setup again. A take that was running is over (interrupted); it is never restarted. */

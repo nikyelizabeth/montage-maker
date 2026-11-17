@@ -57,6 +57,21 @@ export function recordingGraphTracks(inputs: number, section: MusicSection | nul
   const audio = (section?.tracks ?? []).filter((t) => t.type === 'audio')
   return Array.from({ length: inputs }, (_, i) => audio[i]?.id ?? null)
 }
+
+/** One recorder strip as `rec.configure` takes it: input channel indices or a record source (protocol 39). */
+export type RecorderStripSpec = Parameters<typeof window.api.audio.rec.configure>[0][number]
+
+/**
+ * Sends a recorder layout with the graph tracks it feeds. `rearm` lists strips to arm again afterwards (configure resets arm
+ * states); every reply is passed to `onReply` in order. Returns the configure reply.
+ */
+export async function configureRecorder(strips: RecorderStripSpec[], onReply: (reply: unknown) => void, rearm: boolean[] = []): Promise<RecordingReply> {
+  const reply = await window.api.audio.rec.configure(strips, recordingGraphTracks(strips.length)) as RecordingReply
+  onReply(reply)
+  if (!reply.ok) return reply
+  for (let i = 0; i < rearm.length && i < strips.length; i++) if (rearm[i]) onReply(await window.api.audio.rec.track(i, { armed: true }))
+  return reply
+}
 function currentSection(): MusicSection | null {
   const read = readMusic(store.getState().project.music)
   return read.status === 'ok' ? read.section : null

@@ -796,6 +796,13 @@
       "Edit > Playback"
     ]
   },
+  "music.recordSource": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.recoverMidi": {
     "shortcut": null,
     "also": [],

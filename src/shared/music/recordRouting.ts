@@ -75,6 +75,38 @@ export function recordSourceSpec(section: MusicSection, targetId: string, source
   }
 }
 
+/**
+ * A strip whose audio track does not exist yet (the first take adds it) records onto a NEW, empty track: nothing feeds it and it
+ * plays nothing, so every source is allowed and a master print has nothing to silence. The section gets a stand-in audio track
+ * so the same rules and rows apply; specs for it never carry `silence`.
+ */
+export const PENDING_TARGET_ID = '\u0000new-track'
+export function withPendingTarget(section: MusicSection): MusicSection {
+  if (section.tracks.some((t) => t.id === PENDING_TARGET_ID)) return section
+  return { ...section, tracks: [...section.tracks, { id: PENDING_TARGET_ID, name: 'New track', type: 'audio' } as MusicSection['tracks'][number]] }
+}
+/** recordSourceSpec for a strip that may not have its track yet (targetId null). */
+export function stripSourceSpec(section: MusicSection, targetId: string | null, source: RecordSource, deviceInputs: number): { ok: true; spec: RecordSourceSpec | { source: 'master' } } | { ok: false; reason: string } {
+  if (targetId) return recordSourceSpec(section, targetId, source, deviceInputs)
+  const r = recordSourceSpec(withPendingTarget(section), PENDING_TARGET_ID, source, deviceInputs)
+  return r.ok && !Array.isArray(r.spec) && r.spec.source === 'master' ? { ok: true, spec: { source: 'master' } } : r
+}
+/** Picker rows for a strip that may not have its track yet. */
+export function stripSourceOptions(section: MusicSection, targetId: string | null, deviceInputs: number): RecordSourceOption[] {
+  if (targetId) return recordSourceOptions(section, targetId, deviceInputs)
+  return recordSourceOptions(withPendingTarget(section), PENDING_TARGET_ID, deviceInputs).filter((r) => !(r.source.kind === 'track' && r.source.id === PENDING_TARGET_ID))
+}
+
+/** The source a configured recording track records (the reverse of recordSourceSpec); null for a shape it does not know. */
+export function sourceFromSpec(spec: unknown): RecordSource | null {
+  if (Array.isArray(spec)) return spec.every((c) => Number.isInteger(c) && c >= 0) && spec.length > 0 ? { kind: 'input', channels: [...spec] } : null
+  if (typeof spec !== 'object' || spec === null) return null
+  const s = spec as Record<string, unknown>
+  if (s['source'] === 'master') return { kind: 'master' }
+  if ((s['source'] === 'track' || s['source'] === 'bus') && typeof s['id'] === 'string') return { kind: s['source'], id: s['id'] }
+  return null
+}
+
 /** Two sources are the same choice (picker selection). */
 export function sameRecordSource(a: RecordSource, b: RecordSource): boolean {
   if (a.kind !== b.kind) return false

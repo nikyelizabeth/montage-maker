@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 352,
+    "commands": 353,
     "menuEntries": 229,
     "withShortcut": 123,
     "localShortcuts": 120,
-    "commandSearchOnly": 131,
+    "commandSearchOnly": 132,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -4127,6 +4127,51 @@
           "kind": "panel",
           "where": "Mixer › Tools: recorder",
           "label": "Band setup…",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.recordSource",
+      "label": "Record source…",
+      "shortLabel": "Record source",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "RecordInputs.recordSource",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Tools: recorder strip",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Source"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Tools: recorder strip",
+          "label": "Source",
           "via": "registry"
         }
       ],
@@ -12135,7 +12180,7 @@
     {
       "id": "timeline.laneLock",
       "label": "Lock track",
-      "shortLabel": "Lock track",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [],
       "shortcut": null,
@@ -12171,7 +12216,7 @@
     {
       "id": "timeline.laneSyncLock",
       "label": "Sync lock",
-      "shortLabel": "Sync lock",
+      "shortLabel": null,
       "category": "Timeline",
       "menus": [],
       "shortcut": null,

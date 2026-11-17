@@ -204,7 +204,7 @@
     {
       "file": "src/renderer/src/components/music/RecordInputs.tsx",
       "rule": "view calls IPC (window.api) directly; move it into model/services",
-      "count": 13
+      "count": 12
     },
     {
       "file": "src/renderer/src/components/music/RenderMixDialog.tsx",

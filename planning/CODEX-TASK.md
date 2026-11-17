@@ -1,11 +1,12 @@
 ﻿## STATE (updated 2026-11-17 by claude-opus)
-Last commit: (this commit) cp1 engine record tap
-Done: cp1 - senior-engineer design review (go-with-changes, adopted: slot-reuse guard, flags cleared after take/refused start, latency latched at recStart, silence never on a tap source); RtEngine per-slot record taps (post-fader, preallocated, current graph only, recSilence in computeTargets), Controller::setRecordTaps/recordTapLatency/dropLostRecordTaps; RecEngine TrackConfig.tap (+ taps in process, no monitor for taps); Main protocol 39 recConfigure sources, recStart re-resolve + silence + latency latch, recStop ends silence, callback tap pointers; TS protocol 39 + recordSourceSpec + per-track compensation (recordedTakes/musicRecord small edits outside Owns: placement correctness). Tests: rec_test tap fixtures, resamplingRecord 10/10 (incl. real service), audioRecordingNative 17/17, test:rt ALL PASSED, typecheck clean.
-Next action: cp2 - RecordSourcePicker per strip (shared Select, disabled reasons as tooltip), Ctrl K "Record source...", harness r12b-record-sources (master print on null device, clip added), shots mirage/light/hc 1366x768, help recording.md section, full npm test + build, report.
+Last commit: (this commit) cp2 picker UI - task DONE
+Done: cp2 - RecordSourcePicker per strip (shared Select, disabled reason tooltips), Print the mix strip, Ctrl K music.recordSource, layout in configure/status replies, configureRecorder in store/musicRecord.ts (fixes runner lint:boundaries RecordInputs 13->15; ratchet now 12); harness r12b-record-sources pass + shots mirage/light/hc; help recording.md section + images/record-sources.png, COVERAGE, offline help; full npm test 5715/5705 pass/0 fail/10 skip, build ok, build:native ok, typecheck clean. Report planning/reports/R12b-resampling-b.md. Not run: RT soak of the tap in QUIET mode (follow-up in report).
+Earlier: cp1 - senior-engineer design review (go-with-changes, adopted: slot-reuse guard, flags cleared after take/refused start, latency latched at recStart, silence never on a tap source); RtEngine per-slot record taps (post-fader, preallocated, current graph only, recSilence in computeTargets), Controller::setRecordTaps/recordTapLatency/dropLostRecordTaps; RecEngine TrackConfig.tap (+ taps in process, no monitor for taps); Main protocol 39 recConfigure sources, recStart re-resolve + silence + latency latch, recStop ends silence, callback tap pointers; TS protocol 39 + recordSourceSpec + per-track compensation (recordedTakes/musicRecord small edits outside Owns: placement correctness). Tests: rec_test tap fixtures, resamplingRecord 10/10 (incl. real service), audioRecordingNative 17/17, test:rt ALL PASSED, typecheck clean.
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: R12b-resampling-b
@@ -42,3 +43,9 @@ startForEngine / placementAtProjectRate) and takes at a different device rate ar
   "allow feedback" option).
 - Resampling of a take recorded at a different device rate stays in the decoder (FFmpeg swresample, LGPL, already in both
   profiles); no new resampler code on the RT thread.
+
+
+## Runner automatic check FAILED (2026-11-17T00:20:15) - fixed
+lint:boundaries (RecordInputs.tsx window.api 13 -> 15, from the uncommitted cp2 work) fixed in the cp2 commit: configure/re-arm
+moved into store/musicRecord.ts configureRecorder; `npm run lint:boundaries` -> "ratchet ok" (allowlist shrunk to 12).
+

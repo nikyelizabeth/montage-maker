@@ -29,7 +29,23 @@ Protected recordings are stored encrypted. When you stop one, each take is re-en
 
 **Device rate different from the project rate.** If your interface runs at another sample rate than the project (for example 44.1 kHz on a 48 kHz project), a take is still added: it lands at the same project position, the recorded file keeps the interface's rate, and playback and export convert it to the project rate with the same converter used for imported files. A note after **Stop recording** says which rate was converted. Punch and loop positions are converted for the recorder in the same way. Rates outside 8–384 kHz are not added; the recording stays saved.
 
-**Recording a track, bus or the master (not available yet).** Recording another track's output, a bus or the master onto an audio track is being built. The rules are fixed: a track cannot record its own output or a bus it already plays into (that would feed back), and recording the master leaves the recording track out of the mix while it records.
+## Recording a track, bus or the master
+
+Each recording strip has a **Source** list: an input (mono or a stereo pair), another track's output, a bus or aux return, or **Master**. Strip N records onto the N-th audio track (the first take adds it when it is missing).
+
+1. Open **Mix** › **Tools: recorder…**. To print the whole mix, choose **Print the mix**: it adds a strip whose source is **Master**. It works without any audio input.
+2. Or pick a source in a strip's **Source** list (Ctrl K **Record source…** jumps to it). A source that would feed back is listed but greyed out; hover it for the reason: a track cannot record its own output, or a bus it already plays into.
+3. Arm the strip (**R**) and choose **Record**. The take becomes a clip on that strip's track, as with an input.
+
+What is recorded:
+
+- **Track or bus** — its signal after its fader, in stereo, including its effects. The track keeps playing as usual.
+- **Master** — the master mix after the master effects. While the take runs, the recording track itself is left out of the mix, so the print never contains itself. Other tracks, and the buses it sends to, play as usual. It is back in the mix after **Stop recording**.
+- Internal sources are placed by their plugin delay, not by the device latency, so the take lines up with what played. **M** (software monitoring) is off for them because they are already in the mix.
+
+Limits: if a recorded track or bus is deleted during a take, the rest of that take is silent and a note after **Stop recording** says so. A folder has no output of its own, so it is not offered. While the project switches to a new mix, about 10 ms of the recording follows only the new mix.
+
+![Recorder strips printing the master](images/record-sources.png)
 
 If there is no input, open one in device setup. If capture reports lost frames/error, stop safely and retain the recovered data; do not treat a partial take as a clean recording. Lock, quit and sign-out coordinate a safe stop; after restart check recovery rather than assuming recording automatically resumed. Keep originals when protection conversion offers that option; deletion requires a separate explicit confirmation and safety checks.
 

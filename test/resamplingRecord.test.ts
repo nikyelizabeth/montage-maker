@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyMusicCommand, emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 import { recordingCommands, type RecordedFile } from '../src/shared/music/recordedTakes'
-import { checkRecordSource, convertSamples, placementAtProjectRate, recordSourceKey, recordSourceOptions, recordSourceSpec, sameRecordSource, startForEngine, type RecordSource } from '../src/shared/music/recordRouting'
+import { checkRecordSource, convertSamples, PENDING_TARGET_ID, placementAtProjectRate, recordSourceKey, recordSourceOptions, recordSourceSpec, sameRecordSource, sourceFromSpec, startForEngine, stripSourceOptions, stripSourceSpec, type RecordSource } from '../src/shared/music/recordRouting'
 import { RECORD_SOURCE_PROTOCOL, requiredVersion, validateRecStatus, validateRequest } from '../src/shared/audioProtocol'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -89,6 +89,23 @@ test('record sources: inputs, tracks, buses and master with the feedback rule', 
   assert.deepEqual(rows.filter((r) => r.disabledReason).map((r) => r.label), ['Vox', 'Bus A'])
 })
 
+test('picker strips without a track yet record onto a new empty track; layout specs map back to sources', () => {
+  const s = section()
+  // no target yet: every source allowed (nothing feeds the new track), master print carries no silence, no stand-in row
+  const rows = stripSourceOptions(s, null, 1)
+  assert.ok(rows.every((r) => r.disabledReason === undefined))
+  assert.ok(!rows.some((r) => r.source.kind === 'track' && r.source.id === PENDING_TARGET_ID))
+  assert.deepEqual(stripSourceSpec(s, null, { kind: 'master' }, 0), { ok: true, spec: { source: 'master' } })
+  assert.deepEqual(stripSourceSpec(s, null, { kind: 'bus', id: 'busA' }, 0), { ok: true, spec: { source: 'bus', id: 'busA' } })
+  assert.equal(stripSourceSpec(s, null, { kind: 'input', channels: [1] }, 1).ok, false)
+  // an existing target keeps the feedback rule
+  assert.equal(stripSourceSpec(s, 'vox', { kind: 'bus', id: 'busA' }, 0).ok, false)
+  assert.deepEqual(sourceFromSpec([0, 1]), { kind: 'input', channels: [0, 1] })
+  assert.deepEqual(sourceFromSpec({ source: 'master', silence: 'print' }), { kind: 'master' })
+  assert.deepEqual(sourceFromSpec({ source: 'bus', id: 'busA' }), { kind: 'bus', id: 'busA' })
+  for (const bad of [[], [-1], [0.5], null, 'x', { source: 'track' }, { source: 'other', id: 'a' }]) assert.equal(sourceFromSpec(bad), null, JSON.stringify(bad))
+})
+
 test('record source specs: refused sources never produce a spec; a master print names its own track to silence', () => {
   const s = section()
   assert.deepEqual(recordSourceSpec(s, 'print', { kind: 'input', channels: [0, 1] }, 2), { ok: true, spec: [0, 1] })
@@ -165,8 +182,18 @@ test('real service: record a track tap and a master print with the target silenc
     await req({ type: 'recTrack', track: 1, armed: true })
     await req({ type: 'transport', action: 'play' })
     await req({ type: 'recStart' })
-    await req({ type: 'advanceNull', frames: 8192 })
-    const st = validateRecStatus(await req({ type: 'recStatus' }))
+    // The service's periodic status event consumes the peaks (RecEngine readPeak); under load it can run between the advance and
+    // our recStatus, so advance again until the read sees the block's peaks.
+    const advanceAndRead = async (frames: number, track: number): Promise<ReturnType<typeof validateRecStatus>> => {
+      let s = validateRecStatus({})
+      for (let i = 0; i < 5; i++) {
+        await req({ type: 'advanceNull', frames })
+        s = validateRecStatus(await req({ type: 'recStatus' }))
+        if (s.ok && s.value.tracks[track]!.peak > 0) break
+      }
+      return s
+    }
+    const st = await advanceAndRead(8192, 1)
     assert.ok(st.ok)
     const [ta, tm] = st.value.tracks
     assert.equal(ta!.source, 'track')
@@ -178,8 +205,7 @@ test('real service: record a track tap and a master print with the target silenc
     assert.ok(Math.abs(tm!.peak - 0.25 * Math.SQRT1_2) < 1e-3, `master print peak ${tm!.peak} (b would add 0.35)`)
     await req({ type: 'recStop' })
     // after the take b is back in the mix: the taps stay for the meters, the print silence ends (recEndSilence)
-    await req({ type: 'advanceNull', frames: 4096 })
-    const after = validateRecStatus(await req({ type: 'recStatus' }))
+    const after = await advanceAndRead(4096, 1)
     assert.ok(after.ok && Math.abs(after.value.tracks[1]!.peak - 0.75 * Math.SQRT1_2) < 1e-3, `master meter after the take ${after.ok ? after.value.tracks[1]!.peak : ''}`)
   } finally { await svc.stop() }
 })

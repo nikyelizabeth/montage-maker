@@ -95,6 +95,7 @@ export function hasBinding(id: string): boolean {
 /** Ctrl K reason when a visible command has no mounted handler (E8b R1 option A). */
 export function unboundCommandWhy(id: string): string {
   if (id === 'music.bandSetup') return 'Open an audio input and the Mixer first'
+  if (id === 'music.recordSource') return 'Set up a recording strip in the Mixer first'
   return id === 'music.controllerMapping' ? 'Open the Mixer first' : 'Not available right now'
 }
 

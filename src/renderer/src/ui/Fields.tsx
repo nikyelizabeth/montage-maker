@@ -135,7 +135,7 @@ export function Select<T extends string>({
   className,
   testId,
   title,
-}: FieldCommon & { value: T; options: { value: T; label: string; disabled?: boolean }[]; onChange: (v: T) => void; disabled?: boolean; testId?: string; title?: string }): React.JSX.Element {
+}: FieldCommon & { value: T; options: { value: T; label: string; disabled?: boolean; /** tooltip, e.g. why a row is disabled */ title?: string }[]; onChange: (v: T) => void; disabled?: boolean; testId?: string; title?: string }): React.JSX.Element {
   const id = useId()
   const note = error ?? hint
   return (
@@ -155,7 +155,7 @@ export function Select<T extends string>({
         onChange={(e) => onChange(e.target.value as T)}
       >
         {options.map((o) => (
-          <option key={o.value} value={o.value} disabled={o.disabled}>
+          <option key={o.value} value={o.value} disabled={o.disabled} title={o.title}>
             {o.label}
           </option>
         ))}

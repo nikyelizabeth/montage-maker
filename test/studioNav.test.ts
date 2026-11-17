@@ -162,7 +162,9 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     // R12b-EP2: Modulation dialog (modulators folded into automation lanes for playback and export); the Mixer registers it.
     'music.modulation',
     // R12b-burn-audio-cd: Audio CD dialog (image writer + verifier work; the IMAPI2 burn is tested against a real result image).
-    'music.audioCd']
+    'music.audioCd',
+    // R12b-resampling-b: record source picker (track / bus / master taps work end to end; RecordInputs registers it).
+    'music.recordSource']
   // DAW-CARRY-3b1: clip edits (Arrangement keys split/duplicate; Command Search entries that run the edit or focus its Inspector field).
   const CLIP_EDITS = ['music.splitClip', 'music.duplicateClip', 'music.clipSlip', 'music.clipGain', 'music.clipFades', 'music.clipStretch', 'music.clipTune', 'music.clipEnvelopeClear', 'music.panLaw', 'music.showKeyboard', 'music.toggleComputerKeys',
     // FIX-UX-DAW-D16b-review: Freeze / Bounce (DAW-D9) and Cancel real-time bounce (DAW-D16b), all working features.
