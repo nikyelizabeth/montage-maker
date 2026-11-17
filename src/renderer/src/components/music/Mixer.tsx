@@ -774,15 +774,24 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
   const view = useMixerView()
   const pinned = usePinnedStrips()
   const faderTop = useFaderTop()
-  const [filterPick, setFilter] = useState<'all' | 'tracks' | 'buses'>('all')
+  // MixerV1 strip filters: Buses keeps groups+returns (existing harness); FX returns / VCAs are real-data-only extras.
+  type StripFilter = 'all' | 'tracks' | 'buses' | 'returns' | 'vcas'
+  const [filterPick, setFilter] = useState<StripFilter>('all')
   const isBus = (t: { type: string }): boolean => t.type === 'bus' || t.type === 'aux'
+  const isReturn = (t: { type: string }): boolean => t.type === 'aux'
   const hasBuses = section.tracks.some(isBus)
-  const filter = docked || (filterPick === 'buses' && !hasBuses) ? 'all' : filterPick
+  const hasReturns = section.tracks.some(isReturn)
+  const vcas = readVcas(section)
+  const hasVcas = vcas.length > 0
+  const filterGone =
+    (filterPick === 'buses' && !hasBuses) ||
+    (filterPick === 'returns' && !hasReturns) ||
+    (filterPick === 'vcas' && !hasVcas)
+  const filter: StripFilter = docked || filterGone ? 'all' : filterPick
   const trackKey = section.tracks.map((t) => t.id).join(',')
   useEffect(() => pruneMixerView(trackKey ? trackKey.split(',') : []), [trackKey])
   // G-4 Spill: the mixer shows only the tracks one VCA controls (view only; every track keeps playing). Esc shows all again.
   const [spillPick, setSpill] = useState<string | null>(null)
-  const vcas = readVcas(section)
   const spill = spillPick && vcas.some((v) => v.id === spillPick) ? spillPick : null
   const spillIds = spill ? new Set(vcaTrackIds(vcas, spill)) : null
   useEffect(() => {
@@ -875,7 +884,9 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
           <div className="mx-filter" role="group" aria-label="Show strips" data-testid="mixer-filter">
             <Button selected={filter === 'all'} data-testid="mixer-filter-all" onClick={() => setFilter('all')}>All</Button>
             <Button selected={filter === 'tracks'} data-testid="mixer-filter-tracks" onClick={() => setFilter('tracks')}>Tracks</Button>
-            {hasBuses ? <Button selected={filter === 'buses'} data-testid="mixer-filter-buses" onClick={() => setFilter('buses')}>Buses</Button> : null}
+            {hasBuses ? <Button selected={filter === 'buses'} data-testid="mixer-filter-buses" onClick={() => setFilter('buses')} title="Group buses and FX returns">Buses</Button> : null}
+            {hasReturns ? <Button selected={filter === 'returns'} data-testid="mixer-filter-returns" onClick={() => setFilter('returns')}>FX returns</Button> : null}
+            {hasVcas ? <Button selected={filter === 'vcas'} data-testid="mixer-filter-vcas" onClick={() => setFilter('vcas')}>VCAs</Button> : null}
           </div>
         ) : null}
         {!docked ? (
@@ -935,7 +946,15 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       <div className="mx-board" ref={boardRef} style={{ '--mx-sb': `${sbPx}px` } as React.CSSProperties}>
       {docked ? <RowLabels /> : null}
       <div className="mx-strips" data-testid="mixer-strips" style={fitPx ? { maxWidth: fitPx } : undefined}>
-        {section.tracks.map((t, idx) => stripHiddenReason(section.tracks, view, t.id) || (spillIds && !spillIds.has(t.id)) || (filter === 'tracks' && isBus(t)) || (filter === 'buses' && !isBus(t)) ? null : FADER_STRIP_TYPES.includes(t.type) ? (
+        {section.tracks.map((t, idx) => {
+          // Spill overrides the VCAs-only filter so member tracks stay visible while a VCA is spilled.
+          const hideByFilter =
+            (filter === 'vcas' && !spillIds) ||
+            (filter === 'tracks' && isBus(t)) ||
+            (filter === 'buses' && !isBus(t)) ||
+            (filter === 'returns' && !isReturn(t))
+          if (stripHiddenReason(section.tracks, view, t.id) || (spillIds && !spillIds.has(t.id)) || hideByFilter) return null
+          return FADER_STRIP_TYPES.includes(t.type) ? (
           <TrackStrip
             key={t.id}
             section={section}
@@ -962,8 +981,11 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
             ) : null}
             <button type="button" className="btn" data-testid="mixer-hide" aria-label={`Hide ${t.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(t.id)}>Hide</button>
           </section>
-        ))}
-        <MixerVcaStrips section={section} spill={spill} faderTop={faderTop} onSpill={setSpill} />
+        )
+        })}
+        {filter === 'all' || filter === 'vcas' ? (
+          <MixerVcaStrips section={section} spill={spill} faderTop={faderTop} onSpill={setSpill} />
+        ) : null}
       </div>
       <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} sampleRate={section.sampleRate} {...(perfOn ? { pdc } : {})} />
       <MixerLoudnessBlock />
