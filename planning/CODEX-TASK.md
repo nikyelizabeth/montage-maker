@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-16T17:00 by claude-opus)
-Last commit: 86ac34d7a (cp1); cp2+cp3 commit in progress
-Done: cp1 per-step tooltips; cp2 check 7 themes x 1366/1440 + real-key focus shot, passAll both sizes, 30 shots Read; cp3 Dry/wet rendered before Oversampling (fx/InsertEditor.tsx); cp4 help wording unchanged -> no md/offline help change
-Next action: cp5 report + full npm test once + final commit
+Last commit: 4dfa2628c (cp2+cp3); final report commit follows
+Done: all checkpoints. cp1 tooltips; cp2 7 themes x 2 sizes + focus passAll; cp3 Dry/wet before Oversampling; cp4 help unchanged; cp5 report planning/reports/FIX-R12b-ME4-oversample-dynamics-review.md; full npm test 5528/5520/0 fail/8 skip
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-R12b-ME4-oversample-dynamics-review
