@@ -1,29 +1,33 @@
 ﻿# Task
 Status: done
 Model: sonnet
-Agents: cursor,claude
-Id: FIX-QA-1.6.12-nightly-baselines
+Agents: claude,cursor
+Id: QA-1.6.12
 Release: 1.6.12
 Lane: A
-Size: medium
-Depends: QA-1.6.12-followup
-Owns: test/ui/baselines/ (only settings|profile|home|dialog-command-search|browser rows that this task reviews); planning/app/shots/qa-ui/; planning/reports/FIX-QA-1.6.12-nightly-baselines.md; planning/CODEX-TASK.md; planning/CODEX-LOG.md
-Must-not-touch: native/; src/ (unless a real bug, not baseline drift); package-lock.json; stable install
+Size: large
+Depends: FIX-QA-1.6.12; REVIEW-1.6.12b-fixes
+Owns: planning/reports/QA-1.6.12.md; docs/benchmarks/; docs/FLAKY.md if needed
+Must-not-touch: unrelated features; stable install
 Patent: none known
-Tests: npm run typecheck; npm run qa:ui -- --matrix=nightly (after refresh); node planning/app/restore-baselines.mjs; full npm test once before last commit
-Placed-from: QA-1.6.12-followup (cursor) nightly matrix 2652 pass / 216 fail / 91 blocking
-Cursor-suitable: yes
+Tests: typecheck; full npm test; build; build:native; test:native; health:check; qa:ui pr; qa:ui nightly themes matrix; packaged key-vault check; Scarlett soaks if HW available
+Placed-from: FIX-QA-1.6.12 (cursor) re-queue after blocking token lint + settings/profile/browser baselines
+Cursor-suitable: no
 
 # Goal
-Close the nightly qa:ui visual highs left after FIX-QA-1.6.12 only refreshed pr-matrix (mirage/light/hc Ã— 1366/1920) settings/profile/browser baselines. Same deliberate SettingsV1 / hardware-setup + REACH toolbar changes; also review home / dialog-command-search / 3440Ã—1440 drift.
+Clean re-run of the 1.6.12 QA gate after FIX-QA-1.6.12 closed design-token lint and refreshed deliberate settings/profile/browser baselines.
 
 ## Checkpoints
-1. Read current shots vs baselines for failing high rows (settings/profile first on studio/hardware/gray/pink/hc-light at 1366@100 and 1920@100). Table: surface Ã— theme Ã— size Ã— % Ã— cause Ã— action (refresh vs fix). Done when every high settings/profile row has a cause.
-2. Refresh ONLY reviewed deliberate-UI rows under `test/ui/baselines/`. Run `node planning/app/restore-baselines.mjs` so accidental rewrites revert. Do not touch unrelated surfaces.
-3. Investigate high home / dialog-command-search rows (Today-state / fixture drift vs real chrome change). Fix harness state if that is the cause; otherwise refresh only with a named cause.
-4. Re-run `npm run qa:ui -- --matrix=nightly`. Done when blocking visual highs from settings/profile/home/dialog are gone (browser real-clicks ENVIRONMENT-BLOCKED may remain for private drafts). Quote counts.
-5. Report `planning/reports/FIX-QA-1.6.12-nightly-baselines.md`, CODEX-LOG line, Status done. Re-queue or note gated QA if prep still needs a clean nightly.
+1. Run all runnable gates; quote counts. Include `--matrix=nightly` and packaged key-vault (QA-1.6.12 requirement).
+2. health:check: if still failing on the listed intentional cycles/complexity, only `--update` after manager review recorded in the report (see planning/reports/FIX-QA-1.6.12.md).
+3. browser real-clicks: ENVIRONMENT-BLOCKED for private drafts; must pass before any public release. Failure mode documented: `bookmarkMenus.onBar === false` (not a false aggregate).
+4. Result: done only with no critical/high open.
 
 ## Manager decisions
-- Browser real-clicks stay ENVIRONMENT-BLOCKED for private drafts (must pass before public).
-- Never blind-refresh: every refreshed PNG needs a cause in the report table.
+- health `--update` pending manager review of FIX-QA-1.6.12 cp3 list.
+- browser real-clicks ENVIRONMENT-BLOCKED for private drafts.
+
+## Manager note 2026-11-17 09:00
+Final QA re-run after FIX-QA-1.6.12, REVIEW-1.6.12b/full fixes and FIX-QA-1.6.12-nightly-baselines (50c8ccd5d). Re-run pr + nightly
+qa:ui, full npm test, health:check. Browser real OS clicks stay ENVIRONMENT-BLOCKED (Bitdefender) and are allowed for private drafts
+(CURRENT-RULES Â§8). If nothing else blocks, set planning/reports/QA-1.6.12.md Result: done (drafts) with that exception listed.

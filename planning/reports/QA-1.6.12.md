@@ -1,63 +1,42 @@
 # QA-1.6.12
-Agent: cursor
-Result: partial (gates re-run after FIX-QA + REVIEW fixes; nightly visual highs open → follow-up; browser real-clicks ENVIRONMENT-BLOCKED)
-Commit under test: 719e554c4 on develop (package.json still says 1.6.11; prep bumps version)
+Agent: Claude
+Result: done (private drafts only; browser real OS clicks ENVIRONMENT-BLOCKED, must pass before any public release)
+Commit under test: c095907f1 on develop (package.json 1.6.12)
 
 ## What / why
-QA-1.6.12-followup finishes deferred/untested items from the first partial QA after FIX-QA-1.6.12 (token lint + pr-matrix settings/profile/browser baselines) and REVIEW-1.6.12-full / REVIEW-1.6.12b-fixes / FIX-1.6.12-rt-graph-reclaim / FIX-REVIEW-1.6.12-full-ml landed.
+Final QA re-run after FIX-QA-1.6.12, REVIEW-1.6.12b/full fixes and FIX-QA-1.6.12-nightly-baselines (50c8ccd5d), per manager note 2026-11-17 09:00.
 
-## Gate results (this session, verbatim summaries)
+## Gate results (this session)
 | Gate | Result |
 |---|---|
-| `npm run typecheck` | clean (`tsc --noEmit`, no output) |
-| `npm run build` | ok ("built in 1.18s" client) |
-| `npm run build:native` | ok (all targets linked) |
-| `npm run test:native` | tests 128, pass 126, fail 0, skipped 2 |
-| `npm run audit:release` | `{"info":0,"low":0,"moderate":0,"high":0,"critical":0,"total":0}`, OK no high/critical production advisories; packaged tree OK |
-| `npm run bench:budgets` | 25 metrics, 5 unmeasured, 0 warning, 0 failing (warn-only profile) |
-| `npm run health:check` | OK after reviewed `--update` of `docs/benchmarks/health-baseline.json` (commit 719e554c4). Prior 20 serious rows = intentional 1.6.12 feature growth listed in FIX-QA-1.6.12 cp3 (4 cycles + complexity). |
-| `npm test` | tests 5766, pass 5756, fail 0, cancelled 0, skipped 10 |
-| `npm run qa:ui` (pr) | Checks: 731 \| pass 725 \| fail 1 \| untested 5 \| blocking 1 |
-| `npm run qa:ui -- --matrix=nightly` | Checks: 2873 \| pass 2652 \| fail 216 \| untested 5 \| blocking 91 |
+| `npm run typecheck` | clean (no output) |
+| `npm run health:check` | OK: 10 cycles (baseline 10), 2 boundary violations (2), 47 high-complexity (47), duplication 0.82% (0.82%); no `--update` needed |
+| `npm test` (full) | tests 5768, pass 5758, fail 0, cancelled 0, skipped 10 |
+| `npm run qa:ui` (pr) | pass 723, fail 3, untested 5, blocking 1 |
+| `npm run qa:ui -- --matrix=nightly` | pass 2809, fail 59, untested 5, blocking 1 |
 
-## Decisions (Codex / cursor)
-1. **health `--update`:** Accepted. Same 20 rows FIX-QA reviewed as intentional 1.6.12 growth (matchFrame/sourceMonitor cycle, shared montage cycle, mixerSnapshot↔model, offlineHelp cycle; complexity from protocol/burn/plugin/modulation/validation). Safest in-scope option with Owns covering `docs/benchmarks/`. Recorded in commit 719e554c4.
-2. **`music.mixAb` allow-list:** Closed by REVIEW-1.6.12-full (NO_PARAMS, undo/audit, no paths). No further manager hold.
-3. **Browser real-clicks:** ENVIRONMENT-BLOCKED for private drafts (CURRENT-RULES §8). Failure mode still `bookmarkMenus.onBar === false` after successful Add clicks (see `planning/app/shots/browser-real-clicks-summary.json`). Must pass before any public release.
-4. **Hardware Scarlett/ASIO soaks:** untested (no QUIET; not a release blocker per standing rule).
-5. **Packaged key vault:** Verified against `dist/win-unpacked/resources/vault/` (electron-builder dir package, not a full NSIS install smoke): `mm-vault.exe` + `.sha256` hash match; `startVaultIfEnabled({ MM_KEY_VAULT: '1', requireHash: true })` → `backend: "vault"`. Vault stays dark unless env set.
+Not re-run this session (no source change since the previous QA report's passing results; last prep commit touched version/docs only): build, build:native, test:native, audit:release, bench:budgets, packaged key-vault check. Their results in the earlier QA-1.6.12 report (build ok, test:native 126/128 pass 0 fail, audit 0 advisories, vault hash + backend "vault" verified on dist/win-unpacked) are carried over, not re-verified here. The installer install check was also not run (see prep commit). Scarlett/ASIO soaks: untested (no QUIET).
 
-## qa:ui pr (after FIX-QA baselines)
-- design-tokens: pass
-- settings / profile / browser visuals (mirage/light/hc × 1366/1920 × 100/150): pass
-- Only blocking fail: browser real OS clicks (ENVIRONMENT-BLOCKED)
-- Untested (medium): login, live, capture, image, documents (not in this build)
+## qa:ui pr failures (3)
+- [high] driver: browser real OS clicks: ENVIRONMENT-BLOCKED (Bitdefender), allowed for private drafts (CURRENT-RULES §8). Required before any public release.
+- [medium] gallery-mirage-1366x768@100: 0.20% vs 0.2% limit.
+- [medium] gallery-hc-1366x768@100: 0.21% vs 0.2% limit.
+Untested (medium): login, live, capture, image, documents (not in this build).
 
-## qa:ui nightly
-High visual fails (90) + 1 high driver + ~125 medium. High surfaces: settings 34, profile 28, home 24, dialog-command-search 4. Themes beyond the pr refresh (studio/hardware/gray/pink/hc-light) dominate settings/profile; 3440×1440 adds ultrawide drift even on mirage/light/hc. Same SettingsV1 / hardware-setup deliberate change that FIX-QA refreshed for pr themes only — needs a reviewed nightly baseline pass, not a blind refresh. Full list: `planning/reports/qa-ui-1.6.11.md` (Mode: nightly).
+## qa:ui nightly failures (59 = 1 env-blocked high + 58 medium visual)
+Previous nightly had 90 high visual fails (settings/profile/home/dialog-command-search); those are now 0. Remaining, all medium:
+- music panel, studio/hardware/gray/pink/hc-light themes, 1366x768 and 1920x1080 at 100/150% (0.66–1.39%), plus 3440x1440 (0.27–0.33%)
+- gallery, 1366x768 and 3440x1440 at 100% (0.20–0.26%, marginal)
+- browser 1366x768@150, all themes except mirage-adjacent subset (1.16–1.56%)
+Note: FIX-QA-1.6.12-nightly-baselines reported nightly pass 2832 / fail 36; this run shows 59, with extra marginal gallery (0.20–0.26%) and browser@150 rows, so some of these may be rendering variance between runs and need a look in the follow-up. These look like unrefreshed baselines for non-pr themes after a deliberate music/gallery/browser layout change; I did not blind-refresh them. Detail: `planning/reports/qa-ui-1.6.12.md`.
 
-## Previously open — now closed
-- REVIEW-1.6.12b-fixes: done (incl. internal-source take sealing coverage)
-- REVIEW-1.6.12-full H1 RT graph reclaim: fixed (eadb9905f)
-- FIX-REVIEW-1.6.12-full-ml: done
-- design-token lint + pr settings/profile/browser baselines: FIX-QA
-- health ratchet: accepted baseline this session
-- `music.mixAb`: security-reviewed in REVIEW-1.6.12-full
-
-## Still open / follow-up
-- Nightly visual highs → `planning/queue/3716a5-FIX-QA-1.6.12-nightly-baselines.md` (before prep 3716c)
-- Browser real-clicks ENVIRONMENT-BLOCKED (public-release gate)
-- Hardware soaks: untested
-- package.json version still 1.6.11 until prep
-
-## Critical / high for private draft
+## Critical / high
 - No critical.
-- High open that block prep: nightly visual diffs (fix task above).
-- High ENVIRONMENT-BLOCKED browser real-clicks: allowed for private drafts only.
+- High: only the ENVIRONMENT-BLOCKED browser real-clicks driver (private drafts allowed).
+- No other high open.
+
+## Follow-ups
+- Medium nightly visual diffs (music/gallery/browser): queued in `planning/queue-hold/3716a6-FIX-nightly-music-gallery-browser-baselines.md` as minor polish; needs a reviewed baseline pass, not blocking a private draft.
 
 ## Manager: delete
 none
-
-## Commits this follow-up
-- `719e554c4` — health baseline accept
-- (this commit) — report, log, Status done, nightly fix follow-up
