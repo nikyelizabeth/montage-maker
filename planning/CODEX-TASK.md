@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-17 by claude-opus)
-Last commit: (cp1 commit pending)
-Done: cp1 transport contract (src/shared/music/transportContract.ts, test/transportContract.test.ts 7/7, spec section 2a)
-Next action: cp2 drift correction (src/shared/music/transportDrift.ts + fixtures test/fixtures/transportDrift.json + test/transportDrift.test.ts + spec)
+Last commit: 92b109b21 cp1; cp2 final commit "R13-transport cp2" follows
+Done: cp1 transport contract (7/7); cp2 drift correction + fixtures (14/14), spec 2a/2b; full npm test 0 fail; build OK; report planning/reports/R13-transport.md
+Next action: none (task done); follow-up planning/queue/3901d1-R13-transport-follower.md
 Failing: none
-Files in progress (uncommitted): none after cp1 commit
+Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: R13-transport

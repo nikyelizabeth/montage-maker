@@ -1,0 +1,16 @@
+{
+  "about": "Drift-correction fixtures (R13-transport). A simulated video follower chases the audio master through transportState reports. driftMs = true follower position - true heard master position, measured after warm-up and outside a jump's recovery. Tolerances: EBU R37 lip-sync limits are +40 ms (sound early) / -60 ms (sound late); steady-state tolerances here are <= 25 ms (under one frame at 30 fps), 40 ms only for a busy machine or a 2 s report outage on a 1 % clock. measured* = values seen when the tolerances were set (sim: 1 ms steps, follower update every 16 ms, seeded jitter, DEFAULT_DRIFT_POLICY).",
+  "defaults": { "sampleRate": 48000, "seconds": 60, "warmupMs": 2000, "reportHz": 30, "delayMs": 3, "jitterMs": 0, "followerPpm": 0, "devicePpm": 0, "seed": 1 },
+  "cases": [
+    { "name": "ideal clocks", "tol": { "maxDriftMs": 5, "maxSeeks": 0 }, "measuredDriftMs": 1.0 },
+    { "name": "follower +100 ppm, 0-10 ms jitter", "followerPpm": 100, "jitterMs": 10, "tol": { "maxDriftMs": 25, "maxSeeks": 0 }, "measuredDriftMs": 4.69 },
+    { "name": "follower -1000 ppm, 0-10 ms jitter", "followerPpm": -1000, "jitterMs": 10, "tol": { "maxDriftMs": 25, "maxSeeks": 0 }, "measuredDriftMs": 14.68 },
+    { "name": "follower +1 % (bad clock), 0-10 ms jitter", "followerPpm": 10000, "jitterMs": 10, "tol": { "maxDriftMs": 25, "maxSeeks": 0 }, "measuredDriftMs": 3.91 },
+    { "name": "device -500 ppm vs follower +500 ppm", "followerPpm": 500, "devicePpm": -500, "jitterMs": 5, "tol": { "maxDriftMs": 25, "maxSeeks": 0 }, "measuredDriftMs": 3.96 },
+    { "name": "20 Hz reports, 0-30 ms jitter (busy machine)", "reportHz": 20, "jitterMs": 30, "followerPpm": 1000, "tol": { "maxDriftMs": 40, "maxSeeks": 0 }, "measuredDriftMs": 22.43 },
+    { "name": "2 s report outage at +1000 ppm", "followerPpm": 1000, "jitterMs": 5, "outage": [20000, 22000], "tol": { "maxDriftMs": 25, "maxSeeks": 0 }, "measuredDriftMs": 3.82 },
+    { "name": "2 s report outage at +1 %", "followerPpm": 10000, "jitterMs": 5, "outage": [20000, 22000], "tol": { "maxDriftMs": 40, "maxSeeks": 0 }, "measuredDriftMs": 18.06 },
+    { "name": "master jumps +2 s (loop/locate) at 10 s", "followerPpm": 200, "jitterMs": 5, "jump": { "atMs": 10000, "bySec": 2 }, "tol": { "maxDriftMs": 25, "maxSeeks": 1, "recoverMs": 100 }, "measuredDriftMs": 6.79, "measuredRecoverMs": 16 },
+    { "name": "master jumps -5 s at 10 s, 44.1 kHz", "sampleRate": 44100, "followerPpm": -300, "jitterMs": 5, "jump": { "atMs": 10000, "bySec": -5 }, "tol": { "maxDriftMs": 25, "maxSeeks": 1, "recoverMs": 100 }, "measuredDriftMs": 13.38, "measuredRecoverMs": 16 }
+  ]
+}
