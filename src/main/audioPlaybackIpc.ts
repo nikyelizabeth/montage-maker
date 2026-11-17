@@ -29,6 +29,7 @@ import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, playbackSoloPlan, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
 import { applyVcas } from '../shared/music/vca'
 import { applyModulation } from '../shared/music/modulation'
+import { exportWavSizeProblem } from '../shared/channelMask'
 import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, renderFileFilter, renderOutput, renderSpan, stemFileProblem, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
 import { stemKeyPlan } from '../shared/music/stemsKey'
 import { formatLabel, mixVariantFiles, planStemVariants, renderFormatRequests } from '../shared/stemVariants'
@@ -402,6 +403,7 @@ function stemJob(c: StemRenderStart, folder: string, it: { trackIds: readonly st
       sampleRate: sec.sampleRate,
       startSample: span.startSample,
       lengthSamples: span.lengthSamples,
+      ...(sec.master.format ? { masterFormat: sec.master.format } : {}),
       prepare: async () => {
         await live?.stop()
         lastMetronomeKey = '' // the service graph is now the stem's: the next editor sync must be a full one
@@ -574,7 +576,8 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const span = renderSpan(m.section, rq.value.range)
     if (!span.ok) return { ok: false, error: span.error }
     const out = renderOutput(rq.value, m.section.sampleRate, span.value.lengthSamples)
-    const tooBig = wavSizeProblem(out.frames, out.channels, rq.value.bitDepth)
+    // A WAV file switches to RF64 past 4 GB; AIFF and the stream piped to the FLAC/MP3 encoder keep the classic limit.
+    const tooBig = (container === 'wav' ? exportWavSizeProblem : wavSizeProblem)(out.frames, out.channels, rq.value.bitDepth)
     if (tooBig) return { ok: false, error: tooBig }
     // DAW-D17b: stems go to a folder chosen in the dialog (the window never names a path); the file names come from the plan.
     if (rq.value.stems) return startStemRender({ sender: (e as { sender: Electron.WebContents }).sender, section: m.section, viaInstruments, domain, s: k.s, refs, request: rq.value, span: span.value, container })
@@ -622,6 +625,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       sampleRate: section.sampleRate,
       startSample: span.value.startSample,
       lengthSamples: span.value.lengthSamples,
+      ...(section.master.format ? { masterFormat: section.master.format } : {}),
       prepare: async () => {
         await live?.stop() // the sync replaces the service graph and retires any host (QA 7b #6): stop the feeder first
         lastMetronomeKey = '' // render graph (no metronome): the next editor sync is a full one

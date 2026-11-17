@@ -1,33 +1,33 @@
 ﻿## STATE (updated 2026-11-16 by claude-opus)
-Last commit: (this commit) final: harness, help, report
-Done: TASK DONE. cp1 LUFS card (fixtures 5/5) + cp2 saved views (6/6); harness mixer-views-meters 16/16 with shots (mirage/light/hc); help music/mixer-views.md + README/COVERAGE + offline help; report planning/reports/R12b-mixer-views-meters.md; full npm test 5576/5568/0 fail/8 skip, build ok
-Next action: none (follow-ups in report: Ctrl K commands for views/card, HC "?" spacing)
+Last commit: 512f3a12d (before this task's commit)
+Done: cp1 masks/order/RF64 + layout chunk (src/shared/channelMask.ts, wired in src/main/audioRender.ts + audioPlaybackIpc.ts), cp2 reserved `objects` (schema comment, parser ignores unknowns); multichannelExport 8/8, related 32/32, typecheck clean; full npm test 5584/5576/0 fail/8 skip; build ok; help + offline help; report + log line
+Next action: none (task done; follow-ups listed in planning/reports/R12b-multichannel-export.md)
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none after the final commit
 
 # Task
 Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: R12b-mixer-views-meters
+Id: R12b-multichannel-export
 Release: 1.6.12
 Lane: A
 Size: medium
-Depends: R12b-meter-scopes-MT2; R12b-G4-VCA-macros
-Owns: src/renderer/**/music/**/mixer*, src/shared/**/mixerView*, test/**/mixerView*, docs/help/music/**/mixer*, planning/reports/R12b-mixer-views-meters.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
+Depends: R12b-monitoring; R12b-formats
+Owns: src/main/**/export* (multichannel/RF64), src/shared/**/channelMask*, test/**/multichannel*, docs/help/**/export*, planning/reports/R12b-multichannel-export.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; enabling object-audio authoring UI; Atmos trademark
 Patent: none known
 Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
 Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-Meter-bridge LUFS block wired to MT1/MT2 + custom saved mixer views.
+Multichannel WAV/RF64 export with channel masks + layout metadata; reserve object fields without enabling authoring UI.
 
 ## Checkpoints
-1. Meter bridge LUFS block. Done when readout matches fixtures.
-2. Custom mixer views save/recall. Done when tests+shots.
+1. Export masks+metadata. Done when fixtures PASS.
+2. Reserve object fields without authoring UI. Done when schema comment + tests ignore unknowns.
 
 
 ## Binding rules (every task)

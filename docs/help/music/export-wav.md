@@ -67,6 +67,13 @@ Under **Export as**, choose *Stems: one file per track* (or *one file per folder
 
 ![The same dialog set to Stems: one file per track with FLAC 24-bit ticked; the count reads "4 files" for two tracks in two formats](images/export-stems-formats.png)
 
+## Long WAV files and channel layout
+
+- **Past 4 GB:** a classic WAV file holds at most 4 GB (about 3 hours of 32-bit float stereo at 48 kHz). A longer WAV render is saved as **RF64**, the standard long form of WAV, with no extra step. Most audio editors read RF64; a few older programs only read classic WAV and may refuse it. AIFF, FLAC, MP3 and real-time bounces keep the 4 GB limit; the dialog says so before rendering. Shorter files stay classic WAV, exactly as before.
+- **Mono and stereo** files are written exactly as before.
+- **More channels:** when a render has more than two channels, the WAV records which speaker each channel belongs to (the standard WAV channel mask), and puts the channels in the order other apps expect: 5.1 as L R C LFE Ls Rs; 7.1 as L R C LFE, rear left/right, side left/right; 7.1.4 adds top front and top back left/right. A layout with a speaker the standard has no name for (wide, top middle) is saved with unassigned channels. Every multichannel WAV also holds a short layout note naming each channel; other apps ignore it.
+- Today the mix itself is stereo: a surround master is folded to stereo for export (see [Surround panner](surround-panner.md)). The multichannel file layout above is what a surround render will use once the engine renders surround channels.
+
 MIDI is exported separately with **File → Export → Export MIDI…** (tempo map, time signatures, track names, notes and controllers; see [Import and export MIDI files](midi-files.md)). A single package of stems + MIDI + a description file for other apps is not available yet.
 
 ## Shortcuts
