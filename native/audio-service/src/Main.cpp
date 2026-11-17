@@ -376,8 +376,16 @@ bool parseFollow (const juce::var& fl, std::vector<mmrt::TrackSpec::FollowSpec>&
 bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
 {
     auto* g = v.getDynamicObject();
-    if (g == nullptr || ! onlyFields (g, "master,panLaw,tracks,clicks,clickGain,masterInserts,tempo,masterFollow")) { error = "bad graph"; return false; }
+    if (g == nullptr || ! onlyFields (g, "master,panLaw,tracks,clicks,clickGain,masterInserts,tempo,masterFollow,masterFormat")) { error = "bad graph"; return false; }
     out.chains = true;
+    if (g->hasProperty ("masterFormat")) // R12b: surround mix into the master (absent = stereo); unknown names are refused
+    {
+        const auto f = g->getProperty ("masterFormat");
+        if (! f.isString()) { error = "unknown master format"; return false; }
+        const auto s = f.toString();
+        if (s == "lcr") out.masterFormat = 1; else if (s == "5.1") out.masterFormat = 2; else if (s == "7.1") out.masterFormat = 3; else if (s == "7.1.4") out.masterFormat = 4;
+        else { error = "unknown master format"; return false; }
+    }
     if (g->hasProperty ("masterFollow") && ! parseFollow (g->getProperty ("masterFollow"), out.masterFollow, error)) return false;
     if (g->hasProperty ("masterInserts") && ! parseChain (g->getProperty ("masterInserts"), out.masterInserts, error, false)) return false;
     if (g->hasProperty ("clickGain")) // MU-7b metronome: gain 0..1 and clicks as [[timelineSample, level 0|1|2], ...] sorted by sample
@@ -433,8 +441,18 @@ bool parseGraph (const juce::var& v, mmrt::GraphSpec& out, juce::String& error)
     for (int i = 0; i < tracks.size(); ++i)
     {
         auto* t = tracks[i].getDynamicObject();
-        if (t == nullptr || ! onlyFields (t, "id,gain,pan,trim,mute,solo,clips,outputTo,noOutput,invert,folderGain,sends,inserts,follow")) { error = "bad track"; return false; }
+        if (t == nullptr || ! onlyFields (t, "id,gain,pan,trim,mute,solo,clips,outputTo,noOutput,invert,folderGain,sends,inserts,follow,surroundPan")) { error = "bad track"; return false; }
         mmrt::TrackSpec ts;
+        if (t->hasProperty ("surroundPan")) // R12b: every field required, finite and in range (audioGraph.ts GRAPH_SURROUND_RANGES)
+        {
+            auto* sp = t->getProperty ("surroundPan").getDynamicObject();
+            double az = 0, el = 0, spr = 0, w = 0, lfe = 0;
+            if (sp == nullptr || ! onlyFields (sp, "azimuth,elevation,spread,width,lfe")
+                || ! numIn (sp->getProperty ("azimuth"), -180.0, 180.0, az) || ! numIn (sp->getProperty ("elevation"), 0.0, 90.0, el)
+                || ! numIn (sp->getProperty ("spread"), 0.0, 1.0, spr) || ! numIn (sp->getProperty ("width"), 0.0, 180.0, w)
+                || ! numIn (sp->getProperty ("lfe"), 0.0, 1.0, lfe)) { error = "surround pan out of range"; return false; }
+            ts.surroundPan.azimuth = az; ts.surroundPan.elevation = el; ts.surroundPan.spread = spr; ts.surroundPan.width = w; ts.surroundPan.lfe = lfe;
+        }
         if (! validId (t->getProperty ("id"))) { error = "bad track id"; return false; }
         ts.id = t->getProperty ("id").toString().toStdString();
         for (auto& other : out.tracks)

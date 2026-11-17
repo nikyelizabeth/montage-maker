@@ -52,7 +52,8 @@ export const KNOWN_FEATURES: readonly string[] = [
   'core-edit-disable',
   'core-edit-source-marks',
   SUBCLIP_FEATURE,
-  JL_FEATURE
+  JL_FEATURE,
+  'surround-master'
 ]
 
 /**
@@ -100,6 +101,8 @@ export function deriveRequires(p: {
   }
   if (p.media?.some((m) => readMarks(m.marks, m.naturalDuration ?? null))) out.push('core-edit-source-marks')
   if (projectUsesSubclips(p.media)) out.push(SUBCLIP_FEATURE)
+  // R12b: an older build would play (and save) a surround-master project as stereo.
+  if ((p.music as { master?: { format?: unknown } } | null | undefined)?.master?.format !== undefined) out.push('surround-master')
   return out
 }
 

@@ -19,6 +19,7 @@ import { samplerFromInstrument } from './music/instrumentSampler'
 import { convIrState, sectionIrSources } from './music/convIr'
 import { isAudibleInMix, isMutedInMix, isTrackSoloSafe, mixOrder, trackOutput } from './music/mixer'
 import { resolveSolo, soloTapMode, type SoloMode } from './monitorSection'
+import { parseSurroundPan, planSpatialProcessing } from './music/surroundPan'
 
 export const MAX_IMPORT_ITEMS = 64
 export const MAX_REF_LENGTH = 2048
@@ -138,6 +139,11 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
     })
     followOf.set(f.target, list)
   }
+  // R12b: a surround master sends its format and every valid track panner; a stereo/mono/unset master reads no panner data,
+  // so its graph text is exactly as before. Invalid stored panner data plays at the default (the engine's default too).
+  const spatial = planSpatialProcessing(section.master.format, ordered.map((t) => ({ id: t.id, channels: 2, surroundPan: t.surroundPan })))
+  const panOf = (t: MusicTrack): { surroundPan: ReturnType<typeof parseSurroundPan> } | Record<string, never> =>
+    spatial.spatial && t.surroundPan !== undefined && OUTPUT_TRACK_TYPES.includes(t.type) && !spatial.invalid.includes(t.id) ? { surroundPan: parseSurroundPan(t.surroundPan) } : {}
   return buildGraphDescription({
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),
@@ -146,6 +152,7 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
     ...(metronome && metronome.clicks.length > 0 ? { clicks: metronome.clicks, ...(metronome.clickGain !== undefined ? { clickGain: metronome.clickGain } : {}) } : {}),
     ...withTempo(section),
     ...(followOf.has('master') ? { masterFollow: followOf.get('master') } : {}),
+    ...(spatial.spatial ? { masterFormat: spatial.format } : {}),
     tracks: ordered.map((t) => {
       const folders = mixAncestors(section, t.id).map((a) => byId.get(a)).filter((a): a is MusicTrack => a?.type === 'folder')
       const folderGain = folders.reduce((g, f) => g * dbToGain(f.gainDb), 1)
@@ -174,6 +181,7 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       ...(sends.length > 0 ? { sends: sends.map((s) => ({ to: s.to, level: dbToGain(s.level), post: s.post })) } : {}),
       ...(t.inserts && t.inserts.length > 0 ? { inserts: graphChain(t.inserts, irOf, (p) => keyAt.get(`${t.id}\u0000${p}`)) } : {}),
       ...(followOf.has(t.id) ? { follow: followOf.get(t.id) } : {}),
+      ...panOf(t),
       clips: t.type !== 'audio'
         ? []
         : trackComp(section, t.id) !== undefined

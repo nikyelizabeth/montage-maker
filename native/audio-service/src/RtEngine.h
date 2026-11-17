@@ -38,6 +38,7 @@
 #include "MeterTap.h"
 #include "Pdc.h"
 #include "PluginHandoff.h"
+#include "SurroundPanner.h"
 #if MM_HAS_MXCSR
  #include <emmintrin.h> // _mm_pause (DAW-MC2 level barrier)
 #endif
@@ -338,6 +339,7 @@ struct Track
     bool hasInput = false; // another track feeds this one (bus / aux return)
     bool routed = false;   // any of the above or sends or folderGain != 1: takes the routed path (plain graphs stay bit-exact)
     float folderGain = 1.0f; // product of the folder ancestors' gains, fixed for the life of the graph
+    mmsurround::Pan surroundPan; // R12b base panner settings (sanitised); used only when Graph::masterFormat != 0
     std::vector<SendTap> sends;
     // DAW-MC2 pull list (control side, Controller::setGraph): every send/output that feeds THIS track, in the exact order the serial
     // push path adds them (sender ascending; per sender pre sends, post sends, main output), so a pulled bus sums bit-identically.
@@ -393,6 +395,7 @@ struct Graph
     float clickGain = 0.5f;
     std::vector<mmdsp::TempoSeg> tempo; // tempo map (timeline samples, BPM) for synced inserts; immutable with the graph
     uint8_t panLaw = 1; // MX-4: index into the pan law table (see panGains); immutable with the graph, so live and offline agree
+    uint8_t masterFormat = 0; // R12b: mmsurround::Format of the mix into the master; 0 = stereo (the surround code never runs)
     std::vector<Track> tracks;
     std::atomic<bool> applied { false }; // set by the audio thread after the graph became current
     // DAW-MC2 topological levels (control side): the tracks of level l are mcOrder[mcLevelStart[l] .. mcLevelStart[l + 1]).
@@ -2883,11 +2886,17 @@ struct TrackSpec
         int pos = 0, param = 0; float nmin = 0.0f, nmax = 1.0f; bool logScale = false;
     };
     std::vector<FollowSpec> follow;
+    // R12b surround panner of the post-fader pair into a wide master (used only when GraphSpec::masterFormat != 0); degrees /
+    // linear as mmsurround::Pan, range-checked by Main parseGraph and sanitised again by the kernel.
+    mmsurround::Pan surroundPan;
 };
 
 struct GraphSpec
 {
     float master = 1.0f;
+    // R12b: mmsurround::Format of the mix into the master (0 stereo, 1 LCR, 2 5.1, 3 7.1, 4 7.1.4); folded to stereo before the
+    // master gain. 0 keeps the stereo path exactly as before.
+    uint8_t masterFormat = 0;
     uint8_t panLaw = 1; // MX-4: 0 = 0 dB, 1 = -3 dB (default), 2 = -4.5 dB, 3 = -6 dB
     std::vector<ClickEvt> clicks; // MU-7b metronome (sorted by sample, validated by setGraph); empty = none
     float clickGain = 0.5f;
@@ -2968,6 +2977,7 @@ public:
         if (spec.tracks.size() > (size_t) kMaxTracks) return "too many tracks";
         if (! (spec.master >= 0.0f && spec.master <= kMaxGain)) return "master gain out of range";
         if (spec.panLaw >= kPanLawCount) return "pan law out of range";
+        if (spec.masterFormat > (uint8_t) mmsurround::Format::S714) return "unknown master format";
         if (spec.clicks.size() > kMaxClickEvents) return "too many clicks";
         if (! (spec.clickGain >= 0.0f && spec.clickGain <= 1.0f)) return "click gain out of range";
         for (size_t i = 0; i < spec.clicks.size(); ++i)
@@ -3197,6 +3207,7 @@ public:
         auto g = std::make_unique<Graph>();
         g->gen = nextGen;
         g->panLaw = spec.panLaw;
+        g->masterFormat = spec.masterFormat;
         g->pdcTotal = pdc.total;
         g->pdcLimited = pdc.limited;
         g->clicks = spec.clicks;
@@ -3220,6 +3231,7 @@ public:
             t.ringSrc = rings[i].src;
             t.ringPre = rings[i].pre;
             t.ringPost = rings[i].post;
+            t.surroundPan = mmsurround::sanitize (spec.tracks[i].surroundPan);
             if (keyed[i])
             {
                 size_t j = 0;

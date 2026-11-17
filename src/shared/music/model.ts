@@ -34,7 +34,7 @@ import { vcaListProblem } from './vcaModel'
 import { mixSnapshotStoreProblem } from './mixerSnapshotModel'
 import { macroListProblem } from './macroModel'
 import { modulationListProblem } from './modulationModel'
-import { isSurroundPanFormat, parseSurroundPan, SurroundPanError, type SurroundPan, type SurroundPanFormat } from './surroundPan'
+import { DEFAULT_SURROUND_PAN, isSurroundPanFormat, parseSurroundPan, SurroundPanError, type SurroundPan, type SurroundPanFormat } from './surroundPan'
 
 export type { MusicSource }
 
@@ -631,6 +631,10 @@ export type MusicCommand =
   | { op: 'setMaster'; gainDb: number }
   /** MX-4: project pan law in dB (0, -3, -4.5 or -6). -3 removes the field (the default every older project uses). */
   | { op: 'setPanLaw'; panLawDb: number }
+  /** R12b: surround master format (lcr, 5.1, 7.1, 7.1.4); `null` = stereo and removes the field. Track panner data is kept. */
+  | { op: 'setMasterFormat'; format: SurroundPanFormat | null }
+  /** R12b: merges `pan` into the track's surround panner settings (missing fields keep their value or the default). */
+  | { op: 'setSurroundPan'; id: string; pan: Partial<SurroundPan> }
   /**
    * DAW-C8: replaces the insert chain of a track (`target` = track id) or of the master (`target` = "@master"). Every chain
    * edit (add, remove, reorder, bypass, dry/wet, parameter, paste, preset) is built with the pure helpers in `audioInserts.ts`
@@ -767,6 +771,8 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   setFrozen: 'Freeze track',
   setMaster: 'Change master',
   setPanLaw: 'Change pan law',
+  setMasterFormat: 'Change master format',
+  setSurroundPan: 'Change surround pan',
   addClip: 'Add clip',
   moveClip: 'Move clip',
   trimClip: 'Trim clip',
@@ -850,7 +856,7 @@ function lockRefusal(s: MusicSection, cmd: MusicCommand): Refusal | null {
   let id: string | undefined
   if (cmd.op === 'setTrack') id = LOCKED_REFUSES.some((k) => cmd[k] !== undefined) ? cmd.id : undefined
   else if (cmd.op === 'setSend' || cmd.op === 'removeSend') id = cmd.trackId
-  else if (cmd.op === 'setOutput') id = cmd.id
+  else if (cmd.op === 'setOutput' || cmd.op === 'setSurroundPan') id = cmd.id
   else if (cmd.op === 'setClipEnvelope') id = locate(s, cmd.id)?.track.id // MX-3b: the envelope is a level edit
   else if (cmd.op === 'automationAddPoint' || cmd.op === 'automationSetPoint' || cmd.op === 'automationMovePoint' || cmd.op === 'automationRemovePoint') id = automationCommandTarget(s, cmd) ?? undefined
   const t = id === undefined ? undefined : findTrack(s, id)
@@ -1575,8 +1581,31 @@ function runBatch(s: MusicSection, cmd: Extract<MusicCommand, { op: 'batch' }>):
   return runMusicBatchCommands(s, cmd.commands, run, isMusicSection, no)
 }
 
+/** R12b surround commands: master format and a track's panner. */
+function runSurround(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setMasterFormat' | 'setSurroundPan' }>): MusicSection | Refusal {
+  if (cmd.op === 'setMasterFormat') {
+    if (cmd.format !== null && !isSurroundPanFormat(cmd.format)) return no('master format must be lcr, 5.1, 7.1 or 7.1.4')
+    const { format: _old, ...master } = s.master
+    return { ...s, master: cmd.format === null ? master : { ...master, format: cmd.format } }
+  }
+  const t = findTrack(s, cmd.id)
+  if (!t) return no('no such track')
+  if (!OUTPUT_TRACK_TYPES.includes(t.type)) return no(`${t.type} tracks have no surround panner`)
+  let pan: SurroundPan
+  try {
+    // Invalid stored data is replaced by the defaults + this edit (the engine already plays it at the default).
+    let prev: SurroundPan
+    try { prev = t.surroundPan !== undefined ? parseSurroundPan(t.surroundPan) : { ...DEFAULT_SURROUND_PAN } } catch { prev = { ...DEFAULT_SURROUND_PAN } }
+    pan = parseSurroundPan({ ...prev, ...cmd.pan })
+  } catch (e) {
+    return no(e instanceof SurroundPanError ? e.message : 'surround pan is invalid')
+  }
+  return mapTrack(s, t.id, (x) => ({ ...x, surroundPan: pan }))
+}
+
 /** Family dispatch for one unlocked command (the prior `run` switch, split for complexity). */
 function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
+  if (cmd.op === 'setMasterFormat' || cmd.op === 'setSurroundPan') return runSurround(s, cmd)
   const family = musicOpFamily(cmd.op)
   if (family === 'midi') return runMidiOps(s, cmd as MidiOpsCommand)
   if (family === 'drum') return runDrum(s, cmd as DrumCommand)
