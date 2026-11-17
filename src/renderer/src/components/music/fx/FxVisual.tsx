@@ -114,7 +114,7 @@ function Decay({ ins }: { ins: MusicInsert }): React.JSX.Element {
   const y = (db: number): number => (-db / 60) * (H / 2 - 8) + 4
   const path = env.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.db).toFixed(1)}`).join(' ')
   return (
-    <svg className="fx-decay" viewBox={`0 0 ${W} ${H / 2}`} role="img" data-testid="fx-decay" aria-label={`Decay: ${pre.toFixed(0)} ms pre-delay, then 60 dB down after ${decay.toFixed(2)} s`}>
+    <svg className="fx-decay" viewBox={`0 0 ${W} ${H / 2}`} preserveAspectRatio="none" role="img" data-testid="fx-decay" aria-label={`Decay: ${pre.toFixed(0)} ms pre-delay, then 60 dB down after ${decay.toFixed(2)} s`}>
       <line className="fx-eq-grid" x1={0} x2={W} y1={y(-60)} y2={y(-60)} />
       <path className="fx-eq-line" d={path} />
       {/* Same number as the Decay time knob, in the empty top-right corner so the tail line never crosses it */}
@@ -162,7 +162,7 @@ function ConvDecay({ ins, sources }: { ins: MusicInsert; sources: readonly Music
     const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.db).toFixed(1)}`).join(' ')
     const name = st.source.name
     return (
-      <svg className="fx-decay" viewBox={`0 0 ${W} ${H / 2}`} role="img" data-testid="fx-conv-decay" data-ir-kind="user" aria-label={`${name}: ${pre.toFixed(0)} ms pre-delay, impulse response ${seconds.toFixed(2)} s long`}>
+      <svg className="fx-decay" viewBox={`0 0 ${W} ${H / 2}`} preserveAspectRatio="none" role="img" data-testid="fx-conv-decay" data-ir-kind="user" aria-label={`${name}: ${pre.toFixed(0)} ms pre-delay, impulse response ${seconds.toFixed(2)} s long`}>
         <line className="fx-eq-grid" x1={0} x2={W} y1={y(-60)} y2={y(-60)} />
         <path className="fx-eq-line" d={path} />
         <text className="fx-eq-axis" data-testid="fx-conv-label" x={W - 4} y={12} textAnchor="end">{name} · {seconds.toFixed(2)} s</text>
@@ -177,7 +177,7 @@ function ConvDecay({ ins, sources }: { ins: MusicInsert; sources: readonly Music
   const y = (db: number): number => (-db / 60) * (H / 2 - 8) + 4
   const path = points.map((p, i) => `${i ? 'L' : 'M'}${x(p.t).toFixed(1)},${y(p.db).toFixed(1)}`).join(' ')
   return (
-    <svg className="fx-decay" viewBox={`0 0 ${W} ${H / 2}`} role="img" data-testid="fx-conv-decay" data-ir-kind={st.kind} aria-label={`${irName}: ${pre.toFixed(0)} ms pre-delay, 60 dB down after ${rt60.toFixed(2)} s, impulse response ${seconds.toFixed(2)} s long`}>
+    <svg className="fx-decay" viewBox={`0 0 ${W} ${H / 2}`} preserveAspectRatio="none" role="img" data-testid="fx-conv-decay" data-ir-kind={st.kind} aria-label={`${irName}: ${pre.toFixed(0)} ms pre-delay, 60 dB down after ${rt60.toFixed(2)} s, impulse response ${seconds.toFixed(2)} s long`}>
       <line className="fx-eq-grid" x1={0} x2={W} y1={y(-60)} y2={y(-60)} />
       <path className="fx-eq-line" d={path} />
       <text className="fx-eq-axis" data-testid="fx-conv-label" x={W - 4} y={12} textAnchor="end">{irName} · {seconds.toFixed(1)} s</text>

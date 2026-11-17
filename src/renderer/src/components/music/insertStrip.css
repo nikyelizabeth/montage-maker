@@ -64,8 +64,13 @@
 .fx-conv-ir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
 .fx-conv-ir-file { font-size: var(--font-xs); min-width: 0; overflow-wrap: anywhere; }
 .fx-conv-ir .fx-notice { flex-basis: 100%; margin: 0; }
-/* POLISH-conv-reverb: use the shared error text token (axe-safe on the editor panel), not raw --danger. */
-.fx-conv-ir .fx-notice[role="alert"] { color: var(--state-error); }
+/*
+ * POLISH-conv-reverb: refusal text on .fx-editor (--surface-raised). Raw --danger / --state-error
+ * (~3.5:1 on raised) fails axe color-contrast; mix toward white/black for ≥4.5:1 until a shared
+ * text-safe error token exists (designTokens / ErrorNotice — outside Owns).
+ */
+.fx-conv-ir .fx-notice[role="alert"] { color: color-mix(in srgb, var(--danger) 55%, white); }
+:root[data-theme='light'] .fx-conv-ir .fx-notice[role="alert"] { color: color-mix(in srgb, var(--danger) 55%, black); }
 /* IR source + import + readout on one row above the knobs */
 .fx-conv-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); }
 .fx-conv-row > .fx-param { flex: none; }
