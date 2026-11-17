@@ -176,6 +176,7 @@ import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioPro
 import { createLiveLoopFinder } from './library/loopFindLive'
 import { registerMidiFileIpc } from './midiFileIpc'
 import { registerBurnAudioCdIpc } from './burnAudioCdIpc'
+import { registerBurnDataDiscIpc } from './burnDataDiscIpc'
 import { registerTrackTransferIpc } from './trackTransfer'
 import { registerTrackPresetIpc } from './trackPresetStore'
 import { registerMixTemplateIpc } from './mixerSnapshotTemplateStore'
@@ -2396,6 +2397,7 @@ function registerIpc(): void {
   })
   registerMidiFileIpc(handle)
   registerBurnAudioCdIpc(handle)
+  registerBurnDataDiscIpc(handle)
   registerTrackTransferIpc(handle)
   registerTrackPresetIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle } })
   registerMixTemplateIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle } })

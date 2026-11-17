@@ -1056,6 +1056,19 @@ const api = {
     }
   },
 
+  /** Data disc burner (R12b): dialogs run in main; the window gets opaque file tokens only. Editor window only. */
+  dataDisc: {
+    /** `kind` 'files' or 'folder'; `{ ok, items: { token, name, dir, bytes, files }[], failed }`. */
+    add: (kind: 'files' | 'folder'): Promise<unknown> => ipcRenderer.invoke('disc:data:add', { kind }),
+    plan: (req: { tokens: string[]; label: string }): Promise<unknown> => ipcRenderer.invoke('disc:data:plan', req),
+    drives: (): Promise<unknown> => ipcRenderer.invoke('disc:data:drives'),
+    saveIso: (req: { tokens: string[]; label: string }): Promise<unknown> => ipcRenderer.invoke('disc:data:saveIso', req),
+    burn: (req: { tokens: string[]; label: string; recorderId: string }): Promise<unknown> => ipcRenderer.invoke('disc:data:burn', req),
+    cancel: (): Promise<unknown> => ipcRenderer.invoke('disc:data:cancel'),
+    /** Burn phases and progress (`{ phase, percent?, message? }`). */
+    onBurnEvent: (cb: (e: unknown) => void): (() => void) => listen('disc:data:burnEvent', cb)
+  },
+
   /** Operation layer audit trail (editor only; content-free entries). */
   ops: {
     audit: (entry: unknown): Promise<void> => ipcRenderer.invoke('ops:audit', entry),
