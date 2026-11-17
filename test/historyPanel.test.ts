@@ -90,3 +90,69 @@ test('jumpTo unknown id returns false', () => {
   fresh()
   assert.equal(store.jumpTo(999999), false)
 })
+
+test('H5 load clears undo and redo (session boundary / lock path)', () => {
+  fresh()
+  store.edit('A', (d) => void (d.render.photoDuration = 4))
+  store.edit('B', (d) => void (d.render.photoDuration = 5))
+  assert.ok(store.getHistory().undo.length >= 2)
+  store.load(store.emptyProject({ ...DEFAULT_RENDER_SETTINGS, layout: 2 }), null)
+  assert.deepEqual(store.getHistory().undo, [])
+  assert.deepEqual(store.getHistory().redo, [])
+  assert.equal(store.getState().undoLabel, null)
+  assert.equal(store.getState().redoLabel, null)
+})
+
+test('H6 SessionData / project JSON shape has no undo stack fields', () => {
+  fresh()
+  store.edit('Named', (d) => void (d.render.photoDuration = 7))
+  const session = {
+    version: 3 as const,
+    project: store.getState().project,
+    filePath: store.getState().filePath,
+    dirty: store.getState().dirty,
+    savedAt: Date.now(),
+    protection: store.getState().protection
+  }
+  const sessionKeys = Object.keys(session).sort()
+  assert.deepEqual(sessionKeys, ['dirty', 'filePath', 'project', 'protection', 'savedAt', 'version'])
+  for (const banned of ['undo', 'redo', 'past', 'future', 'history', 'undoLabel', 'redoLabel']) {
+    assert.equal(banned in session, false, `session must not carry ${banned}`)
+    assert.equal(banned in (session.project as object), false, `project must not carry ${banned}`)
+  }
+  const wire = JSON.parse(JSON.stringify(session)) as typeof session
+  assert.equal('undo' in wire, false)
+  assert.equal('past' in wire.project, false)
+})
+
+test('H7 protection stays outside undo/redo and history jumps', () => {
+  fresh()
+  const record = {
+    id: 'b'.repeat(32),
+    kind: 'project' as const,
+    parent: null,
+    wrap: { kdf: { N: 1024, r: 8, p: 1 }, salt: '', iv: '', tag: '', data: '' },
+    createdAt: '',
+    changedAt: ''
+  }
+  store.setProtection(record)
+  store.edit('A', (d) => void (d.render.photoDuration = 4))
+  store.edit('B', (d) => void (d.render.photoDuration = 5))
+  store.undo()
+  assert.equal(store.getState().protection, record)
+  store.redo()
+  assert.equal(store.getState().protection, record)
+  const tip = store.getHistory().undo.at(-1)!
+  const first = store.getHistory().undo[0]!
+  store.jumpTo(first.id)
+  assert.equal(store.getState().protection, record)
+  store.jumpTo(tip.id)
+  assert.equal(store.getState().protection, record)
+})
+
+test('H8 op-style batch label appears as the named history step', () => {
+  fresh()
+  store.edit('Move clip', (d) => void (d.render.photoDuration = 3.5))
+  assert.equal(store.getHistory().undo.at(-1)!.label, 'Move clip')
+  assert.equal(store.getState().undoLabel, 'Move clip')
+})
