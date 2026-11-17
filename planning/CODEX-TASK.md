@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-17T18:35:00Z by cursor)
-Last commit: 70905e08f (about to commit prep finish)
-Done: NSIS silent install to %TEMP% OK; vault hash match; vault dark without MM_KEY_VAULT (0 new processes); uninstall OK; HANDOFF/CHECKLIST/report/RELEASE notes refreshed; typecheck clean; Status done pending commit.
-Next action: Commit docs/reports/task/log; append CODEX-LOG; stop.
+﻿## STATE (updated 2026-11-17T18:40:00Z by cursor)
+Last commit: 3f9e1a2e2
+Done: prep-1.6.12 complete — NSIS vault-dark check, HANDOFF/CHECKLIST/RELEASE notes, Status done, log line, typecheck clean.
+Next action: stop (runner takes R-release-1.6.12).
 Failing: none
-Files in progress (uncommitted): docs/HANDOFF.md; docs/CHECKLIST.md; planning/reports/prep-1.6.12.md; planning/reports/RELEASE-1.6.12.md; planning/CODEX-TASK.md; planning/CODEX-LOG.md
+Files in progress (uncommitted): none
 
 # Task
 Status: done
