@@ -8,6 +8,7 @@ import {
 } from './insertEditorModel'
 import { registerFxEditor, takeFxAction, type FxEditorAction } from './fxFocus'
 import { mbParamRows } from './multibandModel'
+import { HW_LATENCY, HW_MONO, HW_RATE, HW_RETURN, HW_SEND, channelChoices, defaultHardwarePing, roundTripText, roundTripWarning, sendHint, type HardwarePing } from './insertHardware'
 import { ProModifiedHint } from '../ProModifiedHint'
 import { insertUsesProSettings, type MusicUxLevel } from '../musicUxLevels'
 import { useMusicUxLevel } from '../musicUxLevelStore'
@@ -44,6 +45,10 @@ export interface InsertEditorProps {
   uxLevel?: MusicUxLevel
   /** Compressor and gate on a track: the Key source picker shown next to Key input (absent: no picker, e.g. the master). */
   keySource?: KeySourcePicker
+  /** Hardware insert ping (undefined = window.api.audio.pingHardwareInsert when present; null = none: Ping disabled). */
+  hardwarePing?: HardwarePing | null
+  /** The open device's rate in Hz (0 / absent = unknown: no "measured at another rate" check). */
+  deviceRate?: number
 }
 
 /** The Key source picker's data: the stored source (null = None), the tracks it may name, why a stored key does not play. */
@@ -185,7 +190,7 @@ function ParamControl({ spec, value, onCommit, onMenu, testId, title, format, wi
  * Generic editor of one built-in effect, built from its parameter table (labels, units, ranges, choices): every parameter,
  * dry/wet, the preset menu (factory + this profile's presets), A/B compare and reset. Docked under the insert in the strip.
  */
-export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, presets, children, uxLevel, keySource }: InsertEditorProps): React.JSX.Element {
+export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, presets, children, uxLevel, keySource, hardwarePing, deviceRate }: InsertEditorProps): React.JSX.Element {
   const sessionLevel = useMusicUxLevel()
   const level = uxLevel ?? sessionLevel
   const name = INSERT_NAMES[ins.type]
@@ -372,6 +377,8 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
       ) : children}
       {ins.type === 'multiband' ? (
         <MultibandParams ins={ins} control={control} mix={mixControl} />
+      ) : ins.type === 'hardware' ? (
+        <HardwareParams values={values} control={control} mix={mixControl} onChange={onChange} ping={hardwarePing === undefined ? defaultHardwarePing() : hardwarePing} deviceRate={deviceRate ?? 0} />
       ) : (
         <div className="fx-params">
           {specs.map((s, k) => (s.hidden || (conv && k === sourceIndex) ? null : s.key === 'keySource' && keySource ? (
@@ -385,6 +392,66 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
       )}
       {notice ? <output role="status" className="fx-notice">{notice}</output> : null}
       {menu ? <ContextMenu at={menu.at} label={menu.key === null ? 'Dry/wet' : specs[menu.index].label} entries={paramMenu(menu.key, menu.index)} onClose={() => setMenu(null)} /> : null}
+    </div>
+  )
+}
+
+/**
+ * Hardware insert (R12b-hardware-inserts): where the signal leaves and comes back, the measured round trip with its Ping, then
+ * the send / return levels, channels and dry/wet. A new send or return makes the old round trip meaningless, so the same undo
+ * step clears it ("Not measured" until the next ping). A ping result is one undo step too.
+ */
+function HardwareParams({ values, control, mix, onChange, ping, deviceRate }: {
+  values: number[]
+  control: (k: number, shortLabel?: string) => React.JSX.Element
+  mix: React.ReactNode
+  onChange: (change: InsertChange, label: string) => void
+  ping: HardwarePing | null
+  deviceRate: number
+}): React.JSX.Element {
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState('')
+  const mono = values[HW_MONO] >= 0.5
+  const send = values[HW_SEND], ret = values[HW_RETURN], samples = values[HW_LATENCY], rate = values[HW_RATE]
+  const warn = roundTripWarning(samples, rate, deviceRate)
+  const pair = (c: number, word: string): string => (mono ? `${word} ${c}` : `${word}s ${c}-${c + 1}`)
+  const route = (k: number, v: string, label: string): void => onChange({ params: { [k]: Number(v), [HW_LATENCY]: 0, [HW_RATE]: 0 } }, label)
+  const run = async (): Promise<void> => {
+    if (!ping || busy) return
+    setBusy(true)
+    setStatus('')
+    const r = await ping(send, ret)
+    setBusy(false)
+    if (r.ok) {
+      onChange({ params: { [HW_LATENCY]: r.samples, [HW_RATE]: r.sampleRate } }, 'Ping hardware insert')
+      setStatus(`Measured ${roundTripText(r.samples, r.sampleRate)}`)
+    } else setStatus(r.error)
+  }
+  return (
+    <div className="fx-params fx-hw-params" data-testid="fx-hw-params">
+      <div className="fx-param" data-wide="" data-key="send">
+        <Select label="Send to" testId="fx-hw-send" value={String(send)} options={channelChoices('out', mono, send)} hint={sendHint(send, mono)}
+          title="Device outputs that feed the outboard gear" onChange={(v) => route(HW_SEND, v, 'Change Send to')} />
+      </div>
+      <div className="fx-param" data-wide="" data-key="ret">
+        <Select label="Return from" testId="fx-hw-return" value={String(ret)} options={channelChoices('in', mono, ret)}
+          title="Device inputs the outboard gear comes back on" onChange={(v) => route(HW_RETURN, v, 'Change Return from')} />
+      </div>
+      <div className="fx-param fx-hw-rt" data-wide="" data-key="latency" data-testid="fx-hw-roundtrip" data-measured={samples >= 1 ? '' : undefined}>
+        <span className="ui-label">Round trip</span>
+        <output data-testid="fx-hw-roundtrip-value">{roundTripText(samples, rate)}</output>
+        <Button kind="secondary" data-testid="fx-hw-ping" disabled={!ping || busy}
+          title={ping ? `Plays a click on ${pair(send, 'output')} and listens on ${pair(ret, 'input')}; the delay is then compensated` : 'Ping needs the audio engine (open Music with an audio device)'}
+          onClick={() => void run()}>
+          {busy ? 'Pinging…' : 'Ping'}
+        </Button>
+        {warn ? <span className="ui-hint ui-tone-warn" role="note" data-testid="fx-hw-warning">{warn}</span> : null}
+      </div>
+      {control(3)}
+      {control(4)}
+      {control(HW_MONO)}
+      {mix}
+      {status ? <output role="status" className="fx-notice" data-testid="fx-hw-status">{status}</output> : null}
     </div>
   )
 }

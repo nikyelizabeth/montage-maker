@@ -121,4 +121,10 @@
 .fx-mb-row[data-row="general"] { padding-block-start: 0; border-block-start: 0; }
 .fx-mb-row .fx-param[data-wide], .fx-mb-row .fx-param[data-wide]:has(.ui-tab:nth-child(3)) { grid-column: span 2; }
 .fx-mb-head { align-self: center; font-size: var(--font-xs); font-weight: 600; white-space: nowrap; }
+/* hardware insert: the round trip cell = label, value and Ping on one line, the warning below them */
+.fx-hw-rt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.fx-hw-rt > .ui-label { flex-basis: 100%; }
+.fx-hw-rt > output { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fx-hw-rt > .ui-hint { flex-basis: 100%; }
+.fx-hw-params > .fx-notice { grid-column: 1 / -1; }
 .fx-eq-node:focus-visible circle, .fx-eq-pass:focus-visible path { stroke-width: 3; stroke: var(--text); }

@@ -18,16 +18,15 @@ import { findRoundTrip, makeImpulse } from '../src/shared/audioRoundTrip'
 import type { DeviceChoice } from '../src/shared/audioDevices'
 import type { MusicInsert } from '../src/shared/audioInserts'
 
-test('hardware insert type: id 17, defaults (send 3-4, return 1-2, not measured), dark in the + Insert menu', () => {
+test('hardware insert type: id 17, defaults (send 3-4, return 1-2, not measured), offered in the + Insert menu', () => {
   assert.ok(INSERT_TYPES.includes('hardware'))
   assert.equal(INSERT_TYPE_ID.hardware, 17)
   assert.equal(MAX_INSERT_KIND, 17)
-  assert.deepEqual(defaultParams('hardware'), [3, 1, 0, 0, 0, 0])
+  assert.deepEqual(defaultParams('hardware'), [3, 1, 0, 0, 0, 0, 0])
   assert.equal(DEFAULT_MIX.hardware, 1)
   assert.equal(HW_INSERT_CHANNELS, 32)
   assert.equal(HW_INSERT_MAX_LATENCY, 131072)
-  assert.equal(OFFERED_INSERT_TYPES.includes('hardware'), false, 'not offered until its editor and ping exist')
-  assert.equal(OFFERED_INSERT_TYPES.length, INSERT_TYPES.length - 1)
+  assert.equal(OFFERED_INSERT_TYPES.includes('hardware'), true)
   // the native constants the TS side mirrors
   const dsp = fs.readFileSync('native/audio-service/src/Dsp.h', 'utf8')
   assert.match(dsp, new RegExp(`constexpr int kHwCh = ${HW_INSERT_CHANNELS};`))

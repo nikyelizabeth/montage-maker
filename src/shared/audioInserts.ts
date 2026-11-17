@@ -13,11 +13,8 @@ export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter
 export type InsertType = (typeof INSERT_TYPES)[number]
 /** Native type id (0 is "none"). */
 export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14, deEsser: 15, multiband: 16, hardware: 17 }
-/**
- * Types offered in the "+ Insert" menu. `hardware` stays dark until its editor (send/return pickers and the ping) exists:
- * saved chains with it still load, play and export; it is only not offered for new inserts yet.
- */
-export const OFFERED_INSERT_TYPES: readonly InsertType[] = INSERT_TYPES.filter((t) => t !== 'hardware')
+/** Types offered in the "+ Insert" menu (a type whose editor is not finished is left out here while it ships dark). */
+export const OFFERED_INSERT_TYPES: readonly InsertType[] = INSERT_TYPES
 /** Hardware insert (native FxType 17): device channels it may address and the largest round trip it reports (kHwCh, kMaxHwLat). */
 export const HW_INSERT_CHANNELS = 32
 export const HW_INSERT_MAX_LATENCY = 131072
@@ -304,7 +301,9 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'latency', label: 'Round trip', unit: 'samples', min: 0, max: HW_INSERT_MAX_LATENCY, def: 0 },
     { key: 'sendGain', label: 'Send level', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
     { key: 'returnGain', label: 'Return level', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
-    { key: 'channels', label: 'Channels', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Stereo', 'Mono'] }
+    { key: 'channels', label: 'Channels', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Stereo', 'Mono'] },
+    // the device rate the round trip was measured at (0 = not measured); the engine ignores it, the editor warns when it differs
+    { key: 'measuredRate', label: 'Measured at', unit: 'Hz', min: 0, max: 384000, def: 0, hidden: true }
   ]
 }
 

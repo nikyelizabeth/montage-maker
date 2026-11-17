@@ -1,6 +1,6 @@
 # Built-in effects: editors, presets and A/B
 
-Every built-in effect on a mixer strip (EQ, parametric EQ, high-pass, low-pass, compressor, limiter, gate, delay, reverb, convolution reverb, chorus, flanger, saturation, utility, de-esser, multiband compressor) has an editor. The de-esser is described in [Channel strip: de-esser, saturation and strip presets](strip-de-esser.md), the multiband compressor in [Multiband compressor](strip-multiband.md). It opens under the effect in **Effects on <track>**, the dialog a strip's effect rows open (see [mixer basics](basics.md)). One editor is open at a time.
+Every built-in effect on a mixer strip (EQ, parametric EQ, high-pass, low-pass, compressor, limiter, gate, delay, reverb, convolution reverb, chorus, flanger, saturation, utility, de-esser, multiband compressor) has an editor. The de-esser is described in [Channel strip: de-esser, saturation and strip presets](strip-de-esser.md), the multiband compressor in [Multiband compressor](strip-multiband.md), outboard gear in [Hardware insert](hardware-insert.md). It opens under the effect in **Effects on <track>**, the dialog a strip's effect rows open (see [mixer basics](basics.md)). One editor is open at a time.
 
 ![The parametric EQ editor: response curve with six band nodes and the high-/low-pass handles, then one row per band (shape, frequency, gain, Q)](images/fx-editor-eq.png)
 

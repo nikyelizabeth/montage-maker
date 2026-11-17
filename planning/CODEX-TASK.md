@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-16 by claude-opus)
-Last commit: R12b-hardware-inserts cp1 (this commit)
-Done: cp1 native hardware insert type 17 (Dsp.h FxType::Hardware, mmdsp::HwIo, engine hardwareIo(), Main per-chunk device view + send add + measureRoundTrip outputChannel, protocol 38); PDC reports the measured round trip (rt fixture `mm-rt-test hwinsert` ALL PASSED at 0/1/3 workers, service getPdc totalSamples 777); TS type `hardware` (dark in + Insert menu: OFFERED_INSERT_TYPES), protocol 38 field-level, DeviceController.pingHardwareInsert + IPC audio:pingHardwareInsert + preload; realtimeBounce reads the type's round trip.
-Next action: cp2 insert editor (send/return pickers from the open device's channel names, round trip readout + "Ping" button calling window.api.audio.pingHardwareInsert, unmeasured / rate-changed warning, send pair = speaker pair warning), offer `hardware` in OFFERED_INSERT_TYPES, help docs/help/music/hardware-insert.md + COVERAGE + offline help, harness check + shots. Real Scarlett ping needs the owner present (QUIET, hw.ps1).
+Last commit: R12b-hardware-inserts cp2 (this commit; cp1 = 8485695b3)
+Done: TASK DONE. cp2 editor (fx/insertHardware.ts + HardwareParams: Send to / Return from pickers, Round trip + Ping one undo step, warnings, route change clears round trip), offered in + Insert, help music/hardware-insert.md (+effects, README, COVERAGE, offline help), harness r12b-hardware-inserts passAll 12/12 (3 themes + ping shot), full npm test pass, report planning/reports/R12b-hardware-inserts.md. cp1 native hardware insert type 17 (Dsp.h FxType::Hardware, mmdsp::HwIo, engine hardwareIo(), Main per-chunk device view + send add + measureRoundTrip outputChannel, protocol 38); PDC reports the measured round trip (rt fixture `mm-rt-test hwinsert` ALL PASSED at 0/1/3 workers, service getPdc totalSamples 777); TS type `hardware` (dark in + Insert menu: OFFERED_INSERT_TYPES), protocol 38 field-level, DeviceController.pingHardwareInsert + IPC audio:pingHardwareInsert + preload; realtimeBounce reads the type's round trip.
+Next action: none (owner checks in the report: real outboard ping on the Scarlett, RT soak with a hardware insert; polish: device channel names in the pickers).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus

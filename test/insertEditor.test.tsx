@@ -62,7 +62,9 @@ test('every built-in type: one control per parameter, one knob gesture = one val
     const params = q('[data-testid="fx-param"]')
     // hidden parameters (an unfinished feature's slot, e.g. the convolution reverb's IR source) get no control
     // multiband: the crossovers and bands above the chosen band count get no control either
-    const shown = INSERT_PARAMS[type].filter((s) => !s.hidden && !mbParamUnused(ins, s.key))
+    // hardware insert: send / return are channel pickers and the round trip a readout with Ping (hardwareInsertEditor.test.tsx)
+    const HW_OWN = type === 'hardware' ? ['send', 'ret', 'latency'] : []
+    const shown = INSERT_PARAMS[type].filter((s) => !s.hidden && !mbParamUnused(ins, s.key) && !HW_OWN.includes(s.key))
     assert.equal(params.length, shown.length, `${type}: one control per parameter`)
     assert.equal(q('[data-testid="fx-mix"]').length, 1, `${type}: dry/wet`)
     // convolution: IR source is drawn first, on the import row; the rest keep table order
