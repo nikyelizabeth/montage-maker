@@ -25,8 +25,10 @@ Changes stay on this profile (local to the app data for this install). They do n
 ## Limits and troubleshooting
 
 - A key that another command already uses in a colliding scope is refused; the note names the other command.
+- System-reserved chords (for example Alt+F4 / Alt+Tab on Windows, Cmd+Q / Cmd+Tab on macOS) cannot be assigned.
 - Import only accepts Montage Mirage shortcut JSON (version 1) without conflicts.
 - Component-local keys (timeline while focused, piano roll) follow the map when the focused view resolves them; zoom and some nudge keys stay fixed in the timeline.
+- Detached (pop-out) windows share the same remapped chords for Undo, Redo and Lock once their key listener is wired; until then use the window’s Undo/Redo buttons.
 - Profile lock still blocks every shortcut until you unlock.
 
 ## Interface levels

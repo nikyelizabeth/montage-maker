@@ -91,3 +91,12 @@ test('HELP articles merge into groupResults under HELP when the query matches', 
     SEARCH_GROUP_ORDER.filter((n) => g.some((x) => x.group === n))
   )
 })
+
+test('search with an effective list shows remapped shortcut keys (overlay round-trip)', async () => {
+  const { applyOverlay } = await import('../src/renderer/src/store/keymap')
+  const list = applyOverlay(COMMANDS, { 'file.save': { shortcut: 'Mod+Alt+S' } })
+  const r = searchCommands('save', ctx(), 'win32', { list })
+  const save = r.find((x) => x.id === 'file.save')
+  assert.ok(save)
+  assert.deepEqual(save!.keys, ['Ctrl+Alt+S'])
+})

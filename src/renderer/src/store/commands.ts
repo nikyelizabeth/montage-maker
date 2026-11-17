@@ -3,6 +3,10 @@
  * registers a handler per id here. Last registration wins; the returned function removes it only if it is still the current one.
  * The registry never edits the project itself: handlers call the existing paths (ops, IPC), which main re-checks.
  *
+ * Shortcut chords are not stored here: they come from the command registry + keymap overlay (`effectiveCommands` /
+ * `popoutCommandForKey` in shared/shortcuts). A pop-out that registers handlers for `POPOUT_SHORTCUTS` must dispatch
+ * through that same effective table so remapped undo/redo/lock keys match the editor.
+ *
  * Binding changes bump a version so menus that omit unbound rows (resolveMenu) can re-resolve after a late mount
  * (e.g. MediaPlayer registering player.* after the Player page opens — REACH-22).
  */
