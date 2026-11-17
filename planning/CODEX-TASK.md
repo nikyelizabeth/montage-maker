@@ -1,11 +1,11 @@
-﻿## STATE (updated 2026-11-17T13:25:00Z by cursor)
-Last commit: b7a6d44b6 FIX-QA-1.6.12 design-token lint
-Done: cp1 design-tokens; cp2 reviewed settings/profile/browser diffs (SettingsV1 shell + browser Save/Send toolbar) — refreshing 36 deliberate baselines
-Next action: commit cp2 baselines; then checkpoint 3 health:check
-Failing: health:check cycles/complexity; browser real-clicks ENVIRONMENT-BLOCKED
-Files in progress (uncommitted): 36 test/ui/baselines settings|profile|browser (pr matrix), CODEX-TASK.md
+﻿## STATE (updated 2026-11-17T13:40:00Z by cursor)
+Last commit: (pending) FIX-QA-1.6.12 report + Status done
+Done: cp1–cp4; qa:ui 725/1/5 blocking 1 (browser real-clicks); full npm test 5759/5749/0 fail/10 skip; gated QA re-queued 3716b
+Next action: stop (task complete this session)
+Failing: health:check needs manager --update; browser real-clicks ENVIRONMENT-BLOCKED (onBar false)
+Files in progress (uncommitted): report, queue-gated/3716b, CODEX-TASK, CODEX-LOG
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus,cursor
 Id: FIX-QA-1.6.12
