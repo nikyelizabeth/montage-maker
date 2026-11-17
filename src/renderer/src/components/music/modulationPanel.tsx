@@ -162,6 +162,13 @@ function TargetRow(p: { section: MusicSection; m: Modulator; a: ModAssignment; w
   )
 }
 
+/** True when the card title already names the kind (default "LFO 1" / "MIDI source 1"), so a kind badge would only repeat it. */
+function nameShowsKind(name: string, kind: ModKind): boolean {
+  const badge = KIND_NAME[kind]
+  const title = KINDS.find((k) => k.value === kind)!.label
+  return name === badge || name.startsWith(`${badge} `) || name === title || name.startsWith(`${title} `)
+}
+
 function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnType<typeof modulationReport>; run: (c: Parameters<typeof musicCommand>[0], coalesce?: string) => void }): React.JSX.Element {
   const { section, m, report, run } = p
   const lists = useAllSlotParams()
@@ -173,11 +180,14 @@ function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnT
   const taken = new Set(m.targets.map(modTargetKey))
   const set = (patch: ModulatorPatch, coalesce?: string): void => run(updateModulatorCommand(section, m.id, patch), coalesce && `mod:${m.id}:${coalesce}`)
   const notPlaying = report.modulators[m.id]
+  // No rename control in this dialog; hide the badge when the default name already shows the kind (e.g. "LFO 1" + "LFO").
+  // Keep it when a stored name does not name the kind, so the kind stays visible.
+  const showKindBadge = !nameShowsKind(m.name, m.kind)
   return (
     <section className="mod-card" data-testid="mod-card" data-mod-id={m.id} aria-label={`Modulator ${m.name}`}>
       <header className="mod-head">
         <h4 className="mod-name">{m.name}</h4>
-        <Badge>{KIND_NAME[m.kind]}</Badge>
+        {showKindBadge ? <Badge>{KIND_NAME[m.kind]}</Badge> : null}
         <Switch label="On" testId="mod-enabled" checked={m.enabled !== false} onChange={(v) => set({ enabled: v }, undefined)} />
         <Switch label="Bipolar" testId="mod-bipolar" title="On: moves the parameter both ways around where it sits. Off: only upwards (or downwards with a negative depth)." checked={m.bipolar} onChange={(v) => set({ bipolar: v })} />
         <Button data-testid="mod-remove" title="Remove this modulator (the parameters go back to their automation)" onClick={() => run(removeModulatorCommand(section, m.id))}>Remove modulator</Button>

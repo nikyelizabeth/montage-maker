@@ -3,8 +3,16 @@
    track-coloured line in every theme; the header chip sits on its own line like the lane notices (the header is sticky). */
 .mod-overlay-line { fill: none; stroke: var(--text); stroke-width: 1.5; stroke-dasharray: 4 3; opacity: 0.85; vector-effect: non-scaling-stroke; pointer-events: none; }
 .mod-chip { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-xs); font-weight: 600; color: var(--text); padding: 0 var(--space-1); border: var(--border-thin) dashed var(--border); border-radius: var(--radius-sm); }
-/* keep the requested 620 px (Dialog's width is a max-width; the shrink-to-fit content would make it narrower) inside the window */
-.ui-dialog.mod-dialog { width: min(620px, calc(100vw - var(--space-8) * 2)); }
+/* keep the requested 620 px (Dialog's width is a max-width; the shrink-to-fit content would make it narrower) inside the window.
+   Modulation never uses Dialog actions/details; the shared 5-row template still leaves two --space-5 gaps under the body
+   (~24 px) plus padding (~40 px empty under the hint). Two rows only: padding under the hint is one --space-6 token. */
+.ui-dialog.mod-dialog {
+  width: min(620px, calc(100vw - var(--space-8) * 2));
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.ui-dialog.mod-dialog .ui-dialog-head,
+.ui-dialog.mod-dialog .ui-dialog-x { grid-row: 1; }
+.ui-dialog.mod-dialog .ui-dialog-body { grid-row: 2; }
 .mod { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
 .mod-add { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
 .mod-empty { margin: 0; }
