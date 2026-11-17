@@ -652,8 +652,160 @@ static void testTapFollowsPdc()
     CHECK (c.recordTapLatency ("bus") == 300, "the master-bound bus is aligned with the master");
 }
 
+// Record-on-signal: feeds a mono signal through a one-track engine in blocks and returns what was kept.
+struct SignalRun { std::vector<float> kept; int takes = 0; RecEngine::TakeInfo take0; bool waiting = false; uint64_t lost = 0; };
+static SignalRun runSignal (RecEngine& e, const std::vector<float>& sig, int block, int64_t allocsBefore)
+{
+    SignalRun out;
+    Capture cap;
+    for (size_t f = 0; f < sig.size(); f += (size_t) block)
+    {
+        const int n = (int) std::min<size_t> ((size_t) block, sig.size() - f);
+        const float* ch[1] = { sig.data() + f };
+        { RtGuard g; e.process (ch, 1, n); }
+        e.drain (0, cap);
+    }
+    CHECK (gAllocs.load() == allocsBefore, "the audio thread never allocates while waiting or at the trigger");
+    out.waiting = e.waitingForSignal (0);
+    e.stop();
+    e.drain (0, cap);
+    out.kept = cap.data;
+    out.takes = e.takeCount (0);
+    if (out.takes > 0) out.take0 = e.takeInfo (0, 0);
+    out.lost = e.status (0).lostFrames;
+    return out;
+}
+
+// Silence with a faint noise floor, then a ramped attack into a loud tone: the TS reference rule (findSignalTrigger) decides
+// trigger and keep-from; the native recorder must keep exactly sig[keepFrom ..] and place the take at keepFrom.
+static void testSignalTriggerKeepsPreRoll (int block)
+{
+    std::printf ("record-on-signal keeps the attack with pre-roll, block %d\n", block);
+    const int total = 30000, attack = 9900;
+    std::vector<float> sig ((size_t) total);
+    for (int i = 0; i < total; ++i)
+    {
+        const float noise = ((i * 7919) % 13 - 6) * 0.0001f;                       // |x| <= 0.0006, far below -24 dB
+        const float env = i < attack ? 0.0f : std::min (1.0f, (float) (i - attack) / 200.0f);
+        sig[(size_t) i] = noise + env * 0.5f * std::sin ((float) i * 0.05f + 1.0f);
+    }
+    const float thr = std::pow (10.0f, -24.0f / 20.0f);
+    const int pre = 480;
+    int trig = -1;
+    for (int i = 0; i < total; ++i) if (std::fabs (sig[(size_t) i]) >= thr) { trig = i; break; }
+    CHECK (trig > attack && trig - pre < attack, "fixture: the trigger is inside the attack, pre-roll reaches before it");
+    const int keepFrom = std::max (0, trig - pre);
+
+    RecEngine e;
+    CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+    CHECK (e.setRecordOnSignal (0, true, thr, pre).empty(), "settings accepted");
+    CHECK (e.recordOnSignal (0), "record-on-signal is on");
+    e.setArmed (0, true);
+    CHECK (e.start() == 1, "armed track starts");
+    CHECK (e.waitingForSignal (0), "waiting before any input");
+    CHECK (! e.setRecordOnSignal (0, false, thr, pre).empty(), "settings are refused while recording");
+    const SignalRun r = runSignal (e, sig, block, gAllocs.load());
+    CHECK (! r.waiting, "no longer waiting after the trigger");
+    CHECK (r.takes == 1, "one take");
+    CHECK (r.take0.timelinePos == keepFrom, "take starts at trigger minus pre-roll");
+    CHECK (r.lost == 0, "nothing lost");
+    CHECK (r.kept.size() == (size_t) (total - keepFrom), "kept from keep-from to the end");
+    bool same = r.kept.size() == (size_t) (total - keepFrom);
+    for (size_t i = 0; same && i < r.kept.size(); ++i) same = r.kept[i] == sig[(size_t) keepFrom + i];
+    CHECK (same, "kept audio is the input exactly, including the whole attack");
+}
+
+static void testSignalEdges()
+{
+    std::printf ("record-on-signal edges\n");
+    const float thr = std::pow (10.0f, -24.0f / 20.0f);
+    // Trigger earlier than the pre-roll: keep-from floors at the first frame (0).
+    {
+        std::vector<float> sig (5000, 0.0f);
+        for (size_t i = 100; i < sig.size(); ++i) sig[i] = 0.5f;
+        RecEngine e;
+        CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+        CHECK (e.setRecordOnSignal (0, true, thr, 4800).empty(), "settings");
+        e.setArmed (0, true);
+        e.start();
+        const SignalRun r = runSignal (e, sig, 64, gAllocs.load());
+        CHECK (r.take0.timelinePos == 0 && r.kept.size() == sig.size(), "keep-from floors at 0");
+    }
+    // Never reaching the threshold keeps nothing and stays waiting.
+    {
+        std::vector<float> sig (5000, 0.01f);
+        RecEngine e;
+        CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+        CHECK (e.setRecordOnSignal (0, true, thr, 480).empty(), "settings");
+        e.setArmed (0, true);
+        e.start();
+        const SignalRun r = runSignal (e, sig, 480, gAllocs.load());
+        CHECK (r.waiting && r.takes == 0 && r.kept.empty(), "quiet input keeps nothing");
+    }
+    // Pre-roll 0 keeps from the trigger sample itself.
+    {
+        std::vector<float> sig (3000, 0.0f);
+        for (size_t i = 1234; i < sig.size(); ++i) sig[i] = -0.9f;
+        RecEngine e;
+        CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+        CHECK (e.setRecordOnSignal (0, true, thr, 0).empty(), "settings");
+        e.setArmed (0, true);
+        e.start();
+        const SignalRun r = runSignal (e, sig, 480, gAllocs.load());
+        CHECK (r.take0.timelinePos == 1234 && r.kept.size() == sig.size() - 1234, "no pre-roll keeps from the trigger");
+    }
+    // Punch-in floors the pre-roll: nothing before the punch-in is ever kept.
+    {
+        std::vector<float> sig (6000, 0.0f);
+        for (size_t i = 1200; i < sig.size(); ++i) sig[i] = 0.5f;
+        RecEngine e;
+        CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+        RecEngine::Window w;
+        w.punchIn = 1000;
+        CHECK (e.setWindow (w).empty(), "window");
+        CHECK (e.setRecordOnSignal (0, true, thr, 480).empty(), "settings");
+        e.setArmed (0, true);
+        e.start();
+        const SignalRun r = runSignal (e, sig, 128, gAllocs.load());
+        CHECK (r.take0.timelinePos == 1000 && r.kept.size() == sig.size() - 1000, "pre-roll stops at the punch-in");
+    }
+    // Invalid settings or disabled: an ordinary armed record (no take is silently dropped).
+    {
+        RecEngine e;
+        CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+        CHECK (! e.setRecordOnSignal (0, true, NAN, 480).empty(), "NaN threshold refused");
+        CHECK (! e.setRecordOnSignal (0, true, 2.0f, 480).empty(), "threshold above 0 dBFS refused");
+        CHECK (! e.setRecordOnSignal (0, true, thr, kMaxPreRollFrames + 1).empty(), "pre-roll over the cap refused");
+        CHECK (! e.recordOnSignal (0), "invalid settings leave an ordinary record");
+        e.setArmed (0, true);
+        e.start();
+        CHECK (! e.waitingForSignal (0), "not waiting");
+        std::vector<float> sig (2000, 0.001f);
+        const SignalRun r = runSignal (e, sig, 480, gAllocs.load());
+        CHECK (r.kept.size() == sig.size() && r.take0.timelinePos == 0, "everything kept");
+    }
+    // Record-safe refuses to arm natively; turning it on disarms.
+    {
+        RecEngine e;
+        CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+        CHECK (e.setArmed (0, true), "arm");
+        e.setRecordSafe (0, true);
+        CHECK (e.isRecordSafe (0) && ! e.isArmed (0), "record-safe disarms");
+        CHECK (! e.setArmed (0, true) && ! e.isArmed (0), "record-safe refuses to arm");
+        CHECK (e.start() == 0, "nothing records");
+        e.stop();
+        CHECK (e.setArmed (0, false), "disarm always works");
+        e.setRecordSafe (0, false);
+        CHECK (e.setArmed (0, true) && e.isArmed (0), "arms again once record-safe is off");
+    }
+}
+
 int main()
 {
+    testSignalTriggerKeepsPreRoll (64);
+    testSignalTriggerKeepsPreRoll (480);
+    testSignalTriggerKeepsPreRoll (4096);
+    testSignalEdges();
     testTapRules();
     testTrackTapExact (64);
     testTrackTapExact (512);

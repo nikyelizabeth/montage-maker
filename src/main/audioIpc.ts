@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
 import { MAX_LOOPBACK_DELAY_FRAMES, sanitizeLoudness } from '../shared/audioProtocol'
+import type { RecordOnSignalSettings } from '../shared/music/recordSafe'
 import { findMeasured } from '../shared/audioRoundTrip'
 import { normalizeRoundTripInput } from '../shared/roundTripInput'
 import { parseMidiInputState, parseMidiOutputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
@@ -403,7 +404,11 @@ function registerRecordingIpc(handle: Handle): void {
   }))
   handle('audio:rec:track', wrap(async (r, track, change) => {
     const c = obj(change)
-    const res = await r.setTrack(track, { armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined })
+    // recordSafe / recordOnSignal are checked by validateRequest inside setTrack (unknown shapes are refused, never coerced).
+    const res = await r.setTrack(track, {
+      armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined,
+      recordSafe: c['recordSafe'] as boolean | undefined, recordOnSignal: c['recordOnSignal'] as RecordOnSignalSettings | undefined
+    })
     return res.ok ? { ...res, ...(await syncRecordingBuffer()) } : res
   }))
   // MX-2i cp3a: monitor section, cue mixes, talkback, feedback guard. `get` never starts the service.

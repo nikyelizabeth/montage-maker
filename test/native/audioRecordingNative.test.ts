@@ -326,6 +326,30 @@ test('recording: refusals (reconfigure while recording, stop when idle, nothing 
     await req(svc, { type: 'recStop' })
   }))
 
+test('recording: record-safe refuses to arm in the service; record-on-signal is reported and only changes between takes', { skip, timeout: 60000 }, () =>
+  withNull(256, async (svc) => {
+    await req(svc, { type: 'recConfigure', tracks: [[0], [1]] })
+    await req(svc, { type: 'recTrack', track: 0, armed: true })
+    let st = validateRecStatus(await req(svc, { type: 'recTrack', track: 0, recordSafe: true }))
+    assert.ok(st.ok && st.value.tracks[0]!.recordSafe === true && st.value.tracks[0]!.armed === false, 'record-safe disarms')
+    assert.match(await refused(svc, { type: 'recTrack', track: 0, armed: true, gain: 0.5 }), /record-safe/)
+    st = validateRecStatus(await req(svc, { type: 'recStatus' }))
+    assert.ok(st.ok && st.value.tracks[0]!.armed === false && st.value.tracks[0]!.gain === 1, 'a refused request changes nothing')
+    assert.match(await refused(svc, { type: 'recTrack', track: 0, recordSafe: true, armed: true }), /record-safe/)
+    await req(svc, { type: 'recTrack', track: 0, recordSafe: false, armed: true })
+
+    const signal = { enabled: true, thresholdDb: -24, preRollSamples: 4800 }
+    st = validateRecStatus(await req(svc, { type: 'recTrack', track: 1, recordOnSignal: signal, armed: true }))
+    assert.ok(st.ok && st.value.tracks[1]!.recordOnSignal === true && st.value.tracks[1]!.waitingForSignal === false, 'on, not yet recording')
+    assert.equal(st.ok && st.value.tracks[0]!.recordOnSignal, undefined, 'absent on an ordinary track')
+    assert.match(await refused(svc, { type: 'recTrack', track: 1, recordOnSignal: { ...signal, thresholdDb: 3 } }), /threshold/)
+    await req(svc, { type: 'recStart' })
+    assert.match(await refused(svc, { type: 'recTrack', track: 1, recordOnSignal: { ...signal, enabled: false } }), /while recording/)
+    await req(svc, { type: 'recStop' })
+    st = validateRecStatus(await req(svc, { type: 'recTrack', track: 1, recordOnSignal: { ...signal, enabled: false } }))
+    assert.ok(st.ok && st.value.tracks[1]!.recordOnSignal === undefined, 'off again between takes')
+  }))
+
 test('recording: status events carry meters while armed, and the peak is read-and-reset', { skip, timeout: 60000 }, () =>
   withNull(256, async (svc) => {
     const seen: Record<string, unknown>[] = []

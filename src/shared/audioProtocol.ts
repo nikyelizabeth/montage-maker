@@ -11,6 +11,7 @@ import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, MAX_INSERT_KIND, 
 
 import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
 import { automationPartProblem, type AutomationPart } from './music/automationWire'
+import { recordOnSignalProblem, type RecordOnSignalSettings } from './music/recordSafe'
 import { HOST_GROUP_PROTOCOL, INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
 import { PLUGIN_STATE_FIELDS, PLUGIN_STATE_PROTOCOL, validatePluginStateRequest, type PluginStateRequest } from './plugins/pluginStateProtocol'
 import { PLUGIN_EDITOR_FIELDS, PLUGIN_EDITOR_PROTOCOL, validatePluginEditorRequest, type PluginEditorRequest } from './plugins/pluginEditorProtocol'
@@ -399,8 +400,13 @@ export type AudioRequest =
   // Protocol v5 (DAW-C2b): multitrack input recording. Track = index into the configured list (not a graph track id).
   /** Declares the recording tracks: per track the device input channel index of each of its 1..8 channels. Refused while recording; resets arm/gain/monitor. */
   | { type: 'recConfigure'; id: number; tracks: RecTrackSpec[] }
-  /** Arm, input gain (clamped 0..4 by the service) and software monitor for one recording track. */
-  | { type: 'recTrack'; id: number; track: number; armed?: boolean; gain?: number; monitor?: RecMonitor }
+  /**
+   * Arm, input gain (clamped 0..4 by the service) and software monitor for one recording track.
+   * recordSafe: the service refuses to arm while set (turning it on disarms). recordOnSignal (refused while recording):
+   * thresholdDb -96..0 dBFS, preRollSamples 0..480000; the service keeps nothing until the input (after gain) reaches the
+   * threshold, then keeps from trigger − pre-roll. recConfigure resets both.
+   */
+  | { type: 'recTrack'; id: number; track: number; armed?: boolean; gain?: number; monitor?: RecMonitor; recordSafe?: boolean; recordOnSignal?: RecordOnSignalSettings }
   /**
    * Starts every armed track at the next block. DAW-C11 record window (timeline samples, from `planRecording`/`toNativeWindow`):
    * `origin` is the timeline sample of the first recorded block (default: the transport position, may be negative for a count-in),
@@ -541,6 +547,8 @@ export interface RecStatusReport {
     armed: boolean; gain: number; monitor: RecMonitor; peak: number; clipped: boolean; clippedSamples: number; recordedFrames: number; lostFrames: number
     /** Protocol 39: present on a track recording an internal source; tapLatency = samples it is late (latched at recStart). */
     source?: 'track' | 'master'; tapLatency?: number
+    /** Present (true) only when set on the track; waitingForSignal only with recordOnSignal (armed and below the threshold). */
+    recordSafe?: boolean; recordOnSignal?: boolean; waitingForSignal?: boolean
   }[]
 }
 
@@ -561,6 +569,7 @@ export function validateRecStatus(v: unknown): Checked<RecStatusReport> {
     for (const k of ['clippedSamples', 'recordedFrames', 'lostFrames']) if (!whole(t[k], 0, Number.MAX_SAFE_INTEGER)) return bad('bad recording track')
     if (t['source'] !== undefined && t['source'] !== 'track' && t['source'] !== 'master') return bad('bad recording track')
     if (t['tapLatency'] !== undefined && !whole(t['tapLatency'], 0, 2 ** 31 - 1)) return bad('bad recording track')
+    for (const k of ['recordSafe', 'recordOnSignal', 'waitingForSignal']) if (t[k] !== undefined && typeof t[k] !== 'boolean') return bad('bad recording track')
   }
   if (v['sourceLost'] !== undefined && typeof v['sourceLost'] !== 'boolean') return bad('bad recording status')
   return { ok: true, value: v as unknown as RecStatusReport }
@@ -900,7 +909,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   bounceArm: ['startSample', 'lengthSamples'],
   bounceRead: ['frames'],
   recConfigure: ['tracks'],
-  recTrack: ['track', 'armed', 'gain', 'monitor'],
+  recTrack: ['track', 'armed', 'gain', 'monitor', 'recordSafe', 'recordOnSignal'],
   recStart: ['origin', 'punchIn', 'punchOut', 'loopStart', 'loopEnd'],
   recStop: [],
   recStatus: [],
@@ -1083,7 +1092,12 @@ function engineReqRecTrack(m: Record<string, unknown>): { ok: false; error: stri
   if (m['armed'] !== undefined && typeof m['armed'] !== 'boolean') return bad('bad arm flag')
   if (m['gain'] !== undefined && !num(m['gain'], 0, 1e6)) return bad('gain out of range') // the service clamps to 0..4
   if (m['monitor'] !== undefined && !REC_MONITORS.includes(m['monitor'] as never)) return bad('bad monitor mode')
-  return ['armed', 'gain', 'monitor'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
+  if (m['recordSafe'] !== undefined && typeof m['recordSafe'] !== 'boolean') return bad('bad record-safe flag')
+  if (m['recordOnSignal'] !== undefined) {
+    const p = recordOnSignalProblem(m['recordOnSignal'])
+    if (p !== null || m['recordOnSignal'] === null) return bad(p ?? 'bad record-on-signal')
+  }
+  return ['armed', 'gain', 'monitor', 'recordSafe', 'recordOnSignal'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
 }
 
 /** Range checks for the engine requests (the native side repeats them). */

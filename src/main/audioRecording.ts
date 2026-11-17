@@ -12,6 +12,7 @@
  */
 import { MAX_COUNT_IN_SAMPLES } from '../shared/audioGraph'
 import { validateRecStatus, validateRequest, type AudioReply, type AudioRequest, type RecMonitor, type RecStatusReport, type RecTrackSpec } from '../shared/audioProtocol'
+import type { RecordOnSignalSettings } from '../shared/music/recordSafe'
 import type { AudioService } from './audioService'
 import type { BufferKey } from './crypto'
 import type { ExportedTake, RecordingStore, TakeMark, TakeWriter } from './recordingStore'
@@ -27,7 +28,12 @@ interface TrackSetup {
   armed: boolean
   gain: number
   monitor: RecMonitor
+  /** Kept so resync() sends them again after a service restart (recConfigure resets them in the service). */
+  recordSafe?: boolean
+  recordOnSignal?: RecordOnSignalSettings
 }
+
+type TrackChange = { armed?: boolean; gain?: number; monitor?: RecMonitor; recordSafe?: boolean; recordOnSignal?: RecordOnSignalSettings }
 
 export interface RecordingOptions {
   /** True when recording may be offered (music studio enabled, or test hooks). */
@@ -274,8 +280,12 @@ export class RecordingSession {
     } finally { this.inputOperations-- }
   }
 
-  /** Arm, input gain (clamped to 0..4 by the service) and software monitoring for one track. Allowed during a take (they apply to the next). */
-  async setTrack(track: unknown, change: { armed?: boolean; gain?: number; monitor?: RecMonitor }): Promise<RecResult> {
+  /**
+   * Arm, input gain (clamped to 0..4 by the service) and software monitoring for one track. Allowed during a take (they apply
+   * to the next). recordSafe makes the service refuse to arm; recordOnSignal (refused by the service while recording) keeps
+   * audio only from the threshold crossing minus the pre-roll.
+   */
+  async setTrack(track: unknown, change: TrackChange): Promise<RecResult> {
     if (this.pendingStart) return fail('Wait for recording to start or stop before changing its inputs.')
     const req = { type: 'recTrack' as const, track: track as number, ...pick(change) }
     const checked = validateRequest({ ...req, id: 0 })
@@ -287,6 +297,8 @@ export class RecordingSession {
       if (r.ok && t) {
         const s = r.status.tracks[req.track]
         if (s) Object.assign(t, { armed: s.armed, gain: s.gain, monitor: s.monitor })
+        if (req.recordSafe !== undefined) t.recordSafe = req.recordSafe
+        if (req.recordOnSignal !== undefined) t.recordOnSignal = structuredClone(req.recordOnSignal)
         this.opts.onSetup?.(this.tracks.map(inputChannels), this.setup)
       }
       return r
@@ -552,16 +564,23 @@ export class RecordingSession {
       if (!r.ok) return
       for (let i = 0; i < this.setup.length; i++) {
         const s = this.setup[i]!
-        await this.send({ type: 'recTrack', track: i, armed: s.armed, gain: s.gain, monitor: s.monitor })
+        // Record-safe and record-on-signal go first in the same request, so the arm below honours them.
+        await this.send({
+          type: 'recTrack', track: i, armed: s.armed, gain: s.gain, monitor: s.monitor,
+          ...(s.recordSafe !== undefined ? { recordSafe: s.recordSafe } : {}),
+          ...(s.recordOnSignal !== undefined ? { recordOnSignal: s.recordOnSignal } : {})
+        })
       }
     } finally { this.inputOperations-- }
   }
 }
 
-const pick = (c: { armed?: boolean; gain?: number; monitor?: RecMonitor }): { armed?: boolean; gain?: number; monitor?: RecMonitor } => {
-  const o: { armed?: boolean; gain?: number; monitor?: RecMonitor } = {}
+const pick = (c: TrackChange): TrackChange => {
+  const o: TrackChange = {}
   if (c.armed !== undefined) o.armed = c.armed
   if (c.gain !== undefined) o.gain = c.gain
   if (c.monitor !== undefined) o.monitor = c.monitor
+  if (c.recordSafe !== undefined) o.recordSafe = c.recordSafe
+  if (c.recordOnSignal !== undefined) o.recordOnSignal = c.recordOnSignal
   return o
 }

@@ -1197,6 +1197,10 @@ struct Request
     int64_t recTrack = 0;
     bool hasArmed = false, armed = false, hasRecGain = false, hasMonitor = false, monitorSoftware = false;
     float recGain = 1.0f;
+    // recTrack recordSafe (bool) and recordOnSignal { enabled, thresholdDb -96..0 dBFS, preRollSamples 0..480000 }.
+    bool hasRecordSafe = false, recordSafe = false, hasSignal = false, signalEnabled = false;
+    double signalThresholdDb = -24.0;
+    int64_t signalPreRoll = 0;
     int channels = 0;
     // DAW-C11: record window of recStart (timeline samples). Absent fields keep the defaults of RecEngine::Window.
     bool hasRecWindow = false, hasRecOrigin = false;
@@ -1278,7 +1282,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "bounceArm") return "startSample,lengthSamples";
     if (t == "bounceRead") return "frames";
     if (t == "recConfigure") return "tracks";
-    if (t == "recTrack") return "track,armed,gain,monitor";
+    if (t == "recTrack") return "track,armed,gain,monitor,recordSafe,recordOnSignal";
     if (t == "setNullInput") return "channels";
     if (t == "recSinkRead") return "track";
     if (t == "recPull") return "track,frames";
@@ -1899,7 +1903,17 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
             out.hasMonitor = true;
             out.monitorSoftware = m.toString() == "software";
         }
-        if (! out.hasArmed && ! out.hasRecGain && ! out.hasMonitor) { error = "nothing to change"; return false; }
+        if (obj->hasProperty ("recordSafe")) { if (! obj->getProperty ("recordSafe").isBool()) { error = "bad record-safe flag"; return false; } out.hasRecordSafe = true; out.recordSafe = (bool) obj->getProperty ("recordSafe"); }
+        if (obj->hasProperty ("recordOnSignal"))
+        {
+            auto* s = obj->getProperty ("recordOnSignal").getDynamicObject();
+            if (s == nullptr || ! s->getProperty ("enabled").isBool()) { error = "bad record-on-signal"; return false; }
+            out.signalEnabled = (bool) s->getProperty ("enabled");
+            if (! numIn (s->getProperty ("thresholdDb"), -96.0, 0.0, out.signalThresholdDb)) { error = "record-on-signal threshold out of range"; return false; }
+            if (! intIn (s->getProperty ("preRollSamples"), 0, mmrec::kMaxPreRollFrames, out.signalPreRoll)) { error = "record-on-signal pre-roll out of range"; return false; }
+            out.hasSignal = true;
+        }
+        if (! out.hasArmed && ! out.hasRecGain && ! out.hasMonitor && ! out.hasRecordSafe && ! out.hasSignal) { error = "nothing to change"; return false; }
         return true;
     }
     if (t.startsWith ("monitor")) return parseMonitorRequest (obj, t, out, error);
@@ -3026,6 +3040,8 @@ public:
             put (t, "clippedSamples", (juce::int64) s.clippedSamples);
             put (t, "recordedFrames", (juce::int64) s.recordedFrames);
             put (t, "lostFrames", (juce::int64) s.lostFrames);
+            if (rec.isRecordSafe (ti)) put (t, "recordSafe", true);
+            if (rec.recordOnSignal (ti)) { put (t, "recordOnSignal", true); put (t, "waitingForSignal", rec.waitingForSignal (ti)); }
             // R12b-resampling-b: an internal source records no device latency; its own lateness (latched at recStart) is the
             // placement compensation of its takes.
             if (rec.tapOf (ti) >= 0)
@@ -5678,13 +5694,22 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         else if (req.type == "recTrack")
         {
             if (req.recTrack >= engine.rec.trackCount()) reply = replyError (req.id, "no such recording track");
+            else if (req.hasSignal && engine.rec.isRecording()) reply = replyError (req.id, "cannot change record-on-signal while recording");
+            else if (req.hasArmed && req.armed && (req.hasRecordSafe ? req.recordSafe : engine.rec.isRecordSafe ((int) req.recTrack)))
+                reply = replyError (req.id, "record-safe is on for this track"); // nothing in the request is applied
             else
             {
                 const int ti = (int) req.recTrack;
-                if (req.hasArmed) engine.rec.setArmed (ti, req.armed);
+                std::string e;
+                // Record-safe first (turning it on disarms); settings next, so an arm in the same request starts with them.
+                // Record-on-signal is refused while recording (it applies between takes).
+                if (req.hasRecordSafe) engine.rec.setRecordSafe (ti, req.recordSafe);
+                if (req.hasSignal)
+                    e = engine.rec.setRecordOnSignal (ti, req.signalEnabled, (float) std::pow (10.0, req.signalThresholdDb / 20.0), req.signalPreRoll);
+                if (req.hasArmed && ! engine.rec.setArmed (ti, req.armed) && e.empty()) e = "record-safe is on for this track";
                 if (req.hasRecGain) engine.rec.setGain (ti, req.recGain);
                 if (req.hasMonitor) engine.rec.setMonitor (ti, req.monitorSoftware ? mmrec::MonitorMode::Software : mmrec::MonitorMode::Off);
-                reply = replyOk (req.id, engine.recStatusJson (false));
+                reply = e.empty() ? replyOk (req.id, engine.recStatusJson (false)) : replyError (req.id, juce::String (e));
             }
         }
         else if (req.type == "recStart")
