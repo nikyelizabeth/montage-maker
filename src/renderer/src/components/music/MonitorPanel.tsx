@@ -33,6 +33,8 @@ export function MonitorPanel(): React.JSX.Element | null {
   const [cue, setCue] = useState(0)
   const [error, setError] = useState('')
   const mounted = useRef(true)
+  /** When true, the status poll must not overwrite a harness-forced feedback/latency view. */
+  const harnessHold = useRef(false)
 
   const take = (r: MonitorReply): void => {
     if (!mounted.current) return
@@ -58,10 +60,36 @@ export function MonitorPanel(): React.JSX.Element | null {
     const timer = setInterval(() => {
       if (inFlight) return
       inFlight = true
-      void monitorStatus().then((r) => { if (r.ok && r.status && mounted.current) setStatus(r.status) }).finally(() => { inFlight = false })
+      void monitorStatus().then((r) => {
+        if (harnessHold.current || !mounted.current || !r.ok || !r.status) return
+        setStatus(r.status)
+      }).finally(() => { inFlight = false })
     }, STATUS_MS)
-    return () => { window.removeEventListener(MONITOR_CHANGED_EVENT, onChanged); offRec(); clearInterval(timer) }
+    return () => {
+      window.removeEventListener(MONITOR_CHANGED_EVENT, onChanged)
+      offRec()
+      clearInterval(timer)
+    }
   }, [available])
+
+  // Harness only: force send-row input count + feedback/latency status for evidence shots (stub close/debugNull can miss the onStatus push; acoustic loop cannot trip on the null device).
+  useEffect(() => {
+    const w = window as unknown as {
+      __mmMonitor?: {
+        setStatus: (s: MonitorUiStatus | null) => void
+        setInputs: (n: number) => void
+      }
+    }
+    w.__mmMonitor = {
+      setStatus: (s) => {
+        if (!mounted.current) return
+        harnessHold.current = !!(s && (s.feedback || (s.active && s.latencyMs != null)))
+        setStatus(s)
+      },
+      setInputs: (n) => { if (mounted.current && Number.isFinite(n) && n >= 0) setInputs(Math.floor(n)) }
+    }
+    return () => { delete w.__mmMonitor }
+  }, [])
 
   // A momentary talkback must never stay on when focus leaves (Alt+Tab, a dialog, a minimised window): keyup would never arrive.
   const mustRelease = state ? releaseTalkOnFocusLoss(state) : false
@@ -104,10 +132,12 @@ export function MonitorPanel(): React.JSX.Element | null {
         <span className="monitor-tip" data-testid="monitor-trim-tip" title="Matches the loudness of this speaker pair to the other one">
           <Slider className="monitor-trim" label={`${sec.speakers === 'main' ? 'Main' : 'Alt'} trim`} value={sec.trimDb[sec.speakers]} min={-24} max={12} step={0.5} reset={0} format={dbText} onChange={(v) => set({ section: { trimDb: { [sec.speakers]: v } } })} />
         </span>
-        <Switch label="Dim" testId="monitor-dim" checked={sec.dim} onChange={(v) => set({ section: { dim: v } })} title={`Lower the speakers by ${Math.abs(sec.dimDb)} dB`} />
-        <Switch label="Mono check" testId="monitor-mono" checked={sec.monoCheck} onChange={(v) => set({ section: { monoCheck: v } })} title="Play the speakers in mono to check the mix still works" />
-        <Switch label="Mute speakers" testId="monitor-mute" checked={sec.mute} onChange={(v) => set({ section: { mute: v } })} title="Silence the speakers; headphone cue mixes keep playing" />
-        <Switch label="Mute on feedback" testId="monitor-fb-guard" checked={state.feedbackAutoMute} onChange={(v) => set({ feedbackAutoMute: v })} title="Mute the speakers when a monitored mic starts to howl" />
+        <div className="monitor-spk-switches" data-testid="monitor-spk-switches">
+          <Switch label="Dim" testId="monitor-dim" checked={sec.dim} onChange={(v) => set({ section: { dim: v } })} title={`Lower the speakers by ${Math.abs(sec.dimDb)} dB`} />
+          <Switch label="Mono check" testId="monitor-mono" checked={sec.monoCheck} onChange={(v) => set({ section: { monoCheck: v } })} title="Play the speakers in mono to check the mix still works" />
+          <Switch label="Mute speakers" testId="monitor-mute" checked={sec.mute} onChange={(v) => set({ section: { mute: v } })} title="Silence the speakers; headphone cue mixes keep playing" />
+          <Switch label="Mute on feedback" testId="monitor-fb-guard" checked={state.feedbackAutoMute} onChange={(v) => set({ feedbackAutoMute: v })} title="Mute the speakers when a monitored mic starts to howl" />
+        </div>
         <SegmentedControl showLabel label="Solo mode" value={state.soloMode} onChange={(v) => set({ soloMode: v })} items={SOLO_ITEMS} />
         {state.soloActive ? <output className="muted small" data-testid="monitor-solo-active">Speakers play the solo bus</output> : null}
         {status?.latencyMs != null && status.active ? <output className="mu-readout" data-testid="monitor-latency">{`${status.latencyMs.toFixed(1)} ms`}</output> : null}
