@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-16 by claude-opus)
-Last commit: (this commit) cp1 cdMaster model + BIN/CUE/PQ/MD5 writer + verifier
-Done: cp1 — src/shared/music/cdMaster.ts (layout, Red Book checks, CUE/PQ), src/main/ddpCdImage.ts (writeCdImage, verifyCdImage), test/ddpCdImage.test.ts 9/9, typecheck clean. DDP 2.0 folder writer deferred (spec licence) -> DEFERRED-FEATURES row.
-Next action: cp2 help page docs/help/music/cd-master.md + COVERAGE + offline help, report, log, full npm test + build, final commit.
+Last commit: (this commit) cp2 help + report; cp1 341da4492
+Done: cp1 model/writer/verifier (ddpCdImage 9/9); cp2 help music/cd-master.md + COVERAGE + offline help; report planning/reports/R12b-cd-ddp-mastering.md; full npm test 5599/5591/0 fail/8 skip, build ok. DDP 2.0 writer deferred (owner licence decision).
+Next action: none (task done). Next task: queue/3714c-R12b-burn-audio-cd (mastering dialog + IMAPI2 burn).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
