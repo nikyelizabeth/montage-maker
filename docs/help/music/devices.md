@@ -30,6 +30,7 @@ The setup window keeps explanations out of the way: point at (or Tab to) the sma
 - **Output channels** (i, ASIO only): shown when the driver has one output pair, so the list cannot be changed.
 - **Preview conversion quality** (i) and **Recording buffer** (i): see the sections above and below.
 - **Processing threads** (i): how many CPU cores mix your tracks; see [Processing threads](processing-threads.md).
+- **Sampler memory** (i): how much memory long sampler samples that play from disk may use; applies the next time the audio engine starts. See [Long samples play from disk](sampler.md#long-samples-play-from-disk).
 - **MIDI inputs** (i): choose inputs, then connect explicitly. Connecting does not start recording. Missing or interrupted inputs stay disconnected until you reconnect them. MIDI recording controls are not available yet; input activity alone never creates a recording.
 - **MIDI outputs** (i): connect explicitly. Connecting, disconnecting or stopping playback releases sustain and silences all 16 channels on these outputs; use dedicated ports for this project. Connections are remembered but never reopened automatically. Track routing and MIDI recording controls are not available yet.
 

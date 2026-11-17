@@ -914,6 +914,9 @@ const api = {
     recPresetGet: (): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:get'),
     srcQualityGet: (): Promise<unknown> => ipcRenderer.invoke('audio:srcQuality:get'),
     srcQualitySet: (quality: string): Promise<unknown> => ipcRenderer.invoke('audio:srcQuality:set', quality),
+    /** R12b "Sampler memory": { budgetMb } (MiB, one of SAMPLE_STREAM_BUDGET_CHOICES_MB); applies at the next engine start. */
+    sampleStreamGet: (): Promise<unknown> => ipcRenderer.invoke('audio:sampleStream:get'),
+    sampleStreamSet: (budgetMb: number): Promise<unknown> => ipcRenderer.invoke('audio:sampleStream:set', budgetMb),
     /** DAW-MC2b "Processing threads": { value: 'auto' | 0..15, logicalCores }; applied at the next device open. */
     engineWorkersGet: (): Promise<unknown> => ipcRenderer.invoke('audio:engineWorkers:get'),
     engineWorkersSet: (value: 'auto' | number): Promise<unknown> => ipcRenderer.invoke('audio:engineWorkers:set', value),

@@ -29,6 +29,7 @@ import { broadcast } from './ipcGuard'
 import { readAppJson, userDir, writeAppJson } from './storage'
 import { registerInsertPresetIpc } from './insertPresets'
 import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../shared/srcQuality'
+import { DEFAULT_SAMPLE_STREAM_BUDGET_MB, isSampleStreamBudgetMb, type SampleStreamBudgetMb } from '../shared/sampleStreamBudget'
 import path from 'node:path'
 import { APP_DOMAIN, keyring } from './keyring'
 import { getDataKeyHandle, inDecoy, isEncrypted } from './security'
@@ -160,6 +161,22 @@ async function loadSrcQuality(): Promise<SrcQuality> {
 export const getLiveSrcQuality = (): SrcQuality => {
   if (!srcQualityLoaded) void loadSrcQuality()
   return liveSrcQuality
+}
+// R12b: RAM for long sampler samples that play from disk (MiB, app setting; encrypted in a protected profile like the others).
+let sampleStreamMb: SampleStreamBudgetMb = DEFAULT_SAMPLE_STREAM_BUDGET_MB
+let sampleStreamLoaded = false
+async function loadSampleStreamMb(): Promise<SampleStreamBudgetMb> {
+  if (!sampleStreamLoaded) {
+    const v = await readAppJson<{ budgetMb?: unknown }>('audiosamplestream').catch(() => null)
+    if (v && isSampleStreamBudgetMb(v.budgetMb)) sampleStreamMb = v.budgetMb
+    sampleStreamLoaded = true
+  }
+  return sampleStreamMb
+}
+/** Bytes; read by the sample streamer when it first streams on a (re)started service. */
+export const getSampleStreamBudgetBytes = (): number => {
+  if (!sampleStreamLoaded) void loadSampleStreamMb()
+  return sampleStreamMb * 1024 * 1024
 }
 const takeXruns = new TakeXruns()
 let switcherFor: DeviceController | null = null
@@ -802,6 +819,18 @@ export function registerAudioIpc(handle: Handle): void {
     liveSrcQuality = quality
     srcQualityLoaded = true
     return { ok: true, quality }
+  })
+  handle('audio:sampleStream:get', async () => {
+    if (!enabled()) return NOT_ENABLED
+    return { ok: true, budgetMb: await loadSampleStreamMb() }
+  })
+  handle('audio:sampleStream:set', async (_e, budgetMb: unknown) => {
+    if (!enabled()) return NOT_ENABLED
+    if (!isSampleStreamBudgetMb(budgetMb)) return { ok: false, error: 'That sampler memory size is not valid.' }
+    await writeAppJson('audiosamplestream', { formatVersion: 1, budgetMb })
+    sampleStreamMb = budgetMb
+    sampleStreamLoaded = true
+    return { ok: true, budgetMb }
   })
   // User presets of the built-in effects (src/main/insertPresets.ts): this profile's folder + data key, like plugin presets.
   const owner = (e: unknown): BrowserWindow | null => BrowserWindow.fromWebContents((e as IpcMainInvokeEvent).sender)

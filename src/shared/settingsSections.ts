@@ -177,6 +177,7 @@ export const SETTINGS_CONTROLS: readonly SettingsControl[] = [
   // Audio & MIDI
   { id: 'audio-device-setup', label: 'Audio device setup', sectionId: 'audio-midi', keywords: 'audio device sample rate buffer tone', dataSetting: 'audio-device-setup' },
   { id: 'processing-threads', label: 'Processing threads', sectionId: 'audio-midi', keywords: 'multicore cpu cores threads performance workers', dataSetting: 'processing-threads' },
+  { id: 'sampler-memory', label: 'Sampler memory', sectionId: 'audio-midi', keywords: 'sampler memory ram disk streaming long samples budget', dataSetting: 'sampler-memory' },
   { id: 'midi-setup', label: 'MIDI controllers', sectionId: 'audio-midi', keywords: 'midi controllers learn', dataSetting: 'midi-setup' },
   { id: 'timecode-sync', label: 'Timecode sync', sectionId: 'audio-midi', keywords: 'timecode sync ltc mtc smpte chase follow leader machine link offset', dataSetting: 'timecode-sync' },
   // Video & GPU

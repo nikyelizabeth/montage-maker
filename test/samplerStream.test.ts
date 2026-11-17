@@ -6,6 +6,7 @@ import path from 'node:path'
 import { SamplerStreamer, type StreamService } from '../src/main/samplerStream'
 import { CHUNK_FLAG_STREAM_ANSWER, STREAM_BLOCK_FRAMES, STREAM_PROTOCOL, type AudioEvent } from '../src/shared/audioProtocol'
 import type { decodeToStereo } from '../src/main/audioDecode'
+import { SAMPLE_STREAM_BUDGET_CHOICES_MB, isSampleStreamBudgetMb, sampleStreamBudgetLabel } from '../src/shared/sampleStreamBudget'
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-sstream-'))
 const root = path.join(tmp, 'tmp', 'sampler-stream')
@@ -160,6 +161,13 @@ test('the first use purges files an earlier run left under the root', async () =
   assert.equal((await s.load(spec(1))).ok, true)
   assert.equal(fs.existsSync(path.join(root2, 'old')), false)
   await s.dispose()
+})
+
+test('Sampler memory choices: validation and labels', () => {
+  assert.equal(isSampleStreamBudgetMb(512), true)
+  assert.equal(isSampleStreamBudgetMb(3000), false)
+  assert.equal(isSampleStreamBudgetMb('512'), false)
+  assert.deepEqual(SAMPLE_STREAM_BUDGET_CHOICES_MB.map(sampleStreamBudgetLabel), ['256 MB', '512 MB (default)', '1 GB', '2 GB', '4 GB'])
 })
 
 test.after(() => fs.rmSync(tmp, { recursive: true, force: true }))

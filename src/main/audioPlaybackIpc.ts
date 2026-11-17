@@ -51,7 +51,7 @@ import { createSampleLoader } from './sampleLoader'
 import { SamplerStreamer } from './samplerStream'
 import { samplerFromInstrument } from '../shared/music/instrumentSampler'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
-import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService, pluginSlotStaging } from './audioIpc'
+import { activeAudioProtectionDomain, getLiveSrcQuality, getSampleStreamBudgetBytes, musicAudioService, pluginSlotStaging } from './audioIpc'
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
 import { PluginSlotRelay, fileSlotStager } from './audioPluginSlots'
@@ -199,7 +199,7 @@ function playback(): { s: PlaybackSession } | { error: string } {
     const pump = session.pump
     // R12b: big unprotected samples stream from a private per-session cache under userData (never the shared cache).
     void sampleStreamer?.dispose()
-    sampleStreamer = new SamplerStreamer({ service: svc, bin: FFMPEG, root: path.join(app.getPath('userData'), 'tmp', 'sampler-stream'), srcQuality: getLiveSrcQuality })
+    sampleStreamer = new SamplerStreamer({ service: svc, bin: FFMPEG, root: path.join(app.getPath('userData'), 'tmp', 'sampler-stream'), srcQuality: getLiveSrcQuality, budgetBytes: getSampleStreamBudgetBytes })
     const streamer = sampleStreamer
     const samplers: SamplerSources = {
       plan: (trackId) => {
