@@ -134,11 +134,14 @@ public:
     }
 };
 
-// DAW-D10 cp4c commit B: one zone of a live sampler (control-side description). `buf` is pinned by the source.
+// DAW-D10 cp4c commit B: one zone of a live sampler (control-side description). `buf` / `stream` is pinned by the source.
 struct SamplerZoneSpec
 {
     int lowNote = 0, highNote = 127, lowVel = 1, highVel = 127, rrIndex = 0;
     std::shared_ptr<mmrt::ClipBuf> buf;
+    // R12b disk streaming: set instead of `buf` for a sample streamed through the BlockPool (exactly one of the two). The
+    // sample must stay registered in its pool until the source is gone (control thread removes it after retiring the host).
+    std::shared_ptr<mmstream::StreamedSample> stream;
     mmsampler::Params params; // rootNote, tuneCents, sampleRate (NaN = engine rate), startOffset, gain, ADSR
 };
 constexpr size_t kSamplerMaxZones = 1024; // must equal MAX_SAMPLER_ZONES in src/shared/audioProtocol.ts
@@ -149,10 +152,11 @@ constexpr size_t kSamplerMaxZones = 1024; // must equal MAX_SAMPLER_ZONES in src
 class LiveSamplerSource final : public HostedSource
 {
     friend class SourceHost;
-    struct Zone { const mmrt::ClipBuf* buf; mmsampler::Params params; };
+    struct Zone { const mmrt::ClipBuf* buf; mmstream::StreamedSample* stream; mmsampler::Params params; };
     struct Group { uint32_t first, count; };
     static constexpr uint16_t kNone = 0xFFFF;
     const std::vector<std::shared_ptr<mmrt::ClipBuf>> owners; // control thread only
+    std::vector<std::shared_ptr<mmstream::StreamedSample>> streamOwners; // control thread only; set once in build()
     const std::vector<Zone> zones;
     const std::vector<uint16_t> order;     // zone indices, grouped in round-robin order
     const std::vector<Group> groups;       // distinct matching sets
@@ -202,17 +206,20 @@ class LiveSamplerSource final : public HostedSource
         const double rate = engine.sampleRate();
         if (! (rate >= 8000 && rate <= 384000)) { error = "invalid sample rate"; return {}; }
         std::vector<std::shared_ptr<mmrt::ClipBuf>> owners;
+        std::vector<std::shared_ptr<mmstream::StreamedSample>> streams;
         std::vector<Zone> zs;
         for (const auto& sp : specs)
         {
-            if (! sp.buf || sp.buf->length.load() < 1) { error = "sampler zone has no sample"; return {}; }
+            const bool hasBuf = sp.buf && sp.buf->length.load() >= 1, hasStream = sp.stream && sp.stream->length() >= 1;
+            if (hasBuf == hasStream) { error = "sampler zone has no sample"; return {}; }
             if (sp.lowNote < 0 || sp.highNote > 127 || sp.lowNote > sp.highNote || sp.lowVel < 1 || sp.highVel > 127 || sp.lowVel > sp.highVel
                 || sp.rrIndex < 0 || sp.rrIndex > 1023) { error = "sampler zone range invalid"; return {}; }
             mmsampler::Params p = sp.params;
             p.outputRate = rate;
             if (std::isnan (p.sampleRate)) p.sampleRate = rate;
-            zs.push_back ({ sp.buf.get(), mmsampler::normalize (p) });
-            owners.push_back (sp.buf);
+            zs.push_back ({ hasBuf ? sp.buf.get() : nullptr, hasStream ? sp.stream.get() : nullptr, mmsampler::normalize (p) });
+            if (hasBuf) owners.push_back (sp.buf);
+            else streams.push_back (sp.stream);
         }
         std::vector<uint16_t> order, cells (128 * 128, kNone);
         std::vector<Group> groups;
@@ -233,9 +240,12 @@ class LiveSamplerSource final : public HostedSource
                 }
                 cells[(size_t) (note * 128 + vel)] = it->second;
             }
-        return std::shared_ptr<LiveSamplerSource> (new LiveSamplerSource (engine, std::move (shared), track, std::move (owners), std::move (zs),
-                                                                         std::move (order), std::move (groups), std::move (cells), voices));
+        auto src = std::shared_ptr<LiveSamplerSource> (new LiveSamplerSource (engine, std::move (shared), track, std::move (owners), std::move (zs),
+                                                                             std::move (order), std::move (groups), std::move (cells), voices));
+        src->streamOwners = std::move (streams);
+        return src;
     }
+    bool streams() const noexcept { return ! streamOwners.empty(); }
     static double velocityGain (int v) noexcept { return v >= 127 ? 1.0 : (double) v / 127.0 * ((double) v / 127.0); }
     bool heldValid (int note) const noexcept
     {
@@ -275,7 +285,8 @@ class LiveSamplerSource final : public HostedSource
         }
         mmsampler::Params p = z.params;
         p.note = note; p.gain = z.params.gain * velocityGain (vel);
-        pool[(size_t) slot].start (z.buf, p);
+        if (z.stream != nullptr) pool[(size_t) slot].start (z.stream, p);
+        else pool[(size_t) slot].start (z.buf, p);
         pool[(size_t) slot].age = ++ageCounter;
         heldSlot[(size_t) note] = slot; heldAge[(size_t) note] = ageCounter;
     }
@@ -836,6 +847,9 @@ public:
             if (spec->instrument) return "graph track already has an instrument";
             if (t.sampler)
             {
+                // Offline renders read fully resident samples only: a streamed zone could miss a block, and a miss offline is
+                // an export failure (after()), never silence. The caller resolves offline zones to ClipBufs.
+                for (const auto& z : *t.sampler) if (z.stream) return "streamed sampler zones cannot render offline";
                 auto s = host->addSampler (t.midiTrack, *t.sampler, t.samplerVoices, error);
                 if (! s) return error;
                 samplers.push_back (s);
