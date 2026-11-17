@@ -111,7 +111,7 @@ test('parametricEq: 29 automatable params (+ appended stereo mode), choices refu
   assert.equal(req.params.length, 29)
   assert.equal(requiredVersion('setInsert', req as unknown as Record<string, unknown>), 23)
   assert.equal(requiredVersion('setInsert', { ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1 } as unknown as Record<string, unknown>), 5, 'old kinds keep protocol 5')
-  assert.ok(!validateRequest({ ...req, kind: 17 }).ok)
+  assert.ok(!validateRequest({ ...req, kind: 18 }).ok)
   assert.ok(!validateRequest({ ...req, params: new Array(33).fill(0) }).ok)
 })
 
@@ -163,7 +163,7 @@ test('delay/reverb appended params, chorus and flanger (12, 13), note values', (
   assert.ok(!changeInsert([newInsert('c', 'chorus')], 'c', { params: { 3: 5 } }).ok, 'chorus voices 1..4')
   assert.ok(!changeInsert([newInsert('f', 'flanger')], 'f', { params: { 3: 0.96 } }).ok, 'flanger feedback within +-0.95')
   // wire ids above the table are refused in requests
-  assert.ok(!validateRequest({ ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1, kind: 17 }).ok)
+  assert.ok(!validateRequest({ ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1, kind: 18 }).ok)
   assert.equal(HEAVY_INSERT_KINDS.includes(12) && HEAVY_INSERT_KINDS.includes(13), true)
   // presets of this task: version 2, valid
   for (const id of ['factory.dlyslap16', 'factory.dlyquarter', 'factory.dlypingpong8d', 'factory.rvbroom', 'factory.rvbplate', 'factory.rvbhall', 'factory.vocalchorus', 'factory.jetflanger']) {
@@ -293,7 +293,7 @@ test('type ids and default parameters match native/audio-service/src/Dsp.h', () 
   const src = fs.readFileSync('native/audio-service/src/Dsp.h', 'utf8')
   const enumLine = /enum class FxType[^{]*\{([^}]*)\}/.exec(src)![1]
   for (const t of INSERT_TYPES) {
-    const name = { eq: 'Eq', highpass: 'HighPass', lowpass: 'LowPass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'ParametricEq', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Saturation', utility: 'Utility', convReverb: 'ConvReverb', deEsser: 'DeEsser', multiband: 'Multiband' }[t]
+    const name = { eq: 'Eq', highpass: 'HighPass', lowpass: 'LowPass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'ParametricEq', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Saturation', utility: 'Utility', convReverb: 'ConvReverb', deEsser: 'DeEsser', multiband: 'Multiband', hardware: 'Hardware' }[t]
     assert.match(enumLine, new RegExp(`${name} = ${INSERT_TYPE_ID[t]}\\b`), `${t} id`)
     const body = new RegExp(`case FxType::${name}:([^\\n]*(?:\\n(?!\\s*(?:case|default|break)\\b)[^\\n]*)*)`).exec(src)
     assert.ok(body, `${t} defaults found`)

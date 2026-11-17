@@ -3625,6 +3625,123 @@ static Engine::PoolFactory gSuiteFactory (int w)
     return [] (Engine& en) -> std::unique_ptr<WorkerHost> { return std::make_unique<GraphWorkers> (en, workers, false); };
 }
 
+// ---- R12b-hardware-inserts: hardware insert (type 17). The device is simulated: a cable takes the send outputs 3-4 back to
+// inputs 1-2 after D frames, the round trip the ping would measure. The insert reports D to PDC, so the track through the
+// hardware lines up with a dry track exactly; without a device it is a pure D-frame delay; bypassed it keeps the latency.
+static void testHardwareInsert()
+{
+    std::printf ("R12b-hardware-inserts: hardware insert (cable send 3-4 -> return 1-2, round trip -> PDC, no allocation)\n");
+    using mmdsp::FxType;
+    constexpr int D = 300, frames = 4096, block = 128;
+    auto hw = [] (int lat, bool mono = false, bool bypass = false) {
+        InsertSpec s; s.type = (uint8_t) FxType::Hardware; s.mix = 1.0f; s.bypass = bypass;
+        mmdsp::defaultParams (FxType::Hardware, s.p.data());
+        s.p[2] = (float) lat; s.p[5] = mono ? 1.0f : 0.0f;
+        return s;
+    };
+    {
+        float p[mmdsp::kParams]; mmdsp::defaultParams (FxType::Hardware, p);
+        CHECK (p[0] == 3.0f && p[1] == 1.0f && mmdsp::latencyFor (FxType::Hardware, 48000.0) == 0, "defaults: send 3-4, return 1-2, not measured");
+        p[2] = 1.0e9f; CHECK (mmdsp::hwLatency (p) == mmdsp::kMaxHwLat, "round trip clamped to kMaxHwLat");
+        p[2] = std::nanf (""); CHECK (mmdsp::hwLatency (p) == 0, "NaN round trip = 0");
+        CHECK (mmdsp::hwChannel (std::nanf ("")) == 0 && mmdsp::hwChannel (1.0e9f) == mmdsp::kHwCh - 1, "channels clamped");
+    }
+    auto graph = [] (const InsertSpec* a, const InsertSpec* b) {
+        GraphSpec g; g.master = 1.0f; g.chains = true;
+        auto ta = track ("a", 1.0f, 0.0f, { click (1000, 0.5f) });
+        auto tb = track ("b", 1.0f, 0.0f, { click (1000, 0.25f) });
+        if (a != nullptr) ta.inserts = { *a };
+        if (b != nullptr) tb.inserts = { *b };
+        g.tracks = { ta, tb };
+        return g;
+    };
+    // device == false: nobody fills the engine's HwIo (offline). true: the simulated device and cable, one chunk per block.
+    struct Run { Out o; float cablePeak = 0; int sendBlocks = 0; };
+    auto run = [&] (const InsertSpec* a, const InsertSpec* b, bool device) {
+        Run r;
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (graph (a, b)).empty(), "hardware graph");
+        if (a != nullptr) CHECK (c.pdcTotal() == mmdsp::hwLatency (a->p.data()), "PDC reports the measured round trip");
+        c.play (0);
+        if (! device) { r.o = renderAll (e, frames, block); return r; }
+        auto& io = e.hardwareIo();
+        std::vector<float> cableL ((size_t) frames, 0.0f), cableR ((size_t) frames, 0.0f), stage ((size_t) mmdsp::kHwCh * kMaxBlock, 0.0f);
+        std::vector<float> inL ((size_t) kMaxBlock), inR ((size_t) kMaxBlock);
+        r.o.l.resize ((size_t) frames); r.o.r.resize ((size_t) frames);
+        uint64_t id = 0;
+        for (int f = 0; f < frames; f += block)
+        {
+            const int n = std::min (block, frames - f);
+            for (int i = 0; i < n; ++i)
+            {
+                const int src = f + i - D;
+                inL[(size_t) i] = src >= 0 ? cableL[(size_t) src] : 0.0f;
+                inR[(size_t) i] = src >= 0 ? cableR[(size_t) src] : 0.0f;
+            }
+            io.frames = n;
+            for (int ch = 0; ch < mmdsp::kHwCh; ++ch) { io.in[ch] = nullptr; io.out[ch] = stage.data() + (size_t) ch * kMaxBlock; }
+            io.in[0] = inL.data(); io.in[1] = inR.data();
+            io.chunk.store (++id, std::memory_order_release);
+            { RtGuard g; e.render (r.o.l.data() + f, r.o.r.data() + f, n); }
+            bool sent = false;
+            for (int ch : { 2, 3 })
+                if (io.claim[ch].load (std::memory_order_acquire) == id)
+                {
+                    sent = true;
+                    auto& cable = ch == 2 ? cableL : cableR;
+                    for (int i = 0; i < n; ++i) { cable[(size_t) (f + i)] = stage[(size_t) ch * kMaxBlock + (size_t) i]; r.cablePeak = std::max (r.cablePeak, std::fabs (cable[(size_t) (f + i)])); }
+                }
+            if (sent) ++r.sendBlocks;
+            io.chunk.store (0, std::memory_order_release);
+        }
+        // mono: the send is on output 3 only and input 1 returns on both sides
+        if (a != nullptr && a->p[5] >= 0.5f) for (int i = 0; i < frames; ++i) CHECK (cableR[(size_t) i] == 0.0f, "mono send leaves output 4 alone");
+        return r;
+    };
+    const long allocs0 = gAllocs.load();
+    gWorkerGuard.store (true);
+    const Run plain = run (nullptr, nullptr, false);
+    int at = -1;
+    for (int i = 0; i < frames; ++i) if (plain.o.l[(size_t) i] != 0.0f) { at = i; break; }
+    CHECK (at == 1000, "premise: the clicks play at frame 1000 without the insert");
+    auto delayedBy = [&] (const Out& o, int d) {
+        double worst = 0; int where = -1;
+        for (int i = 0; i < frames; ++i)
+        {
+            const float wl = i >= d ? plain.o.l[(size_t) (i - d)] : 0.0f, wr = i >= d ? plain.o.r[(size_t) (i - d)] : 0.0f;
+            const double e = std::max (std::fabs ((double) o.l[(size_t) i] - wl), std::fabs ((double) o.r[(size_t) i] - wr));
+            if (e > worst) { worst = e; where = i; }
+        }
+        if (worst > 0) std::printf ("    vs plain + %d: max |diff| %.3g at %d (got %.6f, want %.6f)\n", d, worst, where, where >= 0 ? o.l[(size_t) where] : 0.0f, where >= d ? plain.o.l[(size_t) (where - d)] : 0.0f);
+        return worst == 0;
+    };
+    const auto ins = hw (D), mono = hw (D, true), byp = hw (D, false, true), zero = hw (0);
+    const Run offline = run (&ins, nullptr, false);
+    CHECK (delayedBy (offline.o, D), "no device: the mix is the plain mix D frames later, bit for bit (dry track aligned by PDC)");
+    const Run dev = run (&ins, nullptr, true);
+    CHECK (delayedBy (dev.o, D), "device: send 3-4 -> cable -> return 1-2 lines up with the dry track exactly (bit for bit)");
+    CHECK (dev.sendBlocks == frames / block && dev.cablePeak > 0.3f, "the send reached outputs 3-4 every chunk");
+    const Run devMono = run (&mono, nullptr, true);
+    CHECK (delayedBy (devMono.o, D), "mono: (L+R)/2 out, input 1 back on both sides (centred track: identical)");
+    const Run bypassed = run (&byp, nullptr, true);
+    CHECK (delayedBy (bypassed.o, D), "bypassed: dry, still D frames late (keeps its latency)");
+    CHECK (bypassed.sendBlocks == 0, "bypassed: nothing is sent");
+    const Run unmeasured = run (&zero, nullptr, true);
+    CHECK (! delayedBy (unmeasured.o, 0), "not measured (0): PDC knows nothing, the returned track arrives late (the UI asks for a ping)");
+    // Two inserts on the same send pair: one writer per channel and chunk; the other insert's send is dropped, never summed.
+    const Run clash = run (&ins, &ins, true);
+    const float aPeak = dev.cablePeak;
+    CHECK (std::fabs (clash.cablePeak - aPeak) < 1e-6f || std::fabs (clash.cablePeak - 0.5f * aPeak) < 1e-6f, "same send pair twice: one writer, never the sum");
+    gWorkerGuard.store (false);
+    CHECK (gAllocs.load() == allocs0, "no allocation in render (audio thread and graph workers)");
+    // Export (offline render drops the PDC total): with the hardware insert the file equals the plain export bit for bit.
+    {
+        const auto plainOff = offlineFloats (graph (nullptr, nullptr), frames);
+        const auto hwOff = offlineFloats (graph (&ins, nullptr), frames);
+        CHECK (plainOff == hwOff, "export: hardware insert (no device) = plain export, on the timeline sample");
+    }
+}
+
 int main (int argc, char** argv)
 {
     gMainThread = std::this_thread::get_id();
@@ -3655,6 +3772,13 @@ int main (int argc, char** argv)
     timeBeginPeriod (1); // 1 ms sleeps for the paced threads in the stress tests
 #endif
     std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: a crash still shows how far the run got
+    if (argc >= 2 && std::string (argv[1]) == "hwinsert") // the hardware insert fixture alone, at 0 / 1 / 3 workers
+    {
+        for (int workers : { 0, 1, 3 }) { std::printf ("==== engine graph workers: %d ====\n", workers); Engine::poolFactory.store (gSuiteFactory (workers)); testHardwareInsert(); }
+        Engine::poolFactory.store (nullptr);
+        std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
+        return gFailed == 0 ? 0 : 1;
+    }
     testMulticoreParity();
     testMulticoreInstruments();
     testMulticoreLateWorkers();
@@ -3706,6 +3830,7 @@ int main (int argc, char** argv)
     testPreFaderMeters();
     testInputTrim();
     testMetronomeClicks();
+    testHardwareInsert();
     }
     Engine::poolFactory.store (nullptr);
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);

@@ -889,6 +889,8 @@ const api = {
     controlPanel: (): Promise<unknown> => ipcRenderer.invoke('audio:controlPanel'),
     /** DAW-ASIO2c §5: plays the impulse on output 1 + 2, records input 1, stores the measured round trip for this setup. */
     measureRoundTrip: (inputChannel?: number): Promise<unknown> => ipcRenderer.invoke('audio:measureRoundTrip', inputChannel),
+    /** R12b-hardware-inserts: ping a hardware insert (1-based send output pair, return input); { samples, sampleRate, confidence }. */
+    pingHardwareInsert: (sendOutput: number, returnInput: number): Promise<unknown> => ipcRenderer.invoke('audio:pingHardwareInsert', sendOutput, returnInput),
     /** DAW-ASIO2d: the stored round trip for the open setup (backend + driver + buffer + rate), or null. Read only. */
     measuredRoundTrip: (): Promise<unknown> => ipcRenderer.invoke('audio:measuredRoundTrip'),
     /**

@@ -635,6 +635,13 @@ export function registerAudioIpc(handle: Handle): void {
     await switcher?.whenIdle()
     return c.measureRoundTrip(undefined, normalizeRoundTripInput(inputChannel))
   }))
+  // R12b-hardware-inserts: ping a hardware insert (impulse on its send pair, recorded on its return input). Integers only;
+  // the device manager range-checks them again.
+  handle('audio:pingHardwareInsert', wrap(async (c, sendOutput, returnInput) => {
+    if (rec?.hasOpenTake) return { ok: false, error: 'Stop recording before measuring the hardware insert.' }
+    await switcher?.whenIdle()
+    return c.pingHardwareInsert(typeof sendOutput === 'number' ? sendOutput : NaN, typeof returnInput === 'number' ? returnInput : NaN)
+  }))
   // Acoustic Space Designer: measure a room (sweep out, microphone in; the IR stays in main memory), preview edits, and save
   // it as project audio (encrypted for a protected project or profile). The renderer adds the returned source and preset.
   handle('audio:space:measure', wrap(async (c, opts) => {

@@ -73,7 +73,7 @@ export const pruneView = (v: MixerView, existing: readonly string[]): MixerView 
 // Short names for the narrow strip chips; a type missing here would show its raw saved id.
 const CHIP_LABEL: Record<string, string> = {
   eq: 'EQ', highpass: 'HP', lowpass: 'LP', compressor: 'Comp', limiter: 'Limit', gate: 'Gate', delay: 'Delay', reverb: 'Reverb',
-  parametricEq: 'P-EQ', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Sat', utility: 'Utility', convReverb: 'Conv', deEsser: 'De-ess', multiband: 'Multi'
+  parametricEq: 'P-EQ', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Sat', utility: 'Utility', convReverb: 'Conv', deEsser: 'De-ess', multiband: 'Multi', hardware: 'HW'
 }
 export const CHIP_SLOTS = 3
 export interface InsertChip { label: string; bypass: boolean; more?: number }

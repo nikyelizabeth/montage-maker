@@ -1,35 +1,35 @@
 ﻿## STATE (updated 2026-11-16 by claude-opus)
-Last commit: (this commit) R12b-resampling cp1 model + rate path
-Done: recordRouting.ts (sources, feedback rule, picker rows, exact rate conversion); takes at another device rate are added; startRecording sends device samples; help + offline help; report planning/reports/R12b-resampling.md; full npm test 5668 pass/0 fail, build ok
-Next action: none in this task (partial); remainder in planning/queue/3715bb-R12b-resampling-b.md
+Last commit: R12b-hardware-inserts cp1 (this commit)
+Done: cp1 native hardware insert type 17 (Dsp.h FxType::Hardware, mmdsp::HwIo, engine hardwareIo(), Main per-chunk device view + send add + measureRoundTrip outputChannel, protocol 38); PDC reports the measured round trip (rt fixture `mm-rt-test hwinsert` ALL PASSED at 0/1/3 workers, service getPdc totalSamples 777); TS type `hardware` (dark in + Insert menu: OFFERED_INSERT_TYPES), protocol 38 field-level, DeviceController.pingHardwareInsert + IPC audio:pingHardwareInsert + preload; realtimeBounce reads the type's round trip.
+Next action: cp2 insert editor (send/return pickers from the open device's channel names, round trip readout + "Ping" button calling window.api.audio.pingHardwareInsert, unmeasured / rate-changed warning, send pair = speaker pair warning), offer `hardware` in OFFERED_INSERT_TYPES, help docs/help/music/hardware-insert.md + COVERAGE + offline help, harness check + shots. Real Scarlett ping needs the owner present (QUIET, hw.ps1).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: done
+Status: ready
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: R12b-resampling
+Id: R12b-hardware-inserts
 Release: 1.6.12
 Lane: A
 Size: medium
 Depends: R12b-strip-core
-Owns: native/audio-service/**/record* (bus/track/master sources), src/shared/music/**/routing*, src/renderer/**/music/**/input*, test/**/resampling*, docs/help/music/**/record*, planning/reports/R12b-resampling.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
+Owns: native/audio-service/**/insert* (hardware type), src/renderer/**/music/**/insert*, test/**/hardwareInsert*, docs/help/music/**/hardware-insert*, planning/reports/R12b-hardware-inserts.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; changing Focusrite Control / device settings
 Patent: none known
-Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; ping latency measurement
 Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-Record from bus/track/master with licence-clean resampling when rates differ.
+Hardware insert type: send output pair + return input pair with ping/latency→PDC.
 
-Hardware: Scarlett Solo 3rd gen recommended for real input; QUIET soaks.
+Hardware: Scarlett Solo 3rd gen + owner presence; never change device settings; QUIET for latency soaks.
 
 ## Checkpoints
-1. Routing model + native record sources. Done when fixtures PASS.
-2. Input picker UI + help. Done when shots+tests.
+1. Native hardware insert + latency ping. Done when PDC reports measured latency.
+2. Insert editor UI + help. Done when harness PASS.
 
 
 ## Binding rules (every task)
@@ -41,3 +41,9 @@ Hardware: Scarlett Solo 3rd gen recommended for real input; QUIET soaks.
 - User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
 - Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
 - Unfinished controls stay dark/labelled; never mark mocks done.
+
+## Manager note 2026-11-16 22:42 (overrides "Hardware" above for this run)
+The owner may have unplugged the Scarlett and is not attending. Do NOT run any real-device ping / latency / loopback measurement
+or soak in this run. Finish the feature with the emulated loopback fixture (rt_test) and unit tests only. Write a follow-up task
+file planning/queue-hold/3715c1-HW-hardware-inserts-ping-owner-attended.md (Status: queued, owner-attended, needs the Scarlett
+and a loopback cable) describing the real ping measurement to run later. Report the real measurement as "deferred, owner-attended".

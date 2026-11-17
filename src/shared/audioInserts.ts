@@ -9,10 +9,18 @@ export const MAX_INSERTS = 6
 export const MAX_INSERT_PARAMS = 32
 
 /** Append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): the saved string is the identity, ids are never renumbered. */
-export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility', 'convReverb', 'deEsser', 'multiband'] as const
+export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility', 'convReverb', 'deEsser', 'multiband', 'hardware'] as const
 export type InsertType = (typeof INSERT_TYPES)[number]
 /** Native type id (0 is "none"). */
-export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14, deEsser: 15, multiband: 16 }
+export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14, deEsser: 15, multiband: 16, hardware: 17 }
+/**
+ * Types offered in the "+ Insert" menu. `hardware` stays dark until its editor (send/return pickers and the ping) exists:
+ * saved chains with it still load, play and export; it is only not offered for new inserts yet.
+ */
+export const OFFERED_INSERT_TYPES: readonly InsertType[] = INSERT_TYPES.filter((t) => t !== 'hardware')
+/** Hardware insert (native FxType 17): device channels it may address and the largest round trip it reports (kHwCh, kMaxHwLat). */
+export const HW_INSERT_CHANNELS = 32
+export const HW_INSERT_MAX_LATENCY = 131072
 /** The types a 1.6.10 build knows, with their parameter counts: a chain using anything else grows the saved format. */
 const V1_PARAM_COUNTS: Partial<Record<InsertType, number>> = { eq: 12, highpass: 2, lowpass: 2, compressor: 6, limiter: 3, gate: 6, delay: 4, reverb: 3 }
 /** Types added after 1.6.10 that later got appended parameters: their parameter count in the release that added them. */
@@ -286,11 +294,22 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     ...mbBand(1, 20, 200), ...mbBand(2, 10, 150), ...mbBand(3, 5, 100), ...mbBand(4, 5, 100), ...mbBand(5, 3, 80),
     { key: 'lookahead', label: 'Look-ahead', unit: 'ms', min: 0, max: 10, def: 0, steps: MB_LOOKAHEAD_MS, stepLabels: MB_LOOKAHEAD_MS.map((m) => (m === 0 ? 'Off' : `${m} ms`)) },
     { key: 'output', label: 'Output', unit: 'dB', min: -24, max: 24, def: 0, automatable: true }
+  ],
+  // external hardware insert (native Dsp.h type 17): the signal leaves on a device output pair and comes back on an input pair.
+  // The round trip is measured by the ping (measureRoundTrip on the send pair) and reported to PDC, so it is not automatable;
+  // 0 = not measured. Channels are 1-based first channels of the pair; mono sends (L+R)/2 on `send` and returns `ret` on both.
+  hardware: [
+    { key: 'send', label: 'Send to outputs', unit: '', min: 1, max: HW_INSERT_CHANNELS, def: 3 },
+    { key: 'ret', label: 'Return from inputs', unit: '', min: 1, max: HW_INSERT_CHANNELS, def: 1 },
+    { key: 'latency', label: 'Round trip', unit: 'samples', min: 0, max: HW_INSERT_MAX_LATENCY, def: 0 },
+    { key: 'sendGain', label: 'Send level', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
+    { key: 'returnGain', label: 'Return level', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
+    { key: 'channels', label: 'Channels', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Stereo', 'Mono'] }
   ]
 }
 
 /** Default dry/wet per type: reverb, delay and modulation start as sends-like blends, the rest are fully in the signal path. */
-export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25, deEsser: 1, multiband: 1 }
+export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25, deEsser: 1, multiband: 1, hardware: 1 }
 
 /** Saturation and compressor latency in frames per oversampling factor: the cascade's. */
 export const SATURATION_LATENCY_FRAMES = OVERSAMPLE_LATENCY_FRAMES

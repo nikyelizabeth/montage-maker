@@ -59,7 +59,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 37; // 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 38; // 38: hardware insert (kind 17) + measureRoundTrip `outputChannel`; 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -1139,6 +1139,7 @@ struct Request
     Choice choice;
     int loopbackDelay = -1;     // openNullDevice test hook (DAW-ASIO2c): simulated cable, -1 = none
     int roundTripInput = 1;     // measureRoundTrip: 1-based input channel to record (HW-SCARLETT-2d)
+    int roundTripOutput = 1;    // measureRoundTrip: 1-based first output of the pair the impulse plays on (protocol 38)
     int64_t roundTripOffset = -1; // measureRoundTrip/measureSweep: -1 = measure now, else read the last recording from this frame
     double sweepStartHz = 20.0, sweepEndHz = 20000.0, sweepSeconds = 6.0, sweepLevel = 0.5, sweepTail = 3.0; // measureSweep (Hz, s, linear)
     // DAW-B3
@@ -1250,7 +1251,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "setClockMaster") return "master";
     if (t == "setTransportReports") return "hz";
     if (t == "openNullDevice") return "sampleRate,bufferFrames,manual,loopbackDelayFrames";
-    if (t == "measureRoundTrip") return "offset,inputChannel"; // DAW-ASIO2c (protocol 10)
+    if (t == "measureRoundTrip") return "offset,inputChannel,outputChannel"; // DAW-ASIO2c (protocol 10); outputChannel: 38
     if (t == "measureSweep") return "offset,inputChannel,startHz,endHz,seconds,level,tailSeconds"; // protocol 29
     if (t == "advanceNull") return "frames";
     if (t == "renderOffline") return "sampleRate,startSample,lengthSamples,format,bitDepth,dither,seed,events,instruments";
@@ -1748,6 +1749,9 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (obj->hasProperty ("offset") && ! intIn (obj->getProperty ("offset"), 0, 192000 + mmdev::kImpulseLength + mmdev::kRoundTripTail, out.roundTripOffset)) { error = "offset out of range"; return false; }
         if (obj->hasProperty ("inputChannel") && ! intIn (obj->getProperty ("inputChannel"), 1, mmrec::kMaxDeviceInputs, i)) { error = "input channel out of range"; return false; }
         if (obj->hasProperty ("inputChannel")) out.roundTripInput = (int) i;
+        // R12b-hardware-inserts (protocol 38): 1-based first output of the pair the impulse plays on (a hardware insert's send).
+        if (obj->hasProperty ("outputChannel") && ! intIn (obj->getProperty ("outputChannel"), 1, mmdsp::kHwCh, i)) { error = "output channel out of range"; return false; }
+        if (obj->hasProperty ("outputChannel")) out.roundTripOutput = (int) i;
         return true;
     }
     if (t == "measureSweep") // ranges here are the outer bounds; sweepProblem() checks them against the device rate
@@ -3119,12 +3123,13 @@ public:
     // ---- DAW-ASIO2c §5: measured round trip. Plays the impulse once on the open output pair and records input 1 for impulse
     // + 1 s (RoundTripCapture: lock-free on the audio thread). Main correlates the recording (findRoundTrip in audioRoundTrip.ts).
     // Control thread only; it waits here (a manual null clock is advanced by this thread instead). ----
-    std::string measureRoundTrip (int inputChannel = 1)
+    // outputChannel (R12b-hardware-inserts ping): the pair outputChannel, outputChannel + 1 carries the impulse instead of 1 + 2.
+    std::string measureRoundTrip (int inputChannel = 1, int outputChannel = 1)
     {
         if (! isOpen() && ! nullOpen) return "no device or clock is open";
         if (rec.isRecording()) return "recording is running";
         const int rate = isOpen() ? lastSr : nullRate;
-        return runCapture (mmdev::kImpulseLength + rate, inputChannel, nullptr, rate);
+        return runCapture (mmdev::kImpulseLength + rate, inputChannel, nullptr, rate, outputChannel);
     }
 
     // Acoustic Space Designer (protocol 29): plays the room sweep once and records `inputChannel` for sweep + tail. Main
@@ -3141,9 +3146,10 @@ public:
     }
 
     // Shared by both measurements: prepares the lock-free capture, runs it to the end (or a deadline) and keeps the recording.
-    std::string runCapture (int frames, int inputChannel, const std::vector<float>* signal, int rate)
+    std::string runCapture (int frames, int inputChannel, const std::vector<float>* signal, int rate, int outputChannel = 1)
     {
         roundTripInputIdx.store (std::max (0, inputChannel - 1), std::memory_order_relaxed);
+        roundTripOutputIdx.store (std::clamp (outputChannel - 1, 0, mmdsp::kHwCh - 1), std::memory_order_relaxed);
         roundTrip.disarm();
         roundTrip.prepare (frames, isNull() ? nullLoopback : -1, signal);
         roundTripRate = rate;
@@ -3809,6 +3815,7 @@ public:
         const bool measuring = roundTrip.begin();
         const int rtIdx = roundTripInputIdx.load (std::memory_order_relaxed);
         const float* in0 = rtIdx < nIn ? in[rtIdx] : nullptr; // default channel 1 = in[0] as before
+        const int rtOut = roundTripOutputIdx.load (std::memory_order_relaxed); // impulse pair: rtOut, rtOut + 1 (default 0, 1)
         const auto midiCallbackNs = hostNowNs();
         midiOutputAnchor.publish ((int64_t) midi.outputClock(), midiCallbackNs, true);
         midiAnchorValid.store (true, std::memory_order_release);
@@ -3821,6 +3828,17 @@ public:
             // hardware path) or, with no host, exactly the previous midi.process call.
             if (! instrumentHost.with ([&] (mmsynth::SourceHost& host) noexcept { host.dispatch (m, testHooks, hardware); }))
                 midi.process (m, testHooks, hardware);
+            // R12b-hardware-inserts: this chunk's device inputs and the send staging for hardware inserts (pointer stores only).
+            // A fresh chunk id per chunk; reset to 0 after the chunk so a render outside the callback never reads these pointers.
+            auto& hwio = rt->hardwareIo();
+            hwio.frames = m;
+            for (int c = 0; c < mmdsp::kHwCh; ++c)
+            {
+                hwio.in[c] = (in != nullptr && c < nIn && in[c] != nullptr) ? in[c] + off : nullptr;
+                hwio.out[c] = hwStage.data() + (size_t) c * mmrt::kMaxBlock;
+            }
+            const uint64_t hwChunk = ++hwChunkId;
+            hwio.chunk.store (hwChunk, std::memory_order_release);
             rt->render (mixL, mixR, m);
             if (capOn.load (std::memory_order_acquire))
                 for (int i = 0; i < m && capN < capL.size(); ++i) { capL[capN] = mixL[i]; capR[capN] = mixR[i]; ++capN; } // buffers sized in captureStart
@@ -3861,7 +3879,8 @@ public:
                 for (int c = 0; c < nOut; ++c)
                 {
                     if (out[c] == nullptr) continue;
-                    const float v = nOut == 1 ? 0.5f * (l + r) : (c == 0 ? l : (c == 1 ? r : 0.0f));
+                    const int lc = measuring ? rtOut : 0; // a ping on a hardware insert's send pair plays there only
+                    const float v = nOut == 1 ? 0.5f * (l + r) : (c == lc ? l : (c == lc + 1 ? r : 0.0f));
                     out[c][off + i] = v;
                     op = std::max (op, std::abs (v));
                 }
@@ -3889,6 +3908,16 @@ public:
                 for (int c = 0; c < nOutMon; ++c) outOff[c] = out[c] != nullptr ? out[c] + off : nullptr;
                 mon.process (inOff, nInRec, m, outOff, nOutMon, nullptr, nullptr);
             }
+            // R12b-hardware-inserts: hardware insert sends go out on the outputs their insert claimed this chunk, added on top of
+            // whatever is there (the send pair should not be the speaker pair; the UI says so). Muted while a round trip is measured.
+            if (! measuring)
+                for (int c = 0; c < std::min (nOut, mmdsp::kHwCh); ++c)
+                {
+                    if (out[c] == nullptr || hwio.claim[c].load (std::memory_order_acquire) != hwChunk) continue;
+                    const float* s = hwio.out[c];
+                    for (int i = 0; i < m; ++i) { out[c][off + i] += s[i]; op = std::max (op, std::abs (out[c][off + i])); }
+                }
+            hwio.chunk.store (0, std::memory_order_release);
             // ST6b: LTC reader / leader (dedicated output channel, overwritten). Muted while a round trip is measured.
             if (! measuring) ltc.process (in, nIn, out, nOut, off, m, rt->publishedPlayhead(), rt->publishedPlaying(), midiBlockNs);
             off += m;
@@ -3944,6 +3973,7 @@ private:
     std::atomic<bool> nullInRestart { false };
     int64_t nullInPos = 0; // written only by the thread that drives the null clock
     std::atomic<int> roundTripInputIdx { 0 }; // 0-based input recorded by measureRoundTrip (HW-SCARLETT-2d)
+    std::atomic<int> roundTripOutputIdx { 0 }; // 0-based first output of the impulse pair (hardware insert ping)
     int nullLoopback = -1; // DAW-ASIO2c test hook: simulated cable delay for measureRoundTrip (-1 = none: silence comes back)
     mmdev::RoundTripCapture roundTrip;
     int roundTripRate = 0;
@@ -3974,6 +4004,9 @@ private:
     float toneGain = 0.0f;
     double phase = 0.0, sr = 48000.0;
     float mixL[mmrt::kMaxBlock] = {}, mixR[mmrt::kMaxBlock] = {}; // callback scratch, preallocated
+    // R12b-hardware-inserts: send staging, kHwCh device outputs x kMaxBlock frames (allocated here, used by the callback only).
+    std::vector<float> hwStage = std::vector<float> ((size_t) mmdsp::kHwCh * mmrt::kMaxBlock, 0.0f);
+    uint64_t hwChunkId = 0; // audio thread: id of the last chunk (never 0 for a real chunk)
     float spkL[mmrt::kMaxBlock] = {}, spkR[mmrt::kMaxBlock] = {}; // speaker stage input (mix + monitor + tone), preallocated
 };
 
@@ -5117,7 +5150,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         {
             if (req.roundTripOffset < 0)
             {
-                const auto e = engine.measureRoundTrip (req.roundTripInput);
+                const auto e = engine.measureRoundTrip (req.roundTripInput, req.roundTripOutput);
                 reply = e.empty() ? replyOk (req.id, engine.roundTripChunk (0)) : replyError (req.id, e);
             }
             else reply = engine.hasRoundTrip() ? replyOk (req.id, engine.roundTripChunk (req.roundTripOffset)) : replyError (req.id, "no round-trip recording");

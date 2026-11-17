@@ -61,7 +61,14 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 37
+export const PROTOCOL_VERSION = 38
+/**
+ * Version38 (R12b-hardware-inserts) adds the hardware insert kind 17 (send pair out, return pair in, measured round trip as
+ * its latency) and the optional `outputChannel` of `measureRoundTrip` (the ping on that insert's send pair). Field-level: only
+ * a chain with kind 17, or a ping on another pair than 1-2, needs 38.
+ */
+export const HARDWARE_INSERT_PROTOCOL = 38
+const HARDWARE_INSERT_KIND = 17
 /**
  * Version37 (R12b-monitoring) adds `monitorSpeakers`: the active speaker set of the monitor section (speaker map, trim, distance
  * delay, bass management) applied at the device write only (src/shared/monitorSpeakers.ts). Older services simply never get it.
@@ -207,6 +214,8 @@ export const ROUND_TRIP_CHUNK_FRAMES = 8000
 export const MAX_LOOPBACK_DELAY_FRAMES = 4096
 /** Highest 1-based input channel `measureRoundTrip` may record (mirrors mmrec::kMaxDeviceInputs). */
 export const MAX_ROUND_TRIP_INPUT = 64
+/** Highest 1-based first output of the pair a `measureRoundTrip` ping plays on (protocol 38; mirrors mmdsp::kHwCh). */
+export const MAX_ROUND_TRIP_OUTPUT = 32
 /** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
 export const MAX_RENDER_PULL_FRAMES = 4096
 /** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
@@ -265,7 +274,7 @@ export type AudioRequest =
    * DAW-ASIO2c (v10): without `offset` plays the round-trip impulse once on the open output pair and records input 1 for
    * impulse + 1 s, then replies with the first chunk; with `offset` returns a further chunk of that last recording.
    */
-  | { type: 'measureRoundTrip'; id: number; offset?: number; /** 1-based input to record, default 1 (HW-SCARLETT-2d). */ inputChannel?: number }
+  | { type: 'measureRoundTrip'; id: number; offset?: number; /** 1-based input to record, default 1 (HW-SCARLETT-2d). */ inputChannel?: number; /** Protocol 38: 1-based first output of the impulse pair, default 1. */ outputChannel?: number }
   /**
    * Protocol 29: no `offset` = play the room sweep (Hz, seconds, linear level 0..1; defaults 20 / 20000 / 6 / 0.5, tail 3 s)
    * on the open output pair and record `inputChannel`; the reply is the first chunk. `offset` = read the recording from there.
@@ -523,6 +532,8 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && anyInsert(type, msg, (x) => x['kind'] === HARDWARE_INSERT_KIND)) return HARDWARE_INSERT_PROTOCOL // field-level
+  if (msg && type === 'measureRoundTrip' && msg['outputChannel'] !== undefined && msg['outputChannel'] !== 1) return HARDWARE_INSERT_PROTOCOL
   if (msg && usesSurround(type, msg)) return SURROUND_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['kind'] === MULTIBAND_KIND)) return MULTIBAND_PROTOCOL // field-level
   if (msg && usesFollowerTargets(type, msg)) return FOLLOWER_TARGETS_PROTOCOL // field-level
@@ -779,7 +790,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   testTone: ['on'],
   debugUnplug: ['plugged'],
   deviceControlPanel: [],
-  measureRoundTrip: ['offset', 'inputChannel'],
+  measureRoundTrip: ['offset', 'inputChannel', 'outputChannel'],
   measureSweep: ['offset', 'inputChannel', 'startHz', 'endHz', 'seconds', 'level', 'tailSeconds'],
   setGraph: ['graph'],
   setAutomation: ['gen', 'part', 'parts', 'lanes'],
@@ -1037,6 +1048,7 @@ function validateRenderRequest(m: Record<string, unknown>): { ok: false; error: 
       return m['manual'] === undefined || typeof m['manual'] === 'boolean' ? null : bad('bad manual flag')
     case 'measureRoundTrip':
       if (m['inputChannel'] !== undefined && !whole(m['inputChannel'], 1, MAX_ROUND_TRIP_INPUT)) return bad('input channel out of range')
+      if (m['outputChannel'] !== undefined && !whole(m['outputChannel'], 1, MAX_ROUND_TRIP_OUTPUT)) return bad('output channel out of range')
       return m['offset'] === undefined || whole(m['offset'], 0, 192_000 + 64 + 4096) ? null : bad('offset out of range')
     case 'measureSweep': {
       // Outer bounds only (mirrors native parseRequest); the service checks endHz against the open device's rate.

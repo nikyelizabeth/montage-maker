@@ -805,6 +805,7 @@ public:
         autoMixBuf.assign ((size_t) (kMaxWorkers + 1) * kAutoPositions * kMaxBlock, 0.0f); // DAW-E7c per-sample dry/wet curves
         autoPrmBuf.assign ((size_t) (kMaxWorkers + 1) * mmph::maxParamsFor (kMaxBlock), mmph::ParamEvt {}); // DAW-E7c2 changes
         chains.reset (new mmdsp::Chain[(size_t) kMaxTracks + 1]);
+        for (int i = 0; i <= kMaxTracks; ++i) chains[(size_t) i].hw = &hwIo; // hardware inserts (R12b-hardware-inserts)
         for (auto& s : state) s = SlotState {};
         if (auto f = poolFactory.load (std::memory_order_acquire)) setWorkerHost (f (*this));
     }
@@ -820,6 +821,9 @@ public:
     ParamSlot& slot (int i) { return slots[(size_t) i]; }
     // Insert chain of a track slot, or of the master when i == kMaxTracks (DAW-C8).
     mmdsp::Chain& chain (int i) { return chains[(size_t) i]; }
+    // Device view of the hardware inserts (mmdsp::HwIo). The device callback (audio thread) fills it before render() and
+    // reads the claimed send channels after it; engines nobody fills (offline renders) keep chunk 0 = no device.
+    mmdsp::HwIo& hardwareIo() { return hwIo; }
 
     // DAW-E3a2 hosted plugin inserts (design section 14): per chain (tracks + master at kMaxTracks) up to kMaxPluginSlots,
     // run after the built-in chain, before the fader, inside the node's fault guard. Control/supervisor thread publishes a
@@ -1416,6 +1420,7 @@ private:
     MonoSourceContext segmentContext {};
     std::atomic<uint64_t> sourceFailures { 0 };
     std::unique_ptr<mmdsp::Chain[]> chains; // kMaxTracks track chains + the master chain (index kMaxTracks)
+    mmdsp::HwIo hwIo;                       // hardware inserts' device view (see hardwareIo)
     std::array<std::unique_ptr<float[]>, mmdsp::kHeavyBuffers> heavyPool;
     int heavyUsed = 0; // control thread only
     // 3589aa: buffers given back and zeroed, ready for reuse; positions whose buffer is waiting to be detached. Control thread.

@@ -21,7 +21,8 @@ import {
   type Resolved,
   parseChannelNames
 } from '../shared/audioDevices'
-import { MAX_SWEEP_FRAMES, type AudioRequest } from '../shared/audioProtocol'
+import { MAX_ROUND_TRIP_INPUT, MAX_ROUND_TRIP_OUTPUT, MAX_SWEEP_FRAMES, type AudioRequest } from '../shared/audioProtocol'
+import { HW_INSERT_MAX_LATENCY } from '../shared/audioInserts'
 import { CONV_IR_MAX_SECONDS } from '../shared/music/convIr'
 import { SWEEP_DEFAULTS, deconvolve, levelVerdict, makeSweep, onsetFrame, peakDb, sweepSpecProblem, type LevelVerdict, type SweepSpec } from '../shared/music/spaceMeasure'
 import { findMeasured, findRoundTrip, makeImpulse, normalizeRoundTrips, storeRoundTrip, type MeasuredRoundTrip, type RoundTripKey } from '../shared/audioRoundTrip'
@@ -310,6 +311,33 @@ export class DeviceController {
     const list = storeRoundTrip(await this.roundTrips(), key, r, now)
     if (this.roundTripStore) await this.roundTripStore.write(list)
     return { ok: true, value: findMeasured(list, key)! }
+  }
+
+  /**
+   * R12b-hardware-inserts ping: plays the impulse on the hardware insert's send pair (`sendOutput`, 1-based first output) and
+   * records its return input (`returnInput`), so the round trip through the outboard gear is measured. The result is only
+   * returned (the insert stores it with the device rate it was measured at); it never replaces the device's own round trip.
+   */
+  async pingHardwareInsert(sendOutput: number, returnInput: number): Promise<Result<{ samples: number; sampleRate: number; confidence: number }>> {
+    if (!this.allowMeasure()) return fail('Stop recording before measuring the hardware insert.')
+    if (!this.roundTripKeyNow()) return fail('Open an audio device first.')
+    if (!this.current.inputId) return fail('Choose an input device first: the ping records the return input.')
+    if (!Number.isInteger(sendOutput) || sendOutput < 1 || sendOutput > MAX_ROUND_TRIP_OUTPUT) return fail('Choose the send outputs first.')
+    if (!Number.isInteger(returnInput) || returnInput < 1 || returnInput > MAX_ROUND_TRIP_INPUT) return fail('Choose the return inputs first.')
+    const rate = this.current.sampleRate!
+    const first = await this.call({ type: 'measureRoundTrip', inputChannel: returnInput, outputChannel: sendOutput })
+    if (!first.ok) return first
+    const rec = readRoundTripChunks(first.value)
+    if (!rec) return fail('The audio engine sent a recording that could not be read.')
+    while (rec.next !== null) {
+      const more = await this.call({ type: 'measureRoundTrip', offset: rec.next })
+      if (!more.ok) return more
+      if (!rec.add(more.value)) return fail('The audio engine sent a recording that could not be read.')
+    }
+    const r = findRoundTrip(makeImpulse(64), rec.samples)
+    if (!r.ok) return fail(`No signal came back. Check that outputs ${sendOutput}-${sendOutput + 1} feed the device and that it returns to inputs ${returnInput}-${returnInput + 1}.`)
+    if (r.samples > HW_INSERT_MAX_LATENCY) return fail('The round trip is longer than a hardware insert can compensate.')
+    return { ok: true, value: { samples: r.samples, sampleRate: rate, confidence: r.confidence } }
   }
 
   /**

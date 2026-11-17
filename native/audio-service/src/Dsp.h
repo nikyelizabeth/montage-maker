@@ -59,6 +59,14 @@
 //                detector band, to tune p0). Below the threshold the output is the input bit for bit. No latency, no heavy buffer.
 //  16 Multiband  3..5 band compressor, Linkwitz-Riley crossovers; parameter layout and behaviour in Multiband.h. Latency =
 //                its look-ahead (p30 ms, mbLook). No heavy buffer (the look-ahead uses the Fx's own delay line).
+//  17 Hardware   External hardware insert (R12b-hardware-inserts): the signal leaves on a device output pair and comes back on an
+//                input pair. p0 send output (1-based first channel of the pair, 1..kHwCh), p1 return input (1-based first
+//                channel), p2 round trip in frames (measured by the ping, 0..kMaxHwLat; reported as latency to PDC), p3 send gain
+//                dB (-24..24), p4 return gain dB (-24..24), p5 channels 0 stereo pair / 1 mono (send (L+R)/2 on p0 only, return p1
+//                on both sides). Needs the device view HwIo (the engine's, filled by the device callback per chunk); without a
+//                device (offline render, tests, no chunk yet) it passes the input through delayed by p2, so every path stays
+//                aligned. Heavy buffer: per channel [0, kHwRing) the chain's dry-delay ring, [kHwRing, 2 kHwRing) the no-device
+//                ring (latencies above kMaxLat do not fit the chain's own dry line).
 #pragma once
 
 #include <algorithm>
@@ -119,8 +127,11 @@ constexpr float kSlew = 1.0f / 256.0f;          // dry/wet and bypass glide per 
 // Ids are append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): never renumber, a removed type keeps its id.
 enum class FxType : uint8_t { None = 0, Eq = 1, HighPass = 2, LowPass = 3, Compressor = 4, Limiter = 5, Gate = 6, Delay = 7, Reverb = 8, ParametricEq = 9,
                                Saturation = 10, Utility = 11, Chorus = 12, Flanger = 13, ConvReverb = 14, DeEsser = 15,
-                               Multiband = 16 };
-constexpr int kTypeCount = 17;
+                               Multiband = 16, Hardware = 17 };
+constexpr int kTypeCount = 18;
+constexpr int kHwCh = 32;                       // device channels a hardware insert may address (send output / return input)
+constexpr int kMaxHwLat = 131072;               // largest round trip a hardware insert reports, frames (2.7 s at 48 kHz)
+constexpr int kHwRing = 140000;                 // per-channel ring length inside the heavy buffer (> kMaxHwLat; 2 rings fit)
 // A wire id this build can run.
 inline bool typeKnown (int k) { return k > 0 && k < kTypeCount; }
 
@@ -197,6 +208,7 @@ inline void defaultParams (FxType t, float* p)
             p[20] = -20; p[21] = 2; p[22] = 5; p[23] = 100; p[24] = 0;
             p[25] = -20; p[26] = 2; p[27] = 3; p[28] = 80; p[29] = 0;
             break;
+        case FxType::Hardware: p[0] = 3; p[1] = 1; break; // outputs 3-4 (not the main pair), inputs 1-2, not measured, 0 dB, stereo
         case FxType::ParametricEq:
             // 6 flat bands (low shelf, 4 bells, high shelf), high-/low-pass off, output 0 dB: a bit-exact passthrough
             p[0] = 2; p[1] = 80; p[2] = 0; p[3] = 0.7f;
@@ -211,7 +223,24 @@ inline void defaultParams (FxType t, float* p)
     }
 }
 
-inline bool needsHeavy (FxType t) { return t == FxType::Delay || t == FxType::Reverb || t == FxType::Chorus || t == FxType::Flanger; }
+inline bool needsHeavy (FxType t) { return t == FxType::Delay || t == FxType::Reverb || t == FxType::Chorus || t == FxType::Flanger || t == FxType::Hardware; }
+// Hardware insert round trip in frames (p2, clamped 0..kMaxHwLat; NaN = 0).
+inline int hwLatency (const float* p) { return p[2] >= 1.0f ? (int) std::min<double> (std::floor ((double) p[2] + 0.5), (double) kMaxHwLat) : 0; }
+// 0-based first device channel from a 1-based parameter (1..kHwCh-1 for a pair's first channel; NaN = channel 1).
+inline int hwChannel (float v) { return v >= 1.0f ? std::min ((int) std::floor ((double) v + 0.5), kHwCh) - 1 : 0; }
+
+// Device view for hardware inserts for one chunk of the device callback (R12b-hardware-inserts). Owned by the engine; the
+// device callback (the audio thread) fills it before Engine::render and reads the claimed send channels after it; a graph
+// worker that renders a track only reads `in` and writes the `out` channels it claimed. No allocation, no locks.
+struct HwIo
+{
+    std::atomic<uint64_t> chunk { 0 };       // id of the current chunk; 0 = no device (hardware inserts pass through, delayed)
+    int frames = 0;                          // frames of this chunk (<= kMaxBlockDsp)
+    const float* in[kHwCh] = {};             // device inputs at the chunk's first frame (null = no such input)
+    float* out[kHwCh] = {};                  // send staging per device output, kMaxBlockDsp frames each (owner: the callback)
+    std::atomic<uint64_t> claim[kHwCh];      // chunk id of the insert that writes out[c] this chunk (one writer per channel)
+    HwIo() { for (auto& c : claim) c.store (0, std::memory_order_relaxed); }
+};
 // Types that run on a control-thread-built convolver (InsertParams::conv) instead of a pool buffer.
 inline bool needsConv (FxType t) { return t == FxType::ConvReverb; }
 // Convolution reverb: frames of the crossfade from the previous IR to a new one (~50 ms).
@@ -289,6 +318,7 @@ inline int latencyFor (FxType t, const float* p, double rate)
     if (t == FxType::Saturation) return saturationLatency (p);
     if (t == FxType::ConvReverb) return mmconv::kLat;
     if (t == FxType::Multiband) return std::clamp ((int) std::lround (clampf (p[30], 0, 10) * 0.001 * rate), 0, kMaxLat); // mbLook
+    if (t == FxType::Hardware) return hwLatency (p); // the measured round trip (frames at the device rate it was measured at)
     return 0;
 }
 // With the type's default parameters (tests).
@@ -513,6 +543,7 @@ public:
             case FxType::ConvReverb: convReverb (p, L, R, n, rate); break;
             case FxType::DeEsser: deEss (p, L, R, n, rate, m); break;
             case FxType::Multiband: m.grDb.store ((float) mb.process (p, L, R, n, rate, ring, lw), std::memory_order_relaxed); break;
+            case FxType::Hardware: hardware (p, L, R, n, heavy); break;
             default: break;
         }
         if (ms != 0)
@@ -526,6 +557,11 @@ public:
     // call (cur may be null while the control thread builds the first one: the wet signal is then silent). Only pointers
     // loaded for this call are ever dereferenced.
     void bindConv (mmconv::Convolver* c, mmconv::Convolver* old) { convIn = c; convOldIn = old; }
+
+    // Device view a hardware insert sends to / returns from, and the frame of the current chunk this call starts at (both set
+    // by the owning Chain before process; io null = no device).
+    const HwIo* io = nullptr;
+    int hwAt = 0;
 
     // Clears the tail/state (also called on a type change, and when an insert has been bypassed for good).
     void reset (FxType t, double rate, float* heavy)
@@ -564,7 +600,8 @@ public:
         gDrive = gPost = gWidth = gLeft = gRight = Glide {};
         std::memset (dqIdx, 0, sizeof (dqIdx)); std::memset (dqVal, 0, sizeof (dqVal));
         sampleIdx = 0;
-        if (heavy != nullptr && needsHeavy (t))
+        hwW = 0; hwFill = 0; // the no-device ring's old content is masked by hwFill, not erased
+        if (heavy != nullptr && needsHeavy (t) && t != FxType::Hardware) // hardware rings are masked by their fill counts instead
         {
             const int len = std::min (kHeavyFrames, (int) (1.2 * rate) + 8);
             std::memset (heavy, 0, sizeof (float) * (size_t) len);
@@ -574,6 +611,65 @@ public:
     }
 
 private:
+    // ---- hardware insert (type 17), audio thread or the graph worker rendering this track; no allocation, no locks ----
+    int hwW = 0, hwFill = 0;   // no-device ring: write index, frames written since reset (older reads are silence)
+    uint64_t hwOwn[2] = {};    // chunk for which this insert claimed its send channel(s)
+
+    // One send channel for this chunk: true when this insert writes it (claimed now or earlier in the same chunk). A channel
+    // another insert claimed first is not written (its signal would be mixed by two writers at once).
+    bool hwClaim (int side, int c, uint64_t ch, int frames)
+    {
+        if (c < 0 || c >= kHwCh || io->out[c] == nullptr) return false;
+        if (hwOwn[side] == ch) return true;
+        auto& slot = const_cast<HwIo*> (io)->claim[c];
+        uint64_t prev = slot.load (std::memory_order_relaxed);
+        if (prev == ch || ! slot.compare_exchange_strong (prev, ch, std::memory_order_acq_rel)) return false;
+        hwOwn[side] = ch;
+        std::memset (io->out[c], 0, sizeof (float) * (size_t) frames); // frames this insert never reaches stay silent
+        return true;
+    }
+
+    void hardware (const float* p, float* L, float* R, int n, float* heavy)
+    {
+        const uint64_t ch = io != nullptr ? io->chunk.load (std::memory_order_acquire) : 0;
+        if (ch == 0)
+        {
+            // No device: pass through, delayed by the round trip, so the track lines up exactly as PDC planned it.
+            const int lat = hwLatency (p);
+            float* a = heavy + kHwRing;
+            float* b = heavy + kHeavyFrames + kHwRing;
+            for (int i = 0; i < n; ++i)
+            {
+                a[hwW] = L[i]; b[hwW] = R[i];
+                if (hwFill < kHwRing) ++hwFill;
+                const int rp = (hwW + kHwRing - lat) % kHwRing;
+                const bool valid = lat < hwFill;
+                L[i] = valid ? a[rp] : 0.0f; R[i] = valid ? b[rp] : 0.0f;
+                hwW = (hwW + 1) % kHwRing;
+            }
+            return;
+        }
+        const int at = hwAt, frames = io->frames;
+        const bool mono = p[5] >= 0.5f;
+        const int so = hwChannel (p[0]), ri = hwChannel (p[1]);
+        const float sg = (float) dbToLin (clampf (p[3], -24, 24)), rg = (float) dbToLin (clampf (p[4], -24, 24));
+        const int m = std::max (0, std::min (n, frames - at)); // frames of this call inside the chunk (more = a bug upstream: silence)
+        float* sL = hwClaim (0, so, ch, frames) ? io->out[so] + at : nullptr;
+        float* sR = mono ? nullptr : (hwClaim (1, so + 1, ch, frames) ? io->out[so + 1] + at : nullptr);
+        for (int i = 0; i < m; ++i)
+        {
+            if (mono) { if (sL != nullptr) sL[i] = 0.5f * (L[i] + R[i]) * sg; }
+            else { if (sL != nullptr) sL[i] = L[i] * sg; if (sR != nullptr) sR[i] = R[i] * sg; }
+        }
+        const float* rL = ri < kHwCh ? io->in[ri] : nullptr;
+        const float* rR = mono ? rL : (ri + 1 < kHwCh ? io->in[ri + 1] : nullptr);
+        for (int i = 0; i < n; ++i)
+        {
+            L[i] = (i < m && rL != nullptr) ? rL[at + i] * rg : 0.0f;
+            R[i] = (i < m && rR != nullptr) ? rR[at + i] * rg : 0.0f;
+        }
+    }
+
     FxType cur = FxType::None;
     float* curHeavy = nullptr; // the buffer the delay/reverb state was set up on
     double curRate = 0;
@@ -1400,7 +1496,7 @@ inline int insertLatency (const InsertParams& ip, double rate)
 {
     const auto t = (FxType) ip.type.load();
     if (t != FxType::Limiter && t != FxType::Gate && t != FxType::Saturation && t != FxType::ConvReverb && t != FxType::Multiband
-        && t != FxType::Compressor) return 0;
+        && t != FxType::Compressor && t != FxType::Hardware) return 0;
     float p[kParams];
     for (int j = 0; j < kParams; ++j) p[j] = ip.p[j].load (std::memory_order_relaxed);
     return latencyFor (t, p, rate);
@@ -1442,6 +1538,9 @@ public:
     // processors (so a NaN in a filter/delay state is gone) and every insert fades back in from dry.
     std::atomic<bool> flush { false };
 
+    // Device view for hardware inserts (the engine's; set once by the control thread before any render, null = none).
+    const HwIo* hw = nullptr;
+
     // keys: null, or kMaxInserts entries (one per position). tv: the graph's tempo map at this block, or null.
     // au: automated parameter / dry-wet values for this call, or null (the atomics only).
     void process (float* L, float* R, int n, double rate, const KeyIn* keys = nullptr, const TempoView* tv = nullptr, const ChainAuto* au = nullptr)
@@ -1452,9 +1551,19 @@ public:
                 auto& st = state[k];
                 bindConv (st, ins[k]);
                 if (st.type != FxType::None) st.fx.reset (st.type, rate, ins[k].heavy.load (std::memory_order_acquire));
-                st.type = FxType::None; st.wet = 0; st.idle = false; st.dryW = 0;
+                st.type = FxType::None; st.wet = 0; st.idle = false; st.dryW = 0; st.hwW = 0; st.hwFill = 0;
                 std::memset (st.dry, 0, sizeof (st.dry));
             }
+        // Hardware inserts: which frame of the device chunk this call starts at. Every call of the chunk covers the next frames
+        // (grid pieces), counted here for the whole chain, so a position that skips a call (bypassed) still reads the right frames.
+        int hwAt = 0;
+        if (hw != nullptr)
+        {
+            const uint64_t ch = hw->chunk.load (std::memory_order_acquire);
+            if (ch != hwChunk) { hwChunk = ch; hwCursor = 0; }
+            hwAt = hwCursor;
+            if (ch != 0) hwCursor = std::min (hwCursor + n, kMaxBlockDsp); // bounded: a chunk never holds more frames
+        }
         for (int k = 0; k < kMaxInserts; ++k)
         {
             auto& ip = ins[k];
@@ -1490,11 +1599,12 @@ public:
             // starts at its target level too: fading it in from dry would let the unlimited input past the ceiling (a fresh
             // offline render or a flush sets every chain up anew, so the first 256 frames of an export were over it). Both
             // paths start from silence for the limiter's latency, so nothing clicks.
-            if (st.type != t) { const bool added = st.type == FxType::None && t != FxType::Limiter; st.type = t; st.wet = added ? 0.0f : target; st.idle = false; st.dryW = 0; std::memset (st.dry, 0, sizeof (st.dry)); }
+            if (st.type != t) { const bool added = st.type == FxType::None && t != FxType::Limiter; st.type = t; st.wet = added ? 0.0f : target; st.idle = false; st.dryW = 0; st.hwW = 0; st.hwFill = 0; std::memset (st.dry, 0, sizeof (st.dry)); }
+            const bool hwType = t == FxType::Hardware;
             if (target == 0.0f && st.wet == 0.0f)
             {
                 if (! st.idle) { st.fx.reset (t, rate, heavy); st.idle = true; }
-                if (lat > 0) delayDry (st, L, R, n, lat); // a bypassed limiter keeps its latency
+                if (lat > 0) { if (hwType) delayDryHw (st, heavy, L, R, n, lat); else delayDry (st, L, R, n, lat); } // a bypassed limiter keeps its latency
                 ip.meter.grDb.store (0.0f, std::memory_order_relaxed);
                 continue;
             }
@@ -1505,8 +1615,9 @@ public:
             {
                 std::memcpy (dryL, L, sizeof (float) * (size_t) n);
                 std::memcpy (dryR, R, sizeof (float) * (size_t) n);
-                if (lat > 0) delayDry (st, dryL, dryR, n, lat);
+                if (lat > 0) { if (hwType) delayDryHw (st, heavy, dryL, dryR, n, lat); else delayDry (st, dryL, dryR, n, lat); }
             }
+            st.fx.io = hw; st.fx.hwAt = hwAt;
             st.fx.process (t, p, L, R, n, rate, heavy, ip.meter, keys != nullptr ? keys[k].l : nullptr, keys != nullptr ? keys[k].r : nullptr, tv);
             if (blend)
             {
@@ -1535,9 +1646,29 @@ private:
         float dry[2][kMaxLat + 1] = {};
         float lastP[kParams] = {};
         int dryW = 0;
+        int hwW = 0, hwFill = 0; // hardware insert dry ring in the heavy buffer (delayDryHw)
     };
     St state[kMaxInserts];
     float dryL[kMaxBlockDsp], dryR[kMaxBlockDsp];
+    uint64_t hwChunk = 0; // device chunk hwCursor counts in (HwIo::chunk)
+    int hwCursor = 0;     // frames of that chunk already processed by this chain
+
+    // Hardware insert dry line: round trips are longer than the St::dry line (kMaxLat), so it lives in the insert's heavy
+    // buffer, [0, kHwRing) per channel. Frames older than what was written since the type was set read as silence.
+    static void delayDryHw (St& st, float* heavy, float* L, float* R, int n, int lat)
+    {
+        float* a = heavy;
+        float* b = heavy + kHeavyFrames;
+        for (int i = 0; i < n; ++i)
+        {
+            a[st.hwW] = L[i]; b[st.hwW] = R[i];
+            if (st.hwFill < kHwRing) ++st.hwFill;
+            const int rp = (st.hwW + kHwRing - lat) % kHwRing;
+            const bool valid = lat < st.hwFill;
+            L[i] = valid ? a[rp] : 0.0f; R[i] = valid ? b[rp] : 0.0f;
+            st.hwW = (st.hwW + 1) % kHwRing;
+        }
+    }
 
     static void bindConv (St& st, InsertParams& ip)
     {

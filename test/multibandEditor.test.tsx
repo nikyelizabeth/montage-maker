@@ -54,7 +54,7 @@ function mount(ins: Ins): { change: Change; label: string }[] {
 
 test('multiband: wire id 16, 32 parameters in native order, look-ahead and band count are choices', () => {
   assert.equal(ai.INSERT_TYPE_ID.multiband, 16)
-  assert.equal(MAX_INSERT_KIND, 16)
+  assert.ok(MAX_INSERT_KIND >= 16, 'multiband is a known kind (17 = hardware insert came later)')
   const t = ai.INSERT_PARAMS.multiband
   assert.equal(t.length, ai.MAX_INSERT_PARAMS)
   assert.deepEqual(t.slice(0, 5).map((p) => p.key), ['bands', 'x1', 'x2', 'x3', 'x4'])
@@ -87,14 +87,14 @@ test('multiband presets are valid and are written as preset file version 2', () 
   }
 })
 
-test('protocol: only a request with a multiband needs 35; the validator accepts kind 16 and refuses 17', () => {
+test('protocol: only a request with a multiband needs 35; the validator accepts kind 16 and refuses 18', () => {
   const req = { ...ai.insertRequest('t1', 0, ai.newInsert('m', 'multiband')), id: 1 }
   assert.equal(req.kind, 16)
   assert.equal(proto.requiredVersion('setInsert', req as unknown as Record<string, unknown>), proto.MULTIBAND_PROTOCOL)
   assert.equal(proto.MULTIBAND_PROTOCOL, 35)
   assert.ok(proto.requiredVersion('setInsert', ai.insertRequest('t1', 0, ai.newInsert('c', 'compressor')) as unknown as Record<string, unknown>) < 35)
   assert.equal(proto.validateRequest(req as unknown as Record<string, unknown>).ok, true)
-  assert.equal(proto.validateRequest({ ...req, kind: 17 } as unknown as Record<string, unknown>).ok, false)
+  assert.equal(proto.validateRequest({ ...req, kind: 18 } as unknown as Record<string, unknown>).ok, false)
 })
 
 test('editor model: crossovers mirror the engine (ascending, 1.2x apart, below 0.45 x rate) and unused controls', () => {

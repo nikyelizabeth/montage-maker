@@ -38,6 +38,8 @@ Mastering scopes (R12b-meter-scopes-MT2): `src/MeterScopes.h` (own code) is fed 
 7. Everything time-dependent is a function of the absolute output sample count, never of the callback size (block-size independence is tested bit for bit).
 8. Every value that arrives over the pipe is range-checked before it enters the queue (`parseGraph`, `validateEngineRequest`, `Controller::*`).
 
+Hardware inserts (R12b-hardware-inserts, protocol 38): built-in type 17 (`Dsp.h` `FxType::Hardware`) sends its input to a device output pair and replaces it with an input pair. The device callback fills `Engine::hardwareIo()` (`mmdsp::HwIo`: this chunk's input pointers, per-output send staging, a chunk id) before `render()`, adds the send channels an insert claimed (one writer per channel and chunk, compare-exchange on the chunk id) to the outputs after the device write, and sets the chunk id back to 0 so a render outside the callback never reads the pointers. Without a device the insert is its round trip as a pure delay (offline renders line up exactly). The measured round trip (p2) is the insert's latency (`latencyFor`, PDC); the dry line for latencies above `kMaxLat` lives in the insert's heavy buffer. The ping is `measureRoundTrip` with `outputChannel` (impulse on that pair). Tests: `mm-rt-test hwinsert` (simulated cable, PDC bit-exact, no allocation, 0/1/3 workers) and `test/hardwareInsert.test.ts` (service ping on the null device, getPdc).
+
 How it is checked: `rt_test` fails if `render()` allocates (counting `operator new` while `RtGuard` is active; covers rendering, command application, looping and crossfades). Locks, I/O and unbounded loops are checked by review against the list above; add the file/function to this list when new code joins the callback.
 
 

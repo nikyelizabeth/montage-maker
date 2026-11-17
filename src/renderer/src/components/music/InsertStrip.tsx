@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  FACTORY_PRESETS, INSERT_TYPES, MAX_INSERTS, UNAVAILABLE_INSERT_LABEL, addInsert, applyPreset, changeInsert, fullParams, insertUnavailable, moveInsert, newInsert, removeInsert,
+  FACTORY_PRESETS, OFFERED_INSERT_TYPES, MAX_INSERTS, UNAVAILABLE_INSERT_LABEL, addInsert, applyPreset, changeInsert, fullParams, insertUnavailable, moveInsert, newInsert, removeInsert,
   type InsertType, type MusicInsert
 } from '../../../../shared/audioInserts'
 import { MAX_GAIN_DB, MIN_GAIN_DB, type MusicCommand, type MusicSection, type MusicSend, type MusicSource } from '../../../../shared/music/model'
@@ -137,11 +137,11 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
         <select className="ins-add" data-testid="insert-add" aria-label={`Add insert to ${name}`} value="" onChange={(e) => {
           const v = e.target.value
           if (v.startsWith('p:')) addPreset(Number(v.slice(2)))
-          else if ((INSERT_TYPES as readonly string[]).includes(v)) add(v as InsertType)
+          else if ((OFFERED_INSERT_TYPES as readonly string[]).includes(v)) add(v as InsertType)
         }}>
           <option value="">+ Insert</option>
           {/* every type and preset is offered: the editor covers choices and appended parameters the old sliders could not */}
-          {INSERT_TYPES.map((t) => (
+          {OFFERED_INSERT_TYPES.map((t) => (
             <option key={t} value={t}>
               {NAMES[t]}
             </option>
