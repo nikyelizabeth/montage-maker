@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { randomBytes } from 'node:crypto'
+import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import { applyMusicCommand, emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 import { recordingCommands, type RecordedFile } from '../src/shared/music/recordedTakes'
 import { checkRecordSource, convertSamples, PENDING_TARGET_ID, placementAtProjectRate, recordSourceKey, recordSourceOptions, recordSourceSpec, sameRecordSource, sourceFromSpec, startForEngine, stripSourceOptions, stripSourceSpec, type RecordSource } from '../src/shared/music/recordRouting'
@@ -8,6 +11,8 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../src/main/audioService'
+import { isEncryptedBuffer } from '../src/main/crypto'
+import { RecordingStore, type Protection } from '../src/main/recordingStore'
 
 let n = 0
 const id = (): string => `id${++n}`
@@ -143,6 +148,51 @@ test('protocol 39: recConfigure source specs are validated and need 39 only when
   assert.ok(validateRecStatus({ ...status, sourceLost: true }).ok)
   assert.ok(!validateRecStatus({ ...status, tracks: [{ ...status.tracks[0], tapLatency: -1 }] }).ok)
   assert.ok(!validateRecStatus({ ...status, tracks: [{ ...status.tracks[0], source: 'bus' }] }).ok)
+})
+
+// Internal sources (bus/master) still open the take through RecordingStore.begin; sealing follows the protection() flag,
+// not the engine source kind. This proves a protected-project bus/master take never leaves plaintext PCM on disk.
+test('a take of an internal source (bus/master) in a protected project is sealed by RecordingStore', async () => {
+  const work = mkdtempSync(path.join(tmpdir(), 'mm-resamp-prot-'))
+  try {
+    const key = randomBytes(32)
+    const domain = randomBytes(16).toString('hex')
+    const prot: Protection = { protected: true, domain, key: () => key }
+    const store = new RecordingStore(work, () => prot)
+    // Same store path AudioRecordingController uses for every armed strip, including bus/master taps.
+    const w = await store.begin({ sampleRate: 48000, channels: [2], startPosition: 0, needsPlacement: true })
+    assert.equal(recordSourceSpec(section(), 'print', { kind: 'bus', id: 'busA' }, 0).ok, true)
+    assert.equal(recordSourceSpec(section(), 'print', { kind: 'master' }, 0).ok, true)
+    const pcm = new Float32Array(256 * 2)
+    for (let i = 0; i < pcm.length; i++) pcm[i] = (i + 1) / 65536
+    const marker = Buffer.alloc(8)
+    marker.writeFloatLE(pcm[0]!, 0)
+    marker.writeFloatLE(pcm[1]!, 4)
+    await w.write(0, 0, pcm)
+    const j = await w.finish()
+    assert.equal(j.protected, true)
+    assert.equal(j.domain, domain)
+    const track = path.join(work, w.id, 't0.mmrec')
+    const raw = readFileSync(track)
+    assert.equal(raw.includes(marker), false, 'plaintext internal-source PCM must not appear on disk')
+    // MMREC1 header (16) + length (4) then the sealed body.
+    assert.ok(isEncryptedBuffer(raw.subarray(20, 20 + raw.readUInt32LE(16))), 'record body must be sealed')
+    const files: string[] = []
+    const walk = (d: string): void => {
+      for (const n of readdirSync(d)) {
+        const f = path.join(d, n)
+        if (statSync(f).isDirectory()) walk(f)
+        else files.push(f)
+      }
+    }
+    walk(work)
+    for (const f of files) {
+      if (f.endsWith('take.json')) continue
+      assert.equal(readFileSync(f).includes(marker), false, `plaintext in ${f}`)
+    }
+  } finally {
+    rmSync(work, { recursive: true, force: true })
+  }
 })
 
 test('a track that recorded an internal source is placed by its own tap latency, not the device round trip', () => {

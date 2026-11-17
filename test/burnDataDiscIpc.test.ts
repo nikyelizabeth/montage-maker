@@ -90,6 +90,16 @@ test('saveIso and burn are refused while a protected project is active (also aft
     const t2 = ((await late.h['disc:data:add']!(late.caller, {})) as { items: { token: string }[] }).items.map((i) => i.token)
     assert.deepEqual(await late.h['disc:data:saveIso']!(late.caller, { tokens: t2, label: 'A' }), { ok: false, error: PROTECTED_DATA_DISC_REFUSAL })
     assert.equal(late.state.isoWrites.length, 0)
+    // Became protected after the first burn gate check and before writing starts (re-check immediately before burn).
+    let burnChecks = 0
+    const lateBurn = setup({
+      picks: [fx.a],
+      protectedActive: () => { burnChecks += 1; return burnChecks >= 2 }
+    })
+    const t3 = ((await lateBurn.h['disc:data:add']!(lateBurn.caller, {})) as { items: { token: string }[] }).items.map((i) => i.token)
+    assert.deepEqual(await lateBurn.h['disc:data:burn']!(lateBurn.caller, { tokens: t3, label: 'A', recorderId: 'r1' }), { ok: false, error: PROTECTED_DATA_DISC_REFUSAL })
+    assert.equal(lateBurn.state.burns.length, 0)
+    assert.ok(burnChecks >= 2)
   } finally {
     await rm(fx.dir, { recursive: true, force: true })
   }

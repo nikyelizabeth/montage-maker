@@ -129,6 +129,9 @@ export function createDataDiscIpc(deps: DataDiscIpcDeps): Record<string, DataDis
       const recorderId = typeof r['recorderId'] === 'string' ? r['recorderId'] : ''
       if (!recorderId || recorderId.length > 512) return { ok: false, error: 'Choose a disc writer.' }
       if (burnAbort) return { ok: false, error: 'A disc is already being burned.' }
+      // Re-check immediately before writing: a protected project may have become active after the first check
+      // (same rule as the ISO path after its save dialog; there is no modal here, but the check is cheap).
+      if (deps.protectedActive()) return { ok: false, error: PROTECTED_DATA_DISC_REFUSAL }
       burnAbort = new AbortController()
       try {
         const lbl = label(r['label'])

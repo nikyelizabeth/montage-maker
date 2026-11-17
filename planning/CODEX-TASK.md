@@ -1,40 +1,32 @@
-﻿## STATE (updated 2026-11-17 by claude)
-Last commit: (see git log, REVIEW-1.6.12 second pass commit)
-Done: both passes (IPC/protocol/disc, then record taps, hardware insert, mix-template store); no critical/high; follow-up planning/queue/REVIEW-1.6.12b-fixes.md written. Task DONE.
-Next action: none (QA-1.6.12 covers the remaining unreviewed areas).
+﻿## STATE (updated 2026-11-17T13:05:00Z by cursor)
+Last commit: (this checkpoint)
+Done: cp1–4 code+tests+help (burn re-check, sealed internal take, setRecordTaps order, hardware-insert monitor warn); typecheck clean; burnDataDiscIpc 4/4; resamplingRecord 12/12; mm-rec-test all passed
+Next action: full npm test once; report + CODEX-LOG + Status done; final commit
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none after this commit (report pending)
 
-# Task
-Status: done
+Status: ready
 Model: sonnet
-Agents: claude
-Id: REVIEW-1.6.12
+Agents: cursor,claude
+Id: REVIEW-1.6.12b-fixes
 Release: 1.6.12
 Lane: A
-Size: medium
-Depends: R12b-strip-core; R12b-formats; R12a-G3-CLAP
-Owns: planning/reports/REVIEW-1.6.12.md only (fixes via follow-up queue files)
-Must-not-touch: src/; native/; planning/queue*
+Size: small
+Depends: REVIEW-1.6.12
+Owns: src/main/burnDataDiscIpcCore.ts; native/audio-service/src/RtEngine.h (setRecordTaps only); test/resamplingRecord*.test.ts; docs/help (hardware insert page)
+Must-not-touch: docs/automation/exposed-commands.json; stable install
 Patent: none known
-Tests: review commits since prior release; security first
-Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
-Cursor-suitable: no
+Tests: targeted tests for each touched file; native: rec_test only; full npm test once before the last commit
 
 # Goal
-Security-first REVIEW of 1.6.12 commits vs task files; small fixes inline; follow-ups for the rest.
+Fix the small findings of planning/reports/REVIEW-1.6.12.md in one task.
 
 ## Checkpoints
-1. Diff review vs Owns/security. Done when report lists findings with severity.
-2. Critical/high either fixed or follow-up queued before QA.
+1. (finding 3) Re-check the protected-project gate in `disc:data:burn` immediately before the burn starts. Done when a test shows a project that became protected after the dialog is refused.
+2. (finding 4) Add a test that a take of an internal source (bus/master) in a protected project is sealed by RecordingStore. If it is not sealed, fix it (high). Done when the test passes.
+3. (finding 5) In `setRecordTaps`, store `recSilence` before `recTap` and use release on both. Done when rec_test passes.
+4. (finding 2) Help page for hardware inserts: warn to lower the monitor level before pinging. Done when the page has the line.
 
-
-## Binding rules (every task)
-- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
-- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
-- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
-- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
-- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
-- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
-- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
-- Unfinished controls stay dark/labelled; never mark mocks done.
+## Manager decisions
+- Finding 1 (`music.mixAb` in the automation allow-list): manager confirms at QA-1.6.12; do not edit the allow-list here.
+- Second RT/native pass not covered yet: surround, multiband, de-esser, sidechain, VCA/macros, modulation, CLAP host, CD/DDP mastering. Cover in QA-1.6.12.

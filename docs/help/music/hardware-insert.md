@@ -10,7 +10,7 @@ Add it from **+ Insert** in **Effects on <track>** (pick **Hardware insert**). O
 
 1. Connect the interface outputs you choose under **Send to** to the gear's input, and the gear's output to the inputs you choose under **Return from**. Turn direct monitoring for those inputs off on the interface.
 2. Open the music workspace with that interface as the audio device (Settings › Audio & MIDI), with an input device chosen.
-3. Press **Ping**. A short click plays on the send outputs and is recorded on the return inputs. The result shows as **Round trip**, for example *812 samples (16.9 ms at 48 kHz)*. It is one **Undo** step.
+3. Lower the monitor level (speakers or headphones) before you ping: Ping plays a short click on the send outputs, which can be loud into real outboard gear or into the room when the send uses your monitor outputs. Then press **Ping**. The click is recorded on the return inputs. The result shows as **Round trip**, for example *812 samples (16.9 ms at 48 kHz)*. It is one **Undo** step.
 
 | Control | What it does |
 |---|---|

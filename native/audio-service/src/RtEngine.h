@@ -3596,8 +3596,9 @@ public:
         for (int s = 0; s < kMaxTracks; ++s)
         {
             auto& p = engine.slot (s);
+            // Store silence before tap (both release): a block must not see the tap while the silence flag is still stale.
+            p.recSilence.store (std::find (silenceSlots.begin(), silenceSlots.end(), s) != silenceSlots.end(), std::memory_order_release);
             p.recTap.store (std::find (tapSlots.begin(), tapSlots.end(), s) != tapSlots.end(), std::memory_order_release);
-            p.recSilence.store (std::find (silenceSlots.begin(), silenceSlots.end(), s) != silenceSlots.end(), std::memory_order_relaxed);
         }
         recTapIds = tapIds;
         recSilenceIds = std::move (silenced);
