@@ -79,3 +79,29 @@
 .mixer .mx-loudness .mx-loud-target.is-over, .mixer .mx-loudness .mx-loud-target.is-under { border-color: var(--warn); }
 .mixer .mx-loudness .mx-loud-measure { font-size: var(--font-xs); min-height: 24px; padding: 1px 6px; }
 .mm-details-menu-panel > .mx-views { min-width: 300px; }
+
+/* MixerV2 GR / WIDTH / PHASE row (real host values or —). */
+.mixer .mx-xmeters {
+  display: flex; flex-direction: column; gap: 2px; width: 100%; min-width: 0;
+  padding: 2px 0; font-size: var(--font-xs); font-variant-numeric: tabular-nums;
+}
+.mixer .mx-xmeters-label { justify-content: center; color: var(--muted); }
+.mixer .mx-xmeter { display: grid; grid-template-columns: 28px 1fr auto; gap: 2px 4px; align-items: center; min-width: 0; }
+.mixer .mx-xmeter-phase { grid-template-columns: 28px 1fr; }
+.mixer .mx-xmeter-lab { color: var(--muted); letter-spacing: 0.04em; font-size: 9px; text-transform: uppercase; }
+.mixer .mx-xmeter-val { text-align: right; color: var(--text); }
+.mixer .mx-xmeter-bar {
+  height: 5px; border-radius: 2px; background: var(--surface-3, var(--panel-3, #232633));
+  overflow: hidden; position: relative;
+}
+.mixer .mx-xmeter-bar > i {
+  display: block; height: 100%; border-radius: 2px; background: var(--accent);
+}
+.mixer .mx-gr-empty {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 10px; min-height: 48px; color: var(--muted); font-size: var(--font-xs);
+}
+.mixer.narrow .mx-xmeter { grid-template-columns: 1fr; }
+.mixer.narrow .mx-xmeter-lab { display: none; }
+.mixer.narrow .mx-xmeter-phase { grid-template-columns: 1fr; }
+.mixer.narrow .mx-xmeter-val { text-align: center; }

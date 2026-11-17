@@ -5,6 +5,7 @@ import { aloneReason, type HostingChange, type HostingMode, type HostingSettings
 import { pluginService } from '../../store/plugins'
 import { ConfirmDialog } from '../JobsCleanup'
 import { InfoTip } from '../InfoTip'
+import { InsertChainPresetsPanel, PluginWhereUsedPanel } from './pluginManagerExtras'
 
 // DAW-E6b hosting modes (design section 16): how hosted plugins share processes. Individual is the default.
 const HOSTING: { id: HostingMode; label: string }[] = [
@@ -240,6 +241,7 @@ export function PluginBrowser(): React.JSX.Element {
           ) : list && list.rows.length > 0 ? (
             <p className="mu-note">No plugin matches.</p>
           ) : null}
+          <InsertChainPresetsPanel />
         </div>
 
         <aside className="mu-plugins-side" aria-label="Scan and plug-in details" data-testid="plugin-browser-side">
@@ -281,6 +283,7 @@ export function PluginBrowser(): React.JSX.Element {
                   </>
                 ) : null}
               </dl>
+              {selected.uid && selected.status !== 'quarantined' ? <PluginWhereUsedPanel row={selected} /> : null}
               {selected.status === 'quarantined' ? (
                 <div className="mu-plugins-selected-actions">
                   <Button

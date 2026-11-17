@@ -53,6 +53,19 @@ export function useInsertGr(id: string, pos: number): number | null {
   return useSyncExternalStore(subscribe, () => insertGrOf(id, pos))
 }
 
+/**
+ * Deepest live gain reduction (dB, <= 0) for strip `id` from the latest meters `gr` array.
+ * Null while the track is absent from the report OR the report carried no `gr` field (never invent 0 dB).
+ */
+export function stripGrOf(id: string): number | null {
+  const gr = insertGr.get(id)
+  if (!gr || gr.length === 0) return null
+  return Math.min(0, ...gr)
+}
+export function useStripGr(id: string): number | null {
+  return useSyncExternalStore(subscribe, () => stripGrOf(id))
+}
+
 /** The user clicked a strip's clip indicator: clear its latch and peak hold. */
 export function resetStripClip(id: string): void {
   const cur = levels.get(id)

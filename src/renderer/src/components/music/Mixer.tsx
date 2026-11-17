@@ -24,7 +24,8 @@ import { musicCommand } from '../../store/musicEdits'
 import { registerCommands, runCommand } from '../../store/commands'
 import { unfreezeCommands } from '../../../../shared/music/derivedAudio'
 import { pickStrip, useMixerSelection } from '../../store/mixerSelection'
-import { resetStripClip, useStripLevel } from '../../store/trackMeters'
+import { resetStripClip, useStripGr, useStripLevel } from '../../store/trackMeters'
+import { MasterExtraMeters, StripExtraMeters } from './stripExtraMetersView'
 import { RecordInputs } from './RecordInputs'
 import { MidiLearnDialog } from './MidiLearnDialog'
 import { TunerPanel } from './TunerPanel'
@@ -170,6 +171,7 @@ function RowLabels(): React.JSX.Element {
       </ul>
       <div className="mx-sendbars"><span className="mx-cap mx-rowlabel" data-row="sends">Sends</span></div>
       <div className="mx-knob-space mx-rowlabel" data-row="pan">Pan</div>
+      <div className="mx-xmeters mx-xmeters-label" aria-hidden="true"><span className="mx-xmeter-lab">GR / W / Ph</span></div>
       <div className="mu-fader-row" />
       <span className="mu-readout mx-value mx-ghost">0.0 dB</span>
       <GhostToggles />
@@ -232,6 +234,8 @@ function RoutingControls({ section, track }: { section: MusicSection; track: Mus
  */
 function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Element {
   const lv = useStripLevel(id)
+  // Real insert GR only (null while meters.gr is absent) — never show a invented 0 dB reading.
+  const grDb = useStripGr(id)
   // Meter options (Tools › Meters): which bars, how fast they fall, how long the hold stays. Display only.
   const opts = useMeterBridge()
   const b = useBridgeLevel(lv, opts)
@@ -240,11 +244,11 @@ function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Elem
   const preTap = opts.tap === 'pre' && lv.pre !== null
   const peakReadDb = preTap ? Math.max(b.peakDbL, b.peakDbR) : lv.hold.db
   return (
-    <div className="mx-meters" data-testid="mixer-strip-meters" data-mode={opts.mode} data-tap={preTap ? 'pre' : 'post'} data-pre-peak-l={lv.pre ? lv.pre.peakDbL.toFixed(2) : ''} data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-shown-l={b.peakDbL.toFixed(2)} data-avg={b.avgDb.toFixed(2)} data-hold={hold === undefined ? 'off' : hold.toFixed(2)} data-gr={lv.grDb.toFixed(2)} data-clip={lv.clip}>
+    <div className="mx-meters" data-testid="mixer-strip-meters" data-mode={opts.mode} data-tap={preTap ? 'pre' : 'post'} data-pre-peak-l={lv.pre ? lv.pre.peakDbL.toFixed(2) : ''} data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-shown-l={b.peakDbL.toFixed(2)} data-avg={b.avgDb.toFixed(2)} data-hold={hold === undefined ? 'off' : hold.toFixed(2)} data-gr={grDb === null ? '' : grDb.toFixed(2)} data-clip={lv.clip}>
       {b.showPeak ? <LevelMeter kind="peak" db={b.peakDbL} hold={hold} label={`${name} left`} vertical /> : null}
       {b.showPeak ? <LevelMeter kind="peak" db={b.peakDbR} hold={hold} label={`${name} right`} vertical /> : null}
       {b.average ? <LevelMeter kind="rms" db={b.avgDb} hold={b.showPeak ? undefined : hold} label={b.average === 'rms' ? name : `${name} ${meterReadout(opts.mode, b.avgDb)}`} vertical /> : null}
-      <LevelMeter kind="gr" db={lv.grDb} label={name} vertical />
+      {grDb !== null ? <LevelMeter kind="gr" db={grDb} label={name} vertical /> : <span className="mu-meter v k-gr mx-gr-empty" data-testid="mixer-gr-empty" aria-label={`${name} gain reduction`} title="No live gain-reduction reading">—</span>}
       <button type="button" className={`mx-clip${lv.clip ? ' on' : ''}`} data-testid="mixer-clip" aria-pressed={lv.clip} aria-label={`Clip indicator of ${name}: ${lv.clips} clip${lv.clips === 1 ? '' : 's'}${lv.clip ? ', click to reset' : ''}`} title={lv.clip ? 'Clipped. Click to reset the clip indicator, the clip count, the max peak and the peak hold' : 'No clipping. Click to reset the clip count, the max peak and the peak hold'} onClick={() => resetStripClip(id)}>
         {lv.clip ? 'CLIP' : 'OK'}
         {lv.clips > 0 ? ` ×${lv.clips}` : ''}
@@ -615,6 +619,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
       {/* MX-5: a send bar opens that send's level in the effects dialog; "Sends" opens the list (add a send there). */}
       <SendArea track={track} sends={sends} />
       <PanKnob pan={pan} label={track.name} onChange={setPan} onEnd={endPan} />
+      <StripExtraMeters id={track.id} />
       <div className="mu-fader-row">
         <Fader db={db} label={track.name} maxDb={faderTop} onChange={faderMove} onEnd={onFaderEnd} />
         <StripMeters id={track.id} name={track.name} />
@@ -707,6 +712,7 @@ function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: n
       {/* Same section heights as the track strips (send area + pan knob row) so the Master fader lines up with theirs. */}
       <div className="mx-sendbars mx-master-space" aria-hidden="true" />
       <div className="mx-knob-space" aria-hidden="true" />
+      <MasterExtraMeters />
       <div className="mu-fader-row">
         <Fader db={db} label="Master" maxDb={faderTop} onChange={(v) => setDb(clampDb(v))} onEnd={end} />
         <MixerMeter label="Master" />

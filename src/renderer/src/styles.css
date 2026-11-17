@@ -11540,6 +11540,15 @@ body:has([data-testid="player-float"]) .lib-storage {
 .mu-plugins-scan-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
 .mu-plugins-selected-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
 .mu-plugins-safety { margin: 0; }
+/* PluginsV2: insert-chain presets + where-used / CPU (real data only). */
+.mu-plugins-chains, .mu-plugins-where { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); padding-top: var(--space-2); border-top: var(--border-thin) solid var(--border); }
+.mu-plugins-chains h3, .mu-plugins-where h3 { margin: 0; font: inherit; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; font-size: var(--font-xs); color: var(--accent); }
+.mu-plugins-chain-list, .mu-plugins-where-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.mu-plugins-chain-row, .mu-plugins-chain-list > li, .mu-plugins-where-list > li { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; justify-content: space-between; padding: var(--space-2); border-radius: var(--radius-md); background: var(--panel-2, var(--surface-raised)); }
+.mu-plugins-chain-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mu-plugins-chain-actions { display: flex; gap: var(--space-1); flex: none; }
+.mu-plugins-chain-save { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.mu-plugins-chain-input { flex: 1 1 8rem; min-width: 0; padding: 4px 8px; border: var(--border-thin) solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); }
 .mu-plugins-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-overlay); }
 .mu-plugins-scroll tr.is-selected td { background: var(--state-selected); }
 /* Dense list: fixed layout; Format/Status/Actions sized to labels; Name takes the remainder (POLISH-REACH-19). */
