@@ -166,6 +166,16 @@ set_target_properties(mm_sampler_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-sampler-test")
 
+# Disk-streaming sample core (src/SampleStream.h): plain C++17, no JUCE. Run via test/sampleStreamNative.test.ts.
+add_executable(mm_sample_stream_test test/sample_stream_test.cpp)
+target_include_directories(mm_sample_stream_test PRIVATE src)
+find_package(Threads REQUIRED)
+target_link_libraries(mm_sample_stream_test PRIVATE Threads::Threads)
+set_target_properties(mm_sample_stream_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-sample-stream-test")
+
 # DAW-E3 service <-> plugin-host block exchange (src/PluginHandoff.h): plain C++17, simulated host, no JUCE, no device.
 # Run: build/Release/mm-plugin-handoff-test.exe
 add_executable(mm_plugin_handoff_test test/plugin_handoff_test.cpp)
