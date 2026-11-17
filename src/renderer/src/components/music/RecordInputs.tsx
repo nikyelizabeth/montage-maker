@@ -223,7 +223,7 @@ export function RecordInputs(): React.JSX.Element | null {
             Stop recording
           </button>
         ) : (
-          <button type="button" data-testid="rec-start" disabled={!tracks.some((t) => t.armed)} onClick={async () => { setNote(''); take(await startRecording()) }}>
+          <button type="button" data-testid="rec-start" disabled={!tracks.some((t) => t.armed)} onClick={async () => { setNote(''); take(await startRecording(undefined, undefined, latencyReport?.sampleRate ?? null)) }}>
             Record
           </button>
         )}

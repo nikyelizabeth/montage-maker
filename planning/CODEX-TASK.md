@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-16T18:10 by claude-opus)
-Last commit: (this commit) R12b-loop-record-polish cp2 (cp1 = 84a9b85db)
-Done: TASK DONE. cp2 - "Use picks" Whole take / Loop range / Punch range (comping.ts pickRangeFor, takePickRange.tsx, small mount in ArrangementLanes TakeLanesPanel); harness r12b-loop-record-polish pass (range pick, Ctrl Z x2, Ctrl Y); help music/loop-record.md + README + COVERAGE + offline help; report planning/reports/R12b-loop-record-polish.md. cp1 - recordingCommands (src/shared/music/recordedTakes.ts): a track with a take lane collects every recording (single passes too) in that lane; a track with a comp gets the newest take painted into the comp (same Record batch = one undo); take cap 4096 -> clip only + reason. Native RecEngine loop/punch path unchanged (already one take per pass). test/loopRecordTakes.test.ts 5/5.
-Next action: none (task done; runner picks the next task)
+﻿## STATE (updated 2026-11-16 by claude-opus)
+Last commit: (this commit) R12b-resampling cp1 model + rate path
+Done: recordRouting.ts (sources, feedback rule, picker rows, exact rate conversion); takes at another device rate are added; startRecording sends device samples; help + offline help; report planning/reports/R12b-resampling.md; full npm test 5668 pass/0 fail, build ok
+Next action: none in this task (partial); remainder in planning/queue/3715bb-R12b-resampling-b.md
 Failing: none
 Files in progress (uncommitted): none
 
@@ -10,24 +10,26 @@ Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: R12b-loop-record-polish
+Id: R12b-resampling
 Release: 1.6.12
 Lane: A
 Size: medium
-Depends: DAW-E10
-Owns: src/shared/music/**/punch*, src/shared/music/**/recordedTakes*, src/shared/music/**/comping*, native/audio-service/**/record*, src/renderer/**/music/**/take*, test/**/loopRecord*, docs/help/music/**/loop-record*, planning/reports/R12b-loop-record-polish.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; Final Cut audition containers
-Patent: alternates = take lanes + comping (patent-safe form)
+Depends: R12b-strip-core
+Owns: native/audio-service/**/record* (bus/track/master sources), src/shared/music/**/routing*, src/renderer/**/music/**/input*, test/**/resampling*, docs/help/music/**/record*, planning/reports/R12b-resampling.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
+Patent: none known
 Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
 Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-Loop/punch record polish: take lanes + comping (DAW-style; no FCP audition containers).
+Record from bus/track/master with licence-clean resampling when rates differ.
+
+Hardware: Scarlett Solo 3rd gen recommended for real input; QUIET soaks.
 
 ## Checkpoints
-1. Punch/loop take model + native record path. Done when unit+native tests PASS.
-2. Take lane UI + help+shots. Done when harness proves comping undo.
+1. Routing model + native record sources. Done when fixtures PASS.
+2. Input picker UI + help. Done when shots+tests.
 
 
 ## Binding rules (every task)

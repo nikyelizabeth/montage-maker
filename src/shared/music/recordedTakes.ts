@@ -12,11 +12,14 @@
 //    single passes too, so record / stop / record builds a take list. The clip on the timeline is still the newest pass.
 //  - A track with a comp plays the comp, so the newest take is painted into the comp over its range (other regions stay).
 //  - Past COMP_CAPS.takes the recording is added as its newest clip only (the files stay on disk) and the reason is returned.
-//  - The audio device rate must equal the project rate: lengths and positions are project samples and no rate conversion is done
-//    here. Otherwise nothing is added and the reason is returned (the files stay on disk).
+//  - A take recorded at another device rate (R12b-resampling) is placed in project samples (recordRouting.placementAtProjectRate);
+//    its source keeps the file's rate and playback/export resample it like any imported file of another rate.
 import type { MusicCommand, MusicSection } from './model'
 import type { MusicSource } from './sources'
 import { COMP_CAPS } from './comping'
+import { placementAtProjectRate } from './recordRouting'
+
+const RATE_OK = (r: number): boolean => Number.isInteger(r) && r >= 8000 && r <= 384000
 
 export interface RecordedFile {
   file: string
@@ -63,16 +66,19 @@ export function recordingCommands(section: MusicSection | null, projectRate: num
   for (const rt of [...recorded].sort((a, b) => a.track - b.track)) {
     const takes = rt.takes.filter((t) => t.frames > 0)
     if (takes.length === 0) continue
-    const bad = takes.find((t) => t.sampleRate !== projectRate)
+    const bad = takes.find((t) => t.sampleRate !== takes[0]!.sampleRate || !RATE_OK(t.sampleRate) || !RATE_OK(projectRate))
     if (bad) {
-      problems.push(`Input ${rt.track + 1} was recorded at ${bad.sampleRate} Hz but this project runs at ${projectRate} Hz, so it was not added. The recording is saved.`)
+      problems.push(`Input ${rt.track + 1} was recorded at a sample rate that cannot be converted (${bad.sampleRate} Hz), so it was not added. The recording is saved.`)
       continue
     }
     if (takes.some((t) => !Number.isSafeInteger(t.timelinePos) || t.timelinePos < 0)) {
       problems.push(`Input ${rt.track + 1} starts before the beginning of the timeline, so it was not added. The recording is saved.`)
       continue
     }
-    const placed = takes.map((t) => placeCompensated(t, comp))
+    // Placement and compensation are worked out in the take's own samples (the device rate), then converted to project samples.
+    const takeRate = takes[0]!.sampleRate
+    const placed = takes.map((t) => placementAtProjectRate(placeCompensated(t, comp), takeRate, projectRate))
+    if (takeRate !== projectRate) problems.push(`Input ${rt.track + 1} was recorded at ${takeRate} Hz; it plays and exports converted to the project's ${projectRate} Hz (the file keeps its rate).`)
     if (placed.some((p) => p.length <= 0)) {
       problems.push(`Input ${rt.track + 1} is shorter than the input latency, so it was not added. The recording is saved.`)
       continue
