@@ -61,7 +61,13 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 35
+export const PROTOCOL_VERSION = 36
+/**
+ * Version36 (R12b) adds the surround master: the graph `masterFormat` and track `surroundPan` (audioGraph.ts), and the
+ * surround automation lane kinds `surround*` of `setAutomation`. Field-level: only a graph that uses them, or a part with such a
+ * lane, needs 36 (an older service would refuse the whole graph or part), so stereo projects keep working with older services.
+ */
+export const SURROUND_PROTOCOL = 36
 /** Version35 adds the multiband compressor insert kind 16. Field-level like 23. */
 export const MULTIBAND_PROTOCOL = 35
 const MULTIBAND_KIND = 16
@@ -512,6 +518,7 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && usesSurround(type, msg)) return SURROUND_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['kind'] === MULTIBAND_KIND)) return MULTIBAND_PROTOCOL // field-level
   if (msg && usesFollowerTargets(type, msg)) return FOLLOWER_TARGETS_PROTOCOL // field-level
   if (msg && usesFollow(type, msg)) return FOLLOWER_PROTOCOL // field-level
@@ -553,6 +560,14 @@ function anyInsert(type: string, msg: Record<string, unknown>, test: (x: Record<
   return chains.some((c) => Array.isArray(c) && c.some((x) => isPlain(x) && test(x)))
 }
 /** A `setGraph` with a non-empty `follow` list on any track. */
+/** R12b: a `setGraph` with a `masterFormat` or a track `surroundPan`, or a `setAutomation` part with a surround lane. */
+function usesSurround(type: string, msg: Record<string, unknown>): boolean {
+  if (type === 'setAutomation') return Array.isArray(msg['lanes']) && msg['lanes'].some((l) => isPlain(l) && typeof l['kind'] === 'string' && l['kind'].startsWith('surround'))
+  if (type !== 'setGraph' || !isPlain(msg['graph'])) return false
+  const g = msg['graph']
+  if (g['masterFormat'] !== undefined) return true
+  return Array.isArray(g['tracks']) && g['tracks'].some((t) => isPlain(t) && t['surroundPan'] !== undefined)
+}
 function usesFollow(type: string, msg: Record<string, unknown>): boolean {
   if (type !== 'setGraph' || !isPlain(msg['graph']) || !Array.isArray(msg['graph']['tracks'])) return false
   return msg['graph']['tracks'].some((t) => isPlain(t) && Array.isArray(t['follow']) && t['follow'].length > 0)

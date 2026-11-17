@@ -1,5 +1,6 @@
 import { automationAtSample, automationRange, type AutomationCurve } from './automation'
 import type { AutomationCommand } from './automationOps'
+import { surroundPanFromNorm, type SurroundPanParam } from './surroundPan'
 import type { TempoMap } from './timebase'
 
 /**
@@ -108,7 +109,20 @@ export const automationValueText = (p: AutomationCurve['prop'], v: number): stri
     return pct === 0 ? 'C' : `${v < 0 ? 'L' : 'R'} ${pct}%`
   }
   if (p === 'pluginParam' || p === 'pluginMix' || p === 'insertParam' || p === 'insertMix') return `${Math.round(v * 100)}%`
+  const sp = SURROUND_LANE[p]
+  if (sp) {
+    const x = surroundPanFromNorm(sp.param, v)
+    return sp.deg ? `${Math.round(x)}°` : `${Math.round(x * 100)}%`
+  }
   return v.toFixed(2)
 }
+/** Surround panner lanes: the panner parameter, its label and whether it is shown in degrees. */
+const SURROUND_LANE: Partial<Record<AutomationCurve['prop'], { param: SurroundPanParam; label: string; deg: boolean }>> = {
+  surroundAzimuth: { param: 'azimuth', label: 'Surround angle', deg: true },
+  surroundElevation: { param: 'elevation', label: 'Surround elevation', deg: true },
+  surroundSpread: { param: 'spread', label: 'Surround spread', deg: false },
+  surroundWidth: { param: 'width', label: 'Surround width', deg: true },
+  surroundLfe: { param: 'lfe', label: 'Surround LFE send', deg: false }
+}
 export const propLabel = (p: AutomationCurve['prop']): string =>
-  p === 'pan' ? 'Pan' : p === 'volume' ? 'Volume' : p === 'pluginParam' ? 'Plugin parameter' : p === 'insertParam' ? 'Effect parameter' : p === 'pluginMix' || p === 'insertMix' ? 'Dry/wet' : p.charAt(0).toUpperCase() + p.slice(1)
+  SURROUND_LANE[p] ? SURROUND_LANE[p]!.label : p === 'pan' ? 'Pan' : p === 'volume' ? 'Volume' : p === 'pluginParam' ? 'Plugin parameter' : p === 'insertParam' ? 'Effect parameter' : p === 'pluginMix' || p === 'insertMix' ? 'Dry/wet' : p.charAt(0).toUpperCase() + p.slice(1)

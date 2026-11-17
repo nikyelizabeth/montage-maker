@@ -3000,6 +3000,99 @@ static void testSurroundMaster()
     { GraphSpec g; g.masterFormat = 5; Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (g).empty(), "unknown master format refused"); }
 }
 
+// ---- R12b surround lanes: an azimuth lane moves a 5.1 source from L to R; live == offline; no allocation; refusals ----
+static void testSurroundLanes()
+{
+    std::printf ("R12b: surround lanes: azimuth lane L -> R on a 5.1 master (fold: left then right), live = offline, no alloc\n");
+    const float post = 0.5f * 0.70710678f;
+    GraphSpec g; g.masterFormat = 2;
+    TrackSpec t = track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) });
+    t.surroundPan.width = 0.0; // both inputs at the azimuth
+    g.tracks.push_back (t);
+    AutomationSpec s; s.gen = 1;
+    AutomationSpec::Lane az; az.track = "a"; az.kind = AutoKind::SurroundAzimuth;
+    az.at = { 0, 4000, 20000 }; az.v = { 210.0 / 360.0, 210.0 / 360.0, 150.0 / 360.0 }; az.hold = { 0, 0, 0 }; // +30 (L) -> -30 (R)
+    s.lanes = { az };
+    const int frames = 40000;
+    Engine e; e.setSampleRate (48000.0); Controller c (e);
+    CHECK (c.setGraph (g).empty(), "5.1 graph accepted");
+    int applied = -1, ignored = -1;
+    CHECK (c.setAutomation (s, &applied, &ignored).empty() && applied == 1 && ignored == 0, "azimuth lane applied");
+    c.play (0);
+    const long a0 = gAllocs.load();
+    const Out live = renderAll (e, frames, 256);
+    CHECK (gAllocs.load() == a0, "no allocation while rendering surround lanes");
+    CHECK (std::fabs (live.l[3000] - 2.0 * post) < 1e-6 && std::fabs (live.r[3000]) < 1e-6, "before the move: folded to L");
+    CHECK (std::fabs (live.r[frames - 1] - 2.0 * post) < 1e-6 && std::fabs (live.l[frames - 1]) < 1e-6, "after the move: folded to R");
+    CHECK (live.l[12000] > 0.01f && live.r[12000] > 0.01f, "mid-move: both sides (through the front)");
+    float jump = 0.0f;
+    for (int i = 1; i < frames; ++i) jump = std::max ({ jump, std::fabs (live.l[(size_t) i] - live.l[(size_t) i - 1]), std::fabs (live.r[(size_t) i] - live.r[(size_t) i - 1]) });
+    CHECK (jump < 1.0e-3f, "the move is smooth (per-segment read, ramped)");
+
+    // The gains are linear between knots on a fixed 64-frame timeline grid, so the block size changes only float rounding; the
+    // export (4096-frame chunks) equals live at block 4096 exactly.
+    auto renderAt = [&] (int block)
+    {
+        Engine x; x.setSampleRate (48000.0); Controller cx (x);
+        cx.setGraph (g); cx.setAutomation (s); cx.play (0);
+        return renderAll (x, frames, block);
+    };
+    const Out ref = renderAt (4096);
+    for (int block : { 64, 333 })
+    {
+        const Out other = block == 64 ? renderAt (64) : renderAt (333);
+        double worst = 0.0;
+        for (int i = 0; i < frames; ++i) worst = std::max ({ worst, (double) std::fabs (ref.l[(size_t) i] - other.l[(size_t) i]), (double) std::fabs (ref.r[(size_t) i] - other.r[(size_t) i]) });
+        std::printf ("  live block %d vs 4096: max |diff| %.3g\n", block, worst);
+        CHECK (worst < 1.0e-6, "surround lane output independent of the block size (float rounding only)");
+    }
+    double w256 = 0.0;
+    for (int i = 0; i < frames; ++i) w256 = std::max ({ w256, (double) std::fabs (ref.l[(size_t) i] - live.l[(size_t) i]), (double) std::fabs (ref.r[(size_t) i] - live.r[(size_t) i]) });
+    std::printf ("  live block 256 vs 4096: max |diff| %.3g\n", w256);
+    CHECK (w256 < 1.0e-6, "block 256 vs 4096: float rounding only");
+    { // the parallel join: same output as one thread
+        GraphSpec gw = g; gw.tracks.push_back (track ("b", 1.0f, 0.0f, { dc (0, 100000, 0.0f) }));
+        auto run = [&] (int workers)
+        {
+            Engine x; x.setSampleRate (48000.0);
+            if (workers > 0) CHECK (x.setWorkerHost (std::make_unique<GraphWorkers> (x, workers, false)), "pool installed");
+            Controller cx (x);
+            cx.setGraph (gw); cx.setAutomation (s); cx.play (0);
+            return renderAll (x, frames, 256);
+        };
+        CHECK (same (run (0), run (2)), "surround lanes: workers bit-identical with one thread");
+    }
+    OfflineSpec o; o.sampleRate = 48000; o.start = 0; o.length = frames; o.bitDepth = 32;
+    OfflineRender off; ClipStore store;
+    CHECK (off.begin (g, &store, o).empty() && off.setAutomation (s).empty(), "offline render with a surround lane starts");
+    std::vector<uint8_t> bytes;
+    while (! off.done()) CHECK (off.pull (frames, bytes) > 0, "offline pull");
+    bool exact = bytes.size() == (size_t) frames * 8;
+    for (int i = 0; exact && i < frames; ++i)
+    {
+        float l, r;
+        std::memcpy (&l, bytes.data() + (size_t) i * 8, 4);
+        std::memcpy (&r, bytes.data() + (size_t) i * 8 + 4, 4);
+        if (l != ref.l[(size_t) i] || r != ref.r[(size_t) i]) exact = false;
+    }
+    CHECK (exact, "offline surround lane equals live (same segments), sample for sample");
+    off.end();
+
+    AutomationSpec bad = s; bad.gen = 2; bad.lanes[0].v[1] = 1.5;
+    CHECK (c.setAutomation (bad) == "point value is out of range", "surround lane value above 1 refused");
+    AutomationSpec master = s; master.gen = 3; master.lanes[0].track = "@master";
+    CHECK (c.setAutomation (master, &applied, &ignored).empty() && applied == 0 && ignored == 1, "master surround lane ignored");
+    // a stereo master with the same lane: output bit-identical with no lane
+    GraphSpec st = g; st.masterFormat = 0;
+    auto runStereo = [&] (bool lane)
+    {
+        Engine x; x.setSampleRate (48000.0); Controller cx (x);
+        cx.setGraph (st); if (lane) cx.setAutomation (s); cx.play (0);
+        return renderAll (x, 8192, 300);
+    };
+    CHECK (same (runStereo (false), runStereo (true)), "stereo master: a surround lane changes nothing");
+}
+
 // ---- MX-1 cp1: per-track post-fader peak and RMS match an offline reference ----
 static double dbOf (double v) { return v > 1.0e-9 ? 20.0 * std::log10 (v) : -180.0; }
 
@@ -3608,6 +3701,7 @@ int main (int argc, char** argv)
     testNullTests();
     testPanLaws();
     testSurroundMaster();
+    testSurroundLanes();
     testTrackMeters();
     testPreFaderMeters();
     testInputTrim();

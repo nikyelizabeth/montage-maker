@@ -529,7 +529,12 @@ constexpr size_t kMaxAutoTotal = 262144;
 constexpr int kAutoPositions = 4; // hosted effect insert positions per chain (Engine::kMaxPluginSlots)
 // InsertMix / InsertParam (3589g): a built-in chain position's dry/wet (0..1) and one of its parameters (index into the type's
 // table, value in the parameter's own unit; the control side maps the lane's 0..1 through the shared range).
-enum class AutoKind : uint8_t { Volume, Pan, PluginMix, PluginParam, InsertMix, InsertParam };
+// Surround* (R12b, protocol 36): a track's surround panner parameter as a lane value 0..1 (mmsurround::fromNorm maps it; the
+// order matches fromNorm's param index: azimuth, elevation, spread, width, lfe). Master lanes of these kinds are ignored.
+enum class AutoKind : uint8_t { Volume, Pan, PluginMix, PluginParam, InsertMix, InsertParam,
+                                SurroundAzimuth, SurroundElevation, SurroundSpread, SurroundWidth, SurroundLfe };
+constexpr int kSurroundLanes = 5;
+inline int surroundParamOf (AutoKind k) { return k >= AutoKind::SurroundAzimuth && k <= AutoKind::SurroundLfe ? (int) k - (int) AutoKind::SurroundAzimuth : -1; }
 constexpr double kInsertParamBound = 1.0e6;   // magnitude bound of an InsertParam value (the chain's own sanity bound)
 constexpr int kMaxInsertParamLanes = 16;      // automated parameters per built-in position; more are `ignored`
 constexpr int64_t kInsertAutoGrid = 64;       // built-in parameters change on this content-sample grid (block-size independent)
@@ -616,6 +621,8 @@ struct Automation
     std::array<std::array<std::array<InsLane, kMaxInsertParamLanes>, mmdsp::kMaxInserts>, kMaxTracks + 1> iprm {};
     std::array<std::array<uint8_t, mmdsp::kMaxInserts>, kMaxTracks + 1> iprmCount {};
     std::array<uint8_t, kMaxTracks + 1> insAny {};
+    // R12b: surround panner lanes per track (lane index per surroundParamOf, -1 none); read once per segment in surroundPanAt.
+    std::array<std::array<int16_t, kSurroundLanes>, kMaxTracks> sur {};
     std::unique_ptr<AutoCursor[]> cursor;
     std::atomic<bool> applied { false };
     int applies = 0, ignored = 0;
@@ -1391,6 +1398,8 @@ private:
     std::vector<double> accW;
     std::array<std::array<double, mmsurround::kMaxGains>, kMaxTracks> surTarget {};
     uint8_t surFormatApplied = 0; // the master format the slot ramps were primed for (a change snaps every ramp)
+    int64_t surPos0 = 0;          // timeline frame of the segment being mixed (surroundBegin; read by addMasterTermsWide)
+    static constexpr int64_t kSurroundGrid = 64; // surround lanes: gain knots every 64 timeline frames (block-size independent)
     std::vector<double> busIn; // per graph-track stereo input accumulators (L then R), allocated at construction only
     inline static std::atomic<uint64_t> nextSourceOwner { 1 };
     uint64_t sourceOwner = 0;
@@ -2085,42 +2094,92 @@ private:
         addClicks (g, L, R, n, pos0);
     }
 
-    // R12b, audio thread, before any worker of this mix is released: per master-bound track of `g`, the target pan matrix of this
-    // segment (base settings; lanes read once per segment), and the wide accumulator rows zeroed. Stereo graphs return at once.
-    // No allocation, no locks (computeMatrix is a few sin/cos/sqrt on fixed arrays).
+    // R12b, audio thread, before any worker of this mix is released: per master-bound track of `g` without surround lanes, the
+    // target pan matrix of this segment (its base settings); the segment start for the laned tracks (addMasterTermsWide); the
+    // wide accumulator rows zeroed. Stereo graphs return at once. No allocation, no locks (computeMatrix is a few sin/cos/sqrt).
     void surroundBegin (const Graph* g, int n, int64_t pos0) noexcept
     {
         if (g->masterFormat == 0) return;
         const auto f = (mmsurround::Format) g->masterFormat;
+        surPos0 = pos0;
         for (const auto& tr : g->tracks)
-            if (tr.outTo == -1 && tr.slot >= 0 && tr.slot < kMaxTracks)
-                mmsurround::computeMatrix (f, surroundPanAt (g, tr, pos0), 2, surTarget[(size_t) tr.slot].data());
+            if (tr.outTo == -1 && tr.slot >= 0 && tr.slot < kMaxTracks && ! hasSurroundLanes (g, tr))
+                mmsurround::computeMatrix (f, tr.surroundPan, 2, surTarget[(size_t) tr.slot].data());
         const int dests = mmsurround::channelCount (f);
         for (int d = 0; d < dests; ++d) std::memset (accW.data() + (size_t) d * kMaxBlock, 0, sizeof (double) * (size_t) n);
     }
 
-    // The panner settings of `tr` for the segment starting at timeline sample pos0 (the base; cp3 lanes override fields).
-    mmsurround::Pan surroundPanAt (const Graph* g, const Track& tr, int64_t pos0) const noexcept
+    bool hasSurroundLanes (const Graph* g, const Track& tr) const noexcept
     {
-        (void) g; (void) pos0;
-        return tr.surroundPan;
+        const Automation* au = autoFor (g);
+        if (au == nullptr || tr.slot < 0 || tr.slot >= kMaxTracks) return false;
+        for (int16_t l : au->sur[(size_t) tr.slot]) if (l >= 0) return true;
+        return false;
+    }
+
+    // The panner settings of `tr` at timeline sample `at`: the base, with every field that has a lane replaced by the lane value
+    // at that content sample (post-fader, so at - autoPost like the fader lane), mapped by fromNorm (linear, so azimuth moves
+    // linearly in degrees). Audio thread only (the surround lane cursors are touched only here). No allocation, no locks.
+    mmsurround::Pan surroundPanAt (const Graph* g, const Track& tr, int64_t at) const noexcept
+    {
+        mmsurround::Pan p = tr.surroundPan;
+        Automation* au = autoFor (g);
+        if (au == nullptr || tr.slot < 0 || tr.slot >= kMaxTracks) return p;
+        const auto& row = au->sur[(size_t) tr.slot];
+        const int64_t c = at - tr.autoPost;
+        double* field[kSurroundLanes] = { &p.azimuth, &p.elevation, &p.spread, &p.width, &p.lfe };
+        for (int k = 0; k < kSurroundLanes; ++k)
+            if (row[(size_t) k] >= 0) *field[k] = mmsurround::fromNorm (k, au->value (row[(size_t) k], c));
+        return p;
     }
 
     // R12b: one track's master terms into the wide accumulator through its slot ramp, once per (track, segment): kinds 2 / 3 add
     // two terms with the same per-sample gains (the matrix is linear). Audio thread (serial push or the parallel join).
+    // A track with surround lanes: its gains are linear between knots on a fixed timeline grid (the matrix at the lanes' value
+    // on the last frame of every kSurroundGrid cell), applied piece by piece, so the result does not depend on how the timeline
+    // is cut into segments (device block size, the export's 4096-frame chunks, command splits) beyond float rounding.
     void addMasterTermsWide (const Graph* g, size_t ti, std::array<SlotState, kMaxTracks>& st, const NodeOut& o, int n) noexcept
     {
         if (o.kind == 0) return;
-        const int slot = g->tracks[ti].slot;
+        const Track& tr = g->tracks[ti];
+        const int slot = tr.slot;
         if (slot < 0 || slot >= kMaxTracks) return;
-        const int dests = mmsurround::channelCount ((mmsurround::Format) g->masterFormat);
+        const auto f = (mmsurround::Format) g->masterFormat;
+        const int dests = mmsurround::channelCount (f);
         double* acc[mmsurround::kMaxCh];
         for (int d = 0; d < mmsurround::kMaxCh; ++d) acc[d] = accW.data() + (size_t) d * kMaxBlock;
         auto& r = st[(size_t) slot].sur;
-        r.begin (surTarget[(size_t) slot].data(), dests, 2);
-        if (o.kind == 1 || o.kind == 3) r.addTerm (o.postL, o.postR, acc, n);
-        if (o.kind == 2 || o.kind == 3) r.addTerm (o.dL, o.dR, acc, n);
-        r.end();
+        if (! hasSurroundLanes (g, tr))
+        {
+            r.begin (surTarget[(size_t) slot].data(), dests, 2);
+            if (o.kind == 1 || o.kind == 3) r.addTerm (o.postL, o.postR, acc, n);
+            if (o.kind == 2 || o.kind == 3) r.addTerm (o.dL, o.dR, acc, n);
+            r.end();
+            return;
+        }
+        constexpr int64_t G = kSurroundGrid;
+        double ka[mmsurround::kMaxGains], kb[mmsurround::kMaxGains], target[mmsurround::kMaxGains];
+        int64_t knotB = INT64_MIN; // timeline frame whose matrix kb holds
+        const int64_t end = surPos0 + n;
+        for (int64_t s = surPos0; s < end;)
+        {
+            const int64_t cell = (s >= 0 ? s / G : -((-s + G - 1) / G)) * G; // floor to the grid (count-in positions are negative)
+            const int64_t e = std::min (cell + G, end);
+            if (knotB == cell - 1) std::memcpy (ka, kb, sizeof (ka));
+            else mmsurround::computeMatrix (f, surroundPanAt (g, tr, cell - 1), 2, ka);
+            knotB = cell + G - 1;
+            mmsurround::computeMatrix (f, surroundPanAt (g, tr, knotB), 2, kb);
+            const double t = (double) (e - cell) / (double) G; // the piece's last frame e - 1 between knots cell - 1 and cell + G - 1
+            for (int k = 0; k < mmsurround::kMaxGains; ++k) target[k] = ka[k] + (kb[k] - ka[k]) * t;
+            const int off = (int) (s - surPos0), len = (int) (e - s);
+            double* pa[mmsurround::kMaxCh];
+            for (int d = 0; d < mmsurround::kMaxCh; ++d) pa[d] = acc[d] + off;
+            r.begin (target, dests, 2);
+            if (o.kind == 1 || o.kind == 3) r.addTerm (o.postL + off, o.postR + off, pa, len);
+            if (o.kind == 2 || o.kind == 3) r.addTerm (o.dL + off, o.dR + off, pa, len);
+            r.end();
+            s = e;
+        }
     }
 
     // R12b: folds the wide accumulator into the stereo master accumulators L/R (busConversion(format, '2.0'), LFE dropped). Audio
@@ -3689,6 +3748,7 @@ private:
         a->pan.fill (-1);
         for (auto& row : a->mix) row.fill (-1);
         for (auto& row : a->imix) row.fill (-1);
+        for (auto& row : a->sur) row.fill (-1);
         size_t total = 0;
         for (auto& l : s.lanes) total += l.at.size();
         a->at.reserve (total);
@@ -3706,6 +3766,7 @@ private:
             {
                 if (l.kind == AutoKind::Volume) target = &a->vol[(size_t) node];
                 else if (l.kind == AutoKind::Pan && node < kMaxTracks) target = &a->pan[(size_t) node];
+                else if (surroundParamOf (l.kind) >= 0 && node < kMaxTracks) target = &a->sur[(size_t) node][(size_t) surroundParamOf (l.kind)];
                 else if (l.kind == AutoKind::PluginMix && l.pos >= 0 && l.pos < kAutoPositions) target = &a->mix[(size_t) node][(size_t) l.pos];
                 else if (l.kind == AutoKind::PluginParam && l.pos >= 0 && l.pos < kAutoPositions)
                 {
