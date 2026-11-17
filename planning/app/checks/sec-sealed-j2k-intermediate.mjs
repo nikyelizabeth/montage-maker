@@ -89,9 +89,11 @@ try {
   const plain = [...seenPlain]
   // cp1: the lossless intermediate is sealed scratch (s-*.mov, MMENC2), never j2k-intermediate.mov nor a plain scratch file.
   check('the J2K intermediate was never a plain file (no j2k-intermediate.mov, no plain scratch file)', !plain.some((p) => /j2k-intermediate\.mov$/.test(p) || p.includes(`${path.sep}scratch${path.sep}`)), plain.filter((p) => /j2k-intermediate|[\\/]scratch[\\/]/.test(p)))
-  // cp3 (later): segment/composite files stay plain in the restricted private job folder; anything else plain is a failure.
-  const expectedCp3 = (p) => /[\\/]staging[\\/]jobs[\\/]job-[0-9a-f]+[\\/](cache[\\/]|render-\w+[\\/]lane_)/.test(p)
-  check('every other plain video file is a cp3 segment/composite in the restricted job folder', plain.every(expectedCp3), plain.filter((p) => !expectedCp3(p)))
+  // cp3b cp2: clip segments, transitions and lanes are sealed scratch; no plain lane_* file may appear. Only background pieces
+  // (SECURITY.md exception) and scene composites (cp3 later) may remain plain in the restricted private job folder.
+  check('no plain lane_* file (lanes are sealed)', !plain.some((p) => /[\\/]lane_/.test(p)), plain.filter((p) => /[\\/]lane_/.test(p)))
+  const expectedCp3 = (p) => /[\\/]staging[\\/]jobs[\\/]job-[0-9a-f]+[\\/]cache[\\/]/.test(p)
+  check('every other plain video file is a background piece/composite in the restricted job cache', plain.every(expectedCp3), plain.filter((p) => !expectedCp3(p)))
   console.log('plain files seen (cp3 scope):', JSON.stringify(plain.map((p) => path.relative(tmpdir(), p))))
   await app.shot(path.join(shotsDir, 'sec-sealed-j2k-intermediate.png')).catch(() => {})
 } catch (error) {
