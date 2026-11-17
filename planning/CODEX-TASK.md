@@ -1,42 +1,40 @@
-﻿## STATE (updated 2026-11-17T11:30 by claude-opus)
-Last commit: 5e7234d44 cp1, a34ffb901 cp2a, then "R14-analysis-NF6 cp2b" (final, see git log)
-Done: cp1 detectors + fixture table; cp2a store/corrections; cp2b main finder + music-worker + 'musicanalysis' app file + IPC/preload (dark) + docs + MAP. Report planning/reports/R14-analysis-NF6.md (Result: partial).
-Next action: none in this task; UI + help + protected encrypted persistence are in planning/queue/4001h1b-R14-analysis-NF6-ui.md.
+﻿## STATE (updated 2026-11-17 by claude-opus)
+Last commit: (cp1 commit pending)
+Done: cp1 transport contract (src/shared/music/transportContract.ts, test/transportContract.test.ts 7/7, spec section 2a)
+Next action: cp2 drift correction (src/shared/music/transportDrift.ts + fixtures test/fixtures/transportDrift.json + test/transportDrift.test.ts + spec)
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none after cp1 commit
 
 # Task
-Status: done
-Overlap-ok: yes (manager 2026-11-14)
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: R14-analysis-NF6
-Release: 1.6.16
-Requested: 2026-11-10 (PLAN-1.6.12-expand; manager places)
+Id: R13-transport
+Release: 1.6.15
 Lane: A
 Size: large
-Depends: shared analysis cache; R12a-contract-audit (done)
-Owns: key/chord/tempo detection, profile-encrypted cache, test fixtures, docs/
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; unrelated modules
-Tests: npm run typecheck; targeted tests; full npm test + build before last commit; native if touched; labelled fixture tolerances
-Start-NOW: partial (detector research docs NOW)
-Cursor-suitable: partial
+Depends: R13-combined-model
+Owns: native/audio-service/**/transport*, src/shared/**/transport*, src/shared/**/time*, test/**/transport*, docs/spec/**/timing*, planning/reports/R13-transport.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; audio thread waiting on renderer
+Patent: none known
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; drift fixtures
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
 # Goal
-NF-6 key/chord/tempo detection on shared analysis cache; confidence; user correction; content-hash + analyser-version; local-first encrypted analysis.
+AV transport contract with audio as master clock; drift correction documented+tested.
 
 ## Checkpoints
-1. Detectors + fixture tolerances. Done when table quoted.
-2. Cache + corrections + help. Done when tests PASS; protected encrypted.
+1. Transport contract + sample/beat/frame conversions. Done when unit tests PASS.
+2. Drift correction + help. Done when fixtures quote tolerances.
+
 
 ## Binding rules (every task)
 - ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
 - Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
 - No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
 - Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
-- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
-- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
+- No trademark product names in UI/help; Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial.
+- Commit rule: after relevant tests pass, commit on develop with "<release> <area>: <Id> ... (<Agent>)".
 - Unfinished controls stay dark/labelled; never mark mocks done.
-
-## Manager notes (2026-11-14, owner decision 21:11)
-Build ONLY the form in planning/legal/PATENT-CHECKLIST.md section E for this feature. UI name must be the neutral name in that table. Write the DSP yourself from the cited published methods (no copied code, no GPL/AGPL libs; Signalsmith Stretch MIT for stretching; a permissive FFT is fine with licence check). Analysis runs offline in a job, never on the RT audio thread; results cached encrypted for protected profiles. When done, append the method, sources+dates and source files to planning/legal/LAWYER-PACKET-music-analysis.md. Full npm test (+ test:native if native) before each commit.

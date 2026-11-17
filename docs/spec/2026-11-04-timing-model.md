@@ -78,6 +78,19 @@ Following the master (`followerFrame`, `audiblePositionAt`, `serviceNowNs`):
 4. If the follower's own position differs from that by more than `RESEEK_THRESHOLD_SAMPLES` (80 ms), it seeks; below that it slews. `driftSamples` gives the number.
 5. Reports are never required for correctness of the music itself: the service plays on its own clock whether or not anybody listens. A late or missing report only makes the video slew or seek.
 
+### 2a. AV transport contract (R13, `src/shared/music/transportContract.ts`)
+
+Audio is the master clock. One master sample is the only stored position; every other domain is derived from it through `timebase.ts`, so they cannot disagree:
+
+| Function | From -> to | Rule |
+|---|---|---|
+| `samplesToBeats` / `beatsToSamples` | sample <-> quarter-note beats | tempo map (ramps exact per segment); beats -> nearest sample; round trip within half a sample |
+| `framesToBeats` / `beatsToFrames` | video frame <-> beats | via the frame's first sample and `SyncModel.videoOffsetSamples`; frame -> beats -> frame is the identity (tested for every sample rate x 8 frame rates x 3 offsets) |
+| `positionAt(sample, tempo, sync, fps)` | sample -> `{sample, beats, bbt, frame, timecode}` | count-in (negative) clamps to 0; timecode drop-frame for 29.97/59.94; a tempo change never moves a sample's frame |
+| `masterPosition(report, sinceArrivalMs, ...)` | latest `transportState` -> position now | `audiblePositionAt(serviceNowNs(...))`; a report rate other than the project rate throws |
+
+Beats are quarter notes (480 ticks), independent of the signature denominator; `bbt` is the bar/beat display.
+
 Wiring the combined preview to this contract is 1.6.9. ARCH-1 delivers the contract, the service side, and the pure rules; the renderer does not use them yet (no renderer rewrite now).
 
 ## 3. Real-time isolation
