@@ -55,7 +55,19 @@ export interface AnalysisData {
   tempoBpm?: number | null
   /** DAW-D13c2: the loop analyser's result (analyser `loop` v1). Absent = not analysed or none stored. */
   loop?: { startSample: number; endSample: number; score: number }
+  /** NF-6 (analyser `key-chords-tempo`): length of the analysed audio in samples at `sampleRate`. */
+  lengthSamples?: number
+  /** NF-6: confidence 0..1 of `tempoBpm` and `beats`. */
+  tempoConfidence?: number
+  /** NF-6: one key for the file; tonic is a pitch class 0 (C) .. 11 (B); confidence 0..1. */
+  key?: { tonic: number; mode: 'major' | 'minor'; confidence: number } | null
+  /** NF-6: chord segments in order, not overlapping; root/quality null = no chord; confidence 0..1. */
+  chords?: { startSample: number; endSample: number; root: number | null; quality: 'maj' | 'min' | '7' | 'maj7' | 'min7' | null; confidence: number }[]
 }
+
+const CHORD_QUALITY_SET = new Set(['maj', 'min', '7', 'maj7', 'min7'])
+const isUnit = (v: unknown): boolean => typeof v === 'number' && v >= 0 && v <= 1
+const isPitchClass = (v: unknown): boolean => isInt(v) && (v as number) >= 0 && (v as number) <= 11
 
 function fail(m: string): never {
   throw new Error(m)
@@ -129,6 +141,23 @@ export function validateAnalysisData(raw: unknown): AnalysisData {
     const l = d.loop
     if (!isObj(l) || !isSample(l.startSample) || !isSample(l.endSample) || (l.endSample as number) <= (l.startSample as number)) fail('loop region is invalid')
     if (typeof l.score !== 'number' || !(l.score >= 0 && l.score <= 1)) fail('loop score out of range')
+  }
+  if (d.lengthSamples !== undefined && !isSample(d.lengthSamples)) fail('length is invalid')
+  if (d.tempoConfidence !== undefined && !isUnit(d.tempoConfidence)) fail('tempo confidence out of range')
+  if (d.key !== undefined && d.key !== null) {
+    const k = d.key
+    if (!isObj(k) || !isPitchClass(k.tonic) || (k.mode !== 'major' && k.mode !== 'minor') || !isUnit(k.confidence)) fail('key is invalid')
+  }
+  if (d.chords !== undefined) {
+    if (!Array.isArray(d.chords) || d.chords.length > ANALYSIS_CAPS.events) fail('chords is not a list or has too many entries')
+    let prevEnd = 0
+    for (const c of d.chords as unknown[]) {
+      if (!isObj(c) || !isSample(c.startSample) || !isSample(c.endSample) || (c.endSample as number) <= (c.startSample as number) || (c.startSample as number) < prevEnd) fail('chord segments must be ordered and not overlap')
+      prevEnd = c.endSample as number
+      const none = c.root === null && c.quality === null
+      if (!none && !(isPitchClass(c.root) && CHORD_QUALITY_SET.has(c.quality as string))) fail('chord label is invalid')
+      if (!isUnit(c.confidence)) fail('chord confidence out of range')
+    }
   }
   return raw as unknown as AnalysisData
 }

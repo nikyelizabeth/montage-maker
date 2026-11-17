@@ -1,0 +1,231 @@
+/**
+ * NF-6 analysis cache and user corrections for "Detect tempo" and "Key & chords". Pure: no I/O, no clock.
+ *
+ * Detections live in the shared `AnalysisCaches` under analyser `key-chords-tempo` (key from `analysisCacheKey`, so a
+ * new analyser version never reads an older result); protected media only in the `private` maps (`analysisStorage`).
+ * A user correction never changes the detection: it is stored beside it and laid over it by `effectiveMusic`, so
+ * "Reset to detected" is always possible and a re-analysis never loses the user's work.
+ *
+ * Persistence (`snapshotShared` / `loadShared`): only the shared maps are ever serialised; the caller writes the snapshot
+ * as a profile app file (encrypted with the profile's data key while encryption is on). Private (protected) entries are
+ * never part of a snapshot.
+ */
+import { analysisCacheKey, analysisStorage, validateAnalysisData, type AnalysisData, type AnalysisRef } from './analysis'
+import type { AnalysisCaches } from './sampleSlices'
+import { CHORD_QUALITIES, MUSIC_ANALYSER, type ChordQuality, type KeyMode, type MusicDetection } from './musicDetect'
+import { isInt, isObj, isSample } from './check'
+
+export type MusicKeyRef = Pick<AnalysisRef, 'contentHash' | 'protected' | 'sampleRate'>
+
+/** A user correction. Every field is optional; an absent field keeps the detected value. */
+export interface MusicCorrection {
+  /** Tempo in bpm (MIN..MAX_CORRECTED_BPM). With or without `firstBeatSample`, the beat grid is rebuilt from it. */
+  bpm?: number
+  /** Sample position (at the analysis rate) of a beat the user marked; the grid is shifted to pass through it. */
+  firstBeatSample?: number
+  /** The file's key; null = "no key". */
+  key?: { tonic: number; mode: KeyMode } | null
+  /** Chord labels the user set over a span; they replace the detected chords there. root/quality null = no chord. */
+  chords?: { startSample: number; endSample: number; root: number | null; quality: ChordQuality | null }[]
+}
+
+export const MIN_CORRECTED_BPM = 20
+export const MAX_CORRECTED_BPM = 400
+export const MUSIC_STORE_CAPS = { chordEdits: 4096, entries: 2000 } as const
+
+export interface CorrectionMaps {
+  shared: Map<string, MusicCorrection>
+  private: Map<string, MusicCorrection>
+}
+export interface MusicStore {
+  caches: AnalysisCaches
+  corrections: CorrectionMaps
+}
+export const createMusicStore = (caches: AnalysisCaches = { shared: new Map(), private: new Map() }): MusicStore => ({
+  caches,
+  corrections: { shared: new Map(), private: new Map() }
+})
+
+export const musicKey = (r: Pick<AnalysisRef, 'contentHash'>): string => analysisCacheKey({ contentHash: r.contentHash, analyser: MUSIC_ANALYSER, hopSize: 1 })
+
+function fail(m: string): never {
+  throw new Error(m)
+}
+const isPc = (v: unknown): v is number => isInt(v) && (v as number) >= 0 && (v as number) <= 11
+const QUALITIES = new Set<string>(CHORD_QUALITIES)
+
+/** Throws with the reason when `raw` is not a valid correction. Lists are length-checked before iteration. */
+export function validateCorrection(raw: unknown): MusicCorrection {
+  if (!isObj(raw)) fail('correction is not an object')
+  const c = raw as Record<string, unknown>
+  if (c.bpm !== undefined && !(typeof c.bpm === 'number' && c.bpm >= MIN_CORRECTED_BPM && c.bpm <= MAX_CORRECTED_BPM)) fail(`tempo must be ${MIN_CORRECTED_BPM}..${MAX_CORRECTED_BPM} bpm`)
+  if (c.firstBeatSample !== undefined && !isSample(c.firstBeatSample)) fail('beat position is invalid')
+  if (c.key !== undefined && c.key !== null) {
+    const k = c.key
+    if (!isObj(k) || !isPc(k.tonic) || (k.mode !== 'major' && k.mode !== 'minor')) fail('key is invalid')
+  }
+  if (c.chords !== undefined) {
+    if (!Array.isArray(c.chords) || c.chords.length > MUSIC_STORE_CAPS.chordEdits) fail('chord edits is not a list or has too many entries')
+    for (const e of c.chords as unknown[]) {
+      if (!isObj(e) || !isSample(e.startSample) || !isSample(e.endSample) || (e.endSample as number) <= (e.startSample as number)) fail('chord edit span is invalid')
+      const none = e.root === null && e.quality === null
+      if (!none && !(isPc(e.root) && QUALITIES.has(e.quality as string))) fail('chord edit label is invalid')
+    }
+  }
+  return raw as MusicCorrection
+}
+
+/** The detection as cache data (analyser `key-chords-tempo`, hop size 1: positions are plain samples). */
+export function detectionToData(d: MusicDetection, lengthSamples: number): AnalysisData {
+  const data: AnalysisData = {
+    sampleRate: d.sampleRate,
+    hopSize: 1,
+    lengthSamples,
+    tempoBpm: d.tempo ? d.tempo.bpm : null,
+    tempoConfidence: d.tempo ? d.tempo.confidence : 0,
+    beats: d.tempo ? d.tempo.beats : [],
+    key: d.key,
+    chords: d.chords.map((c) => ({ ...c }))
+  }
+  return validateAnalysisData(data)
+}
+
+/** Stores a detection in the location its media allows (protected: private only). */
+export function storeDetection(store: MusicStore, ref: MusicKeyRef, d: MusicDetection, lengthSamples: number): AnalysisData {
+  if (d.sampleRate !== ref.sampleRate) fail('detection sample rate does not match the item')
+  const data = detectionToData(d, lengthSamples)
+  store.caches[analysisStorage(ref)].set(musicKey(ref), data)
+  return data
+}
+
+/** The stored detection, or null: none stored, another analyser version, another rate, or invalid data. */
+export function storedDetection(store: MusicStore, ref: MusicKeyRef): AnalysisData | null {
+  const raw = store.caches[analysisStorage(ref)].get(musicKey(ref))
+  if (!raw) return null
+  try {
+    const d = validateAnalysisData(raw)
+    return d.sampleRate === ref.sampleRate && d.lengthSamples !== undefined ? d : null
+  } catch {
+    return null
+  }
+}
+
+/** Sets (or with null clears: "Reset to detected") the user's correction. Validated before it is stored. */
+export function setCorrection(store: MusicStore, ref: MusicKeyRef, correction: MusicCorrection | null): void {
+  const map = store.corrections[analysisStorage(ref)]
+  if (correction === null || Object.keys(correction).length === 0) map.delete(musicKey(ref))
+  else map.set(musicKey(ref), structuredClone(validateCorrection(correction)))
+}
+
+export const storedCorrection = (store: MusicStore, ref: MusicKeyRef): MusicCorrection | null =>
+  store.corrections[analysisStorage(ref)].get(musicKey(ref)) ?? null
+
+export interface EffectiveMusic {
+  sampleRate: number
+  lengthSamples: number
+  bpm: number | null
+  tempoConfidence: number
+  beats: number[]
+  key: { tonic: number; mode: KeyMode; confidence: number } | null
+  chords: { startSample: number; endSample: number; root: number | null; quality: ChordQuality | null; confidence: number; corrected: boolean }[]
+  corrected: { tempo: boolean; key: boolean; chords: boolean }
+}
+
+/** Beat grid at `bpm` through `anchor`, from the first beat at or after 0 to the end. */
+export function beatGrid(bpm: number, anchor: number, sampleRate: number, lengthSamples: number): number[] {
+  const period = (60 * sampleRate) / bpm
+  if (!(period >= 1) || lengthSamples <= 0) return []
+  let first = anchor - Math.floor(anchor / period) * period
+  if (first < 0) first += period
+  const out: number[] = []
+  for (let k = 0; ; k++) {
+    const s = Math.round(first + k * period)
+    if (s >= lengthSamples || out.length >= 100_000) break
+    if (out.length === 0 || s > out[out.length - 1]) out.push(s)
+  }
+  return out
+}
+
+/** The detection with the user's correction laid over it. Corrected values carry confidence 1. */
+export function effectiveMusic(data: AnalysisData, correction: MusicCorrection | null): EffectiveMusic {
+  const c = correction ?? {}
+  const length = data.lengthSamples ?? 0
+  const tempoCorrected = c.bpm !== undefined || c.firstBeatSample !== undefined
+  let bpm = data.tempoBpm ?? null
+  let beats = [...(data.beats ?? [])]
+  if (tempoCorrected) {
+    bpm = c.bpm ?? bpm
+    if (bpm !== null) beats = beatGrid(bpm, c.firstBeatSample ?? beats[0] ?? 0, data.sampleRate, length)
+  }
+  const keyCorrected = c.key !== undefined
+  const key = keyCorrected ? (c.key ? { ...c.key, confidence: 1 } : null) : (data.key ?? null)
+
+  type Seg = EffectiveMusic['chords'][number]
+  let chords: Seg[] = (data.chords ?? []).map((s) => ({ ...s, corrected: false }))
+  for (const e of c.chords ?? []) {
+    const next: Seg[] = []
+    for (const s of chords) {
+      if (s.endSample <= e.startSample || s.startSample >= e.endSample) { next.push(s); continue }
+      if (s.startSample < e.startSample) next.push({ ...s, endSample: e.startSample })
+      if (s.endSample > e.endSample) next.push({ ...s, startSample: e.endSample })
+    }
+    next.push({ startSample: e.startSample, endSample: e.endSample, root: e.root, quality: e.quality, confidence: e.root === null ? 0 : 1, corrected: true })
+    chords = next.sort((a, b) => a.startSample - b.startSample)
+  }
+  return {
+    sampleRate: data.sampleRate,
+    lengthSamples: length,
+    bpm,
+    tempoConfidence: tempoCorrected ? 1 : (data.tempoConfidence ?? 0),
+    beats,
+    key,
+    chords,
+    corrected: { tempo: tempoCorrected, key: keyCorrected, chords: (c.chords?.length ?? 0) > 0 }
+  }
+}
+
+// ---- persistence of the shared maps -------------------------------------------------------------------------------
+
+export interface MusicSnapshot {
+  version: 1
+  analyses: [string, AnalysisData][]
+  corrections: [string, MusicCorrection][]
+}
+
+const MUSIC_KEY_RE = new RegExp(`^[0-9a-z:|._-]{1,200}-${MUSIC_ANALYSER.id}-v${MUSIC_ANALYSER.version}-h1$`, 'i')
+
+/** The shared maps' NF-6 entries (newest last, at most `entries` each). Private entries are never included. */
+export function snapshotShared(store: MusicStore): MusicSnapshot {
+  const analyses = [...store.caches.shared].filter(([k]) => MUSIC_KEY_RE.test(k)).slice(-MUSIC_STORE_CAPS.entries)
+  const corrections = [...store.corrections.shared].slice(-MUSIC_STORE_CAPS.entries)
+  return { version: 1, analyses, corrections }
+}
+
+/** Loads a snapshot into the shared maps; invalid or foreign entries are dropped. Returns how many entries were kept. */
+export function loadShared(store: MusicStore, raw: unknown): number {
+  if (!isObj(raw) || raw.version !== 1 || !Array.isArray(raw.analyses) || !Array.isArray(raw.corrections)) return 0
+  let kept = 0
+  const pairs = (v: unknown[]): [string, unknown][] =>
+    v.slice(-MUSIC_STORE_CAPS.entries).filter((e): e is [string, unknown] => Array.isArray(e) && e.length === 2 && typeof e[0] === 'string' && MUSIC_KEY_RE.test(e[0]))
+  for (const [k, d] of pairs(raw.analyses as unknown[])) {
+    try {
+      const data = validateAnalysisData(d)
+      if (data.lengthSamples === undefined) continue
+      store.caches.shared.set(k, data)
+      kept++
+    } catch { /* dropped */ }
+  }
+  for (const [k, c] of pairs(raw.corrections as unknown[])) {
+    try {
+      store.corrections.shared.set(k, validateCorrection(c))
+      kept++
+    } catch { /* dropped */ }
+  }
+  return kept
+}
+
+/** Clears protected entries (on lock). */
+export function clearPrivate(store: MusicStore): void {
+  for (const [k] of store.caches.private) if (MUSIC_KEY_RE.test(k)) store.caches.private.delete(k)
+  store.corrections.private.clear()
+}

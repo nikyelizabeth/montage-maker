@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-17T11:30 by claude-opus)
-Last commit: (checkpoint 1 commit, see git log "R14-analysis-NF6 cp1")
-Done: cp1 detectors (src/shared/music/musicDetect.ts) + labelled fixture table (test/musicDetect.test.ts 6/6; table in docs/spec/2026-11-17-music-analysis-detectors.md); lawyer packet appended.
-Next action: cp2 — store results in AnalysisCaches under MUSIC_ANALYSER (AnalysisData additive fields key/chords/tempoConfidence + validator), user corrections (pure apply), persistence of non-protected entries via a profile AppFile (encrypted with the data key when encryption is on; protected stays memory-only, cleared on lock), main finder like loopFind.ts, help page.
+Last commit: 5e7234d44 cp1; then "R14-analysis-NF6 cp2a" (see git log)
+Done: cp1 detectors (src/shared/music/musicDetect.ts) + labelled fixture table (test/musicDetect.test.ts 6/6; table in docs/spec/2026-11-17-music-analysis-detectors.md); lawyer packet appended. cp2a: AnalysisData additive NF-6 fields + validator (analysis.ts); pure store/corrections/snapshot (src/shared/music/musicAnalysisStore.ts, test/musicAnalysisStore.test.ts 6/6).
+Next action: cp2b — main: worker-thread detection job, AppFile 'musicanalysis' persistence of snapshotShared (data-key encrypted while encryption on; protected memory-only, cleared on lock), IPC library:music*. Then follow-up task for UI + help + shots.
 Failing: none
 Files in progress (uncommitted): none
 
