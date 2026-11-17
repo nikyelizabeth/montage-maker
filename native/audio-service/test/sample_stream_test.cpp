@@ -1,6 +1,7 @@
 // Tests for src/SampleStream.h (preload head, background block reader, RAM budget, eviction). Plain C++17.
 //   mm-sample-stream-test.exe   exit code 0 = all passed
 #include "../src/SampleStream.h"
+#include "../src/SamplerSource.h"
 
 #include <cstdio>
 #include <cmath>
@@ -157,12 +158,92 @@ static void testConcurrentIntegrity()
     pool.remove (s);
 }
 
+// Serves a fixed interleaved stereo vector (the same data the ClipBuf holds).
+struct VecReader : FrameReader
+{
+    const std::vector<float>& v;
+    explicit VecReader (const std::vector<float>& d) : v (d) {}
+    int64_t read (int64_t frame, int64_t frames, float* out) noexcept override
+    {
+        const int64_t total = (int64_t) v.size() / 2, n = std::max<int64_t> (0, std::min (frames, total - frame));
+        std::memcpy (out, v.data() + (size_t) frame * 2, (size_t) n * 2 * sizeof (float));
+        return n;
+    }
+};
+
+static std::vector<float> renderVoice (mmsampler::Voice& v, int blocks, int n, BlockPool* pool, std::atomic<uint32_t>& under)
+{
+    std::vector<float> out;
+    std::vector<float> tmp ((size_t) n);
+    for (int b = 0; b < blocks && v.isActive(); ++b)
+    {
+        if (pool) pool->advance();
+        std::fill (tmp.begin(), tmp.end(), 0.0f);
+        v.render (tmp.data(), n, under);
+        out.insert (out.end(), tmp.begin(), tmp.end());
+    }
+    return out;
+}
+
+// A streamed voice whose sample is fully resident renders bit-identical output to the in-RAM ClipBuf voice (pitch shift,
+// envelope, release), and a voice that outruns the reader plays silence, counts underruns, then recovers.
+static void testVoiceParity()
+{
+    const int frames = kBlockFrames * 3 + 517;
+    std::vector<float> st ((size_t) frames * 2);
+    for (int i = 0; i < frames; ++i) { st[(size_t) i * 2] = (float) (0.5 * std::sin (0.031 * i)); st[(size_t) i * 2 + 1] = (float) (0.3 * std::cos (0.017 * i)); }
+    mmrt::ClipStore store;
+    CHECK (store.load (1, frames).empty(), "clip load");
+    CHECK (store.write (1, 0, frames, st.data()).empty(), "clip write");
+    CHECK (store.end (1, frames).empty(), "clip end");
+    auto buf = store.find (1);
+
+    BlockPool pool ((int64_t) 16 * kBlockBytes);
+    std::string e;
+    auto s = StreamedSample::create (pool, std::make_unique<VecReader> (st), frames, e);
+    CHECK (pool.add (s, frames).empty(), "whole sample as head");
+
+    mmsampler::Params p; p.note = 67; p.rootNote = 60; p.tuneCents = 13; p.attack = 0.002; p.decay = 0.01; p.sustain = 0.6; p.release = 0.01; p.gain = 0.8;
+    mmsampler::Voice a, b;
+    a.start (buf.get(), p);
+    b.start (s.get(), p);
+    std::atomic<uint32_t> ua { 0 }, ub { 0 };
+    auto ra = renderVoice (a, 20, 128, nullptr, ua);
+    auto rb = renderVoice (b, 20, 128, &pool, ub);
+    a.noteOff (0); b.noteOff (0);
+    auto ta = renderVoice (a, 200, 128, nullptr, ua);
+    auto tb = renderVoice (b, 200, 128, &pool, ub);
+    CHECK (ra == rb && ta == tb, "streamed voice matches the ClipBuf voice exactly");
+    CHECK (! ra.empty() && ua.load() == 0 && ub.load() == 0, "no underruns when resident");
+    pool.remove (s);
+
+    // head = 1 block, voice starts deep in the tail before the reader has it: silence + underrun, then it streams in
+    auto t = StreamedSample::create (pool, std::make_unique<VecReader> (st), frames, e);
+    CHECK (pool.add (t, 1).empty(), "small head");
+    mmsampler::Params q; q.startOffset = kBlockFrames * 2 + 10;
+    mmsampler::Voice c;
+    c.start (t.get(), q);
+    std::atomic<uint32_t> uc { 0 };
+    std::vector<float> o (64, 0.0f);
+    c.render (o.data(), 64, uc);
+    CHECK (uc.load() == 1 && t->underrunCount() == 1 && o[0] == 0.0f, "miss reads silence and counts one underrun");
+    CHECK (waitResident (*t, kBlockFrames * 2 + 74), "render requested the block");
+    pool.advance();
+    std::fill (o.begin(), o.end(), 0.0f);
+    c.render (o.data(), 64, uc);
+    const size_t f = (size_t) (kBlockFrames * 2 + 74);
+    CHECK (uc.load() == 1 && o[0] == (st[f * 2] + st[f * 2 + 1]) * 0.5f, "streamed-in block plays the right frame");
+    CHECK (t->resident ((int64_t) kBlockFrames * 3), "voice prefetched ahead");
+    pool.remove (t);
+}
+
 int main()
 {
     testHeadAndStream();
     testBudgetAndEviction();
     testFailureAndLifetime();
     testConcurrentIntegrity();
+    testVoiceParity();
     std::printf (gFailed == 0 ? "sample stream: all passed\n" : "sample stream: %d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }
