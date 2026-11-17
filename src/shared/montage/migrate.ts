@@ -17,15 +17,20 @@ import { normalizeBackgrounds } from './background'
 import { filterScope, projectEffects, ruleHash, scopeKey, setScope, transitionScope } from './effects'
 import { generateArrangement } from './generate'
 import { clampPanels, gridForCount, panelCount } from './layouts'
-import type { Arrangement, ClipInstance, Scene } from './model'
+import { MAIN_SEQUENCE_ID, type Arrangement, type ClipInstance, type Scene, type Sequence } from './model'
 import { normalizeOpacities } from './panelOpacity'
 import { normalizeStacking } from './panelLook'
 import { normalizeEdges } from './panelEdges'
 import { normalizePanelBgs } from './panelBackground'
 import { normalizeKeyframes } from './keyframeHolders'
 import { cleanMarkers } from './markers'
+import { cleanLyricEvents, LYRICS_FEATURE } from './lyrics'
 import { cleanNotes } from './notes'
 import { clampSpeed } from './speed'
+import { cleanSubclips, projectUsesSubclips, SUBCLIP_FEATURE } from './subclip'
+import { readMarks } from './sourceMarks'
+import { hasJL, JL_FEATURE } from './jl'
+import { arrangementUsesTrackState, TRACK_STATE_FEATURE } from './trackState'
 import { cleanGameAudioProject, GAME_METADATA_FEATURE, projectUsesGameMetadata } from '../gameMetadata'
 
 export const PROJECT_VERSION = 4
@@ -35,7 +40,23 @@ export const PROJECT_VERSION = 4
  * optional fields that older builds ignore safely; a feature goes here only when a file that uses
  * it must not be saved over by a build that doesn't know it.
  */
-export const KNOWN_FEATURES: readonly string[] = ['notes', 'markers', 'keyframes', 'speed', 'alternates', GAME_METADATA_FEATURE]
+export const KNOWN_FEATURES: readonly string[] = [
+  'notes',
+  'markers',
+  LYRICS_FEATURE,
+  'keyframes',
+  'speed',
+  'alternates',
+  'sequences',
+  GAME_METADATA_FEATURE,
+  'core-edit-lane-lock',
+  'core-edit-disable',
+  'core-edit-source-marks',
+  SUBCLIP_FEATURE,
+  JL_FEATURE,
+  TRACK_STATE_FEATURE,
+  'surround-master'
+]
 
 /**
  * The features a project actually uses (stamped into `requires` on every save). A 1.6.2 build doesn't know these, so it
@@ -45,8 +66,9 @@ export const KNOWN_FEATURES: readonly string[] = ['notes', 'markers', 'keyframes
 export function deriveRequires(p: {
   notes?: string
   arrangement: Arrangement
+  sequences?: unknown[]
   gameAudio?: unknown
-  media?: Array<{ game?: unknown }>
+  media?: Array<{ game?: unknown; marks?: unknown; subclips?: unknown; naturalDuration?: number | null }>
   audio?: Array<{ game?: unknown }>
   music?: unknown
 }): string[] {
@@ -54,12 +76,37 @@ export function deriveRequires(p: {
   const out: string[] = []
   if (p.notes) out.push('notes')
   if (a.markers?.length) out.push('markers')
+  if (a.lyrics?.length) out.push(LYRICS_FEATURE)
   const hasKf = (h: { kf?: object }): boolean => !!h.kf && Object.keys(h.kf).length > 0
   const clips = a.scenes.flatMap((s) => s.panels.flatMap((pn) => pn.clips))
   if (a.scenes.some((s) => s.panels.some(hasKf)) || clips.some(hasKf) || [a.layers, a.texts, a.music].some((l) => l?.some(hasKf))) out.push('keyframes')
   if (clips.some((c) => (c.speed !== undefined && c.speed !== 1) || c.reverse || c.freeze || c.muteAudio)) out.push('speed')
   if (clips.some((c) => c.alts?.length) || a.music?.some((m) => m.alts?.length)) out.push('alternates')
+  if (p.sequences?.length) out.push('sequences')
   if (projectUsesGameMetadata(p)) out.push(GAME_METADATA_FEATURE)
+  const usesLaneLock = (arr: Arrangement): boolean =>
+    !!(arr.musicLocked || arr.musicSyncLock || arr.scenes.some((s) => s.panels.some((pn) => pn.locked === true || pn.syncLock === true)))
+  if (usesLaneLock(a)) out.push('core-edit-lane-lock')
+  if (arrangementUsesTrackState(a)) out.push(TRACK_STATE_FEATURE)
+  const usesDisable = (arr: Arrangement): boolean =>
+    arr.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => c.disabled === true)))
+  if (usesDisable(a)) out.push('core-edit-disable')
+  const usesJL = (arr: Arrangement): boolean => arr.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => hasJL(c))))
+  if (usesJL(a)) out.push(JL_FEATURE)
+  if (Array.isArray(p.sequences)) {
+    for (const seq of p.sequences) {
+      const sa = (seq as { arrangement?: Arrangement } | null)?.arrangement
+      if (!sa) continue
+      if (usesLaneLock(sa) && !out.includes('core-edit-lane-lock')) out.push('core-edit-lane-lock')
+      if (arrangementUsesTrackState(sa) && !out.includes(TRACK_STATE_FEATURE)) out.push(TRACK_STATE_FEATURE)
+      if (usesDisable(sa) && !out.includes('core-edit-disable')) out.push('core-edit-disable')
+      if (usesJL(sa) && !out.includes(JL_FEATURE)) out.push(JL_FEATURE)
+    }
+  }
+  if (p.media?.some((m) => readMarks(m.marks, m.naturalDuration ?? null))) out.push('core-edit-source-marks')
+  if (projectUsesSubclips(p.media)) out.push(SUBCLIP_FEATURE)
+  // R12b: an older build would play (and save) a surround-master project as stereo.
+  if ((p.music as { master?: { format?: unknown } } | null | undefined)?.master?.format !== undefined) out.push('surround-master')
   return out
 }
 
@@ -69,7 +116,7 @@ export function withRequires<T extends {
   arrangement: Arrangement
   requires?: string[]
   gameAudio?: unknown
-  media?: Array<{ game?: unknown }>
+  media?: Array<{ game?: unknown; marks?: unknown; subclips?: unknown; naturalDuration?: number | null }>
   audio?: Array<{ game?: unknown }>
   music?: unknown
 }>(p: T): T {
@@ -150,9 +197,37 @@ export function normalizeSpeeds(a: Arrangement): Arrangement {
   return { ...a, scenes: a.scenes.map((s) => ({ ...s, panels: s.panels.map((p) => ({ ...p, clips: p.clips.map(fix) })) })) }
 }
 
+/**
+ * Extra sequences from a file (4846): entries with a string id and an object body are kept whole (unknown fields
+ * included, never rewritten, so an entry this build cannot fully read is not lost); duplicates of an id or of the
+ * primary id are dropped; junk that is not an object is dropped. Absent/empty: undefined.
+ */
+export function cleanSequences(raw: unknown): Sequence[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const seen = new Set<string>([MAIN_SEQUENCE_ID])
+  const out: Sequence[] = []
+  for (const e of raw) {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) continue
+    const s = e as Sequence
+    if (typeof s.id !== 'string' || !s.id || seen.has(s.id)) continue
+    seen.add(s.id)
+    out.push({ ...s, name: typeof s.name === 'string' && s.name.trim() ? s.name : s.id })
+  }
+  return out.length ? out : undefined
+}
+
 export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | LegacyProject) & { version?: number }): Project {
   const render = normalizeRender(raw.render)
-  const media: MediaItem[] = (raw.media ?? []).map((m) => ({ ...m, panels: m.panels ?? [] }))
+  const media: MediaItem[] = (raw.media ?? []).map((m) => {
+    const base = { ...m, panels: m.panels ?? [] }
+    const dur = base.naturalDuration ?? null
+    const marks = readMarks(base.marks, dur)
+    const subclips = cleanSubclips(base.subclips, dur)
+    const { marks: _m, subclips: _s, ...rest } = base
+    void _m
+    void _s
+    return { ...rest, ...(marks ? { marks } : {}), ...(subclips ? { subclips } : {}) }
+  })
   const base = {
     media,
     audio: raw.audio ?? [],
@@ -174,6 +249,12 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
     if (markers) arrangement.markers = markers
     else delete arrangement.markers
   }
+  if (arrangement.lyrics !== undefined) {
+    const lyrics = cleanLyricEvents(arrangement.lyrics)
+    arrangement = { ...arrangement }
+    if (lyrics) arrangement.lyrics = lyrics
+    else delete arrangement.lyrics
+  }
   const layerMedia = (raw as Partial<Project>).layerMedia
   const fonts = (raw as Partial<Project>).fonts
   const requires = (raw as Partial<Project>).requires
@@ -181,6 +262,8 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
   const musicRaw = musicSection((raw as Partial<Project>).music)
   const music = musicRaw && Object.keys(musicRaw).length ? (JSON.parse(JSON.stringify(musicRaw)) as Record<string, unknown>) : undefined
   const notes = cleanNotes((raw as Partial<Project>).notes)
+  const sequences = cleanSequences((raw as Partial<Project>).sequences)
+  const mainSeqName = (raw as Partial<Project>).mainSequenceName
   const gameAudio = cleanGameAudioProject((raw as Partial<Project>).gameAudio)
   const kinds = deriveKinds({ ...base, layerMedia: Array.isArray(layerMedia) ? layerMedia : undefined, arrangement, music })
   return {
@@ -188,6 +271,8 @@ export function normalizeProject(raw: (Omit<Partial<Project>, 'version'> | Legac
     ...base,
     render: fixed.render,
     arrangement,
+    ...(sequences ? { sequences } : {}),
+    ...(typeof mainSeqName === 'string' && mainSeqName.trim() ? { mainSequenceName: mainSeqName } : {}),
     ...(Array.isArray(requires) && requires.length ? { requires: requires.filter((f) => typeof f === 'string') } : {}),
     ...(kinds ? { kinds } : {}),
     ...(music ? { music } : {}),

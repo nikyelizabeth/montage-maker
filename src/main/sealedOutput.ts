@@ -14,6 +14,7 @@ import { open, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { ChunkedWriter, MAGIC2, type DomainKey } from './chunked'
 import { FFMPEG } from './ffmpeg'
+import { deliverKeys, keyStdio, mmencUsable } from './mmencInput'
 import { localArgs } from './protectedPaths'
 
 /** Containers FFmpeg can write to a non-seekable output as they are. WAV is not here: streamed, its header has no length (the audio renderer writes WAV itself). */
@@ -145,11 +146,13 @@ export async function runFfmpegSealed(run: SealedRun): Promise<void> {
   const c = sealedContainer(run.ext ?? run.dst.slice(run.dst.lastIndexOf('.') + 1))
   if (!c) throw new Error('This format needs a seekable output file, which a protected destination cannot have without a plain copy. Choose MKV, MP4 or another streaming format.')
   if (run.signal?.aborted) throw new Error('cancelled')
-  const local = await localArgs([...run.args, '-f', c.fmt, ...c.args, 'pipe:1'], run.signal)
+  const bin = run.bin ?? FFMPEG
+  const local = await localArgs([...run.args, '-f', c.fmt, ...c.args, 'pipe:1'], run.signal, { mmenc: await mmencUsable(bin) })
   const w = await ChunkedWriter.create(run.domainKey, run.domain, run.dst)
   try {
     await new Promise<void>((resolve, reject) => {
-      const proc = spawn(run.bin ?? FFMPEG, ['-hide_banner', '-y', '-nostdin', '-progress', 'pipe:2', '-nostats', ...local.args], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+      const proc = spawn(bin, ['-hide_banner', '-y', '-nostdin', '-progress', 'pipe:2', '-nostats', ...local.args], { windowsHide: true, stdio: keyStdio(['ignore', 'pipe', 'pipe'], local.mmenc) })
+      deliverKeys(proc, local.mmenc)
       let chain: Promise<void> = Promise.resolve()
       let failed: Error | null = null
       const fail = (err: Error): void => {

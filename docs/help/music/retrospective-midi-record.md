@@ -2,7 +2,7 @@
 
 Played something great while not recording? **Capture MIDI** turns the last phrase you played into a clip, so you never have to say "I wish I had pressed Record".
 
-> **Status:** the capture model is built and tested, but the button, the Command Search entry and the engine's live input memory are not turned on yet. This page describes what it will do so the behaviour is settled first.
+> **Status:** the capture model and the engine's input memory are built and tested, but the button and the Command Search entry are not turned on yet. This page describes what it will do so the behaviour is settled first.
 
 ## How it will work
 

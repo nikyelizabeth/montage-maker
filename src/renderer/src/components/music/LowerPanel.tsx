@@ -16,6 +16,17 @@ import { OnScreenKeyboard } from './OnScreenKeyboard'
 import { BeatMapPanel, useBeatMapAnalysis } from './BeatMapPanel'
 import { useMusicSelection } from '../../store/musicSelection'
 import { replaceTempoMap } from '../../store/musicEdits'
+import { NoteRepeatControls } from './NoteRepeat'
+import { labsFlagEnabled } from '../LabsSettingsSection'
+import { NOTE_REPEAT_LABS_ID } from '../../../../shared/music/noteRepeat'
+import { PAD_BASE_PITCH } from '../../../../shared/music/keyboardModes'
+import {
+  getNoteRepeatSettings,
+  mapPadThroughLevels,
+  noteRepeatPadDown,
+  noteRepeatPadUp,
+  setNoteRepeatSink
+} from '../../store/noteRepeat'
 
 /**
  * DAW-UI-polish cp4: one resizable, collapsible lower panel with tabs over the existing editors (no new editor logic).
@@ -54,10 +65,36 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
   }, [filePath])
   // Video-only projects (no music track) never start the audio engine: the keys light up but send nothing.
   const hasTrack = section.tracks.length > 0
-  const sink = useMemo<NoteSink | null>(() => {
+  const engineSink = useMemo<NoteSink | null>(() => {
     if (!hasTrack) return null
     return (e) => { void Promise.resolve(window.api.audio.midi.screenNote([noteEventToScreen(e)])).catch(() => undefined) }
   }, [hasTrack])
+  useEffect(() => {
+    setNoteRepeatSink(engineSink)
+    return () => setNoteRepeatSink(null)
+  }, [engineSink])
+  const noteRepeatOn = labsFlagEnabled(NOTE_REPEAT_LABS_ID)
+  const sink = useMemo<NoteSink | null>(() => {
+    if (!engineSink) return null
+    if (!noteRepeatOn) return engineSink
+    return (e) => {
+      const s = getNoteRepeatSettings()
+      if (!s.enabled && s.levels === 'off') {
+        engineSink(e)
+        return
+      }
+      let pitch = e.pitch
+      let velocity = e.velocity
+      const padIndex = e.pitch - PAD_BASE_PITCH
+      if (s.levels !== 'off' && padIndex >= 0 && padIndex < 16) {
+        const mapped = mapPadThroughLevels(padIndex, PAD_BASE_PITCH, s)
+        pitch = mapped.pitch
+        velocity = mapped.velocity
+      }
+      if (e.kind === 'noteOn') noteRepeatPadDown(pitch, velocity)
+      else noteRepeatPadUp(pitch)
+    }
+  }, [engineSink, noteRepeatOn])
   const controlSink = useMemo<((e: ScreenNoteEvent) => void) | null>(() => {
     if (!hasTrack) return null
     return (e) => { void Promise.resolve(window.api.audio.midi.screenNote([e])).catch(() => undefined) }
@@ -144,9 +181,9 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
         trailing={
           <>
           {st.tab === 'piano' && context && <span className="piano-context" data-testid="piano-context">{context}</span>}
-          <button type="button" className="lower-collapse" data-testid="lower-collapse" aria-expanded={open} title="Collapse or expand the lower panel (Alt+L)" onClick={() => edit(autoCollapsed ? { ...st, open: true } : toggleOpen(st))}>
+          <Button kind="ghost" className="lower-collapse" data-testid="lower-collapse" aria-expanded={open} title="Collapse or expand the lower panel (Alt+L)" onClick={() => edit(autoCollapsed ? { ...st, open: true } : toggleOpen(st))}>
             {open ? 'Collapse ▾' : 'Expand ▴'}
-          </button>
+          </Button>
           </>
         }
       />
@@ -159,6 +196,7 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
           <DrumEditor section={section} />
         </div>
         <div id="lower-body-keys" role="tabpanel" aria-labelledby={tabId('keys')} hidden={st.tab !== 'keys'}>
+          {st.tab === 'keys' && noteRepeatOn && <NoteRepeatControls />}
           {st.tab === 'keys' && <OnScreenKeyboard octaves={3} sink={sink} controlSink={controlSink} litPitches={hwHeld} midiIn={hwHeld.length > 0} recording={recording} trackName={section.tracks[0]?.name ?? null} onPopOut={() => setPop((p) => ({ ...p, open: true }))} />}
         </div>
         <div id="lower-body-clip" role="tabpanel" aria-labelledby={tabId('clip')} hidden={st.tab === 'piano' || st.tab === 'drums' || st.tab === 'keys'} data-testid="lower-inspector-host">

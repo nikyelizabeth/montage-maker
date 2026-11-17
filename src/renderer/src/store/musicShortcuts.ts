@@ -42,9 +42,12 @@ export async function stepMusicPlayhead(dir: -1 | 1): Promise<void> {
   else setMusicPlayhead(to)
 }
 
+/** Custom event App uses for Edit › Playback › Record MIDI (TransportBar listens while mounted). */
+export const MUSIC_RECORD_EVENT = 'mm-music-record'
+
 export function registerMusicShortcuts(): () => void {
+  // music.playStop stays App-bound (REACH-16 / APP_COMMAND_IDS) so Edit › Playback is not empty on the first Music paint.
   return registerCommands({
-    'music.playStop': { run: () => void playStopMusic() },
     'music.loopToggle': { run: () => void toggleMusicLoop() },
     'music.metronomeToggle': { run: () => setMetronome({ enabled: !getMetronome().enabled }) },
     'music.tunerToggle': { run: () => { window.dispatchEvent(new CustomEvent(TUNER_TOGGLE_EVENT)) } },

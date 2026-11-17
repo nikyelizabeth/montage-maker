@@ -76,8 +76,15 @@ export type MusicOpFamily =
   | 'instrumentOutput'
   | 'transport'
   | 'pluginSlots'
+  | 'spaces'
+  | 'vcas'
+  | 'modulation'
+  | 'mixSnapshots'
   | 'clip'
   | 'clipStretch'
+  | 'clipOffline'
+  | 'recordSafe'
+  | 'inactive'
   | 'comp'
   | 'automation'
   | 'batch'
@@ -90,8 +97,15 @@ const FAMILY_OPS: ReadonlyArray<{ family: MusicOpFamily; ops: readonly string[] 
   { family: 'instrumentOutput', ops: ['setInstrumentOutput'] },
   { family: 'transport', ops: MUSIC_OP_TRANSPORT },
   { family: 'pluginSlots', ops: ['setPluginSlots'] },
+  { family: 'spaces', ops: ['setSpaces'] },
+  { family: 'vcas', ops: ['setVcas', 'setMacros'] },
+  { family: 'modulation', ops: ['setModulation'] },
+  { family: 'mixSnapshots', ops: ['setMixSnapshots'] },
   { family: 'clip', ops: MUSIC_OP_CLIP },
   { family: 'clipStretch', ops: ['setClipStretch'] },
+  { family: 'clipOffline', ops: ['setClipOffline'] },
+  { family: 'recordSafe', ops: ['setRecordSafe', 'setRecordOnSignal'] },
+  { family: 'inactive', ops: ['setTrackInactive'] },
   { family: 'comp', ops: MUSIC_OP_COMP },
   { family: 'automation', ops: MUSIC_OP_AUTOMATION },
   { family: 'batch', ops: ['batch'] },

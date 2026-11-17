@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { Children, Fragment, useEffect, useRef, useState } from 'react'
 import { INSERT_PARAMS, fullParams, type InsertPreset, type MusicInsert, type ParamSpec, type UserInsertPreset } from '../../../../../shared/audioInserts'
+import { convWantsUserIr } from '../../../../../shared/music/convIr'
 import { Button, ContextMenu, Knob, Menu, SegmentedControl, Select, Switch, TextField, type MenuEntry } from '../../../ui'
 import {
   AB_START, INSERT_NAMES, KNOB_STEP, MIX_UNIT, abSwitch, changeTo, choiceKind, defaultSettings, formatParam, isChoice, knobOf, laneOffered, presetSettings,
   presetsOfType, settingsOf, valueOfKnob, type AbState, type InsertSettings
 } from './insertEditorModel'
 import { registerFxEditor, takeFxAction, type FxEditorAction } from './fxFocus'
+import { mbParamRows } from './multibandModel'
+import { HW_LATENCY, HW_MONO, HW_RATE, HW_RETURN, HW_SEND, channelChoices, defaultHardwarePing, roundTripText, roundTripWarning, sendHint, type HardwarePing } from './insertHardware'
 import { ProModifiedHint } from '../ProModifiedHint'
 import { insertUsesProSettings, type MusicUxLevel } from '../musicUxLevels'
 import { useMusicUxLevel } from '../musicUxLevelStore'
@@ -40,6 +43,47 @@ export interface InsertEditorProps {
   children?: React.ReactNode
   /** UX-3 level; defaults to the Music Studio session preference. */
   uxLevel?: MusicUxLevel
+  /** Compressor and gate on a track: the Key source picker shown next to Key input (absent: no picker, e.g. the master). */
+  keySource?: KeySourcePicker
+  /** Hardware insert ping (undefined = window.api.audio.pingHardwareInsert when present; null = none: Ping disabled). */
+  hardwarePing?: HardwarePing | null
+  /** The open device's rate in Hz (0 / absent = unknown: no "measured at another rate" check). */
+  deviceRate?: number
+}
+
+/** The Key source picker's data: the stored source (null = None), the tracks it may name, why a stored key does not play. */
+export interface KeySourcePicker {
+  value: string | null
+  /** The stored source's track name (it may be missing from `options` when it cannot play). */
+  valueName?: string
+  options: ReadonlyArray<{ id: string; name: string }>
+  problem: string | null
+  onPick: (from: string | null) => void
+}
+
+const NO_KEY = ''
+
+function KeySourceControl({ picker }: { picker: KeySourcePicker }): React.JSX.Element {
+  const stored = picker.value
+  const listed = stored !== null && picker.options.some((o) => o.id === stored)
+  const options = [
+    { value: NO_KEY, label: 'None' },
+    ...picker.options.map((o) => ({ value: o.id, label: o.name })),
+    // A stored key that does not play stays visible (and kept) until another pick replaces it.
+    ...(stored !== null && !listed ? [{ value: stored, label: `${picker.valueName ?? 'Missing track'} — not playing` }] : [])
+  ]
+  const title = picker.problem ? `Not playing: ${picker.problem}` : 'Track whose sound drives the detector (what you hear from it)'
+  // The shared field's error state marks a stored key the engine ignores: red border, aria-invalid, and the reason as the
+  // field note (its accessible description). The cell is two columns wide (three with a problem) so a track name plus "not playing" fits closed.
+  const reason = picker.problem ? picker.problem.charAt(0).toUpperCase() + picker.problem.slice(1) : undefined
+  return (
+    <div className="fx-param" data-wide="" data-testid="fx-key-source" data-key="keyFrom" data-plays={stored !== null && !picker.problem ? '' : undefined} data-problem={picker.problem ?? undefined}>
+      <Select label="Key source" value={stored ?? NO_KEY} title={title} error={reason} options={options} onChange={(v) => {
+        const next = v === NO_KEY ? null : v
+        if (next !== stored) picker.onPick(next)
+      }} />
+    </div>
+  )
 }
 
 function bridge(): PresetBridge | null {
@@ -47,12 +91,28 @@ function bridge(): PresetBridge | null {
   return api ?? null
 }
 
+/** Tooltip on the Impulse response choice while IR source is Own file (it is the fallback space). */
+const FALLBACK_SPACE_TIP = 'Plays when your own file cannot be used'
+
+const DEESS_LISTEN_TIP = 'Hear only what the de-esser detects'
+
+/** Convolution cut filters: 0 Hz means the filter is off (display only; the value stays 0). */
+const CONV_OFF_AT_ZERO = new Set(['lowcut', 'highcut'])
+const offAtZero = (spec: ParamSpec) => (v: number): string => (v === 0 ? 'Off' : formatParam(spec, v))
+
 /**
  * One parameter: a list for choices (each pick commits), else a knob on the automation-lane scale (log for Hz / ms ranges)
  * that changes locally while dragged or keyed and commits once when the pointer or key is released (one undo step).
  * Right-click or Shift+F10 opens the parameter menu.
  */
-function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSpec; value: number; onCommit: (v: number) => void; onMenu: (at: { x: number; y: number }) => void; testId: string }): React.JSX.Element {
+function ParamControl({ spec, value, onCommit, onMenu, testId, title, format, wide, caption }: {
+  spec: ParamSpec; value: number; onCommit: (v: number) => void; onMenu: (at: { x: number; y: number }) => void; testId: string
+  /** Optional tooltip on the control (e.g. Fallback space). */ title?: string
+  /** Value text override (display only). */ format?: (v: number) => string
+  /** Span two grid columns so a long choice name is not clipped. */ wide?: boolean
+  /** Group caption above a switch, like a segmented control's label, so it lines up with the knob row. */ caption?: string
+}): React.JSX.Element {
+  const text = format ?? ((v: number) => formatParam(spec, v))
   const [local, setLocalState] = useState<number | null>(null)
   const localRef = useRef<number | null>(null)
   const setLocal = (n: number | null): void => {
@@ -78,6 +138,7 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
     className: 'fx-param',
     'data-testid': testId,
     'data-key': spec.key,
+    title,
     onContextMenu: (e: React.MouseEvent) => {
       e.preventDefault()
       onMenu({ x: e.clientX, y: e.clientY })
@@ -90,15 +151,16 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
     if (kind === 'switch') {
       // Switch title names what "on" means (e.g. sync "Tempo") when it is not just "On".
       return (
-        <div {...common}>
-          <Switch label={spec.label} checked={value === 1} title={formatParam(spec, 1)} onChange={(on) => onCommit(on ? 1 : 0)} />
+        <div {...common} data-caption={caption ? '' : undefined}>
+          {caption ? <span className="ui-segmented-label" aria-hidden="true">{caption}</span> : null}
+          <Switch label={spec.label} checked={value === 1} title={title ?? formatParam(spec, 1)} onChange={(on) => onCommit(on ? 1 : 0)} />
         </div>
       )
     }
     if (kind === 'segmented') {
       return (
         <div {...common} data-wide="">
-          <SegmentedControl showLabel label={spec.label} value={String(value)} items={steps.map((s) => ({ id: String(s), label: formatParam(spec, s) }))} onChange={(v) => {
+          <SegmentedControl showLabel label={spec.label} value={String(value)} items={steps.map((s, i) => ({ id: String(s), label: formatParam(spec, s), title: spec.stepTitles?.[i] }))} onChange={(v) => {
             const n = Number(v)
             if (n !== value) onCommit(n)
           }} />
@@ -106,8 +168,8 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
       )
     }
     return (
-      <div {...common}>
-        <Select label={spec.label} value={String(value)} options={steps.map((s) => ({ value: String(s), label: formatParam(spec, s) }))} onChange={(v) => {
+      <div {...common} data-wide={wide ? '' : undefined}>
+        <Select label={spec.label} value={String(value)} title={title} options={steps.map((s) => ({ value: String(s), label: formatParam(spec, s) }))} onChange={(v) => {
           const n = Number(v)
           if (n !== value) onCommit(n)
         }} />
@@ -119,7 +181,7 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
       setLocal(null)
       if (spec.def !== value) onCommit(spec.def)
     }}>
-      <Knob label={spec.label} value={local ?? knobOf(spec, value)} min={0} max={1} step={KNOB_STEP} reset={knobOf(spec, spec.def)} format={(n) => formatParam(spec, valueOfKnob(spec, n))} onChange={setLocal} />
+      <Knob label={spec.label} value={local ?? knobOf(spec, value)} min={0} max={1} step={KNOB_STEP} reset={knobOf(spec, spec.def)} format={(n) => text(valueOfKnob(spec, n))} onChange={setLocal} />
     </div>
   )
 }
@@ -128,7 +190,7 @@ function ParamControl({ spec, value, onCommit, onMenu, testId }: { spec: ParamSp
  * Generic editor of one built-in effect, built from its parameter table (labels, units, ranges, choices): every parameter,
  * dry/wet, the preset menu (factory + this profile's presets), A/B compare and reset. Docked under the insert in the strip.
  */
-export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, presets, children, uxLevel }: InsertEditorProps): React.JSX.Element {
+export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, presets, children, uxLevel, keySource, hardwarePing, deviceRate }: InsertEditorProps): React.JSX.Element {
   const sessionLevel = useMusicUxLevel()
   const level = uxLevel ?? sessionLevel
   const name = INSERT_NAMES[ins.type]
@@ -221,6 +283,34 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
       }
     ]
   }
+  const conv = ins.type === 'convReverb'
+  const sourceIndex = conv ? specs.findIndex((s) => s.key === 'source' && !s.hidden) : -1
+  const [visual, ...rest] = conv ? Children.toArray(children) : []
+  const control = (k: number, shortLabel?: string): React.JSX.Element => {
+    const s = specs[k]
+    // Own file: the built-in space picker is the fallback; keep it enabled and rename it so that is clear.
+    const fallbackSpace = conv && s.key === 'ir' && convWantsUserIr(ins)
+    const spec = fallbackSpace ? { ...s, label: 'Fallback space' } : s
+    const listen = ins.type === 'deEsser' && s.key === 'listen'
+    return (
+      <ParamControl
+        key={s.key}
+        // a short on-screen label inside a named group (multiband "Band 2" row: "Ratio"); the undo name keeps the full label
+        spec={shortLabel ? { ...spec, label: shortLabel } : spec}
+        value={values[k]}
+        testId="fx-param"
+        title={fallbackSpace ? FALLBACK_SPACE_TIP : listen ? DEESS_LISTEN_TIP : undefined}
+        caption={listen ? 'Detector' : undefined}
+        format={conv && CONV_OFF_AT_ZERO.has(s.key) ? offAtZero(s) : undefined}
+        wide={conv && s.key === 'ir'}
+        onCommit={(v) => onChange({ params: { [k]: v } }, `Change ${spec.label}`)}
+        onMenu={(at) => setMenu({ at, key: s.key, index: k })}
+      />
+    )
+  }
+  const mixControl = (
+    <ParamControl spec={{ ...MIX_SPEC, def: defaultSettings(ins.type).mix }} value={ins.mix} testId="fx-mix" onCommit={(v) => onChange({ mix: v }, `Change ${name} dry/wet`)} onMenu={(at) => setMenu({ at, key: null, index: -1 })} />
+  )
   const abLabel = `Compare A/B: editing ${ab.side}${ab.other ? '' : ' (B starts as a copy)'}`
   const switchAb = (): void => {
     const r = abSwitch(ab, settingsOf(ins))
@@ -237,7 +327,12 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
     return off
   }, [ins.id])
   return (
-    <div className="fx-editor" role="group" aria-label={`${name} on ${owner}`} data-testid="fx-editor" data-insert-type={ins.type} data-ux-level={level} data-modified={modified || undefined}>
+    <div className="fx-editor" role="group" aria-label={`${name} on ${owner}`} data-testid="fx-editor" data-insert-type={ins.type} data-ux-level={level} data-modified={modified || undefined}
+      onKeyDown={(e) => {
+        // Space on a focused button, switch or segment activates it (keyboard users toggle Listen / pick Mode); the window's
+        // Space = play/stop listener would otherwise cancel that. On a knob Space still plays/stops.
+        if (e.key === ' ' && !e.ctrlKey && !e.altKey && !e.metaKey && (e.target as HTMLElement).closest?.('button, [role="switch"], [role="tab"]')) e.stopPropagation()
+      }}>
       <ProModifiedHint level={level} modified={modified} effectName={name} />
       <div className="fx-head">
         <Menu label={`${name} presets`} trigger={<span>Presets ▾</span>} entries={presetEntries} />
@@ -270,15 +365,121 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
           <Button kind="secondary" onClick={() => setManage(null)}>Cancel</Button>
         </form>
       ) : null}
-      {children}
-      <div className="fx-params">
-        {specs.map((s, k) => (s.hidden ? null : (
-          <ParamControl key={s.key} spec={s} value={values[k]} testId="fx-param" onCommit={(v) => onChange({ params: { [k]: v } }, `Change ${s.label}`)} onMenu={(at) => setMenu({ at, key: s.key, index: k })} />
-        )))}
-        <ParamControl spec={{ ...MIX_SPEC, def: defaultSettings(ins.type).mix }} value={ins.mix} testId="fx-mix" onCommit={(v) => onChange({ mix: v }, `Change ${name} dry/wet`)} onMenu={(at) => setMenu({ at, key: null, index: -1 })} />
-      </div>
+      {conv ? (
+        <>
+          {visual}
+          {/* IR source decides whether the import matters, so it sits first on the import row (and first in Tab order) */}
+          <div className="fx-conv-row" data-testid="fx-conv-row">
+            {sourceIndex >= 0 ? control(sourceIndex) : null}
+            {rest}
+          </div>
+        </>
+      ) : children}
+      {ins.type === 'multiband' ? (
+        <MultibandParams ins={ins} control={control} mix={mixControl} />
+      ) : ins.type === 'hardware' ? (
+        <HardwareParams values={values} control={control} mix={mixControl} onChange={onChange} ping={hardwarePing === undefined ? defaultHardwarePing() : hardwarePing} deviceRate={deviceRate ?? 0} />
+      ) : (
+        <div className="fx-params">
+          {specs.map((s, k) => (s.hidden || (conv && k === sourceIndex) ? null : s.key === 'keySource' && keySource ? (
+            <Fragment key={s.key}>{control(k)}<KeySourceControl picker={keySource} /></Fragment>
+          ) : s.key === 'oversample' ? (
+            // Dry/wet stays with the knobs; the advanced Oversampling choice ends the grid instead of sharing a row with a knob
+            <Fragment key={s.key}>{mixControl}{control(k)}</Fragment>
+          ) : control(k)))}
+          {specs.some((s) => s.key === 'oversample') ? null : mixControl}
+        </div>
+      )}
       {notice ? <output role="status" className="fx-notice">{notice}</output> : null}
       {menu ? <ContextMenu at={menu.at} label={menu.key === null ? 'Dry/wet' : specs[menu.index].label} entries={paramMenu(menu.key, menu.index)} onClose={() => setMenu(null)} /> : null}
+    </div>
+  )
+}
+
+/**
+ * Hardware insert (R12b-hardware-inserts): where the signal leaves and comes back, the measured round trip with its Ping, then
+ * the send / return levels, channels and dry/wet. A new send or return makes the old round trip meaningless, so the same undo
+ * step clears it ("Not measured" until the next ping). A ping result is one undo step too.
+ */
+function HardwareParams({ values, control, mix, onChange, ping, deviceRate }: {
+  values: number[]
+  control: (k: number, shortLabel?: string) => React.JSX.Element
+  mix: React.ReactNode
+  onChange: (change: InsertChange, label: string) => void
+  ping: HardwarePing | null
+  deviceRate: number
+}): React.JSX.Element {
+  const [busy, setBusy] = useState(false)
+  const [status, setStatus] = useState('')
+  const mono = values[HW_MONO] >= 0.5
+  const send = values[HW_SEND], ret = values[HW_RETURN], samples = values[HW_LATENCY], rate = values[HW_RATE]
+  const warn = roundTripWarning(samples, rate, deviceRate)
+  const pair = (c: number, word: string): string => (mono ? `${word} ${c}` : `${word}s ${c}-${c + 1}`)
+  const route = (k: number, v: string, label: string): void => onChange({ params: { [k]: Number(v), [HW_LATENCY]: 0, [HW_RATE]: 0 } }, label)
+  const run = async (): Promise<void> => {
+    if (!ping || busy) return
+    setBusy(true)
+    setStatus('')
+    const r = await ping(send, ret)
+    setBusy(false)
+    if (r.ok) {
+      onChange({ params: { [HW_LATENCY]: r.samples, [HW_RATE]: r.sampleRate } }, 'Ping hardware insert')
+      setStatus(`Measured ${roundTripText(r.samples, r.sampleRate)}`)
+    } else setStatus(r.error)
+  }
+  return (
+    <div className="fx-params fx-hw-params" data-testid="fx-hw-params">
+      <div className="fx-param" data-wide="" data-key="send">
+        <Select label="Send to" testId="fx-hw-send" value={String(send)} options={channelChoices('out', mono, send)} hint={sendHint(send, mono)}
+          title="Device outputs that feed the outboard gear" onChange={(v) => route(HW_SEND, v, 'Change Send to')} />
+      </div>
+      <div className="fx-param" data-wide="" data-key="ret">
+        <Select label="Return from" testId="fx-hw-return" value={String(ret)} options={channelChoices('in', mono, ret)}
+          title="Device inputs the outboard gear comes back on" onChange={(v) => route(HW_RETURN, v, 'Change Return from')} />
+      </div>
+      <div className="fx-param fx-hw-rt" data-wide="" data-key="latency" data-testid="fx-hw-roundtrip" data-measured={samples >= 1 ? '' : undefined}>
+        <span className="ui-label">Round trip</span>
+        <output data-testid="fx-hw-roundtrip-value">{roundTripText(samples, rate)}</output>
+        <Button kind="secondary" data-testid="fx-hw-ping" disabled={!ping || busy}
+          title={ping ? `Plays a click on ${pair(send, 'output')} and listens on ${pair(ret, 'input')}; the delay is then compensated` : 'Ping needs the audio engine (open Music with an audio device)'}
+          onClick={() => void run()}>
+          {busy ? 'Pinging…' : 'Ping'}
+        </Button>
+        {warn ? <span className="ui-hint ui-tone-warn" role="note" data-testid="fx-hw-warning">{warn}</span> : null}
+      </div>
+      {control(3)}
+      {control(4)}
+      {control(HW_MONO)}
+      {mix}
+      {status ? <output role="status" className="fx-notice" data-testid="fx-hw-status">{status}</output> : null}
+    </div>
+  )
+}
+
+/**
+ * Multiband compressor controls grouped so 3-5 bands stay scannable: a general row (bands, look-ahead, output, dry/wet), the
+ * crossovers in their own row, then one row per band with a "Band n" header (threshold, ratio, attack, release, gain). Only
+ * the crossovers and bands the chosen band count uses are shown. Tab order follows the rows.
+ */
+function MultibandParams({ ins, control, mix }: { ins: MusicInsert; control: (k: number, shortLabel?: string) => React.JSX.Element; mix: React.ReactNode }): React.JSX.Element {
+  const rows = mbParamRows(ins)
+  return (
+    <div className="fx-params fx-mb-params" data-testid="fx-mb-params">
+      <div className="fx-mb-row" role="group" aria-label="Multiband settings" data-row="general">
+        <span className="fx-mb-head" aria-hidden="true" />
+        {rows.general.map((k) => control(k))}
+        {mix}
+      </div>
+      <div className="fx-mb-row" role="group" aria-labelledby={`${ins.id}-mb-x`} data-row="crossovers">
+        <span className="fx-mb-head" id={`${ins.id}-mb-x`}>Crossovers</span>
+        {rows.crossovers.map((r) => control(r.k, r.label))}
+      </div>
+      {rows.bands.map((b) => (
+        <div key={b.n} className="fx-mb-row" role="group" aria-labelledby={`${ins.id}-mb-b${b.n}`} data-row={`band${b.n}`} data-testid="fx-mb-band-row">
+          <span className="fx-mb-head" id={`${ins.id}-mb-b${b.n}`}>Band {b.n}</span>
+          {b.controls.map((r) => control(r.k, r.label))}
+        </div>
+      ))}
     </div>
   )
 }

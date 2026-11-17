@@ -3,7 +3,13 @@ import test from 'node:test'
 import {
   checkInputPreset,
   checkInputPresetRow,
+  bandSetupDoneNote,
   defaultMultiInputGrid,
+  friendlyInterfaceLabel,
+  INPUT_ROW_COLORS,
+  inputColorName,
+  inputPairBlockedReason,
+  inputPairingLabels,
   makeInputPreset,
   MULTI_INPUT_UI_MAX,
   pairGridRow,
@@ -55,6 +61,31 @@ test('row and preset validation reuse InputAssignment rules', () => {
   })
   assert.equal(checkInputPreset(preset, 2), null)
   assert.match(checkInputPreset({ ...preset, rows: [...preset.rows, { name: 'Dup', color: null, pairing: 'mono', channels: [0], monitor: 'off', armed: true }] }, 2) ?? '', /more than one/)
+})
+
+test('colour names map every palette colour (never raw hex)', () => {
+  assert.deepEqual(INPUT_ROW_COLORS.map(inputColorName), ['Red', 'Orange', 'Yellow', 'Green', 'Teal', 'Blue', 'Purple', 'Pink'])
+  assert.equal(inputColorName(null), 'Default')
+  assert.equal(inputColorName('#E5484D'), 'Red')
+  assert.equal(inputColorName('#123456'), 'Custom')
+})
+
+test('pairing shows state and action; disabled last row has a reason', () => {
+  assert.deepEqual(inputPairingLabels('mono', [2]), { state: 'Mono', action: 'Pair with next' })
+  assert.deepEqual(inputPairingLabels('stereo', [0, 1]), { state: 'Stereo 1+2', action: 'Split' })
+  const grid = defaultMultiInputGrid(3)
+  assert.equal(inputPairBlockedReason(grid, 0), null)
+  assert.match(inputPairBlockedReason(grid, 2) ?? '', /no next input/)
+  const paired = pairGridRow(grid, 1)!
+  assert.match(inputPairBlockedReason(paired, 0) ?? '', /already part of a stereo pair/)
+})
+
+test('heading label falls back for raw ids; done note says renamed or created', () => {
+  assert.equal(friendlyInterfaceLabel('unknown'), 'this audio input')
+  assert.equal(friendlyInterfaceLabel(''), 'this audio input')
+  assert.equal(friendlyInterfaceLabel('Scarlett Solo USB'), 'Scarlett Solo USB')
+  assert.equal(bandSetupDoneNote(3), 'Set up 3 tracks (renamed or created).')
+  assert.equal(bandSetupDoneNote(1), 'Set up 1 track (renamed or created).')
 })
 
 test('pair and unpair consecutive mono inputs', () => {

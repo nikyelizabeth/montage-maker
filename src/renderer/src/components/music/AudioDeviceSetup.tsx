@@ -21,7 +21,7 @@ import {
   toDb
 } from './audioDeviceSetupComplexityHelpers'
 import { InfoTip } from '../InfoTip'
-import { loadEngineWorkers, measureRoundTrip, openAsioDriverSettings, saveEngineWorkers } from '../../store/audioDriverSettings'
+import { loadEngineWorkers, loadSampleStreamBudget, measureRoundTrip, openAsioDriverSettings, saveEngineWorkers, saveSampleStreamBudget } from '../../store/audioDriverSettings'
 import {
   CLOSED_STATE,
   asioChannelSummary,
@@ -50,6 +50,7 @@ import {
   type DeviceState
 } from '../../../../shared/audioDevices'
 import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../../../../shared/srcQuality'
+import { DEFAULT_SAMPLE_STREAM_BUDGET_MB, SAMPLE_STREAM_BUDGET_CHOICES_MB, isSampleStreamBudgetMb, sampleStreamBudgetLabel, type SampleStreamBudgetMb } from '../../../../shared/sampleStreamBudget'
 import { DEFAULT_ENGINE_WORKERS, engineWorkerChoices, engineWorkersFromChoice, normalizeEngineWorkers, type EngineWorkersSetting } from '../../../../shared/engineWorkers'
 import { findMeasured, normalizeRoundTrips, type MeasuredRoundTrip } from '../../../../shared/audioRoundTrip'
 import { ROUND_TRIP_INPUT_CHOICES, loadRoundTripInput, normalizeRoundTripInput, saveRoundTripInput } from '../../../../shared/roundTripInput'
@@ -196,6 +197,26 @@ export function AudioDeviceSetup(p:{ testHooks?: boolean; midiStep?: boolean }):
     void window.api.audio.srcQualitySet(v).then((x) => {
       const r = asReply(x)
       if (r.ok === false) setError(String(r.error ?? 'Could not save the conversion quality.'))
+    })
+  }
+  const [streamMb, setStreamMb] = useState<SampleStreamBudgetMb>(DEFAULT_SAMPLE_STREAM_BUDGET_MB)
+  useEffect(() => {
+    let alive = true
+    void loadSampleStreamBudget().then((v) => {
+      const r = asReply(v)
+      if (alive && r.ok !== false && isSampleStreamBudgetMb(r['budgetMb'])) setStreamMb(r['budgetMb'])
+    })
+    return () => {
+      alive = false
+    }
+  }, [])
+  const saveStreamMb = (v: string): void => {
+    const mb = Number(v)
+    if (!isSampleStreamBudgetMb(mb)) return
+    setStreamMb(mb)
+    void saveSampleStreamBudget(mb).then((x) => {
+      const r = asReply(x)
+      if (r.ok === false) setError(String(r.error ?? 'Could not save the sampler memory size.'))
     })
   }
   const { workers, logicalCores, workersChanged, saveWorkers } = useEngineWorkers(state, setError)
@@ -562,6 +583,16 @@ export function AudioDeviceSetup(p:{ testHooks?: boolean; midiStep?: boolean }):
               testId="audio-src-quality"
             />
             <InfoTip topic="Preview conversion quality">Applies to live playback of files whose sample rate differs from the project. Export, bounce and freeze always use Highest.</InfoTip>
+          </div>
+          <div className="mu-audio-field" data-setting="sampler-memory">
+            <Select
+              label="Sampler memory"
+              value={String(streamMb)}
+              options={SAMPLE_STREAM_BUDGET_CHOICES_MB.map((mb) => ({ value: String(mb), label: sampleStreamBudgetLabel(mb) }))}
+              onChange={saveStreamMb}
+              testId="audio-sampler-memory"
+            />
+            <InfoTip topic="Sampler memory">Long samples in the sampler play from disk while you listen; this is how much memory they may use. A change applies the next time the audio engine starts. Protected samples always stay in memory. Export and bounce load samples fully.</InfoTip>
           </div>
           <div className="mu-audio-field" data-setting="processing-threads">
             <Select

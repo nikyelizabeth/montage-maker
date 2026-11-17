@@ -64,13 +64,14 @@ function SlotEditorButton({ chain, slot, trackName, blocked }: { chain: string; 
   )
 }
 
-/** The slot's level (instrument) or dry/wet (effect) slider; dimmed, still operable, while the slot is not processing. */
+/** The slot's level (instrument) or dry/wet (effect) slider; not-processing cue via muted label + dimmed track (still operable). */
 function SlotMixControl({ slot: s, inst, processing, lane, change }: { slot: PluginSlot; inst: boolean; processing: boolean; lane: LaneRef; change: (id: string, patch: Partial<PluginSlot>, label: string) => void }): React.JSX.Element {
-  // UIREVIEW-DAW-E3b L1: not processing -> dimmed (still operable, the value is stored)
+  // POLISH-DAW-E4a N1: keep the not-processing cue without opacity on the label/value (Light + HC stay ≥4.5:1).
+  const idle = processing ? undefined : 'mu-plugslot-mix-idle'
   if (inst) {
     return (
-      <div data-testid="plugin-slot-level" data-processing={processing ? 'yes' : 'no'} title={processing ? undefined : 'The instrument is not running; the level applies when it runs.'}
-        style={processing ? undefined : { opacity: 'var(--state-disabled-opacity)' }}>
+      <div data-testid="plugin-slot-level" data-processing={processing ? 'yes' : 'no'} className={idle}
+        title={processing ? undefined : 'The instrument is not running; the level applies when it runs.'}>
         <Slider label="Level" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => change(s.id, { mix: v / 100 }, 'Change instrument level')} />
       </div>
     )
@@ -78,8 +79,8 @@ function SlotMixControl({ slot: s, inst, processing, lane, change }: { slot: Plu
   // UIREVIEW-DAW-E4a L5: same rule for an effect that is not processing (missing, crashed, not running)
   // DAW-E7d: in write / touch / latch while playing, the move is recorded into the slot's dry/wet lane instead
   return (
-    <div data-testid="plugin-slot-mix" data-processing={processing ? 'yes' : 'no'} title={processing || s.bypass ? undefined : 'The plugin is not running; dry/wet applies when it runs.'}
-      style={processing ? undefined : { opacity: 'var(--state-disabled-opacity)' }}
+    <div data-testid="plugin-slot-mix" data-processing={processing ? 'yes' : 'no'} className={idle}
+      title={processing || s.bypass ? undefined : 'The plugin is not running; dry/wet applies when it runs.'}
       onPointerUp={() => laneRelease(lane)} onKeyUp={() => laneRelease(lane)} onBlur={() => laneRelease(lane)}>
       <Slider label="Dry/wet" value={Math.round(s.mix * 100)} min={0} max={100} format={(v) => `${v} %`} onChange={(v) => { if (!laneValue(lane, v / 100)) change(s.id, { mix: v / 100 }, 'Change plugin dry/wet') }} />
     </div>

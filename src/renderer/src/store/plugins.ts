@@ -10,6 +10,8 @@ import { installedFromRows, type SlotAction } from '../../../shared/plugins/slot
 import { editorKey, parseEditorKey } from '../../../shared/plugins/editorWindows'
 import { registerCommands } from './commands'
 import { parseHostingSettings, type HostingChange, type HostingSettings } from '../../../shared/plugins/hostGroups'
+import type { PluginParamInfo } from '../../../shared/music/automationControl'
+import type { PluginParamLookup } from '../../../shared/music/modulation'
 
 /** DAW-E6b: the settings object of a `plugins:hosting:*` reply (a decoy or odd reply = defaults). */
 function hostingFrom(r: unknown): HostingSettings {
@@ -178,6 +180,7 @@ export function applySlotNotice(raw: unknown, trackName: (chain: string) => stri
         settings: prev?.settings ?? null,
       }
   // DAW-E6-3: a running slot keeps its last load figures until new ones come; a stopped slot has none
+  if (n['stateNotice'] !== true && state !== 'ready' && state !== 'restarted') forgetSlotParams(chain, slotId)
   const metrics = readMetrics(n['metrics'])
   if (metrics) s.metrics = metrics
   else if (n['stateNotice'] !== true && (state === 'ready' || state === 'restarted') && prev?.metrics) s.metrics = prev.metrics
@@ -203,6 +206,9 @@ export const slotRuntime = (chain: string, slotId: string): SlotRuntime | undefi
 /** Clears the runtime state (project change, tests). */
 export function resetSlotRuntime(): void {
   slots = new Map()
+  paramLists = new Map()
+  paramsAsked.clear()
+  paramListeners.forEach((l) => l())
   listeners.forEach((l) => l())
 }
 
@@ -228,6 +234,87 @@ export function startSlotNotices(trackName: (chain: string) => string = projectT
 }
 
 const subscribe = (l: () => void): (() => void) => { listeners.add(l); return () => listeners.delete(l) }
+
+// ---- a running slot's parameters (Automate menu + Modulate picker share this one list) ----
+let paramLists = new Map<string, readonly PluginParamInfo[]>()
+const paramsAsked = new Set<string>()
+const paramListeners = new Set<() => void>()
+const subscribeParams = (l: () => void): (() => void) => { paramListeners.add(l); return () => paramListeners.delete(l) }
+
+/** Main's `plugins:slot:params` reply, checked again (ids 0..2^32-1, names <= 64 code points, <= 4096 entries; exported for tests). */
+export function parseSlotParamsReply(raw: unknown): PluginParamInfo[] {
+  const r = raw as { ok?: unknown; params?: unknown } | null
+  if (r?.ok !== true || !Array.isArray(r.params)) return []
+  const out: PluginParamInfo[] = []
+  const seen = new Set<number>()
+  for (const p of r.params.slice(0, 4096) as { id?: unknown; name?: unknown }[]) {
+    const id = p?.id
+    if (typeof id !== 'number' || !Number.isInteger(id) || id < 0 || id > 0xFFFFFFFF || seen.has(id) || typeof p.name !== 'string' || [...p.name].length > 64) continue
+    seen.add(id)
+    out.push({ id, name: p.name })
+  }
+  return out
+}
+
+/** The listed parameters of a slot, or undefined when not (yet) known. */
+export const slotParams = (chain: string, slotId: string): readonly PluginParamInfo[] | undefined => paramLists.get(keyOf(chain, slotId))
+
+/** Asks main once for a running slot's parameter list (the host reads it once per load); no-op without the bridge. */
+export function requestSlotParams(chain: string, slotId: string): void {
+  const k = keyOf(chain, slotId)
+  if (paramsAsked.has(k) || typeof window === 'undefined' || typeof window.api?.plugins?.slotParams !== 'function') return
+  const st = slots.get(k)?.state
+  if (st !== 'ready' && st !== 'restarted') return
+  paramsAsked.add(k)
+  void window.api.plugins.slotParams(chain, slotId).then((raw) => setSlotParams(chain, slotId, parseSlotParamsReply(raw)), () => paramsAsked.delete(k))
+}
+
+/** Sets a slot's list (main's reply; tests). */
+export function setSlotParams(chain: string, slotId: string, list: readonly PluginParamInfo[]): void {
+  const next = new Map(paramLists)
+  next.set(keyOf(chain, slotId), list)
+  if (next.size > MAX_SLOTS) next.delete(next.keys().next().value as string)
+  paramLists = next
+  paramListeners.forEach((l) => l())
+}
+
+/** A slot that stopped (removed, refused, crashed for good) is asked again once it runs. */
+function forgetSlotParams(chain: string, slotId: string): void {
+  const k = keyOf(chain, slotId)
+  paramsAsked.delete(k)
+  if (!paramLists.has(k)) return
+  const next = new Map(paramLists)
+  next.delete(k)
+  paramLists = next
+  paramListeners.forEach((l) => l())
+}
+
+/** Re-renders on list changes; asks for the slot's list while it runs. */
+export function useSlotParams(chain: string, slotId: string): readonly PluginParamInfo[] {
+  const all = useSyncExternalStore(subscribeParams, () => paramLists)
+  const state = useSyncExternalStore(subscribe, () => slots.get(keyOf(chain, slotId))?.state)
+  useEffect(() => { requestSlotParams(chain, slotId) }, [chain, slotId, state])
+  return all.get(keyOf(chain, slotId)) ?? NO_PARAMS
+}
+const NO_PARAMS: readonly PluginParamInfo[] = []
+
+/** All known lists; re-renders on change (the Modulate picker reads several slots). */
+export function useAllSlotParams(): ReadonlyMap<string, readonly PluginParamInfo[]> {
+  return useSyncExternalStore(subscribeParams, () => paramLists)
+}
+
+/**
+ * The Modulate picker's lookup: `track` is a music track id or "master" (automation target ids), `slot` the slot id. Lists of
+ * running slots are asked for on first look.
+ */
+export function pluginParamLookup(lists: ReadonlyMap<string, readonly PluginParamInfo[]>): PluginParamLookup {
+  return (track, slot) => {
+    const chain = track === 'master' ? '@master' : track
+    const got = lists.get(keyOf(chain, slot))
+    if (!got) requestSlotParams(chain, slot)
+    return got
+  }
+}
 
 // ---- which chain's Plugins dialog is open (strip click or the "Insert plugin..." command) ----
 let dialogChain: string | null = null
@@ -434,19 +521,22 @@ export function useEditorProject(): void {
   useEffect(() => { if (!isViewWindow()) setEditorProject(filePath) }, [filePath])
 }
 
+/** POLISH-DAW-E5a P3: one Dock explanation for the Editor toggle title and the Plugin editors list tip. */
+export const EDITOR_DOCK_TIP = 'Dock: hide the editor window and keep it in the Plugin editors list (the plugin keeps running)'
+
 /**
- * FIX-DAW-E5a M2: what the slot row's Editor button does now. Shown (detached) -> it docks the window (button pressed);
- * docked or closed -> it shows it. Exported for tests.
+ * FIX-DAW-E5a M2 / POLISH P4: real toggle with a fixed accessible name + aria-pressed; title describes the click action.
  */
 export function editorToggle(state: EditorEntry['state'] | undefined, pluginName: string, trackName: string): { action: 'show' | 'dock'; pressed: boolean; title: string; label: string } {
+  const label = `${pluginName} editor on ${trackName}`
   return state === 'detached'
-    ? { action: 'dock', pressed: true, title: 'Dock the plugin editor window (the plugin keeps running)', label: `Dock ${pluginName} editor on ${trackName}` }
-    : { action: 'show', pressed: false, title: 'Show the plugin editor window', label: `Show ${pluginName} editor on ${trackName}` }
+    ? { action: 'dock', pressed: true, title: EDITOR_DOCK_TIP, label }
+    : { action: 'show', pressed: false, title: 'Show the plugin editor window', label }
 }
 
-/** FIX-DAW-E5a L2: tooltips of the Plugin editors list buttons ("Dock" stays, spec section 15; the tooltip explains it). */
+/** FIX-DAW-E5a L2 / POLISH P3: tooltips of the Plugin editors list buttons ("Dock" stays, spec section 15). */
 export const EDITOR_LIST_TIPS = {
-  dock: 'Hide the window and keep it in this list; the plugin keeps running',
+  dock: EDITOR_DOCK_TIP,
   show: 'Show the plugin editor window',
   close: 'Close the window; the plugin keeps running'
 } as const

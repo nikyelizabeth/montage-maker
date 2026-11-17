@@ -168,6 +168,49 @@ test('layout capture and apply round trip; apply leaves unmentioned values alone
   assert.deepEqual(a.sections, { text: true })
 })
 
+test('R14 Music Video Production: production layout, mixer, dual-monitor preview; custom save/load round-trip', () => {
+  const prod = BUILTIN_PRESETS.find((p) => p.id === 'builtin-combined-production')!
+  assert.equal(prod.studio, 'combined')
+  assert.equal(prod.requires, 'musicStudio')
+  assert.equal(prod.mixer, true)
+  assert.deepEqual(prod.layout.sizes, { left: 380, right: 340, bottom: 320 })
+  assert.deepEqual(prod.layout.hidden, { left: false, right: false, bottom: false })
+  assert.deepEqual(prod.layout.sections, { clips: true, lengths: true, sound: true, effects: false })
+  assert.deepEqual(prod.windows.map((w) => w.key), ['preview'])
+  assert.equal(prod.windows[0]!.rel.display, 'other')
+  // Two displays: preview fills the other work area. One display: automatic placement + note.
+  const two = resolvePreset(prod, [d1, d2], 1)
+  assert.deepEqual(two.windows[0], { key: 'preview', bounds: d2.workArea, maximized: true })
+  assert.deepEqual(two.notes, [])
+  const one = resolvePreset(prod, [d1], 1)
+  assert.equal(one.windows[0]!.bounds, null)
+  assert.equal(one.notes.length, 1)
+  // Applying the built-in layout over a base leaves unmentioned section keys alone.
+  const applied = applyLayout({ ...DEFAULT_MODE_LAYOUT, sections: { text: true, clips: false } }, prod.layout)
+  assert.equal(applied.left, 380)
+  assert.equal(applied.bottom, 320)
+  assert.deepEqual(applied.sections, { text: true, clips: true, lengths: true, sound: true, effects: false })
+  // Custom save/load: a Music Video-like layout + mixer round-trips through parsePresets (storage shape).
+  const open = [
+    { key: 'preview', bounds: { x: 1920, y: 0, width: 2560, height: 1400 }, maximized: true },
+    { key: 'musicMixer', bounds: { x: 100, y: 200, width: 900, height: 600 }, maximized: false }
+  ]
+  const captured = captureWindows(open, [d1, d2], 1)
+  const saved = addPreset([], { mode: 'advanced', layout: layoutOf({ ...DEFAULT_MODE_LAYOUT, left: 380, right: 340, bottom: 320 }), windows: captured, mixer: true }, 'My Music Video', 'mv1')!
+  const loaded = parsePresets(JSON.parse(JSON.stringify(saved)))
+  assert.equal(loaded.length, 1)
+  assert.equal(loaded[0]!.name, 'My Music Video')
+  assert.equal(loaded[0]!.mixer, true)
+  assert.equal(loaded[0]!.layout.sizes!.left, 380)
+  assert.deepEqual(loaded[0]!.windows.map((w) => w.key), ['preview', 'musicMixer'])
+  const back = resolvePreset(loaded[0]!, [d1, d2], 1)
+  assert.deepEqual(back.windows[0]!.bounds, d2.workArea)
+  assert.equal(back.windows[0]!.maximized, true)
+  assert.deepEqual(back.windows[1]!.bounds, open[1]!.bounds)
+  // Built-in name stays reserved for uniqueName.
+  assert.notEqual(uniqueName('Music Video Production', []), 'Music Video Production')
+})
+
 test('window-state keeps presets through a round trip and ignores garbage', () => {
   const presets = parsePresets([{ id: 'a', name: 'Mine', mode: 'advanced', windows: [{ key: 'mixer', rel: { display: 'same', x: 0, y: 0, w: 0.4, h: 0.4 } }] }])
   // Names are no longer written to window-state.json (they live in the protected `wspresets` store); an old file is still read.

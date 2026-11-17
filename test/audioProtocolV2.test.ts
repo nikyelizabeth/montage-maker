@@ -19,7 +19,7 @@ const no = (m: unknown, re?: RegExp) => {
 const spec = { sampleRate: 48000, startSample: 0, lengthSamples: 48000, format: 'wav', bitDepth: 24, dither: 'tpdf', seed: 12345 }
 
 test('version negotiation: lower of the two, v0 refused', () => {
-  assert.equal(PROTOCOL_VERSION, 28) // 28: convolution reverb user IR `ir` field; 27: convolution reverb kind 14; 26: midiOutputSystem (MTC send); 25: saturation/utility kinds 10/11; 24: graph tempo map + chorus/flanger; 23: 3589c parametricEq / 32 insert params; 22: MX-2b monitoring; 21: DAW-G2 multi-output instruments; 20: DAW-E7c setAutomation; 19: DAW-E6b hostGroup; 18: DAW-E6c getPerf; 17: DAW-E6 getPdc; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+  assert.ok(PROTOCOL_VERSION >= 35) // not pinned to the latest: a native bump must not break this. 35: multiband compressor kind 16; 34: follower insert / master targets (`prop` 2 / 3, `masterFollow`); 33: graph track `follow` (audio follower); 32: de-esser kind 15; 31: compressor/gate sidechain `key` field; 30: strip stereo mode; 29: measureSweep; 28: convolution reverb user IR `ir` field; 27: convolution reverb kind 14; 26: midiOutputSystem (MTC send); 25: saturation/utility kinds 10/11; 24: graph tempo map + chorus/flanger; 23: 3589c parametricEq / 32 insert params; 22: MX-2b monitoring; 21: DAW-G2 multi-output instruments; 20: DAW-E7c setAutomation; 19: DAW-E6b hostGroup; 18: DAW-E6c getPerf; 17: DAW-E6 getPdc; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
   assert.equal(negotiateVersion(1), 1)
   assert.equal(negotiateVersion(2), 2)
   assert.equal(negotiateVersion(3), 3)
@@ -47,7 +47,19 @@ test('version negotiation: lower of the two, v0 refused', () => {
   assert.equal(negotiateVersion(26), 26)
   assert.equal(negotiateVersion(27), 27)
   assert.equal(negotiateVersion(28), 28)
-  assert.equal(negotiateVersion(29), 28)
+  assert.equal(negotiateVersion(29), 29)
+  assert.equal(negotiateVersion(30), 30)
+  assert.equal(negotiateVersion(31), 31)
+  assert.equal(negotiateVersion(32), 32)
+  assert.equal(negotiateVersion(33), 33)
+  assert.equal(negotiateVersion(34), 34)
+  assert.equal(negotiateVersion(35), 35)
+  assert.equal(negotiateVersion(PROTOCOL_VERSION + 1), PROTOCOL_VERSION)
+  // 35: multiband compressor insert kind 16 (field-level)
+  assert.equal(requiredVersion('setInsert', { kind: 16, params: new Array(32).fill(0) }), 35)
+  // 32: de-esser insert kind 15 (field-level)
+  assert.equal(requiredVersion('setInsert', { kind: 15, params: [6000, -30, 6, 60, 0, 0] }), 32)
+  assert.equal(requiredVersion('setInsert', { kind: 10, params: [0, 6, 0, 0, 1, 2] }), 25)
   // 26: midiOutputSystem (MTC send), MTC bytes only
   assert.equal(requiredVersion('midiOutputSystem'), 26)
   const sys = (packets: unknown, cancel: unknown = false) => validateRequest({ type: 'midiOutputSystem', id: 1, deviceId: 'out', cancel, packets }).ok

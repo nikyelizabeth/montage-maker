@@ -27,6 +27,26 @@ Protected recordings are stored encrypted. When you stop one, each take is re-en
 
 ![Actual protected take placed as an encrypted clip](images/protected-take-placement.png) Recorded takes are shifted to compensate for input latency. A count-in is available (see [Metronome, count-in and tuner](metronome-tuner.md)); punch marks gate what is kept (see above). Pre-roll, comp/take-selection editing and physical multichannel/device-unplug coverage are incomplete. Software monitoring adds device latency. Speakers, headphone (cue) mixes, talkback and the feedback guard: see [Monitoring](monitoring.md).
 
+**Device rate different from the project rate.** If your interface runs at another sample rate than the project (for example 44.1 kHz on a 48 kHz project), a take is still added: it lands at the same project position, the recorded file keeps the interface's rate, and playback and export convert it to the project rate with the same converter used for imported files. A note after **Stop recording** says which rate was converted. Punch and loop positions are converted for the recorder in the same way. Rates outside 8–384 kHz are not added; the recording stays saved.
+
+## Recording a track, bus or the master
+
+Each recording strip has a **Source** list: an input (mono or a stereo pair), another track's output, a bus or aux return, or **Master**. Strip N records onto the N-th audio track (the first take adds it when it is missing).
+
+1. Open **Mix** › **Tools: recorder…**. To print the whole mix, choose **Print the mix**: it adds a strip whose source is **Master**. It works without any audio input.
+2. Or pick a source in a strip's **Source** list (Ctrl K **Record source…** jumps to it). A source that would feed back is listed but greyed out; hover it for the reason: a track cannot record its own output, or a bus it already plays into.
+3. Arm the strip (**R**) and choose **Record**. The take becomes a clip on that strip's track, as with an input.
+
+What is recorded:
+
+- **Track or bus** — its signal after its fader, in stereo, including its effects. The track keeps playing as usual.
+- **Master** — the master mix after the master effects. While the take runs, the recording track itself is left out of the mix, so the print never contains itself. Other tracks, and the buses it sends to, play as usual. It is back in the mix after **Stop recording**.
+- Internal sources are placed by their plugin delay, not by the device latency, so the take lines up with what played. **M** (software monitoring) is off for them because they are already in the mix.
+
+Limits: if a recorded track or bus is deleted during a take, the rest of that take is silent and a note after **Stop recording** says so. A folder has no output of its own, so it is not offered. While the project switches to a new mix, about 10 ms of the recording follows only the new mix.
+
+![Recorder strips printing the master](images/record-sources.png)
+
 If there is no input, open one in device setup. If capture reports lost frames/error, stop safely and retain the recovered data; do not treat a partial take as a clean recording. Lock, quit and sign-out coordinate a safe stop; after restart check recovery rather than assuming recording automatically resumed. Keep originals when protection conversion offers that option; deletion requires a separate explicit confirmation and safety checks.
 
 The current development build fixes a final encrypted-flush failure when locking an app-encrypted profile during recording. Captured audio remains locked until you unlock; check **Keep recovered audio** afterward. The isolated native test-hook capture below recovered its entire one-second stereo take and stayed stopped after unlock. Physical input and power-loss behavior still need separate checks.
@@ -49,8 +69,10 @@ If a password/protection change finishes after you opened another document, the 
 ## Record MIDI
 
 1. In Music Studio, select a MIDI or instrument track and open a MIDI input in [device setup](devices.md).
-2. Choose **Record MIDI**. This arms the track, starts playback and begins the take. While a take runs, **Record MIDI** and Play are disabled and Stop is available.
+2. Choose **Record MIDI** on the transport, or **Edit › Playback › Record MIDI on the selected track** (also Ctrl K). This arms the track, starts playback and begins the take. While a take runs, **Record MIDI** and Play are disabled and Stop is available.
 3. Play, then choose **Stop**. The take is placed on the selected track as one undo step (**Edit > Undo** removes the whole take).
+
+Opening another project, starting a new one, or closing the current project ends a live MIDI take immediately (the journal stays on disk for recovery). Prefer **Stop** first when you want the take placed in the project you are leaving.
 
 ![Actual Music Studio during a MIDI take](images/midi-record-live.png)
 
@@ -60,9 +82,11 @@ Tick **Fold recorded notes to scale** next to the transport, then pick a key and
 
 ### A finished take that was never placed
 
-If the app was closed or crashed right after a take finished but before it was placed, the take is kept on disk. When you open the saved project again, Music Studio shows **A finished MIDI recording from an earlier session was not placed** with **Place it** and **Not now**. **Place it** adds the take as one undo step; **Not now** leaves it for later. Nothing is deleted either way. Only takes made in that same saved project are offered; a project that was never saved has no stable identity, so its takes are kept but not offered. A take that was interrupted before it ended is never offered, and a locked profile offers nothing until you unlock.
+If the app was closed or crashed right after a take finished but before it was placed, the take is kept on disk. When you open the saved project again, Music Studio shows **A finished MIDI recording from an earlier session was not placed** with **Place it** and **Not now**. **Place it** adds the take as one undo step; **Not now** leaves it for later. Nothing is deleted either way. To see the offer again in the same session (for example after **Not now**), use **Media › Recover MIDI takes…** or Command Search (Ctrl K) and type “Recover MIDI”. Only takes made in that same saved project are offered; a project that was never saved has no stable identity, so its takes are kept but not offered. A take that was interrupted before it ended is never offered, and a locked profile offers nothing until you unlock.
 
 ![Actual Music Studio offering an unplaced MIDI take after restart](images/midi-recovery-notice.png)
+
+![Command Search listing Recover MIDI takes after Not now](images/midi-recovery-ctrlk.png)
 
 Checked in the app harness with a test MIDI source: recording, placing and undoing a take; quitting during a take in a PIN-protected profile (the take's journal stayed on disk with no plaintext MIDI, and recording did not resume after unlock); offering and placing a finished take after a restart; and suspending the native audio process during a take in a PIN-protected profile (the take was not reported as finished, the app did not hang, and no plaintext MIDI was on disk). Physical MIDI keyboards and a real Windows sign-out were not checked in the app. Those cases are covered by unit tests only.
 

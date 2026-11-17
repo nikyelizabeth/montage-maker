@@ -13,7 +13,9 @@ test('toolbar: Home sits with Back/Forward/Reload, Media is a visible button wit
   assert.match(media, /tab\.media\.count > 0 \? <Badge/)
 })
 
-test('toolbar: Bookmarks and History buttons open their own boxes; Lock is a visible button that reuses the Browser lock', () => {
+test('toolbar: Downloads, Captures, Bookmarks and History buttons open their own boxes; Lock is a visible button that reuses the Browser lock', () => {
+  assert.match(view, /id: 'downloads',\s*testId: 'browser-downloads-btn'[\s\S]*?setPanel\(\(cur\) => \(cur === 'downloads'/)
+  assert.match(view, /id: 'captures',\s*testId: 'browser-captures-btn'[\s\S]*?setPanel\(\(cur\) => \(cur === 'captures'/)
   assert.match(view, /id: 'bookmarks', testId: 'browser-bookmarks'[^\n]*setPanel/)
   assert.match(view, /id: 'history', testId: 'browser-history-btn'[^\n]*setPanel/)
   const lock = view.slice(view.indexOf("testId: 'browser-lock'"), view.indexOf("testId: 'browser-lock'") + 500)
@@ -21,21 +23,66 @@ test('toolbar: Bookmarks and History buttons open their own boxes; Lock is a vis
   assert.match(lock, /run: \(\) => void act\('lock'\)/)
 })
 
-test('commands: Media on this page and Browser home page are registered for Ctrl K and Tools > Browser (3451yi1a U2)', async () => {
+test('toolbar: Save to Library opens Media with Library forced (REACH-09); Media button stays', () => {
+  assert.match(view, /data-testid="browser-media"/)
+  assert.match(view, /data-testid="browser-save-to-library"/)
+  assert.match(view, /Save to Library/)
+  assert.match(view, /markBrowserForceLibrary\(\)/)
+  assert.match(view, /mm-browser-save-to-library/)
+  assert.match(view, /export function requestBrowserSaveToLibrary/)
+})
+
+test('toolbar: Send to project opens Media with Library + send arm (REACH-10); Media button stays', () => {
+  assert.match(view, /data-testid="browser-send-to-project"/)
+  assert.match(view, /Send to project/)
+  assert.match(view, /markBrowserForceSendToProject\(\)/)
+  assert.match(view, /mm-browser-send-to-project/)
+  assert.match(view, /export function requestBrowserSendToProject/)
+})
+
+test('toolbar: Send to project uses importFolder (not download) and states no-Library / locked when disabled (FIX-REACH-10)', () => {
+  const send = view.slice(view.indexOf('data-testid="browser-send-to-project"'), view.indexOf('data-testid="browser-send-to-project"') + 900)
+  assert.match(send, /Icon name="importFolder"/)
+  assert.doesNotMatch(send, /Icon name="download"/)
+  assert.doesNotMatch(send, /Icon name="importFiles"/)
+  assert.match(send, /disabled=\{!tab\?\.url \|\| !!sendBlock\}/)
+  assert.match(send, /Send to project: \$\{sendBlock\}/)
+  assert.match(view, /browserSendToProjectBlockReason\(libraryMissing\)/)
+  const store = readSource(new URL('../src/renderer/src/store/browserSendToProject.ts', import.meta.url))
+  assert.match(store, /export function browserSendToProjectBlockReason/)
+  assert.match(store, /no Library yet/)
+  assert.match(store, /project is locked/)
+})
+
+test('commands: Media, Save to Library, Send to project, Downloads, Captures and Browser home page are registered for Ctrl K and Tools > Browser (REACH-07/08/09/10)', async () => {
   const { commandById } = await import('../src/shared/commands')
   const { searchCommands } = await import('../src/shared/commandSearch')
   const { MENU_MODEL } = await import('../src/shared/menuModel')
   const ctx = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: true, workspace: 'browser', musicStudio: true, capabilities: { assistant: true, aiModels: true } } as const
   const tools = JSON.stringify(MENU_MODEL.find((m) => m.label === 'Tools'))
-  for (const [id, words] of [['browser.media', 'Media on this page'], ['browser.home', 'Browser home page']] as const) {
+  for (const [id, words, needs] of [
+    ['browser.media', 'Media on this page', ['unlocked']],
+    ['browser.saveToLibrary', 'Save to Library', ['unlocked']],
+    ['browser.sendToProject', 'Send to project', ['unlocked', 'project-writable']],
+    ['browser.downloads', 'Browser downloads', ['unlocked']],
+    ['browser.captures', 'Browser captures', ['unlocked']],
+    ['browser.home', 'Browser home page', ['unlocked']]
+  ] as const) {
     const c = commandById(id)
     assert.ok(c, id)
-    assert.deepEqual(c.needs, ['unlocked'])
+    assert.deepEqual(c.needs, needs)
     assert.ok(searchCommands(words, ctx as never, 'win32', { limit: 50 }).some((h) => h.id === id), `${id} in Ctrl K`)
     assert.ok(tools.includes(`"${id}"`), `${id} under Tools`)
   }
   const app = readSource(new URL('../src/renderer/src/App.tsx', import.meta.url))
   assert.match(app, /'browser\.media': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserPanel\('media'\)/)
+  assert.match(app, /'browser\.saveToLibrary': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserSaveToLibrary\(\)/)
+  assert.match(app, /'browser\.sendToProject': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserSendToProject\(\)/)
+  assert.match(app, /'browser\.downloads': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserPanel\('downloads'\)/)
+  assert.match(app, /'browser\.captures': \{\s*run: \(\) => \{\s*openPage\('browser'\)\s*requestBrowserPanel\('captures'\)/)
+  const { APP_COMMAND_IDS } = await import('../src/renderer/src/store/menuItems')
+  assert.ok(APP_COMMAND_IDS.includes('browser.saveToLibrary'), 'App mounts browser.saveToLibrary handler')
+  assert.ok(APP_COMMAND_IDS.includes('browser.sendToProject'), 'App mounts browser.sendToProject handler')
 })
 
 test('boxes: rare actions sit behind menus/tips, rows are cards (3451yi1a)', () => {

@@ -5,12 +5,13 @@ import { useMusicSelection } from '../../store/musicSelection'
 import { validateTransportState, type TransportState } from '../../../../shared/audioProtocol'
 import { commitMusicLoop, locateMusic, setMusicPlayhead, setMusicPlaying, useMusicLoop, useMusicPlayhead, validLoop } from '../../store/musicTransport'
 import { PITCH_CLASS_NAMES, SCALES, type ScaleName } from '../../../../shared/music/scales'
-import { Button, IconButton, Playhead, Popover, usePlayheadScrub } from '../../ui'
+import { Button, IconButton, Playhead, Popover, Select, Switch, usePlayheadScrub } from '../../ui'
 import type { TempoMap } from '../../../../shared/music/timebase'
 import { counterBars } from '../../../../shared/music/arrangementView'
 import { formatPosition, lengthText, METER_BARS, METER_FLOOR_DB, meterBarZone, meterLitBars, rangeText, tempoCaption } from '../../../../shared/music/transportFormat'
 import { WINDOW_SECONDS, type LoopRange } from '../../../../shared/audioPlayback'
 import { registerCommands, runCommand } from '../../store/commands'
+import { MUSIC_RECORD_EVENT } from '../../store/musicShortcuts'
 import { commandById, commandState, type CommandContext } from '../../../../shared/commands'
 import { useCommandContext } from '../../store/commandContext'
 import { useProjectState } from '../../store/project'
@@ -170,17 +171,29 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
     const refused = musicCommand(placed.placement.command)
     if (refused) setError(`The MIDI take was kept but not placed: ${refused}`)
   }
-  // Finished takes left by a crash/restart: offered on open, placed only when the person asks (one undo step each). Nothing is deleted.
+  // Finished takes left by a crash/restart: offered on open (and via Media › Recover MIDI takes… / Ctrl K), placed only when asked. Nothing is deleted.
   const [recoverable, setRecoverable] = useState<string[]>([])
+  const scanUnplaced = (opts?: { reportEmpty?: boolean }): void => {
+    void midiCapture({ action: 'unplaced' }).then((r) => {
+      const list = (r as { unplaced?: { id: string; complete: boolean; locked: boolean }[] }).unplaced
+      if (!r.ok || !Array.isArray(list)) {
+        if (opts?.reportEmpty) setError(r.error ?? 'Finished MIDI recordings could not be listed.')
+        return
+      }
+      const ids = list.filter((t) => t.complete && !t.locked).map((t) => t.id)
+      setRecoverable(ids)
+      if (opts?.reportEmpty && ids.length === 0) {
+        const locked = list.some((t) => t.locked)
+        setError(locked ? 'Saved MIDI recordings are locked. Unlock the profile, then try again.' : 'No unfinished MIDI recordings to place.')
+      } else if (ids.length > 0) setError(null)
+    }).catch(() => {
+      if (opts?.reportEmpty) setError('Finished MIDI recordings could not be listed.')
+    })
+  }
   useEffect(() => {
     if (midiTrackIds.length === 0) return
     let live = true
-    const scan = (): void => {
-      void midiCapture({ action: 'unplaced' }).then((r) => {
-        const list = (r as { unplaced?: { id: string; complete: boolean; locked: boolean }[] }).unplaced
-        if (live && r.ok && Array.isArray(list)) setRecoverable(list.filter((t) => t.complete && !t.locked).map((t) => t.id))
-      }).catch(() => undefined)
-    }
+    const scan = (): void => { if (live) scanUnplaced() }
     scan()
     window.addEventListener('mm:midi-project-changed', scan)
     return () => { live = false; window.removeEventListener('mm:midi-project-changed', scan) }
@@ -231,17 +244,23 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
     if (why) setError(why)
   }
   // Registry bindings (F15): the buttons run the commands; the latest closures are bound while the bar is mounted.
-  const cmdRef = useRef({ toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut, punchIn: setPunchIn, punchOut: setPunchOut, punchToggle: togglePunch })
-  cmdRef.current = { toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut, punchIn: setPunchIn, punchOut: setPunchOut, punchToggle: togglePunch }
+  const cmdRef = useRef({ toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut, punchIn: setPunchIn, punchOut: setPunchOut, punchToggle: togglePunch, recoverMidi: () => scanUnplaced({ reportEmpty: true }) })
+  cmdRef.current = { toStart: () => locate(0), record: () => void record(), loopIn: setLoopIn, loopOut: setLoopOut, punchIn: setPunchIn, punchOut: setPunchOut, punchToggle: togglePunch, recoverMidi: () => scanUnplaced({ reportEmpty: true }) }
   useEffect(() => registerCommands({
     'music.toStart': { run: () => { if (engineReadyRef.current) cmdRef.current.toStart() } },
-    'music.record': { run: () => cmdRef.current.record() },
+    // music.record is App-bound (REACH-16); this bar listens for MUSIC_RECORD_EVENT instead of overwriting that binding.
+    'music.recoverMidi': { run: () => cmdRef.current.recoverMidi() },
     'music.loopIn': { run: () => { if (engineReadyRef.current) cmdRef.current.loopIn() } },
     'music.loopOut': { run: () => { if (engineReadyRef.current) cmdRef.current.loopOut() } },
     'music.punchIn': { run: () => cmdRef.current.punchIn() },
     'music.punchOut': { run: () => cmdRef.current.punchOut() },
     'music.punchToggle': { run: () => cmdRef.current.punchToggle() }
   }), [])
+  useEffect(() => {
+    const onRecord = (): void => { void cmdRef.current.record() }
+    window.addEventListener(MUSIC_RECORD_EVENT, onRecord)
+    return () => window.removeEventListener(MUSIC_RECORD_EVENT, onRecord)
+  }, [])
   const engineReadyRef = useRef(engineReady)
   engineReadyRef.current = engineReady
   // Enabled state and reason come from the registry; the engine facts are local to this bar. The pop-out has no App context.
@@ -326,17 +345,29 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
               <Button data-testid="punch-out" disabled={punchOutCmd.disabled} onClick={() => void runCommand('music.punchOut')} title={punchOutCmd.why ?? 'Set punch-out at the playhead'}>Punch out</Button>
             </span>
             <span className="transport-fold" data-testid="midi-fold">
-              <label title="When a recorded take is placed, move out-of-key notes to the nearest note in the chosen scale. The recording itself is kept unchanged. Drum tracks are never folded.">
-                <input type="checkbox" data-testid="midi-fold-on" checked={fold.on} onChange={(e) => setFold({ ...fold, on: e.target.checked })} /> Fold to scale
-              </label>
+              <Switch
+                label="Fold to scale"
+                checked={fold.on}
+                testId="midi-fold-on"
+                title="When a recorded take is placed, move out-of-key notes to the nearest note in the chosen scale. The recording itself is kept unchanged. Drum tracks are never folded."
+                onChange={(on) => setFold({ ...fold, on })}
+              />
               {fold.on && (
                 <>
-                  <select aria-label="Fold key" data-testid="midi-fold-key" value={fold.key} onChange={(e) => setFold({ ...fold, key: Number(e.target.value) })}>
-                    {PITCH_CLASS_NAMES.map((n, i) => <option key={n} value={i}>{n}</option>)}
-                  </select>
-                  <select aria-label="Fold scale" data-testid="midi-fold-scale" value={fold.scale} onChange={(e) => setFold({ ...fold, scale: e.target.value as ScaleName })}>
-                    {(Object.keys(SCALES) as ScaleName[]).map((sc) => <option key={sc} value={sc}>{sc}</option>)}
-                  </select>
+                  <Select
+                    label="Fold key"
+                    testId="midi-fold-key"
+                    value={String(fold.key)}
+                    options={PITCH_CLASS_NAMES.map((n, i) => ({ value: String(i), label: n }))}
+                    onChange={(v) => setFold({ ...fold, key: Number(v) })}
+                  />
+                  <Select
+                    label="Fold scale"
+                    testId="midi-fold-scale"
+                    value={fold.scale}
+                    options={(Object.keys(SCALES) as ScaleName[]).map((sc) => ({ value: sc, label: sc }))}
+                    onChange={(v) => setFold({ ...fold, scale: v as ScaleName })}
+                  />
                 </>
               )}
             </span>
@@ -355,8 +386,8 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
       {recoverable.length > 0 && (
         <div className="transport-notice" role="status" data-testid="midi-recovery">
           <span>{recoveryText(recoverable.length)}</span>
-          <button type="button" data-testid="midi-recovery-place" onClick={() => void placeRecovered()}>Place it</button>
-          <button type="button" data-testid="midi-recovery-dismiss" onClick={() => setRecoverable([])}>Not now</button>
+          <Button data-testid="midi-recovery-place" onClick={() => void placeRecovered()}>Place it</Button>
+          <Button data-testid="midi-recovery-dismiss" onClick={() => setRecoverable([])}>Not now</Button>
         </div>
       )}
       {error && (

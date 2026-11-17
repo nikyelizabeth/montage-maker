@@ -1,4 +1,4 @@
-import { scryptSync, timingSafeEqual, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import { hkdfSync, scryptSync, timingSafeEqual, createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { constants } from 'node:fs'
 import { copyFile, rm } from 'node:fs/promises'
 import { readFileSync } from 'node:fs'
@@ -11,7 +11,10 @@ import {
   normalizeRecoveryKey,
   subKey,
   unwrapKey,
+  unwrapKeyLease,
   wrapKey,
+  wrapKeyWith,
+  type BufferKey,
   type WrappedKey
 } from './crypto'
 import {
@@ -43,6 +46,10 @@ import {
   PROJECT_CLOSE_DEFAULT
 } from '../shared/securityPolicy'
 import { checkVerifier, makeVerifier, type Verifier } from './kdf'
+import { cryptoBackend, type KeyHandle } from './vault/cryptoBackend'
+
+/** Same id as keyring.APP_DOMAIN (not imported: keyring is a heavier module); keyring.handleFor(APP_DOMAIN) shares the slot. */
+const APP_KEY_DOMAIN = '0'.repeat(32)
 import { nfkcBytes, wipeSecret, type SecretInput } from '../shared/secretBytes'
 import { dataDir, now, sealerRefusal } from './platform'
 import { flushMidiBeforeRevocation, hasMidiFlusher, revokeMidiNow } from './midiLockFlush'
@@ -54,7 +61,9 @@ import {
   readLogFile,
   readPendingFile,
   removeFile,
+  sealLog,
   writeLogFile,
+  writeSealedLog,
   writePendingFile,
   type LogEntry,
   type LogKind,
@@ -119,12 +128,12 @@ interface LegacyFile extends SecurityOptions {
 export interface SecurityHooks {
   onChange: (s: SecurityState) => void
   onWipe: (scope: WipeScope) => Promise<void>
-  encryptAll: (key: Buffer) => Promise<void>
-  decryptAll: (key: Buffer) => Promise<void>
+  encryptAll: (key: BufferKey) => Promise<void>
+  decryptAll: (key: BufferKey) => Promise<void>
   /** Ordinary access is already denied. Trusted main may synchronously copy this borrowed key only
    * for the existing recording writer's final encrypted flush; it is zeroed immediately after this hook.
    * Never expose it to IPC, retain the reference, or use it to start work/unlock another domain. */
-  beforeLock?: (recordingFlushKey: Buffer | null) => void
+  beforeLock?: (recordingFlushKey: BufferKey | null) => void
   /** The PIN/password lock is about to be removed (its key is destroyed): re-seal anything bound to the key. */
   beforeLockRemoved?: () => Promise<void>
   /** A decoy session starts or ends: the window must start from nothing (its memory may hold the other side's data). */
@@ -163,7 +172,55 @@ const emptyVault = (options?: SecurityOptions): VaultFile => ({
 let vault: VaultFile = emptyVault()
 let legacy: LegacyFile | null = null
 let hooks: SecurityHooks | null = null
+/** Raw data key: JS backend only. Under the key vault this stays null and `dataHandle` is used instead (migration in progress, SEC-key-vault cp2f (a)). */
 let dataKey: Buffer | null = null
+/** Opaque vault handle for the data key; null on the JS path. */
+let dataHandle: KeyHandle | null = null
+/** True while an unlocked data key exists, in either representation. */
+const keyLive = (): boolean => dataKey !== null || dataHandle !== null
+/** The live data key in whichever form exists (raw Buffer on the JS path, opaque handle under the vault). */
+const liveKey = (): BufferKey | null => dataKey ?? dataHandle
+/** A fresh wrap of the live data key under `secret`: raw key on the JS path, KDF + seal inside the backend for a handle. */
+async function wrapLive(secret: SecretInput, seal: boolean, method: string): Promise<WrappedKey> {
+  if (dataKey) return wrapKey(secret, dataKey, seal, method)
+  if (dataHandle) return wrapKeyWith(secret, dataHandle, seal, method)
+  throw new Error('Unlock the app first.')
+}
+/**
+ * Opens a wrap into the live-key representation: a lease handle under the app domain when the vault backend is selected
+ * (KDF and unwrap inside mm-vault, no raw key here), else the raw key. Null on a wrong secret.
+ */
+const unwrapLive = (secret: SecretInput, w: WrappedKey, method: string): Promise<BufferKey | null> =>
+  cryptoBackend.name === 'vault' ? unwrapKeyLease(secret, w, method, APP_KEY_DOMAIN) : unwrapKey(secret, w, method)
+/** Drops a key from `unwrapLive` that is not (or no longer) the live key. */
+function discard(k: BufferKey | null): void {
+  if (!k) return
+  if (Buffer.isBuffer(k)) k.fill(0)
+  else cryptoBackend.release(k)
+}
+const SAME_SALT = Buffer.alloc(32)
+/**
+ * True when `raw` (a freshly unwrapped key) equals the live data key. Raw path: constant-time compare. Handle path: the
+ * live key never leaves the backend, so both sides are compared as HKDF fingerprints ('mm-keyring-same-v1', same as keyring.ts).
+ */
+function sameAsLive(raw: BufferKey): boolean {
+  if (dataKey && Buffer.isBuffer(raw)) return raw.length === dataKey.length && timingSafeEqual(raw, dataKey)
+  if (!dataHandle) return false
+  let fp: Buffer | null = null
+  let mine: Buffer | null = null
+  try {
+    fp = cryptoBackend.derive(dataHandle, SAME_SALT, 'mm-keyring-same-v1', 32)
+    mine = Buffer.isBuffer(raw)
+      ? Buffer.from(hkdfSync('sha256', raw, SAME_SALT, 'mm-keyring-same-v1', 32))
+      : cryptoBackend.derive(raw, SAME_SALT, 'mm-keyring-same-v1', 32)
+    return timingSafeEqual(fp, mine)
+  } catch {
+    return false
+  } finally {
+    fp?.fill(0)
+    mine?.fill(0)
+  }
+}
 let locked = false
 let needsNewSecret = false
 /** A decoy session: the real key is never held; windows see a blank, neutral workspace. */
@@ -293,18 +350,23 @@ function emit(): void {
 }
 
 /** Long jobs get their own copy of the key: locking zeroes the live one, and a half-finished encryption must not continue with zeros. */
-async function withKeyCopy(key: Buffer, fn: (k: Buffer) => Promise<void> | undefined): Promise<void> {
-  const copy = Buffer.from(key)
+async function withKeyCopy(key: BufferKey, fn: (k: BufferKey) => Promise<void> | undefined): Promise<void> {
+  // A handle gets its own lease (released here, survives a lock's revoke); the raw key never leaves the vault.
+  const copy: BufferKey = Buffer.isBuffer(key) ? Buffer.from(key) : cryptoBackend.lease(key)
   try {
     await fn(copy)
   } finally {
-    copy.fill(0)
+    if (Buffer.isBuffer(copy)) copy.fill(0)
+    else cryptoBackend.release(copy)
   }
 }
 
 function forgetKey(): void {
+  cryptoBackend.revoke(APP_KEY_DOMAIN)
+  if (dataHandle) cryptoBackend.release(dataHandle)
   dataKey?.fill(0)
   dataKey = null
+  dataHandle = null
 }
 
 export function initSecurity(h: SecurityHooks): void {
@@ -374,8 +436,18 @@ export const isEncrypted = (): boolean => vault.encrypted
 /** The data key, only while unlocked and only when encryption is on. */
 export const getDataKey = (): Buffer | null => (vault.encrypted && !locked ? dataKey : null)
 
+/** Opaque handle for the data key (same availability as getDataKey); revoked when the key is forgotten. */
+export const getDataKeyHandle = (): KeyHandle | null => {
+  if (dataHandle) return vault.encrypted && !locked ? dataHandle : null
+  const k = getDataKey()
+  return k ? cryptoBackend.adopt(APP_KEY_DOMAIN, k) : null
+}
+
 /** The app lock's key for things bound to it (saved passwords): only while a lock exists, is open and has a real secret. */
-export const getVaultKey = (): Buffer | null => (hasLock() && !locked && !needsNewSecret ? dataKey : null)
+export const getVaultKey = (): BufferKey | null => (hasLock() && !locked && !needsNewSecret ? liveKey() : null)
+
+/** The data key as a Buffer (JS path) or the vault handle, same availability as getDataKey; for the keyring's app-domain source. */
+export const getDataKeyLive = (): BufferKey | null => (vault.encrypted && !locked ? liveKey() : null)
 
 export const lockOnMinimizeEnabled = (): boolean => vault.options.lockOnMinimize
 
@@ -394,7 +466,7 @@ export function lock(why: 'lock' | 'auto-lock' | 'sleep-lock' = 'lock'): void {
   logEvent(why)
   locked = true
   revokeMidiNow() // synchronous fail-closed: any immediate lock stops MIDI sealing before the key goes (Option A, no flush here)
-  try { hooks?.beforeLock?.(dataKey) }
+  try { hooks?.beforeLock?.(liveKey()) }
   finally {
     // A failing trusted cleanup hook must not retain the borrowed/live key or skip locked-state delivery.
     forgetKey()
@@ -446,18 +518,24 @@ export function logSecurityEvent(kind: LogKind, method?: LogMethod, detail?: str
 function logEvent(kind: LogKind, method?: LogMethod, detail?: string): void {
   const e = cleanEntry({ t: now(), kind, method, detail })
   if (!e) return
-  if (dataKey && !locked) {
+  if (keyLive() && !locked) {
     log = append(log, e, e.t)
-    // A copy: the live key is zeroed when the app locks, possibly before this write runs.
-    const key = Buffer.from(dataKey)
-    void serial(() => writeLogFile(logFile(), key, log)).finally(() => key.fill(0)).catch(() => {})
+    if (dataKey) {
+      // A copy: the live key is zeroed when the app locks, possibly before this write runs.
+      const key = Buffer.from(dataKey)
+      void serial(() => writeLogFile(logFile(), key, log)).finally(() => key.fill(0)).catch(() => {})
+    } else {
+      // Handle: sealed now, while the handle is live (it is revoked on lock); only the ciphertext is written later.
+      const sealed = sealLog(dataHandle!, log)
+      void serial(() => writeSealedLog(logFile(), sealed)).catch(() => {})
+    }
   } else {
     void serial(async () => writePendingFile(pendingFile(), addPending(await readPendingFile(pendingFile()), e))).catch(() => {})
   }
 }
 
 /** Pending events (made while locked) join the log at a real unlock. */
-async function loadLog(key: Buffer): Promise<void> {
+async function loadLog(key: BufferKey): Promise<void> {
   try {
     const stored = await readLogFile(logFile(), key)
     const pending = await readPendingFile(pendingFile())
@@ -474,7 +552,7 @@ export function getSecurityLog(auth: SecretInput): Promise<{ ok: boolean; entrie
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     return { ok: true, entries: [...log].reverse() }
   })
 }
@@ -484,7 +562,7 @@ export function clearSecurityLog(auth: SecretInput): Promise<SecurityResult> {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     log = []
     logEvent('log-cleared')
     return { ok: true }
@@ -505,7 +583,7 @@ export function ackCloseProject(): void {
 
 const ESCROW_AAD = Buffer.from('mm:escrow:primary')
 
-function sealEscrow(key: Buffer, w: WrappedKey): string {
+function sealEscrow(key: BufferKey, w: WrappedKey): string {
   const k = subKey(key, 'pin-escrow')
   const iv = randomBytes(12)
   const c = createCipheriv('aes-256-gcm', k, iv)
@@ -515,7 +593,7 @@ function sealEscrow(key: Buffer, w: WrappedKey): string {
   return Buffer.concat([iv, c.getAuthTag(), body]).toString('base64')
 }
 
-function openEscrow(key: Buffer, text: string): WrappedKey | null {
+function openEscrow(key: BufferKey, text: string): WrappedKey | null {
   try {
     const buf = Buffer.from(text, 'base64')
     const k = subKey(key, 'pin-escrow')
@@ -533,15 +611,17 @@ function openEscrow(key: Buffer, text: string): WrappedKey | null {
 /** Stores a primary wrap together with its escrow copy. */
 function installPrimary(w: WrappedKey): void {
   vault.wraps.primary = w
-  if (dataKey) vault.pinEscrow = sealEscrow(dataKey, w)
+  const key = liveKey()
+  if (key) vault.pinEscrow = sealEscrow(key, w)
 }
 
 /** Makes sure the escrow matches the primary wrap (older vaults get one at their first unlock). */
 function ensureEscrow(): boolean {
   const w = vault.wraps.primary
-  if (!w || !dataKey) return !!vault.pinEscrow
-  const cur = vault.pinEscrow ? openEscrow(dataKey, vault.pinEscrow) : null
-  if (!cur || cur.data !== w.data || cur.salt !== w.salt) vault.pinEscrow = sealEscrow(dataKey, w)
+  const key = liveKey()
+  if (!w || !key) return !!vault.pinEscrow
+  const cur = vault.pinEscrow ? openEscrow(key, vault.pinEscrow) : null
+  if (!cur || cur.data !== w.data || cur.salt !== w.salt) vault.pinEscrow = sealEscrow(key, w)
   return true
 }
 
@@ -555,14 +635,15 @@ const keepFileBefore = (): Promise<void> => copyFile(vaultFile(), preFile(), con
  */
 async function upgradeWrap(method: UnlockMethod, secret: SecretInput): Promise<void> {
   const old = vault.wraps[method]
-  if (!old || !isLegacyWrap(old) || !dataKey || damaged) return
+  if (!old || !isLegacyWrap(old) || !keyLive() || damaged) return
   try {
     const seal = (method === 'primary' && vault.mode === 'pin') || method === 'questions'
-    const fresh = await wrapKey(secret, dataKey, seal, method)
+    const fresh = await wrapLive(secret, seal, method)
     const copy = JSON.parse(JSON.stringify(fresh)) as WrappedKey
-    const check = await unwrapKey(secret, copy, method)
-    if (!check || !check.equals(dataKey)) return
-    check.fill(0)
+    const check = await unwrapLive(secret, copy, method)
+    const same = !!check && sameAsLive(check)
+    discard(check)
+    if (!same) return
     await keepFileBefore()
     if (method === 'primary') installPrimary(copy)
     else vault.wraps[method] = copy
@@ -650,12 +731,13 @@ function isPinSecret(secret: SecretInput): boolean {
 }
 
 /** Common tail of a real unlock. */
-async function completeUnlock(key: Buffer, method: UnlockMethod, secret: SecretInput, wasLegacy: boolean): Promise<void> {
+async function completeUnlock(key: BufferKey, method: UnlockMethod, secret: SecretInput, wasLegacy: boolean): Promise<void> {
   const t = now()
   const viaBackup = method === 'master' || method === 'recovery'
   if (wasLegacy) await keepFileBefore()
   closeNow = closeDue(vault.projectClose, vault.access.lockedAt, t)
-  dataKey = key
+  if (Buffer.isBuffer(key)) dataKey = key
+  else dataHandle = key
   locked = false
   unlockSeq++
   needsNewSecret = method === 'recovery' || method === 'questions'
@@ -712,7 +794,7 @@ function unlockDamagedOrSealerRefusal(): UnlockResult | null {
 }
 
 async function commitSuccessfulUnlock(
-  key: Buffer,
+  key: BufferKey,
   method: UnlockMethod,
   secret: SecretInput,
   wasLegacy: boolean,
@@ -735,7 +817,7 @@ async function unlockViaBackup(
   // A master password may arrive as bytes (already NFKC); a recovery key is normalised as text.
   const text: SecretInput = method === 'recovery' ? (normalizeRecoveryKey(String(secret)) ?? '') : typeof secret === 'string' || secret instanceof Uint8Array ? secret : String(secret)
   const present = text.length > 0
-  const key = wrap && present ? await unwrapKey(text, wrap, method) : null
+  const key = wrap && present ? await unwrapLive(text, wrap, method) : null
   // A decoy password is checked in the same step so a match costs the same time as a miss.
   const isDecoy = method === 'master' && vault.mode === 'pin' ? await checkVerifier(text, 'decoy-password', vault.decoy.password) : false
   if (key && present) return commitSuccessfulUnlock(key, method, text, !!wrap && isLegacyWrap(wrap), seq)
@@ -746,11 +828,21 @@ async function unlockViaBackup(
 /** `raw` is what was typed, un-normalised (the pre-D10 hash never normalised); `text0` is the NFKC form every newer wrap uses. */
 async function unlockViaLegacyPrimary(text0: SecretInput, seq: number, raw: SecretInput = text0): Promise<UnlockResult> {
   if (!legacyMatches(raw)) return primaryFailure('primary')
-  const key = generateDataKey()
+  // Under the vault the new key is born inside it (a lease handle); the JS path keeps the raw key.
+  const key: BufferKey = cryptoBackend.name === 'vault' ? cryptoBackend.generateLease(APP_KEY_DOMAIN) : generateDataKey()
   vault.mode = legacy!.mode
-  dataKey = key
-  installPrimary(await wrapKey(text0, key, legacy!.mode === 'pin', 'primary'))
-  dataKey = null
+  // The key is live only while the new primary wrap (and its escrow, sealed under the live key) is installed.
+  if (Buffer.isBuffer(key)) dataKey = key
+  else dataHandle = key
+  try {
+    installPrimary(Buffer.isBuffer(key) ? await wrapKey(text0, key, legacy!.mode === 'pin', 'primary') : await wrapKeyWith(text0, key, legacy!.mode === 'pin', 'primary'))
+  } catch (err) {
+    discard(key)
+    throw err
+  } finally {
+    dataKey = null
+    dataHandle = null
+  }
   vault.failures = 0
   legacy = null
   await persist()
@@ -760,7 +852,7 @@ async function unlockViaLegacyPrimary(text0: SecretInput, seq: number, raw: Secr
 
 async function unlockViaPrimaryWrap(method: UnlockMethod, text0: SecretInput, seq: number): Promise<UnlockResult> {
   const wrap = vault.wraps[method]
-  const key = wrap ? await unwrapKey(text0, wrap, method) : null
+  const key = wrap ? await unwrapLive(text0, wrap, method) : null
   const decoyHit = method === 'primary' ? await checkVerifier(text0, 'decoy-primary', vault.decoy.primary) : false
   if (key) return commitSuccessfulUnlock(key, method, text0, !!wrap && isLegacyWrap(wrap), seq)
   if (decoyHit) {
@@ -847,14 +939,14 @@ async function authorize(auth: SecretInput): Promise<AuthResult> {
 
 async function authorizeWith(auth: SecretInput): Promise<AuthResult> {
   if (!hasLock()) return { ok: true }
-  if (!dataKey || decoy) return { ok: false }
+  if (!keyLive() || decoy) return { ok: false }
   const t = now()
   if (t < authBlockedUntil) return { ok: false, retryIn: Math.ceil((authBlockedUntil - t) / 1000) }
   const tryWrap = async (m: UnlockMethod): Promise<boolean> => {
     const w = vault.wraps[m]
-    const key = w ? await unwrapKey(auth, w, m) : null
-    const ok = !!key && !!dataKey && key.equals(dataKey)
-    key?.fill(0)
+    const key = w ? await unwrapLive(auth, w, m) : null
+    const ok = !!key && keyLive() && sameAsLive(key)
+    discard(key)
     return ok
   }
   let method: UnlockMethod | null = null
@@ -966,16 +1058,21 @@ function setPrimaryWith(auth: SecretInput, mode: LockMode, secret: SecretInput):
     if (mode === 'off') {
       if (resetting) return { ok: false, error: 'Choose a new PIN or password.' }
       await hooks?.beforeLockRemoved?.().catch(() => {})
-      if (vault.encrypted && dataKey) await withKeyCopy(dataKey, (k) => hooks?.decryptAll(k))
+      const live = liveKey()
+      if (vault.encrypted && live) await withKeyCopy(live, (k) => hooks?.decryptAll(k))
       vault = emptyVault(vault.options)
       forgetKey()
       log = []
       await Promise.all([removeFile(logFile()), removeFile(pendingFile()), removeFile(preFile())]).catch(() => {})
     } else {
       const first = vault.mode === 'off'
-      if (!dataKey) dataKey = generateDataKey()
+      if (!keyLive()) {
+        // Vault backend: the new data key is born inside the vault and never exists in this process.
+        if (cryptoBackend.name === 'vault') dataHandle = cryptoBackend.generateLease(APP_KEY_DOMAIN)
+        else dataKey = generateDataKey()
+      }
       vault.mode = mode
-      installPrimary(await wrapKey(secret, dataKey, mode === 'pin', 'primary'))
+      installPrimary(await wrapLive(secret, mode === 'pin', 'primary'))
       if (mode === 'pin') vault.pinLength = secret.length
       else delete vault.pinLength
       vault.lockedOut = false
@@ -1003,7 +1100,7 @@ function setMasterWith(auth: SecretInput, value: SecretInput | null): Promise<Se
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     if (value === null) {
       if (vault.policy.action === 'master' && !vault.wraps.recovery && vault.lockedOut) {
         return { ok: false, error: 'The PIN is switched off. Unlock with the master password first, then remove it.' }
@@ -1012,7 +1109,7 @@ function setMasterWith(auth: SecretInput, value: SecretInput | null): Promise<Se
     } else {
       const p = passwordProblem(policyText(value), MASTER_MIN)
       if (p) return { ok: false, error: p }
-      vault.wraps.master = await wrapKey(value, dataKey!, false, 'master')
+      vault.wraps.master = await wrapLive(value, false, 'master')
       if (await dropCollidingDecoys(null, value)) logEvent('credential-changed', undefined, 'decoy-removed')
     }
     logEvent('credential-changed', 'master')
@@ -1028,9 +1125,9 @@ export function newRecoveryKey(auth: SecretInput): Promise<SecurityResult> {
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     const key = generateRecoveryKey()
-    vault.wraps.recovery = await wrapKey(key, dataKey!, false, 'recovery')
+    vault.wraps.recovery = await wrapLive(key, false, 'recovery')
     logEvent('credential-changed', 'recovery')
     await persist()
     emit()
@@ -1043,7 +1140,7 @@ export function removeRecoveryKey(auth: SecretInput): Promise<SecurityResult> {
     if (isLocked()) return { ok: false, error: 'Unlock the app first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     if (vault.policy.action === 'master' && !vault.wraps.master) {
       return { ok: false, error: 'The retry limit needs a master password or recovery key. Change it first.' }
     }
@@ -1061,7 +1158,7 @@ export function setQuestions(auth: SecretInput, prompts: string[] | null, answer
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     if (prompts === null) {
       delete vault.wraps.questions
       vault.questions = []
@@ -1073,7 +1170,7 @@ export function setQuestions(auth: SecretInput, prompts: string[] | null, answer
         return { ok: false, error: 'Each answer needs at least 2 characters.' }
       }
       vault.questions = cleaned
-      vault.wraps.questions = await wrapKey(normalizeAnswers(answers), dataKey!, true, 'questions')
+      vault.wraps.questions = await wrapLive(normalizeAnswers(answers), true, 'questions')
     }
     logEvent('credential-changed', 'questions')
     await persist()
@@ -1109,7 +1206,7 @@ export function setPolicy(auth: SecretInput, policy: RetryPolicy, confirm: strin
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     const next: RetryPolicy = {
       maxAttempts: Math.min(LIMIT_MAX, Math.max(0, Math.floor(Number(policy.maxAttempts) || 0))),
       action: policy.action,
@@ -1149,7 +1246,7 @@ export function setAccess(auth: SecretInput, next: AccessSettings): Promise<Secu
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     vault.access.passwordAfter = normalizePasswordAfter(next.passwordAfter)
     vault.projectClose = normalizeProjectClose(next.projectClose)
     vault.sections = { library: !!next.sections?.library, jobs: !!next.sections?.jobs }
@@ -1172,7 +1269,7 @@ function setDecoyWith(auth: SecretInput, which: 'primary' | 'password', secret: 
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     if (secret === null) {
       delete vault.decoy[which]
       if (which === 'primary') delete vault.decoyPinLength
@@ -1182,9 +1279,9 @@ function setDecoyWith(auth: SecretInput, which: 'primary' | 'password', secret: 
       if (problem) return { ok: false, error: problem }
       for (const m of ['primary', 'master'] as const) {
         const w = vault.wraps[m]
-        const k = w ? await unwrapKey(secret, w, m) : null
+        const k = w ? await unwrapLive(secret, w, m) : null
         if (k) {
-          k.fill(0)
+          discard(k)
           return { ok: false, error: 'A decoy must be different from your real PIN and passwords.' }
         }
       }
@@ -1216,7 +1313,7 @@ export function openSection(name: SectionName, auth: SecretInput): Promise<Secur
     if (!vault.sections[name]) return { ok: true }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     sectionOpen.add(name)
     logEvent('section-unlocked', undefined, name)
     emit()
@@ -1237,9 +1334,9 @@ export function setEncrypted(auth: SecretInput, on: boolean): Promise<SecurityRe
     if (vault.mode === 'off') return { ok: false, error: 'Set a PIN or password first.' }
     const a = await authorize(auth)
     if (!a.ok) return denied(a)
-    if (!dataKey) return { ok: false, error: 'Unlock the app first.' }
+    if (!keyLive()) return { ok: false, error: 'Unlock the app first.' }
     if (on === vault.encrypted) return { ok: true }
-    await withKeyCopy(dataKey!, (k) => (on ? hooks?.encryptAll(k) : hooks?.decryptAll(k)))
+    await withKeyCopy(liveKey()!, (k) => (on ? hooks?.encryptAll(k) : hooks?.decryptAll(k)))
     vault.encrypted = on
     logEvent('policy-changed', undefined, 'encryption')
     await persist()

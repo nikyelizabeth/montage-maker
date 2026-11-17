@@ -1,0 +1,15 @@
+{
+  "format": "montage-insert-preset",
+  "version": 2,
+  "licence": "own-synthesis",
+  "provenance": {
+    "source": "Montage Mirage original synthesis",
+    "creator": "Montage Mirage",
+    "modifications": "none"
+  },
+  "id": "factory.deessgentle",
+  "name": "Gentle wideband de-ess",
+  "type": "deEsser",
+  "mix": 1,
+  "params": [5500, -28, 4, 80, 1, 0]
+}

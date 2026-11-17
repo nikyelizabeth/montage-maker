@@ -28,6 +28,7 @@ import {
 import type { AnalysisData } from '../../../../shared/music/analysis'
 import { readMusic } from '../../../../shared/music/model'
 import { clipEditKeyAction, musicCommand, newClipId, playheadInsideClip, runClipEdit } from '../../store/musicEdits'
+import { musicCommandWithAutomationFollow, runDuplicateClipWithFollow } from '../../store/automationFollow'
 import { musicPlayhead } from '../../store/musicTransport'
 import { setSelectedClips } from '../../store/musicSelection'
 import { patchCombinedAxis } from '../../store/combinedAxis'
@@ -154,7 +155,7 @@ export function arrangementClipUp(
     if (opts?.spotSample != null) {
       const target = section.tracks[p.trackIndex]
       const trackId = p.trackIndex !== d.trackIndex && target ? target.id : undefined
-      const err = musicCommand(planSpotMove(d.id, opts.spotSample, trackId))
+      const err = musicCommandWithAutomationFollow(section, planSpotMove(d.id, opts.spotSample, trackId))
       if (err) setNote(err)
       return
     }
@@ -165,11 +166,11 @@ export function arrangementClipUp(
     const target = section.tracks[p.trackIndex]
     const trackId = p.trackIndex !== d.trackIndex && target ? target.id : undefined
     if (editMode === 'shuffle' && !trackId) {
-      const err = musicCommand(planShuffleMove(section, d.id, p.start))
+      const err = musicCommandWithAutomationFollow(section, planShuffleMove(section, d.id, p.start))
       if (err) setNote(err)
       return
     }
-    const err = musicCommand(planGroupMove(section, d.id, p.start, { trackId, enabled: grouped }))
+    const err = musicCommandWithAutomationFollow(section, planGroupMove(section, d.id, p.start, { trackId, enabled: grouped }))
     if (err) setNote(err)
   } else if (!same) {
     const err = musicCommand(
@@ -210,7 +211,7 @@ export function arrangementKeyDown(
       if (err) ctx.setNote(err)
       return
     }
-    const err = runClipEdit(edit)
+    const err = edit === 'duplicate' ? runDuplicateClipWithFollow() : runClipEdit(edit)
     if (err) ctx.setNote(err)
     return
   }

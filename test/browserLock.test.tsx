@@ -45,6 +45,7 @@ const LOCKED = { state: { locked: true, canProtect: true, tabs: [], active: null
 test('a locked Browser shows the unlock card only: no tabs, address, bookmarks, history or media in the DOM', async () => {
   const calls: string[] = []
   api.security = { get: async () => ({ mode: 'pin' }) }
+  api.jobs = { list: async () => [], onChanged: () => () => {} }
   api.browser = {
     get: async () => LOCKED,
     onState: () => () => {},

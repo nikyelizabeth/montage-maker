@@ -3,6 +3,7 @@ import { addButtonState } from '../../../shared/montage/panelStructure'
 import { previewAddRefusal } from '../../../shared/montage/sceneAddPanel'
 import { addPanelNow, addPanelToScene, type ScenePanelResult } from '../store/panelStructure'
 import { useProjectState } from '../store/project'
+import { Icon } from './icons'
 
 /**
  * "+ Add panel": one shared button (Layout panel now; Timeline header has its own "+" with the same store call; the
@@ -38,8 +39,15 @@ export function AddPanelButton({ className, scene, compact, onAdded }: { classNa
   }
   return (
     <span className="add-panel">
-      <button className={className} disabled={!st.enabled} title={st.title} onClick={click}>
-        + Add panel
+      <button
+        className={className}
+        disabled={!st.enabled}
+        title={st.title}
+        aria-label="Add panel"
+        onClick={click}
+      >
+        {compact ? <Icon name="panelAdd" /> : null}
+        <span className="preview-tool-label">+ Add panel</span>
       </button>
       {!st.enabled ? (compact ? null : <span className="hint">{st.title}</span>) : msg ? <span className="hint" role="status">{msg}</span> : null}
     </span>

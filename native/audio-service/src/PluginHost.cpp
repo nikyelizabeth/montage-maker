@@ -11,6 +11,8 @@
 //   group: mm-plugin-host.exe --group <controlMailbox> <controlReq> <controlRep>   (units: GroupCtl load requests)
 // DAW-E4a: the state mailbox + its two events carry get/set state requests (design section 10); served on the main thread.
 //   kind: e = effect, i = instrument. uid: the scan record's id (8 hex - 8 hex) or "-" for the first class in the file.
+//   A .clap path (CLAP SDK builds only) loads through src/ClapInstance.h with uid CLAP- + 32 hex (src/ClapUid.h); its
+//   state is the plugin's own bytes (no JUCE wrapper), everything else is the same unit code.
 // Status goes back through the region header (`hostReady`): 1 ready, 2 load failed, 3 bus layout refused, 4 region does
 // not match, 5 bad arguments (group mode: also the control reply). No pipes, no stdout: the plugin's own output goes to NUL.
 // No key material, no other paths. Hardening: no current-directory DLL search (SetDefaultDllDirectories), no error dialogs,
@@ -41,6 +43,9 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include "PluginHandoff.h"
+#if MM_CLAP
+#include "ClapInstance.h"  // R12a-G3-CLAP-native: a .clap unit runs as a juce::AudioPluginInstance over the CLAP ABI
+#endif
 
 namespace {
 
@@ -59,6 +64,11 @@ public:
         setUsingNativeTitleBar (true);
     }
     void closeButtonPressed() override { if (closed) closed(); }
+    // JUCE's TopLevelWindow::visibilityChanged calls toFront (true) (SetForegroundWindow) on every show, so SW_SHOWNA alone
+    // would keep the focus only while the Windows foreground lock refuses that request. Skipped for every editor (VST3 and
+    // CLAP): an explicit user "Show" activates through toFront in EditorHost::apply. ResizableWindow's other step here
+    // (remembering the last position) is not needed: bounds are read from GetWindowRect every pump.
+    void visibilityChanged() override {}
     // TopLevelWindow adds windowAppearsOnTaskbar by default (also when JUCE recreates the peer): never for an editor.
     int getDesktopWindowStyleFlags() const override
     {
@@ -262,11 +272,15 @@ bool argsValid(const UnitArgs& a) {
     if (a.hState == 0 || a.hReq == 0 || a.hRep == 0 || a.hState > 0xFFFFFFFFull || a.hReq > 0xFFFFFFFFull || a.hRep > 0xFFFFFFFFull) return false;
     if (a.uid.empty() || a.uid.size() > 64) return false;
     for (wchar_t c : a.uid) if (!(iswalnum(c) || c == L'-')) return false;
-    // Absolute drive path ending in .vst3 only (main validated it against the scan cache; this is a second, cheap check).
+    // Absolute drive path ending in .vst3 (or .clap in a CLAP build) only (main validated it against the scan cache; this
+    // is a second, cheap check).
     const auto& p = a.path;
     return p.size() >= 8 && p.size() <= mmph::kGroupPathMax && iswalpha(p[0]) && p[1] == L':' && p[2] == L'\\'
-        && p.find(L':', 2) == std::wstring::npos && p.find(L'"') == std::wstring::npos && _wcsicmp(p.c_str() + p.size() - 5, L".vst3") == 0;
+        && p.find(L':', 2) == std::wstring::npos && p.find(L'"') == std::wstring::npos
+        && (_wcsicmp(p.c_str() + p.size() - 5, L".vst3") == 0 || (MM_CLAP && _wcsicmp(p.c_str() + p.size() - 5, L".clap") == 0));
 }
+
+bool isClap(const UnitArgs& a) { return a.path.size() > 5 && _wcsicmp(a.path.c_str() + a.path.size() - 5, L".clap") == 0; }
 
 // DAW-E6b blame (design section 16): module address ranges loaded with each unit's plugin, and where to report. The table is
 // written on the message thread at load/unload and read by the unhandled-exception filter on the crashing thread.
@@ -355,7 +369,17 @@ uint32_t loadUnit(Unit& u) {
         if (sh->magic != mmph::kStateMagic || sh->version != mmph::kStateVersion || sh->generation != (uint32_t)a.gen || sh->window != mmph::kStateWindow) { header->hostReady.store(kBadRegion); return kBadRegion; }
     }
     const auto before = modules();
-    {
+    if (isClap(a)) {
+#if MM_CLAP
+        uint32_t detail = 10;
+        u.plugin = mmclap::ClapInstance::create(a.path, a.uid, detail);
+        if (!u.plugin) { header->detail.store(detail); header->hostReady.store(kLoadFailed); return kLoadFailed; }
+#else
+        header->detail.store(10u);
+        header->hostReady.store(kLoadFailed);
+        return kLoadFailed;
+#endif
+    } else {
         juce::VST3PluginFormat format; // DAW-E5a: the GUI format (editors); processing and state are unchanged
         juce::OwnedArray<juce::PluginDescription> found;
         format.findAllTypesForFile(found, juce::String(a.path.c_str()));
@@ -447,6 +471,24 @@ void unloadUnit(Unit& u) {
     modsDrop(u.id);
 }
 
+// Message thread: the parameters automation can drive (u.params, sorted by id) as u32 count, then per entry u32 id, u16 name
+// bytes, UTF-8 name (at most kParamNameBytes, cut at a code point boundary), at most kParamsMax entries. The names are the
+// plugin's text: main strips and bounds them again; nothing here interprets them.
+uint32_t writeParamList(Unit& u, std::vector<uint8_t>& out) {
+    auto put32 = [&](uint32_t v) { for (int i = 0; i < 4; ++i) out.push_back((uint8_t)(v >> (8 * i))); };
+    const uint32_t n = (uint32_t)std::min<size_t>(u.params.size(), mmph::kParamsMax);
+    put32(n);
+    for (uint32_t k = 0; k < n; ++k) {
+        const auto name = u.params[k].second->getName(64).toStdString(); // juce::String -> UTF-8
+        size_t len = std::min<size_t>(name.size(), mmph::kParamNameBytes);
+        while (len > 0 && len < name.size() && ((uint8_t)name[len] & 0xC0u) == 0x80u) --len; // not inside a code point
+        put32(u.params[k].first);
+        out.push_back((uint8_t)(len & 0xFF)); out.push_back((uint8_t)(len >> 8));
+        out.insert(out.end(), name.begin(), name.begin() + (std::ptrdiff_t)len);
+    }
+    return (uint32_t)mmph::kStOk;
+}
+
 // Message thread, every loop pass: the unit's state request, its editor, its latency.
 void serveUnit(Unit& u) {
     if (gCtl) gCtl->busyUnit.store(u.id);
@@ -460,12 +502,21 @@ void serveUnit(Unit& u) {
                 return (uint32_t)mmph::kStOk;
             },
             [&](const uint8_t* data, size_t n) {
+                if (n == 0 || n > (size_t)mmph::kStateCap) return false;
+#if MM_CLAP
+                // CLAP: the plugin's own state bytes; the plugin's state->load decides (false = refused).
+                if (auto* c = dynamic_cast<mmclap::ClapInstance*>(plugin)) return c->loadState(data, n);
+#endif
                 // Not a VST3 host state (JUCE's wrapper format): refused without calling the plugin.
-                if (n == 0 || n > (size_t)mmph::kStateCap || juce::AudioProcessor::getXmlFromBinary(data, (int)n) == nullptr) return false;
+                if (juce::AudioProcessor::getXmlFromBinary(data, (int)n) == nullptr) return false;
                 plugin->setStateInformation(data, (int)n);
                 return true;
-            }))
+            },
+            [&](std::vector<uint8_t>& out) { return writeParamList(u, out); }))
         SetEvent(u.stateRep());
+#if MM_CLAP
+    if (auto* c = dynamic_cast<mmclap::ClapInstance*>(plugin)) c->mainThreadTick(); // CLAP main-thread callbacks, latency, resize
+#endif
     u.editorHost->pump(); // DAW-E5a: editor commands (same wake event) and the window's current bounds
     // DAW-E6-2: a plugin that changes its latency (restartComponent kLatencyChanged, handled by JUCE on this thread) is
     // re-published here; the service re-plans its delay compensation (untrusted value, clamped by the reader).
@@ -552,6 +603,9 @@ void processLoop(Unit& u) {
             }
         });
     }
+#if MM_CLAP
+    if (auto* c = dynamic_cast<mmclap::ClapInstance*>(plugin)) c->audioThreadEnd(); // CLAP: stop_processing on this thread
+#endif
 }
 
 // ---- alone: one plugin from the command line (the E3-E6 path) ---------------------------------------------------------------

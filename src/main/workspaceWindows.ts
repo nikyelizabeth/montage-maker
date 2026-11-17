@@ -10,7 +10,7 @@ import path from 'node:path'
 import { BRAND_NAME as BRAND } from '../shared/brand' // aliased: the title audit (uiSecurity.test) flags "name" in window-title templates
 import { writeAtomic } from './atomic'
 import { readAppJson, writeAppJson } from './storage'
-import { getDataKey } from './security'
+import { getDataKeyHandle } from './security'
 import {
   normalBoundsOf,
   parseStartup,
@@ -450,12 +450,13 @@ const customPresets = (): WorkspacePreset[] => (hooks?.isDecoy?.() ? decoyPreset
 // Preset names are profile data: they are kept in the app store `wspresets` (encrypted whenever the data is), never in the
 // plaintext window-state.json. `ensurePresets()` loads them after unlock; a plaintext list from an older version is moved over.
 let presetsLoaded = false
-let presetsKey: Buffer | null | undefined
+let presetsKey: string | null | undefined // "slot:epoch" of the data-key handle (a new unlock = new epoch)
 
 /** Loads the stored presets (async, once per unlock). The IPC handlers await it before the sync functions below. */
 export async function ensurePresets(): Promise<void> {
   if (!hooks || hooks.isLocked() || hooks.isDecoy?.()) return
-  const key = getDataKey() ?? null
+  const handle = getDataKeyHandle()
+  const key = handle ? `${handle.h}:${handle.epoch}` : null
   if (presetsLoaded && presetsKey === key) return
   let list: WorkspacePreset[] = []
   try {

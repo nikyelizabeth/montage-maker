@@ -75,21 +75,25 @@ test('M2: damaged and newer slot rows are warn notices with a heading and no act
   assert.match(bad[0]!.textContent ?? '', /could not be read/)
 })
 
-test('L1 / L5: notice button on its own line; a not-processing effect dims its Dry/wet', () => {
+test('L1 / L5 / POLISH N1: notice button on its own line; a not-processing effect uses the idle class (no opacity on the label)', () => {
   const relinkBtn = row('d').querySelector('[data-testid="plugin-slot-relink"]')
   assert.ok(relinkBtn?.parentElement?.classList.contains('mu-plugslot-notice-act'), 'button in its own block')
-  assert.equal((row('d').querySelector('[data-testid="plugin-slot-mix"]') as HTMLElement).dataset['processing'], 'no')
-  assert.match((row('d').querySelector('[data-testid="plugin-slot-mix"]') as HTMLElement).getAttribute('style') ?? '', /--state-disabled-opacity/)
+  const idle = row('d').querySelector('[data-testid="plugin-slot-mix"]') as HTMLElement
+  assert.equal(idle.dataset['processing'], 'no')
+  assert.ok(idle.classList.contains('mu-plugslot-mix-idle'), 'muted-label idle cue')
+  assert.equal(idle.getAttribute('style'), null, 'no whole-control opacity')
   assert.equal((row('a').querySelector('[data-testid="plugin-slot-mix"]') as HTMLElement).dataset['processing'], 'yes')
 })
 
-test('M1: Load preset opens inside the asking slot row, names the slot, focuses the list; Cancel returns to its ⋯ button', async () => {
+test('M1 / POLISH N2: Load preset opens in-row with a non-collapsible title; Cancel returns to its ⋯ button', async () => {
   await act(async () => { requestSlotAction('loadPreset', 't1', 'c') })
   await flush()
   const panel = doc.querySelector('[data-testid="plugin-panel-loadPreset"]') as HTMLElement | null
   assert.ok(panel, 'panel open')
   assert.equal(panel.closest('[data-testid="plugin-slot"]'), row('c'), 'inside the row of slot c')
   assert.match(panel.textContent ?? '', /Load preset into Mirage Stub Gain \(slot 3\)/)
+  assert.equal(panel.querySelector('.ui-section-toggle'), null, 'title is not a collapsible Section button')
+  assert.ok(panel.querySelector('h3.mu-plugpanel-title'), 'plain heading')
   assert.equal(doc.activeElement, panel.querySelector('[data-testid="plugin-preset-pick"]'), 'focus on the preset list')
   // L4: one action row, primary first then Cancel
   const actions = [...panel.querySelectorAll('.mu-plugpanel-actions button')].map((b) => b.textContent)

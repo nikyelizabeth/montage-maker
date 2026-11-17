@@ -14,11 +14,11 @@ import { boxAtPoint, boxFromDrag, CLICK_BOX } from '../../../shared/montage/text
 import { activePreview } from '../preview/active'
 import { capturePanel } from '../preview/capture'
 import { addToScene, fillEmptyPanel, replaceClipMedia } from '../store/clipEdits'
-import { applyDropScope, resolveDragItems, type DragItems } from '../store/panelDropScope'
+import { applyDropScope, applySubclipDrop, resolveDragItems, resolveSubclipDrop, type DragItems } from '../store/panelDropScope'
 import { dropChoices, poolSummary, SCOPE_LABEL, SCOPE_TIP, type MediaScope } from '../../../shared/montage/panelScope'
 import { panelAddRefusal } from '../../../shared/montage/panelAdd'
 import type { MenuItem } from './Menu'
-import { draggedNow, droppedItems, endDrag, type DragPayload } from '../store/dragPayload'
+import { draggedNow, droppedItems, droppedSubclip, endDrag, isSubclipDrag, type DragPayload } from '../store/dragPayload'
 import { useAdvancedMode } from '../store/editorMode'
 import { assetToMedia, useLibrary } from '../store/library'
 import { resetLayerPosition, selectLayer, targetFraction, useLayerSelection } from '../store/layers'
@@ -431,6 +431,17 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
    */
   const resolveDrag = (pl: DragPayload): DragItems => resolveDragItems(pl, p, lib?.assets ?? [], actions.mediaProblem)
 
+  /** Panel under a drag/drop client point at the frame now showing (or null off-panel). */
+  const hitAtClient = (e: React.DragEvent): PanelHit | null => {
+    const el = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('.layer-handles') ?? (e.currentTarget as HTMLElement)
+    const r = el.getBoundingClientRect()
+    if (!r.width || !r.height) return null
+    const fx = (e.clientX - r.left) / r.width
+    const fy = (e.clientY - r.top) / r.height
+    const Fnow = Math.floor((activePreview()?.now() ?? time) * fps + 1e-6)
+    return hitPanels(effectiveArrangement(p), fps, W, H, gutter, Fnow, fx * W, fy * H)[0] ?? null
+  }
+
   /** What dropping the dragged items at a client point would do, at the frame now showing. */
   const planAt = (e: React.DragEvent, pl: DragPayload, insert = e.shiftKey): (DropPlan & { use: ReturnType<typeof resolveDrag>; lengths: number[] }) | null => {
     const el = (e.currentTarget as HTMLElement).querySelector<HTMLElement>('.layer-handles') ?? (e.currentTarget as HTMLElement)
@@ -450,23 +461,74 @@ export function usePreviewPanels(p: Project, time: number, actions: PanelActions
     return { ...plan, use, lengths }
   }
 
+  const sameDropRect = (a: PxRect | null, b: PxRect | null): boolean => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h)
+
   const dropHandlers = {
     onDragOver: (e: React.DragEvent): void => {
+      // Prefer named-subclip MIME when present: trimmed insert feedback (not full-media replace plan).
+      if (isSubclipDrag(e.dataTransfer)) {
+        e.preventDefault()
+        const hit = hitAtClient(e)
+        const cardScene = !!hit?.scene.card
+        const ok = !!hit && !cardScene
+        e.dataTransfer.dropEffect = ok ? 'copy' : 'none'
+        const next = hit
+          ? {
+              label: cardScene
+                ? 'An inserted scene has no panel media to add to'
+                : `Insert trimmed subclip into panel ${hit.lane.index + 1}`,
+              ok,
+              rect: hit.rect
+            }
+          : { label: 'Drop onto a panel of the picture', ok: false, rect: null }
+        setDropping((cur) => (cur && next && cur.label === next.label && cur.ok === next.ok && sameDropRect(cur.rect, next.rect) ? cur : next))
+        return
+      }
       const pl = draggedNow(e.dataTransfer)
       if (!pl) return
       e.preventDefault()
       const plan = planAt(e, pl)
       e.dataTransfer.dropEffect = plan?.op ? 'copy' : 'none'
       const next = plan ? { label: plan.label, ok: !!plan.op, rect: plan.hit?.rect ?? null } : null
-      const same = (a: PxRect | null, b: PxRect | null): boolean => a === b || (!!a && !!b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h)
-      setDropping((cur) => (cur && next && cur.label === next.label && cur.ok === next.ok && same(cur.rect, next.rect) ? cur : next))
+      setDropping((cur) => (cur && next && cur.label === next.label && cur.ok === next.ok && sameDropRect(cur.rect, next.rect) ? cur : next))
     },
     onDragLeave: (e: React.DragEvent): void => {
       if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null)) setDropping(null)
     },
     onDrop: (e: React.DragEvent): void => {
-      const pl = droppedItems(e.dataTransfer)
       setDropping(null)
+      // Prefer subclip MIME when present (library also sets media MIME): insert trimmed clip, refuse like media.
+      if (isSubclipDrag(e.dataTransfer)) {
+        e.preventDefault()
+        endDrag()
+        const eng = activePreview()
+        if (eng?.getState().playing) eng.pause()
+        const hit = hitAtClient(e)
+        if (!hit) {
+          setNote('Drop onto a panel of the picture')
+          return
+        }
+        if (hit.scene.card) {
+          setNote('An inserted scene has no panel media to add to')
+          return
+        }
+        const shown = hit.clips[hit.active] ?? hit.clips[0]
+        const where = { scene: hit.scene.id, panel: hit.lane.id, before: shown?.ref.clip ?? null }
+        const sub = droppedSubclip(e.dataTransfer)
+        if (!sub) {
+          setNote("That subclip range can't be placed")
+          return
+        }
+        const resolved = resolveSubclipDrop(sub, p, actions.mediaProblem)
+        if (!resolved.ok) {
+          setNote(resolved.why)
+          return
+        }
+        if (!applySubclipDrop(where, resolved)) setNote('Could not place that subclip here')
+        else setCard(null)
+        return
+      }
+      const pl = droppedItems(e.dataTransfer)
       if (!pl) return
       e.preventDefault()
       endDrag()

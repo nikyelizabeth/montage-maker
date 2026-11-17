@@ -96,6 +96,20 @@ static void testPlanner()
         CHECK (p.tracks[2].arrival == 200 && p.tracks[2].outDelay == 0, "return arrives at 200");
         CHECK (p.tracks[0].outDelay == 0 && p.tracks[1].outDelay == 200 && p.total == 200, "dry paths aligned with the return");
     }
+    { // sidechain key edges: the key lines up with the keyed position's input, never a negative delay
+        std::vector<TrackIn> in (3);
+        in[0].latency = 0;                                      // voice, no latency
+        in[1].latency = 64; in[1].keys.push_back ({ 0, 64 });   // keyed position after 64 samples of look-ahead
+        const Plan a = plan (in);
+        CHECK (a.tracks[1].keyDelay.size() == 1 && a.tracks[1].keyDelay[0] == 64 && a.tracks[1].arrival == 0, "key delayed by the look-ahead before the keyed position");
+        in[0].latency = 200;                                    // the source is now later than the keyed input
+        const Plan b = plan (in);
+        CHECK (b.tracks[1].arrival == 136 && b.tracks[1].keyDelay[0] == 0 && b.tracks[1].srcDelay == 136, "a late key delays the keyed track (as a late bus input does)");
+        CHECK (b.tracks[1].out == 200 && b.total == 200, "keyed track out = source out; graph total unchanged by the key");
+        in[1].keys = { { 2, 0 } };                              // a later track is ignored (the caller refuses it)
+        const Plan c = plan (in);
+        CHECK (c.tracks[1].keyDelay[0] == 0 && c.tracks[1].arrival == 0, "a key from a later track is ignored");
+    }
     { // a bus with its own sources: sources delayed to the bus input's arrival
         std::vector<TrackIn> in (2);
         in[0].latency = 300; in[0].outTo = 1;
@@ -229,12 +243,147 @@ static void testLatencyChange()
     CHECK (std::fabs (l[4500] - l[30500]) < 1e-6f, "same summed level before and after");
 }
 
+// R12b low-latency record mode: planner rules.
+static void testLowLatencyPlanner()
+{
+    std::printf ("low-latency planner\n");
+    using namespace mmpdc;
+    { // live track parallel to a 512-sample track: normal waits 512, low-latency does not; the other track is unchanged
+        std::vector<TrackIn> in (2);
+        in[1].latency = 512;
+        const Plan normal = plan (in);
+        CHECK (normal.tracks[0].outDelay == 512 && normal.liveLatency == 0, "normal: live signal waits for the slow track");
+        in[0].live = true;
+        const Plan low = plan (in);
+        CHECK (low.tracks[0].outDelay == 0 && low.tracks[1].outDelay == 0 && low.total == 512 && low.liveLatency == 0, "low: live path undelayed, total kept");
+        in[0].live = false;
+        const Plan back = plan (in);
+        CHECK (back.tracks[0].outDelay == normal.tracks[0].outDelay && back.total == normal.total && back.active == normal.active, "live flag off: normal plan again");
+    }
+    { // live A(100) -> bus(50) -> master, B(300) -> bus, C(0) -> master
+        std::vector<TrackIn> in (4);
+        in[0].latency = 100; in[0].outTo = 3; in[0].live = true;
+        in[1].latency = 300; in[1].outTo = 3;
+        in[3].latency = 50;
+        const Plan p = plan (in);
+        CHECK (p.tracks[0].outDelay == 0 && p.tracks[1].outDelay == 0 && p.tracks[3].outDelay == 0, "live path and its bus never wait");
+        CHECK (p.liveLatency == 150, "live latency = own path latency 100 + 50");
+        CHECK (p.total == 350 && p.tracks[2].outDelay == 350, "total still covers the slow track through the live bus (nothing after M)");
+        CHECK (p.tracks[3].out == 150 && p.tracks[3].arrival == 0, "live bus reports the live content's position");
+    }
+    { // a live voice keys a compressor track: no waiting for the key, never a negative delay
+        std::vector<TrackIn> in (2);
+        in[0].latency = 200; in[0].live = true;
+        in[1].latency = 64; in[1].keys.push_back ({ 0, 64 });
+        const Plan p = plan (in);
+        CHECK (p.tracks[1].arrival == 0 && p.tracks[1].srcDelay == 0 && p.tracks[1].keyDelay[0] == 0, "a live key never delays the keyed track");
+        CHECK (p.total == 200 && p.tracks[1].outDelay == 136 && p.tracks[0].outDelay == 0 && p.liveLatency == 200, "other tracks align to the total");
+    }
+    { // a live track into a folder (no output): no live latency at the master, nothing else changes
+        std::vector<TrackIn> in (2);
+        in[0].outTo = -2; in[0].live = true;
+        in[1].latency = 80;
+        const Plan p = plan (in);
+        CHECK (p.liveLatency == 0 && p.total == 80 && p.tracks[1].outDelay == 0, "folder live path");
+    }
+}
+
+// R12b: measured on the engine. "b" (impulse at 1000) carries a limiter (72), "c" a hosted plugin reporting 500, the live
+// track (impulse at 2000) optionally its own limiter. Where each impulse lands at the master is the measured latency.
+static void testLowLatencyEngine()
+{
+    std::printf ("low-latency record mode on the engine (measured)\n");
+    const int N = 9600;
+    auto run = [&] (bool low, bool liveLimiter, int block, int& liveAt, int& bAt, int32_t& total, int32_t& liveLat) {
+        Engine e; e.setSampleRate (kRate);
+        Controller c (e);
+        GraphSpec g;
+        g.tracks.push_back (impulseTrack ("live", 2000, 0.1f));
+        g.tracks.push_back (impulseTrack ("b", 1000, 0.05f));
+        g.tracks.push_back (TrackSpec { });
+        g.tracks.back().id = "c";
+        CHECK (c.setGraph (g).empty(), "setGraph");
+        CHECK (c.setInsert ("b", 0, limiter (false)).empty(), "limiter on b");
+        if (liveLimiter) CHECK (c.setInsert ("live", 0, limiter (false)).empty(), "limiter on live");
+        CHECK (c.setPluginLatency ("c", 500).empty(), "plugin latency on c");
+        if (low) CHECK (c.setLowLatency (true, { "live", "unknown-id" }).empty() && c.lowLatency(), "low-latency on");
+        total = c.pdcTotal();
+        liveLat = c.liveLatency();
+        CHECK (c.play (0).empty(), "play");
+        std::vector<float> l ((size_t) N), r ((size_t) N);
+        gAllocs.store (0);
+        render (e, l, r, 0, N, block, true);
+        CHECK (gAllocs.load() == 0, "no allocation in render (low-latency mode)");
+        liveAt = bAt = -1;
+        for (int i = 0; i < N; ++i)
+            if (l[(size_t) i] != 0.0f) { if (i < 1800 && bAt < 0) bAt = i; else if (i >= 1800 && liveAt < 0) liveAt = i; } // b lands < 1800, live >= 2000
+    };
+    std::printf ("  | mode   | live fx | block | live lands | live latency (samples / ms @48k) | other track | graph total |\n");
+    for (int block : { 64, 480, 4096 })
+        for (bool liveLimiter : { false, true })
+            for (bool low : { false, true })
+            {
+                int liveAt = 0, bAt = 0; int32_t total = 0, liveLat = 0;
+                run (low, liveLimiter, block, liveAt, bAt, total, liveLat);
+                const int ownLat = liveLimiter ? kLim : 0;
+                const int expectLive = 2000 + (low ? ownLat : 500);
+                std::printf ("  | %-6s | %-7s | %5d | %10d | %5d / %5.2f | %11d | %11d |\n", low ? "low" : "normal", liveLimiter ? "limiter" : "none",
+                             block, liveAt, liveAt - 2000, (liveAt - 2000) / 48.0, bAt, (int) total);
+                CHECK (liveAt == expectLive, "live impulse lands after its own path latency (low) / the graph total (normal)");
+                CHECK (liveLat == (low ? ownLat : 500), "liveLatency() reports the measured value");
+                CHECK (bAt == 1500 && total == 500, "the other tracks stay aligned at the graph total");
+            }
+}
+
+// R12b: switching the mode off while playing restores the normal plan exactly (same output as an engine never switched).
+static void testLowLatencyRestore()
+{
+    std::printf ("low-latency mode off restores the normal plan\n");
+    const int N = 48000;
+    auto run = [&] (bool everOn, std::vector<float>& l) {
+        Engine e; e.setSampleRate (kRate);
+        Controller c (e);
+        GraphSpec g;
+        TrackSpec live; live.id = "live";
+        for (int64_t at : { 4000, 30000 }) { Clip k; k.start = at; k.length = 1; k.source = Source::Click; k.amp = 0.1f; live.clips.push_back (k); }
+        g.tracks.push_back (live);
+        g.tracks.push_back (TrackSpec { });
+        g.tracks.back().id = "c";
+        CHECK (c.setGraph (g).empty(), "setGraph");
+        CHECK (c.setPluginLatency ("c", 500).empty(), "plugin latency on c");
+        if (everOn) CHECK (c.setLowLatency (true, { "live" }).empty(), "on");
+        CHECK (c.play (0).empty(), "play");
+        std::vector<float> r ((size_t) N);
+        l.assign ((size_t) N, 0.0f);
+        render (e, l, r, 0, 20000, 512);
+        if (everOn)
+        {
+            const uint64_t before = c.pdcReplanCount();
+            CHECK (c.setLowLatency (true, { "live" }).empty() && c.pdcReplanCount() == before, "same mode again: no re-plan");
+            CHECK (c.setLowLatency (false, { "live" }).empty() && ! c.lowLatency() && c.lowLatencyTracks().empty(), "off (ids dropped)");
+            CHECK (c.pdcReplanCount() == before + 1 && c.pdcTotal() == 500 && c.liveLatency() == 500, "re-planned once to the normal plan");
+        }
+        render (e, l, r, 20000, N, 512);
+    };
+    std::vector<float> got, ref;
+    run (true, got);
+    run (false, ref);
+    CHECK (got[4000] != 0.0f && firstNonZero (got) == 4000, "while on: live impulse undelayed");
+    CHECK (ref[4500] != 0.0f, "reference: compensated");
+    double diff = 0;
+    for (int i = 24000; i < N; ++i) diff = std::max (diff, (double) std::fabs (got[(size_t) i] - ref[(size_t) i]));
+    CHECK (diff == 0.0 && got[30500] != 0.0f, "after off: sample-exact with an engine that was never switched");
+}
+
 int main()
 {
     testPlanner();
     testParallelAlignment();
     testSendsAndReturns();
     testLatencyChange();
+    testLowLatencyPlanner();
+    testLowLatencyEngine();
+    testLowLatencyRestore();
     if (gFailed == 0) std::printf ("all PDC tests passed\n");
     else std::printf ("%d PDC check(s) FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;

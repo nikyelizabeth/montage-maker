@@ -25,6 +25,7 @@ const { createRoot } = await import('react-dom/client')
 const { InsertEditor } = await import('../src/renderer/src/components/music/fx/InsertEditor')
 const { INSERT_PARAMS, INSERT_TYPES, FACTORY_PRESETS, changeInsert, fullParams, newInsert } = await import('../src/shared/audioInserts')
 const model = await import('../src/renderer/src/components/music/fx/insertEditorModel')
+const { mbParamUnused, mbParamRows } = await import('../src/renderer/src/components/music/fx/multibandModel')
 const { applyMusicCommand, emptyMusicSection } = await import('../src/shared/music/model')
 type Ins = import('../src/shared/audioInserts').MusicInsert
 type Change = import('../src/renderer/src/components/music/fx/InsertEditor').InsertChange
@@ -60,12 +61,22 @@ test('every built-in type: one control per parameter, one knob gesture = one val
     const hns = mount(ins)
     const params = q('[data-testid="fx-param"]')
     // hidden parameters (an unfinished feature's slot, e.g. the convolution reverb's IR source) get no control
-    const shown = INSERT_PARAMS[type].filter((s) => !s.hidden)
+    // multiband: the crossovers and bands above the chosen band count get no control either
+    // hardware insert: send / return are channel pickers and the round trip a readout with Ping (hardwareInsertEditor.test.tsx)
+    const HW_OWN = type === 'hardware' ? ['send', 'ret', 'latency'] : []
+    const shown = INSERT_PARAMS[type].filter((s) => !s.hidden && !mbParamUnused(ins, s.key) && !HW_OWN.includes(s.key))
     assert.equal(params.length, shown.length, `${type}: one control per parameter`)
     assert.equal(q('[data-testid="fx-mix"]').length, 1, `${type}: dry/wet`)
-    params.forEach((p, k) => assert.match(p.textContent ?? '', new RegExp(shown[k].label.replace(/[()/]/g, '.')), `${type}: label ${k}`))
+    // convolution: IR source is drawn first, on the import row; the rest keep table order
+    // multiband: grouped rows (general, crossovers, one per band) with short labels inside each named row
+    const mbRows = type === 'multiband' ? mbParamRows(ins) : null
+    const mbOrder = mbRows ? [...mbRows.general.map((k) => ({ k, label: INSERT_PARAMS.multiband[k].label })), ...mbRows.crossovers, ...mbRows.bands.flatMap((b) => b.controls)] : null
+    const order = type === 'convReverb' ? [...shown.filter((s) => s.key === 'source'), ...shown.filter((s) => s.key !== 'source')]
+      : mbOrder ? mbOrder.map((r) => INSERT_PARAMS.multiband[r.k]) : shown
+    const labels = mbOrder ? mbOrder.map((r) => r.label) : order.map((s) => s.label)
+    params.forEach((p, k) => assert.match(p.textContent ?? '', new RegExp(labels[k].replace(/[()/]/g, '.')), `${type}: label ${k}`))
     const k = INSERT_PARAMS[type].indexOf(shown.find((s) => !s.steps)!)
-    const dial = q('[role="slider"]', params[shown.indexOf(INSERT_PARAMS[type][k])])[0]
+    const dial = q('[role="slider"]', params[order.indexOf(INSERT_PARAMS[type][k])])[0]
     assert.ok(dial, `${type}: knob for ${INSERT_PARAMS[type][k].key}`)
     // a held key repeats keydown; the release ends the gesture
     key(dial, 'keydown', 'ArrowUp'); key(dial, 'keydown', 'ArrowUp'); key(dial, 'keydown', 'PageUp')
@@ -92,6 +103,21 @@ test('long choices are lists; a pick is one change with a valid step', () => {
   assert.ok(changeInsert([ins], 'i1', hns.changes[0].change).ok)
 })
 
+test('every Oversampling pill names its latency cost in a tooltip (saturation, compressor, limiter)', () => {
+  for (const t of ['saturation', 'compressor', 'limiter'] as const) {
+    mount(newInsert('i1', t))
+    const pills = q('[data-testid="fx-param"][data-key="oversample"] [role="tab"]')
+    assert.equal(pills.length, 4, `${t}: four pills`)
+    for (const p of pills) assert.match(p.getAttribute('title') ?? '', /latency/, `${t} ${p.textContent}: tooltip names latency`)
+    const order = q('.fx-params > .fx-param').map((e) => e.getAttribute('data-key'))
+    assert.deepEqual(order.slice(-2), ['mix', 'oversample'], `${t}: Dry/wet stays with the knobs, Oversampling ends the grid`)
+    const titles = pills.map((p) => p.getAttribute('title'))
+    assert.equal(titles[0], 'No oversampling: no added latency')
+    if (t === 'limiter') assert.equal(titles[3], 'Less aliasing; adds latency and about 8x the CPU', 'limiter: no number (rate / Peak mode dependent)')
+    else assert.equal(titles[1], 'Less aliasing; adds 43 samples of latency and about 2x the CPU')
+  }
+})
+
 test('modes are segmented controls, on/off choices are switches; each pick is one change', () => {
   const sat = newInsert('i1', 'saturation')
   let hns = mount(sat)
@@ -99,7 +125,7 @@ test('modes are segmented controls, on/off choices are switches; each pick is on
   assert.deepEqual(seg.map((b) => b.textContent), ['Soft clip', 'Tape', 'Tube', 'Hard clip'])
   act(() => seg[2].click())
   assert.deepEqual(hns.changes.map((c) => c.change), [{ params: { 0: 2 } }])
-  assert.deepEqual(q('[data-testid="fx-param"][data-key="oversample"] [role="tab"]').map((b) => b.textContent), ['1x', '2x', '4x'])
+  assert.deepEqual(q('[data-testid="fx-param"][data-key="oversample"] [role="tab"]').map((b) => b.textContent), ['1x', '2x', '4x', '8x'])
   assert.equal(q('[data-testid="fx-param"][data-key="autoGain"] [role="switch"]').length, 1)
 
   const ut = newInsert('i1', 'utility')
@@ -162,9 +188,90 @@ test('FxVisual: transfer curve + empty GR meter, synced time readout, reverb dec
   const cv = newInsert('i1', 'convReverb') // studio room, whole IR
   show(cv)
   assert.equal(q('[data-testid="fx-conv-label"]')[0].textContent, 'Studio room · 1.1 s')
+  assert.equal(q('[data-testid="fx-conv-decay"]')[0].getAttribute('data-ir-kind'), 'builtin')
   cv.params = fullParams('convReverb', cv.params).map((v, i) => (INSERT_PARAMS.convReverb[i].key === 'ir' ? 2 : INSERT_PARAMS.convReverb[i].key === 'trim' ? 50 : INSERT_PARAMS.convReverb[i].key === 'predelay' ? 15 : v))
   show(cv)
   assert.match(q('[data-testid="fx-conv-decay"]')[0].getAttribute('aria-label') ?? '', /^Concert hall: 15 ms pre-delay, 60 dB down after 2.60 s, impulse response 1.56 s long$/)
+
+  // Own file + usable source: label and drawing describe the file, not the built-in space
+  const own = newInsert('i1', 'convReverb')
+  own.params = fullParams('convReverb', own.params).map((v, i) => (INSERT_PARAMS.convReverb[i].key === 'source' ? 1 : v))
+  own.ir = { source: 'ir1' }
+  const hall = { id: 'ir1', ref: 'm:hall', name: 'Hall IR stereo.wav', duration: 1.5, channels: 2, sampleRate: 48000 }
+  show(own, { sources: [hall] })
+  assert.equal(q('[data-testid="fx-conv-label"]')[0].textContent, 'Hall IR stereo.wav · 1.50 s', 'same precision as the file readout')
+  assert.equal(q('[data-testid="fx-conv-decay"]')[0].getAttribute('data-ir-kind'), 'user')
+  assert.match(q('[data-testid="fx-conv-decay"]')[0].getAttribute('aria-label') ?? '', /^Hall IR stereo\.wav: 0 ms pre-delay, impulse response 1\.50 s long$/)
+
+  // Own file but missing source: fallback keeps the built-in space drawing
+  show({ ...own, ir: { source: 'missing' } }, { sources: [hall] })
+  assert.equal(q('[data-testid="fx-conv-label"]')[0].textContent, 'Studio room · 1.1 s')
+  assert.equal(q('[data-testid="fx-conv-decay"]')[0].getAttribute('data-ir-kind'), 'fallback')
+})
+
+test('convolution: Impulse response reads Fallback space while IR source is Own file', () => {
+  const tip = 'Plays when your own file cannot be used'
+  const builtin = newInsert('i1', 'convReverb')
+  mount(builtin)
+  const irBuilt = q('[data-testid="fx-param"][data-key="ir"]')[0]
+  assert.equal(irBuilt.querySelector('.ui-label')?.textContent, 'Impulse response')
+  assert.equal(irBuilt.getAttribute('title'), null)
+  assert.equal((irBuilt.querySelector('select') as HTMLSelectElement | null)?.disabled, false)
+
+  const own = newInsert('i1', 'convReverb')
+  own.params = fullParams('convReverb', own.params).map((v, i) => (INSERT_PARAMS.convReverb[i].key === 'source' ? 1 : v))
+  mount(own)
+  const irOwn = q('[data-testid="fx-param"][data-key="ir"]')[0]
+  assert.equal(irOwn.querySelector('.ui-label')?.textContent, 'Fallback space')
+  assert.equal(irOwn.getAttribute('title'), tip)
+  const sel = irOwn.querySelector('select') as HTMLSelectElement
+  assert.equal(sel.disabled, false, 'fallback space stays enabled')
+  assert.equal(sel.getAttribute('title'), tip)
+  assert.equal(sel.options.length, 6, 'built-in spaces still listed')
+})
+
+test('convolution: cut filters read "Off" at 0 Hz (display only), IR source sits before Import and the knobs, fallback select is wide', () => {
+  const cv = newInsert('i1', 'convReverb')
+  const at = (k: string) => INSERT_PARAMS.convReverb.findIndex((s) => s.key === k)
+  const text = (k: string) => q(`[data-testid="fx-param"][data-key="${k}"] [role="slider"]`)[0].getAttribute('aria-valuetext')
+  mount(cv)
+  assert.equal(text('lowcut'), 'Off')
+  assert.equal(text('highcut'), 'Off')
+  cv.params = fullParams('convReverb', cv.params).map((v, i) => (i === at('lowcut') ? 200 : i === at('highcut') ? 8000 : v))
+  const hns = mount(cv)
+  assert.equal(text('lowcut'), '200 Hz')
+  assert.equal(text('highcut'), '8 kHz')
+  assert.equal(hns.changes.length, 0, 'display only: nothing written')
+  assert.equal(fullParams('convReverb', cv.params)[at('lowcut')], 200)
+
+  // IR source on the import row: DOM (= Tab) order is IR source -> Import -> first knob
+  const panel = h('div', { className: 'fx-conv-ir', 'data-testid': 'conv-ir' }, h('button', { type: 'button', 'data-testid': 'conv-ir-import' }, 'Import impulse response…'))
+  act(() => root.render(h(InsertEditor, { ins: newInsert('i1', 'convReverb'), owner: 'Vocal', presets: null, onChange: () => {}, onShowLane: () => null, hasLane: () => false }, h('svg', { 'data-testid': 'vis' }), panel)))
+  const row = q('[data-testid="fx-conv-row"]')[0]
+  assert.ok(row, 'import row')
+  assert.equal(row.firstElementChild?.getAttribute('data-key'), 'source', 'IR source first on the row')
+  assert.equal(q('[data-testid="fx-params"] [data-key="source"], .fx-params [data-key="source"]').length, 0, 'not in the knob grid')
+  const focusables = q('button, [role="slider"], select, [role="tab"], [role="radio"], input').filter((e) => !e.closest('.fx-head'))
+  const src = focusables.findIndex((e) => e.closest('[data-key="source"]'))
+  const imp = focusables.findIndex((e) => e.getAttribute('data-testid') === 'conv-ir-import')
+  const knob = focusables.findIndex((e) => e.closest('.fx-params'))
+  assert.ok(src >= 0 && src < imp && imp < knob, `tab order source ${src} < import ${imp} < first knob ${knob}`)
+  assert.ok(q('[data-testid="vis"]')[0].compareDocumentPosition(row) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'drawing above the row')
+  assert.equal(q('.fx-params [data-key="ir"]')[0].hasAttribute('data-wide'), true, 'built-in space select spans two columns')
+})
+
+test('custom settings: one-line indicator with a "?" (no paragraph, no "open this editor")', () => {
+  const comp = { ...newInsert('i1', 'convReverb'), mix: 0.4 }
+  const render = (uxLevel: 'standard' | 'pro'): void => act(() => root.render(h(InsertEditor, { ins: comp, owner: 'Vocal', presets: null, uxLevel, onChange: () => {}, onShowLane: () => null, hasLane: () => false })))
+  render('pro')
+  assert.equal(q('[data-testid="fx-pro-modified"]').length, 0, 'Pro: no indicator')
+  render('standard')
+  const hint = q('[data-testid="fx-pro-modified"]')[0]
+  assert.ok(hint, 'Standard + custom value: indicator shown (data stays visible)')
+  assert.equal(q('p', hint).length, 0, 'no paragraph until "?" is opened')
+  assert.equal(hint.querySelector('.fx-pro-modified-text')?.textContent, '● Custom settings')
+  assert.doesNotMatch(hint.textContent ?? '', /open this editor/i)
+  assert.equal(q('[data-testid="fx-pro-modified-help"]').length, 1, '"?" carries the Ctrl K hint')
 })
 
 test('frequency knobs read in Hz/kHz and move on a log scale (like their lanes)', () => {

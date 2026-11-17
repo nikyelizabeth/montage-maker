@@ -8,7 +8,7 @@
 import { randomBytes } from 'node:crypto'
 import { readFile, rm } from 'node:fs/promises'
 import { writeAtomic } from '../atomic'
-import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, subKey, unsealJson } from '../crypto'
+import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, subKey, unsealJson, type BufferKey } from '../crypto'
 import {
   appendExchange,
   createChat,
@@ -35,7 +35,7 @@ export interface ChatIo {
 export interface FileIoDeps {
   file: string
   /** The data key while unlocked; null while locked. */
-  key: () => Buffer | null
+  key: () => BufferKey | null
   encrypted: () => boolean
 }
 

@@ -12,7 +12,7 @@
  * Pure: no IO.
  */
 import { MAX_INSERTS, MAX_INSERT_PARAMS, paramLogScaled } from '../audioInserts'
-import { automationAtSample, automationRange, isPluginAutomationProp, type AutomationCurve } from './automation'
+import { SURROUND_AUTOMATION_PROPS, automationAtSample, automationRange, isPluginAutomationProp, isSurroundAutomationProp, type AutomationCurve } from './automation'
 import { insertLaneState, insertLaneValue, type InsertLaneState } from './automationInsert'
 import type { AutomationMode } from './automationModes'
 import { pluginLaneState } from './automationPlugin'
@@ -25,9 +25,11 @@ export const SNAPSHOT_CAPS = { lanes: 256, pointsPerLane: 65536, totalPoints: 26
 /**
  * Engine-side lane kinds. `volume` = dB added to the strip gain; `pan` replaces the strip pan; `pluginMix` the slot dry/wet;
  * `pluginParam` a normalised parameter; `insertMix` a built-in insert's dry/wet 0..1; `insertParam` one built-in parameter
- * in its own unit (Hz, dB, ms, ...; the range of `INSERT_PARAMS`), already mapped from the lane's 0..1.
+ * in its own unit (Hz, dB, ms, ...; the range of `INSERT_PARAMS`), already mapped from the lane's 0..1. `surround*` (R12b,
+ * protocol 36): a track's surround panner parameter as the lane's 0..1 (the engine maps it, mmsurround::fromNorm; master
+ * lanes of these kinds are never built).
  */
-export const SNAPSHOT_KINDS = ['volume', 'pan', 'pluginMix', 'pluginParam', 'insertMix', 'insertParam'] as const
+export const SNAPSHOT_KINDS = ['volume', 'pan', 'pluginMix', 'pluginParam', 'insertMix', 'insertParam', ...SURROUND_AUTOMATION_PROPS] as const
 export type SnapshotKind = (typeof SNAPSHOT_KINDS)[number]
 /** Bound of an `insertParam` value on the wire (the engine's own insert parameter sanity bound). */
 export const INSERT_PARAM_WIRE_MAX = 1.0e6
@@ -69,6 +71,7 @@ export function buildAutomationSnapshot(s: MusicSection, o: SnapshotOptions): Au
     const kind = kindOf(c)
     if (!kind || c.points.length === 0) continue
     if (c.target !== 'master' && !tracks.has(c.target)) continue
+    if (c.target === 'master' && isSurroundAutomationProp(kind)) continue
     if ((o.modeOf?.(c.target) ?? 'read') === 'off' || o.overridden?.has(c.id)) continue
     if (isPluginAutomationProp(c.prop) && !pluginLaneState(s, c, o.installed).applied) continue
     if (c.anchor === 'musical' && !o.tempo) continue
@@ -117,7 +120,8 @@ function mapInsertLane(pts: number[], st: InsertLaneState): number[] | null {
   return out.length / 3 > SNAPSHOT_CAPS.pointsPerLane ? null : out
 }
 
-function compileCurve(c: AutomationCurve, tempo?: TempoMap): number[] | null {
+/** One curve as engine breakpoints (sample, value, hold triples); null when over the per-lane cap. Musical curves need `tempo`. */
+export function compileCurve(c: AutomationCurve, tempo?: TempoMap): number[] | null {
   const at = (i: number): number => Math.round(c.anchor === 'absolute' ? c.points[i].pos : tempo!.ticksToSamples(c.points[i].pos))
   const out: number[] = []
   const push = (sample: number, v: number, hold: 0 | 1): void => {
@@ -171,7 +175,12 @@ const RANGE: Record<SnapshotKind, { min: number; max: number }> = {
   pluginParam: automationRange('pluginParam'),
   insertMix: automationRange('insertMix'),
   // per-parameter ranges are checked when the lane is compiled (normToParam); the wire only bounds the magnitude
-  insertParam: { min: -INSERT_PARAM_WIRE_MAX, max: INSERT_PARAM_WIRE_MAX }
+  insertParam: { min: -INSERT_PARAM_WIRE_MAX, max: INSERT_PARAM_WIRE_MAX },
+  surroundAzimuth: automationRange('surroundAzimuth'),
+  surroundElevation: automationRange('surroundElevation'),
+  surroundSpread: automationRange('surroundSpread'),
+  surroundWidth: automationRange('surroundWidth'),
+  surroundLfe: automationRange('surroundLfe')
 }
 /** Value range of a snapshot / wire lane kind. */
 export const snapshotKindRange = (k: SnapshotKind): { min: number; max: number } => RANGE[k]

@@ -1,0 +1,79 @@
+/* Trim mode (1.6.18 CE-trim-ui): shared tokens only, so every theme and scale follows. Sits in the .monitors grid like the source monitor. */
+.trim-monitor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px;
+  background: var(--panel);
+  border: 1px solid var(--border, transparent);
+  border-radius: 6px;
+}
+.trim-head,
+.trim-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+}
+.trim-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trim-up {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 6px;
+}
+.trim-frame {
+  margin: 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.trim-frame-picture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 64px;
+  background: var(--bg);
+}
+.trim-frame-picture video,
+.trim-frame-picture img {
+  max-width: 100%;
+  max-height: clamp(72px, 17vh, 220px);
+}
+.trim-frame figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: var(--font-xs);
+}
+.trim-frame-time,
+.trim-delta,
+.trim-run {
+  font-variant-numeric: tabular-nums;
+}
+.trim-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.trim-tools .ui-btn[aria-pressed='true'],
+.trim-tools button[aria-pressed='true'] {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.trim-tools kbd {
+  margin-left: 4px;
+  font-size: var(--font-xs);
+  color: var(--text-dim, inherit);
+}
+.trim-note {
+  min-height: 1.2em;
+}

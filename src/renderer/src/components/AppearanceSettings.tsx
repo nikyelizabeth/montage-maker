@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import { DAW_STYLES, DAW_STYLE_LABEL, ACCENTS, ACCENT_COLORS, ACCENT_LABEL, THEME_LABEL, THEME_MODES, SKIN_SURFACES, themePreviewSkins, checkCustomAccent, cleanAppearance, type AccentName } from '../../../shared/appearance'
+import { deriveBrandGradient } from '../../../shared/brandDerive'
+import { resolveSkin } from '../../../shared/appearance'
 import type { UiPrefs } from '../../../shared/types'
 import { resolvedTheme } from '../appearance'
+import { Checkbox } from '../ui/Toggle'
 
 interface Props {
   ui: UiPrefs
@@ -28,9 +31,14 @@ export function AppearanceSettings({ ui, onChange }: Props): React.JSX.Element {
     const r = checkCustomAccent(hex.toLowerCase())
     if (r.ok) {
       setProblem(null)
-      set({ custom: hex.toLowerCase() })
+      // A first custom colour turns the brand match on; later picks keep the user's choice.
+      set({ custom: hex.toLowerCase(), ...(a.custom ? {} : { matchBrandToAccent: true }) })
     } else setProblem(r.reason ?? 'This colour cannot be used.')
   }
+  const brandFallback =
+    a.matchBrandToAccent && !a.highContrast && deriveBrandGradient(a.custom ? { custom: a.custom } : a.accent, resolveSkin(a.theme, theme === 'dark'), false).mode === 'default'
+      ? 'This accent is too grey, dark or light for a clear logo tint, so the brand colours are used.'
+      : null
   return (
     <section data-testid="appearance-settings" aria-label="Appearance">
       <div className="field">
@@ -116,6 +124,36 @@ export function AppearanceSettings({ ui, onChange }: Props): React.JSX.Element {
           </button>
         </span>
       </div>
+      <div className="field">
+        <span id="brand-match-label">Logo and AI button</span>
+        <span className="inline">
+          <Checkbox
+            label="Match logo and AI button to accent"
+            testId="brand-match"
+            checked={!!a.matchBrandToAccent}
+            onChange={(v) => {
+              const { matchBrandToAccent: _m, ...rest } = a
+              onChange({ ...ui, appearance: v ? { ...rest, matchBrandToAccent: true } : rest })
+            }}
+          />{' '}
+          <button
+            type="button"
+            data-testid="brand-colours-reset"
+            disabled={!a.matchBrandToAccent}
+            title="Use the Montage Mirage pink and violet again"
+            onClick={() => {
+              const { matchBrandToAccent: _m, ...rest } = a
+              onChange({ ...ui, appearance: rest })
+            }}>
+            Brand colours
+          </button>
+        </span>
+      </div>
+      {brandFallback && (
+        <p className="hint" data-testid="brand-fallback">
+          {brandFallback}
+        </p>
+      )}
       {problem && (
         <p className="hint accent-problem" role="alert" data-testid="accent-problem">
           {problem}

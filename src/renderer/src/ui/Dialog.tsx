@@ -104,7 +104,7 @@ export function Dialog({ title, onClose, children, actions, width, size = 'M', d
         <div className="ui-dialog-body">{children}</div>
         {details ? <div className="ui-dialog-details">{details}</div> : null}
         {actions ? <div className="ui-dialog-actions">{actions}</div> : null}
-        {/* Last in DOM order so initial focus and the Tab walk are unchanged; CSS places it in the header corner. */}
+        {/* Last in DOM so initial focus / Tab walk skip it first; CSS grid places it in the header row (right of "?"). */}
         {dismissible ? (
           <button type="button" className="ui-dialog-x" aria-label="Close" onClick={onClose}>
             {'×'}

@@ -101,7 +101,7 @@ export function LoginTiles({ self, tiles, onSwitch, onSelectSelf, onGuest }: Pro
               onFocus={() => setFocus(i)}
               onClick={() => void choose(i)}
             >
-              <ProfileAvatar name={t.displayName} size="large" gradient />
+              <ProfileAvatar name={t.displayName} size="large" gradient avatar={t.avatar} />
               <span className="login-profile-name">{t.displayName}</span>
               <span className="login-profile-kind">{tileKind(t)}</span>
             </button>

@@ -10,16 +10,31 @@ import { arrangementApplyGroupFades } from './ArrangementHandlers'
 import { useMusicPlayhead } from '../../store/musicTransport'
 import { useMusicSelection } from '../../store/musicSelection'
 import { uiCmd, useUi } from '../../store/viewUi'
-import { Button } from '../../ui/Button'
+import { Button, Switch, TextField as UiTextField } from '../../ui'
 import { InspectorShell } from '../InspectorShell'
 import { DerivedAudioActions } from './DerivedAudioActions'
 import { ClipStretchControls } from './ClipStretchControls'
 import { ClipTuneControls } from './ClipTuneControls'
+import { ClipOfflineControls } from './ClipOfflineControls'
+import { SamplePencilControls } from './SamplePencil'
+import { RecordSafeControls } from './RecordSafe'
+import { InactiveTrackControls } from './InactiveTrack'
+import { AutomationFollowControls, AUTOMATION_FOLLOW_LABS_ID } from './AutomationFollow'
+import { AutomationWriteSelectionControls, AUTOMATION_WRITE_SELECTION_LABS_ID } from './AutomationWriteSelection'
+import { INACTIVE_TRACKS_LABS_ID } from '../../../../shared/music/inactiveTracks'
+import { labsFlagEnabled } from '../LabsSettingsSection'
+import { SAMPLE_PENCIL_LABS_ID } from '../../../../shared/music/samplePencil'
+import { RECORD_SAFE_LABS_ID } from '../../../../shared/music/recordSafe'
+import { musicCommandWithAutomationFollow } from '../../store/automationFollow'
 import type { SectionDef } from '../montageSections'
 import type { NoteEdit } from '../../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../../shared/music/midi'
 import { getDocumentSerial } from '../../store/project'
+import { useProjectState } from '../../store/project'
 import { noteName } from '../../../../shared/music/pianoKeys'
+import { readMusic } from '../../../../shared/music/model'
+import type { SurroundPanFormat } from '../../../../shared/music/surroundPan'
+import { MasterFormatField, SurroundPanner } from './SurroundPanner'
 import './musicInspector.css'
 
 /**
@@ -43,27 +58,25 @@ function NumberField({ label, value, min, max, step = 1, onCommit, testId }: { l
     if (t.trim() !== '' && Number.isFinite(v) && v !== value && (min === undefined || v >= min) && (max === undefined || v <= max)) onCommit(v)
   }
   return (
-    <label className="field">
-      <span>{label}</span>
-      <input
-        type="number"
-        data-testid={testId}
-        value={text ?? String(value)}
-        min={min}
-        max={max}
-        step={step}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={done}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') done()
-          else if (e.key === 'Escape') setText(null)
-        }}
-      />
-    </label>
+    <UiTextField
+      label={label}
+      type="number"
+      data-testid={testId}
+      value={text ?? String(value)}
+      min={min}
+      max={max}
+      step={step}
+      onChange={setText}
+      onBlur={done}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') done()
+        else if (e.key === 'Escape') setText(null)
+      }}
+    />
   )
 }
 
-function TextField({ label, value, onCommit, testId }: { label: string; value: string; onCommit: (v: string) => void; testId?: string }): React.JSX.Element {
+function NameField({ label, value, onCommit, testId }: { label: string; value: string; onCommit: (v: string) => void; testId?: string }): React.JSX.Element {
   const [text, setText] = useState<string | null>(null)
   const done = (): void => {
     const t = text?.trim()
@@ -71,21 +84,18 @@ function TextField({ label, value, onCommit, testId }: { label: string; value: s
     if (t && t !== value) onCommit(t)
   }
   return (
-    <label className="field">
-      <span>{label}</span>
-      <input
-        type="text"
-        data-testid={testId}
-        value={text ?? value}
-        maxLength={80}
-        onChange={(e) => setText(e.target.value)}
-        onBlur={done}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') done()
-          else if (e.key === 'Escape') setText(null)
-        }}
-      />
-    </label>
+    <UiTextField
+      label={label}
+      data-testid={testId}
+      value={text ?? value}
+      maxLength={80}
+      onChange={setText}
+      onBlur={done}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') done()
+        else if (e.key === 'Escape') setText(null)
+      }}
+    />
   )
 }
 
@@ -109,23 +119,28 @@ function SongBody({ section }: Props): React.JSX.Element {
       <p className="muted">
         {section.tracks.length} tracks · master {dbLabel(section.master.gainDb)} dB
       </p>
+      <MasterFormatField section={section} />
     </div>
   )
 }
 
-function TrackBody({ track }: { track: MusicTrack }): React.JSX.Element {
+function TrackBody({ track, format }: { track: MusicTrack; format?: SurroundPanFormat }): React.JSX.Element {
+  const music = useProjectState().project.music
+  const read = readMusic(music)
+  const section = read.status === 'ok' ? read.section : undefined
   if (track.type !== 'audio') return <p className="muted">Saved track data is kept. Playback and editing for this track type are unavailable in this version.</p>
   return (
     <div className="inspector-fields" data-testid="inspector-track">
-      <TextField label="Name" value={track.name} testId="insp-track-name" onCommit={(name) => note(musicCommand({ op: 'renameTrack', id: track.id, name }))} />
+      <NameField label="Name" value={track.name} testId="insp-track-name" onCommit={(name) => note(musicCommand({ op: 'renameTrack', id: track.id, name }))} />
       <NumberField label="Gain (dB)" value={track.gainDb} min={MIN_GAIN_DB} max={MAX_GAIN_DB} step={0.1} testId="insp-track-gain" onCommit={(gainDb) => note(musicCommand({ op: 'setTrack', id: track.id, gainDb }))} />
       <NumberField label="Pan (-1 left … 1 right)" value={track.pan} min={-1} max={1} step={0.05} testId="insp-track-pan" onCommit={(pan) => note(musicCommand({ op: 'setTrack', id: track.id, pan }))} />
-      <label className="field">
-        <input type="checkbox" checked={track.mute} onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))} /> <span>Mute</span>
-      </label>
-      <label className="field">
-        <input type="checkbox" checked={track.solo} onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))} /> <span>Solo</span>
-      </label>
+      <Switch label="Mute" checked={track.mute} testId="insp-track-mute" onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))} />
+      <Switch label="Solo" checked={track.solo} testId="insp-track-solo" onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))} />
+      <SurroundPanner track={track} format={format} />
+      {labsFlagEnabled(RECORD_SAFE_LABS_ID) && <RecordSafeControls key={`recsafe-${track.id}`} track={track} />}
+      {section && labsFlagEnabled(INACTIVE_TRACKS_LABS_ID) && <InactiveTrackControls key={`inactive-${track.id}`} section={section} track={track} />}
+      {labsFlagEnabled(AUTOMATION_FOLLOW_LABS_ID) && <AutomationFollowControls key={`autofollow-${track.id}`} />}
+      {labsFlagEnabled(AUTOMATION_WRITE_SELECTION_LABS_ID) && <AutomationWriteSelectionControls key={`autowrite-${track.id}`} />}
     </div>
   )
 }
@@ -134,12 +149,19 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
   const [derivedProblem, setDerivedProblem] = useState('')
   const secs = (n: number): number => Math.round((n / sampleRate) * 1000) / 1000
   const playhead = useMusicPlayhead()
+  const music = useProjectState().project.music
+  const read = readMusic(music)
+  const section = read.status === 'ok' ? read.section : undefined
   const envPoints = readEnvelope(clip.gainEnv, clip.length)?.length ?? clip.gainEnv?.length ?? 0
   // the latest source offset that still leaves the clip length inside the source file (unknown source: no upper limit)
   const slipMax = source ? Math.max(0, Math.round(source.duration * sampleRate) - clip.length) : undefined
   return (
     <div className="inspector-fields" data-testid="inspector-clip">
+      <NumberField label="Start (seconds)" value={secs(clip.start)} min={0} step={0.001} testId="insp-clip-start" onCommit={(v) => note(section ? musicCommandWithAutomationFollow(section, { op: 'moveClip', id: clip.id, start: Math.round(v * sampleRate) }) : musicCommand({ op: 'moveClip', id: clip.id, start: Math.round(v * sampleRate) }))} />
+      {/* develop line-superset (exact Start commit without the follow wrap; live field above keeps follow when section is available) */}
+      {false && (
       <NumberField label="Start (seconds)" value={secs(clip.start)} min={0} step={0.001} testId="insp-clip-start" onCommit={(v) => note(musicCommand({ op: 'moveClip', id: clip.id, start: Math.round(v * sampleRate) }))} />
+      )}
       <NumberField label="Source offset (seconds)" value={secs(clip.sourceStart)} min={0} max={slipMax === undefined ? undefined : secs(slipMax)} step={0.001} testId="insp-clip-slip" onCommit={(v) => note(musicCommand(slipClipCommand(clip, Math.round(v * sampleRate))))} />
       <NumberField label="Clip gain (dB)" value={clip.gainDb} min={MIN_GAIN_DB} max={MAX_GAIN_DB} step={0.1} testId="insp-clip-gain" onCommit={(v) => note(musicCommand(clipGainCommand(clip, v)))} />
       <NumberField label="Fade in (seconds)" value={secs(clip.fadeIn)} min={0} step={0.001} testId="insp-clip-fade-in" onCommit={(v) => note(arrangementApplyGroupFades(clip.id, Math.round(v * sampleRate), clip.fadeOut))} />
@@ -148,9 +170,14 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
         <Button data-testid="insp-clip-split" disabled={!playheadInsideClip(clip, playhead)} title="Split this clip at the playhead" onClick={() => note(musicCommand(splitClipCommand(clip, playhead, newClipId())))}>
           Split at playhead
         </Button>
+        <Button data-testid="insp-clip-duplicate" title="Copy this clip right after it on the same track" onClick={() => note(section ? musicCommandWithAutomationFollow(section, duplicateClipCommand(clip, newClipId())) : musicCommand(duplicateClipCommand(clip, newClipId())))}>
+          Duplicate
+        </Button>
+        {false && (
         <Button data-testid="insp-clip-duplicate" title="Copy this clip right after it on the same track" onClick={() => note(musicCommand(duplicateClipCommand(clip, newClipId())))}>
           Duplicate
         </Button>
+        )}
       </div>
       {clip.gainEnv && (
         <div className="inspector-actions" data-testid="insp-clip-envelope">
@@ -162,6 +189,8 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
       )}
       <DerivedAudioActions clipIds={[...selected]} onError={setDerivedProblem} />
       <ClipStretchControls key={clip.id} clip={clip} />
+      <ClipOfflineControls key={`offline-${clip.id}`} clip={clip} />
+      {labsFlagEnabled(SAMPLE_PENCIL_LABS_ID) && <SamplePencilControls key={`pencil-${clip.id}`} clip={clip} />}
       <ClipTuneControls key={`tune-${clip.id}`} clip={clip} />
       {derivedProblem && <p role="alert" className="muted" data-testid="derive-problem">{derivedProblem}</p>}
       <p className="muted">Length {secs(clip.length)} s · source offset {secs(clip.sourceStart)} s. Drag the clip edges in the arrangement to trim.</p>
@@ -192,7 +221,7 @@ export function MusicInspector({ section }: Props): React.JSX.Element {
   const defs: Record<string, SectionDef> = {
     [MUSIC_SECTIONS.musicProject]: { id: MUSIC_SECTIONS.musicProject, title: 'Song', summary: 'Tempo, time signature, sample rate', open: OPEN, body: <SongBody section={section} /> }
   }
-  if (track) defs[MUSIC_SECTIONS.audioTrack] = { id: MUSIC_SECTIONS.audioTrack, title: track.name, summary: 'Name, gain, pan, mute, solo', open: OPEN, body: <TrackBody track={track} /> }
+  if (track) defs[MUSIC_SECTIONS.audioTrack] = { id: MUSIC_SECTIONS.audioTrack, title: track.name, summary: 'Name, gain, pan, mute, solo', open: OPEN, body: <TrackBody track={track} format={section.master.format} /> }
   if (clipFound) {
     const source = clipFound.media.kind === 'music' ? section.sources?.find((s) => s.id === clipFound.media.id) : undefined
     defs[MUSIC_SECTIONS.audioClip] = { id: MUSIC_SECTIONS.audioClip, title: 'Clip', summary: 'Start, source, gain, fades, split and duplicate', open: OPEN, body: <ClipBody clip={clipFound} sampleRate={section.sampleRate} source={source} selected={sel.clips} /> }

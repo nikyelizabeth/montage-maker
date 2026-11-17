@@ -4,7 +4,7 @@ import path from 'node:path'
 import { OUTPUT_FOLDER } from './channel'
 import { CPU_COUNT } from './limits'
 import { currentBudget, setPerformance } from './performance'
-import { getDataKey, isEncrypted } from './security'
+import { getDataKeyHandle, isEncrypted } from './security'
 import { readAppJson, writeAppJson } from './storage'
 import { DEFAULT_CONVERT, type ConvertSettings } from '../shared/convert'
 import { exportFormat, resolveExportFormatId } from '../shared/exportFormats'
@@ -26,7 +26,7 @@ import { normalizeLayout, normalizeStudios } from '../shared/layoutPrefs'
 import { normalizeInspector } from '../shared/inspector'
 import { DEFAULT_WORKSPACE_MODE, parseWorkspaceMode } from '../shared/workspaceMode'
 import { normalizeKnownLibraries } from '../shared/knownLibraries'
-import { parseKeymapState } from '../shared/keymap'
+import { acceptSettingsKeymap } from '../shared/shortcuts'
 import { cleanBrowserDownload } from '../shared/extract'
 import { lockOpenProjectsWhenAppLocks as lockProjectsOnAppLock } from '../shared/lockOpenProjectsWhenAppLocks'
 import {
@@ -81,7 +81,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
   const last = saved?.mode === 'advanced' ? 'advanced' : 'quick'
   const recent = Array.isArray(saved?.recent) ? saved.recent.filter((p): p is string => typeof p === 'string').slice(0, 10) : [...DEFAULT_UI.recent]
   const recentMeta = normalizeRecentMeta(saved?.recentMeta, recent)
-  const keymap = parseKeymapState(saved?.keymap)
+  const keymap = acceptSettingsKeymap(saved?.keymap)
   // Absent / corrupt → omitted so callers apply DEFAULT_BROWSER_DOWNLOAD (Library on, Downloads off).
   const browserDownload = cleanBrowserDownload(saved?.browserDownload)
   return {
@@ -165,7 +165,7 @@ function normalizePerformance(saved: Partial<AppSettings>): PerformanceSettings 
 
 /** Returns null while the settings are encrypted and the app is locked. */
 export async function loadSettings(): Promise<AppSettings | null> {
-  if (isEncrypted() && !getDataKey()) return null
+  if (isEncrypted() && !getDataKeyHandle()) return null
   const base = defaultSettings()
   const saved = await readAppJson<Partial<AppSettings>>('settings').catch(() => null)
   if (!saved) {

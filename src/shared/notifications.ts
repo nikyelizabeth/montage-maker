@@ -3,6 +3,9 @@
  * No Electron/React. Toasts and the bell badge read these helpers.
  */
 
+import { j2kResultLine } from './jpeg2000'
+import { isProtectedPath } from './library'
+
 export type NotificationTone = 'ok' | 'error' | 'warn' | 'info' | 'accent'
 
 /** Filter tabs on the NotifyHelpV1 board. */
@@ -158,7 +161,15 @@ export function notificationFromJob(job: JobNotifyInput, now = Date.now()): AppN
     actions.push({ id: 'open-jobs', label: 'Open Jobs' })
   } else {
     if (job.destRoot) actions.push({ id: 'open-folder', label: 'Open folder' })
-    if (job.outputs && job.outputs.length > 0) actions.push({ id: 'play', label: 'Play' })
+    // JPEG 2000 image sequences are folders (Done dialog: Open folder, no Play). Never call j2kResultLine on a protected path.
+    const outs = job.outputs ?? []
+    const sequenceOnly =
+      outs.length > 0 &&
+      outs.every((o) => {
+        if (isProtectedPath(o)) return false
+        return j2kResultLine(o)?.kind === 'sequence'
+      })
+    if (outs.length > 0 && !sequenceOnly) actions.push({ id: 'play', label: 'Play' })
   }
   return {
     id: `job:${job.id}:${job.status}`,

@@ -6,7 +6,8 @@ import { app, BrowserWindow, dialog, type IpcMainInvokeEvent } from 'electron'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
-import { sanitizeLoudness } from '../shared/audioProtocol'
+import { MAX_LOOPBACK_DELAY_FRAMES, sanitizeLoudness } from '../shared/audioProtocol'
+import type { RecordOnSignalSettings } from '../shared/music/recordSafe'
 import { findMeasured } from '../shared/audioRoundTrip'
 import { normalizeRoundTripInput } from '../shared/roundTripInput'
 import { parseMidiInputState, parseMidiOutputState, resolveMidiSelection, validateMidiDevices, validMidiInputIds } from '../shared/midiDevices'
@@ -29,12 +30,20 @@ import { broadcast } from './ipcGuard'
 import { readAppJson, userDir, writeAppJson } from './storage'
 import { registerInsertPresetIpc } from './insertPresets'
 import { DEFAULT_SRC_QUALITY, isSrcQuality, type SrcQuality } from '../shared/srcQuality'
+import { DEFAULT_SAMPLE_STREAM_BUDGET_MB, isSampleStreamBudgetMb, type SampleStreamBudgetMb } from '../shared/sampleStreamBudget'
 import path from 'node:path'
 import { APP_DOMAIN, keyring } from './keyring'
-import { getDataKey, inDecoy, isEncrypted } from './security'
+import { getDataKeyHandle, inDecoy, isEncrypted } from './security'
+import type { BufferKey } from './crypto'
 import { RecordingStore, type Protection } from './recordingStore'
 import { registerProtectedAudioOutput } from './audioProtectionMigration'
 import { protectedAudioPaths } from './protectedAudioStore'
+import { SpaceDesigner } from './spaceDesigner'
+
+/** The last measured room IR (main memory only) between the wizard's measure and save steps. */
+const spaceDesigner = new SpaceDesigner()
+// A room recorded while a protected project was open must not outlive its lock.
+keyring.onLock(() => spaceDesigner.clear())
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -97,11 +106,15 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
     ...(testHooks() && process.env['MM_TEST_SPAWN_LOG'] ? { onSpawn: () => fs.appendFileSync(process.env['MM_TEST_SPAWN_LOG']!, 'spawn\n') } : {}),
     onEvent: (e) => {
       if (e.name === 'deviceState') {
-        if (ctl) ctl.handleEvent('deviceState', e.data) // broadcasts through ctl.onState
+        if (ctl && debugNullHold) {
+          // Keep the synthetic open key from audio:debugNull until the next real open/close from the UI.
+          ;(ctl as unknown as { current: typeof debugNullHold }).current = debugNullHold
+          ctl.onState?.(debugNullHold)
+        } else if (ctl) ctl.handleEvent('deviceState', e.data) // broadcasts through ctl.onState
         else broadcast('audio:state', undefined)
       } else if (e.name === 'meters') {
         const n = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? Math.min(1, Math.max(0, x)) : 0)
-        // DAW-GAP-MT1: `loudness` only while the service's loudness tap is on (no UI consumer yet: MT2 scopes).
+        // `loudness` (with `scopes`) only while the service's loudness tap is on (switched by the mastering panel).
         const loudness = sanitizeLoudness(e.data['loudness'])
         broadcast('audio:meters', { outputPeak: n(e.data['outputPeak']), inputPeak: n(e.data['inputPeak']), tracks: sanitizeTrackMeters(e.data['tracks']), ...(loudness ? { loudness } : {}) })
       }
@@ -150,6 +163,22 @@ export const getLiveSrcQuality = (): SrcQuality => {
   if (!srcQualityLoaded) void loadSrcQuality()
   return liveSrcQuality
 }
+// R12b: RAM for long sampler samples that play from disk (MiB, app setting; encrypted in a protected profile like the others).
+let sampleStreamMb: SampleStreamBudgetMb = DEFAULT_SAMPLE_STREAM_BUDGET_MB
+let sampleStreamLoaded = false
+async function loadSampleStreamMb(): Promise<SampleStreamBudgetMb> {
+  if (!sampleStreamLoaded) {
+    const v = await readAppJson<{ budgetMb?: unknown }>('audiosamplestream').catch(() => null)
+    if (v && isSampleStreamBudgetMb(v.budgetMb)) sampleStreamMb = v.budgetMb
+    sampleStreamLoaded = true
+  }
+  return sampleStreamMb
+}
+/** Bytes; read by the sample streamer when it first streams on a (re)started service. */
+export const getSampleStreamBudgetBytes = (): number => {
+  if (!sampleStreamLoaded) void loadSampleStreamMb()
+  return sampleStreamMb * 1024 * 1024
+}
 const takeXruns = new TakeXruns()
 let switcherFor: DeviceController | null = null
 let switcher: RecordingBufferSwitcher | null = null
@@ -180,6 +209,8 @@ async function syncRecordingBuffer(): Promise<{ bufferNotice?: string }> {
 
 /** Test hooks only: the rate of the manual null clock opened by `audio:debugNull` (null otherwise). */
 let debugNullRate: number | null = null
+/** While set, ignore native deviceState events so a late "closed" after openNullDevice cannot wipe the synthetic open key used for Measure. */
+let debugNullHold: import('../shared/audioDevices').DeviceState | null = null
 let recFor: AudioService | null = null
 let rec: RecordingSession | null = null
 /** MX-2i cp3a: monitor section / cues / talkback; the settings carry over to a replaced service. */
@@ -254,7 +285,7 @@ function recording(): { r: RecordingSession } | { error: string } {
  * Lock / logout while recording (DAW-C9): called from the lock's `beforeLock` hook while the key is still held. The key copy is
  * pinned synchronously, so the returned promise (which the lock does not wait for) can still seal and flush what was captured.
  */
-export async function stopRecordingSafely(reason: 'lock' | 'project' | 'logout' | 'quit', appFlushKey?: Buffer | null): Promise<void> {
+export async function stopRecordingSafely(reason: 'lock' | 'project' | 'logout' | 'quit', appFlushKey?: BufferKey | null): Promise<void> {
   if (!rec) return
   if (reason === 'project') {
     // Unlike synchronous profile revocation, explicit project-key removal can fail closed.
@@ -307,10 +338,10 @@ export const selectedMidiInputs = (): readonly string[] => selectedInputs
 export function currentRecordingProtection(): Protection {
   const domain = recordingProjectDomain
   return domain ? { protected: true, domain, key: () => keyring.handleFor(domain, 'project') }
-    : isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKey() } : { protected: false }
+    : isEncrypted() ? { protected: true, domain: APP_DOMAIN, key: () => getDataKeyHandle() } : { protected: false }
 }
 function recordingStore(): RecordingStore {
-  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), currentRecordingProtection, (domain) => domain === APP_DOMAIN ? getDataKey() : keyring.handleFor(domain, 'project'), registerProtectedAudioOutput, (domain, id) => {
+  store ??= new RecordingStore(path.join(app.getPath('userData'), 'recordings'), currentRecordingProtection, (domain) => domain === APP_DOMAIN ? getDataKeyHandle() : keyring.handleFor(domain, 'project'), registerProtectedAudioOutput, (domain, id) => {
     const ref = `mmaudio:${domain}:${id}`
     const p = protectedAudioPaths(ref)
     return { ref, file: p.file, metadata: p.metadata }
@@ -373,7 +404,11 @@ function registerRecordingIpc(handle: Handle): void {
   }))
   handle('audio:rec:track', wrap(async (r, track, change) => {
     const c = obj(change)
-    const res = await r.setTrack(track, { armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined })
+    // recordSafe / recordOnSignal are checked by validateRequest inside setTrack (unknown shapes are refused, never coerced).
+    const res = await r.setTrack(track, {
+      armed: c['armed'] as boolean | undefined, gain: c['gain'] as number | undefined, monitor: c['monitor'] as 'off' | 'software' | undefined,
+      recordSafe: c['recordSafe'] as boolean | undefined, recordOnSignal: c['recordOnSignal'] as RecordOnSignalSettings | undefined
+    })
     return res.ok ? { ...res, ...(await syncRecordingBuffer()) } : res
   }))
   // MX-2i cp3a: monitor section, cue mixes, talkback, feedback guard. `get` never starts the service.
@@ -565,11 +600,28 @@ export function registerAudioIpc(handle: Handle): void {
     const devices = validateMidiDevices(reply.result)
     return devices ? { ok: true, devices } : { ok: false, error: 'The MIDI device list could not be read safely.' }
   })
+  // Master loudness + scopes tap (mastering panel). Only switches a running engine: metering never starts the audio service.
+  handle('audio:loudnessTap', async (_e, on: unknown) => {
+    if (typeof on !== 'boolean') return { ok: false, error: 'bad loudness flag' }
+    const k = musicAudioService()
+    if ('error' in k) return { ok: false, error: k.error }
+    if (k.svc.status !== 'ready') return { ok: false, error: 'The audio engine is not running.' }
+    const reply = await k.svc.request({ type: 'loudnessTap', on })
+    if (!reply.ok) return { ok: false, error: reply.error }
+    return { ok: true, loudness: sanitizeLoudness(reply.result) }
+  })
   registerRecordingIpc(handle)
-  const wrap = (fn: (c: DeviceController, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
+  const wrap =(fn: (c: DeviceController, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {
     const k = controller()
     if ('error' in k) return { ok: false, error: k.error }
     return fn(k.c, ...a)
+  }
+  // Test hooks only: the native null clock reports "closed", so a state read would wipe the synthetic open key of
+  // audio:debugNull (the music Record panel polls measuredRoundTrip). Read-only handlers keep the held state instead.
+  const refreshUnlessHeld = async (c: DeviceController): Promise<unknown> => {
+    if (!debugNullHold) return c.refreshState()
+    ;(c as unknown as { current: typeof debugNullHold }).current = debugNullHold
+    return debugNullHold
   }
   handle('audio:backends', wrap((c) => c.backends(true)))
   handle('audio:devices', wrap((c, backend, refresh) => c.devices(backend, refresh === true)))
@@ -581,12 +633,16 @@ export function registerAudioIpc(handle: Handle): void {
     await switcher?.whenIdle()
     switcher?.reset()
     takeXruns.reopened()
+    debugNullHold = null
+    debugNullRate = null
     return c.open(choice)
   }))
   handle('audio:close', wrap(async (c) => {
     if (rec?.hasOpenTake) return takeOpen
     await switcher?.whenIdle()
     switcher?.reset()
+    debugNullHold = null
+    debugNullRate = null
     return c.close()
   }))
   handle('audio:tone', wrap((c, on) => c.tone(on)))
@@ -601,10 +657,30 @@ export function registerAudioIpc(handle: Handle): void {
     await switcher?.whenIdle()
     return c.measureRoundTrip(undefined, normalizeRoundTripInput(inputChannel))
   }))
+  // R12b-hardware-inserts: ping a hardware insert (impulse on its send pair, recorded on its return input). Integers only;
+  // the device manager range-checks them again.
+  handle('audio:pingHardwareInsert', wrap(async (c, sendOutput, returnInput) => {
+    if (rec?.hasOpenTake) return { ok: false, error: 'Stop recording before measuring the hardware insert.' }
+    await switcher?.whenIdle()
+    return c.pingHardwareInsert(typeof sendOutput === 'number' ? sendOutput : NaN, typeof returnInput === 'number' ? returnInput : NaN)
+  }))
+  // Acoustic Space Designer: measure a room (sweep out, microphone in; the IR stays in main memory), preview edits, and save
+  // it as project audio (encrypted for a protected project or profile). The renderer adds the returned source and preset.
+  handle('audio:space:measure', wrap(async (c, opts) => {
+    if (rec?.hasOpenTake) return { ok: false, error: 'Stop recording before measuring a room.' }
+    await switcher?.whenIdle()
+    return spaceDesigner.measure(c, opts)
+  }))
+  handle('audio:space:preview', wrap((_c, edit) => {
+    const v = spaceDesigner.preview(edit)
+    return v ? { ok: true, value: v } : { ok: false, error: 'Measure a room first.' }
+  }))
+  handle('audio:space:save', wrap((_c, req) => spaceDesigner.save(req, activeAudioProtectionDomain(), registerProtectedAudioOutput)))
+  handle('audio:space:clear', wrap(() => { spaceDesigner.clear(); return { ok: true } }))
   // DAW-ASIO2d: the stored measurement for the OPEN backend + driver + buffer + rate (null when none or no device is open).
   // Read only: nothing is opened, measured or written. The Record panel hands it to latencyIndicator for take compensation.
   handle('audio:measuredRoundTrip', wrap(async (c) => {
-    await c.refreshState()
+    await refreshUnlessHeld(c)
     const key = c.roundTripKeyNow()
     return { ok: true, value: key ? (findMeasured(await c.roundTrips(), key) ?? null) : null }
   }))
@@ -616,14 +692,62 @@ export function registerAudioIpc(handle: Handle): void {
     const k = musicAudioService()
     if ('error' in k) return { ok: false, error: k.error }
     if (typeof channels !== 'number' || !Number.isInteger(channels) || channels < 0 || channels > 8) return { ok: false, error: 'Bad channel count.' }
-    if (opts !== undefined && (typeof opts !== 'object' || opts === null || Object.keys(opts).some((x) => x !== 'realtime') || typeof (opts as { realtime?: unknown }).realtime !== 'boolean')) return { ok: false, error: 'Bad options.' }
-    const manual = (opts as { realtime?: boolean } | undefined)?.realtime !== true
+    // Optional: realtime clock + loopbackDelayFrames (test-only cable delay for Measure round trip shots).
+    if (opts !== undefined) {
+      if (typeof opts !== 'object' || opts === null) return { ok: false, error: 'Bad options.' }
+      const o = opts as { realtime?: unknown; loopbackDelayFrames?: unknown }
+      for (const key of Object.keys(o)) {
+        if (key !== 'realtime' && key !== 'loopbackDelayFrames') return { ok: false, error: 'Bad options.' }
+      }
+      if (o.realtime !== undefined && typeof o.realtime !== 'boolean') return { ok: false, error: 'Bad options.' }
+      if (
+        o.loopbackDelayFrames !== undefined &&
+        (typeof o.loopbackDelayFrames !== 'number' ||
+          !Number.isInteger(o.loopbackDelayFrames) ||
+          o.loopbackDelayFrames < 0 ||
+          o.loopbackDelayFrames > MAX_LOOPBACK_DELAY_FRAMES)
+      ) {
+        return { ok: false, error: 'Bad options.' }
+      }
+    }
+    const o = opts as { realtime?: boolean; loopbackDelayFrames?: number } | undefined
+    const manual = o?.realtime !== true
+    const loopbackDelayFrames = o?.loopbackDelayFrames
     if (!(await k.svc.ensureStarted())) return { ok: false, error: 'The audio engine is not available.' }
-    for (const req of [{ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual }, { type: 'setNullInput', channels }] as const) {
+    // Close any real device first: openNullDevice refuses while a device is open.
+    const ctrl = controller()
+    if (!('error' in ctrl)) {
+      const closed = await ctrl.c.close()
+      if (!closed.ok) return { ok: false, error: closed.error }
+    }
+    const openReq =
+      loopbackDelayFrames !== undefined
+        ? ({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual, loopbackDelayFrames } as const)
+        : ({ type: 'openNullDevice', sampleRate: 48000, bufferFrames: 256, manual } as const)
+    for (const req of [openReq, { type: 'setNullInput', channels } as const]) {
       const r = await k.svc.request(req)
       if (!r.ok) return { ok: false, error: r.error }
     }
     debugNullRate = 48000
+    // Native nullClock reports state "closed" (no AudioIODevice). Adopt a synthetic open key so
+    // Measure round trip… on the test page can store a real delay/rate result (test hooks only).
+    if (!('error' in ctrl)) {
+      const adopted = {
+        state: 'open' as const,
+        backend: 'wasapi-shared' as const,
+        outputId: 'null-test',
+        inputId: 'null-test',
+        sampleRate: 48000,
+        bufferFrames: 256,
+        xruns: 0,
+        outputLatencyMs: null,
+        inputLatencyMs: null,
+        tone: false
+      }
+      debugNullHold = adopted
+      ;(ctrl.c as unknown as { current: typeof adopted }).current = adopted
+      ctrl.c.onState?.(adopted)
+    }
     return { ok: true }
   })
   handle('audio:debugAdvance', async (_e: unknown, frames: unknown) => {
@@ -643,7 +767,7 @@ export function registerAudioIpc(handle: Handle): void {
       const r = await c.resolveSaved(saved)
       if (!r.ok) return r
       const backends = await c.backends()
-      return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await c.refreshState(), bufferNotice: switcher?.lastNotice ?? null, roundTrips: await c.roundTrips() }
+      return { ok: true, saved: saved ?? null, resolved: r.value, backends: backends.ok ? backends.value : [], state: await refreshUnlessHeld(c), bufferNotice: switcher?.lastNotice ?? null, roundTrips: await c.roundTrips() }
     })
   )
   // The saved choice alone, for a new music project's sample rate. Reads one file; the engine is not started and no device is listed.
@@ -701,6 +825,18 @@ export function registerAudioIpc(handle: Handle): void {
     srcQualityLoaded = true
     return { ok: true, quality }
   })
+  handle('audio:sampleStream:get', async () => {
+    if (!enabled()) return NOT_ENABLED
+    return { ok: true, budgetMb: await loadSampleStreamMb() }
+  })
+  handle('audio:sampleStream:set', async (_e, budgetMb: unknown) => {
+    if (!enabled()) return NOT_ENABLED
+    if (!isSampleStreamBudgetMb(budgetMb)) return { ok: false, error: 'That sampler memory size is not valid.' }
+    await writeAppJson('audiosamplestream', { formatVersion: 1, budgetMb })
+    sampleStreamMb = budgetMb
+    sampleStreamLoaded = true
+    return { ok: true, budgetMb }
+  })
   // User presets of the built-in effects (src/main/insertPresets.ts): this profile's folder + data key, like plugin presets.
   const owner = (e: unknown): BrowserWindow | null => BrowserWindow.fromWebContents((e as IpcMainInvokeEvent).sender)
   const presetFilters = [{ name: 'Effect preset', extensions: ['json'] }]
@@ -708,7 +844,7 @@ export function registerAudioIpc(handle: Handle): void {
     enabled,
     decoy: inDecoy,
     dir: userDir,
-    crypto: { encrypted: isEncrypted, key: getDataKey },
+    crypto: { encrypted: isEncrypted, key: getDataKeyHandle },
     newId: () => `u-${randomUUID()}`,
     pickImport: async (e) => {
       const win = owner(e)

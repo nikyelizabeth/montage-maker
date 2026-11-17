@@ -80,8 +80,14 @@ const isHandle = (k: DomainKey): k is KeyHandle => !Buffer.isBuffer(k)
 interface ChunkCipher {
   seal(h: Header, index: number, last: boolean, plain: Buffer): Buffer
   open(h: Header, index: number, last: boolean, sealed: Buffer): Buffer
+  /** Chunks `first..first+items.length-1` in one call (pipelined by the vault backend); `last` = index of the file's final chunk. */
+  sealMany(h: Header, first: number, lastIndex: number, plains: Buffer[]): Buffer[]
+  openMany(h: Header, first: number, lastIndex: number, sealed: Buffer[]): Buffer[]
   wipe(): void
 }
+
+/** Chunks per batched call: bounds memory (about 16 x chunk size in flight) while keeping the vault pipe full. */
+const BATCH = 16
 
 function cipherFor(domainKey: DomainKey, h: Header): ChunkCipher {
   if (isHandle(domainKey)) {
@@ -95,6 +101,16 @@ function cipherFor(domainKey: DomainKey, h: Header): ChunkCipher {
           throw new IntegrityError()
         }
       },
+      sealMany: (hd, first, lastIndex, plains) =>
+        cryptoBackend.sealChunks(domainKey, hd.fileId, hd.raw, plains.map((plain, k) => ({ nonce: nonce(hd, first + k, first + k === lastIndex), plain }))),
+      openMany: (hd, first, lastIndex, sealed) => {
+        try {
+          return cryptoBackend.openChunks(domainKey, hd.fileId, hd.raw, sealed.map((s, k) => ({ nonce: nonce(hd, first + k, first + k === lastIndex), sealed: s })))
+        } catch (err) {
+          if (err instanceof RevokedError) throw err
+          throw new IntegrityError()
+        }
+      },
       wipe: () => {}
     }
   }
@@ -102,6 +118,8 @@ function cipherFor(domainKey: DomainKey, h: Header): ChunkCipher {
   return {
     seal: (hd, i, last, plain) => sealChunk(key, hd, i, last, plain),
     open: (hd, i, last, sealed) => openChunk(key, hd, i, last, sealed),
+    sealMany: (hd, first, lastIndex, plains) => plains.map((p, k) => sealChunk(key, hd, first + k, first + k === lastIndex, p)),
+    openMany: (hd, first, lastIndex, sealed) => sealed.map((s, k) => openChunk(key, hd, first + k, first + k === lastIndex, s)),
     wipe: () => {
       key.fill(0)
     }
@@ -144,7 +162,11 @@ export function encryptChunked(domainKey: DomainKey, domain: Buffer, plain: Buff
   const parts = [h.raw]
   const n = Math.max(1, Math.ceil(plain.length / h.chunkSize))
   try {
-    for (let i = 0; i < n; i++) parts.push(cipher.seal(h, i, i === n - 1, plain.subarray(i * h.chunkSize, (i + 1) * h.chunkSize)))
+    for (let i = 0; i < n; i += BATCH) {
+      const plains: Buffer[] = []
+      for (let j = i; j < Math.min(n, i + BATCH); j++) plains.push(plain.subarray(j * h.chunkSize, (j + 1) * h.chunkSize))
+      parts.push(...cipher.sealMany(h, i, n - 1, plains))
+    }
   } finally {
     cipher.wipe()
   }
@@ -159,9 +181,13 @@ export function decryptChunked(domainKey: DomainKey, buf: Buffer): Buffer {
   const per = h.chunkSize + TAG
   const out: Buffer[] = []
   try {
-    for (let i = 0; i < l.chunks; i++) {
-      const at = HEADER_LEN + i * per
-      out.push(cipher.open(h, i, i === l.chunks - 1, buf.subarray(at, Math.min(at + per, buf.length))))
+    for (let i = 0; i < l.chunks; i += BATCH) {
+      const sealed: Buffer[] = []
+      for (let j = i; j < Math.min(l.chunks, i + BATCH); j++) {
+        const at = HEADER_LEN + j * per
+        sealed.push(buf.subarray(at, Math.min(at + per, buf.length)))
+      }
+      out.push(...cipher.openMany(h, i, l.chunks - 1, sealed))
     }
   } finally {
     cipher.wipe()
@@ -446,10 +472,33 @@ export class EncryptedReader {
     if (start < 0 || end >= this.size || start > end) throw new RangeError('Outside the file.')
     const cs = this.h.chunkSize
     const parts: Buffer[] = []
-    for (let i = Math.floor(start / cs); i <= Math.floor(end / cs); i++) {
-      const data = await this.chunk(i)
+    const take = (i: number, data: Buffer): void => {
       const from = i * cs
       parts.push(Buffer.from(data.subarray(Math.max(0, start - from), Math.min(data.length, end - from + 1))))
+    }
+    const lastNeeded = Math.floor(end / cs)
+    for (let i = Math.floor(start / cs); i <= lastNeeded; ) {
+      if (this.cache?.index === i || i === lastNeeded) {
+        take(i, await this.chunk(i))
+        i++
+        continue
+      }
+      // A run of whole chunks: read them, then open them in one batched call.
+      const stop = Math.min(lastNeeded, i + BATCH - 1)
+      const per = cs + TAG
+      const sealed: Buffer[] = []
+      for (let j = i; j <= stop; j++) {
+        const lastChunk = j === this.chunks - 1
+        const len = lastChunk ? this.size - j * cs + TAG : per
+        const s = Buffer.alloc(len)
+        const { bytesRead } = await this.fh.read(s, 0, len, HEADER_LEN + j * per)
+        if (bytesRead !== len) throw new IntegrityError()
+        sealed.push(s)
+      }
+      const opened = this.key.openMany(this.h, i, this.chunks - 1, sealed)
+      opened.forEach((d, k) => take(i + k, d))
+      opened.forEach((d) => d.fill(0))
+      i = stop + 1
     }
     return Buffer.concat(parts)
   }

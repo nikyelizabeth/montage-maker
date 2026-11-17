@@ -7,6 +7,7 @@ import { laneJoins, NO_JOINS, sceneJoins, trimsOf, type Joins } from './transiti
 import { bgCoversScene, bgJoins, bgRuleOf, type BackgroundRule, type BgItem } from './background'
 import type { Scoped } from './effects'
 import { clipAudible, clipSpeed } from './speed'
+import { effectiveJL, JL_EPS } from './jl'
 import { sampleKeys, shiftKeyframes, type Keyframe, type KeyframeMap } from './keyframes'
 
 /**
@@ -234,9 +235,12 @@ export function setMusicFields(clips: MusicClip[], id: string, patch: Partial<Om
 /** Keeps edited music in step with the track list: removed tracks go, new ones are added at the end. */
 export function syncMusic(clips: MusicClip[], tracks: AudioTrack[]): MusicClip[] {
   const ids = new Set(tracks.map((t) => t.id))
-  const kept = clips.filter((c) => ids.has(c.sourceId))
+  // Sync-lock silence spacers have no track; keep them so peer shifts survive regenerate/sync.
+  const kept = clips.filter((c) => c.spacer === true || c.sourceId === '' || ids.has(c.sourceId))
   // a track stacked as an alternate take on a piece counts as used (else cycling would add it back as a new piece)
-  const used = new Set(kept.flatMap((c) => [c.sourceId, ...(c.alts ?? []).map((a) => a.sourceId)]))
+  const used = new Set(
+    kept.flatMap((c) => (c.spacer || !c.sourceId ? [] : [c.sourceId, ...(c.alts ?? []).map((a) => a.sourceId)]))
+  )
   let n = 0
   const id = (): string => {
     while (kept.some((c) => c.id === `m${n}`)) n++
@@ -347,17 +351,40 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
           if (w1 <= w0) return
           const gain = dbToGain((clip.gain ?? 0) + eqOutputDb(clip.eq) + panelDb)
           if (gain <= 0) return
-          const at = (sf0 + w0 - offF) / F
-          const duration = (w1 - w0) / F
-          const fades: Fade[] = []
+          let at = (sf0 + w0 - offF) / F
+          let duration = (w1 - w0) / F
+          let fades: Fade[] = []
           const { head, tail } = trims(ci)
           if (head > 0 && w0 === f0) fades.push({ type: 'in', start: 0, length: head / F })
           if (tail > 0) fades.push({ type: 'out', start: (f0 + frames - tail - w0) / F, length: tail / F })
           if (st.head > 0 && w0 === offF) fades.push({ type: 'in', start: 0, length: st.head / F })
           if (st.tail > 0) fades.push({ type: 'out', start: (sf1 - st.tail) / F - at, length: st.tail / F })
           const rate = clipSpeed(clip)
-          const inPoint = (clip.in ?? 0) + ((w0 - f0) / F) * rate
+          let inPoint = (clip.in ?? 0) + ((w0 - f0) / F) * rate
           const natural = item.naturalDuration ?? null
+          // J/L cut (CE-jl-cuts): the sound leads / trails the picture. Only when the clip's own edge is
+          // the event's edge (not cut by a panel offset or the scene end), within the timeline and the source handles.
+          const jl = effectiveJL(clip, natural)
+          let jIn = w0 === f0 ? Math.min(jl.audioIn, at) : 0
+          let jOut = w1 === f0 + play ? Math.min(jl.audioOut, Math.max(0, total - at - duration)) : 0
+          if (natural && natural > 0 && inPoint + duration * rate > natural + 1e-3) jOut = 0
+          if (jIn < JL_EPS) jIn = 0
+          if (jOut < JL_EPS) jOut = 0
+          if (jIn > 0 || jOut > 0) {
+            const grown = duration + jIn + jOut
+            // Fades: a fade-in at the event's start stays at its (earlier) start; a fade-out that ended at the
+            // picture's end moves to the sound's end; anything else keeps its place relative to the picture.
+            fades = fades.map((f) =>
+              f.type === 'in' && f.start === 0
+                ? f
+                : f.type === 'out' && f.start + f.length >= duration - 1e-6
+                  ? { ...f, start: f.start + jIn + jOut }
+                  : { ...f, start: f.start + jIn }
+            )
+            at -= jIn
+            inPoint -= jIn * rate
+            duration = grown
+          }
           const base: AudioEvent = {
             channel: `panel:${p.index}`,
             key: `${scene.id}:${p.index}:${clip.id}`,
@@ -373,7 +400,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
           const eq = chainEq(clip.eq, cfg?.eq)
           if (eq) base.eq = eq
           // The clip's volume keys run from the clip's start; the event may begin later (panel offset).
-          const kfDb = volumeKeys(clip.kf, (w0 - f0) / F)
+          const kfDb = volumeKeys(clip.kf, (w0 - f0) / F - jIn)
           if (kfDb) base.kfDb = kfDb
           if (!mix.sharedOnce) {
             events.push({ ...base, fades: withEnd(at, duration, fades) })
@@ -397,8 +424,8 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
     })
   }
 
-  // Music.
-  if (!mix.musicMute && (!anySolo || mix.musicSolo)) {
+  // Music (persisted musicHidden matches mute for output; view-only row prefs never land here).
+  if (!mix.musicMute && !a.musicHidden && (!anySolo || mix.musicSolo)) {
     const tracks = new Map(project.audio.map((t) => [t.id, t]))
     const clips = musicClips(project, a)
     const tl = musicTimeline(clips, mix.autoCrossfade)

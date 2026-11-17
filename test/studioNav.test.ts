@@ -118,15 +118,21 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
   // The scope-music keys of DAW-B9d (all bound while the Music workspace is mounted).
   const MUSIC_KEYS = ['music.playStop', 'music.loopToggle', 'music.locateBack', 'music.locateForward', 'music.deleteClips', 'music.metronomeToggle', 'music.tunerToggle']
   // UX-registry-music-transport / track-actions (F15): transport + track commands, no default keys.
-  const MUSIC_TRANSPORT_TRACK = ['music.toStart', 'music.record', 'music.loopIn', 'music.loopOut', 'music.muteTrack', 'music.soloTrack', 'music.armTrack', 'music.addGroupTrack', 'music.addReturnTrack',
+  const MUSIC_TRANSPORT_TRACK = ['music.toStart', 'music.record', 'music.recoverMidi', 'music.loopIn', 'music.loopOut', 'music.muteTrack', 'music.soloTrack', 'music.armTrack', 'music.addGroupTrack', 'music.addReturnTrack',
     // DAW-E3a2: hosted effect inserts work (service slots + strip dialog).
     'music.insertPlugin',
     // MX-5c: the strip's effects dialog (built-in inserts + sends) works; chips, send bars and Ctrl K open it.
     'music.editEffects',
     // R12b-master-ui: Mastering panel (chain / gain / reference A/B match) under Mixer › Tools.
     'music.masteringPanel', 'music.editMasterEffects', 'music.masteringReferenceAB', 'music.masteringLoudnessMatch',
+    // R12b meters: Meter options (Mixer › Tools › Meters) and the master loudness + scopes analysis switch both work.
+    'music.meterOptions', 'music.masteringScopes',
     // UI-builtin-fx-editors: the effect editor commands act on the open (else first) built-in effect.
     'music.fxOpenEditor', 'music.fxBypass', 'music.fxSavePreset', 'music.fxCompareAB',
+    // convolution reverb user IR: Import impulse response… reaches the reverb's IR panel (import + refusals work).
+    'music.fxImportIr',
+    // Acoustic Space Designer: Measure a room… opens the wizard in the reverb's IR panel (level check, sweep, result, save).
+    'music.measureRoom',
     // DAW-E4a2: plugin slot settings (save refresh, relink, presets, apply/discard) work in the Plugins dialog.
     'music.pluginRelink', 'music.pluginSavePreset', 'music.pluginLoadPreset', 'music.pluginApplySaved', 'music.pluginDiscardOld',
     // DAW-E5a: plugin editor windows (show / dock / close) work through the host.
@@ -137,6 +143,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.memoryLocations', 'music.addMemoryLocation',
     // FIX-DAW-E8b: Controller mapping dialog (DAW-E8b learn/unbind works; the Mixer registers it).
     'music.controllerMapping',
+    // FIX-R12b-input-presets-review: Band setup (Labs labs.inputPresets; RecordInputs binds it while an input is open).
+    'music.bandSetup',
     // MX-2i cp3b: monitoring (speakers dim/mono/mute, talkback) works through the Monitoring panel and main's monitor control.
     'music.monitorDim', 'music.monitorMono', 'music.monitorMute', 'music.talkback',
     // MX2j: solo mode (in place / AFL / PFL) drives the live graph and the engine solo taps.
@@ -146,13 +154,23 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     // PARITY-DAW-edit-mix: named views + Ctrl+= Editor ↔ Mix toggle.
     'music.viewArrange', 'music.viewMix', 'music.viewEdit', 'music.toggleEditMix',
     // PARITY-DAW-edit-modes: Grid / Slip / Shuffle / Spot + Spot dialog.
-    'music.editModeGrid', 'music.editModeSlip', 'music.editModeShuffle', 'music.editModeSpot', 'music.spotClip']
+    'music.editModeGrid', 'music.editModeSlip', 'music.editModeShuffle', 'music.editModeSpot', 'music.spotClip',
+    // R12b-G4: VCA groups (no summing, folded into members for playback and export) and mixer macros; the Mixer registers both.
+    'music.addVca', 'music.addMacro',
+    // R12b-snapshots: mix A/B (the Mixer registers it).
+    'music.mixAb',
+    // R12b-EP2: Modulation dialog (modulators folded into automation lanes for playback and export); the Mixer registers it.
+    'music.modulation',
+    // R12b-burn-audio-cd: Audio CD dialog (image writer + verifier work; the IMAPI2 burn is tested against a real result image).
+    'music.audioCd',
+    // R12b-resampling-b: record source picker (track / bus / master taps work end to end; RecordInputs registers it).
+    'music.recordSource']
   // DAW-CARRY-3b1: clip edits (Arrangement keys split/duplicate; Command Search entries that run the edit or focus its Inspector field).
-  const CLIP_EDITS = ['music.splitClip', 'music.duplicateClip', 'music.clipSlip', 'music.clipGain', 'music.clipFades', 'music.clipStretch', 'music.clipTune', 'music.clipEnvelopeClear', 'music.panLaw', 'music.showKeyboard', 'music.toggleComputerKeys',
+  const CLIP_EDITS = ['music.splitClip', 'music.duplicateClip', 'music.clipSlip', 'music.clipGain', 'music.clipFades', 'music.clipStretch', 'music.clipTune', 'music.clipOfflineAdd', 'music.clipOfflineApply', 'music.clipEnvelopeClear', 'music.panLaw', 'music.showKeyboard', 'music.toggleComputerKeys',
     // FIX-UX-DAW-D16b-review: Freeze / Bounce (DAW-D9) and Cancel real-time bounce (DAW-D16b), all working features.
     'music.freezeTrack', 'music.bounceTrack', 'music.cancelBounce']
   // Only DAW commands that work are registered: device setup (DAW-B6), Add audio (DAW-B7d3d) and Mix as WAV (DAW-B8); any other must not exist yet.
-  assert.ok(COMMANDS.every((x) => !/^(music|daw|pianoRoll)\./.test(x.id) || x.id === 'music.deviceSetup' || x.id === 'music.pluginBrowser' || x.id === 'music.performance' || x.id === 'music.addAudio' || x.id === 'music.exportWav' || x.id === 'music.importMidi' || x.id === 'music.exportMidi' || MUSIC_KEYS.includes(x.id) || MUSIC_TRANSPORT_TRACK.includes(x.id) || CLIP_EDITS.includes(x.id)), 'no DAW command is registered before it works')
+  assert.ok(COMMANDS.every((x) => !/^(music|daw|pianoRoll)\./.test(x.id) || x.id === 'music.deviceSetup' || x.id === 'music.pluginBrowser' || x.id === 'music.loopBrowser' || x.id === 'music.performance' || x.id === 'music.addAudio' || x.id === 'music.exportWav' || x.id === 'music.importMidi' || x.id === 'music.exportMidi' || MUSIC_KEYS.includes(x.id) || MUSIC_TRANSPORT_TRACK.includes(x.id) || CLIP_EDITS.includes(x.id)), 'no DAW command is registered before it works')
 })
 
 // ---- header: the switcher costs no room it does not have ---------------------------------------------------------------

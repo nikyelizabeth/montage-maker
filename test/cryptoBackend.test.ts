@@ -49,6 +49,17 @@ test('encryptBuffer/decryptBuffer: a handle and the raw key produce interoperabl
   assert.ok(h)
 })
 
+test('subKey: a handle derives the same purpose-bound key as the raw data key (assistant chats stay readable)', async () => {
+  const { subKey } = await import('../src/main/crypto')
+  const { cryptoBackend } = await import('../src/main/vault/cryptoBackend')
+  const key = randomBytes(32)
+  const gh = cryptoBackend.adopt('c'.repeat(32), key)
+  assert.deepEqual(subKey(gh, 'assistant-chats'), subKey(key, 'assistant-chats'))
+  assert.notDeepEqual(subKey(gh, 'assistant-chats'), subKey(gh, 'other'))
+  cryptoBackend.revoke('c'.repeat(32))
+  assert.throws(() => subKey(gh, 'assistant-chats'), RevokedError)
+})
+
 test('lease survives revoke (recording flush) until released, then fails; leaseCopy copies the bytes', () => {
   const b = new JsCryptoBackend()
   const id = randomBytes(16).toString('hex')

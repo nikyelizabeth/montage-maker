@@ -2,6 +2,7 @@ import { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { Popup, type PopupCloseReason } from './Popup'
 import type { MenuItem } from './Menu'
 import { Button } from '../ui/Button'
+import { avatarDataUrl, useSelfAvatar } from './ProfileAvatar'
 import { runCommand } from '../store/commands'
 import { accountMenuOpensToLogin, accountMenuRows } from './accountMenuModel'
 
@@ -21,11 +22,23 @@ function initialOf(name: string | null | undefined): string {
   return (name?.trim()[0] ?? '·').toUpperCase()
 }
 
-function AvatarChip({ userName }: { userName?: string | null }): React.JSX.Element {
+function AvatarDot({ userName, picture }: { userName?: string | null; picture: string | null }): React.JSX.Element {
+  const url = avatarDataUrl(picture)
+  return (
+    <span
+      className={'home-avatar-dot' + (url ? ' has-picture' : '')}
+      aria-hidden="true"
+      data-initial={url ? '' : initialOf(userName)}
+      style={url ? { backgroundImage: `url(${url})`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}
+    />
+  )
+}
+
+function AvatarChip({ userName, picture }: { userName?: string | null; picture: string | null }): React.JSX.Element {
   return (
     <>
       {/* The initial is drawn by CSS (data-initial) so the button's visible text is just the name, which its aria-label starts with. */}
-      <span className="home-avatar-dot" aria-hidden="true" data-initial={initialOf(userName)} />
+      <AvatarDot userName={userName} picture={picture} />
       {userName && <span className="home-avatar-name">{userName}</span>}
     </>
   )
@@ -56,6 +69,7 @@ function actionItems(userName: string | null | undefined, guest: boolean): MenuI
  * Switch profile). Locked → security.lockNow (login / lock screen). Keyboard via shared Popup.
  */
 export function AccountMenu({ userName, guest = false, unlocked = true, className }: Props): React.JSX.Element {
+  const picture = useSelfAvatar()
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const id = useId()
@@ -74,7 +88,7 @@ export function AccountMenu({ userName, guest = false, unlocked = true, classNam
 
   const header = (
     <div className="account-menu-header" data-testid="account-menu-header">
-      <span className="home-avatar-dot" aria-hidden="true" data-initial={initialOf(userName)} />
+      <AvatarDot userName={userName} picture={picture} />
       <span className="account-menu-header-name">{(userName ?? '').trim() || 'Profile'}</span>
     </div>
   )
@@ -92,7 +106,7 @@ export function AccountMenu({ userName, guest = false, unlocked = true, classNam
           void runCommand('security.lockNow')
         }}
       >
-        <AvatarChip userName={userName} />
+        <AvatarChip userName={userName} picture={picture} />
       </Button>
     )
   }
@@ -117,7 +131,7 @@ export function AccountMenu({ userName, guest = false, unlocked = true, classNam
           }
         }}
       >
-        <AvatarChip userName={userName} />
+        <AvatarChip userName={userName} picture={picture} />
       </Button>
       {open && (
         <Popup

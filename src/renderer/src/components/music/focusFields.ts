@@ -40,3 +40,59 @@ export function focusPanLaw(): string | null {
   el.focus()
   return null
 }
+
+/** 1.6.14 Labs: Sample pencil… focuses the canvas (opens its Inspector group when folded). */
+export function focusSamplePencil(): string | null {
+  const el = document.querySelector<HTMLElement>('[data-testid="sample-pencil-canvas"]')
+  if (!el) return 'Enable Sample pencil in Settings → Labs, select one audio clip, then open its Clip Inspector.'
+  const group = el.closest('details')
+  if (group) group.open = true
+  el.scrollIntoView({ block: 'nearest' })
+  el.focus()
+  return null
+}
+
+/** 1.6.14 Labs: Record-safe… focuses the track Record-safe switch. */
+export function focusRecordSafe(): string | null {
+  const el = document.querySelector<HTMLElement>('[data-testid="record-safe-lock"]')
+  if (!el) return 'Enable Record-safe in Settings → Labs, select one audio track, then open its Track Inspector.'
+  const group = el.closest('details')
+  if (group) group.open = true
+  el.scrollIntoView({ block: 'nearest' })
+  el.focus()
+  return null
+}
+
+/** 1.6.14 Labs: Note repeat… opens Keys tab focus on the Note repeat switch. */
+export function focusNoteRepeat(): string | null {
+  window.dispatchEvent(new CustomEvent('mm-open-lower', { detail: 'keys' }))
+  const el = document.querySelector<HTMLElement>('[data-testid="note-repeat-enabled"]')
+  if (!el) return 'Enable Note repeat and 16 levels in Settings → Labs, then open the Keyboard tab.'
+  const group = el.closest('details')
+  if (group) group.open = true
+  el.scrollIntoView({ block: 'nearest' })
+  el.focus()
+  return null
+}
+
+/** 1.6.14 Labs: Automation follows clips… focuses the Track Inspector switch. */
+export function focusAutomationFollow(): string | null {
+  const el = document.querySelector<HTMLElement>('[data-testid="automation-follow-switch"]')
+  if (!el) return 'Enable Automation follows clips in Settings → Labs, select one audio track, then open its Track Inspector.'
+  const group = el.closest('details')
+  if (group) group.open = true
+  el.scrollIntoView({ block: 'nearest' })
+  el.focus()
+  return null
+}
+
+/** 1.6.14 Labs: Write automation to selection… focuses the Track Inspector write panel. */
+export function focusAutomationWriteSelection(): string | null {
+  const el = document.querySelector<HTMLElement>('[data-testid="automation-write-current"]')
+  if (!el) return 'Enable Write automation to selection in Settings → Labs, select one audio track, then open its Track Inspector.'
+  const group = el.closest('details')
+  if (group) group.open = true
+  el.scrollIntoView({ block: 'nearest' })
+  el.focus()
+  return null
+}

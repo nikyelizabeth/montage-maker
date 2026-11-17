@@ -17,6 +17,7 @@ import { PrefsBooleanRow } from './PrefsBooleanRow'
 import { consumePrefsJump } from './prefsSectionMemory'
 import { AudioDeviceSetup } from './music/AudioDeviceSetup'
 import { StoragePanel } from './StorageDialog'
+import { MaintenancePanel, type MaintenancePanelApi } from './MaintenancePanel'
 import { SettingsCamerasPanel } from './SettingsCamerasPanel'
 import { HardwareSetupWizard, type HardwareWizardStatus, type HardwareWizardStep } from './HardwareSetupWizard'
 import { SecurityPanel, type Tab as SecurityTab } from './SecurityDialog'
@@ -69,6 +70,8 @@ interface Props {
   hasLock?: boolean
   onSaveProfile?: (patch: Partial<Profile>) => Promise<string | null>
   onSignOut?: () => void
+  /** Injected maint IPC (shell builds this; keeps PreferencesDialog off the UI-layer allowlist). */
+  maintenanceApi?: MaintenancePanelApi
 }
 
 function sectionMeta(id: string): SettingsSection | undefined {
@@ -136,7 +139,8 @@ export function PreferencesDialog({
   profile,
   hasLock = false,
   onSaveProfile,
-  onSignOut
+  onSignOut,
+  maintenanceApi
 }: Props): React.JSX.Element {
   const lightingAvailable = false
   const [query, setQuery] = useState('')
@@ -629,6 +633,12 @@ export function PreferencesDialog({
           {isSectionVisible('storage') ? (
             <div className="settings-pane" data-settings-section="storage">
               <StoragePanel />
+            </div>
+          ) : null}
+
+          {isSectionVisible('maintenance') ? (
+            <div className="settings-pane" data-settings-section="maintenance">
+              <MaintenancePanel api={maintenanceApi} />
             </div>
           ) : null}
 

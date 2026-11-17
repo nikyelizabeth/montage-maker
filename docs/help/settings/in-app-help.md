@@ -26,11 +26,13 @@ The first time a tool appears, a small tip may point at it. Choose **Got it** (o
 
 ## Search in Ctrl K
 
-Press **Ctrl+K** and type a help topic (for example `export` or `protection`). Matching articles appear in a **HELP** group. Choosing one opens Help on that guide.
+Press **Ctrl+K** and type a help topic (for example `export` or `protection`). Matching **guided topics** and **offline Markdown pages** appear in a **HELP** group. Choosing one opens Help on that guide or page.
 
-## Offline Markdown catalog
+## Offline Markdown pages (in the app)
 
-The same topics also live as Markdown under `docs/help/` for reading outside the app. [OFFLINE-INDEX.md](../OFFLINE-INDEX.md) lists page paths and search keywords (HD-3). Music-video tools planned for 1.6.15 are indexed under [music-video/](../music-video/README.md); stub pages say clearly when a tool is not in the app yet.
+Help → Guides lists an **Offline reference** section. Those pages are the same Markdown files under `docs/help/`, shipped with the app (no network). Search in the Help panel or Ctrl K opens them. Protected profiles use the same local pages. [OFFLINE-INDEX.md](../OFFLINE-INDEX.md) lists paths and keywords for reading outside the app too. Music-video stubs say clearly when a tool is not in the app yet.
+
+![Offline Help viewer — In-app Help page](images/offline-help-viewer-mirage.png)
 
 ## Related
 

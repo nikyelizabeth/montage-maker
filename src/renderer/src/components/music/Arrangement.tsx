@@ -7,6 +7,9 @@ import { combinedLabelW } from '../../../../shared/timelineView'
 import { Button } from '../../ui/Button'
 import { curvesForTrack, propLabel } from '../../../../shared/music/automationLane'
 import { AutomationLane, AutomationLaneNotice, AutomationModeButton } from './AutomationLane'
+import { modulationOverlays } from '../../../../shared/music/modulation'
+import { ModulationChip, ModulationOverlayLine } from './modulationOverlay'
+import { AutomationVcaLanes } from './AutomationVcaLanes'
 import { isPluginAutomationProp } from '../../../../shared/music/automation'
 import { pluginLaneLabel, pluginLaneState } from '../../../../shared/music/automationPlugin'
 import { useInstalledPlugins } from '../../store/plugins'
@@ -30,13 +33,17 @@ import {
 } from '../../../../shared/music/editMode'
 import { ArrangementSpotDialog } from './ArrangementSpotDialog'
 import { stripArm } from '../../../../shared/music/recording'
+import { armSafeReasonLabel, canArmRecordSafe } from '../../../../shared/music/recordSafe'
 import type { ClipPeaksInput } from '../../../../shared/music/stripSilence'
 import { useRecStrips } from '../../store/recStrips'
-import { importAudioRefs, libraryAudioRefs } from '../../store/musicImport'
+import { importAudioRefs } from '../../store/musicImport'
+import { audioRefsFromLoopOrLibraryIds } from '../../store/loopCatalogue'
 import { droppedItems, endDrag } from '../../store/dragPayload'
 import { clipEnvelopeCommand, musicCommand } from '../../store/musicEdits'
+import { musicCommandWithAutomationFollow } from '../../store/automationFollow'
 import { registerCommands } from '../../store/commands'
 import { loadStripSilenceInputs } from '../../store/stripSilencePeaks'
+import { publishArrangementPps } from '../../store/samplePencil'
 import {
   bundleFromSourceSection,
   exportSelectedTracksPackage,
@@ -178,16 +185,29 @@ type ArrArm = NonNullable<ReturnType<typeof stripArm>>
 
 /** Record-arm state of an audio track from the live recorder status (null when the recorder is unavailable or the track is not audio). */
 function arrangementArm(rec: ReturnType<typeof useRecStrips>, section: MusicSection, ti: number): ArrArm | null {
-  if (section.tracks[ti]?.type !== 'audio') return null
+  const track = section.tracks[ti]
+  if (track?.type !== 'audio') return null
   const ordinal = section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length
-  return stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null)
+  const arm = stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null)
+  if (!arm) return null
+  // 1.6.14 record-safe: refuse arming while the track lock is on (control plane; does not touch the RT thread).
+  const safe = canArmRecordSafe({
+    hasInput: arm.inputLabel !== null,
+    deviceOpen: (rec.status?.deviceInputs ?? 0) > 0,
+    recordSafe: track.recordSafe === true,
+    inactive: track.inactive === true
+  })
+  if (!safe.ok) {
+    return { ...arm, armed: false, enabled: false, reason: armSafeReasonLabel(safe.reason) }
+  }
+  return arm
 }
 
 function ArmButton({ name, locked, arm, ordinal }: { name: string; locked: boolean; arm: ArrArm; ordinal: number }): React.JSX.Element {
   return (
-    <button type="button" className={`arr-arm${arm.armed ? ' on' : ''}`} data-testid="arr-arm" aria-pressed={!!arm.armed} aria-label={`Record arm ${name}`} title={locked ? `${name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || locked} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
+    <Button kind="ghost" className={`arr-arm${arm.armed ? ' on' : ''}`} selected={!!arm.armed} tone="danger" data-testid="arr-arm" aria-label={`Record arm ${name}`} title={locked ? `${name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || locked} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
       R
-    </button>
+    </Button>
   )
 }
 
@@ -269,6 +289,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const editHeights = (next: TrackHeights): void => putHeights(filePath, next)
   const editGroups = (next: typeof groupsView): void => putTrackGroups(filePath, next)
   const trackGroups = useMemo(() => groupMusicTracks(section.tracks), [section.tracks])
+  const modOverlays = useMemo(() => modulationOverlays(section), [section])
   const musicSectionOpen = !isCollapsed(groupsView, sectionKey('music'))
   const trackIndexById = useMemo(() => new Map(section.tracks.map((t, i) => [t.id, i])), [section.tracks])
   /** Visible (expanded) lanes in on-screen order → `section.tracks` index, for vertical clip moves. */
@@ -301,6 +322,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const [ppsLocal, setPpsLocal] = useState(DEFAULT_PPS)
   const pps = linked ? (axis.pps as number) : ppsLocal
   const setPps = (v: number): void => (linked ? patchCombinedAxis({ zoom: v }) : setPpsLocal(v))
+  useEffect(() => { publishArrangementPps(pps) }, [pps])
   const [scrollPx, setScrollPx] = useState(0)
   const [viewW, setViewW] = useState(900)
   const [mode, setMode] = useState<'bars' | 'seconds'>('bars')
@@ -549,37 +571,33 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     }
     return items
   }, [clipMenu, selected, section]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Registered once per inView change; the handlers call the latest closures through the ref. Re-registering on every render
+  // notified binding subscribers on every Arrangement render and, with App subscribed, looped into React issue 185.
+  const arrangeCommandRuns = useRef<Record<string, () => void>>({})
+  arrangeCommandRuns.current = {
+    [STRIP_SILENCE_LABS_ID]: () => openStripSilence(),
+    [CROSSFADE_EDITOR_LABS_ID]: () => openCrossfadeEditor(),
+    [TRACK_TRANSFER_LABS_ID]: () => openTrackImport(),
+    'labs.trackTransferExport': () => exportSelectedTracks(),
+    'music.editModeGrid': () => setEditMode('grid'),
+    'music.editModeSlip': () => setEditMode('slip'),
+    'music.editModeShuffle': () => setEditMode('shuffle'),
+    'music.editModeSpot': () => setEditMode('spot'),
+    'music.spotClip': () => {
+      const id = musicSelection().clips[0]
+      if (!id) {
+        setNote('Select one audio clip to spot.')
+        return
+      }
+      setSpotClipId(id)
+    }
+  }
   useEffect(() => {
     if (inView) return
-    return registerCommands({
-      [STRIP_SILENCE_LABS_ID]: {
-        run: () => openStripSilence()
-      },
-      [CROSSFADE_EDITOR_LABS_ID]: {
-        run: () => openCrossfadeEditor()
-      },
-      [TRACK_TRANSFER_LABS_ID]: {
-        run: () => openTrackImport()
-      },
-      'labs.trackTransferExport': {
-        run: () => exportSelectedTracks()
-      },
-      'music.editModeGrid': { run: () => setEditMode('grid') },
-      'music.editModeSlip': { run: () => setEditMode('slip') },
-      'music.editModeShuffle': { run: () => setEditMode('shuffle') },
-      'music.editModeSpot': { run: () => setEditMode('spot') },
-      'music.spotClip': {
-        run: () => {
-          const id = musicSelection().clips[0]
-          if (!id) {
-            setNote('Select one audio clip to spot.')
-            return
-          }
-          setSpotClipId(id)
-        }
-      }
-    })
-  })
+    return registerCommands(
+      Object.fromEntries(Object.keys(arrangeCommandRuns.current).map((id) => [id, { run: () => arrangeCommandRuns.current[id]?.() }]))
+    )
+  }, [inView])
   useEffect(() => {
     const w = window as unknown as {
       __mmStripSilence?: unknown
@@ -888,8 +906,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     const target = section.tracks[p.trackIndex]
     const trackPart = changedTrack && target ? { trackId: target.id } : {}
     const err = d.copy
-      ? musicCommand({ op: 'duplicateMidiClip', id: d.id, newId: crypto.randomUUID(), startTick: p.startTick, ...trackPart })
-      : musicCommand({ op: 'moveMidiClip', id: d.id, startTick: p.startTick, ...trackPart })
+      ? musicCommandWithAutomationFollow(section, { op: 'duplicateMidiClip', id: d.id, newId: crypto.randomUUID(), startTick: p.startTick, ...trackPart })
+      : musicCommandWithAutomationFollow(section, { op: 'moveMidiClip', id: d.id, startTick: p.startTick, ...trackPart })
     if (err) setNote(err)
   }
 
@@ -900,7 +918,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const onDrop = (e: React.DragEvent): void => {
     setOver(false)
     const pl = droppedItems(e.dataTransfer)
-    const refs = pl?.kind === 'assets' ? libraryAudioRefs(pl.ids) : Array.from(e.dataTransfer.files).map((f) => window.api.pathForFile(f)).filter(Boolean)
+    const refs = pl?.kind === 'assets' ? audioRefsFromLoopOrLibraryIds(pl.ids) : Array.from(e.dataTransfer.files).map((f) => window.api.pathForFile(f)).filter(Boolean)
     if (!pl && !e.dataTransfer.files.length) return
     e.preventDefault()
     endDrag()
@@ -1109,23 +1127,23 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                 data-compact={isCompact(laneHs[ti])}
                 onContextMenu={(e) => openAddTrackContext(e, t.id)}
               >
-                <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
-                  <button type="button" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} data-testid="arr-track-select" aria-pressed={selectedTrack === t.id} style={{ borderLeft: `${TRACK_BAND_W}px solid ${t.color ?? `var(${trackSlotVar(ti)})`}` }} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
+                <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header" data-inactive={t.inactive === true ? 'true' : undefined}>
+                  <Button kind="ghost" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} selected={selectedTrack === t.id} data-testid="arr-track-select" style={{ borderLeft: `${TRACK_BAND_W}px solid ${t.color ?? `var(${trackSlotVar(ti)})`}` }} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
                     {trackIconGlyph(t.icon) ? `${trackIconGlyph(t.icon)} ` : ''}{t.name}<span className="arr-track-type" data-testid="arr-track-type">{t.type}</span>
-                  </button>
+                  </Button>
                   {/* DAW-E7d: the strip's automation mode, same state as the mixer strip button (on the name row: the control row is full) */}
                   {t.type !== 'folder' ? <AutomationModeButton target={t.id} name={t.name} testId="arr-automation-mode" /> : null}
-                  {t.type === 'audio' && <><button type="button" data-testid="arr-mute" aria-pressed={t.mute} aria-label={`Mute ${t.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute })}>
+                  {t.type === 'audio' && <><Button kind="ghost" className="mu-toggle t-mute" selected={!!t.mute} tone="warn" data-testid="arr-mute" aria-label={`Mute ${t.name}`} title="Mute" onClick={() => musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute })}>
                     M
-                  </button>
-                  <button type="button" data-testid="arr-solo" aria-pressed={t.solo} aria-label={`Solo ${t.name}`} title="Solo" onClick={() => musicCommand({ op: 'setTrack', id: t.id, solo: !t.solo })}>
+                  </Button>
+                  <Button kind="ghost" className="mu-toggle t-solo" selected={!!t.solo} tone="ok" data-testid="arr-solo" aria-label={`Solo ${t.name}`} title="Solo" onClick={() => musicCommand({ op: 'setTrack', id: t.id, solo: !t.solo })}>
                     S
-                  </button>
+                  </Button>
                   {!inView && arrangementArm(rec, section, ti) ? <ArmButton name={t.name} locked={t.locked === true} arm={arrangementArm(rec, section, ti)!} ordinal={section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length} /> : null}</>}
                   <span className="arr-track-db" data-testid="arr-track-db" title={`${t.name} fader`}>{t.gainDb > 0 ? '+' : ''}{t.gainDb.toFixed(1)} dB</span>
-                  <button type="button" data-testid="arr-track-height" aria-label={`Height of ${t.name}: ${laneHs[ti]} pixels. Click for the next size`} title="Track height (compact / normal / expanded)" onClick={() => editHeights(setTrackPreset(heights, t.id, nextPreset(laneHs[ti])))}>
+                  <Button kind="ghost" data-testid="arr-track-height" aria-label={`Height of ${t.name}: ${laneHs[ti]} pixels. Click for the next size`} title="Track height (compact / normal / expanded)" onClick={() => editHeights(setTrackPreset(heights, t.id, nextPreset(laneHs[ti])))}>
                     ↕
-                  </button>
+                  </Button>
                   <div
                     className="arr-resize"
                     data-testid="arr-resize"
@@ -1269,13 +1287,23 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
               {curvesForTrack(section.automation, t.id).map((c) => {
                 const pl = pluginLaneState(section, c, installedPlugins ?? undefined)
                 const laneLabel = isPluginAutomationProp(c.prop) ? pluginLaneLabel(c, pl.slot) : propLabel(c.prop)
+                const mod = modOverlays.get(c.id)
                 return (
-                <div key={c.id} className="arr-row arr-auto-row" data-testid="arr-automation-lane" data-prop={c.prop} data-applied={pl.notice ? 'false' : 'true'} style={{ height: AUTO_H }}>
+                <div key={c.id} className="arr-row arr-auto-row" data-testid="arr-automation-lane" data-prop={c.prop} data-applied={pl.notice ? 'false' : 'true'} data-modulated={mod ? 'true' : undefined} style={{ height: AUTO_H }}>
                   <div className="arr-head arr-auto-head" style={{ width: HEADER_W, ['--auto-track' as string]: t.color ?? `var(${trackSlotVar(ti)})` }}>
-                    <span className="arr-auto-label" title={`${t.name}: ${laneLabel} automation. Double-click the lane to add a point; drag, box-select, right-click for easing, Delete removes.`}>{laneLabel}</span>
+                    <span
+                      className="arr-auto-label"
+                      data-testid="arr-auto-point-count"
+                      title={`${t.name}: ${laneLabel} automation · ${c.points.length} point${c.points.length === 1 ? '' : 's'}. Double-click the lane to add a point; drag, box-select, right-click for easing, Delete removes.`}
+                    >
+                      {laneLabel}
+                      <span className="muted small"> · {c.points.length}</span>
+                    </span>
                     {pl.notice ? <AutomationLaneNotice notice={pl.notice} /> : null}
+                    {mod ? <ModulationChip names={mod.names} /> : null}
                   </div>
                   <AutomationLane
+                    overlay={mod ? <ModulationOverlayLine overlay={mod} sr={sr} pps={pps} width={width} height={AUTO_H} /> : undefined}
                     notice={pl.notice}
                     color={t.color ?? `var(${trackSlotVar(ti)})`}
                     stickyLeft={HEADER_W}
@@ -1302,6 +1330,10 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                 )
               })
             )}
+            {musicSectionOpen ? (
+              <AutomationVcaLanes section={section} headerW={HEADER_W} height={AUTO_H} sr={sr} pps={pps} width={width} tempo={map}
+                onSeek={(at) => { void locateMusic(at); if (linked) musicSeekedLinked(at) }} />
+            ) : null}
           </div>
           {/* the playhead spans the ruler and every lane; its position is the only thing that changes at 60 Hz */}
           {hoverPx !== null && <div style={{ position: 'absolute', top: 0, bottom: 0, left: HEADER_W, right: 0, pointerEvents: 'none' }}><HoverLine testId="arr-hover" left={hoverPx} />{!inSlot && <span className="arr-hover-time" data-testid="arr-hover-time" style={{ left: hoverPx + 6, top: 2 }}>{mmss(pxToSample(hoverPx, sr, pps) / sr)}</span>}</div>}

@@ -14,6 +14,6 @@ test('native monitor mix: monitoring, cue mixes, talkback, limiter, latency', { 
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
   assert.equal(r.status, 0, out)
   assert.match(out, /all monitor mix tests passed/)
-  for (const part of ['monitoring is off until chosen', 'pre/post fader', 'talkback momentary', 'hearing-protection limiter', 'latency reporting', 'no allocation on the audio thread'])
+  for (const part of ['monitoring is off until chosen', 'pre/post fader', 'talkback momentary', 'hearing-protection limiter', 'latency reporting', 'no allocation on the audio thread', 'speaker stage (map, trim, delay, bass management)', 'monitor section on song playback'])
     assert.ok(out.includes(part), `ran: ${part}`)
 })

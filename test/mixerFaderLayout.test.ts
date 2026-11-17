@@ -40,7 +40,7 @@ test('Music Video full mixer mounts the same music/Mixer component as the Music 
 
 test('drawer strips use the shared music Fader and the pop-out mixer shows the song strips', () => {
   assert.match(drawer, /import \{ Fader \} from '\.\/music\/Strip'/)
-  assert.match(drawer, /<Fader horizontal /)
+  assert.match(drawer, /<Fader[\s\S]*?horizontal/)
   assert.ok(!/from '\.\.\/ui\/Fields'/.test(drawer), 'drawer no longer has its own range slider')
   const views = readFileSync('src/renderer/src/components/ViewPanels.tsx', 'utf8')
   assert.match(views, /<MixerPanel windowed combined=\{!!song\} \/>/)
@@ -77,7 +77,21 @@ test('strip names stay readable: Light uses a light colour tint, High contrast p
 test('pop-out mixer default size fits one full strip; explanations sit behind "?" popovers (help-text rule)', () => {
   assert.ok(PANEL_SIZE.mixer.w >= 900 && PANEL_SIZE.mixer.h >= 560, JSON.stringify(PANEL_SIZE.mixer))
   const panel = readFileSync('src/renderer/src/components/MixerPanel.tsx', 'utf8')
-  for (const id of ['mixer-help-listening', 'mixer-help-normalize', 'mixer-help-levels']) assert.match(panel, new RegExp(`testId="${id}"`))
-  assert.ok(!/<p className="hint">\s*(Only how loud|Normalization measures)/.test(panel), 'no always-visible explanation paragraph')
+  for (const id of ['mixer-help-listening', 'mixer-help-normalize', 'mixer-help-levels', 'mixer-help-overlay', 'mixer-help-background', 'mixer-help-group-master']) {
+    assert.match(panel, new RegExp(`testId="${id}"`))
+  }
+  assert.ok(!/<p className="hint">\s*(Only how loud|Normalization measures|Overlay videos are silent|Background videos are silent|Group and master levels)/.test(panel), 'no always-visible explanation paragraph')
   assert.ok(!/<span className="muted small">Levels:/.test(panel), 'no header hint line')
+})
+
+test('POLISH-B4b L5/L6: drawer rotates coalesce keys onEnd; muted Video audio fader is not inert', () => {
+  assert.match(drawer, /onEnd=\{\(\) => \{\s*gesture\.current \+= 1/)
+  assert.match(drawer, /drawer:\$\{s\.key\}:\$\{gesture\.current\}/)
+  assert.ok(!/disabled:\s*mix\.panelsMute/.test(drawer), 'Video audio fader must stay enabled while muted')
+})
+
+test('POLISH-B4b E5a: docked / mix mixer scrolls the board, not Add/Tools rows', () => {
+  assert.match(css, /\.music-dock > \.mixer \{[^}]*overflow-y:\s*hidden/)
+  assert.match(css, /\.mixer\.docked \.mx-board \{[^}]*overflow-y:\s*auto/)
+  assert.match(css, /\.music-body\[data-mode='mix'\] > \.mixer \.mx-board \{[^}]*overflow-y:\s*auto/)
 })

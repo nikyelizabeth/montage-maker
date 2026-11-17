@@ -10,6 +10,18 @@
 .ins-param input[type='range'] { width: 100%; }
 .ins-param output { opacity: 0.8; }
 .ins-add { width: 100%; font-size: var(--font-xs); }
+/* Strip thumbnail (fx/stripThumb.tsx): the insert's own curve beside its name; M / S tag in mid/side mode. */
+.strip-thumb { position: relative; display: inline-flex; flex: none; border: var(--border-thin, 1px) solid var(--border); border-radius: var(--radius-sm); background: var(--surface-raised, var(--panel)); }
+.strip-thumb svg { display: block; }
+.strip-thumb-ref { fill: none; stroke: var(--border); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.strip-thumb-line { fill: none; stroke: var(--accent); stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.ins-item.bypassed .strip-thumb-line { stroke: var(--muted); }
+/* bottom-right unless the curve ends there (shared/music/stripThumb.ts tagCorner, e.g. an EQ low-pass) */
+.strip-thumb-part { position: absolute; bottom: 1px; right: 1px; padding: 0 2px; border-radius: var(--radius-sm); font-size: var(--font-xs); line-height: 1; font-weight: 600; color: var(--text); background: var(--panel); }
+.strip-thumb[data-tag-corner="top-right"] .strip-thumb-part { bottom: auto; top: 1px; }
+/* Sidechain key mark: same tag shape as M/S, accent text so it reads as "connected" in every theme; grey when bypassed. */
+.strip-thumb-key { position: absolute; top: 1px; left: 1px; padding: 0 2px; border-radius: var(--radius-sm); font-size: var(--font-xs); line-height: 1; font-weight: 600; color: var(--accent); background: var(--panel); }
+.ins-item.bypassed .strip-thumb-key { color: var(--muted); }
 
 /* Mixer strip chips and send bars as buttons (MX-5): the button fills its row, so the strip keeps its size and rows. */
 .mx-chip-hit { display: block; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; line-height: inherit; text-align: left; text-decoration: inherit; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
@@ -48,6 +60,19 @@
 .fx-param .ui-textfield { min-width: 0; }
 .fx-param select { width: 100%; }
 .fx-notice { font-size: var(--font-xs); }
+/* convolution reverb own impulse response: button + file readout on one row; each message (fallback, refusal) on its own line */
+.fx-conv-ir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.fx-conv-ir-file { font-size: var(--font-xs); min-width: 0; overflow-wrap: anywhere; }
+.fx-conv-ir .fx-notice { flex-basis: 100%; margin: 0; }
+/* Refusal text on .fx-editor (--surface-raised): shared text-safe error token (not raw --danger). */
+.fx-conv-ir .fx-notice[role="alert"] { color: var(--state-error-text); }
+/* IR source + import + readout on one row above the knobs */
+.fx-conv-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-3); }
+.fx-conv-row > .fx-param { flex: none; }
+.fx-conv-row > .fx-conv-ir { flex: 1 1 240px; min-width: 0; }
+/* one-line "Custom settings" indicator; the explanation sits behind its "?" */
+.fx-pro-modified { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-xs); color: var(--accent); }
+.fx-pro-modified-tip { margin: 0; max-width: 320px; font-size: var(--font-xs); }
 .fx-eq { width: 100%; height: 160px; background: var(--panel-2); border-radius: var(--radius-sm); touch-action: none; }
 .fx-eq-grid { stroke: var(--border); stroke-width: 0.5; }
 .fx-eq-grid.zero { stroke-width: 1; }
@@ -58,7 +83,20 @@
 .fx-eq-node, .fx-eq-pass { cursor: grab; outline: none; }
 .fx-eq-node.off, .fx-eq-pass.off { opacity: 0.45; }
 .fx-param[data-wide] { grid-column: span 2; }
+/* segmented choices stay on one line ("Mid only" must not break next to a one-line Detector); a group of three or more
+   takes a third column so it keeps a full grid gap before its neighbour. The EQ grid's four columns are wide enough at 2. */
+.fx-param .ui-tabs-segmented .ui-tab { white-space: nowrap; }
+.fx-param[data-wide]:has(.ui-tab:nth-child(3)) { grid-column: span 3; }
+.fx-editor[data-insert-type="parametricEq"] .fx-param[data-wide] { grid-column: span 2; }
 .fx-param .ui-segmented-field { display: flex; flex-direction: column; gap: var(--space-1); }
+/* a captioned switch (de-esser Listen) sits in its column like a knob: caption on top, centred, same gap as Mode's caption */
+.fx-param[data-caption] { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
+/* the de-esser readout and its GR meter share the visual slot: sentence on the left, meter on the right */
+.fx-deess { align-items: center; justify-content: space-between; }
+/* Key source: a full 8 px from the next parameter's label so the select's focus ring never touches it */
+.fx-param[data-key="keyFrom"] { padding-inline-end: var(--space-2); }
+/* a stored key that does not play reads "<track> — not playing" closed: three columns so it is not clipped */
+.fx-param[data-key="keyFrom"][data-problem] { grid-column: span 3; }
 .fx-dyn { display: flex; align-items: flex-end; gap: var(--space-3); }
 .fx-dyn-curve { width: 160px; height: 160px; flex: none; background: var(--panel-2); border-radius: var(--radius-sm); }
 .fx-dyn-unity { stroke: var(--border); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
@@ -67,6 +105,26 @@
 .fx-gr { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); font-size: var(--font-xs); }
 .fx-gr-bar { width: 72px; }
 .fx-gr-none { opacity: 0.6; }
-.fx-decay { width: 100%; max-width: 320px; height: 80px; background: var(--panel-2); border-radius: var(--radius-sm); }
+/* POLISH-conv-reverb: decay spans the editor width like the EQ curve. */
+.fx-decay { width: 100%; height: 80px; background: var(--panel-2); border-radius: var(--radius-sm); }
 .fx-readout { margin: 0; font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
+/* Multiband: the drawing takes the row, the GR meter + look-ahead sit in a fixed side column so the drawing never changes
+   width when the meter starts showing a value. Crossover values label their lines. */
+.fx-mb { align-items: stretch; }
+.fx-mb .fx-mb-drawing { flex: 1 1 0; min-width: 0; height: 96px; }
+.fx-mb-side { flex: none; width: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-1); text-align: center; }
+.fx-mb-xlabel { fill: var(--text); font-size: var(--font-min, 11px); font-variant-numeric: tabular-nums; }
+/* one row per group: a fixed header column ("Band 2"), then the controls on the knob grid */
+.fx-mb-params { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-3); }
+/* five columns after the header: a band's five controls (and bands + look-ahead + output + dry/wet) stay on one line */
+.fx-mb-row { display: grid; grid-template-columns: 72px repeat(5, minmax(0, 1fr)); gap: var(--space-2); align-items: start; padding-block-start: var(--space-2); border-block-start: var(--border-thin) solid var(--border); }
+.fx-mb-row[data-row="general"] { padding-block-start: 0; border-block-start: 0; }
+.fx-mb-row .fx-param[data-wide], .fx-mb-row .fx-param[data-wide]:has(.ui-tab:nth-child(3)) { grid-column: span 2; }
+.fx-mb-head { align-self: center; font-size: var(--font-xs); font-weight: 600; white-space: nowrap; }
+/* hardware insert: the round trip cell = label, value and Ping on one line, the warning below them */
+.fx-hw-rt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); }
+.fx-hw-rt > .ui-label { flex-basis: 100%; }
+.fx-hw-rt > output { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fx-hw-rt > .ui-hint { flex-basis: 100%; }
+.fx-hw-params > .fx-notice { grid-column: 1 / -1; }
 .fx-eq-node:focus-visible circle, .fx-eq-pass:focus-visible path { stroke-width: 3; stroke: var(--text); }

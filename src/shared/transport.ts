@@ -2,6 +2,9 @@
  * Preview transport rates (C1). Pure: shared by the engine, the editor's command parser and the pop-out windows.
  * The rate is a speed multiplier of the preview clock (never part of a project or an export).
  */
+
+import { fpsToRational } from './music/timebase'
+
 export const PLAY_RATES: readonly number[] = [0.25, 0.5, 1, 1.5, 2, 4]
 export const DEFAULT_RATE = 1
 /** Above this the video elements stop playing and follow the clock by seeking (the audio is muted from any rate other than 1). */
@@ -53,8 +56,30 @@ export function clockAt(base: number, dir: PlayDir, rate: number, elapsed: numbe
  */
 export const reverseSkipped = (prev: number, cur: number, rate: number): boolean => rate <= 1 && prev - cur >= 2
 
+/**
+ * Frame clock on the exact rational rate for a project `fps` (29.97 = 30000/1001, see `fpsToRational`), so stepping and
+ * indexing agree with the audio/export frame grid. The float 29.97 is about 1e-6 slow: a float seek (`k / 29.97`) lands
+ * one frame late after about 10^6 frames (9 h at 29.97). Unusable rates fall back to the float rate.
+ */
+const rationalOf = (fps: number): { num: number; den: number } => fpsToRational(fps) ?? { num: fps, den: 1 }
+
+/** Fractional frame position of time `t` (whole part = frame on the clock, fraction = progress into it). */
+export const framePos = (t: number, fps: number): number => {
+  const r = rationalOf(fps)
+  return (t * r.num) / r.den
+}
+
+/** Exact start time in seconds of frame `frame` (the inverse of `frameAt`). */
+export const frameSeconds = (frame: number, fps: number): number => {
+  const r = rationalOf(fps)
+  return (frame * r.den) / r.num
+}
+
+/** Nearest whole frame count for a time in seconds (used for panel offsets and similar boundaries). */
+export const roundFrames = (sec: number, fps: number): number => Math.round(framePos(sec, fps))
+
 /** Frame number on the clock at `t` (the frame whose picture is on screen). */
-export const frameAt = (t: number, fps: number): number => Math.floor(t * fps + 1e-6)
+export const frameAt = (t: number, fps: number): number => Math.floor(framePos(t, fps) + 1e-6)
 
 /** Whether a playing clock has reached the end it is heading for (so it cannot stay stuck there). */
 export const atBoundary = (t: number, dir: PlayDir, duration: number): boolean => (dir > 0 ? t >= duration : t <= 0)

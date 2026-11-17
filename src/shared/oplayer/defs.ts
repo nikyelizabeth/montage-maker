@@ -1,6 +1,18 @@
 import type { Draft } from 'immer'
-import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
+import { clearClipJL, JL_MAX, jlRefusal, setClipJL } from '../montage/jl'
+import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, setClipsDisabled, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
+import {
+  isMusicLane,
+  lockRefusalForPanel,
+  lockRefusalForRefs,
+  setLaneLocked,
+  setLaneSyncLock,
+  type LaneTarget
+} from '../montage/laneLock'
+import { setLaneColor, setLaneHidden } from '../montage/trackState'
+import { editFitToFill, editInsert, editOverwrite, editReplace, fitSpeed, inferPoints } from '../montage/pointEdit'
 import { rippleRemove } from '../montage/ripple'
+import { rippleTrim, rollTrim, slideTrim, slipTrim } from '../montage/trim'
 import { SPEED_MAX, SPEED_MIN } from '../montage/speed'
 import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/background'
 import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '../montage/bgAreas'
@@ -12,6 +24,8 @@ import { KB_DEFAULT_AMOUNT, KB_MAX_AMOUNT, KB_MODES, kenBurnsKeys, kenBurnsRects
 import { ATTR_KINDS, pasteAttributes, planPaste, type AttrKind } from '../montage/pasteAttributes'
 import { cleanNotes, NOTES_MAX } from '../montage/notes'
 import { cleanMarkerText, markerHex, markerTime, MARKER_DEFAULT_COLOR, MARKER_NAME_MAX, MARKER_NOTE_MAX, MAX_MARKERS, newMarkerId, type Marker } from '../montage/markers'
+import { applyLyricOp, lyricTime, type LyricEvent } from '../montage/lyrics'
+import { createSubclip, removeSubclip, renameSubclip, type Subclip } from '../montage/subclip'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
 import { bgPatch, copyPanelBg, setPanelBg } from '../montage/panelBackground'
@@ -24,8 +38,9 @@ import { restackPanel, restackWhy, type Restack } from '../montage/panelLook'
 import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
-import type { FilterName, Project, TransitionKind } from '../types'
+import type { FilterName, MediaItem, Project, TransitionKind } from '../types'
 import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
+import { cleanSequenceName, createSequence, duplicateSequence, MAX_SEQUENCES, removeSequence, removeSequenceRefusal, renameSequence, SEQUENCE_NAME_MAX, sequenceArrangement } from './sequences'
 
 const FILTERS: readonly FilterName[] = ['none', 'contrastSharpen', 'colorBoost', 'sepia', 'invert', 'vignette', 'bwContrast', 'warm', 'cool', 'chromatic']
 const TRANSITIONS: readonly TransitionKind[] = ['cut', 'dissolve', 'fade', 'spiral', 'pulseZoom', 'radialWipe', 'breathe', 'tunnel', 'lumaWipe', 'lumaWipeInverse']
@@ -53,8 +68,11 @@ const ownerLocks = (s: Scene | undefined, verb: 'remove' | 'move' | 'edit'): boo
 function edgesRefusal(p: Project, a: Args): string | null {
   const s = sceneOf(p, a.scene)
   if (!s) return 'That scene is not in the project.'
-  if (!s.panels.some((x) => x.id === a.panel)) return 'That panel is not in this scene.'
+  const panel = s.panels.find((x) => x.id === a.panel)
+  if (!panel) return 'That panel is not in this scene.'
   if (ownerLocks(s, 'edit')) return 'This scene is kept fixed by the app.'
+  const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+  if (locked) return locked
   for (const k of ['borderColor', 'shadowColor']) if (a[k] !== undefined && !cleanColor(a[k])) return `${k} must be a colour like #ff8800.`
   return null
 }
@@ -68,7 +86,7 @@ function protectedBlock(ctx: OpsContext, assetId: string): string | null {
   return null
 }
 
-/** Clips must exist and no scene of theirs may be locked by the app for this verb. */
+/** Clips must exist and no scene of theirs may be locked by the app for this verb; lane lock refuses too. */
 function clipsCheck(p: Project, refs: ClipRef[], verb: 'remove' | 'move' | 'edit'): string | null {
   const a = arr(p)
   for (const r of refs) {
@@ -76,10 +94,335 @@ function clipsCheck(p: Project, refs: ClipRef[], verb: 'remove' | 'move' | 'edit
     if (!l) return 'A clip in this action is no longer there.'
     if (ownerLocks(l.scene, verb)) return 'A clip is in a scene the app keeps fixed.'
   }
+  const lane = lockRefusalForRefs(a, refs, (panel) => p.panels[panel.index] ?? null)
+  return lane
+}
+
+function laneTargetOf(a: Args): LaneTarget | null {
+  if (a.lane === 'music') return { lane: 'music' }
+  if (typeof a.sceneId === 'string' && typeof a.panelId === 'string') return { sceneId: a.sceneId, panelId: a.panelId }
   return null
 }
 
+function laneLockDefs(): OpDef[] {
+  const params = {
+    sceneId: { t: 'str', max: 120, optional: true },
+    panelId: { t: 'str', max: 120, optional: true },
+    lane: { t: 'str', max: 16, optional: true }
+  } as const
+  const resolveTarget = (p: Project, a: Args): string | LaneTarget => {
+    const t = laneTargetOf(a)
+    if (!t) return 'Name a panel (`sceneId` + `panelId`) or the music lane (`lane: "music"`).'
+    if (isMusicLane(t)) return t
+    const s = sceneOf(p, t.sceneId)
+    const panel = s?.panels.find((x) => x.id === t.panelId)
+    if (!s || !panel || panel.mirrorOf !== null) return 'That scene or panel is not there, or the panel only mirrors another.'
+    return t
+  }
+  return [
+    {
+      name: 'lane.lock',
+      destructive: false,
+      description: 'Lock or unlock a timeline lane (panel or music). A locked lane refuses inserts, trims, moves and deletes.',
+      target: 'project',
+      params: { ...params, locked: { t: 'bool' } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const t = resolveTarget(p, a)
+        return typeof t === 'string' ? t : null
+      },
+      apply: (d, a) => {
+        const t = resolveTarget(d, a) as LaneTarget
+        const on = a.locked === true
+        setLaneLocked(arr(d), t, on)
+        return fx(0, 0, 1, on ? 'Locks a lane' : 'Unlocks a lane')
+      }
+    },
+    {
+      name: 'lane.syncLock',
+      destructive: false,
+      description: 'Turn sync lock on or off for a lane. Sync-locked peers shift together on insert and ripple delete.',
+      target: 'project',
+      params: { ...params, syncLock: { t: 'bool' } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const t = resolveTarget(p, a)
+        return typeof t === 'string' ? t : null
+      },
+      apply: (d, a) => {
+        const t = resolveTarget(d, a) as LaneTarget
+        const on = a.syncLock === true
+        setLaneSyncLock(arr(d), t, on)
+        return fx(0, 0, 1, on ? 'Turns sync lock on' : 'Turns sync lock off')
+      }
+    },
+    {
+      name: 'lane.hide',
+      destructive: false,
+      description:
+        'Hide or show a timeline lane in Preview and export (panel picture omitted, or music silenced). Content stays in the project. Distinct from view-only hidden rows.',
+      target: 'project',
+      params: { ...params, hidden: { t: 'bool' } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const t = resolveTarget(p, a)
+        return typeof t === 'string' ? t : null
+      },
+      apply: (d, a) => {
+        const t = resolveTarget(d, a) as LaneTarget
+        const on = a.hidden === true
+        setLaneHidden(arr(d), t, on)
+        return fx(0, 0, 1, on ? 'Hides a lane' : 'Shows a lane')
+      }
+    },
+    {
+      name: 'lane.color',
+      destructive: false,
+      description: 'Set or clear the named colour of a timeline lane header (`color` #rrggbb, or empty to clear). Display only; does not change the picture.',
+      target: 'project',
+      params: { ...params, color: { t: 'str', max: 7 } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const t = resolveTarget(p, a)
+        if (typeof t === 'string') return t
+        const c = a.color as string
+        if (c !== '' && !cleanColor(c)) return 'color must be a colour like #ff8800, or empty to clear.'
+        return null
+      },
+      apply: (d, a) => {
+        const t = resolveTarget(d, a) as LaneTarget
+        const c = a.color as string
+        setLaneColor(arr(d), t, c === '' ? null : c)
+        return fx(0, 0, 1, c === '' ? 'Clears a lane colour' : 'Sets a lane colour')
+      }
+    }
+  ]
+}
+
+const POINT = { t: 'num', min: 0, max: 86_400, optional: true } as const
+
+/** Resolve a project media row by id (3/4-point ops use mediaId, not Library asset id). */
+function mediaById(p: Project, id: unknown): import('../types').MediaItem | undefined {
+  return p.media.find((m) => m.id === id)
+}
+
+function pointMarksOf(a: Args): { srcIn?: number; srcOut?: number; timelineIn?: number; timelineOut?: number } {
+  return {
+    srcIn: a.srcIn as number | undefined,
+    srcOut: a.srcOut as number | undefined,
+    timelineIn: (a.timelineIn ?? a.at) as number | undefined,
+    timelineOut: a.timelineOut as number | undefined
+  }
+}
+
+function pointEditDefs(): OpDef[] {
+  const targetParams = {
+    sceneId: ID,
+    panelId: ID,
+    mediaId: ID,
+    at: POINT,
+    srcIn: POINT,
+    srcOut: POINT,
+    timelineIn: POINT,
+    timelineOut: POINT
+  }
+  const checkLane = (p: Project, a: Args, ctx: OpsContext): string | null => {
+    const s = sceneOf(p, a.sceneId)
+    const panel = s?.panels.find((x) => x.id === a.panelId)
+    if (!s || !panel || panel.mirrorOf !== null) return 'That scene or panel is not there, or the panel only mirrors another.'
+    if (ownerLocks(s, 'edit')) return 'That scene is kept fixed by the app.'
+    const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+    if (locked) return locked
+    const item = mediaById(p, a.mediaId)
+    if (!item) return 'That media item is not in the project.'
+    if (item.assetId) {
+      const block = protectedBlock(ctx, item.assetId)
+      if (block) return block
+    }
+    const inferred = inferPoints(pointMarksOf(a), p.render.fps)
+    return inferred.ok ? null : inferred.reason
+  }
+  return [
+    {
+      name: 'edit.insert',
+      destructive: false,
+      description: 'Insert a marked source range onto a lane (later clips ripple; sync-locked peers get a black filler).',
+      target: 'project',
+      params: targetParams,
+      risk: () => 'safe',
+      check: checkLane,
+      apply: (d, a) => {
+        const item = mediaById(d, a.mediaId)!
+        const points = inferPoints(pointMarksOf(a), d.render.fps)
+        if (!points.ok) return fx(0, 0, 0, points.reason)
+        const r = editInsert(arr(d), { sceneId: a.sceneId as string, panelId: a.panelId as string, media: item, points: points.result }, d.render.fps)
+        return r.ok ? fx(r.result.refs.length, 0, 0, 'Inserts a marked range') : fx(0, 0, 0, r.reason)
+      }
+    },
+    {
+      name: 'edit.overwrite',
+      destructive: true,
+      description: 'Overwrite a timeline span with a marked source range (no ripple of later material).',
+      target: 'project',
+      params: targetParams,
+      risk: () => 'review',
+      check: checkLane,
+      apply: (d, a) => {
+        const item = mediaById(d, a.mediaId)!
+        const points = inferPoints(pointMarksOf(a), d.render.fps)
+        if (!points.ok) return fx(0, 0, 0, points.reason)
+        const r = editOverwrite(arr(d), { sceneId: a.sceneId as string, panelId: a.panelId as string, media: item, points: points.result }, d.render.fps)
+        return r.ok ? fx(r.result.refs.length, 1, 0, 'Overwrites a marked range') : fx(0, 0, 0, r.reason)
+      }
+    },
+    {
+      name: 'edit.replace',
+      destructive: false,
+      description: 'Replace a clip source with a marked range that matches its duration at the current speed.',
+      target: 'project',
+      params: { ref: { t: 'ref' }, mediaId: ID, srcIn: { t: 'num', min: 0, max: 86_400 }, srcOut: { t: 'num', min: 0, max: 86_400 } },
+      risk: () => 'safe',
+      check: (p, a, ctx) => {
+        const err = clipsCheck(p, [a.ref as ClipRef], 'edit')
+        if (err) return err
+        const panel = locate(arr(p), a.ref as ClipRef)?.panel
+        if (panel) {
+          const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+          if (locked) return locked
+        }
+        const item = mediaById(p, a.mediaId)
+        if (!item) return 'That media item is not in the project.'
+        if (item.assetId) {
+          const block = protectedBlock(ctx, item.assetId)
+          if (block) return block
+        }
+        // Dry-run replace on a clone so the refusal message matches apply without mutating.
+        const probe = structuredClone(arr(p))
+        const r = editReplace(probe, { ref: a.ref as ClipRef, media: item, srcIn: a.srcIn as number, srcOut: a.srcOut as number }, p.render.fps)
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const item = mediaById(d, a.mediaId)!
+        const r = editReplace(arr(d), { ref: a.ref as ClipRef, media: item, srcIn: a.srcIn as number, srcOut: a.srcOut as number }, d.render.fps)
+        return r.ok ? fx(0, 0, 1, 'Replaces a clip source') : fx(0, 0, 0, r.reason)
+      }
+    },
+    {
+      name: 'edit.fitToFill',
+      destructive: true,
+      description: 'Fit a marked source range into a timeline span by retiming (refuses outside 0.25×..4×).',
+      target: 'project',
+      params: {
+        sceneId: ID,
+        panelId: ID,
+        mediaId: ID,
+        timelineIn: { t: 'num', min: 0, max: 86_400 },
+        timelineOut: { t: 'num', min: 0, max: 86_400 },
+        srcIn: { t: 'num', min: 0, max: 86_400 },
+        srcOut: { t: 'num', min: 0, max: 86_400 }
+      },
+      risk: () => 'review',
+      check: (p, a, ctx) => {
+        const base = checkLane(p, a, ctx)
+        if (base) return base
+        const points = inferPoints(
+          { srcIn: a.srcIn as number, srcOut: a.srcOut as number, timelineIn: a.timelineIn as number, timelineOut: a.timelineOut as number },
+          p.render.fps
+        )
+        if (!points.ok) return points.reason
+        const speedOr = fitSpeed(points.result.srcOut - points.result.srcIn, points.result.timelineOut - points.result.timelineIn)
+        return 'reason' in speedOr ? speedOr.reason : null
+      },
+      apply: (d, a) => {
+        const item = mediaById(d, a.mediaId)!
+        const points = inferPoints(
+          { srcIn: a.srcIn as number, srcOut: a.srcOut as number, timelineIn: a.timelineIn as number, timelineOut: a.timelineOut as number },
+          d.render.fps
+        )
+        if (!points.ok) return fx(0, 0, 0, points.reason)
+        const r = editFitToFill(arr(d), { sceneId: a.sceneId as string, panelId: a.panelId as string, media: item, points: points.result }, d.render.fps)
+        return r.ok ? fx(r.result.refs.length, 1, 0, `Fit-to-fill at ${r.result.speed}×`) : fx(0, 0, 0, r.reason)
+      }
+    }
+  ]
+}
+
+function trimDefs(): OpDef[] {
+  const mediaOf = (p: Project, id: string | null | undefined) => p.media.find((m) => m.id === id)
+  const edgeParam = { t: 'str', max: 8 } as const
+  const deltaParam = { t: 'num', min: -3600, max: 3600 } as const
+  const near0 = (x: number): boolean => Math.abs(x) < 1e-9
+  const trimFacts = (r: { applied: number; requested: number; limitedBy: string; reason?: string }, label: string): Effect => {
+    const facts = [`Applied ${sec1(r.applied)} of ${sec1(r.requested)}`, ...(r.limitedBy !== 'none' ? [`Limited by ${r.limitedBy}`] : []), ...(r.reason ? [r.reason] : [])]
+    return { ...fx(0, 0, near0(r.applied) ? 0 : 1, label), facts }
+  }
+  return [
+    {
+      name: 'trim.ripple',
+      destructive: false,
+      description: 'Ripple-trim one clip edge by `delta` seconds (positive moves the edge later). Later clips follow; sync-locked peers open or close the same amount. Sources never change.',
+      target: 'project',
+      params: { ref: { t: 'ref' }, edge: edgeParam, delta: deltaParam },
+      risk: () => 'safe',
+      check: (p, a) => {
+        if (a.edge !== 'start' && a.edge !== 'end') return 'Edge must be start or end.'
+        return clipsCheck(p, [a.ref as ClipRef], 'edit')
+      },
+      apply: (d, a) => {
+        const r = rippleTrim(arr(d), a.ref as ClipRef, a.edge as 'start' | 'end', a.delta as number, d.render.fps, (id) => mediaOf(d, id))
+        if (!r.ok) return fx(0, 0, 0, r.report.reason ?? 'Ripple trim refused')
+        return trimFacts(r.report, 'Ripple-trims 1 clip')
+      }
+    },
+    {
+      name: 'trim.roll',
+      destructive: false,
+      description: 'Roll the edit between this clip and the next on the same lane by `delta` seconds (positive makes this clip longer). Lane length stays put.',
+      target: 'project',
+      params: { ref: { t: 'ref' }, delta: deltaParam },
+      risk: () => 'safe',
+      check: (p, a) => clipsCheck(p, [a.ref as ClipRef], 'edit'),
+      apply: (d, a) => {
+        const r = rollTrim(arr(d), a.ref as ClipRef, a.delta as number, d.render.fps, (id) => mediaOf(d, id))
+        if (!r.ok) return fx(0, 0, 0, r.report.reason ?? 'Roll refused')
+        return trimFacts(r.report, 'Rolls 1 edit')
+      }
+    },
+    {
+      name: 'trim.slide',
+      destructive: false,
+      description: 'Slide a clip earlier or later between its neighbours by `delta` seconds (positive moves it later). The clip keeps its length and source window.',
+      target: 'project',
+      params: { ref: { t: 'ref' }, delta: deltaParam },
+      risk: () => 'safe',
+      check: (p, a) => clipsCheck(p, [a.ref as ClipRef], 'edit'),
+      apply: (d, a) => {
+        const r = slideTrim(arr(d), a.ref as ClipRef, a.delta as number, d.render.fps, (id) => mediaOf(d, id))
+        if (!r.ok) return fx(0, 0, 0, r.report.reason ?? 'Slide refused')
+        return trimFacts(r.report, 'Slides 1 clip')
+      }
+    },
+    {
+      name: 'trim.slip',
+      destructive: false,
+      description: 'Slip the source window under a clip by `delta` montage seconds (drag right shows earlier source). Position and length stay put.',
+      target: 'project',
+      params: { ref: { t: 'ref' }, delta: deltaParam },
+      risk: () => 'safe',
+      check: (p, a) => clipsCheck(p, [a.ref as ClipRef], 'edit'),
+      apply: (d, a) => {
+        const r = slipTrim(arr(d), a.ref as ClipRef, a.delta as number, d.render.fps, (id) => mediaOf(d, id))
+        if (!r.ok) return fx(0, 0, 0, r.report.reason ?? 'Slip refused')
+        return trimFacts(r.report, 'Slips 1 clip')
+      }
+    }
+  ]
+}
+
 const defs: OpDef[] = [
+  ...pointEditDefs(),
+  ...laneLockDefs(),
+  ...trimDefs(),
   {
     name: 'clip.add',
     destructive: false,
@@ -92,6 +435,8 @@ const defs: OpDef[] = [
       const panel = s?.panels.find((x) => x.id === a.panel)
       if (!s || !panel || panel.mirrorOf !== null) return 'That scene or panel is not there, or the panel only mirrors another.'
       if (ownerLocks(s, 'edit')) return 'That scene is kept fixed by the app.'
+      const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+      if (locked) return locked
       if (a.before && !panel.clips.some((c) => c.id === a.before)) return 'The clip to insert before is not there.'
       return protectedBlock(ctx, a.asset as string) ?? (ctx.mediaItem(a.asset as string) ? null : 'That Library item cannot be used in a project.')
     },
@@ -130,6 +475,7 @@ const defs: OpDef[] = [
     check: (p, a) => clipsCheck(p, refsOf(a), 'remove'),
     apply: (d, a) => {
       const r = rippleRemove(arr(d), refsOf(a), d.render.fps)
+      if (r.reason) return fx(0, 0, 0, r.reason)
       return { ...fx(0, r.removed, 0, `Removes ${r.removed} clip${r.removed === 1 ? '' : 's'} and closes ${sec1(r.closed)}`), facts: [`Montage shorter by ${sec1(r.closed)}`] }
     }
   },
@@ -176,6 +522,8 @@ const defs: OpDef[] = [
       const panel = s?.panels.find((x) => x.id === a.panel)
       if (!s || !panel || panel.mirrorOf !== null) return 'The place to move to is not there.'
       if (ownerLocks(s, 'edit')) return 'That scene is kept fixed by the app.'
+      const destLocked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+      if (destLocked) return destLocked
       return clipsCheck(p, refsOf(a), 'move')
     },
     apply: (d, a) => {
@@ -263,6 +611,62 @@ const defs: OpDef[] = [
       if (gain !== undefined && gain !== gainNow) facts.push(`Clip volume: ${db1(gainNow)} -> ${db1(gain)}`)
       if (l.clip.duration !== lenBefore) facts.push(`Clip length: ${sec1(lenBefore)} -> ${sec1(l.clip.duration)}`)
       return { ...fx(0, 0, 1, 'Changes 1 clip'), ...(facts.length ? { facts } : {}) }
+    }
+  },
+  {
+    name: 'clip.disable',
+    destructive: false,
+    description:
+      'Disable or re-enable clips on the timeline. Disabled clips keep their place and length (no ripple) but are not shown, heard or exported (black / silent). Re-enable restores picture and sound from the same source.',
+    target: 'project',
+    params: { refs: { t: 'refs', max: 200 }, disabled: { t: 'bool' } },
+    risk: (a) => bigger(refsOf(a).length),
+    check: (p, a) => clipsCheck(p, refsOf(a), 'edit'),
+    apply: (d, a) => {
+      const refs = refsOf(a)
+      const n = setClipsDisabled(arr(d), refs, !!a.disabled)
+      if (n) settleEdits(arr(d), d.render.fps)
+      return fx(0, 0, n, a.disabled ? `Disables ${n} clip${n === 1 ? '' : 's'}` : `Re-enables ${n} clip${n === 1 ? '' : 's'}`)
+    }
+  },
+  {
+    name: 'jl.set',
+    destructive: false,
+    description:
+      'J/L cut: a clip’s own sound starts `audioIn` seconds before its picture (J) and/or keeps playing `audioOut` seconds after it (L). Clamped to the source handles; 0 removes that side. Picture, length and neighbours do not move.',
+    target: 'project',
+    params: { ref: { t: 'ref' }, audioIn: { t: 'num', min: 0, max: JL_MAX, optional: true }, audioOut: { t: 'num', min: 0, max: JL_MAX, optional: true } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const bad = clipsCheck(p, [a.ref as ClipRef], 'edit')
+      if (bad) return bad
+      if (a.audioIn === undefined && a.audioOut === undefined) return 'Give audioIn, audioOut or both.'
+      const l = locate(arr(p), a.ref as ClipRef)!
+      const item = p.media.find((m) => m.id === l.clip.sourceId)
+      return jlRefusal(l.clip, !!item && item.kind === 'video' && item.hasAudio !== false)
+    },
+    apply: (d, a) => {
+      const l = locate(arr(d), a.ref as ClipRef)!
+      const item = d.media.find((m) => m.id === l.clip.sourceId)
+      const got = setClipJL(l.clip, { audioIn: a.audioIn as number | undefined, audioOut: a.audioOut as number | undefined }, item?.naturalDuration ?? null)
+      return { ...fx(0, 0, 1, 'Changes 1 clip'), facts: [`Sound leads the picture by ${sec1(got.audioIn)}, trails it by ${sec1(got.audioOut)}`] }
+    }
+  },
+  {
+    name: 'jl.clear',
+    destructive: false,
+    description: 'Removes the J/L cut from clips: their sound lines up with their picture again.',
+    target: 'project',
+    params: { refs: { t: 'refs', max: 200 } },
+    risk: (a) => bigger(refsOf(a).length),
+    check: (p, a) => clipsCheck(p, refsOf(a), 'edit'),
+    apply: (d, a) => {
+      let n = 0
+      for (const r of refsOf(a)) {
+        const l = locate(arr(d), r)
+        if (l && clearClipJL(l.clip)) n++
+      }
+      return fx(0, 0, n, `Clears the J/L cut on ${n} clip${n === 1 ? '' : 's'}`)
     }
   },
   {
@@ -562,8 +966,11 @@ const defs: OpDef[] = [
     check: (p, a) => {
       const s = sceneOf(p, a.scene)
       if (!s) return 'That scene is not in the project.'
-      if (!s.panels.some((x) => x.id === a.panel)) return 'That panel is not in this scene.'
+      const panel = s.panels.find((x) => x.id === a.panel)
+      if (!panel) return 'That panel is not in this scene.'
       if (ownerLocks(s, 'edit')) return 'This scene is kept fixed by the app.'
+      const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+      if (locked) return locked
       if (a.color !== undefined && !cleanColor(a.color)) return 'color must be a colour like #ff8800.'
       if (a.media !== undefined && !(p.layerMedia ?? []).some((m) => m.id === a.media)) return 'That file is not in the project\'s extra media.'
       return null
@@ -736,6 +1143,8 @@ const defs: OpDef[] = [
   ...keyframeDefs(),
   ...kenBurnsDefs(),
   ...markerDefs(),
+  ...lyricDefs(),
+  ...subclipDefs(),
   {
     name: 'project.notes.set',
     destructive: false,
@@ -1180,6 +1589,84 @@ function kenBurnsDefs(): OpDef[] {
   ]
 }
 
+/** Named ranges of a library item (CE-subclips-ranges): create, rename, remove. */
+function subclipDefs(): OpDef[] {
+  const MEDIA = { t: 'str', max: 120 } as const
+  const NAME = { t: 'str', max: 120, optional: true, empty: true } as const
+  const T = { t: 'num', min: 0, max: 86_400 } as const
+  const findMedia = (p: Project | Draft<Project>, id: unknown): MediaItem | undefined =>
+    typeof id === 'string' ? p.media.find((m) => m.id === id) : undefined
+  const put = (item: MediaItem, list: Subclip[] | undefined): void => {
+    if (list?.length) item.subclips = list
+    else delete item.subclips
+  }
+  return [
+    {
+      name: 'subclip.create',
+      destructive: false,
+      description: 'Create a named non-destructive subclip (`in`/`out` source seconds) on a project media item. Same source file; no sidecar.',
+      target: 'project',
+      params: { mediaId: MEDIA, name: NAME, in: T, out: T },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const m = findMedia(p, a.mediaId)
+        if (!m) return 'That media item is not in the project.'
+        const r = createSubclip(m.subclips as Subclip[] | undefined, { name: a.name as string | undefined, in: a.in as number, out: a.out as number }, m.naturalDuration)
+        return r.ok ? null : r.error
+      },
+      apply: (d, a) => {
+        const m = findMedia(d, a.mediaId)!
+        const r = createSubclip(m.subclips as Subclip[] | undefined, { name: a.name as string | undefined, in: a.in as number, out: a.out as number }, m.naturalDuration)
+        if (!r.ok) return fx(0, 0, 0, 'No change')
+        put(m, r.list)
+        return { ...fx(1, 0, 0, 'Adds a subclip'), facts: [`Subclip ${r.created.name}`] }
+      }
+    },
+    {
+      name: 'subclip.rename',
+      destructive: false,
+      description: 'Rename a subclip on a project media item.',
+      target: 'project',
+      params: { mediaId: MEDIA, id: ID, name: { t: 'str', max: 120, empty: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const m = findMedia(p, a.mediaId)
+        if (!m) return 'That media item is not in the project.'
+        const r = renameSubclip(m.subclips as Subclip[] | undefined, a.id as string, a.name as string)
+        return r.ok ? null : r.error
+      },
+      apply: (d, a) => {
+        const m = findMedia(d, a.mediaId)!
+        const r = renameSubclip(m.subclips as Subclip[] | undefined, a.id as string, a.name as string)
+        if (!r.ok) return fx(0, 0, 0, 'No change')
+        put(m, r.list)
+        return fx(0, 0, 1, 'Renames a subclip')
+      }
+    },
+    {
+      name: 'subclip.remove',
+      destructive: false,
+      description: 'Remove a subclip from a project media item (the source file is untouched).',
+      target: 'project',
+      params: { mediaId: MEDIA, id: ID },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const m = findMedia(p, a.mediaId)
+        if (!m) return 'That media item is not in the project.'
+        const r = removeSubclip(m.subclips as Subclip[] | undefined, a.id as string)
+        return r.ok ? null : r.error
+      },
+      apply: (d, a) => {
+        const m = findMedia(d, a.mediaId)!
+        const r = removeSubclip(m.subclips as Subclip[] | undefined, a.id as string)
+        if (!r.ok) return fx(0, 0, 0, 'No change')
+        put(m, r.list)
+        return fx(0, 1, 0, 'Removes a subclip')
+      }
+    }
+  ]
+}
+
 /** Timeline markers (K10): add, change (rename, recolour, move, range, note) and remove. */
 function markerDefs(): OpDef[] {
   const T = { t: 'num', min: 0, max: 86_400 } as const
@@ -1259,6 +1746,112 @@ function markerDefs(): OpDef[] {
   ]
 }
 
+/** Lyric timing on arrangement (R14-lyrics / REACH-04). Units: `t` / `end` are seconds on the montage clock. */
+function lyricDefs(): OpDef[] {
+  const T = { t: 'num', min: 0, max: 86_400 } as const
+  const END = { t: 'num', min: 0, max: 86_400, optional: true } as const
+  const TEXT = { t: 'str', max: 500 } as const
+  const list = (p: Project | Draft<Project>): LyricEvent[] | undefined => arr(p).lyrics
+  const write = (d: Draft<Project>, next: LyricEvent[]): void => {
+    const a2 = arr(d)
+    if (next.length) a2.lyrics = next
+    else delete a2.lyrics
+  }
+  return [
+    {
+      name: 'lyric.add',
+      destructive: false,
+      description: 'Add a lyric line at `t` seconds (montage time) with required `text` and optional range `end`.',
+      target: 'project',
+      params: { t: T, text: TEXT, end: END, id: { t: 'str', max: 120, optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const r = applyLyricOp(list(p), {
+          type: 'add',
+          t: a.t as number,
+          text: a.text as string,
+          ...(a.end !== undefined ? { end: a.end as number } : {}),
+          ...(a.id !== undefined ? { id: a.id as string } : {})
+        })
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const r = applyLyricOp(list(d), {
+          type: 'add',
+          t: a.t as number,
+          text: a.text as string,
+          ...(a.end !== undefined ? { end: a.end as number } : {}),
+          ...(a.id !== undefined ? { id: a.id as string } : {})
+        })
+        if (!r.ok) return fx(0, 0, 0, r.reason)
+        write(d, r.next)
+        const e = r.next[r.next.length - 1]!
+        return { ...fx(1, 0, 0, 'Adds a lyric'), facts: [`Lyric at ${lyricTime(e.t)}`] }
+      }
+    },
+    {
+      name: 'lyric.set',
+      destructive: false,
+      description: 'Change a lyric: `t`, `end` (or `clearEnd`), `text`.',
+      target: 'project',
+      params: {
+        id: ID,
+        t: { t: 'num', min: 0, max: 86_400, optional: true },
+        end: END,
+        clearEnd: { t: 'bool', optional: true },
+        text: { t: 'str', max: 500, optional: true }
+      },
+      risk: () => 'safe',
+      check: (p, a) => {
+        if (a.end !== undefined && a.clearEnd) return 'Give either end or clearEnd, not both.'
+        const r = applyLyricOp(list(p), {
+          type: 'set',
+          id: a.id as string,
+          ...(a.t !== undefined ? { t: a.t as number } : {}),
+          ...(a.clearEnd ? { end: null } : a.end !== undefined ? { end: a.end as number } : {}),
+          ...(a.text !== undefined ? { text: a.text as string } : {})
+        })
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const before = list(d)?.find((e) => e.id === a.id)?.t
+        const r = applyLyricOp(list(d), {
+          type: 'set',
+          id: a.id as string,
+          ...(a.t !== undefined ? { t: a.t as number } : {}),
+          ...(a.clearEnd ? { end: null } : a.end !== undefined ? { end: a.end as number } : {}),
+          ...(a.text !== undefined ? { text: a.text as string } : {})
+        })
+        if (!r.ok) return fx(0, 0, 0, r.reason)
+        write(d, r.next)
+        const after = r.next.find((e) => e.id === a.id)?.t
+        return {
+          ...fx(0, 0, 1, 'Changes a lyric'),
+          facts: before !== undefined && after !== undefined && before !== after ? [`Lyric: ${lyricTime(before)} -> ${lyricTime(after)}`] : undefined
+        }
+      }
+    },
+    {
+      name: 'lyric.remove',
+      destructive: false,
+      description: 'Remove a lyric timing event.',
+      target: 'project',
+      params: { id: ID },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const r = applyLyricOp(list(p), { type: 'remove', id: a.id as string })
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const r = applyLyricOp(list(d), { type: 'remove', id: a.id as string })
+        if (!r.ok) return fx(0, 0, 0, r.reason)
+        write(d, r.next)
+        return fx(0, 1, 0, 'Removes a lyric')
+      }
+    }
+  ]
+}
+
 const IDS = { t: 'strs', max: 500 } as const
 const libCheck = (a: Args, ctx: OpsContext): string | null => {
   for (const id of a.ids as string[]) {
@@ -1287,6 +1880,62 @@ function group<T>(ids: string[], ctx: OpsContext, pick: (f: Facts) => T): [T, st
   }
   return [...m.values()]
 }
+
+const seqName = { t: 'str', max: SEQUENCE_NAME_MAX } as const
+const seqDefs: OpDef[] = [
+  {
+    name: 'sequence.create',
+    destructive: false,
+    description: 'Create a new empty sequence (an independent timeline) with a name.',
+    target: 'project',
+    params: { name: seqName },
+    risk: () => 'safe',
+    check: (p, a) => (cleanSequenceName(a.name) ? ((p.sequences?.length ?? 0) + 1 >= MAX_SEQUENCES ? `A project can have at most ${MAX_SEQUENCES} sequences.` : null) : 'Give the sequence a name.'),
+    apply: (d, a) => {
+      createSequence(d, a.name as string)
+      return fx(1, 0, 0, 'Adds 1 sequence')
+    }
+  },
+  {
+    name: 'sequence.rename',
+    destructive: false,
+    description: 'Rename a sequence.',
+    target: 'project',
+    params: { id: ID, name: seqName },
+    risk: () => 'safe',
+    check: (p, a) => (sequenceArrangement(p, a.id as string) ? (cleanSequenceName(a.name) ? null : 'Give the sequence a name.') : 'That sequence is not in the project.'),
+    apply: (d, a) => {
+      renameSequence(d, a.id as string, a.name as string)
+      return fx(0, 0, 1, 'Renames a sequence')
+    }
+  },
+  {
+    name: 'sequence.duplicate',
+    destructive: false,
+    description: 'Copy a sequence with all its contents into a new, independent sequence.',
+    target: 'project',
+    params: { id: ID },
+    risk: () => 'safe',
+    check: (p, a) => (sequenceArrangement(p, a.id as string) ? ((p.sequences?.length ?? 0) + 1 >= MAX_SEQUENCES ? `A project can have at most ${MAX_SEQUENCES} sequences.` : null) : 'That sequence is not in the project.'),
+    apply: (d, a) => {
+      duplicateSequence(d, a.id as string)
+      return fx(1, 0, 0, 'Copies 1 sequence')
+    }
+  },
+  {
+    name: 'sequence.remove',
+    destructive: true,
+    description: 'Remove a sequence and its contents. Refused while another sequence uses it; the primary sequence cannot be removed.',
+    target: 'project',
+    params: { id: ID },
+    risk: () => 'review',
+    check: (p, a) => removeSequenceRefusal(p, a.id as string),
+    apply: (d, a) => {
+      removeSequence(d, a.id as string)
+      return fx(0, 1, 0, 'Removes 1 sequence')
+    }
+  }
+]
 
 const libDefs: OpDef[] = [
   {
@@ -1392,7 +2041,7 @@ const libDefs: OpDef[] = [
   }
 ]
 
-export const OPS: readonly OpDef[] = [...defs, ...libDefs]
+export const OPS: readonly OpDef[] = [...defs, ...seqDefs, ...libDefs]
 export const opByName = (n: string): OpDef | undefined => OPS.find((o) => o.name === n)
 
 /** Things that are deliberately not operations (tested): files, removal from the Library, jobs, security, paths. */

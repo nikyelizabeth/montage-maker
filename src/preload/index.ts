@@ -60,6 +60,7 @@ import type {
   UnlockResult
 } from '../shared/types'
 import type { SnapshotInfo } from '../shared/snapshotTypes'
+import type { MaintHealthSnapshot } from '../shared/maint'
 import type { ExportRequest, ExportTargets } from '../shared/exportFormats'
 import type { SmartCollection } from '../shared/smart'
 import type {
@@ -331,6 +332,15 @@ const api = {
     info: (): Promise<StorageInfo> => ipcRenderer.invoke('storage:info'),
     clear: (kind: StorageKind): Promise<{ ok: boolean; error?: string }> => ipcRenderer.invoke('storage:clear', kind)
   },
+  /** Maintenance centre (Settings → Maintenance): health + confirm-gated repairs. */
+  maint: {
+    health: (): Promise<MaintHealthSnapshot> => ipcRenderer.invoke('maint:health'),
+    repair: (
+      id: string,
+      confirmed: boolean
+    ): Promise<{ ok: boolean; error?: string; pruned?: string[] }> => ipcRenderer.invoke('maint:repair', id, confirmed),
+    openReport: (filePath: string): Promise<string> => ipcRenderer.invoke('maint:openReport', filePath)
+  },
   onProjectLoaded: (cb: (p: OpenedProject | LockedProjectFile) => void): (() => void) => listen('project:loaded', cb),
 
   checkRender: (p: Project): Promise<RenderCheck> => ipcRenderer.invoke('render:check', p),
@@ -344,9 +354,11 @@ const api = {
     library?: LibraryOutputChoice | null
   ): Promise<string> => ipcRenderer.invoke('jobs:addRender', p, skippedInputs, request ?? null, protectedBy ?? null, projectFile ?? null, library ?? null),
   exportTargets: (p: Project, request: ExportRequest): Promise<ExportTargets> => ipcRenderer.invoke('export:targets', p, request),
-  /** Timeline interchange: main asks where to save (.otio / .xml / .edl) and refuses protected projects. */
-  exportTimeline: (p: Project, protectedBy: string | null, name: string, preferred?: 'otio' | 'edl' | 'fcpxml'): Promise<unknown> =>
+  /** Timeline interchange: main asks where to save (.otio / .xml / .fcpxml / .edl) and refuses protected projects. */
+  exportTimeline: (p: Project, protectedBy: string | null, name: string, preferred?: 'otio' | 'edl' | 'fcpxml' | 'fcpx'): Promise<unknown> =>
     ipcRenderer.invoke('interchange:export', p, protectedBy, name, preferred ?? null),
+  /** Timeline interchange import: open dialog, parse, apply; refuses protected projects. */
+  importTimeline: (p: Project, protectedBy: string | null): Promise<unknown> => ipcRenderer.invoke('interchange:import', p, protectedBy),
   /** Editors found on this computer (ids and names only). */
   timelineApps: (): Promise<unknown> => ipcRenderer.invoke('interchange:apps'),
   /** Saves the timeline for one of `timelineApps`, starts it and shows the file. */
@@ -460,6 +472,26 @@ const api = {
     onProgress: (cb: (p: ModelsProgress) => void): (() => void) => listen('models:progress', cb)
   },
 
+  /**
+   * Optional sound packs (REACH-03 / SOUND-PACKS). Renderer never passes write roots.
+   * `listLoops` feeds the Loop browser; remote download stays disabled in main until pins + URL exist.
+   */
+  soundPacks: {
+    list: (): Promise<{ ok: true; packs: Array<{ id: string; displayName: string; version: string; state: string; licenceSummary: string; tags: string[]; installedVersion: string | null }>; rootLabel: string; remoteEnabled: boolean } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('soundPacks:list'),
+    listLoops: (): Promise<{ ok: true; loops: Array<{ id: string; title: string; src: string; tags: string[]; packId?: string; licenceId?: string; durationSec?: number; bpm?: number }> } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('soundPacks:listLoops'),
+    setRoot: (): Promise<{ ok: true; packs: Array<{ id: string; displayName: string; version: string; state: string; licenceSummary: string; tags: string[]; installedVersion: string | null }>; rootLabel: string; remoteEnabled: boolean } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('soundPacks:setRoot'),
+    install: (packId: string): Promise<{ ok: true; record?: unknown } | { ok: false; reason: string }> => ipcRenderer.invoke('soundPacks:install', packId),
+    cancel: (): Promise<{ ok: true } | { ok: false; reason: string }> => ipcRenderer.invoke('soundPacks:cancel'),
+    verify: (packId: string): Promise<{ ok: true; record?: unknown } | { ok: false; reason: string }> => ipcRenderer.invoke('soundPacks:verify', packId),
+    remove: (packId: string, confirmed: boolean): Promise<{ ok: true } | { ok: false; reason: string }> =>
+      ipcRenderer.invoke('soundPacks:remove', packId, confirmed),
+    onProgress: (cb: (p: { jobId: string; packId: string; phase: string; bytesReceived?: number; bytesTotal?: number; reason?: string }) => void): (() => void) =>
+      listen('soundPacks:progress', cb)
+  },
+
   profile: {
     get: (): Promise<Profile> => ipcRenderer.invoke('profile:get'),
     set: (patch: Partial<Profile>): Promise<Profile> => ipcRenderer.invoke('profile:set', patch),
@@ -478,9 +510,10 @@ const api = {
     switchFromLock:(): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('profiles:switchFromLock'),
     setAccountSettings: (patch: Partial<AccountSettings>, auth: Secret): Promise<ProfileOp<{ settings: AccountSettings }>> => invokeSecret('profiles:setAccountSettings', [patch, auth], [1]),
     selfSignup: (name: string): Promise<ProfileOp<{ id: string }>> => ipcRenderer.invoke('profiles:selfSignup', name),
-    create: (input: { displayName: string; username?: string; parent?: string }, auth: Secret): Promise<ProfileOp<{ id: string; location: string }>> =>
+    create: (input: { displayName: string; username?: string; parent?: string; avatar?: string }, auth: Secret): Promise<ProfileOp<{ id: string; location: string }>> =>
       invokeSecret('profiles:create', [input, auth], [1]),
     rename: (id: string, name: string): Promise<ProfileOp> => ipcRenderer.invoke('profiles:rename', id, name),
+    setAvatar: (id: string, avatarBase64: string | null): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setAvatar', id, avatarBase64),
     setUsername: (username: string | null): Promise<ProfileOp> => ipcRenderer.invoke('profiles:setUsername', username),
     setAdmin: (id: string, on: boolean, auth: Secret): Promise<ProfileOp> => invokeSecret('profiles:setAdmin', [id, on, auth], [2]),
     remove: (id: string, typed: string, auth: Secret): Promise<ProfileOp<{ folderKept: boolean }>> => invokeSecret('profiles:remove', [id, typed, auth], [2]),
@@ -804,6 +837,8 @@ const api = {
     onSlot: (cb: (n: unknown) => void): (() => void) => listen('plugins:slot', cb),
     /** DAW-E3a2: "Re-enable" a slot bypassed after a crash. */
     reenableSlot: (chain: string, slotId: string): Promise<{ ok: boolean }> => ipcRenderer.invoke('plugins:slot:reenable', chain, slotId),
+    /** A running slot's parameters (id + bounded name); [] when it does not run or its plugin did not list them. */
+    slotParams: (chain: string, slotId: string): Promise<{ ok: boolean; params?: { id: number; name: string }[] }> => ipcRenderer.invoke('plugins:slot:params', chain, slotId),
     /** DAW-E4a2: save refresh: the current settings of every running hosted slot (base64), or why a slot kept its old ones. */
     captureStates: (): Promise<unknown> => ipcRenderer.invoke('plugins:captureStates'),
     /** DAW-E4a2: this profile's presets of one plugin (names only), one preset's state, save one (main checks the protected rule). */
@@ -849,11 +884,25 @@ const api = {
     open: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:open', choice),
     close: (): Promise<unknown> => ipcRenderer.invoke('audio:close'),
     tone: (on: boolean): Promise<unknown> => ipcRenderer.invoke('audio:tone', on),
+    /** Master loudness + scopes analysis on/off (running engine only; never starts it). */
+    loudnessTap: (on: boolean): Promise<unknown> => ipcRenderer.invoke('audio:loudnessTap', on),
     controlPanel: (): Promise<unknown> => ipcRenderer.invoke('audio:controlPanel'),
     /** DAW-ASIO2c §5: plays the impulse on output 1 + 2, records input 1, stores the measured round trip for this setup. */
     measureRoundTrip: (inputChannel?: number): Promise<unknown> => ipcRenderer.invoke('audio:measureRoundTrip', inputChannel),
+    /** R12b-hardware-inserts: ping a hardware insert (1-based send output pair, return input); { samples, sampleRate, confidence }. */
+    pingHardwareInsert: (sendOutput: number, returnInput: number): Promise<unknown> => ipcRenderer.invoke('audio:pingHardwareInsert', sendOutput, returnInput),
     /** DAW-ASIO2d: the stored round trip for the open setup (backend + driver + buffer + rate), or null. Read only. */
     measuredRoundTrip: (): Promise<unknown> => ipcRenderer.invoke('audio:measuredRoundTrip'),
+    /**
+     * Acoustic Space Designer: measure a room (sweep out, microphone in; the IR stays in main), preview edits on it, save it
+     * as project audio (encrypted in a protected project), or forget it. Results are `{ ok, value }` / `{ ok: false, error }`.
+     */
+    space: {
+      measure: (opts?: unknown): Promise<unknown> => ipcRenderer.invoke('audio:space:measure', opts),
+      preview: (edit: unknown): Promise<unknown> => ipcRenderer.invoke('audio:space:preview', edit),
+      save: (req: unknown): Promise<unknown> => ipcRenderer.invoke('audio:space:save', req),
+      clear: (): Promise<unknown> => ipcRenderer.invoke('audio:space:clear')
+    },
     /** Saved choice, what would be opened now (with fallback notices), and the live state. */
     setup: (): Promise<unknown> => ipcRenderer.invoke('audio:setup'),
     savePrefs: (choice: unknown): Promise<unknown> => ipcRenderer.invoke('audio:savePrefs', choice),
@@ -865,6 +914,9 @@ const api = {
     recPresetGet: (): Promise<unknown> => ipcRenderer.invoke('audio:recPreset:get'),
     srcQualityGet: (): Promise<unknown> => ipcRenderer.invoke('audio:srcQuality:get'),
     srcQualitySet: (quality: string): Promise<unknown> => ipcRenderer.invoke('audio:srcQuality:set', quality),
+    /** R12b "Sampler memory": { budgetMb } (MiB, one of SAMPLE_STREAM_BUDGET_CHOICES_MB); applies at the next engine start. */
+    sampleStreamGet: (): Promise<unknown> => ipcRenderer.invoke('audio:sampleStream:get'),
+    sampleStreamSet: (budgetMb: number): Promise<unknown> => ipcRenderer.invoke('audio:sampleStream:set', budgetMb),
     /** DAW-MC2b "Processing threads": { value: 'auto' | 0..15, logicalCores }; applied at the next device open. */
     engineWorkersGet: (): Promise<unknown> => ipcRenderer.invoke('audio:engineWorkers:get'),
     engineWorkersSet: (value: 'auto' | number): Promise<unknown> => ipcRenderer.invoke('audio:engineWorkers:set', value),
@@ -877,9 +929,15 @@ const api = {
       save: (preset: unknown, overwrite: boolean, protectedProject: boolean): Promise<unknown> => ipcRenderer.invoke('trackPresets:save', preset, overwrite, protectedProject),
       remove: (id: string): Promise<unknown> => ipcRenderer.invoke('trackPresets:delete', id)
     },
+    /** MX-8 mix templates (main: mixerSnapshotTemplateStore.ts). Replies are `{ ok, reason }`; no path crosses. */
+    mixTemplates: {
+      list: (): Promise<unknown> => ipcRenderer.invoke('mixTemplates:list'),
+      save: (template: unknown, overwrite: boolean, protectedProject: boolean): Promise<unknown> => ipcRenderer.invoke('mixTemplates:save', template, overwrite, protectedProject),
+      remove: (id: string): Promise<unknown> => ipcRenderer.invoke('mixTemplates:delete', id)
+    },
     debugUnplug: (plugged: boolean): Promise<unknown> => ipcRenderer.invoke('audio:debugUnplug', plugged),
-    /** Test hooks only: manual null clock with a test input of `channels` channels / advance it by `frames`. */
-    debugNull: (channels: number, opts?: { realtime: boolean }): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels, opts),
+    /** Test hooks only: manual null clock with a test input of `channels` channels / advance it by `frames`. Optional `loopbackDelayFrames` for Measure round-trip shots. */
+    debugNull: (channels: number, opts?: { realtime?: boolean; loopbackDelayFrames?: number }): Promise<unknown> => ipcRenderer.invoke('audio:debugNull', channels, opts),
     debugAdvance: (frames: number): Promise<unknown> => ipcRenderer.invoke('audio:debugAdvance', frames),
     onState: (cb: (s: unknown) => void): (() => void) => listen('audio:state', cb),
     onMeters: (cb: (m: unknown) => void): (() => void) => listen('audio:meters', cb),
@@ -897,6 +955,8 @@ const api = {
       watchPdc: (open: boolean): Promise<unknown> => ipcRenderer.invoke('audio:pdc:watch', open),
       /** DAW-E6-3: PDC figures (graph track ids and sample counts only). */
       onPdc: (cb: (n: unknown) => void): (() => void) => listen('audio:pdc', cb),
+      /** R12b: low-latency record mode for the live (armed / monitored) graph track ids; `{ ok, applied }` or `{ ok: false, error }`. */
+      setLowLatency: (on: boolean, tracks: string[]): Promise<unknown> => ipcRenderer.invoke('audio:pdc:lowLatency', on, tracks),
       /** DAW-E6c: the Performance panel is open (main asks the engine for load figures at 2 Hz) or closed. */
       watchPerf: (open: boolean): Promise<unknown> => ipcRenderer.invoke('audio:perf:watch', open),
       /** DAW-E6c: load figures (graph track ids and numbers only). */
@@ -906,6 +966,17 @@ const api = {
     midiFile: {
       import: (): Promise<unknown> => ipcRenderer.invoke('music:midi:import'),
       export: (section: unknown): Promise<unknown> => ipcRenderer.invoke('music:midi:export', section)
+    },
+    /** Audio CD master image + burn (R12b). Dialogs run in main; the window gets opaque file tokens only. Editor window only. */
+    audioCd: {
+      addTracks: (): Promise<unknown> => ipcRenderer.invoke('music:cd:addTracks'),
+      writeImage: (req: unknown): Promise<unknown> => ipcRenderer.invoke('music:cd:writeImage', req),
+      openImage: (): Promise<unknown> => ipcRenderer.invoke('music:cd:openImage'),
+      drives: (): Promise<unknown> => ipcRenderer.invoke('music:cd:drives'),
+      burn: (req: unknown): Promise<unknown> => ipcRenderer.invoke('music:cd:burn', req),
+      cancel: (): Promise<unknown> => ipcRenderer.invoke('music:cd:cancel'),
+      /** Burn phases and progress (`{ phase, percent? , message? }`). */
+      onBurnEvent: (cb: (e: unknown) => void): (() => void) => listen('music:cd:burnEvent', cb)
     },
     /**
      * Labs track import/export (1.6.13). Open/save dialogs run in main.
@@ -937,7 +1008,8 @@ const api = {
     /** Input recording (DAW-C2b). `available` is false in a normal build until the capture sink exists (DAW-C5): then show no record controls. */
     rec: {
       available: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:available'),
-      configure: (tracks: number[][], graphTracks?: (string | null)[]): Promise<unknown> => ipcRenderer.invoke('audio:rec:configure', tracks, graphTracks),
+      /** Per recording track: input channels, or (protocol 39) `{ source: 'track' | 'bus', id }` / `{ source: 'master', silence }`. */
+      configure: (tracks: (number[] | { source: string; id?: string; silence?: string })[], graphTracks?: (string | null)[]): Promise<unknown> => ipcRenderer.invoke('audio:rec:configure', tracks, graphTracks),
       track: (track: number, change: { armed?: boolean; gain?: number; monitor?: 'off' | 'software' }): Promise<unknown> => ipcRenderer.invoke('audio:rec:track', track, change),
       /** `opts`: punch/loop window (timeline samples), `playFrom` (pre-roll) and `play` (default true: the transport runs with the take). */
       start: (opts?: { window?: { punchIn?: number; punchOut?: number; loopStart?: number; loopEnd?: number }; playFrom?: number; play?: boolean }): Promise<unknown> => ipcRenderer.invoke('audio:rec:start', opts),
@@ -981,8 +1053,23 @@ const api = {
       /** DAW-CARRY-4: reverse / consolidate / bounce audio clips into new audio. Reply `{ ok, made, bytes }` or `{ ok: false, error }`. */
       clips: (section: unknown, op: 'reverse' | 'consolidate' | 'bounce', clipIds: string[], refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:clips', section, op, clipIds, refs),
       /** DAW-E9: stretch / pitch-shift one clip from its original audio. Reply `{ ok, made?, cached?, reset? }` or `{ ok: false, error }`. */
-      stretch: (section: unknown, clipId: string, settings: { ratio: number; semitones: number; quality: 'draft' | 'normal' | 'high'; warp?: Array<{ src: number; dst: number }>; tune?: { scale: 'chromatic' | 'major' | 'minor'; key: number; amount: number; speed: number } }, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:stretch', section, clipId, settings, refs)
+      stretch: (section: unknown, clipId: string, settings: { ratio: number; semitones: number; quality: 'draft' | 'normal' | 'high'; warp?: Array<{ src: number; dst: number }>; tune?: { scale: 'chromatic' | 'major' | 'minor'; key: number; amount: number; speed: number } }, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:stretch', section, clipId, settings, refs),
+      /** R12b: process one clip offline from its original audio through a step history. Reply `{ ok, made?, cached?, reset? }` or `{ ok: false, error }`. */
+      offline: (section: unknown, clipId: string, history: unknown, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:offline', section, clipId, history, refs)
     }
+  },
+
+  /** Data disc burner (R12b): dialogs run in main; the window gets opaque file tokens only. Editor window only. */
+  dataDisc: {
+    /** `kind` 'files' or 'folder'; `{ ok, items: { token, name, dir, bytes, files }[], failed }`. */
+    add: (kind: 'files' | 'folder'): Promise<unknown> => ipcRenderer.invoke('disc:data:add', { kind }),
+    plan: (req: { tokens: string[]; label: string }): Promise<unknown> => ipcRenderer.invoke('disc:data:plan', req),
+    drives: (): Promise<unknown> => ipcRenderer.invoke('disc:data:drives'),
+    saveIso: (req: { tokens: string[]; label: string }): Promise<unknown> => ipcRenderer.invoke('disc:data:saveIso', req),
+    burn: (req: { tokens: string[]; label: string; recorderId: string }): Promise<unknown> => ipcRenderer.invoke('disc:data:burn', req),
+    cancel: (): Promise<unknown> => ipcRenderer.invoke('disc:data:cancel'),
+    /** Burn phases and progress (`{ phase, percent?, message? }`). */
+    onBurnEvent: (cb: (e: unknown) => void): (() => void) => listen('disc:data:burnEvent', cb)
   },
 
   /** Operation layer audit trail (editor only; content-free entries). */

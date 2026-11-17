@@ -81,6 +81,18 @@ Slice markers are saved with the project and come back when you reopen it. When 
 - Other formats (EXS, NKI) are not supported yet.
 - Licences: a patch does not grant any right to the sample audio. Use only sounds you made or are licensed to use, and check the licence of any sample library before you share a patch with its samples.
 
+## Long samples play from disk
+
+While you listen, a long sample (more than about 44 seconds of stereo at 48 kHz) does not have to sit in memory. The app decodes it once into a private working file for this session, keeps only its first second or so in memory, and reads the rest from disk just ahead of the notes you play.
+
+- **Sampler memory** in **Audio device setup** sets how much memory those samples may use (256 MB to 4 GB, 512 MB by default). A change applies the next time the audio engine starts. See [Choose audio and MIDI devices](devices.md).
+- Export, bounce and freeze load every sample fully, so the result never depends on disk speed.
+- If the disk cannot keep up, a note can briefly go silent; it is never cut short in an export. If there is no room for the working file, the sample simply stays in memory.
+- Protected samples, and every sample while a protected project or profile is open, always stay in memory: no decoded copy is written to disk.
+- The working files are deleted when you close the project's audio session, lock, log out or quit, and anything left by a crash is removed the next time the app starts.
+
+![Sampler memory in Audio device setup](images/sampler-memory-setting.png)
+
 ## Privacy
 
 In a protected profile the imported samples are encrypted like any other media. No readable copy is written to disk.

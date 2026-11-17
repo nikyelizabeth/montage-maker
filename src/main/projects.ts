@@ -5,6 +5,7 @@ import { wipingSecrets, type SecretInput } from '../shared/secretBytes'
 import { writeAtomic } from './atomic'
 import type { DomainKey } from './chunked'
 import { APP_DOMAIN, keyring } from './keyring'
+import type { KeyHandle } from './vault/cryptoBackend'
 import { isEncrypted } from './security'
 import { domainOwnsAudio, migrateMusicAudio, migrateProfileRawAudio, pendingAudioProjects, queueMusicAudio, queueMusicAudioRead, recordAudioMigrationFailure, savePendingAudioProjects, serializeAudioProtection } from './audioProtectionMigration'
 import { isProtectedEnvelope, openEnvelope, ProjectLockedError, rewrapEnvelope, sealProject, type ProtectedEnvelope } from './projectFile'
@@ -304,8 +305,8 @@ async function recoverSessionWith(recoveryKey: string, next: SecretInput): Promi
  * What the cover store needs about a project file: whether it is password-protected, its record id, and
  * its key (null while locked here). Reads only the envelope header; nothing is decrypted.
  */
-export async function projectCoverKey(file: string): Promise<{ protected: boolean; id: string | null; key: Buffer | null }> {
+export async function projectCoverKey(file: string): Promise<{ protected: boolean; id: string | null; key: KeyHandle | null }> {
   const raw = await readProjectFile(file).catch(() => null)
   if (!isProtectedEnvelope(raw)) return { protected: false, id: null, key: null }
-  return { protected: true, id: raw.record.id, key: entered.has(raw.record.id) ? keyring.keyFor(raw.record.id, 'project') : null } // raw key: the cover store seals with encryptBuffer (cp3 moves it behind the backend)
+  return { protected: true, id: raw.record.id, key: entered.has(raw.record.id) ? keyring.handleFor(raw.record.id, 'project') : null }
 }

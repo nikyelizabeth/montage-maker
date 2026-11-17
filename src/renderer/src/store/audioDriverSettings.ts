@@ -11,6 +11,9 @@ export const openAsioDriverSettings = (): Promise<unknown> => window.api.audio.c
 export const loadEngineWorkers = (): Promise<unknown> => window.api.audio.engineWorkersGet()
 /** Saves the setting; the service applies it at the next device open. */
 export const saveEngineWorkers = (value: 'auto' | number): Promise<unknown> => window.api.audio.engineWorkersSet(value)
+/** R12b "Sampler memory": { budgetMb } (MiB); applies the next time the audio engine starts. */
+export const loadSampleStreamBudget = (): Promise<unknown> => window.api.audio.sampleStreamGet()
+export const saveSampleStreamBudget = (budgetMb: number): Promise<unknown> => window.api.audio.sampleStreamSet(budgetMb)
 
 const roundTripListeners = new Set<() => void>()
 

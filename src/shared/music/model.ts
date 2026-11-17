@@ -14,6 +14,7 @@ import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, MAX_TICKS, SAMPLE_RATES, TempoMap, va
 import { isInt, isMusicId, isObj, isSample } from './check'
 import { checkEnvelope, readEnvelope, sliceEnvelope, type EnvPoint } from './clipEnvelope'
 import { chainProblem, type MusicInsert } from '../audioInserts'
+import { feedsReachWithKeys, keyFromProblem } from './keyRouting'
 import { chainEditProblem, PLUGIN_STATE_CAPS, readSlot, sectionStateBytes } from '../plugins/pluginState'
 import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../audioGraph'
 import { ChannelLayoutError, defaultLayout, defaultRouting, parseRoutingMatrix, type RoutingMatrix } from './channelLayout'
@@ -25,9 +26,16 @@ import { validateMidiVisual, type MidiVisualSection } from './midiVisual'
 import { applyMidiCommand, validateMidiData, type MidiCommand, type MidiData } from './midi'
 import { sourcesOf, validateSources, type MusicSource } from './sources'
 import { clipStretchProblem, scaleClipShape, type ClipStretch } from './clipStretchCore'
+import { clipOfflineProblem, type ClipOffline } from './clipOfflineCore'
 import { CompError, compRegions, toTake, validateComping, type Comp, type CompPick, type CompRegion, type FadeCurve, type MusicTake, type NewTake, type TakeLane } from './comping'
 import { musicOpFamily, runMusicBatchCommands, wrapAutomationRunResult } from './musicModelComplexityHelpers'
 import { gameMetadataProblem, type GameMetadata } from '../gameMetadata'
+import { vcaListProblem } from './vcaModel'
+import { mixSnapshotStoreProblem } from './mixerSnapshotModel'
+import { macroListProblem } from './macroModel'
+import { modulationListProblem } from './modulationModel'
+import { recordOnSignalProblem, type RecordOnSignalSettings } from './recordSafe'
+import { DEFAULT_SURROUND_PAN, isSurroundPanFormat, parseSurroundPan, SurroundPanError, type SurroundPan, type SurroundPanFormat } from './surroundPan'
 
 export type { MusicSource }
 
@@ -81,6 +89,8 @@ export interface MusicClip {
   gainEnv?: Array<{ at: number; db: number }>
   /** Optional game-audio metadata (see `gameMetadata.ts`). Absent unless used; unknown keys inside are kept. */
   game?: GameMetadata
+  /** R12b: offline process history + the original range it renders from (see clipOfflineCore.ts). Optional; never together with `stretch`. */
+  offline?: ClipOffline
   [unknown: string]: unknown
 }
 /** DAW-C7: a send from a track to an aux return. `post` taps after the fader (follows it); otherwise pre-fader (not moved by it). */
@@ -135,6 +145,17 @@ export interface MusicTrack {
    * plays nothing (see `instrumentOutputs.ts`).
    */
   instrumentOutput?: { track: string; bus: number }
+  /** 1.6.14: record-safe lock — while true the track cannot be armed (see recordSafe.ts). Absent = unlocked. */
+  recordSafe?: boolean
+  /** 1.6.14: optional threshold-triggered record with pre-roll (see recordSafe.ts). Absent = off. */
+  recordOnSignal?: RecordOnSignalSettings
+  /** 1.6.14: inactive track — kept with every setting but not loaded, played or rendered (see inactiveTracks.ts). Absent = active. */
+  inactive?: boolean
+  /**
+   * R12b: surround panner settings (see `surroundPan.ts`, validated by `parseSurroundPan`). Used only while the master format
+   * is surround; a stereo master ignores it and keeps the data. Absent = front centre defaults.
+   */
+  surroundPan?: SurroundPan
   [unknown: string]: unknown
 }
 /**
@@ -158,7 +179,8 @@ export interface MusicSection {
   timeSigMap: SigEvent[]
   keySig?: string | null
   tracks: MusicTrack[]
-  master: { gainDb: number; inserts?: MusicInsert[]; [unknown: string]: unknown }
+  /** `format` (R12b): a surround master bus format (lcr, 5.1, 7.1, 7.1.4). Absent = stereo; "2.0" is never stored. */
+  master: { gainDb: number; inserts?: MusicInsert[]; format?: SurroundPanFormat; [unknown: string]: unknown }
   markers: MusicMarker[]
   loop?: MusicRange
   /** DAW-C7: punch in/out range (the recording gate uses it; the range itself is data). */
@@ -242,6 +264,11 @@ function validateClip(c: unknown, where: string): void {
     const p = clipStretchProblem(x.stretch)
     if (p) bad(`clip ${String(x.id)}: ${p}`)
   }
+  if (x.offline !== undefined) {
+    const p = clipOfflineProblem(x.offline)
+    if (p) bad(`clip ${String(x.id)}: ${p}`)
+    if (x.stretch !== undefined) bad(`clip ${String(x.id)}: a clip cannot have both stretch and offline processes`)
+  }
   if (x.game !== undefined) {
     const p = gameMetadataProblem(x.game)
     if (p) bad(`clip ${String(x.id)}: ${p}`)
@@ -262,6 +289,10 @@ function validateMixRefs(tracks: Record<string, unknown>[]): void {
   for (const t of tracks) {
     const id = String(t.id)
     if (t.invert !== undefined && typeof t.invert !== 'boolean') bad(`track ${id}: invert must be true or false`)
+    if (t.surroundPan !== undefined) {
+      if (!OUTPUT_TRACK_TYPES.includes(String(t.type))) bad(`track ${id}: ${String(t.type)} tracks have no surround pan`)
+      try { parseSurroundPan(t.surroundPan) } catch (e) { bad(`track ${id}: ${e instanceof SurroundPanError ? e.message : 'surround pan is invalid'}`) }
+    }
     if (t.parent !== undefined && t.parent !== null) {
       const parent = byId.get(t.parent)
       if (!isMusicId(t.parent) || !parent || !MIX_PARENT_TYPES.includes(String(parent.type))) bad(`track ${id}: parent must be a folder or group bus`)
@@ -347,6 +378,12 @@ function validateSectionTracks(tracks: unknown[]): number {
       const o = tr.instrumentOutput as Record<string, unknown>
       if (tr.type !== 'aux' || !isObj(o) || !isMusicId(o.track) || !isInt(o.bus) || (o.bus as number) < 1 || (o.bus as number) > 7) bad(`track ${String(tr.id)}: instrument output is invalid`)
     }
+    if (tr.recordSafe !== undefined && typeof tr.recordSafe !== 'boolean') bad(`track ${String(tr.id)}: recordSafe must be true or false`)
+    if (tr.inactive !== undefined && typeof tr.inactive !== 'boolean') bad(`track ${String(tr.id)}: inactive must be true or false`)
+    if (tr.recordOnSignal !== undefined) {
+      const p = recordOnSignalProblem(tr.recordOnSignal)
+      if (p) bad(`track ${String(tr.id)}: ${p}`)
+    }
   }
   return clipCount
 }
@@ -395,6 +432,8 @@ function validateSection(s: Record<string, unknown>): MusicSection {
   if (!isObj(s.master) || !isDb((s.master as Record<string, unknown>).gainDb)) bad('master gain is missing or out of range')
   const panLawDb = (s.master as Record<string, unknown>).panLawDb // MX-4: absent = -3 (the law every older project was mixed with)
   if (panLawDb !== undefined && !(PAN_LAWS_DB as readonly unknown[]).includes(panLawDb)) bad('pan law is not 0, -3, -4.5 or -6 dB')
+  const masterFormat = (s.master as Record<string, unknown>).format // R12b: absent = stereo
+  if (masterFormat !== undefined && !isSurroundPanFormat(masterFormat)) bad('master format must be lcr, 5.1, 7.1 or 7.1.4')
   const masterInserts = (s.master as Record<string, unknown>).inserts
   if (masterInserts !== undefined) {
     const p = chainProblem(masterInserts)
@@ -605,6 +644,10 @@ export type MusicCommand =
   | { op: 'setMaster'; gainDb: number }
   /** MX-4: project pan law in dB (0, -3, -4.5 or -6). -3 removes the field (the default every older project uses). */
   | { op: 'setPanLaw'; panLawDb: number }
+  /** R12b: surround master format (lcr, 5.1, 7.1, 7.1.4); `null` = stereo and removes the field. Track panner data is kept. */
+  | { op: 'setMasterFormat'; format: SurroundPanFormat | null }
+  /** R12b: merges `pan` into the track's surround panner settings (missing fields keep their value or the default). */
+  | { op: 'setSurroundPan'; id: string; pan: Partial<SurroundPan> }
   /**
    * DAW-C8: replaces the insert chain of a track (`target` = track id) or of the master (`target` = "@master"). Every chain
    * edit (add, remove, reorder, bypass, dry/wet, parameter, paste, preset) is built with the pure helpers in `audioInserts.ts`
@@ -618,6 +661,20 @@ export type MusicCommand =
    * undo step. Corrupt/newer slots may only be carried unchanged. An empty list removes the key.
    */
   | { op: 'setPluginSlots'; target: string; slots: unknown[]; label?: string }
+  /**
+   * Replaces the section's space presets (`spacePresets.ts`: build the list with putSpace/removeSpace so entries this build
+   * cannot read are carried unchanged). `sources`: the presets' IR audio, added in the same step when not listed yet.
+   * An empty list removes the key. "Save space" sends it in a batch with the setInserts that points a reverb at it.
+   */
+  | { op: 'setSpaces'; spaces: unknown[]; sources?: MusicSource[]; label?: string }
+  /** G-4: replaces the mixer VCA list (`vca.ts`: build it with the command helpers there). Validated; an empty list removes the key. */
+  | { op: 'setVcas'; vcas: unknown[]; label?: string }
+  /** G-4: replaces the mixer macro list (`macros.ts` builds it; moving a macro is a batch with the values it sets). */
+  | { op: 'setMacros'; macros: unknown[]; label?: string }
+  /** EP-2: replaces the modulator list (`modulation.ts` builds it). Validated; an empty list removes the key. */
+  | { op: 'setModulation'; modulators: unknown[]; label?: string }
+  /** MX-8: replaces the mixer snapshot store (`mixerSnapshot.ts` builds it). Validated; `null` removes the key. */
+  | { op: 'setMixSnapshots'; store: unknown; label?: string }
   /** `source` (for a `music` media reference): added to `sources` in the same step when its id is not listed yet. */
   | { op: 'addClip'; trackId: string; clip: NewClip; source?: MusicSource }
   | { op: 'moveClip'; id: string; start: number; trackId?: string }
@@ -655,6 +712,17 @@ export type MusicCommand =
    * Start, gain and anchor stay; fades and gain envelope scale to the new length. `source` is added when new (see clipStretch.ts).
    */
   | { op: 'setClipStretch'; id: string; media: MediaRef; sourceStart: number; length: number; stretch: ClipStretch | null; source?: MusicSource }
+  /**
+   * R12b: points the clip at its offline-processed (derived) audio with the process history, or back at the original (`offline: null`).
+   * Same shape as `setClipStretch` (see clipOffline.ts); refused on a stretched clip.
+   */
+  | { op: 'setClipOffline'; id: string; media: MediaRef; sourceStart: number; length: number; offline: ClipOffline | null; source?: MusicSource }
+  /** 1.6.14: per-track record-safe lock (refuses arming while true). */
+  | { op: 'setRecordSafe'; id: string; safe: boolean }
+  /** 1.6.14: threshold-triggered record with pre-roll; `null` clears the settings. */
+  | { op: 'setRecordOnSignal'; id: string; settings: RecordOnSignalSettings | null }
+  /** 1.6.14: marks a track inactive (not played or rendered, all settings kept) or active again. Bulk = a `batch` of these. */
+  | { op: 'setTrackInactive'; id: string; inactive: boolean }
   /** DAW-D12b cp1: adds a drum pattern (its id must be new). Patterns are data until converted to a MIDI clip. */
   | { op: 'addDrumPattern'; id: string; length: number; stepTicks: number }
   /** DAW-D12b cp1: adds a row (kick, snare, ...) with every step off. */
@@ -687,11 +755,17 @@ export function commandLabel(c: MusicCommand): string {
     case 'setInstrument': return c.instrument ? 'Change instrument' : 'Remove instrument'
     case 'setInserts': return c.label ?? 'Change inserts'
     case 'setPluginSlots': return c.label ?? 'Change plugins'
+    case 'setSpaces': return c.label ?? 'Change spaces'
+    case 'setVcas': return c.label ?? 'Change VCA'
+    case 'setMacros': return c.label ?? 'Change macros'
+    case 'setModulation': return c.label ?? 'Change modulation'
+    case 'setMixSnapshots': return c.label || 'Change mix snapshots'
     case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
     case 'renameMarker': return 'Rename location'
     case 'removeMarker': return 'Remove location'
     case 'setClipEnvelope': return c.points === null ? 'Remove clip gain envelope' : 'Edit clip gain envelope'
     case 'setClipStretch': return c.stretch === null ? 'Reset stretch and pitch' : 'Stretch and pitch clip'
+    case 'setClipOffline': return c.offline === null ? 'Reset offline processes' : 'Process clip offline'
     case 'setDrumStep': return drumStepLabel(c.patch)
     case 'batch': return c.label
     case 'automationAddPoint':
@@ -703,7 +777,8 @@ export function commandLabel(c: MusicCommand): string {
 }
 
 /** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
-const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'setSpaces' | 'setVcas' | 'setMacros' | 'setModulation' | 'setMixSnapshots' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
+  setClipOffline: 'Process clip offline',
   addMidiTrack: 'Add MIDI track',
   removeEmptyMidiTrack: 'Remove empty MIDI track',
   midi: 'Edit MIDI clip',
@@ -715,6 +790,8 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   setFrozen: 'Freeze track',
   setMaster: 'Change master',
   setPanLaw: 'Change pan law',
+  setMasterFormat: 'Change master format',
+  setSurroundPan: 'Change surround pan',
   addClip: 'Add clip',
   moveClip: 'Move clip',
   trimClip: 'Trim clip',
@@ -726,6 +803,9 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   removeSend: 'Remove send',
   setOutput: 'Change output',
   setInstrumentOutput: 'Link instrument output',
+  setRecordSafe: 'Change record-safe',
+  setRecordOnSignal: 'Change record-on-signal',
+  setTrackInactive: 'Change track active state',
   setLoop: 'Change loop range',
   setPunch: 'Change punch range',
   addTakes: 'Add takes',
@@ -798,7 +878,7 @@ function lockRefusal(s: MusicSection, cmd: MusicCommand): Refusal | null {
   let id: string | undefined
   if (cmd.op === 'setTrack') id = LOCKED_REFUSES.some((k) => cmd[k] !== undefined) ? cmd.id : undefined
   else if (cmd.op === 'setSend' || cmd.op === 'removeSend') id = cmd.trackId
-  else if (cmd.op === 'setOutput') id = cmd.id
+  else if (cmd.op === 'setOutput' || cmd.op === 'setSurroundPan') id = cmd.id
   else if (cmd.op === 'setClipEnvelope') id = locate(s, cmd.id)?.track.id // MX-3b: the envelope is a level edit
   else if (cmd.op === 'automationAddPoint' || cmd.op === 'automationSetPoint' || cmd.op === 'automationMovePoint' || cmd.op === 'automationRemovePoint') id = automationCommandTarget(s, cmd) ?? undefined
   const t = id === undefined ? undefined : findTrack(s, id)
@@ -1063,7 +1143,7 @@ function runRoutingOps(s: MusicSection, cmd: RoutingOpsCommand): MusicSection | 
     const target = findTrack(s, cmd.send.to)
     if (!target || target.type !== 'aux') return no('a send goes to an aux return')
     if (!isDb(cmd.send.level)) return no('send level out of range')
-    if (feedsReach(s, cmd.send.to, t.id)) return no('that send would make a loop')
+    if (feedsReach(s, cmd.send.to, t.id) || feedsReachWithKeys(s, cmd.send.to, t.id)) return no('that send would make a loop')
     const sends = t.sends ?? []
     const exists = sends.some((x) => x.id === cmd.send.id)
     if (!exists && sends.length >= MUSIC_CAPS.sendsPerTrack) return no(`a track holds at most ${MUSIC_CAPS.sendsPerTrack} sends`)
@@ -1082,7 +1162,7 @@ function runRoutingOps(s: MusicSection, cmd: RoutingOpsCommand): MusicSection | 
   if (cmd.to !== MASTER_OUTPUT) {
     const target = findTrack(s, cmd.to)
     if (!target || !OUTPUT_TARGET_TYPES.includes(target.type)) return no('an output goes to master, a group bus or an aux return')
-    if (cmd.to === cmd.id || outputChain(s, cmd.to).includes(cmd.id) || feedsReach(s, cmd.to, cmd.id)) return no('that output would make a loop')
+    if (cmd.to === cmd.id || outputChain(s, cmd.to).includes(cmd.id) || feedsReach(s, cmd.to, cmd.id) || feedsReachWithKeys(s, cmd.to, cmd.id)) return no('that output would make a loop')
   }
   let matrix: RoutingMatrix
   try {
@@ -1119,6 +1199,23 @@ function runPluginSlots(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setPl
   return next
 }
 
+/**
+ * A `setInserts` that sets or changes a sidechain key (`keyFrom`) on an insert is checked (keyFromProblem); a key carried
+ * unchanged from the stored chain is kept as it is, even when it no longer plays (data is never dropped by an unrelated edit).
+ */
+function newKeyProblem(s: MusicSection, target: string, inserts: readonly MusicInsert[]): string | null {
+  const before = target === '@master' ? s.master.inserts ?? [] : findTrack(s, target)?.inserts ?? []
+  for (const x of inserts) {
+    if (x.keyFrom === undefined) continue
+    const old = before.find((y) => y.id === x.id)
+    if (old && old.keyFrom === x.keyFrom && old.type === x.type) continue
+    if (typeof x.keyFrom !== 'string') return 'bad key source'
+    const p = keyFromProblem(s, target, x.type, x.keyFrom)
+    if (p) return p
+  }
+  return null
+}
+
 type TransportOpsCommand = Extract<MusicCommand, { op: 'setLoop' | 'setPunch' | 'setInserts' | 'setMaster' | 'setPanLaw' | 'setTempo' | 'setTimeSig' | 'addMarker' | 'renameMarker' | 'removeMarker' }>
 function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSection | Refusal {
   if (cmd.op === 'setLoop') {
@@ -1138,6 +1235,8 @@ function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSectio
   if (cmd.op === 'setInserts') {
     const p = chainProblem(cmd.inserts)
     if (p) return no(p)
+    const k = newKeyProblem(s, cmd.target, cmd.inserts)
+    if (k) return no(k)
     const list = cmd.inserts.map((x) => ({ ...x, params: x.params.slice() }))
     const known = s.sources ?? []
     const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
@@ -1380,6 +1479,62 @@ function runClipStretch(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setCl
   return mapTrack(withSource, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((c) => (c.id === cmd.id ? clip : c)) }))
 }
 
+/** R12b: swaps the clip's audio for its offline-processed render (or back to the original); same rules as `runClipStretch`. */
+/** 1.6.14: inactive flag only; every other field of the track is left untouched so reactivating restores it exactly. */
+function runTrackInactive(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setTrackInactive' }>): MusicSection | Refusal {
+  if (!findTrack(s, cmd.id)) return no('no such track')
+  if (typeof cmd.inactive !== 'boolean') return no('inactive must be true or false')
+  return mapTrack(s, cmd.id, (x) => {
+    if (cmd.inactive) return { ...x, inactive: true }
+    const { inactive: _gone, ...rest } = x
+    return rest as MusicTrack
+  })
+}
+/** 1.6.14: record-safe lock and record-on-signal settings (one undo each). */
+function runRecordSafe(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setRecordSafe' | 'setRecordOnSignal' }>): MusicSection | Refusal {
+  const t = findTrack(s, cmd.id)
+  if (!t) return no('no such track')
+  if (t.type !== 'audio') return no('Record-safe applies to audio tracks only.')
+  if (cmd.op === 'setRecordSafe') {
+    if (typeof cmd.safe !== 'boolean') return no('record-safe must be true or false')
+    if (cmd.safe) return mapTrack(s, cmd.id, (x) => ({ ...x, recordSafe: true }))
+    return mapTrack(s, cmd.id, (x) => {
+      const { recordSafe: _gone, ...rest } = x
+      return rest as MusicTrack
+    })
+  }
+  if (cmd.settings === null) {
+    return mapTrack(s, cmd.id, (x) => {
+      const { recordOnSignal: _gone, ...rest } = x
+      return rest as MusicTrack
+    })
+  }
+  const p = recordOnSignalProblem(cmd.settings)
+  if (p) return no(p)
+  return mapTrack(s, cmd.id, (x) => ({ ...x, recordOnSignal: { ...cmd.settings! } }))
+}
+
+function runClipOffline(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setClipOffline' }>): MusicSection | Refusal {
+  const at = locate(s, cmd.id)
+  if (!at) return no('no such clip')
+  if (!EDITABLE_TRACK_TYPES.includes(at.track.type)) return no(unsupported(at.track))
+  if (at.clip.stretch !== undefined) return no('reset the stretch before processing this clip offline')
+  if (!isSample(cmd.sourceStart) || !isSample(cmd.length) || cmd.length < 1) return no('clip range out of range')
+  if (cmd.offline !== null) {
+    const p = clipOfflineProblem(cmd.offline)
+    if (p) return no(p)
+  }
+  const known = s.sources ?? []
+  const addSource = cmd.source !== undefined && !known.some((x) => x.id === cmd.source!.id)
+  if (cmd.source !== undefined && cmd.source.id !== cmd.media.id) return no('the new audio does not match the clip')
+  if (cmd.media.kind === 'music' && !known.some((x) => x.id === cmd.media.id) && !addSource) return no('that audio source is not in the project')
+  const withSource: MusicSection = addSource ? { ...s, sources: [...known, cmd.source!] } : s
+  const { offline: _old, gainEnv: _env, ...plain } = at.clip
+  const shape = scaleClipShape(at.clip, cmd.length)
+  const clip: MusicClip = { ...plain, ...shape, media: { kind: cmd.media.kind, id: cmd.media.id }, sourceStart: cmd.sourceStart, length: cmd.length, ...(cmd.offline ? { offline: cmd.offline } : {}) }
+  return mapTrack(withSource, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((c) => (c.id === cmd.id ? clip : c)) }))
+}
+
 type CompOpsCommand = Extract<MusicCommand, { op: 'addTakes' | 'setComp' | 'clearComp' }>
 function runCompOps(s: MusicSection, cmd: CompOpsCommand): MusicSection | Refusal {
   if (cmd.op === 'addTakes') {
@@ -1421,13 +1576,92 @@ function runCompOps(s: MusicSection, cmd: CompOpsCommand): MusicSection | Refusa
 
 const isMusicSection = (r: MusicSection | Refusal): r is MusicSection => 'tracks' in r
 
+/** Upper bound on stored presets, so a runaway caller cannot grow the project without limit. */
+const SPACES_MAX = 512
+
+function runSetSpaces(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setSpaces' }>): MusicSection | Refusal {
+  if (!Array.isArray(cmd.spaces)) return no('spaces must be a list')
+  if (cmd.spaces.length > SPACES_MAX) return no(`at most ${SPACES_MAX} spaces`)
+  const known = s.sources ?? []
+  const fresh = (cmd.sources ?? []).filter((n, i, a) => !known.some((x) => x.id === n.id) && a.findIndex((y) => y.id === n.id) === i)
+  const base: MusicSection = fresh.length ? { ...s, sources: [...known, ...fresh] } : s
+  if (cmd.spaces.length === 0) {
+    const { spaces: _old, ...rest } = base
+    return rest as MusicSection
+  }
+  return { ...base, spaces: cmd.spaces.map((p) => (typeof p === 'object' && p !== null ? structuredClone(p) : p)) }
+}
+
+function runSetVcas(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setVcas' }>): MusicSection | Refusal {
+  const p = vcaListProblem(cmd.vcas, new Set(s.tracks.map((t) => t.id)))
+  if (p) return no(p)
+  if (cmd.vcas.length === 0) {
+    const { vcas: _old, ...rest } = s
+    return rest as MusicSection
+  }
+  return { ...s, vcas: structuredClone(cmd.vcas) }
+}
+
+function runSetMacros(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setMacros' }>): MusicSection | Refusal {
+  const p = macroListProblem(cmd.macros)
+  if (p) return no(p)
+  if (cmd.macros.length === 0) {
+    const { macros: _old, ...rest } = s
+    return rest as MusicSection
+  }
+  return { ...s, macros: structuredClone(cmd.macros) }
+}
+
+function runSetModulation(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setModulation' }>): MusicSection | Refusal {
+  const p = modulationListProblem(cmd.modulators)
+  if (p) return no(p)
+  if (cmd.modulators.length === 0) {
+    const { modulators: _old, ...rest } = s
+    return rest as MusicSection
+  }
+  return { ...s, modulators: structuredClone(cmd.modulators) }
+}
+
+function runSetMixSnapshots(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setMixSnapshots' }>): MusicSection | Refusal {
+  if (cmd.store === null) {
+    const { mixSnapshots: _old, ...rest } = s
+    return rest as MusicSection
+  }
+  const p = mixSnapshotStoreProblem(cmd.store)
+  if (p) return no(p)
+  return { ...s, mixSnapshots: structuredClone(cmd.store) }
+}
+
 /** Nested batch runner (batches do not nest; first refusal aborts the whole batch). */
 function runBatch(s: MusicSection, cmd: Extract<MusicCommand, { op: 'batch' }>): MusicSection | Refusal {
   return runMusicBatchCommands(s, cmd.commands, run, isMusicSection, no)
 }
 
+/** R12b surround commands: master format and a track's panner. */
+function runSurround(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setMasterFormat' | 'setSurroundPan' }>): MusicSection | Refusal {
+  if (cmd.op === 'setMasterFormat') {
+    if (cmd.format !== null && !isSurroundPanFormat(cmd.format)) return no('master format must be lcr, 5.1, 7.1 or 7.1.4')
+    const { format: _old, ...master } = s.master
+    return { ...s, master: cmd.format === null ? master : { ...master, format: cmd.format } }
+  }
+  const t = findTrack(s, cmd.id)
+  if (!t) return no('no such track')
+  if (!OUTPUT_TRACK_TYPES.includes(t.type)) return no(`${t.type} tracks have no surround panner`)
+  let pan: SurroundPan
+  try {
+    // Invalid stored data is replaced by the defaults + this edit (the engine already plays it at the default).
+    let prev: SurroundPan
+    try { prev = t.surroundPan !== undefined ? parseSurroundPan(t.surroundPan) : { ...DEFAULT_SURROUND_PAN } } catch { prev = { ...DEFAULT_SURROUND_PAN } }
+    pan = parseSurroundPan({ ...prev, ...cmd.pan })
+  } catch (e) {
+    return no(e instanceof SurroundPanError ? e.message : 'surround pan is invalid')
+  }
+  return mapTrack(s, t.id, (x) => ({ ...x, surroundPan: pan }))
+}
+
 /** Family dispatch for one unlocked command (the prior `run` switch, split for complexity). */
 function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection | Refusal {
+  if (cmd.op === 'setMasterFormat' || cmd.op === 'setSurroundPan') return runSurround(s, cmd)
   const family = musicOpFamily(cmd.op)
   if (family === 'midi') return runMidiOps(s, cmd as MidiOpsCommand)
   if (family === 'drum') return runDrum(s, cmd as DrumCommand)
@@ -1436,8 +1670,15 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (family === 'instrumentOutput') return runInstrumentOutput(s, cmd as Extract<MusicCommand, { op: 'setInstrumentOutput' }>)
   if (family === 'transport') return runTransportOps(s, cmd as TransportOpsCommand)
   if (family === 'pluginSlots') return runPluginSlots(s, cmd as Extract<MusicCommand, { op: 'setPluginSlots' }>)
+  if (family === 'spaces') return runSetSpaces(s, cmd as Extract<MusicCommand, { op: 'setSpaces' }>)
+  if (family === 'vcas') return cmd.op === 'setMacros' ? runSetMacros(s, cmd) : runSetVcas(s, cmd as Extract<MusicCommand, { op: 'setVcas' }>)
+  if (family === 'modulation') return runSetModulation(s, cmd as Extract<MusicCommand, { op: 'setModulation' }>)
+  if (family === 'mixSnapshots') return runSetMixSnapshots(s, cmd as Extract<MusicCommand, { op: 'setMixSnapshots' }>)
   if (family === 'clip') return runClipOps(s, cmd as ClipOpsCommand)
   if (family === 'clipStretch') return runClipStretch(s, cmd as Extract<MusicCommand, { op: 'setClipStretch' }>)
+  if (family === 'clipOffline') return runClipOffline(s, cmd as Extract<MusicCommand, { op: 'setClipOffline' }>)
+  if (family === 'recordSafe') return runRecordSafe(s, cmd as Extract<MusicCommand, { op: 'setRecordSafe' | 'setRecordOnSignal' }>)
+  if (family === 'inactive') return runTrackInactive(s, cmd as Extract<MusicCommand, { op: 'setTrackInactive' }>)
   if (family === 'comp') return runCompOps(s, cmd as CompOpsCommand)
   if (family === 'automation') return wrapAutomationRunResult(runAutomation(s, cmd as AutomationCommand), no)
   if (family === 'batch') return runBatch(s, cmd as Extract<MusicCommand, { op: 'batch' }>)
@@ -1506,6 +1747,14 @@ function unlinkTrack(x: MusicTrack, removed: string): MusicTrack {
   }
   if (x.parent === removed) y = { ...y, parent: null }
   if ((x.sends ?? []).some((s) => s.to === removed)) y = { ...y, sends: (x.sends ?? []).filter((s) => s.to !== removed) }
+  // A compressor/gate keyed from the removed track loses its key in the same step (it then keys from its own input).
+  if ((x.inserts ?? []).some((i) => i.keyFrom === removed)) {
+    y = { ...y, inserts: (x.inserts ?? []).map((i) => {
+      if (i.keyFrom !== removed) return i
+      const { keyFrom: _k, ...rest } = i
+      return rest as MusicInsert
+    }) }
+  }
   return y
 }
 

@@ -88,7 +88,7 @@ function memorySink(then: (wav: Uint8Array) => Promise<void>): RenderSink {
 }
 
 /** What `deriveAudio` needs from a plan (a `DerivedPlan`, or a DAW-E9 `StretchPlan`). */
-export type DerivablePlan = Pick<DerivedPlan, 'renderSection' | 'startSample' | 'lengthSamples' | 'name' | 'instruments'> & { op: DerivedPlan['op'] | 'stretch' }
+export type DerivablePlan = Pick<DerivedPlan, 'renderSection' | 'startSample' | 'lengthSamples' | 'name' | 'instruments'> & { op: DerivedPlan['op'] | 'stretch' | 'offline' }
 
 /** DAW-E9: turns the whole rendered float WAV (in memory) into the new file's bytes; `frames` is its length. */
 export type DeriveTransform = (wav: Uint8Array) => Promise<{ wav: Uint8Array; frames: number }>
@@ -116,6 +116,7 @@ export async function deriveAudio(p: DeriveParams): Promise<DeriveResult> {
   const { plan } = p
   const transform: DeriveTransform | null = p.transform ?? (plan.op === 'reverse' ? async (wav) => ({ wav: reverseWav(wav), frames: plan.lengthSamples }) : null)
   if (plan.op === 'stretch' && !p.transform) return { ok: false, error: 'Nothing to stretch with.' }
+  if (plan.op === 'offline' && !p.transform) return { ok: false, error: 'Nothing to process with.' }
   let frames = plan.lengthSamples
   const sourceId = p.newId()
   const sampleRate = plan.renderSection.sampleRate
@@ -129,7 +130,7 @@ export async function deriveAudio(p: DeriveParams): Promise<DeriveResult> {
     return hashed
   }
   const added = p.jobs.add({
-    title: plan.op === 'reverse' ? 'Reverse clip' : plan.op === 'stretch' ? 'Stretch clip' : plan.op === 'consolidate' ? 'Consolidate clips' : 'Bounce clips',
+    title: plan.op === 'reverse' ? 'Reverse clip' : plan.op === 'stretch' ? 'Stretch clip' : plan.op === 'offline' ? 'Process clip' : plan.op === 'consolidate' ? 'Consolidate clips' : 'Bounce clips',
     // Only the name the job is listed and reserved under; the real file is chosen by `dest`.
     file: `${sourceId}.wav`,
     request,

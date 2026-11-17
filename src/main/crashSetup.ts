@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { createLogger, newCorrelationId, type Logger, type LogProcess } from './diagnosticsLog'
 
@@ -105,6 +107,43 @@ export function createProtectedDumpGuard(dataDir: string, now: () => number = Da
     if (anyUnlocked) markProtectedOpen(dataDir, now())
     else clearProtectedOpen(dataDir)
   }
+}
+
+/** Held on purpose so the planted key stays in this process's memory until it crashes (test hook only). */
+let plantedKey: Buffer | null = null
+
+/**
+ * Test-only (caller gates with testPlantKey): holds a random key in memory, writes its hex to `<dataDir>/planted-key.hex` for the
+ * scanner, and marks a protected area open exactly as an unlock would. Returns the hex.
+ */
+export function plantTestKey(dataDir: string): string {
+  plantedKey = randomBytes(32)
+  const hex = plantedKey.toString('hex')
+  writeFileSync(join(dataDir, 'planted-key.hex'), hex, 'utf8')
+  markProtectedOpen(dataDir)
+  return hex
+}
+
+/** Where WerAddExcludedApplication records opt-outs (HKCU, so no admin rights are needed). */
+export const WER_EXCLUDED_KEY = 'HKCU\\Software\\Microsoft\\Windows\\Windows Error Reporting\\ExcludedApplications'
+
+/**
+ * Asks Windows Error Reporting never to report crashes of `exeName` (same effect as WerAddExcludedApplication, written
+ * directly so it needs no native call). Called from the control thread at first launch for the key vault exe, whose
+ * memory holds keys. Returns true when the value is in place; false on non-Windows or any registry failure (best effort).
+ */
+export function excludeFromWer(exeName: string, run: (file: string, args: string[]) => void = defaultRegRun): boolean {
+  if (process.platform !== 'win32' || !/^[\w.-]+\.exe$/i.test(exeName)) return false
+  try {
+    run('reg.exe', ['add', WER_EXCLUDED_KEY, '/v', exeName, '/t', 'REG_DWORD', '/d', '1', '/f'])
+    return true
+  } catch {
+    return false
+  }
+}
+
+function defaultRegRun(file: string, args: string[]): void {
+  execFileSync(file, args, { stdio: 'ignore', windowsHide: true, timeout: 10000 })
 }
 
 export interface CrashApp {

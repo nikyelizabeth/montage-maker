@@ -1498,6 +1498,7 @@ static void testSaturation()
             CHECK (fin, "saturation output finite and bounded");
         }
     CHECK (same, "(c) saturation: offline == RT for any block size (bit-identical, 4 modes x 1/2/4x)");
+    // 8x: oversample_test.h
     // auto gain keeps a signal below the knee at its level; the tube DC offset is removed
     {
         const double g = gainDb (FxType::Saturation, { { 1, 12 }, { 5, 1 } }, 1000.0, 0.01);
@@ -1510,6 +1511,8 @@ static void testSaturation()
         CHECK (std::fabs (mean) < 1.0e-3, "tube mode: DC offset removed");
     }
 }
+
+#include "oversample_test.h"
 
 static void testUtility()
 {
@@ -1602,6 +1605,109 @@ static void testSatUtilityEngine()
     std::printf ("  chain latency %d frames\n", l480);
     CHECK (l480 == 50, "chain reports the 4x oversampling latency (50 frames)");
     CHECK (h480 == h64 && h480 == h128, "engine render identical at 64 / 128 / 480 frames");
+}
+
+// Level of the f Hz component of v[from..to) in dBFS (single-bin DFT; the window holds a whole number of periods).
+static double toneDb (const std::vector<float>& v, double f, int from, int to)
+{
+    double re = 0, im = 0;
+    for (int i = from; i < to; ++i)
+    {
+        const double w = 6.283185307179586 * f * i / kRate;
+        re += v[(size_t) i] * std::cos (w); im += v[(size_t) i] * std::sin (w);
+    }
+    return 20.0 * std::log10 (2.0 * std::hypot (re, im) / (to - from) + 1e-30);
+}
+
+// De-esser (type 15): transparent below the threshold, range-limited reduction above it, split mode leaves the lows alone,
+// listen outputs the detector band, block-size independent, and no allocation or latency in an engine chain.
+static void testDeEsser()
+{
+    std::printf ("de-esser\n");
+    CHECK (latencyFor (FxType::DeEsser, kRate) == 0, "de-esser reports no latency");
+    // (a) below the threshold (-30 dB): split and wideband give the input back bit for bit
+    for (float mode : { 0.0f, 1.0f })
+    {
+        Buf b = sineBuf (7000.0, 0.01, 24000);
+        b.l[100] = b.r[100] = 0.02f; // a click below the threshold too
+        const Buf in = b;
+        run (FxType::DeEsser, { { 4, mode } }, b, 333);
+        CHECK (hashBuf (b) == hashBuf (in), "(a) de-esser below the threshold: output == input (bit-identical)");
+        Buf low = sineBuf (300.0, 0.5, 24000);
+        const Buf lowIn = low;
+        run (FxType::DeEsser, { { 4, mode } }, low);
+        CHECK (hashBuf (low) == hashBuf (lowIn), "(a) a loud 300 Hz tone does not trigger the de-esser (bit-identical)");
+    }
+    // (b) wideband: an 8 kHz tone at -10 dBFS with threshold -30 dB is pulled down by the full range (6 dB, then 12 dB)
+    for (float range : { 6.0f, 12.0f })
+    {
+        const double g = gainDb (FxType::DeEsser, { { 2, range }, { 4, 1 } }, 8000.0, 0.316);
+        std::printf ("  wideband, 8 kHz at -10 dBFS, range %.0f dB: %.2f dB\n", range, g);
+        CHECK (std::fabs (g + range) < 0.5, "(b) wideband reduction = range when far over the threshold");
+    }
+    // (c) split: 300 Hz + 9 kHz, both -10 dBFS: the 9 kHz part loses about the range, the 300 Hz part stays within 0.1 dB
+    {
+        Buf b; b.l.resize (48000); b.r.resize (48000);
+        for (int i = 0; i < 48000; ++i)
+            b.l[(size_t) i] = b.r[(size_t) i] = (float) (0.316 * std::sin (6.283185307179586 * 300.0 * i / kRate) + 0.316 * std::sin (6.283185307179586 * 9000.0 * i / kRate));
+        const Buf in = b;
+        run (FxType::DeEsser, { { 2, 6 } }, b);
+        const double lo = toneDb (b.l, 300.0, 24000, 48000) - toneDb (in.l, 300.0, 24000, 48000);
+        const double hi = toneDb (b.l, 9000.0, 24000, 48000) - toneDb (in.l, 9000.0, 24000, 48000);
+        std::printf ("  split, 300 Hz + 9 kHz at -10 dBFS, range 6 dB: 300 Hz %.3f dB, 9 kHz %.2f dB\n", lo, hi);
+        CHECK (std::fabs (lo) < 0.1, "(c) split mode keeps the 300 Hz part");
+        CHECK (hi < -4.0 && hi > -7.0, "(c) split mode reduces the 9 kHz part by about the range");
+    }
+    // (d) listen: the output is the detector band (9 kHz passes, 300 Hz is gone)
+    {
+        const double hi = gainDb (FxType::DeEsser, { { 5, 1 } }, 9000.0, 0.1), lo = gainDb (FxType::DeEsser, { { 5, 1 } }, 300.0, 0.1);
+        std::printf ("  listen: 9 kHz %.2f dB, 300 Hz %.1f dB\n", hi, lo);
+        CHECK (std::fabs (hi) < 1.0 && lo < -80.0, "(d) listen outputs only the band above the frequency");
+    }
+    // (e) offline == RT: any block size gives the same output (both modes, a loud noise that keeps the detector busy)
+    bool same = true;
+    for (float mode : { 0.0f, 1.0f })
+    {
+        float p[kParams]; defaultParams (FxType::DeEsser, p);
+        p[1] = -40; p[2] = 10; p[4] = mode;
+        Buf ref = noiseBuf (20000);
+        runT (FxType::DeEsser, p, ref, 480);
+        for (int block : { 64, 128, 333 })
+        {
+            Buf b = noiseBuf (20000);
+            runT (FxType::DeEsser, p, b, block);
+            same = same && hashBuf (b) == hashBuf (ref);
+        }
+    }
+    CHECK (same, "(e) de-esser: offline == RT for any block size (bit-identical, split + wideband)");
+    // (f) engine chain: no latency, no allocation, identical at 64 / 480 frames
+    auto render = [] (int block, int& latency) {
+        Engine e; e.setSampleRate (kRate);
+        Controller c (e);
+        GraphSpec g; g.master = 1.0f;
+        TrackSpec t; t.id = "a"; t.gain = 1.0f;
+        Clip s; s.start = 0; s.length = 48000; s.source = Source::Sine; s.freq = 7500.0f; s.amp = 0.5f; t.clips.push_back (s);
+        g.tracks.push_back (t);
+        CHECK (c.setGraph (g).empty(), "setGraph");
+        InsertSpec de; de.type = (uint8_t) FxType::DeEsser; defaultParams (FxType::DeEsser, de.p.data()); de.mix = 1.0f;
+        CHECK (c.setInsert ("a", 0, de).empty(), "setInsert de-esser");
+        latency = c.chainLatency ("a", kRate);
+        CHECK (c.play (0).empty(), "play");
+        Buf out; out.l.assign (48000, 0.0f); out.r.assign (48000, 0.0f);
+        gAllocs.store (0);
+        for (int f = 0; f < 48000; f += block)
+        {
+            gRtGuard = true;
+            e.render (out.l.data() + f, out.r.data() + f, std::min (block, 48000 - f));
+            gRtGuard = false;
+        }
+        CHECK (gAllocs.load() == 0, "no allocation in render with a de-esser");
+        return hashBuf (out);
+    };
+    int l480 = -1, l64 = -1;
+    const uint64_t h480 = render (480, l480), h64 = render (64, l64);
+    CHECK (l480 == 0 && l64 == 0, "engine: de-esser chain latency 0");
+    CHECK (h480 == h64, "engine: de-esser render identical at 64 / 480 frames");
 }
 
 // Convolution reverb in the engine: latency, block-size independence, no allocation, IR swap during playback (crossfade, no
@@ -1935,8 +2041,12 @@ static void benchConvolver()
     }
 }
 
+#include "strip_fixtures.h"
+#include "multiband_fixtures.h"
+
 int main()
 {
+    testStripCore();
     testConvolver();
     testBuiltinIrs();
     benchConvolver();
@@ -1966,8 +2076,13 @@ int main()
     testTempoEngine();
     benchTimeFx();
     testSaturation();
+    testOversample();
+    testOversampleDynamics();
     testUtility();
     testSatUtilityEngine();
+    testDeEsser();
+    testMultiband();
+    benchMultiband();
     benchSatUtility();
     if (gFailed == 0) std::printf ("ALL PASSED\n");
     else std::printf ("%d CHECK(S) FAILED\n", gFailed);

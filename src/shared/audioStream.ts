@@ -2,7 +2,8 @@
  * Clip streaming to the audio service (DAW-B7a). Pure: no Node or Electron imports.
  *
  * Decoded audio always travels as interleaved stereo float32 at the project sample rate, in chunks inside binary frames (type 1).
- * Chunk payload (little endian): u32 handle, u32 offsetFrames, u32 frames, u32 flags (0), then frames*2 float32 samples.
+ * Chunk payload (little endian): u32 handle, u32 offsetFrames, u32 frames, u32 flags (0 clip chunk, 1 stream answer from
+ * protocol 42), then frames*2 float32 samples. decodeClipChunk only accepts clip chunks (flags 0).
  * The service never sees a path or a key: only an opaque numeric handle chosen by main (`loadClip`).
  */
 import { MAX_BINARY_BYTES } from './audioProtocol'
@@ -20,9 +21,13 @@ export const MAX_SOURCE_CHANNELS = 8
 
 export interface ClipChunk { handle: number; offsetFrames: number; frames: number; samples: Float32Array }
 
-/** Builds the payload of a binary PCM frame. `samples` is interleaved stereo (length = 2 * frames). */
-export function encodeClipChunk(handle: number, offsetFrames: number, samples: Float32Array): Uint8Array {
+/**
+ * Builds the payload of a binary PCM frame. `samples` is interleaved stereo (length = 2 * frames). `flags` 0 = clip chunk;
+ * 1 = answer to a `streamNeed` ask (protocol 42, CHUNK_FLAG_STREAM_ANSWER; offset = the asked block's first frame).
+ */
+export function encodeClipChunk(handle: number, offsetFrames: number, samples: Float32Array, flags: 0 | 1 = 0): Uint8Array {
   const frames = samples.length / CHANNELS
+  if (flags !== 0 && flags !== 1) throw new Error('bad chunk flags')
   if (!Number.isInteger(frames) || frames < 1 || frames > MAX_CHUNK_FRAMES) throw new Error('bad chunk size')
   if (!Number.isInteger(handle) || handle < 1 || handle > 0xffffffff) throw new Error('bad handle')
   if (!Number.isInteger(offsetFrames) || offsetFrames < 0 || offsetFrames + frames > MAX_CLIP_FRAMES) throw new Error('bad offset')
@@ -31,7 +36,7 @@ export function encodeClipChunk(handle: number, offsetFrames: number, samples: F
   dv.setUint32(0, handle, true)
   dv.setUint32(4, offsetFrames, true)
   dv.setUint32(8, frames, true)
-  dv.setUint32(12, 0, true)
+  dv.setUint32(12, flags, true)
   // Samples are written explicitly little endian, so the layout does not depend on the host.
   for (let i = 0; i < samples.length; i++) dv.setFloat32(CHUNK_HEADER_BYTES + i * 4, samples[i]!, true)
   return out

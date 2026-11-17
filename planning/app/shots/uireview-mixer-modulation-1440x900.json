@@ -1,0 +1,401 @@
+{
+  "size": "1440x900",
+  "shots": [
+    "uireview-mixer-modulation-top-mirage-1440x900.png",
+    "uireview-mixer-modulation-envelope-mirage-1440x900.png",
+    "uireview-mixer-modulation-steps-mirage-1440x900.png",
+    "uireview-mixer-modulation-midi-mirage-1440x900.png",
+    "uireview-mixer-modulation-steps-studio-1440x900.png",
+    "uireview-mixer-modulation-steps-hardware-1440x900.png",
+    "uireview-mixer-modulation-steps-light-1440x900.png",
+    "uireview-mixer-modulation-steps-gray-1440x900.png",
+    "uireview-mixer-modulation-steps-pink-1440x900.png",
+    "uireview-mixer-modulation-steps-hc-1440x900.png",
+    "uireview-mixer-modulation-keyboard-focus-mirage-1440x900.png"
+  ],
+  "cards": [
+    {
+      "name": "LFO 1",
+      "badge": "LFO",
+      "notices": [],
+      "targets": [
+        "Lead vocal · Volume",
+        "Backing guitars · Pan"
+      ]
+    },
+    {
+      "name": "Envelope 1",
+      "badge": "Envelope",
+      "notices": [
+        "The parameter this modulator drives was removed. The assignment is kept but not played."
+      ],
+      "targets": [
+        "Backing guitars · Volume",
+        "Removed effect parameter"
+      ]
+    },
+    {
+      "name": "Step sequence 1",
+      "badge": "Steps",
+      "notices": [],
+      "targets": [
+        "Master · Volume"
+      ]
+    },
+    {
+      "name": "MIDI source 1",
+      "badge": "MIDI",
+      "notices": [],
+      "targets": [
+        "Lead vocal · Pan"
+      ]
+    }
+  ],
+  "geometry": {
+    "dialog": [
+      410,
+      110,
+      620,
+      680
+    ],
+    "win": [
+      1440,
+      900
+    ],
+    "inside": true,
+    "list": {
+      "client": 520,
+      "scroll": 1429,
+      "clientW": 571,
+      "scrollW": 571
+    },
+    "bars": [
+      "Phase:139",
+      "Depth:275",
+      "Depth:275",
+      "Attack:139",
+      "Decay:132",
+      "Sustain:139",
+      "Release:132",
+      "Depth:275",
+      "Depth:275",
+      "Step 1:91",
+      "Step 2:91",
+      "Step 3:91",
+      "Step 4:91",
+      "Step 5:91",
+      "Step 6:91",
+      "Step 7:91",
+      "Step 8:91",
+      "Step 9:91",
+      "Step 10:91",
+      "Step 11:91",
+      "Step 12:91",
+      "Step 13:91",
+      "Step 14:91",
+      "Step 15:91",
+      "Step 16:91",
+      "Depth:275",
+      "Controller:328",
+      "Depth:275"
+    ],
+    "collide": 0,
+    "clipped": 0,
+    "wrapped": 0,
+    "removes": [
+      "mod-remove=Remove modulator|",
+      "mod-target-remove=Remove|Stop modulating Lead vocal · Volume",
+      "mod-target-remove=Remove|Stop modulating Backing guitars · Pan",
+      "mod-remove=Remove modulator|",
+      "mod-target-remove=Remove|Stop modulating Backing guitars · Volume",
+      "mod-target-remove=Remove|Stop modulating Removed effect parameter",
+      "mod-remove=Remove modulator|",
+      "mod-target-remove=Remove|Stop modulating Master · Volume",
+      "mod-remove=Remove modulator|",
+      "mod-target-remove=Remove|Stop modulating Lead vocal · Pan"
+    ],
+    "backdrop": false
+  },
+  "notes": {
+    "trigger": "Notes on Keys",
+    "signal": "Controller (CC)",
+    "gone": [
+      "The parameter this modulator drives was removed. The assignment is kept but not played."
+    ]
+  },
+  "focusOnOpen": "select:select-one|mod-kind|Type|in|ring",
+  "tabs": [
+    "button:button|mod-add|Add modulator|in|ring",
+    "button:button|mod-enabled|On|in|ring",
+    "button:button|mod-bipolar|Bipolar|in|ring",
+    "button:button|mod-remove|Remove modulator|in|ring",
+    "select:select-one|mod-shape|Shape|in|ring",
+    "select:select-one|mod-sync|Rate|in|ring",
+    "select:select-one|mod-cycle|Cycle|in|ring",
+    "input:range||Phase|in|ring",
+    "input:range||Depth|in|ring",
+    "select:select-one|mod-curve|Response|in|ring",
+    "button:button|mod-target-remove|Stop modulating Lead vocal · Volume|in|ring",
+    "input:range||Depth|in|ring",
+    "select:select-one|mod-curve|Response|in|ring",
+    "button:button|mod-target-remove|Stop modulating Backing guitars · Pan|in|ring",
+    "select:select-one|mod-assign|Modulate|in|ring",
+    "button:button|mod-enabled|On|in|ring",
+    "button:button|mod-bipolar|Bipolar|in|ring",
+    "button:button|mod-remove|Remove modulator|in|ring"
+  ],
+  "tabsVisibleRing": 18,
+  "depthKeys": {
+    "before": "25",
+    "after": "27"
+  },
+  "escape": {
+    "open": false,
+    "focus": "mixer-modulation"
+  },
+  "passAll": true,
+  "results": [
+    {
+      "name": "the WAV is imported and the project saved",
+      "pass": true
+    },
+    {
+      "name": "Modulation… opens the dialog",
+      "pass": true
+    },
+    {
+      "name": "four cards (LFO, Envelope, Steps, MIDI)",
+      "pass": true,
+      "detail": [
+        {
+          "name": "LFO 1",
+          "badge": "LFO",
+          "notices": [],
+          "targets": [
+            "Lead vocal · Volume",
+            "Backing guitars · Pan"
+          ]
+        },
+        {
+          "name": "Envelope 1",
+          "badge": "Envelope",
+          "notices": [
+            "The parameter this modulator drives was removed. The assignment is kept but not played."
+          ],
+          "targets": [
+            "Backing guitars · Volume",
+            "Removed effect parameter"
+          ]
+        },
+        {
+          "name": "Step sequence 1",
+          "badge": "Steps",
+          "notices": [],
+          "targets": [
+            "Master · Volume"
+          ]
+        },
+        {
+          "name": "MIDI source 1",
+          "badge": "MIDI",
+          "notices": [],
+          "targets": [
+            "Lead vocal · Pan"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "dialog inside the window, list scrolls",
+      "pass": true,
+      "detail": {
+        "dialog": [
+          410,
+          110,
+          620,
+          680
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "inside": true,
+        "list": {
+          "client": 520,
+          "scroll": 1429,
+          "clientW": 571,
+          "scrollW": 571
+        },
+        "bars": [
+          "Phase:139",
+          "Depth:275",
+          "Depth:275",
+          "Attack:139",
+          "Decay:132",
+          "Sustain:139",
+          "Release:132",
+          "Depth:275",
+          "Depth:275",
+          "Step 1:91",
+          "Step 2:91",
+          "Step 3:91",
+          "Step 4:91",
+          "Step 5:91",
+          "Step 6:91",
+          "Step 7:91",
+          "Step 8:91",
+          "Step 9:91",
+          "Step 10:91",
+          "Step 11:91",
+          "Step 12:91",
+          "Step 13:91",
+          "Step 14:91",
+          "Step 15:91",
+          "Step 16:91",
+          "Depth:275",
+          "Controller:328",
+          "Depth:275"
+        ],
+        "collide": 0,
+        "clipped": 0,
+        "wrapped": 0,
+        "removes": [
+          "mod-remove=Remove modulator|",
+          "mod-target-remove=Remove|Stop modulating Lead vocal · Volume",
+          "mod-target-remove=Remove|Stop modulating Backing guitars · Pan",
+          "mod-remove=Remove modulator|",
+          "mod-target-remove=Remove|Stop modulating Backing guitars · Volume",
+          "mod-target-remove=Remove|Stop modulating Removed effect parameter",
+          "mod-remove=Remove modulator|",
+          "mod-target-remove=Remove|Stop modulating Master · Volume",
+          "mod-remove=Remove modulator|",
+          "mod-target-remove=Remove|Stop modulating Lead vocal · Pan"
+        ],
+        "backdrop": false
+      }
+    },
+    {
+      "name": "no horizontal overflow in the list (scrollWidth <= clientWidth)",
+      "pass": true,
+      "detail": {
+        "client": 520,
+        "scroll": 1429,
+        "clientW": 571,
+        "scrollW": 571
+      }
+    },
+    {
+      "name": "Depth and Controller bars >= 140 px",
+      "pass": true,
+      "detail": {
+        "depth": [
+          275,
+          275,
+          275,
+          275,
+          275,
+          275
+        ],
+        "controller": [
+          328
+        ]
+      }
+    },
+    {
+      "name": "slider values never touch a label, never clipped; labels on one line",
+      "pass": true,
+      "detail": {
+        "collide": 0,
+        "clipped": 0,
+        "wrapped": 0
+      }
+    },
+    {
+      "name": "header \"Remove modulator\" differs from the target-row action",
+      "pass": true,
+      "detail": [
+        "mod-remove=Remove modulator|",
+        "mod-target-remove=Remove|Stop modulating Lead vocal · Volume",
+        "mod-target-remove=Remove|Stop modulating Backing guitars · Pan",
+        "mod-remove=Remove modulator|",
+        "mod-target-remove=Remove|Stop modulating Backing guitars · Volume",
+        "mod-target-remove=Remove|Stop modulating Removed effect parameter",
+        "mod-remove=Remove modulator|",
+        "mod-target-remove=Remove|Stop modulating Master · Volume",
+        "mod-remove=Remove modulator|",
+        "mod-target-remove=Remove|Stop modulating Lead vocal · Pan"
+      ]
+    },
+    {
+      "name": "removed target named in plain words",
+      "pass": true,
+      "detail": [
+        [
+          "Lead vocal · Volume",
+          "Backing guitars · Pan"
+        ],
+        [
+          "Backing guitars · Volume",
+          "Removed effect parameter"
+        ],
+        [
+          "Master · Volume"
+        ],
+        [
+          "Lead vocal · Pan"
+        ]
+      ]
+    },
+    {
+      "name": "envelope trigger \"Notes on Keys\", MIDI signal CC",
+      "pass": true,
+      "detail": {
+        "trigger": "Notes on Keys",
+        "signal": "Controller (CC)",
+        "gone": [
+          "The parameter this modulator drives was removed. The assignment is kept but not played."
+        ]
+      }
+    },
+    {
+      "name": "Tab stays inside the dialog (18 presses)",
+      "pass": true,
+      "detail": [
+        "button:button|mod-add|Add modulator|in|ring",
+        "button:button|mod-enabled|On|in|ring",
+        "button:button|mod-bipolar|Bipolar|in|ring",
+        "button:button|mod-remove|Remove modulator|in|ring",
+        "select:select-one|mod-shape|Shape|in|ring",
+        "select:select-one|mod-sync|Rate|in|ring",
+        "select:select-one|mod-cycle|Cycle|in|ring",
+        "input:range||Phase|in|ring",
+        "input:range||Depth|in|ring",
+        "select:select-one|mod-curve|Response|in|ring",
+        "button:button|mod-target-remove|Stop modulating Lead vocal · Volume|in|ring",
+        "input:range||Depth|in|ring",
+        "select:select-one|mod-curve|Response|in|ring",
+        "button:button|mod-target-remove|Stop modulating Backing guitars · Pan|in|ring",
+        "select:select-one|mod-assign|Modulate|in|ring",
+        "button:button|mod-enabled|On|in|ring",
+        "button:button|mod-bipolar|Bipolar|in|ring",
+        "button:button|mod-remove|Remove modulator|in|ring"
+      ]
+    },
+    {
+      "name": "ArrowRight on Depth moves it",
+      "pass": true,
+      "detail": {
+        "before": "25",
+        "after": "27"
+      }
+    },
+    {
+      "name": "Esc closes the dialog",
+      "pass": true,
+      "detail": {
+        "open": false,
+        "focus": "mixer-modulation"
+      }
+    }
+  ]
+}

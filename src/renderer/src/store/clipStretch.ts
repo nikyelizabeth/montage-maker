@@ -15,6 +15,17 @@ type Reply = { ok?: boolean; error?: string; made?: { source: MusicSource }; cac
 
 export type StretchOutcome = { ok: true; message: string } | { ok: false; problem: string }
 
+/** POLISH-DAW-E9 N1: map internal engine errors to one plain next-step sentence (other problems unchanged). */
+export const STRETCH_ENGINE_PROBLEM =
+  'The audio engine is not running, so the clip could not be stretched. Nothing was changed. Check Audio in the status bar, then press Apply stretch again.'
+
+const ENGINE_ERRORS = new Set(['engine not ready', 'engine stopped', 'timeout', 'The audio engine stopped during the render. Nothing was saved. Try again.'])
+
+/** Map a derive/stretch error to the user-facing problem line, or null when it is not an engine-stopped case. */
+export function stretchEngineProblem(error: string): string | null {
+  return ENGINE_ERRORS.has(error) ? STRETCH_ENGINE_PROBLEM : null
+}
+
 const secs = (n: number, rate: number): string => (n / rate).toFixed(3)
 
 /** Sample rate of the project's music section (fixed when the project was made); 48 kHz when there is none. */
@@ -34,7 +45,10 @@ export async function applyClipStretch(clipId: string, settings: StretchSettings
     let made: MusicSource | undefined
     if (!planned.plan.reset && !planned.plan.cached) {
       const reply = (await window.api.audio.derive.stretch(before.section, clipId, settings, sectionRefs(planned.plan.renderSection))) as Reply
-      if (!reply?.ok) return fail(reply?.error ?? 'The audio could not be stretched.')
+      if (!reply?.ok) {
+        const err = reply?.error ?? 'The audio could not be stretched.'
+        return fail(stretchEngineProblem(err) ?? err)
+      }
       made = reply.made?.source
       if (!made && !reply.cached && !reply.reset) return fail('The audio could not be stretched.')
     }
@@ -55,6 +69,7 @@ export async function applyClipStretch(clipId: string, settings: StretchSettings
         : `Stretched ${secs(p.lengthSamples, rate)} s → ${secs(p.outputLength, rate)} s (${p.outputLength} samples)${p.cached ? ', reused' : ''}.`
     }
   } catch (e) {
-    return fail(e instanceof Error ? e.message : 'The audio could not be stretched.')
+    const msg = e instanceof Error ? e.message : 'The audio could not be stretched.'
+    return fail(stretchEngineProblem(msg) ?? msg)
   }
 }

@@ -12,6 +12,7 @@
 import type { Checked } from './audioGraph'
 import type { MusicSection } from './music/model'
 import { mixAncestors } from './music/model'
+import { DME_LABEL, DME_ROLES, groupByDmeRole, type DmeRole } from './music/dmeRoles'
 import { TempoMap } from './music/timebase'
 
 export const RENDER_BIT_DEPTHS = [16, 24, 32] as const
@@ -46,14 +47,71 @@ export interface RenderRequest {
   container?: RenderContainer
   /** MP3 only; default 192. */
   kbps?: number
-  /** Optional title tag (FLAC/MP3/AIFF NAME chunk). No project name is ever added on its own. */
+  /** Optional title tag (WAV INAM, AIFF NAME, FLAC/MP3 title). No project name is ever added on its own. */
   title?: string
+  /** Optional further tags, only what the user typed (see `RENDER_TAG_KEYS` for where each format stores them). */
+  tags?: RenderTags
   /** DAW-D17b: export stems (one file per track or group, in a folder chosen by the dialog) instead of one mix file. */
   stems?: { mode: StemMode; master?: boolean }
   /** File sample rate in Hz; absent = the project rate. Another rate is converted after the mix, before dither (R12b). */
   sampleRate?: ExportSampleRate
   /** 'mono' folds the mix to one channel (channel average); absent = the render's channels (stereo). */
   channels?: 'mono'
+  /**
+   * Further file formats of the same render (same range, tags, rate and channels), at most `MAX_RENDER_VARIANTS`. Each is its own
+   * job in one batch with the main format (see stemVariants.ts for the file names); none may repeat the main format or each other.
+   */
+  variants?: RenderVariant[]
+}
+
+/** One extra file format of a render. `kbps` is MP3 only (default 192); `dither` defaults to 'none'. */
+export interface RenderVariant { container: RenderContainer; bitDepth: RenderBitDepth; dither?: RenderDither; kbps?: number }
+export const MAX_RENDER_VARIANTS = 3
+
+/**
+ * Metadata a mix file can carry besides its title. Where each lands:
+ * - WAV: RIFF LIST/INFO (IART artist, IPRD album, ICRD year, ITRK track, IGNR genre, ICMT comment); ISRC is not written (INFO has
+ *   no ISRC field; its "ISRC" id means "source").
+ * - AIFF: AUTH (artist) and ANNO (comment) chunks, ASCII only; album, year, track, genre and ISRC have no AIFF chunk and are not written.
+ * - FLAC: Vorbis comments (ARTIST, ALBUM, DATE, TRACKNUMBER, GENRE, ISRC, COMMENT). MP3: ID3v2.3 (TPE1, TALB, TYER, TRCK, TCON, TSRC, COMM).
+ */
+export const RENDER_TAG_KEYS = ['artist', 'album', 'year', 'track', 'genre', 'isrc', 'comment'] as const
+export type RenderTagKey = (typeof RENDER_TAG_KEYS)[number]
+export type RenderTags = Partial<Record<RenderTagKey, string>>
+export const MAX_RENDER_COMMENT = 250
+/** ISRC as stored: 12 characters, country (2 letters), registrant (3 letters/digits), year (2 digits), designation (5 digits). */
+export const ISRC_PATTERN = /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/
+
+/** Typed form to stored form: trimmed; ISRC upper-case without hyphens or spaces. Empty fields are dropped. */
+export function normalizeRenderTags(t: Partial<Record<RenderTagKey, string>>): RenderTags {
+  const out: RenderTags = {}
+  for (const k of RENDER_TAG_KEYS) {
+    const raw = t[k]
+    if (typeof raw !== 'string') continue
+    const v = k === 'isrc' ? raw.replace(/[-\s]/g, '').toUpperCase() : raw.trim()
+    if (v) out[k] = v
+  }
+  return out
+}
+
+/** Why a tag value is refused, or null. Values must already be normalized. */
+export function renderTagProblem(k: RenderTagKey, v: unknown): string | null {
+  if (typeof v !== 'string' || !v || /[\u0000-\u001f\u007f]/.test(v) || v !== v.trim()) return `bad ${k} tag`
+  if (v.length > (k === 'comment' ? MAX_RENDER_COMMENT : MAX_RENDER_TITLE)) return `The ${k} tag is too long.`
+  if (k === 'year' && !/^\d{4}$/.test(v)) return 'The year must be four digits.'
+  if (k === 'track' && !/^[1-9]\d{0,2}$/.test(v)) return 'The track number must be 1 to 999.'
+  if (k === 'isrc' && !ISRC_PATTERN.test(v)) return 'The ISRC must be 12 characters, like GB-ABC-26-00001.'
+  return null
+}
+
+const tagsProblem = (t: unknown): string | null => {
+  if (!isPlain(t)) return 'bad tags'
+  for (const [k, v] of Object.entries(t)) {
+    if (!(RENDER_TAG_KEYS as readonly string[]).includes(k)) return 'bad tags'
+    const p = renderTagProblem(k as RenderTagKey, v)
+    if (p) return p
+  }
+  return null
 }
 
 /** Sample rates a render can be written at. MP3 is limited to 48 kHz and below (the format has no higher rates). */
@@ -96,7 +154,7 @@ function validateRange(r: unknown): Checked<RenderRange> {
 }
 
 const stemsValid = (st: unknown): boolean =>
-  isPlain(st) && Object.keys(st).every((k) => k === 'mode' || k === 'master') && (st['mode'] === 'tracks' || st['mode'] === 'groups') && (st['master'] === undefined || typeof st['master'] === 'boolean')
+  isPlain(st) && Object.keys(st).every((k) => k === 'mode' || k === 'master') && (STEM_MODES as readonly unknown[]).includes(st['mode']) &&(st['master'] === undefined || typeof st['master'] === 'boolean')
 
 /** Bit depth / dither / container / bitrate combinations; returns the refusal or undefined. */
 function formatProblem(depth: unknown, dither: unknown, container: unknown, kbps: unknown): string | undefined {
@@ -110,8 +168,35 @@ function formatProblem(depth: unknown, dither: unknown, container: unknown, kbps
   return undefined
 }
 
+/** Same file format = same container, bit depth (MP3 ignores it) and MP3 bitrate; dither alone does not make another file. */
+export const renderFormatKey = (r: { container?: RenderContainer; bitDepth: RenderBitDepth; kbps?: number }): string => {
+  const c = r.container ?? 'wav'
+  return c === 'mp3' ? `mp3-${r.kbps ?? DEFAULT_MP3_KBPS}` : `${c}-${r.bitDepth}`
+}
+
+function validateVariants(raw: unknown, main: RenderRequest): Checked<RenderVariant[]> {
+  if (!Array.isArray(raw) || raw.length > MAX_RENDER_VARIANTS) return bad(`Choose at most ${MAX_RENDER_VARIANTS} extra formats.`)
+  const seen = new Set([renderFormatKey(main)])
+  const out: RenderVariant[] = []
+  for (const x of raw) {
+    if (!isPlain(x) || !Object.keys(x).every((k) => ['container', 'bitDepth', 'dither', 'kbps'].includes(k))) return bad('bad extra format')
+    const dither = x['dither'] ?? 'none'
+    const problem = formatProblem(x['bitDepth'], dither, x['container'], x['kbps'])
+    if (problem) return bad(problem)
+    if (x['container'] === 'mp3' && (main.sampleRate ?? 0) > MP3_MAX_RATE) return bad('MP3 is written at 48 kHz or lower.')
+    const v: RenderVariant = { container: x['container'] as RenderContainer, bitDepth: x['bitDepth'] as RenderBitDepth }
+    if (dither === 'tpdf') v.dither = 'tpdf'
+    if (x['kbps'] !== undefined) v.kbps = x['kbps'] as number
+    const key = renderFormatKey(v)
+    if (seen.has(key)) return bad('The same format is chosen twice.')
+    seen.add(key)
+    out.push(v)
+  }
+  return { ok: true, value: out }
+}
+
 export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
-  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither', 'container', 'kbps', 'title', 'stems', 'sampleRate', 'channels'].includes(k))) return bad('bad render request')
+  if (!isPlain(v) || !Object.keys(v).every((k) => ['range', 'bitDepth', 'dither', 'container', 'kbps', 'title', 'tags', 'stems', 'sampleRate', 'channels', 'variants'].includes(k))) return bad('bad render request')
   const checkedRange = validateRange(v['range'])
   if (!checkedRange.ok) return checkedRange
   const range = checkedRange.value
@@ -123,6 +208,9 @@ export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
   if (problem) return bad(problem)
   const title = v['title']
   if (title !== undefined && (typeof title !== 'string' || title.length > MAX_RENDER_TITLE || /[\u0000-\u001f\u007f]/.test(title))) return bad('bad title')
+  const tags = v['tags']
+  const tp = tags === undefined ? null : tagsProblem(tags)
+  if (tp) return bad(tp)
   const st = v['stems']
   if (st !== undefined && !stemsValid(st)) return bad('bad stems choice')
   const rate = v['sampleRate']
@@ -137,6 +225,12 @@ export function validateRenderRequest(v: unknown): Checked<RenderRequest> {
   if (container !== 'wav') value.container = container as RenderContainer
   if (kbps !== undefined) value.kbps = kbps as number
   if (typeof title === 'string' && title.trim()) value.title = title.trim()
+  if (tags !== undefined && Object.keys(tags as object).length) value.tags = { ...(tags as RenderTags) }
+  if (v['variants'] !== undefined) {
+    const vs = validateVariants(v['variants'], value)
+    if (!vs.ok) return vs
+    if (vs.value.length) value.variants = vs.value
+  }
   return { ok: true, value }
 }
 
@@ -195,14 +289,49 @@ export function wavSizeProblem(frames: number, channels: number, bitDepth: Rende
 }
 
 /**
- * RIFF/WAVE header for `frames` frames. 16/24 bit: format 1 (PCM). 32 bit: format 3 (IEEE float) with the `fact` chunk the format
- * requires. No LIST/INFO chunk: the file carries no project name, date or software string.
+ * RIFF LIST/INFO chunk holding only the tags the user typed (UTF-8, NUL-terminated, even-padded), or null when there are none.
+ * Never a project name, date or software string.
  */
-export function wavHeader(channels: number, sampleRate: number, bitDepth: RenderBitDepth, frames: number): Uint8Array {
+export function wavInfoChunk(title: string | undefined, tags: RenderTags | undefined): Uint8Array | null {
+  const fields: [string, string | undefined][] = [
+    ['INAM', title], ['IART', tags?.artist], ['IPRD', tags?.album], ['ICRD', tags?.year], ['ITRK', tags?.track], ['IGNR', tags?.genre], ['ICMT', tags?.comment]
+  ]
+  const enc = new TextEncoder()
+  const parts: Uint8Array[] = []
+  for (const [id, v] of fields) {
+    if (!v) continue
+    const text = enc.encode(v)
+    const size = text.length + 1
+    const sub = new Uint8Array(8 + size + (size & 1))
+    for (let i = 0; i < 4; i++) sub[i] = id.charCodeAt(i)
+    new DataView(sub.buffer).setUint32(4, size, true)
+    sub.set(text, 8)
+    parts.push(sub)
+  }
+  if (!parts.length) return null
+  const body = parts.reduce((n, p) => n + p.length, 0)
+  const out = new Uint8Array(12 + body)
+  out.set([0x4c, 0x49, 0x53, 0x54], 0) // LIST
+  new DataView(out.buffer).setUint32(4, 4 + body, true)
+  out.set([0x49, 0x4e, 0x46, 0x4f], 8) // INFO
+  let at = 12
+  for (const p of parts) {
+    out.set(p, at)
+    at += p.length
+  }
+  return out
+}
+
+/**
+ * RIFF/WAVE header for `frames` frames. 16/24 bit: format 1 (PCM). 32 bit: format 3 (IEEE float) with the `fact` chunk the format
+ * requires. `info` (from `wavInfoChunk`) goes just before `data`; without it the file carries no text at all.
+ */
+export function wavHeader(channels: number, sampleRate: number, bitDepth: RenderBitDepth, frames: number, info?: Uint8Array | null): Uint8Array {
   const float = bitDepth === 32
   const data = wavDataBytes(frames, channels, bitDepth)
   const fmtLen = float ? 18 : 16
-  const head = 4 + (8 + fmtLen) + (float ? 12 : 0) + 8
+  const infoLen = info?.length ?? 0
+  const head = 4 + (8 + fmtLen) + (float ? 12 : 0) + infoLen + 8
   const out = new Uint8Array(8 + head)
   const dv = new DataView(out.buffer)
   const tag = (at: number, s: string): void => {
@@ -230,6 +359,10 @@ export function wavHeader(channels: number, sampleRate: number, bitDepth: Render
     dv.setUint32(p + 8, frames, true)
     p += 12
   }
+  if (info) {
+    out.set(info, p)
+    p += info.length
+  }
   tag(p, 'data')
   dv.setUint32(p + 4, data, true)
   return out
@@ -246,15 +379,17 @@ function extended80(n: number): Uint8Array {
 }
 
 /**
- * AIFF header (FORM/AIFF, COMM, optional NAME, SSND) for 16/24-bit big-endian PCM (DAW-D17). The sample data that follows must be
+ * AIFF header (FORM/AIFF, COMM, optional NAME/AUTH/ANNO, SSND) for 16/24-bit big-endian PCM (DAW-D17). The sample data that follows must be
  * byte-swapped with `swapPcm`. No annotation, date or software chunks are written.
  */
-export function aiffHeader(channels: number, sampleRate: number, bitDepth: 16 | 24, frames: number, title?: string): Uint8Array {
+export function aiffHeader(channels: number, sampleRate: number, bitDepth: 16 | 24, frames: number, title?: string, tags?: RenderTags): Uint8Array {
   const data = wavDataBytes(frames, channels, bitDepth)
-  const name = title ? Uint8Array.from(Array.from(title, (c) => (c.charCodeAt(0) >= 32 && c.charCodeAt(0) < 127 ? c.charCodeAt(0) : 63))) : null
-  const namePad = name ? name.length + (name.length % 2) : 0
-  const nameChunk = name ? 8 + namePad : 0
-  const out = new Uint8Array(12 + (8 + 18) + nameChunk + 16)
+  // AIFF text chunks are ASCII; anything else becomes '?'. Album, year, track, genre and ISRC have no AIFF chunk.
+  const ascii = (s: string): Uint8Array => Uint8Array.from(Array.from(s, (c) => (c.charCodeAt(0) >= 32 && c.charCodeAt(0) < 127 ? c.charCodeAt(0) : 63)))
+  const fields: [string, string | undefined][] = [['NAME', title], ['AUTH', tags?.artist], ['ANNO', tags?.comment]]
+  const texts = fields.flatMap(([id, v]) => (v ? [{ id, b: ascii(v) }] : []))
+  const textBytes = texts.reduce((n, t) => n + 8 + t.b.length + (t.b.length % 2), 0)
+  const out = new Uint8Array(12 + (8 + 18) + textBytes + 16)
   const dv = new DataView(out.buffer)
   const tag = (at: number, s: string): void => {
     for (let i = 0; i < 4; i++) out[at + i] = s.charCodeAt(i)
@@ -269,11 +404,11 @@ export function aiffHeader(channels: number, sampleRate: number, bitDepth: 16 | 
   dv.setUint16(26, bitDepth)
   out.set(extended80(sampleRate), 28)
   let p = 38
-  if (name) {
-    tag(p, 'NAME')
-    dv.setUint32(p + 4, name.length)
-    out.set(name, p + 8)
-    p += nameChunk
+  for (const t of texts) {
+    tag(p, t.id)
+    dv.setUint32(p + 4, t.b.length)
+    out.set(t.b, p + 8)
+    p += 8 + t.b.length + (t.b.length % 2)
   }
   tag(p, 'SSND')
   dv.setUint32(p + 4, data + 8)
@@ -316,13 +451,20 @@ export const defaultRenderName = (c: RenderContainer): string => `Mix.${containe
 
 // ---- DAW-D17b: stems ----
 
-/** `tracks`: one stem per audible track. `groups`: a folder or group bus becomes one stem holding everything under it. */
-export type StemMode = 'tracks' | 'groups'
+/**
+ * `tracks`: one stem per audible track. `groups`: a folder or group bus becomes one stem holding everything under it.
+ * `dme` (R12b-dme): three stems by role, 01 Dialogue, 02 Music, 03 Effects (see `music/dmeRoles.ts`); a role with no audible
+ * track has no file, and the others keep their numbers.
+ */
+export type StemMode = 'tracks' | 'groups' | 'dme'
+export const STEM_MODES: readonly StemMode[] = ['tracks', 'groups', 'dme']
 export interface StemPlanItem {
   /** Order number, 1-based; also the NN in the file name. 0 is the full mix. */
   index: number
-  /** Track (or folder/group bus) name shown in the file name and the Jobs list. */
+  /** Track (or folder/group bus) name shown in the file name and the Jobs list; the role label in `dme` mode. */
   name: string
+  /** `dme` mode only: the role this stem carries. */
+  role?: DmeRole
   /** The source tracks soloed for this stem; empty only for the full mix. */
   trackIds: string[]
   file: string
@@ -353,6 +495,15 @@ export function audibleStemTracks(section: MusicSection): string[] {
 
 /** The stems of a section, with stable unique names (the NN makes each file name unique). Empty: nothing is audible. */
 export function planStems(section: MusicSection, base: string, ext: string, opts: StemOptions = {}): StemPlanItem[] {
+  if (opts.mode === 'dme') {
+    const by = groupByDmeRole(section, audibleStemTracks(section))
+    const dme: StemPlanItem[] = []
+    DME_ROLES.forEach((role, i) => {
+      if (by[role].length) dme.push({ index: i + 1, name: DME_LABEL[role], role, trackIds: by[role], file: stemFileName(base, i + 1, DME_LABEL[role], ext) })
+    })
+    if (dme.length && opts.includeMaster) dme.unshift({ index: 0, name: 'Master', trackIds: [], file: stemFileName(base, 0, 'Master', ext) })
+    return dme
+  }
   const byId = new Map(section.tracks.map((t) => [t.id, t]))
   const groups: { name: string; ids: string[] }[] = []
   const at = new Map<string, number>()

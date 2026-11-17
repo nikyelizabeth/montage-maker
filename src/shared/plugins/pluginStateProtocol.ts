@@ -16,16 +16,24 @@ type Addr = { id: number; track: string; slot: number; epoch: number }
 export type PluginStateRequest =
   | (Addr & { type: 'pluginStatePut'; offset: number; total: number; data: string })
   | (Addr & { type: 'pluginStateApply'; bytes: number; crc32: string })
-  | (Addr & { type: 'pluginStateGet' | 'pluginStateRelease' })
-  | (Addr & { type: 'pluginStatePull'; offset: number })
+  | (Addr & { type: 'pluginStateGet' | 'pluginStateParams' })
+  | (Addr & { type: 'pluginStateRelease'; params?: boolean })
+  | (Addr & { type: 'pluginStatePull'; offset: number; params?: boolean })
 
+/**
+ * `pluginStateParams` reads the plugin's parameter list (event op "params"); `params: true` on pull / release addresses that
+ * list instead of the state. No protocol bump: a service without it refuses the request and main shows no list.
+ */
 export const PLUGIN_STATE_FIELDS: Record<PluginStateRequest['type'], string[]> = {
   pluginStatePut: ['track', 'slot', 'epoch', 'offset', 'total', 'data'],
   pluginStateApply: ['track', 'slot', 'epoch', 'bytes', 'crc32'],
   pluginStateGet: ['track', 'slot', 'epoch'],
-  pluginStateRelease: ['track', 'slot', 'epoch'],
-  pluginStatePull: ['track', 'slot', 'epoch', 'offset'],
+  pluginStateParams: ['track', 'slot', 'epoch'],
+  pluginStateRelease: ['track', 'slot', 'epoch', 'params'],
+  pluginStatePull: ['track', 'slot', 'epoch', 'offset', 'params'],
 }
+/** Bytes of a parameter list (= kParamsCap in native/audio-service/src/PluginHandoff.h). */
+export const PLUGIN_PARAMS_CAP = 1024 * 1024
 
 const whole = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi
 const bad = (error: string): { ok: false; error: string } => ({ ok: false, error })
@@ -52,9 +60,12 @@ export function validatePluginStateRequest(m: Record<string, unknown>): { ok: fa
       if (!whole(m['bytes'], 1, CAP)) return bad('state size out of range')
       return typeof m['crc32'] === 'string' && CRC.test(m['crc32']) ? null : bad('bad state checksum')
     case 'pluginStatePull':
+      if (m['params'] !== undefined && typeof m['params'] !== 'boolean') return bad('bad params flag')
       return whole(m['offset'], 0, CAP) ? null : bad('state offset out of range')
-    case 'pluginStateGet':
     case 'pluginStateRelease':
+      return m['params'] !== undefined && typeof m['params'] !== 'boolean' ? bad('bad params flag') : null
+    case 'pluginStateGet':
+    case 'pluginStateParams':
       return null
     default:
       return bad('unknown request type')
@@ -69,7 +80,8 @@ export interface PluginStateEvent {
   track: string
   slot: number
   epoch: number
-  op: 'set' | 'get'
+  /** params = the parameter list read (`pluginStateParams`), at most PLUGIN_PARAMS_CAP bytes */
+  op: 'set' | 'get' | 'params'
   result: PluginStateResult
   bytes?: number
   crc32?: string
@@ -84,14 +96,15 @@ export function validatePluginStateEvent(v: unknown): { ok: true; value: PluginS
   if (!validChain(o['track']) || !whole(o['slot'], INSTRUMENT_SLOT, MAX_HOSTED_SLOTS - 1)) return bad('bad slot')
   if (o['slot'] === INSTRUMENT_SLOT && o['track'] === MASTER_CHAIN) return bad('bad slot')
   if (!whole(o['epoch'], 1, 2 ** 32 - 1)) return bad('bad epoch')
-  if (o['op'] !== 'set' && o['op'] !== 'get') return bad('bad op')
+  if (o['op'] !== 'set' && o['op'] !== 'get' && o['op'] !== 'params') return bad('bad op')
   if (!PLUGIN_STATE_RESULTS.includes(o['result'] as PluginStateResult)) return bad('bad result')
-  const withData = o['op'] === 'get' && o['result'] === 'ready'
+  const read = o['op'] === 'get' || o['op'] === 'params'
+  const withData = read && o['result'] === 'ready'
   if (withData) {
-    if (!whole(o['bytes'], 0, CAP)) return bad('bad state size')
+    if (!whole(o['bytes'], 0, o['op'] === 'params' ? PLUGIN_PARAMS_CAP : CAP)) return bad('bad state size')
     if (typeof o['crc32'] !== 'string' || !CRC.test(o['crc32'])) return bad('bad state checksum')
   } else if (o['bytes'] !== undefined || o['crc32'] !== undefined) return bad('unexpected field')
-  if ((o['op'] === 'set' && o['result'] === 'ready') || (o['op'] === 'get' && o['result'] === 'applied')) return bad('bad result')
+  if ((o['op'] === 'set' && o['result'] === 'ready') || (read && o['result'] === 'applied')) return bad('bad result')
   return { ok: true, value: { ...o } as unknown as PluginStateEvent }
 }
 

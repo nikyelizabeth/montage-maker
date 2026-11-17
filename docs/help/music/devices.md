@@ -4,7 +4,9 @@ Audio device setup chooses the input/output used by Music Studio. Development MI
 
 ## Use it
 
-1. Open **Audio device setup…** from the Music view/menu. Choose the available backend/output/input, sample rate and buffer settings, then apply/open as offered.
+1. In Music or Music Video Studio, open **View › Audio device setup…** (or Ctrl K and type *Audio device setup*). Choose the available backend/output/input, sample rate and buffer settings, then apply/open as offered.
+
+   ![View menu with Audio device setup…](images/device-setup-view-menu.png)
 2. Open **Advanced: latency & dropouts** to read the actual buffer, latency and dropout statistics (closed by default). Some drivers use a fixed actual buffer/rate; requested values do not guarantee lower latency.
    - **Buffer size** lists the sizes the open device reports (16, 32, 64 … 4096, and 8192/16384 where the device offers them). If the device reports none, the standard list 16–4096 is shown.
    - **16 and 32 frames**: very low latency, may cause dropouts on busy projects; plugins hosted out of process add one buffer.
@@ -28,6 +30,7 @@ The setup window keeps explanations out of the way: point at (or Tab to) the sma
 - **Output channels** (i, ASIO only): shown when the driver has one output pair, so the list cannot be changed.
 - **Preview conversion quality** (i) and **Recording buffer** (i): see the sections above and below.
 - **Processing threads** (i): how many CPU cores mix your tracks; see [Processing threads](processing-threads.md).
+- **Sampler memory** (i): how much memory long sampler samples that play from disk may use; applies the next time the audio engine starts. See [Long samples play from disk](sampler.md#long-samples-play-from-disk).
 - **MIDI inputs** (i): choose inputs, then connect explicitly. Connecting does not start recording. Missing or interrupted inputs stay disconnected until you reconnect them. MIDI recording controls are not available yet; input activity alone never creates a recording.
 - **MIDI outputs** (i): connect explicitly. Connecting, disconnecting or stopping playback releases sustain and silences all 16 channels on these outputs; use dedicated ports for this project. Connections are remembered but never reopened automatically. Track routing and MIDI recording controls are not available yet.
 
@@ -72,7 +75,7 @@ If no clear click comes back you see **No loopback signal found. Connect output 
 
 ## Shortcuts
 
-No dedicated device-setup shortcut is registered. Use the working menu/control; MIDI connection requires explicit user action.
+No dedicated device-setup shortcut is registered. Use **View › Audio device setup…**, Ctrl K, or Settings › Audio & MIDI; MIDI connection requires explicit user action.
 
 ## Limits and troubleshooting
 

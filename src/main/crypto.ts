@@ -1,6 +1,6 @@
 import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto'
 import { ARGON2_DEFAULT, deriveArgon2, deriveScrypt, isAcceptedArgon2, type Argon2Spec } from './kdf'
-import type { SecretInput } from '../shared/secretBytes'
+import { secretBytesOf, wipeSecret, type SecretInput } from '../shared/secretBytes'
 import { sealerAvailable, sealText, unsealText } from './platform'
 import { cryptoBackend, RevokedError, type KeyHandle } from './vault/cryptoBackend'
 
@@ -48,6 +48,29 @@ export async function wrapKey(secret: SecretInput, dataKey: Buffer, seal: boolea
   return finish(cipher, dataKey, salt, iv, seal, { ...spec })
 }
 
+/**
+ * Same record as `wrapKey`, for a key that lives behind the CryptoBackend: the KDF and the AES-GCM seal run in the backend
+ * (mm-vault when selected), so the data key never exists as a Buffer in this process. Byte-identical format to `wrapKey`.
+ */
+export async function wrapKeyWith(secret: SecretInput, handle: KeyHandle, seal: boolean, method: string, spec: Argon2Spec = ARGON2_DEFAULT): Promise<WrappedKey> {
+  if (!isAcceptedArgon2(spec)) throw new Error('Unsupported key derivation settings in this file.')
+  const salt = randomBytes(16)
+  const iv = randomBytes(12)
+  const own = typeof secret === 'string'
+  const bytes = secretBytesOf(secret)
+  let out: Buffer
+  try {
+    out = await cryptoBackend.wrapWith(bytes, { ...spec }, salt, iv, aadFor(method, spec), handle)
+  } finally {
+    if (own) wipeSecret(bytes)
+  }
+  const n = out.length - 16
+  let data: Buffer = out.subarray(0, n)
+  const sealed = seal && sealerAvailable()
+  if (sealed) data = sealText(data.toString('base64'))
+  return { kdf: { ...spec }, salt: salt.toString('base64'), iv: iv.toString('base64'), tag: out.subarray(n).toString('base64'), data: data.toString('base64'), sealed }
+}
+
 /** The pre-D10 form. Kept for migration tests and nothing else. */
 export async function wrapKeyLegacy(secret: SecretInput, dataKey: Buffer, seal: boolean): Promise<WrappedKey> {
   const salt = randomBytes(16)
@@ -74,8 +97,36 @@ export async function unwrapKey(secret: SecretInput, w: WrappedKey, method: stri
   }
 }
 
+/**
+ * Same record as `unwrapKey`, but the KDF and AES-GCM unwrap run in the CryptoBackend (mm-vault when selected) and only a
+ * lease handle under `domainId` comes back: the data key never exists as a Buffer in this process. Null on a wrong secret
+ * or invalid record. Legacy (pre-D10) scrypt wraps are accepted: N=2^15, r=8, p=1, no associated data.
+ */
+export async function unwrapKeyLease(secret: SecretInput, w: WrappedKey, method: string, domainId: string): Promise<KeyHandle | null> {
+  try {
+    if (w.kdf !== undefined && !isAcceptedArgon2(w.kdf)) return null
+    let data = Buffer.from(w.data, 'base64')
+    if (w.sealed) data = Buffer.from(unsealText(data), 'base64')
+    const sealed = Buffer.concat([data, Buffer.from(w.tag, 'base64')])
+    const kdf = w.kdf ? { ...w.kdf } : { N: 2 ** 15, r: 8, p: 1 }
+    const aad = w.kdf ? aadFor(method, w.kdf) : Buffer.alloc(0)
+    const own = typeof secret === 'string'
+    const bytes = secretBytesOf(secret)
+    try {
+      return await cryptoBackend.unwrapLease(domainId, bytes, kdf, Buffer.from(w.salt, 'base64'), Buffer.from(w.iv, 'base64'), aad, sealed)
+    } finally {
+      if (own) wipeSecret(bytes)
+    }
+  } catch {
+    return null
+  }
+}
+
 /** A purpose-bound subkey of the data key (escrow, security log), so the raw key is never used for them directly. */
-export const subKey = (dataKey: Buffer, purpose: string): Buffer => Buffer.from(hkdfSync('sha256', dataKey, Buffer.alloc(0), `mm:subkey:${purpose}`, 32))
+export const subKey = (dataKey: Buffer | KeyHandle, purpose: string): Buffer =>
+  Buffer.isBuffer(dataKey)
+    ? Buffer.from(hkdfSync('sha256', dataKey, Buffer.alloc(0), `mm:subkey:${purpose}`, 32))
+    : cryptoBackend.derive(dataKey, Buffer.alloc(0), `mm:subkey:${purpose}`, 32)
 
 export const isEncryptedBuffer = (buf: Buffer): boolean =>
   buf.length > MAGIC.length + 28 && buf.subarray(0, MAGIC.length).equals(MAGIC)

@@ -22,7 +22,7 @@ test('second press restores the exact previous layout', () => {
 test('focus mode is a registered command with no key conflict', () => {
   const c = COMMANDS.find((x) => x.id === 'view.focusMode')
   assert.ok(c)
-  assert.equal(c.shortcut, 'F')
+  assert.equal(c.shortcut, 'Shift+F')
   assert.equal(c.scope, 'video')
   assert.deepEqual(validateCommands(), [])
 })

@@ -86,7 +86,7 @@ test('parity: studioBarLayout equals the pre-B2 algorithm for every studio, widt
  */
 function drawnSongBar(l: StudioBarLayout, width: number, assistantShown: boolean): number {
   const gap = 8
-  const items: number[] = [22, 173, 224, 165] // mark, page pill, studio tabs, "Demo Combined" + Saved
+  const items: number[] = [22, 173, 224, 165, 72] // mark, page pill, studio tabs, name, Undo/Redo
   if (l.transport !== 'none') {
     let slot = l.transport === 'full' ? 259 : 70
     if (l.timecode) slot += gap + 129
@@ -94,36 +94,43 @@ function drawnSongBar(l: StudioBarLayout, width: number, assistantShown: boolean
     if (l.transport === 'full' && slot >= 560) slot += 39 // « 1x » replaces the speed select
     items.push(12 + slot)
   }
-  if (l.estimate) items.push(width < 1440 ? 69 : 128)
+  if (l.estimate) items.push(width <= 1440 ? 69 : 128)
   items.push(103) // Export video
   if (l.mode) items.push(152)
-  if (l.overflow.includes('mode')) items.push(68) // More ▾ (Quick/Advanced)
+  if (l.overflow.length) items.push(68) // More ▾
   if (l.assistant && assistantShown) items.push(37)
-  return 24 + items.reduce((a, b) => a + b, 0) + gap * (items.length - 1)
+  return 24 + 24 + items.reduce((a, b) => a + b, 0) + gap * (items.length - 1)
 }
 
-test('song loaded: Export video, More and AI stay inside the Music Video bar at 1024-1920 (AI on/off)', () => {
-  for (const width of [1024, 1100, 1280, 1366, 1440, 1600, 1920]) {
+test('song loaded: Export video, More and AI stay inside the Music Video bar at 1100-1920 (AI on/off)', () => {
+  // 1100 is the app minWidth; 1024 is below it and is not a target for the song-bar fit.
+  for (const width of [1100, 1280, 1366, 1440, 1600, 1920]) {
     for (const assistant of [false, true]) {
       const l = studioBarLayout({ width, studio: 'combined', assistant, nameWidth: 165, song: true })
       assert.equal(l.exportBtn, true)
       assert.equal(typeof l.bars, 'boolean', 'bars is reported with a song')
       if (l.bars) assert.equal(l.timecode, true, 'BAR|BEAT|TICK never without the timecode')
       assert.ok(drawnSongBar(l, width, assistant) <= width, `${width} ai=${assistant}: drawn ${drawnSongBar(l, width, assistant)} > ${width} ${JSON.stringify(l)}`)
-      if (width >= 1024) assert.equal(l.estimate, true)
+      assert.equal(l.estimate, true)
     }
   }
-  // 1440x900 (the UIREVIEW case): the song-only counters give way, transport and AI stay.
+  // 1440x900 (POLISH-B5): TIMECODE stays; AI moves into More so Export never clips; BAR|BEAT|TICK already gave way.
   const r1440 = studioBarLayout({ width: 1440, studio: 'combined', assistant: true, nameWidth: 165, song: true })
   assert.equal(r1440.transport, 'full')
-  assert.equal(r1440.assistant, true)
+  assert.equal(r1440.timecode, true)
   assert.equal(r1440.bars, false)
+  assert.equal(r1440.assistant, false)
+  assert.ok(r1440.overflow.includes('assistant') || r1440.overflow.includes('mode'))
   // 1920: everything, including both counters.
   const r1920 = studioBarLayout({ width: 1920, studio: 'combined', assistant: true, nameWidth: 165, song: true })
   assert.deepEqual([r1920.mode, r1920.transport, r1920.timecode, r1920.bars, r1920.assistant], [true, 'full', true, true, true])
-  // BAR|BEAT|TICK leaves before the timecode.
-  const mid = studioBarLayout({ width: 1600, studio: 'combined', assistant: true, nameWidth: 165, song: true })
-  assert.deepEqual([mid.timecode, mid.bars], [true, false])
+  // At 1366 with a song, TIMECODE and AI both give way (More keeps them reachable).
+  const mid = studioBarLayout({ width: 1366, studio: 'combined', assistant: true, nameWidth: 165, song: true })
+  assert.equal(mid.timecode, false)
+  assert.equal(mid.bars, false)
+  // Wider: TIMECODE + AI return with the long estimate chip.
+  const above = studioBarLayout({ width: 1600, studio: 'combined', assistant: true, nameWidth: 165, song: true })
+  assert.deepEqual([above.timecode, above.bars, above.assistant], [true, false, true])
   // Without a song the layout is the pre-B2 one (no `bars` key; the parity test above covers every width).
   assert.equal('bars' in studioBarLayout({ width: 1440, studio: 'combined', assistant: true, nameWidth: 165 }), false)
   assert.equal('bars' in studioBarLayout({ width: 1440, studio: 'video', assistant: true, nameWidth: 165, song: true }), false)

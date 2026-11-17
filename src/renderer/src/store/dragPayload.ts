@@ -9,10 +9,21 @@ import { FILTER_LABELS, type FilterName, type TransitionKind } from '../../../sh
 
 export const MEDIA_DRAG = 'application/x-mm-media'
 export const ASSET_DRAG = 'application/x-mm-assets'
+/** Named subclip range from the media library (mediaId + In/Out); drop inserts a trimmed clip. */
+export const SUBCLIP_DRAG = 'application/x-mm-subclip'
 
 export interface DragPayload {
   kind: 'media' | 'assets'
   ids: string[]
+}
+
+/** Payload written with SUBCLIP_DRAG (seconds on the parent media). */
+export interface SubclipDragPayload {
+  mediaId: string
+  /** Optional id for diagnostics; drop uses in/out. */
+  subclipId?: string
+  in: number
+  out: number
 }
 
 let current: DragPayload | null = null
@@ -78,4 +89,31 @@ export function droppedItems(dt: DataTransfer | null): DragPayload | null {
     // Fall back to what this window started.
   }
   return current?.kind === kind ? current : null
+}
+
+export const isSubclipDrag = (dt: DataTransfer | null): boolean => !!dt && dt.types.includes(SUBCLIP_DRAG)
+
+/**
+ * Parse a SUBCLIP_DRAG JSON string. Pure: refuses non-objects, missing mediaId, or non-finite in/out.
+ * Does not check parent media existence (that is resolveSubclipDrop).
+ */
+export function parseSubclipDragData(raw: string): SubclipDragPayload | null {
+  try {
+    const v = JSON.parse(raw) as { mediaId?: unknown; subclipId?: unknown; in?: unknown; out?: unknown } | null
+    if (!v || typeof v !== 'object') return null
+    if (typeof v.mediaId !== 'string' || !v.mediaId) return null
+    if (typeof v.in !== 'number' || !Number.isFinite(v.in)) return null
+    if (typeof v.out !== 'number' || !Number.isFinite(v.out)) return null
+    const out: SubclipDragPayload = { mediaId: v.mediaId, in: v.in, out: v.out }
+    if (typeof v.subclipId === 'string' && v.subclipId) out.subclipId = v.subclipId
+    return out
+  } catch {
+    return null
+  }
+}
+
+/** On drop: subclip range from drag data, or null when absent/invalid. */
+export function droppedSubclip(dt: DataTransfer | null): SubclipDragPayload | null {
+  if (!dt || !dt.types.includes(SUBCLIP_DRAG)) return null
+  return parseSubclipDragData(dt.getData(SUBCLIP_DRAG) || '')
 }

@@ -5,7 +5,7 @@ import test from 'node:test'
 import {
   FACTORY_PRESETS, INSERT_PARAMS, INSERT_TYPES, INSERT_TYPE_ID, MAX_INSERTS, MAX_INSERT_PARAMS, addInsert, applyPreset, chainFormatGrowsOnSave, chainProblem, changeInsert, copyChain,
   defaultParams, fullParams, insertGrowsFormat, insertProblem, insertRequest, minInsertParams, moveInsert, musicChainsGrowFormat, newInsert, presetFileVersion,
-  removeInsert, NOTE_VALUE_LABELS, noteBeats, SATURATION_LATENCY_FRAMES, CONV_REVERB_LATENCY_FRAMES, CONV_BUILTIN_IRS, convDecayEnvelope, convIrSeconds, type InsertType, type MusicInsert
+  removeInsert, NOTE_VALUE_LABELS, noteBeats, SATURATION_LATENCY_FRAMES, OVERSAMPLE_LATENCY_FRAMES, limiterLatencyFrames, oversampleFactor, canonicalParams, CONV_REVERB_LATENCY_FRAMES, CONV_BUILTIN_IRS, convDecayEnvelope, convIrSeconds, type InsertType, type MusicInsert
 } from '../src/shared/audioInserts'
 import { HEAVY_INSERT_KINDS, MAX_GRAPH_INSERT_PARAMS, MAX_INSERT_KIND } from '../src/shared/audioGraph'
 import { CONV_REVERB_PROTOCOL, PROTOCOL_VERSION, SAT_UTILITY_PROTOCOL, requiredVersion, validateRequest } from '../src/shared/audioProtocol'
@@ -47,11 +47,11 @@ test('the 1.6.10 types keep their ids and parameter tables (append-only)', () =>
 
 test('dynamics (3589d): appended params, short 1.6.10 arrays mean defaults, canonical storage', () => {
   const keys = (t: 'compressor' | 'limiter' | 'gate'): string => INSERT_PARAMS[t].map((p) => p.key).join()
-  assert.equal(keys('compressor'), 'threshold,ratio,attack,release,knee,makeup,keySource,keyHighPass,detector')
-  assert.equal(keys('limiter'), 'ceiling,release,input,mode')
-  assert.equal(keys('gate'), 'threshold,ratio,attack,release,hold,range,keySource,keyHighPass,lookahead,hysteresis')
+  assert.equal(keys('compressor'), 'threshold,ratio,attack,release,knee,makeup,keySource,keyHighPass,detector,stereoMode,oversample')
+  assert.equal(keys('limiter'), 'ceiling,release,input,mode,oversample')
+  assert.equal(keys('gate'), 'threshold,ratio,attack,release,hold,range,keySource,keyHighPass,lookahead,hysteresis,stereoMode')
   // native defaults: the gate's hysteresis 2 dB is the 1.6.10 hard-coded value
-  assert.deepEqual(fullParams('gate', [-50, 20, 1, 100, 50, -80]), [-50, 20, 1, 100, 50, -80, 0, 0, 0, 2])
+  assert.deepEqual(fullParams('gate', [-50, 20, 1, 100, 50, -80]), [-50, 20, 1, 100, 50, -80, 0, 0, 0, 2, 0])
   // latency-changing and state-resetting choices are not automatable; continuous key filter and hysteresis are
   const auto = (t: 'compressor' | 'limiter' | 'gate', k: string): boolean => INSERT_PARAMS[t].find((p) => p.key === k)?.automatable === true
   assert.equal(auto('gate', 'lookahead'), false)
@@ -84,11 +84,12 @@ test('dynamics (3589d): appended params, short 1.6.10 arrays mean defaults, cano
   assert.equal(insertRequest('t', 0, old).params.length, 6)
 })
 
-test('parametricEq: 29 automatable params, choices refused off their steps, out of range refused', () => {
+test('parametricEq: 29 automatable params (+ appended stereo mode), choices refused off their steps, out of range refused', () => {
   const spec = INSERT_PARAMS.parametricEq
-  assert.equal(spec.length, 29)
+  assert.equal(spec.length, 30)
   assert.equal(INSERT_TYPE_ID.parametricEq, 9)
-  assert.ok(spec.every((p) => p.automatable), 'every parameter is marked automatable for 3589g')
+  assert.ok(spec.slice(0, 29).every((p) => p.automatable), 'every 1.6.11 parameter is marked automatable for 3589g')
+  assert.equal(spec[29].key, 'stereoMode')
   const ins = newInsert('p1', 'parametricEq')
   assert.equal(insertProblem(ins), null)
   assert.equal(insertGrowsFormat(ins), true)
@@ -110,7 +111,7 @@ test('parametricEq: 29 automatable params, choices refused off their steps, out 
   assert.equal(req.params.length, 29)
   assert.equal(requiredVersion('setInsert', req as unknown as Record<string, unknown>), 23)
   assert.equal(requiredVersion('setInsert', { ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1 } as unknown as Record<string, unknown>), 5, 'old kinds keep protocol 5')
-  assert.ok(!validateRequest({ ...req, kind: 15 }).ok)
+  assert.ok(!validateRequest({ ...req, kind: 18 }).ok)
   assert.ok(!validateRequest({ ...req, params: new Array(33).fill(0) }).ok)
 })
 
@@ -162,7 +163,7 @@ test('delay/reverb appended params, chorus and flanger (12, 13), note values', (
   assert.ok(!changeInsert([newInsert('c', 'chorus')], 'c', { params: { 3: 5 } }).ok, 'chorus voices 1..4')
   assert.ok(!changeInsert([newInsert('f', 'flanger')], 'f', { params: { 3: 0.96 } }).ok, 'flanger feedback within +-0.95')
   // wire ids above the table are refused in requests
-  assert.ok(!validateRequest({ ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1, kind: 15 }).ok)
+  assert.ok(!validateRequest({ ...insertRequest('t1', 0, newInsert('e', 'eq')), id: 1, kind: 18 }).ok)
   assert.equal(HEAVY_INSERT_KINDS.includes(12) && HEAVY_INSERT_KINDS.includes(13), true)
   // presets of this task: version 2, valid
   for (const id of ['factory.dlyslap16', 'factory.dlyquarter', 'factory.dlypingpong8d', 'factory.rvbroom', 'factory.rvbplate', 'factory.rvbhall', 'factory.vocalchorus', 'factory.jetflanger']) {
@@ -173,12 +174,50 @@ test('delay/reverb appended params, chorus and flanger (12, 13), note values', (
   }
 })
 
+test('compressor / limiter oversampling: appended choice, 1x default, latency mirror of native latencyFor', () => {
+  const keys = (t: InsertType): string => INSERT_PARAMS[t].map((p) => p.key).join()
+  assert.equal(keys('compressor'), 'threshold,ratio,attack,release,knee,makeup,keySource,keyHighPass,detector,stereoMode,oversample')
+  assert.equal(keys('limiter'), 'ceiling,release,input,mode,oversample')
+  for (const t of ['compressor', 'limiter', 'saturation'] as const) {
+    const os = INSERT_PARAMS[t].find((p) => p.key === 'oversample')!
+    assert.deepEqual(os.steps, [1, 2, 4, 8], t)
+    assert.deepEqual(os.stepLabels, ['1x', '2x', '4x', '8x'], t)
+    assert.equal(os.automatable, undefined, `${t}: a latency choice is not automatable`)
+    assert.equal(os.def, t === 'saturation' ? 2 : 1, t)
+  }
+  // a new compressor / limiter is stored in the short 1.6.10 form: the 1x default never grows a saved file
+  assert.equal(newInsert('c', 'compressor').params.length, 6)
+  assert.equal(newInsert('l', 'limiter').params.length, 3)
+  assert.equal(insertGrowsFormat(newInsert('l', 'limiter')), false)
+  const l8 = { ...newInsert('l', 'limiter'), params: canonicalParams('limiter', [...defaultParams('limiter').slice(0, 4), 8]) }
+  assert.deepEqual(l8.params, [-1, 80, 0, 0, 8])
+  assert.equal(insertGrowsFormat(l8), true)
+  assert.equal(insertProblem(l8), null)
+  // native oversampleFactorFrom: saved 0 (no parameter) = 1x, values in between round down
+  assert.deepEqual([undefined, 0, 1, 2, 3, 4, 5, 8].map(oversampleFactor), [1, 1, 1, 2, 4, 4, 4, 8])
+  assert.equal(SATURATION_LATENCY_FRAMES, OVERSAMPLE_LATENCY_FRAMES)
+  // the frames mm-dsp-test measured at 48 kHz (oversample_test.h), and the 44.1 / 96 kHz cases it checks
+  assert.deepEqual([1, 2, 4, 8].map((f) => limiterLatencyFrames(48000, false, f)), [72, 116, 123, 126])
+  assert.deepEqual([1, 2, 4, 8].map((f) => limiterLatencyFrames(48000, true, f)), [96, 128, 123, 126])
+  assert.equal(limiterLatencyFrames(44100, true, 2), 44 + 66 + 12)
+  assert.equal(limiterLatencyFrames(96000, true, 2), 44 + 144)
+  assert.equal(limiterLatencyFrames(48000, true, undefined), 96)
+  // the native header documents the appended parameters
+  const dsp = fs.readFileSync('native/audio-service/src/Dsp.h', 'utf8')
+  assert.match(dsp, /p10 oversampling 1 \/ 2 \/ 4 \/ 8/)
+  assert.match(dsp, /p4 oversampling 1 \/ 2 \/ 4 \/ 8/)
+})
+
 test('saturation (10) and utility (11): tables, protocol 25, latency, presets', () => {
   const keys = (t: InsertType): string => INSERT_PARAMS[t].map((p) => p.key).join()
   assert.equal(keys('saturation'), 'mode,drive,tone,output,autoGain,oversample')
   assert.equal(keys('utility'), 'gain,balance,width,invertL,invertR,mono,swap,dcFilter')
   assert.deepEqual([INSERT_TYPE_ID.saturation, INSERT_TYPE_ID.utility], [10, 11])
-  assert.deepEqual(SATURATION_LATENCY_FRAMES, { 1: 0, 2: 43, 4: 50 })
+  assert.deepEqual(SATURATION_LATENCY_FRAMES, { 1: 0, 2: 43, 4: 50, 8: 53 })
+  // every oversampling choice has a latency (the native mm-dsp-test measures each one)
+  const os = INSERT_PARAMS.saturation.find((p) => p.key === 'oversample')!
+  assert.deepEqual(os.steps, [1, 2, 4, 8])
+  for (const f of os.steps!) assert.ok(f in SATURATION_LATENCY_FRAMES)
   for (const t of ['saturation', 'utility'] as const) {
     const ins = newInsert('s', t)
     assert.equal(ins.params.length, INSERT_PARAMS[t].length)
@@ -254,7 +293,7 @@ test('type ids and default parameters match native/audio-service/src/Dsp.h', () 
   const src = fs.readFileSync('native/audio-service/src/Dsp.h', 'utf8')
   const enumLine = /enum class FxType[^{]*\{([^}]*)\}/.exec(src)![1]
   for (const t of INSERT_TYPES) {
-    const name = { eq: 'Eq', highpass: 'HighPass', lowpass: 'LowPass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'ParametricEq', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Saturation', utility: 'Utility', convReverb: 'ConvReverb' }[t]
+    const name = { eq: 'Eq', highpass: 'HighPass', lowpass: 'LowPass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb', parametricEq: 'ParametricEq', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Saturation', utility: 'Utility', convReverb: 'ConvReverb', deEsser: 'DeEsser', multiband: 'Multiband', hardware: 'Hardware' }[t]
     assert.match(enumLine, new RegExp(`${name} = ${INSERT_TYPE_ID[t]}\\b`), `${t} id`)
     const body = new RegExp(`case FxType::${name}:([^\\n]*(?:\\n(?!\\s*(?:case|default|break)\\b)[^\\n]*)*)`).exec(src)
     assert.ok(body, `${t} defaults found`)
@@ -302,15 +341,17 @@ test('chain edits: add, remove, reorder, change, copy, limits', () => {
 })
 
 test('factory presets are valid inserts', () => {
-  assert.equal(FACTORY_PRESETS.length, 49)
+  assert.equal(FACTORY_PRESETS.length, 55)
+  assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'multiband').length, 3)
   assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'parametricEq').length, 6)
   assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'convReverb').length, 6)
   assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'chorus' || p.type === 'flanger').length, 2)
   assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'saturation' || p.type === 'utility').length, 5)
   const names = new Set(FACTORY_PRESETS.map((p) => p.name))
   const ids = new Set(FACTORY_PRESETS.map((p) => p.id))
-  assert.equal(names.size, 49)
-  assert.equal(ids.size, 49)
+  assert.equal(FACTORY_PRESETS.filter((p) => p.type === 'deEsser').length, 3)
+  assert.equal(names.size, 55)
+  assert.equal(ids.size, 55)
   for (const id of ['factory.vocalleveler', 'factory.drumbusglue', 'factory.basseven', 'factory.drumgate', 'factory.mastertp', 'factory.streamtp']) {
     const p = FACTORY_PRESETS.find((x) => x.id === id)
     assert.ok(p && presetFileVersion(p) === 2, `${id}: version 2 preset (appended parameters)`)

@@ -23,6 +23,7 @@
  #pragma comment(lib, "winmm.lib")
 #endif
 #include "../src/GraphWorkers.h"
+#include <limits>
 
 // QB-music-pro-readiness-2: process working set in MB (0 when unavailable), sampled by the long soak.
 static double workingSetMb ()
@@ -56,6 +57,14 @@ struct RtGuard
 };
 
 static int gFailed = 0;
+// Wall-clock budgets (worst join, perf overhead, denormal tail CPU) only FAIL with MM_RT_TIMING=1 (quiet PC / soak, like
+// MM_VAULT_BENCH). Always on: bit-identical output at 0/1/2/3/7 workers and no allocation on any thread.
+static bool timingStrict()
+{
+    const char* v = std::getenv ("MM_RT_TIMING");
+    return v != nullptr && v[0] == '1';
+}
+
 #define CHECK(cond, msg) do { if (! (cond)) { std::printf ("  FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++gFailed; } } while (0)
 
 using namespace mmrt;
@@ -205,6 +214,55 @@ static void testSwapContinuity()
         c3.reclaim();
         CHECK (c3.ownedGraphs() == 1, "old graph reclaimed by the control thread");
     }
+}
+
+// ---- graph reclaim vs the audio thread's Swap (REVIEW-1.6.12 H1) ----
+// The audio thread renders tiny blocks flat out (so swaps apply while the control thread is inside reclaim()); the control
+// thread publishes graphs (crossfade and cut swaps) and calls reclaim() in a spin until each swap applied. After every
+// reclaim the graphs the engine reports as current and fading must still be owned: generations only grow, so a freed graph
+// can never legitimately become current/fading again, and a miss means reclaim freed a graph the audio thread was rendering.
+static void testGraphReclaimRace()
+{
+    std::printf ("graph reclaim vs audio-thread swap\n");
+    Engine e; e.setSampleRate (48000.0); e.setDriven (true);
+    Controller c (e);
+    GraphSpec g[2];
+    g[0].tracks.push_back (track ("t", 1.0f, 0.0f, { dc (0, 100000000, 0.5f) }));
+    g[1].tracks.push_back (track ("t", 1.0f, 0.0f, { dc (0, 100000000, 0.25f) }));
+    c.setGraph (g[0]); c.play();
+    std::atomic<bool> stopAudio { false }, badSample { false };
+    std::atomic<long> blocks { 0 };
+    std::thread audio ([&] {
+        std::vector<float> l (16), r (16);
+        const float maxLevel = 0.5f * 0.70710678f + 1e-4f;
+        while (! stopAudio.load())
+        {
+            e.render (l.data(), r.data(), 16);
+            for (size_t i = 0; i < l.size(); ++i)
+                if (! std::isfinite (l[i]) || ! std::isfinite (r[i]) || std::abs (l[i]) > maxLevel || std::abs (r[i]) > maxLevel) badSample = true;
+            blocks++;
+        }
+    });
+    long swaps = 0, misses = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; misses == 0 && std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds (2000); ++i)
+    {
+        const uint32_t before = e.currentGen();
+        if (! c.setGraph (g[i & 1], -1, (i % 3) == 0).empty()) { c.reclaim(); std::this_thread::yield(); continue; }
+        ++swaps;
+        for (int k = 0; k < 200000; ++k)
+        {
+            c.reclaim();
+            const uint32_t cur = e.currentGen(), fad = e.fadingGen();
+            if ((cur != 0 && ! c.ownsGen (cur)) || (fad != 0 && ! c.ownsGen (fad))) { ++misses; break; }
+            if (cur != before) break;
+        }
+    }
+    stopAudio = true; audio.join();
+    std::printf ("  %ld swaps, %ld audio blocks, %ld reclaimed-while-referenced\n", swaps, blocks.load(), misses);
+    CHECK (swaps > 100, "the stress published graphs");
+    CHECK (misses == 0, "reclaim never frees the current or fading graph");
+    CHECK (! badSample.load(), "audio output stays finite and in range while graphs are swapped and reclaimed");
 }
 
 // ---- queue: producer/consumer stress, parameter flood, transport never dropped, full-queue policy ----
@@ -545,6 +603,7 @@ private:
 // happen), catch-up (no wait at all: the block was already due because an earlier block started late). `affinity=last` pins the pacer thread to the last logical CPU, `affinity=not0` to every CPU but CPU 0.
 static bool gGaps = false;
 static bool gLoudness = false; // DAW-GAP-MT1: soak/soakbuf with the master tap on and a loudness analyser thread draining it
+static bool gKeyed = false;    // soak/soakbuf: t0 keys compressors on t1..t4 and a gate on t5 (sidechain key edges under pacing)
 static const char* gAffinity = nullptr;
 #ifdef _WIN32
 struct GapRecord { double atS, lateUs, wakeLateUs, stepUs, stepRanUs; int cpuBefore, cpuAfter; const char* cls; };
@@ -629,7 +688,19 @@ static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
             char id[8]; std::snprintf (id, sizeof id, "t%d", t);
             g.tracks.push_back (track (id, 0.5f, (t - 8) / 8.0f, { sine (0, (int64_t) 100000000, 110.0f * (float) (t + 1), 0.05f) }));
         }
-        c.setGraph (g); c.play(); c.setLoop (0, 48000 * 5, true);
+        if (gKeyed)
+        {
+            g.chains = true;
+            for (int t = 1; t <= 5; ++t)
+            {
+                const auto type = t == 5 ? mmdsp::FxType::Gate : mmdsp::FxType::Compressor;
+                InsertSpec k; k.type = (uint8_t) type; k.mix = 1.0f; mmdsp::defaultParams (type, k.p.data());
+                k.p[6] = 1.0f; k.key = 0; // key source external, from t0
+                g.tracks[(size_t) t].inserts = { k };
+            }
+        }
+        if (! c.setGraph (g).empty()) { std::printf ("SOAK %4d frames: graph refused\n", bs); continue; }
+        c.play(); c.setLoop (0, 48000 * 5, true);
         pacer.lock (e);
         std::atomic<bool> stopP { false };
         std::thread prod ([&] { int i = 0; while (! stopP) { ParamUpdate u; u.gain = 0.4f + 0.1f * (float) (i++ % 5); c.setTrack ("t3", u); std::this_thread::sleep_for (std::chrono::milliseconds (10)); } });
@@ -771,6 +842,7 @@ static void soak (int seconds, bool legacy, int onlyBs = 0, bool rtSetup = true)
         stopP = true; prod.join();
         if (analyser.joinable()) analyser.join();
         const auto s = e.stats();
+        if (gKeyed) std::printf ("SOAKKEY %4d frames: 5 keyed inserts (4 compressors + 1 gate keyed from t0)\n", bs);
         std::printf ("SOAK %4d frames: %d s, 16 tracks sine + loop: deadline misses (xruns) %lld, callback overruns %llu, cpu avg %.2f%%, cpu peak %.2f%%, late commands %llu\n",
                      bs, seconds, misses, (unsigned long long) s.overruns, s.cpuAvg * 100.0, s.cpuPeak * 100.0, (unsigned long long) s.lateCommands);
         if (gLoudness)
@@ -1314,6 +1386,434 @@ static void testGraphChainsNull()
         std::printf ("    block %d: offline vs real-time max |diff| %.3g\n", block, maxd);
         CHECK (exact, "offline 32-bit samples equal the real-time engine (after the PDC pre-roll)");
     }
+}
+
+// R12b-strip-sidechain-routing: a voice track keys the compressor of a music track. Voice hard left, music hard right, so the
+// right channel is the music alone. `limOnVoice`: a limiter on the voice (source latency); `limBeforeComp`: a limiter before
+// the keyed compressor (the key must line up with the compressor's delayed input). `keyed` false = no key edge.
+static GraphSpec sidechainGraph (bool keyed, bool limOnVoice = false, bool limBeforeComp = false)
+{
+    using mmdsp::FxType;
+    GraphSpec g;
+    g.chains = true;
+    auto voice = track ("voice", 1.0f, -1.0f, { sine (24000, 48000, 300.0f, 0.5f) });
+    if (limOnVoice) voice.inserts = { chainFx (FxType::Limiter) };
+    auto pad = track ("pad", 0.0f, -1.0f, { sine (0, 96000, 150.0f, 0.1f) }); // same level as the voice: parallel work; left only
+    auto music = track ("music", 1.0f, 1.0f, { sine (0, 96000, 1000.0f, 0.02f) }); // -34 dBFS: below the threshold on its own
+    auto comp = chainFx (FxType::Compressor);
+    comp.p[0] = -30.0f; comp.p[1] = 8.0f; comp.p[6] = 1.0f; // threshold, ratio, key source external
+    if (keyed) comp.key = 0;
+    music.inserts = limBeforeComp ? std::vector<InsertSpec> { chainFx (FxType::Limiter), comp } : std::vector<InsertSpec> { comp };
+    g.tracks = { voice, pad, music };
+    return g;
+}
+static double rmsR (const Out& o, int from, int to)
+{
+    double s = 0.0;
+    for (int i = from; i < to; ++i) s += (double) o.r[(size_t) i] * o.r[(size_t) i];
+    return std::sqrt (s / std::max (1, to - from));
+}
+static Out keyRender (const GraphSpec& g, int frames, int block, int workers, bool* noAlloc = nullptr)
+{
+    Engine e; e.setSampleRate (48000.0);
+    if (workers > 0) e.setWorkerHost (std::make_unique<GraphWorkers> (e, workers, false));
+    Controller ctl (e);
+    CHECK (ctl.setGraph (g).empty(), "keyed graph accepted");
+    ctl.play (0);
+    gAllocs.store (0);
+    gWorkerGuard.store (true);
+    Out o = renderAll (e, frames, block);
+    gWorkerGuard.store (false);
+    if (noAlloc != nullptr) *noAlloc = gAllocs.load() == 0;
+    return o;
+}
+
+static void testSidechainKey()
+{
+    std::printf ("sidechain key: voice ducks the music compressor, serial == multicore, 64 == 4096 blocks, PDC aligned, offline == real-time\n");
+    const int frames = 72000;
+    const GraphSpec g = sidechainGraph (true);
+    bool noAlloc = false;
+    const Out ref = keyRender (g, frames, 64, 0, &noAlloc);
+    CHECK (noAlloc, "no allocation while rendering a keyed graph");
+    const double before = rmsR (ref, 6000, 18000), after = rmsR (ref, 36000, 48000);
+    const double duck = 20.0 * std::log10 (before / std::max (after, 1e-12));
+    std::printf ("    music %.2f dB before the voice, %.2f dB under it: ducked %.2f dB\n", 20.0 * std::log10 (before), 20.0 * std::log10 (after), duck);
+    CHECK (duck > 12.0 && duck < 30.0, "the voice ducks the music by the expected amount (threshold -30, ratio 8, key -6 dBFS peak)");
+    const Out unkeyed = keyRender (sidechainGraph (false), frames, 64, 0);
+    const double flat = 20.0 * std::log10 (rmsR (unkeyed, 6000, 18000) / std::max (rmsR (unkeyed, 36000, 48000), 1e-12));
+    CHECK (std::fabs (flat) < 0.5, "without a key edge (source deleted) the compressor keys from its own quiet input: no ducking");
+    CHECK (same (keyRender (g, frames, 4096, 0), ref), "4096-frame blocks give the same output as 64 (the key acts on the same block)");
+    for (int w : { 1, 3 })
+    {
+        bool na = false;
+        CHECK (same (keyRender (g, frames, 64, w, &na), ref), "multicore output identical to serial");
+        CHECK (na, "no allocation on the audio thread or a worker with keys");
+        CHECK (same (keyRender (g, frames, 4096, w), ref), "multicore 4096-frame blocks identical to serial");
+    }
+
+    // PDC: latency on the source delays the keyed track; latency before the keyed position delays the key. In both cases the
+    // music channel is the plain keyed result shifted by the look-ahead, sample for sample.
+    const int lat = mmdsp::limiterLook (48000.0);
+    for (int mode = 0; mode < 2; ++mode)
+    {
+        const GraphSpec gl = sidechainGraph (true, mode == 0, mode == 1);
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        CHECK (ctl.setGraph (gl).empty(), "latency keyed graph accepted");
+        CHECK (ctl.pdcTotal() == lat, "PDC total = the limiter look-ahead");
+        for (int w : { 0, 3 })
+        {
+            const Out o = keyRender (gl, frames, 64, w);
+            double maxd = 0.0;
+            for (int i = 0; i + lat < frames; ++i) maxd = std::max (maxd, (double) std::fabs (o.r[(size_t) (i + lat)] - ref.r[(size_t) i]));
+            double off1 = 0.0;
+            for (int i = 0; i + lat + 1 < frames; ++i) off1 = std::max (off1, (double) std::fabs (o.r[(size_t) (i + lat + 1)] - ref.r[(size_t) i]));
+            std::printf ("    %s, %d workers: music vs plain keyed shifted by %d: max |diff| %.3g (one sample off: %.3g)\n",
+                         mode == 0 ? "limiter on the source" : "limiter before the keyed compressor", w, lat, maxd, off1);
+            CHECK (maxd <= 1e-6 && off1 > 1e-4, "key aligned within 0 samples under PDC");
+        }
+    }
+
+    // Offline export of the keyed graph equals the real-time render.
+    int64_t pre = -1;
+    const auto off = offlineFloats (g, frames, &pre);
+    double maxd = off.size() == (size_t) frames * 2 ? 0.0 : 1.0;
+    for (int i = 0; maxd == 0.0 && i < frames; ++i)
+        maxd = std::max ({ maxd, (double) std::fabs (ref.l[(size_t) i] - off[(size_t) i * 2]), (double) std::fabs (ref.r[(size_t) i] - off[(size_t) i * 2 + 1]) });
+    CHECK (pre == 0 && maxd == 0.0, "mix export of a keyed project nulls against the real-time render");
+
+    // Graph swap while keyed (same edge, the pad fader moves). A cut swap isolates the key: the compressor keeps its state and
+    // its key (no reset), so the music channel goes on sample for sample as without the swap. (A live swap crossfades from the
+    // dry outgoing graph, the same for every chain; that is not a key property.)
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        CHECK (ctl.setGraph (g).empty(), "keyed graph");
+        ctl.play (0);
+        GraphSpec g2 = g;
+        g2.tracks[1].gain = 0.5f;
+        const Out o = renderAll (e, frames, 64, [&] (int f) { if (f == 40000) CHECK (ctl.setGraph (g2, 40000, true).empty(), "swap while keyed"); });
+        double maxd = 0.0;
+        for (int i = 0; i < frames; ++i) maxd = std::max (maxd, (double) std::fabs (o.r[(size_t) i] - ref.r[(size_t) i]));
+        std::printf ("    swap with the same key edge: music vs no swap max |diff| %.3g\n", maxd);
+        CHECK (maxd == 0.0, "a graph swap with the same key edge keeps the compressor state and key (no reset)");
+    }
+    // Validation: a key from the same or a later track, or on another kind, is refused.
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        GraphSpec bad = g; bad.tracks[2].inserts[0].key = 2;
+        CHECK (ctl.setGraph (bad) == "routing cycle or tracks not in mix order", "self key refused");
+        bad.tracks[2].inserts[0].key = 0; bad.tracks[2].inserts[0].type = (uint8_t) mmdsp::FxType::Eq;
+        CHECK (ctl.setGraph (bad) == "bad key input", "key on an EQ refused");
+    }
+}
+
+// EP-2 audio follower: kick-like bursts on track 0 (hard left) duck a steady pad on track 2 (hard right) through a follower on
+// the pad's volume (depth -1). Track 1 is a quiet left-only filler whose fader the swap test moves. Right channel = pad alone.
+static GraphSpec followerGraph (bool follow, int curve = 0)
+{
+    GraphSpec g;
+    std::vector<Clip> bursts;
+    for (int64_t s = 12000; s < 96000; s += 24000) bursts.push_back (sine (s, 2400, 100.0f, 0.8f));
+    auto kick = track ("kick", 1.0f, -1.0f, bursts);
+    auto fill = track ("fill", 0.2f, -1.0f, { sine (0, 96000, 220.0f, 0.1f) });
+    auto pad = track ("pad", 1.0f, 1.0f, { sine (0, 96000, 1000.0f, 0.1f) });
+    if (follow)
+    {
+        TrackSpec::FollowSpec f;
+        f.from = 0; f.prop = 0; f.attack = 0.001f; f.release = 0.02f; f.depth = -1.0f; f.curve = (uint8_t) curve; f.lo = 0.0f; f.hi = 1.0f;
+        pad.follow.push_back (f);
+    }
+    g.tracks = { kick, fill, pad };
+    return g;
+}
+static double dbR (const Out& o, int from, int to) { return 20.0 * std::log10 (std::max (rmsR (o, from, to), 1e-12)); }
+
+static void testFollower()
+{
+    std::printf ("audio follower: kick bursts duck the pad volume, blocks 64/128/333/480 identical, serial == multicore, offline == real-time\n");
+    const int frames = 96000;
+    const GraphSpec g = followerGraph (true);
+    bool noAlloc = false;
+    const Out ref = keyRender (g, frames, 64, 0, &noAlloc);
+    CHECK (noAlloc, "no allocation while rendering a follower graph");
+    const Out plain = keyRender (followerGraph (false), frames, 64, 0);
+    // Burst 2 covers 36000..38400; the slew (256 samples) and the attack settle in its first ~400 samples.
+    // Release 20 ms from -1.9 dBFS reaches -60 dBFS (out 0) about 9.6 k samples after the burst: measure from 50000 on.
+    const double under = dbR (ref, 36800, 38200), between = dbR (ref, 50000, 59000);
+    const double plainUnder = dbR (plain, 36800, 38200), plainBetween = dbR (plain, 50000, 59000);
+    const double duck = plainUnder - under;
+    std::printf ("    pad %.2f dB between bursts (no follower %.2f), %.2f dB under a burst: ducked %.2f dB\n", between, plainBetween, under, duck);
+    CHECK (duck > 40.0, "the kick ducks the pad (peak -1.9 dBFS -> out 0.97, depth -1: volume pushed to the -60 dB floor)");
+    CHECK (std::fabs (between - plainBetween) < 0.05, "between bursts the pad is back at its own level (release 20 ms)");
+    // The duck starts after the burst starts (causal, at most one 32-sample cell plus the slew) and never before it.
+    CHECK (std::fabs (dbR (ref, 35000, 35990) - dbR (plain, 35000, 35990)) < 0.05, "no duck before the burst (the follower never looks ahead)");
+    for (int b : { 128, 333, 480 })
+        CHECK (same (keyRender (g, frames, b, 0), ref), "block sizes 64/128/333/480 give bit-identical output");
+    for (int w : { 1, 3 })
+    {
+        bool na = false;
+        CHECK (same (keyRender (g, frames, 64, w, &na), ref), "multicore output identical to serial");
+        CHECK (na, "no allocation on the audio thread or a worker with followers");
+        CHECK (same (keyRender (g, frames, 333, w), ref), "multicore 333-frame blocks identical to serial");
+    }
+    // Curves change the shape, not the timing: exp (x^2) ducks less than linear for the same output (about out 0.5, -30 dBFS,
+    // some 3.1 k samples into the release).
+    {
+        const Out ex = keyRender (followerGraph (true, 1), frames, 64, 0);
+        const double tail = dbR (ref, 41300, 41700), tailExp = dbR (ex, 41300, 41700);
+        std::printf ("    release tail 41300..41700: linear %.2f dB, exp %.2f dB\n", tail, tailExp);
+        CHECK (tailExp > tail, "exp response ducks less on the release tail than linear");
+    }
+
+    // Offline export equals the real-time render.
+    int64_t pre = -1;
+    const auto off = offlineFloats (g, frames, &pre);
+    double maxd = off.size() == (size_t) frames * 2 ? 0.0 : 1.0;
+    for (int i = 0; maxd == 0.0 && i < frames; ++i)
+        maxd = std::max ({ maxd, (double) std::fabs (ref.l[(size_t) i] - off[(size_t) i * 2]), (double) std::fabs (ref.r[(size_t) i] - off[(size_t) i * 2 + 1]) });
+    std::printf ("    offline vs real-time max |diff| %.3g\n", maxd);
+    CHECK (pre == 0 && maxd == 0.0, "mix export of a follower graph nulls against the real-time render");
+
+    // Graph swap (cut) with the same follower edge while a burst ducks: the envelope is handed over, the pad goes on unchanged.
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        CHECK (ctl.setGraph (g).empty(), "follower graph");
+        ctl.play (0);
+        GraphSpec g2 = g;
+        g2.tracks[1].gain = 0.5f;
+        const Out o = renderAll (e, frames, 64, [&] (int f) { if (f == 37056) CHECK (ctl.setGraph (g2, 37056, true).empty(), "swap while following"); });
+        double md = 0.0;
+        for (int i = 0; i < frames; ++i) md = std::max (md, (double) std::fabs (o.r[(size_t) i] - ref.r[(size_t) i]));
+        std::printf ("    cut swap during a burst: pad vs no swap max |diff| %.3g\n", md);
+        CHECK (md == 0.0, "a graph swap with the same follower edge keeps the envelope (no reset, no gap)");
+    }
+    // Validation: a follower from the same or a later track, bad values and too many are refused.
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        GraphSpec bad = g; bad.tracks[2].follow[0].from = 2;
+        CHECK (ctl.setGraph (bad) == "routing cycle or tracks not in mix order", "self follower refused");
+        bad = g; bad.tracks[0].follow = g.tracks[2].follow;
+        CHECK (ctl.setGraph (bad) == "routing cycle or tracks not in mix order", "follower from a later track refused");
+        bad = g; bad.tracks[2].follow[0].lo = 0.8f; bad.tracks[2].follow[0].hi = 0.2f;
+        CHECK (ctl.setGraph (bad) == "follower value out of range", "lo above hi refused");
+        bad = g; bad.tracks[2].follow.assign ((size_t) kMaxFollowPerTrack + 1, g.tracks[2].follow[0]);
+        CHECK (ctl.setGraph (bad) == "too many followers", "more than 8 followers on a track refused");
+    }
+}
+
+// Protocol 34 follower targets on followerGraph: mode 0 = none, 1 = the pad's low pass cutoff (insertParam, 200 Hz, log
+// 20..20000 Hz, depth +1: the kick opens the filter), 2 = the same low pass's dry/wet (insertMix, centre 0, depth +1: the kick
+// fades the filter in), 3 = master volume (depth -1). The pad's 1 kHz tone is ~-110 dB through the closed 48 dB/oct filter.
+// insert: 0 none, 1 the low pass fully wet, 2 the low pass fully dry.
+static GraphSpec followerTargetGraph (int mode, int insert)
+{
+    GraphSpec g = followerGraph (false);
+    g.chains = true;
+    if (insert != 0)
+    {
+        InsertSpec s; s.type = (uint8_t) mmdsp::FxType::LowPass; s.mix = insert == 2 ? 0.0f : 1.0f;
+        mmdsp::defaultParams (mmdsp::FxType::LowPass, s.p.data()); s.p[0] = 200.0f; s.p[1] = 48;
+        g.tracks[2].inserts = { s };
+    }
+    TrackSpec::FollowSpec f;
+    f.from = 0; f.attack = 0.001f; f.release = 0.02f; f.depth = mode == 3 ? -1.0f : 1.0f; f.lo = 0.0f; f.hi = 1.0f;
+    if (mode == 1) { f.prop = 3; f.pos = 0; f.param = 0; f.nmin = 20.0f; f.nmax = 20000.0f; f.logScale = true; g.tracks[2].follow.push_back (f); }
+    if (mode == 2) { f.prop = 2; f.pos = 0; g.tracks[2].follow.push_back (f); }
+    if (mode == 3) { f.prop = 0; g.masterFollow.push_back (f); }
+    return g;
+}
+
+static void testFollowerTargets()
+{
+    std::printf ("audio follower targets: filter cutoff / dry-wet / master volume, blocks 64/128/333/480 identical, serial == multicore, offline == real-time\n");
+    const int frames = 96000;
+    const char* names[] = { "", "low pass cutoff", "low pass dry/wet", "master volume" };
+    for (int mode = 1; mode <= 3; ++mode)
+    {
+        const int insert = mode == 1 ? 1 : mode == 2 ? 2 : 0;
+        const GraphSpec g = followerTargetGraph (mode, insert);
+        bool noAlloc = false;
+        const Out ref = keyRender (g, frames, 64, 0, &noAlloc);
+        CHECK (noAlloc, "no allocation while rendering a follower-target graph");
+        const Out plain = keyRender (followerTargetGraph (0, insert), frames, 64, 0);
+        const double under = dbR (ref, 36800, 38200), between = dbR (ref, 50000, 59000);
+        const double plainUnder = dbR (plain, 36800, 38200), plainBetween = dbR (plain, 50000, 59000);
+        std::printf ("    %s: pad %.2f dB between bursts (no follower %.2f), %.2f dB under a burst (no follower %.2f)\n", names[mode], between, plainBetween, under, plainUnder);
+        if (mode == 1) CHECK (under - plainUnder > 60.0, "the kick opens the closed low pass (the pad comes through under a burst)");
+        // dry/wet: the kick peak (-1.9 dBFS) maps to out ~0.97, so ~3 % dry stays: about 30 dB, not the filter's full depth
+        else CHECK (plainUnder - under > (mode == 2 ? 25.0 : 40.0), mode == 2 ? "the kick fades the closed low pass in (the pad is filtered away under a burst)" : "the kick ducks the master");
+        CHECK (std::fabs (between - plainBetween) < 0.05, "between bursts the target is back at its own value");
+        CHECK (std::fabs (dbR (ref, 35000, 35990) - dbR (plain, 35000, 35990)) < 0.05, "nothing moves before the burst (no look-ahead)");
+        for (int b : { 128, 333, 480 })
+            CHECK (same (keyRender (g, frames, b, 0), ref), "block sizes 64/128/333/480 give bit-identical output");
+        for (int w : { 1, 3 })
+        {
+            bool na = false;
+            CHECK (same (keyRender (g, frames, 64, w, &na), ref), "multicore output identical to serial");
+            CHECK (na, "no allocation on the audio thread or a worker with follower targets");
+            CHECK (same (keyRender (g, frames, 333, w), ref), "multicore 333-frame blocks identical to serial");
+        }
+        int64_t pre = -1;
+        const auto off = offlineFloats (g, frames, &pre);
+        double maxd = off.size() == (size_t) frames * 2 ? 0.0 : 1.0;
+        for (int i = 0; maxd == 0.0 && i < frames; ++i)
+            maxd = std::max ({ maxd, (double) std::fabs (ref.l[(size_t) i] - off[(size_t) i * 2]), (double) std::fabs (ref.r[(size_t) i] - off[(size_t) i * 2 + 1]) });
+        std::printf ("    %s: offline vs real-time max |diff| %.3g\n", names[mode], maxd);
+        CHECK (pre == 0 && maxd == 0.0, "mix export of a follower-target graph nulls against the real-time render");
+        // Pad stem (stemsKey.ts): the kick plays key-only (no output), the filler is soloed away. The pad (right channel)
+        // equals the full mix; the kick adds nothing to the stem.
+        {
+            GraphSpec st = g;
+            st.tracks[0].noOutput = true;
+            st.tracks[1].mute = true;
+            const Out so = keyRender (st, frames, 64, 0);
+            double md = 0.0, leak = 0.0;
+            for (int i = 0; i < frames; ++i) { md = std::max (md, (double) std::fabs (so.r[(size_t) i] - ref.r[(size_t) i])); leak = std::max (leak, (double) std::fabs (so.l[(size_t) i])); }
+            std::printf ("    %s: pad stem vs full mix max |diff| %.3g, kick leak on the left %.3g\n", names[mode], md, leak);
+            CHECK (md == 0.0 && leak < 1e-6, "a stem with the follower source key-only moves its target exactly as the full mix");
+        }
+        // A cut swap during a burst hands the envelope over (same edge): no change.
+        {
+            Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+            CHECK (ctl.setGraph (g).empty(), "follower-target graph");
+            ctl.play (0);
+            GraphSpec g2 = g;
+            g2.tracks[1].gain = 0.5f;
+            const Out o = renderAll (e, frames, 64, [&] (int f) { if (f == 37056) CHECK (ctl.setGraph (g2, 37056, true).empty(), "swap while following"); });
+            double md = 0.0;
+            for (int i = 0; i < frames; ++i) md = std::max (md, (double) std::fabs (o.r[(size_t) i] - ref.r[(size_t) i]));
+            std::printf ("    %s: cut swap during a burst max |diff| %.3g\n", names[mode], md);
+            CHECK (md == 0.0, "a graph swap with the same follower-target edge keeps the envelope");
+        }
+    }
+    // Validation of the new fields.
+    {
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        const GraphSpec g = followerTargetGraph (1, 1);
+        GraphSpec bad = g; bad.tracks[2].follow[0].param = mmdsp::kParams;
+        CHECK (ctl.setGraph (bad) == "bad follower", "parameter index out of range refused");
+        bad = g; bad.tracks[2].follow[0].pos = mmdsp::kMaxInserts;
+        CHECK (ctl.setGraph (bad) == "bad follower", "chain position out of range refused");
+        bad = g; bad.tracks[2].follow[0].nmin = 0.0f;
+        CHECK (ctl.setGraph (bad) == "follower value out of range", "log range from 0 refused");
+        bad = g; bad.tracks[2].follow[0].nmax = 10.0f; bad.tracks[2].follow[0].nmin = 10.0f;
+        CHECK (ctl.setGraph (bad) == "follower value out of range", "empty range refused");
+        const GraphSpec m = followerTargetGraph (3, 0);
+        bad = m; bad.masterFollow[0].prop = 1;
+        CHECK (ctl.setGraph (bad) == "bad follower", "master pan follower refused (the master has no pan)");
+        bad = m; bad.masterFollow[0].from = 3;
+        CHECK (ctl.setGraph (bad) == "bad follower", "master follower from a missing track refused");
+    }
+}
+
+// Offline render of `g` with an optional automation snapshot; interleaved L R floats with the pre-roll dropped.
+static std::vector<float> offlineKeyed (const GraphSpec& g, int frames, const AutomationSpec* s = nullptr)
+{
+    OfflineSpec o; o.sampleRate = 48000; o.start = 0; o.length = frames; o.bitDepth = 32;
+    OfflineRender off; ClipStore store;
+    std::vector<float> lr;
+    if (! off.begin (g, &store, o).empty()) return lr;
+    if (s != nullptr && ! off.setAutomation (*s).empty()) { off.end(); return lr; }
+    std::vector<uint8_t> bytes;
+    while (! off.done()) if (off.pull (frames, bytes) <= 0) break;
+    lr.resize (bytes.size() / 4);
+    if (! bytes.empty()) std::memcpy (lr.data(), bytes.data(), bytes.size());
+    off.end();
+    return lr;
+}
+static double maxDiffLr (const std::vector<float>& a, const std::vector<float>& b, int ch)
+{
+    if (a.size() != b.size() || a.empty()) return 1.0;
+    double d = 0.0;
+    for (size_t i = (size_t) ch; i < a.size(); i += 2) d = std::max (d, (double) std::fabs (a[i] - b[i]));
+    return d;
+}
+
+// R12b-strip-sidechain-finish cp1: (a) a parameter lane on the keyed compressor's threshold (runChainAutomated cuts the block
+// into 64-sample cells, the key is offset per cell) gives the same output at 64/333/4096-frame blocks, serial or multicore, and
+// live == offline. (b) The stem of the music track: the voice is rendered key-only (audible, no output, no sends: what
+// stemsKey.ts makes of a soloed-away key source that plays in the full mix), so the stem's music is ducked sample for sample
+// as in the full mix, also with latency on the voice. A stem that silences the voice instead (plain solo) does not duck.
+static void testSidechainKeyAutomatedAndStem()
+{
+    std::printf ("sidechain key: automated keyed threshold 64 == 333 == 4096 and live == offline; music stem with a key-only voice == full mix\n");
+    const int frames = 72000;
+    const GraphSpec g = sidechainGraph (true);
+    AutomationSpec s;
+    s.gen = 3;
+    AutomationSpec::Lane thr;
+    thr.track = "music"; thr.kind = AutoKind::InsertParam; thr.pos = 0; thr.param = 0;
+    thr.at = { 20000, 60000 }; thr.v = { -40.0, -20.0 }; thr.hold = { 0, 0 };
+    s.lanes = { thr };
+
+    Out ref;
+    for (int w : { 0, 3 })
+        for (int block : { 64, 333, 4096 })
+        {
+            Engine e; e.setSampleRate (48000.0);
+            if (w > 0) e.setWorkerHost (std::make_unique<GraphWorkers> (e, w, false));
+            Controller ctl (e);
+            CHECK (ctl.setGraph (g).empty(), "keyed graph accepted");
+            int applied = -1, ignored = -1;
+            CHECK (ctl.setAutomation (s, &applied, &ignored).empty() && applied == 1 && ignored == 0, "threshold lane applied to the keyed compressor");
+            ctl.play (0);
+            gAllocs.store (0);
+            gWorkerGuard.store (true);
+            const Out o = renderAll (e, frames, block);
+            gWorkerGuard.store (false);
+            CHECK (gAllocs.load() == 0, "no allocation with an automated keyed chain");
+            if (w == 0 && block == 64) { ref = o; continue; }
+            double d = 0.0;
+            for (int i = 0; i < frames; ++i) d = std::max ({ d, (double) std::fabs (o.l[(size_t) i] - ref.l[(size_t) i]), (double) std::fabs (o.r[(size_t) i] - ref.r[(size_t) i]) });
+            std::printf ("    automated key, %d workers, block %d vs serial 64: max |diff| %.3g\n", w, block, d);
+            CHECK (d == 0.0, "automated keyed chain: identical at every block size and worker count");
+        }
+    // The lane changes the ducking: under the voice the threshold is higher at the end (-20 dB) than at the start of the voice.
+    const Out plainKeyed = keyRender (g, frames, 64, 0);
+    const double dAuto = 20.0 * std::log10 (rmsR (ref, 52000, 58000) / std::max (rmsR (plainKeyed, 52000, 58000), 1e-12));
+    std::printf ("    music under the voice near the end: automated threshold vs fixed -30: %+.2f dB\n", dAuto);
+    CHECK (dAuto > 1.0, "the automated threshold acts on the keyed compressor (less ducking at -20 than at -30)");
+    const auto offA = offlineKeyed (g, frames, &s);
+    double dl = offA.size() == (size_t) frames * 2 ? 0.0 : 1.0;
+    for (int i = 0; dl == 0.0 && i < frames; ++i)
+        dl = std::max ({ dl, (double) std::fabs (ref.l[(size_t) i] - offA[(size_t) i * 2]), (double) std::fabs (ref.r[(size_t) i] - offA[(size_t) i * 2 + 1]) });
+    std::printf ("    automated key: offline vs live max |diff| %.3g\n", dl);
+    CHECK (dl == 0.0, "automated keyed chain: live == offline sample for sample");
+
+    // (b) stems. Full mix vs the music stem: the voice renders key-only, the pad (not in the stem, not a key source) is silent.
+    for (int lim = 0; lim < 2; ++lim)
+    {
+        const GraphSpec full = sidechainGraph (true, lim == 1);
+        GraphSpec stem = full;
+        stem.tracks[0].noOutput = true; // key-only voice
+        stem.tracks[1].mute = true;     // pad soloed away
+        const auto offFull = offlineKeyed (full, frames), offStem = offlineKeyed (stem, frames);
+        double leak = offStem.empty() ? 1.0 : 0.0;
+        for (size_t i = 0; i < offStem.size(); i += 2) leak = std::max (leak, (double) std::fabs (offStem[i]));
+        const double dr = maxDiffLr (offFull, offStem, 1);
+        std::printf ("    music stem%s: right (music) vs full mix max |diff| %.3g, voice leak on the left %.3g\n", lim ? " (limiter on the voice)" : "", dr, leak);
+        CHECK (dr == 0.0, "the music stem is ducked exactly as in the full mix (key-only source)");
+        // The left channel holds only the hard-right music's pan-law residue (cos(pi/2), ~1e-18); the voice peaks at 0.5.
+        CHECK (leak < 1e-12, "a key-only source adds nothing to the stem");
+        // Live keyed stem == offline keyed stem.
+        Engine e; e.setSampleRate (48000.0); Controller ctl (e);
+        CHECK (ctl.setGraph (stem).empty(), "stem graph with a key-only source accepted");
+        ctl.play (0);
+        const int64_t pre = ctl.outputLatency();
+        const Out live = renderAll (e, frames + (int) pre, 64);
+        double dlive = offStem.size() == (size_t) frames * 2 ? 0.0 : 1.0;
+        for (int i = 0; dlive == 0.0 && i < frames; ++i) dlive = std::max (dlive, (double) std::fabs (live.r[(size_t) (i + pre)] - offStem[(size_t) i * 2 + 1]));
+        CHECK (dlive == 0.0, "key-only stem: live == offline");
+    }
+    GraphSpec silenced = sidechainGraph (true);
+    silenced.tracks[0].mute = true; silenced.tracks[1].mute = true;
+    const auto offS = offlineKeyed (silenced, frames);
+    double b = 0.0, a = 0.0;
+    for (int i = 6000; i < 18000; ++i) b += (double) offS[(size_t) i * 2 + 1] * offS[(size_t) i * 2 + 1];
+    for (int i = 36000; i < 48000; ++i) a += (double) offS[(size_t) i * 2 + 1] * offS[(size_t) i * 2 + 1];
+    const double flat = 10.0 * std::log10 (b / std::max (a, 1e-24));
+    std::printf ("    stem with the voice silenced instead: ducking %.2f dB\n", flat);
+    CHECK (std::fabs (flat) < 0.5, "a silenced (muted) key source gives no ducking (why the stem keeps it key-only)");
 }
 
 // FEATURE-convolution-reverb: a convolution reverb on a track (its 128-frame latency compensated by PDC) and a longer IR on the
@@ -2183,7 +2683,10 @@ static void testDenormals()
                  medianUs (earlyOn), medianUs (tailOn), medianUs (earlyOff), medianUs (tailOff), worst);
     CHECK (finite, "protected output is finite");
     CHECK (worst < 1.0e-20, "output is identical with and without the guard (differences only below audibility, < 1e-20)");
-    CHECK (medianUs (tailOn) < std::max (3.0 * medianUs (earlyOn), 50.0), "no CPU spike in the decaying tail with the guard on");
+    // Wall-clock budget: opt-in (MM_RT_TIMING=1, quiet PC / soak jobs); the timings above always print.
+    const bool spikeOk = medianUs (tailOn) < std::max (3.0 * medianUs (earlyOn), 50.0);
+    if (timingStrict()) CHECK (spikeOk, "no CPU spike in the decaying tail with the guard on");
+    else if (! spikeOk) std::printf ("  WARN: CPU spike in the decaying tail with the guard on; benchmark only (MM_RT_TIMING=1 makes it fail)\n");
 }
 
 // ---- MX-0 cp3: parameter smoothing (gain, pan, master glide at 1/kSlewSamples per sample; sends change via the 128-sample swap crossfade) ----
@@ -2458,6 +2961,188 @@ static void testPanLaws()
     { GraphSpec g; g.panLaw = 4; Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (g).empty(), "unknown pan law refused"); }
 }
 
+// ---- R12b surround master: stereo untouched, 5.1 placement before and after the fold, workers parity, no allocation ----
+static void testSurroundMaster()
+{
+    std::printf ("R12b: surround master: stereo bit-identical with panner data and a swap crossfade; 5.1 placement + fold; workers; no alloc\n");
+    auto withPan = [] (GraphSpec g, double az)
+    {
+        for (auto& t : g.tracks) { t.surroundPan.azimuth = az; t.surroundPan.spread = 0.3; t.surroundPan.lfe = 0.7; }
+        return g;
+    };
+    { // stereo master: panner data on every track changes nothing, including a timed swap + crossfade, at several block sizes
+        for (int block : { 64, 300, 1024 })
+        {
+            auto run = [&] (bool pan)
+            {
+                GraphSpec g = fixtureGraph();
+                if (pan) g = withPan (g, -110.0);
+                GraphSpec g2 = g; g2.tracks[0].clips[0] = sine (0, 20000, 550.0f, 0.25f);
+                Engine e; e.setSampleRate (48000.0); Controller c (e);
+                CHECK (c.setGraph (g).empty(), "stereo graph");
+                c.play (0);
+                return renderAll (e, 12000, block, [&] (int f) { if (f == 4096 - (4096 % block)) CHECK (c.setGraph (g2).empty(), "swap"); });
+            };
+            CHECK (same (run (false), run (true)), "stereo output bit-identical with surround panner data present");
+        }
+    }
+    const float post = 0.5f * 0.70710678f; // dc 0.5, centre pan (-3 dB law): each side of the post-fader pair
+    auto render51 = [&] (double az, double lfe, int workers, Out* out, double probe[6])
+    {
+        GraphSpec g; g.masterFormat = 2; // 5.1: L R C LFE Ls Rs
+        TrackSpec t = track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) });
+        t.surroundPan.azimuth = az; t.surroundPan.width = 0.0; t.surroundPan.lfe = lfe;
+        g.tracks.push_back (t);
+        if (workers > 0) g.tracks.push_back (track ("b", 1.0f, 0.0f, { dc (0, 100000, 0.0f) })); // a second node: a parallel level
+        Engine e; e.setSampleRate (48000.0);
+        if (workers > 0) CHECK (e.setWorkerHost (std::make_unique<GraphWorkers> (e, workers, false)), "pool installed");
+        Controller c (e);
+        CHECK (c.setGraph (g).empty(), "5.1 graph accepted");
+        c.play (0);
+        const long a0 = gAllocs.load();
+        gWorkerGuard.store (true);
+        *out = renderAll (e, 2048, 128);
+        gWorkerGuard.store (false);
+        CHECK (gAllocs.load() == a0, "no allocation while rendering a surround master");
+        if (probe != nullptr) for (int ch = 0; ch < 6; ++ch) probe[ch] = e.wideProbe (ch, 127);
+    };
+    const auto z = [] (double v) { return std::fabs (v) < 1e-9; }; // cos(pi/2) leaves ~6e-17 on the neighbour speaker
+    { // azimuth 30 = the L speaker: energy on L only before the fold; folded L = both inputs at gain 1, R silent
+        Out o; double p[6] {};
+        render51 (30.0, 0.0, 0, &o, p);
+        CHECK (std::fabs (p[0] - 2.0 * post) < 1e-6 && z (p[1]) && z (p[2]) && z (p[3]) && z (p[4]) && z (p[5]), "5.1 az 30: wide L only");
+        CHECK (std::fabs (o.l[2047] - 2.0 * post) < 1e-6 && z (o.r[2047]), "5.1 az 30: folded to L");
+    }
+    { // azimuth 0 = C: folded to both sides at -3 dB
+        Out o; double p[6] {};
+        render51 (0.0, 0.0, 0, &o, p);
+        CHECK (std::fabs (p[2] - 2.0 * post) < 1e-6 && z (p[0]) && z (p[1]), "5.1 az 0: wide C only");
+        CHECK (std::fabs (o.l[2047] - 2.0 * post * 0.70710678) < 1e-6 && std::fabs (o.r[2047] - 2.0 * post * 0.70710678) < 1e-6, "5.1 az 0: C folded -3 dB to both");
+    }
+    { // azimuth -110 = Rs: folded to R at -3 dB; LFE send lands on the LFE row and is dropped by the fold
+        Out o; double p[6] {};
+        render51 (-110.0, 1.0, 0, &o, p);
+        CHECK (std::fabs (p[5] - 2.0 * post) < 1e-6 && std::fabs (p[3] - post) < 1e-6 && z (p[0]) && z (p[4]), "5.1 az -110: wide Rs + LFE send");
+        CHECK (z (o.l[2047]) && std::fabs (o.r[2047] - 2.0 * post * 0.70710678) < 1e-6, "5.1 az -110: Rs folded to R, LFE dropped");
+    }
+    { // the parallel join gives the same output as one thread
+        Out a, b; render51 (75.0, 0.2, 0, &a, nullptr); render51 (75.0, 0.2, 2, &b, nullptr);
+        double worst = 0.0;
+        for (size_t i = 0; i < a.l.size(); ++i) worst = std::max ({ worst, (double) std::fabs (a.l[i] - b.l[i]), (double) std::fabs (a.r[i] - b.r[i]) });
+        CHECK (worst == 0.0, "surround master: workers bit-identical with one thread");
+    }
+    { // format swaps while playing (5.1 -> stereo -> 5.1): after each crossfade the output equals a fresh engine's
+        GraphSpec g; g.masterFormat = 2;
+        TrackSpec t = track ("a", 1.0f, 0.0f, { dc (0, 400000, 0.5f) }); t.surroundPan.azimuth = 30.0; t.surroundPan.width = 0.0;
+        g.tracks.push_back (t);
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "swap 5.1");
+        c.play (0);
+        renderAll (e, 1024, 128);
+        GraphSpec s = g; s.masterFormat = 0;
+        CHECK (c.setGraph (s).empty(), "swap stereo");
+        Out o = renderAll (e, 1024, 128);
+        CHECK (std::fabs (o.l[1023] - post) < 1e-6 && std::fabs (o.r[1023] - post) < 1e-6, "stereo again after the swap");
+        CHECK (c.setGraph (g).empty(), "swap 5.1 again");
+        o = renderAll (e, 1024, 128);
+        CHECK (std::fabs (o.l[1023] - 2.0 * post) < 1e-6 && z (o.r[1023]), "5.1 again: snapped to its targets");
+    }
+    { GraphSpec g; g.masterFormat = 5; Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (g).empty(), "unknown master format refused"); }
+}
+
+// ---- R12b surround lanes: an azimuth lane moves a 5.1 source from L to R; live == offline; no allocation; refusals ----
+static void testSurroundLanes()
+{
+    std::printf ("R12b: surround lanes: azimuth lane L -> R on a 5.1 master (fold: left then right), live = offline, no alloc\n");
+    const float post = 0.5f * 0.70710678f;
+    GraphSpec g; g.masterFormat = 2;
+    TrackSpec t = track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) });
+    t.surroundPan.width = 0.0; // both inputs at the azimuth
+    g.tracks.push_back (t);
+    AutomationSpec s; s.gen = 1;
+    AutomationSpec::Lane az; az.track = "a"; az.kind = AutoKind::SurroundAzimuth;
+    az.at = { 0, 4000, 20000 }; az.v = { 210.0 / 360.0, 210.0 / 360.0, 150.0 / 360.0 }; az.hold = { 0, 0, 0 }; // +30 (L) -> -30 (R)
+    s.lanes = { az };
+    const int frames = 40000;
+    Engine e; e.setSampleRate (48000.0); Controller c (e);
+    CHECK (c.setGraph (g).empty(), "5.1 graph accepted");
+    int applied = -1, ignored = -1;
+    CHECK (c.setAutomation (s, &applied, &ignored).empty() && applied == 1 && ignored == 0, "azimuth lane applied");
+    c.play (0);
+    const long a0 = gAllocs.load();
+    const Out live = renderAll (e, frames, 256);
+    CHECK (gAllocs.load() == a0, "no allocation while rendering surround lanes");
+    CHECK (std::fabs (live.l[3000] - 2.0 * post) < 1e-6 && std::fabs (live.r[3000]) < 1e-6, "before the move: folded to L");
+    CHECK (std::fabs (live.r[frames - 1] - 2.0 * post) < 1e-6 && std::fabs (live.l[frames - 1]) < 1e-6, "after the move: folded to R");
+    CHECK (live.l[12000] > 0.01f && live.r[12000] > 0.01f, "mid-move: both sides (through the front)");
+    float jump = 0.0f;
+    for (int i = 1; i < frames; ++i) jump = std::max ({ jump, std::fabs (live.l[(size_t) i] - live.l[(size_t) i - 1]), std::fabs (live.r[(size_t) i] - live.r[(size_t) i - 1]) });
+    CHECK (jump < 1.0e-3f, "the move is smooth (per-segment read, ramped)");
+
+    // The gains are linear between knots on a fixed 64-frame timeline grid, so the block size changes only float rounding; the
+    // export (4096-frame chunks) equals live at block 4096 exactly.
+    auto renderAt = [&] (int block)
+    {
+        Engine x; x.setSampleRate (48000.0); Controller cx (x);
+        cx.setGraph (g); cx.setAutomation (s); cx.play (0);
+        return renderAll (x, frames, block);
+    };
+    const Out ref = renderAt (4096);
+    for (int block : { 64, 333 })
+    {
+        const Out other = block == 64 ? renderAt (64) : renderAt (333);
+        double worst = 0.0;
+        for (int i = 0; i < frames; ++i) worst = std::max ({ worst, (double) std::fabs (ref.l[(size_t) i] - other.l[(size_t) i]), (double) std::fabs (ref.r[(size_t) i] - other.r[(size_t) i]) });
+        std::printf ("  live block %d vs 4096: max |diff| %.3g\n", block, worst);
+        CHECK (worst < 1.0e-6, "surround lane output independent of the block size (float rounding only)");
+    }
+    double w256 = 0.0;
+    for (int i = 0; i < frames; ++i) w256 = std::max ({ w256, (double) std::fabs (ref.l[(size_t) i] - live.l[(size_t) i]), (double) std::fabs (ref.r[(size_t) i] - live.r[(size_t) i]) });
+    std::printf ("  live block 256 vs 4096: max |diff| %.3g\n", w256);
+    CHECK (w256 < 1.0e-6, "block 256 vs 4096: float rounding only");
+    { // the parallel join: same output as one thread
+        GraphSpec gw = g; gw.tracks.push_back (track ("b", 1.0f, 0.0f, { dc (0, 100000, 0.0f) }));
+        auto run = [&] (int workers)
+        {
+            Engine x; x.setSampleRate (48000.0);
+            if (workers > 0) CHECK (x.setWorkerHost (std::make_unique<GraphWorkers> (x, workers, false)), "pool installed");
+            Controller cx (x);
+            cx.setGraph (gw); cx.setAutomation (s); cx.play (0);
+            return renderAll (x, frames, 256);
+        };
+        CHECK (same (run (0), run (2)), "surround lanes: workers bit-identical with one thread");
+    }
+    OfflineSpec o; o.sampleRate = 48000; o.start = 0; o.length = frames; o.bitDepth = 32;
+    OfflineRender off; ClipStore store;
+    CHECK (off.begin (g, &store, o).empty() && off.setAutomation (s).empty(), "offline render with a surround lane starts");
+    std::vector<uint8_t> bytes;
+    while (! off.done()) CHECK (off.pull (frames, bytes) > 0, "offline pull");
+    bool exact = bytes.size() == (size_t) frames * 8;
+    for (int i = 0; exact && i < frames; ++i)
+    {
+        float l, r;
+        std::memcpy (&l, bytes.data() + (size_t) i * 8, 4);
+        std::memcpy (&r, bytes.data() + (size_t) i * 8 + 4, 4);
+        if (l != ref.l[(size_t) i] || r != ref.r[(size_t) i]) exact = false;
+    }
+    CHECK (exact, "offline surround lane equals live (same segments), sample for sample");
+    off.end();
+
+    AutomationSpec bad = s; bad.gen = 2; bad.lanes[0].v[1] = 1.5;
+    CHECK (c.setAutomation (bad) == "point value is out of range", "surround lane value above 1 refused");
+    AutomationSpec master = s; master.gen = 3; master.lanes[0].track = "@master";
+    CHECK (c.setAutomation (master, &applied, &ignored).empty() && applied == 0 && ignored == 1, "master surround lane ignored");
+    // a stereo master with the same lane: output bit-identical with no lane
+    GraphSpec st = g; st.masterFormat = 0;
+    auto runStereo = [&] (bool lane)
+    {
+        Engine x; x.setSampleRate (48000.0); Controller cx (x);
+        cx.setGraph (st); if (lane) cx.setAutomation (s); cx.play (0);
+        return renderAll (x, 8192, 300);
+    };
+    CHECK (same (runStereo (false), runStereo (true)), "stereo master: a surround lane changes nothing");
+}
+
 // ---- MX-1 cp1: per-track post-fader peak and RMS match an offline reference ----
 static double dbOf (double v) { return v > 1.0e-9 ? 20.0 * std::log10 (v) : -180.0; }
 
@@ -2529,6 +3214,77 @@ static void testTrackMeters()
         CHECK (c.setGraph (make (true, false)).empty(), "idle graph");
         renderAll (e, 4800, 256); // transport stopped
         for (auto& [id, r] : c.takeMeters()) CHECK (r.frames == 0 && r.peakL == 0.0f, "stopped transport reports no audio");
+    }
+}
+
+// ---- Pre-fader strip meter: the level the fader multiplies, live while muted or at -inf ----
+static void testPreFaderMeters()
+{
+    std::printf ("pre-fader meters: pre = post / gain on the plain, routed and insert paths; live when muted or at -inf; no allocation\n");
+    auto compressor = [] {
+        InsertSpec s; s.type = (uint8_t) mmdsp::FxType::Compressor; s.mix = 1.0f;
+        mmdsp::defaultParams (mmdsp::FxType::Compressor, s.p.data()); s.p[0] = -30.0f; s.p[1] = 4.0f;
+        return s;
+    };
+    const float gain = 0.25f; // -12.04 dB
+    const double gainDb = dbOf (gain);
+    for (int block : { 64, 480, 1024 })
+    {
+        GraphSpec g; g.master = 1.0f;
+        g.tracks.push_back (track ("a", gain, 0.0f, { sine (0, 200000, 440.0f, 0.5f) }));                // plain path
+        TrackSpec b = track ("b", gain, 0.3f, { sine (0, 200000, 660.0f, 0.4f) }); b.outTo = "g";       // routed path
+        g.tracks.push_back (b);
+        g.tracks.push_back (track ("c", gain, -0.2f, { sine (0, 200000, 550.0f, 0.5f) }));              // insert path
+        g.tracks.push_back (track ("m", 1.0f, 0.0f, { sine (0, 200000, 330.0f, 0.5f) }, true));         // muted
+        g.tracks.push_back (track ("z", 0.0f, 0.0f, { sine (0, 200000, 220.0f, 0.5f) }));               // fader at -inf
+        g.tracks.push_back (track ("g", 1.0f, 0.0f, {}));
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "pre-fader graph");
+        CHECK (c.setInsert ("c", 0, compressor()).empty(), "compressor insert");
+        c.play (0);
+        renderAll (e, 9600, block); // past the fader/pan glide
+        c.takeMeters();
+        // Drained every ~100 blocks (as the 100 ms report does) and merged: peaks by max, RMS by frame-weighted mean square.
+        std::map<std::string, MeterReading> got;
+        std::map<std::string, std::array<double, 4>> ms; // rmsL, rmsR, preRmsL, preRmsR squared * frames
+        auto drain = [&] {
+            for (auto& [id, r] : c.takeMeters())
+            {
+                auto& m = got[id];
+                auto& q = ms[id];
+                m.peakL = std::max (m.peakL, r.peakL); m.peakR = std::max (m.peakR, r.peakR);
+                m.prePeakL = std::max (m.prePeakL, r.prePeakL); m.prePeakR = std::max (m.prePeakR, r.prePeakR);
+                const double f = (double) r.frames;
+                q[0] += r.rmsL * r.rmsL * f; q[1] += r.rmsR * r.rmsR * f; q[2] += r.preRmsL * r.preRmsL * f; q[3] += r.preRmsR * r.preRmsR * f;
+                m.frames += r.frames;
+            }
+        };
+        const long before = gAllocs.load();
+        renderAll (e, 48000, block, [&] (int f) { if (f > 0 && (f / block) % 100 == 0) drain(); });
+        CHECK (gAllocs.load() == before, "pre-fader metering allocates nothing on the audio thread");
+        drain();
+        for (auto& [id, m] : got)
+            if (m.frames > 0)
+            {
+                const auto& q = ms[id];
+                const double f = (double) m.frames;
+                m.rmsL = std::sqrt (q[0] / f); m.rmsR = std::sqrt (q[1] / f); m.preRmsL = std::sqrt (q[2] / f); m.preRmsR = std::sqrt (q[3] / f);
+            }
+        for (const char* id : { "a", "b", "c" })
+        {
+            const auto& r = got[id];
+            const double dPeak = dbOf (r.peakL) - dbOf (r.prePeakL), dRms = dbOf (r.rmsR) - dbOf (r.preRmsR);
+            std::printf ("  block %4d %s: post-pre peakL %.3f dB, rmsR %.3f dB (fader %.3f dB)\n", block, id, dPeak, dRms, gainDb);
+            CHECK (r.prePeakL > 0.0f && r.preRmsR > 0.0, "pre-fader level present");
+            CHECK (std::fabs (dPeak - gainDb) < 0.05 && std::fabs (dRms - gainDb) < 0.05, "pre = post / gain for a static fader");
+        }
+        for (const char* id : { "m", "z" })
+        {
+            const auto& r = got[id];
+            CHECK (r.frames == 48000, "silent fader still reports its frames");
+            CHECK (r.peakL == 0.0f && r.rmsL == 0.0, "post-fader is silent when muted or at -inf");
+            CHECK (r.prePeakL > 0.2f && r.prePeakL <= 0.5f && r.preRmsL > 0.1, "pre-fader stays live when muted or at -inf (0.5 sine, any pan law)");
+        }
     }
 }
 
@@ -2746,6 +3502,7 @@ static void testMulticoreParity()
         std::printf ("    %d workers: runs %llu, nodes audio %llu / workers %llu, worst join %.1f us\n", w,
                      (unsigned long long) s.runs, (unsigned long long) s.nodesAudio, (unsigned long long) s.nodesWorkers,
                      (double) s.worstJoinNs / 1000.0);
+        if (timingStrict()) CHECK (s.worstJoinNs < 5000000, "worst join under 5 ms (MM_RT_TIMING=1, quiet PC)");
     }
     { // offline render with a pool equals the real-time single-thread engine on the same routed fixture
         Engine::poolFactory.store ([] (Engine& en) -> std::unique_ptr<WorkerHost> { return std::make_unique<GraphWorkers> (en, 3, false); });
@@ -2896,7 +3653,7 @@ static void testPerfTiming()
             for (int b = a; b > 0 && sorted[b - 1] > sorted[b]; --b) std::swap (sorted[b - 1], sorted[b]);
         const double median = sorted[kTrials / 2];
         const char* strictEnv = std::getenv ("MM_RT_PERF_STRICT");
-        const bool strict = strictEnv != nullptr && strictEnv[0] == '1';
+        const bool strict = timingStrict() || (strictEnv != nullptr && strictEnv[0] == '1');
         const bool consistentlyOver = over == kTrials;
         std::printf ("    %d workers: median overhead %+.2f %% over %d trials (bound %.0f %%, %d/%d trials over; 64 tracks + master, "
                      "1 s of audio)%s\n", w, median, kTrials, bound, over, kTrials, strict ? " [MM_RT_PERF_STRICT]" : "");
@@ -2918,12 +3675,129 @@ static Engine::PoolFactory gSuiteFactory (int w)
     return [] (Engine& en) -> std::unique_ptr<WorkerHost> { return std::make_unique<GraphWorkers> (en, workers, false); };
 }
 
+// ---- R12b-hardware-inserts: hardware insert (type 17). The device is simulated: a cable takes the send outputs 3-4 back to
+// inputs 1-2 after D frames, the round trip the ping would measure. The insert reports D to PDC, so the track through the
+// hardware lines up with a dry track exactly; without a device it is a pure D-frame delay; bypassed it keeps the latency.
+static void testHardwareInsert()
+{
+    std::printf ("R12b-hardware-inserts: hardware insert (cable send 3-4 -> return 1-2, round trip -> PDC, no allocation)\n");
+    using mmdsp::FxType;
+    constexpr int D = 300, frames = 4096, block = 128;
+    auto hw = [] (int lat, bool mono = false, bool bypass = false) {
+        InsertSpec s; s.type = (uint8_t) FxType::Hardware; s.mix = 1.0f; s.bypass = bypass;
+        mmdsp::defaultParams (FxType::Hardware, s.p.data());
+        s.p[2] = (float) lat; s.p[5] = mono ? 1.0f : 0.0f;
+        return s;
+    };
+    {
+        float p[mmdsp::kParams]; mmdsp::defaultParams (FxType::Hardware, p);
+        CHECK (p[0] == 3.0f && p[1] == 1.0f && mmdsp::latencyFor (FxType::Hardware, 48000.0) == 0, "defaults: send 3-4, return 1-2, not measured");
+        p[2] = 1.0e9f; CHECK (mmdsp::hwLatency (p) == mmdsp::kMaxHwLat, "round trip clamped to kMaxHwLat");
+        p[2] = std::nanf (""); CHECK (mmdsp::hwLatency (p) == 0, "NaN round trip = 0");
+        CHECK (mmdsp::hwChannel (std::nanf ("")) == 0 && mmdsp::hwChannel (1.0e9f) == mmdsp::kHwCh - 1, "channels clamped");
+    }
+    auto graph = [] (const InsertSpec* a, const InsertSpec* b) {
+        GraphSpec g; g.master = 1.0f; g.chains = true;
+        auto ta = track ("a", 1.0f, 0.0f, { click (1000, 0.5f) });
+        auto tb = track ("b", 1.0f, 0.0f, { click (1000, 0.25f) });
+        if (a != nullptr) ta.inserts = { *a };
+        if (b != nullptr) tb.inserts = { *b };
+        g.tracks = { ta, tb };
+        return g;
+    };
+    // device == false: nobody fills the engine's HwIo (offline). true: the simulated device and cable, one chunk per block.
+    struct Run { Out o; float cablePeak = 0; int sendBlocks = 0; };
+    auto run = [&] (const InsertSpec* a, const InsertSpec* b, bool device) {
+        Run r;
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (graph (a, b)).empty(), "hardware graph");
+        if (a != nullptr) CHECK (c.pdcTotal() == mmdsp::hwLatency (a->p.data()), "PDC reports the measured round trip");
+        c.play (0);
+        if (! device) { r.o = renderAll (e, frames, block); return r; }
+        auto& io = e.hardwareIo();
+        std::vector<float> cableL ((size_t) frames, 0.0f), cableR ((size_t) frames, 0.0f), stage ((size_t) mmdsp::kHwCh * kMaxBlock, 0.0f);
+        std::vector<float> inL ((size_t) kMaxBlock), inR ((size_t) kMaxBlock);
+        r.o.l.resize ((size_t) frames); r.o.r.resize ((size_t) frames);
+        uint64_t id = 0;
+        for (int f = 0; f < frames; f += block)
+        {
+            const int n = std::min (block, frames - f);
+            for (int i = 0; i < n; ++i)
+            {
+                const int src = f + i - D;
+                inL[(size_t) i] = src >= 0 ? cableL[(size_t) src] : 0.0f;
+                inR[(size_t) i] = src >= 0 ? cableR[(size_t) src] : 0.0f;
+            }
+            io.frames = n;
+            for (int ch = 0; ch < mmdsp::kHwCh; ++ch) { io.in[ch] = nullptr; io.out[ch] = stage.data() + (size_t) ch * kMaxBlock; }
+            io.in[0] = inL.data(); io.in[1] = inR.data();
+            io.chunk.store (++id, std::memory_order_release);
+            { RtGuard g; e.render (r.o.l.data() + f, r.o.r.data() + f, n); }
+            bool sent = false;
+            for (int ch : { 2, 3 })
+                if (io.claim[ch].load (std::memory_order_acquire) == id)
+                {
+                    sent = true;
+                    auto& cable = ch == 2 ? cableL : cableR;
+                    for (int i = 0; i < n; ++i) { cable[(size_t) (f + i)] = stage[(size_t) ch * kMaxBlock + (size_t) i]; r.cablePeak = std::max (r.cablePeak, std::fabs (cable[(size_t) (f + i)])); }
+                }
+            if (sent) ++r.sendBlocks;
+            io.chunk.store (0, std::memory_order_release);
+        }
+        // mono: the send is on output 3 only and input 1 returns on both sides
+        if (a != nullptr && a->p[5] >= 0.5f) for (int i = 0; i < frames; ++i) CHECK (cableR[(size_t) i] == 0.0f, "mono send leaves output 4 alone");
+        return r;
+    };
+    const long allocs0 = gAllocs.load();
+    gWorkerGuard.store (true);
+    const Run plain = run (nullptr, nullptr, false);
+    int at = -1;
+    for (int i = 0; i < frames; ++i) if (plain.o.l[(size_t) i] != 0.0f) { at = i; break; }
+    CHECK (at == 1000, "premise: the clicks play at frame 1000 without the insert");
+    auto delayedBy = [&] (const Out& o, int d) {
+        double worst = 0; int where = -1;
+        for (int i = 0; i < frames; ++i)
+        {
+            const float wl = i >= d ? plain.o.l[(size_t) (i - d)] : 0.0f, wr = i >= d ? plain.o.r[(size_t) (i - d)] : 0.0f;
+            const double e = std::max (std::fabs ((double) o.l[(size_t) i] - wl), std::fabs ((double) o.r[(size_t) i] - wr));
+            if (e > worst) { worst = e; where = i; }
+        }
+        if (worst > 0) std::printf ("    vs plain + %d: max |diff| %.3g at %d (got %.6f, want %.6f)\n", d, worst, where, where >= 0 ? o.l[(size_t) where] : 0.0f, where >= d ? plain.o.l[(size_t) (where - d)] : 0.0f);
+        return worst == 0;
+    };
+    const auto ins = hw (D), mono = hw (D, true), byp = hw (D, false, true), zero = hw (0);
+    const Run offline = run (&ins, nullptr, false);
+    CHECK (delayedBy (offline.o, D), "no device: the mix is the plain mix D frames later, bit for bit (dry track aligned by PDC)");
+    const Run dev = run (&ins, nullptr, true);
+    CHECK (delayedBy (dev.o, D), "device: send 3-4 -> cable -> return 1-2 lines up with the dry track exactly (bit for bit)");
+    CHECK (dev.sendBlocks == frames / block && dev.cablePeak > 0.3f, "the send reached outputs 3-4 every chunk");
+    const Run devMono = run (&mono, nullptr, true);
+    CHECK (delayedBy (devMono.o, D), "mono: (L+R)/2 out, input 1 back on both sides (centred track: identical)");
+    const Run bypassed = run (&byp, nullptr, true);
+    CHECK (delayedBy (bypassed.o, D), "bypassed: dry, still D frames late (keeps its latency)");
+    CHECK (bypassed.sendBlocks == 0, "bypassed: nothing is sent");
+    const Run unmeasured = run (&zero, nullptr, true);
+    CHECK (! delayedBy (unmeasured.o, 0), "not measured (0): PDC knows nothing, the returned track arrives late (the UI asks for a ping)");
+    // Two inserts on the same send pair: one writer per channel and chunk; the other insert's send is dropped, never summed.
+    const Run clash = run (&ins, &ins, true);
+    const float aPeak = dev.cablePeak;
+    CHECK (std::fabs (clash.cablePeak - aPeak) < 1e-6f || std::fabs (clash.cablePeak - 0.5f * aPeak) < 1e-6f, "same send pair twice: one writer, never the sum");
+    gWorkerGuard.store (false);
+    CHECK (gAllocs.load() == allocs0, "no allocation in render (audio thread and graph workers)");
+    // Export (offline render drops the PDC total): with the hardware insert the file equals the plain export bit for bit.
+    {
+        const auto plainOff = offlineFloats (graph (nullptr, nullptr), frames);
+        const auto hwOff = offlineFloats (graph (&ins, nullptr), frames);
+        CHECK (plainOff == hwOff, "export: hardware insert (no device) = plain export, on the timeline sample");
+    }
+}
+
 int main (int argc, char** argv)
 {
     gMainThread = std::this_thread::get_id();
     // A trailing `noprio` runs any soak without the real-time thread/memory setup (the pre-fix baseline, for A/B on one machine).
     std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: long soaks show progress, a crash still shows how far the run got
-    // Trailing options in any order: `noprio`, `spin<us>`, `pacer=event`, `gaps`, `affinity=last|not0`, `loudness` (soak/soakbuf only).
+    // Trailing options in any order: `noprio`, `spin<us>`, `pacer=event`, `gaps`, `affinity=last|not0`, `loudness`, `keyed` (soak/soakbuf only).
     bool rtSetup = true;
     while (argc >= 3)
     {
@@ -2933,6 +3807,7 @@ int main (int argc, char** argv)
         else if (last == "pacer=event") gEventPacer = true;
         else if (last == "gaps") gGaps = true;
         else if (last == "loudness") gLoudness = true;
+        else if (last == "keyed") gKeyed = true;
         else if (last == "affinity=last") gAffinity = "last";
         else if (last == "affinity=not0") gAffinity = "not0";
         else if (last.rfind ("workers=", 0) == 0) gSoakWorkers = std::clamp (std::atoi (last.c_str() + 8), 0, kMaxWorkers);
@@ -2947,6 +3822,26 @@ int main (int argc, char** argv)
     timeBeginPeriod (1); // 1 ms sleeps for the paced threads in the stress tests
 #endif
     std::setvbuf (stdout, nullptr, _IONBF, 0); // unbuffered: a crash still shows how far the run got
+    if (argc >= 2 && std::string (argv[1]) == "hwinsert") // the hardware insert fixture alone, at 0 / 1 / 3 workers
+    {
+        for (int workers : { 0, 1, 3 }) { std::printf ("==== engine graph workers: %d ====\n", workers); Engine::poolFactory.store (gSuiteFactory (workers)); testHardwareInsert(); }
+        Engine::poolFactory.store (nullptr);
+        std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
+        return gFailed == 0 ? 0 : 1;
+    }
+    if (argc >= 2 && std::string (argv[1]) == "reclaimrace") // the graph reclaim race stress alone (single-threaded engine)
+    {
+        testGraphReclaimRace();
+        std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
+        return gFailed == 0 ? 0 : 1;
+    }
+    {
+        // setSampleRate refuses rates filter design cannot handle and keeps the previous one.
+        auto e = std::make_unique<Engine>(); // large object: never on the stack
+        CHECK (e->setSampleRate (44100.0) && e->sampleRate() == 44100.0, "44.1 kHz accepted");
+        CHECK (! e->setSampleRate (10.0) && ! e->setSampleRate (0.0) && ! e->setSampleRate (-48000.0) && ! e->setSampleRate (1.0e7), "out-of-range rates refused");
+        CHECK (! e->setSampleRate (std::numeric_limits<double>::quiet_NaN()) && e->sampleRate() == 44100.0, "NaN refused, rate kept");
+    }
     testMulticoreParity();
     testMulticoreInstruments();
     testMulticoreLateWorkers();
@@ -2961,6 +3856,7 @@ int main (int argc, char** argv)
     testSampleAccurate();
     testSwapContinuity();
     testQueueStress();
+    testGraphReclaimRace();
     testGraphRejected();
     testOverrunCounter();
     testNoAllocation();
@@ -2970,6 +3866,10 @@ int main (int argc, char** argv)
     testRouting();
     testRoutingOfflineParity();
     testGraphChainsNull();
+    testSidechainKey();
+    testFollower();
+    testFollowerTargets();
+    testSidechainKeyAutomatedAndStem();
     testConvReverbNull();
     testConvUserIrNull();
     testGraphChainsAlignment();
@@ -2988,9 +3888,13 @@ int main (int argc, char** argv)
     testBadOutputGuard();
     testNullTests();
     testPanLaws();
+    testSurroundMaster();
+    testSurroundLanes();
     testTrackMeters();
+    testPreFaderMeters();
     testInputTrim();
     testMetronomeClicks();
+    testHardwareInsert();
     }
     Engine::poolFactory.store (nullptr);
     std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);

@@ -5,8 +5,8 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 /**
- * FFmpeg corresponding-source pins (scripts/ffmpeg/versions.json): every source is pinned by sha256, SVT-AV1 to the
- * owner's verified download (CURRENT-RULES 2026-11-10 21:36), and every archive already cached in
+ * FFmpeg corresponding-source pins (scripts/ffmpeg/versions.json): every source is pinned by sha256, SVT-AV1 4.3.0 to the
+ * owner-requested download of 2026-11-14 (CURRENT-RULES 2026-11-14; artifacts/ffmpeg/src/DOWNLOADED-2026-11-14.txt), and every archive already cached in
  * artifacts/ffmpeg/src matches its pin (read-only: the build would delete a mismatching cached file).
  */
 const root = join(import.meta.dirname, '..')
@@ -24,7 +24,7 @@ function archiveName(url: string, id: string, version: string): string {
 
 test('every FFmpeg source is pinned by sha256', () => {
   for (const it of items) assert.match(it.sha256 ?? '', /^[0-9a-f]{64}$/, `${it.id} has no sha256 pin`)
-  assert.equal(versions.libraries.find((l) => l.id === 'svt-av1')?.sha256, '5be046efd5d5a5012e919249ee9e5791c9957f79f9d006d697882f02ad014f56')
+  assert.equal(versions.libraries.find((l) => l.id === 'svt-av1')?.sha256, '687da7bc19b7f1bc8a18325d4ce2a468ecb41e3e59a807a5bd3393c537c95363')
 })
 
 test('cached source archives match their pins', () => {

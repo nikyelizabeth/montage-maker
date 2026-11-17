@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { registerTrackPresetIpc, TRACK_PRESET_CHANNELS, type TrackPresetIpcDeps } from '../src/main/trackPresetStore'
+import { convertTrackPresets, registerTrackPresetIpc, TRACK_PRESET_CHANNELS, type TrackPresetIpcDeps } from '../src/main/trackPresetStore'
 import { makeBlob, newSlot, withState } from '../src/shared/plugins/pluginState'
 import type { TrackPreset } from '../src/shared/music/trackPresets'
 
@@ -58,6 +58,29 @@ test('encrypted profile: sealed on disk, no plaintext of the plugin state, locke
   assert.equal((await s.call('trackPresets:list')).state, 'locked')
   assert.equal((await s.call('trackPresets:save', preset('c', 'Other'), false, false)).ok, false)
   assert.deepEqual(readdirSync(s.dir), ['trackpresets.enc'])
+  s.done()
+})
+
+test('encryption on/off keeps every preset; no plaintext left while encrypted; other-format store recovered on load', async () => {
+  let encrypted = false
+  const s = setup({ crypto: { encrypted: () => encrypted, key: () => key } })
+  const ids = async (): Promise<string[]> => ((await s.call('trackPresets:list')).presets as TrackPreset[]).map((p) => p.id).sort()
+  assert.equal((await s.call('trackPresets:save', preset('a', 'Vox'), false, false)).ok, true)
+  await convertTrackPresets(s.dir, key, true)
+  encrypted = true
+  assert.deepEqual(readdirSync(s.dir), ['trackpresets.enc'])
+  assert.equal(readFileSync(path.join(s.dir, 'trackpresets.enc')).includes('Vox'), false)
+  assert.deepEqual(await ids(), ['a'])
+  await convertTrackPresets(s.dir, key, false)
+  encrypted = false
+  assert.deepEqual(readdirSync(s.dir), ['trackpresets.json'])
+  assert.deepEqual(await ids(), ['a'])
+  // an older build turned encryption on without converting: the plain store is picked up, sealed, and kept
+  encrypted = true
+  assert.equal((await s.call('trackPresets:list')).state, 'ok')
+  assert.deepEqual(readdirSync(s.dir), ['trackpresets.enc'])
+  assert.equal((await s.call('trackPresets:save', preset('b', 'Bass'), false, false)).ok, true)
+  assert.deepEqual(await ids(), ['a', 'b'])
   s.done()
 })
 

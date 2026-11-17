@@ -4,6 +4,7 @@
  */
 import { MASTER_OUTPUT, feedTargets, mixAncestors, type MusicOutput, type MusicSection, type MusicSend, type MusicTrack } from './model'
 import { defaultLayout, defaultRouting } from './channelLayout'
+import { keyEdges } from './keyRouting'
 
 const trackOf = (s: MusicSection, id: string): MusicTrack | undefined => s.tracks.find((t) => t.id === id)
 
@@ -73,16 +74,20 @@ export function trackOutput(s: MusicSection, id: string): MusicOutput {
  */
 export function mixOrder(s: MusicSection): string[] {
   // DAW-CARRY-2: sends to aux returns are edges too (a return renders after every track that sends into it).
+  // R12b-strip-sidechain-routing: a playing sidechain key is an edge too (the key source renders before the keyed track).
+  const keyed = new Map<string, string[]>()
+  for (const e of keyEdges(s)) keyed.set(e.from, [...(keyed.get(e.from) ?? []), e.to])
+  const targets = (t: MusicTrack): string[] => [...feedTargets(t), ...(keyed.get(t.id) ?? [])]
   const feeds = new Map<string, number>()
   for (const t of s.tracks) feeds.set(t.id, 0)
-  for (const t of s.tracks) for (const to of feedTargets(t)) if (feeds.has(to)) feeds.set(to, (feeds.get(to) ?? 0) + 1)
+  for (const t of s.tracks) for (const to of targets(t)) if (feeds.has(to)) feeds.set(to, (feeds.get(to) ?? 0) + 1)
   const done: string[] = []
   const left = s.tracks.slice()
   while (left.length > 0) {
     const i = left.findIndex((t) => (feeds.get(t.id) ?? 0) === 0)
     const [t] = left.splice(i < 0 ? 0 : i, 1)
     done.push(t.id)
-    for (const to of feedTargets(t)) if (feeds.has(to)) feeds.set(to, (feeds.get(to) ?? 1) - 1)
+    for (const to of targets(t)) if (feeds.has(to)) feeds.set(to, (feeds.get(to) ?? 1) - 1)
   }
   return done
 }

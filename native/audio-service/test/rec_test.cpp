@@ -4,8 +4,11 @@
 // visible as a mismatch. The audio side is driven by this program (the "device callback"); the writer is a real thread
 // that stalls at random like a busy UI would.
 #include "../src/RecEngine.h"
+#include "../src/RtEngine.h" // R12b-resampling-b record taps
 
 #include <chrono>
+#include <cstring>
+#include <string>
 #include <cstdio>
 #include <cstdlib>
 #include <new>
@@ -23,6 +26,12 @@ void* operator new (std::size_t n)
 }
 void operator delete (void* p) noexcept { std::free (p); }
 void operator delete (void* p, std::size_t) noexcept { std::free (p); }
+
+struct RtGuard
+{
+    RtGuard() { gRtGuard = true; }
+    ~RtGuard() { gRtGuard = false; }
+};
 
 static int gFailed = 0;
 #define CHECK(cond, msg) do { if (! (cond)) { std::printf ("  FAIL: %s (%s:%d)\n", msg, __FILE__, __LINE__); ++gFailed; } } while (0)
@@ -415,8 +424,397 @@ static void testWindowRules()
     e.stop();
 }
 
+// ---- R12b-resampling-b: record taps (a track's post-fader output, a bus, the master) through the real-time engine ----------
+
+static mmrt::Clip sineClip (int64_t start, int64_t len, float f, float a) { mmrt::Clip c; c.start = start; c.length = len; c.source = mmrt::Source::Sine; c.freq = f; c.amp = a; return c; }
+static mmrt::TrackSpec trackSpec (const char* id, float g, float p, std::vector<mmrt::Clip> clips, const char* outTo = "")
+{
+    mmrt::TrackSpec t; t.id = id; t.gain = g; t.pan = p; t.clips = std::move (clips); t.outTo = outTo; return t;
+}
+// Two tracks: "a" a tone panned left, "b" another tone (the recorder's own track in the master print).
+static mmrt::GraphSpec tapGraph (bool withB = true, bool bMuted = false)
+{
+    mmrt::GraphSpec g;
+    g.master = 0.9f;
+    g.tracks.push_back (trackSpec ("a", 0.8f, -0.5f, { sineClip (0, 30000, 440.0f, 0.5f) }));
+    if (withB) { g.tracks.push_back (trackSpec ("b", 1.0f, 0.3f, { sineClip (100, 30000, 660.0f, 0.4f) })); g.tracks.back().mute = bMuted; }
+    return g;
+}
+
+struct StereoTake { std::vector<float> l, r; };
+struct Played { StereoTake rec, mix; };
+
+// The device callback of the service in miniature: render a chunk, then hand the recorder the tap pointers of that chunk
+// (track slots from the engine, the master = the chunk's mix). Recorder track 0 is drained into `rec`.
+static Played playAndRecord (mmrt::Engine& e, RecEngine& r, int frames, int block)
+{
+    Played out;
+    std::vector<float> L ((size_t) block), R ((size_t) block);
+    const float* taps[kTapChannels] = {};
+    for (int f = 0; f < frames; f += block)
+    {
+        const int n = std::min (block, frames - f);
+        {
+            RtGuard g;
+            e.render (L.data(), R.data(), n);
+            for (int s = 0; s < mmrt::kMaxTracks; ++s) { taps[2 * s] = e.recTapL (s); taps[2 * s + 1] = e.recTapR (s); }
+            taps[2 * kTapMaster] = L.data();
+            taps[2 * kTapMaster + 1] = R.data();
+            r.process (nullptr, 0, n, taps);
+        }
+        out.mix.l.insert (out.mix.l.end(), L.begin(), L.begin() + n);
+        out.mix.r.insert (out.mix.r.end(), R.begin(), R.begin() + n);
+    }
+    r.stop();
+    r.drain (0, [&] (const float* p, size_t fr, int nc) {
+        for (size_t i = 0; i < fr; ++i) { out.rec.l.push_back (p[i * (size_t) nc]); out.rec.r.push_back (p[i * (size_t) nc + 1]); }
+    });
+    return out;
+}
+
+static StereoTake bounce (const mmrt::GraphSpec& g, int frames, int block)
+{
+    mmrt::Engine e; e.setSampleRate (48000.0);
+    mmrt::Controller c (e);
+    CHECK (c.setGraph (g).empty(), "reference graph");
+    CHECK (c.play (0).empty(), "reference play");
+    StereoTake t;
+    std::vector<float> L ((size_t) block), R ((size_t) block);
+    for (int f = 0; f < frames; f += block)
+    {
+        const int n = std::min (block, frames - f);
+        e.render (L.data(), R.data(), n);
+        t.l.insert (t.l.end(), L.begin(), L.begin() + n);
+        t.r.insert (t.r.end(), R.begin(), R.begin() + n);
+    }
+    return t;
+}
+
+static bool sameTake (const StereoTake& a, const StereoTake& b)
+{
+    return a.l.size() == b.l.size() && a.r.size() == b.r.size() && ! a.l.empty()
+        && std::memcmp (a.l.data(), b.l.data(), a.l.size() * 4) == 0 && std::memcmp (a.r.data(), b.r.data(), a.r.size() * 4) == 0;
+}
+static float peakOf (const StereoTake& t) { float p = 0; for (float v : t.l) p = std::max (p, std::fabs (v)); for (float v : t.r) p = std::max (p, std::fabs (v)); return p; }
+
+static void testTrackTapExact (int block)
+{
+    std::printf ("record tap: track A onto track B is A's post-fader output, block %d\n", block);
+    const int frames = 24000;
+    mmrt::Engine e; e.setSampleRate (48000.0);
+    mmrt::Controller c (e);
+    CHECK (c.setGraph (tapGraph()).empty(), "graph");
+    CHECK (c.setRecordTaps ({ "a" }, {}).empty(), "tap a");
+    RecEngine r;
+    CHECK (r.configure ({ RecEngine::TrackConfig::fromTap (c.nodeOf ("a")) }, 0).empty(), "configure a tap track with no device inputs");
+    r.setArmed (0, true);
+    CHECK (r.start() == 1, "start");
+    CHECK (c.play (0).empty(), "play");
+    gAllocs = 0;
+    const Played p = playAndRecord (e, r, frames, block);
+    CHECK (gAllocs.load() == 0, "no allocation in render + tap + record");
+    // A alone through a master at unity is exactly A's contribution (one float rounding of the same double sum).
+    mmrt::GraphSpec ref = tapGraph (false);
+    ref.master = 1.0f;
+    const StereoTake want = bounce (ref, frames, block);
+    CHECK (sameTake (p.rec, want), "recorded tap equals A's post-fader output sample-exact");
+    CHECK (peakOf (p.rec) > 0.1f, "the tap is audible");
+    CHECK (c.recordTapLatency ("a") == 0 && c.recordTapLatency ("@master") == 0, "no plugin latency: tap latency 0");
+    CHECK (c.recordTapLatency ("nope") == -1, "unknown id");
+}
+
+static void testBusTap()
+{
+    std::printf ("record tap: a bus return and a track feeding it\n");
+    const int frames = 12000, block = 256;
+    mmrt::GraphSpec g;
+    g.master = 1.0f;
+    g.tracks.push_back (trackSpec ("a", 0.8f, -0.5f, { sineClip (0, 30000, 440.0f, 0.5f) }, "bus"));
+    g.tracks.push_back (trackSpec ("bus", 0.7f, 0.2f, {}));
+    mmrt::Engine e; e.setSampleRate (48000.0);
+    mmrt::Controller c (e);
+    CHECK (c.setGraph (g).empty(), "graph");
+    CHECK (c.setRecordTaps ({ "bus" }, {}).empty(), "tap the bus");
+    RecEngine r;
+    CHECK (r.configure ({ RecEngine::TrackConfig::fromTap (c.nodeOf ("bus")) }, 0).empty(), "configure");
+    r.setArmed (0, true);
+    r.start();
+    CHECK (c.play (0).empty(), "play");
+    const Played p = playAndRecord (e, r, frames, block);
+    CHECK (sameTake (p.rec, p.mix), "the only master-bound bus at master unity equals the master mix");
+    CHECK (peakOf (p.rec) > 0.05f, "the bus tap is audible");
+}
+
+static void testMasterPrintSilencesTarget (int block)
+{
+    std::printf ("record tap: master print onto B equals a bounce with B silent, block %d\n", block);
+    const int frames = 24000;
+    mmrt::Engine e; e.setSampleRate (48000.0);
+    mmrt::Controller c (e);
+    CHECK (c.setGraph (tapGraph()).empty(), "graph");
+    CHECK (c.setRecordTaps ({}, { "b" }).empty(), "silence the recorder's own track");
+    RecEngine r;
+    CHECK (r.configure ({ RecEngine::TrackConfig::fromTap (kTapMaster) }, 0).empty(), "configure a master print");
+    r.setArmed (0, true);
+    r.start();
+    CHECK (c.play (0).empty(), "play");
+    const Played p = playAndRecord (e, r, frames, block);
+    const StereoTake want = bounce (tapGraph (true, true), frames, block);
+    CHECK (sameTake (p.rec, want), "master print equals an offline bounce with the target muted");
+    CHECK (sameTake (p.rec, p.mix), "and equals what played");
+    CHECK (! sameTake (p.rec, bounce (tapGraph(), frames, block)), "the target is really left out");
+    // Cleared: the target plays again (the flags never outlive the take).
+    CHECK (c.setRecordTaps ({}, {}).empty(), "clear");
+    CHECK (! e.slot (c.nodeOf ("b")).recSilence.load(), "silence cleared");
+}
+
+static void testTapRules()
+{
+    std::printf ("record tap: configure and controller rules\n");
+    RecEngine r;
+    CHECK (r.configure ({ RecEngine::TrackConfig::fromTap (kTapMaster) }, 0).empty(), "master tap needs no device input");
+    auto bad = RecEngine::TrackConfig::fromTap (3); bad.channelCount = 1;
+    CHECK (! r.configure ({ bad }, 0).empty(), "a mono tap is refused");
+    CHECK (! r.configure ({ RecEngine::TrackConfig::fromTap (kMaxTaps) }, 0).empty(), "tap past the master is refused");
+    auto odd = RecEngine::TrackConfig::fromTap (2); odd.inputs[0] = 7;
+    CHECK (! r.configure ({ odd }, 0).empty(), "tap channels must be the tap's pair");
+    auto neg = cfg ({ 0 }); neg.tap = -2;
+    CHECK (! r.configure ({ neg }, 2).empty(), "unknown source kind is refused");
+    CHECK (r.configure ({ RecEngine::TrackConfig::fromTap (0), cfg ({ 0 }) }, 1).empty(), "a tap and an input track together");
+    CHECK (r.tapOf (0) == 0 && r.tapOf (1) == -1, "tapOf");
+
+    mmrt::Engine e; e.setSampleRate (48000.0);
+    mmrt::Controller c (e);
+    CHECK (c.setGraph (tapGraph()).empty(), "graph");
+    CHECK (! c.setRecordTaps ({ "nope" }, {}).empty(), "unknown source refused");
+    CHECK (! c.setRecordTaps ({ "a" }, { "a" }).empty(), "a tapped track cannot be silenced");
+    CHECK (c.setRecordTaps ({ "a" }, { "gone" }).empty(), "a silenced id not in the graph plays nothing: accepted");
+    CHECK (! c.recordTapLost(), "nothing lost");
+}
+
+static void testSlotReuseDropsTap()
+{
+    std::printf ("record tap: a source removed from the graph is never replaced by another track\n");
+    mmrt::Engine e; e.setSampleRate (48000.0);
+    mmrt::Controller c (e);
+    CHECK (c.setGraph (tapGraph()).empty(), "graph");
+    const int sa = c.nodeOf ("a");
+    CHECK (c.setRecordTaps ({ "a" }, { "b" }).empty(), "tap a, silence b");
+    mmrt::GraphSpec g2;
+    g2.tracks.push_back (trackSpec ("b", 1.0f, 0.3f, { sineClip (100, 30000, 660.0f, 0.4f) }));
+    for (int i = 0; i < mmrt::kMaxTracks - 1; ++i) // fill every slot so a new tenant must reuse a's slot
+    {
+        const std::string id = "x" + std::to_string (i);
+        g2.tracks.push_back (trackSpec ("", 1.0f, 0.0f, { sineClip (0, 30000, 330.0f, 0.2f) }));
+        g2.tracks.back().id = id;
+    }
+    CHECK (c.setGraph (g2).empty(), "graph without a (slots full)");
+    CHECK (c.recordTapLost(), "the take is told a source left");
+    CHECK (! e.slot (sa).recTap.load(), "a's old slot is no longer tapped");
+    CHECK (e.slot (c.nodeOf ("b")).recSilence.load(), "b is still silenced");
+    std::vector<float> L (256), R (256);
+    e.render (L.data(), R.data(), 256);
+    CHECK (e.recTapL (sa) == nullptr, "no tap pointer for the reused slot");
+}
+
+// With plugin latency on b, a master-bound tap of a is aligned with the master: the recorded tap equals the master mix of a
+// alone with the same compensation, and its reported lateness is the PDC total.
+static void testTapFollowsPdc()
+{
+    std::printf ("record tap: placement latency follows plugin delay compensation\n");
+    const int frames = 12000, block = 512;
+    mmrt::Engine e; e.setSampleRate (48000.0);
+    mmrt::Controller c (e);
+    c.setPluginLatency ("b", 300);
+    mmrt::GraphSpec g = tapGraph();
+    CHECK (c.setGraph (g).empty(), "graph with 300 samples of plugin latency on b");
+    CHECK (c.pdcTotal() == 300, "PDC total 300");
+    CHECK (c.recordTapLatency ("a") == 300, "a master-bound track is tapped aligned with the master");
+    CHECK (c.recordTapLatency ("@master") == c.outputLatency(), "the master print is late by the whole output latency");
+    CHECK (c.setRecordTaps ({ "a" }, {}).empty(), "tap a");
+    RecEngine r;
+    CHECK (r.configure ({ RecEngine::TrackConfig::fromTap (c.nodeOf ("a")) }, 0).empty(), "configure");
+    r.setArmed (0, true);
+    r.start();
+    CHECK (c.play (0).empty(), "play");
+    const Played p = playAndRecord (e, r, frames, block);
+    // The tone of a starts at frame 0 of the timeline: in the tap it starts exactly 300 samples late.
+    int first = -1;
+    for (size_t i = 0; i < p.rec.l.size(); ++i) if (p.rec.l[i] != 0.0f) { first = (int) i; break; }
+    CHECK (first >= 300 && first <= 301, "tap content is late by the reported latency");
+    // A routed track (into a bus) reports its own PDC position instead.
+    mmrt::GraphSpec r2;
+    r2.tracks.push_back (trackSpec ("a", 0.8f, -0.5f, { sineClip (0, 30000, 440.0f, 0.5f) }, "bus"));
+    r2.tracks.push_back (trackSpec ("b", 1.0f, 0.3f, { sineClip (100, 30000, 660.0f, 0.4f) }));
+    r2.tracks.push_back (trackSpec ("bus", 1.0f, 0.0f, {}));
+    CHECK (c.setGraph (r2).empty(), "routed graph");
+    CHECK (c.recordTapLatency ("a") == 0, "a routed track without latency of its own is not late");
+    CHECK (c.recordTapLatency ("bus") == 300, "the master-bound bus is aligned with the master");
+}
+
+// Record-on-signal: feeds a mono signal through a one-track engine in blocks and returns what was kept.
+struct SignalRun { std::vector<float> kept; int takes = 0; RecEngine::TakeInfo take0; bool waiting = false; uint64_t lost = 0; };
+static SignalRun runSignal (RecEngine& e, const std::vector<float>& sig, int block, int64_t allocsBefore)
+{
+    SignalRun out;
+    Capture cap;
+    for (size_t f = 0; f < sig.size(); f += (size_t) block)
+    {
+        const int n = (int) std::min<size_t> ((size_t) block, sig.size() - f);
+        const float* ch[1] = { sig.data() + f };
+        { RtGuard g; e.process (ch, 1, n); }
+        e.drain (0, cap);
+    }
+    CHECK (gAllocs.load() == allocsBefore, "the audio thread never allocates while waiting or at the trigger");
+    out.waiting = e.waitingForSignal (0);
+    e.stop();
+    e.drain (0, cap);
+    out.kept = cap.data;
+    out.takes = e.takeCount (0);
+    if (out.takes > 0) out.take0 = e.takeInfo (0, 0);
+    out.lost = e.status (0).lostFrames;
+    return out;
+}
+
+// Silence with a faint noise floor, then a ramped attack into a loud tone: the TS reference rule (findSignalTrigger) decides
+// trigger and keep-from; the native recorder must keep exactly sig[keepFrom ..] and place the take at keepFrom.
+static void testSignalTriggerKeepsPreRoll (int block)
+{
+    std::printf ("record-on-signal keeps the attack with pre-roll, block %d\n", block);
+    const int total = 30000, attack = 9900;
+    std::vector<float> sig ((size_t) total);
+    for (int i = 0; i < total; ++i)
+    {
+        const float noise = ((i * 7919) % 13 - 6) * 0.0001f;                       // |x| <= 0.0006, far below -24 dB
+        const float env = i < attack ? 0.0f : std::min (1.0f, (float) (i - attack) / 200.0f);
+        sig[(size_t) i] = noise + env * 0.5f * std::sin ((float) i * 0.05f + 1.0f);
+    }
+    const float thr = std::pow (10.0f, -24.0f / 20.0f);
+    const int pre = 480;
+    int trig = -1;
+    for (int i = 0; i < total; ++i) if (std::fabs (sig[(size_t) i]) >= thr) { trig = i; break; }
+    CHECK (trig > attack && trig - pre < attack, "fixture: the trigger is inside the attack, pre-roll reaches before it");
+    const int keepFrom = std::max (0, trig - pre);
+
+    RecEngine e;
+    CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+    CHECK (e.setRecordOnSignal (0, true, thr, pre).empty(), "settings accepted");
+    CHECK (e.recordOnSignal (0), "record-on-signal is on");
+    e.setArmed (0, true);
+    CHECK (e.start() == 1, "armed track starts");
+    CHECK (e.waitingForSignal (0), "waiting before any input");
+    CHECK (! e.setRecordOnSignal (0, false, thr, pre).empty(), "settings are refused while recording");
+    const SignalRun r = runSignal (e, sig, block, gAllocs.load());
+    CHECK (! r.waiting, "no longer waiting after the trigger");
+    CHECK (r.takes == 1, "one take");
+    CHECK (r.take0.timelinePos == keepFrom, "take starts at trigger minus pre-roll");
+    CHECK (r.lost == 0, "nothing lost");
+    CHECK (r.kept.size() == (size_t) (total - keepFrom), "kept from keep-from to the end");
+    bool same = r.kept.size() == (size_t) (total - keepFrom);
+    for (size_t i = 0; same && i < r.kept.size(); ++i) same = r.kept[i] == sig[(size_t) keepFrom + i];
+    CHECK (same, "kept audio is the input exactly, including the whole attack");
+}
+
+static void testSignalEdges()
+{
+    std::printf ("record-on-signal edges\n");
+    const float thr = std::pow (10.0f, -24.0f / 20.0f);
+    // Trigger earlier than the pre-roll: keep-from floors at the first frame (0).
+    {
+        std::vector<float> sig (5000, 0.0f);
+        for (size_t i = 100; i < sig.size(); ++i) sig[i] = 0.5f;
+        RecEngine e;
+        CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+        CHECK (e.setRecordOnSignal (0, true, thr, 4800).empty(), "settings");
+        e.setArmed (0, true);
+        e.start();
+        const SignalRun r = runSignal (e, sig, 64, gAllocs.load());
+        CHECK (r.take0.timelinePos == 0 && r.kept.size() == sig.size(), "keep-from floors at 0");
+    }
+    // Never reaching the threshold keeps nothing and stays waiting.
+    {
+        std::vector<float> sig (5000, 0.01f);
+        RecEngine e;
+        CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+        CHECK (e.setRecordOnSignal (0, true, thr, 480).empty(), "settings");
+        e.setArmed (0, true);
+        e.start();
+        const SignalRun r = runSignal (e, sig, 480, gAllocs.load());
+        CHECK (r.waiting && r.takes == 0 && r.kept.empty(), "quiet input keeps nothing");
+    }
+    // Pre-roll 0 keeps from the trigger sample itself.
+    {
+        std::vector<float> sig (3000, 0.0f);
+        for (size_t i = 1234; i < sig.size(); ++i) sig[i] = -0.9f;
+        RecEngine e;
+        CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+        CHECK (e.setRecordOnSignal (0, true, thr, 0).empty(), "settings");
+        e.setArmed (0, true);
+        e.start();
+        const SignalRun r = runSignal (e, sig, 480, gAllocs.load());
+        CHECK (r.take0.timelinePos == 1234 && r.kept.size() == sig.size() - 1234, "no pre-roll keeps from the trigger");
+    }
+    // Punch-in floors the pre-roll: nothing before the punch-in is ever kept.
+    {
+        std::vector<float> sig (6000, 0.0f);
+        for (size_t i = 1200; i < sig.size(); ++i) sig[i] = 0.5f;
+        RecEngine e;
+        CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+        RecEngine::Window w;
+        w.punchIn = 1000;
+        CHECK (e.setWindow (w).empty(), "window");
+        CHECK (e.setRecordOnSignal (0, true, thr, 480).empty(), "settings");
+        e.setArmed (0, true);
+        e.start();
+        const SignalRun r = runSignal (e, sig, 128, gAllocs.load());
+        CHECK (r.take0.timelinePos == 1000 && r.kept.size() == sig.size() - 1000, "pre-roll stops at the punch-in");
+    }
+    // Invalid settings or disabled: an ordinary armed record (no take is silently dropped).
+    {
+        RecEngine e;
+        CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+        CHECK (! e.setRecordOnSignal (0, true, NAN, 480).empty(), "NaN threshold refused");
+        CHECK (! e.setRecordOnSignal (0, true, 2.0f, 480).empty(), "threshold above 0 dBFS refused");
+        CHECK (! e.setRecordOnSignal (0, true, thr, kMaxPreRollFrames + 1).empty(), "pre-roll over the cap refused");
+        CHECK (! e.recordOnSignal (0), "invalid settings leave an ordinary record");
+        e.setArmed (0, true);
+        e.start();
+        CHECK (! e.waitingForSignal (0), "not waiting");
+        std::vector<float> sig (2000, 0.001f);
+        const SignalRun r = runSignal (e, sig, 480, gAllocs.load());
+        CHECK (r.kept.size() == sig.size() && r.take0.timelinePos == 0, "everything kept");
+    }
+    // Record-safe refuses to arm natively; turning it on disarms.
+    {
+        RecEngine e;
+        CHECK (e.configure ({ cfg ({ 0 }) }, 1).empty(), "configure");
+        CHECK (e.setArmed (0, true), "arm");
+        e.setRecordSafe (0, true);
+        CHECK (e.isRecordSafe (0) && ! e.isArmed (0), "record-safe disarms");
+        CHECK (! e.setArmed (0, true) && ! e.isArmed (0), "record-safe refuses to arm");
+        CHECK (e.start() == 0, "nothing records");
+        e.stop();
+        CHECK (e.setArmed (0, false), "disarm always works");
+        e.setRecordSafe (0, false);
+        CHECK (e.setArmed (0, true) && e.isArmed (0), "arms again once record-safe is off");
+    }
+}
+
 int main()
 {
+    testSignalTriggerKeepsPreRoll (64);
+    testSignalTriggerKeepsPreRoll (480);
+    testSignalTriggerKeepsPreRoll (4096);
+    testSignalEdges();
+    testTapRules();
+    testTrackTapExact (64);
+    testTrackTapExact (512);
+    testTrackTapExact (4096);
+    testBusTap();
+    testMasterPrintSilencesTarget (128);
+    testMasterPrintSilencesTarget (4096);
+    testSlotReuseDropsTap();
+    testTapFollowsPdc();
     testPunchExact (64);
     testPunchExact (480);
     testPunchExact (4096);

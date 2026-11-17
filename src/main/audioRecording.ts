@@ -11,21 +11,29 @@
  *  - The renderer never sees device handles or pipe details; it sends plain numbers and gets a validated status.
  */
 import { MAX_COUNT_IN_SAMPLES } from '../shared/audioGraph'
-import { validateRecStatus, validateRequest, type AudioReply, type AudioRequest, type RecMonitor, type RecStatusReport } from '../shared/audioProtocol'
+import { validateRecStatus, validateRequest, type AudioReply, type AudioRequest, type RecMonitor, type RecStatusReport, type RecTrackSpec } from '../shared/audioProtocol'
+import type { RecordOnSignalSettings } from '../shared/music/recordSafe'
 import type { AudioService } from './audioService'
+import type { BufferKey } from './crypto'
 import type { ExportedTake, RecordingStore, TakeMark, TakeWriter } from './recordingStore'
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
 const PULL_FRAMES = 4096
 const PULL_IDLE_MS = 40
 
-export type RecResult = { ok: true; status: RecStatusReport } | { ok: false; error: string }
+/** layout (configure / status replies): what each configured recording track records (R12b-resampling-b record sources). */
+export type RecResult = { ok: true; status: RecStatusReport; layout?: RecTrackSpec[] } | { ok: false; error: string }
 
 interface TrackSetup {
   armed: boolean
   gain: number
   monitor: RecMonitor
+  /** Kept so resync() sends them again after a service restart (recConfigure resets them in the service). */
+  recordSafe?: boolean
+  recordOnSignal?: RecordOnSignalSettings
 }
+
+type TrackChange = { armed?: boolean; gain?: number; monitor?: RecMonitor; recordSafe?: boolean; recordOnSignal?: RecordOnSignalSettings }
 
 export interface RecordingOptions {
   /** True when recording may be offered (music studio enabled, or test hooks). */
@@ -78,7 +86,8 @@ const START_CANCELLED = 'Recording start was cancelled. Any captured audio is re
 /** What the window of one finished take looks like to the project: files, positions and counts per recorded track. */
 export interface TakeResult {
   id: string
-  tracks: { track: number; takes: ExportedTake[] }[]
+  /** compensation: present for a track that recorded an internal source (its tap latency, used instead of the device round trip). */
+  tracks: { track: number; takes: ExportedTake[]; compensation?: number }[]
   /** Why no clips could be made (protected profile, damaged file); the audio is still safe in the recordings folder. */
   notice?: string
 }
@@ -113,9 +122,13 @@ function takeMarks(raw: unknown): TakeMark[] {
   return out
 }
 const fail = (error: string): RecResult => ({ ok: false, error })
+/** Channels a configured recording track records: its input channels, or 2 for an internal source (R12b-resampling-b: stereo tap). */
+export const trackChannels = (t: RecTrackSpec): number => Array.isArray(t) ? t.length : 2
+/** The device input channels of a configured track (none for an internal source: nothing to monitor). */
+const inputChannels = (t: RecTrackSpec): number[] => Array.isArray(t) ? t : []
 
 export class RecordingSession {
-  private tracks: number[][] = []
+  private tracks: RecTrackSpec[] = []
   private setup: TrackSetup[] = []
   private takeRunning = false
   /** True when this session started the transport for the take (it stops it with the take). */
@@ -165,7 +178,7 @@ export class RecordingSession {
    * lock destroys the key); the engine is stopped, every queued block is pulled, sealed and flushed, and the take is left
    * recoverable (journal still `recording`, so the next start offers it). Resolves when everything is on disk. No-op without a take.
    */
-  async safeStop(reason: StopReason, flushKey?: { domain: string; key: Buffer }): Promise<TakeInfo | null> {
+  async safeStop(reason: StopReason, flushKey?: { domain: string; key: BufferKey }): Promise<TakeInfo | null> {
     const pending = this.pendingStart
     if (pending) {
       pending.reason ??= reason // Cancellation is synchronous, before any key revocation.
@@ -234,7 +247,7 @@ export class RecordingSession {
     this.listener = fn
   }
 
-  get state(): { available: boolean; recording: boolean; interrupted: boolean; tracks: number[][]; setup: TrackSetup[]; last: RecStatusReport | null } {
+  get state(): { available: boolean; recording: boolean; interrupted: boolean; tracks: RecTrackSpec[]; setup: TrackSetup[]; last: RecStatusReport | null } {
     return { available: this.opts.available(), recording: this.takeRunning, interrupted: this.interrupted, tracks: this.tracks, setup: this.setup, last: this.last }
   }
 
@@ -260,14 +273,19 @@ export class RecordingSession {
       if (r.ok) {
         this.tracks = structuredClone((checked.value as Extract<AudioRequest, { type: 'recConfigure' }>).tracks)
         this.setup = this.tracks.map(() => ({ armed: false, gain: 1, monitor: 'off' as RecMonitor }))
-        this.opts.onSetup?.(this.tracks, this.setup)
+        this.opts.onSetup?.(this.tracks.map(inputChannels), this.setup)
+        return { ...r, layout: structuredClone(this.tracks) }
       }
       return r
     } finally { this.inputOperations-- }
   }
 
-  /** Arm, input gain (clamped to 0..4 by the service) and software monitoring for one track. Allowed during a take (they apply to the next). */
-  async setTrack(track: unknown, change: { armed?: boolean; gain?: number; monitor?: RecMonitor }): Promise<RecResult> {
+  /**
+   * Arm, input gain (clamped to 0..4 by the service) and software monitoring for one track. Allowed during a take (they apply
+   * to the next). recordSafe makes the service refuse to arm; recordOnSignal (refused by the service while recording) keeps
+   * audio only from the threshold crossing minus the pre-roll.
+   */
+  async setTrack(track: unknown, change: TrackChange): Promise<RecResult> {
     if (this.pendingStart) return fail('Wait for recording to start or stop before changing its inputs.')
     const req = { type: 'recTrack' as const, track: track as number, ...pick(change) }
     const checked = validateRequest({ ...req, id: 0 })
@@ -279,7 +297,9 @@ export class RecordingSession {
       if (r.ok && t) {
         const s = r.status.tracks[req.track]
         if (s) Object.assign(t, { armed: s.armed, gain: s.gain, monitor: s.monitor })
-        this.opts.onSetup?.(this.tracks, this.setup)
+        if (req.recordSafe !== undefined) t.recordSafe = req.recordSafe
+        if (req.recordOnSignal !== undefined) t.recordOnSignal = structuredClone(req.recordOnSignal)
+        this.opts.onSetup?.(this.tracks.map(inputChannels), this.setup)
       }
       return r
     } finally { this.inputOperations-- }
@@ -319,7 +339,7 @@ export class RecordingSession {
     if (problem) return fail(problem)
     let settle!: () => void
     const done = new Promise<void>(resolve => { settle = resolve })
-    const pending: PendingStart = { reason: null, writer: null, nativeSent: false, engineChanged: false, channels: this.tracks.map(t => t.length), armed: this.setup.map(s => s.armed ? 1 : 0), done, settle }
+    const pending: PendingStart = { reason: null, writer: null, nativeSent: false, engineChanged: false, channels: this.tracks.map(trackChannels), armed: this.setup.map(s => s.armed ? 1 : 0), done, settle }
     this.pendingStart = pending
     let result: RecResult
     try { result = await this.beginStart(structuredClone(o), pending) }
@@ -436,10 +456,16 @@ export class RecordingSession {
       const files = await cap.store.exportTakes(t.id, cap.mediaDir)
       const by = new Map<number, ExportedTake[]>()
       for (const f of files) by.set(f.track, [...(by.get(f.track) ?? []), f])
-      out.tracks = [...by.entries()].map(([track, takes]) => ({ track, takes }))
+      // R12b-resampling-b: a track that recorded an internal source is late by its tap latency (latched by the service at the
+      // start), not by the device round trip: that is its placement compensation.
+      out.tracks = [...by.entries()].map(([track, takes]) => {
+        const st = r.status.tracks[track]
+        return st?.source !== undefined ? { track, takes, compensation: st.tapLatency ?? 0 } : { track, takes }
+      })
     } catch (err) {
       out.notice = (err as Error).message
     }
+    if (r.status.sourceLost) out.notice = [out.notice, 'A recorded source was removed from the project during the take, so part of it is silent.'].filter(Boolean).join(' ')
     return { ...r, take: out }
   }
 
@@ -507,7 +533,7 @@ export class RecordingSession {
       for (const m of takeMarks(r.result['takes'])) w.addMark(i, m)
       if (typeof o !== 'number' || typeof n !== 'number' || typeof ch !== 'number' || typeof data !== 'string' || typeof rest !== 'number') throw new Error('The audio engine sent a damaged piece of audio.')
       const buf = Buffer.from(data, 'base64')
-      if (ch !== this.tracks[i]?.length || buf.length !== n * ch * 4 || o !== w.framesWritten(i)) throw new Error('The audio engine sent a damaged piece of audio.')
+      if (ch !== (this.tracks[i] ? trackChannels(this.tracks[i]!) : undefined) || buf.length !== n * ch * 4 || o !== w.framesWritten(i)) throw new Error('The audio engine sent a damaged piece of audio.')
       if (n > 0) {
         const f = new Float32Array(n * ch)
         Buffer.from(f.buffer).set(buf)
@@ -519,7 +545,8 @@ export class RecordingSession {
   }
 
   async status(): Promise<RecResult> {
-    return this.send({ type: 'recStatus' })
+    const r = await this.send({ type: 'recStatus' })
+    return r.ok ? { ...r, layout: structuredClone(this.tracks) } : r
   }
 
   /** On every ready event: sends the track setup again. A take that was running is over (interrupted); it is never restarted. */
@@ -537,16 +564,23 @@ export class RecordingSession {
       if (!r.ok) return
       for (let i = 0; i < this.setup.length; i++) {
         const s = this.setup[i]!
-        await this.send({ type: 'recTrack', track: i, armed: s.armed, gain: s.gain, monitor: s.monitor })
+        // Record-safe and record-on-signal go first in the same request, so the arm below honours them.
+        await this.send({
+          type: 'recTrack', track: i, armed: s.armed, gain: s.gain, monitor: s.monitor,
+          ...(s.recordSafe !== undefined ? { recordSafe: s.recordSafe } : {}),
+          ...(s.recordOnSignal !== undefined ? { recordOnSignal: s.recordOnSignal } : {})
+        })
       }
     } finally { this.inputOperations-- }
   }
 }
 
-const pick = (c: { armed?: boolean; gain?: number; monitor?: RecMonitor }): { armed?: boolean; gain?: number; monitor?: RecMonitor } => {
-  const o: { armed?: boolean; gain?: number; monitor?: RecMonitor } = {}
+const pick = (c: TrackChange): TrackChange => {
+  const o: TrackChange = {}
   if (c.armed !== undefined) o.armed = c.armed
   if (c.gain !== undefined) o.gain = c.gain
   if (c.monitor !== undefined) o.monitor = c.monitor
+  if (c.recordSafe !== undefined) o.recordSafe = c.recordSafe
+  if (c.recordOnSignal !== undefined) o.recordOnSignal = c.recordOnSignal
   return o
 }

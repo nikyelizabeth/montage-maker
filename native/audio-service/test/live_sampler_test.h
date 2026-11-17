@@ -136,6 +136,28 @@ static void testLiveSampler()
         CHECK (! g->addSampler (47, {}, 4, err) && ! g->addSampler (47, { zone (nullptr, 0, 127, 60) }, 4, err) && ! g->addSampler (47, { zone (a, 70, 60, 60) }, 4, err)
                && ! g->addSampler (47, { zone (a, 0, 127, 60) }, 0, err) && ! g->addSampler (47, { zone (a, 0, 127, 60, 0, 0, 127) }, 4, err), "invalid zones and voice counts refused");
     }
+    {   // R12b disk streaming: a streamed zone plays the same as a ClipBuf zone; a zone with both or neither sample is refused
+        struct ConstReader : mmstream::FrameReader
+        {
+            int64_t read (int64_t, int64_t frames, float* out) noexcept override { std::fill_n (out, (size_t) frames * 2, 0.2f); return frames; }
+        };
+        mmstream::BlockPool bp ((int64_t) 8 * mmstream::kBlockBytes);
+        std::string err;
+        auto st = mmstream::StreamedSample::create (bp, std::make_unique<ConstReader>(), 8192, err);
+        CHECK (st && bp.add (st, 8192).empty(), "streamed sample resident");
+        SamplerZoneSpec sz = zone (nullptr, 0, 127, 60); sz.stream = st;
+        {
+            Rig r ({ sz });
+            r.push ({ ev (0, Kind::NoteOn, 60) }); bp.advance(); const auto out = r.span (64);
+            CHECK (std::abs (out[10] - 0.2f) < 1e-6f && r.s->underrunCount() == 0 && st->underrunCount() == 0, "streamed zone plays like a ClipBuf zone");
+            CHECK (st.use_count() >= 3, "source pins the streamed sample");
+        }
+        Rig fresh ({ zone (a, 0, 127, 60) });
+        auto g = SourceHost::create (fresh.e, std::make_shared<mmmidi::Handoff>(), 1, err);
+        SamplerZoneSpec both = zone (a, 0, 127, 60); both.stream = st;
+        CHECK (! g->addSampler (47, { both }, 4, err) && err == "sampler zone has no sample", "zone with both a clip and a stream refused");
+        bp.remove (st);
+    }
     {   // ownership: the source pins the sample; the last reference drops on the control thread when the host is released
         auto d = constBuf (store, 24, 0.3f);
         const long base = d.use_count();

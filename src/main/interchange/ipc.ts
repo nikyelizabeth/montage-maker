@@ -1,20 +1,19 @@
 /**
- * IPC for timeline interchange (FEATURE-timeline-interchange-otio-send-to). The window never names a
- * path: the save dialog runs here (the in-app harness answers it with MM_TEST_SAVE_TIMELINE, honoured
- * only with the test hooks).
- *  - `interchange:export` (project, protectedBy, name): asks where to save; the chosen extension
- *    (.otio / .xml / .edl) picks the format. Refused for password-protected projects and while app
- *    encryption is on (the file is plain text and lists file names), as for MIDI export.
+ * IPC for timeline interchange. The window never names a path: save/open dialogs run here
+ * (harness: MM_TEST_SAVE_TIMELINE / MM_TEST_OPEN_TIMELINE with test hooks).
+ *  - `interchange:export` — save .otio / .xml / .fcpxml / .edl; refused while protected/encrypted.
+ *  - `interchange:import` — open a timeline file, parse, apply onto the project (media stay linked).
  */
 import { spawn } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
 import { app, BrowserWindow, dialog, shell } from 'electron'
-import { findSendApps, isSendAppId, type SendApp } from './sendTo'
+import { applyInterchange, formatFromImportName, parseInterchange } from '../../shared/interchange'
 import { normalizeProject } from '../../shared/montage/migrate'
 import { testHooksOn } from '../../shared/testHooks'
 import type { Project } from '../../shared/types'
 import { activeAudioProtectionDomain } from '../audioIpc'
+import { findSendApps, isSendAppId, type SendApp } from './sendTo'
 import { INTERCHANGE_FORMATS, buildInterchange, defaultTimelineName, formatForFile, isInterchangeFormat, type InterchangeFormat } from './index'
 
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -24,6 +23,9 @@ const win = (e: unknown): BrowserWindow | undefined => BrowserWindow.fromWebCont
 export const PROTECTED_TIMELINE_REFUSAL =
   "Timelines can't be exported from a protected project or while encryption is on: the file isn't encrypted and lists your file names."
 
+export const PROTECTED_TIMELINE_IMPORT_REFUSAL =
+  "Timelines can't be imported into a protected project or while encryption is on."
+
 export interface TimelineExportReply {
   ok?: boolean
   cancelled?: boolean
@@ -32,6 +34,18 @@ export interface TimelineExportReply {
   format?: InterchangeFormat
   notTranslated?: string[]
   offline?: { protected: number; missing: number; removed: number }
+  tracks?: { video: number; audio: number }
+}
+
+export interface TimelineImportReply {
+  ok?: boolean
+  cancelled?: boolean
+  error?: string
+  file?: string
+  format?: InterchangeFormat
+  project?: Project
+  missingMedia?: string[]
+  warnings?: string[]
   tracks?: { video: number; audio: number }
 }
 
@@ -86,10 +100,57 @@ async function saveTimeline(e: unknown, raw: unknown, protectedBy: unknown, name
     return { ok: true, file, format, notTranslated: r.notTranslated, offline: r.offline, tracks: r.tracks }
 }
 
+async function openTimeline(e: unknown, raw: unknown, protectedBy: unknown): Promise<TimelineImportReply> {
+  if (protectedBy || activeAudioProtectionDomain()) return { ok: false, error: PROTECTED_TIMELINE_IMPORT_REFUSAL }
+  let project: Project
+  try {
+    project = normalizeProject(structuredClone(raw) as Project)
+  } catch {
+    return { ok: false, error: "This project couldn't be read." }
+  }
+  let file: string | null
+  if (hooks() && process.env['MM_TEST_OPEN_TIMELINE']) file = process.env['MM_TEST_OPEN_TIMELINE']
+  else {
+    const res = await dialog.showOpenDialog(win(e)!, {
+      title: 'Import timeline from another editor',
+      properties: ['openFile'],
+      filters: [
+        { name: 'Timeline interchange', extensions: ['otio', 'xml', 'fcpxml', 'edl'] },
+        ...Object.values(INTERCHANGE_FORMATS).map((f) => ({ name: f.label, extensions: [f.ext] }))
+      ]
+    })
+    file = res.canceled || !res.filePaths[0] ? null : res.filePaths[0]!
+  }
+  if (!file) return { cancelled: true }
+  if (activeAudioProtectionDomain()) return { ok: false, error: PROTECTED_TIMELINE_IMPORT_REFUSAL }
+  let text: string
+  try {
+    text = await readFile(file, 'utf8')
+  } catch (err) {
+    return { ok: false, error: `The timeline couldn't be opened: ${(err as Error).message}` }
+  }
+  const format = formatFromImportName(file) as InterchangeFormat
+  const parsed = parseInterchange(text, format === 'fcpx' ? 'fcpx' : format, file, { exists: (p) => existsSync(p) })
+  if (parsed.warnings.some((w) => /could not be read|Not an |No sequence|No editable/i.test(w)) && !parsed.timeline.video.length && !parsed.timeline.audio.length) {
+    return { ok: false, error: parsed.warnings[0] ?? "This timeline file couldn't be read.", file, format }
+  }
+  const applied = applyInterchange(project, parsed.timeline, parsed.missingMedia)
+  return {
+    ok: true,
+    file,
+    format,
+    project: applied.project,
+    missingMedia: applied.missingMedia,
+    warnings: [...parsed.warnings, ...parsed.timeline.notTranslated],
+    tracks: { video: applied.trackCounts.video, audio: applied.trackCounts.audio }
+  }
+}
+
 export function registerInterchangeIpc(handle: Handle): void {
   handle('interchange:export', (e, raw: unknown, protectedBy: unknown, name: unknown, preferred: unknown) =>
     saveTimeline(e, raw, protectedBy, name, preferred, 'Export timeline for other editors')
   )
+  handle('interchange:import', (e, raw: unknown, protectedBy: unknown) => openTimeline(e, raw, protectedBy))
   /** Editors found on this computer: ids and names only (the program paths stay here). */
   handle('interchange:apps', () =>
     sendApps()

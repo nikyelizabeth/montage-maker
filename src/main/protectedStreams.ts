@@ -165,7 +165,19 @@ export class ProtectedStreamRegistry {
         // Re-check after the await: a lock during the read must not let these bytes out.
         if (s.revoked || res.destroyed) throw new Error('revoked')
         this.bytesServed += data.length
-        if (!res.write(data)) await new Promise<void>((ok) => res.once('drain', ok).once('close', ok))
+        if (!res.write(data)) {
+          // Whichever of drain/close fires first removes the other listener, so a long response does not
+          // pile up one close listener per slice (MaxListenersExceededWarning).
+          await new Promise<void>((ok) => {
+            const done = (): void => {
+              res.off('drain', done)
+              res.off('close', done)
+              ok()
+            }
+            res.once('drain', done)
+            res.once('close', done)
+          })
+        }
       }
       if (!res.destroyed) res.end()
     } catch {

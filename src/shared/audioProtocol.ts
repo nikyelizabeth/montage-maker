@@ -11,11 +11,13 @@ import { MAX_GAIN, MAX_TRIM, MAX_SAMPLE, MAX_COUNT_IN_SAMPLES, MAX_INSERT_KIND, 
 
 import { SAMPLE_RATES as SHARED_SAMPLE_RATES, MAX_SUPPORTED_SAMPLE_RATE } from './music/timebase'
 import { automationPartProblem, type AutomationPart } from './music/automationWire'
+import { recordOnSignalProblem, type RecordOnSignalSettings } from './music/recordSafe'
 import { HOST_GROUP_PROTOCOL, INSTRUMENT_SLOT, INSTRUMENT_SLOT_PROTOCOL, PLUGIN_SLOT_FIELDS, validatePluginSlotRequest, type PluginSlotRequest } from './plugins/pluginSlotProtocol'
 import { PLUGIN_STATE_FIELDS, PLUGIN_STATE_PROTOCOL, validatePluginStateRequest, type PluginStateRequest } from './plugins/pluginStateProtocol'
 import { PLUGIN_EDITOR_FIELDS, PLUGIN_EDITOR_PROTOCOL, validatePluginEditorRequest, type PluginEditorRequest } from './plugins/pluginEditorProtocol'
 import { MONITOR_FIELDS, MONITOR_PROTOCOL, validateMonitorRequest, type MonitorRequest } from './monitorProtocol'
 import { LTC_FIELDS, LTC_PROTOCOL, validateLtcRequest, type LtcRequest } from './ltcProtocol'
+import { sanitizeScopes, type ScopesReading } from './meterScopes'
 
 const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
 
@@ -56,8 +58,112 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version27 adds the convolution reverb insert kind 14. Field-level like 23.
  * Version28 adds the optional `ir` field on a convolution reverb position (setInsert and graph chains): the user impulse
  * response as loaded clip handles { clip, clip2?, channels }. Field-level like 23.
+ * Version29 adds `measureSweep` (Acoustic Space Designer room measurement: plays an exponential sweep, records one input).
+ * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
+ * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 28
+export const PROTOCOL_VERSION = 42
+/**
+ * Version42 (R12b-disk-streaming-sampler) adds disk-streamed sampler samples. `streamBudget { bytes }` fixes the stream
+ * pool's RAM budget (only before the first streamed sample plays). `streamClip { handle, sampleRate, frames, headFrames }`
+ * announces a sample of `frames` frames of which only the head (headFrames rounded up to whole 4096-frame blocks; the reply's
+ * `headFrames`) is streamed in like a clip (binary chunks + endClip with that length). A sampler zone using the handle then
+ * asks main for further blocks with `streamNeed { handle, frame, frames }` events; main answers each with a binary chunk whose
+ * flags = 1 (offset = frame; no clipAck). Unanswered asks time out on the service side. The service never opens media files:
+ * main decodes (and decrypts) and answers from its own cache. Offline renders refuse streamed zones (load the sample fully).
+ * `instrumentStatus` gains `stream { budgetBytes, samples, inFlight, loadedBlocks, evictedBlocks, starved, readFailures }`.
+ */
+export const STREAM_PROTOCOL = 42
+/** Service-side limits of protocol 42 (native SampleStream.h / SampleStreamBroker.h). */
+export const STREAM_BLOCK_FRAMES = 4096
+export const STREAM_MIN_BUDGET_BYTES = 4 * 1024 * 1024
+export const STREAM_MAX_BUDGET_BYTES = 8 * 1024 * 1024 * 1024
+export const STREAM_MAX_HEAD_FRAMES = STREAM_BLOCK_FRAMES * 64
+export const STREAM_MAX_FRAMES = 48000 * 3600
+/** Binary chunk flags: 0 = clip chunk (credit-counted, clipAck), 1 = answer to a streamNeed ask (protocol 42). */
+export const CHUNK_FLAG_STREAM_ANSWER = 1
+/**
+ * Version41 (R12b-low-latency-record-mode) adds `pdcLowLatency { on, tracks }`: while on, the listed graph tracks (armed /
+ * monitored) and everything their signal reaches are never delayed to line up with slower tracks, so a live signal is late
+ * only by its own path's plugin latency. Refused during a take; off restores the normal plan exactly. The reply (and every
+ * getPdc reply from 41 on) carries `lowLatency` and `liveSamples`.
+ */
+export const LOW_LATENCY_PROTOCOL = 41
+/**
+ * Version40 (R12b-retrospective-midi-record) adds `midiRetroSet` / `midiRetroRead` / `midiRetroClear`: a per-input RAM ring
+ * (native MidiRetroRing.h, 8192 packets, overwrite-oldest, wait-free for the MIDI callback) the control side reads without
+ * consuming, so Capture MIDI can turn the last phrase into a clip. Independent of capture takes and leases.
+ */
+export const RETRO_MIDI_PROTOCOL = 40
+/**
+ * Version39 (R12b-resampling-b) lets a `recConfigure` track record an internal source instead of device inputs:
+ * `{ source: 'track' | 'bus', id }` (that graph track's post-fader output) or `{ source: 'master', silence? }` (the master mix;
+ * `silence` = the graph track left out of the mix while the take runs). Field-level: only a configuration with a source needs 39.
+ * The status then reports per such track `source` and `tapLatency` (samples the recorded signal is late: its placement
+ * compensation) and `sourceLost` when a recorded source left the project mid-take.
+ */
+export const RECORD_SOURCE_PROTOCOL = 39
+/**
+ * Version38 (R12b-hardware-inserts) adds the hardware insert kind 17 (send pair out, return pair in, measured round trip as
+ * its latency) and the optional `outputChannel` of `measureRoundTrip` (the ping on that insert's send pair). Field-level: only
+ * a chain with kind 17, or a ping on another pair than 1-2, needs 38.
+ */
+export const HARDWARE_INSERT_PROTOCOL = 38
+const HARDWARE_INSERT_KIND = 17
+/**
+ * Version37 (R12b-monitoring) adds `monitorSpeakers`: the active speaker set of the monitor section (speaker map, trim, distance
+ * delay, bass management) applied at the device write only (src/shared/monitorSpeakers.ts). Older services simply never get it.
+ */
+export const MONITOR_SPEAKERS_PROTOCOL = 37
+/**
+ * Version36 (R12b) adds the surround master: the graph `masterFormat` and track `surroundPan` (audioGraph.ts), and the
+ * surround automation lane kinds `surround*` of `setAutomation`. Field-level: only a graph that uses them, or a part with such a
+ * lane, needs 36 (an older service would refuse the whole graph or part), so stereo projects keep working with older services.
+ */
+export const SURROUND_PROTOCOL = 36
+/** Version35 adds the multiband compressor insert kind 16. Field-level like 23. */
+export const MULTIBAND_PROTOCOL = 35
+const MULTIBAND_KIND = 16
+/**
+ * Version34 adds follower targets on built-in inserts (`prop` 2 dry/wet, 3 parameter with `pos` / `param` / `min` / `max` /
+ * `log`) and the graph's `masterFollow` list (master volume / master inserts). Field-level: only a graph that uses either
+ * needs 34; plain volume / pan followers still need 33.
+ */
+export const FOLLOWER_TARGETS_PROTOCOL = 34
+/**
+ * Version33 adds the optional `follow` list on a graph track (audio followers: the engine follows an earlier track's
+ * post-fader level and moves this track's volume / pan, audioGraph.ts GraphFollow). Field-level: only a graph with a
+ * follower needs 33 (an older service refuses the unknown field).
+ */
+export const FOLLOWER_PROTOCOL = 33
+/** Version32 adds the de-esser insert kind 15. Field-level like 23. */
+export const DE_ESSER_PROTOCOL = 32
+const DE_ESSER_KIND = 15
+/**
+ * Version31 adds the optional `key` field on a compressor / gate position of a graph chain (sidechain key input: graph index
+ * of an earlier track). Field-level: only a graph with a key needs 31 (an older service would key from the insert's own input).
+ */
+export const STRIP_KEY_PROTOCOL = 31
+/** First protocol version with a non-stereo mode on the compressor, gate or parametric EQ. */
+export const STRIP_STEREO_MODE_PROTOCOL = 30
+/** Insert kind -> index of its stereo mode parameter (native stereoModeIndex). */
+const STEREO_MODE_PARAM: Readonly<Record<number, number>> = { 4: 9, 6: 10, 9: 29 }
+/** First protocol version with `measureSweep`. */
+export const MEASURE_SWEEP_PROTOCOL = 29
+/** Longest sweep and tail `measureSweep` accepts, seconds (native mmdev::kSweepMaxSeconds / kSweepMaxTailSeconds). */
+export const MAX_SWEEP_SECONDS = 30
+export const MAX_SWEEP_TAIL_SECONDS = 15
+/** Longest `measureSweep` recording in frames (sweep + tail at 192 kHz, +2 for rounding); chunk offsets stay below it. */
+export const MAX_SWEEP_FRAMES = (MAX_SWEEP_SECONDS + MAX_SWEEP_TAIL_SECONDS) * 192_000 + 2
+/**
+ * Reply deadline of a measuring `measureSweep` (ms): the service plays and records sweep + tail before it answers, plus
+ * 5 s of margin for the device to start (the native wait gives up 2.5 s after the expected end).
+ */
+export function sweepRequestMs(req: { seconds?: number; tailSeconds?: number }): number {
+  const s = typeof req.seconds === 'number' && Number.isFinite(req.seconds) ? Math.min(MAX_SWEEP_SECONDS, Math.max(0, req.seconds)) : 6
+  const t = typeof req.tailSeconds === 'number' && Number.isFinite(req.tailSeconds) ? Math.min(MAX_SWEEP_TAIL_SECONDS, Math.max(0, req.tailSeconds)) : 3
+  return Math.ceil((s + t) * 1000) + 5000
+}
 /** First protocol version with the `ir` insert field (user impulse responses). */
 export const CONV_USER_IR_PROTOCOL = 28
 /** First protocol version with insert kind 14 (convolution reverb). */
@@ -118,6 +224,11 @@ export type PdcReport = {
   /** 3589aa: the whole live mix's delay against the timeline = totalSamples + masterSamples. Absent from older services
    *  (= totalSamples). totalSamples keeps its meaning (track PDC total, mixer display). */
   outputSamples?: number
+  /** Protocol 41: low-latency record mode on. Absent from older services (= off). */
+  lowLatency?: boolean
+  /** Protocol 41: samples a live (monitored) signal is late by at the master, before the master chain and the device: the
+   *  live path's own plugin latency in low-latency mode, totalSamples otherwise. */
+  liveSamples?: number
 }
 /** Checks a `getPdc` reply (extra keys tolerated: newer service). The optional 3589aa fields must be valid when present. */
 export function validPdcReport(v: unknown): v is PdcReport {
@@ -126,7 +237,8 @@ export function validPdcReport(v: unknown): v is PdcReport {
   const int = (x: unknown): boolean => typeof x === 'number' && Number.isInteger(x) && x >= 0
   const optInt = (x: unknown): boolean => x === undefined || int(x)
   return int(o['totalSamples']) && typeof o['limited'] === 'boolean' && int(o['replans']) && Array.isArray(o['tracks']) &&
-    optInt(o['masterSamples']) && optInt(o['outputSamples']) &&
+    optInt(o['masterSamples']) && optInt(o['outputSamples']) && optInt(o['liveSamples']) &&
+    (o['lowLatency'] === undefined || typeof o['lowLatency'] === 'boolean') &&
     (o['tracks'] as unknown[]).every((t) => typeof t === 'object' && t !== null && typeof (t as Record<string, unknown>)['track'] === 'string' &&
       int((t as Record<string, unknown>)['latencySamples']))
 }
@@ -149,6 +261,8 @@ export const ROUND_TRIP_CHUNK_FRAMES = 8000
 export const MAX_LOOPBACK_DELAY_FRAMES = 4096
 /** Highest 1-based input channel `measureRoundTrip` may record (mirrors mmrec::kMaxDeviceInputs). */
 export const MAX_ROUND_TRIP_INPUT = 64
+/** Highest 1-based first output of the pair a `measureRoundTrip` ping plays on (protocol 38; mirrors mmdsp::kHwCh). */
+export const MAX_ROUND_TRIP_OUTPUT = 32
 /** Frames per `renderPull` at most (32 KiB of float32 stereo = 43.7 KiB of base64, inside one JSON frame). */
 export const MAX_RENDER_PULL_FRAMES = 4096
 /** Largest `recPull` request; the service also limits a reply to about 45 KB of samples so the JSON frame stays under 64 KiB. */
@@ -180,6 +294,12 @@ export type AudioRequest =
   | { type: 'midiInputCapture'; id: number; deviceId: string; on: boolean }
   | { type: 'midiSyncSet'; id: number; deviceId: string; on: boolean } // ST6a: MIDI clock/MTC bytes on or off for one input
   | { type: 'midiSyncPull'; id: number; deviceId: string } // ST6a: drain queued clock/MTC packets {data, receivedHostNs}
+  /** Protocol 40: retrospective MIDI history of one input (RAM only). `on` true or false always starts an empty history. */
+  | { type: 'midiRetroSet'; id: number; deviceId: string; on: boolean }
+  /** Protocol 40: non-destructive read of up to 256 history packets with seq >= since (src/shared/music/retrospectiveMidiWire.ts). */
+  | { type: 'midiRetroRead'; id: number; deviceId: string; since: number }
+  /** Protocol 40: forget the history (locate, loop wrap, lock, project close); the history stays on. */
+  | { type: 'midiRetroClear'; id: number; deviceId: string }
   | { type: 'midiInputDisconnect'; id: number; deviceId: string }
   | { type: 'midiInputInject'; id: number; deviceId: string; messages: number[][] }
   /** DAW-D8c checkpoint 4. Test-hooks services only: no production caller until checkpoint 7 lifts the refusal. */
@@ -207,7 +327,12 @@ export type AudioRequest =
    * DAW-ASIO2c (v10): without `offset` plays the round-trip impulse once on the open output pair and records input 1 for
    * impulse + 1 s, then replies with the first chunk; with `offset` returns a further chunk of that last recording.
    */
-  | { type: 'measureRoundTrip'; id: number; offset?: number; /** 1-based input to record, default 1 (HW-SCARLETT-2d). */ inputChannel?: number }
+  | { type: 'measureRoundTrip'; id: number; offset?: number; /** 1-based input to record, default 1 (HW-SCARLETT-2d). */ inputChannel?: number; /** Protocol 38: 1-based first output of the impulse pair, default 1. */ outputChannel?: number }
+  /**
+   * Protocol 29: no `offset` = play the room sweep (Hz, seconds, linear level 0..1; defaults 20 / 20000 / 6 / 0.5, tail 3 s)
+   * on the open output pair and record `inputChannel`; the reply is the first chunk. `offset` = read the recording from there.
+   */
+  | { type: 'measureSweep'; id: number; offset?: number; inputChannel?: number; startHz?: number; endHz?: number; seconds?: number; level?: number; tailSeconds?: number }
   // Real-time engine (DAW-B3)
   | { type: 'setGraph'; id: number; graph: GraphDescription }
   /** DAW-E7c (protocol 20): one ordered part of the automation snapshot (see shared/music/automationWire.ts). */
@@ -224,6 +349,8 @@ export type AudioRequest =
   /** Output/input latency in samples plus the sample rate (the same numbers as a transportState event, on demand). */
   | { type: 'getLatency'; id: number }
   | { type: 'getPdc'; id: number }
+  /** Protocol 41: low-latency record mode; `tracks` = the live graph track ids (0..256, unique). Reply = a PdcReport. */
+  | { type: 'pdcLowLatency'; id: number; on: boolean; tracks: string[] }
   | { type: 'getPerf'; id: number }
   | MonitorRequest // MX-2b (protocol 22)
   | LtcRequest // ST6b LTC reader / leader (protocol 22)
@@ -251,6 +378,10 @@ export type AudioRequest =
   | { type: 'unloadClip'; id: number; handle: number }
   /** Frees a frame range of a clip (cache limit); the range can be streamed again later. */
   | { type: 'dropClipRange'; id: number; handle: number; offset: number; frames: number }
+  /** Protocol 42: a disk-streamed sampler sample; only the head is streamed as a clip, the rest is asked for (streamNeed). */
+  | { type: 'streamClip'; id: number; handle: number; sampleRate: number; frames: number; headFrames: number }
+  /** Protocol 42: RAM budget of the stream pool (bytes); fixed once streaming started. */
+  | { type: 'streamBudget'; id: number; bytes: number }
   // Protocol v4 (DAW-B8): offline render is pull based. `renderOffline` starts a session over the current graph (own engine, playback is
   // untouched); `renderPull` returns the next PCM (base64 in the reply, formatted per the spec); `renderCancel` ends the session.
   | { type: 'renderPull'; id: number; frames: number }
@@ -268,9 +399,14 @@ export type AudioRequest =
   | { type: 'bounceRead'; id: number; frames: number }
   // Protocol v5 (DAW-C2b): multitrack input recording. Track = index into the configured list (not a graph track id).
   /** Declares the recording tracks: per track the device input channel index of each of its 1..8 channels. Refused while recording; resets arm/gain/monitor. */
-  | { type: 'recConfigure'; id: number; tracks: number[][] }
-  /** Arm, input gain (clamped 0..4 by the service) and software monitor for one recording track. */
-  | { type: 'recTrack'; id: number; track: number; armed?: boolean; gain?: number; monitor?: RecMonitor }
+  | { type: 'recConfigure'; id: number; tracks: RecTrackSpec[] }
+  /**
+   * Arm, input gain (clamped 0..4 by the service) and software monitor for one recording track.
+   * recordSafe: the service refuses to arm while set (turning it on disarms). recordOnSignal (refused while recording):
+   * thresholdDb -96..0 dBFS, preRollSamples 0..480000; the service keeps nothing until the input (after gain) reaches the
+   * threshold, then keeps from trigger − pre-roll. recConfigure resets both.
+   */
+  | { type: 'recTrack'; id: number; track: number; armed?: boolean; gain?: number; monitor?: RecMonitor; recordSafe?: boolean; recordOnSignal?: RecordOnSignalSettings }
   /**
    * Starts every armed track at the next block. DAW-C11 record window (timeline samples, from `planRecording`/`toNativeWindow`):
    * `origin` is the timeline sample of the first recorded block (default: the transport position, may be negative for a count-in),
@@ -341,6 +477,8 @@ export interface LoudnessReading {
   frames: number
   drops: number
   droppedFrames: number
+  /** Mastering scopes from the same tap (see meterScopes.ts); null when absent (older service) or malformed. */
+  scopes: ScopesReading | null
 }
 
 /** Validates the `loudness` object of a `meters` event or a loudness reply; anything malformed gives null (never throws). */
@@ -376,6 +514,7 @@ export function sanitizeLoudness(v: unknown): LoudnessReading | null {
     if (x === undefined) return null
     out[k] = x
   }
+  out['scopes'] = sanitizeScopes(o['scopes'])
   return out as unknown as LoudnessReading
 }
 
@@ -402,8 +541,21 @@ export interface RecStatusReport {
   recOrigin?: number
   loopCycle?: number
   sinkDroppedFrames: number
-  tracks: { armed: boolean; gain: number; monitor: RecMonitor; peak: number; clipped: boolean; clippedSamples: number; recordedFrames: number; lostFrames: number }[]
+  /** Protocol 39: a recorded internal source left the project during the take (that part of the take is silent). */
+  sourceLost?: boolean
+  tracks: {
+    armed: boolean; gain: number; monitor: RecMonitor; peak: number; clipped: boolean; clippedSamples: number; recordedFrames: number; lostFrames: number
+    /** Protocol 39: present on a track recording an internal source; tapLatency = samples it is late (latched at recStart). */
+    source?: 'track' | 'master'; tapLatency?: number
+    /** Present (true) only when set on the track; waitingForSignal only with recordOnSignal (armed and below the threshold). */
+    recordSafe?: boolean; recordOnSignal?: boolean; waitingForSignal?: boolean
+  }[]
 }
+
+/** Protocol 39: one `recConfigure` track recording an internal source (ids are graph track ids, never names or paths). */
+export type RecSourceSpec = { source: 'track' | 'bus'; id: string } | { source: 'master'; silence?: string }
+export type RecTrackSpec = number[] | RecSourceSpec
+const MAX_REC_SOURCE_ID = 128
 
 export function validateRecStatus(v: unknown): Checked<RecStatusReport> {
   if (!isPlain(v) || typeof v['recording'] !== 'boolean' || !Array.isArray(v['tracks']) || v['tracks'].length > MAX_REC_TRACKS) return bad('bad recording status')
@@ -415,7 +567,11 @@ export function validateRecStatus(v: unknown): Checked<RecStatusReport> {
     if (!isPlain(t) || typeof t['armed'] !== 'boolean' || typeof t['clipped'] !== 'boolean' || !REC_MONITORS.includes(t['monitor'] as never)) return bad('bad recording track')
     if (!num(t['gain'], 0, MAX_REC_INPUT_GAIN) || !num(t['peak'], 0, 1e6)) return bad('bad recording track')
     for (const k of ['clippedSamples', 'recordedFrames', 'lostFrames']) if (!whole(t[k], 0, Number.MAX_SAFE_INTEGER)) return bad('bad recording track')
+    if (t['source'] !== undefined && t['source'] !== 'track' && t['source'] !== 'master') return bad('bad recording track')
+    if (t['tapLatency'] !== undefined && !whole(t['tapLatency'], 0, 2 ** 31 - 1)) return bad('bad recording track')
+    for (const k of ['recordSafe', 'recordOnSignal', 'waitingForSignal']) if (t[k] !== undefined && typeof t[k] !== 'boolean') return bad('bad recording track')
   }
+  if (v['sourceLost'] !== undefined && typeof v['sourceLost'] !== 'boolean') return bad('bad recording status')
   return { ok: true, value: v as unknown as RecStatusReport }
 }
 
@@ -457,13 +613,28 @@ export interface OfflineRenderSpec {
 
 /** Lowest protocol version that understands a request type (1 for everything that existed before v2). */
 export function requiredVersion(type: string, msg?: Record<string, unknown>): number {
+  if (msg && type === 'recConfigure' && Array.isArray(msg['tracks']) && (msg['tracks'] as unknown[]).some((t) => !Array.isArray(t))) return RECORD_SOURCE_PROTOCOL // field-level
+  if (msg && anyInsert(type, msg, (x) => x['kind'] === HARDWARE_INSERT_KIND)) return HARDWARE_INSERT_PROTOCOL // field-level
+  if (msg && type === 'measureRoundTrip' && msg['outputChannel'] !== undefined && msg['outputChannel'] !== 1) return HARDWARE_INSERT_PROTOCOL
+  if (msg && usesSurround(type, msg)) return SURROUND_PROTOCOL // field-level
+  if (msg && anyInsert(type, msg, (x) => x['kind'] === MULTIBAND_KIND)) return MULTIBAND_PROTOCOL // field-level
+  if (msg && usesFollowerTargets(type, msg)) return FOLLOWER_TARGETS_PROTOCOL // field-level
+  if (msg && usesFollow(type, msg)) return FOLLOWER_PROTOCOL // field-level
+  if (msg && anyInsert(type, msg, (x) => x['kind'] === DE_ESSER_KIND)) return DE_ESSER_PROTOCOL // field-level
+  if (msg && anyInsert(type, msg, (x) => x['key'] !== undefined)) return STRIP_KEY_PROTOCOL // field-level
+  if (msg && anyInsert(type, msg, usesStereoMode)) return STRIP_STEREO_MODE_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['ir'] !== undefined)) return CONV_USER_IR_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => x['kind'] === CONV_REVERB_KIND)) return CONV_REVERB_PROTOCOL // field-level
   if (msg && anyInsert(type, msg, (x) => SAT_UTILITY_KINDS.includes(x['kind'] as number))) return SAT_UTILITY_PROTOCOL // field-level
   if (msg && usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL // field-level
   if (msg && usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c: field-level
+  if (type === 'streamClip' || type === 'streamBudget') return STREAM_PROTOCOL
+  if (type === 'pdcLowLatency') return LOW_LATENCY_PROTOCOL
+  if (type === 'midiRetroSet' || type === 'midiRetroRead' || type === 'midiRetroClear') return RETRO_MIDI_PROTOCOL
+  if (type === 'measureSweep') return MEASURE_SWEEP_PROTOCOL
   if (type === 'midiOutputSystem') return MTC_SEND_PROTOCOL
   if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
+  if (type === 'monitorSpeakers') return MONITOR_SPEAKERS_PROTOCOL
   if (Object.prototype.hasOwnProperty.call(MONITOR_FIELDS, type)) return MONITOR_PROTOCOL // MX-2b
   if (Object.prototype.hasOwnProperty.call(LTC_FIELDS, type)) return LTC_PROTOCOL // ST6b
   if (type === 'getPerf') return PERF_PROTOCOL // DAW-E6c
@@ -475,6 +646,12 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (msg && usesInstrumentPlugin(type, msg)) return INSTRUMENT_SLOT_PROTOCOL // DAW-E3b: field-level, same as the native gate
   return Object.prototype.hasOwnProperty.call(PLUGIN_SLOT_FIELDS, type) ? 13 : type === 'setEngineWorkers' ? 12 : V11_TYPES.has(type) ? 11 : type === 'measureRoundTrip' ? 10 : type === 'deviceControlPanel' ? 9 : V8_TYPES.has(type) ? 8 : V7_TYPES.has(type) ? 7 : V6_TYPES.has(type) ? 6 : V5_TYPES.has(type) ? 5 : V4_TYPES.has(type) ? 4 : V3_TYPES.has(type) ? 3 : V2_TYPES.has(type) ? 2 : 1
 }
+/** An insert entry (setInsert or graph chain) whose stereo mode parameter is set to mid only / side only. */
+function usesStereoMode(x: Record<string, unknown>): boolean {
+  const at = typeof x['kind'] === 'number' ? STEREO_MODE_PARAM[x['kind']] : undefined
+  const p = x['params']
+  return at !== undefined && Array.isArray(p) && p.length > at && p[at] !== 0
+}
 /** True when a `setInsert`, or a chain of a `setGraph`, has an entry matching `test`. */
 function anyInsert(type: string, msg: Record<string, unknown>, test: (x: Record<string, unknown>) => boolean): boolean {
   if (type === 'setInsert') return test(msg)
@@ -483,6 +660,26 @@ function anyInsert(type: string, msg: Record<string, unknown>, test: (x: Record<
   const chains: unknown[] = [g['masterInserts']]
   if (Array.isArray(g['tracks'])) for (const t of g['tracks']) if (isPlain(t)) chains.push(t['inserts'])
   return chains.some((c) => Array.isArray(c) && c.some((x) => isPlain(x) && test(x)))
+}
+/** A `setGraph` with a non-empty `follow` list on any track. */
+/** R12b: a `setGraph` with a `masterFormat` or a track `surroundPan`, or a `setAutomation` part with a surround lane. */
+function usesSurround(type: string, msg: Record<string, unknown>): boolean {
+  if (type === 'setAutomation') return Array.isArray(msg['lanes']) && msg['lanes'].some((l) => isPlain(l) && typeof l['kind'] === 'string' && l['kind'].startsWith('surround'))
+  if (type !== 'setGraph' || !isPlain(msg['graph'])) return false
+  const g = msg['graph']
+  if (g['masterFormat'] !== undefined) return true
+  return Array.isArray(g['tracks']) && g['tracks'].some((t) => isPlain(t) && t['surroundPan'] !== undefined)
+}
+function usesFollow(type: string, msg: Record<string, unknown>): boolean {
+  if (type !== 'setGraph' || !isPlain(msg['graph']) || !Array.isArray(msg['graph']['tracks'])) return false
+  return msg['graph']['tracks'].some((t) => isPlain(t) && Array.isArray(t['follow']) && t['follow'].length > 0)
+}
+/** A `setGraph` with a `masterFollow` list or a track follower on a built-in insert (prop 2 / 3). */
+function usesFollowerTargets(type: string, msg: Record<string, unknown>): boolean {
+  if (type !== 'setGraph' || !isPlain(msg['graph'])) return false
+  const g = msg['graph']
+  if (Array.isArray(g['masterFollow']) && g['masterFollow'].length > 0) return true
+  return Array.isArray(g['tracks']) && g['tracks'].some((t) => isPlain(t) && Array.isArray(t['follow']) && t['follow'].some((f) => isPlain(f) && typeof f['prop'] === 'number' && f['prop'] >= 2))
 }
 /** 3589c: a `setInsert`, or a `setGraph` chain, with an insert kind or parameter count a protocol 22 service refuses. */
 function usesBuiltinFxV2(type: string, msg: Record<string, unknown>): boolean {
@@ -605,7 +802,7 @@ export type AudioReply =
 
 /** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget);
  *  DAW-MC2: workers (graph worker threads running), parallelRuns, worstJoinUs (worst level-barrier wait of one run, microseconds). */
-export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'deviceReset' | 'clipAck' | 'recStatus' | 'pluginSlot' | 'pluginState' | 'pluginEditor' | 'pdcChanged'; data: Record<string, unknown> }
+export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'deviceReset' | 'clipAck' | 'recStatus' | 'pluginSlot' | 'pluginState' | 'pluginEditor' | 'pdcChanged' | 'streamNeed'; data: Record<string, unknown> }
 
 /**
  * `transportState` (v2), published by the service's control thread from atomics the audio callback updates (never by the callback):
@@ -678,7 +875,8 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   testTone: ['on'],
   debugUnplug: ['plugged'],
   deviceControlPanel: [],
-  measureRoundTrip: ['offset', 'inputChannel'],
+  measureRoundTrip: ['offset', 'inputChannel', 'outputChannel'],
+  measureSweep: ['offset', 'inputChannel', 'startHz', 'endHz', 'seconds', 'level', 'tailSeconds'],
   setGraph: ['graph'],
   setAutomation: ['gen', 'part', 'parts', 'lanes'],
   transport: ['action', 'position', 'atSample', 'start', 'end', 'enabled'],
@@ -689,6 +887,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   renderBlocks: ['sampleRate', 'frames', 'blockSize'],
   getLatency: [],
   getPdc: [],
+  pdcLowLatency: ['on', 'tracks'],
   getPerf: [],
   getTransportState: [],
   setClockMaster: ['master'],
@@ -701,6 +900,8 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   endClip: ['handle', 'frames'],
   unloadClip: ['handle'],
   dropClipRange: ['handle', 'offset', 'frames'],
+  streamClip: ['handle', 'sampleRate', 'frames', 'headFrames'],
+  streamBudget: ['bytes'],
   renderPull: ['frames'],
   renderCancel: [],
   captureStart: ['frames'],
@@ -708,7 +909,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   bounceArm: ['startSample', 'lengthSamples'],
   bounceRead: ['frames'],
   recConfigure: ['tracks'],
-  recTrack: ['track', 'armed', 'gain', 'monitor'],
+  recTrack: ['track', 'armed', 'gain', 'monitor', 'recordSafe', 'recordOnSignal'],
   recStart: ['origin', 'punchIn', 'punchOut', 'loopStart', 'loopEnd'],
   recStop: [],
   recStatus: [],
@@ -731,6 +932,9 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   midiInputCapture: ['deviceId', 'on'],
   midiSyncSet: ['deviceId', 'on'],
   midiSyncPull: ['deviceId'],
+  midiRetroSet: ['deviceId', 'on'],
+  midiRetroRead: ['deviceId', 'since'],
+  midiRetroClear: ['deviceId'],
   midiInputDisconnect: ['deviceId'],
   midiInputInject: ['deviceId', 'messages'],
   midiTestRead: [],
@@ -753,7 +957,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   ...MONITOR_FIELDS,
   ...LTC_FIELDS,
 }
-const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus', 'pluginSlot', 'pluginState', 'pluginEditor', 'pdcChanged'])
+const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus', 'pluginSlot', 'pluginState', 'pluginEditor', 'pdcChanged', 'streamNeed'])
 export const MAX_OFFLINE_EVENTS = 256
 export const MAX_OFFLINE_FADES = 4
 const BUFFER_SIZES: readonly number[] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]
@@ -863,7 +1067,20 @@ function engineReqTransport(m: Record<string, unknown>): { ok: false; error: str
 function engineReqRecConfigure(m: Record<string, unknown>): { ok: false; error: string } | null {
   const t = m['tracks']
   if (!Array.isArray(t) || t.length > MAX_REC_TRACKS) return bad('bad or too many recording tracks')
+  const idOk = (v: unknown): boolean => typeof v === 'string' && v.length > 0 && v.length <= MAX_REC_SOURCE_ID && v !== '@master'
   for (const ch of t) {
+    if (isPlain(ch)) { // protocol 39 internal source (the service resolves the ids against the playing graph)
+      if (Object.keys(ch).some((k) => !['source', 'id', 'silence'].includes(k))) return bad('unknown record source field')
+      const s = ch['source']
+      if (s === 'master') {
+        if (ch['id'] !== undefined) return bad('the master source takes no id')
+        if (ch['silence'] !== undefined && !idOk(ch['silence'])) return bad('bad record target id')
+      } else if (s === 'track' || s === 'bus') {
+        if (!idOk(ch['id'])) return bad('bad record source id')
+        if (ch['silence'] !== undefined) return bad('only a master print silences its track')
+      } else return bad('bad record source')
+      continue
+    }
     if (!Array.isArray(ch) || ch.length < 1 || ch.length > MAX_REC_TRACK_CHANNELS) return bad('bad channel count')
     if (!ch.every((x) => whole(x, 0, MAX_REC_DEVICE_INPUTS - 1))) return bad('bad input channel')
   }
@@ -875,7 +1092,12 @@ function engineReqRecTrack(m: Record<string, unknown>): { ok: false; error: stri
   if (m['armed'] !== undefined && typeof m['armed'] !== 'boolean') return bad('bad arm flag')
   if (m['gain'] !== undefined && !num(m['gain'], 0, 1e6)) return bad('gain out of range') // the service clamps to 0..4
   if (m['monitor'] !== undefined && !REC_MONITORS.includes(m['monitor'] as never)) return bad('bad monitor mode')
-  return ['armed', 'gain', 'monitor'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
+  if (m['recordSafe'] !== undefined && typeof m['recordSafe'] !== 'boolean') return bad('bad record-safe flag')
+  if (m['recordOnSignal'] !== undefined) {
+    const p = recordOnSignalProblem(m['recordOnSignal'])
+    if (p !== null || m['recordOnSignal'] === null) return bad(p ?? 'bad record-on-signal')
+  }
+  return ['armed', 'gain', 'monitor', 'recordSafe', 'recordOnSignal'].some((k) => m[k] !== undefined) ? null : bad('nothing to change')
 }
 
 /** Range checks for the engine requests (the native side repeats them). */
@@ -894,6 +1116,12 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return num(m['gain'], 0, MAX_GAIN) ? null : bad('master gain out of range')
     case 'setInsert': return engineReqSetInsert(m)
     case 'setTrack': return engineReqSetTrack(m)
+    case 'pdcLowLatency': {
+      // Same rules as the native parser: on bool, 0..256 unique graph track ids.
+      const ids = m['tracks']
+      if (typeof m['on'] !== 'boolean' || !Array.isArray(ids) || ids.length > 256 || !ids.every(isValidId) || new Set(ids).size !== ids.length) return bad('invalid low-latency request')
+      return null
+    }
     case 'transport': return engineReqTransport(m)
     case 'setEngineWorkers':
       return whole(m['workers'], 0, MAX_ENGINE_WORKERS) ? null : bad('worker count out of range')
@@ -908,7 +1136,9 @@ function validateMidiRequest(m: Record<string, unknown>): { ok: false; error: st
     case 'midiInputSelect': case 'midiOutputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI device selection')
     case 'midiInputPull': case 'midiSyncPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
     case 'midiInputAck': return validMidiDeviceId(m['deviceId']) && whole(m['leaseId'], 1, 2 ** 40) ? null : bad('invalid MIDI input acknowledgement')
-    case 'midiInputCapture': case 'midiSyncSet': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
+    case 'midiRetroClear': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
+    case 'midiRetroRead': return validMidiDeviceId(m['deviceId']) && whole(m['since'], 0, Number.MAX_SAFE_INTEGER) ? null : bad('invalid MIDI history position')
+    case 'midiInputCapture': case 'midiSyncSet': case 'midiOutputTestHold': case 'midiRetroSet': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
     case 'midiOutputSystem': return validMidiDeviceId(m['deviceId']) && typeof m['cancel'] === 'boolean' && validMidiSystemPackets(m['packets']) ? null : bad('invalid MIDI system messages')
     case 'midiInputInject': return engineReqMidiInputInject(m)
     case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
@@ -935,7 +1165,16 @@ function validateRenderRequest(m: Record<string, unknown>): { ok: false; error: 
       return m['manual'] === undefined || typeof m['manual'] === 'boolean' ? null : bad('bad manual flag')
     case 'measureRoundTrip':
       if (m['inputChannel'] !== undefined && !whole(m['inputChannel'], 1, MAX_ROUND_TRIP_INPUT)) return bad('input channel out of range')
+      if (m['outputChannel'] !== undefined && !whole(m['outputChannel'], 1, MAX_ROUND_TRIP_OUTPUT)) return bad('output channel out of range')
       return m['offset'] === undefined || whole(m['offset'], 0, 192_000 + 64 + 4096) ? null : bad('offset out of range')
+    case 'measureSweep': {
+      // Outer bounds only (mirrors native parseRequest); the service checks endHz against the open device's rate.
+      if (m['inputChannel'] !== undefined && !whole(m['inputChannel'], 1, MAX_ROUND_TRIP_INPUT)) return bad('input channel out of range')
+      if (m['offset'] !== undefined && !whole(m['offset'], 0, MAX_SWEEP_FRAMES)) return bad('offset out of range')
+      const inRange = (k: string, lo: number, hi: number): boolean => m[k] === undefined || (typeof m[k] === 'number' && (m[k] as number) >= lo && (m[k] as number) <= hi)
+      if (!inRange('startHz', 10, 1000) || !inRange('endHz', 20, 92_160) || !inRange('seconds', 1, MAX_SWEEP_SECONDS) || !inRange('level', 1e-6, 1) || !inRange('tailSeconds', 0, MAX_SWEEP_TAIL_SECONDS)) return bad('sweep field out of range')
+      return null
+    }
     case 'advanceNull':
       return whole(m['frames'], 1, 10_000_000) ? null : bad('frames out of range')
     case 'renderOffline':
@@ -997,6 +1236,13 @@ function validateClipOrSlotRequest(m: Record<string, unknown>): { ok: false; err
       return whole(m['frames'], 0, MAX_CLIP_FRAMES_PROTOCOL) ? null : bad('clip length out of range')
     case 'unloadClip':
       return whole(m['handle'], 1, MAX_CLIP_HANDLE) ? null : bad('bad clip handle')
+    case 'streamClip':
+      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
+      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+      if (!whole(m['frames'], 1, STREAM_MAX_FRAMES)) return bad('stream length out of range')
+      return whole(m['headFrames'], 1, STREAM_MAX_HEAD_FRAMES) ? null : bad('stream head out of range')
+    case 'streamBudget':
+      return whole(m['bytes'], STREAM_MIN_BUDGET_BYTES, STREAM_MAX_BUDGET_BYTES) ? null : bad('stream budget out of range')
     case 'dropClipRange':
       if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
       if (!whole(m['offset'], 0, MAX_CLIP_FRAMES_PROTOCOL) || !whole(m['frames'], 1, MAX_CLIP_FRAMES_PROTOCOL)) return bad('range out of range')

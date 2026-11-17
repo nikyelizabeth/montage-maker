@@ -1,6 +1,6 @@
 # src/shared/maint — Maintenance centre contracts
 
-Pure types and helpers for the in-app Maintenance centre (Settings → Maintenance when wired). Not the developer CLI under `scripts/maintenance/`.
+Pure types and helpers for the in-app Maintenance centre (Settings → Maintenance). Not the developer CLI under `scripts/maintenance/`.
 
 ## Public surface
 

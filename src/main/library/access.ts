@@ -1,11 +1,13 @@
 import { execFile } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, open, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { protectedId, type Asset } from '../../shared/library'
-import { EncryptedReader, decryptChunked, decryptFile, encryptChunked, type DomainKey } from '../chunked'
+import { EncryptedReader, HEADER_LEN, decryptChunked, decryptFile, encryptChunked, parseHeader, type DomainKey } from '../chunked'
+import { issueMmenc, revokeMmencDomain, type MmencLease } from '../mmencInput'
+import { cryptoBackend } from '../vault/cryptoBackend'
 import { keyring } from '../keyring'
 import { markNotIndexed } from '../winTraces'
 import { StrictModeError, registerProtectedAccess, type LocalFile, type LocalOptions } from '../protectedPaths'
@@ -103,12 +105,45 @@ export async function openEncrypted(file: string): Promise<EncryptedReader> {
 /** Closes every open reader of these areas (streams being played stop with an error). */
 export async function closeReaders(domains: string[]): Promise<void> {
   // First, synchronously: no stream of these areas serves another byte (a key wipe alone would not stop them).
-  for (const d of domains) streams.revokeDomain(d)
+  for (const d of domains) {
+    streams.revokeDomain(d)
+    revokeMmencDomain(d)
+  }
   await Promise.all([...readers].filter((r) => domains.includes(r.domain)).map((r) => r.close()))
 }
 
 /** Loopback streams for FFmpeg/ffprobe inputs: decrypted on the fly, never written to disk. */
 export const streams = new ProtectedStreamRegistry(openEncrypted)
+
+/**
+ * An `mmenc:` input for FFmpeg: the per-file key is derived on demand (HKDF with the area's key handle,
+ * so it works the same with the vault backend) and only when the pipe is written. Null when the header
+ * can't be read: the caller falls back to an HTTP stream.
+ */
+async function mmencInput(r: Resolved): Promise<MmencLease | null> {
+  let fileId: Buffer
+  try {
+    const fh = await open(r.file, 'r')
+    try {
+      const raw = Buffer.alloc(HEADER_LEN)
+      const { bytesRead } = await fh.read(raw, 0, HEADER_LEN, 0)
+      fileId = parseHeader(raw.subarray(0, bytesRead)).fileId
+    } finally {
+      await fh.close().catch(() => {})
+    }
+  } catch {
+    return null
+  }
+  return issueMmenc({
+    file: r.file,
+    domain: r.domain,
+    key: () => {
+      const h = closing.has(r.domain) ? null : keyring.handleFor(r.domain, 'area')
+      if (!h) throw locked()
+      return cryptoBackend.derive(h, fileId, 'mm-file-v2', 32)
+    }
+  })
+}
 
 /** `MM_PROTECTED_STREAMS=0` returns to temporary decrypted copies for every input (fallback switch). */
 const streamsEnabled = (): boolean => process.env['MM_PROTECTED_STREAMS'] !== '0'
@@ -117,6 +152,10 @@ async function localOrStage(p: string, signal?: AbortSignal, opts?: LocalOptions
   if (!opts?.stream || !streamsEnabled()) return stage(p, signal)
   const r = await resolveProtected(p)
   if (!r) throw locked()
+  if (opts.mmenc) {
+    const m = await mmencInput(r)
+    if (m) return { file: r.file, release: m.release, revoked: m.revoked, mmenc: m }
+  }
   let lease: StreamLease
   try {
     lease = await streams.issue(r.file, r.domain, opts.ext)

@@ -133,6 +133,12 @@ export function encoderLabel(e: EncoderRef): string {
   return e.kind === 'x264' ? ENCODER_LABELS.x264 : `${ENCODER_LABELS[e.kind]}${e.gpuName ? ` on ${e.gpuName}` : ''}`
 }
 
+/** Short form for summary / estimate rows: drops the " on DEVICE" tail. Full label stays in Estimate details. */
+export function shortEncoderLabel(label: string): string {
+  const cut = label.search(/ on /)
+  return cut > 0 ? label.slice(0, cut) : label
+}
+
 // ---------- budget ----------
 
 /** What a mode resolves to on this computer. Jobs store a copy when they are queued. */

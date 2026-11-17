@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useAppOverlayOpen } from '../store/appOverlay'
 import type { LoginInfo } from '../../../shared/passwords'
 import { PageMedia } from './PageMedia'
+import { BrowserDownloads } from './BrowserDownloads'
+import { BrowserCaptures } from './BrowserCaptures'
+import { useActiveBrowserDownloadCount } from '../store/browserDownloads'
+import { markBrowserForceLibrary, useLibraryMissing } from '../store/browserSaveToLibrary'
+import { browserSendToProjectBlockReason, markBrowserForceSendToProject } from '../store/browserSendToProject'
 import { COMPAT_CHANGES, HARD_GUARDS } from '../../../shared/extractCompat'
 import { BookmarksBar } from './BookmarksBar'
 import { ContextMenu } from './ContextMenu'
@@ -18,7 +23,7 @@ export function openBrowserSecurity(): void {
 }
 import type { LockMode } from '../../../shared/types'
 import { BrowserMediaDialog } from './BrowserMediaDialog'
-import type { MediaDialogRequest } from '../../../shared/browserMenu'
+import { buildMenu, type MediaDialogRequest } from '../../../shared/browserMenu'
 import { barVisible, blankBrowserSnapshot, DEFAULT_HOMEPAGE, groupHistoryByDay, HISTORY_RANGES, HISTORY_RETENTION, SEARCH_ENGINES, SEARCH_ENGINE_LABELS, searchBookmarks, siteOf, type Bookmark, type BrowserSnapshot, type HistoryEntry, type HistoryRange, type TabView } from '../../../shared/browser'
 import {
   addBrowserBookmarkToHome,
@@ -47,16 +52,38 @@ import {
   tabTitleBody
 } from './browserViewComplexityHelpers'
 
-type Panel = null | 'bookmarks' | 'settings' | 'media' | 'history'
+type Panel = null | 'bookmarks' | 'settings' | 'media' | 'history' | 'downloads' | 'captures'
 /** Tooltip tail of a toolbar box button while its box is open (the button is pressed; clicking again closes the box). */
 const BOX_OPEN_HINT = 'open. Click again to close it'
-const PANEL_NAMES: Record<Exclude<Panel, null>, string> ={ bookmarks: 'Bookmarks', settings: 'Browser settings', media: 'Media on this page', history: 'History' }
+const PANEL_NAMES: Record<Exclude<Panel, null>, string> = {
+  bookmarks: 'Bookmarks',
+  settings: 'Browser settings',
+  media: 'Media on this page',
+  history: 'History',
+  downloads: 'Downloads',
+  captures: 'Captures'
+}
 
 /** Commands (Command Search, Ctrl+H) ask the Browser to show a panel; if it is not mounted yet the request waits for it. */
 let pendingPanel: Panel = null
 export function requestBrowserPanel(p: Exclude<Panel, null>): void {
   pendingPanel = p
   window.dispatchEvent(new CustomEvent('mm-browser-panel', { detail: p }))
+}
+
+/** REACH-09: open Media with Library destination forced (no new IPC; reuse mediaPick → deliverOutputs). */
+export function requestBrowserSaveToLibrary(): void {
+  markBrowserForceLibrary()
+  requestBrowserPanel('media')
+  window.dispatchEvent(new CustomEvent('mm-browser-save-to-library'))
+}
+
+/** REACH-10: open Media with Library on + Send to project bulk CTA (page pick → Library → open project). */
+export function requestBrowserSendToProject(): void {
+  markBrowserForceLibrary()
+  markBrowserForceSendToProject()
+  requestBrowserPanel('media')
+  window.dispatchEvent(new CustomEvent('mm-browser-send-to-project'))
 }
 type Reply = { ok: boolean; error?: string }
 
@@ -845,11 +872,17 @@ export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreview
   const [editBm, setEditBm] = useState<string | null>(null)
   const [addBm, setAddBm] = useState<{ id: string; title: string; url: string } | null>(null)
   const [tabMenu, setTabMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  /** Harness-only: show the page media context menu in the DOM (overlay child windows are not in Page.captureScreenshot). */
+  const [harnessMenu, setHarnessMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [parkedStill, setParkedStill] = useState<string | null>(null)
   /** After a capture (or when there is nothing to capture), allow bounds(visible=false). */
   const [parkHideReady, setParkHideReady] = useState(false)
   const page = useRef<HTMLDivElement>(null)
   const covered = useCovered()
+  const activeDownloads = useActiveBrowserDownloadCount()
+  /** Fresh / no-Library profiles: store hook (optional api.library; lock tests omit it). */
+  const libraryMissing = useLibraryMissing()
+  const sendBlock = browserSendToProjectBlockReason(libraryMissing)
 
   usePanelRequests(setPanel)
   useBrowserState(setSnap, setNote, setMediaEv)
@@ -865,6 +898,43 @@ export function BrowserView({ allowPreviewsWhileLocked = false }: { allowPreview
   const unlock = useCallback((secret: string) => act('unlock', { auth: secret }), [act])
 
   const tab = snap?.state.tabs.find((t) => t.id === snap.state.active)
+  useEffect(() => {
+    const on = (e: Event): void => {
+      const detail = (e as CustomEvent<{ x?: number; y?: number } | null>).detail
+      if (!detail) {
+        setHarnessMenu(null)
+        return
+      }
+      const rect = page.current?.getBoundingClientRect()
+      const x = detail.x ?? (rect ? rect.left + 80 : 120)
+      const y = detail.y ?? (rect ? rect.top + 80 : 180)
+      const entries = buildMenu({
+        locked: false,
+        pageUrl: tab?.url || 'https://example.org/coast',
+        linkUrl: '',
+        srcUrl: 'https://example.org/coast/waves.wav',
+        mediaType: 'audio',
+        media: { certainty: 'likely', note: '' },
+        canBack: false,
+        canForward: false,
+        hasSelection: false,
+        editable: false,
+        canPaste: false
+      })
+      setHarnessMenu({
+        x,
+        y,
+        items: entries.map((en) => ({
+          label: en.label,
+          disabled: !en.enabled,
+          title: en.reason,
+          onSelect: () => setHarnessMenu(null)
+        }))
+      })
+    }
+    window.addEventListener('mm-harness-browser-media-menu', on)
+    return () => window.removeEventListener('mm-harness-browser-media-menu', on)
+  }, [tab?.url])
   const blank = tabIsBlank(tab)
   /** Page content is ready; menus/dialogs park it via `covered` (still + hide), they do not clear readiness. */
   const pageReady = browserPageReady({ hasSnap: !!snap, locked: !!snap?.state.locked, tab })
@@ -1167,10 +1237,79 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
           <Icon name="media" /> Media
           {tab && tab.media.count > 0 ? <Badge tone="neutral">{tab.media.count}</Badge> : null}
         </Button>
+        <Button
+          kind={panel === 'media' ? 'secondary' : 'primary'}
+          data-testid="browser-save-to-library"
+          aria-pressed={panel === 'media'}
+          disabled={!tab?.url}
+          title={
+            libraryMissing
+              ? 'Save to Library: there is no Library yet. Set one up in the Library tab first.'
+              : panel === 'media'
+                ? `Save to Library: Media is ${BOX_OPEN_HINT}`
+                : 'Save to Library: open Media on this page with Add to the Library on'
+          }
+          onClick={() => {
+            // Action, not a toggle: open Media (or refresh) with Library destination on; close via Media / ×.
+            // Extra Library effect stays honest: checkbox stays disabled when missing (no new IPC).
+            markBrowserForceLibrary()
+            setPanel('media')
+            window.dispatchEvent(new CustomEvent('mm-browser-save-to-library'))
+          }}
+        >
+          <Icon name="download" /> Save to Library
+        </Button>
+        <Button
+          data-testid="browser-send-to-project"
+          aria-pressed={panel === 'media'}
+          disabled={!tab?.url || !!sendBlock}
+          title={
+            !tab?.url
+              ? 'Send to project: open a page first'
+              : sendBlock
+                ? `Send to project: ${sendBlock}`
+                : panel === 'media'
+                  ? `Send to project: Media is ${BOX_OPEN_HINT}`
+                  : 'Send to project: open Media on this page, save to the Library, then add to the open project'
+          }
+          onClick={() => {
+            markBrowserForceLibrary()
+            markBrowserForceSendToProject()
+            setPanel('media')
+            window.dispatchEvent(new CustomEvent('mm-browser-send-to-project'))
+          }}
+        >
+          <Icon name="importFolder" /> Send to project
+        </Button>
         <Toolbar
           label="Browser tools"
           pressedLook
           items={[
+            {
+              id: 'downloads',
+              testId: 'browser-downloads-btn',
+              label: 'Downloads',
+              icon: (
+                <>
+                  <Icon name="download" />
+                  {activeDownloads > 0 ? <Badge tone="accent">{activeDownloads}</Badge> : null}
+                </>
+              ),
+              hint: panel === 'downloads' ? BOX_OPEN_HINT : 'media downloads from this Browser: progress, pause and cancel',
+              group: 'boxes',
+              pressed: panel === 'downloads',
+              run: () => setPanel((cur) => (cur === 'downloads' ? null : 'downloads'))
+            },
+            {
+              id: 'captures',
+              testId: 'browser-captures-btn',
+              label: 'Captures',
+              icon: <Icon name="captures" />,
+              hint: panel === 'captures' ? BOX_OPEN_HINT : 'Library items saved from this Browser',
+              group: 'boxes',
+              pressed: panel === 'captures',
+              run: () => setPanel((cur) => (cur === 'captures' ? null : 'captures'))
+            },
             { id: 'bookmarks', testId: 'browser-bookmarks', label: 'Bookmarks', icon: <Icon name="bookmarks" />, hint: panel === 'bookmarks' ? BOX_OPEN_HINT : 'search, open and edit your bookmarks', group: 'boxes', pressed: panel === 'bookmarks', run: () => setPanel((cur) => (cur === 'bookmarks' ? null : 'bookmarks')) },
             { id: 'history', testId: 'browser-history-btn', label: 'History', icon: <Icon name="history" />, shortcut: 'Ctrl+H', hint: panel === 'history' ? BOX_OPEN_HINT : undefined, group: 'boxes', pressed: panel === 'history', run: () => setPanel((cur) => (cur === 'history' ? null : 'history')) },
             {
@@ -1354,8 +1493,8 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
 
   function browserShellSide(): React.JSX.Element | null {
     if (!panel) return null
-    // Each box (Bookmarks, Media, History, Settings) is its own panel, opened from its own button or menu entry; no
-    // shared tab strip (owner 2026-11-08: "History and settings should be their own box"; Media is not with Bookmarks).
+    // Each box (Bookmarks, Media, History, Downloads, Settings) is its own panel, opened from its own button or menu
+    // Own boxes (owner 2026-11-08): History, settings, Downloads, Captures — never a Downloads|Captures|Bookmarks strip.
     return (
       <div className="browser-sidewrap" data-panel={panel}>
         <IconButton className="browser-side-close" label={`Close ${PANEL_NAMES[panel]}`} onClick={() => setPanel(null)}>
@@ -1364,6 +1503,8 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
         {panel === 'bookmarks' && <Bookmarks snap={liveSnap} act={act} startEdit={editBm} onOpen={(url) => void (tab ? act('go', { id: tab.id, text: url }) : act('open', { text: url }))} />}
         {panel === 'media' && <PageMedia tab={tab} act={act} onDialog={setMediaEv} />}
         {panel === 'history' && <History act={act} isPrivate={isPrivate} onOpen={(url) => void act('historyOpen', { url })} />}
+        {panel === 'downloads' && <BrowserDownloads isPrivate={isPrivate} />}
+        {panel === 'captures' && <BrowserCaptures isPrivate={isPrivate} />}
         {panel === 'settings' && <Settings snap={liveSnap} tab={tab} act={act} />}
         {isPrivate && (
           <div className="browser-private-card" data-testid="browser-private-card">
@@ -1402,6 +1543,7 @@ html[data-chrome='integrated'][data-browser-page-live] .browser-view * {
     >
       {browserShellTabs()}
       {tabMenu && <ContextMenu {...tabMenu} onClose={() => setTabMenu(null)} />}
+      {harnessMenu && <ContextMenu {...harnessMenu} onClose={() => setHarnessMenu(null)} />}
       {browserShellBar()}
       {browserShellBookmarksBar()}
       {browserShellAddBm()}

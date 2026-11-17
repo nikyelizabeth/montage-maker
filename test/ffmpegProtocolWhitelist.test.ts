@@ -30,8 +30,11 @@ const SITES: Record<string, string> = {
   'src/main/benchmark.ts': 'deferred: internal benchmark, two local files (-i file -i ref), no network; add when benchmark routes through localArgs',
   'src/main/hardware.ts': 'skipped: encoder/hardware probes, lavfi/nullsrc sources only, no file input',
   'src/main/j2kDecode.ts': 'skipped: input is pipe:0 only, no protocol opened',
-  'src/main/library/embedder.ts': 'deferred: library frame extraction, local decrypted/plain path, no network; add when it routes through localArgs',
-  'src/main/library/analyse.ts': 'deferred: library analysis, local path, no network; add when it routes through localArgs'
+  'src/main/library/embedder.ts': 'whitelisted: library frame extraction passes localArgs (mmenc: or stream whitelist, plain inputs local-only)',
+  'src/main/library/analyse.ts': 'whitelisted: library analysis passes localArgs (mmenc: or stream whitelist, plain inputs local-only)',
+  'src/main/sealedOutput.ts': 'whitelisted: sealed runs pass localArgs (mmenc: or stream whitelist, plain inputs local-only)',
+  'src/main/mmencInput.ts': 'whitelisted: capability probe only, its own throwaway file, explicit -protocol_whitelist mmenc,file',
+  'src/main/mmencOutput.ts': 'whitelisted: sequential sealed output passes explicit -protocol_whitelist mmenc,file (writes only mmenc:<dst>.part, key on fd 3); no network protocol; caller input args are built by the caller (localArgs) and no caller of this helper exists yet'
 }
 
 function walk(dir: string, out: string[] = []): string[] {

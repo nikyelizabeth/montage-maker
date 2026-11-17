@@ -172,30 +172,32 @@ test('stored values are cleaned; unknown ones fall back to the default', () => {
   assert.deepEqual(cleanAppearance(undefined), DEFAULT_APPEARANCE)
   assert.deepEqual(cleanAppearance({ theme: 'neon', accent: 'plaid', custom: 'red' }), DEFAULT_APPEARANCE)
   assert.deepEqual(cleanAppearance({ theme: 'light', accent: 'teal' }), { theme: 'light', accent: 'teal' })
-  assert.deepEqual(cleanAppearance({ theme: 'dark', accent: 'blue', custom: '#101010' }), { theme: 'mirage', accent: 'blue' })
+  // Valid #rrggbb customs are kept even when checkCustomAccent fails (warning in settings; never silently dropped).
+  assert.deepEqual(cleanAppearance({ theme: 'dark', accent: 'blue', custom: '#101010' }), { theme: 'mirage', accent: 'blue', custom: '#101010' })
   assert.deepEqual(cleanAppearance({ theme: 'gray', accent: 'teal' }), { theme: 'gray', accent: 'teal' })
 })
 
-test('custom accent: refused when too dark, too light or not a colour; accepted when visible in both themes', () => {
+test('custom accent: refused when too dark, too light or not a colour; accepted when visible on every skin', () => {
   assert.equal(checkCustomAccent('#101010').ok, false)
   assert.equal(checkCustomAccent('#f8f8f8').ok, false)
   assert.equal(checkCustomAccent('blue').ok, false)
   assert.equal(checkCustomAccent(undefined).ok, false)
-  assert.ok(checkCustomAccent('#3b6fd8').ok)
-  assert.deepEqual(cleanAppearance({ theme: 'dark', accent: 'blue', custom: '#3B6FD8' }), { theme: 'mirage', accent: 'blue', custom: '#3b6fd8' })
+  // Mid blue that clears every skin (incl. Gray's lighter panels and Light's pale page).
+  assert.ok(checkCustomAccent('#3b82f6').ok)
+  assert.deepEqual(cleanAppearance({ theme: 'dark', accent: 'blue', custom: '#3B82F6' }), { theme: 'mirage', accent: 'blue', custom: '#3b82f6' })
   for (const theme of ['dark', 'light'] as ResolvedTheme[]) {
-    const c = accentColors({ theme: theme === 'dark' ? 'mirage' : 'light', accent: 'blue', custom: '#3b6fd8' }, theme)
-    assert.equal(c.accent, '#3b6fd8')
+    const c = accentColors({ theme: theme === 'dark' ? 'mirage' : 'light', accent: 'blue', custom: '#3b82f6' }, theme)
+    assert.equal(c.accent, '#3b82f6')
     assert.ok(contrast(c.accent2, SURFACES[theme].panel2) >= 4.5, `${theme} custom accent as text`)
   }
   assert.equal(withAlpha('#7c5cff', 0.3), 'rgba(124,92,255,0.3)')
 })
 
 test('locked-profile neutrality: unreadable settings give the neutral default whatever was stored', () => {
-  const stored = { theme: 'light', accent: 'pink', custom: '#3b6fd8' }
+  const stored = { theme: 'light', accent: 'pink', custom: '#3b82f6' }
   assert.deepEqual(effectiveAppearance(stored, false), DEFAULT_APPEARANCE)
   assert.deepEqual(effectiveAppearance(null, false), DEFAULT_APPEARANCE)
-  assert.deepEqual(effectiveAppearance(stored, true), { theme: 'light', accent: 'pink', custom: '#3b6fd8' })
+  assert.deepEqual(effectiveAppearance(stored, true), { theme: 'light', accent: 'pink', custom: '#3b82f6' })
   // Every path that shows a locked or decoy session uses it.
   assert.ok(/useAppearance\(settings\?\.ui\.appearance, unlocked && !!settings\)/.test(src('renderer/src/App.tsx')), 'editor passes unlocked state')
   const idx = src('main/index.ts')

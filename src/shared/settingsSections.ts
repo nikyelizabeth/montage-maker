@@ -76,6 +76,12 @@ export const SETTINGS_SECTIONS: readonly SettingsSection[] = [
     keywords: 'storage cache disk clear backups library models temp work'
   },
   {
+    id: 'maintenance',
+    title: 'Maintenance',
+    summary: 'Health summary and safe cleanup (confirm before any delete)',
+    keywords: 'maintenance health repair clear cache temp prune prepared clips proxies thumbnails maint check diagnostics'
+  },
+  {
     id: 'shortcuts',
     title: 'Shortcuts',
     summary: 'Keyboard shortcuts, presets, import and export',
@@ -171,6 +177,7 @@ export const SETTINGS_CONTROLS: readonly SettingsControl[] = [
   // Audio & MIDI
   { id: 'audio-device-setup', label: 'Audio device setup', sectionId: 'audio-midi', keywords: 'audio device sample rate buffer tone', dataSetting: 'audio-device-setup' },
   { id: 'processing-threads', label: 'Processing threads', sectionId: 'audio-midi', keywords: 'multicore cpu cores threads performance workers', dataSetting: 'processing-threads' },
+  { id: 'sampler-memory', label: 'Sampler memory', sectionId: 'audio-midi', keywords: 'sampler memory ram disk streaming long samples budget', dataSetting: 'sampler-memory' },
   { id: 'midi-setup', label: 'MIDI controllers', sectionId: 'audio-midi', keywords: 'midi controllers learn', dataSetting: 'midi-setup' },
   { id: 'timecode-sync', label: 'Timecode sync', sectionId: 'audio-midi', keywords: 'timecode sync ltc mtc smpte chase follow leader machine link offset', dataSetting: 'timecode-sync' },
   // Video & GPU
@@ -179,6 +186,14 @@ export const SETTINGS_CONTROLS: readonly SettingsControl[] = [
   { id: 'camera-list', label: 'Camera list', sectionId: 'cameras', keywords: 'camera list preview', dataSetting: 'camera-list' },
   // Storage
   { id: 'storage-panel', label: 'Storage and cache', sectionId: 'storage', keywords: 'storage cache clear', dataSetting: 'storage-panel' },
+  // Maintenance
+  {
+    id: 'maintenance-panel',
+    label: 'Maintenance centre',
+    sectionId: 'maintenance',
+    keywords: 'maintenance health repair cache temp',
+    dataSetting: 'maintenance-panel'
+  },
   // Shortcuts
   { id: 'shortcuts-open', label: 'Keyboard shortcuts editor', sectionId: 'shortcuts', keywords: 'shortcuts keymap', dataSetting: 'shortcuts-open' },
   // Privacy & security

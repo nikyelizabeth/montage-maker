@@ -70,7 +70,8 @@ import { AudioPanel } from './components/AudioPanel'
 import { MediaLibrary } from './components/MediaLibrary'
 import { RenderDialog } from './components/RenderDialog'
 import { TimelineView } from './components/TimelineView'
-import { BrowserView, requestBrowserPanel } from './components/BrowserView'
+import { BrowserView, requestBrowserPanel, requestBrowserSaveToLibrary, requestBrowserSendToProject } from './components/BrowserView'
+import { setBrowserSendToProjectHost } from './store/browserSendToProject'
 import { normalizeBackground } from '../../shared/background'
 import { entryOf, forgetAfter, pendingAfter, projectKey } from './store/afterExport'
 import { Header } from './components/Header'
@@ -94,18 +95,24 @@ import { touchRecentMeta } from '../../shared/recentMeta'
 import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
 import { demoMusicSection } from '../../shared/music/demoProject'
+import { INPUT_PRESETS_LABS_ID } from '../../shared/music/inputPresets'
+import { labsFlagEnabled } from './components/LabsSettingsSection'
 import { WhatsNewDialog } from './components/WhatsNewDialog'
 import { CombinedMusicLanes } from './components/music/CombinedMusicLanes'
 import { CombinedAudioStatus } from './components/music/CombinedAudioStatus'
 import { readMusic } from '../../shared/music/model'
 import { CombinedPlayhead } from './components/CombinedPlayhead'
 import { pickAndImportAudio } from './store/musicImport'
+import { MUSIC_RECORD_EVENT, playStopMusic } from './store/musicShortcuts'
 import { runClipEdit, runDeleteSelectedClips } from './store/musicEdits'
-import { focusClipField, focusClipStretch, focusClipTune, focusPanLaw } from './components/music/focusFields'
+import { runDuplicateClipWithFollow } from './store/automationFollow'
+import { focusAutomationFollow, focusAutomationWriteSelection, focusClipField, focusClipStretch, focusClipTune, focusNoteRepeat, focusPanLaw, focusRecordSafe, focusSamplePencil } from './components/music/focusFields'
 import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { MidiFileDialog } from './components/music/MidiFileDialog'
 import { exportMidiFile, importMidiFile, type MidiFileOutcome } from './store/midiFiles'
-import { exportTimelineFile, sendTimelineTo } from './store/timelineInterchange'
+import { BurnAudioCdDialog } from './components/music/burnAudioCdDialog'
+import { BurnDataDiscDialog } from './components/burnDataDiscDialog'
+import { exportTimelineFile, importTimelineFile, sendTimelineTo } from './store/timelineInterchange'
 import { SendTimelineDialog } from './components/SendTimelineDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
@@ -121,8 +128,12 @@ import { sourcesOf } from '../../shared/music/sources'
 import { isProtectedAudioRef } from '../../shared/protectedAudio'
 import type { MenuItem } from './components/Menu'
 import { registerCommands, runCommand } from './store/commands'
+import { MenuBarBindings } from './components/MenuBarBindings'
+import type { BarMenu } from './components/MenuBar'
 import { cancelInstrumentBounce, getBounceUi, subscribeBounceUi } from './store/instrumentBounce'
 import { useShortcuts } from './useShortcuts'
+import { getLibrarySelection } from './store/librarySelection'
+import { openSourceMonitor } from './store/sourceMonitor'
 import { APP_COMMAND_IDS, resolveMenu, type AppCommand } from './store/menuItems'
 import { MENU_MODEL } from '../../shared/menuModel'
 import { commandById, isCommandId, type CommandContext } from '../../shared/commands'
@@ -160,7 +171,10 @@ import { NOTIFICATION_STRIP_HINT } from '../../shared/statusStrip'
 import { dismissTip } from '../../shared/firstUseTips'
 import { helpScreenOf } from '../../shared/screenHelp'
 import { appFirstUseWhere, appStripSaveStatus, appStudioStripLine } from './store/appComplexityHelpers'
-import { getMusicViewMode } from './components/music/musicViewMode'
+import { getMusicViewMode, setMusicViewMode } from './components/music/musicViewMode'
+import { registerCombinedActions } from './store/combined'
+import { registerSendTo } from './store/sendToRegister'
+import { getMusicSelection } from './store/music'
 import type { HelpTopicId } from '../../shared/helpTopics'
 import { AssistantPanel } from './components/AssistantPanel'
 import { clearChat } from './store/assistant'
@@ -179,11 +193,13 @@ import { SignOutDialog } from './components/SignOutDialog'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { initKeymapFromStorage } from './store/keymap'
 import { CommandSearch } from './components/CommandSearch'
+import { LyricsHost } from './components/LyricsHost'
 import { AddAccountDialog } from './components/AddAccountDialog'
 import { ACCOUNT_SETTINGS_CHANGED } from '../../shared/accounts'
 import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
 import { HistoryPanel } from './components/HistoryPanel'
+import { EditIndexPanel } from './components/EditIndexPanel'
 import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
 import { assetToMedia, assetToTrack, forgetLibrary, movedAssets, refreshLibrary, useLibrary, useLibraryTitles } from './store/library'
 import {
@@ -211,6 +227,7 @@ import { projectBaseName, projectNameOf, projectNameProblem, renamedRecent, same
 import { lockOpenProjectsWhenAppLocks as lockProjectsOnAppLockPref } from '../../shared/lockOpenProjectsWhenAppLocks'
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { captureHistoryLocation, jumpHistory, setHistoryOpen, setHistoryStudioHooks, useHistoryOpen } from './store/historyPanel'
+import { setEditIndexOpen, useEditIndexOpen } from './store/editIndexPanel'
 import { setHistoryLocationProvider } from './store/project'
 import { HISTORY_MENU_LIMIT } from '../../shared/history'
 import { setAdvancedMode } from './store/editorMode'
@@ -343,6 +360,8 @@ export default function App(): React.JSX.Element {
   const [showRenderMix, setShowRenderMix] = useState(false)
   const [showPictureOutput, setShowPictureOutput] = useState(false)
   const [midiFile, setMidiFile] = useState<{ title: string; outcome: MidiFileOutcome } | null>(null)
+  const [showAudioCd, setShowAudioCd] = useState(false)
+  const [showDataDisc, setShowDataDisc] = useState(false)
   const [sendTimeline, setSendTimeline] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   /** The home page is showing (null: not decided yet at start). Locking while in the app keeps this false, so the unlock screen shows. */
@@ -351,6 +370,7 @@ export default function App(): React.JSX.Element {
   const [showIntro, setShowIntro] = useState(false)
   const [showTutorial, setShowTutorial] = useState(false)
   const [helpTopic, setHelpTopic] = useState<HelpTopicId | null>(null)
+  const [helpOfflinePage, setHelpOfflinePage] = useState<string | null>(null)
   const [helpTab, setHelpTab] = useState<HelpTab>('screen')
   const [showAssistant, setShowAssistant] = useState(false)
   const [assistantStatus, setAssistantStatus] = useState<AssistantStatus | null>(null)
@@ -377,6 +397,8 @@ export default function App(): React.JSX.Element {
   const [showWhatsNew, setShowWhatsNew] = useState(false)
   const [showSendFeedback, setShowSendFeedback] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
+  /** Focus before Command Search opened; Dialogs opened from a command restore to this (not body). */
+  const searchReturnFocus = useRef<HTMLElement | null>(null)
   // Accounts: what the Home page's "Add account" does here, whether this is a guest session, and the pending request to open it.
   const [addMode, setAddMode] = useState<string | null>(null)
   const [guest, setGuest] = useState<boolean | null>(null)
@@ -488,6 +510,31 @@ export default function App(): React.JSX.Element {
       ),
     []
   )
+  // R13-combined-actions: Music Video lifecycle handlers (navigate uses openStudioRef set later each render).
+  useEffect(
+    () =>
+      registerCombinedActions({
+        onNavigateMusic: () => {
+          openStudioRef.current('music')
+          setMusicViewMode('arrange')
+        },
+        onRefuse: (reason) => setNotice(reason)
+      }),
+    []
+  )
+  // REACH-01 / R13-send-to: mount Send-to handlers (Ctrl K + Edit › Send to); selection = timeline soundtrack piece.
+  useEffect(
+    () =>
+      registerSendTo({
+        selection: () => {
+          const pieceId = getMusicSelection()
+          return pieceId ? { pieceId } : {}
+        },
+        onRefuse: (reason) => setNotice(reason),
+        onBadge: (badge) => setNotice(badge)
+      }),
+    []
+  )
 
   useEffect(() => {
     const rep = startReplication((m) => window.api.replica.publish(m))
@@ -550,9 +597,15 @@ export default function App(): React.JSX.Element {
   }, [])
   const { card: whatsThisCard } = useWhatsThis({ unlocked, onOpenShortcuts: openHelpShortcuts })
   useEffect(() => {
-    if (!unlocked) setShowSearch(false) // Command Search must not reappear after the next unlock
-    else markUnlockedOnce() // a later lock is an in-session lock: its lock screen carries the one profile chooser
+    if (!unlocked) {
+      setShowSearch(false) // Command Search must not reappear after the next unlock
+      setHistoryOpen(false) // History panel chrome must not reopen empty after the next unlock
+    } else markUnlockedOnce() // a later lock is an in-session lock: its lock screen carries the one profile chooser
   }, [unlocked])
+  // Decoy sessions stay "unlocked"; close History so the decoy never inherits the real session's open chrome.
+  useEffect(() => {
+    if (security?.decoy) setHistoryOpen(false)
+  }, [security?.decoy])
   unlockedRef.current = unlocked
 
   // Home Round 4: accumulate real edit time while unlocked with a project open (never invent offline).
@@ -877,6 +930,19 @@ export default function App(): React.JSX.Element {
     window.addEventListener('mm-open-security', on)
     return () => window.removeEventListener('mm-open-security', on)
   }, [openPrefsAt])
+  // POLISH-B4b E8b R3: dialog "?" → Open Help lands on a Guides topic (Controller mapping from MidiLearnDialog).
+  useEffect(() => {
+    const on = (e: Event): void => {
+      const topic = (e as CustomEvent<{ topic?: HelpTopicId }>).detail?.topic
+      if (!topic) return
+      setHelpOfflinePage(null)
+      setHelpTopic(topic)
+      setHelpTab('guides')
+      setShowTutorial(true)
+    }
+    window.addEventListener('mm-open-help', on)
+    return () => window.removeEventListener('mm-open-help', on)
+  }, [])
 
   useEffect(() => {
     if (!notice) return
@@ -1016,6 +1082,7 @@ export default function App(): React.JSX.Element {
   )
   const mixerOpen = useMixerOpen()
   const historyOpen = useHistoryOpen()
+  const editIndexOpen = useEditIndexOpen()
   useEffect(() => {
     setHistoryLocationProvider(captureHistoryLocation)
     setHistoryStudioHooks({
@@ -1305,6 +1372,17 @@ export default function App(): React.JSX.Element {
     },
     [media, importPaths, addAssets, lib]
   )
+
+  // REACH-10: Browser Captures / Downloads / page Send to project call into App without new IPC.
+  useEffect(() => {
+    setBrowserSendToProjectHost({
+      addAssets: (assets) => addAssets(assets),
+      addJobOutputs: (id) => addJobOutputs(id),
+      projectLocked: () => !!projectLockRef.current,
+      notice: setNotice
+    })
+    return () => setBrowserSendToProjectHost(null)
+  }, [addAssets, addJobOutputs])
 
   const projectFiles = useCallback(() => {
     const p = store.getState().project
@@ -2016,6 +2094,17 @@ export default function App(): React.JSX.Element {
   const noticeIfRefused = (reason: string | null): void => {
     if (reason) setNotice(reason)
   }
+  /** R12b3a: Ctrl K / Edit › Music clip offline rows click the Inspector button (opens the group when folded). */
+  const clickOfflineProcess = (testId: 'insp-clip-offline-add' | 'insp-clip-offline-apply', disabledMsg: string): string | null => {
+    const el = document.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)
+    if (!el) return 'Select one audio clip first. Offline processes are in its Clip Inspector.'
+    const group = el.closest('details')
+    if (group) group.open = true
+    el.scrollIntoView({ block: 'nearest' })
+    if (el.disabled) return disabledMsg
+    el.click()
+    return null
+  }
   // Back / Forward / Reload act on the active Browser tab (same calls as the Browser toolbar buttons).
   const browserTabAction = (action: 'back' | 'forward' | 'reload'): void => {
     openPage('browser')
@@ -2031,26 +2120,38 @@ export default function App(): React.JSX.Element {
     'file.home': { run: () => openPage('home') },
     'file.new': { run: newProject },
     'file.newMusic': { run: newMusicProject },
-    'music.deviceSetup': { run: () => setShowAudioSetup(true) },
     'music.pluginBrowser': { run: () => setShowPlugins(true) },
     'music.performance': { run: () => setShowPerformance(true) },
     'music.exportWav': { run: () => setShowRenderMix(true) },
     'music.addAudio': { run: () => void pickAndImportAudio().then((m) => m && setNotice(m)) },
+    // REACH-16: App-bound so Edit › Playback lists play/record on the first Music Studio paint (Lazy workspace binds too late).
+    'music.playStop': { run: () => void playStopMusic() },
+    'music.record': { run: () => { window.dispatchEvent(new Event(MUSIC_RECORD_EVENT)) } },
     'music.importMidi': { run: () => void importMidiFile().then((o) => o && setMidiFile({ title: 'Import MIDI', outcome: o })) },
     'music.exportMidi': { run: () => void exportMidiFile().then((o) => o && setMidiFile({ title: 'Export MIDI', outcome: o })) },
+    'music.audioCd': { run: () => setShowAudioCd(true) },
+    'file.burnDataDisc': { run: () => setShowDataDisc(true) },
+    'file.importTimeline': { run: () => void importTimelineFile().then((o) => o && setMidiFile({ title: 'Import timeline', outcome: o })) },
     'file.exportTimeline': { run: () => void exportTimelineFile().then((o) => o && setMidiFile({ title: 'Export timeline', outcome: o })) },
     'file.sendTimeline': { run: () => setSendTimeline(true) },
     // Keys for these live in the Arrangement (local); App bindings are the menu + Command Search path to the same edit.
     'music.splitClip': { run: () => noticeIfRefused(runClipEdit('split')) },
     'music.deleteClips': { run: () => noticeIfRefused(runDeleteSelectedClips()) },
-    'music.duplicateClip': { run: () => noticeIfRefused(runClipEdit('duplicate')) },
+    'music.duplicateClip': { run: () => noticeIfRefused(runDuplicateClipWithFollow()) },
     'music.clipSlip': { run: () => noticeIfRefused(focusClipField('insp-clip-slip')) },
     'music.clipGain': { run: () => noticeIfRefused(focusClipField('insp-clip-gain')) },
     'music.clipStretch': { run: () => noticeIfRefused(focusClipStretch()) },
     'music.clipTune': { run: () => noticeIfRefused(focusClipTune()) },
+    'music.clipOfflineAdd': { run: () => noticeIfRefused(clickOfflineProcess('insp-clip-offline-add', 'Add process is unavailable (select an audio clip, or remove stretch first).')) },
+    'music.clipOfflineApply': { run: () => noticeIfRefused(clickOfflineProcess('insp-clip-offline-apply', 'Apply processes is unavailable (change a process first, or select an audio clip without stretch).')) },
     'music.clipEnvelopeClear': { run: () => noticeIfRefused(runClipEdit('clearEnvelope')) },
     'music.panLaw': { run: () => noticeIfRefused(focusPanLaw()) },
     'music.clipFades': { run: () => noticeIfRefused(focusClipField('insp-clip-fade-in')) },
+    'labs.samplePencil': { run: () => noticeIfRefused(focusSamplePencil()) },
+    'labs.recordSafe': { run: () => noticeIfRefused(focusRecordSafe()) },
+    'labs.noteRepeat': { run: () => noticeIfRefused(focusNoteRepeat()) },
+    'labs.automationFollow': { run: () => noticeIfRefused(focusAutomationFollow()) },
+    'labs.automationWriteSelection': { run: () => noticeIfRefused(focusAutomationWriteSelection()) },
     'music.showKeyboard': { run: () => { window.dispatchEvent(new CustomEvent('mm-open-lower', { detail: 'keys' })) } },
     'music.toggleComputerKeys': { run: () => { window.dispatchEvent(new CustomEvent('mm-toggle-computer-keys')) } },
     // Bound here (not in InstrumentFreeze) so Cancel still works if the piano roll closes while the bounce records.
@@ -2087,6 +2188,30 @@ export default function App(): React.JSX.Element {
       run: () => {
         openPage('browser')
         requestBrowserPanel('media')
+      }
+    },
+    'browser.saveToLibrary': {
+      run: () => {
+        openPage('browser')
+        requestBrowserSaveToLibrary()
+      }
+    },
+    'browser.sendToProject': {
+      run: () => {
+        openPage('browser')
+        requestBrowserSendToProject()
+      }
+    },
+    'browser.downloads': {
+      run: () => {
+        openPage('browser')
+        requestBrowserPanel('downloads')
+      }
+    },
+    'browser.captures': {
+      run: () => {
+        openPage('browser')
+        requestBrowserPanel('captures')
       }
     },
     'browser.home': {
@@ -2147,11 +2272,44 @@ export default function App(): React.JSX.Element {
     'security.signOut': { run: () => guard('to sign out', () => setShowSignOut(true)) },
     'media.importFiles': { run: async () => void (await importPaths(await window.api.pickFiles('media'))) },
     'media.importFolder': { run: async () => void (await importPaths(await window.api.pickFolder(), true)) },
+    'media.openSourceMonitor': {
+      run: () => {
+        const id = getLibrarySelection()[0]
+        if (id && store.getState().project.media.some((m) => m.id === id && !m.missing)) openSourceMonitor(id)
+      }
+    },
     'media.fromLibrary': { run: () => uiRun.current('fromLibrary', 'media') },
     'player.open': { run: () => openPage('player') },
     'player.openFile': { run: () => pickAndPlay() },
     'help.shortcuts': { run: () => setShowShortcuts(true) },
-    'search.open': { run: () => setShowSearch(true) },
+    'search.open': {
+      run: () => {
+        const a = document.activeElement
+        if (a instanceof HTMLElement && a !== document.body && document.body.contains(a)) {
+          searchReturnFocus.current = a
+        } else {
+          // Programmatic clicks often leave body focused; keep a stable opener for Dialog restore.
+          const fallback =
+            document.querySelector<HTMLElement>('[data-testid="topbar-search"]') ??
+            document.querySelector<HTMLElement>('.studio-switch button.active, .header .studio-switch [aria-pressed="true"]')
+          if (fallback) searchReturnFocus.current = fallback
+        }
+        setShowSearch(true)
+      }
+    },
+    'music.deviceSetup': {
+      run: () => {
+        const el = searchReturnFocus.current
+        if (el && document.contains(el)) {
+          try {
+            el.focus()
+          } catch {
+            /* detached */
+          }
+        }
+        setShowAudioSetup(true)
+      }
+    },
     'edit.undo': { run: store.undo, label: () => (doc.undoLabel ? `Undo ${doc.undoLabel}` : 'Undo') },
     'edit.redo': { run: store.redo, label: () => (doc.redoLabel ? `Redo ${doc.redoLabel}` : 'Redo') },
     'edit.history': {
@@ -2160,12 +2318,20 @@ export default function App(): React.JSX.Element {
         else setHistoryOpen(true)
       }
     },
+    'timeline.editIndex': {
+      run: () => {
+        if (detached.includes('editIndex')) void window.api.workspace.popOut('editIndex')
+        else setEditIndexOpen(true)
+      },
+      checked: () => editIndexOpen || detached.includes('editIndex')
+    },
     'prefs.open': {
       run: () => {
         setSecurityTab(undefined)
         setShowPrefs(true)
       }
     },
+    'prefs.maintenance': { run: () => openPrefsAt('maintenance') },
     'timecodeSync.openSettings': { run: () => openPrefsAt('audio-midi', { pref: 'timecode-sync' }) }, // ST6c
     'timecodeSync.toggleLeader': { run: () => void toggleTimecodeLeader() },
     'account.saveAndExit': {
@@ -2277,6 +2443,7 @@ export default function App(): React.JSX.Element {
     clipSelected,
     instrumentBounce,
     musicStudio: FLAGS.musicStudio,
+    inputPresets: labsFlagEnabled(INPUT_PRESETS_LABS_ID),
     capabilities: { assistant: true, aiModels: true }
   }
   // A menu with no applicable rows (Trim, Timeline, Clip, Playback outside Montage) is left out of the bar.
@@ -2294,14 +2461,16 @@ export default function App(): React.JSX.Element {
     .reverse()
     .slice(0, HISTORY_MENU_LIMIT)
     .map((s) => ({ label: s.label, onSelect: () => jumpHistory(s.id) }))
-  const headerMenus = MENU_MODEL.map((m) => ({
-    id: m.id,
-    label: m.label,
-    items: resolveMenu(m.items, {
-      ctx: cmdCtx,
-      dynamic: { recent: recentItems, presets: presetItems, undoSteps: undoStepItems, redoSteps: redoStepItems }
-    })
-  })).filter((m) => m.items.length > 0)
+  // Resolved inside MenuBarBindings so a late-registered handler (REACH-22) re-renders only the menu row.
+  const resolveHeaderMenus = (): BarMenu[] =>
+    MENU_MODEL.map((m) => ({
+      id: m.id,
+      label: m.label,
+      items: resolveMenu(m.items, {
+        ctx: cmdCtx,
+        dynamic: { recent: recentItems, presets: presetItems, undoSteps: undoStepItems, redoSteps: redoStepItems }
+      })
+    })).filter((m) => m.items.length > 0)
 
   const ctx: MontageCtx = {
     project,
@@ -2685,6 +2854,7 @@ export default function App(): React.JSX.Element {
 
         {view === 'montage' && !projectLock && mixerOpen && !detached.includes('mixer') && <MixerPanel combined={studio === 'combined' && FLAGS.musicStudio} />}
         {!projectLock && historyOpen && !detached.includes('history') && <HistoryPanel />}
+        {view === 'montage' && !projectLock && editIndexOpen && !detached.includes('editIndex') && <EditIndexPanel />}
       </>
     )
   }
@@ -2928,6 +3098,8 @@ export default function App(): React.JSX.Element {
           />
         )}
         {midiFile && <MidiFileDialog title={midiFile.title} outcome={midiFile.outcome} onClose={() => setMidiFile(null)} />}
+        {showAudioCd && <BurnAudioCdDialog onClose={() => setShowAudioCd(false)} />}
+        {showDataDisc && <BurnDataDiscDialog onClose={() => setShowDataDisc(false)} />}
         {sendTimeline && (
           <SendTimelineDialog
             onClose={() => setSendTimeline(false)}
@@ -2996,6 +3168,13 @@ export default function App(): React.JSX.Element {
               setShowPrefs(false)
               setSecurityTab(undefined)
             }}
+            maintenanceApi={{
+              health: () => window.api.maint.health(),
+              repair: (id, confirmed) => window.api.maint.repair(id, confirmed),
+              openReport: async (filePath) => {
+                await window.api.maint.openReport(filePath)
+              }
+            }}
           />
         )}
         {showSignOut && <SignOutDialog onClose={() => setShowSignOut(false)} />}
@@ -3050,14 +3229,24 @@ export default function App(): React.JSX.Element {
         {showSearch && unlocked && (
           <CommandSearch
             ctx={cmdCtx}
+            returnFocus={searchReturnFocus.current}
             onClose={() => setShowSearch(false)}
             onOpenHelpTopic={(id) => {
+              setHelpOfflinePage(null)
               setHelpTopic(id)
+              setHelpTab('guides')
+              setShowTutorial(true)
+            }}
+            onOpenHelpPage={(id) => {
+              setHelpTopic(null)
+              setHelpOfflinePage(id)
               setHelpTab('guides')
               setShowTutorial(true)
             }}
           />
         )}
+        {/* REACH-04: Lyrics timing — registered while musicStudio is on; command needs Music Video studio. */}
+        {unlocked && FLAGS.musicStudio ? <LyricsHost /> : null}
         <PlayerDock unlocked={unlocked} view={view} host={playerHost} exportBusy={jobs.some((j) => j.status === 'running')} />
         {scopeMenu && unlocked && (
           <ContextMenu x={Math.round(window.innerWidth / 2) - 100} y={Math.round(window.innerHeight / 3)} items={scopeMenu.items} onClose={() => setScopeMenu(null)} />
@@ -3081,6 +3270,7 @@ export default function App(): React.JSX.Element {
             mode={mode}
             screen={helpScreen}
             initialTopic={helpTopic}
+            initialOfflinePage={helpOfflinePage}
             initialTab={helpTab}
             onTour={startTour}
             onDemo={() => void openDemo()}
@@ -3088,6 +3278,7 @@ export default function App(): React.JSX.Element {
             onClose={() => {
               setShowTutorial(false)
               setHelpTopic(null)
+              setHelpOfflinePage(null)
             }}
           />
         )}
@@ -3291,6 +3482,8 @@ export default function App(): React.JSX.Element {
       aria-hidden={gate !== null}
       data-notifications-open={notifUi.open ? '1' : undefined}
     >
+      <MenuBarBindings resolve={resolveHeaderMenus}>
+      {(headerMenus) => (
       <Header
         view={view}
         onView={openPage}
@@ -3327,6 +3520,8 @@ export default function App(): React.JSX.Element {
         guest={guest === true}
         unlocked={unlocked}
       />
+      )}
+      </MenuBarBindings>
 
       {appShellPages()}
       {appShellMontage()}

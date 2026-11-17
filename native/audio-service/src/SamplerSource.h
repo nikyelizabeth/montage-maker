@@ -4,8 +4,11 @@
 // Samples live in an existing mmrt::ClipBuf (stereo float32, streamed by the control thread, ready[] page flags).
 // Audio thread rules: no allocation, no locks, no I/O. A page that is not ready reads silence and bumps `underruns`.
 // Stereo is downmixed to mono ((L+R)/2) because MonoSource is mono; stereo sampler output is deferred.
+// A voice can instead read a disk-streamed sample (SampleStream.h): same math, blocks come from the BlockPool, a block that is
+// not resident yet reads silence, counts one underrun per missing block and is requested from the reader.
 #pragma once
 #include "RtEngine.h"
+#include "SampleStream.h"
 
 namespace mmsampler
 {
@@ -58,8 +61,20 @@ public:
     // Control or audio thread; no allocation. `buf` must stay alive while the voice is active (pinned by the Graph).
     void start (const mmrt::ClipBuf* b, const Params& params) noexcept
     {
-        buf = b; q = normalize (params); ratio = ratioOf (q);
-        i = 0; releaseAt = -1; fadeAt = -1; fadeLen = 0; lastMissPage = -1; active = (b != nullptr);
+        stream = nullptr;
+        begin (b, params, b != nullptr);
+    }
+    // Streamed variant. `s` (and its BlockPool) must stay alive while the voice is active; the audio thread calls
+    // BlockPool::advance() once per callback so evicted blocks are never reused under this voice.
+    void start (mmstream::StreamedSample* s, const Params& params) noexcept
+    {
+        stream = s;
+        begin (nullptr, params, s != nullptr);
+    }
+    void begin (const mmrt::ClipBuf* b, const Params& params, bool on) noexcept
+    {
+        buf = b; q = normalize (params); ratio = ratioOf (q); active = on;
+        i = 0; releaseAt = -1; fadeAt = -1; fadeLen = 0; lastMissPage = -1;
         unity = ratio == 1.0 && q.attack == 0 && q.decay == 0 && q.sustain == 1 && q.gain == 1;
         age = 0; released = false;
     }
@@ -81,7 +96,14 @@ public:
         const double sr = q.outputRate;
         const double a = q.attack * sr, d = q.decay * sr, r = q.release * sr;
         const bool plain = unity && releaseAt < 0 && fadeAt < 0;
-        const int64_t len = buf->length.load (std::memory_order_acquire);
+        const int64_t len = stream ? stream->length() : buf->length.load (std::memory_order_acquire);
+        blk = nullptr; blkStart = 0; blkEnd = 0; // block pointers are only valid inside this audio call
+        if (stream)
+        {
+            // ask for everything this block reads plus kPrefetchBlocks further, so the reader stays ahead of the voice
+            const int64_t from = (int64_t) std::floor ((double) q.startOffset + (double) i * ratio);
+            stream->prefetch (from, (int64_t) std::ceil ((double) n * ratio) + 2 + kPrefetchBlocks * mmstream::kBlockFrames);
+        }
         for (int k = 0; k < n; ++k, ++i)
         {
             const double pos = (double) q.startOffset + (double) i * ratio;
@@ -125,6 +147,24 @@ private:
     }
     double read (int64_t frame, std::atomic<uint32_t>& underruns) noexcept
     {
+        if (stream)
+        {
+            if (frame < blkStart || frame >= blkEnd)
+            {
+                int64_t avail = 0;
+                blk = stream->frames (frame, avail);
+                if (! blk)
+                {
+                    const int64_t b = frame / mmstream::kBlockFrames;
+                    if (b != lastMissPage) { lastMissPage = b; underruns.fetch_add (1, std::memory_order_relaxed); stream->countUnderrun(); }
+                    blkStart = blkEnd = 0;
+                    return 0.0;
+                }
+                blkStart = frame; blkEnd = frame + avail;
+            }
+            const float* p = blk + (size_t) (frame - blkStart) * 2;
+            return (double) ((p[0] + p[1]) * 0.5f);
+        }
         const int64_t page = frame / mmrt::kPageFrames;
         if (page >= buf->pages || ! buf->pageReady (page))
         {
@@ -135,7 +175,11 @@ private:
         return (double) ((p[0] + p[1]) * 0.5f);
     }
 
+    static constexpr int64_t kPrefetchBlocks = 4; // ~340 ms at 48 kHz unity pitch
     const mmrt::ClipBuf* buf = nullptr;
+    mmstream::StreamedSample* stream = nullptr;
+    const float* blk = nullptr; // cached resident block for the current render call only
+    int64_t blkStart = 0, blkEnd = 0;
     Params q;
     double ratio = 1;
     int64_t i = 0, releaseAt = -1, fadeAt = -1, lastMissPage = -1;

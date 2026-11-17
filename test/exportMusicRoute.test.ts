@@ -30,7 +30,8 @@ function before(c: MixChoices): unknown {
     ...(container !== 'wav' ? { container } : {}),
     ...(container === 'mp3' ? { kbps } : {}),
     ...(title.trim() ? { title: title.trim() } : {}),
-    ...(stems !== 'mix' ? { stems: { mode: stems === 'groups' ? 'groups' : 'tracks', ...(withMaster ? { master: true } : {}) } } : {})
+    // `dme` (R12b-dme) did not exist then and passes through; the old two modes map exactly as before.
+    ...(stems !== 'mix' ? { stems: { mode: stems === 'dme' ? 'dme' : stems === 'groups' ? 'groups' : 'tracks',...(withMaster ? { master: true } : {}) } } : {})
   }
 }
 /** The old dialog's Format list: a goal must land on an entry a user could pick by hand. */
@@ -55,7 +56,8 @@ test('every Music goal x destination x quality -> the same RenderRequest the old
       }
     }
   }
-  assert.equal(n, 7 * 3 * 2)
+  // 8 destinations (R12b-dme added Stems > Dialogue, music, effects) x 3 qualities x 2 bases.
+  assert.equal(n, 8 * 3 * 2)
 })
 
 test('goal choices: Mix master = WAV 32-bit float, CD = 16-bit with dither, Stems = one file per track, MP3 keeps its kbps per quality', () => {
@@ -78,6 +80,23 @@ test('Normal recognises the dialog default (WAV 24-bit mix = Release master) and
   const hint = { goal: 'audio' as const, where: 'flac', quality: 'balanced' as const }
   const flac = audioRecipeChoices((resolveAudioGoal('audio', 'flac', 'balanced', caps) as { ok: true; recipe: Parameters<typeof audioRecipeChoices>[0] }).recipe, DEFAULT_MIX_CHOICES)
   assert.deepEqual(recognizeAudioGoal(flac, 'music', caps, hint), hint)
+})
+
+test('a goal pick (and Reset) clears "Also save as" extras, so the pick is recognised instead of staying Custom', () => {
+  const withExtras: MixChoices = { ...DEFAULT_MIX_CHOICES, container: 'aiff', bits: 16, also: ['flac16', 'mp324'] }
+  assert.equal(recognizeAudioGoal(withExtras, 'music', caps), null, 'extra formats read as Custom')
+  assert.equal(recognizeAudioGoal({ ...DEFAULT_MIX_CHOICES, also: ['flac16'] }, 'music', caps), null, 'even on a goal format')
+  const r = resolveAudioGoal('mix', 'master', null, caps)
+  assert.ok(r.ok)
+  const picked = audioRecipeChoices(r.recipe, withExtras)
+  assert.deepEqual(picked.also, [])
+  assert.equal('variants' in mixRenderRequest(picked), false, 'no hidden extra files are rendered')
+  assert.deepEqual(recognizeAudioGoal(picked, 'music', caps), { goal: 'mix', where: 'master', quality: r.recipe.quality })
+})
+
+test('MP3 quality reads in kbps everywhere (the control and Activity wording)', () => {
+  assert.equal(mixSummary({ ...DEFAULT_MIX_CHOICES, container: 'mp3', bits: 24, kbps: 192 }), 'MP3 192 kbps · whole song')
+  assert.equal(mixSummary({ ...DEFAULT_MIX_CHOICES, also: ['mp324'], kbps: 320 }), 'WAV 24-bit + MP3 320 kbps · whole song')
 })
 
 test('footer and summary come from the same choices (SIGNOFF note b); the dialog sends mixRenderRequest', () => {

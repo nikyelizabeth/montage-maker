@@ -1,5 +1,6 @@
 import { automationAtSample, automationRange, type AutomationCurve } from './automation'
 import type { AutomationCommand } from './automationOps'
+import { surroundPanFromNorm, type SurroundPanParam } from './surroundPan'
 import type { TempoMap } from './timebase'
 
 /**
@@ -20,9 +21,21 @@ export const LANE_VALUE_INSET = 7
 /** Inset for a lane `height` px high (smaller in very short lanes so the value range keeps half the height). */
 export const laneInset = (height: number): number => Math.max(0, Math.min(LANE_VALUE_INSET, height / 4))
 
+/**
+ * Display range for volume lanes (data still uses KF_PROPS −60..+24). A tighter window makes
+ * −18/0/−6/−12 dB shapes readable in a 40 px lane (POLISH-B4b curve editor).
+ */
+/** −30..+6 keeps −12↔0 above 8 px in a 40 px lane while still covering typical mix moves. */
+export const VOLUME_LANE_RANGE = { min: -30, max: 6 } as const
+
+/** Visual min/max for lane y mapping (volume uses VOLUME_LANE_RANGE; others use automationRange). */
+export function laneDisplayRange(prop: AutomationCurve['prop']): { min: number; max: number } {
+  return prop === 'volume' ? VOLUME_LANE_RANGE : rangeOf(prop)
+}
+
 /** Value -> y in a lane `height` px high (max at the top, min at the bottom, inset by half a diamond). */
 export function valueToY(prop: AutomationCurve['prop'], v: number, height: number): number {
-  const { min, max } = rangeOf(prop)
+  const { min, max } = laneDisplayRange(prop)
   const t = max > min ? Math.min(1, Math.max(0, (v - min) / (max - min))) : 0
   const pad = laneInset(height)
   return pad + (1 - t) * Math.max(0, height - 2 * pad)
@@ -51,9 +64,9 @@ export function planAutomationMove(c: AutomationCurve, positions: readonly numbe
   return out
 }
 
-/** y inside a lane `height` px high -> value (the inverse of `valueToY`, clamped to the property range). */
+/** y inside a lane `height` px high -> value (the inverse of `valueToY`, clamped to the display range). */
 export function yToValue(prop: AutomationCurve['prop'], y: number, height: number): number {
-  const { min, max } = rangeOf(prop)
+  const { min, max } = laneDisplayRange(prop)
   const pad = laneInset(height)
   const span = Math.max(1, height - 2 * pad)
   const t = Math.min(1, Math.max(0, 1 - (y - pad) / span))
@@ -96,7 +109,20 @@ export const automationValueText = (p: AutomationCurve['prop'], v: number): stri
     return pct === 0 ? 'C' : `${v < 0 ? 'L' : 'R'} ${pct}%`
   }
   if (p === 'pluginParam' || p === 'pluginMix' || p === 'insertParam' || p === 'insertMix') return `${Math.round(v * 100)}%`
+  const sp = SURROUND_LANE[p]
+  if (sp) {
+    const x = surroundPanFromNorm(sp.param, v)
+    return sp.deg ? `${Math.round(x)}°` : `${Math.round(x * 100)}%`
+  }
   return v.toFixed(2)
 }
+/** Surround panner lanes: the panner parameter, its label and whether it is shown in degrees. */
+const SURROUND_LANE: Partial<Record<AutomationCurve['prop'], { param: SurroundPanParam; label: string; deg: boolean }>> = {
+  surroundAzimuth: { param: 'azimuth', label: 'Surround angle', deg: true },
+  surroundElevation: { param: 'elevation', label: 'Surround elevation', deg: true },
+  surroundSpread: { param: 'spread', label: 'Surround spread', deg: false },
+  surroundWidth: { param: 'width', label: 'Surround width', deg: true },
+  surroundLfe: { param: 'lfe', label: 'Surround LFE send', deg: false }
+}
 export const propLabel = (p: AutomationCurve['prop']): string =>
-  p === 'pan' ? 'Pan' : p === 'volume' ? 'Volume' : p === 'pluginParam' ? 'Plugin parameter' : p === 'insertParam' ? 'Effect parameter' : p === 'pluginMix' || p === 'insertMix' ? 'Dry/wet' : p.charAt(0).toUpperCase() + p.slice(1)
+  SURROUND_LANE[p] ? SURROUND_LANE[p]!.label : p === 'pan' ? 'Pan' : p === 'volume' ? 'Volume' : p === 'pluginParam' ? 'Plugin parameter' : p === 'insertParam' ? 'Effect parameter' : p === 'pluginMix' || p === 'insertMix' ? 'Dry/wet' : p.charAt(0).toUpperCase() + p.slice(1)

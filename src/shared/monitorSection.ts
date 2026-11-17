@@ -112,3 +112,13 @@ export function foldMono(l: number, r: number, mono: boolean): [number, number] 
   const m = (l + r) / 2
   return [m, m]
 }
+
+/**
+ * One settled frame of the speaker signal (song playback + monitor bus + solo bus, linear) after the monitor section: mono fold,
+ * then gain. Mirrors MonitorMix::applySection in the native engine, which applies it once to the whole speaker signal (never to
+ * cues, bounces or exports); the engine additionally ramps gain changes over ~5 ms.
+ */
+export function applyMonitorSection(l: number, r: number, o: Pick<MonitorOutput, 'gain' | 'mono'>): [number, number] {
+  const [fl, fr] = foldMono(l, r, o.mono)
+  return [fl * o.gain, fr * o.gain]
+}

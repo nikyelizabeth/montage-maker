@@ -11,8 +11,10 @@
  */
 import { open, rm, type FileHandle } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
-import { DITHER_SEED, RENDER_CHANNELS, aiffHeader, containerLabel, containerOf, renderOutput, swapPcm, validateRenderRequest, wavHeader, wavSizeProblem, type RenderBitDepth, type RenderRequest } from '../shared/audioRender'
+import { DITHER_SEED, RENDER_CHANNELS, aiffHeader, containerLabel, containerOf, renderOutput, swapPcm, validateRenderRequest, wavHeader, wavInfoChunk, wavSizeProblem, type RenderBitDepth, type RenderRequest } from '../shared/audioRender'
 import { ExportConverter } from './exportResample'
+import { exportWavHeader, exportWavSizeProblem, reorderInterleaved, wavChannelPlanFor } from '../shared/channelMask'
+import type { BusFormatId } from '../shared/music/busFormat'
 import { MAX_RENDER_PULL_FRAMES } from '../shared/audioProtocol'
 import type { JobStatus, JobSummary } from '../shared/jobs'
 import { ChunkedWriter, type DomainKey } from './chunked'
@@ -107,6 +109,11 @@ export interface RenderJobParams {
    * it runs once at the end of every attempt (done, failed or cancelled). 32-bit float only (derived audio).
    */
   realtime?: RealtimeCapture
+  /**
+   * R12b: the section's master format. A WAV render whose engine channel count matches it is written with that layout's channel
+   * mask and order (`wavChannelPlanFor`); absent or another count = mono/stereo, else discrete channels.
+   */
+  masterFormat?: BusFormatId
 }
 
 export interface RealtimeCapture {
@@ -217,7 +224,8 @@ export class AudioRenderJobs {
     if (!Number.isInteger(p.lengthSamples) || p.lengthSamples < 1 || !Number.isInteger(p.startSample) || p.startSample < 0) return { ok: false, error: 'There is nothing to render.' }
     const shape = renderOutput(p.request, p.sampleRate, p.lengthSamples)
     if (shape.convert && p.realtime) return { ok: false, error: 'Real-time bounces are written at the project rate in stereo.' }
-    const size = wavSizeProblem(shape.frames, shape.channels, p.request.bitDepth)
+    // An offline WAV render may pass 4 GB (RF64); real-time bounces, AIFF and the FLAC/MP3 encoder stream keep the RIFF limit.
+    const size = (containerOf(p.request) === 'wav' && !p.realtime ? exportWavSizeProblem : wavSizeProblem)(shape.frames, shape.channels, p.request.bitDepth)
     if (size) return { ok: false, error: size }
     if (this.jobs.some((j) => (j.status === 'queued' || j.status === 'running') && samePath(j.p.file, p.file))) return { ok: false, error: 'Another render is already writing that file.' }
     const job: RJob = { id: randomUUID(), p, status: 'queued', createdAt: Date.now(), done: 0, total: p.lengthSamples, abort: new AbortController(), ...(batch ? { batch } : {}) }
@@ -287,11 +295,13 @@ export class AudioRenderJobs {
     bitDepth: number,
     frameBytes: number,
     conv?: ExportConverter,
+    order?: readonly number[],
   ): Promise<{ result: RenderResult; warnings?: string[] }> {
     let bytes = 0
     // With a converter the engine sends float frames; the file gets the converted, quantised bytes (byte counts are the file's).
+    // `order`: WAV file channel order (whole frames per chunk; identity for mono, stereo, LCR and 5.1 returns the chunk as is).
     const put = async (pcm: Uint8Array): Promise<void> => {
-      if (pcm.length > 0) await sink.write(aiff ? swapPcm(pcm, bitDepth === 16 ? 2 : 3) : pcm)
+      if (pcm.length > 0) await sink.write(aiff ? swapPcm(pcm, bitDepth === 16 ? 2 : 3) : order ? reorderInterleaved(pcm, order, bitDepth / 8) : pcm)
       bytes += pcm.length
     }
     const prepareUntil = Date.now() + PLUGIN_PREPARE_MS
@@ -370,10 +380,15 @@ export class AudioRenderJobs {
     const channels = conv ? conv.outChannels : engineChannels
     const frames = shape.convert ? shape.frames : total
     hold.sink = await job.p.openSink()
-    const aiff = containerOf(job.p.request) === 'aiff'
-    await hold.sink.write(aiff ? aiffHeader(channels, shape.rate, bitDepth as 16 | 24, frames, job.p.request.title) : wavHeader(channels, shape.rate, bitDepth, frames))
+    const kind = containerOf(job.p.request)
+    const aiff = kind === 'aiff'
+    const { title, tags } = job.p.request
+    // FLAC/MP3 get their tags from the encoder arguments; the WAV stream piped to it stays bare. A WAV file gets its channel
+    // mask, file channel order and layout chunk (and RF64 past 4 GB); mono/stereo headers are unchanged (channelMask.ts).
+    const plan = kind === 'wav' ? wavChannelPlanFor(channels, job.p.masterFormat) : undefined
+    await hold.sink.write(aiff ? aiffHeader(channels, shape.rate, bitDepth as 16 | 24, frames, title, tags) : plan ? exportWavHeader(plan, shape.rate, bitDepth, frames, wavInfoChunk(title, tags)) : wavHeader(channels, shape.rate, bitDepth, frames, null))
     const frameBytes = engineChannels * (engineDepth / 8)
-    const { result, warnings } = await this.pullOfflinePcm(job, signal, hold.sink, aiff, bitDepth, frameBytes, conv)
+    const { result, warnings } = await this.pullOfflinePcm(job, signal, hold.sink, aiff, bitDepth, frameBytes, conv, plan?.order)
     if (conv && result.bytes !== frames * channels * (bitDepth / 8)) throw new Error('The converted render has the wrong length.')
     if (conv) result.frames = frames
     hold.sessionOpen = false

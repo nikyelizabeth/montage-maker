@@ -1,9 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { HELP_TOPICS, helpTopic, searchHelp, type HelpTopic, type HelpTopicId } from '../../../shared/helpTopics'
+import { offlineHelpPage, offlineHelpPageByPath, offlineHelpPages, searchOfflineHelp } from '../../../shared/offlineHelp'
+import { notificationPanelTop } from '../../../shared/notifications'
 import { screenHelpFor, type HelpScreen } from '../../../shared/screenHelp'
 import { pageTour, tourFor, type TourId, type TourView } from '../../../shared/tours'
 import { Button, IconButton } from '../ui/Button'
 import { useAppOverlay } from '../store/appOverlay'
+import { MarkdownHelpBody } from './MarkdownHelp'
+
+/**
+ * NotifyHelpV1 keycaps: board pairs columns (Space/R, L/Ctrl K, S/M). Source lists are
+ * column-major (left column then right); the 2-col grid is row-major, so interleave.
+ */
+export function boardShortcutPairs<T>(shortcuts: readonly T[]): T[] {
+  if (shortcuts.length < 2) return [...shortcuts]
+  const mid = Math.ceil(shortcuts.length / 2)
+  const out: T[] = []
+  for (let i = 0; i < mid; i++) {
+    out.push(shortcuts[i])
+    if (i + mid < shortcuts.length) out.push(shortcuts[i + mid])
+  }
+  return out
+}
 
 export type HelpTab = 'screen' | 'guides' | 'shortcuts'
 
@@ -14,6 +32,8 @@ interface Props {
   screen?: HelpScreen
   /** A topic to show straight away (from an info button or Ctrl K HELP). */
   initialTopic?: HelpTopicId | null
+  /** Bundled offline Markdown page id (HD-3 / Ctrl K help.page.*). */
+  initialOfflinePage?: string | null
   /** Which tab to open (e.g. Shortcuts from ? with no hover target). */
   initialTab?: HelpTab
   onTour: (id: TourId) => void
@@ -95,6 +115,7 @@ export function TutorialPanel({
   mode,
   screen,
   initialTopic = null,
+  initialOfflinePage = null,
   initialTab = 'screen',
   onTour,
   onDemo,
@@ -104,7 +125,8 @@ export function TutorialPanel({
   useAppOverlay()
   const [query, setQuery] = useState('')
   const [topic, setTopic] = useState<HelpTopicId | null>(initialTopic)
-  const [tab, setTab] = useState<HelpTab>(initialTopic ? 'guides' : initialTab)
+  const [offlineId, setOfflineId] = useState<string | null>(initialOfflinePage)
+  const [tab, setTab] = useState<HelpTab>(initialTopic || initialOfflinePage ? 'guides' : initialTab)
   const panel = useRef<HTMLElement>(null)
   const search = useRef<HTMLInputElement>(null)
   const tour = pageTour(view, mode)
@@ -115,19 +137,59 @@ export function TutorialPanel({
     if (query.trim()) return found
     return [...found.filter((t) => t.view === view), ...found.filter((t) => t.view !== view)]
   }, [query, view])
+  const offlineResults = useMemo(() => searchOfflineHelp(query), [query])
   const searching = query.trim().length > 0
+  const offlinePage = offlineId ? offlineHelpPage(offlineId) : null
+  const openOfflinePath = (path: string): void => {
+    const hit = offlineHelpPageByPath(path) ?? offlineHelpPageByPath(path.replace(/^\.\.\//, ''))
+    if (!hit) return
+    setTopic(null)
+    setOfflineId(hit.id)
+    setTab('guides')
+  }
 
   useEffect(() => {
     setTopic(initialTopic)
-    if (initialTopic) setTab('guides')
+    if (initialTopic) {
+      setOfflineId(null)
+      setTab('guides')
+    }
   }, [initialTopic])
   useEffect(() => {
-    if (initialTab && !initialTopic) setTab(initialTab)
-  }, [initialTab, initialTopic])
+    setOfflineId(initialOfflinePage)
+    if (initialOfflinePage) {
+      setTopic(null)
+      setTab('guides')
+    }
+  }, [initialOfflinePage])
   useEffect(() => {
-    if (!topic) search.current?.focus({ preventScroll: true })
+    if (initialTab && !initialTopic && !initialOfflinePage) setTab(initialTab)
+  }, [initialTab, initialTopic, initialOfflinePage])
+  useEffect(() => {
+    if (!topic && !offlineId) search.current?.focus({ preventScroll: true })
     else panel.current?.querySelector<HTMLElement>('.tutorial-body')?.scrollTo({ top: 0 })
-  }, [topic])
+  }, [topic, offlineId])
+
+  // Sit below the measured top/studio bar so Export, AI, bell, Help and account stay clickable.
+  useEffect(() => {
+    const root = document.documentElement
+    const bar = document.querySelector<HTMLElement>('.header')
+    const place = (): void => {
+      const top = notificationPanelTop(bar?.getBoundingClientRect().bottom ?? null)
+      root.style.setProperty('--help-top', `${top}px`)
+    }
+    place()
+    const ro = typeof ResizeObserver !== 'undefined' && bar ? new ResizeObserver(place) : null
+    if (ro && bar) ro.observe(bar)
+    window.addEventListener('resize', place)
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener('resize', place)
+      root.style.removeProperty('--help-top')
+    }
+  }, [])
+
+  const shortcutRows = useMemo(() => boardShortcutPairs(contextual.shortcuts), [contextual.shortcuts])
 
   return (
     <aside
@@ -139,8 +201,10 @@ export function TutorialPanel({
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return
         e.stopPropagation()
-        if (topic) setTopic(null)
-        else onClose()
+        if (topic || offlineId) {
+          setTopic(null)
+          setOfflineId(null)
+        } else onClose()
       }}
     >
       <header className="tutorial-head">
@@ -167,6 +231,7 @@ export function TutorialPanel({
             onClick={() => {
               setTab(id)
               setTopic(null)
+              setOfflineId(null)
             }}
           >
             {label}
@@ -185,11 +250,19 @@ export function TutorialPanel({
           onChange={(e) => {
             setQuery(e.target.value)
             setTopic(null)
+            setOfflineId(null)
           }}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && results[0]) {
-              setTab('guides')
-              setTopic(results[0].id)
+            if (e.key === 'Enter') {
+              if (results[0]) {
+                setTab('guides')
+                setOfflineId(null)
+                setTopic(results[0].id)
+              } else if (offlineResults[0]) {
+                setTab('guides')
+                setTopic(null)
+                setOfflineId(offlineResults[0].id)
+              }
             }
             if (e.key === 'Escape' && query) {
               e.stopPropagation()
@@ -199,7 +272,7 @@ export function TutorialPanel({
         />
       </label>
       <div className="tutorial-body">
-        {searching && !topic && (
+        {searching && !topic && !offlineId && (
           <ul className="tutorial-list" aria-label="Search results" data-testid="help-search-results">
             {results.map((t) => (
               <li key={t.id}>
@@ -207,6 +280,7 @@ export function TutorialPanel({
                   type="button"
                   onClick={() => {
                     setTab('guides')
+                    setOfflineId(null)
                     setTopic(t.id)
                   }}
                 >
@@ -215,10 +289,26 @@ export function TutorialPanel({
                 </button>
               </li>
             ))}
-            {!results.length && <li className="muted">Nothing found for “{query}”.</li>}
+            {offlineResults.map((p) => (
+              <li key={`off-${p.id}`}>
+                <Button
+                  kind="ghost"
+                  data-testid={`help-offline-hit-${p.id}`}
+                  onClick={() => {
+                    setTab('guides')
+                    setTopic(null)
+                    setOfflineId(p.id)
+                  }}
+                >
+                  <strong>{p.title}</strong>
+                  <span className="muted small">{p.summary}</span>
+                </Button>
+              </li>
+            ))}
+            {!results.length && !offlineResults.length && <li className="muted">Nothing found for “{query}”.</li>}
           </ul>
         )}
-        {!searching && tab === 'screen' && !topic && (
+        {!searching && tab === 'screen' && !topic && !offlineId && (
           <div className="tutorial-page help-screen" data-testid="help-for-screen">
             <h3>{contextual.heading}</h3>
             <ul className="help-screen-list">
@@ -251,7 +341,7 @@ export function TutorialPanel({
             </div>
             <h4 className="help-shortcuts-heading">Shortcuts here</h4>
             <dl className="help-shortcut-grid">
-              {contextual.shortcuts.map((s) => (
+              {shortcutRows.map((s) => (
                 <div key={s.keys + s.label} className="help-shortcut-row">
                   <dt>
                     <kbd>{s.keys}</kbd>
@@ -262,21 +352,56 @@ export function TutorialPanel({
             </dl>
           </div>
         )}
-        {(tab === 'guides' || topic) && (
+        {(tab === 'guides' || topic || offlineId) && (
           <>
             {topic ? (
               <>
-                <button type="button" className="link small" onClick={() => setTopic(null)}>
+                <button
+                  type="button"
+                  className="link small"
+                  onClick={() => {
+                    setTopic(null)
+                    setOfflineId(null)
+                  }}
+                >
                   {searching ? '← Results' : '← All topics'}
                 </button>
-                <TopicBody topic={helpTopic(topic)} onTopic={setTopic} onTour={onTour} />
+                <TopicBody
+                  topic={helpTopic(topic)}
+                  onTopic={(id) => {
+                    setOfflineId(null)
+                    setTopic(id)
+                  }}
+                  onTour={onTour}
+                />
+              </>
+            ) : offlinePage ? (
+              <>
+                <button
+                  type="button"
+                  className="link small help-md-back"
+                  data-testid="help-offline-back"
+                  onClick={() => {
+                    setTopic(null)
+                    setOfflineId(null)
+                  }}
+                >
+                  {searching ? '← Results' : '← All topics'}
+                </button>
+                <MarkdownHelpBody page={offlinePage} onOpenPath={openOfflinePath} />
               </>
             ) : searching ? null : (
               <>
                 <ul className="tutorial-list" aria-label="Guides">
                   {results.map((t) => (
                     <li key={t.id}>
-                      <button type="button" onClick={() => setTopic(t.id)}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOfflineId(null)
+                          setTopic(t.id)
+                        }}
+                      >
                         <strong>{t.title}</strong>
                         <span className="muted small">{t.summary}</span>
                       </button>
@@ -284,17 +409,40 @@ export function TutorialPanel({
                   ))}
                   {!results.length && <li className="muted">Nothing found for “{query}”.</li>}
                 </ul>
-                <p className="muted small">{HELP_TOPICS.length} topics · also searchable in Ctrl K under HELP.</p>
+                <h4 className="help-shortcuts-heading">Offline reference</h4>
+                <ul className="tutorial-list" aria-label="Offline help pages" data-testid="help-offline-list">
+                  {offlineHelpPages()
+                    .slice()
+                    .sort((a, b) => a.title.localeCompare(b.title))
+                    .slice(0, 40)
+                    .map((p) => (
+                      <li key={p.id}>
+                        <Button
+                          kind="ghost"
+                          onClick={() => {
+                            setTopic(null)
+                            setOfflineId(p.id)
+                          }}
+                        >
+                          <strong>{p.title}</strong>
+                          <span className="muted small">{p.summary}</span>
+                        </Button>
+                      </li>
+                    ))}
+                </ul>
+                <p className="muted small">
+                  {HELP_TOPICS.length} guided topics · {offlineHelpPages().length} offline pages · searchable here and in Ctrl K under HELP.
+                </p>
               </>
             )}
           </>
         )}
-        {!searching && tab === 'shortcuts' && !topic && (
+        {!searching && tab === 'shortcuts' && !topic && !offlineId && (
           <div className="help-screen" data-testid="help-shortcuts-tab">
             <h3>Shortcuts · {contextual.heading}</h3>
             <p className="muted small">These keys apply on this screen. Full list: Help → Keyboard shortcuts.</p>
             <dl className="help-shortcut-grid">
-              {contextual.shortcuts.map((s) => (
+              {shortcutRows.map((s) => (
                 <div key={s.keys + s.label} className="help-shortcut-row">
                   <dt>
                     <kbd>{s.keys}</kbd>
@@ -310,7 +458,7 @@ export function TutorialPanel({
         )}
       </div>
       <p className="help-footer" data-testid="help-footer">
-        Works offline · guides ship with the app
+        Works offline · guided topics and Markdown pages ship with the app · no network
       </p>
     </aside>
   )

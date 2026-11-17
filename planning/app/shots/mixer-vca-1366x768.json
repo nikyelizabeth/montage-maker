@@ -1,0 +1,258 @@
+{
+  "size": "1366x768",
+  "shots": [
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-menu-mirage-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-menu-studio-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-menu-hardware-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-menu-light-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-menu-gray-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-menu-pink-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-menu-hc-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-strip-mirage-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-strip-studio-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-strip-hardware-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-strip-light-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-strip-gray-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-strip-pink-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-strip-hc-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-vca-spill-mirage-1366x768.png"
+  ],
+  "base": {
+    "left": -15.051934407703973,
+    "right": -15.051713380047701
+  },
+  "memberPick": true,
+  "menuOpenByTheme": {
+    "mirage": true,
+    "studio": true,
+    "hardware": true,
+    "light": true,
+    "gray": true,
+    "pink": true,
+    "hc": true
+  },
+  "panelByTheme": {
+    "mirage": {
+      "bg": "rgb(23, 26, 33)",
+      "opaque": true,
+      "border": "1px solid",
+      "width": 220,
+      "inWindow": true,
+      "foldRow": true
+    },
+    "studio": {
+      "bg": "rgb(22, 24, 29)",
+      "opaque": true,
+      "border": "1px solid",
+      "width": 220,
+      "inWindow": true,
+      "foldRow": true
+    },
+    "hardware": {
+      "bg": "rgb(20, 22, 26)",
+      "opaque": true,
+      "border": "1px solid",
+      "width": 220,
+      "inWindow": true,
+      "foldRow": true
+    },
+    "light": {
+      "bg": "rgb(255, 255, 255)",
+      "opaque": true,
+      "border": "1px solid",
+      "width": 220,
+      "inWindow": true,
+      "foldRow": true
+    },
+    "gray": {
+      "bg": "rgb(54, 57, 63)",
+      "opaque": true,
+      "border": "1px solid",
+      "width": 220,
+      "inWindow": true,
+      "foldRow": true
+    },
+    "pink": {
+      "bg": "rgb(40, 23, 35)",
+      "opaque": true,
+      "border": "1px solid",
+      "width": 220,
+      "inWindow": true,
+      "foldRow": true
+    },
+    "hc": {
+      "bg": "rgb(10, 10, 15)",
+      "opaque": true,
+      "border": "1px solid",
+      "width": 220,
+      "inWindow": true,
+      "foldRow": true
+    }
+  },
+  "vcaDb": -13.9,
+  "vca": {
+    "left": -28.95192026602032,
+    "right": -15.051713380047701
+  },
+  "stripFit": {
+    "board": 147,
+    "fader": 36,
+    "db": true,
+    "m": true,
+    "s": true,
+    "spill": true,
+    "menu": true,
+    "all": true
+  },
+  "spill": [
+    "vl"
+  ],
+  "unspill": [
+    "vl",
+    "vr"
+  ],
+  "fold": {
+    "left": -28.95192026602032,
+    "right": -15.051713380047701
+  },
+  "tabStart": {
+    "tag": "SUMMARY",
+    "label": "Strip menu of Right",
+    "inVca": false
+  },
+  "tabWalk": [
+    {
+      "name": "fader",
+      "on": true,
+      "ring": true,
+      "label": "VCA VCA 1 volume"
+    },
+    {
+      "name": "M",
+      "on": true,
+      "ring": true,
+      "label": "Mute VCA VCA 1"
+    },
+    {
+      "name": "S",
+      "on": true,
+      "ring": true,
+      "label": "Solo VCA VCA 1"
+    },
+    {
+      "name": "Spill",
+      "on": true,
+      "ring": true,
+      "label": "Spill"
+    },
+    {
+      "name": "⋯",
+      "on": true,
+      "ring": true,
+      "label": "VCA settings"
+    }
+  ],
+  "passAll": true,
+  "results": [
+    {
+      "name": "the stereo WAV is imported and the project saved",
+      "pass": true
+    },
+    {
+      "name": "both strips in the mixer",
+      "pass": true
+    },
+    {
+      "name": "baseline export",
+      "pass": true
+    },
+    {
+      "name": "Add VCA puts a VCA strip in the mixer",
+      "pass": true
+    },
+    {
+      "name": "VCA menu opens",
+      "pass": true
+    },
+    {
+      "name": "Left is a member; the VCA is saved at 0 dB",
+      "pass": true
+    },
+    {
+      "name": "menu panel open for the shot in every theme",
+      "pass": true
+    },
+    {
+      "name": "menu panel opaque, bordered, inside the window, Fold on its own row (every theme)",
+      "pass": true
+    },
+    {
+      "name": "VCA level below 0 dB, Left and Right faders unchanged",
+      "pass": true
+    },
+    {
+      "name": "export: Left lowered by the VCA level, Right unchanged (no summing)",
+      "pass": true
+    },
+    {
+      "name": "VCA dB, M, S, Spill, ⋯ inside the visible docked board (Activity open)",
+      "pass": true
+    },
+    {
+      "name": "one Ctrl Z takes the whole fader move back",
+      "pass": true
+    },
+    {
+      "name": "Spill shows only the VCA members (banner shown)",
+      "pass": true
+    },
+    {
+      "name": "Esc shows every strip again",
+      "pass": true
+    },
+    {
+      "name": "Fold to faders: Left fader = VCA level, VCA at 0 dB",
+      "pass": true
+    },
+    {
+      "name": "export after fold: Left lowered by the same amount",
+      "pass": true
+    },
+    {
+      "name": "Tab reaches VCA fader with a visible focus ring",
+      "pass": true
+    },
+    {
+      "name": "Tab reaches VCA M with a visible focus ring",
+      "pass": true
+    },
+    {
+      "name": "Tab reaches VCA S with a visible focus ring",
+      "pass": true
+    },
+    {
+      "name": "Tab reaches VCA Spill with a visible focus ring",
+      "pass": true
+    },
+    {
+      "name": "Tab reaches VCA ⋯ with a visible focus ring",
+      "pass": true
+    },
+    {
+      "name": "ArrowUp / ArrowDown move the VCA fader",
+      "pass": true
+    },
+    {
+      "name": "Enter on ⋯ opens the VCA panel",
+      "pass": true
+    },
+    {
+      "name": "Esc closes the panel and focus returns to ⋯",
+      "pass": true
+    },
+    {
+      "name": "Enter on Spill spills, Esc ends Spill",
+      "pass": true
+    }
+  ]
+}

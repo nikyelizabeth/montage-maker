@@ -3,6 +3,7 @@
 #include "MidiInputQueue.h"
 #include "MidiInputLease.h"
 #include "MidiSyncInput.h"
+#include "MidiRetroRing.h"
 #include <atomic>
 #include <cstdlib>
 #include <iostream>
@@ -11,6 +12,14 @@
 #ifdef _WIN32
 #include <malloc.h>
 #endif
+
+namespace mmmidi
+{
+struct RetroRingTestAccess
+{
+    template <uint32_t C> static void setSequence (RetroRing<C>& r, uint64_t pos, uint64_t seq) { r.slots[pos & (C - 1)].sequence.store (seq); }
+};
+}
 
 static std::atomic<size_t> allocations { 0 };
 static thread_local bool rtMemoryGuard = false;
@@ -252,7 +261,96 @@ int main()
         rtMemoryGuard = false;
         check (sync.droppedCount() == 600 - 512);
     }
+    {
+        // Retrospective MIDI history: off by default, overwrite-oldest, non-destructive reads, clear, wait-free producers.
+        static RetroRing<16> small;
+        const uint8_t note[] { 0x90, 60, 100 }, prog[] { 0xc1, 7 };
+        RetroPacket page[64]; uint64_t resume = 0, skipped = 0;
+        rtMemoryGuard = true;
+        check (! small.push (note, 3, 1.0, 1.5, 100)); // off: ignored, the callback never waits
+        rtMemoryGuard = false;
+        check (small.read (0, page, 64, resume, skipped) == 0 && small.nextSeq() == 0);
+        small.setEnabled (true);
+        rtMemoryGuard = true;
+        check (small.push (note, 3, 1.25, 1.5, 100) && small.push (prog, 2, 2.0, 2.0, 200));
+        rtMemoryGuard = false;
+        check (small.read (0, page, 64, resume, skipped) == 2 && resume == 2 && skipped == 0);
+        check (page[0].seq == 0 && page[0].size == 3 && page[0].data[0] == 0x90 && page[0].data[1] == 60 && page[0].data[2] == 100);
+        check (page[0].deviceTimeSeconds == 1.25 && page[0].receivedDeviceTimeSeconds == 1.5 && page[0].receivedHostNs == 100);
+        check (page[1].seq == 1 && page[1].size == 2 && page[1].data[0] == 0xc1 && page[1].data[1] == 7 && page[1].receivedHostNs == 200);
+        check (small.read (0, page, 64, resume, skipped) == 2); // reading never consumes
+        check (small.read (2, page, 64, resume, skipped) == 0 && resume == 2); // incremental read from `next`
+        rtMemoryGuard = true;
+        for (int i = 0; i < 40; ++i) small.push (note, 3, 0, 0, 1000 + i); // 42 packets into 16 slots: oldest overwritten
+        rtMemoryGuard = false;
+        check (small.oldestSeq() == 42 - 16 && small.read (0, page, 64, resume, skipped) == 16 && page[0].seq == 26 && page[15].receivedHostNs == 1039 && resume == 42);
+        check (small.read (0, page, 4, resume, skipped) == 4 && resume == 30); // paged
+        small.clear();
+        check (small.read (0, page, 64, resume, skipped) == 0 && small.oldestSeq() == 42);
+        rtMemoryGuard = true;
+        check (small.push (note, 3, 0, 0, 7));
+        rtMemoryGuard = false;
+        check (small.read (0, page, 64, resume, skipped) == 1 && page[0].seq == 42 && page[0].receivedHostNs == 7);
+        small.setEnabled (false);
+        check (small.read (0, page, 64, resume, skipped) == 0 && ! small.push (note, 3, 0, 0, 8));
+        check (! small.push (note, 0, 0, 0, 0) && ! small.push (note, 4, 0, 0, 0));
+
+        // A writer that claimed packet `pos` but has not published it yet: the read stops there (resume = pos), so the
+        // packet is returned by the next read instead of being skipped for good.
+        {
+            static RetroRing<16> mid;
+            mid.setEnabled (true);
+            check (mid.push (note, 3, 0, 0, 1) && mid.push (note, 3, 0, 0, 2) && mid.push (note, 3, 0, 0, 3));
+            RetroRingTestAccess::setSequence (mid, 1, 2 * 1 + 1); // packet 1 "mid-copy"
+            check (mid.read (0, page, 64, resume, skipped) == 1 && resume == 1 && skipped == 0 && page[0].receivedHostNs == 1);
+            RetroRingTestAccess::setSequence (mid, 1, 2 * 1 + 2); // published
+            check (mid.read (resume, page, 64, resume, skipped) == 2 && page[0].receivedHostNs == 2 && page[1].receivedHostNs == 3 && resume == 3);
+        }
+
+        // Concurrency: 4 unsynchronised producers (backend callbacks need not be serialised) against a reader that keeps
+        // snapshotting. Every returned packet must be whole (its fields agree), and sequence numbers strictly increase.
+        static RetroRing<1024> shared;
+        shared.setEnabled (true);
+        std::atomic<bool> done { false };
+        static constexpr int kPerThread = 50000;
+        std::thread producers[4];
+        for (int t = 0; t < 4; ++t)
+            producers[t] = std::thread ([t] {
+                rtMemoryGuard = true;
+                for (int i = 0; i < kPerThread; ++i)
+                {
+                    const int v = t * kPerThread + i;
+                    const uint8_t b[] { uint8_t (0x90 | t), uint8_t (i & 127), uint8_t ((i >> 7) & 127) };
+                    shared.push (b, 3, double (v), double (v) + 0.5, int64_t (v));
+                }
+                rtMemoryGuard = false;
+            });
+        std::thread reader ([&] {
+            static RetroPacket buf[1024];
+            uint64_t r = 0, s = 0;
+            while (! done.load())
+            {
+                const int n = shared.read (0, buf, 1024, r, s);
+                for (int k = 0; k < n; ++k)
+                {
+                    const auto& p = buf[k];
+                    const int v = (int) p.receivedHostNs, t = v / kPerThread, i = v % kPerThread;
+                    check (p.size == 3 && p.deviceTimeSeconds == double (v) && p.receivedDeviceTimeSeconds == double (v) + 0.5);
+                    check (p.data[0] == uint8_t (0x90 | t) && p.data[1] == uint8_t (i & 127) && p.data[2] == uint8_t ((i >> 7) & 127));
+                    check (k == 0 || buf[k - 1].seq < p.seq);
+                }
+            }
+        });
+        for (auto& p : producers) p.join();
+        done.store (true); reader.join();
+        check (shared.nextSeq() == 4 * uint64_t (kPerThread));
+        const int last = shared.read (0, page, 64, resume, skipped);
+        // A writer preempted between claiming and publishing can be lapped; that drops one slot (counted), never tears one.
+        check ((last == 64 && skipped == 0) || shared.collisionCount() > 0);
+        check (last == 0 || page[0].seq >= 4 * uint64_t (kPerThread) - 1024);
+    }
     check(rtAllocations.load()==0&&rtDeallocations.load()==0);
+    std::cout << "Retrospective MIDI history: off by default, overwrite-oldest, non-destructive paged reads, clear, 4-producer torn-read stress, callback allocations=0\n";
     std::cout << "ST6a sync input: clock/MTC classification, off by default, bounded drop counting, callback allocations=0\n";
     std::cout << "Expected-generation dispatch: exact precheck/snapshot and mid-callback replacement retained; clock/observer/counters pass; 200000-event stress; RT allocations=0 deallocations=0\n";
     std::cout << "MIDI queue: timing, boundaries, no-allocation, whole-batch refusal, overflow and 200000-event SPSC pass\n";

@@ -13,6 +13,8 @@ import { sectionToGraph, mediaKey } from '../../src/shared/audioPlayback'
 import { planStems, stemSection } from '../../src/shared/audioRender'
 import { encodeClipChunk } from '../../src/shared/audioStream'
 import { emptyMusicSection, type MusicSection } from '../../src/shared/music/model'
+import { INSERT_PARAMS, newInsert } from '../../src/shared/audioInserts'
+import { stemKeyPlan, type StemKeyOnly } from '../../src/shared/music/stemsKey'
 
 const opts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
 const skip = opts ? false : 'native binary not built (npm run build:native)'
@@ -170,6 +172,65 @@ test('stems null test: stems sum to the mix within 1 LSB (two audio tracks, one 
     for (const s of stems) assert.ok(s.some((v) => Math.abs(v) > 1000), 'each stem has sound')
     console.log(`stems null test: max |sum(stems) - mix| = ${max} LSB (24-bit), mix peak ${peakMix}`)
     assert.ok(max <= 1, `stems sum differs from the mix by ${max} LSB`)
+  } finally {
+    await svc.stop()
+    fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+// R12b-strip-sidechain-finish cp1: 'b' keys a compressor on 'a'. The stems (stemKeyPlan, as audio:render:start builds them:
+// 'b' plays key-only in the stem of 'a') still sum to the mix within 1 LSB; a plain-solo stem of 'a' would not be ducked.
+test('keyed stems null test: the stem of the keyed track is ducked as in the mix; stems sum to the mix within 1 LSB', { skip, timeout: 60000 }, async () => {
+  const svc = new AudioService({ ...opts!, args: [...(opts!.args ?? []), '--test-hooks'], startTimeoutMs: 15000, backoffBaseMs: 100, eventCoalesceMs: 5 })
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mm-stems-key-'))
+  try {
+    assert.equal(await svc.ensureStarted(), true)
+    await load(svc, 1, tone(440, 0.4))
+    await load(svc, 2, tone(660, 0.3))
+    const P = INSERT_PARAMS.compressor.map((p) => p.key)
+    const comp = newInsert('c1', 'compressor')
+    comp.params[P.indexOf('threshold')] = -30
+    comp.params[P.indexOf('ratio')] = 8
+    comp.params[P.indexOf('keySource')] = 1
+    const section: MusicSection = emptyMusicSection(SR)
+    section.tracks = [track('a', 'Music', 'm1', { inserts: [{ ...comp, keyFrom: 'b' }] }), track('b', 'Voice', 'm2', { sends: [{ id: 's2', to: 'fx', level: -9, post: true }] }),
+      { id: 'fx', type: 'aux', name: 'Return', gainDb: 0, pan: 0, mute: false, solo: false } as never]
+    const handles: Record<string, number> = { [mediaKey({ kind: 'music', id: 'm1' })]: 1, [mediaKey({ kind: 'music', id: 'm2' })]: 2 }
+    const jobs = new AudioRenderJobs(svc)
+    const ok = async (): Promise<MediaPrep> => ({ ok: true, missing: [], failed: [] })
+    const render = async (name: string, sec: MusicSection, keyOnly: StemKeyOnly | null = null): Promise<Int32Array> => {
+      const g = sectionToGraph(sec, (k) => handles[k], undefined, keyOnly)
+      assert.ok(g.ok, g.ok ? '' : g.error)
+      const file = path.join(dir, name)
+      const r = jobs.add({
+        title: name, file, sampleRate: SR, startSample: 0, lengthSamples: N,
+        request: { range: { kind: 'selection', start: 0, end: N }, bitDepth: 24, dither: 'none' },
+        prepare: async () => { await req(svc, { type: 'setGraph', graph: g.value }); return ok() },
+        openSink: () => plainSink(file)
+      })
+      assert.ok(r.ok, r.ok ? '' : r.error)
+      await jobs.idle()
+      const st = jobs.list().find((j) => j.id === (r as { id: string }).id)!
+      assert.equal(st.status, 'done', st.error ?? '')
+      return pcm24(file)
+    }
+    const mix = await render('mix.wav', section)
+    const plan = planStems(section, 'Mix', 'wav')
+    assert.deepEqual(plan.map((p) => p.trackIds), [['a'], ['b']])
+    const stems: Int32Array[] = []
+    for (const it of plan) {
+      const kp = stemKeyPlan(section, it.trackIds)
+      stems.push(await render(it.file, kp.section, kp.keyOnly))
+    }
+    assert.ok(stemKeyPlan(section, ['a']).keyOnly?.play.has('b'), 'the voice is key-only in the music stem')
+    const unkeyed = await render('plain-a.wav', stemSection(section, ['a']))
+    let max = 0
+    for (let i = 0; i < mix.length; i++) max = Math.max(max, Math.abs(stems[0]![i]! + stems[1]![i]! - mix[i]!))
+    const rms = (x: Int32Array): number => Math.sqrt(x.reduce((q, v) => q + v * v, 0) / x.length)
+    const duck = 20 * Math.log10(rms(unkeyed) / rms(stems[0]!))
+    console.log(`keyed stems null test: max |sum(stems) - mix| = ${max} LSB; music stem ducked ${duck.toFixed(2)} dB vs a plain-solo stem`)
+    assert.ok(max <= 1, `keyed stems sum differs from the mix by ${max} LSB`)
+    assert.ok(duck > 6, 'the music stem is ducked by the key-only voice')
   } finally {
     await svc.stop()
     fs.rmSync(dir, { recursive: true, force: true })

@@ -5,6 +5,33 @@ import { copyPicks, filterScope, putScope, setScope, transitionScope, type Effec
 import { cloneKeyframes, shiftKeyframes } from './keyframes'
 import type { Arrangement, ClipInstance, OverlayLook, Rect, Scene, ScenePanel } from './model'
 import { clampSpeed, clipSpeed, MAX_REVERSE_SOURCE, remapTime, SPEED_MAX, SPEED_MIN } from './speed'
+import { FPS, fpsToRational, type Fps } from '../music/timebase'
+
+// Frame grid of a project fps: the exact rational (29.97 is 30000/1001), so frame k sits at k * den / num
+// seconds. Edits snap to it and convert back to integer frames, so repeated edits never drift.
+const frameGrid = (fps: number): Fps => fpsToRational(fps) ?? FPS['30']
+/** Length of one frame in seconds. */
+const frameLen = (fps: number): number => {
+  const g = frameGrid(fps)
+  return g.den / g.num
+}
+/** Nearest whole frame count for a time in seconds. */
+const toFrame = (sec: number, fps: number): number => {
+  const g = frameGrid(fps)
+  return Math.round((sec * g.num) / g.den)
+}
+/** A time in seconds snapped to the nearest frame boundary. */
+const onGrid = (sec: number, fps: number): number => {
+  const g = frameGrid(fps)
+  return (toFrame(sec, fps) * g.den) / g.num
+}
+
+/** Length of one frame in seconds on the project fps grid (rational rates included). */
+export const editFrameLen = frameLen
+/** Snap a time in seconds to the nearest whole frame on the project fps grid. */
+export const snapEditSeconds = onGrid
+/** Whole-frame count for a time in seconds on the project fps grid. */
+export const editToFrame = toFrame
 
 /**
  * Hand edits to a stored arrangement. Every edit keeps each panel's clips back to back (ripple):
@@ -115,7 +142,7 @@ function relayout(panel: ScenePanel): number {
  * starts and the montage length. Marks the arrangement as edited by hand.
  */
 export function settleEdits(a: Arrangement, fps: number): void {
-  const frame = 1 / fps
+  const frame = frameLen(fps)
   // Title cards and stretched scenes keep their own length; a single montage scene follows its clips.
   const single = a.scenes.filter((s) => !s.card).length === 1
   for (const scene of a.scenes) {
@@ -124,7 +151,7 @@ export function settleEdits(a: Arrangement, fps: number): void {
       if (p.mirrorOf !== null) continue
       longest = Math.max(longest, relayout(p) - p.offset)
     }
-    if (single && !scene.card && !scene.fixed) scene.duration = Math.max(frame, Math.round(longest * fps) / fps)
+    if (single && !scene.card && !scene.fixed) scene.duration = Math.max(frame, onGrid(longest, fps))
   }
   let t = 0
   for (const scene of a.scenes) {
@@ -140,12 +167,13 @@ export function laneWindow(scene: Scene, panel: ScenePanel): { from: number; to:
   return { from: panel.offset, to: panel.offset + scene.duration }
 }
 
-/** Removes clips from their panels (the library keeps the items). */
+/** Removes clips from their panels (the library keeps the items). Locked lanes are skipped (CE-sync-lock). */
 export function removeClips(a: Arrangement, refs: ClipRef[]): number {
   const drop = new Set(refs.map(refKey))
   let n = 0
   for (const scene of a.scenes)
     for (const p of scene.panels) {
+      if (p.locked === true) continue
       const before = p.clips.length
       p.clips = p.clips.filter((c) => !drop.has(refKey({ scene: scene.id, panel: p.id, clip: c.id })))
       n += before - p.clips.length
@@ -188,10 +216,10 @@ export interface MoveTarget {
 export function moveClips(a: Arrangement, refs: ClipRef[], target: MoveTarget): ClipRef[] {
   const scene = a.scenes.find((s) => s.id === target.scene)
   const dest = scene?.panels.find((p) => p.id === target.panel)
-  if (!scene || !dest || dest.mirrorOf !== null) return refs
+  if (!scene || !dest || dest.mirrorOf !== null || dest.locked === true) return refs
   const moving = refs
     .map((r) => locate(a, r))
-    .filter((l): l is Located => !!l)
+    .filter((l): l is Located => !!l && l.panel.locked !== true)
     .sort((x, y) => x.sceneIndex - y.sceneIndex || x.panel.index - y.panel.index || x.index - y.index)
   if (!moving.length) return refs
   const picked = new Set(moving.map((l) => l.clip))
@@ -224,7 +252,7 @@ export function moveClips(a: Arrangement, refs: ClipRef[], target: MoveTarget): 
  * a clip that ends frozen freezes longer, otherwise it plays (and loops) longer.
  */
 export function setClipDuration(c: ClipInstance, seconds: number, fps: number): void {
-  const d = Math.max(1 / fps, Math.round(seconds * fps) / fps)
+  const d = Math.max(frameLen(fps), onGrid(seconds, fps))
   const delta = d - c.duration
   if (delta < 0) c.hold = Math.max(0, c.hold + delta)
   else if (c.hold > 0) c.hold += delta
@@ -235,7 +263,7 @@ export function setClipDuration(c: ClipInstance, seconds: number, fps: number): 
     else delete c.in
   }
   c.duration = d
-  c.hold = Math.min(c.hold, Math.max(0, d - 1 / fps))
+  c.hold = Math.min(c.hold, Math.max(0, d - frameLen(fps)))
 }
 
 /**
@@ -243,14 +271,14 @@ export function setClipDuration(c: ClipInstance, seconds: number, fps: number): 
  * the source; photos just get shorter or longer. A video can't start before its beginning.
  */
 export function trimClipStart(c: ClipInstance, delta: number, fps: number, item: MediaItem | undefined): void {
-  let dt = Math.round(delta * fps) / fps
-  dt = Math.min(dt, c.duration - 1 / fps)
+  let dt = onGrid(delta, fps)
+  dt = Math.min(dt, c.duration - frameLen(fps))
   const s = clipSpeed(c)
   if (moving(item) && dt < 0 && !item.naturalDuration && !c.reverse && !c.freeze) dt = Math.max(dt, -(c.in ?? 0) / s)
   // Forward: the source start moves by dt × speed. A reversed clip's start shows the end of its stretch, a freeze never moves.
   if (moving(item) && !c.reverse && !c.freeze) setIn(c, (c.in ?? 0) + dt * s, item)
-  c.duration = Math.round((c.duration - dt) * fps) / fps
-  c.hold = Math.min(c.hold, Math.max(0, c.duration - 1 / fps))
+  c.duration = onGrid(c.duration - dt, fps)
+  c.hold = Math.min(c.hold, Math.max(0, c.duration - frameLen(fps)))
   if (c.kf && dt) setKf(c, shiftKeyframes(c.kf, dt))
 }
 
@@ -265,7 +293,7 @@ export function slipClip(c: ClipInstance, delta: number, fps: number, item: Medi
   const before = c.in ?? 0
   const natural = item.naturalDuration
   const max = natural && natural > 0 ? Math.max(0, natural - c.duration * s) : Infinity
-  const want = before - (Math.round(delta * fps) / fps) * s
+  const want = before - onGrid(delta, fps) * s
   const next = Math.max(0, Math.min(max, want))
   if (Math.abs(next - before) < 1e-9) return 0
   if (next > 1e-6) c.in = next
@@ -287,13 +315,13 @@ export function splitClip(a: Arrangement, r: ClipRef, laneTime: number, fps: num
   const l = locate(a, r)
   if (!l) return null
   const c = l.clip
-  const at = Math.round((laneTime - c.start) * fps) / fps
-  if (at < 1 / fps - 1e-9 || at > c.duration - 1 / fps + 1e-9) return null
+  const at = onGrid(laneTime - c.start, fps)
+  if (at < frameLen(fps) - 1e-9 || at > c.duration - frameLen(fps) + 1e-9) return null
   const play = c.duration - c.hold
   const second = structuredCloneClip(c)
   second.id = freshId(l.panel, c.id)
   copyPicks(a, c.id, second.id)
-  second.duration = Math.round((c.duration - at) * fps) / fps
+  second.duration = onGrid(c.duration - at, fps)
   // The halves play on seamlessly, whatever the default transition.
   setScope(second, 'transition', { mode: 'off' })
   const s = clipSpeed(c)
@@ -306,8 +334,8 @@ export function splitClip(a: Arrangement, r: ClipRef, laneTime: number, fps: num
     c.hold = 0
   } else {
     // Frozen from the start: one played frame (the last one before the freeze), then held.
-    second.hold = Math.max(0, second.duration - 1 / fps)
-    if (!c.freeze && !c.reverse) setIn(second, (c.in ?? 0) + Math.max(0, play - 1 / fps) * s, item)
+    second.hold = Math.max(0, second.duration - frameLen(fps))
+    if (!c.freeze && !c.reverse) setIn(second, (c.in ?? 0) + Math.max(0, play - frameLen(fps)) * s, item)
     c.hold = Math.max(0, at - play)
   }
   c.duration = at
@@ -411,7 +439,7 @@ export function setClipSpeed(c: ClipInstance, ch: SpeedChange, ripple: boolean, 
     else c.speed = next
     if (ripple && next !== before) {
       const play = c.duration - c.hold
-      const scaled = Math.max(1 / fps, Math.round(((play * before) / next) * fps) / fps)
+      const scaled = Math.max(frameLen(fps), onGrid((play * before) / next, fps))
       c.duration = scaled + c.hold
     }
   }
@@ -426,6 +454,32 @@ export function setClipSpeed(c: ClipInstance, ch: SpeedChange, ripple: boolean, 
 }
 
 /**
+ * Disable or re-enable a clip on the timeline. Duration and neighbours stay put (no ripple).
+ * `true` stores `disabled`; `false` removes the field so old projects stay byte-stable when unused.
+ */
+export function setClipDisabled(c: ClipInstance, disabled: boolean): void {
+  if (disabled) c.disabled = true
+  else delete c.disabled
+}
+
+/**
+ * Disable or re-enable many clips. Skips missing refs. Returns how many clips changed.
+ * Call `settleEdits` after so a later recipe change cannot regenerate the timeline.
+ */
+export function setClipsDisabled(a: Arrangement, refs: ClipRef[], disabled: boolean): number {
+  let n = 0
+  for (const r of refs) {
+    const l = locate(a, r)
+    if (!l) continue
+    const was = !!l.clip.disabled
+    if (was === disabled) continue
+    setClipDisabled(l.clip, disabled)
+    n++
+  }
+  return n
+}
+
+/**
  * Freeze frame: shows the frame at `laneTime` for `seconds`, as a new still clip placed there (the clip is split
  * in two when `laneTime` is inside it). Later clips move later. Returns the new clip's ref, or null.
  */
@@ -433,23 +487,23 @@ export function freezeFrameAt(a: Arrangement, r: ClipRef, laneTime: number, seco
   const l = locate(a, r)
   if (!l || !item || item.kind !== 'video' || l.clip.freeze) return null
   const c = l.clip
-  const at = Math.min(c.duration, Math.max(0, Math.round((laneTime - c.start) * fps) / fps))
+  const at = Math.min(c.duration, Math.max(0, onGrid(laneTime - c.start, fps)))
   const play = c.duration - c.hold
   // The source time shown at `at` (the last played frame when at or past the end of playing).
   const s = clipSpeed(c)
-  const shown = Math.min(at, Math.max(0, play - 1 / fps))
+  const shown = Math.min(at, Math.max(0, play - frameLen(fps)))
   const natural = item.naturalDuration ?? null
-  const inPoint = c.reverse ? remapTime(c, Math.round(shown * fps), Math.round(play * fps), fps, natural) : (c.in ?? 0) + shown * s
+  const inPoint = c.reverse ? remapTime(c, toFrame(shown, fps), toFrame(play, fps), fps, natural) : (c.in ?? 0) + shown * s
   let after: ClipRef | null = null
-  if (at > 1 / fps - 1e-9 && at < c.duration - 1 / fps + 1e-9) after = splitClip(a, r, c.start + at, fps, item)
-  const dur = Math.max(1 / fps, Math.round(seconds * fps) / fps)
+  if (at > frameLen(fps) - 1e-9 && at < c.duration - frameLen(fps) + 1e-9) after = splitClip(a, r, c.start + at, fps, item)
+  const dur = Math.max(frameLen(fps), onGrid(seconds, fps))
   const still: ClipInstance = { id: freshId(l.panel, `${l.panel.id}.f`), sourceId: c.sourceId, start: 0, duration: dur, hold: 0, filter: 'none', freeze: true }
   const wrapped = natural && natural > 0 ? inPoint % natural : inPoint
   if (wrapped > 1e-6) still.in = wrapped
   if (c.flip) still.flip = c.flip
   if (c.crop) still.crop = { ...c.crop }
   // Inserted between the halves: after the first part, or before the clip when `at` is at its start.
-  const index = after ? l.panel.clips.findIndex((x) => x.id === after!.clip) : at <= 1 / fps - 1e-9 ? l.panel.clips.indexOf(c) : l.panel.clips.indexOf(c) + 1
+  const index = after ? l.panel.clips.findIndex((x) => x.id === after!.clip) : at <= frameLen(fps) - 1e-9 ? l.panel.clips.indexOf(c) : l.panel.clips.indexOf(c) + 1
   l.panel.clips.splice(index, 0, still)
   return { scene: l.scene.id, panel: l.panel.id, clip: still.id }
 }
@@ -506,14 +560,14 @@ export function fillPanel(a: Arrangement, sceneId: string, panelId: string, item
 export function insertClips(a: Arrangement, sceneId: string, panelId: string, before: string | null, items: { item: MediaItem; seconds: number; trimIn?: number }[], fps: number): ClipRef[] {
   const scene = a.scenes.find((s) => s.id === sceneId)
   const panel = scene?.panels.find((p) => p.id === panelId)
-  if (!scene || !panel || panel.mirrorOf !== null || !items.length) return []
+  if (!scene || !panel || panel.mirrorOf !== null || !items.length || panel.locked === true) return []
   const i = before === null ? -1 : panel.clips.findIndex((c) => c.id === before)
   const at = i < 0 ? panel.clips.length : i
   const taken = new Set<string>()
   const made: ClipInstance[] = items.map(({ item, seconds, trimIn }) => {
     const id = freshId(panel, `${panel.id}.${panel.clips.length}`, taken)
     taken.add(id)
-    return { id, sourceId: item.id, start: 0, duration: Math.max(1 / fps, Math.round(seconds * fps) / fps), hold: 0, filter: 'none', ...(trimIn && trimIn > 0 ? { in: trimIn } : {}) }
+    return { id, sourceId: item.id, start: 0, duration: Math.max(frameLen(fps), onGrid(seconds, fps)), hold: 0, filter: 'none', ...(trimIn && trimIn > 0 ? { in: trimIn } : {}) }
   })
   panel.clips.splice(at, 0, ...made)
   return made.map((c) => ({ scene: scene.id, panel: panel.id, clip: c.id }))

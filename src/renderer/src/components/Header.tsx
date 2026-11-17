@@ -326,6 +326,10 @@ export function Header(p: Props): React.JSX.Element {
           { label: 'Quick', checked: p.mode === 'quick', radio: true, onSelect: () => p.onMode('quick') } as MenuItem,
           { label: 'Advanced', checked: p.mode === 'advanced', radio: true, onSelect: () => p.onMode('advanced') } as MenuItem
         ]
+      : []),
+    // POLISH-B5: when the song-bar fit moves AI off the bar, keep it reachable from More.
+    ...(barFit.overflow.includes('assistant') && p.assistantShown
+      ? [{ label: 'AI', checked: !!p.assistantOpen, onSelect: () => p.onAssistant?.() } as MenuItem]
       : [])
   ]
   const aiButton = <HeaderAiButton shown={!!p.assistantShown} open={p.assistantOpen} onClick={p.onAssistant} />

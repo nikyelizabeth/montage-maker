@@ -27,6 +27,44 @@ export const INPUT_ROW_COLORS: readonly string[] = Object.freeze([
   '#e5484d', '#f76b15', '#f5d90a', '#30a46c', '#12a594', '#0090ff', '#6e56cf', '#d6409f'
 ])
 
+/** Short names for `INPUT_ROW_COLORS` (same order), shown next to the swatch so a colour is never a raw hex. */
+const INPUT_ROW_COLOR_NAMES: readonly string[] = Object.freeze(['Red', 'Orange', 'Yellow', 'Green', 'Teal', 'Blue', 'Purple', 'Pink'])
+
+/** "Red", "Blue", ... for a palette colour; "Default" for none; "Custom" for a hex outside the palette. */
+export function inputColorName(color: string | null | undefined): string {
+  if (!color) return 'Default'
+  const i = INPUT_ROW_COLORS.indexOf(color.toLowerCase())
+  return i >= 0 ? INPUT_ROW_COLOR_NAMES[i] ?? 'Custom' : 'Custom'
+}
+
+/** Row pairing as state + action labels: "Mono" with "Pair with next", "Stereo 1+2" with "Split". */
+export function inputPairingLabels(pairing: InputPairing, channels: readonly number[]): { state: string; action: string } {
+  if (pairing === 'stereo') return { state: `Stereo ${(channels[0] ?? 0) + 1}+${(channels[1] ?? 0) + 1}`, action: 'Split' }
+  return { state: 'Mono', action: 'Pair with next' }
+}
+
+/** Why a mono row cannot be paired, or null when it can (last row / next row already paired). */
+export function inputPairBlockedReason(rows: readonly MultiInputGridRow[], index: number): string | null {
+  const row = rows[index]
+  if (!row || row.pairing !== 'mono') return null
+  const next = rows[index + 1]
+  if (!next) return 'Last input: there is no next input to pair with'
+  if (next.pairing !== 'mono') return 'The next input is already part of a stereo pair'
+  return null
+}
+
+/** Interface name for the dialog heading: a raw backend id ("unknown", "wasapi") or empty label reads as "this audio input". */
+export function friendlyInterfaceLabel(label: string | null | undefined): string {
+  const t = (label ?? '').trim()
+  if (!t || /^(unknown|default|audio input|null|wasapi|asio|none)$/i.test(t)) return 'this audio input'
+  return t
+}
+
+/** Note after Create tracks: existing audio tracks are renamed, missing ones created. */
+export function bandSetupDoneNote(count: number): string {
+  return `Set up ${count} track${count === 1 ? '' : 's'} (renamed or created).`
+}
+
 export type InputPairing = 'mono' | 'stereo'
 
 export interface InputPresetRow {

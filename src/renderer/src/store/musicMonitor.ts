@@ -5,6 +5,7 @@
  */
 import { validateRecStatus } from '../../../shared/audioProtocol'
 import type { SoloMode } from '../../../shared/monitorSection'
+import type { SpeakerMaps } from '../../../shared/monitorSpeakers'
 
 export const MONITOR_CHANGED_EVENT = 'mm-monitor-changed'
 
@@ -23,6 +24,8 @@ export interface MonitorUiState {
   cues: MonitorCue[]
   talkback: MonitorTalkback
   talkbackOn: boolean
+  /** R12b-monitoring: speaker map / trim / delay / bass management per speaker set (absent from an older main). */
+  speakerMaps?: SpeakerMaps
 }
 export interface MonitorUiStatus { active: boolean; talkback: boolean; feedback: boolean; latencyMs: number | null; warnings: string[] }
 export type MonitorReply = { ok: boolean; error?: string; state?: MonitorUiState; status?: MonitorUiStatus | null }

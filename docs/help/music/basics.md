@@ -6,7 +6,9 @@ Music Studio opens the audio arrangement, transport and basic mixer in the same 
 
 1. Choose **New Music Project** from Home or File and create the starter song.
 2. Choose **Add audio…** (in the Music Studio toolbar beside the engine status; **Open device setup…** is there too, and on a narrow window both fold into **More** and still work from the command search) and select an audio file, or drop supported audio from the Library. Ordinary added files are referenced; keep the original in place.
-3. Play with the transport. Select and drag an audio clip to move it; drag its edge to trim. Use Snap and the Bars/Seconds ruler to position it. Each completed edit can be undone.
+3. Play with the transport (or **Edit › Playback › Play / stop music**, Space, or Ctrl K). Select and drag an audio clip to move it; drag its edge to trim. Use Snap and the Bars/Seconds ruler to position it. Each completed edit can be undone.
+
+   ![Edit › Playback with Play / stop music and Record MIDI](images/music-transport-edit-playback.png)
 4. Use audio-track gain, pan, mute/solo and Master gain for the basic mix. **Memory locations** (Mixer Tools, or Ctrl+Shift+M) store named positions to recall while you mix — see [Memory locations](memory-locations.md). Save the project before closing, then reopen it to check the same clips and sources.
 5. Route in the mixer (stereo): under a strip, **Output** sends it to Master, a group or a return. **Add group** and **Add return** create a group (a bus that several tracks can send to; it has its own fader) or an effects return. Returns are **solo safe** by default (they stay audible when other strips are soloed so sends keep sounding); **Ctrl+click** **S** on a return to turn that off or on — see [Monitoring](monitoring.md#solo-safe-on-returns). **Ø** inverts polarity. Each change is one Undo step, and a change that would make a loop is refused with a message. Playback and WAV export use the same routing.
    - **Inserts** (the effect rows at the top of a strip): click a built-in effect such as EQ or Comp to open **Effects on <track>** with its editor open. There you add an effect (**+ Insert**, or one of the presets), switch it on or off (●), move it up or down in the signal order (↑ ↓), remove it (×) and change its settings. Click the first empty row (–) to add one, or **+n** when the strip has more effects than rows. The Master strip works the same way. The editors, presets, A/B and automation lanes are described in [built-in effects](effects.md). A plugin row shows that plugin's own editor window; if the plugin is not running (crashed, missing or over the limit) its **Plugins** dialog opens instead and says why. **Plugins…** in the effects dialog adds a plugin.
@@ -88,7 +90,7 @@ A locked strip refuses these changes and the message says why. A refused change 
 
 ## Shortcuts
 
-With Music Studio focused: **Space** play/stop, **Left/Right** move one beat, **L** toggle loop. **Delete** removes selected clips from the arrangement, leaving source files intact. **S** splits the selected audio clip at the playhead and **Ctrl+D** duplicates it (see Edit audio clips). Standard Undo/Redo follows the app's shortcut list; typing in a text field keeps its text-edit keys.
+With Music Studio focused: **Space** play/stop (same as **Edit › Playback › Play / stop music**), **Left/Right** move one beat, **L** toggle loop. **Delete** removes selected clips from the arrangement, leaving source files intact. **S** splits the selected audio clip at the playhead and **Ctrl+D** duplicates it (see Edit audio clips). Standard Undo/Redo follows the app's shortcut list; typing in a text field keeps its text-edit keys.
 
 **Track heights:** choose Compact, Normal or Expanded for all tracks or one track, drag a track's bottom edge, or press **Alt+Up/Down** for vertical zoom. Waveforms follow the lane height, and heights are saved with the project view. **Mixer and arrangement split:** drag the separator between them (or focus it and use the arrow keys). **Lower panel:** **Alt+L** collapses or opens the tabbed panel (Piano roll, Clip editor, Song properties); double-clicking an audio clip opens the Clip editor tab. All music-workspace text is at least 11 px and its buttons at least 24 px.
 
@@ -104,4 +106,4 @@ Quick/Standard/Pro across every studio is planned, not three fully shipped music
 
 ![Real Music Studio starter project](images/music-overview.png)
 
-Related: [Devices](devices.md), [Recording](recording.md), [WAV export](export-wav.md). Full creator journey status is in J1; this page is not a claim that mastering/artwork/music-video stages are complete.
+Related: [Devices](devices.md), [Recording](recording.md), [Mix as audio file](export-wav.md). Full creator journey status is in J1; this page is not a claim that mastering/artwork/music-video stages are complete.

@@ -22,7 +22,9 @@ import {
   SKIN_ACCENT_OVERRIDES,
   SKIN_SURFACES,
   THEME_MODES,
+  checkCustomAccent,
   contrast,
+  customColorsForSkin,
   mix,
   skinAccentColors,
   skinBase,
@@ -31,7 +33,7 @@ import {
   type Surfaces,
   type ThemeSkin
 } from '../src/shared/appearance'
-import { TRACK_PALETTE } from '../src/shared/designTokens'
+import { STATE_ERROR_TEXT_TOWARD, TRACK_PALETTE } from '../src/shared/designTokens'
 
 const SKINS = THEME_MODES.filter((m): m is ThemeSkin => m !== 'system')
 
@@ -104,6 +106,21 @@ test('every theme: text tokens read on every surface (text 7:1, muted / status 4
       need(out, `${v.name} text on ${sn}`, v.s.text, sv, 7)
       for (const k of ['muted', 'danger', 'warn', 'ok'] as const) need(out, `${v.name} ${k} on ${sn}`, v.s[k], sv, 4.5)
     }
+  })
+  assert.deepEqual(bad, [])
+})
+
+test('every theme: --state-error-text reads on --surface-raised (4.5:1; danger alone fails ~3.5:1)', () => {
+  const tokens = readSource(new URL('../src/renderer/src/ui/tokens.css', import.meta.url))
+  const dangerPct = Math.round((1 - STATE_ERROR_TEXT_TOWARD) * 100)
+  assert.match(tokens, new RegExp(`--state-error-text: color-mix\\(in srgb, var\\(--danger\\) ${dangerPct}%, white\\)`))
+  assert.match(tokens, new RegExp(`:root\\[data-theme='light'\\][^{]*\\{[^}]*--state-error-text: color-mix\\(in srgb, var\\(--danger\\) ${dangerPct}%, black\\)`))
+  const bad = failures((v, out) => {
+    // --surface-raised = color-mix(panel-2 85%, text) ≡ mix(panel2, text, 0.15)
+    const raised = mix(v.s.panel2, v.s.text, 0.15)
+    const toward = v.base === 'dark' ? '#ffffff' : '#000000'
+    const errText = mix(v.s.danger, toward, STATE_ERROR_TEXT_TOWARD)
+    need(out, `${v.name} state-error-text on raised`, errText, raised, 4.5)
   })
   assert.deepEqual(bad, [])
 })
@@ -246,5 +263,49 @@ test('every theme: disabled controls (40% opacity) differ visibly from enabled o
     const disabled = mix(v.s.panel, v.s.text, 0.4)
     need(out, `${v.name} enabled vs disabled text`, v.s.text, disabled, 2)
   })
+  assert.deepEqual(bad, [])
+})
+
+test('custom accent: sampled colours that pass checkCustomAccent stay ≥3:1 on every skin surface and accent2 ≥4.5:1 on panel-2', () => {
+  // 64 hex samples across the hue wheel at a few saturations/lightnesses (QA-all-themes-sweep-followups).
+  const samples: string[] = []
+  for (let h = 0; h < 360; h += 45) {
+    for (const s of [55, 75]) {
+      for (const l of [38, 48, 58, 68]) {
+        const c = (n: number): string => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, '0')
+        const a = (h / 60) % 6
+        const cVal = (s / 100) * (1 - Math.abs((l / 50) - 1))
+        const x = cVal * (1 - Math.abs((a % 2) - 1))
+        const m = l / 100 - cVal / 2
+        let r = 0,
+          g = 0,
+          b = 0
+        if (a < 1) [r, g, b] = [cVal, x, 0]
+        else if (a < 2) [r, g, b] = [x, cVal, 0]
+        else if (a < 3) [r, g, b] = [0, cVal, x]
+        else if (a < 4) [r, g, b] = [0, x, cVal]
+        else if (a < 5) [r, g, b] = [x, 0, cVal]
+        else [r, g, b] = [cVal, 0, x]
+        samples.push(`#${c((r + m) * 255)}${c((g + m) * 255)}${c((b + m) * 255)}`)
+      }
+    }
+  }
+  assert.equal(samples.length, 64)
+  // Also probe known good mid accents (narrow window: dark enough on Light, light enough on Gray).
+  for (const hex of ['#3b82f6', '#2563eb', '#7c3aed', '#0d9488', '#ca8a04', '#ea580c', '#db2777', '#4f46e5']) {
+    if (!samples.includes(hex)) samples.push(hex)
+  }
+  const accepted = samples.filter((hex) => checkCustomAccent(hex).ok)
+  assert.ok(accepted.length >= 4, `expected several accepted samples, got ${accepted.length}`)
+  const bad: string[] = []
+  for (const hex of accepted) {
+    for (const skin of SKINS) {
+      const s = SKIN_SURFACES[skin]
+      if (contrast(hex, s.panel) < 3 || contrast(hex, s.bg) < 3) bad.push(`${hex} on ${skin} fill`)
+      const c = customColorsForSkin(hex, skin)
+      if (contrast(c.accent2, s.panel2) < 4.5) bad.push(`${hex} accent2 on ${skin}`)
+      if (contrast(c.fg, hex) < 3) bad.push(`${hex} fg on fill`)
+    }
+  }
   assert.deepEqual(bad, [])
 })

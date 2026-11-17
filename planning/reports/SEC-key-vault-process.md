@@ -1,24 +1,37 @@
-# SEC-key-vault-process: checkpoints 1 and 2a (part 1)
+# SEC-key-vault-process: checkpoints 1, 2a (complete) and 2b
 Agent: Claude
-Result: partial (cp2a part 1 done; rest of the chain remains, Status stays ready)
+Result: partial (cp1, cp2a, cp2b done; cp3 and cp4 remain, Status stays ready)
 
 ## Checkpoint 1: senior-engineer design review (sonnet): verdict APPROVE WITH CONDITIONS
-Approved by the manager 2026-11-14 (planning/approvals/SEC-key-vault-process-cp1-APPROVED.md). Blockers: (1) keyFor returns raw Buffers, replace with handleFor behind one CryptoBackend; (2) appKey must become a handle; (3) JS fallback never silent; (4) do not copy the audio-service pipe pattern (no DACL/PID check). Full decisions: key placement in vault, epoch revocation, strict-vault setting (OFF by default per manager condition 2), 300 MB/s gate, Argon2 reference + BSD-2 scrypt, process DACL, protocol sketch (frame `u32 len | u8 op | u32 reqId | payload`).
+Approved by the manager 2026-11-14 (planning/approvals/SEC-key-vault-process-cp1-APPROVED.md). Blockers: (1) keyFor returns raw Buffers, replace with handleFor behind one CryptoBackend; (2) appKey must become a handle; (3) JS fallback never silent; (4) do not copy the audio-service pipe pattern (no DACL/PID check).
 
-## Checkpoint 2a part 1 (this session)
-- New `src/main/vault/cryptoBackend.ts`: `KeyHandle {h, epoch, domainId}`, `RevokedError`, `CryptoBackend` interface (adopt, revoke, isLive, sealChunk, openChunk) and `JsCryptoBackend` (HKDF per-file key cache of 64, wiped on revoke; format identical to chunked.ts MMENC2: AAD = header, nonce passed by caller). No change to MMENC2, wrap formats, DomainWrap or KDF params.
-- `Keyring.handleFor(id, scope)` (same scope rules as keyFor) and `cryptoBackend.revoke(id)` on every lock before the key is zeroed. `keyFor` is unchanged so nothing breaks while callers migrate.
-- `test/cryptoBackend.test.ts` (4 tests): backend seal read by `decryptChunked` and the reverse, tamper / wrong last flag / short input fail with no plaintext, revoke + epoch, handleFor follows lock and scope.
-- Known gap (blocker 2, next): APP_DOMAIN handles are keyed by buffer identity of `appKey()`, and app lock does not revoke yet.
+## Checkpoint 2a (complete)
+CryptoBackend + handleFor, all keyFor callers migrated, app key as handle, raw-key lint ban (test/rawKeyBan.test.ts). Details in CODEX-TASK STATE history and git log.
+
+## Checkpoint 2b: vault skeleton, authenticated pipe, benchmark
+Touched modules: new `native/vault/` (standalone CMake project, Windows CNG only, no JUCE/FFmpeg/plugins/web/network, no third-party code), new `src/main/vaultClient.ts`, `scripts/build-vault.mjs` + `npm run build:vault`, `.gitignore`, `test/vaultClient.test.ts`, `docs/MAP.md` regenerated. Not wired into the app, installer or build:native yet (no behaviour change anywhere). No change to MMENC2, wrap formats, DomainWrap or KDF params.
+- Pipe: random per-launch name (hex arg validated), `FILE_FLAG_FIRST_PIPE_INSTANCE` (no squatting), one instance, `PIPE_REJECT_REMOTE_CLIENTS`, protected DACL granting only the current user SID, `GetNamedPipeClientProcessId == --parent`.
+- Auth: 32-byte launch secret over the child's stdin (not argv); first frame must be HELLO with HMAC proof, the vault answers with its own HMAC proof so a spoofed server fails on the client. Any op before HELLO gets `notAuthenticated` and the session is dropped.
+- Handles: opaque random u64; keys in a `VirtualLock`ed slab (PING reports `keysLocked`, never silently weaker); revoke wipes; vault wipes and exits when the client disconnects or the parent dies.
+- Ops: hello, ping, importKey, revoke, sealChunk, openChunk (HKDF-SHA256 file key, AES-256-GCM; nonce and AAD passed by caller so the format logic stays in chunked.ts). One-entry per-file key cache, destroyed on revoke/exit.
+- Client is synchronous (blocking pipe I/O) so a vault backend can implement the existing synchronous CryptoBackend; pipelined `sealChunks`/`openChunks` (window 8 x 64 KiB, all-or-nothing, pipe stays in sync after a failure).
 
 ## Tests (real output)
-`node --import ./test/ts-hooks.mjs --test test/cryptoBackend.test.ts test/keyring.test.ts`: tests 20, pass 20, fail 0.
-`npm run typecheck`: clean. `npm run docs:map` regenerated MAP. `npm run lint:boundaries`: only pre-existing warnings.
-Full `npm test` not run (last commit of the stage not reached).
+`node --import ./test/ts-hooks.mjs --test test/vaultClient.test.ts`: 5 pass, 0 fail.
+Throughput (64 KiB chunk open, this PC, not QUIET): `vault open: single 290 MB/s, pipelined x8 577 MB/s; JS open 820 MB/s`. A single synchronous round trip is just under 300 (compute + copies; ping round trip is 27 us); the 300 MB/s budget is met by the pipelined path that cp3's reader must use. Recorded as a cp3 requirement.
+`npm run typecheck`: clean. Full `npm test`: tests 4994, pass 4987, fail 0, skipped 7. `npm run docs:map:check` was stale, regenerated.
+The tests skip (with a message) if mm-vault.exe is not built; this PC built it with `npm run build:vault`.
 
-## Not done
-cp2a part 2: migrate the 45 `keyFor(` call sites in 16 files (chunked, library/*, jobs, proxies, audio*, projects, index) to handles; appKey handle; lint ban of keyFor outside keyring/JS backend. cp2b: `native/vault/` skeleton, authenticated pipe, throughput benchmark. cp3, cp4 as in the task.
-Follow-up queue file: none created (task still Status: ready and continues from STATE).
+## Decisions
+- Standalone CMake project (not added to the JUCE audio-service build) to keep the vault minimal and the release build untouched until it ships in the installer.
+- Sync client rather than async: matches the existing sync CryptoBackend interface; main thread blocks the same as the JS crypto does today.
+
+## Not done / residual
+- cp3: VaultCryptoBackend, pipelined reads in chunked.ts, wrap/unwrap/KDF in the vault (Argon2/scrypt licences into docs/DEPENDENCIES.md), KAT on a corpus of existing MMENC2 files, explicit logged JS-fallback choice at unlock, strict-vault setting off by default.
+- cp4: process DACL (VM_READ etc.), residual risk documentation. Hardening (s3g) is separate.
+- A vault whose parent exits while serving calls `ExitProcess` from the watchdog thread without synchronising with the worker; acceptable because the process is ending and keys are zeroed first, noted for cp4 review.
+- Manager: delete `test/vaultPing.scratch.test.ts` (placeholder; agents cannot delete files).
+Follow-up queue file: none (task continues from STATE).
 
 ## Commits
 See git log (subject ends with `(Claude)`).

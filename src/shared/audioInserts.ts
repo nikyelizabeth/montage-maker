@@ -9,12 +9,19 @@ export const MAX_INSERTS = 6
 export const MAX_INSERT_PARAMS = 32
 
 /** Append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): the saved string is the identity, ids are never renumbered. */
-export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility', 'convReverb'] as const
+export const INSERT_TYPES = ['eq', 'highpass', 'lowpass', 'compressor', 'limiter', 'gate', 'delay', 'reverb', 'parametricEq', 'chorus', 'flanger', 'saturation', 'utility', 'convReverb', 'deEsser', 'multiband', 'hardware'] as const
 export type InsertType = (typeof INSERT_TYPES)[number]
 /** Native type id (0 is "none"). */
-export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14 }
+export const INSERT_TYPE_ID: Record<InsertType, number> = { eq: 1, highpass: 2, lowpass: 3, compressor: 4, limiter: 5, gate: 6, delay: 7, reverb: 8, parametricEq: 9, chorus: 12, flanger: 13, saturation: 10, utility: 11, convReverb: 14, deEsser: 15, multiband: 16, hardware: 17 }
+/** Types offered in the "+ Insert" menu (a type whose editor is not finished is left out here while it ships dark). */
+export const OFFERED_INSERT_TYPES: readonly InsertType[] = INSERT_TYPES
+/** Hardware insert (native FxType 17): device channels it may address and the largest round trip it reports (kHwCh, kMaxHwLat). */
+export const HW_INSERT_CHANNELS = 32
+export const HW_INSERT_MAX_LATENCY = 131072
 /** The types a 1.6.10 build knows, with their parameter counts: a chain using anything else grows the saved format. */
 const V1_PARAM_COUNTS: Partial<Record<InsertType, number>> = { eq: 12, highpass: 2, lowpass: 2, compressor: 6, limiter: 3, gate: 6, delay: 4, reverb: 3 }
+/** Types added after 1.6.10 that later got appended parameters: their parameter count in the release that added them. */
+const FIRST_PARAM_COUNTS: Partial<Record<InsertType, number>> = { parametricEq: 29 }
 
 export interface ParamSpec {
   key: string
@@ -27,6 +34,8 @@ export interface ParamSpec {
   steps?: readonly number[]
   /** Choice names for `steps`, same order (labels for editors). */
   stepLabels?: readonly string[]
+  /** Optional tooltip per choice in `steps`, same order (e.g. the latency/CPU cost of an oversampling factor). */
+  stepTitles?: readonly string[]
   /** The value may be automated (built-in parameter automation, task 3589g, addresses it by `key`). */
   automatable?: boolean
   /** Stored and sent like any parameter but not offered in editors yet (the feature behind it is not finished). */
@@ -60,6 +69,31 @@ const keyParams = (): ParamSpec[] => [
   { key: 'keyHighPass', label: 'Key high-pass', unit: 'Hz', min: 0, max: 500, def: 0, automatable: true }
 ]
 
+/**
+ * Stereo mode of the compressor, gate and parametric EQ (native stereoMode in Dsp.h): stereo (left/right, linked), or only the
+ * mid ((L+R)/2) or only the side ((L-R)/2) is processed and the other part passes unchanged. A mode change restarts the
+ * processor's state, so it is a choice and not automatable.
+ */
+export const STEREO_MODE_LABELS = ['Stereo', 'Mid only', 'Side only'] as const
+const stereoModeParam = (): ParamSpec => ({ key: 'stereoMode', label: 'Stereo mode', unit: '', min: 0, max: 2, def: 0, steps: [0, 1, 2], stepLabels: STEREO_MODE_LABELS })
+/** Oversampling cascade latency in frames per factor (native oversampleLatency; independent of the sample rate). */
+export const OVERSAMPLE_LATENCY_FRAMES: Readonly<Record<number, number>> = { 1: 0, 2: 43, 4: 50, 8: 53 }
+/**
+ * Oversampling choice of the nonlinear built-ins (saturation, compressor, limiter): 1x / 2x / 4x / 8x through the native
+ * Oversample.h cascade. Each factor is a latency reported to PDC (OVERSAMPLE_LATENCY_FRAMES), so it is a choice and not
+ * automatable. Compressor and limiter default to 1x (the sound of projects saved before the choice existed).
+ * `exactLatency`: the added latency is exactly the cascade's (saturation, compressor) and is named in samples; the limiter's
+ * also depends on the sample rate and Peak mode (limiterLatencyFrames), so its tooltip says "adds latency" without a number.
+ */
+const oversampleParam = (def: 1 | 2, exactLatency: boolean): ParamSpec => ({
+  key: 'oversample', label: 'Oversampling', unit: '', min: 1, max: 8, def, steps: [1, 2, 4, 8], stepLabels: ['1x', '2x', '4x', '8x'],
+  stepTitles: [1, 2, 4, 8].map((f) =>
+    f === 1
+      ? 'No oversampling: no added latency'
+      : `Less aliasing; adds ${exactLatency ? `${OVERSAMPLE_LATENCY_FRAMES[f]} samples of ` : ''}latency and about ${f}x the CPU`
+  )
+})
+
 // ---- tempo sync (delay, chorus, flanger): note values, native noteBeats() in Dsp.h ----
 /** Note value choices: index / 3 = 1/1 .. 1/32, index % 3 = straight, dotted, triplet. 9 = 1/8. */
 export const NOTE_VALUE_STEPS = Array.from({ length: 18 }, (_, i) => i)
@@ -86,6 +120,20 @@ const eqBand = (n: number, freq: number, q: number): ParamSpec[] => [
   { key: `q${n}`, label: `Band ${n} Q`, unit: '', min: 0.1, max: n === 1 || n === 4 ? 4 : 18, def: q }
 ]
 
+// ---- multiband compressor (MX-7), native layout in native/audio-service/src/Multiband.h ----
+export const MB_MAX_BANDS = 5
+/** Look-ahead choices in ms (each one is a latency the engine reports to PDC). */
+export const MB_LOOKAHEAD_MS = [0, 1, 2, 5, 10] as const
+/** Index of band n's (1-based) threshold; ratio, attack, release, gain follow. */
+export const mbBandParam = (n: number): number => 5 + 5 * (n - 1)
+const mbBand = (n: number, attack: number, release: number): ParamSpec[] => [
+  { key: `b${n}threshold`, label: `Band ${n} threshold`, unit: 'dB', min: -60, max: 0, def: -20, automatable: true },
+  { key: `b${n}ratio`, label: `Band ${n} ratio`, unit: ':1', min: 1, max: 20, def: 2, automatable: true },
+  { key: `b${n}attack`, label: `Band ${n} attack`, unit: 'ms', min: 0.1, max: 200, def: attack, automatable: true },
+  { key: `b${n}release`, label: `Band ${n} release`, unit: 'ms', min: 5, max: 2000, def: release, automatable: true },
+  { key: `b${n}gain`, label: `Band ${n} gain`, unit: 'dB', min: -24, max: 24, def: 0, automatable: true }
+]
+
 /** Parameter tables in native order (p[0], p[1], ...). */
 export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
   eq: [...eqBand(1, 100, 0.7), ...eqBand(2, 400, 1), ...eqBand(3, 2500, 1), ...eqBand(4, 8000, 0.7)],
@@ -106,14 +154,19 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'knee', label: 'Knee', unit: 'dB', min: 0, max: 24, def: 6 },
     { key: 'makeup', label: 'Makeup gain', unit: 'dB', min: -24, max: 24, def: 0 },
     ...keyParams(),
-    { key: 'detector', label: 'Detector', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Peak', 'RMS'] }
+    { key: 'detector', label: 'Detector', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Peak', 'RMS'] },
+    stereoModeParam(),
+    // detector, gain computer and gain at the high rate: fast settings stop folding back as aliasing
+    oversampleParam(1, true)
   ],
   limiter: [
     { key: 'ceiling', label: 'Ceiling', unit: 'dBFS', min: -24, max: 0, def: -1 },
     { key: 'release', label: 'Release', unit: 'ms', min: 1, max: 2000, def: 80 },
     { key: 'input', label: 'Input gain', unit: 'dB', min: -12, max: 24, def: 0 },
     // true peak: the ceiling is in dBTP (4x oversampled detector) and the look-ahead grows by the filter delay (not automatable)
-    { key: 'mode', label: 'Peak mode', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Sample peak', 'True peak'] }
+    { key: 'mode', label: 'Peak mode', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Sample peak', 'True peak'] },
+    // the detector reads the oversampled input and the gain is applied at the high rate; latency limiterLatencyFrames
+    oversampleParam(1, false)
   ],
   gate: [
     { key: 'threshold', label: 'Threshold', unit: 'dB', min: -90, max: 0, def: -50 },
@@ -125,7 +178,8 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     ...keyParams(),
     // look-ahead delays the audio and is reported to PDC, so it is a choice and not automatable
     { key: 'lookahead', label: 'Look-ahead', unit: 'ms', min: 0, max: 10, def: 0, steps: GATE_LOOKAHEAD_MS, stepLabels: GATE_LOOKAHEAD_MS.map((v) => (v === 0 ? 'Off' : `${v} ms`)) },
-    { key: 'hysteresis', label: 'Hysteresis', unit: 'dB', min: 0, max: 12, def: 2, automatable: true }
+    { key: 'hysteresis', label: 'Hysteresis', unit: 'dB', min: 0, max: 12, def: 2, automatable: true },
+    stereoModeParam()
   ],
   delay: [
     { key: 'time', label: 'Time', unit: 'ms', min: 1, max: 1000, def: 350 },
@@ -154,7 +208,8 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     ...peqBand(1, 2, 80, 0.7), ...peqBand(2, 1, 250, 1), ...peqBand(3, 1, 1000, 1),
     ...peqBand(4, 1, 2500, 1), ...peqBand(5, 1, 6000, 1), ...peqBand(6, 3, 12000, 0.7),
     ...peqPass('hp', 'High-pass', 30), ...peqPass('lp', 'Low-pass', 18000),
-    { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 24, def: 0, automatable: true }
+    { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
+    stereoModeParam()
   ],
   // chorus / flanger: wet only (the insert's dry/wet blends), LFO phase 0 at render start; synced = one LFO cycle per note
   chorus: [
@@ -172,7 +227,7 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     ...syncParams('Rate', 0)
   ],
   // drive is applied before the shaper (whose ceiling is 0 dBFS); auto gain divides by the drive again, so signals below the
-  // soft knee (-6 dBFS after drive) keep their level. Oversampling 2x / 4x adds a fixed latency (SATURATION_LATENCY_FRAMES).
+  // soft knee (-6 dBFS after drive) keep their level. Oversampling 2x / 4x / 8x adds a fixed latency (SATURATION_LATENCY_FRAMES).
   saturation: [
     { key: 'mode', label: 'Mode', unit: '', min: 0, max: 3, def: 0, steps: [0, 1, 2, 3], stepLabels: ['Soft clip', 'Tape', 'Tube', 'Hard clip'] },
     { key: 'drive', label: 'Drive', unit: 'dB', min: 0, max: 36, def: 6, automatable: true },
@@ -180,7 +235,7 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'tone', label: 'Tone', unit: 'dB', min: -12, max: 12, def: 0, automatable: true },
     { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
     { key: 'autoGain', label: 'Auto gain', unit: '', min: 0, max: 1, def: 1, steps: [0, 1], stepLabels: ['Off', 'On'] },
-    { key: 'oversample', label: 'Oversampling', unit: '', min: 1, max: 4, def: 2, steps: [1, 2, 4], stepLabels: ['1x', '2x', '4x'] }
+    oversampleParam(2, true)
   ],
   // order: polarity, swap, DC filter, mono, width (shared/music/stereoWidth.ts maths), balance, gain
   utility: [
@@ -211,14 +266,69 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     // 1 = the user's own IR file attached to the insert (none attached = the built-in IR above). Hidden until user IRs can be
     // attached; the slot exists now so the saved format does not change again then.
     { key: 'source', label: 'IR source', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Built-in', 'Own file'] }
+  ],
+  // de-esser (native deEss in Dsp.h): the detector hears everything above `freq` (24 dB/oct); whatever goes over the threshold
+  // is removed, at most `range` dB; attack 0.5 ms. Split turns down a high shelf at `freq`, wideband the whole signal. Below
+  // the threshold the output is the input unchanged. No latency.
+  deEsser: [
+    { key: 'freq', label: 'Frequency', unit: 'Hz', min: 2000, max: 12000, def: 6000, automatable: true },
+    { key: 'threshold', label: 'Threshold', unit: 'dB', min: -60, max: 0, def: -30, automatable: true },
+    { key: 'range', label: 'Range', unit: 'dB', min: 0, max: 24, def: 6, automatable: true },
+    { key: 'release', label: 'Release', unit: 'ms', min: 10, max: 500, def: 60, automatable: true },
+    { key: 'mode', label: 'Mode', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Split', 'Wideband'] },
+    // output = only what the detector hears, to find the frequency of the sibilance
+    { key: 'listen', label: 'Listen', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Off', 'On'] }
+  ],
+  // multiband compressor (native Multiband.h): 3..5 bands split by Linkwitz-Riley crossovers whose bands sum flat; each band
+  // has its own compressor (6 dB soft knee, linked peak detector) and gain. Crossovers are kept ascending by the engine.
+  // Look-ahead is a latency reported to PDC, so it is a choice (MB_LOOKAHEAD_MS) and not automatable; band count restarts state.
+  multiband: [
+    { key: 'bands', label: 'Bands', unit: '', min: 3, max: 5, def: 3, steps: [3, 4, 5], stepLabels: ['3', '4', '5'] },
+    { key: 'x1', label: 'Crossover 1', unit: 'Hz', min: 20, max: 20000, def: 150, automatable: true },
+    { key: 'x2', label: 'Crossover 2', unit: 'Hz', min: 20, max: 20000, def: 1500, automatable: true },
+    { key: 'x3', label: 'Crossover 3', unit: 'Hz', min: 20, max: 20000, def: 6000, automatable: true },
+    { key: 'x4', label: 'Crossover 4', unit: 'Hz', min: 20, max: 20000, def: 12000, automatable: true },
+    ...mbBand(1, 20, 200), ...mbBand(2, 10, 150), ...mbBand(3, 5, 100), ...mbBand(4, 5, 100), ...mbBand(5, 3, 80),
+    { key: 'lookahead', label: 'Look-ahead', unit: 'ms', min: 0, max: 10, def: 0, steps: MB_LOOKAHEAD_MS, stepLabels: MB_LOOKAHEAD_MS.map((m) => (m === 0 ? 'Off' : `${m} ms`)) },
+    { key: 'output', label: 'Output', unit: 'dB', min: -24, max: 24, def: 0, automatable: true }
+  ],
+  // external hardware insert (native Dsp.h type 17): the signal leaves on a device output pair and comes back on an input pair.
+  // The round trip is measured by the ping (measureRoundTrip on the send pair) and reported to PDC, so it is not automatable;
+  // 0 = not measured. Channels are 1-based first channels of the pair; mono sends (L+R)/2 on `send` and returns `ret` on both.
+  hardware: [
+    { key: 'send', label: 'Send to outputs', unit: '', min: 1, max: HW_INSERT_CHANNELS, def: 3 },
+    { key: 'ret', label: 'Return from inputs', unit: '', min: 1, max: HW_INSERT_CHANNELS, def: 1 },
+    { key: 'latency', label: 'Round trip', unit: 'samples', min: 0, max: HW_INSERT_MAX_LATENCY, def: 0 },
+    { key: 'sendGain', label: 'Send level', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
+    { key: 'returnGain', label: 'Return level', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
+    { key: 'channels', label: 'Channels', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Stereo', 'Mono'] },
+    // the device rate the round trip was measured at (0 = not measured); the engine ignores it, the editor warns when it differs
+    { key: 'measuredRate', label: 'Measured at', unit: 'Hz', min: 0, max: 384000, def: 0, hidden: true }
   ]
 }
 
 /** Default dry/wet per type: reverb, delay and modulation start as sends-like blends, the rest are fully in the signal path. */
-export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25 }
+export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25, deEsser: 1, multiband: 1, hardware: 1 }
 
-/** Saturation latency in frames per oversampling factor (native saturationLatency; independent of the sample rate). */
-export const SATURATION_LATENCY_FRAMES: Readonly<Record<number, number>> = { 1: 0, 2: 43, 4: 50 }
+/** Saturation and compressor latency in frames per oversampling factor: the cascade's. */
+export const SATURATION_LATENCY_FRAMES = OVERSAMPLE_LATENCY_FRAMES
+/** Factor from a stored oversampling value (native oversampleFactorFrom: anything between rounds down; 0 or missing = 1x). */
+export const oversampleFactor = (v: number | undefined): 1 | 2 | 4 | 8 => {
+  const x = v ?? 1
+  return x >= 6 ? 8 : x >= 3 ? 4 : x >= 1.5 ? 2 : 1
+}
+/**
+ * Limiter latency in frames at `rate` Hz (native limiterLatency): look-ahead round(1.5 ms) (8..256 frames), plus in true-peak
+ * mode the detector filter (24 frames at 1x; at 2x..8x 24 high-rate frames when rate x factor is below 192 kHz, else none),
+ * plus at 2x..8x the cascade and one frame for the gain ramp.
+ */
+export function limiterLatencyFrames(rate: number, truePeak: boolean, oversample: number | undefined): number {
+  const f = oversampleFactor(oversample)
+  const look = Math.min(256, Math.max(8, Math.round(0.0015 * rate)))
+  const tpFor = (r: number): number => (r < 192000 ? 24 : 0)
+  const tp = !truePeak ? 0 : f === 1 ? tpFor(rate) : tpFor(rate * f) / f
+  return look + tp + (f > 1 ? OVERSAMPLE_LATENCY_FRAMES[f]! + 1 : 0)
+}
 /** Convolution reverb latency in frames at any sample rate (native mmconv::kLat, the head partition). */
 export const CONV_REVERB_LATENCY_FRAMES = 128
 
@@ -264,6 +374,11 @@ export interface MusicInsert {
   mix: number
   /** Parameters in the order of `INSERT_PARAMS[type]`. */
   params: number[]
+  /**
+   * Sidechain key source (compressor and gate only): id of the track whose post-fader signal the detector hears. Absent = the
+   * insert's own input. Kept verbatim when it does not play (shared/music/keyRouting.ts); unknown to builds before 1.6.12.
+   */
+  keyFrom?: string
   [unknown: string]: unknown
 }
 
@@ -279,7 +394,7 @@ export function defaultParams(type: InsertType): number[] {
 // are stored only when one differs from its default, so opening, editing old parameters and re-saving never grows a file.
 
 /** Fewest stored parameters a type accepts (its 1.6.10 count; the full table for types added since). */
-export const minInsertParams = (type: InsertType): number => V1_PARAM_COUNTS[type] ?? INSERT_PARAMS[type].length
+export const minInsertParams = (type: InsertType): number => V1_PARAM_COUNTS[type] ?? FIRST_PARAM_COUNTS[type] ?? INSERT_PARAMS[type].length
 
 /** The full parameter list of a known type: stored values, then the defaults of the parameters it does not store. */
 export function fullParams(type: InsertType, params: readonly number[]): number[] {
@@ -522,6 +637,14 @@ export const FACTORY_PRESETS: InsertPreset[] = [
   { id: 'factory.convplate', name: 'Vocal plate', type: 'convReverb', mix: 0.22, params: [4, 20, 80, 100, 200, 0, 0, 0] },
   { id: 'factory.convcathedral', name: 'Cathedral (long)', type: 'convReverb', mix: 0.3, params: [3, 40, 100, 130, 120, 8000, -2, 0] },
   { id: 'factory.convspring', name: 'Guitar spring', type: 'convReverb', mix: 0.3, params: [5, 0, 100, 60, 150, 0, 0, 0] },
+  // de-esser: frequency Hz, threshold dB, range dB, release ms, mode (0 split, 1 wideband), listen
+  { id: 'factory.deessvoice', name: 'Voice de-ess', type: 'deEsser', mix: 1, params: [6500, -32, 6, 60, 0, 0] },
+  { id: 'factory.deesshigh', name: 'Bright voice de-ess', type: 'deEsser', mix: 1, params: [8000, -36, 8, 50, 0, 0] },
+  { id: 'factory.deessgentle', name: 'Gentle wideband de-ess', type: 'deEsser', mix: 1, params: [5500, -28, 4, 80, 1, 0] },
+  // multiband: bands, crossovers 1..4 Hz, then per band threshold dB, ratio, attack ms, release ms, gain dB; look-ahead ms, output dB
+  { id: 'factory.mbglue', name: 'Mix bus glue (3 bands)', type: 'multiband', mix: 1, params: [3, 120, 2500, 6000, 12000, -24, 2, 30, 250, 0, -22, 2, 15, 150, 0, -24, 2, 8, 100, 0, -20, 2, 5, 100, 0, -20, 2, 3, 80, 0, 0, 0] },
+  { id: 'factory.mbvocal', name: 'Vocal smoother (4 bands)', type: 'multiband', mix: 1, params: [4, 200, 1200, 5000, 12000, -30, 1.5, 20, 200, 0, -24, 2.5, 8, 120, 0, -28, 3, 3, 80, 0, -30, 4, 1, 60, -1, -20, 2, 3, 80, 0, 0, 0] },
+  { id: 'factory.mbmaster', name: 'Master 5 bands (look-ahead)', type: 'multiband', mix: 1, params: [5, 90, 400, 2500, 8000, -18, 2, 30, 300, 0, -18, 1.8, 20, 200, 0, -18, 1.6, 10, 150, 0, -20, 2, 5, 100, 0, -22, 2, 3, 80, 0, 2, 0] },
 ]
 
 /** Preset file version for a preset (G4 format note (e)): 2 when it uses a type or parameters a 1.6.10 build does not know. */

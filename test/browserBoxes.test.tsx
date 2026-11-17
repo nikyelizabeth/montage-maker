@@ -22,6 +22,7 @@ const snap = blankBrowserSnapshot()
 snap.state.tabs[0] = { ...snap.state.tabs[0], url: 'https://example.org/', title: 'Example' }
 ;(dom.window as unknown as Record<string, unknown>).api = {
   library: { onChanged: () => () => {}, onImportProgress: () => () => {}, snapshot: async () => null },
+  jobs: { list: async () => [], onChanged: () => () => {} },
   browser: {
     get: async () => snap,
     onState: () => () => {},
@@ -49,6 +50,8 @@ const btn = (sel: string): HTMLButtonElement => {
 }
 const BOX_BUTTONS = {
   media: '[data-testid="browser-media"]',
+  downloads: '[data-testid="browser-downloads-btn"]',
+  captures: '[data-testid="browser-captures-btn"]',
   bookmarks: '[data-testid="browser-bookmarks"]',
   history: '[data-testid="browser-history-btn"]',
   settings: '[aria-label="More Browser actions"]'
@@ -64,7 +67,7 @@ test('the toolbar button of the open box is pressed, the others are not; clickin
   await act(async () => new Promise((r) => setTimeout(r, 10)))
   pressedOnly(null)
   assert.ok(btn(BOX_BUTTONS.bookmarks).closest('.ui-toolbar.has-pressed-look'), 'the box toolbar opts into the shared pressed look')
-  for (const box of ['media', 'bookmarks', 'history'] as const) {
+  for (const box of ['media', 'downloads', 'captures', 'bookmarks', 'history'] as const) {
     await act(async () => btn(BOX_BUTTONS[box]).click())
     pressedOnly(box)
     assert.match(btn(BOX_BUTTONS[box]).title, /Click again to close/)

@@ -50,8 +50,16 @@ export const MIN = { hitTarget: 24, font: 11 } as const
 /** Density multiplies control padding and row heights. */
 export const DENSITY = { normal: { row: 28, pad: 1 }, compact: { row: 24, pad: 0.75 } } as const
 
+/**
+ * How far `--danger` is mixed toward white (dark skins) / black (light) for `--state-error-text`.
+ * Same idea as accent-2: keep the danger hue, lighten/darken until body text hits ≥4.5:1 on `--surface-raised`.
+ * 0.45 (= 55% danger in `color-mix`) is the smallest fixed mix that clears every skin including Gray.
+ */
+export const STATE_ERROR_TEXT_TOWARD = 0.45
+
 const lines = (pairs: [string, string | number][]): string[] => pairs.map(([k, v]) => `  --${k}: ${v};`)
 const px = (n: number): string => `${n}px`
+const dangerPct = Math.round((1 - STATE_ERROR_TEXT_TOWARD) * 100)
 
 export function tokenVars(): [string, string][] {
   const out: [string, string][] = [
@@ -67,6 +75,8 @@ export function tokenVars(): [string, string][] {
     ['state-selected', 'var(--accent-soft)'],
     ['state-focus', 'var(--focus)'],
     ['state-error', 'var(--danger)'],
+    // Body/error text on panels and --surface-raised; fills/borders keep --state-error.
+    ['state-error-text', `color-mix(in srgb, var(--danger) ${dangerPct}%, white)`],
     ['state-warning', 'var(--warn)'],
     ['state-success', 'var(--ok)'],
     ['state-disabled-opacity', '0.4'],
@@ -110,6 +120,9 @@ export function tokensCss(): string {
     ['row-height', px(DENSITY.compact.row)],
     ['control-pad', String(DENSITY.compact.pad)],
   ]).join('\n')}\n}\n`
+  const errorTextLight =
+    `/* Light skins: mix --danger toward black so error body text stays ≥4.5:1 on --surface-raised (STATE_ERROR_TEXT_TOWARD). */\n` +
+    `:root[data-theme='light'] {\n  --state-error-text: color-mix(in srgb, var(--danger) ${dangerPct}%, black);\n}\n`
   const reduce =
     '@media (prefers-reduced-motion: reduce) {\n  :root {\n    --motion-fast: 0ms;\n    --motion-base: 0ms;\n    --motion-slow: 0ms;\n  }\n}\n' +
     ":root[data-reduce-motion='true'] {\n  --motion-fast: 0ms;\n  --motion-base: 0ms;\n  --motion-slow: 0ms;\n}\n" +
@@ -124,5 +137,5 @@ export function tokensCss(): string {
     '/* High-contrast Light (pref): white surfaces, strong dark borders, black text. Values equal HIGH_CONTRAST_LIGHT_SURFACES. */\n' +
     ":root[data-contrast='high'][data-theme='light'] {\n  --bg: #ffffff;\n  --panel: #ffffff;\n  --panel-2: #eef0f4;\n  --border: #4a505e;\n  --text: #000000;\n  --muted: #2f3440;\n  --counter-glow: none;\n}\n" +
     ":root[data-reduce-motion='false'] {\n  --motion-fast: 90ms;\n  --motion-base: 160ms;\n  --motion-slow: 280ms;\n}\n"
-  return `${head}${root}${compact}${reduce}`
+  return `${head}${root}${compact}${errorTextLight}${reduce}`
 }

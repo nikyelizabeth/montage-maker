@@ -7,6 +7,7 @@ import { musicLoop, musicPlayhead, validLoop } from './musicTransport'
 import * as store from './project'
 import { noteTakeStarted } from './pdc'
 import { engineSectionNow } from './automationControl'
+import { startForEngine } from '../../../shared/music/recordRouting'
 
 /**
  * Recording in the Music Studio (DAW-C11): what the record button sends and what happens to the finished take. The window is the
@@ -23,7 +24,9 @@ let recordingOrigin: { serial: number } | null = null
 /** Only a successful explicit start binds a take to the editor document that requested it. */
 export async function startRecording(
   send: (options: RecordStart) => Promise<unknown> = options => window.api.audio.rec.start(options),
-  syncClicks: (section: MusicSection, extra: MetronomeExtra) => Promise<unknown> = (section, extra) => window.api.audio.playback.sync(engineSectionNow(section), sectionRefs(section), extra)
+  syncClicks: (section: MusicSection, extra: MetronomeExtra) => Promise<unknown> = (section, extra) => window.api.audio.playback.sync(engineSectionNow(section), sectionRefs(section), extra),
+  /** The open device's rate (transport report). When it differs from the project rate, positions go to the engine in device samples. */
+  engineRate?: number | null
 ): Promise<RecordingReply> {
   const origin = { serial: store.getDocumentSerial() }
   const options = recordStart()
@@ -41,7 +44,7 @@ export async function startRecording(
       options.playFrom = countIn.playFrom
     }
   }
-  const reply = await send(options) as RecordingReply
+  const reply = await send(startForEngine(options, section?.sampleRate ?? 48000, engineRate)) as RecordingReply
   if (reply.ok) { recordingOrigin = origin; noteTakeStarted() } // DAW-E6-3: PDC warning once per take
   return reply
 }
@@ -53,6 +56,21 @@ export async function startRecording(
 export function recordingGraphTracks(inputs: number, section: MusicSection | null = currentSection()): (string | null)[] {
   const audio = (section?.tracks ?? []).filter((t) => t.type === 'audio')
   return Array.from({ length: inputs }, (_, i) => audio[i]?.id ?? null)
+}
+
+/** One recorder strip as `rec.configure` takes it: input channel indices or a record source (protocol 39). */
+export type RecorderStripSpec = Parameters<typeof window.api.audio.rec.configure>[0][number]
+
+/**
+ * Sends a recorder layout with the graph tracks it feeds. `rearm` lists strips to arm again afterwards (configure resets arm
+ * states); every reply is passed to `onReply` in order. Returns the configure reply.
+ */
+export async function configureRecorder(strips: RecorderStripSpec[], onReply: (reply: unknown) => void, rearm: boolean[] = []): Promise<RecordingReply> {
+  const reply = await window.api.audio.rec.configure(strips, recordingGraphTracks(strips.length)) as RecordingReply
+  onReply(reply)
+  if (!reply.ok) return reply
+  for (let i = 0; i < rearm.length && i < strips.length; i++) if (rearm[i]) onReply(await window.api.audio.rec.track(i, { armed: true }))
+  return reply
 }
 function currentSection(): MusicSection | null {
   const read = readMusic(store.getState().project.music)
@@ -91,12 +109,13 @@ function recordedTracks(raw: unknown): RecordedTrack[] {
   const take = raw as { tracks?: unknown } | undefined
   if (!take || !Array.isArray(take.tracks)) return []
   const out: RecordedTrack[] = []
-  for (const t of take.tracks as { track?: unknown; takes?: unknown }[]) {
+  for (const t of take.tracks as { track?: unknown; takes?: unknown; compensation?: unknown }[]) {
     if (typeof t?.track !== 'number' || !Array.isArray(t.takes)) continue
     const takes = (t.takes as Record<string, unknown>[]).filter(
       (x) => typeof x.file === 'string' && typeof x.timelinePos === 'number' && typeof x.frames === 'number' && typeof x.channels === 'number' && typeof x.sampleRate === 'number' && typeof x.cycle === 'number'
     ) as unknown as RecordedTrack['takes']
-    out.push({ track: t.track, takes })
+    // R12b-resampling-b: an internal source's own lateness replaces the device compensation for that track.
+    out.push(typeof t.compensation === 'number' ? { track: t.track, takes, compensation: t.compensation } : { track: t.track, takes })
   }
   return out
 }

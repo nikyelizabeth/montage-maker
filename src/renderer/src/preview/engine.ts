@@ -3,7 +3,8 @@ import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../sha
 import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
 import type { Arrangement, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
 import { drawPreset, presetKey, presetPhase } from '../../../shared/montage/overlayPresets'
-import { isHidden, isSeeThrough, opacityOf } from '../../../shared/montage/panelOpacity'
+import { isSeeThrough, opacityOf } from '../../../shared/montage/panelOpacity'
+import { anyPictureSolo, panelPictureShown } from '../../../shared/montage/trackState'
 import { drawOrder } from '../../../shared/montage/panelLook'
 import { bgVideoTime } from '../../../shared/montage/background'
 import { bgAlpha, bgOf, panelBgItem } from '../../../shared/montage/panelBackground'
@@ -32,7 +33,7 @@ import { autoFrame, autoStart, choiceScale, type AutoState, type QualityChoice }
 import { panelProxyKey, panelProxyRequest } from '../../../shared/panelProxy'
 import { CUT, PROXY_IMAGE_EXTS, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
 import { isProtectedPath } from '../../../shared/library'
-import { frameAt, isPlayRate, reverseSkipped } from '../../../shared/transport'
+import { frameAt, framePos, frameSeconds, isPlayRate, reverseSkipped, roundFrames } from '../../../shared/transport'
 import { reportPlaying } from '../store/playback'
 import { drawScrollBlock, drawTextBlock } from '../text/draw'
 import { fontGeneration, fontsLoading, loadImportedFonts, onFontsChanged } from '../text/fonts'
@@ -519,8 +520,8 @@ export class PreviewEngine {
   step(frames: number): void {
     if (this.wantPlaying) this.pause()
     const fps = this.project?.render.fps ?? 30
-    const n = Math.floor(this.clock.now() * fps + 1e-6) + frames
-    this.seek(Math.max(0, Math.min(n, Math.round(this.clock.duration * fps) - 1)) / fps)
+    const n = frameAt(this.clock.now(), fps) + frames
+    this.seek(frameSeconds(Math.max(0, Math.min(n, roundFrames(this.clock.duration, fps) - 1)), fps))
   }
 
   getState(): PreviewState {
@@ -734,15 +735,15 @@ export class PreviewEngine {
   }
 
   private laneFrameTime(panel: ScenePanel, local: number, fps: number): number {
-    return (Math.round(panel.offset * fps) + Math.floor(local * fps + 1e-6)) / fps
+    return frameSeconds(roundFrames(panel.offset, fps) + frameAt(local, fps), fps)
   }
 
   /** Draws time `t`; returns true when every panel and layer shows its exact frame. */
   private render(t: number, playing: boolean): boolean {
     const fps = this.project!.render.fps
-    const frameT = Math.max(0, Math.min(t, this.clock.duration - 1 / fps))
-    const F = Math.floor(frameT * fps + 1e-6)
-    const frac = frameT * fps - F
+    const frameT = Math.max(0, Math.min(t, this.clock.duration - frameSeconds(1, fps)))
+    const F = frameAt(frameT, fps)
+    const frac = framePos(frameT, fps) - F
     const picture = this.renderPicture(F, frac, playing)
     const layers = this.drawLayers(F, frac, playing)
     const texts = this.drawTexts(F)
@@ -1123,11 +1124,12 @@ export class PreviewEngine {
   private shotAt(scene: Scene, panel: ScenePanel, localFrame: number, frac: number, playing: boolean, clipIndex?: number): Shot {
     const fps = this.project!.render.fps
     const lane = sourcePanel(scene, panel)
-    const L = Math.round(panel.offset * fps) + localFrame
-    const ci = clipIndex ?? clipIndexAt(lane.clips, L / fps)
+    const L = roundFrames(panel.offset, fps) + localFrame
+    const ci = clipIndex ?? clipIndexAt(lane.clips, frameSeconds(L, fps))
     const clip = lane.clips[ci]
     if (!clip) return { clipIndex: -1, holding: false }
-    const item = clip.sourceId ? this.items.get(clip.sourceId) : undefined
+    // Disabled clips keep sourceId stored but paint as black (same as sceneTimeline item:null).
+    const item = !clip.disabled && clip.sourceId ? this.items.get(clip.sourceId) : undefined
     const f = clipFrames(clip, fps)
     const k = L - f.f0
     const holding = k >= f.play || k < 0
@@ -1169,11 +1171,13 @@ export class PreviewEngine {
     const videos = new Set<number>()
     let exact = true
     const paints: PanelPaint[] = []
+    const cfgs = this.project!.panels
+    const anySolo = anyPictureSolo(cfgs)
     // Back to front in the scene's stacking order (the export orders its lanes the same way).
     drawOrder(scene.panels).forEach((i) => {
       const panel = scene.panels[i]
-      // A hidden panel isn't decoded or drawn (as in the export); the background shows there.
-      if (isHidden(panel)) {
+      // Mute, persisted hide, picture-solo, or opacity 0: skip decode/draw (export parity).
+      if (!panelPictureShown(panel, cfgs[panel.index], anySolo)) {
         this.videos.idle(i)
         return
       }
@@ -1253,7 +1257,7 @@ export class PreviewEngine {
     {
       const framing = panelFraming(p.render, p.panels[panel.index])
       const lane = sourcePanel(scene, panel)
-      const L = Math.round(panel.offset * fps) + localFrame
+      const L = roundFrames(panel.offset, fps) + localFrame
       // A panel has two video decks; inside a scene transition the other scene may need one of them.
       const free = mode.role === 'solo' || (mode.role === 'active' ? !mode.partners[i] : !mode.activeVideos.has(i))
       const j = free ? joinAt(this.laneJoins(lane).joins, L) : null
@@ -1366,7 +1370,7 @@ export class PreviewEngine {
   private lookAhead(t: number): void {
     const p = this.project!
     const fps = p.render.fps
-    const at = sceneAtFrame(p.arrangement, Math.floor(t * fps + 1e-6), fps)
+    const at = sceneAtFrame(p.arrangement, frameAt(t, fps), fps)
     if (!at) return
     const visit = (scene: Scene, from: number, until: number): void => {
       const rects = this.rectsFor(scene)

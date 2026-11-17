@@ -18,7 +18,14 @@ import {
   type KeymapOverlay,
   type KeymapState
 } from '../../../shared/keymap'
-import { commandForKey, shortcutTable, type ShortcutEntry } from '../../../shared/shortcuts'
+import {
+  KEYMAP_FILE_PRESETS,
+  commandForKey,
+  exportKeymapFile,
+  previewKeymapFile,
+  shortcutTable,
+  type ShortcutEntry
+} from '../../../shared/shortcuts'
 
 export {
   KEYMAP_STORAGE_KEY,
@@ -51,41 +58,10 @@ export interface KeymapConflict {
 export type KeymapImportResult = { ok: true; state: KeymapState } | { ok: false; error: string }
 
 /**
- * Built-in presets use neutral names (Codex decision: no trademarked product names without legal review).
- * Overlays are modelled on common editor layouts but only touch commands that exist in COMMANDS.
+ * Canonical five file presets first (TL-keymap-files / TL-keymap-ui), then additive music extras
+ * kept for existing profiles (Overlap-ok: never remove develop rows).
  */
-export const KEYMAP_PRESETS: readonly KeymapPreset[] = [
-  {
-    id: 'default',
-    name: 'Default (Mirage)',
-    description: 'The built-in Montage Mirage shortcuts.',
-    overlay: {}
-  },
-  {
-    id: 'video-nle',
-    name: 'Video NLE',
-    description: 'Timeline-first layout: blade on C, redo on Ctrl+Shift+Z, command search on Ctrl+F.',
-    overlay: {
-      'edit.redo': { shortcut: 'Mod+Shift+Z', also: [] },
-      'timeline.bladeTool': { shortcut: 'C' },
-      'timeline.bladeSelected': { shortcut: 'Mod+K' },
-      'timeline.rippleDelete': { shortcut: 'Shift+Delete' },
-      'timeline.split': { shortcut: 'S' },
-      'search.open': { shortcut: 'Mod+F' }
-    }
-  },
-  {
-    id: 'color-timeline',
-    name: 'Color timeline',
-    description: 'Blade on B, split on Mod+B, focus mode on Shift+F.',
-    overlay: {
-      'timeline.bladeTool': { shortcut: 'B' },
-      'timeline.bladeSelected': { shortcut: 'Mod+B' },
-      'timeline.bladeAll': { shortcut: 'Mod+Shift+B' },
-      'view.focusMode': { shortcut: 'Shift+F' },
-      'browser.bookmarksBar': { shortcut: 'Mod+Alt+B' }
-    }
-  },
+const EXTRA_KEYMAP_PRESETS: readonly KeymapPreset[] = [
   {
     id: 'pro-audio',
     name: 'Pro audio',
@@ -95,18 +71,6 @@ export const KEYMAP_PRESETS: readonly KeymapPreset[] = [
       'music.loopToggle': { shortcut: 'Mod+Shift+L' },
       'music.tunerToggle': { shortcut: 'Mod+T' },
       'music.playStop': { shortcut: 'Space' }
-    }
-  },
-  {
-    id: 'music-production',
-    name: 'Music production',
-    description: 'Arrangement and MIDI: metronome on K, duplicate on Mod+Shift+D, loop on Mod+Shift+L.',
-    overlay: {
-      'music.metronomeToggle': { shortcut: 'K' },
-      'music.duplicateClip': { shortcut: 'Mod+Shift+D' },
-      'music.splitClip': { shortcut: 'Mod+E' },
-      'music.loopToggle': { shortcut: 'Mod+Shift+L' },
-      'timeline.addKeyframe': { shortcut: 'Mod+Alt+K' }
     }
   },
   {
@@ -121,6 +85,16 @@ export const KEYMAP_PRESETS: readonly KeymapPreset[] = [
       'music.locateForward': { shortcut: 'Mod+Right' }
     }
   }
+]
+
+export const KEYMAP_PRESETS: readonly KeymapPreset[] = [
+  ...KEYMAP_FILE_PRESETS.map((p) => ({
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    overlay: { ...p.overlay }
+  })),
+  ...EXTRA_KEYMAP_PRESETS
 ]
 
 const presetById = new Map(KEYMAP_PRESETS.map((p) => [p.id, p]))
@@ -229,27 +203,21 @@ function sameOverlay(a: KeymapOverlay, b: KeymapOverlay): boolean {
 }
 
 export function exportKeymap(state: KeymapState): string {
-  return `${JSON.stringify(persistableKeymap(state), null, 2)}\n`
+  return exportKeymapFile(state)
 }
 
+/** Preview + refuse path shared with the file session helpers (TL-keymap-files). */
 export function importKeymap(text: string): KeymapImportResult {
-  if (typeof text !== 'string' || text.length === 0 || text.length > 200_000) return { ok: false, error: 'The file is empty or too large.' }
-  let raw: unknown
-  try {
-    raw = JSON.parse(text)
-  } catch {
-    return { ok: false, error: 'The file is not valid JSON.' }
-  }
-  const state = parseKeymapState(raw)
-  if (!state) return { ok: false, error: 'This is not a Montage Mirage shortcut map (version 1).' }
-  const conflicts = findConflicts(applyOverlay(COMMANDS, state.overlay))
-  if (conflicts.length) {
+  const preview = previewKeymapFile(text)
+  if (!preview.ok) return { ok: false, error: preview.error }
+  if (preview.conflicts.length) {
+    const c = preview.conflicts[0]!
     return {
       ok: false,
-      error: `Import refused: ${conflicts.length} conflict${conflicts.length === 1 ? '' : 's'} (e.g. ${conflicts[0].accelerator} on ${conflicts[0].commandIds.join(', ')}).`
+      error: `Import refused: ${preview.conflicts.length} conflict${preview.conflicts.length === 1 ? '' : 's'} (e.g. ${c.accelerator} on ${c.commandIds.join(', ')}).`
     }
   }
-  return { ok: true, state }
+  return { ok: true, state: preview.state }
 }
 
 export function formatBinding(c: CommandDef, platform: AccPlatform): string[] {
@@ -287,6 +255,10 @@ let live: KeymapState = emptyKeymapState()
 const listeners = new Set<() => void>()
 let hydrateGen = 0
 
+/** Cross-window sync: pop-outs cannot call settings:get, so the editor publishes the live map over BroadcastChannel. */
+const KEYMAP_BC = 'mm.keymap.v1'
+let keymapBc: BroadcastChannel | null = null
+
 export function getKeymapState(): KeymapState {
   return live
 }
@@ -304,6 +276,39 @@ export function subscribeKeymap(fn: () => void): () => void {
 
 function emit(): void {
   for (const fn of listeners) fn()
+}
+
+function ensureKeymapBroadcast(): void {
+  if (keymapBc || typeof BroadcastChannel === 'undefined') return
+  try {
+    keymapBc = new BroadcastChannel(KEYMAP_BC)
+  } catch {
+    return
+  }
+  keymapBc.onmessage = (ev: MessageEvent<{ type?: string; state?: unknown }>) => {
+    const data = ev.data
+    if (!data || typeof data !== 'object') return
+    if (data.type === 'request') {
+      publishKeymapState()
+      return
+    }
+    if (data.type === 'state') {
+      const parsed = parseKeymapState(data.state)
+      if (!parsed) return
+      // Another window's map: apply in memory only (views must not call setSettings).
+      live = persistableKeymap(parsed)
+      emit()
+    }
+  }
+}
+
+function publishKeymapState(): void {
+  ensureKeymapBroadcast()
+  try {
+    keymapBc?.postMessage({ type: 'state', state: persistableKeymap(live) })
+  } catch {
+    /* BroadcastChannel unavailable */
+  }
 }
 
 function readLocalText(storage: Pick<Storage, 'getItem'> | null): string | null {
@@ -343,6 +348,7 @@ export function setKeymapState(next: KeymapState, persist = true): void {
   live = persistableKeymap(next)
   if (persist) void persistKeymapToSettings(live)
   emit()
+  publishKeymapState()
 }
 
 /** Test helper: parse legacy localStorage JSON the same way unlock migration does. */
@@ -367,12 +373,19 @@ export function saveKeymapToStorage(state: KeymapState, storage: Pick<Storage, '
 }
 
 /**
- * Call once when the editor window mounts. Loads `ui.keymap` after unlock; migrates `mm.keymap.v1` once.
+ * Call once when the editor or a pop-out mounts. Loads `ui.keymap` after unlock; migrates `mm.keymap.v1` once.
  * Decoy: empty map, localStorage untouched (so a later real unlock can still migrate).
+ * Pop-outs: settings:get is refused — they request the editor's live map over BroadcastChannel instead.
  */
 export function initKeymapFromStorage(): KeymapState {
   const gen = ++hydrateGen
+  ensureKeymapBroadcast()
   void hydrateKeymapFromProfile(gen)
+  try {
+    keymapBc?.postMessage({ type: 'request' })
+  } catch {
+    /* BroadcastChannel unavailable */
+  }
   return live
 }
 
@@ -382,7 +395,27 @@ async function hydrateKeymapFromProfile(gen: number): Promise<void> {
     const api = typeof window !== 'undefined' ? window.api : undefined
     const security = api?.security?.get ? await api.security.get() : null
     const decoy = !!security?.decoy
-    const settings = !decoy && api?.getSettings ? await api.getSettings() : null
+    let settings: { ui?: { keymap?: unknown } } | null = null
+    let settingsUnavailable = false
+    if (!decoy && api?.getSettings) {
+      try {
+        settings = await api.getSettings()
+      } catch {
+        // Pop-out / restricted window: settings:get refused — BroadcastChannel carries the map.
+        settingsUnavailable = true
+        settings = null
+      }
+    }
+    if (settingsUnavailable) {
+      if (gen !== hydrateGen) return
+      // Do not clobber a map already received from the editor with an empty default.
+      try {
+        keymapBc?.postMessage({ type: 'request' })
+      } catch {
+        /* ignore */
+      }
+      return
+    }
     const localText = decoy ? null : readLocalText(storage)
     const plan = keymapHydrationPlan({
       decoy,
@@ -392,6 +425,7 @@ async function hydrateKeymapFromProfile(gen: number): Promise<void> {
     if (gen !== hydrateGen) return
     live = persistableKeymap(plan.state)
     emit()
+    publishKeymapState()
     if (plan.migrateAndPersist) {
       await persistKeymapToSettings(live)
       clearLocalKeymap(storage)
@@ -401,5 +435,12 @@ async function hydrateKeymapFromProfile(gen: number): Promise<void> {
   } catch {
     if (gen !== hydrateGen) return
     // Fallback: keep memory default; do not pull localStorage when security state is unknown.
+    // Still listen/request so a pop-out can receive the editor's map.
+    ensureKeymapBroadcast()
+    try {
+      keymapBc?.postMessage({ type: 'request' })
+    } catch {
+      /* ignore */
+    }
   }
 }

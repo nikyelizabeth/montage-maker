@@ -20,7 +20,7 @@ import { broadcast, sendTo } from './ipcGuard'
 import { keyring } from './keyring'
 import { libraryDir } from './library/service'
 import { isGuestRole } from './profileContext'
-import { getDataKey, inDecoy, isEncrypted } from './security'
+import { getDataKeyHandle, inDecoy, isEncrypted } from './security'
 import { readAppJson, userDir, writeAppJson } from './storage'
 import { workRoot } from './work'
 import { HostingStore } from './pluginHosting'
@@ -39,7 +39,7 @@ type Fail = { ok: false; error: string }
 
 const enabled = (): boolean => FLAGS.musicStudio || testHooksOn(process.env, app.isPackaged)
 const NOT_ENABLED: Fail = { ok: false, error: 'Music Studio is not enabled in this build.' }
-const crypto: CacheCrypto = { encrypted: isEncrypted, key: getDataKey }
+const crypto: CacheCrypto = { encrypted: isEncrypted, key: getDataKeyHandle }
 
 // DAW-E6b: plugin hosting settings of this profile (app file `pluginhosting`, encrypted with the profile). Never read or
 // written in a decoy session (defaults there, like the plugin list).

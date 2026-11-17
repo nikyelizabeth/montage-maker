@@ -1,8 +1,11 @@
 import type { MenuItem } from './Menu'
 import { FILTER_LABELS, type FilterName, type MediaItem, type RenderSettings } from '../../../shared/types'
 import { displayTitle } from '../../../shared/titles'
+import { markedRange } from '../../../shared/montage/sourceMarks'
+import { createSubclip, withSubclips, type Subclip } from '../../../shared/montage/subclip'
 import { patchSelectedMedia } from './MediaItemFields'
 import { enqueuePlayer } from '../store/player'
+import { openSourceMonitor } from '../store/sourceMonitor'
 import type { Selection } from '../selection'
 
 type Handlers = {
@@ -50,6 +53,34 @@ export function buildMediaLibraryMenuItems(
       disabled: many || !chosen[0] || !!chosen[0].missing,
       title: many ? 'Select one item to play it' : 'Play or view this item in the media player (also: double-click)',
       onSelect: () => chosen[0] && handlers.play(chosen[0].id)
+    },
+    {
+      label: 'Open in source monitor',
+      disabled: many || !chosen[0] || !!chosen[0].missing,
+      title: many ? 'Select one item to open it' : 'Open this item in the source monitor to set in/out marks (also: Alt+double-click)',
+      onSelect: () => chosen[0] && openSourceMonitor(chosen[0].id)
+    },
+    {
+      label: 'Create subclip from In/Out',
+      disabled: many || !chosen[0] || !markedRange(chosen[0].marks, chosen[0].naturalDuration),
+      title: many
+        ? 'Select one item'
+        : markedRange(chosen[0]?.marks, chosen[0]?.naturalDuration ?? null)
+          ? 'Save the marked In/Out as a named subclip (same source file, non-destructive)'
+          : 'Set In and Out in the source monitor first (I / O)',
+      onSelect: () => {
+        const m = chosen[0]
+        if (!m) return
+        const range = markedRange(m.marks, m.naturalDuration)
+        if (!range) return
+        const r = createSubclip(m.subclips as Subclip[] | undefined, { name: displayTitle(m), in: range.start, out: range.end }, m.naturalDuration)
+        if (!r.ok) {
+          setDupNote(r.error)
+          return
+        }
+        onChange((list) => list.map((x) => (x.id === m.id ? withSubclips(x, r.list) : x)))
+        setDupNote(`Subclip “${r.created.name}” created.`)
+      }
     },
     ...(['next', 'end'] as const).map((where) => ({
       label: where === 'next' ? 'Play next' : 'Add to player queue',

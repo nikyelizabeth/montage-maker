@@ -20,7 +20,7 @@ Turn on **Colour-blind-safe track colours** to colour tracks from the Okabe-Ito 
 
 ## High contrast and the counter font
 
-**High contrast (dark themes)** raises text and border contrast. **Plain counter font** replaces the stylised time counter font with a plain one.
+**High contrast** raises text and border contrast on dark themes and on Light (black text, dark borders on white). **Plain counter font** replaces the stylised time counter font with a plain one.
 
 ## Keyboard
 

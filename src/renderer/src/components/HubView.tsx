@@ -164,11 +164,20 @@ const TYPE_ICON_PATHS: Record<WorkspaceMode, string> = {
   combined: '<path d="M2 3h8v6H2zM5 12V8M5 12a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0zM14 6v5"/>'
 }
 
-/** The stroke comes from the --muted token (an SVG data-URL image cannot use CSS variables). */
+/** Stroke matches the menu label (--text); SVG data-URLs cannot use CSS variables. */
 function typeIconPic(kind: WorkspaceMode): string {
-  const stroke = getComputedStyle(document.documentElement).getPropertyValue('--muted').trim() || 'gray'
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="${stroke}" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${TYPE_ICON_PATHS[kind]}</svg>`
+  const stroke = getComputedStyle(document.documentElement).getPropertyValue('--text').trim() || 'currentColor'
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="${stroke}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${TYPE_ICON_PATHS[kind]}</svg>`
   return 'data:image/svg+xml,' + encodeURIComponent(svg)
+}
+
+/** Button label: prefer "Type: Video + Music" for two kinds (existing helper says "Type: 2 types"). */
+function hubTypeFilterLabel(sel: readonly WorkspaceMode[]): string {
+  if (sel.length === 2) {
+    const ordered = RECENT_TYPE_KINDS.filter((k) => sel.includes(k))
+    return `Type: ${ordered.map((k) => RECENT_KIND_LABEL[k]).join(' + ')}`
+  }
+  return recentTypeFilterLabel(sel)
 }
 
 const baseName = (f: string): string => f.split(/[\\/]/).pop() ?? f
@@ -905,7 +914,10 @@ export function HubView({
     {
       label: 'All types',
       checked: !typeFilterActive,
-      onSelect: () => setHubRecentTypeFilter(userName, clearRecentTypeFilter())
+      onSelect: () => {
+        setHubRecentTypeFilter(userName, clearRecentTypeFilter())
+        setTypeMenuOpen(false)
+      }
     },
     ...RECENT_TYPE_KINDS.map((k) => ({
       label: `${RECENT_KIND_LABEL[k]} (${typeCounts[k]})`,
@@ -977,8 +989,13 @@ export function HubView({
           </div>
           <div className="hub-head-right">
             {!isBoxHidden(layout, 'week') && (
-              <div className="hub-week-chip" aria-label="This week" data-hub="week">
-                <span className="hub-week-kicker">Editing this week</span>
+              <div
+                className={`hub-week-chip${typeFilterActive ? ' hub-week-chip--all-types' : ''}`}
+                aria-label={typeFilterActive ? 'This week across all project types' : 'This week'}
+                title={typeFilterActive ? 'Week activity across all types — not limited by the Recent type filter' : undefined}
+                data-hub="week"
+              >
+                <span className="hub-week-kicker">{typeFilterActive ? 'Editing this week · all types' : 'Editing this week'}</span>
                 <span className="hub-week-line" data-hub="week-line">
                   {weekLine || 'No activity yet'}
                 </span>
@@ -1115,7 +1132,7 @@ export function HubView({
                     }
                   }}
                 >
-                  {recentTypeFilterLabel(typeFilter)}
+                  {hubTypeFilterLabel(typeFilter)}
                 </Button>
                 <Button selected={onlyFavs} data-hub="favourites-filter" title="Show only favourites" onClick={() => setOnlyFavs((v) => !v)}>
                   ★ Favourites
@@ -1127,7 +1144,7 @@ export function HubView({
             <EmptyState model={RECENT_EMPTY} compact handlers={{ new: () => onCommand('file.new'), open: () => onCommand('file.open') }} />
           ) : typeFilterEmpty ? (
             <div className="hub-recent-type-empty" data-hub="recent-type-empty">
-              <p className="muted">{recentTypeFilterEmptyTitle(typeFilter)}</p>
+              <p className="muted">{recentTypeFilterEmptyTitle(typeFilter)} (Type filter on)</p>
               <Button kind="primary" data-hub="recent-type-show-all" onClick={() => setHubRecentTypeFilter(userName, clearRecentTypeFilter())}>
                 Show all types
               </Button>
@@ -1172,7 +1189,12 @@ export function HubView({
               anchor={typeAnchor}
               items={typeMenuItems}
               ariaLabel="Filter by type"
-              onClose={() => setTypeMenuOpen(false)}
+              className="hub-type-filter-menu"
+              onClose={(reason) => {
+                // Keep open while toggling Video / Music / Music Video; All types closes itself.
+                if (reason === 'select') return
+                setTypeMenuOpen(false)
+              }}
               insideRefs={typeFilterInside}
             />
           )}

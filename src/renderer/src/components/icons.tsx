@@ -7,6 +7,8 @@ const PATHS = {
   undo: 'M6 4 3 7l3 3M3 7h6a4 4 0 0 1 0 8H7',
   redo: 'M10 4l3 3-3 3M13 7H7a4 4 0 0 0 0 8h2',
   lock: 'M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3 7h10v7H3z',
+  /** Sync lock (CE): chain-link, never the letter Y and never the padlock. */
+  syncLock: 'M5 6.5a2.5 2.5 0 0 1 2.5-2.5h1.5a2.5 2.5 0 0 1 0 5H7.5M11 9.5a2.5 2.5 0 0 1-2.5 2.5H7a2.5 2.5 0 0 1 0-5h1.5',
   more: 'M3 8h.01M8 8h.01M13 8h.01',
   search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.5 10.5L14 14',
   menu: 'M2 4h12M2 8h12M2 12h12',
@@ -41,9 +43,18 @@ const PATHS = {
   open: 'M9 2.5h4.5V7M13.5 2.5 7.5 8.5M11.5 9.5v4h-9v-9h4',
   refresh: 'M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3',
   download: 'M8 2v8M5 7l3 3 3-3M3 12.5h10',
+  /** Browser Captures box: a frame with a lens (distinct from Media / Downloads). */
+  captures: 'M2 5h3l1.5-1.5h3L11 5h3v8H2zM8 7.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z',
   folderAdd: 'M2 4h4l1.5 2H14v7H2zM8 7.5v4M6 9.5h4',
-  help: 'M6 6a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2v.5M8 12h.01'
+  help: 'M6 6a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2v.5M8 12h.01',
+  /** Preview "+ Add panel": a frame with a plus (readable in every theme, including Light). */
+  panelAdd: 'M3 3h10v10H3zM8 5.5v5M5.5 8h5',
+  /** Preview "Draw panel": a dashed frame suggesting drag-to-draw. */
+  panelDraw: 'M3 3h3M10 3h3M13 3v3M13 10v3M13 13h-3M6 13H3M3 13v-3M3 6V3'
 } as const
+
+/** Shared path data for React icons and canvas lane-header chips (same strokes). */
+export const ICON_PATHS = PATHS
 
 export type IconName = keyof typeof PATHS
 

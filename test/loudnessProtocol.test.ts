@@ -21,7 +21,7 @@ test('loudness requests: shapes, protocol 11', () => {
 })
 
 test('sanitizeLoudness keeps a valid reading (null = nothing measurable) and rejects malformed ones', () => {
-  assert.deepEqual(sanitizeLoudness(good), good)
+  assert.deepEqual(sanitizeLoudness(good), { ...good, scopes: null }) // older service: no scopes object
   assert.equal(sanitizeLoudness(null), null)
   assert.equal(sanitizeLoudness([]), null)
   assert.equal(sanitizeLoudness({ ...good, on: 'yes' }), null)

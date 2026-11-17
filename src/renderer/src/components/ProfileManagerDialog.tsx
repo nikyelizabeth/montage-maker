@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Dialog } from '../ui/Dialog'
+import { Button } from '../ui/Button'
+import { colourAvatar, loadProjectFrames, saveAvatar } from '../avatarEncode'
+import { AvatarCropper } from './AvatarCropper'
 import { ACCOUNT_SETTINGS_CHANGED, defaultAccountSettings, type AccountSettings } from '../../../shared/accounts'
 import { removalSummary, type ProfileRow } from '../../../shared/profileAdmin'
 import { PRIVACY_KEYS, PRIVACY_LABELS, shownOption, type PrivacyKey, type ProfilePrivacyInfo } from '../../../shared/privacy'
@@ -9,6 +12,7 @@ type Mode =
   | { k: 'add' }
   | { k: 'accounts' }
   | { k: 'rename'; row: ProfileRow }
+  | { k: 'picture'; row: ProfileRow }
   | { k: 'username' }
   | { k: 'remove'; row: ProfileRow }
   | { k: 'delete-self'; row: ProfileRow }
@@ -21,6 +25,54 @@ type Mode =
 
 const HIDDEN_NOTE =
   'A hidden profile is not in the list and has no name on disk. It is found only by typing its username and password in the profile picker. This keeps it from a casual look; it does not stop someone who uses this Windows account while it is open, a Windows administrator, or someone who examines the computer closely (the profile’s folder, and the fact that Montage Mirage runs, can still be noticed). Different Windows logins are the real separation.'
+
+const SWATCHES = [210, 160, 30, 340, 270, 0].map((h) => `hsl(${h} 55% 42%)`) /* design-check-allow: avatar colour choices */
+
+/** Colour / PC file / project frame chooser with circle crop. Empty sources (no project frames) are hidden. onPick gets the encoded picture. */
+function PictureChoice({ covers, busy, onPick, onError }: { covers: string[]; busy: boolean; onPick: (b64: string) => void; onError: (t: string) => void }): React.JSX.Element {
+  const [cropSrc, setCropSrc] = useState<string | null>(null)
+  return (
+    <>
+      <div className="field">
+        <span>Colour</span>
+        <div className="avatar-swatches">
+          {SWATCHES.map((c) => (
+            <Button key={c} kind="ghost" className="avatar-swatch" aria-label={`Use colour ${c}`} style={{ background: c, width: 28, height: 28, borderRadius: '50%', border: '2px solid var(--border)', marginRight: 6 }} disabled={busy} onClick={() => onPick(colourAvatar(c))} />
+          ))}
+        </div>
+      </div>
+      <label className="field">
+        <span>A picture from this computer</span>
+        <input /* qa-ui-allow: native file picker, no shared file control exists */
+          type="file"
+          accept="image/png,image/jpeg"
+          disabled={busy}
+          onChange={(e) => {
+            const f = e.target.files?.[0]
+            if (!f) return
+            const rd = new FileReader()
+            rd.onload = () => setCropSrc(String(rd.result))
+            rd.onerror = () => onError('That file is not a picture Montage Mirage can read.')
+            rd.readAsDataURL(f)
+          }}
+        />
+      </label>
+      {covers.length > 0 && (
+        <div className="field">
+          <span>A frame from one of your projects</span>
+          <div>
+            {covers.map((c, i) => (
+              <Button key={i} kind="ghost" aria-label={`Use project picture ${i + 1}`} disabled={busy} onClick={() => setCropSrc(c)} style={{ padding: 0, marginRight: 6, border: '2px solid var(--border)', background: 'none' }}>
+                <img src={c} alt="" width={48} height={48} style={{ objectFit: 'cover', display: 'block' }} />
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+      {cropSrc && <AvatarCropper src={cropSrc} busy={busy} onError={onError} onCancel={() => setCropSrc(null)} onUse={(b64) => { onPick(b64); setCropSrc(null) }} />}
+    </>
+  )
+}
 
 /** Profile Manager (plan 3.4): add, rename, administrators, remove. Operations that need approval ask for the PIN or password. */
 export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => void; startAdd?: boolean }): React.JSX.Element {
@@ -42,6 +94,21 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const [newAvatar, setNewAvatar] = useState<string | null>(null)
+  const [covers, setCovers] = useState<string[]>([])
+  const onCropError = useCallback((t: string) => setError(t), [])
+  const inPicture = mode.k === 'picture' || mode.k === 'add'
+  useEffect(() => {
+    if (!inPicture) return
+    // Project frames: saved covers of recent projects. Sources with nothing to show are hidden.
+    let alive = true
+    void loadProjectFrames().then((c) => {
+      if (alive) setCovers(c)
+    })
+    return () => {
+      alive = false
+    }
+  }, [inPicture])
 
   const reload = useCallback(async () => {
     const r = await window.api.profiles.list()
@@ -71,6 +138,7 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
     setName(n)
     setUsername(u)
     setParent('')
+    setNewAvatar(null)
     setTyped('')
     setAuth('')
     setPassword('')
@@ -110,7 +178,7 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
     body = <p className="muted">Loading…</p>
   } else if (mode.k === 'add') {
     submitLabel = 'Add profile'
-    submit = () => run(() => window.api.profiles.create({ displayName: name, username: username || undefined, parent: parent || undefined }, auth), 'Profile added. It appears in the profile list at the next start.')
+    submit = () => run(() => window.api.profiles.create({ displayName: name, username: username || undefined, parent: parent || undefined, avatar: newAvatar || undefined }, auth), 'Profile added. It appears in the profile list at the next start.')
     body = (
       <>
         <h3>Add a profile</h3>
@@ -142,6 +210,16 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
           )}
           <p className="hint">On a removable drive the profile is only available while the drive is plugged in. The profile’s encrypted keys are protected by Windows for this Windows account, so a copied folder cannot be opened elsewhere.</p>
         </div>
+        <fieldset className="field">
+          <legend>Profile picture (optional)</legend>
+          <PictureChoice covers={covers} busy={busy} onPick={(b64) => setNewAvatar(b64)} onError={onCropError} />
+          <p className="muted">{newAvatar ? 'Picture chosen.' : 'No picture: the profile shows its initials. You can add one later with Picture…'}</p>
+          {newAvatar && (
+            <Button disabled={busy} onClick={() => setNewAvatar(null)}>
+              Skip for now
+            </Button>
+          )}
+        </fieldset>
         {authField}
       </>
     )
@@ -189,6 +267,20 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
           <span>Name</span>
           <input value={name} maxLength={40} autoFocus onChange={(e) => setName(e.target.value)} />
         </label>
+      </>
+    )
+  } else if (mode.k === 'picture') {
+    const row = mode.row
+    const save = (b64: string | null): Promise<void> => run(() => saveAvatar(row.id, b64), b64 ? 'Picture saved.' : 'Picture removed. Initials are shown again.')
+    body = (
+      <>
+        <h3>Profile picture</h3>
+        {error && <p className="lock-error">{error}</p>}
+        <PictureChoice covers={covers} busy={busy} onPick={(b64) => void save(b64)} onError={onCropError} />
+        <p className="muted">The picture is cropped to a square and made small. It stays on this computer.</p>
+        <Button disabled={busy || !row.avatar} onClick={() => void save(null)}>
+          Remove picture
+        </Button>
       </>
     )
   } else if (mode.k === 'username') {
@@ -460,6 +552,11 @@ export function ProfileManagerDialog({ onClose, startAdd }: { onClose: () => voi
                     <button type="button" onClick={() => go({ k: 'rename', row: r }, r.displayName)}>
                       Rename
                     </button>
+                  )}
+                  {(r.isSelf || r.can.rename) && (
+                    <Button onClick={() => go({ k: 'picture', row: r })}>
+                      Picture…
+                    </Button>
                   )}
                   {r.can.grant && (
                     <button type="button" onClick={() => go({ k: 'admin', row: r, on: true })}>

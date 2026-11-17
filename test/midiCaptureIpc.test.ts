@@ -13,7 +13,8 @@ function setup(over: { enabled?: boolean; host?: unknown } = {}) {
     arm: (ids: string[]) => { calls.push('arm:' + ids.join(',')); return { armed: ids } },
     disarm: (ids: string[]) => { calls.push('disarm:' + ids.join(',')); return { armed: [] } },
     start: async () => { calls.push('start'); throw new Error('Arm a MIDI track first') },
-    stop: async () => { calls.push('stop'); return { armed: [] } }
+    stop: async () => { calls.push('stop'); return { armed: [] } },
+    resetForProjectChange: async () => { calls.push('resetForProjectChange') }
   } : over.host
   registerMidiCaptureIpc((ch, f) => { assert.equal(ch, MIDI_CAPTURE_CHANNEL); fn = f as Fn }, { enabled: () => over.enabled ?? true, host: () => host as never, midiTracks: () => new Set(['m1']), onProjectChanged: () => { changed++ } })
   return { call: (raw: unknown) => fn!({}, raw), calls, changed: () => changed }
@@ -37,10 +38,32 @@ test('refused while disabled or without a host; project change still revokes', a
   assert.equal(off.calls.length, 0)
   assert.deepEqual(await off.call({ action: 'projectChanged' }), { ok: true, state: { armed: [], capture: { phase: 'idle' } } })
   assert.equal(off.changed(), 1)
+  assert.deepEqual(off.calls, ['resetForProjectChange'], 'dispose runs even while MIDI recording is unavailable')
   const none = setup({ host: null })
   assert.equal((await none.call({ action: 'arm', trackIds: ['a'] })).ok, false)
   assert.deepEqual(await none.call({ action: 'projectChanged' }), { ok: true, state: null })
   assert.equal(none.changed(), 1)
+})
+
+test('projectChanged always calls resetForProjectChange; a throw still returns ok after the generation bump', async () => {
+  const resets: string[] = []
+  const ok = setup({
+    host: {
+      state: { armed: ['m1'], capture: { phase: 'capturing' } },
+      resetForProjectChange: async () => { resets.push('ok') }
+    }
+  })
+  assert.deepEqual(await ok.call({ action: 'projectChanged' }), { ok: true, state: { armed: ['m1'], capture: { phase: 'capturing' } } })
+  assert.equal(ok.changed(), 1)
+  assert.deepEqual(resets, ['ok'])
+  const boom = setup({
+    host: {
+      state: { armed: [], capture: { phase: 'idle' } },
+      resetForProjectChange: async () => { throw new Error('dispose failed') }
+    }
+  })
+  assert.deepEqual(await boom.call({ action: 'projectChanged' }), { ok: true, state: { armed: [], capture: { phase: 'idle' } } })
+  assert.equal(boom.changed(), 1)
 })
 
 test('intents reach the host; host errors become { ok: false }; bad input never reaches it', async () => {

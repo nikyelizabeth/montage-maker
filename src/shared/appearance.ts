@@ -54,13 +54,15 @@ export interface Appearance {
   daw?: Exclude<DawStyle, 'mirage'>
   /** A colour of the user's own (#rrggbb). Used instead of `accent` while set; only kept when it passes `checkCustomAccent`. */
   custom?: string
+  /** True = in-app brand mark, MIRAGE wordmark and AI button use accent-derived colours (`deriveBrandGradient`). Login, exports and app icons always keep the house brand. Absent = house brand; Appearance turns it on when a custom accent is saved. */
+  matchBrandToAccent?: boolean
   /** Settings > Accessibility: true = no animations, false = animate even if Windows asks for less; absent = follow Windows. */
   reduceMotion?: boolean
   /** Settings > Accessibility: UI scale in percent (80-200); absent = 100. */
   uiScale?: number
   /** Settings > Accessibility: offer the colour-blind-safe track colours. Absent = standard palette. */
   colorBlindTracks?: boolean
-  /** Settings > Accessibility: high-contrast Mirage surfaces and borders. Absent = normal contrast. */
+  /** Settings > Accessibility: high-contrast surfaces and borders (every skin, including Light). Absent = normal contrast. */
   highContrast?: boolean
   /** Settings > Accessibility: the time counters use the plain UI font instead of the display (Share Tech Mono) font. */
   plainCounter?: boolean
@@ -262,6 +264,15 @@ export function customColors(hex: string, theme: ResolvedTheme): AccentColors {
   return { accent: hex, accent2, fg: bestForeground(hex) }
 }
 
+/** Text-safe custom accent colours against one concrete skin's panel-2 (Gray is lighter than other dark skins). */
+export function customColorsForSkin(hex: string, skin: ThemeSkin): AccentColors {
+  const s = SKIN_SURFACES[skin]
+  const toward = skinBase(skin) === 'dark' ? '#ffffff' : '#000000'
+  let accent2 = hex
+  for (let t = 0; t <= 1 && contrast(accent2, s.panel2) < 4.5; t += 0.05) accent2 = mix(hex, toward, t)
+  return { accent: hex, accent2, fg: bestForeground(hex) }
+}
+
 export interface AccentCheck {
   ok: boolean
   /** Plain-language reason when not ok. */
@@ -269,16 +280,23 @@ export interface AccentCheck {
 }
 
 /**
- * A custom accent is safe when, in BOTH themes, it stands out from the panel behind it (3:1, so a focus ring or selection
- * can be seen) and text on it reads (3:1 for the bold button labels). Anything else is refused, never adjusted silently.
+ * A custom accent is safe when, on EVERY concrete skin, it stands out from the panel behind it (3:1, so a focus ring or
+ * selection can be seen), its text-safe variant reads on panel-2 (4.5:1), and text on the fill reads (3:1). Anything else
+ * is refused for new picks (never adjusted silently). Already-saved colours that fail stay in settings (see cleanAppearance)
+ * and show the plain-language warning in Appearance settings.
  */
 export function checkCustomAccent(hex: unknown): AccentCheck {
   if (typeof hex !== 'string' || !HEX.test(hex)) return { ok: false, reason: 'Use a colour like #3366cc.' }
-  for (const theme of ['dark', 'light'] as const) {
-    const s = SURFACES[theme]
+  for (const skin of THEME_MODES.filter((m): m is ThemeSkin => m !== 'system')) {
+    const s = SKIN_SURFACES[skin]
     if (contrast(hex, s.panel) < 3 || contrast(hex, s.bg) < 3)
-      return { ok: false, reason: `Too close to the ${theme} background to see clearly. Pick a ${theme === 'dark' ? 'lighter' : 'darker'} or stronger colour.` }
-    const c = customColors(hex, theme)
+      return {
+        ok: false,
+        reason: `Too close to the ${THEME_LABEL[skin]} background to see clearly. Pick a ${skinBase(skin) === 'dark' ? 'lighter' : 'darker'} or stronger colour.`
+      }
+    const c = customColorsForSkin(hex, skin)
+    if (contrast(c.accent2, s.panel2) < 4.5)
+      return { ok: false, reason: `Text in this colour would be hard to read on ${THEME_LABEL[skin]}. Pick a stronger colour.` }
     if (contrast(c.fg, hex) < 3) return { ok: false, reason: 'Text on this colour would be hard to read. Pick a stronger colour.' }
   }
   return { ok: true }
@@ -287,13 +305,16 @@ export function checkCustomAccent(hex: unknown): AccentCheck {
 /** Reads a stored appearance; anything unknown falls back to the default (never throws). */
 export function cleanAppearance(v: unknown): Appearance {
   const o = v && typeof v === 'object' ? (v as Record<string, unknown>) : {}
-  const custom = typeof o['custom'] === 'string' && checkCustomAccent(o['custom'].toLowerCase()).ok ? o['custom'].toLowerCase() : undefined
+  // Keep a previously saved #rrggbb even when the stricter per-skin check now fails (warning shown in settings).
+  const customRaw = typeof o['custom'] === 'string' ? o['custom'].toLowerCase() : undefined
+  const custom = customRaw && HEX.test(customRaw) ? customRaw : undefined
   const uiScale = cleanUiScale(o['uiScale'])
   return {
     // 'dark' is the pre-3435h name of what is now Mirage; unknown values fall back to Mirage.
     theme: o['theme'] === 'dark' ? 'mirage' : isThemeMode(o['theme']) ? o['theme'] : DEFAULT_APPEARANCE.theme,
     accent: isAccent(o['accent']) ? o['accent'] : DEFAULT_APPEARANCE.accent,
     ...(custom ? { custom } : {}),
+    ...(o['matchBrandToAccent'] === true ? { matchBrandToAccent: true } : {}),
     ...(isDawStyle(o['daw']) && o['daw'] !== 'mirage' ? { daw: o['daw'] } : {}),
     ...(typeof o['reduceMotion'] === 'boolean' ? { reduceMotion: o['reduceMotion'] } : {}),
     ...(uiScale ? { uiScale } : {}),

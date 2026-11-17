@@ -19,6 +19,7 @@ export const DECOY_REPLIES: Record<string, (args: unknown[]) => unknown> = {
   'models:download': () => ({ ok: false, error: 'Models are not available.' }),
   'models:cancel': () => ({ ok: false, error: 'Models are not available.' }),
   'models:remove': () => ({ ok: false, error: 'Models are not available.' }),
+  // soundPacks:* stay default-deny in decoy (not listed): handlers never run; keeps the allowlist small.
   // Assistant (AI plan L3): neutral replies; main never starts the server in a decoy session.
   'assistant:status': () => ({ state: 'unavailable', allowProtected: false, canManage: false }),
   // The chats:* channels are not listed: a decoy session is refused them (default deny), and the panel is unavailable anyway.

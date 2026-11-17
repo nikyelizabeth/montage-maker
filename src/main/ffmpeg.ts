@@ -9,6 +9,8 @@ import ffmpegStatic from 'ffmpeg-static'
 import ffprobeStatic from 'ffprobe-static'
 import { colorOf, type ColorInfo, type ProbeFrame, type ProbeStream } from './hdr'
 import { localArgs, localFile } from './protectedPaths'
+import { isProtectedPath } from '../shared/library'
+import { deliverKeys, keyStdio, mmencUsable, type MmencLease } from './mmencInput'
 import { getRole, workFolderName } from './profileContext'
 import { gifDuration } from '../shared/stillGif'
 import { isVfr } from '../shared/player'
@@ -64,9 +66,9 @@ export async function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<
 
 async function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
   // Encrypted Library items are read from temporary decrypted copies, released when FFmpeg exits.
-  const local = await localArgs(args, opts.signal)
+  const local = await localArgs(args, opts.signal, { mmenc: await mmencUsable(FFMPEG) })
   try {
-    await spawnFfmpeg(local.args, opts).catch(async (err) => {
+    await spawnFfmpeg(local.args, opts, local.mmenc).catch(async (err) => {
       if (local.revoked()) await dropOutput(args)
       throw err
     })
@@ -86,11 +88,15 @@ async function runFfmpegNow(args: string[], opts: RunOptions): Promise<void> {
  * the run fails it (FFmpeg exits 0 after a cut-off read). The caller writes the result encrypted.
  */
 export async function runFfmpegBuffer(args: string[], opts: { signal?: AbortSignal; maxBytes?: number } = {}): Promise<Buffer> {
-  const local = await localArgs(args, opts.signal)
+  const local = await localArgs(args, opts.signal, { mmenc: await mmencUsable(FFMPEG) })
   try {
     const out = await new Promise<Buffer>((resolve, reject) => {
       if (opts.signal?.aborted) return reject(new Error('cancelled'))
-      const proc = spawn(FFMPEG, ['-hide_banner', '-nostdin', '-loglevel', 'error', ...local.args], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+      const proc = spawn(FFMPEG, ['-hide_banner', '-nostdin', '-loglevel', 'error', ...local.args], {
+        windowsHide: true,
+        stdio: keyStdio(['ignore', 'pipe', 'pipe'], local.mmenc)
+      })
+      deliverKeys(proc, local.mmenc)
       const chunks: Buffer[] = []
       let bytes = 0
       let over = false
@@ -136,13 +142,14 @@ async function dropOutput(args: string[]): Promise<void> {
   await rm(last, { force: true }).catch(() => {})
 }
 
-function spawnFfmpeg(args: string[], opts: RunOptions): Promise<void> {
+function spawnFfmpeg(args: string[], opts: RunOptions, keys: MmencLease[] = []): Promise<void> {
   return new Promise((resolve, reject) => {
     if (opts.signal?.aborted) return reject(new Error('cancelled'))
     const proc = spawn(FFMPEG, ['-hide_banner', '-y', '-progress', 'pipe:1', '-nostats', ...args], {
       windowsHide: true,
-      stdio: [opts.input ? 'pipe' : 'ignore', 'pipe', 'pipe']
+      stdio: keyStdio([opts.input ? 'pipe' : 'ignore', 'pipe', 'pipe'], keys)
     })
+    deliverKeys(proc, keys)
     if (opts.input) {
       proc.stdin!.on('error', () => {})
       if (Buffer.isBuffer(opts.input)) proc.stdin!.end(opts.input)
@@ -182,9 +189,12 @@ function spawnFfmpeg(args: string[], opts: RunOptions): Promise<void> {
 }
 
 export async function runCapture(bin: string, args: string[], signal?: AbortSignal): Promise<string> {
-  const local = await localArgs(args, signal)
+  // ffprobe takes its file positionally; localArgs only treats `-i` inputs as stream/mmenc inputs.
+  const last = args.length - 1
+  const named = last > 0 && /^ffprobe(\.exe)?$/i.test(path.basename(bin)) && isProtectedPath(args[last]) && args[last - 1] !== '-i' ? [...args.slice(0, last), '-i', args[last]] : args
+  const local = await localArgs(named, signal, { mmenc: await mmencUsable(bin) })
   try {
-    const out = await capture(bin, local.args, signal)
+    const out = await capture(bin, local.args, signal, local.mmenc)
     if (local.revoked()) throw new Error(LOCKED_MID_JOB)
     return out
   } finally {
@@ -192,16 +202,17 @@ export async function runCapture(bin: string, args: string[], signal?: AbortSign
   }
 }
 
-function capture(bin: string, args: string[], signal?: AbortSignal): Promise<string> {
+function capture(bin: string, args: string[], signal?: AbortSignal, keys: MmencLease[] = []): Promise<string> {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new Error('cancelled'))
-    const proc = spawn(bin, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
+    const proc = spawn(bin, args, { windowsHide: true, stdio: keyStdio(['ignore', 'pipe', 'ignore'], keys) })
+    deliverKeys(proc, keys)
     let out = ''
     const onAbort = (): void => {
       proc.kill('SIGKILL')
     }
     signal?.addEventListener('abort', onAbort, { once: true })
-    proc.stdout.on('data', (c: Buffer) => (out += c.toString()))
+    proc.stdout!.on('data', (c: Buffer) => (out += c.toString()))
     proc.on('error', reject)
     proc.on('close', (code) => {
       signal?.removeEventListener('abort', onAbort)
@@ -243,6 +254,9 @@ export interface ProbeInfo {
 
 /** Protected items are decrypted once; the stream read, the first-frame read and the duration fallback share that copy. */
 export async function probeMedia(file: string, signal?: AbortSignal): Promise<ProbeInfo> {
+  // Each probe call opens a protected item itself (mmenc: key by pipe, HTTP stream as the fallback), so no
+  // shared stream is needed; an animated WebP still needs the one converted copy below.
+  if (!/\.webp$/i.test(file)) return probeLocal(file, signal)
   const local = await localFile(file, signal, { stream: true })
   try {
     // The probe's own runCapture calls get the protocol whitelist for the stream URL.

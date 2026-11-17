@@ -4,6 +4,7 @@ import type { BgItem, BgLayer } from './background'
 import type { DynamicLook } from './filters'
 import type { KeyframeMap } from './keyframes'
 import type { Marker } from './markers'
+import type { LyricEvent } from './lyrics'
 
 /**
  * Where a scene's panels sit. Stored as a reference rather than pixels so changing the output
@@ -41,6 +42,11 @@ export interface ClipInstance {
   sourceId: string | null
   /** Seconds from the start of the panel's lane (resolved display / absolute default). */
   start: number
+  /**
+   * Id of another sequence this clip plays (a nested/compound clip, 4848). Reserved: a sequence that is
+   * referenced here cannot be removed.
+   */
+  sequenceRef?: string
   /**
    * FC3 / TIME-ANCHORING: how `start` is anchored. Absent = `absolute` (legacy projects).
    * `beat` follows tempo via `anchorTick`; `frame` / `sample` keep their indices; `absolute` ignores tempo.
@@ -97,6 +103,18 @@ export interface ClipInstance {
   freeze?: boolean
   /** The clip's own sound is left out. */
   muteAudio?: boolean
+  /**
+   * J cut (CE-jl-cuts): the clip's sound starts this many output seconds BEFORE its picture. Absent = 0.
+   * Clamped to the source handle (`jl.ts`). Older builds ignore it (the project `requires` core-edit-jl).
+   */
+  audioIn?: number
+  /** L cut: the clip's sound keeps playing this many output seconds AFTER its picture ends. Absent = 0. */
+  audioOut?: number
+  /**
+   * Timeline mute for picture and sound: the clip keeps its place and length (no ripple) but is not
+   * shown, heard or exported (black filler / silent). Absent or false = normal. Older builds ignore it.
+   */
+  disabled?: boolean
   /** Other shots / takes / cues stacked on this clip (see `alternates.ts`); the clip itself holds the active one. Older builds ignore them. */
   alts?: import('./alternates').ClipAlternate[]
   /** Optional game-audio metadata (see `../gameMetadata.ts`). Absent unless used; older builds ignore it. */
@@ -109,11 +127,16 @@ export interface ClipInstance {
  */
 export interface MusicClip {
   id: string
-  /** AudioTrack id. */
+  /** AudioTrack id. Empty when `spacer` (silence gap for sync lock). */
   sourceId: string
   /** Seconds into the track. */
   in: number
   duration: number
+  /**
+   * Silence spacer for sync lock (CE-sync-lock): advances the music timeline without reading a track.
+   * Omit / false = a normal piece. Older builds ignore unknown fields; syncMusic keeps spacers.
+   */
+  spacer?: boolean
   /** Title of this piece only (over the track's title and file name). */
   title?: string
   gain?: number
@@ -179,6 +202,27 @@ export interface ScenePanel {
   bg?: { color?: string; media?: string; a?: number }
   /** Keyframes (times from the start of the scene; see `keyframes.ts`). Older builds ignore them. */
   kf?: KeyframeMap
+  /**
+   * Lane lock (CE-sync-lock): when true, inserts/trims/moves/deletes that would mutate this lane are refused.
+   * Absent / false = unlocked (legacy). Omit on save when false.
+   */
+  locked?: boolean
+  /**
+   * Sync lock (CE-sync-lock): when true, insert / ripple-delete / ripple-trim that move later clip starts
+   * also shift every other sync-locked source panel (and music when `musicSyncLock`) by the same Δ.
+   * Absent / false = off (legacy). Link groups stay look-only.
+   */
+  syncLock?: boolean
+  /**
+   * Persisted output hide (TL-track-state): panel picture omitted in Preview/export (timing kept).
+   * Distinct from view-only hidden row prefs. Absent / false = shown. Omit on save when false.
+   */
+  hidden?: boolean
+  /**
+   * Named row colour (TL-track-state): `#rrggbb` display tint for the lane header. Absent = theme default.
+   * Does not change the picture pixels. Older builds ignore it.
+   */
+  color?: string
 }
 
 export interface Scene {
@@ -255,7 +299,45 @@ export interface Arrangement {
   stretchFill?: StretchFill
   /** Timeline markers (K10). Kept when the arrangement is regenerated. */
   markers?: Marker[]
+  /**
+   * Lyric timing events on the montage clock (R14-lyrics / REACH-04). Optional; stamped via
+   * `requires: lyrics` when present. Kept when the arrangement is regenerated.
+   */
+  lyrics?: LyricEvent[]
+  /**
+   * Music lane lock (CE-sync-lock). Absent / false = unlocked. Kept when the arrangement is regenerated.
+   */
+  musicLocked?: boolean
+  /**
+   * Music lane sync lock (CE-sync-lock): music shifts with sync-locked panel inserts/ripple deletes via silence spacers.
+   * Absent / false = off. Kept when the arrangement is regenerated.
+   */
+  musicSyncLock?: boolean
+  /**
+   * Persisted music-row hide (TL-track-state): same effect as mute for Preview/export audio; content kept.
+   * Distinct from view-only hidden row prefs. Absent / false = shown. Kept on regenerate.
+   */
+  musicHidden?: boolean
+  /**
+   * Named music-row colour (TL-track-state): `#rrggbb` display tint. Absent = theme default. Kept on regenerate.
+   */
+  musicColor?: string
 }
+
+/**
+ * An additional, independent timeline of the project (4846). The project's own `arrangement` is the
+ * primary sequence (id `MAIN_SEQUENCE_ID`, never stored here), so a project without extra sequences is
+ * byte-identical to an older one. Unknown fields (source timecode, reel, hash, interchange data) are kept.
+ */
+export interface Sequence {
+  /** Stable id (`seq<n>`); never reused within a project while the sequence exists. */
+  id: string
+  name: string
+  arrangement: Arrangement
+  [extra: string]: unknown
+}
+
+export const MAIN_SEQUENCE_ID = 'main'
 
 /** Stretched scenes: more media from the panel's sources, its own clips again, its last picture held, or the background. */
 export type StretchFill = 'more' | 'loop' | 'hold' | 'black'

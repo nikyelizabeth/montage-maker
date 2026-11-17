@@ -1,18 +1,26 @@
 # Loop browser
 
-Browse, audition and place loops for Music Video and Music workflows, including optional downloads when licensed packs exist.
+Browse, audition and place loops for Music Video and Music workflows.
 
 ## Use it
-Not available in the app yet. Planned for Music-video tools (1.6.15). Sample / library browsers already in Music Studio are not this page.
+
+Available now: see the full page **[Loop browser](loops.md)** (Tools › Loop browser… in Music / Music Video).
+
+The panel lists Library audio **and** audio from installed sound packs. Remote pack download stays off until an owner-approved source is configured; licensing stays owner-controlled.
 
 ## Shortcuts
-None yet.
+
+See [loops.md](loops.md).
 
 ## Limits and troubleshooting
-- No network download UI is claimed. Pack licensing stays owner-controlled; help will never instruct unpaid use of restricted content.
+
+- No network download UI is claimed for unpaid restricted content.
+- Installed pack loops appear when packs are on disk; the manager UI stays dark while the pin catalogue is empty.
 
 ## Interface levels
-To be filled when controls ship.
+
+Same as [loops.md](loops.md).
 
 ## Evidence
-Structure only (R14-help-viewer). No screenshot yet.
+
+See [loops.md](loops.md).

@@ -22,6 +22,7 @@ import {
   encodeJson,
   parseJsonPayload,
   requiredVersion,
+  sweepRequestMs,
   validateIncoming,
   type AudioEvent,
   type AudioReply,
@@ -145,9 +146,12 @@ export class AudioService {
     if (!sock || this.state !== 'ready') return Promise.resolve({ type: 'reply', id: 0, ok: false, error: 'engine not ready' })
     const need = requiredVersion(req.type, req as unknown as Record<string, unknown>) // DAW-E3b: field-level protocol 14
     if (need > this.version) return Promise.resolve({ type: 'reply', id: 0, ok: false, error: `needs protocol ${need}` })
-    if (req.type !== 'listDevices') return this.send(sock, req)
+    // Requests that legitimately hold the service's single request thread for seconds: device enumeration, and the room
+    // sweep (it plays and records for sweep + tail before replying). Pings pause meanwhile so they are not taken for a hang.
+    const slowMs = req.type === 'listDevices' ? this.o.enumerationTimeoutMs : req.type === 'measureSweep' && req.offset === undefined ? sweepRequestMs(req) : 0
+    if (slowMs === 0) return this.send(sock, req)
     this.enumerating++
-    return this.send(sock, req, Math.max(this.o.enumerationTimeoutMs, this.o.requestTimeoutMs)).finally(() => {
+    return this.send(sock, req, Math.max(slowMs, this.o.requestTimeoutMs)).finally(() => {
       this.enumerating--
     })
   }
@@ -326,7 +330,8 @@ export class AudioService {
       // clipAck is the credit return of a clip stream (B7c note): every ack must arrive, so it is never coalesced.
       // DAW-E3a2: every pluginSlot state change (crashed, then restarted) must arrive too.
       // DAW-E6-3: every pdcChanged must arrive (a duringRecording notice must not be replaced by a later re-plan).
-      if (m.value.name === 'clipAck' || m.value.name === 'pluginSlot' || m.value.name === 'pdcChanged') {
+      // R12b: every streamNeed is a distinct block ask of a streamed sampler sample; a dropped one would only time out.
+      if (m.value.name === 'clipAck' || m.value.name === 'pluginSlot' || m.value.name === 'pdcChanged' || m.value.name === 'streamNeed') {
         this.o.onEvent?.(m.value)
         for (const fn of this.eventListeners) fn(m.value)
         return

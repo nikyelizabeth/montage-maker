@@ -78,13 +78,15 @@ export interface AppCommand {
 
 /** Every command id whose handler lives in App.tsx (the rest of COMMANDS are component-local keys). */
 export const APP_COMMAND_IDS: readonly string[] = [
-  'file.home', 'file.new', 'file.open', 'file.newBrowserWindow', 'browser.newPrivateWindow', 'browser.privateToggle', 'browser.history', 'browser.bookmarks', 'browser.settings', 'browser.bookmarksBar', 'browser.media', 'browser.home', 'browser.lock', 'file.save', 'file.saveAs', 'file.rename', 'file.cover', 'file.versionHistory', 'file.restoreBackup','file.saveUnencrypted', 'file.export', 'file.exportTimeline', 'file.sendTimeline',
+  'file.home', 'file.new', 'file.open', 'file.newBrowserWindow', 'browser.newPrivateWindow', 'browser.privateToggle', 'browser.history', 'browser.bookmarks', 'browser.downloads', 'browser.captures', 'browser.settings', 'browser.bookmarksBar', 'browser.media', 'browser.saveToLibrary', 'browser.sendToProject', 'browser.home', 'browser.lock', 'file.save', 'file.saveAs', 'file.rename', 'file.cover', 'file.versionHistory', 'file.restoreBackup','file.saveUnencrypted', 'file.export', 'file.importTimeline', 'file.exportTimeline', 'file.sendTimeline', 'file.burnDataDisc',
   'project.unlock', 'project.lock', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.protect', 'project.collect',
-  'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'media.fromLibrary', 'player.openFile', 'player.open', 'help.shortcuts', 'search.open',
+  'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'media.fromLibrary', 'media.openSourceMonitor', 'player.openFile', 'player.open', 'help.shortcuts', 'search.open',
   'edit.undo', 'edit.redo', 'edit.history', 'prefs.open',
-  'studio.video', 'studio.music', 'studio.combined', 'file.newMusic', 'music.deviceSetup', 'music.pluginBrowser', 'music.performance', 'music.addAudio', 'music.exportWav', 'music.importMidi', 'music.exportMidi', 'music.cancelBounce',
+  'studio.video', 'studio.music', 'studio.combined', 'file.newMusic', 'music.deviceSetup', 'music.pluginBrowser', 'music.performance', 'music.addAudio', 'music.exportWav', 'music.importMidi', 'music.exportMidi', 'music.audioCd', 'music.cancelBounce',
+  // REACH-16: play/record must be App-bound so Edit › Playback resolves while Music Studio is selected (Lazy MusicWorkspace binds too late for the first menu paint).
+  'music.playStop', 'music.record',
   // UX-music-add-audio-visible (F7): bind Edit › Music clip / Arrangement rows (handlers already lived on App for Ctrl K).
-  'music.splitClip', 'music.deleteClips', 'music.duplicateClip', 'music.clipGain', 'music.clipFades', 'music.clipStretch', 'music.clipTune', 'music.clipEnvelopeClear', 'music.panLaw',
+  'music.splitClip', 'music.deleteClips', 'music.duplicateClip', 'music.clipGain', 'music.clipFades', 'music.clipStretch', 'music.clipTune', 'music.clipOfflineAdd', 'music.clipOfflineApply', 'music.clipEnvelopeClear', 'music.panLaw',
   'workspace.montage', 'workspace.library', 'workspace.convert', 'workspace.split', 'workspace.jobs', 'workspace.browser',
   'view.focusPreview', 'view.expandSections', 'view.collapseSections', 'view.restoreWorkspace', 'view.mixer', 'text.addTitle', 'clip.addTransition', 'render.fitToMusic', 'section.text', 'section.effects', 'section.notes', 'view.modeQuick', 'view.modeAdvanced',
   'window.dockAll', 'window.monitorsAtOnce', 'window.arrange', 'window.resetPositions', 'window.reset', 'window.rememberPopouts', 'window.savePreset', 'window.managePresets', 'window.restoreDefault', 'window.popOutMusicMixer', 'window.popOutPianoRoll', 'window.popOutArrangement',

@@ -19,7 +19,7 @@ One component library (`src/renderer/src/ui/`, import from `'../ui'`) on one set
 | Brand | `--mirage-pink` #FF4F9A, `--mirage-violet` #9B7BFF |
 | Track / clip | `--track-1` .. `--track-8` (Okabe-Ito based, colour-blind-safe) |
 | Surfaces | `--bg`, `--panel`, `--panel-2`, `--surface-raised`, `--surface-overlay`, `--scrim` |
-| State | `--state-hover`, `-active`, `-selected`, `-focus`, `-error`, `-warning`, `-success`, `--state-disabled-opacity` |
+| State | `--state-hover`, `-active`, `-selected`, `-focus`, `-error` (fills/borders), `-error-text` (body/error text on panels / `--surface-raised`, danger mixed toward white/black for ≥4.5:1), `-warning`, `-success`, `--state-disabled-opacity` |
 | Space | `--space-0` .. `--space-8` (0, 2, 4, 6, 8, 12, 16, 24, 32) |
 | Shape | `--radius-sm/md/lg/pill`, `--border-thin/thick`, `--shadow-1/2/3` |
 | Type | `--font-xs` .. `--font-xxl`, `--leading-*`, `--font-family-ui/display/counter` (Inter, Space Grotesk, Share Tech Mono with system fallbacks) |

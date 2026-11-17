@@ -16,8 +16,58 @@ import {
   executeMaintRepair,
   findLatestMaintReportFile,
   gatherMaintHealth,
-  readMaintReportSummary
+  MAINT_DERIVED_CACHE_BUSY_ERROR,
+  MAINT_IPC,
+  MAINT_LOCKED_ERROR,
+  MAINT_SESSION_REFUSED_ERROR,
+  neutralMaintHealthSnapshot,
+  readMaintReportSummary,
+  registerMaintIpc,
+  removeOwnTempEntry,
+  resolveMaintReportToOpen
 } from '../src/main/maintHealth'
+import { DECOY_REPLIES } from '../src/main/decoy'
+import { MAINTENANCE_CENTRE_MOUNTED } from '../src/shared/maint'
+
+test('Maintenance centre is mounted in Preferences', () => {
+  assert.equal(MAINTENANCE_CENTRE_MOUNTED, true)
+})
+
+test('MaintenancePanel layout: Status then Repair then collapsed Developer details; user intros omit npm run', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { join } = await import('node:path')
+  const src = readFileSync(join(process.cwd(), 'src/renderer/src/components/MaintenancePanel.tsx'), 'utf8')
+  const status = src.indexOf('data-testid="maintenance-status"')
+  const repair = src.indexOf('data-testid="maintenance-repair"')
+  const details = src.indexOf('data-testid="maintenance-developer-details"')
+  assert.ok(status >= 0 && repair >= 0 && details >= 0)
+  assert.ok(status < repair && repair < details, 'Status, then Repair, then Developer details')
+  assert.match(src, /title="Developer details"[\s\S]*?defaultOpen=\{false\}|title=['"]Developer details['"][\s\S]*?defaultOpen=\{false\}/)
+  // Confirm lives under the chosen repair row; Cancel restores focus; Escape closes.
+  assert.match(src, /data-testid=\{`maintenance-repair-row-\$\{a\.id\}`\}/)
+  assert.match(src, /data-testid="maintenance-confirm"/)
+  assert.match(src, /triggerRefs\.current\[id\]\?\.focus\(\)/)
+  assert.match(src, /key !== 'Escape'|key === 'Escape'/)
+  assert.match(src, /cancelConfirm/)
+  const statusIntroStart = src.indexOf('data-testid="maintenance-status-intro"')
+  const repairIntroStart = src.indexOf('data-testid="maintenance-repair-intro"')
+  const detailsStart = src.indexOf('data-testid="maintenance-developer-details"')
+  assert.ok(statusIntroStart >= 0 && repairIntroStart >= 0)
+  const statusIntro = src.slice(statusIntroStart, repairIntroStart)
+  const repairIntro = src.slice(repairIntroStart, detailsStart)
+  assert.doesNotMatch(statusIntro, /npm run/)
+  assert.doesNotMatch(repairIntro, /npm run/)
+  // CLI wording stays inside Developer details only.
+  assert.match(src.slice(detailsStart), /npm run maint:check/)
+})
+
+test('formatMaintReportCounts uses plain labels', async () => {
+  const { formatMaintReportCounts } = await import('../src/renderer/src/components/MaintenancePanel')
+  assert.equal(
+    formatMaintReportCounts({ patchRows: 1, minorRows: 3, majorRows: 1, securityRows: 0 }),
+    'Dependency updates: 1 patch, 3 minor, 1 major; security issues: 0'
+  )
+})
 
 test('every catalogue repair requires confirm; authorizeRepair refuses without it', () => {
   assert.ok(MAINT_REPAIR_ACTIONS.length >= 4)
@@ -70,6 +120,20 @@ typecheck WARN over budget
   assert.equal(s.majorRows, 1)
   assert.ok(s.metricWarnings >= 1)
   assert.match(s.excerpt, /MAINT report/)
+})
+
+test('removeOwnTempEntry deletes only an allowlisted entry strictly inside the temp root', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'mm-maint-rm-'))
+  try {
+    await mkdir(path.join(root, 'mm-qa-abc'))
+    await writeFile(path.join(root, 'keep.txt'), 'x')
+    await removeOwnTempEntry(root, 'mm-qa-abc')
+    assert.deepEqual((await import('node:fs')).readdirSync(root), ['keep.txt'])
+    await assert.rejects(removeOwnTempEntry(root, 'mm-h1'), /allowlisted/)
+    await assert.rejects(removeOwnTempEntry(root, '..'), /allowlisted|escapes/)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 test('isOwnTempName + planTempPrune never select foreign folders', () => {
@@ -185,6 +249,122 @@ test('findLatestMaintReportFile + gatherMaintHealth read the newest MAINT report
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test('resolveMaintReportToOpen refuses escape and non-MAINT names', async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'mm-maint-open-'))
+  try {
+    const good = path.join(dir, 'MAINT-2026-11-14.md')
+    await writeFile(good, '# MAINT report 2026-11-14\n')
+    await writeFile(path.join(dir, 'notes.md'), 'x')
+    const ok = await resolveMaintReportToOpen(dir, good)
+    assert.equal(ok.ok, true)
+    const badName = await resolveMaintReportToOpen(dir, path.join(dir, 'notes.md'))
+    assert.equal(badName.ok, false)
+    const escape = await resolveMaintReportToOpen(dir, path.join(dir, '..', 'outside.md'))
+    assert.equal(escape.ok, false)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('locked/decoy: health refuses or returns neutral; repair refuses; never real sizes', async () => {
+  const cleared: string[] = []
+  const realStorage = async () => ({
+    encrypted: false,
+    usage: {
+      renderCache: { bytes: 99, files: 9 },
+      proxies: { bytes: 88, files: 8 },
+      thumbnails: { bytes: 77, files: 7 },
+      backups: { bytes: 66, files: 6 },
+      work: { bytes: 55, files: 5 }
+    }
+  })
+  const base = {
+    reportsDir: path.join(os.tmpdir(), 'mm-maint-none'),
+    tempRoot: os.tmpdir(),
+    storageInfo: realStorage,
+    listTempEntries: async () => [{ name: 'mm-qa-secret', isDir: true, newestMs: 0 }],
+    clearStorage: async (kind: 'renderCache' | 'proxies' | 'thumbnails' | 'backups') => {
+      cleared.push(kind)
+      return { ok: true }
+    }
+  }
+
+  await assert.rejects(() => gatherMaintHealth({ ...base, isLocked: () => true }), (e: Error) => {
+    assert.match(e.message, new RegExp(MAINT_LOCKED_ERROR))
+    return true
+  })
+
+  const decoy = await gatherMaintHealth({ ...base, inDecoy: () => true })
+  const neutral = neutralMaintHealthSnapshot()
+  assert.deepEqual(decoy, neutral)
+  assert.equal(decoy.storage?.renderCache.bytes, 0)
+  assert.equal(decoy.storage?.proxies.files, 0)
+  assert.equal(decoy.report, null)
+  assert.deepEqual(decoy.tempPrunePlan?.prune, [])
+
+  const lockedRepair = await executeMaintRepair({ ...base, isLocked: () => true }, 'clear-proxies', true)
+  assert.equal(lockedRepair.ok, false)
+  assert.equal(lockedRepair.error, MAINT_SESSION_REFUSED_ERROR)
+  assert.deepEqual(cleared, [])
+
+  const decoyRepair = await executeMaintRepair({ ...base, inDecoy: () => true }, 'clear-render-cache', true)
+  assert.equal(decoyRepair.ok, false)
+  assert.equal(decoyRepair.error, MAINT_SESSION_REFUSED_ERROR)
+  assert.deepEqual(cleared, [])
+})
+
+test('clear-proxies and clear-thumbnails refuse while derived cache busy', async () => {
+  const cleared: string[] = []
+  const deps = {
+    reportsDir: '.',
+    tempRoot: os.tmpdir(),
+    derivedCacheBusy: () => true,
+    clearStorage: async (kind: 'renderCache' | 'proxies' | 'thumbnails' | 'backups') => {
+      cleared.push(kind)
+      return { ok: true }
+    }
+  }
+  const proxies = await executeMaintRepair(deps, 'clear-proxies', true)
+  assert.equal(proxies.ok, false)
+  assert.equal(proxies.error, MAINT_DERIVED_CACHE_BUSY_ERROR)
+  const thumbs = await executeMaintRepair(deps, 'clear-thumbnails', true)
+  assert.equal(thumbs.ok, false)
+  assert.equal(thumbs.error, MAINT_DERIVED_CACHE_BUSY_ERROR)
+  // Render cache still uses its own renderActive gate inside clearStorage — busy derived does not block it.
+  assert.equal((await executeMaintRepair(deps, 'clear-render-cache', true)).ok, true)
+  assert.deepEqual(cleared, ['renderCache'])
+
+  const idle = await executeMaintRepair(
+    { ...deps, derivedCacheBusy: () => false },
+    'clear-proxies',
+    true
+  )
+  assert.equal(idle.ok, true)
+  assert.deepEqual(cleared, ['renderCache', 'proxies'])
+})
+
+test('registerMaintIpc installs decoy neutral replies for maint channels', () => {
+  const handles: string[] = []
+  registerMaintIpc(
+    (channel, _fn) => {
+      handles.push(channel)
+    },
+    {
+      reportsDir: '.',
+      tempRoot: os.tmpdir(),
+      openPath: async () => ''
+    }
+  )
+  assert.deepEqual(handles.sort(), [MAINT_IPC.health, MAINT_IPC.openReport, MAINT_IPC.repair].sort())
+  const health = DECOY_REPLIES[MAINT_IPC.health]?.([]) as ReturnType<typeof neutralMaintHealthSnapshot>
+  assert.deepEqual(health, neutralMaintHealthSnapshot())
+  assert.equal(health.storage?.renderCache.bytes, 0)
+  const repair = DECOY_REPLIES[MAINT_IPC.repair]?.([]) as { ok: boolean; error?: string }
+  assert.equal(repair.ok, false)
+  assert.equal(repair.error, MAINT_SESSION_REFUSED_ERROR)
+  assert.equal(DECOY_REPLIES[MAINT_IPC.openReport]?.([]), MAINT_SESSION_REFUSED_ERROR)
 })
 
 test('buildMaintHealthSnapshot + disk prune only deletes allowlisted folders under temp', async () => {

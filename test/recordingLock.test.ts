@@ -26,7 +26,8 @@ test('actual security lock seals every queued app-vault recording frame while or
   __resetForTests()
   initSecurity({
     onChange: () => {}, onWipe: async () => {}, encryptAll: async () => {}, decryptAll: async () => {},
-    beforeLock: recordingFlushKey => {
+    beforeLock: flushKey => {
+      const recordingFlushKey = flushKey as Buffer | null // JS path: always a raw Buffer
       assert.equal(isLocked(), true); assert.equal(getDataKey(), null)
       assert.ok(recordingFlushKey?.some(byte => byte !== 0)); borrowed = recordingFlushKey
       stopping = session?.safeStop('lock', { domain: APP_DOMAIN, key: recordingFlushKey! })
@@ -82,7 +83,7 @@ test('writer-only lock fallback cannot pin another domain or keep its copy after
     assert.equal(handle.domainId, DOMAIN)
     assert.equal(cryptoBackend.isLive(handle), true)
     // The lease must be a private copy of the key bytes, not the caller's buffer.
-    const slot = (cryptoBackend as unknown as { slots: Map<number, { key: Buffer }> }).slots.get(handle.h)
+    const slot = (cryptoBackend as unknown as { cur: { slots: Map<number, { key: Buffer }> } }).cur.slots.get(handle.h)
     assert.ok(slot); const copy = slot.key
     assert.notEqual(copy, key); assert.ok(copy.equals(key))
     await writer.write(0, 0, new Float32Array([0.125]))

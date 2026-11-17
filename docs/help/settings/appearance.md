@@ -14,7 +14,12 @@ Pick a theme from the **Theme** list or click a card under **Theme previews**. C
 
 - **Music surfaces**: the look of the Music Studio panels (Mirage by default).
 - **Accent colour**: eight presets, or **Your own colour**. A colour too dark to see is refused. The accent colours what is selected or active and the keyboard focus.
-- **Accessibility**: Reduce motion (Follow Windows or on/off), UI scale, colour-blind-safe track colours, High contrast (dark themes) and Plain counter font.
+- **Logo and AI button**: tick **Match logo and AI button to accent** to tint the Montage Mirage mark, wordmark and the AI button with your accent colour. It updates at once. **Brand colours** goes back to the Montage Mirage pink and violet. If the accent is too grey, too dark or too light for a clear tint, the brand colours are kept and a note says so. The sign-in screen, your exports and the installer/app icons are never tinted.
+- **Accessibility**: Reduce motion (Follow Windows or on/off), UI scale, colour-blind-safe track colours, High contrast and Plain counter font.
+
+## Profile picture
+
+A profile can have a picture instead of its initials. When you add a profile, the optional picture step offers a **Colour**, **A picture from this computer** (PNG or JPEG) or **A frame from one of your projects** (hidden while there are no project frames). Pictures from a file or a project frame open a circle crop with zoom and pan. **Skip for now** keeps the initials. Later, open the Profile Manager and choose **Picture…** to change it or to remove it (the initials return). The picture shows on the sign-in tile, the Home tile and the account menu, and is stored in that profile's own protected storage. A source from the Library is not offered yet.
 
 ## Search settings
 

@@ -3,7 +3,10 @@
  * renderer's transport / import requests (untrusted input), sequential placement of imported clips at the playhead, and the
  * rate gate that keeps `transportState` broadcasts to the renderer at or below 60 Hz.
  */
-import { buildGraphDescription, clipSourceFadeFields, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphInsert, type GraphIr, type GraphTempoSeg, type MusicClipInput } from './audioGraph'
+import { keyEdges } from './music/keyRouting'
+import type { StemKeyOnly } from './music/stemsKey'
+import { KEY_INSERT_KINDS, MAX_FOLLOW_PER_TRACK, buildGraphDescription, clipSourceFadeFields, compToClips, validateGraphDescription, type Checked, type CompInput, type CompTakeInput, type GraphClick, type GraphDescription, type GraphFollow, type GraphInsert, type GraphIr, type GraphTempoSeg, type MusicClipInput } from './audioGraph'
+import type { EngineFollower } from './music/modulation'
 import { graphTempoMap } from './music/graphTempo'
 import { insertRequest, type MusicInsert } from './audioInserts'
 import type { TransportAction } from './audioProtocol'
@@ -16,6 +19,7 @@ import { samplerFromInstrument } from './music/instrumentSampler'
 import { convIrState, sectionIrSources } from './music/convIr'
 import { isAudibleInMix, isMutedInMix, isTrackSoloSafe, mixOrder, trackOutput } from './music/mixer'
 import { resolveSolo, soloTapMode, type SoloMode } from './monitorSection'
+import { parseSurroundPan, planSpatialProcessing } from './music/surroundPan'
 
 export const MAX_IMPORT_ITEMS = 64
 export const MAX_REF_LENGTH = 2048
@@ -93,7 +97,7 @@ const withTempo = (section: MusicSection): { tempo?: GraphTempoSeg[] } => {
  * Graph for the section's audio tracks. `handleOf` gives the service handle of a media key; clips whose media has no handle
  * (not loaded, missing) are left out, so they play silence rather than failing the whole graph. Non-audio tracks carry no clips.
  */
-export function sectionToGraph(section: MusicSection, handleOf: (key: string) => number | undefined, metronome?: { clicks: GraphClick[]; clickGain?: number }): Checked<GraphDescription> {
+export function sectionToGraph(section: MusicSection, handleOf: (key: string) => number | undefined, metronome?: { clicks: GraphClick[]; clickGain?: number }, keyOnly?: StemKeyOnly | null): Checked<GraphDescription> {
   // DAW-CARRY-2b: routing. Tracks go to the engine in mix order (sources before the buses and returns they feed).
   const order = mixOrder(section)
   const pos = new Map(order.map((id, i) => [id, i]))
@@ -110,6 +114,36 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
   // an insert made by a newer version (unknown type or extra parameters) plays as an empty, bypassed position (insertRequest);
   // the mix render still refuses such a section (musicAudioLimitations names it), so no file is made without the effect.
   const irOf = (ins: MusicInsert): GraphIr | undefined => graphIrFor(section, ins, handleOf)
+  // Sidechain keys that play (keyEdges drops dangling and looping ones, so a bad stored key never refuses the graph): the
+  // source's graph index; mixOrder already put every source before its keyed track.
+  const keyAt = new Map<string, number>()
+  for (const e of keyEdges(section)) {
+    const src = pos.get(e.from)
+    if (src !== undefined && src < (pos.get(e.to) ?? -1)) keyAt.set(`${e.to}\u0000${e.pos}`, src)
+  }
+  // EP-2 audio followers left by applyModulation (engine-only field): source graph index, only from an earlier track (any
+  // track for the master, which plays after all of them). Insert targets carry the chain position (and parameter + range).
+  const followOf = new Map<string, GraphFollow[]>()
+  for (const f of (section as { followers?: readonly EngineFollower[] }).followers ?? []) {
+    const src = pos.get(f.source)
+    if (src === undefined || (f.target !== 'master' && src >= (pos.get(f.target) ?? -1))) continue
+    const list = followOf.get(f.target) ?? []
+    if (list.length >= MAX_FOLLOW_PER_TRACK) continue
+    const prop = f.prop === 'pan' ? 1 : f.prop === 'insertMix' ? 2 : f.prop === 'insertParam' ? 3 : 0
+    if (prop >= 2 && (f.pos === undefined || f.pos < 0)) continue
+    if (prop === 3 && (f.param === undefined || f.param < 0 || f.min === undefined || f.max === undefined)) continue
+    list.push({
+      from: src, prop, attack: f.attackSec, release: f.releaseSec, bipolar: f.bipolar, depth: f.depth, curve: f.curve === 'exp' ? 1 : f.curve === 'log' ? 2 : 0, lo: f.lo, hi: f.hi,
+      ...(prop >= 2 ? { pos: f.pos } : {}),
+      ...(prop === 3 ? { param: f.param, min: f.min, max: f.max, log: f.log === true } : {})
+    })
+    followOf.set(f.target, list)
+  }
+  // R12b: a surround master sends its format and every valid track panner; a stereo/mono/unset master reads no panner data,
+  // so its graph text is exactly as before. Invalid stored panner data plays at the default (the engine's default too).
+  const spatial = planSpatialProcessing(section.master.format, ordered.map((t) => ({ id: t.id, channels: 2, surroundPan: t.surroundPan })))
+  const panOf = (t: MusicTrack): { surroundPan: ReturnType<typeof parseSurroundPan> } | Record<string, never> =>
+    spatial.spatial && t.surroundPan !== undefined && OUTPUT_TRACK_TYPES.includes(t.type) && !spatial.invalid.includes(t.id) ? { surroundPan: parseSurroundPan(t.surroundPan) } : {}
   return buildGraphDescription({
     sampleRate: section.sampleRate,
     masterGain: dbToGain(section.master.gainDb),
@@ -117,6 +151,8 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
     ...(typeof section.master.panLawDb === 'number' ? { panLawDb: section.master.panLawDb } : {}),
     ...(metronome && metronome.clicks.length > 0 ? { clicks: metronome.clicks, ...(metronome.clickGain !== undefined ? { clickGain: metronome.clickGain } : {}) } : {}),
     ...withTempo(section),
+    ...(followOf.has('master') ? { masterFollow: followOf.get('master') } : {}),
+    ...(spatial.spatial ? { masterFormat: spatial.format } : {}),
     tracks: ordered.map((t) => {
       const folders = mixAncestors(section, t.id).map((a) => byId.get(a)).filter((a): a is MusicTrack => a?.type === 'folder')
       const folderGain = folders.reduce((g, f) => g * dbToGain(f.gainDb), 1)
@@ -127,19 +163,25 @@ export function sectionToGraph(section: MusicSection, handleOf: (key: string) =>
       const audible = (t.type === 'audio' || t.type === 'bus' || t.type === 'aux' || t.type === 'folder')
         ? isAudibleInMix(section, t.id)
         : !isMutedInMix(section, t.id)
+      // Stem render (stemsKey.ts): a key-only track plays for its keys but feeds nothing outside the key-only set.
+      const ko = keyOnly?.play.has(t.id) === true
+      const toKept = to === MASTER_OUTPUT ? !ko : !ko || keyOnly!.play.has(to)
+      const sends = (t.sends ?? []).filter((s) => !ko || keyOnly!.play.has(s.to))
       return {
       id: t.id,
       gain: dbToGain(t.gainDb),
       pan: t.pan,
       ...(t.inputTrimDb !== undefined && t.inputTrimDb !== 0 ? { trim: dbToGain(t.inputTrimDb) } : {}),
-      mute: !audible,
+      mute: !audible || keyOnly?.silent.has(t.id) === true,
       solo: false,
-      ...(to !== MASTER_OUTPUT ? { outputTo: to } : {}),
-      ...(t.type === 'folder' ? { noOutput: true } : {}),
+      ...(to !== MASTER_OUTPUT && toKept ? { outputTo: to } : {}),
+      ...(t.type === 'folder' || !toKept ? { noOutput: true } : {}),
       ...(t.invert === true ? { invert: true } : {}),
       ...(folderGain !== 1 ? { folderGain } : {}),
-      ...(t.sends && t.sends.length > 0 ? { sends: t.sends.map((s) => ({ to: s.to, level: dbToGain(s.level), post: s.post })) } : {}),
-      ...(t.inserts && t.inserts.length > 0 ? { inserts: graphChain(t.inserts, irOf) } : {}),
+      ...(sends.length > 0 ? { sends: sends.map((s) => ({ to: s.to, level: dbToGain(s.level), post: s.post })) } : {}),
+      ...(t.inserts && t.inserts.length > 0 ? { inserts: graphChain(t.inserts, irOf, (p) => keyAt.get(`${t.id}\u0000${p}`)) } : {}),
+      ...(followOf.has(t.id) ? { follow: followOf.get(t.id) } : {}),
+      ...panOf(t),
       clips: t.type !== 'audio'
         ? []
         : trackComp(section, t.id) !== undefined
@@ -186,11 +228,12 @@ export function playbackSoloPlan(section: MusicSection, mode: SoloMode): { secti
 }
 
 /** 3589a: a saved chain as graph positions (the same fields `setInsert` sends: native type id, bypass, dry/wet, parameters). */
-export function graphChain(list: readonly MusicInsert[], irOf: (ins: MusicInsert) => GraphIr | undefined = () => undefined): GraphInsert[] {
-  return list.map((x) => {
+export function graphChain(list: readonly MusicInsert[], irOf: (ins: MusicInsert) => GraphIr | undefined = () => undefined, keyOf: (pos: number) => number | undefined = () => undefined): GraphInsert[] {
+  return list.map((x, pos) => {
     const r = insertRequest('', 0, x)
     const ir = r.kind !== 0 ? irOf(x) : undefined
-    return { kind: r.kind, bypass: r.bypass, mix: r.mix, params: r.params, ...(ir ? { ir } : {}) }
+    const key = KEY_INSERT_KINDS.includes(r.kind) ? keyOf(pos) : undefined
+    return { kind: r.kind, bypass: r.bypass, mix: r.mix, params: r.params, ...(ir ? { ir } : {}), ...(key !== undefined ? { key } : {}) }
   })
 }
 

@@ -146,7 +146,7 @@ test('an old-format vault unlocks, upgrades the credential used, keeps the data 
   assert.equal(getSecurityState().locked, true)
   assert.equal((await unlock('primary', '0000')).ok, false, 'wrong PIN refused')
   assert.equal((await unlock('primary', '4821')).ok, true)
-  assert.ok(getVaultKey()!.equals(key), 'same data key')
+  assert.ok((getVaultKey() as Buffer).equals(key), 'same data key')
   await __settled()
   const v = JSON.parse(vaultText(d))
   assert.equal(v.version, 3)
@@ -158,14 +158,14 @@ test('an old-format vault unlocks, upgrades the credential used, keeps the data 
   lock()
   await restart()
   assert.equal((await unlock('primary', '4821')).ok, true)
-  assert.ok(getVaultKey()!.equals(key))
+  assert.ok((getVaultKey() as Buffer).equals(key))
   await __settled()
   assert.equal(existsSync(path.join(d, 'vault.pre-argon2.json')), false)
   // The master password still opens (old form) and is upgraded when used.
   lock()
   await restart()
   assert.equal((await unlock('master', 'a long old master')).ok, true)
-  assert.ok(getVaultKey()!.equals(key))
+  assert.ok((getVaultKey() as Buffer).equals(key))
   await __settled()
   assert.equal(JSON.parse(vaultText(d)).wraps.master.kdf.alg, 'argon2id')
 })
@@ -533,7 +533,7 @@ test('locking while encryption is running does not hand the job a zeroed key', a
     encryptAll: async (k) => {
       lock()
       await new Promise((r) => setTimeout(r, 20))
-      seen = Buffer.from(k)
+      seen = Buffer.from(k as Buffer) // JS path: always a raw Buffer
     }
   })
   await setPrimary('', 'password', 'a good password')
@@ -546,7 +546,8 @@ test('locking while encryption is running does not hand the job a zeroed key', a
 test('a throwing before-lock flush hook still zeros its borrowed key and delivers the locked state', async () => {
   fresh(); __resetForTests()
   let borrowed: Buffer | null = null, delivered = false
-  initSecurity({ ...hooks, onChange: state => { delivered ||= state.locked }, beforeLock: key => {
+  initSecurity({ ...hooks, onChange: state => { delivered ||= state.locked }, beforeLock: handed => {
+    const key = handed as Buffer | null // JS path: always a raw Buffer
     assert.equal(isLocked(), true); assert.equal(getVaultKey(), null)
     assert.ok(key?.some(byte => byte !== 0)); borrowed = key
     throw new Error('injected trusted cleanup failure')

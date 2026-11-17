@@ -15,6 +15,7 @@
  */
 import { chainProblem, type MusicInsert } from '../audioInserts'
 import { readChain } from '../plugins/pluginState'
+import { withoutKey } from './keyRouting'
 import type { AutomationCurve, AutomationParamRef } from './automation'
 import { isMusicId } from './check'
 import type { MidiClip, MidiControl, MidiNote } from './midi'
@@ -378,7 +379,7 @@ function remapInserts(inserts: MusicInsert[] | undefined, slotMap: Map<string, s
   return inserts.map((ins) => {
     const nid = newId()
     slotMap.set(ins.id, nid)
-    return { ...ins, id: nid }
+    return { ...withoutKey(ins), id: nid }
   })
 }
 

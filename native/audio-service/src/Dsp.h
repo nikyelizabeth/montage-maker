@@ -12,13 +12,16 @@
 //   3 LowPass    same as HighPass.
 //   4 Compressor p0 threshold dB, p1 ratio, p2 attack ms, p3 release ms, p4 knee dB, p5 makeup dB. Stereo linked detector.
 //                Appended (G4 format note, defaults = the 1.6.10 sound): p6 key source 0 self / 1 external (no key connected =
-//                self), p7 key high-pass Hz (< 20 = off, 20..500, 24 dB/oct, detector only), p8 detector 0 peak / 1 RMS (10 ms).
+//                self), p7 key high-pass Hz (< 20 = off, 20..500, 24 dB/oct, detector only), p8 detector 0 peak / 1 RMS (10 ms),
+//                p9 stereo mode 0 stereo / 1 mid only / 2 side only (stereoMode), p10 oversampling 1 / 2 / 4 / 8 (0 = 1x;
+//                detector, gain computer and gain run at the high rate through Oversample.h; latency oversampleLatency).
 //   5 Limiter    p0 ceiling dBFS (dBTP in true-peak mode), p1 release ms, p2 input gain dB. Look-ahead (reports latency), the
 //                output never exceeds the ceiling. Appended: p3 mode 0 sample peak / 1 true peak (4x oversampled detector,
-//                mmloud::TruePeak; its look-ahead also covers the interpolation filter).
+//                mmloud::TruePeak; its look-ahead also covers the interpolation filter). p4 oversampling 1 / 2 / 4 / 8 (0 = 1x):
+//                the detector reads the oversampled input and the gain is applied at the high rate (limiterLatency).
 //   6 Gate       p0 threshold dB, p1 ratio (1 = off, large = gate), p2 attack ms, p3 release ms, p4 hold ms, p5 range dB (<= 0).
 //                Appended: p6 key source, p7 key high-pass Hz (as the compressor), p8 look-ahead ms (0..10, reported as
-//                latency), p9 hysteresis dB (0..12; 2 = the 1.6.10 gate).
+//                latency), p9 hysteresis dB (0..12; 2 = the 1.6.10 gate), p10 stereo mode (as the compressor's p9).
 //   Key input: Chain::process takes an optional key buffer per position (KeyIn); external key source with no buffer = self.
 //   7 Delay      p0 time ms (1..1000), p1 feedback 0..0.95, p2 damping Hz, p3 ping-pong 0/1.
 //                Appended: p4 tempo sync 0/1 (no tempo map in the graph = the manual time p0), p5 note value index 0..17
@@ -34,13 +37,14 @@
 //  10 Saturation p0 mode 0 soft clip (linear below 0.5, C2 tanh knee to a 1.0 ceiling) / 1 tape (tanh) / 2 tube (asymmetric:
 //                tanh above 0, tanh(1.5x)/1.5 below, then a 5 Hz DC blocker) / 3 hard clip (+-1), p1 drive dB (0..36, before the
 //                shaper), p2 tone dB (-12..12, tilt around 1 kHz: low shelf -tone/2, high shelf +tone/2), p3 output dB (-24..24),
-//                p4 auto gain 0/1 (divides by the drive), p5 oversampling 1 / 2 / 4 (Kaiser half-band FIRs, see HalfBand2x;
+//                p4 auto gain 0/1 (divides by the drive), p5 oversampling 1 / 2 / 4 / 8 (Kaiser half-band cascade, Oversample.h;
 //                latency saturationLatency frames, independent of the sample rate). Drive 0 dB soft clip = linear below -6 dBFS.
 //  11 Utility    p0 gain dB (-100..24; -100 = silence), p1 balance % (-100..100, the louder side stays at unity), p2 width %
 //                (0..200, mid/side, the maths of src/shared/music/stereoWidth.ts in double precision), p3 invert left 0/1,
 //                p4 invert right 0/1, p5 mono 0/1 (both = (L+R)/2), p6 swap L/R 0/1, p7 DC filter 0/1 (5 Hz, first order).
 //                Order: polarity, swap, DC filter, mono or width, balance + gain. Gain, balance and width glide over ~5 ms.
-//   9 ParametricEq 6 bands (shape, freq Hz, gain dB, Q at 4b), HP/LP slope + freq at 24..27, output dB at 28; see BuiltinEq.h.
+//   9 ParametricEq 6 bands (shape, freq Hz, gain dB, Q at 4b), HP/LP slope + freq at 24..27, output dB at 28, stereo mode
+//                at 29 (as the compressor's p9); see BuiltinEq.h.
 //                Its parameter glides run on 16-frame steps counted from its reset, so it stays block-size independent too.
 //  14 ConvReverb Convolution reverb (Convolver.h). p0 built-in IR index 0..5 (ConvIr.h BuiltinIr), p1 pre-delay ms (0..200),
 //                p2 decay trim % (10..100 of the IR kept, faded out), p3 stereo width % (0..200, mid/side on the wet), p4 low cut Hz
@@ -48,6 +52,21 @@
 //                (-24..24), p7 IR source 0 built-in / 1 the user IR attached to the insert (none attached = the built-in p0).
 //                p0, p2 and p7 choose the IR: the control thread builds the convolver (InsertParams::conv), so automation of
 //                those three has no effect on the audio thread. Wet only, latency mmconv::kLat frames; an IR change crossfades.
+//  15 DeEsser    p0 frequency Hz (2000..12000; the detector hears everything above it through a 24 dB/oct Butterworth
+//                high-pass), p1 threshold dB (-60..0, linked peak of the detector band), p2 range dB (0..24, the most it ever
+//                reduces), p3 release ms (10..500; attack fixed at 0.5 ms), p4 mode 0 split (a high shelf at p0 whose gain is the
+//                reduction, so mainly the band above p0 drops) / 1 wideband (the whole signal), p5 listen 0/1 (output = the
+//                detector band, to tune p0). Below the threshold the output is the input bit for bit. No latency, no heavy buffer.
+//  16 Multiband  3..5 band compressor, Linkwitz-Riley crossovers; parameter layout and behaviour in Multiband.h. Latency =
+//                its look-ahead (p30 ms, mbLook). No heavy buffer (the look-ahead uses the Fx's own delay line).
+//  17 Hardware   External hardware insert (R12b-hardware-inserts): the signal leaves on a device output pair and comes back on an
+//                input pair. p0 send output (1-based first channel of the pair, 1..kHwCh), p1 return input (1-based first
+//                channel), p2 round trip in frames (measured by the ping, 0..kMaxHwLat; reported as latency to PDC), p3 send gain
+//                dB (-24..24), p4 return gain dB (-24..24), p5 channels 0 stereo pair / 1 mono (send (L+R)/2 on p0 only, return p1
+//                on both sides). Needs the device view HwIo (the engine's, filled by the device callback per chunk); without a
+//                device (offline render, tests, no chunk yet) it passes the input through delayed by p2, so every path stays
+//                aligned. Heavy buffer: per channel [0, kHwRing) the chain's dry-delay ring, [kHwRing, 2 kHwRing) the no-device
+//                ring (latencies above kMaxLat do not fit the chain's own dry line).
 #pragma once
 
 #include <algorithm>
@@ -107,8 +126,12 @@ constexpr float kSlew = 1.0f / 256.0f;          // dry/wet and bypass glide per 
 
 // Ids are append-only (planning/MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md): never renumber, a removed type keeps its id.
 enum class FxType : uint8_t { None = 0, Eq = 1, HighPass = 2, LowPass = 3, Compressor = 4, Limiter = 5, Gate = 6, Delay = 7, Reverb = 8, ParametricEq = 9,
-                               Saturation = 10, Utility = 11, Chorus = 12, Flanger = 13, ConvReverb = 14 };
-constexpr int kTypeCount = 15;
+                               Saturation = 10, Utility = 11, Chorus = 12, Flanger = 13, ConvReverb = 14, DeEsser = 15,
+                               Multiband = 16, Hardware = 17 };
+constexpr int kTypeCount = 18;
+constexpr int kHwCh = 32;                       // device channels a hardware insert may address (send output / return input)
+constexpr int kMaxHwLat = 131072;               // largest round trip a hardware insert reports, frames (2.7 s at 48 kHz)
+constexpr int kHwRing = 140000;                 // per-channel ring length inside the heavy buffer (> kMaxHwLat; 2 rings fit)
 // A wire id this build can run.
 inline bool typeKnown (int k) { return k > 0 && k < kTypeCount; }
 
@@ -164,8 +187,8 @@ inline void defaultParams (FxType t, float* p)
             break;
         case FxType::HighPass: p[0] = 80; p[1] = 12; break;
         case FxType::LowPass: p[0] = 12000; p[1] = 12; break;
-        case FxType::Compressor: p[0] = -18; p[1] = 3; p[2] = 10; p[3] = 120; p[4] = 6; p[5] = 0; break;
-        case FxType::Limiter: p[0] = -1; p[1] = 80; p[2] = 0; break;
+        case FxType::Compressor: p[0] = -18; p[1] = 3; p[2] = 10; p[3] = 120; p[4] = 6; p[5] = 0; p[10] = 1; break;
+        case FxType::Limiter: p[0] = -1; p[1] = 80; p[2] = 0; p[4] = 1; break;
         case FxType::Gate: p[0] = -50; p[1] = 20; p[2] = 1; p[3] = 100; p[4] = 50; p[5] = -80; p[9] = 2; break;
         case FxType::Delay: p[0] = 350; p[1] = 0.35f; p[2] = 6000; p[3] = 0; p[5] = 9; break;
         case FxType::Reverb: p[0] = 0.5f; p[1] = 0.5f; p[2] = 1.0f; break;
@@ -174,6 +197,18 @@ inline void defaultParams (FxType t, float* p)
         case FxType::Saturation: p[0] = 0; p[1] = 6; p[2] = 0; p[3] = 0; p[4] = 1; p[5] = 2; break;
         case FxType::Utility: p[0] = 0; p[1] = 0; p[2] = 100; break;
         case FxType::ConvReverb: p[0] = 1; p[1] = 0; p[2] = 100; p[3] = 100; break; // studio room, whole IR, width as recorded
+        case FxType::DeEsser: p[0] = 6000; p[1] = -30; p[2] = 6; p[3] = 60; break; // split mode, listen off
+        case FxType::Multiband:
+            // 3 bands split at 150 Hz / 1.5 kHz (4th and 5th split at 6 / 12 kHz when used); per band threshold, ratio, attack,
+            // release, gain; look-ahead off, output 0 dB
+            p[0] = 3; p[1] = 150; p[2] = 1500; p[3] = 6000; p[4] = 12000;
+            p[5] = -20; p[6] = 2; p[7] = 20; p[8] = 200; p[9] = 0;
+            p[10] = -20; p[11] = 2; p[12] = 10; p[13] = 150; p[14] = 0;
+            p[15] = -20; p[16] = 2; p[17] = 5; p[18] = 100; p[19] = 0;
+            p[20] = -20; p[21] = 2; p[22] = 5; p[23] = 100; p[24] = 0;
+            p[25] = -20; p[26] = 2; p[27] = 3; p[28] = 80; p[29] = 0;
+            break;
+        case FxType::Hardware: p[0] = 3; p[1] = 1; break; // outputs 3-4 (not the main pair), inputs 1-2, not measured, 0 dB, stereo
         case FxType::ParametricEq:
             // 6 flat bands (low shelf, 4 bells, high shelf), high-/low-pass off, output 0 dB: a bit-exact passthrough
             p[0] = 2; p[1] = 80; p[2] = 0; p[3] = 0.7f;
@@ -188,7 +223,24 @@ inline void defaultParams (FxType t, float* p)
     }
 }
 
-inline bool needsHeavy (FxType t) { return t == FxType::Delay || t == FxType::Reverb || t == FxType::Chorus || t == FxType::Flanger; }
+inline bool needsHeavy (FxType t) { return t == FxType::Delay || t == FxType::Reverb || t == FxType::Chorus || t == FxType::Flanger || t == FxType::Hardware; }
+// Hardware insert round trip in frames (p2, clamped 0..kMaxHwLat; NaN = 0).
+inline int hwLatency (const float* p) { return p[2] >= 1.0f ? (int) std::min<double> (std::floor ((double) p[2] + 0.5), (double) kMaxHwLat) : 0; }
+// 0-based first device channel from a 1-based parameter (1..kHwCh-1 for a pair's first channel; NaN = channel 1).
+inline int hwChannel (float v) { return v >= 1.0f ? std::min ((int) std::floor ((double) v + 0.5), kHwCh) - 1 : 0; }
+
+// Device view for hardware inserts for one chunk of the device callback (R12b-hardware-inserts). Owned by the engine; the
+// device callback (the audio thread) fills it before Engine::render and reads the claimed send channels after it; a graph
+// worker that renders a track only reads `in` and writes the `out` channels it claimed. No allocation, no locks.
+struct HwIo
+{
+    std::atomic<uint64_t> chunk { 0 };       // id of the current chunk; 0 = no device (hardware inserts pass through, delayed)
+    int frames = 0;                          // frames of this chunk (<= kMaxBlockDsp)
+    const float* in[kHwCh] = {};             // device inputs at the chunk's first frame (null = no such input)
+    float* out[kHwCh] = {};                  // send staging per device output, kMaxBlockDsp frames each (owner: the callback)
+    std::atomic<uint64_t> claim[kHwCh];      // chunk id of the insert that writes out[c] this chunk (one writer per channel)
+    HwIo() { for (auto& c : claim) c.store (0, std::memory_order_relaxed); }
+};
 // Types that run on a control-thread-built convolver (InsertParams::conv) instead of a pool buffer.
 inline bool needsConv (FxType t) { return t == FxType::ConvReverb; }
 // Convolution reverb: frames of the crossfade from the previous IR to a new one (~50 ms).
@@ -202,27 +254,71 @@ inline int limiterLook (double rate) { return std::clamp ((int) std::lround (0.0
 // filter is centred on its middle tap: 24 frames at 4x and 2x, none at 192 kHz and above where it does not oversample).
 inline int truePeakDelay (double rate) { return mmloud::TruePeak::groupDelay (mmloud::TruePeak::factorFor (rate)); }
 inline bool limiterTruePeak (const float* p) { return p[3] >= 0.5f; }
+// Stereo mode of the compressor (p9), gate (p10) and parametric EQ (p29): 0 stereo (L/R, linked), 1 mid only, 2 side only.
+// In a mid/side mode the processor sees mid = (L + R) / 2 in L and side = (L - R) / 2 in R, works on one of them (its own
+// detector reads that one too, unless an external key is connected), and the result is decoded back to L/R.
+inline int stereoModeIndex (FxType t) { return t == FxType::Compressor ? 9 : (t == FxType::Gate ? 10 : (t == FxType::ParametricEq ? 29 : -1)); }
+inline int stereoMode (FxType t, const float* p)
+{
+    const int i = stereoModeIndex (t);
+    if (i < 0) return 0;
+    return p[i] >= 1.5f ? 2 : (p[i] >= 0.5f ? 1 : 0);
+}
 // Gate look-ahead in frames (p8 ms, 0..10; clamped to kMaxLat above 96 kHz).
 inline int gateLook (const float* p, double rate) { return std::clamp ((int) std::lround (clampf (p[8], 0, 10) * 0.001 * rate), 0, kMaxLat); }
-// Saturation oversampling: half-band FIR orders (length 4K + 3). Stage A runs at 2x (passband 0..0.208 fs2, stopband from
-// 0.292 fs2, ~110 dB), stage B at 4x (passband up to ~0.11 fs4, stopband from ~0.39 fs4).
-constexpr int kHbA = 21, kHbB = 6;
-// Oversampling factor from p5 (1, 2 or 4; the renderer only sends those).
-inline int satFactor (const float* p) { return p[5] >= 3.0f ? 4 : (p[5] >= 1.5f ? 2 : 1); }
-// Saturation latency in frames: up + down through stage A is 2 kHbA + 1 base frames; at 4x stage B adds kHbB + 0.5 and one
-// extra 2x-rate frame of delay rounds it to whole frames. src/shared/audioInserts.ts SATURATION_LATENCY_FRAMES mirrors it.
-inline int saturationLatency (const float* p)
+// Oversampling cascade (Oversample.h): half-band FIR orders (length 4K + 3). Stage A runs at 2x (passband 0..0.208 fs2,
+// stopband from 0.292 fs2, ~110 dB), stage B at 4x (passband up to ~0.11 fs4, stopband from ~0.39 fs4), stage C at 8x
+// (passband up to ~0.055 fs8, stopband from ~0.445 fs8; K = 5 is the shortest odd order that reaches the ~110 dB of the
+// other stages over that transition). kHbC must be odd so 8x rounds to whole base frames.
+constexpr int kHbA = 21, kHbB = 6, kHbC = 5;
+// Oversampling factor from a parameter value: 1, 2, 4 or 8 (anything between rounds down to a supported factor).
+inline int oversampleFactorFrom (float v) { return v >= 6.0f ? 8 : (v >= 3.0f ? 4 : (v >= 1.5f ? 2 : 1)); }
+// Latency in base-rate frames of one pass through the cascade at any sample rate: 1x 0, 2x 43, 4x 50, 8x 53 (derivation in
+// Oversample.h). src/shared/audioInserts.ts SATURATION_LATENCY_FRAMES mirrors it.
+constexpr int oversampleLatency (int factor)
 {
-    const int f = satFactor (p);
-    return f == 4 ? 2 * kHbA + 1 + kHbB + 1 : (f == 2 ? 2 * kHbA + 1 : 0);
+    return factor >= 8 ? 2 * kHbA + 1 + (2 * kHbB + 2 + kHbC + 1) / 2
+         : factor >= 4 ? 2 * kHbA + 1 + kHbB + 1
+         : factor >= 2 ? 2 * kHbA + 1
+         : 0;
+}
+// Saturation oversampling factor from p5 (1, 2, 4 or 8).
+inline int satFactor (const float* p) { return oversampleFactorFrom (p[5]); }
+inline int saturationLatency (const float* p) { return oversampleLatency (satFactor (p)); }
+// Compressor (p10) and limiter (p4) oversampling factor; saved projects without the parameter hold 0 = 1x.
+inline int compFactor (const float* p) { return oversampleFactorFrom (p[10]); }
+inline int limiterFactor (const float* p) { return oversampleFactorFrom (p[4]); }
+// The factor a processor runs at (1 for types without oversampling). A change restarts the processor's state.
+inline int fxFactor (FxType t, const float* p)
+{
+    return t == FxType::Compressor ? compFactor (p) : (t == FxType::Limiter ? limiterFactor (p) : (t == FxType::Saturation ? satFactor (p) : 1));
+}
+// Oversampled true-peak mode: the true-peak detector runs at rate * f (4x material at 48 kHz needs no further interpolation);
+// its delay in base frames. 24 high-rate frames whenever it interpolates, a whole number of base frames for f = 2, 4, 8.
+inline int limiterTpDelay (const float* p, double rate)
+{
+    if (! limiterTruePeak (p)) return 0;
+    const int f = limiterFactor (p);
+    return f <= 1 ? truePeakDelay (rate) : truePeakDelay (rate * f) / f;
+}
+// Limiter latency in base frames: look-ahead + true-peak filter (+ the oversampling cascade and one frame for the gain ramp,
+// see limitOs). The look-ahead and the gain smoothing stay at the base rate at any factor, so the attack and release sound
+// the same at 1x and 8x.
+inline int limiterLatency (const float* p, double rate)
+{
+    const int f = limiterFactor (p);
+    return limiterLook (rate) + limiterTpDelay (p, rate) + (f > 1 ? oversampleLatency (f) + 1 : 0);
 }
 // The latency (frames) an insert reports to PDC. The one formula the audio thread and every control-thread sum use.
 inline int latencyFor (FxType t, const float* p, double rate)
 {
-    if (t == FxType::Limiter) return limiterLook (rate) + (limiterTruePeak (p) ? truePeakDelay (rate) : 0);
+    if (t == FxType::Limiter) return limiterLatency (p, rate);
+    if (t == FxType::Compressor) return oversampleLatency (compFactor (p));
     if (t == FxType::Gate) return gateLook (p, rate);
     if (t == FxType::Saturation) return saturationLatency (p);
     if (t == FxType::ConvReverb) return mmconv::kLat;
+    if (t == FxType::Multiband) return std::clamp ((int) std::lround (clampf (p[30], 0, 10) * 0.001 * rate), 0, kMaxLat); // mbLook
+    if (t == FxType::Hardware) return hwLatency (p); // the measured round trip (frames at the device rate it was measured at)
     return 0;
 }
 // With the type's default parameters (tests).
@@ -377,7 +473,9 @@ inline double glideCoef (double rate) { return 1.0 - std::exp (-1.0 / (0.005 * r
 inline double dcPole (double rate) { return std::exp (-6.283185307179586 * 5.0 / rate); }
 } // namespace mmdsp
 
+#include "Oversample.h"
 #include "BuiltinEq.h"
+#include "Multiband.h"
 
 namespace mmdsp
 {
@@ -407,29 +505,49 @@ public:
         // So is a change of the detector input (key source, or the key connected/disconnected), so no stale filter state leaks.
         const int lat = latencyFor (t, p, rate);
         const bool ext = (t == FxType::Compressor || t == FxType::Gate) && p[6] >= 0.5f && keyL != nullptr;
-        if (t != cur || rate != curRate || (needsHeavy (t) && heavy != curHeavy) || lat != curLat || ext != curExt)
+        // A changed stereo mode means a different signal in each channel's filter/detector state: start clean.
+        const int ms = stereoMode (t, p);
+        // A changed oversampling factor means other filter histories and rates: start clean.
+        const int os = fxFactor (t, p);
+        if (t != cur || rate != curRate || (needsHeavy (t) && heavy != curHeavy) || lat != curLat || ext != curExt || ms != curMs || os != curOs)
         {
+            curOs = os; // before reset(): the limiter prepares its true-peak detector for rate * os
             cur = t; curRate = rate; reset (t, rate, heavy);
-            curLat = lat; curExt = ext;
+            curLat = lat; curExt = ext; curMs = ms;
         }
         const float* kl = ext ? keyL : nullptr;
         const float* kr = ext ? (keyR != nullptr ? keyR : keyL) : nullptr;
+        if (ms != 0)
+        {
+            for (int i = 0; i < n; ++i) { const float a = L[i], b = R[i]; L[i] = 0.5f * (a + b); R[i] = 0.5f * (a - b); }
+            // own detector: the processed component only (on both detector inputs)
+            if (kl == nullptr) kl = kr = ms == 1 ? L : R;
+        }
+        const bool doL = ms != 2, doR = ms != 1;
         switch (t)
         {
             case FxType::Eq: eq (p, L, R, n, rate); break;
             case FxType::HighPass: case FxType::LowPass: pass (t == FxType::HighPass, p, L, R, n, rate); break;
-            case FxType::Compressor: comp (p, L, R, kl, kr, n, rate, m); break;
-            case FxType::Limiter: limit (p, L, R, n, rate, m); break;
-            case FxType::Gate: gate (p, L, R, kl, kr, n, rate, m); break;
+            case FxType::Compressor:
+                if (os > 1) compOs (p, L, R, kl, kr, n, rate, m, doL, doR, os);
+                else comp (p, L, R, kl, kr, n, rate, m, doL, doR);
+                break;
+            case FxType::Limiter: if (os > 1) limitOs (p, L, R, n, rate, m, os); else limit (p, L, R, n, rate, m); break;
+            case FxType::Gate: gate (p, L, R, kl, kr, n, rate, m, doL, doR); break;
             case FxType::Delay: delay (p, L, R, n, rate, heavy, tv); break;
             case FxType::Reverb: reverb (p, L, R, n, rate, heavy); break;
-            case FxType::ParametricEq: peq.process (p, L, R, n, rate); break;
+            case FxType::ParametricEq: peq.process (p, L, R, n, rate, doL, doR); break;
             case FxType::Chorus: case FxType::Flanger: modulation (t == FxType::Flanger, p, L, R, n, rate, heavy, tv); break;
             case FxType::Saturation: saturate (p, L, R, n, rate); break;
             case FxType::Utility: utility (p, L, R, n, rate); break;
             case FxType::ConvReverb: convReverb (p, L, R, n, rate); break;
+            case FxType::DeEsser: deEss (p, L, R, n, rate, m); break;
+            case FxType::Multiband: m.grDb.store ((float) mb.process (p, L, R, n, rate, ring, lw), std::memory_order_relaxed); break;
+            case FxType::Hardware: hardware (p, L, R, n, heavy); break;
             default: break;
         }
+        if (ms != 0)
+            for (int i = 0; i < n; ++i) { const float mid = L[i], side = R[i]; L[i] = mid + side; R[i] = mid - side; }
         float pk = 0.0f;
         for (int i = 0; i < n; ++i) pk = std::max (pk, std::max (std::fabs (L[i]), std::fabs (R[i])));
         m.peak.store (pk, std::memory_order_relaxed);
@@ -439,6 +557,11 @@ public:
     // call (cur may be null while the control thread builds the first one: the wet signal is then silent). Only pointers
     // loaded for this call are ever dereferenced.
     void bindConv (mmconv::Convolver* c, mmconv::Convolver* old) { convIn = c; convOldIn = old; }
+
+    // Device view a hardware insert sends to / returns from, and the frame of the current chunk this call starts at (both set
+    // by the owning Chain before process; io null = no device).
+    const HwIo* io = nullptr;
+    int hwAt = 0;
 
     // Clears the tail/state (also called on a type change, and when an insert has been bypassed for good).
     void reset (FxType t, double rate, float* heavy)
@@ -453,14 +576,17 @@ public:
         curHeavy = heavy;
         for (auto& b : bq) b.reset();
         peq.reset();
+        mb.reset();
         env = 0; grState = 0; gateEnv = 0; gateGain = 1; hold = 0; gateOpen = false; keyMs = 0; keyHpWas = false;
+        deGr = 1.0e9; deF = 0;
         look = limiterLook (rate);
-        prevPk = 0;
+        prevPk = 0; osAvg = 1.0f;
         if (t == FxType::Limiter)
         {
-            // allocation-free; the filter is only rebuilt when the oversampling factor changes (a rate change)
-            const int f = mmloud::TruePeak::factorFor (rate);
-            for (auto& x : tp) { if (f != tpFactor) x.prepare (rate); else x.clear(); }
+            // allocation-free; the filter is only rebuilt when its interpolation factor changes (a rate or oversampling change)
+            const double tpRate = rate * (curOs > 1 ? curOs : 1);
+            const int f = mmloud::TruePeak::factorFor (tpRate);
+            for (auto& x : tp) { if (f != tpFactor) x.prepare (tpRate); else x.clear(); }
             tpFactor = f;
         }
         lw = 0; relG = 1.0; sum = 0; dqHead = dqTail = 0; mw = 0;
@@ -470,11 +596,12 @@ public:
         curRate = rate;
         dw = 0; dsm = -1.0; dsmR = -1.0; dampL = dampR = 0;
         lfo = 0; cw = 0;
-        for (int ch = 0; ch < 2; ++ch) { hbA[ch].clear(); hbB[ch].clear(); hold2x[ch] = 0; dcX[ch] = dcY[ch] = 0; }
+        for (int ch = 0; ch < 2; ++ch) { satOs[ch].clear(); keyOs[ch].clear(); dcX[ch] = dcY[ch] = 0; }
         gDrive = gPost = gWidth = gLeft = gRight = Glide {};
         std::memset (dqIdx, 0, sizeof (dqIdx)); std::memset (dqVal, 0, sizeof (dqVal));
         sampleIdx = 0;
-        if (heavy != nullptr && needsHeavy (t))
+        hwW = 0; hwFill = 0; // the no-device ring's old content is masked by hwFill, not erased
+        if (heavy != nullptr && needsHeavy (t) && t != FxType::Hardware) // hardware rings are masked by their fill counts instead
         {
             const int len = std::min (kHeavyFrames, (int) (1.2 * rate) + 8);
             std::memset (heavy, 0, sizeof (float) * (size_t) len);
@@ -484,13 +611,75 @@ public:
     }
 
 private:
+    // ---- hardware insert (type 17), audio thread or the graph worker rendering this track; no allocation, no locks ----
+    int hwW = 0, hwFill = 0;   // no-device ring: write index, frames written since reset (older reads are silence)
+    uint64_t hwOwn[2] = {};    // chunk for which this insert claimed its send channel(s)
+
+    // One send channel for this chunk: true when this insert writes it (claimed now or earlier in the same chunk). A channel
+    // another insert claimed first is not written (its signal would be mixed by two writers at once).
+    bool hwClaim (int side, int c, uint64_t ch, int frames)
+    {
+        if (c < 0 || c >= kHwCh || io->out[c] == nullptr) return false;
+        if (hwOwn[side] == ch) return true;
+        auto& slot = const_cast<HwIo*> (io)->claim[c];
+        uint64_t prev = slot.load (std::memory_order_relaxed);
+        if (prev == ch || ! slot.compare_exchange_strong (prev, ch, std::memory_order_acq_rel)) return false;
+        hwOwn[side] = ch;
+        std::memset (io->out[c], 0, sizeof (float) * (size_t) frames); // frames this insert never reaches stay silent
+        return true;
+    }
+
+    void hardware (const float* p, float* L, float* R, int n, float* heavy)
+    {
+        const uint64_t ch = io != nullptr ? io->chunk.load (std::memory_order_acquire) : 0;
+        if (ch == 0)
+        {
+            // No device: pass through, delayed by the round trip, so the track lines up exactly as PDC planned it.
+            const int lat = hwLatency (p);
+            float* a = heavy + kHwRing;
+            float* b = heavy + kHeavyFrames + kHwRing;
+            for (int i = 0; i < n; ++i)
+            {
+                a[hwW] = L[i]; b[hwW] = R[i];
+                if (hwFill < kHwRing) ++hwFill;
+                const int rp = (hwW + kHwRing - lat) % kHwRing;
+                const bool valid = lat < hwFill;
+                L[i] = valid ? a[rp] : 0.0f; R[i] = valid ? b[rp] : 0.0f;
+                hwW = (hwW + 1) % kHwRing;
+            }
+            return;
+        }
+        const int at = hwAt, frames = io->frames;
+        const bool mono = p[5] >= 0.5f;
+        const int so = hwChannel (p[0]), ri = hwChannel (p[1]);
+        const float sg = (float) dbToLin (clampf (p[3], -24, 24)), rg = (float) dbToLin (clampf (p[4], -24, 24));
+        const int m = std::max (0, std::min (n, frames - at)); // frames of this call inside the chunk (more = a bug upstream: silence)
+        float* sL = hwClaim (0, so, ch, frames) ? io->out[so] + at : nullptr;
+        float* sR = mono ? nullptr : (hwClaim (1, so + 1, ch, frames) ? io->out[so + 1] + at : nullptr);
+        for (int i = 0; i < m; ++i)
+        {
+            if (mono) { if (sL != nullptr) sL[i] = 0.5f * (L[i] + R[i]) * sg; }
+            else { if (sL != nullptr) sL[i] = L[i] * sg; if (sR != nullptr) sR[i] = R[i] * sg; }
+        }
+        const float* rL = ri < kHwCh ? io->in[ri] : nullptr;
+        const float* rR = mono ? rL : (ri + 1 < kHwCh ? io->in[ri + 1] : nullptr);
+        for (int i = 0; i < n; ++i)
+        {
+            L[i] = (i < m && rL != nullptr) ? rL[at + i] * rg : 0.0f;
+            R[i] = (i < m && rR != nullptr) ? rR[at + i] * rg : 0.0f;
+        }
+    }
+
     FxType cur = FxType::None;
     float* curHeavy = nullptr; // the buffer the delay/reverb state was set up on
     double curRate = 0;
     int curLat = 0;            // latency the state was set up for (frames)
     bool curExt = false;       // the detector reads an external key
+    int curMs = 0;             // stereo mode the state was set up for (stereoMode)
+    int curOs = 1;             // oversampling factor the state was set up for (fxFactor)
     Bq bq[4];                  // EQ / pass filters; the compressor and gate use bq[0..1] as their key high-pass
     ParametricEq peq;
+    Multiband mb;              // multiband compressor; its look-ahead shares `ring` / `lw` (one type at a time per Fx)
 
     // dynamics
     double env = 0, grState = 0;
@@ -506,6 +695,7 @@ private:
     mmloud::TruePeak tp[2];    // true-peak detector per channel (limiter p3 = 1)
     int tpFactor = 0;          // oversampling factor tp[] is prepared for (0 = not yet)
     double prevPk = 0;         // true-peak mode: the previous detector value (a gain covers both intervals around a sample)
+    float osAvg = 1.0f;        // oversampled limiter: the previous frame's gain (the start of this frame's gain ramp)
     int lw = 0;
     double relG = 1.0;
     float mring[kMaxLook + 1] = {};   // m[j] values for the moving average (D + 1 entries)
@@ -525,10 +715,10 @@ private:
     double lfo = 0;
     int cw = 0;
 
-    // saturation (oversampling stages, the one 2x-rate frame that rounds the 4x latency) and utility; DC blocker shared
-    HalfBand2x<kHbA> hbA[2];
-    HalfBand2x<kHbB> hbB[2];
-    float hold2x[2] = { 0, 0 };
+    // saturation (oversampling cascade per channel, Oversample.h) and utility; DC blocker shared. The oversampled compressor
+    // and limiter use satOs for the audio path and keyOs for the detector input (one type at a time per Fx).
+    Oversampler satOs[2];
+    Oversampler keyOs[2];
     double dcX[2] = { 0, 0 }, dcY[2] = { 0, 0 };
     Glide gDrive, gPost, gWidth, gLeft, gRight;
 
@@ -692,7 +882,8 @@ private:
     }
 
     // ---- compressor: feed-forward, peak (or RMS) detector in dB, soft knee, attack/release on the gain reduction ----
-    void comp (const float* p, float* L, float* R, const float* kl, const float* kr, int n, double rate, Meter& m)
+    // doL / doR: channels the gain applies to (mid/side mode: one of mid in L, side in R).
+    void comp (const float* p, float* L, float* R, const float* kl, const float* kr, int n, double rate, Meter& m, bool doL, bool doR)
     {
         const double thr = clampf (p[0], -60, 0), ratio = clampf (p[1], 1, 100), knee = clampf (p[4], 0, 24), mk = clampf (p[5], -24, 24);
         const double ca = coef (clampf (p[2], 0.05f, 500), rate), cr = coef (clampf (p[3], 1, 5000), rate);
@@ -710,17 +901,109 @@ private:
                 lvl = 10.0 * std::log10 (keyMs + 1.0e-24);
             }
             else lvl = linToDb (std::max (std::fabs (a), std::fabs (b)));
-            const double over = lvl - thr;
-            double outDb;
-            if (2 * over < -knee) outDb = lvl;
-            else if (knee > 0 && 2 * std::fabs (over) <= knee) outDb = lvl + (1.0 / ratio - 1.0) * (over + knee / 2) * (over + knee / 2) / (2 * knee);
-            else outDb = thr + over / ratio;
-            const double target = outDb - lvl; // <= 0
+            const double target = compTarget (lvl, thr, ratio, knee);
             const double c = target < grState ? ca : cr;
             grState = c * grState + (1 - c) * target;
             worst = std::min (worst, grState);
             const float g = (float) dbToLin (grState + mk);
-            L[i] *= g; R[i] *= g;
+            if (doL) L[i] *= g;
+            if (doR) R[i] *= g;
+        }
+        m.grDb.store ((float) worst, std::memory_order_relaxed);
+    }
+    // Gain-computer target (dB, <= 0) for a detector level `lvl` dB: soft knee of width `knee` dB around the threshold.
+    static double compTarget (double lvl, double thr, double ratio, double knee)
+    {
+        const double over = lvl - thr;
+        double outDb;
+        if (2 * over < -knee) outDb = lvl;
+        else if (knee > 0 && 2 * std::fabs (over) <= knee) outDb = lvl + (1.0 / ratio - 1.0) * (over + knee / 2) * (over + knee / 2) / (2 * knee);
+        else outDb = thr + over / ratio;
+        return outDb - lvl;
+    }
+
+    // ---- compressor at f = 2, 4 or 8 x the rate (p10): the detector, gain computer, attack/release and the gain itself
+    // run on the oversampled signal, so the gain modulation's sidebands above the base Nyquist are filtered out instead of
+    // folding back. Both channels go through the cascade (also the one a mid/side mode leaves alone) so they stay aligned
+    // with the reported latency. The key high-pass and the mid/side matrix stay at the base rate (linear, unaffected).
+    // Audio thread: no allocation, fixed per-Fx cascades.
+    void compOs (const float* p, float* L, float* R, const float* kl, const float* kr, int n, double rate, Meter& m, bool doL, bool doR, int f)
+    {
+        const double fr = rate * f;
+        const double thr = clampf (p[0], -60, 0), ratio = clampf (p[1], 1, 100), knee = clampf (p[4], 0, 24), mk = clampf (p[5], -24, 24);
+        const double ca = coef (clampf (p[2], 0.05f, 500), fr), cr = coef (clampf (p[3], 1, 5000), fr);
+        const bool hp = keyHighPass (p, rate), rms = p[8] >= 0.5f;
+        const double cms = coef (10.0, fr);
+        // detector source per side: 0 the main left samples, 1 the main right samples, 2 its own cascade (a connected or
+        // filtered key). Unfiltered self keying reuses the main cascade: the same input gives the same oversampled samples.
+        const int srcA = hp ? 2 : ((kl == nullptr || kl == L) ? 0 : (kl == R ? 1 : 2));
+        const int srcB = hp ? 2 : ((kr == nullptr || kr == R) ? 1 : (kr == L ? 0 : 2));
+        float ul[8], ur[8], ua[8], ub[8];
+        double worst = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            float a, b;
+            keySample (L, R, kl, kr, i, hp, a, b); // reads L[i] / R[i] before they are overwritten
+            satOs[0].up (L[i], f, ul);
+            satOs[1].up (R[i], f, ur);
+            const float* da = srcA == 0 ? ul : (srcA == 1 ? ur : ua);
+            const float* db = srcB == 0 ? ul : (srcB == 1 ? ur : ub);
+            if (srcA == 2) keyOs[0].up (a, f, ua);
+            if (srcB == 2) keyOs[1].up (b, f, ub);
+            for (int k = 0; k < f; ++k)
+            {
+                double lvl;
+                if (rms)
+                {
+                    keyMs = cms * keyMs + (1 - cms) * 0.5 * ((double) da[k] * da[k] + (double) db[k] * db[k]);
+                    lvl = 10.0 * std::log10 (keyMs + 1.0e-24);
+                }
+                else lvl = linToDb (std::max (std::fabs (da[k]), std::fabs (db[k])));
+                const double target = compTarget (lvl, thr, ratio, knee);
+                const double c = target < grState ? ca : cr;
+                grState = c * grState + (1 - c) * target;
+                worst = std::min (worst, grState);
+                const float g = (float) dbToLin (grState + mk);
+                if (doL) ul[k] *= g;
+                if (doR) ur[k] *= g;
+            }
+            L[i] = satOs[0].down (ul, f);
+            R[i] = satOs[1].down (ur, f);
+        }
+        m.grDb.store ((float) worst, std::memory_order_relaxed);
+    }
+
+    // ---- de-esser: linked peak of the band above p0 (bq[0..1], 24 dB/oct) drives a gain reduction pulled down to the
+    // threshold (no ratio: everything over it is removed), at most p2 dB. Split mode applies it as a high shelf at p0 (bq[2],
+    // Q 0.707) whose gain follows the reduction sample by sample; at 0 dB its coefficients are b == a, so it passes the input
+    // bit for bit. Audio thread; no allocation; the shelf is re-designed only when the reduction or the frequency changes.
+    double deGr = 1.0e9, deF = 0;  // reduction (dB) and frequency the shelf in bq[2] was designed for
+    void deEss (const float* p, float* L, float* R, int n, double rate, Meter& m)
+    {
+        const double f = clampf (p[0], 2000, 12000), thr = clampf (p[1], -60, 0), range = clampf (p[2], 0, 24);
+        const double ca = coef (0.5, rate), cr = coef (clampf (p[3], 10, 500), rate);
+        const bool wide = p[4] >= 0.5f, listen = p[5] >= 0.5f;
+        bq[0].highPass (f, butterQ (2, 0), rate);
+        bq[1].highPass (f, butterQ (2, 1), rate);
+        double worst = 0;
+        for (int i = 0; i < n; ++i)
+        {
+            const float dl = bq[1].tick (0, bq[0].tick (0, L[i])), dr = bq[1].tick (1, bq[0].tick (1, R[i]));
+            const double over = linToDb (std::max (std::fabs (dl), std::fabs (dr))) - thr;
+            const double target = over > 0 ? -std::min (range, over) : 0.0; // <= 0
+            const double c = target < grState ? ca : cr;
+            grState = flushD (c * grState + (1 - c) * target);
+            worst = std::min (worst, grState);
+            if (listen) { L[i] = dl; R[i] = dr; continue; }
+            if (wide)
+            {
+                if (grState == 0.0) continue; // nothing to remove: the input passes unchanged
+                const double g = dbToLin (grState);
+                L[i] = (float) (L[i] * g); R[i] = (float) (R[i] * g);
+                continue;
+            }
+            if (grState != deGr || f != deF) { bq[2].highShelf (f, grState, 0.7071067811865476, rate); deGr = grState; deF = f; }
+            L[i] = bq[2].tick (0, L[i]); R[i] = bq[2].tick (1, R[i]);
         }
         m.grDb.store ((float) worst, std::memory_order_relaxed);
     }
@@ -728,7 +1011,8 @@ private:
     // ---- gate / expander ----
     // The detector runs on the undelayed key (or input); with look-ahead the audio is delayed by gateLook frames, so the gate
     // is already open when a transient arrives. The hysteresis (p9) is how far below the threshold the level must fall to close.
-    void gate (const float* p, float* L, float* R, const float* kl, const float* kr, int n, double rate, Meter& m)
+    // doL / doR as for comp(); the look-ahead delays both channels so they stay aligned.
+    void gate (const float* p, float* L, float* R, const float* kl, const float* kr, int n, double rate, Meter& m, bool doL, bool doR)
     {
         const double thr = clampf (p[0], -90, 0), ratio = clampf (p[1], 1, 100), range = clampf (p[5], -90, 0);
         const double ca = coef (clampf (p[2], 0.05f, 200), rate), cr = coef (clampf (p[3], 1, 5000), rate), cl = coef (5.0, rate);
@@ -753,10 +1037,11 @@ private:
             const double c = targetLin > gateGain ? ca : cr;
             gateGain = c * gateGain + (1 - c) * targetLin;
             worst = std::min (worst, linToDb (gateGain));
-            if (la == 0) { L[i] *= (float) gateGain; R[i] *= (float) gateGain; continue; }
+            const float gL = doL ? (float) gateGain : 1.0f, gR = doR ? (float) gateGain : 1.0f;
+            if (la == 0) { L[i] *= gL; R[i] *= gR; continue; }
             ring[0][lw] = L[i]; ring[1][lw] = R[i];
             const int rp = (lw + cap - la) % cap;
-            L[i] = ring[0][rp] * (float) gateGain; R[i] = ring[1][rp] * (float) gateGain;
+            L[i] = ring[0][rp] * gL; R[i] = ring[1][rp] * gR;
             lw = (lw + 1) % cap;
         }
         m.grDb.store ((float) worst, std::memory_order_relaxed);
@@ -816,6 +1101,74 @@ private:
             const int rp = (lw + cap - D - G) % cap;
             float ol = ring[0][rp] * avg, orr = ring[1][rp] * avg;
             const float c = (float) ceil;
+            L[i] = ol > c ? c : (ol < -c ? -c : ol);
+            R[i] = orr > c ? c : (orr < -c ? -c : orr);
+            lw = (lw + 1) % cap;
+            ++sampleIdx;
+            worst = std::min (worst, (double) avg);
+        }
+        m.grDb.store ((float) linToDb (worst), std::memory_order_relaxed);
+    }
+
+    // ---- limiter at f = 2, 4 or 8 x the rate (p4) ----
+    // The detector reads the input oversampled (keyOs): the frame's peak is the largest of its f high-rate samples (true-peak
+    // mode: mmloud::TruePeak at rate * f over them, delay limiterTpDelay). Look-ahead, sliding minimum, average and release are
+    // the base-rate ones of limit(), so the timing matches 1x. The delayed input is oversampled by an identical cascade
+    // (satOs), so its high-rate samples at frame n are exactly the detector's samples at frame A = n - D - G - 1. The gain
+    // ramps linearly over those samples from the previous frame's average to this one's (a staircase would leave steps that
+    // the way down turns into overshoot). Every frame's raw gain covers its own and the previous frame's samples, so both
+    // ends of the ramp are <= the raw gain of frame A and so is every point between: the oversampled output never exceeds
+    // the ceiling. A final base-rate clip covers the down filter's small overshoot. Audio thread: no allocation.
+    void limitOs (const float* p, float* L, float* R, int n, double rate, Meter& m, int f)
+    {
+        const int D = look;
+        const bool tpm = limiterTruePeak (p);
+        const int G = limiterTpDelay (p, rate);
+        const double ceil = dbToLin (clampf (p[0], -24, 0)), inG = dbToLin (clampf (p[2], -12, 24));
+        const double ceilT = tpm ? ceil * kTpMargin : ceil;
+        const double rel = 1.0 - coef (clampf (p[1], 1, 2000), rate);
+        const int cap = kMaxLat + 1;
+        const int dqN = kMaxLook + 2;
+        const float c = (float) ceil;
+        float dl[8], dr[8], al[8], ar[8];
+        double worst = 1.0;
+        for (int i = 0; i < n; ++i)
+        {
+            const float xl = (float) (L[i] * inG), xr = (float) (R[i] * inG);
+            keyOs[0].up (xl, f, dl);
+            keyOs[1].up (xr, f, dr);
+            double t = 0;
+            if (tpm) for (int k = 0; k < f; ++k) t = std::max ({ t, tp[0].run (dl[k]), tp[1].run (dr[k]) });
+            else for (int k = 0; k < f; ++k) t = std::max ({ t, std::fabs ((double) dl[k]), std::fabs ((double) dr[k]) });
+            const double pk = std::max (t, prevPk); // this frame's raw gain also covers the previous frame (the gain ramp)
+            prevPk = t;
+            const double raw = pk > ceilT ? ceilT / pk : 1.0;
+            relG = std::min (raw, relG + (1.0 - relG) * rel);
+            const float g = (float) std::min (raw, relG);
+            while (dqHead != dqTail)
+            {
+                const int last = (dqTail + dqN - 1) % dqN;
+                if (dqVal[last] >= g) dqTail = last; else break;
+            }
+            dqIdx[dqTail] = sampleIdx; dqVal[dqTail] = g; dqTail = (dqTail + 1) % dqN;
+            while (dqIdx[dqHead] < sampleIdx - D) dqHead = (dqHead + 1) % dqN;
+            const float mn = dqVal[dqHead];
+            sum += (double) mn - (double) mring[mw];
+            mring[mw] = mn; mw = (mw + 1) % (D + 1);
+            const float avg = (float) (sum / (double) (D + 1));
+            ring[0][lw] = xl; ring[1][lw] = xr;
+            const int rp = (lw + cap - D - G - 1) % cap;
+            satOs[0].up (ring[0][rp], f, al);
+            satOs[1].up (ring[1][rp], f, ar);
+            for (int k = 0; k < f; ++k)
+            {
+                const float gk = osAvg + (avg - osAvg) * (float) (k + 1) / (float) f;
+                const float ol = al[k] * gk, orr = ar[k] * gk;
+                al[k] = ol > c ? c : (ol < -c ? -c : ol);
+                ar[k] = orr > c ? c : (orr < -c ? -c : orr);
+            }
+            osAvg = avg;
+            const float ol = satOs[0].down (al, f), orr = satOs[1].down (ar, f);
             L[i] = ol > c ? c : (ol < -c ? -c : ol);
             R[i] = orr > c ? c : (orr < -c ? -c : orr);
             lw = (lw + 1) % cap;
@@ -1053,30 +1406,15 @@ private:
         const double post = (p[4] >= 0.5f ? 1.0 / drive : 1.0) * dbToLin (clampf (p[3], -24, 24));
         const int os = satFactor (p);
         const double k = glideCoef (rate), dcR = dcPole (rate);
-        const HalfBands& hb = halfBands();
         float* io[2] = { L, R };
+        const auto shaper = [mode] (float v) { return shape (mode, v); };
         for (int i = 0; i < n; ++i)
         {
             const double g = gDrive.next (drive, k), q = gPost.next (post, k);
             for (int ch = 0; ch < 2; ++ch)
             {
                 const float x = (float) (io[ch][i] * g);
-                float y;
-                if (os == 1) y = shape (mode, x);
-                else
-                {
-                    float a[2];
-                    hbA[ch].up (x, hb.a, a[0], a[1]);
-                    for (int s = 0; s < 2; ++s)
-                    {
-                        if (os == 2) { a[s] = shape (mode, a[s]); continue; }
-                        float b0, b1;
-                        hbB[ch].up (a[s], hb.b, b0, b1);
-                        const float d = hbB[ch].down (shape (mode, b0), shape (mode, b1), hb.b);
-                        a[s] = hold2x[ch]; hold2x[ch] = d;
-                    }
-                    y = hbA[ch].down (a[0], a[1], hb.a);
-                }
+                const float y = satOs[ch].run (x, os, shaper);
                 double z = y;
                 if (mode == 2) { const double o = z - dcX[ch] + dcR * dcY[ch]; dcX[ch] = z; dcY[ch] = flushD (o); z = o; }
                 io[ch][i] = (float) (z * q);
@@ -1157,7 +1495,8 @@ inline float insertGrDb (const InsertParams& ip)
 inline int insertLatency (const InsertParams& ip, double rate)
 {
     const auto t = (FxType) ip.type.load();
-    if (t != FxType::Limiter && t != FxType::Gate && t != FxType::Saturation && t != FxType::ConvReverb) return 0;
+    if (t != FxType::Limiter && t != FxType::Gate && t != FxType::Saturation && t != FxType::ConvReverb && t != FxType::Multiband
+        && t != FxType::Compressor && t != FxType::Hardware) return 0;
     float p[kParams];
     for (int j = 0; j < kParams; ++j) p[j] = ip.p[j].load (std::memory_order_relaxed);
     return latencyFor (t, p, rate);
@@ -1199,6 +1538,9 @@ public:
     // processors (so a NaN in a filter/delay state is gone) and every insert fades back in from dry.
     std::atomic<bool> flush { false };
 
+    // Device view for hardware inserts (the engine's; set once by the control thread before any render, null = none).
+    const HwIo* hw = nullptr;
+
     // keys: null, or kMaxInserts entries (one per position). tv: the graph's tempo map at this block, or null.
     // au: automated parameter / dry-wet values for this call, or null (the atomics only).
     void process (float* L, float* R, int n, double rate, const KeyIn* keys = nullptr, const TempoView* tv = nullptr, const ChainAuto* au = nullptr)
@@ -1209,9 +1551,19 @@ public:
                 auto& st = state[k];
                 bindConv (st, ins[k]);
                 if (st.type != FxType::None) st.fx.reset (st.type, rate, ins[k].heavy.load (std::memory_order_acquire));
-                st.type = FxType::None; st.wet = 0; st.idle = false; st.dryW = 0;
+                st.type = FxType::None; st.wet = 0; st.idle = false; st.dryW = 0; st.hwW = 0; st.hwFill = 0;
                 std::memset (st.dry, 0, sizeof (st.dry));
             }
+        // Hardware inserts: which frame of the device chunk this call starts at. Every call of the chunk covers the next frames
+        // (grid pieces), counted here for the whole chain, so a position that skips a call (bypassed) still reads the right frames.
+        int hwAt = 0;
+        if (hw != nullptr)
+        {
+            const uint64_t ch = hw->chunk.load (std::memory_order_acquire);
+            if (ch != hwChunk) { hwChunk = ch; hwCursor = 0; }
+            hwAt = hwCursor;
+            if (ch != 0) hwCursor = std::min (hwCursor + n, kMaxBlockDsp); // bounded: a chunk never holds more frames
+        }
         for (int k = 0; k < kMaxInserts; ++k)
         {
             auto& ip = ins[k];
@@ -1247,11 +1599,12 @@ public:
             // starts at its target level too: fading it in from dry would let the unlimited input past the ceiling (a fresh
             // offline render or a flush sets every chain up anew, so the first 256 frames of an export were over it). Both
             // paths start from silence for the limiter's latency, so nothing clicks.
-            if (st.type != t) { const bool added = st.type == FxType::None && t != FxType::Limiter; st.type = t; st.wet = added ? 0.0f : target; st.idle = false; st.dryW = 0; std::memset (st.dry, 0, sizeof (st.dry)); }
+            if (st.type != t) { const bool added = st.type == FxType::None && t != FxType::Limiter; st.type = t; st.wet = added ? 0.0f : target; st.idle = false; st.dryW = 0; st.hwW = 0; st.hwFill = 0; std::memset (st.dry, 0, sizeof (st.dry)); }
+            const bool hwType = t == FxType::Hardware;
             if (target == 0.0f && st.wet == 0.0f)
             {
                 if (! st.idle) { st.fx.reset (t, rate, heavy); st.idle = true; }
-                if (lat > 0) delayDry (st, L, R, n, lat); // a bypassed limiter keeps its latency
+                if (lat > 0) { if (hwType) delayDryHw (st, heavy, L, R, n, lat); else delayDry (st, L, R, n, lat); } // a bypassed limiter keeps its latency
                 ip.meter.grDb.store (0.0f, std::memory_order_relaxed);
                 continue;
             }
@@ -1262,8 +1615,9 @@ public:
             {
                 std::memcpy (dryL, L, sizeof (float) * (size_t) n);
                 std::memcpy (dryR, R, sizeof (float) * (size_t) n);
-                if (lat > 0) delayDry (st, dryL, dryR, n, lat);
+                if (lat > 0) { if (hwType) delayDryHw (st, heavy, dryL, dryR, n, lat); else delayDry (st, dryL, dryR, n, lat); }
             }
+            st.fx.io = hw; st.fx.hwAt = hwAt;
             st.fx.process (t, p, L, R, n, rate, heavy, ip.meter, keys != nullptr ? keys[k].l : nullptr, keys != nullptr ? keys[k].r : nullptr, tv);
             if (blend)
             {
@@ -1292,9 +1646,29 @@ private:
         float dry[2][kMaxLat + 1] = {};
         float lastP[kParams] = {};
         int dryW = 0;
+        int hwW = 0, hwFill = 0; // hardware insert dry ring in the heavy buffer (delayDryHw)
     };
     St state[kMaxInserts];
     float dryL[kMaxBlockDsp], dryR[kMaxBlockDsp];
+    uint64_t hwChunk = 0; // device chunk hwCursor counts in (HwIo::chunk)
+    int hwCursor = 0;     // frames of that chunk already processed by this chain
+
+    // Hardware insert dry line: round trips are longer than the St::dry line (kMaxLat), so it lives in the insert's heavy
+    // buffer, [0, kHwRing) per channel. Frames older than what was written since the type was set read as silence.
+    static void delayDryHw (St& st, float* heavy, float* L, float* R, int n, int lat)
+    {
+        float* a = heavy;
+        float* b = heavy + kHeavyFrames;
+        for (int i = 0; i < n; ++i)
+        {
+            a[st.hwW] = L[i]; b[st.hwW] = R[i];
+            if (st.hwFill < kHwRing) ++st.hwFill;
+            const int rp = (st.hwW + kHwRing - lat) % kHwRing;
+            const bool valid = lat < st.hwFill;
+            L[i] = valid ? a[rp] : 0.0f; R[i] = valid ? b[rp] : 0.0f;
+            st.hwW = (st.hwW + 1) % kHwRing;
+        }
+    }
 
     static void bindConv (St& st, InsertParams& ip)
     {

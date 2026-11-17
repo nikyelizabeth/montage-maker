@@ -4,9 +4,10 @@
  * compare state, the preset list of one type and the command that creates a parameter's automation lane.
  */
 import {
-  DEFAULT_MIX, FACTORY_PRESETS, INSERT_PARAMS, defaultParams, fullParams, normToParam, paramAutomatable, paramToNorm,
+  DEFAULT_MIX, FACTORY_PRESETS, INSERT_PARAMS, changeInsert, defaultParams, fullParams, normToParam, paramAutomatable, paramToNorm,
   type InsertPreset, type InsertType, type MusicInsert, type ParamSpec, type UserInsertPreset
 } from '../../../../../shared/audioInserts'
+import { withoutKey } from '../../../../../shared/music/keyRouting'
 import { automationRange, type AutomationCurve } from '../../../../../shared/music/automation'
 import type { AutomationCommand } from '../../../../../shared/music/automationOps'
 import { posAtSample } from '../../../../../shared/music/automationLane'
@@ -16,7 +17,7 @@ import type { TempoMap } from '../../../../../shared/music/timebase'
 
 export const INSERT_NAMES: Record<InsertType, string> = {
   eq: 'EQ', highpass: 'High pass', lowpass: 'Low pass', compressor: 'Compressor', limiter: 'Limiter', gate: 'Gate', delay: 'Delay', reverb: 'Reverb',
-  parametricEq: 'Parametric EQ', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Saturation', utility: 'Utility', convReverb: 'Convolution reverb'
+  parametricEq: 'Parametric EQ', chorus: 'Chorus', flanger: 'Flanger', saturation: 'Saturation', utility: 'Utility', convReverb: 'Convolution reverb', deEsser: 'De-esser', multiband: 'Multiband compressor', hardware: 'Hardware insert'
 }
 
 /** Knob resolution on the 0..1 scale: 200 arrow steps end to end (Shift = a tenth, Page = ten). */
@@ -111,6 +112,26 @@ export const presetSettings = (p: Pick<InsertPreset, 'type' | 'mix' | 'params'>)
 /** Knob position 0..1 for a parameter value (the automation lane scale) and back. */
 export const knobOf = (s: ParamSpec, v: number): number => paramToNorm(s, v)
 export const valueOfKnob = (s: ParamSpec, n: number): number => normToParam(s, n)
+
+// ---- sidechain key source ----------------------------------------------------------------------------------------------
+
+/** Undo label of every Key source pick (a track or None). */
+export const KEY_SOURCE_LABEL = 'Set key source'
+
+/**
+ * The chain after picking a Key source on insert `insertId` (one setInserts, one undo step): a track sets `keyFrom` AND switches
+ * Key input to External, so the pick is heard at once; null removes `keyFrom` and leaves Key input as it is (External with
+ * nothing connected keys from the insert's own input).
+ */
+export function keyedChain(chain: readonly MusicInsert[], insertId: string, from: string | null): ReturnType<typeof changeInsert> {
+  const ins = chain.find((x) => x.id === insertId)
+  if (!ins) return changeInsert(chain, insertId, {})
+  const k = INSERT_PARAMS[ins.type].findIndex((p) => p.key === 'keySource')
+  if (k < 0) return { ok: false, reason: 'only the compressor and the gate take a key input' }
+  const r = changeInsert(chain, insertId, from === null ? {} : { params: { [k]: 1 } })
+  if (!r.ok) return r
+  return { ok: true, chain: r.chain.map((x) => (x.id !== insertId ? x : from === null ? withoutKey(x) : { ...x, keyFrom: from })) }
+}
 
 // ---- automation lanes ---------------------------------------------------------------------------------------------------
 

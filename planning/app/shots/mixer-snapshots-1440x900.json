@@ -1,0 +1,154 @@
+{
+  "size": "1440x900",
+  "shots": [
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-mirage-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-studio-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-hardware-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-light-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-gray-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-pink-1440x900.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-hc-1440x900.png"
+  ],
+  "base": {
+    "left": -15.051934407703973,
+    "right": -15.051713380047701
+  },
+  "movedDb": -13.849919096709243,
+  "diff": [
+    "Left | Fader | -13.8 dB | 0.0 dB"
+  ],
+  "panelByTheme": {
+    "mirage": {
+      "bg": "rgb(23, 26, 33)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    },
+    "studio": {
+      "bg": "rgb(22, 24, 29)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    },
+    "hardware": {
+      "bg": "rgb(20, 22, 26)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    },
+    "light": {
+      "bg": "rgb(255, 255, 255)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    },
+    "gray": {
+      "bg": "rgb(54, 57, 63)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    },
+    "pink": {
+      "bg": "rgb(40, 23, 35)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    },
+    "hc": {
+      "bg": "rgb(10, 10, 15)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    }
+  },
+  "recallMsg": null,
+  "recalled": {
+    "left": -15.051934407703973,
+    "right": -15.051713380047701
+  },
+  "templateMsg": "Saved template \"Mix 2\".",
+  "templates": 1,
+  "results": [
+    {
+      "name": "the stereo WAV is imported and the project saved",
+      "pass": true
+    },
+    {
+      "name": "both strips in the mixer",
+      "pass": true
+    },
+    {
+      "name": "baseline export",
+      "pass": true
+    },
+    {
+      "name": "Snapshots menu opens",
+      "pass": true
+    },
+    {
+      "name": "Save mix pressed",
+      "pass": true
+    },
+    {
+      "name": "snapshot \"Rough\" saved in the project",
+      "pass": true
+    },
+    {
+      "name": "Left fader moved down",
+      "pass": true
+    },
+    {
+      "name": "Compare lists Left · Fader and nothing else",
+      "pass": true
+    },
+    {
+      "name": "menu panel opaque and inside the window (every theme)",
+      "pass": true
+    },
+    {
+      "name": "Recall pressed",
+      "pass": true
+    },
+    {
+      "name": "Recall brings Left back to 0 dB",
+      "pass": true
+    },
+    {
+      "name": "export after recall matches the baseline (within 0.05 dB)",
+      "pass": true
+    },
+    {
+      "name": "one Ctrl Z takes the recall back",
+      "pass": true
+    },
+    {
+      "name": "switch to B",
+      "pass": true
+    },
+    {
+      "name": "switch to A",
+      "pass": true
+    },
+    {
+      "name": "A: Right back to 0 dB, Left still at the moved level",
+      "pass": true
+    },
+    {
+      "name": "B: Right at its B level again",
+      "pass": true
+    },
+    {
+      "name": "Save as template lists one template",
+      "pass": true
+    },
+    {
+      "name": "Apply template pressed",
+      "pass": true
+    },
+    {
+      "name": "template brings Right back to its saved level",
+      "pass": true
+    }
+  ],
+  "passAll": true
+}

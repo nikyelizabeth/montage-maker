@@ -1,6 +1,7 @@
 import { HdrSample } from './HdrSample'
 import { TransportBar } from './TransportBar'
 import { registerCommands } from '../store/commands'
+import { nextShuttle, setShuttleKHeld, type ShuttleAction } from '../store/shuttle'
 import { stepRate } from '../../../shared/transport'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -17,7 +18,12 @@ import { BgAreaHandles } from './BgAreaHandles'
 import { LayerHandles } from './LayerHandles'
 import { previewDrawRefusal } from '../../../shared/montage/sceneAddPanel'
 import { AddPanelButton } from './AddPanelButton'
+import { Icon } from './icons'
 import { usePreviewPanels, type PanelActions } from './PreviewPanels'
+import { SourceMonitor } from './SourceMonitor'
+import { TrimMonitor, useTrimModeKeys } from './TrimMode'
+import { useTrimState } from '../store/trimMode'
+import { useSourceMonitorId } from '../store/sourceMonitor'
 
 interface Props extends Omit<PanelActions, 'onLeaveFocus'> {
   project: Project
@@ -60,7 +66,30 @@ const typing =(el: EventTarget | null): boolean => {
 }
 
 /** Live preview with transport controls; Space plays/pauses, comma and full stop step one frame. */
-export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSettings, onAddToPanel, mediaProblem }: Props): React.JSX.Element {
+export function PreviewPlayer(props: Props): React.JSX.Element {
+  const sourceId = useSourceMonitorId()
+  const source = sourceId ? props.project.media.find((m) => m.id === sourceId) : undefined
+  useTrimModeKeys()
+  const trimOn = useTrimState().on
+  // Trim mode (CE-trim-ui) takes the source monitor's place: outgoing | incoming two-up beside the program monitor.
+  if (trimOn)
+    return (
+      <div className="monitors" data-testid="monitors">
+        <TrimMonitor project={props.project} />
+        <ProgramMonitor {...props} />
+      </div>
+    )
+  // Single-monitor layout is the default: the source monitor only appears when a media item was opened in it.
+  if (!source) return <ProgramMonitor {...props} />
+  return (
+    <div className="monitors" data-testid="monitors">
+      <SourceMonitor item={source} />
+      <ProgramMonitor {...props} />
+    </div>
+  )
+}
+
+function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, onAddToPanel, mediaProblem }: Props): React.JSX.Element {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine = useRef<PreviewEngine | null>(null)
@@ -255,20 +284,65 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
   }, [focus, onFocus, adding, drawingPanel])
 
   // Playback menu (H6): the same engine calls as the TransportBar, registered while the preview is on screen.
-  useEffect(
-    () =>
-      registerCommands({
-        'preview.playPause': { run: () => engine.current?.toggle() },
-        'playback.stop': { run: () => engine.current?.stop() },
-        'playback.reverse': { run: () => void engine.current?.playReverse() },
-        'preview.stepBack': { run: () => engine.current?.step(-1) },
-        'preview.stepForward': { run: () => engine.current?.step(1) },
-        'playback.slower': { run: () => void engine.current?.setRate(stepRate(engine.current.rate, -1)) },
-        'playback.faster': { run: () => void engine.current?.setRate(stepRate(engine.current.rate, 1)) },
-        'playback.normal': { run: () => engine.current?.setRate(1) }
-      }),
-    []
-  )
+  useEffect(() => {
+    const applyShuttle = (action: ShuttleAction): void => {
+      const e = engine.current
+      if (!e) return
+      if (action.type === 'pause') {
+        e.pause()
+        return
+      }
+      if (action.type === 'step') {
+        e.pause()
+        e.step(action.frames)
+        return
+      }
+      e.setRate(action.rate)
+      const playing = e.getState().playing
+      if (playing) {
+        e.setDir(action.dir)
+        return
+      }
+      if (action.dir < 0) void e.playReverse()
+      else void e.play()
+    }
+    const snap = () => {
+      const s = engine.current?.getState()
+      return {
+        playing: !!s?.playing,
+        dir: (s?.dir ?? 1) < 0 ? (-1 as const) : (1 as const),
+        rate: s?.rate ?? 1
+      }
+    }
+    const offCmds = registerCommands({
+      'preview.playPause': { run: () => engine.current?.toggle() },
+      'playback.stop': { run: () => engine.current?.stop() },
+      'playback.reverse': { run: () => void engine.current?.playReverse() },
+      'preview.stepBack': { run: () => engine.current?.step(-1) },
+      'preview.stepForward': { run: () => engine.current?.step(1) },
+      'playback.slower': { run: () => void engine.current?.setRate(stepRate(engine.current.rate, -1)) },
+      'playback.faster': { run: () => void engine.current?.setRate(stepRate(engine.current.rate, 1)) },
+      'playback.normal': { run: () => engine.current?.setRate(1) },
+      'playback.shuttleBack': { run: () => applyShuttle(nextShuttle('j', snap())) },
+      'playback.shuttleStop': {
+        run: () => {
+          setShuttleKHeld(true)
+          applyShuttle(nextShuttle('k', snap()))
+        }
+      },
+      'playback.shuttleForward': { run: () => applyShuttle(nextShuttle('l', snap())) }
+    })
+    // K keyup clears the held flag so K+J/L frame-step works with the command path.
+    const onKeyUp = (ev: KeyboardEvent): void => {
+      if (ev.key === 'k' || ev.key === 'K') setShuttleKHeld(false)
+    }
+    window.addEventListener('keyup', onKeyUp)
+    return () => {
+      offCmds()
+      window.removeEventListener('keyup', onKeyUp)
+      setShuttleKHeld(false)
+    }
+  }, [])
 
   const s = st
   const fps = s?.fps ?? project.render.fps
@@ -386,11 +460,14 @@ export function PreviewPlayer({ project, projectKey, focus, onFocus, onPanelSett
         )}
         <AddPanelButton className="icon-btn" scene={panels.sceneNow()?.id ?? null} compact onAdded={panels.openNew} />
         <button
+          className="preview-tool-draw"
           aria-pressed={drawingPanel}
+          aria-label="Draw panel"
           title={drawingPanel ? 'Leave Draw panel (Esc)' : 'Draw panel: drag a rectangle on the picture to make a new panel exactly there, in the scene at the playhead only. It snaps to edges and the grid (Alt: no snapping).'}
           onClick={() => (drawingPanel ? setDrawingPanel(false) : startDrawing())}
         >
-          Draw panel
+          <Icon name="panelDraw" />
+          <span className="preview-tool-label">Draw panel</span>
         </button>
         <span className="preview-corner" role="group" aria-label="Zoom, capture and view">
         <span className="zoom-ctl" role="group" aria-label="Zoom">

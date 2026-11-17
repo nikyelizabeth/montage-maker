@@ -1,7 +1,8 @@
 import { mediaStat } from './protectedPaths'
 import path from 'node:path'
 import { audioOut } from './encoders'
-import { probeMedia, runFfmpeg } from './ffmpeg'
+import { FFMPEG, probeMedia, runFfmpeg } from './ffmpeg'
+import { sealedAudioArgs, sealedAudioExt, sealedLossyPcmArgs, scratchFfmpegRead, scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove } from './scratch'
 import { mapLimit } from './limits'
 import { defaultAudio, type AudioQuality } from '../shared/audioQuality'
 import { getMeta } from './metaCache'
@@ -88,15 +89,26 @@ async function heardEvents(all: AudioEvent[], signal: AbortSignal): Promise<Audi
 }
 
 /** Integrated loudness (LUFS) of `file` through `filters`, or null when it is silent. */
-async function measureLoudness(file: string, filters: string[], signal: AbortSignal): Promise<number | null> {
+async function measureLoudness(file: string, filters: string[], signal: AbortSignal, sealed = false): Promise<number | null> {
   let log = ''
+  const af = [...filters, 'ebur128=framelog=quiet'].join(',')
   await scheduler.run(WANT, () =>
-    runFfmpeg(['-i', file, '-af', [...filters, 'ebur128=framelog=quiet'].join(','), '-f', 'null', '-'], {
-      signal,
-      onStderr: (t) => {
-        log = t
-      }
-    }), signal)
+    sealed
+      ? scratchFfmpegRead({
+          files: [file],
+          bin: FFMPEG,
+          signal,
+          args: ([input]) => [...input, '-af', af, '-f', 'null', '-'],
+          onStderr: (t) => {
+            log = t
+          }
+        }).then(() => undefined)
+      : runFfmpeg(['-i', file, '-af', af, '-f', 'null', '-'], {
+          signal,
+          onStderr: (t) => {
+            log = t
+          }
+        }), signal)
   return integratedLufs(log)
 }
 
@@ -104,14 +116,19 @@ async function measureLoudness(file: string, filters: string[], signal: AbortSig
  * Measures the montage's loudness as normalization sees it (the summed sound through the master EQ)
  * for the preview, which then plays the same gain the export will use.
  */
-export async function measureMix(project: Project, a: Arrangement, duration: number, work: string, signal: AbortSignal): Promise<Loudness> {
+export async function measureMix(project: Project, a: Arrangement, duration: number, work: string, signal: AbortSignal, sealed = false): Promise<Loudness> {
   const mix = audioMix(project.render)
   const all = audioEvents(project, a)
   const key = loudnessKey(all, mix, duration)
   const events = await heardEvents(all, signal)
   if (!events.length) return { key, lufs: null }
-  const sum = await sumEvents(events, Math.round(duration * RATE), work, signal)
-  return { key, lufs: await measureLoudness(sum, activeBands(mix.eq).map(ffmpegBand), signal) }
+  const scratch: string[] = []
+  try {
+    const sum = await sumEvents(events, Math.round(duration * RATE), work, signal, sealed ? scratch : undefined)
+    return { key, lufs: await measureLoudness(sum, activeBands(mix.eq).map(ffmpegBand), signal, sealed) }
+  } finally {
+    for (const f of scratch) await scratchRemove(f).catch(() => {})
+  }
 }
 
 /**
@@ -127,16 +144,38 @@ export async function mixAudio(
   onWarning?: (text: string) => void,
   quality: AudioQuality = defaultAudio('mp4'),
   /** Only this part (seconds of the montage) is kept. */
-  range?: { start: number; end: number }
+  range?: { start: number; end: number },
+  /** Protected content: the partials and the sum are sealed scratch (NUT, session key), never plain WAV in `work`. */
+  sealed = false,
+  /** With `sealed`: the final mix is sealed too (default). False keeps an encoded plain `audio.*` (`sealedLossyOk` false). */
+  sealedMix = sealed
 ): Promise<string | null> {
   const mix = audioMix(project.render)
   const events = await heardEvents(audioEvents(project, a), signal)
   if (!events.length) return null
-  const sum = await sumEvents(events, Math.round(duration * RATE), work, signal)
+  const scratch: string[] = []
+  try {
+    const sum = await sumEvents(events, Math.round(duration * RATE), work, signal, sealed ? scratch : undefined)
+    return await encodeMix(sum, mix, range, quality, work, signal, onWarning, sealed, sealedMix)
+  } finally {
+    for (const f of scratch) await scratchRemove(f).catch(() => {})
+  }
+}
 
+async function encodeMix(
+  sum: string,
+  mix: ReturnType<typeof audioMix>,
+  range: { start: number; end: number } | undefined,
+  quality: AudioQuality,
+  work: string,
+  signal: AbortSignal,
+  onWarning: ((text: string) => void) | undefined,
+  sealed: boolean,
+  sealedMix: boolean
+): Promise<string> {
   let normalizeDb = 0
   if (mix.normalize) {
-    const lufs = await measureLoudness(sum, activeBands(mix.eq).map(ffmpegBand), signal)
+    const lufs = await measureLoudness(sum, activeBands(mix.eq).map(ffmpegBand), signal, sealed)
     normalizeDb = normalizeGain(lufs, mix.normalize.target)
   }
   const master = masterFilters(mix, normalizeDb)
@@ -144,8 +183,22 @@ export async function mixAudio(
   // AAC rings past full scale when loud sound starts on the very first sample; a de-click fade avoids it.
   master.push('afade=t=in:d=0.02')
   const enc = audioOut(quality)
-  const out = path.join(work, enc.file)
-  await scheduler.run(WANT, () => runFfmpeg(['-i', sum, '-af', master.join(','), ...enc.args, out], { signal }), signal)
+  // Sealed lossless mix (PCM/FLAC): a sealed NUT the compose run reads through `mmenc:`, never `audio.*` in `work`.
+  // Lossy codecs (AAC/MP3/Opus): a sealed float-PCM mix the compose run encodes (see `sealedLossyPcmArgs`), never `audio.*` in `work`.
+  const lossless = sealedAudioExt(quality.codec)
+  // `sealedMix` false with `sealed` true (AAC in Matroska, not provably equal): the encoded plain `audio.*` stays, its input is sealed.
+  const ext = sealed && sealedMix ? lossless ?? '.nut' : null
+  const out = ext ? await scratchPath(ext) : path.join(work, enc.file)
+  await scheduler.run(
+    WANT,
+    () =>
+      ext
+        ? scratchFfmpegTransform({ files: [sum], dst: out, signal, args: ([input]) => [...input, '-af', master.join(','), ...(lossless ? sealedAudioArgs(enc.args) : sealedLossyPcmArgs(enc.args))] })
+        : sealed
+        ? scratchFfmpegRead({ files: [sum], bin: FFMPEG, signal, args: ([input]) => ['-y', ...input, '-af', master.join(','), ...enc.args, out] }).then(() => undefined)
+        : runFfmpeg(['-i', sum, '-af', master.join(','), ...enc.args, out], { signal }),
+    signal
+  )
   // Measured on the encoded file: that is what plays.
   let log = ''
   await runFfmpeg(['-i', out, '-af', 'astats=measure_perchannel=none:measure_overall=Peak_level', '-f', 'null', '-'], {
@@ -167,16 +220,23 @@ export async function mixAudio(
 }
 
 /** Every event placed and summed into one 32-bit float WAV of exactly `total` samples. */
-async function sumEvents(events: AudioEvent[], total: number, work: string, signal: AbortSignal): Promise<string> {
+async function sumEvents(events: AudioEvent[], total: number, work: string, signal: AbortSignal, scratch?: string[]): Promise<string> {
   const want = WANT
   const partials: string[] = []
+  // `scratch` given = sealed: every intermediate is a sealed NUT file (same f32 samples) the caller removes, no plain file in `work`.
+  const sealedOut = async (): Promise<string> => {
+    const f = await scratchPath('.nut')
+    scratch!.push(f)
+    return f
+  }
   for (let g = 0; g * GROUP < events.length; g++) {
     const group = events.slice(g * GROUP, (g + 1) * GROUP)
     const inputs = group.flatMap((e) => [...(e.loop ? ['-stream_loop', '-1'] : []), '-ss', num(e.in), '-t', num(e.duration * (e.rate ?? 1) + 0.1), '-i', e.path])
     const chains = group.map((e, i) => eventChain(e, i, `[e${i}]`))
     const graph = `${chains.join(';')};${sumTo(group.map((_, i) => `[e${i}]`), total)}`
-    const out = path.join(work, `mix_${g}.wav`)
-    await scheduler.run(want, () => runFfmpeg([...inputs, '-filter_complex', graph, '-map', '[out]', '-c:a', 'pcm_f32le', out], { signal }), signal)
+    const out = scratch ? await sealedOut() : path.join(work, `mix_${g}.wav`)
+    const args = [...inputs, '-filter_complex', graph, '-map', '[out]', '-c:a', 'pcm_f32le']
+    await scheduler.run(want, () => (scratch ? scratchFfmpegWrite({ args, dst: out, signal }) : runFfmpeg([...args, out], { signal })), signal)
     partials.push(out)
   }
   // Sum the partials (in groups, so no process opens hundreds of files).
@@ -190,8 +250,20 @@ async function sumEvents(events: AudioEvent[], total: number, work: string, sign
         next.push(group[0])
         continue
       }
-      const out = path.join(work, `sum_${round}_${i}.wav`)
       const graph = sumTo(group.map((_, k) => `[${k}:a]`), total)
+      if (scratch) {
+        const out = await sealedOut()
+        await scheduler.run(
+          want,
+          () => scratchFfmpegTransform({ files: group, args: (ins) => [...ins.flat(), '-filter_complex', graph, '-map', '[out]', '-c:a', 'pcm_f32le'], dst: out, signal }),
+          signal
+        )
+        next.push(out)
+        // The consumed partials are no longer needed: remove them now so a long mix holds few sealed files.
+        for (const f of group) await scratchRemove(f).catch(() => {})
+        continue
+      }
+      const out = path.join(work, `sum_${round}_${i}.wav`)
       await scheduler.run(want, () => runFfmpeg([...group.flatMap((f) => ['-i', f]), '-filter_complex', graph, '-map', '[out]', '-c:a', 'pcm_f32le', out], { signal }), signal)
       next.push(out)
     }

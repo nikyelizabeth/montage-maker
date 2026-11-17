@@ -13,8 +13,9 @@ const skip = fs.existsSync(exe) ? false : 'native rt test program not built (npm
 
 // Longer wall budget: the RT program now runs several interleaved perf-benchmark trials per worker count,
 // and a loaded machine (two lanes building natively) can push past the old 50 s spawn kill while asserts still pass.
-test('native real-time core: all headless tests pass', { skip, timeout: 115000 }, () => {
-  const r = spawnSync(exe, [], { encoding: 'utf8', timeout: 110000 })
+// Generous limits: under two-lane load the multicore/perf sections were killed at 110 s even though every assertion passed.
+test('native real-time core: all headless tests pass', { skip, timeout: 250000 }, () => {
+  const r = spawnSync(exe, [], { encoding: 'utf8', timeout: 240000 })
   const out = `${r.stdout ?? ''}${r.stderr ?? ''}`
   assert.equal(r.status, 0, out)
   assert.match(out, /ALL PASSED/)

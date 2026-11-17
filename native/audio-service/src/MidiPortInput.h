@@ -4,6 +4,7 @@
 #include "MidiInputQueue.h"
 #include "MidiInputLease.h"
 #include "MidiSyncInput.h"
+#include "MidiRetroRing.h"
 #include <chrono>
 #include <memory>
 #include <thread>
@@ -35,8 +36,11 @@ class PortInput : public juce::MidiInputCallback
             for (auto& w : held) w.store (0, std::memory_order_relaxed);
     }
     SyncInput sync; // ST6a: MIDI clock / MTC bytes for the sync follower; off until midiSyncSet
+    RetroRing<8192> retro; // retrospective MIDI history (RAM only); off until midiRetroSet; must match RETRO_RING_PACKETS
 public:
     SyncInput& syncInput() noexcept { return sync; }
+    RetroRing<8192>& retroRing() noexcept { return retro; }
+    const RetroRing<8192>& retroRing() const noexcept { return retro; }
     bool isHeld (int pitch) const noexcept { return pitch >= 0 && pitch < 128 && (held[pitch >> 5].load (std::memory_order_relaxed) >> (pitch & 31) & 1u) != 0; }
 private:
     bool virtualPort = false;
@@ -60,6 +64,7 @@ public:
     {
         capture.store (false);
         if (port) { port->stop(); port.reset(); }
+        retro.clear(); // a closed or lost port forgets its history (a phrase never straddles a reconnect)
         virtualPort = false;
     }
     bool isOpen() const noexcept { return virtualPort || port != nullptr; } // control thread only
@@ -108,13 +113,18 @@ public:
         for (int i = 1; valid && i < n; ++i) valid = bytes[i] <= 127;
         if (! valid) { unsupported.fetch_add (1, std::memory_order_relaxed); if (capture.load()) interrupted.store (true, std::memory_order_release); return; }
         trackHeld (bytes, n);
-        if (! capture.load()) { accepted.fetch_add (1, std::memory_order_relaxed); return; } // activity only, never starts a take
+        const bool capturing = capture.load();
+        if (! capturing && ! retro.isEnabled()) { accepted.fetch_add (1, std::memory_order_relaxed); return; } // activity only, never starts a take
         InputPacket packet;
         packet.size = (uint8_t) n;
         for (int i = 0; i < n; ++i) packet.data[(size_t) i] = bytes[i];
         packet.deviceTimeSeconds = message.getTimeStamp();
         packet.receivedDeviceTimeSeconds = juce::Time::getMillisecondCounterHiRes() / 1000.0;
         packet.receivedHostNs = hostClock();
+        // Retrospective history is independent of a take: it never starts, ends or interrupts one, and a full or
+        // lapped history slot only drops the oldest memory (never counted as a refused capture packet).
+        retro.push (bytes, n, packet.deviceTimeSeconds, packet.receivedDeviceTimeSeconds, packet.receivedHostNs);
+        if (! capturing) { accepted.fetch_add (1, std::memory_order_relaxed); return; }
         if (! packets.push (packet)) { refused.fetch_add (1, std::memory_order_relaxed); interrupted.store (true, std::memory_order_release); }
         else accepted.fetch_add (1, std::memory_order_relaxed);
     }

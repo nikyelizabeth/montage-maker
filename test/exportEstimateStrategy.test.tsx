@@ -5,8 +5,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { renderToStaticMarkup as html } from 'react-dom/server'
-import { EstimateStrategy, STRATEGY_LABELS, strategyItems } from '../src/renderer/src/components/ExportEstimate'
+import { EstimateStrategy, STRATEGY_LABELS, estimateParts, strategyItems } from '../src/renderer/src/components/ExportEstimate'
 import { exportStrategy, type ExportEstimate } from '../src/shared/estimate'
+import { shortEncoderLabel } from '../src/shared/perf'
 
 const reasons = {
   remux: exportStrategy({ picture: 'cached' } as Parameters<typeof exportStrategy>[0]).reason,
@@ -51,6 +52,33 @@ test('several outputs list each with its own popover', () => {
   assert.match(out, /b\.webm: <\/span>Rendered/)
   assert.match(out, /About how a\.mp4 is made/)
   assert.match(out, /About how b\.webm is made/)
+})
+
+test('identical strategy on every row collapses to one shared line (3514nbb1b)', () => {
+  const same = est([
+    { label: 'a.mp4', strategy: 'shared', reason: 'Made in one pass.' },
+    { label: 'b.mp4', strategy: 'shared', reason: 'Made in one pass.' },
+    { label: 'c.mp4', strategy: 'shared', reason: 'Made in one pass.' }
+  ])
+  assert.deepEqual(strategyItems(same), [{ file: 'All 3 files', label: STRATEGY_LABELS.shared, reason: 'Made in one pass.' }])
+  const out = html(<EstimateStrategy est={same} />)
+  assert.match(out, /All 3 files/)
+  assert.match(out, /Made together/)
+  assert.doesNotMatch(out, /a\.mp4/)
+})
+
+test('shortEncoderLabel strips device tail; estimateParts uses it (3514nbb1b)', () => {
+  assert.equal(shortEncoderLabel('NVIDIA NVENC on NVIDIA GeForce RTX 4080'), 'NVIDIA NVENC')
+  assert.equal(shortEncoderLabel('CPU (x264)'), 'CPU (x264)')
+  const full = {
+    batches: [],
+    volumes: [],
+    durations: [1],
+    size: { low: 1, mid: 2e6, high: 3 },
+    time: { low: 1, mid: 2, high: 3 },
+    encoderLabel: 'NVIDIA NVENC on NVIDIA GeForce RTX 4080'
+  } as unknown as ExportEstimate
+  assert.equal(estimateParts(full).encoder, 'NVIDIA NVENC')
 })
 
 test('older reply without strategy shows nothing', () => {

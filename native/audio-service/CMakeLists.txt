@@ -122,6 +122,25 @@ set_target_properties(mm_loudness_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-loudness-test")
 
+# Mastering scopes (correlation, balance, RMS/K base, VU, 1/3-octave spectrum, goniometer): plain C++17, synthesised sines.
+# Run: build/Release/mm-meter-scopes-test.exe
+add_executable(mm_meter_scopes_test test/meter_scopes_test.cpp)
+target_include_directories(mm_meter_scopes_test PRIVATE src)
+set_target_properties(mm_meter_scopes_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-meter-scopes-test")
+
+# Surround panner kernel (R12b): parity with the TS reference fixture, ramp, sanitising. Plain C++17.
+# Run: build/Release/mm-surround-test.exe
+add_executable(mm_surround_test test/surround_test.cpp)
+target_include_directories(mm_surround_test PRIVATE src)
+target_compile_definitions(mm_surround_test PRIVATE MM_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../test/fixtures")
+set_target_properties(mm_surround_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-surround-test")
+
 # Recording core tests (DAW-C2): plain C++17, simulated input. Run: build/Release/mm-rec-test.exe
 add_executable(mm_rec_test test/rec_test.cpp)
 target_include_directories(mm_rec_test PRIVATE src)
@@ -146,6 +165,16 @@ set_target_properties(mm_sampler_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-sampler-test")
+
+# Disk-streaming sample core (src/SampleStream.h): plain C++17, no JUCE. Run via test/sampleStreamNative.test.ts.
+add_executable(mm_sample_stream_test test/sample_stream_test.cpp)
+target_include_directories(mm_sample_stream_test PRIVATE src)
+find_package(Threads REQUIRED)
+target_link_libraries(mm_sample_stream_test PRIVATE Threads::Threads)
+set_target_properties(mm_sample_stream_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-sample-stream-test")
 
 # DAW-E3 service <-> plugin-host block exchange (src/PluginHandoff.h): plain C++17, simulated host, no JUCE, no device.
 # Run: build/Release/mm-plugin-handoff-test.exe
@@ -260,6 +289,11 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
         OUTPUT_NAME "mm-plugin-scanner")
+    # R12a-G3-CLAP-native: CLAP SDK include + MM_CLAP define (cmake/clap-sdk.cmake: AUTO = built when the SDK is present).
+    include(${CMAKE_CURRENT_LIST_DIR}/cmake/clap-sdk.cmake)
+    mm_clap_configure(mm_plugin_scanner)
+    # The service accepts a .clap slot path only when it was built with CLAP (Main.cpp validPluginPath).
+    mm_clap_configure(mm_audio_service)
 
     # DAW-E3 plugin host: child of the audio service (src/PluginHostSupervisor.h), one plugin per process, launched through
     # the RH-2 launcher (src/Sandbox.h). Shipped beside mm-audio-service.exe.
@@ -287,6 +321,7 @@ if(WIN32)
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
         OUTPUT_NAME "mm-plugin-host")
+    mm_clap_configure(mm_plugin_host)
 
     # Host integration test (Win32, no JUCE): real mm-plugin-host.exe + the test-only stub gain VST3 below.
     add_executable(mm_plugin_host_test test/plugin_host_test.cpp)
@@ -453,6 +488,36 @@ if(WIN32)
             OUTPUT_NAME "Stub${mode}"
             SUFFIX ".vst3")
     endforeach()
+    # R12a-G3-CLAP-native test-only CLAP fixtures (never shipped; only with the CLAP SDK): gain/synth/notes/midi classes,
+    # entry-init crash / hang variants and a variant crashing in process after 0.5 s (PCRASH).
+    # Output: build/Release/clap-stubs/*.clap
+    if(MM_CLAP)
+        foreach(mode GAIN CRASH HANG PCRASH)
+            string(TOLOWER ${mode} lower)
+            add_library(mm_clap_stub_${lower} SHARED test/clap_stub.cpp)
+            mm_clap_configure(mm_clap_stub_${lower})
+            if(NOT mode STREQUAL "GAIN")
+                target_compile_definitions(mm_clap_stub_${lower} PRIVATE MM_CLAP_STUB_${mode}=1)
+            endif()
+            set_target_properties(mm_clap_stub_${lower} PROPERTIES
+                MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
+                RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release/clap-stubs"
+                RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug/clap-stubs"
+                OUTPUT_NAME "MirageStubClap${mode}"
+                SUFFIX ".clap")
+        endforeach()
+        # CLAP unit through the real mm-plugin-host (Win32, no JUCE): gain, latency, state, crash/restart, LPAC, group
+        # modes next to the VST3 stub gain, paced real time, parameter/note/MIDI events, editor.
+        add_executable(mm_clap_host_test test/clap_host_test.cpp)
+        target_compile_definitions(mm_clap_host_test PRIVATE UNICODE _UNICODE)
+        target_include_directories(mm_clap_host_test PRIVATE src)
+        target_link_libraries(mm_clap_host_test PRIVATE userenv advapi32 ws2_32 ole32 oleaut32 winmm bcrypt user32)
+        add_dependencies(mm_clap_host_test mm_plugin_host mm_clap_stub_gain mm_clap_stub_pcrash mm_host_stub_gain)
+        set_target_properties(mm_clap_host_test PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+            OUTPUT_NAME "mm-clap-host-test")
+    endif()
 endif()
 
 # D8 unexposed JUCE instrument DSP leaf; no production service/graph consumer is enabled.

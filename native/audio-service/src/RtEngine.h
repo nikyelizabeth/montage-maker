@@ -38,6 +38,7 @@
 #include "MeterTap.h"
 #include "Pdc.h"
 #include "PluginHandoff.h"
+#include "SurroundPanner.h"
 #if MM_HAS_MXCSR
  #include <emmintrin.h> // _mm_pause (DAW-MC2 level barrier)
 #endif
@@ -282,6 +283,51 @@ struct SendTap
     int32_t delay = 0;  // DAW-E6 PDC: compensating delay of this edge (samples, from Pdc.h)
 };
 
+// ---- EP-2 audio follower (design: planning/reports/R12b-EP2-modulation-follower-engine.md) ----
+// A follower edge reads an EARLIER track's post-fader block and moves this track's volume or pan. The source's level is taken
+// as the peak of 32-sample cells on the source's CONTENT timeline (playhead - autoPost, floor division), so the grid never
+// depends on block boundaries; each finished cell updates a one-pole attack/release envelope and writes its mapped value
+// u = clamp((dBFS + 60) / 60, 0, 1) into a tagged ring as E[k + 1]. The target reads E[floor(c / 32)] at its own content
+// sample c: only source samples before c are used (at most 32 samples of control latency), and block sizes 64/128/333/480
+// give identical output.
+constexpr int kFollowGrid = 32;
+constexpr int kMaxFollowPerTrack = 8;
+constexpr int kMaxFollowTotal = 64;
+constexpr int kFollowRing = (mmpdc::kMaxPdc + kMaxBlock) / kFollowGrid + 4; // covers the largest PDC distance plus a block
+inline int64_t floorDiv (int64_t a, int64_t b) noexcept { const int64_t q = a / b; return (a % b != 0 && ((a < 0) != (b < 0))) ? q - 1 : q; }
+
+// Mutable state of one follower edge. Written only by the thread that runs detection for this edge (audio thread or the
+// worker rendering the target node; exactly one per block), read by the same node. Allocated by Controller::setGraph.
+struct alignas (64) FollowState
+{
+    double env = 0.0;                         // linear peak envelope
+    float acc = 0.0f;                         // peak of the cell in progress
+    float last = 0.0f;                        // last value written (a lookup whose cell is not in the ring uses it)
+    int64_t next = INT64_MIN;                 // source content sample expected next; another value = a jump
+    uint32_t epoch = 0;                       // Engine::followEpoch it belongs to (play from stop / locate reset the envelope)
+    int64_t cellK[kFollowRing];
+    float cellU[kFollowRing];
+    void put (int64_t k, float u) noexcept
+    {
+        const size_t i = (size_t) (k - floorDiv (k, kFollowRing) * kFollowRing);
+        cellK[i] = k;
+        cellU[i] = u;
+        last = u;
+    }
+    float get (int64_t k) const noexcept
+    {
+        const size_t i = (size_t) (k - floorDiv (k, kFollowRing) * kFollowRing);
+        return cellK[i] == k ? cellU[i] : last;
+    }
+};
+// Envelope (linear) -> follower output 0..1: -60..0 dBFS.
+inline float followUnipolar (double env) noexcept
+{
+    if (! (env > 1.0e-3)) return 0.0f;
+    const double u = (20.0 * std::log10 (env) + 60.0) / 60.0;
+    return (float) std::min (1.0, u);
+}
+
 struct Track
 {
     int slot = -1;
@@ -293,6 +339,7 @@ struct Track
     bool hasInput = false; // another track feeds this one (bus / aux return)
     bool routed = false;   // any of the above or sends or folderGain != 1: takes the routed path (plain graphs stay bit-exact)
     float folderGain = 1.0f; // product of the folder ancestors' gains, fixed for the life of the graph
+    mmsurround::Pan surroundPan; // R12b base panner settings (sanitised); used only when Graph::masterFormat != 0
     std::vector<SendTap> sends;
     // DAW-MC2 pull list (control side, Controller::setGraph): every send/output that feeds THIS track, in the exact order the serial
     // push path adds them (sender ascending; per sender pre sends, post sends, main output), so a pulled bus sums bit-identically.
@@ -308,6 +355,31 @@ struct Track
     // playhead - autoPre (the PDC arrival of the track's content), the fader at playhead - autoPost (arrival + own latency).
     int32_t autoPre = 0, autoPost = 0;
     std::shared_ptr<mmpdc::DelayRing> ringSrc, ringPre, ringPost;
+    // Sidechain key edges (protocol 31, control side Controller::setGraph). keyIn: the keys THIS track's chain reads; `from` is an
+    // earlier track (always on the routed path, so its postL/R and ringPost exist), `pos` the chain position, `delay` the PDC
+    // delay of the source's post-fader signal (samples, from mmpdc::plan), l/r the edge's key buffer (kMaxBlock frames each,
+    // owned by the Graph). Never in `inputs` (no bus sum, no hasInput); only the schedule level counts them.
+    // keyOut (serial path): the (keyed track, keyIn index) pairs this source fills after it rendered.
+    struct KeyEdge { int from = -1; int pos = 0; int32_t delay = 0; float* l = nullptr; float* r = nullptr; };
+    struct KeyOut { int to = -1; int edge = -1; };
+    std::vector<KeyEdge> keyIn;
+    std::vector<KeyOut> keyOut;
+    // EP-2 audio followers (control side, Controller::setGraph). followIn: edges that move THIS track's volume (prop 0), pan
+    // (1), a built-in insert's dry/wet (2) or parameter (3); `from` is an earlier track (routed path: its postL/R exist).
+    // a / r: one-pole coefficients per 32-sample cell (0 = instant). depth -1..1, curve 0 linear / 1 exp (x^2) / 2 log
+    // (sqrt x), lo..hi: normalised clamp range. Insert targets: `pos` = chain position, `param` = parameter index (prop 3),
+    // nmin..nmax the parameter's range in its own unit, `logScale` = normalised log(v / nmin) / log(nmax / nmin) (nmin > 0).
+    // `st` points into Graph::followMem. followOut (serial path): the (target, followIn index) pairs this source detects for;
+    // target -1 = Graph::masterFollow.
+    struct FollowEdge
+    {
+        int from = -1; uint8_t prop = 0; double a = 0.0, r = 0.0; bool bipolar = false; float depth = 0.0f; uint8_t curve = 0; float lo = 0.0f, hi = 1.0f;
+        int pos = 0, param = 0; float nmin = 0.0f, nmax = 1.0f; bool logScale = false;
+        FollowState* st = nullptr;
+        bool sameTarget (const FollowEdge& o) const noexcept { return prop == o.prop && (prop < 2 || (pos == o.pos && (prop == 2 || param == o.param))); }
+    };
+    std::vector<FollowEdge> followIn;
+    std::vector<KeyOut> followOut;
 };
 
 // Immutable once handed to the engine.
@@ -323,6 +395,7 @@ struct Graph
     float clickGain = 0.5f;
     std::vector<mmdsp::TempoSeg> tempo; // tempo map (timeline samples, BPM) for synced inserts; immutable with the graph
     uint8_t panLaw = 1; // MX-4: index into the pan law table (see panGains); immutable with the graph, so live and offline agree
+    uint8_t masterFormat = 0; // R12b: mmsurround::Format of the mix into the master; 0 = stereo (the surround code never runs)
     std::vector<Track> tracks;
     std::atomic<bool> applied { false }; // set by the audio thread after the graph became current
     // DAW-MC2 topological levels (control side): the tracks of level l are mcOrder[mcLevelStart[l] .. mcLevelStart[l + 1]).
@@ -331,6 +404,12 @@ struct Graph
     int mcWidest = 0; // tracks in the widest level; < 2 = nothing to run in parallel
     int32_t pdcTotal = 0;     // DAW-E6: compensated plugin latency of the whole graph at the master (samples)
     bool pdcLimited = false;  // DAW-E6: some compensating delay was clamped to mmpdc::kMaxPdc
+    // Sidechain key buffers of every Track::keyIn edge (2 x kMaxBlock floats per edge), allocated by setGraph; null = no key.
+    std::unique_ptr<float[]> keyMem;
+    // Follower state of every Track::followIn and masterFollow edge, allocated by setGraph; null = no follower.
+    std::unique_ptr<FollowState[]> followMem;
+    // Followers on the master (volume prop 0, master insert dry/wet 2 / parameter 3); `from` = any track. Control side.
+    std::vector<Track::FollowEdge> masterFollow;
     int mcLevels() const { return mcLevelStart.empty() ? 0 : (int) mcLevelStart.size() - 1; }
 };
 
@@ -352,6 +431,11 @@ inline void buildSchedule (Graph& g)
     for (int i = 0; i < n; ++i)
     {
         for (auto& e : g.tracks[(size_t) i].inputs) level[(size_t) i] = std::max (level[(size_t) i], level[(size_t) e.from] + 1);
+        // A keyed track reads its source's finished post-fader block: one level later than the source.
+        for (auto& k : g.tracks[(size_t) i].keyIn)
+            if (k.from >= 0 && k.from < i) level[(size_t) i] = std::max (level[(size_t) i], level[(size_t) k.from] + 1);
+        for (auto& f : g.tracks[(size_t) i].followIn) // a follower target reads its source's finished block, like a key
+            if (f.from >= 0 && f.from < i) level[(size_t) i] = std::max (level[(size_t) i], level[(size_t) f.from] + 1);
         maxLevel = std::max (maxLevel, level[(size_t) i]);
     }
     g.mcOrder.clear();
@@ -388,12 +472,18 @@ struct ParamSlot
     std::atomic<bool> mute { false }, solo { false };
     std::atomic<uint8_t> tapMode { 0 }; // MX-2i cp1c: solo bus tap of this track, 0 none / 1 AFL (post-fader) / 2 PFL (pre-fader)
     std::atomic<bool> snap { true }; // new tenant: the smoothed state jumps to the target instead of gliding
+    // R12b-resampling-b record tap (control thread writes, audio thread reads once per block):
+    //   recTap      copy this slot's post-fader output into its record tap buffer (Engine::recTapL/R) every block
+    //   recSilence  leave the slot out of the mix (like mute, gain glides to 0) while a master print records onto it
+    std::atomic<bool> recTap { false }, recSilence { false };
     // MX-1 cp1 meters: one record per block (post-fader peak, sum of squares, frames) in a single-producer single-consumer ring.
     // The audio thread only writes a record and advances `mHead`; the control thread drains the ring, so a reading is always the
     // exact aggregate of whole blocks (no torn sums/frames, no lost peak). If the control thread stalls for the whole ring the
     // newest record is dropped and counted in `meterDrops`.
     static constexpr uint32_t kMeterRing = 256; // blocks per track (power of two)
-    struct MeterRec { float pl, pr; double sl, sr; uint32_t frames; };
+    // pl/pr/sl/sr: post-fader peak (linear) and sum of squares; ppl/ppr/psl/psr: the same taken just before the fader (pre-fader,
+    // so it stays live while muted or at -inf).
+    struct MeterRec { float pl, pr; double sl, sr; float ppl, ppr; double psl, psr; uint32_t frames; };
     std::unique_ptr<MeterRec[]> mRing { new MeterRec[kMeterRing]() }; // allocated at construction, never on the audio thread
     std::atomic<uint32_t> mHead { 0 }, mTail { 0 };
     std::atomic<uint64_t> meterDrops { 0 };
@@ -412,12 +502,25 @@ struct MeterAcc
         sl += l * l;
         sr += r * r;
     }
+    // Pre-fader tap: the signal the fader multiplies (after trim, pan, polarity and inserts). Audio thread, no allocation.
+    float ppl = 0.0f, ppr = 0.0f;
+    double psl = 0.0, psr = 0.0;
+    void addPre (double l, double r)
+    {
+        const float al = (float) std::fabs (l), ar = (float) std::fabs (r);
+        if (al > ppl) ppl = al;
+        if (ar > ppr) ppr = ar;
+        psl += l * l;
+        psr += r * r;
+    }
 };
 
 struct MeterReading
 {
     float peakL = 0.0f, peakR = 0.0f;
     double rmsL = 0.0, rmsR = 0.0;
+    float prePeakL = 0.0f, prePeakR = 0.0f; // pre-fader, linear
+    double preRmsL = 0.0, preRmsR = 0.0;
     uint64_t frames = 0;
 };
 
@@ -430,7 +533,12 @@ constexpr size_t kMaxAutoTotal = 262144;
 constexpr int kAutoPositions = 4; // hosted effect insert positions per chain (Engine::kMaxPluginSlots)
 // InsertMix / InsertParam (3589g): a built-in chain position's dry/wet (0..1) and one of its parameters (index into the type's
 // table, value in the parameter's own unit; the control side maps the lane's 0..1 through the shared range).
-enum class AutoKind : uint8_t { Volume, Pan, PluginMix, PluginParam, InsertMix, InsertParam };
+// Surround* (R12b, protocol 36): a track's surround panner parameter as a lane value 0..1 (mmsurround::fromNorm maps it; the
+// order matches fromNorm's param index: azimuth, elevation, spread, width, lfe). Master lanes of these kinds are ignored.
+enum class AutoKind : uint8_t { Volume, Pan, PluginMix, PluginParam, InsertMix, InsertParam,
+                                SurroundAzimuth, SurroundElevation, SurroundSpread, SurroundWidth, SurroundLfe };
+constexpr int kSurroundLanes = 5;
+inline int surroundParamOf (AutoKind k) { return k >= AutoKind::SurroundAzimuth && k <= AutoKind::SurroundLfe ? (int) k - (int) AutoKind::SurroundAzimuth : -1; }
 constexpr double kInsertParamBound = 1.0e6;   // magnitude bound of an InsertParam value (the chain's own sanity bound)
 constexpr int kMaxInsertParamLanes = 16;      // automated parameters per built-in position; more are `ignored`
 constexpr int64_t kInsertAutoGrid = 64;       // built-in parameters change on this content-sample grid (block-size independent)
@@ -517,6 +625,8 @@ struct Automation
     std::array<std::array<std::array<InsLane, kMaxInsertParamLanes>, mmdsp::kMaxInserts>, kMaxTracks + 1> iprm {};
     std::array<std::array<uint8_t, mmdsp::kMaxInserts>, kMaxTracks + 1> iprmCount {};
     std::array<uint8_t, kMaxTracks + 1> insAny {};
+    // R12b: surround panner lanes per track (lane index per surroundParamOf, -1 none); read once per segment in surroundPanAt.
+    std::array<std::array<int16_t, kSurroundLanes>, kMaxTracks> sur {};
     std::unique_ptr<AutoCursor[]> cursor;
     std::atomic<bool> applied { false };
     int applies = 0, ignored = 0;
@@ -684,6 +794,7 @@ public:
         scratchR.assign (kMaxBlock, 0.0);
         accL.assign (kMaxBlock, 0.0);
         accR.assign (kMaxBlock, 0.0);
+        accW.assign ((size_t) mmsurround::kMaxCh * kMaxBlock, 0.0); // R12b wide master (planar, one row per speaker)
         scratchSL.assign (kMaxBlock, 0.0f);
         scratchSR.assign (kMaxBlock, 0.0f);
         scratchTL.assign (kMaxBlock, 0.0f);
@@ -698,6 +809,7 @@ public:
         autoMixBuf.assign ((size_t) (kMaxWorkers + 1) * kAutoPositions * kMaxBlock, 0.0f); // DAW-E7c per-sample dry/wet curves
         autoPrmBuf.assign ((size_t) (kMaxWorkers + 1) * mmph::maxParamsFor (kMaxBlock), mmph::ParamEvt {}); // DAW-E7c2 changes
         chains.reset (new mmdsp::Chain[(size_t) kMaxTracks + 1]);
+        for (int i = 0; i <= kMaxTracks; ++i) chains[(size_t) i].hw = &hwIo; // hardware inserts (R12b-hardware-inserts)
         for (auto& s : state) s = SlotState {};
         if (auto f = poolFactory.load (std::memory_order_acquire)) setWorkerHost (f (*this));
     }
@@ -713,6 +825,9 @@ public:
     ParamSlot& slot (int i) { return slots[(size_t) i]; }
     // Insert chain of a track slot, or of the master when i == kMaxTracks (DAW-C8).
     mmdsp::Chain& chain (int i) { return chains[(size_t) i]; }
+    // Device view of the hardware inserts (mmdsp::HwIo). The device callback (audio thread) fills it before render() and
+    // reads the claimed send channels after it; engines nobody fills (offline renders) keep chunk 0 = no device.
+    mmdsp::HwIo& hardwareIo() { return hwIo; }
 
     // DAW-E3a2 hosted plugin inserts (design section 14): per chain (tracks + master at kMaxTracks) up to kMaxPluginSlots,
     // run after the built-in chain, before the fader, inside the node's fault guard. Control/supervisor thread publishes a
@@ -884,6 +999,7 @@ public:
         add (scratchR.data(), scratchR.size() * sizeof (double));
         add (accL.data(), accL.size() * sizeof (double));
         add (accR.data(), accR.size() * sizeof (double));
+        add (accW.data(), accW.size() * sizeof (double));
         add (busIn.data(), busIn.size() * sizeof (double));
         add (autoMixBuf.data(), autoMixBuf.size() * sizeof (float));
         add (autoPrmBuf.data(), autoPrmBuf.size() * sizeof (mmph::ParamEvt));
@@ -927,7 +1043,7 @@ public:
     {
         auto& p = slots[(size_t) s];
         MeterReading r;
-        double sl = 0.0, sr = 0.0;
+        double sl = 0.0, sr = 0.0, psl = 0.0, psr = 0.0;
         const uint32_t head = p.mHead.load (std::memory_order_acquire);
         uint32_t tail = p.mTail.load (std::memory_order_relaxed);
         for (; tail != head; ++tail)
@@ -935,8 +1051,12 @@ public:
             const auto& m = p.mRing[tail & (ParamSlot::kMeterRing - 1)];
             r.peakL = std::max (r.peakL, m.pl);
             r.peakR = std::max (r.peakR, m.pr);
+            r.prePeakL = std::max (r.prePeakL, m.ppl);
+            r.prePeakR = std::max (r.prePeakR, m.ppr);
             sl += m.sl;
             sr += m.sr;
+            psl += m.psl;
+            psr += m.psr;
             r.frames += m.frames;
         }
         p.mTail.store (tail, std::memory_order_release);
@@ -944,6 +1064,8 @@ public:
         {
             r.rmsL = std::sqrt (sl / (double) r.frames);
             r.rmsR = std::sqrt (sr / (double) r.frames);
+            r.preRmsL = std::sqrt (psl / (double) r.frames);
+            r.preRmsR = std::sqrt (psr / (double) r.frames);
         }
         return r;
     }
@@ -1061,8 +1183,15 @@ public:
         return p;
     }
 
-    // Not while driven.
-    void setSampleRate (double sr) { rate = sr; }
+    // Not while driven. Device/render rates only: outside 8 kHz..768 kHz (or not finite) is refused and the rate is kept,
+    // because filter design (Bq::w0) needs rate/2 above its lowest corner frequency. Returns false when refused.
+    static constexpr double kMinSampleRate = 8000.0, kMaxSampleRate = 768000.0;
+    bool setSampleRate (double sr)
+    {
+        if (! (sr >= kMinSampleRate && sr <= kMaxSampleRate)) return false;
+        rate = sr;
+        return true;
+    }
     double sampleRate() const { return rate; }
 
     // The owner sets this to true BEFORE a device starts calling render() and to false AFTER it stopped. While false the
@@ -1148,6 +1277,36 @@ public:
     const float* soloL() const noexcept { return soloBlockActive ? soloOutL.data() : nullptr; }
     const float* soloR() const noexcept { return soloBlockActive ? soloOutR.data() : nullptr; }
 
+    // R12b-resampling-b record taps. Control thread, before the first ParamSlot::recTap is set: allocates the tap buffers once
+    // (kMaxTracks x 2 x kMaxBlock floats, never freed or moved while the engine lives, so the audio thread may read them as soon
+    // as it sees a flag set with release order).
+    void ensureRecordTaps()
+    {
+        if (! recOut.empty()) return;
+        recOut.assign ((size_t) kMaxTracks * 2 * kMaxBlock, 0.0f);
+        recAccL.assign (kMaxBlock, 0.0);
+        recAccR.assign (kMaxBlock, 0.0);
+        if (memoryHook != nullptr)
+        {
+            memoryHook (recOut.data(), recOut.size() * sizeof (float));
+            memoryHook (recAccL.data(), recAccL.size() * sizeof (double));
+            memoryHook (recAccR.data(), recAccR.size() * sizeof (double));
+        }
+        recReady.store (true, std::memory_order_release); // the audio thread looks at the buffers only after seeing this
+    }
+    // Audio thread, after render() of at most kMaxBlock frames (the device callback's chunks): the slot's post-fader output of
+    // that call (silence while stopped, while the slot is not in the current graph, or during the frames before a swap made it
+    // current), or nullptr when the slot was not tapped in it. The outgoing graph of a crossfade is never tapped (like the solo
+    // bus), so a tap does not follow the 10 ms blend of a graph swap. Valid until the next render().
+    const float* recTapL (int s) const noexcept { return s >= 0 && s < kMaxTracks && recSnap[(size_t) s] ? recOut.data() + (size_t) s * 2 * kMaxBlock : nullptr; }
+    const float* recTapR (int s) const noexcept { return s >= 0 && s < kMaxTracks && recSnap[(size_t) s] ? recOut.data() + (size_t) s * 2 * kMaxBlock + kMaxBlock : nullptr; }
+    // R12b test probe: wide master row `ch` (speaker index of the master format) at frame i of the last mixed segment, before
+    // the stereo fold. Same thread as render(); meaningless for a stereo master.
+    double wideProbe (int ch, int i) const noexcept
+    {
+        return ch >= 0 && ch < mmsurround::kMaxCh && i >= 0 && i < kMaxBlock ? accW[(size_t) ch * kMaxBlock + (size_t) i] : 0.0;
+    }
+
     // ---------- audio thread ----------
     // Renders n frames of stereo. n of any size; processed in pieces of at most kMaxBlock.
     void render (float* outL, float* outR, int n)
@@ -1179,6 +1338,7 @@ private:
     struct SlotState
     {
         float gain = 0.0f, pan = 0.0f, pl = 0.70710678f, pr = 0.70710678f, trim = 1.0f;
+        mmsurround::Ramp sur; // R12b: surround gains of this slot (untouched while the master is stereo); unprimed = snap
     };
     struct Targets
     {
@@ -1197,6 +1357,7 @@ private:
     int64_t clockPos = 0;
     int64_t playhead = 0;
     bool playing = false;
+    uint32_t followEpoch = 0; // EP-2: bumped by play from stop and locate (follower envelopes restart from 0)
     std::array<int64_t, kMaxBlock> posTag {}; // DAW-D16b, see blockPositions()
     bool loopOn = false;
     int64_t loopStart = 0, loopEnd = 0;
@@ -1205,6 +1366,7 @@ private:
     Graph* old = nullptr;
     int fadePos = 0;
     std::array<SlotState, kMaxTracks> state {};
+    std::array<SlotState, kMaxTracks> fadeCopy {}; // crossfade: the outgoing graph advances this copy of `state` (audio thread)
     SlotState masterState { 1.0f, 0.0f, 1.0f, 1.0f };
     std::array<ParamSlot, kMaxTracks> slots {};
     // MX-2i cp1c: solo bus tap. tapSnap = per-slot tap mode snapshotted once per segment (workers and the tap read only this);
@@ -1213,6 +1375,14 @@ private:
     std::vector<double> soloAccL, soloAccR;
     std::vector<float> soloOutL, soloOutR;
     bool soloBlockActive = false;
+    // R12b-resampling-b record taps (audio thread; buffers allocated by ensureRecordTaps). recSnap = ParamSlot::recTap snapshotted
+    // once per renderBlock (segments and the accessors read only this), recOff = block offset of the segment being mixed.
+    std::vector<float> recOut;
+    std::vector<double> recAccL, recAccR;
+    std::array<uint8_t, kMaxTracks> recSnap {};
+    bool recAny = false;
+    int recOff = 0;
+    std::atomic<bool> recReady { false };
     std::vector<float> scratchMono, scratchSL, scratchSR, scratchTL, scratchTR, scratchPL, scratchPR;
     std::vector<double> scratchDL, scratchDR; // DAW-MC2 serial NodeOut terms
 
@@ -1269,6 +1439,14 @@ private:
     // MX-0 cp1: every summing point (master bus, outgoing-graph bus, group/aux bus inputs) accumulates in double so that
     // many full-scale tracks neither clip nor lose low bits internally; the single rounding to float happens at the output.
     std::vector<double> scratchL, scratchR, accL, accR;
+    // R12b wide master (audio thread only): kMaxCh planar rows of kMaxBlock, zeroed, accumulated and folded into L/R inside each
+    // mixGraph / mixParallel call (a crossfade renders two graphs that may have different formats). surTarget = per-slot target
+    // matrix of the graph being mixed, written by the audio thread before any worker is released (workers only read).
+    std::vector<double> accW;
+    std::array<std::array<double, mmsurround::kMaxGains>, kMaxTracks> surTarget {};
+    uint8_t surFormatApplied = 0; // the master format the slot ramps were primed for (a change snaps every ramp)
+    int64_t surPos0 = 0;          // timeline frame of the segment being mixed (surroundBegin; read by addMasterTermsWide)
+    static constexpr int64_t kSurroundGrid = 64; // surround lanes: gain knots every 64 timeline frames (block-size independent)
     std::vector<double> busIn; // per graph-track stereo input accumulators (L then R), allocated at construction only
     inline static std::atomic<uint64_t> nextSourceOwner { 1 };
     uint64_t sourceOwner = 0;
@@ -1285,6 +1463,7 @@ private:
     MonoSourceContext segmentContext {};
     std::atomic<uint64_t> sourceFailures { 0 };
     std::unique_ptr<mmdsp::Chain[]> chains; // kMaxTracks track chains + the master chain (index kMaxTracks)
+    mmdsp::HwIo hwIo;                       // hardware inserts' device view (see hardwareIo)
     std::array<std::unique_ptr<float[]>, mmdsp::kHeavyBuffers> heavyPool;
     int heavyUsed = 0; // control thread only
     // 3589aa: buffers given back and zeroed, ready for reuse; positions whose buffer is waiting to be detached. Control thread.
@@ -1344,7 +1523,14 @@ private:
     // DAW-E7c2: where a node's plugin parameter lanes are evaluated (content sample = pos0 + i - lag) and the participant's
     // change buffer (mmph::maxParamsFor (kMaxBlock) entries).
     // tempo: the tempo map of the graph being mixed (synced inserts read it at pos0 - lag, the same content alignment as lanes).
-    struct ParamCtx { Automation* au = nullptr; int64_t pos0 = 0; int32_t lag = 0; mmph::ParamEvt* buf = nullptr; const std::vector<mmdsp::TempoSeg>* tempo = nullptr; };
+    // fol: the node's follower edges (track followIn or Graph::masterFollow) or null; folIns = some edge targets the chain.
+    struct ParamCtx { Automation* au = nullptr; int64_t pos0 = 0; int32_t lag = 0; mmph::ParamEvt* buf = nullptr; const std::vector<mmdsp::TempoSeg>* tempo = nullptr;
+                      const std::vector<Track::FollowEdge>* fol = nullptr; bool folIns = false; };
+    static bool hasInsertFollower (const std::vector<Track::FollowEdge>& f) noexcept
+    {
+        for (const auto& e : f) if (e.prop >= 2) return true;
+        return false;
+    }
     // `mixc[k]` (DAW-E7c): the automated dry/wet of insert k per sample of this block, or nullptr (its atomic mix).
     // `pc` (DAW-E7c2): parameter lanes, filled per insert just before it runs; nullptr = none.
     void runPlugins (int node, float* l, float* r, int n, const float* const* mixc, const ParamCtx* pc = nullptr)
@@ -1404,18 +1590,23 @@ private:
     // no allocation, no locks. The block is cut on the kInsertAutoGrid content-sample grid and each piece plays the lanes' values
     // at the start of its grid cell (content sample = pos0 - lag + offset), so the result does not depend on the callback size
     // (live == offline). Values change at most every 64 frames; the chain's own dry/wet slew smooths dry/wet steps.
-    void runChainAutomated (int node, float* l, float* r, int n, const ParamCtx& pc, const mmdsp::TempoView* tv)
+    // keys: null or kMaxInserts entries for the whole block; each grid cell gets them offset to its first frame.
+    void runChainAutomated (int node, float* l, float* r, int n, const ParamCtx& pc, const mmdsp::TempoView* tv, const mmdsp::KeyIn* keys = nullptr)
     {
-        Automation& au = *pc.au;
-        const auto& mixRow = au.imix[(size_t) node];
-        const auto& prm = au.iprm[(size_t) node];
-        const auto& cnt = au.iprmCount[(size_t) node];
+        Automation* au = pc.au != nullptr && pc.au->insAny[(size_t) node] != 0 ? pc.au : nullptr;
         mmdsp::ChainAuto ca;
-        for (int k = 0; k < mmdsp::kMaxInserts; ++k)
-        {
-            if (mixRow[(size_t) k] >= 0) ca.mixOn |= 1u << k;
-            for (int j = 0; j < cnt[(size_t) k]; ++j) ca.mask[k] |= 1u << prm[(size_t) k][(size_t) j].idx;
-        }
+        if (au != nullptr)
+            for (int k = 0; k < mmdsp::kMaxInserts; ++k)
+            {
+                if (au->imix[(size_t) node][(size_t) k] >= 0) ca.mixOn |= 1u << k;
+                for (int j = 0; j < au->iprmCount[(size_t) node][(size_t) k]; ++j) ca.mask[k] |= 1u << au->iprm[(size_t) node][(size_t) k][(size_t) j].idx;
+            }
+        // Insert followers (EP-2): the lane (or, without one, the chain's own value) is the centre; one value per grid cell.
+        const std::vector<Track::FollowEdge>* fol = pc.folIns ? pc.fol : nullptr;
+        auto& chain = chains[(size_t) node];
+        const uint32_t laneMix = ca.mixOn; // which values come from lanes (follower bits are added below)
+        uint32_t laneMask[mmdsp::kMaxInserts];
+        for (int k = 0; k < mmdsp::kMaxInserts; ++k) laneMask[k] = ca.mask[k];
         constexpr int64_t G = kInsertAutoGrid;
         const int64_t s0 = pc.pos0 - pc.lag;
         for (int off = 0; off < n;)
@@ -1423,23 +1614,61 @@ private:
             const int64_t s = s0 + off;
             const int64_t cell = s - (((s % G) + G) % G);
             const int len = (int) std::min<int64_t> ((int64_t) (n - off), cell + G - s);
-            for (int k = 0; k < mmdsp::kMaxInserts; ++k)
-            {
-                if (mixRow[(size_t) k] >= 0) ca.mix[k] = (float) std::clamp (au.value (mixRow[(size_t) k], cell), 0.0, 1.0);
-                for (int j = 0; j < cnt[(size_t) k]; ++j)
+            if (au != nullptr)
+                for (int k = 0; k < mmdsp::kMaxInserts; ++k)
                 {
-                    const auto& il = prm[(size_t) k][(size_t) j];
-                    ca.p[k][il.idx] = (float) std::clamp (au.value (il.lane, cell), -kInsertParamBound, kInsertParamBound);
+                    const int ml = au->imix[(size_t) node][(size_t) k];
+                    if (ml >= 0) ca.mix[k] = (float) std::clamp (au->value (ml, cell), 0.0, 1.0);
+                    for (int j = 0; j < au->iprmCount[(size_t) node][(size_t) k]; ++j)
+                    {
+                        const auto& il = au->iprm[(size_t) node][(size_t) k][(size_t) j];
+                        ca.p[k][il.idx] = (float) std::clamp (au->value (il.lane, cell), -kInsertParamBound, kInsertParamBound);
+                    }
                 }
-            }
+            if (fol != nullptr)
+                for (size_t i = 0; i < fol->size(); ++i)
+                {
+                    const auto& e = (*fol)[i];
+                    if (e.prop < 2 || e.pos < 0 || e.pos >= mmdsp::kMaxInserts || e.param < 0 || e.param >= mmdsp::kParams) continue;
+                    bool first = true; // several edges on one target are summed once (by the first)
+                    for (size_t j = 0; j < i; ++j) if ((*fol)[j].sameTarget (e)) { first = false; break; }
+                    if (! first) continue;
+                    double sum = 0.0, lo = 0.0, hi = 1.0;
+                    followSum (*fol, e, cell, sum, lo, hi);
+                    const int k = e.pos;
+                    if (e.prop == 2)
+                    {
+                        const double c = ((laneMix >> k) & 1u) != 0 ? (double) ca.mix[k] : (double) chain.ins[k].mix.load (std::memory_order_relaxed);
+                        ca.mix[k] = (float) std::clamp (c + sum, lo, hi);
+                        ca.mixOn |= 1u << k;
+                    }
+                    else
+                    {
+                        const int j = e.param;
+                        const double v = ((laneMask[k] >> j) & 1u) != 0 ? (double) ca.p[k][j] : (double) chain.ins[k].p[j].load (std::memory_order_relaxed);
+                        const double mn = e.nmin, mx = e.nmax;
+                        const double x = std::clamp (v, mn, mx);
+                        const double c = e.logScale ? std::log (x / mn) / std::log (mx / mn) : (x - mn) / (mx - mn);
+                        const double t = std::clamp (c + sum, lo, hi);
+                        const double out = t <= 0.0 ? mn : t >= 1.0 ? mx : (e.logScale ? mn * std::pow (mx / mn, t) : mn + (mx - mn) * t);
+                        ca.p[k][j] = (float) std::clamp (out, mn, mx);
+                        ca.mask[k] |= 1u << j;
+                    }
+                }
             mmdsp::TempoView t2;
             if (tv != nullptr) { t2 = *tv; t2.pos0 = tv->pos0 + off; }
-            chains[(size_t) node].process (l + off, r + off, len, rate, nullptr, tv != nullptr ? &t2 : nullptr, &ca);
+            mmdsp::KeyIn kc[mmdsp::kMaxInserts] {};
+            if (keys != nullptr)
+                for (int k = 0; k < mmdsp::kMaxInserts; ++k)
+                    if (keys[k].l != nullptr) kc[k] = mmdsp::KeyIn { keys[k].l + off, keys[k].r != nullptr ? keys[k].r + off : nullptr };
+            chains[(size_t) node].process (l + off, r + off, len, rate, keys != nullptr ? kc : nullptr, tv != nullptr ? &t2 : nullptr, &ca);
             off += len;
         }
     }
     // Runs a node's chain with the fault guard. Returns false when the node is (now) muted and the buffers hold silence.
-    bool guardedChain (int node, float* l, float* r, int n, bool master, const float* const* mixc = nullptr, const ParamCtx* pc = nullptr)
+    // keys: the node's sidechain keys for this block (kMaxInserts entries) or null; the same array reaches both call sites.
+    bool guardedChain (int node, float* l, float* r, int n, bool master, const float* const* mixc = nullptr, const ParamCtx* pc = nullptr,
+                       const mmdsp::KeyIn* keys = nullptr)
     {
         if (faulted[(size_t) node].load (std::memory_order_relaxed))
         {
@@ -1449,8 +1678,8 @@ private:
         mmdsp::TempoView tv;
         const bool hasTempo = pc != nullptr && pc->tempo != nullptr && ! pc->tempo->empty();
         if (hasTempo) tv = { pc->tempo->data(), (int) pc->tempo->size(), pc->pos0 - pc->lag };
-        if (pc != nullptr && pc->au != nullptr && pc->au->insAny[(size_t) node] != 0) runChainAutomated (node, l, r, n, *pc, hasTempo ? &tv : nullptr);
-        else chains[(size_t) node].process (l, r, n, rate, nullptr, hasTempo ? &tv : nullptr);
+        if (pc != nullptr && ((pc->au != nullptr && pc->au->insAny[(size_t) node] != 0) || pc->folIns)) runChainAutomated (node, l, r, n, *pc, hasTempo ? &tv : nullptr, keys);
+        else chains[(size_t) node].process (l, r, n, rate, keys, hasTempo ? &tv : nullptr);
         runPlugins (node, l, r, n, mixc, pc);
         if (! badSamples (l, r, n)) return true;
         faulted[(size_t) node].store (true, std::memory_order_release);
@@ -1622,13 +1851,14 @@ private:
     {
         switch (c.type)
         {
-            case CmdType::Play: if (! playing) clearPdc(); playing = true; break;
+            case CmdType::Play: if (! playing) { clearPdc(); ++followEpoch; } playing = true; break;
             case CmdType::Stop: playing = false; break;
-            case CmdType::Locate: playhead = c.a; clearPdc(); break;
+            case CmdType::Locate: playhead = c.a; clearPdc(); ++followEpoch; break;
             case CmdType::Loop: loopStart = c.a; loopEnd = c.b; loopOn = c.flag; break;
             case CmdType::Swap:
                 if (c.graph != nullptr)
                 {
+                    carryFollowers (cur, c.graph);
                     old = c.flag ? nullptr : cur; // a swap during a fade abandons the older graph (it is no longer referenced here)
                     oldGen.store (old != nullptr ? old->gen : 0);
                     // DAW-E7c: the outgoing graph keeps the lanes it was resolved against (a reused slot never sees another
@@ -1654,6 +1884,37 @@ private:
                 }
                 break;
         }
+    }
+
+    // A graph swap (every edit during playback) hands each follower edge of the incoming graph the state of the same edge
+    // (same target slot, source slot, property and times) in the outgoing one, so ducking goes on without a gap. The cell the
+    // playback is in gets the held envelope (exact: E[k] is the envelope after the cells before k). Audio thread, bounded
+    // (at most kMaxFollowTotal^2 compares), no allocation.
+    static void carryFollowers (const Graph* from, Graph* to) noexcept
+    {
+        if (from == nullptr || to == nullptr || ! from->followMem || ! to->followMem) return;
+        auto take = [&] (const std::vector<Track::FollowEdge>& olds, Track::FollowEdge& e) noexcept
+        {
+            for (auto& f : olds)
+                if (f.st != nullptr && f.sameTarget (e) && f.a == e.a && f.r == e.r && from->tracks[(size_t) f.from].slot == to->tracks[(size_t) e.from].slot)
+                {
+                    FollowState& d = *e.st;
+                    const FollowState& s = *f.st;
+                    d.env = s.env; d.acc = s.acc; d.next = s.next; d.epoch = s.epoch; d.last = s.last;
+                    if (s.next != INT64_MIN) d.put (floorDiv (s.next, kFollowGrid), followUnipolar (s.env));
+                    return;
+                }
+        };
+        auto carry = [&] (const Track& t, Track::FollowEdge& e) noexcept
+        {
+            for (auto& u : from->tracks)
+                if (u.slot == t.slot) { take (u.followIn, e); return; }
+        };
+        for (auto& t : to->tracks)
+            for (auto& e : t.followIn)
+                if (e.st != nullptr) carry (t, e);
+        for (auto& e : to->masterFollow)
+            if (e.st != nullptr) take (from->masterFollow, e);
     }
 
     // DAW-E6: a locate or a fresh start forgets the delayed history (no audio from the old position plays late); a loop wrap
@@ -1687,7 +1948,8 @@ private:
         for (int i = 0; i < kMaxTracks; ++i)
         {
             auto& s = slots[(size_t) i];
-            const bool audible = ! s.mute.load (std::memory_order_relaxed) && (! anySolo || s.solo.load (std::memory_order_relaxed));
+            const bool audible = ! s.mute.load (std::memory_order_relaxed) && (! anySolo || s.solo.load (std::memory_order_relaxed))
+                                 && ! s.recSilence.load (std::memory_order_relaxed); // R12b-resampling-b: master print target
             t.audible[i] = audible;
             t.gain[i] = audible ? std::clamp (s.gain.load (std::memory_order_relaxed), 0.0f, kMaxGain) : 0.0f;
             t.pan[i] = std::clamp (s.pan.load (std::memory_order_relaxed), -1.0f, 1.0f);
@@ -1830,7 +2092,7 @@ private:
         auto& p = slots[(size_t) s];
         const uint32_t h = p.mHead.load (std::memory_order_relaxed);
         if (h - p.mTail.load (std::memory_order_acquire) >= ParamSlot::kMeterRing) { p.meterDrops.fetch_add (1, std::memory_order_relaxed); return; }
-        p.mRing[h & (ParamSlot::kMeterRing - 1)] = ParamSlot::MeterRec { a.pl, a.pr, a.sl, a.sr, (uint32_t) n };
+        p.mRing[h & (ParamSlot::kMeterRing - 1)] = ParamSlot::MeterRec { a.pl, a.pr, a.sl, a.sr, a.ppl, a.ppr, a.psl, a.psr, (uint32_t) n };
         p.mHead.store (h + 1, std::memory_order_release);
     }
     struct MeterScope
@@ -1851,6 +2113,7 @@ private:
     void mixGraph (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, double* L, double* R, int n, int64_t pos0,
                    bool useInserts = true, bool tap = false)
     {
+        surroundBegin (g, n, pos0);
         if (workerHost != nullptr && g->mcWidest >= 2 && g->mcLevels() > 0) { mixParallel (g, st, tg, L, R, n, pos0, useInserts, tap); addClicks (g, L, R, n, pos0); return; }
         const NodeScratch sc { scratchMono.data(), scratchSL.data(), scratchSR.data(), autoMix (0), autoPrm (0) };
         NodeOut o { scratchTL.data(), scratchTR.data(), scratchPL.data(), scratchPR.data(), scratchDL.data(), scratchDR.data(), 0 };
@@ -1865,10 +2128,123 @@ private:
             const bool in = g->tracks[ti].hasInput;
             PerfScope perf (*this, g->tracks[ti].slot, 0, n); // DAW-E6c
             renderTrack (g, ti, st, tg, n, pos0, useInserts, sc, o, in ? busL (ti) : nullptr, in ? busR (ti) : nullptr);
+            // The scratch NodeOut is reused by the next track: copy this source's keys out now.
+            if (useInserts)
+                for (auto& ko : g->tracks[ti].keyOut) fillKey (g->tracks[(size_t) ko.to].keyIn[(size_t) ko.edge], g->tracks[ti], o, n);
+            // Followers read only postL/R (always written by the routed path), so the dry outgoing graph of a fade detects too:
+            // each graph owns its own follower state.
+            for (auto& fo : g->tracks[ti].followOut)
+                followDetect (fo.to < 0 ? g->masterFollow[(size_t) fo.edge] : g->tracks[(size_t) fo.to].followIn[(size_t) fo.edge], o, n, pos0 - g->tracks[ti].autoPost);
             pushTrack (g, ti, tg, o, L, R, n, useInserts, sc);
+            if (g->masterFormat != 0) addMasterTermsWide (g, ti, st, o, n);
             if (tap) tapTrack (g->tracks[ti].slot, o, n); // the serial scratch NodeOut is reused: tap before the next track
+            if (recAny && g == cur) recordTap (g->tracks[ti], o, n);
         }
+        surroundFold (g, L, R, n);
         addClicks (g, L, R, n, pos0);
+    }
+
+    // R12b, audio thread, before any worker of this mix is released: per master-bound track of `g` without surround lanes, the
+    // target pan matrix of this segment (its base settings); the segment start for the laned tracks (addMasterTermsWide); the
+    // wide accumulator rows zeroed. Stereo graphs return at once. No allocation, no locks (computeMatrix is a few sin/cos/sqrt).
+    void surroundBegin (const Graph* g, int n, int64_t pos0) noexcept
+    {
+        if (g->masterFormat == 0) return;
+        const auto f = (mmsurround::Format) g->masterFormat;
+        surPos0 = pos0;
+        for (const auto& tr : g->tracks)
+            if (tr.outTo == -1 && tr.slot >= 0 && tr.slot < kMaxTracks && ! hasSurroundLanes (g, tr))
+                mmsurround::computeMatrix (f, tr.surroundPan, 2, surTarget[(size_t) tr.slot].data());
+        const int dests = mmsurround::channelCount (f);
+        for (int d = 0; d < dests; ++d) std::memset (accW.data() + (size_t) d * kMaxBlock, 0, sizeof (double) * (size_t) n);
+    }
+
+    bool hasSurroundLanes (const Graph* g, const Track& tr) const noexcept
+    {
+        const Automation* au = autoFor (g);
+        if (au == nullptr || tr.slot < 0 || tr.slot >= kMaxTracks) return false;
+        for (int16_t l : au->sur[(size_t) tr.slot]) if (l >= 0) return true;
+        return false;
+    }
+
+    // The panner settings of `tr` at timeline sample `at`: the base, with every field that has a lane replaced by the lane value
+    // at that content sample (post-fader, so at - autoPost like the fader lane), mapped by fromNorm (linear, so azimuth moves
+    // linearly in degrees). Audio thread only (the surround lane cursors are touched only here). No allocation, no locks.
+    mmsurround::Pan surroundPanAt (const Graph* g, const Track& tr, int64_t at) const noexcept
+    {
+        mmsurround::Pan p = tr.surroundPan;
+        Automation* au = autoFor (g);
+        if (au == nullptr || tr.slot < 0 || tr.slot >= kMaxTracks) return p;
+        const auto& row = au->sur[(size_t) tr.slot];
+        const int64_t c = at - tr.autoPost;
+        double* field[kSurroundLanes] = { &p.azimuth, &p.elevation, &p.spread, &p.width, &p.lfe };
+        for (int k = 0; k < kSurroundLanes; ++k)
+            if (row[(size_t) k] >= 0) *field[k] = mmsurround::fromNorm (k, au->value (row[(size_t) k], c));
+        return p;
+    }
+
+    // R12b: one track's master terms into the wide accumulator through its slot ramp, once per (track, segment): kinds 2 / 3 add
+    // two terms with the same per-sample gains (the matrix is linear). Audio thread (serial push or the parallel join).
+    // A track with surround lanes: its gains are linear between knots on a fixed timeline grid (the matrix at the lanes' value
+    // on the last frame of every kSurroundGrid cell), applied piece by piece, so the result does not depend on how the timeline
+    // is cut into segments (device block size, the export's 4096-frame chunks, command splits) beyond float rounding.
+    void addMasterTermsWide (const Graph* g, size_t ti, std::array<SlotState, kMaxTracks>& st, const NodeOut& o, int n) noexcept
+    {
+        if (o.kind == 0) return;
+        const Track& tr = g->tracks[ti];
+        const int slot = tr.slot;
+        if (slot < 0 || slot >= kMaxTracks) return;
+        const auto f = (mmsurround::Format) g->masterFormat;
+        const int dests = mmsurround::channelCount (f);
+        double* acc[mmsurround::kMaxCh];
+        for (int d = 0; d < mmsurround::kMaxCh; ++d) acc[d] = accW.data() + (size_t) d * kMaxBlock;
+        auto& r = st[(size_t) slot].sur;
+        if (! hasSurroundLanes (g, tr))
+        {
+            r.begin (surTarget[(size_t) slot].data(), dests, 2);
+            if (o.kind == 1 || o.kind == 3) r.addTerm (o.postL, o.postR, acc, n);
+            if (o.kind == 2 || o.kind == 3) r.addTerm (o.dL, o.dR, acc, n);
+            r.end();
+            return;
+        }
+        constexpr int64_t G = kSurroundGrid;
+        double ka[mmsurround::kMaxGains], kb[mmsurround::kMaxGains], target[mmsurround::kMaxGains];
+        int64_t knotB = INT64_MIN; // timeline frame whose matrix kb holds
+        const int64_t end = surPos0 + n;
+        for (int64_t s = surPos0; s < end;)
+        {
+            const int64_t cell = (s >= 0 ? s / G : -((-s + G - 1) / G)) * G; // floor to the grid (count-in positions are negative)
+            const int64_t e = std::min (cell + G, end);
+            if (knotB == cell - 1) std::memcpy (ka, kb, sizeof (ka));
+            else mmsurround::computeMatrix (f, surroundPanAt (g, tr, cell - 1), 2, ka);
+            knotB = cell + G - 1;
+            mmsurround::computeMatrix (f, surroundPanAt (g, tr, knotB), 2, kb);
+            const double t = (double) (e - cell) / (double) G; // the piece's last frame e - 1 between knots cell - 1 and cell + G - 1
+            for (int k = 0; k < mmsurround::kMaxGains; ++k) target[k] = ka[k] + (kb[k] - ka[k]) * t;
+            const int off = (int) (s - surPos0), len = (int) (e - s);
+            double* pa[mmsurround::kMaxCh];
+            for (int d = 0; d < mmsurround::kMaxCh; ++d) pa[d] = acc[d] + off;
+            r.begin (target, dests, 2);
+            if (o.kind == 1 || o.kind == 3) r.addTerm (o.postL + off, o.postR + off, pa, len);
+            if (o.kind == 2 || o.kind == 3) r.addTerm (o.dL + off, o.dR + off, pa, len);
+            r.end();
+            s = e;
+        }
+    }
+
+    // R12b: folds the wide accumulator into the stereo master accumulators L/R (busConversion(format, '2.0'), LFE dropped). Audio
+    // thread, after every track of `g` was added; stereo graphs return at once.
+    void surroundFold (const Graph* g, double* L, double* R, int n) noexcept
+    {
+        if (g->masterFormat == 0) return;
+        double gl[mmsurround::kMaxCh], gr[mmsurround::kMaxCh];
+        const int dests = mmsurround::foldGains ((mmsurround::Format) g->masterFormat, gl, gr);
+        for (int d = 0; d < dests; ++d)
+        {
+            const double* w = accW.data() + (size_t) d * kMaxBlock;
+            if (gl[d] != 0.0) for (int i = 0; i < n; ++i) L[i] += w[i] * gl[d];
+            if (gr[d] != 0.0) for (int i = 0; i < n; ++i) R[i] += w[i] * gr[d];
+        }
     }
 
     // MX-2i cp1c: read-only copy of one track's rendered terms into the solo accumulators. AFL = the track's own contribution to the
@@ -1883,6 +2259,104 @@ private:
         if (mode == 2) { for (int i = 0; i < n; ++i) { L[i] += o.preL[i]; R[i] += o.preR[i]; } return; }
         if (o.kind == 0) { for (int i = 0; i < n; ++i) { L[i] += o.postL[i]; R[i] += o.postR[i]; } return; }
         addMasterTerms (o, L, R, n);
+    }
+
+    // R12b-resampling-b: read-only copy of one track's post-fader output of this segment into its record tap buffer at recOff.
+    // A track routed to another track (kind 0: a track into a bus, a bus into a bus) gives its post-fader output, late by its own
+    // PDC position autoPost; a master-bound track gives its contribution to the master (the same terms the master sums, so its
+    // delayed master edge aligns it with the master: late by pdcTotal). Controller::recordTapLatency says which. Audio thread
+    // (serial push or after the parallel join); no allocation, no wait.
+    void recordTap (const Track& tr, const NodeOut& o, int n) noexcept
+    {
+        const int s = tr.slot;
+        if (s < 0 || s >= kMaxTracks || recSnap[(size_t) s] == 0) return;
+        float* L = recOut.data() + (size_t) s * 2 * kMaxBlock + (size_t) recOff;
+        float* R = L + kMaxBlock;
+        if (o.kind == 0)
+        {
+            std::memcpy (L, o.postL, sizeof (float) * (size_t) n);
+            std::memcpy (R, o.postR, sizeof (float) * (size_t) n);
+            return;
+        }
+        double* aL = recAccL.data();
+        double* aR = recAccR.data();
+        std::memset (aL, 0, sizeof (double) * (size_t) n);
+        std::memset (aR, 0, sizeof (double) * (size_t) n);
+        addMasterTerms (o, aL, aR, n);
+        for (int i = 0; i < n; ++i) { L[i] = (float) aL[i]; R[i] = (float) aR[i]; }
+    }
+
+    // One sidechain key edge for this block: the source's post-fader output, delayed by the edge's PDC delay through the
+    // source's post ring (written by renderTrack this block; DelayRing::read is const, so several keyed nodes may read it at
+    // once), or copied as is. Audio thread or the worker rendering the keyed node; no allocation, no wait.
+    static void fillKey (const Track::KeyEdge& e, const Track& src, const NodeOut& so, int n) noexcept
+    {
+        if (e.l == nullptr || e.r == nullptr) return;
+        if (e.delay > 0 && src.ringPost) { src.ringPost->read (e.l, e.r, n, e.delay); return; }
+        std::memcpy (e.l, so.postL, sizeof (float) * (size_t) n);
+        std::memcpy (e.r, so.postR, sizeof (float) * (size_t) n);
+    }
+
+    // One follower edge for this block: the source's post-fader samples at source content c0 .. c0 + n - 1 feed the cell peak;
+    // every finished 32-sample cell updates the envelope and writes its value to the ring. Called exactly once per block per
+    // edge (serial: by the source after it rendered; parallel: by the target node). Audio thread or that worker; no allocation,
+    // no wait. A content jump (start, locate, loop wrap) restarts the cell; play from stop and locate (a new followEpoch) also
+    // reset the envelope, so live playback and an offline render from the same position agree.
+    void followDetect (const Track::FollowEdge& e, const NodeOut& so, int n, int64_t c0) noexcept
+    {
+        if (e.st == nullptr || n <= 0) return;
+        FollowState& s = *e.st;
+        const uint32_t ep = followEpoch;
+        if (s.epoch != ep) { s.epoch = ep; s.env = 0.0; s.next = INT64_MIN; }
+        if (c0 != s.next)
+        {
+            s.acc = 0.0f;
+            s.put (floorDiv (c0, kFollowGrid), followUnipolar (s.env)); // the cell the jump lands in plays the held envelope
+        }
+        int64_t c = c0;
+        for (int i = 0; i < n; ++i, ++c)
+        {
+            const float x = std::max (std::fabs (so.postL[i]), std::fabs (so.postR[i]));
+            if (x > s.acc && x <= 1000.0f) s.acc = x; // NaN / inf never enter the envelope
+            if ((c + 1) % kFollowGrid == 0)          // end of a cell (c + 1 is a multiple of 32 on either side of 0)
+            {
+                const double det = s.acc;
+                s.env = det > s.env ? det + e.a * (s.env - det) : det + e.r * (s.env - det);
+                s.acc = 0.0f;
+                s.put (floorDiv (c + 1, kFollowGrid), followUnipolar (s.env));
+            }
+        }
+        s.next = c0 + n;
+    }
+
+    // Follower sum on `prop` at the target's content sample c: sum of depth * response(out) and the tightest lo / hi.
+    // false = no follower on `prop`. Read-only on the edge state; same thread as followDetect for this node.
+    static bool followSum (const Track& tr, uint8_t prop, int64_t c, double& sum, double& lo, double& hi) noexcept
+    {
+        Track::FollowEdge want;
+        want.prop = prop;
+        return followSum (tr.followIn, want, c, sum, lo, hi);
+    }
+    // Same for the target of `want` (prop, and pos / param for insert targets) among `edges`.
+    static bool followSum (const std::vector<Track::FollowEdge>& edges, const Track::FollowEdge& want, int64_t c, double& sum, double& lo, double& hi) noexcept
+    {
+        bool any = false;
+        sum = 0.0; lo = 0.0; hi = 1.0;
+        const int64_t k = floorDiv (c, kFollowGrid);
+        for (const auto& e : edges)
+        {
+            if (! e.sameTarget (want) || e.st == nullptr) continue;
+            any = true;
+            double x = e.st->get (k);
+            if (e.bipolar) x = 2.0 * x - 1.0;
+            const double ax = std::fabs (x);
+            const double y = e.curve == 1 ? ax * ax : e.curve == 2 ? std::sqrt (ax) : ax;
+            sum += (double) e.depth * (x < 0.0 ? -y : y);
+            lo = std::max (lo, (double) e.lo);
+            hi = std::min (hi, (double) e.hi);
+        }
+        if (hi < lo) hi = lo;
+        return any;
     }
 
     // Serial push of one rendered track: pre sends, post sends, then the main output (a later track's bus or the master), the same
@@ -1906,7 +2380,7 @@ private:
                 addEdge (busL ((size_t) tr.outTo), busR ((size_t) tr.outTo), o.postL, o.postR, 1.0f,
                          useInserts ? tr.ringPost.get() : nullptr, tr.outDelay, sc, n);
         }
-        addMasterTerms (o, L, R, n);
+        if (g->masterFormat == 0) addMasterTerms (o, L, R, n); // a surround master takes the terms in mixGraph (addMasterTermsWide)
     }
 
     // Adds one routing edge (send or main output into a later track's bus) scaled by k. DAW-E6: an edge with a compensating
@@ -1973,9 +2447,20 @@ private:
         mcJoinNs.fetch_add (spun, std::memory_order_relaxed);
         if (mcWorstReset.exchange (false, std::memory_order_acq_rel)) mcWorstJoinNs.store (0, std::memory_order_relaxed);
         if (spun > mcWorstJoinNs.load (std::memory_order_relaxed)) mcWorstJoinNs.store (spun, std::memory_order_relaxed);
-        for (size_t ti = 0; ti < g->tracks.size(); ++ti) addMasterTerms (mcNodes[ti], L, R, n);
+        // Master followers: every source node is finished; detected here exactly once per block (the serial path does it in
+        // mixGraph right after the source rendered).
+        for (const auto& e : g->masterFollow) followDetect (e, mcNodes[(size_t) e.from], n, pos0 - g->tracks[(size_t) e.from].autoPost);
+        if (g->masterFormat == 0)
+            for (size_t ti = 0; ti < g->tracks.size(); ++ti) addMasterTerms (mcNodes[ti], L, R, n);
+        else
+        {
+            for (size_t ti = 0; ti < g->tracks.size(); ++ti) addMasterTermsWide (g, ti, st, mcNodes[ti], n);
+            surroundFold (g, L, R, n);
+        }
         if (tap)
             for (size_t ti = 0; ti < g->tracks.size(); ++ti) tapTrack (g->tracks[ti].slot, mcNodes[ti], n);
+        if (recAny && g == cur)
+            for (size_t ti = 0; ti < g->tracks.size(); ++ti) recordTap (g->tracks[ti], mcNodes[ti], n);
     }
 
     static void mcRelax() noexcept
@@ -2056,6 +2541,10 @@ private:
             bl = dl;
             br = dr;
         }
+        // Keys: every source is in an earlier level (finished; its NodeOut and ring are kept for the whole block).
+        if (r.useInserts)
+            for (const auto& e : tr.keyIn) fillKey (e, r.g->tracks[(size_t) e.from], mcNodes[(size_t) e.from], n);
+        for (const auto& e : tr.followIn) followDetect (e, mcNodes[(size_t) e.from], n, r.pos0 - r.g->tracks[(size_t) e.from].autoPost);
         renderTrack (r.g, (size_t) ti, *r.st, *r.tg, n, r.pos0, r.useInserts, mcScratch[(size_t) p], mcNodes[(size_t) ti], bl, br);
     }
 
@@ -2115,17 +2604,45 @@ private:
             const int lp = au != nullptr ? au->pan[(size_t) tr.slot] : -1;
             double gv = std::numeric_limits<double>::quiet_NaN();
             float gk = tgG;
+            // EP-2 followers: value = clamp(lo, hi, centre + sum) in the normalised range (volume -60..24 dB, pan -1..1); the
+            // centre is the lane value at that content sample, else 0 dB / the static pan. Tracks without followers: unchanged.
+            bool folVol = false, folPan = false;
+            for (const auto& e : tr.followIn) { if (e.prop == 0) folVol = true; else if (e.prop == 1) folPan = true; }
             auto gainT = [&] (int i) -> float
             {
-                if (lv < 0) return tgG;
-                const double v = au->value (lv, pos0 + i - tr.autoPost);
+                if (lv < 0 && ! folVol) return tgG;
+                const int64_t c = pos0 + i - tr.autoPost;
+                double v = lv >= 0 ? au->value (lv, c) : 0.0;
+                if (folVol)
+                {
+                    double sum = 0.0, lo = 0.0, hi = 1.0;
+                    followSum (tr, 0, c, sum, lo, hi);
+                    v = -60.0 + 84.0 * std::clamp ((v + 60.0) / 84.0 + sum, lo, hi);
+                }
                 if (! (v == gv)) { gv = v; gk = (float) std::clamp ((double) tgG * std::pow (10.0, v / 20.0), 0.0, (double) kMaxGain); }
                 return gk;
             };
-            auto panT = [&] (int i) -> float { return lp < 0 ? tgP : (float) std::clamp (au->value (lp, pos0 + i - tr.autoPre), -1.0, 1.0); };
+            auto panT = [&] (int i) -> float
+            {
+                if (! folPan) return lp < 0 ? tgP : (float) std::clamp (au->value (lp, pos0 + i - tr.autoPre), -1.0, 1.0);
+                const int64_t c = pos0 + i - tr.autoPre;
+                const double p = lp >= 0 ? std::clamp (au->value (lp, c), -1.0, 1.0) : (double) tgP;
+                double sum = 0.0, lo = 0.0, hi = 1.0;
+                followSum (tr, 1, c, sum, lo, hi);
+                return (float) (2.0 * std::clamp ((p + 1.0) / 2.0 + sum, lo, hi) - 1.0);
+            };
             const float* mixc[kAutoPositions] {};
             const bool hasMix = sc.mix != nullptr && fillMix (au, tr.slot, pos0, tr.autoPre, n, sc.mix, mixc);
-            const ParamCtx prmCtx { au, pos0, tr.autoPre, sc.prm, &g->tempo }; // DAW-E7c2: parameter lanes, same content alignment as dry/wet
+            // DAW-E7c2: parameter lanes, same content alignment as dry/wet; insert followers read the same content grid.
+            const ParamCtx prmCtx { au, pos0, tr.autoPre, sc.prm, &g->tempo, &tr.followIn, hasInsertFollower (tr.followIn) };
+            // Sidechain keys of this track's chain, already filled for this block (serial: by the source's fillKeys; parallel: by
+            // mcNode). Stack only; null positions key from their own input.
+            mmdsp::KeyIn keyArr[mmdsp::kMaxInserts] {};
+            const bool hasKeys = useInserts && ! tr.keyIn.empty();
+            if (hasKeys)
+                for (auto& e : tr.keyIn)
+                    if (e.pos >= 0 && e.pos < mmdsp::kMaxInserts) keyArr[e.pos] = mmdsp::KeyIn { e.l, e.r };
+            const mmdsp::KeyIn* keys = hasKeys ? keyArr : nullptr;
             // MX-1b2 input trim: the track's own sources (instrument, MIDI, audio clips) are scaled before pan and the insert chain.
             // A trim of exactly 1 (0 dB, the default) skips this block, so untrimmed graphs stay bit-exact. No allocation, no waiting.
             if (s.trim != 1.0f || tg.trim[tr.slot] != 1.0f)
@@ -2154,7 +2671,8 @@ private:
                 const float pol = tr.invert ? -1.0f : 1.0f;
                 // DAW-E6: own sources delayed by the bus input's arrival time. The sources are panned first (per-sample balance
                 // kept in mono/sl, which are free once read), delayed through the ring, then the bus input is added.
-                mmpdc::DelayRing* srcRing = useInserts && tr.srcDelay > 0 && bl != nullptr ? tr.ringSrc.get() : nullptr;
+                // A keyed track delayed by a late key has a source delay without a bus input (bl null): same ring, no bus term.
+                mmpdc::DelayRing* srcRing = useInserts && tr.srcDelay > 0 && (bl != nullptr || ! tr.keyIn.empty()) ? tr.ringSrc.get() : nullptr;
                 for (int i = 0; i < n; ++i)
                 {
                     if (const float tP = panT (i); s.pan != tP)
@@ -2182,13 +2700,16 @@ private:
                 {
                     srcRing->write (tl, tr2, n);
                     srcRing->read (tl, tr2, n, tr.srcDelay);
-                    for (int i = 0; i < n; ++i)
-                    {
-                        tl[i] = (float) (((double) tl[i] + bl[i] * mono[i]) * pol);
-                        tr2[i] = (float) (((double) tr2[i] + br[i] * sl[i]) * pol);
-                    }
+                    if (bl != nullptr)
+                        for (int i = 0; i < n; ++i)
+                        {
+                            tl[i] = (float) (((double) tl[i] + bl[i] * mono[i]) * pol);
+                            tr2[i] = (float) (((double) tr2[i] + br[i] * sl[i]) * pol);
+                        }
+                    else
+                        for (int i = 0; i < n; ++i) { tl[i] = (float) ((double) tl[i] * pol); tr2[i] = (float) ((double) tr2[i] * pol); }
                 }
-                if (useInserts && nodeActive (tr.slot)) guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr, &prmCtx);
+                if (useInserts && nodeActive (tr.slot)) guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr, &prmCtx, keys);
                 // tl/tr2 now hold the pre-fader signal (pre sends read it); the fader writes the post-fader copy.
                 for (int i = 0; i < n; ++i)
                 {
@@ -2201,6 +2722,7 @@ private:
                     o.postL[i] = tl[i] * k;
                     o.postR[i] = tr2[i] * k;
                     meter.acc.add (o.postL[i], o.postR[i]);
+                    meter.acc.addPre (tl[i], tr2[i]);
                 }
                 o.kind = tr.outTo == -1 ? 1 : 0;
                 if (useInserts)
@@ -2241,7 +2763,7 @@ private:
                         tr2[i] += sr[i] * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
                     }
                 }
-                guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr, &prmCtx);
+                guardedChain (tr.slot, tl, tr2, n, false, hasMix ? mixc : nullptr, &prmCtx, keys);
                 for (int i = 0; i < n; ++i)
                 {
                     if (const float tG = gainT (i); s.gain != tG)
@@ -2253,6 +2775,7 @@ private:
                     o.dL[i] = ol;
                     o.dR[i] = orr;
                     meter.acc.add (ol, orr);
+                    meter.acc.addPre (tl[i], tr2[i]);
                 }
                 o.kind = 2;
                 return;
@@ -2273,6 +2796,7 @@ private:
                 }
                 const float v = mono[i] * s.gain;
                 double ml = v * s.pl, mr = v * s.pr;
+                double pml = (double) mono[i] * s.pl, pmr = (double) mono[i] * s.pr; // pre-fader meter tap (same pan, no gain)
                 // Stereo audio keeps its image: the pan control is a balance (the louder side stays at unity), so centre,
                 // unity gain and unity clip gain give back the decoded samples bit for bit.
                 o.postL[i] = v * s.pl; // the master adds this term, then (stereo) the next one: the same additions as before
@@ -2296,8 +2820,11 @@ private:
                     o.dR[i] = ar;
                     ml += al;
                     mr += ar;
+                    pml += sl[i] * (s.pan > 0.0f ? 1.0f - s.pan : 1.0f);
+                    pmr += sr[i] * (s.pan < 0.0f ? 1.0f + s.pan : 1.0f);
                 }
                 meter.acc.add (ml, mr);
+                meter.acc.addPre (pml, pmr);
             }
             o.kind = stereo ? 3 : 1;
         }
@@ -2335,6 +2862,7 @@ private:
             st.pan = tg.pan[i];
             st.trim = tg.trim[i];
             panGains (st.pan, st.pl, st.pr, lawApplied);
+            st.sur.primed = false; // R12b: stopped: the next play starts at its targets
         }
     }
 
@@ -2354,11 +2882,17 @@ private:
                 state[(size_t) i].pan = tg.pan[i];
                 state[(size_t) i].trim = tg.trim[i];
                 panGains (state[(size_t) i].pan, state[(size_t) i].pl, state[(size_t) i].pr, lawApplied);
+                state[(size_t) i].sur.primed = false; // R12b: the surround ramp jumps with the rest of the slot
             }
         if (cur != nullptr && cur->panLaw != lawApplied) // MX-4: the current graph carries another pan law: recompute every slot once
         {
             lawApplied = cur->panLaw;
             for (auto& st : state) panGains (st.pan, st.pl, st.pr, lawApplied);
+        }
+        if (cur != nullptr && cur->masterFormat != surFormatApplied) // R12b: another master format: every surround ramp snaps
+        {
+            surFormatApplied = cur->masterFormat;
+            for (auto& st : state) st.sur.primed = false;
         }
         // MX-2i cp1c: snapshot the solo taps once per segment (before any worker is released); only the current graph is tapped.
         bool tapAny = false;
@@ -2368,6 +2902,7 @@ private:
             tapAny = tapAny || tapSnap[(size_t) i] != 0;
         }
         tapAny = tapAny && playing && cur != nullptr;
+        recOff = blockOff; // R12b-resampling-b: record taps write this segment at its block offset
         if (tapAny)
         {
             std::memset (soloAccL.data(), 0, sizeof (double) * (size_t) n);
@@ -2381,7 +2916,8 @@ private:
                 const auto tf = std::chrono::steady_clock::now(); // stall attribution: a crossfade block counts as "graph swap"
                 AddNs fadeTimer { acSwap, tf };
                 // Fading: render the old graph from a copy of the state so the shared smoothing advances once.
-                std::array<SlotState, kMaxTracks> copy = state;
+                std::array<SlotState, kMaxTracks>& copy = fadeCopy; // member: SlotState carries the surround ramp (too big for the stack)
+                copy = state;
                 double* xl = scratchL.data();
                 double* xr = scratchR.data();
                 std::memset (xl, 0, sizeof (double) * (size_t) n);
@@ -2430,14 +2966,26 @@ private:
         Automation* am = playing && cur != nullptr ? autoCur : nullptr;
         const int lmv = am != nullptr ? am->vol[(size_t) kMaxTracks] : -1;
         const int64_t mpos0 = playhead - n - (cur != nullptr ? cur->pdcTotal : 0);
+        // EP-2 master followers (only while playing, like the lanes): every source track is earlier than the master and its
+        // content is not later than the master's (pdcTotal covers every track's latency), so E[k] is written before it is read.
+        const std::vector<Track::FollowEdge>* mfol = playing && cur != nullptr && ! cur->masterFollow.empty() ? &cur->masterFollow : nullptr;
+        bool mfVol = false;
+        if (mfol != nullptr) for (const auto& e : *mfol) if (e.prop == 0) mfVol = true;
         double mv = std::numeric_limits<double>::quiet_NaN();
         float mk = mt;
         for (int i = 0; i < n; ++i)
         {
             float tM = mt;
-            if (lmv >= 0)
+            if (lmv >= 0 || mfVol)
             {
-                const double v = am->value (lmv, mpos0 + i);
+                double v = lmv >= 0 ? am->value (lmv, mpos0 + i) : 0.0;
+                if (mfVol)
+                {
+                    double sum = 0.0, lo = 0.0, hi = 1.0;
+                    Track::FollowEdge want;
+                    followSum (*mfol, want, mpos0 + i, sum, lo, hi);
+                    v = -60.0 + 84.0 * std::clamp ((v + 60.0) / 84.0 + sum, lo, hi);
+                }
                 if (! (v == mv)) { mv = v; mk = (float) std::clamp ((double) mt * std::pow (10.0, v / 20.0), 0.0, (double) kMaxGain); }
                 tM = mk;
             }
@@ -2454,7 +3002,7 @@ private:
             PerfScope perf (*this, kMaxTracks, -1, n); // DAW-E6c
             const float* mixc[kAutoPositions] {};
             const bool hasMix = fillMix (am, kMaxTracks, mpos0, 0, n, autoMix (0), mixc);
-            const ParamCtx prmCtx { am, mpos0, 0, autoPrm (0), cur != nullptr ? &cur->tempo : nullptr };
+            const ParamCtx prmCtx { am, mpos0, 0, autoPrm (0), cur != nullptr ? &cur->tempo : nullptr, mfol, mfol != nullptr && hasInsertFollower (*mfol) };
             guardedChain (kMaxTracks, outL, outR, n, true, hasMix ? mixc : nullptr, &prmCtx);
         }
         // Output stage (MX-0 cp5): nothing non-finite or extreme reaches the device; optional DC removal.
@@ -2487,6 +3035,20 @@ private:
         drain();
         acDrain += nsSince (td);
         soloBlockActive = false;
+        // R12b-resampling-b: snapshot the record taps once per block and start every tapped buffer silent, so frames no segment
+        // writes (stopped, slot not in the current graph yet) read as silence. The acquire pairs with the release store made
+        // after ensureRecordTaps allocated the buffers.
+        recAny = false;
+        if (recReady.load (std::memory_order_acquire))
+            for (int s = 0; s < kMaxTracks; ++s)
+            {
+                const bool on = slots[(size_t) s].recTap.load (std::memory_order_acquire);
+                recSnap[(size_t) s] = on ? 1 : 0;
+                if (! on) continue;
+                recAny = true;
+                std::memset (recOut.data() + (size_t) s * 2 * kMaxBlock, 0, sizeof (float) * (size_t) n);
+                std::memset (recOut.data() + (size_t) s * 2 * kMaxBlock + kMaxBlock, 0, sizeof (float) * (size_t) n);
+            }
         int done = 0;
         while (done < n)
         {
@@ -2532,6 +3094,9 @@ struct InsertSpec
     // 4 = true stereo, clip = L->L, L->R and irClip2 = R->L, R->R. irCh 0 = no user IR (the built-in IR plays).
     uint32_t irClip = 0, irClip2 = 0;
     uint8_t irCh = 0;
+    // Protocol 31 sidechain key (compressor / gate of a track chain only): graph index of an EARLIER track whose post-fader
+    // output feeds this position's detector; -1 = none (own input). Checked by Controller::setGraph.
+    int key = -1;
 };
 
 struct TrackSpec
@@ -2548,11 +3113,27 @@ struct TrackSpec
     bool mute = false, solo = false;
     std::vector<Clip> clips;
     std::shared_ptr<MonoSource> instrument; // opt-in only; never shared across Engines/offline renders
+    // Protocol 33 audio followers on this track's volume (prop 0) / pan (1): `from` = graph index of an EARLIER track,
+    // attack / release seconds 0..30, depth -1..1, curve 0..2, lo / hi normalised 0..1 (lo <= hi). Checked by setGraph.
+    // Protocol 34: prop 2 = built-in insert dry/wet at chain position `pos`, prop 3 = its parameter `param` with range
+    // nmin..nmax (the parameter's own unit, |x| <= kInsertParamBound) and `logScale` (nmin > 0).
+    struct FollowSpec
+    {
+        int from = -1; uint8_t prop = 0; float attack = 0.0f, release = 0.0f; bool bipolar = false; float depth = 0.0f; uint8_t curve = 0; float lo = 0.0f, hi = 1.0f;
+        int pos = 0, param = 0; float nmin = 0.0f, nmax = 1.0f; bool logScale = false;
+    };
+    std::vector<FollowSpec> follow;
+    // R12b surround panner of the post-fader pair into a wide master (used only when GraphSpec::masterFormat != 0); degrees /
+    // linear as mmsurround::Pan, range-checked by Main parseGraph and sanitised again by the kernel.
+    mmsurround::Pan surroundPan;
 };
 
 struct GraphSpec
 {
     float master = 1.0f;
+    // R12b: mmsurround::Format of the mix into the master (0 stereo, 1 LCR, 2 5.1, 3 7.1, 4 7.1.4); folded to stereo before the
+    // master gain. 0 keeps the stereo path exactly as before.
+    uint8_t masterFormat = 0;
     uint8_t panLaw = 1; // MX-4: 0 = 0 dB, 1 = -3 dB (default), 2 = -4.5 dB, 3 = -6 dB
     std::vector<ClickEvt> clicks; // MU-7b metronome (sorted by sample, validated by setGraph); empty = none
     float clickGain = 0.5f;
@@ -2565,7 +3146,25 @@ struct GraphSpec
     // without it leaves the chains as they are (setInsert only).
     bool chains = false;
     std::vector<InsertSpec> masterInserts;
+    // Protocol 34 followers on the master: prop 0 volume, 2 / 3 master insert dry/wet / parameter; `from` = any track.
+    std::vector<TrackSpec::FollowSpec> masterFollow;
 };
+
+// Value checks of one follower spec (the order rule is checked by the caller). master: pan is not a master target.
+inline const char* followSpecError (const TrackSpec::FollowSpec& f, bool master) noexcept
+{
+    if (f.prop > 3 || (master && f.prop == 1) || f.curve > 2) return "bad follower";
+    if (! (f.attack >= 0.0f && f.attack <= 30.0f && f.release >= 0.0f && f.release <= 30.0f && f.depth >= -1.0f && f.depth <= 1.0f
+           && f.lo >= 0.0f && f.hi <= 1.0f && f.lo <= f.hi)) return "follower value out of range";
+    if (f.prop >= 2 && (f.pos < 0 || f.pos >= mmdsp::kMaxInserts)) return "bad follower";
+    if (f.prop == 3)
+    {
+        if (f.param < 0 || f.param >= mmdsp::kParams) return "bad follower";
+        if (! (std::isfinite (f.nmin) && std::isfinite (f.nmax) && f.nmin < f.nmax && f.nmin >= -kInsertParamBound && f.nmax <= kInsertParamBound)
+            || (f.logScale && ! (f.nmin > 0.0f))) return "follower value out of range";
+    }
+    return nullptr;
+}
 
 // 3589a: writes one position into an authoritative spec (`@master` or a track id), so a re-publish of the spec (PDC re-plan,
 // offline render) carries the live chain. Trailing empty positions are dropped. false = not authoritative or no such track.
@@ -2600,11 +3199,22 @@ public:
     // parameter of a live track has been touched.
     // `cut` (DAW-E6-2): the swap has no crossfade. Only for a graph published before the engine produced any output that
     // matters (an offline render applying its plugin latency before the first frame); live playback always crossfades.
+    // A checked follower spec -> its engine edge (one-pole coefficients per 32-sample cell; 0 s = follow at once). Control thread.
+    Track::FollowEdge followEdgeOf (const TrackSpec::FollowSpec& f)
+    {
+        auto coef = [&] (float sec) { return sec > 0.0f ? std::exp (-(double) kFollowGrid / ((double) sec * engine.sampleRate())) : 0.0; };
+        Track::FollowEdge e;
+        e.from = f.from; e.prop = f.prop; e.a = coef (f.attack); e.r = coef (f.release); e.bipolar = f.bipolar; e.depth = f.depth;
+        e.curve = f.curve; e.lo = f.lo; e.hi = f.hi; e.pos = f.pos; e.param = f.param; e.nmin = f.nmin; e.nmax = f.nmax; e.logScale = f.logScale;
+        return e;
+    }
+
     std::string setGraph (const GraphSpec& spec, int64_t atSample = -1, bool cut = false)
     {
         if (spec.tracks.size() > (size_t) kMaxTracks) return "too many tracks";
         if (! (spec.master >= 0.0f && spec.master <= kMaxGain)) return "master gain out of range";
         if (spec.panLaw >= kPanLawCount) return "pan law out of range";
+        if (spec.masterFormat > (uint8_t) mmsurround::Format::S714) return "unknown master format";
         if (spec.clicks.size() > kMaxClickEvents) return "too many clicks";
         if (! (spec.clickGain >= 0.0f && spec.clickGain <= 1.0f)) return "click gain out of range";
         for (size_t i = 0; i < spec.clicks.size(); ++i)
@@ -2701,6 +3311,32 @@ public:
                 if (! (sd.level >= 0.0f && sd.level <= kMaxGain)) return "send level out of range";
                 r.sends.push_back (SendTap { to, sd.level, sd.post });
             }
+            // Protocol 31 sidechain keys: compressor / gate only, from an EARLIER track (a key is a routing edge: same order rule).
+            if (spec.chains)
+                for (auto& s : t.inserts)
+                    if (s.key >= 0)
+                    {
+                        if (s.type != (uint8_t) mmdsp::FxType::Compressor && s.type != (uint8_t) mmdsp::FxType::Gate) return "bad key input";
+                        if (s.key >= (int) i) return "routing cycle or tracks not in mix order";
+                    }
+            // Protocol 33 followers: from an EARLIER track (same order rule as keys), bounded counts and values.
+            if (t.follow.size() > (size_t) kMaxFollowPerTrack) return "too many followers";
+            for (auto& f : t.follow)
+            {
+                if (f.from < 0 || f.from >= (int) i) return "routing cycle or tracks not in mix order";
+                if (const char* e = followSpecError (f, false)) return e;
+            }
+        }
+        {
+            if (spec.masterFollow.size() > (size_t) kMaxFollowPerTrack) return "too many followers";
+            for (auto& f : spec.masterFollow)
+            {
+                if (f.from < 0 || f.from >= (int) spec.tracks.size()) return "bad follower";
+                if (const char* e = followSpecError (f, true)) return e;
+            }
+            size_t followTotal = spec.masterFollow.size();
+            for (auto& t : spec.tracks) followTotal += t.follow.size();
+            if (followTotal > (size_t) kMaxFollowTotal) return "too many followers";
         }
         for (auto& r : routing)
         {
@@ -2709,6 +3345,15 @@ public:
         }
         for (auto& r : routing)
             r.routed = r.outTo != -1 || r.invert || r.hasInput || r.folderGain != 1.0f || ! r.sends.empty();
+        // A key source leaves the plain path: only the routed path writes the post-fader block (NodeOut::postL/R) and its ring.
+        std::vector<bool> keyed (spec.tracks.size(), false);
+        if (spec.chains)
+            for (size_t i = 0; i < spec.tracks.size(); ++i)
+                for (auto& s : spec.tracks[i].inserts)
+                    if (s.key >= 0) { routing[(size_t) s.key].routed = true; keyed[i] = true; }
+        for (auto& t : spec.tracks) // a follower source too (its post-fader block is read)
+            for (auto& f : t.follow) routing[(size_t) f.from].routed = true;
+        for (auto& f : spec.masterFollow) routing[(size_t) f.from].routed = true;
 
         // Slot assignment: a track keeps its slot (and its smoothing state) across swaps.
         std::vector<std::pair<std::string, int>> next;
@@ -2758,9 +3403,25 @@ public:
             latencies[i] = mmpdc::clampLatency ((int64_t) own + pluginLatencyOf (spec.tracks[i].id));
             pin[i].latency = latencies[i];
             pin[i].outTo = routing[i].outTo;
+            pin[i].live = lowLatencyOn && std::find (lowLatencyIds.begin(), lowLatencyIds.end(), spec.tracks[i].id) != lowLatencyIds.end();
             for (auto& sd : routing[i].sends) pin[i].sends.push_back ({ sd.to, sd.post });
+            if (keyed[i])
+            {
+                const auto& ins = spec.tracks[i].inserts;
+                int32_t pre = 0; // built-in look-ahead of the positions before the keyed one (bypassed ones keep theirs)
+                for (size_t k = 0; k < ins.size(); ++k)
+                {
+                    if (ins[k].key >= 0) pin[i].keys.push_back ({ ins[k].key, pre });
+                    pre = mmpdc::clampLatency ((int64_t) pre + mmdsp::latencyFor ((mmdsp::FxType) ins[k].type, ins[k].p.data(), engine.sampleRate()));
+                }
+            }
         }
         const mmpdc::Plan pdc = mmpdc::plan (pin);
+        // The source's post-fader ring must also serve its key edges (else the key would be silently undelayed).
+        std::vector<int32_t> keyPostMax (spec.tracks.size(), 0);
+        for (size_t i = 0; i < spec.tracks.size(); ++i)
+            for (size_t k = 0; k < pin[i].keys.size(); ++k)
+                keyPostMax[(size_t) pin[i].keys[k].from] = std::max (keyPostMax[(size_t) pin[i].keys[k].from], pdc.tracks[i].keyDelay[k]);
         std::vector<RingSet> rings (spec.tracks.size());
         for (size_t i = 0; i < spec.tracks.size(); ++i)
         {
@@ -2768,14 +3429,15 @@ public:
             const auto& tp = pdc.tracks[i];
             r.srcDelay = tp.srcDelay;
             r.outDelay = tp.outDelay;
-            int32_t preMax = 0, postMax = r.outTo == -2 ? 0 : tp.outDelay;
+            int32_t preMax = 0, postMax = std::max (r.outTo == -2 ? 0 : tp.outDelay, keyPostMax[i]);
             for (size_t k = 0; k < r.sends.size(); ++k)
             {
                 r.sends[k].delay = tp.sendDelay[k];
                 (r.sends[k].post ? postMax : preMax) = std::max (r.sends[k].post ? postMax : preMax, tp.sendDelay[k]);
             }
             const bool ownSources = ! spec.tracks[i].clips.empty() || spec.tracks[i].instrument != nullptr;
-            const int32_t srcMax = r.hasInput && ownSources ? tp.srcDelay : 0;
+            // A keyed track can be delayed by a late key without having a bus input: its own sources then go through the ring too.
+            const int32_t srcMax = (r.hasInput || keyed[i]) && ownSources ? tp.srcDelay : 0;
             if (srcMax > 0 || preMax > 0 || postMax > 0) r.routed = true; // PDC runs on the routed path only
             rings[i] = ringsFor (spec.tracks[i].id, srcMax, preMax, postMax);
         }
@@ -2783,6 +3445,7 @@ public:
         auto g = std::make_unique<Graph>();
         g->gen = nextGen;
         g->panLaw = spec.panLaw;
+        g->masterFormat = spec.masterFormat;
         g->pdcTotal = pdc.total;
         g->pdcLimited = pdc.limited;
         g->clicks = spec.clicks;
@@ -2806,6 +3469,15 @@ public:
             t.ringSrc = rings[i].src;
             t.ringPre = rings[i].pre;
             t.ringPost = rings[i].post;
+            t.surroundPan = mmsurround::sanitize (spec.tracks[i].surroundPan);
+            if (keyed[i])
+            {
+                size_t j = 0;
+                const auto& ins = spec.tracks[i].inserts;
+                for (size_t k = 0; k < ins.size(); ++k)
+                    if (ins[k].key >= 0) t.keyIn.push_back ({ ins[k].key, (int) k, pdc.tracks[i].keyDelay[j++], nullptr, nullptr });
+            }
+            for (auto& f : spec.tracks[i].follow) t.followIn.push_back (followEdgeOf (f));
             t.clips = spec.tracks[i].clips;
             // A handle that is not loaded (media missing, or not streamed yet) leaves buf null: the clip is silent, not an error.
             if (store != nullptr)
@@ -2817,10 +3489,47 @@ public:
             // 3589a: a fresh slot no running graph uses gets its chain now (clean state); every other chain after the swap.
             if (spec.chains && fresh[i] && ! live[(size_t) next[i].second]) applyChain (next[i].second, spec.tracks[i].inserts, true);
         }
+        // Sidechain key buffers: one stereo pair of kMaxBlock frames per edge, owned by this graph (none when nothing is keyed).
+        size_t keyCount = 0;
+        for (auto& t : g->tracks) keyCount += t.keyIn.size();
+        if (keyCount > 0)
+        {
+            g->keyMem.reset (new float[keyCount * 2 * (size_t) kMaxBlock]());
+            float* p = g->keyMem.get();
+            for (size_t i = 0; i < g->tracks.size(); ++i)
+                for (size_t j = 0; j < g->tracks[i].keyIn.size(); ++j)
+                {
+                    auto& e = g->tracks[i].keyIn[j];
+                    e.l = p;
+                    e.r = p + kMaxBlock;
+                    p += 2 * (size_t) kMaxBlock;
+                    g->tracks[(size_t) e.from].keyOut.push_back ({ (int) i, (int) j });
+                }
+        }
+        // Follower state: one FollowState per edge, owned by this graph (none when nothing follows).
+        for (auto& f : spec.masterFollow) g->masterFollow.push_back (followEdgeOf (f));
+        size_t followCount = g->masterFollow.size();
+        for (auto& t : g->tracks) followCount += t.followIn.size();
+        if (followCount > 0)
+        {
+            g->followMem.reset (new FollowState[followCount]);
+            FollowState* p = g->followMem.get();
+            auto bind = [&] (Track::FollowEdge& e, int to, int edge)
+            {
+                std::fill (std::begin (p->cellK), std::end (p->cellK), INT64_MIN);
+                std::fill (std::begin (p->cellU), std::end (p->cellU), 0.0f);
+                e.st = p++;
+                g->tracks[(size_t) e.from].followOut.push_back ({ to, edge });
+            };
+            for (size_t i = 0; i < g->tracks.size(); ++i)
+                for (size_t j = 0; j < g->tracks[i].followIn.size(); ++j) bind (g->tracks[i].followIn[j], (int) i, (int) j);
+            for (size_t j = 0; j < g->masterFollow.size(); ++j) bind (g->masterFollow[j], -1, (int) j);
+        }
         buildSchedule (*g); // DAW-MC2: pull lists + levels, built here so the audio thread never allocates or sorts
         Graph* raw = g.get();
         // DAW-E7c: the lanes resolved against THIS graph's slots travel with the swap (one command: never a stale mapping).
         std::unique_ptr<Automation> au = hasAutomation ? resolveAutomation (lastAutomation, next) : nullptr;
+        dropLostRecordTaps (next); // R12b-resampling-b: before the swap can hand a tapped slot to a new tenant
         Command c;
         c.type = CmdType::Swap;
         c.at = atSample;
@@ -2841,6 +3550,12 @@ public:
             applyChain (kMaxTracks, spec.masterInserts, false);
         }
         model = std::move (next);
+        // R12b-resampling-b: how late each track's record tap is (Engine::recordTap): routed tracks give their own post-fader
+        // output (PDC position `out`), master-bound tracks their master-aligned contribution (out + the master edge delay: the PDC
+        // total, or only the track's own path latency for a live path in low-latency record mode).
+        tapLatencies.clear();
+        for (size_t i = 0; i < spec.tracks.size(); ++i)
+            tapLatencies.emplace_back (spec.tracks[i].id, (int32_t) std::min<int64_t> ((int64_t) pdc.tracks[i].out + (routing[i].outTo == -1 ? pdc.tracks[i].outDelay : 0), INT32_MAX));
         // DAW-E6: keep what a latency change needs to re-plan (the spec is re-published as is), drop rings of removed tracks
         // (a graph still referencing one keeps it alive until reclaimed).
         if (&spec != &lastSpec) lastSpec = spec;
@@ -2848,6 +3563,9 @@ public:
         lastLatencies = latencies;
         pdcTotalSeen = pdc.total;
         pdcLimitedSeen = pdc.limited;
+        bool anyLive = false;
+        for (auto& t : pin) anyLive = anyLive || t.live;
+        liveLatencySeen = anyLive ? pdc.liveLatency : pdc.total;
         ringCache.clear();
         for (size_t i = 0; i < spec.tracks.size(); ++i)
             if (rings[i].src || rings[i].pre || rings[i].post) ringCache.push_back ({ spec.tracks[i].id, rings[i] });
@@ -2858,6 +3576,53 @@ public:
         reclaim();
         return {};
     }
+
+    // R12b-resampling-b record taps. Control thread. Taps the post-fader output of every id in `tapIds` (read through
+    // Engine::recTapL/R(nodeOf(id))) and leaves every id in `silenceIds` out of the mix (ids not in the graph play nothing and are
+    // skipped); replaces the previous set (empty lists clear every flag and the lost mark). Refused (nothing changed) when a tap
+    // id is not in the committed graph, or when a silenced track is also tapped (it would record silence).
+    std::string setRecordTaps (const std::vector<std::string>& tapIds, const std::vector<std::string>& silenceIds)
+    {
+        std::vector<int> tapSlots, silenceSlots;
+        std::vector<std::string> silenced;
+        for (const auto& id : tapIds)
+        {
+            const int s = id == "@master" ? -1 : nodeOf (id);
+            if (s < 0) return "a record source is not in the playing project";
+            tapSlots.push_back (s);
+        }
+        for (const auto& id : silenceIds)
+        {
+            const int s = id == "@master" ? -1 : nodeOf (id);
+            if (s < 0) continue; // a track that is not in the graph plays nothing: nothing to leave out
+            if (std::find (tapIds.begin(), tapIds.end(), id) != tapIds.end()) return "a track recorded elsewhere cannot be silenced";
+            silenceSlots.push_back (s);
+            silenced.push_back (id);
+        }
+        if (! tapSlots.empty()) engine.ensureRecordTaps();
+        for (int s = 0; s < kMaxTracks; ++s)
+        {
+            auto& p = engine.slot (s);
+            // Store silence before tap (both release): a block must not see the tap while the silence flag is still stale.
+            p.recSilence.store (std::find (silenceSlots.begin(), silenceSlots.end(), s) != silenceSlots.end(), std::memory_order_release);
+            p.recTap.store (std::find (tapSlots.begin(), tapSlots.end(), s) != tapSlots.end(), std::memory_order_release);
+        }
+        recTapIds = tapIds;
+        recSilenceIds = std::move (silenced);
+        recTapLost = false;
+        return {};
+    }
+    // Samples the record tap of track `id` is late against the playhead in the committed graph (-1: not in it). "@master" = the
+    // master mix as the device callback hands it to the recorder (after the master chain): the whole output latency.
+    int32_t recordTapLatency (const std::string& id) const
+    {
+        if (id == "@master") return outputLatency();
+        for (const auto& [tid, l] : tapLatencies)
+            if (tid == id) return l;
+        return -1;
+    }
+    // True once a tapped or silenced track left the graph since setRecordTaps (its flags were cleared; the take misses it).
+    bool recordTapLost() const { return recTapLost; }
 
     std::string setTrack (const std::string& id, const ParamUpdate& u)
     {
@@ -2963,10 +3728,18 @@ public:
     // Frees graphs the audio thread no longer references (never called from the audio thread).
     void reclaim()
     {
-        const uint32_t c = engine.currentGen(); // read current first, then fading: see Engine::apply
-        const uint32_t o = engine.fadingGen();
+        // Per graph: `applied` first, THEN current, THEN fading (all seq_cst). The audio thread's Swap stores oldGen, then
+        // curGen, then applied (Engine::apply), so observing applied(g) means curGen == g->gen (or a later swap) is already
+        // visible; a later swap stores oldGen = g before moving curGen on, so reading current before fading cannot miss g
+        // while it is still referenced. Loading current/fading once before the applied check let a graph the audio thread
+        // had just swapped to look unreferenced and be freed while it rendered.
         owned.erase (std::remove_if (owned.begin(), owned.end(),
-                                     [&] (const std::unique_ptr<Graph>& g) { return g->applied.load() && g->gen != c && g->gen != o; }),
+                                     [&] (const std::unique_ptr<Graph>& g)
+                                     {
+                                         if (! g->applied.load()) return false;
+                                         const uint32_t c = engine.currentGen(), o = engine.fadingGen();
+                                         return g->gen != c && g->gen != o;
+                                     }),
                      owned.end());
         // DAW-E7c: same rule for automation objects (applied first, then current, then fading; see Engine::apply)
         autos.erase (std::remove_if (autos.begin(), autos.end(),
@@ -3063,6 +3836,30 @@ public:
         ++pdcReplans;
         return setGraph (lastSpec, -1, cut);
     }
+    // R12b low-latency record mode. Control thread. While on, the tracks in `liveIds` (the armed / monitored ones; unknown ids
+    // are ignored) and everything their signal reaches are never delayed to line up with slower tracks (mmpdc::plan, `live`).
+    // A change re-plans and re-publishes the last graph: it applies at the next swap with the usual crossfade, the audio thread
+    // never waits. Off restores the normal plan exactly (same spec, no live track). Returns "" or the setGraph error (the old
+    // mode is kept on error).
+    std::string setLowLatency (bool on, std::vector<std::string> liveIds)
+    {
+        if (! on) liveIds.clear();
+        if (on == lowLatencyOn && liveIds == lowLatencyIds) return {};
+        const bool wasOn = lowLatencyOn;
+        auto wasIds = lowLatencyIds;
+        lowLatencyOn = on;
+        lowLatencyIds = std::move (liveIds);
+        if (! hasLastSpec) return {};
+        std::string e = setGraph (lastSpec, -1, false);
+        if (! e.empty()) { lowLatencyOn = wasOn; lowLatencyIds = std::move (wasIds); return e; }
+        ++pdcReplans;
+        return {};
+    }
+    bool lowLatency() const { return lowLatencyOn; }
+    const std::vector<std::string>& lowLatencyTracks() const { return lowLatencyIds; }
+    // Samples a live (monitored) signal is late by at the master, before the master chain and the device: the live path's own
+    // plugin latency in low-latency mode, the PDC total otherwise.
+    int32_t liveLatency() const { return liveLatencySeen; }
     int32_t pdcTotal() const { return pdcTotalSeen; }      // samples the master is late by after compensation
     // 3589aa: look-ahead of the master's built-in chain (e.g. a master limiter; bypassed processors keep it). It delays the whole
     // mix on top of pdcTotal(); the offline render drops both (OfflineRender::prime), getPdc reports both for video sync.
@@ -3090,6 +3887,12 @@ public:
     const std::vector<std::pair<std::string, int>>& trackSlots() const { return model; }
 
     size_t ownedGraphs() const { return owned.size(); }
+    // Control thread (tests): whether the graph with this generation is still owned (not reclaimed). Read-only.
+    bool ownsGen (uint32_t gen) const
+    {
+        for (auto& g : owned) if (g->gen == gen) return true;
+        return false;
+    }
     int trackCount() const { return (int) model.size(); }
     int64_t loopStartOf() const { return loopStartSeen; }
     int64_t loopEndOf() const { return loopEndSeen; }
@@ -3101,6 +3904,34 @@ private:
     Engine& engine;
     std::vector<std::unique_ptr<Graph>> owned;
     std::vector<std::pair<std::string, int>> model; // track id -> slot (committed)
+    // R12b-resampling-b: the ids setRecordTaps resolved; a graph that drops one (or moves it to another slot) clears its flags
+    // first, so a slot handed to a new tenant is never recorded or silenced in its place.
+    std::vector<std::string> recTapIds, recSilenceIds;
+    bool recTapLost = false;
+    std::vector<std::pair<std::string, int32_t>> tapLatencies; // committed graph: track id -> record tap latency (samples)
+    void dropLostRecordTaps (const std::vector<std::pair<std::string, int>>& next)
+    {
+        auto slotIn = [] (const std::vector<std::pair<std::string, int>>& m, const std::string& id) {
+            for (const auto& [tid, slot] : m) if (tid == id) return slot;
+            return -1;
+        };
+        auto drop = [&] (std::vector<std::string>& ids, bool tap) {
+            for (size_t i = 0; i < ids.size();)
+            {
+                const int was = slotIn (model, ids[i]);
+                if (was >= 0 && slotIn (next, ids[i]) == was) { ++i; continue; }
+                if (was >= 0)
+                {
+                    if (tap) engine.slot (was).recTap.store (false, std::memory_order_release);
+                    else engine.slot (was).recSilence.store (false, std::memory_order_relaxed);
+                }
+                ids.erase (ids.begin() + (std::ptrdiff_t) i);
+                recTapLost = true;
+            }
+        };
+        drop (recTapIds, true);
+        drop (recSilenceIds, false);
+    }
     uint32_t nextGen = 1;
     int64_t loopStartSeen = 0, loopEndSeen = 0;
     bool loopOnSeen = false;
@@ -3112,6 +3943,9 @@ private:
     bool hasLastSpec = false;
     std::vector<int32_t> lastLatencies;
     int32_t pdcTotalSeen = 0;
+    int32_t liveLatencySeen = 0;
+    bool lowLatencyOn = false;
+    std::vector<std::string> lowLatencyIds;
     bool pdcLimitedSeen = false;
     uint64_t pdcReplans = 0;
     // DAW-E7c
@@ -3133,6 +3967,7 @@ private:
         a->pan.fill (-1);
         for (auto& row : a->mix) row.fill (-1);
         for (auto& row : a->imix) row.fill (-1);
+        for (auto& row : a->sur) row.fill (-1);
         size_t total = 0;
         for (auto& l : s.lanes) total += l.at.size();
         a->at.reserve (total);
@@ -3150,6 +3985,7 @@ private:
             {
                 if (l.kind == AutoKind::Volume) target = &a->vol[(size_t) node];
                 else if (l.kind == AutoKind::Pan && node < kMaxTracks) target = &a->pan[(size_t) node];
+                else if (surroundParamOf (l.kind) >= 0 && node < kMaxTracks) target = &a->sur[(size_t) node][(size_t) surroundParamOf (l.kind)];
                 else if (l.kind == AutoKind::PluginMix && l.pos >= 0 && l.pos < kAutoPositions) target = &a->mix[(size_t) node][(size_t) l.pos];
                 else if (l.kind == AutoKind::PluginParam && l.pos >= 0 && l.pos < kAutoPositions)
                 {

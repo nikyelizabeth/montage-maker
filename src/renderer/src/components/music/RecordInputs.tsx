@@ -1,12 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { validateRecStatus, validateTransportState, type RecStatusReport } from '../../../../shared/audioProtocol'
+import { MAX_REC_TRACKS, validateRecStatus, validateTransportState, type RecStatusReport } from '../../../../shared/audioProtocol'
 import type { MeasuredRoundTrip } from '../../../../shared/audioRoundTrip'
 import { canArm, latencyIndicator, newMeter, updateMeter, type LatencyReport, type MeterState } from '../../../../shared/music/recording'
 import { watchMeasuredRoundTrip } from '../../store/audioDriverSettings'
-import { recordingGraphTracks, startRecording, stopRecording } from '../../store/musicRecord'
+import { registerCommands } from '../../store/commands'
+import { configureRecorder, startRecording, stopRecording, type RecorderStripSpec } from '../../store/musicRecord'
+import { useProjectState } from '../../store/project'
+import { readMusic } from '../../../../shared/music/model'
+import { sourceFromSpec, stripSourceSpec, type RecordSource } from '../../../../shared/music/recordRouting'
 import { Button } from '../../ui'
 import { LevelMeter } from './Strip'
 import { inputPresetsUiEnabled, MultiInputSetup } from './MultiInputSetup'
+import { RecordSourcePicker } from './RecordSourcePicker'
 
 /**
  * Input strips of the recorder (DAW-C2b): arm, input meter with peak hold and a sticky clip light, the record button and the latency
@@ -15,7 +20,8 @@ import { inputPresetsUiEnabled, MultiInputSetup } from './MultiInputSetup'
  * finished take becomes clips in one undo step (store/musicRecord.ts). Where the audio is written is main's business.
  */
 const MAX_DEFAULT_TRACKS = 8
-type Reply = { ok: boolean; error?: string; status?: unknown }
+type Reply = { ok: boolean; error?: string; status?: unknown; layout?: unknown }
+type Spec = RecorderStripSpec
 type RecoverableInfo = { id: string; seconds: number | null; problems: string[]; locked: boolean; placementPending?: boolean }
 
 export function RecordInputs(): React.JSX.Element | null {
@@ -34,6 +40,12 @@ export function RecordInputs(): React.JSX.Element | null {
   const recoveryEpoch = useRef(0)
   const mounted = useRef(false)
   const showBandSetup = inputPresetsUiEnabled()
+  // R12b-resampling-b: what each configured strip records (main's layout), and the project it records into.
+  const [layout, setLayout] = useState<unknown[]>([])
+  const music = useProjectState().project.music
+  const read = readMusic(music)
+  const section = read.status === 'ok' ? read.section : null
+  const audioTracks = (section?.tracks ?? []).filter((t) => t.type === 'audio')
   useEffect(() => {
     mounted.current = true
     return () => { mounted.current = false; recoveryEpoch.current++ }
@@ -45,6 +57,7 @@ export function RecordInputs(): React.JSX.Element | null {
     setError('')
     const v = validateRecStatus(reply.status)
     if (v.ok) setStatus(v.value)
+    if (Array.isArray(reply.layout)) setLayout(reply.layout)
   }
 
   useEffect(() => {
@@ -107,6 +120,14 @@ export function RecordInputs(): React.JSX.Element | null {
     })
   }, [available])
 
+  // M4: Ctrl K "Band setup…" opens the same dialog as the button; bound only while Labs is on, an input is open and nothing records.
+  const bandReady = showBandSetup && available && (status?.deviceInputs ?? 0) > 0 && !status?.recording
+  useEffect(() => bandReady ? registerCommands({ 'music.bandSetup': { run: () => setBandSetup(true) } }) : undefined, [bandReady])
+  // R12b-resampling-b: Ctrl K "Record source…" moves focus to the first strip's source picker (bound while strips exist and
+  // nothing records; the picker itself is the one implementation).
+  const sourceReady = available && layout.length > 0 && !status?.recording
+  useEffect(() => sourceReady ? registerCommands({ 'music.recordSource': { run: () => document.querySelector<HTMLSelectElement>('[data-testid="rec-inputs"] select[data-testid="rec-source"]:not(:disabled)')?.focus() } }) : undefined, [sourceReady])
+
   if (!available) return null
 
   const resolve = async (id: string, keep: boolean): Promise<void> => {
@@ -127,7 +148,28 @@ export function RecordInputs(): React.JSX.Element | null {
   const setup = async (pairs = false): Promise<void> => {
     const inputs = status?.deviceInputs ?? 0
     const tracksFor = pairs ? Array.from({ length: Math.min(MAX_DEFAULT_TRACKS, Math.floor(inputs / 2)) }, (_, i) => [2 * i, 2 * i + 1]) : Array.from({ length: Math.min(MAX_DEFAULT_TRACKS, inputs) }, (_, i) => [i])
-    take(await window.api.audio.rec.configure(tracksFor, recordingGraphTracks(tracksFor.length)))
+    await configureRecorder(tracksFor, take)
+  }
+
+  // R12b-resampling-b: a new layout keeps every other strip's source; arm states survive the reconfigure (configure resets them).
+  const configureLayout = async (next: Spec[]): Promise<void> => {
+    await configureRecorder(next, take, tracks.map((t) => t.armed))
+  }
+  const specFor = (i: number, source: RecordSource): Spec | null => {
+    if (!section) return null
+    const r = stripSourceSpec(section, audioTracks[i]?.id ?? null, source, status?.deviceInputs ?? 0)
+    if (!r.ok) { setError(r.reason); return null }
+    return r.spec
+  }
+  const chooseSource = async (i: number, source: RecordSource): Promise<void> => {
+    const spec = specFor(i, source)
+    if (!spec) return
+    await configureLayout(layout.map((s, k) => (k === i ? spec : s)) as Spec[])
+  }
+  // Print the mix: one more strip that records the master onto the next audio track (no device input needed).
+  const addPrintStrip = async (): Promise<void> => {
+    const spec = specFor(layout.length, { kind: 'master' })
+    if (spec) await configureLayout([...(layout as Spec[]), spec])
   }
 
   return (
@@ -154,11 +196,24 @@ export function RecordInputs(): React.JSX.Element | null {
       ) : null}
       <div className="mx-strips">
         {tracks.map((t, i) => {
-          const check = canArm({ hasInput: true, deviceOpen })
+          const source = sourceFromSpec(layout[i])
+          const internal = source !== null && source.kind !== 'input'
+          // an internal source needs the engine running, not a device input
+          const check = internal ? { ok: true as const, reason: undefined } : canArm({ hasInput: true, deviceOpen })
           const m = meters[i]
+          const target = audioTracks[i]
           return (
-            <section key={i} className="mx-strip" data-testid="rec-strip" aria-label={`Input ${i + 1}`}>
-              <h4 className="mx-name">Input {i + 1}</h4>
+            <section key={i} className="mx-strip" data-testid="rec-strip" data-source={source?.kind ?? ''} aria-label={`Input ${i + 1}`}>
+              <h4 className="mx-name" title={target ? `Records onto ${target.name}` : 'The first take adds a new audio track'}>{internal ? `Rec ${i + 1}` : `Input ${i + 1}`}</h4>
+              <RecordSourcePicker
+                section={section}
+                targetId={target?.id ?? null}
+                targetName={target?.name ?? 'the new track'}
+                deviceInputs={status?.deviceInputs ?? 0}
+                value={source}
+                disabled={!!status?.recording}
+                onChange={(s) => void chooseSource(i, s)}
+              />
               <span data-testid="rec-meter" data-peak={t.peak.toFixed(4)} data-clipped={t.clipped}>
                 <LevelMeter kind="peak" db={m ? (t.peak > 0 ? 20 * Math.log10(t.peak) : -Infinity) : -Infinity} hold={m?.holdDb ?? -Infinity} label={`Input ${i + 1}`} vertical />
               </span>
@@ -180,7 +235,8 @@ export function RecordInputs(): React.JSX.Element | null {
                 tone="ok"
                 data-testid="rec-monitor"
                 aria-label={`Monitor input ${i + 1}`}
-                title="Monitor this input through the output (software)"
+                title={internal ? 'Already in the mix: an internal source is not monitored again' : 'Monitor this input through the output (software)'}
+                disabled={internal}
                 onClick={async () => take(await window.api.audio.rec.track(i, { monitor: t.monitor === 'software' ? 'off' : 'software' }))}
               >
                 M
@@ -218,10 +274,15 @@ export function RecordInputs(): React.JSX.Element | null {
             Stop recording
           </button>
         ) : (
-          <button type="button" data-testid="rec-start" disabled={!tracks.some((t) => t.armed)} onClick={async () => { setNote(''); take(await startRecording()) }}>
+          <button type="button" data-testid="rec-start" disabled={!tracks.some((t) => t.armed)} onClick={async () => { setNote(''); take(await startRecording(undefined, undefined, latencyReport?.sampleRate ?? null)) }}>
             Record
           </button>
         )}
+        {!status?.recording && tracks.length < MAX_REC_TRACKS ? (
+          <Button data-testid="rec-print-strip" title="Add a strip that records the master mix onto the next audio track (no input needed)" onClick={() => void addPrintStrip()}>
+            Print the mix
+          </Button>
+        ) : null}
         {note ? <output data-testid="rec-note" role="status">{note}</output> : null}
         <output className="mu-readout" data-testid="rec-latency" aria-live="off">
           {latency?.label ?? 'Latency unknown (no report from the audio service)'}

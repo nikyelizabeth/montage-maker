@@ -48,12 +48,12 @@ test('poke asks getPdc once and emits ids + numbers only; same figures are not r
   const { svc, out, p } = make()
   p.poke(); await flush()
   assert.deepEqual(svc.sent, [{ type: 'getPdc' }])
-  assert.deepEqual(out, [{ ...report(), masterSamples: 0, outputSamples: 1024, duringRecording: false, changed: false }], 'old service: master 0, output = total')
+  assert.deepEqual(out, [{ ...report(), masterSamples: 0, outputSamples: 1024, duringRecording: false, changed: false, lowLatency: false, liveSamples: 1024 }], 'old service: master 0, output = total, low-latency off, live = total')
   p.poke(); await flush()
   assert.equal(out.length, 1, 'unchanged report is not broadcast again')
   svc.result = report(768, [{ track: 't1', latencySamples: 768 }]); p.poke(); await flush()
   assert.equal(out.length, 2)
-  assert.deepEqual(Object.keys(out[1]).sort(), ['changed', 'duringRecording', 'limited', 'masterSamples', 'outputSamples', 'replans', 'totalSamples', 'tracks'])
+  assert.deepEqual(Object.keys(out[1]).sort(), ['changed', 'duringRecording', 'limited', 'liveSamples', 'lowLatency', 'masterSamples', 'outputSamples', 'replans', 'totalSamples', 'tracks'])
 })
 
 test('3589aab: masterSamples/outputSamples parsed with and without the fields; an outputSamples change alone is a change', async () => {

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { SELECTION_SCOPE_LABEL } from '../../../shared/scopeLabels'
 import { locate, type ClipRef, type Located } from '../../../shared/montage/edit'
 import { layersOverClip, type LayerOverClip } from '../../../shared/montage/layers'
@@ -12,9 +12,12 @@ import { clampSpeed, clipSpeed, MAX_REVERSE_SOURCE, SPEED_MAX, SPEED_MIN, SPEED_
 import type { SpeedChange } from '../../../shared/montage/edit'
 import { displayTitle } from '../../../shared/titles'
 import { Button } from '../ui/Button'
-import { Select } from '../ui/Fields'
+import { Select, TextField } from '../ui/Fields'
 import { alternateCount } from '../../../shared/montage/alternates'
 import { addAlternateToSelected, cycleSelectedAlternates, pickFinalSelected, applyFields, applySpeed, applyToRefs, applyToSource, freezeAt, otherUses, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
+import { applyProjectOps } from '../store/ops'
+import { clearJL, jlStateOf, setJL } from '../store/jlCuts'
+import { OPS_VERSION } from '../../../shared/oplayer/types'
 import { reshuffleEffects, useProjectState } from '../store/project'
 import { getSelection, useSelection } from '../store/selection'
 import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlayRuleText, ScopeCard, transitionRuleText, TransitionRuleFields } from './EffectRules'
@@ -434,11 +437,113 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         <AlternatesFields clips={clips} items={project.media} />
       </InspectorGroup>
 
+      <InspectorGroup title="Disable" hint="Keep the clip on the timeline but hide it from preview and export (V)" openFor={NONE_OPEN}>
+        <DisableFields scope={scope} clips={clips} />
+      </InspectorGroup>
+
+      {videos.length > 0 && (
+        <InspectorGroup title="Sound offset (J/L cut)" hint="Let a clip's sound start before its picture (J) or play on after it (L); Shift+J / Shift+L" openFor={NONE_OPEN}>
+          <JLFields scope={scope} />
+        </InspectorGroup>
+      )}
+
       {videos.length > 0 && (
         <InspectorGroup title="Speed" hint="Slow motion, fast forward, reverse and freeze frame" openFor={NONE_OPEN}>
           <SpeedFields scope={scope} videos={videos} playhead={kfNow} />
         </InspectorGroup>
       )}
+    </div>
+  )
+}
+
+/** One seconds field: a typed draft is applied on Enter or blur; Esc reverts it. */
+function JLField({ label, value, hint, onCommit }: { label: string; value: string; hint: string; onCommit: (text: string) => void }): React.JSX.Element {
+  const [draft, setDraft] = useState(value)
+  useEffect(() => setDraft(value), [value])
+  const commit = (): void => {
+    if (draft !== value) onCommit(draft)
+  }
+  return (
+    <TextField
+      label={label}
+      value={draft}
+      hint={hint}
+      inputMode="decimal"
+      placeholder={value === '' ? 'mixed' : '0'}
+      onChange={setDraft}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') commit()
+        else if (e.key === 'Escape') setDraft(value)
+      }}
+    />
+  )
+}
+
+/** Exact J / L values (seconds) for the scope's clips; the same `jl.set` / `jl.clear` ops as Shift+J / Shift+L. */
+function JLFields({ scope }: { scope: Scope }): React.JSX.Element {
+  const [note, setNote] = useState<string | null>(null)
+  const refs = scopeRefs(scope)
+  const states = refs.map((r) => jlStateOf(r)).filter((s): s is NonNullable<ReturnType<typeof jlStateOf>> => !!s && !s.why)
+  if (!states.length) return <p className="muted small">{(refs[0] && jlStateOf(refs[0])?.why) || 'Select a video clip with sound.'}</p>
+  const val = (k: 'audioIn' | 'audioOut'): string => {
+    const first = states[0][k]
+    return states.every((s) => s[k] === first) ? String(first) : ''
+  }
+  const room = (k: 'maxIn' | 'maxOut'): number => Math.min(...states.map((s) => s[k]))
+  const limit = (k: 'maxIn' | 'maxOut'): string => (Number.isFinite(room(k)) ? `Up to ${room(k).toFixed(2)} s available.` : '')
+  const commit = (key: 'audioIn' | 'audioOut') => (text: string): void => {
+    const v = Number(text)
+    if (text.trim() !== '' && Number.isFinite(v)) setNote(setJL(refs, { [key]: Math.max(0, v) }))
+  }
+  return (
+    <div>
+      <JLField label="Early (J)" value={val('audioIn')} hint={`Seconds the sound starts before the picture. ${limit('maxIn')}`} onCommit={commit('audioIn')} />
+      <JLField label="Plays on (L)" value={val('audioOut')} hint={`Seconds the sound plays after the picture ends. ${limit('maxOut')}`} onCommit={commit('audioOut')} />
+      <div className="row">
+        <Button kind="ghost" className="small" disabled={states.every((s) => !s.audioIn && !s.audioOut)} onClick={() => setNote(clearJL(refs))}>
+          Line up with picture
+        </Button>
+      </div>
+      {note && <p className="muted small">{note}</p>}
+    </div>
+  )
+}
+
+/** Disable / enable clips in the scope (same as timeline V / clip.disable). */
+function DisableFields({ scope, clips }: { scope: Scope; clips: ClipInstance[] }): React.JSX.Element {
+  const [note, setNote] = useState<string | null>(null)
+  const off = common(clips, (c) => String(!!c.disabled))
+  const setDisabled = (disabled: boolean): void => {
+    const refs = scopeRefs(scope)
+    if (!refs.length) {
+      setNote('Select a clip first.')
+      return
+    }
+    const r = applyProjectOps(
+      {
+        v: OPS_VERSION,
+        label: disabled ? `Disable ${refs.length === 1 ? 'clip' : `${refs.length} clips`}` : `Enable ${refs.length === 1 ? 'clip' : `${refs.length} clips`}`,
+        ops: [{ id: 'o1', op: 'clip.disable', args: { refs, disabled } }]
+      },
+      'user'
+    )
+    setNote(r.ok ? null : r.error || 'Could not change disable.')
+  }
+  return (
+    <div>
+      <label className="field check" title="The clip stays in place (no ripple) but is not shown, heard or exported. Press V on the timeline for the same action.">
+        <input
+          type="checkbox"
+          checked={off === 'true'}
+          ref={(el) => {
+            if (el) el.indeterminate = off === MIXED
+          }}
+          onChange={(e) => setDisabled(e.target.checked)}
+        />
+        <span>Disable clip (not shown or exported)</span>
+      </label>
+      {note && <p className="muted small">{note}</p>}
     </div>
   )
 }

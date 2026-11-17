@@ -29,7 +29,15 @@ export const forcedBounceHint = (because: readonly string[]): string => `Real-ti
 /** Largest compensation accepted from an insert (2 s at 192 kHz); larger values are treated as not measured. */
 export const MAX_COMPENSATION_SAMPLES = 384000
 
+/**
+ * The hardware data of an insert: the built-in `hardware` type (R12b-hardware-inserts; param 2 = measured round trip, 0 = not
+ * measured) or the older `hardware` object field on any insert.
+ */
 const hardwareOf = (ins: MusicInsert): { roundTripSamples?: unknown } | null => {
+  if (ins.type === 'hardware') {
+    const v = Array.isArray(ins.params) ? ins.params[2] : undefined
+    return { roundTripSamples: typeof v === 'number' && v >= 1 ? v : undefined }
+  }
   const h = ins['hardware']
   return typeof h === 'object' && h !== null && !Array.isArray(h) ? (h as { roundTripSamples?: unknown }) : null
 }

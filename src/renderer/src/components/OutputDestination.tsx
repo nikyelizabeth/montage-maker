@@ -38,7 +38,13 @@ export function OutputDestination({
             ? 'Also file the results in a Library folder. An encrypted folder stores an encrypted copy; in an unencrypted folder they stay unencrypted.'
             : 'Unavailable: there is no Library yet. Set one up in the Library tab first.'
         }>
-        <input type="checkbox" disabled={!lib?.exists} checked={value.library} onChange={() => set({ library: !value.library })} />
+        <input
+          type="checkbox"
+          data-testid="output-dest-library"
+          disabled={!lib?.exists}
+          checked={value.library}
+          onChange={() => set({ library: !value.library })}
+        />
         Add to the Library
       </label>
       {value.library && lib?.exists && (

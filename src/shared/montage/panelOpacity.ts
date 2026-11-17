@@ -37,8 +37,9 @@ export function blendChannel(panel: number, behind: number, opacity: number): nu
   return Math.round((a * panel + (255 - a) * behind) / 255)
 }
 
-/** True when the panel isn't drawn at all in its scene. */
-export const isHidden = (p: Pick<ScenePanel, 'opacity'> | undefined): boolean => alpha8(opacityOf(p)) === 0
+/** True when the panel isn't drawn at all in its scene (opacity 0 or persisted `hidden`). */
+export const isHidden = (p: Pick<ScenePanel, 'opacity' | 'hidden'> | undefined): boolean =>
+  p?.hidden === true || alpha8(opacityOf(p)) === 0
 
 /** True when the panel blends with what is behind it (neither hidden nor fully shown). */
 export const isSeeThrough = (p: Pick<ScenePanel, 'opacity'> | undefined): boolean => {
@@ -80,7 +81,7 @@ export function shownLanes<R>(lanes: Lane[], rects: R[]): { lanes: Lane[]; rects
   return out
 }
 
-/** Panels the export decodes in a scene (hidden ones aren't). */
+/** Panels the export decodes in a scene (hidden / opacity-0 ones aren't). */
 export const shownPanelCount = (panels: ScenePanel[]): number => panels.filter((p) => !isHidden(p)).length
 
 /**

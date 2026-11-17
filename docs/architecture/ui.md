@@ -60,6 +60,7 @@ IPC belongs in **model**, not view. Views take props / hooks and fire commands.
 ## Help pages
 
 - In-app: `src/renderer/src/help/**` + topic ids in `src/shared/help.ts` / `helpTopics.ts`
+- Offline Markdown (HD-3): `src/shared/offlineHelp.ts` + generated `offlineHelpPages.generated.ts` (`npm run help:offline:gen`); opened from Guides and Ctrl K
 - Static docs: `docs/help/`
 - User-visible features need a current help page (+ harness screenshots where relevant). Long explanations stay behind “?” / help — not permanent on-canvas essays.
 

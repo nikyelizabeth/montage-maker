@@ -1,0 +1,93 @@
+{
+  "size": "1366x768",
+  "shots": [
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-empty-mirage-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-mirage-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-studio-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-hardware-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-light-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-gray-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-pink-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-modulation-hc-1366x768.png"
+  ],
+  "base": {
+    "leftHigh": -15.052047152771154,
+    "leftLow": -15.052047152771154,
+    "right": -15.051713380047701
+  },
+  "shape": "square",
+  "sync": "hz",
+  "pick": 1,
+  "depth": "10",
+  "closed": true,
+  "mod": {
+    "leftHigh": -6.65204678909897,
+    "leftLow": -23.452046615113318,
+    "right": -15.051713380047701
+  },
+  "delta": {
+    "up": 8.400000363672184,
+    "down": -8.399999462342164,
+    "dr": 0
+  },
+  "off": {
+    "leftHigh": -15.052047152771154,
+    "leftLow": -15.052047152771154,
+    "right": -15.051713380047701
+  },
+  "passAll": true,
+  "results": [
+    {
+      "name": "the stereo WAV is imported and the project saved",
+      "pass": true
+    },
+    {
+      "name": "both strips in the mixer",
+      "pass": true
+    },
+    {
+      "name": "baseline export",
+      "pass": true
+    },
+    {
+      "name": "Modulation… opens the dialog (empty)",
+      "pass": true
+    },
+    {
+      "name": "Add modulator puts an LFO card in the dialog",
+      "pass": true
+    },
+    {
+      "name": "Left · Volume is assigned",
+      "pass": true
+    },
+    {
+      "name": "saved: LFO square 1 Hz bipolar, Left volume at the default depth 25 %",
+      "pass": true
+    },
+    {
+      "name": "depth drag to 10 % is saved",
+      "pass": true
+    },
+    {
+      "name": "dialog still open after the theme shots",
+      "pass": true
+    },
+    {
+      "name": "export: Left +8.4 dB / -8.4 dB in the two halves of each second, Right unchanged",
+      "pass": true
+    },
+    {
+      "name": "one Ctrl Z takes the whole depth drag back",
+      "pass": true
+    },
+    {
+      "name": "switched off is saved (enabled false, settings kept)",
+      "pass": true
+    },
+    {
+      "name": "export with the modulator off = baseline",
+      "pass": true
+    }
+  ]
+}

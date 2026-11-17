@@ -4,7 +4,7 @@ import { readSource } from './helpers/source'
 import { COMMANDS, commandById, commandState, isCommandId, shortcutGroups, validateCommands, type CommandContext } from '../src/shared/commands'
 import { allToolIds } from '../src/shared/toolbarModel'
 import { MENU_MODEL, menuCommandIds, unresolvedMenuIds } from '../src/shared/menuModel'
-import { registerCommand, runCommand, clearCommands, hasBinding } from '../src/renderer/src/store/commands'
+import { registerCommand, runCommand, clearCommands, hasBinding, unboundCommandWhy } from '../src/renderer/src/store/commands'
 
 const base: CommandContext = {
   locked: false,
@@ -19,6 +19,38 @@ const state = (id: string, over: Partial<CommandContext> = {}) => commandState(c
 
 test('command table is sound: unique ids, parsable accelerators, no global collisions', () => {
   assert.deepEqual(validateCommands(), [])
+})
+
+test('POLISH-plugins-dialog: Plugins… sits under Tools (same group as its menu), not View', () => {
+  const c = commandById('music.pluginBrowser')
+  assert.ok(c)
+  assert.equal(c!.category, 'Tools')
+  assert.equal(c!.label, 'Plugins…')
+  // Ctrl K shows label + category as "Plugins… Tools" (CommandSearch small category).
+  assert.equal(`${c!.label} ${c!.category}`, 'Plugins… Tools')
+})
+
+test('REACH-15: Audio device setup… is under View (Music / Music Video)', () => {
+  const c = commandById('music.deviceSetup')
+  assert.ok(c)
+  assert.equal(c!.category, 'View')
+  assert.equal(c!.label, 'Audio device setup…')
+  const view = menuCommandIds(MENU_MODEL.filter((m) => m.id === 'view'))
+  assert.ok(view.includes('music.deviceSetup'))
+})
+
+test('REACH-16: Play / stop music and Record MIDI are under Edit › Playback (Music / Music Video)', () => {
+  const play = commandById('music.playStop')
+  const rec = commandById('music.record')
+  assert.ok(play)
+  assert.ok(rec)
+  assert.equal(play!.category, 'Playback')
+  assert.equal(rec!.category, 'Playback')
+  assert.equal(play!.label, 'Play / stop music')
+  assert.equal(rec!.label, 'Record MIDI on the selected track')
+  const edit = menuCommandIds(MENU_MODEL.filter((m) => m.id === 'edit'))
+  assert.ok(edit.includes('music.playStop'))
+  assert.ok(edit.includes('music.record'))
 })
 
 test('validateCommands catches duplicates and collisions', () => {
@@ -231,6 +263,27 @@ test('store: unknown ids are refused, last registration wins, unregister only re
   void MENU_MODEL
 })
 
+test('E8b R1: unbound Controller mapping is unavailable with Open the Mixer first', () => {
+  clearCommands()
+  assert.equal(hasBinding('music.controllerMapping'), false)
+  assert.equal(unboundCommandWhy('music.controllerMapping'), 'Open the Mixer first')
+  assert.equal(unboundCommandWhy('file.save'), 'Not available right now')
+})
+
+test('R12b M4: Band setup is in the registry, hidden while Labs input presets is off, shown (and bound only with an open input) when on', () => {
+  const c = commandById('music.bandSetup')
+  assert.ok(c, 'music.bandSetup is registered')
+  const ctx = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'montage', studio: 'music' as const, musicStudio: true, capabilities: { assistant: false, aiModels: false } }
+  assert.equal(commandState(c!, ctx).visible, false, 'Labs off: hidden')
+  assert.equal(commandState(c!, { ...ctx, inputPresets: false }).visible, false)
+  assert.equal(commandState(c!, { ...ctx, inputPresets: true }).visible, true)
+  assert.equal(commandState(c!, { ...ctx, inputPresets: true, studio: 'video' }).visible, false, 'not in the Video studio')
+  assert.equal(commandState(c!, { ...ctx, inputPresets: true, projectLocked: true }).enabled, false)
+  clearCommands()
+  assert.equal(hasBinding('music.bandSetup'), false)
+  assert.equal(unboundCommandWhy('music.bandSetup'), 'Open an audio input and the Mixer first')
+})
+
 test('music transport needs: engine and record target disable with a reason; unknown counts as met', () => {
   const on = { musicStudio: true, studio: 'music' as const }
   assert.equal(state('music.toStart', { ...on, audioEngineReady: false }).enabled, false)
@@ -240,4 +293,16 @@ test('music transport needs: engine and record target disable with a reason; unk
   assert.equal(state('music.record', { ...on, audioEngineReady: true, musicRecordable: true }).enabled, true)
   assert.equal(state('music.loopOut', on).enabled, true)
   assert.equal(state('music.record', on).enabled, true)
+})
+
+test('music.recoverMidi is findable in Music Studio (Ctrl K / Media) and hidden elsewhere', () => {
+  const c = COMMANDS.find((x) => x.id === 'music.recoverMidi')
+  assert.ok(c, 'music.recoverMidi is registered')
+  assert.equal(c!.category, 'Media')
+  assert.equal(c!.label, 'Recover MIDI takes…')
+  const on = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'montage' as const, studio: 'music' as const, musicStudio: true, capabilities: { assistant: false, aiModels: false } }
+  assert.equal(commandState(c!, on).visible, true)
+  assert.equal(commandState(c!, on).enabled, true)
+  assert.equal(commandState(c!, { ...on, studio: 'video' }).visible, false)
+  assert.equal(commandState(c!, { ...on, musicStudio: false }).visible, false)
 })

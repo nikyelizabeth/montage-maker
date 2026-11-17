@@ -52,19 +52,20 @@ test('non-web links get no link items', () => {
   }
 })
 
-test('image, video and audio: the five media items', () => {
+test('image, video and audio: the six media items (incl. Send to project)', () => {
   for (const mediaType of ['image', 'video', 'audio']) {
     const i = { mediaType, srcUrl: `https://example.com/file.${mediaType === 'image' ? 'png' : mediaType === 'video' ? 'mp4' : 'mp3'}` }
     assert.equal(menuTarget({ ...base, ...i }), mediaType)
     const entries = buildMenu({ ...base, ...i })
-    for (const id of ['media:newtab', 'media:download', 'media:library', 'media:convert', 'media:copy'] as MenuId[]) assert.equal(entries.find((e) => e.id === id)?.enabled, true, `${mediaType} ${id}`)
+    for (const id of ['media:newtab', 'media:download', 'media:library', 'media:project', 'media:convert', 'media:copy'] as MenuId[]) assert.equal(entries.find((e) => e.id === id)?.enabled, true, `${mediaType} ${id}`)
     assert.equal(entries.find((e) => e.id === 'media:library')?.label, 'Download to Library…')
+    assert.equal(entries.find((e) => e.id === 'media:project')?.label, 'Send to project…')
   }
 })
 
 test('blob and protected media: the download items are disabled with the sidebar explanation', () => {
   const blob = { mediaType: 'video', srcUrl: 'blob:https://example.com/abc' }
-  for (const id of ['media:download', 'media:library', 'media:convert'] as MenuId[]) {
+  for (const id of ['media:download', 'media:library', 'media:project', 'media:convert'] as MenuId[]) {
     const e = entry(blob, id)!
     assert.equal(e.enabled, false)
     assert.match(e.reason ?? '', /cannot be fetched by address/)

@@ -16,7 +16,7 @@ import {
   restoreApp,
   setPrivacyMode
 } from './background'
-import { crashDumpsAllowed, createProtectedDumpGuard, diagLog, logProcessGone, scrubAfterProtectedRun, startDiagnostics } from './crashSetup'
+import { crashDumpsAllowed, createProtectedDumpGuard, diagLog, logProcessGone, plantTestKey, scrubAfterProtectedRun, startDiagnostics } from './crashSetup'
 import { beginRun, endRunCleanly } from './crashNotice'
 import { installAppPermissionPolicy } from './sessionPermissions'
 import { dataPathsOk, readPrivacy, writePrivacy } from './profilePrivacy'
@@ -46,6 +46,7 @@ import { DECOY_REPLIES } from './decoy'
 import { electronSealer, setClock, setDataDir, setSealer } from './platform'
 import { registerReplicaRelay } from './replicaRelay'
 import { installAppMenu } from './appMenu'
+import { startAutomation } from './automation'
 import { closeMonitor, closeMonitors, initMonitorWindows, openMonitor, openMonitors } from './monitorWindows'
 import { cancelLoudness, playerLoudness, enqueueInPlayerWindow,initPlayerWindow, openPlayerWindow, resetPlayerWindow, syncPlayerQueue, playerActionDone, playerAudioTrack, playerSubtitle, playerTracks, probeForPlayer, requestPlayerAction, takePlayerQueue } from './playerWindow'
 import { initPictureOutputWindow, stopPictureOutput } from './pictureOutputWindow'
@@ -70,7 +71,7 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, invokeInstallPrevious, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { desktopState, moveToDesktop } from './testDesktop'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
@@ -120,6 +121,7 @@ import {
   onProxyReady,
   pruneProxies,
   peekProxy,
+  proxyQueueSize,
   requestProxies,
   dropWanted,
   setWanted,
@@ -127,6 +129,7 @@ import {
   type ProxyPriority,
   type ProxyRequest
 } from './proxies'
+import { scheduler } from './scheduler'
 import { cleanStaleWork, freeBytes, makeWorkDir, workRoot } from './work'
 import { migrate, pendingMigrationSync, recoverMigration } from './migration'
 import { runDataMigrations } from './dataMigration'
@@ -148,6 +151,9 @@ import { scanCloudSyncLocations } from './library/cloudSyncCheck'
 import { clearProtectedClipboard, setProtectedClipboardPrefs, writeProtectedClipboard } from './protectedClipboard'
 import type { BackupCheck, CopyProgress } from '../shared/library'
 import { measureMix } from './mix'
+import { readsProtectedContent } from './privateRender'
+import { mmencWriteUsable } from './mmencOutput'
+import { FFMPEG as FFMPEG_BIN } from './ffmpeg'
 import { effectiveArrangement } from '../shared/montage/effects'
 import type { Loudness } from '../shared/montage/audio'
 import { checkInputs, clearRenderCache, removeRenderParts } from './render'
@@ -169,10 +175,14 @@ import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
 import { createLiveLoopFinder } from './library/loopFindLive'
 import { registerMidiFileIpc } from './midiFileIpc'
+import { registerBurnAudioCdIpc } from './burnAudioCdIpc'
+import { registerBurnDataDiscIpc } from './burnDataDiscIpc'
 import { registerTrackTransferIpc } from './trackTransfer'
 import { registerTrackPresetIpc } from './trackPresetStore'
+import { registerMixTemplateIpc } from './mixerSnapshotTemplateStore'
 import { registerInterchangeIpc } from './interchange/ipc'
 import { checkShellPath } from './shellOpen'
+import { registerMaintIpc } from './maintHealth'
 import { cancelRenders, midiCaptureSources, pluginEditorRelay, registerAudioPlaybackIpc, resetPlayback, setPluginEditorHooks, transportSnapshot } from './audioPlaybackIpc'
 import { registerTimecodeSyncIpc } from './timecodeSyncIpc'
 import type { ChaseTransportView } from '../shared/pictureOutputChase'
@@ -229,6 +239,7 @@ import { deleteJobOutputs, outputDeletionPlan } from './jobCleanup'
 import { probeSplitSource, sourceProblem } from './split'
 import { cleanSplitSettings, type SplitSettings } from '../shared/split'
 import { APP_DOMAIN, keyring } from './keyring'
+import { startVaultIfEnabled, vaultExePath } from './vault/startVault'
 import { bindSuspendWipe } from './suspendWipe'
 import { diskEncryptionStatus, DISK_ENCRYPTION_SETTINGS_URI } from './diskEncryptionStatus'
 import { createRecentsCleaner } from './winTraces'
@@ -306,6 +317,7 @@ import { modelKey } from './index/semantic'
 import { starterSet } from '../shared/smart'
 import { assetSrc } from './library/service'
 import { createPackIndexer } from './library/samplePacks'
+import { PRODUCTION_SOUND_PACK_PINS, SoundPackService } from './library/soundPackService'
 import { configureCombine, defaultRemoveAdded, startCombineJob, removeCombineAdded, combineJobReport } from './library/combine'
 import { DEFAULT_AUTO_LOCK, PREP_POLICIES, isProtectedPath, type DomainRecord, type LibraryOp, type PrepPolicy, type TransferProgress } from '../shared/library'
 import {
@@ -313,7 +325,8 @@ import {
   clearSecurityLog,
   closeSection,
   dismissAlert,
-  getDataKey,
+  getDataKeyLive,
+  getDataKeyHandle,
   getSecurityLog,
   getSecurityState,
   inDecoy,
@@ -556,7 +569,7 @@ const documentLifetime = new ProjectLifetime({
   editorCurrent: owner => registry.editorId() === owner && !!win && !win.isDestroyed(),
   profileAvailable: () => !lifetimeEnding && !lingering && !isLocked() && !inDecoy() && getRole().kind !== 'picker',
   profileEncrypted: isEncrypted,
-  appKeyAvailable: () => getDataKey()?.length === 32,
+  appKeyAvailable: () => getDataKeyHandle() !== null,
   projectKeyAvailable: id => openProjectIds().includes(id) && keyring.isUnlocked(id, 'project'),
   drain: () => withStoppedRecording(async () => {})
 })
@@ -666,6 +679,9 @@ let midiProjectToken: string | null = null
 /** Set when a project file was just opened successfully: the window's following `projectChanged` must keep the path-hash token
  * (a random one would make takes from an earlier session unrecoverable). Consumed by that call; a new/closed project gets a random id. */
 let midiTokenFromOpen: string | null = null
+/** Wired in registerIpc: openProjectFile must dispose any live MIDI take even when the renderer never fires projectChanged
+ * (locked-file open, hung window). Idempotent with the IPC path. */
+let resetMidiHostForProjectChange: (() => Promise<void>) | null = null
 
 /** Protected project files that asked for their password; only these can be unlocked by path. */
 const lockedFiles = new Set<string>()
@@ -691,6 +707,8 @@ async function openProjectFile(file: string): Promise<OpenedProject | LockedProj
   bumpProjectGeneration() // a take started on the previous project must fail closed (DAW-D3)
   midiProjectToken = createHash('sha256').update(path.resolve(file).toLowerCase()).digest('hex').slice(0, 32)
   midiTokenFromOpen = null
+  // Dispose before the open continues: generation bump alone leaves the flusher registered until the window's projectChanged.
+  try { await resetMidiHostForProjectChange?.() } catch { /* take already revoked by the generation bump; journal kept */ }
   try {
     const opened = await openedProject(file, await readProject(file))
     midiTokenFromOpen = midiProjectToken
@@ -1113,6 +1131,7 @@ function createWindow(): void {
   if (forcedCrash) {
     const wc = win.webContents
     wc.once('did-finish-load', () => {
+      if (testPlantKey(process.env, app.isPackaged)) plantTestKey(app.getPath('userData'))
       diagLog()?.log('warn', 'main', 'forced-crash', undefined, { target: forcedCrash })
       setTimeout(() => (forcedCrash === 'renderer' ? wc.forcefullyCrashRenderer() : process.crash()), 1500)
     })
@@ -1159,6 +1178,36 @@ const models = new ModelManager({
   }
 })
 
+/** Optional sound packs (SOUND-PACKS / REACH-03): local install + Loop browser feed; remote disabled. */
+const soundPacks = new SoundPackService({
+  defaultRoot: path.join(app.getPath('userData'), 'SoundLibrary'),
+  rootConfigPath: path.join(app.getPath('userData'), 'sound-library-root.json'),
+  pins: PRODUCTION_SOUND_PACK_PINS,
+  blocked: () => (inDecoy() ? 'decoy' : isLocked() ? 'locked' : null),
+  canManage: () => !isGuestRole() && getRole().kind !== 'picker',
+  onProgress: (p) => {
+    if (!inDecoy() && !isLocked()) broadcast('soundPacks:progress', p)
+  },
+  pickRoot: async () => {
+    if (!win) return null
+    const res = await dialog.showOpenDialog(win, {
+      title: 'Choose sound library folder',
+      properties: ['openDirectory', 'createDirectory']
+    })
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]!
+  },
+  pickZip: async () => {
+    if (!win) return null
+    const res = await dialog.showOpenDialog(win, {
+      title: 'Import sound pack zip',
+      properties: ['openFile'],
+      filters: [{ name: 'Sound pack', extensions: ['zip'] }]
+    })
+    return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]!
+  }
+})
+void soundPacks.init().catch(() => {})
+
 /** Assistant language-model server (plan L1a): started on demand by main only (L2), killed on lock, decoy, quit and after 120 s idle. */
 const llama = new LlamaServer({
   prepare: createPrepare(modelsRoot(modelsDefaultRoot(app.getPath('appData'), DATA_FOLDER)), MODELS, async () => {
@@ -1186,7 +1235,7 @@ const assistant = new Assistant({
  */
 const chatFile = (): string => path.join(app.getPath('userData'), 'assistant-chats.bin')
 const chats = new ChatStore({
-  io: () => (isGuestRole() || inDecoy() ? null : fileIo({ file: chatFile(), key: getDataKey, encrypted: isEncrypted }))
+  io: () => (isGuestRole() || inDecoy() ? null : fileIo({ file: chatFile(), key: getDataKeyHandle, encrypted: isEncrypted }))
 })
 
 /** Optional online assistant (plan L7): off by default, own key, exact text shown and confirmed for every request, never protected text. */
@@ -1228,6 +1277,7 @@ async function assistantStatus(): Promise<AssistantStatus> {
 /** Lock, decoy and quit: ends downloads, the conversation, the model server and the index worker. Safe to call repeatedly. */
 function stopAiForLock(): void {
   models.cancelAll()
+  soundPacks.cancelActive()
   assistant.clear()
   chats.reset()
   cloud.cancel()
@@ -1635,6 +1685,14 @@ function registerIpc(): void {
   handle('models:download', (_e, id: unknown) => models.download(id))
   handle('models:cancel', (_e, id: unknown) => models.cancel(id))
   handle('models:remove', (_e, id: unknown) => models.remove(id))
+  // Sound packs (REACH-03): list/listLoops feed the Loop browser; install is local-zip only (empty pins → unknown-pack).
+  handle('soundPacks:list', () => soundPacks.list())
+  handle('soundPacks:listLoops', () => soundPacks.listLoops())
+  handle('soundPacks:setRoot', () => soundPacks.setRoot())
+  handle('soundPacks:install', (_e, packId: unknown) => soundPacks.install(packId))
+  handle('soundPacks:cancel', () => soundPacks.cancel())
+  handle('soundPacks:verify', (_e, packId: unknown) => soundPacks.verify(packId))
+  handle('soundPacks:remove', (_e, packId: unknown, confirmed: unknown) => soundPacks.remove(packId, confirmed))
   handle('profile:set', (_e, patch: unknown) => {
     if (isGuestRole()) throw new Error('A guest session cannot change profile settings.')
     return setProfile(patch)
@@ -1927,7 +1985,7 @@ function registerIpc(): void {
     const refusal = await privacyRefusal({ kind: 'lock', mode })
     if (refusal) return refusal
     const change = async () => {
-      if (mode === 'off' && getDataKey() && await domainOwnsAudio(APP_DOMAIN)) return { ok: false as const, error: 'The app lock still protects encrypted recordings or mixes. Keep the lock so their key is not lost. Removing audio protection needs a verified copy workflow that is not available yet.' }
+      if (mode === 'off' && getDataKeyHandle() &&await domainOwnsAudio(APP_DOMAIN)) return { ok: false as const, error: 'The app lock still protects encrypted recordings or mixes. Keep the lock so their key is not lost. Removing audio protection needs a verified copy workflow that is not available yet.' }
       return setPrimary(secretArg(auth), mode, secretArg(secret))
     }
     if (mode !== 'off') return change()
@@ -2338,8 +2396,11 @@ function registerIpc(): void {
     return { ok: true }
   })
   registerMidiFileIpc(handle)
+  registerBurnAudioCdIpc(handle)
+  registerBurnDataDiscIpc(handle)
   registerTrackTransferIpc(handle)
-  registerTrackPresetIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKey } })
+  registerTrackPresetIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle } })
+  registerMixTemplateIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle } })
   registerInterchangeIpc(handle)
   // DAW-D3 cp1c2b: the production MIDI capture host. Everything it needs (routes, tempo, clock position, project identity, lock
   // epoch, protection scope) is resolved here in main; the window only names intents and track ids. Available only behind musicStudio.
@@ -2362,6 +2423,7 @@ function registerIpc(): void {
     })
     return midiHost
   }
+  resetMidiHostForProjectChange = async () => { await midiHost?.resetForProjectChange() }
   registerMidiCaptureIpc(handle, {
     enabled: () => FLAGS.musicStudio === true,
     host: getMidiHost,
@@ -2399,6 +2461,20 @@ function registerIpc(): void {
   // Picture output (Phase 3) reads the same chase snapshot the transport follow uses — no second policy.
   pictureChaseView = () => timecodeSync.chaseView()
   app.on('before-quit', () => { void timecodeSync.stop() })
+  // Local automation API: off unless the test-hook switch is on (src/main/automation).
+  void startAutomation({
+    editor: () => win ?? null,
+    isLocked,
+    inDecoy,
+    // Fail closed: any lock/encryption on the profile or a protected project means no pixels leave the app (renderer-only surfaces are not visible here).
+    protectedVisible: () => isEncrypted() || lockConfigured() || editorProject?.protectedProject === true,
+    context: () => ({
+      projectLocked: isLocked(),
+      projectProtected: editorProject?.protectedProject === true,
+      projectEncrypted: isEncrypted(),
+      windowsOpen: !!win && !win.isDestroyed()
+    })
+  }).catch(() => undefined)
   handle('ops:policy', async () => ({ allowProtected: await aiAllowsProtected() }))
   handle('assistant:status', () => assistantStatus())
   // One assistant: the model answers and, where it fits, proposes a batch; the editor dry-runs it and the person approves
@@ -3232,6 +3308,56 @@ function registerIpc(): void {
     return { ok: true }
   })
 
+  // Maintenance centre (R14): health + confirm-gated repairs; locked/decoy gated; proxy/thumb busy gated.
+  registerMaintIpc(handle, {
+    reportsDir: path.join(app.getAppPath(), 'planning', 'reports'),
+    tempRoot: os.tmpdir(),
+    isLocked,
+    inDecoy,
+    // Proxies + audio waveforms share the proxy queue; thumbnails use the scheduler thumb lane.
+    derivedCacheBusy: () => {
+      const q = proxyQueueSize()
+      if (q.queued + q.running > 0) return true
+      return scheduler.snapshot().running.some((r) => r.label === 'making thumbnails' && r.count > 0)
+    },
+    storageInfo: async () => {
+      const [renderCache, proxies, thumbnails, backups, work] = await Promise.all([
+        dirUsage(renderCacheDir()),
+        dirUsage(proxiesDir()),
+        dirUsage(thumbsDir()),
+        dirUsage(backupsDir()),
+        dirUsage(workRoot())
+      ])
+      return { usage: { renderCache, proxies, thumbnails, backups, work }, encrypted: isEncrypted() }
+    },
+    previousRun: () =>
+      previousRun.previousCrashAt
+        ? { endedUncleanly: true as const, startedAt: previousRun.previousCrashAt }
+        : null,
+    clearStorage: async (kind) => {
+      if (kind === 'renderCache') {
+        if (renderActive()) {
+          return {
+            ok: false,
+            error:
+              'An export that is rendering or paused still uses these clips. Let it finish, or remove it in Jobs, first.'
+          }
+        }
+        await clearRenderCache()
+      } else if (kind === 'proxies') {
+        await clearProxies()
+        await forgetSteps(['proxy', 'wave'])
+      } else if (kind === 'thumbnails') {
+        await clearThumbnails()
+        await forgetSteps(['thumb'])
+      } else {
+        return { ok: false, error: 'That storage kind is not cleared from Maintenance.' }
+      }
+      return { ok: true }
+    },
+    openPath: (file) => shell.openPath(file)
+  })
+
   handle('preview:proxies', async (e, reqs: ProxyRequest[], priority: ProxyPriority) => {
     const list = (Array.isArray(reqs) ? reqs : [])
       .filter((r) => r && typeof r.path === 'string' && ['image', 'gif', 'video', 'audio', 'alpha', 'alphaMotion'].includes(r.kind))
@@ -3253,7 +3379,9 @@ function registerIpc(): void {
       const a = effectiveArrangement(project)
       const fps = project.render.fps
       work = await makeWorkDir('loudness')
-      return await measureMix(project, a, Math.round(a.duration * fps) / fps, work, abort.signal)
+      // Protected media: the loudness measurement's partial mixes are sealed scratch, not plain WAV in the temp folder.
+      const sealed = readsProtectedContent(project) && (await mmencWriteUsable(FFMPEG_BIN))
+      return await measureMix(project, a, Math.round(a.duration * fps) / fps, work, abort.signal, sealed)
     } catch (err) {
       return { error: abort.signal.aborted ? 'Cancelled.' : (err as Error).message.split('\n')[0] }
     } finally {
@@ -3553,7 +3681,33 @@ app.whenReady().then(async () => {
   if (dataMigration.status === 'failed') dialog.showErrorBox('Montage Maker could not update its data', dataMigration.message)
   setJobGate(() => acquireHeavyToken(scope))
   setInterval(() => void syncQuitInstall(), 5000).unref()
-  keyring.setAppKeySource(getDataKey)
+  // Key vault (dark until MM_KEY_VAULT=1): must run before any key handle exists. Declined fallback = no start.
+  try {
+    await startVaultIfEnabled({
+      env: process.env,
+      requireHash: app.isPackaged,
+      exePath: vaultExePath({ packaged: app.isPackaged, resourcesPath: process.resourcesPath, appPath: app.getAppPath() }),
+      confirmJsFallback: async (reason) => {
+        const r = await dialog.showMessageBox({
+          type: 'warning',
+          buttons: ['Quit', 'Continue without the key vault'],
+          defaultId: 0,
+          cancelId: 0,
+          title: 'Montage Maker',
+          message: 'The key vault could not start.',
+          detail: `${reason}\n\nContinuing keeps encryption keys inside the app process instead of the isolated vault process.`
+        })
+        return r.response === 1
+      },
+      log: (line) => console.warn(line),
+      onVaultDied: () => lock() // keys died with the vault: lock, the user re-unlocks and keys are re-derived
+    })
+  } catch (e) {
+    dialog.showErrorBox('Montage Maker', e instanceof Error ? e.message : String(e))
+    app.exit(1)
+    return
+  }
+  keyring.setAppKeySource(getDataKeyLive)
   configureLibrary(() => settings?.libraryDir)
   configureCombine({
     removeAdded: defaultRemoveAdded,

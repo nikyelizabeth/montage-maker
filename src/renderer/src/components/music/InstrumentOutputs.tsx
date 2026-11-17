@@ -42,15 +42,34 @@ export function InstrumentOutputs({ trackId, pluginName, offered, enabled, state
     <div data-testid="instrument-outputs" data-wait={wait}>
       <Section title="Outputs">
         {/* one output per row (.ui-field is inline-flex; a block wrapper keeps each box and its hint on its own line) */}
-        <div><Checkbox label={`${outputBusName(0)} (this track)`} checked locked onChange={() => undefined} testId="instrument-output-0" /></div>
+        <div>
+          <Checkbox
+            label={`${outputBusName(0)} (this track)`}
+            checked
+            locked
+            title="Output 1 always plays on this track"
+            onChange={() => undefined}
+            testId="instrument-output-0"
+          />
+        </div>
         {Array.from({ length: Math.min(offered, 8) - 1 }, (_, i) => i + 1).map((bus) => {
           const l = linked.find((x) => x.bus === bus)
           return (
             <div key={bus} className="mu-outputs-row">
               <Checkbox label={outputBusName(bus)} checked={!!l} hint={l ? `Mixer channel: ${l.name}` : undefined}
                 onChange={(on) => toggle(bus, on)} testId={`instrument-output-${bus}`} />
-              {l ? <Button kind="ghost" data-testid={`instrument-output-show-${bus}`} aria-label={`Show ${l.name} in the mixer`}
-                title={`Select ${l.name} and scroll the mixer to it`} onClick={() => show(l.trackId, l.name)}>Show in mixer</Button> : null}
+              {l ? (
+                <Button
+                  kind="ghost"
+                  className="mu-outputs-show"
+                  data-testid={`instrument-output-show-${bus}`}
+                  aria-label={`Show ${l.name} in the mixer`}
+                  title={`Select ${l.name} and scroll the mixer to it`}
+                  onClick={() => show(l.trackId, l.name)}
+                >
+                  ↗ Show in mixer
+                </Button>
+              ) : null}
             </div>
           )
         })}

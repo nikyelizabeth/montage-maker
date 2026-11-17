@@ -114,12 +114,15 @@ export function isAddHomeMenuId(id: string): id is 'link:add-home' | 'page:add-h
 }
 
 /** Media choose-menu download modes. */
-export function isMediaFetchMenuId(id: string): id is 'media:download' | 'media:library' | 'media:convert' {
-  return id === 'media:download' || id === 'media:library' || id === 'media:convert'
+export function isMediaFetchMenuId(id: string): id is 'media:download' | 'media:library' | 'media:project' | 'media:convert' {
+  return id === 'media:download' || id === 'media:library' || id === 'media:project' || id === 'media:convert'
 }
 
-export function mediaFetchMode(id: 'media:download' | 'media:library' | 'media:convert'): 'download' | 'library' | 'convert' {
+export function mediaFetchMode(
+  id: 'media:download' | 'media:library' | 'media:project' | 'media:convert'
+): 'download' | 'library' | 'project' | 'convert' {
   if (id === 'media:library') return 'library'
+  if (id === 'media:project') return 'project'
   if (id === 'media:convert') return 'convert'
   return 'download'
 }

@@ -1,0 +1,26 @@
+/* Acoustic Space Designer wizard ("Measure a room…"): shared Dialog, tokens only. */
+/* The scrim centres its content (shrink to fit), so the L width is set here: one width for every step, no jumping footer. */
+.ui-dialog.space-designer { width: min(760px, calc(100vw - var(--space-6) * 2)); }
+.space-steps { display: flex; gap: var(--space-3); margin: 0 0 var(--space-3); padding: 0; list-style: none; font-size: var(--font-xs); color: var(--muted); }
+.space-steps li.is-current { color: var(--text); font-weight: 600; }
+.space-step { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); }
+.space-step > .space-overview, .space-step > .space-grid, .space-step > .ui-textfield, .space-step > .ui-progress { align-self: stretch; }
+.space-row { display: flex; gap: var(--space-3); flex-wrap: wrap; }
+.space-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2) var(--space-8); }
+/* label | slider | value in fixed columns: the value sits right after its own slider at every window width */
+.space-grid .ui-slider { display: grid; grid-template-columns: calc(var(--space-8) * 3.5) minmax(0, 1fr) calc(var(--space-8) * 1.5); gap: var(--space-3); }
+.space-grid .ui-slider-readout { min-width: 0; text-align: start; }
+.space-hint { font-size: var(--font-xs); color: var(--muted); }
+/* level verdict is a status line (state colour + left rule), not a field */
+.space-verdict { font-size: var(--font-md); padding-inline-start: var(--space-3); border-inline-start: var(--space-1) solid var(--muted); color: var(--text); }
+.space-verdict.is-ok { border-inline-start-color: var(--state-success); }
+.space-verdict.is-low { border-inline-start-color: var(--state-warning); }
+.space-verdict.is-none, .space-verdict.is-clipping { border-inline-start-color: var(--state-error); }
+.space-overview { display: flex; align-items: flex-end; gap: 1px; height: calc(var(--space-7) * 4); padding: var(--space-2); border: var(--border-thin, 1px) solid var(--border); border-radius: var(--radius-sm); background: var(--surface-raised, var(--panel)); }
+.space-overview-bar { flex: 1 1 0; min-width: 1px; background: var(--accent); }
+/* IR panel: Import and Measure side by side, the saved-space picker on its own line below them */
+.fx-conv-ir .ui-textfield { flex-basis: 100%; min-width: 0; }
+/* IR source sits at the top of its row (no empty block above it when the import side wraps), label left like the field labels */
+.fx-conv-row:has(> .fx-conv-ir) { align-items: flex-start; }
+.fx-conv-row > .fx-param .ui-segmented-field { align-items: flex-start; }
+.fx-conv-row > .fx-param .ui-segmented-label { font-size: var(--font-md); color: var(--text); }

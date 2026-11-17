@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { enablePatches, produce } from 'immer'
 import {
   LYRIC_ANALYSIS_ASSIST,
+  LYRICS_FEATURE,
   applyLyricOp,
   cleanLyricEvents,
   eventsFromLrc,
@@ -11,6 +13,62 @@ import {
   undoLyricApply,
   type LyricEvent,
 } from '../src/shared/montage/lyrics'
+import { generateArrangement } from '../src/shared/montage/generate'
+import { deriveRequires, KNOWN_FEATURES, normalizeProject, withRequires } from '../src/shared/montage/migrate'
+import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
+import type { Batch, OpsContext } from '../src/shared/oplayer/types'
+import { normalizePanels } from '../src/shared/project'
+import { DEFAULT_AUTO_LAYOUT, DEFAULT_RENDER_SETTINGS, type MediaItem, type Project } from '../src/shared/types'
+
+enablePatches()
+
+const item = (i: number): MediaItem => ({
+  id: `m${i}`,
+  path: `C:/lib/${i}`,
+  name: `${i}`,
+  kind: 'image',
+  naturalDuration: null,
+  width: 1000,
+  height: 800,
+  durationOverride: 2,
+  filter: 'inherit',
+  panels: [],
+  assetId: `a${i}`
+})
+function project(): Project {
+  const render = {
+    ...DEFAULT_RENDER_SETTINGS,
+    fps: 30,
+    autoLayout: { ...DEFAULT_AUTO_LAYOUT, enabled: true, minPanels: 2, maxPanels: 2, sceneLength: 4 }
+  }
+  const r = {
+    media: [item(0), item(1), item(2), item(3)],
+    audio: [],
+    render,
+    panels: normalizePanels([], render.layout),
+    seed: 3
+  }
+  return { version: 4, ...r, arrangement: generateArrangement(r) } as Project
+}
+const ctx: OpsContext = {
+  allowProtected: true,
+  mediaItem: () => null,
+  lib: () => null,
+  folderExists: () => false,
+  folderProtected: () => false,
+  collection: () => null
+}
+const batch = (op: string, args: Record<string, unknown>): Batch => ({
+  v: 1,
+  label: 'ly',
+  ops: [{ id: 'o0', op, args }]
+})
+const run = (p: Project, op: string, args: Record<string, unknown>): Project => {
+  const b = batch(op, args)
+  const plan = planBatch(p, b, 'user', ctx)
+  assert.equal(plan.ok, true, plan.errors.join())
+  return produce(p, (d) => applyProjectBatch(d, b, ctx))
+}
 
 test('add / set / remove each leave one undo snapshot', () => {
   const a0 = applyLyricOp([], { type: 'add', t: 2.5, text: '  Hello\nworld  ' })
@@ -148,4 +206,53 @@ test('parseLrc + importReplace / importAppend with undo', () => {
   assert.equal(appended.next.length, 2)
   // Duplicate id from import is remapped.
   assert.notEqual(appended.next[0]!.id, appended.next[1]!.id)
+})
+
+test('arrangement.lyrics persist: normalize, requires stamp, regenerate keeps, lyric.* ops', () => {
+  assert.ok(KNOWN_FEATURES.includes(LYRICS_FEATURE))
+  const p0 = project()
+  assert.equal(p0.arrangement.lyrics, undefined)
+  assert.equal(deriveRequires(p0).includes(LYRICS_FEATURE), false)
+
+  const p1 = run(p0, 'lyric.add', { t: 2.5, text: '  Hello\nworld  ' })
+  assert.deepEqual(p1.arrangement.lyrics, [{ id: 'ly1', t: 2.5, text: 'Hello world', source: 'manual' }])
+  assert.ok(deriveRequires(p1).includes(LYRICS_FEATURE))
+  assert.deepEqual(withRequires(p1).requires, [LYRICS_FEATURE])
+
+  const raw = JSON.parse(JSON.stringify(p1)) as Project
+  raw.arrangement.lyrics = [
+    { id: 'a', t: 1, text: 'ok', source: 'manual' },
+    { id: 'a', t: 2, text: 'dup' },
+    { id: 'b', t: -1, text: 'neg' },
+    { id: 'c', t: 4, end: 3, text: 'x\u0000y', source: 'import' },
+    7
+  ] as never
+  const cleaned = normalizeProject(raw).arrangement.lyrics!
+  assert.deepEqual(cleaned, [
+    { id: 'a', t: 1, text: 'ok', source: 'manual' },
+    { id: 'c', t: 4, text: 'x y', source: 'import' }
+  ])
+
+  const kept = run(p0, 'lyric.add', { t: 1, text: 'Keep' })
+  const again = generateArrangement({
+    media: kept.media,
+    audio: [],
+    render: kept.render,
+    panels: kept.panels,
+    seed: 9,
+    arrangement: kept.arrangement
+  })
+  assert.equal(again.lyrics![0].text, 'Keep')
+
+  const p2 = run(p1, 'lyric.set', { id: 'ly1', t: 4, end: 6, text: 'Part' })
+  assert.deepEqual(p2.arrangement.lyrics![0], {
+    id: 'ly1',
+    t: 4,
+    end: 6,
+    text: 'Part',
+    source: 'manual'
+  })
+  const p3 = run(p2, 'lyric.remove', { id: 'ly1' })
+  assert.equal(p3.arrangement.lyrics, undefined)
+  assert.equal(planBatch(p1, batch('lyric.set', { id: 'nope', t: 1 }), 'user', ctx).ok, false)
 })

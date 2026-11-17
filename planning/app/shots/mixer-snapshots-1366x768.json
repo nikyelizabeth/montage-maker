@@ -1,0 +1,284 @@
+{
+  "size": "1366x768",
+  "shots": [
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-mirage-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-studio-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-hardware-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-light-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-gray-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-pink-1366x768.png",
+    "C:\\Users\\nickh\\Projects\\montage-maker-dev\\planning\\app\\shots\\mixer-snapshots-hc-1366x768.png"
+  ],
+  "base": {
+    "left": -15.051934407703973,
+    "right": -15.051713380047701
+  },
+  "movedDb": -13.849919096709243,
+  "diff": [
+    "Left | Fader | -13.8 dB | 0.0 dB"
+  ],
+  "panelByTheme": {
+    "mirage": {
+      "bg": "rgb(23, 26, 33)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    },
+    "studio": {
+      "bg": "rgb(22, 24, 29)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    },
+    "hardware": {
+      "bg": "rgb(20, 22, 26)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    },
+    "light": {
+      "bg": "rgb(255, 255, 255)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    },
+    "gray": {
+      "bg": "rgb(54, 57, 63)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    },
+    "pink": {
+      "bg": "rgb(40, 23, 35)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    },
+    "hc": {
+      "bg": "rgb(10, 10, 15)",
+      "opaque": true,
+      "inWindow": true,
+      "width": 440
+    }
+  },
+  "recallMsg": null,
+  "recalled": {
+    "left": -15.051934407703973,
+    "right": -15.051713380047701
+  },
+  "templateMsg": "Saved template \"Mix 2\".",
+  "templates": 1,
+  "opener": {
+    "cls": "ui-btn ui-btn-secondary mixsnap-sum",
+    "text": "Snapshots ▾",
+    "list": "none",
+    "border": "solid 1px",
+    "bg": "rgb(30, 34, 43)",
+    "h": 32
+  },
+  "many": {
+    "items": 8,
+    "scrollH": 847,
+    "clientH": 536,
+    "max": "537.6px",
+    "vh": 768,
+    "shadow": "rgba(0, 0, 0, 0.35) 0px 4px 12px 0px",
+    "panelTop": 456,
+    "headerBottom": 456,
+    "panelZ": 200,
+    "toastZ": 300,
+    "inWindow": true
+  },
+  "manyByTheme": {
+    "mirage": true,
+    "studio": true,
+    "hardware": true,
+    "light": true,
+    "gray": true,
+    "pink": true,
+    "hc": true
+  },
+  "walk": [
+    {
+      "inPanel": true,
+      "id": "mixsnap-ab-b",
+      "text": "B",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-name",
+      "text": "",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-save",
+      "text": "Save mix",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-save-template",
+      "text": "Save as template",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-recall",
+      "text": "Recall",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-compare",
+      "text": "Compare",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-update",
+      "text": "Update",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-rename",
+      "text": "Rename",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-remove",
+      "text": "Remove",
+      "ring": true,
+      "visible": true
+    },
+    {
+      "inPanel": true,
+      "id": "mixsnap-recall",
+      "text": "Recall",
+      "ring": true,
+      "visible": true
+    }
+  ],
+  "openerRing": {
+    "inPanel": false,
+    "id": "mixer-snapshots",
+    "text": "Snapshots ▾",
+    "ring": true,
+    "visible": true
+  },
+  "openedByKey": true,
+  "results": [
+    {
+      "name": "the stereo WAV is imported and the project saved",
+      "pass": true
+    },
+    {
+      "name": "both strips in the mixer",
+      "pass": true
+    },
+    {
+      "name": "baseline export",
+      "pass": true
+    },
+    {
+      "name": "Snapshots menu opens",
+      "pass": true
+    },
+    {
+      "name": "Save mix pressed",
+      "pass": true
+    },
+    {
+      "name": "snapshot \"Rough\" saved in the project",
+      "pass": true
+    },
+    {
+      "name": "Left fader moved down",
+      "pass": true
+    },
+    {
+      "name": "Compare lists Left · Fader and nothing else",
+      "pass": true
+    },
+    {
+      "name": "menu panel opaque and inside the window (every theme)",
+      "pass": true
+    },
+    {
+      "name": "Recall pressed",
+      "pass": true
+    },
+    {
+      "name": "Recall brings Left back to 0 dB",
+      "pass": true
+    },
+    {
+      "name": "export after recall matches the baseline (within 0.05 dB)",
+      "pass": true
+    },
+    {
+      "name": "one Ctrl Z takes the recall back",
+      "pass": true
+    },
+    {
+      "name": "switch to B",
+      "pass": true
+    },
+    {
+      "name": "switch to A",
+      "pass": true
+    },
+    {
+      "name": "A: Right back to 0 dB, Left still at the moved level",
+      "pass": true
+    },
+    {
+      "name": "B: Right at its B level again",
+      "pass": true
+    },
+    {
+      "name": "Save as template lists one template",
+      "pass": true
+    },
+    {
+      "name": "Apply template pressed",
+      "pass": true
+    },
+    {
+      "name": "template brings Right back to its saved level",
+      "pass": true
+    },
+    {
+      "name": "S1 opener: shared button chrome, \"Snapshots ▾\" with a space, no marker",
+      "pass": true
+    },
+    {
+      "name": "8 snapshots listed; the panel scrolls inside 70vh and stays in the window",
+      "pass": true
+    },
+    {
+      "name": "S2 panel: popover shadow, opens below the whole mixer header, toasts layered above it",
+      "pass": true
+    },
+    {
+      "name": "8-snapshot panel open in every theme shot",
+      "pass": true
+    },
+    {
+      "name": "Tab walk: Enter opens the panel, Tab moves through its controls with a visible ring",
+      "pass": true
+    }
+  ],
+  "passAll": true
+}

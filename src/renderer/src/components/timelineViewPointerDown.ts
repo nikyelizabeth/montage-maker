@@ -21,7 +21,9 @@ import {
   musicMixBtnEdit,
   nextSceneSelection,
   panelLabelBtnIndex,
+  panelLaneBtnEdit,
   panelSoundBtnEdit,
+  panelTrackBtnEdit,
   panelsSummaryScrubs,
   rulerBandKind
 } from './timelineViewPointerDownHelpers'
@@ -63,8 +65,14 @@ export type TimelinePointerDownCtx = {
   markerAt: (x: number) => Marker | null
   musicAt: (x: number) => { m: { clip: MusicClip; start: number }; edge: 'start' | 'end' | null } | null
   sceneEdgeAt: (x: number) => Scene | null
-  headerCtl: (r: number) => { sub: string; btns: boolean }
-  headerBtnAt: (x: number) => number
+  headerCtl: (r: number) => { sub: string; btns: boolean; lockBtns: boolean; trackBtns?: boolean }
+  headerBtnAt: (x: number, lockBtns?: boolean, trackBtns?: boolean) => number
+  /** Toggle lane lock / sync lock for a panel row or the music lane (CE-sync-lock). */
+  editLaneLock?: (target: 'music' | number, kind: 'lock' | 'sync', next: boolean, undoLabel: string) => void
+  /** Hide / named colour for a panel row or the music lane (TL-track-state-b). */
+  editLaneTrack?: (target: 'music' | number, kind: 'hide' | 'color', value: boolean | string, undoLabel: string) => void
+  laneFlagsAt?: (row: number) => { locked?: boolean; syncLock?: boolean; hidden?: boolean; color?: string }
+  musicLaneFlags?: () => { locked?: boolean; syncLock?: boolean; hidden?: boolean; color?: string }
   blockAt: (row: TimelineBlock[] | undefined, t: number) => TimelineBlock | null
   textPointerDown: (e: React.PointerEvent<HTMLDivElement>, x: number, y: number) => void
   ovPointerDown: (e: React.PointerEvent<HTMLDivElement>, x: number, y: number) => void
@@ -144,7 +152,22 @@ function pointerDownAddOrBottom(
 function pointerDownMusic(ctx: TimelinePointerDownCtx, el: HTMLDivElement, e: React.PointerEvent<HTMLDivElement>, x: number, y: number): boolean {
   if (!ctx.inMusic(y)) return false
   if (x < ctx.LABEL_W && ctx.editable && ctx.LABEL_W >= 120) {
-    const edit = musicMixBtnEdit(ctx.headerBtnAt(x), ctx.project.render.audioMix)
+    const lockBtns = ctx.LABEL_W >= 150
+    const trackBtns = ctx.LABEL_W >= 186
+    const k = ctx.headerBtnAt(x, lockBtns, trackBtns)
+    const flags = ctx.musicLaneFlags?.() ?? {}
+    const lane = panelLaneBtnEdit(k, { ...flags, label: 'Music' })
+    if (lane && ctx.editLaneLock) {
+      ctx.editLaneLock('music', lane.kind, lane.next, lane.undoLabel)
+      return true
+    }
+    const track = panelTrackBtnEdit(k, { ...flags, label: 'Music' })
+    if (track && ctx.editLaneTrack) {
+      if (track.kind === 'hide') ctx.editLaneTrack('music', 'hide', track.next, track.undoLabel)
+      else ctx.editLaneTrack('music', 'color', track.next, track.undoLabel)
+      return true
+    }
+    const edit = musicMixBtnEdit(k, ctx.project.render.audioMix)
     if (edit) ctx.editMix(edit.label, edit.patch)
     return true
   }
@@ -281,7 +304,23 @@ function pointerDownLabelColumn(
 ): boolean {
   if (x >= ctx.LABEL_W) return false
   const lr = ctx.rowAt(y)
-  const k = panelLabelBtnIndex(lr, lr >= 0 && ctx.headerCtl(lr).btns, ctx.headerBtnAt(x))
+  const hdr = lr >= 0 ? ctx.headerCtl(lr) : { btns: false, lockBtns: false, trackBtns: false, sub: '' }
+  const k = panelLabelBtnIndex(lr, hdr.btns, ctx.headerBtnAt(x, hdr.lockBtns, hdr.trackBtns))
+  if (lr >= 0) {
+    const label = `panel ${lr + 1}`
+    const flags = ctx.laneFlagsAt?.(lr) ?? {}
+    const lane = panelLaneBtnEdit(k, { ...flags, label })
+    if (lane && ctx.editLaneLock) {
+      ctx.editLaneLock(lr, lane.kind, lane.next, lane.undoLabel)
+      return true
+    }
+    const track = panelTrackBtnEdit(k, { ...flags, label })
+    if (track && ctx.editLaneTrack) {
+      if (track.kind === 'hide') ctx.editLaneTrack(lr, 'hide', track.next, track.undoLabel)
+      else ctx.editLaneTrack(lr, 'color', track.next, track.undoLabel)
+      return true
+    }
+  }
   const edit = panelSoundBtnEdit(k, lr, ctx.project.panels[lr])
   if (edit) ctx.editPanelSound(lr, edit.patch, edit.label)
   return true

@@ -12,11 +12,11 @@ import path from 'node:path'
 import { isDriveRoot, isPathInside, normalizeWinPath } from '../shared/sandbox/policy'
 import {
   MAX_SCANNER_OUTPUT, TRUSTED_SCAN_TITLE, applyScanOutcome, canScanTrusted, cleanClaimedVendor, emptyScanCache, findEntry, needsScan,
-  needsScannerRetry, parseScanCache, parseScannerOutput, trustedScanWarning,
+  needsScannerRetry, parseScanCache, parseScannerOutput, pluginFormatForPath, trustedScanWarning,
   type FileStamp, type ScanCache, type ScanOutcome,
 } from '../shared/plugins/scan'
 import { writeAtomic } from './atomic'
-import { decryptBuffer, encryptBuffer } from './crypto'
+import { decryptBuffer, encryptBuffer, type BufferKey } from './crypto'
 
 export const SCAN_TIMEOUT_MS = 30_000
 export const SCAN_CONCURRENCY = 2
@@ -128,7 +128,8 @@ export function runScanner(cmd: ScannerCommand, pluginPath: string, opts: { time
         resolve({ kind: 'crash', detail: c })
         return
       }
-      const parsed = parseScannerOutput(Buffer.concat(chunks).toString('utf8'))
+      // The answer must describe plugins of the file's own format (a .clap answering VST3 records is invalid output).
+      const parsed = parseScannerOutput(Buffer.concat(chunks).toString('utf8'), pluginFormatForPath(pluginPath) ?? undefined)
       resolve(parsed.ok ? { kind: 'ok', plugins: parsed.plugins } : { kind: 'invalid-output', detail: parsed.detail })
     })
   })
@@ -456,6 +457,14 @@ export function standardVst3Folders(env: NodeJS.ProcessEnv = process.env): strin
   return out
 }
 
+/** The standard per-machine and per-user CLAP folders on Windows (CLAP's documented search locations). */
+export function standardClapFolders(env: NodeJS.ProcessEnv = process.env): string[] {
+  const out: string[] = []
+  if (env.CommonProgramFiles) out.push(path.win32.join(env.CommonProgramFiles, 'CLAP'))
+  if (env.LOCALAPPDATA) out.push(path.win32.join(env.LOCALAPPDATA, 'Programs', 'Common', 'CLAP'))
+  return out
+}
+
 /**
  * A user-added scan folder: absolute local drive path (no UNC/device/stream), not a drive root, and not inside or
  * containing Mirage data, a project or Library folder (deny roots). Returns the cleaned path or a reason.
@@ -474,10 +483,12 @@ export interface PluginFile extends FileStamp {
 }
 
 /**
- * Walks the folders for `*.vst3` files and bundles. Links/junctions are not followed (a link could lead outside the
- * folder), depth and count are capped, unreadable folders are skipped.
+ * Walks the folders for `*.vst3` files and bundles, plus `*.clap` files when `opts.clap` is set. Links/junctions are not
+ * followed (a link could lead outside the folder), depth and count are capped, unreadable folders are skipped.
+ * `clap` stays off in the app until CLAP hosting is complete: a scanner built without the CLAP SDK answers "no plugin"
+ * for a .clap, which would quarantine a real plugin (check `mm-plugin-scanner --formats` before turning it on).
  */
-export async function listPluginFiles(folders: string[], maxFiles = MAX_PLUGIN_FILES): Promise<PluginFile[]> {
+export async function listPluginFiles(folders: string[], maxFiles = MAX_PLUGIN_FILES, opts: { clap?: boolean } = {}): Promise<PluginFile[]> {
   const out: PluginFile[] = []
   const seen = new Set<string>()
   const add = async (p: string, binary: string): Promise<void> => {
@@ -496,7 +507,10 @@ export async function listPluginFiles(folders: string[], maxFiles = MAX_PLUGIN_F
       if (d.isSymbolicLink()) continue
       const full = path.join(dir, d.name)
       const isVst3 = d.name.toLowerCase().endsWith('.vst3')
-      if (d.isFile() && isVst3) await add(full, full)
+      // CLAP on Windows is a single DLL file named *.clap (no bundle form).
+      const isClap = !!opts.clap && d.name.toLowerCase().endsWith('.clap')
+      if (d.isFile() && (isVst3 || isClap)) await add(full, full)
+      else if (isClap) continue
       else if (d.isDirectory() && isVst3) {
         const bin = path.join(full, 'Contents', process.arch === 'arm64' ? 'arm64x-win' : 'x86_64-win', d.name)
         if ((await lstat(path.join(full, 'Contents')).catch(() => null))?.isSymbolicLink()) continue
@@ -564,7 +578,7 @@ export const CACHE_NAME = 'plugincache'
 export interface CacheCrypto {
   encrypted(): boolean
   /** The profile's data key, only while unlocked. */
-  key(): Buffer | null
+  key(): BufferKey | null
 }
 
 export type CacheLoad = { cache: ScanCache; state: 'ok' | 'new' | 'rebuilt' | 'locked' }

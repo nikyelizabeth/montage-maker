@@ -9,6 +9,7 @@ import { TrackPresetDialog } from './TrackPresetDialog'
 import { InfoTip } from '../InfoTip'
 import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../../../../shared/audioGraph'
 import { stripArm } from '../../../../shared/music/recording'
+import { armSafeReasonLabel } from '../../../../shared/music/recordSafe'
 import { useRecStrips } from '../../store/recStrips'
 import { isViewWindow } from '../../store/project'
 import { onAudioMeters } from '../../store/viewUi'
@@ -27,8 +28,18 @@ import { MidiLearnDialog } from './MidiLearnDialog'
 import { TunerPanel } from './TunerPanel'
 import { MonitorPanel } from './MonitorPanel'
 import { MasteringPanel } from './MasteringPanel'
+import { MeterOptionsPanel } from './meterScopesView'
+import { useBridgeLevel, useMeterBridge } from './meterOptions'
+import { meterReadout } from '../../../../shared/meterBridge'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
+import { MixerVcaStrips, VcaMemberChip } from './mixerVca'
+import { SnapshotMenu, StripSnapshotAb } from './snapshotPanel'
+import { MixerLoudnessBlock, MixerViewsMenu } from './mixerViews'
+import { abToggleCommand } from '../../../../shared/music/mixerSnapshot'
+import { ModulationDialog } from './modulationPanel'
+import { addVcaCommand, readVcas, vcaTrackIds } from '../../../../shared/music/vca'
+import { addMacroCommand, readMacros } from '../../../../shared/music/macros'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
 import { pluginChips, pluginSlotsAvailable, setPluginsDialog, startSlotNotices, useChainRuntime, useInstalledPlugins, usePluginsDialog, type ChipStatus } from '../../store/plugins'
 import { PluginSlotsDialog } from './PluginSlotsDialog'
@@ -214,16 +225,23 @@ function RoutingControls({ section, track }: { section: MusicSection; track: Mus
 }
 
 /**
- * MX-1: post-fader level of one strip, from the audio thread's per-block reports. Left and right peak bars share one peak hold, the
+ * MX-1: level of one strip (post-fader, or pre-fader when chosen in Meter options), from the audio thread's per-block reports. Left and right peak bars share one peak hold, the
  * RMS bar is the louder channel, and the CLIP latch (a sample at or above 0 dBFS) stays lit until it is clicked.
  */
 function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Element {
   const lv = useStripLevel(id)
+  // Meter options (Tools › Meters): which bars, how fast they fall, how long the hold stays. Display only.
+  const opts = useMeterBridge()
+  const b = useBridgeLevel(lv, opts)
+  const hold = opts.hold === 'off' ? undefined : b.holdDb
+  // The numeric peak follows the tap; CLIP and max stay post-fader (what leaves the strip).
+  const preTap = opts.tap === 'pre' && lv.pre !== null
+  const peakReadDb = preTap ? Math.max(b.peakDbL, b.peakDbR) : lv.hold.db
   return (
-    <div className="mx-meters" data-testid="mixer-strip-meters" data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-gr={lv.grDb.toFixed(2)} data-clip={lv.clip}>
-      <LevelMeter kind="peak" db={lv.peakDbL} hold={lv.hold.db} label={`${name} left`} vertical />
-      <LevelMeter kind="peak" db={lv.peakDbR} hold={lv.hold.db} label={`${name} right`} vertical />
-      <LevelMeter kind="rms" db={lv.rmsDb} label={name} vertical />
+    <div className="mx-meters" data-testid="mixer-strip-meters" data-mode={opts.mode} data-tap={preTap ? 'pre' : 'post'} data-pre-peak-l={lv.pre ? lv.pre.peakDbL.toFixed(2) : ''} data-peak-l={lv.peakDbL.toFixed(2)} data-peak-r={lv.peakDbR.toFixed(2)} data-rms={lv.rmsDb.toFixed(2)} data-shown-l={b.peakDbL.toFixed(2)} data-avg={b.avgDb.toFixed(2)} data-hold={hold === undefined ? 'off' : hold.toFixed(2)} data-gr={lv.grDb.toFixed(2)} data-clip={lv.clip}>
+      {b.showPeak ? <LevelMeter kind="peak" db={b.peakDbL} hold={hold} label={`${name} left`} vertical /> : null}
+      {b.showPeak ? <LevelMeter kind="peak" db={b.peakDbR} hold={hold} label={`${name} right`} vertical /> : null}
+      {b.average ? <LevelMeter kind="rms" db={b.avgDb} hold={b.showPeak ? undefined : hold} label={b.average === 'rms' ? name : `${name} ${meterReadout(opts.mode, b.avgDb)}`} vertical /> : null}
       <LevelMeter kind="gr" db={lv.grDb} label={name} vertical />
       <button type="button" className={`mx-clip${lv.clip ? ' on' : ''}`} data-testid="mixer-clip" aria-pressed={lv.clip} aria-label={`Clip indicator of ${name}: ${lv.clips} clip${lv.clips === 1 ? '' : 's'}${lv.clip ? ', click to reset' : ''}`} title={lv.clip ? 'Clipped. Click to reset the clip indicator, the clip count, the max peak and the peak hold' : 'No clipping. Click to reset the clip count, the max peak and the peak hold'} onClick={() => resetStripClip(id)}>
         {lv.clip ? 'CLIP' : 'OK'}
@@ -233,7 +251,7 @@ function StripMeters({ id, name }: { id: string; name: string }): React.JSX.Elem
         {`max ${lv.maxDb > -Infinity ? dbLabel(lv.maxDb) : '-inf'} dB`}
       </output>
       <output className="mu-readout" data-testid="mixer-peak-readout" aria-live="off">
-        {lv.hold.db > -Infinity ? `${dbLabel(lv.hold.db)} dB` : '-inf dB'}
+        {b.showPeak ? (peakReadDb > -Infinity ? `${dbLabel(peakReadDb)} dB` : '-inf dB') : meterReadout(opts.mode, b.avgDb)}
       </output>
       {/* MX-1b: clip warnings are announced once per new clip, not on every report */}
       <span className="sr-only" role="status" data-testid="mixer-clip-live">{lv.clips > 0 ? `${name} clipped, ${lv.clips} time${lv.clips === 1 ? '' : 's'}` : ''}</span>
@@ -313,6 +331,19 @@ function StripPerfDetail({ trackId, pdc, loads, sampleRate }: { trackId: string;
 
 const additiveKey = (e: { ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }): boolean => e.ctrlKey || e.metaKey || e.shiftKey
 
+/** POLISH-DAW-G2 U1: linked output strips show a middle ellipsis so "Out 2" / "Out 3" stay distinct; title keeps the full name. */
+export function shortStripName(name: string, maxChars = 14): string {
+  const m = /^(.*?)\s+(Output\s+(\d+))$/i.exec(name)
+  if (m) {
+    const out = `Out ${m[3]}`
+    const headBudget = Math.max(2, maxChars - out.length - 1)
+    const head = m[1].length > headBudget ? m[1].slice(0, headBudget) : m[1]
+    return `${head}…${out}`
+  }
+  if (name.length <= maxChars) return name
+  return `${name.slice(0, Math.max(1, maxChars - 1))}…`
+}
+
 function StripName({ track, selected }: { track: MixTrack; selected: boolean }): React.JSX.Element {
   const [editing, setEditing] = useState(false)
   const nameDone = useRef(false)
@@ -363,7 +394,7 @@ function StripName({ track, selected }: { track: MixTrack; selected: boolean }):
       }}
     >
       {trackIconGlyph(track.icon) ? <span aria-hidden="true">{trackIconGlyph(track.icon)} </span> : null}
-      {track.name}
+      <span className="mx-name-text" data-testid="mixer-name-text">{shortStripName(track.name)}</span>
     </h4>
   )
 }
@@ -444,6 +475,7 @@ function stripArmState(track: MusicSection['tracks'][number], ordinal: number, r
   const liveArm = track.type === 'audio' && !isViewWindow()
     ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null)
     : null
+  if (liveArm && track.inactive === true) return { ...liveArm, armed: false, enabled: false, reason: armSafeReasonLabel('inactive') }
   return track.type === 'audio'
     ? (liveArm ?? { inputLabel: null, armed: false, enabled: false, reason: isViewWindow() ? 'Record arm works in the main Music window (pop-out cannot reach the recorder yet).' : 'No audio input is open. Choose an input in device setup.' })
     : null
@@ -552,7 +584,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
   const sends = sendBars(track, nameOf)
   const stripStyle = { '--strip-color': color, ...(pinIndex >= 0 ? { left: pinIndex * (narrow ? 64 : 92) } : {}) } as React.CSSProperties
   return (
-    <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={stripStyle} data-testid="mixer-strip" data-track-id={track.id} data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
+    <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={stripStyle} data-testid="mixer-strip" data-track-id={track.id} data-pinned={pinIndex >= 0} data-track-type={track.type} data-inactive={track.inactive === true ? 'true' : undefined} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" data-testid="mixer-top" aria-hidden="true" />
       <StripName track={track} selected={selected} />
       {/* MX-5: each chip opens what it names: a built-in insert its editor (effects dialog), a hosted plugin its own editor
@@ -568,6 +600,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
       <div className="mu-fader-row">
         <Fader db={db} label={track.name} maxDb={faderTop} onChange={faderMove} onEnd={onFaderEnd} />
         <StripMeters id={track.id} name={track.name} />
+        <VcaMemberChip section={section} trackId={track.id} />
       </div>
       <ValueEntry
         testId="mixer-db" label={`${track.name} volume`} text={`${dbLabel(db)} dB`} hint="dB such as -6 or +3, or -inf"
@@ -587,6 +620,9 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
       {why ? <p className="mx-lock-why small" role="status" data-testid="mixer-lock-why">{why}</p> : null}
       {track.frozen ? <FrozenControl section={section} track={track} setWhy={setWhy} /> : null}
       <StripTools track={track} folded={folded} pinIndex={pinIndex} setWhy={setWhy}>
+        {track.type !== 'folder' ? (
+          <StripSnapshotAb section={section} trackId={track.id} trackName={track.name} locked={track.locked === true} />
+        ) : null}
         {track.type === 'audio' ? (
           <div className="mx-trim" data-testid="mixer-trim">
             <span className="mx-trim-label">Trim {trim > 0 ? '+' : ''}{trim.toFixed(1)} dB</span>
@@ -701,6 +737,7 @@ function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: n
 export function Mixer({ section, docked = false }: { section: MusicSection; docked?: boolean }): React.JSX.Element {
   const [midiMapOpen, setMidiMapOpen] = useState(false)
   const [memoryOpen, setMemoryOpen] = useState(false)
+  const [modulationOpen, setModulationOpen] = useState(false)
   // FIX-DAW-E8b #11: Ctrl K "Controller mapping…" opens the same dialog as the Mixer > Tools button (editor window only).
   useEffect(() => isViewWindow() ? undefined : registerCommands({
     'music.controllerMapping': { run: () => setMidiMapOpen(true) },
@@ -725,6 +762,35 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
   const filter = docked || (filterPick === 'buses' && !hasBuses) ? 'all' : filterPick
   const trackKey = section.tracks.map((t) => t.id).join(',')
   useEffect(() => pruneMixerView(trackKey ? trackKey.split(',') : []), [trackKey])
+  // G-4 Spill: the mixer shows only the tracks one VCA controls (view only; every track keeps playing). Esc shows all again.
+  const [spillPick, setSpill] = useState<string | null>(null)
+  const vcas = readVcas(section)
+  const spill = spillPick && vcas.some((v) => v.id === spillPick) ? spillPick : null
+  const spillIds = spill ? new Set(vcaTrackIds(vcas, spill)) : null
+  useEffect(() => {
+    if (!spill) return
+    const esc = (e: KeyboardEvent): void => { if (e.key === 'Escape' && !e.defaultPrevented) setSpill(null) }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [spill])
+  // G-4: Add VCA / Add macro act on the selected strips (Ctrl K and the Add row run the same registry commands).
+  const selectionRef = useRef(selection)
+  selectionRef.current = selection
+  useEffect(() => isViewWindow() ? undefined : registerCommands({
+    'music.addVca': { run: () => {
+      const s = sectionRef.current
+      const n = readVcas(s).length + 1
+      musicCommand(addVcaCommand(s, { id: `vca-${crypto.randomUUID().slice(0, 8)}`, name: `VCA ${n}`, members: s.tracks.filter((t) => selectionRef.current.has(t.id) && t.type !== 'folder').map((t) => t.id) }))
+    } },
+    'music.addMacro': { run: () => {
+      const s = sectionRef.current
+      const picked = s.tracks.filter((t) => selectionRef.current.has(t.id) && FADER_STRIP_TYPES.includes(t.type))
+      // A new macro sits at 100% on the current levels; moving it down fades the picked strips together (up to 24 dB).
+      musicCommand(addMacroCommand(s, { id: `macro-${crypto.randomUUID().slice(0, 8)}`, name: `Macro ${readMacros(s).length + 1}`, value: 1, targets: picked.map((t) => ({ kind: 'gainDb' as const, id: t.id, min: Math.max(MIN_GAIN_DB, t.gainDb - 24), max: t.gainDb })) }))
+    } },
+    'music.modulation': { run: () => setModulationOpen(true) },
+    'music.mixAb': { run: () => { const r = abToggleCommand(sectionRef.current); if (r.ok) musicCommand(r.command) } },
+  }), [])
   const [live, setLive] = useState<Record<string, number> | null>(null)
   const gesture = useRef<FaderGesture | null>(null)
   // Board measurement (view only): the docked row shows whole strips only (H2), and cards outside the scrolling strip row (Master,
@@ -822,15 +888,23 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
         ) : null}
         </div>
         </DetailsMenu>
+        <MixerViewsMenu section={section} />
+        {!isViewWindow() ? <SnapshotMenu section={section} selected={selection} /> : null}
+        {spill ? (
+          <span className="mx-spill" data-testid="mixer-spill-banner" role="status">
+            <span className="small">Spill: {vcas.find((v) => v.id === spill)?.name}</span>
+            <Button data-testid="mixer-spill-close" title="Show every strip again (Esc)" onClick={() => setSpill(null)}>Show all</Button>
+          </span>
+        ) : null}
         {view.hidden.length > 0 ? (
           <span data-testid="mixer-hidden-list">
             <span className="muted small">{view.hidden.length} hidden (still playing): </span>
             {view.hidden.map((id) => (
-              <button key={id} type="button" className="btn" data-testid="mixer-show" onClick={() => toggleStripHidden(id)}>
+              <Button key={id} data-testid="mixer-show" onClick={() => toggleStripHidden(id)}>
                 Show {section.tracks.find((x) => x.id === id)?.name ?? id}
-              </button>
+              </Button>
             ))}
-            <button type="button" className="btn" data-testid="mixer-show-all" onClick={showAllStrips}>Show all</button>
+            <Button data-testid="mixer-show-all" onClick={showAllStrips}>Show all</Button>
           </span>
         ) : null}
         {/* FIX-UX-DAW-CARRY-5-review U4: one short line says where the editor-only controls are (help-text rule: no paragraph). */}
@@ -843,7 +917,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       <div className="mx-board" ref={boardRef} style={{ '--mx-sb': `${sbPx}px` } as React.CSSProperties}>
       {docked ? <RowLabels /> : null}
       <div className="mx-strips" data-testid="mixer-strips" style={fitPx ? { maxWidth: fitPx } : undefined}>
-        {section.tracks.map((t, idx) => stripHiddenReason(section.tracks, view, t.id) || (filter === 'tracks' && isBus(t)) || (filter === 'buses' && !isBus(t)) ? null : FADER_STRIP_TYPES.includes(t.type) ? (
+        {section.tracks.map((t, idx) => stripHiddenReason(section.tracks, view, t.id) || (spillIds && !spillIds.has(t.id)) || (filter === 'tracks' && isBus(t)) || (filter === 'buses' && !isBus(t)) ? null : FADER_STRIP_TYPES.includes(t.type) ? (
           <TrackStrip
             key={t.id}
             section={section}
@@ -871,21 +945,37 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
             <button type="button" className="btn" data-testid="mixer-hide" aria-label={`Hide ${t.name} strip`} title="Hide this strip (the track keeps playing)" onClick={() => toggleStripHidden(t.id)}>Hide</button>
           </section>
         ))}
+        <MixerVcaStrips section={section} spill={spill} faderTop={faderTop} onSpill={setSpill} />
       </div>
       <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} sampleRate={section.sampleRate} {...(perfOn ? { pdc } : {})} />
+      <MixerLoudnessBlock />
       </div>
       <div className="mx-add" role="group" aria-label="Add routing track">
-        <button type="button" className="btn" data-testid="mixer-add-group" onClick={() => void runCommand('music.addGroupTrack')}>
+        <Button data-testid="mixer-add-group" onClick={() => void runCommand('music.addGroupTrack')}>
           Add group
-        </button>
-        <button type="button" className="btn" data-testid="mixer-add-return" onClick={() => void runCommand('music.addReturnTrack')}>
+        </Button>
+        <Button data-testid="mixer-add-return" onClick={() => void runCommand('music.addReturnTrack')}>
           Add return
-        </button>
+        </Button>
+        {!isViewWindow() ? (
+          <>
+            <Button data-testid="mixer-add-vca" title="Add a VCA that controls the selected strips (moves their levels together, sums no audio)" onClick={() => void runCommand('music.addVca')}>
+              Add VCA
+            </Button>
+            <Button data-testid="mixer-add-macro" title="Add a macro: one slider that fades the selected strips together" onClick={() => void runCommand('music.addMacro')}>
+              Add macro
+            </Button>
+            <Button data-testid="mixer-modulation" title="LFOs, envelopes, step sequences and MIDI sources that move volume, pan and effect parameters" onClick={() => void runCommand('music.modulation')}>
+              Modulation…
+            </Button>
+          </>
+        ) : null}
       </div>
       {/* The recorder, metronome and tuner drive the audio service from the main window only (DAW-CARRY-5). */}
       {/* Outside the Tools disclosure so the registry command (music.controllerMapping) also opens it while Tools is collapsed. */}
       {!isViewWindow() && midiMapOpen ? <MidiLearnDialog section={section} onClose={() => setMidiMapOpen(false)} /> : null}
       {!isViewWindow() && memoryOpen ? <MemoryLocationsPanel section={section} onClose={() => setMemoryOpen(false)} /> : null}
+      {!isViewWindow() && modulationOpen ? <ModulationDialog section={section} onClose={() => setModulationOpen(false)} /> : null}
       {(() => {
         if (!slots) return null
         const owner = slots.chain === '@master' ? null : section.tracks.find((x) => x.id === slots.chain)
@@ -903,10 +993,11 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       })()}
       {!isViewWindow() && (
         <details className="mixer-tools" data-testid="mixer-tools">
-          <summary className="mixer-tools-sum">Tools: recorder, monitoring, mastering, metronome, tuner, memory</summary>
+          <summary className="mixer-tools-sum">Tools: recorder, monitoring, meters, mastering, metronome, tuner, memory</summary>
           <div className="mixer-tools-body">
             <RecordInputs />
             <MonitorPanel />
+            <MeterOptionsPanel />
             <MasteringPanel section={section} />
             <Button className="mixer-midi-map" data-testid="mixer-midi-map" title="Map a MIDI controller to faders, pan and transport" onClick={() => setMidiMapOpen(true)}>Controller mapping…</Button>
             <Button data-testid="mixer-memory-locations" title="Add, rename and recall memory locations and markers" onClick={() => setMemoryOpen(true)}>Memory locations…</Button>

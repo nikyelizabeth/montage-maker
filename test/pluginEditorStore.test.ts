@@ -42,19 +42,24 @@ test('dock list names: plugin from the slot, track name, "Master"; unknown -> ge
   assert.deepEqual(editorNames(section, { chain: 'gone', slotId: 'zz' }), { plugin: 'Plugin', track: 'Track' })
 })
 
-test('FIX-DAW-E5a M2: the Editor button is a toggle (shown -> pressed, docks; docked/closed -> shows)', () => {
+test('FIX-DAW-E5a M2 / POLISH P4: Editor toggle keeps a fixed aria-label; pressed docks, else shows', () => {
   const shown = editorToggle('detached', 'Comp', 'Vox')
-  assert.deepEqual(shown, { action: 'dock', pressed: true, title: 'Dock the plugin editor window (the plugin keeps running)', label: 'Dock Comp editor on Vox' })
+  assert.deepEqual(shown, {
+    action: 'dock',
+    pressed: true,
+    title: 'Dock: hide the editor window and keep it in the Plugin editors list (the plugin keeps running)',
+    label: 'Comp editor on Vox',
+  })
   for (const st of ['parked', undefined] as const) {
-    assert.deepEqual(editorToggle(st, 'Comp', 'Vox'), { action: 'show', pressed: false, title: 'Show the plugin editor window', label: 'Show Comp editor on Vox' }, String(st))
+    assert.deepEqual(editorToggle(st, 'Comp', 'Vox'), { action: 'show', pressed: false, title: 'Show the plugin editor window', label: 'Comp editor on Vox' }, String(st))
   }
 })
 
-test('FIX-DAW-E5a L2/L3/L4: list tooltips, plain not-running text, Ctrl K with nothing to act on tells the user', () => {
+test('FIX-DAW-E5a L2/L3/L4 / POLISH P3: one Dock tip for list + toggle; Ctrl K with nothing to act on tells the user', () => {
   assert.equal(EDITOR_REFUSAL['not-running'], 'The plugin is not running, so its editor cannot open. Play the song, then try again.')
   assert.ok(!/sync/i.test(EDITOR_REFUSAL['not-running']!))
   assert.deepEqual(EDITOR_LIST_TIPS, {
-    dock: 'Hide the window and keep it in this list; the plugin keeps running',
+    dock: 'Dock: hide the editor window and keep it in the Plugin editors list (the plugin keeps running)',
     show: 'Show the plugin editor window',
     close: 'Close the window; the plugin keeps running',
   })

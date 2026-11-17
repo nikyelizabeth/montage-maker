@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { deriveBrandGradient } from '../../shared/brandDerive'
 import { accentColors, DEFAULT_APPEARANCE, effectiveAppearance, resolveSkin, resolveTheme, skinBase, type Appearance, type ResolvedTheme } from '../../shared/appearance'
 
 /**
@@ -39,6 +40,17 @@ export function applyAppearance(a: Appearance, root: HTMLElement = document.docu
     root.style.setProperty('--accent-2', c.accent2)
     root.style.setProperty('--accent-fg', c.fg)
   }
+  // Brand tint: only the in-app mark, wordmark and AI button read these (styles.css); login/lock rules keep the house brand.
+  for (const v of ['--brand-tint-a', '--brand-tint-b']) root.style.removeProperty(v)
+  delete root.dataset['brand']
+  if (a.matchBrandToAccent) {
+    const g = deriveBrandGradient(a.custom ? { custom: a.custom } : a.accent, skin, !!a.highContrast)
+    if (g.mode !== 'default') {
+      root.style.setProperty('--brand-tint-a', g.a)
+      root.style.setProperty('--brand-tint-b', g.b)
+      root.dataset['brand'] = 'match'
+    }
+  }
   // Canvases (the timeline) read the tokens when they draw; tell them to draw again.
   window.dispatchEvent(new Event('mm-appearance'))
   return theme
@@ -58,7 +70,7 @@ export function startAppearance(): void {
  */
 export function useAppearance(stored: unknown, readable: boolean): void {
   const a = effectiveAppearance(stored, readable)
-  const key = `${a.theme}|${a.accent}|${a.custom ?? ''}|${a.daw ?? ''}|${a.reduceMotion ?? ''}|${a.uiScale ?? ''}|${a.colorBlindTracks ?? ''}|${a.highContrast ?? ''}|${a.plainCounter ?? ''}`
+  const key = `${a.theme}|${a.accent}|${a.custom ?? ''}|${a.matchBrandToAccent ?? ''}|${a.daw ?? ''}|${a.reduceMotion ?? ''}|${a.uiScale ?? ''}|${a.colorBlindTracks ?? ''}|${a.highContrast ?? ''}|${a.plainCounter ?? ''}`
   useEffect(() => {
     startAppearance()
     applyAppearance(a)

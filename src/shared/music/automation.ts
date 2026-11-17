@@ -20,9 +20,12 @@ export const AUTOMATION_CAPS = { curves: 256, points: 4096 } as const
  * `insertParam` (one parameter of a built-in insert, addressed by the insert's stable id `param.slot` + the parameter KEY
  * `param.key` from `INSERT_PARAMS`, normalised 0..1 through that parameter's range, see `audioInserts.ts` paramToNorm) and
  * `insertMix` (the insert's dry/wet, 0..1, `param.slot` only). Addressing by id + key keeps a lane on its effect when the chain
- * is reordered or the type gains appended parameters.
+ * is reordered or the type gains appended parameters. Surround panner lanes (R12b) `surroundAzimuth|Elevation|Spread|Width|Lfe`:
+ * one track's panner parameter, normalised 0..1 through `SURROUND_PAN_RANGES` (surroundPan.ts surroundPanFromNorm; azimuth
+ * moves linearly in degrees); they play only while the master format is surround.
  */
-export const AUTOMATION_PROPS = [...KF_PROP_NAMES, 'pan', 'pluginParam', 'pluginMix', 'insertParam', 'insertMix'] as const
+export const SURROUND_AUTOMATION_PROPS = ['surroundAzimuth', 'surroundElevation', 'surroundSpread', 'surroundWidth', 'surroundLfe'] as const
+export const AUTOMATION_PROPS = [...KF_PROP_NAMES, 'pan', 'pluginParam', 'pluginMix', 'insertParam', 'insertMix', ...SURROUND_AUTOMATION_PROPS] as const
 export type AutomationProp = (typeof AUTOMATION_PROPS)[number]
 export type AutomationAnchor = 'musical' | 'absolute'
 /**
@@ -56,9 +59,11 @@ function fail(m: string): never {
   throw new Error(m)
 }
 
-/** The value range of an automatable property (the keyframe ranges, pan -1..1, plugin and built-in effect lanes 0..1). */
+export const isSurroundAutomationProp = (p: unknown): boolean => (SURROUND_AUTOMATION_PROPS as readonly unknown[]).includes(p)
+
+/** The value range of an automatable property (the keyframe ranges, pan -1..1, effect and surround panner lanes 0..1). */
 export const automationRange = (p: AutomationProp): { min: number; max: number } =>
-  p === 'pan' ? { min: -1, max: 1 } : isSlotAutomationProp(p) ? { min: 0, max: 1 } : KF_PROPS[p as KfProp]
+  p === 'pan' ? { min: -1, max: 1 } : isSlotAutomationProp(p) || isSurroundAutomationProp(p) ? { min: 0, max: 1 } : KF_PROPS[p as KfProp]
 const range = automationRange
 
 function checkParam(c: Record<string, unknown>, where: string): void {

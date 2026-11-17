@@ -2,3 +2,80 @@
 .mixer .mx-strip .mu-toggle.t-solo[data-solo-safe='true'] { position: relative; border-color: var(--ok); }
 .mixer .mx-strip .mu-toggle.t-solo[data-solo-safe='true']::before { content: ''; position: absolute; top: 2px; right: 2px; width: 4px; height: 4px; border-radius: 50%; background: var(--ok); }
 .mixer .mx-strip .mu-toggle.t-solo[data-solo-safe='true'].on::before { background: var(--accent-fg); }
+
+/* G-4 VCA and macro strips: control strips (no meters, no inserts). A dashed edge tells them apart from audio strips in every theme. */
+.mixer .mx-strip.mx-vca, .mixer .mx-strip.mx-macro { border-style: dashed; align-items: stretch; }
+.mixer .mx-strip.mx-vca.selected { border-style: solid; }
+.mixer .mx-vca-kind { align-self: center; font-size: var(--font-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+/* No inserts, sends or pan: the fader takes the free height, so the strip fits the docked row like the track strips. */
+.mixer .mx-vca .mu-fader-row { flex: 1 1 0; min-height: 48px; justify-content: center; }
+/* Docked at a short dock height (1366x768 with Activity open) the track strips are taller than the board, so the board scrolls
+   and the bottom of every strip starts out of view. VCA / macro strips have no inserts, sends or pan: they take the visible
+   board height instead (100cqh of the board, less the strip row's padding and scrollbar = --mx-sb) and their fader shrinks, so
+   dB, M/S, Spill and ⋯ stay visible without scrolling. When the board is taller than the track strips they still stretch. */
+.music-dock > .mixer.docked > .mx-board { container: mx-board / size; }
+.music-dock > .mixer.docked .mx-vca .mx-vca-db { white-space: nowrap; font-size: var(--font-xs); }
+/* Very short board (Activity open at 1366x768, ~150px): drop the "VCA" caption; the dashed edge, name and aria label still say VCA. */
+@container mx-board (max-height: 220px) {
+  .mx-strip.mx-vca .mx-vca-kind, .mx-strip.mx-macro .mx-vca-kind { display: none; }
+}
+.music-dock > .mixer.docked .mx-strip.mx-vca,
+.music-dock > .mixer.docked .mx-strip.mx-macro { align-self: flex-start; height: calc(100cqh - var(--mx-sb, 0px)); min-height: min-content; box-sizing: border-box; }
+.music-dock > .mixer.docked .mx-vca .mu-fader-row { flex: 1 1 0; min-height: 36px; }
+.mixer .mx-vca-row { display: flex; gap: 4px; justify-content: center; align-items: center; }
+.mixer .mx-vca-row { flex-wrap: nowrap; min-width: 0; }
+.mixer .mx-vca-row .btn { padding-inline: 4px; font-size: var(--font-xs); min-width: 0; }
+.mixer .mx-vca-menu > summary { list-style: none; }
+.mixer .mx-vca-menu > summary::-webkit-details-marker { display: none; }
+/* One line in every strip width ("-13.9 dB" wrapped in the narrow strip). */
+.mixer .mx-vca-db { margin: 0; text-align: center; font-variant-numeric: tabular-nums; font-size: var(--font-xs); white-space: nowrap; overflow: hidden; text-overflow: clip; }
+/* High contrast: the ⋯ settings buttons of VCA and macro strips get the same visible edge as the other strip buttons. */
+:root[data-contrast='high'] .mixer .mx-vca-menu > summary { border: 1px solid var(--text); }
+/* Member strips: what their VCAs add, over the top of the fader row (the +dB end, where the cap rarely sits) so the strip
+   layout stays the same with or without it, and it stays in view when a short docked board cuts the strip foot off. */
+.mixer .mx-strip .mu-fader-row:has(> .mx-vca-chip) { position: relative; }
+.mixer .mx-vca-chip {
+  position: absolute; left: 50%; top: 0; transform: translateX(-50%); z-index: 1;
+  padding: 0 4px; border-radius: 4px; white-space: nowrap;
+  font-size: var(--font-xs); line-height: 1.4; font-variant-numeric: tabular-nums;
+  color: var(--text); background: var(--surface-mixer, var(--panel-2)); border: 1px dashed var(--border);
+}
+.mixer .mx-vca-chip.is-muted { border-color: var(--warn); }
+:root[data-contrast='high'] .mixer .mx-vca-chip { border: 1px solid var(--text); }
+.mm-details-menu-panel > .mx-macro-tools .mx-macro-target { display: grid; gap: 2px; padding-top: 4px; border-top: 1px solid var(--border); }
+.mm-details-menu-panel > .mx-macro-tools .mx-macro-target:first-child { border-top: 0; padding-top: 0; }
+.mm-details-menu-panel > .mx-macro-tools .mx-macro-owner { margin: 0; font-weight: 600; }
+.mixer .mx-vca-tools { display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
+/* VCA settings panel: the open panel is portaled to <body> (outside .mixer), so it needs its own surface, like the other strip
+   ⋯ panels (.mm-details-menu-panel > .mx-tools). The in-tree rule covers a menu that is open before the portal mounts. */
+.mm-details-menu-panel > .mx-vca-tools,
+.mixer.docked .mx-vca-menu[open] .mx-vca-tools {
+  display: flex; flex-direction: column; align-items: stretch; gap: 4px;
+  width: 220px; max-width: calc(100vw - 2 * var(--space-2, 8px)); box-sizing: border-box;
+  padding: 6px; text-align: left;
+  background: var(--surface-mixer, var(--panel-2)); border: 1px solid var(--border); border-radius: 6px;
+}
+.mm-details-menu-panel > .mx-vca-tools > p { margin: 4px 0 0; }
+.mm-details-menu-panel > .mx-vca-tools > p:first-child { margin-top: 0; }
+.mm-details-menu-panel > .mx-vca-tools .ui-textfield,
+.mm-details-menu-panel > .mx-vca-tools .ui-input { width: 100%; min-width: 0; box-sizing: border-box; }
+.mm-details-menu-panel > .mx-vca-tools .btn { font-size: var(--font-xs); min-height: 24px; justify-content: flex-start; }
+.mx-vca-fold { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.mx-vca-fold > .btn { flex: none; }
+.mixer .mx-macro-targets { margin: 0; text-align: center; }
+.mixer .mx-why { margin: 0; color: var(--warn); overflow-wrap: anywhere; }
+.mixer .mx-spill { display: inline-flex; align-items: center; gap: 6px; }
+/* Meter bridge loudness card beside the Master strip (mixerViews.tsx): same card surface as the strips, values in a tight grid. */
+.mixer .mx-board > .mx-loudness { flex: none; width: 96px; --strip-color: var(--accent); }
+.mixer.docked .mx-board > .mx-loudness { width: 72px; padding: 0 3px 4px; }
+.mixer .mx-loudness .mx-loud-bars { gap: 3px; justify-content: center; }
+.mixer .mx-loudness .mx-loud-rows { display: grid; grid-template-columns: auto 1fr; gap: 1px 4px; width: 100%; margin: 0; font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
+.mixer .mx-loudness .mx-loud-row { display: contents; }
+.mixer .mx-loudness .mx-loud-row dt { color: var(--muted); }
+.mixer .mx-loudness .mx-loud-row dd { margin: 0; text-align: right; }
+.mixer .mx-loudness .mx-loud-row.is-over dd { color: var(--danger); font-weight: 600; }
+.mixer .mx-loudness .mx-loud-target { margin: 0; font-size: var(--font-xs); font-variant-numeric: tabular-nums; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+.mixer .mx-loudness .mx-loud-target.is-on { border-color: var(--ok); }
+.mixer .mx-loudness .mx-loud-target.is-over, .mixer .mx-loudness .mx-loud-target.is-under { border-color: var(--warn); }
+.mixer .mx-loudness .mx-loud-measure { font-size: var(--font-xs); min-height: 24px; padding: 1px 6px; }
+.mm-details-menu-panel > .mx-views { min-width: 300px; }

@@ -62,6 +62,10 @@ function main() {
   copyFileSync(join(__dirname, 'build.mjs'), join(bundleDir, 'scripts', 'build.mjs'))
   copyFileSync(join(__dirname, 'source-archive.mjs'), join(bundleDir, 'scripts', 'source-archive.mjs'))
   copyFileSync(join(__dirname, 'msys2-build.sh'), join(bundleDir, 'scripts', 'msys2-build.sh'))
+  // Montage Mirage local FFmpeg patches (LGPL-2.1+): part of the corresponding source.
+  const patchDir = join(__dirname, 'patches')
+  mkdirSync(join(bundleDir, 'scripts', 'patches'), { recursive: true })
+  for (const name of readdirSync(patchDir)) copyFileSync(join(patchDir, name), join(bundleDir, 'scripts', 'patches', name))
   copyFileSync(join(root, 'docs', 'legal', 'FFMPEG-COMPLIANCE.md'), join(bundleDir, 'FFMPEG-COMPLIANCE.md'))
 
   writeFileSync(
@@ -126,7 +130,9 @@ function main() {
   const tarPath = join(outDir, tarName)
   rmSync(tarPath, { force: true })
 
-  const r = spawnSync('tar', ['-czf', tarPath, '-C', stage, bundleName], {
+  // On Windows prefer the system bsdtar: an MSYS/GNU tar earlier on PATH reads "C:\..." as host:path.
+  const sysTar = process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar'
+  const r = spawnSync(existsSync(sysTar) ? sysTar : 'tar', ['-czf', tarPath, '-C', stage, bundleName], {
     encoding: 'utf8',
     windowsHide: true
   })

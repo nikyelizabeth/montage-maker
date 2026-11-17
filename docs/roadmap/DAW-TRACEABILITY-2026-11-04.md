@@ -1,5 +1,35 @@
 # DAW v2 addendum: traceability (2026-11-04)
 
+## 1.6.12 activation — inventory → pack task Ids (R12a-contract-audit, 2026-11-14)
+
+Authoritative expand pack: `planning/replan/proposed-tasks/1.6.12/00-INDEX.md`. Full gap table + do-not-redo SHAs: `planning/reports/R12a-contract-audit.md`. Historical PLAN file `3600-PLAN-1.6.12.md` is superseded by the R12a/R12b + R13/R14 split; Combined (CM/SE) rows route to **R13**, analysis/loops/transpose to **R14**.
+
+| Inventory | Code status (tip audit) | Primary task Id(s) |
+|---|---|---|
+| PQ-8 | hygiene scripts exist; 1.6.12 refresh queued | R12a-PQ8-refresh |
+| PQ-2 | backups + newer-refusal exist; Combined schema verify open | R12a-pq2-verify |
+| PQ-4 | help exists; welcome/onboarding foundation open | R13-welcome, R14 help/tutorials |
+| G-3 | licence matrix **done**; product VST3-only | R12a-G3-licence-matrix → R12a-G3-CLAP/AU/LV2 |
+| G-4 (VCA/macros) | missing | R12b-G4-VCA-macros |
+| EP-2 (modulators) | missing (automation ≠ EP-2) | R12b-EP2-modulation |
+| Mastering meters (LUFS/TP) | engine **done** (MT1); live tap UI partial | DAW-GAP-MT1 (skip); R12b-meter-scopes-MT2, R12b-master-ui |
+| MX-6 strip | partial insert chain; no unified de-esser/M/S panel | R12b-strip-core, R12b-strip-finish |
+| MX-7 multiband | missing | R12b-multiband |
+| MX-8 mix snapshots | missing (project snapshots ≠ mix versions) | R12b-snapshots |
+| MX-9 loudness targets | sources + presets partial; mixer one-click open | R12b-targets-sources (done), R12b-targets-ui |
+| MX-10 DME | missing | R12b-dme |
+| MS-5 reference match | missing | R12b-reference-match |
+| DAW-F / SH-4 Combined | Music Video UI + `decideAuthority` partial; ARCH-6 step 2 open | R13-combined-model / actions / transport / mix |
+| ARCH-2/3/6 | foundations partial; step 2 Combined mix open | keep ARCH tests/docs; R13-combined-mix |
+| CX-5 Send-to | missing | R13-send-to |
+| ST-5 transpose | missing | R14-transpose |
+| NF-6 analysis | missing | R14-analysis-NF6 |
+| MU-4 / MU-9 | missing | R14-loop-*, R14-exchange |
+| CM-1..8 | routed to R13 | R13-CM-wave1, R13-CM-wave2 |
+| SE-2/4/8 | routed to R13 | R13-SE-SU-surface |
+
+Do-not-redo evidence: MT1 `c20b1bd3b`…`834f67f31`; G-3 matrix `0988dd84`/`7e9645da`; MX-9 sources in `342f4c1a4`; MasteringPanel `9b0fa68d9`/`44df56a24`.
+
 ## Current release map (authoritative breadth-first milestones, 2026-11-06 04:20 PT)
 
 Source: [RELEASE-MAP.md](RELEASE-MAP.md). Resolve old addendum versions by milestone; published versions stay fixed.

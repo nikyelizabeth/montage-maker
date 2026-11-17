@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  applyMonitorSection,
   DEFAULT_MONITOR_SECTION,
   foldMono,
   pressSolo,
@@ -14,10 +15,7 @@ const mk = (id: string, o: Partial<SoloTrack> = {}): SoloTrack => ({ id, solo: f
 
 // Parity with native/audio-service/test/monitor_mix_test.cpp testMonitorSection: same input (L 0.5, R 0.1), same expected main-bus values.
 test('parity with the C++ monitor section cases (dim -20 dB, mono fold, mute)', () => {
-  const apply = (o: ReturnType<typeof resolveMonitorOutput>): [number, number] => {
-    const [l, r] = foldMono(0.5, 0.1, o.mono)
-    return [l * o.gain, r * o.gain]
-  }
+  const apply = (o: ReturnType<typeof resolveMonitorOutput>): [number, number] => applyMonitorSection(0.5, 0.1, o)
   const near = (a: number, b: number): void => assert.ok(Math.abs(a - b) < 1e-4, `${a} vs ${b}`)
   const base = DEFAULT_MONITOR_SECTION
   const cases: Array<[Partial<typeof base>, number, number]> = [
@@ -31,6 +29,28 @@ test('parity with the C++ monitor section cases (dim -20 dB, mono fold, mute)', 
     near(l, el)
     near(r, er)
   }
+})
+
+// Parity with monitor_mix_test.cpp testSectionOnPlayback: the section acts on song playback (L 0.3, R -0.2) and, with a
+// monitored input (L 0.5, R 0.1) on top of playback (0.2, 0.2), on their sum once.
+test('parity with the C++ section-on-playback cases (playback dimmed/muted/mono, input scaled once)', () => {
+  const near = (a: number, b: number): void => assert.ok(Math.abs(a - b) < 1e-5, `${a} vs ${b}`)
+  const base = DEFAULT_MONITOR_SECTION
+  const cases: Array<[Partial<typeof base>, number, number]> = [
+    [{}, 0.3, -0.2],
+    [{ dim: true }, 0.03, -0.02],
+    [{ mute: true }, 0, 0],
+    [{ monoCheck: true }, 0.05, 0.05]
+  ]
+  for (const [o, el, er] of cases) {
+    const [l, r] = applyMonitorSection(0.3, -0.2, resolveMonitorOutput({ ...base, ...o }, false))
+    near(l, el)
+    near(r, er)
+  }
+  assert.deepEqual(applyMonitorSection(0.3, -0.2, resolveMonitorOutput(base, false)), [0.3, -0.2], 'default is exact')
+  const [l, r] = applyMonitorSection(0.2 + 0.5, 0.2 + 0.1, { gain: 0.5, mono: false })
+  near(l, 0.35)
+  near(r, 0.15)
 })
 
 test('in-place solo mutes others, keeps solo-safe and respects mute', () => {

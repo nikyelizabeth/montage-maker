@@ -79,10 +79,10 @@ test('loop recording: every pass is a take in one lane, the newest pass is the c
   assert.equal(s.takeLanes![0]!.takeIds.length, 3)
 })
 
-test('a device rate that differs from the project, or a start before 0, adds nothing and says why', () => {
-  const a = recordingCommands(emptyMusicSection(), 48000, [{ track: 0, takes: [file({ sampleRate: 44100 })] }], id)
+test('a rate that cannot be converted, or a start before 0, adds nothing and says why', () => {
+  const a = recordingCommands(emptyMusicSection(), 48000, [{ track: 0, takes: [file({ sampleRate: 1000 })] }], id)
   assert.equal(a.commands.length, 0)
-  assert.match(a.problems[0]!, /44100 Hz.*48000 Hz/)
+  assert.match(a.problems[0]!, /1000 Hz/)
   const b = recordingCommands(emptyMusicSection(), 48000, [{ track: 0, takes: [file({ timelinePos: -5 })] }], id)
   assert.equal(b.commands.length, 0)
   assert.match(b.problems[0]!, /before the beginning/)

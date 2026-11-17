@@ -72,6 +72,7 @@ Lane mapping (owner): Desktop 2 = lane A, 3 = lane B, 4 = other. Chrome mode via
 | `MM_WEB_E2E=1` + `npm run test:web` | Mirage Web / headless Edge e2e — hard timeouts required |
 | `MM_REAL_DISC_TESTS=1` | Real optical disc burn/read — owner-attended |
 | `MM_RT_DEVICE_SOAK_*` | Real audio device soaks |
+| `MM_RT_TIMING=1` | `mm-rt-test`: wall-clock budgets FAIL (worst multicore join < 5 ms, perf-timing overhead, denormal tail CPU). Default: timings print, over-budget only warns. Bit-identical output at 0/1/2/3/7 workers and no-allocation checks are always on. Use on a quiet PC / soak jobs. (`MM_RT_PERF_STRICT=1` = overhead only.) |
 | `--test-hooks` on audio service | Virtual devices / null clock — tests only |
 
 Routine CI uses stubs only for plugins. Opt-in flags may be documented in CURRENT-RULES before every script exists in-tree — treat missing scripts as “not wired yet,” not as permission to enable in default CI.

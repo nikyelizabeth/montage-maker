@@ -14,7 +14,10 @@ export { automationRange }
  * `model.ts` would put this module in a dependency cycle with it (`model.ts` runs these commands). Callers pass a
  * `MusicSection` and get the same type back.
  */
-export interface AutomationHost { automation?: AutomationCurve[]; tracks: ReadonlyArray<{ id: string }> }
+export interface AutomationHost { automation?: AutomationCurve[]; tracks: ReadonlyArray<{ id: string }>; vcas?: unknown }
+
+/** A mixer VCA id (VCAs take a volume lane; see vca.ts, not imported here for the same cycle reason). */
+const isVcaId = (s: AutomationHost, id: string): boolean => Array.isArray(s.vcas) && s.vcas.some((v) => typeof v === 'object' && v !== null && (v as { id?: unknown }).id === id)
 
 export type AutomationCommand =
   /** Adds a point; `create` makes the curve first when `curveId` does not exist yet (plugin lanes also give `param`). */
@@ -60,7 +63,7 @@ export function runAutomation<S extends AutomationHost>(s: S, cmd: AutomationCom
       if (!cmd.create) return 'that automation curve is not there'
       if (!(AUTOMATION_PROPS as readonly string[]).includes(cmd.create.prop)) return 'that property cannot be automated'
       if (list.length >= AUTOMATION_CAPS.curves) return `a project holds at most ${AUTOMATION_CAPS.curves} automation curves`
-      if (cmd.create.target !== 'master' && !s.tracks.some((t) => t.id === cmd.create!.target)) return 'that track is not there'
+      if (cmd.create.target !== 'master' && !s.tracks.some((t) => t.id === cmd.create!.target) && !(cmd.create.prop === 'volume' && isVcaId(s, cmd.create.target))) return 'that track is not there'
       if (isSlotAutomationProp(cmd.create.prop) !== (cmd.create.param !== undefined)) return 'only effect lanes name an effect slot, and they must'
       base = { id: cmd.curveId, prop: cmd.create.prop, target: cmd.create.target, anchor: cmd.create.anchor, points: [], ...(cmd.create.param ? { param: { ...cmd.create.param } } : {}) }
     }

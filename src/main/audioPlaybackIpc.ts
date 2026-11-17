@@ -16,6 +16,9 @@ import { mkdir, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { deriveAudio, encryptedDest, plainDest, type DerivablePlan, type DeriveTransform } from './derivedAudio'
 import { stretchTransform } from './stretchAudio'
+import { offlineTransform } from './offlineAudio'
+import { planOffline } from '../shared/music/clipOffline'
+import type { OfflineHistory } from '../shared/music/offlineProcess'
 import { planStretch, type StretchSettings } from '../shared/music/clipStretch'
 import { sweepDerivedAudio } from './derivedAudioSweep'
 import { planInstrumentBounce } from '../shared/music/instrumentBounce'
@@ -24,7 +27,13 @@ import { realtimeCapture } from './realtimeBounce'
 import { planDerived, type DerivedPlan } from '../shared/music/derivedAudio'
 import path from 'node:path'
 import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, playbackSoloPlan, validateImportRequest, validateMetronomeGraph, validateTransportRequest } from '../shared/audioPlayback'
-import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, planStems, renderFileFilter, renderOutput, renderSpan, stemFileProblem, stemSection, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { applyVcas } from '../shared/music/vca'
+import { applyModulation } from '../shared/music/modulation'
+import { exportWavSizeProblem } from '../shared/channelMask'
+import { withoutInactiveTracks } from '../shared/music/inactiveTracks'
+import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, renderFileFilter, renderOutput, renderSpan, stemFileProblem, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
+import { stemKeyPlan } from '../shared/music/stemsKey'
+import { formatLabel, mixVariantFiles, planStemVariants, renderFormatRequests } from '../shared/stemVariants'
 import { encodingSink, isEncoded } from './audioEncode'
 import { testHooksOn } from '../shared/testHooks'
 import { FLAGS } from '../shared/startup'
@@ -39,13 +48,14 @@ import { musicRenderRefusal } from '../shared/music/availability'
 import { audioOnlySection, buildInstrumentScore, type InstrumentScore } from '../shared/music/instrumentScore'
 import { LiveInstruments, attachSamplers, faderOnlyChanges, hasInstrumentClips, type LiveReply, type SamplerSources } from './instrumentLive'
 import { createSampleLoader } from './sampleLoader'
+import { SamplerStreamer } from './samplerStream'
 import { samplerFromInstrument } from '../shared/music/instrumentSampler'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
-import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService, pluginSlotStaging } from './audioIpc'
+import { activeAudioProtectionDomain, getLiveSrcQuality, getSampleStreamBudgetBytes, musicAudioService, pluginSlotStaging } from './audioIpc'
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
 import { PluginSlotRelay, fileSlotStager } from './audioPluginSlots'
-import { PdcPoller } from './audioPdc'
+import { parseLowLatency, PdcPoller } from './audioPdc'
 import { monitorPdcNotice, monitorSoloMode, onMonitorSoloMode, setMonitorSoloActive } from './audio/monitorBridge'
 import { PerfPoller } from './audioPerf'
 import type { PluginEditorEvent } from '../shared/plugins/pluginEditorProtocol'
@@ -120,8 +130,20 @@ function cleanRefs(refsRaw: unknown): Record<string, string> | null {
 }
 const entriesCount = (v: unknown): number => (typeof v === 'object' && v !== null && !Array.isArray(v) ? Object.keys(v).length : 0)
 
+/**
+ * R12b: the plain path of a sample that may stream from a decoded cache file, or null when it must stay RAM-resident: a protected
+ * source or folder item, or any sample while a protected project or encrypted profile is active (an encrypted decoded cache needs
+ * an owner decision).
+ */
+async function plainSampleRef(ref: string): Promise<string | null> {
+  if (activeAudioProtectionDomain()) return null
+  const c = await checkMediaRef(ref)
+  return c.ok && !c.protected ? c.ref : null
+}
+
 const LOCATE_GAP_MS = 10
 let session: PlaybackSession | null = null
+let sampleStreamer: SamplerStreamer | null = null
 let pluginSlots: PluginSlotRelay | null = null
 let pdcPoller: PdcPoller | null = null
 /** DAW-E6-3: the editor's Mix view is open (kept across sessions; never creates one). */
@@ -175,12 +197,16 @@ function playback(): { s: PlaybackSession } | { error: string } {
     // DAW-D10 cp4d-3c: sampler tracks. The plan comes from the section last synced (an optional `sampler` key inside the track's
     // instrument; invalid = null = synth voice); samples stream through this session's pump and resolver (protected media in memory).
     const pump = session.pump
+    // R12b: big unprotected samples stream from a private per-session cache under userData (never the shared cache).
+    void sampleStreamer?.dispose()
+    sampleStreamer = new SamplerStreamer({ service: svc, bin: FFMPEG, root: path.join(app.getPath('userData'), 'tmp', 'sampler-stream'), srcQuality: getLiveSrcQuality, budgetBytes: getSampleStreamBudgetBytes })
+    const streamer = sampleStreamer
     const samplers: SamplerSources = {
       plan: (trackId) => {
         const t = liveSection?.tracks.find((x) => x.id === trackId)
         return samplerFromInstrument(t?.instrument as { [k: string]: unknown } | undefined)
       },
-      loader: createSampleLoader({ pump, resolve: resolveMedia, sampleRate: () => liveSection?.sampleRate ?? 48000, ref: (media) => liveRefs[media] }),
+      loader: createSampleLoader({ pump, resolve: resolveMedia, sampleRate: () => liveSection?.sampleRate ?? 48000, ref: (media) => liveRefs[media], stream: { streamer, plainRef: plainSampleRef } }),
       plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false, // DAW-E3b: the hosted instrument is the track's source
       outputs: (trackId) => (svc.protocolVersion >= MULTI_OUTPUT_PROTOCOL ? wireOutputs(liveSection, trackId) : undefined), // DAW-G2
     }
@@ -243,6 +269,8 @@ export function resetPlayback(): void {
   setMonitorSoloActive(false)
   lastMetronomeKey = 'null'
   void closeProtectedAudioReaders()
+  void sampleStreamer?.dispose() // R12b: stop answering asks and delete the session's decoded cache files
+  sampleStreamer = null
   session?.pump.dispose()
   gate?.dispose()
   session = null
@@ -360,10 +388,15 @@ function slotNames(section: { tracks: readonly { id: string; name: string }[] })
   }
 }
 
-/** One stem's render job: its own section, instrument score and sampler sources, sink and space check. */
-function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planStems>[number], plainRequest: Omit<RenderRequest, 'stems'>, target: string): { job: RenderJobParams } | { error: string } {
-  const { domain, refs, container, span } = c
-  const sec = stemSection(c.section, it.trackIds)
+/**
+ * One job of a stems or multi-format batch: its own section (only `trackIds` soloed; empty = the full mix), instrument score and
+ * sampler sources, sink in `plainRequest`'s format, and space check.
+ */
+function stemJob(c: StemRenderStart, folder: string, it: { trackIds: readonly string[] }, plainRequest: RenderRequest, target: string, title: string): { job: RenderJobParams } | { error: string } {
+  const { domain, refs, span } = c
+  const container = containerOf(plainRequest)
+  // A key source outside the stem plays key-only, so the stem ducks as in the full mix (stemsKey.ts).
+  const { section: sec, keyOnly } = stemKeyPlan(c.section, it.trackIds)
   let instr: InstrumentScore | undefined
   if (c.viaInstruments) {
     const built = buildInstrumentScore(sec, span.startSample, span.lengthSamples)
@@ -383,17 +416,18 @@ function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planS
         attach: (tracks: InstrumentScore['tracks']) => attachSamplers(tracks, samplers, loaded),
         release: async () => { const hs = loaded.splice(0); for (const h of hs) await samplers.loader.unload(h).catch(() => undefined) }
       } } : {}),
-      title: `${domain ? 'Encrypted stem' : 'Stem'} ${String(it.index).padStart(2, '0')} ${it.name}`,
+      title,
       describeSlot: slotNames(sec),
       file: target,
       request: plainRequest,
       sampleRate: sec.sampleRate,
       startSample: span.startSample,
       lengthSamples: span.lengthSamples,
+      ...(sec.master.format ? { masterFormat: sec.master.format } : {}),
       prepare: async () => {
         await live?.stop()
         lastMetronomeKey = '' // the service graph is now the stem's: the next editor sync must be a full one
-        const s = await c.s.sync(sec, refs)
+        const s = await c.s.sync(sec, refs, undefined, keyOnly)
         return { ok: s.ok, error: s.error, missing: s.missing, failed: s.failed }
       },
       openSink: async () => {
@@ -402,14 +436,14 @@ function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planS
         else {
           await registerProtectedAudioOutput(domain, target)
           const key = protectedAudioKey(domain)
-          if (!key) throw new Error('Unlock this audio protection domain to render the stems.')
+          if (!key) throw new Error('Unlock this audio protection domain to render these files.')
           inner = await encryptedSink(target, key, Buffer.from(domain, 'hex'))
         }
-        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: c.request.bitDepth, kbps: c.request.kbps, title: c.request.title }) : inner
+        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: plainRequest.bitDepth, kbps: plainRequest.kbps, title: plainRequest.title, tags: plainRequest.tags }) : inner
       },
       spaceProblem: async (bytes: number) => {
         const free = await freeBytes(folder).catch(() => null)
-        return free !== null && free < bytes + 50e6 ? 'There is not enough free space for these stems on that drive.' : null
+        return free !== null && free < bytes + 50e6 ? 'There is not enough free space for these files on that drive.' : null
       }
     }
   }
@@ -417,31 +451,61 @@ function stemJob(c: StemRenderStart, folder: string, it: ReturnType<typeof planS
 
 /** DAW-D17b: stems go to a folder chosen in the dialog (the window never names a path); the file names come from the plan. */
 async function startStemRender(c: StemRenderStart): Promise<unknown> {
-  const { container, domain } = c
+  const { domain } = c
   const stemsAsk = c.request.stems!
   const folder = await chooseStemsFolder(c.sender)
   if (!folder) return { ok: false, cancelled: true }
-  const probe = outputFileProblem(path.join(folder, `x.${containerExtension(container)}`), container)
-  if (probe) return { ok: false, error: probe }
+  for (const r of renderFormatRequests(c.request)) {
+    const fmt = containerOf(r)
+    const probe = outputFileProblem(path.join(folder, `x.${containerExtension(fmt)}`), fmt)
+    if (probe) return { ok: false, error: probe }
+  }
   const fst = await stat(folder).catch(() => null)
   if (!fst?.isDirectory()) return { ok: false, error: "That folder can't be found." }
-  const plan = planStems(c.section, 'Mix', containerExtension(container), { mode: stemsAsk.mode, includeMaster: stemsAsk.master === true })
+  // Every stem in every chosen format (R12b-stems-midi): one batch, format by format.
+  const plan = planStemVariants(c.section, 'Mix', c.request, { mode: stemsAsk.mode, includeMaster: stemsAsk.master === true })
   if (!plan.length) return { ok: false, error: 'There is nothing audible to export as stems.' }
-  const { stems: _unused, ...plainRequest } = c.request
-  void _unused
+  const multi = !!c.request.variants?.length
   const files: string[] = []
   const items: RenderJobParams[] = []
   for (const it of plan) {
     const bad = stemFileProblem(it.file)
     if (bad) return { ok: false, error: bad }
     const stemTarget = path.resolve(domain ? path.join(folder, it.file) + '.mmenc' : path.join(folder, it.file))
-    const made = stemJob(c, folder, it, plainRequest, stemTarget)
+    const title = `${domain ? 'Encrypted stem' : 'Stem'} ${String(it.stem.index).padStart(2, '0')} ${it.stem.name}${multi ? ` (${formatLabel(it.request)})` : ''}`
+    const made = stemJob(c, folder, it.stem, it.request, stemTarget, title)
     if ('error' in made) return { ok: false, error: made.error }
     files.push(stemTarget)
     items.push(made.job)
   }
   const batch = renderJobs(c.s.service).addBatch(items)
   return batch.ok ? { ok: true, id: batch.ids[0], ids: batch.ids, file: folder, files } : { ok: false, error: batch.error }
+}
+
+/**
+ * R12b-stems-midi: the mix in the chosen format plus each extra format, as one batch of jobs. The main file is the save dialog's
+ * answer (the user confirmed any overwrite there); the extra files sit next to it and are never overwritten silently.
+ */
+async function startMixVariants(c: StemRenderStart, file: string): Promise<unknown> {
+  const reqs = renderFormatRequests(c.request)
+  const names = mixVariantFiles(path.basename(file), reqs)
+  const dir = path.dirname(file)
+  const files: string[] = []
+  const items: RenderJobParams[] = []
+  for (let i = 0; i < reqs.length; i++) {
+    const r = reqs[i]!
+    const name = path.join(dir, names[i]!)
+    const problem = outputFileProblem(name, containerOf(r))
+    if (problem) return { ok: false, error: problem }
+    const target = path.resolve(c.domain ? name + '.mmenc' : name)
+    if (i > 0 && (await stat(target).catch(() => null))) return { ok: false, error: `${path.basename(target)} already exists in that folder. Choose another name or remove the extra format.` }
+    const made = stemJob(c, dir, { trackIds: [] }, r, target, `${c.domain ? 'Encrypted mix' : 'Mix'} as ${formatLabel(r)}`)
+    if ('error' in made) return { ok: false, error: made.error }
+    files.push(target)
+    items.push(made.job)
+  }
+  const batch = renderJobs(c.s.service).addBatch(items)
+  return batch.ok ? { ok: true, id: batch.ids[0], ids: batch.ids, file: files[0], files } : { ok: false, error: batch.error }
 }
 
 /** MX2j: the last `audio:playback:sync` arguments, so a solo mode change can re-sync the same section. */
@@ -458,7 +522,10 @@ async function playbackSync(s: PlaybackSession, raw: unknown, refsRaw: unknown, 
   const refs = cleanRefs(refsRaw)
   if (!refs) return { ok: false, error: entriesCount(refsRaw) > MAX_REFS ? 'Too many media references.' : 'Bad media references.' }
   lastSyncArgs = { raw, refsRaw, metronomeRaw }
-  const plan = playbackSoloPlan(m.section, monitorSoloMode())
+  // G-4: VCAs folded in before the solo plan (a VCA solo solos its members) and the fader-only fast path (a VCA move is a level change).
+  // EP-2: modulators fold into automation lanes after the VCAs (a modulated volume adds to the VCA-summed lane).
+  // 1.6.14: inactive tracks are removed first, so nothing is loaded or processed for them (live = export).
+  const plan = playbackSoloPlan(withoutInactiveTracks(applyModulation(applyVcas(m.section))), monitorSoloMode())
   const mix = plan.section
   const metroKey = JSON.stringify(metronomeRaw ?? null)
   // DAW-D18b: a fader/pan-only change while instruments play is sent as track levels, so the instrument keeps sounding.
@@ -507,8 +574,10 @@ async function applySoloTaps(s: PlaybackSession, taps: ReadonlyMap<string, 1 | 2
 
 export function registerAudioPlaybackIpc(handle: Handle): void {
   handle('audio:render:start', async (e, raw: unknown, refsRaw: unknown, requestRaw: unknown) => {
-    const m = readMusic(raw)
-    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    const read = readMusic(raw)
+    if (read.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    // G-4: the render plays what playback plays: VCAs folded in before stems (their solo plan) and the instrument score.
+    const m = { ...read, section: withoutInactiveTracks(applyModulation(applyVcas(read.section))) }
     // MIDI/instrument tracks are rendered by the in-service instrument path; the audio graph sees an audio-only section.
     const viaInstruments = instrumentsOn() && !!m.section.midi?.clips.length
     // The graph keeps the instrument tracks (as clip-less tracks: the service attaches the sources to them by id, and their
@@ -528,7 +597,8 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const span = renderSpan(m.section, rq.value.range)
     if (!span.ok) return { ok: false, error: span.error }
     const out = renderOutput(rq.value, m.section.sampleRate, span.value.lengthSamples)
-    const tooBig = wavSizeProblem(out.frames, out.channels, rq.value.bitDepth)
+    // A WAV file switches to RF64 past 4 GB; AIFF and the stream piped to the FLAC/MP3 encoder keep the classic limit.
+    const tooBig = (container === 'wav' ? exportWavSizeProblem : wavSizeProblem)(out.frames, out.channels, rq.value.bitDepth)
     if (tooBig) return { ok: false, error: tooBig }
     // DAW-D17b: stems go to a folder chosen in the dialog (the window never names a path); the file names come from the plan.
     if (rq.value.stems) return startStemRender({ sender: (e as { sender: Electron.WebContents }).sender, section: m.section, viaInstruments, domain, s: k.s, refs, request: rq.value, span: span.value, container })
@@ -547,6 +617,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const dir = path.dirname(file)
     const st = await stat(dir).catch(() => null)
     if (!st?.isDirectory()) return { ok: false, error: "That folder can't be found." }
+    if (rq.value.variants?.length) return startMixVariants({ sender: (e as { sender: Electron.WebContents }).sender, section: m.section, viaInstruments, domain, s: k.s, refs, request: rq.value, span: span.value, container }, file)
     const target = path.resolve(domain ? file + '.mmenc' : file)
     let instruments: InstrumentScore | undefined
     if (viaInstruments) {
@@ -575,6 +646,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
       sampleRate: section.sampleRate,
       startSample: span.value.startSample,
       lengthSamples: span.value.lengthSamples,
+      ...(section.master.format ? { masterFormat: section.master.format } : {}),
       prepare: async () => {
         await live?.stop() // the sync replaces the service graph and retires any host (QA 7b #6): stop the feeder first
         lastMetronomeKey = '' // render graph (no metronome): the next editor sync is a full one
@@ -591,7 +663,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
           inner = await encryptedSink(target, key, Buffer.from(domain, 'hex'))
         }
         // FLAC/MP3: the encoder's stdout goes into the same sink (never a temp file), so protected output stays encrypted.
-        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: rq.value.bitDepth, kbps: rq.value.kbps, title: rq.value.title }) : inner
+        return isEncoded(container) ? encodingSink(inner, { container, bitDepth: rq.value.bitDepth, kbps: rq.value.kbps, title: rq.value.title, tags: rq.value.tags }) : inner
       },
       spaceProblem: async (bytes) => {
         const free = await freeBytes(dir).catch(() => null)
@@ -657,6 +729,26 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const tooBig = wavSizeProblem(planned.plan.outputLength, RENDER_CHANNELS, 32)
     if (tooBig) return { ok: false, error: tooBig }
     return deriveFromPlan(planned.plan, refs, undefined, stretchTransform(planned.plan))
+  })
+
+  /**
+   * R12b: process one audio clip offline (normalize, gain, reverse, fades, DC removal, silence, pitch, time) into NEW audio rendered
+   * from its ORIGINAL range (reply `{ ok, made?, cached?, reset? }`; the window applies `offlineCommand` as one undo step).
+   * Same protected-media rules as stretch: encrypted destination, in-memory work only.
+   */
+  handle('audio:derive:offline', async (_e, raw: unknown, idRaw: unknown, historyRaw: unknown, refsRaw: unknown) => {
+    const m = readMusic(raw)
+    if (m.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+    if (typeof idRaw !== 'string' || idRaw.length < 1 || idRaw.length > 200) return { ok: false, error: 'Select a clip first.' }
+    const refs = cleanRefs(refsRaw)
+    if (!refs) return { ok: false, error: 'Bad media references.' }
+    const planned = planOffline(m.section, idRaw, historyRaw as OfflineHistory)
+    if (!planned.ok) return { ok: false, error: planned.reason }
+    if (planned.plan.reset) return { ok: true, reset: true }
+    if (planned.plan.cached) return { ok: true, cached: planned.plan.cached.id }
+    const tooBig = wavSizeProblem(planned.plan.outputLength, RENDER_CHANNELS, 32)
+    if (tooBig) return { ok: false, error: tooBig }
+    return deriveFromPlan(planned.plan, refs, undefined, offlineTransform(planned.plan))
   })
 
   async function deriveFromPlan(plan: DerivablePlan, refs: Record<string, string>, rt?: { latency: number }, transform?: DeriveTransform): Promise<unknown> {
@@ -737,6 +829,15 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     return { ok: true }
   })
 
+  // R12b low-latency record mode: { on, tracks } = the live graph track ids. Never creates the session or starts the service
+  // (no session = nothing to switch); session state only, the poller switches it off at session end.
+  handle('audio:pdc:lowLatency', async (_e, onRaw, tracksRaw) => {
+    const v = parseLowLatency(onRaw, tracksRaw)
+    if (!v) return { ok: false, error: 'Bad value.' }
+    if (!pdcPoller) return { ok: false, error: 'No music session.' }
+    return pdcPoller.setLowLatency(v.on, v.tracks)
+  })
+
   // DAW-E6c: the Performance panel opened/closed. Never creates the session or starts the service; with a session the
   // poller asks getPerf at 2 Hz while open and not at all while closed (the service then switches node timing off).
   handle('audio:perf:watch', (_e, openRaw) => {
@@ -750,6 +851,12 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
   handle('plugins:slot:reenable', wrap(async (_s, chainRaw, slotIdRaw) => {
     if (typeof chainRaw !== 'string' || typeof slotIdRaw !== 'string' || chainRaw.length > 128 || slotIdRaw.length > 128) return { ok: false, error: 'Bad slot.' }
     return { ok: (await pluginSlots?.reenable(chainRaw, slotIdRaw)) ?? false }
+  }))
+  // A running slot's parameters (id + name bounded by parsePluginParamList) for its Automate menu and the Modulate picker.
+  // Ids only in; never starts the audio service (no relay = nothing runs = no list).
+  handle('plugins:slot:params', wrap(async (_s, chainRaw, slotIdRaw) => {
+    if (typeof chainRaw !== 'string' || typeof slotIdRaw !== 'string' || chainRaw.length > 128 || slotIdRaw.length > 128) return { ok: false, error: 'Bad slot.' }
+    return { ok: true, params: (await pluginSlots?.paramList(chainRaw, slotIdRaw)) ?? [] }
   }))
   // DAW-E4a2: save refresh. Reads the current settings of every running hosted slot (relay.captureStates: one slot after the
   // other, bounded, failures keep the old blob and emit a notice). Never starts the audio service: without a relay nothing runs,

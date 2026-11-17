@@ -36,6 +36,13 @@ constexpr int64_t kNoPunchIn = -(int64_t (1) << 60);
 constexpr int64_t kNoPunchOut = int64_t (1) << 60;
 constexpr float kMinInputGain = 0.0f;
 constexpr float kMaxInputGain = 4.0f;  // +12 dB, same range as track gain (MAX_ROUTE_GAIN)
+constexpr int64_t kMaxPreRollFrames = 480000; // MAX_SIGNAL_PREROLL_SAMPLES in shared/music/recordSafe.ts (10 s at 48 kHz)
+// R12b-resampling-b internal sources: tap t (0..kMaxTaps-1) is a stereo signal of the device callback's chunk, given to process()
+// as taps[2t] (left) and taps[2t+1] (right). The service uses taps 0..63 for the engine's track slots (post-fader output) and
+// kTapMaster for the master mix; this header only knows the numbers.
+constexpr int kMaxTaps = 65;
+constexpr int kTapMaster = 64;
+constexpr int kTapChannels = 2 * kMaxTaps;
 
 // Safe input gain: NaN and infinities fall back to unity; the rest is clamped to [0, 4].
 inline float clampInputGain (float g)
@@ -61,7 +68,19 @@ public:
     struct TrackConfig
     {
         int channelCount = 0;                       // 1..kMaxTrackChannels
-        int inputs[kMaxTrackChannels] = {};         // device input channel index per track channel
+        int inputs[kMaxTrackChannels] = {};         // device input channel index per track channel (tap tracks: tap channels)
+        int tap = -1;                               // -1 = device inputs; else the internal source 0..kMaxTaps-1 (stereo)
+
+        // A track recording internal source `t`: two channels reading taps[2t] and taps[2t+1].
+        static TrackConfig fromTap (int t)
+        {
+            TrackConfig c;
+            c.tap = t;
+            c.channelCount = 2;
+            c.inputs[0] = 2 * t;
+            c.inputs[1] = 2 * t + 1;
+            return c;
+        }
     };
 
     RecEngine() = default;
@@ -75,6 +94,12 @@ public:
         for (const auto& t : tracks)
         {
             if (t.channelCount < 1 || t.channelCount > kMaxTrackChannels) return "bad channel count";
+            if (t.tap >= 0)
+            {
+                if (t.tap >= kMaxTaps || t.channelCount != 2 || t.inputs[0] != 2 * t.tap || t.inputs[1] != 2 * t.tap + 1) return "bad record source";
+                continue;
+            }
+            if (t.tap != -1) return "bad record source";
             for (int c = 0; c < t.channelCount; ++c)
                 if (t.inputs[c] < 0 || t.inputs[c] >= deviceInputs) return "input channel not available";
         }
@@ -102,7 +127,52 @@ public:
     }
 
     int trackCount() const { return count.load (std::memory_order_acquire); }
-    void setArmed (int t, bool on) { if (valid (t)) store[t].armed.store (on); }
+    // Control thread. Returns false (track stays disarmed) when record-safe is on: native backstop for the control-plane gate
+    // (shared/music/recordSafe.ts canArmRecordSafe). Disarming always succeeds.
+    bool setArmed (int t, bool on)
+    {
+        if (! valid (t)) return false;
+        if (on && store[t].recordSafe.load()) return false;
+        store[t].armed.store (on);
+        return true;
+    }
+    // Control thread. Turning record-safe on also disarms the track (a take already running keeps recording until stop).
+    void setRecordSafe (int t, bool on)
+    {
+        if (! valid (t)) return;
+        store[t].recordSafe.store (on);
+        if (on) store[t].armed.store (false);
+    }
+    bool isRecordSafe (int t) const { return valid (t) && store[t].recordSafe.load(); }
+
+    // Record-on-signal (mirrors findSignalTrigger in shared/music/recordSafe.ts). When enabled, an armed track keeps nothing
+    // until a kept frame's input (after input gain, any channel) reaches thresholdLinear; then it keeps from
+    // trigger − preRollFrames, floored at the first frame of the current pass inside the punch window (the "0" of the TS plan).
+    // Control thread, not while recording; allocates the pre-roll buffer here so the audio thread never allocates.
+    // thresholdLinear must be finite and in (0, 1]; preRollFrames in [0, kMaxPreRollFrames]. Invalid settings, or enabled =
+    // false, make the track an ordinary armed record (a take is never silently dropped because of bad settings).
+    // Returns an empty string when applied, otherwise the reason (the track is then an ordinary record).
+    std::string setRecordOnSignal (int t, bool enabled, float thresholdLinear, int64_t preRollFrames)
+    {
+        if (! valid (t)) return "no such recording track";
+        if (recording.load()) return "cannot change record-on-signal while recording";
+        quiesce(); // a block that began before the last stop() may still be in writeFrames(): let it finish
+        Track& tr = store[t];
+        tr.sigEnabled = false;
+        tr.sigThreshold = 1.0f;
+        tr.preCap = 0;
+        if (! enabled) return {};
+        if (! std::isfinite (thresholdLinear) || thresholdLinear <= 0.0f || thresholdLinear > 1.0f) return "bad record-on-signal threshold";
+        if (preRollFrames < 0 || preRollFrames > kMaxPreRollFrames) return "bad record-on-signal pre-roll";
+        tr.pre.assign ((size_t) preRollFrames * (size_t) tr.cfg.channelCount, 0.0f);
+        tr.preCap = preRollFrames;
+        tr.sigThreshold = thresholdLinear;
+        tr.sigEnabled = true;
+        return {};
+    }
+    bool recordOnSignal (int t) const { return valid (t) && store[t].sigEnabled; }
+    // True while an armed record-on-signal track is recording but has not reached its threshold yet (status only).
+    bool waitingForSignal (int t) const { return valid (t) && store[t].waitingA.load (std::memory_order_relaxed); }
     void setGain (int t, float g) { if (valid (t)) store[t].gain.store (clampInputGain (g)); }
     float gain (int t) const { return valid (t) ? store[t].gain.load() : 1.0f; }
     void setMonitor (int t, MonitorMode m) { if (valid (t)) store[t].monitor.store ((uint8_t) m); }
@@ -158,6 +228,11 @@ public:
             t.writePos.store (0);
             t.readIdx.store (0);
             t.active.store (t.armed.load());
+            t.waiting = t.active.load() && t.sigEnabled; // published to the audio thread by the release store of `recording`
+            t.waitingA.store (t.waiting);
+            t.preFill = 0;
+            t.preW = 0;
+            t.preCycle = -1;
             if (t.active.load()) ++armed;
         }
         recording.store (armed > 0, std::memory_order_release);
@@ -168,8 +243,9 @@ public:
     bool isRecording() const { return recording.load (std::memory_order_acquire); }
 
     // ---- audio thread -------------------------------------------------------------------------------------------
-    // in: device input channels (entries may be null = silence), n frames.
-    void process (const float* const* in, int nIn, int n)
+    // in: device input channels (entries may be null = silence), n frames. taps: kTapChannels internal source channels of the
+    // same n frames (nullptr, or entries null = silence), read by tracks configured with a tap.
+    void process (const float* const* in, int nIn, int n, const float* const* taps = nullptr)
     {
         BusyGuard guard (busy);
         const int tracks = count.load();
@@ -187,8 +263,7 @@ public:
             uint64_t clipN = 0;
             for (int c = 0; c < nc; ++c)
             {
-                const int idx = t.cfg.inputs[c];
-                const float* src = (idx < nIn) ? in[idx] : nullptr;
+                const float* src = source (t, c, in, nIn, taps);
                 if (src == nullptr) continue;
                 for (int i = 0; i < n; ++i)
                 {
@@ -226,7 +301,7 @@ public:
                 {
                     Track& t = store[ti];
                     if (t.active.load (std::memory_order_relaxed))
-                        writeFrames (t, in, nIn, done + (int) a, (int) (b - a), pos + a, cycle);
+                        writeFrames (t, in, nIn, taps, done + (int) a, (int) (b - a), pos + a, cycle);
                 }
             }
             pos += seg;
@@ -269,6 +344,7 @@ public:
             Track& t = store[ti];
             if (t.monitor.load (std::memory_order_relaxed) != (uint8_t) MonitorMode::Software) continue;
             if (! t.armed.load (std::memory_order_relaxed)) continue;
+            if (t.cfg.tap >= 0) continue; // an internal source is already in the mix: monitoring it again would double it
             const float g = t.gain.load (std::memory_order_relaxed);
             const int nc = t.cfg.channelCount;
             const int i0 = t.cfg.inputs[0], i1 = t.cfg.inputs[nc > 1 ? 1 : 0];
@@ -334,6 +410,7 @@ public:
     bool isArmed (int t) const { return valid (t) && store[t].armed.load(); }
     MonitorMode monitorMode (int t) const { return valid (t) ? (MonitorMode) store[t].monitor.load() : MonitorMode::Off; }
     int channels (int t) const { return valid (t) ? store[t].cfg.channelCount : 0; }
+    int tapOf (int t) const { return valid (t) ? store[t].cfg.tap : -1; } // internal source of track t, -1 = device inputs
     // Control thread only (it is the one that reconfigures), so no guard is needed for these.
     bool anyArmed() const
     {
@@ -347,7 +424,18 @@ private:
     {
         TrackConfig cfg;
         std::vector<float> ring;
-        std::atomic<bool> armed { false }, active { false }, clipped { false };
+        std::atomic<bool> armed { false }, active { false }, clipped { false }, recordSafe { false };
+        // Record-on-signal. sig* and pre/preCap: written by the control thread only while not recording (after quiesce()).
+        // waiting/preW/preFill/preCycle: set by start() before `recording` is published, then audio thread only.
+        bool sigEnabled = false;
+        float sigThreshold = 1.0f;     // linear, after input gain
+        std::vector<float> pre;        // pre-roll circle, preCap frames interleaved
+        int64_t preCap = 0;
+        bool waiting = false;
+        std::atomic<bool> waitingA { false }; // status copy of `waiting`
+        int64_t preW = 0;              // next pre-roll slot
+        int64_t preFill = 0;           // frames held (<= preCap); all from the current pass and contiguous on the timeline
+        int64_t preCycle = -1;
         std::atomic<float> gain { 1.0f }, peakBits { 0.0f };
         std::atomic<uint8_t> monitor { 0 };
         std::atomic<uint64_t> writePos { 0 }, readIdx { 0 }, recorded { 0 }, lost { 0 }, clippedCount { 0 };
@@ -361,24 +449,111 @@ private:
         int64_t takeCycle[kMaxTakes] = {};
     };
 
-    // Audio thread: copies `cnt` frames (block offset `off`, first frame at timeline sample `tpos`) into the track's ring and
-    // starts a new take when the loop cycle changed since the last kept frame.
-    void writeFrames (Track& t, const float* const* in, int nIn, int off, int cnt, int64_t tpos, int64_t cycle)
+    // Audio thread: keeps `cnt` frames (block offset `off`, first frame at timeline sample `tpos`), starting a new take when the
+    // loop cycle changed since the last kept frame. A record-on-signal track that is still waiting scans the frames for the threshold first: frames before the trigger only
+    // go to the bounded pre-roll circle; at the trigger the held pre-roll is committed, then the rest as usual. O(cnt * channels).
+    void writeFrames (Track& t, const float* const* in, int nIn, const float* const* taps, int off, int cnt, int64_t tpos, int64_t cycle)
     {
+        if (t.waiting)
+        {
+            if (t.preCycle != cycle) { t.preFill = 0; t.preW = 0; t.preCycle = cycle; } // pre-roll never spans a loop wrap
+            const int trig = findTrigger (t, in, nIn, taps, off, cnt);
+            holdPreRoll (t, in, nIn, taps, off, trig < 0 ? cnt : trig);
+            if (trig < 0) return;
+            t.waiting = false;
+            t.waitingA.store (false, std::memory_order_relaxed);
+            commitPreRoll (t, tpos + trig, cycle);
+            off += trig;
+            cnt -= trig;
+            tpos += trig;
+        }
+        commitFrames (t, in, nIn, taps, off, cnt, tpos, cycle);
+    }
+
+    // Audio thread: first frame index in [0, cnt) whose |x * gain| reaches the threshold on any channel, or -1.
+    int findTrigger (const Track& t, const float* const* in, int nIn, const float* const* taps, int off, int cnt) const
+    {
+        const float g = t.gain.load (std::memory_order_relaxed);
+        const float thr = t.sigThreshold;
+        int first = -1;
+        for (int c = 0; c < t.cfg.channelCount; ++c)
+        {
+            const float* src = source (t, c, in, nIn, taps);
+            if (src == nullptr) continue;
+            const int lim = first < 0 ? cnt : first;
+            for (int i = 0; i < lim; ++i)
+                if (std::fabs (src[off + i] * g) >= thr) { first = i; break; }
+        }
+        return first;
+    }
+
+    // Audio thread: pushes `cnt` frames into the pre-roll circle (only the last preCap frames survive).
+    void holdPreRoll (Track& t, const float* const* in, int nIn, const float* const* taps, int off, int cnt)
+    {
+        if (t.preCap <= 0 || cnt <= 0) return;
+        const int nc = t.cfg.channelCount;
+        const float g = t.gain.load (std::memory_order_relaxed);
+        const int skip = (int) std::max<int64_t> (0, (int64_t) cnt - t.preCap); // older frames would be overwritten anyway
+        for (int i = skip; i < cnt; ++i)
+        {
+            float* dst = &t.pre[(size_t) t.preW * (size_t) nc];
+            for (int c = 0; c < nc; ++c)
+            {
+                const float* src = source (t, c, in, nIn, taps);
+                dst[c] = src != nullptr ? src[off + i] * g : 0.0f;
+            }
+            t.preW = (t.preW + 1 == t.preCap) ? 0 : t.preW + 1;
+        }
+        t.preFill = std::min<int64_t> (t.preCap, t.preFill + cnt);
+    }
+
+    // Audio thread: commits the held pre-roll (the preFill frames just before timeline sample `triggerPos`) as the take start.
+    void commitPreRoll (Track& t, int64_t triggerPos, int64_t cycle)
+    {
+        const int64_t n = t.preFill;
+        if (n <= 0) return;
+        const int nc = t.cfg.channelCount;
+        const uint64_t w = t.writePos.load (std::memory_order_relaxed);
+        beginTake (t, w, triggerPos - n, cycle);
+        const uint64_t r = t.readIdx.load (std::memory_order_acquire);
+        const uint64_t freeFrames = kRingFrames - (w - r);
+        const int64_t take = std::min<int64_t> (n, (int64_t) freeFrames);
+        int64_t slot = (t.preW - n + t.preCap) % t.preCap; // oldest held frame
+        for (int64_t i = 0; i < take; ++i)
+        {
+            const float* src = &t.pre[(size_t) slot * (size_t) nc];
+            float* dst = &t.ring[(size_t) ((w + (uint64_t) i) & (kRingFrames - 1)) * (size_t) nc];
+            std::memcpy (dst, src, sizeof (float) * (size_t) nc);
+            slot = (slot + 1 == t.preCap) ? 0 : slot + 1;
+        }
+        t.writePos.store (w + (uint64_t) take, std::memory_order_release);
+        t.recorded.fetch_add ((uint64_t) take, std::memory_order_relaxed);
+        if (take < n) t.lost.fetch_add ((uint64_t) (n - take), std::memory_order_relaxed);
+        t.preFill = 0;
+    }
+
+    // Audio thread: starts a new take at ring frame `w` / timeline `tpos` when the loop cycle changed since the last kept frame.
+    void beginTake (Track& t, uint64_t w, int64_t tpos, int64_t cycle)
+    {
+        if (t.lastCycle == cycle) return;
+        const int k = t.takeCount.load (std::memory_order_relaxed);
+        if (k < kMaxTakes)
+        {
+            t.takeStart[k] = w; t.takePos[k] = tpos; t.takeCycle[k] = cycle;
+            t.takeCount.store (k + 1, std::memory_order_release);
+        }
+        else t.takesOverflow.store (true, std::memory_order_relaxed); // the rest of the cycles join the last take, flagged
+        t.lastCycle = cycle;
+    }
+
+    // Audio thread: copies `cnt` kept frames into the ring (a full ring counts the rest in `lost`, never blocks).
+    void commitFrames (Track& t, const float* const* in, int nIn, const float* const* taps, int off, int cnt, int64_t tpos, int64_t cycle)
+    {
+        if (cnt <= 0) return;
         const int nc = t.cfg.channelCount;
         const float g = t.gain.load (std::memory_order_relaxed);
         const uint64_t w = t.writePos.load (std::memory_order_relaxed);
-        if (t.lastCycle != cycle)
-        {
-            const int k = t.takeCount.load (std::memory_order_relaxed);
-            if (k < kMaxTakes)
-            {
-                t.takeStart[k] = w; t.takePos[k] = tpos; t.takeCycle[k] = cycle;
-                t.takeCount.store (k + 1, std::memory_order_release);
-            }
-            else t.takesOverflow.store (true, std::memory_order_relaxed); // the rest of the cycles join the last take, flagged
-            t.lastCycle = cycle;
-        }
+        beginTake (t, w, tpos, cycle);
         const uint64_t r = t.readIdx.load (std::memory_order_acquire);
         const uint64_t freeFrames = kRingFrames - (w - r);
         const int take = (int) std::min<uint64_t> ((uint64_t) cnt, freeFrames);
@@ -387,8 +562,7 @@ private:
             float* dst = &t.ring[(size_t) ((w + (uint64_t) i) & (kRingFrames - 1)) * (size_t) nc];
             for (int c = 0; c < nc; ++c)
             {
-                const int idx = t.cfg.inputs[c];
-                const float* src = (idx < nIn) ? in[idx] : nullptr;
+                const float* src = source (t, c, in, nIn, taps);
                 dst[c] = src != nullptr ? src[off + i] * g : 0.0f;
             }
         }
@@ -398,6 +572,14 @@ private:
     }
 
     bool valid (int t) const { return t >= 0 && t < count.load (std::memory_order_acquire); }
+
+    // Audio thread: channel c of a track's source (a device input, or a tap channel; configure() bounds both indexes).
+    static const float* source (const Track& t, int c, const float* const* in, int nIn, const float* const* taps)
+    {
+        const int idx = t.cfg.inputs[c];
+        if (t.cfg.tap >= 0) return taps != nullptr ? taps[idx] : nullptr;
+        return idx < nIn ? in[idx] : nullptr;
+    }
 
     struct BusyGuard
     {

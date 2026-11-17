@@ -39,11 +39,12 @@ import { projectCoverKey, readProject } from './projects'
 import { projectCover } from './covers'
 import { captureMusicWorkspaceStill } from './musicStillCapture'
 import { scheduler } from './scheduler'
-import { getDataKey, isEncrypted } from './security'
+import { getDataKeyHandle, isEncrypted } from './security'
+import type { KeyHandle } from './vault/cryptoBackend'
 import { cachedThumbnail, readThumbnail, sealThumbnail, thumbsDir } from './storage'
 
-function dataKey(): Buffer {
-  const key = getDataKey()
+function dataKey(): KeyHandle {
+  const key = getDataKeyHandle()
   if (!key) throw new Error('App data is locked.')
   return key
 }
@@ -136,7 +137,7 @@ async function writeMeta(project: string, meta: PreviewMeta): Promise<void> {
   const file = metaOut(project)
   const body = Buffer.from(JSON.stringify(meta), 'utf8')
   if (isEncrypted()) {
-    const key = getDataKey()
+    const key = getDataKeyHandle()
     if (!key) return
     await rm(file, { force: true }).catch(() => {})
     await writeFile(`${file}.enc`, encryptBuffer(key, body))
@@ -192,7 +193,7 @@ async function sealPlayFile(file: string, pk: Awaited<ReturnType<typeof projectC
     return null
   }
   if (!isEncrypted()) return file
-  const key = getDataKey()
+  const key = getDataKeyHandle()
   if (!key || !existsSync(file)) return null
   const enc = `${file}.enc`
   await writeFile(enc, encryptBuffer(key, await readFile(file)))

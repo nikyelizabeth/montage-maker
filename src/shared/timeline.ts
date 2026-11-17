@@ -42,6 +42,8 @@ export interface Clip {
   reverse?: boolean
   freeze?: boolean
   muteAudio?: boolean
+  /** Disabled clips project as black fillers (`item: null`) and stay silent. */
+  disabled?: boolean
 }
 
 export interface Lane {

@@ -7,12 +7,16 @@ import { DEFAULT_BACKUP_POLICY, planBackupRetention, type BackupEntry, type Back
 import { writeAtomic } from './atomic'
 import { createSnapshot, hourlyDue, listSnapshots, pruneSnapshots, restoreSnapshot, sealPlainCopy, sealPlainSnapshots, type SealPlainOps, type SnapshotInfo, type SnapshotKind, type SnapshotOptions } from './snapshots'
 import { CUSTOM_THUMB_PREFIX } from '../shared/customThumb'
-import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson } from './crypto'
-import { getDataKey, isEncrypted } from './security'
+import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson, type BufferKey } from './crypto'
+import { getDataKeyHandle, isEncrypted } from './security'
+import type { KeyHandle } from './vault/cryptoBackend'
 import { isProtectedEnvelope } from './projectFile'
+import { convertMixTemplates } from './mixerSnapshotTemplateStore'
+import { convertTrackPresets } from './trackPresetStore'
 
 /** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
-export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices' | 'audiorecpreset' | 'audiosrcquality' | 'audioroundtrips' | 'midi-devices' | 'plugincache' | 'pluginpresets' | 'audioengine' | 'plugineditors' | 'pluginhosting' | 'midi-control' | 'timecode-sync' | 'picture-output'
+export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices' | 'audiorecpreset' | 'audiosrcquality' | 'audioroundtrips' | 'midi-devices' | 'plugincache' | 'pluginpresets' | 'audioengine' | 'plugineditors' | 'pluginhosting' | 'midi-control' | 'timecode-sync' | 'picture-output' | 'audiosamplestream'
+// 'audiosamplestream' (R12b): sampler memory for disk-streamed samples ({ budgetMb }; shared/sampleStreamBudget.ts).
 // 'picture-output': overlay + A/V offset prefs of this profile (shared/pictureOutputOverlays.ts; main/pictureOutputWindow.ts).
 // 'timecode-sync' (ST6c): timecode sync settings of this profile (shared/timecodeSyncSettings.ts; main/timecodeSyncIpc.ts).
 // 'pluginhosting' (DAW-E6b): plugin hosting mode, "Run alone" list and crash/hang history (shared/plugins/hostGroups.ts).
@@ -21,7 +25,7 @@ export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' 
 // 'audioengine' (DAW-MC2): engine options of this profile ({ workers: 'auto' | 0..15 }).
 // 'plugincache' (DAW-E2) is read/written by pluginScanner.ts, 'pluginpresets' (DAW-E4) by pluginPresets.ts, with the
 // same .json/.enc naming; listed so encryption on/off converts them and removing app data deletes them.
-const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates', 'browser', 'wspresets', 'audiodevices', 'audiorecpreset', 'audiosrcquality', 'audioroundtrips', 'midi-devices', 'plugincache', 'pluginpresets', 'audioengine', 'plugineditors', 'pluginhosting', 'midi-control', 'timecode-sync', 'picture-output']
+const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates', 'browser', 'wspresets', 'audiodevices', 'audiorecpreset', 'audiosrcquality', 'audioroundtrips', 'midi-devices', 'plugincache', 'pluginpresets', 'audioengine', 'plugineditors', 'pluginhosting', 'midi-control', 'timecode-sync', 'picture-output', 'audiosamplestream']
 
 export const userDir = (): string => app.getPath('userData')
 export const thumbsDir = (): string => path.join(userDir(), 'thumbs')
@@ -40,8 +44,8 @@ export class LockedError extends Error {
   }
 }
 
-function requireKey(): Buffer {
-  const key = getDataKey()
+function requireKey(): KeyHandle {
+  const key = getDataKeyHandle()
   if (!key) throw new LockedError()
   return key
 }
@@ -49,7 +53,7 @@ function requireKey(): Buffer {
 /** Returns null when the file doesn't exist, or is encrypted and the app is locked. */
 export async function readAppJson<T>(name: AppFile): Promise<T | null> {
   if (existsSync(encPath(name))) {
-    const key = getDataKey()
+    const key = getDataKeyHandle()
     if (!key) return null
     return JSON.parse(decryptBuffer(key, await readFile(encPath(name))).toString('utf8')) as T
   }
@@ -75,7 +79,7 @@ export async function writeAppJson(name: AppFile, value: unknown, compact = fals
  * with the app key too when it's available, written as is while the app is locked.
  */
 export async function writeSealedAppJson(name: AppFile, value: unknown): Promise<void> {
-  if (!isEncrypted() || getDataKey()) return writeAppJson(name, value, true)
+  if (!isEncrypted() || getDataKeyHandle()) return writeAppJson(name, value, true)
   await writeAtomic(plainPath(name), JSON.stringify(value))
   await rm(encPath(name), { force: true })
 }
@@ -90,7 +94,7 @@ export async function writeProjectFile(file: string, value: unknown, plain: bool
 export async function readProjectFile(file: string): Promise<unknown> {
   const buf = await readFile(file)
   if (!isEncryptedBuffer(buf)) return JSON.parse(buf.toString('utf8'))
-  const key = getDataKey()
+  const key = getDataKeyHandle()
   if (!key) throw new Error('This project is encrypted. Turn on encryption and unlock to open it.')
   try {
     return JSON.parse(decryptBuffer(key, buf).toString('utf8'))
@@ -304,7 +308,7 @@ export async function readThumbnail(file: string): Promise<Buffer> {
 export const isThumbnailPath = (file: string): boolean =>
   path.resolve(path.dirname(file)).toLowerCase() === path.resolve(thumbsDir()).toLowerCase()
 
-async function convertBackups(key: Buffer, encrypt: boolean): Promise<void> {
+async function convertBackups(key: BufferKey, encrypt: boolean): Promise<void> {
   for (const f of await readdir(backupsDir()).catch(() => [] as string[])) {
     const full = path.join(backupsDir(), f)
     if (encrypt && f.endsWith('.json')) {
@@ -319,7 +323,7 @@ async function convertBackups(key: Buffer, encrypt: boolean): Promise<void> {
   }
 }
 
-async function convertProjects(key: Buffer, encrypt: boolean): Promise<void> {
+async function convertProjects(key: BufferKey, encrypt: boolean): Promise<void> {
   for (const file of (await readWipeIndex()).projects) {
     const buf = await readFile(file).catch(() => null)
     if (!buf) continue
@@ -335,12 +339,15 @@ async function convertProjects(key: Buffer, encrypt: boolean): Promise<void> {
   }
 }
 
-export async function encryptAll(key: Buffer): Promise<void> {
+export async function encryptAll(key: BufferKey): Promise<void> {
   for (const name of APP_FILES) {
     if (!existsSync(plainPath(name))) continue
     await writeFile(encPath(name), encryptBuffer(key, await readFile(plainPath(name))))
     await rm(plainPath(name), { force: true })
   }
+  // User stores with their own format rules (not AppFiles, so removing app data keeps them); unreadable ones stay as they are.
+  await convertMixTemplates(userDir(), key, true).catch(() => undefined)
+  await convertTrackPresets(userDir(), key, true).catch(() => undefined)
   await mkdir(thumbsDir(), { recursive: true })
   for (const f of await readdir(thumbsDir())) {
     if (!f.endsWith('.jpg')) continue
@@ -371,7 +378,7 @@ function isSealedHistoryCopy(buf: Buffer): boolean {
  * written before encryption was turned on are sealed with copy-over-delete (a plain copy is removed only after its
  * sealed copy is verified to open to the same bytes). A copy that cannot be sealed is kept as it is.
  */
-export async function sealPlainHistory(key: Buffer): Promise<{ sealed: number; failed: number }> {
+export async function sealPlainHistory(key: BufferKey): Promise<{ sealed: number; failed: number }> {
   const ops: SealPlainOps = {
     seal: (b) => encryptBuffer(key, b),
     open: (b) => decryptBuffer(key, b),
@@ -388,12 +395,14 @@ export async function sealPlainHistory(key: Buffer): Promise<{ sealed: number; f
   return { sealed, failed }
 }
 
-export async function decryptAll(key: Buffer): Promise<void> {
+export async function decryptAll(key: BufferKey): Promise<void> {
   for (const name of APP_FILES) {
     if (!existsSync(encPath(name))) continue
     await writeFile(plainPath(name), decryptBuffer(key, await readFile(encPath(name))))
     await rm(encPath(name), { force: true })
   }
+  await convertMixTemplates(userDir(), key, false).catch(() => undefined)
+  await convertTrackPresets(userDir(), key, false).catch(() => undefined)
   await mkdir(thumbsDir(), { recursive: true })
   for (const f of await readdir(thumbsDir())) {
     if (!f.endsWith('.jpg.enc')) continue

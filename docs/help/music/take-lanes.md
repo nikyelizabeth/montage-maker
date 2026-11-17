@@ -1,6 +1,6 @@
 # Take lanes and comping
 
-When a track has recorded takes (for example one per loop pass), the **take lanes panel** appears under the arrangement. Each track with takes lists them: "Take 1 · start, length".
+The **take lanes panel** under the arrangement follows the selected track. Its heading names that track (for example **Lead vocal takes** / **Harmony vocal takes**). When the track has no takes yet it shows "Record on this track to create takes." After you record, each take is listed as "Take 1 · start, length".
 
 ![Take lanes panel with a comp picked](images/take-lanes.png)
 
@@ -41,7 +41,7 @@ Select an audio clip and open **Clip › Pitch correction**: choose a **Scale** 
 ![Pitch correction group in the Clip Inspector](images/pitch-correction.png)
 
 ## Not available yet
-Choosing a range inside a take for a pick (splitting a take into several picks) from the take list is not available; **Use** takes a whole take (change one part afterwards with the comp regions). Harmonies, de-essing, dialogue cleanup, breath detection and note-level vocal editing are planned.
+Dragging a range on a take is not available; to pick only part of a take, set **Use picks** to **Loop range** or **Punch range** (see [Loop recording and comping part of a take](loop-record.md)). Harmonies, de-essing, dialogue cleanup, breath detection and note-level vocal editing are planned.
 
 ## Clear comp
 Press **Clear comp** to remove the track's comp so the track plays its own clips again. It is one undo step, named **Clear comp**. The takes stay in the lanes, so you can build a new comp. The button is enabled only while the track has a comp.

@@ -54,10 +54,11 @@ button:hover{background:var(--acc2);border-color:var(--acc2)}
 </style>`
 
 /** The username form: a plain GET form to `mm-user://go` that the main process intercepts; nothing leaves the process. */
-export function userFormHtml(error: string | null): string {
+export function userFormHtml(error: string | null, version?: string): string {
   // Same look as the lock screen: brand, rounded fields, gradient Continue, Back as a pill button. The verification path is unchanged.
+  // Footer matches the picker (LoginFooter): fixed at the bottom so the centred form stays put.
   const look = `<style>${PILL_CSS}
-body{--brand-a:#ff4f9a;--brand-b:#9b7bff}
+body{--brand-a:#ff4f9a;--brand-b:#9b7bff;position:relative;box-sizing:border-box;padding-bottom:48px}
 form{width:320px}
 .brand{display:flex;flex-direction:column;align-items:center;gap:10px}
 .wordmark{display:flex;gap:.6em;font-size:16px;letter-spacing:.3em;margin-right:-.3em;font-weight:700}
@@ -66,8 +67,9 @@ input{border-radius:999px;padding:11px 16px;background:color-mix(in srgb,var(--f
 button{border-radius:999px;padding:11px;font-weight:700;border:0;background:linear-gradient(90deg,var(--brand-a),var(--brand-b));color:#10131a}
 button:hover{background:linear-gradient(90deg,var(--brand-a),var(--brand-b));filter:brightness(1.1)}
 button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.login-footer{position:fixed;left:0;right:0;bottom:16px;display:flex;gap:14px;flex-wrap:wrap;justify-content:center;color:var(--muted);font-size:12px;pointer-events:none;padding:0 16px;box-sizing:border-box}
 </style>`
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action mm-user:"><title>Montage Mirage</title>${STYLE}${look}</head><body>${DRAG}<div class="brand" role="img" aria-label="Montage Mirage">${brandSvg(48)}<span class="wordmark" aria-hidden="true"><span>MONTAGE</span><span class="m2">MIRAGE</span></span></div><h1>Sign in with username and password</h1><form method="get" action="${USER_GO_URL}" autocomplete="off"><input name="u" placeholder="Username" aria-label="Username" autofocus autocomplete="off" spellcheck="false"><input name="p" type="password" placeholder="Password" aria-label="Password" autocomplete="off"><button type="submit">Continue</button></form>${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}<a class="pill" href="mm-user://back">Back</a></body></html>`
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action mm-user:"><title>Montage Mirage</title>${STYLE}${look}</head><body>${DRAG}<div class="brand" role="img" aria-label="Montage Mirage">${brandSvg(48)}<span class="wordmark" aria-hidden="true"><span>MONTAGE</span><span class="m2">MIRAGE</span></span></div><h1>Sign in with username and password</h1><form method="get" action="${USER_GO_URL}" autocomplete="off"><input name="u" placeholder="Username" aria-label="Username" autofocus autocomplete="off" spellcheck="false"><input name="p" type="password" placeholder="Password" aria-label="Password" autocomplete="off"><button type="submit">Continue</button></form>${error ? `<p class="err" role="alert">${esc(error)}</p>` : ''}<a class="pill" href="mm-user://back">Back</a>${footer(version)}</body></html>`
 }
 
 export const ADD_START_URL = 'mm-add://start'
@@ -124,9 +126,9 @@ a.login-profile:hover{background:var(--panel-2)}
 a.login-profile:focus-visible,.pk-add:focus-visible,.pk-pill:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 h1.login-choose{font-weight:400}
 .login-profiles{flex-wrap:wrap;max-width:760px}
-.pk-add{padding:8px 16px;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--panel-2);color:var(--text);text-decoration:none}
-.pk-add:hover{border-color:var(--accent)}
-.pk-links{display:flex;flex-direction:column;align-items:center;gap:10px}
+.pk-add{display:inline-block;padding:var(--space-4) var(--space-6);border:1px solid color-mix(in srgb,var(--text) 22%,transparent);border-radius:var(--radius-pill);background:color-mix(in srgb,var(--text) 10%,transparent);color:var(--text);text-decoration:none;cursor:pointer;box-sizing:border-box}
+.pk-add:hover{background:color-mix(in srgb,var(--text) 18%,transparent)}
+.pk-links{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:var(--space-4)}
 .pk-pill{display:inline-block;padding:var(--space-4) var(--space-6);border-radius:var(--radius-pill);border:1px solid color-mix(in srgb,var(--text) 22%,transparent);background:color-mix(in srgb,var(--text) 10%,transparent);color:var(--text);text-decoration:none;cursor:pointer}
 .pk-pill:hover{background:color-mix(in srgb,var(--text) 18%,transparent)}
 .auto{font-size:var(--font-md);margin:0;max-width:520px;text-align:center}.auto a{color:var(--accent-2)}

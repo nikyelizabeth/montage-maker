@@ -39,8 +39,9 @@ export function BrandMark({ size = 24, title }: { size?: number; title?: string 
     >
       <defs>
         <linearGradient id={grad} gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60">
-          <stop offset="0" stopColor="#FF4F9A" /> {/* design-check-allow: brand mark gradient (A1 Sharp Peaks) */}
-          <stop offset="1" stopColor="#9B7BFF" /> {/* design-check-allow: brand mark gradient (A1 Sharp Peaks) */}
+          {/* --brand-a/--brand-b come from styles.css: house brand, or the accent tint in-app (never on login). */}
+          <stop offset="0" stopColor="#FF4F9A" style={{ stopColor: 'var(--brand-a, #FF4F9A)' }} /> {/* design-check-allow: brand mark gradient (A1 Sharp Peaks) */}
+          <stop offset="1" stopColor="#9B7BFF" style={{ stopColor: 'var(--brand-b, #9B7BFF)' }} /> {/* design-check-allow: brand mark gradient (A1 Sharp Peaks) */}
         </linearGradient>
         {bands.map(([y, h], i) => (
           <clipPath key={i} id={`${grad}c${i}`}>

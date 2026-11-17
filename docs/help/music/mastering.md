@@ -15,8 +15,9 @@ Type a master volume in dB (or −inf). Applying it is one Undo step (`setMaster
 ## Monitor levels
 
 - **Peak** comes from the live engine `outputPeak` only — never a mock meter.
-- **Loudness** (integrated LUFS / true peak) appears only while the engine loudness tap is on. If the tap is off, the readout shows an honest empty state.
+- **Loudness** (integrated LUFS / true peak) appears only while **Loudness and scopes** (in the Scopes box) is on. If it is off, the readout shows an honest empty state.
 - **Hold mix LUFS** stores the live integrated value for the reference match.
+- **Scopes** (K-meter, phase correlation, balance, mid/side, spectrum, goniometer): see [Meters and scopes](meters.md).
 
 ## Reference A/B
 

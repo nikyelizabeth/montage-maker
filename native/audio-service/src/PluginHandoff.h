@@ -707,7 +707,13 @@ constexpr uint32_t kStateVersion = 1;
 constexpr uint32_t kStateCap = 16u * 1024u * 1024u;        // = PLUGIN_STATE_CAPS.stateBytes (src/shared/plugins/pluginState.ts)
 constexpr uint32_t kStateWindow = 1024u * 1024u;           // payload bytes per round trip
 
-enum StateOp : uint32_t { kOpGetBegin = 1, kOpGetChunk = 2, kOpSetBegin = 3, kOpSetChunk = 4, kOpSetCommit = 5 };
+// kOpParamsBegin: like kOpGetBegin, but the blob is the plugin's parameter list (u32 count, then per entry u32 id, u16 name
+// bytes, UTF-8 name), at most kParamsCap bytes. Its chunks are read with kOpGetChunk. Main parses and bounds it; the service
+// only moves the bytes.
+enum StateOp : uint32_t { kOpGetBegin = 1, kOpGetChunk = 2, kOpSetBegin = 3, kOpSetChunk = 4, kOpSetCommit = 5, kOpParamsBegin = 6 };
+constexpr uint32_t kParamsCap = 1024u * 1024u;             // = PLUGIN_PARAMS_CAP (src/main/pluginParams.ts)
+constexpr uint32_t kParamsMax = 4096u;                     // entries the host lists
+constexpr uint32_t kParamNameBytes = 256u;                 // UTF-8 bytes per name the host sends (cut at a code point)
 enum StateStatus : uint32_t { kStOk = 1, kStRefused = 2, kStTooLarge = 3 };
 
 struct StateHeader
@@ -944,14 +950,20 @@ public:
     // Reads the plugin's state: getBegin answers the total (checked against the cap here), then `alloc(total)` must return
     // a buffer of `total` bytes (or nullptr: NoMemory), then the chunks are copied into it.
     template <typename Alloc>
-    StateResult get (Alloc&& alloc, uint32_t beginTimeoutMs = 10000)
+    StateResult get (Alloc&& alloc, uint32_t beginTimeoutMs = 10000) { return read (kOpGetBegin, kStateCap, std::forward<Alloc> (alloc), beginTimeoutMs); }
+    // The plugin's parameter list (opaque here; at most kParamsCap bytes).
+    template <typename Alloc>
+    StateResult params (Alloc&& alloc, uint32_t beginTimeoutMs = 5000) { return read (kOpParamsBegin, kParamsCap, std::forward<Alloc> (alloc), beginTimeoutMs); }
+
+    template <typename Alloc>
+    StateResult read (uint32_t beginOp, uint32_t cap, Alloc&& alloc, uint32_t beginTimeoutMs)
     {
         Rep r;
-        StateResult s = round (kOpGetBegin, 0, 0, 0, beginTimeoutMs, r);
+        StateResult s = round (beginOp, 0, 0, 0, beginTimeoutMs, r);
         if (s != StateResult::Ok) return s;
         if (r.status == kStTooLarge) return r.bytes == 0 ? StateResult::TooLarge : fault();
         if (r.status == kStRefused) return r.bytes == 0 ? StateResult::Refused : fault();
-        if (r.bytes != 0 || r.total > kStateCap) return fault();
+        if (r.bytes != 0 || r.total > cap) return fault();
         uint8_t* dst = alloc (r.total);
         if (! dst && r.total > 0) return StateResult::NoMemory;
         const uint32_t total = r.total;
@@ -1038,6 +1050,12 @@ public:
     template <typename GetFn, typename SetFn>
     bool serve (GetFn&& getFn, SetFn&& setFn)
     {
+        return serve (std::forward<GetFn> (getFn), std::forward<SetFn> (setFn), [] (std::vector<uint8_t>&) { return (uint32_t) kStRefused; });
+    }
+    // `paramsFn(std::vector&)` fills the parameter list (kOpParamsBegin; kStOk / kStRefused; over kParamsCap = too large).
+    template <typename GetFn, typename SetFn, typename ParamsFn>
+    bool serve (GetFn&& getFn, SetFn&& setFn, ParamsFn&& paramsFn)
+    {
         auto* hd = reinterpret_cast<StateHeader*> (base);
         const uint32_t s = hd->reqSeq.load (std::memory_order_acquire);
         if (s == 0 || s == lastSeq) return false;
@@ -1049,10 +1067,19 @@ public:
         {
             case kOpGetBegin:
             {
-                getBuf.clear();
+                getBuf.clear(); paramsRead = false;
                 const uint32_t g = getFn (getBuf);
                 if (g == kStRefused) { getBuf.clear(); status = kStRefused; }
                 else if (g == kStTooLarge || getBuf.size() > kStateCap) { getBuf.clear(); getBuf.shrink_to_fit(); status = kStTooLarge; }
+                else repTotal = (uint32_t) getBuf.size();
+                break;
+            }
+            case kOpParamsBegin:
+            {
+                getBuf.clear(); paramsRead = true;
+                const uint32_t g = paramsFn (getBuf);
+                if (g != kStOk) { getBuf.clear(); status = kStRefused; }
+                else if (getBuf.size() > kParamsCap) { getBuf.clear(); getBuf.shrink_to_fit(); status = kStTooLarge; }
                 else repTotal = (uint32_t) getBuf.size();
                 break;
             }
@@ -1061,6 +1088,7 @@ public:
                 repBytes = std::min<uint32_t> (kStateWindow, (uint32_t) getBuf.size() - off);
                 std::memcpy (statePayload (base), getBuf.data() + off, repBytes);
                 repTotal = total;
+                if (paramsRead && off + repBytes == total) { getBuf.clear(); getBuf.shrink_to_fit(); } // list read through: not kept
                 break;
             case kOpSetBegin:
                 setBuf.clear(); received = 0; setTotal = 0;
@@ -1087,6 +1115,7 @@ public:
 private:
     uint8_t* base;
     uint32_t gen, lastSeq = 0, received = 0, setTotal = 0;
+    bool paramsRead = false; // getBuf holds the parameter list
     std::vector<uint8_t> getBuf, setBuf;
 };
 

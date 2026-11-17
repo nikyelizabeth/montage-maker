@@ -311,12 +311,18 @@ export function HeaderMontageStudioBar(p: {
           mode: p.modeSwitch,
           estimate: (
             <span className="studio-estimate" data-testid="studio-estimate">
-              <ToolbarEstimate project={p.project} verb="export" short={p.width < 1440} onOpen={p.onEstimate} />
+              <ToolbarEstimate
+                project={p.project}
+                verb="export"
+                // Song-loaded Music Video: short chip through 1440 so TIMECODE fits with Export/More/AI (POLISH-B5).
+                short={p.width < 1440 || (p.barFit.bars !== undefined && p.width <= 1440)}
+                onOpen={p.onEstimate}
+              />
             </span>
           ),
           export: (
             <Button kind="primary" className="studio-export-btn" disabled={p.exportDisabled} title={p.exportTitle} data-testid="export-video-btn" onClick={() => void runCommand(exportCommand)}>
-              Export video
+              {commandCompactLabel(exportCommand) ?? 'Export video'}
             </Button>
           ),
           more: <Menu label="More ▾" ariaLabel="More" title="More" className="more-btn" items={p.barMore} align="right" />,
@@ -465,7 +471,7 @@ export function HeaderWorkspaceStudioBar(p: {
           estimate: p.estimate,
           export: (
             <button className="export-btn" data-testid="export-video-btn" disabled={p.exportDisabled} title={p.exportTitle} onClick={() => void runCommand('file.export')}>
-              Export video
+              {commandCompactLabel('file.export') ?? 'Export video'}
             </button>
           ),
           more: <Menu label="More ▾" ariaLabel="More" title="More" className="more-btn" items={p.more} align="right" />,

@@ -9,7 +9,7 @@
  * delay of ~1105 samples is not trimmed by players that ignore it).
  */
 import { spawn } from 'node:child_process'
-import type { RenderContainer } from '../shared/audioRender'
+import type { RenderContainer, RenderTags } from '../shared/audioRender'
 import { DEFAULT_MP3_KBPS } from '../shared/audioRender'
 import { MP3_NOT_IN_BUILD } from '../shared/audioQuality'
 import { resolveBuildProfile, type BuildProfileId } from '../shared/codecBackends'
@@ -21,6 +21,7 @@ export interface EncodeOptions {
   bitDepth: 16 | 24 | 32
   kbps?: number
   title?: string
+  tags?: RenderTags
   /** Test hook: a different binary. */
   bin?: string
 }
@@ -30,6 +31,13 @@ export const encodeArgs = (o: EncodeOptions, profile: BuildProfileId = resolveBu
   if (o.container === 'mp3' && profile === 'public-safe') throw new Error(MP3_NOT_IN_BUILD)
   const a =['-hide_banner', '-loglevel', 'error', '-nostdin', '-f', 'wav', '-i', 'pipe:0', '-map_metadata', '-1', '-fflags', '+bitexact', '-flags:a', '+bitexact', '-vn']
   if (o.title) a.push('-metadata', `title=${o.title}`)
+  // FFmpeg maps these generic keys to Vorbis comments (FLAC) and ID3v2.3 frames (MP3). ISRC has no generic key: Vorbis
+  // uses ISRC, ID3 the TSRC frame. Values are argv elements (no shell); the request validator refused control characters.
+  const t = o.tags ?? {}
+  const keys: [string, string | undefined][] = [
+    ['artist', t.artist], ['album', t.album], ['date', t.year], ['track', t.track], ['genre', t.genre], ['comment', t.comment], [o.container === 'flac' ? 'ISRC' : 'TSRC', t.isrc]
+  ]
+  for (const [k, v] of keys) if (v) a.push('-metadata', `${k}=${v}`)
   if (o.container === 'flac') a.push('-c:a', 'flac', '-sample_fmt', o.bitDepth === 16 ? 's16' : 's32', ...(o.bitDepth === 24 ? ['-bits_per_raw_sample', '24'] : []), '-f', 'flac')
   else a.push('-c:a', 'libmp3lame', '-b:a', `${o.kbps ?? DEFAULT_MP3_KBPS}k`, '-write_xing', '0', '-id3v2_version', '3', '-f', 'mp3')
   a.push('pipe:1')

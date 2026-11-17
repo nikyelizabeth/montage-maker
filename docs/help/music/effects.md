@@ -1,6 +1,6 @@
 # Built-in effects: editors, presets and A/B
 
-Every built-in effect on a mixer strip (EQ, parametric EQ, high-pass, low-pass, compressor, limiter, gate, delay, reverb, convolution reverb, chorus, flanger, saturation, utility) has an editor. It opens under the effect in **Effects on <track>**, the dialog a strip's effect rows open (see [mixer basics](basics.md)). One editor is open at a time.
+Every built-in effect on a mixer strip (EQ, parametric EQ, high-pass, low-pass, compressor, limiter, gate, delay, reverb, convolution reverb, chorus, flanger, saturation, utility, de-esser, multiband compressor) has an editor. The de-esser is described in [Channel strip: de-esser, saturation and strip presets](strip-de-esser.md), the multiband compressor in [Multiband compressor](strip-multiband.md), outboard gear in [Hardware insert](hardware-insert.md). It opens under the effect in **Effects on <track>**, the dialog a strip's effect rows open (see [mixer basics](basics.md)). One editor is open at a time.
 
 ![The parametric EQ editor: response curve with six band nodes and the high-/low-pass handles, then one row per band (shape, frequency, gain, Q)](images/fx-editor-eq.png)
 
@@ -12,7 +12,7 @@ Every built-in effect on a mixer strip (EQ, parametric EQ, high-pass, low-pass, 
 
 ## Quick / Standard / Pro detail
 
-The **Detail** control at the top of **Effects on <track>** chooses Quick, Standard or Pro presentation for Music effect surfaces. It never changes the song. When settings differ from an effect’s defaults, Quick and Standard still show them and mark the effect with **●** (see [Quick, Standard and Pro detail](ux-levels.md)). Every effect command stays findable in Ctrl K.
+The **Detail** control at the top of **Effects on <track>** chooses Quick, Standard or Pro presentation for Music effect surfaces. It never changes the song. When settings differ from an effect’s defaults, Quick and Standard still show them and mark the effect with **●**; its open editor shows a one-line **● Custom settings** with a **?** that explains it (see [Quick, Standard and Pro detail](ux-levels.md)). Every effect command stays findable in Ctrl K.
 
 ## Change settings
 
@@ -34,10 +34,12 @@ The curve shows the EQ's response (its settled shape; there is no live spectrum)
 
 ## Dynamics: compressor, limiter, gate
 
-The compressor, limiter and gate editors start with a **transfer curve**: input level (across) against output level (up). The bend sits at the threshold (the limiter's flat top is its ceiling), and the knee and ratio shape it as you turn the knobs. Next to it, the **GR** meter is where gain reduction will show; for now it reads **–** (see [Limits](#limits)).
+The compressor, limiter and gate editors start with a **transfer curve**: input level (across) against output level (up). The bend sits at the threshold (the limiter's flat top is its ceiling), and the knee and ratio shape it as you turn the knobs. Next to it, the **GR** meter shows how far the effect is turning the sound down right now (bar and dB value); it reads **–** while there is no live reading (see [Limits](#limits)).
 
-- **Detector** (Peak / RMS) and **Key input** (Self / External) are segmented buttons: click one, or Tab to the group and use Left/Right.
+- **Detector** (Peak / RMS) and **Key input** (Self / External) are segmented buttons: click one, or Tab to the group and use Left/Right. **Key source** (next to Key input) picks the track whose sound drives the detector, for example the voice that ducks the music ([how](strip-mid-side.md#duck-music-under-a-voice)). The key is what you hear from that track (after its effects and fader): a muted source gives no key, so nothing is ducked. **External** with no source (None) keys from the effect's own input.
+- **Stereo mode** (Stereo / Mid only / Side only, also on the parametric EQ) processes the whole signal, only the mid or only the side: see [Channel strip: mid/side and strip thumbnails](strip-mid-side.md).
 - The limiter's **Peak mode** chooses **Sample peak** or **True peak**. In True peak mode the curve labels the ceiling in **dBTP** (the Ceiling knob keeps its dBFS readout, same number), so a -1 dBTP ceiling also catches peaks between samples. The factory presets **Master limiter -1 dBTP** and **Streaming limiter -1 dBTP** use it.
+- **Oversampling** (1x / 2x / 4x / 8x, compressor and limiter, like the saturation's) runs the effect at 2, 4 or 8 times the sample rate. Fast attack and release settings then stop adding harsh, out-of-tune tones in the highs (on a 10 kHz tone with a very fast compressor, 8x is about 30 dB cleaner than 1x), and the limiter also sees peaks between samples. Each step adds a short delay that the mixer compensates (compressor 43 / 50 / 53 samples, limiter about one more), and costs CPU: **8x does about eight times the work of 1x**, so keep it for the master or a few busses. 1x is the default and sounds exactly like effects made before the choice existed. In True peak mode at 2x to 8x the limiter holds the dBTP ceiling on music; on extreme full-band noise pushed far into it the true peak can end up to about 0.15 dB over, so for strict delivery specs use True peak at 1x or set the ceiling 0.2 dB lower.
 
 ![The limiter editor: transfer curve with the ceiling, the empty GR meter, Ceiling, Release and Input gain knobs, and Peak mode set to True peak](images/fx-editor-limiter.png)
 
@@ -58,12 +60,34 @@ The compressor, limiter and gate editors start with a **transfer curve**: input 
 - **Pre-delay** (0–200 ms) waits before the reverb starts, which keeps a voice clear in front of the room.
 - **Decay trim** (10–100 %) shortens the space: it keeps that share of the impulse response and fades the end out.
 - **Width** (0–200 %) narrows or widens the reverb; 100 % is the space as made.
-- **Low cut** and **High cut** thin out the reverb's lows or darken its highs (Low cut below 20 Hz and High cut below 1000 Hz are off).
+- **Low cut** and **High cut** thin out the reverb's lows or darken its highs. At 0 the knob reads **Off** (Low cut below 20 Hz and High cut below 1000 Hz also have no effect).
 - **Output gain** sets the reverb's level; **Dry/wet** mixes it with the original (new inserts start at 25 % wet).
 - The editor draws the space's **decay**: pre-delay, then the tail falling 60 dB over the space's reverb time, ending where Decay trim cuts it. The label names the space and how long it is.
 - Six factory presets cover the spaces: **Vocal room**, **Drum room**, **Concert hall**, **Vocal plate**, **Cathedral (long)** and **Guitar spring**.
 - Pre-delay, Width, Low cut, High cut, Output gain and Dry/wet can be automated. The space and Decay trim cannot: changing them rebuilds the reverb.
 - The effect delays its track by 128 samples (under 3 ms at 48 kHz); the mixer lines every other track up with it automatically, and exports drop that delay, so the export lines up with your timeline.
+
+### Your own impulse response
+
+You can use an impulse-response file of your own instead of a built-in space:
+
+1. Open the convolution reverb's editor and set **IR source** (under the decay drawing, first on the row with the import button) to **Own file**. Until a file is chosen the editor says *No impulse response file is chosen yet; the built-in space plays.*
+2. Press **Import impulse response…** next to it and pick the file. Ctrl K **Import impulse response…** does the same for the convolution reverb you are editing (else the first one on the selected track), opening its editor first when needed.
+3. The editor shows what plays: the file name, its length and its layout, for example *Hall IR stereo.wav · 1.50 s · stereo*. The import is one Undo step.
+
+![The convolution reverb editor with IR source set to Own file and the imported file shown as Hall IR stereo.wav · 1.50 s · stereo](images/fx-conv-ir-own-file.png)
+
+- Files: **WAV** or **AIFF**, **mono**, **stereo** or **4-channel true stereo** (left to left, left to right, right to left, right to right), at most **12 seconds**. Any other file is refused with the reason under the button, and the reverb keeps what it had.
+- The file becomes part of the project like an imported audio clip. In a protected project it is stored as protected project media and only decrypted in memory, never written to disk unencrypted.
+- If the file cannot be used later (missing from the project, or no longer one of the layouts above), the reverb never goes silent: the built-in space chosen in **Impulse response** plays and the editor says why.
+- What you hear while playing and what **Export mix** writes are the same.
+- With a usable own file, the decay drawing labels that file (name · length) and draws a plain decay to its end. While **IR source** is **Own file**, the built-in space picker is labelled **Fallback space** (it stays enabled and plays when the own file cannot be used).
+
+![A 3-channel file refused in the Light theme: Impulse responses must be mono, stereo or 4-channel true stereo; this file has 3 channels](images/fx-conv-ir-refused.png)
+
+### Measure a room
+
+**Measure a room…** (under Import impulse response…) records a real room with your speaker and microphone and saves it as a space; **Saved space** then lists the project's spaces for every convolution reverb. See [Acoustic Space Designer](acoustic-space-designer.md).
 
 ## Utility
 
@@ -106,7 +130,6 @@ You need no plugins. A worked example (checked end to end in the app): a vocal t
 ## Limits
 
 - The limiter holds its ceiling at 100% dry/wet, even against a large overload: with four hot tracks about 11 dB over a -1 dBTP ceiling the exported file measured -1.06 dBTP. Below 100% dry/wet the unlimited dry signal is mixed back in, so peaks can go above the ceiling; keep a master limiter at 100%.
-- The compressor, limiter and gate meters show no live gain reduction yet: the engine measures it but does not send that reading to the screen. The GR meter reads **–** rather than a made-up value.
+- The GR meter shows the engine's live reading while the audio engine runs (about ten updates a second); with the engine stopped or not reporting that track it reads **–** rather than a made-up value.
 - With an editor open at 1366 x 768 the whole dialog scrolls; a fix that keeps the dialog's buttons in view is planned.
-- The convolution reverb uses its built-in spaces only; loading your own impulse-response files is planned.
 - Music Studio is behind the development `musicStudio` flag.

@@ -143,9 +143,12 @@ export function relinkEdit(raw: unknown, id: string, d: PluginDescription): Slot
   return slots ? { ok: true, slots, label: `Relink to ${d.name}` } : { ok: false, reason: NO_SLOT }
 }
 
-/** The scan rows the renderer gets (no paths) as plugin descriptions: usable ones only; the row key ends with the uid. */
+/**
+ * The scan rows the renderer gets (no paths) as plugin descriptions: usable ones only; the row key ends with the uid.
+ * CLAP rows are left out: a CLAP class cannot be placed in a slot until the CLAP host and its project-format entry exist.
+ */
 export function installedFromRows(rows: readonly PluginRow[]): PluginDescription[] {
-  return rows.flatMap((r) => (r.status === 'ok' && r.category
+  return rows.flatMap((r) => (r.status === 'ok' && r.format !== 'CLAP' && r.category
     ? [{ uid: r.key.slice(r.key.lastIndexOf(':') + 1), name: r.name, vendor: r.vendor, version: r.version, format: 'VST3' as const, category: r.category, layouts: [] }]
     : []))
 }

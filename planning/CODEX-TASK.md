@@ -1,26 +1,33 @@
-﻿## STATE (updated 2026-11-14 by claude-opus)
-Last commit: see git log, subject "FIX-vault-lease-recordingLock-test: ... (Claude)"
-Done: 1 (test rewritten via backend lease API), 2 (full npm test x2: 4972 pass/0 fail/7 skip; polySynthNative stale binary fixed by build:native), 3 (commit)
-Next action: none, task done.
-Failing: none
+﻿## STATE (updated 2026-11-17 by claude-opus)
+Last commit: R14xb-note-repeat-rt engine-clock note repeat (claude-opus)
+Done: NoteRepeat.h (Cell + Repeater), SourceHost::dispatch repeat hook, Main.cpp noteRepeatSet (protocol 42, no bump), native tests, report, lane B follow-up queue-b/R14xbb
+Next action: none (task done); TS wiring is R14xbb (lane B)
+Failing: none (npm test 5768/5758/0 fail/10 skip; test:native 128/126/0/2)
 Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: opus
 Agents: claude-opus
-Id: FIX-vault-lease-recordingLock-test
-Release: 1.6.11
+Id: R14xb-note-repeat-rt
+Release: 1.6.14
 Lane: A
-Overlap-ok: yes
 Size: small
-Depends: none
-Owns: test/recordingLock.test.ts, test/ (other tests broken by the same change), src/main/recordingStore.ts and src/main/vault/cryptoBackend.ts only if the test shows a real wipe bug, planning/reports/
-Must-not-touch: native/, release scripts
+Depends: R14x-synced-preview-and-note-repeat
+Owns: native/audio-service/
+Must-not-touch: src/renderer/, package-lock.json
+Patent: none known (held-note musical retrigger; pre-2010 sampler convention)
+Tests: npm run typecheck; npm run test:native (affected target only while working); full npm test + test:native before last commit
 
 ## Goal
-Key-vault commit 2619c406c (cp2a 2b-3b-i: TakeWriter.pinKey uses a CryptoBackend lease) broke test/recordingLock.test.ts "writer-only lock fallback cannot pin another domain or keep its copy after close" (TypeError: copy.every is not a function â€” the test reads private `pinned` as a Buffer; it is now a KeyHandle lease). Seen in lane-b integration (planning/merge-b/FAILED-c478efc14e.md) and it will stop the 1.6.11 release (npm test runs inside release-auto).
-1. Rewrite the assertion to keep the SAME security guarantee through the backend API: after abandon/close the lease is released and its key bytes are wiped (e.g. backend test hook or leaseCopy wiped on release), another domain cannot be pinned, the caller's key is untouched. Do not weaken the test.
-2. Run the FULL npm test twice: 0 fail both times. Find and fix any other test broken by b2f69ba39 / 2619c406c the same way.
-3. Commit. Result: done only after both full runs pass.
-Note for the key-vault task (SEC-key-vault-process): every checkpoint commit must run the FULL npm test, not only typecheck.
+Honour Labs Note repeat on the real-time audio/MIDI path so held pad/key repeats have engine-clock timing (lane B ships host-timer control-plane scheduling only).
+
+## Checkpoints
+1. Read `src/shared/music/noteRepeat.ts` + `src/renderer/src/store/noteRepeat.ts`. Engine accepts the same rate/swing/gate/velocity-follow settings (or a compact IPC snapshot) without waiting on renderer/disk/locks.
+2. While a note is held with Labs `labs.noteRepeat` enabled, repeats fire from the audio/MIDI service clock; note-off cancels cleanly; video-only projects still never start the audio service.
+3. 16-levels filter amount (0..1) can optionally drive an existing instrument filter/CC path if already present â€” otherwise leave filter as control-plane metadata and document.
+4. Targeted native/service tests; report in `planning/reports/R14xb-note-repeat-rt.md`.
+
+## Manager decisions
+- Prefer extending the existing screen-note / MIDI input path over a new protocol number unless required.
+- Do not weaken RT rules: no IPC/disk/locks on the audio thread.

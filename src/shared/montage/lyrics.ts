@@ -1,13 +1,16 @@
 /**
- * Lyric timing events on the shared montage clock (R14-lyrics).
+ * Lyric timing events on the shared montage clock (R14-lyrics / REACH-04).
  *
  * Pure list model: add / set / remove / import each return a new list plus the previous
- * list for one undo step. Callers persist `arrangement` wiring later; this module never
- * touches Electron, disk or the audio thread.
+ * list for one undo step. Persisted as optional `arrangement.lyrics` with `requires: lyrics`
+ * (see migrate.ts). This module never touches Electron, disk or the audio thread.
  *
  * Soft-opt analysis assist stays unfinished until R14-analysis-NF6 patent FTO clears —
  * never auto-align from chord/tempo analysis here.
  */
+
+/** `requires` stamp when a project stores arrangement lyric events. */
+export const LYRICS_FEATURE = 'lyrics'
 
 /** One timed lyric line (or word group) on the montage clock. */
 export interface LyricEvent {

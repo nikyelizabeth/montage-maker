@@ -39,8 +39,8 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('file.saveUnencrypted'),
       SEP,
       c('file.export'),
-      { submenu: 'Import', items: [c('music.importMidi'), c('labs.trackTransfer')] }, // empty (so left out) while the musicStudio flag is off
-      { submenu: 'Export', items: [c('file.exportTimeline'), c('file.sendTimeline'), c('music.exportWav'), c('music.exportMidi'), c('labs.trackTransferExport')] } // music rows left out while the musicStudio flag is off
+      { submenu: 'Import', items: [c('file.importTimeline'), c('music.importMidi'), c('labs.trackTransfer')] },
+      { submenu: 'Export', items: [c('file.exportTimeline'), c('file.sendTimeline'), c('music.exportWav'), c('music.exportMidi'), c('music.audioCd'), c('file.burnDataDisc'),c('labs.trackTransferExport')] }
     ]
   },
   {
@@ -54,6 +54,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       { dynamic: 'redoSteps' },
       SEP,
       c('timeline.duplicate'),
+      c('timeline.disableClip'),
       c('timeline.delete'),
       c('timeline.selectAll'),
       SEP,
@@ -64,16 +65,32 @@ export const MENU_MODEL: readonly TopMenu[] = [
       // A command already listed above or in View (duplicate, delete, expand/collapse sections) appears once per menu, so it is not repeated here.
       {
         submenu: 'Trim',
-        items: [c('timeline.bladeSelected'), c('timeline.bladeAll'), c('timeline.bladeTool'), SEP, c('timeline.selectRight'), c('timeline.selectLeft'), c('timeline.selectRightRow'), c('timeline.selectLeftRow')]
+        items: [c('timeline.bladeSelected'), c('timeline.bladeAll'), c('timeline.bladeTool'), SEP, c('trimMode.toggle'), c('trimMode.ripple'), c('trimMode.roll'), c('trimMode.slip'), c('trimMode.slide'), SEP, c('jl.toggleJ'), c('jl.toggleL'), c('jl.clear'), SEP, c('timeline.selectRight'), c('timeline.selectLeft'), c('timeline.selectRightRow'), c('timeline.selectLeftRow')]
       },
       {
         submenu: 'Timeline',
-        items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers')]
+        items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers'), c('timeline.editIndex'), c('timeline.lyrics')]
       },
       { submenu: 'Clip', items: [c('timeline.split'), SEP, c('clip.addTransition'), c('text.addTitle'), c('render.fitToMusic'), c('timeline.addKeyframe')] },
       {
         submenu: 'Playback',
-        items: [c('preview.playPause'), c('playback.stop'), c('playback.reverse'), SEP, c('preview.stepBack'), c('preview.stepForward'), SEP, c('playback.slower'), c('playback.faster'), c('playback.normal')]
+        // REACH-16 subset: music play/record were Ctrl K + transport only; same Playback submenu as video preview
+        // (studio needs hide video rows in Music / Music Video and hide music rows elsewhere).
+        items: [
+          c('preview.playPause'),
+          c('playback.stop'),
+          c('playback.reverse'),
+          SEP,
+          c('preview.stepBack'),
+          c('preview.stepForward'),
+          SEP,
+          c('playback.slower'),
+          c('playback.faster'),
+          c('playback.normal'),
+          SEP,
+          c('music.playStop'),
+          c('music.record')
+        ]
       },
       // UX-music-add-audio-visible (F6/F7): Music clip + Arrangement hold existing music.* commands. Named "Music clip"
       // (not a second "Clip") until UX-music-commands-studio-scope hides the video Clip submenu in Music context.
@@ -88,12 +105,40 @@ export const MENU_MODEL: readonly TopMenu[] = [
           c('music.clipFades'),
           c('music.clipStretch'),
           c('music.clipTune'),
+          c('music.clipOfflineAdd'),
+          c('music.clipOfflineApply'),
           c('music.clipEnvelopeClear')
         ]
       },
       { submenu: 'Arrangement', items: [c('music.panLaw')] },
       // The built-in effect commands (same studio scope as the other music rows).
       { submenu: 'Mixer', items: [c('music.editEffects'), SEP, c('music.fxOpenEditor'), c('music.fxBypass'), c('music.fxSavePreset'), c('music.fxCompareAB')] },
+      // R13-combined-actions: Music Video lifecycle (hidden while musicStudio is off; handlers from App registerCombinedActions).
+      {
+        submenu: 'Music Video',
+        items: [
+          c('combined.addVideo'),
+          c('combined.createSynced'),
+          c('combined.attachMusic'),
+          c('combined.useSongInMontage'),
+          SEP,
+          c('combined.openMusicArrangement')
+        ]
+      },
+      // REACH-01 / R13-send-to: song↔Video and clip→Music (handlers from App registerSendTo); Live/teleprompter refuse until built.
+      {
+        submenu: 'Send to',
+        items: [
+          c('sendTo.songToVideoLive'),
+          c('sendTo.songToVideoCopy'),
+          SEP,
+          c('sendTo.clipAudioToMusicLive'),
+          c('sendTo.clipAudioToMusicCopy'),
+          SEP,
+          c('sendTo.imageToLive'),
+          c('sendTo.scriptToTeleprompter')
+        ]
+      },
       SEP,
       c('prefs.open'),
       // Security lives under Preferences (was the top-level Security menu; same ids and shortcuts).
@@ -132,6 +177,8 @@ export const MENU_MODEL: readonly TopMenu[] = [
       SEP,
       c('view.focusPreview'),
       c('view.mixer'),
+      // REACH-15: was Ctrl K only; View matches the command category (Music / Music Video only).
+      c('music.deviceSetup'),
       c('view.fullscreen'),
       SEP,
       c('view.expandSections'),
@@ -153,6 +200,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       // UX-music-commands-studio-scope (F8): in Music Studio video imports hide; Add audio + Import MIDI stay.
       c('music.addAudio'),
       c('music.importMidi'),
+      c('music.recoverMidi'), // REACH-05: finished-but-unplaced MIDI takes after crash/restart
       SEP,
       c('workspace.library'),
       SEP,
@@ -189,11 +237,26 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('workspace.convert'),
       c('workspace.split'),
       c('music.pluginBrowser'), // DAW-E2; hidden outside Music / Music Video and while the musicStudio flag is off
+      c('music.loopBrowser'), // REACH-02; Library audio loops; same visibility as Plugins
       c('music.performance'), // DAW-E6c performance panel; same visibility as Plugins
       // Browser items (were the top-level Browser menu and two File rows): New Browser window, Private Browsing, history, the Browser page.
       {
         submenu: 'Browser',
-        items: [c('file.newBrowserWindow'), c('browser.newPrivateWindow'), c('browser.privateToggle'), SEP, c('browser.home'), c('browser.media'), c('browser.history'), c('browser.bookmarks'), c('browser.bookmarksBar'), c('browser.settings'), SEP, c('browser.lock'), c('workspace.browser')]
+        items: [c('file.newBrowserWindow'), c('browser.newPrivateWindow'), c('browser.privateToggle'), SEP, c('browser.home'), c('browser.media'), c('browser.saveToLibrary'), c('browser.sendToProject'), c('browser.downloads'), c('browser.captures'), c('browser.history'), c('browser.bookmarks'), c('browser.bookmarksBar'), c('browser.settings'), SEP, c('browser.lock'), c('workspace.browser')]
+      },
+      // REACH-12: same Send-to studio commands as Edit › Send to (second discoverability path; not Browser › Send to project).
+      {
+        submenu: 'Send to',
+        items: [
+          c('sendTo.songToVideoLive'),
+          c('sendTo.songToVideoCopy'),
+          SEP,
+          c('sendTo.clipAudioToMusicLive'),
+          c('sendTo.clipAudioToMusicCopy'),
+          SEP,
+          c('sendTo.imageToLive'),
+          c('sendTo.scriptToTeleprompter')
+        ]
       },
       SEP,
       c('perf.open'),

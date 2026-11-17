@@ -57,6 +57,48 @@ test('load resolves only when the pump has written all pages (slow pump)', async
   assert.equal((await p).ok, true)
 })
 
+// R12b: big unprotected samples stream; protected ones, small ones and stream failures take the RAM path.
+function mkStream(o: { plain: string | null; streamOk?: boolean; frames?: number }) {
+  const pumped: number[] = [], streamed: number[] = [], pumpUnloaded: number[] = [], streamUnloaded: number[] = []
+  const loader = createSampleLoader({
+    pump: { async load(spec) { pumped.push(spec.handle); return { ok: true as const, frames: spec.frames } }, async unload(h) { pumpUnloaded.push(h) } },
+    resolve: async () => ({ ok: true, input, sourceChannels: 2, frames: o.frames ?? 10_000_000 }),
+    sampleRate: () => 48000,
+    ref: (m) => `ref:${m}`,
+    stream: {
+      streamer: {
+        wants: (frames) => frames > 1000,
+        async load(spec) { if (o.streamOk === false) return { ok: false as const, error: 'cache full' }; streamed.push(spec.handle); return { ok: true as const, frames: spec.frames } },
+        async unload(h) { streamUnloaded.push(h) },
+        has: (h) => streamed.includes(h),
+      },
+      plainRef: async () => o.plain,
+    },
+  })
+  return { loader, pumped, streamed, pumpUnloaded, streamUnloaded }
+}
+
+test('big unprotected samples stream, unload goes to the streamer', async () => {
+  const t = mkStream({ plain: 'C:/s.wav' })
+  const r = await t.loader.load('a')
+  assert.ok(r.ok)
+  assert.deepEqual([t.streamed.length, t.pumped.length], [1, 0])
+  if (r.ok) await t.loader.unload(r.handle)
+  assert.deepEqual([t.streamUnloaded.length, t.pumpUnloaded.length], [1, 0])
+})
+
+test('protected, small and failed streams stay RAM-resident', async () => {
+  const prot = mkStream({ plain: null })
+  await prot.loader.load('a')
+  assert.deepEqual([prot.streamed.length, prot.pumped.length], [0, 1])
+  const small = mkStream({ plain: 'C:/s.wav', frames: 100 })
+  await small.loader.load('a')
+  assert.deepEqual([small.streamed.length, small.pumped.length], [0, 1])
+  const failed = mkStream({ plain: 'C:/s.wav', streamOk: false })
+  assert.equal((await failed.loader.load('a')).ok, true)
+  assert.deepEqual([failed.streamed.length, failed.pumped.length], [0, 1])
+})
+
 test('unload forwards to the pump', async () => {
   const { loader, unloaded } = mk()
   await loader.unload(SAMPLER_HANDLE_BASE)

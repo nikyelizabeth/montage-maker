@@ -87,6 +87,17 @@ test('monitor protocol: set a cue and a source, read status; refusals leave stat
     // a cue with only one output channel is refused by the service
     const bad = await svc.request({ type: 'monitorCue', cue: 1, outL: 2, outR: -1 } as never)
     assert.equal(bad.ok, false)
+    // R12b-monitoring (protocol 37): speaker map accepted, out-of-range values refused
+    assert.ok(svc.protocolVersion >= 37, 'the service speaks monitorSpeakers')
+    {
+      await req(svc, { type: 'monitorSpeakers', outs: [2, 3, 4], trims: [0.5, 1, 1], delays: [1.5, 0, 0], bass: true, crossoverHz: 90 } as never)
+      await req(svc, { type: 'advanceNull', frames: 1024 })
+      for (const wrong of [{ outs: [0, 1] }, { delays: [0, 25, 0] }, { crossoverHz: 500 }, { trims: [9, 1, 1] }]) {
+        const r = await svc.request({ type: 'monitorSpeakers', outs: [0, 1, -1], trims: [1, 1, 1], delays: [0, 0, 0], bass: false, crossoverHz: 80, ...wrong } as never)
+        assert.equal(r.ok, false, JSON.stringify(wrong))
+      }
+      await req(svc, { type: 'monitorSpeakers', outs: [0, 1, -1], trims: [1, 1, 1], delays: [0, 0, 0], bass: false, crossoverHz: 80 } as never)
+    }
   } finally {
     await svc.stop()
   }

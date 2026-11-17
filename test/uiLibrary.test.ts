@@ -97,8 +97,23 @@ test('Dialog: labelled modal; ProgressBar/ErrorNotice/Counter expose roles', () 
   assert.match(html(h(ProgressBar, { label: 'Export', value: 0.5 })), /aria-valuenow="50"/)
   assert.doesNotMatch(html(h(ProgressBar, { label: 'Export' })), /aria-valuenow/)
   assert.match(html(h(ErrorNotice, { title: 'Failed' })), /role="alert"/)
+  assert.match(html(h(ErrorNotice, { title: 'Failed' })), /ui-tone-error/)
   assert.match(html(h(CounterDisplay, { label: 'Time', value: '00:01' })), /aria-label="Time 00:01"/)
   assert.match(html(h(Badge, { tone: 'ok', children: 'Saved' })), /ui-tone-ok/)
+})
+
+test('error body text uses --state-error-text; fills/borders keep --state-error', () => {
+  const css = readFileSync('src/renderer/src/ui/ui.css', 'utf8')
+  assert.match(css, /\.ui-tone-error\s*\{\s*color:\s*var\(--state-error-text\);/)
+  assert.match(css, /\.ui-btn-danger\s*\{[^}]*color:\s*var\(--state-error-text\);/s)
+  assert.match(css, /\.ui-dialog-object\s*\{[^}]*color:\s*var\(--state-error-text\);/s)
+  assert.match(css, /\.ui-dialog-icon-error\s*\{[^}]*color:\s*var\(--state-error-text\);/s)
+  assert.match(css, /\.ui-btn-danger:hover:not\(:disabled\)\s*\{[^}]*background:\s*var\(--state-error\);/s)
+  assert.match(css, /\.ui-input\.is-error\s*\{[^}]*border-color:\s*var\(--state-error\);/s)
+  assert.match(css, /\.ui-toast-error\s*\{[^}]*border-left-color:\s*var\(--state-error\);/s)
+  const strip = readFileSync('src/renderer/src/components/music/insertStrip.css', 'utf8')
+  assert.match(strip, /\.fx-conv-ir \.fx-notice\[role="alert"\]\s*\{\s*color:\s*var\(--state-error-text\);/)
+  assert.doesNotMatch(strip, /color-mix\(in srgb, var\(--danger\)/)
 })
 
 test('Notice: one-row warning with icon; dismiss button only with onDismiss, labelled', () => {

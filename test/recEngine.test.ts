@@ -1,6 +1,6 @@
 // Runs the native recording core tests (native/audio-service/test/rec_test.cpp, DAW-C2): gain clamp, configure rules, clip
 // latch and peak, arm/monitor, ring overflow counted (never silent), device loss keeps the written audio, and two inputs
-// recorded at once for 60 s with a stalling writer thread at 3 block sizes. Skipped when the program has not been built
+// recorded at once for 60 s, record-on-signal pre-roll window and native record-safe refusal, with a stalling writer thread at 3 block sizes. Skipped when the program has not been built
 // (`npm run build:native`).
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
@@ -18,6 +18,7 @@ test('native recording core: all headless tests pass', { skip, timeout: 55000 },
   assert.match(out, /all rec tests passed/)
   for (const part of ['gain clamp', 'configure rules', 'two inputs for 60 s, block 480', 'ring overflow is counted', 'device lost mid-record', 'clip latch and peak',
     'punch in/out exact, block 64', 'punch in/out exact, block 4096', 'punch on block edges', 'pre-roll / count-in before zero',
-    'loop recording takes, block 480', 'loop with punch inside', 'window rules'])
+    'loop recording takes, block 480', 'loop with punch inside', 'window rules',
+    'record-on-signal keeps the attack with pre-roll, block 64', 'record-on-signal keeps the attack with pre-roll, block 4096', 'record-on-signal edges'])
     assert.ok(out.includes(part), `ran: ${part}`)
 })

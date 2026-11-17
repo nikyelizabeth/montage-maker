@@ -28,6 +28,22 @@ test('displayTitle never shows a content-hash file name', () => {
   assert.equal(displayTitle('deadbeef.mp4', 'video'), 'deadbeef.mp4')
 })
 
+test('queueFrom keeps Library titles even when the path stem is a content hash (3511a3)', () => {
+  const hashPath = 'C:\\\\lib\\\\3f9a1c07d2b84e55a6c0b1d9e8f7a2c3.mp4'
+  const q = queueFrom(
+    [
+      { path: hashPath, title: 'clip1.mp4' },
+      { path: 'C:\\\\lib\\\\aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.mp4', title: 'clip2.mp4' },
+      { path: 'C:\\\\lib\\\\bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.mp4', title: 'clip3.mp4' }
+    ],
+    hashPath
+  )!
+  assert.deepEqual(
+    q.items.map((it) => displayTitle(it.title, it.kind)),
+    ['clip1.mp4', 'clip2.mp4', 'clip3.mp4']
+  )
+})
+
 test('MP-3 A-B repeat: ranges from the marks (A only, A+B, B before A, end clamp)', () => {
   assert.deepEqual(abRange(2, null, 10), { start: 2, end: 10 }) // A only: to the end
   assert.deepEqual(abRange(2, 5, 10), { start: 2, end: 5 })
@@ -257,7 +273,7 @@ test('locking destroys the player window, and Library / Project Media double-cli
   assert.ok(lib.includes("label: 'Show in Explorer'"), 'Reveal in File Explorer is still a separate command')
   assert.ok(!/open: \(a: AssetView\) => \{[^}]*showItem/.test(lib), 'double-click no longer reveals')
   const media = readSource(new URL('../src/renderer/src/components/MediaLibrary.tsx', import.meta.url))
-  assert.ok(media.includes('onDoubleClick={() => h.play(item.id)}'))
+  assert.ok(media.includes(': h.play(item.id))'), 'plain double-click still plays (Alt+double-click opens the source monitor)')
   const dock = readSource(new URL('../src/renderer/src/components/PlayerDock.tsx', import.meta.url))
   assert.ok(dock.includes('closePlayer()') && dock.includes('onLocked'))
   const win = readSource(new URL('../src/main/playerWindow.ts', import.meta.url))
