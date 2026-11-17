@@ -2,7 +2,21 @@
 
 Put finished exports, a project folder or any other files on a blank CD, DVD or Blu-ray disc that opens on any computer.
 
-> **Not in the menus yet.** This release has the disc burner itself (planning, ISO image, burning); the **Burn to disc** dialog that lets you pick files and a drive comes in a later update. This page describes how it behaves.
+Open it with **File › Export › Burn to disc…** (in every studio), or press **Ctrl K** and type *Burn to disc*.
+
+![Burn to disc dialog with the label "Mirage Show", the file notes.txt and the folder Show Clips (2 files, 298 KB), the size line "2.3 MB of 703 MB (smallest disc: CD (700 MB)) · ISO 9660 + Joliet + UDF", the note "ISO image saved: Mirage Show.iso (1.4 MB)" and no disc writer found, so Burn is unavailable](images/burn-data-disc-ready.png)
+
+## Step by step
+
+1. Click **Add files…** or **Add folder…** and choose what goes on the disc. Each item shows its size (folders also their file count); **×** removes it.
+2. Type a **Disc label**. The line under it shows the label as it will be written.
+3. Check the size line: how much of the disc the files take, measured against the free space of the blank disc in the drive, or against the smallest disc they fit on when no blank disc is inserted. Problems (for example two items with the same name) are listed and stop the burn; warnings (for example UDF only) are listed too.
+4. Put a blank disc in the drive, pick it under **Disc writer** (**⟳** looks for writers again after you insert a disc) and click **Burn**. **Burn** stays unavailable until a writer with a blank disc is chosen and the files fit.
+5. Or click **Save ISO…** to save the same disc as an ISO image file you can burn later or open in Windows.
+
+![Empty Burn to disc dialog: Disc label field, Add files… and Add folder… buttons, the hint "Add files or folders. Each one goes to the top level of the disc under its own name." and "No disc writer found"](images/burn-data-disc-empty.png)
+
+Burning is not available while a protected project is open, because the files on the disc or in the ISO image are not encrypted.
 
 ## What gets burned
 

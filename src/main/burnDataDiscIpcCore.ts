@@ -1,6 +1,6 @@
 /**
  * Data disc dialog IPC logic (no Electron import, so it is unit-tested directly; `burnDataDiscIpc.ts` wires it to
- * Electron's dialogs and `ipcMain`). The window never names a path: file/folder/save dialogs run in main and the
+ * Electron's dialogs and the guarded IPC handlers). The window never names a path: file/folder/save dialogs run in main and the
  * window only holds opaque tokens for the chosen sources (valid for this app session).
  *
  * Writing an ISO or a disc puts the files there unencrypted, so both are refused while a protected project is active

@@ -1,50 +1,34 @@
-﻿## STATE (updated 2026-11-17T01:40 by claude-opus)
-Last commit: 60885030a cp1; (this commit) cp2 main wiring; a5b2edca6 manager-requested command map row
-Done: cp1 engine + protocol 41 + measured table; cp2 main PdcPoller.setLowLatency (session state, re-sent after restart, off at session end) + IPC audio:pdc:lowLatency + preload; notices carry lowLatency/liveSamples. Full npm test 5727/5717 pass/0 fail/10 skip, test:native 128/126/0/2, build ok.
-Next action: none in this task (partial). Visible toggle + help + shots = queue/R12b-low-latency-record-mode-b.md.
+﻿## STATE (updated 2026-11-17 by claude-opus)
+Last commit: cp3 (help + report) - task DONE
+Done: cp3 - help page menu path + steps + 2 shots, COVERAGE row, offline help regenerated, command map row; full npm test 5731/5721/0 fail/10 skip, build ok. cp2 - components/burnDataDiscDialog.tsx + store/burnDataDisc.ts, command file.burnDataDisc (File > Export, needs unlocked only), fixtures regenerated, harness r12b-burn-data-disc passAll (real ISO read back, no drive -> Burn disabled, no replace), shots empty/ready mirage/light/hc 1366x768. cp1 - burnDataDiscIpcCore.ts (tokens, plan, drives, saveIso CreateNew-only, burn + progress relay, cancel, protected refusal incl. after save dialog), burnDataDiscIpc.ts electron wiring (MM_TEST_DISC_FILES/FOLDER/ISO with test hooks), index.ts register, preload api.dataDisc; test/burnDataDiscIpc.test.ts 4/4
+Next action: none (report planning/reports/R12b-burn-data-disc-b.md)
 Failing: none
 Files in progress (uncommitted): none
 
-# Task
 Status: done
-Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: R12b-low-latency-record-mode
-Release: 1.6.13
+Id: R12b-burn-data-disc-b
+Release: 1.6.12
 Lane: A
-Size: medium
-Depends: none
-Owns: native/audio-service/**/pdc*, native/audio-service/**/latency*, native/audio-service/**/record*, src/shared/**/lowLatency*, src/renderer/**/music/**/record* (mode toggle only), test/**/lowLatency*, docs/help/music/**/low-latency*, planning/reports/R12b-low-latency-record-mode.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; changing Scarlett device settings
+Size: small
+Depends: R12b-burn-data-disc
+Overlap-ok: yes (manager 2026-11-17 01:28; 1.6.12 priority; additive-only, never remove lane B lines)
+Owns: src/main/burnDataDisc*.ts, src/main/burnAudioCdIpc.ts (only to register data channels if shared), src/main/index.ts (one register call), src/preload/** (data disc bridge only), src/renderer/src/components/**/burnDataDisc*.tsx, src/renderer/src/**/commands registry entry for the new command, test/**/burnDataDisc*, planning/app/checks/r12b-burn-data-disc.mjs, docs/help/video/burn-data-disc.md + images, docs/help/COVERAGE.md (its row), src/shared/offlineHelpPages.generated.ts (regenerated), planning/reports/R12b-burn-data-disc-b.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue*; unrelated modules; burnAudioCd.ts BURN_SCRIPT (audio path)
 Patent: none known
-Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; QUIET RT soak miss/overrun not worse than baseline
-Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
-Cursor-suitable: no
+Tests: npm run typecheck; test/burnDataDisc.test.ts (+ new IPC test); opt-in npm run test:imapi2 -- test/burnDataDisc.test.ts; harness r12b-burn-data-disc; full npm test + npm run build before last commit
+Parent: R12b-burn-data-disc (service done in 63fcb46eb: planDataDisc, prepareDataDiscBurn, listDataBurners, writeDataDiscIso, burnDataDisc in src/main/burnDataDisc.ts)
 
 # Goal
-Low-latency record mode: minimize PDC monitoring latency while recording; safe restore on exit; never block RT thread.
-
-Hardware: Scarlett Solo 3rd gen + QUIET mandatory for acceptance soaks; owner presence preferred.
+Make the data disc burner reachable: a "Burn to disc..." dialog (File > Export, all studios) built on the finished service, mirroring the Audio CD dialog's patterns (src/renderer/src/components/music/burnAudioCdDialog.tsx, src/main/burnAudioCdIpc.ts).
 
 ## Checkpoints
-1. Mode switches monitoring path + measured latency in report. Done when native tests + quoted latency table.
-2. UI toggle + help; restore on exit. Done when tests prove restore; shots.
+1. IPC `disc:data:*` (editor window only): add files / add folder via main-side dialogs returning opaque tokens (renderer never sends raw paths), plan (label) -> {problems, warnings, totalBytes, estimateBytes, fits, fileSystems}, drives (listDataBurners), save ISO (main-side save dialog, CreateNew), burn (recorder id + token set; one at a time; progress events; cancel only before writing). Refuse while a protected project is open (same rule as music:cd:*). Done when an IPC unit test covers tokens, refusal and the progress relay.
+2. Dialog: item list (name, size, remove), label field, size bar vs the smallest fitting disc / the inserted disc's free space, warnings/errors notice, writer picker with media state + refresh, Save ISO..., Burn, progress + Cancel (disabled once writing). Shared ui components + tokens only; command registered (Ctrl K finds it). Done when harness r12b-burn-data-disc passAll (real ISO saved and read back, no drive -> Burn disabled) with shots mirage/light/hc 1366x768 and a UI self-review in the report.
+3. Help: remove the "Not in the menus yet" note from docs/help/video/burn-data-disc.md, add the menu path + 1-2 real harness shots, update the COVERAGE row, regenerate offline help. Done when full npm test + build pass.
 
-
-## Binding rules (every task)
-- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
-- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
-- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
-- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
-- No trademark product names in UI/help; Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
-- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial.
-- Commit rule: after relevant tests pass, commit on develop with "<release> <area>: <Id> ... (<Agent>)".
-- Unfinished controls stay dark/labelled; never mark mocks done.
-
-## Manager note 2026-11-17 01:12 (do this FIRST, before your next commit)
-develop is red: test/commands.test.ts "the command map document lists every command id" fails because R12b-resampling-b added
-music.recordSource but its docs/spec/2026-11-03-ui-command-map.md update was left UNCOMMITTED in this worktree (it also blocks
-lane B's validated merge). Check `git diff docs/spec/2026-11-03-ui-command-map.md` only adds the music.recordSource row, run
-`node --import ./test/ts-hooks.mjs --test test/commands.test.ts`, and commit just that file:
-"1.6.12 docs: command map row for music.recordSource (resampling-b follow-up)". Then continue your task.
+## Manager decisions
+- Blank media only, disc closed, never erase/append (already enforced in the script; keep it).
+- Protected projects: refuse (the files on the disc would not be encrypted), like the Audio CD dialog.
+- No staging copies: files are streamed from where they are.
