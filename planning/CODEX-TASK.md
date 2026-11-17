@@ -1,8 +1,8 @@
-﻿## STATE (updated 2026-11-16 by claude-opus)
-Last commit: cp2 final (dialog, IPC, command, help, harness, report)
-Done: cp1 IMAPI2 burn path (767acb41d); cp2 Audio CD dialog + IPC + help + harness passAll; full npm test 5606/5597/0 fail/9 skip, build ok. Real-disc burn UNTESTED (no drive; owner-attended later)
+﻿## STATE (updated 2026-11-16T18:40 by claude-opus)
+Last commit: R12b-burn-data-disc cp2 (help + COVERAGE + report); cp1 63fcb46eb
+Done: cp1 data disc burn service + tests; cp2 help video/burn-data-disc.md, COVERAGE, offline help, report, log; follow-up queue/3615db-R12b-burn-data-disc-b.md (dialog)
 Next action: none (task done)
-Failing: none
+Failing: none from this task (automationWire engine-session test flaked once in the full run, passes alone)
 Files in progress (uncommitted): none
 
 # Task
@@ -10,26 +10,26 @@ Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: R12b-burn-audio-cd
+Id: R12b-burn-data-disc
 Release: 1.6.12
 Lane: A
-Size: medium
-Depends: R12b-cd-ddp-mastering
-Owns: src/main/**/burn*, src/renderer/**/music/**/burn*, test/**/burn*, docs/help/music/**/burn*, planning/reports/R12b-burn-audio-cd.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; changing device firmware; non-opt-in real-disc burns in npm test
+Size: small
+Depends: R12b-burn-audio-cd
+Owns: src/main/**/burn* (data mode), src/renderer/**/export/**/burn*, test/**/burn*, docs/help/**/burn*, planning/reports/R12b-burn-data-disc.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
 Patent: none known
 Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; real-disc only with MM_REAL_DISC_TESTS=1 owner-attended
 Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-Audio CD burn via Windows IMAPI2; mastering workspace dialog.
+Data disc burn (Export/Archive Burn to disc) reusing burn service.
 
-Hardware: optical drive + owner presence for real-disc; never default-on.
+Hardware: optical drive + owner presence for real-disc.
 
 ## Checkpoints
-1. IMAPI2 audio burn path + unit/simulated tests. Done when simulated PASS.
-2. Owner-attended real-disc opt-in. Done when report quotes MM_REAL_DISC_TESTS run or marks untested.
+1. Data mode burn + fixtures. Done when simulated PASS.
+2. Help updated. Done when COVERAGE entry exists.
 
 
 ## Binding rules (every task)
