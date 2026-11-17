@@ -2,6 +2,7 @@
 //   mm-sample-stream-test.exe   exit code 0 = all passed
 #include "../src/SampleStream.h"
 #include "../src/SamplerSource.h"
+#include "../src/SampleStreamBroker.h"
 
 #include <cstdio>
 #include <cmath>
@@ -338,6 +339,50 @@ static void testAsyncCapAndTimeout()
     CHECK (pool.inFlight() == 0, "remove clears");
 }
 
+// Service glue: declare -> head in the ClipStore -> sampleFor -> asks drained -> answers -> forget.
+static void testBroker()
+{
+    StreamBroker br;
+    CHECK (br.setBudget (1) == "stream budget out of range", "tiny budget refused");
+    CHECK (br.setBudget (kMinBudgetBytes).empty(), "budget set");
+    CHECK (br.declare (7, kBlockFrames * 10, 0) == "stream head out of range", "zero head refused");
+    CHECK (br.declare (7, kBlockFrames * 10, kBlockFrames + 1).empty(), "declare");
+    CHECK (br.declare (7, kBlockFrames * 10, kBlockFrames) == "clip handle already loaded", "duplicate declare refused");
+    CHECK (br.headCapacity (7) == kBlockFrames * 2 && br.isStreamed (7) && ! br.isStreamed (8), "head rounds to blocks");
+    mmrt::ClipStore store;
+    CHECK (store.load (7, br.headCapacity (7)).empty(), "head clip load");
+    std::string e;
+    CHECK (! br.sampleFor (7, store.find (7), e) && e == "streamed clip head not loaded", "head pages not ready refused");
+    const auto head = ramp (0, kBlockFrames * 2);
+    CHECK (store.write (7, 0, kBlockFrames * 2, head.data()).empty() && store.end (7, kBlockFrames * 2).empty(), "head written");
+    CHECK (br.poolPtr() == nullptr, "no pool before first use");
+    auto s = br.sampleFor (7, store.find (7), e);
+    CHECK (s && e.empty() && br.poolPtr() != nullptr, "sample registered, pool created");
+    CHECK (br.sampleFor (7, store.find (7), e) == s, "one sample per handle");
+    CHECK (br.setBudget (kMinBudgetBytes * 2) == "stream budget is fixed once streaming started", "budget fixed after start");
+    int64_t avail = 0;
+    const float* p = s->frames (kBlockFrames + 3, avail);
+    CHECK (p && p[0] == (float) (kBlockFrames + 3), "head plays from the ClipStore copy");
+    CHECK (s->frames (kBlockFrames * 4, avail) == nullptr, "tail miss");
+    std::vector<StreamBroker::Ask> asks;
+    for (int t = 0; t < 2000 && asks.empty(); ++t) { br.drainAsks (asks); if (asks.empty()) std::this_thread::sleep_for (std::chrono::milliseconds (1)); }
+    CHECK (asks.size() == 1 && asks[0].handle == 7 && asks[0].frame == kBlockFrames * 4 && asks[0].frames == kBlockFrames, "ask drained for main");
+    CHECK (br.busy(), "ask outstanding");
+    const auto blk = ramp (kBlockFrames * 4, kBlockFrames);
+    CHECK (br.answer (7, kBlockFrames * 4, kBlockFrames, blk.data()).empty(), "answer");
+    br.poolPtr()->advance();
+    p = s->frames (kBlockFrames * 4 + 1, avail);
+    CHECK (p && p[0] == (float) (kBlockFrames * 4 + 1) && ! br.busy(), "answered block plays");
+    const auto st = br.stats();
+    CHECK (st.samples == 1 && st.loaded >= 1 && st.budgetBytes == kMinBudgetBytes, "stats");
+    CHECK (br.answer (9, 0, kBlockFrames, blk.data()) == "unknown streamed clip", "answer for an unknown handle refused");
+    br.forget (7);
+    CHECK (! br.isStreamed (7) && br.stats().samples == 0, "forget");
+    CHECK (s->frames (kBlockFrames * 4 + 1, avail) == nullptr, "forgotten sample plays misses, memory still valid (pinned)");
+    CHECK (br.answer (7, kBlockFrames * 5, kBlockFrames, blk.data()) == "unknown streamed clip", "late answer after forget refused");
+    CHECK (StreamBroker().sampleFor (3, nullptr, e) == nullptr && e == "clip is not streamed", "undeclared handle");
+}
+
 int main()
 {
     testHeadAndStream();
@@ -347,6 +392,7 @@ int main()
     testVoiceParity();
     testAsyncSource();
     testAsyncCapAndTimeout();
+    testBroker();
     std::printf (gFailed == 0 ? "sample stream: all passed\n" : "sample stream: %d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }

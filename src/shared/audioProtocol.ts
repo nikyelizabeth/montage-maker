@@ -61,7 +61,26 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 41
+export const PROTOCOL_VERSION = 42
+/**
+ * Version42 (R12b-disk-streaming-sampler) adds disk-streamed sampler samples. `streamBudget { bytes }` fixes the stream
+ * pool's RAM budget (only before the first streamed sample plays). `streamClip { handle, sampleRate, frames, headFrames }`
+ * announces a sample of `frames` frames of which only the head (headFrames rounded up to whole 4096-frame blocks; the reply's
+ * `headFrames`) is streamed in like a clip (binary chunks + endClip with that length). A sampler zone using the handle then
+ * asks main for further blocks with `streamNeed { handle, frame, frames }` events; main answers each with a binary chunk whose
+ * flags = 1 (offset = frame; no clipAck). Unanswered asks time out on the service side. The service never opens media files:
+ * main decodes (and decrypts) and answers from its own cache. Offline renders refuse streamed zones (load the sample fully).
+ * `instrumentStatus` gains `stream { budgetBytes, samples, inFlight, loadedBlocks, evictedBlocks, starved, readFailures }`.
+ */
+export const STREAM_PROTOCOL = 42
+/** Service-side limits of protocol 42 (native SampleStream.h / SampleStreamBroker.h). */
+export const STREAM_BLOCK_FRAMES = 4096
+export const STREAM_MIN_BUDGET_BYTES = 4 * 1024 * 1024
+export const STREAM_MAX_BUDGET_BYTES = 8 * 1024 * 1024 * 1024
+export const STREAM_MAX_HEAD_FRAMES = STREAM_BLOCK_FRAMES * 64
+export const STREAM_MAX_FRAMES = 48000 * 3600
+/** Binary chunk flags: 0 = clip chunk (credit-counted, clipAck), 1 = answer to a streamNeed ask (protocol 42). */
+export const CHUNK_FLAG_STREAM_ANSWER = 1
 /**
  * Version41 (R12b-low-latency-record-mode) adds `pdcLowLatency { on, tracks }`: while on, the listed graph tracks (armed /
  * monitored) and everything their signal reaches are never delayed to line up with slower tracks, so a live signal is late
@@ -358,6 +377,10 @@ export type AudioRequest =
   | { type: 'unloadClip'; id: number; handle: number }
   /** Frees a frame range of a clip (cache limit); the range can be streamed again later. */
   | { type: 'dropClipRange'; id: number; handle: number; offset: number; frames: number }
+  /** Protocol 42: a disk-streamed sampler sample; only the head is streamed as a clip, the rest is asked for (streamNeed). */
+  | { type: 'streamClip'; id: number; handle: number; sampleRate: number; frames: number; headFrames: number }
+  /** Protocol 42: RAM budget of the stream pool (bytes); fixed once streaming started. */
+  | { type: 'streamBudget'; id: number; bytes: number }
   // Protocol v4 (DAW-B8): offline render is pull based. `renderOffline` starts a session over the current graph (own engine, playback is
   // untouched); `renderPull` returns the next PCM (base64 in the reply, formatted per the spec); `renderCancel` ends the session.
   | { type: 'renderPull'; id: number; frames: number }
@@ -596,6 +619,7 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (msg && anyInsert(type, msg, (x) => SAT_UTILITY_KINDS.includes(x['kind'] as number))) return SAT_UTILITY_PROTOCOL // field-level
   if (msg && usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL // field-level
   if (msg && usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c: field-level
+  if (type === 'streamClip' || type === 'streamBudget') return STREAM_PROTOCOL
   if (type === 'pdcLowLatency') return LOW_LATENCY_PROTOCOL
   if (type === 'midiRetroSet' || type === 'midiRetroRead' || type === 'midiRetroClear') return RETRO_MIDI_PROTOCOL
   if (type === 'measureSweep') return MEASURE_SWEEP_PROTOCOL
@@ -769,7 +793,7 @@ export type AudioReply =
 
 /** `engineStats`: playing, position, clock, graphGen, xruns (device), callbackOverruns, lateCommands, cpuLoad, cpuPeak (fractions of the time budget);
  *  DAW-MC2: workers (graph worker threads running), parallelRuns, worstJoinUs (worst level-barrier wait of one run, microseconds). */
-export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'deviceReset' | 'clipAck' | 'recStatus' | 'pluginSlot' | 'pluginState' | 'pluginEditor' | 'pdcChanged'; data: Record<string, unknown> }
+export type AudioEvent = { type: 'event'; name: 'state' | 'meters' | 'deviceState' | 'engineStats' | 'transportState' | 'deviceLost' | 'deviceRestored' | 'deviceReset' | 'clipAck' | 'recStatus' | 'pluginSlot' | 'pluginState' | 'pluginEditor' | 'pdcChanged' | 'streamNeed'; data: Record<string, unknown> }
 
 /**
  * `transportState` (v2), published by the service's control thread from atomics the audio callback updates (never by the callback):
@@ -867,6 +891,8 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   endClip: ['handle', 'frames'],
   unloadClip: ['handle'],
   dropClipRange: ['handle', 'offset', 'frames'],
+  streamClip: ['handle', 'sampleRate', 'frames', 'headFrames'],
+  streamBudget: ['bytes'],
   renderPull: ['frames'],
   renderCancel: [],
   captureStart: ['frames'],
@@ -922,7 +948,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   ...MONITOR_FIELDS,
   ...LTC_FIELDS,
 }
-const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus', 'pluginSlot', 'pluginState', 'pluginEditor', 'pdcChanged'])
+const EVENT_NAMES = new Set(['state', 'meters', 'deviceState', 'engineStats', 'transportState', 'deviceLost', 'deviceRestored', 'deviceReset', 'clipAck', 'recStatus', 'pluginSlot', 'pluginState', 'pluginEditor', 'pdcChanged', 'streamNeed'])
 export const MAX_OFFLINE_EVENTS = 256
 export const MAX_OFFLINE_FADES = 4
 const BUFFER_SIZES: readonly number[] = [16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384]
@@ -1196,6 +1222,13 @@ function validateClipOrSlotRequest(m: Record<string, unknown>): { ok: false; err
       return whole(m['frames'], 0, MAX_CLIP_FRAMES_PROTOCOL) ? null : bad('clip length out of range')
     case 'unloadClip':
       return whole(m['handle'], 1, MAX_CLIP_HANDLE) ? null : bad('bad clip handle')
+    case 'streamClip':
+      if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
+      if (!SAMPLE_RATES.includes(m['sampleRate'] as never)) return bad('unsupported sample rate')
+      if (!whole(m['frames'], 1, STREAM_MAX_FRAMES)) return bad('stream length out of range')
+      return whole(m['headFrames'], 1, STREAM_MAX_HEAD_FRAMES) ? null : bad('stream head out of range')
+    case 'streamBudget':
+      return whole(m['bytes'], STREAM_MIN_BUDGET_BYTES, STREAM_MAX_BUDGET_BYTES) ? null : bad('stream budget out of range')
     case 'dropClipRange':
       if (!whole(m['handle'], 1, MAX_CLIP_HANDLE)) return bad('bad clip handle')
       if (!whole(m['offset'], 0, MAX_CLIP_FRAMES_PROTOCOL) || !whole(m['frames'], 1, MAX_CLIP_FRAMES_PROTOCOL)) return bad('range out of range')

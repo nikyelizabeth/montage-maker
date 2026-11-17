@@ -37,6 +37,7 @@
 #include "LtcPort.h" // ST6b timecode reader / leader
 #include "MidiOutputManager.h"
 #include "SourceHost.h"
+#include "SampleStreamBroker.h"
 #include "CrashHandler.h"
 #include "DeviceSession.h"
 #include "PluginHostSupervisor.h" // DAW-E3a2 hosted plugin slots
@@ -59,7 +60,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 41; // 41: pdcLowLatency (low-latency record mode) + getPdc lowLatency/liveSamples; 40: midiRetroSet/Read/Clear retrospective MIDI history; 39: recConfigure record sources (track / bus / master taps); 38: hardware insert (kind 17) + measureRoundTrip `outputChannel`; 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 42; // 41: pdcLowLatency (low-latency record mode) + getPdc lowLatency/liveSamples; 40: midiRetroSet/Read/Clear retrospective MIDI history; 39: recConfigure record sources (track / bus / master taps); 38: hardware insert (kind 17) + measureRoundTrip `outputChannel`; 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -121,6 +122,7 @@ int requiredVersion (const juce::String& t)
     if (t == "midiInputSelect" || t == "midiInputState" || t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiSyncSet" || t == "midiSyncPull") return 6;
     if (t == "midiRetroSet" || t == "midiRetroRead" || t == "midiRetroClear") return 40; // retrospective MIDI history
     if (t == "pdcLowLatency") return 41; // R12b low-latency record mode
+    if (t == "streamClip" || t == "streamBudget") return 42; // R12b disk-streamed sampler samples
     static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert", "tunerTap", "tunerRead" };
     for (auto* n : v5)
         if (t == n) return 5;
@@ -1167,6 +1169,7 @@ struct Request
     bool manual = false;
     // DAW-B7b (protocol v3)
     int64_t handle = 0, clipOffset = 0;
+    int64_t headFrames = 0, streamBudgetBytes = 0; // protocol 42 streamClip / streamBudget
     // DAW-B8 (protocol v4)
     mmrt::OfflineSpec offline;
     // DAW-C2b (protocol v5)
@@ -1267,6 +1270,8 @@ const char* fieldsFor (const juce::String& t)
     if (t == "loadClip") return "handle,sampleRate,frames";
     if (t == "endClip") return "handle,frames";
     if (t == "unloadClip") return "handle";
+    if (t == "streamClip") return "handle,sampleRate,frames,headFrames";
+    if (t == "streamBudget") return "bytes";
     if (t == "dropClipRange") return "handle,offset,frames";
     if (t == "renderPull" || t == "captureStart") return "frames";
     if (t == "renderCancel" || t == "captureRead") return "";
@@ -2127,10 +2132,21 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         if (! intIn (obj->getProperty ("frames"), 1, 4096, out.frames)) { error = "frames out of range"; return false; }
         return true;
     }
-    if (t == "loadClip" || t == "endClip" || t == "unloadClip" || t == "dropClipRange")
+    if (t == "streamBudget")
+    {
+        if (! intIn (obj->getProperty ("bytes"), mmstream::kMinBudgetBytes, mmstream::kMaxBudgetBytes, out.streamBudgetBytes)) { error = "stream budget out of range"; return false; }
+        return true;
+    }
+    if (t == "loadClip" || t == "endClip" || t == "unloadClip" || t == "dropClipRange" || t == "streamClip")
     {
         if (! intIn (obj->getProperty ("handle"), 1, 0xffffffffLL, out.handle)) { error = "bad clip handle"; return false; }
-        if (t == "loadClip")
+        if (t == "streamClip")
+        {
+            if (! listedRate (obj->getProperty ("sampleRate"), out.sampleRate)) { error = "unsupported sample rate"; return false; }
+            if (! intIn (obj->getProperty ("frames"), 1, mmstream::kMaxSampleFrames, out.frames)) { error = "stream length out of range"; return false; }
+            if (! intIn (obj->getProperty ("headFrames"), 1, mmstream::kMaxHeadFrames, out.headFrames)) { error = "stream head out of range"; return false; }
+        }
+        else if (t == "loadClip")
         {
             if (! listedRate (obj->getProperty ("sampleRate"), out.sampleRate)) { error = "unsupported sample rate"; return false; }
             if (! intIn (obj->getProperty ("frames"), 1, 0xffffffffLL, out.frames)) { error = "clip length out of range"; return false; }
@@ -2728,6 +2744,9 @@ public:
     // DAW-D8c 7d-i: product capability for instrument sources, independent of --test-hooks (which also enables virtual MIDI
     // test devices and test recording). Set only by --instruments or --test-hooks.
     bool instrumentsEnabled = false;
+    // R12b: the sampler stream pool (owned by the control loop's StreamBroker, which outlives the engine's audio callbacks:
+    // set when the pool is created, never cleared while the service runs). Audio thread: advance() only.
+    std::atomic<mmstream::BlockPool*> streamPool { nullptr };
     bool retainTestRecording = true; // hash fixtures retain pulled samples; long soaks use the production queue
     bool unplugged = false; // simulated, test hook only
     mmrt::Engine* rt = nullptr; // graph, transport, mixing (RtEngine.h); outlives the device
@@ -3942,6 +3961,8 @@ public:
             rtPriority.store ((int) mmrt::applyRtPriority (mmcss), std::memory_order_relaxed);
             rtThreadId.store (tid, std::memory_order_release);
         }
+        // R12b disk streaming: one audio epoch per callback, before any source renders (frees evicted blocks safely).
+        if (auto* sp = streamPool.load (std::memory_order_acquire)) sp->advance();
         float ip = 0.0f;
         for (int c = 0; c < nIn; ++c)
             if (in[c] != nullptr)
@@ -4397,6 +4418,9 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
     mmrt::Controller ctl (*rt);
     mmrt::ClipStore clipStore; // decoded clip audio streamed in by main (protocol v3); buffers outlive the graphs that use them
     ctl.store = &clipStore;
+    // R12b: disk-streamed sampler samples (protocol 42). Declared before `engine` so its pool outlives every audio callback.
+    mmstream::StreamBroker streams;
+    std::vector<mmstream::StreamBroker::Ask> streamAsks; // control loop scratch
     mmrt::GraphSpec lastSpec; // the graph as the real-time engine has it (setGraph / setTrack / setMaster), what an offline render mixes
     bool haveSpec = false;
     // DAW-E7c setAutomation staging: the parts of one snapshot in order (same rules as AutomationStager in
@@ -4506,16 +4530,37 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 put (o, "plugin", l);
             }
         }
+        {   // R12b (protocol 42): disk-streamed sampler samples; block counters are cumulative for the service's life
+            const auto st = streams.stats();
+            auto s = makeObject();
+            put (s, "budgetBytes", (juce::int64) st.budgetBytes); put (s, "samples", st.samples); put (s, "inFlight", st.inFlight);
+            put (s, "loadedBlocks", (juce::int64) st.loaded); put (s, "evictedBlocks", (juce::int64) st.evicted);
+            put (s, "starved", (juce::int64) st.starved); put (s, "readFailures", (juce::int64) st.failures);
+            put (o, "stream", s);
+        }
         return o;
     };
     int code = 0;
+    // R12b: block asks of streamed sampler samples go to main as `streamNeed { handle, frame, frames }` events (protocol 42).
+    auto sendStreamAsks = [&]() -> bool {
+        streamAsks.clear();
+        streams.drainAsks (streamAsks);
+        for (const auto& a : streamAsks)
+        {
+            auto d = makeObject();
+            put (d, "handle", (juce::int64) a.handle); put (d, "frame", (juce::int64) a.frame); put (d, "frames", (juce::int64) a.frames);
+            if (! sendJson (h, eventMsg ("streamNeed", d))) return false;
+        }
+        return true;
+    };
     for (;;)
     {
+        if (! sendStreamAsks()) break;
         DWORD avail = 0;
         if (! PeekNamedPipe (h, nullptr, 0, nullptr, &avail, nullptr)) break; // peer closed: exit quietly
         if (avail == 0)
         {
-            Sleep (10);
+            Sleep (streams.busy() ? 1 : 10); // asks outstanding: answers are latency critical (head + prefetch cover ~0.4 s)
             if (engine.needsMessagePump()) // DAW-ASIO2: ASIO only; WASAPI sessions never pump (unchanged)
             {
                 MSG m;
@@ -4540,7 +4585,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             auto u32 = [&] (size_t at) { return (uint32_t) body[at] | ((uint32_t) body[at + 1] << 8) | ((uint32_t) body[at + 2] << 16) | ((uint32_t) body[at + 3] << 24); };
             const size_t payload = (size_t) len - 1;
             std::string why;
-            uint32_t chHandle = 0, chOffset = 0, chFrames = 0;
+            uint32_t chHandle = 0, chOffset = 0, chFrames = 0, chFlags = 0;
             if (negotiated < 3) why = "needs protocol 3";
             else if (payload < 16 + 8) why = "chunk too short";
             else
@@ -4548,9 +4593,10 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 chHandle = u32 (1);
                 chOffset = u32 (5);
                 chFrames = u32 (9);
-                const uint32_t flags = u32 (13);
+                const uint32_t flags = chFlags = u32 (13);
                 const size_t maxFrames = (kMaxBinaryBytes - 16) / 8;
-                if (flags != 0) why = "unknown chunk flags";
+                // flags 1 (protocol 42): answer to a streamNeed ask - offset = first frame of the asked block
+                if (flags > 1 || (flags == 1 && negotiated < 42)) why = "unknown chunk flags";
                 else if (chHandle < 1) why = "bad handle";
                 else if (chFrames < 1 || chFrames > maxFrames) why = "bad chunk frame count";
                 else if (payload != 16 + (size_t) chFrames * 8) why = "chunk length mismatch";
@@ -4563,9 +4609,12 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                         std::memcpy (&samples[i], &bits, 4);
                         if (! std::isfinite (samples[i])) why = "non-finite sample";
                     }
-                    if (why.empty()) why = clipStore.write (chHandle, chOffset, chFrames, samples.data());
+                    if (why.empty()) why = flags == 1 ? streams.answer (chHandle, chOffset, chFrames, samples.data())
+                                                      : clipStore.write (chHandle, chOffset, chFrames, samples.data());
                 }
             }
+            // Stream answers are not credit-counted by main (it answers asks one by one), so they get no clipAck.
+            if (chFlags == 1 && negotiated >= 42) continue;
             auto ack = makeObject();
             put (ack, "handle", (juce::int64) chHandle);
             put (ack, "offset", (juce::int64) chOffset);
@@ -5140,11 +5189,21 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                             auto z = wz.second;
                             z.buf = clipStore.find (wz.first);
                             if (! z.buf) { error = "sampler zone references an unknown clip"; break; }
+                            const int64_t residentFrames = z.buf->length.load();
+                            if (streams.isStreamed (wz.first))
+                            {
+                                // R12b: a streamed clip's ClipBuf is only its head (reserved below); the rest lives in the pool,
+                                // which has its own budget (streamBudget).
+                                z.stream = streams.sampleFor (wz.first, z.buf, error);
+                                if (! z.stream) break;
+                                engine.streamPool.store (streams.poolPtr(), std::memory_order_release);
+                                z.buf.reset();
+                            }
                             if (reservedClips.insert (wz.first).second)
                             {
-                                error = samplerBudget.reserve (z.buf->length.load());
+                                error = samplerBudget.reserve (residentFrames);
                                 if (! error.empty()) { reservedClips.erase (wz.first); break; }
-                                samplerReserved.emplace_back (wz.first, z.buf->length.load());
+                                samplerReserved.emplace_back (wz.first, residentFrames);
                             }
                             zones.push_back (std::move (z));
                         }
@@ -5373,16 +5432,35 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 reply = replyOk (req.id, engine.transportJson());
             }
         }
-        else if (req.type == "loadClip" || req.type == "endClip" || req.type == "unloadClip" || req.type == "dropClipRange")
+        else if (req.type == "streamBudget")
+        {
+            // R12b: the stream pool's RAM budget; fixed once the first streamed sample played (restart the service to change).
+            const auto e = streams.setBudget (req.streamBudgetBytes);
+            if (e.empty()) { auto r = makeObject(); put (r, "budgetBytes", (juce::int64) req.streamBudgetBytes); reply = replyOk (req.id, r); }
+            else reply = replyError (req.id, juce::String (e));
+        }
+        else if (req.type == "loadClip" || req.type == "endClip" || req.type == "unloadClip" || req.type == "dropClipRange" || req.type == "streamClip")
         {
             std::string e;
-            if (req.type == "loadClip")
+            if (req.type == "loadClip" || req.type == "streamClip")
             {
                 if ((engine.isOpen() || engine.isNull()) && (double) req.sampleRate != rt->sampleRate()) e = "clip sample rate differs from the engine rate";
-                else e = clipStore.load ((uint32_t) req.handle, req.frames);
+                else if (req.type == "loadClip") e = clipStore.load ((uint32_t) req.handle, req.frames);
+                else if (clipStore.find ((uint32_t) req.handle)) e = "clip handle already loaded";
+                else
+                {
+                    // R12b: only the head is a ClipStore clip (main streams it like any clip, then endClip); the rest is asked
+                    // for block by block once a sampler zone uses the handle.
+                    e = streams.declare ((uint32_t) req.handle, req.frames, req.headFrames);
+                    if (e.empty())
+                    {
+                        e = clipStore.load ((uint32_t) req.handle, streams.headCapacity ((uint32_t) req.handle));
+                        if (! e.empty()) streams.forget ((uint32_t) req.handle);
+                    }
+                }
             }
             else if (req.type == "endClip") e = clipStore.end ((uint32_t) req.handle, req.frames);
-            else if (req.type == "unloadClip") e = clipStore.unload ((uint32_t) req.handle);
+            else if (req.type == "unloadClip") { e = clipStore.unload ((uint32_t) req.handle); streams.forget ((uint32_t) req.handle); }
             else e = clipStore.drop ((uint32_t) req.handle, req.clipOffset, req.frames);
             if (e.empty())
             {
@@ -5390,6 +5468,7 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                 auto r = makeObject();
                 put (r, "clips", (int) clipStore.count());
                 put (r, "frames", (juce::int64) clipStore.frames());
+                if (req.type == "streamClip") put (r, "headFrames", (juce::int64) streams.headCapacity ((uint32_t) req.handle));
                 reply = replyOk (req.id, r);
             }
             else
@@ -5424,6 +5503,9 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
                                 auto z = wz.second;
                                 z.buf = clipStore.find (wz.first);
                                 if (! z.buf) { zoneError = "sampler zone references an unknown clip"; break; }
+                                // R12b: a streamed clip's ClipBuf is only its head; rendering it would silently cut the sample.
+                                // Main loads offline samples fully (loadClip) until offline streaming exists.
+                                if (streams.isStreamed (wz.first)) { zoneError = "streamed sampler zones cannot render offline"; break; }
                                 zones.push_back (std::move (z));
                             }
                             tr.sampler = std::move (zones);
