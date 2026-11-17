@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-17T13:12:00Z by cursor)
-Last commit: (pending) checkpoint 1 design-token lint
-Done: checkpoint 1 — raw fontSize/colour replaced in 7 files; design:check OK; typecheck clean; lyrics+samplePencil 16/16
-Next action: checkpoint 2 — explain/fix settings/profile/browser visual diffs; refresh baselines only for deliberate reviewed changes
-Failing: settings/profile/browser visual diffs; health:check cycles/complexity
-Files in progress (uncommitted): LyricsHost.tsx, lyricsPanel.tsx, MenuBarBindings.tsx, Arrangement.tsx, SamplePencil.tsx, sourceMonitor.css, trimMode.css, CODEX-TASK.md
+﻿## STATE (updated 2026-11-17T13:25:00Z by cursor)
+Last commit: b7a6d44b6 FIX-QA-1.6.12 design-token lint
+Done: cp1 design-tokens; cp2 reviewed settings/profile/browser diffs (SettingsV1 shell + browser Save/Send toolbar) — refreshing 36 deliberate baselines
+Next action: commit cp2 baselines; then checkpoint 3 health:check
+Failing: health:check cycles/complexity; browser real-clicks ENVIRONMENT-BLOCKED
+Files in progress (uncommitted): 36 test/ui/baselines settings|profile|browser (pr matrix), CODEX-TASK.md
 
 Status: ready
 Model: opus
