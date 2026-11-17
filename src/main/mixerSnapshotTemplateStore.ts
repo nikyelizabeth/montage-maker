@@ -10,7 +10,7 @@ import { lstat, readFile, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { MIX_TEMPLATE_CAPS, addMixTemplate, emptyMixTemplateStore, mixTemplateProblem, parseMixTemplateStore, removeMixTemplate, type MixTemplate, type MixTemplateEdit, type MixTemplateStore } from '../shared/music/mixerSnapshotTemplates'
 import { writeAtomic } from './atomic'
-import { decryptBuffer, encryptBuffer } from './crypto'
+import { decryptBuffer, encryptBuffer, type BufferKey } from './crypto'
 import type { CacheCrypto } from './pluginScanner'
 
 export const MIX_TEMPLATES_NAME = 'mixtemplates'
@@ -40,12 +40,75 @@ async function readRaw(file: string, dir: string, crypto: CacheCrypto, encrypted
   return JSON.parse((await readFile(file, 'utf8')).replace(/^﻿/, ''))
 }
 
+/** Protected templates set aside (sealed) while the profile's encryption is off; merged back when it is turned on again. */
+export const MIX_TEMPLATES_KEPT = `${MIX_TEMPLATES_NAME}.protected-kept.enc`
+
+const readStore = async (file: string, dir: string, key: BufferKey, sealed: boolean): Promise<MixTemplateStore | null> => {
+  try {
+    return parseMixTemplateStore(await readRaw(file, dir, { encrypted: () => sealed, key: () => key }, sealed))
+  } catch {
+    return null
+  }
+}
+
+/** `a`'s templates, then `b`'s whose id `a` does not have; null when the result breaks the store's caps. */
+const merge = (a: MixTemplateStore, b: MixTemplateStore | null): MixTemplateStore | null => {
+  if (!b) return a
+  const ids = new Set(a.templates.map((t) => t.id))
+  return parseMixTemplateStore({ ...a, templates: [...a.templates, ...b.templates.filter((t) => !ids.has(t.id))] })
+}
+
+/**
+ * Turns this store's encryption on or off (storage.ts encryptAll/decryptAll, and `loadMixTemplates` for a store left in the
+ * other format by older builds). Copy over delete: the new file is written before the old one is removed; a source that
+ * cannot be read as a valid store is left where it is (no template is ever deleted). A target that already exists is merged
+ * (its templates win on equal ids). Turning encryption off never writes a protected template in the clear: those stay sealed
+ * in MIX_TEMPLATES_KEPT and are merged back when encryption is turned on again.
+ */
+export async function convertMixTemplates(dir: string, key: BufferKey, toEncrypted: boolean): Promise<void> {
+  const { enc, plain } = files(dir)
+  const kept = path.join(dir, MIX_TEMPLATES_KEPT)
+  const src = toEncrypted ? plain : enc
+  const dst = toEncrypted ? enc : plain
+  const source = existsSync(src) ? await readStore(src, dir, key, !toEncrypted) : null
+  if (existsSync(src) && !source) return
+  const target = existsSync(dst) ? await readStore(dst, dir, key, toEncrypted) : null
+  if (existsSync(dst) && !target) return
+  if (toEncrypted) {
+    const keptStore = existsSync(kept) ? await readStore(kept, dir, key, true) : null
+    const base = merge(target ?? emptyMixTemplateStore(), source)
+    if (!base) return
+    const all = merge(base, keptStore)
+    if (!source && !(keptStore && all)) return
+    await writeAtomic(enc, encryptBuffer(key, Buffer.from(JSON.stringify(all ?? base), 'utf8')))
+    if (source) await rm(plain, { force: true })
+    if (keptStore && all) await rm(kept, { force: true })
+    return
+  }
+  if (!source) return
+  const prot = source.templates.filter((t) => t.protected)
+  const open = merge(target ?? emptyMixTemplateStore(), { ...source, templates: source.templates.filter((t) => !t.protected) })
+  if (!open) return
+  if (prot.length) {
+    const keptStore = existsSync(kept) ? await readStore(kept, dir, key, true) : null
+    if (existsSync(kept) && !keptStore) return
+    const all = merge({ ...source, templates: prot }, keptStore)
+    if (!all) return
+    await writeAtomic(kept, encryptBuffer(key, Buffer.from(JSON.stringify(all), 'utf8')))
+  }
+  await writeAtomic(plain, JSON.stringify(open))
+  await rm(enc, { force: true })
+}
+
 /** Reads THIS profile's templates. Locked: nothing read. Damaged: empty + 'damaged'; the file stays. */
 export async function loadMixTemplates(dir: string, crypto: CacheCrypto): Promise<MixTemplateLoad> {
   const { enc, plain } = files(dir)
   const encrypted = crypto.encrypted()
   if (encrypted && !crypto.key()) return { store: emptyMixTemplateStore(), state: 'locked' }
   const file = encrypted ? enc : plain
+  // A store only in the other format (encryption toggled by a build that did not convert it): convert it, then read.
+  const key = crypto.key()
+  if (!existsSync(file) && existsSync(encrypted ? plain : enc) && key) await convertMixTemplates(dir, key, encrypted).catch(() => undefined)
   if (!existsSync(file)) return { store: emptyMixTemplateStore(), state: existsSync(encrypted ? plain : enc) ? 'damaged' : 'new' }
   try {
     const store = parseMixTemplateStore(await readRaw(file, dir, crypto, encrypted))

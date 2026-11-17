@@ -11,6 +11,8 @@ import { decryptBuffer, encryptBuffer, isEncryptedBuffer, sealJson, unsealJson, 
 import { getDataKeyHandle, isEncrypted } from './security'
 import type { KeyHandle } from './vault/cryptoBackend'
 import { isProtectedEnvelope } from './projectFile'
+import { convertMixTemplates } from './mixerSnapshotTemplateStore'
+import { convertTrackPresets } from './trackPresetStore'
 
 /** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
 export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices' | 'audiorecpreset' | 'audiosrcquality' | 'audioroundtrips' | 'midi-devices' | 'plugincache' | 'pluginpresets' | 'audioengine' | 'plugineditors' | 'pluginhosting' | 'midi-control' | 'timecode-sync' | 'picture-output' | 'audiosamplestream'
@@ -343,6 +345,9 @@ export async function encryptAll(key: BufferKey): Promise<void> {
     await writeFile(encPath(name), encryptBuffer(key, await readFile(plainPath(name))))
     await rm(plainPath(name), { force: true })
   }
+  // User stores with their own format rules (not AppFiles, so removing app data keeps them); unreadable ones stay as they are.
+  await convertMixTemplates(userDir(), key, true).catch(() => undefined)
+  await convertTrackPresets(userDir(), key, true).catch(() => undefined)
   await mkdir(thumbsDir(), { recursive: true })
   for (const f of await readdir(thumbsDir())) {
     if (!f.endsWith('.jpg')) continue
@@ -396,6 +401,8 @@ export async function decryptAll(key: BufferKey): Promise<void> {
     await writeFile(plainPath(name), decryptBuffer(key, await readFile(encPath(name))))
     await rm(encPath(name), { force: true })
   }
+  await convertMixTemplates(userDir(), key, false).catch(() => undefined)
+  await convertTrackPresets(userDir(), key, false).catch(() => undefined)
   await mkdir(thumbsDir(), { recursive: true })
   for (const f of await readdir(thumbsDir())) {
     if (!f.endsWith('.jpg.enc')) continue

@@ -10,7 +10,7 @@ import { lstat, readFile, rename, rm } from 'node:fs/promises'
 import path from 'node:path'
 import { TRACK_PRESET_CAPS, addTrackPreset, emptyTrackPresetStore, parseTrackPresetStore, presetHasPluginState, removeTrackPreset, trackPresetProblem, type TrackPreset, type TrackPresetStore } from '../shared/music/trackPresets'
 import { writeAtomic } from './atomic'
-import { decryptBuffer, encryptBuffer } from './crypto'
+import { decryptBuffer, encryptBuffer, type BufferKey } from './crypto'
 import type { CacheCrypto } from './pluginScanner'
 
 export const TRACK_PRESETS_NAME = 'trackpresets'
@@ -43,12 +43,53 @@ async function readRaw(file: string, dir: string, crypto: CacheCrypto, encrypted
   return JSON.parse((await readFile(file, 'utf8')).replace(/^﻿/, ''))
 }
 
+const readStore = async (file: string, dir: string, key: BufferKey, sealed: boolean): Promise<TrackPresetStore | null> => {
+  try {
+    return parseTrackPresetStore(await readRaw(file, dir, { encrypted: () => sealed, key: () => key }, sealed))
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Turns this store's encryption on or off (storage.ts encryptAll/decryptAll, and `loadTrackPresets` for a store left in the
+ * other format by older builds). Copy over delete: the new file is written before the old one is removed; a source that
+ * cannot be read as a valid store is left where it is (no preset is ever deleted). A target that already exists is merged
+ * (its presets win on equal ids); if the merge breaks the caps, a plaintext source is sealed aside as
+ * `trackpresets.damaged-<time>.json.enc` instead (never left in the clear while encryption is on).
+ */
+export async function convertTrackPresets(dir: string, key: BufferKey, toEncrypted: boolean, now = Date.now()): Promise<void> {
+  const { enc, plain } = files(dir)
+  const src = toEncrypted ? plain : enc
+  const dst = toEncrypted ? enc : plain
+  if (!existsSync(src)) return
+  const source = await readStore(src, dir, key, !toEncrypted)
+  if (!source) return
+  const target = existsSync(dst) ? await readStore(dst, dir, key, toEncrypted) : null
+  if (existsSync(dst) && !target) return
+  const ids = new Set((target?.presets ?? []).map((p) => p.id))
+  const merged = target ? parseTrackPresetStore({ ...target, presets: [...target.presets, ...source.presets.filter((p) => !ids.has(p.id))] }) : source
+  if (!merged) {
+    if (toEncrypted) {
+      await writeAtomic(path.join(dir, `${TRACK_PRESETS_NAME}.damaged-${now}.json.enc`), encryptBuffer(key, await readFile(plain)))
+      await rm(plain, { force: true })
+    }
+    return
+  }
+  const text = JSON.stringify(merged)
+  await writeAtomic(dst, toEncrypted ? encryptBuffer(key, Buffer.from(text, 'utf8')) : text)
+  await rm(src, { force: true })
+}
+
 /** Reads THIS profile's presets. Locked: nothing read. Damaged: empty + 'damaged'; the file stays. */
 export async function loadTrackPresets(dir: string, crypto: CacheCrypto): Promise<TrackPresetLoad> {
   const { enc, plain } = files(dir)
   const encrypted = crypto.encrypted()
   if (encrypted && !crypto.key()) return { store: emptyTrackPresetStore(), state: 'locked' }
   const file = encrypted ? enc : plain
+  // A store only in the other format (encryption toggled by a build that did not convert it): convert it, then read.
+  const key = crypto.key()
+  if (!existsSync(file) && existsSync(encrypted ? plain : enc) && key) await convertTrackPresets(dir, key, encrypted).catch(() => undefined)
   if (!existsSync(file)) return { store: emptyTrackPresetStore(), state: existsSync(encrypted ? plain : enc) ? 'damaged' : 'new' }
   try {
     const store = parseTrackPresetStore(await readRaw(file, dir, crypto, encrypted))

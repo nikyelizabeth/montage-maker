@@ -8,7 +8,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { applyMusicCommand, type MusicCommand, type MusicSection } from '../src/shared/music/model'
 import { applyTemplateCommand, captureTemplate, matchTemplate, parseMixTemplateStore, type MixTemplate } from '../src/shared/music/mixerSnapshotTemplates'
-import { MIX_TEMPLATE_CHANNELS, registerMixTemplateIpc, type MixTemplateIpcDeps } from '../src/main/mixerSnapshotTemplateStore'
+import { convertMixTemplates, MIX_TEMPLATE_CHANNELS, MIX_TEMPLATES_KEPT, registerMixTemplateIpc, type MixTemplateIpcDeps } from '../src/main/mixerSnapshotTemplateStore'
 
 const must = (s: MusicSection | undefined, c: MusicCommand): MusicSection => {
   const r = applyMusicCommand(s, c)
@@ -109,6 +109,47 @@ test('protected path: encrypted profile seals the store (no plaintext names or l
   assert.equal((await s.call('mixTemplates:list')).state, 'locked')
   assert.equal((await s.call('mixTemplates:save', { ...tpl(false), id: 'x', name: 'X' }, false, false)).ok, false)
   assert.deepEqual(readdirSync(s.dir), ['mixtemplates.enc'])
+  s.done()
+})
+
+test('encryption on/off keeps every template; no plaintext while encrypted; protected ones never in the clear', async () => {
+  let encrypted = false
+  const s = setup({ crypto: { encrypted: () => encrypted, key: () => key } })
+  assert.equal((await s.call('mixTemplates:save', tpl(false), false, false)).ok, true)
+  const ids = async (): Promise<string[]> => ((await s.call('mixTemplates:list')).templates as MixTemplate[]).map((t) => t.id).sort()
+  // encryption on (storage.ts encryptAll)
+  await convertMixTemplates(s.dir, key, true)
+  encrypted = true
+  assert.deepEqual(readdirSync(s.dir), ['mixtemplates.enc'])
+  assert.equal(readFileSync(path.join(s.dir, 'mixtemplates.enc')).includes('Band mix'), false)
+  assert.deepEqual(await ids(), ['mt-1'])
+  assert.equal((await s.call('mixTemplates:save', { ...tpl(true), id: 'mt-p', name: 'Secret' }, false, true)).ok, true)
+  assert.deepEqual(await ids(), ['mt-1', 'mt-p'])
+  // encryption off: the protected template is set aside sealed, the rest is plain
+  await convertMixTemplates(s.dir, key, false)
+  encrypted = false
+  assert.deepEqual(readdirSync(s.dir).sort(), ['mixtemplates.json', MIX_TEMPLATES_KEPT])
+  assert.equal(readFileSync(path.join(s.dir, 'mixtemplates.json'), 'utf8').includes('Secret'), false)
+  assert.equal(readFileSync(path.join(s.dir, MIX_TEMPLATES_KEPT)).includes('Secret'), false)
+  assert.deepEqual(await ids(), ['mt-1'])
+  // a save while off keeps the sealed protected copy; encryption on again merges it back
+  assert.equal((await s.call('mixTemplates:save', { ...tpl(false), id: 'mt-2', name: 'Two' }, false, false)).ok, true)
+  await convertMixTemplates(s.dir, key, true)
+  encrypted = true
+  assert.deepEqual(readdirSync(s.dir), ['mixtemplates.enc'])
+  assert.deepEqual(await ids(), ['mt-1', 'mt-2', 'mt-p'])
+  s.done()
+})
+
+test('a store left in the other format by an older build is recovered on load (not reported damaged, not overwritten)', async () => {
+  const s = setup({ crypto: { encrypted: () => true, key: () => key } })
+  writeFileSync(path.join(s.dir, 'mixtemplates.json'), JSON.stringify({ version: 1, templates: [tpl(false)] }))
+  const l = await s.call('mixTemplates:list')
+  assert.equal(l.state, 'ok')
+  assert.deepEqual((l.templates as MixTemplate[]).map((t) => t.id), ['mt-1'])
+  assert.deepEqual(readdirSync(s.dir), ['mixtemplates.enc'])
+  assert.equal((await s.call('mixTemplates:save', { ...tpl(false), id: 'mt-2', name: 'Two' }, false, false)).ok, true)
+  assert.deepEqual(((await s.call('mixTemplates:list')).templates as MixTemplate[]).map((t) => t.id).sort(), ['mt-1', 'mt-2'])
   s.done()
 })
 

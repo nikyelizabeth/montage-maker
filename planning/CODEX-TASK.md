@@ -12,9 +12,9 @@ Tests: typecheck + targeted test files per checkpoint; affected native test targ
 Patent: none known
 
 ## STATE (updated 2026-11-17 by claude-opus)
-Last commit: (this) cp1 M1
-Done: cp1 M1 (authenticateSealedEnd before rename; stub-FFmpeg test)
-Next action: cp2 M2 (mixtemplates/trackpresets in encryptAll/decryptAll or convert on load)
+Last commit: (this) cp2 M2; cp1 4431d3863
+Done: cp1 M1 (authenticateSealedEnd before rename; stub-FFmpeg test); cp2 M2 (convertMixTemplates/convertTrackPresets in encryptAll/decryptAll + on load; protected templates kept sealed in mixtemplates.protected-kept.enc while encryption is off)
+Next action: cp3 M3 (writeCdImage refuses existing targets, wx)
 Failing: none
 Files in progress (uncommitted): none
 
