@@ -111,7 +111,7 @@ static void testFailureAndLifetime()
     // unreadable head is refused at add
     auto bad = StreamedSample::create (pool, std::make_unique<RampReader> (nullptr, 10), len, e);
     CHECK (pool.add (bad, 1) == "sampler sample could not be read", "unreadable head refused");
-    CHECK (StreamedSample::create (pool, nullptr, 10, e) == nullptr && ! e.empty(), "null reader refused");
+    CHECK (StreamedSample::create (pool, std::unique_ptr<FrameReader> (), 10, e) == nullptr && ! e.empty(), "null reader refused");
     CHECK (StreamedSample::create (pool, std::make_unique<RampReader> (nullptr, 1), 0, e) == nullptr, "empty sample refused");
     pool.remove (s);
 }
@@ -237,6 +237,107 @@ static void testVoiceParity()
     pool.remove (t);
 }
 
+// Async source: asks are queued (as the service queues them for main); the test plays the control thread and answers.
+struct AskQueue : BlockSource
+{
+    std::mutex mu; std::vector<std::pair<int64_t, int64_t>> asks; bool full = false;
+    bool request (int64_t frame, int64_t frames) noexcept override
+    {
+        std::lock_guard<std::mutex> l (mu);
+        if (full) return false;
+        asks.emplace_back (frame, frames);
+        return true;
+    }
+    std::vector<std::pair<int64_t, int64_t>> take() { std::lock_guard<std::mutex> l (mu); auto a = std::move (asks); asks.clear(); return a; }
+    size_t count() { std::lock_guard<std::mutex> l (mu); return asks.size(); }
+};
+
+static std::vector<float> ramp (int64_t frame, int64_t frames)
+{
+    std::vector<float> v ((size_t) frames * 2);
+    for (int64_t i = 0; i < frames; ++i) { v[(size_t) i * 2] = (float) (frame + i); v[(size_t) i * 2 + 1] = -(float) (frame + i); }
+    return v;
+}
+
+static bool waitAsks (AskQueue& q, size_t n, int ms = 2000)
+{
+    for (int t = 0; t < ms; ++t) { if (q.count() >= n) return true; std::this_thread::sleep_for (std::chrono::milliseconds (1)); }
+    return false;
+}
+
+static void testAsyncSource()
+{
+    const int64_t len = kBlockFrames * 8 + 10;
+    BlockPool pool ((int64_t) 16 * kBlockBytes);
+    std::string e;
+    auto* q = new AskQueue();
+    auto s = StreamedSample::create (pool, std::unique_ptr<BlockSource> (q), len, e);
+    CHECK (s && e.empty(), "async create");
+    CHECK (pool.add (s, kBlockFrames) == "sampler sample head missing", "async sample needs its head handed over");
+    const auto head = ramp (0, kBlockFrames);
+    CHECK (pool.add (s, kBlockFrames + 1, head.data(), kBlockFrames) == "sampler sample head too short", "short head refused");
+    CHECK (pool.add (s, kBlockFrames, head.data(), kBlockFrames).empty(), "async add with head");
+    int64_t avail = 0;
+    const float* p = s->frames (3, avail);
+    CHECK (p && p[0] == 3.0f && p[1] == -3.0f, "async head frames");
+    // a miss is asked once (not again while outstanding), answered by the control thread, then resident with the right data
+    CHECK (s->frames (kBlockFrames * 3 + 5, avail) == nullptr, "async miss");
+    CHECK (waitAsks (*q, 1), "miss becomes an ask");
+    s->frames (kBlockFrames * 3 + 5, avail);
+    std::this_thread::sleep_for (std::chrono::milliseconds (20));
+    auto asks = q->take();
+    CHECK (asks.size() == 1 && asks[0].first == kBlockFrames * 3 && asks[0].second == kBlockFrames, "one block-aligned ask");
+    CHECK (pool.inFlight() == 1, "ask outstanding");
+    const auto blk = ramp (kBlockFrames * 3, kBlockFrames);
+    CHECK (pool.complete (s.get(), kBlockFrames * 3, kBlockFrames, blk.data()), "answer accepted");
+    CHECK (! pool.complete (s.get(), kBlockFrames * 3, kBlockFrames, blk.data()), "duplicate answer ignored");
+    pool.advance();
+    p = s->frames (kBlockFrames * 3 + 5, avail);
+    CHECK (p && p[0] == (float) (kBlockFrames * 3 + 5) && avail == kBlockFrames - 5, "answered block plays");
+    // partial last block; a failed answer counts a failure and leaves the block unpublished
+    s->prefetch (kBlockFrames * 8, 1);
+    CHECK (waitAsks (*q, 1), "last block asked");
+    asks = q->take();
+    CHECK (asks.size() == 1 && asks[0].second == 10, "last ask is partial");
+    const uint32_t f0 = pool.readFailures();
+    CHECK (pool.complete (s.get(), kBlockFrames * 8, 10, nullptr), "failure answer matched");
+    CHECK (pool.readFailures() == f0 + 1 && ! s->resident (kBlockFrames * 8), "failure counted, not published");
+    CHECK (! pool.complete (s.get(), 5, kBlockFrames, blk.data()), "unaligned answer ignored");
+    // removing a sample drops its outstanding asks and frees their blocks; a late answer is ignored
+    s->prefetch (kBlockFrames * 5, kBlockFrames * 2);
+    CHECK (waitAsks (*q, 2), "two more asks");
+    CHECK (pool.inFlight() == 2, "two outstanding");
+    pool.remove (s);
+    CHECK (pool.inFlight() == 0, "remove drops asks");
+    const auto late = ramp (kBlockFrames * 5, kBlockFrames);
+    CHECK (! pool.complete (s.get(), kBlockFrames * 5, kBlockFrames, late.data()), "late answer after remove ignored");
+    CHECK (! s->resident (kBlockFrames * 5), "late answer never published");
+    pool.quiesce();
+    CHECK (pool.freeBlocks() == 16, "every block back after remove");
+}
+
+static void testAsyncCapAndTimeout()
+{
+    const int64_t len = (int64_t) kBlockFrames * 200;
+    BlockPool pool ((int64_t) 150 * kBlockBytes);
+    std::string e;
+    auto* q = new AskQueue();
+    auto s = StreamedSample::create (pool, std::unique_ptr<BlockSource> (q), len, e);
+    const auto head = ramp (0, kBlockFrames);
+    CHECK (pool.add (s, 1, head.data(), kBlockFrames).empty(), "add");
+    s->prefetch (kBlockFrames, (int64_t) kBlockFrames * 120); // nobody answers
+    CHECK (waitAsks (*q, (size_t) kMaxInFlight), "asks up to the cap");
+    std::this_thread::sleep_for (std::chrono::milliseconds (50));
+    CHECK (pool.inFlight() == kMaxInFlight && q->count() == (size_t) kMaxInFlight, "never more outstanding asks than the cap");
+    // unanswered asks time out as read failures and free their blocks
+    for (int t = 0; t < kInFlightTimeoutMs + 2000 && pool.readFailures() < (uint32_t) kMaxInFlight; ++t) std::this_thread::sleep_for (std::chrono::milliseconds (1));
+    CHECK (pool.readFailures() >= (uint32_t) kMaxInFlight, "unanswered asks time out");
+    // a full queue refuses: nothing is left outstanding for it
+    { std::lock_guard<std::mutex> l (q->mu); q->full = true; q->asks.clear(); }
+    pool.remove (s);
+    CHECK (pool.inFlight() == 0, "remove clears");
+}
+
 int main()
 {
     testHeadAndStream();
@@ -244,6 +345,8 @@ int main()
     testFailureAndLifetime();
     testConcurrentIntegrity();
     testVoiceParity();
+    testAsyncSource();
+    testAsyncCapAndTimeout();
     std::printf (gFailed == 0 ? "sample stream: all passed\n" : "sample stream: %d FAILED\n", gFailed);
     return gFailed == 0 ? 0 : 1;
 }
