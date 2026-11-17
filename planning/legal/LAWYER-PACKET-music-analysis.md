@@ -1,0 +1,20 @@
+# Lawyer packet: music analysis features (for FTO before any public release)
+Prepared by the manager 2026-11-14. Not legal advice. Owner decision: build in private builds now (PATENT-CHECKLIST.md section E); attorney review before public release.
+
+For each feature, agents must append to this file when they build it: (1) the exact method implemented (algorithm steps), (2) the published sources with dates, (3) how it differs from the known commercial patents, (4) source files.
+
+| Feature (UI name) | Method | Prior art (published) | Known patent areas to compare | Risk view (manager) |
+|---|---|---|---|---|
+| Key & chords | Chroma/PCP + KS key profiles + triad templates | Fujishima 1999; Krumhansl & Schmuckler 1990; Brown constant-Q 1991 | Celemony (polyphonic), zplane, Chordify | Low |
+| Detect tempo | Spectral flux + autocorrelation + comb phase | Masri/Bello onset literature 1996-2005; Scheirer 1998; Goto 2001 | Pioneer, Native Instruments, Apple beat-tracking refinements | Low-moderate |
+| Snap to beats | Marker-based snapping, user-initiated | Basic timeline math | Apple US 10,692,537 (auto A/V presentation synced to beats) — compare carefully; Adobe/ByteDance auto-assembly | Moderate (keep user-initiated) |
+| Tempo anchors | Piecewise tempo map + Signalsmith Stretch (MIT) | WSOLA (Verhelst & Roelands 1993); phase vocoder literature | Ableton warp (early patents believed expired, unverified), Steinberg AudioWarp, Avid Elastic Audio | Moderate |
+| Fit to length | Phrase-locked rule-based jumps + pinned regions + variations | Foote 1999/2000 (self-similarity, summarization); Lamere Infinite Jukebox 2012 | Adobe Audition Remix family (patent numbers unverified, e.g. US9384746B2 cited by an AI summary — verify) | Moderate-high (design-around) |
+
+## Built: "Detect tempo" and "Key & chords" (R14-analysis-NF6, 2026-11-17, Agent: claude-opus)
+(1) Method, exact steps: docs/spec/2026-11-17-music-analysis-detectors.md "Method". Summary: offline only, on decoded mono samples. Tempo: half-wave-rectified spectral flux of log-compressed STFT magnitudes as onset strength; autocorrelation of that envelope scored over a comb of 1-4 lag multiples with a broad log-tempo preference near 120 bpm; pulse-train phase alignment; least-squares fit of period/phase through snapped onset peaks; one constant tempo per file. Key: chroma (pitch-class profile) from interpolated spectral peaks 65-2100 Hz; Pearson correlation with the 24 rotated Krumhansl-Kessler profiles. Chords: chroma per beat matched by cosine similarity to binary maj/min/7/maj7/min7 templates; no-chord threshold; adjacent equal labels merged. No note-level / polyphonic pitch tracking, no pitch editing, no real-time phase-locked tracking, no machine-learned model, no third-party code (FFT written from the textbook radix-2 Cooley-Tukey algorithm).
+(2) Published sources: Cooley & Tukey 1965 (FFT); Brown 1993 (autocorrelation tempo, JASA); Goto & Muraoka 1994/1995 (beat tracking by pulse/phase hypotheses); Masri 1996 (spectral-difference onsets, PhD thesis); Scheirer 1998 (comb-filter tempo, JASA 103(1)); Duxbury, Sandler & Davies 2002 (spectral-flux onsets); Fujishima 1999 (PCP chord recognition, ICMC); Krumhansl 1990 (Cognitive Foundations of Musical Pitch; key profiles, Krumhansl & Kessler 1982).
+(3) Difference from known patent areas: no polyphonic note separation or per-note pitch editing (Celemony area); no real-time phase-lock pipeline or DJ-deck sync (Pioneer/NI area); offline single-tempo estimate only; results are shown to the user with a confidence and can be corrected by hand; no automatic montage assembly from the beats (Apple US 10,692,537 area stays with "Snap to beats", user-initiated).
+(4) Source files: src/shared/music/musicDetect.ts (detectors), test/musicDetect.test.ts (synthetic labelled fixtures, tolerances).
+
+Owner-supplied AI research notes (2026-11-14, not verified): three summaries suggested the above methods; manager corrections: clean-room code avoids copyright, not patents; Essentia (AGPL), aubio (GPL), BTrack (GPL), Rubber Band (GPL) are not allowed; patent numbers above are unverified.
