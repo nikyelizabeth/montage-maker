@@ -83,13 +83,12 @@ export function HardwareSetupWizard({ step, status, lightingAvailable, onStep, o
             <li key={s.id} className={`settings-wizard-step${current ? ' is-current' : ''}${done ? ' is-done' : ''}`}>
               <Button
                 type="button"
-                kind="ghost"
                 className="settings-wizard-step-btn"
                 aria-current={current ? 'step' : undefined}
                 onClick={() => onStep(s.id)}
               >
                 <span className="settings-wizard-mark" aria-hidden="true">
-                  {done && !current ? '✓' : visible.findIndex((item) => item.id === s.id) + 1}
+                  {done && !current ? '\u2713' : visible.findIndex((item) => item.id === s.id) + 1}
                 </span>
                 <span className="settings-wizard-texts">
                   <span className="settings-wizard-step-title">{s.title}</span>

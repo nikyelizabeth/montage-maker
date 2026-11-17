@@ -1,5 +1,10 @@
 import { sectionRefs } from '../../../shared/audioPlayback'
 import { readMusic, type MusicSection } from '../../../shared/music/model'
+import {
+  RECORD_SAFE_LABS_ID,
+  sanitizeRecordOnSignal,
+  type RecordOnSignalSettings
+} from '../../../shared/music/recordSafe'
 import { countInPlan, getMetronome, metronomeExtra, type MetronomeExtra } from './musicMetronome'
 import { RECORD_LABEL, recordingCommands, type RecordedTrack } from '../../../shared/music/recordedTakes'
 import { musicCommand } from './musicEdits'
@@ -8,6 +13,47 @@ import * as store from './project'
 import { noteTakeStarted } from './pdc'
 import { engineSectionNow } from './automationControl'
 import { startForEngine } from '../../../shared/music/recordRouting'
+
+/**
+ * Same key as LabsSettingsSection; lives in store so arm paths (incl. musicTrackCommands) never import the view.
+ * Safe under node:test when localStorage is absent.
+ */
+export function labsRecordSafeOn(): boolean {
+  try {
+    const ls = (globalThis as { localStorage?: { getItem: (k: string) => string | null } }).localStorage
+    const raw = ls?.getItem('montage.labs.flags')
+    if (!raw) return false
+    const parsed = JSON.parse(raw) as unknown
+    return !!parsed && typeof parsed === 'object' && (parsed as Record<string, unknown>)[RECORD_SAFE_LABS_ID] === true
+  } catch {
+    return false
+  }
+}
+
+/** Payload for `audio.rec.track` when toggling arm (Labs record-safe fields only when arming with Labs on). */
+export type RecTrackArmPayload = {
+  armed: boolean
+  recordSafe?: boolean
+  recordOnSignal?: RecordOnSignalSettings
+}
+
+/**
+ * Maps a music track to the change sent with arm. Labs off → `{ armed }` only.
+ * When Labs is on and arming: always includes recordSafe + sanitizeRecordOnSignal (enabled: false when absent/invalid).
+ * Settings are only attached when `armed === true` so mid-take record-on-signal changes are never sent from this helper.
+ */
+export function recTrackArmPayload(
+  armed: boolean,
+  track: { recordSafe?: boolean; recordOnSignal?: unknown } | null | undefined,
+  labsOn: boolean
+): RecTrackArmPayload {
+  if (!armed || !labsOn) return { armed }
+  return {
+    armed: true,
+    recordSafe: track?.recordSafe === true,
+    recordOnSignal: sanitizeRecordOnSignal(track?.recordOnSignal)
+  }
+}
 
 /**
  * Recording in the Music Studio (DAW-C11): what the record button sends and what happens to the finished take. The window is the
@@ -69,7 +115,12 @@ export async function configureRecorder(strips: RecorderStripSpec[], onReply: (r
   const reply = await window.api.audio.rec.configure(strips, recordingGraphTracks(strips.length)) as RecordingReply
   onReply(reply)
   if (!reply.ok) return reply
-  for (let i = 0; i < rearm.length && i < strips.length; i++) if (rearm[i]) onReply(await window.api.audio.rec.track(i, { armed: true }))
+  const audio = (currentSection()?.tracks ?? []).filter((t) => t.type === 'audio')
+  const labsOn = labsRecordSafeOn()
+  for (let i = 0; i < rearm.length && i < strips.length; i++) {
+    if (!rearm[i]) continue
+    onReply(await window.api.audio.rec.track(i, recTrackArmPayload(true, audio[i], labsOn)))
+  }
   return reply
 }
 function currentSection(): MusicSection | null {

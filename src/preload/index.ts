@@ -28,6 +28,7 @@ import type { MonitorMessage, MonitorRef } from '../shared/monitors'
 import type { PictureDisplayChoice, PictureOutputClock, PictureOutputOpenResult, PictureOutputState } from '../shared/pictureOutput'
 import type { OverlayBurnIn, PictureOutputPrefs } from '../shared/pictureOutputOverlays'
 import type { Fps } from '../shared/music/timebase'
+import type { RecordOnSignalSettings } from '../shared/music/recordSafe'
 import type {
   AppSettings,
   AudioTrack,
@@ -1016,7 +1017,7 @@ const api = {
       available: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:available'),
       /** Per recording track: input channels, or (protocol 39) `{ source: 'track' | 'bus', id }` / `{ source: 'master', silence }`. */
       configure: (tracks: (number[] | { source: string; id?: string; silence?: string })[], graphTracks?: (string | null)[]): Promise<unknown> => ipcRenderer.invoke('audio:rec:configure', tracks, graphTracks),
-      track: (track: number, change: { armed?: boolean; gain?: number; monitor?: 'off' | 'software' }): Promise<unknown> => ipcRenderer.invoke('audio:rec:track', track, change),
+      track: (track: number, change: { armed?: boolean; gain?: number; monitor?: 'off' | 'software'; recordSafe?: boolean; recordOnSignal?: RecordOnSignalSettings }): Promise<unknown> => ipcRenderer.invoke('audio:rec:track', track, change),
       /** `opts`: punch/loop window (timeline samples), `playFrom` (pre-roll) and `play` (default true: the transport runs with the take). */
       start: (opts?: { window?: { punchIn?: number; punchOut?: number; loopStart?: number; loopEnd?: number }; playFrom?: number; play?: boolean }): Promise<unknown> => ipcRenderer.invoke('audio:rec:start', opts),
       stop: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:stop'),

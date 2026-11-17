@@ -9,7 +9,9 @@ import { TrackPresetDialog } from './TrackPresetDialog'
 import { InfoTip } from '../InfoTip'
 import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../../../../shared/audioGraph'
 import { stripArm } from '../../../../shared/music/recording'
-import { armSafeReasonLabel } from '../../../../shared/music/recordSafe'
+import { armSafeReasonLabel, RECORD_SAFE_LABS_ID } from '../../../../shared/music/recordSafe'
+import { recTrackArmPayload } from '../../store/musicRecord'
+import { labsFlagEnabled } from '../LabsSettingsSection'
 import { useRecStrips } from '../../store/recStrips'
 import { isViewWindow } from '../../store/project'
 import { onAudioMeters } from '../../store/viewUi'
@@ -265,9 +267,25 @@ type MixTrack = MusicSection['tracks'][number]
 type MixArm = NonNullable<ReturnType<typeof stripArm>>
 
 /** The record-arm button: on the M / S / R row of the full Mix view, inside the strip menu of the docked mixer. */
-function ArmButton({ track, ordinal, arm }: { track: MixTrack; ordinal: number; arm: MixArm }): React.JSX.Element {
+function ArmButton({ track, ordinal, arm, onWhy }: { track: MixTrack; ordinal: number; arm: MixArm; onWhy: (why: string | null) => void }): React.JSX.Element {
   return (
-    <Button className="mu-toggle t-arm" selected={!!arm.armed} tone="danger" data-testid="mixer-arm" aria-label={`Record arm ${track.name}`} title={track.locked ? `${track.name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || track.locked === true} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
+    <Button
+      className="mu-toggle t-arm"
+      selected={!!arm.armed}
+      tone="danger"
+      data-testid="mixer-arm"
+      aria-label={`Record arm ${track.name}`}
+      title={track.locked ? `${track.name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')}
+      disabled={!arm.enabled || track.locked === true}
+      onClick={() => {
+        void window.api.audio.rec.track(ordinal, recTrackArmPayload(!arm.armed, track, labsFlagEnabled(RECORD_SAFE_LABS_ID))).then((raw) => {
+          const r = raw as { ok?: boolean; error?: string }
+          // Service refusal (e.g. record-on-signal change while recording) uses the same strip reason path as locked edits.
+          if (r && r.ok === false) onWhy(r.error ?? 'Could not change record arm.')
+          else onWhy(null)
+        })
+      }}
+    >
       R
     </Button>
   )
@@ -612,7 +630,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
           M
         </Button>
         <SoloButton track={track} setWhy={setWhy} />
-        {arm ? <ArmButton track={track} ordinal={ordinal} arm={arm} /> : null}
+        {arm ? <ArmButton track={track} ordinal={ordinal} arm={arm} onWhy={setWhy} /> : null}
         <Button className="mu-toggle t-lock" selected={track.locked === true} data-testid="mixer-lock" aria-label={`Lock ${track.name}`} title={track.locked ? (INSTRUMENT_HOST_TRACK_TYPES.includes(track.type) ? 'Locked: fader, pan, mute and solo cannot change. Click to unlock.' : 'Locked: fader, pan, mute, solo, trim, record arm, output and sends cannot change. Click to unlock.') : 'Lock this strip against accidental changes'} onClick={() => setWhy(musicCommand({ op: 'setTrack', id: track.id, locked: !track.locked }))}>
           <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true" focusable="false"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="currentColor" />{track.locked ? <path d="M5 7V5a3 3 0 0 1 6 0v2" fill="none" stroke="currentColor" strokeWidth="1.6" /> : <path d="M5 7V5a3 3 0 0 1 5.6-1.5" fill="none" stroke="currentColor" strokeWidth="1.6" />}</svg>
         </Button>

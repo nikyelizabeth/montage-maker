@@ -27,4 +27,4 @@ No dedicated global shortcut. Use the Track Inspector or Ctrl K when Labs is on.
 - The audio service honours the window: it keeps nothing until the input (after input gain, on any channel of the track) reaches the threshold, then keeps from that point minus the pre-roll. The pre-roll never reaches before the punch-in or into the previous loop pass. If the level is never reached, the take stays empty.
 - The audio service also refuses to arm a record-safe track.
 - Record-on-signal settings change between takes only, not while recording.
-- In this Labs build the Track Inspector settings do not reach the recorder yet: arming still records everything until the arm path sends them.
+- When Labs is on, arming a track sends the Track Inspector record-safe and record-on-signal settings to the recorder in the same request so capture honours them from the start of the take.
