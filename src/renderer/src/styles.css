@@ -10926,6 +10926,8 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-today-name { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hub-today-step { margin-left: auto; font-size: var(--font-sm); flex: none; }
 .hub-week-chip { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; padding: 8px 12px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px; min-width: 9rem; }
+/* Longer kicker when Recent Type filter is on ("… · all types"). */
+.hub-week-chip--all-types { min-width: 11.5rem; }
 .hub-week-kicker { font-size: var(--font-xs); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 .hub-week-line { font-family: var(--font-family-counter); font-variant-numeric: tabular-nums; font-size: var(--font-sm); color: var(--text); }
 .hub-health-badge { font-size: var(--font-xs); font-weight: 700; padding: 3px 8px; border-radius: 6px; background: var(--warn); color: var(--bg); box-shadow: var(--shadow-1); }
@@ -11024,6 +11026,15 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 }
 .menu.hub-type-filter-menu .menu-check {
   margin-right: 2px;
+}
+/* Focus = keyboard/hover chrome only; ✓ / aria-checked carry selection (avoid accent fill on All types). */
+.menu.hub-type-filter-menu button:focus:not(:disabled) {
+  background: var(--hover-strong);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.menu.hub-type-filter-menu button:focus:not(:disabled) .menu-shortcut {
+  color: var(--muted);
 }
 .hub-recent-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; padding: 8px; text-align: left; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
 .hub-recent-card:hover { border-color: var(--accent); }

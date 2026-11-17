@@ -989,8 +989,13 @@ export function HubView({
           </div>
           <div className="hub-head-right">
             {!isBoxHidden(layout, 'week') && (
-              <div className="hub-week-chip" aria-label="This week" data-hub="week">
-                <span className="hub-week-kicker">Editing this week</span>
+              <div
+                className={`hub-week-chip${typeFilterActive ? ' hub-week-chip--all-types' : ''}`}
+                aria-label={typeFilterActive ? 'This week across all project types' : 'This week'}
+                title={typeFilterActive ? 'Week activity across all types — not limited by the Recent type filter' : undefined}
+                data-hub="week"
+              >
+                <span className="hub-week-kicker">{typeFilterActive ? 'Editing this week · all types' : 'Editing this week'}</span>
                 <span className="hub-week-line" data-hub="week-line">
                   {weekLine || 'No activity yet'}
                 </span>
