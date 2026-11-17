@@ -10943,6 +10943,18 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .hub-sort { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .hub-sort button.on { border-color: var(--accent); background: var(--accent-soft); }
 .hub-recent-type-empty { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 0; }
+/* Home Recent Type filter: small type icons (not cover-sized menu-pic), check column already on every row. */
+.menu.hub-type-filter-menu .menu-pic {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  border-radius: 0;
+  margin-right: 6px;
+  flex: none;
+}
+.menu.hub-type-filter-menu .menu-check {
+  margin-right: 2px;
+}
 .hub-recent-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; padding: 8px; text-align: left; background: var(--panel-2); color: var(--text); border: 1px solid var(--border); border-radius: 10px; cursor: pointer; }
 .hub-recent-card:hover { border-color: var(--accent); }
 .hub-recent-locked .hub-recent-thumb,
@@ -11120,6 +11132,58 @@ button.home-avatar.ui-btn:focus-visible { outline: 2px solid var(--accent); outl
 .inspector-group > summary { cursor: pointer; padding: 5px 0; font-size: var(--font-sm); font-weight: 600; }
 .inspector-group[open] > summary { border-bottom: 1px solid var(--border); margin-bottom: 6px; }
 .inspector-pin[aria-pressed=true] { color: var(--accent-2); }
+
+/* R12b3a: Offline processes — aligned step grid, compact row actions, sticky heading when Activity eats height. */
+.clip-offline { display: flex; flex-direction: column; gap: var(--space-1); }
+.clip-offline-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: var(--space-2); }
+.clip-offline-add-actions, .clip-offline-footer, .clip-offline-step-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+.clip-offline-step {
+  display: grid;
+  grid-template-columns: minmax(7rem, 1.1fr) minmax(11rem, 1fr) auto;
+  align-items: center;
+  column-gap: var(--space-2);
+  row-gap: var(--space-1);
+  min-height: 0;
+}
+.clip-offline-step > .ui-field { min-width: 0; min-height: calc(var(--hit-target-min) - var(--space-2)); }
+.clip-offline-step-fields { display: flex; flex-wrap: wrap; gap: var(--space-2); min-width: 0; align-items: center; }
+/* Fixed label + value columns so Peak / Length / Gain inputs share one x across rows. */
+.clip-offline-step-fields .clip-offline-field {
+  display: grid;
+  grid-template-columns: 6.75rem 4.25rem;
+  align-items: center;
+  column-gap: var(--space-2);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+.clip-offline-step-fields .clip-offline-field .ui-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--font-sm);
+  color: var(--muted);
+}
+.clip-offline-step-fields .clip-offline-field .ui-input {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  min-height: calc(var(--hit-target-min) - var(--space-2));
+  padding-block: var(--space-1);
+  padding-inline: var(--space-2);
+}
+.clip-offline-step-actions { justify-self: end; gap: var(--space-1); }
+.clip-offline-step-actions .ui-icon-btn {
+  min-width: var(--hit-target-min);
+  min-height: var(--hit-target-min);
+  padding: var(--space-1);
+}
+:root[data-contrast='high'] .clip-offline-step-actions .ui-btn:disabled { opacity: 0.35; }
+.inspector-group:has(> [data-testid='clip-offline']) > summary {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel);
+}
 
 /* ---- Media player (MP-1): docked panel and detached window; theme tokens only ---- */
 .player-dock { position: fixed; right: 16px; bottom: 16px; z-index: 90; width: 560px; height: 380px; min-width: 360px; min-height: 260px; max-width: calc(100vw - 32px); max-height: calc(100vh - 80px); resize: both; overflow: hidden; display: flex; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); } /* design-check-allow: legacy literal with no token yet */

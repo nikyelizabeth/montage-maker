@@ -6,10 +6,16 @@ Change the sound of one audio clip with a list of processes that are **rendered 
 
 1. Select an audio clip in Music Studio → Arrangement.
 2. In the Inspector, open **Offline processes**.
-3. Pick a process in **Process** and press **Add process**. It goes to the end of the list with a starting value you can change.
-4. Adjust the numbers, switch a process on or off with its switch, or use **Up** / **Down** / **Remove**. Nothing is rendered yet; **Apply processes** becomes available.
-5. Press **Apply processes**. The clip is rendered from its original audio through every switched-on process, in list order. **Activity** shows progress and **Cancel**.
+3. Pick a process in **Process** and press **Add process**. It goes to the end of the list with a starting value you can change. Command Search (Ctrl K) also finds **Offline processes: Add process**.
+4. Adjust the numbers, switch a process on or off with its switch, or use the ↑ / ↓ / × row actions. Nothing is rendered yet; **Apply processes** becomes available.
+5. Press **Apply processes** (or run **Apply processes** from Ctrl K). The clip is rendered from its original audio through every switched-on process, in list order. **Activity** shows progress and **Cancel**.
 6. **Reset** removes every process and plays the original audio again (no render).
+
+![Offline processes in the Clip Inspector (Mirage)](images/offline-processes-mirage.png)
+
+![Offline processes (Light)](images/offline-processes-light.png)
+
+![Offline processes (High contrast)](images/offline-processes-hc.png)
 
 Each Apply or Reset is **one Undo** step; Undo brings the clip back to how it sounded before.
 

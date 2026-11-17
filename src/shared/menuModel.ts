@@ -105,6 +105,8 @@ export const MENU_MODEL: readonly TopMenu[] = [
           c('music.clipFades'),
           c('music.clipStretch'),
           c('music.clipTune'),
+          c('music.clipOfflineAdd'),
+          c('music.clipOfflineApply'),
           c('music.clipEnvelopeClear')
         ]
       },

@@ -2094,6 +2094,17 @@ export default function App(): React.JSX.Element {
   const noticeIfRefused = (reason: string | null): void => {
     if (reason) setNotice(reason)
   }
+  /** R12b3a: Ctrl K / Edit › Music clip offline rows click the Inspector button (opens the group when folded). */
+  const clickOfflineProcess = (testId: 'insp-clip-offline-add' | 'insp-clip-offline-apply', disabledMsg: string): string | null => {
+    const el = document.querySelector<HTMLButtonElement>(`[data-testid="${testId}"]`)
+    if (!el) return 'Select one audio clip first. Offline processes are in its Clip Inspector.'
+    const group = el.closest('details')
+    if (group) group.open = true
+    el.scrollIntoView({ block: 'nearest' })
+    if (el.disabled) return disabledMsg
+    el.click()
+    return null
+  }
   // Back / Forward / Reload act on the active Browser tab (same calls as the Browser toolbar buttons).
   const browserTabAction = (action: 'back' | 'forward' | 'reload'): void => {
     openPage('browser')
@@ -2131,6 +2142,8 @@ export default function App(): React.JSX.Element {
     'music.clipGain': { run: () => noticeIfRefused(focusClipField('insp-clip-gain')) },
     'music.clipStretch': { run: () => noticeIfRefused(focusClipStretch()) },
     'music.clipTune': { run: () => noticeIfRefused(focusClipTune()) },
+    'music.clipOfflineAdd': { run: () => noticeIfRefused(clickOfflineProcess('insp-clip-offline-add', 'Add process is unavailable (select an audio clip, or remove stretch first).')) },
+    'music.clipOfflineApply': { run: () => noticeIfRefused(clickOfflineProcess('insp-clip-offline-apply', 'Apply processes is unavailable (change a process first, or select an audio clip without stretch).')) },
     'music.clipEnvelopeClear': { run: () => noticeIfRefused(runClipEdit('clearEnvelope')) },
     'music.panLaw': { run: () => noticeIfRefused(focusPanLaw()) },
     'music.clipFades': { run: () => noticeIfRefused(focusClipField('insp-clip-fade-in')) },

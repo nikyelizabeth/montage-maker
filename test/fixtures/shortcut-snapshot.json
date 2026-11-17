@@ -1312,6 +1312,24 @@
       "Edit > Music clip"
     ]
   },
+  "music.clipOfflineAdd": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Music clip"
+    ]
+  },
+  "music.clipOfflineApply": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "Edit > Music clip"
+    ]
+  },
   "music.clipEnvelopeClear": {
     "shortcut": null,
     "also": [],
