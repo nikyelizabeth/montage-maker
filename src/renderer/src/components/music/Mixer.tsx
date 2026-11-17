@@ -34,6 +34,7 @@ import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { MixerVcaStrips, VcaMemberChip } from './mixerVca'
 import { SnapshotMenu } from './snapshotPanel'
+import { MixerLoudnessBlock, MixerViewsMenu } from './mixerViews'
 import { abToggleCommand } from '../../../../shared/music/mixerSnapshot'
 import { ModulationDialog } from './modulationPanel'
 import { addVcaCommand, readVcas, vcaTrackIds } from '../../../../shared/music/vca'
@@ -882,6 +883,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
         ) : null}
         </div>
         </DetailsMenu>
+        <MixerViewsMenu section={section} />
         {!isViewWindow() ? <SnapshotMenu section={section} selected={selection} /> : null}
         {spill ? (
           <span className="mx-spill" data-testid="mixer-spill-banner" role="status">
@@ -941,6 +943,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
         <MixerVcaStrips section={section} spill={spill} faderTop={faderTop} onSpill={setSpill} />
       </div>
       <MasterStrip gainDb={section.master.gainDb} panLawDb={typeof section.master.panLawDb === 'number' ? section.master.panLawDb : DEFAULT_PAN_LAW_DB} inserts={section.master.inserts} sampleRate={section.sampleRate} {...(perfOn ? { pdc } : {})} />
+      <MixerLoudnessBlock />
       </div>
       <div className="mx-add" role="group" aria-label="Add routing track">
         <Button data-testid="mixer-add-group" onClick={() => void runCommand('music.addGroupTrack')}>

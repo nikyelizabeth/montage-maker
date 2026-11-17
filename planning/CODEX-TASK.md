@@ -1,30 +1,41 @@
-﻿## STATE (updated 2026-11-16T18:30 by claude-opus)
-Last commit: (this commit) cp2 soak + report; cp1 = 0929b3fdd
-Done: cp1 section on playback (0929b3fdd); cp2 QUIET soak a/b/c 300 s each: 0 xruns, 0 overruns, cpu peak 11.98/11.30/11.80 % (2-output device: Sub dropped); full npm test 5565/5557/0 fail/8 skip; test:native 128/126/0 fail/2 skip. Report planning/reports/R12b-monitoring-soak.md.
-Next action: none (task done)
+﻿## STATE (updated 2026-11-16 by claude-opus)
+Last commit: (this commit) cp1+cp2 code
+Done: shared/mixerViewLoudness.ts (bridge readout vs -14/-16/-23 targets, fixtures 5/5), shared/mixerViewPresets.ts (save/recall/rename/delete, protected = layout only, 6/6), music/mixerViews.tsx (LUFS card beside Master, Views menu), Mixer.tsx wiring, mixer.css; typecheck clean
+Next action: harness check + shots (Views menu, LUFS card live via mastering scopes command), help docs/help/music/mixer-views.md, report, full npm test + build, final commit
 Failing: none
 Files in progress (uncommitted): none
 
-Status: done
+# Task
+Status: ready
+Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: R12b-monitoring-soak
+Id: R12b-mixer-views-meters
 Release: 1.6.12
 Lane: A
 Size: medium
-Depends: R12b-monitoring
-Owns: native/audio-service/src/MonitorSpeakers.h, native/audio-service/src/MonitorMix.h, native/audio-service/src/Main.cpp (device write + monitorSection apply only), native/audio-service/test/monitor_mix_test.cpp, src/shared/monitorSection.ts, src/shared/monitorSpeakers.ts, src/main/audio/monitorControl.ts, test/monitor*.test.ts, docs/help/music/monitoring.md, planning/spikes/**/monitor*, planning/reports/R12b-monitoring-soak.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue*; RtEngine mix/export paths; hardware settings / Focusrite Control
+Depends: R12b-meter-scopes-MT2; R12b-G4-VCA-macros
+Owns: src/renderer/**/music/**/mixer*, src/shared/**/mixerView*, test/**/mixerView*, docs/help/music/**/mixer*, planning/reports/R12b-mixer-views-meters.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
 Patent: none known
-Tests: npm run typecheck; test/monitorSection.test.ts, test/monitorControl.test.ts, test/monitorSpeakers.test.ts, test/monitorMix.test.ts, test/native/monitorNative.test.ts; full npm test + test:native + test:rt once before the last commit; RT soak in QUIET
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
 # Goal
-Finish the monitor section from R12b-monitoring (report planning/reports/R12b-monitoring.md): make Dim / Mute speakers / Mono check act on song playback too, and soak the staged speaker path on the real device.
+Meter-bridge LUFS block wired to MT1/MT2 + custom saved mixer views.
 
 ## Checkpoints
-1. Section gain on playback. Today `MonitorMix::secGain` / mono only scale monitored inputs and the AFL/PFL solo bus; song playback (mixL/mixR) is not dimmed/muted/mono-checked. Apply the resolved section (gain = trim x dim, 0 = mute; mono) to the whole speaker signal at the device write (speaker stage or just before it), and stop applying it a second time inside MonitorMix's main-bus pass. Cues, bounce, capture and exports stay untouched; with the default section (gain 1, stereo) the output stays bit-identical. Feedback auto-mute keeps muting the speakers. Done when native fixtures show dim -20 dB / mute / mono on a playback-only signal, monitored inputs are scaled once (not twice), default is bit-identical, no allocation; TS parity test updated; help Limits line removed.
-2. RT soak in QUIET (planning/QUIET, Scarlett Solo or the default WASAPI device): 300 s each of (a) default map, (b) Sub on Out 3 + bass management 80 Hz + 5 ms Left delay + -3 dB trim, (c) (b) with Dim on. Done when 0 xruns and 0 callback overruns in every run, CPU peak recorded, spike script + log committed; write FINISHED into planning/QUIET.
+1. Meter bridge LUFS block. Done when readout matches fixtures.
+2. Custom mixer views save/recall. Done when tests+shots.
 
-## Manager decisions
-- Default section and default speaker map must stay bit-identical to today's output.
-- No hardware or driver setting changes; measurement only through planning/hw.ps1.
+
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
+- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
+- Unfinished controls stay dark/labelled; never mark mocks done.

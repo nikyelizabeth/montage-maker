@@ -65,3 +65,17 @@
 .mixer .mx-macro-targets { margin: 0; text-align: center; }
 .mixer .mx-why { margin: 0; color: var(--warn); overflow-wrap: anywhere; }
 .mixer .mx-spill { display: inline-flex; align-items: center; gap: 6px; }
+/* Meter bridge loudness card beside the Master strip (mixerViews.tsx): same card surface as the strips, values in a tight grid. */
+.mixer .mx-board > .mx-loudness { flex: none; width: 96px; --strip-color: var(--accent); }
+.mixer.docked .mx-board > .mx-loudness { width: 72px; padding: 0 3px 4px; }
+.mixer .mx-loudness .mx-loud-bars { gap: 3px; justify-content: center; }
+.mixer .mx-loudness .mx-loud-rows { display: grid; grid-template-columns: auto 1fr; gap: 1px 4px; width: 100%; margin: 0; font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
+.mixer .mx-loudness .mx-loud-row { display: contents; }
+.mixer .mx-loudness .mx-loud-row dt { color: var(--muted); }
+.mixer .mx-loudness .mx-loud-row dd { margin: 0; text-align: right; }
+.mixer .mx-loudness .mx-loud-row.is-over dd { color: var(--danger); font-weight: 600; }
+.mixer .mx-loudness .mx-loud-target { margin: 0; font-size: var(--font-xs); font-variant-numeric: tabular-nums; border: 1px solid var(--border); border-radius: 4px; padding: 0 4px; }
+.mixer .mx-loudness .mx-loud-target.is-on { border-color: var(--ok); }
+.mixer .mx-loudness .mx-loud-target.is-over, .mixer .mx-loudness .mx-loud-target.is-under { border-color: var(--warn); }
+.mixer .mx-loudness .mx-loud-measure { font-size: var(--font-xs); min-height: 24px; padding: 1px 6px; }
+.mm-details-menu-panel > .mx-views { min-width: 300px; }
