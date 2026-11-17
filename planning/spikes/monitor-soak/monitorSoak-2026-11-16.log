@@ -1,0 +1,17 @@
+$ node --import ./test/ts-hooks.mjs --test planning/spikes/monitor-soak/monitorSoak.test.ts   (QUIET: LANE-B-IDLE + LANE-C-IDLE present; build of commit 0929b3fdd)
+MONSOAK offer: wasapi-exclusive "Odyssey G95SC (NVIDIA High Definition Audio)": channels 2, rates 48000, buffers 144/160/192/224/256/288/320/352/384/416/448/480/512/576/640/704/768/832/896/960/1024/1152/1280/1408/1536/1664/1792/1920/2048
+MONSOAK offer: wasapi-shared "Odyssey G95SC (NVIDIA High Definition Audio)": channels 2, rates 48000, buffers 480
+MONSOAK open: wasapi-exclusive "Odyssey G95SC (NVIDIA High Definition Audio)" 48000 Hz, 144 frames, 2 output channels (Sub on Out 3 dropped: device has no Out 3)
+MONSOAK run {"label":"a-default","xruns":0,"overruns":0,"blocks":100264,"expected":100000,"cpuPeakPct":11.98,"deviceOpen":true}
+MONSOAK run {"label":"b-staged","xruns":0,"overruns":0,"blocks":100259,"expected":100000,"cpuPeakPct":11.3,"deviceOpen":true}
+MONSOAK run {"label":"c-staged-dim","xruns":0,"overruns":0,"blocks":100254,"expected":100000,"cpuPeakPct":11.8,"deviceOpen":true}
+MONSOAK result: PASS: xruns+overruns a-default 0+0, b-staged 0+0, c-staged-dim 0+0
+✔ monitor speaker stage device soak at 128 frames (300 s per run) (912057.2873ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 912239.7162

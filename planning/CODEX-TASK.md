@@ -1,11 +1,11 @@
-﻿## STATE (updated 2026-11-16T17:30 by claude-opus)
-Last commit: (this commit) cp1 section gain on playback
-Done: cp1 — MonitorMix::applySection on the whole speaker signal (Main.cpp after the monitor pass, before tone/write/speaker stage); main-bus pass no longer applies section; native testSectionOnPlayback + TS applyMonitorSection parity; help Limits line removed. Targeted tests 24/24, monitorNative 2/2, test:rt ALL PASSED, typecheck clean.
-Next action: cp2 RT soak in QUIET (needs planning/QUIET + hw.ps1); then full npm test + test:native once, report, log, Status done.
+﻿## STATE (updated 2026-11-16T18:30 by claude-opus)
+Last commit: (this commit) cp2 soak + report; cp1 = 0929b3fdd
+Done: cp1 section on playback (0929b3fdd); cp2 QUIET soak a/b/c 300 s each: 0 xruns, 0 overruns, cpu peak 11.98/11.30/11.80 % (2-output device: Sub dropped); full npm test 5565/5557/0 fail/8 skip; test:native 128/126/0 fail/2 skip. Report planning/reports/R12b-monitoring-soak.md.
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: R12b-monitoring-soak
