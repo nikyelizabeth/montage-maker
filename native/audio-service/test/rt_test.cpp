@@ -215,6 +215,55 @@ static void testSwapContinuity()
     }
 }
 
+// ---- graph reclaim vs the audio thread's Swap (REVIEW-1.6.12 H1) ----
+// The audio thread renders tiny blocks flat out (so swaps apply while the control thread is inside reclaim()); the control
+// thread publishes graphs (crossfade and cut swaps) and calls reclaim() in a spin until each swap applied. After every
+// reclaim the graphs the engine reports as current and fading must still be owned: generations only grow, so a freed graph
+// can never legitimately become current/fading again, and a miss means reclaim freed a graph the audio thread was rendering.
+static void testGraphReclaimRace()
+{
+    std::printf ("graph reclaim vs audio-thread swap\n");
+    Engine e; e.setSampleRate (48000.0); e.setDriven (true);
+    Controller c (e);
+    GraphSpec g[2];
+    g[0].tracks.push_back (track ("t", 1.0f, 0.0f, { dc (0, 100000000, 0.5f) }));
+    g[1].tracks.push_back (track ("t", 1.0f, 0.0f, { dc (0, 100000000, 0.25f) }));
+    c.setGraph (g[0]); c.play();
+    std::atomic<bool> stopAudio { false }, badSample { false };
+    std::atomic<long> blocks { 0 };
+    std::thread audio ([&] {
+        std::vector<float> l (16), r (16);
+        const float maxLevel = 0.5f * 0.70710678f + 1e-4f;
+        while (! stopAudio.load())
+        {
+            e.render (l.data(), r.data(), 16);
+            for (size_t i = 0; i < l.size(); ++i)
+                if (! std::isfinite (l[i]) || ! std::isfinite (r[i]) || std::abs (l[i]) > maxLevel || std::abs (r[i]) > maxLevel) badSample = true;
+            blocks++;
+        }
+    });
+    long swaps = 0, misses = 0;
+    const auto t0 = std::chrono::steady_clock::now();
+    for (int i = 0; misses == 0 && std::chrono::steady_clock::now() - t0 < std::chrono::milliseconds (2000); ++i)
+    {
+        const uint32_t before = e.currentGen();
+        if (! c.setGraph (g[i & 1], -1, (i % 3) == 0).empty()) { c.reclaim(); std::this_thread::yield(); continue; }
+        ++swaps;
+        for (int k = 0; k < 200000; ++k)
+        {
+            c.reclaim();
+            const uint32_t cur = e.currentGen(), fad = e.fadingGen();
+            if ((cur != 0 && ! c.ownsGen (cur)) || (fad != 0 && ! c.ownsGen (fad))) { ++misses; break; }
+            if (cur != before) break;
+        }
+    }
+    stopAudio = true; audio.join();
+    std::printf ("  %ld swaps, %ld audio blocks, %ld reclaimed-while-referenced\n", swaps, blocks.load(), misses);
+    CHECK (swaps > 100, "the stress published graphs");
+    CHECK (misses == 0, "reclaim never frees the current or fading graph");
+    CHECK (! badSample.load(), "audio output stays finite and in range while graphs are swapped and reclaimed");
+}
+
 // ---- queue: producer/consumer stress, parameter flood, transport never dropped, full-queue policy ----
 static void testQueueStress()
 {
@@ -3779,6 +3828,12 @@ int main (int argc, char** argv)
         std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
         return gFailed == 0 ? 0 : 1;
     }
+    if (argc >= 2 && std::string (argv[1]) == "reclaimrace") // the graph reclaim race stress alone (single-threaded engine)
+    {
+        testGraphReclaimRace();
+        std::printf (gFailed == 0 ? "ALL PASSED\n" : "%d FAILED\n", gFailed);
+        return gFailed == 0 ? 0 : 1;
+    }
     testMulticoreParity();
     testMulticoreInstruments();
     testMulticoreLateWorkers();
@@ -3793,6 +3848,7 @@ int main (int argc, char** argv)
     testSampleAccurate();
     testSwapContinuity();
     testQueueStress();
+    testGraphReclaimRace();
     testGraphRejected();
     testOverrunCounter();
     testNoAllocation();

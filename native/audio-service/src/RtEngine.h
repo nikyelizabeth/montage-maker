@@ -3721,10 +3721,18 @@ public:
     // Frees graphs the audio thread no longer references (never called from the audio thread).
     void reclaim()
     {
-        const uint32_t c = engine.currentGen(); // read current first, then fading: see Engine::apply
-        const uint32_t o = engine.fadingGen();
+        // Per graph: `applied` first, THEN current, THEN fading (all seq_cst). The audio thread's Swap stores oldGen, then
+        // curGen, then applied (Engine::apply), so observing applied(g) means curGen == g->gen (or a later swap) is already
+        // visible; a later swap stores oldGen = g before moving curGen on, so reading current before fading cannot miss g
+        // while it is still referenced. Loading current/fading once before the applied check let a graph the audio thread
+        // had just swapped to look unreferenced and be freed while it rendered.
         owned.erase (std::remove_if (owned.begin(), owned.end(),
-                                     [&] (const std::unique_ptr<Graph>& g) { return g->applied.load() && g->gen != c && g->gen != o; }),
+                                     [&] (const std::unique_ptr<Graph>& g)
+                                     {
+                                         if (! g->applied.load()) return false;
+                                         const uint32_t c = engine.currentGen(), o = engine.fadingGen();
+                                         return g->gen != c && g->gen != o;
+                                     }),
                      owned.end());
         // DAW-E7c: same rule for automation objects (applied first, then current, then fading; see Engine::apply)
         autos.erase (std::remove_if (autos.begin(), autos.end(),
@@ -3872,6 +3880,12 @@ public:
     const std::vector<std::pair<std::string, int>>& trackSlots() const { return model; }
 
     size_t ownedGraphs() const { return owned.size(); }
+    // Control thread (tests): whether the graph with this generation is still owned (not reclaimed). Read-only.
+    bool ownsGen (uint32_t gen) const
+    {
+        for (auto& g : owned) if (g->gen == gen) return true;
+        return false;
+    }
     int trackCount() const { return (int) model.size(); }
     int64_t loopStartOf() const { return loopStartSeen; }
     int64_t loopEndOf() const { return loopEndSeen; }
