@@ -8,10 +8,15 @@
 //  - One pass (no loop): one clip at the take's timeline position.
 //  - Several passes (loop recording): every pass is kept as a take in a take lane (DAW-C4), and the clip on the timeline is the
 //    NEWEST pass, as in most DAWs. The earlier passes stay available as takes for comping; they do not play.
+//  - A track that already has a take lane (a loop recorded before, or the vocal template) collects every new recording there,
+//    single passes too, so record / stop / record builds a take list. The clip on the timeline is still the newest pass.
+//  - A track with a comp plays the comp, so the newest take is painted into the comp over its range (other regions stay).
+//  - Past COMP_CAPS.takes the recording is added as its newest clip only (the files stay on disk) and the reason is returned.
 //  - The audio device rate must equal the project rate: lengths and positions are project samples and no rate conversion is done
 //    here. Otherwise nothing is added and the reason is returned (the files stay on disk).
 import type { MusicCommand, MusicSection } from './model'
 import type { MusicSource } from './sources'
+import { COMP_CAPS } from './comping'
 
 export interface RecordedFile {
   file: string
@@ -54,6 +59,7 @@ export function recordingCommands(section: MusicSection | null, projectRate: num
   const audioTracks = (section?.tracks ?? []).filter((t) => t.type === 'audio')
   let added = 0
   let clips = 0
+  let takeCount = section?.takes?.length ?? 0
   for (const rt of [...recorded].sort((a, b) => a.track - b.track)) {
     const takes = rt.takes.filter((t) => t.frames > 0)
     if (takes.length === 0) continue
@@ -84,9 +90,21 @@ export function recordingCommands(section: MusicSection | null, projectRate: num
       commands.push({ op: 'addClip', trackId: trackId!, source, clip: { id: clipId, media: { kind: 'music', id: source.id }, sourceStart: place.sourceStart, length: place.length, start: place.start, anchor: 'absolute' } })
       made.push({ clipId, sourceId: source.id, place })
     })
-    if (made.length > 1) {
-      for (const m of made.slice(0, -1)) commands.push({ op: 'removeClip', id: m.clipId })
-      commands.push({ op: 'addTakes', trackId, laneId: newId(), takes: made.map((m) => ({ id: newId(), sourceId: m.sourceId, sourceStart: m.place.sourceStart, start: m.place.start, length: m.place.length })) })
+    if (made.length > 1) for (const m of made.slice(0, -1)) commands.push({ op: 'removeClip', id: m.clipId })
+    const lane = (section?.takeLanes ?? []).find((l) => l.trackId === trackId)
+    if (made.length > 1 || lane) {
+      if (takeCount + made.length > COMP_CAPS.takes) {
+        problems.push(`Input ${rt.track + 1}: the project already has ${COMP_CAPS.takes} takes, so this recording was added as a clip only (the newest pass). All passes are saved.`)
+      } else {
+        takeCount += made.length
+        const takes = made.map((m) => ({ id: newId(), sourceId: m.sourceId, sourceStart: m.place.sourceStart, start: m.place.start, length: m.place.length }))
+        commands.push({ op: 'addTakes', trackId, laneId: lane?.id ?? newId(), takes })
+        // A track with a comp plays the comp, not its clips: paint the newest take over its range so what was just recorded is
+        // what plays (the other regions stay; one undo step with the rest of the recording).
+        const comp = (section?.comps ?? []).find((c) => c.trackId === trackId)
+        const newest = takes[takes.length - 1]!
+        if (comp) commands.push({ op: 'setComp', trackId, id: comp.id, picks: [...comp.regions.map((r) => ({ takeId: r.takeId, start: r.start, end: r.end })), { takeId: newest.id, start: newest.start, end: newest.start + newest.length }], fadeLength: comp.fadeLength, fadeCurve: comp.fadeCurve })
+      }
     }
     clips += 1
   }

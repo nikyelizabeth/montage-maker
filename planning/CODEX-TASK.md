@@ -1,35 +1,33 @@
-﻿## STATE (updated 2026-11-16T18:40 by claude-opus)
-Last commit: R12b-burn-data-disc cp2 (help + COVERAGE + report); cp1 63fcb46eb
-Done: cp1 data disc burn service + tests; cp2 help video/burn-data-disc.md, COVERAGE, offline help, report, log; follow-up queue/3615db-R12b-burn-data-disc-b.md (dialog)
-Next action: none (task done)
-Failing: none from this task (automationWire engine-session test flaked once in the full run, passes alone)
+﻿## STATE (updated 2026-11-16T17:30 by claude-opus)
+Last commit: (cp1 commit) R12b-loop-record-polish cp1
+Done: cp1 - recordingCommands (src/shared/music/recordedTakes.ts): a track with a take lane collects every recording (single passes too) in that lane; a track with a comp gets the newest take painted into the comp (same Record batch = one undo); take cap 4096 -> clip only + reason. Native RecEngine loop/punch path unchanged (already one take per pass). test/loopRecordTakes.test.ts 5/5.
+Next action: cp2 - take lane UI: range pick (Use in loop/punch range) + harness proves comping undo; help docs/help/music/loop-record.md + shots.
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: done
+Status: ready
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: R12b-burn-data-disc
+Id: R12b-loop-record-polish
 Release: 1.6.12
 Lane: A
-Size: small
-Depends: R12b-burn-audio-cd
-Owns: src/main/**/burn* (data mode), src/renderer/**/export/**/burn*, test/**/burn*, docs/help/**/burn*, planning/reports/R12b-burn-data-disc.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
-Patent: none known
-Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; real-disc only with MM_REAL_DISC_TESTS=1 owner-attended
+Size: medium
+Depends: DAW-E10
+Owns: src/shared/music/**/punch*, src/shared/music/**/recordedTakes*, src/shared/music/**/comping*, native/audio-service/**/record*, src/renderer/**/music/**/take*, test/**/loopRecord*, docs/help/music/**/loop-record*, planning/reports/R12b-loop-record-polish.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; Final Cut audition containers
+Patent: alternates = take lanes + comping (patent-safe form)
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
 Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-Data disc burn (Export/Archive Burn to disc) reusing burn service.
-
-Hardware: optical drive + owner presence for real-disc.
+Loop/punch record polish: take lanes + comping (DAW-style; no FCP audition containers).
 
 ## Checkpoints
-1. Data mode burn + fixtures. Done when simulated PASS.
-2. Help updated. Done when COVERAGE entry exists.
+1. Punch/loop take model + native record path. Done when unit+native tests PASS.
+2. Take lane UI + help+shots. Done when harness proves comping undo.
 
 
 ## Binding rules (every task)
