@@ -59,7 +59,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 39; // 39: recConfigure record sources (track / bus / master taps); 38: hardware insert (kind 17) + measureRoundTrip `outputChannel`; 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 40; // 40: midiRetroSet/Read/Clear retrospective MIDI history; 39: recConfigure record sources (track / bus / master taps); 38: hardware insert (kind 17) + measureRoundTrip `outputChannel`; 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -119,6 +119,7 @@ int requiredVersion (const juce::String& t)
     if (t.startsWith ("midiOutput") || t == "midiClock") return 6;
     if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return 6;
     if (t == "midiInputSelect" || t == "midiInputState" || t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiSyncSet" || t == "midiSyncPull") return 6;
+    if (t == "midiRetroSet" || t == "midiRetroRead" || t == "midiRetroClear") return 40; // retrospective MIDI history
     static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert", "tunerTap", "tunerRead" };
     for (auto* n : v5)
         if (t == n) return 5;
@@ -1228,6 +1229,9 @@ const char* fieldsFor (const juce::String& t)
     if (t == "midiInputState") return "";
     if (t == "midiInputPull" || t == "midiSyncPull") return "deviceId";
     if (t == "midiSyncSet") return "deviceId,on";
+    if (t == "midiRetroSet") return "deviceId,on"; // protocol 40 retrospective MIDI history
+    if (t == "midiRetroRead") return "deviceId,since";
+    if (t == "midiRetroClear") return "deviceId";
     if (t == "ltcSet") return "reader,readerChannel,leader,leaderChannel,rate,userBits,level,offsetFrames,loopback"; // ST6b
     if (t == "ltcPull") return "";
     if (t == "midiInputLease") return "deviceId";
@@ -1513,15 +1517,17 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         }
         return true;
     }
-    if (t == "midiInputPull" || t == "midiInputLease" || t == "midiInputAck" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect" || t == "midiOutputTestHold" || t == "midiSyncSet" || t == "midiSyncPull" || t == "midiOutputSystem")
+    if (t == "midiInputPull" || t == "midiInputLease" || t == "midiInputAck" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect" || t == "midiOutputTestHold" || t == "midiSyncSet" || t == "midiSyncPull" || t == "midiOutputSystem"
+        || t == "midiRetroSet" || t == "midiRetroRead" || t == "midiRetroClear")
     {
         const auto id = obj->getProperty ("deviceId");
         if (! id.isString() || id.toString().isEmpty() || id.toString().length() > 1024) { error = "invalid MIDI device id"; return false; }
         for (auto c : id.toString()) if (c < 32 || c == 127) { error = "invalid MIDI device id"; return false; }
         out.midiDeviceId = id.toString();
         if (t == "midiInputAck") { if (! intIn (obj->getProperty ("leaseId"), 1, int64_t (1) << 40, i)) { error = "invalid MIDI input acknowledgement"; return false; } out.midiLeaseId = (uint64_t) i; return true; }
-        if (t == "midiInputPull" || t == "midiInputLease" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect" || t == "midiSyncPull") return true;
-        if (t == "midiInputCapture" || t == "midiOutputTestHold" || t == "midiSyncSet") { if (! obj->getProperty ("on").isBool()) { error = "invalid MIDI capture request"; return false; } out.flag = (bool) obj->getProperty ("on"); return true; }
+        if (t == "midiInputPull" || t == "midiInputLease" || t == "midiInputDisconnect" || t == "midiOutputTestRead" || t == "midiOutputDisconnect" || t == "midiSyncPull" || t == "midiRetroClear") return true;
+        if (t == "midiRetroRead") { if (! intIn (obj->getProperty ("since"), 0, int64_t (1) << 53, i)) { error = "invalid MIDI history position"; return false; } out.midiLeaseId = (uint64_t) i; return true; }
+        if (t == "midiInputCapture" || t == "midiOutputTestHold" || t == "midiSyncSet" || t == "midiRetroSet") { if (! obj->getProperty ("on").isBool()) { error = "invalid MIDI capture request"; return false; } out.flag = (bool) obj->getProperty ("on"); return true; }
         if (t == "midiOutputSystem")
         {
             // Same rules as the TS validateMidiOutputSystem: cancel flag, 0..64 packets, MTC bytes only, dueNs 0..2^53 ns.
@@ -4881,6 +4887,40 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
         {
             engine.pollMidiInputs();
             reply = replyOk (req.id, engine.midiInputsJson());
+        }
+        else if (req.type == "midiRetroSet" || req.type == "midiRetroRead" || req.type == "midiRetroClear")
+        {
+            // Protocol 40: retrospective MIDI history (RAM only, MidiRetroRing.h). Independent of capture, takes and leases;
+            // reads are non-destructive (a capture never changes the history). Control thread only.
+            const auto found = engine.midiInputs.find (req.midiDeviceId);
+            if (found == engine.midiInputs.end()) reply = replyError (req.id, "MIDI input is not selected or has no retained stream");
+            else
+            {
+                auto& ring = found->second->retroRing();
+                if (req.type == "midiRetroSet") ring.setEnabled (req.flag);
+                else if (req.type == "midiRetroClear") ring.clear();
+                auto o = makeObject(); juce::Array<juce::var> packets;
+                uint64_t resume = ring.oldestSeq(), skipped = 0;
+                if (req.type == "midiRetroRead")
+                {
+                    std::array<mmmidi::RetroPacket, 256> page;
+                    const int count = ring.read (req.midiLeaseId, page.data(), (int) page.size(), resume, skipped);
+                    for (int n = 0; n < count; ++n)
+                    {
+                        const auto& packet = page[(size_t) n];
+                        auto p = makeObject(); juce::Array<juce::var> bytes;
+                        for (int k = 0; k < packet.size; ++k) bytes.add ((int) packet.data[(size_t) k]);
+                        put (p, "seq", (juce::int64) packet.seq); put (p, "data", bytes);
+                        put (p, "deviceTimeSeconds", packet.deviceTimeSeconds); put (p, "receivedDeviceTimeSeconds", packet.receivedDeviceTimeSeconds);
+                        put (p, "receivedHostNs", (juce::int64) packet.receivedHostNs); packets.add (p);
+                    }
+                }
+                put (o, "enabled", ring.isEnabled()); put (o, "packets", packets);
+                put (o, "next", (juce::int64) resume); put (o, "end", (juce::int64) ring.nextSeq()); put (o, "oldest", (juce::int64) ring.oldestSeq());
+                put (o, "skipped", (juce::int64) skipped); put (o, "collisions", (juce::int64) ring.collisionCount());
+                put (o, "capacity", (int) ring.capacity); put (o, "nowHostNs", (juce::int64) hostNowNs());
+                reply = replyOk (req.id, o);
+            }
         }
         else if (req.type == "midiSyncSet" || req.type == "midiSyncPull")
         {

@@ -61,7 +61,13 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 39
+export const PROTOCOL_VERSION = 40
+/**
+ * Version40 (R12b-retrospective-midi-record) adds `midiRetroSet` / `midiRetroRead` / `midiRetroClear`: a per-input RAM ring
+ * (native MidiRetroRing.h, 8192 packets, overwrite-oldest, wait-free for the MIDI callback) the control side reads without
+ * consuming, so Capture MIDI can turn the last phrase into a clip. Independent of capture takes and leases.
+ */
+export const RETRO_MIDI_PROTOCOL = 40
 /**
  * Version39 (R12b-resampling-b) lets a `recConfigure` track record an internal source instead of device inputs:
  * `{ source: 'track' | 'bus', id }` (that graph track's post-fader output) or `{ source: 'master', silence? }` (the master mix;
@@ -255,6 +261,12 @@ export type AudioRequest =
   | { type: 'midiInputCapture'; id: number; deviceId: string; on: boolean }
   | { type: 'midiSyncSet'; id: number; deviceId: string; on: boolean } // ST6a: MIDI clock/MTC bytes on or off for one input
   | { type: 'midiSyncPull'; id: number; deviceId: string } // ST6a: drain queued clock/MTC packets {data, receivedHostNs}
+  /** Protocol 40: retrospective MIDI history of one input (RAM only). `on` true or false always starts an empty history. */
+  | { type: 'midiRetroSet'; id: number; deviceId: string; on: boolean }
+  /** Protocol 40: non-destructive read of up to 256 history packets with seq >= since (src/shared/music/retrospectiveMidiWire.ts). */
+  | { type: 'midiRetroRead'; id: number; deviceId: string; since: number }
+  /** Protocol 40: forget the history (locate, loop wrap, lock, project close); the history stays on. */
+  | { type: 'midiRetroClear'; id: number; deviceId: string }
   | { type: 'midiInputDisconnect'; id: number; deviceId: string }
   | { type: 'midiInputInject'; id: number; deviceId: string; messages: number[][] }
   /** DAW-D8c checkpoint 4. Test-hooks services only: no production caller until checkpoint 7 lifts the refusal. */
@@ -569,6 +581,7 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (msg && anyInsert(type, msg, (x) => SAT_UTILITY_KINDS.includes(x['kind'] as number))) return SAT_UTILITY_PROTOCOL // field-level
   if (msg && usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL // field-level
   if (msg && usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c: field-level
+  if (type === 'midiRetroSet' || type === 'midiRetroRead' || type === 'midiRetroClear') return RETRO_MIDI_PROTOCOL
   if (type === 'measureSweep') return MEASURE_SWEEP_PROTOCOL
   if (type === 'midiOutputSystem') return MTC_SEND_PROTOCOL
   if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
@@ -867,6 +880,9 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   midiInputCapture: ['deviceId', 'on'],
   midiSyncSet: ['deviceId', 'on'],
   midiSyncPull: ['deviceId'],
+  midiRetroSet: ['deviceId', 'on'],
+  midiRetroRead: ['deviceId', 'since'],
+  midiRetroClear: ['deviceId'],
   midiInputDisconnect: ['deviceId'],
   midiInputInject: ['deviceId', 'messages'],
   midiTestRead: [],
@@ -1057,7 +1073,9 @@ function validateMidiRequest(m: Record<string, unknown>): { ok: false; error: st
     case 'midiInputSelect': case 'midiOutputSelect': return validMidiInputIds(m['ids']) ? null : bad('invalid MIDI device selection')
     case 'midiInputPull': case 'midiSyncPull': case 'midiInputLease': case 'midiInputDisconnect': case 'midiOutputTestRead': case 'midiOutputDisconnect': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
     case 'midiInputAck': return validMidiDeviceId(m['deviceId']) && whole(m['leaseId'], 1, 2 ** 40) ? null : bad('invalid MIDI input acknowledgement')
-    case 'midiInputCapture': case 'midiSyncSet': case 'midiOutputTestHold': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
+    case 'midiRetroClear': return validMidiDeviceId(m['deviceId']) ? null : bad('invalid MIDI device id')
+    case 'midiRetroRead': return validMidiDeviceId(m['deviceId']) && whole(m['since'], 0, Number.MAX_SAFE_INTEGER) ? null : bad('invalid MIDI history position')
+    case 'midiInputCapture': case 'midiSyncSet': case 'midiOutputTestHold': case 'midiRetroSet': return validMidiDeviceId(m['deviceId']) && typeof m['on'] === 'boolean' ? null : bad('invalid MIDI capture request')
     case 'midiOutputSystem': return validMidiDeviceId(m['deviceId']) && typeof m['cancel'] === 'boolean' && validMidiSystemPackets(m['packets']) ? null : bad('invalid MIDI system messages')
     case 'midiInputInject': return engineReqMidiInputInject(m)
     case 'midiBatch': return validMidiBatch(m['events']) ? null : bad('invalid MIDI batch')
