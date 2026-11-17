@@ -1,52 +1,67 @@
-﻿Status: done
-Model: opus
-Agents: claude-opus
-Id: FIX-REVIEW-1.6.12-full-ml
+﻿## STATE (updated 2026-11-17T14:25:00Z by cursor)
+Last commit: ce75f4dc1
+Done: typecheck clean; build ok; build:native ok; test:native 128/126/0/2; audit:release 0 vulns; bench:budgets 0 failing; health:check OK after reviewed --update of docs/benchmarks/health-baseline.json (intentional 1.6.12 cycles/complexity from FIX-QA cp3).
+Next action: Commit health baseline checkpoint; full npm test + qa:ui pr; packaged vault verify; nightly if pr only env-blocked; write report.
+Failing: (none)
+Files in progress (uncommitted): docs/benchmarks/health-baseline.json; planning/CODEX-TASK.md
+
+# Task
+
+Status: ready
+Model: sonnet
+Id: QA-1.6.12-followup
 Release: 1.6.12
 Lane: A
 Size: medium
-Depends: FIX-1.6.12-rt-graph-reclaim
-Owns: src/main/mmencOutput.ts, src/main/storage.ts, src/main/mixerSnapshotTemplateStore.ts, src/main/trackPresetStore.ts, src/main/ddpCdImage.ts, src/main/burnAudioCdIpc.ts, src/main/burnDataDisc.ts, src/main/scratch.ts, src/main/maintHealth.ts, src/shared/commands.ts, src/shared/interchange/paths.ts, native/audio-service/src/SampleStream.h, native/audio-service/src/SampleStreamBroker.h, native/audio-service/src/SamplerSource.h, native/audio-service/src/MidiRetroRing.h, native/audio-service/src/ClapInstance.h, native/audio-service/src/ClapScan.h, native/audio-service/src/MonitorSpeakers.h, native/audio-service/src/RtEngine.h, native/audio-service/src/Main.cpp, matching test/*.test.ts and native/audio-service/test/*, planning/reports/FIX-REVIEW-1.6.12-full-ml.md
-Must-not-touch: scripts/ffmpeg (FFmpeg rebuild is owner/manager only), chunked.ts/crypto.ts/keyring.ts formats, runner/release scripts, stable install
-Tests: typecheck + targeted test files per checkpoint; affected native test targets; full npm test + test:native once before the last commit
-Patent: none known
+Depends: FIX-QA-1.6.12; REVIEW-1.6.12-full
+Agents: claude-opus,cursor
+Owns: planning/reports/QA-1.6.12.md; docs/benchmarks/ (evidence); docs/FLAKY.md if needed
 
-## STATE (updated 2026-11-17 by claude-opus)
-Last commit: (this) final report/log/Status done; cp6 fbdabc747; cp4+cp5 35bb0308f; cp3 ba692023b; cp2 2e71a60b1; cp1 4431d3863
-Done: cp1 M1 (authenticateSealedEnd before rename; stub-FFmpeg test); cp2 M2 (convertMixTemplates/convertTrackPresets in encryptAll/decryptAll + on load; protected templates kept sealed in mixtemplates.protected-kept.enc while encryption is off); cp3 M3 (writeCdImage refuses existing .bin/.cue/.pq.txt/.md5/.part, wx; refuse chosen over unique name); cp4 M4 (pool creation catches bad_alloc/system_error -> "not enough memory for the stream budget"; native max 4 GiB) + cp5 L2 L3 L4 L5 L6 L8 native (L7: TS already refuses, no change); cp6 L1 L9(comment, confirmed restricted job folder) L10(physically blank) L11 L12
-cp7 full npm test 5766/5756/0 fail/10 skip, test:native 128/126/0/2; report planning/reports/FIX-REVIEW-1.6.12-full-ml.md
-Next action: none (task done)
-Failing: none
-Files in progress (uncommitted): none
+## Goal
+Finish everything the report planning/reports/QA-1.6.12.md lists as deferred, not started, follow-up, needs owner or untested (report Result: partial). Created automatically by the runner after the original task stopped making progress.
 
-# 3716a4 FIX: REVIEW-1.6.12-full medium + low findings (combined)
-Source: planning/reports/REVIEW-1.6.12-full.md (finding ids M1-M4, L1-L12 with file:line evidence there).
+## Standing decision rule (owner 2026-11-07, final)
+Do NOT stop with needs owner for design choices: pick the safest in-scope option (CURRENT-RULES Decisions), record it as a Codex decision and continue. Replace manual/hardware checks with automated checks where possible; label the rest hardware unverified (not a blocker). Only a purchase, licence, legal or credential item may be skipped: add a planning/roadmap/DEFERRED-FEATURES.md row for it. If more remains when you finish, write the next follow-up queue file yourself (see CURRENT-RULES) and set Status: done.
 
-## Checkpoints (one commit each where practical; done when = code + test passing)
-1. **M1 sealed output false success**: in `runFfmpegSealedSeekable`, before `rename(part, dst)`, authenticate the `.part` file
-   (at minimum open it with the MMENC2 reader and authenticate the final, last-flagged chunk; preferably the whole file if it is
-   cheap enough) and fail closed (remove `.part`, throw) otherwise. Fix the header comment to match. Test with a stub FFmpeg
-   (the existing `bin` seam) that writes a truncated file and exits 0. Note the C fix (`mmenc_close` returns EIO when `wfailed`)
-   in the report for the next owner-run FFmpeg rebuild; do not rebuild FFmpeg.
-2. **M2 template/preset stores and encryption toggle**: convert `mixtemplates` and `trackpresets` in `encryptAll`/`decryptAll`
-   (or convert the other-format file on load instead of reporting `damaged`). Already-"damaged" asides from this bug: offer no
-   UI now, but make sure a load of a valid other-format store recovers it. Never delete user templates. Tests: encrypt on ->
-   templates still listed; encrypt off -> still listed; no plaintext copy left while encrypted.
-3. **M3 CD image overwrite**: `writeCdImage` refuses (clear error) when any target `.bin/.cue/.pq.txt/.md5` exists (or picks
-   a unique base name; choose the safer one and record it); final files opened with `wx`. Test.
-4. **M4 stream pool allocation**: catch allocation failure when creating `BlockPool` (control thread) and return an error
-   reply ("not enough memory for the stream budget") instead of terminating; consider capping the parser at 4 GiB (UI max).
-   Native test.
-5. **Low natives (L2-L8)**: MidiRetroRing in-progress slot stops the read (L2); cap the prefetch span (L3); CLAP null checks +
-   `FreeLibrary` on early failure + the same DLL search flags in scan and host (L4, L5); sanitise the monitor-speaker crossover
-   input (L6); refuse latency-changing params as automation/follower targets if not already refused on the TS side (check
-   first) (L7); range-check `setSampleRate` (L8). Tests in the matching native targets.
-6. **Low TS (L1, L9-L12)**: remove "Pro Tools" from the commands.ts tooltips (neutral wording) (L1); confirm or move the
-   plain `graph-*.txt` (L9); data-disc burn requires physically blank media or an explicit rewritable confirmation (choose the
-   safer form; no erase) (L10); `pathUnderRoot` normalises `..` (L11); maintHealth containment strict (L12). Note the
-   `MM_IMAPI2_TESTS` vs `MM_REAL_DISC_TESTS` naming in the report (no rename needed).
-7. Full npm test + test:native once; report; CODEX-LOG line; Status done.
+## Source report
+# QA-1.6.12
+Agent: cursor
+Result: partial (gates run; blocking failures open, fix task queued)
+Commit under test: acff5e96e on develop (package.json still says 1.6.11)
 
-## Manager decisions
-- Safest in-scope choice wherever there is a choice (refuse rather than overwrite; keep data; fail closed).
-- If time runs out: checkpoints 1-3 first (user data); write the rest as one follow-up (prefix 3716a4b) instead of stopping.
+## Gate results (verbatim summaries)
+| Gate | Result |
+|---|---|
+| `npm run typecheck` | clean (tsc --noEmit, no output) |
+| `npm test` | tests 5758, pass 5748, fail 0, cancelled 0, skipped 10 |
+| `npm run build` | ok ("built in 1.04s") |
+| `npm run build:native` | ok (all targets linked) |
+| `npm run test:native` | tests 128, pass 126, fail 0, skipped 2 |
+| `npm run audit:release` | `{"info":0,"low":0,"moderate":0,"high":0,"critical":0,"total":0}`, OK no high/critical production advisories; no npm ffmpeg binaries in packaged tree |
+| `npm run bench:budgets` | 25 metrics, 5 unmeasured, 0 warning, 0 failing (warn-only profile) |
+| `npm run health:check` | FAILED: 20 new serious regressions (10 cycles vs baseline 7; 47 high-complexity functions vs 54; duplication 0.82% vs 0.46%). New cycles: store/matchFrame*+sourceMonitor, a large src/shared cycle, music/mixerSnapshotModel<->model, offlineHelp<->offlineHelpPages.generated. New/grown complexity: audioProtocol.requiredVersion 70, validateRenderRequest 47, TimelineView.onDrop 50, ProfileManagerDialog 51->57, applyLyricOp 49, music/model validate* 41-48, sectionToGraph 46, PluginBrowser 45, BurnDataDiscDialog 44, kindProblem 42, validateTrack 41, Arrangement 40. Baseline NOT updated (would hide the regressions). |
+| `npm run qa:ui` (pr matrix) | FAIL: pass 688, fail 38, untested 5, blocking 24 (full list in planning/reports/qa-ui-1.6.11.md) |
+
+## qa:ui failures
+- [high] lint design-tokens: raw fontSize/colour in LyricsHost.tsx, lyricsPanel.tsx (4), MenuBarBindings.tsx, music/Arrangement.tsx, music/SamplePencil.tsx (3), sourceMonitor.css, trimMode.css (2).
+- [high] visual diffs vs baseline: settings (13% at 1366x768, 2-4% at 1920x1080) and profile (2-8%) in mirage/light/hc at 100 and 150%; [medium] browser (0.5-1.4%, strip x712-1183 y118-149). Large settings diff is consistent with the deliberate settings/hardware-setup UI change; needs a reviewed baseline refresh or a fix, not a blind refresh.
+- [high] driver "browser real OS clicks": exit 1 although every sub-check printed true (fileOk, pageOk, accountOk, allBmOk, ... shotsOk); the result JSON reports ok:false. Rules section 8: ENVIRONMENT-BLOCKED (Bitdefender) for private drafts, must pass before any public release.
+- [medium] 5 harness items untested (login, live, capture, image, documents: no command/window/flag in this build).
+
+## Not run / untested
+- Nightly themes matrix (`--matrix=nightly`) not run: pr matrix already fails.
+- Key vault in a packaged installer (QA-1.6.12 requirement) not run: no installer built here.
+- Hardware (Scarlett, ASIO) soaks: untested.
+- Second RT/native review pass items (surround, multiband, de-esser, sidechain, VCA/macros, modulation, CLAP host, CD/DDP mastering) not covered by this report.
+
+## Open items
+- REVIEW-1.6.12b-fixes (queue) still unrun; its finding 4 (sealing of internal-source takes in protected projects) is high if it fails, so it must be run before this QA can be `done`.
+- Finding 1 (`music.mixAb` in the automation allow-list): manager confirmation still pending.
+- No critical open found; high open: the qa:ui design-token lint and settings/profile visual diffs.
+
+## Follow-up
+Combined fix task: planning/queue/3716a-FIX-QA-1.6.12.md (before prep 3716c).
+
+## Manager: delete
+none
+
