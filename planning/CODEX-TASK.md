@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-16 by claude-opus)
-Last commit: (this commit) cp1 surroundPan.ts + tests
-Done: cp1 layout registry (LCR/5.1/7.1/7.1.4 rings), gain law, normalised automation params, parse; cp2 stereo gate (planSpatialProcessing) proven by test. 13/13 test/surroundPan.test.ts, typecheck clean.
-Next action: report + one combined follow-up (engine multichannel bus + native kernel + model field + automation props + UI mount + help/shots); full npm test; final commit.
+Last commit: 53acbdcb3 cp1 (final report commit follows)
+Done: cp1 layout registry (LCR/5.1/7.1/7.1.4 rings), gain law, normalised automation params, parse; cp2 stereo gate (planSpatialProcessing) proven by test. 13/13 test/surroundPan.test.ts, typecheck clean, full npm test 5541/5533/0 fail/8 skip. Report planning/reports/R12b-surround-pan.md (Result: partial).
+Next action: none in this task; remaining work is planning/queue/3713c1-R12b-surround-pan-wire.md.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
