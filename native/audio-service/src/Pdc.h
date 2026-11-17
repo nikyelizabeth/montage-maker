@@ -12,6 +12,14 @@
 // s -> (t, position) is one more edge: delay A(t) + pre - out(s), pre = built-in look-ahead before that position.
 // A delay above kMaxPdc is clamped (the path stays late by the excess; `limited` is reported, never a crash or a wait).
 //
+// Low-latency record mode (R12b). A track marked `live` (armed / monitored while recording) and every track its signal reaches
+// (its bus, return, group: the "live path") is never delayed to line up with slower tracks: its own sources and every edge
+// leaving it get delay 0, and it never raises anyone's arrival. The live signal reaches the master after only the plugin
+// latency on its own path (`liveLatency`). The other tracks stay aligned with each other exactly as in the normal plan; the
+// master total M stays >= every path's real latency (nothing is later than the master), so the live path plays early against
+// the rest of the mix by up to M - liveLatency. That is the trade-off of the mode; with no live track the plan is identical
+// to the normal one (bit-exact).
+//
 // Threads: plan() runs on the control thread (allocates). DelayRing is allocated on the control thread, written and read
 // by the audio thread (or the one graph worker that renders its track), never allocates or waits there.
 #pragma once
@@ -40,6 +48,7 @@ struct TrackIn
     int outTo = -1;                  // -1 master, >= 0 a later track, -2 no output (folder)
     std::vector<EdgeIn> sends;       // targets are later tracks (validated by the caller)
     std::vector<KeyEdgeIn> keys;     // sources are earlier tracks (validated by the caller)
+    bool live = false;               // low-latency record mode: a live (armed / monitored) track, see above
 };
 
 struct TrackPlan
@@ -58,6 +67,9 @@ struct Plan
     int32_t total = 0;               // M: latency of the whole graph at the master (after compensation)
     bool limited = false;            // some delay was clamped to kMaxPdc
     bool active = false;             // some delay is non-zero (otherwise the engine keeps its plain, bit-exact path)
+    // Low-latency record mode: samples the live signal is late by at the master (largest over live paths that reach it;
+    // 0 when no track is live). In the normal plan a live signal is late by `total` instead.
+    int32_t liveLatency = 0;
 };
 
 inline int32_t clampLatency (int64_t v) { return v < 0 ? 0 : (v > kMaxTrackLatency ? kMaxTrackLatency : (int32_t) v); }
@@ -69,19 +81,49 @@ inline Plan plan (const std::vector<TrackIn>& in)
     Plan p;
     p.tracks.resize ((size_t) n);
     std::vector<int64_t> arrival ((size_t) n, 0), out ((size_t) n, 0);
+    // Low-latency record mode: path = live, or reached by a live-path track's main output or send (senders come first, so
+    // path[i] is final when track i is visited). lin/lout = when the live content enters / leaves a path track (no waiting).
+    // arrival/out of a path track only align its NON-path inputs among themselves.
+    std::vector<char> path ((size_t) n, 0);
+    std::vector<int64_t> lin ((size_t) n, 0), lout ((size_t) n, 0);
+    // late = when the LATEST content leaves a track (a path bus also carries non-path content that waited for its arrival):
+    // the master total covers it, so nothing reaches the master after M (the engine relies on that).
+    std::vector<int64_t> lateIn ((size_t) n, 0), late ((size_t) n, 0);
     for (int i = 0; i < n; ++i)
     {
+        if (in[(size_t) i].live) path[(size_t) i] = 1;
         // A key that would arrive after the keyed position's input delays the keyed track (as a late bus input does), so the
-        // key delay A(t) + pre - out(s) is never negative.
+        // key delay A(t) + pre - out(s) is never negative. Live-path keys or keyed tracks never wait (key delay clamped at 0).
         for (auto& k : in[(size_t) i].keys)
-            if (k.from >= 0 && k.from < i) arrival[(size_t) i] = std::max (arrival[(size_t) i], out[(size_t) k.from] - (int64_t) std::max (0, k.pre));
+            if (k.from >= 0 && k.from < i && ! path[(size_t) k.from] && ! path[(size_t) i])
+                arrival[(size_t) i] = std::max (arrival[(size_t) i], out[(size_t) k.from] - (int64_t) std::max (0, k.pre));
         out[(size_t) i] = arrival[(size_t) i] + clampLatency (in[(size_t) i].latency);
-        auto feed = [&] (int to) { if (to > i && to < n) arrival[(size_t) to] = std::max (arrival[(size_t) to], out[(size_t) i]); };
+        lout[(size_t) i] = lin[(size_t) i] + clampLatency (in[(size_t) i].latency);
+        late[(size_t) i] = std::max (arrival[(size_t) i], lateIn[(size_t) i]) + clampLatency (in[(size_t) i].latency);
+        auto feed = [&] (int to)
+        {
+            if (to <= i || to >= n) return;
+            lateIn[(size_t) to] = std::max (lateIn[(size_t) to], late[(size_t) i]);
+            if (path[(size_t) i]) { path[(size_t) to] = 1; lin[(size_t) to] = std::max (lin[(size_t) to], lout[(size_t) i]); }
+            else arrival[(size_t) to] = std::max (arrival[(size_t) to], out[(size_t) i]);
+        };
         feed (in[(size_t) i].outTo);
         for (auto& e : in[(size_t) i].sends) feed (e.to);
     }
-    int64_t m = 0;
-    for (int i = 0; i < n; ++i) if (in[(size_t) i].outTo == -1) m = std::max (m, out[(size_t) i]);
+    // Effective input / output time per track: a path track's own sources enter undelayed and its content leaves at lout.
+    std::vector<int64_t> inT ((size_t) n, 0), outT ((size_t) n, 0);
+    for (int i = 0; i < n; ++i)
+    {
+        inT[(size_t) i] = path[(size_t) i] ? 0 : arrival[(size_t) i];
+        outT[(size_t) i] = path[(size_t) i] ? lout[(size_t) i] : out[(size_t) i];
+    }
+    int64_t m = 0, live = 0;
+    for (int i = 0; i < n; ++i)
+        if (in[(size_t) i].outTo == -1)
+        {
+            m = std::max (m, late[(size_t) i]); // >= every path's real latency: nothing reaches the master after M
+            if (path[(size_t) i]) live = std::max (live, lout[(size_t) i]);
+        }
     auto clampDelay = [&] (int64_t d) -> int32_t
     {
         if (d < 0) d = 0; // cannot happen with A = max over senders; kept as a guard
@@ -93,11 +135,12 @@ inline Plan plan (const std::vector<TrackIn>& in)
     {
         auto& t = p.tracks[(size_t) i];
         const auto& s = in[(size_t) i];
-        t.arrival = (int32_t) std::min<int64_t> (arrival[(size_t) i], INT32_MAX);
-        t.out = (int32_t) std::min<int64_t> (out[(size_t) i], INT32_MAX);
-        t.srcDelay = clampDelay (arrival[(size_t) i]);
+        t.arrival = (int32_t) std::min<int64_t> (inT[(size_t) i], INT32_MAX);
+        t.out = (int32_t) std::min<int64_t> (outT[(size_t) i], INT32_MAX);
+        t.srcDelay = clampDelay (inT[(size_t) i]);
         auto edge = [&] (int to) -> int32_t
         {
+            if (path[(size_t) i]) return 0; // the live path never waits
             if (to == -1) return clampDelay (m - out[(size_t) i]);
             if (to > i && to < n) return clampDelay (arrival[(size_t) to] - out[(size_t) i]);
             return 0;
@@ -107,9 +150,10 @@ inline Plan plan (const std::vector<TrackIn>& in)
         for (auto& e : s.sends) t.sendDelay.push_back (edge (e.to));
         t.keyDelay.reserve (s.keys.size());
         for (auto& k : s.keys)
-            t.keyDelay.push_back (k.from >= 0 && k.from < i ? clampDelay (arrival[(size_t) i] + std::max (0, k.pre) - out[(size_t) k.from]) : 0);
+            t.keyDelay.push_back (k.from >= 0 && k.from < i ? clampDelay (inT[(size_t) i] + std::max (0, k.pre) - outT[(size_t) k.from]) : 0);
     }
     p.total = (int32_t) std::min<int64_t> (m, INT32_MAX);
+    p.liveLatency = (int32_t) std::min<int64_t> (live, INT32_MAX);
     return p;
 }
 

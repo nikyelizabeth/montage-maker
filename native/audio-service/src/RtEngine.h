@@ -3396,6 +3396,7 @@ public:
             latencies[i] = mmpdc::clampLatency ((int64_t) own + pluginLatencyOf (spec.tracks[i].id));
             pin[i].latency = latencies[i];
             pin[i].outTo = routing[i].outTo;
+            pin[i].live = lowLatencyOn && std::find (lowLatencyIds.begin(), lowLatencyIds.end(), spec.tracks[i].id) != lowLatencyIds.end();
             for (auto& sd : routing[i].sends) pin[i].sends.push_back ({ sd.to, sd.post });
             if (keyed[i])
             {
@@ -3543,10 +3544,11 @@ public:
         }
         model = std::move (next);
         // R12b-resampling-b: how late each track's record tap is (Engine::recordTap): routed tracks give their own post-fader
-        // output (PDC position `out`), master-bound tracks their master-aligned contribution (the PDC total).
+        // output (PDC position `out`), master-bound tracks their master-aligned contribution (out + the master edge delay: the PDC
+        // total, or only the track's own path latency for a live path in low-latency record mode).
         tapLatencies.clear();
         for (size_t i = 0; i < spec.tracks.size(); ++i)
-            tapLatencies.emplace_back (spec.tracks[i].id, routing[i].outTo == -1 ? pdc.total : (int32_t) std::min<int64_t> ((int64_t) pdc.tracks[i].out, INT32_MAX));
+            tapLatencies.emplace_back (spec.tracks[i].id, (int32_t) std::min<int64_t> ((int64_t) pdc.tracks[i].out + (routing[i].outTo == -1 ? pdc.tracks[i].outDelay : 0), INT32_MAX));
         // DAW-E6: keep what a latency change needs to re-plan (the spec is re-published as is), drop rings of removed tracks
         // (a graph still referencing one keeps it alive until reclaimed).
         if (&spec != &lastSpec) lastSpec = spec;
@@ -3554,6 +3556,9 @@ public:
         lastLatencies = latencies;
         pdcTotalSeen = pdc.total;
         pdcLimitedSeen = pdc.limited;
+        bool anyLive = false;
+        for (auto& t : pin) anyLive = anyLive || t.live;
+        liveLatencySeen = anyLive ? pdc.liveLatency : pdc.total;
         ringCache.clear();
         for (size_t i = 0; i < spec.tracks.size(); ++i)
             if (rings[i].src || rings[i].pre || rings[i].post) ringCache.push_back ({ spec.tracks[i].id, rings[i] });
@@ -3815,6 +3820,30 @@ public:
         ++pdcReplans;
         return setGraph (lastSpec, -1, cut);
     }
+    // R12b low-latency record mode. Control thread. While on, the tracks in `liveIds` (the armed / monitored ones; unknown ids
+    // are ignored) and everything their signal reaches are never delayed to line up with slower tracks (mmpdc::plan, `live`).
+    // A change re-plans and re-publishes the last graph: it applies at the next swap with the usual crossfade, the audio thread
+    // never waits. Off restores the normal plan exactly (same spec, no live track). Returns "" or the setGraph error (the old
+    // mode is kept on error).
+    std::string setLowLatency (bool on, std::vector<std::string> liveIds)
+    {
+        if (! on) liveIds.clear();
+        if (on == lowLatencyOn && liveIds == lowLatencyIds) return {};
+        const bool wasOn = lowLatencyOn;
+        auto wasIds = lowLatencyIds;
+        lowLatencyOn = on;
+        lowLatencyIds = std::move (liveIds);
+        if (! hasLastSpec) return {};
+        std::string e = setGraph (lastSpec, -1, false);
+        if (! e.empty()) { lowLatencyOn = wasOn; lowLatencyIds = std::move (wasIds); return e; }
+        ++pdcReplans;
+        return {};
+    }
+    bool lowLatency() const { return lowLatencyOn; }
+    const std::vector<std::string>& lowLatencyTracks() const { return lowLatencyIds; }
+    // Samples a live (monitored) signal is late by at the master, before the master chain and the device: the live path's own
+    // plugin latency in low-latency mode, the PDC total otherwise.
+    int32_t liveLatency() const { return liveLatencySeen; }
     int32_t pdcTotal() const { return pdcTotalSeen; }      // samples the master is late by after compensation
     // 3589aa: look-ahead of the master's built-in chain (e.g. a master limiter; bypassed processors keep it). It delays the whole
     // mix on top of pdcTotal(); the offline render drops both (OfflineRender::prime), getPdc reports both for video sync.
@@ -3892,6 +3921,9 @@ private:
     bool hasLastSpec = false;
     std::vector<int32_t> lastLatencies;
     int32_t pdcTotalSeen = 0;
+    int32_t liveLatencySeen = 0;
+    bool lowLatencyOn = false;
+    std::vector<std::string> lowLatencyIds;
     bool pdcLimitedSeen = false;
     uint64_t pdcReplans = 0;
     // DAW-E7c

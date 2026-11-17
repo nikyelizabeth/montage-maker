@@ -1,33 +1,35 @@
-﻿## STATE (updated 2026-11-17 by claude-opus)
-Last commit: (this commit) 1.6.13 midi: R12b-retrospective-midi-record cp1+cp2
-Done: cp1 native MidiRetroRing.h + PortInput history + protocol 40 midiRetroSet/Read/Clear; cp2 src/shared/music/retrospectiveMidiWire.ts (parseRetroRead, retroOutputSample, RetroMidiFeed) + tests incl. real service; full npm test 5712 pass/0 fail, test:native 126/0 fail
-Next action: none in this task; Capture button + music.captureMidi + main host -> planning/queue/R12b-retrospective-midi-record-b.md
+﻿## STATE (updated 2026-11-17T00:00 by claude-opus)
+Last commit: (this commit) R12b-low-latency-record-mode cp1
+Done: cp1 - Pdc.h `live` tracks + Plan::liveLatency (live path never waits, total still covers every path); Controller::setLowLatency/lowLatency/liveLatency (re-plan + re-publish, off = normal plan); tap latency = out + master edge; protocol 41 `pdcLowLatency {on,tracks}` (refused during a take), getPdc lowLatency/liveSamples; TS audioProtocol LOW_LATENCY_PROTOCOL + validator; pdc_test measured table + restore; test/lowLatencyRecord.test.ts 3/3.
+Next action: cp2 - main-process LowLatency client (armed graph track ids -> pdcLowLatency, off on stop/exit/restart), recorder strip toggle + Ctrl K command, help page docs/help/music/low-latency-recording.md + COVERAGE + shots.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: done
+Status: ready
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: R12b-retrospective-midi-record
+Id: R12b-low-latency-record-mode
 Release: 1.6.13
 Lane: A
 Size: medium
 Depends: none
-Owns: native/audio-service/**/midi* (retrospective ring), native/audio-service/**/retro*, src/shared/**/retrospectiveMidi* (engine contract), test/**/retrospectiveMidi*, planning/reports/R12b-retrospective-midi-record.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; src/renderer Labs UI owned by queue-b 3613m
+Owns: native/audio-service/**/pdc*, native/audio-service/**/latency*, native/audio-service/**/record*, src/shared/**/lowLatency*, src/renderer/**/music/**/record* (mode toggle only), test/**/lowLatency*, docs/help/music/**/low-latency*, planning/reports/R12b-low-latency-record-mode.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; changing Scarlett device settings
 Patent: none known
-Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; RT: ring never blocks audio thread
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; QUIET RT soak miss/overrun not worse than baseline
 Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-Retrospective MIDI capture RT ring (native). Lane B 3613m owns Labs/UI; this task owns the lock-free capture buffer + protocol only.
+Low-latency record mode: minimize PDC monitoring latency while recording; safe restore on exit; never block RT thread.
+
+Hardware: Scarlett Solo 3rd gen + QUIET mandatory for acceptance soaks; owner presence preferred.
 
 ## Checkpoints
-1. RT ring + protocol. Done when native tests prove capture without audio-thread wait.
-2. Integration with Labs command surface. Done when engine contract tests PASS; UI left to 3613m.
+1. Mode switches monitoring path + measured latency in report. Done when native tests + quoted latency table.
+2. UI toggle + help; restore on exit. Done when tests prove restore; shots.
 
 
 ## Binding rules (every task)
@@ -39,6 +41,3 @@ Retrospective MIDI capture RT ring (native). Lane B 3613m owns Labs/UI; this tas
 - User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial.
 - Commit rule: after relevant tests pass, commit on develop with "<release> <area>: <Id> ... (<Agent>)".
 - Unfinished controls stay dark/labelled; never mark mocks done.
-
-## Manager 2026-11-14 20:58
-Also finish the lane B leftover (superseded queue-hold item): cp2 renderer Capture button (src/renderer/**/labs/**/RetrospectiveMidi*) + register music.captureMidi in src/shared/commands.ts, wired to the native ring.

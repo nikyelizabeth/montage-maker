@@ -59,7 +59,7 @@
 
 namespace
 {
-constexpr int kProtocolVersion = 40; // 40: midiRetroSet/Read/Clear retrospective MIDI history; 39: recConfigure record sources (track / bus / master taps); 38: hardware insert (kind 17) + measureRoundTrip `outputChannel`; 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
+constexpr int kProtocolVersion = 41; // 41: pdcLowLatency (low-latency record mode) + getPdc lowLatency/liveSamples; 40: midiRetroSet/Read/Clear retrospective MIDI history; 39: recConfigure record sources (track / bus / master taps); 38: hardware insert (kind 17) + measureRoundTrip `outputChannel`; 37: monitorSpeakers (speaker map, trim, delay, bass management at the device write); 36: surround master (graph `masterFormat`, track `surroundPan`) and the surround automation lane kinds; 35: multiband compressor insert (kind 16); 34: follower `prop` 2 / 3 (insert dry/wet / parameter: pos, param, min, max, log) and graph `masterFollow`; 33: graph track `follow` (audio follower on volume / pan); 32: de-esser insert (kind 15); 31: compressor/gate sidechain `key` field; 30: stereo mode (stereo / mid only / side only) of the compressor (p9), gate (p10) and parametricEq (p29); 29: measureSweep (room sweep for the Acoustic Space Designer); 28: convolution reverb user IR (`ir` field); 27: convolution reverb insert (kind 14); 26: midiOutputSystem (MTC quarter frames / full frame via the MIDI output worker); 25: saturation/utility inserts (kinds 10/11); 24: graph `tempo` map + chorus/flanger inserts (kinds 12/13); 23:built-in insert type 9 (parametricEq) and up to 32 insert params (setInsert, graph chains). 22:MX-2b monitorSource/monitorCue/monitorSend/monitorTalkback/monitorStatus; 21: DAW-G2 multi-output instruments (pluginSlotAdd outputs, instrument track outputs); 20: DAW-E7c setAutomation; 19: DAW-E6b pluginSlotAdd hostGroup (hosting modes); 18: DAW-E6c getPerf; 17: DAW-E6 getPdc;11: DAW-GAP-MT1 loudnessTap / loudnessRead / loudnessReset; 12: DAW-MC2 setEngineWorkers; 13: DAW-E3a2 pluginSlot*; 14: DAW-E3b instrument slot (slot -1) + instrument track `plugin`; 15: DAW-E4a pluginState*; 16: DAW-E5a pluginEditor
 constexpr int kMinProtocolVersion = 1;
 constexpr uint32_t kMaxJsonBytes = 64 * 1024;
 constexpr uint32_t kMaxBinaryBytes = 4 * 1024 * 1024;
@@ -120,6 +120,7 @@ int requiredVersion (const juce::String& t)
     if (t == "midiBatch" || t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return 6;
     if (t == "midiInputSelect" || t == "midiInputState" || t == "midiInputPull" || t == "midiInputInject" || t == "midiInputCapture" || t == "midiInputDisconnect" || t == "midiSyncSet" || t == "midiSyncPull") return 6;
     if (t == "midiRetroSet" || t == "midiRetroRead" || t == "midiRetroClear") return 40; // retrospective MIDI history
+    if (t == "pdcLowLatency") return 41; // R12b low-latency record mode
     static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert", "tunerTap", "tunerRead" };
     for (auto* n : v5)
         if (t == n) return 5;
@@ -1115,6 +1116,7 @@ struct Choice
 
 struct Request
 {
+    std::vector<std::string> liveTracks; // pdcLowLatency (protocol 41): graph track ids, unique, validId
     std::vector<juce::String> midiInputIds;
     juce::String midiDeviceId;
     uint64_t midiLeaseId = 0;
@@ -1297,6 +1299,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "recStop" || t == "recStatus") return "";
     if (t == "getLatency" || t == "getTransportState" || t == "getSecurity") return "";
     if (t == "getPdc" || t == "getPerf") return ""; // DAW-E6 (protocol 17), DAW-E6c (18)
+    if (t == "pdcLowLatency") return "on,tracks"; // R12b low-latency record mode (protocol 41)
     // MX-2b (protocol 22)
     if (t == "monitorSource") return "source,inL,inR,mode,armed,gain,pan,mainLevel,extraFrames";
     if (t == "monitorCue") return "cue,outL,outR,level,mute,limiter,ceilingDb";
@@ -1503,6 +1506,20 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
 {
     int64_t i = 0;
     double d = 0;
+    if (t == "pdcLowLatency")
+    {
+        // on: bool; tracks: 0..256 unique graph track ids (the live = armed / monitored ones; ids not in the graph are ignored).
+        const auto ids = obj->getProperty ("tracks");
+        if (! obj->getProperty ("on").isBool() || ! ids.isArray() || ids.size() > 256) { error = "invalid low-latency request"; return false; }
+        out.flag = (bool) obj->getProperty ("on");
+        std::set<juce::String> unique;
+        for (int n = 0; n < ids.size(); ++n)
+        {
+            if (! validId (ids[n]) || ! unique.insert (ids[n].toString()).second) { error = "invalid low-latency request"; return false; }
+            out.liveTracks.push_back (ids[n].toString().toStdString());
+        }
+        return true;
+    }
     if (t == "midiInputSelect" || t == "midiOutputSelect")
     {
         const auto ids = obj->getProperty ("ids");
@@ -2529,6 +2546,10 @@ juce::var pdcJson (const mmrt::Controller& ctl)
     put (o, "outputSamples", (int) ctl.outputLatency());
     put (o, "limited", ctl.pdcLimited());
     put (o, "replans", (juce::int64) ctl.pdcReplanCount());
+    // Protocol 41 (R12b): low-latency record mode on/off and how late a live (monitored) signal is at the master before the
+    // master chain and the device (live path latency in the mode, the PDC total otherwise).
+    put (o, "lowLatency", ctl.lowLatency());
+    put (o, "liveSamples", (int) ctl.liveLatency());
     juce::Array<juce::var> tracks;
     for (auto& [id, l] : ctl.trackLatencies())
     {
@@ -5226,6 +5247,18 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             reply = replyOk (req.id, engine.transportJson());
         else if (req.type == "getPdc") // DAW-E6 (protocol 17): graph ids and numbers only, never a path or plugin name
             reply = replyOk (req.id, pdcJson (ctl));
+        else if (req.type == "pdcLowLatency")
+        {
+            // R12b (protocol 41): refused during a take (the take's alignment must not change under it); turning the mode off is
+            // always allowed after the take. The re-plan swaps the graph with the usual crossfade; the audio thread never waits.
+            if (engine.rec.isRecording() && (req.flag != ctl.lowLatency() || req.liveTracks != ctl.lowLatencyTracks()))
+                reply = replyError (req.id, "stop recording to change the low-latency mode");
+            else
+            {
+                const auto e = ctl.setLowLatency (req.flag, req.liveTracks);
+                reply = e.empty() ? replyOk (req.id, pdcJson (ctl)) : replyError (req.id, juce::String (e));
+            }
+        }
         else if (req.type.startsWith ("monitor")) // MX-2b (protocol 22): atomic stores into MonitorMix; nothing here touches the track graph
         {
             std::string e;

@@ -61,7 +61,14 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 40
+export const PROTOCOL_VERSION = 41
+/**
+ * Version41 (R12b-low-latency-record-mode) adds `pdcLowLatency { on, tracks }`: while on, the listed graph tracks (armed /
+ * monitored) and everything their signal reaches are never delayed to line up with slower tracks, so a live signal is late
+ * only by its own path's plugin latency. Refused during a take; off restores the normal plan exactly. The reply (and every
+ * getPdc reply from 41 on) carries `lowLatency` and `liveSamples`.
+ */
+export const LOW_LATENCY_PROTOCOL = 41
 /**
  * Version40 (R12b-retrospective-midi-record) adds `midiRetroSet` / `midiRetroRead` / `midiRetroClear`: a per-input RAM ring
  * (native MidiRetroRing.h, 8192 packets, overwrite-oldest, wait-free for the MIDI callback) the control side reads without
@@ -197,6 +204,11 @@ export type PdcReport = {
   /** 3589aa: the whole live mix's delay against the timeline = totalSamples + masterSamples. Absent from older services
    *  (= totalSamples). totalSamples keeps its meaning (track PDC total, mixer display). */
   outputSamples?: number
+  /** Protocol 41: low-latency record mode on. Absent from older services (= off). */
+  lowLatency?: boolean
+  /** Protocol 41: samples a live (monitored) signal is late by at the master, before the master chain and the device: the
+   *  live path's own plugin latency in low-latency mode, totalSamples otherwise. */
+  liveSamples?: number
 }
 /** Checks a `getPdc` reply (extra keys tolerated: newer service). The optional 3589aa fields must be valid when present. */
 export function validPdcReport(v: unknown): v is PdcReport {
@@ -205,7 +217,8 @@ export function validPdcReport(v: unknown): v is PdcReport {
   const int = (x: unknown): boolean => typeof x === 'number' && Number.isInteger(x) && x >= 0
   const optInt = (x: unknown): boolean => x === undefined || int(x)
   return int(o['totalSamples']) && typeof o['limited'] === 'boolean' && int(o['replans']) && Array.isArray(o['tracks']) &&
-    optInt(o['masterSamples']) && optInt(o['outputSamples']) &&
+    optInt(o['masterSamples']) && optInt(o['outputSamples']) && optInt(o['liveSamples']) &&
+    (o['lowLatency'] === undefined || typeof o['lowLatency'] === 'boolean') &&
     (o['tracks'] as unknown[]).every((t) => typeof t === 'object' && t !== null && typeof (t as Record<string, unknown>)['track'] === 'string' &&
       int((t as Record<string, unknown>)['latencySamples']))
 }
@@ -316,6 +329,8 @@ export type AudioRequest =
   /** Output/input latency in samples plus the sample rate (the same numbers as a transportState event, on demand). */
   | { type: 'getLatency'; id: number }
   | { type: 'getPdc'; id: number }
+  /** Protocol 41: low-latency record mode; `tracks` = the live graph track ids (0..256, unique). Reply = a PdcReport. */
+  | { type: 'pdcLowLatency'; id: number; on: boolean; tracks: string[] }
   | { type: 'getPerf'; id: number }
   | MonitorRequest // MX-2b (protocol 22)
   | LtcRequest // ST6b LTC reader / leader (protocol 22)
@@ -581,6 +596,7 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (msg && anyInsert(type, msg, (x) => SAT_UTILITY_KINDS.includes(x['kind'] as number))) return SAT_UTILITY_PROTOCOL // field-level
   if (msg && usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL // field-level
   if (msg && usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c: field-level
+  if (type === 'pdcLowLatency') return LOW_LATENCY_PROTOCOL
   if (type === 'midiRetroSet' || type === 'midiRetroRead' || type === 'midiRetroClear') return RETRO_MIDI_PROTOCOL
   if (type === 'measureSweep') return MEASURE_SWEEP_PROTOCOL
   if (type === 'midiOutputSystem') return MTC_SEND_PROTOCOL
@@ -838,6 +854,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   renderBlocks: ['sampleRate', 'frames', 'blockSize'],
   getLatency: [],
   getPdc: [],
+  pdcLowLatency: ['on', 'tracks'],
   getPerf: [],
   getTransportState: [],
   setClockMaster: ['master'],
@@ -1059,6 +1076,12 @@ function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: 
       return num(m['gain'], 0, MAX_GAIN) ? null : bad('master gain out of range')
     case 'setInsert': return engineReqSetInsert(m)
     case 'setTrack': return engineReqSetTrack(m)
+    case 'pdcLowLatency': {
+      // Same rules as the native parser: on bool, 0..256 unique graph track ids.
+      const ids = m['tracks']
+      if (typeof m['on'] !== 'boolean' || !Array.isArray(ids) || ids.length > 256 || !ids.every(isValidId) || new Set(ids).size !== ids.length) return bad('invalid low-latency request')
+      return null
+    }
     case 'transport': return engineReqTransport(m)
     case 'setEngineWorkers':
       return whole(m['workers'], 0, MAX_ENGINE_WORKERS) ? null : bad('worker count out of range')
