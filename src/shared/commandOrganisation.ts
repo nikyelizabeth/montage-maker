@@ -186,6 +186,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'music.addAudio': 'primary',
   'music.importMidi': 'secondary',
   'music.exportMidi': 'advanced',
+  'music.audioCd': 'advanced',
   'file.importTimeline': 'advanced',
   'file.exportTimeline': 'advanced',
   'file.sendTimeline': 'advanced',

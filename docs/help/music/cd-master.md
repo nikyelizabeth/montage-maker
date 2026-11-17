@@ -1,6 +1,6 @@
 # CD master: album order, Red Book checks and a CUE image
 
-> **Not in the menus yet.** The CD master writer and its checks are built and tested, but the mastering dialog that opens them arrives with **Burn audio CD** (planned for the same release). This page describes what that dialog will make.
+Open it with **File › Export › Audio CD…** in the Music or Combined studio. The same dialog burns the image to a blank CD-R: see [Burn an audio CD](burn-audio-cd.md).
 
 A CD master is your album as one continuous programme, ready for a pressing plant or a CD burner: the tracks in order, the gaps or crossfades between them, the track marks, and the codes printed into the disc.
 
@@ -55,7 +55,7 @@ Most burning programs and many plants accept BIN + CUE. The BIN is written to a 
 
 - **No DDP image yet.** Many plants prefer a DDP 2.0 image. Writing DDP waits for a licence decision about its specification; until then use BIN + CUE + PQ sheet.
 - No CD-Text binary file (CD-Text travels in the CUE sheet).
-- No menu entry yet (see the note at the top).
+- The dialog sets the album title, performer and barcode, and per track the title, gap, crossfade and ISRC. Songwriters, per-track performers and a hidden track are not in the dialog yet.
 - Tested on Windows (unit and file tests). macOS and Linux are not verified yet.
 
 Related: [Mix as audio file](export-wav.md), [Stems by role](dme-stems.md).

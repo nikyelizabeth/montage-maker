@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 344,
-    "menuEntries": 228,
+    "commands": 345,
+    "menuEntries": 229,
     "withShortcut": 123,
     "localShortcuts": 120,
     "commandSearchOnly": 124,
@@ -4450,6 +4450,43 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: File > Export > Export MIDI…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.audioCd",
+      "label": "Audio CD…",
+      "shortLabel": null,
+      "category": "File",
+      "menus": [
+        "File > Export > Audio CD…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowAudioCd",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Export > Audio CD…",
       "secondaryAccess": [
         "Ctrl K"
       ],

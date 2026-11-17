@@ -960,6 +960,17 @@ const api = {
       import: (): Promise<unknown> => ipcRenderer.invoke('music:midi:import'),
       export: (section: unknown): Promise<unknown> => ipcRenderer.invoke('music:midi:export', section)
     },
+    /** Audio CD master image + burn (R12b). Dialogs run in main; the window gets opaque file tokens only. Editor window only. */
+    audioCd: {
+      addTracks: (): Promise<unknown> => ipcRenderer.invoke('music:cd:addTracks'),
+      writeImage: (req: unknown): Promise<unknown> => ipcRenderer.invoke('music:cd:writeImage', req),
+      openImage: (): Promise<unknown> => ipcRenderer.invoke('music:cd:openImage'),
+      drives: (): Promise<unknown> => ipcRenderer.invoke('music:cd:drives'),
+      burn: (req: unknown): Promise<unknown> => ipcRenderer.invoke('music:cd:burn', req),
+      cancel: (): Promise<unknown> => ipcRenderer.invoke('music:cd:cancel'),
+      /** Burn phases and progress (`{ phase, percent? , message? }`). */
+      onBurnEvent: (cb: (e: unknown) => void): (() => void) => listen('music:cd:burnEvent', cb)
+    },
     /**
      * Labs track import/export (1.6.13). Open/save dialogs run in main.
      * `copyMedia` never decrypts sealed sources (ciphertext byte copy only).

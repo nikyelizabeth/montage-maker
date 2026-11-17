@@ -741,6 +741,15 @@
       "File > Export"
     ]
   },
+  "music.audioCd": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Export"
+    ]
+  },
   "music.playStop": {
     "shortcut": "Space",
     "also": [],

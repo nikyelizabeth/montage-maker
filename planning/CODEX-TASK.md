@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-16 by claude-opus)
-Last commit: cp1 IMAPI2 burn path (src/main/burnAudioCd.ts, test/burnAudioCd.test.ts, npm run test:imapi2)
-Done: cp1 burn path: plan from verified BIN/CUE, PowerShell+IMAPI2 raw DAO script (RangeStream IStream, blank media only), runner with progress/cancel-before-writing; burnAudioCd 6/6 + opt-in real IMAPI2 image build 7/7 (leadout 1237 = plan; no drive on this machine)
-Next action: dialog: src/main/burnAudioCdIpc.ts (music:cd:* handlers, refuse protected), preload cd api, renderer src/renderer/src/components/music/burnAudioCdDialog.tsx + menu/command; help docs/help/music/burn-audio-cd.md; harness shots; full npm test + build; report
+Last commit: cp2 final (dialog, IPC, command, help, harness, report)
+Done: cp1 IMAPI2 burn path (767acb41d); cp2 Audio CD dialog + IPC + help + harness passAll; full npm test 5606/5597/0 fail/9 skip, build ok. Real-disc burn UNTESTED (no drive; owner-attended later)
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus

@@ -109,6 +109,7 @@ import { focusClipField, focusClipStretch, focusClipTune, focusPanLaw } from './
 import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { MidiFileDialog } from './components/music/MidiFileDialog'
 import { exportMidiFile, importMidiFile, type MidiFileOutcome } from './store/midiFiles'
+import { BurnAudioCdDialog } from './components/music/burnAudioCdDialog'
 import { exportTimelineFile, importTimelineFile, sendTimelineTo } from './store/timelineInterchange'
 import { SendTimelineDialog } from './components/SendTimelineDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
@@ -357,6 +358,7 @@ export default function App(): React.JSX.Element {
   const [showRenderMix, setShowRenderMix] = useState(false)
   const [showPictureOutput, setShowPictureOutput] = useState(false)
   const [midiFile, setMidiFile] = useState<{ title: string; outcome: MidiFileOutcome } | null>(null)
+  const [showAudioCd, setShowAudioCd] = useState(false)
   const [sendTimeline, setSendTimeline] = useState(false)
   const [profile, setProfile] = useState<Profile | null>(null)
   /** The home page is showing (null: not decided yet at start). Locking while in the app keeps this false, so the unlock screen shows. */
@@ -2107,6 +2109,7 @@ export default function App(): React.JSX.Element {
     'music.record': { run: () => { window.dispatchEvent(new Event(MUSIC_RECORD_EVENT)) } },
     'music.importMidi': { run: () => void importMidiFile().then((o) => o && setMidiFile({ title: 'Import MIDI', outcome: o })) },
     'music.exportMidi': { run: () => void exportMidiFile().then((o) => o && setMidiFile({ title: 'Export MIDI', outcome: o })) },
+    'music.audioCd': { run: () => setShowAudioCd(true) },
     'file.importTimeline': { run: () => void importTimelineFile().then((o) => o && setMidiFile({ title: 'Import timeline', outcome: o })) },
     'file.exportTimeline': { run: () => void exportTimelineFile().then((o) => o && setMidiFile({ title: 'Export timeline', outcome: o })) },
     'file.sendTimeline': { run: () => setSendTimeline(true) },
@@ -3067,6 +3070,7 @@ export default function App(): React.JSX.Element {
           />
         )}
         {midiFile && <MidiFileDialog title={midiFile.title} outcome={midiFile.outcome} onClose={() => setMidiFile(null)} />}
+        {showAudioCd && <BurnAudioCdDialog onClose={() => setShowAudioCd(false)} />}
         {sendTimeline && (
           <SendTimelineDialog
             onClose={() => setSendTimeline(false)}
