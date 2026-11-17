@@ -1,33 +1,46 @@
-﻿# Task
+﻿## STATE (updated 2026-11-17T18:35:00Z by cursor)
+Last commit: 70905e08f (about to commit prep finish)
+Done: NSIS silent install to %TEMP% OK; vault hash match; vault dark without MM_KEY_VAULT (0 new processes); uninstall OK; HANDOFF/CHECKLIST/report/RELEASE notes refreshed; typecheck clean; Status done pending commit.
+Next action: Commit docs/reports/task/log; append CODEX-LOG; stop.
+Failing: none
+Files in progress (uncommitted): docs/HANDOFF.md; docs/CHECKLIST.md; planning/reports/prep-1.6.12.md; planning/reports/RELEASE-1.6.12.md; planning/CODEX-TASK.md; planning/CODEX-LOG.md
+
+# Task
 Status: done
 Model: sonnet
-Agents: claude,cursor
-Id: QA-1.6.12
+Agents: claude-opus,cursor
+Id: prep-1.6.12
 Release: 1.6.12
 Lane: A
-Size: large
-Depends: FIX-QA-1.6.12; REVIEW-1.6.12b-fixes
-Owns: planning/reports/QA-1.6.12.md; docs/benchmarks/; docs/FLAKY.md if needed
-Must-not-touch: unrelated features; stable install
+Size: small
+Depends: QA-1.6.12; REVIEW-1.6.12-full; QA-1.6.12-followup; FIX-QA-1.6.12; FIX-1.6.12-rt-graph-reclaim; FIX-QA-1.6.12-nightly-baselines
+Owns: docs/HANDOFF.md; docs/CHECKLIST.md; planning/reports/prep-1.6.12.md; release notes artifacts under planning/reports/
+Must-not-touch: src/; native/; publishing
 Patent: none known
-Tests: typecheck; full npm test; build; build:native; test:native; health:check; qa:ui pr; qa:ui nightly themes matrix; packaged key-vault check; Scarlett soaks if HW available
-Placed-from: FIX-QA-1.6.12 (cursor) re-queue after blocking token lint + settings/profile/browser baselines
+Tests: docs consistency; QA Result done
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-Clean re-run of the 1.6.12 QA gate after FIX-QA-1.6.12 closed design-token lint and refreshed deliberate settings/profile/browser baselines.
+Prep 1.6.12 for runner release-auto.
 
 ## Checkpoints
-1. Run all runnable gates; quote counts. Include `--matrix=nightly` and packaged key-vault (QA-1.6.12 requirement).
-2. health:check: if still failing on the listed intentional cycles/complexity, only `--update` after manager review recorded in the report (see planning/reports/FIX-QA-1.6.12.md).
-3. browser real-clicks: ENVIRONMENT-BLOCKED for private drafts; must pass before any public release. Failure mode documented: `bookmarkMenus.onBar === false` (not a false aggregate).
-4. Result: done only with no critical/high open.
+1. HANDOFF/CHECKLIST + notes refreshed. Done when report lists sha and QA Id.
+2. No unresolved critical/high. Done when checklist confirms.
 
-## Manager decisions
-- health `--update` pending manager review of FIX-QA-1.6.12 cp3 list.
-- browser real-clicks ENVIRONMENT-BLOCKED for private drafts.
 
-## Manager note 2026-11-17 09:00
-Final QA re-run after FIX-QA-1.6.12, REVIEW-1.6.12b/full fixes and FIX-QA-1.6.12-nightly-baselines (50c8ccd5d). Re-run pr + nightly
-qa:ui, full npm test, health:check. Browser real OS clicks stay ENVIRONMENT-BLOCKED (Bitdefender) and are allowed for private drafts
-(CURRENT-RULES Â§8). If nothing else blocks, set planning/reports/QA-1.6.12.md Result: done (drafts) with that exception listed.
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
+- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
+- Unfinished controls stay dark/labelled; never mark mocks done.
+
+## Manager note 2026-11-17 07:18
+QA-1.6.12 verified the key vault in the electron-builder dir package (dist/win-unpacked), not in the NSIS installer. During prep,
+after building the NSIS installer, install it to a temporary test location on desktop 2/3/4 (never over the owner's install, never
+touching real profiles/keys), check resources/vault/mm-vault.exe + .sha256 match and the vault stays dark without MM_KEY_VAULT=1,
+then uninstall the test copy. Record the result in the prep report.

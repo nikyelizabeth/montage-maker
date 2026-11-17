@@ -1,5 +1,14 @@
 # Checklist
 
+## 1.6.12 release checkpoint (2026-11-17, private draft)
+
+- [x] QA-1.6.12 gate `Result: done` for draft/private (planning/reports/QA-1.6.12.md): npm test 5768 / 5758 pass / 0 fail / 10 skipped; qa:ui pr 723 pass / 3 fail / 1 blocking = browser real OS clicks ENVIRONMENT-BLOCKED; nightly medium visual rows only (no critical/high open for a private draft).
+- [x] REVIEW-1.6.12-full + FIX-1.6.12-rt-graph-reclaim + FIX-REVIEW-1.6.12-full-ml + FIX-QA-1.6.12-nightly-baselines: 0 critical; the one high (RtEngine graph reclaim race) fixed; medium/low addressed or held.
+- [x] PREP-1.6.12: package and lockfile 1.6.12; HANDOFF updated; NSIS silent install to `%TEMP%` verified vault hash + vault stays dark without `MM_KEY_VAULT=1`, then uninstalled; typecheck clean; notes in planning/reports/prep-1.6.12.md and planning/reports/RELEASE-1.6.12.md.
+- [x] No unresolved critical/high for a private draft (only env-blocked browser real-clicks high; allowed for private drafts per CURRENT-RULES §8).
+- [ ] Before any public release: dismiss Bitdefender toast and re-run browser real OS clicks; clear remaining senior-engineer public-build blockers (FFmpeg public-safe gate, ASIO off, packaged sec re-checks).
+- [ ] Unverified here: Scarlett/ASIO soaks, macOS and Linux, real optical burn, real outboard hardware inserts.
+
 ## 1.6.11 release checkpoint (2026-11-14, private draft)
 
 - [x] QA-1.6.11b gate `Result: done` for draft/private (planning/reports/QA-1.6.11b.md): tests 4921 / 4914 pass / 0 fail / 7 skipped; qa:ui 731 checks, 725 pass, 1 blocking check environment-blocked (Bitdefender toast), 5 untested.
