@@ -105,8 +105,26 @@ export interface CdBurner {
   media: 'blank' | 'not-blank' | 'none' | 'unknown'
 }
 
+/** A disc writer as the data-disc script reports it (burnDataDisc.ts). */
+export interface DataBurner {
+  id: string
+  name: string
+  paths: string[]
+  /** The drive can write data discs (IMAPI2 MsftDiscFormat2Data). */
+  data: boolean
+  /** 'blank' = blank writable disc inserted; 'not-blank' = it already holds data; 'none' = no usable disc. */
+  media: 'blank' | 'not-blank' | 'none' | 'unknown'
+  /** IMAPI_MEDIA_PHYSICAL_TYPE of the inserted disc (0 = unknown). */
+  mediaType: number
+  /** Free bytes on the inserted disc (2048-byte sectors), 0 when unknown. */
+  freeBytes: number
+}
+
 export type BurnEvent =
   | { phase: 'drives'; drives: CdBurner[] }
+  | { phase: 'data-drives'; drives: DataBurner[] }
+  /** Data image mode only: the file-system image built without a drive. */
+  | { phase: 'data-image'; blocks: number; blockSize: number; fileSystems: number }
   | { phase: 'preparing' | 'writing' | 'finishing' }
   /** Share of the image's audio IMAPI2 has read so far, 0..100. */
   | { phase: 'progress'; percent: number }
@@ -270,6 +288,18 @@ export function parseBurnLine(line: string): BurnEvent | null {
           return { id: String(r['id'] ?? ''), name: String(r['name'] ?? '') || 'CD writer', paths: list(r['paths']).map(String), rawCd: r['rawCd'] === true, media }
         }).filter((d) => d.id)
       }
+    case 'data-drives':
+      return {
+        phase: 'data-drives',
+        drives: list(o['drives']).map((d) => {
+          const r = d as Record<string, unknown>
+          const media = ['blank', 'not-blank', 'none'].includes(String(r['media'])) ? (String(r['media']) as DataBurner['media']) : 'unknown'
+          const num = (x: unknown): number => (Number.isFinite(Number(x)) && Number(x) > 0 ? Math.floor(Number(x)) : 0)
+          return { id: String(r['id'] ?? ''), name: String(r['name'] ?? '') || 'Disc writer', paths: list(r['paths']).map(String), data: r['data'] === true, media, mediaType: num(r['mediaType']), freeBytes: num(r['freeBytes']) }
+        }).filter((d) => d.id)
+      }
+    case 'data-image':
+      return { phase: 'data-image', blocks: Number(o['blocks']), blockSize: Number(o['blockSize']), fileSystems: Number(o['fileSystems']) }
     case 'preparing': case 'writing': case 'finishing': case 'done':
       return { phase: o['phase'] }
     case 'progress': {
@@ -303,6 +333,10 @@ export interface BurnRunOptions {
   /** Kills the child; refused (ignored) once the disc is being written, which would ruin the disc. */
   signal?: AbortSignal
   timeoutMs?: number
+  /** PowerShell script to run (default BURN_SCRIPT, the audio CD script); it must speak the MMBURN protocol. */
+  script?: string
+  /** What the messages call the burner (default "CD burner"). */
+  noun?: string
 }
 
 export interface BurnRunResult { ok: boolean; events: BurnEvent[]; error?: string; code?: string; cancelled?: boolean }
@@ -310,13 +344,14 @@ export interface BurnRunResult { ok: boolean; events: BurnEvent[]; error?: strin
 const powershellExe = (): string => join(process.env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
 
 /** Runs the IMAPI2 script for one mode. Windows only (other platforms get a clear refusal). */
-export async function runBurnScript(mode: BurnMode, opts: BurnRunOptions = {}): Promise<BurnRunResult> {
-  if (!opts.spawn && process.platform !== 'win32') return { ok: false, events: [], error: 'Burning audio CDs needs Windows.' }
+export async function runBurnScript(mode: BurnMode | { mode: string }, opts: BurnRunOptions = {}): Promise<BurnRunResult> {
+  const noun = opts.noun ?? 'CD burner'
+  if (!opts.spawn && process.platform !== 'win32') return { ok: false, events: [], error: 'Burning discs needs Windows.' }
   const own = !opts.workDir
   const dir = opts.workDir ?? (await fs.mkdtemp(join(tmpdir(), 'mm-burn-')))
   const script = join(dir, 'burn.ps1')
   const planPath = join(dir, 'plan.json')
-  await fs.writeFile(script, `\ufeff${BURN_SCRIPT}`, 'utf8')
+  await fs.writeFile(script, `\ufeff${opts.script ?? BURN_SCRIPT}`, 'utf8')
   await fs.writeFile(planPath, JSON.stringify(mode), 'utf8')
   const spawn: BurnSpawn = opts.spawn ?? ((exe, args) => nodeSpawn(exe, args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }))
   const events: BurnEvent[] = []
@@ -353,9 +388,9 @@ export async function runBurnScript(mode: BurnMode, opts: BurnRunOptions = {}): 
         if (buf) take(buf)
         const err = events.find((e): e is Extract<BurnEvent, { phase: 'error' }> => e.phase === 'error')
         if (cancelled) finish({ ok: false, events, cancelled: true, error: 'Cancelled before writing started.' })
-        else if (timedOut) finish({ ok: false, events, error: 'The CD burner did not answer in time.' })
+        else if (timedOut) finish({ ok: false, events, error: `The ${noun} did not answer in time.` })
         else if (err) finish({ ok: false, events, error: err.message, ...(err.code ? { code: err.code } : {}) })
-        else if (code !== 0) finish({ ok: false, events, error: stderr.trim().split(/\r?\n/)[0] || `The CD burner stopped (exit ${code ?? 'killed'}).` })
+        else if (code !== 0) finish({ ok: false, events, error: stderr.trim().split(/\r?\n/)[0] || `The ${noun} stopped (exit ${code ?? 'killed'}).` })
         else finish({ ok: true, events })
       })
     })
