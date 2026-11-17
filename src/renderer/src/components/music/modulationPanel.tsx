@@ -27,7 +27,7 @@ const KINDS: Array<{ value: ModKind; label: string }> = [
   { value: 'lfo', label: 'LFO' }, { value: 'envelope', label: 'Envelope' }, { value: 'step', label: 'Step sequence' }, { value: 'midi', label: 'MIDI source' },
   { value: 'follower', label: 'Audio follower' }
 ]
-const KIND_NAME: Record<ModKind, string> = { lfo: 'LFO', envelope: 'Envelope', step: 'Steps', midi: 'MIDI', follower: 'Follower' }
+const KIND_NAME: Record<ModKind, string> = { lfo: 'LFO', envelope: 'Envelope', step: 'Steps', midi: 'MIDI', follower: 'Audio follower' }
 const SHAPES: Array<{ value: LfoShape; label: string }> = [
   { value: 'sine', label: 'Sine' }, { value: 'triangle', label: 'Triangle' }, { value: 'square', label: 'Square' }, { value: 'sawUp', label: 'Ramp up' }, { value: 'sawDown', label: 'Ramp down' }
 ]

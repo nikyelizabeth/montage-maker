@@ -242,7 +242,7 @@ export function ReferenceMatchPanel({
             </tbody>
           </table>
 
-          <SegmentedControl label="Strength" items={STRENGTHS} value={strength} onChange={(id) => setStrength(id)} />
+          <SegmentedControl showLabel label="Strength" items={STRENGTHS} value={strength} onChange={(id) => setStrength(id)} />
 
           {moves.length === 0 ? (
             <p className="muted small" data-testid="reference-match-none">

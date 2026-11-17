@@ -56,6 +56,34 @@ function focusInto(el: HTMLDivElement | null): void {
   requestAnimationFrame(step)
 }
 
+/**
+ * Snapshot A/B for one strip in its ⋯ menu: same `stripAbToggleCommand` as the Snapshots panel row.
+ * Optional polish entry so A/B is reachable without opening Snapshots.
+ */
+export function StripSnapshotAb(p: { section: MusicSection; trackId: string; trackName: string; locked?: boolean }): React.JSX.Element {
+  const readOnly = mixSnapshotsUnreadable(p.section)
+  const side = abActive(p.section, p.trackId)
+  const [msg, setMsg] = useState<string | null>(null)
+  return (
+    <div className="mixsnap-row mx-strip-snap-ab" role="group" aria-label={`Snapshot A/B of ${p.trackName}`} data-testid="mixer-strip-snapshot-ab">
+      <span className="small">Snapshot A/B</span>
+      {(['a', 'b'] as const).map((x) => (
+        <Button
+          key={x}
+          data-testid={`mixer-strip-snapshot-ab-${x}`}
+          selected={side === x}
+          disabled={readOnly || p.locked === true}
+          title={p.locked ? `${p.trackName} is locked` : `A/B of ${p.trackName} only: fader, pan, switches, output, sends and inserts`}
+          onClick={() => { if (side !== x) setMsg(runResult(stripAbToggleCommand(p.section, p.trackId))) }}
+        >
+          {x.toUpperCase()}
+        </Button>
+      ))}
+      {msg ? <span className="small" role="status" data-testid="mixer-strip-snapshot-ab-msg">{msg}</span> : null}
+    </div>
+  )
+}
+
 export function SnapshotMenu(p: { section: MusicSection; selected: ReadonlySet<string> }): React.JSX.Element {
   const s = p.section
   const [msg, setMsg] = useState<string | null>(null)

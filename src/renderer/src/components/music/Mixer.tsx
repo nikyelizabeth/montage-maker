@@ -34,7 +34,7 @@ import { meterReadout } from '../../../../shared/meterBridge'
 import { MetronomePanel } from './MetronomePanel'
 import { Fader, LevelMeter, PanKnob, TrimKnob } from './Strip'
 import { MixerVcaStrips, VcaMemberChip } from './mixerVca'
-import { SnapshotMenu } from './snapshotPanel'
+import { SnapshotMenu, StripSnapshotAb } from './snapshotPanel'
 import { MixerLoudnessBlock, MixerViewsMenu } from './mixerViews'
 import { abToggleCommand } from '../../../../shared/music/mixerSnapshot'
 import { ModulationDialog } from './modulationPanel'
@@ -620,6 +620,9 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
       {why ? <p className="mx-lock-why small" role="status" data-testid="mixer-lock-why">{why}</p> : null}
       {track.frozen ? <FrozenControl section={section} track={track} setWhy={setWhy} /> : null}
       <StripTools track={track} folded={folded} pinIndex={pinIndex} setWhy={setWhy}>
+        {track.type !== 'folder' ? (
+          <StripSnapshotAb section={section} trackId={track.id} trackName={track.name} locked={track.locked === true} />
+        ) : null}
         {track.type === 'audio' ? (
           <div className="mx-trim" data-testid="mixer-trim">
             <span className="mx-trim-label">Trim {trim > 0 ? '+' : ''}{trim.toFixed(1)} dB</span>
