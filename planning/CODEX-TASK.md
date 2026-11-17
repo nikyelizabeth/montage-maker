@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-17T14:25:00Z by cursor)
-Last commit: ce75f4dc1
-Done: typecheck clean; build ok; build:native ok; test:native 128/126/0/2; audit:release 0 vulns; bench:budgets 0 failing; health:check OK after reviewed --update of docs/benchmarks/health-baseline.json (intentional 1.6.12 cycles/complexity from FIX-QA cp3).
-Next action: Commit health baseline checkpoint; full npm test + qa:ui pr; packaged vault verify; nightly if pr only env-blocked; write report.
-Failing: (none)
-Files in progress (uncommitted): docs/benchmarks/health-baseline.json; planning/CODEX-TASK.md
+﻿## STATE (updated 2026-11-17T14:50:00Z by cursor)
+Last commit: 719e554c4 (health baseline); final report commit pending
+Done: All runnable gates; packaged vault verified; nightly run (2652/216/91 blocking mostly settings/profile/home beyond pr baselines); report + queue/3716a5 follow-up; Status done (QA report Result: partial).
+Next action: none (stop)
+Failing: nightly visual highs (queued 3716a5); browser real-clicks ENVIRONMENT-BLOCKED
+Files in progress (uncommitted): planning/reports/QA-1.6.12.md; planning/queue/3716a5-FIX-QA-1.6.12-nightly-baselines.md; planning/CODEX-TASK.md; planning/CODEX-LOG.md
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: QA-1.6.12-followup
 Release: 1.6.12
