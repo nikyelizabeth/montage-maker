@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-16T21:30 by claude-opus)
-Last commit: (this commit) cp1 protocol gate + cp2 surround lanes end to end
-Done: cp1 SURROUND_PROTOCOL 36 (audioProtocol.ts field-level gate: setGraph masterFormat / track surroundPan, setAutomation surround lanes; native kProtocolVersion 36). cp2 lanes surroundAzimuth..surroundLfe (automation.ts props 0..1, snapshot kinds, lane labels, Main.cpp parse, RtEngine AutoKind + Automation::sur + surroundPanAt; laned tracks use 64-frame timeline gain knots in addMasterTermsWide so live == export independent of block size). test/surroundLanes.test.ts 4/4; mm-rt-test ALL PASSED (testSurroundLanes).
-Next action: cp3 Labs row labs.surroundPanner in shared/flags.ts + help line; cp4 UI polish in SurroundPanner.tsx + shots; cp5 RT soak (QUIET only)
+Last commit: (this commit) cp3 Labs row + cp4 panner polish + report; task closed as partial (cp5 soak -> queue/3713c1cb-R12b-surround-soak.md)
+Done: cp3 labs.surroundPanner row, help page, harness turns it on via Settings -> Labs (PASS both sizes). cp4 11 px labels, input rings, draft kept until stored matches, dbl-click reset commits, gesture recording into surround lanes; shots read, self-review in planning/reports/R12b-surround-lanes.md. Full npm test 5558/5550/0 fail/8 skip; test:native 128/126/0 fail/2 skip. Earlier: cp1 SURROUND_PROTOCOL 36 (audioProtocol.ts field-level gate: setGraph masterFormat / track surroundPan, setAutomation surround lanes; native kProtocolVersion 36). cp2 lanes surroundAzimuth..surroundLfe (automation.ts props 0..1, snapshot kinds, lane labels, Main.cpp parse, RtEngine AutoKind + Automation::sur + surroundPanAt; laned tracks use 64-frame timeline gain knots in addMasterTermsWide so live == export independent of block size). test/surroundLanes.test.ts 4/4; mm-rt-test ALL PASSED (testSurroundLanes).
+Next action: none here. cp5 RT soak (QUIET only) -> planning/queue/3713c1cb-R12b-surround-soak.md
 Failing: none
 Files in progress (uncommitted): none
 Note: at ~21:20 this file was found replaced by an older snapshot of R12b-surround-engine-ui (not by this session); restored to this task.
 
-Status: ready
+Status: done
 # Task
 Overlap-ok: yes (inherits R12b-surround-engine-ui: 1.6.12 audio/native work)
 Model: opus

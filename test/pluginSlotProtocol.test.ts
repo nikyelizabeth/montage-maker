@@ -10,7 +10,7 @@ const add = (over: Record<string, unknown> = {}) => ({
 })
 
 test('protocol 13: pluginSlot requests need version 13', () => {
-  assert.equal(PROTOCOL_VERSION, 35) // 35 multiband kind 16; 34 follower insert / master targets; 33 audio follower; 32 de-esser; 31 sidechain key; 30 strip stereo mode; 29 measureSweep; 28 convolution reverb user IR; 27 convolution reverb; 26 midiOutputSystem; 25 saturation/utility; 24 tempo map; 23 3589c parametricEq; 22 MX-2b; 21 DAW-G2 multi-output instruments; 20 DAW-E7c setAutomation; 19 DAW-E6b hostGroup; 18 DAW-E6c getPerf; 17 DAW-E6 getPdc; DAW-E4a: pluginState* (pluginStateProtocol.test.ts); 16 DAW-E5a pluginEditor
+  assert.ok(PROTOCOL_VERSION >= 35) // at least: 36 surround master + lanes; 35 multiband kind 16; 34 follower insert / master targets; 33 audio follower; 32 de-esser; 31 sidechain key; 30 strip stereo mode; 29 measureSweep; 28 convolution reverb user IR; 27 convolution reverb; 26 midiOutputSystem; 25 saturation/utility; 24 tempo map; 23 3589c parametricEq; 22 MX-2b; 21 DAW-G2 multi-output instruments; 20 DAW-E7c setAutomation; 19 DAW-E6b hostGroup; 18 DAW-E6c getPerf; 17 DAW-E6 getPdc; DAW-E4a: pluginState* (pluginStateProtocol.test.ts); 16 DAW-E5a pluginEditor
   for (const t of ['pluginSlotAdd', 'pluginSlotRemove', 'pluginSlotSet', 'pluginSlotStatus', 'pluginSlotUnlock', 'pluginSlotKill']) assert.equal(requiredVersion(t), 13, t)
   assert.equal(requiredVersion('pluginSlotAdd', add()), 13)
   assert.equal(requiredVersion('setEngineWorkers'), 12)

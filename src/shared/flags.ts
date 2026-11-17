@@ -118,6 +118,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
       '1.6.13 work-ahead: show a dedicated Clip Gain Lane under the selected audio clip in Arrangement (points, linear-in-gain curve, Clear). Waveform overlay stays always-on. Off until enabled here; one undo step per gesture.',
     risk: 'low',
     defaultEnabled: false
+  },
+  {
+    id: 'labs.surroundPanner',
+    name: 'Surround panner',
+    description:
+      '1.6.12 work-ahead: a surround master format (LCR, 5.1, 7.1, 7.1.4) in Song and a surround panner per track in the Inspector, with automation lanes. The mix is folded to stereo for playback and export. Off until enabled here.',
+    risk: 'medium',
+    defaultEnabled: false
   }
 ]
 
