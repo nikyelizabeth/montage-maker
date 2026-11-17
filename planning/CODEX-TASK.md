@@ -1,12 +1,12 @@
-﻿## STATE (updated 2026-11-16T17:30 by claude-opus)
-Last commit: (cp1 commit) R12b-loop-record-polish cp1
-Done: cp1 - recordingCommands (src/shared/music/recordedTakes.ts): a track with a take lane collects every recording (single passes too) in that lane; a track with a comp gets the newest take painted into the comp (same Record batch = one undo); take cap 4096 -> clip only + reason. Native RecEngine loop/punch path unchanged (already one take per pass). test/loopRecordTakes.test.ts 5/5.
-Next action: cp2 - take lane UI: range pick (Use in loop/punch range) + harness proves comping undo; help docs/help/music/loop-record.md + shots.
+﻿## STATE (updated 2026-11-16T18:10 by claude-opus)
+Last commit: (this commit) R12b-loop-record-polish cp2 (cp1 = 84a9b85db)
+Done: TASK DONE. cp2 - "Use picks" Whole take / Loop range / Punch range (comping.ts pickRangeFor, takePickRange.tsx, small mount in ArrangementLanes TakeLanesPanel); harness r12b-loop-record-polish pass (range pick, Ctrl Z x2, Ctrl Y); help music/loop-record.md + README + COVERAGE + offline help; report planning/reports/R12b-loop-record-polish.md. cp1 - recordingCommands (src/shared/music/recordedTakes.ts): a track with a take lane collects every recording (single passes too) in that lane; a track with a comp gets the newest take painted into the comp (same Record batch = one undo); take cap 4096 -> clip only + reason. Native RecEngine loop/punch path unchanged (already one take per pass). test/loopRecordTakes.test.ts 5/5.
+Next action: none (task done; runner picks the next task)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus

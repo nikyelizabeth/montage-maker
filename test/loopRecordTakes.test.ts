@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { applyMusicCommand, emptyMusicSection, type MusicCommand, type MusicSection } from '../src/shared/music/model'
 import { recordingCommands, type RecordedFile } from '../src/shared/music/recordedTakes'
-import { COMP_CAPS } from '../src/shared/music/comping'
+import { COMP_CAPS, pickRangeFor, picksWithNewPick } from '../src/shared/music/comping'
 import { expectedTakes, planRecording } from '../src/shared/music/punch'
 import { TempoMap } from '../src/shared/music/timebase'
 
@@ -76,6 +76,25 @@ test('with the take list full the recording is still added as a clip and the rea
   const out = apply(s, { op: 'batch', label: 'Record', commands: plan.commands })
   assert.equal(out.tracks[0]!.clips!.length, 1)
   assert.equal(out.takes!.length, COMP_CAPS.takes)
+})
+
+test('range picks: whole take, or only the overlap with the loop / punch range; missing or non-overlapping ranges give null', () => {
+  const take = { start: 48000, length: 96000 } // 48000..144000
+  assert.deepEqual(pickRangeFor(take, 'take', {}), { start: 48000, end: 144000 })
+  assert.deepEqual(pickRangeFor(take, 'loop', { loop: { start: 96000, end: 192000 } }), { start: 96000, end: 144000 })
+  assert.deepEqual(pickRangeFor(take, 'punch', { punch: { start: 60000, end: 72000 } }), { start: 60000, end: 72000 })
+  assert.equal(pickRangeFor(take, 'loop', { loop: null }), null)
+  assert.equal(pickRangeFor(take, 'punch', { punch: { start: 0, end: 48000 } }), null, 'touching is no overlap')
+  assert.equal(pickRangeFor(take, 'punch', { punch: { start: 70000, end: 60000 } }), null)
+  assert.equal(pickRangeFor(take, 'loop', { loop: { start: 0.5, end: 90000 } }), null)
+  // A range pick paints only that part over an existing whole-take comp (one setComp = one undo step).
+  let s = record(emptyMusicSection(), [0, 1].map((cycle) => file({ cycle, timelinePos: 0, frames: 96000, file: `C:\\rec\\r${cycle}.wav` })))
+  const [t0, t1] = s.takeLanes![0]!.takeIds as [string, string]
+  const trackId = s.tracks[0]!.id
+  s = apply(s, { op: 'setComp', trackId, id: 'c', picks: [{ takeId: t0, start: 0, end: 96000 }], fadeLength: 0, fadeCurve: 'linear' })
+  const span = pickRangeFor(s.takes!.find((t) => t.id === t1)!, 'punch', { punch: { start: 24000, end: 48000 } })!
+  s = apply(s, { op: 'setComp', trackId, id: 'c', picks: picksWithNewPick(s.takes!, s.comps![0], { takeId: t1, ...span }, 0), fadeLength: 0, fadeCurve: 'linear' })
+  assert.deepEqual(s.comps![0]!.regions.map((r) => [r.takeId, r.start, r.end]), [[t0, 0, 24000], [t1, 24000, 48000], [t0, 48000, 96000]])
 })
 
 test('punch inside a loop: every pass keeps only the punch range (model agrees with the engine contract)', () => {

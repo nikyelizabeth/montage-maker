@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MusicClip, MusicSection } from '../../../../shared/music/model'
 import { readMusic } from '../../../../shared/music/model'
-import { autoCrossfades, FADE_CURVES, stepTake, takeLaneRows, type FadeCurve } from '../../../../shared/music/comping'
+import { autoCrossfades, FADE_CURVES, pickRangeFor, stepTake, takeLaneRows, type FadeCurve, type PickRange } from '../../../../shared/music/comping'
+import { TakePickRangeSelect, useTakePickRanges } from './takePickRange'
 import { musicCommand, pickTakeCommand, unpickRangeCommand } from '../../store/musicEdits'
 import { getState } from '../../store/project'
 import { waveformColumns } from '../../../../shared/music/waveform'
@@ -259,6 +260,9 @@ export function ClipWave({
  */
 export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSection; selectedTrack: string | null }): React.JSX.Element | null {
   const [msg, setMsg] = useState('')
+  const ranges = useTakePickRanges(section)
+  const [chosenRange, setChosenRange] = useState<PickRange>('take')
+  const pickMode: PickRange = chosenRange !== 'take' && !ranges[chosenRange] ? 'take' : chosenRange
   // FIX-DAW-E10 M1: after a keyboard step/remove on a region row, focus goes back to the row at that index (or the one
   // before it, else Clear comp) once the comp has re-rendered, so Up/Down can be pressed again and Delete never drops to BODY.
   const panelRef = useRef<HTMLDetailsElement>(null)
@@ -296,10 +300,18 @@ export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSecti
               <ul key={row.laneId} className="take-lane" data-testid={`take-lane-${row.laneId}`}>
                 {row.takes.map((t, i) => {
                   const used = row.regions.some((r) => r.takeId === t.id)
+                  const span = pickRangeFor(t, pickMode, ranges)
+                  const part = pickMode === 'take' ? '' : ` inside the ${pickMode} range`
                   return (
                     <li key={t.id} data-testid={`take-${t.id}`} data-used={used ? '1' : '0'} className={used ? 'is-used' : undefined}>
                       Take {i + 1} · {(t.start / sr).toFixed(2)} s, {(t.length / sr).toFixed(2)} s long{used ? ' · in comp' : ''}{' '}
-                      <Button onClick={() => pick(t.id, t.start, t.start + t.length)} aria-label={`Use take ${i + 1} in the comp${used ? ' (in comp)' : ''}`}>
+                      <Button
+                        data-testid={`take-use-${t.id}`}
+                        disabled={!span}
+                        title={span ? undefined : `This take is outside the ${pickMode} range`}
+                        onClick={() => { if (span) pick(t.id, span.start, span.end) }}
+                        aria-label={`Use take ${i + 1}${part} in the comp${used ? ' (in comp)' : ''}`}
+                      >
                         Use
                       </Button>
                     </li>
@@ -341,6 +353,7 @@ export function TakeLanesPanel({ section, selectedTrack }: { section: MusicSecti
               </ul>
             )}
             <div className="take-comp-actions">
+              {hasTakes && <TakePickRangeSelect value={pickMode} onChange={setChosenRange} ranges={ranges} trackId={trackId} />}
               <Button
                 disabled={!comp}
                 data-testid={`comp-clear-${trackId}`}

@@ -201,6 +201,27 @@ export function picksWithoutRange(old: Comp | undefined, start: number, end: num
   return out
 }
 
+/** Which part of a take "Use" picks: the whole take, or only where it overlaps the loop or the punch range. */
+export const PICK_RANGES = ['take', 'loop', 'punch'] as const
+export type PickRange = (typeof PICK_RANGES)[number]
+
+/**
+ * The timeline range (samples, end exclusive) a pick of `take` covers for `mode`, or null when that range is not set or does
+ * not overlap the take. Lets the user comp part of a take (for example one loop pass's chorus) without splitting it.
+ */
+export function pickRangeFor(
+  take: Pick<MusicTake, 'start' | 'length'>,
+  mode: PickRange,
+  ranges: { loop?: { start: number; end: number } | null; punch?: { start: number; end: number } | null }
+): { start: number; end: number } | null {
+  const tEnd = take.start + take.length
+  if (mode === 'take') return { start: take.start, end: tEnd }
+  const r = ranges[mode]
+  if (!r || !Number.isSafeInteger(r.start) || !Number.isSafeInteger(r.end) || r.end <= r.start) return null
+  const start = Math.max(r.start, take.start), end = Math.min(r.end, tEnd)
+  return end > start ? { start, end } : null
+}
+
 /** The region of a comp that covers a timeline position, or undefined. */
 export function regionAt(comp: Comp | undefined, at: number): CompRegion | undefined {
   return (comp?.regions ?? []).find((r) => at >= r.start && at < r.end)
