@@ -3,7 +3,8 @@ import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../sha
 import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
 import type { Arrangement, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
 import { drawPreset, presetKey, presetPhase } from '../../../shared/montage/overlayPresets'
-import { isHidden, isSeeThrough, opacityOf } from '../../../shared/montage/panelOpacity'
+import { isSeeThrough, opacityOf } from '../../../shared/montage/panelOpacity'
+import { anyPictureSolo, panelPictureShown } from '../../../shared/montage/trackState'
 import { drawOrder } from '../../../shared/montage/panelLook'
 import { bgVideoTime } from '../../../shared/montage/background'
 import { bgAlpha, bgOf, panelBgItem } from '../../../shared/montage/panelBackground'
@@ -1170,11 +1171,13 @@ export class PreviewEngine {
     const videos = new Set<number>()
     let exact = true
     const paints: PanelPaint[] = []
+    const cfgs = this.project!.panels
+    const anySolo = anyPictureSolo(cfgs)
     // Back to front in the scene's stacking order (the export orders its lanes the same way).
     drawOrder(scene.panels).forEach((i) => {
       const panel = scene.panels[i]
-      // A hidden panel isn't decoded or drawn (as in the export); the background shows there.
-      if (isHidden(panel)) {
+      // Mute, persisted hide, picture-solo, or opacity 0: skip decode/draw (export parity).
+      if (!panelPictureShown(panel, cfgs[panel.index], anySolo)) {
         this.videos.idle(i)
         return
       }

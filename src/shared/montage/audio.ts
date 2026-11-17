@@ -424,8 +424,8 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
     })
   }
 
-  // Music.
-  if (!mix.musicMute && (!anySolo || mix.musicSolo)) {
+  // Music (persisted musicHidden matches mute for output; view-only row prefs never land here).
+  if (!mix.musicMute && !a.musicHidden && (!anySolo || mix.musicSolo)) {
     const tracks = new Map(project.audio.map((t) => [t.id, t]))
     const clips = musicClips(project, a)
     const tl = musicTimeline(clips, mix.autoCrossfade)

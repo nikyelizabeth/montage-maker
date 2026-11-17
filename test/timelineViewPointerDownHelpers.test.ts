@@ -8,10 +8,12 @@ import {
   isAdditiveSelect,
   isSlipModifier,
   musicMixBtnEdit,
+  nextLaneColor,
   nextSceneSelection,
   panelLabelBtnIndex,
   panelLaneBtnEdit,
   panelSoundBtnEdit,
+  panelTrackBtnEdit,
   panelsSummaryScrubs,
   rulerBandKind
 } from '../src/renderer/src/components/timelineViewPointerDownHelpers'
@@ -52,6 +54,31 @@ test('panelLaneBtnEdit lock and sync labels', () => {
   assert.equal(sync?.kind, 'sync')
   assert.equal(sync?.next, false)
   assert.equal(sync?.aria, 'Clear sync lock')
+})
+
+test('panelTrackBtnEdit hide and colour cycle', () => {
+  const hide = panelTrackBtnEdit(4, { hidden: false, label: 'Main' })
+  assert.equal(hide?.kind, 'hide')
+  assert.equal(hide?.next, true)
+  const show = panelTrackBtnEdit(4, { hidden: true, label: 'Main' })
+  assert.equal(show?.kind, 'hide')
+  assert.equal(show?.next, false)
+  const palette = [
+    { hex: '#e5484d', name: 'Red' },
+    { hex: '#0090ff', name: 'Blue' }
+  ]
+  const c1 = panelTrackBtnEdit(5, { label: 'Main', palette })
+  assert.equal(c1?.kind, 'color')
+  assert.equal(c1?.next, '#e5484d')
+  const c2 = panelTrackBtnEdit(5, { color: '#e5484d', label: 'Main', palette })
+  assert.equal(c2?.kind, 'color')
+  assert.equal(c2?.next, '#0090ff')
+  const c3 = panelTrackBtnEdit(5, { color: '#0090ff', label: 'Main', palette })
+  assert.equal(c3?.kind, 'color')
+  assert.equal(c3?.next, '')
+  assert.equal(panelTrackBtnEdit(0, { label: 'Main' }), null)
+  assert.equal(nextLaneColor(undefined, palette), '#e5484d')
+  assert.equal(nextLaneColor('#0090ff', palette), '')
 })
 
 test('panelLabelBtnIndex requires a valid row with mute/solo chrome', () => {

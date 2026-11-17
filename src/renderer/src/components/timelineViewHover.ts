@@ -34,10 +34,10 @@ export type HoverZoneFns = {
   markerAt: (x: number) => Marker | null
   musicAt: (x: number) => { m: { clip: MusicClip; start: number; crossfade: number }; edge: 'start' | 'end' | null } | null
   sceneEdgeAt: (x: number) => Scene | null
-  headerCtl: (r: number) => { sub: string; btns: boolean; lockBtns?: boolean }
-  headerBtnAt: (x: number, lockBtns?: boolean) => number
-  laneFlagsAt?: (row: number) => { locked?: boolean; syncLock?: boolean }
-  musicLaneFlags?: () => { locked?: boolean; syncLock?: boolean }
+  headerCtl: (r: number) => { sub: string; btns: boolean; lockBtns?: boolean; trackBtns?: boolean }
+  headerBtnAt: (x: number, lockBtns?: boolean, trackBtns?: boolean) => number
+  laneFlagsAt?: (row: number) => { locked?: boolean; syncLock?: boolean; hidden?: boolean; color?: string }
+  musicLaneFlags?: () => { locked?: boolean; syncLock?: boolean; hidden?: boolean; color?: string }
   timeAt: (x: number) => number
   xOf: (t: number) => number
 }
@@ -90,13 +90,16 @@ function hoverMusicRow(ctx: TimelineHoverCtx, x: number, y: number): { cursor: s
   const mix = ctx.project.render.audioMix
   if (x < ctx.LABEL_W) {
     const lockBtns = ctx.LABEL_W >= 150
-    const k = ctx.editable && ctx.LABEL_W >= 120 ? ctx.headerBtnAt(x, lockBtns) : -1
+    const trackBtns = ctx.LABEL_W >= 186
+    const k = ctx.editable && ctx.LABEL_W >= 120 ? ctx.headerBtnAt(x, lockBtns, trackBtns) : -1
     const cursor = k >= 0 ? 'pointer' : 'default'
     const flags = ctx.musicLaneFlags?.() ?? {}
     if (k === 0) return { cursor, tip: mix?.musicMute ? 'Muted: click to unmute the music (same as the Mixer).' : 'Mute the music (same as the Mixer).' }
     if (k === 1) return { cursor, tip: mix?.musicSolo ? 'Soloed: click to unsolo the music.' : 'Solo the music: only soloed tracks are heard (same as the Mixer).' }
     if (k === 2) return { cursor, tip: flags.locked ? 'Lock track on: click to unlock the music lane.' : 'Lock track: music lane refuses inserts, trims, moves and deletes.' }
     if (k === 3) return { cursor, tip: flags.syncLock ? 'Sync lock on: music shifts with other sync-locked lanes.' : 'Sync lock: shift music with other sync-locked lanes on insert and extract.' }
+    if (k === 4) return { cursor, tip: flags.hidden ? 'Hidden: click to show the music in Preview and export.' : 'Hide: silence the music in Preview and export (content kept).' }
+    if (k === 5) return { cursor, tip: flags.color ? `Colour ${flags.color}: click to cycle or clear.` : 'Colour: click to set a named header colour (display only).' }
     return { cursor, tip: 'Music: the soundtrack under the montage.' }
   }
   const hit = ctx.musicAt(x)
@@ -180,13 +183,33 @@ function hoverPanelLane(ctx: TimelineHoverCtx, x: number, y: number, r: number, 
   if (r >= 0 && x <= ctx.LABEL_W) {
     const cfg = ctx.project.panels[r]
     const hdr = ctx.headerCtl(r)
-    const k = hdr.btns ? ctx.headerBtnAt(x, !!hdr.lockBtns) : -1
+    const k = hdr.btns ? ctx.headerBtnAt(x, !!hdr.lockBtns, !!hdr.trackBtns) : -1
     const cursor = ctx.editable ? 'pointer' : 'default'
     const flags = ctx.laneFlagsAt?.(r) ?? {}
-    if (k === 0) return { cursor, tip: cfg?.mute ? 'Muted: click to unmute this panel’s sound (same as the Mixer).' : 'Mute this panel’s sound (same as the Mixer).' }
-    if (k === 1) return { cursor, tip: cfg?.solo ? 'Soloed: click to unsolo this panel.' : 'Solo this panel: only soloed panels are heard (same as the Mixer).' }
+    if (k === 0)
+      return {
+        cursor,
+        tip: cfg?.mute
+          ? 'Muted: click to unmute this panel (sound and picture in Preview/export).'
+          : 'Mute this panel: silence and omit its picture in Preview and export (same as the Mixer).'
+      }
+    if (k === 1)
+      return {
+        cursor,
+        tip: cfg?.solo
+          ? 'Soloed: click to unsolo this panel.'
+          : 'Solo this panel: only soloed panels are heard and drawn (same as the Mixer).'
+      }
     if (k === 2) return { cursor, tip: flags.locked ? `Lock track on: click to unlock ${panelLabel(r, cfg)}.` : `Lock track: ${panelLabel(r, cfg)} refuses inserts, trims, moves and deletes.` }
     if (k === 3) return { cursor, tip: flags.syncLock ? 'Sync lock on: this lane shifts with other sync-locked lanes.' : 'Sync lock: shift this lane with other sync-locked lanes on insert and extract.' }
+    if (k === 4)
+      return {
+        cursor,
+        tip: flags.hidden
+          ? `Hidden: click to show ${panelLabel(r, cfg)} in Preview and export.`
+          : `Hide: omit ${panelLabel(r, cfg)}’s picture from Preview and export (content kept).`
+      }
+    if (k === 5) return { cursor, tip: flags.color ? `Colour ${flags.color}: click to cycle or clear.` : 'Colour: click to set a named header colour (display only).' }
     return { cursor, tip: `${panelLabel(r, cfg)}${ctx.editable ? '. Double-click to rename · right-click for the panel menu.' : ''}` }
   }
   if (join) {

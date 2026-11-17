@@ -932,33 +932,41 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const p = Math.floor((y - headerH + g.sy) / rowH)
     return p >= 0 && p < rowList.length ? rowList[p] : -1
   }
-  /** Track header content for panel row `r`: a sub-label when the row is tall enough; M/S (and L/Y when wide). */
-  const headerCtl = (r: number): { sub: string; btns: boolean; lockBtns: boolean } => {
+  /** Track header content for panel row `r`: a sub-label when the row is tall enough; M/S (+ lock/hide/colour when wide). */
+  const headerCtl = (r: number): { sub: string; btns: boolean; lockBtns: boolean; trackBtns: boolean } => {
     const cfg = project.panels[r]
     const sub = rowH >= 28 && cfg ? (cfg.source === 'mirror' ? `Mirror of panel ${cfg.mirrorOf + 1}` : cfg.source === 'assigned' ? 'Assigned media' : 'Auto media') : ''
     const btns = editable && LABEL_W >= 120 && rowH >= 18
-    return { sub, btns, lockBtns: btns && LABEL_W >= 150 }
+    const lockBtns = btns && LABEL_W >= 150
+    return { sub, btns, lockBtns, trackBtns: lockBtns && LABEL_W >= 186 }
   }
   /**
    * Which header button is at x, or -1.
-   * From the right: Solo=1, Mute=0; when lockBtns also Sync=3, Lock=2 (CE-sync-lock).
+   * From the right: Solo=1, Mute=0; lockBtns also Sync=3, Lock=2; trackBtns also Hide=4, Colour=5.
    */
-  const headerBtnAt = (x: number, lockBtns = false): number => {
-    const order = lockBtns ? [1, 0, 3, 2] : [1, 0]
+  const headerBtnAt = (x: number, lockBtns = false, trackBtns = false): number => {
+    const order = trackBtns ? [1, 0, 4, 5, 3, 2] : lockBtns ? [1, 0, 3, 2] : [1, 0]
     for (let i = 0; i < order.length; i++) {
       const bx = LABEL_W - 4 - (i + 1) * HDR_BTN_W - i * 2
       if (x >= bx && x < bx + HDR_BTN_W) return order[i]
     }
     return -1
   }
-  const laneFlagsAt = (row: number): { locked?: boolean; syncLock?: boolean } => {
+  const laneFlagsAt = (row: number): { locked?: boolean; syncLock?: boolean; hidden?: boolean; color?: string } => {
     const at = sceneAt(a, playhead.current)?.scene ?? a.scenes[0]
     const panel = at?.panels.find((p) => p.index === row && p.mirrorOf === null)
-    return { locked: panel?.locked === true, syncLock: panel?.syncLock === true }
+    return {
+      locked: panel?.locked === true,
+      syncLock: panel?.syncLock === true,
+      hidden: panel?.hidden === true,
+      color: panel?.color
+    }
   }
-  const musicLaneFlags = (): { locked?: boolean; syncLock?: boolean } => ({
+  const musicLaneFlags = (): { locked?: boolean; syncLock?: boolean; hidden?: boolean; color?: string } => ({
     locked: a.musicLocked === true,
-    syncLock: a.musicSyncLock === true
+    syncLock: a.musicSyncLock === true,
+    hidden: a.musicHidden === true,
+    color: a.musicColor
   })
   const editLaneLock = (target: 'music' | number, kind: 'lock' | 'sync', next: boolean, undoLabel: string): void => {
     if (!editable) return
@@ -979,6 +987,27 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       kind === 'lock'
         ? { sceneId: at.id, panelId: panel.id, locked: next }
         : { sceneId: at.id, panelId: panel.id, syncLock: next }
+    applyProjectOps({ v: OPS_VERSION, label: undoLabel, ops: [{ id: '1', op, args }] }, 'user')
+  }
+  const editLaneTrack = (target: 'music' | number, kind: 'hide' | 'color', value: boolean | string, undoLabel: string): void => {
+    if (!editable) return
+    if (target === 'music') {
+      const op = kind === 'hide' ? 'lane.hide' : 'lane.color'
+      const args = kind === 'hide' ? { lane: 'music', hidden: value === true } : { lane: 'music', color: typeof value === 'string' ? value : '' }
+      applyProjectOps({ v: OPS_VERSION, label: undoLabel, ops: [{ id: '1', op, args }] }, 'user')
+      return
+    }
+    const at = sceneAt(a, playhead.current)?.scene ?? a.scenes[0]
+    const panel = at?.panels.find((p) => p.index === target && p.mirrorOf === null)
+    if (!at || !panel) {
+      setPanelNote('Move the playhead to a scene that has that lane.')
+      return
+    }
+    const op = kind === 'hide' ? 'lane.hide' : 'lane.color'
+    const args =
+      kind === 'hide'
+        ? { sceneId: at.id, panelId: panel.id, hidden: value === true }
+        : { sceneId: at.id, panelId: panel.id, color: typeof value === 'string' ? value : '' }
     applyProjectOps({ v: OPS_VERSION, label: undoLabel, ops: [{ id: '1', op, args }] }, 'user')
   }
   const inPanelsHdr = (y: number): boolean => y >= panelsHdrY && y < headerH
@@ -2621,6 +2650,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         headerCtl,
         headerBtnAt,
         editLaneLock,
+        editLaneTrack,
         laneFlagsAt,
         musicLaneFlags,
         blockAt,
@@ -4402,8 +4432,8 @@ function drawTimelinePanelLabels(c: CanvasRenderingContext2D,
   rowH: number,
   model: Model,
   project: Project,
-  headerCtl: (r: number) => { sub?: string; btns?: boolean; lockBtns?: boolean },
-  laneFlagsAt?: (row: number) => { locked?: boolean; syncLock?: boolean }
+  headerCtl: (r: number) => { sub?: string; btns?: boolean; lockBtns?: boolean; trackBtns?: boolean },
+  laneFlagsAt?: (row: number) => { locked?: boolean; syncLock?: boolean; hidden?: boolean; color?: string }
   ): void {
   // Labels column
   c.fillStyle = col.panel
@@ -4430,7 +4460,7 @@ function drawTimelinePanelLabels(c: CanvasRenderingContext2D,
     // Named "Panel 3 - Name" shortens to "P3 - Name" when the column is tight; role names (Main / B-roll) stay as-is.
     const text = c.measureText(full).width <= LABEL_W - 10 ? full : `${full.replace('Panel ', 'P')}`
     const hdr = headerCtl(r)
-    const nBtn = hdr.btns ? (hdr.lockBtns ? 4 : 2) : 0
+    const nBtn = hdr.btns ? (hdr.trackBtns ? 6 : hdr.lockBtns ? 4 : 2) : 0
     const lockGlyph = flags.locked ? 12 : 0
     const nameW = LABEL_W - 10 - lockGlyph - (nBtn ? nBtn * HDR_BTN_W + (nBtn - 1) * 2 + 4 : 0)
     const cfgR = project.panels[r]
@@ -4439,7 +4469,7 @@ function drawTimelinePanelLabels(c: CanvasRenderingContext2D,
     if (flags.locked) {
       strokeHeaderIcon(c, ICON_PATHS.lock, 6 + TRACK_BAND_W + 5, nameY, 10, col.accent)
     }
-    c.fillStyle = col.muted
+    c.fillStyle = flags.hidden ? withAlpha(col.muted, 0.55) : col.muted
     c.fillText(fitText(c, text, nameW), nameX, nameY)
     if (hdr.sub) {
       c.font = '9px system-ui, sans-serif'
@@ -4447,20 +4477,26 @@ function drawTimelinePanelLabels(c: CanvasRenderingContext2D,
       c.font = '11px system-ui, sans-serif'
     }
     if (hdr.btns) {
-      // From the right: S, M, then (when wide) sync-lock chain and lock padlock (never L/Y letters).
+      // From the right: S, M, then (when wide) H + colour + sync + lock (never L/Y letters).
       const by = y + rowH / 2 - HDR_BTN_H / 2
-      const kinds = hdr.lockBtns ? (['S', 'M', 'sync', 'lock'] as const) : (['S', 'M'] as const)
-      const on = hdr.lockBtns
-        ? [!!cfgR?.solo, !!cfgR?.mute, !!flags.syncLock, !!flags.locked]
-        : [!!cfgR?.solo, !!cfgR?.mute]
+      const kinds = hdr.trackBtns
+        ? (['S', 'M', 'H', 'color', 'sync', 'lock'] as const)
+        : hdr.lockBtns
+          ? (['S', 'M', 'sync', 'lock'] as const)
+          : (['S', 'M'] as const)
+      const on = hdr.trackBtns
+        ? [!!cfgR?.solo, !!cfgR?.mute, !!flags.hidden, !!flags.color, !!flags.syncLock, !!flags.locked]
+        : hdr.lockBtns
+          ? [!!cfgR?.solo, !!cfgR?.mute, !!flags.syncLock, !!flags.locked]
+          : [!!cfgR?.solo, !!cfgR?.mute]
       kinds.forEach((kind, i) => {
         const bx = LABEL_W - 4 - (i + 1) * HDR_BTN_W - i * 2
-        drawLaneHeaderChip(c, col, bx, by, kind, on[i])
+        drawLaneHeaderChip(c, col, bx, by, kind, on[i], kind === 'color' ? flags.color : undefined)
       })
       c.fillStyle = col.muted
     }
-    // Track colour band, same width and palette as the Music arrangement headers.
-    c.fillStyle = v(trackSlotVar(p), '#888') // design-check-allow: theme variable fallback
+    // Track colour band: named lane colour when set, else theme slot (same as Music arrangement).
+    c.fillStyle = flags.color ?? v(trackSlotVar(p), '#888') // design-check-allow: theme variable fallback
     c.fillRect(0, y + 1, TRACK_BAND_W, rowH - 2)
     c.fillStyle = col.muted
   }
@@ -4674,23 +4710,25 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
   fps: number): void {
   c.fillStyle = col.panel
   c.fillRect(0, my, g.w, MUSIC_H)
-  // Track header: colour band, name, sub-label and M/S (the Mixer's music mute and solo).
+  // Track header: colour band, name, sub-label and M/S (+ hide/colour/lock when wide).
   const mixM = project.render.audioMix
   const mBtns = editable && LABEL_W >= 120
   const mLock = mBtns && LABEL_W >= 150
-  const mBtnN = mBtns ? (mLock ? 4 : 2) : 0
+  const mTrack = mLock && LABEL_W >= 186
+  const mBtnN = mBtns ? (mTrack ? 6 : mLock ? 4 : 2) : 0
   const musicLocked = a.musicLocked === true
+  const musicHidden = a.musicHidden === true
   if (musicLocked) {
     c.fillStyle = withAlpha(col.accent, 0.16)
     c.fillRect(TRACK_BAND_W, my + 1, LABEL_W - TRACK_BAND_W, MUSIC_H - 2)
   }
   const lockGlyph = musicLocked ? 12 : 0
   const mNameW = LABEL_W - 10 - lockGlyph - (mBtnN ? mBtnN * HDR_BTN_W + (mBtnN - 1) * 2 + 4 : 0)
-  c.fillStyle = col.audio
+  c.fillStyle = a.musicColor ?? col.audio
   c.fillRect(0, my + 1, TRACK_BAND_W, MUSIC_H - 2)
   const nameX = 6 + TRACK_BAND_W + lockGlyph
   if (musicLocked) strokeHeaderIcon(c, ICON_PATHS.lock, 6 + TRACK_BAND_W + 5, my + MUSIC_H / 3, 10, col.accent)
-  c.fillStyle = col.muted
+  c.fillStyle = musicHidden ? withAlpha(col.muted, 0.55) : col.muted
   c.font = '11px system-ui, sans-serif'
   c.fillText('Music', nameX, my + MUSIC_H / 3)
   c.font = '9px system-ui, sans-serif'
@@ -4698,14 +4736,20 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
   c.font = '10px system-ui, sans-serif'
   if (mBtns) {
     const by = my + MUSIC_H / 2 - HDR_BTN_H / 2
-    // From the right: S, M, then (when wide) sync-lock chain and lock padlock for the music lane.
-    const kinds = mLock ? (['S', 'M', 'sync', 'lock'] as const) : (['S', 'M'] as const)
-    const on = mLock
-      ? [!!mixM?.musicSolo, !!mixM?.musicMute, !!a.musicSyncLock, !!a.musicLocked]
-      : [!!mixM?.musicSolo, !!mixM?.musicMute]
+    // From the right: S, M, then (when wide) H + colour + sync + lock for the music lane.
+    const kinds = mTrack
+      ? (['S', 'M', 'H', 'color', 'sync', 'lock'] as const)
+      : mLock
+        ? (['S', 'M', 'sync', 'lock'] as const)
+        : (['S', 'M'] as const)
+    const on = mTrack
+      ? [!!mixM?.musicSolo, !!mixM?.musicMute, musicHidden, !!a.musicColor, !!a.musicSyncLock, !!a.musicLocked]
+      : mLock
+        ? [!!mixM?.musicSolo, !!mixM?.musicMute, !!a.musicSyncLock, !!a.musicLocked]
+        : [!!mixM?.musicSolo, !!mixM?.musicMute]
     kinds.forEach((kind, i) => {
       const bx = LABEL_W - 4 - (i + 1) * HDR_BTN_W - i * 2
-      drawLaneHeaderChip(c, col, bx, by, kind, on[i])
+      drawLaneHeaderChip(c, col, bx, by, kind, on[i], kind === 'color' ? a.musicColor : undefined)
     })
     c.fillStyle = col.muted
   }
@@ -4717,7 +4761,7 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
   c.fillRect(LABEL_W, my + 1, g.w - LABEL_W, MUSIC_H - 2)
   const top = my + 3
   const bh = MUSIC_H - 6
-  const muted = !!project.render.audioMix?.musicMute
+  const muted = !!project.render.audioMix?.musicMute || musicHidden
   const lockedHatch = musicLocked ? c.createPattern(hatchTile(col.accent), 'repeat') : null
   music.forEach((m, i) => {
     const s = m.start
@@ -4834,22 +4878,32 @@ function strokeHeaderIcon(c: CanvasRenderingContext2D, d: string, cx: number, cy
   c.restore()
 }
 
-type LaneHeaderChipKind = 'S' | 'M' | 'sync' | 'lock'
+type LaneHeaderChipKind = 'S' | 'M' | 'H' | 'color' | 'sync' | 'lock'
 
-/** Mute/solo letter chips or lock/sync icons; inactive ink uses text (not muted) for contrast. */
+/** Mute/solo/hide letters, colour swatch, or lock/sync icons; inactive ink uses text (not muted) for contrast. */
 function drawLaneHeaderChip(
   c: CanvasRenderingContext2D,
   col: Record<string, string>,
   bx: number,
   by: number,
   kind: LaneHeaderChipKind,
-  on: boolean
+  on: boolean,
+  colorHex?: string
 ): void {
+  if (kind === 'color') {
+    c.fillStyle = colorHex || col.panel2
+    c.fillRect(bx, by, HDR_BTN_W, HDR_BTN_H)
+    if (!colorHex) {
+      c.strokeStyle = withAlpha(col.text, 0.55)
+      c.strokeRect(bx + 0.5, by + 0.5, HDR_BTN_W - 1, HDR_BTN_H - 1)
+    }
+    return
+  }
   c.fillStyle = on ? col.accent : col.panel2
   c.fillRect(bx, by, HDR_BTN_W, HDR_BTN_H)
   const ink = on ? col.bg : col.text
   c.globalAlpha = on ? 1 : 0.82
-  if (kind === 'S' || kind === 'M') {
+  if (kind === 'S' || kind === 'M' || kind === 'H') {
     c.fillStyle = ink
     c.textAlign = 'center'
     c.fillText(kind, bx + HDR_BTN_W / 2, by + HDR_BTN_H / 2)

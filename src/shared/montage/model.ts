@@ -213,6 +213,16 @@ export interface ScenePanel {
    * Absent / false = off (legacy). Link groups stay look-only.
    */
   syncLock?: boolean
+  /**
+   * Persisted output hide (TL-track-state): panel picture omitted in Preview/export (timing kept).
+   * Distinct from view-only hidden row prefs. Absent / false = shown. Omit on save when false.
+   */
+  hidden?: boolean
+  /**
+   * Named row colour (TL-track-state): `#rrggbb` display tint for the lane header. Absent = theme default.
+   * Does not change the picture pixels. Older builds ignore it.
+   */
+  color?: string
 }
 
 export interface Scene {
@@ -303,6 +313,15 @@ export interface Arrangement {
    * Absent / false = off. Kept when the arrangement is regenerated.
    */
   musicSyncLock?: boolean
+  /**
+   * Persisted music-row hide (TL-track-state): same effect as mute for Preview/export audio; content kept.
+   * Distinct from view-only hidden row prefs. Absent / false = shown. Kept on regenerate.
+   */
+  musicHidden?: boolean
+  /**
+   * Named music-row colour (TL-track-state): `#rrggbb` display tint. Absent = theme default. Kept on regenerate.
+   */
+  musicColor?: string
 }
 
 /**

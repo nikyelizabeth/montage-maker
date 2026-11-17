@@ -3,6 +3,7 @@
  * No React/DOM/store — covering tests load this module alone.
  */
 import type { AudioMix } from '../../../shared/types'
+import { TRACK_COLORS } from '../../../shared/musicUi'
 
 /** Group / section header chrome: add/menu button vs Alt=toggle-all vs plain fold. */
 export type GroupHeaderAction = 'add' | 'toggleAll' | 'toggle'
@@ -13,7 +14,7 @@ export function groupHeaderAction(editable: boolean, inHdrBtn: boolean, altKey: 
   return 'toggle'
 }
 
-/** Music-row mute (0) / solo (1) label-column buttons. Lock (2) / sync (3) are not mix patches. */
+/** Music-row mute (0) / solo (1) label-column buttons. Lock (2) / sync (3) / hide (4) / colour (5) are not mix patches. */
 export function musicMixBtnEdit(
   k: number,
   mix: Partial<Pick<AudioMix, 'musicMute' | 'musicSolo'>> | undefined | null
@@ -23,7 +24,7 @@ export function musicMixBtnEdit(
   return null
 }
 
-/** Panel-row mute (0) / solo (1) label-column buttons. Lock (2) / sync (3) use panelLaneBtnEdit. */
+/** Panel-row mute (0) / solo (1) label-column buttons. Lock (2) / sync (3) / hide (4) / colour (5) use other helpers. */
 export function panelSoundBtnEdit(
   k: number,
   row: number,
@@ -57,6 +58,46 @@ export function panelLaneBtnEdit(
       next,
       undoLabel: next ? `Sync lock ${opts.label}` : `Clear sync lock on ${opts.label}`,
       aria: next ? 'Sync lock' : 'Clear sync lock'
+    }
+  }
+  return null
+}
+
+/** Next named lane colour in the Mixer palette, or '' to clear after the last swatch. */
+export function nextLaneColor(current: string | undefined, palette: readonly { hex: string }[] = TRACK_COLORS): string {
+  if (!palette.length) return ''
+  if (!current) return palette[0].hex
+  const i = palette.findIndex((p) => p.hex.toLowerCase() === current.toLowerCase())
+  if (i < 0) return palette[0].hex
+  if (i >= palette.length - 1) return ''
+  return palette[i + 1].hex
+}
+
+/** Hide (4) or colour (5) header buttons (TL-track-state-b). */
+export function panelTrackBtnEdit(
+  k: number,
+  opts: { hidden?: boolean; color?: string; label: string; palette?: readonly { hex: string; name: string }[] }
+):
+  | { kind: 'hide'; next: boolean; undoLabel: string; aria: string }
+  | { kind: 'color'; next: string; undoLabel: string; aria: string }
+  | null {
+  if (k === 4) {
+    const next = !opts.hidden
+    return {
+      kind: 'hide',
+      next,
+      undoLabel: next ? `Hide ${opts.label}` : `Show ${opts.label}`,
+      aria: next ? 'Hide lane' : 'Show lane'
+    }
+  }
+  if (k === 5) {
+    const next = nextLaneColor(opts.color, opts.palette ?? TRACK_COLORS)
+    const named = next ? (opts.palette ?? TRACK_COLORS).find((p) => p.hex.toLowerCase() === next.toLowerCase())?.name : undefined
+    return {
+      kind: 'color',
+      next,
+      undoLabel: next ? `Colour ${opts.label}${named ? ` ${named}` : ''}` : `Clear colour on ${opts.label}`,
+      aria: next ? `Lane colour ${named ?? next}` : 'Clear lane colour'
     }
   }
   return null

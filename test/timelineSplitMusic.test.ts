@@ -52,6 +52,16 @@ test('timeline.split music branch: trySplitSelectedMusicAt splits when only musi
   assert.equal(music[1].in, 4)
 })
 
+test('timeline.split music branch: refuses when musicLocked', () => {
+  loadWithMusic()
+  const p = store.getState().project
+  store.load({ ...p, arrangement: { ...p.arrangement, musicLocked: true } }, 'C:/split-music-locked.montage.json')
+  selectMusic('mc0')
+  const before = store.getState().project.arrangement.music
+  assert.equal(trySplitSelectedMusicAt(4, false), false)
+  assert.deepEqual(store.getState().project.arrangement.music, before)
+})
+
 test('timeline.split music branch: skips when a video clip is also selected', () => {
   loadWithMusic()
   const before = store.getState().project.arrangement.music

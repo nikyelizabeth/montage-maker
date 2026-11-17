@@ -1,6 +1,6 @@
 import { normalizePanels } from '../project'
 import { buildTimeline, rng, shuffle, type Clip, type Lane, type Timeline } from '../timeline'
-import type { AutoLayout, MediaItem, Project } from '../types'
+import type { AutoLayout, MediaItem, PanelConfig, Project } from '../types'
 import { musicTimeline, syncMusic } from './audio'
 import { autoArrangement } from './auto'
 import { backgroundOnlyMedia } from './background'
@@ -13,6 +13,7 @@ import { laneEdges } from './panelEdges'
 import { laneBg } from './panelBackground'
 import { keepCards, keepOrder } from './scenes'
 import { visualKeyframes } from './kfVisual'
+import { anyPictureSolo, effectiveLaneOpacity } from './trackState'
 
 /**
  * Hash of everything generation reads. Output-only settings, file paths, names and per-item
@@ -66,6 +67,8 @@ export function generateArrangement(r: Recipe & { arrangement?: Arrangement }, o
   const lyrics = r.arrangement?.lyrics
   const musicLocked = r.arrangement?.musicLocked
   const musicSyncLock = r.arrangement?.musicSyncLock
+  const musicHidden = r.arrangement?.musicHidden
+  const musicColor = r.arrangement?.musicColor
   const kept = keepCards(
     {
       ...a,
@@ -77,20 +80,20 @@ export function generateArrangement(r: Recipe & { arrangement?: Arrangement }, o
       ...(markers?.length ? { markers } : {}),
       ...(lyrics?.length ? { lyrics } : {}),
       ...(musicLocked ? { musicLocked: true } : {}),
-      ...(musicSyncLock ? { musicSyncLock: true } : {})
+      ...(musicSyncLock ? { musicSyncLock: true } : {}),
+      ...(musicHidden ? { musicHidden: true } : {}),
+      ...(musicColor ? { musicColor } : {})
     },
     r.arrangement
   )
   return r.arrangement ? keepScopes(kept, r.arrangement) : kept
 }
 
-/** Scene and panel effect settings, panel links, and lane lock flags carried over to a new arrangement by id. */
+/** Scene and panel effect settings, panel links, lane lock and track-state flags carried over by id. */
 function keepScopes(a: Arrangement, old: Arrangement): Arrangement {
-  const scenes = new Map(
-    old.scenes
-      .filter((s) => s.effects || s.panels.some((p) => p.effects || p.link || p.locked || p.syncLock))
-      .map((s) => [s.id, s])
-  )
+  const keepPanel = (p: { effects?: unknown; link?: unknown; locked?: boolean; syncLock?: boolean; hidden?: boolean; color?: string }): boolean =>
+    !!(p.effects || p.link || p.locked || p.syncLock || p.hidden || p.color)
+  const scenes = new Map(old.scenes.filter((s) => s.effects || s.panels.some(keepPanel)).map((s) => [s.id, s]))
   if (!scenes.size) return a
   return {
     ...a,
@@ -103,13 +106,15 @@ function keepScopes(a: Arrangement, old: Arrangement): Arrangement {
         ...(o.effects ? { effects: o.effects } : {}),
         panels: s.panels.map((p) => {
           const q = panels.get(p.id)
-          if (!q || !(q.effects || q.link || q.locked || q.syncLock)) return p
+          if (!q || !keepPanel(q)) return p
           return {
             ...p,
             ...(q.effects ? { effects: q.effects } : {}),
             ...(q.link ? { link: q.link } : {}),
             ...(q.locked ? { locked: true } : {}),
-            ...(q.syncLock ? { syncLock: true } : {})
+            ...(q.syncLock ? { syncLock: true } : {}),
+            ...(q.hidden ? { hidden: true } : {}),
+            ...(q.color ? { color: q.color } : {})
           }
         })
       }
@@ -180,34 +185,46 @@ const clipItem = (c: ClipInstance, byId: Map<string, MediaItem>): MediaItem | nu
 
 /**
  * The timeline the renderer encodes for one scene. Clips whose item has left the library become
- * black fillers.
+ * black fillers. Optional `panels` (project PanelConfig list) applies mute / picture-solo to lane
+ * opacity the same way Preview should (callers that omit it still honour `ScenePanel.hidden` /
+ * opacity via `laneOpacity`).
  */
-export function sceneTimeline(a: Arrangement, media: MediaItem[] | Map<string, MediaItem>, sceneIndex = 0): Timeline {
+export function sceneTimeline(
+  a: Arrangement,
+  media: MediaItem[] | Map<string, MediaItem>,
+  sceneIndex = 0,
+  panels?: Array<PanelConfig | null | undefined>
+): Timeline {
   const byId = media instanceof Map ? media : new Map(media.map((m) => [m.id, m]))
   const scene = a.scenes[sceneIndex]
-  const lanes: Lane[] = (scene?.panels ?? []).map((p) => ({
-    panel: p.index,
-    mirrorOf: p.mirrorOf,
-    flip: p.flip,
-    offset: p.offset,
-    length: p.length,
-    clips: p.clips.map(
-      (c): Clip => ({
-        item: clipItem(c, byId),
-        start: c.start,
-        duration: c.duration,
-        hold: c.hold,
-        filter: c.filter,
-        ...clipExtras(c)
-      })
-    ),
-    itemCount: p.itemCount,
-    passLength: p.passLength,
-    ...laneOpacity(p),
-    ...laneZ(p),
-    ...laneEdges(p),
-    ...laneBg(p)
-  }))
+  const anySolo = panels ? anyPictureSolo(panels) : false
+  const lanes: Lane[] = (scene?.panels ?? []).map((p) => {
+    const cfg = panels?.[p.index] ?? null
+    const opacity = panels ? effectiveLaneOpacity(p, cfg, anySolo) : p.hidden ? { opacity: 0 as const } : laneOpacity(p)
+    return {
+      panel: p.index,
+      mirrorOf: p.mirrorOf,
+      flip: p.flip,
+      offset: p.offset,
+      length: p.length,
+      clips: p.clips.map(
+        (c): Clip => ({
+          item: clipItem(c, byId),
+          start: c.start,
+          duration: c.duration,
+          hold: c.hold,
+          filter: c.filter,
+          ...clipExtras(c)
+        })
+      ),
+      itemCount: p.itemCount,
+      passLength: p.passLength,
+      ...opacity,
+      ...laneZ(p),
+      ...laneEdges(p),
+      ...laneBg(p)
+    }
+  })
   return {
     lanes,
     mediaDuration: a.mediaDuration,

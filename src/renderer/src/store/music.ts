@@ -2,6 +2,7 @@ import { current, castDraft } from 'immer'
 import { useSyncExternalStore } from 'react'
 import { appendMusicRange, audioMix, musicClips, musicTimeline, removeMusic, setMusicFields, splitMusic, trimMusic } from '../../../shared/montage/audio'
 import type { MusicClip } from '../../../shared/montage/model'
+import { musicEditRefusal } from '../../../shared/montage/trackState'
 import type { AudioTrack, Project } from '../../../shared/types'
 import * as store from './project'
 
@@ -46,6 +47,7 @@ function editMusic(label: string, fn: (clips: MusicClip[], p: Project) => MusicC
     label,
     (d) => {
       const p = current(d) as Project
+      if (musicEditRefusal(p.arrangement)) return
       const next = fn(musicClips(p, p.arrangement), p)
       if (!next) return
       d.arrangement.music = castDraft(next)
@@ -61,6 +63,7 @@ export function addMusicRange(track: AudioTrack, newTrack: boolean, inPoint: num
   let id: string | null = null
   store.edit('Send music range to the timeline', (d) => {
     const p = current(d) as Project
+    if (musicEditRefusal(p.arrangement)) return
     const base = musicClips(p, p.arrangement)
     const next = appendMusicRange(base, track.id, inPoint, duration)
     if (newTrack) d.audio = castDraft(p.audio.concat(track))
@@ -110,8 +113,11 @@ export function setMusicClip(id: string, patch: Partial<Omit<MusicClip, 'id' | '
 
 /** Back to the tracks as listed (drops trims, splits and fades). */
 export function resetMusic(): void {
+  let cleared = false
   store.edit('Reset music edits', (d) => {
+    if (musicEditRefusal((current(d) as Project).arrangement)) return
     delete d.arrangement.music
+    cleared = true
   })
-  selectMusic(null)
+  if (cleared) selectMusic(null)
 }

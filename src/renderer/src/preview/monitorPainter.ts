@@ -1,7 +1,7 @@
 import { effectiveArrangement } from '../../../shared/montage/effects'
 import type { FilterStep } from '../../../shared/montage/effects'
 import { gutterPx, panelRects, parseResolution } from '../../../shared/montage/layouts'
-import { isHidden } from '../../../shared/montage/panelOpacity'
+import { anyPictureSolo, panelPictureShown } from '../../../shared/montage/trackState'
 import { barBlurRadius, combineFlips, croppedSize, panelFrameAt, panelFraming, resolveFit } from '../../../shared/montage/resolve'
 import type { MonitorMedia } from '../../../shared/monitors'
 import type { MediaItem, Project } from '../../../shared/types'
@@ -81,8 +81,9 @@ export class MonitorPainter {
       paint(this.g, quality, background, [{ rect: cell, flip: panel.flip, frame: null, filter: 'none', fit: 'contain', focusX: 0.5, focusY: 0.5, blur: 0, label }])
       return { exact: true, note }
     }
-    if (isHidden(panel)) {
-      note = 'This panel is hidden in this scene.'
+    const anySolo = anyPictureSolo(p.panels)
+    if (!panelPictureShown(panel, p.panels[panel.index], anySolo)) {
+      note = 'This panel is hidden, muted, or not soloed in this scene.'
       return empty()
     }
     const framing = panelFraming(p.render, p.panels[panel.index])

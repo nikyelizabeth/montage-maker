@@ -274,8 +274,8 @@ export function planScene(
   const F = s.fps
   const [W, H] = parseResolution(s.resolution)
   const scene = arrangement.scenes[index]
-  // Hidden panels (opacity 0) aren't decoded or composed; their timing is the scene's anyway.
-  const all = sceneTimeline(arrangement, byId, index)
+  // Hidden/muted/non-solo picture panels get opacity 0 (track-state); timing stays the scene's.
+  const all = sceneTimeline(arrangement, byId, index, project.panels)
   const shown = shownLanes(all.lanes, panelRects(scene.layout, W, H, gutterPx(s, W, H)))
   // Stacking order (G2): lanes and their rectangles back to front, as the Preview draws them.
   const stacked = inDrawOrder(shown.lanes, shown.rects)

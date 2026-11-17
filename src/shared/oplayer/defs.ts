@@ -9,6 +9,7 @@ import {
   setLaneSyncLock,
   type LaneTarget
 } from '../montage/laneLock'
+import { setLaneColor, setLaneHidden } from '../montage/trackState'
 import { editFitToFill, editInsert, editOverwrite, editReplace, fitSpeed, inferPoints } from '../montage/pointEdit'
 import { rippleRemove } from '../montage/ripple'
 import { rippleTrim, rollTrim, slideTrim, slipTrim } from '../montage/trim'
@@ -67,8 +68,11 @@ const ownerLocks = (s: Scene | undefined, verb: 'remove' | 'move' | 'edit'): boo
 function edgesRefusal(p: Project, a: Args): string | null {
   const s = sceneOf(p, a.scene)
   if (!s) return 'That scene is not in the project.'
-  if (!s.panels.some((x) => x.id === a.panel)) return 'That panel is not in this scene.'
+  const panel = s.panels.find((x) => x.id === a.panel)
+  if (!panel) return 'That panel is not in this scene.'
   if (ownerLocks(s, 'edit')) return 'This scene is kept fixed by the app.'
+  const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+  if (locked) return locked
   for (const k of ['borderColor', 'shadowColor']) if (a[k] !== undefined && !cleanColor(a[k])) return `${k} must be a colour like #ff8800.`
   return null
 }
@@ -150,6 +154,46 @@ function laneLockDefs(): OpDef[] {
         const on = a.syncLock === true
         setLaneSyncLock(arr(d), t, on)
         return fx(0, 0, 1, on ? 'Turns sync lock on' : 'Turns sync lock off')
+      }
+    },
+    {
+      name: 'lane.hide',
+      destructive: false,
+      description:
+        'Hide or show a timeline lane in Preview and export (panel picture omitted, or music silenced). Content stays in the project. Distinct from view-only hidden rows.',
+      target: 'project',
+      params: { ...params, hidden: { t: 'bool' } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const t = resolveTarget(p, a)
+        return typeof t === 'string' ? t : null
+      },
+      apply: (d, a) => {
+        const t = resolveTarget(d, a) as LaneTarget
+        const on = a.hidden === true
+        setLaneHidden(arr(d), t, on)
+        return fx(0, 0, 1, on ? 'Hides a lane' : 'Shows a lane')
+      }
+    },
+    {
+      name: 'lane.color',
+      destructive: false,
+      description: 'Set or clear the named colour of a timeline lane header (`color` #rrggbb, or empty to clear). Display only; does not change the picture.',
+      target: 'project',
+      params: { ...params, color: { t: 'str', max: 7 } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const t = resolveTarget(p, a)
+        if (typeof t === 'string') return t
+        const c = a.color as string
+        if (c !== '' && !cleanColor(c)) return 'color must be a colour like #ff8800, or empty to clear.'
+        return null
+      },
+      apply: (d, a) => {
+        const t = resolveTarget(d, a) as LaneTarget
+        const c = a.color as string
+        setLaneColor(arr(d), t, c === '' ? null : c)
+        return fx(0, 0, 1, c === '' ? 'Clears a lane colour' : 'Sets a lane colour')
       }
     }
   ]
@@ -478,6 +522,8 @@ const defs: OpDef[] = [
       const panel = s?.panels.find((x) => x.id === a.panel)
       if (!s || !panel || panel.mirrorOf !== null) return 'The place to move to is not there.'
       if (ownerLocks(s, 'edit')) return 'That scene is kept fixed by the app.'
+      const destLocked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+      if (destLocked) return destLocked
       return clipsCheck(p, refsOf(a), 'move')
     },
     apply: (d, a) => {
@@ -920,8 +966,11 @@ const defs: OpDef[] = [
     check: (p, a) => {
       const s = sceneOf(p, a.scene)
       if (!s) return 'That scene is not in the project.'
-      if (!s.panels.some((x) => x.id === a.panel)) return 'That panel is not in this scene.'
+      const panel = s.panels.find((x) => x.id === a.panel)
+      if (!panel) return 'That panel is not in this scene.'
       if (ownerLocks(s, 'edit')) return 'This scene is kept fixed by the app.'
+      const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+      if (locked) return locked
       if (a.color !== undefined && !cleanColor(a.color)) return 'color must be a colour like #ff8800.'
       if (a.media !== undefined && !(p.layerMedia ?? []).some((m) => m.id === a.media)) return 'That file is not in the project\'s extra media.'
       return null

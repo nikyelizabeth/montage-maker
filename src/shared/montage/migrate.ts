@@ -30,6 +30,7 @@ import { clampSpeed } from './speed'
 import { cleanSubclips, projectUsesSubclips, SUBCLIP_FEATURE } from './subclip'
 import { readMarks } from './sourceMarks'
 import { hasJL, JL_FEATURE } from './jl'
+import { arrangementUsesTrackState, TRACK_STATE_FEATURE } from './trackState'
 import { cleanGameAudioProject, GAME_METADATA_FEATURE, projectUsesGameMetadata } from '../gameMetadata'
 
 export const PROJECT_VERSION = 4
@@ -53,6 +54,7 @@ export const KNOWN_FEATURES: readonly string[] = [
   'core-edit-source-marks',
   SUBCLIP_FEATURE,
   JL_FEATURE,
+  TRACK_STATE_FEATURE,
   'surround-master'
 ]
 
@@ -85,6 +87,7 @@ export function deriveRequires(p: {
   const usesLaneLock = (arr: Arrangement): boolean =>
     !!(arr.musicLocked || arr.musicSyncLock || arr.scenes.some((s) => s.panels.some((pn) => pn.locked === true || pn.syncLock === true)))
   if (usesLaneLock(a)) out.push('core-edit-lane-lock')
+  if (arrangementUsesTrackState(a)) out.push(TRACK_STATE_FEATURE)
   const usesDisable = (arr: Arrangement): boolean =>
     arr.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => c.disabled === true)))
   if (usesDisable(a)) out.push('core-edit-disable')
@@ -95,6 +98,7 @@ export function deriveRequires(p: {
       const sa = (seq as { arrangement?: Arrangement } | null)?.arrangement
       if (!sa) continue
       if (usesLaneLock(sa) && !out.includes('core-edit-lane-lock')) out.push('core-edit-lane-lock')
+      if (arrangementUsesTrackState(sa) && !out.includes(TRACK_STATE_FEATURE)) out.push(TRACK_STATE_FEATURE)
       if (usesDisable(sa) && !out.includes('core-edit-disable')) out.push('core-edit-disable')
       if (usesJL(sa) && !out.includes(JL_FEATURE)) out.push(JL_FEATURE)
     }
