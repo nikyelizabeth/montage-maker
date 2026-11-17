@@ -15,7 +15,8 @@ import { convertMixTemplates } from './mixerSnapshotTemplateStore'
 import { convertTrackPresets } from './trackPresetStore'
 
 /** App files stored as `<name>.json`, or `<name>.enc` while encryption is on. */
-export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices' | 'audiorecpreset' | 'audiosrcquality' | 'audioroundtrips' | 'midi-devices' | 'plugincache' | 'pluginpresets' | 'audioengine' | 'plugineditors' | 'pluginhosting' | 'midi-control' | 'timecode-sync' | 'picture-output' | 'audiosamplestream'
+export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' | 'benchmark' | 'perfhistory' | 'splitrates' | 'updates' | 'browser' | 'wspresets' | 'audiodevices' | 'audiorecpreset' | 'audiosrcquality' | 'audioroundtrips' | 'midi-devices' | 'plugincache' | 'pluginpresets' | 'audioengine' | 'plugineditors' | 'pluginhosting' | 'midi-control' | 'timecode-sync' | 'picture-output' | 'audiosamplestream' | 'musicanalysis'
+// 'musicanalysis' (NF-6): tempo/key/chord detections + user corrections of NON-protected items only (shared/music/musicAnalysisStore.ts).
 // 'audiosamplestream' (R12b): sampler memory for disk-streamed samples ({ budgetMb }; shared/sampleStreamBudget.ts).
 // 'picture-output': overlay + A/V offset prefs of this profile (shared/pictureOutputOverlays.ts; main/pictureOutputWindow.ts).
 // 'timecode-sync' (ST6c): timecode sync settings of this profile (shared/timecodeSyncSettings.ts; main/timecodeSyncIpc.ts).
@@ -25,7 +26,7 @@ export type AppFile = 'settings' | 'session' | 'metacache' | 'jobs' | 'hwcache' 
 // 'audioengine' (DAW-MC2): engine options of this profile ({ workers: 'auto' | 0..15 }).
 // 'plugincache' (DAW-E2) is read/written by pluginScanner.ts, 'pluginpresets' (DAW-E4) by pluginPresets.ts, with the
 // same .json/.enc naming; listed so encryption on/off converts them and removing app data deletes them.
-const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates', 'browser', 'wspresets', 'audiodevices', 'audiorecpreset', 'audiosrcquality', 'audioroundtrips', 'midi-devices', 'plugincache', 'pluginpresets', 'audioengine', 'plugineditors', 'pluginhosting', 'midi-control', 'timecode-sync', 'picture-output', 'audiosamplestream']
+const APP_FILES: AppFile[] = ['settings', 'session', 'metacache', 'jobs', 'hwcache', 'benchmark', 'perfhistory', 'splitrates', 'updates', 'browser', 'wspresets', 'audiodevices', 'audiorecpreset', 'audiosrcquality', 'audioroundtrips', 'midi-devices', 'plugincache', 'pluginpresets', 'audioengine', 'plugineditors', 'pluginhosting', 'midi-control', 'timecode-sync', 'picture-output', 'audiosamplestream', 'musicanalysis']
 
 export const userDir = (): string => app.getPath('userData')
 export const thumbsDir = (): string => path.join(userDir(), 'thumbs')

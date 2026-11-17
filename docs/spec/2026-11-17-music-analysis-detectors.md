@@ -66,7 +66,25 @@ Result of `node --import ./test/ts-hooks.mjs --test test/musicDetect.test.ts` (2
 | sevenths 120 bpm | Dm7 G7 Cmaj7 A7 Dm7 G7 | Dm7 G7 Cmaj7 A7 Dm7 G7 | 0.90 | 24/24 |
 | white noise 10 s | none | 119.66 bpm / A minor | 0.08 / 0.198 | - |
 
+## Cache, corrections and storage (checkpoint 2)
+- Results: `AnalysisData` (additive optional fields `lengthSamples`, `tempoConfidence`, `key`, `chords`; validator in
+  `analysis.ts`) under analyser `key-chords-tempo` v1, key from `analysisCacheKey` (content hash + analyser version), so
+  a new detector version never reads an older result. Store logic: `src/shared/music/musicAnalysisStore.ts`.
+- Corrections (`MusicCorrection`: bpm, a marked beat, key or "no key", chord labels over spans) are stored beside the
+  detection, never in it; `effectiveMusic` lays them over it (corrected values have confidence 1). Null = reset to detected.
+- Protected media (protected Library areas, protected audio refs): detection and corrections live only in the private
+  in-memory maps, are never written to disk or the shared cache, and are cleared on lock; a result that finishes after a
+  lock is dropped. Non-protected items: the shared entries are saved in the profile app file `musicanalysis`
+  (`.enc`, sealed with the profile's data key while encryption is on; `.json` while it is off, like the other app files),
+  at most 2000 entries, validated on load (bad or foreign entries dropped).
+- Main process: `src/main/library/musicAnalysis.ts` (on request, one job per content), `musicAnalysisLive.ts` (Library
+  lookup and in-memory decode shared with "Find loop"; detection in the `music-worker` thread, never the main thread or
+  the audio thread). IPC `library:musicStored`, `library:musicDetect`, `library:musicCorrect` (the `library:` prefix
+  keeps the section lock and decoy default deny); preload `window.api.library.music*`. No UI yet (dark).
+
 ## Known limits (honest)
+- Protected items' corrections are lost on lock or restart (memory only); a domain-key encrypted store like the
+  encrypted peak cache is the follow-up.
 - Fixtures are synthetic (clicks, harmonic pads). Real mixes with weak percussion, swing or tempo drift will score lower;
   the user correction (checkpoint 2) is the remedy. No real-music corpus is bundled (licensing).
 - Tempo is one constant tempo per file; a tempo map from anchors is the separate "Tempo anchors" feature.

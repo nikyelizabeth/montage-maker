@@ -1,4 +1,5 @@
 import type { BackgroundState } from '../shared/background'
+import type { EffectiveMusic, MusicCorrection } from '../shared/music/musicAnalysisStore'
 import type { PluginListResult, TrustedScanReply } from '../shared/plugins/scan'
 import type { ProjectAdoption, ProjectAdoptionReply } from '../shared/projectLifetime'
 import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
@@ -622,6 +623,11 @@ const api = {
     /** Loop analysis for one item (DAW-D13c3): the stored loop (no decode), or run the finder now. */
     loopStored: (id: string): Promise<{ loop: { startSample: number; endSample: number; score: number }; sampleRate: number } | null> => ipcRenderer.invoke('library:loopStored', id),
     loopFind: (id: string): Promise<{ ok: true; loop: { startSample: number; endSample: number; score: number } | null; sampleRate: number } | { ok: false; error: string }> => ipcRenderer.invoke('library:loopFind', id),
+    /** Detect tempo / Key & chords (NF-6): stored result with the user's correction; positions are samples at `sampleRate`. */
+    musicStored: (id: string): Promise<EffectiveMusic | null> => ipcRenderer.invoke('library:musicStored', id),
+    musicDetect: (id: string): Promise<{ ok: true; music: EffectiveMusic } | { ok: false; error: string }> => ipcRenderer.invoke('library:musicDetect', id),
+    /** null = reset to the detected values. */
+    musicCorrect: (id: string, correction: MusicCorrection | null): Promise<{ ok: true; music: EffectiveMusic } | { ok: false; error: string }> => ipcRenderer.invoke('library:musicCorrect', id, correction),
     indexStatus: (): Promise<{ enabled: boolean; indexProtected: boolean; done: number; waiting: number }> => ipcRenderer.invoke('library:indexStatus'),
     analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:indexAnalyseNow', ids),
     clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:indexClear'),

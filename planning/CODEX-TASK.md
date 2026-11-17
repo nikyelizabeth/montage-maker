@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-17T11:30 by claude-opus)
-Last commit: 5e7234d44 cp1; then "R14-analysis-NF6 cp2a" (see git log)
-Done: cp1 detectors (src/shared/music/musicDetect.ts) + labelled fixture table (test/musicDetect.test.ts 6/6; table in docs/spec/2026-11-17-music-analysis-detectors.md); lawyer packet appended. cp2a: AnalysisData additive NF-6 fields + validator (analysis.ts); pure store/corrections/snapshot (src/shared/music/musicAnalysisStore.ts, test/musicAnalysisStore.test.ts 6/6).
-Next action: cp2b — main: worker-thread detection job, AppFile 'musicanalysis' persistence of snapshotShared (data-key encrypted while encryption on; protected memory-only, cleared on lock), IPC library:music*. Then follow-up task for UI + help + shots.
+Last commit: 5e7234d44 cp1, a34ffb901 cp2a, then "R14-analysis-NF6 cp2b" (final, see git log)
+Done: cp1 detectors + fixture table; cp2a store/corrections; cp2b main finder + music-worker + 'musicanalysis' app file + IPC/preload (dark) + docs + MAP. Report planning/reports/R14-analysis-NF6.md (Result: partial).
+Next action: none in this task; UI + help + protected encrypted persistence are in planning/queue/4001h1b-R14-analysis-NF6-ui.md.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14)
 Model: opus
 Agents: claude-opus

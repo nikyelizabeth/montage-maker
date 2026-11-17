@@ -174,6 +174,7 @@ import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, 
 import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
 import { createLiveLoopFinder } from './library/loopFindLive'
+import { createLiveMusicAnalyser } from './library/musicAnalysisLive'
 import { registerMidiFileIpc } from './midiFileIpc'
 import { registerBurnAudioCdIpc } from './burnAudioCdIpc'
 import { registerBurnDataDiscIpc } from './burnDataDiscIpc'
@@ -2659,6 +2660,13 @@ function registerIpc(): void {
   handle('library:loopStored', (_e, id: unknown) => (typeof id === 'string' && id.length <= 200 ? loopFinder.stored(id) : null))
   handle('library:loopFind', (_e, id: unknown) =>
     typeof id === 'string' && id.length <= 200 ? loopFinder.find(id) : { ok: false, error: 'Bad item id.' })
+  // Detect tempo / Key & chords (NF-6): on request for one item, detection in a worker; same `library:` lock rules.
+  const musicAnalyser = createLiveMusicAnalyser()
+  handle('library:musicStored', (_e, id: unknown) => (typeof id === 'string' && id.length <= 200 ? musicAnalyser.stored(id) : null))
+  handle('library:musicDetect', (_e, id: unknown) =>
+    typeof id === 'string' && id.length <= 200 ? musicAnalyser.detect(id) : { ok: false, error: 'Bad item id.' })
+  handle('library:musicCorrect', (_e, id: unknown, correction: unknown) =>
+    typeof id === 'string' && id.length <= 200 ? musicAnalyser.correct(id, correction) : { ok: false, error: 'Bad item id.' })
   handle('library:indexStatus', () => indexStatus(sectionLocked('library')))
   handle('library:indexAnalyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:indexClear', () => resetAnalysis())
