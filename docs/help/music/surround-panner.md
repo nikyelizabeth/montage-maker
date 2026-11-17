@@ -18,13 +18,14 @@ Changing it is one Undo step. Going back to **Stereo** keeps every track's panne
 Select the track (click its name in the track list). Below **Mute** and **Solo** the panner shows a top view: the front is up, you sit in the middle, the small circles are the speakers of the master format (height speakers on the dashed inner ring for 7.1.4). The two small rings either side of the dot are the track's left and right inputs (see **Width**).
 
 - **Drag** the dot to move the track around you. The text under the panner says where it is ("30° left", "front").
-- **Keyboard**: click or Tab to the panner, then **Left / Right** turn it by 5° (**Shift**: 1°), **Up / Down** change the elevation (heard on 7.1.4 only), **Home** puts it back in front.
+- **Keyboard**: click or Tab to the panner, then **Left / Right** turn it by 5° (**Shift**: 1°), **Up / Down** change the elevation (7.1.4 only; on the other formats they do nothing), **Home** puts it back in front. While the panner has the focus these keys only move the panner, never the playhead.
+- On a small window the panner shrinks (down to about two thirds of its full size) so you can see all of it in the lower panel.
 - **Elevation** (7.1.4 only): 0° is ear level, 90° straight overhead. The dot moves towards the middle as it rises.
 - **Spread**: 0 % is a point source; 100 % spreads the track evenly over all speakers of its ring.
 - **Width**: how far apart the left and right of a stereo track sit (60° = the left/right speaker pair).
 - **LFE send** (formats with an LFE channel): how much goes to the low-frequency channel. The stereo fold drops LFE, so you do not hear it yet.
 
-Each drag or slider move is **one Undo step** when you let go (a double-click on a slider resets it, also one step). A locked strip refuses panner changes like any other mix change.
+Each drag or slider move is **one Undo step** when you let go (a double-click on a slider resets it, also one step). On a locked strip the panner is dimmed and its sliders are turned off; the text under it ends in "locked" and the tooltip says to unlock the strip first.
 
 ## Automate the position
 

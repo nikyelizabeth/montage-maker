@@ -1,34 +1,35 @@
 ﻿## STATE (updated 2026-11-17 by claude-opus)
-Last commit: cp3 (help + report) - task DONE
-Done: cp3 - help page menu path + steps + 2 shots, COVERAGE row, offline help regenerated, command map row; full npm test 5731/5721/0 fail/10 skip, build ok. cp2 - components/burnDataDiscDialog.tsx + store/burnDataDisc.ts, command file.burnDataDisc (File > Export, needs unlocked only), fixtures regenerated, harness r12b-burn-data-disc passAll (real ISO read back, no drive -> Burn disabled, no replace), shots empty/ready mirage/light/hc 1366x768. cp1 - burnDataDiscIpcCore.ts (tokens, plan, drives, saveIso CreateNew-only, burn + progress relay, cancel, protected refusal incl. after save dialog), burnDataDiscIpc.ts electron wiring (MM_TEST_DISC_FILES/FOLDER/ISO with test hooks), index.ts register, preload api.dataDisc; test/burnDataDiscIpc.test.ts 4/4
-Next action: none (report planning/reports/R12b-burn-data-disc-b.md)
+Last commit: (this commit) FIX-UIREVIEW-R12b-surround-panner
+Done: findings 1-5 + low 9; harness r12b-surround-pan PASS; full npm test 5734/5724/0 fail/10 skip
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none
 
 Status: done
+# Task
 Model: opus
 Agents: claude-opus
-Id: R12b-burn-data-disc-b
+Id: FIX-UIREVIEW-R12b-surround-panner
 Release: 1.6.12
 Lane: A
 Size: small
-Depends: R12b-burn-data-disc
+Depends: UIREVIEW-R12b-surround-panner
 Overlap-ok: yes (manager 2026-11-17 01:28; 1.6.12 priority; additive-only, never remove lane B lines)
-Owns: src/main/burnDataDisc*.ts, src/main/burnAudioCdIpc.ts (only to register data channels if shared), src/main/index.ts (one register call), src/preload/** (data disc bridge only), src/renderer/src/components/**/burnDataDisc*.tsx, src/renderer/src/**/commands registry entry for the new command, test/**/burnDataDisc*, planning/app/checks/r12b-burn-data-disc.mjs, docs/help/video/burn-data-disc.md + images, docs/help/COVERAGE.md (its row), src/shared/offlineHelpPages.generated.ts (regenerated), planning/reports/R12b-burn-data-disc-b.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue*; unrelated modules; burnAudioCd.ts BURN_SCRIPT (audio path)
+Owns: src/renderer/src/components/music/SurroundPanner.tsx, src/renderer/src/store/musicShortcuts.ts (only if the dispatcher fix belongs there), the shortcut dispatcher file that runs music-scope shortcuts (only the focused-slider skip), test/surround*.test.ts(x), planning/app/checks/r12b-surround-pan.mjs, planning/app/shots/r12b-surround-*, docs/help pages for the surround panner, planning/reports/FIX-UIREVIEW-R12b-surround-panner.md
+Must-not-touch: native/, audio graph/protocol, other Inspector sections
 Patent: none known
-Tests: npm run typecheck; test/burnDataDisc.test.ts (+ new IPC test); opt-in npm run test:imapi2 -- test/burnDataDisc.test.ts; harness r12b-burn-data-disc; full npm test + npm run build before last commit
-Parent: R12b-burn-data-disc (service done in 63fcb46eb: planDataDisc, prepareDataDiscBurn, listDataBurners, writeDataDiscIso, burnDataDisc in src/main/burnDataDisc.ts)
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/surround*.test.ts; harness planning/app/checks/r12b-surround-pan.mjs after npm run build (via planning/hw.ps1 check)
 
 # Goal
-Make the data disc burner reachable: a "Burn to disc..." dialog (File > Export, all studios) built on the finished service, mirroring the Audio CD dialog's patterns (src/renderer/src/components/music/burnAudioCdDialog.tsx, src/main/burnAudioCdIpc.ts).
+Fix the high and medium findings of planning/reports/UIREVIEW-R12b-surround-panner.md (read its Findings table and probe results). The probe check planning/app/checks/uireview-r12b-surround-panner.mjs shows each defect; reuse its probes in r12b-surround-pan.mjs.
 
 ## Checkpoints
-1. IPC `disc:data:*` (editor window only): add files / add folder via main-side dialogs returning opaque tokens (renderer never sends raw paths), plan (label) -> {problems, warnings, totalBytes, estimateBytes, fits, fileSystems}, drives (listDataBurners), save ISO (main-side save dialog, CreateNew), burn (recorder id + token set; one at a time; progress events; cancel only before writing). Refuse while a protected project is open (same rule as music:cd:*). Done when an IPC unit test covers tokens, refusal and the progress relay.
-2. Dialog: item list (name, size, remove), label field, size bar vs the smallest fitting disc / the inserted disc's free space, warnings/errors notice, writer picker with media state + refresh, Save ISO..., Burn, progress + Cancel (disabled once writing). Shared ui components + tokens only; command registered (Ctrl K finds it). Done when harness r12b-burn-data-disc passAll (real ISO saved and read back, no drive -> Burn disabled) with shots mirage/light/hc 1366x768 and a UI self-review in the report.
-3. Help: remove the "Not in the menus yet" note from docs/help/video/burn-data-disc.md, add the menu path + 1-2 real harness shots, update the COVERAGE row, regenerate offline help. Done when full npm test + build pass.
+1. Finding 1 (high): arrow / Home keys on the focused pad must not run the music locate shortcuts. Done when the harness shows the transport ruler's aria-valuenow unchanged after Left, Left, Right, Home on the pad, and the pad still moves. Prefer a general rule (the dispatcher ignores keys whose target is a focused `role="slider"` that handled them / `stopPropagation` in the pad); record which one you chose and whether Strip/EqCurve sliders had the same problem.
+2. Finding 2: Up/Down do nothing to elevation on a layout without heights (LCR/5.1/7.1); on 7.1.4 they still work. Done when a unit or harness check shows elevation stays 0 on 5.1 after ArrowUp.
+3. Finding 3: a locked track's panner is visibly disabled (aria-disabled on the pad, dimmed, sliders disabled, "Track is locked" tooltip); no draft and no alert on input. Done when the harness shows no alert and the readout unchanged on a locked track.
+4. Findings 4+5: the pad scales to the space it has (max 168 px, min about 120 px, keeps its viewBox), so the whole pad shows in the 1366x768 lower panel; the readout wraps, with no horizontal overflow at 200 %. Done with shots at 1366x768 100 % and 200 % (Mirage, Light, HC) read and listed in a UI self-review table.
+5. Full `npm test` once, then the report, the log line, and Status done.
 
 ## Manager decisions
-- Blank media only, disc closed, never erase/append (already enforced in the script; keep it).
-- Protected projects: refuse (the files on the disc would not be encrypted), like the Audio CD dialog.
-- No staging copies: files are streamed from where they are.
+- Generic names only; tokens and shared components only (the raw-controls allowlist must not grow).
+- Low findings 6-9 are in queue-hold/3713c1e2-POLISH-R12b-surround-panner.md; take them only if trivially in the same lines.

@@ -47,13 +47,16 @@ for (const size of SIZES) {
     const file = await app.makeProject({ name: `r12b-surround-${size}`, panels: [{ rect: { x: 0, y: 0, w: 1, h: 1 }, media: 'images/photo01.png' }] })
     const music = starterMusicSection({ sampleRate: 48000 })
     music.sources = [{ id: 'sur-tone', ref: wav, name: 'tone', duration: 4, channels: 2, sampleRate: 48000 }]
-    music.tracks = [{ id: 'sur-audio', type: 'audio', name: 'Audio 1', gainDb: 0, pan: 0, mute: false, solo: false, clips: [
-      { id: 'sur-clip', media: { kind: 'music', id: 'sur-tone' }, sourceStart: 0, length: 48000 * 4, start: 0, fadeIn: 0, fadeOut: 0, gainDb: 0, anchor: 'absolute' }
-    ] }]
+    const clip = (id) => ({ id, media: { kind: 'music', id: 'sur-tone' }, sourceStart: 0, length: 48000 * 4, start: 0, fadeIn: 0, fadeOut: 0, gainDb: 0, anchor: 'absolute' })
+    music.tracks = [
+      { id: 'sur-audio', type: 'audio', name: 'Audio 1', gainDb: 0, pan: 0, mute: false, solo: false, clips: [clip('sur-clip')] },
+      { id: 'sur-locked', type: 'audio', name: 'Locked 2', gainDb: 0, pan: 0, mute: false, solo: false, locked: true, clips: [clip('sur-clip2')] }
+    ]
     const project = JSON.parse(readFileSync(file, 'utf8')); project.music = music
     writeFileSync(file, JSON.stringify(project))
     await app.open(file, { music: true })
     await wait(1500)
+    await app.ev(`window.__alerts = []; window.alert = (m) => { window.__alerts.push(String(m)) }; return true`)
     await app.ev(`let b = document.querySelector('[data-studio="music"]'); if (!b) { document.querySelector('button[aria-label="Studio"]')?.click(); await new Promise((r) => setTimeout(r, 300)); b = [...document.querySelectorAll('[role^="menuitem"]')].find((i) => i.textContent.trim() === 'Music Studio'); } for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) b?.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, button: 0 })); await new Promise((r) => setTimeout(r, 500)); return !!b`)
     await wait(1500)
     await app.ev(click('[data-testid="lower-tab-clip"]', 700))
@@ -115,6 +118,34 @@ for (const size of SIZES) {
     if (res.panner.seen.some((s) => /front/.test(s) && res.panner.seen.indexOf(s) > 0)) fails.push(`${size}: readout flashed back to the old position ${JSON.stringify(res.panner.seen)}`)
     if (!res.panner.inputs.every(Boolean)) fails.push(`${size}: stereo input dots missing`)
     if (!(res.panner.labelPx >= 11)) fails.push(`${size}: speaker labels ${res.panner.labelPx}px`)
+    // FIX-UIREVIEW finding 1: arrows / Home on the focused pad move the pad, never the music playhead (transport ruler);
+    // finding 2: Up does nothing on 5.1 (no height speakers).
+    res.keys = await app.ev(`${waitFor('[data-testid="insp-surround-pad"]')}
+      el.focus(); const ro = () => document.querySelector('[data-testid="insp-surround-readout"]').textContent
+      const ph = () => document.querySelector('[data-testid="transport-ruler"]')?.getAttribute('aria-valuenow') ?? null
+      const k = async (key) => { el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })); el.dispatchEvent(new KeyboardEvent('keyup', { key, bubbles: true, cancelable: true })); await w(400); return [ro(), el.getAttribute('aria-valuetext'), ph()] }
+      const ph0 = ph()
+      const steps = { left1: await k('ArrowLeft'), left2: await k('ArrowLeft'), right: await k('ArrowRight'), up: await k('ArrowUp'), home: await k('Home') }
+      return { ph0, steps, playheads: [ph0, ...Object.values(steps).map((s) => s[2])] }`)
+    if (res.keys.ph0 === null) fails.push(`${size}: no transport ruler to read the playhead from`)
+    if (new Set(res.keys.playheads).size !== 1) fails.push(`${size}: pad keys moved the playhead ${JSON.stringify(res.keys.playheads)}`)
+    // the two nudges above left the pad at 10° left
+    if (!/20° left/.test(res.keys.steps.left2[0]) || !/15° left/.test(res.keys.steps.right[0]) || !/front/.test(res.keys.steps.home[0])) fails.push(`${size}: pad did not follow the keys ${JSON.stringify(res.keys.steps)}`)
+    if (!/elevation 0°/.test(res.keys.steps.up[1])) fails.push(`${size}: ArrowUp changed elevation on 5.1 (${res.keys.steps.up[1]})`)
+    // findings 4/5: the whole pad is visible inside the Inspector's scroll area once scrolled to it
+    const padFit = `${W} const el = document.querySelector('[data-testid="insp-surround-pad"]'); el.scrollIntoView({ block: 'nearest' }); await w(400)
+      // the visible box = the intersection of every clipping ancestor (overflow other than visible)
+      const s = { top: 0, bottom: innerHeight, left: 0, right: innerWidth }; const clips = []
+      for (let p = el.parentElement; p; p = p.parentElement) { const cs = getComputedStyle(p); if (cs.overflowY !== 'visible' || cs.overflowX !== 'visible') { const b = p.getBoundingClientRect(); s.top = Math.max(s.top, b.top); s.bottom = Math.min(s.bottom, b.bottom); s.left = Math.max(s.left, b.left); s.right = Math.min(s.right, b.right); clips.push({ cls: String(p.className).slice(0, 40), tid: p.dataset.testid ?? null, ox: cs.overflowX, oy: cs.overflowY, cw: p.clientWidth, sw: p.scrollWidth, ch: p.clientHeight }) } }
+      const r = el.getBoundingClientRect()
+      const ro = document.querySelector('[data-testid="insp-surround-readout"]').getBoundingClientRect()
+      const wide = [...document.querySelectorAll('[data-testid="music-inspector"] *')].filter((x) => x.getBoundingClientRect().right > s.right + 1).slice(0, 6).map((x) => (x.dataset.testid || x.tagName + '.' + String(x.className).slice(0, 30)) + ':' + Math.round(x.getBoundingClientRect().width))
+      const chain = []; for (let p = document.querySelector('[data-testid="insp-surround"]'); p && chain.length < 8; p = p.parentElement) { chain.push(String(p.className || p.tagName).slice(0, 30) + ':' + p.clientWidth + '/' + p.scrollWidth + ':' + getComputedStyle(p).display); if (/inspector-body/.test(String(p.className))) break }
+      return { chain, pad: Math.round(r.width), visible: [Math.round(s.top), Math.round(s.bottom), Math.round(s.left), Math.round(s.right)], whole: r.top >= s.top - 1 && r.bottom <= s.bottom + 1, readoutInside: ro.right <= s.right + 1, hScroll: clips.some((c) => c.cls.startsWith('inspector-body') && c.sw > c.cw + 1), clips, wide }`
+    // hScroll is the Inspector column only: at 200 % on 1366x768 the whole Music studio (music-main / music-workspace) scrolls
+    // sideways, an app-wide layout issue outside this control (UIREVIEW observation).
+    res.fit100 = await app.ev(padFit)
+    if (!res.fit100.whole) fails.push(`${size}: pad not wholly visible at 100 % ${JSON.stringify(res.fit100)}`)
     // Spread: a slider move commits on key up; a double-click reset commits too (checked after the section is re-opened)
     const spreadText = `[...document.querySelectorAll('[data-testid="insp-surround"] .ui-slider')].find((s) => s.querySelector('.ui-label').textContent === 'Spread')`
     // collapsing the section unmounts the panner (checked), so the value shown after re-opening is the stored one, not a draft
@@ -136,11 +167,39 @@ for (const size of SIZES) {
     if (res.spreadAfterReset !== '0 %') fails.push(`${size}: double-click reset not committed (${res.spreadAfterReset})`)
     // put the spread back to a visible value for the shots
     await app.ev(`${W} const input = ${spreadText}.querySelector('input'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(input, '15'); input.dispatchEvent(new Event('input', { bubbles: true })); await w(100); input.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowRight', bubbles: true })); await w(500); return true`)
+    // a visible position for the shots (30° left; at front the source dot covers the C label)
+    await app.ev(`${waitFor('[data-testid="insp-surround-pad"]')} el.focus(); for (let i = 0; i < 6; i++) { el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })); await w(20) } el.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true, cancelable: true })); await w(600); return true`)
     for (const th of THEMES) {
       await app.ev(setTheme(th))
-      await app.ev(`${W} document.querySelector('[data-testid="insp-surround-pad"]')?.scrollIntoView({ block: 'center' }); await w(300); return true`)
+      await app.ev(`${W} document.querySelector('[data-testid="insp-surround-pad"]')?.scrollIntoView({ block: 'nearest' }); await w(300); return true`)
       await app.shot(path.join(shotsDir, `r12b-surround-${size}-${th.id}.png`))
     }
+    // 200 % root zoom (the app's uiScale) at 1366x768: no horizontal overflow, the readout wraps inside the Inspector
+    if (size === '1366x768') {
+      res.zoom200 = {}
+      for (const th of THEMES) {
+        await app.ev(setTheme(th))
+        await app.ev(`document.documentElement.style.zoom = '2'; await new Promise((x) => setTimeout(x, 600)); return true`)
+        res.zoom200[th.id] = await app.ev(padFit)
+        await app.shot(path.join(shotsDir, `r12b-surround-${size}-${th.id}-200.png`))
+        await app.ev(`document.documentElement.style.zoom = ''; await new Promise((x) => setTimeout(x, 600)); return true`)
+        const z = res.zoom200[th.id]
+        if (!z.readoutInside || z.hScroll) fails.push(`${size} ${th.id} 200 %: overflow ${JSON.stringify(z)}`)
+      }
+      await app.ev(setTheme(THEMES[0]))
+    }
+    // finding 3: a locked track's panner is disabled: aria-disabled, sliders disabled, no draft and no alert on input
+    await app.ev(`${W} const b = [...document.querySelectorAll('[data-testid="arr-track-select"]')][1]; b?.click(); await w(700); return !!b`)
+    await app.ev(openSection('Locked 2'))
+    res.locked = await app.ev(`${waitFor('[data-testid="insp-surround-pad"]')} window.__alerts = []
+      el.scrollIntoView({ block: 'nearest' }); el.focus(); const ro = () => document.querySelector('[data-testid="insp-surround-readout"]').textContent
+      const before = ro(); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })); await w(200); const during = ro()
+      el.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowLeft', bubbles: true, cancelable: true })); await w(700)
+      return { ariaDisabled: el.getAttribute('aria-disabled'), title: document.querySelector('[data-testid="insp-surround"]').title, before, during, after: ro(), alerts: window.__alerts.slice(),
+        sliderDisabled: [...document.querySelectorAll('[data-testid="insp-surround"] input')].map((i) => i.disabled) }`)
+    const L = res.locked
+    if (L.ariaDisabled !== 'true' || L.alerts.length || L.during !== L.before || L.after !== L.before || !L.sliderDisabled.length || !L.sliderDisabled.every(Boolean)) fails.push(`${size}: locked track panner not disabled ${JSON.stringify(L)}`)
+    if (size === '1366x768') await app.shot(path.join(shotsDir, `r12b-surround-${size}-locked-mirage.png`))
   } catch (e) {
     res.error = String(e)
     fails.push(`${size}: ${e}`)

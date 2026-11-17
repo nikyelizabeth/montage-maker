@@ -70,6 +70,39 @@ const wrapAz = (a: number): number => {
   return x === -180 ? 180 : x
 }
 
+/**
+ * The pad's key map: Left/Right turn the azimuth (5°, Shift 1°), Up/Down set the elevation only on a layout with height speakers
+ * (elsewhere there is no Elevation slider to show or reset it, so they do nothing), Home = front at ear level. Returns the
+ * change, or null for a key the pad does not handle (it then stays with the app's shortcuts).
+ */
+export function padKeyEdit(key: string, shift: boolean, cur: SurroundPan, hasHeights: boolean): Partial<SurroundPan> | null {
+  const step = shift ? 1 : 5
+  if (key === 'ArrowLeft') return { azimuth: wrapAz(cur.azimuth + step) }
+  if (key === 'ArrowRight') return { azimuth: wrapAz(cur.azimuth - step) }
+  if (key === 'ArrowUp' && hasHeights) return { elevation: Math.min(90, cur.elevation + step) }
+  if (key === 'ArrowDown' && hasHeights) return { elevation: Math.max(0, cur.elevation - step) }
+  if (key === 'Home') return { azimuth: 0, elevation: 0 }
+  return null
+}
+
+/** Keys whose key up ends a keyboard gesture (pad or slider) and commits it as one undo step. */
+const GESTURE_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'])
+
+/** Pad edge in CSS px: as wide as the Inspector allows and as tall as its scroll area shows, between these bounds (viewBox fixed). */
+export const PAD_MAX_PX = PAD
+export const PAD_MIN_PX = 120
+export function padSizePx(availWidth: number, availHeight: number): number {
+  const fit = Math.min(availWidth, availHeight)
+  return Number.isFinite(fit) && fit > 0 ? Math.round(Math.max(PAD_MIN_PX, Math.min(PAD_MAX_PX, fit))) : PAD_MAX_PX
+}
+
+/** Ancestors that clip vertically (overflow-y other than visible): the smallest of them is the height the pad can be seen in. */
+function clippingParents(el: Element | null): HTMLElement[] {
+  const out: HTMLElement[] = []
+  for (let p = el?.parentElement ?? null; p; p = p.parentElement) if (getComputedStyle(p).overflowY !== 'visible') out.push(p)
+  return out
+}
+
 /** Automation lane of each panner parameter (shared/music/automation.ts SURROUND_AUTOMATION_PROPS). */
 const LANE_PROP: Record<SurroundPanParam, AutomationProp> = {
   azimuth: 'surroundAzimuth', elevation: 'surroundElevation', spread: 'surroundSpread', width: 'surroundWidth', lfe: 'surroundLfe'
@@ -85,6 +118,8 @@ export function SurroundPanner({ track, format }: { track: MusicTrack; format: S
   const recorded = useRef(new Set<SurroundPanParam>())
   const dragging = useRef(false)
   const pad = useRef<SVGSVGElement>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState(PAD_MAX_PX)
   const setDraft = (d: SurroundPan | null): void => {
     draftRef.current = d
     setDraftState(d)
@@ -99,13 +134,29 @@ export function SurroundPanner({ track, format }: { track: MusicTrack; format: S
     setDraft(null)
     recorded.current.clear()
   }, [track.id])
-  if (!on || format === undefined) return null
+  const shown = on && format !== undefined
+  // Size the pad to the space it has: the panel's width and the visible height of the Inspector's scroll area (the 1366x768
+  // lower panel is about 150 px tall), so the whole pad can be seen at once.
+  useEffect(() => {
+    const el = box.current
+    if (!shown || !el) return
+    const clips = clippingParents(el)
+    const measure = (): void => setSize(padSizePx(el.clientWidth, Math.min(Infinity, ...clips.map((c) => c.clientHeight - 16))))
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    for (const c of clips) ro.observe(c)
+    return () => ro.disconnect()
+  }, [shown])
+  if (!shown || format === undefined) return null
+  const locked = track.locked === true
+  const lockedNote = `${track.name} is locked. Unlock the strip to change it.`
   const pan = draft ?? stored
   const layout = surroundPannerLayout(format)
   const edit = (p: Partial<SurroundPan>): void => {
+    if (locked) return // no draft, no lane write, no refusal alert: the control shows it is locked instead
     const next = { ...(draftRef.current ?? stored), ...p }
-    if (!track.locked)
-      for (const k of Object.keys(p) as SurroundPanParam[]) if (laneValue({ target: track.id, prop: LANE_PROP[k] }, surroundPanToNorm(k, next[k]))) recorded.current.add(k)
+    for (const k of Object.keys(p) as SurroundPanParam[]) if (laneValue({ target: track.id, prop: LANE_PROP[k] }, surroundPanToNorm(k, next[k]))) recorded.current.add(k)
     setDraft(next)
   }
   const commit = (): void => {
@@ -132,16 +183,18 @@ export function SurroundPanner({ track, format }: { track: MusicTrack; format: S
     const y = (e.clientY - box.top) * (PAD / box.height) - C
     return Math.round(wrapAz(Math.atan2(-x, -y) / DEG))
   }
+  const hasHeights = layout.height.length > 0
   const onKey = (e: React.KeyboardEvent): void => {
-    const step = e.shiftKey ? 1 : 5
-    const cur = draftRef.current ?? stored
-    if (e.key === 'ArrowLeft') edit({ azimuth: wrapAz(cur.azimuth + step) })
-    else if (e.key === 'ArrowRight') edit({ azimuth: wrapAz(cur.azimuth - step) })
-    else if (e.key === 'ArrowUp') edit({ elevation: Math.min(90, cur.elevation + step) })
-    else if (e.key === 'ArrowDown') edit({ elevation: Math.max(0, cur.elevation - step) })
-    else if (e.key === 'Home') edit({ azimuth: 0, elevation: 0 })
-    else return
+    if (e.ctrlKey || e.altKey || e.metaKey) return
+    const change = padKeyEdit(e.key, e.shiftKey, draftRef.current ?? stored, hasHeights)
+    if (!change) return
+    // preventDefault marks the key as handled by this slider: the global shortcut listener then skips it (sliderHandledKey), so
+    // arrows on the pad never also move the music playhead. A locked pad still swallows its keys but changes nothing.
     e.preventDefault()
+    edit(change)
+  }
+  const onKeyUp = (e: React.KeyboardEvent): void => {
+    if (GESTURE_KEYS.has(e.key)) commit()
   }
   const src = at(pan.azimuth, pan.elevation)
   const speakers = [...layout.ear.map((s) => ({ ...s, el: 0 })), ...layout.height.map((s) => ({ ...s, el: layout.heightElevation }))]
@@ -149,7 +202,7 @@ export function SurroundPanner({ track, format }: { track: MusicTrack; format: S
   // The track's stereo output enters as two inputs, width apart around the azimuth (left input on the left side).
   const inputs = pan.width > 0 ? [{ id: 'l', p: at(wrapAz(pan.azimuth + pan.width / 2), pan.elevation) }, { id: 'r', p: at(wrapAz(pan.azimuth - pan.width / 2), pan.elevation) }] : []
   return (
-    <div className="surround-panner" data-testid="insp-surround" onPointerUp={commit} onKeyUp={commit} onDoubleClick={commit} style={{ display: 'grid', gap: 'var(--space-3)' }}>
+    <div ref={box} className="surround-panner" data-testid="insp-surround" data-locked={locked || undefined} title={locked ? lockedNote : undefined} onPointerUp={commit} onKeyUp={onKeyUp} onDoubleClick={commit} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 'var(--space-3)', minWidth: 0, maxWidth: '100%' }}>
       <svg
         ref={pad}
         role="slider"
@@ -159,17 +212,18 @@ export function SurroundPanner({ track, format }: { track: MusicTrack; format: S
         aria-valuemax={180}
         aria-valuenow={pan.azimuth}
         aria-valuetext={`${side}, elevation ${pan.elevation}°`}
+        aria-disabled={locked || undefined}
         data-testid="insp-surround-pad"
-        width={PAD}
-        height={PAD}
+        width={size}
+        height={size}
         viewBox={`0 0 ${PAD} ${PAD}`}
-        style={{ touchAction: 'none', cursor: 'crosshair', outlineOffset: 2 }}
+        style={{ touchAction: 'none', cursor: locked ? 'not-allowed' : 'crosshair', outlineOffset: 2, opacity: locked ? 0.5 : undefined }}
         onKeyDown={onKey}
-        onPointerDown={(e) => { dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); edit({ azimuth: azFromPointer(e) }) }}
+        onPointerDown={(e) => { if (locked) return; dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); edit({ azimuth: azFromPointer(e) }) }}
         onPointerMove={(e) => { if (dragging.current) edit({ azimuth: azFromPointer(e) }) }}
         onPointerUp={() => { dragging.current = false }}
       >
-        <title>Drag to place the track around the listener. Arrow keys move it (Shift: 1°), Up/Down set elevation, Home = front.</title>
+        <title>{locked ? lockedNote : `Drag to place the track around the listener. Left/Right move it (Shift: 1°)${hasHeights ? ', Up/Down set elevation' : ''}, Home = front.`}</title>
         <circle cx={C} cy={C} r={R} fill="var(--panel-2)" stroke="var(--border)" strokeWidth={1} />
         {layout.height.length > 0 && <circle cx={C} cy={C} r={R * Math.cos(layout.heightElevation * DEG)} fill="none" stroke="var(--border)" strokeDasharray="3 3" strokeWidth={1} />}
         <circle cx={C} cy={C} r={3} fill="var(--muted)" />
@@ -186,11 +240,11 @@ export function SurroundPanner({ track, format }: { track: MusicTrack; format: S
         {inputs.map((i) => <circle key={i.id} data-testid={`insp-surround-input-${i.id}`} cx={i.p.x} cy={i.p.y} r={3.5} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.5} />)}
         <circle data-testid="insp-surround-source" cx={src.x} cy={src.y} r={7} fill="var(--accent)" stroke="var(--text)" strokeWidth={1.5} />
       </svg>
-      <span className="muted" data-testid="insp-surround-readout">Azimuth {side}{layout.lfe < 0 ? '' : ' · LFE on its own channel'}</span>
-      {layout.height.length > 0 && <Slider label="Elevation" value={pan.elevation} min={SURROUND_PAN_RANGES.elevation.min} max={SURROUND_PAN_RANGES.elevation.max} reset={0} format={(v) => `${v}°`} onChange={(v) => edit({ elevation: v })} />}
-      <Slider label="Spread" value={Math.round(pan.spread * 100)} min={0} max={100} reset={0} format={(v) => `${v} %`} onChange={(v) => edit({ spread: v / 100 })} />
-      <Slider label="Width" value={pan.width} min={SURROUND_PAN_RANGES.width.min} max={SURROUND_PAN_RANGES.width.max} reset={60} format={(v) => `${v}°`} onChange={(v) => edit({ width: v })} />
-      {layout.lfe >= 0 && <Slider label="LFE send" value={Math.round(pan.lfe * 100)} min={0} max={100} reset={0} format={(v) => `${v} %`} onChange={(v) => edit({ lfe: v / 100 })} />}
+      <span className="muted" data-testid="insp-surround-readout" style={{ overflowWrap: 'anywhere', minWidth: 0 }}>Azimuth {side}{layout.lfe < 0 ? '' : ' · LFE on its own channel'}{locked ? ' · locked' : ''}</span>
+      {hasHeights && <Slider label="Elevation" disabled={locked} value={pan.elevation} min={SURROUND_PAN_RANGES.elevation.min} max={SURROUND_PAN_RANGES.elevation.max} reset={0} format={(v) => `${v}°`} onChange={(v) => edit({ elevation: v })} />}
+      <Slider label="Spread" disabled={locked} value={Math.round(pan.spread * 100)} min={0} max={100} reset={0} format={(v) => `${v} %`} onChange={(v) => edit({ spread: v / 100 })} />
+      <Slider label="Width" disabled={locked} value={pan.width} min={SURROUND_PAN_RANGES.width.min} max={SURROUND_PAN_RANGES.width.max} reset={60} format={(v) => `${v}°`} onChange={(v) => edit({ width: v })} />
+      {layout.lfe >= 0 && <Slider label="LFE send" disabled={locked} value={Math.round(pan.lfe * 100)} min={0} max={100} reset={0} format={(v) => `${v} %`} onChange={(v) => edit({ lfe: v / 100 })} />}
     </div>
   )
 }

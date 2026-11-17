@@ -11,6 +11,17 @@ function platformOf(): AccPlatform {
   return /mac/i.test(p) ? 'darwin' : /linux/i.test(p) ? 'linux' : 'win32'
 }
 
+/**
+ * True when a focused `role="slider"` (or a control inside one) already handled this key: its own keydown called preventDefault
+ * and no Ctrl/Alt/Meta is held. Such keys (arrows, Home, End, Page keys, Shift+arrow fine steps) belong to the slider, so the
+ * global shortcuts (e.g. the music locate arrows) must not also run. Sliders that ignore a key leave it to the shortcuts as before.
+ */
+export function sliderHandledKey(e: Pick<KeyboardEvent, 'defaultPrevented' | 'ctrlKey' | 'altKey' | 'metaKey' | 'target'>): boolean {
+  if (!e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey) return false
+  const el = e.target as { closest?: (sel: string) => unknown } | null
+  return !!el && typeof el.closest === 'function' && el.closest('[role="slider"]') != null
+}
+
 export type UseShortcutsOpts = {
   /** Limit dispatch to these command ids (e.g. `POPOUT_SHORTCUTS`). */
   ids?: readonly string[]
@@ -32,6 +43,7 @@ export function useShortcuts(
   useEffect(() => {
     const platform = platformOf()
     const onKey = (e: KeyboardEvent): void => {
+      if (sliderHandledKey(e)) return
       const el = e.target as HTMLElement | null
       const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
       const ctx = { typing, unlocked: isUnlocked(), studio: getStudio() }
