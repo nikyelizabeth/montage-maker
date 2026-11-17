@@ -20,7 +20,8 @@ The **History** panel lists the named edits you have made in this session. Click
 
 ## Limits and troubleshooting
 
-- History is **this session only**. It is never saved in the project file or the autosave. Opening another project, locking a protected project, or replacing the document clears the list.
+- History is **this session only**. It is never saved in the project file or the autosave. Opening another project, locking a protected project, or replacing the document clears the list and closes the panel so it does not reopen empty after unlock.
+- An app lock, profile switch, or decoy session also closes the panel chrome (the list was already empty or belongs to another session).
 - Undo cannot remove a project’s own password or bring back sealed media after a lock: the password record sits outside the undo stack, and a lock replaces the open document.
 - Pop-out History windows dock when you open or replace a project.
 - This is not File › Version history… (named/automatic file versions on disk).
@@ -31,4 +32,4 @@ The same panel in Quick, Standard and Pro.
 
 ## Evidence
 
-Release 1.8.0 / TL-history: `test/historyPanel.test.ts` (H1–H8), harness `planning/app/checks/tl-history.mjs`, plan `docs/spec/2026-11-17-history-panel-plan.md`.
+Release 1.8.0 / TL-history + TL-history-b: `test/historyPanel.test.ts` (H1–H10), harness `planning/app/checks/tl-history.mjs`, plan `docs/spec/2026-11-17-history-panel-plan.md`.

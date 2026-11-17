@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 354,
+    "commands": 357,
     "menuEntries": 230,
-    "withShortcut": 123,
+    "withShortcut": 126,
     "localShortcuts": 120,
-    "commandSearchOnly": 132,
+    "commandSearchOnly": 135,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -11415,6 +11415,114 @@
       "permission": null
     },
     {
+      "id": "playback.shuttleBack",
+      "label": "Shuttle reverse",
+      "shortLabel": null,
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "J",
+      "also": [],
+      "scope": "video",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PreviewPlayer shuttle(J)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "playback.shuttleStop",
+      "label": "Shuttle stop",
+      "shortLabel": null,
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "K",
+      "also": [],
+      "scope": "video",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PreviewPlayer shuttle(K)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "playback.shuttleForward",
+      "label": "Shuttle forward",
+      "shortLabel": null,
+      "category": "Playback",
+      "menus": [],
+      "shortcut": "L",
+      "also": [],
+      "scope": "video",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "PreviewPlayer shuttle(L)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
       "id": "timeline.split",
       "label": "Split at playhead",
       "shortLabel": "Split",
@@ -13194,7 +13302,7 @@
       "menus": [
         "Edit > Clip > Add keyframe"
       ],
-      "shortcut": "K",
+      "shortcut": "Mod+Alt+K",
       "also": [],
       "scope": "global",
       "local": true,
@@ -13204,7 +13312,7 @@
       ],
       "commandSearch": true,
       "nativeMenu": true,
-      "handler": "TimelineView.editKey(K)",
+      "handler": "TimelineView.editKey(Mod+Alt+K)",
       "owner": "video",
       "tiers": {
         "video": "secondary",

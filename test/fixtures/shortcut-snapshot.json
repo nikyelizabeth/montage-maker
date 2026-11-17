@@ -679,6 +679,13 @@
     "local": false,
     "menu": []
   },
+  "music.recordSource": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.pluginBrowser": {
     "shortcut": null,
     "also": [],
@@ -804,13 +811,6 @@
     "menu": [
       "Edit > Playback"
     ]
-  },
-  "music.recordSource": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": []
   },
   "music.recoverMidi": {
     "shortcut": null,
@@ -2035,6 +2035,27 @@
       "Edit > Playback"
     ]
   },
+  "playback.shuttleBack": {
+    "shortcut": "J",
+    "also": [],
+    "scope": "video",
+    "local": false,
+    "menu": []
+  },
+  "playback.shuttleStop": {
+    "shortcut": "K",
+    "also": [],
+    "scope": "video",
+    "local": false,
+    "menu": []
+  },
+  "playback.shuttleForward": {
+    "shortcut": "L",
+    "also": [],
+    "scope": "video",
+    "local": false,
+    "menu": []
+  },
   "timeline.split": {
     "shortcut": "S",
     "also": [],
@@ -2383,7 +2404,7 @@
     ]
   },
   "timeline.addKeyframe": {
-    "shortcut": "K",
+    "shortcut": "Mod+Alt+K",
     "also": [],
     "scope": "global",
     "local": true,

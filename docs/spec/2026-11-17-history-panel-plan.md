@@ -20,7 +20,7 @@ Related: `docs/roadmap/TL-TRACEABILITY-1.8.1.md` (E7), `src/shared/history.ts`, 
 | Protection outside undo | `ProjectState.protection` kept out of Immer patches; comment at `project.ts` | **found** (no dedicated test yet) |
 | Command / menu | `edit.history` “Undo history…”, Edit menu + Command Search | **found** |
 | Unit tests | `test/historyPanel.test.ts` — list/jump/redo/clear-on-edit/location/unknown id | **found** |
-| Panel open UI state | `historyPanel.ts` `setHistoryOpen` / `useHistoryOpen` | **found** — **not** closed on lock/load (gap, out of Owns) |
+| Panel open UI state | `historyPanel.ts` `setHistoryOpen` / `useHistoryOpen` | **found** — close-on-boundary owned by TL-history-b (below) |
 | Help page + COVERAGE | — | **not found** (only File → Version history) |
 | In-app harness / shots | — | **not found** |
 | MAP inventory mention | history modules not called out in MAP area text | **gap** (regen after CP2) |
@@ -88,6 +88,29 @@ H1–H4 already exist. H5–H8 are the CP1 baseline additions.
 
 ## 5. Deferred / out of Owns
 
-- Close `setHistoryOpen(false)` on lock/load/profile/decoy and ensure detached history windows cannot show stale pre-lock labels → follow-up `queue-b/TL-history-b.md` if harness shows a stale-open gap after dockAll.
 - J/K/L shuttle remains 4853 (E6 residual), not this panel.
 - File → Version history (disk snapshots) is a different feature; help must not conflate them.
+
+## 6. TL-history-b — close open UI state (session chrome only)
+
+**Goal:** after lock / document replace / profile / decoy, `historyOpen` is false so a later unlock does not reopen an empty panel. Stacks already clear in `load()`; do not clear them again. Detached history windows already dock via `projectLoaded` → `dockAll`.
+
+### Call-site audit
+
+| Boundary | Call site | Already clears stacks? | Where to close open flag |
+|---|---|---|---|
+| Project lock / workspace drop | `App.lockWorkspace` → `store.load(empty…)` | yes (`load`) | `historyPanel` `store.onLoad` → `setHistoryOpen(false)` |
+| Document replace (open / new / session restore / empty) | `loadProject` / `restoreSession` / session boot → `store.load` | yes | same `onLoad` hook |
+| App lock (PIN) without project lock | `security.onChanged` → `unlocked` false; effect already closes Command Search | no (project may stay) | `App` unlocked effect: `setHistoryOpen(false)` beside `setShowSearch(false)` |
+| Profile switch / sign-out | goes through lock or document replace | via load/lock | covered by unlocked + `onLoad` |
+| Decoy enter | `security.decoy` true (session may stay “unlocked”) | may load empty | `App` effect on `security.decoy` → `setHistoryOpen(false)` |
+| Decoy leave / unlock | new session; panel must start closed | via load | open flag already false from enter/lock |
+
+### Done-when assertions (unit)
+
+| # | Assertion |
+|---|---|
+| H9 | `setHistoryOpen(true)` then `store.load(…)` → `isHistoryOpen() === false` (document replace / lockWorkspace path) |
+| H10 | `setHistoryOpen(true)` then `setHistoryOpen(false)` → stays false (idempotent close; App lock/decoy call the same API) |
+
+Export `isHistoryOpen()` for tests. Do not rewrite App lock logic beyond additive close calls.

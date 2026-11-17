@@ -63,7 +63,7 @@ test('trim mode commands: additive defaults, no registry collisions', () => {
   // The existing keys keep their defaults; trim mode takes them only while it is on.
   assert.equal(commandById('timeline.insert')?.shortcut, ',')
   assert.equal(commandById('preview.stepBack')?.shortcut, ',')
-  assert.equal(commandById('timeline.addKeyframe')?.shortcut, 'K')
+  assert.equal(commandById('timeline.addKeyframe')?.shortcut, 'Mod+Alt+K')
 })
 
 test('edit point: the selected clip and the next one on its lane', async () => {

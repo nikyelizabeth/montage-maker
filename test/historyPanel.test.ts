@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { isHistoryOpen, setHistoryOpen } from '../src/renderer/src/store/historyPanel'
 import * as store from '../src/renderer/src/store/project'
 import { DEFAULT_RENDER_SETTINGS, type MediaItem } from '../src/shared/types'
 
@@ -155,4 +156,22 @@ test('H8 op-style batch label appears as the named history step', () => {
   store.edit('Move clip', (d) => void (d.render.photoDuration = 3.5))
   assert.equal(store.getHistory().undo.at(-1)!.label, 'Move clip')
   assert.equal(store.getState().undoLabel, 'Move clip')
+})
+
+test('H9 load closes History panel open flag (document replace / lockWorkspace path)', () => {
+  fresh()
+  setHistoryOpen(true)
+  assert.equal(isHistoryOpen(), true)
+  store.load(store.emptyProject({ ...DEFAULT_RENDER_SETTINGS, layout: 2 }), null)
+  assert.equal(isHistoryOpen(), false)
+  assert.deepEqual(store.getHistory().undo, [])
+})
+
+test('H10 setHistoryOpen(false) is idempotent (App lock / decoy call the same API)', () => {
+  setHistoryOpen(true)
+  assert.equal(isHistoryOpen(), true)
+  setHistoryOpen(false)
+  assert.equal(isHistoryOpen(), false)
+  setHistoryOpen(false)
+  assert.equal(isHistoryOpen(), false)
 })

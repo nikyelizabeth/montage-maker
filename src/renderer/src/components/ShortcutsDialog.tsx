@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useState } from 'react'
 import { formatAccelerator, parseAccelerator, type AccPlatform } from '../../../shared/accelerator'
 import { shortcutGroups, type CommandDef } from '../../../shared/commands'
-import { rebindProblem } from '../../../shared/shortcuts'
+import {
+  applyKeymapFile,
+  createKeymapFileSession,
+  previewKeymapFile,
+  rebindProblem,
+  resetKeymapFile,
+  undoKeymapFile,
+  type KeymapFileSession
+} from '../../../shared/shortcuts'
 import { platformOf } from '../store/menuItems'
 import {
   KEYMAP_PRESETS,
@@ -9,7 +17,6 @@ import {
   exportKeymap,
   findConflicts,
   getKeymapState,
-  importKeymap,
   setBinding,
   setKeymapState,
   stateFromPreset,
@@ -34,10 +41,11 @@ function eventToAcceleratorText(e: React.KeyboardEvent, platform: AccPlatform): 
   return parseAccelerator(text) ? text : null
 }
 
-/** Help > Keyboard shortcuts: searchable editor with presets, conflict detection, import/export (UQ-3). */
+/** Help > Keyboard shortcuts: searchable editor with presets, conflict detection, import/export (UQ-3 / TL-keymap-ui). */
 export function ShortcutsDialog({ onClose }: { onClose: () => void }): React.JSX.Element {
   const platform = platformOf()
   const [state, setState] = useState<KeymapState>(() => getKeymapState())
+  const [session, setSession] = useState<KeymapFileSession>(() => createKeymapFileSession(getKeymapState()))
   const [query, setQuery] = useState('')
   const [captureId, setCaptureId] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -63,15 +71,16 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }): React.JSX
   const presetOptions = KEYMAP_PRESETS.map((p) => ({ value: p.id, label: p.name }))
   if (state.activePresetId === 'custom') presetOptions.push({ value: 'custom', label: 'Custom' })
 
-  const applyState = (next: KeymapState): void => {
+  const applyState = (next: KeymapState, nextSession?: KeymapFileSession): void => {
     setKeymapState(next)
     setState(next)
+    setSession(nextSession ?? { current: next, undo: session.undo })
     setNote(null)
   }
 
   const onPreset = (id: string): void => {
     if (id === 'custom') return
-    applyState(stateFromPreset(id))
+    applyState(stateFromPreset(id), createKeymapFileSession(stateFromPreset(id)))
   }
 
   const onResetCommand = (id: string): void => {
@@ -111,17 +120,46 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }): React.JSX
 
   const onImport = (): void => {
     const raw = importText ?? ''
-    const res = importKeymap(raw)
-    if (!res.ok) {
-      setNote(res.error)
+    const preview = previewKeymapFile(raw)
+    if (!preview.ok) {
+      setNote(preview.error)
       return
     }
-    applyState(res.state)
+    if (preview.conflicts.length) {
+      const c = preview.conflicts[0]!
+      setNote(
+        `Import refused: ${preview.conflicts.length} conflict${preview.conflicts.length === 1 ? '' : 's'} (e.g. ${c.accelerator} on ${c.commandIds.join(', ')}).`
+      )
+      return
+    }
+    const applied = applyKeymapFile({ current: state, undo: session.undo }, preview)
+    if (!applied.ok) {
+      setNote(applied.error)
+      return
+    }
+    applyState(applied.session.current, applied.session)
     setImportText(null)
-    setNote('Shortcut map imported.')
+    setNote('Shortcut map imported. Undo import restores the previous map.')
+  }
+
+  const onUndoImport = (): void => {
+    if (!session.undo) {
+      setNote('Nothing to undo.')
+      return
+    }
+    const next = undoKeymapFile(session)
+    applyState(next.current, next)
+    setNote('Last import undone.')
+  }
+
+  const onResetMap = (): void => {
+    const next = resetKeymapFile(session)
+    applyState(next.current, next)
+    setNote('Shortcut map reset to Default (Mirage).')
   }
 
   const byId = useMemo(() => new Map(commands.map((c) => [c.id, c])), [commands])
+  const canUndoImport = !!session.undo
 
   return (
     <Dialog
@@ -136,6 +174,12 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }): React.JSX
           </Button>
           <Button kind="ghost" data-testid="shortcuts-import-toggle" onClick={() => setImportText((t) => (t === null ? '' : null))}>
             Import
+          </Button>
+          <Button kind="ghost" data-testid="shortcuts-undo-import" onClick={onUndoImport} disabled={!canUndoImport}>
+            Undo import
+          </Button>
+          <Button kind="ghost" data-testid="shortcuts-reset-map" onClick={onResetMap}>
+            Reset to Default
           </Button>
           <Button kind="primary" onClick={onClose} autoFocus={!captureId}>
             Close
@@ -158,7 +202,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }): React.JSX
             </div>
             <Popover label="About keyboard shortcuts" trigger="?">
               <p className="muted small" data-testid="shortcuts-help-pop" style={{ margin: 8, maxWidth: 280 }}>
-                A preset swaps the key layout. Your changes stay on this profile. Import is refused if keys conflict.
+                A preset swaps the key layout. Your changes stay on this profile. Import is refused if keys conflict. J/K/L shuttle the video playhead (K held + J/L steps a frame).
               </p>
             </Popover>
           </div>

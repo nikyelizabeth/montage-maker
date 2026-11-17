@@ -12,9 +12,12 @@ const key = (k: string, extra: object = {}) => ({ key: k, ctrlKey: false, metaKe
 
 test('music keys are live only in Music Studio and never while typing', () => {
   const ctx = { typing: false, unlocked: true }
+  // Bare L is music.loopToggle in Music Studio and video-scope shuttle forward in Video (TL-keymap-ui).
   for (const [k, id] of [[' ', 'music.playStop'], ['l', 'music.loopToggle'], ['ArrowLeft', 'music.locateBack'], ['ArrowRight', 'music.locateForward']] as const) {
     assert.equal(commandForKey(key(k), 'win32', { ...ctx, studio: 'music' }), id, k)
-    assert.equal(commandForKey(key(k), 'win32', { ...ctx, studio: 'video' }), null, `${k} in video`)
+    const inVideo = commandForKey(key(k), 'win32', { ...ctx, studio: 'video' })
+    if (k === 'l') assert.equal(inVideo, 'playback.shuttleForward', 'l in video is shuttle')
+    else assert.equal(inVideo, null, `${k} in video`)
     assert.equal(commandForKey(key(k), 'win32', { ...ctx, studio: 'music', typing: true }), null, `${k} typing`)
   }
   assert.equal(commandForKey(key('z', { ctrlKey: true }), 'win32', { typing: false, unlocked: true, studio: 'music' }), 'edit.undo')

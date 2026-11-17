@@ -26,7 +26,7 @@ import { normalizeLayout, normalizeStudios } from '../shared/layoutPrefs'
 import { normalizeInspector } from '../shared/inspector'
 import { DEFAULT_WORKSPACE_MODE, parseWorkspaceMode } from '../shared/workspaceMode'
 import { normalizeKnownLibraries } from '../shared/knownLibraries'
-import { parseKeymapState } from '../shared/keymap'
+import { acceptSettingsKeymap } from '../shared/shortcuts'
 import { cleanBrowserDownload } from '../shared/extract'
 import { lockOpenProjectsWhenAppLocks as lockProjectsOnAppLock } from '../shared/lockOpenProjectsWhenAppLocks'
 import {
@@ -81,7 +81,7 @@ export function normalizeUi(saved: Partial<UiPrefs> | undefined): UiPrefs {
   const last = saved?.mode === 'advanced' ? 'advanced' : 'quick'
   const recent = Array.isArray(saved?.recent) ? saved.recent.filter((p): p is string => typeof p === 'string').slice(0, 10) : [...DEFAULT_UI.recent]
   const recentMeta = normalizeRecentMeta(saved?.recentMeta, recent)
-  const keymap = parseKeymapState(saved?.keymap)
+  const keymap = acceptSettingsKeymap(saved?.keymap)
   // Absent / corrupt → omitted so callers apply DEFAULT_BROWSER_DOWNLOAD (Library on, Downloads off).
   const browserDownload = cleanBrowserDownload(saved?.browserDownload)
   return {

@@ -30,6 +30,8 @@ test('player keys do not collide with any other command key (player keys are che
     if (c.local && !c.scope) continue
     // Music Studio keys (scope music) are live only in the Music workspace, which has no media player (DAW-B9d).
     if (c.scope === 'music') continue
+    // Video-timeline shuttle (scope video) is not live in the media player window (TL-keymap-ui).
+    if (c.scope === 'video') continue
     // Piano keys are component-local and stop bubbling while its grid owns focus.
     // They cannot be live in a focused media player (including Combined Studio).
     if (c.scope === 'piano') { assert.equal(c.local, true); continue }

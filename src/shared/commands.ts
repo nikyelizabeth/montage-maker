@@ -361,6 +361,10 @@ export const COMMANDS: readonly CommandDef[] = [
   def('playback.slower', 'Slower', 'Playback', 'PreviewPlayer transport.setRate(stepRate -1)', 'Slower preview (not the export)', { needs: ['unlocked', 'workspace:montage'] }),
   def('playback.faster', 'Faster', 'Playback', 'PreviewPlayer transport.setRate(stepRate +1)', 'Faster preview (not the export)', { needs: ['unlocked', 'workspace:montage'] }),
   def('playback.normal', 'Normal speed', 'Playback', 'PreviewPlayer transport.setRate(1)', 'Back to normal speed', { needs: ['unlocked', 'workspace:montage'] }),
+  // TL-keymap-ui: J/K/L shuttle (video scope so bare L does not collide with music.loopToggle). Repeat J/L accelerates; K stops; K held + J/L frame-steps.
+  def('playback.shuttleBack', 'Shuttle reverse', 'Playback', 'PreviewPlayer shuttle(J)', 'Play backwards (J again faster); with K held, step one frame back', { shortcut: 'J', scope: 'video', needs: ['unlocked', 'workspace:montage'] }),
+  def('playback.shuttleStop', 'Shuttle stop', 'Playback', 'PreviewPlayer shuttle(K)', 'Stop shuttle playback (pause at the playhead)', { shortcut: 'K', scope: 'video', needs: ['unlocked', 'workspace:montage'] }),
+  def('playback.shuttleForward', 'Shuttle forward', 'Playback', 'PreviewPlayer shuttle(L)', 'Play forwards (L again faster); with K held, step one frame forward', { shortcut: 'L', scope: 'video', needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.split', 'Split at playhead', 'Timeline', 'TimelineView.editKey(s)', 'Split the selected item at the playhead', { shortcut: 'S', local: true, needs: ['unlocked', 'workspace:montage'], shortLabel: 'Split' }),
   def('timeline.bladeSelected', 'Blade at playhead (selected clips)', 'Timeline', 'TimelineView.editKey(Mod+B)', 'Split the selected clips at the playhead (every clip under it when none is selected)', { shortcut: 'Mod+B', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.altNext', 'Next alternate', 'Timeline', 'TimelineView.editKey(Alt+])', 'Show the next stacked alternate shot or take on the selected clips (works during playback)', { shortcut: 'Alt+]', local: true, needs: ['unlocked', 'workspace:montage'], shortLabel: 'Next alt' }),
@@ -417,12 +421,10 @@ export const COMMANDS: readonly CommandDef[] = [
   def('timeline.markers', 'Markers…', 'Timeline', 'TimelineView.markersPanel', 'List the markers: jump to one, rename, recolour, remove, export chapters list as CSV or text', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.editIndex', 'Edit index…', 'Timeline', 'App.setEditIndexOpen', 'List every edit: filter, sort, jump, multi-select on the timeline, export CSV (screen-reader list alternative)', { needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.lyrics', 'Lyrics timing…', 'Timeline', 'LyricsHost.open', 'Time lyric lines on the Music Video clock: add at the playhead, edit, remove, or import LRC (one undo step each; analysis assist unfinished)', { local: true, needs: ['unlocked', 'workspace:montage', 'studio:combined'], shortLabel: 'Lyrics' }),
-  def('timeline.addKeyframe', 'Add keyframe', 'Timeline', 'TimelineView.editKey(K)', 'Add a keyframe at the playhead for the property you edited last (Volume to start with) on the selected clip or music', { shortcut: 'K', local: true, needs: ['unlocked', 'workspace:montage'] }),
-  // CE-trim-ui: trim mode. Audit of existing keys (checkpoint 1): Shift+T, B, N, Y, U, J, Tab are free in the timeline/preview
-  // (T/N/J/K/L only exist as media-player or music-scope keys, which never share a focus with trim mode). "," "." are
-  // preview frame-step and CE-3pt insert/overwrite; "K" is Add keyframe. Trim mode owns those keys ONLY while it is on
-  // (capture-phase handler in TrimMode.tsx; Esc or Shift+T hands them back), so no default key moves and no G4 key
-  // migration is needed: these ids are additive and user overlays that never listed them pick the defaults up.
+  def('timeline.addKeyframe', 'Add keyframe', 'Timeline', 'TimelineView.editKey(Mod+Alt+K)', 'Add a keyframe at the playhead for the property you edited last (Volume to start with) on the selected clip or music', { shortcut: 'Mod+Alt+K', local: true, needs: ['unlocked', 'workspace:montage'] }),
+  // CE-trim-ui: trim mode. Shift+T, B, N, Y, U stay free of other timeline tools. Bare J/K/L are video-scope shuttle
+  // (playback.shuttle*); trim mode owns those keys ONLY while it is on (capture-phase handler in TrimMode.tsx).
+  // Add keyframe moved to Mod+Alt+K so shuttle stop can use K (TL-keymap-ui).
   def('jl.toggleJ', 'J cut: sound starts early', 'Timeline', 'jlCuts.toggleJ', 'The selected clip’s sound starts 1 s before its picture; press again to remove (exact values in the Inspector)', { shortcut: 'Shift+J', local: true, needs: ['unlocked', 'workspace:montage', 'project-writable', 'selection:clip'], shortLabel: 'J cut' }),
   def('jl.toggleL', 'L cut: sound plays on', 'Timeline', 'jlCuts.toggleL', 'The selected clip’s sound keeps playing 1 s after its picture ends; press again to remove (exact values in the Inspector)', { shortcut: 'Shift+L', local: true, needs: ['unlocked', 'workspace:montage', 'project-writable', 'selection:clip'], shortLabel: 'L cut' }),
   def('jl.clear', 'Clear J/L cut', 'Timeline', 'jlCuts.clear', 'Line the selected clips’ sound up with their picture again', { local: true, needs: ['unlocked', 'workspace:montage', 'project-writable', 'selection:clip'] }),

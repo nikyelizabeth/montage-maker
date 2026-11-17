@@ -1,5 +1,7 @@
 /**
  * Open state for the Edit History panel (E7). Session UI only — not part of the project or undo stack.
+ * Document replace (`store.load`) closes the panel so a later unlock does not reopen empty chrome;
+ * App lock / decoy call `setHistoryOpen(false)` from App (same API).
  */
 import { useSyncExternalStore } from 'react'
 import type { HistoryLocation, HistoryStudio } from '../../../shared/history'
@@ -16,6 +18,11 @@ export function setHistoryOpen(v: boolean): void {
   for (const l of listeners) l()
 }
 
+/** Read the session open flag (tests / harness); not React state. */
+export function isHistoryOpen(): boolean {
+  return open
+}
+
 export function useHistoryOpen(): boolean {
   return useSyncExternalStore(
     (cb) => {
@@ -25,6 +32,9 @@ export function useHistoryOpen(): boolean {
     () => open
   )
 }
+
+// Open / new / session restore / lockWorkspace all go through load — close chrome only (stacks already cleared).
+store.onLoad(() => setHistoryOpen(false))
 
 let studioProvider: (() => HistoryStudio) | null = null
 let switchStudio: ((s: HistoryStudio) => void) | null = null

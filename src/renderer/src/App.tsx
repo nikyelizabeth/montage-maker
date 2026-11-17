@@ -597,9 +597,15 @@ export default function App(): React.JSX.Element {
   }, [])
   const { card: whatsThisCard } = useWhatsThis({ unlocked, onOpenShortcuts: openHelpShortcuts })
   useEffect(() => {
-    if (!unlocked) setShowSearch(false) // Command Search must not reappear after the next unlock
-    else markUnlockedOnce() // a later lock is an in-session lock: its lock screen carries the one profile chooser
+    if (!unlocked) {
+      setShowSearch(false) // Command Search must not reappear after the next unlock
+      setHistoryOpen(false) // History panel chrome must not reopen empty after the next unlock
+    } else markUnlockedOnce() // a later lock is an in-session lock: its lock screen carries the one profile chooser
   }, [unlocked])
+  // Decoy sessions stay "unlocked"; close History so the decoy never inherits the real session's open chrome.
+  useEffect(() => {
+    if (security?.decoy) setHistoryOpen(false)
+  }, [security?.decoy])
   unlockedRef.current = unlocked
 
   // Home Round 4: accumulate real edit time while unlocked with a project open (never invent offline).

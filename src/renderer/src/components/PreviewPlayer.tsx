@@ -1,6 +1,7 @@
 import { HdrSample } from './HdrSample'
 import { TransportBar } from './TransportBar'
 import { registerCommands } from '../store/commands'
+import { nextShuttle, setShuttleKHeld, type ShuttleAction } from '../store/shuttle'
 import { stepRate } from '../../../shared/transport'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -283,20 +284,65 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
   }, [focus, onFocus, adding, drawingPanel])
 
   // Playback menu (H6): the same engine calls as the TransportBar, registered while the preview is on screen.
-  useEffect(
-    () =>
-      registerCommands({
-        'preview.playPause': { run: () => engine.current?.toggle() },
-        'playback.stop': { run: () => engine.current?.stop() },
-        'playback.reverse': { run: () => void engine.current?.playReverse() },
-        'preview.stepBack': { run: () => engine.current?.step(-1) },
-        'preview.stepForward': { run: () => engine.current?.step(1) },
-        'playback.slower': { run: () => void engine.current?.setRate(stepRate(engine.current.rate, -1)) },
-        'playback.faster': { run: () => void engine.current?.setRate(stepRate(engine.current.rate, 1)) },
-        'playback.normal': { run: () => engine.current?.setRate(1) }
-      }),
-    []
-  )
+  useEffect(() => {
+    const applyShuttle = (action: ShuttleAction): void => {
+      const e = engine.current
+      if (!e) return
+      if (action.type === 'pause') {
+        e.pause()
+        return
+      }
+      if (action.type === 'step') {
+        e.pause()
+        e.step(action.frames)
+        return
+      }
+      e.setRate(action.rate)
+      const playing = e.getState().playing
+      if (playing) {
+        e.setDir(action.dir)
+        return
+      }
+      if (action.dir < 0) void e.playReverse()
+      else void e.play()
+    }
+    const snap = () => {
+      const s = engine.current?.getState()
+      return {
+        playing: !!s?.playing,
+        dir: (s?.dir ?? 1) < 0 ? (-1 as const) : (1 as const),
+        rate: s?.rate ?? 1
+      }
+    }
+    const offCmds = registerCommands({
+      'preview.playPause': { run: () => engine.current?.toggle() },
+      'playback.stop': { run: () => engine.current?.stop() },
+      'playback.reverse': { run: () => void engine.current?.playReverse() },
+      'preview.stepBack': { run: () => engine.current?.step(-1) },
+      'preview.stepForward': { run: () => engine.current?.step(1) },
+      'playback.slower': { run: () => void engine.current?.setRate(stepRate(engine.current.rate, -1)) },
+      'playback.faster': { run: () => void engine.current?.setRate(stepRate(engine.current.rate, 1)) },
+      'playback.normal': { run: () => engine.current?.setRate(1) },
+      'playback.shuttleBack': { run: () => applyShuttle(nextShuttle('j', snap())) },
+      'playback.shuttleStop': {
+        run: () => {
+          setShuttleKHeld(true)
+          applyShuttle(nextShuttle('k', snap()))
+        }
+      },
+      'playback.shuttleForward': { run: () => applyShuttle(nextShuttle('l', snap())) }
+    })
+    // K keyup clears the held flag so K+J/L frame-step works with the command path.
+    const onKeyUp = (ev: KeyboardEvent): void => {
+      if (ev.key === 'k' || ev.key === 'K') setShuttleKHeld(false)
+    }
+    window.addEventListener('keyup', onKeyUp)
+    return () => {
+      offCmds()
+      window.removeEventListener('keyup', onKeyUp)
+      setShuttleKHeld(false)
+    }
+  }, [])
 
   const s = st
   const fps = s?.fps ?? project.render.fps
