@@ -29,7 +29,7 @@ export function avatarDataUrl(b64: string | undefined | null): string | null {
   return mime ? `data:${mime};base64,${b64}` : null
 }
 
-/** The user's picture when one is stored, otherwise initials on a colour taken from the name. `gradient` builds a diagonal two-tone fill from the same colour (login tiles). */
+/** The user's picture when one is stored, otherwise initials on a colour taken from the name. `gradient` sets `--avatar-color` so CSS can mix it into the brand pink→violet diagonal (login tiles / pad). */
 export function ProfileAvatar({ name, size = 'normal', gradient = false, avatar }: { name: string; size?: 'normal' | 'large'; gradient?: boolean; avatar?: string | null }): React.JSX.Element {
   const url = avatarDataUrl(avatar)
   if (url) {

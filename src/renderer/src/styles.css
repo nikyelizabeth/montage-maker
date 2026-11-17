@@ -2580,7 +2580,8 @@ a.pk-add.login-add:hover {
   gap: var(--space-4);
 }
 .login-profile.selected {
-  border: 2px solid var(--accent);
+  /* Board launch: violet selection ring (brand-b), not pink accent. */
+  border: 2px solid var(--brand-b);
 }
 .login-profile-name {
   font-weight: 600;
@@ -2590,9 +2591,13 @@ a.pk-add.login-add:hover {
   color: var(--muted);
   font-size: var(--font-sm);
 }
-/* Login tiles: the per-profile colour (--avatar-color) runs diagonally into the accent for a visible two-tone fill. */
+/* Login tiles / pad: per-profile hue mixed into brand pink→violet so both hues read on the diagonal (board). */
 .profile-avatar.gradient {
-  background: linear-gradient(135deg, var(--avatar-color), color-mix(in srgb, var(--avatar-color), var(--accent-2) 45%));
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--avatar-color) 55%, var(--brand-a)),
+    color-mix(in srgb, var(--avatar-color) 22%, var(--brand-b))
+  );
 }
 .lock-box.login-card {
   position: relative;
@@ -2682,7 +2687,8 @@ a.pk-add.login-add:hover {
 @media (max-height: 800px) {
   .lock-screen.login-screen { row-gap: 8px; padding: 8px 16px; }
   .login-top { gap: 0; }
-  .login-top > .login-brand { margin-bottom: var(--space-5); }
+  /* Keep ~16 px under MIRAGE at 1366x768 (board launch), not the tighter space-5. */
+  .login-top > .login-brand { margin-bottom: var(--space-6); }
   .login-top > .login-choose { margin: 0 0 var(--space-6); }
   .login-brand .brand-lockup-stacked { gap: 6px; }
   .login-brand .brand-mark { width: 48px; height: 48px; }
@@ -2891,6 +2897,15 @@ button.link:hover {
 .login-brand-compact .brand-lockup {
   gap: var(--space-4);
 }
+/* Pad compact lockup: ~11 px caps at 1366; step up at large windows (board / brand rule). */
+.login-brand-compact .brand-wordmark {
+  font-size: 11px; /* design-check-allow: intentional non-token size (pad inline wordmark) */
+}
+@media (min-width: 1600px) {
+  .login-brand-compact .brand-wordmark {
+    font-size: 14px; /* design-check-allow: intentional non-token size (pad inline wordmark at ≥1920) */
+  }
+}
 .lock-box.login-card.login-bare {
   width: 380px;
   padding: 0;
@@ -2973,8 +2988,8 @@ button.link:hover {
   justify-content: center;
   flex-wrap: wrap;
   gap: var(--space-4);
-  /* Board: ~18 px between bottom key row and action pills (POLISH-v5-login-keypad). */
-  margin-top: var(--space-6);
+  /* Board: ~18 px keypad→pills. Parent .login-bare already gaps by space-3 (6 px), so space-5 here → 18. */
+  margin-top: var(--space-5);
 }
 .ui-btn.login-pill {
   border-radius: var(--radius-pill);
