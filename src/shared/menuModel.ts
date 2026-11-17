@@ -40,7 +40,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       SEP,
       c('file.export'),
       { submenu: 'Import', items: [c('file.importTimeline'), c('music.importMidi'), c('labs.trackTransfer')] },
-      { submenu: 'Export', items: [c('file.exportTimeline'), c('file.sendTimeline'), c('music.exportWav'), c('music.exportMidi'), c('music.audioCd'),c('labs.trackTransferExport')] }
+      { submenu: 'Export', items: [c('file.exportTimeline'), c('file.sendTimeline'), c('music.exportWav'), c('music.exportMidi'), c('music.audioCd'), c('file.burnDataDisc'),c('labs.trackTransferExport')] }
     ]
   },
   {

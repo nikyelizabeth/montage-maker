@@ -60,6 +60,7 @@ test('add: dialog paths become opaque tokens; cancel; plan resolves tokens only'
     assert.equal(plan.files, 3)
     assert.equal(plan.folders, 2)
     assert.equal(plan.fits, 'cd')
+    assert.equal(plan.capacityBytes, 359_846 * 2048)
     assert.deepEqual(plan.fileSystems, ['ISO 9660', 'Joliet', 'UDF'])
     // Raw paths or unknown tokens are refused.
     const bad = (await h['disc:data:plan']!(caller, { tokens: [fx.a], label: 'x' })) as Reply

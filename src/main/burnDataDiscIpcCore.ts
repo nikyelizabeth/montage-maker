@@ -9,7 +9,8 @@
  * Channels (replies are `{ ok, ... }`):
  *  - `disc:data:add` ({ kind: 'files' | 'folder' }): `{ ok, items: { token, name, dir, bytes, files }[], failed: string[] }`
  *    (`bytes` = file data in bytes, `files` = file count; folders are walked, links skipped)
- *  - `disc:data:plan` ({ tokens, label }): `{ ok, problems, warnings, label, totalBytes, estimateBytes, fits, fileSystems, files, folders }`
+ *  - `disc:data:plan` ({ tokens, label }): `{ ok, problems, warnings, label, totalBytes, estimateBytes, fits, capacityBytes, fileSystems, files, folders }`
+ *    (bytes; `fits` = smallest disc kind 'cd' | 'dvd' | 'dvd-dl' | 'bd' | 'bd-dl', `capacityBytes` = its writable size)
  *  - `disc:data:drives` (): `{ ok, drives: DataBurner[], error? }` (read-only IMAPI2 query)
  *  - `disc:data:saveIso` ({ tokens, label }): main-side save dialog, never replaces a file; `{ ok, name?, bytes?, error? }`
  *  - `disc:data:burn` ({ tokens, label, recorderId }): one burn at a time; events go to the sender as `disc:data:burnEvent`
@@ -19,7 +20,7 @@ import { basename } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { BurnEvent, BurnRunOptions, BurnRunResult, DataBurner } from './burnAudioCd'
 import type { DataDiscPlan, DataDiscPlanResult } from './burnDataDisc'
-import { FSI } from './burnDataDisc'
+import { DATA_DISC_SECTORS, FSI } from './burnDataDisc'
 
 export const PROTECTED_DATA_DISC_REFUSAL = 'Files on a disc or an ISO image are not encrypted, so burning is not available while a protected project is open.'
 export const DATA_DISC_BURN_EVENT = 'disc:data:burnEvent'
@@ -95,7 +96,7 @@ export function createDataDiscIpc(deps: DataDiscIpcDeps): Record<string, DataDis
       const pl = p.plan
       return {
         ok: true, problems: [], warnings: p.warnings, label: pl.label, totalBytes: pl.totalBytes, estimateBytes: pl.estimateBytes,
-        fits: pl.fits, fileSystems: fsNames(pl.fileSystems), files: pl.files.length, folders: pl.dirs.length
+        fits: pl.fits, capacityBytes: DATA_DISC_SECTORS[pl.fits] * 2048, fileSystems: fsNames(pl.fileSystems), files: pl.files.length, folders: pl.dirs.length
       }
     },
 

@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 341
-- menuEntries: 223
+- commands: 354
+- menuEntries: 230
 - withShortcut: 123
 - localShortcuts: 120
-- commandSearchOnly: 126
+- commandSearchOnly: 132
 - dynamicMenus: 4
 - keyConflictsSameScope: 12
 
@@ -41,12 +41,15 @@ New features must be added to the registry (so they appear here, in menus and in
 | Version history… | file.versionHistory | File > Version history… |  | global | unlocked | shared | A | Menu: File > Version history… |
 | Save unencrypted copy… | file.saveUnencrypted | File > Save unencrypted copy… |  | global | unlocked, project-writable, project-secured | shared | R | Menu: File > Save unencrypted copy… |
 | Export video… | file.export | File > Export video… |  | global | unlocked | shared | P | Video / Music Video studio bar primary button |
+| Timeline from other editors… | file.importTimeline | File > Import > Timeline from other editors… |  | global | unlocked, workspace:montage, project-writable | shared | A | Menu: File > Import > Timeline from other editors… |
 | Timeline for other editors… | file.exportTimeline | File > Export > Timeline for other editors… |  | global | unlocked, workspace:montage | shared | A | Menu: File > Export > Timeline for other editors… |
+| Burn to disc… | file.burnDataDisc | File > Export > Burn to disc… |  | global | unlocked | shared | A | Menu: File > Export > Burn to disc… |
 | Send timeline to… | file.sendTimeline | File > Export > Send timeline to… |  | global | unlocked, workspace:montage | shared | A | Menu: File > Export > Send timeline to… |
 | Save and exit | account.saveAndExit | Ctrl K only |  | global | unlocked | settings | R | Account menu (Home + studio bars) |
 | Mix as audio file… | music.exportWav | File > Export > Mix as audio file… |  | global | unlocked, studio:music+combined | music | P | Music studio bar estimate chip |
 | Import MIDI… | music.importMidi | File > Import > Import MIDI…; Media > Import MIDI… |  | global | unlocked, studio:music+combined, project-writable | music | S | Menu: File > Import > Import MIDI… |
 | Export MIDI… | music.exportMidi | File > Export > Export MIDI… |  | global | unlocked, studio:music+combined | music | A | Menu: File > Export > Export MIDI… |
+| Audio CD… | music.audioCd | File > Export > Audio CD… |  | global | unlocked, studio:music+combined | music | A | Menu: File > Export > Audio CD… |
 | Import tracks… | labs.trackTransfer | File > Import > Import tracks… |  | global | unlocked, studio:music+combined, project-writable | shared | A | Menu: File > Import > Import tracks… |
 | Export tracks… | labs.trackTransferExport | File > Export > Export tracks… |  | global | unlocked, studio:music+combined, project-writable | shared | A | Menu: File > Export > Export tracks… |
 
@@ -75,6 +78,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Jobs | workspace.jobs | Tools > Jobs |  | global | unlocked | tools | S | Studio bar page pill |
 | Browser | workspace.browser | Tools > Browser > Browser |  | global | unlocked | browser | S | Studio bar page pill |
 | Band setup… | music.bandSetup | Ctrl K only |  | global | unlocked, studio:music+combined, labs:input-presets, project-writable | music | - | Mixer › Tools: recorder |
+| Record source… | music.recordSource | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | S | Mixer › Tools: recorder strip |
 | Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
 | Loop browser… | music.loopBrowser | Tools > Loop browser… |  | global | unlocked, studio:music+combined | music | S | Tools › Loop browser… |
 | Controller mapping… | music.controllerMapping | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -115,6 +119,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Add group track | music.addGroupTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
 | Add return track | music.addReturnTrack | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
 | Add VCA | music.addVca | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Add routing track |
+| Switch mix A/B | music.mixAb | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Mixer › Snapshots |
 | Add mixer macro | music.addMacro | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Mixer › Add routing track |
 | Modulation… | music.modulation | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | A | Mixer › Add routing track |
 | Automation mode | music.automationMode | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Mixer / Arrangement track strip |
@@ -148,6 +153,13 @@ New features must be added to the registry (so they appear here, in menus and in
 | Remove clip gain envelope | music.clipEnvelopeClear | Edit > Music clip > Remove clip gain envelope |  | global | unlocked, studio:music+combined, project-writable | music | A | Menu: Edit > Music clip > Remove clip gain envelope |
 | Pan law… | music.panLaw | Edit > Arrangement > Pan law… |  | global | unlocked, studio:music+combined, project-writable | music | A | Mixer master strip ⋯ options |
 | Clip fades… | music.clipFades | Edit > Music clip > Clip fades… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Clip fades… |
+| Sample pencil… | labs.samplePencil | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | shared | A | Ctrl K only |
+| Record-safe… | labs.recordSafe | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | shared | A | Ctrl K only |
+| Toggle track inactive | labs.inactiveTracks | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | shared | A | Ctrl K only |
+| Synced sample preview… | labs.syncedSamplePreview | Ctrl K only |  | global | unlocked, studio:music+combined | shared | A | Ctrl K only |
+| Note repeat… | labs.noteRepeat | Ctrl K only |  | global | unlocked, studio:music+combined | shared | A | Ctrl K only |
+| Automation follows clips… | labs.automationFollow | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | shared | A | Ctrl K only |
+| Write automation to selection… | labs.automationWriteSelection | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | shared | A | Ctrl K only |
 | Strip silence… | labs.stripSilence | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | shared | A | Ctrl K only |
 | Crossfade… | labs.crossfadeEditor | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | shared | A | Ctrl K only |
 | Freeze track | music.freezeTrack | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable, instrument-track | music | S | Piano roll › More |
@@ -194,7 +206,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Music Studio | studio.music | View > Music Studio | `Ctrl+Alt+2` | global | unlocked, music-studio | shared | P | Studio bar page pill |
 | Music Video Studio | studio.combined | View > Music Video Studio | `Ctrl+Alt+3` | global | unlocked, music-studio | shared | P | Studio bar page pill |
 | Open associated music arrangement | combined.openMusicArrangement | Edit > Music Video > Open associated music arrangement |  | global | unlocked, music-studio | shared | A | Menu: Edit > Music Video > Open associated music arrangement |
-| Audio device setup… | music.deviceSetup | Ctrl K only |  | global | unlocked, studio:music+combined | music | A | Ctrl K only |
+| Audio device setup… | music.deviceSetup | View > Audio device setup… |  | global | unlocked, studio:music+combined | music | A | Menu: View > Audio device setup… |
 | Performance… | music.performance | Tools > Performance… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Performance… |
 | Arrange view | music.viewArrange | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Mix view | music.viewMix | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
@@ -228,12 +240,12 @@ New features must be added to the registry (so they appear here, in menus and in
 
 | Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
 |---|---|---|---|---|---|---|---|---|
-| Play / stop music | music.playStop | Ctrl K only | `Space` | music | unlocked, studio:music+combined | music | P | Music transport |
+| Play / stop music | music.playStop | Edit > Playback > Play / stop music | `Space` | music | unlocked, studio:music+combined | music | P | Music transport |
 | Music loop on/off | music.loopToggle | Ctrl K only | `L` | music | unlocked, studio:music+combined | music | P | Music transport |
 | Music playhead back one beat | music.locateBack | Ctrl K only | `Left` | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Music playhead forward one beat | music.locateForward | Ctrl K only | `Right` | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Music playhead to start | music.toStart | Ctrl K only |  | music | unlocked, studio:music+combined, audio-engine | music | P | Music transport |
-| Record MIDI on the selected track | music.record | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable, audio-engine, music-record-target | music | P | Music transport |
+| Record MIDI on the selected track | music.record | Edit > Playback > Record MIDI on the selected track |  | music | unlocked, studio:music+combined, project-writable, audio-engine, music-record-target | music | P | Music transport |
 | Set punch-in at playhead | music.punchIn | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Set punch-out at playhead | music.punchOut | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Punch on/off | music.punchToggle | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
@@ -380,8 +392,8 @@ New features must be added to the registry (so they appear here, in menus and in
 | Select this row to the left of the playhead | timeline.selectLeftRow | Edit > Trim > Select this row to the left of the playhead |  (local) | global | unlocked, workspace:montage, selection:clip | video | A | Timeline (keyboard) |
 | Lift | timeline.delete | Edit > Lift | `Del` (local) | global | unlocked, workspace:montage, selection:clip | video | P | Timeline edit toolbar |
 | Extract | timeline.rippleDelete | Ctrl K only | `Shift+Del` (local) | global | unlocked, workspace:montage, selection:clip | video | S | Timeline edit toolbar |
-| Lock / unlock lane | timeline.laneLock | Ctrl K only |  (local) | global | unlocked, workspace:montage, project-writable | video | S | Timeline (keyboard) |
-| Sync lock lane | timeline.laneSyncLock | Ctrl K only |  (local) | global | unlocked, workspace:montage, project-writable | video | S | Timeline (keyboard) |
+| Lock track | timeline.laneLock | Ctrl K only |  (local) | global | unlocked, workspace:montage, project-writable | video | S | Timeline (keyboard) |
+| Sync lock | timeline.laneSyncLock | Ctrl K only |  (local) | global | unlocked, workspace:montage, project-writable | video | S | Timeline (keyboard) |
 | Duplicate | timeline.duplicate | Edit > Duplicate | `Ctrl+D` (local) | global | unlocked, workspace:montage, selection:clip | video | S | Timeline edit toolbar |
 | Disable / enable clip | timeline.disableClip | Edit > Disable / enable clip | `V` (local) | global | unlocked, workspace:montage, selection:clip, project-writable | video | S | Edit › Disable / enable clip |
 | Insert edit | timeline.insert | Ctrl K only | `,` (local) | global | unlocked, workspace:montage, project-writable | video | S | SourceMonitor/TimelineView (keyboard) |
@@ -400,6 +412,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Next marker | timeline.nextMarker | Edit > Timeline > Next marker | `Alt+Shift+Right` (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
 | Previous marker | timeline.prevMarker | Edit > Timeline > Previous marker | `Alt+Shift+Left` (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
 | Markers… | timeline.markers | Edit > Timeline > Markers… |  (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
+| Edit index… | timeline.editIndex | Edit > Timeline > Edit index… |  | global | unlocked, workspace:montage | video | S | Menu: Edit > Timeline > Edit index… |
 | Lyrics timing… | timeline.lyrics | Edit > Timeline > Lyrics timing… |  (local) | global | unlocked, workspace:montage, studio:combined | video | S | Edit › Timeline › Lyrics timing… |
 | Add keyframe | timeline.addKeyframe | Edit > Clip > Add keyframe | `K` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | J cut: sound starts early | jl.toggleJ | Edit > Trim > J cut: sound starts early | `Shift+J` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | jlCuts (keyboard) |
@@ -421,7 +434,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 126 of 341 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 132 of 354 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
   - browser.back (Browser: Back)
@@ -432,15 +445,13 @@ New features must be added to the registry (so they appear here, in menus and in
   - edit.reverseMatchFrame (Reverse match frame)
   - prefs.maintenance (Maintenance centre…)
   - account.saveAndExit (Save and exit)
-  - music.deviceSetup (Audio device setup…)
   - music.bandSetup (Band setup…)
+  - music.recordSource (Record source…)
   - music.controllerMapping (Controller mapping…)
-  - music.playStop (Play / stop music)
   - music.loopToggle (Music loop on/off)
   - music.locateBack (Music playhead back one beat)
   - music.locateForward (Music playhead forward one beat)
   - music.toStart (Music playhead to start)
-  - music.record (Record MIDI on the selected track)
   - music.muteTrack (Mute selected track)
   - music.soloTrack (Solo selected track)
   - music.armTrack (Record-arm selected track)
@@ -454,6 +465,7 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.addGroupTrack (Add group track)
   - music.addReturnTrack (Add return track)
   - music.addVca (Add VCA)
+  - music.mixAb (Switch mix A/B)
   - music.addMacro (Add mixer macro)
   - music.modulation (Modulation…)
   - music.punchIn (Set punch-in at playhead)
@@ -496,6 +508,13 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.editModeSpot (Edit mode: Spot)
   - music.spotClip (Spot clip…)
   - music.clipSlip (Clip source offset…)
+  - labs.samplePencil (Sample pencil…)
+  - labs.recordSafe (Record-safe…)
+  - labs.inactiveTracks (Toggle track inactive)
+  - labs.syncedSamplePreview (Synced sample preview…)
+  - labs.noteRepeat (Note repeat…)
+  - labs.automationFollow (Automation follows clips…)
+  - labs.automationWriteSelection (Write automation to selection…)
   - labs.stripSilence (Strip silence…)
   - labs.crossfadeEditor (Crossfade…)
   - music.showKeyboard (Show keyboard)
@@ -530,8 +549,8 @@ New features must be added to the registry (so they appear here, in menus and in
   - timeline.handoffRevert (Back to the original audio)
   - timeline.handoffUnlink (Unlink from Music Studio)
   - timeline.rippleDelete (Extract)
-  - timeline.laneLock (Lock / unlock lane)
-  - timeline.laneSyncLock (Sync lock lane)
+  - timeline.laneLock (Lock track)
+  - timeline.laneSyncLock (Sync lock)
   - timeline.insert (Insert edit)
   - timeline.overwrite (Overwrite edit)
   - timeline.replace (Replace edit)

@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 353,
-    "menuEntries": 229,
+    "commands": 354,
+    "menuEntries": 230,
     "withShortcut": 123,
     "localShortcuts": 120,
     "commandSearchOnly": 132,
@@ -2004,6 +2004,52 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: File > Export > Timeline for other editors…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "file.burnDataDisc",
+      "label": "Burn to disc…",
+      "shortLabel": "Burn to disc",
+      "category": "File",
+      "menus": [
+        "File > Export > Burn to disc…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowDataDisc",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Export > Burn to disc…",
       "secondaryAccess": [
         "Ctrl K"
       ],

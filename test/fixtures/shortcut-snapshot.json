@@ -293,6 +293,15 @@
       "File > Export"
     ]
   },
+  "file.burnDataDisc": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Export"
+    ]
+  },
   "file.sendTimeline": {
     "shortcut": null,
     "also": [],
