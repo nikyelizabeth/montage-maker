@@ -30,7 +30,8 @@ function before(c: MixChoices): unknown {
     ...(container !== 'wav' ? { container } : {}),
     ...(container === 'mp3' ? { kbps } : {}),
     ...(title.trim() ? { title: title.trim() } : {}),
-    ...(stems !== 'mix' ? { stems: { mode: stems === 'groups' ? 'groups' : 'tracks', ...(withMaster ? { master: true } : {}) } } : {})
+    // `dme` (R12b-dme) did not exist then and passes through; the old two modes map exactly as before.
+    ...(stems !== 'mix' ? { stems: { mode: stems === 'dme' ? 'dme' : stems === 'groups' ? 'groups' : 'tracks',...(withMaster ? { master: true } : {}) } } : {})
   }
 }
 /** The old dialog's Format list: a goal must land on an entry a user could pick by hand. */
@@ -55,7 +56,8 @@ test('every Music goal x destination x quality -> the same RenderRequest the old
       }
     }
   }
-  assert.equal(n, 7 * 3 * 2)
+  // 8 destinations (R12b-dme added Stems > Dialogue, music, effects) x 3 qualities x 2 bases.
+  assert.equal(n, 8 * 3 * 2)
 })
 
 test('goal choices: Mix master = WAV 32-bit float, CD = 16-bit with dither, Stems = one file per track, MP3 keeps its kbps per quality', () => {

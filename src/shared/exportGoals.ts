@@ -167,7 +167,8 @@ export const AUDIO_GOALS: Record<AudioGoalId, AudioGoal> = {
     blurb: 'One file per track or group',
     where: [
       { id: 'tracks', label: 'One file per track', container: 'wav', stems: 'tracks', quality: 'balanced', why: '24-bit WAV per track is what mixing engineers and other DAWs expect.' },
-      { id: 'groups', label: 'One file per group', container: 'wav', stems: 'groups', quality: 'balanced', why: 'One 24-bit WAV per folder or group keeps the session small.' }
+      { id: 'groups', label: 'One file per group', container: 'wav', stems: 'groups', quality: 'balanced', why: 'One 24-bit WAV per folder or group keeps the session small.' },
+      { id: 'dme', label: 'Dialogue, music, effects', container: 'wav', stems: 'dme', quality: 'balanced', why: 'Three 24-bit WAVs (01 Dialogue, 02 Music, 03 Effects) are what film and video post expect.' }
     ]
   },
   mix: {
@@ -507,9 +508,12 @@ export function withEstimate(line: string, est?: SummaryEstimate): string {
   return `${line.slice(0, cut)} · ${extra} · ${est.encoder || line.slice(cut + 3)}`
 }
 
+/** Summary text of a stems choice. */
+export const stemModeText = (m: StemMode): string => (m === 'tracks' ? 'one file per track' : m === 'groups' ? 'one file per group' : 'dialogue, music and effects')
+
 export function audioSummary(r: AudioRecipe): string {
   const what = r.container === 'mp3' ? `MP3 ${r.kbps} kbps` : `${r.container.toUpperCase()} ${r.bitDepth === 32 ? '32-bit float' : `${r.bitDepth}-bit`}`
-  return r.stems ? `${what} · ${r.stems === 'tracks' ? 'one file per track' : 'one file per group'}` : what
+  return r.stems ? `${what} · ${stemModeText(r.stems)}` : what
 }
 
 // ---------- Normal view ----------
@@ -676,7 +680,7 @@ export function mixRenderRequest(c: MixChoices): {
     ...(c.container === 'mp3' ? { kbps: c.kbps } : {}),
     ...(c.title.trim() ? { title: c.title.trim() } : {}),
     ...(Object.keys(tags).length ? { tags } : {}),
-    ...(c.stems !== 'mix' ? { stems: { mode: c.stems === 'groups' ? ('groups' as const) : ('tracks' as const), ...(c.withMaster ? { master: true as const } : {}) } } : {}),
+    ...(c.stems !== 'mix' ? { stems: { mode: c.stems,...(c.withMaster ? { master: true as const } : {}) } } : {}),
     ...(c.rate !== 'project' ? { sampleRate: c.rate } : {}),
     ...(c.mono ? { channels: 'mono' as const } : {}),
     ...(variants.length ? { variants } : {})
@@ -724,7 +728,7 @@ export function mixSummary(c: MixChoices): string {
   const one = (container: RenderContainer, bits: RenderBitDepth): string => (container === 'mp3' ? `MP3 ${c.kbps} kbps` : `${container.toUpperCase()} ${bits === 32 ? '32-bit float' : `${bits}-bit`}`)
   const extra = mixAlsoFormats(c).map(parseFormatKey).filter((f): f is NonNullable<typeof f> => !!f)
   const what = [one(c.container, c.bits), ...extra.map((f) => one(f.container, f.bits))].join(' + ')
-  const files = c.stems === 'mix' ? '' : c.stems === 'tracks' ? ' · one file per track' : ' · one file per group'
+  const files = c.stems === 'mix' ? '' : ` · ${stemModeText(c.stems)}`
   const tail = Number(c.tail)
   const length = c.range === 'loop' ? 'loop range' : tail > 0 ? `whole song + ${tail} s tail` : 'whole song'
   const conv = [c.rate !== 'project' ? `${c.rate / 1000} kHz` : '', c.mono ? 'mono' : ''].filter(Boolean).join(' ')

@@ -214,7 +214,8 @@ export function RenderMixDialog({
                       options={[
                         { value: 'mix', label: 'One mix file' },
                         { value: 'tracks', label: 'Stems: one file per track' },
-                        { value: 'groups', label: 'Stems: one file per folder or group' }
+                        { value: 'groups', label: 'Stems: one file per folder or group' },
+                        { value: 'dme', label: 'Stems: dialogue, music and effects' }
                       ]}
                     />
                     {stemCount !== null && (

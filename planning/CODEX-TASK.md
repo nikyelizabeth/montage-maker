@@ -1,33 +1,33 @@
 ﻿## STATE (updated 2026-11-16 by claude-opus)
-Last commit: 512f3a12d (before this task's commit)
-Done: cp1 masks/order/RF64 + layout chunk (src/shared/channelMask.ts, wired in src/main/audioRender.ts + audioPlaybackIpc.ts), cp2 reserved `objects` (schema comment, parser ignores unknowns); multichannelExport 8/8, related 32/32, typecheck clean; full npm test 5584/5576/0 fail/8 skip; build ok; help + offline help; report + log line
-Next action: none (task done; follow-ups listed in planning/reports/R12b-multichannel-export.md)
+Last commit: (cp1+cp2 code commit in progress)
+Done: cp1 role tags + DME stem mode (src/shared/music/dmeRoles.ts; audioRender StemMode 'dme'/STEM_MODES/planStems; exportGoals Stems > Dialogue, music, effects + stemModeText; RenderMixDialog option); cp2 Combined auto-map (combined bridge + all clips from project media -> dialogue). test/dmeRoles 6/6, exportMusicRoute 6/6, native dmeStemsNative 1/1 (2 LSB = 3-stem rounding bound), typecheck clean.
+Next action: help page docs/help/music/dme-stems.md + COVERAGE + offline help, harness check + shots, report, log, full npm test + build, last commit.
 Failing: none
-Files in progress (uncommitted): none after the final commit
+Files in progress (uncommitted): none after the code commit
 
 # Task
-Status: done
+Status: ready
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: R12b-multichannel-export
+Id: R12b-dme
 Release: 1.6.12
 Lane: A
 Size: medium
-Depends: R12b-monitoring; R12b-formats
-Owns: src/main/**/export* (multichannel/RF64), src/shared/**/channelMask*, test/**/multichannel*, docs/help/**/export*, planning/reports/R12b-multichannel-export.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; enabling object-audio authoring UI; Atmos trademark
+Depends: R12b-stems-midi
+Owns: src/shared/**/dme*, src/main/**/stem*, test/**/dme*, docs/help/music/**/dme*, planning/reports/R12b-dme.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
 Patent: none known
 Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
 Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-Multichannel WAV/RF64 export with channel masks + layout metadata; reserve object fields without enabling authoring UI.
+DME bus roles + stem export labelling; Combined auto-map when R13-combined-model ready (soft).
 
 ## Checkpoints
-1. Export masks+metadata. Done when fixtures PASS.
-2. Reserve object fields without authoring UI. Done when schema comment + tests ignore unknowns.
+1. Role tags + DME export. Done when stems labelled; tests PASS.
+2. Combined auto-map when R13-model ready. Done when Combined fixture maps, or report waiting named.
 
 
 ## Binding rules (every task)

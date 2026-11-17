@@ -12,6 +12,7 @@
 import type { Checked } from './audioGraph'
 import type { MusicSection } from './music/model'
 import { mixAncestors } from './music/model'
+import { DME_LABEL, DME_ROLES, groupByDmeRole, type DmeRole } from './music/dmeRoles'
 import { TempoMap } from './music/timebase'
 
 export const RENDER_BIT_DEPTHS = [16, 24, 32] as const
@@ -153,7 +154,7 @@ function validateRange(r: unknown): Checked<RenderRange> {
 }
 
 const stemsValid = (st: unknown): boolean =>
-  isPlain(st) && Object.keys(st).every((k) => k === 'mode' || k === 'master') && (st['mode'] === 'tracks' || st['mode'] === 'groups') && (st['master'] === undefined || typeof st['master'] === 'boolean')
+  isPlain(st) && Object.keys(st).every((k) => k === 'mode' || k === 'master') && (STEM_MODES as readonly unknown[]).includes(st['mode']) &&(st['master'] === undefined || typeof st['master'] === 'boolean')
 
 /** Bit depth / dither / container / bitrate combinations; returns the refusal or undefined. */
 function formatProblem(depth: unknown, dither: unknown, container: unknown, kbps: unknown): string | undefined {
@@ -450,13 +451,20 @@ export const defaultRenderName = (c: RenderContainer): string => `Mix.${containe
 
 // ---- DAW-D17b: stems ----
 
-/** `tracks`: one stem per audible track. `groups`: a folder or group bus becomes one stem holding everything under it. */
-export type StemMode = 'tracks' | 'groups'
+/**
+ * `tracks`: one stem per audible track. `groups`: a folder or group bus becomes one stem holding everything under it.
+ * `dme` (R12b-dme): three stems by role, 01 Dialogue, 02 Music, 03 Effects (see `music/dmeRoles.ts`); a role with no audible
+ * track has no file, and the others keep their numbers.
+ */
+export type StemMode = 'tracks' | 'groups' | 'dme'
+export const STEM_MODES: readonly StemMode[] = ['tracks', 'groups', 'dme']
 export interface StemPlanItem {
   /** Order number, 1-based; also the NN in the file name. 0 is the full mix. */
   index: number
-  /** Track (or folder/group bus) name shown in the file name and the Jobs list. */
+  /** Track (or folder/group bus) name shown in the file name and the Jobs list; the role label in `dme` mode. */
   name: string
+  /** `dme` mode only: the role this stem carries. */
+  role?: DmeRole
   /** The source tracks soloed for this stem; empty only for the full mix. */
   trackIds: string[]
   file: string
@@ -487,6 +495,15 @@ export function audibleStemTracks(section: MusicSection): string[] {
 
 /** The stems of a section, with stable unique names (the NN makes each file name unique). Empty: nothing is audible. */
 export function planStems(section: MusicSection, base: string, ext: string, opts: StemOptions = {}): StemPlanItem[] {
+  if (opts.mode === 'dme') {
+    const by = groupByDmeRole(section, audibleStemTracks(section))
+    const dme: StemPlanItem[] = []
+    DME_ROLES.forEach((role, i) => {
+      if (by[role].length) dme.push({ index: i + 1, name: DME_LABEL[role], role, trackIds: by[role], file: stemFileName(base, i + 1, DME_LABEL[role], ext) })
+    })
+    if (dme.length && opts.includeMaster) dme.unshift({ index: 0, name: 'Master', trackIds: [], file: stemFileName(base, 0, 'Master', ext) })
+    return dme
+  }
   const byId = new Map(section.tracks.map((t) => [t.id, t]))
   const groups: { name: string; ids: string[] }[] = []
   const at = new Map<string, number>()
