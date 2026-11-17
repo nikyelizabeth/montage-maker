@@ -10,7 +10,7 @@
  * streamed in bounded chunks (no whole-album buffer), written as `.part` and renamed only after it is complete.
  */
 import { createHash } from 'node:crypto'
-import { promises as fs } from 'node:fs'
+import { existsSync, promises as fs } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import {
   CD_CHANNELS,
@@ -113,10 +113,16 @@ export async function writeCdImage(req: CdImageRequest): Promise<CdImageResult> 
     pq: join(req.outDir, `${req.baseName}.pq.txt`),
     md5: join(req.outDir, `${req.baseName}.md5`)
   }
+  // Never replace an earlier image (the default name is "Album"): refuse when any target exists; the user picks another
+  // name or folder. Refusing (not a generated name) keeps the CUE's FILE line and the MD5 list matching what the user chose.
+  const part = `${files.bin}.part`
+  const taken = [...Object.values(files), part].filter((f) => existsSync(f))
+  if (taken.length) {
+    return { ok: false, issues: [...issues, { level: 'error', code: 'exists', message: `This folder already has an image named "${req.baseName}" (${taken.map((f) => basename(f)).join(', ')}). Choose another name or folder.` }] }
+  }
   const srcOf = (s: number): CdWavSource => (s < 0 ? hidden! : sources[s]!)
   const handles = new Map<string, FileHandle>()
-  const part = `${files.bin}.part`
-  const out = await fs.open(part, 'w')
+  const out = await fs.open(part, 'wx')
   const hash = createHash('md5')
   try {
     const read = async (src: CdWavSource, from: number, samples: number): Promise<Int16Array> => {
@@ -152,13 +158,18 @@ export async function writeCdImage(req: CdImageRequest): Promise<CdImageResult> 
     for (const fh of handles.values()) await fh.close().catch(() => undefined)
   }
   await out.close()
+  // rename replaces silently on Windows: re-check, since the write above can take minutes.
+  if (existsSync(files.bin)) {
+    await fs.rm(part, { force: true })
+    throw new Error(`${basename(files.bin)} appeared while the image was being written; nothing was replaced.`)
+  }
   await fs.rename(part, files.bin)
   const cue = cueSheet(album, layout, basename(files.bin), 'BINARY')
-  await fs.writeFile(files.cue, cue, 'utf8')
-  await fs.writeFile(files.pq, pqSheet(album, layout), 'utf8')
+  await fs.writeFile(files.cue, cue, { encoding: 'utf8', flag: 'wx' })
+  await fs.writeFile(files.pq, pqSheet(album, layout), { encoding: 'utf8', flag: 'wx' })
   const binMd5 = hash.digest('hex')
   const cueMd5 = createHash('md5').update(cue, 'utf8').digest('hex')
-  await fs.writeFile(files.md5, `${binMd5} *${basename(files.bin)}\r\n${cueMd5} *${basename(files.cue)}\r\n`, 'utf8')
+  await fs.writeFile(files.md5, `${binMd5} *${basename(files.bin)}\r\n${cueMd5} *${basename(files.cue)}\r\n`, { encoding: 'utf8', flag: 'wx' })
   return { ok: true, issues, layout, files, binMd5 }
 }
 

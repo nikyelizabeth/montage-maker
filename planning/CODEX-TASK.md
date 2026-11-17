@@ -12,9 +12,9 @@ Tests: typecheck + targeted test files per checkpoint; affected native test targ
 Patent: none known
 
 ## STATE (updated 2026-11-17 by claude-opus)
-Last commit: (this) cp2 M2; cp1 4431d3863
-Done: cp1 M1 (authenticateSealedEnd before rename; stub-FFmpeg test); cp2 M2 (convertMixTemplates/convertTrackPresets in encryptAll/decryptAll + on load; protected templates kept sealed in mixtemplates.protected-kept.enc while encryption is off)
-Next action: cp3 M3 (writeCdImage refuses existing targets, wx)
+Last commit: (this) cp3 M3; cp2 2e71a60b1; cp1 4431d3863
+Done: cp1 M1 (authenticateSealedEnd before rename; stub-FFmpeg test); cp2 M2 (convertMixTemplates/convertTrackPresets in encryptAll/decryptAll + on load; protected templates kept sealed in mixtemplates.protected-kept.enc while encryption is off); cp3 M3 (writeCdImage refuses existing .bin/.cue/.pq.txt/.md5/.part, wx; refuse chosen over unique name)
+Next action: cp4 M4 (BlockPool allocation failure -> error reply)
 Failing: none
 Files in progress (uncommitted): none
 

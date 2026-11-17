@@ -206,6 +206,18 @@ test('BIN/CUE/PQ/MD5 image from WAV sources: sample-exact placement, crossfade, 
     const bad = await verifyCdImage(res.files!.cue)
     assert.equal(bad.ok, false)
     assert.deepEqual(bad.problems, ['Album.bin does not match its checksum.'])
+    // A second image with the same name in the same folder is refused; the first one stays byte for byte.
+    const before = await readFile(res.files!.bin)
+    const again = await writeCdImage({ outDir: dir, baseName: 'Album', album, trackWavs: [t1, t2, t3] })
+    assert.equal(again.ok, false)
+    assert.equal(again.issues.at(-1)!.code, 'exists')
+    assert.ok((await readFile(res.files!.bin)).equals(before))
+    // Any one leftover target (here only the MD5 list) is enough to refuse.
+    await rm(res.files!.bin)
+    await rm(res.files!.cue)
+    await rm(res.files!.pq)
+    assert.equal((await writeCdImage({ outDir: dir, baseName: 'Album', album, trackWavs: [t1, t2, t3] })).issues.at(-1)!.code, 'exists')
+    assert.ok(!(await readdir(dir)).some((f) => f.endsWith('.part') || f === 'Album.bin'))
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
