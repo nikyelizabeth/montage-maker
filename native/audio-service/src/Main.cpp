@@ -123,6 +123,7 @@ int requiredVersion (const juce::String& t)
     if (t == "midiRetroSet" || t == "midiRetroRead" || t == "midiRetroClear") return 40; // retrospective MIDI history
     if (t == "pdcLowLatency") return 41; // R12b low-latency record mode
     if (t == "streamClip" || t == "streamBudget") return 42; // R12b disk-streamed sampler samples
+    if (t == "noteRepeatSet") return 42; // R14xb note repeat on the engine clock (new request only, no protocol bump)
     static const char* v5[] = { "recConfigure", "recTrack", "recStart", "recStop", "recStatus", "setNullInput", "recSinkRead", "recPull", "setInsert", "tunerTap", "tunerRead" };
     for (auto* n : v5)
         if (t == n) return 5;
@@ -1125,6 +1126,7 @@ struct Request
     std::vector<std::vector<uint8_t>> midiTestMessages;
     std::vector<mmmidi::SystemPacket> midiSystemPackets; // midiOutputSystem (protocol 26): MTC, dueNs on the host clock
     std::vector<mmmidi::Event> midiEvents;
+    mmrepeat::Musical noteRepeat; // noteRepeatSet (R14xb)
     // DAW-D8c checkpoint 4 (test-hooks only): graph track id -> MIDI track number for instrumentPrepare.
     std::vector<std::pair<std::string, uint32_t>> instrumentTracks;
     std::vector<mmsynth::Parameters> instrumentVoices; // parallel to instrumentTracks (default voice when the wire entry has no `voice`)
@@ -1249,6 +1251,7 @@ const char* fieldsFor (const juce::String& t)
     if (t == "midiInputCapture") return "deviceId,on";
     if (t == "midiInputDisconnect") return "deviceId";
     if (t == "midiBatch") return "events";
+    if (t == "noteRepeatSet") return "enabled,track,rate,swing,gate,velocityFollow,fixedVelocity,bpm"; // R14xb
     if (t == "instrumentPrepare") return "tracks";
     if (t == "instrumentActivate" || t == "instrumentRetire" || t == "instrumentStatus") return "";
     if (t == "midiStatus" || t == "midiTestRead" || t == "midiDevices" || t == "midiCancel") return "";
@@ -1590,6 +1593,25 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
         const auto list = obj->getProperty ("events");
         if (! list.isArray() || list.size() < 1 || list.size() > 128) { error = "invalid MIDI batch"; return false; }
         return parseWireMidiEvents (list, out.midiEvents, "invalid MIDI batch", error);
+    }
+    if (t == "noteRepeatSet")
+    {
+        // R14xb: every field required; ranges = sanitizeNoteRepeat() in src/shared/music/noteRepeat.ts. rate is a NOTE_REPEAT_RATES
+        // label, swing 0..100 %, gate 1..100 %, fixedVelocity 1..127, bpm 1..999, track = wire instrument track (0 only when off).
+        auto& m = out.noteRepeat;
+        int64_t i = 0; double d = 0;
+        const auto rate = obj->getProperty ("rate");
+        m.rate = -1;
+        for (int k = 0; k < mmrepeat::kRateCount; ++k) if (rate.isString() && rate.toString() == mmrepeat::kRates[k]) m.rate = k;
+        if (! obj->getProperty ("enabled").isBool() || ! obj->getProperty ("velocityFollow").isBool() || m.rate < 0) { error = "invalid note repeat settings"; return false; }
+        m.enabled = (bool) obj->getProperty ("enabled"); m.velocityFollow = (bool) obj->getProperty ("velocityFollow");
+        if (! intIn (obj->getProperty ("track"), 0, 0xffffffffLL, i)) { error = "invalid note repeat track"; return false; } m.track = (uint32_t) i;
+        if (! intIn (obj->getProperty ("swing"), 0, 100, i)) { error = "note repeat swing must be 0..100"; return false; } m.swing = (int) i;
+        if (! intIn (obj->getProperty ("gate"), 1, 100, i)) { error = "note repeat gate must be 1..100"; return false; } m.gate = (int) i;
+        if (! intIn (obj->getProperty ("fixedVelocity"), 1, 127, i)) { error = "note repeat fixed velocity must be 1..127"; return false; } m.fixedVelocity = (int) i;
+        if (! numIn (obj->getProperty ("bpm"), mmrepeat::kMinBpm, mmrepeat::kMaxBpm, d)) { error = "note repeat tempo must be 1..999 bpm"; return false; } m.bpm = d;
+        if (! mmrepeat::valid (m)) { error = "note repeat needs an instrument track when enabled"; return false; }
+        return true;
     }
     if (t == "instrumentActivate" || t == "instrumentRetire" || t == "instrumentStatus") return true;
     if (t == "instrumentPrepare")
@@ -2670,6 +2692,9 @@ public:
     // authenticated instrumentPrepare/Activate path is checkpoint 4). With no host published the callback runs
     // exactly the old midi.process path. Control thread only, except HostSlot::with() in the audio callback.
     mmsynth::HostSlot instrumentHost;
+    // R14xb: note-repeat settings (`noteRepeatSet`). Written by the control thread, read wait-free by the published host's
+    // dispatch() in the audio callback. Kept across host replacement; default (never published) = off.
+    mmrepeat::Cell noteRepeat;
     // The ONLY authorized MIDI cancel funnel (Stop/locate/device change/close). With a host published it bumps the
     // generation AND publishes it as the expected owner so sources panic and rebind once instead of latching muted.
     void cancelMidi() noexcept
@@ -4011,7 +4036,7 @@ public:
             auto hardware = [&] (const mmmidi::Event& event, int offset) noexcept { midiOutputs.enqueue (event, int64_t (offset) + midiOutputLatency.load (std::memory_order_relaxed), midiBlockNs, sr); };
             // One Handoff consumer per chunk: the published host (instrument tracks to sources, the rest to the same
             // hardware path) or, with no host, exactly the previous midi.process call.
-            if (! instrumentHost.with ([&] (mmsynth::SourceHost& host) noexcept { host.dispatch (m, testHooks, hardware); }))
+            if (! instrumentHost.with ([&] (mmsynth::SourceHost& host) noexcept { host.dispatch (m, testHooks, hardware, &noteRepeat); }))
                 midi.process (m, testHooks, hardware);
             // R12b-hardware-inserts: this chunk's device inputs and the send staging for hardware inserts (pointer stores only).
             // A fresh chunk id per chunk; reset to 0 after the chunk so a render outside the callback never reads these pointers.
@@ -5288,6 +5313,18 @@ int run (const juce::String& pipeName, bool testHooks, bool streamTestRecording,
             else if (! engine.isOpen() && ! engine.isNull()) reply = replyError (req.id, "a clock device must be open");
             else if (! engine.midi.pushBatch (req.midiEvents.data(), req.midiEvents.size())) reply = replyError (req.id, "MIDI queue full or batch precedes the previous batch; none enqueued");
             else reply = replyOk (req.id, engine.midiStatusJson());
+        }
+        else if (req.type == "noteRepeatSet")
+        {
+            // R14xb: control thread publishes; the audio callback picks it up at its next span (never waits on this).
+            if (! engine.noteRepeat.publish (req.noteRepeat)) reply = replyError (req.id, "invalid note repeat settings");
+            else
+            {
+                auto o = makeObject();
+                put (o, "enabled", req.noteRepeat.enabled); put (o, "track", (juce::int64) req.noteRepeat.track);
+                put (o, "rate", juce::String (mmrepeat::kRates[req.noteRepeat.rate])); put (o, "bpm", req.noteRepeat.bpm);
+                reply = replyOk (req.id, o);
+            }
         }
         else if (req.type == "midiTestRead")
         {

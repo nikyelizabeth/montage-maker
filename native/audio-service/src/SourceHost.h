@@ -10,6 +10,7 @@
 #include "OfflineRender.h"
 #include "SamplerSource.h"
 #include "PluginHandoff.h"
+#include "NoteRepeat.h"
 #include <algorithm>
 #include <map>
 #include <chrono>
@@ -633,6 +634,7 @@ class SourceHost
     std::array<std::shared_ptr<HostedSource>, kHostMaxSources> sources {};
     size_t count = 0;
     std::atomic<bool> active { false }, retired { false };
+    mmrepeat::Repeater repeater; // audio thread only (dispatch): R14xb note repeat on the output-sample clock
     SourceHost (mmrt::Engine& e, std::shared_ptr<mmmidi::Handoff> h, uint64_t g) : handoff (std::move (h)), expected (g), bound (g), engine (e) {}
 public:
     // Control thread. The host must not outlive the engine; the caller owns both lifetimes.
@@ -713,7 +715,9 @@ public:
     // in this callback, but the Handoff clock still advanced (global output time) unless retired.
     // Events for non-instrument tracks go to `hardware(e, offset)` (never both); `observe` feeds the Handoff
     // debug observer exactly like Handoff::process.
-    template <typename Hardware> bool dispatch (int frames, bool observe, Hardware&& hardware) noexcept
+    // `repeat` (R14xb, optional): the note-repeat settings cell; while enabled, note-ons for its target track are retriggered on
+    // this span's output-sample clock (NoteRepeat.h) and the matching note-off ends the run. nullptr = no repeat (previous behaviour).
+    template <typename Hardware> bool dispatch (int frames, bool observe, Hardware&& hardware, const mmrepeat::Cell* repeat = nullptr) noexcept
     {
         if (! active.load (std::memory_order_acquire) || retired.load (std::memory_order_acquire)) return false;
         shared->dispatches.fetch_add (1, std::memory_order_relaxed);
@@ -722,17 +726,31 @@ public:
         {
             for (size_t i = 0; i < count; ++i) sources[i]->rebind (exp);
             bound = exp;
+            repeater.clear(); // the sources were just silenced: held runs end without note-offs
         }
         const auto start = int64_t (handoff->outputClock());
         shared->spanStart = start; shared->spanEnd = start + frames; shared->spanValid = true;
+        auto targetOf = [&] (uint32_t track) noexcept -> HostedSource* {
+            for (size_t i = 0; i < count; ++i) if (sources[i]->track == track) return sources[i].get();
+            return nullptr;
+        };
+        auto deliver = [&] (HostedSource* target, const mmmidi::Event& e, int64_t at) noexcept {
+            if (! target->supports (e)) { shared->unsupported.fetch_add (1, std::memory_order_relaxed); return; }
+            if (target->push (at, e)) shared->routed.fetch_add (1, std::memory_order_relaxed);
+        };
+        auto repeated = [&] (const mmmidi::Event& e, int64_t at) noexcept { if (auto* t = targetOf (e.track)) deliver (t, e, at); };
+        repeater.begin (repeat, engine.sampleRate(), start, repeated);
         // Always call: a refused/stale owner still advances the GLOBAL clock (silenced is a latch, generations never return).
         const bool current = handoff->processExpected (frames, exp, observe, [&] (const mmmidi::Event& e, int offset) noexcept {
-                HostedSource* target = nullptr;
-                for (size_t i = 0; i < count; ++i) if (sources[i]->track == e.track) { target = sources[i].get(); break; }
+                HostedSource* target = targetOf (e.track);
                 if (! target) { hardware (e, offset); return; }
-                if (! target->supports (e)) { shared->unsupported.fetch_add (1, std::memory_order_relaxed); return; }
-                if (target->push (start + offset, e)) shared->routed.fetch_add (1, std::memory_order_relaxed);
+                const int64_t at = start + offset;
+                repeater.flush (at, repeated); // generated hits before this event keep the mailbox in time order
+                if (repeater.intercept (e, at, repeated)) return;
+                deliver (target, e, at);
             });
+        if (current) repeater.flush (start + frames, repeated);
+        else repeater.clear();
         if (current && ! shared->silenced.load (std::memory_order_acquire)) return true;
         if (! current && ! shared->silenced.load (std::memory_order_relaxed)
             && (transitioning.load (std::memory_order_acquire) || expected.load (std::memory_order_acquire) != exp))
@@ -753,6 +771,8 @@ public:
         return dispatch (frames, false, [this] (const mmmidi::Event&, int) noexcept { shared->unknownTrack.fetch_add (1, std::memory_order_relaxed); });
     }
     const HostShared& stats() const noexcept { return *shared; }
+    // Tests only (audio-thread state, read when no callback runs): the note repeater.
+    const mmrepeat::Repeater& noteRepeat() const noexcept { return repeater; }
     // DAW-E3e (control thread, status only): summed counters of the hosted plugin instruments' links (atomics).
     struct PluginStats { int sources = 0, connected = 0; uint64_t blocks = 0, silentBlocks = 0, lateEvents = 0, droppedEvents = 0; };
     PluginStats pluginStats() const noexcept

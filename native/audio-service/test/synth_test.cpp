@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cmath>
 #include <algorithm>
+#include <functional>
 #ifdef _WIN32
 #include <malloc.h>
 #endif

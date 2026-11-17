@@ -225,5 +225,53 @@ static void testSourceHost()
         run(true,false,l,r);CHECK(l<1.0e-6f&&r>0.001f,"soloed audio track silences the unsoloed instrument track");
         run(false,true,l,r);CHECK(l>0.001f&&r<1.0e-6f,"soloed instrument track silences the unsoloed audio track");
     }
+    {   // R14xb: note repeat on the engine clock (NoteRepeat.h through SourceHost::dispatch)
+        mmrepeat::Cell cell;mmrepeat::Musical m;
+        CHECK(cell.read(m)&&!m.enabled,"unpublished note repeat reads as off");
+        mmrepeat::Musical bad;bad.enabled=true;bad.track=0;CHECK(!cell.publish(bad),"enabled repeat without a track refused");
+        bad.track=47;bad.rate=6;CHECK(!cell.publish(bad),"unknown rate refused");bad.rate=3;bad.gate=0;CHECK(!cell.publish(bad),"gate 0 refused");
+        bad.gate=50;bad.bpm=0;CHECK(!cell.publish(bad),"bpm 0 refused");
+        mmrepeat::Musical on;on.enabled=true;on.track=47;on.rate=3;on.swing=0;on.gate=50;on.bpm=120;
+        CHECK(cell.publish(on)&&cell.read(m)&&m==on,"settings round-trip through the cell");
+        // Drive spans of `block` frames; events pushed per span. Returns the left channel and the per-span repeater state.
+        struct Run{Buffer out;uint64_t hits=0;int held=0;uint64_t routed=0;};
+        const auto run=[&](const std::vector<Event>& score,int total,int block,const mmrepeat::Cell* c,std::function<void(int,Rig&)> at=nullptr){
+            Rig r(false);Run res{Buffer(total)};size_t pushed=0;
+            for(int pos=0;pos<total;pos+=block){
+                const int n=std::min(block,total-pos);
+                if(at)at(pos,r);
+                while(pushed<score.size()&&score[pushed].sample<pos+n){CHECK(r.signal->pushBatch(&score[pushed],1),"repeat push");++pushed;}
+                Buffer part(n);{Guard g;CHECK(r.host->dispatch(n,false,[](const Event&,int)noexcept{},c),"repeat dispatch");r.e.render(part.l.data(),part.r.data(),n);}
+                std::copy(part.l.begin(),part.l.end(),res.out.l.begin()+pos);
+            }
+            res.hits=r.host->noteRepeat().hits();res.held=r.host->noteRepeat().heldNotes();res.routed=r.host->stats().routed;return res;};
+        const double rate=std::make_unique<mmrt::Engine>(true)->sampleRate();const int step=int(std::llround(0.25*60.0/120.0*rate)); // 1/16 at 120 bpm
+        const int total=step*4,release=step*3+step/3; // note held over hits 0..3, released inside hit 3's gate
+        const std::vector<Event> held{ev(0,Kind::NoteOn,69,47),ev(release,Kind::NoteOff,69,47)};
+        const auto sounding=[](const Buffer& b,int from,int to){float p=0;for(int i=from;i<to;++i)p=std::max(p,std::abs(b.l[size_t(i)]));return p>1.0e-4f;};
+        const uint64_t before=allocations;
+        const auto plain=run(held,total,512,nullptr);
+        CHECK(plain.hits==0&&plain.routed==2&&sounding(plain.out,step/2+10,step-10),"without repeat a held note sounds continuously (2 events)");
+        const auto rep=run(held,total,512,&cell);
+        CHECK(rep.hits==4&&rep.held==0,"1/16 at 120 bpm: hits at 0, 1, 2 and 3 steps while held; note-off ends the run");
+        CHECK(rep.routed==8,"each hit is a note-on plus one note-off (gate end or the release)");
+        CHECK(sounding(rep.out,10,step/2-10)&&!sounding(rep.out,step/2+10,step-10)&&sounding(rep.out,step+10,step+step/2-10),"gate 50%: sound for half a step, silence, next hit on the step");
+        CHECK(!sounding(rep.out,release+10,total),"silence after note-off (no hit after release)");
+        bool same=true;for(int block:{64,480,1000}){const auto other=run(held,total,block,&cell);for(int i=0;i<total;++i)same=same&&std::abs(other.out.l[size_t(i)]-rep.out.l[size_t(i)])<1.0e-6f;}
+        CHECK(same,"repeat timing is sample-exact and independent of the device block size");
+        mmrepeat::Cell swung;auto s=on;s.swing=50;CHECK(swung.publish(s),"swing publish");
+        const auto sw=run(held,total,512,&swung);
+        CHECK(sw.hits==3,"swing 50%: hits at 0, 1.5 and 2 steps; odd hit 3 would be at 3.5 steps, after the release");
+        CHECK(!sounding(sw.out,step+10,step+step/2-10),"swing 50%: silence where the unswung odd hit would sound");
+        CHECK(sounding(sw.out,step+step/2+10,step*2-10),"swing 50%: the odd hit sounds half a step late");
+        mmrepeat::Cell other;auto o=on;o.track=48;CHECK(other.publish(o),"other track publish");
+        const auto off=run(held,total,512,&other);CHECK(off.hits==0&&off.routed==2,"a track other than the target is never repeated");
+        mmrepeat::Cell live;CHECK(live.publish(on),"live publish");auto disabled=on;disabled.enabled=false;
+        const auto stopped=run(held,total,512,&live,[&](int pos,Rig&){if(pos>=step+step/2)live.publish(disabled);});
+        CHECK(stopped.hits==2&&stopped.held==0&&!sounding(stopped.out,step*2,total),"disabling mid-hold ends the run at the next span (note-off sent once)");
+        const auto cancelled=run(held,total,512,&cell,[&](int pos,Rig& r){if(pos>=step+step/2&&pos<step+step/2+512)r.host->cancelMidi();});
+        CHECK(cancelled.hits==2&&cancelled.held==0&&!sounding(cancelled.out,step*2,total),"the cancel funnel (stop/locate) drops held repeats");
+        CHECK(allocations==before,"note repeat allocates nothing on the audio thread");
+    }
     std::puts("PASS test-only source host: single Handoff consumer per span, per-track fan-out, panic on false ownership, no re-dispatch on splits (no service/Main caller)");
 }
