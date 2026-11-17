@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-16 by claude-opus)
-Last commit: cp0+cp1 (design note + senior-engineer consult; master.format / track surroundPan fields + validation)
-Done: cp0 (report design note, 4 accepted blockers), cp1 (model fields, test/surroundModel.test.ts 4/4)
-Next action: cp2 native SurroundPanner.h + TS fixture table + native test target; cp3/cp4 need files outside Owns -> combined follow-up
+Last commit: final (cp2 native kernel + report + log + follow-up)
+Done: cp0, cp1, cp2. Result: partial (cp3/cp4 need files outside Owns)
+Next action: none in this task; follow-up planning/queue/3713c1b-R12b-surround-engine-ui.md
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 # Task
 Overlap-ok: yes (inherits R12b-surround-pan: 1.6.12 audio/native work)
 Model: opus

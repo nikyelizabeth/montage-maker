@@ -1,7 +1,7 @@
 # R12b-surround-pan-wire report
 Agent: claude-opus
 Date: 2026-11-16
-Result: (in progress)
+Result: partial (cp0, cp1, cp2 done; cp3 engine + cp4 UI/help need files outside Owns -> planning/queue/3713c1b-R12b-surround-engine-ui.md)
 
 ## cp0 design note
 
@@ -27,3 +27,40 @@ Recommendations accepted: matrix state lives in `SlotState` (the crossfade copy 
 
 ### Owns gap (decided)
 cp3 needs `src/shared/audioGraph.ts`, `src/shared/audioPlayback.ts`, `native/audio-service/src/Main.cpp` and the automation snapshot builder, none of which are in this task's Owns. I do cp0-cp2 here (all inside Owns) and move cp3-cp4 into one follow-up that lists those files.
+
+## What was delivered
+- **cp1 project fields** (`src/shared/music/model.ts`): optional `master.format` (lcr, 5.1, 7.1, 7.1.4 only; "2.0", mono and anything else refused, so stereo is always "absent") and `MusicTrack.surroundPan` (validated by `parseSurroundPan`; refused on track types without an output). Read keeps the stored object as written (no default filling) and a stereo master keeps panner data. A stereo project reads/saves with no new keys and its graph text has no surround field.
+- **requires-features deferred**: the `requires` stamp lives in `src/shared/montage/migrate.ts` (KNOWN_FEATURES / deriveRequires), outside Owns. Safe meanwhile: the music section keeps unknown keys on every level, so an older build opens such a project as stereo and keeps the fields. Moved to the follow-up cp1.
+- **cp2 native kernel** `native/audio-service/src/SurroundPanner.h`: header-only, audio-thread safe (fixed arrays, no allocation/locks). `computeMatrix` re-implements `surroundPanMatrix` (same layouts and ring order); `sanitize` clamps and maps non-finite values to defaults (consult blocker 4); `fromNorm` mirrors `surroundPanFromNorm`; `Ramp` keeps the begin/addTerm/end split so a track that adds two terms per segment gets the same gains for both (consult blocker 3), snaps on first use and on a format/source-count change.
+- Parity: `test/surroundPanFixture.test.ts` checks the committed table `test/fixtures/surround-pan-matrix.txt` (24 rows: every format x mono/stereo, on-speaker, between speakers, wrap at ±180, elevation, spread, width, LFE) against the TS reference. Native `mm-surround-test` (new CMake target) reads the same table and compares within 1e-6, and `test/surroundNative.test.ts` runs it from `npm test` (skips when not built, like dspEngine.test.ts).
+
+## Commits
+- 58a829964 cp0+cp1: design note + consult findings; model fields; test/surroundModel.test.ts
+- final commit: cp2 (SurroundPanner.h, surround_test.cpp, CMake target, fixture + its TS test, native runner test), report, log line, STATE, follow-up
+
+## Tests (real output)
+- `node --import ./test/ts-hooks.mjs --test test/surroundModel.test.ts test/surroundPan.test.ts test/panLaw.test.ts`: tests 21, pass 21, fail 0.
+- `test/musicModel.test.ts`: dot reporter, 15 dots, no failures.
+- `test/surroundPanFixture.test.ts`: pass 1 (after writing the fixture from the test's printed expected text).
+- `cmake --build native/audio-service/build --config Release --target mm_surround_test`: built `mm-surround-test.exe`.
+- `test/surroundNative.test.ts`: pass 1; native output "fixture parity | rows 24, worst error 5e-11 | stereo, bad source count, sanitising | 5.1 mono source at azimuth 30 plays from L only | ramp: linear per segment, same gains for every term, snap | surround: all passed".
+- `npm run typecheck`: clean. `npm run docs:map`: regenerated (new module/test files).
+- Full `npm test` (once, before the last commit): tests 5547, pass 5539, fail 0, cancelled 0, skipped 8.
+- `npm run test:native`: tests 128, pass 126, fail 0, cancelled 0, skipped 2.
+- Not run: `npm run build` (no UI/build change), RT soak (RtEngine.h not changed: the kernel is not on the RT path yet).
+
+## UI self-review
+No UI in this task (cp4 moved to the follow-up), so no screenshots.
+
+## Decisions
+- Stopped at cp2 for Owns, not for bit-identity: the engine wiring needs audioGraph.ts / audioPlayback.ts / Main.cpp / migrate.ts. Nothing in the engine changed, so stereo output is untouched.
+- No model commands yet (setMasterFormat / setSurroundPan touch the command union, labels and undo tables): with the UI in the follow-up.
+- Fixture kept at 24 rows with 10 significant digits (well below the 1e-6 tolerance) so the committed table stays small and reviewable.
+- `mm-surround-test` is run from `npm test` through test/surroundNative.test.ts; adding it to `test:native` needs package.json (follow-up, optional).
+- Temp file left outside the repo: %TEMP%\mm-gen-surround\gen.ts (an unused generator; running it was refused, harmless).
+
+## Follow-ups
+- planning/queue/3713c1b-R12b-surround-engine-ui.md (Status: ready, large, claude-opus): graph fields + Main.cpp parse + commands + requires stamp; engine wide master with the accepted blockers; automation lanes; Inspector panner, help, shots, one UIREVIEW.
+
+## Manager: delete
+none

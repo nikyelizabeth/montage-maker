@@ -131,6 +131,16 @@ set_target_properties(mm_meter_scopes_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
     OUTPUT_NAME "mm-meter-scopes-test")
 
+# Surround panner kernel (R12b): parity with the TS reference fixture, ramp, sanitising. Plain C++17.
+# Run: build/Release/mm-surround-test.exe
+add_executable(mm_surround_test test/surround_test.cpp)
+target_include_directories(mm_surround_test PRIVATE src)
+target_compile_definitions(mm_surround_test PRIVATE MM_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/../../test/fixtures")
+set_target_properties(mm_surround_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}/Release"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}/Debug"
+    OUTPUT_NAME "mm-surround-test")
+
 # Recording core tests (DAW-C2): plain C++17, simulated input. Run: build/Release/mm-rec-test.exe
 add_executable(mm_rec_test test/rec_test.cpp)
 target_include_directories(mm_rec_test PRIVATE src)
