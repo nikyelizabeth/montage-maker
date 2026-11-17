@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-16 by claude-opus)
-Last commit: (cp1+cp2 code commit in progress)
-Done: cp1 role tags + DME stem mode (src/shared/music/dmeRoles.ts; audioRender StemMode 'dme'/STEM_MODES/planStems; exportGoals Stems > Dialogue, music, effects + stemModeText; RenderMixDialog option); cp2 Combined auto-map (combined bridge + all clips from project media -> dialogue). test/dmeRoles 6/6, exportMusicRoute 6/6, native dmeStemsNative 1/1 (2 LSB = 3-stem rounding bound), typecheck clean.
-Next action: help page docs/help/music/dme-stems.md + COVERAGE + offline help, harness check + shots, report, log, full npm test + build, last commit.
+Last commit: 0ab7daa30 code; final commit = help, harness, report (task done)
+Done: TASK DONE. Help music/dme-stems.md + COVERAGE + README + offline help; harness r12b-dme passAll, shots; report planning/reports/R12b-dme.md; build ok. cp1 role tags + DME stem mode (src/shared/music/dmeRoles.ts; audioRender StemMode 'dme'/STEM_MODES/planStems; exportGoals Stems > Dialogue, music, effects + stemModeText; RenderMixDialog option); cp2 Combined auto-map (combined bridge + all clips from project media -> dialogue). test/dmeRoles 6/6, exportMusicRoute 6/6, native dmeStemsNative 1/1 (2 LSB = 3-stem rounding bound), typecheck clean.
+Next action: none (follow-up R12b-dme-picker proposed in the report; not queued, planning/queue* is Must-not-touch)
 Failing: none
-Files in progress (uncommitted): none after the code commit
+Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus

@@ -164,7 +164,7 @@ export const AUDIO_GOALS: Record<AudioGoalId, AudioGoal> = {
     id: 'stems',
     kind: 'audio',
     label: 'Stems',
-    blurb: 'One file per track or group',
+    blurb: 'One file per track, group or role',
     where: [
       { id: 'tracks', label: 'One file per track', container: 'wav', stems: 'tracks', quality: 'balanced', why: '24-bit WAV per track is what mixing engineers and other DAWs expect.' },
       { id: 'groups', label: 'One file per group', container: 'wav', stems: 'groups', quality: 'balanced', why: 'One 24-bit WAV per folder or group keeps the session small.' },
