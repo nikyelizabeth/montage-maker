@@ -12,9 +12,9 @@ Tests: typecheck + targeted test files per checkpoint; affected native test targ
 Patent: none known
 
 ## STATE (updated 2026-11-17 by claude-opus)
-Last commit: (this) cp4+cp5 native; cp3 ba692023b; cp2 2e71a60b1; cp1 4431d3863
-Done: cp1 M1 (authenticateSealedEnd before rename; stub-FFmpeg test); cp2 M2 (convertMixTemplates/convertTrackPresets in encryptAll/decryptAll + on load; protected templates kept sealed in mixtemplates.protected-kept.enc while encryption is off); cp3 M3 (writeCdImage refuses existing .bin/.cue/.pq.txt/.md5/.part, wx; refuse chosen over unique name); cp4 M4 (pool creation catches bad_alloc/system_error -> "not enough memory for the stream budget"; native max 4 GiB) + cp5 L2 L3 L4 L5 L6 L8 native (L7: TS already refuses, no change)
-Next action: cp6 TS lows (L1 commands.ts tooltips, L9 scratch graph file, L10 data-disc blank media, L11 pathUnderRoot, L12 maintHealth), then cp7 full npm test + test:native, report, log, Status done
+Last commit: (this) cp6 TS lows; cp4+cp5 35bb0308f; cp3 ba692023b; cp2 2e71a60b1; cp1 4431d3863
+Done: cp1 M1 (authenticateSealedEnd before rename; stub-FFmpeg test); cp2 M2 (convertMixTemplates/convertTrackPresets in encryptAll/decryptAll + on load; protected templates kept sealed in mixtemplates.protected-kept.enc while encryption is off); cp3 M3 (writeCdImage refuses existing .bin/.cue/.pq.txt/.md5/.part, wx; refuse chosen over unique name); cp4 M4 (pool creation catches bad_alloc/system_error -> "not enough memory for the stream budget"; native max 4 GiB) + cp5 L2 L3 L4 L5 L6 L8 native (L7: TS already refuses, no change); cp6 L1 L9(comment, confirmed restricted job folder) L10(physically blank) L11 L12
+Next action: cp7 full npm test + test:native once, report, CODEX-LOG line, Status done
 Failing: none
 Files in progress (uncommitted): none
 

@@ -120,7 +120,9 @@ test('runner (simulated child): data script handed over, drives parsed, progress
 })
 
 test('script: blank media only, never erases or appends, disc closed, changed files refused', () => {
-  assert.match(DATA_BURN_SCRIPT, /MediaHeuristicallyBlank\) \{ Fail 'not-blank'/)
+  // physically blank only: "heuristically blank" can be true for a used rewritable disc whose data Windows does not know
+  assert.match(DATA_BURN_SCRIPT, /MediaPhysicallyBlank\) \{ Fail 'not-blank'/)
+  assert.ok(!/MediaHeuristicallyBlank/.test(DATA_BURN_SCRIPT), 'no heuristic blank check anywhere (drive list included)')
   assert.ok(!/MsftDiscFormat2Erase|EraseMedia|MultisessionInterfaces|ImportFileSystem/i.test(DATA_BURN_SCRIPT), 'the script must not erase or append to media')
   assert.match(DATA_BURN_SCRIPT, /ForceMediaToBeClosed = \$true/)
   assert.match(DATA_BURN_SCRIPT, /Fail 'changed'/)

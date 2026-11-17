@@ -23,6 +23,7 @@ import {
   neutralMaintHealthSnapshot,
   readMaintReportSummary,
   registerMaintIpc,
+  removeOwnTempEntry,
   resolveMaintReportToOpen
 } from '../src/main/maintHealth'
 import { DECOY_REPLIES } from '../src/main/decoy'
@@ -119,6 +120,20 @@ typecheck WARN over budget
   assert.equal(s.majorRows, 1)
   assert.ok(s.metricWarnings >= 1)
   assert.match(s.excerpt, /MAINT report/)
+})
+
+test('removeOwnTempEntry deletes only an allowlisted entry strictly inside the temp root', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'mm-maint-rm-'))
+  try {
+    await mkdir(path.join(root, 'mm-qa-abc'))
+    await writeFile(path.join(root, 'keep.txt'), 'x')
+    await removeOwnTempEntry(root, 'mm-qa-abc')
+    assert.deepEqual((await import('node:fs')).readdirSync(root), ['keep.txt'])
+    await assert.rejects(removeOwnTempEntry(root, 'mm-h1'), /allowlisted/)
+    await assert.rejects(removeOwnTempEntry(root, '..'), /allowlisted|escapes/)
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })
 
 test('isOwnTempName + planTempPrune never select foreign folders', () => {

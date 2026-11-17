@@ -260,7 +260,9 @@ export function scratchRouting(sealedFile: string, work: string, plain: (args: s
   const run = async (args: string[], opts: ScratchRunOpts = {}): Promise<void> => {
     if (!isSealedDst(args[args.length - 1])) return plain(args, opts)
     const i = args.indexOf('-filter_complex')
-    // Windows refuses command lines over 32,767 characters: a long graph goes in a file, as runFfmpeg does.
+    // Windows refuses command lines over 32,767 characters: a long graph goes in a file, as runFfmpeg does. The graph is
+    // filter text, not media (it can hold drawtext titles); `work` is the export's job folder, which renderDirs places in the
+    // restricted private folder whenever the export reads protected content (privateRender.ts), and it is removed below.
     if (i < 0 || args.reduce((n, a) => n + a.length + 3, 0) <= 24_000) return sealedRun(args, opts)
     const script = path.join(work, `graph-${randomBytes(8).toString('hex')}.txt`)
     await writeFile(script, args[i + 1])

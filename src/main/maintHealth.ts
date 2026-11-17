@@ -283,7 +283,8 @@ export async function removeOwnTempEntry(tempRoot: string, rel: string): Promise
   const full = path.join(tempRoot, ...rel.split('/'))
   const resolved = path.resolve(full)
   const root = path.resolve(tempRoot)
-  if (resolved !== root && !resolved.startsWith(root + path.sep)) {
+  // Strictly inside: the root itself is never a deletable entry (a recursive rm of the temp root would take everything).
+  if (!resolved.startsWith(root + path.sep) || resolved.length <= root.length + 1) {
     throw new Error('Refused: path escapes temp root.')
   }
   let st: import('node:fs').Stats

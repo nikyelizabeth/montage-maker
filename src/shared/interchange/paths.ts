@@ -62,11 +62,31 @@ export function isNetworkPath(ref: string): boolean {
   return false
 }
 
-/** True when `path` is under `root` (both absolute). Case-insensitive. */
+/**
+ * True when `path` is under `root` (both absolute). Case-insensitive. `.` and `..` segments are resolved first (no file
+ * system access), so `<root>/../x` is outside; a `..` that climbs above the path's own start makes it never match.
+ */
 export function pathUnderRoot(path: string, root: string): boolean {
-  const norm = (p: string): string => p.replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()
+  const norm = (p: string): string | null => {
+    const parts = p.replace(/\\/g, '/').toLowerCase().split('/')
+    const out: string[] = []
+    for (let i = 0; i < parts.length; i++) {
+      const seg = parts[i]
+      // keep the empty leading segments of `/x` and `//host/share` (index 0, and 1 for a UNC start)
+      if (seg === '' && (i === 0 || (i === 1 && parts[0] === '' && parts.length > 2))) { out.push(seg); continue }
+      if (seg === '' || seg === '.') continue
+      if (seg === '..') {
+        if (out.length === 0 || out[out.length - 1] === '' || /^[a-z]:$/.test(out[out.length - 1])) return null
+        out.pop()
+        continue
+      }
+      out.push(seg)
+    }
+    return out.join('/')
+  }
   const r = norm(root)
   const p = norm(path)
+  if (r === null || p === null || r === '') return false
   return p === r || p.startsWith(`${r}/`)
 }
 

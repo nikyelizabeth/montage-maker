@@ -235,7 +235,7 @@ if ($plan.mode -eq 'data-drives') {
         try {
           if ($f.IsCurrentMediaSupported($r)) {
             $f.Recorder = $r; $type = [int]$f.CurrentPhysicalMediaType
-            if ($f.MediaHeuristicallyBlank) { $media = 'blank'; $free = [int64]$f.FreeSectorsOnMedia * 2048 } else { $media = 'not-blank' }
+            if ($f.MediaPhysicallyBlank) { $media = 'blank'; $free = [int64]$f.FreeSectorsOnMedia * 2048 } else { $media = 'not-blank' }
           } else { $media = 'none' }
         } catch { $media = 'none' }
       }
@@ -260,7 +260,9 @@ if ($plan.mode -eq 'data-burn') {
   if (-not $fmt.IsCurrentMediaSupported($rec)) { Fail 'no-media' 'Put a blank CD, DVD or Blu-ray disc in the drive.' }
   $fmt.Recorder = $rec
   $fmt.ClientName = 'Montage Mirage'
-  if (-not $fmt.MediaHeuristicallyBlank) { Fail 'not-blank' 'The disc in the drive is not blank. Use a blank disc (the burner never erases a disc).' }
+  # Physically blank only: on rewritable media (DVD+RW, BD-RE) "heuristically blank" can be true for data Windows does
+  # not recognise, which this burn would overwrite. A used rewritable disc must be erased elsewhere first.
+  if (-not $fmt.MediaPhysicallyBlank) { Fail 'not-blank' 'The disc in the drive is not blank. Use a blank disc (the burner never erases a disc, including rewritable ones).' }
   $free = [int64]$fmt.FreeSectorsOnMedia * 2048
   if ($free -gt 0 -and [int64]$p.estimateBytes -gt $free) { Fail 'too-big' 'The files do not fit on the disc in the drive.' }
   $fmt.ForceMediaToBeClosed = $true

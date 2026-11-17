@@ -20,6 +20,7 @@ import {
   hasUnsafeDoctype,
   isNetworkPath,
   mediaPathFromRef,
+  pathUnderRoot,
   resolveMediaRef,
   parseEdl,
   parseFcp7,
@@ -327,6 +328,20 @@ test('network/UNC references are never checked on disk and are reported for manu
   const local: string[] = []
   assert.equal(resolveMediaRef('C:\\clips\\a.mp4', local, opts), 'C:\\clips\\a.mp4')
   assert.deepEqual(calls, ['C:\\clips\\a.mp4'])
+})
+
+test('pathUnderRoot resolves . and .. before comparing (no escape from the media root)', () => {
+  assert.equal(pathUnderRoot('C:\\media\\a.mp4', 'C:\\media'), true)
+  assert.equal(pathUnderRoot('c:/MEDIA/sub/./b.mp4', 'C:\\media\\'), true)
+  assert.equal(pathUnderRoot('C:\\media\\sub\\..\\a.mp4', 'C:\\media'), true)
+  assert.equal(pathUnderRoot('C:\\media\\..\\secret\\a.mp4', 'C:\\media'), false)
+  assert.equal(pathUnderRoot('C:\\media\\..\\media2\\a.mp4', 'C:\\media'), false)
+  assert.equal(pathUnderRoot('C:\\media2\\a.mp4', 'C:\\media'), false)
+  assert.equal(pathUnderRoot('C:\\..\\..\\media\\a.mp4', 'C:\\media'), false)
+  assert.equal(pathUnderRoot('\\\\host\\share\\media\\a.mp4', '\\\\host\\share\\media'), true)
+  assert.equal(pathUnderRoot('\\\\host\\share\\media\\..\\x', '\\\\host\\share\\media'), false)
+  const missing: string[] = []
+  assert.equal(resolveMediaRef('C:\\media\\..\\secret\\a.mp4', missing, { mediaRoot: 'C:\\media' }), null)
 })
 
 test('golden round-trip: OTIO export → parse → clip times/paths/speed', () => {
