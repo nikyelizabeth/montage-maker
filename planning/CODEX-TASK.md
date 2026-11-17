@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-16T17:00 by claude-opus)
-Last commit: (cp1 commit in progress)
-Done: cp1 per-step tooltips (ParamSpec.stepTitles, oversampleParam(def, exactLatency), InsertEditor segmented passes title); test in test/insertEditor.test.tsx
-Next action: cp2 extend planning/app/checks/me4-oversample-dynamics.mjs to 7 themes x 2 sizes + focus + tooltip
+Last commit: 86ac34d7a (cp1); cp2+cp3 commit in progress
+Done: cp1 per-step tooltips; cp2 check 7 themes x 1366/1440 + real-key focus shot, passAll both sizes, 30 shots Read; cp3 Dry/wet rendered before Oversampling (fx/InsertEditor.tsx); cp4 help wording unchanged -> no md/offline help change
+Next action: cp5 report + full npm test once + final commit
 Failing: none
 Files in progress (uncommitted): none
 

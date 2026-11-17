@@ -107,6 +107,8 @@ test('every Oversampling pill names its latency cost in a tooltip (saturation, c
     const pills = q('[data-testid="fx-param"][data-key="oversample"] [role="tab"]')
     assert.equal(pills.length, 4, `${t}: four pills`)
     for (const p of pills) assert.match(p.getAttribute('title') ?? '', /latency/, `${t} ${p.textContent}: tooltip names latency`)
+    const order = q('.fx-params > .fx-param').map((e) => e.getAttribute('data-key'))
+    assert.deepEqual(order.slice(-2), ['mix', 'oversample'], `${t}: Dry/wet stays with the knobs, Oversampling ends the grid`)
     const titles = pills.map((p) => p.getAttribute('title'))
     assert.equal(titles[0], 'No oversampling: no added latency')
     if (t === 'limiter') assert.equal(titles[3], 'Less aliasing; adds latency and about 8x the CPU', 'limiter: no number (rate / Peak mode dependent)')

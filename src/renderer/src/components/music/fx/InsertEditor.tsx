@@ -376,8 +376,11 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
         <div className="fx-params">
           {specs.map((s, k) => (s.hidden || (conv && k === sourceIndex) ? null : s.key === 'keySource' && keySource ? (
             <Fragment key={s.key}>{control(k)}<KeySourceControl picker={keySource} /></Fragment>
+          ) : s.key === 'oversample' ? (
+            // Dry/wet stays with the knobs; the advanced Oversampling choice ends the grid instead of sharing a row with a knob
+            <Fragment key={s.key}>{mixControl}{control(k)}</Fragment>
           ) : control(k)))}
-          {mixControl}
+          {specs.some((s) => s.key === 'oversample') ? null : mixControl}
         </div>
       )}
       {notice ? <output role="status" className="fx-notice">{notice}</output> : null}
