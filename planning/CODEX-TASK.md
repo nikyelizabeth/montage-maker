@@ -1,11 +1,11 @@
-﻿## STATE (updated 2026-11-16T19:10 by claude-opus)
-Last commit: (this commit) cp2 engine wide master
-Done: cp1 (graph fields, Main.cpp parse, commands, requires; test/surroundGraph.test.ts). cp2 (SlotState Ramp, surroundBegin targets per mix call, addMasterTermsWide serial + parallel join, accW zero/fold inside each mix call, snaps on slot snap / format change / stop, fadeCopy member, foldGains in SurroundPanner.h; rt_test testSurroundMaster passes at 0/1/3 workers; RT soak NOT run: needs QUIET)
-Next action: cp3 automation lanes surroundAzimuth..surroundLfe (automation.ts AUTOMATION_PROPS) -> engine snapshot -> surroundPanAt() in RtEngine.h reads them once per segment; offline render test
+﻿## STATE (updated 2026-11-16T20:05 by claude-opus)
+Last commit: (this commit) cp4 UI + help + report; task closed as partial
+Done: cp1 (4b2d94f8a), cp2 (caf072e1b), cp4 (SurroundPanner.tsx + MasterFormatField, Inspector mounts, help page + COVERAGE + offline help, harness check PASS + 6 shots, self-review). Report planning/reports/R12b-surround-engine-ui.md. Full npm test 5554/5546/0 fail/8 skip; test:native 128/126/0 fail/2 skip.
+Next action: none here. cp3 lanes + protocol gate + Labs row + UI polish + RT soak -> planning/queue/3713c1c-R12b-surround-lanes.md; UIREVIEW -> planning/queue/3713c1d-UIREVIEW-R12b-surround-panner.md
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 # Task
 Overlap-ok: yes (inherits R12b-surround-pan-wire: 1.6.12 audio/native work)
 Model: opus

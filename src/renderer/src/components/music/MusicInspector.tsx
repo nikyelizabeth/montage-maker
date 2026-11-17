@@ -21,6 +21,8 @@ import type { NoteEdit } from '../../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../../shared/music/midi'
 import { getDocumentSerial } from '../../store/project'
 import { noteName } from '../../../../shared/music/pianoKeys'
+import type { SurroundPanFormat } from '../../../../shared/music/surroundPan'
+import { MasterFormatField, SurroundPanner } from './SurroundPanner'
 import './musicInspector.css'
 
 /**
@@ -105,11 +107,12 @@ function SongBody({ section }: Props): React.JSX.Element {
       <p className="muted">
         {section.tracks.length} tracks · master {dbLabel(section.master.gainDb)} dB
       </p>
+      <MasterFormatField section={section} />
     </div>
   )
 }
 
-function TrackBody({ track }: { track: MusicTrack }): React.JSX.Element {
+function TrackBody({ track, format }: { track: MusicTrack; format?: SurroundPanFormat }): React.JSX.Element {
   if (track.type !== 'audio') return <p className="muted">Saved track data is kept. Playback and editing for this track type are unavailable in this version.</p>
   return (
     <div className="inspector-fields" data-testid="inspector-track">
@@ -118,6 +121,7 @@ function TrackBody({ track }: { track: MusicTrack }): React.JSX.Element {
       <NumberField label="Pan (-1 left … 1 right)" value={track.pan} min={-1} max={1} step={0.05} testId="insp-track-pan" onCommit={(pan) => note(musicCommand({ op: 'setTrack', id: track.id, pan }))} />
       <Switch label="Mute" checked={track.mute} testId="insp-track-mute" onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, mute: !track.mute }))} />
       <Switch label="Solo" checked={track.solo} testId="insp-track-solo" onChange={() => note(musicCommand({ op: 'setTrack', id: track.id, solo: !track.solo }))} />
+      <SurroundPanner track={track} format={format} />
     </div>
   )
 }
@@ -185,7 +189,7 @@ export function MusicInspector({ section }: Props): React.JSX.Element {
   const defs: Record<string, SectionDef> = {
     [MUSIC_SECTIONS.musicProject]: { id: MUSIC_SECTIONS.musicProject, title: 'Song', summary: 'Tempo, time signature, sample rate', open: OPEN, body: <SongBody section={section} /> }
   }
-  if (track) defs[MUSIC_SECTIONS.audioTrack] = { id: MUSIC_SECTIONS.audioTrack, title: track.name, summary: 'Name, gain, pan, mute, solo', open: OPEN, body: <TrackBody track={track} /> }
+  if (track) defs[MUSIC_SECTIONS.audioTrack] = { id: MUSIC_SECTIONS.audioTrack, title: track.name, summary: 'Name, gain, pan, mute, solo', open: OPEN, body: <TrackBody track={track} format={section.master.format} /> }
   if (clipFound) {
     const source = clipFound.media.kind === 'music' ? section.sources?.find((s) => s.id === clipFound.media.id) : undefined
     defs[MUSIC_SECTIONS.audioClip] = { id: MUSIC_SECTIONS.audioClip, title: 'Clip', summary: 'Start, source, gain, fades, split and duplicate', open: OPEN, body: <ClipBody clip={clipFound} sampleRate={section.sampleRate} source={source} selected={sel.clips} /> }
