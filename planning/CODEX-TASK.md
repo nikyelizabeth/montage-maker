@@ -1,32 +1,42 @@
-﻿## STATE (updated 2026-11-17T13:40:00Z by cursor)
-Last commit: (pending) FIX-QA-1.6.12 report + Status done
-Done: cp1–cp4; qa:ui 725/1/5 blocking 1 (browser real-clicks); full npm test 5759/5749/0 fail/10 skip; gated QA re-queued 3716b
-Next action: stop (task complete this session)
-Failing: health:check needs manager --update; browser real-clicks ENVIRONMENT-BLOCKED (onBar false)
-Files in progress (uncommitted): report, queue-gated/3716b, CODEX-TASK, CODEX-LOG
+﻿## STATE (updated 2026-11-17 by claude-opus)
+Last commit: REVIEW-1.6.12-full report commit (this task's only commit)
+Done: full review; report planning/reports/REVIEW-1.6.12-full.md; H1 -> queue/3716a3-FIX-rt-graph-reclaim-race.md; M1-M4 + L1-L12 -> queue/3716a4-FIX-REVIEW-1.6.12-full-medium-low.md
+Next action: none (task done); runner picks 3716a3
+Failing: none
+Files in progress (uncommitted): none
 
+# 3716a2 REVIEW-1.6.12-full: complete code + security review of 1.6.12 (Opus)
+
+Id: REVIEW-1.6.12-full
 Status: done
 Model: opus
-Agents: claude-opus,cursor
-Id: FIX-QA-1.6.12
+Agents: claude-opus
 Release: 1.6.12
 Lane: A
-Size: medium
-Depends: REVIEW-1.6.12b-fixes
-Owns: src/renderer/src/components/LyricsHost.tsx; src/renderer/src/components/lyricsPanel.tsx; src/renderer/src/components/MenuBarBindings.tsx; src/renderer/src/components/music/Arrangement.tsx; src/renderer/src/components/music/SamplePencil.tsx; src/renderer/src/components/sourceMonitor.css; src/renderer/src/components/trimMode.css; planning/app baselines for deliberate settings/profile/browser changes; scripts/health baseline (only per checkpoint 3); planning/reports/FIX-QA-1.6.12.md
-Must-not-touch: stable install; docs/automation/exposed-commands.json
-Patent: none known
-Tests: typecheck; npm run qa:ui (pr matrix) once at the end; full npm test once before the last commit
+Size: large
+Depends: REVIEW-1.6.12
+Owns: planning/reports/REVIEW-1.6.12-full.md, planning/queue/ (new FIX task files only)
+Must-not-touch: product code (review only; fixes go into new FIX task files), runner/release scripts, stable install
+Tests: none required (review); run targeted tests only to confirm a suspected bug
 
-# Goal
-Close the blocking findings of planning/reports/QA-1.6.12.md so QA-1.6.12 can be re-run.
+# Why
+REVIEW-1.6.12 (04:05) was run by Sonnet in two short passes and its report lists a large "Not reviewed" section. 1.6.12 is the
+largest audio release and includes security work (sealed scratch intermediates, mix-template sealed store, key vault). Manager
+rules: reviews and security reviews use Opus. This task completes the review before prep/release.
 
-## Checkpoints
-1. Design-token lint: replace raw fontSize/colour with tokens in the 7 listed files. Done when the lint check passes.
-2. Visual diffs: explain settings/profile/browser diffs. Refresh baselines only for rows a deliberate, reviewed change touched (`node planning/app/restore-baselines.mjs` afterwards); fix real regressions. Done when settings/profile/browser rows pass or each remaining diff is justified in the report.
-3. health:check: fix the new cycles/complexity where small (e.g. requiredVersion, onDrop); otherwise list each in the report and propose a reviewed `--update` for the manager. Never update the baseline silently.
-4. Re-run qa:ui; then re-queue QA-1.6.12 (gated) for a clean run.
+# Scope (everything in REVIEW-1.6.12's "Not reviewed" list, plus)
+1. RT/native: surround panner + master format, multiband, de-esser, sidechain routing, VCA/macros, modulation, hardware inserts,
+   record-on-signal, low-latency/retrospective record, disk-streaming sampler: no allocation/locks/IO on the audio thread,
+   bounds/channel-count checks, denormals, sanitising of NaN/inf.
+2. Security: SEC scratch intermediates (all cp's incl. cp3b): mmenc writes stay SEQUENTIAL ONLY, no sealed-chunk rewrite (AES-GCM
+   nonce reuse), backward seek fails closed (EIO), MMENC2/aadOf/DomainWrap/KDF formats unchanged; mix-template/snapshot sealed
+   store; key vault still dark behind MM_KEY_VAULT=1, strict mode off, no re-encryption; automation exposed-commands additions
+   in 1.6.12 (labs.*, timeline.editIndex, playback.shuttle*, music.clipOffline*) are safe under token+scope.
+3. Data safety: project format changes additive only (optional fields + requires-features), migrations back up first; nothing
+   can delete projects/profiles/keys or lock users out; hidden profiles never shown.
+4. Discs/CD/DDP: no copy-protection circumvention, real-disc tests stay opt-in (MM_REAL_DISC_TESTS=1).
+5. Licensing: no GPL/AGPL code or SDK linked; no brand/trademark names in UI/help/presets.
 
-## Manager decisions
-- browser real-clicks driver failure: ENVIRONMENT-BLOCKED for private drafts; investigate only why the driver exits 1 although all sub-checks are true.
-- Nightly matrix and packaged key-vault check still needed in the re-run of QA-1.6.12.
+# Done when
+Report planning/reports/REVIEW-1.6.12-full.md with findings by severity. Every critical/high has a FIX task file (Status: ready,
+numbered 3716a3+ so it runs before 3716c prep). Medium/low go into one combined follow-up task. Result: done.
