@@ -1,8 +1,9 @@
-import { StrictMode, useEffect, useMemo } from 'react'
+import { StrictMode, useCallback, useEffect, useMemo } from 'react'
 import { createRoot } from 'react-dom/client'
 import { montageTimeline } from '../../shared/montage/generate'
 import { layoutLabel, parseResolution } from '../../shared/montage/layouts'
 import { insertedLabel } from '../../shared/montage/scenes'
+import { POPOUT_SHORTCUTS } from '../../shared/shortcuts'
 import { isPanel, isSection, type PanelId } from '../../shared/workspace'
 import { canPopOut, panelTitle } from '../../shared/panelRegistry'
 import { BrowserView } from './components/BrowserView'
@@ -15,8 +16,11 @@ import { Arrangement } from './components/music/Arrangement'
 import { setMusicPlayhead } from './store/musicTransport'
 import { TimelineView } from './components/TimelineView'
 import { EditIndexBody, HistoryBody, JobsBody, MixerBody, SectionsBody, sectionTitle } from './components/ViewPanels'
+import { registerCommands } from './store/commands'
+import { effectiveCommands, initKeymapFromStorage } from './store/keymap'
 import { startViewMode, useShared, viewRedo, viewUndo } from './store/viewReplica'
 import { startViewUi, uiCmd, uiSet, useUi } from './store/viewUi'
+import { useShortcuts } from './useShortcuts'
 import './styles.css'
 
 /**
@@ -124,6 +128,29 @@ function ViewApp({ panel, section }: { panel: string; section?: string }): React
   const shared = useShared()
   useEffect(() => startViewMode(), [])
   useEffect(() => startViewUi(), [])
+  // Same profile keymap as the editor so remapped undo/redo/lock chords match (separate renderer context).
+  useEffect(() => {
+    initKeymapFromStorage()
+  }, [])
+  // Pop-out subset only: undo / redo / lock through the shared effective table (POPOUT_SHORTCUTS).
+  useEffect(
+    () =>
+      registerCommands({
+        'edit.undo': { run: () => void viewUndo() },
+        'edit.redo': { run: () => void viewRedo() },
+        'security.lockNow': {
+          run: () => {
+            // Views cannot invoke settings; security:lock may also be editor-only — best-effort.
+            void window.api.security.lock().catch(() => {})
+          }
+        }
+      }),
+    []
+  )
+  const isUnlocked = useCallback(() => true, [])
+  const getStudio = useCallback(() => 'video' as const, [])
+  const list = useCallback(() => effectiveCommands(), [])
+  useShortcuts(isUnlocked, getStudio, { ids: POPOUT_SHORTCUTS, list })
   // The pop-out's title strip is the window's drag region when the window draws its own caption buttons.
   useEffect(() => {
     const o = (navigator as Navigator & { windowControlsOverlay?: { visible: boolean } }).windowControlsOverlay
@@ -148,7 +175,7 @@ function ViewApp({ panel, section }: { panel: string; section?: string }): React
         </h2>
         {edits && shared && (
           <>
-            <button data-testid="view-undo" disabled={!shared.undoLabel} title={shared.undoLabel ? `Undo ${shared.undoLabel} (Ctrl+Z in the main window)` : 'Nothing to undo'} onClick={() => viewUndo()}>
+            <button data-testid="view-undo" disabled={!shared.undoLabel} title={shared.undoLabel ? `Undo ${shared.undoLabel}` : 'Nothing to undo'} onClick={() => viewUndo()}>
               Undo
             </button>
             <button data-testid="view-redo" disabled={!shared.redoLabel} title={shared.redoLabel ? `Redo ${shared.redoLabel}` : 'Nothing to redo'} onClick={() => viewRedo()}>

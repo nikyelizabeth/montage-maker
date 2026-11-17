@@ -290,6 +290,10 @@ let live: KeymapState = emptyKeymapState()
 const listeners = new Set<() => void>()
 let hydrateGen = 0
 
+/** Cross-window sync: pop-outs cannot call settings:get, so the editor publishes the live map over BroadcastChannel. */
+const KEYMAP_BC = 'mm.keymap.v1'
+let keymapBc: BroadcastChannel | null = null
+
 export function getKeymapState(): KeymapState {
   return live
 }
@@ -307,6 +311,39 @@ export function subscribeKeymap(fn: () => void): () => void {
 
 function emit(): void {
   for (const fn of listeners) fn()
+}
+
+function ensureKeymapBroadcast(): void {
+  if (keymapBc || typeof BroadcastChannel === 'undefined') return
+  try {
+    keymapBc = new BroadcastChannel(KEYMAP_BC)
+  } catch {
+    return
+  }
+  keymapBc.onmessage = (ev: MessageEvent<{ type?: string; state?: unknown }>) => {
+    const data = ev.data
+    if (!data || typeof data !== 'object') return
+    if (data.type === 'request') {
+      publishKeymapState()
+      return
+    }
+    if (data.type === 'state') {
+      const parsed = parseKeymapState(data.state)
+      if (!parsed) return
+      // Another window's map: apply in memory only (views must not call setSettings).
+      live = persistableKeymap(parsed)
+      emit()
+    }
+  }
+}
+
+function publishKeymapState(): void {
+  ensureKeymapBroadcast()
+  try {
+    keymapBc?.postMessage({ type: 'state', state: persistableKeymap(live) })
+  } catch {
+    /* BroadcastChannel unavailable */
+  }
 }
 
 function readLocalText(storage: Pick<Storage, 'getItem'> | null): string | null {
@@ -346,6 +383,7 @@ export function setKeymapState(next: KeymapState, persist = true): void {
   live = persistableKeymap(next)
   if (persist) void persistKeymapToSettings(live)
   emit()
+  publishKeymapState()
 }
 
 /** Test helper: parse legacy localStorage JSON the same way unlock migration does. */
@@ -370,12 +408,19 @@ export function saveKeymapToStorage(state: KeymapState, storage: Pick<Storage, '
 }
 
 /**
- * Call once when the editor window mounts. Loads `ui.keymap` after unlock; migrates `mm.keymap.v1` once.
+ * Call once when the editor or a pop-out mounts. Loads `ui.keymap` after unlock; migrates `mm.keymap.v1` once.
  * Decoy: empty map, localStorage untouched (so a later real unlock can still migrate).
+ * Pop-outs: settings:get is refused — they request the editor's live map over BroadcastChannel instead.
  */
 export function initKeymapFromStorage(): KeymapState {
   const gen = ++hydrateGen
+  ensureKeymapBroadcast()
   void hydrateKeymapFromProfile(gen)
+  try {
+    keymapBc?.postMessage({ type: 'request' })
+  } catch {
+    /* BroadcastChannel unavailable */
+  }
   return live
 }
 
@@ -385,7 +430,27 @@ async function hydrateKeymapFromProfile(gen: number): Promise<void> {
     const api = typeof window !== 'undefined' ? window.api : undefined
     const security = api?.security?.get ? await api.security.get() : null
     const decoy = !!security?.decoy
-    const settings = !decoy && api?.getSettings ? await api.getSettings() : null
+    let settings: { ui?: { keymap?: unknown } } | null = null
+    let settingsUnavailable = false
+    if (!decoy && api?.getSettings) {
+      try {
+        settings = await api.getSettings()
+      } catch {
+        // Pop-out / restricted window: settings:get refused — BroadcastChannel carries the map.
+        settingsUnavailable = true
+        settings = null
+      }
+    }
+    if (settingsUnavailable) {
+      if (gen !== hydrateGen) return
+      // Do not clobber a map already received from the editor with an empty default.
+      try {
+        keymapBc?.postMessage({ type: 'request' })
+      } catch {
+        /* ignore */
+      }
+      return
+    }
     const localText = decoy ? null : readLocalText(storage)
     const plan = keymapHydrationPlan({
       decoy,
@@ -395,6 +460,7 @@ async function hydrateKeymapFromProfile(gen: number): Promise<void> {
     if (gen !== hydrateGen) return
     live = persistableKeymap(plan.state)
     emit()
+    publishKeymapState()
     if (plan.migrateAndPersist) {
       await persistKeymapToSettings(live)
       clearLocalKeymap(storage)
@@ -404,5 +470,12 @@ async function hydrateKeymapFromProfile(gen: number): Promise<void> {
   } catch {
     if (gen !== hydrateGen) return
     // Fallback: keep memory default; do not pull localStorage when security state is unknown.
+    // Still listen/request so a pop-out can receive the editor's map.
+    ensureKeymapBroadcast()
+    try {
+      keymapBc?.postMessage({ type: 'request' })
+    } catch {
+      /* ignore */
+    }
   }
 }

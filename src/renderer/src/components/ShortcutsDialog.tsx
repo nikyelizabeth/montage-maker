@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { formatAccelerator, parseAccelerator, type AccPlatform } from '../../../shared/accelerator'
 import { shortcutGroups, type CommandDef } from '../../../shared/commands'
+import { rebindProblem } from '../../../shared/shortcuts'
 import { platformOf } from '../store/menuItems'
 import {
   KEYMAP_PRESETS,
-  applyOverlay,
   effectiveCommands,
   exportKeymap,
   findConflicts,
@@ -87,15 +87,14 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }): React.JSX
     e.stopPropagation()
     const text = eventToAcceleratorText(e, platform)
     if (!text) return
-    const next = setBinding(state, id, { shortcut: text })
-    const trial = applyOverlay(undefined, next.overlay)
-    const hit = findConflicts(trial).filter((c) => c.commandIds.includes(id))
-    if (hit.length) {
-      setNote(`That key conflicts with ${hit[0].commandIds.filter((x) => x !== id).join(', ') || 'another command'}.`)
+    // Refuse reserved/platform chords and scope conflicts before storing (TL-keymap-core).
+    const problem = rebindProblem(text, platform, commands, id)
+    if (problem) {
+      setNote(problem)
       setCaptureId(null)
       return
     }
-    applyState(next)
+    applyState(setBinding(state, id, { shortcut: text }))
     setCaptureId(null)
   }
 

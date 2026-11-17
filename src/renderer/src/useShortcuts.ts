@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import type { AccPlatform } from '../../shared/accelerator'
-import { isCommandId } from '../../shared/commands'
+import { isCommandId, type CommandDef } from '../../shared/commands'
+import { commandForKey, POPOUT_SHORTCUTS, popoutCommandForKey, shortcutTable } from '../../shared/shortcuts'
 import type { WorkspaceMode } from '../../shared/workspaceMode'
 import { runCommand } from './store/commands'
 import { effectiveCommands, globalCommandForKey } from './store/keymap'
@@ -10,14 +11,37 @@ function platformOf(): AccPlatform {
   return /mac/i.test(p) ? 'darwin' : /linux/i.test(p) ? 'linux' : 'win32'
 }
 
-/** The one global shortcut listener of the editor (replaces the three App.tsx key handlers). */
-export function useShortcuts(isUnlocked: () => boolean, getStudio: () => WorkspaceMode = () => 'video'): void {
+export type UseShortcutsOpts = {
+  /** Limit dispatch to these command ids (e.g. `POPOUT_SHORTCUTS`). */
+  ids?: readonly string[]
+  /** Effective command list (registry + overlay). Defaults to `effectiveCommands()`. */
+  list?: () => readonly CommandDef[]
+}
+
+/**
+ * The one global shortcut listener of the editor (replaces the three App.tsx key handlers).
+ * Pop-outs pass `{ ids: POPOUT_SHORTCUTS, list: effectiveCommands }` so remapped undo/redo/lock
+ * chords share the same table via `popoutCommandForKey` (no second listener).
+ */
+export function useShortcuts(
+  isUnlocked: () => boolean,
+  getStudio: () => WorkspaceMode = () => 'video',
+  opts: UseShortcutsOpts = {}
+): void {
+  const { ids, list } = opts
   useEffect(() => {
     const platform = platformOf()
     const onKey = (e: KeyboardEvent): void => {
       const el = e.target as HTMLElement | null
       const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
-      const id = globalCommandForKey(e, platform, { typing, unlocked: isUnlocked(), studio: getStudio() }, effectiveCommands())
+      const ctx = { typing, unlocked: isUnlocked(), studio: getStudio() }
+      const cmds = list ? list() : effectiveCommands()
+      const id =
+        ids === POPOUT_SHORTCUTS
+          ? popoutCommandForKey(e, platform, ctx, cmds)
+          : ids
+            ? commandForKey(e, platform, ctx, ids, shortcutTable(cmds))
+            : globalCommandForKey(e, platform, ctx, cmds)
       if (!id) return
       e.preventDefault()
       void runCommand(id)
@@ -31,5 +55,5 @@ export function useShortcuts(isUnlocked: () => boolean, getStudio: () => Workspa
       window.removeEventListener('keydown', onKey)
       offMenu()
     }
-  }, [isUnlocked, getStudio])
+  }, [isUnlocked, getStudio, ids, list])
 }
