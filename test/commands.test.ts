@@ -26,6 +26,8 @@ test('POLISH-plugins-dialog: Plugins… sits under Tools (same group as its menu
   assert.ok(c)
   assert.equal(c!.category, 'Tools')
   assert.equal(c!.label, 'Plugins…')
+  // Ctrl K shows label + category as "Plugins… Tools" (CommandSearch small category).
+  assert.equal(`${c!.label} ${c!.category}`, 'Plugins… Tools')
 })
 
 test('REACH-15: Audio device setup… is under View (Music / Music Video)', () => {

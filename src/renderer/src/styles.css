@@ -11531,8 +11531,9 @@ body:has([data-testid="player-float"]) .lib-storage {
   white-space: nowrap;
   vertical-align: middle;
 }
+/* POLISH-plugins-dialog: Name keeps ~24 chars on one line (token min-width); Status wraps before the name does. */
 .mu-plugins-scroll th:nth-child(1),
-.mu-plugins-scroll td:nth-child(1) { width: auto; }
+.mu-plugins-scroll td:nth-child(1) { width: auto; min-width: calc(var(--space-8) * 6); }
 .mu-plugins-scroll th:nth-child(2),
 .mu-plugins-scroll td:nth-child(2) { width: 12%; }
 .mu-plugins-scroll th:nth-child(3),
@@ -11540,7 +11541,8 @@ body:has([data-testid="player-float"]) .lib-storage {
 .mu-plugins-scroll th:nth-child(4),
 .mu-plugins-scroll td:nth-child(4) { width: 4.5rem; }
 .mu-plugins-scroll th:nth-child(5),
-.mu-plugins-scroll td:nth-child(5) { width: 7.75rem; }
+.mu-plugins-scroll td:nth-child(5) { width: 7.75rem; max-width: calc(var(--space-8) * 4); }
+.mu-plugins-scroll td:nth-child(5) { white-space: normal; overflow-wrap: anywhere; }
 .mu-plugins-scroll th:nth-child(6),
 .mu-plugins-scroll td:nth-child(6) { width: 6.75rem; }
 /* Hide empty dash-only columns so Status + Try again stay fully visible at 1366 (cells stay in the DOM for harness indices). */
@@ -11562,7 +11564,7 @@ body:has([data-testid="player-float"]) .lib-storage {
   white-space: nowrap;
 }
 /* Do not ellipsis the Status chip or Try again — column widths above are sized to those labels. */
-.mu-plugins-scroll td:nth-child(5) .ui-badge { max-width: none; overflow: visible; text-overflow: clip; }
+.mu-plugins-scroll td:nth-child(5) .ui-badge { max-width: none; overflow: visible; text-overflow: clip; white-space: nowrap; }
 .mu-plugins-scroll td:nth-child(6) .ui-btn {
   min-height: 0;
   min-width: 0;
