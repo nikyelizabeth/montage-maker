@@ -58,7 +58,7 @@ export function LyricsHost(): React.JSX.Element | null {
             border: '1px solid var(--border)',
             borderRadius: 'var(--radius-sm, 4px)',
             color: 'var(--text)',
-            fontSize: 12,
+            fontSize: 'var(--font-sm)',
             maxWidth: 360
           }}
         >

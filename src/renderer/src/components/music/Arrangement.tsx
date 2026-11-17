@@ -572,7 +572,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     return items
   }, [clipMenu, selected, section]) // eslint-disable-line react-hooks/exhaustive-deps
   // Registered once per inView change; the handlers call the latest closures through the ref. Re-registering on every render
-  // notified binding subscribers on every Arrangement render and, with App subscribed, looped into React #185.
+  // notified binding subscribers on every Arrangement render and, with App subscribed, looped into React issue 185.
   const arrangeCommandRuns = useRef<Record<string, () => void>>({})
   arrangeCommandRuns.current = {
     [STRIP_SILENCE_LABS_ID]: () => openStripSilence(),

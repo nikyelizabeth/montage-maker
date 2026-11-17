@@ -18,24 +18,35 @@ const WINDOW_SAMPLES = 128
 
 type ChannelMode = 'all' | '0' | '1'
 
+function canvasThemeColors(el: HTMLElement): { bg: string; border: string; accent: string } {
+  const cs = getComputedStyle(el)
+  const read = (name: string): string => cs.getPropertyValue(name).trim()
+  return {
+    bg: read('--panel-2') || read('--panel'),
+    border: read('--border'),
+    accent: read('--accent'),
+  }
+}
+
 function drawWave(
   ctx: CanvasRenderingContext2D,
   draft: Float32Array,
   w: number,
-  h: number
+  h: number,
+  colors: { bg: string; border: string; accent: string }
 ): void {
   ctx.clearRect(0, 0, w, h)
-  ctx.fillStyle = 'var(--surface-2, #1a1a1a)'
+  ctx.fillStyle = colors.bg
   ctx.fillRect(0, 0, w, h)
   const mid = h / 2
-  ctx.strokeStyle = 'var(--border, #444)'
+  ctx.strokeStyle = colors.border
   ctx.beginPath()
   ctx.moveTo(0, mid)
   ctx.lineTo(w, mid)
   ctx.stroke()
   const n = draft.length
   if (n < 1) return
-  ctx.strokeStyle = 'var(--accent, #6cf)'
+  ctx.strokeStyle = colors.accent
   ctx.beginPath()
   for (let i = 0; i < n; i++) {
     const x = (i / Math.max(1, n - 1)) * (w - 1)
@@ -71,7 +82,7 @@ export function SamplePencilControls({ clip }: { clip: MusicClip }): React.JSX.E
     if (!el) return
     const ctx = el.getContext('2d')
     if (!ctx) return
-    drawWave(ctx, draft, CANVAS_W, CANVAS_H)
+    drawWave(ctx, draft, CANVAS_W, CANVAS_H, canvasThemeColors(el))
   }, [draft])
 
   useEffect(() => {

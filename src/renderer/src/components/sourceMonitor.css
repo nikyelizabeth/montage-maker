@@ -45,7 +45,7 @@
 .source-monitor-focus {
   flex: none;
   color: var(--text-dim, inherit);
-  font-size: 11px;
+  font-size: var(--font-xs);
 }
 .source-monitor:focus-within .source-monitor-focus {
   color: var(--focus);

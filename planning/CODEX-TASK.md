@@ -1,32 +1,32 @@
-﻿## STATE (updated 2026-11-17T13:20:00Z by cursor)
-Last commit: 503ac5b59 + (final report commit)
-Done: all four checkpoints; typecheck clean; burnDataDiscIpc 4/4; resamplingRecord 12/12; mm-rec-test all passed; full npm test 5759/5749/0 fail/10 skip; test:native 128/126/0 fail/2 skip; build ok; report + log
-Next action: none (task done)
-Failing: none
-Files in progress (uncommitted): none after final commit
+﻿## STATE (updated 2026-11-17T13:12:00Z by cursor)
+Last commit: (pending) checkpoint 1 design-token lint
+Done: checkpoint 1 — raw fontSize/colour replaced in 7 files; design:check OK; typecheck clean; lyrics+samplePencil 16/16
+Next action: checkpoint 2 — explain/fix settings/profile/browser visual diffs; refresh baselines only for deliberate reviewed changes
+Failing: settings/profile/browser visual diffs; health:check cycles/complexity
+Files in progress (uncommitted): LyricsHost.tsx, lyricsPanel.tsx, MenuBarBindings.tsx, Arrangement.tsx, SamplePencil.tsx, sourceMonitor.css, trimMode.css, CODEX-TASK.md
 
-Status: done
-Model: sonnet
-Agents: cursor,claude
-Id: REVIEW-1.6.12b-fixes
+Status: ready
+Model: opus
+Agents: claude-opus,cursor
+Id: FIX-QA-1.6.12
 Release: 1.6.12
 Lane: A
-Size: small
-Depends: REVIEW-1.6.12
-Owns: src/main/burnDataDiscIpcCore.ts; native/audio-service/src/RtEngine.h (setRecordTaps only); test/resamplingRecord*.test.ts; docs/help (hardware insert page)
-Must-not-touch: docs/automation/exposed-commands.json; stable install
+Size: medium
+Depends: REVIEW-1.6.12b-fixes
+Owns: src/renderer/src/components/LyricsHost.tsx; src/renderer/src/components/lyricsPanel.tsx; src/renderer/src/components/MenuBarBindings.tsx; src/renderer/src/components/music/Arrangement.tsx; src/renderer/src/components/music/SamplePencil.tsx; src/renderer/src/components/sourceMonitor.css; src/renderer/src/components/trimMode.css; planning/app baselines for deliberate settings/profile/browser changes; scripts/health baseline (only per checkpoint 3); planning/reports/FIX-QA-1.6.12.md
+Must-not-touch: stable install; docs/automation/exposed-commands.json
 Patent: none known
-Tests: targeted tests for each touched file; native: rec_test only; full npm test once before the last commit
+Tests: typecheck; npm run qa:ui (pr matrix) once at the end; full npm test once before the last commit
 
 # Goal
-Fix the small findings of planning/reports/REVIEW-1.6.12.md in one task.
+Close the blocking findings of planning/reports/QA-1.6.12.md so QA-1.6.12 can be re-run.
 
 ## Checkpoints
-1. (finding 3) Re-check the protected-project gate in `disc:data:burn` immediately before the burn starts. Done when a test shows a project that became protected after the dialog is refused.
-2. (finding 4) Add a test that a take of an internal source (bus/master) in a protected project is sealed by RecordingStore. If it is not sealed, fix it (high). Done when the test passes.
-3. (finding 5) In `setRecordTaps`, store `recSilence` before `recTap` and use release on both. Done when rec_test passes.
-4. (finding 2) Help page for hardware inserts: warn to lower the monitor level before pinging. Done when the page has the line.
+1. Design-token lint: replace raw fontSize/colour with tokens in the 7 listed files. Done when the lint check passes.
+2. Visual diffs: explain settings/profile/browser diffs. Refresh baselines only for rows a deliberate, reviewed change touched (`node planning/app/restore-baselines.mjs` afterwards); fix real regressions. Done when settings/profile/browser rows pass or each remaining diff is justified in the report.
+3. health:check: fix the new cycles/complexity where small (e.g. requiredVersion, onDrop); otherwise list each in the report and propose a reviewed `--update` for the manager. Never update the baseline silently.
+4. Re-run qa:ui; then re-queue QA-1.6.12 (gated) for a clean run.
 
 ## Manager decisions
-- Finding 1 (`music.mixAb` in the automation allow-list): manager confirms at QA-1.6.12; do not edit the allow-list here.
-- Second RT/native pass not covered yet: surround, multiband, de-esser, sidechain, VCA/macros, modulation, CLAP host, CD/DDP mastering. Cover in QA-1.6.12.
+- browser real-clicks driver failure: ENVIRONMENT-BLOCKED for private drafts; investigate only why the driver exits 1 although all sub-checks are true.
+- Nightly matrix and packaged key-vault check still needed in the re-run of QA-1.6.12.

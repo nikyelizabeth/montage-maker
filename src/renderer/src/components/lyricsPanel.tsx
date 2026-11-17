@@ -83,7 +83,7 @@ export function LyricsPanel({
         <span
           title={LYRIC_ANALYSIS_ASSIST.reason}
           style={{
-            fontSize: 11,
+            fontSize: 'var(--font-xs)',
             opacity: 0.75,
             border: '1px dashed var(--border)',
             borderRadius: 'var(--radius-sm, 4px)',
@@ -178,7 +178,7 @@ export function LyricsPanel({
         }}
       >
         {list.length === 0 && (
-          <li style={{ padding: '8px 12px', opacity: 0.7, fontSize: 13 }}>
+          <li style={{ padding: '8px 12px', opacity: 0.7, fontSize: 'var(--font-md)' }}>
             No lyric events yet. Add lines manually or import an LRC file.
           </li>
         )}
@@ -193,7 +193,7 @@ export function LyricsPanel({
               borderBottom: '1px solid var(--border)',
             }}
           >
-            <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 12, opacity: 0.85, minWidth: 72 }}>
+            <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 'var(--font-sm)', opacity: 0.85, minWidth: 72 }}>
               {lyricTime(e.t)}
               {e.end !== undefined ? `–${lyricTime(e.end)}` : ''}
             </span>
@@ -209,7 +209,7 @@ export function LyricsPanel({
             ) : (
               <span style={{ flex: 1 }}>{e.text}</span>
             )}
-            <span style={{ fontSize: 10, opacity: 0.55 }}>{e.source}</span>
+            <span style={{ fontSize: 'var(--font-xs)', opacity: 0.55 }}>{e.source}</span>
             {editable && (
               <Button kind="ghost" aria-label={`Remove ${e.id}`} onClick={() => run({ type: 'remove', id: e.id })}>
                 Remove

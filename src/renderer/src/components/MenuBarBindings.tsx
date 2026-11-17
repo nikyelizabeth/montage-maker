@@ -11,7 +11,7 @@ interface Props {
 /**
  * Owns the command-bindings subscription for the menu row. Late mounts (e.g. MediaPlayer registering player.*) must make their
  * rows appear, but a binding change may only re-render the menus: if App subscribed, every register/unregister re-rendered the
- * studios, whose effect cleanups re-register commands during the commit and React gave up with "Maximum update depth" (#185).
+ * studios, whose effect cleanups re-register commands during the commit and React gave up with "Maximum update depth" (issue 185).
  */
 export function MenuBarBindings({ resolve, children }: Props): React.JSX.Element {
   useSyncExternalStore(subscribeBindings, getBindingsVersion)
