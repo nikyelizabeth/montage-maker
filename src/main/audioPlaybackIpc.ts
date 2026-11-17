@@ -48,6 +48,7 @@ import { musicRenderRefusal } from '../shared/music/availability'
 import { audioOnlySection, buildInstrumentScore, type InstrumentScore } from '../shared/music/instrumentScore'
 import { LiveInstruments, attachSamplers, faderOnlyChanges, hasInstrumentClips, type LiveReply, type SamplerSources } from './instrumentLive'
 import { createSampleLoader } from './sampleLoader'
+import { SamplerStreamer } from './samplerStream'
 import { samplerFromInstrument } from '../shared/music/instrumentSampler'
 import { AUDIO_EXTS, VIDEO_EXTS } from '../shared/types'
 import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService, pluginSlotStaging } from './audioIpc'
@@ -129,8 +130,20 @@ function cleanRefs(refsRaw: unknown): Record<string, string> | null {
 }
 const entriesCount = (v: unknown): number => (typeof v === 'object' && v !== null && !Array.isArray(v) ? Object.keys(v).length : 0)
 
+/**
+ * R12b: the plain path of a sample that may stream from a decoded cache file, or null when it must stay RAM-resident: a protected
+ * source or folder item, or any sample while a protected project or encrypted profile is active (an encrypted decoded cache needs
+ * an owner decision).
+ */
+async function plainSampleRef(ref: string): Promise<string | null> {
+  if (activeAudioProtectionDomain()) return null
+  const c = await checkMediaRef(ref)
+  return c.ok && !c.protected ? c.ref : null
+}
+
 const LOCATE_GAP_MS = 10
 let session: PlaybackSession | null = null
+let sampleStreamer: SamplerStreamer | null = null
 let pluginSlots: PluginSlotRelay | null = null
 let pdcPoller: PdcPoller | null = null
 /** DAW-E6-3: the editor's Mix view is open (kept across sessions; never creates one). */
@@ -184,12 +197,16 @@ function playback(): { s: PlaybackSession } | { error: string } {
     // DAW-D10 cp4d-3c: sampler tracks. The plan comes from the section last synced (an optional `sampler` key inside the track's
     // instrument; invalid = null = synth voice); samples stream through this session's pump and resolver (protected media in memory).
     const pump = session.pump
+    // R12b: big unprotected samples stream from a private per-session cache under userData (never the shared cache).
+    void sampleStreamer?.dispose()
+    sampleStreamer = new SamplerStreamer({ service: svc, bin: FFMPEG, root: path.join(app.getPath('userData'), 'tmp', 'sampler-stream'), srcQuality: getLiveSrcQuality })
+    const streamer = sampleStreamer
     const samplers: SamplerSources = {
       plan: (trackId) => {
         const t = liveSection?.tracks.find((x) => x.id === trackId)
         return samplerFromInstrument(t?.instrument as { [k: string]: unknown } | undefined)
       },
-      loader: createSampleLoader({ pump, resolve: resolveMedia, sampleRate: () => liveSection?.sampleRate ?? 48000, ref: (media) => liveRefs[media] }),
+      loader: createSampleLoader({ pump, resolve: resolveMedia, sampleRate: () => liveSection?.sampleRate ?? 48000, ref: (media) => liveRefs[media], stream: { streamer, plainRef: plainSampleRef } }),
       plugin: (trackId) => pluginSlots?.instrumentTracks().has(trackId) ?? false, // DAW-E3b: the hosted instrument is the track's source
       outputs: (trackId) => (svc.protocolVersion >= MULTI_OUTPUT_PROTOCOL ? wireOutputs(liveSection, trackId) : undefined), // DAW-G2
     }
@@ -252,6 +269,8 @@ export function resetPlayback(): void {
   setMonitorSoloActive(false)
   lastMetronomeKey = 'null'
   void closeProtectedAudioReaders()
+  void sampleStreamer?.dispose() // R12b: stop answering asks and delete the session's decoded cache files
+  sampleStreamer = null
   session?.pump.dispose()
   gate?.dispose()
   session = null
