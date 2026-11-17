@@ -1,33 +1,35 @@
 ﻿## STATE (updated 2026-11-16 by claude-opus)
-Last commit: (this commit) cp2 help + report; cp1 341da4492
-Done: cp1 model/writer/verifier (ddpCdImage 9/9); cp2 help music/cd-master.md + COVERAGE + offline help; report planning/reports/R12b-cd-ddp-mastering.md; full npm test 5599/5591/0 fail/8 skip, build ok. DDP 2.0 writer deferred (owner licence decision).
-Next action: none (task done). Next task: queue/3714c-R12b-burn-audio-cd (mastering dialog + IMAPI2 burn).
+Last commit: cp1 IMAPI2 burn path (src/main/burnAudioCd.ts, test/burnAudioCd.test.ts, npm run test:imapi2)
+Done: cp1 burn path: plan from verified BIN/CUE, PowerShell+IMAPI2 raw DAO script (RangeStream IStream, blank media only), runner with progress/cancel-before-writing; burnAudioCd 6/6 + opt-in real IMAPI2 image build 7/7 (leadout 1237 = plan; no drive on this machine)
+Next action: dialog: src/main/burnAudioCdIpc.ts (music:cd:* handlers, refuse protected), preload cd api, renderer src/renderer/src/components/music/burnAudioCdDialog.tsx + menu/command; help docs/help/music/burn-audio-cd.md; harness shots; full npm test + build; report
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: done
+Status: ready
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: R12b-cd-ddp-mastering
+Id: R12b-burn-audio-cd
 Release: 1.6.12
 Lane: A
 Size: medium
-Depends: R12b-formats; R12b-targets-sources
-Owns: src/shared/**/cd*, src/shared/**/ddp*, src/main/**/ddp*, test/**/ddp*, docs/help/music/**/cd*, planning/reports/R12b-cd-ddp-mastering.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; DVD logo; paid DCI claims
-Patent: none known (Audio CD clear per checklist)
-Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
+Depends: R12b-cd-ddp-mastering
+Owns: src/main/**/burn*, src/renderer/**/music/**/burn*, test/**/burn*, docs/help/music/**/burn*, planning/reports/R12b-burn-audio-cd.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; changing device firmware; non-opt-in real-disc burns in npm test
+Patent: none known
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; real-disc only with MM_REAL_DISC_TESTS=1 owner-attended
 Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-CD/DDP mastering export (album sequencing + DDP writer). Licence-free path only.
+Audio CD burn via Windows IMAPI2; mastering workspace dialog.
+
+Hardware: optical drive + owner presence for real-disc; never default-on.
 
 ## Checkpoints
-1. Album sequencing model + DDP/CD image fixtures. Done when tests PASS.
-2. Help + COVERAGE. Done when docs honest about unverified platforms.
+1. IMAPI2 audio burn path + unit/simulated tests. Done when simulated PASS.
+2. Owner-attended real-disc opt-in. Done when report quotes MM_REAL_DISC_TESTS run or marks untested.
 
 
 ## Binding rules (every task)
