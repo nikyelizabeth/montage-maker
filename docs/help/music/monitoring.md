@@ -7,7 +7,7 @@
 ## Speakers
 
 - **Main / Alt** chooses the speaker set; **trim** matches their loudness.
-- **Dim** lowers the speakers (by 20 dB) without losing your level. **Mono check** plays the speakers in mono. **Mute speakers** silences them; headphone mixes keep playing.
+- **Dim** lowers the speakers (by 20 dB) without losing your level. **Mono check** plays the speakers in mono. **Mute speakers** silences them; headphone mixes keep playing. All three act on everything the speakers play (song playback, monitored inputs, solo), never on bounces or exports. The device test tone is not dimmed.
 - Ctrl K: **Speakers dim on/off**, **Mono check on/off**, **Mute speakers on/off**.
 
 ## Speaker setup (speaker map, trim, delay, sub)
@@ -76,4 +76,4 @@ Inputs appear here once the recorder has its inputs set up; until then the cue s
 
 ## Limits
 
-Settings belong to this window and are not saved in the project (the speaker setup included). **Dim**, **Mute speakers** and **Mono check** act on monitored inputs and the solo bus, not on song playback. Hardware (direct) monitoring on your interface is outside the app and is not affected by mute, solo or the feedback guard. The output pair list offers the first 16 outputs; a pair the device lacks is refused by the engine.
+Settings belong to this window and are not saved in the project (the speaker setup included). Hardware (direct) monitoring on your interface is outside the app and is not affected by mute, solo or the feedback guard. The output pair list offers the first 16 outputs; a pair the device lacks is refused by the engine.

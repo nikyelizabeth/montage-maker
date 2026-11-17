@@ -3840,6 +3840,10 @@ public:
                 }
                 if (monOn) mon.process (inOff, nInRec, m, nullptr, 0, mixL, mixR, soloL, soloR); // main monitor bus; the cue pairs follow the device write
             }
+            // R12b-monitoring-soak: the monitor section (trim x dim, mute, feedback auto-mute, mono check) acts on the whole speaker
+            // signal, song playback included. mixL/mixR are the speaker copy from here on (bounce and capture were tapped above, cues
+            // are added after the write); the device test tone is added below, outside the section. Default section: untouched.
+            if (! measuring) mon.applySection (mixL, mixR, m);
             // R12b-monitoring: a non-default speaker map routes the speaker signal through the speaker stage (map, trim, delay,
             // bass management). The default map, a mono device and a round-trip measurement keep the plain write below.
             const bool staged = ! measuring && nOut > 1 && ! speakers.identity();

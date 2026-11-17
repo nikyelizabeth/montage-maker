@@ -42,15 +42,18 @@ struct Rig
         const float v[4] = { 0.5f, 0.25f, 0.1f, 0.2f };
         for (int c = 0; c < 4; ++c) { in[c] = inBuf[c]; out[c] = outBuf[c]; for (int i = 0; i < N; ++i) inBuf[c][i] = v[c]; }
     }
-    void run (int blocks = 1)
+    // Like the engine callback: main-bus pass, then the speaker section on the speaker signal (playback + monitor bus).
+    // playL/playR: song playback already in the speaker signal before the monitor bus is added.
+    void run (int blocks = 1, float playL = 0.0f, float playR = 0.0f)
     {
         for (int b = 0; b < blocks; ++b)
         {
             for (int c = 0; c < 4; ++c) std::fill (outBuf[c], outBuf[c] + N, 0.0f);
-            std::fill (mainL, mainL + N, 0.0f);
-            std::fill (mainR, mainR + N, 0.0f);
+            std::fill (mainL, mainL + N, playL);
+            std::fill (mainR, mainR + N, playR);
             gRtGuard = true;
             m.process (in, 4, N, out, 4, mainL, mainR);
+            m.applySection (mainL, mainR, N);
             gRtGuard = false;
         }
     }
@@ -238,6 +241,65 @@ static void testMonitorSection()
     CHECK (r.mainL[0] < r.mainL[N - 1], "unmute ramps, no step");
 }
 
+// R12b-monitoring-soak cp1: the section acts on song playback too, monitored inputs are scaled once, the default is untouched.
+static void testSectionOnPlayback()
+{
+    std::printf ("test: monitor section on song playback (dim / mute / mono), inputs scaled once, default bit-identical\n");
+    {
+        Rig r; // playback only: nothing monitored, process() is still called like the engine does with a solo/monitor pass
+        const float pl = 0.3f, pr = -0.2f;
+        r.run (4, pl, pr);
+        CHECK (r.mainL[N - 1] == pl && r.mainR[N - 1] == pr, "default section leaves playback bit-identical");
+        r.m.setMonitorSection (dbToGain (-20.0f), false);
+        r.run (4, pl, pr);
+        CHECK (nearf (r.mainL[N - 1], 0.03f, 1e-5f) && nearf (r.mainR[N - 1], -0.02f, 1e-5f), "dim -20 dB scales playback");
+        r.m.setMonitorSection (0.0f, false);
+        r.run (4, pl, pr);
+        CHECK (r.mainL[N - 1] == 0.0f && r.mainR[N - 1] == 0.0f, "mute speakers silences playback");
+        r.m.setMonitorSection (1.0f, true);
+        r.run (4, pl, pr);
+        CHECK (nearf (r.mainL[N - 1], 0.05f) && nearf (r.mainR[N - 1], 0.05f), "mono check folds playback to (L+R)/2");
+        r.m.setMonitorSection (1.0f, false);
+        r.run (4, pl, pr);
+        CHECK (r.mainL[N - 1] == pl && r.mainR[N - 1] == pr, "back to default: bit-identical again");
+    }
+    {
+        Rig r; // playback + one monitored input (L 0.5, R 0.1): (play + input) x section, not input x section^2
+        r.m.setSourceInputs (0, 0, 2); r.m.setSourceMode (0, Mode::Manual);
+        r.m.setMonitorSection (0.5f, false);
+        r.run (4, 0.2f, 0.2f);
+        CHECK (nearf (r.mainL[N - 1], 0.35f) && nearf (r.mainR[N - 1], 0.15f), "monitored input and playback get the section gain once");
+    }
+    {
+        Rig r; // a tripped feedback guard with auto-mute keeps muting the speakers, playback included
+        r.m.setSourceInputs (0, 0, -1); r.m.setSourceMode (0, Mode::Manual);
+        float mic[N], spkL[N] = {}, spkR[N] = {};
+        const float* in[1] = { mic };
+        uint32_t rng = 777u;
+        for (int b = 0; b < 1500 && ! r.m.feedbackTripped(); ++b)
+        {
+            for (int i = 0; i < N; ++i) { rng = rng * 1664525u + 1013904223u; mic[i] = 1.06f * spkL[i] + ((float) (rng >> 9) / 8388608.0f - 1.0f) * 0.001f; }
+            std::fill (spkL, spkL + N, 0.0f); std::fill (spkR, spkR + N, 0.0f);
+            r.m.process (in, 1, N, nullptr, 0, spkL, spkR);
+            r.m.applySection (spkL, spkR, N);
+        }
+        CHECK (r.m.feedbackTripped(), "the loop trips the guard");
+        r.m.setSourceMode (0, Mode::Off);
+        r.run (8, 0.3f, 0.3f);
+        CHECK (r.mainL[N - 1] == 0.0f && r.mainR[N - 1] == 0.0f, "auto-mute after a trip silences playback on the speakers");
+        r.m.clearFeedback();
+        r.run (8, 0.3f, 0.3f);
+        CHECK (r.mainL[N - 1] == 0.3f, "clearing the trip brings playback back");
+    }
+    {
+        Rig r; // no allocation in applySection
+        r.m.setMonitorSection (0.25f, true);
+        gAllocs = 0;
+        r.run (100, 0.1f, 0.2f);
+        CHECK (gAllocs.load() == 0, "0 allocations with dim + mono on playback");
+    }
+}
+
 constexpr int B = 64; // frames per block in the feedback tests
 // MX-2i cp2: a simulated acoustic loop (speaker -> room gain -> mic, one block of delay) grows until the guard trips and mutes the speakers.
 static void testFeedbackGuard()
@@ -265,6 +327,7 @@ static void testFeedbackGuard()
             std::fill (spkL, spkL + B, 0.0f); std::fill (spkR, spkR + B, 0.0f);
             gRtGuard = true;
             m.process (in, 1, B, nullptr, 0, spkL, spkR);
+            m.applySection (spkL, spkR, B); // the speaker section (with the feedback auto-mute) follows the main-bus pass, as in the engine
             gRtGuard = false;
             if (tripBlock < 0 && m.feedbackTripped()) tripBlock = b;
             if (tripBlock >= 0 && ! autoMute) break; // without auto-mute the loop would run away: stop the simulation at the report
@@ -322,6 +385,7 @@ static void testSoloBusIntoMonitor()
     {
         std::fill (r.mainL, r.mainL + N, 0.0f); std::fill (r.mainR, r.mainR + N, 0.0f);
         r.m.process (r.in, 4, N, r.out, 4, r.mainL, r.mainR, sl, sr);
+        r.m.applySection (r.mainL, r.mainR, N);
     }
     CHECK (nearf (r.mainL[N - 1], 0.15f) && nearf (r.mainR[N - 1], 0.15f), "section gain and mono check apply to the solo bus");
 }
@@ -559,6 +623,7 @@ int main()
     testSoloBusIntoMonitor();
     testFeedbackGuard();
     testMonitorSection();
+    testSectionOnPlayback();
     testOffByDefault();
     testPrePostPanMute();
     testStereoSourcesTwoCues();

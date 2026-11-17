@@ -207,8 +207,9 @@ public:
     bool talkbackActive() const { return tb.input.load() >= 0 && (tb.latch.load() ? tb.latched.load() : tb.held.load()); }
 
     // ---- control thread: monitor section (MX-2g; mirrors src/shared/monitorSection.ts resolveMonitorOutput) --------------------
-    // gain = linear speaker gain (selected set trim x dim, 0 when muted), mono = fold L/R. Applies to the main monitor bus only,
-    // never to cues. Gain changes ramp over ~5 ms so a dim/mute never clicks.
+    // gain = linear speaker gain (selected set trim x dim, 0 when muted), mono = fold L/R. Applied by applySection() to the whole
+    // speaker signal (song playback + monitor bus + solo bus), never to cues, bounces, captures or exports. Gain changes ramp over
+    // ~5 ms so a dim/mute never clicks.
     void setMonitorSection (float gain, bool mono)
     {
         secGain.store (std::isfinite (gain) ? std::min (kMaxMonGain, std::max (0.0f, gain)) : 1.0f);
@@ -231,15 +232,14 @@ public:
     // (added to; dimmed while talkback auto-dim is active). No allocation, no lock.
     // The engine calls it twice per block: first with out == nullptr and the main bus (before the device write), then with
     // mainL == nullptr and the device outputs (cue pairs are added after the write loop); one call with both also works.
-    // soloL/soloR (MX-2i cp1c, optional): the engine's AFL/PFL solo bus. It joins the main monitor bus with the same speaker section
-    // gain and mono check (the section is already resolved to the solo source by the control side); cues are never touched by it.
+    // soloL/soloR (MX-2i cp1c, optional): the engine's AFL/PFL solo bus. It joins the main monitor bus at unity; the speaker section
+    // (gain, mono check) reaches it through applySection() like the rest of the speaker signal; cues are never touched by it.
     void process (const float* const* in, int nIn, int n, float* const* out, int nOut, float* mainL, float* mainR,
                   const float* soloL = nullptr, const float* soloR = nullptr)
     {
         const bool tbOn = talkbackActive();
         const float dimTarget = (tbOn && tb.autoDim.load (std::memory_order_relaxed)) ? tb.dimGain.load (std::memory_order_relaxed) : 1.0f;
         const float step = 1.0f / 240.0f; // about 5 ms ramp at 48 kHz: a dim never clicks
-        const float secTarget = effectiveSecGain();
         const float* fbMic = nullptr; // MX-2i cp2: the monitored microphone that reaches the speakers (first one)
         for (int s = 0; s < kMaxSources; ++s)
         {
@@ -257,37 +257,19 @@ public:
                 const float ml = so.mainLevel.load (std::memory_order_relaxed);
                 float pl, pr; panGains (pan, pl, pr);
                 float d = dim;
-                float sg = secCur;
-                const float sTarget = secTarget;
-                const bool mono = secMono.load (std::memory_order_relaxed);
                 if (fbMic == nullptr && a != nullptr && ml > 0.0f) fbMic = a;
                 for (int i = 0; i < n; ++i)
                 {
                     d += std::max (-step, std::min (step, dimTarget - d));
-                    sg += std::max (-step, std::min (step, sTarget - sg));
-                    float xl = (a ? a[i] : 0.0f) * pl, xr = (b ? b[i] : 0.0f) * pr;
-                    if (mono) xl = xr = 0.5f * (xl + xr);
-                    mainL[i] += xl * g * ml * d * sg;
-                    mainR[i] += xr * g * ml * d * sg;
+                    mainL[i] += (a ? a[i] : 0.0f) * pl * g * ml * d;
+                    mainR[i] += (b ? b[i] : 0.0f) * pr * g * ml * d;
                 }
             }
             for (int c = 0; c < kMaxCues; ++c)
                 sendToCue (c, s, a, b, g, pan, n, out, nOut);
         }
         if (mainL != nullptr && mainR != nullptr && soloL != nullptr && soloR != nullptr)
-        {
-            float sg = secCur;
-            const float sTarget = secTarget;
-            const bool mono = secMono.load (std::memory_order_relaxed);
-            for (int i = 0; i < n; ++i)
-            {
-                sg += std::max (-step, std::min (step, sTarget - sg));
-                float xl = soloL[i], xr = soloR[i];
-                if (mono) xl = xr = 0.5f * (xl + xr);
-                mainL[i] += xl * sg;
-                mainR[i] += xr * sg;
-            }
-        }
+            for (int i = 0; i < n; ++i) { mainL[i] += soloL[i]; mainR[i] += soloR[i]; }
         if (mainL != nullptr && mainR != nullptr) // the main-bus pass owns the dim ramp: a cue-only pass (mainL == nullptr) leaves it alone
         {
             dim += std::max (-step * (float) n, std::min (step * (float) n, dimTarget - dim)); // advance once per block (sources share it)
@@ -298,9 +280,6 @@ public:
                 if (fb.feed (fbMic, mainL, n)) fbTripped.store (true, std::memory_order_release);
             }
             else fb.reset(); // nothing monitored to the speakers: no loop to watch
-            const float st = effectiveSecGain();
-            secCur += std::max (-step * (float) n, std::min (step * (float) n, st - secCur));
-            if (std::abs (st - secCur) < 1e-6f) secCur = st;
         }
         // talkback: mic -> chosen cues; then limiter per cue
         const int tch = tb.input.load (std::memory_order_relaxed);
@@ -320,6 +299,29 @@ public:
             }
             if (q.limiter.load (std::memory_order_relaxed)) limit (q, l, r, n);
         }
+    }
+
+    // Audio thread, once per chunk, after process()'s main-bus pass and before the device write / speaker stage: applies the speaker
+    // section (trim x dim, mute = 0, feedback auto-mute = 0, mono check) to the whole speaker signal l/r in place (n frames). The
+    // caller passes it only the speaker copy: bounce, capture and export taps are taken before it, cues are added after it.
+    // At the default section (gain 1, stereo, nothing ramping) it returns without touching a sample, so the output stays
+    // bit-identical. Gain ramps ~5 ms at 48 kHz; the mono switch is instant. No allocation, no lock.
+    void applySection (float* l, float* r, int n) noexcept
+    {
+        const float target = effectiveSecGain();
+        const bool mono = secMono.load (std::memory_order_relaxed);
+        if (! mono && target == 1.0f && secCur == 1.0f) return;
+        const float step = 1.0f / 240.0f;
+        float sg = secCur;
+        for (int i = 0; i < n; ++i)
+        {
+            sg += std::max (-step, std::min (step, target - sg));
+            float xl = l[i], xr = r[i];
+            if (mono) xl = xr = 0.5f * (xl + xr);
+            l[i] = xl * sg;
+            r[i] = xr * sg;
+        }
+        secCur = std::abs (target - sg) < 1e-6f ? target : sg;
     }
 
 private:
