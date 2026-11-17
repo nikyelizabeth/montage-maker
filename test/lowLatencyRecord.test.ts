@@ -9,6 +9,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { LOW_LATENCY_PROTOCOL, PDC_PROTOCOL, requiredVersion, validateRequest, validPdcReport } from '../src/shared/audioProtocol'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../src/main/audioService'
+import { parseLowLatency, PdcPoller, type PdcWireNotice } from '../src/main/audioPdc'
+import type { AudioReply } from '../src/shared/audioProtocol'
 
 test('pdcLowLatency wire rules and version gate', () => {
   assert.ok(validateRequest({ type: 'pdcLowLatency', id: 1, on: true, tracks: ['a', 'b'] }).ok)
@@ -30,6 +32,60 @@ test('pdcLowLatency wire rules and version gate', () => {
   assert.ok(validPdcReport({ ...report, lowLatency: true, liveSamples: 0 }))
   assert.ok(!validPdcReport({ ...report, lowLatency: 'on' }))
   assert.ok(!validPdcReport({ ...report, liveSamples: -1 }))
+})
+
+// Main's session state (src/main/audioPdc.ts PdcPoller.setLowLatency): sent once, re-sent after a service restart, refused
+// changes surface to the caller, the session end switches the mode off, old services are never asked.
+function fakeService(version = LOW_LATENCY_PROTOCOL) {
+  const sent: Record<string, unknown>[] = []
+  const ready: ((r: boolean) => void)[] = []
+  let refuse = ''
+  return {
+    sent, ready, protocolVersion: version, set refuse(e: string) { refuse = e },
+    request: (r: Record<string, unknown>): Promise<AudioReply> => {
+      sent.push(r)
+      if (r.type === 'pdcLowLatency' && refuse) return Promise.resolve({ type: 'reply', id: 1, ok: false, error: refuse } as AudioReply)
+      const on = r.type === 'pdcLowLatency' ? r.on === true : false
+      return Promise.resolve({ type: 'reply', id: 1, ok: true, result: { totalSamples: 500, limited: false, replans: 2, tracks: [], lowLatency: on, liveSamples: on ? 0 : 500 } })
+    },
+    addEventListener: () => {},
+    addReadyListener: (f: (r: boolean) => void) => { ready.push(f); return () => {} },
+  }
+}
+const lowSent = (s: { sent: Record<string, unknown>[] }) => s.sent.filter((r) => r.type === 'pdcLowLatency').map((r) => ({ on: r.on, tracks: r.tracks }))
+
+test('main: low-latency is session state - sent once, re-sent after a restart, refusals surface, session end switches it off', async () => {
+  const svc = fakeService(), out: PdcWireNotice[] = []
+  const p = new PdcPoller({ service: svc as never, emit: (n) => out.push(n) })
+  assert.deepEqual(await p.setLowLatency(true, ['t1']), { ok: true, applied: true })
+  assert.deepEqual(await p.setLowLatency(true, ['t1']), { ok: true, applied: false }, 'unchanged: not re-sent')
+  assert.deepEqual(lowSent(svc), [{ on: true, tracks: ['t1'] }])
+  assert.equal(out.at(-1)!.lowLatency, true)
+  assert.equal(out.at(-1)!.liveSamples, 0)
+  svc.ready.forEach((f) => f(true)) // service restart: it plans normally again, the wanted mode goes out again
+  await new Promise((r) => setImmediate(r))
+  assert.deepEqual(lowSent(svc).at(-1), { on: true, tracks: ['t1'] })
+  svc.refuse = 'stop recording to change the low-latency mode'
+  const r = await p.setLowLatency(false, [])
+  assert.ok(!r.ok && /stop recording/.test(r.error), 'a refusal during a take reaches the caller')
+  svc.refuse = ''
+  p.dispose()
+  await new Promise((r2) => setImmediate(r2))
+  assert.deepEqual(lowSent(svc).at(-1), { on: false, tracks: [] }, 'session end: mode off')
+  assert.deepEqual(await p.setLowLatency(true, ['t1']), { ok: false, error: 'No music session.' })
+  const old = fakeService(LOW_LATENCY_PROTOCOL - 1)
+  const q = new PdcPoller({ service: old as never, emit: () => {} })
+  assert.equal((await q.setLowLatency(true, ['t1'])).ok, false, 'older service: refused locally')
+  assert.deepEqual(await q.setLowLatency(false, []), { ok: true, applied: false })
+  q.dispose()
+  assert.equal(lowSent(old).length, 0, 'an older service is never asked')
+})
+
+test('main: audio:pdc:lowLatency payload check', () => {
+  assert.deepEqual(parseLowLatency(true, ['a', 'a', 'b']), { on: true, tracks: ['a', 'b'] })
+  assert.deepEqual(parseLowLatency(false, ['a']), { on: false, tracks: [] })
+  for (const [on, tracks] of [['yes', []], [true, 'a'], [true, [1]], [true, ['']], [true, Array.from({ length: 257 }, (_, i) => `t${i}`)]] as const)
+    assert.equal(parseLowLatency(on, tracks), null)
 })
 
 const svcOpts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)

@@ -952,6 +952,8 @@ const api = {
       watchPdc: (open: boolean): Promise<unknown> => ipcRenderer.invoke('audio:pdc:watch', open),
       /** DAW-E6-3: PDC figures (graph track ids and sample counts only). */
       onPdc: (cb: (n: unknown) => void): (() => void) => listen('audio:pdc', cb),
+      /** R12b: low-latency record mode for the live (armed / monitored) graph track ids; `{ ok, applied }` or `{ ok: false, error }`. */
+      setLowLatency: (on: boolean, tracks: string[]): Promise<unknown> => ipcRenderer.invoke('audio:pdc:lowLatency', on, tracks),
       /** DAW-E6c: the Performance panel is open (main asks the engine for load figures at 2 Hz) or closed. */
       watchPerf: (open: boolean): Promise<unknown> => ipcRenderer.invoke('audio:perf:watch', open),
       /** DAW-E6c: load figures (graph track ids and numbers only). */

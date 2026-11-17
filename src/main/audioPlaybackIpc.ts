@@ -54,7 +54,7 @@ import { activeAudioProtectionDomain, getLiveSrcQuality, musicAudioService, plug
 import { audioOriginals, registerProtectedAudioOutput } from './audioProtectionMigration'
 import { AudioEngineSession } from './audioEngine'
 import { PluginSlotRelay, fileSlotStager } from './audioPluginSlots'
-import { PdcPoller } from './audioPdc'
+import { parseLowLatency, PdcPoller } from './audioPdc'
 import { monitorPdcNotice, monitorSoloMode, onMonitorSoloMode, setMonitorSoloActive } from './audio/monitorBridge'
 import { PerfPoller } from './audioPerf'
 import type { PluginEditorEvent } from '../shared/plugins/pluginEditorProtocol'
@@ -808,6 +808,15 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     pdcWatch = openRaw
     pdcPoller?.watch(openRaw)
     return { ok: true }
+  })
+
+  // R12b low-latency record mode: { on, tracks } = the live graph track ids. Never creates the session or starts the service
+  // (no session = nothing to switch); session state only, the poller switches it off at session end.
+  handle('audio:pdc:lowLatency', async (_e, onRaw, tracksRaw) => {
+    const v = parseLowLatency(onRaw, tracksRaw)
+    if (!v) return { ok: false, error: 'Bad value.' }
+    if (!pdcPoller) return { ok: false, error: 'No music session.' }
+    return pdcPoller.setLowLatency(v.on, v.tracks)
   })
 
   // DAW-E6c: the Performance panel opened/closed. Never creates the session or starts the service; with a session the

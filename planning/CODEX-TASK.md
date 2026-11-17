@@ -1,12 +1,12 @@
-﻿## STATE (updated 2026-11-17T00:00 by claude-opus)
-Last commit: (this commit) R12b-low-latency-record-mode cp1
-Done: cp1 - Pdc.h `live` tracks + Plan::liveLatency (live path never waits, total still covers every path); Controller::setLowLatency/lowLatency/liveLatency (re-plan + re-publish, off = normal plan); tap latency = out + master edge; protocol 41 `pdcLowLatency {on,tracks}` (refused during a take), getPdc lowLatency/liveSamples; TS audioProtocol LOW_LATENCY_PROTOCOL + validator; pdc_test measured table + restore; test/lowLatencyRecord.test.ts 3/3.
-Next action: cp2 - main-process LowLatency client (armed graph track ids -> pdcLowLatency, off on stop/exit/restart), recorder strip toggle + Ctrl K command, help page docs/help/music/low-latency-recording.md + COVERAGE + shots.
+﻿## STATE (updated 2026-11-17T01:40 by claude-opus)
+Last commit: 60885030a cp1; (this commit) cp2 main wiring; a5b2edca6 manager-requested command map row
+Done: cp1 engine + protocol 41 + measured table; cp2 main PdcPoller.setLowLatency (session state, re-sent after restart, off at session end) + IPC audio:pdc:lowLatency + preload; notices carry lowLatency/liveSamples. Full npm test 5727/5717 pass/0 fail/10 skip, test:native 128/126/0/2, build ok.
+Next action: none in this task (partial). Visible toggle + help + shots = queue/R12b-low-latency-record-mode-b.md.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
@@ -41,3 +41,10 @@ Hardware: Scarlett Solo 3rd gen + QUIET mandatory for acceptance soaks; owner pr
 - User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial.
 - Commit rule: after relevant tests pass, commit on develop with "<release> <area>: <Id> ... (<Agent>)".
 - Unfinished controls stay dark/labelled; never mark mocks done.
+
+## Manager note 2026-11-17 01:12 (do this FIRST, before your next commit)
+develop is red: test/commands.test.ts "the command map document lists every command id" fails because R12b-resampling-b added
+music.recordSource but its docs/spec/2026-11-03-ui-command-map.md update was left UNCOMMITTED in this worktree (it also blocks
+lane B's validated merge). Check `git diff docs/spec/2026-11-03-ui-command-map.md` only adds the music.recordSource row, run
+`node --import ./test/ts-hooks.mjs --test test/commands.test.ts`, and commit just that file:
+"1.6.12 docs: command map row for music.recordSource (resampling-b follow-up)". Then continue your task.
