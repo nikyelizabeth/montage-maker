@@ -1,0 +1,13 @@
+node --import ./test/ts-hooks.mjs --test planning/spikes/surround-soak/surroundSoak.test.ts   (QUIET; LANE-B-IDLE + LANE-C-IDLE present)
+SURROUNDSOAK offer: wasapi-exclusive "Odyssey G95SC (NVIDIA High Definition Audio)": rates 48000, buffers 144/160/192/224/256/288/320/352/384/416/448/480/512/576/640/704/768/832/896/960/1024/1152/1280/1408/1536/1664/1792/1920/2048
+SURROUNDSOAK offer: wasapi-shared "Odyssey G95SC (NVIDIA High Definition Audio)": rates 48000, buffers 480
+SURROUNDSOAK open: wasapi-exclusive "Odyssey G95SC (NVIDIA High Definition Audio)" 48000 Hz, 144 frames
+SURROUNDSOAK run {"label":"stereo-1","xruns":0,"overruns":0,"blocks":100230,"expected":100000,"cpuPeakPct":12.09,"worstCallbackUs":0,"deviceOpen":true}
+SURROUNDSOAK run {"label":"surround-5.1","xruns":0,"overruns":0,"blocks":100257,"expected":100000,"cpuPeakPct":14.69,"worstCallbackUs":0,"deviceOpen":true}
+SURROUNDSOAK run {"label":"stereo-2","xruns":0,"overruns":0,"blocks":100264,"expected":100000,"cpuPeakPct":11.86,"worstCallbackUs":0,"deviceOpen":true}
+SURROUNDSOAK state keys: playing,position,clock,graphGen,blocks,xruns,callbackOverruns,lateCommands,swaps,missingFrames,nodeFaults,outputFaults,cpuLoad,cpuPeak,workers,parallelRuns,worstJoinUs,tracks,deviceOpen,nullClock,sampleRate,loop
+SURROUNDSOAK result: PASS: surround xruns+overruns 0 vs stereo max 0
+✔ surround vs stereo device soak at 128 frames (300 s per run) (911797.8202ms)
+ℹ tests 1  pass 1  fail 0
+(worstCallbackUs is 0 because getEngineState exposes no per-callback worst time; cpuPeak is the engine's own peak callback load.)
+(A first attempt at exactly 128 frames printed "untested: no backend offers 48000/128" after 3.2 s and opened nothing; the script then took the smallest offered buffer >= 128.)
