@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-17 by Claude)
-Last commit: cp1 (see git log, subject "cp3b cp1")
-Done: cp1 - `sealedConcatFilter` (segmentContainer.ts): sealed segments -> one `-i mmenc:` each -> concat FILTER -> sealed FFV1 fragmented-capable .mov lane. test/laneSealedJoin.test.ts 2/2: decoded frames equal the plain copy-join for 3 segments (53 ms) and 60 segments (284 ms; 60 key fds work).
-Next action: cp2 - write segments sealed for protected exports. In render.ts: encodeSegment/encodeJoin (lines ~374-460) write `part` then rename into the cache; for `sealScratch` runs write per-run scratch `s-*.mov` via scratchFfmpegWrite (no cache reuse), keep a Map seg.file -> sealed path, then in laneFilesFor (~2125) use sealedConcatFilter over the sealed segment paths instead of sealedConcatCopy; encodeJoin inputs a/b must be read through scratchFfmpegTransform. bg pieces (concatCopy at ~2122) likewise. Then check planning/app/checks/sec-sealed-j2k-intermediate.mjs via planning/hw.ps1 check.
-Failing: none
-Files in progress (uncommitted): none after the cp1 commit
+Last commit: cp2 part 1 (see git log, subject "cp3b cp2")
+Done: cp1 (sealedConcatFilter, laneSealedJoin 2/2). cp2 part 1 (render.ts): for a protected export every clip segment and transition is a per-run sealed scratch `s-*` file (`SegSeal`/`sealedSegments` map, `segSeal` set in prepareSegments; no cache reuse; transitions read their handles through scratchFfmpegTransform; lanes joined by sealedConcatFilter; files removed in the final cleanup). Whole-run fallback to cp1 behaviour (plain restricted segments + sealed copy-join lane) when any lane has >100 segments / non-mov-mp4 container, any piped still (HEIC/EXIF) or any masked (shaped) transition, because scratchFfmpegWrite has no stdin. typecheck clean; laneSealedJoin + laneSealed 5/5 pass.
+Next action: cp2 part 2 - (a) background pieces/joins/stacks (encodeBgPiece, joinBackground, bg concatCopy in laneFilesFor) are still plain restricted cache files: seal them or list as exception; (b) run planning/app/checks/sec-sealed-j2k-intermediate.mjs via `planning/hw.ps1 check` (NOT run: Bash was denied in this session, so the in-app check is unverified); extend that check to assert no plain segment file in staging; (c) then cp3 scene composites (concatCopy 'scenes' ~line 2600) and SECURITY.md exceptions list, full npm test + build once.
+Failing: none known; real protected export with sealed segments not yet exercised end to end
+Files in progress (uncommitted): none after the cp2 part 1 commit
 
 Status: ready
-Model: sonnet
+Model: opus
 Id: SEC-scratch-intermediates-sealed-segments-cp3b
 Release: 1.6.12
 Lane: A

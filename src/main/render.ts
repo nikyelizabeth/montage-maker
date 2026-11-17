@@ -37,8 +37,8 @@ import { renderCacheDir } from './storage'
 import { readsProtectedContent, renderDirs } from './privateRender'
 import { mmencWriteUsable } from './mmencOutput'
 import { listLine, renderAudio, sec } from './renderAudio'
-import { laneSealable, sealedConcatCopy } from './segmentContainer'
-import { scratchPath, scratchRemove, scratchRouting, sealedAudioExt, sealedLossyOk } from './scratch'
+import { laneSealable, sealedConcatCopy, sealedConcatFilter, SEALED_FILTER_MAX } from './segmentContainer'
+import { scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove, scratchRouting, sealedAudioExt, sealedLossyOk } from './scratch'
 import {
   batchFinalMode,
   batchOutFrames,
@@ -371,24 +371,38 @@ export function planScene(
   return { index, scene, timeline, rects, owner, frames: Math.max(0, f1 - f0), lanes, pbg, ...(bg ? { bg } : {}) }
 }
 
-async function encodeJoin(seg: Segment, s: RenderSettings, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
+/**
+ * Sealed segments of a protected export (design NO-PLAINTEXT-ON-DISK 3.3): each segment of the run is a sealed scratch file
+ * (`s-*`), never a cache file. `files` maps the planned cache path of a segment to its sealed file for this run only.
+ */
+interface SegSeal {
+  files: Map<string, string>
+}
+
+async function encodeJoin(seg: Segment, s: RenderSettings, enc: EncoderRef, threads: number, signal: AbortSignal, seal?: SegSeal): Promise<void> {
   const { a, b, j } = seg.join!
   const part = partFile(seg.file)
   const e = segmentEncodeArgs(enc, threads, hdrOf(s))
   const mask = maskInput(j, seg.look.cw, seg.look.ch, s.fps)
+  const body = (inputs: string[]): string[] => [
+    ...e.pre,
+    ...inputs,
+    ...mask.args,
+    '-filter_complex', withSuffix(joinGraph(j, seg.look.cw, seg.look.ch, s.fps, hdrOf(s)), e.filterSuffix),
+    '-map', '[v]', '-an', '-frames:v', String(seg.frames), ...e.codec, '-r', String(s.fps), '-video_track_timescale', '90000'
+  ]
   try {
-    await runFfmpeg(
-      [
-        ...e.pre,
-        '-i', a.file,
-        '-i', b.file,
-        ...mask.args,
-        '-filter_complex', withSuffix(joinGraph(j, seg.look.cw, seg.look.ch, s.fps, hdrOf(s)), e.filterSuffix),
-        '-map', '[v]', '-an', '-frames:v', String(seg.frames), ...e.codec, '-r', String(s.fps), '-video_track_timescale', '90000',
-        part
-      ],
-      { signal, input: mask.input }
-    )
+    if (seal) {
+      const fa = seal.files.get(a.file)
+      const fb = seal.files.get(b.file)
+      if (!fa || !fb || mask.input) throw new Error('sealed transition inputs missing')
+      const dst = await scratchPath(segmentExt())
+      await scratchFfmpegTransform({ files: [fa, fb], args: (g) => ['-y', ...body(g.flat())], dst, signal })
+      if (!(await stat(dst)).size) throw new Error('empty segment')
+      seal.files.set(seg.file, dst)
+      return
+    }
+    await runFfmpeg([...body(['-i', a.file, '-i', b.file]), part], { signal, input: mask.input })
     const info = await stat(part)
     if (!info.size) throw new Error('empty segment')
     await rename(part, seg.file)
@@ -399,13 +413,13 @@ async function encodeJoin(seg: Segment, s: RenderSettings, enc: EncoderRef, thre
   }
 }
 
-async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
-  if (seg.join) return encodeJoin(seg, s, enc, threads, signal)
+async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, threads: number, signal: AbortSignal, seal?: SegSeal): Promise<void> {
+  if (seg.join) return encodeJoin(seg, s, enc, threads, signal, seal)
   const F = s.fps
   const { cw, ch } = seg.look
   const part = partFile(seg.file)
   const e = segmentEncodeArgs(enc, threads, hdrOf(s))
-  const out = ['-an', '-frames:v', String(seg.frames), ...e.codec, '-r', String(F), '-video_track_timescale', '90000', part]
+  const out = ['-an', '-frames:v', String(seg.frames), ...e.codec, '-r', String(F), '-video_track_timescale', '90000']
   const item = seg.clip.item
   let input: string[]
   let stdin: Buffer | undefined
@@ -448,7 +462,16 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     } else graph = `${picture}[v]`
   }
   try {
-    await runFfmpeg([...e.pre, ...input, '-filter_complex', withSuffix(graph, e.filterSuffix), '-map', '[v]', ...out], { signal, input: stdin })
+    const args = [...e.pre, ...input, '-filter_complex', withSuffix(graph, e.filterSuffix), '-map', '[v]', ...out]
+    if (seal) {
+      if (stdin) throw new Error('a piped still cannot be sealed')
+      const dst = await scratchPath(segmentExt())
+      await scratchFfmpegWrite({ args: ['-y', ...args], dst, signal })
+      if (!(await stat(dst)).size) throw new Error('empty segment')
+      seal.files.set(seg.file, dst)
+      return
+    }
+    await runFfmpeg([...args, part], { signal, input: stdin })
     const info = await stat(part)
     if (!info.size) throw new Error('empty segment')
     await rename(part, seg.file)
@@ -1865,6 +1888,9 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
 
   // An MP4 with no frames in it is a few hundred bytes; never reuse one.
   const cachedFile = async (file: string): Promise<boolean> => ((await stat(file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES
+  /** Sealed scratch file of each segment made in this run (see `SegSeal`); `segSeal` is set while the current plan is sealed. */
+  const sealedSegments = new Map<string, string>()
+  let segSeal: SegSeal | undefined
   const planAll = (tag: string): ScenePlan[] => arrangement.scenes.map((_, i) => planScene(arrangement, i, project, hooks.signatures, hooks.colors, tag, byId, dirs.cache))
 
   /** A background of several pieces is joined once (cached) without re-encoding; one piece is the file itself. */
@@ -1884,10 +1910,28 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   /** Reuses cached segments and encodes the rest with a bounded pool of workers. */
   const prepareSegments = async (enc: EncoderRef): Promise<ScenePlan[]> => {
     const scenes = planAll(segmentCacheTag(enc, hdrOf(s)))
+    // Protected export: every segment is a sealed scratch file of this run, when all of them can be (no piped stills or
+    // masked transitions, lanes short enough for the concat filter); otherwise the segments stay plain restricted cache files.
+    segSeal = undefined
+    if ((!!hooks.privateDir || readsProtectedContent(project0)) && (await mmencWriteUsable(FFMPEG))) {
+      const ok = scenes.every((sc) =>
+        sc.lanes.every(
+          (p) =>
+            laneSealable(p.segments.length, segmentExt()) &&
+            p.segments.length <= SEALED_FILTER_MAX &&
+            p.segments.every((g) => {
+              const piped = (x: Segment): boolean => x.clip.item?.kind === 'image' && needsImagePipe(x.clip.item.path, x.clip.item.orientation)
+              return g.join ? !maskInput(g.join.j, g.look.cw, g.look.ch, s.fps).input && !piped(g.join.a) && !piped(g.join.b) : !piped(g)
+            })
+        )
+      )
+      if (ok) segSeal = { files: sealedSegments }
+    }
     const unique = new Map<string, Segment>()
     for (const sc of scenes) for (const p of sc.lanes) for (const g of p.segments) if (!unique.has(g.key)) unique.set(g.key, g)
-    // An MP4 with no frames in it is a few hundred bytes; never reuse one.
-    const cached = async (g: Segment): Promise<boolean> => ((await stat(g.file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES
+    // An MP4 with no frames in it is a few hundred bytes; never reuse one. A sealed run reuses only its own sealed files.
+    const cached = async (g: Segment): Promise<boolean> =>
+      segSeal ? sealedSegments.has(g.file) : ((await stat(g.file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES
     // Transitions are mixed from two handles, which are only needed while the transition isn't cached.
     for (const g of [...unique.values()]) {
       if (!g.join || (await cached(g))) continue
@@ -1985,7 +2029,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
             await hooks.waitIfPaused()
             if (stop.signal.aborted) return
             try {
-              await scheduler.run(want, () => encodeSegment(g, s, enc, want.threads!, stop.signal), stop.signal)
+              await scheduler.run(want, () => encodeSegment(g, s, enc, want.threads!, stop.signal, segSeal), stop.signal)
               segmentsDone++
               doneFrames += g.frames
               if (!g.join) clipsLeft--
@@ -2041,7 +2085,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         const sig = seg.clip.item ? (hooks.signatures.get(seg.clip.item.path) ?? '') : ''
         const range = { skip: seg.skip, lead: seg.lead, count: seg.frames }
         const cpuFile = path.join(dirs.cache, `${segmentKey(seg.clip, seg.clipFrames, seg.play, s, seg.look, sig, segmentCacheTag(CPU_ENCODER, hdrOf(s)), range, seg.pad, seg.color)}${segmentExt()}`)
-        if (!existsSync(cpuFile)) await encodeSegment({ ...seg, file: cpuFile }, s, CPU_ENCODER, plan.threadsPerSegment, signal)
+        if (!existsSync(cpuFile) || segSeal) await encodeSegment({ ...seg, file: cpuFile }, s, CPU_ENCODER, plan.threadsPerSegment, signal, segSeal)
       }
       blockEncoder(enc.testId!, reason)
       hooks.onFallback('segments', enc, reason)
@@ -2131,7 +2175,9 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         if (sealLane || (!sealedLane && !existsSync(laneFile))) {
           const l0 = Date.now()
           if (sealLane) {
-            const sealedFile = await sealedConcatCopy(p.segments.map((g) => g.file), work, name, segmentExt(), signal)
+            const sealedFile = segSeal
+              ? await sealedConcatFilter(p.segments.map((g) => segSeal!.files.get(g.file)!), signal)
+              : await sealedConcatCopy(p.segments.map((g) => g.file), work, name, segmentExt(), signal)
             sealedLanes.set(name, sealedFile)
             sealedAudioFiles.push(sealedFile)
           } else await concatCopy(p.segments.map((g) => g.file), laneFile, work, name, signal)
@@ -2737,6 +2783,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     if (!finished) await removeUnfinished([part, ...versions.map((v) => partFile(v.out))])
     if (scratchJ2k) await scratchRemove(part)
     for (const f of sealedAudioFiles) await scratchRemove(f)
+    for (const f of sealedSegments.values()) await scratchRemove(f)
     await rm(work, { recursive: true, force: true }).catch(() => {})
   }
 }

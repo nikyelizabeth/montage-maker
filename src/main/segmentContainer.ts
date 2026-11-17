@@ -13,6 +13,9 @@ import { scratchFfmpegTransform, scratchFfmpegWrite, scratchPath } from './scrat
 /** Joins this many segments in one run; a longer lane stays a plain restricted file (documented exception, docs/SECURITY.md). */
 export const SEALED_CONCAT_MAX = 500
 
+/** A lane joined through the concat filter opens one key pipe per segment; measured up to 60 (laneSealedJoin), capped here. */
+export const SEALED_FILTER_MAX = 100
+
 /** Whether a lane of `segmentCount` segments with this container can be sealed. */
 export const laneSealable = (segmentCount: number, ext: string): boolean => segmentCount <= SEALED_CONCAT_MAX && (ext === '.mov' || ext === '.mp4')
 
