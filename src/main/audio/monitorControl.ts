@@ -6,6 +6,8 @@
  */
 import { MONITOR_MAX_CUES, MONITOR_MAX_SOURCES, MONITOR_PROTOCOL, validateMonitorRequest, type MonitorRequest } from '../../shared/monitorProtocol'
 import { DEFAULT_MONITOR_SECTION, resolveMonitorOutput, type MonitorSection, type SoloMode } from '../../shared/monitorSection'
+import { MONITOR_SPEAKERS_PROTOCOL } from '../../shared/audioProtocol'
+import { applySpeakerMapPatch, cleanSpeakerMapPatch, defaultSpeakerMaps, speakerWire, type SpeakerMapPatch, type SpeakerMaps } from '../../shared/monitorSpeakers'
 import type { AudioService } from '../audioService'
 import { setMonitorSoloMode } from './monitorBridge'
 
@@ -55,9 +57,12 @@ export interface MonitorControlState {
   cues: CueState[]
   talkback: TalkbackState
   talkbackOn: boolean
+  /** R12b-monitoring: speaker map, trim, delay and bass management per speaker set; the selected set is sent to the engine. */
+  speakerMaps: SpeakerMaps
 }
 
 export interface MonitorPatch {
+  speakerMap?: SpeakerMapPatch
   section?: Partial<Omit<MonitorSection, 'trimDb'>> & { trimDb?: Partial<MonitorSection['trimDb']> }
   feedbackAutoMute?: boolean
   soloMode?: SoloMode
@@ -79,7 +84,8 @@ export function defaultMonitorState(): MonitorControlState {
     feedbackAutoMute: true,
     cues: Array.from({ length: MONITOR_MAX_CUES }, () => ({ ...DEFAULT_CUE, sends: [] })),
     talkback: { ...DEFAULT_TALKBACK, cues: [] },
-    talkbackOn: false
+    talkbackOn: false,
+    speakerMaps: defaultSpeakerMaps()
   }
 }
 
@@ -160,6 +166,11 @@ export function cleanMonitorPatch(raw: unknown): MonitorPatch | null {
     out.cue = cue
   }
   if (isObj(raw['talkback'])) out.talkback = cleanTalkbackPatch(raw['talkback'])
+  if (raw['speakerMap'] !== undefined) {
+    const sm = cleanSpeakerMapPatch(raw['speakerMap'])
+    if (!sm) return null
+    out.speakerMap = sm
+  }
   return out
 }
 
@@ -183,6 +194,7 @@ export function applyMonitorPatch(s: MonitorControlState, p: MonitorPatch): Moni
     next.cues[index] = cue
   }
   if (p.talkback) next.talkback = { ...next.talkback, ...p.talkback }
+  if (p.speakerMap) next.speakerMaps = applySpeakerMapPatch(next.speakerMaps, p.speakerMap)
   return next
 }
 
@@ -190,6 +202,9 @@ export function applyMonitorPatch(s: MonitorControlState, p: MonitorPatch): Moni
 export function monitorRequests(s: MonitorControlState): Req[] {
   const out = resolveMonitorOutput(s.section, s.soloActive)
   const reqs: Req[] = [{ type: 'monitorSection', gain: out.gain, mono: out.mono, autoMute: s.feedbackAutoMute }]
+  // R12b-monitoring: the selected speaker set (needs protocol 37; flush() skips it for an older service, which keeps the plain write)
+  const w = speakerWire(s.speakerMaps[s.section.speakers])
+  reqs.push({ type: 'monitorSpeakers', outs: [...w.outs], trims: [...w.trims], delays: [...w.delays], bass: w.bass, crossoverHz: w.crossoverHz })
   s.cues.forEach((c, cue) => {
     reqs.push({ type: 'monitorCue', cue, outL: c.outL, outR: c.outR, level: gain(c.levelDb), mute: c.mute, limiter: c.limiter, ceilingDb: c.ceilingDb })
     for (const sd of c.sends) reqs.push({ type: 'monitorSend', cue, source: sd.source, level: sd.levelDb <= SEND_OFF_DB ? 0 : gain(sd.levelDb), post: !sd.pre, mute: sd.mute })
@@ -278,6 +293,7 @@ export class MonitorControl {
   private flush(): Promise<void> {
     if (this.svc.protocolVersion < MONITOR_PROTOCOL) return Promise.resolve()
     for (const req of monitorRequests(this.st)) {
+      if (req.type === 'monitorSpeakers' && this.svc.protocolVersion < MONITOR_SPEAKERS_PROTOCOL) continue
       const k = keyOf(req), v = JSON.stringify(req)
       if (this.sent.get(k) === v) continue
       if (validateMonitorRequest({ ...req, id: 0 } as Record<string, unknown>)) continue

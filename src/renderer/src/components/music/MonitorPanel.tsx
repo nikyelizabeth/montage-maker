@@ -4,6 +4,7 @@ import {
   MONITOR_CHANGED_EVENT, SEND_OFF_DB, clearMonitorFeedback, cueHints, dbText, getMonitor, monitorStatus, monitoringAvailable, onRecorderInputs, outPairText, patchMonitor, releaseTalkOnFocusLoss, talkback,
   type MonitorReply, type MonitorUiState, type MonitorUiStatus
 } from '../../store/musicMonitor'
+import { MonitorSpeakerSetup } from './MonitorSpeakerSetup'
 
 /**
  * MX-2i cp3b: monitor section (speakers), cue (headphone) mixes, talkback and the feedback guard, in the mixer's Tools area. Shown
@@ -110,6 +111,7 @@ export function MonitorPanel(): React.JSX.Element | null {
         <SegmentedControl showLabel label="Solo mode" value={state.soloMode} onChange={(v) => set({ soloMode: v })} items={SOLO_ITEMS} />
         {state.soloActive ? <output className="muted small" data-testid="monitor-solo-active">Speakers play the solo bus</output> : null}
         {status?.latencyMs != null && status.active ? <output className="mu-readout" data-testid="monitor-latency">{`${status.latencyMs.toFixed(1)} ms`}</output> : null}
+        {state.speakerMaps ? <MonitorSpeakerSetup set={sec.speakers} map={state.speakerMaps[sec.speakers]} onPatch={set} /> : null}
       </div>
 
       <div className="monitor-cue" data-testid="monitor-cue" role="group" aria-label="Cue mixes">

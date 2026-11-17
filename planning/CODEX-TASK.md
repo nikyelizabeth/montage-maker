@@ -1,30 +1,43 @@
-﻿Status: done
-## STATE (updated 2026-11-16 by claude-opus)
-Last commit: UIREVIEW-R12b-surround-panner review commit
-Done: cp1 (harness all 7 themes + 150/200 %, keyboard/undo/locked probes, 9 findings in planning/reports/UIREVIEW-R12b-surround-panner.md); cp2 (queue/3713c1e-FIX-UIREVIEW-R12b-surround-panner.md, queue-hold/3713c1e2-POLISH-R12b-surround-panner.md)
-Next action: none (task done)
+﻿## STATE (updated 2026-11-16T20:30 by claude-opus)
+Last commit: this commit (1.6.12 mix: R12b-monitoring ...)
+Done: cp1 speaker stage (map/trim/delay/bass management, protocol 37, UI, harness PASS); cp2 help Speaker setup + Downmix rules, COVERAGE, offline help; full npm test 5564/5556/0 fail/8 skip, test:native 128/126/0/2, test:rt ALL PASSED
+Next action: none (task done); follow-up planning/queue/3713d1-R12b-monitoring-soak.md
 Failing: none
 Files in progress (uncommitted): none
+
 # Task
-Overlap-ok: yes (review only)
+Status: done
+Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-R12b-surround-panner
+Id: R12b-monitoring
 Release: 1.6.12
 Lane: A
-Size: small
-Depends: R12b-surround-lanes
-Owns: planning/reports/UIREVIEW-R12b-surround-panner.md, planning/app/shots/uireview-r12b-surround-*
-Must-not-touch: everything else (review only; findings go into ONE fix task file)
+Size: medium
+Depends: R12b-ME4-bus-os
+Owns: native/audio-service/**/monitor*, src/renderer/**/music/**/monitor*, test/**/monitor*, docs/help/music/**/monitor*, planning/reports/R12b-monitoring.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
 Patent: none known
-Tests: in-app harness only (planning/app/checks/r12b-surround-pan.mjs, run via planning/hw.ps1 check after npm run build)
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
 # Goal
-One review round of the brand-new surround panner control (src/renderer/src/components/music/SurroundPanner.tsx, mounted in the track Inspector and the Song section's Master format menu) against docs/spec/ux-guidelines.md and the Mirage design standard: every theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast), 100-200 % scale, keyboard-only use (Tab to the pad, arrows, Home), screen reader names (role=slider, aria-valuetext), one undo step per gesture, taskbar-safe at 1366x768. Read the R12b-surround-engine-ui and R12b-surround-lanes reports' self-review sections first.
+Monitor section: speaker map/trim/delay/bass management; originals preserved; downmix rules documented.
+
+Hardware: Scarlett Solo 3rd gen optional for real-device monitor path; QUIET for soaks.
 
 ## Checkpoints
-1. Run the check, add the missing themes/scales, read every shot; table of findings (severity, where, fix). Done when the report lists all findings.
-2. Put ALL findings into ONE fix task file (planning/queue/3713c1e-FIX-UIREVIEW-R12b-surround-panner.md, Status: ready); minor polish to queue-hold.
+1. Monitor section DSP+UI. Done when tests PASS; originals preserved.
+2. Help documents downmix rules. Done when COVERAGE updated.
 
-## Manager decisions
-- Generic layout names only; no brand names.
+
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
+- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
+- Unfinished controls stay dark/labelled; never mark mocks done.

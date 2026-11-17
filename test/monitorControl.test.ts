@@ -63,6 +63,17 @@ test('client sends only changes, nothing below protocol 22, and everything again
   f.fireReady(true)
   await c.update({})
   assert.equal(f.sent.length, first + 1 + 6)
+
+  // R12b-monitoring: a protocol 37 service also gets the selected speaker set; a speaker change sends only that request
+  const g = fake(37)
+  const c37 = new MonitorControl(g.svc)
+  g.fireReady(false)
+  await c37.update({})
+  assert.equal(g.sent.length, 7)
+  assert.ok(g.sent.some((r) => r['type'] === 'monitorSpeakers'))
+  await c37.update({ speakerMap: { set: 'main', sub: { out: 2 }, bassManagement: true } })
+  assert.equal(g.sent.length, 8)
+  assert.deepEqual(g.sent.at(-1)?.['outs'], [0, 1, 2])
 })
 
 test('talkback: nothing without an input; momentary follows press/release; latch toggles on press', async () => {

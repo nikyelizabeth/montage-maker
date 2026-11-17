@@ -1,11 +1,14 @@
 // Headless tests for input monitoring, cue mixes and talkback (src/MonitorMix.h, MX-2). No JUCE, no device.
 //   mm-monitor-mix-test.exe   runs every test, exit code 0 = all passed
 #include "../src/MonitorMix.h"
+#include "../src/MonitorSpeakers.h"
 #include "../src/RtEngine.h"
 #include "../src/GraphWorkers.h"
 
 #include <cstring>
 #include <cstdio>
+#include <memory>
+#include <vector>
 #include <cstdlib>
 #include <new>
 
@@ -418,8 +421,140 @@ static void testSoloTap()
     }
 }
 
+// R12b-monitoring: speaker stage (MonitorSpeakers.h). Runs `frames` of l/r through the stage into 4 cleared device outputs.
+struct SpkRun { std::vector<float> o[4]; };
+static SpkRun runSpeakers (SpeakerStage& st, const std::vector<float>& l, const std::vector<float>& r, double rate = 48000.0, int nOut = 4)
+{
+    SpkRun res;
+    const int frames = (int) l.size();
+    for (auto& o : res.o) o.assign ((size_t) frames, 0.0f);
+    for (int off = 0; off < frames; off += N)
+    {
+        const int m = std::min (N, frames - off);
+        float* outs[4] = { res.o[0].data() + off, res.o[1].data() + off, res.o[2].data() + off, res.o[3].data() + off };
+        st.process (l.data() + off, r.data() + off, m, outs, nOut, rate);
+    }
+    return res;
+}
+static std::vector<float> sine (double hz, int frames, double rate = 48000.0)
+{
+    std::vector<float> v ((size_t) frames);
+    for (int i = 0; i < frames; ++i) v[(size_t) i] = (float) std::sin (2.0 * 3.14159265358979323846 * hz * i / rate);
+    return v;
+}
+static float peakFrom (const std::vector<float>& v, size_t from)
+{
+    float p = 0.0f;
+    for (size_t i = from; i < v.size(); ++i) p = std::max (p, std::abs (v[i]));
+    return p;
+}
+static float biquadMag (const SpeakerBiquad& q, double f, double rate)
+{
+    const double w = 2.0 * 3.14159265358979323846 * f / rate;
+    const double nr = q.b0 + q.b1 * std::cos (w) + q.b2 * std::cos (2 * w), ni = -(q.b1 * std::sin (w) + q.b2 * std::sin (2 * w));
+    const double dr = 1.0 + q.a1 * std::cos (w) + q.a2 * std::cos (2 * w), di = -(q.a1 * std::sin (w) + q.a2 * std::sin (2 * w));
+    return (float) (std::hypot (nr, ni) / std::hypot (dr, di));
+}
+
+static void testSpeakerStage()
+{
+    std::printf ("test: speaker stage (map, trim, delay, bass management), default bypass, validation, no allocation\n");
+    auto st = std::make_unique<SpeakerStage>();
+    CHECK (st->identity(), "a new stage is the plain stereo write");
+    const int idOuts[3] = { 0, 1, -1 };
+    const float unity[3] = { 1.0f, 1.0f, 1.0f }, noDelay[3] = { 0.0f, 0.0f, 0.0f };
+    CHECK (st->configure (idOuts, unity, noDelay, true, 80.0f).empty() && st->identity(), "bass management without a Sub output stays the identity");
+    const int badOuts[3] = { 64, 1, -1 };
+    CHECK (! st->configure (badOuts, unity, noDelay, false, 80.0f).empty(), "output 64 refused");
+    const float badDelay[3] = { 21.0f, 0.0f, 0.0f };
+    CHECK (! st->configure (idOuts, unity, badDelay, false, 80.0f).empty(), "21 ms delay refused");
+    const float badTrim[3] = { 5.0f, 1.0f, 1.0f };
+    CHECK (! st->configure (idOuts, badTrim, noDelay, false, 80.0f).empty(), "+14 dB trim refused");
+    CHECK (! st->configure (idOuts, unity, noDelay, false, 30.0f).empty(), "30 Hz crossover refused");
+    CHECK (st->identity() && st->outputOf (0) == 0, "a refused configuration changes nothing");
+
+    // Identity through the stage itself is also exact (the engine bypasses it anyway).
+    {
+        const auto l = sine (440.0, 512), r = sine (660.0, 512);
+        const auto o = runSpeakers (*st, l, r);
+        bool same = true;
+        for (size_t i = 0; i < l.size(); ++i) same = same && o.o[0][i] == l[i] && o.o[1][i] == r[i] && o.o[2][i] == 0.0f && o.o[3][i] == 0.0f;
+        CHECK (same, "default map: Left -> out 1, Right -> out 2 unchanged");
+    }
+
+    // Map + trim: Left -> out 3 at -6 dB, Right -> out 4.
+    {
+        const int outs[3] = { 2, 3, -1 };
+        const float trims[3] = { 0.5f, 1.0f, 1.0f };
+        CHECK (st->configure (outs, trims, noDelay, false, 80.0f).empty() && ! st->identity(), "remapped set is not the identity");
+        const std::vector<float> l (1024, 0.5f), r (1024, 0.25f);
+        const auto o = runSpeakers (*st, l, r);
+        CHECK (nearf (o.o[2].back(), 0.25f) && nearf (o.o[3].back(), 0.25f), "Left at -6 dB on out 3, Right on out 4");
+        CHECK (peakFrom (o.o[0], 0) == 0.0f && peakFrom (o.o[1], 0) == 0.0f, "outs 1 and 2 silent after the remap");
+    }
+
+    // Delay: 1 ms at 48 kHz = 48 samples on Left only.
+    {
+        const float delays[3] = { 1.0f, 0.0f, 0.0f };
+        CHECK (st->configure (idOuts, unity, delays, false, 80.0f).empty(), "1 ms delay accepted");
+        std::vector<float> l (1024, 0.0f), r (1024, 0.0f); // the impulse comes after the -6 dB -> 0 dB trim ramp of the previous case
+        l[600] = 1.0f; r[600] = 1.0f;
+        const auto o = runSpeakers (*st, l, r);
+        CHECK (o.o[0][648] == 1.0f && o.o[0][600] == 0.0f, "Left impulse arrives 48 samples later");
+        CHECK (o.o[1][600] == 1.0f, "Right is not delayed");
+    }
+
+    // Crossover design: each Butterworth section is -3 dB at the crossover (same formula as monitorSpeakers.ts).
+    {
+        SpeakerBiquad lpq, hpq;
+        lpq.design (80.0, 48000.0, false); hpq.design (80.0, 48000.0, true);
+        CHECK (nearf (biquadMag (lpq, 80.0, 48000.0), 0.70710678f, 1e-4f) && nearf (biquadMag (hpq, 80.0, 48000.0), 0.70710678f, 1e-4f), "sections are -3 dB at 80 Hz");
+        CHECK (nearf (biquadMag (lpq, 10.0, 48000.0), 1.0f, 1e-3f) && biquadMag (hpq, 10.0, 48000.0) < 0.02f, "low pass passes 10 Hz, high pass blocks it");
+    }
+
+    // Bass management: Sub on out 3, 80 Hz LR4.
+    {
+        const int outs[3] = { 0, 1, 2 };
+        CHECK (st->configure (outs, unity, noDelay, true, 80.0f).empty(), "bass management config accepted");
+        const int F = 48000;
+        const auto hi = sine (1000.0, F), lo = sine (25.0, F);
+        const std::vector<float> zero ((size_t) F, 0.0f);
+        const auto oh = runSpeakers (*st, hi, zero);
+        CHECK (nearf (peakFrom (oh.o[0], F / 2), 1.0f, 0.01f) && peakFrom (oh.o[2], F / 2) < 0.01f, "1 kHz stays on Left, Sub nearly silent");
+        const auto ol = runSpeakers (*st, lo, zero);
+        CHECK (peakFrom (ol.o[0], F / 2) < 0.1f && nearf (peakFrom (ol.o[2], F / 2), 1.0f, 0.03f), "25 Hz moves from Left to the Sub");
+        // L = R = x: acoustic sum HP(x) + HP(x) + LP(2x) = 2 x all-pass: flat at, below and above the crossover.
+        for (double f : { 40.0, 80.0, 160.0 })
+        {
+            const auto x = sine (f, F);
+            const auto o = runSpeakers (*st, x, x);
+            std::vector<float> sum ((size_t) F);
+            for (int i = 0; i < F; ++i) sum[(size_t) i] = o.o[0][(size_t) i] + o.o[1][(size_t) i] + o.o[2][(size_t) i];
+            CHECK (nearf (peakFrom (sum, F / 2), 2.0f, 0.02f), "LR4 mains + Sub sum flat");
+        }
+        // A Sub channel the device lacks: no bass management, Left full range.
+        const auto od = runSpeakers (*st, lo, zero, 48000.0, 2);
+        CHECK (nearf (peakFrom (od.o[0], F / 2), 1.0f, 0.01f), "Sub missing on the device: Left stays full range");
+    }
+
+    // Real-time safety: no allocation in process.
+    {
+        const int outs[3] = { 1, 0, 2 };
+        const float delays[3] = { 3.0f, 2.0f, 5.0f };
+        st->configure (outs, unity, delays, true, 120.0f);
+        float l[N] {}, r[N] {}, o[4][N] {};
+        float* op[4] = { o[0], o[1], o[2], o[3] };
+        gAllocs = 0;
+        gRtGuard = true;
+        for (int k = 0; k < 50; ++k) st->process (l, r, N, op, 4, 44100.0);
+        gRtGuard = false;
+        CHECK (gAllocs.load() == 0, "speaker stage process allocates nothing");
+    }
+}
+
 int main()
 {
+    testSpeakerStage();
     testSoloTap();
     testSoloBusIntoMonitor();
     testFeedbackGuard();

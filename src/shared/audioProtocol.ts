@@ -61,7 +61,12 @@ const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
  * Version30 adds the stereo mode (0 stereo, 1 mid only, 2 side only) of the compressor (p9), gate (p10) and parametricEq
  * (p29). Field-level: only an insert whose stereo mode is not 0 needs 30 (an older service would ignore it and play stereo).
  */
-export const PROTOCOL_VERSION = 36
+export const PROTOCOL_VERSION = 37
+/**
+ * Version37 (R12b-monitoring) adds `monitorSpeakers`: the active speaker set of the monitor section (speaker map, trim, distance
+ * delay, bass management) applied at the device write only (src/shared/monitorSpeakers.ts). Older services simply never get it.
+ */
+export const MONITOR_SPEAKERS_PROTOCOL = 37
 /**
  * Version36 (R12b) adds the surround master: the graph `masterFormat` and track `surroundPan` (audioGraph.ts), and the
  * surround automation lane kinds `surround*` of `setAutomation`. Field-level: only a graph that uses them, or a part with such a
@@ -533,6 +538,7 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (type === 'measureSweep') return MEASURE_SWEEP_PROTOCOL
   if (type === 'midiOutputSystem') return MTC_SEND_PROTOCOL
   if (type === 'setAutomation') return AUTOMATION_PROTOCOL // DAW-E7c
+  if (type === 'monitorSpeakers') return MONITOR_SPEAKERS_PROTOCOL
   if (Object.prototype.hasOwnProperty.call(MONITOR_FIELDS, type)) return MONITOR_PROTOCOL // MX-2b
   if (Object.prototype.hasOwnProperty.call(LTC_FIELDS, type)) return LTC_PROTOCOL // ST6b
   if (type === 'getPerf') return PERF_PROTOCOL // DAW-E6c

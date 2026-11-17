@@ -10,6 +10,32 @@
 - **Dim** lowers the speakers (by 20 dB) without losing your level. **Mono check** plays the speakers in mono. **Mute speakers** silences them; headphone mixes keep playing.
 - Ctrl K: **Speakers dim on/off**, **Mono check on/off**, **Mute speakers on/off**.
 
+## Speaker setup (speaker map, trim, delay, sub)
+
+Open **Main speaker setup** (or **Alt speaker setup** while Alt is chosen) at the bottom of the Speakers box. Each speaker set has its own setup, so Alt can be a second pair on other outputs.
+
+- **Left output / Right output / Sub output**: the device output each speaker is connected to (*Out 1*...*Out 16*), or **Not used**. By default Left plays Out 1, Right plays Out 2 and there is no Sub.
+- **Trim** (per speaker, -24 to +12 dB): matches the loudness of one speaker to the others.
+- **Delay** (per speaker, 0 to 20 ms): delays a nearer speaker so its sound reaches you at the same time as the farthest one. The readout shows the distance it stands for (1 ms is about 34 cm). Measure each speaker's distance to your listening position and give each nearer speaker the difference in distance divided by 0.343 m per ms.
+- **Bass management** (needs a Sub output): the lows of Left and Right go to the Sub, and Left and Right play only above the **Crossover** (40 to 200 Hz, 80 Hz by default). The split uses a 24 dB per octave crossover whose two halves add back to the full sound, so nothing is lost or doubled at the crossover. Without bass management the Sub stays silent (a stereo mix has no separate low-frequency channel).
+
+![Main speaker setup with a Sub on Out 3 and bass management at 80 Hz](images/monitoring-speaker-setup.png)
+
+The summary line says **(custom)** once a set differs from the default. Changing a delay restarts that speaker's delay, so you may hear a short gap.
+
+**Your mix is never changed.** The speaker setup only changes what the speakers play. The mix, bounces, recordings, captures and every export are taken before it, and with the default setup the outputs are exactly what they were before. Headphone cue mixes keep their own output pairs and are not affected. A device with only one output always plays the mix in mono (Left and Right added at half level) and ignores the speaker setup. While a round-trip latency measurement runs, the measurement signal goes straight to Out 1 and Out 2.
+
+## Downmix rules (what the speakers get from a wider mix)
+
+The speakers always receive a stereo mix. When the song's master is a surround format (LCR, 5.1, 7.1 or 7.1.4, see [Surround panner](surround-panner.md)), the engine folds it to stereo before the speaker setup:
+
+- **L** and **R** stay as they are.
+- **C** goes into both Left and Right at -3 dB.
+- Every left surround, side, rear or height speaker goes into Left at -3 dB; every right one into Right.
+- **LFE** is dropped (it is not sent to the Sub).
+
+The fold is not level-normalised: loud content in many channels at once can sum above 0 dBFS, so leave some headroom on the master. Playing a surround mix on real surround speakers (one output per speaker) is not available yet.
+
 ## Solo mode (In place, AFL, PFL)
 
 **Solo mode** in the Speakers box decides what a track's **S** (Solo) button does while you play:
@@ -50,4 +76,4 @@ Inputs appear here once the recorder has its inputs set up; until then the cue s
 
 ## Limits
 
-Settings belong to this window and are not saved in the project. Hardware (direct) monitoring on your interface is outside the app and is not affected by mute, solo or the feedback guard. The output pair list offers the first 16 outputs; a pair the device lacks is refused by the engine.
+Settings belong to this window and are not saved in the project (the speaker setup included). **Dim**, **Mute speakers** and **Mono check** act on monitored inputs and the solo bus, not on song playback. Hardware (direct) monitoring on your interface is outside the app and is not affected by mute, solo or the feedback guard. The output pair list offers the first 16 outputs; a pair the device lacks is refused by the engine.

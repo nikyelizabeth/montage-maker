@@ -15,6 +15,7 @@ export const MONITOR_FIELDS: Record<string, string[]> = {
   monitorTalkback: ['action', 'input', 'level', 'latch', 'autoDim', 'dimDb', 'cues'],
   monitorSection: ['gain', 'mono', 'autoMute', 'clearFeedback'], // autoMute / clearFeedback: feedback guard (MX-2i cp2)
   monitorStatus: [],
+  monitorSpeakers: ['outs', 'trims', 'delays', 'bass', 'crossoverHz'], // protocol 37 (R12b-monitoring), all required
 }
 
 export type MonitorRequest =
@@ -24,6 +25,7 @@ export type MonitorRequest =
   | { type: 'monitorTalkback'; id: number; action: (typeof TALKBACK_ACTIONS)[number]; input?: number; level?: number; latch?: boolean; autoDim?: boolean; dimDb?: number; cues?: number[] }
   | { type: 'monitorSection'; id: number; gain?: number; mono?: boolean; autoMute?: boolean; clearFeedback?: boolean }
   | { type: 'monitorStatus'; id: number }
+  | { type: 'monitorSpeakers'; id: number; outs: number[]; trims: number[]; delays: number[]; bass: boolean; crossoverHz: number }
 
 type Bad = { ok: false; error: string }
 const bad = (error: string): Bad => ({ ok: false, error })
@@ -73,6 +75,16 @@ function talkbackRequestProblem(m: Record<string, unknown>): Bad | null {
   return null
 }
 
+/** monitorSpeakers: Left, Right, Sub. Ranges as native MonitorSpeakers.h (trims -24..+12 dB linear, delays 0..20 ms, 40..200 Hz). */
+function speakersRequestProblem(m: Record<string, unknown>): Bad | null {
+  const triple = (k: string, ok: (v: unknown) => boolean): boolean => Array.isArray(m[k]) && (m[k] as unknown[]).length === 3 && (m[k] as unknown[]).every(ok)
+  if (!triple('outs', (v) => whole(v, -1, 63))) return bad('bad output channel')
+  if (!triple('trims', (v) => num(v, 0.0630957 * 0.999, 3.9810717 * 1.001))) return bad('trim out of range')
+  if (!triple('delays', (v) => num(v, 0, 20))) return bad('delay out of range')
+  if (typeof m['bass'] !== 'boolean') return bad('bad flag')
+  return num(m['crossoverHz'], 40, 200) ? null : bad('crossover out of range')
+}
+
 export function validateMonitorRequest(m: Record<string, unknown>): Bad | null {
   switch (m['type']) {
     case 'monitorSource':
@@ -86,6 +98,8 @@ export function validateMonitorRequest(m: Record<string, unknown>): Bad | null {
       return flag(m['mono']) && flag(m['autoMute']) && flag(m['clearFeedback']) ? null : bad('bad flag')
     case 'monitorTalkback':
       return talkbackRequestProblem(m)
+    case 'monitorSpeakers':
+      return speakersRequestProblem(m)
     default:
       return null
   }
