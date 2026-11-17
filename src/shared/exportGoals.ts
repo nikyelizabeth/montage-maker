@@ -492,7 +492,11 @@ export function videoSummary(r: VideoRecipe): string {
 export interface SummaryEstimate {
   size: string
   time: string
-  /** The encoder the estimate plans with ("CPU (x264)"); replaces the line's own guess so both name the same one (3514nbb1a). */
+  /**
+   * Short encoder from `estimateParts` / `shortEncoderLabel` ("NVIDIA NVENC", "CPU (x264)") — same helper as the
+   * estimate row. Replaces the line's own guess so both name the same one (3514nbb1a / 3514nbb1b). Full "on DEVICE"
+   * text stays only in Estimate details.
+   */
   encoder?: string
 }
 
