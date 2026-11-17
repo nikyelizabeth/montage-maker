@@ -34,6 +34,7 @@ import { vcaListProblem } from './vcaModel'
 import { mixSnapshotStoreProblem } from './mixerSnapshotModel'
 import { macroListProblem } from './macroModel'
 import { modulationListProblem } from './modulationModel'
+import { isSurroundPanFormat, parseSurroundPan, SurroundPanError, type SurroundPan, type SurroundPanFormat } from './surroundPan'
 
 export type { MusicSource }
 
@@ -143,6 +144,11 @@ export interface MusicTrack {
    * plays nothing (see `instrumentOutputs.ts`).
    */
   instrumentOutput?: { track: string; bus: number }
+  /**
+   * R12b: surround panner settings (see `surroundPan.ts`, validated by `parseSurroundPan`). Used only while the master format
+   * is surround; a stereo master ignores it and keeps the data. Absent = front centre defaults.
+   */
+  surroundPan?: SurroundPan
   [unknown: string]: unknown
 }
 /**
@@ -166,7 +172,8 @@ export interface MusicSection {
   timeSigMap: SigEvent[]
   keySig?: string | null
   tracks: MusicTrack[]
-  master: { gainDb: number; inserts?: MusicInsert[]; [unknown: string]: unknown }
+  /** `format` (R12b): a surround master bus format (lcr, 5.1, 7.1, 7.1.4). Absent = stereo; "2.0" is never stored. */
+  master: { gainDb: number; inserts?: MusicInsert[]; format?: SurroundPanFormat; [unknown: string]: unknown }
   markers: MusicMarker[]
   loop?: MusicRange
   /** DAW-C7: punch in/out range (the recording gate uses it; the range itself is data). */
@@ -275,6 +282,10 @@ function validateMixRefs(tracks: Record<string, unknown>[]): void {
   for (const t of tracks) {
     const id = String(t.id)
     if (t.invert !== undefined && typeof t.invert !== 'boolean') bad(`track ${id}: invert must be true or false`)
+    if (t.surroundPan !== undefined) {
+      if (!OUTPUT_TRACK_TYPES.includes(String(t.type))) bad(`track ${id}: ${String(t.type)} tracks have no surround pan`)
+      try { parseSurroundPan(t.surroundPan) } catch (e) { bad(`track ${id}: ${e instanceof SurroundPanError ? e.message : 'surround pan is invalid'}`) }
+    }
     if (t.parent !== undefined && t.parent !== null) {
       const parent = byId.get(t.parent)
       if (!isMusicId(t.parent) || !parent || !MIX_PARENT_TYPES.includes(String(parent.type))) bad(`track ${id}: parent must be a folder or group bus`)
@@ -408,6 +419,8 @@ function validateSection(s: Record<string, unknown>): MusicSection {
   if (!isObj(s.master) || !isDb((s.master as Record<string, unknown>).gainDb)) bad('master gain is missing or out of range')
   const panLawDb = (s.master as Record<string, unknown>).panLawDb // MX-4: absent = -3 (the law every older project was mixed with)
   if (panLawDb !== undefined && !(PAN_LAWS_DB as readonly unknown[]).includes(panLawDb)) bad('pan law is not 0, -3, -4.5 or -6 dB')
+  const masterFormat = (s.master as Record<string, unknown>).format // R12b: absent = stereo
+  if (masterFormat !== undefined && !isSurroundPanFormat(masterFormat)) bad('master format must be lcr, 5.1, 7.1 or 7.1.4')
   const masterInserts = (s.master as Record<string, unknown>).inserts
   if (masterInserts !== undefined) {
     const p = chainProblem(masterInserts)
