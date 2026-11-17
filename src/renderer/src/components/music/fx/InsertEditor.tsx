@@ -155,7 +155,7 @@ function ParamControl({ spec, value, onCommit, onMenu, testId, title, format, wi
     if (kind === 'segmented') {
       return (
         <div {...common} data-wide="">
-          <SegmentedControl showLabel label={spec.label} value={String(value)} items={steps.map((s) => ({ id: String(s), label: formatParam(spec, s) }))} onChange={(v) => {
+          <SegmentedControl showLabel label={spec.label} value={String(value)} items={steps.map((s, i) => ({ id: String(s), label: formatParam(spec, s), title: spec.stepTitles?.[i] }))} onChange={(v) => {
             const n = Number(v)
             if (n !== value) onCommit(n)
           }} />

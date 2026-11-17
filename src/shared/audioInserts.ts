@@ -29,6 +29,8 @@ export interface ParamSpec {
   steps?: readonly number[]
   /** Choice names for `steps`, same order (labels for editors). */
   stepLabels?: readonly string[]
+  /** Optional tooltip per choice in `steps`, same order (e.g. the latency/CPU cost of an oversampling factor). */
+  stepTitles?: readonly string[]
   /** The value may be automated (built-in parameter automation, task 3589g, addresses it by `key`). */
   automatable?: boolean
   /** Stored and sent like any parameter but not offered in editors yet (the feature behind it is not finished). */
@@ -69,12 +71,23 @@ const keyParams = (): ParamSpec[] => [
  */
 export const STEREO_MODE_LABELS = ['Stereo', 'Mid only', 'Side only'] as const
 const stereoModeParam = (): ParamSpec => ({ key: 'stereoMode', label: 'Stereo mode', unit: '', min: 0, max: 2, def: 0, steps: [0, 1, 2], stepLabels: STEREO_MODE_LABELS })
+/** Oversampling cascade latency in frames per factor (native oversampleLatency; independent of the sample rate). */
+export const OVERSAMPLE_LATENCY_FRAMES: Readonly<Record<number, number>> = { 1: 0, 2: 43, 4: 50, 8: 53 }
 /**
  * Oversampling choice of the nonlinear built-ins (saturation, compressor, limiter): 1x / 2x / 4x / 8x through the native
  * Oversample.h cascade. Each factor is a latency reported to PDC (OVERSAMPLE_LATENCY_FRAMES), so it is a choice and not
  * automatable. Compressor and limiter default to 1x (the sound of projects saved before the choice existed).
+ * `exactLatency`: the added latency is exactly the cascade's (saturation, compressor) and is named in samples; the limiter's
+ * also depends on the sample rate and Peak mode (limiterLatencyFrames), so its tooltip says "adds latency" without a number.
  */
-const oversampleParam = (def: 1 | 2): ParamSpec => ({ key: 'oversample', label: 'Oversampling', unit: '', min: 1, max: 8, def, steps: [1, 2, 4, 8], stepLabels: ['1x', '2x', '4x', '8x'] })
+const oversampleParam = (def: 1 | 2, exactLatency: boolean): ParamSpec => ({
+  key: 'oversample', label: 'Oversampling', unit: '', min: 1, max: 8, def, steps: [1, 2, 4, 8], stepLabels: ['1x', '2x', '4x', '8x'],
+  stepTitles: [1, 2, 4, 8].map((f) =>
+    f === 1
+      ? 'No oversampling: no added latency'
+      : `Less aliasing; adds ${exactLatency ? `${OVERSAMPLE_LATENCY_FRAMES[f]} samples of ` : ''}latency and about ${f}x the CPU`
+  )
+})
 
 // ---- tempo sync (delay, chorus, flanger): note values, native noteBeats() in Dsp.h ----
 /** Note value choices: index / 3 = 1/1 .. 1/32, index % 3 = straight, dotted, triplet. 9 = 1/8. */
@@ -139,7 +152,7 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'detector', label: 'Detector', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Peak', 'RMS'] },
     stereoModeParam(),
     // detector, gain computer and gain at the high rate: fast settings stop folding back as aliasing
-    oversampleParam(1)
+    oversampleParam(1, true)
   ],
   limiter: [
     { key: 'ceiling', label: 'Ceiling', unit: 'dBFS', min: -24, max: 0, def: -1 },
@@ -148,7 +161,7 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     // true peak: the ceiling is in dBTP (4x oversampled detector) and the look-ahead grows by the filter delay (not automatable)
     { key: 'mode', label: 'Peak mode', unit: '', min: 0, max: 1, def: 0, steps: [0, 1], stepLabels: ['Sample peak', 'True peak'] },
     // the detector reads the oversampled input and the gain is applied at the high rate; latency limiterLatencyFrames
-    oversampleParam(1)
+    oversampleParam(1, false)
   ],
   gate: [
     { key: 'threshold', label: 'Threshold', unit: 'dB', min: -90, max: 0, def: -50 },
@@ -217,7 +230,7 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
     { key: 'tone', label: 'Tone', unit: 'dB', min: -12, max: 12, def: 0, automatable: true },
     { key: 'output', label: 'Output gain', unit: 'dB', min: -24, max: 24, def: 0, automatable: true },
     { key: 'autoGain', label: 'Auto gain', unit: '', min: 0, max: 1, def: 1, steps: [0, 1], stepLabels: ['Off', 'On'] },
-    oversampleParam(2)
+    oversampleParam(2, true)
   ],
   // order: polarity, swap, DC filter, mono, width (shared/music/stereoWidth.ts maths), balance, gain
   utility: [
@@ -279,8 +292,6 @@ export const INSERT_PARAMS: Record<InsertType, ParamSpec[]> = {
 /** Default dry/wet per type: reverb, delay and modulation start as sends-like blends, the rest are fully in the signal path. */
 export const DEFAULT_MIX: Record<InsertType, number> = { eq: 1, highpass: 1, lowpass: 1, compressor: 1, limiter: 1, gate: 1, delay: 0.3, reverb: 0.25, parametricEq: 1, chorus: 0.5, flanger: 0.5, saturation: 1, utility: 1, convReverb: 0.25, deEsser: 1, multiband: 1 }
 
-/** Oversampling cascade latency in frames per factor (native oversampleLatency; independent of the sample rate). */
-export const OVERSAMPLE_LATENCY_FRAMES: Readonly<Record<number, number>> = { 1: 0, 2: 43, 4: 50, 8: 53 }
 /** Saturation and compressor latency in frames per oversampling factor: the cascade's. */
 export const SATURATION_LATENCY_FRAMES = OVERSAMPLE_LATENCY_FRAMES
 /** Factor from a stored oversampling value (native oversampleFactorFrom: anything between rounds down; 0 or missing = 1x). */

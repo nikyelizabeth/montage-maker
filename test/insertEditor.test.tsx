@@ -101,6 +101,19 @@ test('long choices are lists; a pick is one change with a valid step', () => {
   assert.ok(changeInsert([ins], 'i1', hns.changes[0].change).ok)
 })
 
+test('every Oversampling pill names its latency cost in a tooltip (saturation, compressor, limiter)', () => {
+  for (const t of ['saturation', 'compressor', 'limiter'] as const) {
+    mount(newInsert('i1', t))
+    const pills = q('[data-testid="fx-param"][data-key="oversample"] [role="tab"]')
+    assert.equal(pills.length, 4, `${t}: four pills`)
+    for (const p of pills) assert.match(p.getAttribute('title') ?? '', /latency/, `${t} ${p.textContent}: tooltip names latency`)
+    const titles = pills.map((p) => p.getAttribute('title'))
+    assert.equal(titles[0], 'No oversampling: no added latency')
+    if (t === 'limiter') assert.equal(titles[3], 'Less aliasing; adds latency and about 8x the CPU', 'limiter: no number (rate / Peak mode dependent)')
+    else assert.equal(titles[1], 'Less aliasing; adds 43 samples of latency and about 2x the CPU')
+  }
+})
+
 test('modes are segmented controls, on/off choices are switches; each pick is one change', () => {
   const sat = newInsert('i1', 'saturation')
   let hns = mount(sat)
