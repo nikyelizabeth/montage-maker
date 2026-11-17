@@ -1,6 +1,6 @@
 # Timecode sync and machine link
 
-**Timecode sync** lets this computer follow another machine (a second computer, a video deck, a lighting desk, another DAW) or lead it. The leader sends its position as timecode; the follower reads it and moves its own transport there. It works for Music Studio and the Music Video studio. Sync is **Off** by default and needs the audio engine (open Music and play once); a video-only project never starts the audio engine for it.
+**Timecode sync** lets this computer follow another machine (a second computer, a video deck, a lighting desk, another DAW) or send LTC or MTC from this one. The leader sends its position as timecode; the follower reads it and moves its own transport there. It works for Music Studio and the Music Video studio. Sync is **Off** by default and needs the audio engine (open Music and play once); a video-only project never starts the audio engine for it.
 
 Two kinds of timecode are supported:
 
@@ -12,8 +12,8 @@ Two kinds of timecode are supported:
 1. Open **Settings > Audio & MIDI > Timecode sync** (Command Search: *Timecode sync settings*).
 2. To follow: choose **Follow: LTC (audio input)** and the input channel the LTC cable arrives on, or **MTC (MIDI input)** and the MIDI input.
 3. Choose the **Frame rate** the other machine uses and the **Start offset**: the timecode that matches the start of your song (often 01:00:00:00).
-4. To lead: turn on **Send LTC** and choose an **LTC output channel** that carries nothing else. LTC *replaces* what plays on that channel; channels 1 and 2 are your main mix, so the window warns when you pick them. **LTC level** sets how loud the signal is (−24 to −6 dBFS); **User bits** are 8 hex digits sent with every frame.
-5. To send MTC: turn on **Send MTC** and choose the **MTC output**. The output must be turned on in **Settings > Audio & MIDI > MIDI devices**; otherwise the status line says so. MTC uses the same frame rate and start offset; 23.976 is sent as 24 and 29.97 non-drop as 30 (the usual MTC practice), with the real frame timing. A full-frame message goes out on play, stop and every jump, quarter frames while playing.
+4. To lead with LTC: turn on **Send LTC** and choose an **LTC output channel** that carries nothing else. LTC *replaces* what plays on that channel; channels 1 and 2 are your main mix, so the window warns when you pick them. **LTC level** sets how loud the signal is (−24 to −6 dBFS); **User bits** are 8 hex digits sent with every frame. The status line shows **LTC ready (sends while playing)** until you press Play, then **LTC sending** with the outgoing timecode.
+5. To send MTC: turn on **Send MTC** and choose the **MTC output**. If no output is chosen the status line says **MTC: choose an output**. The chosen output must also be turned on in **Settings > Audio & MIDI > MIDI devices**; otherwise the status line says so. Ready and sending use the same wording as LTC (**MTC ready…** / **MTC sending**). MTC uses the same frame rate and start offset; 23.976 is sent as 24 and 29.97 non-drop as 30 (the usual MTC practice), with the real frame timing. A full-frame message goes out on play, stop and every jump, quarter frames while playing.
 6. Press Play on the leader. The follower's status line shows **Locking**, then **Locked** with the incoming timecode.
 
 ![Timecode sync in Settings › Audio & MIDI (Mirage theme)](images/timecode-sync.png)
