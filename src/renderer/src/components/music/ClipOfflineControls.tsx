@@ -8,7 +8,7 @@ import {
 import { MAX_RATIO, MAX_SEMITONES, MIN_RATIO } from '../../../../shared/music/stretchDsp'
 import { applyClipOffline } from '../../store/clipOffline'
 import { musicSampleRate } from '../../store/clipStretch'
-import { Button } from '../../ui/Button'
+import { Button, IconButton } from '../../ui/Button'
 import { Select, TextField } from '../../ui/Fields'
 import { Switch } from '../../ui/Toggle'
 import { InspectorGroup } from '../InspectorGroup'
@@ -54,6 +54,7 @@ function StepField({ field, testId, disabled, onValue }: { field: Field; testId:
   return (
     <TextField
       label={field.label} type="number" step={field.step} min={field.min} max={field.max} data-testid={testId} disabled={disabled}
+      className="clip-offline-field"
       value={text ?? String(field.value)}
       onChange={(t) => { setText(t); const v = Number(t); if (t.trim() !== '' && Number.isFinite(v)) onValue(v) }}
       onBlur={() => setText(null)}
@@ -99,31 +100,40 @@ export function ClipOfflineControls({ clip }: { clip: MusicClip }): React.JSX.El
   }
 
   const stepRow = (s: OfflineStep, i: number): React.JSX.Element => (
-    <div className="ui-inspector-row" key={s.id} data-testid={`insp-clip-offline-step-${i}`}>
-      <Switch label={`${i + 1}. ${s.op.type === 'samplePencil' ? 'Sample pencil' : OFFLINE_OP_LABELS[s.op.type]}`} checked={s.enabled} disabled={busy} testId={`insp-clip-offline-enabled-${i}`} title="Switch this process on or off (Apply renders the change)" onChange={(on) => edit(setStepEnabled(history, s.id, on))} />
-      {s.op.type !== 'samplePencil' && fieldsOf(s.op, rate).map((f) => (
-        <StepField key={`${s.id}-${f.key}`} field={f} testId={`insp-clip-offline-${f.key}-${i}`} disabled={busy} onValue={(v) => edit(updateStep(history, s.id, f.make(v)))} />
-      ))}
-      <div className="inspector-actions">
-        <Button data-testid={`insp-clip-offline-up-${i}`} aria-label={`Move process ${i + 1} up`} disabled={busy || i === 0} onClick={() => edit(moveStep(history, s.id, i - 1))}>Up</Button>
-        <Button data-testid={`insp-clip-offline-down-${i}`} aria-label={`Move process ${i + 1} down`} disabled={busy || i === history.length - 1} onClick={() => edit(moveStep(history, s.id, i + 1))}>Down</Button>
-        <Button data-testid={`insp-clip-offline-remove-${i}`} aria-label={`Remove process ${i + 1}`} disabled={busy} onClick={() => edit(removeStep(history, s.id))}>Remove</Button>
+    <div className="clip-offline-step" key={s.id} data-testid={`insp-clip-offline-step-${i}`}>
+      <Switch
+        label={`${i + 1}. ${s.op.type === 'samplePencil' ? 'Sample pencil' : OFFLINE_OP_LABELS[s.op.type]}`}
+        checked={s.enabled}
+        disabled={busy}
+        testId={`insp-clip-offline-enabled-${i}`}
+        title="Switch this process on or off (Apply renders the change)"
+        onChange={(on) => edit(setStepEnabled(history, s.id, on))}
+      />
+      <div className="clip-offline-step-fields">
+        {s.op.type !== 'samplePencil' && fieldsOf(s.op, rate).map((f) => (
+          <StepField key={`${s.id}-${f.key}`} field={f} testId={`insp-clip-offline-${f.key}-${i}`} disabled={busy} onValue={(v) => edit(updateStep(history, s.id, f.make(v)))} />
+        ))}
+      </div>
+      <div className="clip-offline-step-actions">
+        <IconButton data-testid={`insp-clip-offline-up-${i}`} label={`Move process ${i + 1} up`} disabled={busy || i === 0} onClick={() => edit(moveStep(history, s.id, i - 1))}>↑</IconButton>
+        <IconButton data-testid={`insp-clip-offline-down-${i}`} label={`Move process ${i + 1} down`} disabled={busy || i === history.length - 1} onClick={() => edit(moveStep(history, s.id, i + 1))}>↓</IconButton>
+        <IconButton data-testid={`insp-clip-offline-remove-${i}`} label={`Remove process ${i + 1}`} disabled={busy} onClick={() => edit(removeStep(history, s.id))}>×</IconButton>
       </div>
     </div>
   )
 
   return (
     <InspectorGroup title="Offline processes" hint="Normalize, fade, reverse, pitch and more, rendered from the original audio" openFor={['audioClip']}>
-      <div className="inspector-fields" data-testid="clip-offline">
+      <div className="inspector-fields clip-offline" data-testid="clip-offline">
         {stretched && <p className="ui-hint" data-testid="insp-clip-offline-blocked">Remove the stretch of this clip before processing it offline.</p>}
-        <div className="ui-inspector-row">
+        <div className="clip-offline-add">
           <Select label="Process" value={adding} options={OP_OPTIONS} disabled={busy || stretched} testId="insp-clip-offline-type" onChange={(t) => setAdding(t as OfflineOpType)} />
-          <div className="inspector-actions">
+          <div className="clip-offline-add-actions">
             <Button data-testid="insp-clip-offline-add" disabled={busy || stretched} title="Add this process to the end of the list; Apply renders it" onClick={() => edit(appendStep(history, crypto.randomUUID(), defaultOp(adding, rate)))}>Add process</Button>
           </div>
         </div>
         {history.map(stepRow)}
-        <div className="inspector-actions">
+        <div className="clip-offline-footer">
           <Button data-testid="insp-clip-offline-apply" disabled={busy || stretched || !changed} title="Render the original audio of this clip through the switched-on processes as new audio; undo brings the clip back" onClick={() => void run(history)}>Apply processes</Button>
           <Button data-testid="insp-clip-offline-reset" disabled={busy || (now.length === 0 && !changed)} title="Remove all processes: play the original audio again (no render)" onClick={() => (now.length === 0 ? setDraft(null) : void run([]))}>Reset</Button>
         </div>

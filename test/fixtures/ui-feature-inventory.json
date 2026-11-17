@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 357,
-    "menuEntries": 230,
+    "commands": 359,
+    "menuEntries": 232,
     "withShortcut": 126,
     "localShortcuts": 120,
     "commandSearchOnly": 135,
@@ -7583,6 +7583,82 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Edit > Music clip > Pitch correction…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.clipOfflineAdd",
+      "label": "Offline processes: Add process",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [
+        "Edit > Music clip > Offline processes: Add process"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "MusicInspector.clickOffline(insp-clip-offline-add)",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Edit > Music clip > Offline processes: Add process",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.clipOfflineApply",
+      "label": "Apply processes",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [
+        "Edit > Music clip > Apply processes"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "MusicInspector.clickOffline(insp-clip-offline-apply)",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Edit > Music clip > Apply processes",
       "secondaryAccess": [
         "Ctrl K"
       ],
