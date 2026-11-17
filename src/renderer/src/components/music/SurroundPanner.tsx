@@ -38,20 +38,22 @@ const report = (err: string | null): void => {
 
 const FORMAT_LABEL: Record<SurroundPanFormat | 'stereo', string> = { stereo: 'Stereo', lcr: 'LCR', '5.1': '5.1', '7.1': '7.1', '7.1.4': '7.1.4' }
 
-/** Song section: the master format (stereo or a surround layout). */
+/** Song section: the master format (stereo or a surround layout). Compact width like the NumberFields above it (not full Inspector). */
 export function MasterFormatField({ section }: { section: MusicSection }): React.JSX.Element | null {
   const on = useSurroundFlag()
   if (!on) return null
   const value = section.master.format ?? 'stereo'
   return (
-    <Select<SurroundPanFormat | 'stereo'>
-      label="Master format"
-      testId="insp-master-format"
-      title="Speaker layout of the mix into the master. Surround is folded to stereo for playback and export in this version."
-      value={value}
-      options={(['stereo', ...SURROUND_PAN_FORMATS] as const).map((f) => ({ value: f, label: FORMAT_LABEL[f] }))}
-      onChange={(f) => report(musicCommand({ op: 'setMasterFormat', format: f === 'stereo' ? null : f }))}
-    />
+    <div data-testid="insp-master-format-wrap" style={{ width: 'fit-content', maxWidth: '100%' }}>
+      <Select<SurroundPanFormat | 'stereo'>
+        label="Master format"
+        testId="insp-master-format"
+        title="Speaker layout of the mix into the master. Surround is folded to stereo for playback and export in this version."
+        value={value}
+        options={(['stereo', ...SURROUND_PAN_FORMATS] as const).map((f) => ({ value: f, label: FORMAT_LABEL[f] }))}
+        onChange={(f) => report(musicCommand({ op: 'setMasterFormat', format: f === 'stereo' ? null : f }))}
+      />
+    </div>
   )
 }
 
@@ -117,6 +119,7 @@ export function SurroundPanner({ track, format }: { track: MusicTrack; format: S
   const draftRef = useRef<SurroundPan | null>(null)
   const recorded = useRef(new Set<SurroundPanParam>())
   const dragging = useRef(false)
+  const pointerId = useRef<number | null>(null)
   const pad = useRef<SVGSVGElement>(null)
   const box = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState(PAD_MAX_PX)
@@ -177,6 +180,20 @@ export function SurroundPanner({ track, format }: { track: MusicTrack; format: S
       report(err)
     } else setDraft({ ...stored, ...changed }) // cleared by the effect once the store shows these values
   }
+  /** Drop an ephemeral draft (Esc / pointercancel / lost capture mid-drag): release lanes, no undo step. */
+  const cancel = (): void => {
+    const wasDragging = dragging.current
+    dragging.current = false
+    const id = pointerId.current
+    pointerId.current = null
+    if (wasDragging && id !== null && pad.current?.hasPointerCapture(id)) {
+      try { pad.current.releasePointerCapture(id) } catch { /* already released */ }
+    }
+    const rec = recorded.current
+    recorded.current = new Set()
+    for (const k of rec) laneRelease({ target: track.id, prop: LANE_PROP[k] })
+    setDraft(null)
+  }
   const azFromPointer = (e: React.PointerEvent): number => {
     const box = pad.current!.getBoundingClientRect()
     const x = (e.clientX - box.left) * (PAD / box.width) - C
@@ -185,6 +202,11 @@ export function SurroundPanner({ track, format }: { track: MusicTrack; format: S
   }
   const hasHeights = layout.height.length > 0
   const onKey = (e: React.KeyboardEvent): void => {
+    if (e.key === 'Escape' && (dragging.current || draftRef.current)) {
+      e.preventDefault()
+      cancel()
+      return
+    }
     if (e.ctrlKey || e.altKey || e.metaKey) return
     const change = padKeyEdit(e.key, e.shiftKey, draftRef.current ?? stored, hasHeights)
     if (!change) return
@@ -194,7 +216,18 @@ export function SurroundPanner({ track, format }: { track: MusicTrack; format: S
     edit(change)
   }
   const onKeyUp = (e: React.KeyboardEvent): void => {
+    // Only a handled key ends the gesture: releasing Shift mid-hold must not split one undo step into two.
     if (GESTURE_KEYS.has(e.key)) commit()
+  }
+  const endPointer = (e: React.PointerEvent): void => {
+    if (pointerId.current !== e.pointerId) return
+    dragging.current = false
+    pointerId.current = null
+  }
+  const abortPointer = (e: React.PointerEvent): void => {
+    if (!dragging.current && pointerId.current === null) return
+    if (pointerId.current !== null && pointerId.current !== e.pointerId) return
+    cancel()
   }
   const src = at(pan.azimuth, pan.elevation)
   const speakers = [...layout.ear.map((s) => ({ ...s, el: 0 })), ...layout.height.map((s) => ({ ...s, el: layout.heightElevation }))]
@@ -219,11 +252,19 @@ export function SurroundPanner({ track, format }: { track: MusicTrack; format: S
         viewBox={`0 0 ${PAD} ${PAD}`}
         style={{ touchAction: 'none', cursor: locked ? 'not-allowed' : 'crosshair', outlineOffset: 2, opacity: locked ? 0.5 : undefined }}
         onKeyDown={onKey}
-        onPointerDown={(e) => { if (locked) return; dragging.current = true; e.currentTarget.setPointerCapture(e.pointerId); edit({ azimuth: azFromPointer(e) }) }}
-        onPointerMove={(e) => { if (dragging.current) edit({ azimuth: azFromPointer(e) }) }}
-        onPointerUp={() => { dragging.current = false }}
+        onPointerDown={(e) => {
+          if (locked) return
+          dragging.current = true
+          pointerId.current = e.pointerId
+          e.currentTarget.setPointerCapture(e.pointerId)
+          edit({ azimuth: azFromPointer(e) })
+        }}
+        onPointerMove={(e) => { if (dragging.current && pointerId.current === e.pointerId) edit({ azimuth: azFromPointer(e) }) }}
+        onPointerUp={endPointer}
+        onPointerCancel={abortPointer}
+        onLostPointerCapture={abortPointer}
       >
-        <title>{locked ? lockedNote : `Drag to place the track around the listener. Left/Right move it (Shift: 1°)${hasHeights ? ', Up/Down set elevation' : ''}, Home = front.`}</title>
+        <title>{locked ? lockedNote : `Drag to place the track around the listener. Left/Right move it (Shift: 1°)${hasHeights ? ', Up/Down set elevation' : ''}, Home = front. Esc cancels a drag.`}</title>
         <circle cx={C} cy={C} r={R} fill="var(--panel-2)" stroke="var(--border)" strokeWidth={1} />
         {layout.height.length > 0 && <circle cx={C} cy={C} r={R * Math.cos(layout.heightElevation * DEG)} fill="none" stroke="var(--border)" strokeDasharray="3 3" strokeWidth={1} />}
         <circle cx={C} cy={C} r={3} fill="var(--muted)" />
@@ -232,13 +273,30 @@ export function SurroundPanner({ track, format }: { track: MusicTrack; format: S
           return (
             <g key={s.index} data-testid={`insp-surround-speaker-${s.role}`}>
               <circle cx={p.x} cy={p.y} r={5} fill="var(--panel)" stroke="var(--text)" strokeWidth={1} />
-              <text x={p.x} y={p.y - 8} fontSize={11} textAnchor="middle" fill="var(--text)">{s.role}</text>
             </g>
           )
         })}
         <line x1={C} y1={C} x2={src.x} y2={src.y} stroke="var(--accent)" strokeWidth={1} />
         {inputs.map((i) => <circle key={i.id} data-testid={`insp-surround-input-${i.id}`} cx={i.p.x} cy={i.p.y} r={3.5} fill="var(--panel)" stroke="var(--accent)" strokeWidth={1.5} />)}
         <circle data-testid="insp-surround-source" cx={src.x} cy={src.y} r={7} fill="var(--accent)" stroke="var(--text)" strokeWidth={1.5} />
+        {/* Labels above the source so a front placement never covers "C"; --panel-2 stroke halo keeps them readable on the pad. */}
+        {speakers.map((s) => {
+          const p = at(s.azimuth, s.el)
+          return (
+            <text
+              key={`label-${s.index}`}
+              data-testid={`insp-surround-label-${s.role}`}
+              x={p.x}
+              y={p.y - 8}
+              fontSize={11}
+              textAnchor="middle"
+              fill="var(--text)"
+              stroke="var(--panel-2)"
+              strokeWidth={3}
+              paintOrder="stroke fill"
+            >{s.role}</text>
+          )
+        })}
       </svg>
       <span className="muted" data-testid="insp-surround-readout" style={{ overflowWrap: 'anywhere', minWidth: 0 }}>Azimuth {side}{layout.lfe < 0 ? '' : ' · LFE on its own channel'}{locked ? ' · locked' : ''}</span>
       {hasHeights && <Slider label="Elevation" disabled={locked} value={pan.elevation} min={SURROUND_PAN_RANGES.elevation.min} max={SURROUND_PAN_RANGES.elevation.max} reset={0} format={(v) => `${v}°`} onChange={(v) => edit({ elevation: v })} />}
