@@ -69,7 +69,7 @@
 }
 .ui-btn-danger {
   border-color: var(--state-error);
-  color: var(--state-error);
+  color: var(--state-error-text);
 }
 .ui-btn-danger:hover:not(:disabled) {
   background: var(--state-error);
@@ -389,7 +389,7 @@
   margin: calc(var(--space-3) * -1) 0 0;
   font-weight: 600;
   overflow-wrap: anywhere;
-  color: var(--danger);
+  color: var(--state-error-text);
 }
 .ui-dialog-body {
   grid-column: 1 / -1;
@@ -430,7 +430,7 @@
   color: var(--state-warning);
 }
 .ui-dialog-icon-error {
-  color: var(--danger);
+  color: var(--state-error-text);
 }
 .ui-dialog-x {
   grid-column: 2;
@@ -482,7 +482,7 @@
   color: var(--state-warning);
 }
 .ui-tone-error {
-  color: var(--state-error);
+  color: var(--state-error-text);
 }
 .ui-card {
   padding: var(--space-5);

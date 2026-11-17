@@ -33,7 +33,7 @@ import {
   type Surfaces,
   type ThemeSkin
 } from '../src/shared/appearance'
-import { TRACK_PALETTE } from '../src/shared/designTokens'
+import { STATE_ERROR_TEXT_TOWARD, TRACK_PALETTE } from '../src/shared/designTokens'
 
 const SKINS = THEME_MODES.filter((m): m is ThemeSkin => m !== 'system')
 
@@ -106,6 +106,21 @@ test('every theme: text tokens read on every surface (text 7:1, muted / status 4
       need(out, `${v.name} text on ${sn}`, v.s.text, sv, 7)
       for (const k of ['muted', 'danger', 'warn', 'ok'] as const) need(out, `${v.name} ${k} on ${sn}`, v.s[k], sv, 4.5)
     }
+  })
+  assert.deepEqual(bad, [])
+})
+
+test('every theme: --state-error-text reads on --surface-raised (4.5:1; danger alone fails ~3.5:1)', () => {
+  const tokens = readSource(new URL('../src/renderer/src/ui/tokens.css', import.meta.url))
+  const dangerPct = Math.round((1 - STATE_ERROR_TEXT_TOWARD) * 100)
+  assert.match(tokens, new RegExp(`--state-error-text: color-mix\\(in srgb, var\\(--danger\\) ${dangerPct}%, white\\)`))
+  assert.match(tokens, new RegExp(`:root\\[data-theme='light'\\][^{]*\\{[^}]*--state-error-text: color-mix\\(in srgb, var\\(--danger\\) ${dangerPct}%, black\\)`))
+  const bad = failures((v, out) => {
+    // --surface-raised = color-mix(panel-2 85%, text) ≡ mix(panel2, text, 0.15)
+    const raised = mix(v.s.panel2, v.s.text, 0.15)
+    const toward = v.base === 'dark' ? '#ffffff' : '#000000'
+    const errText = mix(v.s.danger, toward, STATE_ERROR_TEXT_TOWARD)
+    need(out, `${v.name} state-error-text on raised`, errText, raised, 4.5)
   })
   assert.deepEqual(bad, [])
 })
