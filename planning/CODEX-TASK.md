@@ -1,31 +1,40 @@
-﻿## STATE (updated 2026-11-17 by claude-opus)
-Last commit: R14xa-record-on-signal-native final commit (this one)
-Done: cp1-4 all done (RecEngine record-on-signal window + pre-roll, native record-safe refusal, recTrack IPC fields, help note); full npm test 5758/5748/0 fail/10 skip, test:native 128/126/0/2, typecheck clean
-Next action: none (task done); renderer wiring is queue-b/R14xab-record-on-signal-renderer-wiring.md
+﻿## STATE (updated 2026-11-17 by claude)
+Last commit: (see git log, REVIEW-1.6.12 report commit)
+Done: checkpoint 1 partial - security-first pass over disc IPC/runner, protocol 39 validation, hardware ping, plugin focus; report planning/reports/REVIEW-1.6.12.md (no critical/high).
+Next action: second pass over RT native code (RtEngine.h record taps, hardware insert Dsp.h), mix-template store, CLAP host, surround/multiband/modulation; then write one combined fix task for findings 1-4.
 Failing: none
 Files in progress (uncommitted): none
 
-Status: done
-Model: opus
-Agents: claude-opus
-Id: R14xa-record-on-signal-native
-Release: 1.6.14
+# Task
+Status: ready
+Model: sonnet
+Agents: claude
+Id: REVIEW-1.6.12
+Release: 1.6.12
 Lane: A
 Size: medium
-Depends: R14x-sample-pencil-and-record-safe
-Owns: native/audio-service/, src/main/ (record IPC only), test/native/, docs/help/music/record-safe.md (native behaviour note only)
-Must-not-touch: src/renderer/, package-lock.json
-Tests: npm run test:native (affected target), targeted record tests
+Depends: R12b-strip-core; R12b-formats; R12a-G3-CLAP
+Owns: planning/reports/REVIEW-1.6.12.md only (fixes via follow-up queue files)
+Must-not-touch: src/; native/; planning/queue*
 Patent: none known
+Tests: review commits since prior release; security first
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
-## Goal
-Honour track `recordOnSignal` from the music model in the native recorder: when enabled and the track is armed, do not keep audio until the input crosses `thresholdDb`, then keep from `triggerAt âˆ’ preRollSamples` (floored at 0). Match `findSignalTrigger` in `src/shared/music/recordSafe.ts`. Protected takes stay encrypted. One undo on the TS side is already done; this is the RT-safe capture window only.
+# Goal
+Security-first REVIEW of 1.6.12 commits vs task files; small fixes inline; follow-ups for the rest.
 
 ## Checkpoints
-1. RecEngine (or equivalent) reads per-track record-on-signal settings without waiting on IPC/disk on the audio thread (pre-copied settings at arm/start). Done when: settings are snapshotted off the RT thread; RT path only compares peak to a linear threshold and updates keep-from.
-2. Pre-roll buffer keeps the attack; frames before keep-from are discarded. Done when: native test proves a tone that starts after silence is fully kept including pre-roll samples.
-3. Record-safe remains a control-plane refuse to arm (already in Arrangement); native may also refuse arm if settings say safe. Done when: documented + tested.
-4. Update help note that the audio service honours the window. Done when: help sentence accurate; targeted native tests pass.
+1. Diff review vs Owns/security. Done when report lists findings with severity.
+2. Critical/high either fixed or follow-up queued before QA.
 
-## Manager decisions
-- Prefer safest: if settings missing/invalid, behave as ordinary armed record (no silent drop of takes).
+
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help (no Atmos/Dolby/Magnetic Timeline/etc.); Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
+- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
+- Unfinished controls stay dark/labelled; never mark mocks done.
