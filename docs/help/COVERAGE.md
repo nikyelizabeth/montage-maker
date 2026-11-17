@@ -106,7 +106,7 @@ Release map: beat/tempo analysis, cut to beat, anchors, music-driven visuals, ly
 |---|---|---|---|
 | RELEASE-MAP 1.6.15 / R14-analysis | Beat / tempo analysis (NF-6) | present: [music-video/beat-tempo-analysis.md](music-video/beat-tempo-analysis.md) | partial / stub (not in app) |
 | RELEASE-MAP 1.6.15 / R14-beats | Cut to beat | present: [music-video/cut-to-beat.md](music-video/cut-to-beat.md) | partial / stub (not in app) |
-| RELEASE-MAP 1.6.15 / R14-anchor | Picture / music anchors | present: [music-video/anchors.md](music-video/anchors.md) | partial / stub (not in app) |
+| RELEASE-MAP 1.6.15 / R14-anchor | Picture / music anchors | present: [music-video/anchors.md](music-video/anchors.md) | partial (tempo retime shipped and tested; no per-clip anchor switch UI or screenshot yet) |
 | RELEASE-MAP 1.6.15 / R14-modulation-video | Music-driven visuals | present: [music-video/music-driven-visuals.md](music-video/music-driven-visuals.md) | partial / stub (not in app) |
 | RELEASE-MAP 1.6.15 / R14-lyrics | Lyrics timing | present: [music-video/lyrics.md](music-video/lyrics.md) | present / tested (REACH-04: LyricsHost on Combined; `timeline.lyrics`; analysis assist still unfinished) |
 | RELEASE-MAP 1.6.15 / R14-transpose | Transpose for picture | present: [music-video/transpose.md](music-video/transpose.md) | partial / stub (not in app) |
