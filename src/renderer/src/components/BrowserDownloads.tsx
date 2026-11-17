@@ -62,6 +62,34 @@ export function downloadNote(job: JobSummary): string {
   return parts.join(' · ')
 }
 
+/** Colour tip for done (ok) / running (accent); % and status text stay the non-colour signal. */
+function statusDotTone(status: JobSummary['status']): 'ok' | 'accent' | null {
+  if (status === 'done') return 'ok'
+  if (status === 'running') return 'accent'
+  return null
+}
+
+/** Row action with tip above the button so it never covers the next row's title/%. Native title is suppressed. */
+function DlAction({
+  tip,
+  testId,
+  onClick,
+  children
+}: {
+  tip: string
+  testId: string
+  onClick: () => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <span className="browser-dl-tip" data-tip={tip}>
+      <IconButton label={tip} title="" data-testid={testId} onClick={onClick}>
+        {children}
+      </IconButton>
+    </span>
+  )
+}
+
 function DownloadRow({ job }: { job: JobSummary }): React.JSX.Element {
   const pct = jobPercent(job)
   const active = job.status === 'running' || job.status === 'queued' || job.status === 'paused'
@@ -69,10 +97,19 @@ function DownloadRow({ job }: { job: JobSummary }): React.JSX.Element {
   const barValue =
     pct != null ? pct / 100 : job.total > 0 ? (job.done + job.skipped) / job.total : job.status === 'done' ? 1 : undefined
   const pctLabel = pct != null ? `${pct}%` : job.status === 'done' ? '100%' : active ? STATUS[job.status] : ''
+  const dotTone = statusDotTone(job.status)
 
   return (
     <li className="browser-bm browser-dl-row" data-testid="browser-download-row" data-job={job.id} data-status={job.status}>
       <div className="browser-dl-topline">
+        {dotTone ? (
+          <span
+            className={`browser-dl-dot browser-dl-dot-${dotTone}`}
+            data-testid="browser-download-dot"
+            data-tone={dotTone}
+            aria-hidden="true"
+          />
+        ) : null}
         <span className="browser-row-title" title={job.title}>
           {job.title}
         </span>
@@ -87,36 +124,36 @@ function DownloadRow({ job }: { job: JobSummary }): React.JSX.Element {
         <span className="browser-row-meta muted small">{downloadNote(job)}</span>
         <span className="browser-row-actions">
           {job.status === 'running' && (
-            <IconButton label="Pause" data-testid="browser-download-pause" onClick={() => void pauseBrowserDownload(job.id)}>
+            <DlAction tip="Pause" testId="browser-download-pause" onClick={() => void pauseBrowserDownload(job.id)}>
               ❚❚
-            </IconButton>
+            </DlAction>
           )}
           {(job.status === 'paused' || (job.status === 'failed' && !job.needsCpu)) && (
-            <IconButton
-              label={job.status === 'failed' ? 'Retry' : 'Resume'}
-              data-testid={job.status === 'failed' ? 'browser-download-retry' : 'browser-download-resume'}
+            <DlAction
+              tip={job.status === 'failed' ? 'Retry' : 'Resume'}
+              testId={job.status === 'failed' ? 'browser-download-retry' : 'browser-download-resume'}
               onClick={() => void (job.status === 'failed' ? retryBrowserDownload(job.id) : resumeBrowserDownload(job.id))}
             >
               ▶
-            </IconButton>
+            </DlAction>
           )}
           {active && (
-            <IconButton label="Cancel" data-testid="browser-download-cancel" onClick={() => void cancelBrowserDownload(job.id)}>
+            <DlAction tip="Cancel" testId="browser-download-cancel" onClick={() => void cancelBrowserDownload(job.id)}>
               ✕
-            </IconButton>
+            </DlAction>
           )}
           {job.status === 'done' && (job.outputs.length > 0 || !!job.destRoot) && (
             <>
-              <IconButton
-                label="Send to project: add the finished files to the open project (one undo step)"
-                data-testid="browser-download-send"
+              <DlAction
+                tip="Send to project: add the finished files to the open project (one undo step)"
+                testId="browser-download-send"
                 onClick={() => sendDownloadJobToProject(job.id)}
               >
                 <Icon name="importFolder" />
-              </IconButton>
-              <IconButton label="Open folder" data-testid="browser-download-open" onClick={() => void openBrowserDownloadFolder(job)}>
+              </DlAction>
+              <DlAction tip="Open folder" testId="browser-download-open" onClick={() => void openBrowserDownloadFolder(job)}>
                 <Icon name="open" />
-              </IconButton>
+              </DlAction>
             </>
           )}
         </span>
