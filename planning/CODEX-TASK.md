@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-16 by claude-opus)
-Last commit: (this commit) cp1+cp2 code
-Done: shared/mixerViewLoudness.ts (bridge readout vs -14/-16/-23 targets, fixtures 5/5), shared/mixerViewPresets.ts (save/recall/rename/delete, protected = layout only, 6/6), music/mixerViews.tsx (LUFS card beside Master, Views menu), Mixer.tsx wiring, mixer.css; typecheck clean
-Next action: harness check + shots (Views menu, LUFS card live via mastering scopes command), help docs/help/music/mixer-views.md, report, full npm test + build, final commit
+Last commit: (this commit) final: harness, help, report
+Done: TASK DONE. cp1 LUFS card (fixtures 5/5) + cp2 saved views (6/6); harness mixer-views-meters 16/16 with shots (mirage/light/hc); help music/mixer-views.md + README/COVERAGE + offline help; report planning/reports/R12b-mixer-views-meters.md; full npm test 5576/5568/0 fail/8 skip, build ok
+Next action: none (follow-ups in report: Ctrl K commands for views/card, HC "?" spacing)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
