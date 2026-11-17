@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import {
+  AUTOMATION_PROPS, SURROUND_AUTOMATION_PROPS, automationRange, isSurroundAutomationProp,
+} from '../src/shared/music/automation'
 import { busFormatLayout, type BusFormatId } from '../src/shared/music/busFormat'
 import {
   DEFAULT_SURROUND_PAN, SURROUND_PAN_FORMATS, SURROUND_PAN_PARAMS, SURROUND_PAN_RANGES, SurroundPanError, applySurroundPan,
@@ -168,4 +171,16 @@ test('surround master: one matrix per track, defaults for missing data, invalid 
   assert.deepEqual(plan.matrices.get('a')!.gains, surroundPanMatrix('5.1', pan({ azimuth: 30 }), 1).gains)
   assert.deepEqual(plan.matrices.get('b')!.gains, surroundPanMatrix('5.1', pan(), 2).gains)
   assert.deepEqual(plan.matrices.get('c')!.gains, surroundPanMatrix('5.1', pan(), 1).gains)
+})
+
+test('surround automation props: five ids in AUTOMATION_PROPS, ranges 0..1', () => {
+  assert.deepEqual([...SURROUND_AUTOMATION_PROPS], [
+    'surroundAzimuth', 'surroundElevation', 'surroundSpread', 'surroundWidth', 'surroundLfe',
+  ])
+  for (const p of SURROUND_AUTOMATION_PROPS) {
+    assert.ok((AUTOMATION_PROPS as readonly string[]).includes(p), p)
+    assert.equal(isSurroundAutomationProp(p), true)
+    assert.deepEqual(automationRange(p), { min: 0, max: 1 })
+  }
+  assert.equal(isSurroundAutomationProp('pan'), false)
 })

@@ -95,7 +95,7 @@ function hoverMusicRow(ctx: TimelineHoverCtx, x: number, y: number): { cursor: s
     const flags = ctx.musicLaneFlags?.() ?? {}
     if (k === 0) return { cursor, tip: mix?.musicMute ? 'Muted: click to unmute the music (same as the Mixer).' : 'Mute the music (same as the Mixer).' }
     if (k === 1) return { cursor, tip: mix?.musicSolo ? 'Soloed: click to unsolo the music.' : 'Solo the music: only soloed tracks are heard (same as the Mixer).' }
-    if (k === 2) return { cursor, tip: flags.locked ? 'Locked: click to unlock the music lane.' : 'Lock the music lane so it refuses edits.' }
+    if (k === 2) return { cursor, tip: flags.locked ? 'Lock track on: click to unlock the music lane.' : 'Lock track: music lane refuses inserts, trims, moves and deletes.' }
     if (k === 3) return { cursor, tip: flags.syncLock ? 'Sync lock on: music shifts with other sync-locked lanes.' : 'Sync lock: shift music with other sync-locked lanes on insert and extract.' }
     return { cursor, tip: 'Music: the soundtrack under the montage.' }
   }
@@ -185,7 +185,7 @@ function hoverPanelLane(ctx: TimelineHoverCtx, x: number, y: number, r: number, 
     const flags = ctx.laneFlagsAt?.(r) ?? {}
     if (k === 0) return { cursor, tip: cfg?.mute ? 'Muted: click to unmute this panel’s sound (same as the Mixer).' : 'Mute this panel’s sound (same as the Mixer).' }
     if (k === 1) return { cursor, tip: cfg?.solo ? 'Soloed: click to unsolo this panel.' : 'Solo this panel: only soloed panels are heard (same as the Mixer).' }
-    if (k === 2) return { cursor, tip: flags.locked ? `Locked: click to unlock ${panelLabel(r, cfg)}.` : `Lock ${panelLabel(r, cfg)} so it refuses edits.` }
+    if (k === 2) return { cursor, tip: flags.locked ? `Lock track on: click to unlock ${panelLabel(r, cfg)}.` : `Lock track: ${panelLabel(r, cfg)} refuses inserts, trims, moves and deletes.` }
     if (k === 3) return { cursor, tip: flags.syncLock ? 'Sync lock on: this lane shifts with other sync-locked lanes.' : 'Sync lock: shift this lane with other sync-locked lanes on insert and extract.' }
     return { cursor, tip: `${panelLabel(r, cfg)}${ctx.editable ? '. Double-click to rename · right-click for the panel menu.' : ''}` }
   }

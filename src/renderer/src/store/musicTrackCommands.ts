@@ -14,6 +14,7 @@ import { SLOT_ACTIONS, SLOT_ACTION_COMMAND } from '../../../shared/plugins/slotA
 import { runDawAddTrack } from './musicAddTrack'
 import { requestRemoveTrack } from './musicRemoveTrack'
 import { musicPlayhead } from './musicTransport'
+import { toggleTrackInactive } from './inactiveTracks'
 
 /**
  * Registry bindings for the track toggles (UX audit F15): music.muteTrack / soloTrack / armTrack act on the selected track
@@ -46,12 +47,13 @@ export function useTrackCommands(section: MusicSection | null): void {
   ref.current = section
   useEffect(() => registerCommands({
     'music.muteTrack': { run: () => { const s = ref.current; const t = s && targetTrack(s); if (t) musicCommand({ op: 'setTrack', id: t.id, mute: !t.mute }) } },
+    'labs.inactiveTracks': { run: () => { const s = ref.current; const t = s && targetTrack(s); if (s && t) toggleTrackInactive(s, t.id) } },
     'music.soloTrack': { run: () => { const s = ref.current; const t = s && targetTrack(s); if (t) musicCommand({ op: 'setTrack', id: t.id, solo: !t.solo }) } },
     'music.armTrack': {
       run: () => {
         const s = ref.current
         const t = s && targetTrack(s)
-        if (!s || !t || t.type !== 'audio' || t.locked === true || isViewWindow()) return
+        if (!s || !t || t.type !== 'audio' || t.locked === true || t.inactive === true || isViewWindow()) return
         const ordinal = s.tracks.slice(0, s.tracks.indexOf(t)).filter((x) => x.type === 'audio').length
         const rec = getRecStrips()
         const arm = stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null)

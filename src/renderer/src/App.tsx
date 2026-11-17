@@ -105,7 +105,8 @@ import { CombinedPlayhead } from './components/CombinedPlayhead'
 import { pickAndImportAudio } from './store/musicImport'
 import { MUSIC_RECORD_EVENT, playStopMusic } from './store/musicShortcuts'
 import { runClipEdit, runDeleteSelectedClips } from './store/musicEdits'
-import { focusClipField, focusClipStretch, focusClipTune, focusPanLaw } from './components/music/focusFields'
+import { runDuplicateClipWithFollow } from './store/automationFollow'
+import { focusAutomationFollow, focusAutomationWriteSelection, focusClipField, focusClipStretch, focusClipTune, focusNoteRepeat, focusPanLaw, focusRecordSafe, focusSamplePencil } from './components/music/focusFields'
 import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { MidiFileDialog } from './components/music/MidiFileDialog'
 import { exportMidiFile, importMidiFile, type MidiFileOutcome } from './store/midiFiles'
@@ -2116,7 +2117,7 @@ export default function App(): React.JSX.Element {
     // Keys for these live in the Arrangement (local); App bindings are the menu + Command Search path to the same edit.
     'music.splitClip': { run: () => noticeIfRefused(runClipEdit('split')) },
     'music.deleteClips': { run: () => noticeIfRefused(runDeleteSelectedClips()) },
-    'music.duplicateClip': { run: () => noticeIfRefused(runClipEdit('duplicate')) },
+    'music.duplicateClip': { run: () => noticeIfRefused(runDuplicateClipWithFollow()) },
     'music.clipSlip': { run: () => noticeIfRefused(focusClipField('insp-clip-slip')) },
     'music.clipGain': { run: () => noticeIfRefused(focusClipField('insp-clip-gain')) },
     'music.clipStretch': { run: () => noticeIfRefused(focusClipStretch()) },
@@ -2124,6 +2125,11 @@ export default function App(): React.JSX.Element {
     'music.clipEnvelopeClear': { run: () => noticeIfRefused(runClipEdit('clearEnvelope')) },
     'music.panLaw': { run: () => noticeIfRefused(focusPanLaw()) },
     'music.clipFades': { run: () => noticeIfRefused(focusClipField('insp-clip-fade-in')) },
+    'labs.samplePencil': { run: () => noticeIfRefused(focusSamplePencil()) },
+    'labs.recordSafe': { run: () => noticeIfRefused(focusRecordSafe()) },
+    'labs.noteRepeat': { run: () => noticeIfRefused(focusNoteRepeat()) },
+    'labs.automationFollow': { run: () => noticeIfRefused(focusAutomationFollow()) },
+    'labs.automationWriteSelection': { run: () => noticeIfRefused(focusAutomationWriteSelection()) },
     'music.showKeyboard': { run: () => { window.dispatchEvent(new CustomEvent('mm-open-lower', { detail: 'keys' })) } },
     'music.toggleComputerKeys': { run: () => { window.dispatchEvent(new CustomEvent('mm-toggle-computer-keys')) } },
     // Bound here (not in InstrumentFreeze) so Cancel still works if the piano roll closes while the bounce records.

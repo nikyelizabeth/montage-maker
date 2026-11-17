@@ -278,6 +278,47 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'Sample pencil (Labs)',
+        points: [
+          'In Music Studio, Settings → Labs can enable Sample pencil (off by default). Zoom the arrangement to maximum, select an audio clip, and use Sample pencil in the Clip Inspector (or Ctrl K).',
+          'Draw samples to remove a click, then Apply stroke. Edits are a non-destructive offline process; one undo per Apply. Clear pencil removes sample-pencil steps only.',
+          'Full detail: docs/help/music/sample-pencil.md.'
+        ]
+      },
+      {
+        heading: 'Record-safe and record-on-signal (Labs)',
+        points: [
+          'In Music Studio, Settings → Labs can enable Record-safe and record-on-signal (off by default). Select an audio track and open Record-safe in the Track Inspector (or Ctrl K).',
+          'Record-safe blocks arming. Record on signal waits for a threshold and keeps a pre-roll before the attack. Each change is one undo step.',
+          'Full detail: docs/help/music/record-safe.md.'
+        ]
+      },
+      {
+        heading: 'Synced sample preview (Labs)',
+        points: [
+          'In Music Studio, Settings → Labs can enable Synced sample preview (off by default). Open the Loop browser (Tools or Ctrl K) and use Sync tempo / Sync key on the audition bar.',
+          'When sync is on, preview uses the same stretch engine as Apply stretch; the project is not changed. Sync tempo needs loop BPM; Sync key needs loop and project keys.',
+          'Full detail: docs/help/music/sample-preview.md.'
+        ]
+      },
+      {
+        heading: 'Note repeat and 16 levels (Labs)',
+        points: [
+          'In Music Studio, Settings → Labs can enable Note repeat and 16 levels (off by default). Open the Keyboard tab (or Ctrl K → Note repeat…) to set rate, swing, gate and velocity follow.',
+          'While a pad or key is held, notes retrigger at the project tempo. 16 levels spreads one sound across pads by velocity, pitch or filter.',
+          'Full detail: docs/help/music/note-repeat.md.'
+        ]
+      },
+      {
+        heading: 'Automation follows clips and write to selection (Labs)',
+        points: [
+          'In Music Studio, Settings → Labs can enable Automation follows clips and Write automation to selection (both off by default). Open the Track Inspector (or Ctrl K).',
+          'Follow (default on once Labs is enabled): move or duplicate a clip and the automation under it moves or copies with it as one undo step.',
+          'Write to selection: write current values, snapshot parameters, or relative-write volume across the loop (or selected clip). One undo per action.',
+          'Full detail: docs/help/music/automation-follow-and-selection.md.'
+        ]
+      },
+      {
         heading: 'Strip silence (Labs)',
         points: [
           'In Music Studio, Settings → Labs can enable Strip silence (off by default). Right-click an audio clip in the Arrangement, or search Strip silence… in Ctrl K.',

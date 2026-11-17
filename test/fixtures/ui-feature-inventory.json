@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 345,
+    "commands": 352,
     "menuEntries": 229,
     "withShortcut": 123,
     "localShortcuts": 120,
-    "commandSearchOnly": 124,
+    "commandSearchOnly": 131,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -7623,6 +7623,256 @@
       "permission": null
     },
     {
+      "id": "labs.samplePencil",
+      "label": "Sample pencil…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicInspector.focusSamplePencil",
+      "owner": "shared",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "labs.recordSafe",
+      "label": "Record-safe…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicInspector.focusRecordSafe",
+      "owner": "shared",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "labs.inactiveTracks",
+      "label": "Toggle track inactive",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "useTrackCommands.toggleInactive",
+      "owner": "shared",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "labs.syncedSamplePreview",
+      "label": "Synced sample preview…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LoopBrowserHost.openSyncedPreview",
+      "owner": "shared",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "labs.noteRepeat",
+      "label": "Note repeat…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "NoteRepeat.focusPanel",
+      "owner": "shared",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "labs.automationFollow",
+      "label": "Automation follows clips…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicInspector.focusAutomationFollow",
+      "owner": "shared",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "labs.automationWriteSelection",
+      "label": "Write automation to selection…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicInspector.focusAutomationWriteSelection",
+      "owner": "shared",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
       "id": "labs.stripSilence",
       "label": "Strip silence…",
       "shortLabel": null,
@@ -11884,8 +12134,8 @@
     },
     {
       "id": "timeline.laneLock",
-      "label": "Lock / unlock lane",
-      "shortLabel": "Lock lane",
+      "label": "Lock track",
+      "shortLabel": "Lock track",
       "category": "Timeline",
       "menus": [],
       "shortcut": null,
@@ -11920,7 +12170,7 @@
     },
     {
       "id": "timeline.laneSyncLock",
-      "label": "Sync lock lane",
+      "label": "Sync lock",
       "shortLabel": "Sync lock",
       "category": "Timeline",
       "menus": [],

@@ -16,9 +16,11 @@ import { PANEL_NAME_MAX, panelShort, timelinePanelLabel } from '../../../shared/
 import { renamePanel } from '../store/panelNames'
 import { editMix, editPanelSound } from '../store/mixer'
 
+/** Lane-header mute/solo/lock/sync chips: ~18 px hit target (FIX-CE-sync-lock-review). */
 const HDR_BTN_W = 18
-const HDR_BTN_H = 14
+const HDR_BTN_H = 18
 import { addPanelNow, duplicatePanelNow, duplicateWhy, movePanelNow, removePanelNow } from '../store/panelStructure'
+import { ICON_PATHS } from './icons'
 import { addButtonState, describeRemove, moveButtonState, planRemove, removeButtonState } from '../../../shared/montage/panelStructure'
 import { ConfirmDialog } from './JobsCleanup'
 import { Storyboard } from './Storyboard'
@@ -57,6 +59,7 @@ import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../
 import { registerCommands, runCommand } from '../store/commands'
 import { applyProjectOps } from '../store/ops'
 import { OPS_VERSION } from '../../../shared/oplayer/types'
+import { lockRefusalForRefs } from '../../../shared/montage/laneLock'
 import { effectiveCommands, localCommandForKey } from '../store/keymap'
 import { platformOf } from '../store/menuItems'
 import { clearSelection, getSelection, selectedRefs, onRevealInTimeline, setSelection, useSelection } from '../store/selection'
@@ -1137,7 +1140,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     stripQueue.beginFrame()
 
     drawTimelinePanelRows(
-      c, g, col, kinds, LABEL_W, rowsTop, rowsBottom, firstRow, lastRow, rowList, rowH, model, t0, t1, X, pps, visual, keys, d, tileBudget, requestDraw, posOf, spans, panelsOpen, shownRows, selectedScenes, a, scenes, headerH
+      c, g, col, kinds, LABEL_W, rowsTop, rowsBottom, firstRow, lastRow, rowList, rowH, model, t0, t1, X, pps, visual, keys, d, tileBudget, requestDraw, posOf, spans, panelsOpen, shownRows, selectedScenes, a, scenes, headerH, laneFlagsAt
     )
     const peGhost = getPointEditGhost()
     if (peGhost) {
@@ -3245,8 +3248,27 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     'timeline.selectLeft': () => void selectFromPlayhead(playhead.current, -1, false),
     'timeline.selectRightRow': () => void selectFromPlayhead(playhead.current, 1, true),
     'timeline.selectLeftRow': () => void selectFromPlayhead(playhead.current, -1, true),
-    'timeline.delete': () => void editKey('delete', false),
-    'timeline.rippleDelete': () => { if (editable && getSelection().keys.size) rippleDeleteSelected() },
+    'timeline.delete': () => {
+      if (!editable) return
+      const refs = selectedRefs()
+      if (refs.length) {
+        const why = lockRefusalForRefs(a, refs, (panel) => project.panels[panel.index] ?? null)
+        if (why) {
+          setPanelNote(why)
+          return
+        }
+      }
+      void editKey('delete', false)
+    },
+    'timeline.rippleDelete': () => {
+      if (!editable || !getSelection().keys.size) return
+      const why = lockRefusalForRefs(a, selectedRefs(), (panel) => project.panels[panel.index] ?? null)
+      if (why) {
+        setPanelNote(why)
+        return
+      }
+      rippleDeleteSelected()
+    },
     'timeline.duplicate': () => void editKey('d', true),
     'timeline.disableClip': () => {
       if (!editable) return
@@ -4029,22 +4051,27 @@ type PanelRowsDrawCtx = {
   keys: ReadonlySet<string>
 }
 
-function drawTimelineRowClipBars(d: PanelRowsDrawCtx, row: Model['rows'][number], y: number, merged: boolean): void {
+function drawTimelineRowClipBars(d: PanelRowsDrawCtx, row: Model['rows'][number], y: number, merged: boolean, laneLocked = false): void {
   const { c, col, kinds, rowH, t0, t1, X, pps, keys } = d
   const disabledHatch = c.createPattern(hatchTile(col.muted), 'repeat')
+  const lockedHatch = c.createPattern(hatchTile(col.accent), 'repeat')
   for (let i = firstAfter(row, t0); i < row.length && row[i].x0 < t1; i++) {
     const b = row[i]
     const x = X(b.x0)
     const w = Math.max(1, (b.x1 - b.x0) * pps - (merged ? 0 : 1))
     const sel = b.ref !== null && keys.has(b.key)
     const disabled = !!b.clip.disabled
-    // Disabled: dimmed body + hatch (not colour alone) so every theme stays readable.
-    c.globalAlpha = (b.ref ? 1 : 0.55) * (b.opacity === undefined ? 1 : 0.25 + 0.5 * b.opacity) * (disabled ? 0.45 : 1)
+    // Disabled / locked: dimmed body + hatch (not colour alone) so every theme stays readable.
+    c.globalAlpha = (b.ref ? 1 : 0.55) * (b.opacity === undefined ? 1 : 0.25 + 0.5 * b.opacity) * (disabled || laneLocked ? 0.45 : 1)
     c.fillStyle = b.item ? kinds[b.item.kind] : '#000' // design-check-allow: missing-media clip body
     c.fillRect(x, y + 2, w, rowH - 4)
     if (disabled) {
       c.globalAlpha = (b.ref ? 1 : 0.55) * 0.55
       c.fillStyle = disabledHatch ?? col.muted
+      c.fillRect(x, y + 2, w, rowH - 4)
+    } else if (laneLocked) {
+      c.globalAlpha = (b.ref ? 1 : 0.55) * 0.45
+      c.fillStyle = lockedHatch ?? withAlpha(col.accent, 0.35)
       c.fillRect(x, y + 2, w, rowH - 4)
     }
     if (b.clip.hold > 0 && b.holdAt < b.x1) {
@@ -4332,7 +4359,9 @@ function drawTimelinePanelRows(c: CanvasRenderingContext2D,
   selectedScenes: string[],
   a: Arrangement,
   scenes: SceneInfo[] | undefined,
-  headerH: number): void {
+  headerH: number,
+  laneFlagsAt?: (row: number) => { locked?: boolean; syncLock?: boolean }
+): void {
   c.save()
   c.beginPath()
   c.rect(LABEL_W, rowsTop, g.w - LABEL_W, rowsBottom - rowsTop)
@@ -4348,7 +4377,8 @@ function drawTimelinePanelRows(c: CanvasRenderingContext2D,
     c.fillRect(LABEL_W, y + 1, g.w - LABEL_W, rowH - 2)
     const row = model.rows[r]
     const merged = row.length * 2 > (t1 - t0) * pps
-    drawTimelineRowClipBars(rowCtx, row, y, merged)
+    const laneLocked = laneFlagsAt?.(r)?.locked === true
+    drawTimelineRowClipBars(rowCtx, row, y, merged, laneLocked)
     if (visual) drawTimelineRowThumbs(rowCtx, row, y, visual, tileBudget, requestDraw)
     drawTimelineRowAltBadges(rowCtx, row, y)
     drawTimelineRowDecor(rowCtx, row, y, r, model, hatch)
@@ -4388,6 +4418,12 @@ function drawTimelinePanelLabels(c: CanvasRenderingContext2D,
   for (let p = firstRow; p <= lastRow; p++) {
     const r = rowList[p]
     const y = rowsTop + p * rowH - g.sy
+    const flags = laneFlagsAt?.(r) ?? {}
+    // Locked lane: tint the header so lock state is visible without reading the tiny chip.
+    if (flags.locked) {
+      c.fillStyle = withAlpha(col.accent, 0.16)
+      c.fillRect(TRACK_BAND_W, y + 1, LABEL_W - TRACK_BAND_W, rowH - 2)
+    }
     const mark = model.mirrors.has(r) ? ' =' : ''
     // One naming source for Video + Music Video (F23): timelinePanelLabel.
     const full = `${timelinePanelLabel(r, project.panels[r])}${mark}`
@@ -4395,30 +4431,31 @@ function drawTimelinePanelLabels(c: CanvasRenderingContext2D,
     const text = c.measureText(full).width <= LABEL_W - 10 ? full : `${full.replace('Panel ', 'P')}`
     const hdr = headerCtl(r)
     const nBtn = hdr.btns ? (hdr.lockBtns ? 4 : 2) : 0
-    const nameW = LABEL_W - 10 - (nBtn ? nBtn * HDR_BTN_W + (nBtn - 1) * 2 + 4 : 0)
+    const lockGlyph = flags.locked ? 12 : 0
+    const nameW = LABEL_W - 10 - lockGlyph - (nBtn ? nBtn * HDR_BTN_W + (nBtn - 1) * 2 + 4 : 0)
     const cfgR = project.panels[r]
-    c.fillText(fitText(c, text, nameW), 6 + TRACK_BAND_W, y + rowH / (hdr.sub ? 3 : 2))
+    const nameX = 6 + TRACK_BAND_W + lockGlyph
+    const nameY = y + rowH / (hdr.sub ? 3 : 2)
+    if (flags.locked) {
+      strokeHeaderIcon(c, ICON_PATHS.lock, 6 + TRACK_BAND_W + 5, nameY, 10, col.accent)
+    }
+    c.fillStyle = col.muted
+    c.fillText(fitText(c, text, nameW), nameX, nameY)
     if (hdr.sub) {
       c.font = '9px system-ui, sans-serif'
-      c.fillText(fitText(c, hdr.sub, nameW), 6 + TRACK_BAND_W, y + (rowH * 2) / 3)
+      c.fillText(fitText(c, hdr.sub, nameW), nameX, y + (rowH * 2) / 3)
       c.font = '11px system-ui, sans-serif'
     }
     if (hdr.btns) {
-      // From the right: S, M, then (when wide) Y sync-lock and L lane-lock.
+      // From the right: S, M, then (when wide) sync-lock chain and lock padlock (never L/Y letters).
       const by = y + rowH / 2 - HDR_BTN_H / 2
-      const flags = laneFlagsAt?.(r) ?? {}
-      const chars = hdr.lockBtns ? (['S', 'M', 'Y', 'L'] as const) : (['S', 'M'] as const)
+      const kinds = hdr.lockBtns ? (['S', 'M', 'sync', 'lock'] as const) : (['S', 'M'] as const)
       const on = hdr.lockBtns
         ? [!!cfgR?.solo, !!cfgR?.mute, !!flags.syncLock, !!flags.locked]
         : [!!cfgR?.solo, !!cfgR?.mute]
-      chars.forEach((ch, i) => {
+      kinds.forEach((kind, i) => {
         const bx = LABEL_W - 4 - (i + 1) * HDR_BTN_W - i * 2
-        c.fillStyle = on[i] ? col.accent : col.panel2
-        c.fillRect(bx, by, HDR_BTN_W, HDR_BTN_H)
-        c.fillStyle = on[i] ? col.bg : col.muted
-        c.textAlign = 'center'
-        c.fillText(ch, bx + HDR_BTN_W / 2, by + HDR_BTN_H / 2)
-        c.textAlign = 'left'
+        drawLaneHeaderChip(c, col, bx, by, kind, on[i])
       })
       c.fillStyle = col.muted
     }
@@ -4642,30 +4679,33 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
   const mBtns = editable && LABEL_W >= 120
   const mLock = mBtns && LABEL_W >= 150
   const mBtnN = mBtns ? (mLock ? 4 : 2) : 0
-  const mNameW = LABEL_W - 10 - (mBtnN ? mBtnN * HDR_BTN_W + (mBtnN - 1) * 2 + 4 : 0)
+  const musicLocked = a.musicLocked === true
+  if (musicLocked) {
+    c.fillStyle = withAlpha(col.accent, 0.16)
+    c.fillRect(TRACK_BAND_W, my + 1, LABEL_W - TRACK_BAND_W, MUSIC_H - 2)
+  }
+  const lockGlyph = musicLocked ? 12 : 0
+  const mNameW = LABEL_W - 10 - lockGlyph - (mBtnN ? mBtnN * HDR_BTN_W + (mBtnN - 1) * 2 + 4 : 0)
   c.fillStyle = col.audio
   c.fillRect(0, my + 1, TRACK_BAND_W, MUSIC_H - 2)
+  const nameX = 6 + TRACK_BAND_W + lockGlyph
+  if (musicLocked) strokeHeaderIcon(c, ICON_PATHS.lock, 6 + TRACK_BAND_W + 5, my + MUSIC_H / 3, 10, col.accent)
   c.fillStyle = col.muted
   c.font = '11px system-ui, sans-serif'
-  c.fillText('Music', 6 + TRACK_BAND_W, my + MUSIC_H / 3)
+  c.fillText('Music', nameX, my + MUSIC_H / 3)
   c.font = '9px system-ui, sans-serif'
-  c.fillText(fitText(c, music.length ? `${music.length} track${music.length === 1 ? '' : 's'}` : 'No music', mNameW), 6 + TRACK_BAND_W, my + (MUSIC_H * 2) / 3 + 1)
+  c.fillText(fitText(c, music.length ? `${music.length} track${music.length === 1 ? '' : 's'}` : 'No music', mNameW), nameX, my + (MUSIC_H * 2) / 3 + 1)
   c.font = '10px system-ui, sans-serif'
   if (mBtns) {
     const by = my + MUSIC_H / 2 - HDR_BTN_H / 2
-    // From the right: S, M, then (when wide) Y sync-lock and L lane-lock for the music lane.
-    const chars = mLock ? (['S', 'M', 'Y', 'L'] as const) : (['S', 'M'] as const)
+    // From the right: S, M, then (when wide) sync-lock chain and lock padlock for the music lane.
+    const kinds = mLock ? (['S', 'M', 'sync', 'lock'] as const) : (['S', 'M'] as const)
     const on = mLock
       ? [!!mixM?.musicSolo, !!mixM?.musicMute, !!a.musicSyncLock, !!a.musicLocked]
       : [!!mixM?.musicSolo, !!mixM?.musicMute]
-    chars.forEach((ch, i) => {
+    kinds.forEach((kind, i) => {
       const bx = LABEL_W - 4 - (i + 1) * HDR_BTN_W - i * 2
-      c.fillStyle = on[i] ? col.accent : col.panel2
-      c.fillRect(bx, by, HDR_BTN_W, HDR_BTN_H)
-      c.fillStyle = on[i] ? col.bg : col.muted
-      c.textAlign = 'center'
-      c.fillText(ch, bx + HDR_BTN_W / 2, by + HDR_BTN_H / 2)
-      c.textAlign = 'left'
+      drawLaneHeaderChip(c, col, bx, by, kind, on[i])
     })
     c.fillStyle = col.muted
   }
@@ -4678,6 +4718,7 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
   const top = my + 3
   const bh = MUSIC_H - 6
   const muted = !!project.render.audioMix?.musicMute
+  const lockedHatch = musicLocked ? c.createPattern(hatchTile(col.accent), 'repeat') : null
   music.forEach((m, i) => {
     const s = m.start
     const e = s + m.clip.duration
@@ -4686,9 +4727,14 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
     const w = Math.max(1, m.clip.duration * pps - 1)
     const sel = musicSel === m.clip.id
     const track = project.audio.find((tr) => tr.id === m.clip.sourceId)
-    c.globalAlpha = clipFillAlpha(sel, muted)
+    c.globalAlpha = clipFillAlpha(sel, muted) * (musicLocked ? 0.55 : 1)
     c.fillStyle = col.audio
     c.fillRect(x, top, w, bh)
+    if (musicLocked) {
+      c.globalAlpha = 0.45
+      c.fillStyle = lockedHatch ?? withAlpha(col.accent, 0.35)
+      c.fillRect(x, top, w, bh)
+    }
     c.globalAlpha = muted ? 0.4 : 0.95
     const wave = track ? peaksFor(track.path, requestDraw) : null
     if (wave) {
@@ -4771,6 +4817,46 @@ function drawJoin(c: CanvasRenderingContext2D, j: JoinMark, X: (t: number) => nu
   c.lineTo(xa, y + h - 2)
   c.closePath()
   c.fill()
+  c.globalAlpha = 1
+}
+
+/** Stroke a shared Icon path (16×16 viewBox) centred at (cx, cy). */
+function strokeHeaderIcon(c: CanvasRenderingContext2D, d: string, cx: number, cy: number, size: number, color: string): void {
+  const p = new Path2D(d)
+  c.save()
+  c.translate(cx - size / 2, cy - size / 2)
+  c.scale(size / 16, size / 16)
+  c.strokeStyle = color
+  c.lineWidth = 1.4
+  c.lineCap = 'round'
+  c.lineJoin = 'round'
+  c.stroke(p)
+  c.restore()
+}
+
+type LaneHeaderChipKind = 'S' | 'M' | 'sync' | 'lock'
+
+/** Mute/solo letter chips or lock/sync icons; inactive ink uses text (not muted) for contrast. */
+function drawLaneHeaderChip(
+  c: CanvasRenderingContext2D,
+  col: Record<string, string>,
+  bx: number,
+  by: number,
+  kind: LaneHeaderChipKind,
+  on: boolean
+): void {
+  c.fillStyle = on ? col.accent : col.panel2
+  c.fillRect(bx, by, HDR_BTN_W, HDR_BTN_H)
+  const ink = on ? col.bg : col.text
+  c.globalAlpha = on ? 1 : 0.82
+  if (kind === 'S' || kind === 'M') {
+    c.fillStyle = ink
+    c.textAlign = 'center'
+    c.fillText(kind, bx + HDR_BTN_W / 2, by + HDR_BTN_H / 2)
+    c.textAlign = 'left'
+  } else {
+    strokeHeaderIcon(c, kind === 'lock' ? ICON_PATHS.lock : ICON_PATHS.syncLock, bx + HDR_BTN_W / 2, by + HDR_BTN_H / 2, 12, ink)
+  }
   c.globalAlpha = 1
 }
 

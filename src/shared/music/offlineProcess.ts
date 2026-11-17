@@ -10,6 +10,7 @@
  *
  * Pitch shift and time stretch run through the DAW-E9 engine (`runStretch`).
  */
+import { applySamplePencil, samplePencilOpProblem, type SamplePencilOp } from './samplePencil'
 import { MAX_RATIO, MAX_SEMITONES, MIN_RATIO, STRETCH_QUALITIES, runStretch, type StretchQuality } from './stretchDsp'
 
 export const OFFLINE_FADE_SHAPES = ['linear', 'equalPower'] as const
@@ -26,9 +27,12 @@ export type OfflineOp =
   | { type: 'silence'; start: number; end: number }
   | { type: 'pitchShift'; semitones: number; quality: StretchQuality }
   | { type: 'timeStretch'; ratio: number; quality: StretchQuality }
+  /** 1.6.14 sample pencil: rewrite individual samples (see samplePencil.ts). Not in OFFLINE_OP_TYPES (pencil UI only). */
+  | SamplePencilOp
 
-export type OfflineOpType = OfflineOp['type']
-export const OFFLINE_OP_TYPES: readonly OfflineOpType[] = ['normalize', 'gain', 'reverse', 'fadeIn', 'fadeOut', 'dcRemove', 'silence', 'pitchShift', 'timeStretch']
+/** UI-facing process types (Sample pencil is added only by its own editor, not this list). */
+export const OFFLINE_OP_TYPES = ['normalize', 'gain', 'reverse', 'fadeIn', 'fadeOut', 'dcRemove', 'silence', 'pitchShift', 'timeStretch'] as const
+export type OfflineOpType = (typeof OFFLINE_OP_TYPES)[number]
 
 export const OFFLINE_OP_LABELS: Record<OfflineOpType, string> = {
   normalize: 'Normalize', gain: 'Gain', reverse: 'Reverse', fadeIn: 'Fade in', fadeOut: 'Fade out',
@@ -65,6 +69,7 @@ export function offlineOpProblem(op: unknown): string | null {
     case 'timeStretch':
       if (!isNum(o.ratio, MIN_RATIO, MAX_RATIO)) return `stretch must be between ${MIN_RATIO}x and ${MAX_RATIO}x`
       return (STRETCH_QUALITIES as readonly unknown[]).includes(o.quality) ? null : 'unknown stretch quality'
+    case 'samplePencil': return samplePencilOpProblem(op)
     default: return 'unknown process'
   }
 }
@@ -149,6 +154,7 @@ export function applyOfflineOp(ch: Float32Array[], sampleRate: number, op: Offli
         map: [{ src: 0, dst: 0 }, { src: len, dst: outLen }]
       })
     }
+    case 'samplePencil': return applySamplePencil(ch, op.strokes)
   }
 }
 

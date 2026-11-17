@@ -9,6 +9,7 @@ import { TrackPresetDialog } from './TrackPresetDialog'
 import { InfoTip } from '../InfoTip'
 import { DEFAULT_PAN_LAW_DB, PAN_LAWS_DB } from '../../../../shared/audioGraph'
 import { stripArm } from '../../../../shared/music/recording'
+import { armSafeReasonLabel } from '../../../../shared/music/recordSafe'
 import { useRecStrips } from '../../store/recStrips'
 import { isViewWindow } from '../../store/project'
 import { onAudioMeters } from '../../store/viewUi'
@@ -474,6 +475,7 @@ function stripArmState(track: MusicSection['tracks'][number], ordinal: number, r
   const liveArm = track.type === 'audio' && !isViewWindow()
     ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null)
     : null
+  if (liveArm && track.inactive === true) return { ...liveArm, armed: false, enabled: false, reason: armSafeReasonLabel('inactive') }
   return track.type === 'audio'
     ? (liveArm ?? { inputLabel: null, armed: false, enabled: false, reason: isViewWindow() ? 'Record arm works in the main Music window (pop-out cannot reach the recorder yet).' : 'No audio input is open. Choose an input in device setup.' })
     : null
@@ -582,7 +584,7 @@ function TrackStrip({ section, track, ordinal, db, selected, folded, pinIndex, n
   const sends = sendBars(track, nameOf)
   const stripStyle = { '--strip-color': color, ...(pinIndex >= 0 ? { left: pinIndex * (narrow ? 64 : 92) } : {}) } as React.CSSProperties
   return (
-    <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={stripStyle} data-testid="mixer-strip" data-track-id={track.id} data-pinned={pinIndex >= 0} data-track-type={track.type} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
+    <section className={`mx-strip${selected ? ' selected' : ''}${pinIndex >= 0 ? ' pinned' : ''}`} style={stripStyle} data-testid="mixer-strip" data-track-id={track.id} data-pinned={pinIndex >= 0} data-track-type={track.type} data-inactive={track.inactive === true ? 'true' : undefined} data-selected={selected} aria-label={`Channel ${track.name}`} onPointerUp={end} onKeyUp={end}>
       <div className="mx-top" data-testid="mixer-top" aria-hidden="true" />
       <StripName track={track} selected={selected} />
       {/* MX-5: each chip opens what it names: a built-in insert its editor (effects dialog), a hosted plugin its own editor

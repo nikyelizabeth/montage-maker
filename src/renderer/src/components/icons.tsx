@@ -7,6 +7,8 @@ const PATHS = {
   undo: 'M6 4 3 7l3 3M3 7h6a4 4 0 0 1 0 8H7',
   redo: 'M10 4l3 3-3 3M13 7H7a4 4 0 0 0 0 8h2',
   lock: 'M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3 7h10v7H3z',
+  /** Sync lock (CE): chain-link, never the letter Y and never the padlock. */
+  syncLock: 'M5 6.5a2.5 2.5 0 0 1 2.5-2.5h1.5a2.5 2.5 0 0 1 0 5H7.5M11 9.5a2.5 2.5 0 0 1-2.5 2.5H7a2.5 2.5 0 0 1 0-5h1.5',
   more: 'M3 8h.01M8 8h.01M13 8h.01',
   search: 'M7 2.5a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zM10.5 10.5L14 14',
   menu: 'M2 4h12M2 8h12M2 12h12',
@@ -50,6 +52,9 @@ const PATHS = {
   /** Preview "Draw panel": a dashed frame suggesting drag-to-draw. */
   panelDraw: 'M3 3h3M10 3h3M13 3v3M13 10v3M13 13h-3M6 13H3M3 13v-3M3 6V3'
 } as const
+
+/** Shared path data for React icons and canvas lane-header chips (same strokes). */
+export const ICON_PATHS = PATHS
 
 export type IconName = keyof typeof PATHS
 

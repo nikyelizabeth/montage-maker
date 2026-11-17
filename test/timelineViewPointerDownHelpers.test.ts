@@ -47,10 +47,11 @@ test('panelLaneBtnEdit lock and sync labels', () => {
   const lock = panelLaneBtnEdit(2, { locked: false, label: 'Main' })
   assert.equal(lock?.kind, 'lock')
   assert.equal(lock?.next, true)
-  assert.match(lock?.aria ?? '', /Lock Main/)
+  assert.equal(lock?.aria, 'Lock track')
   const sync = panelLaneBtnEdit(3, { syncLock: true, label: 'Music' })
   assert.equal(sync?.kind, 'sync')
   assert.equal(sync?.next, false)
+  assert.equal(sync?.aria, 'Clear sync lock')
 })
 
 test('panelLabelBtnIndex requires a valid row with mute/solo chrome', () => {

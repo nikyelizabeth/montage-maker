@@ -4,12 +4,17 @@
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
+  min-height: 0;
+  align-items: stretch;
 }
 .source-monitor {
   display: flex;
   flex-direction: column;
   gap: 6px;
   min-width: 0;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
   padding: 6px;
   background: var(--panel);
   border: 1px solid var(--border, transparent);
@@ -26,6 +31,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex: none;
 }
 .source-monitor-title {
   overflow: hidden;
@@ -44,35 +50,56 @@
 .source-monitor:focus-within .source-monitor-focus {
   color: var(--focus);
 }
+/* Picture + scrub + clock scroll; the edit strip stays a fixed row below so it is never clipped at 1366x768. */
+.source-monitor-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
 .source-monitor-picture {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 120px;
+  min-height: 96px;
   background: var(--bg);
 }
 .source-monitor-picture video,
 .source-monitor-picture img {
   max-width: 100%;
-  /* Keep the transport and marks row on screen below the picture, at every window size and scale. */
-  max-height: clamp(120px, 34vh, 360px);
+  /* Shorter picture so transport + edit strip stay inside the Source panel at 1366x768. */
+  max-height: clamp(96px, 22vh, 240px);
 }
 .source-monitor-scrub {
   width: 100%;
+  flex: none;
 }
 .source-monitor-clock,
 .source-monitor-marks {
   font-variant-numeric: tabular-nums;
 }
 .source-monitor-edits {
+  flex: none;
   min-width: 0;
-}
-.source-monitor-edits .ui-toolbar {
+  display: flex;
   flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  padding-top: 2px;
+}
+.source-monitor-edits .ui-btn {
+  /* Default Button tokens (border + fill); not ghost, so the strip reads as controls. */
+  flex: 0 0 auto;
 }
 .source-monitor-note {
+  flex: none;
   min-height: 1.2em;
 }
 .source-monitor-picture[draggable='true'] {
+  cursor: grab;
+}
+.source-monitor-edits .ui-btn[draggable='true'] {
   cursor: grab;
 }

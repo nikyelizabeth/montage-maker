@@ -27,6 +27,10 @@ export type LoopBrowserProps = {
   audition?: LoopBrowserAuditionApi
   /** Empty-state copy when the catalogue has no loops yet. */
   emptyHint?: string
+  /** Optional row under the audition bar (e.g. Labs synced-preview toggles). */
+  auditionExtras?: React.ReactNode
+  /** Notified when the picked loop id changes (null when cleared). */
+  onPick?: (id: string | null) => void
 }
 
 /**
@@ -38,13 +42,20 @@ export function LoopBrowser({
   loops,
   mediaUrl,
   audition,
-  emptyHint = 'No loops yet. Import a licensed sound pack or tag Library audio as loops.'
+  emptyHint = 'No loops yet. Import a licensed sound pack or tag Library audio as loops.',
+  auditionExtras,
+  onPick
 }: LoopBrowserProps): React.JSX.Element {
   const [words, setWords] = useState('')
   const [tag, setTag] = useState<string | null>(null)
   const [picked, setPicked] = useState<string | null>(null)
   const [playing, setPlaying] = useState(false)
   const audioRef = useRef<HTMLAudioElement>(null)
+
+  const pick = (id: string | null): void => {
+    setPicked(id)
+    onPick?.(id)
+  }
 
   const allTags = useMemo(() => loopBrowserTags(loops), [loops])
   const list = useMemo(
@@ -129,7 +140,7 @@ export function LoopBrowser({
                 <Button
                   data-testid={`loop-browser-pick-${L.id}`}
                   aria-pressed={picked === L.id}
-                  onClick={() => setPicked(L.id)}
+                  onClick={() => pick(L.id)}
                 >
                   {L.title}
                 </Button>
@@ -158,7 +169,7 @@ export function LoopBrowser({
           >
             {playing ? 'Stop' : 'Play'}
           </Button>
-          {mediaUrl && (
+          {mediaUrl && !audition && (
             <audio
               ref={audioRef}
               src={mediaUrl(pickedLoop.src)}
@@ -171,6 +182,7 @@ export function LoopBrowser({
           )}
         </div>
       )}
+      {auditionExtras}
     </section>
   )
 }

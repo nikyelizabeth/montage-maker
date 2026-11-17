@@ -15,12 +15,14 @@ import { registerCommands, runCommand } from '../store/commands'
 import { effectiveCommands, localCommandForKey } from '../store/keymap'
 import { platformOf } from '../store/menuItems'
 import { mediaUrl } from '../util'
-import { Button, Slider, Toolbar, type ToolbarItem } from '../ui'
+import { Button, Slider } from '../ui'
 import {
   armPointEditMode,
   cancelPointEditPreview,
   commitPointEdit,
   endPointEditDrag,
+  getProgramMarks,
+  onPointEditUi,
   startPointEditDrag,
   type PointEditMode
 } from './pointEditUi'
@@ -61,10 +63,14 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
   const [rateIx, setRateIx] = useState(0)
   const [note, setNote] = useState('')
   const [keysHere, setKeysHere] = useState(false)
+  // Re-render when program marks / ghost change so Fit to fill enablement stays honest.
+  const [, setPeTick] = useState(0)
   const fps = FALLBACK_FPS
   const timed = item.kind === 'video' || item.kind === 'gif'
   const marks = readMarks(item.marks, duration)
   const range = markedRange(marks, duration)
+
+  useEffect(() => onPointEditUi(() => setPeTick((n) => n + 1)), [])
 
   useEffect(() => {
     setTime(0)
@@ -227,12 +233,34 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
   const markText = `In ${marks?.in !== undefined ? sourceTimecode(marks.in, fps) : '–'} · Out ${marks?.out !== undefined ? sourceTimecode(marks.out, fps) : '–'}`
   const url = mediaUrl(item.path)
   const shortcutOf = (id: string): string | undefined => commandById(id)?.shortcut
-
-  const editItems: ToolbarItem[] = [
-    { id: 'insert', testId: 'source-insert', label: 'Insert', shortcut: shortcutOf('timeline.insert'), commandId: 'timeline.insert', group: 'edit', hint: 'Or drag this button onto a timeline lane' },
-    { id: 'overwrite', testId: 'source-overwrite', label: 'Overwrite', shortcut: shortcutOf('timeline.overwrite'), commandId: 'timeline.overwrite', group: 'edit' },
-    { id: 'replace', testId: 'source-replace', label: 'Replace', shortcut: shortcutOf('timeline.replace'), commandId: 'timeline.replace', group: 'edit' },
-    { id: 'fit', testId: 'source-fit-to-fill', label: 'Fit to fill', shortcut: shortcutOf('timeline.fitToFill'), commandId: 'timeline.fitToFill', group: 'edit' }
+  // Video/GIF need a marked In–Out; stills always have a usable range. Fit also needs a program Out.
+  const hasSourceRange = !timed || !!range
+  const hasProgramOut = getProgramMarks().out !== undefined
+  const editButtons: {
+    testId: string
+    label: string
+    mode: PointEditMode
+    commandId: (typeof POINT_CMDS)[number]
+    hint?: string
+    disabled: boolean
+  }[] = [
+    {
+      testId: 'source-insert',
+      label: 'Insert',
+      mode: 'insert',
+      commandId: 'timeline.insert',
+      hint: 'Or drag this button onto a timeline lane',
+      disabled: !hasSourceRange
+    },
+    { testId: 'source-overwrite', label: 'Overwrite', mode: 'overwrite', commandId: 'timeline.overwrite', disabled: !hasSourceRange },
+    { testId: 'source-replace', label: 'Replace', mode: 'replace', commandId: 'timeline.replace', disabled: !hasSourceRange },
+    {
+      testId: 'source-fit-to-fill',
+      label: 'Fit to fill',
+      mode: 'fitToFill',
+      commandId: 'timeline.fitToFill',
+      disabled: !hasSourceRange || !hasProgramOut
+    }
   ]
 
   return (
@@ -259,64 +287,87 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
           ✕
         </Button>
       </div>
-      <div
-        className="source-monitor-picture"
-        draggable
-        data-testid="source-monitor-drag"
-        title="Drag onto a timeline lane for the armed edit (use the Insert / Overwrite buttons, or hold Shift while dragging for overwrite)"
-        onDragStart={(e) => {
-          const mode: PointEditMode = e.shiftKey ? 'overwrite' : 'insert'
-          dragMode(mode)(e)
-        }}
-        onDragEnd={() => {
-          endPointEditDrag()
-        }}
-      >
-        {item.kind === 'image' ? (
-          <img src={url} alt={item.title ?? item.name} draggable={false} />
-        ) : (
-          <video
-            ref={video}
-            src={url}
-            muted={false}
-            preload="metadata"
-            draggable={false}
-            onLoadedMetadata={(e) => {
-              setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : null)
-              applyWantSeek()
-            }}
-            onTimeUpdate={onTime}
-            onSeeked={() => {
-              applyWantSeek()
-              onTime()
-            }}
-            onEnded={() => setPlaying(false)}
-          />
+      <div className="source-monitor-scroll">
+        <div
+          className="source-monitor-picture"
+          draggable
+          data-testid="source-monitor-drag"
+          title="Drag onto a timeline lane for the armed edit (use the Insert / Overwrite buttons, or hold Shift while dragging for overwrite)"
+          onDragStart={(e) => {
+            const mode: PointEditMode = e.shiftKey ? 'overwrite' : 'insert'
+            dragMode(mode)(e)
+          }}
+          onDragEnd={() => {
+            endPointEditDrag()
+          }}
+        >
+          {item.kind === 'image' ? (
+            <img src={url} alt={item.title ?? item.name} draggable={false} />
+          ) : (
+            <video
+              ref={video}
+              src={url}
+              muted={false}
+              preload="metadata"
+              draggable={false}
+              onLoadedMetadata={(e) => {
+                setDuration(Number.isFinite(e.currentTarget.duration) ? e.currentTarget.duration : null)
+                applyWantSeek()
+              }}
+              onTimeUpdate={onTime}
+              onSeeked={() => {
+                applyWantSeek()
+                onTime()
+              }}
+              onEnded={() => setPlaying(false)}
+            />
+          )}
+        </div>
+        {timed && (
+          <>
+            <Slider
+              className="source-monitor-scrub"
+              label="Source position"
+              min={0}
+              max={duration ?? 0}
+              step={1 / fps}
+              value={Math.min(time, duration ?? 0)}
+              format={(v) => sourceTimecode(v, fps)}
+              onChange={seek}
+            />
+            <div className="source-monitor-bar">
+              <span className="source-monitor-clock">{where}</span>
+              <span className="source-monitor-marks" aria-live="polite">
+                {markText}
+              </span>
+              <span className="source-monitor-rate">{playing ? `${RATES[rateIx]}×` : 'Paused'}</span>
+            </div>
+          </>
         )}
       </div>
-      {timed && (
-        <>
-          <Slider
-            className="source-monitor-scrub"
-            label="Source position"
-            min={0}
-            max={duration ?? 0}
-            step={1 / fps}
-            value={Math.min(time, duration ?? 0)}
-            format={(v) => sourceTimecode(v, fps)}
-            onChange={seek}
-          />
-          <div className="source-monitor-bar">
-            <span className="source-monitor-clock">{where}</span>
-            <span className="source-monitor-marks" aria-live="polite">
-              {markText}
-            </span>
-            <span className="source-monitor-rate">{playing ? `${RATES[rateIx]}×` : 'Paused'}</span>
-          </div>
-        </>
-      )}
-      <div className="source-monitor-edits" data-testid="source-monitor-edits">
-        <Toolbar label="Three and four point edits" items={editItems} />
+      <div className="source-monitor-edits" data-testid="source-monitor-edits" role="toolbar" aria-label="Three and four point edits">
+        {editButtons.map((b) => {
+          const shortcut = shortcutOf(b.commandId)
+          const tip = b.hint ? `${b.label}: ${b.hint}` : b.label
+          return (
+            <Button
+              key={b.testId}
+              data-testid={b.testId}
+              kind="secondary"
+              disabled={b.disabled}
+              title={tip}
+              shortcut={shortcut}
+              draggable={!b.disabled}
+              onDragStart={b.disabled ? undefined : dragMode(b.mode)}
+              onDragEnd={() => {
+                endPointEditDrag()
+              }}
+              onClick={() => runEdit(b.mode)}
+            >
+              {b.label}
+            </Button>
+          )
+        })}
       </div>
       <div className="source-monitor-note" role="status" aria-live="polite">
         {note}

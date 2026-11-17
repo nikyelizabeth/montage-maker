@@ -120,6 +120,62 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
     defaultEnabled: false
   },
   {
+    id: 'labs.samplePencil',
+    name: 'Sample pencil',
+    description:
+      '1.6.14: at maximum arrangement zoom, redraw individual samples on an audio clip to remove a click. Stored as a non-destructive offline process; one undo per Apply. Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.recordSafe',
+    name: 'Record-safe and record-on-signal',
+    description:
+      '1.6.14: per-track record-safe lock, and optional armed recording that starts when the input crosses a threshold (with a pre-roll buffer). Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.inactiveTracks',
+    name: 'Inactive tracks',
+    description:
+      '1.6.14: make a track inactive so it is not loaded, played or rendered, while all its settings, clips and plug-in slots stay in the project; reactivate restores it exactly. Works on several tracks at once. Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.syncedSamplePreview',
+    name: 'Synced sample preview',
+    description:
+      '1.6.14: in the Loop browser, preview loops stretched to the project tempo and transposed to the project key (same stretch engine as Apply stretch). Per-preview toggles; off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.noteRepeat',
+    name: 'Note repeat and 16 levels',
+    description:
+      '1.6.14: while a pad or key is held, repeat notes at a musical rate with swing and gate; optional 16-levels mode spreads one sound across pads by velocity, pitch or filter. Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.automationFollow',
+    name: 'Automation follows clips',
+    description:
+      '1.6.14: when on (the in-feature default), moving or duplicating a clip also moves or copies the automation under it on its track as one undo step. Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
+  },
+  {
+    id: 'labs.automationWriteSelection',
+    name: 'Write automation to selection',
+    description:
+      '1.6.14: write current values across the loop (or selected clip), snapshot parameters into automation, or relative-write a volume range. One undo per action. Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
+  },
+  {
     id: 'labs.surroundPanner',
     name: 'Surround panner',
     description:

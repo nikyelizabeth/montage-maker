@@ -34,6 +34,7 @@ import { vcaListProblem } from './vcaModel'
 import { mixSnapshotStoreProblem } from './mixerSnapshotModel'
 import { macroListProblem } from './macroModel'
 import { modulationListProblem } from './modulationModel'
+import { recordOnSignalProblem, type RecordOnSignalSettings } from './recordSafe'
 import { DEFAULT_SURROUND_PAN, isSurroundPanFormat, parseSurroundPan, SurroundPanError, type SurroundPan, type SurroundPanFormat } from './surroundPan'
 
 export type { MusicSource }
@@ -144,6 +145,12 @@ export interface MusicTrack {
    * plays nothing (see `instrumentOutputs.ts`).
    */
   instrumentOutput?: { track: string; bus: number }
+  /** 1.6.14: record-safe lock — while true the track cannot be armed (see recordSafe.ts). Absent = unlocked. */
+  recordSafe?: boolean
+  /** 1.6.14: optional threshold-triggered record with pre-roll (see recordSafe.ts). Absent = off. */
+  recordOnSignal?: RecordOnSignalSettings
+  /** 1.6.14: inactive track — kept with every setting but not loaded, played or rendered (see inactiveTracks.ts). Absent = active. */
+  inactive?: boolean
   /**
    * R12b: surround panner settings (see `surroundPan.ts`, validated by `parseSurroundPan`). Used only while the master format
    * is surround; a stereo master ignores it and keeps the data. Absent = front centre defaults.
@@ -370,6 +377,12 @@ function validateSectionTracks(tracks: unknown[]): number {
     if (tr.instrumentOutput !== undefined) { // DAW-G2: shape only (a link to a removed track is kept and plays nothing)
       const o = tr.instrumentOutput as Record<string, unknown>
       if (tr.type !== 'aux' || !isObj(o) || !isMusicId(o.track) || !isInt(o.bus) || (o.bus as number) < 1 || (o.bus as number) > 7) bad(`track ${String(tr.id)}: instrument output is invalid`)
+    }
+    if (tr.recordSafe !== undefined && typeof tr.recordSafe !== 'boolean') bad(`track ${String(tr.id)}: recordSafe must be true or false`)
+    if (tr.inactive !== undefined && typeof tr.inactive !== 'boolean') bad(`track ${String(tr.id)}: inactive must be true or false`)
+    if (tr.recordOnSignal !== undefined) {
+      const p = recordOnSignalProblem(tr.recordOnSignal)
+      if (p) bad(`track ${String(tr.id)}: ${p}`)
     }
   }
   return clipCount
@@ -704,6 +717,12 @@ export type MusicCommand =
    * Same shape as `setClipStretch` (see clipOffline.ts); refused on a stretched clip.
    */
   | { op: 'setClipOffline'; id: string; media: MediaRef; sourceStart: number; length: number; offline: ClipOffline | null; source?: MusicSource }
+  /** 1.6.14: per-track record-safe lock (refuses arming while true). */
+  | { op: 'setRecordSafe'; id: string; safe: boolean }
+  /** 1.6.14: threshold-triggered record with pre-roll; `null` clears the settings. */
+  | { op: 'setRecordOnSignal'; id: string; settings: RecordOnSignalSettings | null }
+  /** 1.6.14: marks a track inactive (not played or rendered, all settings kept) or active again. Bulk = a `batch` of these. */
+  | { op: 'setTrackInactive'; id: string; inactive: boolean }
   /** DAW-D12b cp1: adds a drum pattern (its id must be new). Patterns are data until converted to a MIDI clip. */
   | { op: 'addDrumPattern'; id: string; length: number; stepTicks: number }
   /** DAW-D12b cp1: adds a row (kick, snare, ...) with every step off. */
@@ -784,6 +803,9 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   removeSend: 'Remove send',
   setOutput: 'Change output',
   setInstrumentOutput: 'Link instrument output',
+  setRecordSafe: 'Change record-safe',
+  setRecordOnSignal: 'Change record-on-signal',
+  setTrackInactive: 'Change track active state',
   setLoop: 'Change loop range',
   setPunch: 'Change punch range',
   addTakes: 'Add takes',
@@ -1458,6 +1480,40 @@ function runClipStretch(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setCl
 }
 
 /** R12b: swaps the clip's audio for its offline-processed render (or back to the original); same rules as `runClipStretch`. */
+/** 1.6.14: inactive flag only; every other field of the track is left untouched so reactivating restores it exactly. */
+function runTrackInactive(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setTrackInactive' }>): MusicSection | Refusal {
+  if (!findTrack(s, cmd.id)) return no('no such track')
+  if (typeof cmd.inactive !== 'boolean') return no('inactive must be true or false')
+  return mapTrack(s, cmd.id, (x) => {
+    if (cmd.inactive) return { ...x, inactive: true }
+    const { inactive: _gone, ...rest } = x
+    return rest as MusicTrack
+  })
+}
+/** 1.6.14: record-safe lock and record-on-signal settings (one undo each). */
+function runRecordSafe(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setRecordSafe' | 'setRecordOnSignal' }>): MusicSection | Refusal {
+  const t = findTrack(s, cmd.id)
+  if (!t) return no('no such track')
+  if (t.type !== 'audio') return no('Record-safe applies to audio tracks only.')
+  if (cmd.op === 'setRecordSafe') {
+    if (typeof cmd.safe !== 'boolean') return no('record-safe must be true or false')
+    if (cmd.safe) return mapTrack(s, cmd.id, (x) => ({ ...x, recordSafe: true }))
+    return mapTrack(s, cmd.id, (x) => {
+      const { recordSafe: _gone, ...rest } = x
+      return rest as MusicTrack
+    })
+  }
+  if (cmd.settings === null) {
+    return mapTrack(s, cmd.id, (x) => {
+      const { recordOnSignal: _gone, ...rest } = x
+      return rest as MusicTrack
+    })
+  }
+  const p = recordOnSignalProblem(cmd.settings)
+  if (p) return no(p)
+  return mapTrack(s, cmd.id, (x) => ({ ...x, recordOnSignal: { ...cmd.settings! } }))
+}
+
 function runClipOffline(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setClipOffline' }>): MusicSection | Refusal {
   const at = locate(s, cmd.id)
   if (!at) return no('no such clip')
@@ -1621,6 +1677,8 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (family === 'clip') return runClipOps(s, cmd as ClipOpsCommand)
   if (family === 'clipStretch') return runClipStretch(s, cmd as Extract<MusicCommand, { op: 'setClipStretch' }>)
   if (family === 'clipOffline') return runClipOffline(s, cmd as Extract<MusicCommand, { op: 'setClipOffline' }>)
+  if (family === 'recordSafe') return runRecordSafe(s, cmd as Extract<MusicCommand, { op: 'setRecordSafe' | 'setRecordOnSignal' }>)
+  if (family === 'inactive') return runTrackInactive(s, cmd as Extract<MusicCommand, { op: 'setTrackInactive' }>)
   if (family === 'comp') return runCompOps(s, cmd as CompOpsCommand)
   if (family === 'automation') return wrapAutomationRunResult(runAutomation(s, cmd as AutomationCommand), no)
   if (family === 'batch') return runBatch(s, cmd as Extract<MusicCommand, { op: 'batch' }>)

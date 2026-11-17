@@ -47,7 +47,7 @@ export function panelLaneBtnEdit(
       kind: 'lock',
       next,
       undoLabel: next ? `Lock ${opts.label}` : `Unlock ${opts.label}`,
-      aria: next ? `Lock ${opts.label}` : `Unlock ${opts.label}`
+      aria: next ? 'Lock track' : 'Unlock track'
     }
   }
   if (k === 3) {
@@ -56,7 +56,7 @@ export function panelLaneBtnEdit(
       kind: 'sync',
       next,
       undoLabel: next ? `Sync lock ${opts.label}` : `Clear sync lock on ${opts.label}`,
-      aria: next ? `Turn sync lock on for ${opts.label}` : `Turn sync lock off for ${opts.label}`
+      aria: next ? 'Sync lock' : 'Clear sync lock'
     }
   }
   return null

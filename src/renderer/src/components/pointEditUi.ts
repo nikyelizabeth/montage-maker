@@ -306,7 +306,7 @@ export function commitPointEdit(mode: PointEditMode, mediaId?: string, panelInde
   return null
 }
 
-/** Draw the ghost span + lane tint on the timeline canvas (after panel rows). */
+/** Draw the ghost span + lane tint on the timeline canvas (after panel rows). Also paints program In/Out when set. */
 export function drawPointEditGhost(
   c: CanvasRenderingContext2D,
   opts: {
@@ -320,6 +320,8 @@ export function drawPointEditGhost(
     xOf: (t: number) => number
     accent: string
     width: number
+    /** Full canvas height so program In/Out flags span the timeline body. */
+    height?: number
   }
 ): void {
   const rowIx = opts.rowList.findIndex((r) => r.index === opts.ghost.panelIndex)
@@ -338,6 +340,20 @@ export function drawPointEditGhost(
   c.strokeStyle = opts.accent
   c.lineWidth = 2
   c.strokeRect(x0 + 0.5, y + 2.5, Math.max(2, x1 - x0) - 1, opts.rowH - 5)
+  // Program In/Out (owned here so TimelineView needs no extra call during drag).
+  const pm = program
+  const flagH = opts.height ?? opts.rowsTop + opts.rowH * Math.max(1, opts.rowList.length)
+  const drawFlag = (t: number, label: string): void => {
+    const x = opts.xOf(t)
+    if (x < opts.labelW || x > opts.width) return
+    c.fillStyle = opts.accent
+    c.globalAlpha = 0.9
+    c.fillRect(x, opts.rowsTop, 2, Math.max(0, flagH - opts.rowsTop))
+    c.font = '11px sans-serif'
+    c.fillText(label, x + 4, opts.rowsTop + 12)
+  }
+  if (pm.in !== undefined) drawFlag(pm.in, 'In')
+  if (pm.out !== undefined) drawFlag(pm.out, 'Out')
   c.restore()
 }
 

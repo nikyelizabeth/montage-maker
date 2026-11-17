@@ -30,6 +30,7 @@ import { MAX_REF_LENGTH, RateGate, lengthInSamples, placeSequential, playbackSol
 import { applyVcas } from '../shared/music/vca'
 import { applyModulation } from '../shared/music/modulation'
 import { exportWavSizeProblem } from '../shared/channelMask'
+import { withoutInactiveTracks } from '../shared/music/inactiveTracks'
 import { type RenderContainer, type RenderRequest, RENDER_CHANNELS, containerExtension, containerLabel, containerOf, defaultRenderName, outputFileProblem, renderFileFilter, renderOutput, renderSpan, stemFileProblem, validateRenderRequest, wavSizeProblem } from '../shared/audioRender'
 import { stemKeyPlan } from '../shared/music/stemsKey'
 import { formatLabel, mixVariantFiles, planStemVariants, renderFormatRequests } from '../shared/stemVariants'
@@ -504,7 +505,8 @@ async function playbackSync(s: PlaybackSession, raw: unknown, refsRaw: unknown, 
   lastSyncArgs = { raw, refsRaw, metronomeRaw }
   // G-4: VCAs folded in before the solo plan (a VCA solo solos its members) and the fader-only fast path (a VCA move is a level change).
   // EP-2: modulators fold into automation lanes after the VCAs (a modulated volume adds to the VCA-summed lane).
-  const plan = playbackSoloPlan(applyModulation(applyVcas(m.section)), monitorSoloMode())
+  // 1.6.14: inactive tracks are removed first, so nothing is loaded or processed for them (live = export).
+  const plan = playbackSoloPlan(withoutInactiveTracks(applyModulation(applyVcas(m.section))), monitorSoloMode())
   const mix = plan.section
   const metroKey = JSON.stringify(metronomeRaw ?? null)
   // DAW-D18b: a fader/pan-only change while instruments play is sent as track levels, so the instrument keeps sounding.
@@ -556,7 +558,7 @@ export function registerAudioPlaybackIpc(handle: Handle): void {
     const read = readMusic(raw)
     if (read.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
     // G-4: the render plays what playback plays: VCAs folded in before stems (their solo plan) and the instrument score.
-    const m = { ...read, section: applyModulation(applyVcas(read.section)) }
+    const m = { ...read, section: withoutInactiveTracks(applyModulation(applyVcas(read.section))) }
     // MIDI/instrument tracks are rendered by the in-service instrument path; the audio graph sees an audio-only section.
     const viaInstruments = instrumentsOn() && !!m.section.midi?.clips.length
     // The graph keeps the instrument tracks (as clip-less tracks: the service attaches the sources to them by id, and their

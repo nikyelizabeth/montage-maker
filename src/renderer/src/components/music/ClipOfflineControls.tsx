@@ -100,8 +100,8 @@ export function ClipOfflineControls({ clip }: { clip: MusicClip }): React.JSX.El
 
   const stepRow = (s: OfflineStep, i: number): React.JSX.Element => (
     <div className="ui-inspector-row" key={s.id} data-testid={`insp-clip-offline-step-${i}`}>
-      <Switch label={`${i + 1}. ${OFFLINE_OP_LABELS[s.op.type]}`} checked={s.enabled} disabled={busy} testId={`insp-clip-offline-enabled-${i}`} title="Switch this process on or off (Apply renders the change)" onChange={(on) => edit(setStepEnabled(history, s.id, on))} />
-      {fieldsOf(s.op, rate).map((f) => (
+      <Switch label={`${i + 1}. ${s.op.type === 'samplePencil' ? 'Sample pencil' : OFFLINE_OP_LABELS[s.op.type]}`} checked={s.enabled} disabled={busy} testId={`insp-clip-offline-enabled-${i}`} title="Switch this process on or off (Apply renders the change)" onChange={(on) => edit(setStepEnabled(history, s.id, on))} />
+      {s.op.type !== 'samplePencil' && fieldsOf(s.op, rate).map((f) => (
         <StepField key={`${s.id}-${f.key}`} field={f} testId={`insp-clip-offline-${f.key}-${i}`} disabled={busy} onValue={(v) => edit(updateStep(history, s.id, f.make(v)))} />
       ))}
       <div className="inspector-actions">

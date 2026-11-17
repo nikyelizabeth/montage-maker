@@ -34,7 +34,7 @@ Frame step in the source monitor is **Left** / **Right** (so comma and full stop
 Quick, Standard and Pro all see the same buttons and keys. Nothing is hidden by mode.
 
 ## Evidence
-Check `CE-3pt-ui-shots` (2026-11-15): source monitor edit strip in Mirage, Light and High contrast.
+Check `CE-3pt-ui-shots` (FIX-CE-3pt-ui-review): button-styled edit strip fully inside the Source panel in Mirage, Light and High contrast; harness also shoots a drag ghost and HC focus on Insert.
 
 ![Source monitor with Insert / Overwrite / Replace / Fit to fill, Mirage](images/ce-3pt-ui-mirage.png)
 ![Same, Light theme](images/ce-3pt-ui-light.png)

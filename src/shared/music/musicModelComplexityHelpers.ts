@@ -83,6 +83,8 @@ export type MusicOpFamily =
   | 'clip'
   | 'clipStretch'
   | 'clipOffline'
+  | 'recordSafe'
+  | 'inactive'
   | 'comp'
   | 'automation'
   | 'batch'
@@ -102,6 +104,8 @@ const FAMILY_OPS: ReadonlyArray<{ family: MusicOpFamily; ops: readonly string[] 
   { family: 'clip', ops: MUSIC_OP_CLIP },
   { family: 'clipStretch', ops: ['setClipStretch'] },
   { family: 'clipOffline', ops: ['setClipOffline'] },
+  { family: 'recordSafe', ops: ['setRecordSafe', 'setRecordOnSignal'] },
+  { family: 'inactive', ops: ['setTrackInactive'] },
   { family: 'comp', ops: MUSIC_OP_COMP },
   { family: 'automation', ops: MUSIC_OP_AUTOMATION },
   { family: 'batch', ops: ['batch'] },

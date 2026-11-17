@@ -33,14 +33,17 @@ import {
 } from '../../../../shared/music/editMode'
 import { ArrangementSpotDialog } from './ArrangementSpotDialog'
 import { stripArm } from '../../../../shared/music/recording'
+import { armSafeReasonLabel, canArmRecordSafe } from '../../../../shared/music/recordSafe'
 import type { ClipPeaksInput } from '../../../../shared/music/stripSilence'
 import { useRecStrips } from '../../store/recStrips'
 import { importAudioRefs } from '../../store/musicImport'
 import { audioRefsFromLoopOrLibraryIds } from '../../store/loopCatalogue'
 import { droppedItems, endDrag } from '../../store/dragPayload'
 import { clipEnvelopeCommand, musicCommand } from '../../store/musicEdits'
+import { musicCommandWithAutomationFollow } from '../../store/automationFollow'
 import { registerCommands } from '../../store/commands'
 import { loadStripSilenceInputs } from '../../store/stripSilencePeaks'
+import { publishArrangementPps } from '../../store/samplePencil'
 import {
   bundleFromSourceSection,
   exportSelectedTracksPackage,
@@ -182,9 +185,22 @@ type ArrArm = NonNullable<ReturnType<typeof stripArm>>
 
 /** Record-arm state of an audio track from the live recorder status (null when the recorder is unavailable or the track is not audio). */
 function arrangementArm(rec: ReturnType<typeof useRecStrips>, section: MusicSection, ti: number): ArrArm | null {
-  if (section.tracks[ti]?.type !== 'audio') return null
+  const track = section.tracks[ti]
+  if (track?.type !== 'audio') return null
   const ordinal = section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length
-  return stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null)
+  const arm = stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null)
+  if (!arm) return null
+  // 1.6.14 record-safe: refuse arming while the track lock is on (control plane; does not touch the RT thread).
+  const safe = canArmRecordSafe({
+    hasInput: arm.inputLabel !== null,
+    deviceOpen: (rec.status?.deviceInputs ?? 0) > 0,
+    recordSafe: track.recordSafe === true,
+    inactive: track.inactive === true
+  })
+  if (!safe.ok) {
+    return { ...arm, armed: false, enabled: false, reason: armSafeReasonLabel(safe.reason) }
+  }
+  return arm
 }
 
 function ArmButton({ name, locked, arm, ordinal }: { name: string; locked: boolean; arm: ArrArm; ordinal: number }): React.JSX.Element {
@@ -306,6 +322,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const [ppsLocal, setPpsLocal] = useState(DEFAULT_PPS)
   const pps = linked ? (axis.pps as number) : ppsLocal
   const setPps = (v: number): void => (linked ? patchCombinedAxis({ zoom: v }) : setPpsLocal(v))
+  useEffect(() => { publishArrangementPps(pps) }, [pps])
   const [scrollPx, setScrollPx] = useState(0)
   const [viewW, setViewW] = useState(900)
   const [mode, setMode] = useState<'bars' | 'seconds'>('bars')
@@ -889,8 +906,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     const target = section.tracks[p.trackIndex]
     const trackPart = changedTrack && target ? { trackId: target.id } : {}
     const err = d.copy
-      ? musicCommand({ op: 'duplicateMidiClip', id: d.id, newId: crypto.randomUUID(), startTick: p.startTick, ...trackPart })
-      : musicCommand({ op: 'moveMidiClip', id: d.id, startTick: p.startTick, ...trackPart })
+      ? musicCommandWithAutomationFollow(section, { op: 'duplicateMidiClip', id: d.id, newId: crypto.randomUUID(), startTick: p.startTick, ...trackPart })
+      : musicCommandWithAutomationFollow(section, { op: 'moveMidiClip', id: d.id, startTick: p.startTick, ...trackPart })
     if (err) setNote(err)
   }
 
@@ -1110,7 +1127,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                 data-compact={isCompact(laneHs[ti])}
                 onContextMenu={(e) => openAddTrackContext(e, t.id)}
               >
-                <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header">
+                <div className="arr-head" style={{ width: HEADER_W }} data-testid="arr-header" data-inactive={t.inactive === true ? 'true' : undefined}>
                   <Button kind="ghost" className={`arr-track-name${selectedTrack === t.id ? ' selected' : ''}`} selected={selectedTrack === t.id} data-testid="arr-track-select" style={{ borderLeft: `${TRACK_BAND_W}px solid ${t.color ?? `var(${trackSlotVar(ti)})`}` }} title={`${t.name} (select to inspect)`} onClick={() => setSelectedTrack(selectedTrack === t.id ? null : t.id)}>
                     {trackIconGlyph(t.icon) ? `${trackIconGlyph(t.icon)} ` : ''}{t.name}<span className="arr-track-type" data-testid="arr-track-type">{t.type}</span>
                   </Button>
