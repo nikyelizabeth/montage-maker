@@ -11507,7 +11507,7 @@ body:has([data-testid="player-float"]) .lib-storage {
 .mu-plugins-safety { margin: 0; }
 .mu-plugins-scroll thead th { position: sticky; top: 0; z-index: 1; background: var(--surface-overlay); }
 .mu-plugins-scroll tr.is-selected td { background: var(--state-selected); }
-/* Dense list: fixed columns, single-line ellipsis; Status is a chip only (long text is in the side pane + row title). */
+/* Dense list: fixed layout; Format/Status/Actions sized to labels; Name takes the remainder (POLISH-REACH-19). */
 .mu-plugins-scroll .mu-audio-table { table-layout: fixed; width: 100%; }
 .mu-plugins-scroll th,
 .mu-plugins-scroll td {
@@ -11517,16 +11517,22 @@ body:has([data-testid="player-float"]) .lib-storage {
   vertical-align: middle;
 }
 .mu-plugins-scroll th:nth-child(1),
-.mu-plugins-scroll td:nth-child(1) { width: 28%; }
+.mu-plugins-scroll td:nth-child(1) { width: auto; }
 .mu-plugins-scroll th:nth-child(2),
-.mu-plugins-scroll td:nth-child(2) { width: 16%; }
+.mu-plugins-scroll td:nth-child(2) { width: 12%; }
 .mu-plugins-scroll th:nth-child(3),
-.mu-plugins-scroll td:nth-child(3) { width: 12%; }
+.mu-plugins-scroll td:nth-child(3) { width: 5.75rem; }
 .mu-plugins-scroll th:nth-child(4),
-.mu-plugins-scroll td:nth-child(4) { width: 10%; }
+.mu-plugins-scroll td:nth-child(4) { width: 4.5rem; }
 .mu-plugins-scroll th:nth-child(5),
-.mu-plugins-scroll td:nth-child(5) { width: 18%; }
-.mu-plugins-scroll td:last-child { width: 16%; }
+.mu-plugins-scroll td:nth-child(5) { width: 7.75rem; }
+.mu-plugins-scroll th:nth-child(6),
+.mu-plugins-scroll td:nth-child(6) { width: 6.75rem; }
+/* Hide empty dash-only columns so Status + Try again stay fully visible at 1366 (cells stay in the DOM for harness indices). */
+.mu-plugins-scroll .mu-plugins-hide-vendor th:nth-child(2),
+.mu-plugins-scroll .mu-plugins-hide-vendor td:nth-child(2) { display: none; }
+.mu-plugins-scroll .mu-plugins-hide-type th:nth-child(3),
+.mu-plugins-scroll .mu-plugins-hide-type td:nth-child(3) { display: none; }
 .mu-plugins-scroll .mu-plugins-name.ui-btn {
   display: block;
   justify-content: flex-start;
@@ -11540,7 +11546,15 @@ body:has([data-testid="player-float"]) .lib-storage {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.mu-plugins-scroll td .ui-badge { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+/* Do not ellipsis the Status chip or Try again — column widths above are sized to those labels. */
+.mu-plugins-scroll td:nth-child(5) .ui-badge { max-width: none; overflow: visible; text-overflow: clip; }
+.mu-plugins-scroll td:nth-child(6) .ui-btn {
+  min-height: 0;
+  min-width: 0;
+  max-width: 100%;
+  padding-block: var(--space-1);
+  white-space: nowrap;
+}
 .mu-plugins-scroll td .ui-btn {
   min-height: 0;
   min-width: 0;

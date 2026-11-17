@@ -129,6 +129,14 @@ export function PluginBrowser(): React.JSX.Element {
   }
 
   const rows = useMemo(() => (list ? list.rows.filter((r) => matches(r, query, filter)) : []), [list, query, filter])
+  // Collapse Vendor/Type when every visible row would only show "—", so Format/Status/Actions keep full labels at 1366.
+  const showVendor = rows.some((r) => r.status !== 'quarantined')
+  const showType = rows.some((r) => r.category === 'instrument' || r.category === 'effect')
+  const listClass = [
+    'mu-audio-table',
+    !showVendor ? 'mu-plugins-hide-vendor' : null,
+    !showType ? 'mu-plugins-hide-type' : null,
+  ].filter(Boolean).join(' ')
   const quarantined = list ? list.rows.filter((r) => r.status === 'quarantined').length : 0
   const scanning = busy || !!list?.scanning
   const selected = list?.rows.find((r) => r.key === selectedKey) ?? null
@@ -161,7 +169,7 @@ export function PluginBrowser(): React.JSX.Element {
           ) : null}
           {rows.length > 0 ? (
             <div className="mu-plugins-scroll" data-testid="plugin-list-scroll">
-              <table className="mu-audio-table" data-testid="plugin-list">
+              <table className={listClass} data-testid="plugin-list">
                 <thead>
                   <tr>
                     <th scope="col">Name</th>
