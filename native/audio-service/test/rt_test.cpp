@@ -2911,6 +2911,95 @@ static void testPanLaws()
     { GraphSpec g; g.panLaw = 4; Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (g).empty(), "unknown pan law refused"); }
 }
 
+// ---- R12b surround master: stereo untouched, 5.1 placement before and after the fold, workers parity, no allocation ----
+static void testSurroundMaster()
+{
+    std::printf ("R12b: surround master: stereo bit-identical with panner data and a swap crossfade; 5.1 placement + fold; workers; no alloc\n");
+    auto withPan = [] (GraphSpec g, double az)
+    {
+        for (auto& t : g.tracks) { t.surroundPan.azimuth = az; t.surroundPan.spread = 0.3; t.surroundPan.lfe = 0.7; }
+        return g;
+    };
+    { // stereo master: panner data on every track changes nothing, including a timed swap + crossfade, at several block sizes
+        for (int block : { 64, 300, 1024 })
+        {
+            auto run = [&] (bool pan)
+            {
+                GraphSpec g = fixtureGraph();
+                if (pan) g = withPan (g, -110.0);
+                GraphSpec g2 = g; g2.tracks[0].clips[0] = sine (0, 20000, 550.0f, 0.25f);
+                Engine e; e.setSampleRate (48000.0); Controller c (e);
+                CHECK (c.setGraph (g).empty(), "stereo graph");
+                c.play (0);
+                return renderAll (e, 12000, block, [&] (int f) { if (f == 4096 - (4096 % block)) CHECK (c.setGraph (g2).empty(), "swap"); });
+            };
+            CHECK (same (run (false), run (true)), "stereo output bit-identical with surround panner data present");
+        }
+    }
+    const float post = 0.5f * 0.70710678f; // dc 0.5, centre pan (-3 dB law): each side of the post-fader pair
+    auto render51 = [&] (double az, double lfe, int workers, Out* out, double probe[6])
+    {
+        GraphSpec g; g.masterFormat = 2; // 5.1: L R C LFE Ls Rs
+        TrackSpec t = track ("a", 1.0f, 0.0f, { dc (0, 100000, 0.5f) });
+        t.surroundPan.azimuth = az; t.surroundPan.width = 0.0; t.surroundPan.lfe = lfe;
+        g.tracks.push_back (t);
+        if (workers > 0) g.tracks.push_back (track ("b", 1.0f, 0.0f, { dc (0, 100000, 0.0f) })); // a second node: a parallel level
+        Engine e; e.setSampleRate (48000.0);
+        if (workers > 0) CHECK (e.setWorkerHost (std::make_unique<GraphWorkers> (e, workers, false)), "pool installed");
+        Controller c (e);
+        CHECK (c.setGraph (g).empty(), "5.1 graph accepted");
+        c.play (0);
+        const long a0 = gAllocs.load();
+        gWorkerGuard.store (true);
+        *out = renderAll (e, 2048, 128);
+        gWorkerGuard.store (false);
+        CHECK (gAllocs.load() == a0, "no allocation while rendering a surround master");
+        if (probe != nullptr) for (int ch = 0; ch < 6; ++ch) probe[ch] = e.wideProbe (ch, 127);
+    };
+    const auto z = [] (double v) { return std::fabs (v) < 1e-9; }; // cos(pi/2) leaves ~6e-17 on the neighbour speaker
+    { // azimuth 30 = the L speaker: energy on L only before the fold; folded L = both inputs at gain 1, R silent
+        Out o; double p[6] {};
+        render51 (30.0, 0.0, 0, &o, p);
+        CHECK (std::fabs (p[0] - 2.0 * post) < 1e-6 && z (p[1]) && z (p[2]) && z (p[3]) && z (p[4]) && z (p[5]), "5.1 az 30: wide L only");
+        CHECK (std::fabs (o.l[2047] - 2.0 * post) < 1e-6 && z (o.r[2047]), "5.1 az 30: folded to L");
+    }
+    { // azimuth 0 = C: folded to both sides at -3 dB
+        Out o; double p[6] {};
+        render51 (0.0, 0.0, 0, &o, p);
+        CHECK (std::fabs (p[2] - 2.0 * post) < 1e-6 && z (p[0]) && z (p[1]), "5.1 az 0: wide C only");
+        CHECK (std::fabs (o.l[2047] - 2.0 * post * 0.70710678) < 1e-6 && std::fabs (o.r[2047] - 2.0 * post * 0.70710678) < 1e-6, "5.1 az 0: C folded -3 dB to both");
+    }
+    { // azimuth -110 = Rs: folded to R at -3 dB; LFE send lands on the LFE row and is dropped by the fold
+        Out o; double p[6] {};
+        render51 (-110.0, 1.0, 0, &o, p);
+        CHECK (std::fabs (p[5] - 2.0 * post) < 1e-6 && std::fabs (p[3] - post) < 1e-6 && z (p[0]) && z (p[4]), "5.1 az -110: wide Rs + LFE send");
+        CHECK (z (o.l[2047]) && std::fabs (o.r[2047] - 2.0 * post * 0.70710678) < 1e-6, "5.1 az -110: Rs folded to R, LFE dropped");
+    }
+    { // the parallel join gives the same output as one thread
+        Out a, b; render51 (75.0, 0.2, 0, &a, nullptr); render51 (75.0, 0.2, 2, &b, nullptr);
+        double worst = 0.0;
+        for (size_t i = 0; i < a.l.size(); ++i) worst = std::max ({ worst, (double) std::fabs (a.l[i] - b.l[i]), (double) std::fabs (a.r[i] - b.r[i]) });
+        CHECK (worst == 0.0, "surround master: workers bit-identical with one thread");
+    }
+    { // format swaps while playing (5.1 -> stereo -> 5.1): after each crossfade the output equals a fresh engine's
+        GraphSpec g; g.masterFormat = 2;
+        TrackSpec t = track ("a", 1.0f, 0.0f, { dc (0, 400000, 0.5f) }); t.surroundPan.azimuth = 30.0; t.surroundPan.width = 0.0;
+        g.tracks.push_back (t);
+        Engine e; e.setSampleRate (48000.0); Controller c (e);
+        CHECK (c.setGraph (g).empty(), "swap 5.1");
+        c.play (0);
+        renderAll (e, 1024, 128);
+        GraphSpec s = g; s.masterFormat = 0;
+        CHECK (c.setGraph (s).empty(), "swap stereo");
+        Out o = renderAll (e, 1024, 128);
+        CHECK (std::fabs (o.l[1023] - post) < 1e-6 && std::fabs (o.r[1023] - post) < 1e-6, "stereo again after the swap");
+        CHECK (c.setGraph (g).empty(), "swap 5.1 again");
+        o = renderAll (e, 1024, 128);
+        CHECK (std::fabs (o.l[1023] - 2.0 * post) < 1e-6 && z (o.r[1023]), "5.1 again: snapped to its targets");
+    }
+    { GraphSpec g; g.masterFormat = 5; Engine e; e.setSampleRate (48000.0); Controller c (e); CHECK (! c.setGraph (g).empty(), "unknown master format refused"); }
+}
+
 // ---- MX-1 cp1: per-track post-fader peak and RMS match an offline reference ----
 static double dbOf (double v) { return v > 1.0e-9 ? 20.0 * std::log10 (v) : -180.0; }
 
@@ -3518,6 +3607,7 @@ int main (int argc, char** argv)
     testBadOutputGuard();
     testNullTests();
     testPanLaws();
+    testSurroundMaster();
     testTrackMeters();
     testPreFaderMeters();
     testInputTrim();

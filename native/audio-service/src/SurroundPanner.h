@@ -192,7 +192,12 @@ struct Ramp
 
     // Adds one stereo (sources = 2: inL, inR) or mono (sources = 1: inL) term of n frames into the planar wide accumulator
     // acc[to][i]. Gain of frame i = from + (to - from) * (i + 1) / n: the last frame reaches the target exactly.
-    void addTerm (const float* inL, const float* inR, double* const* acc, int n) const noexcept
+    // float = post-fader blocks, double = the engine's delayed / insert-path master terms. inR may be null for a mono source.
+    void addTerm (const float* inL, const float* inR, double* const* acc, int n) const noexcept { addTermT (inL, inR, acc, n); }
+    void addTerm (const double* inL, const double* inR, double* const* acc, int n) const noexcept { addTermT (inL, inR, acc, n); }
+
+    template <typename T>
+    void addTermT (const T* inL, const T* inR, double* const* acc, int n) const noexcept
     {
         if (n <= 0 || destCount <= 0) return;
         const double inv = 1.0 / (double) n;
@@ -203,7 +208,7 @@ struct Ramp
             {
                 const int k = d * sourceCount + s;
                 const double g0 = from[k], g1 = to[k];
-                const float* in = s == 0 ? inL : inR;
+                const T* in = s == 0 ? inL : inR;
                 if (g0 == 0.0 && g1 == 0.0) continue;
                 if (g0 == g1) { for (int i = 0; i < n; ++i) out[i] += (double) in[i] * g0; continue; }
                 const double dg = (g1 - g0) * inv;
@@ -214,4 +219,26 @@ struct Ramp
 
     void end() noexcept { for (int i = 0; i < kMaxGains; ++i) cur[i] = to[i]; }
 };
+
+// Stereo fold of a wide master (busFormat.ts busConversion(format, '2.0'), the ME-4 rules): L and R at 1, C to both sides at
+// sqrt(1/2), every other left / right speaker (surrounds, sides, rears, heights) to its own side at sqrt(1/2), LFE dropped.
+// Writes kMaxCh gains per side; returns the format's channel count (0 for Stereo / unknown: all gains 0). Real-time safe.
+inline int foldGains (Format f, double* gl, double* gr) noexcept
+{
+    for (int i = 0; i < kMaxCh; ++i) gl[i] = gr[i] = 0.0;
+    const Layout* L = layoutOf (f);
+    if (L == nullptr) return 0;
+    constexpr double h = 0.70710678118654752440;
+    auto place = [&] (const RingSpeaker& s)
+    {
+        if (s.index == 0) gl[0] = 1.0;            // L (every format starts L R)
+        else if (s.index == 1) gr[1] = 1.0;       // R
+        else if (s.azimuth > 0.0) gl[s.index] = h;
+        else if (s.azimuth < 0.0) gr[s.index] = h;
+        else gl[s.index] = gr[s.index] = h;       // C
+    };
+    for (int i = 0; i < L->earCount; ++i) place (L->ear[i]);
+    for (int i = 0; i < L->heightCount; ++i) place (L->height[i]);
+    return L->channels;
+}
 }

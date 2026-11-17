@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-16T18:30 by claude-opus)
-Last commit: (this commit) cp1 graph fields + commands + requires
-Done: cp1 (audioGraph masterFormat/surroundPan validate+serialise; audioPlayback emits them only on a surround master; Main.cpp parse; GraphSpec/Graph/Track fields + setGraph check in RtEngine.h; model setMasterFormat/setSurroundPan + labels + lock refusal; migrate 'surround-master'); test/surroundGraph.test.ts 6/6
-Next action: cp2 engine: SlotState mmsurround::Ramp, per-segment targets, addMasterTermsWide + accW (12 x kMaxBlock) zero/accumulate/fold inside mixGraph/mixParallel, snaps; rt_test bit-identity + 5.1 probe
+﻿## STATE (updated 2026-11-16T19:10 by claude-opus)
+Last commit: (this commit) cp2 engine wide master
+Done: cp1 (graph fields, Main.cpp parse, commands, requires; test/surroundGraph.test.ts). cp2 (SlotState Ramp, surroundBegin targets per mix call, addMasterTermsWide serial + parallel join, accW zero/fold inside each mix call, snaps on slot snap / format change / stop, fadeCopy member, foldGains in SurroundPanner.h; rt_test testSurroundMaster passes at 0/1/3 workers; RT soak NOT run: needs QUIET)
+Next action: cp3 automation lanes surroundAzimuth..surroundLfe (automation.ts AUTOMATION_PROPS) -> engine snapshot -> surroundPanAt() in RtEngine.h reads them once per segment; offline render test
 Failing: none
 Files in progress (uncommitted): none
 

@@ -783,6 +783,7 @@ public:
         scratchR.assign (kMaxBlock, 0.0);
         accL.assign (kMaxBlock, 0.0);
         accR.assign (kMaxBlock, 0.0);
+        accW.assign ((size_t) mmsurround::kMaxCh * kMaxBlock, 0.0); // R12b wide master (planar, one row per speaker)
         scratchSL.assign (kMaxBlock, 0.0f);
         scratchSR.assign (kMaxBlock, 0.0f);
         scratchTL.assign (kMaxBlock, 0.0f);
@@ -983,6 +984,7 @@ public:
         add (scratchR.data(), scratchR.size() * sizeof (double));
         add (accL.data(), accL.size() * sizeof (double));
         add (accR.data(), accR.size() * sizeof (double));
+        add (accW.data(), accW.size() * sizeof (double));
         add (busIn.data(), busIn.size() * sizeof (double));
         add (autoMixBuf.data(), autoMixBuf.size() * sizeof (float));
         add (autoPrmBuf.data(), autoPrmBuf.size() * sizeof (mmph::ParamEvt));
@@ -1252,6 +1254,12 @@ public:
     // callback's chunks). Never part of the returned mix: the main output is identical with or without a tap.
     const float* soloL() const noexcept { return soloBlockActive ? soloOutL.data() : nullptr; }
     const float* soloR() const noexcept { return soloBlockActive ? soloOutR.data() : nullptr; }
+    // R12b test probe: wide master row `ch` (speaker index of the master format) at frame i of the last mixed segment, before
+    // the stereo fold. Same thread as render(); meaningless for a stereo master.
+    double wideProbe (int ch, int i) const noexcept
+    {
+        return ch >= 0 && ch < mmsurround::kMaxCh && i >= 0 && i < kMaxBlock ? accW[(size_t) ch * kMaxBlock + (size_t) i] : 0.0;
+    }
 
     // ---------- audio thread ----------
     // Renders n frames of stereo. n of any size; processed in pieces of at most kMaxBlock.
@@ -1284,6 +1292,7 @@ private:
     struct SlotState
     {
         float gain = 0.0f, pan = 0.0f, pl = 0.70710678f, pr = 0.70710678f, trim = 1.0f;
+        mmsurround::Ramp sur; // R12b: surround gains of this slot (untouched while the master is stereo); unprimed = snap
     };
     struct Targets
     {
@@ -1311,6 +1320,7 @@ private:
     Graph* old = nullptr;
     int fadePos = 0;
     std::array<SlotState, kMaxTracks> state {};
+    std::array<SlotState, kMaxTracks> fadeCopy {}; // crossfade: the outgoing graph advances this copy of `state` (audio thread)
     SlotState masterState { 1.0f, 0.0f, 1.0f, 1.0f };
     std::array<ParamSlot, kMaxTracks> slots {};
     // MX-2i cp1c: solo bus tap. tapSnap = per-slot tap mode snapshotted once per segment (workers and the tap read only this);
@@ -1375,6 +1385,12 @@ private:
     // MX-0 cp1: every summing point (master bus, outgoing-graph bus, group/aux bus inputs) accumulates in double so that
     // many full-scale tracks neither clip nor lose low bits internally; the single rounding to float happens at the output.
     std::vector<double> scratchL, scratchR, accL, accR;
+    // R12b wide master (audio thread only): kMaxCh planar rows of kMaxBlock, zeroed, accumulated and folded into L/R inside each
+    // mixGraph / mixParallel call (a crossfade renders two graphs that may have different formats). surTarget = per-slot target
+    // matrix of the graph being mixed, written by the audio thread before any worker is released (workers only read).
+    std::vector<double> accW;
+    std::array<std::array<double, mmsurround::kMaxGains>, kMaxTracks> surTarget {};
+    uint8_t surFormatApplied = 0; // the master format the slot ramps were primed for (a change snaps every ramp)
     std::vector<double> busIn; // per graph-track stereo input accumulators (L then R), allocated at construction only
     inline static std::atomic<uint64_t> nextSourceOwner { 1 };
     uint64_t sourceOwner = 0;
@@ -2039,6 +2055,7 @@ private:
     void mixGraph (const Graph* g, std::array<SlotState, kMaxTracks>& st, const Targets& tg, double* L, double* R, int n, int64_t pos0,
                    bool useInserts = true, bool tap = false)
     {
+        surroundBegin (g, n, pos0);
         if (workerHost != nullptr && g->mcWidest >= 2 && g->mcLevels() > 0) { mixParallel (g, st, tg, L, R, n, pos0, useInserts, tap); addClicks (g, L, R, n, pos0); return; }
         const NodeScratch sc { scratchMono.data(), scratchSL.data(), scratchSR.data(), autoMix (0), autoPrm (0) };
         NodeOut o { scratchTL.data(), scratchTR.data(), scratchPL.data(), scratchPR.data(), scratchDL.data(), scratchDR.data(), 0 };
@@ -2061,9 +2078,64 @@ private:
             for (auto& fo : g->tracks[ti].followOut)
                 followDetect (fo.to < 0 ? g->masterFollow[(size_t) fo.edge] : g->tracks[(size_t) fo.to].followIn[(size_t) fo.edge], o, n, pos0 - g->tracks[ti].autoPost);
             pushTrack (g, ti, tg, o, L, R, n, useInserts, sc);
+            if (g->masterFormat != 0) addMasterTermsWide (g, ti, st, o, n);
             if (tap) tapTrack (g->tracks[ti].slot, o, n); // the serial scratch NodeOut is reused: tap before the next track
         }
+        surroundFold (g, L, R, n);
         addClicks (g, L, R, n, pos0);
+    }
+
+    // R12b, audio thread, before any worker of this mix is released: per master-bound track of `g`, the target pan matrix of this
+    // segment (base settings; lanes read once per segment), and the wide accumulator rows zeroed. Stereo graphs return at once.
+    // No allocation, no locks (computeMatrix is a few sin/cos/sqrt on fixed arrays).
+    void surroundBegin (const Graph* g, int n, int64_t pos0) noexcept
+    {
+        if (g->masterFormat == 0) return;
+        const auto f = (mmsurround::Format) g->masterFormat;
+        for (const auto& tr : g->tracks)
+            if (tr.outTo == -1 && tr.slot >= 0 && tr.slot < kMaxTracks)
+                mmsurround::computeMatrix (f, surroundPanAt (g, tr, pos0), 2, surTarget[(size_t) tr.slot].data());
+        const int dests = mmsurround::channelCount (f);
+        for (int d = 0; d < dests; ++d) std::memset (accW.data() + (size_t) d * kMaxBlock, 0, sizeof (double) * (size_t) n);
+    }
+
+    // The panner settings of `tr` for the segment starting at timeline sample pos0 (the base; cp3 lanes override fields).
+    mmsurround::Pan surroundPanAt (const Graph* g, const Track& tr, int64_t pos0) const noexcept
+    {
+        (void) g; (void) pos0;
+        return tr.surroundPan;
+    }
+
+    // R12b: one track's master terms into the wide accumulator through its slot ramp, once per (track, segment): kinds 2 / 3 add
+    // two terms with the same per-sample gains (the matrix is linear). Audio thread (serial push or the parallel join).
+    void addMasterTermsWide (const Graph* g, size_t ti, std::array<SlotState, kMaxTracks>& st, const NodeOut& o, int n) noexcept
+    {
+        if (o.kind == 0) return;
+        const int slot = g->tracks[ti].slot;
+        if (slot < 0 || slot >= kMaxTracks) return;
+        const int dests = mmsurround::channelCount ((mmsurround::Format) g->masterFormat);
+        double* acc[mmsurround::kMaxCh];
+        for (int d = 0; d < mmsurround::kMaxCh; ++d) acc[d] = accW.data() + (size_t) d * kMaxBlock;
+        auto& r = st[(size_t) slot].sur;
+        r.begin (surTarget[(size_t) slot].data(), dests, 2);
+        if (o.kind == 1 || o.kind == 3) r.addTerm (o.postL, o.postR, acc, n);
+        if (o.kind == 2 || o.kind == 3) r.addTerm (o.dL, o.dR, acc, n);
+        r.end();
+    }
+
+    // R12b: folds the wide accumulator into the stereo master accumulators L/R (busConversion(format, '2.0'), LFE dropped). Audio
+    // thread, after every track of `g` was added; stereo graphs return at once.
+    void surroundFold (const Graph* g, double* L, double* R, int n) noexcept
+    {
+        if (g->masterFormat == 0) return;
+        double gl[mmsurround::kMaxCh], gr[mmsurround::kMaxCh];
+        const int dests = mmsurround::foldGains ((mmsurround::Format) g->masterFormat, gl, gr);
+        for (int d = 0; d < dests; ++d)
+        {
+            const double* w = accW.data() + (size_t) d * kMaxBlock;
+            if (gl[d] != 0.0) for (int i = 0; i < n; ++i) L[i] += w[i] * gl[d];
+            if (gr[d] != 0.0) for (int i = 0; i < n; ++i) R[i] += w[i] * gr[d];
+        }
     }
 
     // MX-2i cp1c: read-only copy of one track's rendered terms into the solo accumulators. AFL = the track's own contribution to the
@@ -2174,7 +2246,7 @@ private:
                 addEdge (busL ((size_t) tr.outTo), busR ((size_t) tr.outTo), o.postL, o.postR, 1.0f,
                          useInserts ? tr.ringPost.get() : nullptr, tr.outDelay, sc, n);
         }
-        addMasterTerms (o, L, R, n);
+        if (g->masterFormat == 0) addMasterTerms (o, L, R, n); // a surround master takes the terms in mixGraph (addMasterTermsWide)
     }
 
     // Adds one routing edge (send or main output into a later track's bus) scaled by k. DAW-E6: an edge with a compensating
@@ -2244,7 +2316,13 @@ private:
         // Master followers: every source node is finished; detected here exactly once per block (the serial path does it in
         // mixGraph right after the source rendered).
         for (const auto& e : g->masterFollow) followDetect (e, mcNodes[(size_t) e.from], n, pos0 - g->tracks[(size_t) e.from].autoPost);
-        for (size_t ti = 0; ti < g->tracks.size(); ++ti) addMasterTerms (mcNodes[ti], L, R, n);
+        if (g->masterFormat == 0)
+            for (size_t ti = 0; ti < g->tracks.size(); ++ti) addMasterTerms (mcNodes[ti], L, R, n);
+        else
+        {
+            for (size_t ti = 0; ti < g->tracks.size(); ++ti) addMasterTermsWide (g, ti, st, mcNodes[ti], n);
+            surroundFold (g, L, R, n);
+        }
         if (tap)
             for (size_t ti = 0; ti < g->tracks.size(); ++ti) tapTrack (g->tracks[ti].slot, mcNodes[ti], n);
     }
@@ -2648,6 +2726,7 @@ private:
             st.pan = tg.pan[i];
             st.trim = tg.trim[i];
             panGains (st.pan, st.pl, st.pr, lawApplied);
+            st.sur.primed = false; // R12b: stopped: the next play starts at its targets
         }
     }
 
@@ -2667,11 +2746,17 @@ private:
                 state[(size_t) i].pan = tg.pan[i];
                 state[(size_t) i].trim = tg.trim[i];
                 panGains (state[(size_t) i].pan, state[(size_t) i].pl, state[(size_t) i].pr, lawApplied);
+                state[(size_t) i].sur.primed = false; // R12b: the surround ramp jumps with the rest of the slot
             }
         if (cur != nullptr && cur->panLaw != lawApplied) // MX-4: the current graph carries another pan law: recompute every slot once
         {
             lawApplied = cur->panLaw;
             for (auto& st : state) panGains (st.pan, st.pl, st.pr, lawApplied);
+        }
+        if (cur != nullptr && cur->masterFormat != surFormatApplied) // R12b: another master format: every surround ramp snaps
+        {
+            surFormatApplied = cur->masterFormat;
+            for (auto& st : state) st.sur.primed = false;
         }
         // MX-2i cp1c: snapshot the solo taps once per segment (before any worker is released); only the current graph is tapped.
         bool tapAny = false;
@@ -2694,7 +2779,8 @@ private:
                 const auto tf = std::chrono::steady_clock::now(); // stall attribution: a crossfade block counts as "graph swap"
                 AddNs fadeTimer { acSwap, tf };
                 // Fading: render the old graph from a copy of the state so the shared smoothing advances once.
-                std::array<SlotState, kMaxTracks> copy = state;
+                std::array<SlotState, kMaxTracks>& copy = fadeCopy; // member: SlotState carries the surround ramp (too big for the stack)
+                copy = state;
                 double* xl = scratchL.data();
                 double* xr = scratchR.data();
                 std::memset (xl, 0, sizeof (double) * (size_t) n);

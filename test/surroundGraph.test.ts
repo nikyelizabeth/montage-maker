@@ -4,6 +4,8 @@ import { applyMusicCommand, commandLabel, emptyMusicSection, type MusicSection }
 import { serializeGraph, validateGraphDescription, type GraphDescription } from '../src/shared/audioGraph'
 import { sectionToGraph } from '../src/shared/audioPlayback'
 import { deriveRequires, KNOWN_FEATURES } from '../src/shared/montage/migrate'
+import { busConversion } from '../src/shared/music/busFormat'
+import { SURROUND_PAN_FORMATS, surroundPannerLayout } from '../src/shared/music/surroundPan'
 
 // R12b-surround-engine-ui cp1: graph fields, commands, requires stamp.
 const section = (extra: Record<string, unknown> = {}, master: Record<string, unknown> = {}): MusicSection =>
@@ -75,6 +77,23 @@ test('setSurroundPan merges, validates, and is refused on a locked strip or a fo
   assert.equal(applyMusicCommand(section({ locked: true }), { op: 'setSurroundPan', id: 't1', pan: { azimuth: 1 } }).ok, false)
   const folder = { ...section(), tracks: [{ id: 'f', type: 'folder', name: 'F', gainDb: 0, pan: 0, mute: false, solo: false }] } as unknown as MusicSection
   assert.equal(applyMusicCommand(folder, { op: 'setSurroundPan', id: 'f', pan: {} }).ok, false)
+})
+
+test('stereo fold (busConversion to 2.0) follows the native foldGains rule: L/R 1, others sqrt(1/2) by side, LFE dropped', () => {
+  const h = Math.SQRT1_2
+  for (const f of SURROUND_PAN_FORMATS) {
+    const c = busConversion(f, '2.0')
+    const L = surroundPannerLayout(f)
+    const want = Array.from({ length: 2 * L.channelCount }, () => 0)
+    for (const s of [...L.ear, ...L.height]) {
+      if (s.index === 0) want[0 * L.channelCount + 0] = 1
+      else if (s.index === 1) want[1 * L.channelCount + 1] = 1
+      else if (s.azimuth > 0) want[s.index] = h
+      else if (s.azimuth < 0) want[L.channelCount + s.index] = h
+      else { want[s.index] = h; want[L.channelCount + s.index] = h }
+    }
+    assert.deepEqual(Array.from(c.gains).map((g) => +g.toFixed(12)), want.map((g) => +g.toFixed(12)), f)
+  }
 })
 
 test('requires: surround-master is known and stamped only when music.master.format is set', () => {
