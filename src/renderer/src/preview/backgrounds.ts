@@ -17,6 +17,7 @@ import type { OverlayPreset, Scene } from '../../../shared/montage/model'
 import { shownAlpha } from '../../../shared/montage/panelOpacity'
 import { drawPreset, presetKey, presetPhase } from '../../../shared/montage/overlayPresets'
 import { barBlurRadius, sceneFrames } from '../../../shared/montage/resolve'
+import { frameSeconds } from '../../../shared/transport'
 import type { Join, Mix } from '../../../shared/montage/transitions'
 import type { ShapedKind } from '../../../shared/montage/txmath'
 import type { MediaItem, Project } from '../../../shared/types'
@@ -205,7 +206,7 @@ export class BackgroundPainter {
       clip,
       url,
       time: vt.time,
-      now: playing ? vt.time - 0.5 / fps + frac / fps : undefined,
+      now: playing ? vt.time - frameSeconds(0.5, fps) + frameSeconds(frac, fps) : undefined,
       period: it.end === 'loop' ? (dur ?? undefined) : undefined
     }
     return { r: this.videos.frame(slot, want, null, playing, vt.still || !playing, fps) }
@@ -249,7 +250,7 @@ export class BackgroundPainter {
       if (range) {
         this.currents[0] = bgFrameAt(items!, F, fps)?.a ?? null
         const at = S0 + range[1]
-        if (at < S1 && (range[1] - local) / fps <= PREROLL) {
+        if (at < S1 && frameSeconds(range[1] - local, fps) <= PREROLL) {
           const fr = bgFrameAt(items!, at, fps)
           if (fr) for (const it of fr.b ? [fr.a, fr.b] : [fr.a]) this.park(it, at)
         }

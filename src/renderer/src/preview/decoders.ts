@@ -1,4 +1,4 @@
-import { MAX_NATIVE_RATE } from '../../../shared/transport'
+import { frameSeconds, MAX_NATIVE_RATE } from '../../../shared/transport'
 
 /** A drawable frame and its pixel size. */
 export interface Frame {
@@ -277,7 +277,7 @@ export class VideoPool {
     }
 
     const el = cur.el
-    const tol = 1 / fps
+    const tol = frameSeconds(1, fps)
     // While playing, times compare across a loop's wrap (the element at 5.99 s and the clock just
     // past 0 are close); a paused frame must be the exact one.
     const P = playing ? (want.period ?? 0) : 0
@@ -298,7 +298,7 @@ export class VideoPool {
       if (el.paused && !el.seeking) void el.play().catch(() => {})
     } else {
       if (!el.paused) el.pause()
-      if (!el.seeking && Math.abs(drift) > tol / 2 && cur.target === null) this.seek(cur, want.time)
+      if (!el.seeking && Math.abs(drift) > frameSeconds(0.5, fps) && cur.target === null) this.seek(cur, want.time)
     }
     const has = el.readyState >= 2 && el.videoWidth > 0
     const exact = has && !el.seeking && cur.target === null && Math.abs(drift) <= tol
@@ -315,9 +315,9 @@ export class VideoPool {
     const el = d.el
     if (!el.paused) el.pause()
     const drift = el.currentTime - want.time
-    if (!el.seeking && Math.abs(drift) > 0.5 / fps && d.target === null) this.seek(d, want.time)
+    if (!el.seeking && Math.abs(drift) > frameSeconds(0.5, fps) && d.target === null) this.seek(d, want.time)
     const has = el.readyState >= 2 && el.videoWidth > 0
-    return { frame: has ? { source: el, w: el.videoWidth, h: el.videoHeight } : null, exact: has && !el.seeking && d.target === null && Math.abs(drift) <= 1 / fps }
+    return { frame: has ? { source: el, w: el.videoWidth, h: el.videoHeight } : null, exact: has && !el.seeking && d.target === null && Math.abs(drift) <= frameSeconds(1, fps) }
   }
 
   /** Panel `p` shows no video now: park its elements (keeping them loaded for a quick return). */
