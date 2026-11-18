@@ -1,3 +1,5 @@
+import { fpsToRational } from './music/timebase'
+
 /**
  * Equal-part exports: one range of the montage cut into parts by duration. Boundaries fall on output
  * frames; the remainder frames go one each to the first parts, so parts differ by at most one frame.
@@ -62,9 +64,15 @@ export function isPartStart(m: number, frames: number, count: number): boolean {
   return m < head ? m % (len + 1) === 0 : (m - head) % len === 0
 }
 
-/** First and one-past-last audio sample of frames [f0, f1) of a range starting at frame `from`. */
+/**
+ * First and one-past-last audio sample of frames [f0, f1) of a range starting at frame `from`. The frame rate is taken
+ * as its exact rational (29.97 = 30000/1001) so a long 29.97 project does not drift: a float 29.97 is about 1e-6 slow,
+ * which reaches 1 ms at 48 kHz by frame 29660. Rounding is `Math.round`, at most one sample from the exact grid.
+ */
 export function partSamples(f0: number, f1: number, from: number, fps: number, rate: number): { s0: number; s1: number } {
-  return { s0: Math.round(((f0 - from) * rate) / fps), s1: Math.round(((f1 - from) * rate) / fps) }
+  const r = fpsToRational(fps) ?? { num: fps, den: 1 }
+  const at = (f: number): number => Math.round(((f - from) * rate * r.den) / r.num)
+  return { s0: at(f0), s1: at(f1) }
 }
 
 /** `_part_001_of_010`: numbers padded to at least three digits, all to the same width. */

@@ -3,6 +3,7 @@ import test from 'node:test'
 import { isPartStart, keyframeExpr, MAX_PARTS, partSamples, partsProblem, partSpans, partSuffix, partTime } from '../src/shared/parts'
 import { exportRange, exportSuffixes, splitCount, type ExportRequest } from '../src/shared/exportFormats'
 import { partKeyframeFactor } from '../src/shared/estimate'
+import { fpsToRational } from '../src/shared/music/timebase'
 
 /** Evaluates a `-force_key_frames expr:` string the way FFmpeg does, for frame `n`. */
 function evalExpr(expr: string, n: number): boolean {
@@ -61,10 +62,12 @@ test('sound is cut at sample-exact boundaries, contiguous across parts (29.97 an
       const samples = spans.map((p) => partSamples(p.f0, p.f1, from, fps, 48000))
       assert.equal(samples[0].s0, 0)
       for (let k = 1; k < count; k++) assert.equal(samples[k].s0, samples[k - 1].s1, 'no sample lost or repeated')
-      assert.equal(samples[count - 1].s1, Math.round((frames * 48000) / fps))
+      // The exact rational rate (29.97 = 30000/1001), not the float: the float drifts by whole samples on long projects.
+      const r = fpsToRational(fps)!
+      assert.equal(samples[count - 1].s1, Math.round((frames * 48000 * r.den) / r.num))
       // Each part's sound is its picture's length to within half a sample at each end.
       for (let k = 0; k < count; k++) {
-        const want = ((spans[k].f1 - spans[k].f0) * 48000) / fps
+        const want = ((spans[k].f1 - spans[k].f0) * 48000 * r.den) / r.num
         assert.ok(Math.abs(samples[k].s1 - samples[k].s0 - want) <= 1, `${fps} fps part ${k}`)
       }
     }
