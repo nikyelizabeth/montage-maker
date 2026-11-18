@@ -88,10 +88,11 @@
 .mixer .mx-xmeters-label { justify-content: center; color: var(--muted); }
 .mixer .mx-xmeter { display: grid; grid-template-columns: 28px 1fr auto; gap: 2px 4px; align-items: center; min-width: 0; }
 .mixer .mx-xmeter-phase { grid-template-columns: 28px 1fr; }
-.mixer .mx-xmeter-lab { color: var(--muted); letter-spacing: 0.04em; font-size: 9px; text-transform: uppercase; }
+.mixer .mx-xmeter-lab { color: var(--muted); letter-spacing: 0.04em; font-size: var(--font-xs); text-transform: uppercase; }
 .mixer .mx-xmeter-val { text-align: right; color: var(--text); }
 .mixer .mx-xmeter-bar {
-  height: 5px; border-radius: 2px; background: var(--surface-3, var(--panel-3, #232633));
+  /* Track trough: --border (same as slider rails); --surface-3/--panel-3 do not exist. */
+  height: 5px; border-radius: 2px; background: var(--border);
   overflow: hidden; position: relative;
 }
 .mixer .mx-xmeter-bar > i {

@@ -1,29 +1,37 @@
-﻿## STATE (updated 2026-11-18T04:45:00Z by cursor)
-Last commit: (this commit) FIX-REVIEW-1.6.13-ml
-Done: M1 live record-safe sync + tests; M2 mainProtected OR; L1 shuttle keydown/blur; L2 omit recordOnSignal while recording; L3 restore cache; L4 seal damaged plaintext; L5 preload comment; typecheck clean; targeted 41/41; full npm test 5877/5867/0 fail/10 skip; report written
-Next action: none — task done
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-18T05:10:00Z by cursor)
+Last commit: (pending this session — about to commit)
+Done: mixer.css tokens; design-tokens PASS; qa:ui pr 724/2/5 blocking 0 (music visual 0); 11 music baselines refreshed; full npm test 5877/5867/0 fail/10 skip; build ok; report + queue-hold gallery polish
+Next action: commit then stop
+Failing: none for this task (gallery medium → queue-hold/3801z2c)
+Files in progress (uncommitted): mixer.css; 11 music baselines; report; queue-hold; CODEX-TASK/LOG
 
-# 3801z2a FIX-REVIEW-1.6.13-ml: medium/low findings of REVIEW-1.6.13
-
-Id: FIX-REVIEW-1.6.13-ml
+# Task
 Status: done
-Model: opus
+Model: sonnet
 Agents: claude-opus,cursor
+Id: FIX-QA-1.6.13-mixer-tokens-music
 Release: 1.6.13
 Lane: A
 Size: small
-Depends: REVIEW-1.6.13
+Depends: QA-1.6.13
+Owns: src/renderer/src/components/music/mixer.css; test/ui/baselines/ for reviewed music (and optional gallery) refreshes only; planning/reports/
+Must-not-touch: native/; encryption/key vault; runner/release scripts; unrelated CSS
 Patent: none known
-Overlap-ok: yes (additive-only for shared files)
-1. **M1.** Record-safe / record-on-signal changes on an armed strip reach the service (including after undo/redo), with record-on-signal not sent while recording. Done when: recordOnSignalWiring tests cover "safe on while armed → service disarms".
-2. **M2.** `trackPresets:save` / `mixTemplates:save` use main's protection signal OR the renderer flag. Done when: the tests "renderer says false, keyring has an unlocked project → refused / stored protected" pass.
-3. **L1 + L2.** The shuttle K-held flag is set only from keydown and cleared on blur. Arming does not send `recordOnSignal` during a take. Done when: tests for shuttle and recordOnSignalWiring pass.
-4. **L3 + L4 + L5.** Music-analysis restore cache, sealing a damaged plaintext store aside on encrypt (presets + templates), and the preload comment. Done when: the targeted tests pass.
+Tests: typecheck; npm run qa:ui (pr) after fix; targeted visual self-check; full npm test once before last commit
+Cursor-suitable: yes
 
-Owns: `src/renderer/src/store/{recordSafe,musicRecord,shuttle}.ts`, `src/renderer/src/components/PreviewPlayer.tsx`, `src/main/{trackPresetStore,mixerSnapshotTemplateStore}.ts`, `src/main/index.ts` (deps only), `src/main/library/musicAnalysis.ts`, `src/preload/index.ts` (comment), and the matching tests.
+# Goal
+Clear the QA-1.6.13 blocking high (raw design tokens in mixer.css) and the music-panel visual diffs that share the same strip/meter chrome region, so PREP-1.6.13 can proceed.
 
+## Checkpoints
+1. **High â€” design tokens.** Replace `font-size: 9px` on `.mx-xmeter-lab` with a shared token (e.g. `var(--font-xs)` or the closest existing meter label token). Remove the raw `#232633` fallback from `.mx-xmeter-bar` (`var(--surface-3, var(--panel-3, #232633))` â†’ token-only, no hex). Done when: `npm run qa:ui -- --static` shows design-tokens pass (0 raw colour / 0 raw fontSize in mixer.css).
+2. **Medium â€” music visuals.** Region x217-687 y77-138 (and @150 equivalents) is the music chrome/strip area after 1.6.13 mixer extras. Compare harness shots to the intentional UI; if the change is deliberate, refresh **only** the failing music baselines in the same commit as the CSS fix (never blind-refresh). Gallery 0.20â€“0.21% rows are optional polish â€” refresh only if the same commit clearly owns them, else leave for queue-hold. Done when: `npm run qa:ui` (pr) has **0 high** and music visual fails are 0 (or only documented residual mediums moved to queue-hold).
+3. **Report.** Update or add `planning/reports/FIX-QA-1.6.13-mixer-tokens-music.md` with before/after counts; Agent/Result. Done when: Result done|partial with quoted qa:ui summary.
 
-## Manager note 2026-11-17 20:21
-Fix before PREP-1.6.13 (M2 is defence-in-depth for protected projects: main must decide protection itself, never trust the renderer flag alone). Targeted tests, then full npm test once. Must-not-touch: MMENC2/aadOf/DomainWrap/KDF formats, key vault, runner/release scripts.
+## Manager decisions
+- Prefer token reuse over growing the raw-controls/colour allowlist (allowlist must never grow per CURRENT-RULES Â§6).
+- Do not start PREP-1.6.13 until this FIX lands and qa:ui pr has 0 blocking high.
+
+## Binding rules (every task)
+- Follow planning/CURRENT-RULES.md. Never quarantine security/encryption/recovery/recording-safety tests.
+- Commit: `1.6.13 ui: FIX-QA-1.6.13-mixer-tokens-music ... (<Agent>)`.
