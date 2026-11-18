@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) FIX-UX-notification-centre-review-shots re-promoted: already done (7ac2415e6); harness re-run 28/28 PASS
+Last commit: 2464447b1 FIX-UX-notification-centre-review-shots re-promoted: already done (7ac2415e6); harness re-run 28/28 PASS
 Done: 0, 1, 2, 3, 4 (no code change)
 Next action: none — task done; manager may delete the re-promoted queue entry.
 Failing: none
