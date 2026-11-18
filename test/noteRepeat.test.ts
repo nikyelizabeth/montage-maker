@@ -3,8 +3,11 @@ import assert from 'node:assert/strict'
 import { TICKS_PER_QUARTER } from '../src/shared/music/timebase'
 import {
   DEFAULT_NOTE_REPEAT,
+  liveInstrumentWireTrack,
   mapPadThroughLevels,
+  noteRepeatEmitPath,
   noteRepeatProblem,
+  noteRepeatSetPayload,
   noteRepeatStepMs,
   noteRepeatStepTicks,
   planNoteRepeatHits,
@@ -71,4 +74,27 @@ test('mapPadThroughLevels respects mode', () => {
   assert.equal(v.velocity, 127)
   const p = mapPadThroughLevels(2, 36, { ...DEFAULT_NOTE_REPEAT, levels: 'pitch' })
   assert.equal(p.pitch, 38)
+})
+
+test('R14xbb: one emit path at a time (engine vs host-timer)', () => {
+  const on = { ...DEFAULT_NOTE_REPEAT, enabled: true }
+  const off = { ...DEFAULT_NOTE_REPEAT, enabled: false }
+  assert.equal(noteRepeatEmitPath(off, false), 'passthrough')
+  assert.equal(noteRepeatEmitPath(off, true), 'passthrough')
+  assert.equal(noteRepeatEmitPath(on, false), 'host-timer')
+  assert.equal(noteRepeatEmitPath(on, true), 'engine')
+  // engine and host-timer never both active for the same settings snapshot
+  assert.notEqual(noteRepeatEmitPath(on, true), noteRepeatEmitPath(on, false))
+})
+
+test('R14xbb: noteRepeatSetPayload forces off without Labs or track', () => {
+  const s = { ...DEFAULT_NOTE_REPEAT, enabled: true, rate: '1/8' as const, swing: 10 }
+  assert.equal(noteRepeatSetPayload(s, { labsOn: false, track: 1, bpm: 120 }).enabled, false)
+  assert.equal(noteRepeatSetPayload(s, { labsOn: true, track: 0, bpm: 120 }).enabled, false)
+  assert.deepEqual(noteRepeatSetPayload(s, { labsOn: true, track: 2, bpm: 90 }), {
+    enabled: true, track: 2, rate: '1/8', swing: 10, gate: 50, velocityFollow: true, fixedVelocity: 100, bpm: 90
+  })
+  assert.equal(liveInstrumentWireTrack([{ id: 'a', type: 'audio' }, { id: 'b', type: 'instrument' }], 'b'), 1)
+  assert.equal(liveInstrumentWireTrack([{ id: 'a', type: 'midi' }, { id: 'b', type: 'drum' }], 'b'), 2)
+  assert.equal(liveInstrumentWireTrack([{ id: 'a', type: 'midi' }], null), 0)
 })

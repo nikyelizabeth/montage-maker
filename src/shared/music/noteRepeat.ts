@@ -288,5 +288,58 @@ export function mapPadThroughLevels(
   return { pitch: pad.pitch, velocity: pad.velocity, filter: pad.filter }
 }
 
+/**
+ * Which path emits repeats for a held pad (R14xbb). Exactly one of engine / host-timer while repeat is on;
+ * passthrough when repeat is off (single note-on / note-off).
+ */
+export type NoteRepeatEmitPath = 'engine' | 'host-timer' | 'passthrough'
+
+export function noteRepeatEmitPath(settings: NoteRepeatSettings, enginePathActive: boolean): NoteRepeatEmitPath {
+  const s = sanitizeNoteRepeat(settings)
+  if (!s.enabled) return 'passthrough'
+  return enginePathActive ? 'engine' : 'host-timer'
+}
+
+/** Wire instrument track number for the selected live MIDI/instrument/drum track (1-based), or 0. */
+export function liveInstrumentWireTrack(
+  tracks: readonly { id: string; type: string }[],
+  selectedId: string | null | undefined
+): number {
+  if (!selectedId) return 0
+  const hosts = tracks.filter((t) => t.type === 'midi' || t.type === 'instrument' || t.type === 'drum')
+  const idx = hosts.findIndex((t) => t.id === selectedId)
+  return idx >= 0 ? idx + 1 : 0
+}
+
+/** Payload for `noteRepeatSet` (no id). Labs off or no target track forces enabled false. */
+export function noteRepeatSetPayload(
+  settings: NoteRepeatSettings,
+  opts: { labsOn: boolean; track: number; bpm: number }
+): {
+  enabled: boolean
+  track: number
+  rate: NoteRepeatRate
+  swing: number
+  gate: number
+  velocityFollow: boolean
+  fixedVelocity: number
+  bpm: number
+} {
+  const s = sanitizeNoteRepeat(settings)
+  const bpm = Number.isFinite(opts.bpm) && opts.bpm >= 1 && opts.bpm <= 999 ? opts.bpm : 120
+  const track = Number.isSafeInteger(opts.track) && opts.track >= 0 && opts.track <= 0xffffffff ? opts.track : 0
+  const enabled = opts.labsOn && s.enabled && track !== 0
+  return {
+    enabled,
+    track: enabled ? track : 0,
+    rate: s.rate,
+    swing: s.swing,
+    gate: s.gate,
+    velocityFollow: s.velocityFollow,
+    fixedVelocity: s.fixedVelocity,
+    bpm
+  }
+}
+
 /** Re-export NoteEvent type for store consumers. */
 export type { NoteEvent }

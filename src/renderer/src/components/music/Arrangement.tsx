@@ -184,6 +184,11 @@ function ArrangementOverview({ section, sr, pps, scrollPx, viewW, endSample, onS
 
 type ArrArm = NonNullable<ReturnType<typeof stripArm>>
 
+/** Labs + live rec status: arm title when the track is armed and waiting below the threshold (same wording as mixer-arm-reason). */
+function waitingForSignalArmReason(labsOn: boolean, waitingForSignal: boolean | undefined): string | null {
+  return labsOn === true && waitingForSignal === true ? 'Waiting for signal' : null
+}
+
 /** Record-arm state of an audio track from the live recorder status (null when the recorder is unavailable or the track is not audio). */
 function arrangementArm(rec: ReturnType<typeof useRecStrips>, section: MusicSection, ti: number): ArrArm | null {
   const track = section.tracks[ti]
@@ -201,13 +206,15 @@ function arrangementArm(rec: ReturnType<typeof useRecStrips>, section: MusicSect
   if (!safe.ok) {
     return { ...arm, armed: false, enabled: false, reason: armSafeReasonLabel(safe.reason) }
   }
+  const waitingReason = waitingForSignalArmReason(labsFlagEnabled(RECORD_SAFE_LABS_ID), rec.status?.tracks[ordinal]?.waitingForSignal)
+  if (waitingReason) return { ...arm, reason: waitingReason }
   return arm
 }
 
 function ArmButton({ track, locked, arm, ordinal }: { track: MusicSection['tracks'][number]; locked: boolean; arm: ArrArm; ordinal: number }): React.JSX.Element {
   const name = track.name
   return (
-    <Button kind="ghost" className={`arr-arm${arm.armed ? ' on' : ''}`} selected={!!arm.armed} tone="danger" data-testid="arr-arm" aria-label={`Record arm ${name}`} title={locked ? `${name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || locked} onClick={() => void window.api.audio.rec.track(ordinal, recTrackArmPayload(!arm.armed, track, labsFlagEnabled(RECORD_SAFE_LABS_ID)))}>
+    <Button kind="ghost" className={`arr-arm${arm.armed ? ' on' : ''}`} selected={!!arm.armed} tone="danger" data-testid="arr-arm" aria-label={`Record arm ${name}`} title={locked ? `${name} is locked. Unlock the strip to arm it.` : (arm.reason ?? (arm.enabled ? 'Record arm' : 'Cannot arm'))} disabled={!arm.enabled || locked} onClick={() => void window.api.audio.rec.track(ordinal, recTrackArmPayload(!arm.armed, track, labsFlagEnabled(RECORD_SAFE_LABS_ID)))}>
       R
     </Button>
   )

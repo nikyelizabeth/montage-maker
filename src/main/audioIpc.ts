@@ -6,7 +6,7 @@ import { app, BrowserWindow, dialog, type IpcMainInvokeEvent } from 'electron'
 import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
-import { MAX_LOOPBACK_DELAY_FRAMES, sanitizeLoudness } from '../shared/audioProtocol'
+import { MAX_LOOPBACK_DELAY_FRAMES, sanitizeLoudness, validateRequest } from '../shared/audioProtocol'
 import type { RecordOnSignalSettings } from '../shared/music/recordSafe'
 import { findMeasured } from '../shared/audioRoundTrip'
 import { normalizeRoundTripInput } from '../shared/roundTripInput'
@@ -609,6 +609,45 @@ export function registerAudioIpc(handle: Handle): void {
     const reply = await k.svc.request({ type: 'loudnessTap', on })
     if (!reply.ok) return { ok: false, error: reply.error }
     return { ok: true, loudness: sanitizeLoudness(reply.result) }
+  })
+  // R14xbb: Labs note-repeat settings → engine `noteRepeatSet`. Never starts the service (video-only stays service-free).
+  // When Labs is off or there is no published instrument host, publishes enabled:false. enginePath=true only when enabled landed.
+  handle('audio:noteRepeat:set', async (_e, raw: unknown) => {
+    if (!enabled()) return { ok: false, error: NOT_ENABLED.error, published: false, enginePath: false }
+    const body = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null
+    if (!body) return { ok: false, error: 'invalid note repeat settings', published: false, enginePath: false }
+    const checked = validateRequest({ type: 'noteRepeatSet', id: 1, ...body })
+    if (!checked.ok) return { ok: false, error: checked.error, published: false, enginePath: false }
+    const k = musicAudioService()
+    if ('error' in k) return { ok: false, error: k.error, published: false, enginePath: false }
+    if (k.svc.status !== 'ready') return { ok: true, published: false, enginePath: false }
+    const req = checked.value as Extract<typeof checked.value, { type: 'noteRepeatSet' }>
+    let enabledOut = req.enabled
+    let trackOut = req.track
+    try {
+      const st = await k.svc.request({ type: 'instrumentStatus' })
+      const state = st.ok && st.result && typeof st.result['state'] === 'string' ? st.result['state'] : 'none'
+      if (state !== 'active') {
+        enabledOut = false
+        trackOut = 0
+      }
+    } catch {
+      enabledOut = false
+      trackOut = 0
+    }
+    const reply = await k.svc.request({
+      type: 'noteRepeatSet',
+      enabled: enabledOut,
+      track: trackOut,
+      rate: req.rate,
+      swing: req.swing,
+      gate: req.gate,
+      velocityFollow: req.velocityFollow,
+      fixedVelocity: req.fixedVelocity,
+      bpm: req.bpm
+    })
+    if (!reply.ok) return { ok: false, error: reply.error, published: false, enginePath: false }
+    return { ok: true, published: true, enginePath: enabledOut === true }
   })
   registerRecordingIpc(handle)
   const wrap =(fn: (c: DeviceController, ...a: unknown[]) => Promise<unknown> | unknown) => async (_e: unknown, ...a: unknown[]): Promise<unknown> => {

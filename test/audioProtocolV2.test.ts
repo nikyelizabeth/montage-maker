@@ -261,3 +261,26 @@ test('supervisor: a v1 service (the stub) still works and v2 requests are refuse
     await svc.stop()
   }
 })
+
+test('R14xbb noteRepeatSet: accept + refuse, requiredVersion 42', () => {
+  assert.equal(requiredVersion('noteRepeatSet'), 42)
+  const good = {
+    type: 'noteRepeatSet', id: 1, enabled: true, track: 1, rate: '1/16', swing: 25, gate: 50,
+    velocityFollow: true, fixedVelocity: 100, bpm: 120
+  }
+  ok(good)
+  ok({ ...good, enabled: false, track: 0 })
+  no({ ...good, rate: '1/3' })
+  no({ ...good, swing: -1 })
+  no({ ...good, swing: 101 })
+  no({ ...good, gate: 0 })
+  no({ ...good, gate: 101 })
+  no({ ...good, fixedVelocity: 0 })
+  no({ ...good, fixedVelocity: 128 })
+  no({ ...good, bpm: 0 })
+  no({ ...good, bpm: 1000 })
+  no({ ...good, track: -1 })
+  no({ ...good, enabled: true, track: 0 }, /instrument track/)
+  no({ ...good, extra: 1 })
+  no({ type: 'noteRepeatSet', id: 1 })
+})

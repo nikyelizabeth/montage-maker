@@ -893,6 +893,8 @@ const api = {
     tone: (on: boolean): Promise<unknown> => ipcRenderer.invoke('audio:tone', on),
     /** Master loudness + scopes analysis on/off (running engine only; never starts it). */
     loudnessTap: (on: boolean): Promise<unknown> => ipcRenderer.invoke('audio:loudnessTap', on),
+    /** R14xbb: publish Labs note-repeat settings to a running engine only (never starts it). */
+    noteRepeatSet: (settings: unknown): Promise<unknown> => ipcRenderer.invoke('audio:noteRepeat:set', settings),
     controlPanel: (): Promise<unknown> => ipcRenderer.invoke('audio:controlPanel'),
     /** DAW-ASIO2c §5: plays the impulse on output 1 + 2, records input 1, stores the measured round trip for this setup. */
     measureRoundTrip: (inputChannel?: number): Promise<unknown> => ipcRenderer.invoke('audio:measureRoundTrip', inputChannel),
