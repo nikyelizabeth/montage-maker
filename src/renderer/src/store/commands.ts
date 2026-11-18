@@ -96,6 +96,7 @@ export function hasBinding(id: string): boolean {
 export function unboundCommandWhy(id: string): string {
   if (id === 'music.bandSetup') return 'Open an audio input and the Mixer first'
   if (id === 'music.recordSource') return 'Set up a recording strip in the Mixer first'
+  if (id === 'music.lowLatencyRecord') return 'Set up a recording strip in the Mixer first; cannot change during a take'
   return id === 'music.controllerMapping' ? 'Open the Mixer first' : 'Not available right now'
 }
 

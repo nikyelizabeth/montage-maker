@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 359,
+    "commands": 361,
     "menuEntries": 232,
     "withShortcut": 126,
     "localShortcuts": 120,
-    "commandSearchOnly": 135,
+    "commandSearchOnly": 137,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -4179,6 +4179,50 @@
       "permission": null
     },
     {
+      "id": "music.lowLatencyRecord",
+      "label": "Low-latency recording",
+      "shortLabel": "Low latency",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "RecordInputs.lowLatency",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Mixer › Tools: recorder",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Low latency"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Mixer › Tools: recorder",
+          "label": "Low latency",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
       "id": "music.recordSource",
       "label": "Record source…",
       "shortLabel": "Record source",
@@ -4851,6 +4895,43 @@
           "via": "registry"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "music.captureMidi",
+      "label": "Capture MIDI",
+      "shortLabel": null,
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable",
+        "audio-engine"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "RetrospectiveMidiCapture.capture",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {

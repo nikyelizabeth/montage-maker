@@ -56,6 +56,18 @@ test('nextShuttle: accelerate, stop, reverse, K-held frame step', () => {
   resetShuttleForTests()
 })
 
+test('L1: setShuttleKHeld is the only way to latch frame-step; reset clears it (command must not latch)', () => {
+  resetShuttleForTests()
+  // Without a prior setShuttleKHeld(true) (which PreviewPlayer only does on physical K keydown),
+  // nextShuttle uses the module flag and must shuttle, not frame-step — same as menu/automation shuttleStop.
+  assert.deepEqual(nextShuttle('j', { playing: true, dir: 1, rate: 1 }), { type: 'play', dir: -1, rate: 1 })
+  setShuttleKHeld(true)
+  assert.deepEqual(nextShuttle('j', { playing: true, dir: 1, rate: 1 }), { type: 'step', frames: -1 })
+  setShuttleKHeld(false) // blur / keyup / visibilitychange
+  assert.deepEqual(nextShuttle('l', { playing: false, dir: 1, rate: 1 }), { type: 'play', dir: 1, rate: 1 })
+  resetShuttleForTests()
+})
+
 test('shortcut table: shuttle ids are bound once', () => {
   const seen = new Map<string, string>()
   for (const { id, acc } of shortcutTable()) {

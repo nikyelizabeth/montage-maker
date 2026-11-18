@@ -10,7 +10,7 @@
  *  - Clips reference media by id only (project media or Library item). No audio data or paths are stored.
  *  - Audio/mix commands refuse reserved types. D4 explicitly creates MIDI data tracks; note edits remain data only.
  */
-import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, MAX_TICKS, SAMPLE_RATES, TempoMap, validateSync, type AnchorMode, type SigEvent, type SyncModel, type TempoEvent } from './timebase'
+import { MAX_SIG_EVENTS, MAX_TEMPO_EVENTS, MAX_TICKS, SAMPLE_RATES, TempoMap, locateAfterTempoChange, validateSync, type AnchorMode, type SigEvent, type SyncModel, type TempoEvent } from './timebase'
 import { isInt, isMusicId, isObj, isSample } from './check'
 import { checkEnvelope, readEnvelope, sliceEnvelope, type EnvPoint } from './clipEnvelope'
 import { chainProblem, type MusicInsert } from '../audioInserts'
@@ -1258,7 +1258,21 @@ function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSectio
   }
   if (cmd.op === 'setTempo') {
     const tempoMap = s.tempoMap.filter((e) => e.tick !== cmd.tick).concat({ tick: cmd.tick, bpm: cmd.bpm }).sort((a, b) => a.tick - b.tick)
-    return { ...s, tempoMap }
+    // Musical clips keep their tick position (their sample start moves); absolute clips keep their samples.
+    // One snapshot-producing command, so a single undo restores tempo and clip positions together.
+    let before: TempoMap
+    let after: TempoMap
+    try {
+      before = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate)
+      after = new TempoMap({ tempo: tempoMap, sig: s.timeSigMap }, s.sampleRate)
+    } catch (e) {
+      return no(`tempo: ${(e as Error).message}`)
+    }
+    const tracks = s.tracks.map((t) => {
+      if (!t.clips?.some((c) => c.anchor === 'musical')) return t
+      return { ...t, clips: t.clips.map((c) => (c.anchor === 'musical' ? { ...c, start: locateAfterTempoChange(before, after, c.start, 'musical').sample } : c)) }
+    })
+    return { ...s, tempoMap, tracks }
   }
   if (cmd.op === 'setTimeSig') {
     const timeSigMap = s.timeSigMap.filter((e) => e.bar !== cmd.bar).concat({ bar: cmd.bar, num: cmd.num, den: cmd.den }).sort((a, b) => a.bar - b.bar)

@@ -78,6 +78,48 @@ Following the master (`followerFrame`, `audiblePositionAt`, `serviceNowNs`):
 4. If the follower's own position differs from that by more than `RESEEK_THRESHOLD_SAMPLES` (80 ms), it seeks; below that it slews. `driftSamples` gives the number.
 5. Reports are never required for correctness of the music itself: the service plays on its own clock whether or not anybody listens. A late or missing report only makes the video slew or seek.
 
+### 2a. AV transport contract (R13, `src/shared/music/transportContract.ts`)
+
+Audio is the master clock. One master sample is the only stored position; every other domain is derived from it through `timebase.ts`, so they cannot disagree:
+
+| Function | From -> to | Rule |
+|---|---|---|
+| `samplesToBeats` / `beatsToSamples` | sample <-> quarter-note beats | tempo map (ramps exact per segment); beats -> nearest sample; round trip within half a sample |
+| `framesToBeats` / `beatsToFrames` | video frame <-> beats | via the frame's first sample and `SyncModel.videoOffsetSamples`; frame -> beats -> frame is the identity (tested for every sample rate x 8 frame rates x 3 offsets) |
+| `positionAt(sample, tempo, sync, fps)` | sample -> `{sample, beats, bbt, frame, timecode}` | count-in (negative) clamps to 0; timecode drop-frame for 29.97/59.94; a tempo change never moves a sample's frame |
+| `masterPosition(report, sinceArrivalMs, ...)` | latest `transportState` -> position now | `audiblePositionAt(serviceNowNs(...))`; a report rate other than the project rate throws |
+
+Beats are quarter notes (480 ticks), independent of the signature denominator; `bbt` is the bar/beat display.
+
+### 2b. Drift correction (R13, `src/shared/music/transportDrift.ts`)
+
+The master (audio) is never corrected. The follower (video preview) calls `correctDrift` on each update (every displayed frame) with its own position, the master position from `masterPosition`, and the age of the report; it plays at the returned `rate` until the next update. `DEFAULT_DRIFT_POLICY`:
+
+| Situation | Action |
+|---|---|
+| \|drift\| >= 80 ms (`reseekSec`, = `RESEEK_THRESHOLD_SAMPLES`) | seek to the master position (loop, locate, stalled decoder) |
+| not correcting and \|drift\| <= 10 ms (`engageSec`) | hold, rate 1 |
+| \|drift\| > 10 ms, or already correcting and \|drift\| > 2 ms (`releaseSec`) | slew: `rate = 1 - drift / (sr * 0.5 s)`, clamped to 1 +- 5 % (`maxSlew`) |
+| report older than 250 ms (`staleMs`) | hold at rate 1, never seek (an extrapolated reading carries no information about the follower's own clock error) |
+| master stopped | seek when off by more than 2 ms, so a paused picture matches exactly |
+
+Hysteresis (engage 10 ms, release 2 ms) keeps the rate from fluttering on report jitter. Delivery delay of a report is not compensated (it is a few ms and shows as a small constant lag of the picture, inside the tolerances below).
+
+Tolerances (fixtures `test/fixtures/transportDrift.json`, simulated by `test/transportDrift.test.ts`; drift = true follower - true heard master, after 2 s warm-up). Reference: EBU R37 lip-sync limits +40 ms (sound early) / -60 ms (sound late).
+
+| Case | Tolerance | Measured |
+|---|---|---|
+| ideal clocks | 5 ms, 0 seeks | 1.0 ms |
+| follower +100 ppm / -1000 ppm / +1 %, 0-10 ms report jitter | 25 ms, 0 seeks | 4.69 / 14.68 / 3.91 ms |
+| device -500 ppm vs follower +500 ppm | 25 ms, 0 seeks | 3.96 ms |
+| 20 Hz reports, 0-30 ms jitter, +1000 ppm | 40 ms, 0 seeks | 22.43 ms |
+| 2 s report outage at +1000 ppm / +1 % | 25 / 40 ms, 0 seeks | 3.82 / 18.06 ms |
+| master jumps +2 s / -5 s (44.1 kHz) | 1 seek, back within 25 ms in <= 100 ms | 16 ms / 16 ms |
+
+The slew never exceeds 5 % in any fixture. `SyncModel.driftCorrection` stays a stored field only (no format change); the algorithm is this module.
+
+User-facing explanation (for the help page when the combined preview is wired to this contract): "In music and combined projects the sound sets the time. The picture follows it: small differences are evened out by playing the picture very slightly faster or slower, so you will not see a jump; after a jump in the music (loop or locate) the picture moves straight to the new place."
+
 Wiring the combined preview to this contract is 1.6.9. ARCH-1 delivers the contract, the service side, and the pure rules; the renderer does not use them yet (no renderer rewrite now).
 
 ## 3. Real-time isolation

@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react'
 import { PDC_RECORDING_WARNING, validatePdcNotice, type PdcNotice } from '../../../shared/music/pdcDisplay'
 import { pushToastNotification } from './notifications'
+import { onLoad } from './project'
 
 /**
  * DAW-E6-3: plugin delay compensation figures in the editor window (main's `audio:pdc` notices: track ids and sample counts
@@ -50,6 +51,64 @@ export function startPdcNotices(): void {
     const warn = applyPdcNotice(raw)
     if (warn) pushToastNotification(warn)
   })
+}
+
+/*
+ * R12b low-latency record mode, the renderer side of main's PdcPoller.setLowLatency. Session state only: never stored in the
+ * project; a project load (open, new, restore) or a relaunch starts with it off. `lowKey` = the live track list the service
+ * last accepted while on (a refused send, e.g. during a take, leaves it unchanged so the next sync sends again).
+ */
+let lowOn = false
+let lowKey = ''
+const lowListeners = new Set<() => void>()
+const notifyLow = (): void => lowListeners.forEach((l) => l())
+
+async function sendLowLatency(on: boolean, tracks: readonly string[]): Promise<string | null> {
+  const fn = typeof window === 'undefined' ? undefined : window.api?.audio?.playback?.setLowLatency
+  if (typeof fn !== 'function') return 'Low-latency recording needs the audio service.'
+  try {
+    const r = (await fn(on, [...tracks])) as { ok?: unknown; error?: unknown } | null
+    if (r?.ok === true) return null
+    return typeof r?.error === 'string' ? r.error : 'The audio service did not answer.'
+  } catch {
+    return 'The audio service did not answer.'
+  }
+}
+
+/** Whether low-latency recording is on (what the user chose and the service accepted). */
+export const getLowLatency = (): boolean => lowOn
+
+/** Switches low-latency recording; `tracks` = the live graph track ids (lowLatencyLiveTracks). Error text, or null when done. */
+export async function setLowLatencyRecord(on: boolean, tracks: readonly string[]): Promise<string | null> {
+  startPdcNotices()
+  const err = await sendLowLatency(on, on ? tracks : [])
+  if (err) return err
+  lowOn = on
+  lowKey = on ? tracks.join('\n') : ''
+  notifyLow()
+  return null
+}
+
+/** Armed strips or their targets changed, or a take ended: re-send the live list while the mode is on (no-op otherwise). */
+export function syncLowLatencyTracks(tracks: readonly string[]): void {
+  const key = tracks.join('\n')
+  if (!lowOn || key === lowKey) return
+  void sendLowLatency(true, tracks).then((err) => { if (!err && lowOn) lowKey = key })
+}
+
+/** Back to off without asking the service (project load: main's session state is switched off with the session). */
+export function resetLowLatency(): void {
+  if (!lowOn && !lowKey) return
+  const wasOn = lowOn
+  lowOn = false
+  lowKey = ''
+  notifyLow()
+  if (wasOn) void sendLowLatency(false, []) // the session may continue across the load: make sure the service is off too
+}
+onLoad(() => resetLowLatency())
+
+export function useLowLatency(): boolean {
+  return useSyncExternalStore((l) => { lowListeners.add(l); return () => lowListeners.delete(l) }, () => lowOn)
 }
 
 /** Latest PDC figures; while mounted the Mix view counts as open (main polls getPdc at most 2 Hz). */

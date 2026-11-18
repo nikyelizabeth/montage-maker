@@ -15,6 +15,7 @@ import { runDawAddTrack } from './musicAddTrack'
 import { requestRemoveTrack } from './musicRemoveTrack'
 import { musicPlayhead } from './musicTransport'
 import { toggleTrackInactive } from './inactiveTracks'
+import { labsRecordSafeOn, recTrackArmPayload } from './musicRecord'
 
 /**
  * Registry bindings for the track toggles (UX audit F15): music.muteTrack / soloTrack / armTrack act on the selected track
@@ -57,7 +58,7 @@ export function useTrackCommands(section: MusicSection | null): void {
         const ordinal = s.tracks.slice(0, s.tracks.indexOf(t)).filter((x) => x.type === 'audio').length
         const rec = getRecStrips()
         const arm = stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null)
-        if (arm?.enabled) void window.api.audio.rec.track(ordinal, { armed: !arm.armed })
+        if (arm?.enabled) void window.api.audio.rec.track(ordinal, recTrackArmPayload(!arm.armed, t, labsRecordSafeOn()))
       }
     },
     // DAW-E7d: the same per-strip mode the mixer strip and the arrangement header show (view state, not music data)

@@ -47,8 +47,21 @@ Measured by the built-in test (`npm run test:scopes`, closed-form sine cases): R
 
 Windows: tested. macOS and Linux: the analysis code is plain C++ and the panel is shared, but neither is tested yet.
 
+## Strip GR, width and phase (Mix view)
+
+Each mixer strip shows three extra readouts under the pan knob (MixerV2):
+
+| Readout | Source | When it shows a number |
+|---|---|---|
+| **GR** | Deepest live gain reduction from the strip's inserts (`meters.gr`) | While the audio engine reports that array for the strip |
+| **WIDTH** | Per-channel stereo-width meter from the host | Not available yet — always **—** (never estimated from L/R peaks) |
+| **PHASE** | Phase correlation (−1…+1) | On **Master** only, while **Loudness and scopes** is on (same correlation as Scopes). Per-track phase stays **—** until the engine exposes it |
+
+A missing reading is always **—**, never a made-up 0. The vertical GR bar beside the peak meters follows the same rule: it shows a live bar only when `gr` is present; otherwise it shows **—**.
+
 ## Limits
 
 - The Pre-fader switch stays unavailable on a new profile until something has played once (the levels come from the audio engine, never estimated from the fader).
 - Scopes cover the master output only, not single tracks.
+- Per-track width and phase meters wait on host fields; Master phase reuses scopes correlation.
 - See also [Mastering panel](mastering.md), [Loudness targets](loudness-targets.md) and [Monitoring](monitoring.md).

@@ -134,7 +134,7 @@ test('a pluginSlot event and a service restart ask again; dispose stops everythi
 
 test('validatePdcNotice: accepts the wire shape, refuses bad shapes', () => {
   const ok = validatePdcNotice({ ...report(), duringRecording: false, changed: true })
-  assert.deepEqual(ok && { ...ok, tracks: { ...ok.tracks } }, { totalSamples: 1024, masterSamples: 0, outputSamples: 1024, limited: false, tracks: { t1: 1024 }, duringRecording: false, changed: true })
+  assert.deepEqual(ok && { ...ok, tracks: { ...ok.tracks } }, { totalSamples: 1024, masterSamples: 0, outputSamples: 1024, limited: false, tracks: { t1: 1024 }, duringRecording: false, changed: true, lowLatency: false, liveSamples: 1024 })
   const withOut = validatePdcNotice({ ...report(), masterSamples: 72, outputSamples: 1096, duringRecording: false, changed: true })
   assert.deepEqual(withOut && { m: withOut.masterSamples, o: withOut.outputSamples }, { m: 72, o: 1096 })
   for (const bad of [null, [], { ...report(), duringRecording: false },

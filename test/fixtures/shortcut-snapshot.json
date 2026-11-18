@@ -679,6 +679,13 @@
     "local": false,
     "menu": []
   },
+  "music.lowLatencyRecord": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.recordSource": {
     "shortcut": null,
     "also": [],
@@ -1470,6 +1477,13 @@
     "shortcut": null,
     "also": [],
     "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "music.captureMidi": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
     "local": false,
     "menu": []
   },

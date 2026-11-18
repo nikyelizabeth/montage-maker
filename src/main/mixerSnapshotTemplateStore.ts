@@ -65,13 +65,24 @@ const merge = (a: MixTemplateStore, b: MixTemplateStore | null): MixTemplateStor
  * (its templates win on equal ids). Turning encryption off never writes a protected template in the clear: those stay sealed
  * in MIX_TEMPLATES_KEPT and are merged back when encryption is turned on again.
  */
-export async function convertMixTemplates(dir: string, key: BufferKey, toEncrypted: boolean): Promise<void> {
+export async function convertMixTemplates(dir: string, key: BufferKey, toEncrypted: boolean, now = Date.now()): Promise<void> {
   const { enc, plain } = files(dir)
   const kept = path.join(dir, MIX_TEMPLATES_KEPT)
   const src = toEncrypted ? plain : enc
   const dst = toEncrypted ? enc : plain
   const source = existsSync(src) ? await readStore(src, dir, key, !toEncrypted) : null
-  if (existsSync(src) && !source) return
+  if (existsSync(src) && !source) {
+    // Damaged plaintext while turning encryption on: seal aside, never leave it in the clear (REVIEW-1.6.13 L4).
+    if (toEncrypted && existsSync(plain)) {
+      try {
+        await writeAtomic(path.join(dir, `${MIX_TEMPLATES_NAME}.damaged-${now}.json.enc`), encryptBuffer(key, await readFile(plain)))
+        await rm(plain, { force: true })
+      } catch {
+        // Leave the source where it is if seal fails — never delete plaintext without a sealed copy.
+      }
+    }
+    return
+  }
   const target = existsSync(dst) ? await readStore(dst, dir, key, toEncrypted) : null
   if (existsSync(dst) && !target) return
   if (toEncrypted) {
@@ -171,6 +182,8 @@ export interface MixTemplateIpcDeps {
   /** The active profile folder. */
   dir(): string
   crypto: CacheCrypto
+  /** Main's own protection signal (unlocked keyring or editor project not known-unprotected). OR'd with the renderer flag. */
+  mainProtected?(): boolean
 }
 
 export type MixTemplateReply = { ok: true; [k: string]: unknown } | { ok: false; reason: string; exists?: true }
@@ -218,9 +231,14 @@ export function registerMixTemplateIpc(handle: Handle, deps: MixTemplateIpcDeps)
     const l = await loadMixTemplates(deps.dir(), deps.crypto)
     return { ok: true, state: l.state, templates: l.store.templates }
   }))
+  // Protection = renderer flag OR main's own signal (never trust the renderer alone — REVIEW-1.6.13 M2).
   handle('mixTemplates:save', guard(async (_e, template, overwrite, protectedProject) => {
     if (mixTemplateProblem(template)) return { ok: false, reason: 'This mix cannot be saved as a template.' }
-    const t = { ...(template as MixTemplate), protected: (template as MixTemplate).protected || protectedProject !== false }
+    const mainProt = deps.mainProtected?.() === true
+    const t = {
+      ...(template as MixTemplate),
+      protected: (template as MixTemplate).protected || protectedProject !== false || mainProt
+    }
     if (t.protected && !deps.crypto.encrypted()) return { ok: false, reason: PROTECTED_REASON }
     return mutate((s) => addMixTemplate(s, t, overwrite === true))
   }))

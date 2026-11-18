@@ -324,22 +324,28 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
       'playback.faster': { run: () => void engine.current?.setRate(stepRate(engine.current.rate, 1)) },
       'playback.normal': { run: () => engine.current?.setRate(1) },
       'playback.shuttleBack': { run: () => applyShuttle(nextShuttle('j', snap())) },
-      'playback.shuttleStop': {
-        run: () => {
-          setShuttleKHeld(true)
-          applyShuttle(nextShuttle('k', snap()))
-        }
-      },
+      // K-held is set only from the physical keydown below — not here — so Ctrl K / menu / automation
+      // pause without leaving J/L stuck in frame-step mode (REVIEW-1.6.13 L1).
+      'playback.shuttleStop': { run: () => applyShuttle(nextShuttle('k', snap())) },
       'playback.shuttleForward': { run: () => applyShuttle(nextShuttle('l', snap())) }
     })
-    // K keyup clears the held flag so K+J/L frame-step works with the command path.
+    const onKeyDown = (ev: KeyboardEvent): void => {
+      if (ev.key === 'k' || ev.key === 'K') setShuttleKHeld(true)
+    }
     const onKeyUp = (ev: KeyboardEvent): void => {
       if (ev.key === 'k' || ev.key === 'K') setShuttleKHeld(false)
     }
+    const clearHeld = (): void => setShuttleKHeld(false)
+    window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', clearHeld)
+    document.addEventListener('visibilitychange', clearHeld)
     return () => {
       offCmds()
+      window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', clearHeld)
+      document.removeEventListener('visibilitychange', clearHeld)
       setShuttleKHeld(false)
     }
   }, [])

@@ -33,7 +33,8 @@ import {
 } from '../../../../shared/music/editMode'
 import { ArrangementSpotDialog } from './ArrangementSpotDialog'
 import { stripArm } from '../../../../shared/music/recording'
-import { armSafeReasonLabel, canArmRecordSafe } from '../../../../shared/music/recordSafe'
+import { armSafeReasonLabel, canArmRecordSafe, RECORD_SAFE_LABS_ID } from '../../../../shared/music/recordSafe'
+import { recTrackArmPayload } from '../../store/musicRecord'
 import type { ClipPeaksInput } from '../../../../shared/music/stripSilence'
 import { useRecStrips } from '../../store/recStrips'
 import { importAudioRefs } from '../../store/musicImport'
@@ -203,9 +204,10 @@ function arrangementArm(rec: ReturnType<typeof useRecStrips>, section: MusicSect
   return arm
 }
 
-function ArmButton({ name, locked, arm, ordinal }: { name: string; locked: boolean; arm: ArrArm; ordinal: number }): React.JSX.Element {
+function ArmButton({ track, locked, arm, ordinal }: { track: MusicSection['tracks'][number]; locked: boolean; arm: ArrArm; ordinal: number }): React.JSX.Element {
+  const name = track.name
   return (
-    <Button kind="ghost" className={`arr-arm${arm.armed ? ' on' : ''}`} selected={!!arm.armed} tone="danger" data-testid="arr-arm" aria-label={`Record arm ${name}`} title={locked ? `${name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || locked} onClick={() => void window.api.audio.rec.track(ordinal, { armed: !arm.armed })}>
+    <Button kind="ghost" className={`arr-arm${arm.armed ? ' on' : ''}`} selected={!!arm.armed} tone="danger" data-testid="arr-arm" aria-label={`Record arm ${name}`} title={locked ? `${name} is locked. Unlock the strip to arm it.` : arm.enabled ? 'Record arm' : (arm.reason ?? 'Cannot arm')} disabled={!arm.enabled || locked} onClick={() => void window.api.audio.rec.track(ordinal, recTrackArmPayload(!arm.armed, track, labsFlagEnabled(RECORD_SAFE_LABS_ID)))}>
       R
     </Button>
   )
@@ -1139,7 +1141,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                   <Button kind="ghost" className="mu-toggle t-solo" selected={!!t.solo} tone="ok" data-testid="arr-solo" aria-label={`Solo ${t.name}`} title="Solo" onClick={() => musicCommand({ op: 'setTrack', id: t.id, solo: !t.solo })}>
                     S
                   </Button>
-                  {!inView && arrangementArm(rec, section, ti) ? <ArmButton name={t.name} locked={t.locked === true} arm={arrangementArm(rec, section, ti)!} ordinal={section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length} /> : null}</>}
+                  {!inView && arrangementArm(rec, section, ti) ? <ArmButton track={t} locked={t.locked === true} arm={arrangementArm(rec, section, ti)!} ordinal={section.tracks.slice(0, ti).filter((x) => x.type === 'audio').length} /> : null}</>}
                   <span className="arr-track-db" data-testid="arr-track-db" title={`${t.name} fader`}>{t.gainDb > 0 ? '+' : ''}{t.gainDb.toFixed(1)} dB</span>
                   <Button kind="ghost" data-testid="arr-track-height" aria-label={`Height of ${t.name}: ${laneHs[ti]} pixels. Click for the next size`} title="Track height (compact / normal / expanded)" onClick={() => editHeights(setTrackPreset(heights, t.id, nextPreset(laneHs[ti])))}>
                     ↕

@@ -3,7 +3,8 @@
  * Pure next-state helpers; PreviewPlayer applies them through the existing engine
  * (play / playReverse / pause / setRate / setDir / step). Never touches the RT audio thread.
  *
- * Thread: renderer UI only. K-held is tracked from keyup/keydown beside command dispatch.
+ * Thread: renderer UI only. K-held is set only from a physical K keydown (PreviewPlayer),
+ * cleared on keyup / blur / visibilitychange — never from the shuttleStop command itself.
  */
 import { nearestRate } from '../../../shared/transport'
 

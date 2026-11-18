@@ -15,6 +15,7 @@ import { MUSIC_RECORD_EVENT } from '../../store/musicShortcuts'
 import { commandById, commandState, type CommandContext } from '../../../../shared/commands'
 import { useCommandContext } from '../../store/commandContext'
 import { useProjectState } from '../../store/project'
+import { RetrospectiveMidiCapture } from './RetrospectiveMidiCapture'
 
 /** Minimal context for a window without App (the music pop-out): unlocked, Music Studio on, writable project. */
 const POPOUT_CONTEXT: CommandContext = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'montage', studio: 'music', musicStudio: true, capabilities: { assistant: false, aiModels: false } }
@@ -273,6 +274,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
   }
   const toStartCmd = cmdState('music.toStart')
   const recordCmd = cmdState('music.record')
+  const captureCmd = cmdState('music.captureMidi')
   const loopInCmd = cmdState('music.loopIn')
   const loopOutCmd = cmdState('music.loopOut')
   const punchInCmd = cmdState('music.punchIn')
@@ -309,6 +311,7 @@ export function TransportBar({ sampleRate, engineReady, midiTrackIds = [], tempo
           <IconButton label="Play" className="transport-play" data-testid="transport-play" selected={playing} disabled={!engineReady || playing} onClick={play}>▶</IconButton>
           <IconButton label={recordCmd.disabled ? (recordCmd.why ?? 'Select one MIDI or instrument track to record') : 'Record MIDI on the selected track'} className="transport-rec" data-testid="transport-record-midi"
             selected={recording} tone="danger" disabled={recordCmd.disabled}onClick={() => void runCommand('music.record')}>●</IconButton>
+          <RetrospectiveMidiCapture engineReady={engineReady} playhead={position} disabledWhy={captureCmd.disabled ? captureCmd.why : undefined} onResult={setError} />
           <IconButton label={loop.enabled ? 'Loop on (click to turn off)' : 'Loop off (click to turn on)'} className="transport-loop-btn" data-testid="loop-toggle" selected={loop.enabled} disabled={!engineReady} onClick={toggleLoop}>⟲</IconButton>
           <IconButton label={punchOn ? 'Punch on (click to turn off)' : 'Punch off (click to turn on)'} className="transport-punch-btn" data-testid="punch-toggle" selected={punchOn} disabled={punchToggleCmd.disabled} onClick={() => void runCommand('music.punchToggle')}>⌖</IconButton>
           <IconButton label="On-screen keyboard (pop-up)" data-testid="transport-keyboard" onClick={() => window.dispatchEvent(new Event('mm-toggle-keyboard-popup'))}>🎹</IconButton>

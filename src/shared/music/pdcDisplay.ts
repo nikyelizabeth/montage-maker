@@ -17,6 +17,10 @@ export interface PdcNotice {
   duringRecording: boolean
   /** True when the notice comes from a pdcChanged event (a re-plan), false for a poll reply. */
   changed: boolean
+  /** R12b: low-latency record mode is on in the service (false from older services). */
+  lowLatency: boolean
+  /** R12b: delay of the live (armed) tracks against the timeline in samples (= totalSamples when the mode is off). */
+  liveSamples: number
 }
 
 const MAX_TRACKS = 1024
@@ -30,6 +34,8 @@ export function validatePdcNotice(v: unknown): PdcNotice | null {
   if (!sampleCount(o['totalSamples']) || typeof o['limited'] !== 'boolean' || typeof o['duringRecording'] !== 'boolean' || typeof o['changed'] !== 'boolean') return null
   const master = o['masterSamples'] ?? 0, output = o['outputSamples'] ?? o['totalSamples']
   if (!sampleCount(master) || !sampleCount(output)) return null
+  const lowLatency = o['lowLatency'] ?? false, live = o['liveSamples'] ?? o['totalSamples']
+  if (typeof lowLatency !== 'boolean' || !sampleCount(live)) return null
   if (!Array.isArray(o['tracks']) || o['tracks'].length > MAX_TRACKS) return null
   const tracks: Record<string, number> = Object.create(null)
   for (const t of o['tracks'] as unknown[]) {
@@ -38,8 +44,25 @@ export function validatePdcNotice(v: unknown): PdcNotice | null {
     if (typeof id !== 'string' || id.length < 1 || id.length > 128 || !sampleCount(lat)) return null
     tracks[id] = lat
   }
-  return { totalSamples: o['totalSamples'], masterSamples: master, outputSamples: output, limited: o['limited'], tracks, duringRecording: o['duringRecording'], changed: o['changed'] }
+  return { totalSamples: o['totalSamples'], masterSamples: master, outputSamples: output, limited: o['limited'], tracks, duringRecording: o['duringRecording'], changed: o['changed'], lowLatency, liveSamples: live }
 }
+
+/**
+ * R12b low-latency record mode: the graph track ids sent as "live" = the target audio track of every ARMED recorder strip
+ * (device inputs and internal sources alike). `targets[i]` is strip i's target track id (null/undefined = the take will add
+ * the track, so there is nothing to send yet). De-duplicated, in strip order.
+ */
+export function lowLatencyLiveTracks(armed: readonly boolean[], targets: readonly (string | null | undefined)[]): string[] {
+  const out: string[] = []
+  armed.forEach((a, i) => {
+    const id = targets[i]
+    if (a && typeof id === 'string' && id.length > 0 && !out.includes(id)) out.push(id)
+  })
+  return out
+}
+
+/** Recorder readout while low-latency recording is on: "Live: 1.5 ms" (delay of the armed tracks against the timeline). */
+export const liveLatencyText = (liveSamples: number, sampleRate: number): string => `Live: ${latencyMs(liveSamples, sampleRate)}`
 
 /** "10.7 ms" (1 decimal); 0 samples -> "0.0 ms". A bad rate gives "– ms". */
 export function latencyMs(samples: number, sampleRate: number): string {

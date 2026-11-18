@@ -1,4 +1,5 @@
 import type { BackgroundState } from '../shared/background'
+import type { EffectiveMusic, MusicCorrection } from '../shared/music/musicAnalysisStore'
 import type { PluginListResult, TrustedScanReply } from '../shared/plugins/scan'
 import type { ProjectAdoption, ProjectAdoptionReply } from '../shared/projectLifetime'
 import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
@@ -27,6 +28,7 @@ import type { MonitorMessage, MonitorRef } from '../shared/monitors'
 import type { PictureDisplayChoice, PictureOutputClock, PictureOutputOpenResult, PictureOutputState } from '../shared/pictureOutput'
 import type { OverlayBurnIn, PictureOutputPrefs } from '../shared/pictureOutputOverlays'
 import type { Fps } from '../shared/music/timebase'
+import type { RecordOnSignalSettings } from '../shared/music/recordSafe'
 import type {
   AppSettings,
   AudioTrack,
@@ -622,6 +624,11 @@ const api = {
     /** Loop analysis for one item (DAW-D13c3): the stored loop (no decode), or run the finder now. */
     loopStored: (id: string): Promise<{ loop: { startSample: number; endSample: number; score: number }; sampleRate: number } | null> => ipcRenderer.invoke('library:loopStored', id),
     loopFind: (id: string): Promise<{ ok: true; loop: { startSample: number; endSample: number; score: number } | null; sampleRate: number } | { ok: false; error: string }> => ipcRenderer.invoke('library:loopFind', id),
+    /** Detect tempo / Key & chords (NF-6): stored result with the user's correction; positions are samples at `sampleRate`. */
+    musicStored: (id: string): Promise<EffectiveMusic | null> => ipcRenderer.invoke('library:musicStored', id),
+    musicDetect: (id: string): Promise<{ ok: true; music: EffectiveMusic } | { ok: false; error: string }> => ipcRenderer.invoke('library:musicDetect', id),
+    /** null = reset to the detected values. */
+    musicCorrect: (id: string, correction: MusicCorrection | null): Promise<{ ok: true; music: EffectiveMusic } | { ok: false; error: string }> => ipcRenderer.invoke('library:musicCorrect', id, correction),
     indexStatus: (): Promise<{ enabled: boolean; indexProtected: boolean; done: number; waiting: number }> => ipcRenderer.invoke('library:indexStatus'),
     analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:indexAnalyseNow', ids),
     clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:indexClear'),
@@ -989,6 +996,8 @@ const api = {
     },
     /** MIDI take intents (DAW-D3 cp1c). Track ids only; main resolves routes, tempo, project and protection. Editor window only. */
     midiCapture: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:capture', request),
+    /** R12b Capture MIDI: `{ action: 'state' | 'capture', ... }`; main validates the strict union. */
+    midiRetro: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:retro', request),
     /** Controller mapping (DAW-E8b). The table is per profile; `onAction` delivers mapped messages read by main. Editor window only. */
     midiControl: {
       get: (): Promise<unknown> => ipcRenderer.invoke('midiControl:get'),
@@ -1010,7 +1019,7 @@ const api = {
       available: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:available'),
       /** Per recording track: input channels, or (protocol 39) `{ source: 'track' | 'bus', id }` / `{ source: 'master', silence }`. */
       configure: (tracks: (number[] | { source: string; id?: string; silence?: string })[], graphTracks?: (string | null)[]): Promise<unknown> => ipcRenderer.invoke('audio:rec:configure', tracks, graphTracks),
-      track: (track: number, change: { armed?: boolean; gain?: number; monitor?: 'off' | 'software' }): Promise<unknown> => ipcRenderer.invoke('audio:rec:track', track, change),
+      track: (track: number, change: { armed?: boolean; gain?: number; monitor?: 'off' | 'software'; recordSafe?: boolean; recordOnSignal?: RecordOnSignalSettings }): Promise<unknown> => ipcRenderer.invoke('audio:rec:track', track, change),
       /** `opts`: punch/loop window (timeline samples), `playFrom` (pre-roll) and `play` (default true: the transport runs with the take). */
       start: (opts?: { window?: { punchIn?: number; punchOut?: number; loopStart?: number; loopEnd?: number }; playFrom?: number; play?: boolean }): Promise<unknown> => ipcRenderer.invoke('audio:rec:start', opts),
       stop: (): Promise<unknown> => ipcRenderer.invoke('audio:rec:stop'),

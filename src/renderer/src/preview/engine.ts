@@ -39,6 +39,7 @@ import { drawScrollBlock, drawTextBlock } from '../text/draw'
 import { fontGeneration, fontsLoading, loadImportedFonts, onFontsChanged } from '../text/fonts'
 import { mediaUrl } from '../util'
 import { Clock } from './clock'
+import { attachTransportFollow, type TransportFollow } from './followTransport'
 import { AudioMixer, type MixLevels } from './audio'
 import { measuredLufs, onLoudness } from './loudness'
 import { BackgroundPainter } from './backgrounds'
@@ -144,6 +145,10 @@ export class PreviewEngine {
   private offFonts: () => void
   private offLoudness: () => void
   private settleWaiters: (() => void)[] = []
+  /** R13: the combined preview following the audio master (null without an audio bridge). */
+  private follow: TransportFollow | null = null
+  /** The clock runs at a follower speed trim (not a user speed): the sound keeps playing and the state shows rate 1. */
+  private followTrim = false
 
   constructor(canvas: HTMLCanvasElement, scale: PreviewScale) {
     this.canvas = canvas
@@ -176,6 +181,20 @@ export class PreviewEngine {
     })
     this.offFonts = onFontsChanged(redraw)
     this.offLoudness = onLoudness(() => this.updateNormalize())
+    this.follow = attachTransportFollow(
+      this,
+      {
+        now: () => this.clock.now(),
+        playing: () => this.wantPlaying,
+        rate: () => this.clock.rate,
+        durationSec: () => this.clock.duration,
+        followSeek: (t) => this.followSeek(t),
+        followPlay: () => void this.play(),
+        followPause: () => this.pause(),
+        followRate: (r) => this.followRate(r)
+      },
+      () => this.project
+    )
     this.raf = requestAnimationFrame(this.loop)
   }
 
@@ -480,18 +499,39 @@ export class PreviewEngine {
 
   /** Playback speed (one of `PLAY_RATES`; anything else is ignored). Music is silent at any rate other than 1. */
   setRate(r: number): void {
-    if (!isPlayRate(r) || r === this.clock.rate) return
+    if (!isPlayRate(r) || (r === this.clock.rate && !this.followTrim)) return
+    this.followTrim = false
     this.applyRate(r)
   }
 
   /** ST6c: timecode sync resolve = varispeed. A small continuous trim (0.9..1.1) that pulls the picture onto the incoming
    *  timecode; video player only (the native audio engine has no varispeed). 1 returns to normal speed. */
   setSyncRate(r: number): void {
-    if (!Number.isFinite(r) || r < 0.9 || r > 1.1 || r === this.clock.rate) return
+    if (!Number.isFinite(r) || r < 0.9 || r > 1.1 || (r === this.clock.rate && !this.followTrim)) return
+    this.followTrim = false
     this.applyRate(r)
   }
 
-  private applyRate(r: number): void {
+  /**
+   * R13 transport follower (renderer frame loop; units: rate multiplier, 0.95..1.05 from the drift policy, accepted
+   * 0.9..1.1): the picture's speed trim toward the audio master. Unlike a user speed it keeps the preview's sound on
+   * and is not shown as a speed. Ignored while a user speed other than 1 is set (the person's choice wins).
+   */
+  followRate(r: number): void {
+    if (!Number.isFinite(r) || r < 0.9 || r > 1.1 || r === this.clock.rate) return
+    if (!this.followTrim && this.clock.rate !== 1) return
+    this.followTrim = r !== 1
+    this.applyRate(r, false)
+  }
+
+  /** R13 follower seek (seconds of video time): not a user seek, no state burst. */
+  private followSeek(t: number): void {
+    this.clock.seek(t)
+    this.images.cancelQueued()
+    this.dirty = true
+  }
+
+  private applyRate(r: number, announce = true): void {
     this.clock.setRate(r)
     this.videos.rate = r
     this.layerVideos.rate = r
@@ -499,9 +539,9 @@ export class PreviewEngine {
     this.bg.setTransport(r, this.clock.dir)
     this.revFrame = -1
     this.revSkipped = false
-    this.music.setRateMuted(r !== 1)
+    this.music.setRateMuted(r !== 1 && !this.followTrim)
     this.dirty = true
-    this.emit(true)
+    if (announce) this.emit(true)
   }
 
   get rate(): number {
@@ -667,7 +707,7 @@ export class PreviewEngine {
       duration: this.clock.duration,
       fps: this.project?.render.fps ?? 30,
       playing: this.wantPlaying,
-      rate: this.clock.rate,
+      rate: this.followTrim ? 1 : this.clock.rate,
       dir: this.clock.dir,
       skipped: this.revSkipped,
       scale: this.scale,
@@ -682,6 +722,8 @@ export class PreviewEngine {
     this.raf = requestAnimationFrame(this.loop)
     const p = this.project
     if (!p) return
+    // R13: in the Music Video studio the audio master may start, stop, seek or trim the picture before this frame reads the clock.
+    if (!this.capturing) this.follow?.tick(performance.now())
     const playing = this.clock.isPlaying
     if (!playing && !this.dirty && this.exact && !this.wantPlaying) return
     let t = this.clock.now()
@@ -690,8 +732,8 @@ export class PreviewEngine {
       t = this.clock.now()
     }
     const exact = this.render(t, playing)
-    // Music only sounds at normal speed; at other rates its elements stay paused (the sync's own path).
-    const musicReady = this.music.sync(t, playing && this.clock.rate === 1 && this.clock.dir === 1)
+    // Music only sounds at normal speed (or a follower trim); at other rates its elements stay paused (the sync's own path).
+    const musicReady = this.music.sync(t, playing && (this.clock.rate === 1 || this.followTrim) && this.clock.dir === 1)
     const now = performance.now()
     this.autoTick(now, playing)
     // Backwards the clock never waits for a seek: frames the seeks can't keep up with are dropped and said so.
@@ -1417,6 +1459,8 @@ export class PreviewEngine {
     this.offProxy()
     this.offFonts()
     this.offLoudness()
+    this.follow?.dispose()
+    this.follow = null
     this.videos.destroy()
     this.layerVideos.destroy()
     this.panelBgVideos.destroy()

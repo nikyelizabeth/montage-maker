@@ -164,6 +164,8 @@ import { flushMidiBeforeRevocation, hasMidiFlusher } from './midiLockFlush'
 import { bumpProjectGeneration } from './projectGeneration'
 import { registerMidiCaptureIpc } from './midiCaptureIpc'
 import { MidiCaptureHost } from './midiCaptureHost'
+import { RetrospectiveMidiHost } from './retrospectiveMidiHost'
+import { registerRetroMidiIpc } from './retrospectiveMidiIpc'
 import { registerMidiControlIpc } from './midiControlIpc'
 import { planMidiTake, sectionHasMidiTrack } from './midiCapturePlan'
 import { createHash, randomUUID } from 'node:crypto'
@@ -174,6 +176,7 @@ import { registerAudioIpc, setRecordingIdleListener, setRecordingProjectDomain, 
 import { ProjectLifetime } from './projectLifetime'
 import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioProjects, queueMusicAudio, removeAudioOriginals, serializeAudioProtection, setAudioMigrationGate } from './audioProtectionMigration'
 import { createLiveLoopFinder } from './library/loopFindLive'
+import { createLiveMusicAnalyser } from './library/musicAnalysisLive'
 import { registerMidiFileIpc } from './midiFileIpc'
 import { registerBurnAudioCdIpc } from './burnAudioCdIpc'
 import { registerBurnDataDiscIpc } from './burnDataDiscIpc'
@@ -682,6 +685,9 @@ let midiTokenFromOpen: string | null = null
 /** Wired in registerIpc: openProjectFile must dispose any live MIDI take even when the renderer never fires projectChanged
  * (locked-file open, hung window). Idempotent with the IPC path. */
 let resetMidiHostForProjectChange: (() => Promise<void>) | null = null
+/** Capture MIDI history (RAM only). Created in registerIpc; disposed synchronously on every lock, project change and quit. */
+let retroMidiHost: RetrospectiveMidiHost | null = null
+const disposeRetroMidiNow = (): void => { void retroMidiHost?.disposeNow() }
 
 /** Protected project files that asked for their password; only these can be unlocked by path. */
 const lockedFiles = new Set<string>()
@@ -789,6 +795,7 @@ async function lockProjects(ids: string[]): Promise<void> {
   // The current project may already differ from an open writer's frozen protection domain.
   // Conservatively drain before any project-key removal; a view/domain match is not authority.
   await withStoppedRecording(async () => {
+    disposeRetroMidiNow()
     resetPlayback()
     cancelRenders()
     await stopAudioService()
@@ -2399,8 +2406,9 @@ function registerIpc(): void {
   registerBurnAudioCdIpc(handle)
   registerBurnDataDiscIpc(handle)
   registerTrackTransferIpc(handle)
-  registerTrackPresetIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle } })
-  registerMixTemplateIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle } })
+  const mainProtected = (): boolean => keyring.unlockedIds().length > 0 || editorProject?.protectedProject !== false
+  registerTrackPresetIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle }, mainProtected })
+  registerMixTemplateIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle }, mainProtected })
   registerInterchangeIpc(handle)
   // DAW-D3 cp1c2b: the production MIDI capture host. Everything it needs (routes, tempo, clock position, project identity, lock
   // epoch, protection scope) is resolved here in main; the window only names intents and track ids. Available only behind musicStudio.
@@ -2423,13 +2431,28 @@ function registerIpc(): void {
     })
     return midiHost
   }
-  resetMidiHostForProjectChange = async () => { await midiHost?.resetForProjectChange() }
+  // R12b: Capture MIDI (retrospective record). History runs only while a MIDI track is armed/selected in a running service;
+  // RAM only, cleared synchronously on lock, project change and quit (disposeRetroMidiNow).
+  retroMidiHost = new RetrospectiveMidiHost({
+    enabled: () => FLAGS.musicStudio === true,
+    service: () => midiCaptureSources.service(),
+    passId: () => midiCaptureSources.engine.passId,
+    transport: transportSnapshot,
+    section: () => midiCaptureSources.section(),
+    inputs: () => selectedMidiInputs(),
+    armed: () => midiHost?.state.armed ?? [],
+    unlocked: () => !isLocked() && !inDecoy(),
+    newId: () => randomUUID().replaceAll('-', '')
+  })
+  registerRetroMidiIpc(handle, { enabled: () => FLAGS.musicStudio === true, host: () => retroMidiHost })
+  resetMidiHostForProjectChange = async () => { disposeRetroMidiNow(); await midiHost?.resetForProjectChange() }
   registerMidiCaptureIpc(handle, {
     enabled: () => FLAGS.musicStudio === true,
     host: getMidiHost,
     midiTracks: () => new Set((midiCaptureSources.section()?.tracks ?? []).filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id)),
     drumTracks: () => new Set((midiCaptureSources.section()?.tracks ?? []).filter(t => t.type === 'drum').map(t => t.id)),
     onProjectChanged: () => {
+      disposeRetroMidiNow()
       bumpProjectGeneration()
       midiProjectToken = midiTokenFromOpen !== null && midiTokenFromOpen === midiProjectToken ? midiProjectToken : randomUUID()
       midiTokenFromOpen = null
@@ -2659,6 +2682,13 @@ function registerIpc(): void {
   handle('library:loopStored', (_e, id: unknown) => (typeof id === 'string' && id.length <= 200 ? loopFinder.stored(id) : null))
   handle('library:loopFind', (_e, id: unknown) =>
     typeof id === 'string' && id.length <= 200 ? loopFinder.find(id) : { ok: false, error: 'Bad item id.' })
+  // Detect tempo / Key & chords (NF-6): on request for one item, detection in a worker; same `library:` lock rules.
+  const musicAnalyser = createLiveMusicAnalyser()
+  handle('library:musicStored', (_e, id: unknown) => (typeof id === 'string' && id.length <= 200 ? musicAnalyser.stored(id) : null))
+  handle('library:musicDetect', (_e, id: unknown) =>
+    typeof id === 'string' && id.length <= 200 ? musicAnalyser.detect(id) : { ok: false, error: 'Bad item id.' })
+  handle('library:musicCorrect', (_e, id: unknown, correction: unknown) =>
+    typeof id === 'string' && id.length <= 200 ? musicAnalyser.correct(id, correction) : { ok: false, error: 'Bad item id.' })
   handle('library:indexStatus', () => indexStatus(sectionLocked('library')))
   handle('library:indexAnalyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:indexClear', () => resetAnalysis())
@@ -3744,6 +3774,7 @@ app.whenReady().then(async () => {
       void stopRecordingSafely('lock', recordingFlushKey).finally(() => stopAudioService()) // synchronous writer-only key copy; ordinary access is already denied
       freezeBrowserWindows() // the extra Browser windows are destroyed next; remember them first
       closeViews()
+      disposeRetroMidiNow() // Capture MIDI history: RAM rings are empty before this synchronous hook returns
       cancelPluginScan() // scanner children stop; the in-memory plugin list is dropped (DAW-E2)
       documentLifetime.invalidate() // The locked-first security gate already denies grants; invalidate in this same synchronous hook.
       resetPlayback()
@@ -3890,6 +3921,7 @@ app.whenReady().then(async () => {
       stopAiForLock()
       broadcast('library:locked', domains)
       closeViews()
+      disposeRetroMidiNow()
       resetPlayback()
       cancelRenders()
       void stopAudioService() // the service must not outlive the unlocked profile; a music workspace starts it again lazily
@@ -4027,6 +4059,7 @@ function shutDown(reason: 'quit' | 'logout' = 'quit'): Promise<void> {
     await embedService.stop().catch(() => {})
     await llama.stop().catch(() => {})
     cancelRenders() // a music render still going is cancelled and its partial file deleted
+    disposeRetroMidiNow()
     resetPlayback()
     await stopAudioService()
     const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())

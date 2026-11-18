@@ -367,7 +367,7 @@ export function samplesToTimecode(sample: number, sr: number, fps: Fps, dropFram
 
 // ---- sync between the music and video timelines --------------------------------------------------------------------
 
-/** Relationship between music zero and video zero. `driftCorrection` is a field only; the algorithm is `planned`. */
+/** Relationship between music zero and video zero. `driftCorrection` is a stored field only; the follower algorithm is `correctDrift` in transportDrift.ts. */
 export interface SyncModel {
   videoOffsetSamples: number // music-sample position of video frame 0 (may be negative: video starts earlier)
   latencySamples: number // measured output/monitoring latency to compensate (>= 0)

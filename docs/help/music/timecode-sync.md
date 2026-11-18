@@ -47,6 +47,15 @@ Two kinds of timecode are supported:
 
 Timecode tells the follower *where* the leader is, not its exact sample clock. Two computers with their own audio interfaces run at slightly different real sample rates (typically 10 to 100 parts per million apart). The follower measures that difference (the status line shows it as **drift … ppm** while locked) and stays in place by jumping, but audio recorded on both computers still drifts apart over a long take (100 ppm is 0.36 s per hour). For sample-locked long takes, connect the interfaces to a shared **word clock** (or AES / S/PDIF / ADAT clock) and video devices to **genlock**; keep timecode on top for position.
 
+## Picture and sound inside this computer (Music Video studio)
+
+In music and combined projects the sound sets the time. The picture follows it: small differences are evened out by playing the picture very slightly faster or slower, so you will not see a jump; after a jump in the music (loop or locate) the picture moves straight to the new place.
+
+- This happens in the **Advanced** view of the **Music Video studio**, where the video and music lanes share one timeline. Press **Play** on the music transport and the preview starts with it; **Stop** pauses the picture on the exact frame where the music stopped.
+- The speed change is at most 5 % and only lasts until the picture is back in step; the speed menu keeps showing **1x** and the preview's own sound keeps playing.
+- If you pause only the picture while the music plays, it stays paused until you start the music again.
+- With no audio device the music plays silently on the engine's own clock and the picture still follows it. Video-only projects are not affected: their preview keeps its own clock and never starts the audio engine.
+
 ## What was tested
 
 | Tested | Not tested yet |
@@ -57,6 +66,7 @@ Timecode tells the follower *where* the leader is, not its exact sample clock. T
 | In the app: Test loopback locks at the start offset and follows the playhead | Interface input/output latency compensation |
 | MTC quarter frames decoded from a MIDI input | MTC sent to a real MIDI interface and read by another device |
 | Sending MTC: quarter frames leave the MIDI output in order at their due time, a jump or stop sends one full frame, the sent sets decode at 25 and 29.97 drop-frame | |
+| Music Video studio: the preview follows the audio engine's silent clock within 6 to 11 ms while playing, follows a locate at once and stops on the master's frame | Picture against a real audio device's clock (lip-sync with real output latency) |
 
 Frame rates: 23.976, 24, 25, 29.97 drop-frame, 29.97 non-drop and 30 fps.
 

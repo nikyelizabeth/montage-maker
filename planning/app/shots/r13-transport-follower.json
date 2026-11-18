@@ -1,0 +1,34 @@
+{
+  "dark": {
+    "playing": false,
+    "reports": 26,
+    "src": "null"
+  },
+  "play": {
+    "frames": 487,
+    "maxMs": 5.80460000595906,
+    "meanMs": 1.4364665288562517,
+    "rawArrivalMaxMs": 52.3578999940395,
+    "shownRates": [
+      1
+    ],
+    "clockRates": [
+      1,
+      1
+    ],
+    "src": "null"
+  },
+  "locate": {
+    "jumped": true,
+    "recoverMs": 0,
+    "afterFrames": 235,
+    "worstAfterMs": 3.182233303531845,
+    "endPic": 12.333447666660705
+  },
+  "stop": {
+    "paused": true,
+    "pic": 12.366125,
+    "master": 12.366125,
+    "playingReport": false
+  }
+}

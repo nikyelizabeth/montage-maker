@@ -1,5 +1,10 @@
 import { sectionRefs } from '../../../shared/audioPlayback'
 import { readMusic, type MusicSection } from '../../../shared/music/model'
+import {
+  RECORD_SAFE_LABS_ID,
+  sanitizeRecordOnSignal,
+  type RecordOnSignalSettings
+} from '../../../shared/music/recordSafe'
 import { countInPlan, getMetronome, metronomeExtra, type MetronomeExtra } from './musicMetronome'
 import { RECORD_LABEL, recordingCommands, type RecordedTrack } from '../../../shared/music/recordedTakes'
 import { musicCommand } from './musicEdits'
@@ -8,6 +13,72 @@ import * as store from './project'
 import { noteTakeStarted } from './pdc'
 import { engineSectionNow } from './automationControl'
 import { startForEngine } from '../../../shared/music/recordRouting'
+import { getRecStrips } from './recStrips'
+
+/**
+ * Same key as LabsSettingsSection; lives in store so arm paths (incl. musicTrackCommands) never import the view.
+ * Safe under node:test when localStorage is absent.
+ */
+export function labsRecordSafeOn(): boolean {
+  try {
+    const ls = (globalThis as { localStorage?: { getItem: (k: string) => string | null } }).localStorage
+    const raw = ls?.getItem('montage.labs.flags')
+    if (!raw) return false
+    const parsed = JSON.parse(raw) as unknown
+    return !!parsed && typeof parsed === 'object' && (parsed as Record<string, unknown>)[RECORD_SAFE_LABS_ID] === true
+  } catch {
+    return false
+  }
+}
+
+/** Payload for `audio.rec.track` when toggling arm (Labs record-safe fields only when arming with Labs on). */
+export type RecTrackArmPayload = {
+  armed: boolean
+  recordSafe?: boolean
+  recordOnSignal?: RecordOnSignalSettings
+}
+
+/**
+ * Mid-session settings update for an already-armed strip (M1): `recordSafe` always;
+ * `recordOnSignal` only when the service is not recording (native refuses that field mid-take).
+ * Native turns recordSafe on by disarming — that is the whole point of pushing while armed.
+ */
+export type RecTrackLiveSettingsPayload = {
+  recordSafe: boolean
+  recordOnSignal?: RecordOnSignalSettings
+}
+
+export function recTrackLiveSettingsPayload(
+  track: { recordSafe?: boolean; recordOnSignal?: unknown } | null | undefined,
+  recording: boolean
+): RecTrackLiveSettingsPayload {
+  const payload: RecTrackLiveSettingsPayload = { recordSafe: track?.recordSafe === true }
+  if (!recording) payload.recordOnSignal = sanitizeRecordOnSignal(track?.recordOnSignal)
+  return payload
+}
+
+/**
+ * Maps a music track to the change sent with arm. Labs off → `{ armed }` only.
+ * When Labs is on and arming: always includes recordSafe; includes sanitizeRecordOnSignal unless
+ * the service is already recording (any recordOnSignal field mid-take is refused — L2).
+ * Settings are only attached when `armed === true` so mid-take record-on-signal changes are never sent from this helper.
+ */
+export function recTrackArmPayload(
+  armed: boolean,
+  track: { recordSafe?: boolean; recordOnSignal?: unknown } | null | undefined,
+  labsOn: boolean,
+  /** When omitted, reads the shared recorder status (so Mixer/Arrangement call sites need no change). */
+  recording?: boolean
+): RecTrackArmPayload {
+  if (!armed || !labsOn) return { armed }
+  const midTake = recording ?? getRecStrips().status?.recording === true
+  const payload: RecTrackArmPayload = {
+    armed: true,
+    recordSafe: track?.recordSafe === true
+  }
+  if (!midTake) payload.recordOnSignal = sanitizeRecordOnSignal(track?.recordOnSignal)
+  return payload
+}
 
 /**
  * Recording in the Music Studio (DAW-C11): what the record button sends and what happens to the finished take. The window is the
@@ -69,7 +140,13 @@ export async function configureRecorder(strips: RecorderStripSpec[], onReply: (r
   const reply = await window.api.audio.rec.configure(strips, recordingGraphTracks(strips.length)) as RecordingReply
   onReply(reply)
   if (!reply.ok) return reply
-  for (let i = 0; i < rearm.length && i < strips.length; i++) if (rearm[i]) onReply(await window.api.audio.rec.track(i, { armed: true }))
+  const audio = (currentSection()?.tracks ?? []).filter((t) => t.type === 'audio')
+  const labsOn = labsRecordSafeOn()
+  // configure resets arm; re-arm is never mid-take (recording was stopped or not started)
+  for (let i = 0; i < rearm.length && i < strips.length; i++) {
+    if (!rearm[i]) continue
+    onReply(await window.api.audio.rec.track(i, recTrackArmPayload(true, audio[i], labsOn, false)))
+  }
   return reply
 }
 function currentSection(): MusicSection | null {

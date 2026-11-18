@@ -6,6 +6,8 @@ import { watchMeasuredRoundTrip } from '../../store/audioDriverSettings'
 import { registerCommands } from '../../store/commands'
 import { configureRecorder, startRecording, stopRecording, type RecorderStripSpec } from '../../store/musicRecord'
 import { useProjectState } from '../../store/project'
+import { getLowLatency, setLowLatencyRecord, syncLowLatencyTracks, useLowLatency, usePdc } from '../../store/pdc'
+import { liveLatencyText, lowLatencyLiveTracks } from '../../../../shared/music/pdcDisplay'
 import { readMusic } from '../../../../shared/music/model'
 import { sourceFromSpec, stripSourceSpec, type RecordSource } from '../../../../shared/music/recordRouting'
 import { Button } from '../../ui'
@@ -127,6 +129,26 @@ export function RecordInputs(): React.JSX.Element | null {
   // nothing records; the picker itself is the one implementation).
   const sourceReady = available && layout.length > 0 && !status?.recording
   useEffect(() => sourceReady ? registerCommands({ 'music.recordSource': { run: () => document.querySelector<HTMLSelectElement>('[data-testid="rec-inputs"] select[data-testid="rec-source"]:not(:disabled)')?.focus() } }) : undefined, [sourceReady])
+
+  // R12b low-latency recording: armed strips' target tracks are not delayed to line up with slower plugins. Session state
+  // (store/pdc.ts); the live list follows arm/target changes and is sent again after a take (the service refuses changes
+  // during one). Ctrl K "Low-latency recording" runs the same toggle.
+  const lowOn = useLowLatency()
+  const pdc = usePdc(false)
+  const recording = !!status?.recording
+  const liveKey = lowLatencyLiveTracks((status?.tracks ?? []).map((t) => t.armed), (status?.tracks ?? []).map((_, i) => audioTracks[i]?.id)).join('\n')
+  const liveRef = useRef<string[]>([])
+  liveRef.current = liveKey ? liveKey.split('\n') : []
+  useEffect(() => { if (!recording) syncLowLatencyTracks(liveRef.current) }, [liveKey, recording, lowOn])
+  const toggleLow = async (): Promise<void> => {
+    if (status?.recording) return
+    const err = await setLowLatencyRecord(!getLowLatency(), liveRef.current)
+    if (mounted.current) setError(err ?? '')
+  }
+  const toggleLowRef = useRef(toggleLow)
+  toggleLowRef.current = toggleLow
+  const lowReady = available && (status?.tracks.length ?? 0) > 0 && !recording
+  useEffect(() => lowReady ? registerCommands({ 'music.lowLatencyRecord': { run: () => toggleLowRef.current(), checked: () => getLowLatency() } }) : undefined, [lowReady])
 
   if (!available) return null
 
@@ -287,6 +309,22 @@ export function RecordInputs(): React.JSX.Element | null {
         <output className="mu-readout" data-testid="rec-latency" aria-live="off">
           {latency?.label ?? 'Latency unknown (no report from the audio service)'}
         </output>
+        {tracks.length > 0 ? (
+          <Button
+            selected={lowOn}
+            data-testid="rec-low-latency"
+            title={recording ? 'Cannot change during a take' : lowOn ? 'Low-latency recording is on: armed tracks are not delayed to line up with slower plugins. Click to turn off' : 'Low-latency recording: armed tracks are not delayed to line up with slower plugins'}
+            disabled={recording}
+            onClick={() => void toggleLow()}
+          >
+            Low latency
+          </Button>
+        ) : null}
+        {lowOn ? (
+          <output className="mu-readout" data-testid="rec-live-latency" aria-live="off" title="Delay of the armed tracks against the timeline while low-latency recording is on">
+            {liveLatencyText(pdc?.lowLatency ? pdc.liveSamples : Number.NaN, latencyReport?.sampleRate ?? 0)}
+          </output>
+        ) : null}
         {error ? <output role="alert">{error}</output> : null}
         {showBandSetup && tracks.length > 0 ? (
           <Button data-testid="rec-band-setup" disabled={!deviceOpen || !!status?.recording} onClick={() => setBandSetup(true)}>

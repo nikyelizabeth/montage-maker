@@ -67,12 +67,12 @@ function TrackPresetDialogBody({ mode, trackId, trackName, onClose }: { mode: 's
         <Button onClick={onClose}>Close</Button>
         {chosen && !confirmDelete ? <Button data-testid="track-preset-delete" onClick={() => setConfirmDelete(true)}>Delete…</Button> : null}
         {chosen && confirmDelete ? <Button tone="danger" data-testid="track-preset-delete-confirm" onClick={() => void deleteTrackPreset(chosen.id).then((e) => { setConfirmDelete(false); setPicked(null); if (e) setWhy(e); else reload() })}>Delete “{chosen.name}”</Button> : null}
-        {chosen && trackId ? <Button data-testid="track-preset-apply" onClick={() => apply({ trackId })}>Apply to {trackName ?? 'track'}</Button> : null}
-        <Button kind="primary" data-testid="track-preset-new" disabled={!chosen} onClick={() => apply({ newName: chosen?.name ?? 'Track' })}>New track from preset</Button>
+        {chosen && trackId ? <Button kind="primary" data-testid="track-preset-apply" onClick={() => apply({ trackId })}>Apply to {trackName ?? 'track'}</Button> : null}
+        <Button kind={trackId ? 'secondary' : 'primary'} data-testid="track-preset-new" disabled={!chosen} onClick={() => apply({ newName: chosen?.name ?? 'Track' })}>New track from preset</Button>
       </>}>
       {state === 'locked' ? <Notice tone="warn">Unlock Montage Mirage to see your presets.</Notice> : null}
       {state === 'damaged' ? <Notice tone="warn">The preset file could not be read. It was kept unchanged.</Notice> : null}
-      {sorted.length === 0 && state !== 'locked' ? <p>No presets yet. Use “Save as preset…” on a mixer strip.</p> : null}
+      {sorted.length === 0 && state !== 'locked' ? <Notice tone="neutral">No presets yet. Use “Save as preset…” on a mixer strip.</Notice> : null}
       <div role="list" aria-label="Track presets" data-testid="track-preset-list">
         {sorted.map((p) => (
           <ListRow key={p.id} selected={p.id === picked} onClick={() => { setPicked(p.id); setConfirmDelete(false); setNote(null); setWhy(null) }}>

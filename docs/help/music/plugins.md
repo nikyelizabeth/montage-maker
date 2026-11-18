@@ -93,6 +93,14 @@ Some plug-ins cannot be read inside the sandbox (copy protection, licence helper
 - **Save plugin preset...** saves the plug-in's current settings under a name in your profile (not in the song), so you can use them in other songs. A song that is protected with a password can only save presets while your profile's encryption is on (the presets would otherwise be stored unencrypted); the panel says so.
 - **Load plugin preset...** lists your presets for that plug-in; **Load preset** puts the preset's settings into the slot (one undo step) and the plug-in uses them right away.
 
+### Insert-chain presets, where used, CPU
+
+In **Tools › Plugins…** (Plug-in manager):
+
+- **Chains & presets** (under the list) saves the **built-in** insert chain of the selected mixer track (De-ess → Comp → EQ, and so on). **Apply** replaces that track's built-in inserts in one Undo step. Hosted VST3 slots are not part of a chain preset — use a track or strip preset for those.
+- Select a plug-in to see **Where it is used** in the **current project** (strip names that host it). Other projects are not scanned yet.
+- **CPU per instance** is the host's live slot metric while that instance is running. It shows **—** when the host has not reported a reading (never estimated).
+
 ![Plugins on Audio 1: the test effect running with its saved settings restored](images/plugins-slot-settings-restored.png)
 
 The pictures come from a test run with Montage Mirage's own test effect (MirageStubGain): its saved setting halved the level on reopening, and once removed from its folder the slot showed Missing plugin while the audio passed through.

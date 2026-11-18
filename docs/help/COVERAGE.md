@@ -36,6 +36,7 @@ Regenerate the historical table with `npm run help:coverage:gen` (`scripts/gen-h
 | Source | Feature/candidate | Page presence | Coverage state |
 |---|---|---|---|
 | R13-combined-actions | Add video / sync music video / attach music session / use song in Montage / open arrangement | present: [music-video/combined-actions.md](music-video/combined-actions.md) | present / unit tests + Ctrl K harness (`r13-combined-actions.mjs`) + Edit › Music Video |
+| R13-transport-follower | Music Video preview follows the audio clock (sound sets the time; picture trims ≤5 % or jumps after a loop/locate; Advanced view) | present: [music/timecode-sync.md](music/timecode-sync.md#picture-and-sound-inside-this-computer-music-video-studio) | present / tested (`test/previewFollower.test.ts` drift fixtures, `test/previewFollowTransport.test.ts`; harness `r13-transport-follower.mjs` 8/8 on the null device); real-device lip-sync untested |
 | R13-send-to | Send-to foundation (song↔Video, clip→Music, live vs copy; Ctrl K + Edit/Tools › Send to) | present: [music-video/send-to.md](music-video/send-to.md) | present / App `registerSendTo` mounted (REACH-01); menus Edit+Tools (REACH-12); harness `r13-send-to.mjs` + `reach-12-send-to-menu.mjs`; Live/teleprompter refuse until those studios |
 
 ## Reachable-features sweep — Browser Downloads (REACH-07)
@@ -79,6 +80,8 @@ Regenerate the historical table with `npm run help:coverage:gen` (`scripts/gen-h
 | Source | Feature/candidate | Page presence | Coverage state |
 |---|---|---|---|
 | REACH-16 / PLAN-reachable #16 | Music transport in menus (Play / stop + Record MIDI) | present: [music/basics.md](music/basics.md), [music/recording.md](music/recording.md) | present / tested (Edit › Playback + Ctrl K + transport; harness `reach-16-music-transport-menu.mjs`) |
+| R12b-retrospective-midi-record-b | Capture MIDI (retrospective record: newest phrase → one clip, one undo step) | present: [music/retrospective-midi-record.md](music/retrospective-midi-record.md) | present / tested (transport button + Ctrl K `music.captureMidi`; `test/retrospectiveMidiHost.test.ts`; harness `r12b-retro-midi.mjs` with the test MIDI input) |
+| R12b-low-latency-record-mode-b | Low-latency recording (armed tracks not delayed for slower plugins; session only) | present: [music/low-latency-recording.md](music/low-latency-recording.md) | present / tested (recorder "Low latency" toggle + Ctrl K `music.lowLatencyRecord`; `test/lowLatencyRecord.test.ts`; harness `r12b-low-latency.mjs` on the null clock) |
 
 ## Reachable-features sweep — Mixer plugin manager two-pane (REACH-19)
 
@@ -106,7 +109,7 @@ Release map: beat/tempo analysis, cut to beat, anchors, music-driven visuals, ly
 |---|---|---|---|
 | RELEASE-MAP 1.6.15 / R14-analysis | Beat / tempo analysis (NF-6) | present: [music-video/beat-tempo-analysis.md](music-video/beat-tempo-analysis.md) | partial / stub (not in app) |
 | RELEASE-MAP 1.6.15 / R14-beats | Cut to beat | present: [music-video/cut-to-beat.md](music-video/cut-to-beat.md) | partial / stub (not in app) |
-| RELEASE-MAP 1.6.15 / R14-anchor | Picture / music anchors | present: [music-video/anchors.md](music-video/anchors.md) | partial / stub (not in app) |
+| RELEASE-MAP 1.6.15 / R14-anchor | Picture / music anchors | present: [music-video/anchors.md](music-video/anchors.md) | partial (tempo retime shipped and tested; no per-clip anchor switch UI or screenshot yet) |
 | RELEASE-MAP 1.6.15 / R14-modulation-video | Music-driven visuals | present: [music-video/music-driven-visuals.md](music-video/music-driven-visuals.md) | partial / stub (not in app) |
 | RELEASE-MAP 1.6.15 / R14-lyrics | Lyrics timing | present: [music-video/lyrics.md](music-video/lyrics.md) | present / tested (REACH-04: LyricsHost on Combined; `timeline.lyrics`; analysis assist still unfinished) |
 | RELEASE-MAP 1.6.15 / R14-transpose | Transpose for picture | present: [music-video/transpose.md](music-video/transpose.md) | partial / stub (not in app) |

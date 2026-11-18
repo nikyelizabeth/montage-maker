@@ -1,5 +1,14 @@
 # Checklist
 
+## 1.6.13 release checkpoint (2026-11-18, private draft)
+
+- [x] QA-1.6.13 gate `Result: done` for draft/private (planning/reports/QA-1.6.13.md; product sha `ba5af79ad` on the post-FIX rerun): npm test 5877 / 5867 pass / 0 fail / 10 skipped; qa:ui pr blocking 0 (design-tokens pass); nightly blocking 0 after FIX-QA-1.6.13-nightly-baselines; only ENVIRONMENT-BLOCKED browser real OS clicks for a private draft.
+- [x] REVIEW-1.6.13 + FIX-REVIEW-1.6.13-ml + FIX-QA-1.6.13-mixer-tokens-music + FIX-QA-1.6.13-nightly-baselines: 0 critical/high; medium/low addressed or held.
+- [x] PREP-1.6.13: package and lockfile 1.6.13; HANDOFF updated; NSIS silent install to `%TEMP%` verified vault hash + vault stays dark without `MM_KEY_VAULT=1`, then uninstalled; typecheck clean; notes in planning/reports/PREP-1.6.13.md and planning/reports/RELEASE-1.6.13.md.
+- [x] No unresolved critical/high for a private draft (only env-blocked browser real-clicks; allowed for private drafts per CURRENT-RULES §8).
+- [ ] Before any public release: dismiss Bitdefender toast and re-run browser real OS clicks; clear remaining senior-engineer public-build blockers (FFmpeg public-safe gate, ASIO off, packaged sec re-checks).
+- [ ] Unverified here: Scarlett/ASIO soaks, macOS and Linux, real optical burn, real outboard hardware inserts; CLAP editor size-held flake (FLAKY.md).
+
 ## 1.6.12 release checkpoint (2026-11-17, private draft)
 
 - [x] QA-1.6.12 gate `Result: done` for draft/private (planning/reports/QA-1.6.12.md): npm test 5768 / 5758 pass / 0 fail / 10 skipped; qa:ui pr 723 pass / 3 fail / 1 blocking = browser real OS clicks ENVIRONMENT-BLOCKED; nightly medium visual rows only (no critical/high open for a private draft).
