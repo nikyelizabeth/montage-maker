@@ -1,0 +1,78 @@
+{
+  "results": [
+    {
+      "name": "null device at 48 kHz",
+      "pass": true,
+      "detail": {
+        "ok": true
+      }
+    },
+    {
+      "name": "audio Clip shows Transpose",
+      "pass": true
+    },
+    {
+      "name": "audio transpose applied",
+      "pass": true,
+      "detail": {
+        "sum": "Stretched 2.000 s → 2.000 s (96000 samples).",
+        "problem": ""
+      }
+    },
+    {
+      "name": "Stretch & pitch shows +2 after audio transpose",
+      "pass": true,
+      "detail": "2"
+    },
+    {
+      "name": "Ctrl K lists Transpose…",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "disabled": false,
+        "label": "Transpose…Edit"
+      }
+    },
+    {
+      "name": "piano roll shows Transpose with fold checkbox",
+      "pass": true,
+      "detail": {
+        "piano": true,
+        "transpose": true,
+        "fold": true
+      }
+    },
+    {
+      "name": "MIDI notes seeded at 60/64/67",
+      "pass": true,
+      "detail": [
+        60,
+        64,
+        67
+      ]
+    },
+    {
+      "name": "MIDI transpose applied",
+      "pass": true,
+      "detail": {
+        "sum": "Transposed up 2 semitones.",
+        "problem": "",
+        "pitches": [
+          62,
+          66,
+          69
+        ]
+      }
+    },
+    {
+      "name": "MIDI pitches moved +2",
+      "pass": true,
+      "detail": [
+        62,
+        66,
+        69
+      ]
+    }
+  ],
+  "failed": 0
+}

@@ -826,6 +826,13 @@
       "Edit > Playback"
     ]
   },
+  "music.captureMidi": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.recoverMidi": {
     "shortcut": null,
     "also": [],
@@ -1324,6 +1331,13 @@
       "Edit > Music clip"
     ]
   },
+  "music.transpose": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.clipTune": {
     "shortcut": null,
     "also": [],
@@ -1491,13 +1505,6 @@
     "shortcut": null,
     "also": [],
     "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "music.captureMidi": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
     "local": false,
     "menu": []
   },

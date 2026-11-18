@@ -34,6 +34,8 @@ const click = (sel, ms = 600) => app.ev(`
   const el = document.querySelector(${JSON.stringify(sel)})
   if (!el) throw new Error('missing ' + ${JSON.stringify(sel)})
   el.click(); await new Promise((r) => setTimeout(r, ${ms})); return true`)
+/** Scope to a visible lower-panel tab (piano roll stays mounted while hidden, so bare querySelector hits MIDI first). */
+const inPanel = (panel, sel) => `${panel}:not([hidden]) ${sel}`
 const setNumber = (sel, v) => app.ev(`
   const el = document.querySelector(${JSON.stringify(sel)})
   if (!el) throw new Error('missing ' + ${JSON.stringify(sel)})
@@ -46,6 +48,8 @@ const selectClip = () => app.ev(`
   const init = { bubbles: true, cancelable: true, button: 0, clientX: r.left + 20, clientY: r.top + 10 }
   for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) el.dispatchEvent(t.startsWith('pointer') ? new PointerEvent(t, { ...init, isPrimary: true, pointerId: 1 }) : new MouseEvent(t, init))
   await new Promise((r) => setTimeout(r, 600)); return true`)
+const clipRoot = '#lower-body-clip'
+const pianoRoot = '#lower-body-piano'
 
 try {
   const file = await app.makeProject({ name: 'r14-transpose', panels: [{ rect: { x: 0, y: 0, w: 1, h: 1 }, media: 'images/photo01.png' }] })
@@ -84,23 +88,29 @@ try {
   await selectClip()
   await click('[data-testid="lower-tab-clip"]', 700)
   await app.ev(`
-    const s = [...document.querySelectorAll('[data-testid="music-inspector"] button')].find((b) => b.textContent.trim() === 'Clip')
+    const host = document.querySelector(${JSON.stringify(clipRoot)})
+    const s = [...(host?.querySelectorAll('[data-testid="music-inspector"] button') ?? [])].find((b) => b.textContent.trim() === 'Clip')
     if (s) { s.click(); await new Promise((r) => setTimeout(r, 500)) }
-    const g = [...document.querySelectorAll('details.inspector-group')].find((d) => d.querySelector('summary')?.textContent.trim() === 'Transpose')
+    const g = [...(host?.querySelectorAll('details.inspector-group') ?? [])].find((d) => d.querySelector('summary')?.textContent.trim() === 'Transpose')
     if (g) g.open = true
-    return !!document.querySelector('[data-testid="clip-transpose"]')`)
-  check('audio Clip shows Transpose', await app.ev(`return !!document.querySelector('[data-testid="insp-transpose-semitones"]')`))
-  await setNumber('[data-testid="insp-transpose-semitones"]', 2)
-  await click('[data-testid="insp-transpose-apply"]', 800)
+    return !!host?.querySelector('[data-testid="clip-transpose"]')`)
+  check('audio Clip shows Transpose', await app.ev(`return !!document.querySelector(${JSON.stringify(inPanel(clipRoot, '[data-testid="insp-transpose-semitones"]'))})`))
+  await setNumber(inPanel(clipRoot, '[data-testid="insp-transpose-semitones"]'), 2)
+  await click(inPanel(clipRoot, '[data-testid="insp-transpose-apply"]'), 800)
   for (let n = 0; n < 40; n++) {
-    const sum = await app.ev(`return document.querySelector('[data-testid="insp-transpose-summary"]')?.textContent ?? ''`)
-    const problem = await app.ev(`return document.querySelector('[data-testid="insp-transpose-problem"]')?.textContent ?? ''`)
-    if (sum || problem) { check('audio transpose applied', /samples|Stretched|s →/.test(sum) && !problem, { sum, problem }); break }
+    const sum = await app.ev(`return document.querySelector(${JSON.stringify(inPanel(clipRoot, '[data-testid="insp-transpose-summary"]'))})?.textContent ?? ''`)
+    const problem = await app.ev(`return document.querySelector(${JSON.stringify(inPanel(clipRoot, '[data-testid="insp-transpose-problem"]'))})?.textContent ?? ''`)
+    if (sum || problem) { check('audio transpose applied', /samples|Stretched|s →|→/.test(sum) && !problem, { sum, problem }); break }
     await wait(500)
     if (n === 39) check('audio transpose applied', false, { sum, problem })
   }
-  const pitch = await app.ev(`return document.querySelector('[data-testid="insp-clip-stretch-pitch"]')?.value ?? null`)
+  const pitch = await app.ev(`return document.querySelector(${JSON.stringify(inPanel(clipRoot, '[data-testid="insp-clip-stretch-pitch"]'))})?.value ?? null`)
   check('Stretch & pitch shows +2 after audio transpose', pitch === '2' || pitch === '2.0', pitch)
+  await app.ev(`
+    const el = document.querySelector(${JSON.stringify(inPanel(clipRoot, '[data-testid="clip-transpose"]'))})
+    el?.scrollIntoView({ block: 'center' })
+    const g = el?.closest('details'); if (g) g.open = true
+    await new Promise((r) => setTimeout(r, 400)); return !!el`)
   await app.shot(path.join(shotsDir, 'r14-transpose-audio-mirage-1366x768.png'))
 
   // Ctrl K lists Transpose…
@@ -122,13 +132,18 @@ try {
   // --- MIDI transpose (piano roll mount) ---
   await click('[data-testid="lower-tab-piano"]', 700)
   await wait(500)
-  const midiUi = await app.ev(`return { piano: !!document.querySelector('[data-testid="piano-roll"]'), transpose: !!document.querySelector('[data-testid="clip-transpose"]'), fold: !!document.querySelector('[data-testid="insp-transpose-fold"]') }`)
+  const midiUi = await app.ev(`return { piano: !!document.querySelector(${JSON.stringify(inPanel(pianoRoot, '[data-testid="piano-roll"]'))}), transpose: !!document.querySelector(${JSON.stringify(inPanel(pianoRoot, '[data-testid="clip-transpose"]'))}), fold: !!document.querySelector(${JSON.stringify(inPanel(pianoRoot, '[data-testid="insp-transpose-fold"]'))}) }`)
   check('piano roll shows Transpose with fold checkbox', midiUi.piano && midiUi.transpose && midiUi.fold, midiUi)
-  const beforePitches = await app.ev(`return [...document.querySelectorAll('[data-testid="piano-note"]')].map((n) => Number((n.getAttribute('aria-label') || '').match(/Pitch (\\d+)/)?.[1])).filter((p) => Number.isFinite(p)).sort((a, b) => a - b)`)
+  // Scroll the C4 area into view so all three seeded notes are in the visible grid.
+  await app.ev(`
+    const sc = document.querySelector(${JSON.stringify(inPanel(pianoRoot, '[data-testid="piano-scroll"]'))})
+    if (sc) sc.scrollTop = (127 - 72) * 20
+    return sc?.scrollTop ?? null`)
+  await wait(300)
+  const beforePitches = await app.ev(`return [...document.querySelectorAll(${JSON.stringify(inPanel(pianoRoot, '[data-testid="piano-note"]'))})].map((n) => Number((n.getAttribute('aria-label') || '').match(/Pitch (\\d+)/)?.[1])).filter((p) => Number.isFinite(p)).sort((a, b) => a - b)`)
   check('MIDI notes seeded at 60/64/67', JSON.stringify(beforePitches) === JSON.stringify([60, 64, 67]), beforePitches)
   await app.ev(`
-    const fold = document.querySelector('[data-testid="insp-transpose-fold"]')
-    const root = fold?.closest('[data-testid="clip-transpose"]') ?? document.querySelector('[data-testid="clip-transpose"]')
+    const root = document.querySelector(${JSON.stringify(inPanel(pianoRoot, '[data-testid="clip-transpose"]'))})
     const input = root?.querySelector('[data-testid="insp-transpose-semitones"]')
     if (!input) throw new Error('no MIDI transpose field')
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '2')
@@ -138,13 +153,17 @@ try {
     await new Promise((r) => setTimeout(r, 600))
     return true`)
   const midiResult = await app.ev(`
-    const root = document.querySelector('[data-testid="insp-transpose-fold"]')?.closest('[data-testid="clip-transpose"]') ?? document.querySelector('[data-testid="clip-transpose"]')
+    const root = document.querySelector(${JSON.stringify(inPanel(pianoRoot, '[data-testid="clip-transpose"]'))})
     const sum = root?.querySelector('[data-testid="insp-transpose-summary"]')?.textContent ?? ''
     const problem = root?.querySelector('[data-testid="insp-transpose-problem"]')?.textContent ?? ''
-    const pitches = [...document.querySelectorAll('[data-testid="piano-note"]')].map((n) => Number((n.getAttribute('aria-label') || '').match(/Pitch (\\d+)/)?.[1])).filter((p) => Number.isFinite(p)).sort((a, b) => a - b)
+    const pitches = [...document.querySelectorAll(${JSON.stringify(inPanel(pianoRoot, '[data-testid="piano-note"]'))})].map((n) => Number((n.getAttribute('aria-label') || '').match(/Pitch (\\d+)/)?.[1])).filter((p) => Number.isFinite(p)).sort((a, b) => a - b)
     return { sum, problem, pitches }`)
   check('MIDI transpose applied', /Transposed up 2/.test(midiResult.sum) && !midiResult.problem, midiResult)
   check('MIDI pitches moved +2', JSON.stringify(midiResult.pitches) === JSON.stringify([62, 66, 69]), midiResult.pitches)
+  await app.ev(`
+    const el = document.querySelector(${JSON.stringify(inPanel(pianoRoot, '[data-testid="clip-transpose"]'))})
+    el?.scrollIntoView({ block: 'nearest' })
+    await new Promise((r) => setTimeout(r, 400)); return !!el`)
   await app.shot(path.join(shotsDir, 'r14-transpose-midi-mirage-1366x768.png'))
 
   // Light theme shot of MIDI transpose for help contrast check
@@ -158,5 +177,5 @@ try {
 const failed = results.filter((r) => !r.pass)
 writeFileSync(path.join(shotsDir, 'r14-transpose.json'), JSON.stringify({ results, failed: failed.length }, null, 2))
 console.log(failed.length ? `FAILED ${failed.length}` : 'ALL PASS', JSON.stringify(results))
-await app.close()
+await app.stop()
 process.exit(failed.length ? 1 : 0)

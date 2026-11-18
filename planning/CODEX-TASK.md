@@ -1,11 +1,11 @@
-﻿## STATE (updated 2026-11-18T17:28:00Z by cursor)
-Last commit: (this checkpoint)
-Done: cp1+2 code + harness script + registry (TransposeControls mounts, music.transpose, inventory, studioNav); typecheck clean; transpose 8/8; studioNav+reachability 21/21
-Next action: npm run build; harness r14-transpose; help + COVERAGE; full npm test; final commit
+﻿## STATE (updated 2026-11-18T18:15:00Z by cursor)
+Last commit: (this final commit)
+Done: all 3 checkpoints — TransposeControls MIDI+audio, music.transpose Ctrl K, help+shots+COVERAGE; harness 9/9; full npm test 5992/5982/0 fail/10 skip
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none after this commit
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus,cursor
 Id: R14-transpose-b

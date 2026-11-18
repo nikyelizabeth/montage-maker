@@ -2,21 +2,23 @@
 
 Move music up or down by whole semitones: MIDI clips note by note, audio clips as a whole. Polyphonic note editing (changing single notes inside a chord of recorded audio) is not available.
 
+![Transpose on an audio clip: interval +2, Apply, Stretch & pitch pitch field shows 2](images/transpose-audio.png)
+
 ## Use it
 
-The transpose engine is built and tested; the **Transpose** controls are not in the app yet. Until they ship:
+1. Select an **audio clip** or open a **MIDI clip** in the piano roll.
+2. Open the **Transpose** group (Clip Inspector for audio; MIDI notes Inspector or the piano roll for MIDI).
+3. Set the **Interval (semitones)** with the − / + buttons or by typing a whole number.
+4. For MIDI only: optionally tick **Fold out-of-range notes by octaves** if a large interval would push notes outside 0–127.
+5. Press **Apply**. One undo step undoes the change.
 
-- **Audio clip:** select the clip, open **Stretch & pitch** in the Inspector, set **Pitch (semitones)** and press **Apply stretch**. Transpose uses this same render, so the result, undo and cache are identical.
-- **MIDI clip:** in the piano roll, select all notes and move them up or down; set the clip's key under **Key and scale** in the piano roll.
+Audio transpose adds the interval to the clip's Stretch & pitch setting and uses the same render path (timing, warp markers and pitch correction stay). MIDI transpose moves every note of that clip and moves the clip's key with it.
 
-When the Transpose controls ship, one step will:
-
-1. Move every note of the chosen MIDI clips by the interval, as one undo step. A clip's key and scale move with it.
-2. Add the interval to the pitch of the chosen audio clips (timing, warp markers and pitch correction are kept).
+![Transpose on a MIDI clip in the piano roll: fold checkbox and Apply](images/transpose-midi.png)
 
 ## Shortcuts
 
-None yet.
+- **Ctrl K → Transpose…** focuses the interval field (open a clip first).
 
 ## Limits
 
@@ -28,4 +30,4 @@ None yet.
 
 ## Evidence
 
-Engine and fixtures: `test/transpose.test.ts` (R14-transpose). No screenshot yet: the controls are not in the app.
+Harness `planning/app/checks/r14-transpose.mjs` (audio + MIDI Apply, Ctrl K). Fixtures: `test/transpose.test.ts`.
