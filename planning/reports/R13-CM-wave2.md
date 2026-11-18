@@ -15,6 +15,8 @@ Log `planning/logs/autocheck-A-20261118-003952.log`: the ONLY 3 FAILs are `new l
 
 Third run (2026-11-18, after 4e86fb490): unchanged — wave1 file still `Status: queued` in queue-hold, the 4 stray files are still `A` in the index. Autocheck 00:40:57 (`autocheck-A-20261118-004052.log`) is the same lint:boundaries cause. NEW: other non-owned files are also staged in the index by someone else (`src/renderer/src/App.tsx`, `components/music/MusicInspector.tsx`, `components/music/focusFields.ts`, `store/musicEdits.ts`, `src/shared/commands.ts`); not touched, not committed (path-limited commit again). The runner should stop re-launching this task until wave1 is done.
 
+Fourth run (2026-11-18, after 42a8a646c): unchanged — wave1 still `Status: queued` in queue-hold; `git status --short -- src docs test` still shows the 4 stray `A` files plus other agents' staged edits (and now also staged `test/j2kProbe.scratch.test.ts`, `test/tmpMeasureFrameDrift.test.ts`, docs/help + fixtures). Autocheck 00:41:48 (`autocheck-A-20261118-004142.log` lines 32-34) = same 3 stray-file FAILs only. Path-limited commit again; nothing else touched.
+
 ## Manager: delete
 - `src/renderer/src/musicVideo/` (MusicVideoAssists.tsx, assistState.ts, cmWave1.ts, musicVideoAssists.css) — also unstage first (`git restore --staged src/renderer/src/musicVideo`).
 
