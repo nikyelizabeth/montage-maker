@@ -173,6 +173,13 @@
     "local": false,
     "menu": []
   },
+  "library.beatsUndo": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "browser.back": {
     "shortcut": null,
     "also": [],

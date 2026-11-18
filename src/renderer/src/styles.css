@@ -1170,7 +1170,14 @@ summary.monitor-box-head { cursor: pointer; }
 .arr-toolbar { display: flex; align-items: center; gap: 12px; padding: 4px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .music-section-title { margin: 0; font-size: var(--font-sm); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .arr-toolbar button[aria-pressed='true'] { background: var(--accent); color: var(--accent-fg); }
-.arr-hint { color: var(--muted); font-size: var(--font-xs); }
+.beat-strip { position: relative; height: 48px; margin: 4px 12px; background: var(--surface-arrange); border: 1px solid var(--border); border-radius: 4px; cursor: crosshair; overflow: hidden; }
+.beat-onset { position: absolute; bottom: 0; width: 1px; height: 30%; background: var(--muted); opacity: 0.7; pointer-events: none; }
+.beat-line { position: absolute; top: 20%; bottom: 0; width: 7px; margin-left: -3px; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: ew-resize; }
+.beat-line::before { content: ''; position: absolute; left: 3px; top: 0; bottom: 0; width: 1px; background: var(--muted); }
+.beat-line.is-bar { top: 0; }
+.beat-line.is-bar::before { width: 2px; left: 2px; background: var(--accent); }
+.beat-line.is-selected::before, .beat-line:focus-visible::before { width: 3px; left: 2px; background: var(--accent-2); }
+.beat-line:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }.arr-hint { color: var(--muted); font-size: var(--font-xs); }
 .arr-height-label { color: var(--muted); font-size: var(--font-xs); }
 .arr-more { display: flex; flex-direction: column; gap: 8px; max-width: 280px; }
 .arr-scroll { position: relative; background: var(--surface-arrange); overflow: auto; max-height: var(--arr-h, 40vh); min-height: 120px; }

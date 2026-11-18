@@ -97,6 +97,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('library.addToProject', 'Library: Add selection to project', 'Edit', 'LibraryView registerCommands(addToProject)', 'Add the selected Library items to the open project', { needs: ['unlocked', 'project-writable'] }),
   def('library.favorite', 'Library: Favourite selection', 'Edit', 'LibraryView registerCommands(favorite)', 'Mark the selected Library items as favourites, or take them out if all already are', { needs: ['unlocked'] }),
   def('library.analyseMusic', 'Detect tempo and Key & chords', 'Tools', 'MusicAnalysisPanel registerCommands(analyse)', 'Detect the tempo, beats, key and chords of the sample picked in the Sample library, with a confidence for each; you can correct them', { needs: ['unlocked'], shortLabel: 'Analyse' }),
+  def('library.beatsUndo', 'Undo beat edit', 'Edit', 'MusicAnalysisPanel registerCommands(beatsUndo)', 'Undo the last change you made to the beats or bars of the picked sample (add, move, delete, bar start)', { needs: ['unlocked'], shortLabel: 'Undo beat' }),
   def('browser.back', 'Browser: Back', 'Tools', 'window.api.browser.do(back)', 'Go back one page in the open Browser tab', { needs: ['unlocked'] }),
   def('browser.forward', 'Browser: Forward', 'Tools', 'window.api.browser.do(forward)', 'Go forward one page in the open Browser tab', { needs: ['unlocked'] }),
   def('browser.reload', 'Browser: Reload page', 'Tools', 'window.api.browser.do(reload)', 'Reload the page in the open Browser tab', { needs: ['unlocked'] }),

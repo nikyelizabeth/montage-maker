@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button'
 import { Badge } from '../../ui/Display'
 import { Select, TextField } from '../../ui/Fields'
 import { registerCommands } from '../../store/commands'
+import { BeatOverlay } from './BeatOverlay'
 import { correctMusic, detectMusic, storedMusic } from '../../store/musicAnalysis'
 import { CHORD_QUALITIES, PITCH_NAMES, chordName, keyName, type ChordQuality, type KeyMode } from '../../../../shared/music/musicDetect'
 import {
@@ -70,21 +71,40 @@ export function MusicAnalysisPanel({ id, onResult }: { id: string; onResult?: (m
       setError('The audio could not be analysed.')
     } finally { setBusy(false) }
   }
-  const correct = async (c: MusicCorrection | null): Promise<void> => {
+  const correct = async (c: MusicCorrection | null): Promise<boolean> => {
     setError('')
     try {
       const r = await correctMusic(id, c)
-      if (r.ok) setMusic(r.music)
-      else setError(r.error)
+      if (r.ok) { setMusic(r.music); return true }
+      setError(r.error)
     } catch {
       setError('The correction could not be saved.')
     }
+    return false
+  }
+  // Beat edits: one undo step each. The stack holds the correction before each edit (null = the detection alone).
+  const [beatHistory, setBeatHistory] = useState<(MusicCorrection | null)[]>([])
+  useEffect(() => { setBeatHistory([]) }, [id])
+  const editBeats = async (c: MusicCorrection): Promise<void> => {
+    if (!music) return
+    const before = correctionOf(music)
+    if (await correct(c)) setBeatHistory((h) => [...h.slice(-99), Object.keys(before).length > 0 ? before : null])
+  }
+  const undoBeats = async (): Promise<void> => {
+    const prev = beatHistory[beatHistory.length - 1]
+    if (prev === undefined) return
+    if (await correct(prev)) setBeatHistory((h) => h.slice(0, -1))
   }
 
   // Ctrl K: bound while this panel (a picked sample) is on screen.
   const run = useRef(analyse)
   run.current = analyse
-  useEffect(() => registerCommands({ 'library.analyseMusic': { run: () => void run.current() } }), [])
+  const undoRun = useRef(undoBeats)
+  undoRun.current = undoBeats
+  useEffect(() => registerCommands({
+    'library.analyseMusic': { run: () => void run.current() },
+    'library.beatsUndo': { run: () => void undoRun.current() }
+  }), [])
 
   const setBpm = (bpm: number): void => {
     if (!music) return
@@ -107,13 +127,13 @@ export function MusicAnalysisPanel({ id, onResult }: { id: string; onResult?: (m
   }
 
   const sec = (s: number): string => (music ? `${(s / music.sampleRate).toFixed(2)} s` : '')
-  const anyCorrected = !!music && (music.corrected.tempo || music.corrected.key || music.corrected.chords)
+  const anyCorrected = !!music && (music.corrected.tempo || music.corrected.key || music.corrected.chords || music.corrected.beats || music.corrected.downbeats)
 
   return (
     <section className="music-analysis" aria-label="Tempo, key and chords" data-testid={`music-analysis-${id}`}>
       <div className="arr-toolbar">
         <Button disabled={busy} data-testid={`music-analyse-${id}`} onClick={() => void analyse()}>Analyse</Button>
-        <Button disabled={!anyCorrected} data-testid={`music-reset-${id}`} onClick={() => void correct(null)}>Reset to detected</Button>
+        <Button disabled={!anyCorrected} data-testid={`music-reset-${id}`} onClick={() => void correct(null).then((ok) => { if (ok) setBeatHistory([]) })}>Reset to detected</Button>
         {busy && <span role="status" className="muted small">Analysing…</span>}
         {error && <span role="alert" className="ui-hint ui-tone-error" data-testid={`music-error-${id}`}>{error}</span>}
       </div>
@@ -132,6 +152,7 @@ export function MusicAnalysisPanel({ id, onResult }: { id: string; onResult?: (m
               onKeyDown={(e) => { if (e.key === 'Enter') setBpm(Number(bpmDraft)) }} />
             <Button disabled={!bpmDraft.trim()} data-testid={`music-bpm-set-${id}`} onClick={() => setBpm(Number(bpmDraft))}>Set tempo</Button>
           </div>
+          <BeatOverlay id={id} music={music} onEdit={(c) => void editBeats(c)} canUndo={beatHistory.length > 0} onUndo={() => void undoBeats()} />
           <div className="arr-toolbar" data-testid={`music-key-${id}`}>
             <Select label="Key" value={music.key ? `${music.key.tonic}:${music.key.mode}` : 'none'} options={KEY_OPTIONS} testId={`music-key-select-${id}`} onChange={setKey} />
             <Confidence value={music.key?.confidence ?? 0} corrected={music.corrected.key} testId={`music-key-conf-${id}`} />

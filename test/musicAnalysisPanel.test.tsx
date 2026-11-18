@@ -136,6 +136,73 @@ test('detect -> correct (halve, typed bpm, no key, chord) -> reset', async () =>
   assert.equal(calls.filter((c) => c === 'detect').length, detects)
 })
 
+test('R14-beats overlay: add / move / bar start / delete / snap, one undo each, reset', async () => {
+  act(() => root.render(h(MusicAnalysisPanel, { id: 'a1' })))
+  await flush()
+  assert.deepEqual([0, 1, 2].map((i) => has(`beat-a1-${i}`)), [true, true, true])
+  assert.equal(has('beat-a1-3'), false)
+  assert.equal((q('beat-undo-a1') as HTMLButtonElement).disabled, true)
+  // The strip is 1000 px wide for 144000 samples (144 samples per px).
+  const strip = q('beat-strip-a1')
+  strip.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 48, right: 1000, bottom: 48, x: 0, y: 0, toJSON: () => ({}) })
+  const stripClick = async (x: number): Promise<void> => {
+    await act(async () => { strip.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, clientX: x })) })
+    await flush()
+  }
+  const mouse = async (id: string, type: string, x: number): Promise<void> => {
+    await act(async () => { q(id).dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, clientX: x })) })
+    await flush()
+  }
+  // Add (snap Beat, far from any beat: unsnapped 72000).
+  await stripClick(500)
+  assert.deepEqual(effective().beats, [0, 16000, 32000, 72000])
+  assert.equal((q('beat-undo-a1') as HTMLButtonElement).disabled, false)
+  // Snap: a click 5 px (720 samples) from the beat at 16000 lands on it, which is a duplicate -> no new beat.
+  const n = calls.length
+  await stripClick(Math.round(16000 / 144) + 5)
+  assert.equal(calls.length, n, 'a snapped duplicate changes nothing and sends nothing')
+  // Snap off: the exact position is kept.
+  await pick('beat-snap-a1', 'off')
+  await stripClick(250)
+  assert.deepEqual(effective().beats, [0, 16000, 32000, 36000, 72000])
+  // Move the beat at 36000 (index 3) to px 300 = 43200 by dragging.
+  await mouse('beat-a1-3', 'pointerdown', 250)
+  await mouse('beat-strip-a1', 'pointermove', 300)
+  await mouse('beat-strip-a1', 'pointerup', 300)
+  assert.deepEqual(effective().beats, [0, 16000, 32000, 43200, 72000])
+  // Bar start at index 1 (beats per bar 4 -> bars at 16000 and beyond).
+  await click('beat-a1-1')
+  await click('beat-bar-start-a1')
+  assert.deepEqual(effective().downbeats, [16000])
+  // Delete beat index 2.
+  await click('beat-a1-2')
+  await click('beat-delete-a1')
+  assert.deepEqual(effective().beats, [0, 16000, 43200, 72000])
+  assert.ok(has('beat-edited-a1'))
+  // Four edits plus the add = five undo steps; undo walks back one at a time.
+  await click('beat-undo-a1')
+  assert.deepEqual(effective().beats, [0, 16000, 32000, 43200, 72000])
+  await runCommandAct('library.beatsUndo')
+  assert.deepEqual(effective().downbeats, [0, 16000, 32000, 43200, 72000].filter((_b, i) => i % 4 === 0), 'bar start undone')
+  await click('beat-undo-a1')
+  await click('beat-undo-a1')
+  await click('beat-undo-a1')
+  assert.deepEqual(effective().beats, [0, 16000, 32000])
+  assert.equal((q('beat-undo-a1') as HTMLButtonElement).disabled, true)
+  // Reset clears every beat edit.
+  await click('beat-a1-0')
+  await click('beat-delete-a1')
+  assert.deepEqual(effective().beats, [16000, 32000])
+  await click('music-reset-a1')
+  assert.deepEqual(effective().beats, [0, 16000, 32000])
+  assert.equal((q('beat-undo-a1') as HTMLButtonElement).disabled, true, 'reset empties the beat undo stack')
+})
+
+async function runCommandAct(id: string): Promise<void> {
+  await act(async () => { await runCommand(id) })
+  await flush()
+}
+
 test('the command is unbound when no sample panel is on screen', async () => {
   act(() => root.render(h('div')))
   let ran = true

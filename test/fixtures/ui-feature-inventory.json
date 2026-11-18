@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 383,
+    "commands": 384,
     "menuEntries": 232,
     "withShortcut": 126,
     "localShortcuts": 120,
-    "commandSearchOnly": 159,
+    "commandSearchOnly": 160,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -1265,6 +1265,59 @@
           "kind": "panel",
           "where": "Sample library › picked sample › Tempo, key & chords",
           "label": "Analyse",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "library.beatsUndo",
+      "label": "Undo beat edit",
+      "shortLabel": "Undo beat",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicAnalysisPanel registerCommands(beatsUndo)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Sample library › picked sample › Beats",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Undo beat edit"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Sample library › picked sample › Beats",
+          "label": "Undo beat edit",
           "via": "direct"
         }
       ],
