@@ -1,5 +1,5 @@
-﻿## STATE (updated 2026-11-18 by claude-opus, run 4 — unchanged, still waiting; runner should hold this task until wave1 is done)
-Last commit: 42a8a646c (before this run); this run commits only STATE/report/log. Other agents' staged files (App.tsx, MusicInspector.tsx, focusFields.ts, musicEdits.ts, shared/commands.ts) are in the index — not mine, not committed
+﻿## STATE (updated 2026-11-18 by claude-opus, run 5 — unchanged, still waiting; each waiting commit re-triggers the same autocheck FAIL, so the runner should hold this task until wave1 is done)
+Last commit: 888039b4a (before this run); this run commits only STATE/report/log. Other agents' staged files (App.tsx, MusicInspector.tsx, focusFields.ts, musicEdits.ts, shared/commands.ts) are in the index — not mine, not committed
 Done: nothing — Depends R13-CM-wave1 not done (planning/queue-hold/R13-CM-wave1-waiting.md, Status queued, waiting on Manager: delete of src/renderer/src/musicVideo/). Autocheck 00:39:58 lint:boundaries FAIL = only those 3 stray staged files; not fixable without delete (see report)
 Next action: after R13-CM-wave1 is done, start cp1 (CM-3..6) — read wave1 report planning/reports/R13-CM-wave1.md first
 Failing: n/a (no code changed)
@@ -52,4 +52,9 @@ After commit(s) 4e82a0e..4e86fb4: typecheck exit 0, lint:boundaries exit 1. Log:
 
 ## Runner automatic check FAILED (2026-11-18T00:41:48)
 After commit(s) 4e86fb4..42a8a64: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-004142.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
+
+
+## Runner automatic check FAILED (2026-11-18T00:42:36)
+After commit(s) 42a8a64..888039b: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-004230.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
 

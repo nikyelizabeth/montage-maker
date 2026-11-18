@@ -17,6 +17,8 @@ Third run (2026-11-18, after 4e86fb490): unchanged — wave1 file still `Status:
 
 Fourth run (2026-11-18, after 42a8a646c): unchanged — wave1 still `Status: queued` in queue-hold; `git status --short -- src docs test` still shows the 4 stray `A` files plus other agents' staged edits (and now also staged `test/j2kProbe.scratch.test.ts`, `test/tmpMeasureFrameDrift.test.ts`, docs/help + fixtures). Autocheck 00:41:48 (`autocheck-A-20261118-004142.log` lines 32-34) = same 3 stray-file FAILs only. Path-limited commit again; nothing else touched.
 
+Fifth run (2026-11-18, after 888039b4a): unchanged. `planning/reports/R13-CM-wave1.md` still says `Result: waiting` (on the same Manager: delete); `git status --short src/` still shows the 4 stray `A` files under `src/renderer/src/musicVideo/` plus other agents' staged edits. Autocheck 00:42:36 has the same cause. Every waiting commit triggers a new autocheck FAIL and a relaunch, so this loop only ends when the Manager unstages and deletes the stray folder (then wave1 finishes, then wave2 can start).
+
 ## Manager: delete
 - `src/renderer/src/musicVideo/` (MusicVideoAssists.tsx, assistState.ts, cmWave1.ts, musicVideoAssists.css) — also unstage first (`git restore --staged src/renderer/src/musicVideo`).
 
