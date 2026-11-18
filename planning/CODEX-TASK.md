@@ -1,6 +1,6 @@
-﻿## STATE (updated 2026-11-18T19:51:42Z by cursor)
-Last commit: (this commit) PREP-1.6.15 waiting on FIX-REVIEW-1.6.15-ml + QA-1.6.15-rerun (cursor)
-Done: none (Depends unmet)
+﻿## STATE (updated 2026-11-18T19:53:18Z by cursor)
+Last commit: (this commit) PREP-1.6.15 2nd wait on FIX-REVIEW-1.6.15-ml + QA-1.6.15-rerun (cursor)
+Done: none (Depends unmet; 2nd wait)
 Next action: wait for FIX-REVIEW-1.6.15-ml (queue/0100z2a) then QA-1.6.15-rerun Result: done (drafts); only then version bump + NSIS prep
 Failing: none (prep not started)
 Files in progress (uncommitted): none for this task; entry dirty (do not commit): planning/app/shots/fx-editors-cp3-*.png, planning/app/shots/qa-ui/*, planning/reports/FLAKY-CANDIDATES.md, planning/reports/qa-ui-1.6.14.md, deleted planning/queue* leftovers, untracked Testing/, native/audio-service/src/PluginHost.cpp.tail.txt, vendor/ffmpeg-public-safe/
