@@ -32,6 +32,10 @@ Music-driven visual modulation, model and evaluation (checkpoint 1). The EP-2 mo
 - I can't fix this within the rules: agents may not delete or move files, and moving them into a layer folder would mean finishing someone else's R13-CM-wave1 work outside Owns. Manager: unstage + delete `src/renderer/src/musicVideo/` (or move it to planning/_to_delete/). After that lint:boundaries and the full-suite ratchet test pass.
 - This commit is limited to this task's planning files (pathspec commit), so none of the stray staged files are committed.
 
+## Run 3 (2026-11-18)
+- `npm run lint:boundaries`: exit 1; the only FAIL lines are the same three `src/renderer/src/musicVideo/` layer violations (assistState.ts, cmWave1.ts, MusicVideoAssists.tsx). Nothing changed since run 2.
+- Agents can't fix this, and each note commit re-triggers the autocheck, so further runs of this task only add noise. Manager: delete the stray folder (it is staged, never committed), file R14-modulation-video-b from the block below, and close this task.
+
 ## Checkpoint 2 (help + shots + COVERAGE): not done, on purpose
 There is no UI and no preview/export path that reads the bindings yet, so there's nothing to screenshot. A help page describing a control that does not exist would be untruthful. `docs/help/music-video/music-driven-visuals.md` stays the honest "Not available yet" stub. `docs/help/COVERAGE.md` is outside Owns (and has staged edits from another session), so it stays unchanged.
 
