@@ -1,39 +1,28 @@
 # QA-1.6.15-rerun
 
 Agent: cursor
-Result: waiting
-Commit under test: none (gates not started)
+Result: **done (drafts)**
+Commit under test: `069032932`
 Date: 2026-11-18
-Note: **2nd consecutive waiting session** on the same Depend (manager may move to queue-hold per 2026-11-10 12:18 rule).
+
+Canonical report: `planning/reports/QA-1.6.15.md` (Owns).
 
 ## Journey status
-Not re-checked this session — Depends unmet; no gates run.
+No new journey regressions; full npm test 6004 / 5994 pass / 0 fail / 10 skip after FIX-REVIEW-1.6.15-ml.
 
 ## What / why
-Re-run of the 1.6.15 QA gate after FIX-QA-1.6.15-estimate-btn-a11y and FIX-REVIEW-1.6.15-ml. CURRENT-RULES §1: a task whose Depends ids are not done is skipped with Result: waiting.
+Re-run of the 1.6.15 QA gate after FIX-QA-1.6.15-estimate-btn-a11y and FIX-REVIEW-1.6.15-ml.
 
-## Checkpoint — dependencies
+## Dependencies
 
 | Depend | Status | Evidence |
 |--------|--------|----------|
-| QA-1.6.15 | done (blocked) | planning/reports/QA-1.6.15.md; CODEX-LOG; sha 162a06ada |
-| FIX-QA-1.6.15-estimate-btn-a11y | done | CODEX-LOG; sha 05c5f6103 |
-| FIX-REVIEW-1.6.15-ml | **not done** | still `planning/queue/0100z2a-FIX-REVIEW-1.6.15-ml.md` Status: ready; no CODEX-LOG done line; no planning/reports/FIX-REVIEW-1.6.15-ml.md |
+| QA-1.6.15 | done (prior blocked) | sha `162a06ada` |
+| FIX-QA-1.6.15-estimate-btn-a11y | done | sha `05c5f6103` |
+| FIX-REVIEW-1.6.15-ml | done | sha `069032932`; report + CODEX-LOG |
 
-## Gates
-Not started (waiting on FIX-REVIEW-1.6.15-ml).
-
-## Dirty on entry (not committed)
-planning/app/shots/fx-editors-cp3-*.png, planning/app/shots/qa-ui/*, planning/reports/FLAKY-CANDIDATES.md, planning/reports/qa-ui-1.6.14.md, deleted planning/queue* leftovers from prior sessions, untracked Testing/, native/audio-service/src/PluginHost.cpp.tail.txt, vendor/ffmpeg-public-safe/.
-
-## Follow-ups
-1. Runner / Claude: promote and finish `0100z2a-FIX-REVIEW-1.6.15-ml` (Agents: claude-opus).
-2. Re-promote QA-1.6.15-rerun after that FIX is done; then run typecheck, health:check, full npm test, qa:ui pr + nightly.
-
-## Manager: delete
-none
+## Gates (summary)
+typecheck clean; health OK; audit 0; bench 0 fail; build + build:native ok; npm test 6004/5994/0 fail/10 skip; qa:ui pr 731/724/2/5 **blocking 0**; nightly 2873/2853/15/5 **blocking 0**; browser-clicks ENVIRONMENT-BLOCKED; test:native/Scarlett untested.
 
 ## Decisions
-- Result **waiting** (2nd session) — FIX-REVIEW-1.6.15-ml Depend still unmet; no partial gate run to avoid stale evidence before the medium/low review fixes land.
-- Left Status: ready so the runner can re-pick this task when the Depend is done (or manager moves to queue-hold after double-wait).
-- Did not create a follow-up queue file (scope unchanged; only blocked on Depend).
+- Result **done (drafts)** — no critical/high; gallery mediums remain in existing hold task.
