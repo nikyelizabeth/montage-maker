@@ -26,7 +26,7 @@ export interface FollowContext {
 
 /**
  * - none:  nothing to do (no report, a stale or foreign report, or the master is already matched).
- * - start: the master plays and the picture does not: seek to `seekSec`, then play.
+ * - start: the master started playing and the picture is paused: seek to `seekSec`, then play.
  * - stop:  the master stopped: pause, then seek to `seekSec` so the paused picture matches exactly.
  * - seek:  jump to `seekSec` while playing (loop, locate, stalled decoder); rate back to 1.
  * - rate:  keep playing at `rate` until the next frame (1 = hold).
@@ -36,11 +36,26 @@ export type FollowStep =
   | { kind: 'start' | 'stop' | 'seek'; seekSec: number }
   | { kind: 'rate'; rate: number; driftMs: number }
 
+/**
+ * Delivery jitter filter window (ms). Reports reach the renderer through main and IPC with a variable delay (measured
+ * 0-50 ms on a busy machine). Taken at face value, that variation reads as drift and the trim swings between its limits.
+ * Each report's arrival is instead placed at its service time plus the smallest delay seen in this window: the jitter is
+ * removed, the constant part of the delay stays uncompensated (spec 2b). The window is short so clock skew between the
+ * renderer and the service cannot bias it much (a normal 100 ppm clock over 1 s = 0.1 ms; a 1 % bad clock = 10 ms, still
+ * inside the fixture tolerances).
+ */
+export const JITTER_WINDOW_MS = 1000
+
 export class TransportFollower {
   private latest: { rep: TransportState; arrivedMs: number } | null = null
+  /** (arrival - service report time) of recent reports, renderer ms, for the jitter filter. */
+  private delays: { at: number; offset: number }[] = []
   private correcting = false
   /** Seq of the last stop report already acted on (a stopped master is acted on once per report). */
   private stopSeq = -1
+  /** The previous step saw a fresh playing report. The picture is started only when the master starts, so a picture the
+   *  person paused while the music plays stays paused. */
+  private masterWasPlaying = false
 
   private readonly policy: Readonly<DriftPolicy>
 
@@ -53,19 +68,31 @@ export class TransportFollower {
   onReport(rep: TransportState, arrivedMs: number): void {
     const l = this.latest
     if (l && rep.seq <= l.rep.seq && arrivedMs - l.arrivedMs < this.policy.staleMs) return
-    this.latest = { rep, arrivedMs }
+    if (l && rep.seq <= l.rep.seq) this.delays = [] // service restarted
+    const serviceMs = (rep.reportTimeNs ?? rep.hostTimeNs) / 1e6
+    const d = this.delays
+    d.push({ at: arrivedMs, offset: arrivedMs - serviceMs })
+    while (d.length && d[0]!.at < arrivedMs - JITTER_WINDOW_MS) d.shift()
+    let min = Infinity
+    for (const x of d) min = Math.min(min, x.offset)
+    // The report as if it had arrived with the least delay seen lately (never later than it really arrived).
+    this.latest = { rep, arrivedMs: Math.min(arrivedMs, serviceMs + min) }
   }
 
   /** Forget everything (project closed, follower turned off). */
   reset(): void {
     this.latest = null
+    this.delays = []
     this.correcting = false
     this.stopSeq = -1
+    this.masterWasPlaying = false
   }
 
   /** Called once per displayed frame with the preview clock's position and whether it is playing. */
   step(nowMs: number, followerSec: number, followerPlaying: boolean, ctx: FollowContext | null): FollowStep {
     const l = this.latest
+    const wasPlaying = this.masterWasPlaying
+    this.masterWasPlaying = false
     if (!l || !ctx || l.rep.master !== 'audio') return { kind: 'none', stale: false }
     const age = Math.max(0, nowMs - l.arrivedMs)
     if (age > this.policy.staleMs) {
@@ -92,9 +119,10 @@ export class TransportFollower {
       return { kind: 'stop', seekSec: Math.min(masterSec, lastFrameSec) }
     }
     this.stopSeq = -1
+    this.masterWasPlaying = true
     if (!followerPlaying) {
       this.correcting = false
-      return masterSec < lastFrameSec ? { kind: 'start', seekSec: masterSec } : { kind: 'none', stale: false }
+      return !wasPlaying && masterSec < lastFrameSec ? { kind: 'start', seekSec: masterSec } : { kind: 'none', stale: false }
     }
     const d = correctDrift(
       { followerSample: followerSec * sr + offset, masterSample, sampleRate: sr, masterPlaying: true, reportAgeMs: age, correcting: this.correcting },

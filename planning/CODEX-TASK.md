@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-17 by claude-opus)
-Last commit: (cp1 commit, this one)
-Done: cp1 pure follower adapter src/renderer/src/preview/follower.ts (TransportFollower: onReport/step -> none/start/stop/seek/rate via masterPosition + correctDrift); test/previewFollower.test.ts 18/18 incl. all 10 drift fixtures within tolerance.
-Next action: cp2 engine wiring behind a flag (preview/followTransport.ts + engine follow hook, followRate/followSeek), FLAGS.md row, harness on the null device.
+Last commit: cp2 (this one); cp1 83ae85f90
+Done: cp1 pure follower adapter (follower.ts). cp2 wiring: preview/followTransport.ts (flag TRANSPORT_FOLLOW, on after harness; window override __mmTransportFollow), engine follow hook + followRate/followSeek (trim keeps preview sound, state shows rate 1), jitter filter (least delay over 1 s) in the adapter, FLAGS.md row; previewFollower 21/21 + previewFollowTransport 2/2; harness planning/app/checks/r13-transport-follower.mjs 8/8 (null device, max 5.8 ms).
+Next action: cp3 help paragraph in docs/help/music/timecode-sync.md + COVERAGE row, help test; full npm test + build; report; CODEX-LOG; Status done.
 Failing: none
 Files in progress (uncommitted): none
 

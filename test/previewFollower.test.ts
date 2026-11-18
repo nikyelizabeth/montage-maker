@@ -79,7 +79,13 @@ function simulate(c: Case) {
   return { seeks, maxDriftMs, maxSlew, recoveredAt }
 }
 
-for (const raw of fx.cases) {
+// Measured in the app (r13-transport-follower harness, null device): reports every 43-95 ms with 0-50 ms delivery jitter.
+const appCases = [
+  { name: 'in-app delivery: 15 Hz reports, 0-50 ms jitter, +100 ppm', reportHz: 15, jitterMs: 50, followerPpm: 100, tol: { maxDriftMs: 25, maxSeeks: 0 } },
+  { name: 'in-app delivery: 15 Hz reports, 0-50 ms jitter, -1000 ppm', reportHz: 15, jitterMs: 50, followerPpm: -1000, tol: { maxDriftMs: 25, maxSeeks: 0 } },
+]
+
+for (const raw of [...fx.cases, ...appCases]) {
   const c: Case = { ...fx.defaults, ...raw } as Case
   test(`preview follower fixture: ${c.name}`, () => {
     const r = simulate(c)
@@ -113,6 +119,19 @@ test('master plays and the picture is paused: start at the heard position (outpu
   assert.equal(s.kind, 'start')
   // heard = 96000 + 10 ms (480) - 480 = 96000; video = (96000 - 4800) / 48000 = 1.9 s
   assert.ok(s.kind === 'start' && Math.abs(s.seekSec - 1.9) < 1e-9)
+})
+
+test('a picture paused by the person while the master plays stays paused until the master starts again', () => {
+  const f = new TransportFollower()
+  const ctx = ctxFor(48000)
+  f.onReport(report({ samplePosition: 48000, seq: 1, ns: 0, sampleRate: 48000 }), 0)
+  assert.equal(f.step(0, 0, false, ctx).kind, 'start')
+  assert.equal(f.step(16, 1, true, ctx).kind, 'rate')
+  assert.equal(f.step(32, 1, false, ctx).kind, 'none') // paused by the person
+  f.onReport(report({ samplePosition: 50000, seq: 2, ns: 40e6, sampleRate: 48000, playing: false }), 40)
+  assert.equal(f.step(48, 1, false, ctx).kind, 'stop')
+  f.onReport(report({ samplePosition: 50000, seq: 3, ns: 60e6, sampleRate: 48000 }), 60)
+  assert.equal(f.step(64, 1, false, ctx).kind, 'start')
 })
 
 test('never starts past the last video frame', () => {
