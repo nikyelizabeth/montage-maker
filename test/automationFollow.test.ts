@@ -6,7 +6,8 @@ import {
   audioClipSpan,
   automationFollowPrefOn,
   pointsUnderSpan,
-  planFollowSameTrackMove
+  planFollowSameTrackMove,
+  planFollowSameTrackMultiDelta
 } from '../src/shared/music/automationFollow'
 import { TempoMap } from '../src/shared/music/timebase'
 
@@ -132,6 +133,55 @@ test('grouped move of two adjacent clips keeps both boundary points with their o
   if (!r.ok) return
   const vol = r.section.automation!.find((c) => c.id === 'vol1')!
   assert.deepEqual(vol.points.map((p) => [p.pos, p.v]), [[sr, -6], [sr * 2, -3]])
+})
+
+function twoClipSection(points: { pos: number; v: number }[], bStart: number): MusicSection {
+  const s = section()
+  const c1 = s.tracks[0]!.clips![0]!
+  s.tracks[0]!.clips = [
+    { ...c1, id: 'A', start: 0, length: sr },
+    { ...c1, id: 'B', start: bStart, length: sr }
+  ]
+  s.automation = [{ id: 'vol1', prop: 'volume', target: 'a1', anchor: 'absolute', points: points.map((p) => ({ ...p, e: { k: 'linear' as const } })) }]
+  return s
+}
+
+test('M3: one curve moved by different deltas lands where the earlier moves left room', () => {
+  // A's points move onto B's current points; B moves further first so nothing is removed by mistake.
+  const s = twoClipSection([{ pos: 1000, v: -6 }, { pos: sr / 2, v: -4 }, { pos: sr * 2 + 1000, v: -3 }, { pos: sr * 2 + sr / 2, v: -2 }], sr * 2)
+  const tempo = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate)
+  const cmd = attachAutomationFollow(s, {
+    op: 'batch', label: 'Move clips',
+    commands: [{ op: 'moveClip', id: 'B', start: sr * 5 }, { op: 'moveClip', id: 'A', start: sr * 2 }]
+  }, { enabled: true, tempo, newCurveId })
+  const r = applyMusicCommand(s, cmd)
+  assert.equal(r.ok, true, r.ok ? '' : r.reason)
+  if (!r.ok) return
+  const vol = r.section.automation!.find((c) => c.id === 'vol1')!
+  assert.deepEqual(vol.points.map((p) => [p.pos, p.v]), [[sr * 2 + 1000, -6], [sr * 2 + sr / 2, -4], [sr * 5 + 1000, -3], [sr * 5 + sr / 2, -2]])
+})
+
+test('M3: points trading places (a cycle) keep the curve and every value', () => {
+  const s = twoClipSection([{ pos: 1000, v: -6 }, { pos: sr + 1000, v: -3 }], sr * 1.5)
+  s.tracks[0]!.clips![1]!.start = sr
+  const tempo = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate)
+  const plan = planFollowSameTrackMultiDelta(s.automation![0]!, [{ positions: [1000], deltaSec: 1 }, { positions: [sr + 1000], deltaSec: -1 }], sr, tempo)
+  const r = applyMusicCommand(s, { op: 'batch', label: 'swap', commands: plan })
+  assert.equal(r.ok, true, r.ok ? '' : r.reason)
+  if (!r.ok) return
+  const vol = r.section.automation!.find((c) => c.id === 'vol1')!
+  assert.deepEqual(vol.points.map((p) => [p.pos, p.v]), [[1000, -3], [sr + 1000, -6]])
+})
+
+test('M3: two moved points landing on one position keep the first; unmoved points on a destination are replaced', () => {
+  const s = twoClipSection([{ pos: 1000, v: -6 }, { pos: sr + 1000, v: -3 }, { pos: sr * 3 + 1000, v: -1 }], sr)
+  const tempo = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate)
+  const plan = planFollowSameTrackMultiDelta(s.automation![0]!, [{ positions: [1000], deltaSec: 3 }, { positions: [sr + 1000], deltaSec: 2 }], sr, tempo)
+  const r = applyMusicCommand(s, { op: 'batch', label: 'pile', commands: plan })
+  assert.equal(r.ok, true, r.ok ? '' : r.reason)
+  if (!r.ok) return
+  const vol = r.section.automation!.find((c) => c.id === 'vol1')!
+  assert.deepEqual(vol.points.map((p) => [p.pos, p.v]), [[sr * 3 + 1000, -6]])
 })
 
 test('follow off leaves a plain moveClip and does not touch automation', () => {

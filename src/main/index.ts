@@ -2334,7 +2334,8 @@ function registerIpc(): void {
   handle('clipboard:writeProtected', (_e, text: unknown) => writeProtectedClipboard(typeof text === 'string' ? text : ''))
   // Feature flags for the renderer. The dev override (unpackaged + MM_TEST_HOOKS=1 + isolated data + MM_FLAG_MUSIC_STUDIO=1) is the only way to turn Music Studio on.
   if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
-  handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true }))
+  // testHooks: read-only, lets the renderer install harness-only globals (no extra IPC power; main still gates every hook itself).
+  handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true, testHooks: testHooksOn(process.env, app.isPackaged) }))
   // UX-home-previews-complete-a: pause Home preview generation while a recording take is open.
   // audio:rec:status is broadcast to the renderer; main mirrors take open/close here without starting the audio service from projectPreviews.
   registerAudioIpc((channel, fn) => {

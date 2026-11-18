@@ -198,6 +198,7 @@ export function planFollowCopyPoints(
 /**
  * Same-track moves of one gesture, merged per curve and delta. A grouped move plans each curve ONCE over the union of
  * every moved point, so a point on one clip's boundary is not taken for a collision by the neighbouring moved clip.
+ * A curve moved by several deltas is planned once by `planFollowSameTrackMultiDelta`.
  */
 type SameTrackAcc = Map<string, { curve: AutomationCurve; positions: Set<number>; deltaSec: number }>
 
@@ -210,9 +211,86 @@ function addSameTrack(acc: SameTrackAcc, under: readonly PointUnderClip[], delta
   }
 }
 
-function flushSameTrack(acc: SameTrackAcc, sr: number, tempo: TempoMap | undefined): AutomationCommand[] {
+/**
+ * One curve moved by DIFFERENT deltas in one gesture (e.g. a non-grouped multi-select with snapping). Every move is planned
+ * against the curve as the earlier commands of this plan leave it, so no command meets a point an earlier one removed or a
+ * position another moved point still holds:
+ * 1. a point under two moved clips keeps the first delta; two points landing on one position keep the first, the other is removed;
+ * 2. points that are not moved and sit on a destination are removed;
+ * 3. moves run in an order where each destination is free; a cycle (points trading places) is broken by removing one point
+ *    and adding it back at its destination after the others moved (the curve never empties: a cycle holds 2+ points).
+ */
+export function planFollowSameTrackMultiDelta(
+  curve: AutomationCurve,
+  rows: readonly { positions: readonly number[]; deltaSec: number }[],
+  sr: number,
+  tempo?: TempoMap
+): AutomationCommand[] {
+  if (sr <= 0) return []
+  const byPos = new Map(curve.points.map((p) => [p.pos, p] as const))
+  const dest = new Map<number, number>()
+  for (const row of rows) {
+    if (row.deltaSec === 0) continue
+    for (const pos of row.positions) {
+      if (dest.has(pos) || !byPos.has(pos)) continue
+      const s = pointSample(curve, pos, tempo)
+      const to = s === null ? null : posAtSample(curve, s + row.deltaSec * sr, tempo)
+      if (to !== null && to !== pos) dest.set(pos, to)
+    }
+  }
+  if (dest.size === 0) return []
   const out: AutomationCommand[] = []
-  for (const row of acc.values()) out.push(...planFollowSameTrackMove(row.curve, [...row.positions], row.deltaSec, sr, tempo))
+  const occ = new Set(byPos.keys())
+  const remove = (pos: number): void => {
+    out.push({ op: 'automationRemovePoint', curveId: curve.id, pos })
+    occ.delete(pos)
+  }
+  const claimed = new Set<number>()
+  for (const [pos, to] of [...dest]) {
+    if (claimed.has(to)) {
+      dest.delete(pos)
+      remove(pos)
+    } else claimed.add(to)
+  }
+  for (const to of claimed) if (occ.has(to) && !dest.has(to)) remove(to)
+  const pending = [...dest]
+  const readd: { to: number; p: AutomationPoint }[] = []
+  while (pending.length) {
+    let progressed = false
+    for (let i = 0; i < pending.length; ) {
+      const [pos, to] = pending[i]!
+      if (occ.has(to)) {
+        i++
+        continue
+      }
+      out.push({ op: 'automationMovePoint', curveId: curve.id, pos, to })
+      occ.delete(pos)
+      occ.add(to)
+      pending.splice(i, 1)
+      progressed = true
+    }
+    if (!progressed) {
+      const [pos, to] = pending.shift()!
+      readd.push({ to, p: byPos.get(pos)! })
+      remove(pos)
+    }
+  }
+  for (const { to, p } of readd) out.push({ op: 'automationAddPoint', curveId: curve.id, pos: to, v: p.v, e: cloneEasing(p.e) })
+  return out
+}
+
+function flushSameTrack(acc: SameTrackAcc, sr: number, tempo: TempoMap | undefined): AutomationCommand[] {
+  const perCurve = new Map<string, { curve: AutomationCurve; rows: { positions: number[]; deltaSec: number }[] }>()
+  for (const row of acc.values()) {
+    const entry = perCurve.get(row.curve.id) ?? { curve: row.curve, rows: [] }
+    entry.rows.push({ positions: [...row.positions], deltaSec: row.deltaSec })
+    perCurve.set(row.curve.id, entry)
+  }
+  const out: AutomationCommand[] = []
+  for (const { curve, rows } of perCurve.values()) {
+    if (rows.length === 1) out.push(...planFollowSameTrackMove(curve, rows[0]!.positions, rows[0]!.deltaSec, sr, tempo))
+    else out.push(...planFollowSameTrackMultiDelta(curve, rows, sr, tempo))
+  }
   return out
 }
 
