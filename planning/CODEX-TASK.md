@@ -1,12 +1,12 @@
-﻿## STATE (updated 2026-11-17T21:00 by claude-opus)
-Last commit: (this commit) cp1+cp2 code
-Done: store/monitorRecord.ts (window-level recorder status that survives a workspace switch; started in App), header REC indicator (components/music/MonitorRecordIndicator.tsx in Header.tsx), combinedPlayheadLink.videoSeekedLinked guard (no locate during a take; picture still scrubs). test/recordVideoMonitor.test.ts 5/5; combinedPlayheadLink + previewFollowTransport still pass; typecheck clean.
-Next action: harness check (record on null device in Music Video, switch workspaces, indicator + preview follows + take added), help page docs/help/music/record-video-monitor.md, report, full npm test + build, final commit.
+﻿## STATE (updated 2026-11-17T21:40 by claude-opus)
+Last commit: (this commit) final; before it 3910546a2
+Done: all checkpoints. cp1 monitor during record: harness r13-record-video-monitor 10/10 (picture follows the take in Music Video, max frame gap 8.6 ms). cp2 lifecycle: Music -> Music Video -> Video -> Music during a take keeps recording, take added on Stop; header REC badge from every studio; Music Video scrub never locates during a take. Help section + shot, COVERAGE, offline help, report planning/reports/R13-record-video-monitor.md. Full npm test 5895/5885/0 fail/10 skip; build ok; typecheck clean.
+Next action: none (task done). Follow-up for manager: main-side locate guard during a take (see report).
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: R13-record-video-monitor
