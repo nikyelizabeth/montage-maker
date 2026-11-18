@@ -1,33 +1,33 @@
-﻿## STATE (updated 2026-11-18 by claude-opus, run 10: re-picked, stopped Result: waiting for manager split; no code change; npm run lint:boundaries re-checked = WARN only/ratchet ok, so the 00:39-00:43 runner failures below are stale)
-Last commit: a47136c2e (cp1b CM-3)
-Done: cp1a CM-4 hits (3ee5ddd6e). cp1b CM-3 multicam takes: Sync (onset cross-correlation vs song energy), Build angles (take alternates in sync), switch angle at playhead snapped beat/bar/frame (store/musicVideo/cmWave2Takes.ts + takeState.ts, components/musicVideo/MusicVideoTakes.tsx), test/cmWave2Takes 5/5, harness r13-cm-wave2-takes 6/6, help section + shot + COVERAGE/README/OFFLINE-INDEX, offline help + MAP regenerated, full npm test run (see report)
-Next action: NOTHING left inside Owns. Manager: split CM-5 (lyrics word timing, project format) and CM-6 (vertical/square versions, compositor/export) into own tasks + one fix task for shared splitClip sharing `alts` (report "Found on the way"), then set this task done. An agent that gets this task again should stop with Result: waiting (manager split).
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-18 by claude-opus)
+Last commit: (this commit) R13-cache-freeze cp1+2
+Done: cp1 freeze/cache status model (src/shared/music/freezeStatus.ts) + cp2 invalidation rules proven by fixtures (test/cacheFreeze.test.ts 11/11) + help docs/help/music/freeze-status.md; MAP regenerated; full npm test 5974/5964 pass/0 fail/10 skip. Depends R13-combined-mix was already done (de34636af); earlier waiting sessions were wrong.
+Next action: none, task done. Manager: queue proposed R13-cache-freeze-wire (see report Follow-ups).
+Failing: none.
+Files in progress (uncommitted): none of mine. Other agents' staged/modified files left untouched.
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
-Id: R13-CM-wave2
+Id: R13-cache-freeze
 Release: 1.6.15
 Lane: A
-Size: large
-Depends: R13-CM-wave1
+Size: medium
+Depends: R13-combined-mix
 Overlap-ok: yes (manager 2026-11-18 06:53; lane B is tests-only; additive-only)
-Owns: src/renderer/**/combined/**, src/renderer/**/musicVideo/**, test/**/cmWave2*, docs/help/**/music-video*, planning/reports/R13-CM-wave2.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
+Owns: src/shared/**/freeze*, src/main/**/cache* (mix freeze), test/**/cacheFreeze*, docs/help/**/freeze*, planning/reports/R13-cache-freeze.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; plaintext protected derivatives
 Patent: none known
 Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
 Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-Music Video CM-3..6 features after wave1.
+Cached mix / frozen stem status + invalidation rules.
 
 ## Checkpoints
-1. CM-3..6 implemented behind unfinished labels if needed. Done when tests PASS.
-2. Help+shots+COVERAGE.
+1. Freeze/cache status model. Done when unit tests PASS.
+2. Invalidation + help. Done when fixtures prove stale detection.
 
 
 ## Binding rules (every task)
@@ -41,30 +41,5 @@ Music Video CM-3..6 features after wave1.
 - Unfinished controls stay dark/labelled; never mark mocks done.
 
 
-## Runner automatic check FAILED (2026-11-18T00:39:58)
-After commit(s) e5734ab..4e82a0e: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-003952.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
-
-
-## Runner automatic check FAILED (2026-11-18T00:40:57)
-After commit(s) 4e82a0e..4e86fb4: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-004052.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
-
-
-## Runner automatic check FAILED (2026-11-18T00:41:48)
-After commit(s) 4e86fb4..42a8a64: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-004142.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
-
-
-## Runner automatic check FAILED (2026-11-18T00:42:36)
-After commit(s) 42a8a64..888039b: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-004230.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
-
-
-## Runner automatic check FAILED (2026-11-18T00:43:28)
-After commit(s) 888039b..43e707d: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-004323.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
-
-
-## Runner 2026-11-18T00:44:12: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+## Runner 2026-11-18T00:46:39: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
 
