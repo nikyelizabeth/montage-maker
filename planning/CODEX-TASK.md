@@ -1,9 +1,9 @@
 ﻿## STATE (updated 2026-11-18 by claude)
-Last commit: 4b1ac437c 1.6.15 prep: pin PREP-1.6.15 report SHA e6e79dac0 in STATE/log (cursor)
-Done: none (checkpoint 1 blocked: electron binary missing, npm rebuild electron denied by permission mode)
-Next action: a human or runner with permission runs `npm rebuild electron` in montage-maker-dev (or otherwise restores node_modules/electron/dist/electron.exe), then re-runs checkpoint 1 and 2
-Failing: planning/hw.ps1 check planning/app/checks/mx5a-gr-meter.mjs -> electron.exe not found (node_modules/electron/dist missing); npm install reports "up to date"
-Files in progress (uncommitted): none
+Last commit: 11c452305 MX5a1 harness shot: blocked (Claude)
+Done: electron present (checkpoint 1 prerequisite met)
+Next action: manager decides whether a track with no inserts shows GR 0.0 dB (spec, check) or "—" (Mixer.tsx); then re-run checkpoint 1 and commit the shot
+Failing: `planning/hw.ps1 check planning/app/checks/mx5a-gr-meter.mjs` -> grMeters 0, grLabel "... gain reduction = null", dataGr "" (Mixer.tsx renders no role=meter GR when the engine sends no gr)
+Files in progress (uncommitted): planning/app/shots/mx5a-gr-meter-1280x800.png (not committed: GR cells show "—")
 
 # Task
 

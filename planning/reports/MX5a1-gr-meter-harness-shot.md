@@ -5,24 +5,43 @@ Result: blocked
 Date: 2026-11-18
 
 ## What was attempted
-- Checkpoint 1 (make electron available to the harness):
-  - `ls node_modules/electron` shows the package is present, but `node_modules/electron/dist` is missing, so `electron.exe` is absent. This is the same failure MX5a reported.
-  - `npm rebuild electron --prefix <worktree>` was refused by the permission mode (don't-ask).
-  - `npm rebuild electron` (simple form) was refused by the same permission mode.
-  - `npm install` ran and printed `up to date, audited 420 packages in 1s`. It did not fetch the Electron binary, so the missing `dist` stays missing.
-  - I did not run `node_modules/electron/install.js` directly. That would work around the refused rebuild, so I stopped there.
-- Checkpoint 2 (commit the shot, visual check at 1280x800): not started. There is no shot to commit or look at.
+- Checkpoint 1: run the check with electron present.
+  - `Glob node_modules/electron/dist/electron.exe` finds `node_modules\electron\dist\electron.exe`. Electron is installed. (An earlier attempt of mine wrongly concluded it was missing; that was an error and I have corrected it here.)
+  - Command: `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/mx5a-gr-meter.mjs`
+  - Output (verbatim):
+    ```
+    {
+     "size": "1280x800",
+     "strips": 4,
+     "grMeters": 0,
+     "grLabel": "Audio 1 gain reduction = null",
+     "dataGr": ""
+    }
+    ```
+  - Expected: `grMeters >= 1`, `grLabel` ending "gain reduction = 0.0 dB", `dataGr` "0.00". Not met.
+- Checkpoint 2: the check also wrote `planning/app/shots/mx5a-gr-meter-1280x800.png`. I looked at it.
+  - Four strips (Audio 1-4) and Master fit the Mixer at 1280x800; the meter column is not overlapped.
+  - The GR cell shows "—" for each strip, not 0.0 dB.
+  - The "WIDTH" label looks clipped ("WIDT!") in the strip stat row. Minor, but visible.
+  - The shot is not committed as acceptance evidence, because its GR cells show no reading.
 
-## Not run
-- `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/mx5a-gr-meter.mjs` was not run, because it would fail at launch with the missing electron.exe. No output to quote.
-- No typecheck or test was needed: no source changed.
+## Why checkpoint 1 fails (root cause)
+- `src/renderer/src/components/music/Mixer.tsx:247-251`: a GR `LevelMeter` (`role="meter"`, class `k-gr`) is rendered only when `grDb !== null`. When the engine sends no `gr` entry, the strip renders `<span class="mu-meter v k-gr mx-gr-empty" data-testid="mixer-gr-empty">—</span>` with no `role="meter"`. The check counts only `.mu-meter.k-gr[role="meter"]`, so it finds 0.
+- `src/shared/trackMeters.ts:12`: `gr` is "absent when no insert reports any". With no compressor on the track, the engine reports nothing, so the UI shows the placeholder.
+- The check script (`mx5a-gr-meter.mjs`) assumes the old behaviour: a 0 dB reading with no compressor. An earlier run (commit history: the previous report at `HEAD~1`) read `grMeters: 4` and `grLabel` "Audio 1 gain reduction = 0.0 dB". Current develop shows no reading, so the display or the engine report changed after that run.
+
+## Why I did not fix it
+- The task's Must-not-touch list forbids `src/`. The fix is either the display (`Mixer.tsx`: always show a 0.0 dB meter with no insert) or the engine report (`gr: [0]`). Picking one changes product behaviour, so it needs a manager decision.
+- Changing the check's selector to accept the placeholder would make the check pass without a real meter, which would hide the gap. I did not do that.
 
 ## Commits
-- None for the shot. Only planning files (STATE, this report, CODEX-LOG line) are committed.
+- `11c452305` (planning only): an earlier version of this report marked the task blocked on electron. That was wrong, and this report replaces it. The STATE and log line in that commit are superseded by this update.
 
-## Unblock
-- Someone with permission runs `npm rebuild electron` in `C:\Users\nickh\Projects\montage-maker-dev` (this fetches the Electron zip from GitHub), or allows that command so the agent can run it.
-- Then re-run the check command in checkpoint 1 and expect `grMeters >= 1`, `grLabel` ending in "gain reduction = 0.0 dB", and `dataGr` "0.00".
+## Unblock (decision needed)
+- Manager decides: should a track with no inserts show the GR meter at 0.0 dB (the MX5a spec and the check) or "—" (current `Mixer.tsx`)?
+  - If 0.0 dB: a small src change in `Mixer.tsx`/engine report, then re-run the check and commit the shot.
+  - If "—": update the check to assert the placeholder, and the MX5a acceptance text, then commit the shot.
+- Also check the clipped "WIDTH" label at 1280x800 in the strip stat row (CSS, `.mx-xmeters` or `stripExtraMetersView.tsx`).
 
 ## Follow-ups
-- None queued. The task stays blocked until electron is installed. Once it is, MX5a1 can be re-queued as ready.
+- Re-queue MX5a1 as ready once the decision above is recorded.
