@@ -2,6 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { applyMusicCommand, type MusicSection } from '../src/shared/music/model'
 import { armSafeReasonLabel, canArmRecordSafe } from '../src/shared/music/recordSafe'
+import { buildInstrumentScore } from '../src/shared/music/instrumentScore'
 import { bulkInactivePlan, inactiveCount, inactiveTrackIds, withoutInactiveTracks } from '../src/shared/music/inactiveTracks'
 
 function section(): MusicSection {
@@ -55,6 +56,27 @@ test('withoutInactiveTracks removes inactive tracks, their folder children and s
   assert.deepEqual(out.tracks[0].sends, [])
   assert.deepEqual([...inactiveTrackIds(withA2)].sort(), ['a2', 'a3', 'f1', 'r1'])
   assert.equal(inactiveCount(withA2), 3)
+})
+
+test('an inactive instrument track with a clip: its clip is dropped and the instrument score still builds', () => {
+  const clip = (id: string, trackId: string) => ({
+    id, trackId, startTick: 0, lengthTicks: 960,
+    notes: [{ id: `${id}n`, tick: 0, duration: 480, channel: 0, pitch: 60, velocity: 100 }], events: []
+  })
+  const inst = (id: string, inactive?: boolean) => ({ id, type: 'instrument' as const, name: id, gainDb: 0, pan: 0, mute: false, solo: false, ...(inactive ? { inactive: true } : {}) })
+  const base = section()
+  const s: MusicSection = { ...base, tracks: [...base.tracks, inst('i1', true), inst('i2')], midi: { formatVersion: 1, clips: [clip('c1', 'i1'), clip('c2', 'i2')] } }
+  const before = JSON.stringify(s)
+  const all = buildInstrumentScore({ ...s, tracks: s.tracks.map((t) => ({ ...t, inactive: undefined })) }, 0, 48000)
+  assert.equal(all.ok, true)
+  const out = withoutInactiveTracks(s)
+  assert.equal(JSON.stringify(s), before)
+  assert.deepEqual(out.midi?.clips.map((c) => c.id), ['c2'])
+  const r = buildInstrumentScore(out, 0, 48000)
+  assert.equal(r.ok, true)
+  if (!r.ok || !all.ok) return
+  assert.equal(r.value.tracks.length, all.value.tracks.length - 1)
+  assert.deepEqual(r.value.tracks.map((t) => t.id), ['i2'])
 })
 
 test('a parent cycle does not hang the inactive walk', () => {

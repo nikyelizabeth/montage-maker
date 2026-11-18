@@ -79,11 +79,13 @@ export function projectKeyRoot(keySig: string | null | undefined): number | null
 
 /**
  * Time-stretch ratio so a loop at `sourceBpm` plays at `projectBpm`.
- * ratio = project / source (clamped to E9 limits). Missing / invalid BPM → 1.
+ * E9 ratio is output length / base length, so ratio = source / project
+ * (a 100 BPM loop in a 150 BPM project plays at 0.667× length). Clamped to E9 limits.
+ * Missing / invalid BPM → 1.
  */
 export function ratioFromBpms(sourceBpm: number | undefined, projectBpm: number): number {
   if (!isFinitePos(sourceBpm) || !isFinitePos(projectBpm)) return 1
-  const r = projectBpm / sourceBpm
+  const r = sourceBpm / projectBpm
   return Math.min(MAX_RATIO, Math.max(MIN_RATIO, r))
 }
 

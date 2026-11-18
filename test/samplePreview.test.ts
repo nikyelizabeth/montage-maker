@@ -27,10 +27,10 @@ test('sanitize toggles: only explicit true enables sync', () => {
 
 test('ratioFromBpms stretches loop BPM to project BPM within E9 limits', () => {
   assert.equal(ratioFromBpms(120, 120), 1)
-  assert.equal(ratioFromBpms(100, 150), 1.5)
-  assert.equal(ratioFromBpms(150, 75), 0.5)
-  assert.equal(ratioFromBpms(20, 200), MAX_RATIO)
-  assert.equal(ratioFromBpms(200, 20), MIN_RATIO)
+  assert.ok(Math.abs(ratioFromBpms(100, 150) - 2 / 3) < 1e-9)
+  assert.equal(ratioFromBpms(150, 75), 2)
+  assert.equal(ratioFromBpms(200, 20), MAX_RATIO)
+  assert.equal(ratioFromBpms(20, 200), MIN_RATIO)
   assert.equal(ratioFromBpms(undefined, 120), 1)
 })
 
@@ -74,9 +74,12 @@ test('planSyncedSamplePreview: tempo sync alone', () => {
   )
   assert.equal(p.ok, true)
   if (!p.ok) return
-  assert.equal(p.ratio, 1.5)
+  // E9 ratio = output length / base length: faster project → shorter loop.
+  assert.ok(Math.abs(p.ratio - 2 / 3) < 1e-9)
   assert.equal(p.needsStretch, true)
-  assert.match(p.summary, /100 → 150/)
+  assert.match(p.summary, /100 → 150 BPM \(0\.667×\)/)
+  // A 2 s loop at 100 BPM previewed in a 150 BPM project lasts about 1.333 s.
+  assert.ok(Math.abs(2 * p.ratio - 4 / 3) < 1e-9)
 })
 
 test('planSyncedSamplePreview: key sync alone', () => {

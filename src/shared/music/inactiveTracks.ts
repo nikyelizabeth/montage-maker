@@ -1,6 +1,7 @@
 /**
  * Inactive tracks (1.6.14). A track marked `inactive` stays in the project with every setting, clip, insert and hosted
- * plug-in slot, but playback and export treat it as absent: nothing is loaded for it and nothing is processed.
+ * plug-in slot, but playback and export treat it as absent: it is not played or rendered. Its hosted plug-ins stay
+ * loaded (plug-in slots sync from the full section, so their state survives); they get no audio while it is inactive.
  * Reactivating clears the flag only, so the track returns exactly as it was.
  *
  * Control plane only: `withoutInactiveTracks` runs on the main process before the section is handed to the audio
@@ -32,7 +33,8 @@ export function inactiveTrackIds(section: Pick<MusicSection, 'tracks'>): Set<str
 
 /**
  * The section as playback and export see it: inactive tracks are removed, and sends that pointed at a removed
- * return are dropped from the remaining tracks. The input is never modified; with no inactive track it is returned as is.
+ * return are dropped from the remaining tracks. MIDI clips on removed tracks are dropped too (the instrument score
+ * refuses clips whose track is missing). The input is never modified; with no inactive track it is returned as is.
  */
 export function withoutInactiveTracks(section: MusicSection): MusicSection {
   const gone = inactiveTrackIds(section)
@@ -44,7 +46,9 @@ export function withoutInactiveTracks(section: MusicSection): MusicSection {
       if (!sends || !sends.some((x) => gone.has(x.to))) return t
       return { ...t, sends: sends.filter((x) => !gone.has(x.to)) }
     })
-  return { ...section, tracks }
+  const midi = section.midi
+  if (!midi || !midi.clips.some((c) => gone.has(c.trackId))) return { ...section, tracks }
+  return { ...section, tracks, midi: { ...midi, clips: midi.clips.filter((c) => !gone.has(c.trackId)) } }
 }
 
 /** Counts for the UI: how many tracks are marked inactive. */

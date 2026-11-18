@@ -1,37 +1,52 @@
-﻿## STATE (updated 2026-11-18T10:50:00Z by cursor)
-Last commit: (this commit) PREP-1.6.14 still waiting
-Done: re-proved Depends QA-1.6.14 not done (report Result: waiting; FIX-REVIEW-1.6.14-ml Status: ready; no FIX report)
-Next action: stop — Result: waiting on QA-1.6.14; re-run prep after QA Result: done (drafts)
-Failing: none (no gates run)
+﻿## STATE (updated 2026-11-18 by claude-opus)
+Last commit: (this commit) cp1+2+6 M5 ratio, M2 inactive MIDI clips, L4 comment/help
+Done: cp1 (M5), cp2 (M2), cp6 (L4 via comment+help: plug-ins stay loaded)
+Next action: cp3 M3 automation follow batch union
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 Status: ready
-Model: sonnet
-Agents: claude-opus,cursor
-Id: PREP-1.6.14
+Model: opus
+Agents: claude-opus
+Id: FIX-REVIEW-1.6.14-ml
 Release: 1.6.14
-Requested: 2026-11-13 (PLAN-split-1.6.13-and-1.6.17; manager places)
 Lane: A
 Size: medium
-Depends: QA-1.6.14
-Owns: planning/reports/, docs/ release evidence; bounded fix follow-ups only
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; unrelated modules
-Tests: typecheck; targeted audited feature tests; full npm test and npm run build at final checkpoint where applicable
-Start-NOW: no
-Cursor-suitable: no
+Depends: REVIEW-1.6.14
+Overlap-ok: yes (manager 2026-11-18 02:52; release fix; additive-only, never remove lane B lines)
+Owns: src/shared/music/noteRepeat.ts, src/renderer/src/store/noteRepeat.ts, src/renderer/src/components/music/LowerPanel.tsx, src/main/audioIpc.ts (audio:noteRepeat:set only), src/main/instrumentLive.ts (expose wire map lookup only), src/shared/music/inactiveTracks.ts, src/main/audioPlaybackIpc.ts (plugin slot sync line only, if L4 option a), src/shared/music/automationFollow.ts, src/shared/music/automationWriteSelection.ts, src/shared/music/samplePreview.ts, docs/help (pages of these features), test/noteRepeat.test.ts, test/inactiveTracks.test.ts, test/automationFollow.test.ts, test/automationWriteSelection.test.ts, test/samplePreview.test.ts, planning/reports/
+Must-not-touch: stable checkout/data; runner/release scripts; native/ (no native change needed); project format (no new fields); planning/queue*
+Tests: typecheck; the five test files above; full npm test once before the last commit
+Patent: none known (fixes to existing Labs features; snap/fit rules unchanged)
 
 # Goal
-Prep for 1.6.14 release.
+Fix the medium and low findings of planning/reports/REVIEW-1.6.14.md (all in Labs features, default off). Read that report's
+Findings table first: it has the evidence lines and the failure examples.
 
 ## Checkpoints
-1. Confirm dependency reports and exact diff. Done when prerequisites are proved.
-2. Execute this gate. Done when every selected criterion mapped to evidence; no critical/high open.
-3. Record Agent/Result with actual outputs; commit validated work with '1.6.14 <area>: PREP-1.6.14 ... (<Agent>)'.
+1. **M5 synced preview ratio.** `ratioFromBpms` returns `sourceBpm / projectBpm` (E9 ratio = output length / base length).
+   Fix `test/samplePreview.test.ts` expectations (100 â†’ 150 BPM gives about 0.6667). Done when the tests pass and the summary text is right.
+2. **M2 inactive instrument tracks.** `withoutInactiveTracks` also drops `midi.clips` of removed tracks (input unchanged).
+   Test: an inactive instrument track with a clip, then `buildInstrumentScore` on the filtered section is ok and has one fewer wire track. Done when tested.
+3. **M3 automation follow, grouped moves.** For a `batch` of clip moves/duplicates, plan per curve over the union of all moved
+   points (or plan each command against the section after the previous ones ran). Test: two adjacent clips with boundary points
+   moved together by one clip length keep both points with their own values. Done when tested.
+4. **M4 write to selection, guard points.** Write current / snapshot / relative write add guard points (the current curve value)
+   just outside the range when needed, so `automationAtSample` outside [start, end) is unchanged. Tests for all three. Done when tested.
+5. **M1 + L1-L3 note repeat.** Main resolves the engine track from the live host's own wire map (renderer sends the track id;
+   absent â†’ `enginePath:false`). Republish when the host starts or the service restarts. Spread order in `audio:noteRepeat:set`
+   (`{ ...body, type, id }`). Remember the emit path per held pitch (no stuck note-off). Install `window.__mmNoteRepeat` only with
+   test hooks. Test the payload/lookup with a clip-less first instrument track. Done when tested.
+6. **L4 inactive plug-ins.** Either sync plugin slots from the filtered section (slots of inactive tracks close and reopen on
+   reactivate), or correct the module comment and help to say hosted plug-ins stay loaded. Pick the safest (comment/help) unless (a)
+   is a small change. Done when it is consistent.
+7. Report + log + STATE; one commit per checkpoint group. Full npm test once before the last commit.
+
+## Manager decisions
+- No native changes, no new project fields, no protocol bump.
+- If M1's main-side lookup needs more than the `audioIpc`/`instrumentLive` lines listed in Owns, ship the renderer-side fix
+  (number tracks the same way as `buildInstrumentScore`: clips present and not muted) and record the limit.
 
 ## Binding rules (every task)
 Follow planning/CURRENT-RULES.md and docs/SECURITY.md. Never quarantine security/encryption/recovery/recording-safety tests.
-## Manager note 2026-11-18 01:20
-Repeat the installer check: silent-install the NSIS installer to a %TEMP% test folder on desktop 2/3/4 (never over the owner's
-install, profiles or keys), confirm resources\vault\mm-vault.exe + .sha256 match, vault stays dark without MM_KEY_VAULT=1, then
-silent-uninstall and remove the temp data. Record it in the prep report. QA report must say Result: done (drafts) before prep.

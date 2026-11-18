@@ -1,6 +1,6 @@
 # Inactive tracks
 
-Park a track you are not using. An inactive track stays in the project with all its settings, clips, inserts and plug-in slots, but it is not loaded, played or exported, so it uses no processing. This is experimental: turn on **Inactive tracks** under Settings → Labs (private-dev builds). It stays off by default until the 1.6.14 release ships it.
+Park a track you are not using. An inactive track stays in the project with all its settings, clips, inserts and plug-in slots, but it is not played or exported. Its hosted plug-ins stay loaded (so their settings are kept) but get no audio while it is inactive. This is experimental: turn on **Inactive tracks** under Settings → Labs (private-dev builds). It stays off by default until the 1.6.14 release ships it.
 
 ![Track Inspector Inactive switch on for Audio A; arrangement header and mixer strip are dimmed](images/inactive-track-switch.png)
 
@@ -32,4 +32,4 @@ No dedicated global shortcut. Use the Track Inspector or Ctrl K when Labs is on.
 ## Limits
 
 - The flag is an on/off setting per track; there is no automatic reactivation.
-- Hosted plug-in RAM release when a track becomes inactive is not verified in this UI polish (engine side).
+- Hosted plug-ins of an inactive track stay loaded, so making a track inactive does not free their memory.
