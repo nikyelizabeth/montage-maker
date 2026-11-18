@@ -311,7 +311,6 @@ export function RecordInputs(): React.JSX.Element | null {
         </output>
         {tracks.length > 0 ? (
           <Button
-            className="mu-toggle"
             selected={lowOn}
             data-testid="rec-low-latency"
             title={recording ? 'Cannot change during a take' : lowOn ? 'Low-latency recording is on: armed tracks are not delayed to line up with slower plugins. Click to turn off' : 'Low-latency recording: armed tracks are not delayed to line up with slower plugins'}

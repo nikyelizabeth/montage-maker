@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-17T21:30 by claude-opus)
-Last commit: cp1 (toggle + store + command)
-Done: cp1 - validatePdcNotice keeps lowLatency/liveSamples, lowLatencyLiveTracks + liveLatencyText (pdcDisplay), store/pdc setLowLatencyRecord/syncLowLatencyTracks/useLowLatency (reset on project load), RecordInputs "Low latency" toggle + "Live: x.x ms" readout, music.lowLatencyRecord registered (commands, organisation, inventory + shortcut fixtures, studioNav list, command map).
-Next action: cp2 - help page docs/help/music/low-latency-recording.md, COVERAGE, offline help, harness check + shots, report, full npm test + build.
+Last commit: cp2 (help, COVERAGE, offline help, harness 12/12 + shots, report) - task DONE
+Done: cp2 - help page + image, COVERAGE row, offline help, harness r12b-low-latency 12/12, shots mirage/light/hc, report planning/reports/R12b-low-latency-record-mode-b.md. cp1 - validatePdcNotice keeps lowLatency/liveSamples, lowLatencyLiveTracks + liveLatencyText (pdcDisplay), store/pdc setLowLatencyRecord/syncLowLatencyTracks/useLowLatency (reset on project load), RecordInputs "Low latency" toggle + "Live: x.x ms" readout, music.lowLatencyRecord registered (commands, organisation, inventory + shortcut fixtures, studioNav list, command map).
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: R12b-low-latency-record-mode-b
