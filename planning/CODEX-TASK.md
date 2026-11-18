@@ -1,32 +1,32 @@
-﻿## STATE (updated 2026-11-18T07:20:00Z by cursor)
-Last commit: 746116a13 PREP-1.6.13 done
-Done: package/lock 1.6.13; dist Setup-1.6.13.exe; NSIS vault hash match + vault dark; HANDOFF/CHECKLIST/PREP+RELEASE; typecheck clean; full npm test 5890/5880/0 fail/10 skip; Status done.
-Next action: none (runner R-release-1.6.13)
+﻿## STATE (updated 2026-11-17T21:00 by claude-opus)
+Last commit: (this commit) cp1+cp2 code
+Done: store/monitorRecord.ts (window-level recorder status that survives a workspace switch; started in App), header REC indicator (components/music/MonitorRecordIndicator.tsx in Header.tsx), combinedPlayheadLink.videoSeekedLinked guard (no locate during a take; picture still scrubs). test/recordVideoMonitor.test.ts 5/5; combinedPlayheadLink + previewFollowTransport still pass; typecheck clean.
+Next action: harness check (record on null device in Music Video, switch workspaces, indicator + preview follows + take added), help page docs/help/music/record-video-monitor.md, report, full npm test + build, final commit.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: done
-Model: sonnet
-Agents: claude-opus,cursor
-Id: PREP-1.6.13
-Release: 1.6.13
+Status: ready
+Model: opus
+Agents: claude-opus
+Id: R13-record-video-monitor
+Release: 1.6.15
 Lane: A
 Size: medium
-Depends: QA-1.6.13; FIX-REVIEW-1.6.13-ml; FIX-QA-1.6.13-mixer-tokens-music; QA-1.6.13-rerun
-Owns: docs/HANDOFF.md; docs/CHECKLIST.md; planning/reports/PREP-1.6.13.md
-Must-not-touch: publishing; stable checkout
+Depends: R13-transport
+Owns: src/renderer/**/monitor*, src/main/**/record* (monitor hooks only), test/**/recordVideoMonitor*, docs/help/**/record*, planning/reports/R13-record-video-monitor.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; libobs; GPL capture stacks without owner review
 Patent: none known
-Tests: QA Result done
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
 Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-Prep 1.6.13 for release-auto.
+Video monitor while recording; workspace lifecycle never stops record.
 
 ## Checkpoints
-1. Docs + notes refreshed. Done when report lists QA sha.
-2. No critical/high open.
+1. Monitor during record. Done when harness proves non-blocking.
+2. Lifecycle hooks. Done when switch-workspace test PASS.
 
 
 ## Binding rules (every task)
@@ -38,8 +38,3 @@ Prep 1.6.13 for release-auto.
 - User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial.
 - Commit rule: after relevant tests pass, commit on develop with "<release> <area>: <Id> ... (<Agent>)".
 - Unfinished controls stay dark/labelled; never mark mocks done.
-
-## Manager note 2026-11-17 19:33
-Repeat the 1.6.12 installer check: silent-install the NSIS installer to a %TEMP% test folder on desktop 2/3/4 (never over the
-owner's install, profiles or keys), confirm resources\vault\mm-vault.exe + .sha256 match, vault stays dark without MM_KEY_VAULT=1,
-then silent-uninstall and remove the temp data. Record it in the prep report.

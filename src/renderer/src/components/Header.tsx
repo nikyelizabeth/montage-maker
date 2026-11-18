@@ -23,6 +23,7 @@ import { MenuBar, type BarMenu } from './MenuBar'
 import { HomeTopBar } from './HomeTopBar'
 import { Icon } from './icons'
 import { Button } from '../ui/Button'
+import { MonitorRecordIndicator } from './music/MonitorRecordIndicator'
 import { useWindowChrome } from '../store/windowChrome'
 import { usePlayerQueue } from '../store/player'
 import { ToolbarEstimate } from './ToolbarEstimate'
@@ -448,6 +449,7 @@ export function Header(p: Props): React.JSX.Element {
         {layout.menu === 'full' ? <MenuBar menus={barMenus} /> : <Menu label={<Icon name="menu" />} ariaLabel="Menu" title="Menu" items={compactItems} />}
         <div className="header-spacer" />
         <div className="header-spacer" />
+        <MonitorRecordIndicator />
         <Button className="lock-btn command-search-btn" data-testid="topbar-search" aria-keyshortcuts="Control+K" title="Search every command, setting and help article (Ctrl+K)" aria-label="Search commands, Ctrl K" onClick={() => void runCommand('search.open')}>
           <Icon name="search" /> <kbd>Ctrl K</kbd>
         </Button>
