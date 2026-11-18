@@ -72,7 +72,7 @@ test('applyHitEffects: splits at each hit, puts the transition on the new join, 
   const a = arrangement()
   const tx = hitTransition('zoom', 0.5, 30)
   const r = applyHitEffects(a, [6, 2, 0, 12], tx, 30, new Map())
-  assert.deepEqual(r, { applied: 2, split: 2, skipped: 2 })
+  assert.deepEqual(r, { applied: 2, split: 2, skipped: 2, replaced: 0 })
   const clips = a.scenes[0]!.panels[0]!.clips
   assert.deepEqual(
     clips.map((c) => [c.start, c.duration]),
@@ -92,6 +92,20 @@ test('applyHitEffects: splits at each hit, puts the transition on the new join, 
   assert.equal(a.scenes[0]!.panels[1]!.clips.length, 1)
   // Applying again at an existing join reuses it (no new split).
   const again = applyHitEffects(a, [2], hitTransition('flash', 0.5, 30), 30, new Map())
-  assert.deepEqual(again, { applied: 1, split: 0, skipped: 0 })
+  // L12: the join already had its own transition; the result says it was replaced.
+  assert.deepEqual(again, { applied: 1, split: 0, skipped: 0, replaced: 1 })
   assert.equal(a.scenes[0]!.panels[0]!.clips.length, 3)
+})
+
+test('M3: applyHitEffects leaves a locked lane unchanged; hits only on locked lanes count as skipped', () => {
+  const a = arrangement()
+  const lane = a.scenes[0]!.panels[0]! as { locked?: boolean }
+  lane.locked = true
+  const before = structuredClone(a)
+  const r = applyHitEffects(a, [2, 6], hitTransition('zoom', 0.5, 30), 30, new Map())
+  assert.deepEqual(r, { applied: 0, split: 0, skipped: 2, replaced: 0 })
+  assert.deepEqual(a, before)
+  // Unlocked again: Apply works on it.
+  lane.locked = false
+  assert.equal(applyHitEffects(a, [2], hitTransition('zoom', 0.5, 30), 30, new Map()).applied, 1)
 })

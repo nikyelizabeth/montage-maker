@@ -128,8 +128,10 @@ export interface HitApplyResult {
   applied: number
   /** Clips split to make a join at a hit. */
   split: number
-  /** Hits with no footage under them (nothing to put an effect on). */
+  /** Hits with no footage under them, or only on locked lanes (nothing to put an effect on). */
   skipped: number
+  /** Joins whose own transition (an override already there) was replaced by the hit effect (REVIEW-1.6.15 L12). */
+  replaced: number
 }
 
 /**
@@ -150,6 +152,7 @@ export function applyHitEffects(
   let applied = 0
   let split = 0
   let skipped = 0
+  let replaced = 0
   for (const t of [...times].sort((x, y) => x - y)) {
     const scene = a.scenes.find((s) => !s.card && t > s.start + half && t < s.start + s.duration - half)
     if (!scene) {
@@ -159,7 +162,8 @@ export function applyHitEffects(
     const local = t - scene.start
     let did = false
     for (const p of scene.panels) {
-      if (p.mirrorOf !== null) continue
+      // A locked lane refuses inserts, trims, moves and deletes (model.ts), so no split or effect lands on it (M3).
+      if (p.mirrorOf !== null || p.locked === true) continue
       const lane = local + p.offset
       // A clip already starting here: use its join. Otherwise split the clip playing here (if any).
       let target: ClipRef | null = null
@@ -179,11 +183,12 @@ export function applyHitEffects(
       }
       const l = target ? locate(a, target) : null
       if (!l) continue
+      if (l.clip.effects?.transition?.mode === 'override') replaced++
       setClipFields(l.clip, fields)
       did = true
     }
     if (did) applied++
     else skipped++
   }
-  return { applied, split, skipped }
+  return { applied, split, skipped, replaced }
 }

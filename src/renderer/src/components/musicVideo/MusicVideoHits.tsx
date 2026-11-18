@@ -54,7 +54,7 @@ export function HitsControls({ model, sections, onNote }: { model: HitsModel; se
     )
     onNote(
       r.applied
-        ? `${HIT_EFFECT_LABEL[st.effect]} on ${r.applied} ${r.applied === 1 ? 'hit' : 'hits'}${r.skipped ? ` · ${r.skipped} without footage skipped` : ''}`
+        ? `${HIT_EFFECT_LABEL[st.effect]} on ${r.applied} ${r.applied === 1 ? 'hit' : 'hits'}${r.replaced ? ` · ${r.replaced} ${r.replaced === 1 ? 'transition' : 'transitions'} replaced` : ''}${r.skipped ? ` · ${r.skipped} without footage or locked skipped` : ''}`
         : 'No footage under these hits. Add footage there first.'
     )
   }
