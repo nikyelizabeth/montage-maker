@@ -2143,6 +2143,7 @@ export default function App(): React.JSX.Element {
     'music.deleteClips': { run: () => noticeIfRefused(runDeleteSelectedClips()) },
     'music.duplicateClip': { run: () => noticeIfRefused(runDuplicateClipWithFollow()) },
     'music.clipSlip': { run: () => noticeIfRefused(focusClipField('insp-clip-slip')) },
+    'music.clipAnchor': { run: () => noticeIfRefused(focusClipField('insp-clip-anchor')) },
     'music.clipGain': { run: () => noticeIfRefused(focusClipField('insp-clip-gain')) },
     'music.clipStretch': { run: () => noticeIfRefused(focusClipStretch()) },
     'music.clipTune': { run: () => noticeIfRefused(focusClipTune()) },
