@@ -51,8 +51,10 @@ export class TransportFollower {
   /** (arrival - service report time) of recent reports, renderer ms, for the jitter filter. */
   private delays: { at: number; offset: number }[] = []
   private correcting = false
-  /** Seq of the last stop report already acted on (a stopped master is acted on once per report). */
-  private stopSeq = -1
+  /** Stopped master position already acted on, or null while the master plays. A stopped master is acted on once per
+   *  playing->stopped edge and once more whenever the stopped position changes (a locate); the service's 4 Hz stopped
+   *  heartbeat carries a new seq each time and must not re-seek the picture (REVIEW-1.6.15 M1). */
+  private stopSample: number | null = null
   /** The previous step saw a fresh playing report. The picture is started only when the master starts, so a picture the
    *  person paused while the music plays stays paused. */
   private masterWasPlaying = false
@@ -84,7 +86,7 @@ export class TransportFollower {
     this.latest = null
     this.delays = []
     this.correcting = false
-    this.stopSeq = -1
+    this.stopSample = null
     this.masterWasPlaying = false
   }
 
@@ -97,6 +99,9 @@ export class TransportFollower {
     const age = Math.max(0, nowMs - l.arrivedMs)
     if (age > this.policy.staleMs) {
       // An old reading says nothing about the follower's own clock: play on at rate 1 (spec 2b).
+      // One late report says nothing about whether the master stopped: keep the playing memory, so a picture the person
+      // paused while the music plays is not restarted when fresh reports resume (REVIEW-1.6.15 L3).
+      this.masterWasPlaying = wasPlaying
       const was = this.correcting
       this.correcting = false
       return was ? { kind: 'rate', rate: 1, driftMs: 0 } : { kind: 'none', stale: true }
@@ -113,12 +118,18 @@ export class TransportFollower {
     const masterSec = Math.max(0, (masterSample - offset) / sr)
     const lastFrameSec = Math.max(0, ctx.durationSec - ctx.fps.den / ctx.fps.num)
     if (!l.rep.playing) {
-      if (this.stopSeq === l.rep.seq) return { kind: 'none', stale: false }
-      this.stopSeq = l.rep.seq
+      if (this.stopSample === l.rep.samplePosition) return { kind: 'none', stale: false }
+      this.stopSample = l.rep.samplePosition
       this.correcting = false
       return { kind: 'stop', seekSec: Math.min(masterSec, lastFrameSec) }
     }
-    this.stopSeq = -1
+    this.stopSample = null
+    if (masterSample < offset) {
+      // Pre-roll: the music plays before video time 0. Hold the picture paused at 0 (one pause + seek, no per-frame
+      // re-seek) and start it when the music reaches video time 0 (REVIEW-1.6.15 L1).
+      this.correcting = false
+      return followerPlaying ? { kind: 'stop', seekSec: 0 } : { kind: 'none', stale: false }
+    }
     this.masterWasPlaying = true
     if (!followerPlaying) {
       this.correcting = false

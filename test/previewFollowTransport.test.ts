@@ -74,6 +74,27 @@ test('flag off: nothing; video-only (no linked Music Video timeline) never follo
   delete win['__mmTransportFollow']
 })
 
+test('L2: while the person shuttles (speed other than 1 or reverse) the follower yields, then follows again', () => {
+  let shuttle = false
+  const tg = { ...target(), userSpeed: () => shuttle }
+  const engine = {}
+  const f = attachTransportFollow(engine, tg, () => project)!
+  setActivePreview(engine as never)
+  win['__mmTransportFollow'] = true
+  const off = registerCombinedLink({ seekVideo: () => {}, fps: 30, duration: 60 })
+  shuttle = true
+  push!(rep(sr * 2, 1))
+  for (let i = 0; i < 5; i++) f.tick(performance.now())
+  assert.deepEqual(tg.log, [], 'no seek or start during a shuttle')
+  shuttle = false
+  f.tick(performance.now())
+  assert.deepEqual(tg.log.slice(-1), ['play'], tg.log.join(', '))
+  off()
+  f.dispose()
+  setActivePreview(null)
+  delete win['__mmTransportFollow']
+})
+
 test('a malformed report is ignored; another engine than the active preview never follows', () => {
   const tg = target()
   const engine = {}
