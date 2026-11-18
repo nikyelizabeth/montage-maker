@@ -55,6 +55,7 @@ export const MUSIC_OP_CLIP = [
   'slipClip',
   'duplicateClip',
   'setClipGain',
+  'setClipAnchor',
   'setClipFades',
   'setClipEnvelope',
 ] as const

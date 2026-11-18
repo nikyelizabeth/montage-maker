@@ -1,45 +1,30 @@
-﻿## STATE (updated 2026-11-18T15:00 by claude-opus)
-Last commit: 0b77f957d
-Done: dependency re-check 2026-11-18T15:00 (queue/4001h1b and queue-hold/4001h2 both still Status: ready, not done; no new commits on them since c679768e4); no code changed. Autocheck lint:boundaries FAIL triaged: only untracked stray files in src/renderer/src/musicVideo/ (committed copies are in store/musicVideo/); Manager: delete that folder (agents cannot delete).
-Next action: WAITING. Depends not done: R14-beats (planning/queue-hold/4001h2-R14-beats-WAITING-NF6.md, never run) and R14-analysis (R14-analysis-NF6 partial; UI follow-up planning/queue/4001h1b-R14-analysis-NF6-ui.md still ready). Resume when both are done.
+﻿## STATE (updated 2026-11-18 by claude)
+Last commit: cp1 setClipAnchor op + test/musicClipAnchor.test.ts (3/3 pass, typecheck clean)
+Done: cp1 (R14-anchor dependency is done: report partial, this task is its follow-up)
+Next action: cp2 Inspector Clip anchor control (shared components, command registry, harness shots), then cp3 docs/COVERAGE/tutorial + full npm test + build
 Failing: none
 Files in progress (uncommitted): none
 
-# Task
 Status: ready
-Overlap-ok: yes (manager 2026-11-14)
 Model: opus
-Agents: claude-opus
-Id: R14-music-remix-to-length
+Agents: claude
+Id: R14-anchor-ui
 Release: 1.6.16
 Lane: A
-Size: large
-Depends: R14-beats; R14-analysis
-Must-not-touch: native/third_party
-Start-NOW: no
+Size: medium
+Depends: R14-anchor
+Owns: src/shared/music/model.ts (new setClipAnchor op only), music Inspector Clip tab, test/, docs/help/music-video/anchors.md, docs/help/COVERAGE.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; unrelated modules
+Tests: npm run typecheck; targeted tests; full npm test + build before last commit
+Patent: none known
 
 # Goal
-Music remix to length (Adobe Remix style): shorten or extend a song to an exact target duration (e.g. the video length) by cutting/looping at musically sensible points (bars/sections from the beat + structure analysis), with crossfades on beats, keeping intro/outro, preview of several candidates, manual nudge of cut points, one undo. Works in Quick montage ("fit music to video") and in the timeline. Offline parity tests, listening-free checks (beat continuity, no clicks at seams), help page, UIREVIEW.
+Let the user switch a music clip between Musical and Absolute, with help, shots and a tutorial step.
 
-## Manager notes (2026-11-14, owner decision 21:11)
-Build ONLY the form in planning/legal/PATENT-CHECKLIST.md section E for this feature. UI name must be the neutral name in that table. Write the DSP yourself from the cited published methods (no copied code, no GPL/AGPL libs; Signalsmith Stretch MIT for stretching; a permissive FFT is fine with licence check). Analysis runs offline in a job, never on the RT audio thread; results cached encrypted for protected profiles. When done, append the method, sources+dates and source files to planning/legal/LAWYER-PACKET-music-analysis.md. Full npm test (+ test:native if native) before each commit.
+## Checkpoints
+1. `setClipAnchor` music command: lock refusal, label, one undo step; musical to absolute keeps the sample start, absolute to musical derives the tick from the current tempo map. Done when a unit test covers both directions, undo and locked refusal.
+2. Inspector Clip control using shared components and tokens, registered through the command registry. Done when harness shots in all themes at 100% and 200% are read against the design standard (UI self-review section in the report).
+3. Update anchors.md (remove "Not available yet" for the switch), COVERAGE row, J1-5 tutorial step. Done when help test passes; then full npm test + build once.
 
-
-## Runner automatic check FAILED (2026-11-18T00:17:42)
-After commit(s) dbff8ca..2590c7a: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-001720.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
-
-
-## Runner automatic check FAILED (2026-11-18T00:19:24)
-After commit(s) 2590c7a..c1293a1: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-001840.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
-
-
-## Runner automatic check FAILED (2026-11-18T00:20:31)
-After commit(s) c1293a1..0440561: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-002022.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
-
-
-## Runner automatic check FAILED (2026-11-18T00:21:11)
-After commit(s) 0440561..0b77f95: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-002106.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
+## Manager decisions
+Safest option: default stays Musical for library clips, Absolute for recordings; the switch never moves a clip on its own.
