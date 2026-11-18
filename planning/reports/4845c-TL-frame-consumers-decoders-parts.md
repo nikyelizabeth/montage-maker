@@ -5,7 +5,7 @@ Agent: Claude (model claude-haiku-5-5) | Result: partial | Lane A, branch develo
 ## STATE (updated 2026-11-18 by Claude)
 Last commit: docs/map/report commit on develop after a563df273 (see CODEX-LOG line)
 Done: cp1 partSamples rational rate (0ab20ec79); cp2 decoders/backgrounds/monitorPainter on frameSeconds (a563df273); cp3 timeline audit (no conversions); cp4 timing spec, docs:map, full npm test, build.
-Next action: manager deletes test/tmpMeasureFrameDrift.test.ts; manager or lane A decides on the VOR contrastSharpen parity row (see Open items); follow-up for preview/engine.ts `/ fps` terms.
+Next action: follow-up planning/queue/4845cb-TL-frame-consumers-engine-and-contrast-baseline.md (contrastSharpen baseline run at 0ab20ec79^, then preview/engine.ts `/ fps` terms). Manager deletes test/tmpMeasureFrameDrift.test.ts.
 Failing: none in the full suite (one load timeout, passes alone; see Tests).
 Files in progress (uncommitted): none from this task. planning/CODEX-TASK.md has unrelated uncommitted edits and was NOT committed by this task.
 
