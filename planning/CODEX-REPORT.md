@@ -1,11 +1,14 @@
-# CODEX-REPORT: UIREVIEW-R12b-combined-modulation-multiband-snapshots-refmatch
+# CODEX-REPORT: UIREVIEW-UI-builtin-fx-editors
 
 Agent: claude-opus
-Result: done (full report: planning/reports/UIREVIEW-R12b-combined-1.md)
+Result: done — verdict PASS (full report: planning/reports/UIREVIEW-UI-builtin-fx-editors.md, section "Review (6th run)")
 
-Journey: no journey stage changed; review + help shot only (no product code changed).
-Verdicts: Audio follower FAIL (3 medium), Multiband FAIL (3 medium), Snapshots FAIL (2 medium), Reference match FAIL (3 medium incl. missing top-of-box evidence). No high/critical, so no re-review round.
-Evidence: new check planning/app/checks/uireview-mixer-modulation-follower.mjs passAll 6/6 at 1366x768 and 1440x900; builder shots for multiband / snapshots / reference match read. Harness note: MM_TEST_WINDOW_SIZE gives win 1285x700 at both sizes (H1 in the fix task).
-Help: docs/help/music/modulation.md gains images/modulation-follower.png; offline help regenerated (117 pages); offlineHelp 3/3 pass; typecheck clean; npm run build ok.
-Follow-ups: planning/queue/3713a2-FIX-R12b-combined-review.md (all medium findings + H1 + key walks); planning/queue-hold/3713a2p-POLISH-R12b-combined-review.md (low polish).
-Not run: full npm test (no product code changed; help page + generated help only, offlineHelp test covers it).
+Journey: Music Studio J1 mixing — adding an EQ or compressor and editing it works end to end in the current build. No regression; no product code changed.
+Dependency: UI-builtin-fx-editors-cp3 `Result: done` (af116c4cc, f92257497, 2dc4bf330); its follow-ups 3499uhc and 3499uhcb are done too.
+Evidence:
+- All 44 builder shots read. They predate several editor changes, so I rebuilt (`npm run build` ok) and re-ran `hw.ps1 check planning/app/checks/fx-editors-cp3.mjs` at 1366x768 and 1440x900. Every check came back true: editors inside the window with 0 clipped controls; menus inside, next to their control and focused at 100/125/150 %; Ctrl K and Edit › Mixer entries work.
+- Current shots read: 7 themes spot-checked, plus 150 % and Edit › Mixer.
+- Side-by-sides: planning/reports/fidelity/UIREVIEW-UI-builtin-fx-editors-{comp-mirage-1440x900,eq-mirage-1366x768}.png.
+Findings: no high or medium, so no fix task. 9 low polish items are listed in the report for queue-hold (EQ label verbosity / height, no dB scale on the EQ graph, compressor empty area, "• ✓" toggle, "A" button label, leveller/leveler preset spelling, menu tooltip covering the flyout, add an axe step, mixer dock WIDTH clipping).
+Not measured: axe critical count (the check has no axe step; adding a check script is outside Owns).
+Manager: restore or commit the 44 re-shot planning/app/shots/fx-editors-cp3-*.png (the agent's `git restore` was refused). fx-editors-cp3.mjs reached its retire-after=3499uh1 point.
