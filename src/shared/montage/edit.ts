@@ -195,11 +195,24 @@ export function duplicateClips(a: Arrangement, refs: ClipRef[]): ClipRef[] {
   })
 }
 
+/** Deep-copies nested clip fields so split/duplicate/move never share arrays or objects between instances. */
+function cloneNested<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v)) as T
+}
+
 const structuredCloneClip = (c: ClipInstance): ClipInstance => ({
   ...c,
   ...(c.crop ? { crop: { ...c.crop } } : {}),
-  ...(c.effects ? { effects: JSON.parse(JSON.stringify(c.effects)) as EffectScopes } : {}),
-  ...(c.kf ? { kf: cloneKeyframes(c.kf) } : {})
+  ...(c.transition ? { transition: { ...c.transition } } : {}),
+  ...(c.look ? { look: c.look.map((s) => ({ ...s })) } : {}),
+  ...(c.dynamic ? { dynamic: cloneNested(c.dynamic) } : {}),
+  ...(c.effects ? { effects: cloneNested(c.effects) as EffectScopes } : {}),
+  ...(c.overlays ? { overlays: c.overlays.map((o) => ({ ...o })) } : {}),
+  ...(c.eq ? { eq: cloneNested(c.eq) } : {}),
+  ...(c.kf ? { kf: cloneKeyframes(c.kf) } : {}),
+  // alts must be a fresh array of fresh entries: cycleAlternate mutates in place (Alt+]).
+  ...(c.alts ? { alts: c.alts.map((a) => ({ ...a })) } : {}),
+  ...(c.game ? { game: cloneNested(c.game) } : {})
 })
 
 /** Where moved clips go: before `before` (a clip id in that panel), or at the end. */
