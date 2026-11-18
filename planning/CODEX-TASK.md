@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) cp2 sealed protected records
-Done: cp2 — protected items' detection + correction sealed with the area key (src/main/library/musicAnalysisSealed.ts, `<Library>/cache/<area>/music`), unsealed after unlock/restart; test/musicAnalysisSealed.test.ts 3/3.
-Next action: cp1 UI (MusicAnalysisPanel in SampleBrowser, command `library.analyseMusic`), then cp3 help.
+Last commit: (this commit) cp1 UI + cp3 help; earlier 26854b89b cp2
+Done: all 3 checkpoints. cp2 sealed protected records; cp1 MusicAnalysisPanel + `library.analyseMusic` (jsdom 3/3, harness 9/9); cp3 help page + COVERAGE + offline help. Full npm test 5956/5946/0 fail/10 skip; build ok. Report planning/reports/R14-analysis-NF6-ui.md.
+Next action: none (task done).
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine (other agents' leftovers listed in the report are untouched)
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: R14-analysis-NF6-ui

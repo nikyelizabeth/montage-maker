@@ -166,6 +166,13 @@
     "local": false,
     "menu": []
   },
+  "library.analyseMusic": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "browser.back": {
     "shortcut": null,
     "also": [],
@@ -1286,6 +1293,13 @@
     "menu": []
   },
   "music.clipSlip": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "music.clipAnchor": {
     "shortcut": null,
     "also": [],
     "scope": "global",

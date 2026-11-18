@@ -3,14 +3,15 @@
 Detect tempo, beats and related musical timing for Music Video projects so cuts and visuals can follow the song.
 
 ## Use it
-Not available in the app yet. Planned for Music-video tools (1.6.15). This page is the offline help stub so coverage and the Markdown catalog stay honest.
+The detector itself is in the app for Library audio samples: see [Detect tempo and Key & chords](../music/detect-tempo-key-chords.md) (tempo, beats, key and chords with confidence, your corrections and Reset to detected).
+Using the result on the Music Video timeline (cuts and visuals that follow the song) is not available yet.
 
 ## Shortcuts
-None yet (no registered command).
+Ctrl K → **Detect tempo and Key & chords** while a sample is picked in the Sample library. No timeline command yet.
 
 ## Limits and troubleshooting
-- No detector UI, cache or correction flow is shipped here.
-- Do not assume Library analysis or Smart search covers musical tempo.
+- The result is not used by the Music Video timeline yet.
+- Do not assume Library Smart search covers musical tempo.
 
 ## Interface levels
 Hidden until the feature ships; Quick / Standard / Pro notes will be added with the real controls.

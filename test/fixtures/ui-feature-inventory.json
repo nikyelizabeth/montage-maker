@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 361,
+    "commands": 363,
     "menuEntries": 232,
     "withShortcut": 126,
     "localShortcuts": 120,
-    "commandSearchOnly": 137,
+    "commandSearchOnly": 139,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -1212,6 +1212,59 @@
           "kind": "panel",
           "where": "Library action bar",
           "label": "Favourite",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "library.analyseMusic",
+      "label": "Detect tempo and Key & chords",
+      "shortLabel": "Analyse",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicAnalysisPanel registerCommands(analyse)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Sample library › picked sample › Tempo, key & chords",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Analyse"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Sample library › picked sample › Tempo, key & chords",
+          "label": "Analyse",
           "via": "direct"
         }
       ],
@@ -7542,6 +7595,41 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "MusicInspector.focusClipField(insp-clip-slip)",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.clipAnchor",
+      "label": "Clip anchor…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicInspector.focusClipField(insp-clip-anchor)",
       "owner": "music",
       "tiers": {
         "music": "secondary",

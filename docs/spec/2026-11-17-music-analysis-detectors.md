@@ -72,19 +72,30 @@ Result of `node --import ./test/ts-hooks.mjs --test test/musicDetect.test.ts` (2
   a new detector version never reads an older result. Store logic: `src/shared/music/musicAnalysisStore.ts`.
 - Corrections (`MusicCorrection`: bpm, a marked beat, key or "no key", chord labels over spans) are stored beside the
   detection, never in it; `effectiveMusic` lays them over it (corrected values have confidence 1). Null = reset to detected.
-- Protected media (protected Library areas, protected audio refs): detection and corrections live only in the private
-  in-memory maps, are never written to disk or the shared cache, and are cleared on lock; a result that finishes after a
-  lock is dropped. Non-protected items: the shared entries are saved in the profile app file `musicanalysis`
+- Protected media (protected Library areas, protected audio refs): detection and corrections live in the private
+  in-memory maps, never in the shared cache or the shared snapshot, and are cleared on lock; a result that finishes after a
+  lock is dropped. Items in a protected Library area are also written as one sealed record per item
+  (`PrivateMusicRecord`: detection + correction + content key) by `src/main/library/musicAnalysisSealed.ts`: MMENC2 chunked
+  encryption with the area key, file `<Library>/cache/<area>/music/music-<sha256(item id)>.json.mmenc`. Read back only while
+  the area is unlocked (after unlock or a restart); a record of older content, a damaged file or a wrong key is ignored.
+  Protected audio refs outside an area stay in memory only. Non-protected items: the shared entries are saved in the profile app file `musicanalysis`
   (`.enc`, sealed with the profile's data key while encryption is on; `.json` while it is off, like the other app files),
   at most 2000 entries, validated on load (bad or foreign entries dropped).
 - Main process: `src/main/library/musicAnalysis.ts` (on request, one job per content), `musicAnalysisLive.ts` (Library
   lookup and in-memory decode shared with "Find loop"; detection in the `music-worker` thread, never the main thread or
   the audio thread). IPC `library:musicStored`, `library:musicDetect`, `library:musicCorrect` (the `library:` prefix
-  keeps the section lock and decoy default deny); preload `window.api.library.music*`. No UI yet (dark).
+  keeps the section lock and decoy default deny); preload `window.api.library.music*`.
+
+## UI (R14-analysis-NF6-ui)
+- `src/renderer/src/components/music/MusicAnalysisPanel.tsx`, under the picked sample in the Sample library (Sampler).
+  Analyse button and Ctrl K `library.analyseMusic` (bound only while a sample is picked; not exposed to automation).
+- Shows bpm, key and the first 16 chord segments ("N" = no chord) with confidence; below `UNCERTAIN_CONFIDENCE` (0.5) a
+  muted "uncertain" chip. Corrections: Halve / Double / typed bpm (20..400), key or "No key", chord over one segment;
+  every change sends the whole correction (`correctionOf` / `withChord`), "Reset to detected" sends null.
+- Help: docs/help/music/detect-tempo-key-chords.md.
 
 ## Known limits (honest)
-- Protected items' corrections are lost on lock or restart (memory only); a domain-key encrypted store like the
-  encrypted peak cache is the follow-up.
+- Protected audio refs outside a Library area (no area key) keep their corrections in memory only until lock or restart.
 - Fixtures are synthetic (clicks, harmonic pads). Real mixes with weak percussion, swing or tempo drift will score lower;
   the user correction (checkpoint 2) is the remedy. No real-music corpus is bundled (licensing).
 - Tempo is one constant tempo per file; a tempo map from anchors is the separate "Tempo anchors" feature.

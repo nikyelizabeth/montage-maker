@@ -106,6 +106,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'browser.lock': 'primary',
   'library.addToProject': 'primary',
   'library.favorite': 'secondary',
+  'library.analyseMusic': 'advanced',
   'browser.back': 'primary',
   'browser.forward': 'primary',
   'browser.reload': 'primary',
@@ -506,6 +507,7 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
     { kind: 'context-menu', where: 'Library item menu', label: 'Add to project', via: 'direct' }
   ],
   'library.favorite': [{ kind: 'panel', where: 'Library action bar', label: 'Favourite', via: 'direct' }],
+  'library.analyseMusic': [{ kind: 'panel', where: 'Sample library › picked sample › Tempo, key & chords', label: 'Analyse', via: 'direct' }],
   'browser.back': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Back', via: 'direct' }],
   'browser.forward': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Forward', via: 'direct' }],
   'browser.reload': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Reload', via: 'direct' }],

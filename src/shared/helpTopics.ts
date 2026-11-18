@@ -310,6 +310,14 @@ export const HELP_TOPICS: HelpTopic[] = [
         ]
       },
       {
+        heading: 'Detect tempo and Key & chords',
+        points: [
+          'In Music Studio, pick a sample in the Sample library (MIDI Editor → More → Sampler) and press Analyse, or use Ctrl K → Detect tempo and Key & chords. It runs only when you ask.',
+          'Tempo, key and chords each show a confidence; below 50 % the chip reads "uncertain". Halve / Double, a typed tempo, another key or "No key", and a chord over one segment correct it; Reset to detected undoes your corrections.',
+          'Protected items: results and corrections are encrypted with the folder key and only shown while it is unlocked. Full detail: docs/help/music/detect-tempo-key-chords.md.'
+        ]
+      },
+      {
         heading: 'Automation follows clips and write to selection (Labs)',
         points: [
           'In Music Studio, Settings → Labs can enable Automation follows clips and Write automation to selection (both off by default). Open the Track Inspector (or Ctrl K).',
