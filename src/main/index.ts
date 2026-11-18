@@ -2608,7 +2608,8 @@ function registerIpc(): void {
         if (!e.sender.isDestroyed()) e.sender.send('library:importProgress', p)
       },
       dupes === 'keep' ? 'keep' : 'skip',
-      undefined,
+      // R14-beats: a newly imported audio item gets its tempo/beats detected in the background (worker, one at a time).
+      (_file, a) => { if (a.kind === 'audio') void musicAnalyser.analyseOnImport(a.id) },
       removeOriginal === 'trash' || removeOriginal === 'delete' ? removeOriginal : 'off'
     )
   })

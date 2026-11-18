@@ -46,7 +46,16 @@ export interface MusicAnalyser {
   /** Sets the user's correction (null = reset to detected). Needs a stored detection. */
   correct: (assetId: string, correction: unknown) => Promise<MusicResult>
   clearPrivate: () => void
+  /**
+   * R14-beats: queues a detection for an item that was just imported. One at a time, off the main thread (the injected
+   * detector runs in a worker), failures ignored (the user can still press Analyse). A protected item's result stays in
+   * memory only (never sealed to disk until the user changes it). Resolves when this item's turn is over.
+   */
+  analyseOnImport: (assetId: string) => Promise<void>
 }
+
+/** Items waiting for an import-time detection; further imports beyond this are skipped (the user can press Analyse). */
+export const IMPORT_QUEUE_MAX = 500
 
 const UNAVAILABLE = 'This item is not available. If it is in a protected folder, unlock it first.'
 
@@ -71,9 +80,10 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
     }
     return restored
   }
-  const save = async (id: string, s: LoopSource): Promise<void> => {
+  const save = async (id: string, s: LoopSource, memoryOnly = false): Promise<void> => {
     try {
       if (!s.protected) return await deps.persist(snapshotShared(store))
+      if (memoryOnly) return
       const rec = privateRecord(store, s)
       if (rec && deps.sealed) await deps.sealed.write(id, rec)
     } catch {
@@ -92,8 +102,11 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
     return d ? effectiveMusic(d, storedCorrection(store, s)) : null
   }
   const running = new Map<string, Promise<MusicResult>>()
+  const memoryOnlyJobs = new Set<string>()
+  let importQueue: Promise<void> = Promise.resolve()
+  let queued = 0
 
-  return {
+  const api: MusicAnalyser = {
     async stored(id) {
       await ensureRestored()
       const s = await deps.lookup(id)
@@ -118,12 +131,13 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
           // A protected area locked while the job ran: drop the result rather than hold it in memory after the clear.
           if (s.protected && !valid(await deps.lookup(id))) return { ok: false, error: UNAVAILABLE }
           storeDetection(store, s, d, samples.length)
-          await save(id, s)
+          await save(id, s, memoryOnlyJobs.has(jobKey))
           return { ok: true, music: effective(s)! }
         } catch (e) {
           return { ok: false, error: e instanceof Error ? e.message : 'The audio could not be analysed.' }
         } finally {
           running.delete(jobKey)
+          memoryOnlyJobs.delete(jobKey)
         }
       })()
       running.set(jobKey, job)
@@ -143,6 +157,25 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
       await save(id, s)
       return { ok: true, music: effective(s)! }
     },
-    clearPrivate: () => clearPrivate(store)
+    clearPrivate: () => clearPrivate(store),
+    analyseOnImport(id) {
+      if (queued >= IMPORT_QUEUE_MAX) return Promise.resolve()
+      queued++
+      const turn = importQueue.then(async () => {
+        try {
+          const s = await deps.lookup(id)
+          // Marked before detect() starts the job; a protected item's result is then kept in memory only.
+          if (valid(s) && s.protected) memoryOnlyJobs.add(`p|${s.contentHash}|${s.sampleRate}`)
+          await api.detect(id)
+        } catch {
+          // Ignored: Analyse stays available.
+        } finally {
+          queued--
+        }
+      })
+      importQueue = turn
+      return turn
+    }
   }
+  return api
 }
