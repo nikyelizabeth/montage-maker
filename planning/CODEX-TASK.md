@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-18T07:00:00Z by cursor)
-Last commit: (pending this) 1.6.13 ui: FIX-QA-1.6.13-nightly-baselines — 35 music baselines + report (cursor)
-Done: review; refresh 35 intentional music nightly baselines; gallery leave-to-hold; nightly re-run intentional transport mediums cleared; report written
-Next action: commit owned baselines+report+STATE/log; then restore-baselines for unrelated dirt; stop
-Failing: residual menu-bar flicker (~0.25%) across many surfaces left alone (not intentional); gallery 15 → hold
-Files in progress (uncommitted): 35× test/ui/baselines/music-*.png; planning/reports/FIX-QA-1.6.13-nightly-baselines.md; planning/CODEX-TASK.md; planning/CODEX-LOG.md
+﻿## STATE (updated 2026-11-18T07:05:00Z by cursor)
+Last commit: 193e7c1dc 1.6.13 ui: FIX-QA-1.6.13-nightly-baselines refresh 35 intentional music rows (cursor)
+Done: task complete — 35 music baselines + report + log; gallery leave-to-hold; intentional transport mediums cleared
+Next action: stop (runner picks next)
+Failing: residual menu-bar flicker left alone; gallery → hold 3801z2c
+Files in progress (uncommitted): none for this task (qa-ui shot dirt unrelated; _cmp-nightly Manager: delete)
 
 # Task
 Status: done
