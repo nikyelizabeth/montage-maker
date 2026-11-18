@@ -1,6 +1,6 @@
 # R13-CM-wave1 — Music Video assists CM-1/2/7 (+ CM-8 drawer check)
 Agent: claude-opus
-Result: partial (feature, tests, harness, help done; full `npm test` could not be confirmed here, see "Full suite")
+Result: waiting (feature, tests, harness, help done; full `npm test` 5890/5901 pass, the 1 fail and the runner's lint:boundaries FAIL are only the stray untracked `src/renderer/src/musicVideo/` folder — waiting for Manager: delete)
 Release: 1.6.15 · Lane A · Patent: none known (rule-based: section starts + energy rise on the beat grid; user-initiated accept only)
 
 ## What and why
@@ -35,6 +35,9 @@ Roadmap ADDENDUM-COMBINED-MUSIC-VIDEO wave 1, on the shared Combined axis of the
 ### Full suite
 Three attempts, all exit 1, none produced the runner summary: (1) `npm test` in the background: output stops after the mmenc tests (2871 ✔ lines, one ✖); (2) same command with `--test-reporter=tap --test-reporter-destination=<temp>`: only 103 results written, no `not ok`, no summary; (3) `npm test` in the foreground (10 min limit): output cut mid-run. So **no full-suite count is claimed**. The one failure seen (run 1) re-run alone:
 `node --import ./test/ts-hooks.mjs --test --test-name-pattern=ratchet test/architectureScaffolding.test.ts` → tests 2, pass 1, fail 1: "repository UI layer allowlist is current" with `added:` exactly the 3 stray untracked files `src/renderer/src/musicVideo/{assistState.ts,cmWave1.ts,MusicVideoAssists.tsx}` (not committed; see Manager: delete). Next: after that folder is deleted, run the full `npm test` once (the runner's merge check also does).
+- **Run 4 (2026-11-18, after the runner autocheck failure)**: `npm test` in the background to completion: `ℹ tests 5901 · ℹ pass 5890 · ℹ fail 1 · ℹ cancelled 0 · ℹ skipped 10 · duration_ms 255995`. The single failure: `✖ repository UI layer allowlist is current (ratchet passes on the real tree)` (test\architectureScaffolding.test.ts:115) with `added: … file: 'src/renderer/src/musicVideo/assistState.ts'` — the stray untracked folder again. No committed file fails.
+- Runner autocheck 2026-11-18T00:03:39 (`lint:boundaries` exit 1, log planning/logs/autocheck-A-20261118-000313.log): the 3 FAILs are exactly the stray untracked files. No code fix is possible without deleting/moving them (forbidden for agents); the committed tree is clean. Status stays `ready` until the manager deletes the folder.
+- `npm run docs:map` re-run: "Generated docs/MAP.md (2543 inventoried files)"; the stray folder is not listed.
 - `npm run lint:boundaries`: the only FAILs are 3 stray UNTRACKED first-draft files in `src/renderer/src/musicVideo/` (agents cannot delete files) — see Manager: delete. The committed files classify cleanly.
 
 ## UI self-review (shots vs planning/designs/concept/CombinedV5.png)
@@ -62,7 +65,7 @@ Fixed during review: overlay first covered the timeline toolbar/overview rows �
 ## Manager: delete
 - `src/renderer/src/musicVideo/` (untracked first-draft copies: `cmWave1.ts`, `assistState.ts`, `MusicVideoAssists.tsx`, `musicVideoAssists.css`). They break `lint:boundaries` and the `architectureScaffolding` real-tree ratchet test until removed. Not committed.
 - Pre-existing stray untracked `test/j2kProbe.scratch.test.ts`, `test/tmpMeasureFrameDrift.test.ts` (noted in R13-record-video-monitor too).
-- After the deletion, regenerate docs/MAP.md (`npm run docs:map`); not regenerated here because the working tree MAP already carried unrelated changes and would have listed the stray folder.
+- docs/MAP.md regenerated in run 4 (stray folder not listed). After the deletion, the runner's autocheck/merge check should pass; then set Status done.
 
 ## Follow-up (could not write a queue file: planning/queue is Must-not-touch) — suggested `3902aa-R13-CM-wave1b.md`, Model opus, Lane A, Size small, Depends R13-CM-wave1
 1. Ctrl K commands: `combined.assist.energy|cuts|coverage` (toggles), `combined.assist.next` / `accept` / `dismiss`; command map + inventory + shortcut snapshot; not exposed to automation. Done when commandState tests + Ctrl K harness pass.

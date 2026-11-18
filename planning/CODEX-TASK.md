@@ -1,8 +1,8 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: 06c259c05 (cp1a) + cp1b (harness, help, report; this STATE)
-Done: cp1 CM-1/2/7 wired to the Combined model (store/musicVideo/cmWave1.ts + assistState.ts, components/musicVideo/MusicVideoAssists.tsx), CM-8 drawer verified (pre-existing); cmWave1 6/6, help+offline 15/15, typecheck clean, build ok, harness r13-cm-wave1 13/13 (Mirage + Light shots). cp2 fidelity table vs CombinedV5 in planning/reports/R13-CM-wave1.md. Help music-video/music-video-assists.md + COVERAGE + OFFLINE-INDEX + offline help.
-Next action: Manager deletes untracked src/renderer/src/musicVideo/ (first-draft copies); then ONE full `npm test` (3 attempts here ended without a summary) and `npm run docs:map`; then set Status done. Follow-up wave1b text is in the report (queue is Must-not-touch).
-Failing: architectureScaffolding "ratchet passes on the real tree" — only because of the 3 stray untracked files above (quoted in the report).
+Last commit: 558752304 (cp1b) + autocheck-triage commit (report, MAP, this STATE)
+Done: cp1 CM-1/2/7 wired to the Combined model (store/musicVideo/cmWave1.ts + assistState.ts, components/musicVideo/MusicVideoAssists.tsx), CM-8 drawer verified (pre-existing); cmWave1 6/6, help+offline 15/15, typecheck clean, build ok, harness r13-cm-wave1 13/13 (Mirage + Light shots). cp2 fidelity table vs CombinedV5 in planning/reports/R13-CM-wave1.md. Full npm test 2026-11-18: 5901 tests, 5890 pass, 1 fail, 10 skip (the fail = stray folder below). docs:map regenerated.
+Next action: WAITING on Manager: delete untracked src/renderer/src/musicVideo/ (agents cannot delete). Runner autocheck lint:boundaries FAIL (autocheck-A-20261118-000313.log) is caused ONLY by those 3 untracked files; committed tree is clean. After deletion: re-run architectureScaffolding test + lint:boundaries, then set Status done. Follow-up wave1b text is in the report (queue is Must-not-touch).
+Failing: lint:boundaries + architectureScaffolding real-tree ratchet — only because of the stray untracked files above (quoted in the report).
 Files in progress (uncommitted): src/renderer/src/musicVideo/* (stray, never commit)
 
 # Task
@@ -38,3 +38,8 @@ Music Video studio CM wave1 (CM-1/2/7/8) + shared mixer drawer.
 - User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial.
 - Commit rule: after relevant tests pass, commit on develop with "<release> <area>: <Id> ... (<Agent>)".
 - Unfinished controls stay dark/labelled; never mark mocks done.
+
+
+## Runner automatic check FAILED (2026-11-18T00:03:39)
+After commit(s) 1dc375c..5587523: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-000313.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
