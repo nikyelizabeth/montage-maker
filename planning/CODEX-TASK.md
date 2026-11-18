@@ -1,33 +1,60 @@
-﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) cp1 UI + cp3 help; earlier 26854b89b cp2
-Done: all 3 checkpoints. cp2 sealed protected records; cp1 MusicAnalysisPanel + `library.analyseMusic` (jsdom 3/3, harness 9/9); cp3 help page + COVERAGE + offline help. Full npm test 5956/5946/0 fail/10 skip; build ok. Report planning/reports/R14-analysis-NF6-ui.md.
-Next action: none (task done).
-Failing: none
-Files in progress (uncommitted): none of mine (other agents' leftovers listed in the report are untouched)
+﻿## STATE (updated 2026-11-18 by claude-opus — task DONE after the manager removed the stray folder)
+Last commit: closing commit (report, log, this STATE) after dfdc7ac74
+Result: DONE 2026-11-18 by claude-opus — stray folder gone (manager moved it); `npm run lint:boundaries` exit 0 (WARN only, "ratchet ok"); full `npm test`: tests 5956, pass 5945, fail 0, cancelled 1 (renderAudioSealedLossy 60 s timeout under load; re-run alone pass 1/1 in 6.3 s), skipped 10.
+Done: cp1 CM-1/2/7 wired to the Combined model (store/musicVideo/cmWave1.ts + assistState.ts, components/musicVideo/MusicVideoAssists.tsx), CM-8 drawer verified (pre-existing); cmWave1 6/6, help+offline 15/15, typecheck clean, build ok, harness r13-cm-wave1 13/13 (Mirage + Light shots). cp2 fidelity table vs CombinedV5 in planning/reports/R13-CM-wave1.md. Full npm test 2026-11-18: 5901 tests, 5890 pass, 1 fail, 10 skip (the fail = stray folder below). docs:map regenerated.
+Next action: none (Status done). Follow-up wave1b text is in the report (queue is Must-not-touch).
+Failing: none.
+Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: opus
 Agents: claude-opus
-Id: R14-analysis-NF6-ui
-Release: 1.6.16
+Id: R13-CM-wave1
+Release: 1.6.15
 Lane: A
-Size: medium
-Depends: R14-analysis-NF6 (detectors, cache, corrections, IPC: done, see planning/reports/R14-analysis-NF6.md)
-Owns: new renderer panel/section for "Detect tempo" / "Key & chords" (Library item Inspector / Sample browser), src/main/library/musicAnalysis*.ts, src/shared/music/musicAnalysisStore.ts, new test files, docs/help (new page + COVERAGE row), docs/spec/2026-11-17-music-analysis-detectors.md
-Must-not-touch: stable checkout/data; runner/release scripts; src/shared/music/musicDetect.ts DSP (except a bug fix with a fixture); planning/queue*
-Tests: npm run typecheck; test/musicAnalysis*.test.ts + new UI test; full npm test + build before the last commit; 1-2 harness shots
-Patent: planning/legal/PATENT-CHECKLIST.md section E ("Key & chords", "Detect tempo") â€” UI names exactly these neutral names
+Size: large
+Depends: R13-transport
+Overlap-ok: yes (manager 2026-11-18 06:53; lane B is tests-only; additive-only)
+Owns: src/renderer/**/combined/**, src/renderer/**/musicVideo/**, src/shared/**/mixerDrawer*, test/**/cmWave1*, docs/help/**/music-video*, planning/reports/R13-CM-wave1.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
+Patent: none known
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; qa:ui for touched pages
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
 # Goal
-Make NF-6 usable: show detected tempo/beats, key and chords with confidence for a Library audio item, let the user correct them (and reset to detected), and keep protected items' corrections safe across lock/restart.
+Music Video studio CM wave1 (CM-1/2/7/8) + shared mixer drawer.
 
 ## Checkpoints
-1. UI: on a Library audio item (Inspector or Sample browser, whichever already hosts "Find loop"), an "Analyse" action (command registry id, Ctrl K findable) calling `window.api.library.musicDetect`; shows bpm + confidence, key + confidence, chord list (first N, with "no chord" as N). Corrections: bpm field with Halve / Double, key picker incl. "No key", chord label edit over a selected segment, "Reset to detected" (`musicCorrect(id, null)`). Shared components + tokens only; every theme; low confidence shown as a muted "uncertain" chip, not a paragraph. Done when a UI test drives detect -> correct -> reset against a fake api, and 1-2 harness shots exist (self-review table vs the design standard).
-2. Protected corrections persistence: store protected items' detection + correction encrypted with the area/domain key (pattern: `encryptedPeakStore` in src/main/audioPeaks.ts), never the shared cache or the profile app file; readable only while the area is unlocked. Done when a test shows no plaintext on disk and lock -> unlock -> correction still there.
-3. Help: docs/help page "Detect tempo and Key & chords" (what it does, confidence, how to correct, protected-item behaviour, known limits from the spec doc), COVERAGE row, offline help regenerated; harness shots in the page. Done when help tests pass.
+1. Wave1 surfaces wired to Combined model. Done when tests+shots.
+2. Fidelity table vs boards. Done when report lists diffs.
 
-## Manager decisions
-- Analysis stays on request (no background auto-analysis) in this task.
-- Analysis never runs on the main or audio thread (worker exists: src/main/workers/music-worker.ts).
-- Automation exposure of the new command id: only if stated in the report (exposed-commands.json is security-reviewed).
+
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help; Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial.
+- Commit rule: after relevant tests pass, commit on develop with "<release> <area>: <Id> ... (<Agent>)".
+- Unfinished controls stay dark/labelled; never mark mocks done.
+
+
+## Runner automatic check FAILED (2026-11-18T00:03:39)
+After commit(s) 1dc375c..5587523: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-000313.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
+
+
+## Runner automatic check FAILED (2026-11-18T00:09:46)
+After commit(s) 5587523..dbff8ca: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-000940.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
+
+
+## Runner 2026-11-18T00:16:17: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
+
+## Manager note 2026-11-18 06:03
+The stray src/renderer/src/musicVideo/ folder was moved out (planning/_to_delete/stray-musicVideo-0218) and unstaged by
+FIX-unstage-stray-musicVideo. Re-run lint:boundaries + full npm test; if green, set this task Result: done and stop.

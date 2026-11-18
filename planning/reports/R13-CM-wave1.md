@@ -1,6 +1,6 @@
 # R13-CM-wave1 — Music Video assists CM-1/2/7 (+ CM-8 drawer check)
 Agent: claude-opus
-Result: waiting (feature, tests, harness, help done; full `npm test` 5890/5901 pass, the 1 fail and the runner's lint:boundaries FAIL are only the stray untracked `src/renderer/src/musicVideo/` folder — waiting for Manager: delete)
+Result: done (stray `src/renderer/src/musicVideo/` folder removed by the manager; lint:boundaries exit 0; full npm test fail 0 — see "Final run")
 Release: 1.6.15 · Lane A · Patent: none known (rule-based: section starts + energy rise on the beat grid; user-initiated accept only)
 
 ## What and why
@@ -38,7 +38,8 @@ Three attempts, all exit 1, none produced the runner summary: (1) `npm test` in 
 - **Run 4 (2026-11-18, after the runner autocheck failure)**: `npm test` in the background to completion: `ℹ tests 5901 · ℹ pass 5890 · ℹ fail 1 · ℹ cancelled 0 · ℹ skipped 10 · duration_ms 255995`. The single failure: `✖ repository UI layer allowlist is current (ratchet passes on the real tree)` (test\architectureScaffolding.test.ts:115) with `added: … file: 'src/renderer/src/musicVideo/assistState.ts'` — the stray untracked folder again. No committed file fails.
 - Runner autocheck 2026-11-18T00:03:39 (`lint:boundaries` exit 1, log planning/logs/autocheck-A-20261118-000313.log): the 3 FAILs are exactly the stray untracked files. No code fix is possible without deleting/moving them (forbidden for agents); the committed tree is clean. Status stays `ready` until the manager deletes the folder.
 - `npm run docs:map` re-run: "Generated docs/MAP.md (2543 inventoried files)"; the stray folder is not listed.
-- `npm run lint:boundaries`: the only FAILs are 3 stray UNTRACKED first-draft files in `src/renderer/src/musicVideo/` (agents cannot delete files) — see Manager: delete. The committed files classify cleanly.
+- **Final run (2026-11-18, after the manager moved the stray folder to planning/_to_delete/stray-musicVideo-0218)**: `npm run lint:boundaries` → exit 0, "Boundaries WARN: 2445 files … UI layers: 404 allowlisted-or-new hits in 84 file/rule entries; ratchet ok." Full `npm test`: `ℹ tests 5956 · ℹ pass 5945 · ℹ fail 0 · ℹ cancelled 1 · ℹ skipped 10 · duration_ms 370712`. The cancelled one: `test\renderAudioSealedLossy.test.ts:47` "test timed out after 60000ms" (load under --test-concurrency=8; unrelated to this task). Re-run alone (`--test-timeout=180000`): tests 1, pass 1, fail 0, 6255 ms. Note: that test prints `parity AAC mkv: DIFFERENT (240640 vs 240000 samples)` yet passes — pre-existing, outside this task's Owns; flagged for the owner of that test.
+- (earlier) `npm run lint:boundaries`: the only FAILs were 3 stray UNTRACKED first-draft files in `src/renderer/src/musicVideo/` (agents cannot delete files) — see Manager: delete. The committed files classify cleanly.
 
 ## UI self-review (shots vs planning/designs/concept/CombinedV5.png)
 Shots: `planning/app/shots/r13-cmwave1-mirage-1366x768.png`, `r13-cmwave1-card-mirage-1366x768.png`, `r13-cmwave1-light-1366x768.png`.
