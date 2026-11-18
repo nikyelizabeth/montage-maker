@@ -1,27 +1,29 @@
-﻿## STATE (updated 2026-11-18T21:30:00Z by cursor)
-Last commit: e6e79dac0 PREP-1.6.15 package/lock 1.6.15; Setup-1.6.15.exe; NSIS vault hash + vault dark; HANDOFF/CHECKLIST/RELEASE (cursor)
-Done: version bump, RELEASE notes, dist NSIS, silent install/uninstall vault checks, typecheck, full npm test, HANDOFF/CHECKLIST/PREP report
-Next action: none — Status done; runner R-release-1.6.15
-Failing: none
-Files in progress (uncommitted): none for this task; entry dirty (do not commit): planning/app/shots/fx-editors-cp3-*.png, planning/app/shots/qa-ui/*, planning/reports/FLAKY-CANDIDATES.md, planning/design/UX-ORGANISATION-MAP.md, deleted planning/queue* leftovers, untracked Testing/, native/audio-service/src/PluginHost.cpp.tail.txt, vendor/ffmpeg-public-safe/
+﻿## STATE (updated 2026-11-18 by claude)
+Last commit: 4b1ac437c 1.6.15 prep: pin PREP-1.6.15 report SHA e6e79dac0 in STATE/log (cursor)
+Done: none (checkpoint 1 blocked: electron binary missing, npm rebuild electron denied by permission mode)
+Next action: a human or runner with permission runs `npm rebuild electron` in montage-maker-dev (or otherwise restores node_modules/electron/dist/electron.exe), then re-runs checkpoint 1 and 2
+Failing: planning/hw.ps1 check planning/app/checks/mx5a-gr-meter.mjs -> electron.exe not found (node_modules/electron/dist missing); npm install reports "up to date"
+Files in progress (uncommitted): none
 
-# PREP-1.6.15
+# Task
 
-Id: PREP-1.6.15
-Status: done
-Model: sonnet
-Agents: claude-opus,cursor
-Release: 1.6.15
+Status: blocked
+Model: haiku
+Agents: claude-haiku
+Id: MX5a1-gr-meter-harness-shot
+Release: 1.6.11
 Lane: A
-Depends: QA-1.6.15-rerun, FIX-REVIEW-1.6.15-ml, FIX-QA-1.6.15-estimate-btn-a11y
-Owns: package.json/package-lock.json version, planning/HANDOFF.md, planning/CHECKLIST.md, planning/reports/PREP-1.6.15.md, planning/reports/RELEASE-1.6.15.md
-Output: e6e79dac0
+Size: small
+Depends: MX5a-strip-gain-reduction-meters
+Owns: planning/app/checks/mx5a-gr-meter.mjs, planning/app/shots/mx5a-gr-meter-1280x800.png, planning/reports/MX5a1-gr-meter-harness-shot.md
+Must-not-touch: src/, native/, docs/MAP.md
 
-# Do
-Version bump to 1.6.15, release notes, build the NSIS installer. Installer check: silent-install to a %TEMP% test folder on desktop
-2/3/4 (never over the owner's install, profiles or keys), confirm resources\vault\mm-vault.exe + .sha256 match, vault stays dark without
-MM_KEY_VAULT=1, silent-uninstall, remove temp data. QA-1.6.15 report must say Result: done (drafts) first. Full npm test once.
+## Goal
+MX5a checkpoint 3 remainder: the one harness screenshot of the mixer strip's gain-reduction meter at 1280x800. MX5a could not take it: `planning/app/checks/lib/fresh.mjs` found no electron.exe (`node_modules/electron/dist` is missing in this worktree and `..\montage-maker\node_modules\electron` does not exist).
 
+## Checkpoints
+1. Make electron available to the harness (npm ci / `npm install` is allowed, public registry, no lockfile change) or find the path the harness expects. Done when `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/mx5a-gr-meter.mjs` prints `grMeters >= 1`, `grLabel` "... gain reduction = 0.0 dB", `dataGr` "0.00".
+2. Commit the shot with `git add -f planning/app/shots/mx5a-gr-meter-1280x800.png`; look at the image: four meters (L, R, RMS, GR) fit the strip with no overlap in the Mixer at 1280x800. If they overlap, queue a CSS fix (styles.css `.mx-meters`, 4 columns).
 
-## Runner 2026-11-18T11:53:54: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
+## Manager decisions
+- The check script already exists (written by MX5a); only run it, do not change src.
