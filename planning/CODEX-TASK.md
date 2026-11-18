@@ -1,6 +1,6 @@
-﻿## STATE (updated 2026-11-18T15:45:00Z by cursor)
-Last commit: (pending this commit)
-Done: restored note-repeat.png; committed R14-anchor-ui leftovers (App/MusicInspector/focusFields/COVERAGE + musicEdits + studioNav); typecheck clean; targeted 16/16; lint:boundaries ok; full npm test 5956/5946/0 fail/10 skip; report + log
+﻿## STATE (updated 2026-11-18T15:50:00Z by cursor)
+Last commit: 453120dfe
+Done: restored note-repeat.png; committed R14-anchor-ui leftovers (App/MusicInspector/focusFields/COVERAGE + musicEdits + studioNav); typecheck clean; targeted 16/16; lint:boundaries ok; full npm test 5956/5946/0 fail/10 skip; report + log; sha recorded
 Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none for this task

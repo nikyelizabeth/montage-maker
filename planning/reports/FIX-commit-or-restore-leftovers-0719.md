@@ -26,7 +26,7 @@ Decision: Owns listed the 07:19 files but omitted the two companions already dir
 - Full `npm test` (once): `ℹ tests 5956` / `ℹ pass 5946` / `ℹ fail 0` / `ℹ skipped 10`.
 
 ## Commits
-- (this commit) FIX-commit-or-restore-leftovers-0719: R14-anchor-ui Inspector Clip Anchor leftovers + COVERAGE; restore note-repeat.png (cursor)
+- 453120dfe FIX-commit-or-restore-leftovers-0719: R14-anchor-ui Inspector Clip Anchor leftovers + COVERAGE; restore note-repeat.png (cursor)
 
 ## Follow-ups
 None new. Harness shots/tutorial remain on existing `planning/queue/4101h1c-R14-anchor-ui-shots.md`.
