@@ -164,6 +164,8 @@ import { flushMidiBeforeRevocation, hasMidiFlusher } from './midiLockFlush'
 import { bumpProjectGeneration } from './projectGeneration'
 import { registerMidiCaptureIpc } from './midiCaptureIpc'
 import { MidiCaptureHost } from './midiCaptureHost'
+import { RetrospectiveMidiHost } from './retrospectiveMidiHost'
+import { registerRetroMidiIpc } from './retrospectiveMidiIpc'
 import { registerMidiControlIpc } from './midiControlIpc'
 import { planMidiTake, sectionHasMidiTrack } from './midiCapturePlan'
 import { createHash, randomUUID } from 'node:crypto'
@@ -683,6 +685,9 @@ let midiTokenFromOpen: string | null = null
 /** Wired in registerIpc: openProjectFile must dispose any live MIDI take even when the renderer never fires projectChanged
  * (locked-file open, hung window). Idempotent with the IPC path. */
 let resetMidiHostForProjectChange: (() => Promise<void>) | null = null
+/** Capture MIDI history (RAM only). Created in registerIpc; disposed synchronously on every lock, project change and quit. */
+let retroMidiHost: RetrospectiveMidiHost | null = null
+const disposeRetroMidiNow = (): void => { void retroMidiHost?.disposeNow() }
 
 /** Protected project files that asked for their password; only these can be unlocked by path. */
 const lockedFiles = new Set<string>()
@@ -790,6 +795,7 @@ async function lockProjects(ids: string[]): Promise<void> {
   // The current project may already differ from an open writer's frozen protection domain.
   // Conservatively drain before any project-key removal; a view/domain match is not authority.
   await withStoppedRecording(async () => {
+    disposeRetroMidiNow()
     resetPlayback()
     cancelRenders()
     await stopAudioService()
@@ -2424,13 +2430,28 @@ function registerIpc(): void {
     })
     return midiHost
   }
-  resetMidiHostForProjectChange = async () => { await midiHost?.resetForProjectChange() }
+  // R12b: Capture MIDI (retrospective record). History runs only while a MIDI track is armed/selected in a running service;
+  // RAM only, cleared synchronously on lock, project change and quit (disposeRetroMidiNow).
+  retroMidiHost = new RetrospectiveMidiHost({
+    enabled: () => FLAGS.musicStudio === true,
+    service: () => midiCaptureSources.service(),
+    passId: () => midiCaptureSources.engine.passId,
+    transport: transportSnapshot,
+    section: () => midiCaptureSources.section(),
+    inputs: () => selectedMidiInputs(),
+    armed: () => midiHost?.state.armed ?? [],
+    unlocked: () => !isLocked() && !inDecoy(),
+    newId: () => randomUUID().replaceAll('-', '')
+  })
+  registerRetroMidiIpc(handle, { enabled: () => FLAGS.musicStudio === true, host: () => retroMidiHost })
+  resetMidiHostForProjectChange = async () => { disposeRetroMidiNow(); await midiHost?.resetForProjectChange() }
   registerMidiCaptureIpc(handle, {
     enabled: () => FLAGS.musicStudio === true,
     host: getMidiHost,
     midiTracks: () => new Set((midiCaptureSources.section()?.tracks ?? []).filter(t => INSTRUMENT_HOST_TRACK_TYPES.includes(t.type)).map(t => t.id)),
     drumTracks: () => new Set((midiCaptureSources.section()?.tracks ?? []).filter(t => t.type === 'drum').map(t => t.id)),
     onProjectChanged: () => {
+      disposeRetroMidiNow()
       bumpProjectGeneration()
       midiProjectToken = midiTokenFromOpen !== null && midiTokenFromOpen === midiProjectToken ? midiProjectToken : randomUUID()
       midiTokenFromOpen = null
@@ -3748,6 +3769,7 @@ app.whenReady().then(async () => {
     // The window's own memory (project, recent list, Library) is dropped by reloading it, so neither side of a decoy session can show the other.
     onDecoyChange: () => win?.webContents.reloadIgnoringCache(),
     beforeLock: (recordingFlushKey) => {
+      disposeRetroMidiNow() // Capture MIDI history: RAM rings empty before anything else runs
       setHomePreviewBlocked(false) // take ends with the lock; Home preview gen may resume after unlock
       void stopRecordingSafely('lock', recordingFlushKey).finally(() => stopAudioService()) // synchronous writer-only key copy; ordinary access is already denied
       freezeBrowserWindows() // the extra Browser windows are destroyed next; remember them first
@@ -3898,6 +3920,7 @@ app.whenReady().then(async () => {
       stopAiForLock()
       broadcast('library:locked', domains)
       closeViews()
+      disposeRetroMidiNow()
       resetPlayback()
       cancelRenders()
       void stopAudioService() // the service must not outlive the unlocked profile; a music workspace starts it again lazily
@@ -4035,6 +4058,7 @@ function shutDown(reason: 'quit' | 'logout' = 'quit'): Promise<void> {
     await embedService.stop().catch(() => {})
     await llama.stop().catch(() => {})
     cancelRenders() // a music render still going is cancelled and its partial file deleted
+    disposeRetroMidiNow()
     resetPlayback()
     await stopAudioService()
     const proxies = isEncrypted() ? clearProxies() : (cancelProxies(), pruneProxies())
