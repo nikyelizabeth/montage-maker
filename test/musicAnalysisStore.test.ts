@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  beatGrid, clearPrivate, createMusicStore, effectiveMusic, loadShared, musicKey, setCorrection, snapshotShared,
+  beatGrid, clearPrivate, correctionOf, createMusicStore, effectiveMusic, loadPrivateRecord, loadShared, musicKey, privateRecord, setCorrection, snapshotShared,
   storeDetection, storedCorrection, storedDetection, validateCorrection
 } from '../src/shared/music/musicAnalysisStore'
 import { analysisCacheKey, validateAnalysisData } from '../src/shared/music/analysis'
@@ -42,7 +42,7 @@ test('corrections overlay the detection and reset to it; the detection itself is
   const s = createMusicStore()
   storeDetection(s, open, det, LEN)
   const data = storedDetection(s, open)!
-  assert.deepEqual(effectiveMusic(data, null).corrected, { tempo: false, key: false, chords: false })
+  assert.deepEqual(effectiveMusic(data, null).corrected, { tempo: false, key: false, chords: false, beats: false, downbeats: false })
   setCorrection(s, open, { bpm: 60, firstBeatSample: 12000, key: { tonic: 9, mode: 'minor' }, chords: [{ startSample: 48000, endSample: 144000, root: 9, quality: 'min' }] })
   const e = effectiveMusic(data, storedCorrection(s, open))
   assert.equal(e.bpm, 60)
@@ -111,4 +111,38 @@ test('lock clears protected entries and keeps shared ones', () => {
 test('beat grid passes through the anchor and stays inside the audio', () => {
   assert.deepEqual(beatGrid(120, 30000, SR, 100000), [6000, 30000, 54000, 78000])
   assert.deepEqual(beatGrid(120, 0, SR, 0), [])
+})
+
+test('R14-beats: onsets/downbeats stored with the detection; beat and bar corrections overlay, reset, seal and clear', () => {
+  const structured: MusicDetection = { ...det, structure: { onsets: [100, 24100, 48100], beatsPerBar: 2, downbeats: [0, 48000], downbeatConfidence: 0.4 } }
+  const s = createMusicStore()
+  storeDetection(s, open, structured, LEN)
+  const data = storedDetection(s, open)!
+  assert.deepEqual(data.onsets, [100, 24100, 48100])
+  assert.deepEqual(data.downbeats, [0, 48000])
+  const base = effectiveMusic(data, null)
+  assert.deepEqual(base.downbeats, [0, 48000])
+  assert.equal(base.beatsPerBar, 2)
+  assert.equal(base.corrected.beats, false)
+  // Hand-edited beats + a marked bar start.
+  setCorrection(s, open, { beats: [0, 24500, 48000, 72000], downbeatSample: 24500, beatsPerBar: 2 })
+  const e = effectiveMusic(data, storedCorrection(s, open))
+  assert.deepEqual(e.beats, [0, 24500, 48000, 72000])
+  assert.deepEqual(e.downbeats, [24500, 72000])
+  assert.ok(e.corrected.beats && e.corrected.downbeats)
+  assert.deepEqual(effectiveMusic(data, correctionOf(e)).beats, e.beats)
+  assert.deepEqual(data.beats, det.tempo!.beats, 'the detection is never changed')
+  // Invalid corrections are refused.
+  assert.throws(() => validateCorrection({ beats: [5, 5] }), /increasing/)
+  assert.throws(() => validateCorrection({ beatsPerBar: 40 }), /1\.\.16/)
+  // Protected: sealed record round-trips and is gone after clearPrivate (lock).
+  storeDetection(s, prot, structured, LEN)
+  setCorrection(s, prot, { beats: [0, 24500], downbeatSample: 0 })
+  const rec = privateRecord(s, prot)!
+  assert.ok(!JSON.stringify(snapshotShared(s)).includes(prot.contentHash), 'never in the shared snapshot')
+  clearPrivate(s)
+  assert.equal(storedCorrection(s, prot), null)
+  assert.ok(loadPrivateRecord(s, prot, JSON.parse(JSON.stringify(rec))))
+  assert.deepEqual(storedCorrection(s, prot)?.beats, [0, 24500])
+  assert.deepEqual(storedDetection(s, prot)?.onsets, [100, 24100, 48100])
 })

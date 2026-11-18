@@ -57,6 +57,11 @@ export interface AnalysisData {
   loop?: { startSample: number; endSample: number; score: number }
   /** NF-6 (analyser `key-chords-tempo`): length of the analysed audio in samples at `sampleRate`. */
   lengthSamples?: number
+  /** R14-beats: sorted bar-start sample positions (a subset of `beats`) and the beats per bar they were computed for. */
+  downbeats?: number[]
+  beatsPerBar?: number
+  /** R14-beats: 0..1 confidence of the chosen downbeat phase. */
+  downbeatConfidence?: number
   /** NF-6: confidence 0..1 of `tempoBpm` and `beats`. */
   tempoConfidence?: number
   /** NF-6: one key for the file; tonic is a pitch class 0 (C) .. 11 (B); confidence 0..1. */
@@ -136,6 +141,9 @@ export function validateAnalysisData(raw: unknown): AnalysisData {
   }
   events(d.onsets, 'onsets')
   events(d.beats, 'beats')
+  events(d.downbeats, 'downbeats')
+  if (d.beatsPerBar !== undefined && !(isInt(d.beatsPerBar) && d.beatsPerBar >= 1 && d.beatsPerBar <= 16)) fail('beats per bar out of range')
+  if (d.downbeatConfidence !== undefined && !isUnit(d.downbeatConfidence)) fail('downbeat confidence out of range')
   if (d.tempoBpm !== undefined && d.tempoBpm !== null && !(typeof d.tempoBpm === 'number' && d.tempoBpm >= MIN_BPM && d.tempoBpm <= MAX_BPM)) fail('tempo estimate out of range')
   if (d.loop !== undefined) {
     const l = d.loop

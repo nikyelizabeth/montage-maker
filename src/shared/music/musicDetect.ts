@@ -54,6 +54,8 @@ export interface MusicDetection {
   tempo: TempoResult | null
   key: KeyResult | null
   chords: ChordSegment[]
+  /** R14-beats: onsets and bar downbeats (absent on results made before it). */
+  structure?: BeatStructure
 }
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : Number.isFinite(v) ? v : 0)
@@ -553,5 +555,6 @@ export function detectMusic(samples: ArrayLike<number>, sampleRate: number): Mus
   const frames = chromaFrames(x, rate)
   const key = keyFromChroma(sumChroma(frames))
   const chords = chordsFrom(frames, factor, samples.length, sampleRate, tempo && tempo.confidence > 0.05 ? tempo.beats : null)
-  return { sampleRate, tempo, key, chords }
+  const structure = detectBeatStructure(samples, sampleRate, tempo && tempo.confidence > 0.05 ? tempo.beats : null)
+  return { sampleRate, tempo, key, chords, structure }
 }
