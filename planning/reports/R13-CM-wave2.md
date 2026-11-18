@@ -1,0 +1,17 @@
+# R13-CM-wave2 — report
+Agent: claude-opus
+Result: waiting (Depends R13-CM-wave1 is not done)
+
+## What
+No code changed. `Depends: R13-CM-wave1` is not done: its task file is `planning/queue-hold/R13-CM-wave1-waiting.md` (Status: queued; its report `planning/reports/R13-CM-wave1.md` says `Result: waiting` on a Manager delete of the stray folder `src/renderer/src/musicVideo/`).
+
+## Evidence
+- `git status --short src/renderer/src/musicVideo` →
+  `A  src/renderer/src/musicVideo/MusicVideoAssists.tsx`, `A  .../assistState.ts`, `A  .../cmWave1.ts`, `A  .../musicVideoAssists.css`
+- The stray files are now STAGED in the index (previously untracked). This agent did not stage them and committed only its own planning files (path-limited commit), so they stay out of history. Whoever commits next with a plain `git commit` would commit them — the manager should unstage and delete the folder.
+
+## Manager: delete
+- `src/renderer/src/musicVideo/` (MusicVideoAssists.tsx, assistState.ts, cmWave1.ts, musicVideoAssists.css) — also unstage first (`git restore --staged src/renderer/src/musicVideo`).
+
+## Next
+After R13-CM-wave1 is done, run this task from cp1 (CM-3..6).

@@ -1,30 +1,40 @@
-﻿## STATE (updated 2026-11-18 by claude)
-Last commit: cp1 setClipAnchor op + test/musicClipAnchor.test.ts (3/3 pass, typecheck clean)
-Done: cp1 (R14-anchor dependency is done: report partial, this task is its follow-up)
-Next action: cp2 Inspector Clip anchor control (shared components, command registry, harness shots), then cp3 docs/COVERAGE/tutorial + full npm test + build
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-18 by claude-opus)
+Last commit: e5734ab83 (before this run); this run commits only STATE/report/log
+Done: nothing — Depends R13-CM-wave1 not done (planning/queue-hold/R13-CM-wave1-waiting.md, Status queued, waiting on Manager: delete of src/renderer/src/musicVideo/)
+Next action: after R13-CM-wave1 is done, start cp1 (CM-3..6) — read wave1 report planning/reports/R13-CM-wave1.md first
+Failing: n/a (no code changed)
+Files in progress (uncommitted): none. NOTE: src/renderer/src/musicVideo/* (stray wave1 drafts) is now STAGED in the index (git status "A"), not by this agent — never commit it; Manager: delete
 
+# Task
 Status: ready
 Model: opus
-Agents: claude
-Id: R14-anchor-ui
-Release: 1.6.16
+Agents: claude-opus
+Id: R13-CM-wave2
+Release: 1.6.15
 Lane: A
-Size: medium
-Depends: R14-anchor
-Owns: src/shared/music/model.ts (new setClipAnchor op only), music Inspector Clip tab, test/, docs/help/music-video/anchors.md, docs/help/COVERAGE.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; unrelated modules
-Tests: npm run typecheck; targeted tests; full npm test + build before last commit
+Size: large
+Depends: R13-CM-wave1
+Owns: src/renderer/**/combined/**, src/renderer/**/musicVideo/**, test/**/cmWave2*, docs/help/**/music-video*, planning/reports/R13-CM-wave2.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
 Patent: none known
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
 # Goal
-Let the user switch a music clip between Musical and Absolute, with help, shots and a tutorial step.
+Music Video CM-3..6 features after wave1.
 
 ## Checkpoints
-1. `setClipAnchor` music command: lock refusal, label, one undo step; musical to absolute keeps the sample start, absolute to musical derives the tick from the current tempo map. Done when a unit test covers both directions, undo and locked refusal.
-2. Inspector Clip control using shared components and tokens, registered through the command registry. Done when harness shots in all themes at 100% and 200% are read against the design standard (UI self-review section in the report).
-3. Update anchors.md (remove "Not available yet" for the switch), COVERAGE row, J1-5 tutorial step. Done when help test passes; then full npm test + build once.
+1. CM-3..6 implemented behind unfinished labels if needed. Done when tests PASS.
+2. Help+shots+COVERAGE.
 
-## Manager decisions
-Safest option: default stays Musical for library clips, Absolute for recordings; the switch never moves a clip on its own.
+
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help; Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial.
+- Commit rule: after relevant tests pass, commit on develop with "<release> <area>: <Id> ... (<Agent>)".
+- Unfinished controls stay dark/labelled; never mark mocks done.
