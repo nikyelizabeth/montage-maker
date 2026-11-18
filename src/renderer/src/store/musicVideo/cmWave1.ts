@@ -227,6 +227,8 @@ export function suggestCuts(i: SuggestInput): SuggestedCut[] {
   const bin = i.energyBinSec ?? ENERGY_BIN_SEC
   const beatLen = i.beats.length > 1 ? (i.beats[i.beats.length - 1]! - i.beats[0]!) / (i.beats.length - 1) : 0.5
   const near = Math.max(0.2, beatLen / 2)
+  // Guards itself like detectHits: a bad meter (0, negative, NaN) never gives Infinity/NaN bar numbers (REVIEW-1.6.15 L7).
+  const per = Number.isFinite(i.beatsPerBar) ? Math.max(1, i.beatsPerBar) : 4
   const snap = (t: number): { t: number; idx: number } => {
     if (!i.beats.length) return { t, idx: -1 }
     let lo = 0
@@ -243,7 +245,7 @@ export function suggestCuts(i: SuggestInput): SuggestedCut[] {
   for (const s of i.sections) {
     if (s.from > 1e-6 && s.from < i.duration) {
       const { t, idx } = snap(s.from)
-      cands.push({ t: Math.abs(t - s.from) <= near ? t : s.from, reason: 'section', strength: 1, ...(idx >= 0 ? { bar: Math.floor(idx / i.beatsPerBar) + 1 } : {}) })
+      cands.push({ t: Math.abs(t - s.from) <= near ? t : s.from, reason: 'section', strength: 1, ...(idx >= 0 ? { bar: Math.floor(idx / per) + 1 } : {}) })
     }
   }
   const lookBack = Math.max(1, Math.round(0.5 / bin))
@@ -258,7 +260,7 @@ export function suggestCuts(i: SuggestInput): SuggestedCut[] {
   for (const p of points) {
     if (p.t <= 1e-6 || p.t >= i.duration) continue
     const r = rise(p.t)
-    if (r >= HIT_RISE[i.density]) cands.push({ t: p.t, reason: 'hit', strength: Math.min(1, r), ...(p.idx >= 0 ? { bar: Math.floor(p.idx / i.beatsPerBar) + 1 } : {}) })
+    if (r >= HIT_RISE[i.density]) cands.push({ t: p.t, reason: 'hit', strength: Math.min(1, r), ...(p.idx >= 0 ? { bar: Math.floor(p.idx / per) + 1 } : {}) })
   }
   const nearExisting = (t: number): boolean => i.existing.some((e) => Math.abs(e - t) < near)
   const minApart = MIN_BEATS_APART[i.density] * beatLen - 1e-6

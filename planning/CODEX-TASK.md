@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-18T12:00 by claude-opus)
-Last commit: (this commit) CP3 M3+L12; before: 76715f008 CP2, 5bf4cd58a CP1
-Done: CP1 (M1), L1, L2, L3, CP2 (M2), CP3 (M3), L12
-Next action: lows L4-L11, L13, then CP4 M4 Ctrl K commands.
+Last commit: (this commit) CP5 lows L4-L11, L13; before: f5316a20c CP3, 76715f008 CP2, 5bf4cd58a CP1
+Done: CP1 (M1), L1, L2, L3, CP2 (M2), CP3 (M3), L12, CP5 (L4-L11, L13)
+Next action: CP4 M4 Ctrl K commands for music-video assists, then full npm test + report.
 Failing: none
 Files in progress (uncommitted): none (runner-dirty planning/app/shots, queue files left untouched)
 

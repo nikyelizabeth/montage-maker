@@ -85,7 +85,7 @@ function songSections(markers: Parameters<typeof sectionBands>[0], music: MusicS
 const audible = (t: MusicSection['tracks'][number]): boolean => t.type === 'audio' && !t.mute && !t.inactive
 
 /** Peaks of every audible song clip, from the same cache the song lanes use (one fetch per source, no extra IPC). */
-function useEnergyClips(sec: MusicSection | null, enabled: boolean): EnergyClip[] {
+function useEnergyClips(sec: MusicSection | null, enabled: boolean, onFail: (sourceId: string) => void): EnergyClip[] {
   const [loaded, setLoaded] = useState<ReadonlyMap<string, PeakData | null>>(new Map())
   const sources = useMemo(() => new Map((sec?.sources ?? []).map((s) => [s.id, s])), [sec])
   const wanted = useMemo(() => {
@@ -99,9 +99,16 @@ function useEnergyClips(sec: MusicSection | null, enabled: boolean): EnergyClip[
     for (const id of wanted) {
       if (loaded.has(id)) continue
       const s = sources.get(id)!
-      void peaksOf(s.ref, id, s.channels, sec.sampleRate).then((p) => {
-        if (alive) setLoaded((m) => new Map(m).set(id, p))
-      })
+      // A failed peaks read leaves that clip out of the energy curve with a short note, never an unhandled rejection (L8).
+      // Not cached as loaded, so the next song change retries it.
+      peaksOf(s.ref, id, s.channels, sec.sampleRate).then(
+        (p) => {
+          if (alive) setLoaded((m) => new Map(m).set(id, p))
+        },
+        () => {
+          if (alive) onFail(id)
+        }
+      )
     }
     return () => {
       alive = false
@@ -173,7 +180,11 @@ export function MusicVideoAssists(): React.JSX.Element | null {
 
   const hitsOn = useHits().show
   const takesOn = useTakes().show
-  const clips = useEnergyClips(sec, st.energy || st.cuts || hitsOn || takesOn)
+  const [note, setNote] = useState('')
+  const clips = useEnergyClips(sec, st.energy || st.cuts || hitsOn || takesOn, (id) => {
+    const name = sec?.sources?.find((s) => s.id === id)?.name
+    setNote(`Could not read the levels of ${name ? `"${name}"` : 'a song clip'}; the energy curve leaves it out.`)
+  })
   const energy = useMemo(() => (sec ? energyCurve(clips, sec.sampleRate, duration) : new Float32Array(0)), [clips, sec, duration])
   // CM-4 hits and CM-3 take sync need a finer curve (20 values a second) than the drawn one; made only while either shows.
   const fineOn = hitsOn || takesOn
@@ -193,7 +204,6 @@ export function MusicVideoAssists(): React.JSX.Element | null {
     const el = document.querySelector<HTMLElement>('[data-testid="combined-bar-slot"]')
     if (el !== barSlot) setBarSlot(el)
   })
-  const [note, setNote] = useState('')
 
   const accept = (c: SuggestedCut): void => {
     // Only cut real footage: splitting a black filler (or nothing) changes no shot.

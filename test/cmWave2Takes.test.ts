@@ -118,6 +118,37 @@ test('buildAngles + switchAngle: lays the first take in sync, stacks the others,
   assert.equal(clips().reduce((n, c) => n + c.duration, 0), 25)
 })
 
+test('L4/L5: a hand-stacked alternate of take media survives a restack; after a switch every choice keeps its own kind', () => {
+  const A: SyncedTake = { sourceId: 'A', offset: 0, length: 30 }
+  const B: SyncedTake = { sourceId: 'B', offset: 0, length: 30 }
+  const takes = [A, B]
+  const items = new Map([
+    ['A', item('A', 30)],
+    ['B', item('B', 30)],
+    ['S', item('S', 30)]
+  ])
+  // The track already holds the person's own shot S (not a take), with B stacked by hand (no kind) at in 5.
+  const a = { scenes: [{ id: 's1', start: 0, duration: 20, panels: [{ id: 'p1', offset: 0, mirrorOf: null, clips: [{ id: 'c1', sourceId: 'S', start: 0, duration: 20, hold: 0, alts: [{ id: 'alt1', sourceId: 'B', in: 5 }] }] }] }], duration: 20 } as unknown as Arrangement
+  buildAngles(a, takes, 30, items, 20)
+  const c = () => a.scenes[0]!.panels[0]!.clips
+  assert.deepEqual(c()[0]!.alts!.map((k) => [k.sourceId, k.in ?? 0, k.kind ?? '-']), [['B', 5, '-'], ['A', 0, 'take'], ['B', 0, 'take']])
+  buildAngles(a, takes, 30, items, 20)
+  assert.equal(c()[0]!.alts!.filter((k) => k.kind !== 'take').length, 1, 'the hand-stacked one is kept on restack')
+  assert.deepEqual(switchAngle(a, 0, B, takes, 30, items), { ok: true, split: false })
+  assert.equal(c()[0]!.sourceId, 'B')
+  assert.equal(c()[0]!.in ?? 0, 0, 'the synced take, not the hand-stacked one')
+  const kinds = Object.fromEntries(c()[0]!.alts!.map((k) => [`${k.sourceId}@${k.in ?? 0}`, k.kind ?? '-']))
+  assert.deepEqual(kinds, { 'B@5': '-', 'A@0': 'take', 'S@0': '-' }, 'the displaced own shot S is not labelled a take')
+})
+
+test('L6: buildAngles does not wipe a filler that carries a title (that track is skipped)', () => {
+  const A: SyncedTake = { sourceId: 'A', offset: 0, length: 30 }
+  const a = { scenes: [{ id: 's1', start: 0, duration: 10, panels: [{ id: 'p1', offset: 0, mirrorOf: null, clips: [{ id: 'f1', sourceId: null, start: 0, duration: 10, hold: 0, title: { text: 'Intro' } }] }] }], duration: 10 } as unknown as Arrangement
+  const r = buildAngles(a, [A], 30, new Map([['A', item('A', 30)]]), 10)
+  assert.deepEqual(r, { laid: 0, stacked: 0, skipped: 1 })
+  assert.deepEqual(a.scenes[0]!.panels[0]!.clips.map((k) => [k.id, k.sourceId]), [['f1', null]])
+})
+
 test('switchAngle: a take that ends early plays to its end, then the clip carries on in sync; a take not yet rolling is refused', () => {
   const A: SyncedTake = { sourceId: 'A', offset: 0, length: 30 }
   const C: SyncedTake = { sourceId: 'C', offset: 4, length: 10 } // song 4..14 s

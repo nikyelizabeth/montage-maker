@@ -15,7 +15,7 @@
  * Times are seconds on the Music Video clock (the shared Combined axis). The arrangement functions mutate the arrangement
  * they are given (an immer draft inside one `store.edit`, i.e. one undo step); the rest is pure.
  */
-import { addAlternate, removeAlternate, selectAlternate } from '../../../../shared/montage/alternates'
+import { addAlternate, removeAlternate, selectAlternate, type ClipAlternate } from '../../../../shared/montage/alternates'
 import { insertClips, locate, settleEdits, splitClip, type ClipRef } from '../../../../shared/montage/edit'
 import type { Arrangement, ClipInstance, Scene, ScenePanel } from '../../../../shared/montage/model'
 import { isRemapped } from '../../../../shared/montage/speed'
@@ -195,10 +195,11 @@ function takeIn(take: SyncedTake, songStart: number, duration: number, fps: numb
   return Math.max(0, Math.round(inPt * 1000) / 1000)
 }
 
-/** Restacks the takes on one clip: old take alternates go, each other take that covers the clip is stacked in sync. */
+/** Restacks the takes on one clip: old take alternates go, each other take that covers the clip is stacked in sync.
+ *  Alternates the person stacked by hand stay, even of the same media (only `kind: 'take'` ones are restacked; L4). */
 function stackTakes(c: ClipInstance, songStart: number, takes: readonly SyncedTake[], fps: number): number {
   const ids = new Set(takes.map((t) => t.sourceId))
-  for (const alt of [...(c.alts ?? [])]) if (alt.sourceId && ids.has(alt.sourceId)) removeAlternate(c, alt.id)
+  for (const alt of [...(c.alts ?? [])]) if (alt.kind === 'take' && alt.sourceId && ids.has(alt.sourceId)) removeAlternate(c, alt.id)
   let n = 0
   for (const t of takes) {
     if (t.sourceId === c.sourceId) continue
@@ -209,12 +210,35 @@ function stackTakes(c: ClipInstance, songStart: number, takes: readonly SyncedTa
   return n
 }
 
+/**
+ * `selectAlternate`, but every choice keeps its own kind: the ring rotates the `kind` labels with the slots, which would
+ * label the displaced original (or a shot stacked by hand) a take (REVIEW-1.6.15 L5). The original is a take only when
+ * its media is one of the takes.
+ */
+function selectKeepingKinds(c: ClipInstance, id: string, takes: readonly SyncedTake[]): boolean {
+  const key = (s: { sourceId: string | null; in?: number }): string => `${s.sourceId}|${s.in ?? 0}`
+  const ownKind = c.sourceId && takes.some((t) => t.sourceId === c.sourceId) ? ('take' as const) : undefined
+  const kinds = new Map<string, ClipAlternate['kind']>([[key(c), ownKind]])
+  for (const a of c.alts ?? []) if (!kinds.has(key(a))) kinds.set(key(a), a.kind)
+  if (!selectAlternate(c, id)) return false
+  for (const a of c.alts ?? []) {
+    const k = kinds.get(key(a))
+    if (k) a.kind = k
+    else delete a.kind
+  }
+  return true
+}
+
+/** A filler (no media) that carries more than its place: a title, effects, rules... (L6). */
+const fillerHasFields = (c: ClipInstance): boolean => !c.sourceId && Object.keys(c).some((k) => !['id', 'sourceId', 'start', 'duration', 'hold', 'in'].includes(k))
+
 export interface BuildAnglesResult {
   /** Clips laid down on an empty video track (one per scene at most). */
   laid: number
   /** Clips that now hold at least one take as an alternate. */
   stacked: number
-  /** Footage clips left alone (speed/reverse/freeze changed, or no take covers them). */
+  /** Footage clips left alone (speed/reverse/freeze changed, or no take covers them), and empty tracks not laid because
+   *  a filler there carries a title or effects (they would be lost). */
   skipped: number
 }
 
@@ -239,6 +263,10 @@ export function buildAngles(a: Arrangement, takes: readonly SyncedTake[], fps: n
     const from = Math.max(scene.start, main.offset)
     const to = Math.min(sceneEnd, main.offset + main.length)
     if (to - from < frame) continue
+    if (p.clips.some(fillerHasFields)) {
+      res.skipped++
+      continue
+    }
     p.clips = []
     const lead = from - scene.start + p.offset
     if (lead >= frame) {
@@ -314,8 +342,8 @@ export function switchAngle(a: Arrangement, t: number, take: SyncedTake, takes: 
   if (takeIn(take, songStart, target.duration, fps) === null) return { ok: false, reason: 'This take does not cover this part of the song.' }
   // The clip from the switch: restack the takes in sync for its new start, then bring the chosen one forward.
   stackTakes(target, songStart, takes, fps)
-  const alt = target.alts?.find((k) => k.sourceId === take.sourceId)
-  if (!alt || !selectAlternate(target, alt.id)) return { ok: false, reason: 'A clip can hold no more alternates.' }
+  const alt = target.alts?.find((k) => k.kind === 'take' && k.sourceId === take.sourceId)
+  if (!alt || !selectKeepingKinds(target, alt.id, takes)) return { ok: false, reason: 'A clip can hold no more alternates.' }
   // The angle it replaced (now stacked) gets its in point re-synced too when it is a take.
   stackTakes(target, songStart, takes, fps)
   settleEdits(a, fps)

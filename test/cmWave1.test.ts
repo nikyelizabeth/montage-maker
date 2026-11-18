@@ -124,6 +124,10 @@ test('suggestCuts: section changes always, hits by density, never on existing or
   assert.deepEqual(left.map((s) => s.t), [16])
   // No energy and no grid: only the section change, unsnapped.
   assert.deepEqual(suggestCuts({ ...base, energy: [], beats: [], density: 'medium' }).map((s) => [s.t, s.bar]), [[16.1, undefined]])
+  // L7: a bad meter never gives Infinity/NaN bar numbers.
+  for (const beatsPerBar of [0, -3, Number.NaN]) {
+    for (const s of suggestCuts({ ...base, beatsPerBar, density: 'high' })) assert.ok(s.bar === undefined || Number.isFinite(s.bar), `${beatsPerBar}: bar ${s.bar}`)
+  }
 })
 
 test('nextSuggestion wraps around', () => {

@@ -135,6 +135,27 @@ test('cp2: a stem goes stale on its own content, never on unrelated tracks', () 
   assert.equal(trim.state, 'stale')
 })
 
+test('L10: a convolution insert own IR file counts as a used source (relink or replace under the same id is stale)', () => {
+  const withIr = (s: MusicSection): void => {
+    track(s, 'vox').inserts = [{ id: 'cv', type: 'convReverb', bypass: false, params: [100, 100, 20, 20000, 0, 0, 0, 1], ir: { source: 'ir1' } } as never]
+    s.sources!.push({ id: 'ir1', ref: 'C:\\ir\\hall.wav', name: 'hall.wav', duration: 2, channels: 2, sampleRate: 48000 })
+  }
+  for (const scope of [{ kind: 'mix' }, { kind: 'stem', trackId: 'vox' }] as FreezeScope[]) {
+    const r = rec(edit(withIr), scope)
+    assert.deepEqual(freezeStatus(r, edit(withIr)), { state: 'fresh' }, scope.kind)
+    const relinked = freezeStatus(r, edit((s) => { withIr(s); s.sources!.find((x) => x.id === 'ir1')!.ref = 'C:\\ir\\other.wav' }))
+    assert.equal(relinked.state, 'stale', scope.kind)
+    if (relinked.state === 'stale') assert.deepEqual(relinked.changed, ['sources'], scope.kind)
+  }
+})
+
+test('L11: an audible section-level key (spaces) makes a stem stale too', () => {
+  const r = rec(fixture(), { kind: 'stem', trackId: 'vox' })
+  const st = freezeStatus(r, edit((s) => { (s as Record<string, unknown>).spaces = [{ id: 'sp1', name: 'Hall', source: 'ir1' }] }))
+  assert.equal(st.state, 'stale')
+  if (st.state === 'stale') assert.deepEqual(st.changed, ['other'])
+})
+
 test('cp2: a bus or aux stem follows the tracks that feed it', () => {
   const bus = rec(fixture(), { kind: 'stem', trackId: 'bus' })
   const st = freezeStatus(bus, edit((s) => { track(s, 'bass').gainDb = -9 }))

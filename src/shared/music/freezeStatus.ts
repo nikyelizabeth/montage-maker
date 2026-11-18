@@ -24,6 +24,7 @@
  * cache indexes and logs.
  */
 import { hashString } from '../montage/ids'
+import { sectionIrSources } from './convIr'
 import type { MediaRef, MusicClip, MusicSection, MusicTrack } from './model'
 
 export const FREEZE_RECORD_VERSION = 1
@@ -181,6 +182,9 @@ function fingerprintParts(section: MusicSection, scope: FreezeScope, opts: Freez
     }
   }
   for (const t of takes) usedSources.add(t.sourceId)
+  // Sources named by an insert (a convolution's own IR file) are played too: a relink or replace under the same id must
+  // make the render stale (REVIEW-1.6.15 L10). The master chain counts for a mix only.
+  for (const id of sectionIrSources({ tracks: inScope, master: isMix ? section.master : { ...section.master, inserts: [] } })) usedSources.add(id)
   const sources = (section.sources ?? [])
     .filter((s) => usedSources.has(s.id))
     .map((s) => {
@@ -203,7 +207,9 @@ function fingerprintParts(section: MusicSection, scope: FreezeScope, opts: Freez
 
   const automation = (section.automation ?? []).filter((a) => isMix || ids.has(a.target))
   const masterInserts = isMix ? (section.master.inserts ?? null) : null
-  const other = isMix ? omit(section as Record<string, unknown>, new Set([...SECTION_NON_AUDIBLE, ...SECTION_PARTED])) : {}
+  // Every audible section-level key (e.g. `spaces`, which a stem's convolution may use) counts for stems too: a stem may go
+  // stale on a mix-only key, never stay fresh after a change it can hear (REVIEW-1.6.15 L11).
+  const other = omit(section as Record<string, unknown>, new Set([...SECTION_NON_AUDIBLE, ...SECTION_PARTED]))
 
   const raw: Record<FreezePart, unknown> = {
     timebase: { sr: section.sampleRate, tempo: section.tempoMap, sig: section.timeSigMap },

@@ -128,7 +128,7 @@ export interface PreparedVisualModulation {
   report: VisualModReport
 }
 
-interface Group { layer: string; prop: VisualProp; drivers: Array<{ b: VisualModBinding; src: ModSource }> }
+export interface Group { layer: string; prop: VisualProp; drivers: Array<{ b: VisualModBinding; src: ModSource }> }
 
 /**
  * Prepare the section's visual bindings once (sources are built here), then read values per frame with `at`.
@@ -180,18 +180,21 @@ export function prepareVisualModulation(s: MusicSection, fps: Fps, sync: SyncMod
   }
 }
 
-/** One property's value (property units) at a master sample: the audio combine rule over its drivers. */
-function groupValue(g: Group, sample: number): number {
+/** One property's value (property units) at a master sample: the audio combine rule over its drivers. Exported for tests. */
+export function groupValue(g: Group, sample: number): number {
   const first = g.drivers[0].b
   const centre = first.base ?? visualToNorm(g.prop, VISUAL_PROPS[g.prop].neutral)
   let sum = 0
   let lo = 0
   let hi = 1
   for (const d of g.drivers) {
-    sum += d.b.depth * modResponse(d.b.curve, d.src.out(sample))
-    lo = Math.max(lo, d.b.min ?? 0)
-    hi = Math.min(hi, d.b.max ?? 1)
+    // A NaN driver value (bad source output, depth or bounds) adds nothing instead of poisoning the sum (REVIEW-1.6.15 L9).
+    const v = d.b.depth * modResponse(d.b.curve, d.src.out(sample))
+    if (Number.isFinite(v)) sum += v
+    if (Number.isFinite(d.b.min ?? 0)) lo = Math.max(lo, d.b.min ?? 0)
+    if (Number.isFinite(d.b.max ?? 1)) hi = Math.min(hi, d.b.max ?? 1)
   }
   if (hi < lo) hi = lo
-  return visualFromNorm(g.prop, Math.min(hi, Math.max(lo, centre + sum)))
+  const at = (Number.isFinite(centre) ? centre : visualToNorm(g.prop, VISUAL_PROPS[g.prop].neutral)) + sum
+  return visualFromNorm(g.prop, Math.min(hi, Math.max(lo, at)))
 }
