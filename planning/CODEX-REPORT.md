@@ -8,7 +8,7 @@ Full report: planning/reports/QA-1.6.15.md
 QA-1.6.15 gates run on `60d116c89`. typecheck/build/native/health(after intentional renderBatch baseline)/audit/bench/npm test all green. qa:ui **pr blocking 1 high** (axe label-content-name-mismatch on `.estimate-btn`); nightly blocking 0 (gallery mediums only). Result blocked; FIX `0100z2b-FIX-QA-1.6.15-estimate-btn-a11y` queued; rerun Depends updated.
 
 ## Commits
-(this commit)
+162a06ada
 
 ## Follow-ups
 - planning/queue/0100z2b-FIX-QA-1.6.15-estimate-btn-a11y.md
