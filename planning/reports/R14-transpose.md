@@ -57,3 +57,9 @@ Mount Transpose in the UI using the shipped engine (src/shared/music/transpose.t
 
 ## UI self-review
 No UI added in this task (engine only); see follow-up R14-transpose-b.
+
+## Autocheck re-run (2026-11-18, Agent: claude-opus)
+Runner autocheck after 390d889..11b13a7: typecheck exit 0, lint:boundaries exit 1. The log's only FAIL lines are:
+`FAIL new layer violation src/renderer/src/musicVideo/assistState.ts`, `.../cmWave1.ts`, `.../MusicVideoAssists.tsx` ("renderer file is outside a known layer folder").
+`git status` shows these as `A` (staged, never committed; `git log -- src/renderer/src/musicVideo` is empty) — another agent's uncommitted work, outside this task's Owns. Agents cannot delete/move files, so this task cannot make the check pass. No code changed.
+**Manager:** unstage + delete (or move into a layer folder) `src/renderer/src/musicVideo/{assistState.ts,cmWave1.ts,MusicVideoAssists.tsx,musicVideoAssists.css}`, then mark R14-transpose done and file R14-transpose-b. Loop risk: every note commit re-triggers this autocheck.

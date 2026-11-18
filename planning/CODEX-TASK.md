@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) R14-transpose engine + help + COVERAGE
-Done: cp1 engine (src/shared/music/transpose.ts; test/transpose.test.ts 7/7); cp2 help docs/help/music/transpose.md + COVERAGE row. UI not mounted (outside Owns).
-Next action: Manager files follow-up R14-transpose-b (text in planning/reports/R14-transpose.md) to mount the Transpose controls.
-Failing: full npm test 1 fail = pre-existing stray src/renderer/src/musicVideo/ ratchet (not this task).
+Last commit: (this commit) R14-transpose autocheck note (engine+help in 11b13a7)
+Done: cp1 engine (src/shared/music/transpose.ts; test/transpose.test.ts 7/7); cp2 help docs/help/music/transpose.md + COVERAGE row. UI not mounted (outside Owns). Autocheck re-run: lint:boundaries FAIL is only the stray staged-uncommitted src/renderer/src/musicVideo/ files (not committed anywhere; outside Owns).
+Next action: Manager: unstage+delete src/renderer/src/musicVideo/*, then set Status done and file R14-transpose-b (text in planning/reports/R14-transpose.md). Re-running agents cannot fix this.
+Failing: lint:boundaries + full npm test ratchet, both only from stray src/renderer/src/musicVideo/ (not this task).
 Files in progress (uncommitted): none (COVERAGE.md R14-anchor line of another agent left unstaged in the working tree).
 
 # Task
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
 Id: R14-transpose
@@ -37,3 +37,8 @@ Transpose/key change for MIDI + optional monophonic audio pitch. Polyphonic chor
 - Patent: build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
 - User-visible feature ships docs/help + COVERAGE + harness shots.
 - Commit after tests with "<release> <area>: <Id> ... (<Agent>)".
+
+
+## Runner automatic check FAILED (2026-11-18T01:06:03)
+After commit(s) 390d889..11b13a7: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-010557.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
