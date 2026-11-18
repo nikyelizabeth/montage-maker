@@ -1,0 +1,338 @@
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { readMusic, type MusicSection } from '../../../../shared/music/model'
+import { TempoMap } from '../../../../shared/music/timebase'
+import { beatsToSamples } from '../../../../shared/music/transportContract'
+import { sectionBands } from '../../../../shared/timelineVisuals'
+import { combinedLabelW } from '../../../../shared/timelineView'
+import { formatTime } from '../../../../shared/timeline'
+import { peaksOf } from '../music/ArrangementLanes'
+import { combinedTimeAxis, useCombinedAxis } from '../../store/combinedAxis'
+import { scrubCombined } from '../../store/combinedPlayheadLink'
+import { splitAt } from '../../store/clipEdits'
+import { useProjectState } from '../../store/project'
+import { useTimelineView } from '../../store/timelineView'
+import { dismissSuggestion, restoreSuggestions, setAssists, useAssists } from '../../store/musicVideo/assistState'
+import {
+  CUT_DENSITIES,
+  ENERGY_BIN_SEC,
+  energyCurve,
+  existingCuts,
+  footageSpans,
+  sectionCoverage,
+  suggestCuts,
+  totalCoverage,
+  type CutDensity,
+  type EnergyClip,
+  type PeakData,
+  type SongSection,
+  type SuggestedCut
+} from '../../store/musicVideo/cmWave1'
+import { Button, Select } from '../../ui'
+import './musicVideoAssists.css'
+
+const DENSITY_LABEL: Record<CutDensity, string> = { low: 'Few', medium: 'Some', high: 'Many' }
+/** Height of the energy band at the bottom of the video part (px). */
+const ENERGY_H = 36
+
+/** Song length in seconds: the end of the last clip (0 without a song). */
+function songSeconds(sec: MusicSection): number {
+  let end = 0
+  for (const t of sec.tracks) for (const c of t.clips ?? []) end = Math.max(end, c.start + c.length)
+  return end / sec.sampleRate
+}
+
+/** Beat times (seconds) through the tempo map, plus beats per bar from the first time signature. Empty on a bad map. */
+function songBeats(sec: MusicSection, duration: number): { beats: number[]; perBar: number } {
+  try {
+    const map = new TempoMap({ tempo: sec.tempoMap, sig: sec.timeSigMap }, sec.sampleRate)
+    const beats: number[] = []
+    for (let k = 0; k < 20_000; k++) {
+      const t = beatsToSamples(map, k) / sec.sampleRate
+      if (t >= duration) break
+      beats.push(t)
+    }
+    return { beats, perBar: Math.max(1, sec.timeSigMap[0]?.num ?? 4) }
+  } catch {
+    return { beats: [], perBar: 4 }
+  }
+}
+
+/** Song sections: the project's named range markers; else the named music markers as section starts; else the whole song. */
+function songSections(markers: Parameters<typeof sectionBands>[0], music: MusicSection | null, duration: number): SongSection[] {
+  const bands = sectionBands(markers, duration)
+  if (bands.length) return bands.map((b) => ({ name: b.name, from: b.from, to: b.to }))
+  const sr = music?.sampleRate || 48000
+  const starts = (music?.markers ?? [])
+    .filter((m) => m.kind !== 'memory' && m.name.trim() !== '')
+    .map((m) => ({ name: m.name.trim(), t: m.sample / sr }))
+    .filter((m) => m.t >= 0 && m.t < duration)
+    .sort((a, b) => a.t - b.t)
+  if (starts.length) {
+    const out: SongSection[] = []
+    if (starts[0]!.t > 0.5) out.push({ name: 'Start', from: 0, to: starts[0]!.t })
+    starts.forEach((s, i) => out.push({ name: s.name, from: s.t, to: starts[i + 1]?.t ?? duration }))
+    return out.filter((s) => s.to > s.from)
+  }
+  return duration > 0 ? [{ name: 'Whole song', from: 0, to: duration }] : []
+}
+
+const audible = (t: MusicSection['tracks'][number]): boolean => t.type === 'audio' && !t.mute && !t.inactive
+
+/** Peaks of every audible song clip, from the same cache the song lanes use (one fetch per source, no extra IPC). */
+function useEnergyClips(sec: MusicSection | null, enabled: boolean): EnergyClip[] {
+  const [loaded, setLoaded] = useState<ReadonlyMap<string, PeakData | null>>(new Map())
+  const sources = useMemo(() => new Map((sec?.sources ?? []).map((s) => [s.id, s])), [sec])
+  const wanted = useMemo(() => {
+    const ids = new Set<string>()
+    if (sec) for (const t of sec.tracks) if (audible(t)) for (const c of t.clips ?? []) if (c.media.kind === 'music' && sources.has(c.media.id)) ids.add(c.media.id)
+    return [...ids]
+  }, [sec, sources])
+  useEffect(() => {
+    if (!enabled || !sec) return
+    let alive = true
+    for (const id of wanted) {
+      if (loaded.has(id)) continue
+      const s = sources.get(id)!
+      void peaksOf(s.ref, id, s.channels, sec.sampleRate).then((p) => {
+        if (alive) setLoaded((m) => new Map(m).set(id, p))
+      })
+    }
+    return () => {
+      alive = false
+    }
+  }, [enabled, sec, wanted, sources]) // eslint-disable-line react-hooks/exhaustive-deps
+  return useMemo(() => {
+    const out: EnergyClip[] = []
+    if (!sec) return out
+    for (const t of sec.tracks) {
+      if (!audible(t)) continue
+      for (const c of t.clips ?? []) {
+        const p = c.media.kind === 'music' ? loaded.get(c.media.id) : null
+        if (p) out.push({ start: c.start, length: c.length, sourceStart: c.sourceStart, gainDb: (c.gainDb ?? 0) + (t.gainDb ?? 0), peaks: p })
+      }
+    }
+    return out
+  }, [sec, loaded])
+}
+
+/** Width of the Combined timeline and height of its video part (the overlays never cover the song lanes). */
+function useFrameSize(frame: React.RefObject<HTMLDivElement | null>): { w: number; h: number } {
+  const [size, setSize] = useState({ w: 0, h: 0 })
+  useLayoutEffect(() => {
+    const host = frame.current?.parentElement
+    const video = host?.querySelector<HTMLElement>('.combined-video')
+    if (!host || !video) return
+    const read = (): void => setSize((s) => (s.w === host.clientWidth && s.h === video.offsetHeight ? s : { w: host.clientWidth, h: video.offsetHeight }))
+    const ro = new ResizeObserver(read)
+    ro.observe(host)
+    ro.observe(video)
+    read()
+    return () => ro.disconnect()
+  }, [frame])
+  return size
+}
+
+/**
+ * Music Video studio assists (CM-1 song energy, CM-2 suggested cuts, CM-7 shot coverage), drawn on the shared Combined
+ * axis over the video part of the timeline, with their toggles and summary docked in the mixer summary bar. Reads the
+ * project and the waveform peaks the song lanes already load; the only project change is Accept, which is the ordinary
+ * Split (one undo step). Mounted only inside the Combined timeline.
+ */
+export function MusicVideoAssists(): React.JSX.Element | null {
+  const { project } = useProjectState()
+  const st = useAssists()
+  const axisState = useCombinedAxis()
+  const axis = combinedTimeAxis(axisState)
+  const labelW = combinedLabelW(useTimelineView().labelW)
+  const frame = useRef<HTMLDivElement>(null)
+  const size = useFrameSize(frame)
+  const sec = useMemo(() => {
+    const r = readMusic(project.music)
+    return r.status === 'ok' ? r.section : null
+  }, [project.music])
+  const a = project.arrangement
+  const duration = Math.max(a.duration || 0, sec ? songSeconds(sec) : 0)
+
+  const clips = useEnergyClips(sec, st.energy || st.cuts)
+  const energy = useMemo(() => (sec ? energyCurve(clips, sec.sampleRate, duration) : new Float32Array(0)), [clips, sec, duration])
+  const sections = useMemo(() => songSections(a.markers, sec, duration), [a.markers, sec, duration])
+  const { beats, perBar } = useMemo(() => (sec ? songBeats(sec, duration) : { beats: [] as number[], perBar: 4 }), [sec, duration])
+  const footage = useMemo(() => footageSpans(a), [a])
+  const coverage = useMemo(() => sectionCoverage(sections, footage), [sections, footage])
+  const cuts = useMemo(
+    () => (sec ? suggestCuts({ duration, sections, energy, beats, beatsPerBar: perBar, existing: existingCuts(a), dismissed: st.dismissed, density: st.density }) : []),
+    [sec, duration, sections, energy, beats, perBar, a, st.dismissed, st.density]
+  )
+  const gapCount = coverage.reduce((n, c) => n + c.gaps.length, 0)
+  const [barSlot, setBarSlot] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>('[data-testid="combined-bar-slot"]')
+    if (el !== barSlot) setBarSlot(el)
+  })
+  const [note, setNote] = useState('')
+
+  const accept = (c: SuggestedCut): void => {
+    const made = splitAt(c.t, 'all')
+    if (made) setAssists({ open: null })
+    setNote(made ? `Cut at ${formatTime(c.t)}` : `No clip at ${formatTime(c.t)} to cut. Add footage there first.`)
+  }
+  const open = st.open !== null ? (cuts.find((c) => Math.abs(c.t - st.open!) < 1e-6) ?? null) : null
+
+  const controls = (
+    <div className="mv-assist-bar" role="group" aria-label="Music Video assists" data-testid="mv-assist-bar">
+      <Button kind="ghost" selected={st.energy} data-testid="mv-assist-energy" title="Show the song energy curve under the video tracks" onClick={() => setAssists({ energy: !st.energy })}>
+        Energy
+      </Button>
+      <Button kind="ghost" selected={st.cuts} data-testid="mv-assist-cuts" title="Show suggested cuts on section changes and strong hits" onClick={() => setAssists({ cuts: !st.cuts, open: null })}>
+        Suggested cuts
+      </Button>
+      {st.cuts && (
+        <Select
+          label="Density"
+          className="mv-assist-density"
+          testId="mv-assist-density"
+          title="How many cuts to suggest"
+          value={st.density}
+          options={CUT_DENSITIES.map((d) => ({ value: d, label: DENSITY_LABEL[d] }))}
+          onChange={(density) => setAssists({ density, open: null })}
+        />
+      )}
+      <Button kind="ghost" selected={st.coverage} data-testid="mv-assist-coverage" title="Show which parts of each song section still need footage" onClick={() => setAssists({ coverage: !st.coverage })}>
+        Coverage
+      </Button>
+      <span className="muted small mv-assist-summary" data-testid="mv-assist-summary">
+        {st.cuts && `${cuts.length} suggested ${cuts.length === 1 ? 'cut' : 'cuts'}`}
+        {st.cuts && st.coverage && ' · '}
+        {st.coverage && `Coverage ${Math.round(totalCoverage(coverage) * 100)}% · ${gapCount} ${gapCount === 1 ? 'gap' : 'gaps'}`}
+      </span>
+      {st.cuts && st.dismissed.size > 0 && (
+        <Button kind="ghost" data-testid="mv-assist-restore" title="Show the suggestions you dismissed again" onClick={restoreSuggestions}>
+          Show dismissed ({st.dismissed.size})
+        </Button>
+      )}
+      {note && (
+        <span className="muted small" role="status" data-testid="mv-assist-note">
+          {note}
+        </span>
+      )}
+    </div>
+  )
+  const portal = barSlot ? createPortal(controls, barSlot) : null
+  const ready = axisState.active && !!axisState.pps
+  const x = (t: number): number => axis.toPx(t)
+  const w = Math.max(0, size.w - labelW)
+  // Energy: an area under the curve, about one point per 3 px (never finer than half a bin).
+  const energyPath = (() => {
+    if (!ready || !st.energy || !energy.length || w <= 0) return ''
+    const t0 = Math.max(0, axis.fromPx(0))
+    const t1 = Math.min(duration, axis.fromPx(w))
+    if (!(t1 > t0)) return ''
+    const step = Math.max(ENERGY_BIN_SEC / 2, (t1 - t0) / Math.max(1, w / 3))
+    let d = `M${x(t0).toFixed(1)},${ENERGY_H}`
+    for (let t = t0; t <= t1; t += step) d += ` L${x(t).toFixed(1)},${(ENERGY_H - (energy[Math.floor(t / ENERGY_BIN_SEC)] ?? 0) * (ENERGY_H - 2)).toFixed(1)}`
+    return `${d} L${x(t1).toFixed(1)},${ENERGY_H} Z`
+  })()
+
+  return (
+    <>
+      <div ref={frame} className="mv-assist-frame" style={{ height: size.h || undefined }} data-testid="mv-assists">
+        {ready && (
+          <div className="mv-assist-clip" style={{ left: labelW }}>
+            {st.coverage &&
+              coverage.flatMap((c) =>
+                c.gaps.map(([g0, g1]) => (
+                  <div
+                    key={`gap-${g0}`}
+                    className="mv-gap"
+                    data-testid="mv-gap"
+                    style={{ left: x(g0), width: Math.max(2, x(g1) - x(g0)) }}
+                    title={`${c.name}: no footage ${formatTime(g0)}–${formatTime(g1)} (${Math.round(c.covered * 100)}% of the section covered)`}
+                  >
+                    <span className="mv-gap-label">Needs footage</span>
+                  </div>
+                ))
+              )}
+            {st.coverage && (
+              <div className="mv-coverage-strip" data-testid="mv-coverage-strip">
+                {coverage.map((c) => (
+                  <div key={`cov-${c.from}`} className={`mv-cov-seg${c.covered >= 0.999 ? ' is-full' : ''}`} style={{ left: x(c.from), width: Math.max(1, x(c.to) - x(c.from)) }} title={`${c.name}: ${Math.round(c.covered * 100)}% covered`}>
+                    <span>{`${c.name} ${Math.round(c.covered * 100)}%`}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {energyPath && (
+              <svg className="mv-energy" data-testid="mv-energy" width={w} height={ENERGY_H} aria-hidden="true">
+                <path d={energyPath} />
+              </svg>
+            )}
+            {st.cuts &&
+              cuts.map((c) => (
+                <div key={`cut-${c.t}`} className={`mv-ghost${open === c ? ' is-open' : ''}`} style={{ left: x(c.t) }}>
+                  <Button
+                    kind="ghost"
+                    className="mv-ghost-chip"
+                    data-testid="mv-ghost"
+                    aria-label={`Suggested cut at ${formatTime(c.t)}${c.bar ? `, bar ${c.bar}` : ''}`}
+                    title={`Suggested cut (${c.reason === 'section' ? 'section change' : 'strong hit'}) at ${formatTime(c.t)}${c.bar ? ` · bar ${c.bar}` : ''}`}
+                    onClick={() => setAssists({ open: open === c ? null : c.t })}
+                  >
+                    ✂
+                  </Button>
+                </div>
+              ))}
+          </div>
+        )}
+        {ready && open && <SuggestionCard cut={open} left={labelW + x(open.t)} onAccept={() => accept(open)} onDismiss={() => dismissSuggestion(open.t)} onClose={() => setAssists({ open: null })} />}
+      </div>
+      {portal}
+    </>
+  )
+}
+
+/** The open suggestion: Preview (playhead one second before it), Accept (Tab) = Split there, Dismiss (Esc). Focus starts on Accept. */
+function SuggestionCard({ cut, left, onAccept, onDismiss, onClose }: { cut: SuggestedCut; left: number; onAccept: () => void; onDismiss: () => void; onClose: () => void }): React.JSX.Element {
+  const acceptRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => acceptRef.current?.focus(), [cut.t])
+  return (
+    <div
+      className="mv-cut-card"
+      role="dialog"
+      aria-label="Suggested cut"
+      data-testid="mv-cut-card"
+      style={{ left }}
+      onKeyDown={(e) => {
+        // Tab and Esc act only inside this card, so Tab keeps moving focus everywhere else in the app.
+        if (e.key === 'Tab' && !e.shiftKey) {
+          e.preventDefault()
+          onAccept()
+        } else if (e.key === 'Escape') {
+          e.preventDefault()
+          e.stopPropagation()
+          onDismiss()
+        }
+      }}
+    >
+      <div className="mv-cut-title">Suggested cut</div>
+      <div className="small">
+        {cut.reason === 'section' ? 'Section change' : 'Strong hit'} at {formatTime(cut.t)}
+        {cut.bar ? ` · bar ${cut.bar}` : ''}
+      </div>
+      <div className="mv-cut-actions">
+        <Button kind="ghost" data-testid="mv-cut-preview" title="Move the playhead to one second before this cut" onClick={() => scrubCombined(Math.max(0, cut.t - 1))}>
+          ▶ Preview
+        </Button>
+        <Button ref={acceptRef} kind="primary" data-testid="mv-cut-accept" title="Split the clips at this point (Tab)" onClick={onAccept}>
+          Accept (Tab)
+        </Button>
+        <Button kind="ghost" data-testid="mv-cut-dismiss" title="Hide this suggestion (Esc)" onClick={onDismiss}>
+          Dismiss (Esc)
+        </Button>
+        <Button kind="ghost" aria-label="Close" title="Close" onClick={onClose}>
+          ×
+        </Button>
+      </div>
+    </div>
+  )
+}

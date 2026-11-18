@@ -1,32 +1,32 @@
-﻿## STATE (updated 2026-11-17T21:40 by claude-opus)
-Last commit: (this commit) final; before it 3910546a2
-Done: all checkpoints. cp1 monitor during record: harness r13-record-video-monitor 10/10 (picture follows the take in Music Video, max frame gap 8.6 ms). cp2 lifecycle: Music -> Music Video -> Video -> Music during a take keeps recording, take added on Stop; header REC badge from every studio; Music Video scrub never locates during a take. Help section + shot, COVERAGE, offline help, report planning/reports/R13-record-video-monitor.md. Full npm test 5895/5885/0 fail/10 skip; build ok; typecheck clean.
-Next action: none (task done). Follow-up for manager: main-side locate guard during a take (see report).
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-17 by claude-opus)
+Last commit: (cp1a) R13-CM-wave1 logic + overlay
+Done: cp1a: store/musicVideo/cmWave1.ts (energyCurve, suggestCuts, sectionCoverage, existingCuts, footageSpans) + assistState.ts; components/musicVideo/MusicVideoAssists.tsx (+css) mounted in App Combined timeline; controls portal into the Combined bar; Accept = splitAt(t,'all'); test/cmWave1 6/6; typecheck clean. CM-8 drawer already existed (MixerDrawer combined) — verified, not redone.
+Next action: harness check + shots (planning/app/checks/r13-cm-wave1.mjs), help docs/help/music-video/assists.md + COVERAGE + offline help, fidelity table vs CombinedV5.png, report, full npm test + build.
+Failing: lint:boundaries flags 3 stray UNTRACKED files in src/renderer/src/musicVideo/ (first draft location; agents cannot delete) — Manager: delete that folder. New files are clean.
+Files in progress (uncommitted): src/renderer/src/musicVideo/* (stray, do not commit)
 
 # Task
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: R13-record-video-monitor
+Id: R13-CM-wave1
 Release: 1.6.15
 Lane: A
-Size: medium
+Size: large
 Depends: R13-transport
-Owns: src/renderer/**/monitor*, src/main/**/record* (monitor hooks only), test/**/recordVideoMonitor*, docs/help/**/record*, planning/reports/R13-record-video-monitor.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; libobs; GPL capture stacks without owner review
+Owns: src/renderer/**/combined/**, src/renderer/**/musicVideo/**, src/shared/**/mixerDrawer*, test/**/cmWave1*, docs/help/**/music-video*, planning/reports/R13-CM-wave1.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review
 Patent: none known
-Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes; qa:ui for touched pages
 Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
 Cursor-suitable: no
 
 # Goal
-Video monitor while recording; workspace lifecycle never stops record.
+Music Video studio CM wave1 (CM-1/2/7/8) + shared mixer drawer.
 
 ## Checkpoints
-1. Monitor during record. Done when harness proves non-blocking.
-2. Lifecycle hooks. Done when switch-workspace test PASS.
+1. Wave1 surfaces wired to Combined model. Done when tests+shots.
+2. Fidelity table vs boards. Done when report lists diffs.
 
 
 ## Binding rules (every task)

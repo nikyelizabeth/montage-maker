@@ -102,6 +102,7 @@ import { CombinedMusicLanes } from './components/music/CombinedMusicLanes'
 import { CombinedAudioStatus } from './components/music/CombinedAudioStatus'
 import { readMusic } from '../../shared/music/model'
 import { CombinedPlayhead } from './components/CombinedPlayhead'
+import { MusicVideoAssists } from './components/musicVideo/MusicVideoAssists'
 import { pickAndImportAudio } from './store/musicImport'
 import { MUSIC_RECORD_EVENT, playStopMusic } from './store/musicShortcuts'
 import { runClipEdit, runDeleteSelectedClips } from './store/musicEdits'
@@ -2841,6 +2842,7 @@ export default function App(): React.JSX.Element {
                   <div className="combined-timeline" data-testid="combined-timeline">
                     <div className="combined-video">{videoTimeline}</div>
                     <CombinedPlayhead />
+                    <MusicVideoAssists />
                     <CombinedMusicLanes
                       music={project.music}
                       onWantHeight={(px) => {
