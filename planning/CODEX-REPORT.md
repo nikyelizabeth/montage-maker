@@ -1,34 +1,26 @@
-# QA-1.6.15-rerun
+# PREP-1.6.15
 
 Agent: cursor
-Result: done (drafts)
-Commit under test: 069032932
-Output: a97192d54
+Result: done
+Output: (this commit)
 
 ## Journey status
-No new journey regressions. Full npm test 6004 / pass 5994 / fail 0 / skipped 10 after FIX-REVIEW-1.6.15-ml.
+No product journey changes in this prep (version bump + installer check only). QA gate already green for drafts.
 
 ## What / why
-Re-ran 1.6.15 QA after estimate-btn a11y FIX and FIX-REVIEW-1.6.15-ml. Prior blocking high (axe `.estimate-btn`) cleared; pr + nightly both blocking 0.
+PREP for private draft 1.6.15 after Depends met: QA-1.6.15-rerun `done (drafts)`, FIX-REVIEW-1.6.15-ml done, FIX-QA-1.6.15-estimate-btn-a11y done.
 
 ## Gates
 | Gate | Result |
 |---|---|
 | typecheck | clean |
-| health:check | OK (baseline match) |
-| audit:release | 0 vulns |
-| bench:budgets | 0 failing |
-| build / build:native | ok |
 | npm test | 6004 / 5994 / 0 fail / 10 skip |
-| qa:ui pr | 731 / 724 / 2 / 5 blocking **0** |
-| qa:ui nightly | 2873 / 2853 / 15 / 5 blocking **0** |
-| browser OS clicks | ENVIRONMENT-BLOCKED (Bitdefender) — OK for private drafts |
-| test:native / Scarlett | untested |
-
-## Critical / high
-None.
+| npm run dist | Setup-1.6.15.exe |
+| NSIS vault hash | MATCH `1f64fe5a…022f` |
+| vault dark without MM_KEY_VAULT | NEW_VAULT_COUNT=0 |
+| silent uninstall | exit 0; temp removed; owner Programs/Stable AppData untouched |
 
 ## Follow-ups
-Gallery mediums → existing queue-hold `3801z2c`. PREP-1.6.15 may proceed for private drafts.
+Runner `R-release-1.6.15`. Gallery mediums remain in queue-hold. Public release still needs browser real-clicks + senior-engineer public-build list.
 
-See `planning/reports/QA-1.6.15.md`.
+See `planning/reports/PREP-1.6.15.md`.
