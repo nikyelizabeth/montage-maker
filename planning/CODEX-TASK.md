@@ -1,8 +1,8 @@
-﻿## STATE (updated 2026-11-18 by claude-opus, run 7)
-Last commit: this commit (cp1a CM-4)
-Done: wave1 dependency done (1cdf741e5). cp1a CM-4 hits lane + Zoom/Flash/Swell hit effects (store/musicVideo/cmWave2.ts + hitState.ts, components/musicVideo/MusicVideoHits.tsx), test/cmWave2 4/4, harness r13-cm-wave2 7/7, help section + shot + COVERAGE/README/OFFLINE-INDEX, offline help + MAP regenerated
-Next action: CM-3 multicam takes (envelope cross-correlation sync via preview.waveform peaks, angles = clip alternates, beat-snapped switching) — see report "Next"; CM-5/CM-6 need project-format/compositor/export work outside Owns (senior-engineer design) — manager to split them
-Failing: none (full npm test not yet run; run once before the task's last commit)
+﻿## STATE (updated 2026-11-18 by claude-opus, run 8)
+Last commit: this commit (cp1b CM-3)
+Done: cp1a CM-4 hits (3ee5ddd6e). cp1b CM-3 multicam takes: Sync (onset cross-correlation vs song energy), Build angles (take alternates in sync), switch angle at playhead snapped beat/bar/frame (store/musicVideo/cmWave2Takes.ts + takeState.ts, components/musicVideo/MusicVideoTakes.tsx), test/cmWave2Takes 5/5, harness r13-cm-wave2-takes 6/6, help section + shot + COVERAGE/README/OFFLINE-INDEX, offline help + MAP regenerated, full npm test run (see report)
+Next action: NOTHING left inside Owns. Manager: split CM-5 (lyrics word timing, project format) and CM-6 (vertical/square versions, compositor/export) into own tasks + one fix task for shared splitClip sharing `alts` (report "Found on the way"), then set this task done. An agent that gets this task again should stop with Result: waiting (manager split).
+Failing: none
 Files in progress (uncommitted): none
 
 # Task

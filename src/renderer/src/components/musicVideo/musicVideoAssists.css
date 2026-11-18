@@ -63,6 +63,18 @@
 .mv-hits-tools .mv-assist-density label { display: none; }
 .mv-hits-tools .ui-btn { white-space: nowrap; }
 
+/* CM-3 takes toolbar: bottom left (one row up while the hits toolbar shows); angle buttons carry a sync dot. */
+.mv-takes-tools { right: auto; max-width: calc(100% - 16px); flex-wrap: wrap; }
+.mv-takes-tools.is-raised { bottom: 40px; }
+.mv-take { display: inline-flex; align-items: center; }
+.mv-takes-tools .mv-angle::before {
+  content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 4px; vertical-align: middle;
+  background: var(--muted);
+}
+.mv-takes-tools .mv-angle.is-sure::before { background: var(--accent-2); }
+.mv-takes-tools .mv-angle.is-unsure::before { background: transparent; border: 1px solid var(--accent-2); box-sizing: border-box; }
+.mv-takes-tools .mv-take-remove { padding: 0 4px; min-width: 0; }
+
 .mv-assist-bar { display: flex; align-items: center; gap: 4px; min-width: 0; margin-right: 12px; }
 .mv-assist-bar .mv-assist-density { margin: 0; }
 .mv-assist-bar .mv-assist-density label { display: none; }

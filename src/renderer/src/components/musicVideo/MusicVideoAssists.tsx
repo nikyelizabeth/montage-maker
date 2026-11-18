@@ -31,7 +31,9 @@ import {
 import { HIT_BIN_SEC } from '../../store/musicVideo/cmWave2'
 import { useHits } from '../../store/musicVideo/hitState'
 import { Button, Select } from '../../ui'
+import { useTakes } from '../../store/musicVideo/takeState'
 import { HitsControls, HitsLane, HitsToggle, useHitsModel } from './MusicVideoHits'
+import { TakesControls, TakesToggle } from './MusicVideoTakes'
 import './musicVideoAssists.css'
 
 const DENSITY_LABEL: Record<CutDensity, string> = { low: 'Few', medium: 'Some', high: 'Many' }
@@ -170,10 +172,12 @@ export function MusicVideoAssists(): React.JSX.Element | null {
   const duration = Math.max(a.duration || 0, sec ? songSeconds(sec) : 0)
 
   const hitsOn = useHits().show
-  const clips = useEnergyClips(sec, st.energy || st.cuts || hitsOn)
+  const takesOn = useTakes().show
+  const clips = useEnergyClips(sec, st.energy || st.cuts || hitsOn || takesOn)
   const energy = useMemo(() => (sec ? energyCurve(clips, sec.sampleRate, duration) : new Float32Array(0)), [clips, sec, duration])
-  // CM-4 hits need a finer curve (20 values a second) than the drawn one; made only while the hits lane shows.
-  const fine = useMemo(() => (sec && hitsOn ? energyCurve(clips, sec.sampleRate, duration, HIT_BIN_SEC) : new Float32Array(0)), [clips, sec, duration, hitsOn])
+  // CM-4 hits and CM-3 take sync need a finer curve (20 values a second) than the drawn one; made only while either shows.
+  const fineOn = hitsOn || takesOn
+  const fine = useMemo(() => (sec && fineOn ? energyCurve(clips, sec.sampleRate, duration, HIT_BIN_SEC) : new Float32Array(0)), [clips, sec, duration, fineOn])
   const sections = useMemo(() => songSections(a.markers, sec, duration), [a.markers, sec, duration])
   const { beats, perBar } = useMemo(() => (sec ? songBeats(sec, duration) : { beats: [] as number[], perBar: 4 }), [sec, duration])
   const hits = useHitsModel(fine, duration, beats, perBar, sections)
@@ -233,6 +237,7 @@ export function MusicVideoAssists(): React.JSX.Element | null {
         </Button>
       )}
       <HitsToggle />
+      <TakesToggle />
       {note && (
         <span className="muted small" role="status" data-testid="mv-assist-note">
           {note}
@@ -310,6 +315,7 @@ export function MusicVideoAssists(): React.JSX.Element | null {
           </div>
         )}
         {ready && <HitsControls model={hits} sections={sections} onNote={setNote} />}
+        {ready && <TakesControls song={fine} songLength={sec ? songSeconds(sec) : 0} beats={beats} perBar={perBar} left={labelW + 8} raised={hitsOn} onNote={setNote} />}
         {ready && open && <SuggestionCard cut={open} left={labelW + x(open.t)} onAccept={() => accept(open)} onDismiss={() => dismissSuggestion(open.t)} onClose={() => setAssists({ open: null })} />}
       </div>
       {portal}
