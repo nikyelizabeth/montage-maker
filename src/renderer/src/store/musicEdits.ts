@@ -5,6 +5,7 @@ import * as store from './project'
 import { musicSelection, setSelectedClips } from './musicSelection'
 import { musicPlayhead } from './musicTransport'
 import { readMusic } from '../../../shared/music/model'
+import type { AnchorMode } from '../../../shared/music/timebase'
 import { editPianoNotes, type NoteEdit } from '../../../shared/music/pianoRoll'
 import type { MidiClip } from '../../../shared/music/midi'
 import { transformMidiCommand, type Transform } from '../../../shared/music/noteTransforms'
@@ -147,6 +148,7 @@ export const duplicateClipCommand = (clip: MusicClip, newId: string): MusicComma
 /** Change where in the source the clip starts (slip edit; the length and timeline position stay). */
 export const slipClipCommand = (clip: MusicClip, sourceStart: number): MusicCommand => ({ op: 'slipClip', id: clip.id, sourceStart })
 export const clipGainCommand = (clip: MusicClip, gainDb: number): MusicCommand => ({ op: 'setClipGain', id: clip.id, gainDb })
+export const clipAnchorCommand = (clip: MusicClip, anchor: AnchorMode): MusicCommand => ({ op: 'setClipAnchor', id: clip.id, anchor })
 export const clipFadesCommand = (clip: MusicClip, fadeIn: number, fadeOut: number): MusicCommand => ({ op: 'setClipFades', id: clip.id, fadeIn, fadeOut })
 /** One envelope gesture = one command (undo name "Edit clip gain envelope"); null points remove the envelope. */
 export const clipEnvelopeCommand = (clip: MusicClip, points: Array<{ at: number; db: number }> | null): MusicCommand => ({ op: 'setClipEnvelope', id: clip.id, points })

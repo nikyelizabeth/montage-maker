@@ -5,12 +5,12 @@ import { MUSIC_SECTIONS, musicKindOf, registerMusicInspector } from '../../../..
 import { dbLabel } from '../../../../shared/musicUi'
 import { getInspectorKind, setInspectorKind } from '../../store/inspectorKind'
 import { readEnvelope } from '../../../../shared/music/clipEnvelope'
-import { clipEnvelopeCommand, clipGainCommand, duplicateClipCommand, newClipId, pianoCommand, musicCommand, playheadInsideClip, slipClipCommand, splitClipCommand } from '../../store/musicEdits'
+import { clipAnchorCommand, clipEnvelopeCommand, clipGainCommand, duplicateClipCommand, newClipId, pianoCommand, musicCommand, playheadInsideClip, slipClipCommand, splitClipCommand } from '../../store/musicEdits'
 import { arrangementApplyGroupFades } from './ArrangementHandlers'
 import { useMusicPlayhead } from '../../store/musicTransport'
 import { useMusicSelection } from '../../store/musicSelection'
 import { uiCmd, useUi } from '../../store/viewUi'
-import { Button, Switch, TextField as UiTextField } from '../../ui'
+import { Button, Select, Switch, TextField as UiTextField } from '../../ui'
 import { InspectorShell } from '../InspectorShell'
 import { DerivedAudioActions } from './DerivedAudioActions'
 import { ClipStretchControls } from './ClipStretchControls'
@@ -162,6 +162,14 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
       {false && (
       <NumberField label="Start (seconds)" value={secs(clip.start)} min={0} step={0.001} testId="insp-clip-start" onCommit={(v) => note(musicCommand({ op: 'moveClip', id: clip.id, start: Math.round(v * sampleRate) }))} />
       )}
+      <Select
+        label="Anchor"
+        value={clip.anchor}
+        options={[{ value: 'musical', label: 'Musical (follows tempo changes)' }, { value: 'absolute', label: 'Absolute (stays at its time)' }]}
+        testId="insp-clip-anchor"
+        title="Musical clips move with the beat when the tempo changes; absolute clips keep their time. Switching never moves the clip."
+        onChange={(v) => { if (v !== clip.anchor) note(musicCommand(clipAnchorCommand(clip, v))) }}
+      />
       <NumberField label="Source offset (seconds)" value={secs(clip.sourceStart)} min={0} max={slipMax === undefined ? undefined : secs(slipMax)} step={0.001} testId="insp-clip-slip" onCommit={(v) => note(musicCommand(slipClipCommand(clip, Math.round(v * sampleRate))))} />
       <NumberField label="Clip gain (dB)" value={clip.gainDb} min={MIN_GAIN_DB} max={MAX_GAIN_DB} step={0.1} testId="insp-clip-gain" onCommit={(v) => note(musicCommand(clipGainCommand(clip, v)))} />
       <NumberField label="Fade in (seconds)" value={secs(clip.fadeIn)} min={0} step={0.001} testId="insp-clip-fade-in" onCommit={(v) => note(arrangementApplyGroupFades(clip.id, Math.round(v * sampleRate), clip.fadeOut))} />

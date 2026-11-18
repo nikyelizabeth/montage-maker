@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 361,
+    "commands": 362,
     "menuEntries": 232,
     "withShortcut": 126,
     "localShortcuts": 120,
-    "commandSearchOnly": 137,
+    "commandSearchOnly": 138,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -7542,6 +7542,41 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "MusicInspector.focusClipField(insp-clip-slip)",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.clipAnchor",
+      "label": "Clip anchor…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicInspector.focusClipField(insp-clip-anchor)",
       "owner": "music",
       "tiers": {
         "music": "secondary",
