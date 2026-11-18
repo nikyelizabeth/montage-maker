@@ -10,6 +10,9 @@ No code changed. `Depends: R13-CM-wave1` is not done: its task file is `planning
   `A  src/renderer/src/musicVideo/MusicVideoAssists.tsx`, `A  .../assistState.ts`, `A  .../cmWave1.ts`, `A  .../musicVideoAssists.css`
 - The stray files are now STAGED in the index (previously untracked). This agent did not stage them and committed only its own planning files (path-limited commit), so they stay out of history. Whoever commits next with a plain `git commit` would commit them — the manager should unstage and delete the folder.
 
+## Runner autocheck 2026-11-18T00:39:58 (lint:boundaries exit 1)
+Log `planning/logs/autocheck-A-20261118-003952.log`: the ONLY 3 FAILs are `new layer violation src/renderer/src/musicVideo/{assistState.ts,cmWave1.ts,MusicVideoAssists.tsx}: renderer file is outside a known layer folder`. These are the stray (staged, never committed) files above. No code fix is possible without deleting/moving them (forbidden for agents). Unstaging via `git restore --staged` was refused in this session's permission mode, so they remain staged. Re-checked 2026-11-18 (second run): wave1 is still waiting, same `git status` (4 files `A`).
+
 ## Manager: delete
 - `src/renderer/src/musicVideo/` (MusicVideoAssists.tsx, assistState.ts, cmWave1.ts, musicVideoAssists.css) — also unstage first (`git restore --staged src/renderer/src/musicVideo`).
 

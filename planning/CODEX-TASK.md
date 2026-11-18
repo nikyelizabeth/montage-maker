@@ -1,6 +1,6 @@
-﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: e5734ab83 (before this run); this run commits only STATE/report/log
-Done: nothing — Depends R13-CM-wave1 not done (planning/queue-hold/R13-CM-wave1-waiting.md, Status queued, waiting on Manager: delete of src/renderer/src/musicVideo/)
+﻿## STATE (updated 2026-11-18 by claude-opus, run 2)
+Last commit: 4e82a0e4c (before this run); this run commits only STATE/report/log
+Done: nothing — Depends R13-CM-wave1 not done (planning/queue-hold/R13-CM-wave1-waiting.md, Status queued, waiting on Manager: delete of src/renderer/src/musicVideo/). Autocheck 00:39:58 lint:boundaries FAIL = only those 3 stray staged files; not fixable without delete (see report)
 Next action: after R13-CM-wave1 is done, start cp1 (CM-3..6) — read wave1 report planning/reports/R13-CM-wave1.md first
 Failing: n/a (no code changed)
 Files in progress (uncommitted): none. NOTE: src/renderer/src/musicVideo/* (stray wave1 drafts) is now STAGED in the index (git status "A"), not by this agent — never commit it; Manager: delete
@@ -38,3 +38,8 @@ Music Video CM-3..6 features after wave1.
 - User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial.
 - Commit rule: after relevant tests pass, commit on develop with "<release> <area>: <Id> ... (<Agent>)".
 - Unfinished controls stay dark/labelled; never mark mocks done.
+
+
+## Runner automatic check FAILED (2026-11-18T00:39:58)
+After commit(s) e5734ab..4e82a0e: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-003952.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
