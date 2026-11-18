@@ -1,6 +1,6 @@
-﻿## STATE (updated 2026-11-18T10:40:00Z by cursor)
-Last commit: (this waiting commit)
-Done: checkpoint 1 partial — REVIEW-1.6.14 proved done (d3b7a78d5 / planning/reports/REVIEW-1.6.14.md Result: done); FIX-REVIEW-1.6.14-ml not done
+﻿## STATE (updated 2026-11-18T10:45:00Z by cursor)
+Last commit: (this waiting re-check commit)
+Done: checkpoint 1 partial — re-proved REVIEW-1.6.14 done (d3b7a78d5 Result: done); FIX-REVIEW-1.6.14-ml still not done (queue/3802z1m Status: ready; no report)
 Next action: stop with Result: waiting until FIX-REVIEW-1.6.14-ml is done, then resume QA gate from checkpoint 1
 Failing: none (blocked on Depends)
 Files in progress (uncommitted): none after this commit

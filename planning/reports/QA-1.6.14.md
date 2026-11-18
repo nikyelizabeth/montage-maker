@@ -2,7 +2,7 @@
 
 Agent: cursor
 Result: waiting
-Date: 2026-11-18
+Date: 2026-11-18 (session re-check after 2a9f4dabe)
 
 ## Checkpoint 1 — dependencies
 
@@ -13,7 +13,7 @@ Date: 2026-11-18
 
 Per CURRENT-RULES §1.5: stop with `Result: waiting` naming the unfinished dependency. No QA gates executed.
 
-## Exact commands (verbatim)
+## Exact commands (verbatim, this session)
 
 ```
 git log -1 --oneline d3b7a78d5
