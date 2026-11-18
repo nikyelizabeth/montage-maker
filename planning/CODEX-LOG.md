@@ -1,3 +1,4 @@
+2026-11-18 | PREP-1.6.14 | Agent: cursor | (this commit) | waiting | Depends QA-1.6.14 not done (report Result: waiting; FIX-REVIEW-1.6.14-ml still ready / no report); no prep gates or installer check run
 2026-11-18 | QA-1.6.14 | Agent: cursor | (this commit) | waiting | re-check: Depends FIX-REVIEW-1.6.14-ml still not done (queue/3802z1m Status: ready; no report); REVIEW-1.6.14 done d3b7a78d5; no QA gates run
 2026-11-18 | QA-1.6.14 | Agent: cursor | 2a9f4dabe | waiting | Depends FIX-REVIEW-1.6.14-ml not done (queue/3802z1m Status: ready; no report/log done); REVIEW-1.6.14 proved done d3b7a78d5; no QA gates run
 2026-11-18 | FIX-unstage-stray-musicVideo | Agent: cursor | (this commit) | done | git restore --staged src/renderer/src/musicVideo (4 AD cleared; path clean); lint:boundaries PASS ratchet ok; full npm test 5925/5915/0 fail/10 skip (first run had 1 unrelated laneSealedJoin timeout flake, re-run 2/2 then final full pass); no product tree change

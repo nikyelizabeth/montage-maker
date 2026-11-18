@@ -1,20 +1,20 @@
 ﻿## STATE (updated 2026-11-18T10:45:00Z by cursor)
-Last commit: (this waiting re-check commit)
-Done: checkpoint 1 partial — re-proved REVIEW-1.6.14 done (d3b7a78d5 Result: done); FIX-REVIEW-1.6.14-ml still not done (queue/3802z1m Status: ready; no report)
-Next action: stop with Result: waiting until FIX-REVIEW-1.6.14-ml is done, then resume QA gate from checkpoint 1
-Failing: none (blocked on Depends)
-Files in progress (uncommitted): none after this commit
+Last commit: (this commit) PREP-1.6.14 waiting
+Done: proved Depends QA-1.6.14 is not done (report Result: waiting; FIX-REVIEW-1.6.14-ml still ready / no report)
+Next action: stop — Result: waiting on QA-1.6.14; re-run prep after QA Result: done (drafts)
+Failing: none (no gates run)
+Files in progress (uncommitted): none
 
 # Task
 Status: ready
 Model: sonnet
 Agents: claude-opus,cursor
-Id: QA-1.6.14
+Id: PREP-1.6.14
 Release: 1.6.14
 Requested: 2026-11-13 (PLAN-split-1.6.13-and-1.6.17; manager places)
 Lane: A
 Size: medium
-Depends: REVIEW-1.6.14; FIX-REVIEW-1.6.14-ml
+Depends: QA-1.6.14
 Owns: planning/reports/, docs/ release evidence; bounded fix follow-ups only
 Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; unrelated modules
 Tests: typecheck; targeted audited feature tests; full npm test and npm run build at final checkpoint where applicable
@@ -22,12 +22,16 @@ Start-NOW: no
 Cursor-suitable: no
 
 # Goal
-QA gate for 1.6.14 Pro DAW advanced (part 2).
+Prep for 1.6.14 release.
 
 ## Checkpoints
 1. Confirm dependency reports and exact diff. Done when prerequisites are proved.
 2. Execute this gate. Done when every selected criterion mapped to evidence; no critical/high open.
-3. Record Agent/Result with actual outputs; commit validated work with '1.6.14 <area>: QA-1.6.14 ... (<Agent>)'.
+3. Record Agent/Result with actual outputs; commit validated work with '1.6.14 <area>: PREP-1.6.14 ... (<Agent>)'.
 
 ## Binding rules (every task)
 Follow planning/CURRENT-RULES.md and docs/SECURITY.md. Never quarantine security/encryption/recovery/recording-safety tests.
+## Manager note 2026-11-18 01:20
+Repeat the installer check: silent-install the NSIS installer to a %TEMP% test folder on desktop 2/3/4 (never over the owner's
+install, profiles or keys), confirm resources\vault\mm-vault.exe + .sha256 match, vault stays dark without MM_KEY_VAULT=1, then
+silent-uninstall and remove the temp data. Record it in the prep report. QA report must say Result: done (drafts) before prep.
