@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-17 by claude-opus)
-Last commit: (cp1a) R13-CM-wave1 logic + overlay
-Done: cp1a: store/musicVideo/cmWave1.ts (energyCurve, suggestCuts, sectionCoverage, existingCuts, footageSpans) + assistState.ts; components/musicVideo/MusicVideoAssists.tsx (+css) mounted in App Combined timeline; controls portal into the Combined bar; Accept = splitAt(t,'all'); test/cmWave1 6/6; typecheck clean. CM-8 drawer already existed (MixerDrawer combined) — verified, not redone.
-Next action: harness check + shots (planning/app/checks/r13-cm-wave1.mjs), help docs/help/music-video/assists.md + COVERAGE + offline help, fidelity table vs CombinedV5.png, report, full npm test + build.
-Failing: lint:boundaries flags 3 stray UNTRACKED files in src/renderer/src/musicVideo/ (first draft location; agents cannot delete) — Manager: delete that folder. New files are clean.
-Files in progress (uncommitted): src/renderer/src/musicVideo/* (stray, do not commit)
+﻿## STATE (updated 2026-11-18 by claude-opus)
+Last commit: 06c259c05 (cp1a) + cp1b (harness, help, report; this STATE)
+Done: cp1 CM-1/2/7 wired to the Combined model (store/musicVideo/cmWave1.ts + assistState.ts, components/musicVideo/MusicVideoAssists.tsx), CM-8 drawer verified (pre-existing); cmWave1 6/6, help+offline 15/15, typecheck clean, build ok, harness r13-cm-wave1 13/13 (Mirage + Light shots). cp2 fidelity table vs CombinedV5 in planning/reports/R13-CM-wave1.md. Help music-video/music-video-assists.md + COVERAGE + OFFLINE-INDEX + offline help.
+Next action: Manager deletes untracked src/renderer/src/musicVideo/ (first-draft copies); then ONE full `npm test` (3 attempts here ended without a summary) and `npm run docs:map`; then set Status done. Follow-up wave1b text is in the report (queue is Must-not-touch).
+Failing: architectureScaffolding "ratchet passes on the real tree" — only because of the 3 stray untracked files above (quoted in the report).
+Files in progress (uncommitted): src/renderer/src/musicVideo/* (stray, never commit)
 
 # Task
 Status: ready

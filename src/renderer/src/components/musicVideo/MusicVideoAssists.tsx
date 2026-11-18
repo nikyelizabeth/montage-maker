@@ -116,21 +116,33 @@ function useEnergyClips(sec: MusicSection | null, enabled: boolean): EnergyClip[
   }, [sec, loaded])
 }
 
-/** Width of the Combined timeline and height of its video part (the overlays never cover the song lanes). */
-function useFrameSize(frame: React.RefObject<HTMLDivElement | null>): { w: number; h: number } {
-  const [size, setSize] = useState({ w: 0, h: 0 })
+/**
+ * Where the overlays go: the video track area of the Combined timeline (its `.tl-scroll`), never the timeline toolbar
+ * above it nor the song lanes below. `top`/`h` are relative to the Combined timeline; `w` is its width.
+ */
+function useFrameBox(frame: React.RefObject<HTMLDivElement | null>): { w: number; top: number; h: number } {
+  const [box, setBox] = useState({ w: 0, top: 0, h: 0 })
   useLayoutEffect(() => {
     const host = frame.current?.parentElement
     const video = host?.querySelector<HTMLElement>('.combined-video')
     if (!host || !video) return
-    const read = (): void => setSize((s) => (s.w === host.clientWidth && s.h === video.offsetHeight ? s : { w: host.clientWidth, h: video.offsetHeight }))
+    const read = (): void => {
+      const tracks = video.querySelector<HTMLElement>('.tl-scroll') ?? video
+      const hr = host.getBoundingClientRect()
+      const tr = tracks.getBoundingClientRect()
+      const vr = video.getBoundingClientRect()
+      const next = { w: Math.round(hr.width), top: Math.round(tr.top - hr.top), h: Math.max(0, Math.round(Math.min(tr.bottom, vr.bottom) - tr.top)) }
+      setBox((b) => (b.w === next.w && b.top === next.top && b.h === next.h ? b : next))
+    }
     const ro = new ResizeObserver(read)
     ro.observe(host)
     ro.observe(video)
+    const tracks = video.querySelector<HTMLElement>('.tl-scroll')
+    if (tracks) ro.observe(tracks)
     read()
     return () => ro.disconnect()
   }, [frame])
-  return size
+  return box
 }
 
 /**
@@ -146,7 +158,7 @@ export function MusicVideoAssists(): React.JSX.Element | null {
   const axis = combinedTimeAxis(axisState)
   const labelW = combinedLabelW(useTimelineView().labelW)
   const frame = useRef<HTMLDivElement>(null)
-  const size = useFrameSize(frame)
+  const size = useFrameBox(frame)
   const sec = useMemo(() => {
     const r = readMusic(project.music)
     return r.status === 'ok' ? r.section : null
@@ -173,9 +185,11 @@ export function MusicVideoAssists(): React.JSX.Element | null {
   const [note, setNote] = useState('')
 
   const accept = (c: SuggestedCut): void => {
-    const made = splitAt(c.t, 'all')
+    // Only cut real footage: splitting a black filler (or nothing) changes no shot.
+    const onFootage = footage.some(([f0, f1]) => c.t > f0 + 1e-6 && c.t < f1 - 1e-6)
+    const made = onFootage ? splitAt(c.t, 'all') : 0
     if (made) setAssists({ open: null })
-    setNote(made ? `Cut at ${formatTime(c.t)}` : `No clip at ${formatTime(c.t)} to cut. Add footage there first.`)
+    setNote(made ? `Cut at ${formatTime(c.t)}` : `No footage at ${formatTime(c.t)} to cut. Add footage there first.`)
   }
   const open = st.open !== null ? (cuts.find((c) => Math.abs(c.t - st.open!) < 1e-6) ?? null) : null
 
@@ -185,7 +199,7 @@ export function MusicVideoAssists(): React.JSX.Element | null {
         Energy
       </Button>
       <Button kind="ghost" selected={st.cuts} data-testid="mv-assist-cuts" title="Show suggested cuts on section changes and strong hits" onClick={() => setAssists({ cuts: !st.cuts, open: null })}>
-        Suggested cuts
+        Cuts
       </Button>
       {st.cuts && (
         <Select
@@ -236,7 +250,7 @@ export function MusicVideoAssists(): React.JSX.Element | null {
 
   return (
     <>
-      <div ref={frame} className="mv-assist-frame" style={{ height: size.h || undefined }} data-testid="mv-assists">
+      <div ref={frame} className="mv-assist-frame" style={{ top: size.top, height: size.h || undefined }} data-testid="mv-assists">
         {ready && (
           <div className="mv-assist-clip" style={{ left: labelW }}>
             {st.coverage &&
@@ -249,7 +263,8 @@ export function MusicVideoAssists(): React.JSX.Element | null {
                     style={{ left: x(g0), width: Math.max(2, x(g1) - x(g0)) }}
                     title={`${c.name}: no footage ${formatTime(g0)}–${formatTime(g1)} (${Math.round(c.covered * 100)}% of the section covered)`}
                   >
-                    <span className="mv-gap-label">Needs footage</span>
+                    {/* A narrow piece (a gap split by a section boundary) keeps the label in its tooltip only. */}
+                    {x(g1) - x(g0) >= 96 && <span className="mv-gap-label">Needs footage</span>}
                   </div>
                 ))
               )}
@@ -274,6 +289,7 @@ export function MusicVideoAssists(): React.JSX.Element | null {
                     kind="ghost"
                     className="mv-ghost-chip"
                     data-testid="mv-ghost"
+                    data-t={c.t}
                     aria-label={`Suggested cut at ${formatTime(c.t)}${c.bar ? `, bar ${c.bar}` : ''}`}
                     title={`Suggested cut (${c.reason === 'section' ? 'section change' : 'strong hit'}) at ${formatTime(c.t)}${c.bar ? ` · bar ${c.bar}` : ''}`}
                     onClick={() => setAssists({ open: open === c ? null : c.t })}
