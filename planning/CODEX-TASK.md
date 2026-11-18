@@ -1,42 +1,33 @@
 ﻿## STATE (updated 2026-11-18 by Claude)
-Last commit: 71200c0d8 1.6.16 music: R14-beats cp1 onsets + downbeats detector, musical snap and beat correction edits (Claude)
-Done: cp1 pure logic (detectBeatStructure, beatSnap.ts, tests 6/6, typecheck clean)
-Next action: run queue/0200a1b-R14-beats-overlay-import.md (store persistence, overlay UI, import detection, help)
+Last commit: see CODEX-LOG (final cp4 commit after 83644e7a9)
+Done: cp1-cp4, full npm test 6016/6006 pass/0 fail, build ok, harness 12/12, report planning/reports/R14-beats-overlay-import.md, UIREVIEW queued as queue/0200a1b1
+Next action: none, task done
 Failing: none
-Files in progress (uncommitted): none (planning/ files only)
+Files in progress (uncommitted): none
 
 # Task
-Status: partial
+Status: done
 Overlap-ok: yes (manager 2026-11-14)
 Model: opus
 Agents: claude
-Id: R14-beats
+Id: R14-beats-overlay-import
 Release: 1.6.16
-Requested: 2026-11-10 (PLAN-1.6.12-expand; manager places)
 Lane: A
 Size: medium
-Depends: R14-analysis-NF6
-Owns: beat/onset/downbeat overlays, test/, docs/
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; unrelated modules
-Tests: npm run typecheck; targeted tests; full npm test + build before last commit; native if touched
-Start-NOW: no
-Cursor-suitable: no
+Depends: R14-beats (pure detectors + snap + correction edits: done, src/shared/music/beatSnap.ts, detectBeatStructure in musicDetect.ts)
+Owns: beat/onset/downbeat overlay UI (timeline + waveform), src/main/library/musicAnalysis*.ts import hook, src/shared/music/musicAnalysisStore.ts (downbeat/onset fields + correction), test/, docs/help
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue*; musicDetect.ts DSP except a fixture-backed bug fix
+Tests: npm run typecheck; test/beatSnap.test.ts, test/musicAnalysis*.test.ts + new UI test; full npm test + build before last commit; 1-2 harness shots
+Patent: planning/legal/PATENT-CHECKLIST.md section E ("Detect tempo", "Snap to beats")
 
 # Goal
-ARCH-2 beat/onset/downbeat/bar analysis overlays; musical snap; manual correction; auto beat/tempo on import (GAPS).
+Finish R14-beats: show beats/onsets/downbeats as overlays, snap to them, correct them by hand, and detect on import.
 
 ## Checkpoints
-1. Overlays + snap. Done when unit tests PASS.
-2. Import detection + help. Done when fixture import quoted.
+1. Store: persist onsets + downbeats beside the detection (detectBeatStructure) and the user's correction (moved/added/removed beats, setDownbeatAt, beatsPerBar) in musicAnalysisStore; protected items keep it encrypted like the NF6 corrections. Done when store tests show correct -> reset -> lock/unlock and no plaintext.
+2. Overlay UI: beat / downbeat (bar) / onset lines on the timeline and waveform, snap-unit selector (off/onset/beat/half-bar/bar via snapSample), click-add / drag-move / delete / "set downbeat here"; one undo per edit; command-registry ids, Ctrl K findable; shared components + tokens, every theme. Done when a UI test drives add/move/remove/snap and 1-2 harness shots pass a self-review.
+3. Auto detect on import (GAPS): when an audio item is imported, queue the analysis job (never on the audio or main thread, video-only projects unaffected, protected items memory-only). Done when a fixture import is quoted with detected bpm/beats in the output.
+4. Help page + COVERAGE row; append the method, sources and files to planning/legal/LAWYER-PACKET-music-analysis.md.
 
-## Binding rules (every task)
-- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
-- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
-- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
-- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
-- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
-- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
-- Unfinished controls stay dark/labelled; never mark mocks done.
-
-## Manager notes (2026-11-14, owner decision 21:11)
-Build ONLY the form in planning/legal/PATENT-CHECKLIST.md section E for this feature. UI name must be the neutral name in that table. Write the DSP yourself from the cited published methods (no copied code, no GPL/AGPL libs; Signalsmith Stretch MIT for stretching; a permissive FFT is fine with licence check). Analysis runs offline in a job, never on the RT audio thread; results cached encrypted for protected profiles. When done, append the method, sources+dates and source files to planning/legal/LAWYER-PACKET-music-analysis.md. Full npm test (+ test:native if native) before each commit.
+## Manager decisions
+- Downbeat method (decided in R14-beats): beats grouped in beatsPerBar (default 4), phase chosen by the largest mean onset strength at beats; no timbre/harmony model; confidence shown as an "uncertain" chip when low (< 0.15 measured on flat clicks).

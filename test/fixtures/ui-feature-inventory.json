@@ -1274,7 +1274,7 @@
       "id": "library.beatsUndo",
       "label": "Undo beat edit",
       "shortLabel": "Undo beat",
-      "category": "Edit",
+      "category": "Tools",
       "menus": [],
       "shortcut": null,
       "also": [],

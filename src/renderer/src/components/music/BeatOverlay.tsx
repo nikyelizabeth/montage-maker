@@ -6,6 +6,7 @@
  */
 import { useRef, useState } from 'react'
 import { Button } from '../../ui/Button'
+import { Badge } from '../../ui/Display'
 import { Select } from '../../ui/Fields'
 import { snapSample, type SnapUnit } from '../../../../shared/music/beatSnap'
 import { editAddBeat, editBeatsPerBar, editMoveBeat, editRemoveBeat, editSetDownbeat } from '../../../../shared/music/beatEdits'
@@ -33,6 +34,8 @@ export function BeatOverlay({ id, music, onEdit, canUndo, onUndo }: {
   const [sel, setSel] = useState<number | null>(null)
   const [drag, setDrag] = useState<{ index: number; sample: number } | null>(null)
   const len = Math.max(1, music.lengthSamples)
+  /** Measured: flat clicks give < 0.15; an accented pattern about 0.25 (manager decision, R14-beats). */
+  const lowBarConfidence = music.downbeats.length > 0 && music.downbeatConfidence < 0.15
 
   const sampleAt = (clientX: number): number => {
     const r = strip.current?.getBoundingClientRect()
@@ -53,10 +56,14 @@ export function BeatOverlay({ id, music, onEdit, canUndo, onUndo }: {
         <Select label="Snap" value={unit} options={SNAP_OPTIONS} testId={`beat-snap-${id}`} onChange={setUnit} />
         <Select label="Beats per bar" value={String(music.beatsPerBar)} options={BAR_OPTIONS} testId={`beat-bpb-${id}`}
           onChange={(v) => edit(editBeatsPerBar(music, Number(v)))} />
+        <Button disabled={!canUndo} data-testid={`beat-undo-${id}`} onClick={onUndo}>Undo beat edit</Button>
+      </div>
+      <div className="arr-toolbar">
         <Button disabled={selected === null} data-testid={`beat-bar-start-${id}`} onClick={() => selected !== null && edit(editSetDownbeat(music, selected))}>Set bar start here</Button>
         <Button disabled={selected === null} data-testid={`beat-delete-${id}`} onClick={() => { if (selected !== null) { edit(editRemoveBeat(music, selected)); setSel(null) } }}>Delete beat</Button>
-        <Button disabled={!canUndo} data-testid={`beat-undo-${id}`} onClick={onUndo}>Undo beat edit</Button>
-        {music.corrected.beats && <span className="muted small" data-testid={`beat-edited-${id}`}>beats edited by you</span>}
+        {music.corrected.beats || music.corrected.downbeats
+          ? <span title="Set by you" data-testid={`beat-edited-${id}`}><Badge tone="accent">corrected</Badge></span>
+          : lowBarConfidence && <span title={`Bar start confidence ${Math.round(music.downbeatConfidence * 100)} %`} data-testid={`beat-uncertain-${id}`}><Badge tone="neutral">bar starts uncertain</Badge></span>}
       </div>
       <div ref={strip} className="beat-strip" role="group" aria-label="Beats, bars and onsets. Click to add a beat; drag a beat to move it." data-testid={`beat-strip-${id}`}
         onClick={(e) => { if (e.target === e.currentTarget) edit(editAddBeat(music, sampleAt(e.clientX))) }}
@@ -67,9 +74,9 @@ export function BeatOverlay({ id, music, onEdit, canUndo, onUndo }: {
         {shown.map((s, i) => {
           const at = drag && drag.index === i ? drag.sample : s
           return (
-            <button key={`b${i}`} type="button" data-testid={`beat-${id}-${i}`} data-bar={downSet.has(s) ? 'true' : 'false'}
-              className={`beat-line${downSet.has(s) ? ' is-bar' : ''}${selected === i ? ' is-selected' : ''}`} style={{ left: pct(at) }}
-              aria-pressed={selected === i} aria-label={`${downSet.has(s) ? 'Bar start' : 'Beat'} at ${(s / music.sampleRate).toFixed(2)} seconds`}
+            <Button key={`b${i}`} kind="ghost" data-testid={`beat-${id}-${i}`} data-bar={downSet.has(s) ? 'true' : 'false'}
+              className={`beat-line${downSet.has(s) ? ' is-bar' : ''}`} style={{ left: pct(at) }}
+              selected={selected === i} aria-label={`${downSet.has(s) ? 'Bar start' : 'Beat'} at ${(s / music.sampleRate).toFixed(2)} seconds`}
               onClick={(e) => { e.stopPropagation(); setSel(selected === i ? null : i) }}
               onPointerDown={(e) => { e.stopPropagation(); setSel(i); setDrag({ index: i, sample: s }) }}
               onKeyDown={(e) => {

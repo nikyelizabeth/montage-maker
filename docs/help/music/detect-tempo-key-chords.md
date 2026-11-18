@@ -1,6 +1,6 @@
 # Detect tempo and Key & chords
 
-Find the tempo, beats, key and chords of an audio sample in your Library. Each result shows a confidence, and you can correct anything the detector got wrong. Analysis only runs when you ask for it. It runs on your computer, in the background, and never on the audio playback thread.
+Find the tempo, beats, bars, key and chords of an audio sample in your Library. Each result shows a confidence, and you can correct anything the detector got wrong. Analysis runs on your computer, in the background, and never on the audio playback thread. It starts when you press **Analyse**, and also by itself, one file at a time, for audio you import into the Library (press **Analyse** if an import has not been analysed yet).
 
 ## Use it
 
@@ -30,9 +30,29 @@ Each value has a confidence from 0 to 100 %. Below 50 % the chip reads **uncerta
 
 Results and corrections are kept per audio content. Picking the same sample later shows them again without a new analysis, and **Analyse** then shows the stored result.
 
+## Beats, bars and onsets
+
+Under the tempo, a strip shows the whole sample: short grey ticks are **onsets** (where a sound starts), thin lines are **beats**, and taller lines in the accent colour are the **first beat of each bar**.
+
+- **Add a beat**: click an empty spot on the strip.
+- **Move a beat**: drag it sideways. It stays between its neighbours.
+- **Delete a beat**: click it, then **Delete beat** (or press Delete while it has focus).
+- **Set bar start here**: click a beat, then **Set bar start here** (or press Enter). Bars are counted from that beat, both ways.
+- **Beats per bar**: choose 2 to 8. The detector assumes 4 until you change it.
+- **Snap**: choose what a click or drag snaps to: **Off**, **Onset**, **Beat**, **Half bar** or **Bar**. A click only snaps when a target is close.
+- **Undo beat edit**: undoes your last beat edit, one step at a time (also in Ctrl K).
+- **Reset to detected** removes your beat and bar edits along with the other corrections.
+
+![The beat strip under the tempo, with one beat selected](images/detect-tempo-key-chords-beats.png)
+
+Detected bar starts are a guess: the detector groups the beats by the bar length and picks the group with the strongest accents. When that is unclear, check the first bar by ear and use **Set bar start here**.
+
+Your beat edits are kept per audio content, like the other corrections, and are encrypted for samples in a protected folder.
+
 ## Protected items
 
 For a sample in a protected Library folder:
+- A result found when you import the file stays in memory only. It is saved (encrypted) the first time you correct something.
 - The detection and your corrections are encrypted with that folder's key and saved in its private cache. They are never saved in plain text, never in the shared cache, and never in the profile's settings files.
 - While the folder is locked, nothing is shown or saved. After you unlock it, your corrections come back, also after a restart.
 
@@ -44,6 +64,7 @@ No default key. Use Ctrl K → **Detect tempo and Key & chords** while a sample 
 
 ## Limits
 
+- Bar starts come from beat accents only; there is no timbre or harmony model, so a song that does not accent beat 1 may need **Set bar start here**.
 - One constant tempo per file, between 60 and 200 bpm as detected (a correction can go from 20 to 400). Tempi above about 170 bpm can read at half speed, and below about 70 at double speed: use Halve or Double.
 - One key per file. Chords come in five types only: major, minor, 7, maj7 and m7. No sus, dim or aug.
 - Files longer than 10 minutes are refused with a message. They are never half-analysed.
