@@ -1,14 +1,23 @@
-# CODEX-REPORT: UIREVIEW-UI-builtin-fx-editors
+# CODEX-REPORT: REVIEW-1.6.15
 
 Agent: claude-opus
-Result: done — verdict PASS (full report: planning/reports/UIREVIEW-UI-builtin-fx-editors.md, section "Review (6th run)")
+Result: done (full report: planning/reports/REVIEW-1.6.15.md)
 
-Journey: Music Studio J1 mixing — adding an EQ or compressor and editing it works end to end in the current build. No regression; no product code changed.
-Dependency: UI-builtin-fx-editors-cp3 `Result: done` (af116c4cc, f92257497, 2dc4bf330); its follow-ups 3499uhc and 3499uhcb are done too.
-Evidence:
-- All 44 builder shots read. They predate several editor changes, so I rebuilt (`npm run build` ok) and re-ran `hw.ps1 check planning/app/checks/fx-editors-cp3.mjs` at 1366x768 and 1440x900. Every check came back true: editors inside the window with 0 clipped controls; menus inside, next to their control and focused at 100/125/150 %; Ctrl K and Edit › Mixer entries work.
-- Current shots read: 7 themes spot-checked, plus 150 % and Edit › Mixer.
-- Side-by-sides: planning/reports/fidelity/UIREVIEW-UI-builtin-fx-editors-{comp-mirage-1440x900,eq-mirage-1366x768}.png.
-Findings: no high or medium, so no fix task. 9 low polish items are listed in the report for queue-hold (EQ label verbosity / height, no dB scale on the EQ graph, compressor empty area, "• ✓" toggle, "A" button label, leveller/leveler preset spelling, menu tooltip covering the flyout, add an axe step, mixer dock WIDTH clipping).
-Not measured: axe critical count (the check has no axe step; adding a check script is outside Owns).
-Manager: restore or commit the 44 re-shot planning/app/shots/fx-editors-cp3-*.png (the agent's `git restore` was refused). fx-editors-cp3.mjs reached its retire-after=3499uh1 point.
+Journey: I found no regressions in code review. Music Video J (record with the picture monitor, picture follows the sound, user-initiated assists) has no critical or high issue. Combined export mix and cache/freeze are still dark.
+Scope: `92b109b21~1..c6aecded9`, 96 source files. That is every 1.6.15 item (transport + follower, record video monitor, combined mix, CM wave 1 + 2, cache/freeze, splitClip alts fix) plus the lane B merges and 1.6.14 review fixes in that range.
+Security / safety: pass.
+- IPC validation: strict shape checks on new channels, editor-window only.
+- The audio service is never started for video-only projects.
+- Real-time safety: nothing makes the audio thread wait on IPC or the renderer.
+- Protected media: sealed music analysis records use MMENC2 with the area key; combined mix uses sealed scratch.
+- Lock hygiene: Capture MIDI history is cleared on lock, project change, logout and quit.
+- Project format: additive only.
+- Patent rule: no auto-applied edits.
+Findings: 0 critical/high, 4 medium, 13 low.
+- M1: the follower re-seeks and pauses the stopped picture on every 4 Hz heartbeat.
+- M2: the REC badge and the locate block stick after an audio service crash.
+- M3: Apply on hits splits locked lanes.
+- M4: the assists have no Ctrl K commands.
+Follow-up: planning/queue-hold/3902z1m-FIX-REVIEW-1.6.15-ml.md (manager to move). No 3902z1a+ files, because nothing was critical or high.
+Tests: none run (review only, no code changed).
+Deviation: the task file had no STATE block, so I added one. The 44 modified planning/app/shots/fx-editors-cp3-*.png files are still left for the manager.
