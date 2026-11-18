@@ -707,3 +707,4 @@
 
 2026-11-18 | 4845c-TL-frame-consumers-decoders-parts | Agent: Codex | c3d321b65 | waiting | Dependency 4845b-TL-frame-consumers-preview-parts is partial
 2026-11-18 | 4845c-TL-frame-consumers-decoders-parts | Agent: Codex | c3d321b65 | waiting | Dependency 4845b-TL-frame-consumers-preview-parts still reports partial
+2026-11-18 | 4848-TL-compound-ops-followup | Agent: Codex | 31ebb76bd | done | verified window-only trim and compound operations; 6 targeted pass, 5927 full pass, 0 fail, 10 skipped; remaining work in 4848b
