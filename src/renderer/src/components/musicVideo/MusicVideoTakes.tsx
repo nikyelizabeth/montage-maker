@@ -7,6 +7,8 @@ import { fetchWaveform } from '../../store/thumbPreview'
 import { ANGLE_SNAPS, snapTime, type AngleSnap } from '../../store/musicVideo/cmWave2Takes'
 import { addTake, buildAnglesNow, getTakes, removeTake, setTakes, switchAngleNow, syncTakes, useTakes, type TakeEntry } from '../../store/musicVideo/takeState'
 import { Button, Select } from '../../ui'
+import { MV_ANGLE_COMMAND_IDS } from '../../../../shared/commands'
+import { useMvCommands } from './useMvCommands'
 
 const SNAP_LABEL: Record<AngleSnap, string> = { beat: 'On the beat', bar: 'On the bar', off: 'At the frame' }
 
@@ -56,13 +58,26 @@ export function TakesControls({
   const now = useCombinedPlayheadSeconds()
   const videos = useMemo(() => project.media.filter((m) => m.kind === 'video' && m.hasAudio !== false && !m.missing), [project.media])
   const byId = useMemo(() => new Map(project.media.map((m) => [m.id, m])), [project.media])
-  if (!st.show) return null
   const fps = project.render.fps
-  const free = videos.filter((m) => !st.takes.some((t) => t.sourceId === m.id))
   const synced = st.takes.filter((t) => t.sync)
   const name = (id: string): string => displayTitle(byId.get(id)) || 'Missing take'
+  // Ctrl K runs the same Sync / Build angles / angle buttons while the takes toolbar shows (M4). Each checks what the
+  // button's disabled state checks and says why it did nothing.
+  const angleCmds: Record<string, { run: () => void }> = {}
+  for (let i = 0; i < MV_ANGLE_COMMAND_IDS.length; i++) {
+    angleCmds[MV_ANGLE_COMMAND_IDS[i]!] = {
+      run: () => (st.takes[i]?.sync ? switchTo(i) : onNote(st.takes[i] ? `Take ${i + 1} is not synced yet. Sync the takes first.` : `There is no take ${i + 1}. Add takes first.`))
+    }
+  }
+  useMvCommands(st.show, {
+    'combined.takesSync': { run: () => (st.takes.length && !st.busy ? sync() : onNote(st.busy ? 'Syncing already.' : 'Add takes first.')) },
+    'combined.takesBuildAngles': { run: () => (synced.length && !st.busy ? build() : onNote('Sync the takes first.')) },
+    ...angleCmds
+  })
+  if (!st.show) return null
+  const free = videos.filter((m) => !st.takes.some((t) => t.sourceId === m.id))
 
-  const sync = (): void => {
+  function sync(): void {
     if (!song.length) {
       onNote('No song to sync to. Add the song first.')
       return
@@ -73,7 +88,7 @@ export function TakesControls({
       onNote(`Synced ${after.ok} of ${after.all}${after.unsure ? ` · ${after.unsure} unsure` : ''}`)
     })
   }
-  const build = (): void => {
+  function build(): void {
     const r = buildAnglesNow(songLength)
     onNote(
       r.laid || r.stacked
@@ -81,7 +96,7 @@ export function TakesControls({
         : 'No clip the takes cover. Sync the takes first.'
     )
   }
-  const switchTo = (i: number): void => {
+  function switchTo(i: number): void {
     const t = st.takes[i]
     if (!t) return
     const at = snapTime(now, beats, perBar, st.snap, fps)

@@ -4,6 +4,7 @@ import { HIT_BIN_SEC, HIT_EFFECTS, HIT_EFFECT_LABEL, HIT_SENSITIVITIES, detectHi
 import { applyHits, restoreHits, setHits, toggleHit, useHits } from '../../store/musicVideo/hitState'
 import type { SongSection } from '../../store/musicVideo/cmWave1'
 import { Button, Select } from '../../ui'
+import { useMvCommands } from './useMvCommands'
 
 const SENS_LABEL: Record<HitSensitivity, string> = { low: 'Strong only', medium: 'Normal', high: 'Every hit' }
 const EFFECT_TIP: Record<HitEffect, string> = {
@@ -45,8 +46,10 @@ export function HitsToggle(): React.JSX.Element {
 /** While the hits lane shows: a small toolbar at the bottom right of the video tracks with sensitivity, effect, where, Apply. */
 export function HitsControls({ model, sections, onNote }: { model: HitsModel; sections: readonly SongSection[]; onNote: (s: string) => void }): React.JSX.Element | null {
   const st = useHits()
+  // Ctrl K "Apply hit effects" runs this same Apply while the hits toolbar shows (M4).
+  useMvCommands(st.show, { 'combined.hitsApply': { run: () => (model.active.length ? apply() : onNote('No hits are on here. Switch some hits on first.')) } })
   if (!st.show) return null
-  const apply = (): void => {
+  function apply(): void {
     const r = applyHits(
       model.active.map((h) => h.t),
       st.effect,

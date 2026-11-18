@@ -6,11 +6,11 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Counts
 
-- commands: 354
-- menuEntries: 230
-- withShortcut: 123
+- commands: 383
+- menuEntries: 232
+- withShortcut: 126
 - localShortcuts: 120
-- commandSearchOnly: 132
+- commandSearchOnly: 159
 - dynamicMenus: 4
 - keyConflictsSameScope: 12
 
@@ -68,6 +68,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Browser downloads | browser.downloads | Tools > Browser > Browser downloads |  | global | unlocked | browser | S | Browser toolbar |
 | Browser captures | browser.captures | Tools > Browser > Browser captures |  | global | unlocked | browser | S | Browser toolbar |
 | Browser home page | browser.home | Tools > Browser > Browser home page |  | global | unlocked | browser | P | Browser toolbar |
+| Detect tempo and Key & chords | library.analyseMusic | Ctrl K only |  | global | unlocked | shared | A | Sample library › picked sample › Tempo, key & chords |
 | Browser: Back | browser.back | Ctrl K only |  | global | unlocked | browser | P | Browser toolbar |
 | Browser: Forward | browser.forward | Ctrl K only |  | global | unlocked | browser | P | Browser toolbar |
 | Browser: Reload page | browser.reload | Ctrl K only |  | global | unlocked | browser | P | Browser toolbar |
@@ -77,7 +78,27 @@ New features must be added to the registry (so they appear here, in menus and in
 | Split / Trim | workspace.split | Tools > Split / Trim |  | global | unlocked | tools | S | Studio bar page pill |
 | Jobs | workspace.jobs | Tools > Jobs |  | global | unlocked | tools | S | Studio bar page pill |
 | Browser | workspace.browser | Tools > Browser > Browser |  | global | unlocked | browser | S | Studio bar page pill |
+| Show song energy | combined.assistEnergy | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Music Video assists bar |
+| Show suggested cuts | combined.assistCuts | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Music Video assists bar |
+| Show footage coverage | combined.assistCoverage | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Music Video assists bar |
+| Show song hits | combined.assistHits | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Music Video assists bar |
+| Next suggested cut | combined.assistNext | Ctrl K only |  | global | unlocked, studio:combined | shared | A | Ctrl K only |
+| Accept suggested cut | combined.assistAccept | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Suggested cut card |
+| Dismiss suggested cut | combined.assistDismiss | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Suggested cut card |
+| Apply hit effects | combined.hitsApply | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Music Video hits toolbar |
+| Sync takes to the song | combined.takesSync | Ctrl K only |  | global | unlocked, studio:combined | shared | S | Music Video takes toolbar |
+| Build angles | combined.takesBuildAngles | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Music Video takes toolbar |
+| Switch to angle 1 | combined.angleOne | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Music Video takes toolbar |
+| Switch to angle 2 | combined.angleTwo | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Music Video takes toolbar |
+| Switch to angle 3 | combined.angleThree | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Music Video takes toolbar |
+| Switch to angle 4 | combined.angleFour | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Music Video takes toolbar |
+| Switch to angle 5 | combined.angleFive | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Music Video takes toolbar |
+| Switch to angle 6 | combined.angleSix | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Music Video takes toolbar |
+| Switch to angle 7 | combined.angleSeven | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Music Video takes toolbar |
+| Switch to angle 8 | combined.angleEight | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Music Video takes toolbar |
+| Switch to angle 9 | combined.angleNine | Ctrl K only |  | global | unlocked, studio:combined, project-writable | shared | S | Music Video takes toolbar |
 | Band setup… | music.bandSetup | Ctrl K only |  | global | unlocked, studio:music+combined, labs:input-presets, project-writable | music | - | Mixer › Tools: recorder |
+| Low-latency recording | music.lowLatencyRecord | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Mixer › Tools: recorder |
 | Record source… | music.recordSource | Ctrl K only |  | global | unlocked, studio:music+combined, project-writable | music | S | Mixer › Tools: recorder strip |
 | Plugins… | music.pluginBrowser | Tools > Plugins… |  | global | unlocked, studio:music+combined | music | A | Menu: Tools > Plugins… |
 | Loop browser… | music.loopBrowser | Tools > Loop browser… |  | global | unlocked, studio:music+combined | music | S | Tools › Loop browser… |
@@ -147,9 +168,13 @@ New features must be added to the registry (so they appear here, in menus and in
 | Edit mode: Spot | music.editModeSpot | Ctrl K only |  | music | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Spot clip… | music.spotClip | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable | music | S | Ctrl K only |
 | Clip source offset… | music.clipSlip | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
+| Clip anchor… | music.clipAnchor | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Clip gain… | music.clipGain | Edit > Music clip > Clip gain… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Clip gain… |
 | Stretch and pitch… | music.clipStretch | Edit > Music clip > Stretch and pitch… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Stretch and pitch… |
+| Transpose… | music.transpose | Ctrl K only |  | global | unlocked, studio:music+combined | music | S | Ctrl K only |
 | Pitch correction… | music.clipTune | Edit > Music clip > Pitch correction… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Pitch correction… |
+| Offline processes: Add process | music.clipOfflineAdd | Edit > Music clip > Offline processes: Add process |  | global | unlocked, studio:music+combined, project-writable | music | S | Menu: Edit > Music clip > Offline processes: Add process |
+| Apply processes | music.clipOfflineApply | Edit > Music clip > Apply processes |  | global | unlocked, studio:music+combined, project-writable | music | S | Menu: Edit > Music clip > Apply processes |
 | Remove clip gain envelope | music.clipEnvelopeClear | Edit > Music clip > Remove clip gain envelope |  | global | unlocked, studio:music+combined, project-writable | music | A | Menu: Edit > Music clip > Remove clip gain envelope |
 | Pan law… | music.panLaw | Edit > Arrangement > Pan law… |  | global | unlocked, studio:music+combined, project-writable | music | A | Mixer master strip ⋯ options |
 | Clip fades… | music.clipFades | Edit > Music clip > Clip fades… |  | global | unlocked, studio:music+combined | music | S | Menu: Edit > Music clip > Clip fades… |
@@ -270,6 +295,9 @@ New features must be added to the registry (so they appear here, in menus and in
 | Slower | playback.slower | Edit > Playback > Slower |  | global | unlocked, workspace:montage | video | A | Video transport |
 | Faster | playback.faster | Edit > Playback > Faster |  | global | unlocked, workspace:montage | video | A | Video transport |
 | Normal speed | playback.normal | Edit > Playback > Normal speed |  | global | unlocked, workspace:montage | video | A | Video transport |
+| Shuttle reverse | playback.shuttleBack | Ctrl K only | `J` | video | unlocked, workspace:montage | video | S | Ctrl K only |
+| Shuttle stop | playback.shuttleStop | Ctrl K only | `K` | video | unlocked, workspace:montage | video | S | Ctrl K only |
+| Shuttle forward | playback.shuttleForward | Ctrl K only | `L` | video | unlocked, workspace:montage | video | S | Ctrl K only |
 | Player: play / pause | player.playPause | Media > Playback > Player: play / pause | `Space` `K` (local) | global | unlocked | player | P | Player controls |
 | Player: stop | player.stop | Media > Playback > Player: stop | `X` (local) | global | unlocked | player | P | Player controls (page/float: ⋯ menu) |
 | Player: next item | player.next | Media > Playback > Player: next item | `PageDown` `N` (local) | global | unlocked | player | P | Player controls |
@@ -309,6 +337,7 @@ New features must be added to the registry (so they appear here, in menus and in
 
 | Command | Id | Menu path(s) | Shortcut | Scope | Needs | Owner | Tier | Primary location |
 |---|---|---|---|---|---|---|---|---|
+| Capture MIDI | music.captureMidi | Ctrl K only |  | music | unlocked, studio:music+combined, project-writable, audio-engine | music | S | Ctrl K only |
 | Recover MIDI takes… | music.recoverMidi | Media > Recover MIDI takes… |  | music | unlocked, studio:music+combined | music | S | Menu: Media > Recover MIDI takes… |
 | Import files… | media.importFiles | Media > Import files… |  | global | unlocked, project-writable, studio:not-music | video | P | Montage toolbar (Quick) |
 | Import folder… | media.importFolder | Media > Import folder… |  | global | unlocked, project-writable, studio:not-music | video | S | Montage toolbar |
@@ -414,7 +443,7 @@ New features must be added to the registry (so they appear here, in menus and in
 | Markers… | timeline.markers | Edit > Timeline > Markers… |  (local) | global | unlocked, workspace:montage | video | A | Timeline (keyboard) |
 | Edit index… | timeline.editIndex | Edit > Timeline > Edit index… |  | global | unlocked, workspace:montage | video | S | Menu: Edit > Timeline > Edit index… |
 | Lyrics timing… | timeline.lyrics | Edit > Timeline > Lyrics timing… |  (local) | global | unlocked, workspace:montage, studio:combined | video | S | Edit › Timeline › Lyrics timing… |
-| Add keyframe | timeline.addKeyframe | Edit > Clip > Add keyframe | `K` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
+| Add keyframe | timeline.addKeyframe | Edit > Clip > Add keyframe | `Ctrl+Alt+K` (local) | global | unlocked, workspace:montage | video | S | Timeline (keyboard) |
 | J cut: sound starts early | jl.toggleJ | Edit > Trim > J cut: sound starts early | `Shift+J` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | jlCuts (keyboard) |
 | L cut: sound plays on | jl.toggleL | Edit > Trim > L cut: sound plays on | `Shift+L` (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | jlCuts (keyboard) |
 | Clear J/L cut | jl.clear | Edit > Trim > Clear J/L cut |  (local) | global | unlocked, workspace:montage, project-writable, selection:clip | shared | A | jlCuts (keyboard) |
@@ -434,9 +463,10 @@ New features must be added to the registry (so they appear here, in menus and in
 
 ## Reach summary
 
-- Every command is reachable by Ctrl K (Command Search). 132 of 354 have no menu entry:
+- Every command is reachable by Ctrl K (Command Search). 159 of 383 have no menu entry:
   - library.addToProject (Library: Add selection to project)
   - library.favorite (Library: Favourite selection)
+  - library.analyseMusic (Detect tempo and Key & chords)
   - browser.back (Browser: Back)
   - browser.forward (Browser: Forward)
   - browser.reload (Browser: Reload page)
@@ -445,13 +475,34 @@ New features must be added to the registry (so they appear here, in menus and in
   - edit.reverseMatchFrame (Reverse match frame)
   - prefs.maintenance (Maintenance centre…)
   - account.saveAndExit (Save and exit)
+  - combined.assistEnergy (Show song energy)
+  - combined.assistCuts (Show suggested cuts)
+  - combined.assistCoverage (Show footage coverage)
+  - combined.assistHits (Show song hits)
+  - combined.assistNext (Next suggested cut)
+  - combined.assistAccept (Accept suggested cut)
+  - combined.assistDismiss (Dismiss suggested cut)
+  - combined.hitsApply (Apply hit effects)
+  - combined.takesSync (Sync takes to the song)
+  - combined.takesBuildAngles (Build angles)
+  - combined.angleOne (Switch to angle 1)
+  - combined.angleTwo (Switch to angle 2)
+  - combined.angleThree (Switch to angle 3)
+  - combined.angleFour (Switch to angle 4)
+  - combined.angleFive (Switch to angle 5)
+  - combined.angleSix (Switch to angle 6)
+  - combined.angleSeven (Switch to angle 7)
+  - combined.angleEight (Switch to angle 8)
+  - combined.angleNine (Switch to angle 9)
   - music.bandSetup (Band setup…)
+  - music.lowLatencyRecord (Low-latency recording)
   - music.recordSource (Record source…)
   - music.controllerMapping (Controller mapping…)
   - music.loopToggle (Music loop on/off)
   - music.locateBack (Music playhead back one beat)
   - music.locateForward (Music playhead forward one beat)
   - music.toStart (Music playhead to start)
+  - music.captureMidi (Capture MIDI)
   - music.muteTrack (Mute selected track)
   - music.soloTrack (Solo selected track)
   - music.armTrack (Record-arm selected track)
@@ -508,6 +559,8 @@ New features must be added to the registry (so they appear here, in menus and in
   - music.editModeSpot (Edit mode: Spot)
   - music.spotClip (Spot clip…)
   - music.clipSlip (Clip source offset…)
+  - music.clipAnchor (Clip anchor…)
+  - music.transpose (Transpose…)
   - labs.samplePencil (Sample pencil…)
   - labs.recordSafe (Record-safe…)
   - labs.inactiveTracks (Toggle track inactive)
@@ -539,6 +592,9 @@ New features must be added to the registry (so they appear here, in menus and in
   - section.notes (Project notes)
   - properties.modeMontage (Montage Properties)
   - properties.modeSelection (Selection Properties)
+  - playback.shuttleBack (Shuttle reverse)
+  - playback.shuttleStop (Shuttle stop)
+  - playback.shuttleForward (Shuttle forward)
   - timeline.altNext (Next alternate)
   - timeline.altPrev (Previous alternate)
   - timeline.musicAltNext (Next music alternate)
@@ -578,9 +634,9 @@ New features must be added to the registry (so they appear here, in menus and in
 - global:V: timeline.disableClip, player.fit
 - global:I: timeline.markProgramIn, player.info
 - global:M: timeline.addMarker, player.mute
-- global:K: timeline.addKeyframe, trimMode.runStop, player.playPause
 - global:Shift+L: jl.toggleL, player.compareLayout
 - global:N: trimMode.roll, player.next
+- global:K: trimMode.runStop, player.playPause
 - global:L: trimMode.runForward, player.loop
 
 ## Checks

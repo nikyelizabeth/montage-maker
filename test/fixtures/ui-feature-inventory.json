@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 364,
+    "commands": 383,
     "menuEntries": 232,
     "withShortcut": 126,
     "localShortcuts": 120,
-    "commandSearchOnly": 140,
+    "commandSearchOnly": 159,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -3880,6 +3880,818 @@
       ],
       "screenLabels": [],
       "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "combined.assistEnergy",
+      "label": "Show song energy",
+      "shortLabel": "Energy",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoAssists.toggleEnergy",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video assists bar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Energy"
+      ],
+      "surfaces": [
+        {
+          "kind": "studio-bar",
+          "where": "Music Video assists bar",
+          "label": "Energy",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.assistCuts",
+      "label": "Show suggested cuts",
+      "shortLabel": "Cuts",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoAssists.toggleCuts",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video assists bar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Cuts"
+      ],
+      "surfaces": [
+        {
+          "kind": "studio-bar",
+          "where": "Music Video assists bar",
+          "label": "Cuts",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.assistCoverage",
+      "label": "Show footage coverage",
+      "shortLabel": "Coverage",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoAssists.toggleCoverage",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video assists bar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Coverage"
+      ],
+      "surfaces": [
+        {
+          "kind": "studio-bar",
+          "where": "Music Video assists bar",
+          "label": "Coverage",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.assistHits",
+      "label": "Show song hits",
+      "shortLabel": "Hits",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoHits.toggleHits",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video assists bar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Hits"
+      ],
+      "surfaces": [
+        {
+          "kind": "studio-bar",
+          "where": "Music Video assists bar",
+          "label": "Hits",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.assistNext",
+      "label": "Next suggested cut",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoAssists.nextSuggestion",
+      "owner": "shared",
+      "tiers": {
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "combined.assistAccept",
+      "label": "Accept suggested cut",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoAssists.accept",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Suggested cut card",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Accept (Tab)"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Suggested cut card",
+          "label": "Accept (Tab)",
+          "via": "direct",
+          "shortcutText": "Tab"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.assistDismiss",
+      "label": "Dismiss suggested cut",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "assistState.dismissSuggestion",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Suggested cut card",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Dismiss (Esc)"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Suggested cut card",
+          "label": "Dismiss (Esc)",
+          "via": "direct",
+          "shortcutText": "Esc"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.hitsApply",
+      "label": "Apply hit effects",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoHits.apply",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video hits toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Apply"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Music Video hits toolbar",
+          "label": "Apply",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.takesSync",
+      "label": "Sync takes to the song",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoTakes.sync",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video takes toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Sync"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Music Video takes toolbar",
+          "label": "Sync",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.takesBuildAngles",
+      "label": "Build angles",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoTakes.build",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video takes toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Build angles"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Music Video takes toolbar",
+          "label": "Build angles",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.angleOne",
+      "label": "Switch to angle 1",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoTakes.switchTo",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video takes toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "1 <take name>"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Music Video takes toolbar",
+          "label": "1 <take name>",
+          "via": "direct",
+          "shortcutText": "1"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.angleTwo",
+      "label": "Switch to angle 2",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoTakes.switchTo",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video takes toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "2 <take name>"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Music Video takes toolbar",
+          "label": "2 <take name>",
+          "via": "direct",
+          "shortcutText": "2"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.angleThree",
+      "label": "Switch to angle 3",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoTakes.switchTo",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video takes toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "3 <take name>"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Music Video takes toolbar",
+          "label": "3 <take name>",
+          "via": "direct",
+          "shortcutText": "3"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.angleFour",
+      "label": "Switch to angle 4",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoTakes.switchTo",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video takes toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "4 <take name>"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Music Video takes toolbar",
+          "label": "4 <take name>",
+          "via": "direct",
+          "shortcutText": "4"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.angleFive",
+      "label": "Switch to angle 5",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoTakes.switchTo",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video takes toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "5 <take name>"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Music Video takes toolbar",
+          "label": "5 <take name>",
+          "via": "direct",
+          "shortcutText": "5"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.angleSix",
+      "label": "Switch to angle 6",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoTakes.switchTo",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video takes toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "6 <take name>"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Music Video takes toolbar",
+          "label": "6 <take name>",
+          "via": "direct",
+          "shortcutText": "6"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.angleSeven",
+      "label": "Switch to angle 7",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoTakes.switchTo",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video takes toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "7 <take name>"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Music Video takes toolbar",
+          "label": "7 <take name>",
+          "via": "direct",
+          "shortcutText": "7"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.angleEight",
+      "label": "Switch to angle 8",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoTakes.switchTo",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video takes toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "8 <take name>"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Music Video takes toolbar",
+          "label": "8 <take name>",
+          "via": "direct",
+          "shortcutText": "8"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.angleNine",
+      "label": "Switch to angle 9",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicVideoTakes.switchTo",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video takes toolbar",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "9 <take name>"
+      ],
+      "surfaces": [
+        {
+          "kind": "toolbar",
+          "where": "Music Video takes toolbar",
+          "label": "9 <take name>",
+          "via": "direct",
+          "shortcutText": "9"
+        }
+      ],
       "permission": null
     },
     {

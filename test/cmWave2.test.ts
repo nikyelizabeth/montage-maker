@@ -2,6 +2,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { applyHitEffects, detectHits, hitKey, hitTransition } from '../src/renderer/src/store/musicVideo/cmWave2'
 import type { Arrangement } from '../src/shared/montage/model'
+import { COMMANDS, MV_ANGLE_COMMAND_IDS, commandById, commandState, type CommandContext } from '../src/shared/commands'
+import { searchCommands } from '../src/shared/commandSearch'
+import { commandCatalogue } from '../src/shared/automation/commandMeta'
+import { registerCommands, runCommand, getBinding } from '../src/renderer/src/store/commands'
 
 /** 20 bins a second: quiet bed 0.2 with a 1.0 spike (one bin) at each second in `spikes`. */
 function curve(seconds: number, spikes: number[], bed = 0.2): Float32Array {
@@ -108,4 +112,40 @@ test('M3: applyHitEffects leaves a locked lane unchanged; hits only on locked la
   // Unlocked again: Apply works on it.
   lane.locked = false
   assert.equal(applyHitEffects(a, [2], hitTransition('zoom', 0.5, 30), 30, new Map()).applied, 1)
+})
+
+const MV_IDS = [
+  'combined.assistEnergy', 'combined.assistCuts', 'combined.assistCoverage', 'combined.assistHits',
+  'combined.assistNext', 'combined.assistAccept', 'combined.assistDismiss', 'combined.hitsApply',
+  'combined.takesSync', 'combined.takesBuildAngles', ...MV_ANGLE_COMMAND_IDS
+]
+
+test('M4: Music Video assist commands are in Ctrl K in Music Video only, never exposed to automation; toggles run and show checked', async () => {
+  const ctx = (studio: 'video' | 'music' | 'combined', over: Partial<CommandContext> = {}): CommandContext => ({
+    locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'montage',
+    musicStudio: true, studio, capabilities: { assistant: true, aiModels: true }, ...over
+  })
+  const exposed = new Set(commandCatalogue().filter((m) => m.exposed).map((m) => m.id))
+  for (const id of MV_IDS) {
+    const c = commandById(id)
+    assert.ok(c, id)
+    assert.equal(commandState(c, ctx('combined')).visible, true, `${id} in Music Video`)
+    assert.equal(commandState(c, ctx('video')).visible, false, `${id} hidden in Video`)
+    assert.equal(commandState(c, ctx('music')).visible, false, `${id} hidden in Music`)
+    assert.ok(searchCommands(c.label, ctx('combined'), 'win32', { limit: 1000 }).some((h) => h.id === id), `Ctrl K finds ${id}`)
+    assert.equal(exposed.has(id), false, `${id} must not be exposed to automation`)
+  }
+  // Edits are disabled while the project is locked; view toggles are not edits.
+  assert.equal(MV_ANGLE_COMMAND_IDS.length, 9)
+  assert.equal(commandById('combined.angleThree')!.label, 'Switch to angle 3')
+  assert.equal(commandState(commandById('combined.hitsApply')!, ctx('combined', { projectLocked: true })).enabled, false)
+  assert.equal(commandState(commandById('combined.assistEnergy')!, ctx('combined', { projectLocked: true })).enabled, true)
+  assert.equal(COMMANDS.filter((c) => MV_IDS.includes(c.id) && c.shortcut).length, 0, 'no default keys (keys 1-9 stay local to the takes toolbar)')
+  // A binding like the one useMvCommands makes: run toggles, checked reflects the state.
+  let on = false
+  const off = registerCommands({ 'combined.assistEnergy': { run: () => void (on = !on), checked: () => on } })
+  assert.equal(await runCommand('combined.assistEnergy'), true)
+  assert.equal(getBinding('combined.assistEnergy')!.checked!(), true)
+  off()
+  assert.equal(await runCommand('combined.assistEnergy'), false, 'unbound once the assists bar unmounts')
 })

@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-18T12:00 by claude-opus)
-Last commit: (this commit) CP5 lows L4-L11, L13; before: f5316a20c CP3, 76715f008 CP2, 5bf4cd58a CP1
-Done: CP1 (M1), L1, L2, L3, CP2 (M2), CP3 (M3), L12, CP5 (L4-L11, L13)
-Next action: CP4 M4 Ctrl K commands for music-video assists, then full npm test + report.
+Last commit: (this commit) CP4 M4 Ctrl K commands + report; before: b7473b6ce CP5, f5316a20c CP3, 76715f008 CP2, 5bf4cd58a CP1
+Done: CP1-CP6 (M1-M4, L1-L13), full npm test 6004/5994/0 fail/10 skip, harness 5/5
+Next action: none (task done; manager may queue 3902z1m1-UIREVIEW-FIX-REVIEW-1.6.15-ml).
 Failing: none
 Files in progress (uncommitted): none (runner-dirty planning/app/shots, queue files left untouched)
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-REVIEW-1.6.15-ml

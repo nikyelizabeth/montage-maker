@@ -26,10 +26,12 @@ import {
   type EnergyClip,
   type PeakData,
   type SongSection,
-  type SuggestedCut
+  type SuggestedCut,
+  nextSuggestion
 } from '../../store/musicVideo/cmWave1'
 import { HIT_BIN_SEC } from '../../store/musicVideo/cmWave2'
-import { useHits } from '../../store/musicVideo/hitState'
+import { setHits, useHits } from '../../store/musicVideo/hitState'
+import { useMvCommands } from './useMvCommands'
 import { Button, Select } from '../../ui'
 import { useTakes } from '../../store/musicVideo/takeState'
 import { HitsControls, HitsLane, HitsToggle, useHitsModel } from './MusicVideoHits'
@@ -213,6 +215,24 @@ export function MusicVideoAssists(): React.JSX.Element | null {
     setNote(made ? `Cut at ${formatTime(c.t)}` : `No footage at ${formatTime(c.t)} to cut. Add footage there first.`)
   }
   const open = st.open !== null ? (cuts.find((c) => Math.abs(c.t - st.open!) < 1e-6) ?? null) : null
+  // Ctrl K: the same toggles and suggestion actions as the bar and the suggestion card (M4).
+  useMvCommands(true, {
+    'combined.assistEnergy': { run: () => setAssists({ energy: !st.energy }), checked: () => st.energy },
+    'combined.assistCuts': { run: () => setAssists({ cuts: !st.cuts, open: null }), checked: () => st.cuts },
+    'combined.assistCoverage': { run: () => setAssists({ coverage: !st.coverage }), checked: () => st.coverage },
+    'combined.assistHits': { run: () => setHits({ show: !hitsOn }), checked: () => hitsOn },
+    'combined.assistNext': {
+      run: () => {
+        const next = nextSuggestion(cuts, open ? open.t : null)
+        if (next) {
+          setAssists({ cuts: true, open: next.t })
+          scrubCombined(Math.max(0, next.t - 1))
+        } else setNote(st.cuts ? 'No suggested cuts here.' : 'No suggested cuts: switch Cuts on to see them.')
+      }
+    },
+    'combined.assistAccept': { run: () => (open ? accept(open) : setNote('Open a suggested cut first (Next suggested cut).')) },
+    'combined.assistDismiss': { run: () => (open ? dismissSuggestion(open.t) : setNote('Open a suggested cut first (Next suggested cut).')) }
+  })
 
   const controls = (
     <div className="mv-assist-bar" role="group" aria-label="Music Video assists" data-testid="mv-assist-bar">

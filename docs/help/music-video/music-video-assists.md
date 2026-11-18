@@ -61,8 +61,21 @@ If a take stops before the clip does, the cut lasts until the take ends and the 
 
 ![Multicam takes toolbar with two synced takes after a switch to angle 2](images/music-video-takes.png)
 
+## Ctrl K
+Every helper is also in **Ctrl K** while the Music Video timeline shows. Type its name:
+
+| Ctrl K | Does |
+|---|---|
+| Show song energy / Show suggested cuts / Show footage coverage / Show song hits | The bar toggles: each run switches it on or off (the bar button shows which are on) |
+| Next suggested cut | Opens the next suggestion (switches Cuts on) and moves the playhead just before it |
+| Accept suggested cut / Dismiss suggested cut | The open suggestion's Accept and Dismiss |
+| Apply hit effects | The hits toolbar's Apply (Hits on) |
+| Sync takes to the song / Build angles | The takes toolbar's buttons (Takes on) |
+| Switch to angle 1 … Switch to angle 9 | The angle buttons (Takes on) |
+
+While **Hits** or **Takes** is off, their commands show in Ctrl K as not available. When something else is missing (no suggestion open, no takes added, takes not synced) the note in the bar says why. There are no default keys: assign your own in the shortcut settings. Keys 1–9 still switch angles while the takes toolbar has focus. These commands are not available to local automation; the helpers only act when you ask.
+
 ## What is not included yet
-- No Ctrl K commands or shortcuts for these helpers yet: use the bar buttons (and keys 1–9 in the takes toolbar).
 - The helpers are view settings for this session; they are not saved with the project (hits you switched off and the takes list included). Applied hit effects, built angles and switches are ordinary edits and are saved.
 - The energy curve, the hits and the take sync use the waveform level, not a full loudness or beat analysis. There is no manual nudge for a take that synced slightly off yet; songs with a very steady, repetitive beat can give an unsure match.
 - Takes play at normal speed only; clips with changed speed, reverse or freeze are skipped.
