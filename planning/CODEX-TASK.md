@@ -1,47 +1,32 @@
-﻿## STATE (updated 2026-11-18 by claude-opus, session 8)
-Last commit: (this commit) R13-combined-mix cp1+cp2
-Done: cp1 dark flag COMBINED_EXPORT_MIX + export mix path (src/main/renderCombinedMix.ts, render.ts BatchHooks.combinedMusic; video-only never asks for music); cp2 parity smoke (click 0.000 ms, sum 7.45e-9 / 0.0000 dB). combinedMix 9/9, full npm test 5950/5940/0 fail, build ok. Report planning/reports/R13-combined-mix.md.
-Next action: none for this task. Manager: queue the proposed R13-combined-mix-wire (hook wiring in jobs.ts, protected music lanes, in-app parity, flag on, help) from the report.
+﻿## STATE (updated 2026-11-18T14:50:00Z by cursor)
+Last commit: (pending) docs: commit R14-anchor-ui leftovers (clipAnchor allow-list, help, command map) (cursor)
+Done: Diffed 3 docs — all belong to R14-anchor-ui; committed (not restored). Added id music.clipAnchor reviewed (focus-only, local). typecheck, docs:map:check, lint:boundaries, commands+automation 53/53, full npm test 5950/5940/0 fail/10 skip. Report written.
+Next action: none (task done)
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (Owns docs clean after this commit)
 
-# Task
+# 3901d0 FIX: uncommitted doc edits in develop block lane B merges
+
+Id: FIX-commit-or-restore-docs-leftovers
 Status: done
 Model: opus
-Agents: claude-opus
-Id: R13-combined-mix
+Agents: claude-opus,cursor
 Release: 1.6.15
 Lane: A
-Size: large
-Depends: R13-transport
-Owns: native/audio-service/** (combined preview/export mix), src/main/**/render*, docs/FLAGS.md (flag only), test/**/combinedMix*, planning/reports/R13-combined-mix.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; unprotected derived media on disk
-Patent: none known
-Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
-Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
-Cursor-suitable: no
+Size: tiny
+Depends: none
+Overlap-ok: yes
+Owns: docs/automation/exposed-commands.json, docs/help/music-video/anchors.md, docs/spec/2026-11-03-ui-command-map.md, planning/reports/FIX-commit-or-restore-docs-leftovers.md
+Must-not-touch: product code, runner/release scripts
 
-# Goal
-Music Video preview/export mix via audio service behind feature flag; FFmpeg video path licence-clean for release profile.
+# Why
+Since ~05:57 every lane-b ff-only merge fails: "Your local changes to the following files would be overwritten by merge" —
+develop's worktree has uncommitted edits in the 3 Owns files (likely left by the 4848 TL-compound-ops agent).
 
-## Checkpoints
-1. Preview mix path + flag. Done when tests PASS; video-only unaffected.
-2. Export parity smoke. Done when fixture hashes/tolerances quoted.
-
-
-## Binding rules (every task)
-- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
-- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
-- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
-- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
-- No trademark product names in UI/help; Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
-- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial.
-- Commit rule: after relevant tests pass, commit on develop with "<release> <area>: <Id> ... (<Agent>)".
-- Unfinished controls stay dark/labelled; never mark mocks done.
-
-
-
-
-
-## Runner 2026-11-17T11:08:29: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
+# Do
+1. `git diff` each of the 3 files. Decide per file: it belongs to an already committed feature (e.g. 4848 compound ops or R14 anchors)
+   -> commit it with a clear message after `npm run docs:map:check`/command-map test; or it is stale/accidental -> `git restore <file>`.
+   exposed-commands.json is security-reviewed: only commit an added id if its command is already committed and safe (local, token +
+   scope, no secrets/network); list any added id in the report. No deletion of files.
+2. Run test/commands.test.ts + lint:boundaries + full npm test once. `git status --short` must be clean for those files.
+3. Short report.
