@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) FIX-REVIEW-1.6.14-ml-b cp1-3
-Done: cp1 L3 gate (flags:get testHooks, __mmNoteRepeat only with test hooks); cp2 M3 different-delta planner + tests; cp3 report/log
-Next action: none (task done)
+﻿## STATE (updated 2026-11-18 by claude-opus, session 8)
+Last commit: (this commit) R13-combined-mix cp1+cp2
+Done: cp1 dark flag COMBINED_EXPORT_MIX + export mix path (src/main/renderCombinedMix.ts, render.ts BatchHooks.combinedMusic; video-only never asks for music); cp2 parity smoke (click 0.000 ms, sum 7.45e-9 / 0.0000 dB). combinedMix 9/9, full npm test 5950/5940/0 fail, build ok. Report planning/reports/R13-combined-mix.md.
+Next action: none for this task. Manager: queue the proposed R13-combined-mix-wire (hook wiring in jobs.ts, protected music lanes, in-app parity, flag on, help) from the report.
 Failing: none
 Files in progress (uncommitted): none
 
@@ -9,29 +9,39 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: FIX-REVIEW-1.6.14-ml-b
+Id: R13-combined-mix
 Release: 1.6.15
 Lane: A
-Size: small
-Depends: FIX-REVIEW-1.6.14-ml
-Owns: src/preload/index.ts (one read-only test-hooks flag only), src/main/index.ts or the module that defines isTestHooks (one handler/value only), src/renderer/src/store/noteRepeat.ts, src/shared/music/automationFollow.ts, test/noteRepeat.test.ts, test/automationFollow.test.ts, planning/app/checks/r14x-note-repeat.mjs, planning/reports/
-Must-not-touch: stable checkout/data; runner/release scripts; native/; project format
-Tests: typecheck; test/noteRepeat.test.ts, test/automationFollow.test.ts; full npm test once before the last commit
-Patent: none known (fixes to existing Labs features)
+Size: large
+Depends: R13-transport
+Owns: native/audio-service/** (combined preview/export mix), src/main/**/render*, docs/FLAGS.md (flag only), test/**/combinedMix*, planning/reports/R13-combined-mix.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL SDKs without owner licence review; unprotected derived media on disk
+Patent: none known
+Tests: npm run typecheck; targeted tests for Owns; full npm test + npm run build before last commit; npm run test:native when native/ touched; RT soak when RT path changes
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
 # Goal
-Two low leftovers of REVIEW-1.6.14 (planning/reports/FIX-REVIEW-1.6.14-ml.md "Not done").
+Music Video preview/export mix via audio service behind feature flag; FFmpeg video path licence-clean for release profile.
 
 ## Checkpoints
-1. **L3 note repeat test global.** There is no renderer-side "test hooks on" signal today (the other harness globals such as
-   `__mmSamplePencil` and `__mmEditIndex` are not gated either). Add ONE read-only flag the renderer can read (preload value or a
-   main handler that returns `isTestHooks()`; no new power), then install `window.__mmNoteRepeat` only when it is true.
-   Keep `planning/app/checks/r14x-note-repeat.mjs` working (it runs with MM_TEST_HOOKS=1). Done when the global is absent
-   without test hooks and the check still sets settings with them.
-2. **M3 limit: grouped moves with different deltas.** Follow now merges same-track moves that share one delta. Moves of the
-   same curve by different amounts in one batch (rare: non-grouped multi-select with snapping) still plan separately. Plan them
-   against the section after the previous commands ran, or document the limit in the help page. Done when tested or documented.
-3. Report + log + STATE.
+1. Preview mix path + flag. Done when tests PASS; video-only unaffected.
+2. Export parity smoke. Done when fixture hashes/tolerances quoted.
 
-## Manager decisions
-- No native change, no protocol bump, no new project field. If (1) needs more than one flag, document instead and stop.
+
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help; Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial.
+- Commit rule: after relevant tests pass, commit on develop with "<release> <area>: <Id> ... (<Agent>)".
+- Unfinished controls stay dark/labelled; never mark mocks done.
+
+
+
+
+
+## Runner 2026-11-17T11:08:29: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+

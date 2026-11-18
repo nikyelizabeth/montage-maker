@@ -37,6 +37,7 @@ import { renderCacheDir } from './storage'
 import { readsProtectedContent, renderDirs } from './privateRender'
 import { mmencWriteUsable } from './mmencOutput'
 import { listLine, renderAudio, sec } from './renderAudio'
+import { combinedMusicDecision, combinedMusicSection, combineMix, COMBINED_EXPORT_MIX, MUSIC_NOT_MIXED, planCombinedMusic, type CombinedMusicHook } from './renderCombinedMix'
 import { laneSealable, sealedConcatCopy, sealedConcatFilter, SEALED_FILTER_MAX } from './segmentContainer'
 import { scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove, scratchRouting, sealedAudioExt, sealedLossyOk } from './scratch'
 import {
@@ -154,6 +155,11 @@ export interface BatchHooks {
   referenceOut?: string
   /** Only this part of the montage, in seconds, goes into the file. */
   range?: { start: number; end: number }
+  /**
+   * Music Video export (renderCombinedMix.ts, dark behind COMBINED_EXPORT_MIX): renders the project's music lanes in the
+   * audio service for the requested music samples. Never called for a project without music lanes (the service stays off).
+   */
+  combinedMusic?: CombinedMusicHook
   /** The encoder the final encode actually uses (named for the job's format). */
   onFinalEncoder?: (label: string) => void
   /**
@@ -2197,15 +2203,32 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     setPhase('audio', 0)
     report('audio', 0.83)
     const audioQ = exportAudio(s)
+    const F32: AudioQuality = { codec: 'pcm', depth: 32 }
     // Equal parts: the sound is mixed once in 32-bit float and each part's samples are encoded on their own.
-    const mixQ: AudioQuality = split ? { codec: 'pcm', depth: 32 } : audioQ
+    const mixQ: AudioQuality = split ? F32 : audioQ
     const sealAudio = (!!hooks.privateDir || readsProtectedContent(project0)) && (await mmencWriteUsable(FFMPEG))
     // Lossy mix (AAC/Opus): sealed as float PCM when the result is proven equal for this container (`sealedLossyOk`), else a plain encoded audio.*.
-    const sealMix = sealAudio && (!!sealedAudioExt(mixQ.codec) || sealedLossyOk(mixQ.codec, formatOf(s).container))
-    const audioFile = isLegacyMix(project, arrangement)
-      ? await renderAudio(project.audio, s, total, work, signal, mixQ, audioRange, sealAudio, sealMix)
-      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, mixQ, audioRange, sealAudio, sealMix)
-    if (audioFile && sealAudio) sealedAudioFiles.push(audioFile)
+    const sealMixFor = (q: AudioQuality): boolean => sealAudio && (!!sealedAudioExt(q.codec) || sealedLossyOk(q.codec, formatOf(s).container))
+    const sealMix = sealMixFor(mixQ)
+    // Music Video (dark): the music lanes rendered by the audio service are summed with the finished video mix (renderCombinedMix.ts).
+    const musicSection = combinedMusicSection(project0)
+    const musicWay = combinedMusicDecision({ flag: COMBINED_EXPORT_MIX, batch: b, hasMusic: !!musicSection, hasHook: !!hooks.combinedMusic })
+    if (musicWay === 'warn') hooks.onWarning?.(MUSIC_NOT_MIXED)
+    const musicPlan = musicWay === 'mix' ? planCombinedMusic(audioRange ?? { start: 0, end: total }, musicSection!.sampleRate, musicSection!.sync) : null
+    // With music the video mix stays 32-bit float (after its master, before encoding): the sum is encoded once.
+    const videoQ = musicPlan ? F32 : mixQ
+    const videoSeal = musicPlan ? sealMixFor(F32) : sealMix
+    const videoMix = isLegacyMix(project, arrangement)
+      ? await renderAudio(project.audio, s, total, work, signal, videoQ, audioRange, sealAudio, videoSeal)
+      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, videoQ, audioRange, sealAudio, videoSeal)
+    if (videoMix && sealAudio) sealedAudioFiles.push(videoMix)
+    let combined: string | null = null
+    if (musicPlan) {
+      const music = await hooks.combinedMusic!({ sampleRate: musicPlan.sampleRate, startSample: musicPlan.startSample, lengthSamples: musicPlan.lengthSamples, sealed: sealAudio, dir: work, signal })
+      combined = await combineMix({ video: videoMix, music, plan: musicPlan, quality: mixQ, work, signal, sealed: sealAudio, sealedMix: sealMix, onWarning: hooks.onWarning })
+      if (sealAudio) sealedAudioFiles.push(combined)
+    }
+    const audioFile = combined ?? videoMix
     // A sealed lossy mix is float PCM (never an encoded plain file): every compose that muxes it encodes it with the export's audio settings.
     const audioCodec = audioFile && sealMix && !sealedAudioExt(mixQ.codec) ? audioEncodeArgs(mixQ, MIX_SOURCE) : COPY_AUDIO
     if (stats) stats.ms.audio = Date.now() - a0
