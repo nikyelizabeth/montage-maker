@@ -198,6 +198,86 @@ test('R14-beats overlay: add / move / bar start / delete / snap, one undo each, 
   assert.equal((q('beat-undo-a1') as HTMLButtonElement).disabled, true, 'reset empties the beat undo stack')
 })
 
+test('FIX-R14 cp1/cp2: a real mouse press + click selects a beat, a second click deselects, a drag keeps the moved beat selected; list changes drop the selection', async () => {
+  act(() => root.render(h(MusicAnalysisPanel, { id: 'a1' })))
+  await flush()
+  const strip = q('beat-strip-a1')
+  strip.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 48, right: 1000, bottom: 48, x: 0, y: 0, toJSON: () => ({}) })
+  const send = async (id: string, type: string, x: number, detail = 1): Promise<void> => {
+    await act(async () => { q(id).dispatchEvent(new dom.window.MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, detail })) })
+    await flush()
+  }
+  const enabled = (id: string): boolean => !(q(id) as HTMLButtonElement).disabled
+  const x1 = Math.round(16000 / 144)
+  // Mouse click = pointerdown, pointerup, click on the beat.
+  await send('beat-a1-1', 'pointerdown', x1)
+  await send('beat-a1-1', 'pointerup', x1)
+  await send('beat-a1-1', 'click', x1)
+  assert.equal(enabled('beat-bar-start-a1'), true, 'a mouse click leaves the beat selected')
+  assert.equal(enabled('beat-delete-a1'), true)
+  assert.equal(q('beat-a1-1').getAttribute('aria-pressed'), 'true')
+  // A second mouse click deselects.
+  await send('beat-a1-1', 'pointerdown', x1)
+  await send('beat-a1-1', 'pointerup', x1)
+  await send('beat-a1-1', 'click', x1)
+  assert.equal(enabled('beat-bar-start-a1'), false, 'a second click deselects')
+  // Drag beat 1 to px 150 (21600): pointerdown, pointermove, pointerup, click -> moved and still selected, no beat added.
+  await pick('beat-snap-a1', 'off')
+  await send('beat-a1-1', 'pointerdown', x1)
+  await send('beat-strip-a1', 'pointermove', 150)
+  await send('beat-a1-1', 'pointerup', 150)
+  await send('beat-a1-1', 'click', 150)
+  assert.deepEqual(effective().beats, [0, 21600, 32000], 'moved, nothing added')
+  assert.equal(enabled('beat-bar-start-a1'), true, 'the moved beat stays selected after the drag')
+  assert.equal(q('beat-a1-1').getAttribute('aria-pressed'), 'true')
+  // A drag that ends with its click on the empty strip does not add a beat.
+  await send('beat-a1-1', 'pointerdown', 150)
+  await send('beat-strip-a1', 'pointermove', 170)
+  await send('beat-strip-a1', 'pointerup', 170)
+  await send('beat-strip-a1', 'click', 170)
+  assert.deepEqual(effective().beats, [0, 24480, 32000], 'moved again, the trailing strip click adds nothing')
+  // Keyboard / programmatic click (detail 0) still toggles.
+  await click('beat-a1-2')
+  assert.equal(q('beat-a1-2').getAttribute('aria-pressed'), 'true')
+  // cp2: Undo changes the list -> nothing stays selected.
+  await click('beat-undo-a1')
+  assert.equal(enabled('beat-bar-start-a1'), false, 'undo drops the selection')
+  assert.equal(enabled('beat-delete-a1'), false)
+  // Halve on the detected grid (a list change from outside the strip) drops it too.
+  await click('music-reset-a1')
+  await click('beat-a1-1')
+  assert.equal(enabled('beat-delete-a1'), true)
+  const before = effective().beats.join(',')
+  await click('music-halve-a1')
+  assert.notEqual(effective().beats.join(','), before, 'Halve rebuilt the beat list')
+  assert.equal(enabled('beat-delete-a1'), false, 'Halve drops the selection')
+  await click('music-reset-a1')
+  await pick('beat-snap-a1', 'beat')
+})
+
+test('FIX-R14 cp4: 360 beats in a 1000 px strip never overlap at the default zoom; every beat is a reachable button', async () => {
+  const { BeatOverlay, MIN_BEAT_PX } = await import('../src/renderer/src/components/music/BeatOverlay')
+  const len = 180 * SR
+  const beats = Array.from({ length: 360 }, (_v, i) => i * 24000)
+  const music = { ...effective(), lengthSamples: len, beats, downbeats: beats.filter((_b, i) => i % 4 === 0), onsets: [] }
+  act(() => root.render(h(BeatOverlay, { id: 'd1', music, onEdit: () => {}, canUndo: false, onUndo: () => {} })))
+  await flush()
+  assert.equal(q('beat-zoom-d1').tagName, 'SELECT')
+  assert.equal((q('beat-zoom-d1') as HTMLSelectElement).value, '1', 'default zoom is Fit')
+  const strip = q('beat-strip-d1')
+  const minPx = parseFloat(strip.style.minWidth)
+  assert.equal(minPx, 360 * MIN_BEAT_PX)
+  const trackPx = Math.max(1000, minPx) // Fit = 100 % of a 1000 px scroller, but never under the minimum
+  const lefts = [...strip.querySelectorAll('[data-testid^="beat-d1-"]')].map((b) => (parseFloat((b as HTMLElement).style.left) / 100) * trackPx)
+  assert.equal(lefts.length, 360, 'every beat is drawn as a button')
+  const minGap = Math.min(...lefts.slice(1).map((l, i) => l - lefts[i]))
+  assert.ok(minGap >= 7, `beat buttons (7 px) do not overlap: smallest gap ${minGap.toFixed(1)} px`)
+  assert.equal(q('beat-scroll-d1').className, 'beat-scroll', 'the strip scrolls sideways inside its own scroller')
+  await pick('beat-zoom-d1', '4')
+  assert.equal(q('beat-strip-d1').style.width, '400%')
+  act(() => root.render(h('div')))
+})
+
 async function runCommandAct(id: string): Promise<void> {
   await act(async () => { await runCommand(id) })
   await flush()

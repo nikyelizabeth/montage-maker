@@ -1,26 +1,16 @@
-# PREP-1.6.15
+# FIX-R14-beats-overlay-import-review
 
-Agent: cursor
+Agent: claude-opus
 Result: done
-Output: e6e79dac0
+Journey status: Music Studio sample beat strip - select / add / move / delete / make bar start works with a real mouse; no journey stage regressed.
 
-## Journey status
-No product journey changes in this prep (version bump + installer check only). QA gate already green for drafts.
+Full report: planning/reports/FIX-R14-beats-overlay-import-review.md
 
-## What / why
-PREP for private draft 1.6.15 after Depends met: QA-1.6.15-rerun `done (drafts)`, FIX-REVIEW-1.6.15-ml done, FIX-QA-1.6.15-estimate-btn-a11y done.
-
-## Gates
-| Gate | Result |
-|---|---|
-| typecheck | clean |
-| npm test | 6004 / 5994 / 0 fail / 10 skip |
-| npm run dist | Setup-1.6.15.exe |
-| NSIS vault hash | MATCH `1f64fe5a…022f` |
-| vault dark without MM_KEY_VAULT | NEW_VAULT_COUNT=0 |
-| silent uninstall | exit 0; temp removed; owner Programs/Stable AppData untouched |
-
-## Follow-ups
-Runner `R-release-1.6.15`. Gallery mediums remain in queue-hold. Public release still needs browser real-clicks + senior-engineer public-build list.
-
-See `planning/reports/PREP-1.6.15.md`.
+- HIGH fixed: a mouse press + click on a beat now leaves it selected (unit test + harness), second click deselects, a drag keeps the moved beat selected.
+- Selection dropped whenever the beat list changes (undo, Halve, ...).
+- Strip fully visible inside the More popover in all 7 themes + 150 % (harness 15/15 each); shared usePopoverPlace no longer resets the popover's scroll to the top; Sampler panel `min-width: 0`.
+- Density: Zoom Fit/2x/4x/8x + minimum 10 px per beat, scroll inside the strip.
+- Low: dotted onsets, inset focus ring, "Make bar start", undo title; help page + image + COVERAGE updated.
+- Tests: typecheck clean; musicAnalysisPanel 6/6; full npm test 6008 pass / 0 fail / 10 skipped; build ok; docs:map regenerated.
+- Not done: Sampler zones table wider than the popover (outside scope); selected vs bar colour alike in Mirage/Pink (low).
+- Follow-up: planning/queue/0200a1b1b-UIREVIEW-FIX-R14-beats-overlay-import.md

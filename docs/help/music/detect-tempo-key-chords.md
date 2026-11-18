@@ -32,20 +32,22 @@ Results and corrections are kept per audio content. Picking the same sample late
 
 ## Beats, bars and onsets
 
-Under the tempo, a strip shows the whole sample: short grey ticks are **onsets** (where a sound starts), thin lines are **beats**, and taller lines in the accent colour are the **first beat of each bar**.
+Under the tempo, a strip shows the whole sample: short dotted ticks at the bottom are **onsets** (where a sound starts), thin lines are **beats**, and taller lines in the accent colour are the **first beat of each bar**. The selected beat is drawn thicker.
 
+- **Select a beat**: click it. Click it again to deselect. Any change to the beat list (add, delete, Halve, Double, undo, reset) clears the selection.
 - **Add a beat**: click an empty spot on the strip.
-- **Move a beat**: drag it sideways. It stays between its neighbours.
-- **Delete a beat**: click it, then **Delete beat** (or press Delete while it has focus).
-- **Set bar start here**: click a beat, then **Set bar start here** (or press Enter). Bars are counted from that beat, both ways.
+- **Move a beat**: drag it sideways. It stays between its neighbours and stays selected.
+- **Delete a beat**: select it, then **Delete beat** (or press Delete while it has focus).
+- **Make bar start**: select a beat, then **Make bar start** (or press Enter). Bars are counted from that beat, both ways.
+- **Zoom**: **Fit**, **2x**, **4x** or **8x**. On long files the strip is always wide enough to keep beats apart and scrolls sideways inside itself.
 - **Beats per bar**: choose 2 to 8. The detector assumes 4 until you change it.
 - **Snap**: choose what a click or drag snaps to: **Off**, **Onset**, **Beat**, **Half bar** or **Bar**. A click only snaps when a target is close.
-- **Undo beat edit**: undoes your last beat edit, one step at a time (also in Ctrl K).
+- **Undo beat edit**: undoes your last edit on this strip, one step at a time (also in Ctrl K). Ctrl+Z (project undo) does not undo strip edits.
 - **Reset to detected** removes your beat and bar edits along with the other corrections.
 
 ![The beat strip under the tempo, with one beat selected](images/detect-tempo-key-chords-beats.png)
 
-Detected bar starts are a guess: the detector groups the beats by the bar length and picks the group with the strongest accents. When that is unclear, check the first bar by ear and use **Set bar start here**.
+Detected bar starts are a guess: the detector groups the beats by the bar length and picks the group with the strongest accents. When that is unclear, check the first bar by ear and use **Make bar start**.
 
 Your beat edits are kept per audio content, like the other corrections, and are encrypted for samples in a protected folder.
 
@@ -64,7 +66,7 @@ No default key. Use Ctrl K → **Detect tempo and Key & chords** while a sample 
 
 ## Limits
 
-- Bar starts come from beat accents only; there is no timbre or harmony model, so a song that does not accent beat 1 may need **Set bar start here**.
+- Bar starts come from beat accents only; there is no timbre or harmony model, so a song that does not accent beat 1 may need **Make bar start**.
 - One constant tempo per file, between 60 and 200 bpm as detected (a correction can go from 20 to 400). Tempi above about 170 bpm can read at half speed, and below about 70 at double speed: use Halve or Double.
 - One key per file. Chords come in five types only: major, minor, 7, maj7 and m7. No sus, dim or aug.
 - Files longer than 10 minutes are refused with a message. They are never half-analysed.
