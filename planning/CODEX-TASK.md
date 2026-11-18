@@ -1,29 +1,39 @@
-﻿## STATE (updated 2026-11-18 by claude)
-Last commit: 11c452305 MX5a1 harness shot: blocked (Claude)
-Done: electron present (checkpoint 1 prerequisite met)
-Next action: manager decides whether a track with no inserts shows GR 0.0 dB (spec, check) or "—" (Mixer.tsx); then re-run checkpoint 1 and commit the shot
-Failing: `planning/hw.ps1 check planning/app/checks/mx5a-gr-meter.mjs` -> grMeters 0, grLabel "... gain reduction = null", dataGr "" (Mixer.tsx renders no role=meter GR when the engine sends no gr)
-Files in progress (uncommitted): planning/app/shots/mx5a-gr-meter-1280x800.png (not committed: GR cells show "—")
+﻿## STATE (updated 2026-11-18 by claude-opus)
+Last commit: 250e92cf5 MX5c1a2: strip-slots self-review report + harness shots (Claude)
+Done: cp0, cp1, cp2, cp3 (earlier session); re-verified 2026-11-18 with the harness check, all done-when values pass
+Next action: none, task done
+Failing: none
+Files in progress (uncommitted): none of this task's (pre-existing runner-dirty planning/* paths left alone)
 
 # Task
 
-Status: blocked
-Model: haiku
-Agents: claude-haiku
-Id: MX5a1-gr-meter-harness-shot
+Status: done
+Model: opus
+Agents: claude-opus
+Id: MX5c1a2-strip-slots-harness-selfreview
 Release: 1.6.11
 Lane: A
+Overlap-ok: yes
 Size: small
-Depends: MX5a-strip-gain-reduction-meters
-Owns: planning/app/checks/mx5a-gr-meter.mjs, planning/app/shots/mx5a-gr-meter-1280x800.png, planning/reports/MX5a1-gr-meter-harness-shot.md
-Must-not-touch: src/, native/, docs/MAP.md
+Depends: MX5c1a-FIX-MX5c-strip-slots-dialog-scroll
+Owns: src/renderer/src/components/music/InsertStrip.tsx, src/renderer/src/components/music/insertStrip.css, test/stripSlots.test.tsx, planning/app/checks/uireview-mx5c.mjs, planning/reports/MX5c1a2-strip-slots-harness-selfreview.md
+Must-not-touch: native/, src/main/, src/shared/, src/renderer/src/ui/Dialog.tsx, styles.css, any baseline
+Tests: node --import ./test/ts-hooks.mjs --test test/stripSlots.test.tsx; npm run typecheck; full npm test + npm run build before the last commit only if CSS/TSX changes
+Patent: none known
 
 ## Goal
-MX5a checkpoint 3 remainder: the one harness screenshot of the mixer strip's gain-reduction meter at 1280x800. MX5a could not take it: `planning/app/checks/lib/fresh.mjs` found no electron.exe (`node_modules/electron/dist` is missing in this worktree and `..\montage-maker\node_modules\electron` does not exist).
+Finish the visual half of MX5c1a: its code (pinned dialog footer, refusal line at the top of the body, focus on open, inset chip focus ring) landed with unit tests, but the harness could not start (node_modules/electron/dist/electron.exe missing). Verify in the app, self-review, fix what the shots show.
 
 ## Checkpoints
-1. Make electron available to the harness (npm ci / `npm install` is allowed, public registry, no lockfile change) or find the path the harness expects. Done when `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/mx5a-gr-meter.mjs` prints `grMeters >= 1`, `grLabel` "... gain reduction = 0.0 dB", `dataGr` "0.00".
-2. Commit the shot with `git add -f planning/app/shots/mx5a-gr-meter-1280x800.png`; look at the image: four meters (L, R, RMS, GR) fit the strip with no overlap in the Mixer at 1280x800. If they overlap, queue a CSS fix (styles.css `.mx-meters`, 4 columns).
+0. **Electron present.** If `node_modules/electron/dist/electron.exe` is missing, try `npm rebuild electron` (then `npm install`); if refused, stop with `Result: blocked` naming the refused commands (the manager restores the binary). Done when: the check starts.
+1. Run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/uireview-mx5c.mjs`. Done when: `dialog100/125/150.close.visible` and `.plugins.visible` are true, `refusal.onScreen` true, `chipFocusOnOpen` = `insert-open:compressor`, `focusOnOpen` = `insert-add`, `chipRing-*.offset` = `-2px` with `focusVisible` true.
+2. Read the dialog shots (mirage, light, hc, 125, 150, refusal) and the chipring shots (mirage, light, hc); write the fidelity table (element | before | after | fixed) in the report.
+3. Refusal while scrolled: if a refusal from the Sends section is out of view when the body is scrolled down, scroll the line into view (`scrollIntoView({ block: 'nearest' })` when `why` changes) and add a render test. Done when: the check (extend it: scroll the body to the bottom before injecting) reports `onScreen` true.
 
-## Manager decisions
-- The check script already exists (written by MX5a); only run it, do not change src.
+## Manager decisions (already made)
+- No separate UIREVIEW (size small, self-review per owner rule 2026-11-13 03:33).
+- Refusal stays at the top of the body (refusals come from Sends, below the editor); scroll-into-view only if the scrolled case shows it hidden.
+- Shared Dialog stays untouched; per-dialog CSS only.
+
+## Commit rule
+One commit per checkpoint that passes its done-when, subject ending `(Claude)`; report + CODEX-LOG line in the last commit. New planning files with `git add -f`.
