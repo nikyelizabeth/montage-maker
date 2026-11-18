@@ -54,3 +54,5 @@ Only Mirage at 1366x768 was shot; other themes use the same Badge tokens (no new
 ## Follow-ups / notes
 - Main/native do not refuse a transport `locate` during a take (any caller, e.g. Music transport ruler click). The renderer guard covers the Music Video link only. Recommend a main-side guard in `audio:transport` (refuse or defer locate while `rec.takeRunning`) as a separate recording-safety task (lane A; touches src/main/audioPlaybackIpc.ts). Not created as a queue file here (Must-not-touch planning/queue); manager to place.
 - Real-interface lip-sync while recording untested (no hardware run).
+- docs/MAP.md: `docs:map:check` reports stale (this task adds 2 renderer files + 1 test). Not committed: the worktree also holds unrelated untracked scratch tests (test/j2kProbe.scratch.test.ts, test/tmpMeasureFrameDrift.test.ts, not mine) and missing test/foundations + test/web files, which a regeneration here would bake into the map. Runner/manager: regenerate after cleaning those.
+- Manager: delete test/j2kProbe.scratch.test.ts and test/tmpMeasureFrameDrift.test.ts if nobody owns them (untracked, not from this task).
