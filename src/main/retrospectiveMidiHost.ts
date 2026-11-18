@@ -49,9 +49,10 @@ export interface RetroMidiHostDeps {
 
 /** What the Capture MIDI button shows. `reason` is set whenever `ready` is false. */
 export interface RetroMidiState { ready: boolean; track: string | null; notes: boolean; reason?: string }
-export type RetroCaptureResult = { ok: true; command: MusicCommand; trackId: string; mark: number; notes: number } | { ok: false; error: string }
+export type RetroCaptureResult = { ok: true; command: MusicCommand; trackId: string; notes: number } | { ok: false; error: string }
 
 const isMidiType = (t: string): boolean => INSTRUMENT_HOST_TRACK_TYPES.includes(t)
+const isNoteOn = (p: { bytes: readonly number[] }): boolean => (p.bytes[0] & 0xf0) === 0x90 && p.bytes[2] > 0
 
 export class RetrospectiveMidiHost {
   private readonly deps: RetroMidiHostDeps
@@ -65,8 +66,6 @@ export class RetrospectiveMidiHost {
   private lastPass: number | null = null
   private lastPlaying = false
   private lastOffset: number | null = null
-  /** Per track: the newest note sample already placed by a capture (acknowledged by the window). */
-  private marks = new Map<string, number>()
   private handle: unknown = null
   private tail: Promise<unknown> = Promise.resolve()
   private generation = 0
@@ -216,14 +215,13 @@ export class RetrospectiveMidiHost {
     if (!d.inputs().some(validMidiDeviceId)) return { ready: false, track, notes: false, reason: 'Choose a MIDI input in Settings' }
     if (!this.feed) return { ready: false, track, notes: false, reason: 'The audio engine is not ready' }
     const ring = this.feed.rings.ring(track)
-    const mark = this.marks.get(track) ?? -1
-    const notes = !!ring && ring.snapshot().some(p => (p.bytes[0] & 0xf0) === 0x90 && p.bytes[2] > 0 && p.sample > mark)
+    const notes = !!ring && ring.snapshot().some(isNoteOn)
     return notes ? { ready: true, track, notes } : { ready: false, track, notes, reason: 'Nothing to capture: play some notes first' }
   }
 
   /** Builds the clip from the newest phrase. Rolling: notes keep the timeline position they were played at. Stopped: the
    * phrase starts at `atSample` (the window's playhead). The host never writes project state; the window applies the
-   * returned batch as one undo step and then calls `captured()` so the same phrase is not offered again. */
+   * returned batch as one undo step. Capturing never changes the history, so the same phrase can be captured again. */
   capture(atSample: number | null): Promise<RetroCaptureResult> {
     return this.serialize(async (): Promise<RetroCaptureResult> => {
       const d = this.deps
@@ -236,8 +234,6 @@ export class RetrospectiveMidiHost {
       if (!this.feed || !read) return { ok: false, error: 'Nothing to capture: MIDI history is not running.' }
       const ring = this.feed.rings.ring(track)
       if (!ring) return { ok: false, error: 'Nothing to capture: no recent notes' }
-      const mark = this.marks.get(track) ?? -1
-      if (!ring.snapshot().some(p => (p.bytes[0] & 0xf0) === 0x90 && p.bytes[2] > 0 && p.sample > mark)) return { ok: false, error: 'Nothing to capture: no new notes since the last capture' }
       let tempo: TempoMap
       try { tempo = new TempoMap({ tempo: section.tempoMap, sig: section.timeSigMap }, section.sampleRate) }
       catch { return { ok: false, error: 'The project tempo is invalid.' } }
@@ -253,24 +249,18 @@ export class RetrospectiveMidiHost {
       }
       const r = captureRetrospectiveMidi(ring, tempo, { clipId: d.newId(), trackId: track, placement, ...(nowSample !== undefined ? { nowSample } : {}) })
       if (!r.ok) return { ok: false, error: r.error }
-      const newestNote = ring.snapshot().filter(p => (p.bytes[0] & 0xf0) === 0x90 && p.bytes[2] > 0).at(-1)!.sample
       const command: MusicCommand = { op: 'batch', label: RETRO_CAPTURE_UNDO_LABEL, commands: [{ op: 'midi', command: { op: 'putClip', clip: r.take.clip } }] }
-      return { ok: true, command, trackId: track, mark: newestNote, notes: r.take.clip.notes.length }
+      return { ok: true, command, trackId: track, notes: r.take.clip.notes.length }
     })
   }
 
-  /** The window applied a capture: notes up to `mark` on that track are not offered again (they stay in the history). */
-  captured(trackId: string, mark: number): void {
-    if (ID.test(trackId) && Number.isSafeInteger(mark) && mark >= 0) this.marks.set(trackId, Math.max(mark, this.marks.get(trackId) ?? -1))
-  }
-
   /** Lock, project change/close, quit: the RAM rings are empty when this returns (synchronous); the native history is then
-   * switched off in the background. Selection and marks are forgotten; the host stays usable after unlock. */
+   * switched off in the background. The selection is forgotten; the host stays usable after unlock. */
   disposeNow(): Promise<void> {
     this.generation++
     const feed = this.feed
     this.feed = null; this.request = null; this.routeKey = ''; this.lastPass = null; this.lastOffset = null
-    this.selected = []; this.marks.clear()
+    this.selected = []
     this.stopTimer()
     if (!feed) return Promise.resolve()
     const off = feed.dispose() // clears RetrospectiveMidiRings synchronously before its first await

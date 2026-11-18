@@ -6,6 +6,10 @@ import { RETRO_READ_PAGE, type RetroWirePacket } from '../src/shared/music/retro
 import { emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 import { TempoMap } from '../src/shared/music/timebase'
 import { PLAYER_INVOKE, VIEW_INVOKE, mayInvoke } from '../src/main/windows'
+import { COMMANDS, commandById, commandState } from '../src/shared/commands'
+import { searchCommands } from '../src/shared/commandSearch'
+import { commandCatalogue } from '../src/shared/automation/commandMeta'
+import { RETRO_CAPTURE_COMMAND } from '../src/shared/music/retrospectiveMidi'
 
 const SR = 48000
 const NOW = 700e9
@@ -113,11 +117,12 @@ test('stopped capture places the newest phrase at the playhead as one "Capture M
   assert.equal(cmd.commands[0].command.op, 'putClip')
   assert.equal(cmd.commands[0].command.clip.trackId, 'keys')
   assert.deepEqual(cmd.commands[0].command.clip.notes.map(n => n.pitch), [60, 64])
-  host.captured('keys', r.mark)
-  const after = await host.state(['keys'])
-  assert.equal(after.notes, false); assert.match(after.reason!, /Nothing to capture/)
+  const tempo = new TempoMap({ tempo: [{ tick: 0, bpm: 120 }], sig: [{ bar: 1, num: 4, den: 4 }] }, SR)
+  assert.equal(tempo.ticksToSamples((cmd.commands[0].command.clip as unknown as { startTick: number }).startTick), 96_000) // at the playhead
+  // Capturing never changes the history: the same phrase can be captured again with another placement.
+  assert.equal((await host.state(['keys'])).notes, true)
   const again = await host.capture(0)
-  assert.equal(again.ok, false)
+  assert.equal(again.ok, true)
   assert.equal((await host.capture(-1 as number)).ok, false)
 })
 
@@ -189,6 +194,18 @@ test('a service restart re-routes: the new process gets its history switched on 
   assert.equal((await host.state(['keys'])).reason, 'The audio engine is not ready')
 })
 
+test('music.captureMidi: one registry command, found by Ctrl K in Music, hidden in Video, closed to automation', () => {
+  const c = commandById(RETRO_CAPTURE_COMMAND.id)!
+  assert.ok(c); assert.equal(c.label, RETRO_CAPTURE_COMMAND.label)
+  assert.equal(COMMANDS.filter(x => x.id === 'music.captureMidi').length, 1)
+  const base = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'montage', musicStudio: true, capabilities: { assistant: false, aiModels: false } }
+  assert.ok(searchCommands('Capture MIDI', { ...base, studio: 'music' }, 'win32').some(h => h.id === 'music.captureMidi'))
+  assert.equal(commandState(c, { ...base, studio: 'video' }).visible, false)
+  assert.equal(commandState(c, { ...base, studio: 'music', audioEngineReady: false }).why, 'The audio engine is not ready')
+  assert.equal(commandState(c, { ...base, studio: 'music', projectLocked: true }).enabled, false)
+  assert.equal(commandCatalogue().find(m => m.id === 'music.captureMidi')!.exposed, false)
+})
+
 test('midi:retro is editor-only', () => {
   assert.equal(mayInvoke('editor', RETRO_MIDI_CHANNEL), true)
   for (const role of ['workspace', 'monitor', 'player', 'worker', undefined] as const) assert.equal(mayInvoke(role as never, RETRO_MIDI_CHANNEL), false, String(role))
@@ -197,20 +214,19 @@ test('midi:retro is editor-only', () => {
 
 test('midi:retro IPC: strict requests, capture returns one command, refusals pass through', async () => {
   const bad: unknown[] = [null, [], { action: 'state' }, { action: 'state', trackIds: ['a b'] }, { action: 'state', trackIds: new Array(9).fill('a') },
-    { action: 'capture', trackIds: [], atSample: -1 }, { action: 'capture', trackIds: [], atSample: 1, path: 'x' }, { action: 'captured', trackId: 'k', mark: 1.5 }, { action: 'nope' }]
+    { action: 'capture', trackIds: [], atSample: -1 }, { action: 'capture', trackIds: [], atSample: 1, path: 'x' }, { action: 'captured', trackId: 'k', mark: 1 }, { action: 'nope' }]
   for (const b of bad) assert.equal(validateRetroMidiRequest(b).ok, false, JSON.stringify(b))
   const { svc, host } = fixture()
   let fn: ((e: unknown, raw: unknown) => Promise<unknown>) | null = null
   registerRetroMidiIpc((ch, f) => { assert.equal(ch, RETRO_MIDI_CHANNEL); fn = f as typeof fn }, { enabled: () => true, host: () => host })
-  const call = (raw: unknown) => fn!(null, raw) as Promise<{ ok: boolean; error?: string; capture?: { mark: number; trackId: string } }>
+  const call = (raw: unknown) => fn!(null, raw) as Promise<{ ok: boolean; error?: string; capture?: { notes: number; trackId: string } }>
   assert.equal((await call({ action: 'state', trackIds: ['keys'] })).ok, true)
   const none = await call({ action: 'capture', trackIds: ['keys'], atSample: 0 })
   assert.equal(none.ok, false); assert.match(none.error!, /Nothing to capture/)
   phrase(svc, NOW - ms(2000))
   const r = await call({ action: 'capture', trackIds: ['keys'], atSample: 0 })
-  assert.equal(r.ok, true); assert.equal(r.capture!.trackId, 'keys')
-  assert.equal((await call({ action: 'captured', trackId: 'keys', mark: r.capture!.mark })).ok, true)
-  assert.equal((await call({ action: 'capture', trackIds: ['keys'], atSample: 0 })).ok, false)
+  assert.equal(r.ok, true); assert.equal(r.capture!.trackId, 'keys'); assert.equal(r.capture!.notes, 2)
+  assert.equal((await call({ action: 'capture', trackIds: ['pad'], atSample: 0 })).ok, false) // another track has no history yet
   const offRef: { fn: ((e: unknown, raw: unknown) => Promise<unknown>) | null } = { fn: null }
   registerRetroMidiIpc((_ch, f) => { offRef.fn = f as typeof offRef.fn }, { enabled: () => false, host: () => host })
   assert.deepEqual(await offRef.fn!(null, { action: 'state', trackIds: [] }), { ok: false, error: 'Capture MIDI is not available.' })

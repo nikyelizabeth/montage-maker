@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-17 by claude-opus)
-Last commit: R12b-retro-b cp1 main host + midi:retro IPC
-Done: cp1 src/main/retrospectiveMidiHost.ts (routes = selected inputs -> armed/selected MIDI tracks, 250 ms poll, transport mapping, clear on pass change/play-stop/loop wrap, disposeNow sync on lock/project change/quit, service restart re-routes by pid) + src/main/retrospectiveMidiIpc.ts (`midi:retro`, editor-only) wired in src/main/index.ts; test/retrospectiveMidiHost.test.ts 9/9.
-Next action: cp2 command music.captureMidi + preload invoke + RetrospectiveMidiCapture button in TransportBar.
+Last commit: R12b-retro-b cp2 music.captureMidi + Capture MIDI button
+Done: cp2 music.captureMidi in src/shared/commands.ts (category Media = closed to automation, like recoverMidi; command map + ui inventory updated), preload `audio.midiRetro`, src/renderer/src/components/music/RetrospectiveMidiCapture.tsx placed after Record in TransportBar (disabled with reason tooltip; applies the batch as one undo step "Capture MIDI"). Dropped the "already captured" mark: help says a capture never changes the memory and may be repeated. cp1 src/main/retrospectiveMidiHost.ts (routes = selected inputs -> armed/selected MIDI tracks, 250 ms poll, transport mapping, clear on pass change/play-stop/loop wrap, disposeNow sync on lock/project change/quit, service restart re-routes by pid) + src/main/retrospectiveMidiIpc.ts (`midi:retro`, editor-only) wired in src/main/index.ts; test/retrospectiveMidiHost.test.ts 9/9.
+Next action: cp3 help page (drop "in development"), harness check planning/app/checks/r12b-retro-midi.mjs + shots, COVERAGE + help:offline:gen, report, full npm test + build, [major] commit.
 Failing: none
 Files in progress (uncommitted): none
 

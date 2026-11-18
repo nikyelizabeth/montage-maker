@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 359,
+    "commands": 360,
     "menuEntries": 232,
     "withShortcut": 126,
     "localShortcuts": 120,
-    "commandSearchOnly": 135,
+    "commandSearchOnly": 136,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -4851,6 +4851,43 @@
           "via": "registry"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "music.captureMidi",
+      "label": "Capture MIDI",
+      "shortLabel": null,
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable",
+        "audio-engine"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "RetrospectiveMidiCapture.capture",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {
