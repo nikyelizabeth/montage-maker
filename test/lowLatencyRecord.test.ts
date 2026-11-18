@@ -11,6 +11,7 @@ import { LOW_LATENCY_PROTOCOL, PDC_PROTOCOL, requiredVersion, validateRequest, v
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../src/main/audioService'
 import { parseLowLatency, PdcPoller, type PdcWireNotice } from '../src/main/audioPdc'
 import type { AudioReply } from '../src/shared/audioProtocol'
+import { liveLatencyText, lowLatencyLiveTracks, validatePdcNotice } from '../src/shared/music/pdcDisplay'
 
 test('pdcLowLatency wire rules and version gate', () => {
   assert.ok(validateRequest({ type: 'pdcLowLatency', id: 1, on: true, tracks: ['a', 'b'] }).ok)
@@ -86,6 +87,25 @@ test('main: audio:pdc:lowLatency payload check', () => {
   assert.deepEqual(parseLowLatency(false, ['a']), { on: false, tracks: [] })
   for (const [on, tracks] of [['yes', []], [true, 'a'], [true, [1]], [true, ['']], [true, Array.from({ length: 257 }, (_, i) => `t${i}`)]] as const)
     assert.equal(parseLowLatency(on, tracks), null)
+})
+
+test('renderer: notices keep lowLatency/liveSamples (defaults for older services), bad values refused', () => {
+  const base = { totalSamples: 600, limited: false, tracks: [{ track: 't1', latencySamples: 500 }], duringRecording: false, changed: true }
+  const old = validatePdcNotice(base)
+  assert.deepEqual(old && { l: old.lowLatency, s: old.liveSamples }, { l: false, s: 600 })
+  const on = validatePdcNotice({ ...base, lowLatency: true, liveSamples: 72 })
+  assert.deepEqual(on && { l: on.lowLatency, s: on.liveSamples }, { l: true, s: 72 })
+  for (const bad of [{ lowLatency: 'yes' }, { liveSamples: -1 }, { liveSamples: 1.5 }, { liveSamples: 2 ** 25 }]) assert.equal(validatePdcNotice({ ...base, ...bad }), null)
+  assert.equal(liveLatencyText(72, 48000), 'Live: 1.5 ms')
+  assert.equal(liveLatencyText(Number.NaN, 48000), 'Live: – ms')
+})
+
+test('renderer: live tracks = targets of armed strips only, de-duplicated, strips without a track yet skipped', () => {
+  assert.deepEqual(lowLatencyLiveTracks([true, false, true], ['a', 'b', 'c']), ['a', 'c'])
+  assert.deepEqual(lowLatencyLiveTracks([true, true, true], ['a', null, undefined]), ['a'])
+  assert.deepEqual(lowLatencyLiveTracks([true, true], ['a', 'a']), ['a'])
+  assert.deepEqual(lowLatencyLiveTracks([false, false], ['a', 'b']), [])
+  assert.deepEqual(lowLatencyLiveTracks([true, true], ['a']), ['a'])
 })
 
 const svcOpts = nativeServiceOptions([devServiceBinaryPath(process.cwd())], fs.existsSync)
