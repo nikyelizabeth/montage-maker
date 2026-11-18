@@ -15,6 +15,7 @@ import { SamplerEditor } from './SamplerEditor'
 import { InstrumentFreeze } from './InstrumentFreeze'
 import { usePopoverPlace } from '../usePopoverPlace'
 import { NoteTransformPanel } from './NoteTransformPanel'
+import { TransposeControls } from './TransposeControls'
 import { ScalePadPanel, type ScaleLock } from './ScalePadPanel'
 import { trackSlotVar } from '../../../../shared/timelineVisuals'
 import {
@@ -296,6 +297,7 @@ export function PianoRoll({ section, onContext }: { section: MusicSection; onCon
         onToggle={on => { setMultiOn(on); setMultiSel([]) }} onPickTrack={firstClipId => { cancelDrag(); setClipId(firstClipId) }} />}
       {scaleAware && clip && <ScaleAwareControls clip={clip} selectedCount={ids.length} draftRoot={draftRoot} draftScale={draftScale} ghostsOn={ghostsOn} effectiveKey={effectiveKey} snapKey={snapKey} lock={lock}
         onRoot={setDraftRoot} onScale={setDraftScale} onGhosts={setGhostsOn} onApplyClip={applyClipKey} onApplyProject={applyProjectKey} onFold={foldToScale} />}
+      {clip && <TransposeControls key={`piano-transpose-${clip.id}`} midiClip={clip} />}
       <details className="piano-more" data-testid="piano-more" onToggle={e => setMoreOpen(e.currentTarget.open)}>
         <summary ref={more.anchor} className="btn" aria-label="More piano roll tools" title="Instrument, freeze, sampler, transform, scale and clip tools">More ▾</summary>
         {/* FIX-UX-DAW-D16b-review2 N1: fixed placement via the shared usePopoverPlace, so the body is never clipped by the lower panel's scroll area and stays inside the window. */}

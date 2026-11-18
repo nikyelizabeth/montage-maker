@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 363,
+    "commands": 364,
     "menuEntries": 232,
     "withShortcut": 126,
     "localShortcuts": 120,
-    "commandSearchOnly": 139,
+    "commandSearchOnly": 140,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -7715,6 +7715,41 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: Edit > Music clip > Stretch and pitch…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.transpose",
+      "label": "Transpose…",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TransposeControls.focusTranspose(insp-transpose-semitones)",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "Ctrl K"
       ],

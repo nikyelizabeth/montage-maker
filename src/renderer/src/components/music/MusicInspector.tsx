@@ -14,6 +14,7 @@ import { Button, Select, Switch, TextField as UiTextField } from '../../ui'
 import { InspectorShell } from '../InspectorShell'
 import { DerivedAudioActions } from './DerivedAudioActions'
 import { ClipStretchControls } from './ClipStretchControls'
+import { TransposeControls } from './TransposeControls'
 import { ClipTuneControls } from './ClipTuneControls'
 import { ClipOfflineControls } from './ClipOfflineControls'
 import { SamplePencilControls } from './SamplePencil'
@@ -197,6 +198,7 @@ function ClipBody({ clip, sampleRate, source, selected }: { clip: MusicClip; sam
       )}
       <DerivedAudioActions clipIds={[...selected]} onError={setDerivedProblem} />
       <ClipStretchControls key={clip.id} clip={clip} />
+      <TransposeControls key={`transpose-${clip.id}`} audioClip={clip} />
       <ClipOfflineControls key={`offline-${clip.id}`} clip={clip} />
       {labsFlagEnabled(SAMPLE_PENCIL_LABS_ID) && <SamplePencilControls key={`pencil-${clip.id}`} clip={clip} />}
       <ClipTuneControls key={`tune-${clip.id}`} clip={clip} />
@@ -287,13 +289,16 @@ function MidiNotesBody({ clip, ids, serial }: { clip: MidiClip; ids: readonly st
   const commit = (edit: NoteEdit): void => note(pianoCommand(clip, edit, serial))
   const fields = useRef<HTMLDivElement>(null)
   useRevealOnce(fields, !!first)
-  if (!first) return <p className="muted">Select notes in the piano roll or its note list. MIDI editing stores data only; playback and recording are unavailable.</p>
-  const mixed = new Set(selected.map(n => n.velocity)).size > 1
+  const mixed = first ? new Set(selected.map(n => n.velocity)).size > 1 : false
   return <div className="inspector-fields" data-testid="inspector-midi-notes" ref={fields}>
-    <p>{selected.length} selected {mixed ? '(mixed velocities)' : ''}. Position and size changes preserve the other selected notes’ offsets.</p>
-    <NumberField label="Start tick (first selected)" value={first.tick} min={0} max={clip.lengthTicks - first.duration} testId="midi-note-tick" onCommit={tick => commit({ type: 'move', ids, ticks: tick - first.tick, pitches: 0 })} />
-    <NumberField label="Duration ticks (first selected)" value={first.duration} min={1} max={clip.lengthTicks - first.tick} testId="midi-note-duration" onCommit={duration => commit({ type: 'resize', ids, ticks: duration - first.duration })} />
-    <NumberField label="Pitch (first selected, 0–127)" value={first.pitch} min={0} max={127} testId="midi-note-pitch" onCommit={pitch => commit({ type: 'move', ids, ticks: 0, pitches: pitch - first.pitch })} />
-    <NumberField label={mixed ? 'Velocity (set all selected)' : 'Velocity'} value={first.velocity} min={1} max={127} testId="midi-note-velocity" onCommit={velocity => commit({ type: 'velocity', ids, velocity })} />
+    <TransposeControls key={`transpose-${clip.id}`} midiClip={clip} />
+    {!first && <p className="muted">Select notes in the piano roll or its note list. MIDI editing stores data only; playback and recording are unavailable.</p>}
+    {first && <>
+      <p>{selected.length} selected {mixed ? '(mixed velocities)' : ''}. Position and size changes preserve the other selected notes' offsets.</p>
+      <NumberField label="Start tick (first selected)" value={first.tick} min={0} max={clip.lengthTicks - first.duration} testId="midi-note-tick" onCommit={tick => commit({ type: 'move', ids, ticks: tick - first.tick, pitches: 0 })} />
+      <NumberField label="Duration ticks (first selected)" value={first.duration} min={1} max={clip.lengthTicks - first.tick} testId="midi-note-duration" onCommit={duration => commit({ type: 'resize', ids, ticks: duration - first.duration })} />
+      <NumberField label="Pitch (first selected, 0–127)" value={first.pitch} min={0} max={127} testId="midi-note-pitch" onCommit={pitch => commit({ type: 'move', ids, ticks: 0, pitches: pitch - first.pitch })} />
+      <NumberField label={mixed ? 'Velocity (set all selected)' : 'Velocity'} value={first.velocity} min={1} max={127} testId="midi-note-velocity" onCommit={velocity => commit({ type: 'velocity', ids, velocity })} />
+    </>}
   </div>
 }

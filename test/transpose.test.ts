@@ -107,3 +107,11 @@ test('no polyphonic note-in-chord editing path exists', () => {
   const names = Object.keys(transpose).join(' ')
   assert.doesNotMatch(names, /polyphonicNote|chordNote|editNoteInChord/i)
 })
+
+test('Transpose… is registered for Ctrl K (R14-transpose-b)', async () => {
+  const { commandById } = await import('../src/shared/commands')
+  const c = commandById('music.transpose')
+  assert.ok(c)
+  assert.equal(c.label, 'Transpose…')
+  assert.ok(c.needs?.includes('studio:music+combined'))
+})
