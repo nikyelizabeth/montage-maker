@@ -80,6 +80,25 @@ test('Music Video monitor scrub while recording moves only the picture, never th
   stop()
 })
 
+test('M2: the service stops or dies mid-take: the idle report main sends clears REC and unblocks locates', async () => {
+  const stop = rec.startRecordMonitor()
+  const mid = status(true, 48000)
+  emit(mid)
+  assert.equal(rec.recordMonitorState().recording, true)
+  assert.equal(rec.linkLocateAllowed(), false)
+  // What audioIpc broadcasts on restarting/unavailable/stopped after a recording report: the last report, recording false.
+  emit({ ...mid, recording: false })
+  assert.equal(rec.linkLocateAllowed(), true)
+  assert.equal(rec.recordMonitorState().recording, false)
+  assert.equal(rec.recordMonitorState().elapsedSec, 0)
+  stop()
+  // Main wires it on the service status (structure, not text hash).
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../src/main/audioIpc.ts', import.meta.url), 'utf8')
+  const hook = src.slice(src.indexOf('onStatus: (status)'), src.indexOf('onEvent: (e)'))
+  for (const s of ["'restarting'", "'unavailable'", "'stopped'", "broadcast('audio:rec:status', { ...last, recording: false })"]) assert.ok(hook.includes(s), s)
+})
+
 test('no recorder bridge: start is a no-op and the link stays two-way', () => {
   const w = (globalThis as unknown as { window: { api: { audio: { rec?: unknown } } } }).window
   const saved = w.api.audio.rec

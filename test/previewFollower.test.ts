@@ -149,6 +149,51 @@ test('master stopped: pause and seek to the exact position once per report', () 
   assert.deepEqual(f.step(40, 0.2, false, ctx), { kind: 'none', stale: false })
 })
 
+test('M1: stopped heartbeats with new seq and the same position give exactly one stop; a stopped locate gives one more', () => {
+  const f = new TransportFollower()
+  const ctx = ctxFor(48000)
+  const kinds: string[] = []
+  for (let i = 0; i < 5; i++) {
+    f.onReport(report({ samplePosition: 72000, seq: 10 + i, ns: i * 250e6, sampleRate: 48000, playing: false }), i * 250)
+    kinds.push(f.step(i * 250 + 5, i === 0 ? 1.4 : 0.2, false, ctx).kind)
+  }
+  assert.deepEqual(kinds, ['stop', 'none', 'none', 'none', 'none'])
+  f.onReport(report({ samplePosition: 96000, seq: 20, ns: 1500e6, sampleRate: 48000, playing: false }), 1500)
+  assert.deepEqual(f.step(1505, 0.2, false, ctx), { kind: 'stop', seekSec: 2 })
+  f.onReport(report({ samplePosition: 96000, seq: 21, ns: 1750e6, sampleRate: 48000, playing: false }), 1750)
+  assert.equal(f.step(1755, 0.7, false, ctx).kind, 'none')
+  // playing -> stopped at the same place as before is a new edge: acted on.
+  f.onReport(report({ samplePosition: 96000, seq: 22, ns: 2000e6, sampleRate: 48000 }), 2000)
+  assert.equal(f.step(2005, 0.7, false, ctx).kind, 'start')
+  f.onReport(report({ samplePosition: 96000, seq: 23, ns: 2250e6, sampleRate: 48000, playing: false }), 2250)
+  assert.equal(f.step(2255, 2.25, true, ctx).kind, 'stop')
+})
+
+test('L1: during pre-roll (master before video time 0) the picture is held at 0 once, then starts at 0', () => {
+  const f = new TransportFollower()
+  const ctx = ctxFor(48000, { ...defaultSync(), videoOffsetSamples: 48000 })
+  f.onReport(report({ samplePosition: 24000, seq: 1, ns: 0, sampleRate: 48000 }), 0)
+  assert.deepEqual(f.step(5, 0, true, ctx), { kind: 'stop', seekSec: 0 })
+  const later: string[] = []
+  for (let i = 1; i <= 5; i++) later.push(f.step(5 + i * 16, 0, false, ctx).kind)
+  assert.deepEqual(later, ['none', 'none', 'none', 'none', 'none'], 'no per-frame re-seek in pre-roll')
+  f.onReport(report({ samplePosition: 48000 + 480, seq: 2, ns: 510e6, sampleRate: 48000 }), 510)
+  const s = f.step(510, 0, false, ctx)
+  assert.ok(s.kind === 'start' && Math.abs(s.seekSec - 0.01) < 1e-9, JSON.stringify(s))
+})
+
+test('L3: one stale gap does not restart a picture the person paused while the music plays', () => {
+  const f = new TransportFollower()
+  const ctx = ctxFor(48000)
+  f.onReport(report({ samplePosition: 48000, seq: 1, ns: 0, sampleRate: 48000 }), 0)
+  assert.equal(f.step(0, 0, false, ctx).kind, 'start')
+  assert.equal(f.step(16, 1, true, ctx).kind, 'rate')
+  assert.equal(f.step(32, 1, false, ctx).kind, 'none') // paused by the person
+  assert.deepEqual(f.step(400, 1, false, ctx), { kind: 'none', stale: true }) // one late report
+  f.onReport(report({ samplePosition: 48000 * 2, seq: 2, ns: 1000e6, sampleRate: 48000 }), 1000)
+  assert.equal(f.step(1000, 1, false, ctx).kind, 'none', 'still paused')
+})
+
 test('playing: small drift holds at rate 1, larger drift slews within 5 %, 80 ms seeks', () => {
   const f = new TransportFollower()
   const ctx = ctxFor(48000)

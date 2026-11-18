@@ -1,6 +1,6 @@
 # CD master: album order, Red Book checks and a CUE image
 
-Open it with **File › Export › Audio CD…** in the Music or Combined studio. The same dialog burns the image to a blank CD-R: see [Burn an audio CD](burn-audio-cd.md).
+Open it with **File › Export › Audio CD…** in the Music or Music Video studio. The same dialog burns the image to a blank CD-R: see [Burn an audio CD](burn-audio-cd.md).
 
 A CD master is your album as one continuous programme, ready for a pressing plant or a CD burner: the tracks in order, the gaps or crossfades between them, the track marks, and the codes printed into the disc.
 

@@ -212,8 +212,10 @@ if (typeof window !== 'undefined') {
   }
 }
 
-if (typeof window !== 'undefined') {
-  const w = window as unknown as {
+/** Harness-only global: installed only when main reports test hooks on (absent in normal and packaged runs). */
+export function installNoteRepeatTestGlobal(testHooks: boolean | undefined, target: object): boolean {
+  if (testHooks !== true) return false
+  const w = target as {
     __mmNoteRepeat?: {
       get: () => NoteRepeatSettings
       set: (s: NoteRepeatSettings) => void
@@ -226,5 +228,15 @@ if (typeof window !== 'undefined') {
     set: setNoteRepeatSettings,
     enginePath: noteRepeatEnginePathActive,
     publish: publishNoteRepeatToEngine
+  }
+  return true
+}
+if (typeof window !== 'undefined') {
+  try {
+    void window.api?.flags?.()
+      .then((f) => { installNoteRepeatTestGlobal(f?.testHooks, window) })
+      .catch(() => { /* no flags bridge: keep the global absent */ })
+  } catch {
+    /* no preload bridge in this window */
   }
 }

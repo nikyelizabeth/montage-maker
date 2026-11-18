@@ -133,7 +133,8 @@ function listen<T>(channel: string, cb: (v: T) => void): () => void {
 
 const api = {
   /** Feature flags decided by the main process (the dev override lives there; a packaged build always reports the shipped defaults). */
-  flags: (): Promise<{ musicStudio: boolean }> => ipcRenderer.invoke('flags:get'),
+  /** `testHooks` is true only in the unpackaged harness (MM_TEST_HOOKS=1 + isolated data); renderer harness globals install only then. */
+  flags: (): Promise<{ musicStudio: boolean; testHooks?: boolean }> => ipcRenderer.invoke('flags:get'),
   /** Null while the settings are encrypted and the app is locked. */
   getSettings: (): Promise<AppSettings | null> => ipcRenderer.invoke('settings:get'),
   setSettings: (s: AppSettings): Promise<void> => ipcRenderer.invoke('settings:set', s),

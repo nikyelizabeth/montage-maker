@@ -18,7 +18,6 @@ export function MusicToolbarEstimate({ music, short, onOpen }: { music: unknown;
         kind="ghost"
         className="estimate-btn"
         aria-describedby="toolbar-estimate-tip"
-        aria-label={`${label}. Estimated mix time: ${est ? time : 'nothing to render yet'}. Open Mix as audio file`}
         data-testid="music-estimate"
         onClick={onOpen}
       >

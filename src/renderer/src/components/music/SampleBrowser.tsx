@@ -9,6 +9,9 @@ import { DEFAULT_QUERY, assetTitle, groupAssets, isProtectedPath, queryAssets, t
 import { useLibrary } from '../../store/library'
 import { endDrag, startDrag } from '../../store/dragPayload'
 import { KEY_NOT_ANALYSED, bpmLabel, tempoFromAnalysis } from '../../../../shared/music/sampleSlices'
+import { keyName } from '../../../../shared/music/musicDetect'
+import type { EffectiveMusic } from '../../../../shared/music/musicAnalysisStore'
+import { MusicAnalysisPanel } from './MusicAnalysisPanel'
 
 /**
  * DAW-D13c cp1: the sample browser for the music studio. It lists the audio items of the Library (the same data and query code as
@@ -123,6 +126,7 @@ export function SampleBrowser({ onLoopFound }: { onLoopFound?: () => void } = {}
   const lib = useLibrary()
   const [loopBusy, setLoopBusy] = useState(false)
   const [loopMsg, setLoopMsg] = useState<Record<string, string>>({})
+  const [analysed, setAnalysed] = useState<Record<string, EffectiveMusic | null>>({})
   const [words, setWords] = useState('')
   const [tag, setTag] = useState<string | null>(null)
   const [favorites, setFavorites] = useState(false)
@@ -186,9 +190,9 @@ export function SampleBrowser({ onLoopFound }: { onLoopFound?: () => void } = {}
                 <Button onClick={() => { setPicked(a.id); setDraftTags('') }} aria-pressed={picked === a.id}>{assetTitle(a)}</Button>
                 {isProtectedPath(a.src) && <span className="muted small" data-testid={`sample-lock-${a.id}`}> Locked (protected)</span>}
                 <span className="muted small"> {a.duration != null ? `${a.duration.toFixed(1)} s` : 'Length not known'}</span>
-                {/* The library view carries no analysis yet, so no tempo reaches this row: BPM reads "not analysed" (never a guess). */}
-                <span className="muted small" data-testid={`sample-bpm-${a.id}`}> {bpmLabel(tempoFromAnalysis(undefined))}</span>
-                <span className="muted small" data-testid={`sample-key-${a.id}`}> {KEY_NOT_ANALYSED}</span>
+                {/* Only a result the analysis panel reported reaches this row (picked and analysed or stored); else "not analysed", never a guess. */}
+                <span className="muted small" data-testid={`sample-bpm-${a.id}`}> {bpmLabel(analysed[a.id]?.bpm ?? tempoFromAnalysis(undefined))}</span>
+                <span className="muted small" data-testid={`sample-key-${a.id}`}> {analysed[a.id] ? `Key: ${analysed[a.id]!.key ? keyName(analysed[a.id]!.key!) : 'none'}` : KEY_NOT_ANALYSED}</span>
                 <Button aria-pressed={a.favorite} data-testid={`sample-favorite-${a.id}`} aria-label={`${a.favorite ? 'Remove' : 'Add'} favourite ${assetTitle(a)}`}
                   onClick={() => void run({ op: 'setFavorite', ids: [a.id], favorite: !a.favorite })}>{a.favorite ? '★' : '☆'}</Button>
                 {picked === a.id && <Audition id={a.id} src={a.src} />}
@@ -199,6 +203,7 @@ export function SampleBrowser({ onLoopFound }: { onLoopFound?: () => void } = {}
                     {loopMsg[a.id] && <span role="status" className="muted" data-testid={`sample-loop-msg-${a.id}`}>{loopMsg[a.id]}</span>}
                   </div>
                 )}
+                {picked === a.id && <MusicAnalysisPanel id={a.id} onResult={(m) => setAnalysed((x) => ({ ...x, [a.id]: m }))} />}
                 {picked === a.id && (
                   <div className="arr-toolbar" data-testid={`sample-tags-${a.id}`}>
                     {a.tags.map((t) => (

@@ -191,7 +191,8 @@ export class PreviewEngine {
         followSeek: (t) => this.followSeek(t),
         followPlay: () => void this.play(),
         followPause: () => this.pause(),
-        followRate: (r) => this.followRate(r)
+        followRate: (r) => this.followRate(r),
+        userSpeed: () => this.clock.dir !== 1 || (this.clock.rate !== 1 && !this.followTrim)
       },
       () => this.project
     )

@@ -37,3 +37,6 @@ None new; 3499uh (UI-builtin-fx-editors) consumes `window.api.audio.insertPreset
 
 ## Deviations
 None. Dirty planning/ files present on entry (not mine) were left uncommitted.
+
+## Re-promotion 2026-11-18 (claude-opus)
+Queue file 3499ugb re-promoted this already-finished task. No code change. Spot check: `node --import ./test/ts-hooks.mjs --test test/insertPresetsIpc.test.ts test/insertPresets.test.ts` → tests 15, pass 15, fail 0; `npm run typecheck` clean. Original work: 6c9035aa7. Result: done.

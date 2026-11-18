@@ -166,6 +166,13 @@
     "local": false,
     "menu": []
   },
+  "library.analyseMusic": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "browser.back": {
     "shortcut": null,
     "also": [],
@@ -603,6 +610,25 @@
       "Edit > Music Video"
     ]
   },
+  "combined.assistEnergy": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.assistCuts": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.assistCoverage": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.assistHits": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.assistNext": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.assistAccept": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.assistDismiss": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.hitsApply": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.takesSync": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.takesBuildAngles": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.angleOne": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.angleTwo": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.angleThree": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.angleFour": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.angleFive": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.angleSix": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.angleSeven": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.angleEight": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.angleNine": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
   "sendTo.songToVideoLive": {
     "shortcut": null,
     "also": [],
@@ -818,6 +844,13 @@
     "menu": [
       "Edit > Playback"
     ]
+  },
+  "music.captureMidi": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
   },
   "music.recoverMidi": {
     "shortcut": null,
@@ -1292,6 +1325,13 @@
     "local": false,
     "menu": []
   },
+  "music.clipAnchor": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "music.clipGain": {
     "shortcut": null,
     "also": [],
@@ -1309,6 +1349,13 @@
     "menu": [
       "Edit > Music clip"
     ]
+  },
+  "music.transpose": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
   },
   "music.clipTune": {
     "shortcut": null,
@@ -1477,13 +1524,6 @@
     "shortcut": null,
     "also": [],
     "scope": "global",
-    "local": false,
-    "menu": []
-  },
-  "music.captureMidi": {
-    "shortcut": null,
-    "also": [],
-    "scope": "music",
     "local": false,
     "menu": []
   },

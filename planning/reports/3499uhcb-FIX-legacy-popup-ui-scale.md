@@ -47,7 +47,10 @@ Shots read: `planning/app/shots/legacy-popup-zoom-edit-mixer-150-1366x768.png`, 
 | menu-row description tooltip overlaps flyout rows while hovering | — | pre-existing (noted in 3499uhc) | not in scope |
 
 ## Commits
-- (this commit) cp1-cp3.
+- 85c707558 cp1-cp3.
 
 ## Follow-ups
 None.
+
+## Re-promotion 2026-11-18 (claude-opus)
+Task re-promoted after it was done. `git merge-base --is-ancestor 85c707558 HEAD` exit 0. Spot check: `test/popover.test.ts` 15/15 pass (incl. "legacy menu panel at 150 %"), `npm run typecheck` clean. No code change; closed as duplicate. Pre-existing dirty `planning/app/shots/fx-editors-cp3-*` (from UIREVIEW re-shoot) left uncommitted.

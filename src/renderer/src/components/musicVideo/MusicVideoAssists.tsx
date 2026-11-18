@@ -26,9 +26,16 @@ import {
   type EnergyClip,
   type PeakData,
   type SongSection,
-  type SuggestedCut
+  type SuggestedCut,
+  nextSuggestion
 } from '../../store/musicVideo/cmWave1'
+import { HIT_BIN_SEC } from '../../store/musicVideo/cmWave2'
+import { setHits, useHits } from '../../store/musicVideo/hitState'
+import { useMvCommands } from './useMvCommands'
 import { Button, Select } from '../../ui'
+import { useTakes } from '../../store/musicVideo/takeState'
+import { HitsControls, HitsLane, HitsToggle, useHitsModel } from './MusicVideoHits'
+import { TakesControls, TakesToggle } from './MusicVideoTakes'
 import './musicVideoAssists.css'
 
 const DENSITY_LABEL: Record<CutDensity, string> = { low: 'Few', medium: 'Some', high: 'Many' }
@@ -80,7 +87,7 @@ function songSections(markers: Parameters<typeof sectionBands>[0], music: MusicS
 const audible = (t: MusicSection['tracks'][number]): boolean => t.type === 'audio' && !t.mute && !t.inactive
 
 /** Peaks of every audible song clip, from the same cache the song lanes use (one fetch per source, no extra IPC). */
-function useEnergyClips(sec: MusicSection | null, enabled: boolean): EnergyClip[] {
+function useEnergyClips(sec: MusicSection | null, enabled: boolean, onFail: (sourceId: string) => void): EnergyClip[] {
   const [loaded, setLoaded] = useState<ReadonlyMap<string, PeakData | null>>(new Map())
   const sources = useMemo(() => new Map((sec?.sources ?? []).map((s) => [s.id, s])), [sec])
   const wanted = useMemo(() => {
@@ -94,9 +101,16 @@ function useEnergyClips(sec: MusicSection | null, enabled: boolean): EnergyClip[
     for (const id of wanted) {
       if (loaded.has(id)) continue
       const s = sources.get(id)!
-      void peaksOf(s.ref, id, s.channels, sec.sampleRate).then((p) => {
-        if (alive) setLoaded((m) => new Map(m).set(id, p))
-      })
+      // A failed peaks read leaves that clip out of the energy curve with a short note, never an unhandled rejection (L8).
+      // Not cached as loaded, so the next song change retries it.
+      peaksOf(s.ref, id, s.channels, sec.sampleRate).then(
+        (p) => {
+          if (alive) setLoaded((m) => new Map(m).set(id, p))
+        },
+        () => {
+          if (alive) onFail(id)
+        }
+      )
     }
     return () => {
       alive = false
@@ -146,10 +160,10 @@ function useFrameBox(frame: React.RefObject<HTMLDivElement | null>): { w: number
 }
 
 /**
- * Music Video studio assists (CM-1 song energy, CM-2 suggested cuts, CM-7 shot coverage), drawn on the shared Combined
- * axis over the video part of the timeline, with their toggles and summary docked in the mixer summary bar. Reads the
- * project and the waveform peaks the song lanes already load; the only project change is Accept, which is the ordinary
- * Split (one undo step). Mounted only inside the Combined timeline.
+ * Music Video studio assists (CM-1 song energy, CM-2 suggested cuts, CM-4 hits lane, CM-7 shot coverage), drawn on the
+ * shared Combined axis over the video part of the timeline, with their toggles and summary docked in the mixer summary
+ * bar. Reads the project and the waveform peaks the song lanes already load; the only project changes are Accept (the
+ * ordinary Split) and hits Apply (splits + short transitions), each one undo step. Mounted only inside the Combined timeline.
  */
 export function MusicVideoAssists(): React.JSX.Element | null {
   const { project } = useProjectState()
@@ -166,10 +180,20 @@ export function MusicVideoAssists(): React.JSX.Element | null {
   const a = project.arrangement
   const duration = Math.max(a.duration || 0, sec ? songSeconds(sec) : 0)
 
-  const clips = useEnergyClips(sec, st.energy || st.cuts)
+  const hitsOn = useHits().show
+  const takesOn = useTakes().show
+  const [note, setNote] = useState('')
+  const clips = useEnergyClips(sec, st.energy || st.cuts || hitsOn || takesOn, (id) => {
+    const name = sec?.sources?.find((s) => s.id === id)?.name
+    setNote(`Could not read the levels of ${name ? `"${name}"` : 'a song clip'}; the energy curve leaves it out.`)
+  })
   const energy = useMemo(() => (sec ? energyCurve(clips, sec.sampleRate, duration) : new Float32Array(0)), [clips, sec, duration])
+  // CM-4 hits and CM-3 take sync need a finer curve (20 values a second) than the drawn one; made only while either shows.
+  const fineOn = hitsOn || takesOn
+  const fine = useMemo(() => (sec && fineOn ? energyCurve(clips, sec.sampleRate, duration, HIT_BIN_SEC) : new Float32Array(0)), [clips, sec, duration, fineOn])
   const sections = useMemo(() => songSections(a.markers, sec, duration), [a.markers, sec, duration])
   const { beats, perBar } = useMemo(() => (sec ? songBeats(sec, duration) : { beats: [] as number[], perBar: 4 }), [sec, duration])
+  const hits = useHitsModel(fine, duration, beats, perBar, sections)
   const footage = useMemo(() => footageSpans(a), [a])
   const coverage = useMemo(() => sectionCoverage(sections, footage), [sections, footage])
   const cuts = useMemo(
@@ -182,7 +206,6 @@ export function MusicVideoAssists(): React.JSX.Element | null {
     const el = document.querySelector<HTMLElement>('[data-testid="combined-bar-slot"]')
     if (el !== barSlot) setBarSlot(el)
   })
-  const [note, setNote] = useState('')
 
   const accept = (c: SuggestedCut): void => {
     // Only cut real footage: splitting a black filler (or nothing) changes no shot.
@@ -192,6 +215,24 @@ export function MusicVideoAssists(): React.JSX.Element | null {
     setNote(made ? `Cut at ${formatTime(c.t)}` : `No footage at ${formatTime(c.t)} to cut. Add footage there first.`)
   }
   const open = st.open !== null ? (cuts.find((c) => Math.abs(c.t - st.open!) < 1e-6) ?? null) : null
+  // Ctrl K: the same toggles and suggestion actions as the bar and the suggestion card (M4).
+  useMvCommands(true, {
+    'combined.assistEnergy': { run: () => setAssists({ energy: !st.energy }), checked: () => st.energy },
+    'combined.assistCuts': { run: () => setAssists({ cuts: !st.cuts, open: null }), checked: () => st.cuts },
+    'combined.assistCoverage': { run: () => setAssists({ coverage: !st.coverage }), checked: () => st.coverage },
+    'combined.assistHits': { run: () => setHits({ show: !hitsOn }), checked: () => hitsOn },
+    'combined.assistNext': {
+      run: () => {
+        const next = nextSuggestion(cuts, open ? open.t : null)
+        if (next) {
+          setAssists({ cuts: true, open: next.t })
+          scrubCombined(Math.max(0, next.t - 1))
+        } else setNote(st.cuts ? 'No suggested cuts here.' : 'No suggested cuts: switch Cuts on to see them.')
+      }
+    },
+    'combined.assistAccept': { run: () => (open ? accept(open) : setNote('Open a suggested cut first (Next suggested cut).')) },
+    'combined.assistDismiss': { run: () => (open ? dismissSuggestion(open.t) : setNote('Open a suggested cut first (Next suggested cut).')) }
+  })
 
   const controls = (
     <div className="mv-assist-bar" role="group" aria-label="Music Video assists" data-testid="mv-assist-bar">
@@ -225,6 +266,8 @@ export function MusicVideoAssists(): React.JSX.Element | null {
           Show dismissed ({st.dismissed.size})
         </Button>
       )}
+      <HitsToggle />
+      <TakesToggle />
       {note && (
         <span className="muted small" role="status" data-testid="mv-assist-note">
           {note}
@@ -282,6 +325,7 @@ export function MusicVideoAssists(): React.JSX.Element | null {
                 <path d={energyPath} />
               </svg>
             )}
+            <HitsLane model={hits} x={x} top={st.coverage ? 14 : 0} />
             {st.cuts &&
               cuts.map((c) => (
                 <div key={`cut-${c.t}`} className={`mv-ghost${open === c ? ' is-open' : ''}`} style={{ left: x(c.t) }}>
@@ -300,6 +344,8 @@ export function MusicVideoAssists(): React.JSX.Element | null {
               ))}
           </div>
         )}
+        {ready && <HitsControls model={hits} sections={sections} onNote={setNote} />}
+        {ready && <TakesControls song={fine} songLength={sec ? songSeconds(sec) : 0} beats={beats} perBar={perBar} left={labelW + 8} raised={hitsOn} onNote={setNote} />}
         {ready && open && <SuggestionCard cut={open} left={labelW + x(open.t)} onAccept={() => accept(open)} onDismiss={() => dismissSuggestion(open.t)} onClose={() => setAssists({ open: null })} />}
       </div>
       {portal}

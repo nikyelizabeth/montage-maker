@@ -184,6 +184,35 @@ export function effectiveMusic(data: AnalysisData, correction: MusicCorrection |
   }
 }
 
+/** Below this confidence (0..1) a detected value is shown as "uncertain" (spec: noise scores 0.08 tempo / 0.20 key). */
+export const UNCERTAIN_CONFIDENCE = 0.5
+
+/**
+ * The user's current correction, rebuilt from the effective result, so the UI can change one part (tempo, key or one
+ * chord) and send the whole correction back without losing the others. Applying it again gives the same result.
+ */
+export function correctionOf(m: EffectiveMusic): MusicCorrection {
+  const c: MusicCorrection = {}
+  if (m.corrected.tempo && m.bpm !== null) {
+    c.bpm = m.bpm
+    if (m.beats.length > 0) c.firstBeatSample = m.beats[0]
+  }
+  if (m.corrected.key) c.key = m.key ? { tonic: m.key.tonic, mode: m.key.mode } : null
+  const edits = m.chords.filter((s) => s.corrected).map((s) => ({ startSample: s.startSample, endSample: s.endSample, root: s.root, quality: s.quality }))
+  if (edits.length > 0) c.chords = edits
+  return c
+}
+
+/** `m`'s correction with the chord over segment `index` set to root/quality (both null = "no chord"). */
+export function withChord(m: EffectiveMusic, index: number, root: number | null, quality: ChordQuality | null): MusicCorrection {
+  const seg = m.chords[index]
+  if (!seg) fail('no chord segment there')
+  const c = correctionOf(m)
+  const edits = (c.chords ?? []).filter((e) => e.endSample <= seg.startSample || e.startSample >= seg.endSample)
+  edits.push({ startSample: seg.startSample, endSample: seg.endSample, root, quality })
+  return { ...c, chords: edits.sort((a, b) => a.startSample - b.startSample) }
+}
+
 // ---- persistence of the shared maps -------------------------------------------------------------------------------
 
 export interface MusicSnapshot {
@@ -222,6 +251,41 @@ export function loadShared(store: MusicStore, raw: unknown): number {
     } catch { /* dropped */ }
   }
   return kept
+}
+
+// ---- protected items: one sealed record per item -----------------------------------------------------------------
+
+/**
+ * A protected item's detection and correction, which the caller seals with the item's area key (never in a snapshot,
+ * never the shared cache, never the profile app file). `key` is the item's `musicKey`: a record of older content is ignored.
+ */
+export interface PrivateMusicRecord {
+  version: 1
+  key: string
+  detection: AnalysisData
+  correction: MusicCorrection | null
+}
+
+/** The record to seal for a protected item, or null (not protected, or nothing detected yet). */
+export function privateRecord(store: MusicStore, ref: MusicKeyRef): PrivateMusicRecord | null {
+  if (!ref.protected) return null
+  const detection = storedDetection(store, ref)
+  return detection ? { version: 1, key: musicKey(ref), detection, correction: storedCorrection(store, ref) } : null
+}
+
+/** Loads an unsealed record into the private maps. False (nothing loaded) when it is invalid, foreign or of older content. */
+export function loadPrivateRecord(store: MusicStore, ref: MusicKeyRef, raw: unknown): boolean {
+  if (!ref.protected || !isObj(raw) || raw.version !== 1 || raw.key !== musicKey(ref)) return false
+  try {
+    const d = validateAnalysisData(raw.detection)
+    if (d.sampleRate !== ref.sampleRate || d.lengthSamples === undefined) return false
+    const c = raw.correction === null || raw.correction === undefined ? null : validateCorrection(raw.correction)
+    store.caches.private.set(musicKey(ref), d)
+    setCorrection(store, ref, c)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** Clears protected entries (on lock). */

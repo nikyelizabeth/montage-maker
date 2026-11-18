@@ -59,3 +59,6 @@ Shots (Read and checked): `planning/app/shots/fx-editors-cp3-comp-menu-mirage-15
 ## Not mine / Manager: delete
 - Untracked `test/j2kProbe.scratch.test.ts` and the dirty planning files present on entry: not mine, left alone.
 - Manager: delete `planning/tmp-snap.txt` (stray scratch file I created by mistake; untracked, no content of value).
+
+## Re-promotion 2026-11-18 (claude-opus)
+Queue file 3499uhc re-promoted this already-finished task (original work f8fc458fd, ancestor of HEAD; follow-up 3499uhcb also done). No code change. Spot check: `node --import ./test/ts-hooks.mjs --test test/insertEditor.test.tsx test/commands.test.ts test/shortcutSnapshot.test.ts test/menuItems.test.ts` → tests 49, pass 49, fail 0 (incl. "keyboard-opened menus: the start item takes focus…", "Edit > Mixer holds the effect commands…", "my presets: rename, export and delete…"); `npm run typecheck` clean. Agent: claude-opus. Result: done.

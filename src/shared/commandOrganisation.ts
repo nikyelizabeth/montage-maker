@@ -7,7 +7,7 @@
  * Nothing here changes the UI. Menu paths, shortcuts, needs and permissions come from the registry itself; availability per
  * studio is computed from `commandState`. A command with no entry gets its owner from OWNER_RULES and its tier from TIER_DEFAULT.
  */
-import { COMMANDS } from './commands'
+import { COMMANDS, MV_ANGLE_COMMAND_IDS } from './commands'
 
 export type Tier = 'primary' | 'secondary' | 'advanced' | 'rare'
 export type Owner = 'shared' | 'video' | 'music' | 'home' | 'library' | 'browser' | 'player' | 'settings' | 'tools'
@@ -106,6 +106,7 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'browser.lock': 'primary',
   'library.addToProject': 'primary',
   'library.favorite': 'secondary',
+  'library.analyseMusic': 'advanced',
   'browser.back': 'primary',
   'browser.forward': 'primary',
   'browser.reload': 'primary',
@@ -140,6 +141,18 @@ export const TIERS: Readonly<Record<string, TierSpec>> = {
   'studio.video': 'primary',
   'studio.music': 'primary',
   'studio.combined': 'primary',
+  // Music Video assists (REVIEW-1.6.15 M4): contextual bar/toolbar controls in Music Video; Ctrl K elsewhere never lists them.
+  'combined.assistEnergy': { combined: 'secondary' },
+  'combined.assistCuts': { combined: 'secondary' },
+  'combined.assistCoverage': { combined: 'secondary' },
+  'combined.assistHits': { combined: 'secondary' },
+  'combined.assistNext': { combined: 'advanced' },
+  'combined.assistAccept': { combined: 'secondary' },
+  'combined.assistDismiss': { combined: 'secondary' },
+  'combined.hitsApply': { combined: 'secondary' },
+  'combined.takesSync': { combined: 'secondary' },
+  'combined.takesBuildAngles': { combined: 'secondary' },
+  ...Object.fromEntries(MV_ANGLE_COMMAND_IDS.map((id) => [id, { combined: 'secondary' as const }])),
   'search.open': 'primary',
   'ai.openAssistant': 'primary',
   // Music
@@ -506,6 +519,7 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
     { kind: 'context-menu', where: 'Library item menu', label: 'Add to project', via: 'direct' }
   ],
   'library.favorite': [{ kind: 'panel', where: 'Library action bar', label: 'Favourite', via: 'direct' }],
+  'library.analyseMusic': [{ kind: 'panel', where: 'Sample library › picked sample › Tempo, key & chords', label: 'Analyse', via: 'direct' }],
   'browser.back': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Back', via: 'direct' }],
   'browser.forward': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Forward', via: 'direct' }],
   'browser.reload': [{ kind: 'toolbar', where: 'Browser toolbar', label: 'Reload', via: 'direct' }],
@@ -539,7 +553,20 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   'file.newMusic': [{ kind: 'page-button', where: 'Home create card', label: 'Music', via: 'registry' }],
   'file.open': [{ kind: 'page-button', where: 'Home', label: 'Open project…', via: 'registry' }],
   'help.about': [{ kind: 'page-button', where: 'Home sidebar', label: 'About this version', via: 'registry' }],
-  'notifications.open': [{ kind: 'toolbar', where: 'Top bar bell', label: 'Notifications', via: 'registry' }]
+  'notifications.open': [{ kind: 'toolbar', where: 'Top bar bell', label: 'Notifications', via: 'registry' }],
+  // Music Video assists bar (studio bar slot) and its toolbars over the video tracks; the buttons call the same functions.
+  'combined.assistEnergy': [{ kind: 'studio-bar', where: 'Music Video assists bar', label: 'Energy', via: 'direct' }],
+  'combined.assistCuts': [{ kind: 'studio-bar', where: 'Music Video assists bar', label: 'Cuts', via: 'direct' }],
+  'combined.assistCoverage': [{ kind: 'studio-bar', where: 'Music Video assists bar', label: 'Coverage', via: 'direct' }],
+  'combined.assistHits': [{ kind: 'studio-bar', where: 'Music Video assists bar', label: 'Hits', via: 'direct' }],
+  'combined.assistAccept': [{ kind: 'panel', where: 'Suggested cut card', label: 'Accept (Tab)', via: 'direct', shortcutText: 'Tab' }],
+  'combined.assistDismiss': [{ kind: 'panel', where: 'Suggested cut card', label: 'Dismiss (Esc)', via: 'direct', shortcutText: 'Esc' }],
+  'combined.hitsApply': [{ kind: 'toolbar', where: 'Music Video hits toolbar', label: 'Apply', via: 'direct' }],
+  'combined.takesSync': [{ kind: 'toolbar', where: 'Music Video takes toolbar', label: 'Sync', via: 'direct' }],
+  'combined.takesBuildAngles': [{ kind: 'toolbar', where: 'Music Video takes toolbar', label: 'Build angles', via: 'direct' }],
+  ...Object.fromEntries(
+    MV_ANGLE_COMMAND_IDS.map((id, i) => [id, [{ kind: 'toolbar' as const, where: 'Music Video takes toolbar', label: `${i + 1} <take name>`, via: 'direct' as const, shortcutText: `${i + 1}` }]])
+  )
 }
 
 export interface CommandOrg {

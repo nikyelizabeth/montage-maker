@@ -42,6 +42,8 @@ export interface FollowTarget {
   followPause(): void
   /** Speed trim 1 +- 5 %; the preview's own sound keeps playing. */
   followRate(r: number): void
+  /** The person chose a play speed other than 1 or reverse (J/K/L shuttle). The follower yields while it lasts. */
+  userSpeed?(): boolean
 }
 
 export interface TransportFollow {
@@ -121,7 +123,9 @@ export function attachTransportFollow(owner: object, target: FollowTarget, proje
   }
   return {
     tick(nowMs: number): void {
-      const ctx = active(nowMs)
+      // A user shuttle speed wins: the drift path would seek almost every frame (REVIEW-1.6.15 L2). Back to following once
+      // the speed returns to 1 forward.
+      const ctx = target.userSpeed?.() ? null : active(nowMs)
       if (!ctx) {
         if (engaged) release()
         return

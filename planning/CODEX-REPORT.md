@@ -1,11 +1,26 @@
-# CODEX-REPORT: UIREVIEW-R12b-combined-modulation-multiband-snapshots-refmatch
+# PREP-1.6.15
 
-Agent: claude-opus
-Result: done (full report: planning/reports/UIREVIEW-R12b-combined-1.md)
+Agent: cursor
+Result: done
+Output: e6e79dac0
 
-Journey: no journey stage changed; review + help shot only (no product code changed).
-Verdicts: Audio follower FAIL (3 medium), Multiband FAIL (3 medium), Snapshots FAIL (2 medium), Reference match FAIL (3 medium incl. missing top-of-box evidence). No high/critical, so no re-review round.
-Evidence: new check planning/app/checks/uireview-mixer-modulation-follower.mjs passAll 6/6 at 1366x768 and 1440x900; builder shots for multiband / snapshots / reference match read. Harness note: MM_TEST_WINDOW_SIZE gives win 1285x700 at both sizes (H1 in the fix task).
-Help: docs/help/music/modulation.md gains images/modulation-follower.png; offline help regenerated (117 pages); offlineHelp 3/3 pass; typecheck clean; npm run build ok.
-Follow-ups: planning/queue/3713a2-FIX-R12b-combined-review.md (all medium findings + H1 + key walks); planning/queue-hold/3713a2p-POLISH-R12b-combined-review.md (low polish).
-Not run: full npm test (no product code changed; help page + generated help only, offlineHelp test covers it).
+## Journey status
+No product journey changes in this prep (version bump + installer check only). QA gate already green for drafts.
+
+## What / why
+PREP for private draft 1.6.15 after Depends met: QA-1.6.15-rerun `done (drafts)`, FIX-REVIEW-1.6.15-ml done, FIX-QA-1.6.15-estimate-btn-a11y done.
+
+## Gates
+| Gate | Result |
+|---|---|
+| typecheck | clean |
+| npm test | 6004 / 5994 / 0 fail / 10 skip |
+| npm run dist | Setup-1.6.15.exe |
+| NSIS vault hash | MATCH `1f64fe5a…022f` |
+| vault dark without MM_KEY_VAULT | NEW_VAULT_COUNT=0 |
+| silent uninstall | exit 0; temp removed; owner Programs/Stable AppData untouched |
+
+## Follow-ups
+Runner `R-release-1.6.15`. Gallery mediums remain in queue-hold. Public release still needs browser real-clicks + senior-engineer public-build list.
+
+See `planning/reports/PREP-1.6.15.md`.

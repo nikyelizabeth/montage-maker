@@ -4,7 +4,7 @@ import { applyMusicCommand, type MusicCommand, type MusicSection } from '../src/
 import { MOD_NOTICE, type Modulator } from '../src/shared/music/modulation'
 import { defaultSync } from '../src/shared/music/timebase'
 import {
-  prepareVisualModulation, readVisualModulation, visualBindingKey, visualFromNorm, visualModulationProblem, visualToNorm,
+  groupValue, prepareVisualModulation, readVisualModulation, visualBindingKey, visualFromNorm, visualModulationProblem, visualToNorm,
   VISUAL_MOD_CAPS, VISUAL_MOD_NOTICE, VISUAL_PROPS, VISUAL_PROP_IDS, type VisualModBinding
 } from '../src/shared/music/visualModulation'
 
@@ -85,6 +85,18 @@ test('LFO in Hz moves scale around its neutral; bindings on one setting add and 
   const two = prepareVisualModulation(song([lfo, step], [bind('lf', 'brightness', 0.5, { max: 0.8 }), bind('st', 'brightness', 0.5)]), fps4, defaultSync())
   // frame 2 (0.5 s = beat 1): lfo +1, step 1 -> 0.5 + 0.5 + 0.5 = 1.5 -> clamped to 0.8
   near(two.at(2).get('v1')!.brightness, visualFromNorm('brightness', 0.8), 1e-12)
+})
+
+test('L9: a NaN driver value never reaches a property (finite, inside the range)', () => {
+  // Validation keeps NaN out of stored data; the combine step guards itself anyway (a source can still put out NaN).
+  const nan = { out: () => Number.NaN, edges: [], period: Infinity }
+  const one = { out: () => 1, edges: [], period: Infinity }
+  for (const prop of ['scale', 'opacity'] as const) {
+    const alone = groupValue({ layer: 'v1', prop, drivers: [{ b: bind('x', prop, 0.5), src: nan }] }, 0)
+    near(alone, VISUAL_PROPS[prop].neutral, 1e-12, `${prop}: NaN alone -> neutral`)
+    const mixed = groupValue({ layer: 'v1', prop, drivers: [{ b: bind('x', prop, 0.5), src: nan }, { b: bind('y', prop, 0.2), src: one }] }, 0)
+    assert.ok(Number.isFinite(mixed) && mixed >= VISUAL_PROPS[prop].min && mixed <= VISUAL_PROPS[prop].max, `${prop} ${mixed}`)
+  }
 })
 
 test('past the song end the last value holds (same baked range as the audio lanes)', () => {

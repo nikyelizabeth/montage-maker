@@ -149,3 +149,17 @@ test('M1: the live host publishes its wire map while running and clears it on st
   await live.stop()
   assert.equal(liveInstrumentWire('d1'), 0)
 })
+
+test('L3: the __mmNoteRepeat harness global installs only when main reports test hooks on', async () => {
+  const { installNoteRepeatTestGlobal } = await import('../src/renderer/src/store/noteRepeat')
+  for (const off of [false, undefined]) {
+    const target: Record<string, unknown> = {}
+    assert.equal(installNoteRepeatTestGlobal(off, target), false)
+    assert.equal('__mmNoteRepeat' in target, false)
+  }
+  const on: Record<string, unknown> = {}
+  assert.equal(installNoteRepeatTestGlobal(true, on), true)
+  const g = on['__mmNoteRepeat'] as { get: () => unknown; set: unknown }
+  assert.equal(typeof g.set, 'function')
+  assert.ok(g.get())
+})

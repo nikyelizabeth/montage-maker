@@ -1,6 +1,6 @@
 # Burn an audio CD
 
-Put an album on a CD-R that plays in any CD player. Open **File › Export › Audio CD…** in the Music or Combined studio.
+Put an album on a CD-R that plays in any CD player. Open **File › Export › Audio CD…** in the Music or Music Video studio.
 
 ![Audio CD dialog with three tracks: album "Night Drive", track 2 after a 1-second gap, track 3 crossfading in over 0.5 s, an ISRC on track 1, and the note "Image written and checked: Album.bin, Album.cue, Album.pq.txt, Album.md5"](images/burn-audio-cd-written.png)
 

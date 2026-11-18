@@ -1,0 +1,73 @@
+{
+  "a1": [
+    {
+      "text": "1 Take A.mp4",
+      "disabled": false,
+      "cls": "ui-btn ui-btn-ghost mv-angle is-sure",
+      "tip": "Switch to Take A.mp4 at the playhead (key 1) · starts 4.98 s into the song (clear match)"
+    },
+    {
+      "text": "2 Take B.mp4",
+      "disabled": false,
+      "cls": "ui-btn ui-btn-ghost mv-angle is-sure",
+      "tip": "Switch to Take B.mp4 at the playhead (key 2) · starts 2.02 s before the song (clear match)"
+    }
+  ],
+  "built": [
+    {
+      "src": null,
+      "start": 0,
+      "duration": 4.966666666666667,
+      "in": 0,
+      "alts": []
+    },
+    {
+      "src": "takeA",
+      "start": 4.966666666666667,
+      "duration": 25,
+      "in": 0,
+      "alts": [
+        {
+          "src": "takeB",
+          "in": 6.986,
+          "kind": "take"
+        }
+      ]
+    }
+  ],
+  "sw": [
+    {
+      "src": null,
+      "start": 0,
+      "duration": 4.966666666666667,
+      "in": 0,
+      "alts": []
+    },
+    {
+      "src": "takeA",
+      "start": 4.966666666666667,
+      "duration": 7.533333333333333,
+      "in": 0,
+      "alts": [
+        {
+          "src": "takeB",
+          "in": 6.986,
+          "kind": "take"
+        }
+      ]
+    },
+    {
+      "src": "takeB",
+      "start": 12.5,
+      "duration": 17.466666666666665,
+      "in": 14.519,
+      "alts": [
+        {
+          "src": "takeA",
+          "in": 7.519,
+          "kind": "take"
+        }
+      ]
+    }
+  ]
+}
