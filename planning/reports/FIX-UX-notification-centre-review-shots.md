@@ -3,6 +3,14 @@
 Agent: claude-opus
 Result: done
 
+## Re-run 2026-11-18 (claude-opus, task re-promoted; already done in 7ac2415e6)
+No code changes. Re-verified only:
+- cp0: `node_modules/electron/dist/electron.exe` exists (Glob).
+- cp1: `npm run build` OK. `planning/hw.ps1 check planning/app/checks/ux-notification-centre.mjs`: 28/28 PASS (14 at 1440, 14 at 1366), `{"pass":true}`; e.g. `PASS 1440: panel starts below the top bar {"panelTop":85,"barBottom":83,"bellClickable":true,"helpClickable":true}`, `PASS 1366: Help sits left of Notifications, both below the bar {"help":{"left":546,"right":926,"top":85},"notif":{"left":926,"top":85},"barBottom":83}`, `PASS 1440: Mark all read stays enabled with DND on (unread items) {"text":"Do not disturb · on","markAllDisabled":false}`.
+- cp2: re-read NotifyHelpV1.png and the all-1366, dnd-1440, help-1440 shots: same table as below; status strip visible with both panels open; no new medium difference.
+- cp3: refreshed `docs/help/settings/images/notification-centre-help.png` from the new help-1440 shot (`npm run help:shot`, 237191 bytes); help page line 12 already references it.
+- cp4: no code changed, so no tests needed.
+
 ## Journey status
 No journey regressed. The notification centre and Help panels behave as the earlier code fix intended, at 1440 and 1366. With both panels open, the status strip is now readable next to them.
 
