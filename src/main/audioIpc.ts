@@ -106,6 +106,14 @@ export function musicAudioService(): { svc: AudioService } | { error: string } {
     args: [...(opts.args ?? []), ...(testHooks() ? ['--test-hooks'] : []), ...(testHooks() && process.env['MM_TEST_STREAM_RECORDING'] === '1' ? ['--stream-test-recording'] : []), ...(FLAGS.musicStudio ? ['--instruments'] : []), ...crashDirArgs(), ...stageRootArgs()],
     // Test-only spawn counter (journey 2 asserts it stays 0): one line per spawn appended to MM_TEST_SPAWN_LOG.
     ...(testHooks() && process.env['MM_TEST_SPAWN_LOG'] ? { onSpawn: () => fs.appendFileSync(process.env['MM_TEST_SPAWN_LOG']!, 'spawn\n') } : {}),
+    // REVIEW-1.6.15 M2: a service that stops or dies mid-take sends no final recStatus, so windows would show REC (and block
+    // Music Video locates) forever. Tell them the take is over: the last report with recording false (same tracks).
+    onStatus: (status) => {
+      const last = rec?.state.last
+      if ((status === 'restarting' || status === 'unavailable' || status === 'stopped') && last?.recording) {
+        broadcast('audio:rec:status', { ...last, recording: false })
+      }
+    },
     onEvent: (e) => {
       if (e.name === 'deviceState') {
         if (ctl && debugNullHold) {

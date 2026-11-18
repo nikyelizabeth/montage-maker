@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-18T12:00 by claude-opus)
-Last commit: (this commit) M1 + L1-L3 follower fixes
-Done: CP1 (M1), L1, L2, L3
-Next action: CP2 M2 idle rec status on service stop/exit.
+Last commit: (this commit) CP2 M2 idle rec status; before it 5bf4cd58a CP1
+Done: CP1 (M1), L1, L2, L3, CP2 (M2)
+Next action: CP3 M3 applyHitEffects skips locked panels.
 Failing: none
 Files in progress (uncommitted): none (runner-dirty planning/app/shots, queue files left untouched)
 
