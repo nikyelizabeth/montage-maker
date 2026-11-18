@@ -2,7 +2,7 @@
 
 Agent: cursor
 Result: done
-Output: (this commit)
+Output: e6e79dac0
 
 ## Journey status
 No product journey changes in this prep (version bump + installer check only). QA gate already green for drafts.
