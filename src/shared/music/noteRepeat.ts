@@ -300,38 +300,38 @@ export function noteRepeatEmitPath(settings: NoteRepeatSettings, enginePathActiv
   return enginePathActive ? 'engine' : 'host-timer'
 }
 
-/** Wire instrument track number for the selected live MIDI/instrument/drum track (1-based), or 0. */
-export function liveInstrumentWireTrack(
-  tracks: readonly { id: string; type: string }[],
-  selectedId: string | null | undefined
-): number {
-  if (!selectedId) return 0
-  const hosts = tracks.filter((t) => t.type === 'midi' || t.type === 'instrument' || t.type === 'drum')
-  const idx = hosts.findIndex((t) => t.id === selectedId)
-  return idx >= 0 ? idx + 1 : 0
-}
-
-/** Payload for `noteRepeatSet` (no id). Labs off or no target track forces enabled false. */
-export function noteRepeatSetPayload(
-  settings: NoteRepeatSettings,
-  opts: { labsOn: boolean; track: number; bpm: number }
-): {
+/**
+ * Renderer → main body of `audio:noteRepeat:set`. The renderer names the selected track by id only; main maps it to the
+ * running instrument host's own wire track (`resolveNoteRepeatBody`), because only the host knows which tracks it plays
+ * (tracks with MIDI clips that are not muted). Labs off or no selected track forces enabled false.
+ */
+export interface NoteRepeatSetBody {
   enabled: boolean
-  track: number
+  /** Project track id of the selected MIDI/instrument/drum track; '' when none. */
+  trackId: string
   rate: NoteRepeatRate
+  /** Percent 0..100. */
   swing: number
+  /** Percent of a step 1..100. */
   gate: number
   velocityFollow: boolean
+  /** MIDI velocity 1..127. */
   fixedVelocity: number
+  /** Beats per minute 1..999. */
   bpm: number
-} {
+}
+
+export function noteRepeatSetPayload(
+  settings: NoteRepeatSettings,
+  opts: { labsOn: boolean; trackId: string | null | undefined; bpm: number }
+): NoteRepeatSetBody {
   const s = sanitizeNoteRepeat(settings)
   const bpm = Number.isFinite(opts.bpm) && opts.bpm >= 1 && opts.bpm <= 999 ? opts.bpm : 120
-  const track = Number.isSafeInteger(opts.track) && opts.track >= 0 && opts.track <= 0xffffffff ? opts.track : 0
-  const enabled = opts.labsOn && s.enabled && track !== 0
+  const trackId = typeof opts.trackId === 'string' ? opts.trackId : ''
+  const enabled = opts.labsOn && s.enabled && trackId !== ''
   return {
     enabled,
-    track: enabled ? track : 0,
+    trackId: enabled ? trackId : '',
     rate: s.rate,
     swing: s.swing,
     gate: s.gate,
@@ -339,6 +339,29 @@ export function noteRepeatSetPayload(
     fixedVelocity: s.fixedVelocity,
     bpm
   }
+}
+
+/**
+ * Main side: turn a renderer `NoteRepeatSetBody` into the `noteRepeatSet` wire fields (without type/id, which the caller
+ * sets LAST so a body can never pick the validator). `wireOf` is the running host's own track lookup (0 = not hosted);
+ * a track the host does not play turns repeat off, so the renderer falls back to its own timer. The result still goes
+ * through `validateRequest` before it is sent.
+ */
+export function noteRepeatWireFields(
+  body: Record<string, unknown>,
+  wireOf: (trackId: string) => number
+): { ok: true; fields: Record<string, unknown> } | { ok: false; error: string } {
+  const trackId = body['trackId']
+  if (typeof trackId !== 'string' || trackId.length > 256 || typeof body['enabled'] !== 'boolean') {
+    return { ok: false, error: 'invalid note repeat settings' }
+  }
+  const rest: Record<string, unknown> = { ...body }
+  delete rest['trackId']
+  delete rest['type']
+  delete rest['id']
+  const wire = trackId ? wireOf(trackId) : 0
+  const on = body['enabled'] === true && Number.isSafeInteger(wire) && wire > 0
+  return { ok: true, fields: { ...rest, enabled: on, track: on ? wire : 0 } }
 }
 
 /** Re-export NoteEvent type for store consumers. */

@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) cp3+4 M3 grouped follow union, M4 guard points; before: dfebd7966 cp1+2+6
-Done: cp1 (M5), cp2 (M2), cp6 (L4 via comment+help: plug-ins stay loaded), cp3 (M3), cp4 (M4)
-Next action: cp5 note repeat M1 + L1-L3
-Failing: none
+Last commit: (this commit) cp5 M1/L1/L2 + report; before: 5df35ca79 cp3+4, dfebd7966 cp1+2+6
+Done: all checkpoints; L3 deferred (no renderer test-hooks flag) -> planning/queue-hold/3802z1ma-noterepeat-test-hook-gate.md
+Next action: none (task done; report planning/reports/FIX-REVIEW-1.6.14-ml.md)
+Failing: none (full npm test 5931 tests, 0 fail, 10 skipped; build ok)
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-REVIEW-1.6.14-ml

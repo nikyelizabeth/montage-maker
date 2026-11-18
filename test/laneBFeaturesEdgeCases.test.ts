@@ -281,7 +281,7 @@ test('sample preview: both sync on; empty toggles; neutral when ratio 1 and semi
   )
   assert.equal(both.ok, true)
   if (!both.ok) return
-  assert.equal(both.ratio, 1.5)
+  assert.ok(Math.abs(both.ratio - 100 / 150) < 1e-9) // E9 ratio = output / base length: 100 → 150 BPM is shorter
   assert.equal(both.semitones, 2)
   assert.equal(both.needsStretch, true)
   assert.equal(

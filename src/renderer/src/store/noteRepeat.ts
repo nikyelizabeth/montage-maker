@@ -10,7 +10,6 @@ import {
   DEFAULT_NOTE_REPEAT,
   NOTE_REPEAT_LABS_ID,
   NoteRepeatScheduler,
-  liveInstrumentWireTrack,
   noteRepeatEmitPath,
   noteRepeatSetPayload,
   sanitizeNoteRepeat,
@@ -46,8 +45,7 @@ export {
   planNoteRepeatHits,
   noteRepeatStepMs,
   noteRepeatEmitPath,
-  noteRepeatSetPayload,
-  liveInstrumentWireTrack
+  noteRepeatSetPayload
 } from '../../../shared/music/noteRepeat'
 
 const SETTINGS_KEY = 'montage.noteRepeat.settings'
@@ -115,10 +113,13 @@ export function projectBpmForNoteRepeat(): number {
   return projectBpmAtZero(read.section.tempoMap)
 }
 
-function currentWireTrack(): number {
+/** Selected MIDI/instrument/drum track id ('' when none). Main maps it to the running host's own wire track. */
+function currentLiveTrackId(): string {
   const read = readMusic(getState().project.music)
-  if (read.status !== 'ok') return 0
-  return liveInstrumentWireTrack(read.section.tracks, musicSelection().track)
+  if (read.status !== 'ok') return ''
+  const id = musicSelection().track
+  const t = id ? read.section.tracks.find((x) => x.id === id) : undefined
+  return t && (t.type === 'midi' || t.type === 'instrument' || t.type === 'drum') ? t.id : ''
 }
 
 /**
@@ -134,7 +135,7 @@ export function publishNoteRepeatToEngine(): Promise<void> {
     }
     const payload = noteRepeatSetPayload(getNoteRepeatSettings(), {
       labsOn: labsOn(),
-      track: currentWireTrack(),
+      trackId: currentLiveTrackId(),
       bpm: projectBpmForNoteRepeat()
     })
     try {
@@ -151,30 +152,64 @@ export function publishNoteRepeatToEngine(): Promise<void> {
   return run
 }
 
+/**
+ * How each held pitch was started, so its release uses the same path even if the engine path flips while it is held
+ * (a publish reply lands, Labs or settings change). Otherwise a plain note-on could be "released" by only stopping the
+ * timer, leaving a stuck note.
+ */
+const heldPath = new Map<number, 'note' | 'host-timer'>()
+
 /** Pad/key down: engine path = one note-on; otherwise host-timer scheduler or passthrough. */
 export function noteRepeatPadDown(pitch: number, velocity: number): void {
   const s = getNoteRepeatSettings()
   const path = noteRepeatEmitPath(s, enginePathActive)
-  if (!scheduler || !sink) {
+  if (!scheduler || !sink || path === 'passthrough' || path === 'engine') {
+    scheduler?.stop()
+    heldPath.set(pitch, 'note')
     sink?.({ kind: 'noteOn', pitch, velocity })
     return
   }
-  if (path === 'passthrough' || path === 'engine') {
-    scheduler.stop()
-    sink({ kind: 'noteOn', pitch, velocity })
-    return
-  }
+  heldPath.set(pitch, 'host-timer')
   scheduler.start(s, pitch, velocity, projectBpmForNoteRepeat())
 }
 
-/** Pad/key up. */
+/** Pad/key up: released through the path its pad-down used. */
 export function noteRepeatPadUp(pitch: number): void {
-  const path = noteRepeatEmitPath(getNoteRepeatSettings(), enginePathActive)
+  const path = heldPath.get(pitch) ?? (noteRepeatEmitPath(getNoteRepeatSettings(), enginePathActive) === 'host-timer' ? 'host-timer' : 'note')
+  heldPath.delete(pitch)
   if (path === 'host-timer' && scheduler) {
     scheduler.stop()
     return
   }
   sink?.({ kind: 'noteOff', pitch, velocity: 0 })
+}
+
+/**
+ * The live instrument host starts on Play and is retired on Stop / graph change / service restart, so the engine path
+ * is re-checked whenever the transport starts or stops, and when the engine's transport sequence restarts (new service).
+ * A second check shortly after covers a host that comes up just after the transport event.
+ */
+let lastPlaying: boolean | null = null
+let lastSeq = -1
+let republishTimer: ReturnType<typeof setTimeout> | null = null
+function onTransportForNoteRepeat(raw: unknown): void {
+  const st = raw as { playing?: unknown; seq?: unknown } | null
+  if (!st || typeof st.playing !== 'boolean' || !labsOn()) return
+  const seq = typeof st.seq === 'number' ? st.seq : -1
+  const restarted = seq >= 0 && lastSeq >= 0 && seq < lastSeq
+  lastSeq = seq
+  if (st.playing === lastPlaying && !restarted) return
+  lastPlaying = st.playing
+  void publishNoteRepeatToEngine()
+  if (republishTimer) clearTimeout(republishTimer)
+  republishTimer = setTimeout(() => { republishTimer = null; void publishNoteRepeatToEngine() }, 500)
+}
+if (typeof window !== 'undefined') {
+  try {
+    window.api?.audio?.playback?.onTransportState?.(onTransportForNoteRepeat)
+  } catch {
+    /* no audio bridge in this window */
+  }
 }
 
 if (typeof window !== 'undefined') {

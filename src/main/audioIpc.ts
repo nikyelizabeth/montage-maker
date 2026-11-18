@@ -7,6 +7,8 @@ import { randomUUID } from 'node:crypto'
 import fs from 'node:fs'
 import { normalizeDevicePrefs } from '../shared/audioDevices'
 import { MAX_LOOPBACK_DELAY_FRAMES, sanitizeLoudness, validateRequest } from '../shared/audioProtocol'
+import { noteRepeatWireFields } from '../shared/music/noteRepeat'
+import { liveInstrumentWire } from './instrumentLive'
 import type { RecordOnSignalSettings } from '../shared/music/recordSafe'
 import { findMeasured } from '../shared/audioRoundTrip'
 import { normalizeRoundTripInput } from '../shared/roundTripInput'
@@ -612,11 +614,14 @@ export function registerAudioIpc(handle: Handle): void {
   })
   // R14xbb: Labs note-repeat settings → engine `noteRepeatSet`. Never starts the service (video-only stays service-free).
   // When Labs is off or there is no published instrument host, publishes enabled:false. enginePath=true only when enabled landed.
+  // The renderer sends the track ID; the wire track comes from the running host's own map (a track it does not play = off).
   handle('audio:noteRepeat:set', async (_e, raw: unknown) => {
     if (!enabled()) return { ok: false, error: NOT_ENABLED.error, published: false, enginePath: false }
     const body = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null
     if (!body) return { ok: false, error: 'invalid note repeat settings', published: false, enginePath: false }
-    const checked = validateRequest({ type: 'noteRepeatSet', id: 1, ...body })
+    const wired = noteRepeatWireFields(body, liveInstrumentWire)
+    if (!wired.ok) return { ok: false, error: wired.error, published: false, enginePath: false }
+    const checked = validateRequest({ ...wired.fields, type: 'noteRepeatSet', id: 1 })
     if (!checked.ok) return { ok: false, error: checked.error, published: false, enginePath: false }
     const k = musicAudioService()
     if ('error' in k) return { ok: false, error: k.error, published: false, enginePath: false }

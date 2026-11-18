@@ -1,3 +1,4 @@
+2026-11-18 | FIX-REVIEW-1.6.14-ml | Agent: claude-opus | (this commit) | done | M1-M5 + L1, L2, L4 fixed with tests (L3 deferred: no renderer test-hooks flag, follow-up queue-hold/3802z1ma); full npm test 5931/5921/0 fail/10 skip; build ok
 2026-11-18 | PREP-1.6.14 | Agent: cursor | (this commit) | waiting | re-check: Depends QA-1.6.14 still not done (report Result: waiting; FIX-REVIEW-1.6.14-ml Status: ready / no report); no prep gates or installer check run
 2026-11-18 | PREP-1.6.14 | Agent: cursor | b1f0a6886 | waiting | Depends QA-1.6.14 not done (report Result: waiting; FIX-REVIEW-1.6.14-ml still ready / no report); no prep gates or installer check run
 2026-11-18 | QA-1.6.14 | Agent: cursor | (this commit) | waiting | re-check: Depends FIX-REVIEW-1.6.14-ml still not done (queue/3802z1m Status: ready; no report); REVIEW-1.6.14 done d3b7a78d5; no QA gates run
@@ -701,3 +702,6 @@
 2026-11-18 | R14-transpose | Agent: claude-opus | (this commit) | waiting | autocheck lint:boundaries FAIL is only the 3 stray staged-uncommitted src/renderer/src/musicVideo/ files (outside Owns; agents can't delete) -> Manager: unstage+delete, then mark done + file R14-transpose-b; no code changed; Status stays ready
 2026-11-18 | R14-transpose | Agent: claude-opus | (this commit) | blocked | autocheck run 3 (11b13a7..fe73aa4): unchanged, same 3 stray staged src/renderer/src/musicVideo/ FAIL lines; re-running cannot fix -> Manager: unstage+delete stray files, mark done, file R14-transpose-b; stop re-queuing (each note commit re-triggers the autocheck)
 2026-11-18 | R14-transpose | Agent: claude-opus | (uncommitted) | blocked | autocheck run 4 (fe73aa4..8ebd41c): unchanged, same 3 musicVideo FAIL lines; no commit on purpose to break the autocheck loop -> Manager: unstage+delete src/renderer/src/musicVideo/*, commit these planning notes, mark done, file R14-transpose-b
+
+2026-11-18 | 4845c-TL-frame-consumers-decoders-parts | Agent: Codex | c3d321b65 | waiting | Dependency 4845b-TL-frame-consumers-preview-parts is partial
+2026-11-18 | 4845c-TL-frame-consumers-decoders-parts | Agent: Codex | c3d321b65 | waiting | Dependency 4845b-TL-frame-consumers-preview-parts still reports partial
