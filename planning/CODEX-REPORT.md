@@ -1,8 +1,8 @@
-# QA-1.6.15-rerun
+# PREP-1.6.15
 
 Agent: cursor
 Result: waiting
 
-2nd consecutive waiting session. Depends unmet: FIX-REVIEW-1.6.15-ml still queued at planning/queue/0100z2a-FIX-REVIEW-1.6.15-ml.md (Status: ready). FIX-QA-1.6.15-estimate-btn-a11y done (05c5f6103). QA-1.6.15 prior run blocked then fixed for axe. No gates run this session.
+Depends unmet: FIX-REVIEW-1.6.15-ml still queued at planning/queue/0100z2a-FIX-REVIEW-1.6.15-ml.md (Status: ready; no done report/log). QA-1.6.15-rerun still Result: waiting (needs that FIX first, then gates). FIX-QA-1.6.15-estimate-btn-a11y done (05c5f6103). No version bump, dist, or installer check this session.
 
-See planning/reports/QA-1.6.15-rerun.md and the Rerun section of planning/reports/QA-1.6.15.md.
+See planning/reports/PREP-1.6.15.md.
