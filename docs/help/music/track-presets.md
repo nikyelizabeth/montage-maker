@@ -2,6 +2,8 @@
 
 A **preset** is a named copy of one mixer track's settings that you can recall on another track, in another project, or as a new track.
 
+![Track presets dialog listing a saved strip preset, with Close, Delete and New track from preset](images/track-presets.png)
+
 Two kinds:
 
 - **Strip** — the channel strip only: fader, pan, polarity, input trim, colour and icon, built-in effects, plugins (with their saved settings), sends and output.
