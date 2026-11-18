@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-18T21:20:00Z by cursor)
-Last commit: a97192d54 QA-1.6.15-rerun done (drafts) (cursor)
+Last commit: 1739345ac pin QA-1.6.15-rerun SHA a97192d54 (cursor)
 Done: deps; typecheck; health; audit; bench; build; build:native; npm test 6004/5994/0; qa:ui pr blocking 0; nightly blocking 0; report
 Next action: none — Status done; PREP-1.6.15 may proceed for private drafts
 Failing: none (blocking 0; gallery mediums only)
