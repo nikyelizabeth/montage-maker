@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-18T07:20:00Z by cursor)
-Last commit: (this commit) PREP-1.6.13 done
+Last commit: 746116a13 PREP-1.6.13 done
 Done: package/lock 1.6.13; dist Setup-1.6.13.exe; NSIS vault hash match + vault dark; HANDOFF/CHECKLIST/PREP+RELEASE; typecheck clean; full npm test 5890/5880/0 fail/10 skip; Status done.
 Next action: none (runner R-release-1.6.13)
 Failing: none
