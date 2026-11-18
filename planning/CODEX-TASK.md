@@ -1,35 +1,34 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: 8e4742b50 1.6.11 audio: NATIVE-builtin-fx-tempo-map-wiring (done 2026-11-13; this run was a re-promoted duplicate)
-Done: 1, 2, 3, 4
-Next action: none — task done; runner takes the next queue file.
+Last commit: 6c9035aa7 FEATURE-builtin-fx-presets-ipc: insertPresets list/save/rename/delete/import/export IPC + typed preload bridge (Claude)
+Done: 1, 2, 3 (all in 6c9035aa7 on 2026-11-13; this promotion is a duplicate — re-verified 2026-11-18: insertPresetsIpc+insertPresets 15/15, typecheck clean)
+Next action: none — task closed; runner promotes the next queue file.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (runner's queue-file deletions and untracked Testing/, PluginHost.cpp.tail.txt, vendor/ffmpeg-public-safe/ were dirty on entry and are not mine)
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: NATIVE-builtin-fx-tempo-map-wiring
+Id: FEATURE-builtin-fx-presets-ipc
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: NATIVE-builtin-fx-delay-reverb-chorus
-Owns: native/audio-service/src/Main.cpp (parseGraph `tempo` field, kProtocolVersion), src/shared/audioGraph.ts, src/shared/audioProtocol.ts, src/shared/music/ (graph builder: project tempo map -> graph tempo), test/
-Must-not-touch: native/audio-service/src/Dsp.h processors (done), renderer UI (3589h/3589i), native/third_party
-Tests: typecheck; test/audioInserts*.test.ts, test/builtinFxWiring.test.ts, test/audioProtocolV2.test.ts; `npm run test:native` (audioRenderNative); full npm test + build before the last commit
+Depends: FEATURE-builtin-fx-automation-presets
+Owns: src/main/audioIpc.ts (insert preset handlers only), src/main/insertPresets.ts, src/preload/ (insert preset bridge only), src/shared/audioInserts.ts (preset helpers only), test/
+Must-not-touch: plugin presets (src/main/pluginPresets.ts behaviour), renderer UI (the preset menu is built by 3499uh), native/
+Tests: typecheck; test/insertPresets.test.ts + a new IPC handler test; full npm test + build before the last commit
 
 ## Goal
-Make the tempo-synced delay and the chorus/flanger rate sync follow the PROJECT tempo map live and in export. The engine side landed in NATIVE-builtin-fx-delay-reverb-chorus: `mmrt::GraphSpec::tempo` / `Graph::tempo` (vector of `mmdsp::TempoSeg { int64 sample; double bpm }`, strictly increasing, 20..999 BPM, <= 4096, validated by `Controller::setGraph`), read by `Fx::delay` / `Fx::modulation` per frame at pos0 - lag. Today nothing fills it, so synced inserts fall back to their manual time/rate.
+The renderer can list, save, rename, delete, import and export the user's built-in effect presets through IPC, so 3499uh (UI-builtin-fx-editors) only has to draw the menu.
 
 ## Checkpoints
-1. Protocol 24: graph JSON field `tempo: [[timelineSample, bpm], ...]` parsed in Main.cpp parseGraph (same rules as setGraph) and validated in `validateGraphDescription`; insert kinds 12/13 (chorus, flanger) and a graph with `tempo` need protocol 24 (field-level in `requiredVersion`, like BUILTIN_FX_V2_PROTOCOL). Update the PROTOCOL_VERSION asserts in test/asioDevices, audioProtocolV2, automationWire. Done when: an old-version service never gets kind 12/13 or `tempo`; validator tests refuse unsorted / out-of-range / oversize maps.
-2. Graph builder: the music section's tempo map (the same source as the metronome clicks) is converted to `tempo` segments in timeline samples (exact sample positions of each tempo change, same conversion as the clicks). Done when: a unit test shows a 120 -> 90 BPM project produces [[0,120],[S,90]] with S = the click planner's sample for that bar.
-3. Service live == export: test/native/audioRenderNative.test.ts renders a project with a synced 1/8 delay and a tempo change through the service (live session) and the offline render; outputs identical and the echo at 250.0 ms / 333.33 ms (+-1 sample). Also one chorus and one flanger insert live == export.
-4. Report planning/reports/NATIVE-builtin-fx-tempo-map-wiring.md, HANDOFF/CHECKLIST if a stage step completes.
+1. Main handlers (audioIpc.ts or a small sibling module registered from it): `insertPresets:list` (factory presets read-only + the active profile's user store via `loadInsertPresets(profileDir, crypto)`), `insertPresets:save|rename|delete` (shared `addUserPreset/renameUserPreset/deleteUserPreset`, then `saveInsertPresets`), `insertPresets:import` (open dialog, `.json`, `importInsertPresetFile`), `insertPresets:export` (save dialog, `exportInsertPresetFile`, refused with its message on a protected profile). Use the same profile folder + `CacheCrypto` the plugin presets use (pluginPresets.ts callers). Every payload validated (ids, names, insert body via insertProblem); results are `{ ok, reason }`, never throws to the renderer. Done when: handler tests cover list/save/rename/delete round trip, locked profile refused, damaged store reported as `damaged`, import of a bad file returns the message.
+2. Preload bridge (typed, only these calls). Done when: typecheck passes and a test asserts the bridge exposes exactly these methods.
+3. Report planning/reports/FEATURE-builtin-fx-presets-ipc.md, Status: done.
 
-## Manager decisions (made by claude-opus in NATIVE-builtin-fx-delay-reverb-chorus)
-- No tempo map = synced inserts use the manual time / rate (senior-engineer review: never a silent 120 BPM fallback).
-- Lookup at pos0 - lag (content alignment, same as automation lanes); master chain uses the current graph's map.
-- Chorus and flanger are two types (12, 13) as the approved G4 format note says, not one `modulation` type with a mode; 10/11 stay reserved and are refused by the TS validators.
-- Chorus, flanger and the 8 new presets (v2) stay out of the insert menu until the editors (3589h / 3589i).
+## Manager decisions (from FEATURE-builtin-fx-automation-presets, claude-opus 2026-11-13)
+- Store file: `insertpresets.json` / sealed `insertpresets.enc` in the profile folder (same pattern and aside-on-damage rule as pluginpresets).
+- Factory presets stay in code (FACTORY_PRESETS), never in the user store; `factory.*` ids are refused for user presets.
+- Export from a protected profile is refused (preset data never leaves the encrypted profile store as plaintext); import is allowed (the imported preset is then stored sealed).
+- Preset files: version 1 when a 1.6.10 build can read it, 2 otherwise; a newer version / unknown type / extra params is refused with "made with a newer version"; out-of-range values refused, never clamped; files over 64 KB refused before reading.
