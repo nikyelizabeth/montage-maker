@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-18T13:30:00Z by cursor)
-Last commit: (this commit) PREP-1.6.14 done
+Last commit: d98b7eb1a PREP-1.6.14 done
 Done: Depends QA done (drafts); version 1.6.14; dist Setup-1.6.14.exe; installer vault hash match + vault dark; typecheck clean; full npm test 5931/5921/0 fail; HANDOFF/CHECKLIST/RELEASE/report/log
 Next action: stop — Result: done; runner R-release-1.6.14
 Failing: none
