@@ -3,6 +3,8 @@
 Agent: claude-opus
 Result: done
 
+Re-run note (2026-11-18, claude-opus): the runner re-promoted this task from planning/queue/3499ueb-NATIVE-builtin-fx-tempo-map-wiring.md although it was already done in 8e4742b50 (an ancestor of develop HEAD c8838a8df; Main.cpp parseGraph still reads `tempo`). No code redone. Spot check today: `node --import ./test/ts-hooks.mjs --test test/audioProtocolV2.test.ts test/builtinFxWiring.test.ts` -> tests 14, pass 14, fail 0. Dirty paths on entry (not mine, not committed): Testing/, native/audio-service/src/PluginHost.cpp.tail.txt, vendor/ffmpeg-public-safe/, and the runner's queue-file deletion. Manager: the 3499ueb queue file was a stale duplicate.
+
 Journey status: no journey change. Synced delay / chorus / flanger now follow the project tempo map live and in export; graphs without a synced insert are byte-identical to before (no `tempo` field), so nothing else changes.
 
 ## What / why

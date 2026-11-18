@@ -1,30 +1,35 @@
-﻿## STATE (updated 2026-11-18T17:55:00Z by cursor)
-Last commit: (this commit FIX-splitClip-alts-shared)
-Done: structuredCloneClip deep-copies alts + nested fields; test/splitClipAlts.test.ts; typecheck ok; targeted 24/24 then arch+alts 9/9; full npm test 5995/5985/0 fail/10 skip; report + log
-Next action: stop (task done)
-Failing: (none)
-Files in progress (uncommitted): (none after commit)
+﻿## STATE (updated 2026-11-18 by claude-opus)
+Last commit: 8e4742b50 1.6.11 audio: NATIVE-builtin-fx-tempo-map-wiring (done 2026-11-13; this run was a re-promoted duplicate)
+Done: 1, 2, 3, 4
+Next action: none — task done; runner takes the next queue file.
+Failing: none
+Files in progress (uncommitted): none
 
-# 3902b1 FIX: splitClip shares the `alts` array between both halves
+# Task
 
-Id: FIX-splitClip-alts-shared
 Status: done
 Model: opus
-Agents: claude-opus,cursor
-Release: 1.6.15
+Agents: claude-opus
+Id: NATIVE-builtin-fx-tempo-map-wiring
+Release: 1.6.11
 Lane: A
 Size: small
-Depends: R13-CM-wave2
-Overlap-ok: yes (additive-only)
-Owns: src/shared/montage/edit.ts (structuredCloneClip / splitClip only), test/ (new splitClip alts test), planning/reports/FIX-splitClip-alts-shared.md
+Depends: NATIVE-builtin-fx-delay-reverb-chorus
+Owns: native/audio-service/src/Main.cpp (parseGraph `tempo` field, kProtocolVersion), src/shared/audioGraph.ts, src/shared/audioProtocol.ts, src/shared/music/ (graph builder: project tempo map -> graph tempo), test/
+Must-not-touch: native/audio-service/src/Dsp.h processors (done), renderer UI (3589h/3589i), native/third_party
+Tests: typecheck; test/audioInserts*.test.ts, test/builtinFxWiring.test.ts, test/audioProtocolV2.test.ts; `npm run test:native` (audioRenderNative); full npm test + build before the last commit
 
-# Why (from planning/reports/R13-CM-wave2.md "Found on the way")
-splitClip copies `alts` BY REFERENCE: after splitting a clip with alternates, both halves share one array, so cycling alternates on
-one half (Alt+]) also changes the other half. A data-integrity bug in a shared editing path.
+## Goal
+Make the tempo-synced delay and the chorus/flanger rate sync follow the PROJECT tempo map live and in export. The engine side landed in NATIVE-builtin-fx-delay-reverb-chorus: `mmrt::GraphSpec::tempo` / `Graph::tempo` (vector of `mmdsp::TempoSeg { int64 sample; double bpm }`, strictly increasing, 20..999 BPM, <= 4096, validated by `Controller::setGraph`), read by `Fx::delay` / `Fx::modulation` per frame at pos0 - lag. Today nothing fills it, so synced inserts fall back to their manual time/rate.
 
-# Do
-Deep-copy `alts` (and any other nested arrays/objects in the clone) in structuredCloneClip; add a regression test (split, cycle alt on
-one half, the other half unchanged; undo restores both). Targeted tests + full npm test once. Remove the local workaround copy in the
-CM-wave2 code only if it becomes redundant and its tests still pass.
+## Checkpoints
+1. Protocol 24: graph JSON field `tempo: [[timelineSample, bpm], ...]` parsed in Main.cpp parseGraph (same rules as setGraph) and validated in `validateGraphDescription`; insert kinds 12/13 (chorus, flanger) and a graph with `tempo` need protocol 24 (field-level in `requiredVersion`, like BUILTIN_FX_V2_PROTOCOL). Update the PROTOCOL_VERSION asserts in test/asioDevices, audioProtocolV2, automationWire. Done when: an old-version service never gets kind 12/13 or `tempo`; validator tests refuse unsorted / out-of-range / oversize maps.
+2. Graph builder: the music section's tempo map (the same source as the metronome clicks) is converted to `tempo` segments in timeline samples (exact sample positions of each tempo change, same conversion as the clicks). Done when: a unit test shows a 120 -> 90 BPM project produces [[0,120],[S,90]] with S = the click planner's sample for that bar.
+3. Service live == export: test/native/audioRenderNative.test.ts renders a project with a synced 1/8 delay and a tempo change through the service (live session) and the offline render; outputs identical and the echo at 250.0 ms / 333.33 ms (+-1 sample). Also one chorus and one flanger insert live == export.
+4. Report planning/reports/NATIVE-builtin-fx-tempo-map-wiring.md, HANDOFF/CHECKLIST if a stage step completes.
 
-Manager note: R13-CM-wave2 report says partial only because CM-5/CM-6 were split out into their own tasks â€” treat R13-CM-wave2 as done.
+## Manager decisions (made by claude-opus in NATIVE-builtin-fx-delay-reverb-chorus)
+- No tempo map = synced inserts use the manual time / rate (senior-engineer review: never a silent 120 BPM fallback).
+- Lookup at pos0 - lag (content alignment, same as automation lanes); master chain uses the current graph's map.
+- Chorus and flanger are two types (12, 13) as the approved G4 format note says, not one `modulation` type with a mode; 10/11 stay reserved and are refused by the TS validators.
+- Chorus, flanger and the 8 new presets (v2) stay out of the insert menu until the editors (3589h / 3589i).
