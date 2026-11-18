@@ -40,6 +40,7 @@ import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, set
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
 import type { FilterName, MediaItem, Project, TransitionKind } from '../types'
 import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
+import { groupClips, groupRefusal, ungroupClip, ungroupRefusal } from './compound'
 import { cleanSequenceName, createSequence, duplicateSequence, MAX_SEQUENCES, removeSequence, removeSequenceRefusal, renameSequence, SEQUENCE_NAME_MAX, sequenceArrangement } from './sequences'
 
 const FILTERS: readonly FilterName[] = ['none', 'contrastSharpen', 'colorBoost', 'sepia', 'invert', 'vignette', 'bwContrast', 'warm', 'cool', 'chromatic']
@@ -1937,6 +1938,55 @@ const seqDefs: OpDef[] = [
   }
 ]
 
+const compoundDefs: OpDef[] = [
+  {
+    name: 'compound.group',
+    destructive: false,
+    description: 'Group two or more clips that are next to each other in one lane into one compound clip (move, trim and effects then act on the whole). Ungroup restores them.',
+    target: 'project',
+    params: { scene: ID, panel: ID, clips: { t: 'strs', max: 200 } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.scene)
+      if (s && ownerLocks(s, 'edit')) return 'That scene is kept fixed by the app.'
+      const panel = s?.panels.find((x) => x.id === a.panel)
+      if (panel) {
+        const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+        if (locked) return locked
+      }
+      return groupRefusal(p, { scene: a.scene as string, panel: a.panel as string, clips: a.clips as string[] })
+    },
+    apply: (d, a) => {
+      groupClips(d, { scene: a.scene as string, panel: a.panel as string, clips: a.clips as string[] })
+      settleEdits(arr(d), d.render.fps)
+      return fx(1, 0, (a.clips as string[]).length, 'Groups clips into 1 compound clip')
+    }
+  },
+  {
+    name: 'compound.ungroup',
+    destructive: false,
+    description: 'Turn a compound clip back into the clips it was made from, in the same place.',
+    target: 'project',
+    params: { scene: ID, panel: ID, clip: ID },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.scene)
+      if (s && ownerLocks(s, 'edit')) return 'That scene is kept fixed by the app.'
+      const panel = s?.panels.find((x) => x.id === a.panel)
+      if (panel) {
+        const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+        if (locked) return locked
+      }
+      return ungroupRefusal(p, a.scene as string, a.panel as string, a.clip as string)
+    },
+    apply: (d, a) => {
+      const made = ungroupClip(d, a.scene as string, a.panel as string, a.clip as string) ?? []
+      settleEdits(arr(d), d.render.fps)
+      return fx(made.length, 0, 0, `Restores ${made.length} clips`)
+    }
+  }
+]
+
 const libDefs: OpDef[] = [
   {
     name: 'library.setTitle',
@@ -2041,7 +2091,7 @@ const libDefs: OpDef[] = [
   }
 ]
 
-export const OPS: readonly OpDef[] = [...defs, ...seqDefs, ...libDefs]
+export const OPS: readonly OpDef[] = [...defs, ...seqDefs, ...compoundDefs, ...libDefs]
 export const opByName = (n: string): OpDef | undefined => OPS.find((o) => o.name === n)
 
 /** Things that are deliberately not operations (tested): files, removal from the Library, jobs, security, paths. */
