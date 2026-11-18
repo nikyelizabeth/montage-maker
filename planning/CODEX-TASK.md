@@ -1,40 +1,32 @@
-﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) REVIEW-1.6.14 report
-Done: cp1 prerequisites + diff scope; cp2 full review: 0 critical/high, 5 medium, 4 low (planning/reports/REVIEW-1.6.14.md); cp3 report/log; typecheck clean; targeted 92/92; full npm test 5925/5915/0 fail/10 skip
-Next action: none (task done). Manager: move planning/queue-hold/3802z1m-FIX-REVIEW-1.6.14-ml.md to queue/ before QA-1.6.14
+﻿## STATE (updated 2026-11-18T10:42:00Z by cursor)
+Last commit: (this commit) FIX-unstage-stray-musicVideo report; no product tree change
+Done: unstaged 4 AD musicVideo index entries; path clean; lint:boundaries PASS; full npm test 5925/5915/0 fail/10 skip; report written; Status done
+Next action: stop (task complete)
 Failing: none
 Files in progress (uncommitted): none
 
-# Task
+# 3802y FIX: unstage the stray src/renderer/src/musicVideo/ files (index only)
+
+Id: FIX-unstage-stray-musicVideo
 Status: done
-Model: opus
-Agents: claude-opus
-Id: REVIEW-1.6.14
-Release: 1.6.14
-Requested: 2026-11-13 (PLAN-split-1.6.13-and-1.6.17; manager places)
+Model: haiku
+Agents: claude-opus,cursor
+Release: 1.6.15
 Lane: A
-Size: medium
-Depends: R-release-1.6.13; R12b-sample-pencil, R12b-record-safe-and-signal, R12b-scale-aware-piano-roll, R12b-multi-clip-midi-edit, R12b-synced-sample-preview, R12b-inactive-tracks, R12b-automation-follows-clips, R12b-automation-write-selection, R12b-snap-to-transients, R12b-note-repeat-pads, R12b-disk-streaming-sampler
-Owns: planning/reports/, docs/ release evidence; bounded fix follow-ups only
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; unrelated modules
-Tests: typecheck; targeted audited feature tests; full npm test and npm run build at final checkpoint where applicable
-Start-NOW: no
-Cursor-suitable: no
+Size: tiny
+Depends: none
+Overlap-ok: yes
+Owns: git index entries under src/renderer/src/musicVideo/ only, planning/reports/FIX-unstage-stray-musicVideo.md
+Must-not-touch: everything else (no product code changes)
 
-# Goal
-Independent review of 1.6.14 Pro DAW advanced (part 2).
+# Why
+An earlier R13-CM-wave1 run left 4 files staged as new under src/renderer/src/musicVideo/ (MusicVideoAssists.tsx, assistState.ts,
+cmWave1.ts, musicVideoAssists.css). The real, committed files live in src/renderer/src/store/musicVideo/ and
+src/renderer/src/components/musicVideo/. The stray copies broke lint:boundaries + npm test and made R14-transpose loop ~190 times.
+The manager already moved the stray worktree files to planning/_to_delete/stray-musicVideo-0218/ (kept, not deleted).
 
-## Checkpoints
-1. Confirm dependency reports and exact diff. Done when prerequisites are proved.
-2. Execute this gate. Done when every selected criterion mapped to evidence; no critical/high open.
-3. Record Agent/Result with actual outputs; commit validated work with '1.6.14 <area>: REVIEW-1.6.14 ... (<Agent>)'.
-
-## Binding rules (every task)
-Follow planning/CURRENT-RULES.md and docs/SECURITY.md. Never quarantine security/encryption/recovery/recording-safety tests.
-## Manager note 2026-11-18 01:20
-Full Opus review (not a skim) of all 1.6.14 changes: sample pencil, record-safe + record-on-signal (native R14xa + renderer wiring +
-waiting-for-signal strip), scale-aware piano roll, multi-clip MIDI edit, synced sample preview, inactive tracks, automation follow +
-write selection, snap to transients, note repeat (RT R14xb + engine wiring IPC audio:noteRepeat:set), disk-streaming sampler (native
-RT safety, file IO off the audio thread). Anticipative processing and audio-to-MIDI were moved out of 1.6.14. Critical/high -> FIX
-tasks 3802z1a+ (ready); medium/low -> one combined FIX 3802z1m (ready, runs before QA). Also security: automation exposed commands,
-preload/IPC additions, data safety (additive project format), licensing/brand names.
+# Do
+1. `git status --short src/renderer/src/musicVideo` â€” expect 'AD' entries.
+2. `git restore --staged src/renderer/src/musicVideo` (index only; nothing deleted). Confirm `git status` is clean for that path.
+3. Run npm run lint:boundaries and full npm test once; both must pass. No commit needed unless a tracked file changed.
+4. Short report. Then R14-transpose is done (manager set it); R14-transpose-b follow-up text is in planning/reports/R14-transpose.md.
