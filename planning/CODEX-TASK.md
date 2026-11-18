@@ -1,6 +1,6 @@
-﻿## STATE (updated 2026-11-18T10:45:00Z by cursor)
-Last commit: (this commit) PREP-1.6.14 waiting
-Done: proved Depends QA-1.6.14 is not done (report Result: waiting; FIX-REVIEW-1.6.14-ml still ready / no report)
+﻿## STATE (updated 2026-11-18T10:50:00Z by cursor)
+Last commit: (this commit) PREP-1.6.14 still waiting
+Done: re-proved Depends QA-1.6.14 not done (report Result: waiting; FIX-REVIEW-1.6.14-ml Status: ready; no FIX report)
 Next action: stop — Result: waiting on QA-1.6.14; re-run prep after QA Result: done (drafts)
 Failing: none (no gates run)
 Files in progress (uncommitted): none

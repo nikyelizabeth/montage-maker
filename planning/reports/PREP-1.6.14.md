@@ -2,13 +2,13 @@
 
 Agent: cursor
 Result: waiting
-Date: 2026-11-18
+Date: 2026-11-18 (session re-check after b1f0a6886)
 
 ## Checkpoint 1 — dependencies
 
 | Depend | Status | Evidence |
 |--------|--------|----------|
-| QA-1.6.14 | not done | `planning/reports/QA-1.6.14.md` header `Result: waiting`; depends on FIX-REVIEW-1.6.14-ml still `Status: ready` with no report |
+| QA-1.6.14 | not done | `planning/reports/QA-1.6.14.md` header `Result: waiting`; FIX-REVIEW-1.6.14-ml still `Status: ready` with no report |
 
 Manager note 2026-11-18 01:20: QA report must say `Result: done (drafts)` before prep. Not met.
 
@@ -21,12 +21,7 @@ Select-String -Path planning\reports\QA-1.6.14.md -Pattern "^Result:|^Agent:|^Da
 Agent: cursor
 Result: waiting
 Date: 2026-11-18 (session re-check after 2a9f4dabe)
-Result: done   # (nested line referring to REVIEW-1.6.14, not QA header)
-
-Select-String -Path planning\CODEX-TASK.md -Pattern "^Status:|^Id:|^Depends:"
-Status: ready
-Id: PREP-1.6.14
-Depends: QA-1.6.14
+Result: done   # nested REVIEW-1.6.14 line in same file, not QA header
 
 Test-Path planning\reports\FIX-REVIEW-1.6.14-ml.md
 False
@@ -35,8 +30,8 @@ Select-String -Path planning\queue\3802z1m-FIX-REVIEW-1.6.14-ml.md -Pattern "^St
 Status: ready
 Id: FIX-REVIEW-1.6.14-ml
 
-git log -1 --oneline 92d6d113a
-92d6d113a 1.6.14 qa: QA-1.6.14 still waiting on FIX-REVIEW-1.6.14-ml (Cursor)
+git log -1 --oneline b1f0a6886
+b1f0a6886 1.6.14 prep: PREP-1.6.14 waiting report (Cursor)
 ```
 
 ## Next
