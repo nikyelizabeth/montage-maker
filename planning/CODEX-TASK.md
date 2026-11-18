@@ -1,46 +1,45 @@
-﻿## STATE (updated 2026-11-18T07:05:00Z by cursor)
-Last commit: 193e7c1dc 1.6.13 ui: FIX-QA-1.6.13-nightly-baselines refresh 35 intentional music rows (cursor)
-Done: task complete — 35 music baselines + report + log; gallery leave-to-hold; intentional transport mediums cleared
-Next action: stop (runner picks next)
-Failing: residual menu-bar flicker left alone; gallery → hold 3801z2c
-Files in progress (uncommitted): none for this task (qa-ui shot dirt unrelated; _cmp-nightly Manager: delete)
+﻿## STATE (updated 2026-11-18T07:20:00Z by cursor)
+Last commit: (this commit) PREP-1.6.13 done
+Done: package/lock 1.6.13; dist Setup-1.6.13.exe; NSIS vault hash match + vault dark; HANDOFF/CHECKLIST/PREP+RELEASE; typecheck clean; full npm test 5890/5880/0 fail/10 skip; Status done.
+Next action: none (runner R-release-1.6.13)
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: sonnet
-Agents: cursor,claude-opus
-Id: FIX-QA-1.6.13-nightly-baselines
+Agents: claude-opus,cursor
+Id: PREP-1.6.13
 Release: 1.6.13
 Lane: A
-Size: small
-Depends: QA-1.6.13-rerun
-Owns: test/ui/baselines/music-*.png; test/ui/baselines/gallery-*.png; planning/reports/; planning/app/shots/qa-ui/ (review only)
-Must-not-touch: native/; mixer.css; product code; unrelated baselines; runner/release scripts
+Size: medium
+Depends: QA-1.6.13; FIX-REVIEW-1.6.13-ml; FIX-QA-1.6.13-mixer-tokens-music; QA-1.6.13-rerun
+Owns: docs/HANDOFF.md; docs/CHECKLIST.md; planning/reports/PREP-1.6.13.md
+Must-not-touch: publishing; stable checkout
 Patent: none known
-Tests: npm run qa:ui -- --matrix=nightly after reviewed refresh (or targeted --only rows if the harness supports); typecheck if any code; full npm test once before last commit if baselines-only skip full suite and quote prior QA
-Cursor-suitable: yes
+Tests: QA Result done
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
 # Goal
-Clear residual QA-1.6.13 **nightly** visual mediums (blocking 0 already; does not block private-draft PREP). After FIX-QA-1.6.13-mixer-tokens-music refreshed pr mirage/light/hc music baselines, nightly still fails on non-pr music themes and ultrawide 3440 music/gallery.
-
-Quoted nightly summary (QA-1.6.13-rerun):
-```
-Result: PASS (no critical/high failure)
-Checks: 2873 | pass 2818 | fail 50 | untested 5 | blocking 0
-Mode: full (nightly matrix)
-```
+Prep 1.6.13 for release-auto.
 
 ## Checkpoints
-1. **Review.** Compare failing nightly music rows (studio/hardware/gray/pink/hc-light Ã— 1366/1920; mirage+themes Ã— 3440) and gallery 3440/extra-theme rows to actuals in the transport/gallery regions from `planning/reports/qa-ui-1.6.12.md` failure table. Done when: report UI self-review table says intentional chrome drift vs noise for each group.
-2. **Refresh owned rows only.** If deliberate (same 1.6.13 transport icon/chrome as pr music refresh), copy only those failing baselines from `planning/app/shots/qa-ui/` â†’ `test/ui/baselines/`. Never blanket `--update`. Re-run nightly (or equivalent) until those mediums are 0 or remaining noise is documented. Done when: music nightly mediums 0 for reviewed intentional rows, or Result partial with cause.
-3. **Gallery.** Prefer coordinating with queue-hold `3801z2c-FIX-QA-1.6.13-gallery-visual-polish` (pr mirage/hc 1366@100). Extend refresh only if the same intentional diff appears on studio/hardware/gray/pink/hc-light/3440. Done when: gallery plan stated (refresh vs leave vs leave-to-hold).
-4. **Report.** `planning/reports/FIX-QA-1.6.13-nightly-baselines.md` with Agent/Result and quoted qa:ui summary.
+1. Docs + notes refreshed. Done when report lists QA sha.
+2. No critical/high open.
 
-## Manager decisions
-- Do not blind-refresh. Prefer leave alone if sub-threshold flicker.
-- Allowlist must never grow.
-- Private-draft PREP may proceed without this (QA Result done; blocking 0).
 
 ## Binding rules (every task)
-- Follow planning/CURRENT-RULES.md.
-- Commit: `1.6.13 ui: FIX-QA-1.6.13-nightly-baselines ... (<Agent>)`.
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- No trademark product names in UI/help; Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial.
+- Commit rule: after relevant tests pass, commit on develop with "<release> <area>: <Id> ... (<Agent>)".
+- Unfinished controls stay dark/labelled; never mark mocks done.
+
+## Manager note 2026-11-17 19:33
+Repeat the 1.6.12 installer check: silent-install the NSIS installer to a %TEMP% test folder on desktop 2/3/4 (never over the
+owner's install, profiles or keys), confirm resources\vault\mm-vault.exe + .sha256 match, vault stays dark without MM_KEY_VAULT=1,
+then silent-uninstall and remove the temp data. Record it in the prep report.
