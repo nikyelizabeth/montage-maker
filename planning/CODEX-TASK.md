@@ -1,32 +1,33 @@
-﻿## STATE (updated 2026-11-18T14:52:00Z by cursor)
-Last commit: 91cb2b7e3 docs: commit R14-anchor-ui leftovers (clipAnchor allow-list, help, command map) so lane-b merges are not blocked (cursor)
-Done: Diffed 3 docs — all belong to R14-anchor-ui; committed (not restored). Added id music.clipAnchor reviewed (focus-only, local). typecheck, docs:map:check, lint:boundaries, commands+automation 53/53, full npm test 5950/5940/0 fail/10 skip. Report written. Status done.
-Next action: none (task done)
+﻿## STATE (updated 2026-11-18 by claude-opus)
+Last commit: (this commit) cp2 sealed protected records
+Done: cp2 — protected items' detection + correction sealed with the area key (src/main/library/musicAnalysisSealed.ts, `<Library>/cache/<area>/music`), unsealed after unlock/restart; test/musicAnalysisSealed.test.ts 3/3.
+Next action: cp1 UI (MusicAnalysisPanel in SampleBrowser, command `library.analyseMusic`), then cp3 help.
 Failing: none
 Files in progress (uncommitted): none
 
-# 3901d0 FIX: uncommitted doc edits in develop block lane B merges
-
-Id: FIX-commit-or-restore-docs-leftovers
-Status: done
+# Task
+Status: ready
 Model: opus
-Agents: claude-opus,cursor
-Release: 1.6.15
+Agents: claude-opus
+Id: R14-analysis-NF6-ui
+Release: 1.6.16
 Lane: A
-Size: tiny
-Depends: none
-Overlap-ok: yes
-Owns: docs/automation/exposed-commands.json, docs/help/music-video/anchors.md, docs/spec/2026-11-03-ui-command-map.md, planning/reports/FIX-commit-or-restore-docs-leftovers.md
-Must-not-touch: product code, runner/release scripts
+Size: medium
+Depends: R14-analysis-NF6 (detectors, cache, corrections, IPC: done, see planning/reports/R14-analysis-NF6.md)
+Owns: new renderer panel/section for "Detect tempo" / "Key & chords" (Library item Inspector / Sample browser), src/main/library/musicAnalysis*.ts, src/shared/music/musicAnalysisStore.ts, new test files, docs/help (new page + COVERAGE row), docs/spec/2026-11-17-music-analysis-detectors.md
+Must-not-touch: stable checkout/data; runner/release scripts; src/shared/music/musicDetect.ts DSP (except a bug fix with a fixture); planning/queue*
+Tests: npm run typecheck; test/musicAnalysis*.test.ts + new UI test; full npm test + build before the last commit; 1-2 harness shots
+Patent: planning/legal/PATENT-CHECKLIST.md section E ("Key & chords", "Detect tempo") â€” UI names exactly these neutral names
 
-# Why
-Since ~05:57 every lane-b ff-only merge fails: "Your local changes to the following files would be overwritten by merge" —
-develop's worktree has uncommitted edits in the 3 Owns files (likely left by the 4848 TL-compound-ops agent).
+# Goal
+Make NF-6 usable: show detected tempo/beats, key and chords with confidence for a Library audio item, let the user correct them (and reset to detected), and keep protected items' corrections safe across lock/restart.
 
-# Do
-1. `git diff` each of the 3 files. Decide per file: it belongs to an already committed feature (e.g. 4848 compound ops or R14 anchors)
-   -> commit it with a clear message after `npm run docs:map:check`/command-map test; or it is stale/accidental -> `git restore <file>`.
-   exposed-commands.json is security-reviewed: only commit an added id if its command is already committed and safe (local, token +
-   scope, no secrets/network); list any added id in the report. No deletion of files.
-2. Run test/commands.test.ts + lint:boundaries + full npm test once. `git status --short` must be clean for those files.
-3. Short report.
+## Checkpoints
+1. UI: on a Library audio item (Inspector or Sample browser, whichever already hosts "Find loop"), an "Analyse" action (command registry id, Ctrl K findable) calling `window.api.library.musicDetect`; shows bpm + confidence, key + confidence, chord list (first N, with "no chord" as N). Corrections: bpm field with Halve / Double, key picker incl. "No key", chord label edit over a selected segment, "Reset to detected" (`musicCorrect(id, null)`). Shared components + tokens only; every theme; low confidence shown as a muted "uncertain" chip, not a paragraph. Done when a UI test drives detect -> correct -> reset against a fake api, and 1-2 harness shots exist (self-review table vs the design standard).
+2. Protected corrections persistence: store protected items' detection + correction encrypted with the area/domain key (pattern: `encryptedPeakStore` in src/main/audioPeaks.ts), never the shared cache or the profile app file; readable only while the area is unlocked. Done when a test shows no plaintext on disk and lock -> unlock -> correction still there.
+3. Help: docs/help page "Detect tempo and Key & chords" (what it does, confidence, how to correct, protected-item behaviour, known limits from the spec doc), COVERAGE row, offline help regenerated; harness shots in the page. Done when help tests pass.
+
+## Manager decisions
+- Analysis stays on request (no background auto-analysis) in this task.
+- Analysis never runs on the main or audio thread (worker exists: src/main/workers/music-worker.ts).
+- Automation exposure of the new command id: only if stated in the report (exposed-commands.json is security-reviewed).

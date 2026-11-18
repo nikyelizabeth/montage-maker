@@ -3,12 +3,15 @@
  * are injected (production: `musicAnalysisLive.ts`, detection in a worker thread), so this file is testable with fakes.
  *
  * Storage rule (see `musicAnalysisStore.ts`): protected items' detections and corrections stay in the private in-memory
- * maps (cleared on lock) and are never persisted or put in the shared cache; only shared entries are handed to `persist`.
+ * maps (cleared on lock) and are never put in the shared cache or the shared snapshot; only shared entries are handed to
+ * `persist`. A protected item's record is written only through `sealed` (encrypted with its area key) and read back from
+ * there after a lock -> unlock or a restart.
  */
 import { MUSIC_MAX_SECONDS, type MusicDetection } from '../../shared/music/musicDetect'
 import {
-  clearPrivate, createMusicStore, effectiveMusic, loadShared, setCorrection, snapshotShared, storeDetection,
-  storedCorrection, storedDetection, validateCorrection, type EffectiveMusic, type MusicSnapshot, type MusicStore
+  clearPrivate, createMusicStore, effectiveMusic, loadPrivateRecord, loadShared, privateRecord, setCorrection, snapshotShared,
+  storeDetection, storedCorrection, storedDetection, validateCorrection, type EffectiveMusic, type MusicSnapshot, type MusicStore,
+  type PrivateMusicRecord
 } from '../../shared/music/musicAnalysisStore'
 import type { LoopSource } from './loopFind'
 
@@ -23,6 +26,14 @@ export interface MusicDeps {
   persist: (snapshot: MusicSnapshot) => Promise<void>
   /** Reads the last shared snapshot, or null (none, or the profile is locked). */
   restore: () => Promise<unknown>
+  /**
+   * Protected items' records sealed with their area key (`musicAnalysisSealed.ts`). `read` gives null while the area is
+   * locked; `write` throws then. Absent: protected results stay in memory only until the next lock.
+   */
+  sealed?: {
+    read: (assetId: string) => Promise<unknown>
+    write: (assetId: string, record: PrivateMusicRecord) => Promise<void>
+  }
 }
 
 export type MusicResult = { ok: true; music: EffectiveMusic } | { ok: false; error: string }
@@ -60,13 +71,21 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
     }
     return restored
   }
-  const save = async (s: LoopSource): Promise<void> => {
-    if (s.protected) return
+  const save = async (id: string, s: LoopSource): Promise<void> => {
     try {
-      await deps.persist(snapshotShared(store))
+      if (!s.protected) return await deps.persist(snapshotShared(store))
+      const rec = privateRecord(store, s)
+      if (rec && deps.sealed) await deps.sealed.write(id, rec)
     } catch {
       // Kept in memory; the next change writes again (e.g. after unlock).
     }
+  }
+  /** A protected item not in memory (first use, or after a lock): load its sealed record while the area is unlocked. */
+  const unseal = async (id: string, s: LoopSource): Promise<void> => {
+    if (!s.protected || !deps.sealed || storedDetection(store, s)) return
+    const raw = await deps.sealed.read(id).catch(() => null)
+    // Locked while reading: the lock already cleared memory, so do not put the record back.
+    if (raw && valid(await deps.lookup(id))) loadPrivateRecord(store, s, raw)
   }
   const effective = (s: LoopSource): EffectiveMusic | null => {
     const d = storedDetection(store, s)
@@ -78,12 +97,15 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
     async stored(id) {
       await ensureRestored()
       const s = await deps.lookup(id)
-      return valid(s) ? effective(s) : null
+      if (!valid(s)) return null
+      await unseal(id, s)
+      return effective(s)
     },
     async detect(id, signal) {
       await ensureRestored()
       const s = await deps.lookup(id)
       if (!valid(s)) return { ok: false, error: UNAVAILABLE }
+      await unseal(id, s)
       const had = effective(s)
       if (had) return { ok: true, music: had }
       const jobKey = `${s.protected ? 'p' : 's'}|${s.contentHash}|${s.sampleRate}`
@@ -96,7 +118,7 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
           // A protected area locked while the job ran: drop the result rather than hold it in memory after the clear.
           if (s.protected && !valid(await deps.lookup(id))) return { ok: false, error: UNAVAILABLE }
           storeDetection(store, s, d, samples.length)
-          await save(s)
+          await save(id, s)
           return { ok: true, music: effective(s)! }
         } catch (e) {
           return { ok: false, error: e instanceof Error ? e.message : 'The audio could not be analysed.' }
@@ -111,13 +133,14 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
       await ensureRestored()
       const s = await deps.lookup(id)
       if (!valid(s)) return { ok: false, error: UNAVAILABLE }
+      await unseal(id, s)
       if (!storedDetection(store, s)) return { ok: false, error: 'Analyse this item first.' }
       try {
         setCorrection(store, s, correction === null ? null : validateCorrection(correction))
       } catch (e) {
         return { ok: false, error: e instanceof Error ? e.message : 'The correction is not valid.' }
       }
-      await save(s)
+      await save(id, s)
       return { ok: true, music: effective(s)! }
     },
     clearPrivate: () => clearPrivate(store)

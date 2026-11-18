@@ -224,6 +224,41 @@ export function loadShared(store: MusicStore, raw: unknown): number {
   return kept
 }
 
+// ---- protected items: one sealed record per item -----------------------------------------------------------------
+
+/**
+ * A protected item's detection and correction, which the caller seals with the item's area key (never in a snapshot,
+ * never the shared cache, never the profile app file). `key` is the item's `musicKey`: a record of older content is ignored.
+ */
+export interface PrivateMusicRecord {
+  version: 1
+  key: string
+  detection: AnalysisData
+  correction: MusicCorrection | null
+}
+
+/** The record to seal for a protected item, or null (not protected, or nothing detected yet). */
+export function privateRecord(store: MusicStore, ref: MusicKeyRef): PrivateMusicRecord | null {
+  if (!ref.protected) return null
+  const detection = storedDetection(store, ref)
+  return detection ? { version: 1, key: musicKey(ref), detection, correction: storedCorrection(store, ref) } : null
+}
+
+/** Loads an unsealed record into the private maps. False (nothing loaded) when it is invalid, foreign or of older content. */
+export function loadPrivateRecord(store: MusicStore, ref: MusicKeyRef, raw: unknown): boolean {
+  if (!ref.protected || !isObj(raw) || raw.version !== 1 || raw.key !== musicKey(ref)) return false
+  try {
+    const d = validateAnalysisData(raw.detection)
+    if (d.sampleRate !== ref.sampleRate || d.lengthSamples === undefined) return false
+    const c = raw.correction === null || raw.correction === undefined ? null : validateCorrection(raw.correction)
+    store.caches.private.set(musicKey(ref), d)
+    setCorrection(store, ref, c)
+    return true
+  } catch {
+    return false
+  }
+}
+
 /** Clears protected entries (on lock). */
 export function clearPrivate(store: MusicStore): void {
   for (const [k] of store.caches.private) if (MUSIC_KEY_RE.test(k)) store.caches.private.delete(k)
