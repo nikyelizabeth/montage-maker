@@ -3,7 +3,7 @@
 Agent: cursor
 Result: done (drafts)
 Commit under test: 069032932
-Output: (this commit)
+Output: a97192d54
 
 ## Journey status
 No new journey regressions. Full npm test 6004 / pass 5994 / fail 0 / skipped 10 after FIX-REVIEW-1.6.15-ml.

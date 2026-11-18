@@ -4,7 +4,8 @@ Agent: cursor
 Result: **done (drafts)**  
 Commit under test: `069032932` on develop (package.json still 1.6.14; bump owned by PREP/R)  
 Date: 2026-11-18  
-Id: QA-1.6.15-rerun
+Id: QA-1.6.15-rerun  
+Report commit: `a97192d54`
 
 ## Journey status
 No new journey regressions beyond full unit suite + qa:ui matrices. Combined / Music Video / export paths covered by `npm test` (0 fail). FIX-REVIEW-1.6.15-ml (follower, REC idle, hits/takes, Ctrl K assists) landed before this rerun; unit coverage for those paths is in the suite (6004 / 5994 pass).
