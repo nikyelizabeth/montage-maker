@@ -3769,11 +3769,11 @@ app.whenReady().then(async () => {
     // The window's own memory (project, recent list, Library) is dropped by reloading it, so neither side of a decoy session can show the other.
     onDecoyChange: () => win?.webContents.reloadIgnoringCache(),
     beforeLock: (recordingFlushKey) => {
-      disposeRetroMidiNow() // Capture MIDI history: RAM rings empty before anything else runs
       setHomePreviewBlocked(false) // take ends with the lock; Home preview gen may resume after unlock
       void stopRecordingSafely('lock', recordingFlushKey).finally(() => stopAudioService()) // synchronous writer-only key copy; ordinary access is already denied
       freezeBrowserWindows() // the extra Browser windows are destroyed next; remember them first
       closeViews()
+      disposeRetroMidiNow() // Capture MIDI history: RAM rings are empty before this synchronous hook returns
       cancelPluginScan() // scanner children stop; the in-memory plugin list is dropped (DAW-E2)
       documentLifetime.invalidate() // The locked-first security gate already denies grants; invalidate in this same synchronous hook.
       resetPlayback()

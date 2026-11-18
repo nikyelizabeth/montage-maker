@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { MusicCommand } from '../../../../shared/music/model'
 import { musicCommand } from '../../store/musicEdits'
+import { retroMidiCapture, retroMidiState, type RetroMidiState } from '../../store/retrospectiveMidi'
 import { useMusicSelection } from '../../store/musicSelection'
 import { registerCommands, runCommand } from '../../store/commands'
 import { IconButton } from '../../ui'
@@ -8,10 +8,7 @@ import { IconButton } from '../../ui'
 /** How often the button asks main for its state (and so keeps the history read) while mounted, in milliseconds. */
 const STATE_MS = 1000
 
-type RetroState = { ready: boolean; track: string | null; notes: boolean; reason?: string }
-type RetroReply = { ok: boolean; error?: string; state?: RetroState; capture?: { command: MusicCommand; notes: number; trackId: string } }
-const midiRetro = (request: unknown): Promise<RetroReply> =>
-  Promise.resolve(window.api.audio.midiRetro(request) as Promise<RetroReply>).catch(() => ({ ok: false, error: 'Capture MIDI is not available.' }))
+type RetroState = RetroMidiState
 
 /**
  * Capture MIDI (R12b, retrospective record): one transport button + the `music.captureMidi` registry binding. Main keeps a RAM
@@ -38,7 +35,7 @@ export function RetrospectiveMidiCapture({ engineReady, playhead, disabledWhy, o
     if (!engineReady) { setState(null); return }
     let live = true
     const ask = (): void => {
-      void midiRetro({ action: 'state', trackIds: key ? key.split(',') : [] }).then((r) => {
+      void retroMidiState(key ? key.split(',') : []).then((r) => {
         if (live) setState(r.ok && r.state ? r.state : { ready: false, track: null, notes: false, reason: r.error ?? 'Capture MIDI is not available' })
       })
     }
@@ -51,7 +48,7 @@ export function RetrospectiveMidiCapture({ engineReady, playhead, disabledWhy, o
     if (busy) return
     setBusy(true)
     try {
-      const r = await midiRetro({ action: 'capture', trackIds: key ? key.split(',') : [], atSample: Math.max(0, Math.round(playheadRef.current)) })
+      const r = await retroMidiCapture(key ? key.split(',') : [], playheadRef.current)
       if (r.state) setState(r.state)
       if (!r.ok || !r.capture) return onResult(r.error ?? 'Nothing to capture.')
       const refused = musicCommand(r.capture.command)
@@ -75,7 +72,8 @@ export function RetrospectiveMidiCapture({ engineReady, playhead, disabledWhy, o
       disabled={why !== undefined}
       onClick={() => void runCommand('music.captureMidi')}
     >
-      ⤺
+      {/* "Pull into a clip": deliberately unlike the loop arrow next to it. */}
+      ⤓
     </IconButton>
   )
 }

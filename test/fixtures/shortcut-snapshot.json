@@ -1473,6 +1473,13 @@
     "local": false,
     "menu": []
   },
+  "music.captureMidi": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "piano.addNote": {
     "shortcut": "Insert",
     "also": [],

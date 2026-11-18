@@ -79,6 +79,7 @@ Regenerate the historical table with `npm run help:coverage:gen` (`scripts/gen-h
 | Source | Feature/candidate | Page presence | Coverage state |
 |---|---|---|---|
 | REACH-16 / PLAN-reachable #16 | Music transport in menus (Play / stop + Record MIDI) | present: [music/basics.md](music/basics.md), [music/recording.md](music/recording.md) | present / tested (Edit › Playback + Ctrl K + transport; harness `reach-16-music-transport-menu.mjs`) |
+| R12b-retrospective-midi-record-b | Capture MIDI (retrospective record: newest phrase → one clip, one undo step) | present: [music/retrospective-midi-record.md](music/retrospective-midi-record.md) | present / tested (transport button + Ctrl K `music.captureMidi`; `test/retrospectiveMidiHost.test.ts`; harness `r12b-retro-midi.mjs` with the test MIDI input) |
 
 ## Reachable-features sweep — Mixer plugin manager two-pane (REACH-19)
 
