@@ -9,7 +9,7 @@
  */
 import { automationAtSample, automationRange, type AutomationCurve, type AutomationProp } from './automation'
 import { findLane, newLaneCommand, staticValue, type LaneRef } from './automationControl'
-import { posAtSample } from './automationLane'
+import { pointSample, posAtSample } from './automationLane'
 import type { AutomationCommand } from './automationOps'
 import type { MusicCommand, MusicSection } from './model'
 import type { TempoMap } from './timebase'
@@ -80,6 +80,43 @@ function endsForRange(
 }
 
 /**
+ * Guard points one position outside [lo, hi] holding what the curve plays there NOW, so a range write changes nothing
+ * outside the selection (no ramp into the range from the previous point, no hold of the written value after it).
+ * Skipped where a point already sits, before position 0, or where the curve outside is already the written value with
+ * no point beyond it. Exact for linear segments; an eased segment that crosses the edge is re-shaped up to the guard.
+ */
+function guardCommands(
+  curve: AutomationCurve | undefined,
+  curveId: string,
+  anchor: AutomationCurve['anchor'],
+  ends: { lo: number; hi: number },
+  newLo: number,
+  newHi: number,
+  fallback: number,
+  tempo?: TempoMap
+): AutomationCommand[] {
+  const points = curve?.points ?? []
+  const have = new Set(points.map((p) => p.pos))
+  const orig = (pos: number): number | null => {
+    if (!curve) return fallback
+    const s = pointSample({ anchor } as AutomationCurve, pos, tempo)
+    return s === null ? null : automationAtSample(curve, s, fallback, tempo)
+  }
+  const out: AutomationCommand[] = []
+  const pre = ends.lo - 1
+  if (pre >= 0 && !have.has(pre)) {
+    const v = orig(pre)
+    if (v !== null && (points.some((p) => p.pos < ends.lo) || v !== newLo)) out.push({ op: 'automationAddPoint', curveId, pos: pre, v, e: { k: 'linear' } })
+  }
+  const post = ends.hi + 1
+  if (!have.has(post)) {
+    const v = orig(post)
+    if (v !== null && (points.some((p) => p.pos > ends.hi) || v !== newHi)) out.push({ op: 'automationAddPoint', curveId, pos: post, v, e: { k: 'linear' } })
+  }
+  return out
+}
+
+/**
  * Replace points inside the range with a flat hold of `value` (start + end). Creates the lane when missing.
  * Same structure as recording a constant gesture (`recordCommand`).
  */
@@ -112,6 +149,7 @@ export function planWriteCurrentValue(
       have.add(pos)
     }
   }
+  cmds.push(...guardCommands(existing ?? undefined, curveId, anchor, ends, v, v, staticValue(section, lane), opts.tempo))
   for (const p of existing?.points ?? []) {
     if (p.pos > ends.lo && p.pos < ends.hi) cmds.push({ op: 'automationRemovePoint', curveId, pos: p.pos })
   }
@@ -226,13 +264,18 @@ export function planRelativeWrite(
   const bump = (v: number): number => Math.min(max, Math.max(min, v + delta))
 
   // Ensure start/end hold the offset relative to what the curve plays there now.
+  const fallback = curve.points[0]?.v ?? 0
+  const edgeV: number[] = []
   for (const pos of [ends.lo, ends.hi]) {
     const sample = pos === ends.lo ? range.startSample : Math.max(range.startSample, range.endSample - 1)
-    const cur = automationAtSample(curve, sample, curve.points[0]?.v ?? 0, opts.tempo)
+    const cur = automationAtSample(curve, sample, fallback, opts.tempo)
     const v = bump(cur)
+    edgeV.push(v)
+    if (pos === ends.hi && ends.hi === ends.lo) continue
     if (have.has(pos)) cmds.push({ op: 'automationSetPoint', curveId, pos, v, e: { k: 'linear' } })
     else cmds.push({ op: 'automationAddPoint', curveId, pos, v, e: { k: 'linear' } })
   }
+  cmds.push(...guardCommands(curve, curveId, curve.anchor, ends, edgeV[0]!, edgeV[1]!, fallback, opts.tempo))
   for (const p of inside) {
     if (p.pos === ends.lo || p.pos === ends.hi) continue
     cmds.push({ op: 'automationSetPoint', curveId, pos: p.pos, v: bump(p.v) })

@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { SAMPLE_RATES, secondsToSamples as timebaseSecondsToSamples } from '../../../shared/music/timebase'
 import { locateMusic, setMusicPlayhead } from './musicTransport'
+import { linkLocateAllowed } from './monitorRecord'
 
 /** The linked playhead time (seconds) the one Combined overlay draws; written by the video timeline's draw loop. */
 let shownSeconds = 0
@@ -64,8 +65,13 @@ export function scrubCombined(seconds: number): void {
   videoSeekedLinked(Math.max(0, Math.round(seconds * link.fps) / link.fps))
 }
 
-/** Video scrub/seek -> music playhead (sync shown position at once; the engine locate follows). */
+/**
+ * Video scrub/seek -> music playhead (sync shown position at once; the engine locate follows). While a take records the
+ * music transport is left alone (a locate would move the take's audio away from where it is placed); the picture alone
+ * moves, and the transport follower brings it back to the recording position.
+ */
 export function videoSeekedLinked(seconds: number): void {
+  if (!linkLocateAllowed()) return
   const samples = linkedSecondsToMusicSamples(seconds, sampleRate)
   setMusicPlayhead(samples)
   void locateMusic(samples)

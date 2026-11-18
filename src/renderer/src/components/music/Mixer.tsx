@@ -270,6 +270,11 @@ interface FaderGesture { starts: Record<string, number>; latest: Record<string, 
 type MixTrack = MusicSection['tracks'][number]
 type MixArm = NonNullable<ReturnType<typeof stripArm>>
 
+/** Labs + live rec status: strip reason / arm title when the track is armed and waiting below the threshold. */
+export function waitingForSignalArmReason(labsOn: boolean, waitingForSignal: boolean | undefined): string | null {
+  return labsOn === true && waitingForSignal === true ? 'Waiting for signal' : null
+}
+
 /** The record-arm button: on the M / S / R row of the full Mix view, inside the strip menu of the docked mixer. */
 function ArmButton({ track, ordinal, arm, onWhy }: { track: MixTrack; ordinal: number; arm: MixArm; onWhy: (why: string | null) => void }): React.JSX.Element {
   return (
@@ -498,6 +503,10 @@ function stripArmState(track: MusicSection['tracks'][number], ordinal: number, r
     ? stripArm(ordinal, rec.available ? { available: true, deviceInputs: rec.status?.deviceInputs ?? 0, tracks: rec.status?.tracks ?? [] } : null)
     : null
   if (liveArm && track.inactive === true) return { ...liveArm, armed: false, enabled: false, reason: armSafeReasonLabel('inactive') }
+  const waitingReason = liveArm
+    ? waitingForSignalArmReason(labsFlagEnabled(RECORD_SAFE_LABS_ID), rec.status?.tracks[ordinal]?.waitingForSignal)
+    : null
+  if (liveArm && waitingReason) return { ...liveArm, reason: waitingReason }
   return track.type === 'audio'
     ? (liveArm ?? { inputLabel: null, armed: false, enabled: false, reason: isViewWindow() ? 'Record arm works in the main Music window (pop-out cannot reach the recorder yet).' : 'No audio input is open. Choose an input in device setup.' })
     : null

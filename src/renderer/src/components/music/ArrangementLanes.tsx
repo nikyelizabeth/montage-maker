@@ -25,7 +25,8 @@ const peakCache = new Map<string, Promise<Peaks | null>>()
 /** DAW-CARRY-5b: sources kept in memory (editor and Arrangement pop-out); the least recently used one is dropped beyond it. */
 const PEAK_CACHE_MAX = 96
 
-function peaksOf(ref: string, mediaId: string, channels: number, sampleRate: number): Promise<Peaks | null> {
+/** Also read by the Music Video energy curve (components/musicVideo/MusicVideoAssists), so one peaks fetch serves both. */
+export function peaksOf(ref: string, mediaId: string, channels: number, sampleRate: number): Promise<Peaks | null> {
   const key = `${sampleRate}|${mediaId}|${ref}`
   let p = peakCache.get(key)
   if (p) {

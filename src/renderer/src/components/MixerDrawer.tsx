@@ -78,7 +78,7 @@ export function MixerDrawerBar({ combined = false }: { combined?: boolean }): Re
       <span className="muted small">
         Master {dbText(mix.master)} · Limiter {mix.limiter ? 'on' : 'off'} · {mix.normalize ? `Loudness target ${mix.normalize.target} LUFS` : 'Loudness not normalized'}
       </span>
-      {/* Combined: the song lanes' Height and Zoom controls dock here (portal from Arrangement); Snap, Suggested cuts and Coverage have no backing feature and are not shown. */}
+      {/* Combined: the song lanes' Height and Zoom controls (portal from Arrangement) and the Energy / Suggested cuts / Coverage assists (portal from musicVideo/MusicVideoAssists) dock here. */}
       {combined && <div className="mixer-drawer-bar-right" data-testid="combined-bar-slot" />}
     </div>
   )

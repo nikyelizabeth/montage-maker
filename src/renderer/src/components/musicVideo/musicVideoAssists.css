@@ -1,0 +1,46 @@
+/* Music Video assists (CM-1 energy, CM-2 suggested cuts, CM-7 coverage): over the video part of the Combined timeline,
+   under the one playhead (z 20). Theme tokens only; the overlay takes no pointer events except its chips, gaps and card. */
+.mv-assist-frame { position: absolute; top: 0; left: 0; right: 0; pointer-events: none; z-index: 18; }
+.mv-assist-clip { position: absolute; top: 0; bottom: 0; right: 0; overflow: hidden; pointer-events: none; }
+
+.mv-energy { position: absolute; left: 0; bottom: 0; pointer-events: none; }
+.mv-energy path { fill: var(--accent-soft); stroke: var(--accent-2); stroke-width: 1; opacity: 0.85; }
+
+.mv-coverage-strip { position: absolute; top: 0; left: 0; right: 0; height: 14px; }
+.mv-cov-seg {
+  position: absolute; top: 0; height: 14px; box-sizing: border-box; overflow: hidden; white-space: nowrap;
+  border-left: 1px solid var(--border); background: color-mix(in srgb, var(--warn) 22%, transparent);
+  color: var(--text); font-size: var(--font-xs); line-height: 14px; padding-inline: 4px;
+}
+.mv-cov-seg.is-full { background: color-mix(in srgb, var(--ok) 18%, transparent); }
+
+.mv-gap {
+  position: absolute; top: 14px; bottom: 0; box-sizing: border-box; border: 1px dashed var(--warn);
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--warn) 16%, transparent) 0 6px, transparent 6px 12px);
+  pointer-events: auto;
+}
+/* A chip on the panel colour so it reads over any clip (black fillers included) in every theme; below the ✂ chips. */
+.mv-gap-label {
+  position: absolute; top: 28px; left: 50%; transform: translateX(-50%); font-size: var(--font-xs); white-space: nowrap;
+  color: var(--text); background: var(--panel); border: 1px solid var(--warn); border-radius: 4px; padding: 0 6px;
+}
+
+.mv-ghost { position: absolute; top: 14px; bottom: 0; width: 0; border-left: 1px dashed var(--accent-2); }
+.mv-ghost.is-open { border-left-style: solid; }
+.mv-ghost .mv-ghost-chip {
+  position: absolute; top: 0; left: -12px; min-width: 24px; min-height: 24px; padding: 0; pointer-events: auto;
+  background: var(--panel-2); border: 1px solid var(--accent-2); border-radius: 4px; font-size: var(--font-xs);
+}
+
+.mv-cut-card {
+  position: absolute; top: 40px; transform: translateX(8px); z-index: 30; pointer-events: auto; min-width: 220px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px;
+  box-shadow: var(--shadow-2);
+}
+.mv-cut-title { font-size: var(--font-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent-2); margin-bottom: 4px; }
+.mv-cut-actions { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
+
+.mv-assist-bar { display: flex; align-items: center; gap: 4px; min-width: 0; margin-right: 12px; }
+.mv-assist-bar .mv-assist-density { margin: 0; }
+.mv-assist-bar .mv-assist-density label { display: none; }
+.mv-assist-summary { white-space: nowrap; margin-left: 4px; }

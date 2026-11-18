@@ -1,0 +1,20 @@
+{
+  "b1": "● REC 0:00",
+  "s2": {
+    "recording": true,
+    "frames": 159840
+  },
+  "follow": {
+    "frames": 360,
+    "maxGapMs": 8.600000000000364,
+    "playing": true,
+    "maxDiffMs": 40.0576213466346,
+    "picFrom": 3.3630778761876674,
+    "picTo": 6.366804121364515
+  },
+  "s3": {
+    "recording": true,
+    "frames": 470880
+  },
+  "note": "Added 1 recorded clip."
+}

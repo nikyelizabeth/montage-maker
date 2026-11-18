@@ -25,6 +25,7 @@ import {
   mapPadThroughLevels,
   noteRepeatPadDown,
   noteRepeatPadUp,
+  publishNoteRepeatToEngine,
   setNoteRepeatSink
 } from '../../store/noteRepeat'
 
@@ -74,6 +75,12 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
     return () => setNoteRepeatSink(null)
   }, [engineSink])
   const noteRepeatOn = labsFlagEnabled(NOTE_REPEAT_LABS_ID)
+  // R14xbb: republish Labs settings + tempo + live instrument track whenever they change (running engine only).
+  const liveTrackId = sel.track
+  const tempoKey = JSON.stringify(section.tempoMap)
+  useEffect(() => {
+    void publishNoteRepeatToEngine()
+  }, [noteRepeatOn, liveTrackId, tempoKey, hasTrack])
   const sink = useMemo<NoteSink | null>(() => {
     if (!engineSink) return null
     if (!noteRepeatOn) return engineSink

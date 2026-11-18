@@ -105,6 +105,17 @@ export function faderOnlyChanges(prev: MusicSection, next: MusicSection): { trac
 
 export const hasInstrumentClips =(section: Pick<MusicSection, 'midi'>): boolean => !!section.midi?.clips.length
 
+/**
+ * The started host's own track numbering (track id -> 1-based wire track), so note repeat targets exactly the track the host
+ * plays. Only the instance that set it clears it. Main process only; null while no host is running.
+ */
+let publishedWire: { owner: LiveInstruments; map: ReadonlyMap<string, number> } | null = null
+
+/** Wire track (1-based) of `trackId` in the running live instrument host, or 0 when it is not hosted (no clips, muted, no host). */
+export function liveInstrumentWire(trackId: string): number {
+  return publishedWire?.map.get(trackId) ?? 0
+}
+
 export class LiveInstruments {
   private score: InstrumentScore | null = null
   private next = 0
@@ -180,6 +191,7 @@ export class LiveInstruments {
       if (!Number.isSafeInteger(clock) || clock < 0) { await this.retire(); return this.fail(my, 'The MIDI clock is not available.') }
       if (my !== this.generation) { await this.retire(); return { ok: false, error: 'superseded' } }
       this.score = built.value
+      publishedWire = { owner: this, map: new Map(built.value.tracks.map((t) => [t.id, t.track])) }
       this.next = 0
       this.sampleRate = section.sampleRate
       this.base = clock + Math.round(LEAD_SECONDS * section.sampleRate)
@@ -208,6 +220,7 @@ export class LiveInstruments {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     this.score = null
+    if (publishedWire?.owner === this) publishedWire = null
     await this.retire()
   }
 

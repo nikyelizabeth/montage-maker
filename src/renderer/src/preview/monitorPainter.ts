@@ -8,6 +8,7 @@ import type { MediaItem, Project } from '../../../shared/types'
 import { blurSigma, cssFilter, paint, type PanelPaint } from './compositor'
 import { visualAt, visualKeyframes } from '../../../shared/montage/kfVisual'
 import { ImageCache, VideoPool } from './decoders'
+import { frameSeconds } from '../../../shared/transport'
 
 export type MonitorQuality = 1 | 0.5 | 0.25
 
@@ -72,7 +73,7 @@ export class MonitorPainter {
     }
     const cell = { x: 0, y: 0, w: r.w, h: r.h }
     const background = p.render.background ?? '#000000' // design-check-allow: default of saved project data
-    const local = Math.min(Math.max(0, t - scene.start), Math.max(0, scene.duration - 1 / fps))
+    const local = Math.min(Math.max(0, t - scene.start), Math.max(0, scene.duration - frameSeconds(1, fps)))
     const outside = t < scene.start - 1e-6 || t >= scene.start + scene.duration - 1e-6
     let note = outside ? 'The playhead is outside this scene. Showing the nearest frame of it.' : null
     const empty = (label?: string): MonitorPaint => {
@@ -116,7 +117,7 @@ export class MonitorPainter {
     }
     // Picture keyframes (K1d), sampled as the docked Preview does.
     const vk = visualKeyframes(clip.kf)
-    if (vk) base.kf = visualAt(vk, pf.k / fps)
+    if (vk) base.kf = visualAt(vk, frameSeconds(pf.k, fps))
     let exact: boolean
     if (item.kind === 'image') {
       this.shown = ''

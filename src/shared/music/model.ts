@@ -700,6 +700,8 @@ export type MusicCommand =
   | { op: 'duplicateClip'; id: string; newId: string; start: number; trackId?: string }
   /** DAW-C6: clip gain as data (nondestructive). */
   | { op: 'setClipGain'; id: string; gainDb: number }
+  /** Switches how the clip follows tempo changes. The clip never moves: `start` (samples) is kept in both directions; the beat position is derived from the tempo map at the time of a later tempo change. */
+  | { op: 'setClipAnchor'; id: string; anchor: AnchorMode }
   /**
    * DAW-C6: fade lengths as data (nondestructive). Refused when the fades would be longer than the clip.
    * Optional shapes (Labs crossfade): when omitted, existing clip shapes are left unchanged.
@@ -815,6 +817,7 @@ const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setI
   slipClip: 'Slip clip',
   duplicateClip: 'Duplicate clip',
   setClipGain: 'Change clip gain',
+  setClipAnchor: 'Change clip anchor',
   setClipFades: 'Change clip fades',
   addDrumPattern: 'Add drum pattern',
   addDrumRow: 'Add drum row',
@@ -879,7 +882,7 @@ function lockRefusal(s: MusicSection, cmd: MusicCommand): Refusal | null {
   if (cmd.op === 'setTrack') id = LOCKED_REFUSES.some((k) => cmd[k] !== undefined) ? cmd.id : undefined
   else if (cmd.op === 'setSend' || cmd.op === 'removeSend') id = cmd.trackId
   else if (cmd.op === 'setOutput' || cmd.op === 'setSurroundPan') id = cmd.id
-  else if (cmd.op === 'setClipEnvelope') id = locate(s, cmd.id)?.track.id // MX-3b: the envelope is a level edit
+  else if (cmd.op === 'setClipEnvelope' || cmd.op === 'setClipAnchor') id = locate(s, cmd.id)?.track.id // MX-3b: the envelope is a level edit; the anchor decides whether later tempo edits move the clip
   else if (cmd.op === 'automationAddPoint' || cmd.op === 'automationSetPoint' || cmd.op === 'automationMovePoint' || cmd.op === 'automationRemovePoint') id = automationCommandTarget(s, cmd) ?? undefined
   const t = id === undefined ? undefined : findTrack(s, id)
   return t?.locked === true ? no(`${t.name} is locked. Unlock the strip to change it.`) : null
@@ -1297,7 +1300,7 @@ function runTransportOps(s: MusicSection, cmd: TransportOpsCommand): MusicSectio
   return no(`unsupported transport op: ${String((cmd as { op?: unknown }).op)}`)
 }
 
-type ClipOpsCommand = Extract<MusicCommand, { op: 'addClip' | 'moveClip' | 'trimClip' | 'removeClip' | 'splitClip' | 'slipClip' | 'duplicateClip' | 'setClipGain' | 'setClipFades' | 'setClipEnvelope' }>
+type ClipOpsCommand = Extract<MusicCommand, { op: 'addClip' | 'moveClip' | 'trimClip' | 'removeClip' | 'splitClip' | 'slipClip' | 'duplicateClip' | 'setClipGain' | 'setClipAnchor' | 'setClipFades' | 'setClipEnvelope' }>
 
 type ClipGeometryCommand = Extract<ClipOpsCommand, { op: 'addClip' | 'moveClip' | 'trimClip' | 'removeClip' | 'splitClip' | 'slipClip' | 'duplicateClip' }>
 
@@ -1410,7 +1413,13 @@ function runClipGeometry(s: MusicSection, cmd: ClipGeometryCommand): MusicSectio
   }
 }
 
-function runClipProperties(s: MusicSection, cmd: Extract<ClipOpsCommand, { op: 'setClipGain' | 'setClipFades' | 'setClipEnvelope' }>): MusicSection | Refusal {
+function runClipProperties(s: MusicSection, cmd: Extract<ClipOpsCommand, { op: 'setClipGain' | 'setClipAnchor' | 'setClipFades' | 'setClipEnvelope' }>): MusicSection | Refusal {
+  if (cmd.op === 'setClipAnchor') {
+    const at = locate(s, cmd.id)
+    if (!at) return no('no such clip')
+    if (cmd.anchor !== 'musical' && cmd.anchor !== 'absolute') return no('anchor must be musical or absolute')
+    return mapTrack(s, at.track.id, (t) => ({ ...t, clips: (t.clips ?? []).map((x) => (x.id === cmd.id ? { ...x, anchor: cmd.anchor } : x)) }))
+  }
   if (cmd.op === 'setClipGain') {
     const at = locate(s, cmd.id)
     if (!at) return no('no such clip')
@@ -1466,6 +1475,7 @@ function runClipOps(s: MusicSection, cmd: ClipOpsCommand): MusicSection | Refusa
     case 'duplicateClip':
       return runClipGeometry(s, cmd)
     case 'setClipGain':
+    case 'setClipAnchor':
     case 'setClipFades':
     case 'setClipEnvelope':
       return runClipProperties(s, cmd)

@@ -102,6 +102,7 @@ import { CombinedMusicLanes } from './components/music/CombinedMusicLanes'
 import { CombinedAudioStatus } from './components/music/CombinedAudioStatus'
 import { readMusic } from '../../shared/music/model'
 import { CombinedPlayhead } from './components/CombinedPlayhead'
+import { MusicVideoAssists } from './components/musicVideo/MusicVideoAssists'
 import { pickAndImportAudio } from './store/musicImport'
 import { MUSIC_RECORD_EVENT, playStopMusic } from './store/musicShortcuts'
 import { runClipEdit, runDeleteSelectedClips } from './store/musicEdits'
@@ -255,6 +256,7 @@ import { SETTING_LABELS, editMedia, editAudio, editPanel, editRender } from './s
 import { DetachedRail } from './components/DetachedRail'
 import { startUiSync, type UiSync } from './store/uiSync'
 import { startMonitorFeed, useOpenMonitors } from './store/monitors'
+import { startRecordMonitor } from './store/monitorRecord'
 import { clampMaxMonitors, nextMaxMonitors } from '../../shared/monitors'
 import { startWorkspaceState, useDetached } from './store/workspace'
 import { WorkspacePresetDialog } from './components/WorkspacePresetDialog'
@@ -539,6 +541,7 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     const rep = startReplication((m) => window.api.replica.publish(m))
     const feed = startMonitorFeed()
+    const offRecordMonitor = startRecordMonitor() // recording state survives a workspace switch (header indicator, link guard)
     const offViews = window.api.replica.onViews((n) => rep.setViews(n))
     const offResync = window.api.replica.onResync((viewId) => {
       const m = rep.snapshot()
@@ -554,6 +557,7 @@ export default function App(): React.JSX.Element {
       offResync()
       offIntent()
       feed.stop()
+      offRecordMonitor()
       rep.stop()
     }
   }, [])
@@ -2838,6 +2842,7 @@ export default function App(): React.JSX.Element {
                   <div className="combined-timeline" data-testid="combined-timeline">
                     <div className="combined-video">{videoTimeline}</div>
                     <CombinedPlayhead />
+                    <MusicVideoAssists />
                     <CombinedMusicLanes
                       music={project.music}
                       onWantHeight={(px) => {

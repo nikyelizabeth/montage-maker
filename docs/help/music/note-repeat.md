@@ -22,6 +22,6 @@ No dedicated global shortcut. Use the Keyboard inspector or Ctrl K when Labs is 
 
 ## Limits
 
-- Scheduling uses host timers driven by project tempo. Real-time audio-thread repeat (if needed for zero-jitter performance) is a separate native follow-up.
+- While the song plays and the selected track already plays MIDI clips (and is not muted), the audio engine times the repeats. Otherwise, for example on a new drum track with no clips yet, Mirage times them itself from the project tempo.
 - Rates: 1/4, 1/8, 1/8T, 1/16, 1/16T, 1/32.
 - 16 levels filter mode publishes a 0..1 amount for the UI / instrument to apply; it does not open a separate filter editor.

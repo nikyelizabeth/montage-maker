@@ -1,0 +1,53 @@
+{
+  "st1": {
+    "bar": true,
+    "summary": "2 suggested cuts · Coverage 80% · 2 gaps",
+    "gaps": 2,
+    "ghosts": [
+      "Suggested cut at 0:12, bar 7",
+      "Suggested cut at 0:20, bar 11"
+    ],
+    "times": [
+      12,
+      20
+    ],
+    "energy": 2909,
+    "strip": 2
+  },
+  "many": {
+    "bar": true,
+    "summary": "4 suggested cuts · Coverage 80% · 2 gaps",
+    "gaps": 2,
+    "ghosts": [
+      "Suggested cut at 0:11, bar 6",
+      "Suggested cut at 0:12, bar 7",
+      "Suggested cut at 0:19, bar 10",
+      "Suggested cut at 0:20, bar 11"
+    ],
+    "times": [
+      11.5,
+      12,
+      19.5,
+      20
+    ],
+    "energy": 2909,
+    "strip": 2
+  },
+  "st4": {
+    "bar": true,
+    "summary": "3 suggested cuts · Coverage 80% · 2 gaps",
+    "gaps": 2,
+    "ghosts": [
+      "Suggested cut at 0:12, bar 7",
+      "Suggested cut at 0:19, bar 10",
+      "Suggested cut at 0:20, bar 11"
+    ],
+    "times": [
+      12,
+      19.5,
+      20
+    ],
+    "energy": 2909,
+    "strip": 2
+  }
+}

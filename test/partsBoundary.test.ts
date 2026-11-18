@@ -25,19 +25,18 @@ test('partSamples Math.round is within one sample of the exact framesToSamples (
   }
 })
 
-test('measure float fps drift of partSamples against the rational frame grid at 29.97 (report only)', () => {
-  const rate = 48000
-  const fps = 29.97
-  const r = fpsToRational(fps)!
-  let firstOver = -1
-  let worstMs = 0
-  for (let f = 0; f <= 200000; f++) {
-    const { s0 } = partSamples(f, f + 1, 0, fps, rate)
-    const exact = framesToSamples(f, rate, r)
-    const ms = (Math.abs(s0 - exact) / rate) * 1000
-    worstMs = Math.max(worstMs, ms)
-    if (firstOver < 0 && ms >= ARCH3_AUDIO_MS) firstOver = f
+test('partSamples given the float 29.97 stays within one sample of the rational frame grid (no drift)', () => {
+  // The float 29.97 is about 1e-6 slow; partSamples takes the rational rate itself, so the float input must not drift.
+  for (const rate of [44100, 48000]) {
+    const r = fpsToRational(29.97)!
+    let worst = 0
+    for (let f = 0; f <= 200000; f++) {
+      const { s0, s1 } = partSamples(f, f + 1, 0, 29.97, rate)
+      worst = Math.max(worst, Math.abs(s0 - framesToSamples(f, rate, r)), Math.abs(s1 - framesToSamples(f + 1, rate, r)))
+    }
+    const worstMs = (worst / rate) * 1000
+    console.log(`MEASURE rate=${rate} float-fps partSamples worst=${worst} sample(s) = ${worstMs.toFixed(4)} ms over 200000 frames`)
+    assert.ok(worst <= 1, `rate ${rate}: ${worst} samples`)
+    assert.ok(worstMs < ARCH3_AUDIO_MS, `rate ${rate}: ${worstMs} ms`)
   }
-  console.log(`MEASURE float-fps partSamples drift at 48k: worst ${worstMs.toFixed(3)} ms over 200000 frames; first frame >= 1 ms: ${firstOver}`)
-  assert.ok(worstMs > 0)
 })

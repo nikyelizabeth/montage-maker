@@ -29,6 +29,19 @@ Protected recordings are stored encrypted. When you stop one, each take is re-en
 
 **Device rate different from the project rate.** If your interface runs at another sample rate than the project (for example 44.1 kHz on a 48 kHz project), a take is still added: it lands at the same project position, the recorded file keeps the interface's rate, and playback and export convert it to the project rate with the same converter used for imported files. A note after **Stop recording** says which rate was converted. Punch and loop positions are converted for the recorder in the same way. Rates outside 8–384 kHz are not added; the recording stays saved.
 
+## Watch the picture while you record
+
+You can record against the video in the **Music Video** studio and switch studios during a take; the recording never stops for a switch.
+
+- Start the take in Music Studio as usual, then open **Music Video** (Advanced view). The picture follows the music while the take runs, the same way it follows normal playback (see [Picture and sound inside this computer](timecode-sync.md#picture-and-sound-inside-this-computer-music-video-studio)).
+- While a take runs, a red **● REC 0:12** badge in the top bar shows the elapsed time from every studio (Video, Music, Music Video). Point at it for the number of armed inputs. It goes away when the take stops.
+- Scrubbing the Music Video playhead during a take moves only the picture; the music position stays on the take, so the recording is placed where it was recorded. The picture returns to the take's position while it plays. After **Stop recording** the playhead is linked both ways again.
+- To stop, go back to Music Studio and choose **Stop recording**. The take is added as clips in one undo step, even if you switched studios while it ran.
+
+![Music Video studio during a take: the picture follows the music and the top bar shows REC 0:07](images/record-video-monitor.png)
+
+Limits: the badge only shows a take; arming and stopping stay in the Music Studio recorder. A window opened during a take shows the badge with the recorder's next status report (a fraction of a second). Tested on the null test device; real-interface lip-sync while recording is untested.
+
 ## Recording a track, bus or the master
 
 Each recording strip has a **Source** list: an input (mono or a stereo pair), another track's output, a bus or aux return, or **Master**. Strip N records onto the N-th audio track (the first take adds it when it is missing).

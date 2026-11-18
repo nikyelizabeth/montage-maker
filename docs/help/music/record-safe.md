@@ -28,3 +28,4 @@ No dedicated global shortcut. Use the Track Inspector or Ctrl K when Labs is on.
 - The audio service also refuses to arm a record-safe track.
 - Record-on-signal settings change between takes only, not while recording.
 - When Labs is on, arming a track sends the Track Inspector record-safe and record-on-signal settings to the recorder in the same request so capture honours them from the start of the take.
+- While an armed track is waiting for the threshold, the mixer strip and arrangement arm show **Waiting for signal**.

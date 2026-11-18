@@ -195,6 +195,27 @@ export function planFollowCopyPoints(
   return cmds
 }
 
+/**
+ * Same-track moves of one gesture, merged per curve and delta. A grouped move plans each curve ONCE over the union of
+ * every moved point, so a point on one clip's boundary is not taken for a collision by the neighbouring moved clip.
+ */
+type SameTrackAcc = Map<string, { curve: AutomationCurve; positions: Set<number>; deltaSec: number }>
+
+function addSameTrack(acc: SameTrackAcc, under: readonly PointUnderClip[], deltaSec: number): void {
+  for (const u of under) {
+    const key = `${u.curve.id}\u0000${deltaSec}`
+    const row = acc.get(key) ?? { curve: u.curve, positions: new Set<number>(), deltaSec }
+    row.positions.add(u.point.pos)
+    acc.set(key, row)
+  }
+}
+
+function flushSameTrack(acc: SameTrackAcc, sr: number, tempo: TempoMap | undefined): AutomationCommand[] {
+  const out: AutomationCommand[] = []
+  for (const row of acc.values()) out.push(...planFollowSameTrackMove(row.curve, [...row.positions], row.deltaSec, sr, tempo))
+  return out
+}
+
 function locateAudioClip(
   section: MusicSection,
   clipId: string
@@ -212,7 +233,8 @@ function followCmdsForAudioMove(
   newStart: number,
   destTrackId: string | undefined,
   tempo: TempoMap | undefined,
-  newCurveId: (from: AutomationCurve) => string
+  newCurveId: (from: AutomationCurve) => string,
+  same: SameTrackAcc
 ): AutomationCommand[] {
   const at = locateAudioClip(section, clipId)
   if (!at) return []
@@ -223,15 +245,8 @@ function followCmdsForAudioMove(
   const deltaSec = (newStart - at.clip.start) / sr
   const dest = destTrackId ?? at.trackId
   if (dest === at.trackId) {
-    const byCurve = new Map<string, { curve: AutomationCurve; positions: number[] }>()
-    for (const u of under) {
-      const row = byCurve.get(u.curve.id) ?? { curve: u.curve, positions: [] }
-      row.positions.push(u.point.pos)
-      byCurve.set(u.curve.id, row)
-    }
-    const out: AutomationCommand[] = []
-    for (const row of byCurve.values()) out.push(...planFollowSameTrackMove(row.curve, row.positions, deltaSec, sr, tempo))
-    return out
+    if (deltaSec !== 0) addSameTrack(same, under, deltaSec)
+    return []
   }
   return planFollowCopyPoints(section, under, dest, deltaSec, sr, { removeSource: true, tempo, newCurveId })
 }
@@ -266,7 +281,8 @@ function followCmdsForMidiMove(
   newStartTick: number,
   destTrackId: string | undefined,
   tempo: TempoMap | undefined,
-  newCurveId: (from: AutomationCurve) => string
+  newCurveId: (from: AutomationCurve) => string,
+  same: SameTrackAcc
 ): AutomationCommand[] {
   if (!tempo) return []
   const span = midiClipSpan(trackId, startTick, lengthTicks, tempo)
@@ -276,15 +292,8 @@ function followCmdsForMidiMove(
   const dest = destTrackId ?? trackId
   const deltaSec = (tempo.ticksToSamples(newStartTick) - span.startSample) / section.sampleRate
   if (dest === trackId) {
-    const byCurve = new Map<string, { curve: AutomationCurve; positions: number[] }>()
-    for (const u of under) {
-      const row = byCurve.get(u.curve.id) ?? { curve: u.curve, positions: [] }
-      row.positions.push(u.point.pos)
-      byCurve.set(u.curve.id, row)
-    }
-    const out: AutomationCommand[] = []
-    for (const row of byCurve.values()) out.push(...planFollowSameTrackMove(row.curve, row.positions, deltaSec, section.sampleRate, tempo))
-    return out
+    if (deltaSec !== 0) addSameTrack(same, under, deltaSec)
+    return []
   }
   return planFollowCopyPoints(section, under, dest, deltaSec, section.sampleRate, { removeSource: true, tempo, newCurveId })
 }
@@ -339,10 +348,12 @@ export function attachAutomationFollow(
   if (!opts.enabled) return cmd
   const newCurveId = opts.newCurveId ?? ((c) => `${c.id}-follow-${Math.random().toString(36).slice(2, 10)}`)
   const tempo = opts.tempo
+  // Same-track moves of the whole command (a batch may move many clips) are planned together after the walk.
+  const same: SameTrackAcc = new Map()
 
   const expandOne = (c: MusicCommand): MusicCommand[] => {
     if (c.op === 'moveClip') {
-      const auto = followCmdsForAudioMove(section, c.id, c.start, c.trackId, tempo, newCurveId)
+      const auto = followCmdsForAudioMove(section, c.id, c.start, c.trackId, tempo, newCurveId, same)
       return auto.length ? [c, ...auto] : [c]
     }
     if (c.op === 'duplicateClip') {
@@ -352,7 +363,7 @@ export function attachAutomationFollow(
     if (c.op === 'moveMidiClip') {
       const meta = midiClipMeta(section, c.id)
       if (!meta) return [c]
-      const auto = followCmdsForMidiMove(section, meta.trackId, meta.startTick, meta.lengthTicks, c.startTick, c.trackId, tempo, newCurveId)
+      const auto = followCmdsForMidiMove(section, meta.trackId, meta.startTick, meta.lengthTicks, c.startTick, c.trackId, tempo, newCurveId, same)
       return auto.length ? [c, ...auto] : [c]
     }
     if (c.op === 'duplicateMidiClip') {
@@ -367,7 +378,7 @@ export function attachAutomationFollow(
     return [c]
   }
 
-  const parts = expandOne(cmd)
+  const parts = [...expandOne(cmd), ...flushSameTrack(same, section.sampleRate, tempo)]
   const hasAuto = parts.some((p) => p.op.startsWith('automation'))
   if (!hasAuto) return cmd
   if (parts.length === 1) return parts[0]!

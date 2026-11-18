@@ -18,6 +18,7 @@ import { PLUGIN_EDITOR_FIELDS, PLUGIN_EDITOR_PROTOCOL, validatePluginEditorReque
 import { MONITOR_FIELDS, MONITOR_PROTOCOL, validateMonitorRequest, type MonitorRequest } from './monitorProtocol'
 import { LTC_FIELDS, LTC_PROTOCOL, validateLtcRequest, type LtcRequest } from './ltcProtocol'
 import { sanitizeScopes, type ScopesReading } from './meterScopes'
+import { NOTE_REPEAT_RATES, type NoteRepeatRate } from './music/noteRepeat'
 
 const SAMPLE_RATES: readonly number[] = SHARED_SAMPLE_RATES
 
@@ -305,6 +306,12 @@ export type AudioRequest =
   /** DAW-D8c checkpoint 4. Test-hooks services only: no production caller until checkpoint 7 lifts the refusal. */
   | { type: 'instrumentPrepare'; id: number; tracks: WireInstrumentTrack[] }
   | { type: 'instrumentActivate' | 'instrumentRetire' | 'instrumentStatus'; id: number }
+  /**
+   * Protocol 42 (R14xb/R14xbb): Labs note-repeat settings for the engine-clock repeater. Every field required.
+   * Ranges match native + sanitizeNoteRepeat: swing 0..100, gate 1..100, fixedVelocity 1..127, bpm 1..999,
+   * track uint32 (must be != 0 when enabled). Offline renders never receive a cell (live only).
+   */
+  | { type: 'noteRepeatSet'; id: number; enabled: boolean; track: number; rate: NoteRepeatRate; swing: number; gate: number; velocityFollow: boolean; fixedVelocity: number; bpm: number }
   /** Test-only observer. Normal services refuse batches until a sound/output consumer is implemented. */
   | { type: 'midiTestRead'; id: number }
   | { type: 'hello'; id: number; version: number }
@@ -629,6 +636,7 @@ export function requiredVersion(type: string, msg?: Record<string, unknown>): nu
   if (msg && usesTempoMapFields(type, msg)) return TEMPO_MAP_PROTOCOL // field-level
   if (msg && usesBuiltinFxV2(type, msg)) return BUILTIN_FX_V2_PROTOCOL // 3589c: field-level
   if (type === 'streamClip' || type === 'streamBudget') return STREAM_PROTOCOL
+  if (type === 'noteRepeatSet') return STREAM_PROTOCOL // R14xb: protocol 42, new request only (no bump)
   if (type === 'pdcLowLatency') return LOW_LATENCY_PROTOCOL
   if (type === 'midiRetroSet' || type === 'midiRetroRead' || type === 'midiRetroClear') return RETRO_MIDI_PROTOCOL
   if (type === 'measureSweep') return MEASURE_SWEEP_PROTOCOL
@@ -942,6 +950,7 @@ const REQUEST_FIELDS: Record<string, readonly string[]> = {
   instrumentActivate: [],
   instrumentRetire: [],
   instrumentStatus: [],
+  noteRepeatSet: ['enabled', 'track', 'rate', 'swing', 'gate', 'velocityFollow', 'fixedVelocity', 'bpm'],
   setNullInput: ['channels'],
   recSinkRead: ['track'],
   recPull: ['track', 'frames'],
@@ -1101,8 +1110,24 @@ function engineReqRecTrack(m: Record<string, unknown>): { ok: false; error: stri
 }
 
 /** Range checks for the engine requests (the native side repeats them). */
+/** R14xbb: same ranges as native noteRepeatSet / mmrepeat::valid (track != 0 when enabled). */
+function validateNoteRepeatSet(m: Record<string, unknown>): { ok: false; error: string } | null {
+  if (typeof m['enabled'] !== 'boolean' || typeof m['velocityFollow'] !== 'boolean') return bad('invalid note repeat settings')
+  if (!(NOTE_REPEAT_RATES as readonly string[]).includes(String(m['rate']))) return bad('invalid note repeat settings')
+  if (!whole(m['track'], 0, 0xffffffff)) return bad('invalid note repeat track')
+  if (!whole(m['swing'], 0, 100)) return bad('note repeat swing must be 0..100')
+  if (!whole(m['gate'], 1, 100)) return bad('note repeat gate must be 1..100')
+  if (!whole(m['fixedVelocity'], 1, 127)) return bad('note repeat fixed velocity must be 1..127')
+  if (typeof m['bpm'] !== 'number' || !Number.isFinite(m['bpm']) || (m['bpm'] as number) < 1 || (m['bpm'] as number) > 999) {
+    return bad('note repeat tempo must be 1..999 bpm')
+  }
+  if (m['enabled'] === true && m['track'] === 0) return bad('note repeat needs an instrument track when enabled')
+  return null
+}
+
 function validateEngineRequest(m: Record<string, unknown>): { ok: false; error: string } | null {
   switch (m['type']) {
+    case 'noteRepeatSet': return validateNoteRepeatSet(m)
     case 'instrumentPrepare': return validateWireInstrumentTrackList(m['tracks'], 'invalid instrument tracks')
     case 'setGraph': {
       const g = validateGraphDescription(m['graph'])
