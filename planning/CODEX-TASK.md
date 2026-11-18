@@ -1,26 +1,23 @@
-﻿## STATE (updated 2026-11-18T12:00 by claude-opus)
-Last commit: (this commit) REVIEW-1.6.15 report
-Done: review of 92b109b21~1..c6aecded9 (all 1.6.15 items + lane B merges); report planning/reports/REVIEW-1.6.15.md; 0 critical/high, 4 medium, 13 low; follow-up planning/queue-hold/3902z1m-FIX-REVIEW-1.6.15-ml.md
-Next action: none (task done); manager moves 3902z1m to queue
-Failing: none (review only, no tests run)
-Files in progress (uncommitted): none (pre-existing dirty planning/app/shots/fx-editors-cp3-*.png left untouched)
+﻿## STATE (updated 2026-11-18T19:15:00Z by cursor)
+Last commit: (this commit) QA-1.6.15 blocked — pr axe high .estimate-btn; nightly blocking 0; health baseline renderBatch 67; FIX 0100z2b queued
+Done: typecheck; health OK after --update; audit 0; bench 0 fail; build; build:native; npm test 5995/5985/0/10; qa:ui pr 718/8/5 blocking 1; nightly 2853/15/5 blocking 0; report + FIX queue + rerun Depends
+Next action: none (Status done; Result blocked — wait for FIX-QA-1.6.15-estimate-btn-a11y then QA-1.6.15-rerun)
+Failing: qa:ui pr blocking high axe video-mirage-1920x1080@100 label-content-name-mismatch .estimate-btn
+Files in progress (uncommitted): none after this commit. Dirty on entry left untouched: planning/app/shots/fx-editors-cp3-*.png; planning/reports/FLAKY-CANDIDATES.md; deleted planning/queue* leftovers; untracked Testing/, PluginHost.cpp.tail.txt, vendor/ffmpeg-public-safe/
 
-# REVIEW-1.6.15: full code + security review (Opus)
+# QA-1.6.15
 
-Id: REVIEW-1.6.15
+Id: QA-1.6.15
 Status: done
-Model: opus
-Agents: claude-opus
+Model: sonnet
+Agents: claude-opus,cursor
 Release: 1.6.15
 Lane: A
-Depends: FIX-splitClip-alts-shared; R13-cache-freeze; R13-combined-mix; R13-record-video-monitor; R13-transport-follower; R13-CM-wave1
-Owns: planning/reports/REVIEW-1.6.15.md, planning/queue-hold/ (new FIX task files)
-Must-not-touch: product code (review only)
+Depends: REVIEW-1.6.15
+Owns: planning/reports/QA-1.6.15.md, docs/benchmarks/ (evidence)
+Must-not-touch: product code (new problems -> FIX files 3902z2a+, Status ready)
+Output: (this commit); Result: blocked — see planning/reports/QA-1.6.15.md
 
 # Do
-Full review of all 1.6.15 changes: transport + follower (sound sets the time, picture follows), record video monitor, combined mix,
-music-video assists wave 1 + wave 2 (CM-3 multicam takes, CM-4 energy hits), cache/freeze, splitClip alts fix, plus everything merged
-from lane B since 1.6.14 (tests, polish). Check RT/audio-thread safety, data safety (additive project format, migrations back up),
-automation exposed commands, preload/IPC, licensing/brand names, patent rules (no auto-applied edits; user-initiated only).
-Critical/high -> FIX files 3902z1a+ (ready) in planning/queue-hold for the manager to move; medium/low -> one combined 3902z1m.
-Result: done when the report lists findings by severity.
+typecheck, health:check, full npm test, qa:ui pr + nightly. Browser real OS clicks stay ENVIRONMENT-BLOCKED (Bitdefender), allowed for
+private drafts. Baseline refresh only per reviewed row with a cause table. Result: done (drafts) if nothing else blocks.

@@ -2,35 +2,35 @@
   "schema": 1,
   "complexityThreshold": 40,
   "totals": {
-    "files": 2547,
-    "jsFiles": 2436,
-    "functions": 33984,
+    "files": 2570,
+    "jsFiles": 2459,
+    "functions": 34276,
     "highComplexityFunctions": 52,
     "parseErrors": 0
   },
   "modules": {
     "core": {
       "root": "src/shared",
-      "files": 486,
-      "lines": 93656,
-      "functions": 9017,
+      "files": 488,
+      "lines": 94436,
+      "functions": 9115,
       "highComplexity": 18,
       "maxComplexity": 91,
-      "duplicatedLines": 115
+      "duplicatedLines": 131
     },
     "services": {
       "root": "src/main",
-      "files": 289,
-      "lines": 68886,
-      "functions": 8327,
+      "files": 291,
+      "lines": 69189,
+      "functions": 8352,
       "highComplexity": 6,
-      "maxComplexity": 61,
+      "maxComplexity": 67,
       "duplicatedLines": 330
     },
     "bridge": {
       "root": "src/preload",
       "files": 3,
-      "lines": 1188,
+      "lines": 1189,
       "functions": 584,
       "highComplexity": 0,
       "maxComplexity": 5,
@@ -38,9 +38,9 @@
     },
     "ui": {
       "root": "src/renderer",
-      "files": 593,
-      "lines": 113238,
-      "functions": 14970,
+      "files": 602,
+      "lines": 114614,
+      "functions": 15139,
       "highComplexity": 28,
       "maxComplexity": 117,
       "duplicatedLines": 435
@@ -65,8 +65,8 @@
     },
     "tests": {
       "root": "test",
-      "files": 987,
-      "lines": 118943,
+      "files": 997,
+      "lines": 121088,
       "functions": 0,
       "highComplexity": 0,
       "maxComplexity": 0,
@@ -101,7 +101,7 @@
       },
       {
         "id": "src/main/render.ts::renderBatch#1",
-        "complexity": 61
+        "complexity": 67
       },
       {
         "id": "src/renderer/src/components/TextPanel.tsx::TextInspector#1",
@@ -311,7 +311,7 @@
       },
       {
         "id": "src/main/render.ts::renderBatch#1",
-        "complexity": 61
+        "complexity": 67
       },
       {
         "id": "src/renderer/src/components/TextPanel.tsx::TextInspector#1",
@@ -354,7 +354,7 @@
     },
     {
       "file": "src/main/index.ts",
-      "lines": 4115
+      "lines": 4116
     },
     {
       "file": "src/renderer/src/App.tsx",
@@ -366,19 +366,19 @@
     },
     {
       "file": "src/main/render.ts",
-      "lines": 2920
+      "lines": 2943
     },
     {
       "file": "src/main/browser.ts",
       "lines": 2334
     },
     {
-      "file": "src/main/jobs.ts",
-      "lines": 2068
+      "file": "src/shared/oplayer/defs.ts",
+      "lines": 2102
     },
     {
-      "file": "src/shared/oplayer/defs.ts",
-      "lines": 2052
+      "file": "src/main/jobs.ts",
+      "lines": 2068
     },
     {
       "file": "src/shared/music/model.ts",
@@ -411,10 +411,10 @@
   ],
   "duplication": {
     "window": 8,
-    "productLines": 195820,
-    "duplicatedLines": 1526,
+    "productLines": 197199,
+    "duplicatedLines": 1542,
     "percent": 0.78,
-    "duplicatedBlocks": 230,
+    "duplicatedBlocks": 231,
     "worstFiles": [
       {
         "file": "native/audio-service/test/dsp_test.cpp",
