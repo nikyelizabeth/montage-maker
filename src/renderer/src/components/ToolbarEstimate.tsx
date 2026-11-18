@@ -96,7 +96,6 @@ export function ToolbarEstimate({ project, verb, short, onOpen }: Props): React.
       <button
         className={`estimate-btn${busy ? ' updating' : ''}`}
         aria-describedby="toolbar-estimate-tip"
-        aria-label={`${label}. Estimated ${verb} time: ${known ? time : 'not known yet'}${space ? `. Disk space: ${SPACE_LABELS[space]}` : ''}. Open the estimate details`}
         onClick={onOpen}
       >
         {label}
