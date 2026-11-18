@@ -1,5 +1,14 @@
 # QA-1.6.15 — release QA gate
 
+## Rerun attempt (QA-1.6.15-rerun) — 2026-11-18
+Agent: cursor  
+Result: **waiting**  
+Detail: Depends unmet — `FIX-REVIEW-1.6.15-ml` still `planning/queue/0100z2a-FIX-REVIEW-1.6.15-ml.md` (Status: ready; no done log/report). `FIX-QA-1.6.15-estimate-btn-a11y` done at `05c5f6103`. Gates not started. Full note: `planning/reports/QA-1.6.15-rerun.md`.
+
+---
+
+# Prior run (blocked on estimate-btn axe)
+
 Agent: cursor
 Result: blocked
 Commit under test: 60d116c89 on develop (package.json still 1.6.14; bump owned by PREP/R)
