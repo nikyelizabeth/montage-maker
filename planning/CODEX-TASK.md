@@ -1,42 +1,29 @@
-﻿## STATE (updated 2026-11-18T04:40:00Z by cursor)
-Last commit: (this commit) QA-1.6.13 partial
-Done: typecheck; build; build:native; health reviewed+baseline; audit 0; bench 0 fail; test:native flake documented; npm test 5869/5859/0/10; qa:ui pr 712/14/5 blocking 1 (mixer.css tokens high); report+follow-up 3801z2b; Scarlett untested; nightly deferred
-Next action: none (task session complete; Result partial — FIX 3801z2b then re-QA before PREP)
-Failing: high design-tokens mixer.css (queued 3801z2b)
-Files in progress (uncommitted): (committing)
+﻿## STATE (updated 2026-11-18T04:45:00Z by cursor)
+Last commit: (this commit) FIX-REVIEW-1.6.13-ml
+Done: M1 live record-safe sync + tests; M2 mainProtected OR; L1 shuttle keydown/blur; L2 omit recordOnSignal while recording; L3 restore cache; L4 seal damaged plaintext; L5 preload comment; typecheck clean; targeted 41/41; full npm test 5877/5867/0 fail/10 skip; report written
+Next action: none — task done
+Failing: none
+Files in progress (uncommitted): none
 
-# Task
+# 3801z2a FIX-REVIEW-1.6.13-ml: medium/low findings of REVIEW-1.6.13
+
+Id: FIX-REVIEW-1.6.13-ml
 Status: done
-Model: sonnet
+Model: opus
 Agents: claude-opus,cursor
-Id: QA-1.6.13
 Release: 1.6.13
 Lane: A
-Size: large
+Size: small
 Depends: REVIEW-1.6.13
-Owns: planning/reports/QA-1.6.13.md; docs/benchmarks/; docs/FLAKY.md if needed
-Must-not-touch: unrelated features
 Patent: none known
-Tests: typecheck; full npm test; build; build:native; test:native; health:check; qa:ui pr; Scarlett soaks if HW available
-Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
-Cursor-suitable: no
+Overlap-ok: yes (additive-only for shared files)
+1. **M1.** Record-safe / record-on-signal changes on an armed strip reach the service (including after undo/redo), with record-on-signal not sent while recording. Done when: recordOnSignalWiring tests cover "safe on while armed → service disarms".
+2. **M2.** `trackPresets:save` / `mixTemplates:save` use main's protection signal OR the renderer flag. Done when: the tests "renderer says false, keyring has an unlocked project → refused / stored protected" pass.
+3. **L1 + L2.** The shuttle K-held flag is set only from keydown and cleared on blur. Arming does not send `recordOnSignal` during a take. Done when: tests for shuttle and recordOnSignalWiring pass.
+4. **L3 + L4 + L5.** Music-analysis restore cache, sealing a damaged plaintext store aside on encrypt (presets + templates), and the preload comment. Done when: the targeted tests pass.
 
-# Goal
-QA gate for 1.6.13 Pro DAW editing.
-
-Hardware: Scarlett Solo 3rd gen for record-mode soaks when available.
-
-## Checkpoints
-1. Run runnable gates; quote counts.
-2. Result:done only with no critical/high.
+Owns: `src/renderer/src/store/{recordSafe,musicRecord,shuttle}.ts`, `src/renderer/src/components/PreviewPlayer.tsx`, `src/main/{trackPresetStore,mixerSnapshotTemplateStore}.ts`, `src/main/index.ts` (deps only), `src/main/library/musicAnalysis.ts`, `src/preload/index.ts` (comment), and the matching tests.
 
 
-## Binding rules (every task)
-- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
-- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
-- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
-- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
-- No trademark product names in UI/help; Patent: line required when checklist applies; build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
-- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial.
-- Commit rule: after relevant tests pass, commit on develop with "<release> <area>: <Id> ... (<Agent>)".
-- Unfinished controls stay dark/labelled; never mark mocks done.
+## Manager note 2026-11-17 20:21
+Fix before PREP-1.6.13 (M2 is defence-in-depth for protected projects: main must decide protection itself, never trust the renderer flag alone). Targeted tests, then full npm test once. Must-not-touch: MMENC2/aadOf/DomainWrap/KDF formats, key vault, runner/release scripts.

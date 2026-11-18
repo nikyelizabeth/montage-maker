@@ -96,6 +96,31 @@ test('protected path: a protected project mix is refused without profile encrypt
   s.done()
 })
 
+test('M2: renderer says false, mainProtected true → mix template refused / would be stored protected', async () => {
+  const s = setup({ mainProtected: () => true })
+  const r = await s.call('mixTemplates:save', tpl(false), false, false)
+  assert.equal(r.ok, false)
+  assert.match(String(r.reason), /protected/)
+  assert.deepEqual(readdirSync(s.dir), [])
+  // With encryption on, the same mainProtected path stores the template as protected
+  let k: Buffer | null = key
+  const enc = setup({ crypto: { encrypted: () => true, key: () => k }, mainProtected: () => true })
+  assert.equal((await enc.call('mixTemplates:save', tpl(false), false, false)).ok, true)
+  const listed = (await enc.call('mixTemplates:list')).templates as MixTemplate[]
+  assert.equal(listed[0]!.protected, true)
+  enc.done()
+  s.done()
+})
+
+test('L4: convertMixTemplates seals a damaged plaintext store aside when encryption turns on', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'mm-mixtemplate-l4-'))
+  writeFileSync(path.join(dir, 'mixtemplates.json'), '{not json')
+  await convertMixTemplates(dir, key, true, 1_700_000_000_000)
+  assert.equal(existsSync(path.join(dir, 'mixtemplates.json')), false)
+  assert.equal(existsSync(path.join(dir, 'mixtemplates.damaged-1700000000000.json.enc')), true)
+  rmSync(dir, { recursive: true, force: true })
+})
+
 test('protected path: encrypted profile seals the store (no plaintext names or levels), locked refuses list and save', async () => {
   let k: Buffer | null = key
   const s = setup({ crypto: { encrypted: () => true, key: () => k } })

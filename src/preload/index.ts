@@ -996,7 +996,7 @@ const api = {
     },
     /** MIDI take intents (DAW-D3 cp1c). Track ids only; main resolves routes, tempo, project and protection. Editor window only. */
     midiCapture: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:capture', request),
-    /** R12b Capture MIDI: `{ action: 'state' | 'capture' | 'captured', ... }`; main validates the strict union. */
+    /** R12b Capture MIDI: `{ action: 'state' | 'capture', ... }`; main validates the strict union. */
     midiRetro: (request: unknown): Promise<unknown> => ipcRenderer.invoke('midi:retro', request),
     /** Controller mapping (DAW-E8b). The table is per profile; `onAction` delivers mapped messages read by main. Editor window only. */
     midiControl: {

@@ -44,7 +44,20 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
     !!s && /^[0-9a-z:|._-]{1,200}$/i.test(s.contentHash) && Number.isInteger(s.sampleRate) && s.sampleRate >= 8000 && s.sampleRate <= 384000
   let restored: Promise<void> | null = null
   const ensureRestored = (): Promise<void> => {
-    restored ??= deps.restore().then((raw) => { if (raw) loadShared(store, raw) }, () => { restored = null })
+    // Cache only a successful non-null restore. A null/failed restore (locked encrypted file)
+    // must not stick: a later detect after unlock would otherwise persist a snapshot that
+    // overwrites the saved shared detections (REVIEW-1.6.13 L3).
+    if (!restored) {
+      restored = deps.restore().then(
+        (raw) => {
+          if (raw) loadShared(store, raw)
+          else restored = null
+        },
+        () => {
+          restored = null
+        }
+      )
+    }
     return restored
   }
   const save = async (s: LoopSource): Promise<void> => {

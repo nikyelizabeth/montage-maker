@@ -89,3 +89,30 @@ test('a restored snapshot answers without a new detection', async () => {
   assert.equal(s?.key?.tonic, 7)
   assert.equal(g.detects.length, 0)
 })
+
+test('L3: a null restore is not cached — a later unlock loads the saved snapshot', async () => {
+  const f = fake()
+  // First session wrote a shared snapshot; it is still on disk but locked → restore returns null.
+  const prior = createMusicAnalyser(f.deps)
+  await prior.detect('open')
+  await prior.correct('open', { key: { tonic: 7, mode: 'major' } })
+  const snap = JSON.parse(JSON.stringify(f.writes.at(-1)))
+  let locked = true
+  const restores: unknown[] = []
+  const deps: MusicDeps = {
+    ...f.deps,
+    restore: async () => {
+      const v = locked ? null : snap
+      restores.push(v)
+      return v
+    }
+  }
+  const a = createMusicAnalyser(deps)
+  assert.equal(await a.stored('open'), null)
+  assert.equal(restores.length, 1)
+  locked = false
+  // Without the L3 fix, the null restore would stay cached and this would stay empty.
+  const s = await a.stored('open')
+  assert.equal(restores.length, 2)
+  assert.equal(s?.key?.tonic, 7)
+})

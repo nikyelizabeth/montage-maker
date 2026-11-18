@@ -64,7 +64,19 @@ export async function convertTrackPresets(dir: string, key: BufferKey, toEncrypt
   const dst = toEncrypted ? enc : plain
   if (!existsSync(src)) return
   const source = await readStore(src, dir, key, !toEncrypted)
-  if (!source) return
+  if (!source) {
+    // Damaged plaintext while turning encryption on: seal aside (same as the merge-failure branch),
+    // never leave the broken file in the clear (REVIEW-1.6.13 L4).
+    if (toEncrypted && existsSync(plain)) {
+      try {
+        await writeAtomic(path.join(dir, `${TRACK_PRESETS_NAME}.damaged-${now}.json.enc`), encryptBuffer(key, await readFile(plain)))
+        await rm(plain, { force: true })
+      } catch {
+        // Leave the source where it is if seal fails — never delete plaintext without a sealed copy.
+      }
+    }
+    return
+  }
   const target = existsSync(dst) ? await readStore(dst, dir, key, toEncrypted) : null
   if (existsSync(dst) && !target) return
   const ids = new Set((target?.presets ?? []).map((p) => p.id))
@@ -151,6 +163,8 @@ export interface TrackPresetIpcDeps {
   decoy(): boolean
   dir(): string
   crypto: CacheCrypto
+  /** Main's own protection signal (unlocked keyring or editor project not known-unprotected). OR'd with the renderer flag. */
+  mainProtected?(): boolean
 }
 
 export type TrackPresetReply = { ok: true; [k: string]: unknown } | { ok: false; reason: string; exists?: true }
@@ -200,11 +214,13 @@ export function registerTrackPresetIpc(handle: Handle, deps: TrackPresetIpcDeps)
   }))
   // save(preset, overwrite, protectedProject): the shared rules re-validate the preset; plugin state from a protected project
   // is refused while the profile itself is not encrypted (no plaintext copy of protected content on disk).
+  // Protection = renderer flag OR main's own signal (never trust the renderer alone — REVIEW-1.6.13 M2).
   handle('trackPresets:save', guard(async (_e, preset, overwrite, protectedProject) => {
     const problem = trackPresetProblem(preset)
     if (problem) return { ok: false, reason: 'These settings cannot be saved as a preset.' }
     const p = preset as TrackPreset
-    if (presetHasPluginState(p) && !deps.crypto.encrypted() && protectedProject !== false) return { ok: false, reason: PROTECTED_REASON }
+    const isProtected = protectedProject !== false || deps.mainProtected?.() === true
+    if (presetHasPluginState(p) && !deps.crypto.encrypted() && isProtected) return { ok: false, reason: PROTECTED_REASON }
     return mutate((s) => addTrackPreset(s, p, overwrite === true))
   }))
   handle('trackPresets:delete', guard(async (_e, id) => {

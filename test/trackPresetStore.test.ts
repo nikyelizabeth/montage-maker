@@ -93,6 +93,24 @@ test('plugin state from a protected project is refused while the profile is not 
   s.done()
 })
 
+test('M2: renderer says false, mainProtected true → plugin-state save refused (nothing written)', async () => {
+  const s = setup({ mainProtected: () => true })
+  const r = await s.call('trackPresets:save', preset('a', 'Vox', true), false, false)
+  assert.equal(r.ok, false)
+  assert.match(String(r.reason), /protected/)
+  assert.deepEqual(readdirSync(s.dir), [])
+  s.done()
+})
+
+test('L4: convertTrackPresets seals a damaged plaintext store aside when encryption turns on', async () => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'mm-trackpreset-l4-'))
+  writeFileSync(path.join(dir, 'trackpresets.json'), '{not json')
+  await convertTrackPresets(dir, key, true, 1_700_000_000_000)
+  assert.equal(existsSync(path.join(dir, 'trackpresets.json')), false)
+  assert.equal(existsSync(path.join(dir, 'trackpresets.damaged-1700000000000.json.enc')), true)
+  rmSync(dir, { recursive: true, force: true })
+})
+
 test('invalid presets are refused; a damaged store is kept aside, not overwritten', async () => {
   const s = setup()
   assert.equal((await s.call('trackPresets:save', { id: '../x', name: 'N' }, false, false)).ok, false)
