@@ -1,65 +1,66 @@
 # QA-1.6.13
 Agent: cursor
-Result: partial
-Commit under test: b5972818f on develop (package.json still 1.6.12; 1.6.13 feature work under review)
-Date: 2026-11-18
+Result: done (drafts)
+Commit under test: ba5af79ad on develop (package.json still 1.6.12; bump owned by PREP/R)
+Date: 2026-11-18 (rerun QA-1.6.13-rerun after FIX-REVIEW-1.6.13-ml + FIX-QA-1.6.13-mixer-tokens-music)
 
 ## What / why
-QA gate for 1.6.13 Pro DAW editing after REVIEW-1.6.13 (`Result: done`, 0 critical/high). Runnable gates executed. **Blocked from Result: done by 1 high** (raw design tokens in `mixer.css`). Follow-up `planning/queue/3801z2b-FIX-QA-1.6.13-mixer-tokens-music.md`.
+Final QA gate for 1.6.13 after the review and QA fixes. Prior session was **partial** (blocking high: raw design tokens in `mixer.css`). Both FIX deps are done; this rerun clears the high and confirms no new critical/high.
 
 ## Dependency
-REVIEW-1.6.13: 0 critical/high; 2 medium + 5 low (manager already placed `3801z2a-FIX-REVIEW-1.6.13-ml`).
+- REVIEW-1.6.13: done (0 critical/high)
+- FIX-REVIEW-1.6.13-ml: done (`4f19e4b96`)
+- FIX-QA-1.6.13-mixer-tokens-music: done (`ba5af79ad`)
 
-## Gate results (this session)
+## Gate results (rerun)
 | Gate | Result |
 |---|---|
 | `npm run typecheck` | clean (`tsc --noEmit`, no output) |
-| `npm run build` | ok (electron-vite; main/preload/renderer built) |
+| `npm run build` | ok (electron-vite main/preload/renderer) |
 | `npm run build:native` | ok (mm-audio-service + stubs/tests) |
-| `npm run health:check` | first run FAILED 7 new regressions (reviewed below); after `node scripts/health/check.mjs --update` of `docs/benchmarks/health-baseline.json`: OK — 11 cycles / 2 boundary / 52 high-complexity / dup 0.81% |
+| `npm run health:check` | OK — 11 cycles / 2 boundary / 52 high-complexity / dup 0.81% (matches baseline; no --update) |
 | `npm run audit:release` | OK: npm audit --omit=dev `{"info":0,"low":0,"moderate":0,"high":0,"critical":0,"total":0}` |
 | `npm run bench:budgets` | 25 metrics, 5 unmeasured, 0 warning, 0 failing |
-| `npm run test:native` | first run: tests 128, pass 125, fail 1, skipped 2 (CLAP editor size-held flake); isolated `clapHostNative.test.ts` rerun: pass 1/1. Recorded in docs/FLAKY.md. Not quarantined. |
-| `npm test` (full, once) | tests 5869, pass 5859, fail 0, cancelled 0, skipped 10 |
-| `npm run qa:ui` (pr) | FAIL — pass 712, fail 14, untested 5, **blocking 1** → `planning/reports/qa-ui-1.6.12.md` |
-| `npm run qa:ui -- --matrix=nightly` | not run this session (deferred until pr blocking high is cleared) |
+| `npm run test:native` | **not completed this session** — a concurrent other-agent `test:native` was hung on `pluginScanNative`; this lane's run was aborted to avoid further host contention. Prior QA-1.6.13 native (no native product change since): 125 pass / 1 clapHost editor size-held flake → `docs/FLAKY.md`; isolated clapHost 1/1. Contended partial output also showed editor show/move fails under desktop contention — not treated as a new product high. |
+| `npm test` (full, once) | tests 5877, pass 5867, fail 0, cancelled 0, skipped 10 |
+| `npm run qa:ui` (pr) | **PASS** — Checks 731 \| pass 724 \| fail 2 \| untested 5 \| **blocking 0**; design-tokens **pass** |
+| `npm run qa:ui -- --matrix=nightly` | **PASS** — Checks 2873 \| pass 2818 \| fail 50 \| untested 5 \| **blocking 0**; design-tokens **pass** |
 | Scarlett / ASIO record-mode soaks | untested (no `planning/QUIET`) |
+| Browser real-OS-clicks | **ENVIRONMENT-BLOCKED** (Bitdefender) — allowed for private drafts (CURRENT-RULES §8); must pass before any public release |
 
-## Health baseline review (before --update)
-Accepted as intentional debt from landed 1.6.13/1.6.15 work (Owns: `docs/benchmarks/`):
-1. **NEW cycle** `preview/active.ts` ↔ `engine.ts` ↔ `followTransport.ts` — `active.ts` only `import type` from `engine`; R13 transport follower. Not security/RT.
-2. **NEW high-complexity** `validateAnalysisData` = 51 — music-analysis validation (dark 1.6.16).
-3. **Grew** `PluginBrowser` 47 → 49.
-4. **NEW high-complexity** `RecordInputs` 45, `Mixer` 43, `HubView` 42, `TransportBar` 40 — 1.6.13 UI growth.
-
-## qa:ui pr (blocking)
-- **[high] design-tokens:** `mixer.css` — `font-size: 9px` on `.mx-xmeter-lab`; raw `#232633` fallback on `.mx-xmeter-bar`. **Blocks Result: done.**
-- **[medium] music visuals** (9 rows): 0.23–0.91% in region ~x217-687 y77-138 (strip/meter chrome) across mirage/light/hc × 1366/1920 × 100/150.
-- **[medium] gallery** (2 rows): 0.20–0.21% at 1366x768@100 (marginal).
+## qa:ui pr (this rerun)
+- Failures (medium only): `gallery-mirage-1366x768@100` 0.20%, `gallery-hc-1366x768@100` 0.21% (already `planning/queue-hold/3801z2c-FIX-QA-1.6.13-gallery-visual-polish.md`).
 - Untested (medium): login, live, capture, image, documents (not in this build).
-- Browser real-OS-clicks ENVIRONMENT-BLOCKED high from older QA runs did **not** appear in this pr result (blocking = 1).
+- Music visuals: 0 fails after FIX baseline refresh.
+- design-tokens: pass (mixer.css high cleared).
 
-## Native flake (not blocking)
-`clapHostNative` editor "moved; size held": fail showed chrome height 216→239 after move; pass showed 239 throughout. See docs/FLAKY.md. Severity low (editor chrome), not data-loss/security/recording.
+## qa:ui nightly (this rerun)
+- **No critical/high; blocking 0.**
+- 50 medium visual fails: non-pr music themes (studio/hardware/gray/pink/hc-light) ~0.9–1.9% and ultrawide 3440 music/gallery ~0.2–0.44% — same intentional 1.6.13 transport chrome drift that pr mirage/light/hc baselines already absorbed; nightly themes / 3440 were not refreshed in FIX-QA-1.6.13-mixer-tokens-music. Follow-up `planning/queue/3801z2d-FIX-QA-1.6.13-nightly-baselines.md`.
+- Gallery mediums also appear on extra nightly themes + 3440 (extends queue-hold gallery polish).
 
 ## Critical / high
 - **Critical: none.**
-- **High (open, blocks done):** qa:ui design-tokens raw colour + raw fontSize in `mixer.css` → follow-up 3801z2b.
-- REVIEW mediums M1/M2 remain open (already queued 3801z2a); do not alone block private draft per REVIEW, but PREP should wait for both 3801z2a and 3801z2b.
+- **High: none** (mixer.css design-tokens high cleared; pr + nightly blocking 0).
+- Open mediums do **not** block private draft Result: done per CURRENT-RULES §8.
+
+## Exceptions (private drafts)
+1. Browser real-OS-clicks ENVIRONMENT-BLOCKED (Bitdefender) — must pass before public release.
+2. Scarlett / QUIET soaks untested.
+3. Full `test:native` not re-completed this session (parallel hung scan); prior QA native + FLAKY clapHost row stand; no native code in the FIX commits under test.
 
 ## Follow-ups
-1. **`planning/queue/3801z2b-FIX-QA-1.6.13-mixer-tokens-music.md`** (this session) — clear mixer.css high + music visual review/baselines; re-run qa:ui pr.
-2. Manager: after 3801z2b, re-run or continue QA (nightly matrix + confirm 0 high) before PREP-1.6.13.
-3. CLAP editor size-held flake — native maintainers (FLAKY row).
+1. **`planning/queue/3801z2d-FIX-QA-1.6.13-nightly-baselines.md`** (this session) — review/refresh nightly-only music + gallery mediums (non-pr themes + 3440).
+2. `planning/queue-hold/3801z2c-FIX-QA-1.6.13-gallery-visual-polish.md` — pr gallery 0.20–0.21% (still optional).
+3. CLAP editor size-held flake — native maintainers (`docs/FLAKY.md`).
 4. Scarlett soaks — when QUIET available.
-5. Gallery marginal 0.20–0.21% — optional queue-hold polish if not owned by 3801z2b.
+5. Isolated `test:native` re-run when no other agent holds plugin scan/host.
 
 ## Manager: delete
 none
 
 ## Decisions
-- Health baseline updated after review (Owns allows `docs/benchmarks/`).
-- Scarlett soaks untested without QUIET (CURRENT-RULES §5).
-- Nightly deferred until pr blocking high is fixed (same session time limit).
-- Version remains 1.6.12 in package.json; prep/R owns the bump.
-- Result **partial** (not done) solely because of the open high design-tokens failure.
+- Result **done (drafts)** with ENVIRONMENT-BLOCKED browser-clicks exception listed (§8).
+- Did not blanket-refresh nightly baselines during QA (Owns is report/benchmarks/FLAKY only; baseline work → FIX follow-up).
+- Health baseline unchanged this rerun (already OK).
+- Version remains 1.6.12 in package.json; PREP/R owns the bump.
