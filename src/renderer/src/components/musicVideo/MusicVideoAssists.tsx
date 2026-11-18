@@ -28,7 +28,10 @@ import {
   type SongSection,
   type SuggestedCut
 } from '../../store/musicVideo/cmWave1'
+import { HIT_BIN_SEC } from '../../store/musicVideo/cmWave2'
+import { useHits } from '../../store/musicVideo/hitState'
 import { Button, Select } from '../../ui'
+import { HitsControls, HitsLane, HitsToggle, useHitsModel } from './MusicVideoHits'
 import './musicVideoAssists.css'
 
 const DENSITY_LABEL: Record<CutDensity, string> = { low: 'Few', medium: 'Some', high: 'Many' }
@@ -146,10 +149,10 @@ function useFrameBox(frame: React.RefObject<HTMLDivElement | null>): { w: number
 }
 
 /**
- * Music Video studio assists (CM-1 song energy, CM-2 suggested cuts, CM-7 shot coverage), drawn on the shared Combined
- * axis over the video part of the timeline, with their toggles and summary docked in the mixer summary bar. Reads the
- * project and the waveform peaks the song lanes already load; the only project change is Accept, which is the ordinary
- * Split (one undo step). Mounted only inside the Combined timeline.
+ * Music Video studio assists (CM-1 song energy, CM-2 suggested cuts, CM-4 hits lane, CM-7 shot coverage), drawn on the
+ * shared Combined axis over the video part of the timeline, with their toggles and summary docked in the mixer summary
+ * bar. Reads the project and the waveform peaks the song lanes already load; the only project changes are Accept (the
+ * ordinary Split) and hits Apply (splits + short transitions), each one undo step. Mounted only inside the Combined timeline.
  */
 export function MusicVideoAssists(): React.JSX.Element | null {
   const { project } = useProjectState()
@@ -166,10 +169,14 @@ export function MusicVideoAssists(): React.JSX.Element | null {
   const a = project.arrangement
   const duration = Math.max(a.duration || 0, sec ? songSeconds(sec) : 0)
 
-  const clips = useEnergyClips(sec, st.energy || st.cuts)
+  const hitsOn = useHits().show
+  const clips = useEnergyClips(sec, st.energy || st.cuts || hitsOn)
   const energy = useMemo(() => (sec ? energyCurve(clips, sec.sampleRate, duration) : new Float32Array(0)), [clips, sec, duration])
+  // CM-4 hits need a finer curve (20 values a second) than the drawn one; made only while the hits lane shows.
+  const fine = useMemo(() => (sec && hitsOn ? energyCurve(clips, sec.sampleRate, duration, HIT_BIN_SEC) : new Float32Array(0)), [clips, sec, duration, hitsOn])
   const sections = useMemo(() => songSections(a.markers, sec, duration), [a.markers, sec, duration])
   const { beats, perBar } = useMemo(() => (sec ? songBeats(sec, duration) : { beats: [] as number[], perBar: 4 }), [sec, duration])
+  const hits = useHitsModel(fine, duration, beats, perBar, sections)
   const footage = useMemo(() => footageSpans(a), [a])
   const coverage = useMemo(() => sectionCoverage(sections, footage), [sections, footage])
   const cuts = useMemo(
@@ -225,6 +232,7 @@ export function MusicVideoAssists(): React.JSX.Element | null {
           Show dismissed ({st.dismissed.size})
         </Button>
       )}
+      <HitsToggle />
       {note && (
         <span className="muted small" role="status" data-testid="mv-assist-note">
           {note}
@@ -282,6 +290,7 @@ export function MusicVideoAssists(): React.JSX.Element | null {
                 <path d={energyPath} />
               </svg>
             )}
+            <HitsLane model={hits} x={x} top={st.coverage ? 14 : 0} />
             {st.cuts &&
               cuts.map((c) => (
                 <div key={`cut-${c.t}`} className={`mv-ghost${open === c ? ' is-open' : ''}`} style={{ left: x(c.t) }}>
@@ -300,6 +309,7 @@ export function MusicVideoAssists(): React.JSX.Element | null {
               ))}
           </div>
         )}
+        {ready && <HitsControls model={hits} sections={sections} onNote={setNote} />}
         {ready && open && <SuggestionCard cut={open} left={labelW + x(open.t)} onAccept={() => accept(open)} onDismiss={() => dismissSuggestion(open.t)} onClose={() => setAssists({ open: null })} />}
       </div>
       {portal}

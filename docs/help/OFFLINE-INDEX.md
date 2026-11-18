@@ -21,7 +21,7 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | mv-stems | Stem exchange | [music-video/stem-exchange.md](music-video/stem-exchange.md) | stems, exchange, export | Stub — not in app yet |
 | mv-workspace | Music Video workspace | [music-video/workspace.md](music-video/workspace.md) | music video, combined, studio pill | Partial — studio exists |
 | mv-actions | Music and video in one project | [music-video/combined-actions.md](music-video/combined-actions.md) | add video, sync, attach music, montage song, arrangement | Present — Ctrl K + Edit › Music Video + harness shot |
-| mv-assists | Song energy, suggested cuts and coverage | [music-video/music-video-assists.md](music-video/music-video-assists.md) | energy, suggested cuts, Tab, accept, dismiss, coverage, needs footage, density | Live — Music Video timeline bar (Energy / Cuts / Coverage) + harness shots |
+| mv-assists | Song energy, suggested cuts, coverage and hits | [music-video/music-video-assists.md](music-video/music-video-assists.md) | energy, suggested cuts, Tab, accept, dismiss, coverage, needs footage, density, hits, beat, zoom, flash, swell | Live — Music Video timeline bar (Energy / Cuts / Coverage / Hits) + harness shots |
 | mv-send-to | Send to another studio | [music-video/send-to.md](music-video/send-to.md) | send to, live link, copy, Ctrl K, Edit, Tools, song, clip | Live — Edit/Tools › Send to + Ctrl K (REACH-01/12) |
 | whats-new | What's new and Help replay | [whats-new.md](whats-new.md) | what's new, demo, dismiss, replay intro | Shipped dialog (1.6.9 list); 1.6.15 help + i18n scaffold |
 

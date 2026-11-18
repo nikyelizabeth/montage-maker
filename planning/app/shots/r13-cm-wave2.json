@@ -1,0 +1,66 @@
+{
+  "h1": {
+    "times": [
+      4,
+      7,
+      12,
+      18,
+      21,
+      24.5
+    ],
+    "off": 0,
+    "apply": "Apply (6)",
+    "note": null
+  },
+  "h4": {
+    "times": [
+      4,
+      7,
+      12,
+      18,
+      21,
+      24.5
+    ],
+    "off": 0,
+    "apply": "Apply (4)",
+    "note": null
+  },
+  "after": [
+    {
+      "start": 0,
+      "duration": 10,
+      "src": "h1m0",
+      "tx": null
+    },
+    {
+      "start": 10,
+      "duration": 6,
+      "src": null,
+      "tx": null
+    },
+    {
+      "start": 16,
+      "duration": 2,
+      "src": "h1m0",
+      "tx": null
+    },
+    {
+      "start": 18,
+      "duration": 3,
+      "src": "h1m0",
+      "tx": "pulseZoom"
+    },
+    {
+      "start": 21,
+      "duration": 3.5,
+      "src": "h1m0",
+      "tx": "pulseZoom"
+    },
+    {
+      "start": 24.5,
+      "duration": 5.5,
+      "src": "h1m0",
+      "tx": "pulseZoom"
+    }
+  ]
+}

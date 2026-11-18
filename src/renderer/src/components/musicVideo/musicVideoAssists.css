@@ -40,6 +40,29 @@
 .mv-cut-title { font-size: var(--font-xs); text-transform: uppercase; letter-spacing: 0.04em; color: var(--accent-2); margin-bottom: 4px; }
 .mv-cut-actions { display: flex; gap: 6px; margin-top: 8px; align-items: center; }
 
+/* CM-4 hits lane: under the coverage strip; one mark per hit, height by strength (--mv-hit-h), off = outline only. */
+.mv-hits-lane { position: absolute; left: 0; right: 0; height: 20px; pointer-events: none; }
+.mv-hits-lane .mv-hit {
+  position: absolute; bottom: 0; width: 8px; min-width: 8px; height: 20px; min-height: 20px; padding: 0; pointer-events: auto;
+  background: transparent; border: 0; border-radius: 0;
+}
+.mv-hits-lane .mv-hit::after {
+  content: ''; position: absolute; left: 2px; bottom: 0; width: 4px; height: var(--mv-hit-h, 12px); border-radius: 2px 2px 0 0;
+  background: var(--accent-2); box-sizing: border-box;
+}
+.mv-hits-lane .mv-hit.is-outside::after { opacity: 0.45; }
+.mv-hits-lane .mv-hit.is-off::after { background: transparent; border: 1px solid var(--muted); }
+/* Hit effect settings: a small toolbar at the bottom right of the video tracks, clear of the hits lane above it. */
+.mv-hits-tools {
+  position: absolute; bottom: 2px; right: 8px; z-index: 25; pointer-events: auto; display: flex; align-items: center; gap: 4px;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 2px 6px;
+  box-shadow: var(--shadow-2);
+}
+.mv-hits-tools .mv-cut-title { margin: 0 4px 0 0; white-space: nowrap; }
+.mv-hits-tools .mv-assist-density { margin: 0; }
+.mv-hits-tools .mv-assist-density label { display: none; }
+.mv-hits-tools .ui-btn { white-space: nowrap; }
+
 .mv-assist-bar { display: flex; align-items: center; gap: 4px; min-width: 0; margin-right: 12px; }
 .mv-assist-bar .mv-assist-density { margin: 0; }
 .mv-assist-bar .mv-assist-density label { display: none; }
