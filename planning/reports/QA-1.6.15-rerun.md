@@ -4,6 +4,7 @@ Agent: cursor
 Result: waiting
 Commit under test: none (gates not started)
 Date: 2026-11-18
+Note: **2nd consecutive waiting session** on the same Depend (manager may move to queue-hold per 2026-11-10 12:18 rule).
 
 ## Journey status
 Not re-checked this session — Depends unmet; no gates run.
@@ -33,6 +34,6 @@ planning/app/shots/fx-editors-cp3-*.png, planning/app/shots/qa-ui/*, planning/re
 none
 
 ## Decisions
-- Result **waiting** — FIX-REVIEW-1.6.15-ml Depend unmet; no partial gate run to avoid stale evidence before the medium/low review fixes land.
-- Left Status: ready so the runner can re-pick this task when the Depend is done.
+- Result **waiting** (2nd session) — FIX-REVIEW-1.6.15-ml Depend still unmet; no partial gate run to avoid stale evidence before the medium/low review fixes land.
+- Left Status: ready so the runner can re-pick this task when the Depend is done (or manager moves to queue-hold after double-wait).
 - Did not create a follow-up queue file (scope unchanged; only blocked on Depend).

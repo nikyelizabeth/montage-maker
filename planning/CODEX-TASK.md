@@ -1,6 +1,6 @@
-﻿## STATE (updated 2026-11-18T19:50:00Z by cursor)
-Last commit: (this commit) QA-1.6.15-rerun waiting on FIX-REVIEW-1.6.15-ml (cursor)
-Done: none (Depends unmet)
+﻿## STATE (updated 2026-11-18T19:50:30Z by cursor)
+Last commit: (this commit) QA-1.6.15-rerun 2nd wait on FIX-REVIEW-1.6.15-ml (cursor)
+Done: none (Depends unmet; 2nd consecutive waiting session)
 Next action: wait for FIX-REVIEW-1.6.15-ml (planning/queue/0100z2a) to finish, then re-run QA gates
 Failing: none (gates not started)
 Files in progress (uncommitted): none for this task; entry dirty (do not commit): planning/app/shots/fx-editors-cp3-*.png, planning/app/shots/qa-ui/*, planning/reports/FLAKY-CANDIDATES.md, planning/reports/qa-ui-1.6.14.md, deleted planning/queue* leftovers, untracked Testing/, native/audio-service/src/PluginHost.cpp.tail.txt, vendor/ffmpeg-public-safe/
