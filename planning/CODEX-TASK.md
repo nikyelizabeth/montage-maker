@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-18T14:50:00Z by cursor)
-Last commit: (pending) docs: commit R14-anchor-ui leftovers (clipAnchor allow-list, help, command map) (cursor)
-Done: Diffed 3 docs — all belong to R14-anchor-ui; committed (not restored). Added id music.clipAnchor reviewed (focus-only, local). typecheck, docs:map:check, lint:boundaries, commands+automation 53/53, full npm test 5950/5940/0 fail/10 skip. Report written.
+﻿## STATE (updated 2026-11-18T14:52:00Z by cursor)
+Last commit: 91cb2b7e3 docs: commit R14-anchor-ui leftovers (clipAnchor allow-list, help, command map) so lane-b merges are not blocked (cursor)
+Done: Diffed 3 docs — all belong to R14-anchor-ui; committed (not restored). Added id music.clipAnchor reviewed (focus-only, local). typecheck, docs:map:check, lint:boundaries, commands+automation 53/53, full npm test 5950/5940/0 fail/10 skip. Report written. Status done.
 Next action: none (task done)
 Failing: none
-Files in progress (uncommitted): none (Owns docs clean after this commit)
+Files in progress (uncommitted): none
 
 # 3901d0 FIX: uncommitted doc edits in develop block lane B merges
 
