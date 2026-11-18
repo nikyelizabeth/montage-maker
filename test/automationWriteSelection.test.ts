@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyMusicCommand, type MusicSection } from '../src/shared/music/model'
+import { applyMusicCommand, type MusicCommand, type MusicSection } from '../src/shared/music/model'
+import { automationAtSample } from '../src/shared/music/automation'
 import {
   isValidSampleRange,
   planRelativeWrite,
@@ -130,6 +131,46 @@ test('relative write adds delta to points inside the range; one undo', () => {
   if (!r.ok) return
   const mid = r.section.automation!.find((c) => c.id === 'vol1')!.points.find((p) => p.pos === sr + 10000)!
   assert.equal(mid.v, before + 3)
+})
+
+/** Curve values outside [sr, 2sr) before and after a write must match (guard points). */
+const OUTSIDE = [0, sr / 2, sr - 1, sr * 2, sr * 2 + 1, sr * 3, sr * 4, sr * 6]
+function valuesOutside(s: MusicSection, id: string, tempo: TempoMap): number[] {
+  const c = s.automation!.find((x) => x.id === id)!
+  // Rounded: interpolating a guard on the original line can differ in the last float bits.
+  return OUTSIDE.map((x) => Math.round(automationAtSample(c, x, 0, tempo) * 1e9) / 1e9)
+}
+
+test('write current, snapshot and relative write leave the curve outside the range unchanged', () => {
+  const plans: Array<(s: MusicSection, tempo: TempoMap) => MusicCommand | null> = [
+    (s, tempo) => planWriteCurrentValues(s, 'a1', resolveWriteRange(s)!, { tempo, newCurveId: newId }),
+    (s, tempo) => planSnapshotSelection(s, 'a1', resolveWriteRange(s)!, { tempo, newCurveId: newId }),
+    (s, tempo) => planRelativeWrite(s, 'vol1', resolveWriteRange(s)!, 3, { tempo })
+  ]
+  for (const [i, plan] of plans.entries()) {
+    n = 0
+    const s = section()
+    const tempo = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate)
+    const before = valuesOutside(s, 'vol1', tempo)
+    const r = applyMusicCommand(s, plan(s, tempo)!)
+    assert.equal(r.ok, true, `plan ${i}`)
+    if (!r.ok) return
+    assert.deepEqual(valuesOutside(r.section, 'vol1', tempo), before, `plan ${i}`)
+  }
+})
+
+test('relative +3 dB on a range after the last point does not change the rest of the song', () => {
+  const s = section()
+  s.automation = [{ id: 'vol1', prop: 'volume', target: 'a1', anchor: 'absolute', points: [{ pos: 0, v: 0, e: { k: 'linear' } }, { pos: sr / 2, v: -6, e: { k: 'linear' } }] }]
+  const tempo = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate)
+  const before = valuesOutside(s, 'vol1', tempo)
+  const r = applyMusicCommand(s, planRelativeWrite(s, 'vol1', resolveWriteRange(s)!, 3, { tempo })!)
+  assert.equal(r.ok, true)
+  if (!r.ok) return
+  assert.deepEqual(valuesOutside(r.section, 'vol1', tempo), before)
+  const c = r.section.automation![0]!
+  assert.equal(automationAtSample(c, sr + 100, 0, tempo), -3)
+  assert.equal(automationAtSample(c, sr * 2 - 1, 0, tempo), -3)
 })
 
 test('relative write volume creates a lane when missing', () => {

@@ -23,7 +23,7 @@ Each move or duplicate that carries automation is **one undo step**. Cross-track
    - **Snapshot parameters** — every current parameter of the track (including existing lanes) written flat across the range.
    - **Relative-write volume** — add a dB offset to the volume lane across the range (creates the lane when needed).
 
-Each action is **one undo step**. Live playback and Mix as WAV read the same automation curves.
+Each action is **one undo step**. Live playback and Mix as WAV read the same automation curves. The curve outside the range is kept: Mirage adds a point just before and just after the range that holds the value playing there.
 
 ## Shortcuts
 
@@ -31,6 +31,6 @@ No dedicated global shortcuts. Use the Track Inspector or Ctrl K when Labs is on
 
 ## Limits
 
-- Follow applies to audio clip move/duplicate and MIDI clip move/duplicate on the arrangement.
+- Follow applies to audio clip move/duplicate and MIDI clip move/duplicate on the arrangement. Clips moved together by the same amount on one track move their automation together, so points on a shared clip edge keep their values.
 - Write to selection uses the loop when it is enabled; otherwise the selected clip’s time span.
 - Relative-write currently targets the volume lane of the selected track.

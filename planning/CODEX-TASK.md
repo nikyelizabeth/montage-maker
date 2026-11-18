@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) cp1+2+6 M5 ratio, M2 inactive MIDI clips, L4 comment/help
-Done: cp1 (M5), cp2 (M2), cp6 (L4 via comment+help: plug-ins stay loaded)
-Next action: cp3 M3 automation follow batch union
+Last commit: (this commit) cp3+4 M3 grouped follow union, M4 guard points; before: dfebd7966 cp1+2+6
+Done: cp1 (M5), cp2 (M2), cp6 (L4 via comment+help: plug-ins stay loaded), cp3 (M3), cp4 (M4)
+Next action: cp5 note repeat M1 + L1-L3
 Failing: none
 Files in progress (uncommitted): none
 

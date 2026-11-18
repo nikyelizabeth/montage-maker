@@ -111,6 +111,29 @@ test('same-track move shifts points under the clip; outside points stay; one und
   assert.equal(r.section.tracks[0]!.clips![0]!.start, sr * 2)
 })
 
+test('grouped move of two adjacent clips keeps both boundary points with their own values', () => {
+  const s = section()
+  const c1 = s.tracks[0]!.clips![0]!
+  s.tracks[0]!.clips = [
+    { ...c1, id: 'A', start: 0, length: sr },
+    { ...c1, id: 'B', start: sr, length: sr }
+  ]
+  s.automation = [{
+    id: 'vol1', prop: 'volume', target: 'a1', anchor: 'absolute',
+    points: [{ pos: 0, v: -6, e: { k: 'linear' } }, { pos: sr, v: -3, e: { k: 'linear' } }]
+  }]
+  const tempo = new TempoMap({ tempo: s.tempoMap, sig: s.timeSigMap }, s.sampleRate)
+  const cmd = attachAutomationFollow(s, {
+    op: 'batch', label: 'Move grouped clips',
+    commands: [{ op: 'moveClip', id: 'A', start: sr }, { op: 'moveClip', id: 'B', start: sr * 2 }]
+  }, { enabled: true, tempo, newCurveId })
+  const r = applyMusicCommand(s, cmd)
+  assert.equal(r.ok, true)
+  if (!r.ok) return
+  const vol = r.section.automation!.find((c) => c.id === 'vol1')!
+  assert.deepEqual(vol.points.map((p) => [p.pos, p.v]), [[sr, -6], [sr * 2, -3]])
+})
+
 test('follow off leaves a plain moveClip and does not touch automation', () => {
   const s = section()
   const before = JSON.stringify(s.automation)
