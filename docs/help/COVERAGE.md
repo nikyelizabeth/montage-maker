@@ -36,6 +36,7 @@ Regenerate the historical table with `npm run help:coverage:gen` (`scripts/gen-h
 | Source | Feature/candidate | Page presence | Coverage state |
 |---|---|---|---|
 | R13-combined-actions | Add video / sync music video / attach music session / use song in Montage / open arrangement | present: [music-video/combined-actions.md](music-video/combined-actions.md) | present / unit tests + Ctrl K harness (`r13-combined-actions.mjs`) + Edit › Music Video |
+| R13-transport-follower | Music Video preview follows the audio clock (sound sets the time; picture trims ≤5 % or jumps after a loop/locate; Advanced view) | present: [music/timecode-sync.md](music/timecode-sync.md#picture-and-sound-inside-this-computer-music-video-studio) | present / tested (`test/previewFollower.test.ts` drift fixtures, `test/previewFollowTransport.test.ts`; harness `r13-transport-follower.mjs` 8/8 on the null device); real-device lip-sync untested |
 | R13-send-to | Send-to foundation (song↔Video, clip→Music, live vs copy; Ctrl K + Edit/Tools › Send to) | present: [music-video/send-to.md](music-video/send-to.md) | present / App `registerSendTo` mounted (REACH-01); menus Edit+Tools (REACH-12); harness `r13-send-to.mjs` + `reach-12-send-to-menu.mjs`; Live/teleprompter refuse until those studios |
 
 ## Reachable-features sweep — Browser Downloads (REACH-07)

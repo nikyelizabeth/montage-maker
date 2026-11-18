@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-17 by claude-opus)
-Last commit: cp2 (this one); cp1 83ae85f90
-Done: cp1 pure follower adapter (follower.ts). cp2 wiring: preview/followTransport.ts (flag TRANSPORT_FOLLOW, on after harness; window override __mmTransportFollow), engine follow hook + followRate/followSeek (trim keeps preview sound, state shows rate 1), jitter filter (least delay over 1 s) in the adapter, FLAGS.md row; previewFollower 21/21 + previewFollowTransport 2/2; harness planning/app/checks/r13-transport-follower.mjs 8/8 (null device, max 5.8 ms).
-Next action: cp3 help paragraph in docs/help/music/timecode-sync.md + COVERAGE row, help test; full npm test + build; report; CODEX-LOG; Status done.
+Last commit: cp3 (this one); cp2 833973b39; cp1 83ae85f90
+Done: TASK DONE. cp3 help section in docs/help/music/timecode-sync.md + COVERAGE row + offline help regenerated; full npm test 5869/5859 pass/0 fail/10 skip; build ok; report planning/reports/R13-transport-follower.md. cp1 pure follower adapter (follower.ts). cp2 wiring: preview/followTransport.ts (flag TRANSPORT_FOLLOW, on after harness; window override __mmTransportFollow), engine follow hook + followRate/followSeek (trim keeps preview sound, state shows rate 1), jitter filter (least delay over 1 s) in the adapter, FLAGS.md row; previewFollower 21/21 + previewFollowTransport 2/2; harness planning/app/checks/r13-transport-follower.mjs 8/8 (null device, max 5.8 ms).
+Next action: none (manager: limits 1-4 in the report: Quick view, real-device lip-sync, spec 2b jitter note, combinedPlayheadLink sync offset).
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: R13-transport-follower
