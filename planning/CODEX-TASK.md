@@ -1,49 +1,40 @@
-﻿## STATE (updated 2026-11-18 by claude-opus, autocheck run 3)
-Last commit: (this commit) R14-transpose autocheck run 3 note (engine+help in 11b13a7; run-2 note fe73aa4). Unchanged: same 3 musicVideo FAIL lines.
-Done: cp1 engine (src/shared/music/transpose.ts; test/transpose.test.ts 7/7); cp2 help docs/help/music/transpose.md + COVERAGE row. UI not mounted (outside Owns). Autocheck re-run: lint:boundaries FAIL is only the stray staged-uncommitted src/renderer/src/musicVideo/ files (not committed anywhere; outside Owns).
-Next action: Manager: unstage+delete src/renderer/src/musicVideo/*, then set Status done and file R14-transpose-b (text in planning/reports/R14-transpose.md). Re-running agents cannot fix this.
-Failing: lint:boundaries + full npm test ratchet, both only from stray src/renderer/src/musicVideo/ (not this task).
-Files in progress (uncommitted): none (COVERAGE.md R14-anchor line of another agent left unstaged in the working tree).
+﻿## STATE (updated 2026-11-18 by claude-opus)
+Last commit: (this commit) REVIEW-1.6.14 report
+Done: cp1 prerequisites + diff scope; cp2 full review: 0 critical/high, 5 medium, 4 low (planning/reports/REVIEW-1.6.14.md); cp3 report/log; typecheck clean; targeted 92/92; full npm test 5925/5915/0 fail/10 skip
+Next action: none (task done). Manager: move planning/queue-hold/3802z1m-FIX-REVIEW-1.6.14-ml.md to queue/ before QA-1.6.14
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
-Id: R14-transpose
-Release: 1.6.16
+Id: REVIEW-1.6.14
+Release: 1.6.14
+Requested: 2026-11-13 (PLAN-split-1.6.13-and-1.6.17; manager places)
 Lane: A
 Size: medium
-Depends: none
-Owns: native/audio-service/**/transpose*, native/audio-service/**/pitch* (monophonic), src/shared/**/transpose*, src/renderer/**/music/**/transpose*, test/**/transpose*, docs/help/music/**/transpose*, planning/reports/R14-transpose.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL without owner review; polyphonic note editing inside chords
-Patent: pitch correction = monophonic only (PATENT-CHECKLIST §A); no polyphonic chord note editing
-Tests: npm run typecheck; targeted tests; full npm test + build before last commit; test:native if native touched
-Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Depends: R-release-1.6.13; R12b-sample-pencil, R12b-record-safe-and-signal, R12b-scale-aware-piano-roll, R12b-multi-clip-midi-edit, R12b-synced-sample-preview, R12b-inactive-tracks, R12b-automation-follows-clips, R12b-automation-write-selection, R12b-snap-to-transients, R12b-note-repeat-pads, R12b-disk-streaming-sampler
+Owns: planning/reports/, docs/ release evidence; bounded fix follow-ups only
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; unrelated modules
+Tests: typecheck; targeted audited feature tests; full npm test and npm run build at final checkpoint where applicable
+Start-NOW: no
 Cursor-suitable: no
 
 # Goal
-Transpose/key change for MIDI + optional monophonic audio pitch. Polyphonic chord editing deferred.
+Independent review of 1.6.14 Pro DAW advanced (part 2).
 
 ## Checkpoints
-1. MIDI transpose + monophonic audio pitch path. Done when fixtures PASS; polyphonic path absent/disabled.
-2. Help documents monophonic limit. Done when COVERAGE updated.
-
+1. Confirm dependency reports and exact diff. Done when prerequisites are proved.
+2. Execute this gate. Done when every selected criterion mapped to evidence; no critical/high open.
+3. Record Agent/Result with actual outputs; commit validated work with '1.6.14 <area>: REVIEW-1.6.14 ... (<Agent>)'.
 
 ## Binding rules (every task)
-- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
-- Read docs/MAP.md + touched module README/contracts before code; narrow Owns; reuse shared registries/tokens.
-- No protected plaintext on disk/shared cache; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
-- Licence-clean only; no GPL without owner review; no trademark product names in UI/help.
-- Patent: build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
-- User-visible feature ships docs/help + COVERAGE + harness shots.
-- Commit after tests with "<release> <area>: <Id> ... (<Agent>)".
-
-
-## Runner automatic check FAILED (2026-11-18T01:06:03)
-After commit(s) 390d889..11b13a7: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-010557.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
-
-
-## Runner automatic check FAILED (2026-11-18T01:07:04)
-After commit(s) 11b13a7..fe73aa4: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-010659.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
-
+Follow planning/CURRENT-RULES.md and docs/SECURITY.md. Never quarantine security/encryption/recovery/recording-safety tests.
+## Manager note 2026-11-18 01:20
+Full Opus review (not a skim) of all 1.6.14 changes: sample pencil, record-safe + record-on-signal (native R14xa + renderer wiring +
+waiting-for-signal strip), scale-aware piano roll, multi-clip MIDI edit, synced sample preview, inactive tracks, automation follow +
+write selection, snap to transients, note repeat (RT R14xb + engine wiring IPC audio:noteRepeat:set), disk-streaming sampler (native
+RT safety, file IO off the audio thread). Anticipative processing and audio-to-MIDI were moved out of 1.6.14. Critical/high -> FIX
+tasks 3802z1a+ (ready); medium/low -> one combined FIX 3802z1m (ready, runs before QA). Also security: automation exposed commands,
+preload/IPC additions, data safety (additive project format), licensing/brand names.
