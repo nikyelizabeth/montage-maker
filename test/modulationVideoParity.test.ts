@@ -83,10 +83,10 @@ test('preview value == export expression value on every frame for every property
   assert.deepEqual(visualModAt(keys, 1000), last)
 })
 
-test('only the whole picture is drawn; layer bindings are reported as not applied; no bindings, no chain', () => {
-  const p = prepareVisualModulation(song([step], [{ ...out('st', 'opacity', -1), layer: 'p1' }, out('st', 'scale', 0.1)]), fpsToRational(25)!, defaultSync())
+test('whole picture and panel lanes are drawn; other layer bindings are reported as not applied; no bindings, no chain', () => {
+  const p = prepareVisualModulation(song([step], [{ ...out('st', 'opacity', -1), layer: 'layer-3' }, { ...out('st', 'opacity', -1), layer: 'p1' }, out('st', 'scale', 0.1)]), fpsToRational(25)!, defaultSync())
   const tracks = visualModTracks(p, 50, 25)
-  assert.deepEqual(unappliedLayers(tracks), ['p1'])
+  assert.deepEqual(unappliedLayers(tracks), ['layer-3'])
   assert.equal(visualModOutputChain(undefined, 64, 36, 25, '[a]', '[b]'), '')
   assert.equal(visualModTracks(prepareVisualModulation(song([step], []), fpsToRational(25)!, defaultSync()), 50, 25).size, 0)
 })

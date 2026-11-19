@@ -8,7 +8,9 @@
  * (below one 8-bit level for opacity and colour, a fraction of a pixel or degree for geometry).
  *
  * Scope: the whole-picture target (`output`) is applied after every layer, overlay and text, in Preview and export.
- * Bindings on a single video layer are kept and validated but not drawn yet (`layerNotApplied`).
+ * A panel lane (`p1`, `p2`, ...; R14-modulation-video-c) moves that lane's cell picture before it is laid into the scene,
+ * with each scene's window of the keys (`sliceVisualKeys`). Bindings on any other layer are kept and validated but not
+ * drawn (`unappliedLayers`).
  * Pure, no IO.
  */
 import { kfExpr } from '../montage/kfExpr'
@@ -139,20 +141,31 @@ const num = (v: number): string => String(Number(v.toFixed(5)))
  * geometry and opacity over black (`visualChain`, the clip keyframe transform). '' when `keys` moves nothing.
  * `pix`: the pixel format the picture continues in (yuv420p, or the HDR output format).
  */
-export function visualModOutputChain(keys: VisualModKeys | undefined, W: number, H: number, fps: number, inLabel: string, outLabel: string, pix = 'yuv420p'): string {
+export function visualModOutputChain(
+  keys: VisualModKeys | undefined,
+  W: number,
+  H: number,
+  fps: number,
+  inLabel: string,
+  outLabel: string,
+  pix = 'yuv420p',
+  /** A panel lane (R14-modulation-video-c): the colour under the moved picture and a name unique in the graph. */
+  lane?: { background: string; n: number }
+): string {
   if (!keys) return ''
   const steps: string[] = []
   const colour = (['brightness', 'contrast', 'saturation'] as const).filter((p) => keys[p]?.length)
   if (colour.length) steps.push(`eq=${colour.map((p) => `${p}='${kfExpr(keys[p]!, 't')}'`).join(':')}:eval=frame`)
   const blur = keys.blur
+  const gblur = lane ? `gblur@lmb${lane.n}` : 'gblur@mmvm'
   if (blur?.length && blur.some((k) => k.v > 0)) {
     // A command at the middle of the frame before the key, so float rounding of `t` can't move it by a frame.
-    const cmds = blur.map((k) => `${num(Math.max(0, k.t - 0.5 / fps))} gblur@mmvm sigma ${num(Math.max(0, k.v))}`).join(';')
-    steps.push(`sendcmd=c='${cmds}'`, `gblur@mmvm=sigma=${num(Math.max(0, blur[0].v))}`)
+    const cmds = blur.map((k) => `${num(Math.max(0, k.t - 0.5 / fps))} ${gblur} sigma ${num(Math.max(0, k.v))}`).join(';')
+    steps.push(`sendcmd=c='${cmds}'`, `${gblur}=sigma=${num(Math.max(0, blur[0].v))}`)
   }
   const geo = visualModGeometry(keys)
-  // Own pad labels, so the chain can sit in a graph that also holds clip keyframe chains.
-  const chain = geo ? visualChain(geo, W, H, fps, '#000000').replace(/\[k([pcdo])\]/g, '[mmvk$1]') : ''
+  // Own pad labels, so the chain can sit in a graph that also holds clip keyframe chains (and other lanes' chains).
+  const chain = geo ? visualChain(geo, W, H, fps, lane?.background ?? '#000000').replace(/\[k([pcdo])\]/g, lane ? `[lmk${lane.n}$1]` : '[mmvk$1]') : ''
   if (!steps.length && !chain) return ''
   const head = `${inLabel}${steps.length ? steps.join(',') : 'null'}`
   if (!chain) return `${head},format=${pix}${outLabel}`
@@ -181,5 +194,33 @@ export function pictureModulation(section: MusicSection | null | undefined, fps:
 /** The whole-picture keys of a track map, or undefined. */
 export const outputKeys = (tracks: Map<string, VisualModKeys>): VisualModKeys | undefined => tracks.get(VISUAL_OUTPUT_LAYER)
 
-/** Layers that have keys but are not drawn yet (single video layers). */
-export const unappliedLayers = (tracks: Map<string, VisualModKeys>): string[] => [...tracks.keys()].filter((l) => l !== VISUAL_OUTPUT_LAYER)
+/** Panel lane ids (ScenePanel ids `p1`, `p2`, ...: the same lane in every scene), drawn since R14-modulation-video-c. */
+export const LANE_LAYER = /^p[1-9]\d*$/
+export const isLaneLayer = (layer: string): boolean => LANE_LAYER.test(layer)
+
+/** Layers that have keys but are not drawn (neither the whole picture nor a panel lane). */
+export const unappliedLayers = (tracks: Map<string, VisualModKeys>): string[] => [...tracks.keys()].filter((l) => l !== VISUAL_OUTPUT_LAYER && !isLaneLayer(l))
+
+/** The panel lanes' keys of a track map (lane id -> keys). */
+export function laneTracks(tracks: Map<string, VisualModKeys>): Map<string, VisualModKeys> {
+  return new Map([...tracks].filter(([l]) => isLaneLayer(l)))
+}
+
+/**
+ * The keys of output seconds [t0, t1] moved to start at 0 (one scene's own time): a key at each end with the value the full
+ * keys have there, the keys in between unchanged. Linear pieces stay on the same lines and hold keys hold the same values,
+ * so every value inside the window is the full keys' value at `t0 + local` (test/modulationVideoParity.test.ts).
+ */
+export function sliceVisualKeys(keys: VisualModKeys, t0: number, t1: number): VisualModKeys {
+  const out: VisualModKeys = {}
+  const end = Math.max(t0, t1)
+  for (const p of VISUAL_PROP_IDS) {
+    const k = keys[p]
+    if (!k?.length) continue
+    const e = p === 'blur' ? HOLD : LIN
+    const neutral = VISUAL_PROPS[p].neutral
+    const inner = k.filter((x) => x.t > t0 + 1e-9 && x.t < end - 1e-9).map((x) => ({ ...x, t: x.t - t0 }))
+    out[p] = [{ t: 0, v: sampleKeys(k, t0, neutral), e }, ...inner, ...(end > t0 ? [{ t: end - t0, v: sampleKeys(k, end, neutral), e }] : [])]
+  }
+  return out
+}

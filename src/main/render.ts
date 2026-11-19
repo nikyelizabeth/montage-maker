@@ -38,8 +38,8 @@ import { readsProtectedContent, renderDirs } from './privateRender'
 import { mmencWriteUsable } from './mmencOutput'
 import { listLine, renderAudio, sec } from './renderAudio'
 import { combinedMusicDecision, combinedMusicSection, combineMix, COMBINED_EXPORT_MIX, MUSIC_NOT_MIXED, planCombinedMusic, type CombinedMusicHook } from './renderCombinedMix'
-import { withPictureModulation } from './visualModExport'
-import { outputKeys, pictureModulation } from '../shared/music/visualModTrack'
+import { laneModKey, withLaneModulation, withPictureModulation } from './visualModExport'
+import { laneTracks, outputKeys, pictureModulation, type VisualModKeys } from '../shared/music/visualModTrack'
 import { laneSealable, sealedConcatCopy, sealedConcatFilter, SEALED_FILTER_MAX } from './segmentContainer'
 import { scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove, scratchRouting, sealedAudioExt, sealedLossyOk } from './scratch'
 import {
@@ -139,6 +139,8 @@ export interface ScenePlan {
   bg?: BgPlan
   /** Panel backgrounds (G4): panel number -> a segment the size of the panel's cell, padding its picture. */
   pbg: Map<number, BgPlan>
+  /** Music-driven lane modulation in the scene's own time (`withLaneModulation`, R14-modulation-video-c). */
+  laneMod?: Map<number, VisualModKeys>
 }
 
 export interface BatchHooks {
@@ -875,7 +877,9 @@ function sceneKeyOf(sc: ScenePlan, s: RenderSettings, W: number, H: number, tag:
     ...(s.hdr?.transfer === 'pq' && s.hdr.meta ? [['hdrmeta', s.hdr.meta]] : []),
     ...(sc.scene.frameLook?.length ? [['frame', FILTER_PIPELINE, lookKey(sc.scene.frameLook)]] : []),
     // Only scenes with a media (or changing) background: colour backgrounds keep their keys.
-    ...(sc.bg ? [['bg', sc.bg.key]] : [])
+    ...(sc.bg ? [['bg', sc.bg.key]] : []),
+    // Only scenes with music-driven lane modulation.
+    ...(laneModKey(sc) ? [laneModKey(sc)] : [])
   ])
 }
 
@@ -1921,7 +1925,10 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   /** Sealed scratch file of each segment made in this run (see `SegSeal`); `segSeal` is set while the current plan is sealed. */
   const sealedSegments = new Map<string, string>()
   let segSeal: SegSeal | undefined
-  const planAll = (tag: string): ScenePlan[] => arrangement.scenes.map((_, i) => planScene(arrangement, i, project, hooks.signatures, hooks.colors, tag, byId, dirs.cache))
+  // Music Video: music-driven panel lane modulation (the edited timeline only, like the whole-picture pass).
+  const laneMod = b === 0 ? laneTracks(pictureModulation(combinedMusicSection(project0), s.fps, totalFrames0)) : new Map<string, VisualModKeys>()
+  const planAll = (tag: string): ScenePlan[] =>
+    arrangement.scenes.map((_, i) => withLaneModulation(planScene(arrangement, i, project, hooks.signatures, hooks.colors, tag, byId, dirs.cache), laneMod, s.fps))
 
   /** A background of several pieces is joined once (cached) without re-encoding; one piece is the file itself. */
   const joinBackground = async (bg: BgPlan): Promise<void> => {
@@ -2139,7 +2146,8 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     !skipMain &&
     !(project.layerMedia?.length) &&
     !hooks.onTiming &&
-    !hooks.referenceOut
+    !hooks.referenceOut &&
+    !laneMod.size
   const segTag = segmentCacheTag(segmentEncoderFor(plan.segmentEncoder, s, plan.encoder, W * H), hdrOf(s))
   const directProbe = mayDirect ? directClipOf(planAll(segTag)[0], s, hooks.colors) : null
 
@@ -2461,7 +2469,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         const rp = projectForReframe(project, aspect)
         const sR = rp.render
         const tag = segmentCacheTag(enc, hdrOf(sR))
-        const scR = planScene(arrangement, 0, rp, hooks.signatures, hooks.colors, tag, byId, dirs.cache, true, aspect)
+        const scR = withLaneModulation(planScene(arrangement, 0, rp, hooks.signatures, hooks.colors, tag, byId, dirs.cache, true, aspect), laneMod, sR.fps)
         const unique = new Map<string, Segment>()
         for (const p of scR.lanes) for (const g of p.segments) if (!unique.has(g.key)) unique.set(g.key, g)
         for (const g of [...unique.values()]) {
