@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) R14-music-remix-to-length cp1 pure planner
-Done: deps met (R14-beats-overlay-import 5e68c1845 done, R14-analysis-NF6-ui done); lint:boundaries passes again (stray musicVideo folder gone); cp1 (src/shared/music/fitToLength.ts + test/fitToLength.test.ts 10/10)
-Next action: cp2 — apply a plan to the Music Studio timeline as clips with equal-power fades in one undo step (+ test)
+Last commit: (this commit) cp2 timeline apply; cp1 = ab283f311
+Done: deps met (R14-beats-overlay-import 5e68c1845 done, R14-analysis-NF6-ui done); lint:boundaries passes again (stray musicVideo folder gone); cp1 (src/shared/music/fitToLength.ts + test/fitToLength.test.ts 10/10); cp2 (src/shared/music/fitToLengthApply.ts fitPlanCommand/fitInputForRange + test/fitToLengthApply.test.ts 3/3)
+Next action: cp3 — Quick montage "fit music to video": plan -> montage music pieces with an equal-power crossfade, preview + export parity
 Failing: none
 Files in progress (uncommitted): none
 
