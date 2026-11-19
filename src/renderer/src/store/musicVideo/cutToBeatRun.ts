@@ -28,9 +28,28 @@ export function selectedSceneIds(): string[] {
 
 const secs = (list: readonly number[]): string => list.map((t) => t.toFixed(4)).join(',')
 
+/** Shown when there are no beats (bar button tooltip, Ctrl K note). */
+export const NO_BEATS_REASON = 'No beats: the song has no tempo map yet.'
+
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`
+
+/**
+ * One short line for the assists-bar note from the operation's fact
+ * ("Moved 3, already on the beat 0, out of tolerance 0, refused 0"): zero counts left out, no jargon.
+ */
+export function cutToBeatNote(fact: string | undefined): string {
+  const m = fact ? /Moved (\d+), already on the beat (\d+), out of tolerance (\d+), refused (\d+)/.exec(fact) : null
+  if (!m) return 'Cuts moved onto the beat (Ctrl+Z undoes it).'
+  const [moved, already, far, blocked] = m.slice(1).map(Number) as [number, number, number, number]
+  const rest = [far ? `${far} too far (At most)` : '', blocked ? `${blocked} could not move` : ''].filter(Boolean)
+  if (moved === 0 && rest.length === 0) return already ? 'Nothing to move: every cut is already on the beat' : 'Nothing to move: no cuts yet'
+  const head = moved ? `Moved ${plural(moved, 'cut', 'cuts')} onto the beat` : 'Moved no cuts'
+  return [head, ...rest].join(' · ')
+}
+
 /** Runs the operation. Returns the message to show: what moved, or why nothing did. */
 export function runCutToBeat(s: CutToBeatSettings, beats: readonly number[], beatsPerBar: number): string {
-  if (beats.length === 0) return 'No beats to cut to: the song has no tempo map yet.'
+  if (beats.length === 0) return NO_BEATS_REASON
   let sceneIds: string[] | undefined
   if (s.scope === 'selection') {
     sceneIds = selectedSceneIds()
@@ -46,6 +65,5 @@ export function runCutToBeat(s: CutToBeatSettings, beats: readonly number[], bea
   }
   const r = applyProjectOps({ v: OPS_VERSION, label: 'Cut to beat', ops: [{ id: 'c1', op: 'trim.cutToBeat', args }] }, 'user')
   if (!r.ok) return r.error || 'Could not cut to the beat.'
-  const e = r.plan.outcomes[0]?.effect?.facts?.[0]
-  return e ? `Cut to beat: ${e}` : 'Cut to beat done (Ctrl+Z undoes it).'
+  return cutToBeatNote(r.plan.outcomes[0]?.effect?.facts?.[0])
 }

@@ -1,46 +1,39 @@
-﻿## STATE (updated 2026-11-19T12:45-08:00 by cursor)
-Last commit: (this commit) 1.6.16 flags: R14-flags-audit Combined/mastering FLAGS recovery audit, no removals (cursor)
-Done: cp1 FLAGS recovery+audit section; cp2 flagsCombinedAudit + combinedMix 13/13, typecheck, full npm test 6109/6099/0 fail/10 skip, build ok, docs:map
-Next action: none (task done; Removals planned: none — enable/retire stays on R13-combined-mix-wire + FLAGS criteria)
+﻿## STATE (updated 2026-11-19 by claude-opus)
+Last commit: (this commit) FIX-R14-cut-beat-K7-ui-review
+Done: 1, 2, 3, 4, 5
+Next action: none (task done; no second UIREVIEW per review-loop cap)
 Failing: none
-Files in progress (uncommitted): none for this task; entry dirty shared planning noise not ours
+Files in progress (uncommitted): none
 
 # Task
 Status: done
-Model: haiku
-Agents: cursor
-Id: R14-flags-audit
+Output: see CODEX-LOG (commit "1.6.16 cut-beat: FIX-R14-cut-beat-K7-ui-review")
+Model: opus
+Agents: claude-opus
+Id: FIX-R14-cut-beat-K7-ui-review
 Release: 1.6.16
-Requested: 2026-11-10 (PLAN-1.6.12-expand; manager places)
 Lane: A
 Size: small
-Depends: R13-combined-mix
-Overlap-ok: yes (manager 17:51: 1.6.16 priority; validated merge + tests decide)
-Owns: src/renderer/ shared design-system as audited; docs/help/; docs/FLAGS.md for flags task; test/
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; unrelated modules
-Tests: npm run typecheck; targeted tests; full npm test + build before last commit; native if touched
-Start-NOW: partial
-Cursor-suitable: yes
+Depends: UIREVIEW-R14-cut-beat-K7-ui
+Overlap-ok: yes (manager 12:36)
+Owns: src/renderer/src/components/musicVideo/MusicVideoAssists.tsx, src/renderer/src/components/musicVideo/musicVideoAssists.css, src/renderer/src/store/musicVideo/cutToBeatRun.ts, src/shared/commands.ts (combined.cutToBeat label/description only), src/shared/menuModel.ts (only if the label change needs it), test/shortcutSnapshot.test.ts + command-map/inventory fixtures (only if the label change needs them), test/cutToBeat*.test.ts, docs/help/music-video/cut-to-beat.md + its images, planning/app/checks/r14-cut-beat-k7-ui.mjs, planning/reports/FIX-R14-cut-beat-K7-ui-review.md
+Must-not-touch: the trim.cutToBeat operation semantics (src/shared/montage/cutToBeat*), other assists (Hits/Takes/Cuts behaviour), any baseline, planning/reports/fidelity/SIGNOFF.md, stable checkout/data
 
 # Goal
-MT-3: new Combined/mastering flags + recovery paths audit; plan removals only when criteria met.
+Fix the two medium findings of planning/reports/UIREVIEW-R14-cut-beat-K7-ui.md (Read it first) and the cheap low ones. Review-loop cap: NO second UIREVIEW follows this task; anything left goes to the report under "Not done".
+
+## Platform fit
+Reuses: shared Button/Dialog/Select, tokens, the assists bar note (`mv-assist-note`), command registry. Registers: nothing new. Specialised: none. New shared pattern: no.
 
 ## Checkpoints
-1. Implement smallest missing slice. Done when acceptance in Goal met or follow-up filed.
-2. Verify help/tests/shots as applicable. Done when report quotes evidence.
+1. **Result note readable at 1366x768 (medium #1).** After Apply the note is one line in the assists bar: short wording, zero counts omitted, no jargon (e.g. "Moved 3 cuts onto the beat", "Moved 2 Â· 1 too far (At most)", "Nothing to move: every cut is already on the beat"); `white-space: nowrap` + ellipsis with the full text in `title`; it must not make the mixer summary strip overflow. Done when: harness after Apply reports the note element `scrollHeight <= clientHeight + 1` (one line) and the bar slot `scrollWidth <= clientWidth`, and the re-shot r14-cut-beat-k7-ui-review-note-mirage-1366x768.png (Read it) shows the note readable and Slip/Shuffle not wrapped by this change. Update cutToBeatRun messages + a small unit test of the wording if cheap.
+2. **Button label fits (medium #2).** Assists-bar buttons keep their natural width (`flex-shrink: 0` on `.mv-assist-bar .ui-btn` or equivalent) and the flexible summary text (`.mv-assist-summary`) is the element that shrinks/truncates (ellipsis, full text in title). Done when: harness bar geometry shows every bar button `scrollWidth <= clientWidth` before and after Apply at 1366x768 Mirage 100 % AND at 150 % (MM_TEST_DPR=1.5 run), with a visible gap between the summary text, "Cut to beat" and "Hits" in both shots (Read them).
+3. **Low items.** (a) Label "Cut to beatâ€¦" in menu/Ctrl K (opens a dialog, like Crossfadeâ€¦/Fit to lengthâ€¦); the bar button and dialog title may stay "Cut to beat"; update snapshot/command-map/inventory as needed. (b) Fix the stale description in commands.ts ("chosen in the dialog"). (c) Rename the "Move" field to make strength clear (e.g. label "How far" with "All the way / Halfway / A quarter of the way"); keep values. (d) Disabled button tooltip states the reason ("No beats: the song has no tempo map yet"). Done when: typecheck + the covering tests pass (commands, shortcutSnapshot, uiReachability, uxLabelsShortlabel, automation, cutToBeat).
+4. **Evidence + docs.** Re-run the check (`npm run build`, then `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/r14-cut-beat-k7-ui.mjs`): all builder checks still PASS; re-shoot the dialog in Mirage, Light, HC (Read them); update docs/help/music-video/cut-to-beat.md text/labels and the help image (`npm run help:shot -- ...`). CSS changed => full `npm test` before the last commit (manager rule 2026-11-10 00:50).
+5. Report planning/reports/FIX-R14-cut-beat-K7-ui-review.md with a before/after table for findings #1-#7, real test output, shots; one commit per validated checkpoint; Status: done.
 
-## Binding rules (every task)
-- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
-- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
-- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
-- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
-- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
-- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
-- Unfinished controls stay dark/labelled; never mark mocks done.
-
-Patent: none known.
-Manager note (2026-11-13 08:52): 1.6.12 work-ahead in lane B; anything user-visible goes behind the 1.6.12 feature flag.
-
-
-## Runner 2026-11-13T09:05:51: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
+## Manager decisions (already made by the reviewer)
+- The bar keeps "Cut to beat" as a secondary bar button (no move to an overflow menu); fix the layout, not the placement.
+- The note stays in the existing assists-bar note slot (no new toast system).
+- Finding #7 (field rhythm) is accepted as-is (shared Select spacing); finding #6's unreachable disabled state needs only the tooltip reason.
+- Context-menu entry stays with the cp2-5 follow-up of R14-cut-beat-K7-ui, not this task.

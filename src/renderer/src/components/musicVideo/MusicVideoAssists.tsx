@@ -34,7 +34,7 @@ import { setHits, useHits } from '../../store/musicVideo/hitState'
 import { useMvCommands } from './useMvCommands'
 import { Button, Dialog, Select } from '../../ui'
 import { useTakes } from '../../store/musicVideo/takeState'
-import { DEFAULT_CUT_TO_BEAT, runCutToBeat, type CutToBeatSettings } from '../../store/musicVideo/cutToBeatRun'
+import { DEFAULT_CUT_TO_BEAT, NO_BEATS_REASON, runCutToBeat, type CutToBeatSettings } from '../../store/musicVideo/cutToBeatRun'
 import { HitsControls, HitsLane, HitsToggle, useHitsModel } from './MusicVideoHits'
 import { TakesControls, TakesToggle } from './MusicVideoTakes'
 import './musicVideoAssists.css'
@@ -184,6 +184,12 @@ export function MusicVideoAssists(): React.JSX.Element | null {
   const hitsOn = useHits().show
   const takesOn = useTakes().show
   const [note, setNote] = useState('')
+  // The note floats just above the bar (no room in the strip), so it clears itself instead of covering the timeline.
+  useEffect(() => {
+    if (!note) return
+    const t = setTimeout(() => setNote(''), NOTE_MS)
+    return () => clearTimeout(t)
+  }, [note])
   const clips = useEnergyClips(sec, st.energy || st.cuts || hitsOn || takesOn, (id) => {
     const name = sec?.sources?.find((s) => s.id === id)?.name
     setNote(`Could not read the levels of ${name ? `"${name}"` : 'a song clip'}; the energy curve leaves it out.`)
@@ -225,7 +231,7 @@ export function MusicVideoAssists(): React.JSX.Element | null {
     'combined.assistCuts': { run: () => setAssists({ cuts: !st.cuts, open: null }), checked: () => st.cuts },
     'combined.assistCoverage': { run: () => setAssists({ coverage: !st.coverage }), checked: () => st.coverage },
     'combined.assistHits': { run: () => setHits({ show: !hitsOn }), checked: () => hitsOn },
-    'combined.cutToBeat': { run: () => (beats.length ? setCutOpen(true) : setNote('No beats to cut to: the song has no tempo map yet.')) },
+    'combined.cutToBeat': { run: () => (beats.length ? setCutOpen(true) : setNote(NO_BEATS_REASON)) },
     'combined.assistNext': {
       run: () => {
         const next = nextSuggestion(cuts, open ? open.t : null)
@@ -239,6 +245,12 @@ export function MusicVideoAssists(): React.JSX.Element | null {
     'combined.assistDismiss': { run: () => (open ? dismissSuggestion(open.t) : setNote('Open a suggested cut first (Next suggested cut).')) }
   })
 
+  const summaryText = [
+    st.cuts ? `${cuts.length} suggested ${cuts.length === 1 ? 'cut' : 'cuts'}` : '',
+    st.coverage ? `Coverage ${Math.round(totalCoverage(coverage) * 100)}% · ${gapCount} ${gapCount === 1 ? 'gap' : 'gaps'}` : ''
+  ]
+    .filter(Boolean)
+    .join(' · ')
   const controls = (
     <div className="mv-assist-bar" role="group" aria-label="Music Video assists" data-testid="mv-assist-bar">
       <Button kind="ghost" selected={st.energy} data-testid="mv-assist-energy" title="Show the song energy curve under the video tracks" onClick={() => setAssists({ energy: !st.energy })}>
@@ -261,10 +273,8 @@ export function MusicVideoAssists(): React.JSX.Element | null {
       <Button kind="ghost" selected={st.coverage} data-testid="mv-assist-coverage" title="Show which parts of each song section still need footage" onClick={() => setAssists({ coverage: !st.coverage })}>
         Coverage
       </Button>
-      <span className="muted small mv-assist-summary" data-testid="mv-assist-summary">
-        {st.cuts && `${cuts.length} suggested ${cuts.length === 1 ? 'cut' : 'cuts'}`}
-        {st.cuts && st.coverage && ' · '}
-        {st.coverage && `Coverage ${Math.round(totalCoverage(coverage) * 100)}% · ${gapCount} ${gapCount === 1 ? 'gap' : 'gaps'}`}
+      <span className="muted small mv-assist-summary" data-testid="mv-assist-summary" title={summaryText || undefined}>
+        {summaryText}
       </span>
       {st.cuts && st.dismissed.size > 0 && (
         <Button kind="ghost" data-testid="mv-assist-restore" title="Show the suggestions you dismissed again" onClick={restoreSuggestions}>
@@ -275,7 +285,7 @@ export function MusicVideoAssists(): React.JSX.Element | null {
       <HitsToggle />
       <TakesToggle />
       {note && (
-        <span className="muted small" role="status" data-testid="mv-assist-note">
+        <span className="muted small mv-assist-note" role="status" data-testid="mv-assist-note" title={note}>
           {note}
         </span>
       )}
@@ -365,10 +375,12 @@ const STEP_OPTIONS: { value: string; label: string }[] = [
   { value: '4', label: 'Every 4 beats' },
   { value: 'bar', label: 'Every bar' }
 ]
+/** How long an assists-bar note stays (ms). */
+const NOTE_MS = 8000
 const STRENGTH_OPTIONS = [
-  { value: '1', label: 'On the beat' },
+  { value: '1', label: 'All the way' },
   { value: '0.5', label: 'Halfway' },
-  { value: '0.25', label: 'A quarter' }
+  { value: '0.25', label: 'A quarter of the way' }
 ]
 const TOLERANCE_OPTIONS = [
   { value: '0', label: 'No limit' },
@@ -384,7 +396,7 @@ const TOLERANCE_OPTIONS = [
 function CutToBeatControls({ value, onChange, onRun, disabled, open, setOpen }: { value: CutToBeatSettings; onChange: (v: CutToBeatSettings) => void; onRun: () => void; disabled: boolean; open: boolean; setOpen: (o: boolean) => void }): React.JSX.Element {
   return (
     <>
-      <Button kind="ghost" data-testid="mv-cut-to-beat" disabled={disabled} title="Move the cuts you already have onto the song beats" onClick={() => setOpen(true)}>
+      <Button kind="ghost" data-testid="mv-cut-to-beat" disabled={disabled} title={disabled ? NO_BEATS_REASON : 'Move the cuts you already have onto the song beats'} onClick={() => setOpen(true)}>
         Cut to beat
       </Button>
       {open && (
@@ -420,7 +432,7 @@ function CutToBeatControls({ value, onChange, onRun, disabled, open, setOpen }: 
             options={STEP_OPTIONS}
             onChange={(s) => onChange({ ...value, step: s === 'bar' ? 'bar' : (Number(s) as 1 | 2 | 4) })}
           />
-          <Select label="Move" testId="mv-cutbeat-strength" value={String(value.strength)} options={STRENGTH_OPTIONS} onChange={(s) => onChange({ ...value, strength: Number(s) })} />
+          <Select label="How far" title="How far each cut moves toward the nearest beat" testId="mv-cutbeat-strength" value={String(value.strength)} options={STRENGTH_OPTIONS} onChange={(s) => onChange({ ...value, strength: Number(s) })} />
           <Select label="At most" testId="mv-cutbeat-tolerance" value={String(value.tolerance)} options={TOLERANCE_OPTIONS} onChange={(s) => onChange({ ...value, tolerance: Number(s) })} />
           <Select
             label="Scenes"

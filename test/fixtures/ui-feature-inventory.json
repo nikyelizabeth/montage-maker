@@ -4225,11 +4225,11 @@
     },
     {
       "id": "combined.cutToBeat",
-      "label": "Cut to beat",
+      "label": "Cut to beat…",
       "shortLabel": null,
       "category": "Tools",
       "menus": [
-        "Edit > Trim > Cut to beat"
+        "Edit > Trim > Cut to beat…"
       ],
       "shortcut": null,
       "also": [],
