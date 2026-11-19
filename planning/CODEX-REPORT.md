@@ -1,12 +1,12 @@
-# R14-exchange: stem/project exchange package
+# 3715c1a FIX: hardware insert ping in WASAPI shared mode
 
 Agent: claude-opus
-Result: done
-Journey status: no journey stage changed (format and engine only, no UI yet; the follow-up wires it in).
+Result: partial (cp1-cp3 done; cp4 owner-attended Scarlett re-measure held: planning/queue-hold/3715c1c-HW-insert-ping-remeasure-shared-exclusive.md)
+Journey status: no journey stage changed. The Music Studio hardware insert now refuses unstable round trips in shared mode instead of storing a wrong one.
 
-New `src/shared/exchange.ts` (pure format/validation) and `src/main/exchange.ts` (write/read). A package is a folder: plain = manifest.json + stems/ + midi/, which other DAWs can import as files. Protected = MMENC2 entries under opaque names + manifest.mmx, with no plaintext or names on disk. Size + SHA-256 are checked per entry, the write is atomic and never overwrites, and a protected source without a key is refused.
-Tests: test/exchange.test.ts 7/7; typecheck clean; full npm test 6034 tests, 6024 pass, 0 fail, 10 skipped; build OK. Help page updated, offline help regenerated.
-Commits: c9ef496f1 (cp1), plus the cp2 commit (help, report, follow-up).
-Follow-up: planning/queue/4001gb-R14-exchange-ui.md (IPC, commands, import into song, shots, UI review).
-Full report: planning/reports/R14-exchange.md.
-Dirty paths on entry (not mine, not committed): planning/app/checks/ux-export-versions.mjs, many planning/app/shots/*.png and qa-ui/results.json, planning/design/UX-ORGANISATION-MAP.md, planning/reports/FLAKY-CANDIDATES.md, UI-FEATURE-INVENTORY.md, planning/roadmap/DEFERRED-FEATURES.md, and deleted queue/queue-hold files (runner promotions).
+The hardware insert ping now runs up to 5 times and keeps a value only when 3 pings agree within 1 sample. Otherwise it reports the spread and the number of silent pings, and recommends exclusive or ASIO. The ping row shows a shared-mode warning icon with a tooltip (shared Tooltip + Icon). The help page is updated. The device round-trip store is untouched, and there is no engine change.
+Tests: hardwareInsert 8/8, hardwareInsertEditor 4/4, offlineHelp 3/3; typecheck clean; full npm test 6037 tests, 6027 pass, 0 fail, 10 skipped; build OK.
+Commits: 216e53373 (cp1), 4b1427b6d (cp2), plus the cp3 commit (help, report, follow-ups).
+Follow-ups: planning/queue/3715c1b-FIX-insert-editor-device-backend-rate.md (InsertStrip passes backend/rate, so the icon shows before the first ping; harness shots) + planning/queue/3715c1b1-UIREVIEW-3715c1b.md; planning/queue-hold/3715c1c (cp4).
+Full report: planning/reports/3715c1a-FIX-hw-insert-ping-shared-mode.md.
+Dirty paths on entry (not mine, not committed): planning/app/checks/ux-export-versions.mjs, many planning/app/shots/*.png and qa-ui/results.json, planning/design/UX-ORGANISATION-MAP.md, planning/reports/FLAKY-CANDIDATES.md, UI-FEATURE-INVENTORY.md, planning/roadmap/DEFERRED-FEATURES.md, deleted queue files (runner promotions).

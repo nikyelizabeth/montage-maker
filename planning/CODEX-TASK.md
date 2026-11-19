@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) 3715c1a cp2 shared-mode warning; cp1 216e53373
-Done: cp1, cp2
-Next action: cp3 help page shared-mode note + "measurements disagree" message; then report, follow-up for cp4 (owner-attended re-measure) + InsertStrip deviceBackend wiring.
+Last commit: (this commit) 3715c1a cp3 help + report; cp1 216e53373, cp2 4b1427b6d
+Done: cp1, cp2, cp3 (cp4 held in queue-hold/3715c1c, owner presence not re-confirmed)
+Next action: none in this task; follow-ups 3715c1b (+ 3715c1b1 UIREVIEW) queued, 3715c1c held.
 Failing: none
 Files in progress (uncommitted): none
 
 # 3715c1a FIX: hardware insert ping is unreliable in WASAPI shared mode (Scarlett evidence)
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: 3715c1a-FIX-hw-insert-ping-shared-mode

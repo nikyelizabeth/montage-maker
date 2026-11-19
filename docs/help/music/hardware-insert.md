@@ -10,7 +10,9 @@ Add it from **+ Insert** in **Effects on <track>** (pick **Hardware insert**). O
 
 1. Connect the interface outputs you choose under **Send to** to the gear's input, and the gear's output to the inputs you choose under **Return from**. Turn direct monitoring for those inputs off on the interface.
 2. Open the music workspace with that interface as the audio device (Settings › Audio & MIDI), with an input device chosen.
-3. Lower the monitor level (speakers or headphones) before you ping: Ping plays a short click on the send outputs, which can be loud into real outboard gear or into the room when the send uses your monitor outputs. Then press **Ping**. The click is recorded on the return inputs. The result shows as **Round trip**, for example *812 samples (16.9 ms at 48 kHz)*. It is one **Undo** step.
+3. Lower the monitor level (speakers or headphones) before you ping: Ping plays a short click on the send outputs, which can be loud into real outboard gear or into the room when the send uses your monitor outputs. Then press **Ping**. The click is recorded on the return inputs. Ping clicks up to five times and keeps the result only when at least three clicks come back with the same delay (within one sample); it stops after three that agree. The result shows as **Round trip**, for example *812 samples (16.9 ms at 48 kHz)*. It is one **Undo** step.
+
+**Use an exclusive-mode or ASIO device for hardware inserts.** With **WASAPI (shared)**, Windows mixes the app with other sounds, and the delay between output and input can change from one click to the next (on a Scarlett Solo it moved by up to 441 samples and some clicks were lost). The editor shows a warning icon next to **Ping** while the device runs in shared mode; point at it or focus it to read *Shared mode can shift the round trip; exclusive or ASIO recommended*. Hardware inserts still work in shared mode, but the compensation may be off. Choose **WASAPI (exclusive)** or **ASIO** in Settings › Audio & MIDI and ping again.
 
 | Control | What it does |
 |---|---|
@@ -23,6 +25,7 @@ Add it from **+ Insert** in **Effects on <track>** (pick **Hardware insert**). O
 
 - If the round trip was measured at another sample rate than the device now runs at, the editor says **Measured at 44.1 kHz; the device runs at 48 kHz. Ping again.**
 - **No signal came back**: the click did not arrive on the return inputs. Check the cables, that the gear is on and passes sound, the channel numbers, and that the levels are not at their minimum.
+- **The round trip changed between measurements (812..1253 samples). Use an exclusive-mode or ASIO device for hardware inserts.**: the clicks came back with different delays, so no round trip is stored (the old one stays). The message names the shortest and longest delay and, when some clicks were lost, how many (*2 of 5 pings came back silent*). This happens mostly in WASAPI shared mode: switch to exclusive or ASIO and ping again. **Only 1 of 5 pings came back** means most clicks were lost: check the levels and cables as for *No signal came back*.
 - A bypassed hardware insert sends nothing and keeps its delay, so switching it on and off does not shift the track.
 - Two hardware inserts on the same send outputs: only one of them is sent (one writer per output); give each its own outputs.
 
@@ -37,6 +40,7 @@ Checked on every build (native test "R12b-hardware-inserts", 0, 1 and 3 mixer th
 ## Limits
 
 - The pickers list channel numbers, not the interface's own channel names.
-- Ping and the hardware path were tested with the engine's simulated cable; a ping through real outboard gear has not been measured yet (it needs the gear connected).
+- Ping and the hardware path were tested with the engine's simulated cable and on a Focusrite Scarlett Solo (3rd gen) with a cable from an output straight back to an input (no gear): in WASAPI exclusive mode every ping gave the same round trip and a real-time bounce lined up exactly; in WASAPI shared mode the pings disagreed (see above). A ping through real outboard gear has not been measured yet.
+- The warning icon appears as soon as the editor knows the device runs in shared mode; in the current Music Studio that is after the first Ping.
 - The export does not contain the gear's sound (see above).
 - Music Studio is behind the development `musicStudio` flag.
