@@ -1,70 +1,56 @@
-# UIREVIEW-R14-fit-to-length-ui — report
+# UIREVIEW-R14-fit-to-length-ui
 
-Agent: claude-opus
-Date: 2026-11-18
-Result: waiting
+Agent: claude-opus (independent reviewer; I did not build this)
+Result: done
+Verdict: **FAIL** (0 high, 3 medium, 6 low). Fix task: `planning/queue/0200a6b1a-FIX-R14-fit-to-length-ui-review.md`.
 
-## Journey status
-Unchanged. Nothing reviewed: the screen under review does not exist yet.
+## Scope and evidence
+- Builder: R14-fit-to-length-ui (commits 2295d4b61, 14d9185d9, 4d4c19656); report `planning/reports/R14-fit-to-length-ui.md`.
+- Target: no board. I judged against docs/spec/ux-guidelines.md, the neighbouring dialogs, the "help text stays out of the way" rule, and PATENT-CHECKLIST section E.
+- I read all 24 builder shots myself in `planning/app/shots/`:
+  - `fit-to-length-{menu-,video-,}<theme>-1366x768.png` for mirage, studio, hardware, light, gray, pink and hc.
+  - The same three at mirage 150 %.
+- Every theme and 150 % were already shot, so I did not re-run the harness. The harness does not shoot the busy, error, disabled-entry, kept-part or Play/Stop states (finding M3).
+- I read the code only where the shots could not answer a question: `components/music/FitToLengthDialog.tsx` lines 228-353 and `store/fitToLength.ts` `fitEndingText`.
 
-## Why waiting
-This task `Depends: R14-fit-to-length-ui`. That task is NOT done:
-- `planning/queue/0200a6b-R14-fit-to-length-ui.md` is still `Status: queued` (checked 2026-11-18).
-- No builder report `planning/reports/R14-fit-to-length-ui.md` exists.
-- No builder shots `planning/app/shots/fit-to-length-*.png` exist (Glob: no files).
-- No `planning/app/checks/claude-fit-to-length.mjs` harness check exists.
-- `git log -15` holds only the engine/IPC commits of the parent task R14-music-remix-to-length (ab283f311, f30abd6ef, d36f7e817, b0d15197b, 79bf584e0); no Fit to length dialog / UI commit.
+## Standing owner rules
+| rule | result |
+|---|---|
+| Menu row File Edit View Media AI Tools Window Help | present in all 24 shots |
+| Taskbar-safe / inside window | dialog is inside the window at 1366x768 and 150 %; the menu and tooltip are inside |
+| No explanation paragraphs | ok. The rules are behind the "i" InfoTip and the help page. The menu tooltip is one sentence. |
+| Honest UI (no control that does nothing) | ok in the shots; nudge buttons are disabled when impossible (code) |
+| Tokens / typography | shared Dialog, Button, ChoiceCards, SegmentedControl and TextField are used; the type matches neighbouring dialogs |
+| All-themes gate | all 7 themes are readable. The selected card, focus ring and pink join mark are visible in each, including light and hc. |
+| PATENT E: name "Fit to length" | ok (Video entry "Fit music to video…" opens the dialog titled "Fit to length") |
+| PATENT E: no clip edge-drag to set target | ok. The target is typed m:ss or "End of the video". |
+| PATENT E: no segment/timbre/harmony sliders | ok, none |
 
-The runner promoted this review (queue file 0200a6b1) ahead of its dependency 0200a6b (which sorts first but is still queued; it carries `Overlap-ok: yes`, so it may have been skipped for lane B overlap). Per CURRENT-RULES section 1 ("A task whose Depends ids are not done is skipped: stop with Result: waiting naming the dependency"), no review, no difference table and no fix task were written. Writing a PASS/FAIL now would be a fabricated review.
+## Difference table
+| # | element | expected | app | difference | severity |
+|---|---|---|---|---|---|
+| M1 | Variation card length | The card says how long the result is and how it ends at the target | `fit-to-length-video-*`: target 0:32, cards "0:40 · Fades out" and "0:48 · Fades out". `fitEndingText` shows the edited song length, not the result. | A user reading "0:40" on a 0:32 video cannot tell that the song is faded at 0:32. The card number disagrees with the target the user asked for. | medium |
+| M2 | "Keep this part" strip | A usable control: the user can see which bars are which and what the join removes, and can reach it by keyboard | 23 identical empty cells and one pink line (`fit-seam-mark` at `seam.out` only). No bar numbers or times, no waveform/phrase shading, no marking of the removed range. Pointer-only (`role="group"` with pointer handlers; no keyboard path to add a kept part). | The user cannot tell which bars to keep or what is cut, and keyboard users cannot use the control at all (ux-guidelines keyboard rule). | medium |
+| M3 | Evidence for the listed states | Shots of the busy, error, disabled-entry-with-reason, kept-part (pin), nudge-disabled and Play→Stop states | Only "variations shown" and "menu" states are shot | These states, required by the review scope, have not been seen in the real app, so they cannot be signed off | medium |
+| L1 | Target row alignment | Segmented control and field share a baseline | The SegmentedControl has no visible label while TextField has "Target length" above it, so the control sits about 9 px higher than the field (`fit-to-length-mirage`) | The row looks slightly misaligned | low |
+| L2 | "Target 0:40" next to Play | not repeated | Repeats the value already in the target field (Music path) or "Video length 0:32" (Video path) | duplicate text | low |
+| L3 | "◀ beat" / "beat ▶" | Reads as buttons | Ghost buttons look like plain text next to "Join 1: …" in every theme | Weak affordance; their tooltips explain them | low |
+| L4 | Video path default variation | The first (selected) variation covers the video | Video 0:32: the selected card is "0:24 · 8.0 s silence", so the last 8 s of the video are silent, while "0:40 · Fades out" covers the whole video | The order comes from the planner (R14-music-remix-to-length rules), not the dialog. Record it, don't change the ranking in a UI fix (PATENT E: no scoring weights). M1's clearer wording makes the choice obvious. | low |
+| L5 | Variation cards width | Cards use the row | 3 cards use about 437 of 584 px; the right quarter is empty | wasted space | low |
+| L6 | Music Studio clip context menu | Normal clip actions | The menu holds only "Fit to length…". The builder's decision: the menu used to open only with Labs flags. | Acceptable now; note for the clip-menu owner | low |
 
-## What to do
-Run `R14-fit-to-length-ui` (queue/0200a6b) first, then re-run this review unchanged. Its checkpoints (read every shot, difference + UX tables, PATENT-CHECKLIST E checks: name "Fit to length", no edge-drag target, no segment/timbre/harmony sliders; one fix task 0200a6b1a on high/medium) still apply as written.
+## UX table
+| check | result |
+|---|---|
+| Discoverability | ok. Music: clip right-click "Fit to length…" + Ctrl K. Video: Ctrl K + soundtrack menu "Fit music to video…". |
+| Label clarity | **M1** (length on the cards). "1 cut" / "Unchanged" / "Ends exactly" are clear. |
+| Priority tier | ok: Secondary (context menu + Ctrl K), no toolbar button |
+| Keyboard / focus order | Initial focus is on the target field (Music) or Find (Video). Enter runs Find. Cards, Play, nudges, Cancel and Apply are buttons. **M2**: the kept-part strip is pointer-only. |
+| Preview/cancel leaves the project unchanged | Store test only (builder: same object + deep-equal). Play was not exercised in the app. |
+| One undo | Harness Ctrl+Z (1 clip → 2 → 1) plus a store test, per the builder's results |
+| Every theme readable | yes (7 themes + 150 %) |
 
-## Commits
-- (this commit) report + STATE + log only. No product code, tests, shots or queue files changed.
-
-## Tests
-None run (review-only task with nothing to review; no code changed).
-
-## Entry state
-Worktree was dirty on entry (runner/other-session changes: planning/app/shots/**, planning/queue*/ deletions, several planning/reports and planning/design files, planning/app/checks/ux-export-versions.mjs, planning/roadmap/DEFERRED-FEATURES.md). Not touched and not committed by this task.
-
-## Session 2 (2026-11-18, claude-opus): still waiting
-Re-checked: `planning/queue/0200a6b-R14-fit-to-length-ui.md` still `Status: queued`; Glob finds no `planning/reports/R14-fit-to-length-ui.md`, no `planning/app/shots/fit-to-length-*.png`. Nothing to review. This is the second `waiting` on this task; per manager rule 2026-11-10 12:18 the runner moves it to queue-hold until R14-fit-to-length-ui is done. Entry tree dirty as before (not touched, not committed).
-
-## Session 3 (2026-11-18, claude-opus): still waiting
-Re-checked again: queue/0200a6b still `Status: queued`; no builder report, no `fit-to-length-*.png` shots; `git log -8` has no Fit to length UI commit. Third `waiting`: the runner's queue-hold rule (2026-11-10 12:18) did not move this task. Manager: please move this review to queue-hold (or run 0200a6b first) so lane A stops re-promoting it. No other in-scope step exists (Owns allows only the review report/shots/one fix task, all of which need the built dialog).
-
-## Session 4 (2026-11-18, claude-opus): still waiting — likely deadlock
-Re-checked: queue/0200a6b still `Status: queued`; no builder report, no `fit-to-length-*.png`; `git log -8` has no Fit to length UI commit.
-Probable cause: 0200a6b has `Depends: R14-music-remix-to-length`, and that task's last CODEX-LOG line (754) is `Result: partial` (its UI/help remainder IS 0200a6b). The runner therefore treats 0200a6b's Depends as not done and skips it, then promotes this review (whose Depends is 0200a6b) — a loop. **Manager:** mark R14-music-remix-to-length done for dependency purposes (its engine/IPC scope is complete; the remainder is 0200a6b itself) or drop that Depends from 0200a6b, and move this review to queue-hold until 0200a6b is done.
-
-## Session 5 (2026-11-18, claude-opus): still waiting — deadlock unresolved
-Re-checked: `planning/queue/0200a6b-R14-fit-to-length-ui.md` still present (queued); Glob finds no `planning/reports/R14-fit-to-length-ui.md`; `git log -8` has no Fit to length UI commit since session 4 (only this task's waiting commits). Nothing new; the session-4 deadlock note stands. **Manager:** unblock 0200a6b (drop/satisfy its Depends R14-music-remix-to-length) and hold this review until 0200a6b is done.
-
-## Session 6 (2026-11-18, claude-opus): still waiting — deadlock unresolved
-Re-checked: queue/0200a6b still `Status: queued` with `Depends: R14-music-remix-to-length` (still logged partial, CODEX-LOG line 754); Glob finds no `planning/app/shots/fit-to-length-*.png`; no builder report. Nothing new. The working tree has runner-made changes (shots, queue deletions); they are not mine and are not committed. **Manager:** unblock 0200a6b and move this review to queue-hold until 0200a6b is done.
-
-## Session 7 (2026-11-18, claude-opus): still waiting — deadlock unresolved
-Re-checked: queue/0200a6b still `Status: queued`, `Depends: R14-music-remix-to-length` (CODEX-LOG line 754 still the latest line for it: partial); Glob finds no `planning/app/shots/fit-to-length-*.png`. Nothing new; no in-scope step exists (Owns cannot edit 0200a6b). **Manager:** unblock 0200a6b and move this review to queue-hold.
-
-## Session 8 (2026-11-18, claude-opus): still waiting — deadlock unresolved
-Re-checked: queue/0200a6b still `Status: queued`, `Depends: R14-music-remix-to-length` (CODEX-LOG line 754 still the latest line for it: partial); Glob finds no `planning/app/shots/fit-to-length-*.png`. Nothing new. The working tree has runner-made changes (shots, reports, the ux-export-versions check); they are not mine and are not committed. **Manager:** unblock 0200a6b (satisfy or drop its Depends) and move this review to queue-hold; this task cannot make progress on its own.
-
-## Session 9 (2026-11-18, claude-opus): still waiting — deadlock unresolved
-Re-checked: queue/0200a6b still `Status: queued`. Its only working-tree change (uncommitted, not mine) is a manager line `Overlap-ok: yes (manager 17:51 ...)`; `Depends: R14-music-remix-to-length` is unchanged and still logged partial (CODEX-LOG line 754), so the runner still skips it. Glob finds no `planning/app/shots/fit-to-length-*.png` and no `planning/reports/R14-fit-to-length-ui.md`. Nothing to review. **Manager:** Overlap-ok alone does not unblock it. Drop or satisfy 0200a6b's Depends and move this review to queue-hold.
-
-## Session 10 (2026-11-18, claude-opus): still waiting — deadlock unresolved
-Re-checked: queue/0200a6b still `Status: queued`, `Depends: R14-music-remix-to-length` (latest CODEX-LOG line for it still 754: partial), `Overlap-ok: yes`. Glob finds no `planning/app/shots/fit-to-length-*.png` and no `planning/reports/R14-fit-to-length-ui.md`. Nothing new, nothing to review. **Manager:** drop/satisfy 0200a6b's Depends and move this review to queue-hold.
-
-## Session 11 (2026-11-18, claude-opus): still waiting — deadlock unresolved
-Re-checked: queue/0200a6b header unchanged (`Status: queued`, `Depends: R14-music-remix-to-length`, `Overlap-ok: yes`); latest CODEX-LOG line for R14-music-remix-to-length is still 754 (partial). No builder report or shots. Nothing to review. **Manager:** drop/satisfy 0200a6b's Depends and move this review to queue-hold.
-
-## Session 12 (2026-11-18, claude-opus): still waiting — deadlock unresolved
-Re-checked: queue/0200a6b header unchanged (`Status: queued`, `Depends: R14-music-remix-to-length`, `Overlap-ok: yes`); latest CODEX-LOG line for R14-music-remix-to-length is still 754 (partial). Glob finds no `planning/app/shots/fit-to-length-*.png`. Nothing to review. **Manager:** drop/satisfy 0200a6b's Depends and move this review to queue-hold.
-
-## Session 13 (2026-11-18, claude-opus): still waiting — deadlock unresolved
-Re-checked: queue/0200a6b header unchanged (`Status: queued`, `Depends: R14-music-remix-to-length`, `Overlap-ok: yes`); latest CODEX-LOG line for R14-music-remix-to-length is still 754 (partial). Glob finds no `planning/app/shots/fit-to-length-*.png`. Nothing to review. **Manager:** drop/satisfy 0200a6b's Depends and move this review to queue-hold.
-
-## Follow-ups
-None created (waiting is not partial; the review file itself is the follow-up of 0200a6b).
+## Not done / follow-ups
+- Fix task `0200a6b1a` covers M1-M3 and L1-L3 and L5. Under the review-loop cap, no second UIREVIEW follows.
+- L4 is planner ranking; it is recorded here, with no task.
+- L6 is a note for the clip context-menu owner.
