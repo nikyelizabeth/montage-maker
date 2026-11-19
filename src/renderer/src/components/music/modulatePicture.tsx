@@ -6,7 +6,9 @@
  * report (the same evaluation Preview and export use): removed modulator, audio follower, switched off, empty song; a
  * binding on a single video layer (not drawn yet) says so. Uses the dialog's own row layout (mod-target) and shared controls.
  */
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useId, useMemo, useState } from 'react'
+import { timelinePanelLabel } from '../../../../shared/montage/panelName'
+import { useProjectState } from '../../store/project'
 import type { MusicSection } from '../../../../shared/music/model'
 import type { Modulator } from '../../../../shared/music/modulation'
 import type { ModCurve } from '../../../../shared/music/modulationModel'
@@ -47,12 +49,24 @@ export function pictureModNotices(section: MusicSection): Record<string, string>
   return out
 }
 
-const rowName = (b: VisualModBinding): string => `${b.layer === VISUAL_OUTPUT_LAYER ? 'Picture' : `Layer ${b.layer}`} · ${VISUAL_PROP_LABELS[b.prop]}`
+/**
+ * The name a binding's layer has on screen: "Picture" for the whole output; a panel lane (ScenePanel id `p<n>`, the same
+ * id in every scene) uses the timeline's row label (Main / B-roll / "Panel 3 - Name"); anything else "Layer <n>", never a raw id.
+ */
+export function pictureLayerName(layer: string, panels: ReadonlyArray<{ name?: string } | null | undefined>, order: readonly string[] = []): string {
+  if (layer === VISUAL_OUTPUT_LAYER) return 'Picture'
+  const lane = /^p([1-9]\d{0,3})$/.exec(layer)
+  if (lane) { const index = Number(lane[1]) - 1; return timelinePanelLabel(index, panels[index]) }
+  const at = order.indexOf(layer)
+  return `Layer ${(at >= 0 ? at : order.length) + 1}`
+}
 
-function PictureRow(p: { section: MusicSection; b: VisualModBinding; why: string | undefined; run: Run }): React.JSX.Element {
-  const { section, b } = p
+export const pictureRowName = (b: VisualModBinding, panels: ReadonlyArray<{ name?: string } | null | undefined>, order: readonly string[] = []): string =>
+  `${pictureLayerName(b.layer, panels, order)} · ${VISUAL_PROP_LABELS[b.prop]}`
+
+function PictureRow(p: { section: MusicSection; b: VisualModBinding; name: string; why: string | undefined; run: Run }): React.JSX.Element {
+  const { section, b, name } = p
   const key = visualBindingKey(b)
-  const name = rowName(b)
   const put = (patch: Partial<VisualModBinding>, coalesce?: string): void => p.run(putVisualBinding(section, { ...b, ...patch }), coalesce && `vmod:${key}:${coalesce}`)
   return (
     <li className="mod-target" data-testid="mod-picture-row" data-prop={b.prop}>
@@ -72,17 +86,21 @@ export function ModulatePicture(p: { section: MusicSection; m: Modulator; run: R
   const mine = readVisualModulation(section).filter((b) => b.modulator === m.id)
   const taken = new Set(mine.filter((b) => b.layer === VISUAL_OUTPUT_LAYER).map((b) => b.prop))
   const free = VISUAL_PROP_IDS.filter((x) => !taken.has(x)).map((x) => ({ value: x, label: VISUAL_PROP_LABELS[x] }))
+  const panels = useProjectState().project.panels
+  const order = [...new Set(readVisualModulation(section).map((b) => b.layer).filter((l) => l !== VISUAL_OUTPUT_LAYER && !/^p\d+$/.test(l)))]
+  const headingId = `${useId()}-head`
   return (
-    <div className="mod-picture" role="group" aria-label={`Picture moved by ${m.name}`} data-testid="mod-picture">
+    <div className="mod-picture" role="group" aria-labelledby={headingId} data-testid="mod-picture">
+      <h5 className="mod-picture-head" id={headingId} data-testid="mod-picture-head">Modulate picture</h5>
       {mine.length ? (
         <ul className="mod-targets" aria-label="Modulated picture settings">
-          {mine.map((b) => <PictureRow key={visualBindingKey(b)} section={section} b={b} why={notices[visualBindingKey(b)]} run={run} />)}
+          {mine.map((b) => <PictureRow key={visualBindingKey(b)} section={section} b={b} name={pictureRowName(b, panels, order)} why={notices[visualBindingKey(b)]} run={run} />)}
         </ul>
       ) : null}
       {m.kind === 'follower'
         ? <Notice tone="neutral" testId="mod-picture-follower">{VISUAL_MOD_NOTICE.followerVisual}</Notice>
         : free.length
-          ? <Select label="Modulate picture" testId="mod-picture-add" value=""
+          ? <Select label="Add" testId="mod-picture-add" value=""
               options={[{ value: '', label: mine.length ? 'Add a picture setting…' : 'Choose a picture setting…' }, ...free]}
               onChange={(v) => { const prop = VISUAL_PROP_IDS.find((x) => x === v); if (prop) run(putVisualBinding(section, { modulator: m.id, layer: VISUAL_OUTPUT_LAYER, prop, depth: m.bipolar ? 0.25 : 0.5 })) }} />
           : null}

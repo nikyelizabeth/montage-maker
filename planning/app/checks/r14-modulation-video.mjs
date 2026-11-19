@@ -2,6 +2,9 @@
 // "Modulate picture" (Labs labs.pictureModulation) in the Music Video studio's Modulation dialog: hidden with the flag off,
 // shown on every modulator card with it on; notices (single layer not drawn yet, audio follower, switched off); adding a
 // picture setting is one command; Ctrl K finds "Modulate picture…" and opens the dialog. Shots in 7 themes at 100% and 150%.
+// FIX-R14-modulation-video-b-review: the picture part is its own group (divider, heading, rows, "Add" picker); state shots of the
+// switched-off, audio follower and empty cards in mirage/light/hc at 100/150%; the lane row shows the timeline name ("Main"), not
+// "p1"; Ctrl K "Modulate picture…" focuses the first picture picker; a real-key Tab walk Depth -> Response -> Remove.
 // Fresh isolated profile, desktop window mode. Run after `npm run build`:
 //   powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/r14-modulation-video.mjs 1366x768
 import fs from 'node:fs'
@@ -27,6 +30,26 @@ const toMusicVideo = `let b = document.querySelector('[data-studio="combined"]')
   const full = [...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Full mixer…'); full?.click(); await new Promise((r) => setTimeout(r, 1200))
   return { switched: true, full: !!full, panel: !!document.querySelector('.mixer-panel [data-testid="mixer-song"]') }`
 const DLG = '[data-testid="modulation-dialog"]'
+const STATE_THEMES = ['mirage', 'light', 'hc']
+// [shot name, card id, element that shows the state]
+const STATES = [['off', 'm-off', '[data-testid="mod-picture-why"]'], ['follower', 'm-fol', '[data-testid="mod-picture-follower"]'], ['empty', 'm-empty', 'select[data-testid="mod-picture-add"]']]
+/** Real key presses through DevTools (Tab moves focus only with trusted input). */
+async function keyboard() {
+  const ts = await app.targets()
+  const ws = new WebSocket(ts[0].webSocketDebuggerUrl)
+  let id = 0
+  const pending = new Map()
+  ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pending.has(m.id)) pending.get(m.id)(m) }
+  await new Promise((r) => (ws.onopen = r))
+  const send = (method, params = {}) => new Promise((resolve) => { const i = ++id; pending.set(i, resolve); ws.send(JSON.stringify({ id: i, method, params })) })
+  await send('Emulation.setFocusEmulationEnabled', { enabled: true })
+  const press = async (key, code, vk, shift = false) => {
+    await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0 })
+    await send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: vk, modifiers: shift ? 8 : 0 })
+    await wait(150)
+  }
+  return { press, close: () => ws.close() }
+}
 const MOD_BTN = '.mixer-panel [data-testid="mixer-song"] [data-testid="mixer-modulation"]'
 
 const app = await startFresh({ port: size === '1366x768' ? 9431 : 9432, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: size, MM_TEST_WINDOW_MODE: 'desktop' } })
@@ -58,7 +81,8 @@ try {
   s.modulators = [
     { id: 'm-step', name: 'Step sequence 1', kind: 'step', bipolar: false, stepBeats: 1, steps: [0, 1], targets: [] },
     { id: 'm-off', name: 'LFO 1', kind: 'lfo', bipolar: true, shape: 'sine', rateHz: 1, enabled: false, targets: [] },
-    { id: 'm-fol', name: 'Audio follower 1', kind: 'follower', bipolar: false, source: { track: 't1' }, targets: [] }
+    { id: 'm-fol', name: 'Audio follower 1', kind: 'follower', bipolar: false, source: { track: 't1' }, targets: [] },
+    { id: 'm-empty', name: 'LFO 2', kind: 'lfo', bipolar: false, shape: 'sine', rateHz: 2, targets: [] }
   ]
   s.visualModulation = [
     { modulator: 'm-step', layer: 'output', prop: 'opacity', depth: -0.5 },
@@ -76,7 +100,7 @@ try {
   // flag off: the dialog has no picture section
   check('Modulation… opens in Music Video', await openDialog())
   out.off = await app.ev(picture)
-  check('Labs off: no "Modulate picture" anywhere', out.off?.length === 3 && out.off.every((c) => !c.section), out.off)
+  check('Labs off: no "Modulate picture" anywhere', out.off?.length === 4 && out.off.every((c) => !c.section), out.off)
   await closeDialog()
 
   // flag on
@@ -84,8 +108,16 @@ try {
   check('dialog opens again', await openDialog())
   out.on = await app.ev(picture)
   const card = (id) => out.on?.find((c) => c.id === id)
-  check('Labs on: every card has the picture section', out.on?.length === 3 && out.on.every((c) => c.section), out.on)
-  check('step card: Picture · Opacity plays; the single-layer row says it is not drawn yet', card('m-step')?.rows.some((r) => r.name === 'Picture · Opacity' && !r.why) && card('m-step')?.rows.some((r) => /^Layer p1/.test(r.name) && /single video layer/i.test(r.why ?? '')), card('m-step'))
+  check('Labs on: every card has the picture section', out.on?.length === 4 && out.on.every((c) => c.section), out.on)
+  check('step card: Picture · Opacity plays; the lane row has the timeline name (not "p1") and says it is not drawn yet', card('m-step')?.rows.some((r) => r.name === 'Picture · Opacity' && !r.why) && card('m-step')?.rows.some((r) => /^(Main|Panel 1 - .+) · Size$/.test(r.name) && /single video layer/i.test(r.why ?? '')) && !card('m-step')?.rows.some((r) => /\bp1\b/.test(r.name)), card('m-step'))
+  check('empty card: picker offers "Choose a picture setting…"', !!card('m-empty')?.add && card('m-empty')?.rows.length === 0 && await app.ev(`return document.querySelector('${DLG} [data-mod-id="m-empty"] select[data-testid="mod-picture-add"] option')?.textContent === 'Choose a picture setting…'`), card('m-empty'))
+  // group: divider + heading first, then the rows, then the "Add" picker (no paragraph text)
+  out.group = await app.ev(`return [...document.querySelectorAll('${DLG} [data-testid="mod-picture"]')].map((g) => {
+    const kids = [...g.children].map((k) => k.matches('[data-testid="mod-picture-head"]') ? 'head' : k.matches('ul') ? 'rows' : k.querySelector('select[data-testid="mod-picture-add"]') ? 'add' : k.matches('.ui-notice, [data-testid="mod-picture-follower"]') || k.querySelector('[data-testid="mod-picture-follower"]') ? 'notice' : k.tagName.toLowerCase())
+    const cs = getComputedStyle(g); const head = g.querySelector('[data-testid="mod-picture-head"]')
+    return { kids, border: parseFloat(cs.borderTopWidth), head: head?.textContent, labelled: g.getAttribute('aria-labelledby') === head?.id, addLabel: g.querySelector('select[data-testid="mod-picture-add"]')?.closest('.ui-textfield')?.querySelector('label')?.textContent ?? null, paragraphs: g.querySelectorAll('p').length }
+  })`)
+  check('picture group: divider, heading "Modulate picture" first, rows, then the "Add" picker; no paragraph', out.group?.length === 4 && out.group.every((x) => x.kids[0] === 'head' && x.head === 'Modulate picture' && x.labelled && x.border > 0 && x.paragraphs === 0 && (x.kids.indexOf('rows') < 0 || x.kids.indexOf('rows') === 1) && (x.addLabel === null || (x.addLabel === 'Add' && x.kids[x.kids.length - 1] === 'add'))), out.group)
   check('switched-off LFO: its blur row has a notice', card('m-off')?.rows.some((r) => /Blur/.test(r.name) && !!r.why), card('m-off'))
   check('audio follower: notice instead of the picture picker', /audio follower cannot move picture/i.test(card('m-fol')?.follower ?? '') && !card('m-fol')?.add, card('m-fol'))
   // add Saturation on the step card (one setVisualModulation command)
@@ -104,8 +136,28 @@ try {
     const g = await app.ev(geometry)
     check(`${t.id} ${scale}%: dialog inside the window, rows inside their cards, no sideways scroll`, g?.inside && g.rowsInCards && !g.hScroll, g)
     await shot(`${t.id}${scale === 150 ? '-150' : ''}`)
+    // review #2: the switched-off, audio follower and empty states, each scrolled into view (mirage, light, hc)
+    if (!STATE_THEMES.includes(t.id)) continue
+    for (const [state, id, sel] of STATES) {
+      const v = await app.ev(`const c = document.querySelector('${DLG} [data-mod-id="${id}"]'); const g = c?.querySelector('[data-testid="mod-picture"]'); g?.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 300))
+        const n = c?.querySelector('${sel}'); if (!n) return { found: false }
+        const b = n.getBoundingClientRect(), cb = c.getBoundingClientRect(), l = document.querySelector('${DLG} .mod-list').getBoundingClientRect(), cs = getComputedStyle(n.matches('.ui-notice') ? n : (n.closest('.ui-notice') ?? n))
+        return { found: true, text: n.textContent.trim().slice(0, 120), inCard: b.left >= cb.left - 0.5 && b.right <= cb.right + 0.5 && b.top >= cb.top - 0.5 && b.bottom <= cb.bottom + 0.5, visible: b.top >= l.top - 0.5 && b.bottom <= l.bottom + 0.5, boxed: parseFloat(cs.borderTopWidth) > 0 || cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || n.tagName === 'SELECT' }`)
+      check(`${t.id} ${scale}% ${state}: shown inside its card, in view, boxed`, v?.found && v.inCard && v.visible && v.boxed, v)
+      await shot(`state-${state}-${t.id}${scale === 150 ? '-150' : ''}`)
+    }
   }
   await app.ev(look(THEMES[0], 100))
+
+  // review #5: one real-key Tab walk through a picture row: Depth -> Response -> Remove
+  const keys = await keyboard()
+  out.tab = []
+  await app.ev(`const r = document.querySelector('${DLG} [data-mod-id="m-step"] [data-testid="mod-picture-row"]'); r?.scrollIntoView({ block: 'center' }); r?.querySelector('input[type="range"]')?.focus(); return true`)
+  const focusName = `const a = document.activeElement; return a?.type === 'range' ? 'Depth' : a?.matches('[data-testid="mod-picture-curve"]') ? 'Response' : a?.matches('[data-testid="mod-picture-remove"]') ? 'Remove' : (a?.tagName ?? 'none') + ':' + (a?.getAttribute('data-testid') ?? '')`
+  out.tab.push(await app.ev(focusName))
+  for (let i = 0; i < 2; i++) { await keys.press('Tab', 'Tab', 9); out.tab.push(await app.ev(focusName)) }
+  keys.close()
+  check('Tab walk in a picture row: Depth -> Response -> Remove', out.tab.join(',') === 'Depth,Response,Remove', out.tab)
   await closeDialog()
 
   // Ctrl K: the command is found and opens the dialog
@@ -119,6 +171,15 @@ try {
   await shot('ctrlk-mirage')
   out.ctrlkRun = await app.ev(`const hit = [...document.querySelectorAll('[role="option"], [role="dialog"] li, [role="dialog"] button')].find((x) => /Modulate picture/.test(x.textContent)); hit?.click(); await new Promise((r) => setTimeout(r, 800)); return !!document.querySelector('${DLG}')`)
   check('Ctrl K finds "Modulate picture…" and it opens Modulation', !!out.ctrlk?.hit && out.ctrlkRun, { ...out.ctrlk, opened: out.ctrlkRun })
+  // review #4: it lands on the first card's picture picker (the step card is first)
+  out.ctrlkFocus = await app.ev(`await new Promise((r) => setTimeout(r, 300)); const a = document.activeElement; const sel = document.querySelector('${DLG} [data-testid="mod-card"] select[data-testid="mod-picture-add"]'); const b = sel?.getBoundingClientRect(), l = document.querySelector('${DLG} .mod-list')?.getBoundingClientRect()
+    return { onPicker: !!sel && a === sel, card: a?.closest('[data-testid="mod-card"]')?.dataset.modId ?? null, testid: a?.getAttribute('data-testid') ?? a?.tagName, inView: !!b && !!l && b.top >= l.top - 0.5 && b.bottom <= l.bottom + 0.5 }`)
+  check('Ctrl K "Modulate picture…" focuses the first picture picker, scrolled into view', out.ctrlkFocus?.onPicker && out.ctrlkFocus.card === 'm-step' && out.ctrlkFocus.inView, out.ctrlkFocus)
+  await shot('ctrlk-focus-mirage')
+  // "Modulation…" keeps its plain opening (Dialog's first focusable control, not the picture picker)
+  await closeDialog()
+  check('Modulation… still opens without the picture focus', await openDialog() && await app.ev(`await new Promise((r) => setTimeout(r, 300)); return document.activeElement?.getAttribute('data-testid') !== 'mod-picture-add'`))
+  await closeDialog()
 } catch (e) {
   check('no exception', false, String(e?.stack ?? e))
 } finally {

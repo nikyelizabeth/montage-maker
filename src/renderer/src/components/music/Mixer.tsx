@@ -771,6 +771,8 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
   const [midiMapOpen, setMidiMapOpen] = useState(false)
   const [memoryOpen, setMemoryOpen] = useState(false)
   const [modulationOpen, setModulationOpen] = useState(false)
+  // > 0: opened by "Modulate picture…" (lands on the picture picker); bumped per run so a second run re-focuses an open dialog
+  const [pictureFocus, setPictureFocus] = useState(0)
   // FIX-DAW-E8b #11: Ctrl K "Controller mapping…" opens the same dialog as the Mixer > Tools button (editor window only).
   useEffect(() => isViewWindow() ? undefined : registerCommands({
     'music.controllerMapping': { run: () => setMidiMapOpen(true) },
@@ -832,7 +834,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
     } },
     'music.modulation': { run: () => setModulationOpen(true) },
     // Music Video + Labs only (the registry hides it elsewhere): the same dialog, whose cards then show "Modulate picture".
-    'music.modulatePicture': { run: () => setModulationOpen(true) },
+    'music.modulatePicture': { run: () => { setPictureFocus((n) => n + 1); setModulationOpen(true) } },
     'music.mixAb': { run: () => { const r = abToggleCommand(sectionRef.current); if (r.ok) musicCommand(r.command) } },
   }), [])
   const [live, setLive] = useState<Record<string, number> | null>(null)
@@ -1032,7 +1034,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
       {/* Outside the Tools disclosure so the registry command (music.controllerMapping) also opens it while Tools is collapsed. */}
       {!isViewWindow() && midiMapOpen ? <MidiLearnDialog section={section} onClose={() => setMidiMapOpen(false)} /> : null}
       {!isViewWindow() && memoryOpen ? <MemoryLocationsPanel section={section} onClose={() => setMemoryOpen(false)} /> : null}
-      {!isViewWindow() && modulationOpen ? <ModulationDialog section={section} picture={combined} onClose={() => setModulationOpen(false)} /> : null}
+      {!isViewWindow() && modulationOpen ? <ModulationDialog key={pictureFocus} section={section} picture={combined} focus={pictureFocus ? 'picture' : undefined} onClose={() => { setModulationOpen(false); setPictureFocus(0) }} /> : null}
       {(() => {
         if (!slots) return null
         const owner = slots.chain === '@master' ? null : section.tracks.find((x) => x.id === slots.chain)

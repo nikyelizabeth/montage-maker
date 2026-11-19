@@ -1,7 +1,8 @@
-# UIREVIEW-R14-modulation-video-b
-Journey status: unchanged (review only, no product code). Music Video picture modulation works per builder evidence; UI needs a grouping fix.
+# FIX-R14-modulation-video-b-review
+Journey status: Music Video picture modulation unchanged in behaviour (parity code untouched); the "Modulate picture" group is now visibly separate, states shot, Ctrl K lands on the picker.
 Agent: claude-opus
-Result: done. Verdict **FAIL** (2 medium, 6 low). Full report: planning/reports/UIREVIEW-R14-modulation-video-b.md
-- Read all 30 shots (7 themes × 100/150 % × 1366/1440 + 2 Ctrl K). Medium: picture rows have no group boundary/heading and sit right under the audio "Modulate" picker (label comes after its rows); follower / switched-off / empty states never shot. Low: "Layer p1" internal id, Ctrl K entry lands unfocused, no Preview shot, plus 3 pre-existing EP-2/skin items (not queued).
-- Passes: menu row, dialog inside window at all sizes/scales, rows reuse mod-target layout, shared controls/tokens, short notices, one named undo step ("Redo Modulate picture" after Ctrl+Z), every theme readable.
-- Fix task: planning/queue/0200a4b1a-FIX-R14-modulation-video-b-review.md (named with the parent queue prefix per CURRENT-RULES instead of the task text's 4001b1a, so it runs before 0200a4ba/0200a4bb). No second UIREVIEW (review-loop cap).
+Result: done. Full report: planning/reports/FIX-R14-modulation-video-b-review.md
+- #1 medium: divider + heading "Modulate picture" above the rows, picker labelled "Add" (group aria-labelledby the heading). #2 medium: off / audio follower / empty state shots in mirage, light, hc at 100/150 %, all read (boxed, inside their card).
+- #3 "Layer p1" -> timeline name ("Main · Size"); #4 Ctrl K "Modulate picture…" focuses the first picture picker (Type when none); #5 real-key Tab walk Depth -> Response -> Remove.
+- typecheck clean; modulationVideoNames 1/1, modulationVideo 11/11, parity 7/7; build ok; harness 48/48 at 1366x768 and 1440x900; full npm test 6082 tests, 6072 pass, 0 fail, 10 skipped.
+- Manager: SIGNOFF from the report (no second UIREVIEW).

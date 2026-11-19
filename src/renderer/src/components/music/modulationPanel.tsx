@@ -7,7 +7,7 @@
  * track after its source in the mix, and the master's volume and effects).
  * Plugin parameters are listed by name from the slot's parameter list; a plugin parameter target has a Base control.
  */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MusicSection } from '../../../../shared/music/model'
 import {
   addModulatorCommand, assignModulatorCommand, followerCanTarget, modTargetKey, modTargetLabel, modTargetOptions, modulationReport, modulatorsUnreadable,
@@ -210,10 +210,20 @@ function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnT
   )
 }
 
-export function ModulationDialog(p: { section: MusicSection; onClose: () => void; picture?: boolean }): React.JSX.Element {
+export function ModulationDialog(p: { section: MusicSection; onClose: () => void; picture?: boolean; focus?: 'picture' }): React.JSX.Element {
   const { section } = p
   // "Modulate picture": Music Video studio + Labs flag only (R14-modulation-video-b).
   const picture = usePictureModFlag() && !!p.picture
+  const body = useRef<HTMLDivElement>(null)
+  // Ctrl K "Modulate picture…" lands on the first picture picker; with none (no modulators, or only followers) on Type, so
+  // the next step is Add modulator. Runs after Dialog's own first-focus effect (parent effects run after child effects).
+  useEffect(() => {
+    if (p.focus !== 'picture' || !body.current) return
+    const target = body.current.querySelector<HTMLElement>('[data-testid="mod-picture-add"]') ?? body.current.querySelector<HTMLElement>('[data-testid="mod-kind"]')
+    target?.scrollIntoView({ block: 'nearest' })
+    target?.focus()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const mods = readModulators(section)
   const report = useMemo(() => modulationReport(section), [section])
   const [kind, setKind] = useState<ModKind>('lfo')
@@ -228,7 +238,7 @@ export function ModulationDialog(p: { section: MusicSection; onClose: () => void
   }
   return (
     <Dialog title="Modulation" onClose={p.onClose} width={620} className="mod-dialog">
-      <div className="mod" data-testid="modulation-dialog">
+      <div className="mod" data-testid="modulation-dialog" ref={body}>
         {modulatorsUnreadable(section) ? <Notice>The modulators in this project were made by a newer version. They are kept but not played or shown.</Notice> : null}
         <div className="mod-add" role="group" aria-label="Add modulator">
           <Select label="Type" testId="mod-kind" value={kind} options={KINDS} onChange={setKind} />

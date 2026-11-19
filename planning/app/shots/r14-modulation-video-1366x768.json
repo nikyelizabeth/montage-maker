@@ -2,20 +2,39 @@
   "size": "1366x768",
   "shots": [
     "r14-modulation-video-mirage-1366x768.png",
+    "r14-modulation-video-state-off-mirage-1366x768.png",
+    "r14-modulation-video-state-follower-mirage-1366x768.png",
+    "r14-modulation-video-state-empty-mirage-1366x768.png",
     "r14-modulation-video-studio-1366x768.png",
     "r14-modulation-video-hardware-1366x768.png",
     "r14-modulation-video-light-1366x768.png",
+    "r14-modulation-video-state-off-light-1366x768.png",
+    "r14-modulation-video-state-follower-light-1366x768.png",
+    "r14-modulation-video-state-empty-light-1366x768.png",
     "r14-modulation-video-gray-1366x768.png",
     "r14-modulation-video-pink-1366x768.png",
     "r14-modulation-video-hc-1366x768.png",
+    "r14-modulation-video-state-off-hc-1366x768.png",
+    "r14-modulation-video-state-follower-hc-1366x768.png",
+    "r14-modulation-video-state-empty-hc-1366x768.png",
     "r14-modulation-video-mirage-150-1366x768.png",
+    "r14-modulation-video-state-off-mirage-150-1366x768.png",
+    "r14-modulation-video-state-follower-mirage-150-1366x768.png",
+    "r14-modulation-video-state-empty-mirage-150-1366x768.png",
     "r14-modulation-video-studio-150-1366x768.png",
     "r14-modulation-video-hardware-150-1366x768.png",
     "r14-modulation-video-light-150-1366x768.png",
+    "r14-modulation-video-state-off-light-150-1366x768.png",
+    "r14-modulation-video-state-follower-light-150-1366x768.png",
+    "r14-modulation-video-state-empty-light-150-1366x768.png",
     "r14-modulation-video-gray-150-1366x768.png",
     "r14-modulation-video-pink-150-1366x768.png",
     "r14-modulation-video-hc-150-1366x768.png",
-    "r14-modulation-video-ctrlk-mirage-1366x768.png"
+    "r14-modulation-video-state-off-hc-150-1366x768.png",
+    "r14-modulation-video-state-follower-hc-150-1366x768.png",
+    "r14-modulation-video-state-empty-hc-150-1366x768.png",
+    "r14-modulation-video-ctrlk-mirage-1366x768.png",
+    "r14-modulation-video-ctrlk-focus-mirage-1366x768.png"
   ],
   "off": [
     {
@@ -38,6 +57,13 @@
       "rows": [],
       "add": false,
       "follower": null
+    },
+    {
+      "id": "m-empty",
+      "section": false,
+      "rows": [],
+      "add": false,
+      "follower": null
     }
   ],
   "on": [
@@ -50,7 +76,7 @@
           "why": null
         },
         {
-          "name": "Layer p1 · Size",
+          "name": "Main · Size",
           "why": "ℹModulating a single video layer is not available yet. Choose the whole picture."
         }
       ],
@@ -75,26 +101,92 @@
       "rows": [],
       "add": false,
       "follower": "ℹAn audio follower cannot move picture settings yet. Use an LFO, step, envelope or MIDI modulator."
+    },
+    {
+      "id": "m-empty",
+      "section": true,
+      "rows": [],
+      "add": true,
+      "follower": null
+    }
+  ],
+  "group": [
+    {
+      "kids": [
+        "head",
+        "rows",
+        "add"
+      ],
+      "border": 1,
+      "head": "Modulate picture",
+      "labelled": true,
+      "addLabel": "Add",
+      "paragraphs": 0
+    },
+    {
+      "kids": [
+        "head",
+        "rows",
+        "add"
+      ],
+      "border": 1,
+      "head": "Modulate picture",
+      "labelled": true,
+      "addLabel": "Add",
+      "paragraphs": 0
+    },
+    {
+      "kids": [
+        "head",
+        "notice"
+      ],
+      "border": 1,
+      "head": "Modulate picture",
+      "labelled": true,
+      "addLabel": null,
+      "paragraphs": 0
+    },
+    {
+      "kids": [
+        "head",
+        "add"
+      ],
+      "border": 1,
+      "head": "Modulate picture",
+      "labelled": true,
+      "addLabel": "Add",
+      "paragraphs": 0
     }
   ],
   "added": {
     "sel": true,
     "rows": [
       "Picture · Opacity",
-      "Layer p1 · Size",
+      "Main · Size",
       "Picture · Saturation"
     ]
   },
   "undo": [
     "Picture · Opacity",
-    "Layer p1 · Size"
+    "Main · Size"
   ],
   "undoNote": "Ctrl+Z while the dialog is open (informational; undo naming is unit-tested)",
+  "tab": [
+    "Depth",
+    "Response",
+    "Remove"
+  ],
   "ctrlk": {
     "input": true,
     "hit": "Modulate picture…Edit"
   },
   "ctrlkRun": true,
+  "ctrlkFocus": {
+    "onPicker": true,
+    "card": "m-step",
+    "testid": "mod-picture-add",
+    "inView": true
+  },
   "passAll": true,
   "results": [
     {
@@ -134,6 +226,13 @@
           "rows": [],
           "add": false,
           "follower": null
+        },
+        {
+          "id": "m-empty",
+          "section": false,
+          "rows": [],
+          "add": false,
+          "follower": null
         }
       ]
     },
@@ -154,7 +253,7 @@
               "why": null
             },
             {
-              "name": "Layer p1 · Size",
+              "name": "Main · Size",
               "why": "ℹModulating a single video layer is not available yet. Choose the whole picture."
             }
           ],
@@ -179,11 +278,18 @@
           "rows": [],
           "add": false,
           "follower": "ℹAn audio follower cannot move picture settings yet. Use an LFO, step, envelope or MIDI modulator."
+        },
+        {
+          "id": "m-empty",
+          "section": true,
+          "rows": [],
+          "add": true,
+          "follower": null
         }
       ]
     },
     {
-      "name": "step card: Picture · Opacity plays; the single-layer row says it is not drawn yet",
+      "name": "step card: Picture · Opacity plays; the lane row has the timeline name (not \"p1\") and says it is not drawn yet",
       "pass": true,
       "detail": {
         "id": "m-step",
@@ -194,13 +300,76 @@
             "why": null
           },
           {
-            "name": "Layer p1 · Size",
+            "name": "Main · Size",
             "why": "ℹModulating a single video layer is not available yet. Choose the whole picture."
           }
         ],
         "add": true,
         "follower": null
       }
+    },
+    {
+      "name": "empty card: picker offers \"Choose a picture setting…\"",
+      "pass": true,
+      "detail": {
+        "id": "m-empty",
+        "section": true,
+        "rows": [],
+        "add": true,
+        "follower": null
+      }
+    },
+    {
+      "name": "picture group: divider, heading \"Modulate picture\" first, rows, then the \"Add\" picker; no paragraph",
+      "pass": true,
+      "detail": [
+        {
+          "kids": [
+            "head",
+            "rows",
+            "add"
+          ],
+          "border": 1,
+          "head": "Modulate picture",
+          "labelled": true,
+          "addLabel": "Add",
+          "paragraphs": 0
+        },
+        {
+          "kids": [
+            "head",
+            "rows",
+            "add"
+          ],
+          "border": 1,
+          "head": "Modulate picture",
+          "labelled": true,
+          "addLabel": "Add",
+          "paragraphs": 0
+        },
+        {
+          "kids": [
+            "head",
+            "notice"
+          ],
+          "border": 1,
+          "head": "Modulate picture",
+          "labelled": true,
+          "addLabel": null,
+          "paragraphs": 0
+        },
+        {
+          "kids": [
+            "head",
+            "add"
+          ],
+          "border": 1,
+          "head": "Modulate picture",
+          "labelled": true,
+          "addLabel": "Add",
+          "paragraphs": 0
+        }
+      ]
     },
     {
       "name": "switched-off LFO: its blur row has a notice",
@@ -236,7 +405,7 @@
         "sel": true,
         "rows": [
           "Picture · Opacity",
-          "Layer p1 · Size",
+          "Main · Size",
           "Picture · Saturation"
         ]
       }
@@ -260,6 +429,39 @@
           768
         ],
         "z": 1
+      }
+    },
+    {
+      "name": "mirage 100% off: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "ℹSwitched off.",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
+      "name": "mirage 100% follower: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "ℹAn audio follower cannot move picture settings yet. Use an LFO, step, envelope or MIDI modulator.",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
+      "name": "mirage 100% empty: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "Choose a picture setting…OpacitySizePosition left/rightPosition up/downRotationBrightnessContrastSaturationBlur",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
       }
     },
     {
@@ -326,6 +528,39 @@
       }
     },
     {
+      "name": "light 100% off: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "ℹSwitched off.",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
+      "name": "light 100% follower: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "ℹAn audio follower cannot move picture settings yet. Use an LFO, step, envelope or MIDI modulator.",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
+      "name": "light 100% empty: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "Choose a picture setting…OpacitySizePosition left/rightPosition up/downRotationBrightnessContrastSaturationBlur",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
       "name": "gray 100%: dialog inside the window, rows inside their cards, no sideways scroll",
       "pass": true,
       "detail": {
@@ -389,6 +624,39 @@
       }
     },
     {
+      "name": "hc 100% off: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "ℹSwitched off.",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
+      "name": "hc 100% follower: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "ℹAn audio follower cannot move picture settings yet. Use an LFO, step, envelope or MIDI modulator.",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
+      "name": "hc 100% empty: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "Choose a picture setting…OpacitySizePosition left/rightPosition up/downRotationBrightnessContrastSaturationBlur",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
       "name": "mirage 150%: dialog inside the window, rows inside their cards, no sideways scroll",
       "pass": true,
       "detail": {
@@ -407,6 +675,39 @@
           768
         ],
         "z": 1.5
+      }
+    },
+    {
+      "name": "mirage 150% off: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "ℹSwitched off.",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
+      "name": "mirage 150% follower: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "ℹAn audio follower cannot move picture settings yet. Use an LFO, step, envelope or MIDI modulator.",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
+      "name": "mirage 150% empty: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "Choose a picture setting…OpacitySizePosition left/rightPosition up/downRotationBrightnessContrastSaturationBlur",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
       }
     },
     {
@@ -473,6 +774,39 @@
       }
     },
     {
+      "name": "light 150% off: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "ℹSwitched off.",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
+      "name": "light 150% follower: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "ℹAn audio follower cannot move picture settings yet. Use an LFO, step, envelope or MIDI modulator.",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
+      "name": "light 150% empty: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "Choose a picture setting…OpacitySizePosition left/rightPosition up/downRotationBrightnessContrastSaturationBlur",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
       "name": "gray 150%: dialog inside the window, rows inside their cards, no sideways scroll",
       "pass": true,
       "detail": {
@@ -536,6 +870,48 @@
       }
     },
     {
+      "name": "hc 150% off: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "ℹSwitched off.",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
+      "name": "hc 150% follower: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "ℹAn audio follower cannot move picture settings yet. Use an LFO, step, envelope or MIDI modulator.",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
+      "name": "hc 150% empty: shown inside its card, in view, boxed",
+      "pass": true,
+      "detail": {
+        "found": true,
+        "text": "Choose a picture setting…OpacitySizePosition left/rightPosition up/downRotationBrightnessContrastSaturationBlur",
+        "inCard": true,
+        "visible": true,
+        "boxed": true
+      }
+    },
+    {
+      "name": "Tab walk in a picture row: Depth -> Response -> Remove",
+      "pass": true,
+      "detail": [
+        "Depth",
+        "Response",
+        "Remove"
+      ]
+    },
+    {
       "name": "Ctrl K finds \"Modulate picture…\" and it opens Modulation",
       "pass": true,
       "detail": {
@@ -543,6 +919,20 @@
         "hit": "Modulate picture…Edit",
         "opened": true
       }
+    },
+    {
+      "name": "Ctrl K \"Modulate picture…\" focuses the first picture picker, scrolled into view",
+      "pass": true,
+      "detail": {
+        "onPicker": true,
+        "card": "m-step",
+        "testid": "mod-picture-add",
+        "inView": true
+      }
+    },
+    {
+      "name": "Modulation… still opens without the picture focus",
+      "pass": true
     }
   ]
 }
