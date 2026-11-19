@@ -1,54 +1,38 @@
-﻿## STATE (updated 2026-11-18T00:00 by claude-opus)
-Last commit: (this commit) R14-exchange-ui cp4 (cp1 = 3e8495e8e, cp3 = b420ce78d, cp2 = 7249526)
-Done: cp1, cp2, cp3, cp4 (help page + rows + offline help, shots, harness 11/11 x 7 themes + 150%, full npm test exit 0, build ok, report planning/reports/R14-exchange-ui.md, UIREVIEW 4001gb1 queued)
-Next action: none (task done; UIREVIEW-R14-exchange-ui queued).
+﻿## STATE (updated 2026-11-18 by claude-opus)
+Last commit: (this commit) UIREVIEW-R14-exchange-ui report + fix task
+Done: cp1 (read all 40 shots), cp2 (report: FAIL, 2 medium), cp3 (queued planning/queue/0200a3b1a-FIX-R14-exchange-ui-review.md)
+Next action: none (task done; fix task queued)
 Failing: none
 Files in progress (uncommitted): none
-Deviations: minimal edits outside Owns needed for wiring: src/main/index.ts (register), src/main/audioPlaybackIpc.ts (stemJob memory sink + exported planExchangeStems), docs/MAP.md (regen).
 
 # Task
+
 Status: done
 Model: opus
 Agents: claude-opus
-Id: R14-exchange-ui
+Id: UIREVIEW-R14-exchange-ui
 Release: 1.6.16
 Lane: A
-Size: medium
-Depends: R14-exchange
-Overlap-ok: yes (manager 18:40: 1.6.16)
-Owns: src/main/exchange*, src/main/**/exchangeIpc*, src/preload/index.ts (exchange bridge only), src/shared/commands.ts (exchange commands only), src/renderer/src/**/Exchange*, src/renderer/src/**/exchange*, test/**/exchange*, docs/help/music-video/stem-exchange.md, docs/help/COVERAGE.md (stem exchange row), docs/help/OFFLINE-INDEX.md (mv-stems row), docs/help/music-video/README.md (stem exchange row), src/shared/offlineHelpPages.generated.ts, planning/app/checks/exchange*, planning/reports/R14-exchange-ui.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c; planning/queue-hold; MMENC2 format (src/main/chunked.ts); package format in src/shared/exchange.ts except additive fields with a version check
-Patent: none known
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/exchange*.test.ts; full npm test + build before last commit; harness check exchange (1-2 checks, all themes shot of the dialog)
-Placed-from: R14-exchange follow-up (claude-opus)
-Cursor-suitable: no
-Output: 3e8495e8e, b420ce78d, 7249526, cp4 commit (see git log)
+Size: small
+Depends: R14-exchange-ui
+Owns: planning/reports/UIREVIEW-R14-exchange-ui.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Make the finished exchange package (src/shared/exchange.ts + src/main/exchange.ts, commit c9ef496f1) usable: "Save exchange packageâ€¦" and "Open exchange packageâ€¦" commands in Music Studio (File/Export area + Ctrl K), with stems rendered via the existing stem render path and MIDI via the existing MIDI export, and import of a package back into the song (stems as audio tracks, MIDI as MIDI tracks, tempo map/markers applied with one undo).
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screens: Music Studio File â€º Export â€º "Save exchange packageâ€¦" dialog (choices, progress with Cancel), the result dialog after save, and the result after File â€º Import â€º "Open exchange packageâ€¦".
+Targets: there is no dedicated board. Judge against docs/spec/ux-guidelines.md and consistency with the neighbouring Music export dialogs (Mix as audio file, Export MIDI result dialog) and the shared Dialog/SegmentedControl/Checkbox/ProgressBar components.
+Evidence: planning/app/shots/exchange-{save,progress,saved,opened,after-undo}-<theme>-1366x768.png for mirage, studio, hardware, light, gray, pink, hc, plus mirage-150. Re-shoot with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/exchange-ui.mjs <theme> [dpr]` (after `npm run build`) if a shot is missing. Builder report: planning/reports/R14-exchange-ui.md.
 
-## Platform fit
-- Reuses: shared command registry (src/shared/commands.ts), shared Dialog/Button, existing stem render (`stemJob`, `renderFormatRequests` in src/shared/stemVariants.ts) and MIDI export, keyring `handleFor` for protected areas, ipcGuard for main-side path validation.
-- Registers: two commands (save/open exchange package) in Ctrl K and the Music File menu.
-- Specialised: Music Studio only (musicStudio flag); Music Video gets the same commands later if useful.
-- Tests: IPC refuses renderer-supplied arbitrary paths (main picks paths via the save/open dialogs); protected project -> package sealed to the project's area (never plain); locked area -> clear refusal.
-- New shared pattern? No.
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons with different behaviour; priority tier (the commands are "advanced": File menu + Ctrl K only); unclear labels ("Stem format", "Bit depth", "MIDI files for MIDI tracks", "Save packageâ€¦"); the protected-project hint line (owner rule: no explanation paragraphs in working UI); whether the progress dialog says enough ("Writing 2 of 4: Bass"); small-window usability; keyboard/focus (first focus on WAV, Tab order, Esc while saving = cancel); every theme readable (all-themes gate).
 
 ## Checkpoints
-1. Main IPC `exchange:save` / `exchange:open` (paths from main-owned dialogs only; protected source => `ExchangeProtection` from the keyring, never plain; entries produced one stem at a time). Done when an IPC-level test with a stub render passes for plain + protected + locked.
-2. Renderer commands + small progress/result UI (shared components, all states, all themes, taskbar-safe). Done when the harness check shows save and open working on a fixture song in Mirage + Light + HC and 150 %.
-3. Import into the song: stems -> audio tracks, MIDI -> MIDI tracks, tempo map + markers, one undo step; protected packages import as protected media only. Done when a store test round-trips a fixture package into a song and undo restores it.
-4. Help page (replace "no button yet"), COVERAGE/OFFLINE-INDEX/README rows, regenerate offline help, harness shots, report, queue 4001gb1-UIREVIEW-R14-exchange-ui.md. Done when full npm test + build pass.
+1. Read EVERY app shot listed above yourself (Read the images). Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, "Music Video" naming, honest UI: no control that does nothing, tokens/typography, help text out of the way).
+2. Write planning/reports/UIREVIEW-R14-exchange-ui.md: verdict PASS or FAIL, then a table: element | expected | app | difference | severity (high / medium / low), and the UX table.
+3. If any high or medium finding: write ONE fix task `planning/queue/4001gb1a-FIX-R14-exchange-ui-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from R14-exchange-ui, Depends: UIREVIEW-R14-exchange-ui) listing every finding with its done-when (re-shoot + Read the images + compare). Review-loop cap: no second review after that fix (CURRENT-RULES). Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
 
-## Manager decisions (already made in R14-exchange)
-- Package = folder, not a zip: other DAWs can import the stems/MIDI as plain files; no archive library needed.
-- Protected = opaque `data/NNN.mmx` names + `manifest.mmx` (MMENC2 under the area key) + plain `exchange.json` marker without names; written from memory, no temp plaintext.
-- A source flagged protected without a key is refused (no plain fallback). Existing destinations are never overwritten; writes go through a `.part-xxxx` sibling folder and a rename.
-- Every entry has plain size + SHA-256 in the manifest; reads verify both (detects swapped/cut files even under the same key).
-- Format version 1; readers refuse newer versions.
-
-## Binding rules (every task)
-- Read docs/MAP.md + touched module README/contracts before code; narrow Owns; reuse shared registries/tokens.
-- No protected plaintext on disk/shared cache; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
-- User-visible feature ships docs/help + COVERAGE + harness shots; UI review task queued.
-- Commit after tests with "<release> <area>: <Id> ... (<Agent>)".
+## Manager decisions (made by the builder in R14-exchange-ui)
+- Commands are available in Music and Music Video (`studio:music+combined`, the only Music scope the registry has); tier "advanced" (File menu + Ctrl K).
+- Protected projects: stems are always WAV (FLAC segment disabled with a tooltip); the package is sealed to the project's key; the suggested folder name never contains the song title.
+- Result messages reuse the shared MIDI file result dialog (same OK button, same warnings list).

@@ -1,7 +1,10 @@
-# R14-exchange-ui
-Journey status: Music Studio → another DAW is now possible end to end (Save exchange package… / Open exchange package…, one undo step). No journey regression.
+# UIREVIEW-R14-exchange-ui
+Journey status: Music Studio → another DAW still works end to end (Save/Open exchange package). This review changed no product code, so no journey changed.
 Agent: claude-opus
-Result: done. Commits: 3e8495e8e (cp1 main IPC), b420ce78d (cp3 import), 7249526 (cp2 commands + dialog), and the cp4 commit (help, rows, offline help, fixes, report).
-Checks: typecheck clean; exchange + raw-key + layer tests 22/22; command tests 43/43; full npm test suite exit 0 after fixing 2 failures of my own; build ok; harness exchange-ui.mjs 11/11 in all 7 themes + mirage 150 %.
-Follow-up queued: planning/queue/0200a3b1-UIREVIEW-R14-exchange-ui.md (written as 4001gb1, renumbered by the runner).
-Full details: planning/reports/R14-exchange-ui.md.
+Result: done. Verdict: FAIL (2 medium, 0 high).
+- Medium #1: while the save runs, focus is lost and Esc does nothing in the progress view. The dialog instance is reused and its focus effect runs only on mount.
+- Medium #2: the protected-project hint is an explanation paragraph, which the owner rule says goes behind an InfoTip.
+- 8 lows are recorded, among them ragged label alignment and the unquoted package title in the "Opened …" message.
+Evidence: I read all 40 shots (7 themes + mirage 150). Every theme is readable, the menu row is present, and the dialog fits at 150 %.
+Follow-up queued: planning/queue/0200a3b1a-FIX-R14-exchange-ui-review.md (Opus, lane A). No further UIREVIEW (loop cap).
+Full details: planning/reports/UIREVIEW-R14-exchange-ui.md.
