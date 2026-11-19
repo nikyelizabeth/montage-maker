@@ -1,13 +1,13 @@
-# FIX-REVIEW-1.6.16-ml
-Journey status: no stage regressed; burn-in review copies now correct on range and equal-parts exports (H1 fixed, burn-in ships visible).
+# UIREVIEW-FIX-REVIEW-1.6.16-ml
+Journey status: no stage regressed; review only (no product code changed).
 Agent: claude-opus
 Result: done
-Output: 4df411ff7, ff456ec78, e65db1f58, 7355c36fa, 3c89050a4, fce2e8650, cp6 commit
+Verdict: FAIL (0 high, 1 medium, 7 low)
 
-Full report: planning/reports/FIX-REVIEW-1.6.16-ml.md
+Full report: planning/reports/UIREVIEW-FIX-REVIEW-1.6.16-ml.md
 
-- All REVIEW-1.6.16 findings fixed: H1, M1–M8, L1–L16.
-- Runner autocheck failure (lint:boundaries ratchet, ExportSetup window.api 3 -> 4) fixed: `ratchet ok`.
-- Checks: typecheck exit 0; full `npm test` tests 6142 / pass 6132 / fail 0 / skipped 10; `npm run build` ok; docs:map regenerated.
-- Harness: fix1616-watermark-preview.mjs PASS (picker fills the image, Preview shows it top-left); shots planning/app/shots/fix1616-wm-{picker,preview}-mirage-1366x768.png.
-- Follow-up: planning/queue/0200z1m1-UIREVIEW-FIX-REVIEW-1.6.16-ml.md (one review round).
+- Watermark picker (Choose…/Clear, no typed path) and watermark in the Preview match the help page.
+- Medium: watermark Size / Opacity are raw 0–1 number inputs with no units (not the shared Slider); clearing Opacity stores 0 (invisible watermark).
+- Tempo lock: `hw.ps1 check planning/app/checks/uireview1616-tempo-lock.mjs <theme> 1366x768` 4/4 passed in Mirage, Light, High contrast; `test/fitToLengthBound.test.ts` 6/6 (M2 outdated Analyse, M3 lock).
+- Follow-up: planning/queue/0200z1m1a-FIX-REVIEW-1.6.16-ml-uireview.md (medium + lows; no further review, cap).
+- Entry tree had pre-existing dirty planning paths (shots, checks, CODEX-TASK, ALERT deletion); not committed by this task except the files below.
