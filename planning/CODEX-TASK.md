@@ -1,31 +1,34 @@
-﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) HW-SCARLETT-2g-a7-soak: 1 h A7 soak PASS
-Done: cp1, cp2
-Next action: none (task done; manager moves planning/QUIET, which says FINISHED, to _to_delete)
+﻿## STATE (updated 2026-11-18T23:20Z by claude-opus)
+Last commit: e751d2f12 HW-SCARLETT-2g-a7-soak: 1 h A7 soak shared 441 Output R -> Input 2 PASS
+Done: cp1+cp2 (7a65b5087, 2e), cp3 xrun filter (a9f767b63, 2f), cp4 round-trip input picker (caf081f46 + 143cd6d8f), cp5 1 h A7 soak PASS (e751d2f12, 2g). Re-promoted task: nothing left to do.
+Next action: none; task done.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of mine (pre-existing dirty planning/ paths left untouched)
 
 Status: done
 Agents: claude-opus
+Overlap-ok: yes (manager 15:07: hardware soak, owner present now; lane B unmerged work is renderer/music-video)
 Model: opus
-Id: HW-SCARLETT-2g-a7-soak
-Release: 1.6.11 (hardware evidence)
+Id: HW-SCARLETT-2e-exclusive-period-clamp-soak
+Release: 1.6.11 (hardware evidence + engine fix)
 Lane: A
-Size: small
-Depends: HW-SCARLETT-2f-xrun-counter-input-picker-soak
-Owns: planning/reports/HW-SCARLETT-2g*.md, planning/hw-results/**
-Must-not-touch: drivers, Focusrite Control settings, RT callback path, ASIO, source files
+Size: medium
+Depends: HW-SCARLETT-2d-fix-exclusive-period-and-a5
+Owns: native/audio-service/src/Main.cpp (device open / xrun counter / measureRoundTrip only), src/main/audioDevices.ts, src/renderer/src/components/music/AudioDeviceSetup.tsx (input picker only), test/audio*.test.ts, test/native/audioServiceV2.test.ts, planning/reports/HW-SCARLETT-2e*.md, planning/hw-results/**, planning/app/checks/hw-scarlett-wasapi-sweep.mjs
+Must-not-touch: drivers, Focusrite Control settings, RT callback path, ASIO
 
 # Goal
-Checkpoint 3 left over from HW-SCARLETT-2f: the A7 1 h soak, shared 441, loopback Output R -> Input 2, with the new shared-mode dropout filter.
+Finish the remainder of HW-SCARLETT-2d (cp3 done: inputChannel in measureRoundTrip, A5 measured shared 441 = 216.49 ms, exclusive 2048 = 270.91 ms, report planning/reports/HW-SCARLETT-2d-fix-exclusive-period-and-a5.md).
 
 # Checkpoints
-1. In QUIET + LANE-B-IDLE (QUIET marker exists; lanes B/C idle) run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 soak mode a7` (runner-owned background, 3600 s). Done when the result JSON in planning/hw-results shows xruns, callbackOverruns, recDropped, recGaps and CPU; the report states pass/fail against: recGaps 0, recDropped 0, callbackOverruns 0, xruns 0 (or each counted xrun matches a recorded gap).
-2. Write FINISHED into planning/QUIET (agents cannot remove it) and write planning/reports/HW-SCARLETT-2g-a7-soak.md.
+1. Log callback timestamps in WASAPI exclusive (frames per callback, interval) at 132/512/2048 and read IAudioClient GetDevicePeriod / JUCE min buffer; done when the report states the device minimum period with evidence (hw-results json).
+2. Clamp/offer exclusive buffers >= the device minimum (UI and listDevices); done when a unit/native test shows buffers below it are not offered and a hardware run shows 2048 still runs real time on the Solo.
+3. Shared-mode xrun counter fires ~15/s with no frames lost: count only real underflows; done when a 60 s shared 441 run shows xruns 0 and a forced underflow (test hook) still counts.
+4. Round-trip UI/IPC picks the input channel (default 1; remembered per device); done when `audio:measureRoundTrip` passes it through and a test covers it.
+5. A7 1 h soak shared 441 with loopback in QUIET + LANE-B-IDLE (planning/hw.ps1 soak mode, runner-owned background); FINISHED in QUIET; move planning/QUIET to planning/_to_delete/ at the end.
 
 # Manager decisions already made
-- 44.1 kHz only; no ASIO; contaminated runs are invalid; never touch Focusrite Control or drivers. MM_RT_INPUT=2 is the script default.
-- 2f cp1: shared-mode xruns are filtered (mmxrun::Filter): a flag counts only when the engine rendered >= 3 blocks fewer than wall time implies within 250 ms. A 60 s shared 441 run showed 0 xruns / 0 gaps after the change (739 before).
+- 44.1 kHz only; no ASIO; contaminated runs invalid; gain/INST are the owner's settings; never touch Focusrite Control or drivers; the Output R -> Input 2 loopback is plugged in (owner 2026-11-13). Run a5 with `MM_RT_INPUT=2` (default 2 in the script).
 
 ## Manager 2026-11-18 14:57
 Owner said at 14:55 PT the Scarlett is plugged in again and is present. Owner-attended run approved now. Never change device settings, gain, INST, Focusrite Control or drivers. Test windows on desktops 2-4.
