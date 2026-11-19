@@ -461,7 +461,7 @@ export function TutorialPanel({
         )}
       </div>
       <p className="help-footer" data-testid="help-footer">
-        Works offline · guided topics and Markdown pages ship with the app · no network
+        Works offline · guides ship with the app
       </p>
     </aside>
   )
