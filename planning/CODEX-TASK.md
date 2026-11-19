@@ -1,12 +1,12 @@
-﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (cp5 commit, this one) 1.6.16 music: R14-fit-to-length-ui cp5 (cp1 2295d4b61, cp2-4 14d9185d9)
-Done: cp1, cp2, cp3, cp4, cp5 (Result: done)
-Next action: none; UI review 0200a6b1-UIREVIEW-R14-fit-to-length-ui is queued.
-Failing: only "repository UI layer allowlist is current" + lint:boundaries, caused by the UNTRACKED stray file src/renderer/src/music/fitToLengthText.ts (agents cannot delete; planning/ALERT-A-stray-renderer-music-folder.md). Full npm test 6063/6052 pass/1 fail/10 skipped.
+﻿## STATE (updated 2026-11-18T19:20 by claude-opus)
+Last commit: 4d4c19656 1.6.16 music: R14-fit-to-length-ui cp5 help page + shots ... (Claude)
+Done: cp1, cp2, cp3, cp4, cp5 (Result: done). Runner autocheck 19:04 investigated: no committed code is wrong.
+Next action: Manager: delete the untracked stray folder src/renderer/src/music/ (only file fitToLengthText.ts, imported by nothing; Grep finds no reference), then re-run lint:boundaries; after it passes set Status: done. No code fix is possible: the boundary inventory (scripts/module-areas.mjs inventory()) walks the filesystem, so the untracked file is counted, and the allowlist may not grow. rm was refused (1 attempt, per rule not retried).
+Failing: lint:boundaries "FAIL new layer violation src/renderer/src/music/fitToLengthText.ts: renderer file is outside a known layer folder" (+ test "repository UI layer allowlist is current"), caused ONLY by the untracked stray file (planning/ALERT-A-stray-renderer-music-folder.md). typecheck exit 0.
 Files in progress (uncommitted): none of mine except the stray src/renderer/src/music/ (never commit; Manager: delete)
 
 # Task
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
 Id: R14-fit-to-length-ui
@@ -59,3 +59,8 @@ Make the finished "Fit to length" engine usable (parent commits ab283f311 planne
 - No explanation paragraphs in the UI ("?" popover + help page); all themes + scales; taskbar-safe dialog.
 - User-visible feature ships docs/help + COVERAGE + harness shots; UI review task queued.
 - Commit after tests with "<release> <area>: <Id> ... (<Agent>)".
+
+
+## Runner automatic check FAILED (2026-11-18T19:04:22)
+After commit(s) 3342fef..4d4c196: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-190416.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+

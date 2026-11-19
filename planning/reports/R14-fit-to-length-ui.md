@@ -90,6 +90,7 @@ The check uses a real Library song (44.1 kHz, 48 s, 120 bpm, phrases C C F F C C
 
 ## Manager: delete
 - `src/renderer/src/music/` (the untracked `fitToLengthText.ts`, which I created by mistake; its content now lives in `store/fitToLength.ts`). `rm` and `git clean` were refused. Until it is deleted, `npm run lint:boundaries` and the test "repository UI layer allowlist is current" fail on every lane A run, and docs/MAP.md counts it (ui 607 vs 606). The details are also in `planning/ALERT-A-stray-renderer-music-folder.md`.
+- Runner autocheck 2026-11-18T19:04 (log planning/logs/autocheck-A-20261118-190416.log): typecheck exit 0; lint:boundaries exit 1 with the single FAIL `new layer violation src/renderer/src/music/fitToLengthText.ts`. Re-checked (Agent: claude-opus): `git status` shows it untracked (`?? src/renderer/src/music/fitToLengthText.ts`), Grep finds no import of it, and `scripts/module-areas.mjs` `inventory()` walks the filesystem, so no committed change can fix it (the allowlist may not grow). `rm` refused again. Task Status stays `ready` until the manager deletes the folder and lint:boundaries passes.
 
 ## Follow-ups
 - The UI review `planning/queue/0200a6b1-UIREVIEW-R14-fit-to-length-ui.md` is already queued; no new review was queued.
