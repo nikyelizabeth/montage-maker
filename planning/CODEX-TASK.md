@@ -1,39 +1,57 @@
-﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: (this commit) FIX-R14-cut-beat-K7-ui-review
-Done: 1, 2, 3, 4, 5
-Next action: none (task done; no second UIREVIEW per review-loop cap)
+﻿## STATE (updated 2026-11-19T21:40 by claude-opus)
+Last commit: (this commit) cp3 shots + L1 150 % label row + cp5 help; previous d7b93faf8 cp1/cp2/cp4 code
+Done: cp1, cp2, cp3, cp4, cp5
+Next action: none (task done; manager sign-off from the report and shots)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 Status: done
-Output: see CODEX-LOG (commit "1.6.16 cut-beat: FIX-R14-cut-beat-K7-ui-review")
+Output: d7b93faf8 + final commit
 Model: opus
 Agents: claude-opus
-Id: FIX-R14-cut-beat-K7-ui-review
+Id: FIX-R14-fit-to-length-ui-review
 Release: 1.6.16
 Lane: A
 Size: small
-Depends: UIREVIEW-R14-cut-beat-K7-ui
-Overlap-ok: yes (manager 12:36)
-Owns: src/renderer/src/components/musicVideo/MusicVideoAssists.tsx, src/renderer/src/components/musicVideo/musicVideoAssists.css, src/renderer/src/store/musicVideo/cutToBeatRun.ts, src/shared/commands.ts (combined.cutToBeat label/description only), src/shared/menuModel.ts (only if the label change needs it), test/shortcutSnapshot.test.ts + command-map/inventory fixtures (only if the label change needs them), test/cutToBeat*.test.ts, docs/help/music-video/cut-to-beat.md + its images, planning/app/checks/r14-cut-beat-k7-ui.mjs, planning/reports/FIX-R14-cut-beat-K7-ui-review.md
-Must-not-touch: the trim.cutToBeat operation semantics (src/shared/montage/cutToBeat*), other assists (Hits/Takes/Cuts behaviour), any baseline, planning/reports/fidelity/SIGNOFF.md, stable checkout/data
+Depends: UIREVIEW-R14-fit-to-length-ui
+Overlap-ok: yes (manager 12:35: 1.6.16 review fix)
+Owns: src/renderer/src/components/music/FitToLengthDialog.tsx, src/renderer/src/components/music/FitToLengthDialog.css, src/renderer/src/store/fitToLength.ts, test/fitToLengthDialog.test.tsx, test/fitToLengthApply.test.ts, docs/help/music/fit-to-length.md, docs/help/music/images/fit-to-length*.png, planning/app/checks/claude-fit-to-length.mjs, planning/reports/FIX-R14-fit-to-length-ui-review.md
+Must-not-touch: src/shared/music/fitToLength.ts planner rules (PATENT-CHECKLIST E), native/, any baseline, planning/reports/fidelity/SIGNOFF.md, stable checkout/data
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/fitToLengthDialog.test.tsx test/fitToLengthApply.test.ts; full npm test + npm run build before the last commit (CSS change)
 
 # Goal
-Fix the two medium findings of planning/reports/UIREVIEW-R14-cut-beat-K7-ui.md (Read it first) and the cheap low ones. Review-loop cap: NO second UIREVIEW follows this task; anything left goes to the report under "Not done".
+Fix the findings of `planning/reports/UIREVIEW-R14-fit-to-length-ui.md` in the "Fit to length" dialog. Review-loop cap: no second UIREVIEW follows. The manager signs off from this task's shots and report.
 
 ## Platform fit
-Reuses: shared Button/Dialog/Select, tokens, the assists bar note (`mv-assist-note`), command registry. Registers: nothing new. Specialised: none. New shared pattern: no.
+Reuses Dialog, Button, ChoiceCards, SegmentedControl, TextField and InfoTip, plus the design tokens. Registers nothing new. Specialised: the bar strip (dialog-local). No new shared pattern.
 
 ## Checkpoints
-1. **Result note readable at 1366x768 (medium #1).** After Apply the note is one line in the assists bar: short wording, zero counts omitted, no jargon (e.g. "Moved 3 cuts onto the beat", "Moved 2 Â· 1 too far (At most)", "Nothing to move: every cut is already on the beat"); `white-space: nowrap` + ellipsis with the full text in `title`; it must not make the mixer summary strip overflow. Done when: harness after Apply reports the note element `scrollHeight <= clientHeight + 1` (one line) and the bar slot `scrollWidth <= clientWidth`, and the re-shot r14-cut-beat-k7-ui-review-note-mirage-1366x768.png (Read it) shows the note readable and Slip/Shuffle not wrapped by this change. Update cutToBeatRun messages + a small unit test of the wording if cheap.
-2. **Button label fits (medium #2).** Assists-bar buttons keep their natural width (`flex-shrink: 0` on `.mv-assist-bar .ui-btn` or equivalent) and the flexible summary text (`.mv-assist-summary`) is the element that shrinks/truncates (ellipsis, full text in title). Done when: harness bar geometry shows every bar button `scrollWidth <= clientWidth` before and after Apply at 1366x768 Mirage 100 % AND at 150 % (MM_TEST_DPR=1.5 run), with a visible gap between the summary text, "Cut to beat" and "Hits" in both shots (Read them).
-3. **Low items.** (a) Label "Cut to beatâ€¦" in menu/Ctrl K (opens a dialog, like Crossfadeâ€¦/Fit to lengthâ€¦); the bar button and dialog title may stay "Cut to beat"; update snapshot/command-map/inventory as needed. (b) Fix the stale description in commands.ts ("chosen in the dialog"). (c) Rename the "Move" field to make strength clear (e.g. label "How far" with "All the way / Halfway / A quarter of the way"); keep values. (d) Disabled button tooltip states the reason ("No beats: the song has no tempo map yet"). Done when: typecheck + the covering tests pass (commands, shortcutSnapshot, uiReachability, uxLabelsShortlabel, automation, cutToBeat).
-4. **Evidence + docs.** Re-run the check (`npm run build`, then `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/r14-cut-beat-k7-ui.mjs`): all builder checks still PASS; re-shoot the dialog in Mirage, Light, HC (Read them); update docs/help/music-video/cut-to-beat.md text/labels and the help image (`npm run help:shot -- ...`). CSS changed => full `npm test` before the last commit (manager rule 2026-11-10 00:50).
-5. Report planning/reports/FIX-R14-cut-beat-K7-ui-review.md with a before/after table for findings #1-#7, real test output, shots; one commit per validated checkpoint; Status: done.
+1. **M1 card wording.** Each variation card's detail must state the result at the target. Exact: "0:40 Â· Ends exactly". Fade: "0:32 Â· fades out (song 0:40)" or equivalent wording. Silence: "0:24 Â· 8.0 s silence". Change it in `store/fitToLength.ts` (wording only, never the plan).
+   - Done when: a store/dialog test asserts the fade wording shows the target length. The re-shot `fit-to-length-video-mirage-1366x768.png`, Read by you, shows the result length on every card.
+2. **M2 kept-part strip.** Show bar numbers or times at least every 4 bars, the removed range of each join (shaded from `seam.out` to `seam.in` in source time), and kept parts. Make it keyboard-usable, for example as focusable bar cells: arrow keys move, Shift+arrows extend, Enter/Space toggles keep, Delete removes a kept part. Give each cell an aria-label with its bar and time. Pointer drag stays. Never a clip edge-drag, never sliders (PATENT E).
+   - Done when: a dialog test adds and removes a kept part by keyboard only, and a shot with one kept part plus a shaded join range is Read in mirage, light and hc.
+3. **M3 missing states.** Extend `planning/app/checks/claude-fit-to-length.mjs` to shoot these states:
+   - busy ("Analysing the songâ€¦")
+   - error (for example the target longer than 6 h, or a forced fit failure)
+   - the disabled entry with its reason tooltip, for a non-Library clip or several songs
+   - a kept part
+   - a nudge button disabled at the edge
+   - Playâ†’Stop (the button state, even if audio is not heard)
+   - Done when: those shots exist in mirage, light and hc at 1366x768, plus mirage 150 %, and are Read by you.
+4. **Low items.**
+   - L1: align the segmented control with the field (same top or a shared label row).
+   - L2: drop the duplicate "Target â€¦" note next to Play, or keep it only when it differs from the field.
+   - L3: give "â—€ beat" / "beat â–¶" a visible button affordance (secondary/compact Button, not ghost).
+   - L5: let the cards fill the row width.
+   - Done when: you Read the re-shoot in all 7 themes and they show these changes.
+5. **Help.** Update `docs/help/music/fit-to-length.md`: the card wording and keyboard use of the strip. Re-copy the help image with `npm run help:shot`.
+   - Done when: the page matches the new shots and offline help is regenerated if the page index needs it.
 
-## Manager decisions (already made by the reviewer)
-- The bar keeps "Cut to beat" as a secondary bar button (no move to an overflow menu); fix the layout, not the placement.
-- The note stays in the existing assists-bar note slot (no new toast system).
-- Finding #7 (field rhythm) is accepted as-is (shared Select spacing); finding #6's unreachable disabled state needs only the tooltip reason.
-- Context-menu entry stays with the cp2-5 follow-up of R14-cut-beat-K7-ui, not this task.
+## Manager decisions (from the review)
+- L4 (the video path selects "8 s silence" first) is planner order. Do not re-rank in the UI, because PATENT E forbids scoring weights. M1's wording is the fix.
+- L6 (the clip menu holds only "Fit to lengthâ€¦") is out of scope.
+- If the strip cannot become keyboard-usable inside the dialog without a new shared control, add the keyboard cells locally. Record it in the report; do not add a library control in this task.
+
+## Report
+`planning/reports/FIX-R14-fit-to-length-ui-review.md`: a table of finding â†’ fixed / not-fixed with the reason, test output, and the shot paths you Read. Commit each checkpoint, with subjects ending in `(claude-opus)`.

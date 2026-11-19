@@ -3,8 +3,19 @@
     "name": "the song is in the Library",
     "pass": true,
     "detail": {
-      "id": "920063a8-39b6-4a5e-8db2-b704d4cf1b69",
-      "src": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261119025106\\library\\objects\\9e\\9e308370839c89bba0b4312fdca50b47.wav"
+      "id": "060bc937-4cf8-4911-a985-a8faa3015cdc",
+      "src": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261119212547\\library\\objects\\ff\\ffcaac8f48ba5e90e36afa7c8e01b3de.wav"
+    }
+  },
+  {
+    "name": "a clip not from the Library: \"Fit to length…\" is disabled with its reason as tooltip",
+    "pass": true,
+    "detail": {
+      "clip": true,
+      "fit": true,
+      "disabled": true,
+      "tip": "Fit to length needs a clip whose sound comes from your Library. Import the song into the Library first.",
+      "reason": "Fit to length needs a clip whose sound comes from your Library. Import the song into the Library first."
     }
   },
   {
@@ -17,7 +28,7 @@
       ],
       "fit": true,
       "disabled": false,
-      "title": "Shorten or lengthen this clip by cutting or repeating whole phrases"
+      "title": ""
     }
   },
   {
@@ -31,12 +42,25 @@
     "detail": "Video length 0:32"
   },
   {
+    "name": "a target over 6 h shows the field error and Find is disabled",
+    "pass": true,
+    "detail": {
+      "error": "Type a length like 2:05 (0.5 s to 6 h).",
+      "find": true
+    }
+  },
+  {
+    "name": "Find shows \"Analysing the song…\" while it works",
+    "pass": true,
+    "detail": ""
+  },
+  {
     "name": "Find variations lists 1-4 variations from the real analysis",
     "pass": true,
     "detail": {
       "variations": [
         "1 cut0:40 · Ends exactly",
-        "Unchanged0:48 · Fades out",
+        "Unchanged0:40 · Fades out (song 0:48)",
         "1 cut0:24 · 16.0 s silence"
       ],
       "error": ""
@@ -55,14 +79,14 @@
   {
     "name": "the bar strip is shown",
     "pass": true,
-    "detail": 23
+    "detail": 0
   },
   {
     "name": "the dialog stays inside the window",
     "pass": true,
     "detail": {
-      "top": 183,
-      "bottom": 585,
+      "top": 159,
+      "bottom": 609,
       "left": 374,
       "right": 992,
       "vw": 1366,
@@ -70,18 +94,57 @@
     }
   },
   {
+    "name": "keyboard keeps bars 17-20; the join range is shaded; ruler has bar numbers + times",
+    "pass": true,
+    "detail": {
+      "pin": true,
+      "kept": [
+        "Bar 17, 0:34 to 0:36, kept",
+        "Bar 18, 0:36 to 0:38, kept",
+        "Bar 19, 0:38 to 0:40, kept",
+        "Bar 20, 0:40 to 0:42, kept"
+      ],
+      "range": true,
+      "ruler": "1 · 0:025 · 0:109 · 0:1813 · 0:2617 · 0:3421 · 0:42",
+      "focus": "fit-bar-19"
+    }
+  },
+  {
+    "name": "Delete removes the kept part",
+    "pass": true
+  },
+  {
+    "name": "Play turns into Stop (pressed)",
+    "pass": true,
+    "detail": {
+      "text": "Stop",
+      "pressed": "true",
+      "error": ""
+    }
+  },
+  {
+    "name": "Stop turns back into Play",
+    "pass": true
+  },
+  {
+    "name": "\"beat ▶\" is disabled once the join cannot move later",
+    "pass": true,
+    "detail": "Join 1: 0:39.5 → 0:47.5◀ beatbeat ▶"
+  },
+  {
     "name": "Apply replaces the clip by its pieces and closes the dialog",
     "pass": true,
     "detail": {
-      "clipsBefore": 1,
-      "clipsAfter": 2
+      "clipsBefore": 2,
+      "clipsAfter": 3,
+      "error": ""
     }
   },
   {
     "name": "Ctrl+Z (one step) brings the original clip back",
     "pass": true,
     "detail": {
-      "clipsUndo": 1
+      "clipsUndo": 2
     }
   },
   {
@@ -104,11 +167,20 @@
     "detail": {
       "vvar": [
         "1 cut0:24 · 8.0 s silence",
-        "1 cut0:40 · Fades out",
-        "Unchanged0:48 · Fades out"
+        "1 cut0:32 · Fades out (song 0:40)",
+        "Unchanged0:32 · Fades out (song 0:48)"
       ],
       "error": ""
     }
+  },
+  {
+    "name": "every card states the result at 0:32 (exact, fade with the song length, or silence)",
+    "pass": true,
+    "detail": [
+      "1 cut0:24 · 8.0 s silence",
+      "1 cut0:32 · Fades out (song 0:40)",
+      "Unchanged0:32 · Fades out (song 0:48)"
+    ]
   },
   {
     "name": "Cancel closes the dialog",

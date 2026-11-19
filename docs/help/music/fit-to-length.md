@@ -17,17 +17,19 @@ Make a song shorter or longer so it ends at the length you need, for example a 3
 
 The first time, the song is analysed (tempo, bars and chords), which takes a few seconds. Later fits reuse that result.
 
-![The Fit to length dialog with four variations](images/fit-to-length.png)
+![The Fit to length dialog with three variations](images/fit-to-length.png)
 
 ## Variations
 
 Up to four variations are listed, best first. Each one shows:
 
 - what it does, for example **1 cut**, **2 cuts**, **1 repeat** or **Repeat ×3**;
-- the length of the edited song;
-- how it ends: **Ends exactly** (within 10 ms of the target), **Fades out** (a little longer than the target, so it fades out at the target) or **N s silence** (a little shorter, so it stops at the song's own end and is followed by silence).
+- the result at the target, in one of three forms:
+  - **0:40 · Ends exactly**: the edited song is 0:40 and ends within 10 ms of the target.
+  - **0:32 · Fades out (song 0:40)**: the edited song (0:40) is longer than the target, so it plays for 0:32 and fades out there.
+  - **0:24 · 8.0 s silence**: the edited song is 0:24, shorter than the target; it stops at its own end and 8 s of silence follow.
 
-Pick a variation and press **Play** to hear it from 4 seconds before its first join. Press **Apply** to use it.
+Pick a variation and press **Play** to hear it from 4 seconds before its first join; the button turns into **Stop** while it plays. Press **Apply** to use it. If you change the target after finding variations, a note says which length the listed variations are for; press **Find again**.
 
 ## The rules, in plain words
 
@@ -41,7 +43,14 @@ If the bars look wrong, fix them first in **Detect tempo** (see [Detect tempo an
 
 ## Keep a part
 
-Under **Keep this part**, the strip shows the song with its bars. Drag across the bars you want to keep (for example the chorus), then press **Find variations** again. A cut never removes a kept part. Click a kept part to remove it.
+Under **Keep this part**, the strip shows the song with its bars. Above it, every fourth bar is numbered with its time (for example **5 · 0:10**). The part a join leaves out is hatched (**Left out**); a part that a repeat plays twice is striped (**Played twice**).
+
+Mark the bars you want to keep (for example the chorus), then press **Find again**. A cut never removes a kept part.
+
+- **Mouse**: drag across the bars. Click a kept part to remove it. **Clear** removes all kept parts.
+- **Keyboard**: Tab to the strip. **Left**/**Right** move from bar to bar (**Home**/**End** go to the first or last bar), **Shift+Left**/**Shift+Right** extend the selection, and **Enter** or **Space** keeps the selected bars. On a kept bar, **Enter** or **Space** removes the kept part again, as does **Delete**. **Esc** drops an extended selection. Each bar is read out with its number, its time and whether it is kept.
+
+![A kept part (bars 17–20) and the left-out part of the join](images/fit-to-length-kept.png)
 
 ## Move a join
 
