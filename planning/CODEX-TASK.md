@@ -1,46 +1,36 @@
-﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: (this commit) FIX-UIREVIEW-FIX-REVIEW-1.6.16-ml: watermark Size/Opacity percent sliders, burn-in layout, Choose aria-label, tempo lock reason
-Done: 1, 2, 3, 4, 5, 6, 7
-Next action: none — task done (review-loop cap, no further UIREVIEW).
-Failing: none (fix1616-watermark-preview preview step flaky under 100 % CPU, passed on rerun; see report)
-Files in progress (uncommitted): none of this task's (pre-existing dirty planning paths left alone)
+﻿## STATE (updated 2026-11-19 by Claude)
+Last commit: see git log (report commit)
+Done: review report written, verdict PASS (0 high/medium, 4 low)
+Next action: none; manager writes SIGNOFF
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: ed5e28baf
 Model: opus
-Agents: claude-opus
-Id: FIX-UIREVIEW-FIX-REVIEW-1.6.16-ml
-Release: 1.6.16
+Id: UIREVIEW-CE-clip-normalize
+Release: 1.6.17
 Lane: A
 Size: small
-Depends: UIREVIEW-FIX-REVIEW-1.6.16-ml
-Overlap-ok: yes (manager 15:10)
-Owns: src/renderer/src/components/ExportSetup.tsx (burn-in section only), src/renderer/src/components/music/MusicAnalysisPanel.tsx, docs/help, planning/reports/
-Must-not-touch: src/main, src/shared (except reading), native/, export pipeline/filtergraph, any baseline, planning/reports/fidelity/SIGNOFF.md
-Tests: npm run typecheck; the test files covering ExportSetup burn-in and MusicAnalysisPanel (Grep test/ for "export-burn-in" and "music-halve"); full npm test before the last commit (CSS/token rule)
+Depends: CE-clip-normalize
+Owns: planning/reports/UIREVIEW-CE-clip-normalize.md, planning/reports/fidelity (review images only), planning/queue-b (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Fix the differences found by planning/reports/UIREVIEW-FIX-REVIEW-1.6.16-ml.md. Review cap: NO further UIREVIEW after this task; remaining differences go to queue-hold.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Video clip inspector â€” Masking, sound and crop (Normalize loudness + Noise gate).
+Targets: no concept board for this control (feature task); judge against ux-guidelines, shared tokens, and discoverability (Ctrl K: Normalize clip loudness / Clip noise gate on/off).
+Evidence: planning/app/shots/ce-clip-normalize-{mirage,light,hc}-1366x768.png and docs/help/video/images/ce-clip-normalize-*.png; report planning/reports/CE-clip-normalize.md. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ce-clip-normalize.mjs 1366x768`.
 
-## Platform fit
-Reuses: shared `Slider` (src/renderer/src/ui/Fields.tsx, with `format`) or `TextField`, `Button`. Registers: nothing new. Specialised: none. New shared pattern: no.
-
+UX check (owner philosophy 2026-11-08): duplicate controls; wrong priority tier; unclear labels; missing Ctrl K; 1366x768 usability; honest UI. High/medium findings â†’ ONE fix task then a new review.
 ## Checkpoints
-1. **(medium) Watermark Size / Opacity** (ExportSetup.tsx burn-in, ~lines 1035-1056): replace the raw `<input type="number">` with the shared Slider (or shared field) showing percent: Size "12 %" (5â€“100 %), Opacity "35 %" (0â€“100 %, step 5). The stored values stay 0â€“1 fractions (no project/export format change). Clearing or invalid input never stores 0 opacity silently: keep the last valid value; values clamp to range. Done when: a unit/component test shows Opacity cannot be set to 0 by an empty/invalid entry and values clamp; re-shoot `planning/app/checks/fix1616-watermark-preview.mjs` (adjust selectors if needed) and Read the shot: Size/Opacity read as percent with the shared control look.
-2. **(low) Clip / file name + Scene name** checkboxes: normal gap between the two (shared spacing tokens). Done when the re-shot picker shot shows a visible gap.
-3. **(low) Review copy label column**: "Free text" / "Info position" do not wrap at 1366x768 and field left edges line up (same label width for the section's rows). Done when the re-shot picker shot shows one-line labels and aligned fields.
-4. **(low) Chooseâ€¦ accessible name**: `aria-label="Choose watermark image"` (visible text stays "Chooseâ€¦"). Done when a test or harness query finds the button by that name.
-5. **(low) Tempo lock reason reachable without hover** (MusicAnalysisPanel.tsx ~lines 151-163): while `tempoLock` is set, show one short muted line or a "?"/InfoTip next to the disabled Halve/Double/Set tempo (no long hint lines in the working UI: owner rule 2026-11-08 02:29 â€” prefer the small info tip) and link the disabled buttons to it with `aria-describedby`; the tempo confidence chip reads "from beats" (or the existing "corrected" chip) instead of the detection %. The Tempo (BPM) field is disabled with the same reason while locked. Done when: a component test shows the field disabled and aria-describedby pointing at the reason while beats are hand-edited, and enabled after Reset; re-shoot with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/uireview1616-tempo-lock.mjs <mirage|light|hc> 1366x768` (update its Enter-in-field step, since the field is now disabled) and Read all three shots.
-6. Help: update docs/help/video/review-copy-burn-in.md (Size / Opacity in percent) and docs/help/music/detect-tempo-key-chords.md (tempo controls and field locked after hand-edited beats, where the reason is shown). Done when both pages match the UI.
-7. Report planning/reports/FIX-UIREVIEW-FIX-REVIEW-1.6.16-ml.md with a difference table (element | before | after | fixed) and the shot paths; commit (`git add -f` planning files). Status: done.
+1. Read EVERY app shot yourself (Read the images). Check CURRENT-RULES UI rules (menu row; Music Video naming; honest UI; tokens).
+2. Write planning/reports/UIREVIEW-CE-clip-normalize.md: verdict PASS or FAIL, difference table (element | expected | app | difference | severity). List MISSING with reason.
+3. If high/medium: write ONE fix `planning/queue-b/0400b052a-FIX-CE-clip-normalize-review.md` (Depends: UIREVIEW-CE-clip-normalize) and note a follow-up UIREVIEW `0400b052b-â€¦`. Then Status: done.
+4. If PASS: Status: done. Manager writes SIGNOFF.
+Never change product code. Commit the report (git add -f).
 
-Commit rule: one commit per validated checkpoint group, subject ends with `(<Agent>)`; typecheck + relevant tests before each; full npm test before the last.
 
-## Manager decisions (already made by UIREVIEW-FIX-REVIEW-1.6.16-ml)
-- Watermark Size/Opacity stay 0â€“1 fractions in the project/export request; only the display/edit control changes to percent.
-- An empty or invalid Opacity entry keeps the previous value (never silently invisible).
-- The tempo lock reason is shown via the small info tip / aria-describedby, not a permanent long hint line.
-- Pre-existing 1366x768 Sampler More popover clipping and the "Detect tempo"/"Tempo" double label are out of scope (held 1366x768 polish).
-- No further UI review after this task (review-loop cap).
+## Moved from lane B (2026-11-19T15:28:19)
+Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
+
