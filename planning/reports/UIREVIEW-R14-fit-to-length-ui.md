@@ -29,5 +29,8 @@ None run (review-only task with nothing to review; no code changed).
 ## Entry state
 Worktree was dirty on entry (runner/other-session changes: planning/app/shots/**, planning/queue*/ deletions, several planning/reports and planning/design files, planning/app/checks/ux-export-versions.mjs, planning/roadmap/DEFERRED-FEATURES.md). Not touched and not committed by this task.
 
+## Session 2 (2026-11-18, claude-opus): still waiting
+Re-checked: `planning/queue/0200a6b-R14-fit-to-length-ui.md` still `Status: queued`; Glob finds no `planning/reports/R14-fit-to-length-ui.md`, no `planning/app/shots/fit-to-length-*.png`. Nothing to review. This is the second `waiting` on this task; per manager rule 2026-11-10 12:18 the runner moves it to queue-hold until R14-fit-to-length-ui is done. Entry tree dirty as before (not touched, not committed).
+
 ## Follow-ups
 None created (waiting is not partial; the review file itself is the follow-up of 0200a6b).
