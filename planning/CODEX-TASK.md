@@ -1,9 +1,9 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (cp1 commit, this one) 1.6.16 music: R14-fit-to-length-ui cp1 rescalePlan
-Done: cp1
-Next action: cp2-4 dialog (components/music/FitToLengthDialog.tsx) + store/fitToLength.ts apply paths + Arrangement/TimelineView entries + commands, then component/store tests.
-Failing: none (full npm test 6058/6048 pass/0 fail/10 skipped; build ok)
-Files in progress (uncommitted): src/renderer/src/components/music/FitToLengthDialog.tsx, src/renderer/src/store/fitToLength.ts, docs/help/music/fit-to-length.md; stray src/renderer/src/music/fitToLengthText.ts (never commit; Manager: delete)
+Last commit: (cp2-4 commit, this one) 1.6.16 music: R14-fit-to-length-ui cp2-4 dialog, preview, entries, commands (cp1 = 2295d4b61)
+Done: cp1, cp2, cp3, cp4 (code + unit tests; harness pending)
+Next action: cp5: run harness planning/app/checks/claude-fit-to-length.mjs via hw.ps1 in 7 themes + mirage 1.5, Read shots, help:shot copy into docs/help/music/images/fit-to-length.png, report + log.
+Failing: only "repository UI layer allowlist is current" + lint:boundaries, caused by the UNTRACKED stray file src/renderer/src/music/fitToLengthText.ts (agents cannot delete; planning/ALERT-A-stray-renderer-music-folder.md)
+Files in progress (uncommitted): docs/help/music/fit-to-length.md, docs/help/COVERAGE.md, docs/help/OFFLINE-INDEX.md, src/shared/offlineHelpPages.generated.ts, planning/app/checks/claude-fit-to-length.mjs, planning/reports/R14-fit-to-length-ui.md; stray src/renderer/src/music/ (never commit; Manager: delete)
 
 # Task
 Status: ready

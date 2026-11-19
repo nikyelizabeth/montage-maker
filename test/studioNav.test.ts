@@ -172,7 +172,9 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
   // DAW-CARRY-3b1: clip edits (Arrangement keys split/duplicate; Command Search entries that run the edit or focus its Inspector field).
   const CLIP_EDITS = ['music.splitClip', 'music.duplicateClip', 'music.clipSlip', 'music.clipAnchor', 'music.clipGain', 'music.clipFades', 'music.clipStretch', 'music.transpose', 'music.clipTune', 'music.clipOfflineAdd', 'music.clipOfflineApply', 'music.clipEnvelopeClear', 'music.panLaw', 'music.showKeyboard', 'music.toggleComputerKeys',
     // FIX-UX-DAW-D16b-review: Freeze / Bounce (DAW-D9) and Cancel real-time bounce (DAW-D16b), all working features.
-    'music.freezeTrack', 'music.bounceTrack', 'music.cancelBounce']
+    'music.freezeTrack', 'music.bounceTrack', 'music.cancelBounce',
+    // R14-fit-to-length-ui: Fit to length dialog (planner, apply and preview tested in fitToLength*.test).
+    'music.fitToLength']
   // Only DAW commands that work are registered: device setup (DAW-B6), Add audio (DAW-B7d3d) and Mix as WAV (DAW-B8); any other must not exist yet.
   assert.ok(COMMANDS.every((x) => !/^(music|daw|pianoRoll)\./.test(x.id) || x.id === 'music.deviceSetup' || x.id === 'music.pluginBrowser' || x.id === 'music.loopBrowser' || x.id === 'music.performance' || x.id === 'music.addAudio' || x.id === 'music.exportWav' || x.id === 'music.importMidi' || x.id === 'music.exportMidi' || MUSIC_KEYS.includes(x.id) || MUSIC_TRANSPORT_TRACK.includes(x.id) || CLIP_EDITS.includes(x.id)), 'no DAW command is registered before it works')
 })

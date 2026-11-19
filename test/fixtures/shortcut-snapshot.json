@@ -1325,6 +1325,13 @@
     "local": false,
     "menu": []
   },
+  "music.fitToLength": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.clipSlip": {
     "shortcut": null,
     "also": [],
@@ -2202,6 +2209,13 @@
     "also": [],
     "scope": "global",
     "local": true,
+    "menu": []
+  },
+  "timeline.fitMusicToVideo": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
     "menu": []
   },
   "timeline.handoffUse": {

@@ -1,0 +1,130 @@
+/* R14 Fit to length dialog: tokens only (design-system); works in every theme and scale. */
+
+.fit-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+  min-width: 0;
+}
+
+.fit-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fit-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-2, 8px);
+}
+
+.fit-target .ui-textfield {
+  width: 10rem;
+}
+
+.fit-target-video {
+  align-self: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-choice-cards.fit-variations {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: var(--space-2, 8px);
+}
+
+.fit-variations .ui-choice-card-detail {
+  font-variant-numeric: tabular-nums;
+}
+
+.fit-detail {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+
+.fit-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  min-width: 0;
+}
+
+.fit-seams {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fit-seam {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2, 8px);
+  font-variant-numeric: tabular-nums;
+}
+
+.fit-keep {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1, 4px);
+}
+
+.fit-strip {
+  position: relative;
+  height: 2.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--panel-2);
+  cursor: crosshair;
+  touch-action: none;
+  overflow: hidden;
+}
+
+.fit-bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+
+.fit-seam-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+
+.fit-pin,
+.fit-pin-draft {
+  position: absolute;
+  top: 25%;
+  bottom: 25%;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm, 4px);
+  background: var(--accent-soft);
+  padding: 0;
+}
+
+/* The kept part is a shared Button laid over the strip: drop the button box, keep its focus ring. */
+.fit-strip .ui-btn.fit-pin {
+  min-height: 0;
+  min-width: 0;
+  height: auto;
+  cursor: pointer;
+}
+
+.fit-pin-draft {
+  pointer-events: none;
+  border-style: dashed;
+}

@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 384,
+    "commands": 386,
     "menuEntries": 232,
     "withShortcut": 126,
     "localShortcuts": 120,
-    "commandSearchOnly": 160,
+    "commandSearchOnly": 162,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -8444,6 +8444,51 @@
       "permission": null
     },
     {
+      "id": "music.fitToLength",
+      "label": "Fit to length…",
+      "shortLabel": "Fit…",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Arrangement.openFitToLength",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Studio audio clip menu",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Fit to length…"
+      ],
+      "surfaces": [
+        {
+          "kind": "context-menu",
+          "where": "Music Studio audio clip menu",
+          "label": "Fit to length…",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
       "id": "music.clipSlip",
       "label": "Clip source offset…",
       "shortLabel": null,
@@ -13028,6 +13073,50 @@
           "where": "Timeline soundtrack piece menu",
           "label": "Edit audio in Music Studio",
           "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "timeline.fitMusicToVideo",
+      "label": "Fit music to video…",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.fitMusicToVideo",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline soundtrack piece menu",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Fit music to video…"
+      ],
+      "surfaces": [
+        {
+          "kind": "context-menu",
+          "where": "Timeline soundtrack piece menu",
+          "label": "Fit music to video…",
+          "via": "registry"
         }
       ],
       "permission": null

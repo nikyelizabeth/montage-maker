@@ -399,6 +399,8 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   'timeline.handoffUse': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Use edited audio from Music Studio', via: 'direct' }],
   'timeline.handoffRevert': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Back to the original audio', via: 'direct' }],
   'timeline.handoffUnlink': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Unlink from Music Studio', via: 'direct' }],
+  'timeline.fitMusicToVideo': [{ kind: 'context-menu', where: 'Timeline soundtrack piece menu', label: 'Fit music to video…', via: 'registry' }],
+  'music.fitToLength': [{ kind: 'context-menu', where: 'Music Studio audio clip menu', label: 'Fit to length…', via: 'registry' }],
   'timeline.duplicate': [{ kind: 'toolbar', where: 'Timeline edit toolbar', label: 'Duplicate', via: 'registry', shortcutText: 'Ctrl+D' }],
   'timeline.disableClip': [
     { kind: 'panel', where: 'Edit › Disable / enable clip', label: 'Disable / enable clip', via: 'registry', shortcutText: 'V' },
