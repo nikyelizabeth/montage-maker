@@ -1,50 +1,31 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) 1.6.16 musicvideo: R14-modulation-video-b cp4 help page + report (task done)
-Done: cp1 (bc58483ed), cp2 (0491bfd4d), cp3 (c52b6003c), cp4
-Next action: none — task done. Follow-ups queued: 0200a4ba-FIX-ffmpeg-graph-file-option, 0200a4bb-R14-modulation-video-c-layers; UIREVIEW 0200a4b1 already queued.
-Notes: cp2 applies the `output` layer only (shared/music/visualModTrack.ts; main/visualModExport.ts wraps the OverlayPlan in render.ts; renderer/preview/visualModPreview.ts after texts in engine.render). Pre-existing bug found: FFmpeg in vendor refuses `-filter_complex_script` (src/main/ffmpeg.ts:61, sealedOutput.ts:114, scratch.ts:270) -> needs `-/filter_complex`; follow-up FIX task to queue.
-Failing: none (full npm test 6080/6070 pass, 0 fail, 10 skipped; typecheck, build, lint:boundaries ok)
+Last commit: (this commit) UIREVIEW-R14-modulation-video-b FAIL report + fix task
+Done: cp1 (30 shots read), cp2 (report), cp3 (fix task 0200a4b1a queued)
+Next action: none — task done; manager signs off after 0200a4b1a lands.
+Failing: none (review only, no commands needed)
 Files in progress (uncommitted): none
 
 # Task
 Status: done
-Output: bc58483ed, 0491bfd4d, c52b6003c, (cp4 commit)
 Model: opus
 Agents: claude-opus
-Id: R14-modulation-video-b
+Id: UIREVIEW-R14-modulation-video-b
 Release: 1.6.16
 Lane: A
-Size: medium
-Depends: R14-modulation-video
+Size: small
+Depends: R14-modulation-video-b
 Overlap-ok: yes (manager 18:24: 1.6.16)
-Owns: src/shared/music/model.ts (setVisualModulation command only), src/shared/**/visualMod*, src/renderer/**/combined/**/modulat*, the Music Video preview compositor apply point, the export filter-graph apply point, test/**/modulationVideo*, docs/help/music-video/music-driven-visuals.md, docs/help/COVERAGE.md, docs/help/OFFLINE-INDEX.md, planning/app/checks/r14-modulation-video.mjs, planning/app/shots/r14-modulation-video-*, planning/reports/R14-modulation-video-b.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL without owner review; RT audio thread code
-Patent: none known
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/modulationVideo.test.ts (+ the new parity test); full npm test + build before last commit
-Placed-from: R14-modulation-video (claude-opus, follow-up per CURRENT-RULES "Finishing a task")
-Cursor-suitable: no
+Owns: planning/reports/UIREVIEW-R14-modulation-video-b.md, planning/reports/fidelity (review images only), planning/app/checks/r14-modulation-video.mjs (extra review shots only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline, stable checkout/data
 
 # Goal
-Make music-driven visual modulation usable: the pure model from R14-modulation-video (src/shared/music/visualModulation.ts, commit 88a5359: VISUAL_PROPS, VisualModBinding, visualModulationProblem, readVisualModulation, prepareVisualModulation(section, fps, sync).at(frame)) is read by preview and export and edited through a UI behind Labs. Read planning/reports/R14-modulation-video.md first.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently (template planning/templates/UIREVIEW-TEMPLATE.md). Screen: "Modulate picture" (Labs) in the Modulation dialog / clip inspector: binding list (modulator, layer, property, depth, min/max), notices, Ctrl K entry, preview reacting to the music.
+Target: no board. Judge against docs/spec/ux-guidelines.md, the neighbouring EP-2 Modulation dialog, and the "help text stays out of the way" rule.
+Evidence: builder shots planning/app/shots/r14-modulation-video-*.png and planning/reports/R14-modulation-video-b.md; re-run planning/app/checks/r14-modulation-video.mjs (after `npm run build`) for any theme/scale the builder did not shoot.
 
 ## Checkpoints
-1. `setVisualModulation` music command (one undo step; validates with visualModulationProblem; empty list removes the key; unknown data kept). Done when a model test PASSES.
-2. Preview + export read prepareVisualModulation(...).at(frame) per frame and apply opacity/scale/position/rotation/brightness/contrast/saturation/blur to the bound layer (or output). Done when a parity test (preview value == export filter value on N frames, incl. past song end) PASSES; video-only projects never start the audio service.
-3. UI behind a Labs flag: "Modulate picture" in the Modulation dialog / clip inspector using shared components and tokens, registered as a Ctrl K command; notices (missing modulator, audio follower unsupported, switched off, empty song) shown. Done when the harness check passes at 1366x768 and 1440x900 in every theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast) at 100% and 150%.
-4. Help page docs/help/music-video/music-driven-visuals.md (replace the "Not available yet" stub) with real harness shots, COVERAGE + offline help index updated. Done when COVERAGE lists the page as covered.
-
-Commit after each validated checkpoint: "1.6.16 musicvideo: R14-modulation-video-b cpN ... (<Agent>)".
-
-## Platform fit
-- Reuses: EP-2 modulators + prepareModulator, transport contract (videoFrameToMusicSample), shared dialog/inspector components, command registry.
-- Registers: one Ctrl K command, one Labs flag.
-- Specialised: none.
-- Tests: model, parity, harness.
-- New shared pattern: no.
-
-## Manager decisions (already made by claude-opus in R14-modulation-video)
-- Bindings live on the music section next to `modulators` (optional, additive field `visualModulation`); no second store.
-- Neutral value per property is the centre when `base` is absent (depth 0 = unchanged picture).
-- Bindings use the audio point cap (MOD_LANE_POINTS) so pictures react to exactly what the audio hears.
-- Audio follower for pictures stays out until an engine-side envelope feed exists (notice explains); never read the live audio signal in the renderer.
-- Feature ships dark (Labs) until checkpoint 4 is done.
+1. Read EVERY app shot yourself. Check the standing owner rules in planning/CURRENT-RULES.md (menu row, honest UI, tokens/typography, all-themes gate, no explanation paragraphs, taskbar-safe).
+2. Write planning/reports/UIREVIEW-R14-modulation-video-b.md: verdict PASS or FAIL, difference table (element | expected | app | difference | severity) and UX table (discoverability, label clarity, priority tier, keyboard/focus order, one undo, every theme readable).
+3. If any high or medium finding: write ONE fix task `planning/queue/4001b1a-FIX-R14-modulation-video-b-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Depends: UIREVIEW-R14-modulation-video-b) with a done-when per finding; per the review-loop cap no second UIREVIEW follows. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
