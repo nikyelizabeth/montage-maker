@@ -109,8 +109,37 @@ export function detectionToData(d: MusicDetection, lengthSamples: number): Analy
     data.downbeats = [...d.structure.downbeats]
     data.beatsPerBar = d.structure.beatsPerBar
     data.downbeatConfidence = d.structure.downbeatConfidence
+  } else {
+    // Marks a detection made by this analyser (it looked for onsets and found none), unlike an older one (M2).
+    data.onsets = []
   }
   return validateAnalysisData(data)
+}
+
+/**
+ * A detection stored before onsets / bar starts were detected (R14-beats). It is detected again on request (Analyse
+ * stays available); the user's correction is kept, because it is stored under the same key (FIX-REVIEW-1.6.16 M2).
+ */
+export const analysisOutdated = (d: Pick<AnalysisData, 'onsets'>): boolean => d.onsets === undefined
+
+/** Most beats per second a beat list may hold (16 = 960 bpm); hand-edited beats past the audio are dropped (M1). */
+export const MAX_BEATS_PER_SECOND = 16
+
+/** `beats` inside the audio and at most MAX_BEATS_PER_SECOND per second of it (keeps Fit to length and the overlay bounded). */
+export function boundBeats(beats: readonly number[], lengthSamples: number, sampleRate: number): number[] {
+  if (!(lengthSamples > 0) || !(sampleRate > 0)) return [...beats]
+  const max = Math.ceil((lengthSamples / sampleRate) * MAX_BEATS_PER_SECOND) + 1
+  const out = beats.filter((b) => b >= 0 && b < lengthSamples)
+  return out.length > max ? out.slice(0, max) : out
+}
+
+/** Why the tempo cannot be changed now (M3): hand-edited beats replace the tempo grid, so a tempo change would do nothing. */
+export const TEMPO_LOCKED_BY_BEATS = 'Beats were edited by hand, so they set the tempo. Reset to detected (or undo the beat edits) to change the tempo.'
+
+/** The correction that sets the tempo to `bpm`, or the reason it is refused (hand-edited beats). */
+export function tempoCorrection(m: EffectiveMusic, bpm: number): { ok: true; correction: MusicCorrection } | { ok: false; reason: string } {
+  if (m.corrected.beats) return { ok: false, reason: TEMPO_LOCKED_BY_BEATS }
+  return { ok: true, correction: { ...correctionOf(m), bpm } }
 }
 
 /** Stores a detection in the location its media allows (protected: private only). */
@@ -157,6 +186,8 @@ export interface EffectiveMusic {
   key: { tonic: number; mode: KeyMode; confidence: number } | null
   chords: { startSample: number; endSample: number; root: number | null; quality: ChordQuality | null; confidence: number; corrected: boolean }[]
   corrected: { tempo: boolean; key: boolean; chords: boolean; beats: boolean; downbeats: boolean }
+  /** Set when the stored detection predates onsets / bar starts: Analyse detects it again (M2). */
+  outdated?: boolean
 }
 
 /** Beat grid at `bpm` through `anchor`, from the first beat at or after 0 to the end. */
@@ -186,7 +217,7 @@ export function effectiveMusic(data: AnalysisData, correction: MusicCorrection |
     if (bpm !== null) beats = beatGrid(bpm, c.firstBeatSample ?? beats[0] ?? 0, data.sampleRate, length)
   }
   const beatsCorrected = c.beats !== undefined
-  if (c.beats !== undefined) beats = [...c.beats]
+  if (c.beats !== undefined) beats = boundBeats(c.beats, length, data.sampleRate)
   const beatsPerBar = c.beatsPerBar ?? data.beatsPerBar ?? 4
   // Bar starts: the user's marked beat wins; else the detected ones while the beat list is untouched; else every bar from the first beat.
   const downbeatsCorrected = c.downbeatSample !== undefined || c.beatsPerBar !== undefined
@@ -221,7 +252,8 @@ export function effectiveMusic(data: AnalysisData, correction: MusicCorrection |
     downbeatConfidence: downbeatsCorrected || beatsCorrected || tempoCorrected ? 1 : (data.downbeatConfidence ?? 0),
     key,
     chords,
-    corrected: { tempo: tempoCorrected, key: keyCorrected, chords: (c.chords?.length ?? 0) > 0, beats: beatsCorrected, downbeats: downbeatsCorrected }
+    corrected: { tempo: tempoCorrected, key: keyCorrected, chords: (c.chords?.length ?? 0) > 0, beats: beatsCorrected, downbeats: downbeatsCorrected },
+    ...(analysisOutdated(data) ? { outdated: true } : {})
   }
 }
 

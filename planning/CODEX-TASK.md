@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-19T10:00 by claude-opus)
-Last commit: (this commit) FIX-REVIEW-1.6.16-ml cp1 H1 burn-in aligned
-Done: cp1 (H1), M6 (dedupe + cap + disk check), L9, L10, M7 export-side position (burnInExport.ts)
-Next action: cp2 M1 fit-to-length cost bound; then M2/M3, M4/M5/M7-rest/M8, lows
+Last commit: (this commit) FIX-REVIEW-1.6.16-ml cp2+cp3 M1/M2/M3 (+L6, L14)
+Done: cp1 (H1), M6, L9, L10, M7 export-side position (4df411ff7); cp2 M1; cp3 M2 (outdated flag, not a version bump: keeps corrections), M3 (tempo refused w/ reason), L6, L14
+Next action: cp4 M4 preview burn-in order, M5 key cap, M7 picker/preview/exportRequest check, M8 aspect chip; then remaining lows
 Failing: none
 Files in progress (uncommitted): none
 

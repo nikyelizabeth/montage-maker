@@ -14,7 +14,7 @@ import { BeatOverlay } from './BeatOverlay'
 import { correctMusic, detectMusic, storedMusic } from '../../store/musicAnalysis'
 import { CHORD_QUALITIES, PITCH_NAMES, chordName, keyName, type ChordQuality, type KeyMode } from '../../../../shared/music/musicDetect'
 import {
-  MAX_CORRECTED_BPM, MIN_CORRECTED_BPM, UNCERTAIN_CONFIDENCE, correctionOf, withChord,
+  MAX_CORRECTED_BPM, MIN_CORRECTED_BPM, TEMPO_LOCKED_BY_BEATS, UNCERTAIN_CONFIDENCE, correctionOf, tempoCorrection, withChord,
   type EffectiveMusic, type MusicCorrection
 } from '../../../../shared/music/musicAnalysisStore'
 
@@ -112,8 +112,12 @@ export function MusicAnalysisPanel({ id, onResult }: { id: string; onResult?: (m
     if (!music) return
     const b = Math.round(bpm * 1000) / 1000
     if (!(b >= MIN_CORRECTED_BPM && b <= MAX_CORRECTED_BPM)) return setError(`Tempo must be ${MIN_CORRECTED_BPM} to ${MAX_CORRECTED_BPM} BPM.`)
-    void correct({ ...correctionOf(music), bpm: b })
+    const t = tempoCorrection(music, b)
+    if (!t.ok) return setError(t.reason)
+    void correct(t.correction)
   }
+  // M3: hand-edited beats set the tempo; the tempo controls say why they are off.
+  const tempoLock = music?.corrected.beats ? TEMPO_LOCKED_BY_BEATS : undefined
   const setKey = (v: string): void => {
     if (!music) return
     const [t, mode] = v.split(':')
@@ -136,7 +140,7 @@ export function MusicAnalysisPanel({ id, onResult }: { id: string; onResult?: (m
       <div className="arr-toolbar">
         <span className="ui-label">Tempo, key and chords</span>
         <InfoTip topic="tempo, key and chords">Analyse runs only when you ask. Low confidence is marked "uncertain"; correct tempo, key or a chord, and Reset to detected undoes it. Help: docs/help/music/detect-tempo-key-chords.md.</InfoTip>
-        <Button disabled={busy || !!music} title={music ? 'Already analysed — Reset to detected undoes your changes' : undefined} data-testid={`music-analyse-${id}`} onClick={() => void analyse()}>Analyse</Button>
+        <Button disabled={busy || (!!music && !music.outdated)} title={music?.outdated ? 'Analysed by an older version: Analyse again to find bar starts and onsets (your changes are kept)' : music ? 'Already analysed — Reset to detected undoes your changes' : undefined} data-testid={`music-analyse-${id}`} onClick={() => void analyse()}>Analyse</Button>
         <Button disabled={!anyCorrected} data-testid={`music-reset-${id}`} onClick={() => void correct(null).then((ok) => { if (ok) setBeatHistory([]) })}>Reset to detected</Button>
         {busy && <span role="status" className="muted small">Analysing…</span>}
         {error && <span role="alert" className="ui-hint ui-tone-error" data-testid={`music-error-${id}`}>{error}</span>}
@@ -149,13 +153,13 @@ export function MusicAnalysisPanel({ id, onResult }: { id: string; onResult?: (m
             <span className="ui-label">Tempo</span>
             <strong data-testid={`music-bpm-${id}`}>{music.bpm != null ? `${bpmText(music.bpm)} BPM` : 'No tempo'}</strong>
             <Confidence value={music.tempoConfidence} corrected={music.corrected.tempo} testId={`music-tempo-conf-${id}`} />
-            <Button disabled={music.bpm == null} data-testid={`music-halve-${id}`} onClick={() => music.bpm != null && setBpm(music.bpm / 2)}>Halve</Button>
-            <Button disabled={music.bpm == null} data-testid={`music-double-${id}`} onClick={() => music.bpm != null && setBpm(music.bpm * 2)}>Double</Button>
+            <Button disabled={music.bpm == null || !!tempoLock} title={tempoLock} data-testid={`music-halve-${id}`} onClick={() => music.bpm != null && setBpm(music.bpm / 2)}>Halve</Button>
+            <Button disabled={music.bpm == null || !!tempoLock} title={tempoLock} data-testid={`music-double-${id}`} onClick={() => music.bpm != null && setBpm(music.bpm * 2)}>Double</Button>
           </div>
           <div className="arr-toolbar">
             <TextField label="Tempo (BPM)" value={bpmDraft} inputMode="decimal" data-testid={`music-bpm-input-${id}`} onChange={setBpmDraft}
               onKeyDown={(e) => { if (e.key === 'Enter') setBpm(Number(bpmDraft)) }} />
-            <Button disabled={!bpmDraft.trim()} data-testid={`music-bpm-set-${id}`} onClick={() => setBpm(Number(bpmDraft))}>Set tempo</Button>
+            <Button disabled={!bpmDraft.trim() || !!tempoLock} title={tempoLock} data-testid={`music-bpm-set-${id}`} onClick={() => setBpm(Number(bpmDraft))}>Set tempo</Button>
           </div>
           <BeatOverlay id={id} music={music} onEdit={(c) => void editBeats(c)} canUndo={beatHistory.length > 0} onUndo={() => void undoBeats()} />
           <div data-testid={`music-chords-${id}`}>

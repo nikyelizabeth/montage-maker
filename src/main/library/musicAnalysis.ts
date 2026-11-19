@@ -43,7 +43,8 @@ export interface MusicAnalyser {
   /** Stored result with the user's correction, no decode. Null when nothing is stored or the item is unavailable. */
   stored: (assetId: string) => Promise<EffectiveMusic | null>
   /** Stored result, or decode + detect + store. Concurrent requests for the same content share one job. */
-  detect: (assetId: string, signal?: AbortSignal) => Promise<MusicResult>
+  /** `opts.memoryOnly` (import-time only): a protected result this call starts is not sealed to disk. */
+  detect: (assetId: string, signal?: AbortSignal, opts?: { memoryOnly?: boolean }) => Promise<MusicResult>
   /** Sets the user's correction (null = reset to detected). Needs a stored detection. */
   correct: (assetId: string, correction: unknown) => Promise<MusicResult>
   clearPrivate: () => void
@@ -120,16 +121,19 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
       await unseal(id, s)
       return effective(s)
     },
-    async detect(id, signal) {
+    async detect(id, signal, opts) {
       await ensureRestored()
       const s = await deps.lookup(id)
       if (!valid(s)) return { ok: false, error: UNAVAILABLE }
       await unseal(id, s)
       const had = effective(s)
-      if (had) return { ok: true, music: had }
+      // An outdated detection (no onsets / bar starts) is detected again; the correction stays (M2).
+      if (had && !had.outdated) return { ok: true, music: had }
       const jobKey = `${s.protected ? 'p' : 's'}|${s.contentHash}|${s.sampleRate}`
       const inFlight = running.get(jobKey)
       if (inFlight) return inFlight
+      // L6: only a job the import itself starts is kept in memory only; joining a user's Analyse never marks it.
+      if (opts?.memoryOnly && s.protected) memoryOnlyJobs.add(jobKey)
       const job = (async (): Promise<MusicResult> => {
         try {
           const samples = await deps.decode(s, MUSIC_MAX_SECONDS * s.sampleRate, signal)
@@ -169,10 +173,8 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
       queued++
       const turn = importQueue.then(async () => {
         try {
-          const s = await deps.lookup(id)
-          // Marked before detect() starts the job; a protected item's result is then kept in memory only.
-          if (valid(s) && s.protected) memoryOnlyJobs.add(`p|${s.contentHash}|${s.sampleRate}`)
-          await api.detect(id)
+          // A protected item's result is kept in memory only, but only when this call starts the job (L6).
+          await api.detect(id, undefined, { memoryOnly: true })
         } catch {
           // Ignored: Analyse stays available.
         } finally {

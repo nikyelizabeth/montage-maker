@@ -50,6 +50,8 @@ export interface FitOptions {
   count?: number
   /** Phrase lengths in bars to try (default [4, 8]). */
   phraseBars?: readonly number[]
+  /** Filled with the number of candidate plans weighed (tests: the cost bound). */
+  stats?: { candidates: number }
 }
 
 export interface FitSeam {
@@ -86,7 +88,17 @@ export interface FitClip {
   fadeOut: number
 }
 
-export const FIT_LIMITS = { maxRepeats: 64, maxSeams: 64, exactToleranceSec: 0.01 } as const
+/**
+ * `maxBoundaries`: phrase boundaries a plan may jump between (evenly spread when there are more: dense or hand-edited
+ * beats); `maxPairScan`: above this many loops, two-loop plans use a sorted search instead of every pair (M1 cost bound).
+ */
+export const FIT_LIMITS = { maxRepeats: 64, maxSeams: 64, exactToleranceSec: 0.01, maxBoundaries: 200, maxPairScan: 400 } as const
+
+/** At most `max` items of `list`, evenly spread and in order (all of them when it is short enough). */
+function spread<T>(list: T[], max: number): T[] {
+  if (list.length <= max) return list
+  return Array.from({ length: max }, (_, k) => list[Math.round((k * (list.length - 1)) / (max - 1))])
+}
 
 export class FitError extends Error {}
 const fail = (m: string): never => {
@@ -264,7 +276,7 @@ export function fitToLength(input: FitInput, targetSamples: number, opts: FitOpt
     if (!Number.isInteger(bars) || bars < 1) continue
     // The first and last phrase are the intro and outro: jumps use only the boundaries strictly between them.
     const all = boundaries(input, bars)
-    const b = all.slice(1, -1)
+    const b = spread(all.slice(1, -1), FIT_LIMITS.maxBoundaries)
     if (b.length < 2) continue
     const ok = (i: number, j: number): boolean => b[i].chord === b[j].chord && Math.abs(b[i].level - b[j].level) <= threshold
     if (delta < 0) {
@@ -301,15 +313,38 @@ export function fitToLength(input: FitInput, targetSamples: number, opts: FitOpt
           add(Array.from({ length: k }, () => ({ ...seam })), k === 1 ? '1 repeat' : `Repeat ×${k}`, bars)
         }
       }
-      for (const p of loops) {
-        for (const q of loops) {
-          if (q.j <= p.j || q.i <= p.i) continue
-          add([{ out: b[p.i].at, in: b[p.j].at }, { out: b[q.i].at, in: b[q.j].at }], '2 repeats', bars)
+      if (loops.length <= FIT_LIMITS.maxPairScan) {
+        for (const p of loops) {
+          for (const q of loops) {
+            if (q.j <= p.j || q.i <= p.i) continue
+            add([{ out: b[p.i].at, in: b[p.j].at }, { out: b[q.i].at, in: b[q.j].at }], '2 repeats', bars)
+          }
+        }
+      } else {
+        // M1: many matching boundaries (a one-chord loop song): for each first loop, only the few later loops whose
+        // length best covers the rest (sorted search, like two cuts) instead of every pair.
+        const byLen = [...loops].sort((p, q) => p.added - q.added)
+        for (const p of loops) {
+          const rest = delta - p.added
+          if (rest <= 0) continue
+          let lo = 0
+          let hi = byLen.length
+          while (lo < hi) {
+            const m = (lo + hi) >> 1
+            if (byLen[m].added < rest) lo = m + 1
+            else hi = m
+          }
+          for (let k = Math.max(0, lo - 3); k < Math.min(byLen.length, lo + 3); k++) {
+            const q = byLen[k]
+            if (q.j <= p.j || q.i <= p.i) continue
+            add([{ out: b[p.i].at, in: b[p.j].at }, { out: b[q.i].at, in: b[q.j].at }], '2 repeats', bars)
+          }
         }
       }
     }
   }
 
+  if (opts.stats) opts.stats.candidates = cands.length
   const sig = (c: Candidate): string => c.seams.map((s) => `${s.out}>${s.in}`).join(',')
   cands.sort((p, q) => {
     const d = Math.abs(p.error) - Math.abs(q.error)

@@ -34,7 +34,10 @@ export function editMoveBeat(m: EffectiveMusic, index: number, sample: number): 
 /** Deletes beat `index`. Null when there is no such beat. */
 export function editRemoveBeat(m: EffectiveMusic, index: number): MusicCorrection | null {
   if (!(index >= 0 && index < m.beats.length)) return null
-  return withBeats(m, removeBeat(m.beats, index), barStartOf(m))
+  const beats = removeBeat(m.beats, index)
+  // L14: removing the bar-start beat moves the bar start to the next beat (the previous one at the end), not to beat 0.
+  const bar = barStartOf(m)
+  return withBeats(m, beats, bar === m.beats[index] ? (beats[index] ?? beats[index - 1]) : bar)
 }
 
 /** Makes beat `index` a bar start: bars are `beatsPerBar` beats from it, both ways. */
