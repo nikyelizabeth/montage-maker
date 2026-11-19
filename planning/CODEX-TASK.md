@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-18T00:00 by claude-opus)
-Last commit: (this commit) R14-exchange-ui cp1
-Done: cp1 (main IPC music:exchange:save/open/cancel, exchangeService.ts, stems rendered to memory via stemJob, test/exchangeIpc.test.ts 4/4)
-Next action: cp2 renderer commands music.exchangeSave/music.exchangeOpen + ExchangeDialog (progress/cancel/result), then cp3 store import (store/exchangeImport.ts, one undo).
+Last commit: (this commit) R14-exchange-ui cp3 (cp1 = 3e8495e8e)
+Done: cp1 (main IPC music:exchange:save/open/cancel, exchangeService.ts, stems rendered to memory via stemJob, test/exchangeIpc.test.ts 4/4); cp3 (store/exchangeImport.ts: one undo "Open exchange package", test/exchangeImport.test.ts 3/3)
+Next action: cp2 renderer commands music.exchangeSave/music.exchangeOpen + ExchangeDialog (options/progress/cancel/result) + harness check; then cp4 help/rows/shots/report/UIREVIEW queue file.
 Failing: none
 Files in progress (uncommitted): none
 Deviations: minimal edits outside Owns needed for wiring: src/main/index.ts (register), src/main/audioPlaybackIpc.ts (stemJob memory sink + exported planExchangeStems), docs/MAP.md (regen).
