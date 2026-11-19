@@ -3,6 +3,7 @@
 Agent: cursor  
 Result: **waiting** (1st wait)  
 Commit under test: n/a (prep not started)  
+Wait commit: `e808731a7`  
 Date: 2026-11-19  
 Id: PREP-1.6.16
 

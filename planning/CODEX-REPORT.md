@@ -2,6 +2,7 @@
 Journey status: not assessed (Depends unmet).
 Agent: cursor
 Result: waiting (1st)
+Output: e808731a7
 Full report: planning/reports/PREP-1.6.16.md
 
 - Depends QA-1.6.16: **not done** — report Result waiting (2nd); no `done (drafts)`; gates never started.
