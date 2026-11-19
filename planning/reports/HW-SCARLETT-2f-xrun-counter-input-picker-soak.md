@@ -26,3 +26,11 @@ No in-app screenshot taken (small UI add inside an existing popover); visual che
 ## Follow-ups
 - 3499ulc: A7 soak.
 - Docs/help for the new picker not updated.
+
+## Re-promotion 2026-11-18 (Agent: claude-opus)
+Result: done. All three checkpoints were already complete; nothing redone:
+- cp1 a9f767b63 (xrun filter, 60 s shared 441: xruns 739 -> 0; forced underflow counts 1 in mm-xrun-test).
+- cp2 143cd6d8f (Record input picker, roundTripInput 3/3).
+- cp3 e751d2f12 (HW-SCARLETT-2g: 1 h A7 soak shared 441, Output R -> Input 2: xruns 0, callbackOverruns 0, recDropped 0, recGaps 0; planning/hw-results/HW-SCARLETT-2-a7-wasapi-shared-1795043783867.json).
+No code changed in this session, so no tests run. Help gap (devices.md still says "output 1 to input 1", confirm shot predates the picker) queued as planning/queue/3499ulbb-HELP-round-trip-input-picker.md.
+Pre-existing dirty tracked paths (shots, queue deletions, UX map etc.) were not touched or committed.
