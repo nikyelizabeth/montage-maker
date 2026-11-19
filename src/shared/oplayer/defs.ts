@@ -13,6 +13,7 @@ import { setLaneColor, setLaneHidden } from '../montage/trackState'
 import { editFitToFill, editInsert, editOverwrite, editReplace, fitSpeed, inferPoints } from '../montage/pointEdit'
 import { rippleRemove } from '../montage/ripple'
 import { rippleTrim, rollTrim, slideTrim, slipTrim } from '../montage/trim'
+import { cutToBeat, parseSeconds } from '../montage/cutToBeat'
 import { SPEED_MAX, SPEED_MIN } from '../montage/speed'
 import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/background'
 import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '../montage/bgAreas'
@@ -387,6 +388,43 @@ function trimDefs(): OpDef[] {
         const r = rollTrim(arr(d), a.ref as ClipRef, a.delta as number, d.render.fps, (id) => mediaOf(d, id))
         if (!r.ok) return fx(0, 0, 0, r.report.reason ?? 'Roll refused')
         return trimFacts(r.report, 'Rolls 1 edit')
+      }
+    },
+    {
+      name: 'trim.cutToBeat',
+      destructive: false,
+      description:
+        'Cut to the beat: roll every edit between neighbouring clips toward the song beat grid (`step` 1, 2, 4 beats or bar), `strength` 0..1 of the way (1 = on the beat), at most `tolerance` seconds (0 = no limit). `beats` / `downbeats` are comma-separated seconds. One undo step; lane lengths and sources never change.',
+      target: 'project',
+      params: {
+        step: { t: 'str', max: 3, oneOf: ['1', '2', '4', 'bar'] },
+        strength: { t: 'num', min: 0, max: 1 },
+        tolerance: { t: 'num', min: 0, max: 60 },
+        beats: { t: 'str', max: 400_000 },
+        downbeats: { t: 'str', max: 400_000, optional: true, empty: true },
+        beatsPerBar: { t: 'num', min: 1, max: 16, int: true, optional: true },
+        sceneIds: { t: 'strs', max: 2000, optional: true }
+      },
+      risk: () => 'safe',
+      check: (_p, a) => (parseSeconds(a.beats as string).length === 0 ? 'No beats to cut to: analyse the song first.' : null),
+      apply: (d, a) => {
+        const step = a.step === 'bar' ? 'bar' : (Number(a.step) as 1 | 2 | 4)
+        const r = cutToBeat(
+          arr(d),
+          {
+            step,
+            strength: a.strength as number,
+            toleranceSeconds: a.tolerance as number,
+            beats: parseSeconds(a.beats as string),
+            downbeats: parseSeconds((a.downbeats as string | undefined) ?? ''),
+            beatsPerBar: (a.beatsPerBar as number | undefined) ?? 4,
+            fps: d.render.fps,
+            sceneIds: a.sceneIds as string[] | undefined
+          },
+          (id) => mediaOf(d, id)
+        )
+        const facts = [`Moved ${r.moved}, already on the beat ${r.already}, out of tolerance ${r.outOfTolerance}, refused ${r.refused}`]
+        return { ...fx(0, 0, r.moved, r.moved ? `Cuts ${r.moved} edit${r.moved === 1 ? '' : 's'} to the beat` : 'No cut needed to move'), facts }
       }
     },
     {
