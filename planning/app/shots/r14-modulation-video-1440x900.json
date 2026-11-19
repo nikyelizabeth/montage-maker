@@ -264,7 +264,7 @@
     }
   ],
   "targets": {
-    "label": "Apply to",
+    "label": "to",
     "options": [
       [
         "output",
@@ -293,26 +293,46 @@
       "kids": [
         "head",
         "rows",
-        "target",
-        "add"
+        "addline"
       ],
       "border": 1,
       "head": "Modulate picture",
       "labelled": true,
-      "addLabel": "Add",
+      "addLine": {
+        "labels": [
+          "Add",
+          "to"
+        ],
+        "domOrder": [
+          "mod-picture-add",
+          "mod-picture-target"
+        ],
+        "oneLine": true,
+        "settingLeft": true
+      },
       "paragraphs": 0
     },
     {
       "kids": [
         "head",
         "rows",
-        "target",
-        "add"
+        "addline"
       ],
       "border": 1,
       "head": "Modulate picture",
       "labelled": true,
-      "addLabel": "Add",
+      "addLine": {
+        "labels": [
+          "Add",
+          "to"
+        ],
+        "domOrder": [
+          "mod-picture-add",
+          "mod-picture-target"
+        ],
+        "oneLine": true,
+        "settingLeft": true
+      },
       "paragraphs": 0
     },
     {
@@ -323,32 +343,52 @@
       "border": 1,
       "head": "Modulate picture",
       "labelled": true,
-      "addLabel": null,
+      "addLine": null,
       "paragraphs": 0
     },
     {
       "kids": [
         "head",
-        "target",
-        "add"
+        "addline"
       ],
       "border": 1,
       "head": "Modulate picture",
       "labelled": true,
-      "addLabel": "Add",
+      "addLine": {
+        "labels": [
+          "Add",
+          "to"
+        ],
+        "domOrder": [
+          "mod-picture-add",
+          "mod-picture-target"
+        ],
+        "oneLine": true,
+        "settingLeft": true
+      },
       "paragraphs": 0
     },
     {
       "kids": [
         "head",
         "rows",
-        "target",
-        "add"
+        "addline"
       ],
       "border": 1,
       "head": "Modulate picture",
       "labelled": true,
-      "addLabel": "Add",
+      "addLine": {
+        "labels": [
+          "Add",
+          "to"
+        ],
+        "domOrder": [
+          "mod-picture-add",
+          "mod-picture-target"
+        ],
+        "oneLine": true,
+        "settingLeft": true
+      },
       "paragraphs": 0
     }
   ],
@@ -383,6 +423,10 @@
     "Response",
     "Remove"
   ],
+  "tabAdd": [
+    "Add",
+    "to"
+  ],
   "ctrlk": {
     "input": true,
     "hit": "Modulate picture…Edit"
@@ -394,6 +438,7 @@
     "testid": "mod-picture-add",
     "inView": true
   },
+  "ctrlkFirst": true,
   "passAll": true,
   "results": [
     {
@@ -611,10 +656,10 @@
       }
     },
     {
-      "name": "\"Apply to\" lists Picture, then the timeline lanes by name",
+      "name": "\"to\" target lists Picture, then the timeline lanes by name",
       "pass": true,
       "detail": {
-        "label": "Apply to",
+        "label": "to",
         "options": [
           [
             "output",
@@ -651,33 +696,53 @@
       }
     },
     {
-      "name": "picture group: divider, heading \"Modulate picture\" first, rows, then the \"Add\" picker; no paragraph",
+      "name": "picture group: divider, heading \"Modulate picture\" first, rows, then ONE add line \"Add [setting] to [target]\"; no paragraph",
       "pass": true,
       "detail": [
         {
           "kids": [
             "head",
             "rows",
-            "target",
-            "add"
+            "addline"
           ],
           "border": 1,
           "head": "Modulate picture",
           "labelled": true,
-          "addLabel": "Add",
+          "addLine": {
+            "labels": [
+              "Add",
+              "to"
+            ],
+            "domOrder": [
+              "mod-picture-add",
+              "mod-picture-target"
+            ],
+            "oneLine": true,
+            "settingLeft": true
+          },
           "paragraphs": 0
         },
         {
           "kids": [
             "head",
             "rows",
-            "target",
-            "add"
+            "addline"
           ],
           "border": 1,
           "head": "Modulate picture",
           "labelled": true,
-          "addLabel": "Add",
+          "addLine": {
+            "labels": [
+              "Add",
+              "to"
+            ],
+            "domOrder": [
+              "mod-picture-add",
+              "mod-picture-target"
+            ],
+            "oneLine": true,
+            "settingLeft": true
+          },
           "paragraphs": 0
         },
         {
@@ -688,32 +753,52 @@
           "border": 1,
           "head": "Modulate picture",
           "labelled": true,
-          "addLabel": null,
+          "addLine": null,
           "paragraphs": 0
         },
         {
           "kids": [
             "head",
-            "target",
-            "add"
+            "addline"
           ],
           "border": 1,
           "head": "Modulate picture",
           "labelled": true,
-          "addLabel": "Add",
+          "addLine": {
+            "labels": [
+              "Add",
+              "to"
+            ],
+            "domOrder": [
+              "mod-picture-add",
+              "mod-picture-target"
+            ],
+            "oneLine": true,
+            "settingLeft": true
+          },
           "paragraphs": 0
         },
         {
           "kids": [
             "head",
             "rows",
-            "target",
-            "add"
+            "addline"
           ],
           "border": 1,
           "head": "Modulate picture",
           "labelled": true,
-          "addLabel": "Add",
+          "addLine": {
+            "labels": [
+              "Add",
+              "to"
+            ],
+            "domOrder": [
+              "mod-picture-add",
+              "mod-picture-target"
+            ],
+            "oneLine": true,
+            "settingLeft": true
+          },
           "paragraphs": 0
         }
       ]
@@ -1275,6 +1360,14 @@
       ]
     },
     {
+      "name": "Tab walk in the add line: Add (setting) -> to (target)",
+      "pass": true,
+      "detail": [
+        "Add",
+        "to"
+      ]
+    },
+    {
       "name": "Ctrl K finds \"Modulate picture…\" and it opens Modulation",
       "pass": true,
       "detail": {
@@ -1282,6 +1375,11 @@
         "hit": "Modulate picture…Edit",
         "opened": true
       }
+    },
+    {
+      "name": "Ctrl K focus is the first control of the add line",
+      "pass": true,
+      "detail": true
     },
     {
       "name": "Ctrl K \"Modulate picture…\" focuses the first picture picker, scrolled into view",

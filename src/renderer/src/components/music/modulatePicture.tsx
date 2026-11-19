@@ -4,8 +4,8 @@
  * Dark: shown only in the Music Video studio while the Labs flag `labs.pictureModulation` is on. Every edit is one
  * `setVisualModulation` command (a Depth drag is one coalesced undo step). Notices come from `prepareVisualModulation`'s
  * report (the same evaluation Preview and export use): removed modulator, audio follower, switched off, empty song; a
- * binding on a layer that is neither the picture nor a timeline lane (not drawn) says so. "Apply to" picks the whole picture
- * or one timeline lane (R14-modulation-video-c). Uses the dialog's own row layout (mod-target) and shared controls.
+ * binding on a layer that is neither the picture nor a timeline lane (not drawn) says so. The add line "Add [setting] to [target]"
+ * adds to the whole picture or one timeline lane (R14-modulation-video-c, one line since FIX-R14-modulation-video-c-review). Uses the dialog's own row layout (mod-target) and shared controls.
  */
 import { useEffect, useId, useMemo, useState } from 'react'
 import { timelinePanelLabel } from '../../../../shared/montage/panelName'
@@ -112,16 +112,17 @@ export function ModulatePicture(p: { section: MusicSection; m: Modulator; run: R
       {m.kind === 'follower'
         ? <Notice tone="neutral" testId="mod-picture-follower">{VISUAL_MOD_NOTICE.followerVisual}</Notice>
         : (
-          <>
+          // One add action on one line (FIX-R14-modulation-video-c-review): "Add [setting] to [Picture / lane]". The target
+          // only picks where the next setting goes; existing rows above keep their own layer. The setting comes first, so
+          // Ctrl K "Modulate picture…" (focuses mod-picture-add) lands on the first control of the line.
+          <div className="mod-add" role="group" aria-label="Add a modulated picture setting" data-testid="mod-picture-addline">
+            <Select label="Add" testId="mod-picture-add" value="" disabled={!free.length}
+              options={[{ value: '', label: !free.length ? 'All settings added' : mine.length ? 'Add a picture setting…' : 'Choose a picture setting…' }, ...free]}
+              onChange={(v) => { const prop = VISUAL_PROP_IDS.find((x) => x === v); if (prop) run(putVisualBinding(section, { modulator: m.id, layer: target, prop, depth: m.bipolar ? 0.25 : 0.5 })) }} />
             {targets.length > 1
-              ? <Select label="Apply to" testId="mod-picture-target" value={target} options={targets} onChange={setTarget} />
+              ? <Select label="to" testId="mod-picture-target" value={target} options={targets} onChange={setTarget} />
               : null}
-            {free.length
-              ? <Select label="Add" testId="mod-picture-add" value=""
-                  options={[{ value: '', label: mine.length ? 'Add a picture setting…' : 'Choose a picture setting…' }, ...free]}
-                  onChange={(v) => { const prop = VISUAL_PROP_IDS.find((x) => x === v); if (prop) run(putVisualBinding(section, { modulator: m.id, layer: target, prop, depth: m.bipolar ? 0.25 : 0.5 })) }} />
-              : null}
-          </>
+          </div>
         )}
     </div>
   )

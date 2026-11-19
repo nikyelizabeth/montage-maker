@@ -1,9 +1,9 @@
-# UIREVIEW-R14-modulation-video-c
-Journey status: unchanged (review only; Music Video lane modulation works in Preview — lane pair verified — and export per builder tests).
+# FIX-R14-modulation-video-c-review
+Journey status: unchanged/passing (Music Video › Modulation › Modulate picture: add to Picture and to a lane, lane row plays; harness passAll at both sizes).
 Agent: claude-opus
-Result: done — Verdict FAIL (1 medium, 5 low). Full report: planning/reports/UIREVIEW-R14-modulation-video-c.md
-- Medium: "Apply to" sits under the existing rows as a full-width select identical to "Add", reads as a setting of the rows above; should be one add line with the setting picker.
-- Low: Ctrl K focus lands on Add past Apply to; HC 1366x768 100 % shot needs a re-shoot; 3 pre-existing EP-2 items (not queued).
-- Previous review (b) findings #1-#4 verified fixed.
-- Follow-up: planning/queue/0200a4bb1a-FIX-R14-modulation-video-c-review.md (no second UIREVIEW, review-loop cap).
-- No product code changed; no tests run (review-only task).
+Result: done. Full report: planning/reports/FIX-R14-modulation-video-c-review.md
+- #1 (medium) fixed: one add line "Add [setting] to [Picture/lane]" in the dialog's .mod-add row, setting first; rows unchanged by the target.
+- #2 fixed: Ctrl K lands on the first control of the add line; real-key Tab Add -> to in the harness.
+- #3 fixed by re-shoot: HC 1366x768 fields show white borders.
+- Checks: typecheck clean; modulationVideo 11/11; offlineHelp 3/3; build; harness passAll 1366x768 + 1440x900.
+- Help text + 2 help shots updated, offline help + MAP regenerated. No follow-up queued (review-loop cap).

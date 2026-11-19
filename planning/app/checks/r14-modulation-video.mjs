@@ -7,6 +7,8 @@
 // FIX-R14-modulation-video-b-review: the picture part is its own group (divider, heading, rows, "Add" picker); state shots of the
 // switched-off, audio follower and empty cards in mirage/light/hc at 100/150%; the lane row shows the timeline name ("Main"), not
 // "p1"; Ctrl K "Modulate picture…" focuses the first picture picker; a real-key Tab walk Depth -> Response -> Remove.
+// FIX-R14-modulation-video-c-review: setting and target are ONE add line "Add [setting] to [target]" (setting first in DOM and
+// on screen, same top); Ctrl K lands on its first control; a real-key Tab walk Add -> to.
 // Fresh isolated profile, desktop window mode. Run after `npm run build`:
 //   powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/r14-modulation-video.mjs 1366x768
 import fs from 'node:fs'
@@ -155,15 +157,20 @@ try {
   check('lane card: the lane fade row plays (no single-layer notice)', card('m-lane')?.rows.length === 1 && /^(Main|Panel 1 - .+) · Opacity$/.test(card('m-lane').rows[0].name) && !card('m-lane').rows[0].why, card('m-lane'))
   // "Apply to": Picture first, then the timeline's lanes by their timeline names (never "p1")
   out.targets = await app.ev(`const sel = document.querySelector('${DLG} [data-mod-id="m-empty"] select[data-testid="mod-picture-target"]'); return sel ? { label: sel.closest('.ui-textfield')?.querySelector('label')?.textContent ?? null, options: [...sel.options].map((o) => [o.value, o.textContent]) } : null`)
-  check('"Apply to" lists Picture, then the timeline lanes by name', out.targets?.label === 'Apply to' && out.targets.options[0]?.[1] === 'Picture' && out.targets.options.length >= 2 && out.targets.options.slice(1).every(([v, t]) => /^p\d+$/.test(v) && !/\bp\d+\b/.test(t)), out.targets)
+  check('"to" target lists Picture, then the timeline lanes by name', out.targets?.label === 'to' &&out.targets.options[0]?.[1] === 'Picture' && out.targets.options.length >= 2 && out.targets.options.slice(1).every(([v, t]) => /^p\d+$/.test(v) && !/\bp\d+\b/.test(t)), out.targets)
   check('empty card: picker offers "Choose a picture setting…"', !!card('m-empty')?.add && card('m-empty')?.rows.length === 0 && await app.ev(`return document.querySelector('${DLG} [data-mod-id="m-empty"] select[data-testid="mod-picture-add"] option')?.textContent === 'Choose a picture setting…'`), card('m-empty'))
   // group: divider + heading first, then the rows, then the "Add" picker (no paragraph text)
   out.group = await app.ev(`return [...document.querySelectorAll('${DLG} [data-testid="mod-picture"]')].map((g) => {
-    const kids = [...g.children].map((k) => k.matches('[data-testid="mod-picture-head"]') ? 'head' : k.matches('ul') ? 'rows' : k.querySelector('select[data-testid="mod-picture-add"]') ? 'add' : k.querySelector('select[data-testid="mod-picture-target"]') ? 'target' : k.matches('.ui-notice, [data-testid="mod-picture-follower"]') || k.querySelector('[data-testid="mod-picture-follower"]') ? 'notice' : k.tagName.toLowerCase())
+    const kids = [...g.children].map((k) => k.matches('[data-testid="mod-picture-head"]') ? 'head' : k.matches('ul') ? 'rows' : k.matches('[data-testid="mod-picture-addline"]') ? 'addline' : k.querySelector('select[data-testid="mod-picture-add"]') ? 'add' : k.querySelector('select[data-testid="mod-picture-target"]') ? 'target' : k.matches('.ui-notice, [data-testid="mod-picture-follower"]') || k.querySelector('[data-testid="mod-picture-follower"]') ? 'notice' : k.tagName.toLowerCase())
     const cs = getComputedStyle(g); const head = g.querySelector('[data-testid="mod-picture-head"]')
-    return { kids, border: parseFloat(cs.borderTopWidth), head: head?.textContent, labelled: g.getAttribute('aria-labelledby') === head?.id, addLabel: g.querySelector('select[data-testid="mod-picture-add"]')?.closest('.ui-textfield')?.querySelector('label')?.textContent ?? null, paragraphs: g.querySelectorAll('p').length }
+    // the add line: "Add [setting]" then "to [target]" on ONE visual line (same top), setting first in DOM and on screen
+    const line = g.querySelector('[data-testid="mod-picture-addline"]')
+    const a = line?.querySelector('select[data-testid="mod-picture-add"]'), t = line?.querySelector('select[data-testid="mod-picture-target"]')
+    const ab = a?.getBoundingClientRect(), tb = t?.getBoundingClientRect()
+    const addLine = line ? { labels: [...line.querySelectorAll('label')].map((l) => l.textContent), domOrder: [...line.querySelectorAll('select')].map((s) => s.dataset.testid), oneLine: !t || (!!ab && Math.abs(ab.top - tb.top) < 1), settingLeft: !t || (!!ab && ab.right <= tb.left + 0.5) } : null
+    return { kids, border: parseFloat(cs.borderTopWidth), head: head?.textContent, labelled: g.getAttribute('aria-labelledby') === head?.id, addLine, paragraphs: g.querySelectorAll('p').length }
   })`)
-  check('picture group: divider, heading "Modulate picture" first, rows, then the "Add" picker; no paragraph', out.group?.length === 5 && out.group.every((x) => x.kids[0] === 'head' && x.head === 'Modulate picture' && x.labelled && x.border > 0 && x.paragraphs === 0 && (x.kids.indexOf('rows') < 0 || x.kids.indexOf('rows') === 1) && (x.addLabel === null || (x.addLabel === 'Add' && x.kids[x.kids.length - 1] === 'add'))), out.group)
+  check('picture group: divider, heading "Modulate picture" first, rows, then ONE add line "Add [setting] to [target]"; no paragraph', out.group?.length === 5 && out.group.every((x) => x.kids[0] === 'head' && x.head === 'Modulate picture' && x.labelled && x.border > 0 && x.paragraphs === 0 && (x.kids.indexOf('rows') < 0 || x.kids.indexOf('rows') === 1) && !x.kids.includes('add') && !x.kids.includes('target') && (x.addLine === null || (x.kids[x.kids.length - 1] === 'addline' && x.addLine.labels[0] === 'Add' && (x.addLine.labels.length === 1 || x.addLine.labels[1] === 'to') && x.addLine.domOrder[0] === 'mod-picture-add' && x.addLine.oneLine && x.addLine.settingLeft))), out.group)
   check('switched-off LFO: its blur row has a notice', card('m-off')?.rows.some((r) => /Blur/.test(r.name) && !!r.why), card('m-off'))
   check('audio follower: notice instead of the picture picker', /audio follower cannot move picture/i.test(card('m-fol')?.follower ?? '') && !card('m-fol')?.add, card('m-fol'))
   // add Saturation on the step card (one setVisualModulation command)
@@ -213,6 +220,15 @@ try {
   for (let i = 0; i < 2; i++) { await keys.press('Tab', 'Tab', 9); out.tab.push(await app.ev(focusName)) }
   keys.close()
   check('Tab walk in a picture row: Depth -> Response -> Remove', out.tab.join(',') === 'Depth,Response,Remove', out.tab)
+  // FIX-R14-modulation-video-c-review #2: the add line in visual order: setting ("Add") -> target ("to")
+  const keys2 = await keyboard()
+  out.tabAdd = []
+  await app.ev(`const s = document.querySelector('${DLG} [data-mod-id="m-step"] select[data-testid="mod-picture-add"]'); s?.scrollIntoView({ block: 'center' }); s?.focus(); return true`)
+  const addName = `const a = document.activeElement; return a?.matches('[data-testid="mod-picture-add"]') ? 'Add' : a?.matches('[data-testid="mod-picture-target"]') ? 'to' : (a?.tagName ?? 'none') + ':' + (a?.getAttribute('data-testid') ?? '')`
+  out.tabAdd.push(await app.ev(addName))
+  await keys2.press('Tab', 'Tab', 9); out.tabAdd.push(await app.ev(addName))
+  keys2.close()
+  check('Tab walk in the add line: Add (setting) -> to (target)', out.tabAdd.join(',') === 'Add,to', out.tabAdd)
   await closeDialog()
 
   // Ctrl K: the command is found and opens the dialog
@@ -229,6 +245,8 @@ try {
   // review #4: it lands on the first card's picture picker (the step card is first)
   out.ctrlkFocus = await app.ev(`await new Promise((r) => setTimeout(r, 300)); const a = document.activeElement; const sel = document.querySelector('${DLG} [data-testid="mod-card"] select[data-testid="mod-picture-add"]'); const b = sel?.getBoundingClientRect(), l = document.querySelector('${DLG} .mod-list')?.getBoundingClientRect()
     return { onPicker: !!sel && a === sel, card: a?.closest('[data-testid="mod-card"]')?.dataset.modId ?? null, testid: a?.getAttribute('data-testid') ?? a?.tagName, inView: !!b && !!l && b.top >= l.top - 0.5 && b.bottom <= l.bottom + 0.5 }`)
+  out.ctrlkFirst = await app.ev(`const a = document.activeElement; const line = a?.closest('[data-testid="mod-picture-addline"]'); return !!line && line.querySelector('select') === a`)
+  check('Ctrl K focus is the first control of the add line', out.ctrlkFirst, out.ctrlkFirst)
   check('Ctrl K "Modulate picture…" focuses the first picture picker, scrolled into view', out.ctrlkFocus?.onPicker && out.ctrlkFocus.card === 'm-step' && out.ctrlkFocus.inView, out.ctrlkFocus)
   await shot('ctrlk-focus-mirage')
   // "Modulation…" keeps its plain opening (Dialog's first focusable control, not the picture picker)

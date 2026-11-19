@@ -7,7 +7,7 @@ This is a **Labs** feature. Turn on **Preferences › Labs › Modulate picture*
 ## Use it
 1. Open a Music Video project that has a song, and open **Modulation…** in the song mix (or press **Ctrl+K** and type "modulate picture": the dialog opens with the first card's picture picker selected).
 2. Add a modulator (**Type**, then **Add modulator**) or use one you already have. Set its speed or steps as usual.
-3. In the modulator's card, the **Modulate picture** group sits below the sound parameters. In **Apply to**, keep **Picture** (the whole picture) or choose a timeline lane by its timeline name, for example **Main**. Then choose a setting in the **Add** list, for example **Opacity**. A row **Picture · Opacity** (or **Main · Opacity**) appears.
+3. In the modulator's card, the **Modulate picture** group sits below the sound parameters. Its last line reads **Add** [setting] **to** [target]. In **to**, keep **Picture** (the whole picture) or choose a timeline lane by its timeline name, for example **Main**. Then choose a setting in the **Add** list, for example **Opacity**. A row **Picture · Opacity** (or **Main · Opacity**) appears. The **to** choice only decides where the next setting goes; rows already in the list keep their own target.
 4. Set **Depth** (how far the setting moves at the modulator's full swing; negative moves it the other way) and **Response** (Linear, Exponential or Logarithmic).
 5. Play the Preview: the picture moves with the music. Export the video: the file shows the same movement.
 
@@ -54,6 +54,6 @@ No key of its own. **Modulate picture…** is in Ctrl+K search in the Music Vide
 Quick, Standard and Pro show the same Modulation dialog.
 
 ## Evidence
-Harness `planning/app/checks/r14-modulation-video.mjs` (Labs off/on, notices, adding a setting, Apply to a lane, the Preview fading a lane between two frames against a project without the lane setting, Ctrl K landing on the picker, Tab order, switched-off/audio follower/empty states; 7 themes at 100 % and 150 %, 1366×768 and 1440×900). Preview and export values: `test/modulationVideoParity.test.ts` (whole picture: every frame, past the song end, and a real FFmpeg render) and `test/modulationVideoLanes.test.ts` (lanes: every frame of two scenes, the scene graph and cache key, the Preview combine rule, and a real FFmpeg render of a lane in the second scene).
+Harness `planning/app/checks/r14-modulation-video.mjs` (Labs off/on, notices, adding a setting, the "Add [setting] to [target]" line and adding to a lane, the Preview fading a lane between two frames against a project without the lane setting, Ctrl K landing on the picker, Tab order, switched-off/audio follower/empty states; 7 themes at 100 % and 150 %, 1366×768 and 1440×900). Preview and export values: `test/modulationVideoParity.test.ts` (whole picture: every frame, past the song end, and a real FFmpeg render) and `test/modulationVideoLanes.test.ts` (lanes: every frame of two scenes, the scene graph and cache key, the Preview combine rule, and a real FFmpeg render of a lane in the second scene).
 
 ![Light theme](images/music-driven-visuals-light-1366x768.png)
