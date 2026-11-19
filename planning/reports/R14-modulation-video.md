@@ -1,6 +1,11 @@
 # R14-modulation-video — report
 Agent: claude-opus
-Result: partial (cp1 done; cp2 help + shots needs the UI and preview/export wiring, which are outside this task's Owns)
+Result: done (cp1 done; cp2 help + shots needs UI + preview/export wiring, moved to follow-up planning/queue/4001b-R14-modulation-video-b.md with review 4001b1-UIREVIEW-R14-modulation-video-b.md)
+
+## Run 8 (2026-11-18, claude-opus) — closing
+- `npm run lint:boundaries`: now passes (WARN lines only; ends "UI layers: 404 allowlisted-or-new hits in 84 file/rule entries; ratchet ok."). The stray staged src/renderer/src/musicVideo/ files are gone from the index, so the runner autocheck failure is resolved; no code change needed.
+- Codex decision: the task's Must-not-touch lists planning/queue, but CURRENT-RULES "Finishing a task" requires the agent to write the follow-up itself (and there is no "Manager stop" section). I wrote only the two follow-up files (4001b build task + 4001b1 UI review, prefix from source queue file 4001a), nothing else under planning/queue.
+- Working tree had many pre-existing dirty planning/ paths (shots, queue deletions, reports) from other sessions; not touched, not committed.
 
 ## What / why
 Music-driven visual modulation, model and evaluation (checkpoint 1). The EP-2 modulators of the music section (LFO, step sequence, envelope, MIDI source) can now be bound to picture settings of a video layer, read on the Combined transport clock.

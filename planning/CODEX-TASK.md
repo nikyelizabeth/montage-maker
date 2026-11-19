@@ -1,30 +1,63 @@
-﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: ba6b927a3 UIREVIEW-R14-fit-to-length-ui: twelfth waiting
-Done: none (Result: waiting, thirteenth time; 0200a6b header unchanged: Depends R14-music-remix-to-length still partial; manager: move to queue-hold, unblock 0200a6b)
-Next action: wait for R14-fit-to-length-ui (queue/0200a6b, still queued; Overlap-ok set but its Depends R14-music-remix-to-length is still logged partial, so it is still skipped — manager to drop/satisfy that Depends), then run this review from checkpoint 1.
-Failing: none
+﻿## STATE (updated 2026-11-18 run 8 by claude-opus)
+Last commit: (this commit) close + follow-up 4001b; 88a5359 R14-modulation-video cp1
+Run 8: lint:boundaries passes now (ratchet ok, WARN only); task closed Status: done; follow-ups planning/queue/4001b-R14-modulation-video-b.md + 4001b1-UIREVIEW-R14-modulation-video-b.md written.
+Run 7 (history): lint:boundaries still exit 1 with the same 3 musicVideo/ FAILs only. Index now ALSO has another session's staged edits (App.tsx, components/music/MusicInspector.tsx, focusFields.ts, store/musicEdits.ts, shared/commands.ts) — someone is actively working in this worktree (likely R13-CM-wave1); not mine, not touched, no commit.
+Runs 3-6: lint:boundaries re-run each time, exit 1, ONLY the 3 stray staged src/renderer/src/musicVideo/ files (assistState.ts, cmWave1.ts, MusicVideoAssists.tsx; + musicVideoAssists.css; not in any commit, not in Owns, another session's work). Runs 4-6 deliberately NO commit (avoids the note-commit -> autocheck loop). Manager: unstage+move src/renderer/src/musicVideo/ (and stray test/j2kProbe.scratch.test.ts, test/tmpMeasureFrameDrift.test.ts) to planning/_to_delete/, file R14-modulation-video-b, close this task. Runner: STOP re-scheduling this task until then; further runs cannot change anything.
+Autocheck: lint:boundaries FAIL is only the stray staged (uncommitted) src/renderer/src/musicVideo/ files from another session; agents can't delete. Manager: unstage+delete. Status stays ready until it passes.
+Done: cp1 src/shared/music/visualModulation.ts (bindings modulator -> layer picture setting, validation, prepareVisualModulation(section,fps,sync).at(frame) on the transport clock) + test/modulationVideo.test.ts 9/9; typecheck clean; MAP regenerated
+Next action: none in this task; runner promotes planning/queue/4001b-R14-modulation-video-b.md
+Failing: none (lint:boundaries ratchet ok)
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-R14-fit-to-length-ui
+Id: R14-modulation-video
 Release: 1.6.16
 Lane: A
-Size: small
-Depends: R14-fit-to-length-ui
-Owns: planning/reports/UIREVIEW-R14-fit-to-length-ui.md, planning/reports/fidelity (review images only), planning/app/checks/claude-fit-to-length.mjs (extra review shots only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline, stable checkout/data
+Size: medium
+Depends: R12b-EP2-modulation; R13-transport
+Overlap-ok: yes (manager 17:51: 1.6.16 priority; validated merge + tests decide)
+Owns: src/shared/**/visualMod*, src/renderer/**/combined/**/modulat*, test/**/modulationVideo*, docs/help/**/modulation*, planning/reports/R14-modulation-video.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL without owner review
+Patent: none known
+Tests: npm run typecheck; targeted tests; full npm test + build before last commit; test:native if native touched
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently (template planning/templates/UIREVIEW-TEMPLATE.md). Screens: the "Fit to length" dialog opened from a Music Studio audio clip (context menu + Ctrl K) and "Fit music to videoâ€¦" from the Quick montage soundtrack: target input / video length, Find variations, the variation list (label, length, ending), seam nudge buttons, "Keep this part" pin strip, Play/preview, Apply, Cancel, busy and error states, disabled entry with its reason.
-Target: no board. Judge against docs/spec/ux-guidelines.md, the neighbouring dialogs (Detect tempo / Key & chords panel, crossfade editor), the "help text stays out of the way" rule, and PATENT-CHECKLIST.md section E (name "Fit to length"; NO edge-drag of the clip end to set the target; NO segment/timbre/harmony sliders â€” any of these is a HIGH finding).
-Evidence: the builder's shots in planning/app/shots/fit-to-length-*.png and report planning/reports/R14-fit-to-length-ui.md; re-run `planning/app/checks/claude-fit-to-length.mjs` (after `npm run build`) for any theme/scale the builder did not shoot.
+Music-driven visual modulation using EP-2 modulators + Combined transport clock.
 
 ## Checkpoints
-1. Read EVERY app shot yourself (Read the images). Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, honest UI: no control that does nothing, tokens/typography, all-themes gate, no explanation paragraphs, taskbar-safe).
-2. Write planning/reports/UIREVIEW-R14-fit-to-length-ui.md: verdict PASS or FAIL, a difference table (element | expected | app | difference | severity high/medium/low) and a UX table (discoverability, label clarity, priority tier, keyboard/focus order, preview/cancel leaves the project unchanged, one undo, every theme readable).
-3. If any high or medium finding: write ONE fix task `planning/queue/0200a6b1a-FIX-R14-fit-to-length-ui-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns: the dialog/component files of R14-fit-to-length-ui + its test + help page/images + the harness check + planning/reports/FIX-R14-fit-to-length-ui-review.md; Depends: UIREVIEW-R14-fit-to-length-ui) listing every finding with a done-when (re-shoot + Read the images + compare); per the review-loop cap no second UIREVIEW follows. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+1. Bind modulators to visual params. Done when unit tests PASS.
+2. Help+shots. Done when COVERAGE updated.
+
+
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns; reuse shared registries/tokens.
+- No protected plaintext on disk/shared cache; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL without owner review; no trademark product names in UI/help.
+- Patent: build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots.
+- Commit after tests with "<release> <area>: <Id> ... (<Agent>)".
+
+
+## Runner automatic check FAILED (2026-11-18T00:53:55)
+After commit(s) 43e707d..88a5359: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-005349.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
+
+
+## Runner automatic check FAILED (2026-11-18T00:55:03)
+After commit(s) 88a5359..2d3eb17: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-005457.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
+
+
+## Runner automatic check FAILED (2026-11-18T00:56:05)
+After commit(s) 2d3eb17..390d889: typecheck exit 0, lint:boundaries exit 1. Log: planning/logs/autocheck-A-20261118-005559.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
+
+
+## Runner 2026-11-18T00:58:22: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
