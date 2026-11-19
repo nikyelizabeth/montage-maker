@@ -1,12 +1,10 @@
-# UIREVIEW-FIX-R14-beats-overlay-import
+# HW-SCARLETT-2g-a7-soak
 
 Agent: claude-opus
 Result: done
-Journey status: Music Studio sample beat strip — select / add / move / delete / make bar start / zoom work; no journey stage regressed.
+Journey status: no journey stage changed (hardware evidence only); recording on the Solo 3rd gen in shared 441 holds for 1 h without gaps.
 
-Full report: planning/reports/UIREVIEW-FIX-R14-beats-overlay-import.md
-
-- Verdict FAIL (1 medium, outside the strip): the Sampler zones table still makes the More popover scroll sideways and cuts off its caption and columns.
-- The beat strip itself passes: mouse selection, stale selection, strip fully visible, zoom / min 10 px per beat, dotted onsets and labels were all verified in code, unit tests and 8 shots (7 themes + 150 %).
-- Review-loop cap: no fix task queued. The leftover items are in planning/queue-hold/0200a1b1c-FIX2-R14-beats-overlay-import.md (zones table fit = medium; selected vs bar start by more than hue = low; 3 px drag threshold = low).
-- No re-shoot (src unchanged since 668d69afc); no tests run by this review task (report-only Owns).
+1 h A7 soak (wasapi-shared, 44.1 kHz, 441 frames, Output R -> Input 2) in QUIET + LANE-B-IDLE: xruns 0, callbackOverruns 0, recDropped 0, recGaps 0 -> PASS.
+Result JSON: planning/hw-results/HW-SCARLETT-2-a7-wasapi-shared-1795043783867.json
+Full report: planning/reports/HW-SCARLETT-2g-a7-soak.md
+Manager: planning/QUIET now says FINISHED; please move it to planning/_to_delete/.

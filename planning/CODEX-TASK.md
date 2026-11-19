@@ -1,36 +1,32 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: 668d69afc FIX-R14-beats-overlay-import-review (before this task's commit)
-Done: 1, 2, 3
-Next action: none — review done; leftovers in planning/queue-hold/0200a1b1c-FIX2-R14-beats-overlay-import.md
+Last commit: (this commit) HW-SCARLETT-2g-a7-soak: 1 h A7 soak PASS
+Done: cp1, cp2
+Next action: none (task done; manager moves planning/QUIET, which says FINISHED, to _to_delete)
 Failing: none
 Files in progress (uncommitted): none
 
-# Task
-
 Status: done
-Model: opus
 Agents: claude-opus
-Id: UIREVIEW-FIX-R14-beats-overlay-import
-Release: 1.6.16
+Model: opus
+Id: HW-SCARLETT-2g-a7-soak
+Release: 1.6.11 (hardware evidence)
 Lane: A
 Size: small
-Depends: FIX-R14-beats-overlay-import-review
-Owns: planning/reports/UIREVIEW-FIX-R14-beats-overlay-import.md, planning/reports/fidelity (review images only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Depends: HW-SCARLETT-2f-xrun-counter-input-picker-soak
+Owns: planning/reports/HW-SCARLETT-2g*.md, planning/hw-results/**
+Must-not-touch: drivers, Focusrite Control settings, RT callback path, ASIO, source files
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this fix; review it strictly and independently. Screen: Music Studio > piano roll More > Sampler > Sample library > picked sample > Detect tempo panel > beat / bar / onset strip (BeatOverlay.tsx). No board; review against docs/spec/ux-guidelines.md, the shared component library and the UX philosophy addendum, and against the first review planning/reports/UIREVIEW-R14-beats-overlay-import.md.
-Evidence: planning/reports/FIX-R14-beats-overlay-import-review.md and planning/app/shots/music-beat-overlay-{mirage,light,hc,gray,studio,hardware,pink,mirage-150}.png. Re-shoot with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/claude-music-analysis-panel.mjs <theme> [1.5]` if needed (build first with `npm run build`).
+Checkpoint 3 left over from HW-SCARLETT-2f: the A7 1 h soak, shared 441, loopback Output R -> Input 2, with the new shared-mode dropout filter.
 
-UX check (owner philosophy 2026-11-08): duplicate controls; look-alike buttons; priority tier; labels/tooltips; registry / Ctrl K access; next step obvious; clutter; small window; keyboard/focus; every theme.
+# Checkpoints
+1. In QUIET + LANE-B-IDLE (QUIET marker exists; lanes B/C idle) run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 soak mode a7` (runner-owned background, 3600 s). Done when the result JSON in planning/hw-results shows xruns, callbackOverruns, recDropped, recGaps and CPU; the report states pass/fail against: recGaps 0, recDropped 0, callbackOverruns 0, xruns 0 (or each counted xrun matches a recorded gap).
+2. Write FINISHED into planning/QUIET (agents cannot remove it) and write planning/reports/HW-SCARLETT-2g-a7-soak.md.
 
-## Checkpoints
-1. Read every app shot yourself, plus the code of BeatOverlay.tsx and test/musicAnalysisPanel.test.tsx (FIX-R14 tests). Done when: each shot is listed in the report as read.
-2. Write planning/reports/UIREVIEW-FIX-R14-beats-overlay-import.md: verdict PASS or FAIL, difference table (element | expected | app | difference | severity) and usability table. Done when: the report exists with both tables.
-3. Review-loop cap (CURRENT-RULES): this is the second review of this screen. Do NOT queue another fix task; any remaining high/medium differences go to planning/queue-hold/ as one file `0200a1b1c-FIX2-R14-beats-overlay-import.md` (Status: queued) and are named in the report. Then set Status: done. Commit the report with `git add -f`; subject ends with (Claude).
+# Manager decisions already made
+- 44.1 kHz only; no ASIO; contaminated runs are invalid; never touch Focusrite Control or drivers. MM_RT_INPUT=2 is the script default.
+- 2f cp1: shared-mode xruns are filtered (mmxrun::Filter): a flag counts only when the engine rendered >= 3 blocks fewer than wall time implies within 250 ms. A 60 s shared 441 run showed 0 xruns / 0 gaps after the change (739 before).
 
-## Manager decisions
-- (builder) Known, not fixed: the Sampler zones table (`table.sampler-zones`, ~1180 px) is wider than the More popover and gives the popover a horizontal scrollbar. It is not part of the beat strip; judge whether it belongs in queue-hold.
-- (builder) Known low: selected beat (3 px --accent-2) vs bar start (2 px --accent) look alike in Mirage / Pink.
-- (builder) Density decision: Zoom Select (Fit/2x/4x/8x) + minimum 10 px per beat with scrolling inside the strip; every beat stays a button.
-- (builder) Shared fix: usePopoverPlace keeps the popover's scrollTop across its measurement (before, any scroll inside an anchored popover jumped back to the top).
+## Manager 2026-11-18 14:57
+Owner said at 14:55 PT the Scarlett is plugged in again and is present. Owner-attended run approved now. Never change device settings, gain, INST, Focusrite Control or drivers. Test windows on desktops 2-4.
+Owner confirmed 14:58 PT: Output R -> Input 2 loopback cable is still plugged in.
