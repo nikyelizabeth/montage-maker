@@ -67,7 +67,7 @@ Open owner questions (batched; defaults in brackets are what the build task will
 - No typecheck/npm test needed: no src/ or test change (design-only task; the scripts/ change is a CLI flag in an Electron helper, exercised by the 6 `--out` runs above).
 
 ## Commits
-- see Output in planning/CODEX-TASK.md
+- `1b819256d` — boards, shots, INDEX/canvas, DESIGN-DECISIONS, report, held build task, shoot-mockup `--out`
 
 ## Follow-ups
 - planning/queue-hold/3799a21b-CE-entry-points-build.md — `Status: held (owner sign-off)`.

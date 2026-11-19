@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: (this commit) CE-entry-points-design boards + report
+Last commit: 1b819256d 1.6.17 CE-entry-points-design boards + report
 Done: cp1, cp2, cp3
 Next action: none — owner sign-off of the Entry*V1 boards releases queue-hold/3799a21b-CE-entry-points-build.md
 Failing: none
@@ -8,7 +8,7 @@ Files in progress (uncommitted): none from this task (entry-dirty planning/app/s
 # Task
 
 Status: done
-Output: see git log for "CE-entry-points-design" (claude-opus)
+Output: 1b819256d
 Model: opus
 Agents: claude-opus
 Id: CE-entry-points-design
