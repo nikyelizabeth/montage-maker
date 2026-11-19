@@ -72,9 +72,31 @@ try {
   await app.shot(shot)
   check('shot popover', existsSync(shot), shot)
 
+  // UIREVIEW-R14-cut-beat-K7-ui (review shots only): focus on open, dialog in every theme, bar geometry.
+  const focusInfo = await app.ev(`const d = document.querySelector('[data-testid="mv-cut-to-beat-panel"]')?.closest('[role="dialog"]'); const a = document.activeElement; const f = d ? [...d.querySelectorAll('button, select, input, [tabindex]:not([tabindex="-1"])')].map((e) => e.getAttribute('data-testid') || e.getAttribute('aria-label') || e.textContent.trim()) : null; return { active: a?.getAttribute('data-testid') || a?.getAttribute('aria-label') || a?.tagName, order: f, role: d?.getAttribute('role'), modal: d?.getAttribute('aria-modal') }`)
+  console.log('REVIEW focus', JSON.stringify(focusInfo))
+  await app.ev(`document.querySelector('[data-testid="mv-cutbeat-cancel"]').click(); await new Promise((r) => setTimeout(r, 400)); return true`)
+  const THEMES = [
+    { name: 'mirage', skin: 'mirage' }, { name: 'studio', skin: 'studio' }, { name: 'hardware', skin: 'hardware' }, { name: 'light', skin: 'light' },
+    { name: 'gray', skin: 'gray' }, { name: 'pink', skin: 'pink' }, { name: 'hc', skin: 'mirage', contrast: true }
+  ]
+  const setTheme = (t) => app.ev(`const r = document.documentElement; r.dataset.skin = ${JSON.stringify(t.skin)}; r.dataset.theme = ${JSON.stringify(t.skin === 'light' ? 'light' : 'dark')}; ${t.contrast ? "r.dataset.contrast = 'high'" : 'delete r.dataset.contrast'}; window.dispatchEvent(new Event('mm-appearance')); await new Promise((x) => setTimeout(x, 500)); return true`)
+  const barGeom = () => app.ev(`const bar = document.querySelector('[data-testid="mv-assist-bar"]'); if (!bar) return null; const slot = bar.parentElement; const sr = slot.getBoundingClientRect(); const kids = [...bar.children].map((e) => { const r = e.getBoundingClientRect(); return { t: (e.textContent || '').trim().slice(0, 40), l: Math.round(r.left), r: Math.round(r.right), w: Math.round(r.width), sw: e.scrollWidth, cw: e.clientWidth } }); const sib = [...(slot.parentElement?.children ?? [])].map((e) => { const r = e.getBoundingClientRect(); return { cls: String(e.className).slice(0, 40), t: (e.textContent || '').trim().slice(0, 30), l: Math.round(r.left), r: Math.round(r.right) } }); return { slot: { l: Math.round(sr.left), r: Math.round(sr.right), sw: slot.scrollWidth, cw: slot.clientWidth }, bar: { sw: bar.scrollWidth, cw: bar.clientWidth }, kids, sib }`)
+  console.log('REVIEW bar', JSON.stringify(await barGeom()))
+  for (const t of THEMES) {
+    await setTheme(t)
+    await app.ev(`document.querySelector('[data-testid="mv-cut-to-beat"]').click(); await new Promise((r) => setTimeout(r, 500)); return true`)
+    await app.shot(path.join(shotsDir, `r14-cut-beat-k7-ui-review-dialog-${t.name}-${size}.png`))
+    await app.ev(`document.querySelector('[data-testid="mv-cutbeat-cancel"]').click(); await new Promise((r) => setTimeout(r, 400)); return true`)
+  }
+  await setTheme(THEMES[0])
+  await app.ev(`document.querySelector('[data-testid="mv-cut-to-beat"]').click(); await new Promise((r) => setTimeout(r, 500)); return true`)
+
   await app.ev(`document.querySelector('[data-testid="mv-cutbeat-apply"]').click(); await new Promise((r) => setTimeout(r, 900)); return true`)
   const after = await lane()
   const note = await app.ev(`return document.querySelector('[data-testid="mv-assist-note"]')?.textContent ?? null`)
+  console.log('REVIEW note', JSON.stringify(note), 'bar after apply', JSON.stringify(await barGeom()))
+  await app.shot(path.join(shotsDir, `r14-cut-beat-k7-ui-review-note-mirage-${size}.png`))
   const frame = 1 / 30
   const onBeat = after.cuts.every((c) => Math.abs(c - Math.round(c / 0.5) * 0.5) <= frame + 1e-6)
   check('3. every cut lands within one frame of a beat; clip count and lane length unchanged', onBeat && after.n === before.n && after.end === before.end, { before, after, note })
@@ -96,6 +118,20 @@ try {
     return [...dlg.querySelectorAll('[role="option"]')].map((o) => (o.textContent || '').trim());
   `)
   check('2. Ctrl K lists Cut to beat', Array.isArray(listed) && listed.some((t) => t.includes('Cut to beat')), listed)
+  await app.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 400)); return true`)
+
+  // Review: no song (no tempo map) -> the button is disabled; what does it tell the user?
+  const noSong = JSON.parse(readFileSync(file, 'utf8'))
+  delete noSong.music
+  const file2 = path.join(dir, 'cutbeat-nosong.montage.json')
+  writeFileSync(file2, JSON.stringify(noSong))
+  await app.open(file2).catch((e) => console.log('REVIEW no-song open (helper):', String(e?.message || e).slice(0, 200)))
+  await wait(2000)
+  await studio('combined', '3')
+  await wait(1000)
+  const dis = await app.ev(`const b = document.querySelector('[data-testid="mv-cut-to-beat"]'); return b ? { disabled: b.disabled, ariaDisabled: b.getAttribute('aria-disabled'), title: b.title, bar: !!document.querySelector('[data-testid="mv-assist-bar"]') } : { button: false, bar: !!document.querySelector('[data-testid="mv-assist-bar"]') }`)
+  console.log('REVIEW no-song', JSON.stringify(dis))
+  await app.shot(path.join(shotsDir, `r14-cut-beat-k7-ui-review-disabled-mirage-${size}.png`))
 } catch (e) {
   check('harness threw', false, String(e?.stack || e))
 } finally {
