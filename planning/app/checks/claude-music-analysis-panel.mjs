@@ -11,7 +11,9 @@ const { starterMusicSection } = await import('../../../src/shared/music/starter.
 //   hw.ps1 check planning/app/checks/claude-music-analysis-panel.mjs <theme> [dpr, e.g. 1.5]
 const theme = process.argv[2] || process.env.MM_CHECK_THEME || 'mirage'
 const dpr = Number(process.argv[3]) > 0 ? process.argv[3] : null
-const tag = dpr ? `${theme}-${Math.round(Number(dpr) * 100)}` : theme
+// UIREVIEW-R14-analysis-NF6-ui: optional window size as the 3rd argument (e.g. 1366x768); dpr '1' = 100 %.
+const size = /^\d+x\d+$/.test(process.argv[4] ?? '') ? process.argv[4] : '1280x800'
+const tag = `${dpr ? `${theme}-${Math.round(Number(dpr) * 100)}` : theme}${size === '1280x800' ? '' : `-${size}`}`
 const wav = path.join(process.env.TEMP ?? '.', `mm-music-analysis-${Date.now()}.wav`)
 {
   const rate = 48000, secs = 8, n = rate * secs, buf = Buffer.alloc(44 + n * 2)
@@ -30,7 +32,7 @@ const wav = path.join(process.env.TEMP ?? '.', `mm-music-analysis-${Date.now()}.
   }
   writeFileSync(wav, buf)
 }
-const app = await startFresh({ port: 9395, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_ENABLE_LOCK: '1', MM_TEST_WINDOW_SIZE: '1280x800', ...(dpr ? { MM_TEST_DPR: dpr } : {}) } })
+const app = await startFresh({ port: 9395, env: { MM_FLAG_MUSIC_STUDIO: '1', MM_ENABLE_LOCK: '1', MM_TEST_WINDOW_SIZE: size, ...(dpr ? { MM_TEST_DPR: dpr } : {}) } })
 const results = []
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass, detail }); console.log(pass ? 'PASS' : 'FAIL', name, detail === undefined ? '' : JSON.stringify(detail)) }
 const has = (t) => app.ev(`return !!document.querySelector('[data-testid="${t}"]')`)
@@ -145,11 +147,17 @@ try {
   await wait(300)
   await app.shot(path.join(shotsDir, `music-analysis-corrected-${tag}.png`))
   // Same state in the Light theme (tokens only: the chips and buttons must stay readable).
-  const was = await app.ev(`const t = document.documentElement.dataset.theme ?? ''; document.documentElement.dataset.theme = 'light'; return t`)
-  await wait(500)
-  await app.shot(path.join(shotsDir, 'music-analysis-corrected-light.png'))
-  await app.ev(`document.documentElement.dataset.theme = ${JSON.stringify(was)}; return true`)
-  await wait(300)
+  if (tag === 'mirage') {
+    const was = await app.ev(`const t = document.documentElement.dataset.theme ?? ''; document.documentElement.dataset.theme = 'light'; return t`)
+    await wait(500)
+    await app.shot(path.join(shotsDir, 'music-analysis-corrected-light.png'))
+    await app.ev(`document.documentElement.dataset.theme = ${JSON.stringify(was)}; return true`)
+    await wait(300)
+  }
+  // UIREVIEW: keyboard focus on a chord button (focus ring visible per theme).
+  await app.ev(`document.querySelector('[data-testid="music-chord-${id}-1"]')?.focus({ focusVisible: true }); return true`)
+  await wait(200)
+  await app.shot(path.join(shotsDir, `music-analysis-focus-${tag}.png`))
   await click(`music-reset-${id}`)
   check('Reset to detected restores the detected tempo', (await text(`music-bpm-${id}`)) === bpm, await text(`music-bpm-${id}`))
 } catch (error) {
