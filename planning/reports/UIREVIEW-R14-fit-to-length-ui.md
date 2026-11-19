@@ -48,5 +48,8 @@ Re-checked: queue/0200a6b still `Status: queued` with `Depends: R14-music-remix-
 ## Session 7 (2026-11-18, claude-opus): still waiting — deadlock unresolved
 Re-checked: queue/0200a6b still `Status: queued`, `Depends: R14-music-remix-to-length` (CODEX-LOG line 754 still the latest line for it: partial); Glob finds no `planning/app/shots/fit-to-length-*.png`. Nothing new; no in-scope step exists (Owns cannot edit 0200a6b). **Manager:** unblock 0200a6b and move this review to queue-hold.
 
+## Session 8 (2026-11-18, claude-opus): still waiting — deadlock unresolved
+Re-checked: queue/0200a6b still `Status: queued`, `Depends: R14-music-remix-to-length` (CODEX-LOG line 754 still the latest line for it: partial); Glob finds no `planning/app/shots/fit-to-length-*.png`. Nothing new. The working tree has runner-made changes (shots, reports, the ux-export-versions check); they are not mine and are not committed. **Manager:** unblock 0200a6b (satisfy or drop its Depends) and move this review to queue-hold; this task cannot make progress on its own.
+
 ## Follow-ups
 None created (waiting is not partial; the review file itself is the follow-up of 0200a6b).

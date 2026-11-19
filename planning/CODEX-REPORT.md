@@ -8,4 +8,4 @@ The Fit to length dialog, its shots (planning/app/shots/fit-to-length-*.png), bu
 
 Session 4: still waiting. Likely deadlock: 0200a6b `Depends: R14-music-remix-to-length`, which is logged `partial` (its remainder is 0200a6b itself), so the runner skips 0200a6b and re-promotes this review. Manager: treat R14-music-remix-to-length as done for Depends (or drop it from 0200a6b) and move this review to queue-hold.
 
-Sessions 5-6: still waiting, nothing new; deadlock unresolved.
+Sessions 5-8: still waiting, nothing new; deadlock unresolved.
