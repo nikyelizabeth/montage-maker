@@ -1,5 +1,5 @@
-﻿## STATE (updated 2026-11-19T22:15:00Z by cursor)
-Last commit: 8bfb3d7c8 REVIEW-1.6.16: Output sha + STATE (claude-opus)
+﻿## STATE (updated 2026-11-19T22:20:00Z by cursor)
+Last commit: 15cd78fb2 QA-1.6.16: waiting on FIX-REVIEW-1.6.16-ml in queue-hold (cursor)
 Done: none (gates not started)
 Next action: wait for FIX-REVIEW-1.6.16-ml to leave queue-hold, land, and log Result: done; then re-run QA gates
 Failing: none (not started)
