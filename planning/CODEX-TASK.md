@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-19T22:15:00Z by cursor)
-Last commit: e808731a7 PREP-1.6.16: waiting — Depends QA-1.6.16 not done (cursor)
+﻿## STATE (updated 2026-11-19T22:16:00Z by cursor)
+Last commit: (pending) PREP-1.6.16: 2nd wait — QA-1.6.16 still not done (cursor)
 Done: none (prep not started — Depends unmet)
-Next action: stop Result: waiting; Depends QA-1.6.16 not done (still waiting / H1 HIGH open via held FIX-REVIEW-1.6.16-ml)
+Next action: stop Result: waiting (2nd); Depends QA-1.6.16 still not done (held FIX-REVIEW-1.6.16-ml / H1 HIGH); manager should hold PREP until QA done (drafts)
 Failing: none (not started)
-Files in progress (uncommitted): none for this task (entry tree dirty ~428 unrelated paths — not ours)
+Files in progress (uncommitted): planning/CODEX-TASK.md, planning/reports/PREP-1.6.16.md, planning/CODEX-LOG.md (wait docs only; ~430 unrelated dirty paths not ours)
 
 # Task
 Status: ready
