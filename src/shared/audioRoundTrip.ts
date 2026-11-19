@@ -54,6 +54,47 @@ export function findRoundTrip(impulse: ArrayLike<number>, recorded: ArrayLike<nu
   return { ok: true, samples: best, confidence: Math.round(confidence * 1000) / 1000 }
 }
 
+// 3715c1a: repeated pings (hardware insert). In WASAPI shared mode the return can be lost or shift by tens to hundreds of
+// samples between pings (Scarlett evidence 3715c1), so one ping is not trusted: up to PING_ATTEMPTS pings, a value is
+// returned only when PING_AGREE of them agree within PING_TOLERANCE samples. Silent pings (no loopback) are counted.
+export const PING_ATTEMPTS = 5
+export const PING_AGREE = 3
+export const PING_TOLERANCE = 1
+
+/** One ping: the measured round trip in samples, or null when nothing came back (silent). */
+export type PingSample = number | null
+export type PingConsensus =
+  | { ok: true; samples: number; attempts: number; silent: number }
+  | { ok: false; reason: 'silent' | 'unstable'; error: string; attempts: number; silent: number; min?: number; max?: number }
+
+export const UNSTABLE_PING_ADVICE = 'Use an exclusive-mode or ASIO device for hardware inserts.'
+
+/**
+ * Consensus of the pings so far. Returns null while more pings are needed (fewer than PING_ATTEMPTS and no agreement yet),
+ * so the caller stops early once PING_AGREE pings agree. The agreed value is the median of the agreeing group.
+ * `reason: 'silent'` = no ping heard at all (the caller names the channels); `'unstable'` = heard but no agreement.
+ */
+export function pingConsensus(pings: readonly PingSample[]): PingConsensus | null {
+  const attempts = pings.length
+  const heard = pings.filter((p): p is number => typeof p === 'number' && Number.isFinite(p))
+  const silent = attempts - heard.length
+  let group: number[] = []
+  for (const v of heard) {
+    const g = heard.filter((x) => Math.abs(x - v) <= PING_TOLERANCE)
+    if (g.length > group.length) group = g
+  }
+  if (group.length >= PING_AGREE) {
+    const sorted = [...group].sort((a, b) => a - b)
+    return { ok: true, samples: Math.round(sorted[Math.floor(sorted.length / 2)]!), attempts, silent }
+  }
+  if (attempts < PING_ATTEMPTS) return null
+  if (heard.length === 0) return { ok: false, reason: 'silent', error: NO_LOOPBACK, attempts, silent }
+  const min = Math.min(...heard), max = Math.max(...heard)
+  if (max - min <= PING_TOLERANCE) return { ok: false, reason: 'unstable', error: `Only ${heard.length} of ${attempts} pings came back. ${UNSTABLE_PING_ADVICE}`, attempts, silent, min, max }
+  const lost = silent > 0 ? ` ${silent} of ${attempts} pings came back silent.` : ''
+  return { ok: false, reason: 'unstable', error: `The round trip changed between measurements (${min}..${max} samples).${lost} ${UNSTABLE_PING_ADVICE}`, attempts, silent, min, max }
+}
+
 export interface RoundTripKey { backend: string; driver: string; bufferFrames: number; sampleRate: number }
 export interface MeasuredRoundTrip extends RoundTripKey { samples: number; measuredAt: string }
 

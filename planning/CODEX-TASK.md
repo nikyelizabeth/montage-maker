@@ -1,40 +1,39 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (cp2 commit) R14-exchange cp2: help + protected path, report, follow-up (cp1 c9ef496f1)
-Done: cp1, cp2. Full npm test 6034/0 fail, build ok.
-Next action: none, task done; follow-up planning/queue/4001gb-R14-exchange-ui.md.
+Last commit: (this commit) 3715c1a cp1 ping consensus
+Done: cp1
+Next action: cp2 InsertEditor ping row warning for wasapi-shared + error text; then cp3 help.
 Failing: none
 Files in progress (uncommitted): none
 
-# Task
-Status: done
-Output: c9ef496f1 + cp2 commit
+# 3715c1a FIX: hardware insert ping is unreliable in WASAPI shared mode (Scarlett evidence)
+
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: R14-exchange
-Release: 1.6.16
+Id: 3715c1a-FIX-hw-insert-ping-shared-mode
+Release: 1.6.12 follow-up (not a release blocker)
 Lane: A
 Size: medium
-Depends: R12b-stems-midi
-Owns: src/shared/**/exchange*, src/main/**/exchange*, test/**/exchange*, docs/help/**/exchange*, planning/reports/R14-exchange.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL without owner review; plaintext protected media in packages
-Patent: none known
-Tests: npm run typecheck; targeted tests; full npm test + build before last commit; test:native if native touched
-Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
-Cursor-suitable: no
+Depends: 3715c1 (done: planning/reports/R12b-hardware-inserts-ping.md)
+Owns: src/main/audioDevices.ts (pingHardwareInsert only), src/shared/audioRoundTrip.ts, src/renderer/src/components/music/fx/insertHardware.ts, src/renderer/src/components/music/fx/InsertEditor.tsx (hardware insert ping row only), test/hardwareInsert*.test.ts, test/hardwareInsertEditor.test.tsx, docs/help/music/hardware-insert.md, planning/reports/3715c1a-*.md, planning/hw-results/
+Must-not-touch: native/audio-service/** (no engine change from this evidence alone), device/driver settings, the stored device round trip (DAW-ASIO2d)
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/hardwareInsert.test.ts test/hardwareInsertEditor.test.tsx
 
-# Goal
-Stem/project exchange package (encrypted when protected).
+## Evidence (3715c1, 2026-11-18, Solo 3rd gen, Output R -> Input 2)
+- WASAPI exclusive 1152: 10/10 pings 10127 samples, spread 0; real-time bounce null test PASS 3/3 (every click lag 0, -55.9 dB).
+- WASAPI shared 441 (app default): pings lost (4/10 silent) and unstable (9641/9994/9997/10085); within one playback the return jumps by 88/353/441 samples between clicks; null -2.4 dB; engine xruns 0.
+- Result JSONs: planning/hw-results/HW-INSERT-PING-3715c1-*.json. Check tool: planning/app/checks/hw-insert-ping-scarlett.mjs.
 
 ## Checkpoints
-1. Package write/read round-trip. Done when tests PASS.
-2. Help + protected path. Done when encrypted fixture PASS.
+1. Ping robustness (main, pure helper in audioRoundTrip): the hardware insert ping measures N=5 times (stop early after 3 identical), returns the value only when at least 3 agree within 1 sample, else an error "The round trip changed between measurements (x..y samples). Use an exclusive-mode or ASIO device for hardware inserts." Silent pings are counted and reported. Done when: unit test with a fake service returning [812,812,812] -> 812; [812,900,812,1253,812] -> 812 (3 agree); [812,900,1253,0-silent,0-silent] -> error naming the spread; the device round trip store is still untouched.
+2. UI: the insert editor's ping row shows the error text and, when the open backend is wasapi-shared, a short warning icon with tooltip ("Shared mode can shift the round trip; exclusive or ASIO recommended") via the shared Tooltip/Icon components (no new controls, ux-guidelines). Done when: hardwareInsertEditor test asserts the warning for wasapi-shared and none for wasapi-exclusive/asio.
+3. Help: docs/help/music/hardware-insert.md gains the shared-mode note and the "measurements disagree" message. Done when: help text present; COVERAGE unchanged or updated.
+4. Owner-attended re-measure (only when the manager says the Scarlett and cable are present; QUIET a few minutes): run the 3715c1 check on wasapi-shared 441 and wasapi-exclusive 1152; the new ping refuses the shared result (or returns a stable one) and exclusive still passes. Done when: report with result JSONs. If the owner is not available, finish 1-3, set Result partial and leave cp4 in a queue-hold file.
 
+## Manager decisions (already made in 3715c1)
+- No engine change: the shared-mode jumps are a backend/driver effect (exclusive is sample-exact through the same insert code). If a later task wants to investigate the input/output stream offset in shared mode, that is a native task with its own design.
+- Shared mode stays the default backend; hardware inserts are not hidden there, only warned and guarded.
+- The 2f xrun filter does not count these jumps; do not change it here.
 
-## Binding rules (every task)
-- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
-- Read docs/MAP.md + touched module README/contracts before code; narrow Owns; reuse shared registries/tokens.
-- No protected plaintext on disk/shared cache; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
-- Licence-clean only; no GPL without owner review; no trademark product names in UI/help.
-- Patent: build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
-- User-visible feature ships docs/help + COVERAGE + harness shots.
-- Commit after tests with "<release> <area>: <Id> ... (<Agent>)".
+## Manager 2026-11-18 16:45
+Owner was present with Scarlett + Output R -> Input 2 loopback at 16:45 PT. Step 4 re-measure: only if the manager has confirmed presence again in this file or the owner said so in chat; otherwise finish steps 1-3 and leave step 4 as a follow-up note (Result partial).
