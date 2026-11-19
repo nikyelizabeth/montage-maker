@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-19T10:00 by claude-opus)
-Last commit: (this commit) FIX-REVIEW-1.6.16-ml cp5b lows L7/L8/L11/L12/L13/L15/L16
-Done: cp1 (H1), M6, L9, L10 (4df411ff7); cp2 M1 + cp3 M2/M3/L6/L14 (ff456ec78); cp4 M4, M5, M7, M8 (e65db1f58); cp5a L1-L5 (7355c36fa); cp5b L7, L8, L11, L12, L13, L15, L16
-Next action: harness check for watermark in preview (write planning/app/checks/fix1616-watermark-preview.mjs, npm run build, hw.ps1 check), help page wording (burn-in watermark picker), docs:map, full npm test + build, report, UIREVIEW queue file, Status done
+﻿## STATE (updated 2026-11-19T15:00 by claude-opus)
+Last commit: (this commit) FIX-REVIEW-1.6.16-ml: lint:boundaries fix (watermark picker via store/exportRequest) + help wording
+Done: cp1 (H1), M6, L9, L10 (4df411ff7); cp2 M1 + cp3 M2/M3/L6/L14 (ff456ec78); cp4 M4, M5, M7, M8 (e65db1f58); cp5a L1-L5 (7355c36fa); cp5b L7, L8, L11, L12, L13, L15, L16 (3c89050a4); runner autocheck fix (ExportSetup IPC moved to pickWatermarkImage); help pages (burn-in watermark/range/order/length, analysis tempo/upgrade)
+Next action: harness check for watermark in preview (write planning/app/checks/fix1616-watermark-preview.mjs, npm run build, hw.ps1 check), docs:map, full npm test + build, report, UIREVIEW queue file, Status done
 Failing: none
 Files in progress (uncommitted): none
 
@@ -75,3 +75,8 @@ Fix the findings of planning/reports/REVIEW-1.6.16.md. Read its Findings section
 - M7: the watermark path is chosen by a main-process dialog. The window never types a path.
 - M5/M6: caps come with a visible notice; never silently drop modulation or labels.
 - Nothing is exposed to automation; assists stay user-initiated.
+
+
+## Runner automatic check FAILED (2026-11-19T14:43:37) — FIXED 2026-11-19T15:00
+After commit(s) 0056b26..3c89050: typecheck exit 0, lint:boundaries exit 1 (ExportSetup.tsx window.api 3 -> 4). Fixed: watermark picker moved to store/exportRequest.ts pickWatermarkImage(); lint:boundaries "ratchet ok", typecheck exit 0.
+

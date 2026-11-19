@@ -25,6 +25,12 @@ export function retestExportFormats(): void {
   void window.api.perf.retest()
 }
 
+/** Burn-in watermark (M7): the main-process picture dialog (images only, never protected items); '' when cancelled. */
+export async function pickWatermarkImage(): Promise<string> {
+  const [file] = await window.api.pickFiles('watermark')
+  return file ?? ''
+}
+
 /**
  * What the export dialog is set to. The toolbar estimate reads the same settings, so both describe the
  * export that would actually be queued. Kept per project file while the app runs; never saved in the project.

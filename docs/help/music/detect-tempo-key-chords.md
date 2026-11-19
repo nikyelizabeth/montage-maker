@@ -19,7 +19,7 @@ Each value has a confidence from 0 to 100 %. Below 50 % the chip reads **uncerta
 
 ### Correct a result
 
-- **Tempo**: **Halve** or **Double** fixes the common half-speed or double-speed reading. You can also type a tempo (20 to 400 BPM) and press **Set tempo**. The beat grid is rebuilt from the new tempo.
+- **Tempo**: **Halve** or **Double** fixes the common half-speed or double-speed reading. You can also type a tempo (20 to 400 BPM) and press **Set tempo**. The beat grid is rebuilt from the new tempo. After you add, move or delete beats by hand, your beats set the tempo, so these tempo controls are off (hover them to see why): undo the beat edits or **Reset to detected** first.
 - **Key**: choose another key, or **No key**.
 - **Chord**: click a chord segment, then choose the right chord (or **No chord**). Chords you set are marked with `*`.
 - Corrected values show a **corrected** chip. Changing one part keeps your other corrections.
@@ -27,7 +27,7 @@ Each value has a confidence from 0 to 100 %. Below 50 % the chip reads **uncerta
 
 ![Tempo halved: the chip reads corrected](images/detect-tempo-key-chords-corrected.png)
 
-Results and corrections are kept per audio content. Picking the same sample later shows them again without a new analysis, and **Analyse** stays disabled while a result is shown (**Reset to detected** undoes your changes).
+Results and corrections are kept per audio content. Picking the same sample later shows them again without a new analysis, and **Analyse** stays disabled while a result is shown (**Reset to detected** undoes your changes). A sample analysed by an older version (before bars and onsets were detected) keeps **Analyse** available: press it to find its bars and onsets; your corrections are kept.
 
 ## Beats, bars and onsets
 

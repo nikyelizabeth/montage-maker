@@ -18,7 +18,7 @@ import { fpsChoices, HIGH_FPS_NOTE } from '../../../shared/setup'
 import { PlainOutputNote } from './ProtectionDialogs'
 import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
-import { editExportDraft, resolveExport, retestExportFormats, setExportDialogOpen, useExportDraft, useSharedEstimate } from '../store/exportRequest'
+import { editExportDraft, pickWatermarkImage, resolveExport, retestExportFormats, setExportDialogOpen, useExportDraft, useSharedEstimate } from '../store/exportRequest'
 import type { DeliverableVariant, SpaceStatus } from '../../../shared/estimate'
 import {
   cleanFileName,
@@ -1004,7 +1004,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
                   data-testid="export-burn-in-wm-image-pick"
                   title="Choose a PNG, JPG, WebP or BMP picture for the watermark"
                   onClick={async () => {
-                    const [file] = await window.api.pickFiles('watermark')
+                    const file = await pickWatermarkImage()
                     if (file) setBurnIn({ watermark: { ...b.watermark, imagePath: file } })
                   }}
                 >
