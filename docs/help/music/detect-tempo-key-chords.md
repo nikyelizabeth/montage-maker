@@ -7,28 +7,27 @@ Find the tempo, beats, bars, key and chords of an audio sample in your Library. 
 1. In Music Studio, open a MIDI clip in the **MIDI Editor**. Then open **More ▾ → Sampler → Sample library**.
 2. Pick a sample (click its name). Under **Find loop**, press **Analyse**. You can also search **Detect tempo and Key & chords** in Ctrl K while a sample is picked.
 3. The panel shows:
-   - **Detect tempo**: the tempo in bpm and a confidence chip.
-   - **Key**: the key, with its own confidence chip.
-   - **Key & chords**: the first 16 chord segments in order. **N** means "no chord" (silence, or no clear match).
+   - **Detect tempo**: the tempo in BPM and a confidence chip.
+   - **Key & chords**: the key (with its own confidence chip), then the first 16 chord segments in order. **No chord** means silence or no clear match.
 4. The sample's row also shows the result (for example "120 BPM Key: C major").
 
 ![Detected tempo, key and chords for a sample](images/detect-tempo-key-chords.png)
 
 ### Confidence
 
-Each value has a confidence from 0 to 100 %. Below 50 % the chip reads **uncertain** and is shown muted, so check that value by ear. Chord buttons with low confidence are shown plain. Hover over a chord to see its time span and confidence.
+Each value has a confidence from 0 to 100 %. Below 50 % the chip reads **uncertain** and is shown muted, so check that value by ear. Chord buttons with low confidence end in **?**. Hover over a chord to see its time span and confidence.
 
 ### Correct a result
 
-- **Tempo**: **Halve** or **Double** fixes the common half-speed or double-speed reading. You can also type a tempo (20 to 400 bpm) and press **Set tempo**. The beat grid is rebuilt from the new tempo.
+- **Tempo**: **Halve** or **Double** fixes the common half-speed or double-speed reading. You can also type a tempo (20 to 400 BPM) and press **Set tempo**. The beat grid is rebuilt from the new tempo.
 - **Key**: choose another key, or **No key**.
-- **Chord**: click a chord segment, then choose the right chord (or **No chord (N)**). Chords you set are marked with `*`.
+- **Chord**: click a chord segment, then choose the right chord (or **No chord**). Chords you set are marked with `*`.
 - Corrected values show a **corrected** chip. Changing one part keeps your other corrections.
 - **Reset to detected** removes all your corrections for this sample. The detection itself is never changed, so you can always reset.
 
 ![Tempo halved: the chip reads corrected](images/detect-tempo-key-chords-corrected.png)
 
-Results and corrections are kept per audio content. Picking the same sample later shows them again without a new analysis, and **Analyse** then shows the stored result.
+Results and corrections are kept per audio content. Picking the same sample later shows them again without a new analysis, and **Analyse** stays disabled while a result is shown (**Reset to detected** undoes your changes).
 
 ## Beats, bars and onsets
 
