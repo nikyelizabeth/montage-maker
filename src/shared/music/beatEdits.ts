@@ -46,6 +46,15 @@ export function editSetDownbeat(m: EffectiveMusic, index: number): MusicCorrecti
   return withBeats(m, [...m.beats], m.beats[index])
 }
 
+/** Most onset ticks the beat overlay draws (L15): a dense file's onsets are evenly thinned for display only. */
+export const ONSETS_SHOWN = 800
+
+/** At most `max` of `list`, evenly spread and in order (display only; snapping still uses every onset). */
+export function shownOnsets(list: readonly number[], max = ONSETS_SHOWN): number[] {
+  if (list.length <= max) return [...list]
+  return Array.from({ length: max }, (_, k) => list[Math.round((k * (list.length - 1)) / (max - 1))]!)
+}
+
 /** Changes the beats per bar (1..16), keeping the current bar phase. */
 export function editBeatsPerBar(m: EffectiveMusic, beatsPerBar: number): MusicCorrection | null {
   const n = Math.floor(beatsPerBar)

@@ -96,7 +96,8 @@ export function fitPlanCommand(section: MusicSection, clipId: string, plan: FitP
     commands.push({
       op: 'addClip',
       trackId: track.id,
-      clip: { id, media: { ...clip.media }, sourceStart: clip.sourceStart + p.sourceStart, length: p.length, start: clip.start + p.start, anchor: clip.anchor, gainDb: clip.gainDb, fadeIn, fadeOut }
+      // L13: every other key of the clip (game metadata, keys newer builds add) goes on each piece; position and fades are the plan's.
+      clip: { ...structuredClone(clip), id, media: { ...clip.media }, sourceStart: clip.sourceStart + p.sourceStart, length: p.length, start: clip.start + p.start, anchor: clip.anchor, gainDb: clip.gainDb, fadeIn, fadeOut }
     })
     if (fadeIn > 0 || fadeOut > 0) commands.push({ op: 'setClipFades', id, fadeIn, fadeOut, fadeInShape: first ? clip.fadeInShape ?? 'linear' : 'equalPower', fadeOutShape: keepOut ? clip.fadeOutShape ?? 'linear' : 'equalPower' })
   })

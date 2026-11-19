@@ -9,7 +9,7 @@ import { Button } from '../../ui/Button'
 import { Badge } from '../../ui/Display'
 import { Select } from '../../ui/Fields'
 import { snapSample, type SnapUnit } from '../../../../shared/music/beatSnap'
-import { editAddBeat, editBeatsPerBar, editMoveBeat, editRemoveBeat, editSetDownbeat } from '../../../../shared/music/beatEdits'
+import { editAddBeat, editBeatsPerBar, editMoveBeat, editRemoveBeat, editSetDownbeat, shownOnsets } from '../../../../shared/music/beatEdits'
 import type { EffectiveMusic, MusicCorrection } from '../../../../shared/music/musicAnalysisStore'
 
 /** Beat buttons drawn; a very long file shows the first ones and says so. */
@@ -107,7 +107,7 @@ export function BeatOverlay({ id, music, onEdit, canUndo, onUndo }: {
           }}
           onPointerUp={endDrag}
           onPointerLeave={() => setDrag(null)}>
-          {music.onsets.map((s) => <span key={`o${s}`} className="beat-onset" style={{ left: pct(s) }} aria-hidden="true" />)}
+          {shownOnsets(music.onsets).map((s) => <span key={`o${s}`} className="beat-onset" style={{ left: pct(s) }} aria-hidden="true" />)}
           {shown.map((s, i) => {
             const at = drag && drag.index === i ? drag.sample : s
             return (

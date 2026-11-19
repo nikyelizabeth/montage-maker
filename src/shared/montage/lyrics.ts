@@ -300,7 +300,6 @@ export function applyLyricOp(list: readonly LyricEvent[] | undefined, op: LyricO
     let text = cur.text
     let source = cur.source
     let words = cur.words
-    const textChanged = op.text !== undefined
     if (op.t !== undefined) {
       if (typeof op.t !== 'number' || !Number.isFinite(op.t) || op.t < 0) return fail('start time must be a non-negative number of seconds')
       t = round3(op.t)
@@ -326,7 +325,8 @@ export function applyLyricOp(list: readonly LyricEvent[] | undefined, op: LyricO
       }
       source = op.source
     }
-    if (textChanged) {
+    // L7: word timings are dropped only when the text really changed (a re-commit of the same text keeps the split).
+    if (text !== cur.text) {
       words = undefined
     } else if (words?.length) {
       const dt = round3(t - cur.t)
@@ -394,6 +394,8 @@ export function applyLyricOp(list: readonly LyricEvent[] | undefined, op: LyricO
       op.type === 'clearWords'
         ? undefined
         : cleanLyricWords(op.words, { t: cur.t, ...(cur.end !== undefined ? { end: cur.end } : {}) })
+    // L7: a setWords whose words all fall outside the line is refused (clearWords removes them on purpose).
+    if (op.type === 'setWords' && !words?.length) return fail('none of the word timings fit this lyric line')
     const next = prev.slice()
     next[i] = withWords(
       { id: cur.id, t: cur.t, ...(cur.end !== undefined ? { end: cur.end } : {}), text: cur.text, source: cur.source },

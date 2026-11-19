@@ -1791,6 +1791,9 @@ function lyricDefs(): OpDef[] {
   const END = { t: 'num', min: 0, max: 86_400, optional: true } as const
   const TEXT = { t: 'str', max: 500 } as const
   const list = (p: Project | Draft<Project>): LyricEvent[] | undefined => arr(p).lyrics
+  // L8: splitWords / setWords replace word timings the user may have tuned: refused unless `replace` is set.
+  const hasWords = (p: Project | Draft<Project>, id: unknown): boolean => !!list(p)?.find((e) => e.id === id)?.words?.length
+  const WORDS_EXIST = 'This lyric line already has word timings. Set replace to true to replace them.'
   const write = (d: Draft<Project>, next: LyricEvent[]): void => {
     const a2 = arr(d)
     if (next.length) a2.lyrics = next
@@ -1897,13 +1900,15 @@ function lyricDefs(): OpDef[] {
       params: {
         id: ID,
         mode: { t: 'str', max: 16, oneOf: ['even', 'syllable'] },
-        snapBeats: { t: 'strs', max: 8_000, optional: true }
+        snapBeats: { t: 'strs', max: 8_000, optional: true },
+        replace: { t: 'bool', optional: true }
       },
       risk: () => 'safe',
       check: (p, a) => {
         const mode = a.mode as 'even' | 'syllable'
         const snap = parseSnapBeatStrs(a.snapBeats)
         if (snap === null) return 'snapBeats must be non-negative montage seconds'
+        if (hasWords(p, a.id) && a.replace !== true) return WORDS_EXIST
         const r = applyLyricOp(list(p), {
           type: 'splitWords',
           id: a.id as string,
@@ -1935,18 +1940,21 @@ function lyricDefs(): OpDef[] {
       target: 'project',
       params: {
         id: ID,
-        wordsJson: { t: 'str', max: 64_000, empty: true }
+        wordsJson: { t: 'str', max: 64_000, empty: true },
+        replace: { t: 'bool', optional: true }
       },
       risk: () => 'safe',
       check: (p, a) => {
         const words = parseWordsJson(a.wordsJson)
         if (words === null) return 'wordsJson must be a JSON array of word objects'
-        const r = applyLyricOp(list(p), { type: 'setWords', id: a.id as string, words })
+        if (hasWords(p, a.id) && a.replace !== true) return WORDS_EXIST
+        const r = applyLyricOp(list(p), words.length ? { type: 'setWords', id: a.id as string, words } : { type: 'clearWords', id: a.id as string })
         return r.ok ? null : r.reason
       },
       apply: (d, a) => {
         const words = parseWordsJson(a.wordsJson) ?? []
-        const r = applyLyricOp(list(d), { type: 'setWords', id: a.id as string, words })
+        // An empty list clears (as described); a non-empty one whose words all fall outside the line is refused (L7).
+        const r = applyLyricOp(list(d), words.length ? { type: 'setWords', id: a.id as string, words } : { type: 'clearWords', id: a.id as string })
         if (!r.ok) return fx(0, 0, 0, r.reason)
         write(d, r.next)
         return fx(0, 0, 1, words.length ? 'Edits lyric words' : 'Clears lyric words')

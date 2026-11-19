@@ -58,7 +58,9 @@ export const KNOWN_FEATURES: readonly string[] = [
   JL_FEATURE,
   TRACK_STATE_FEATURE,
   'surround-master',
-  ASPECT_REFRAME_FEATURE
+  ASPECT_REFRAME_FEATURE,
+  'visual-modulation',
+  'crossfade-shape'
 ]
 
 /**
@@ -113,8 +115,20 @@ export function deriveRequires(p: {
   if (projectUsesSubclips(p.media)) out.push(SUBCLIP_FEATURE)
   // R12b: an older build would play (and save) a surround-master project as stereo.
   if ((p.music as { master?: { format?: unknown } } | null | undefined)?.master?.format !== undefined) out.push('surround-master')
+  // FIX-REVIEW-1.6.16 L11: an older build would render the picture unmodulated / the Fit crossfade linear, and save that.
+  const vm = (p.music as { visualModulation?: unknown } | null | undefined)?.visualModulation
+  if (Array.isArray(vm) && vm.length) out.push(VISUAL_MODULATION_FEATURE)
+  const equalPower = (arr: Arrangement | undefined): boolean => !!arr?.music?.some((m) => m.crossfadeShape === 'equalPower')
+  if (equalPower(a) || (Array.isArray(p.sequences) && p.sequences.some((seq) => equalPower((seq as { arrangement?: Arrangement } | null)?.arrangement)))) {
+    out.push(CROSSFADE_SHAPE_FEATURE)
+  }
   return out
 }
+
+/** `requires` stamp: the Music Video's music-driven picture modulation (`music.visualModulation`). */
+export const VISUAL_MODULATION_FEATURE = 'visual-modulation'
+/** `requires` stamp: equal-power crossfades between music pieces (`MusicClip.crossfadeShape`, Fit to length). */
+export const CROSSFADE_SHAPE_FEATURE = 'crossfade-shape'
 
 /** The project with `requires` recomputed (what a save writes); any older list is replaced, files needing unknown features are never saved over. */
 export function withRequires<T extends {

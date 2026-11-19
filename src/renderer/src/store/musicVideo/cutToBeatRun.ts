@@ -28,6 +28,12 @@ export function selectedSceneIds(): string[] {
 
 const secs = (list: readonly number[]): string => list.map((t) => t.toFixed(4)).join(',')
 
+/** The `trim.cutToBeat` limit on its comma-separated `beats` text (oplayer/defs.ts). */
+export const CUT_TO_BEAT_MAX_CHARS = 400_000
+
+export const tooManyBeats = (n: number): string =>
+  `This song has too many beats to cut to at once (${n.toLocaleString('en-US')}). Cut to beat works with songs of up to about 40,000 beats.`
+
 /** Shown when there are no beats (bar button tooltip, Ctrl K note). */
 export const NO_BEATS_REASON = 'No beats: the song has no tempo map yet.'
 
@@ -55,11 +61,14 @@ export function runCutToBeat(s: CutToBeatSettings, beats: readonly number[], bea
     sceneIds = selectedSceneIds()
     if (sceneIds.length === 0) return 'Select a clip first, or choose All scenes.'
   }
+  const list = secs(beats)
+  // L16: the operation takes at most CUT_TO_BEAT_MAX_CHARS of beat text; say so instead of a generic refusal.
+  if (list.length > CUT_TO_BEAT_MAX_CHARS) return tooManyBeats(beats.length)
   const args: Record<string, unknown> = {
     step: String(s.step),
     strength: s.strength,
     tolerance: s.tolerance,
-    beats: secs(beats),
+    beats: list,
     beatsPerBar,
     ...(sceneIds ? { sceneIds } : {})
   }

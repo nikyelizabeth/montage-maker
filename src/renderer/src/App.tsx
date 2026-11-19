@@ -2,6 +2,7 @@ import { castDraft } from 'immer'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { toggleFocus, type FocusSnapshot } from '../../shared/focusMode'
 import { getSelection, subscribeSelection } from './store/selection'
+import { fitPreviewRunning } from './store/fitToLength'
 import { focusPanel, useDeriveInspectorKind } from './store/inspectorKind'
 import { assignItems } from '../../shared/assign'
 import type { PerformanceSettings } from '../../shared/perf'
@@ -448,6 +449,9 @@ export default function App(): React.JSX.Element {
     sessionSave.current = createDebouncedSave(() => {
       // While locked the workspace holds an empty stand-in; the sealed autosave must stay as it is.
       if (projectLockRef.current) return
+      // FIX-REVIEW-1.6.16 L12: a Fit to length preview is never autosaved (a crash must not recover the previewed pieces);
+      // ending the preview restores the project and schedules the save again.
+      if (fitPreviewRunning()) return
       window.api.setSession(sessionOf(store.getState())).catch(() => {})
     }, interval, { maxWait: interval })
   }
