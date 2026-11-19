@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) 3715c1a cp1 ping consensus
-Done: cp1
-Next action: cp2 InsertEditor ping row warning for wasapi-shared + error text; then cp3 help.
+Last commit: (this commit) 3715c1a cp2 shared-mode warning; cp1 216e53373
+Done: cp1, cp2
+Next action: cp3 help page shared-mode note + "measurements disagree" message; then report, follow-up for cp4 (owner-attended re-measure) + InsertStrip deviceBackend wiring.
 Failing: none
 Files in progress (uncommitted): none
 

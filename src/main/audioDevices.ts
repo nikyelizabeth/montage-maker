@@ -320,7 +320,7 @@ export class DeviceController {
    * 3715c1a: pings up to 5 times (stops once 3 agree within 1 sample, pingConsensus); disagreeing pings are refused with
    * the spread, because WASAPI shared mode can lose or shift the return between pings.
    */
-  async pingHardwareInsert(sendOutput: number, returnInput: number): Promise<Result<{ samples: number; sampleRate: number; confidence: number; attempts: number; silent: number }>> {
+  async pingHardwareInsert(sendOutput: number, returnInput: number): Promise<Result<{ samples: number; sampleRate: number; confidence: number; attempts: number; silent: number; backend: string }>> {
     if (!this.allowMeasure()) return fail('Stop recording before measuring the hardware insert.')
     if (!this.roundTripKeyNow()) return fail('Open an audio device first.')
     if (!this.current.inputId) return fail('Choose an input device first: the ping records the return input.')
@@ -344,7 +344,7 @@ export class DeviceController {
       return fail(verdict.error)
     }
     if (verdict.samples > HW_INSERT_MAX_LATENCY) return fail('The round trip is longer than a hardware insert can compensate.')
-    return { ok: true, value: { samples: verdict.samples, sampleRate: rate, confidence, attempts: verdict.attempts, silent: verdict.silent } }
+    return { ok: true, value: { samples: verdict.samples, sampleRate: rate, confidence, attempts: verdict.attempts, silent: verdict.silent, backend: this.current.backend ?? '' } }
   }
 
   /** One hardware insert ping: the found round trip, or null when no loopback signal was found (silent ping). */

@@ -1,14 +1,15 @@
 import { Children, Fragment, useEffect, useRef, useState } from 'react'
 import { INSERT_PARAMS, fullParams, type InsertPreset, type MusicInsert, type ParamSpec, type UserInsertPreset } from '../../../../../shared/audioInserts'
 import { convWantsUserIr } from '../../../../../shared/music/convIr'
-import { Button, ContextMenu, Knob, Menu, SegmentedControl, Select, Switch, TextField, type MenuEntry } from '../../../ui'
+import { Button, ContextMenu, Knob, Menu, SegmentedControl, Select, Switch, TextField, Tooltip, type MenuEntry } from '../../../ui'
+import { Icon } from '../../icons'
 import {
   AB_START, INSERT_NAMES, KNOB_STEP, MIX_UNIT, abSwitch, changeTo, choiceKind, defaultSettings, formatParam, isChoice, knobOf, laneOffered, presetSettings,
   presetsOfType, settingsOf, valueOfKnob, type AbState, type InsertSettings
 } from './insertEditorModel'
 import { registerFxEditor, takeFxAction, type FxEditorAction } from './fxFocus'
 import { mbParamRows } from './multibandModel'
-import { HW_LATENCY, HW_MONO, HW_RATE, HW_RETURN, HW_SEND, channelChoices, defaultHardwarePing, roundTripText, roundTripWarning, sendHint, type HardwarePing } from './insertHardware'
+import { HW_LATENCY, HW_MONO, HW_RATE, HW_RETURN, HW_SEND, channelChoices, defaultHardwarePing, roundTripText, roundTripWarning, sendHint, sharedModeWarning, type HardwarePing } from './insertHardware'
 import { ProModifiedHint } from '../ProModifiedHint'
 import { insertUsesProSettings, type MusicUxLevel } from '../musicUxLevels'
 import { useMusicUxLevel } from '../musicUxLevelStore'
@@ -49,6 +50,8 @@ export interface InsertEditorProps {
   hardwarePing?: HardwarePing | null
   /** The open device's rate in Hz (0 / absent = unknown: no "measured at another rate" check). */
   deviceRate?: number
+  /** The open device's backend id (e.g. 'wasapi-shared'); absent = the backend the last ping reported. */
+  deviceBackend?: string
 }
 
 /** The Key source picker's data: the stored source (null = None), the tracks it may name, why a stored key does not play. */
@@ -190,7 +193,7 @@ function ParamControl({ spec, value, onCommit, onMenu, testId, title, format, wi
  * Generic editor of one built-in effect, built from its parameter table (labels, units, ranges, choices): every parameter,
  * dry/wet, the preset menu (factory + this profile's presets), A/B compare and reset. Docked under the insert in the strip.
  */
-export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, presets, children, uxLevel, keySource, hardwarePing, deviceRate }: InsertEditorProps): React.JSX.Element {
+export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, presets, children, uxLevel, keySource, hardwarePing, deviceRate, deviceBackend }: InsertEditorProps): React.JSX.Element {
   const sessionLevel = useMusicUxLevel()
   const level = uxLevel ?? sessionLevel
   const name = INSERT_NAMES[ins.type]
@@ -378,7 +381,7 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
       {ins.type === 'multiband' ? (
         <MultibandParams ins={ins} control={control} mix={mixControl} />
       ) : ins.type === 'hardware' ? (
-        <HardwareParams values={values} control={control} mix={mixControl} onChange={onChange} ping={hardwarePing === undefined ? defaultHardwarePing() : hardwarePing} deviceRate={deviceRate ?? 0} />
+        <HardwareParams values={values} control={control} mix={mixControl} onChange={onChange} ping={hardwarePing === undefined ? defaultHardwarePing() : hardwarePing} deviceRate={deviceRate ?? 0} deviceBackend={deviceBackend} />
       ) : (
         <div className="fx-params">
           {specs.map((s, k) => (s.hidden || (conv && k === sourceIndex) ? null : s.key === 'keySource' && keySource ? (
@@ -401,19 +404,23 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
  * the send / return levels, channels and dry/wet. A new send or return makes the old round trip meaningless, so the same undo
  * step clears it ("Not measured" until the next ping). A ping result is one undo step too.
  */
-function HardwareParams({ values, control, mix, onChange, ping, deviceRate }: {
+function HardwareParams({ values, control, mix, onChange, ping, deviceRate, deviceBackend }: {
   values: number[]
   control: (k: number, shortLabel?: string) => React.JSX.Element
   mix: React.ReactNode
   onChange: (change: InsertChange, label: string) => void
   ping: HardwarePing | null
   deviceRate: number
+  deviceBackend?: string
 }): React.JSX.Element {
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
+  const [pingedBackend, setPingedBackend] = useState<string | undefined>(undefined)
   const mono = values[HW_MONO] >= 0.5
   const send = values[HW_SEND], ret = values[HW_RETURN], samples = values[HW_LATENCY], rate = values[HW_RATE]
   const warn = roundTripWarning(samples, rate, deviceRate)
+  // 3715c1a: shared mode is warned (icon + tooltip), never hidden; the device backend wins over the last ping's report.
+  const sharedWarn = sharedModeWarning(deviceBackend ?? pingedBackend)
   const pair = (c: number, word: string): string => (mono ? `${word} ${c}` : `${word}s ${c}-${c + 1}`)
   const route = (k: number, v: string, label: string): void => onChange({ params: { [k]: Number(v), [HW_LATENCY]: 0, [HW_RATE]: 0 } }, label)
   const run = async (): Promise<void> => {
@@ -423,6 +430,7 @@ function HardwareParams({ values, control, mix, onChange, ping, deviceRate }: {
     const r = await ping(send, ret)
     setBusy(false)
     if (r.ok) {
+      if (r.backend) setPingedBackend(r.backend)
       onChange({ params: { [HW_LATENCY]: r.samples, [HW_RATE]: r.sampleRate } }, 'Ping hardware insert')
       setStatus(`Measured ${roundTripText(r.samples, r.sampleRate)}`)
     } else setStatus(r.error)
@@ -445,6 +453,13 @@ function HardwareParams({ values, control, mix, onChange, ping, deviceRate }: {
           onClick={() => void run()}>
           {busy ? 'Pinging…' : 'Ping'}
         </Button>
+        {sharedWarn ? (
+          <Tooltip text={sharedWarn}>
+            <span className="ui-hint ui-tone-warn" role="img" tabIndex={0} aria-label={sharedWarn} data-testid="fx-hw-shared-warning">
+              <Icon name="help" size={14} />
+            </span>
+          </Tooltip>
+        ) : null}
         {warn ? <span className="ui-hint ui-tone-warn" role="note" data-testid="fx-hw-warning">{warn}</span> : null}
       </div>
       {control(3)}
