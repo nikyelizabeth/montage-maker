@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) cp2 timeline apply; cp1 = ab283f311
-Done: deps met (R14-beats-overlay-import 5e68c1845 done, R14-analysis-NF6-ui done); lint:boundaries passes again (stray musicVideo folder gone); cp1 (src/shared/music/fitToLength.ts + test/fitToLength.test.ts 10/10); cp2 (src/shared/music/fitToLengthApply.ts fitPlanCommand/fitInputForRange + test/fitToLengthApply.test.ts 3/3)
-Next action: cp3 — Quick montage "fit music to video": plan -> montage music pieces with an equal-power crossfade, preview + export parity
+Last commit: (this commit) cp3 montage equal-power seams; cp2 = f30abd6ef, cp1 = ab283f311
+Done: deps met; cp1 (fitToLength.ts, 10 tests); cp2 (fitToLengthApply.ts fitPlanCommand/fitInputForRange, 3 tests); cp3 (montage MusicClip.crossfadeShape 'equalPower', Fade.curve 'qsin' in fadeGain + audioEvents, fadeFilter moved to shared/montage/audio.ts with :curve=qsin, fitMontagePieces; test/fitToLengthMontage.test.ts 4/4 incl. real vendor FFmpeg afade parity < 1e-4)
+Next action: cp4 — job + UI: "Fit to length" dialog (variations, preview, pins, nudge, apply with one undo) for a Music Studio clip and Quick montage soundtrack; Ctrl K command
 Failing: none
 Files in progress (uncommitted): none
 

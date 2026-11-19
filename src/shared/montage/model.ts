@@ -149,6 +149,11 @@ export interface MusicClip {
   fadeIn?: number
   fadeOut?: number
   crossfade?: number
+  /**
+   * R14 Fit to length: curve of the crossfade INTO this piece. 'equalPower' = sin law (FFmpeg afade curve=qsin, the
+   * Music Studio's equal-power fade). Absent = linear, as before; older builds ignore it and play the crossfade linear.
+   */
+  crossfadeShape?: 'equalPower'
   /** EQ of this piece (before its track's EQ). */
   eq?: Eq | null
   /** Keyframes (volume only; times from the piece's start). */

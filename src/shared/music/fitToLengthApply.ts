@@ -7,6 +7,42 @@
  */
 import { planClips, type FitInput, type FitPlan } from './fitToLength'
 import type { MusicCommand, MusicSection } from './model'
+import { musicTimeline } from '../montage/audio'
+import type { MusicClip as MontagePiece } from '../montage/model'
+
+/**
+ * Quick montage "fit music to video": the plan as soundtrack pieces of track `sourceId` (seconds), each joined to the
+ * previous one by an equal-power crossfade. The montage timeline places them exactly where `planClips` does (checked);
+ * a variation whose cut-off ending cannot be laid out that way is refused. The end fade uses the montage's own
+ * (linear) piece fade-out; the seams are equal power in preview and export alike.
+ */
+export function fitMontagePieces(sourceId: string, plan: FitPlan, takenIds: Iterable<string> = []): MontagePiece[] | { reason: string } {
+  const sr = plan.sampleRate
+  const x = plan.crossfade / sr
+  const taken = new Set(takenIds)
+  let n = 0
+  const nextId = (): string => {
+    while (taken.has(`m${n}`)) n++
+    taken.add(`m${n}`)
+    return `m${n}`
+  }
+  const clips = planClips(plan)
+  const pieces: MontagePiece[] = clips.map((c, i) => {
+    const piece: MontagePiece = { id: nextId(), sourceId, in: c.sourceStart / sr, duration: c.length / sr }
+    if (i > 0) {
+      piece.crossfade = x
+      piece.crossfadeShape = 'equalPower'
+    }
+    // An end fade (the plan is longer than the target) is the piece's own fade-out; seam fades come from `crossfade`.
+    const seamOut = i < clips.length - 1 ? plan.crossfade : 0
+    if (c.fadeOut > seamOut) piece.fadeOut = c.fadeOut / sr
+    return piece
+  })
+  const tl = musicTimeline(pieces, 0)
+  const off = pieces.findIndex((_, i) => Math.abs(tl[i].start - clips[i].start / sr) > 1e-6)
+  if (off >= 0) return { reason: 'This variation ends inside a crossfade. Pick another one.' }
+  return pieces
+}
 
 /** The analysis restricted to a clip's source range [from, to): positions become relative to `from`. */
 export function fitInputForRange(input: FitInput, from: number, to: number): FitInput {

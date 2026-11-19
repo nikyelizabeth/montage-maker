@@ -83,6 +83,8 @@ export interface Fade {
   type: 'in' | 'out'
   start: number
   length: number
+  /** R14 Fit to length: 'qsin' = equal power, sin(x·π/2) rising (FFmpeg `curve=qsin`); absent = linear. */
+  curve?: 'qsin'
 }
 
 export interface AudioEvent {
@@ -124,9 +126,33 @@ export function fadeGain(fades: Fade[], t: number): number {
   for (const f of fades) {
     const x = f.length > 0 ? (t - f.start) / f.length : t >= f.start ? 1 : 0
     const ramp = Math.max(0, Math.min(1, x))
-    g *= f.type === 'in' ? ramp : 1 - ramp
+    const r = f.type === 'in' ? ramp : 1 - ramp
+    g *= f.curve === 'qsin' ? Math.sin((r * Math.PI) / 2) : r
   }
   return g
+}
+
+const afNum = (n: number): string => n.toFixed(6)
+
+/**
+ * The export's FFmpeg filter for one fade (same law as `fadeGain`), including fades that started before the event
+ * (`silence`/`unity` hold the gain reached so far). R14: equal-power fades use afade's quarter-sine curve,
+ * sin(x·π/2). Music events, the only ones with that curve, always start their fades inside the event, so the
+ * partial-fade branches keep the linear law they were made for.
+ */
+export function fadeFilter(f: Fade, duration: number): string | null {
+  if (f.start >= duration) return null
+  const curve = f.curve === 'qsin' ? ':curve=qsin' : ''
+  if (f.type === 'in') {
+    if (f.start >= 0) return `afade=t=in:st=${afNum(f.start)}:d=${afNum(f.length)}${curve}`
+    const g0 = -f.start / f.length
+    if (g0 >= 1) return null
+    return `afade=t=in:st=0:d=${afNum(f.length + f.start)}:silence=${afNum(g0)}`
+  }
+  if (f.start >= 0) return `afade=t=out:st=${afNum(f.start)}:d=${afNum(f.length)}${curve}`
+  const g0 = 1 - -f.start / f.length
+  if (g0 <= 0) return 'volume=0'
+  return `afade=t=out:st=0:d=${afNum(f.length + f.start)}:unity=${afNum(g0)}`
 }
 
 /** Where each music clip starts, and the crossfade into it (seconds). */
@@ -441,8 +467,12 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
       const fades: Fade[] = []
       const fadeIn = Math.max(c.fadeIn ?? 0, tl[i].crossfade)
       const fadeOut = Math.max(c.fadeOut ?? 0, tl[i + 1]?.crossfade ?? 0)
-      if (fadeIn > 0) fades.push({ type: 'in', start: 0, length: Math.min(fadeIn, c.duration) })
-      if (fadeOut > 0) fades.push({ type: 'out', start: c.duration - Math.min(fadeOut, c.duration), length: Math.min(fadeOut, c.duration) })
+      // Equal-power curve only where the crossfade (not a longer own fade) sets the fade (R14 Fit to length).
+      const inQ = c.crossfadeShape === 'equalPower' && tl[i].crossfade > 0 && tl[i].crossfade >= (c.fadeIn ?? 0)
+      const next = clips[i + 1]
+      const outQ = next?.crossfadeShape === 'equalPower' && (tl[i + 1]?.crossfade ?? 0) > 0 && (tl[i + 1]?.crossfade ?? 0) >= (c.fadeOut ?? 0)
+      if (fadeIn > 0) fades.push({ type: 'in', start: 0, length: Math.min(fadeIn, c.duration), ...(inQ ? { curve: 'qsin' as const } : {}) })
+      if (fadeOut > 0) fades.push({ type: 'out', start: c.duration - Math.min(fadeOut, c.duration), length: Math.min(fadeOut, c.duration), ...(outQ ? { curve: 'qsin' as const } : {}) })
       const eq = chainEq(c.eq, track.eq)
       events.push({
         channel: 'music',
