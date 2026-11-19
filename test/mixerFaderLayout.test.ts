@@ -34,7 +34,8 @@ test('Music Video full mixer mounts the same music/Mixer component as the Music 
   const app = readFileSync('src/renderer/src/App.tsx', 'utf8')
   assert.match(workspace, /import \{ Mixer \} from '\.\/Mixer'/)
   assert.match(panel, /import \{ Mixer \} from '\.\/music\/Mixer'/)
-  assert.match(panel, /<Mixer section=\{song\} \/>/)
+  // `combined`: the Music Video song mix (its Modulation dialog offers Modulate picture, R14-modulation-video-b)
+  assert.match(panel, /<Mixer section=\{song\} combined \/>/)
   assert.match(app, /<MixerPanel combined=\{studio === 'combined' && FLAGS\.musicStudio\} \/>/)
 })
 

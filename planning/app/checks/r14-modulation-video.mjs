@@ -1,4 +1,4 @@
-// check: feature owner=R14-modulation-video-b
+// check: regression owner=R14-modulation-video-b retire-after=never
 // "Modulate picture" (Labs labs.pictureModulation) in the Music Video studio's Modulation dialog: hidden with the flag off,
 // shown on every modulator card with it on; notices (single layer not drawn yet, audio follower, switched off); adding a
 // picture setting is one command; Ctrl K finds "Modulate picture…" and opens the dialog. Shots in 7 themes at 100% and 150%.

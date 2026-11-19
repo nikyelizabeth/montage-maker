@@ -1,18 +1,49 @@
 # Music-driven visuals
 
-Drive video or overlay parameters from musical analysis or automation so visuals react to the song.
+A modulator of the song (an LFO, a step sequence, an envelope or a MIDI source) can move the whole Music Video picture in time with the music: opacity, size, position, rotation, brightness, contrast, saturation and blur. The Preview and the exported video follow the same values frame by frame.
+
+This is a **Labs** feature. Turn on **Preferences › Labs › Modulate picture** first.
 
 ## Use it
-Not available in the app yet. Planned for Music-video tools (1.6.15). Related modulation work may land earlier behind Labs flags — those paths keep their own help when real.
+1. Open a Music Video project that has a song, and open **Modulation…** in the song mix (or press **Ctrl+K** and type "modulate picture").
+2. Add a modulator (**Type**, then **Add modulator**) or use one you already have. Set its speed or steps as usual.
+3. In the modulator's card, choose a setting under **Modulate picture**, for example **Opacity**. A row **Picture · Opacity** appears.
+4. Set **Depth** (how far the setting moves at the modulator's full swing; negative moves it the other way) and **Response** (Linear, Exponential or Logarithmic).
+5. Play the Preview: the picture moves with the music. Export the video: the file shows the same movement.
+
+**Remove** on a row stops that setting moving. Every change is one undo step (**Ctrl+Z**); dragging Depth is one step.
+
+![Modulate picture in a step sequence card](images/music-driven-visuals-mirage-1366x768.png)
+
+![Modulate picture in Ctrl K search](images/music-driven-visuals-ctrlk-mirage-1366x768.png)
+
+| Setting | Range | With no movement |
+|---|---|---|
+| Opacity | fully hidden (black) to fully shown | fully shown |
+| Size | 0.1× to 4× | 1× |
+| Position left/right, up/down | one picture width/height either way | centred |
+| Rotation | −180° to 180° | 0° |
+| Brightness | −1 to +1 | 0 |
+| Contrast, Saturation | 0 to 2× | 1× |
+| Blur | 0 to 50 pixels | none |
 
 ## Shortcuts
-None yet for this Music Video tool.
+No key of its own. **Modulate picture…** is in Ctrl+K search in the Music Video studio while the Labs option is on.
 
 ## Limits and troubleshooting
-- Do not treat mixer automation or plugin automation as this feature; those are covered under Music Studio automation help.
+- **Whole picture only.** The movement applies to the finished picture, after overlays and titles. A setting on a single video layer is kept in the project but not drawn yet; its row says so.
+- **Audio followers cannot move the picture yet.** Their card shows a notice instead of the picker. Use an LFO, step sequence, envelope or MIDI source.
+- A row whose modulator is **switched off** or **removed** shows why it does not move. With an **empty song** there is nothing to follow.
+- Past the end of the song the last value holds, as it does for the sound.
+- Moving the picture shows black where it no longer covers the frame.
+- The Preview draws colour with the window's own filters; the export uses FFmpeg's. Brightness can look slightly different between them; the values are the same.
+- Blur changes in small steps (a tenth of a pixel), not continuously.
+- Only the edited timeline follows the song. Generated versions (batches) are not moved.
 
 ## Interface levels
-To be filled when controls ship.
+Quick, Standard and Pro show the same Modulation dialog.
 
 ## Evidence
-Structure only (R14-help-viewer). No screenshot yet.
+Harness `planning/app/checks/r14-modulation-video.mjs` (Labs off/on, notices, adding a setting, Ctrl K; 7 themes at 100 % and 150 %, 1366×768 and 1440×900). Preview and export values: `test/modulationVideoParity.test.ts` (every frame, past the song end, and a real FFmpeg render).
+
+![Light theme](images/music-driven-visuals-light-1366x768.png)
