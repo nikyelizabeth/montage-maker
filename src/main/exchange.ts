@@ -11,7 +11,7 @@
  *     folder, plain size + SHA-256 verified for every entry (changed, swapped or cut files are refused).
  */
 import { createHash, randomBytes } from 'node:crypto'
-import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, realpath, rename, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { decryptChunked, encryptChunked, IntegrityError, isChunkedBuffer, parseHeader, type DomainKey } from './chunked'
 import {
@@ -194,7 +194,13 @@ export async function openExchangePackage(dir: string, keyFor?: (domain: Buffer)
       if (path.dirname(path.dirname(file)) !== root) throw new ExchangeError('A file path in the package is not allowed.')
       const fst = await stat(file).catch(() => null)
       if (!fst || !fst.isFile()) throw new ExchangeError(`"${entry.name}" is missing from the package.`)
-      const buf = await readFile(file)
+      // L4: the lexical check above does not see junctions / symlinks; the real path must stay inside the package too.
+      const [realFile, realRoot] = await Promise.all([realpath(file).catch(() => null), realpath(root).catch(() => null)])
+      const same = (a: string, b: string): boolean => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b)
+      if (!realFile || !realRoot || !same(path.dirname(path.dirname(realFile)), realRoot)) {
+        throw new ExchangeError('A file path in the package is not allowed.')
+      }
+      const buf = await readFile(realFile)
       let plain: Buffer
       if (sealed) {
         if (!isChunkedBuffer(buf) || !parseHeader(buf).domain.equals(openDomain!)) throw new ExchangeError(`"${entry.name}" is damaged or was changed.`)

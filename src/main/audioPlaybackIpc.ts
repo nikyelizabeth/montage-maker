@@ -524,7 +524,8 @@ export async function planExchangeStems(raw: unknown, refsRaw: unknown, fmt: { c
         const made = stemJob(c, folder, it.stem, it.request, path.join(dest, it.file), `Exchange stem ${String(it.stem.index).padStart(2, '0')} ${it.stem.name}`, memory)
         if ('error' in made) throw new Error(made.error)
         const jobs = renderJobs(k.s.service)
-        const added = jobs.add(made.job)
+        // L3: rendered into memory for this package: no output path in Jobs, no Retry into a buffer nobody reads.
+        const added = jobs.add({ ...made.job, memoryOnly: true })
         if (!added.ok) throw new Error(added.error)
         const stop = (): void => { jobs.cancel(added.id) }
         signal.addEventListener('abort', stop)

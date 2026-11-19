@@ -64,6 +64,7 @@ export type ExchangeOpenReply =
   | { ok: false; error?: string; cancelled?: boolean }
 
 const LOCKED = 'This song is protected and its area is locked. Unlock it, then save the exchange package again.'
+export const OPEN_LOCKED = 'This project is locked. Unlock it, then open the package again.'
 export const PROTECTED_INTO_PLAIN = 'This package is protected. Open it from a protected project, so its stems stay encrypted.'
 
 /** Strict check of the window's save options. Protected songs always get WAV (the protected audio store needs its header). */
@@ -164,6 +165,8 @@ export async function saveExchange(deps: ExchangeServiceDeps, raw: unknown, refs
   let done = 0
   const step = async <T>(name: string, fn: () => Promise<T>): Promise<T> => {
     if (signal.aborted) throw new ExchangeError('cancelled')
+    // L1: a lock between entries stops the save (nothing more is rendered or sealed with a key that was dropped).
+    if (domain && !deps.areaKey(domain)) throw new ExchangeError(LOCKED)
     deps.progress?.({ done, total, name })
     const v = await fn()
     done += 1
@@ -178,6 +181,8 @@ export async function saveExchange(deps: ExchangeServiceDeps, raw: unknown, refs
   try {
     await writeExchangePackage(dest, { title: opts.title, ...songInfo(m.section, plan.lengthSamples), entries, sourceProtected: !!domain }, protection)
   } catch (err) {
+    // A lock aborts a protected save (exchangeIpc): say so instead of "cancelled".
+    if (domain && !deps.areaKey(domain)) return { ok: false, error: LOCKED }
     if (signal.aborted) return { ok: false, cancelled: true }
     return { ok: false, error: err instanceof Error ? err.message : 'The exchange package could not be saved.' }
   }
@@ -192,7 +197,7 @@ export async function openExchange(deps: ExchangeServiceDeps): Promise<ExchangeO
   try {
     const pkg = await openExchangePackage(dir, (d) => deps.areaKey(d.toString('hex')))
     if (pkg.protected && !current) return { ok: false, error: PROTECTED_INTO_PLAIN }
-    if (current && !deps.areaKey(current)) return { ok: false, error: 'This project is locked. Unlock it, then open the package again.' }
+    if (current && !deps.areaKey(current)) return { ok: false, error: OPEN_LOCKED }
     const stems: ExchangeOpenStem[] = []
     const midi: ExchangeOpenMidi[] = []
     const warnings: string[] = []
@@ -209,7 +214,16 @@ export async function openExchange(deps: ExchangeServiceDeps): Promise<ExchangeO
       } else if (pkg.protected) {
         const info = entry.ext === 'wav' ? wavInfo(plain) : null
         if (!info) warnings.push(`"${entry.name}" was skipped: protected stems must be WAV files.`)
-        else stems.push({ name: entry.name, ref: await deps.storeProtectedAudio(current!, plain, info) })
+        else {
+          // L2: a lock while the package opens says "unlock", not a generic failure.
+          if (!deps.areaKey(current!)) throw new ExchangeError(OPEN_LOCKED)
+          try {
+            stems.push({ name: entry.name, ref: await deps.storeProtectedAudio(current!, plain, info) })
+          } catch (err) {
+            if (!deps.areaKey(current!)) throw new ExchangeError(OPEN_LOCKED)
+            throw err
+          }
+        }
       } else {
         // Plain packages: the verified file in the package is referenced (as any imported audio file is).
         stems.push({ name: entry.name, ref: path.join(path.resolve(dir), ...entry.file.split('/')) })

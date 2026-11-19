@@ -13,6 +13,7 @@ import { app, BrowserWindow, dialog } from 'electron'
 import { FLAGS } from '../shared/startup'
 import { testHooksOn } from '../shared/testHooks'
 import { activeAudioProtectionDomain } from './audioIpc'
+import { keyring } from './keyring'
 import { planExchangeStems } from './audioPlaybackIpc'
 import { encryptChunked } from './chunked'
 import { writeAtomic } from './atomic'
@@ -61,20 +62,27 @@ function depsFor(sender: Electron.WebContents): ExchangeServiceDeps {
 }
 
 export function registerExchangeIpc(handle: Handle): void {
-  let running: AbortController | null = null
+  let running: { ac: AbortController; sender: number; protectedSave: boolean } | null = null
+  // L1: a lock stops a protected save at once (the stem rendering now is cancelled; nothing is sealed after the lock).
+  keyring.onLock(() => {
+    if (running?.protectedSave) running.ac.abort()
+  })
   handle('music:exchange:save', async (e, raw: unknown, refs: unknown, opts: unknown) => {
     if (!on()) return OFF
     if (running) return { ok: false, error: 'An exchange package is already being saved.' }
     const ac = new AbortController()
-    running = ac
+    const sender = senderOf(e)
+    running = { ac, sender: sender.id, protectedSave: !!activeAudioProtectionDomain() }
     try {
-      return await saveExchange(depsFor(senderOf(e)), raw, refs, opts, ac.signal)
+      return await saveExchange(depsFor(sender), raw, refs, opts, ac.signal)
     } finally {
       running = null
     }
   })
-  handle('music:exchange:cancel', async () => {
-    running?.abort()
+  // L5: flag-gated like save/open, and only the window that started the save can cancel it.
+  handle('music:exchange:cancel', async (e) => {
+    if (!on()) return OFF
+    if (running && running.sender === senderOf(e).id) running.ac.abort()
     return { ok: true }
   })
   handle('music:exchange:open', async (e) => {

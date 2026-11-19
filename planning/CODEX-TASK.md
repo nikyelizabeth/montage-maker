@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-19T10:00 by claude-opus)
-Last commit: (this commit) FIX-REVIEW-1.6.16-ml cp4 M4/M5/M7/M8
-Done: cp1 (H1), M6, L9, L10 (4df411ff7); cp2 M1 + cp3 M2/M3/L6/L14 (ff456ec78); cp4 M4, M5, M7 (picker, preview, exportRequest), M8
-Next action: cp5 lows L1-L5 exchange, L7/L8 lyrics, L11 requires, L12/L13 fit, L15 overlay, L16 cutToBeat; then build + harness watermark shot (check written? no), full npm test, report
+Last commit: (this commit) FIX-REVIEW-1.6.16-ml cp5a exchange lows L1-L5
+Done: cp1 (H1), M6, L9, L10 (4df411ff7); cp2 M1 + cp3 M2/M3/L6/L14 (ff456ec78); cp4 M4, M5, M7, M8 (e65db1f58); cp5a L1, L2, L3, L4, L5
+Next action: cp5b L7/L8 lyrics, L11 requires, L12/L13 fit, L15 overlay, L16 cutToBeat; then build + harness watermark shot, full npm test, report
 Failing: none
 Files in progress (uncommitted): none
 
