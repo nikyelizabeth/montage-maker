@@ -12,7 +12,9 @@ import {
   orientationOf,
   sameExportAudio,
   sizeOf,
-  sizesFor
+  sizesFor,
+  watermarkFractionToPercent,
+  watermarkPercentToFraction
 } from '../src/renderer/src/components/exportSetupComplexityHelpers'
 import { exportFormat, formatTestId } from '../src/shared/exportFormats'
 import type { PerfSnapshot } from '../src/shared/perf'
@@ -154,4 +156,33 @@ test('ExportSetup still wires applyPreset / view memory / footer estimate (sourc
   assert.ok(setup.indexOf('className="export-adv"') < setup.indexOf("{view === 'advanced' && checks}"))
   assert.match(setup, /useState<ExportView>\(\(\) => exportViewOf\(props\.exportView, props\.quick\)\)/)
   assert.match(setup, /props\.onExportView\?\.\(v\)/)
+})
+
+test('FIX-UIREVIEW-1.6.16 cp1: watermark Size / Opacity percent <-> stored fraction; empty/invalid keeps the last value, values clamp', () => {
+  assert.equal(watermarkFractionToPercent(0.12), 12)
+  assert.equal(watermarkFractionToPercent(0.35), 35)
+  // Opacity (0–100 %): an empty or invalid entry never stores 0 (invisible watermark) — the previous value stays.
+  assert.equal(watermarkPercentToFraction('', 0.35, 0, 100), 0.35)
+  assert.equal(watermarkPercentToFraction('  ', 0.35, 0, 100), 0.35)
+  assert.equal(watermarkPercentToFraction('abc', 0.35, 0, 100), 0.35)
+  assert.equal(watermarkPercentToFraction(Number.NaN, 0.35, 0, 100), 0.35)
+  assert.equal(watermarkPercentToFraction(undefined, 0.35, 0, 100), 0.35)
+  assert.equal(watermarkPercentToFraction(40, 0.35, 0, 100), 0.4)
+  assert.equal(watermarkPercentToFraction('55', 0.35, 0, 100), 0.55)
+  assert.equal(watermarkPercentToFraction(250, 0.35, 0, 100), 1, 'clamped to 100 %')
+  assert.equal(watermarkPercentToFraction(-5, 0.35, 0, 100), 0, 'clamped to 0 % (only a deliberate move to 0 reaches it)')
+  // Size (5–100 %)
+  assert.equal(watermarkPercentToFraction(0, 0.12, 5, 100), 0.05, 'Size never below 5 %')
+  assert.equal(watermarkPercentToFraction('', 0.12, 5, 100), 0.12)
+  assert.equal(watermarkPercentToFraction(130, 0.12, 5, 100), 1)
+})
+
+test('FIX-UIREVIEW-1.6.16 cp1/cp4: burn-in uses the shared Slider in percent; Choose… has a contextual accessible name (source)', () => {
+  const setup = readFileSync('src/renderer/src/components/ExportSetup.tsx', 'utf8')
+  const start = setup.indexOf('data-testid="export-burn-in"')
+  const burn = setup.slice(start, setup.indexOf('export-burn-in-review-name', start))
+  assert.ok(start > 0 && burn.length > 0)
+  assert.equal(/type="number"/.test(burn), false, 'no raw number inputs in the burn-in section')
+  assert.equal((burn.match(/<Slider/g) ?? []).length, 2)
+  assert.match(burn, /aria-label="Choose watermark image"/)
 })

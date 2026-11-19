@@ -1,13 +1,13 @@
-# UIREVIEW-FIX-REVIEW-1.6.16-ml
-Journey status: no stage regressed; review only (no product code changed).
+# FIX-UIREVIEW-FIX-REVIEW-1.6.16-ml
+Journey status: no stage regressed (Video Review copy watermark export/preview, Music tempo detect/correct/beat edit/reset all work).
 Agent: claude-opus
 Result: done
-Verdict: FAIL (0 high, 1 medium, 7 low)
 
-Full report: planning/reports/UIREVIEW-FIX-REVIEW-1.6.16-ml.md
+Full report: planning/reports/FIX-UIREVIEW-FIX-REVIEW-1.6.16-ml.md
 
-- Watermark picker (Choose…/Clear, no typed path) and watermark in the Preview match the help page.
-- Medium: watermark Size / Opacity are raw 0–1 number inputs with no units (not the shared Slider); clearing Opacity stores 0 (invisible watermark).
-- Tempo lock: `hw.ps1 check planning/app/checks/uireview1616-tempo-lock.mjs <theme> 1366x768` 4/4 passed in Mirage, Light, High contrast; `test/fitToLengthBound.test.ts` 6/6 (M2 outdated Analyse, M3 lock).
-- Follow-up: planning/queue/0200z1m1a-FIX-REVIEW-1.6.16-ml-uireview.md (medium + lows; no further review, cap).
-- Entry tree had pre-existing dirty planning paths (shots, checks, CODEX-TASK, ALERT deletion); not committed by this task except the files below.
+- Medium fixed: watermark Size / Opacity are shared Sliders in percent ("12 %", "35 %"); stored values stay 0–1; empty/invalid keeps the last value, values clamp.
+- Lows fixed: name-checkbox gap, one-line aligned Review copy labels, `aria-label="Choose watermark image"`, tempo lock (field disabled, aria-describedby reason, ⓘ tip, chip "from beats").
+- Tests: typecheck clean; targeted 14/14; full npm test 6145 tests, 6135 pass, 0 fail, 10 skipped; build OK; docs:map regenerated.
+- Harness: fix1616-watermark-preview all PASS (preview step flaky under 100 % CPU in 3 earlier runs, see report); uireview1616-tempo-lock 4/4 in Mirage, Light, HC.
+- Deviations: one-line shared TextField fix (merge caller aria-describedby) and scoped styles.css rules (outside Owns, recorded in report).
+- No follow-up (review-loop cap). Pre-existing dirty planning paths left uncommitted.

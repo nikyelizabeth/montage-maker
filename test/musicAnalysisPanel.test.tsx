@@ -262,6 +262,31 @@ test('FIX-R14 cp1/cp2: a real mouse press + click selects a beat, a second click
   await pick('beat-snap-a1', 'beat')
 })
 
+test('FIX-UIREVIEW-1.6.16 cp5: hand-edited beats lock the tempo field + buttons with a reason reachable without hover; Reset unlocks', async () => {
+  act(() => root.render(h(MusicAnalysisPanel, { id: 'a1' })))
+  await flush()
+  const input = (): HTMLInputElement => q('music-bpm-input-a1') as HTMLInputElement
+  assert.equal(input().disabled, false, 'detected beats: field enabled')
+  assert.equal(input().getAttribute('aria-describedby'), null)
+  assert.equal(has('music-tempo-lock-a1'), false)
+  await click('beat-a1-0')
+  await click('beat-delete-a1')
+  assert.equal(input().disabled, true, 'hand-edited beats: the Tempo (BPM) field is disabled')
+  const reason = q('music-tempo-lock-a1')
+  assert.match(reason.textContent ?? '', /Beats were edited by hand/)
+  for (const tid of ['music-bpm-input-a1', 'music-halve-a1', 'music-double-a1', 'music-bpm-set-a1']) {
+    const el = q(tid)
+    assert.equal((el as HTMLButtonElement | HTMLInputElement).disabled, true, `${tid} disabled`)
+    assert.ok((el.getAttribute('aria-describedby') ?? '').split(' ').includes(reason.id), `${tid} is described by the reason`)
+  }
+  assert.equal(q('music-tempo-conf-a1').textContent, 'from beats', 'the tempo chip says where the tempo comes from')
+  await click('music-reset-a1')
+  assert.equal(input().disabled, false, 'Reset unlocks the field')
+  assert.equal(input().getAttribute('aria-describedby'), null)
+  assert.equal(has('music-tempo-lock-a1'), false)
+  assert.notEqual(q('music-tempo-conf-a1').textContent, 'from beats')
+})
+
 test('FIX-R14 cp4: 360 beats in a 1000 px strip never overlap at the default zoom; every beat is a reachable button', async () => {
   const { BeatOverlay, MIN_BEAT_PX } = await import('../src/renderer/src/components/music/BeatOverlay')
   const len = 180 * SR

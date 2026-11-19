@@ -9,6 +9,7 @@ Burn-in adds timecode, clip or scene names, free text and an optional watermark 
 3. Open **Review copy**.
 4. Turn on **Burn-in on this export**, then choose what to show (project or source timecode, clip name, scene name, free text, watermark text or image).
    - **Watermark image**: press **Choose…** and pick a PNG, JPG, WebP or BMP picture (protected Library items cannot be used). **Clear** removes it. The image goes in the chosen **Position** corner, at the chosen size and opacity, in the preview and in the file.
+   - **Size** and **Opacity** are sliders in percent: Size 5 to 100 % of the picture's shorter side (default 12 %), Opacity 0 to 100 % in steps of 5 (default 35 %). Double-click a slider to return to its default; arrow keys step, Shift+arrow steps finer.
 5. The suggested file name includes **Review copy** while burn-in is active.
 6. Export as usual. Jobs queues the same way as any other export.
 

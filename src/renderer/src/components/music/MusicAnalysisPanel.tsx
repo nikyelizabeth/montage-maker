@@ -34,7 +34,8 @@ const pct = (c: number): string => `${Math.round(c * 100)} %`
 const chordLabel = (c: Parameters<typeof chordName>[0]): string => (c.root === null || c.quality === null ? 'No chord' : chordName(c))
 const bpmText =(b: number): string => (Number.isInteger(b) ? String(b) : b.toFixed(2).replace(/0$/, ''))
 
-function Confidence({ value, corrected, testId }: { value: number; corrected: boolean; testId: string }): React.JSX.Element {
+function Confidence({ value, corrected, fromBeats, testId }: { value: number; corrected: boolean; fromBeats?: boolean; testId: string }): React.JSX.Element {
+  if (fromBeats) return <span data-testid={testId} data-from-beats="true" title="Tempo set by your beat edits"><Badge tone="accent">from beats</Badge></span>
   if (corrected) return <span data-testid={testId} title="Set by you"><Badge tone="accent">corrected</Badge></span>
   const low = value < UNCERTAIN_CONFIDENCE
   return (
@@ -118,6 +119,7 @@ export function MusicAnalysisPanel({ id, onResult }: { id: string; onResult?: (m
   }
   // M3: hand-edited beats set the tempo; the tempo controls say why they are off.
   const tempoLock = music?.corrected.beats ? TEMPO_LOCKED_BY_BEATS : undefined
+  const lockId = `music-tempo-lock-reason-${id}`
   const setKey = (v: string): void => {
     if (!music) return
     const [t, mode] = v.split(':')
@@ -152,14 +154,22 @@ export function MusicAnalysisPanel({ id, onResult }: { id: string; onResult?: (m
             <span className="ui-label">Detect tempo</span>
             <span className="ui-label">Tempo</span>
             <strong data-testid={`music-bpm-${id}`}>{music.bpm != null ? `${bpmText(music.bpm)} BPM` : 'No tempo'}</strong>
-            <Confidence value={music.tempoConfidence} corrected={music.corrected.tempo} testId={`music-tempo-conf-${id}`} />
-            <Button disabled={music.bpm == null || !!tempoLock} title={tempoLock} data-testid={`music-halve-${id}`} onClick={() => music.bpm != null && setBpm(music.bpm / 2)}>Halve</Button>
-            <Button disabled={music.bpm == null || !!tempoLock} title={tempoLock} data-testid={`music-double-${id}`} onClick={() => music.bpm != null && setBpm(music.bpm * 2)}>Double</Button>
+            <Confidence value={music.tempoConfidence} corrected={music.corrected.tempo} fromBeats={!!tempoLock} testId={`music-tempo-conf-${id}`} />
+            <Button disabled={music.bpm == null || !!tempoLock} title={tempoLock} aria-describedby={tempoLock ? lockId : undefined} data-testid={`music-halve-${id}`} onClick={() => music.bpm != null && setBpm(music.bpm / 2)}>Halve</Button>
+            <Button disabled={music.bpm == null || !!tempoLock} title={tempoLock} aria-describedby={tempoLock ? lockId : undefined} data-testid={`music-double-${id}`} onClick={() => music.bpm != null && setBpm(music.bpm * 2)}>Double</Button>
+            {tempoLock && (
+              <>
+                {/* The reason is reachable without hover: screen readers via aria-describedby, everyone via the "?" tip. */}
+                <span id={lockId} className="sr-only" data-testid={`music-tempo-lock-${id}`}>{tempoLock}</span>
+                <InfoTip topic="why the tempo is locked">{tempoLock}</InfoTip>
+              </>
+            )}
           </div>
           <div className="arr-toolbar">
             <TextField label="Tempo (BPM)" value={bpmDraft} inputMode="decimal" data-testid={`music-bpm-input-${id}`} onChange={setBpmDraft}
-              onKeyDown={(e) => { if (e.key === 'Enter') setBpm(Number(bpmDraft)) }} />
-            <Button disabled={!bpmDraft.trim() || !!tempoLock} title={tempoLock} data-testid={`music-bpm-set-${id}`} onClick={() => setBpm(Number(bpmDraft))}>Set tempo</Button>
+              disabled={!!tempoLock} title={tempoLock} aria-describedby={tempoLock ? lockId : undefined}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !tempoLock) setBpm(Number(bpmDraft)) }} />
+            <Button disabled={!bpmDraft.trim() || !!tempoLock} title={tempoLock} aria-describedby={tempoLock ? lockId : undefined} data-testid={`music-bpm-set-${id}`} onClick={() => setBpm(Number(bpmDraft))}>Set tempo</Button>
           </div>
           <BeatOverlay id={id} music={music} onEdit={(c) => void editBeats(c)} canUndo={beatHistory.length > 0} onUndo={() => void undoBeats()} />
           <div data-testid={`music-chords-${id}`}>

@@ -74,15 +74,17 @@ try {
   await app.ev(`const s = document.querySelector('[data-testid="beat-snap-${id}"]'); if (s) { s.value = 'off'; s.dispatchEvent(new Event('change', { bubbles: true })) } return true`)
   await app.ev(`const s = document.querySelector('[data-testid="beat-strip-${id}"]'); const r = s.getBoundingClientRect(); s.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: r.left + r.width * 0.37, clientY: r.top + 10 })); return true`)
   await wait(900)
-  await app.ev(`const i = document.querySelector('[data-testid="music-bpm-input-${id}"]'); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, '90'); i.dispatchEvent(new Event('input', { bubbles: true })); return true`)
-  await wait(300)
   const locked = await state()
   check('hand-edited: Halve / Double / Set tempo disabled with the reason as title', locked.halve.disabled && locked.double.disabled && locked.set.disabled && /edited by hand/.test(locked.halve.title ?? '') && locked.set.title === locked.halve.title, locked)
   check('hand-edited: Analyse stays disabled for a current analysis; Reset to detected enabled', locked.analyse.disabled && !locked.reset.disabled, locked)
-  await app.ev(`const i = document.querySelector('[data-testid="music-bpm-input-${id}"]'); i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return true`)
-  await wait(500)
-  const err = await app.ev(`return document.querySelector('[data-testid="music-error-${id}"]')?.textContent ?? ''`)
-  check('Enter in the tempo field shows the reason instead of changing the tempo', /edited by hand/.test(err) && (await state()).bpm === locked.bpm, { err })
+  // FIX-UIREVIEW-1.6.16 cp5: the Tempo (BPM) field is disabled too, every tempo control is described by the reason (no hover
+  // needed), a "?" tip sits next to them and the tempo chip says "from beats".
+  const a11y = await app.ev(`const q = (t) => document.querySelector('[data-testid="' + t + '-${id}"]');
+    const reason = q('music-tempo-lock'); const ids = (t) => (q(t)?.getAttribute('aria-describedby') ?? '').split(' ');
+    return { input: !!q('music-bpm-input')?.disabled, reason: reason?.textContent ?? null,
+      described: ['music-bpm-input', 'music-halve', 'music-double', 'music-bpm-set'].every((t) => reason && ids(t).includes(reason.id)),
+      tip: !!q('music-tempo')?.querySelector('.info-tip, [aria-label*="tempo is locked" i], button[aria-haspopup]'), chip: q('music-tempo-conf')?.textContent ?? null }`)
+  check('hand-edited: Tempo (BPM) field disabled; all four controls described by the reason; "?" tip; chip "from beats"', a11y.input && /edited by hand/.test(a11y.reason ?? '') && a11y.described && a11y.tip && a11y.chip === 'from beats', a11y)
   await scrollTo(`music-analysis-${id}`)
   await wait(300)
   await app.shot(path.join(shotsDir, `uireview1616-tempo-lock-${theme}-${size}.png`))

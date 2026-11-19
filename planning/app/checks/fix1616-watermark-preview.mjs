@@ -57,8 +57,36 @@ return { ok: /wm-magenta\\.png/.test(name), name, typed, pos: pos?.value ?? null
 `)
   check('Choose… fills the watermark image (no typed path field); position top-left', picked?.ok && !picked.typed && picked.pos === 'top-left', picked)
   if (!(picked?.ok && !picked.typed && picked.pos === 'top-left')) fails++
+  // FIX-UIREVIEW-FIX-REVIEW-1.6.16-ml cp1-cp4: percent sliders, checkbox gap, one-line aligned labels, Choose… accessible name.
+  const lay = await app.ev(`
+const sec = document.querySelector('[data-testid="export-burn-in"]');
+if (!sec) return { ok: false, why: 'no section' };
+sec.scrollIntoView({ block: 'start' });
+const out = (t) => document.querySelector('[data-testid="' + t + '"] output')?.textContent ?? null;
+const range = (t) => document.querySelector('[data-testid="' + t + '"] input[type="range"]');
+const raw = sec.querySelectorAll('input[type="number"]').length;
+const names = [...document.querySelectorAll('[data-testid="export-burn-in-names"] > *')].map((e) => e.getBoundingClientRect());
+const gap = names.length === 2 ? Math.round(names[1].left - names[0].right) : null;
+const rows = [...sec.querySelectorAll('.field, .ui-slider')];
+const labelOf = (r) => r.querySelector(':scope > span, :scope > .ui-label');
+const labels = rows.map((r) => { const l = labelOf(r); const lr = l.getBoundingClientRect(); const lh = parseFloat(getComputedStyle(l).lineHeight) || 16; const c = l.nextElementSibling?.getBoundingClientRect(); return { t: l.textContent.trim(), oneLine: lr.height <= lh * 1.5, x: c ? Math.round(c.left) : null }; });
+const xs = [...new Set(labels.map((l) => l.x))];
+const byName = [...document.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === 'Choose watermark image');
+return { ok: true, raw, size: out('export-burn-in-wm-size'), opacity: out('export-burn-in-wm-opacity'), sizeRange: [range('export-burn-in-wm-size')?.min, range('export-burn-in-wm-size')?.max], opRange: [range('export-burn-in-wm-opacity')?.min, range('export-burn-in-wm-opacity')?.max, range('export-burn-in-wm-opacity')?.step], gap, labels, xs, byName: !!byName && /Choose/.test(byName.textContent) };
+`)
+  const layOk = lay?.ok && lay.raw === 0 && lay.size === '12 %' && lay.opacity === '35 %'
+  check('cp1 Size / Opacity are shared sliders reading "12 %" / "35 %" (no raw number inputs)', layOk, lay && { raw: lay.raw, size: lay.size, opacity: lay.opacity, sizeRange: lay.sizeRange, opRange: lay.opRange })
+  if (!layOk) fails++
+  check('cp2 Clip / file name and Scene name have a visible gap (>= 8 px)', (lay?.gap ?? 0) >= 8, { gap: lay?.gap })
+  if (!((lay?.gap ?? 0) >= 8)) fails++
+  const alignOk = lay?.labels?.length > 0 && lay.labels.every((l) => l.oneLine) && lay.xs.length === 1
+  check('cp3 every Review copy label is one line and every control starts at the same x', alignOk, { labels: lay?.labels, xs: lay?.xs })
+  if (!alignOk) fails++
+  check('cp4 Choose… is found by its accessible name "Choose watermark image" (visible text stays Choose…)', lay?.byName === true, { byName: lay?.byName })
+  if (lay?.byName !== true) fails++
   const dlg = path.join(SHOTS, `fix1616-wm-picker-mirage-${size}.png`)
   await app.shot(dlg)
+  if (process.argv.includes('--diag-tc')) await app.ev(`const s = document.querySelector('[data-testid="export-burn-in-timecode"]'); const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(s, 'project'); s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 300)); return s.value`)
   check('shot Review copy section', existsSync(dlg), dlg)
 
   const preview = await app.ev(`
@@ -71,6 +99,9 @@ await sleep(600);
 // Quick view: the program monitor lives on step 4 (Preview).
 const step = [...document.querySelectorAll('button')].find((b) => /^\\s*4\\s*Preview\\s*$/.test(b.textContent || ''));
 if (step) { clk(step); await sleep(2000); }
+// Diagnostic: can the renderer load the watermark picture through media:// (what the preview engine uses)?
+const wmLoad = await new Promise((res) => { const i = new Image(); i.onload = () => res({ ok: true, w: i.naturalWidth }); i.onerror = () => res({ ok: false }); i.src = 'media://local/' + encodeURIComponent(${JSON.stringify(wm)}); setTimeout(() => res({ ok: null }), 4000); });
+await sleep(1500);
 const area = (e) => { const q = e.getBoundingClientRect(); return q.width * q.height; };
 // The program monitor, not the timeline canvas: visible, inside the Preview section, above the step bar.
 const tl = document.querySelector('.timeline, [data-testid="timeline"]');
@@ -86,7 +117,7 @@ try {
   px = { tl: patch(c.width * 0.04 + m * 0.05, c.height * 0.04 + m * 0.05), ml: patch(c.width * 0.04 + m * 0.05, c.height * 0.5), bl: patch(c.width * 0.04 + m * 0.05, c.height * 0.96 - m * 0.05), br: patch(c.width * 0.96 - m * 0.05, c.height * 0.96 - m * 0.05) };
 } catch (e) { px = { error: String(e) }; }
 const dialogOpen = !!document.querySelector('[data-testid="export-burn-in"]');
-return { ok: true, rect: { x: r.x, y: r.y, w: r.width, h: r.height }, px, dialogOpen };
+return { ok: true, rect: { x: r.x, y: r.y, w: r.width, h: r.height }, px, dialogOpen, wmLoad };
 `)
   const shot = path.join(SHOTS, `fix1616-wm-preview-mirage-${size}.png`)
   await app.shot(shot)
@@ -111,7 +142,7 @@ return { ok: true, rect: { x: r.x, y: r.y, w: r.width, h: r.height }, px, dialog
     px = { from: 'screenshot', tl: patch(r.w * 0.04 + m * 0.05, r.h * 0.04 + m * 0.05), ml: patch(r.w * 0.04 + m * 0.05, r.h * 0.5), bl: patch(r.w * 0.04 + m * 0.05, r.h * 0.96 - m * 0.05), br: patch(r.w * 0.96 - m * 0.05, r.h * 0.96 - m * 0.05) }
   }
   const magentaTopLeft = px && typeof px.tl === 'number' ? px.tl - Math.max(px.ml, px.bl, px.br) > 25 : null
-  check('Preview shows the watermark image in the top-left corner (magenta excess vs same column mid-height and other corners)', magentaTopLeft === true, { rect: preview?.rect, px })
+  check('Preview shows the watermark image in the top-left corner (magenta excess vs same column mid-height and other corners)', magentaTopLeft === true, { rect: preview?.rect, px, wmLoad: preview?.wmLoad, dialogOpen: preview?.dialogOpen })
   if (magentaTopLeft !== true) fails++
 } catch (e) {
   fails++

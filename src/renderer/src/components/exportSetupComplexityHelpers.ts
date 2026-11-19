@@ -136,3 +136,18 @@ export function exportWhyText(opts: {
 export function encoderUsedForLimits(sizeProblem: string | null | undefined, encoder: EncoderKind): EncoderKind {
   return sizeProblem ? 'x264' : encoder
 }
+
+/**
+ * Burn-in watermark Size / Opacity are edited in percent but stored as 0–1 fractions. An empty or invalid entry
+ * keeps the previous value (never a silent 0 = invisible watermark); valid entries clamp to [minPct, maxPct].
+ */
+export function watermarkPercentToFraction(pct: unknown, prev: number, minPct: number, maxPct: number): number {
+  const n = typeof pct === 'string' ? (pct.trim() === '' ? NaN : Number(pct)) : typeof pct === 'number' ? pct : NaN
+  if (!Number.isFinite(n)) return prev
+  return Math.round(Math.min(maxPct, Math.max(minPct, n))) / 100
+}
+
+/** Stored 0–1 fraction shown as a whole percent. */
+export function watermarkFractionToPercent(f: number): number {
+  return Math.round(f * 100)
+}

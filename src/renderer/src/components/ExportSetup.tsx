@@ -63,7 +63,7 @@ import {
   type ProjectShape
 } from '../../../shared/exportGoals'
 import { exportCodecs } from '../../../shared/exportFormats'
-import { Button, Checkbox, ListRow, SegmentedControl } from '../ui'
+import { Button, Checkbox, ListRow, SegmentedControl, Slider } from '../ui'
 import { InfoTip } from './InfoTip'
 import { cleanJ2k, j2kProblem, type J2kColour, type J2kDepth, type J2kFileType, type J2kMode, type J2kOptions, type J2kWrapper } from '../../../shared/jpeg2000'
 import { ExportHelp, ExportNormal } from './ExportNormal'
@@ -81,6 +81,8 @@ import {
   orientationOf,
   sizeOf,
   sizesFor,
+  watermarkFractionToPercent,
+  watermarkPercentToFraction,
   type Orientation
 } from './exportSetupComplexityHelpers'
 
@@ -926,7 +928,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
       { id: 'centre', label: 'Centre' }
     ]
     return (
-      <section data-testid="export-burn-in">
+      <section className="burn-in-options" data-testid="export-burn-in">
         <h3>Review copy</h3>
         <p className="muted small">
           Burn-in is off by default and never changes a normal export. When anything below is on, the suggested file name includes “Review copy”.
@@ -960,8 +962,10 @@ export function ExportSetup(props: Props): React.JSX.Element {
                 title="Uses a semicolon before the frame field on 29.97 and 59.94. Other rates stay non-drop."
               />
             )}
-            <Checkbox label="Clip / file name" checked={b.clipName} onChange={(v) => setBurnIn({ clipName: v })} />
-            <Checkbox label="Scene name" checked={b.sceneName} onChange={(v) => setBurnIn({ sceneName: v })} />
+            <div className="burn-in-checks" data-testid="export-burn-in-names">
+              <Checkbox label="Clip / file name" checked={b.clipName} onChange={(v) => setBurnIn({ clipName: v })} />
+              <Checkbox label="Scene name" checked={b.sceneName} onChange={(v) => setBurnIn({ sceneName: v })} />
+            </div>
             <label className="field">
               <span>Free text</span>
               <input
@@ -1002,6 +1006,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
                 </span>
                 <Button
                   data-testid="export-burn-in-wm-image-pick"
+                  aria-label="Choose watermark image"
                   title="Choose a PNG, JPG, WebP or BMP picture for the watermark"
                   onClick={async () => {
                     const file = await pickWatermarkImage()
@@ -1017,43 +1022,44 @@ export function ExportSetup(props: Props): React.JSX.Element {
                 )}
               </div>
             </div>
-            <div className="row">
-              <label className="field">
-                <span>Position</span>
-                <select
-                  aria-label="Watermark position"
-                  value={b.watermark.position}
-                  onChange={(e) => setBurnIn({ watermark: { ...b.watermark, position: e.target.value as BurnInCorner } })}
-                >
-                  {corners.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Size</span>
-                <input
-                  type="number"
-                  min={0.05}
-                  max={1}
-                  step={0.01}
-                  value={b.watermark.size}
-                  onChange={(e) => setBurnIn({ watermark: { ...b.watermark, size: Number(e.target.value) || b.watermark.size } })}
-                />
-              </label>
-              <label className="field">
-                <span>Opacity</span>
-                <input
-                  type="number"
-                  min={0}
-                  max={1}
-                  step={0.05}
-                  value={b.watermark.opacity}
-                  onChange={(e) => setBurnIn({ watermark: { ...b.watermark, opacity: Number(e.target.value) } })}
-                />
-              </label>
+            <label className="field">
+              <span>Position</span>
+              <select
+                aria-label="Watermark position"
+                value={b.watermark.position}
+                onChange={(e) => setBurnIn({ watermark: { ...b.watermark, position: e.target.value as BurnInCorner } })}
+              >
+                {corners.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {/* Edited in percent, stored as 0–1 fractions (no project/export format change). */}
+            <div data-testid="export-burn-in-wm-size">
+              <Slider
+                label="Size"
+                value={watermarkFractionToPercent(b.watermark.size)}
+                min={5}
+                max={100}
+                step={1}
+                reset={12}
+                format={(v) => `${v} %`}
+                onChange={(v) => setBurnIn({ watermark: { ...b.watermark, size: watermarkPercentToFraction(v, b.watermark.size, 5, 100) } })}
+              />
+            </div>
+            <div data-testid="export-burn-in-wm-opacity">
+              <Slider
+                label="Opacity"
+                value={watermarkFractionToPercent(b.watermark.opacity)}
+                min={0}
+                max={100}
+                step={5}
+                reset={35}
+                format={(v) => `${v} %`}
+                onChange={(v) => setBurnIn({ watermark: { ...b.watermark, opacity: watermarkPercentToFraction(v, b.watermark.opacity, 0, 100) } })}
+              />
             </div>
             {burnInActive(b) && (
               <p className="muted small" data-testid="export-burn-in-review-name">

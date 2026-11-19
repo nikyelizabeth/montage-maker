@@ -19,7 +19,7 @@ Each value has a confidence from 0 to 100 %. Below 50 % the chip reads **uncerta
 
 ### Correct a result
 
-- **Tempo**: **Halve** or **Double** fixes the common half-speed or double-speed reading. You can also type a tempo (20 to 400 BPM) and press **Set tempo**. The beat grid is rebuilt from the new tempo. After you add, move or delete beats by hand, your beats set the tempo, so these tempo controls are off (hover them to see why): undo the beat edits or **Reset to detected** first.
+- **Tempo**: **Halve** or **Double** fixes the common half-speed or double-speed reading. You can also type a tempo (20 to 400 BPM) and press **Set tempo**. The beat grid is rebuilt from the new tempo. After you add, move or delete beats by hand, your beats set the tempo: the tempo chip reads **from beats**, and **Halve**, **Double**, the **Tempo (BPM)** field and **Set tempo** are off. The **ⓘ** next to them says why (click or focus it; screen readers read the reason with each control). Undo the beat edits or **Reset to detected** to change the tempo again.
 - **Key**: choose another key, or **No key**.
 - **Chord**: click a chord segment, then choose the right chord (or **No chord**). Chords you set are marked with `*`.
 - Corrected values show a **corrected** chip. Changing one part keeps your other corrections.
