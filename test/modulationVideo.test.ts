@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { applyMusicCommand, type MusicCommand, type MusicSection } from '../src/shared/music/model'
+import { applyMusicCommand, commandLabel, type MusicCommand, type MusicSection } from '../src/shared/music/model'
 import { MOD_NOTICE, type Modulator } from '../src/shared/music/modulation'
 import { defaultSync } from '../src/shared/music/timebase'
 import {
-  groupValue, prepareVisualModulation, readVisualModulation, visualBindingKey, visualFromNorm, visualModulationProblem, visualToNorm,
+  groupValue, prepareVisualModulation, putVisualBinding, readVisualModulation, removeVisualBinding, setVisualModulation, visualBindingKey, visualFromNorm, visualModulationProblem, visualToNorm,
   VISUAL_MOD_CAPS, VISUAL_MOD_NOTICE, VISUAL_PROPS, VISUAL_PROP_IDS, type VisualModBinding
 } from '../src/shared/music/visualModulation'
 
@@ -129,6 +129,36 @@ test('the stored list survives later music commands (additive field, kept as wri
   const s = must(song([step], list), { op: 'addTrack', id: 'dr', name: 'Drums' })
   assert.deepEqual((s as Record<string, unknown>).visualModulation, list)
   assert.deepEqual(readVisualModulation(s), list)
+})
+
+test('setVisualModulation: one validated command, named undo step, empty list removes the key, unknown data kept', () => {
+  const s0 = song([step], undefined)
+  assert.deepEqual(readVisualModulation(s0), [])
+  const b1 = { ...bind('st', 'opacity', -1), future: { x: 1 } }
+  const add = putVisualBinding(s0, b1)
+  assert.equal(add.op, 'setVisualModulation')
+  assert.equal(commandLabel(add), 'Modulate picture')
+  const s1 = must(s0, add)
+  assert.deepEqual(readVisualModulation(s1), [b1], 'unknown field kept')
+  // same modulator + layer + setting replaces, not duplicates
+  const change = putVisualBinding(s1, bind('st', 'opacity', 0.5))
+  assert.equal(commandLabel(change), 'Change picture modulation')
+  const s2 = must(s1, change)
+  assert.equal(readVisualModulation(s2).length, 1)
+  assert.equal(readVisualModulation(s2)[0].depth, 0.5)
+  // invalid list refused, section unchanged
+  const bad = applyMusicCommand(s2, setVisualModulation([bind('st', 'opacity', 3)], 'x'))
+  assert.equal(bad.ok, false)
+  assert.match((bad as { reason: string }).reason, /depth/)
+  // removing the last binding removes the key
+  const s3 = must(s2, removeVisualBinding(s2, visualBindingKey(bind('st', 'opacity', 0))))
+  assert.equal(Object.prototype.hasOwnProperty.call(s3, 'visualModulation'), false)
+  assert.equal(commandLabel({ op: 'setVisualModulation', bindings: [] }), 'Change picture modulation')
+  // the command stores a copy (later mutation of the input does not leak into the section)
+  const input = [bind('st', 'scale', 0.1)]
+  const s4 = must(s3, setVisualModulation(input, 'x'))
+  input[0].depth = 0.9
+  assert.equal(readVisualModulation(s4)[0].depth, 0.1)
 })
 
 test('preview and export agree: two independent preparations read identical values on every frame', () => {
