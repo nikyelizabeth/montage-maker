@@ -53,7 +53,7 @@ function depsFor(sender: Electron.WebContents): ExchangeServiceDeps {
       return res.canceled || !res.filePaths[0] ? null : res.filePaths[0]
     },
     protectionDomain: () => activeAudioProtectionDomain(),
-    keyFor: (d) => protectedAudioKey(d),
+    areaKey: (d) => protectedAudioKey(d),
     planStems: (section, refs, fmt, dest) => planExchangeStems(section, refs, fmt, dest),
     storeProtectedAudio,
     progress: (p) => { if (!sender.isDestroyed()) sender.send('music:exchange:progress', p) }

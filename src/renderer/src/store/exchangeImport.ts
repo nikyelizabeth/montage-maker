@@ -162,5 +162,10 @@ export async function saveExchangePackage(choice: ExchangeSaveChoice, played: Mu
   }
 }
 
+/** Progress of a running save (`done` of `total` files written, `name` = the current one). Returns the unsubscribe. */
+export const onExchangeProgress = (cb: (p: { done: number; total: number; name: string }) => void): (() => void) => window.api.audio.exchange.onProgress(cb)
+/** Cancels a running save: main stops the stem job and removes the half-written package. */
+export const cancelExchangeSave = (): void => { void window.api.audio.exchange.cancel() }
+
 /** True when the song has something a package can hold (an audible track or a MIDI clip). */
 export const hasExchangeContent = (s: MusicSection | null): boolean => !!s && (s.tracks.length > 0 || !!s.midi?.clips.length)

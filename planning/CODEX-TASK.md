@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-18T00:00 by claude-opus)
-Last commit: (this commit) R14-exchange-ui cp2 (cp1 = 3e8495e8e, cp3 = b420ce78d)
-Done: cp1 (main IPC music:exchange:save/open/cancel, exchangeService.ts, stems rendered to memory via stemJob, test/exchangeIpc.test.ts 4/4); cp3 (store/exchangeImport.ts: one undo "Open exchange package", test/exchangeImport.test.ts 3/3); cp2 (commands music.exchangeSave/Open in File > Export/Import + Ctrl K, ExchangeSaveDialog, harness planning/app/checks/exchange-ui.mjs mirage 11/11)
-Next action: cp4: harness in light/hc/150% + all themes, help page docs/help/music-video/stem-exchange.md + rows + offline help regen, full npm test + build, report, queue 4001gb1-UIREVIEW-R14-exchange-ui.md.
+Last commit: (this commit) R14-exchange-ui cp4 (cp1 = 3e8495e8e, cp3 = b420ce78d, cp2 = 7249526)
+Done: cp1, cp2, cp3, cp4 (help page + rows + offline help, shots, harness 11/11 x 7 themes + 150%, full npm test exit 0, build ok, report planning/reports/R14-exchange-ui.md, UIREVIEW 4001gb1 queued)
+Next action: none (task done; UIREVIEW-R14-exchange-ui queued).
 Failing: none
 Files in progress (uncommitted): none
 Deviations: minimal edits outside Owns needed for wiring: src/main/index.ts (register), src/main/audioPlaybackIpc.ts (stemJob memory sink + exported planExchangeStems), docs/MAP.md (regen).
 
 # Task
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: R14-exchange-ui
@@ -22,6 +22,7 @@ Patent: none known
 Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/exchange*.test.ts; full npm test + build before last commit; harness check exchange (1-2 checks, all themes shot of the dialog)
 Placed-from: R14-exchange follow-up (claude-opus)
 Cursor-suitable: no
+Output: 3e8495e8e, b420ce78d, 7249526, cp4 commit (see git log)
 
 # Goal
 Make the finished exchange package (src/shared/exchange.ts + src/main/exchange.ts, commit c9ef496f1) usable: "Save exchange packageâ€¦" and "Open exchange packageâ€¦" commands in Music Studio (File/Export area + Ctrl K), with stems rendered via the existing stem render path and MIDI via the existing MIDI export, and import of a package back into the song (stems as audio tracks, MIDI as MIDI tracks, tempo map/markers applied with one undo).

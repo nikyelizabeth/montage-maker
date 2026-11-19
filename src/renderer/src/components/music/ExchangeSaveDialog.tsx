@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { readMusic } from '../../../../shared/music/model'
-import { saveExchangePackage, type ExchangeSaveChoice } from '../../store/exchangeImport'
+import { cancelExchangeSave, onExchangeProgress, saveExchangePackage, type ExchangeSaveChoice } from '../../store/exchangeImport'
 import type { MidiFileOutcome } from '../../store/midiFiles'
 import { engineSectionNow } from '../../store/automationControl'
 import * as store from '../../store/project'
@@ -21,7 +21,7 @@ export function ExchangeSaveDialog({ onClose, onDone }: { onClose: () => void; o
   const isProtected = !!store.getState().protection
   const empty = !section || (section.tracks.length === 0 && !section.midi?.clips.length)
 
-  useEffect(() => window.api.audio.exchange.onProgress((p) => setPhase((cur) => (cur.kind === 'saving' ? { kind: 'saving', ...p } : cur))), [])
+  useEffect(() => onExchangeProgress((p) => setPhase((cur) => (cur.kind === 'saving' ? { kind: 'saving', ...p } : cur))), [])
 
   const save = async (): Promise<void> => {
     if (!section) return
@@ -36,8 +36,8 @@ export function ExchangeSaveDialog({ onClose, onDone }: { onClose: () => void; o
   if (phase.kind === 'saving') {
     const value = phase.total ? phase.done / phase.total : undefined
     return (
-      <Dialog title="Save exchange package" onClose={() => void window.api.audio.exchange.cancel()} dismissible={false}
-        actions={<Button onClick={() => void window.api.audio.exchange.cancel()} data-testid="exchange-cancel">Cancel</Button>}>
+      <Dialog title="Save exchange package" onClose={cancelExchangeSave} dismissible={false}
+        actions={<Button onClick={cancelExchangeSave} data-testid="exchange-cancel">Cancel</Button>}>
         <p role="status" data-testid="exchange-progress">{phase.total ? `Writing ${Math.min(phase.done + 1, phase.total)} of ${phase.total}${phase.name ? `: ${phase.name}` : ''}` : 'Choose where to save the package…'}</p>
         <ProgressBar label="Exchange package progress" value={value} />
       </Dialog>

@@ -14,7 +14,7 @@ function harness(o: { dest?: string; open?: string; domain?: string | null; key?
     chooseSaveTarget: async () => { calls.save++; return o.dest ?? null },
     chooseOpenFolder: async () => { calls.open++; return o.open ?? null },
     protectionDomain: () => o.domain ?? null,
-    keyFor: (d) => (o.domain && d === o.domain ? o.key ?? null : null),
+    areaKey: (d) => (o.domain && d === o.domain ? o.key ?? null : null),
     planStems: async () => ({ ok: true, lengthSamples: 48000 * 6, stems: (o.stems ?? ['Bass']).map((name, i) => ({ name, render: async () => wav(4800 + i) })) }),
     storeProtectedAudio: async (domain, plain) => { calls.stored.push(plain); return `mmaudio:${domain}:${'a'.repeat(64)}` },
     progress: () => { calls.progress++ }

@@ -14,7 +14,7 @@ function deps(dest: string, domain: string | null = null, key: Buffer | null = n
     chooseSaveTarget: async () => dest,
     chooseOpenFolder: async () => dest,
     protectionDomain: () => domain,
-    keyFor: (d) => (d === domain ? key : null),
+    areaKey: (d) => (d === domain ? key : null),
     planStems: async () => ({ ok: true, lengthSamples: 48000 * 4, stems: [{ name: 'Bass', render: async () => wav(48000) }] }),
     storeProtectedAudio: async (d) => `mmaudio:${d}:${'b'.repeat(64)}`
   }

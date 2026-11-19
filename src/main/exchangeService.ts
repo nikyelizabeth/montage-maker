@@ -35,7 +35,7 @@ export interface ExchangeServiceDeps {
   /** 32-hex id of the current project's protection domain, or null for a plain project. */
   protectionDomain: () => string | null
   /** The unlocked key of a domain (32 hex), or null when locked/unknown. */
-  keyFor: (domainHex: string) => DomainKey | null
+  areaKey: (domainHex: string) => DomainKey | null
   /** Plans the stems of `section` in `format` (refs = the section's media refs as sent by the window). */
   planStems: (section: unknown, refs: unknown, format: { container: ExchangeAudioFormat; bitDepth: 16 | 24 }, dest: string) => Promise<ExchangeStemPlan>
   /** Seals plain audio bytes into the protected audio store of `domainHex`; returns the `mmaudio:` ref. */
@@ -146,7 +146,7 @@ export async function saveExchange(deps: ExchangeServiceDeps, raw: unknown, refs
   const domain = deps.protectionDomain()
   let protection: ExchangeProtection | null = null
   if (domain) {
-    const key = deps.keyFor(domain)
+    const key = deps.areaKey(domain)
     if (!key) return { ok: false, error: LOCKED }
     protection = { domain: Buffer.from(domain, 'hex'), key }
   }
@@ -154,7 +154,7 @@ export async function saveExchange(deps: ExchangeServiceDeps, raw: unknown, refs
   const dest = await deps.chooseSaveTarget(domain ? 'Song' : opts.title)
   if (!dest) return { ok: false, cancelled: true }
   // Re-check after the (modal) dialog: the area may have been locked meanwhile.
-  if (domain && (deps.protectionDomain() !== domain || !deps.keyFor(domain))) return { ok: false, error: LOCKED }
+  if (domain && (deps.protectionDomain() !== domain || !deps.areaKey(domain))) return { ok: false, error: LOCKED }
   const container: ExchangeAudioFormat = domain ? 'wav' : opts.format
   const plan = await deps.planStems(m.section, refs, { container, bitDepth: opts.bitDepth }, dest)
   if (!plan.ok) return { ok: false, error: plan.error }
@@ -190,9 +190,9 @@ export async function openExchange(deps: ExchangeServiceDeps): Promise<ExchangeO
   if (!dir) return { ok: false, cancelled: true }
   const current = deps.protectionDomain()
   try {
-    const pkg = await openExchangePackage(dir, (d) => deps.keyFor(d.toString('hex')))
+    const pkg = await openExchangePackage(dir, (d) => deps.areaKey(d.toString('hex')))
     if (pkg.protected && !current) return { ok: false, error: PROTECTED_INTO_PLAIN }
-    if (current && !deps.keyFor(current)) return { ok: false, error: 'This project is locked. Unlock it, then open the package again.' }
+    if (current && !deps.areaKey(current)) return { ok: false, error: 'This project is locked. Unlock it, then open the package again.' }
     const stems: ExchangeOpenStem[] = []
     const midi: ExchangeOpenMidi[] = []
     const warnings: string[] = []
