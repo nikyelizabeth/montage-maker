@@ -1,5 +1,6 @@
 import type { BackgroundState } from '../shared/background'
 import type { EffectiveMusic, MusicCorrection } from '../shared/music/musicAnalysisStore'
+import type { FitRequest, FitResult } from '../shared/music/fitToLengthRequest'
 import type { PluginListResult, TrustedScanReply } from '../shared/plugins/scan'
 import type { ProjectAdoption, ProjectAdoptionReply } from '../shared/projectLifetime'
 import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
@@ -630,6 +631,8 @@ const api = {
     musicDetect: (id: string): Promise<{ ok: true; music: EffectiveMusic } | { ok: false; error: string }> => ipcRenderer.invoke('library:musicDetect', id),
     /** null = reset to the detected values. */
     musicCorrect: (id: string, correction: MusicCorrection | null): Promise<{ ok: true; music: EffectiveMusic } | { ok: false; error: string }> => ipcRenderer.invoke('library:musicCorrect', id, correction),
+    /** R14 Fit to length: 1-4 plans (sample positions at `sampleRate`) fitting the item, or part of it, to a target length. */
+    musicFit: (id: string, request: FitRequest): Promise<FitResult> => ipcRenderer.invoke('library:musicFit', id, request),
     indexStatus: (): Promise<{ enabled: boolean; indexProtected: boolean; done: number; waiting: number }> => ipcRenderer.invoke('library:indexStatus'),
     analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:indexAnalyseNow', ids),
     clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:indexClear'),

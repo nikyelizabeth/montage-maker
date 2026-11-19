@@ -2691,6 +2691,9 @@ function registerIpc(): void {
     typeof id === 'string' && id.length <= 200 ? musicAnalyser.detect(id) : { ok: false, error: 'Bad item id.' })
   handle('library:musicCorrect', (_e, id: unknown, correction: unknown) =>
     typeof id === 'string' && id.length <= 200 ? musicAnalyser.correct(id, correction) : { ok: false, error: 'Bad item id.' })
+  // R14 Fit to length: plans only (positions), validated request; same lock rules as the analysis it reads.
+  handle('library:musicFit', (_e, id: unknown, request: unknown) =>
+    typeof id === 'string' && id.length <= 200 ? musicAnalyser.fit(id, request) : { ok: false, error: 'Bad item id.' })
   handle('library:indexStatus', () => indexStatus(sectionLocked('library')))
   handle('library:indexAnalyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:indexClear', () => resetAnalysis())

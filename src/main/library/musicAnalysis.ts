@@ -14,6 +14,7 @@ import {
   type PrivateMusicRecord
 } from '../../shared/music/musicAnalysisStore'
 import type { LoopSource } from './loopFind'
+import { planFitRequest, validateFitRequest, type FitRequest, type FitResult } from '../../shared/music/fitToLengthRequest'
 
 export interface MusicDeps {
   /** The item's source, or null: unknown id, a locked protected area, not audio. */
@@ -52,6 +53,11 @@ export interface MusicAnalyser {
    * memory only (never sealed to disk until the user changes it). Resolves when this item's turn is over.
    */
   analyseOnImport: (assetId: string) => Promise<void>
+  /**
+   * R14 "Fit to length": plans that fit the item (or part of it) to a target length, from its analysis (detected first
+   * when none is stored) and its decoded samples (bar levels). Nothing is stored or written: plans are positions only.
+   */
+  fit: (assetId: string, request: unknown, signal?: AbortSignal) => Promise<FitResult>
 }
 
 /** Items waiting for an import-time detection; further imports beyond this are skipped (the user can press Analyse). */
@@ -175,6 +181,25 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
       })
       importQueue = turn
       return turn
+    },
+    async fit(id, request, signal) {
+      let req: FitRequest
+      try {
+        req = validateFitRequest(request)
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : 'The request is not valid.' }
+      }
+      const r = await api.detect(id, signal)
+      if (!r.ok) return r
+      const s = await deps.lookup(id)
+      if (!valid(s)) return { ok: false, error: UNAVAILABLE }
+      try {
+        const samples = await deps.decode(s, MUSIC_MAX_SECONDS * s.sampleRate, signal)
+        if (s.protected && !valid(await deps.lookup(id))) return { ok: false, error: UNAVAILABLE }
+        return planFitRequest(r.music, samples, req)
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : 'The audio could not be read.' }
+      }
     }
   }
   return api
