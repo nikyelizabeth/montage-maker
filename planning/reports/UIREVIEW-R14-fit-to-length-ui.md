@@ -1,0 +1,33 @@
+# UIREVIEW-R14-fit-to-length-ui — report
+
+Agent: claude-opus
+Date: 2026-11-18
+Result: waiting
+
+## Journey status
+Unchanged. Nothing reviewed: the screen under review does not exist yet.
+
+## Why waiting
+This task `Depends: R14-fit-to-length-ui`. That task is NOT done:
+- `planning/queue/0200a6b-R14-fit-to-length-ui.md` is still `Status: queued` (checked 2026-11-18).
+- No builder report `planning/reports/R14-fit-to-length-ui.md` exists.
+- No builder shots `planning/app/shots/fit-to-length-*.png` exist (Glob: no files).
+- No `planning/app/checks/claude-fit-to-length.mjs` harness check exists.
+- `git log -15` holds only the engine/IPC commits of the parent task R14-music-remix-to-length (ab283f311, f30abd6ef, d36f7e817, b0d15197b, 79bf584e0); no Fit to length dialog / UI commit.
+
+The runner promoted this review (queue file 0200a6b1) ahead of its dependency 0200a6b (which sorts first but is still queued; it carries `Overlap-ok: yes`, so it may have been skipped for lane B overlap). Per CURRENT-RULES section 1 ("A task whose Depends ids are not done is skipped: stop with Result: waiting naming the dependency"), no review, no difference table and no fix task were written. Writing a PASS/FAIL now would be a fabricated review.
+
+## What to do
+Run `R14-fit-to-length-ui` (queue/0200a6b) first, then re-run this review unchanged. Its checkpoints (read every shot, difference + UX tables, PATENT-CHECKLIST E checks: name "Fit to length", no edge-drag target, no segment/timbre/harmony sliders; one fix task 0200a6b1a on high/medium) still apply as written.
+
+## Commits
+- (this commit) report + STATE + log only. No product code, tests, shots or queue files changed.
+
+## Tests
+None run (review-only task with nothing to review; no code changed).
+
+## Entry state
+Worktree was dirty on entry (runner/other-session changes: planning/app/shots/**, planning/queue*/ deletions, several planning/reports and planning/design files, planning/app/checks/ux-export-versions.mjs, planning/roadmap/DEFERRED-FEATURES.md). Not touched and not committed by this task.
+
+## Follow-ups
+None created (waiting is not partial; the review file itself is the follow-up of 0200a6b).
