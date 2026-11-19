@@ -111,7 +111,7 @@ export function sealedRouting(t: SealedTarget, outDir: string, work: string, pla
     const script = path.join(work, `graph-${randomUUID()}.txt`)
     await writeFile(script, args[i + 1])
     try {
-      await runSealedTo(t, [...args.slice(0, i), '-filter_complex_script', script, ...args.slice(i + 2)], opts)
+      await runSealedTo(t, [...args.slice(0, i), '-/filter_complex', script, ...args.slice(i + 2)], opts)
     } finally {
       await rm(script, { force: true }).catch(() => {})
     }
