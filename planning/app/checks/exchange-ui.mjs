@@ -70,9 +70,34 @@ try {
   const box1 = await dialogBox()
   check('the dialog is inside the window', inView(box1), box1)
   await app.shot(path.join(shotsDir, `exchange-save-${tag}.png`))
+  check('the save dialog has an InfoTip (no hint paragraph)', await has('exchange-info') && !(await app.ev(`return !!document.querySelector('[data-testid="exchange-save-dialog"] p.ui-hint:not([role="status"])')`)))
+  const segX = await app.ev(`return [...document.querySelectorAll('[data-testid="exchange-save-dialog"] [role="tablist"]')].map((e) => Math.round(e.getBoundingClientRect().left))`)
+  check('Stem format and Bit depth segments start at the same x', segX.length >= 2 && segX[0] === segX[1], segX)
+  check('no tooltip pops open by itself when the dialog opens', !(await app.ev(`return !!document.querySelector('.info-pop')`)))
+  const tip = await app.ev(`document.querySelector('[data-testid="exchange-info"] button')?.focus(); await new Promise((r) => setTimeout(r, 300)); return document.querySelector('.info-pop')?.textContent ?? ''`)
+  check('the InfoTip explains the package and points to the help page', /Stem exchange/.test(tip), tip)
+  await app.shot(path.join(shotsDir, `exchange-info-${tag}.png`))
+  await app.ev(`document.querySelector('[data-testid="exchange-info"] button')?.blur(); return true`)
+  await wait(300)
+
+  // FIX-R14-exchange-ui-review #1: focus moves to Cancel while saving; Esc there cancels and leaves no package.
+  await click('exchange-save', 0)
+  let focus = null
+  for (let n = 0; n < 40; n++) { focus = await app.ev(`return document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName`); if (focus === 'exchange-cancel') break; await wait(25) }
+  const progressFocusShot = path.join(shotsDir, `exchange-progress-${tag}.png`)
+  if (await has('exchange-progress')) await app.shot(progressFocusShot)
+  check('while saving, focus is on the Cancel button', focus === 'exchange-cancel', focus)
+  await app.ev(`document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })); return true`)
+  for (let n = 0; n < 120 && (await has('exchange-progress')); n++) await wait(250)
+  await wait(500)
+  const afterEsc = { choices: await has('exchange-save-dialog'), result: await has('midi-file-message'), dest: existsSync(dest), scratch: readdirSync(scratch) }
+  check('Esc while saving cancels: back to the choices, no package folder left', afterEsc.choices && !afterEsc.result && !afterEsc.dest && afterEsc.scratch.length === 0, afterEsc)
+  if (afterEsc.result) await click('midi-file-ok', 400)
+  if (!(await has('exchange-save-dialog'))) { await ctrlK('Save exchange package'); await waitFor('exchange-save-dialog', 5000) }
+
   await click('exchange-save', 300)
   const progressSeen = await has('exchange-progress')
-  if (progressSeen) await app.shot(path.join(shotsDir, `exchange-progress-${tag}.png`))
+  if (progressSeen) await app.shot(path.join(shotsDir, `exchange-progress-run-${tag}.png`))
   const saved = await waitFor('midi-file-message', 120000)
   const msg1 = await text('midi-file-message')
   check('saving ends in a result dialog that says it was saved', saved && /Exchange package saved: 2 stems and 2 MIDI files/.test(msg1), { msg1, progressSeen })
@@ -89,7 +114,7 @@ try {
   check('Ctrl K finds an enabled "Open exchange package…"', k2.found && !k2.disabled, k2)
   const opened = await waitFor('midi-file-message', 60000)
   const msg2 = await text('midi-file-message')
-  check('opening adds two stems and two MIDI tracks', opened && /2 stems and 2 MIDI tracks added/.test(msg2), msg2)
+  check('opening adds two stems and two MIDI tracks, title quoted', opened && /^Opened "[^"]+": 2 stems and 2 MIDI tracks added/.test(msg2), msg2)
   await app.shot(path.join(shotsDir, `exchange-opened-${tag}.png`))
   await click('midi-file-ok', 600)
   const after = await trackCount()

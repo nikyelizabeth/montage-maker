@@ -7,7 +7,9 @@ A stem exchange package is one folder that holds a song's stems, its MIDI parts 
 1. In the Music Studio, choose **File › Export › Save exchange package…** (or press **Ctrl+K** and type "exchange").
 2. Choose the stem format (**WAV** or **FLAC**), the bit depth (**16-bit** or **24-bit**) and whether to add **MIDI files for MIDI tracks**.
 3. Click **Save package…** and choose a name and place for the new folder.
-4. Mirage renders one stem per track with the normal stem export. Each stem also shows in Activity and Jobs. The dialog shows which file it is writing. **Cancel** stops the save and leaves nothing behind.
+4. Mirage renders one stem per track with the normal stem export. Each stem also shows in Activity and Jobs. The dialog shows which file it is writing. **Cancel** (or **Esc**) stops the save and leaves nothing behind.
+
+The **i** button next to the stem format explains the package; for a protected project it also says the package is encrypted.
 
 ![Save exchange package dialog](images/stem-exchange-save-mirage-1366x768.png)
 

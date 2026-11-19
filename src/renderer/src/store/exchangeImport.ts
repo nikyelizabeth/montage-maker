@@ -142,9 +142,15 @@ export async function openExchangePackageIntoSong(): Promise<MidiFileOutcome | n
   const done = plan as ExchangeImportPlan
   return {
     ok: true,
-    message: `Opened ${r.title || 'exchange package'}: ${done.stems} stem${done.stems === 1 ? '' : 's'} and ${done.midiTracks} MIDI track${done.midiTracks === 1 ? '' : 's'} added${r.protected ? ' (kept encrypted)' : ''}. Undo removes them.`,
+    message: exchangeOpenedMessage(r.title, done.stems, done.midiTracks, r.protected),
     warnings: [...warnings, ...done.warnings]
   }
+}
+
+/** The result line after opening a package: the title quoted, or a plain fallback when the package has none. */
+export function exchangeOpenedMessage(title: string | undefined, stems: number, midiTracks: number, isProtected: boolean): string {
+  const head = title?.trim() ? `Opened "${title.trim()}"` : 'Opened the exchange package'
+  return `${head}: ${stems} stem${stems === 1 ? '' : 's'} and ${midiTracks} MIDI track${midiTracks === 1 ? '' : 's'} added${isProtected ? ' (kept encrypted)' : ''}. Undo removes them.`
 }
 
 type SaveReply = { ok: true; folder: string; stems: number; midi: number; protected: boolean; warnings: string[] } | { ok: false; error?: string; cancelled?: boolean }

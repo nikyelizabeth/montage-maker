@@ -6,7 +6,8 @@ import test from 'node:test'
 import { openExchange, saveExchange, type ExchangeServiceDeps } from '../src/main/exchangeService'
 import { readMusic, type MusicSection } from '../src/shared/music/model'
 import { sourcesOf } from '../src/shared/music/sources'
-import { tempoFromSeconds, type ProbedStem } from '../src/renderer/src/store/exchangeImport'
+import { exchangeOpenedMessage, tempoFromSeconds, type ProbedStem } from '../src/renderer/src/store/exchangeImport'
+import { exchangeTipText } from '../src/renderer/src/components/music/ExchangeSaveDialog'
 import { fixtureSong, wav } from './exchangeFixture'
 
 function deps(dest: string, domain: string | null = null, key: Buffer | null = null): ExchangeServiceDeps {
@@ -88,4 +89,19 @@ test('a protected package imports its stems as protected media refs only', async
   const skip = planExchangeImport(null, 48000, { title: 'P', protected: false, tempoMap: [], timeSignature: null, markers: [], stems: [{ name: 'Gone', ref: 'C:\\x.wav' }], midi: [], warnings: [] }, [], () => `y${++n}`)
   assert.equal(skip.stems, 0)
   assert.match(skip.warnings[0]!, /Gone/)
+})
+
+test('the opened message quotes the package title and falls back without one', () => {
+  assert.equal(exchangeOpenedMessage('My Song', 2, 2, false), 'Opened "My Song": 2 stems and 2 MIDI tracks added. Undo removes them.')
+  assert.equal(exchangeOpenedMessage('', 1, 0, true), 'Opened the exchange package: 1 stem and 0 MIDI tracks added (kept encrypted). Undo removes them.')
+  assert.equal(exchangeOpenedMessage(undefined, 0, 1, false), 'Opened the exchange package: 0 stems and 1 MIDI track added. Undo removes them.')
+})
+
+test('the save dialog InfoTip explains a protected package (encrypted, opens only unlocked in Mirage, WAV)', () => {
+  const p = exchangeTipText(true)
+  assert.match(p, /encrypted/)
+  assert.match(p, /opens only in Montage Mirage with this project unlocked/)
+  assert.match(p, /WAV/)
+  assert.match(exchangeTipText(false), /Stem exchange/)
+  assert.doesNotMatch(exchangeTipText(false), /encrypted/)
 })

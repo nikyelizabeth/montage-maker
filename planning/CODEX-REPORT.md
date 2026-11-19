@@ -1,10 +1,9 @@
-# UIREVIEW-R14-exchange-ui
-Journey status: Music Studio → another DAW still works end to end (Save/Open exchange package). This review changed no product code, so no journey changed.
+# FIX-R14-exchange-ui-review
+Journey status: Music Studio → stem exchange (save, open, one undo) passes end to end; harness exchange-ui 17/17 in mirage, light, hc and mirage 150 %.
 Agent: claude-opus
-Result: done. Verdict: FAIL (2 medium, 0 high).
-- Medium #1: while the save runs, focus is lost and Esc does nothing in the progress view. The dialog instance is reused and its focus effect runs only on mount.
-- Medium #2: the protected-project hint is an explanation paragraph, which the owner rule says goes behind an InfoTip.
-- 8 lows are recorded, among them ragged label alignment and the unquoted package title in the "Opened …" message.
-Evidence: I read all 40 shots (7 themes + mirage 150). Every theme is readable, the menu row is present, and the dialog fits at 150 %.
-Follow-up queued: planning/queue/0200a3b1a-FIX-R14-exchange-ui-review.md (Opus, lane A). No further UIREVIEW (loop cap).
-Full details: planning/reports/UIREVIEW-R14-exchange-ui.md.
+Result: done. Full report: planning/reports/FIX-R14-exchange-ui-review.md
+- #1 medium fixed: the progress view focuses Cancel (focus ring visible); Esc while saving cancels, back to the choices, no package folder left (harness-asserted).
+- #2 medium fixed: protected paragraph replaced by the shared InfoTip next to Stem format (encrypted / opens only in Mirage unlocked / WAV; points to the help page); short "Encrypted package" label stays.
+- #3 fixed: two-column grid, segments start at the same x. #6 fixed: `Opened "<title>": …` with a fallback.
+- Tests: exchange 16/16; full npm test 6072 tests, 6062 pass, 0 fail, 10 skipped; typecheck + build ok.
+- No new UIREVIEW (review-loop cap). No follow-up.
