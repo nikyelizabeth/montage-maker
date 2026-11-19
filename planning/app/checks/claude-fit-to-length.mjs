@@ -74,8 +74,12 @@ try {
   const sr = 48000
   const music = starterMusicSection({ sampleRate: sr })
   music.sources = [{ id: 'fit-src', ref: made.src, name: 'song.wav', duration: SECS, channels: 1, sampleRate: RATE }]
+  // A second song that is NOT in the Library (the original temp file): its "Fit to length…" entry is disabled with a reason.
+  music.sources.push({ id: 'fit-src-2', ref: wav, name: 'not-in-library.wav', duration: SECS, channels: 1, sampleRate: RATE })
   music.tracks = [{ id: 'fit-audio', type: 'audio', name: 'Song', gainDb: 0, pan: 0, mute: false, solo: false, clips: [
     { id: 'fit-clip', media: { kind: 'music', id: 'fit-src' }, sourceStart: 0, length: sr * SECS, start: 0, fadeIn: 0, fadeOut: 0, gainDb: 0, anchor: 'musical' }
+  ] }, { id: 'fit-audio-2', type: 'audio', name: 'Other', gainDb: 0, pan: 0, mute: false, solo: false, clips: [
+    { id: 'fit-clip-2', media: { kind: 'music', id: 'fit-src-2' }, sourceStart: 0, length: sr * 8, start: 0, fadeIn: 0, fadeOut: 0, gainDb: 0, anchor: 'musical' }
   ] }]
   project.music = music
   project.audio = [{ id: 'fit-a1', path: made.src, name: 'song.wav', duration: SECS, assetId: made.id }]
@@ -88,8 +92,25 @@ try {
   await wait(1000)
   await applyTheme()
 
+  // ---- 0. Disabled entry: a clip whose song is not in the Library shows the reason as the entry's tooltip ------------
+  const off = await app.ev(`const el = document.querySelector('[data-testid="music-clip"][data-length="${8 * 48000}"]'); if (!el) return { clip: false }; const r = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 30, clientY: r.top + 10 })); await new Promise((r) => setTimeout(r, 500));
+    const fit = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((i) => i.textContent.includes('Fit to length'));
+    if (!fit) return { clip: true, fit: false }
+    const disabled = fit.getAttribute('aria-disabled') === 'true' || fit.disabled === true
+    for (const t of [fit, fit.firstElementChild].filter(Boolean)) t.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+    await new Promise((r) => setTimeout(r, 1600))
+    const tip = document.querySelector('.tip-pop.open')?.textContent ?? ''
+    return { clip: true, fit: true, disabled, tip, reason: fit.getAttribute('data-tip') ?? fit.getAttribute('title') ?? '' }`)
+  check('a clip not from the Library: "Fit to length…" is disabled with its reason as tooltip', off.fit && off.disabled && /Library/.test(off.tip || off.reason), off)
+  await app.shot(path.join(shotsDir, `fit-to-length-disabled-${tag}.png`))
+  await app.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); return true`)
+  await wait(400)
+  await app.ev(`document.querySelector('[role="menu"]') && document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true`)
+  await wait(300)
+
   // ---- 1. Music Studio: clip context menu -------------------------------------------------------------------------
-  const menu = await app.ev(`const el = document.querySelector('[data-testid="music-clip"]'); if (!el) return { clip: false }; const r = el.getBoundingClientRect();
+  const menu = await app.ev(`const el = document.querySelector('[data-testid="music-clip"][data-length="${48000 * SECS}"]'); if (!el) return { clip: false }; const r = el.getBoundingClientRect();
     el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 30, clientY: r.top + 10 })); await new Promise((r) => setTimeout(r, 500));
     const items = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')]; const fit = items.find((i) => i.textContent.includes('Fit to length'));
     return { clip: true, items: items.map((i) => i.textContent.trim()), fit: !!fit, disabled: fit?.getAttribute('aria-disabled') === 'true' || fit?.disabled === true, title: fit?.getAttribute('title') ?? '' }`)
@@ -101,9 +122,20 @@ try {
   // The project has a video, so the dialog starts on "End of the video"; switch to a typed length.
   check('with a video the target starts on "End of the video"', await app.ev(`return document.querySelector('[data-testid="fit-target-video"]')?.getAttribute('aria-selected') === 'true'`), await text('fit-target-value'))
   await click('fit-target-typed', 400)
+  // Error state: a target over 6 h is refused in the field and Find stays disabled.
+  await typeInto('fit-target-input', '7:00:00')
+  await wait(300)
+  const tooLong = await app.ev(`return { error: document.querySelector('[data-testid="fit-target-input"]')?.closest('.ui-textfield')?.querySelector('.ui-tone-error')?.textContent ?? '', find: document.querySelector('[data-testid="fit-find"]')?.disabled }`)
+  check('a target over 6 h shows the field error and Find is disabled', /Type a length/.test(tooLong.error) && tooLong.find === true, tooLong)
+  await app.shot(path.join(shotsDir, `fit-to-length-error-${tag}.png`))
   await typeInto('fit-target-input', '0:40')
   await wait(300)
-  await click('fit-find', 400)
+  // Busy state: shot as soon as "Analysing the song…" shows (the first Find runs the real analysis).
+  await app.ev(`document.querySelector('[data-testid="fit-find"]').click(); return true`)
+  let busy = false
+  for (let n = 0; n < 40 && !busy; n++) { busy = await has('fit-busy'); if (!busy) await wait(25) }
+  if (busy) await app.shot(path.join(shotsDir, `fit-to-length-busy-${tag}.png`))
+  check('Find shows "Analysing the song…" while it works', busy, await text('fit-busy'))
   const found = await waitFor('fit-variations', 60000)
   const error = await text('fit-error')
   const variations = await app.ev(`return [...document.querySelectorAll('[data-testid^="fit-variation-"]')].map((b) => b.textContent)`)
@@ -114,10 +146,61 @@ try {
   const box = await dialogBox()
   check('the dialog stays inside the window', box && box.top >= 0 && box.left >= 0 && box.bottom <= box.vh && box.right <= box.vw, box)
   await app.shot(path.join(shotsDir, `fit-to-length-${tag}.png`))
+
+  // Kept part by keyboard only: focus bar 17, Shift+Right x3, Enter -> bars 17-20 kept; the join's left-out range is shaded.
+  const key = (k, shift = false) => app.ev(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(k)}, shiftKey: ${shift}, bubbles: true, cancelable: true })); await new Promise((r) => setTimeout(r, 120)); return document.activeElement?.getAttribute('data-testid')`)
+  await app.ev(`document.querySelector('[data-testid="fit-bar-0"]').focus(); return true`)
+  for (let n = 0; n < 16; n++) await key('ArrowRight')
+  for (let n = 0; n < 3; n++) await key('ArrowRight', true)
+  await key('Enter')
+  await wait(300)
+  const kept = await app.ev(`return { pin: !!document.querySelector('[data-testid="fit-pin-0"]'), kept: [...document.querySelectorAll('[data-testid^="fit-bar-"][aria-selected="true"]')].map((e) => e.getAttribute('aria-label')), range: !!document.querySelector('[data-testid="fit-join-range-0"]'), ruler: document.querySelector('[data-testid="fit-ruler"]')?.textContent ?? '', focus: document.activeElement?.getAttribute('data-testid') }`)
+  check('keyboard keeps bars 17-20; the join range is shaded; ruler has bar numbers + times', kept.pin && kept.kept.length === 4 && /^Bar 17/.test(kept.kept[0] ?? '') && kept.range && /^1 · 0:\d\d5 · 0:\d\d9 · /.test(kept.ruler), kept)
+  await app.shot(path.join(shotsDir, `fit-to-length-kept-${tag}.png`))
+  await key('Delete')
+  check('Delete removes the kept part', !(await has('fit-pin-0')))
+
+  // Play -> Stop.
+  if (await has('fit-play')) {
+    await click('fit-play', 800)
+    const playing = await app.ev(`const b = document.querySelector('[data-testid="fit-play"]'); return { text: b?.textContent, pressed: b?.getAttribute('aria-pressed'), error: document.querySelector('[data-testid="fit-error"]')?.textContent ?? '' }`)
+    check('Play turns into Stop (pressed)', playing.text === 'Stop' && playing.pressed === 'true', playing)
+    await app.shot(path.join(shotsDir, `fit-to-length-playing-${tag}.png`))
+    await click('fit-play', 600)
+    check('Stop turns back into Play', (await text('fit-play')) === 'Play')
+  } else check('Play is offered in Music Studio', false)
+
+  // A nudge button disabled at the edge: move join 1 later until it cannot move further.
+  let edge = false
+  for (let n = 0; n < 100 && !edge; n++) {
+    edge = await app.ev(`return !!document.querySelector('[data-testid="fit-nudge-fwd-0"]')?.disabled`)
+    if (!edge) await click('fit-nudge-fwd-0', 120)
+  }
+  check('"beat ▶" is disabled once the join cannot move later', edge, await text('fit-seam-0'))
+  await app.ev(`document.activeElement?.blur(); return true`)
+  await wait(200)
+  await app.shot(path.join(shotsDir, `fit-to-length-nudge-edge-${tag}.png`))
+  // Info only: does the edge plan apply? (A refusal shows its reason and keeps the dialog.)
+  await click('fit-apply', 1000)
+  if (await has('fit-dialog')) console.log('INFO edge plan Apply refused:', await text('fit-error'))
+  else {
+    console.log('INFO edge plan applied; undoing it')
+    await app.ev(`document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true })); return true`)
+    await wait(800)
+    await app.ev(`const el = document.querySelector('[data-testid="music-clip"][data-length="${48000 * SECS}"]'); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + 30, clientY: r.top + 10 })); await new Promise((r) => setTimeout(r, 500)); [...document.querySelectorAll('[role="menu"] [role="menuitem"]')].find((i) => i.textContent.includes('Fit to length'))?.click(); return true`)
+    await waitFor('fit-dialog', 5000)
+    await click('fit-target-typed', 400)
+    await typeInto('fit-target-input', '0:40')
+    await wait(300)
+  }
+  // Back to the planner's own variations before Apply (the edge plan is only for the disabled-button shot).
+  await click('fit-find', 400)
+  await waitFor('fit-variations', 60000)
+  await wait(300)
   const clipsBefore = await app.ev(`return document.querySelectorAll('[data-testid="music-clip"]').length`)
   await click('fit-apply', 1000)
   const clipsAfter = await app.ev(`return document.querySelectorAll('[data-testid="music-clip"]').length`)
-  check('Apply replaces the clip by its pieces and closes the dialog', !(await has('fit-dialog')) && clipsAfter > clipsBefore, { clipsBefore, clipsAfter })
+  check('Apply replaces the clip by its pieces and closes the dialog', !(await has('fit-dialog')) && clipsAfter > clipsBefore, { clipsBefore, clipsAfter, error: await text('fit-error') })
   // One undo step brings the single clip back.
   await app.ev(`document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true })); return true`)
   await wait(800)
@@ -135,6 +218,7 @@ try {
   const vfound = await waitFor('fit-variations', 60000)
   const vvar = await app.ev(`return [...document.querySelectorAll('[data-testid^="fit-variation-"]')].map((b) => b.textContent)`)
   check('variations for the video length', vfound && vvar.length >= 1, { vvar, error: await text('fit-error') })
+  check('every card states the result at 0:32 (exact, fade with the song length, or silence)', vvar.every((v) => /0:32 · Ends exactly|0:32 · Fades out \(song \d+:\d\d(\.\d)?\)|\d:\d\d(\.\d)? · \d+\.\d s silence/.test(v)), vvar)
   await app.shot(path.join(shotsDir, `fit-to-length-video-${tag}.png`))
   await click('fit-cancel', 600)
   check('Cancel closes the dialog', !(await has('fit-dialog')))

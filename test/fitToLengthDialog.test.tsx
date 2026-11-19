@@ -148,6 +148,59 @@ test('dialog: find lists variations with label, length and ending; nudge enables
   await act(async () => root.render(h('div')))
 })
 
+test('card wording states the result at the target (exact, fade with song length, silence)', () => {
+  const base = { sampleRate: 1000, sourceLength: 60000, seams: [], crossfade: 10, label: 'x', phraseBars: 4 }
+  assert.equal(fit.fitVariationDetail({ ...base, targetSamples: 40000, planLength: 40000, ending: 'exact' } as unknown as FitPlan), '0:40 · Ends exactly')
+  assert.equal(fit.fitVariationDetail({ ...base, targetSamples: 32000, planLength: 40000, ending: 'fade' } as unknown as FitPlan), '0:32 · Fades out (song 0:40)')
+  assert.equal(fit.fitVariationDetail({ ...base, targetSamples: 32000, planLength: 24000, ending: 'silence' } as unknown as FitPlan), '0:24 · 8.0 s silence')
+})
+
+test('dialog: the bar strip is keyboard-usable (move, Shift-extend, Enter keeps, Delete removes) and shows bar labels + join ranges', async () => {
+  await act(async () => {
+    root.render(h(FitToLengthDialog, { libraryId: 'lib1', subject: 's', initialTarget: TARGET, onApply: () => null, onClose: () => {} }))
+  })
+  await flush()
+  await click('fit-find')
+  assert.ok(has('fit-strip'))
+  assert.equal(q('fit-strip').getAttribute('role'), 'listbox')
+  // Bar numbers + times every 4 bars.
+  assert.match(q('fit-ruler').textContent ?? '', /^1 · 0:00.*5 · /)
+  // The join's left-out range is shaded and the cells say their bar and time.
+  assert.ok(has('fit-join-range-0'))
+  assert.match(q('fit-bar-2').getAttribute('aria-label') ?? '', /^Bar 3, 0:0\d/)
+  // Only one cell is in the tab order.
+  assert.equal(doc.querySelectorAll('[data-testid^="fit-bar-"][tabindex="0"]').length, 1)
+  const key = async (k: string, shiftKey = false): Promise<void> => {
+    await act(async () => { (doc.activeElement as HTMLElement).dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: k, shiftKey, bubbles: true, cancelable: true })) })
+    await flush()
+  }
+  await act(async () => { q('fit-bar-0').focus() })
+  await key('ArrowRight')
+  await key('ArrowRight')
+  assert.equal(doc.activeElement, q('fit-bar-2'), 'arrows move the focus')
+  await key('ArrowRight', true)
+  await key('ArrowRight', true)
+  assert.ok(q('fit-bar-3').classList.contains('is-range'))
+  await key('Enter')
+  assert.ok(has('fit-pin-0'), 'Enter keeps the extended range')
+  for (const i of [2, 3, 4]) assert.equal(q(`fit-bar-${i}`).getAttribute('aria-selected'), 'true', `bar ${i} kept`)
+  assert.equal(q('fit-bar-5').getAttribute('aria-selected'), 'false')
+  assert.match(q('fit-bar-4').getAttribute('aria-label') ?? '', /kept$/)
+  await click('fit-find')
+  const pins = (fitCalls.at(-1) as { pins?: { start: number; end: number }[] }).pins
+  assert.equal(pins?.length, 1)
+  assert.ok(Math.abs(pins![0].start - (PICKUP + 2 * BAR) / IR) < 1e-6 && Math.abs(pins![0].end - (PICKUP + 5 * BAR) / IR) < 1e-6, JSON.stringify(pins))
+  await act(async () => { q('fit-bar-3').focus() })
+  await key('Delete')
+  assert.ok(!has('fit-pin-0'), 'Delete removes the kept part')
+  // Space on a single bar keeps it; Space again un-keeps it.
+  await key(' ')
+  assert.ok(has('fit-pin-0'))
+  await key(' ')
+  assert.ok(!has('fit-pin-0'))
+  await act(async () => root.render(h('div')))
+})
+
 test('dialog: a target out of range shows the planner error; video target sends the video length', async () => {
   await act(async () => {
     root.render(h(FitToLengthDialog, { libraryId: 'lib1', subject: 's', videoSeconds: 7.5, onApply: () => null, onClose: () => {} }))

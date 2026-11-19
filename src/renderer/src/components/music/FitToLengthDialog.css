@@ -18,25 +18,52 @@
   white-space: nowrap;
 }
 
+/* Every control in the target row has a label line on top (an empty one for Find / the video length), so the labels
+   share one row and the controls start on one line at every scale. */
 .fit-target {
   display: flex;
   flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: var(--space-2, 8px);
+}
+
+.fit-target-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+
+.fit-label-spacer {
+  cursor: default;
 }
 
 .fit-target .ui-textfield {
   width: 10rem;
 }
 
+/* "Target" caption above the pills, like the field's "Target length" label, so both controls share one label row. */
+.fit-target .ui-segmented-field {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2, 8px);
+}
+
+.fit-target .ui-segmented-label {
+  color: var(--text);
+  font-size: var(--font-md);
+}
+
 .fit-target-video {
-  align-self: center;
+  min-height: var(--hit-target-min);
+  display: inline-flex;
+  align-items: center;
   font-variant-numeric: tabular-nums;
 }
 
+/* auto-fit: the cards share the whole row (no empty tracks on the right). */
 .ui-choice-cards.fit-variations {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   gap: var(--space-2, 8px);
 }
 
@@ -80,6 +107,23 @@
   gap: var(--space-1, 4px);
 }
 
+/* Bar numbers + times every 4 bars, above the strip. */
+.fit-ruler {
+  position: relative;
+  height: 1.25rem;
+  font-size: var(--font-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.fit-ruler-label {
+  position: absolute;
+  bottom: 0;
+  padding-left: var(--space-1, 4px);
+  border-left: 1px solid var(--border);
+  white-space: nowrap;
+}
+
 .fit-strip {
   position: relative;
   height: 2.5rem;
@@ -91,13 +135,70 @@
   overflow: hidden;
 }
 
-.fit-bar {
+/* One focusable cell per bar (roving focus); its right edge is the bar line. */
+.fit-cell {
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 1px;
-  background: var(--border);
+  box-sizing: border-box;
+  border-right: 1px solid var(--border);
+}
+
+.fit-cell.is-range {
+  background: var(--accent-soft);
+  outline: 1px dashed var(--accent);
+  outline-offset: -3px;
+}
+
+.fit-strip .fit-cell:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+  z-index: 1;
+}
+
+/* What a join leaves out (skip) or plays twice (loop), in song time. */
+.fit-join-range {
+  position: absolute;
+  top: 0;
+  bottom: 0;
   pointer-events: none;
+}
+
+.fit-join-range.is-cut,
+.fit-legend-swatch.is-cut {
+  background: repeating-linear-gradient(135deg, var(--muted) 0 1px, transparent 1px 6px);
+  opacity: 0.7;
+}
+
+.fit-join-range.is-repeat,
+.fit-legend-swatch.is-repeat {
+  background: repeating-linear-gradient(90deg, var(--accent) 0 1px, transparent 1px 4px);
+  opacity: 0.5;
+}
+
+.fit-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3, 12px);
+}
+
+.fit-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1, 4px);
+}
+
+.fit-legend-swatch {
+  display: inline-block;
+  width: 0.875rem;
+  height: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm, 4px);
+}
+
+.fit-legend-swatch.is-keep {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }
 
 .fit-seam-mark {
@@ -119,14 +220,8 @@
   border-radius: var(--radius-sm, 4px);
   background: var(--accent-soft);
   padding: 0;
-}
-
-/* The kept part is a shared Button laid over the strip: drop the button box, keep its focus ring. */
-.fit-strip .ui-btn.fit-pin {
-  min-height: 0;
-  min-width: 0;
-  height: auto;
-  cursor: pointer;
+  box-sizing: border-box;
+  pointer-events: none;
 }
 
 .fit-pin-draft {

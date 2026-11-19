@@ -48,7 +48,7 @@ export function formatFitLength(seconds: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`
 }
 
-/** "Ends exactly", "Fades out" or "2.4 s silence". */
+/** "Ends exactly", "Fades out" or "2.4 s silence" (the ending alone; cards use `fitVariationDetail`). */
 export function fitEndingText(plan: FitPlan): string {
   if (plan.ending === 'exact') return 'Ends exactly'
   if (plan.ending === 'fade') return 'Fades out'
@@ -57,6 +57,17 @@ export function fitEndingText(plan: FitPlan): string {
 
 /** Seconds of the edited song (before its ending is applied). */
 export const fitPlanSeconds = (plan: FitPlan): number => plan.planLength / plan.sampleRate
+
+/**
+ * The words on a variation card: what the result is at the target. Exact: "0:40 · Ends exactly". Fade: the target length,
+ * then the edited song's own length ("0:32 · Fades out (song 0:40)"). Silence: the song length and the silence after it
+ * ("0:24 · 8.0 s silence"). Wording only: the plan itself is never changed here.
+ */
+export function fitVariationDetail(plan: FitPlan): string {
+  const song = formatFitLength(fitPlanSeconds(plan))
+  if (plan.ending === 'fade') return `${formatFitLength(plan.targetSamples / plan.sampleRate)} · Fades out (song ${song})`
+  return `${song} · ${fitEndingText(plan)}`
+}
 
 /** Where a variation preview starts (seconds of the edited song): 4 s before its first seam, or the start. */
 export function fitPreviewStart(plan: FitPlan): number {

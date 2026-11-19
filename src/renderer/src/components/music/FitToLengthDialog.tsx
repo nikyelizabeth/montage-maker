@@ -1,8 +1,9 @@
 /**
  * R14 "Fit to length" (PATENT-CHECKLIST section E form): the target is typed (m:ss) or taken from the video length; the
  * main process plans up to 4 variations by its fixed phrase rules (`fitMusic`); the user picks one, can move a join by
- * whole beats (◀ beat / beat ▶), mark parts to keep on a bar strip (click-drag over bars, never an edge drag of the
- * clip), preview it and apply it as one undo step. The dialog is shared; the caller supplies the apply (Music Studio
+ * whole beats (◀ beat / beat ▶), mark parts to keep on a bar strip (click-drag over bars, or the keyboard: arrows move,
+ * Shift+arrows extend, Enter/Space keeps or un-keeps, Delete removes; never an edge drag of the clip), preview it and
+ * apply it as one undo step. The strip shows bar numbers + times every 4 bars and shades what each join leaves out. The dialog is shared; the caller supplies the apply (Music Studio
  * clip batch or Quick montage soundtrack) and the preview.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -15,7 +16,7 @@ import { SegmentedControl } from '../../ui/Tabs'
 import { InfoTip } from '../InfoTip'
 import { fitMusic, storedMusic } from '../../store/musicAnalysis'
 import {
-  applyClipFit, applySoundtrackFit, fitClipTarget, fitEndingText, fitPlanSeconds, fitSoundtrackTarget, formatFitLength, parseFitLength,
+  applyClipFit, applySoundtrackFit, fitClipTarget, fitSoundtrackTarget, fitVariationDetail, formatFitLength, parseFitLength,
   playClipFit, playSoundtrackFit, stopFitPreview
 } from '../../store/fitToLength'
 import * as projectStore from '../../store/project'
@@ -198,8 +199,18 @@ export function FitToLengthDialog(p: FitToLengthDialogProps): React.JSX.Element 
     setPlaying(true)
   }
 
-  // Bar strip: click-drag over bars marks a part to keep (snapped to whole bars); click a kept part to remove it.
+  // Bar strip: one focusable cell per bar (roving focus). Click-drag or Shift+arrows mark a part to keep (whole bars);
+  // a click / Enter on a kept bar or Delete removes its kept part.
   const strip = useRef<HTMLDivElement>(null)
+  const cells = useRef<(HTMLDivElement | null)[]>([])
+  const [cur, setCur] = useState(0)
+  const [anchor, setAnchor] = useState<number | null>(null)
+  const moved = useRef(false)
+  useEffect(() => {
+    if (!moved.current) return
+    moved.current = false
+    cells.current[cur]?.focus()
+  }, [cur])
   const barAt = (clientX: number): number => {
     const r = strip.current?.getBoundingClientRect()
     const t = r && r.width > 0 ? ((clientX - r.left) / r.width) * span : 0
@@ -214,7 +225,43 @@ export function FitToLengthDialog(p: FitToLengthDialogProps): React.JSX.Element 
     const next: Pin = { start: bars[lo] ?? 0, end: barEnd(hi) }
     setPins((ps) => [...ps.filter((x) => x.end <= next.start || x.start >= next.end), next].sort((x, y) => x.start - y.start))
   }
+  const EPS = 1e-6
+  const pinOf = (k: number): number => pins.findIndex((x) => (bars[k] ?? 0) >= x.start - EPS && barEnd(k) <= x.end + EPS)
+  const removePinAt = (k: number): boolean => {
+    const i = pinOf(k)
+    if (i < 0) return false
+    setPins((ps) => ps.filter((_, j) => j !== i))
+    return true
+  }
+  const toggleAt = (a: number, b: number): void => {
+    if (a === b && removePinAt(a)) return
+    addPin(a, b)
+  }
+  const go = (k: number, extend: boolean): void => {
+    const next = Math.max(0, Math.min(bars.length - 1, k))
+    setAnchor(extend ? (anchor ?? cur) : null)
+    moved.current = true
+    setCur(next)
+  }
+  const onStripKey = (e: React.KeyboardEvent): void => {
+    const k = e.key
+    if (k === 'ArrowRight' || k === 'ArrowLeft') go(cur + (k === 'ArrowRight' ? 1 : -1), e.shiftKey)
+    else if (k === 'Home' || k === 'End') go(k === 'Home' ? 0 : bars.length - 1, e.shiftKey)
+    else if (k === 'Enter' || k === ' ') {
+      toggleAt(anchor ?? cur, cur)
+      setAnchor(null)
+    } else if (k === 'Delete' || k === 'Backspace') removePinAt(cur)
+    else if (k === 'Escape' && anchor !== null) setAnchor(null)
+    else return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+  const range = anchor === null ? null : { lo: Math.min(anchor, cur), hi: Math.max(anchor, cur) }
+  // The target row's labels share one line; unlabelled cells get an empty label line when any control there has a label.
+  const labelled = (hasVideo && !p.videoOnly) || !(useVideo && hasVideo)
+  const spacer = labelled ? <span className="ui-label fit-label-spacer" aria-hidden="true">{' '}</span> : null
   const pct = (s: number): string => `${(Math.max(0, Math.min(span, s)) / span) * 100}%`
+  const width = (a: number, b: number): string => `${((Math.max(0, Math.min(span, b)) - Math.max(0, Math.min(span, a))) / span) * 100}%`
 
   return (
     <Dialog
@@ -236,13 +283,17 @@ export function FitToLengthDialog(p: FitToLengthDialogProps): React.JSX.Element 
           {hasVideo && !p.videoOnly ? (
             <SegmentedControl
               label="Target"
+              showLabel
               items={[{ id: 'typed', label: 'Length', testId: 'fit-target-typed' }, { id: 'video', label: 'End of the video', testId: 'fit-target-video' }]}
               value={useVideo ? 'video' : 'typed'}
               onChange={(v) => setUseVideo(v === 'video')}
             />
           ) : null}
           {useVideo && hasVideo ? (
-            <span className="fit-target-video" data-testid="fit-target-value">Video length {formatFitLength(p.videoSeconds as number)}</span>
+            <div className="fit-target-cell">
+              {spacer}
+              <span className="fit-target-video" data-testid="fit-target-value">Video length {formatFitLength(p.videoSeconds as number)}</span>
+            </div>
           ) : (
             <TextField
               label="Target length"
@@ -257,9 +308,12 @@ export function FitToLengthDialog(p: FitToLengthDialogProps): React.JSX.Element 
               onKeyDown={(e) => { if (e.key === 'Enter') void find() }}
             />
           )}
-          <Button kind={plans ? 'secondary' : 'primary'} onClick={() => void find()} disabled={target === null} loading={busy} data-testid="fit-find" autoFocus={useVideo && hasVideo}>
-            {plans ? 'Find again' : 'Find variations'}
-          </Button>
+          <div className="fit-target-cell">
+            {spacer}
+            <Button kind={plans ? 'secondary' : 'primary'} onClick={() => void find()} disabled={target === null} loading={busy} data-testid="fit-find" autoFocus={useVideo && hasVideo}>
+              {plans ? 'Find again' : 'Find variations'}
+            </Button>
+          </div>
         </div>
 
         {error ? <div className="ui-hint ui-tone-error" role="alert" data-testid="fit-error">{error}</div> : null}
@@ -270,7 +324,7 @@ export function FitToLengthDialog(p: FitToLengthDialogProps): React.JSX.Element 
             <ChoiceCards
               label="Variations"
               className="fit-variations"
-              items={plans.map((v, i) => ({ id: String(i), label: v.label, detail: `${formatFitLength(fitPlanSeconds(v))} · ${fitEndingText(v)}`, testId: `fit-variation-${i}` }))}
+              items={plans.map((v, i) => ({ id: String(i), label: v.label, detail: fitVariationDetail(v), testId: `fit-variation-${i}` }))}
               value={String(picked)}
               onChange={(id) => { p.onStopPreview?.(); setPlaying(false); setPicked(Number(id)) }}
             />
@@ -283,7 +337,9 @@ export function FitToLengthDialog(p: FitToLengthDialogProps): React.JSX.Element 
               {p.onPreview ? (
                 <Button onClick={togglePlay} selected={playing} data-testid="fit-play">{playing ? 'Stop' : 'Play'}</Button>
               ) : null}
-              <span className="ui-hint" data-testid="fit-target-note">Target {formatFitLength(plan.targetSamples / plan.sampleRate)}</span>
+              {target === null || Math.abs(target - plan.targetSamples / plan.sampleRate) > 0.05 ? (
+                <span className="ui-hint" data-testid="fit-target-note">These variations are for {formatFitLength(plan.targetSamples / plan.sampleRate)}. Press Find again for the new length.</span>
+              ) : null}
             </div>
             {plan.seams.length ? (
               <ul className="fit-seams" aria-label="Joins">
@@ -293,8 +349,8 @@ export function FitToLengthDialog(p: FitToLengthDialogProps): React.JSX.Element 
                   return (
                     <li key={i} className="fit-seam" data-testid={`fit-seam-${i}`}>
                       <span>Join {i + 1}: {formatFitLength(s.out / plan.sampleRate)} → {formatFitLength(s.in / plan.sampleRate)}</span>
-                      <Button kind="ghost" disabled={!back} onClick={() => back && setPlan(back)} title="Move this join one beat earlier" data-testid={`fit-nudge-back-${i}`}>◀ beat</Button>
-                      <Button kind="ghost" disabled={!fwd} onClick={() => fwd && setPlan(fwd)} title="Move this join one beat later" data-testid={`fit-nudge-fwd-${i}`}>beat ▶</Button>
+                      <Button className="fit-nudge" disabled={!back} onClick={() => back && setPlan(back)} title="Move this join one beat earlier" data-testid={`fit-nudge-back-${i}`}>◀ beat</Button>
+                      <Button className="fit-nudge" disabled={!fwd} onClick={() => fwd && setPlan(fwd)} title="Move this join one beat later" data-testid={`fit-nudge-fwd-${i}`}>beat ▶</Button>
                     </li>
                   )
                 })}
@@ -309,41 +365,68 @@ export function FitToLengthDialog(p: FitToLengthDialogProps): React.JSX.Element 
               <span className="ui-label">Keep this part</span>
               {pins.length ? <Button kind="ghost" onClick={() => setPins([])} data-testid="fit-pins-clear">Clear</Button> : null}
             </div>
+            <div className="fit-ruler" aria-hidden="true" data-testid="fit-ruler">
+              {bars.map((b, i) => (i % 4 === 0 ? <span key={i} className="fit-ruler-label" style={{ left: pct(b) }}>{i + 1} · {formatFitLength(b)}</span> : null))}
+            </div>
             <div
               ref={strip}
               className="fit-strip"
               data-testid="fit-strip"
-              role="group"
-              aria-label="Song bars: drag across bars to keep them"
+              role="listbox"
+              aria-multiselectable="true"
+              aria-orientation="horizontal"
+              aria-label="Song bars to keep. Arrows move, Shift+arrows extend, Enter keeps or un-keeps, Delete removes a kept part."
+              onKeyDown={onStripKey}
               onPointerDown={(e) => {
-                if ((e.target as HTMLElement).closest('.fit-pin')) return
                 const k = barAt(e.clientX)
+                setCur(k)
+                setAnchor(null)
                 setDrag({ a: k, b: k })
                 ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
               }}
               onPointerMove={(e) => { if (drag) setDrag({ a: drag.a, b: barAt(e.clientX) }) }}
               onPointerUp={() => {
-                if (drag) addPin(drag.a, drag.b)
+                if (drag) toggleAt(drag.a, drag.b)
                 setDrag(null)
               }}
               onPointerCancel={() => setDrag(null)}
             >
-              {bars.map((b, i) => <span key={i} className="fit-bar" style={{ left: pct(b) }} aria-hidden="true" />)}
-              {plan?.seams.map((s, i) => <span key={`s${i}`} className="fit-seam-mark" style={{ left: pct(s.out / plan.sampleRate) }} aria-hidden="true" />)}
+              {plan?.seams.map((s, i) => {
+                const a = Math.min(s.out, s.in) / plan.sampleRate
+                const b = Math.max(s.out, s.in) / plan.sampleRate
+                return <span key={`r${i}`} className={s.in > s.out ? 'fit-join-range is-cut' : 'fit-join-range is-repeat'} style={{ left: pct(a), width: width(a, b) }} data-testid={`fit-join-range-${i}`} aria-hidden="true" />
+              })}
               {pins.map((x, i) => (
-                <Button
-                  key={`p${i}`}
-                  kind="ghost"
-                  className="fit-pin"
-                  style={{ left: pct(x.start), width: `calc(${pct(x.end)} - ${pct(x.start)})` }}
-                  onClick={() => setPins((ps) => ps.filter((_, j) => j !== i))}
-                  aria-label={`Kept part ${formatFitLength(x.start)} to ${formatFitLength(x.end)}: remove`}
-                  title="Remove this kept part"
-                  data-testid={`fit-pin-${i}`}
-                />
+                <span key={`p${i}`} className="fit-pin" style={{ left: pct(x.start), width: width(x.start, x.end) }} data-testid={`fit-pin-${i}`} aria-hidden="true" />
               ))}
-              {drag ? <span className="fit-pin-draft" style={{ left: pct(bars[Math.min(drag.a, drag.b)] ?? 0), width: `calc(${pct(barEnd(Math.max(drag.a, drag.b)))} - ${pct(bars[Math.min(drag.a, drag.b)] ?? 0)})` }} aria-hidden="true" /> : null}
+              {drag ? <span className="fit-pin-draft" style={{ left: pct(bars[Math.min(drag.a, drag.b)] ?? 0), width: width(bars[Math.min(drag.a, drag.b)] ?? 0, barEnd(Math.max(drag.a, drag.b))) }} aria-hidden="true" /> : null}
+              {plan?.seams.map((s, i) => <span key={`s${i}`} className="fit-seam-mark" style={{ left: pct(s.out / plan.sampleRate) }} aria-hidden="true" />)}
+              {bars.map((b, i) => {
+                const kept = pinOf(i) >= 0
+                const inRange = !!range && i >= range.lo && i <= range.hi
+                return (
+                  <div
+                    key={i}
+                    ref={(el) => { cells.current[i] = el }}
+                    role="option"
+                    tabIndex={i === Math.min(cur, bars.length - 1) ? 0 : -1}
+                    aria-selected={kept}
+                    aria-label={`Bar ${i + 1}, ${formatFitLength(b)} to ${formatFitLength(barEnd(i))}${kept ? ', kept' : ''}`}
+                    className={`fit-cell${kept ? ' is-kept' : ''}${inRange ? ' is-range' : ''}`}
+                    style={{ left: pct(b), width: width(b, barEnd(i)) }}
+                    onFocus={() => { if (cur !== i) setCur(i) }}
+                    data-testid={`fit-bar-${i}`}
+                  />
+                )
+              })}
             </div>
+            {plan?.seams.length || pins.length ? (
+              <span className="fit-legend ui-hint" aria-hidden="true" data-testid="fit-legend">
+                {plan?.seams.some((s) => s.in > s.out) ? <span><span className="fit-legend-swatch is-cut" />Left out</span> : null}
+                {plan?.seams.some((s) => s.in < s.out) ? <span><span className="fit-legend-swatch is-repeat" />Played twice</span> : null}
+                {pins.length ? <span><span className="fit-legend-swatch is-keep" />Kept</span> : null}
+              </span>
+            ) : null}
             {pins.length && plans ? <span className="ui-hint" data-testid="fit-pins-note">Press Find again to use the kept parts.</span> : null}
           </div>
         ) : null}
