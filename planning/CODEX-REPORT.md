@@ -1,11 +1,29 @@
-# CE-entry-points-design
-Journey status: no journey stage changed (design only, no src/ change).
+# REVIEW-1.6.16
+Journey status: no journey regression found in review. Burn-in (lane B 1.6.17 CE-burn-in, unflagged on develop) has a HIGH output bug.
 Agent: claude-opus
-Result: done — owner sign-off: needs owner (release does not wait)
-Full report: planning/reports/CE-entry-points-design.md
+Result: done (1 HIGH open, queued, not fixed: review task must not touch product code)
+Full report: planning/reports/REVIEW-1.6.16.md
 
-- Audit: Quick (QuickView + recipe + scene templates), Story (Storyboard cards), Timeline (AdvancedView) and Home create cards all write the same `Project.arrangement`; no second editor or format.
-- Boards: EntryHomeV1, EntryQuickV1, EntryStoryV1, EntryStoryTextV1, EntryTimelineV1, EntryHandoffV1 (+ 84 shots, 7 themes x 1366x768/1920x1080, in planning/designs/concept/entry-points/). Count 111 .dc.html = 111 .png = 111 canvas.json boards; INDEX.md updated.
-- Recommendation: studio pill stays the only page selector; "Edit as: Quick | Story | Timeline" view switch in Video + Music Video; Home asks once and remembers (startMode); back-to-Quick keeps edits by default.
-- Held build task: planning/queue-hold/3799a21b-CE-entry-points-build.md (Status: held (owner sign-off)).
-- Deviation: scripts/shoot-mockup.cjs got an optional `--out=<file.png>` (single shot) to name board PNGs; default unchanged.
+- Range 874d500b2..a61efc1b9: 88 source files. No native, vendor or dependency changes.
+- Security checks pass:
+  - exchange IPC: musicStudio-gated, dialogs run in main, strict validation
+  - protected exchange: MMENC2, memory-only stems, no names on disk
+  - package read hardening
+  - RT audio untouched, key vault untouched
+  - project format additive
+  - automation exposure ok
+  - patent A–E: assists are user-initiated
+  - no licence or brand issues
+- **H1 HIGH:** burn-in is misaligned on ranged/part exports (render.ts:2373-2379 + withCut :346). The timecode shows frame 2·f0+i, then freezes.
+- 8 medium:
+  - M1 Fit planner unbounded in main
+  - M2 old analyses never re-detected
+  - M3 tempo ignored after beat edits
+  - M4 burn-in/modulation order differs between preview and export
+  - M5 modulation keys uncapped
+  - M6 burn-in renders one PNG per frame
+  - M7 watermark position, preview and raw path
+  - M8 preview reframe inferred from resolution
+- 16 low.
+- Fix task: planning/queue-hold/0200z1m-FIX-REVIEW-1.6.16-ml.md (Depends REVIEW-1.6.16).
+- **Manager:** move it into queue before PREP-1.6.16. If H1 slips, hide burn-in for 1.6.16.
