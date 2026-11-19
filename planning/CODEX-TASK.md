@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-19T22:14:30Z by cursor)
-Last commit: 11212e795 QA-1.6.16: 2nd wait — FIX-REVIEW-1.6.16-ml still queue-hold (cursor)
-Done: none (gates not started)
-Next action: stop Result: waiting (2nd); FIX-REVIEW-1.6.16-ml still in queue-hold — manager should hold this QA until FIX is promoted and done
+﻿## STATE (updated 2026-11-19T22:14:20Z by cursor)
+Last commit: 58fe7ab04 QA-1.6.16: Output sha + STATE (cursor)
+Done: none (prep not started — Depends unmet)
+Next action: stop Result: waiting; Depends QA-1.6.16 not done (still waiting / H1 HIGH open via held FIX-REVIEW-1.6.16-ml)
 Failing: none (not started)
 Files in progress (uncommitted): none for this task (entry tree dirty ~428 unrelated paths — not ours)
 
@@ -9,12 +9,11 @@ Files in progress (uncommitted): none for this task (entry tree dirty ~428 unrel
 Status: ready
 Model: sonnet
 Agents: claude-opus,cursor
-Id: QA-1.6.16
+Id: PREP-1.6.16
 Release: 1.6.16
 Lane: A
-Size: medium
-Depends: REVIEW-1.6.16, FIX-REVIEW-1.6.16-ml
-Output: 11212e795
+Size: small
+Depends: QA-1.6.16
 
 # Goal
-Release QA for 1.6.16, same as QA-1.6.15: typecheck, health:check (baseline changes only per reviewed row with a cause table), audit:release, bench:budgets, build, build:native, full npm test once, qa:ui pr then nightly (test windows on desktops 2-4; browser real-clicks may be ENVIRONMENT-BLOCKED by Bitdefender = allowed for drafts). Blocking findings: queue each fix in planning/queue/0200z2b-FIX-QA-1.6.16-<slug>.md and a rerun planning/queue/0200z2z-QA-1.6.16-rerun.md (Id QA-1.6.16-rerun, Depends the fix ids), and add them to PREP's Depends. Report planning/reports/QA-1.6.16.md with "Result: done (drafts)" only when blocking is 0.
+Release prep for 1.6.16, same as PREP-1.6.15: only after QA report says Result: done (drafts) (or its rerun does). Bump version to 1.6.16 (package.json + lock), changelog/What's new. NSIS installer check: install to %TEMP% on desktop 2, 3 or 4 (never over the owner's install, profiles or keys), check the vault hash and that the vault stays dark without MM_KEY_VAULT, then silent-uninstall and remove temp data. Do not commit or package untracked strays (native/audio-service/src/PluginHost.cpp.tail.txt, vendor/ffmpeg-public-safe/, Testing/). Full npm test once. Report planning/reports/PREP-1.6.16.md.
