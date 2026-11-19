@@ -1,13 +1,9 @@
-# 3715c1 HW: real round-trip ping for hardware inserts (owner-attended)
+# R14-analysis-NF6-ui re-promoted: already done
 
 Agent: claude-opus
 Result: done
-Journey status: no journey stage changed (hardware evidence only; no product code changed).
+Journey status: no journey stage changed (no product code changed this session).
 
-Scarlett Solo 3rd gen, loopback Output R -> Input 2, QUIET + LANE-B-IDLE, no device/gain/driver changes.
-- WASAPI exclusive 1152: ping 10/10 = 10127 samples (spread 0); real-time bounce null test 3/3 PASS (every click at lag 0, null -55.9 dB, PDC 10127).
-- WASAPI shared 441 (app default): FAIL. Pings 6/10 and 9/10 found over two runs, values 9641/9994/9997/10085; within one playback the return jumps by 88/353/441 samples between clicks; null -2.4 dB; engine xruns 0.
-Full report: planning/reports/R12b-hardware-inserts-ping.md. Tool: planning/app/checks/hw-insert-ping-scarlett.mjs (outside Owns, because hw.ps1 runs only planning/app/checks).
-Follow-up: planning/queue/3715c1a-FIX-hw-insert-ping-shared-mode.md (repeat-and-agree ping, shared-mode warning, help, re-measure).
-Manager: planning/QUIET contains FINISHED; move it to planning/_to_delete/.
-Dirty paths on entry (not mine, not committed): see the report.
+The task was already completed: cp2 (sealed protected records) 26854b89b, cp1 + cp3 (panel, Ctrl K `library.analyseMusic`, help page + shots) dfdc7ac74. Full report: planning/reports/R14-analysis-NF6-ui.md (Result: done; full npm test 5956 tests, 0 fail; build OK; harness 9/9).
+Nothing was redone. The UI review that every UI task needs was missing; queued: planning/queue/4001h1b1-UIREVIEW-R14-analysis-NF6-ui.md.
+Dirty paths on entry (not mine, not committed): planning/app/checks/ux-export-versions.mjs, many planning/app/shots/*.png (fx-editors-cp3-*, qa-ui/*, music-analysis-*), planning/design/UX-ORGANISATION-MAP.md, planning/reports/FLAKY-CANDIDATES.md, UI-FEATURE-INVENTORY.md, planning/roadmap/DEFERRED-FEATURES.md, and deleted queue/queue-b/queue-hold files (runner promotions).

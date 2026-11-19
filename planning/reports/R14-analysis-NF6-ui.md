@@ -81,5 +81,8 @@ Not shot: HC, Gray, Pink, Studio, Hardware themes and 150–200 % scale. The pan
 ## Not mine (left untouched)
 These were already uncommitted in the worktree when I started: App.tsx, MusicInspector.tsx, focusFields.ts, musicEdits.ts, test/studioNav.test.ts, docs/help/music/images/note-repeat.png, and the untracked test/j2kProbe.scratch.test.ts and test/tmpMeasureFrameDrift.test.ts. There was also a pre-existing change to the R14-anchor line in docs/help/COVERAGE.md: it was left out of my commit (only my 2 rows were staged).
 
+## Re-promotion (2026-11-18, Agent: claude-opus)
+Task was promoted again although done (cp2 26854b89b, cp1+cp3 dfdc7ac74). Nothing redone. The required UI review was missing, so it was queued: planning/queue/4001h1b1-UIREVIEW-R14-analysis-NF6-ui.md (includes the unshot themes / 150 % scale).
+
 ## Follow-ups
-None required. Possible polish for queue-hold: a "?" InfoTip on the panel heading linking the help page.
+- planning/queue/4001h1b1-UIREVIEW-R14-analysis-NF6-ui.md (UI review). Possible polish for queue-hold: a "?" InfoTip on the panel heading linking the help page.
