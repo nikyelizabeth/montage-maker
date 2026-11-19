@@ -9,10 +9,17 @@
  */
 import { HDR_PIX } from './hdr'
 import type { OverlayPlan } from './overlays'
-import type { SceneGraphPlan } from './sceneGraph'
+import type { Scene } from '../shared/montage/model'
 import { sceneFrames } from '../shared/montage/resolve'
 import { panelId } from '../shared/montage/ids'
 import { sliceVisualKeys, visualModOutputChain, type VisualModKeys } from '../shared/music/visualModTrack'
+
+/** What the lane apply point needs of a scene plan (`SceneGraphPlan` in sceneGraph.ts; not imported, so no import cycle). */
+export interface SceneGraphPlan {
+  scene: Scene
+  timeline: { lanes: ReadonlyArray<{ panel: number }> }
+  laneMod?: Map<number, VisualModKeys>
+}
 
 /** `plan` with the modulation chain at its end (a plan with no inputs when there were no overlays), or `plan` unchanged. */
 export function withPictureModulation(plan: OverlayPlan | null, keys: VisualModKeys | undefined, W: number, H: number, fps: number): OverlayPlan | null {

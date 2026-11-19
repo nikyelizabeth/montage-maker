@@ -1,8 +1,8 @@
-# FIX-R14-modulation-video-b-review
-Journey status: Music Video picture modulation unchanged in behaviour (parity code untouched); the "Modulate picture" group is now visibly separate, states shot, Ctrl K lands on the picker.
+# R14-modulation-video-c
+Journey status: Music Video — a song modulator now moves the whole picture or one timeline lane (Main, B-roll, ...) in Preview and export (Labs `labs.pictureModulation`); no existing stage changed (unmodulated graphs/keys identical, goldens pass).
 Agent: claude-opus
-Result: done. Full report: planning/reports/FIX-R14-modulation-video-b-review.md
-- #1 medium: divider + heading "Modulate picture" above the rows, picker labelled "Add" (group aria-labelledby the heading). #2 medium: off / audio follower / empty state shots in mirage, light, hc at 100/150 %, all read (boxed, inside their card).
-- #3 "Layer p1" -> timeline name ("Main · Size"); #4 Ctrl K "Modulate picture…" focuses the first picture picker (Type when none); #5 real-key Tab walk Depth -> Response -> Remove.
-- typecheck clean; modulationVideoNames 1/1, modulationVideo 11/11, parity 7/7; build ok; harness 48/48 at 1366x768 and 1440x900; full npm test 6082 tests, 6072 pass, 0 fail, 10 skipped.
-- Manager: SIGNOFF from the report (no second UIREVIEW).
+Result: done (cp1–cp4). Full report: planning/reports/R14-modulation-video-c.md
+- Commits: fa7dea845 (export lanes), d01dee255 (Preview lanes), 096027de6 (Apply to UI + harness), final commit (help, COVERAGE, MAP, report).
+- Tests: modulation + golden 25/25; lane parity on every frame of two scenes; real FFmpeg lane render; full npm test 6095 / 6085 pass / 0 fail / 10 skipped; typecheck, build, lint:boundaries ok.
+- Harness r14-modulation-video.mjs passAll at 1366x768 + 1440x900, incl. Preview lane A/B canvas pair vs control.
+- Follow-up: planning/queue/0200a4bb1-UIREVIEW-R14-modulation-video-c.md.

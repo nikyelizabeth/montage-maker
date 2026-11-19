@@ -1,12 +1,13 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) cp3 UI "Apply to" + harness (cp1 = fa7dea845, cp2 = d01dee255)
-Done: cp1, cp2, cp3 (harness 1366x768 + 1440x900 passAll incl. Preview lane A/B pair)
-Next action: cp4 help page docs/help/music-video/music-driven-visuals.md (lanes, limits) + COVERAGE row; then full npm test + build, MAP, report, follow-ups (UIREVIEW).
+Last commit: (this commit) cp4 help + report (cp1 fa7dea845, cp2 d01dee255, cp3 096027de6)
+Done: cp1, cp2, cp3, cp4 — task done; full npm test 6095/6085 pass 0 fail
+Next action: none (UIREVIEW queued: planning/queue/0200a4bb1-UIREVIEW-R14-modulation-video-c.md)
 Failing: none
 Files in progress (uncommitted): none (dirty planning/app/shots/*, planning/CODEX-TASK.md history etc. from other sessions are not this task's)
 
 # Task
-Status: ready
+Status: done
+Output: fa7dea845 d01dee255 096027de6 + final cp4 commit
 Model: opus
 Agents: claude-opus
 Id: R14-modulation-video-c
