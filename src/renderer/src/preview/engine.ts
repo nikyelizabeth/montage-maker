@@ -1,5 +1,5 @@
 import { audioEvents, audioMix, loudnessKey, normalizeGain, type AudioEvent } from '../../../shared/montage/audio'
-import { focusFor, type AspectId } from '../../../shared/montage/aspectReframe'
+import { focusFor, reframeAspectOf, type AspectId } from '../../../shared/montage/aspectReframe'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
 import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
 import type { Arrangement, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
@@ -30,7 +30,7 @@ import type { ShapedKind } from '../../../shared/montage/txmath'
 import { effectiveArrangement, type FilterStep } from '../../../shared/montage/effects'
 import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, scrollOf, scrollOffset, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
-import { burnInActive, burnInFps, burnInLinesAt, burnInNamesAt, cleanBurnIn } from '../../../shared/montage/burnIn'
+import { burnInActive, burnInFps, burnInImageRect, burnInLinesAt, burnInNamesAt, cleanBurnIn, isBurnInImagePath } from '../../../shared/montage/burnIn'
 import { getExportDraft } from '../store/exportRequest'
 import { autoFrame, autoStart, choiceScale, type AutoState, type QualityChoice } from './quality'
 import { panelProxyKey, panelProxyRequest } from '../../../shared/panelProxy'
@@ -795,10 +795,28 @@ export class PreviewEngine {
     const picture = this.renderPicture(F, frac, playing)
     const layers = this.drawLayers(F, frac, playing)
     const texts = this.drawTexts(F)
-    this.drawBurnIn(F)
     // Music Video: music-driven whole-picture modulation, after layers and texts as in the export.
     this.pictureMod.apply(this.g, this.project!, F)
+    // The review-copy burn-in goes on last, unmodulated, as in the export (FIX-REVIEW-1.6.16 M4).
+    this.drawBurnIn(F)
     return picture && layers && texts
+  }
+
+  private burnImage: { path: string; img: HTMLImageElement } | null = null
+  /** The burn-in watermark image (M7), loaded once per path; null until it is ready or when there is none. */
+  private burnInImage(p: string): HTMLImageElement | null {
+    const file = p.trim()
+    if (!file || !isBurnInImagePath(file) || /^mmlib:/i.test(file)) return null
+    if (this.burnImage?.path !== file) {
+      const img = new Image()
+      img.onload = () => {
+        this.dirty = true
+      }
+      img.src = mediaUrl(file)
+      this.burnImage = { path: file, img }
+    }
+    const img = this.burnImage.img
+    return img.complete && img.naturalWidth > 0 ? img : null
   }
 
   /** Review-copy burn-in from the export draft (same lines as export). Off when the draft has none. */
@@ -811,7 +829,8 @@ export class PreviewEngine {
     const timeSec = frameSeconds(F, this.project.render.fps)
     const named = burnInNamesAt(this.project.arrangement, names, timeSec, fps)
     const lines = burnInLinesAt(burn, { frame: F, fps, ...named }, W, H)
-    if (!lines.length) return
+    const wm = this.burnInImage(burn.watermark.imagePath)
+    if (!lines.length && !wm) return
     const g = this.g
     const k = this.scale
     g.save()
@@ -825,6 +844,12 @@ export class PreviewEngine {
       g.fillStyle = `rgba(255,255,255,${line.opacity})`
       g.strokeText(line.text, line.x, line.y)
       g.fillText(line.text, line.x, line.y)
+    }
+    if (wm) {
+      // Same corner, size and opacity as the export's overlay (burnInImageRect == burnInImageOverlayXY).
+      const r = burnInImageRect(burn.watermark.position, W, H, burn.watermark.size, wm.naturalWidth, wm.naturalHeight)
+      g.globalAlpha = burn.watermark.opacity
+      g.drawImage(wm, r.x, r.y, r.w, r.h)
     }
     g.restore()
   }
@@ -1389,9 +1414,9 @@ export class PreviewEngine {
     const p = this.project!
     const fps = p.render.fps
     const item = shot.item
-    // CM-6 preview: when the view is a reframe size (9:16 / 1:1), use the same focus chain as export.
-    const [outW, outH] = parseResolution(p.render.resolution)
-    const viewAspect: AspectId | null = outW === outH ? '1:1' : outW * 16 <= outH * 9 + 1 ? '9:16' : null
+    // CM-6 preview: when the 9:16 / 1:1 aspect chip is chosen, use the same focus chain as the Also-make reframe export.
+    // M8: only the explicit chip reframes; a square or tall project previews with its own fit, as it exports.
+    const viewAspect: AspectId | null = reframeAspectOf(p)
     const reframe = viewAspect
       ? (() => {
           const f = focusFor(shot.clip, viewAspect, framing)

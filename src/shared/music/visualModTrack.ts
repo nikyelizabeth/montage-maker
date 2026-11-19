@@ -106,13 +106,48 @@ export function visualModTracks(p: PreparedVisualModulation, frames: number, fps
       }
     }
   }
+  const widened: string[] = []
   for (const [layer, m] of series) {
     const keys: VisualModKeys = {}
-    for (const [prop, vals] of m) keys[prop] = prop === 'blur' ? thinHold(vals, fps, VISUAL_MOD_TOLERANCE.blur) : thinLinear(vals, fps, VISUAL_MOD_TOLERANCE[prop])
+    for (const [prop, vals] of m) {
+      const r = cappedKeys(vals, fps, prop)
+      keys[prop] = r.keys
+      if (r.widened) widened.push(`${layer}.${prop}`)
+    }
     out.set(layer, keys)
   }
+  if (widened.length) widenedTracks.set(out, widened)
   return out
 }
+
+/** Most keys per property (FIX-REVIEW-1.6.16 M5): keeps the export graph (expressions, blur `sendcmd` list) bounded. */
+export const VISUAL_MOD_MAX_KEYS = 2000
+
+export const VISUAL_MOD_SIMPLIFIED_NOTICE =
+  'Picture modulation changes very often over this length, so it was simplified (fewer steps) to keep the export fast. Preview shows the same simplified movement.'
+
+/** Thinned keys of one property, the tolerance doubled until they fit VISUAL_MOD_MAX_KEYS (then evenly spread). */
+function cappedKeys(vals: readonly number[], fps: number, prop: VisualProp): { keys: Keyframe[]; widened: boolean } {
+  const thin = (tol: number): Keyframe[] => (prop === 'blur' ? thinHold(vals, fps, tol) : thinLinear(vals, fps, tol))
+  let tol = VISUAL_MOD_TOLERANCE[prop]
+  let keys = thin(tol)
+  let widened = false
+  for (let i = 0; keys.length > VISUAL_MOD_MAX_KEYS && i < 24; i++) {
+    tol *= 2
+    keys = thin(tol)
+    widened = true
+  }
+  if (keys.length > VISUAL_MOD_MAX_KEYS) {
+    const n = keys.length
+    keys = Array.from({ length: VISUAL_MOD_MAX_KEYS }, (_, k) => keys[Math.round((k * (n - 1)) / (VISUAL_MOD_MAX_KEYS - 1))])
+  }
+  return { keys, widened }
+}
+
+const widenedTracks = new WeakMap<Map<string, VisualModKeys>, string[]>()
+
+/** `layer.prop` names whose keys were simplified to fit VISUAL_MOD_MAX_KEYS (show VISUAL_MOD_SIMPLIFIED_NOTICE). */
+export const simplifiedTracks = (tracks: Map<string, VisualModKeys>): string[] => widenedTracks.get(tracks) ?? []
 
 /** Every modulated value of a track at output time `t` (seconds); unmodulated properties are their neutral value. */
 export type VisualModState = Record<VisualProp, number>

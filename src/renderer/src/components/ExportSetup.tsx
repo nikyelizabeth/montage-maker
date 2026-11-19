@@ -993,15 +993,30 @@ export function ExportSetup(props: Props): React.JSX.Element {
                 data-testid="export-burn-in-wm-text"
               />
             </label>
-            <label className="field">
-              <span>Image path</span>
-              <input
-                value={b.watermark.imagePath}
-                placeholder="Optional still image on disk"
-                onChange={(e) => setBurnIn({ watermark: { ...b.watermark, imagePath: e.target.value } })}
-                data-testid="export-burn-in-wm-image"
-              />
-            </label>
+            <div className="field">
+              <span>Image</span>
+              {/* M7: chosen in the system file dialog (pictures only, never protected items); never typed. */}
+              <div className="row">
+                <span className="muted small" title={b.watermark.imagePath || undefined} data-testid="export-burn-in-wm-image">
+                  {b.watermark.imagePath ? b.watermark.imagePath.split(/[\\/]/).pop() : 'None'}
+                </span>
+                <Button
+                  data-testid="export-burn-in-wm-image-pick"
+                  title="Choose a PNG, JPG, WebP or BMP picture for the watermark"
+                  onClick={async () => {
+                    const [file] = await window.api.pickFiles('watermark')
+                    if (file) setBurnIn({ watermark: { ...b.watermark, imagePath: file } })
+                  }}
+                >
+                  Choose…
+                </Button>
+                {b.watermark.imagePath && (
+                  <Button data-testid="export-burn-in-wm-image-clear" onClick={() => setBurnIn({ watermark: { ...b.watermark, imagePath: '' } })}>
+                    Clear
+                  </Button>
+                )}
+              </div>
+            </div>
             <div className="row">
               <label className="field">
                 <span>Position</span>

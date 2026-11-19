@@ -91,8 +91,19 @@ export function projectForReframe(project: Project, aspect: AspectId): Project {
   const [W, H] = parseResolution(project.render.resolution)
   const { width, height } = reframeOutputSize(W, H, aspect)
   const resolution = `${width}x${height}` as Resolution
-  return { ...project, render: { ...project.render, resolution } }
+  const view = { ...project, render: { ...project.render, resolution } }
+  reframeViews.set(view, aspect)
+  return view
 }
+
+/** Reframe preview copies and the aspect chip they were made for (never saved: a WeakMap, not a project field). */
+const reframeViews = new WeakMap<Project, AspectId>()
+
+/**
+ * The aspect chip a preview project copy was made for, or null for the project itself (FIX-REVIEW-1.6.16 M8: the
+ * preview reframes only for the explicit chip, never because the output resolution happens to be square or tall).
+ */
+export const reframeAspectOf = (project: Project): AspectId | null => reframeViews.get(project) ?? null
 
 /** View-only preview size: master resolution for 16:9, else reframeOutputSize. Never writes the project. */
 export function previewViewSize(project: Project, aspect: PreviewAspectId): { width: number; height: number } {

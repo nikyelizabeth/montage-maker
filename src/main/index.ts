@@ -420,7 +420,7 @@ import { chainFormatGrowsOnSave } from '../shared/audioInserts'
 import type { ConvertSettings } from '../shared/convert'
 import { cleanVersions, type ExportRequest } from '../shared/exportFormats'
 import { cleanJ2k } from '../shared/jpeg2000'
-import { burnInActive, cleanBurnIn } from '../shared/montage/burnIn'
+import { BURN_IN_IMAGE_EXTS, burnInActive, cleanBurnIn, isBurnInImagePath } from '../shared/montage/burnIn'
 import { MAX_PARTS } from '../shared/parts'
 import { isProjectFileName, planRename, projectNameOf, projectNameProblem, samePath } from '../shared/projectName'
 import {
@@ -1446,6 +1446,10 @@ function exportRequest(v: unknown): ExportRequest {
     ...(r.j2k !== undefined ? { j2k: cleanJ2k(r.j2k) } : {}),
     ...(() => {
       const burnIn = r.burnIn !== undefined ? cleanBurnIn(r.burnIn) : null
+      // M7: the watermark image is an ordinary picture file the user picked; protected / encrypted / other files are
+      // never handed to FFmpeg (the picker refuses them too; this covers an old or crafted draft).
+      const img = burnIn?.watermark.imagePath.trim() ?? ''
+      if (burnIn && img && (!path.isAbsolute(img) || !isBurnInImagePath(img) || isProtectedPath(img))) burnIn.watermark.imagePath = ''
       return burnIn && burnInActive(burnIn) ? { burnIn } : {}
     })()
   }
@@ -2128,7 +2132,14 @@ function registerIpc(): void {
     await writeFile(res.filePath, str(text), 'utf8')
     return { ok: true as const, name: path.basename(res.filePath) }
   })
-  handle('media:pickFiles', async (_e, kind: 'media' | 'audio' | 'sampleRelink') => {
+  handle('media:pickFiles', async (_e, kind: 'media' | 'audio' | 'sampleRelink' | 'watermark') => {
+    if (kind === 'watermark') {
+      // Burn-in watermark image (FIX-REVIEW-1.6.16 M7): one picture file, never a protected / encrypted one.
+      const test = testPickMedia(process.env, app.isPackaged)?.find(isBurnInImagePath)
+      const res = test ? { canceled: false, filePaths: [test] } : await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Images', extensions: [...BURN_IN_IMAGE_EXTS] }] })
+      const f = res.canceled ? undefined : res.filePaths[0]
+      return f && isBurnInImagePath(f) && !isProtectedPath(f) ? [f] : []
+    }
     const answered = kind === 'audio' ? testPickAudio(process.env, app.isPackaged) : kind === 'sampleRelink' ? testPickSample(process.env, app.isPackaged) : kind === 'media' ? testPickMedia(process.env, app.isPackaged) : null
     if (answered) return answered
     const filters =

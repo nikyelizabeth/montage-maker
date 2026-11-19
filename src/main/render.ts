@@ -42,7 +42,7 @@ import { mmencWriteUsable } from './mmencOutput'
 import { listLine, renderAudio, sec } from './renderAudio'
 import { combinedMusicDecision, combinedMusicSection, combineMix, COMBINED_EXPORT_MIX, MUSIC_NOT_MIXED, planCombinedMusic, type CombinedMusicHook } from './renderCombinedMix'
 import { laneModKey, withLaneModulation, withPictureModulation } from './visualModExport'
-import { laneTracks, outputKeys, pictureModulation, type VisualModKeys } from '../shared/music/visualModTrack'
+import { laneTracks, outputKeys, pictureModulation, simplifiedTracks, VISUAL_MOD_SIMPLIFIED_NOTICE, type VisualModKeys } from '../shared/music/visualModTrack'
 import { laneSealable, sealedConcatCopy, sealedConcatFilter, SEALED_FILTER_MAX } from './segmentContainer'
 import { scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove, scratchRouting, sealedAudioExt, sealedLossyOk } from './scratch'
 import {
@@ -2282,7 +2282,10 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     }
     const workBefore = pictureOn ? new Set(await workFiles()) : null
     // Music Video: music-driven whole-picture modulation goes after the overlays (the edited timeline only, like the music mix).
-    const pictureMod = b === 0 ? outputKeys(pictureModulation(musicSection, s.fps, totalFrames0)) : undefined
+    const pictureTracks = b === 0 ? pictureModulation(musicSection, s.fps, totalFrames0) : null
+    const pictureMod = pictureTracks ? outputKeys(pictureTracks) : undefined
+    // M5: modulation simplified to fit the key cap is said, never silent (lanes and the whole picture share one map).
+    if (pictureTracks && simplifiedTracks(pictureTracks).length) hooks.onWarning?.(VISUAL_MOD_SIMPLIFIED_NOTICE)
     const cut0 = cut ? cut.f0 : 0
     const burnFrames = cut ? cut.f1 - cut.f0 : totalFrames0
     const burnPlan = await prepareBurnInOverlay(hooks.burnIn, { ...project, arrangement }, work, W, H, burnFrames, cut0, signal)
