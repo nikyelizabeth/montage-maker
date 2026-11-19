@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 389,
-    "menuEntries": 234,
+    "commands": 390,
+    "menuEntries": 235,
     "withShortcut": 126,
     "localShortcuts": 120,
     "commandSearchOnly": 163,
@@ -4219,6 +4219,52 @@
           "label": "Dismiss (Esc)",
           "via": "direct",
           "shortcutText": "Esc"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "combined.cutToBeat",
+      "label": "Cut to beat",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [
+        "Edit > Trim > Cut to beat"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "MusicVideoAssists.cutToBeat",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video assists bar",
+      "secondaryAccess": [
+        "menu",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Cut to beat"
+      ],
+      "surfaces": [
+        {
+          "kind": "studio-bar",
+          "where": "Music Video assists bar",
+          "label": "Cut to beat",
+          "via": "direct"
         }
       ],
       "permission": null

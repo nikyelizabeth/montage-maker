@@ -65,7 +65,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       // A command already listed above or in View (duplicate, delete, expand/collapse sections) appears once per menu, so it is not repeated here.
       {
         submenu: 'Trim',
-        items: [c('timeline.bladeSelected'), c('timeline.bladeAll'), c('timeline.bladeTool'), SEP, c('trimMode.toggle'), c('trimMode.ripple'), c('trimMode.roll'), c('trimMode.slip'), c('trimMode.slide'), SEP, c('jl.toggleJ'), c('jl.toggleL'), c('jl.clear'), SEP, c('timeline.selectRight'), c('timeline.selectLeft'), c('timeline.selectRightRow'), c('timeline.selectLeftRow')]
+        items: [c('timeline.bladeSelected'), c('timeline.bladeAll'), c('timeline.bladeTool'), SEP, c('trimMode.toggle'), c('trimMode.ripple'), c('trimMode.roll'), c('trimMode.slip'), c('trimMode.slide'), SEP, c('combined.cutToBeat'), SEP, c('jl.toggleJ'), c('jl.toggleL'), c('jl.clear'), SEP, c('timeline.selectRight'), c('timeline.selectLeft'), c('timeline.selectRightRow'), c('timeline.selectLeftRow')]
       },
       {
         submenu: 'Timeline',

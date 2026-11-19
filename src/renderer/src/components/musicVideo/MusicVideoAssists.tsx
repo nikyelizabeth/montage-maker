@@ -32,8 +32,9 @@ import {
 import { HIT_BIN_SEC } from '../../store/musicVideo/cmWave2'
 import { setHits, useHits } from '../../store/musicVideo/hitState'
 import { useMvCommands } from './useMvCommands'
-import { Button, Select } from '../../ui'
+import { Button, Dialog, Select } from '../../ui'
 import { useTakes } from '../../store/musicVideo/takeState'
+import { DEFAULT_CUT_TO_BEAT, runCutToBeat, type CutToBeatSettings } from '../../store/musicVideo/cutToBeatRun'
 import { HitsControls, HitsLane, HitsToggle, useHitsModel } from './MusicVideoHits'
 import { TakesControls, TakesToggle } from './MusicVideoTakes'
 import './musicVideoAssists.css'
@@ -50,7 +51,7 @@ function songSeconds(sec: MusicSection): number {
 }
 
 /** Beat times (seconds) through the tempo map, plus beats per bar from the first time signature. Empty on a bad map. */
-function songBeats(sec: MusicSection, duration: number): { beats: number[]; perBar: number } {
+export function songBeats(sec: MusicSection, duration: number): { beats: number[]; perBar: number } {
   try {
     const map = new TempoMap({ tempo: sec.tempoMap, sig: sec.timeSigMap }, sec.sampleRate)
     const beats: number[] = []
@@ -215,12 +216,16 @@ export function MusicVideoAssists(): React.JSX.Element | null {
     setNote(made ? `Cut at ${formatTime(c.t)}` : `No footage at ${formatTime(c.t)} to cut. Add footage there first.`)
   }
   const open = st.open !== null ? (cuts.find((c) => Math.abs(c.t - st.open!) < 1e-6) ?? null) : null
+  const [cutSet, setCutSet] = useState<CutToBeatSettings>(DEFAULT_CUT_TO_BEAT)
+  const [cutOpen, setCutOpen] = useState(false)
+  const cutToBeatNow = (): void => setNote(runCutToBeat(cutSet, beats, perBar))
   // Ctrl K: the same toggles and suggestion actions as the bar and the suggestion card (M4).
   useMvCommands(true, {
     'combined.assistEnergy': { run: () => setAssists({ energy: !st.energy }), checked: () => st.energy },
     'combined.assistCuts': { run: () => setAssists({ cuts: !st.cuts, open: null }), checked: () => st.cuts },
     'combined.assistCoverage': { run: () => setAssists({ coverage: !st.coverage }), checked: () => st.coverage },
     'combined.assistHits': { run: () => setHits({ show: !hitsOn }), checked: () => hitsOn },
+    'combined.cutToBeat': { run: () => (beats.length ? setCutOpen(true) : setNote('No beats to cut to: the song has no tempo map yet.')) },
     'combined.assistNext': {
       run: () => {
         const next = nextSuggestion(cuts, open ? open.t : null)
@@ -266,6 +271,7 @@ export function MusicVideoAssists(): React.JSX.Element | null {
           Show dismissed ({st.dismissed.size})
         </Button>
       )}
+      <CutToBeatControls value={cutSet} onChange={setCutSet} onRun={cutToBeatNow} disabled={beats.length === 0} open={cutOpen} setOpen={setCutOpen} />
       <HitsToggle />
       <TakesToggle />
       {note && (
@@ -349,6 +355,86 @@ export function MusicVideoAssists(): React.JSX.Element | null {
         {ready && open && <SuggestionCard cut={open} left={labelW + x(open.t)} onAccept={() => accept(open)} onDismiss={() => dismissSuggestion(open.t)} onClose={() => setAssists({ open: null })} />}
       </div>
       {portal}
+    </>
+  )
+}
+
+const STEP_OPTIONS: { value: string; label: string }[] = [
+  { value: '1', label: 'Every beat' },
+  { value: '2', label: 'Every 2 beats' },
+  { value: '4', label: 'Every 4 beats' },
+  { value: 'bar', label: 'Every bar' }
+]
+const STRENGTH_OPTIONS = [
+  { value: '1', label: 'On the beat' },
+  { value: '0.5', label: 'Halfway' },
+  { value: '0.25', label: 'A quarter' }
+]
+const TOLERANCE_OPTIONS = [
+  { value: '0', label: 'No limit' },
+  { value: '0.1', label: '0.1 s' },
+  { value: '0.25', label: '0.25 s' },
+  { value: '0.5', label: '0.5 s' }
+]
+
+/**
+ * "Cut to beat": the bar button, Edit › Trim and Ctrl K open this dialog (where to snap to, how far, scope); Apply is one undo step.
+ * A dialog, not a popover: the assists bar sits in the clipped mixer summary strip, where an anchored popover is dismissed by its own scroll-into-view.
+ */
+function CutToBeatControls({ value, onChange, onRun, disabled, open, setOpen }: { value: CutToBeatSettings; onChange: (v: CutToBeatSettings) => void; onRun: () => void; disabled: boolean; open: boolean; setOpen: (o: boolean) => void }): React.JSX.Element {
+  return (
+    <>
+      <Button kind="ghost" data-testid="mv-cut-to-beat" disabled={disabled} title="Move the cuts you already have onto the song beats" onClick={() => setOpen(true)}>
+        Cut to beat
+      </Button>
+      {open && (
+        <Dialog
+          title="Cut to beat"
+          size="S"
+          onClose={() => setOpen(false)}
+          actions={
+            <>
+              <Button kind="secondary" data-testid="mv-cutbeat-cancel" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button
+                kind="primary"
+                data-primary
+                data-testid="mv-cutbeat-apply"
+                title="Move the cuts you already have onto the song beats; lengths stay the same (Ctrl+Z undoes it)"
+                onClick={() => {
+                  setOpen(false)
+                  onRun()
+                }}
+              >
+                Cut to beat
+              </Button>
+            </>
+          }
+        >
+        <div className="mv-cutbeat" data-testid="mv-cut-to-beat-panel">
+          <Select
+            label="Snap to"
+            testId="mv-cutbeat-step"
+            value={String(value.step)}
+            options={STEP_OPTIONS}
+            onChange={(s) => onChange({ ...value, step: s === 'bar' ? 'bar' : (Number(s) as 1 | 2 | 4) })}
+          />
+          <Select label="Move" testId="mv-cutbeat-strength" value={String(value.strength)} options={STRENGTH_OPTIONS} onChange={(s) => onChange({ ...value, strength: Number(s) })} />
+          <Select label="At most" testId="mv-cutbeat-tolerance" value={String(value.tolerance)} options={TOLERANCE_OPTIONS} onChange={(s) => onChange({ ...value, tolerance: Number(s) })} />
+          <Select
+            label="Scenes"
+            testId="mv-cutbeat-scope"
+            value={value.scope}
+            options={[
+              { value: 'all', label: 'All scenes' },
+              { value: 'selection', label: 'Selected scenes' }
+            ]}
+            onChange={(scope) => onChange({ ...value, scope })}
+          />
+        </div>
+        </Dialog>
+      )}
     </>
   )
 }

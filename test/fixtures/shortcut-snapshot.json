@@ -621,6 +621,7 @@
   "combined.assistCuts": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
   "combined.assistCoverage": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
   "combined.assistHits": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.cutToBeat": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["Edit > Trim"] },
   "combined.assistNext": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
   "combined.assistAccept": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
   "combined.assistDismiss": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },

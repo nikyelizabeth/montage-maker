@@ -79,3 +79,6 @@
 .mv-assist-bar .mv-assist-density { margin: 0; }
 .mv-assist-bar .mv-assist-density label { display: none; }
 .mv-assist-summary { white-space: nowrap; margin-left: 4px; }
+.mv-assist-bar .ui-btn { white-space: nowrap; }
+/* K7 Cut to beat popover: a short column of labelled selects and one action. */
+.mv-cutbeat { display: flex; flex-direction: column; gap: var(--space-2, 8px); min-width: 200px; }
