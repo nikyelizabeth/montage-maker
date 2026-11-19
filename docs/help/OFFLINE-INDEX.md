@@ -18,6 +18,7 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | mv-transpose | Transpose | [music-video/transpose.md](music-video/transpose.md) | transpose, pitch, picture | Stub — not in app yet |
 | mv-loops | Loop browser | [music-video/loops.md](music-video/loops.md) | loop, sample, pack, download, Ctrl K | Present — Tools › Loop browser… (Library ∪ installed packs; remote download dark) |
 | music-export | Mix as audio file | [music/export-wav.md](music/export-wav.md) | mix, stems, WAV, AIFF, FLAC, MP3, export, File Export | Live — File › Export › Mix as audio file… + Ctrl K (REACH-28) |
+| music-fit-to-length | Fit to length | [music/fit-to-length.md](music/fit-to-length.md) | fit to length, shorten, lengthen, song length, end with the video, phrases, cut, repeat, keep this part, Ctrl K | Live — Music Studio clip menu "Fit to length…" + soundtrack menu "Fit music to video…" + Ctrl K (R14-fit-to-length-ui) |
 | mv-stems | Stem exchange | [music-video/stem-exchange.md](music-video/stem-exchange.md) | stems, exchange, export | Stub — not in app yet |
 | mv-workspace | Music Video workspace | [music-video/workspace.md](music-video/workspace.md) | music video, combined, studio pill | Partial — studio exists |
 | mv-actions | Music and video in one project | [music-video/combined-actions.md](music-video/combined-actions.md) | add video, sync, attach music, montage song, arrangement | Present — Ctrl K + Edit › Music Video + harness shot |

@@ -253,10 +253,11 @@ export function FitToLengthDialog(p: FitToLengthDialogProps): React.JSX.Element 
               inputMode="decimal"
               spellCheck={false}
               data-testid="fit-target-input"
+              autoFocus
               onKeyDown={(e) => { if (e.key === 'Enter') void find() }}
             />
           )}
-          <Button kind={plans ? 'secondary' : 'primary'} onClick={() => void find()} disabled={target === null} loading={busy} data-testid="fit-find">
+          <Button kind={plans ? 'secondary' : 'primary'} onClick={() => void find()} disabled={target === null} loading={busy} data-testid="fit-find" autoFocus={useVideo && hasVideo}>
             {plans ? 'Find again' : 'Find variations'}
           </Button>
         </div>

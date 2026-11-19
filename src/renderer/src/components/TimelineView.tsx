@@ -3408,8 +3408,9 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       setPanelNote('Program marks cleared')
       requestDraw()
     },
+    // Registered by every timeline (the last one wins); the apply goes through the store (musicEditRefusal), so a
+    // read-only timeline view opens it too.
     'timeline.fitMusicToVideo': () => {
-      if (!editable) return
       const t = fitSoundtrackTarget(project)
       if ('reason' in t) setPanelNote(t.reason)
       else setFitOpen(true)

@@ -1,5 +1,10 @@
 /* R14 Fit to length dialog: tokens only (design-system); works in every theme and scale. */
 
+/* The scrim centres its content, so give the L dialog its width (still inside the window). */
+.ui-dialog.fit-dialog {
+  width: min(47.5rem, calc(100vw - var(--space-6, 24px) * 2));
+}
+
 .fit-body {
   display: flex;
   flex-direction: column;

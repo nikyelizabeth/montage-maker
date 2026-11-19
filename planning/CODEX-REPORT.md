@@ -1,8 +1,7 @@
-# R14-modulation-video
-Journey status: unchanged (feature ships dark; no user-visible change).
+# R14-fit-to-length-ui
+Journey status: new stage works end to end in the real app ("make the song end with the video"): Music Studio clip menu "Fit to length…" and Video Ctrl K / soundtrack menu "Fit music to video…"; harness claude-fit-to-length.mjs 15/15 in mirage, studio, hardware, light, gray, pink, hc and mirage 150 %.
 Agent: claude-opus
-Result: done (cp1 delivered in 88a5359; cp2 help + shots needs UI + preview/export wiring, moved to follow-up planning/queue/4001b-R14-modulation-video-b.md, review planning/queue/4001b1-UIREVIEW-R14-modulation-video-b.md)
+Result: done (commits 2295d4b61 cp1, 14d9185d9 cp2-4, final cp5 commit "R14-fit-to-length-ui cp5")
 
-Run 8: `npm run lint:boundaries` now passes (WARN only, "UI layers: 404 allowlisted-or-new hits in 84 file/rule entries; ratchet ok."), so the runner autocheck failure is resolved without code changes. Full details: planning/reports/R14-modulation-video.md.
-
-Deviation: task Must-not-touch lists planning/queue, but CURRENT-RULES "Finishing a task" requires the agent to file the follow-up; only the two follow-up files were added there.
+Manager: delete `src/renderer/src/music/` (untracked stray file I created by mistake; rm/git clean refused). Until then lint:boundaries and the "repository UI layer allowlist is current" test fail on the real tree (ALERT-A-stray-renderer-music-folder.md).
+Full details: planning/reports/R14-fit-to-length-ui.md.

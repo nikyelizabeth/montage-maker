@@ -1,0 +1,117 @@
+[
+  {
+    "name": "the song is in the Library",
+    "pass": true,
+    "detail": {
+      "id": "2907289e-9880-4967-b2ad-7951f4702674",
+      "src": "C:\\Users\\nickh\\AppData\\Local\\Temp\\mm-h1\\fresh-20261119025234\\library\\objects\\dd\\ddf1e1656596f30cb9bfb677035d6419.wav"
+    }
+  },
+  {
+    "name": "Music Studio clip menu has an enabled \"Fit to length…\"",
+    "pass": true,
+    "detail": {
+      "clip": true,
+      "items": [
+        "Fit to length…"
+      ],
+      "fit": true,
+      "disabled": false,
+      "title": "Shorten or lengthen this clip by cutting or repeating whole phrases"
+    }
+  },
+  {
+    "name": "the menu entry opens the dialog",
+    "pass": true,
+    "detail": "song.wav"
+  },
+  {
+    "name": "with a video the target starts on \"End of the video\"",
+    "pass": true,
+    "detail": "Video length 0:32"
+  },
+  {
+    "name": "Find variations lists 1-4 variations from the real analysis",
+    "pass": true,
+    "detail": {
+      "variations": [
+        "1 cut0:40 · Ends exactly",
+        "Unchanged0:48 · Fades out",
+        "1 cut0:24 · 16.0 s silence"
+      ],
+      "error": ""
+    }
+  },
+  {
+    "name": "the first variation ends exactly at 0:40",
+    "pass": true,
+    "detail": "1 cut0:40 · Ends exactly"
+  },
+  {
+    "name": "joins with ◀ beat / beat ▶ are listed",
+    "pass": true,
+    "detail": "Join 1: 0:18 → 0:26◀ beatbeat ▶"
+  },
+  {
+    "name": "the bar strip is shown",
+    "pass": true,
+    "detail": 23
+  },
+  {
+    "name": "the dialog stays inside the window",
+    "pass": true,
+    "detail": {
+      "top": 183,
+      "bottom": 585,
+      "left": 374,
+      "right": 992,
+      "vw": 1366,
+      "vh": 768
+    }
+  },
+  {
+    "name": "Apply replaces the clip by its pieces and closes the dialog",
+    "pass": true,
+    "detail": {
+      "clipsBefore": 1,
+      "clipsAfter": 2
+    }
+  },
+  {
+    "name": "Ctrl+Z (one step) brings the original clip back",
+    "pass": true,
+    "detail": {
+      "clipsUndo": 1
+    }
+  },
+  {
+    "name": "Ctrl K finds \"Fit music to video…\" in Video and opens the dialog",
+    "pass": true,
+    "detail": {
+      "open": true,
+      "found": true,
+      "disabled": false
+    }
+  },
+  {
+    "name": "the target is the video length",
+    "pass": true,
+    "detail": "Video length 0:32"
+  },
+  {
+    "name": "variations for the video length",
+    "pass": true,
+    "detail": {
+      "vvar": [
+        "1 cut0:24 · 8.0 s silence",
+        "1 cut0:40 · Fades out",
+        "Unchanged0:48 · Fades out"
+      ],
+      "error": ""
+    }
+  },
+  {
+    "name": "Cancel closes the dialog",
+    "pass": true
+  }
+]
