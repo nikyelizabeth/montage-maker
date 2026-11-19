@@ -1,0 +1,549 @@
+{
+ "suite": "3715c1-hw-insert-ping",
+ "started": "2026-11-19T00:29:56.217Z",
+ "host": "NikyPC",
+ "backend": "wasapi-exclusive",
+ "rate": 44100,
+ "sendOutput": 2,
+ "returnInput": 2,
+ "pings": [
+  {
+   "found": true,
+   "samples": 10127,
+   "confidence": 0.921,
+   "secondBest": 0.496,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1127
+  },
+  {
+   "found": true,
+   "samples": 10127,
+   "confidence": 0.921,
+   "secondBest": 0.443,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1106
+  },
+  {
+   "found": true,
+   "samples": 10127,
+   "confidence": 0.921,
+   "secondBest": 0.544,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1126
+  },
+  {
+   "found": true,
+   "samples": 10127,
+   "confidence": 0.921,
+   "secondBest": 0.466,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1114
+  },
+  {
+   "found": true,
+   "samples": 10127,
+   "confidence": 0.921,
+   "secondBest": 0.451,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1109
+  },
+  {
+   "found": true,
+   "samples": 10127,
+   "confidence": 0.921,
+   "secondBest": 0.494,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1096
+  },
+  {
+   "found": true,
+   "samples": 10127,
+   "confidence": 0.921,
+   "secondBest": 0.497,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1122
+  },
+  {
+   "found": true,
+   "samples": 10127,
+   "confidence": 0.921,
+   "secondBest": 0.509,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1085
+  },
+  {
+   "found": true,
+   "samples": 10127,
+   "confidence": 0.921,
+   "secondBest": 0.48,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1110
+  },
+  {
+   "found": true,
+   "samples": 10127,
+   "confidence": 0.921,
+   "secondBest": 0.474,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1094
+  }
+ ],
+ "verdict": {
+  "ping": {
+   "found": 10,
+   "of": 10,
+   "min": 10127,
+   "max": 10127,
+   "median": 10127,
+   "spread": 0,
+   "medianMs": 229.637
+  },
+  "bounce": {
+   "passes": 3,
+   "of": 3
+  }
+ },
+ "hello": {
+  "version": 42,
+  "engine": "juce-9.0.5"
+ },
+ "device": {
+  "outputId": "Speakers (Focusrite Usb Audio)",
+  "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+  "listedBuffers": [
+   132,
+   160,
+   192,
+   224,
+   256,
+   288,
+   320,
+   352,
+   384,
+   416,
+   441,
+   448,
+   480,
+   512,
+   576,
+   640,
+   704,
+   768,
+   832,
+   896,
+   960,
+   1024,
+   1152,
+   1280,
+   1408,
+   1536,
+   1664,
+   1792,
+   1920,
+   2048
+  ],
+  "bufferFrames": 1152
+ },
+ "openResult": {
+  "state": "open",
+  "backend": "wasapi-exclusive",
+  "outputId": "Speakers (Focusrite Usb Audio)",
+  "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+  "sampleRate": 44100,
+  "bufferFrames": 1152,
+  "xruns": 0,
+  "outputLatencyMs": 52.2,
+  "inputLatencyMs": 52.2,
+  "outputChannelStart": 0,
+  "tone": false,
+  "nullClock": false,
+  "fallback": false
+ },
+ "bounces": [
+  {
+   "pass": 1,
+   "clicks": [
+    22050,
+    27053,
+    34374,
+    40487,
+    49416,
+    54923,
+    62664,
+    69283,
+    78386,
+    84225
+   ],
+   "total": 113332,
+   "insertParams": [
+    2,
+    2,
+    10127,
+    0,
+    0,
+    1
+   ],
+   "pdc": {
+    "totalSamples": 10127,
+    "masterSamples": 0,
+    "outputSamples": 10127,
+    "limited": false,
+    "replans": 0,
+    "lowLatency": false,
+    "liveSamples": 10127,
+    "tracks": [
+     {
+      "track": "hw",
+      "latencySamples": 10127
+     },
+     {
+      "track": "dry",
+      "latencySamples": 0
+     }
+    ]
+   },
+   "monitorMute": "ok",
+   "captured": 113332,
+   "broken": false,
+   "engine": {
+    "xruns": 22,
+    "callbackOverruns": 0
+   },
+   "analysis": {
+    "dryPeak": 0.25,
+    "returnPeak": 0.29924,
+    "returnPeakDbfs": -10.5,
+    "dryClicksFound": 10,
+    "dryClickOffsets": [
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127
+    ],
+    "alignmentLagSamples": 0,
+    "alignmentLagFractional": -0.129,
+    "polarity": "same",
+    "perClickReturnPeakLag": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "nullResidualDb": -55.8
+   },
+   "verdict": {
+    "pass": true,
+    "lagWithin1": true,
+    "everyClickWithin1": true,
+    "dryClicksConsistent": true,
+    "complete": true
+   }
+  },
+  {
+   "pass": 2,
+   "clicks": [
+    22050,
+    27053,
+    34374,
+    40487,
+    49416,
+    54923,
+    62664,
+    69283,
+    78386,
+    84225
+   ],
+   "total": 113332,
+   "insertParams": [
+    2,
+    2,
+    10127,
+    0,
+    0,
+    1
+   ],
+   "pdc": {
+    "totalSamples": 10127,
+    "masterSamples": 0,
+    "outputSamples": 10127,
+    "limited": false,
+    "replans": 0,
+    "lowLatency": false,
+    "liveSamples": 10127,
+    "tracks": [
+     {
+      "track": "hw",
+      "latencySamples": 10127
+     },
+     {
+      "track": "dry",
+      "latencySamples": 0
+     }
+    ]
+   },
+   "monitorMute": "ok",
+   "captured": 113332,
+   "broken": false,
+   "engine": {
+    "xruns": 27,
+    "callbackOverruns": 0
+   },
+   "analysis": {
+    "dryPeak": 0.25,
+    "returnPeak": 0.29922,
+    "returnPeakDbfs": -10.5,
+    "dryClicksFound": 10,
+    "dryClickOffsets": [
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127
+    ],
+    "alignmentLagSamples": 0,
+    "alignmentLagFractional": -0.129,
+    "polarity": "same",
+    "perClickReturnPeakLag": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "nullResidualDb": -55.9
+   },
+   "verdict": {
+    "pass": true,
+    "lagWithin1": true,
+    "everyClickWithin1": true,
+    "dryClicksConsistent": true,
+    "complete": true
+   }
+  },
+  {
+   "pass": 3,
+   "clicks": [
+    22050,
+    27053,
+    34374,
+    40487,
+    49416,
+    54923,
+    62664,
+    69283,
+    78386,
+    84225
+   ],
+   "total": 113332,
+   "insertParams": [
+    2,
+    2,
+    10127,
+    0,
+    0,
+    1
+   ],
+   "pdc": {
+    "totalSamples": 10127,
+    "masterSamples": 0,
+    "outputSamples": 10127,
+    "limited": false,
+    "replans": 0,
+    "lowLatency": false,
+    "liveSamples": 10127,
+    "tracks": [
+     {
+      "track": "hw",
+      "latencySamples": 10127
+     },
+     {
+      "track": "dry",
+      "latencySamples": 0
+     }
+    ]
+   },
+   "monitorMute": "ok",
+   "captured": 113332,
+   "broken": false,
+   "engine": {
+    "xruns": 36,
+    "callbackOverruns": 0
+   },
+   "analysis": {
+    "dryPeak": 0.25,
+    "returnPeak": 0.29924,
+    "returnPeakDbfs": -10.5,
+    "dryClicksFound": 10,
+    "dryClickOffsets": [
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127,
+     10127
+    ],
+    "alignmentLagSamples": 0,
+    "alignmentLagFractional": -0.129,
+    "polarity": "same",
+    "perClickReturnPeakLag": [
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "nullResidualDb": -55.9
+   },
+   "verdict": {
+    "pass": true,
+    "lagWithin1": true,
+    "everyClickWithin1": true,
+    "dryClicksConsistent": true,
+    "complete": true
+   }
+  }
+ ],
+ "bounce": {
+  "pass": 3,
+  "clicks": [
+   22050,
+   27053,
+   34374,
+   40487,
+   49416,
+   54923,
+   62664,
+   69283,
+   78386,
+   84225
+  ],
+  "total": 113332,
+  "insertParams": [
+   2,
+   2,
+   10127,
+   0,
+   0,
+   1
+  ],
+  "pdc": {
+   "totalSamples": 10127,
+   "masterSamples": 0,
+   "outputSamples": 10127,
+   "limited": false,
+   "replans": 0,
+   "lowLatency": false,
+   "liveSamples": 10127,
+   "tracks": [
+    {
+     "track": "hw",
+     "latencySamples": 10127
+    },
+    {
+     "track": "dry",
+     "latencySamples": 0
+    }
+   ]
+  },
+  "monitorMute": "ok",
+  "captured": 113332,
+  "broken": false,
+  "engine": {
+   "xruns": 36,
+   "callbackOverruns": 0
+  },
+  "analysis": {
+   "dryPeak": 0.25,
+   "returnPeak": 0.29924,
+   "returnPeakDbfs": -10.5,
+   "dryClicksFound": 10,
+   "dryClickOffsets": [
+    10127,
+    10127,
+    10127,
+    10127,
+    10127,
+    10127,
+    10127,
+    10127,
+    10127,
+    10127
+   ],
+   "alignmentLagSamples": 0,
+   "alignmentLagFractional": -0.129,
+   "polarity": "same",
+   "perClickReturnPeakLag": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   "nullResidualDb": -55.9
+  },
+  "verdict": {
+   "pass": true,
+   "lagWithin1": true,
+   "everyClickWithin1": true,
+   "dryClicksConsistent": true,
+   "complete": true
+  }
+ },
+ "finished": "2026-11-19T00:30:23.286Z"
+}

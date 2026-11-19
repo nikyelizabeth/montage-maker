@@ -1,11 +1,13 @@
-# HW-SCARLETT-2f-xrun-counter-input-picker-soak (re-promoted)
+# 3715c1 HW: real round-trip ping for hardware inserts (owner-attended)
 
 Agent: claude-opus
 Result: done
-Journey status: no journey stage changed (hardware/engine evidence only).
+Journey status: no journey stage changed (hardware evidence only; no product code changed).
 
-Re-promoted task; all 3 checkpoints were already done and committed: cp1 a9f767b63 (shared-mode xrun filter, 60 s shared 441 xruns 739 -> 0, forced underflow counts 1 in mm-xrun-test), cp2 143cd6d8f (Record input picker, roundTripInput 3/3), cp3 e751d2f12 (HW-SCARLETT-2g 1 h A7 soak PASS: xruns 0, callbackOverruns 0, recDropped 0, recGaps 0). Nothing redone, no code changed, no commands re-run.
-Full report: planning/reports/HW-SCARLETT-2f-xrun-counter-input-picker-soak.md (section "Re-promotion 2026-11-18").
-Follow-up: planning/queue/3499ulbb-HELP-round-trip-input-picker.md (devices.md still says "output 1 to input 1"; confirm shot predates the picker).
-Dirty paths on entry (not mine, not committed): many planning/app/shots/*, planning/queue*/ deletions, planning/app/checks/ux-export-versions.mjs, planning/design/UX-ORGANISATION-MAP.md, planning/reports/FLAKY-CANDIDATES.md, planning/reports/UI-FEATURE-INVENTORY.md, planning/roadmap/DEFERRED-FEATURES.md.
-Manager: planning/queue/3499ulb-HW-SCARLETT-2f-* should not be promoted again.
+Scarlett Solo 3rd gen, loopback Output R -> Input 2, QUIET + LANE-B-IDLE, no device/gain/driver changes.
+- WASAPI exclusive 1152: ping 10/10 = 10127 samples (spread 0); real-time bounce null test 3/3 PASS (every click at lag 0, null -55.9 dB, PDC 10127).
+- WASAPI shared 441 (app default): FAIL. Pings 6/10 and 9/10 found over two runs, values 9641/9994/9997/10085; within one playback the return jumps by 88/353/441 samples between clicks; null -2.4 dB; engine xruns 0.
+Full report: planning/reports/R12b-hardware-inserts-ping.md. Tool: planning/app/checks/hw-insert-ping-scarlett.mjs (outside Owns, because hw.ps1 runs only planning/app/checks).
+Follow-up: planning/queue/3715c1a-FIX-hw-insert-ping-shared-mode.md (repeat-and-agree ping, shared-mode warning, help, re-measure).
+Manager: planning/QUIET contains FINISHED; move it to planning/_to_delete/.
+Dirty paths on entry (not mine, not committed): see the report.
