@@ -1,35 +1,46 @@
-﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: (this commit) UIREVIEW-R14-fit-to-length-ui: FAIL 3 medium, 6 low
-Done: cp1 (all 24 shots read), cp2 (report), cp3 (fix task queue/0200a6b1a)
-Next action: none; task done. Manager writes the SIGNOFF after 0200a6b1a.
+﻿## STATE (updated 2026-11-19T12:45-08:00 by cursor)
+Last commit: (this commit) 1.6.16 flags: R14-flags-audit Combined/mastering FLAGS recovery audit, no removals (cursor)
+Done: cp1 FLAGS recovery+audit section; cp2 flagsCombinedAudit + combinedMix 13/13, typecheck, full npm test 6109/6099/0 fail/10 skip, build ok, docs:map
+Next action: none (task done; Removals planned: none — enable/retire stays on R13-combined-mix-wire + FLAGS criteria)
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none for this task; entry dirty shared planning noise not ours
 
 # Task
 Status: done
-Model: opus
-Agents: claude-opus
-Id: UIREVIEW-R14-fit-to-length-ui
+Model: haiku
+Agents: cursor
+Id: R14-flags-audit
 Release: 1.6.16
+Requested: 2026-11-10 (PLAN-1.6.12-expand; manager places)
 Lane: A
 Size: small
-Depends: R14-fit-to-length-ui
-Overlap-ok: yes (manager 22:45)
-Owns: planning/reports/UIREVIEW-R14-fit-to-length-ui.md, planning/reports/fidelity (review images only), planning/app/checks/claude-fit-to-length.mjs (extra review shots only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline, stable checkout/data
+Depends: R13-combined-mix
+Overlap-ok: yes (manager 17:51: 1.6.16 priority; validated merge + tests decide)
+Owns: src/renderer/ shared design-system as audited; docs/help/; docs/FLAGS.md for flags task; test/
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; unrelated modules
+Tests: npm run typecheck; targeted tests; full npm test + build before last commit; native if touched
+Start-NOW: partial
+Cursor-suitable: yes
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently (template planning/templates/UIREVIEW-TEMPLATE.md). Screens: the "Fit to length" dialog opened from a Music Studio audio clip (context menu + Ctrl K) and "Fit music to videoâ€¦" from the Quick montage soundtrack: target input / video length, Find variations, the variation list (label, length, ending), seam nudge buttons, "Keep this part" pin strip, Play/preview, Apply, Cancel, busy and error states, disabled entry with its reason.
-Target: no board. Judge against docs/spec/ux-guidelines.md, the neighbouring dialogs (Detect tempo / Key & chords panel, crossfade editor), the "help text stays out of the way" rule, and PATENT-CHECKLIST.md section E (name "Fit to length"; NO edge-drag of the clip end to set the target; NO segment/timbre/harmony sliders â€” any of these is a HIGH finding).
-Evidence: the builder's shots in planning/app/shots/fit-to-length-*.png and report planning/reports/R14-fit-to-length-ui.md; re-run `planning/app/checks/claude-fit-to-length.mjs` (after `npm run build`) for any theme/scale the builder did not shoot.
+MT-3: new Combined/mastering flags + recovery paths audit; plan removals only when criteria met.
 
 ## Checkpoints
-1. Read EVERY app shot yourself (Read the images). Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, honest UI: no control that does nothing, tokens/typography, all-themes gate, no explanation paragraphs, taskbar-safe).
-2. Write planning/reports/UIREVIEW-R14-fit-to-length-ui.md: verdict PASS or FAIL, a difference table (element | expected | app | difference | severity high/medium/low) and a UX table (discoverability, label clarity, priority tier, keyboard/focus order, preview/cancel leaves the project unchanged, one undo, every theme readable).
-3. If any high or medium finding: write ONE fix task `planning/queue/0200a6b1a-FIX-R14-fit-to-length-ui-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns: the dialog/component files of R14-fit-to-length-ui + its test + help page/images + the harness check + planning/reports/FIX-R14-fit-to-length-ui-review.md; Depends: UIREVIEW-R14-fit-to-length-ui) listing every finding with a done-when (re-shoot + Read the images + compare); per the review-loop cap no second UIREVIEW follows. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+1. Implement smallest missing slice. Done when acceptance in Goal met or follow-up filed.
+2. Verify help/tests/shots as applicable. Done when report quotes evidence.
+
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns to audited symbols; reuse docking/Inspector/Library/Player/jobs/ops/undo/encryption/tokens.
+- No protected plaintext on disk/shared cache; no keys/profile in audio service; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL in proprietary builds without owner review; no purchases; codec changes update docs/CODEC-LICENSING.md + notices.
+- User-visible feature ships docs/help + COVERAGE + harness shots; new journey stage gets tutorial. Platforms: Win/macOS/Linux or honest tested vs unverified.
+- Commit rule: after relevant tests pass, commit on develop (or assigned lane branch) with "<release> <area>: <Id> ... (<Agent>)"; never leave finished work uncommitted.
+- Unfinished controls stay dark/labelled; never mark mocks done.
+
+Patent: none known.
+Manager note (2026-11-13 08:52): 1.6.12 work-ahead in lane B; anything user-visible goes behind the 1.6.12 feature flag.
 
 
-## Runner 2026-11-18T18:16:05: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+## Runner 2026-11-13T09:05:51: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
 
