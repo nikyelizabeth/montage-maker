@@ -1,12 +1,13 @@
-﻿## STATE (updated 2026-11-19T15:00 by claude-opus)
-Last commit: (this commit) FIX-REVIEW-1.6.16-ml: lint:boundaries fix (watermark picker via store/exportRequest) + help wording
-Done: cp1 (H1), M6, L9, L10 (4df411ff7); cp2 M1 + cp3 M2/M3/L6/L14 (ff456ec78); cp4 M4, M5, M7, M8 (e65db1f58); cp5a L1-L5 (7355c36fa); cp5b L7, L8, L11, L12, L13, L15, L16 (3c89050a4); runner autocheck fix (ExportSetup IPC moved to pickWatermarkImage); help pages (burn-in watermark/range/order/length, analysis tempo/upgrade)
-Next action: harness check for watermark in preview (write planning/app/checks/fix1616-watermark-preview.mjs, npm run build, hw.ps1 check), docs:map, full npm test + build, report, UIREVIEW queue file, Status done
+﻿## STATE (updated 2026-11-19T15:20 by claude-opus)
+Last commit: (this commit) FIX-REVIEW-1.6.16-ml cp6: watermark preview harness check, MAP, report, UIREVIEW queued
+Done: cp1-cp6 all. cp1 (H1), M6, L9, L10 (4df411ff7); cp2 M1 + cp3 M2/M3/L6/L14 (ff456ec78); cp4 M4, M5, M7, M8 (e65db1f58); cp5a L1-L5 (7355c36fa); cp5b L7, L8, L11, L12, L13, L15, L16 (3c89050a4); autocheck fix + help (fce2e8650); harness watermark check PASS, docs:map, full npm test 6132/0 fail, build ok, report, queue/0200z1m1 UIREVIEW
+Next action: none (task done; UIREVIEW-FIX-REVIEW-1.6.16-ml queued)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
+Output: 4df411ff7, ff456ec78, e65db1f58, 7355c36fa, 3c89050a4, fce2e8650, (cp6 commit)
 Model: opus
 Agents: claude-opus
 Id: FIX-REVIEW-1.6.16-ml
