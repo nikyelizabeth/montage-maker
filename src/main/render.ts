@@ -9,6 +9,16 @@ import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs,
 import { formatTestsReady, getHardware } from './hardware'
 import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, hdrOf, hdrRefusal, j2kRequestProblem, resolveBuildProfile, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
 import { cleanJ2k, type J2kOptions } from '../shared/jpeg2000'
+import {
+  burnInActive,
+  burnInFps,
+  burnInFrameSvg,
+  burnInNamesAt,
+  burnInPngSequenceArgs,
+  cleanBurnIn,
+  type BurnInSettings
+} from '../shared/montage/burnIn'
+import sharp from 'sharp'
 import { writeJ2kMaster } from './jpeg2000Export'
 import { encoderMaxSide } from '../shared/outputLimits'
 import { audioBitrate, audioEncodeArgs, defaultAudio, MIX_SOURCE, probeCodec, type AudioQuality } from '../shared/audioQuality'
@@ -92,6 +102,82 @@ const CACHE_CAP_BYTES = 8e9
 
 
 const validColor = (c: string | undefined): string => (c && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : BLACK)
+
+/** Stack a burn-in OverlayPlan on top of an existing plan (or alone). */
+function withBurnInPlan(base: OverlayPlan | null, burn: OverlayPlan | null): OverlayPlan | null {
+  if (!burn) return base
+  if (!base) return burn
+  return {
+    inputs: [...base.inputs, ...burn.inputs],
+    count: base.count + burn.count,
+    graph: (inLabel, outLabel, start, hdr) => {
+      const mid = '[vburnbase]'
+      return `${base.graph(inLabel, mid, start, hdr)};${burn.graph(mid, outLabel, start + base.count, hdr)}`
+    }
+  }
+}
+
+/**
+ * Writes a full-frame PNG per output frame (SVG → sharp) and returns an OverlayPlan that overlays them.
+ * Null when burn-in is off. Frame 0 of the sequence is output frame `f0` (cut / range start).
+ */
+async function prepareBurnInOverlay(
+  settings: BurnInSettings | undefined,
+  project: Pick<Project, 'media' | 'arrangement' | 'render'>,
+  work: string,
+  W: number,
+  H: number,
+  frameCount: number,
+  f0: number,
+  signal: AbortSignal
+): Promise<OverlayPlan | null> {
+  const burn = settings ? cleanBurnIn(settings) : DEFAULT_OFF_BURN_IN()
+  if (!burnInActive(burn) || frameCount <= 0) return null
+  const dir = path.join(work, 'burnin')
+  await mkdir(dir, { recursive: true })
+  const fps = burnInFps(project.render.fps, project.render.fpsRational)
+  const names = new Map(project.media.map((m) => [m.id, m.name]))
+  const F = project.render.fps
+  for (let i = 0; i < frameCount; i++) {
+    if (signal.aborted) throw new Error('cancelled')
+    const frame = f0 + i
+    const timeSec = frame / F
+    const named = burnInNamesAt(project.arrangement, names, timeSec, fps)
+    const svg = burnInFrameSvg(burn, { frame, fps, ...named }, W, H)
+    const file = path.join(dir, `burn_${String(i + 1).padStart(6, '0')}.png`)
+    await sharp(Buffer.from(svg)).png().toFile(file)
+  }
+  // Optional still watermark image on top of the text stack (same opacity for every frame).
+  const wmPath = burn.watermark.imagePath.trim()
+  const inputs = burnInPngSequenceArgs(dir, F)
+  let count = 1
+  if (wmPath && existsSync(wmPath)) {
+    inputs.push('-loop', '1', '-i', wmPath)
+    count = 2
+  }
+  const opacity = burn.watermark.opacity
+  const size = burn.watermark.size
+  return {
+    inputs,
+    count,
+    graph: (inLabel, outLabel, base) => {
+      const burnIn = `[${base}:v]`
+      if (count === 1) return `${inLabel}${burnIn}overlay=x=0:y=0:format=auto${outLabel}`
+      const side = Math.max(8, Math.round(Math.min(W, H) * size))
+      // Scale watermark to `size` of the short side; place bottom-right with margin (position corners map in SVG for text).
+      const wm = `[${base + 1}:v]`
+      return (
+        `${wm}scale=${side}:-1:flags=lanczos,format=rgba,colorchannelmixer=aa=${opacity.toFixed(3)}[burnwm];` +
+        `${burnIn}[burnwm]overlay=x=W-w-${Math.round(W * 0.04)}:y=H-h-${Math.round(H * 0.04)}:format=auto[burnfull];` +
+        `${inLabel}[burnfull]overlay=x=0:y=0:format=auto${outLabel}`
+      )
+    }
+  }
+}
+
+function DEFAULT_OFF_BURN_IN(): BurnInSettings {
+  return cleanBurnIn(undefined)
+}
 
 /**
  * One clip encoded at panel size: exactly `frames` frames. Next to a transition only part of the
@@ -216,6 +302,11 @@ export interface BatchHooks {
    * folder `<name>_j2k` (`exportOutputExt`); defaults when unset.
    */
   j2k?: J2kOptions
+  /**
+   * Review-copy burn-in (CE-burn-in). Off / omitted = normal export. Drawn after titles/overlays via the
+   * text-overlay path (PNG sequence + overlay); never changes defaults when absent.
+   */
+  burnIn?: BurnInSettings
   /** A version was written, checked and given its name (`index` into `versions`). */
   onVersion?: (index: number) => Promise<void> | void
   /** How the versions were made: `shared` in one pass with the main file, `separate` one after another. */
@@ -2279,7 +2370,13 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     const workBefore = pictureOn ? new Set(await workFiles()) : null
     // Music Video: music-driven whole-picture modulation goes after the overlays (the edited timeline only, like the music mix).
     const pictureMod = b === 0 ? outputKeys(pictureModulation(musicSection, s.fps, totalFrames0)) : undefined
-    const overlays = withPictureModulation(await prepareOverlays({ ...project, arrangement }, arrangement, work, signal, hooks.colors), pictureMod, W, H, s.fps)
+    const cut0 = cut ? cut.f0 : 0
+    const burnFrames = cut ? cut.f1 - cut.f0 : totalFrames0
+    const burnPlan = await prepareBurnInOverlay(hooks.burnIn, { ...project, arrangement }, work, W, H, burnFrames, cut0, signal)
+    const overlays = withBurnInPlan(
+      withPictureModulation(await prepareOverlays({ ...project, arrangement }, arrangement, work, signal, hooks.colors), pictureMod, W, H, s.fps),
+      burnPlan
+    )
     // The overlays' part of the picture key: what they wrote (by content) and what they read (by size + time).
     const overlayKey = workBefore ? await overlaysKey(overlays, work, (await workFiles()).filter((f) => !workBefore.has(f)), mediaStat, hdrOf(s)) : null
     if (stats) stats.ms.overlays = Date.now() - a0

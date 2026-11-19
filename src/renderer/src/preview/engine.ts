@@ -30,6 +30,8 @@ import type { ShapedKind } from '../../../shared/montage/txmath'
 import { effectiveArrangement, type FilterStep } from '../../../shared/montage/effects'
 import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, scrollOf, scrollOffset, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
+import { burnInActive, burnInFps, burnInLinesAt, burnInNamesAt, cleanBurnIn } from '../../../shared/montage/burnIn'
+import { getExportDraft } from '../store/exportRequest'
 import { autoFrame, autoStart, choiceScale, type AutoState, type QualityChoice } from './quality'
 import { panelProxyKey, panelProxyRequest } from '../../../shared/panelProxy'
 import { CUT, PROXY_IMAGE_EXTS, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
@@ -793,9 +795,38 @@ export class PreviewEngine {
     const picture = this.renderPicture(F, frac, playing)
     const layers = this.drawLayers(F, frac, playing)
     const texts = this.drawTexts(F)
+    this.drawBurnIn(F)
     // Music Video: music-driven whole-picture modulation, after layers and texts as in the export.
     this.pictureMod.apply(this.g, this.project!, F)
     return picture && layers && texts
+  }
+
+  /** Review-copy burn-in from the export draft (same lines as export). Off when the draft has none. */
+  private drawBurnIn(F: number): void {
+    const burn = cleanBurnIn(getExportDraft().burnIn)
+    if (!burnInActive(burn) || !this.project) return
+    const [W, H] = parseResolution(this.project.render.resolution)
+    const fps = burnInFps(this.project.render.fps, this.project.render.fpsRational)
+    const names = new Map(this.project.media.map((m) => [m.id, m.name]))
+    const timeSec = frameSeconds(F, this.project.render.fps)
+    const named = burnInNamesAt(this.project.arrangement, names, timeSec, fps)
+    const lines = burnInLinesAt(burn, { frame: F, fps, ...named }, W, H)
+    if (!lines.length) return
+    const g = this.g
+    const k = this.scale
+    g.save()
+    g.setTransform(k, 0, 0, k, 0, 0)
+    for (const line of lines) {
+      g.font = `${line.fontSize}px Consolas, Menlo, monospace`
+      g.textAlign = line.align === 'right' ? 'right' : line.align === 'center' ? 'center' : 'left'
+      g.textBaseline = 'top'
+      g.lineWidth = Math.max(1, Math.round(line.fontSize / 12))
+      g.strokeStyle = `rgba(0,0,0,${line.opacity})`
+      g.fillStyle = `rgba(255,255,255,${line.opacity})`
+      g.strokeText(line.text, line.x, line.y)
+      g.fillText(line.text, line.x, line.y)
+    }
+    g.restore()
   }
   private pictureMod = new PictureModulation()
 

@@ -31,7 +31,7 @@
   "src/renderer/src/components/ExportChecks.tsx": 4,
   "src/renderer/src/components/ExportEstimate.tsx": 6,
   "src/renderer/src/components/ExportNormal.tsx": 4,
-  "src/renderer/src/components/ExportSetup.tsx": 40,
+  "src/renderer/src/components/ExportSetup.tsx": 45,
   "src/renderer/src/components/FilterBar.tsx": 7,
   "src/renderer/src/components/Framing.tsx": 3,
   "src/renderer/src/components/HdrSample.tsx": 1,

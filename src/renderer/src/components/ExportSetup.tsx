@@ -40,6 +40,14 @@ import {
   type PanelFile,
   type PanelSound
 } from '../../../shared/exportFormats'
+import {
+  burnInActive,
+  cleanBurnIn,
+  suggestExportBaseName,
+  type BurnInCorner,
+  type BurnInSettings,
+  type BurnInTimecodeMode
+} from '../../../shared/montage/burnIn'
 import { QUALITY_LABELS, type OutputQuality, type PerfSnapshot } from '../../../shared/perf'
 import type { ExportPreset, Project, RenderSettings, Resolution } from '../../../shared/types'
 import { DEFAULT_REF_WHITE, REF_WHITE_MAX, REF_WHITE_MIN } from '../../../shared/color'
@@ -253,6 +261,10 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const setPicked = (v: number[]): void => editExportDraft({ picked: v })
   const setName = (v: string): void => editExportDraft({ name: v })
   const setCollision = (v: ExportRequest['collision']): void => editExportDraft({ collision: v })
+  const setBurnIn = (patch: Partial<BurnInSettings>): void => {
+    const next = cleanBurnIn({ ...draft.burnIn, ...patch, watermark: { ...draft.burnIn.watermark, ...(patch.watermark ?? {}) } })
+    editExportDraft({ burnIn: next, name: suggestExportBaseName(draft.name, next) })
+  }
   const content = a.scenes.find((x) => !x.card)
   const panelProblem = panelFilesProblem(project)
   const [targets, setTargets] = useState<ExportTargets | null>(null)
@@ -903,6 +915,145 @@ export function ExportSetup(props: Props): React.JSX.Element {
     )
   }
 
+  function exportShellAdvancedReview(): React.JSX.Element | null {
+    if (cur !== 'review') return null
+    const b = cleanBurnIn(draft.burnIn)
+    const corners: { id: BurnInCorner; label: string }[] = [
+      { id: 'top-left', label: 'Top left' },
+      { id: 'top-right', label: 'Top right' },
+      { id: 'bottom-left', label: 'Bottom left' },
+      { id: 'bottom-right', label: 'Bottom right' },
+      { id: 'centre', label: 'Centre' }
+    ]
+    return (
+      <section data-testid="export-burn-in">
+        <h3>Review copy</h3>
+        <p className="muted small">
+          Burn-in is off by default and never changes a normal export. When anything below is on, the suggested file name includes “Review copy”.
+        </p>
+        <Checkbox
+          label="Burn-in on this export"
+          checked={b.enabled}
+          onChange={(v) => setBurnIn({ enabled: v })}
+          testId="export-burn-in-enable"
+        />
+        {b.enabled && (
+          <>
+            <label className="field">
+              <span>Timecode</span>
+              <select
+                aria-label="Timecode burn-in"
+                value={b.timecode}
+                onChange={(e) => setBurnIn({ timecode: e.target.value as BurnInTimecodeMode })}
+                data-testid="export-burn-in-timecode"
+              >
+                <option value="off">Off</option>
+                <option value="project">Project timecode</option>
+                <option value="source">Source timecode</option>
+              </select>
+            </label>
+            {b.timecode !== 'off' && (
+              <Checkbox
+                label="Drop-frame (29.97 / 59.94)"
+                checked={b.dropFrame}
+                onChange={(v) => setBurnIn({ dropFrame: v })}
+                title="Uses a semicolon before the frame field on 29.97 and 59.94. Other rates stay non-drop."
+              />
+            )}
+            <Checkbox label="Clip / file name" checked={b.clipName} onChange={(v) => setBurnIn({ clipName: v })} />
+            <Checkbox label="Scene name" checked={b.sceneName} onChange={(v) => setBurnIn({ sceneName: v })} />
+            <label className="field">
+              <span>Free text</span>
+              <input
+                value={b.freeText}
+                maxLength={200}
+                placeholder="Optional note on every frame"
+                onChange={(e) => setBurnIn({ freeText: e.target.value })}
+                data-testid="export-burn-in-free"
+              />
+            </label>
+            <label className="field">
+              <span>Info position</span>
+              <select aria-label="Burn-in info position" value={b.infoPosition} onChange={(e) => setBurnIn({ infoPosition: e.target.value as BurnInCorner })}>
+                {corners.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <h4>Watermark</h4>
+            <label className="field">
+              <span>Text</span>
+              <input
+                value={b.watermark.text}
+                maxLength={200}
+                placeholder="Optional watermark text"
+                onChange={(e) => setBurnIn({ watermark: { ...b.watermark, text: e.target.value } })}
+                data-testid="export-burn-in-wm-text"
+              />
+            </label>
+            <label className="field">
+              <span>Image path</span>
+              <input
+                value={b.watermark.imagePath}
+                placeholder="Optional still image on disk"
+                onChange={(e) => setBurnIn({ watermark: { ...b.watermark, imagePath: e.target.value } })}
+                data-testid="export-burn-in-wm-image"
+              />
+            </label>
+            <div className="row">
+              <label className="field">
+                <span>Position</span>
+                <select
+                  aria-label="Watermark position"
+                  value={b.watermark.position}
+                  onChange={(e) => setBurnIn({ watermark: { ...b.watermark, position: e.target.value as BurnInCorner } })}
+                >
+                  {corners.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Size</span>
+                <input
+                  type="number"
+                  min={0.05}
+                  max={1}
+                  step={0.01}
+                  value={b.watermark.size}
+                  onChange={(e) => setBurnIn({ watermark: { ...b.watermark, size: Number(e.target.value) || b.watermark.size } })}
+                />
+              </label>
+              <label className="field">
+                <span>Opacity</span>
+                <input
+                  type="number"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={b.watermark.opacity}
+                  onChange={(e) => setBurnIn({ watermark: { ...b.watermark, opacity: Number(e.target.value) } })}
+                />
+              </label>
+            </div>
+            {burnInActive(b) && (
+              <p className="muted small" data-testid="export-burn-in-review-name">
+                Suggested name includes “Review copy”.
+              </p>
+            )}
+          </>
+        )}
+        <InfoTip topic="Review copy burn-in">
+          Labels are drawn the same way in Preview (while these settings are on) and in the exported file. Timecode uses the project rate, including 23.976 and drop-frame 29.97.
+        </InfoTip>
+      </section>
+    )
+  }
+
   function exportShellAdvancedAfter(): React.JSX.Element | null {
     if (cur !== 'after') return null
     return (
@@ -986,6 +1137,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
           {exportShellAdvancedAudio()}
           {exportShellAdvancedBatch()}
           {exportShellAdvancedRange()}
+          {exportShellAdvancedReview()}
           {exportShellAdvancedAfter()}
           {exportShellAdvancedTech()}
         </div>

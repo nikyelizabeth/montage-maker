@@ -1605,6 +1605,11 @@ function j2kOf(request: RenderJob['export']): { j2k?: NonNullable<NonNullable<Re
   return request?.j2k ? { j2k: request.j2k } : {}
 }
 
+/** Review-copy burn-in from the export request (nothing when off / omitted). */
+function burnInOf(request: RenderJob['export']): { burnIn?: NonNullable<NonNullable<RenderJob['export']>['burnIn']> } {
+  return request?.burnIn ? { burnIn: request.burnIn } : {}
+}
+
 /** Throws when unexpected inputs are locked or missing (same messages as before extraction). */
 function assertRenderInputsReadable(job: RenderJob, unexpected: string[]): void {
   const locked = unexpected.filter(isProtectedPath).length
@@ -1786,6 +1791,7 @@ async function renderJobBatches(job: RenderJob, signal: AbortSignal, privateDir?
         plan: plan(),
         range: exportRange(job.export),
         ...j2kOf(job.export),
+        ...burnInOf(job.export),
         privateDir,
         sealed: sealedFor(job),
         parts: b.parts?.map((p) => ({ f0: p.f0, f1: p.f1, out: p.out, done: p.status === 'done' })),

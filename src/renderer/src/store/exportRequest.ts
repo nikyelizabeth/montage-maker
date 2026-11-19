@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import type { DeliverableVariant, ExportEstimate } from '../../../shared/estimate'
 import { cleanJ2k, J2K_DEFAULTS, type J2kOptions } from '../../../shared/jpeg2000'
+import { burnInActive, cleanBurnIn, DEFAULT_BURN_IN, type BurnInSettings } from '../../../shared/montage/burnIn'
 import {
   formatOf,
   j2kRequestProblem,
@@ -43,10 +44,13 @@ export interface ExportDraft {
   versions: DeliverableVariant[]
   /** JPEG 2000 master options (Advanced view, 3514mb); sent only when the format is `j2k-master`. */
   j2k: J2kOptions
+  /** Review-copy burn-in (Advanced › Review copy); off by default. */
+  burnIn: BurnInSettings
 }
 
 const DEFAULT_DRAFT: ExportDraft = {
   j2k: J2K_DEFAULTS,
+  burnIn: { ...DEFAULT_BURN_IN, watermark: { ...DEFAULT_BURN_IN.watermark } },
   versions: [],
   scope: 'full',
   range: null,
@@ -97,11 +101,14 @@ export function adoptExportDraft(filePath: string): void {
 }
 
 export function editExportDraft(patch: Partial<ExportDraft>): void {
-  draft = { ...draft, ...patch }
+  draft = { ...draft, ...patch, ...(patch.burnIn ? { burnIn: cleanBurnIn(patch.burnIn) } : {}) }
   emit()
 }
 
-export const getExportDraft = (): ExportDraft => draft
+export const getExportDraft = (): ExportDraft => {
+  if (!draft.burnIn) return { ...draft, burnIn: cleanBurnIn(undefined) }
+  return draft
+}
 export const useExportDraft = (): ExportDraft => useSyncExternalStore(subscribe, getExportDraft)
 
 export interface ResolvedExport {
@@ -154,6 +161,7 @@ export function resolveExport(project: Project, d: ExportDraft): ResolvedExport 
   const versionChoices = versionsOff ? [] : versionOffer
   // Choices that no longer apply (a range, several scenes, a smaller size) are kept in the draft but not asked for.
   const versions = versionChoices.filter((c) => d.versions.some((v) => versionSuffix(v) === versionSuffix(c)))
+  const burnIn = cleanBurnIn(d.burnIn)
   const request: ExportRequest = {
     scope: d.scope,
     range: usesRange ? range : undefined,
@@ -162,7 +170,8 @@ export function resolveExport(project: Project, d: ExportDraft): ResolvedExport 
     collision: d.collision,
     ...(equal ? { split: d.split } : {}),
     ...(versions.length ? { versions } : {}),
-    ...(j2k ? { j2k: cleanJ2k(d.j2k) } : {})
+    ...(j2k ? { j2k: cleanJ2k(d.j2k) } : {}),
+    ...(burnInActive(burnIn) ? { burnIn } : {})
   }
   const panelProblem = d.scope === 'panels' ? (panelFilesProblem(project) ?? (chosen?.length ? null : 'Choose at least one panel.')) : null
   const problem = !project.media.length

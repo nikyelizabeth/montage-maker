@@ -420,6 +420,7 @@ import { chainFormatGrowsOnSave } from '../shared/audioInserts'
 import type { ConvertSettings } from '../shared/convert'
 import { cleanVersions, type ExportRequest } from '../shared/exportFormats'
 import { cleanJ2k } from '../shared/jpeg2000'
+import { burnInActive, cleanBurnIn } from '../shared/montage/burnIn'
 import { MAX_PARTS } from '../shared/parts'
 import { isProjectFileName, planRename, projectNameOf, projectNameProblem, samePath } from '../shared/projectName'
 import {
@@ -1442,7 +1443,11 @@ function exportRequest(v: unknown): ExportRequest {
         ? { mode: 'equal', count: Math.max(1, Math.min(MAX_PARTS, Math.floor(num(r.split.count)))), over: r.split.over === 'all' ? 'all' : 'range' }
         : undefined,
     versions: scope === 'full' ? cleanVersions(r.versions) : undefined,
-    ...(r.j2k !== undefined ? { j2k: cleanJ2k(r.j2k) } : {})
+    ...(r.j2k !== undefined ? { j2k: cleanJ2k(r.j2k) } : {}),
+    ...(() => {
+      const burnIn = r.burnIn !== undefined ? cleanBurnIn(r.burnIn) : null
+      return burnIn && burnInActive(burnIn) ? { burnIn } : {}
+    })()
   }
 }
 

@@ -4,6 +4,7 @@ import { cleanHdr, type HdrSettings } from './color'
 import { backgroundSoundOn } from './montage/audio'
 import type { DeliverableVariant } from './estimate'
 import type { EffectScopes } from './montage/effects'
+import type { BurnInSettings } from './montage/burnIn'
 import { gutterPx, panelRects, parseResolution } from './montage/layouts'
 import { partSuffix, type PartSplit } from './parts'
 import { encoderLabel, X264_CRF, type EncoderKind, type EncoderRef, type OutputQuality } from './perf'
@@ -386,6 +387,11 @@ export interface ExportRequest {
   versions?: DeliverableVariant[]
   /** JPEG 2000 master options (`j2k-master` format only; `cleanJ2k` checks them). Kept with the job, not the project. */
   j2k?: J2kOptions
+  /**
+   * Review-copy burn-in (CE-burn-in). Off / omitted = normal export unchanged. When active, the suggested
+   * file name includes "Review copy". Kept with the job, not the project.
+   */
+  burnIn?: BurnInSettings
 }
 
 /** What an export adds to each output name: the format's extension, or `.mxf` / `_j2k` (folder) for a JPEG 2000 master. */
