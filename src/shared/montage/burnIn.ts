@@ -234,9 +234,13 @@ export function burnInLinesAt(settings: BurnInSettings, ctx: BurnInFrameContext,
   return lines
 }
 
-/** Escape text for SVG. */
+/** Characters XML 1.0 does not allow (C0 controls except tab/LF/CR, U+FFFE/U+FFFF, lone surrogates). */
+// eslint-disable-next-line no-control-regex
+const XML_INVALID = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]|[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
+
+/** Escape text for SVG; characters XML cannot hold are dropped (a control char in a clip name must not fail the export). */
 export function svgEscape(s: string): string {
-  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  return s.replace(XML_INVALID, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
 }
 
 /**
@@ -281,10 +285,98 @@ export function appendBurnInToGraph(graph: string, burnInputIndex: number): stri
   return `${withBase};${burnInOverlayFilter('[vpreburn]', `[${burnInputIndex}:v]`, '[v]')}`
 }
 
-/** Image2 / rawvideo input args for a PNG sequence written as `dir/burn_%06d.png` (1-based). */
-export function burnInPngSequenceArgs(dir: string, fps: number): string[] {
-  const rate = Number.isFinite(fps) && fps > 0 ? String(fps) : '30'
-  return ['-framerate', rate, '-start_number', '1', '-i', `${dir.replace(/\\/g, '/')}/burn_%06d.png`]
+/** Exact FFmpeg rate string (`30000/1001`, never the float `29.97`). */
+export function burnInRate(fps: Fps): string {
+  return fps.num > 0 && fps.den > 0 ? `${Math.round(fps.num)}/${Math.round(fps.den)}` : '30/1'
+}
+
+/** One stretch of output frames `[from, to)` (relative to the export start) that shows the same burn-in image. */
+export interface BurnInRun {
+  from: number
+  to: number
+  /** Identity of the image (same key = same pixels): the caller's hash of the frame SVG. */
+  key: string
+}
+
+/**
+ * Groups consecutive frames with the same image (M6): static labels give one run, clip / scene names one run
+ * per change; only a running timecode needs one image per frame.
+ */
+export function burnInRuns(count: number, keyAt: (i: number) => string): BurnInRun[] {
+  const runs: BurnInRun[] = []
+  for (let i = 0; i < count; i++) {
+    const key = keyAt(i)
+    const last = runs[runs.length - 1]
+    if (last && last.key === key) last.to = i + 1
+    else runs.push({ from: i, to: i + 1, key })
+  }
+  return runs
+}
+
+/** Microseconds from the export start to relative frame `f` (rounded once, so durations telescope with no drift). */
+const usAt = (f: number, fps: Fps): number => Math.round((f * fps.den * 1e6) / fps.num)
+const secText = (us: number): string => `${Math.floor(us / 1e6)}.${String(us % 1e6).padStart(6, '0')}`
+
+/**
+ * ffconcat list for the burn-in images: one entry per run, read at the exact (rational) rate. Run starts land on
+ * whole frames of that rate; the sum of the durations is the exact time of the last frame (no rounding drift).
+ */
+export function burnInConcatList(runs: Array<{ file: string; from: number; to: number }>, fps: Fps): string {
+  const rate = burnInRate(fps)
+  const lines = ['ffconcat version 1.0']
+  for (const r of runs) {
+    lines.push(`file '${r.file.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`, `option framerate ${rate}`, `duration ${secText(usAt(r.to, fps) - usAt(r.from, fps))}`)
+  }
+  return lines.join('\n') + '\n'
+}
+
+/**
+ * Filter chain that puts the burn-in stream (input label) on the timeline of the full montage: run starts are
+ * shifted by the export start `f0` (H1: ranged / part exports cut after the overlay) and a quarter frame early, so
+ * each image is the newest one at its own output frame even if the two rates differ in the last digits.
+ */
+export function burnInTimelineShift(f0: number, fps: Fps): string {
+  const us = usAt(f0, fps) - Math.round((fps.den * 1e6) / fps.num / 4)
+  return `settb=AVTB,setpts=PTS+${us}`
+}
+
+/** Watermark image placement: 4 % margin, same corners as the text stack. Pixel rect for preview. */
+export function burnInImageRect(
+  position: BurnInCorner,
+  W: number,
+  H: number,
+  size: number,
+  imgW: number,
+  imgH: number
+): { x: number; y: number; w: number; h: number } {
+  const w = Math.max(8, Math.round(Math.min(W, H) * size))
+  const h = imgW > 0 ? Math.max(1, Math.round((imgH * w) / imgW)) : w
+  const mx = Math.round(W * 0.04)
+  const my = Math.round(H * 0.04)
+  const left = position === 'top-left' || position === 'bottom-left'
+  const top = position === 'top-left' || position === 'top-right'
+  const x = position === 'centre' ? Math.round((W - w) / 2) : left ? mx : W - w - mx
+  const y = position === 'centre' ? Math.round((H - h) / 2) : top ? my : H - h - my
+  return { x, y, w, h }
+}
+
+/** The same placement as FFmpeg overlay x/y (the scaled image is `w` x `h`). */
+export function burnInImageOverlayXY(position: BurnInCorner, W: number, H: number): string {
+  const mx = Math.round(W * 0.04)
+  const my = Math.round(H * 0.04)
+  const left = position === 'top-left' || position === 'bottom-left'
+  const top = position === 'top-left' || position === 'top-right'
+  const x = position === 'centre' ? '(W-w)/2' : left ? String(mx) : `W-w-${mx}`
+  const y = position === 'centre' ? '(H-h)/2' : top ? String(my) : `H-h-${my}`
+  return `x=${x}:y=${y}`
+}
+
+/** Image extensions a watermark may use (picker filter + main-process check). */
+export const BURN_IN_IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'webp', 'bmp'] as const
+
+export function isBurnInImagePath(p: string): boolean {
+  const m = /\.([a-z0-9]+)$/i.exec(p.trim())
+  return !!m && (BURN_IN_IMAGE_EXTS as readonly string[]).includes(m[1].toLowerCase())
 }
 
 /** Minimal arrangement shape for burn-in name lookup (avoids importing the full model here). */
