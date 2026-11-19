@@ -7,6 +7,7 @@ import {
   panelFilesProblem,
   variantProblem,
   VERSION_720P,
+  VERSION_SQUARE,
   VERSION_VERTICAL,
   versionsProblem,
   versionSuffix,
@@ -145,7 +146,10 @@ export function resolveExport(project: Project, d: ExportDraft): ResolvedExport 
   const j2k = fmt.video === 'jpeg2000'
   // The versions this picture can have when the whole montage is exported; the chosen part (Part, Each panel) may rule them out.
   // A JPEG 2000 master has none (`j2kRequestProblem`).
-  const versionOffer = j2k || versionsProblem(project, { scope: 'full' }) ? [] : [VERSION_720P, VERSION_VERTICAL].filter((v) => !variantProblem(v, W, H))
+  const versionOffer =
+    j2k || versionsProblem(project, { scope: 'full' })
+      ? []
+      : [VERSION_720P, VERSION_VERTICAL, VERSION_SQUARE].filter((v) => !variantProblem(v, W, H))
   const versionsOff = versionOffer.length ? versionsProblem(project, { scope: d.scope, ...(equal ? { split: d.split } : {}) }) : null
   const versionChoices = versionsOff ? [] : versionOffer
   // Choices that no longer apply (a range, several scenes, a smaller size) are kept in the draft but not asked for.

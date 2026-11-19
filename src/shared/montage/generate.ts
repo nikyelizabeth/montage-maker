@@ -12,6 +12,7 @@ import { laneZ } from './panelLook'
 import { laneEdges } from './panelEdges'
 import { laneBg } from './panelBackground'
 import { keepCards, keepOrder } from './scenes'
+import { cloneAspectFocus } from './aspectReframe'
 import { visualKeyframes } from './kfVisual'
 import { anyPictureSolo, effectiveLaneOpacity } from './trackState'
 
@@ -164,7 +165,7 @@ function fromTimeline(t: Timeline, r: Recipe, hash: string): Arrangement {
 }
 
 /** Optional clip properties, copied only when set. */
-const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'transition' | 'look' | 'dynamic' | 'kf' | 'speed' | 'reverse' | 'freeze' | 'muteAudio' | 'disabled'> => ({
+const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'aspectFocus' | 'transition' | 'look' | 'dynamic' | 'kf' | 'speed' | 'reverse' | 'freeze' | 'muteAudio' | 'disabled'> => ({
   ...(visualKeyframes(c.kf) ? { kf: visualKeyframes(c.kf) } : {}),
   ...(c.speed && c.speed !== 1 ? { speed: c.speed } : {}),
   ...(c.reverse ? { reverse: true } : {}),
@@ -174,6 +175,7 @@ const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'trans
   ...(c.in ? { in: c.in } : {}),
   ...(c.flip && c.flip !== 'none' ? { flip: c.flip } : {}),
   ...(c.crop ? { crop: c.crop } : {}),
+  ...(c.aspectFocus ? { aspectFocus: cloneAspectFocus(c.aspectFocus)! } : {}),
   ...(c.transition ? { transition: c.transition } : {}),
   ...(c.look?.length ? { look: c.look } : {}),
   ...(c.dynamic ? { dynamic: c.dynamic } : {})

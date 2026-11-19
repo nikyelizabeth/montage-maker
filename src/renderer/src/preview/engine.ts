@@ -1,4 +1,5 @@
 import { audioEvents, audioMix, loudnessKey, normalizeGain, type AudioEvent } from '../../../shared/montage/audio'
+import { focusFor, type AspectId } from '../../../shared/montage/aspectReframe'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
 import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
 import type { Arrangement, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
@@ -1348,17 +1349,26 @@ export class PreviewEngine {
     const p = this.project!
     const fps = p.render.fps
     const item = shot.item
+    // CM-6 preview: when the view is a reframe size (9:16 / 1:1), use the same focus chain as export.
+    const [outW, outH] = parseResolution(p.render.resolution)
+    const viewAspect: AspectId | null = outW === outH ? '1:1' : outW * 16 <= outH * 9 + 1 ? '9:16' : null
+    const reframe = viewAspect
+      ? (() => {
+          const f = focusFor(shot.clip, viewAspect, framing)
+          return { fit: 'cover' as const, focusX: f.x, focusY: f.y }
+        })()
+      : framing
     const paintOf = (extra: Partial<PanelPaint>, it?: MediaItem): PanelPaint => {
       const crop = it ? shot.clip?.crop : undefined
       const size = it ? croppedSize(it.width, it.height, crop) : null
-      const fit = size ? resolveFit(framing.fit, size.w, size.h, rect.w, rect.h) : 'contain'
+      const fit = size ? resolveFit(reframe.fit, size.w, size.h, rect.w, rect.h) : 'contain'
       const blur = p.render.letterbox === 'blur' && fit === 'contain' ? blurSigma(barBlurRadius(rect.w, rect.h)) : 0
       // The export flips the clip inside its cell, then the panel's cell: together, one combined flip.
       const flip = it ? combineFlips(panel.flip, shot.clip?.flip ?? 'none') : panel.flip
       // Picture keyframes (K1d): the same sampler as the export, at the clip-local time of the frame shown.
       const vk = it ? visualKeyframes(shot.clip?.kf) : undefined
       const kf = vk ? visualAt(vk, (shot.k ?? 0) / fps) : undefined
-      return { rect, flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, crop, ...(kf ? { kf } : {}), ...extra }
+      return { rect, flip, frame: null, filter: 'none', fit, focusX: reframe.focusX, focusY: reframe.focusY, blur, crop, ...(kf ? { kf } : {}), ...extra }
     }
     if (!shot.clip || !item) return { paint: paintOf({}), exact: true, video: false }
     const d = shot.clip.dynamic

@@ -12,7 +12,16 @@ import * as store from './project'
  * `store.edit` undo step; fine-grained `lyric.*` oplayer ops stay available for assistant/automation.
  */
 
-export type LyricCall = { op: 'lyric.add' | 'lyric.set' | 'lyric.remove'; args: Record<string, unknown> }
+export type LyricCall = {
+  op:
+    | 'lyric.add'
+    | 'lyric.set'
+    | 'lyric.remove'
+    | 'lyric.splitWords'
+    | 'lyric.setWords'
+    | 'lyric.clearWords'
+  args: Record<string, unknown>
+}
 
 /** Checks each call against the result of the ones before it, then applies all as one undo step. */
 export function lyricRun(label: string, calls: LyricCall[], coalesce?: string): string | null {

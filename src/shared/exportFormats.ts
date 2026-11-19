@@ -402,10 +402,14 @@ export function j2kRequestProblem(f: ExportFormat, req: Pick<ExportRequest, 'spl
 /** The "Also make" choices of the Export window. */
 export const VERSION_720P: DeliverableVariant = { kind: 'scale', height: 720 }
 export const VERSION_VERTICAL: DeliverableVariant = { kind: 'vertical' }
+export const VERSION_SQUARE: DeliverableVariant = { kind: 'square' }
 
-/** Added to the main file's name for a version: " (720p)", " (vertical)". */
+/** Added to the main file's name for a version: " (720p)", " (vertical)", " (square)". */
 export function versionSuffix(v: DeliverableVariant): string {
-  return v.kind === 'scale' ? ` (${v.height}p)` : v.kind === 'vertical' ? ' (vertical)' : ''
+  if (v.kind === 'scale') return ` (${v.height}p)`
+  if (v.kind === 'vertical') return ' (vertical)'
+  if (v.kind === 'square') return ' (square)'
+  return ''
 }
 
 const sameVariant = (a: DeliverableVariant, b: DeliverableVariant): boolean => a.kind === b.kind && (a.kind !== 'scale' || a.height === (b as { height: number }).height)
@@ -418,9 +422,11 @@ export function cleanVersions(v: unknown): DeliverableVariant[] | undefined {
     const d: DeliverableVariant | null =
       x?.kind === 'vertical'
         ? { kind: 'vertical' }
-        : x?.kind === 'scale' && typeof x.height === 'number' && Number.isInteger(x.height) && x.height >= 144 && x.height <= 4320
-          ? { kind: 'scale', height: x.height }
-          : null
+        : x?.kind === 'square'
+          ? { kind: 'square' }
+          : x?.kind === 'scale' && typeof x.height === 'number' && Number.isInteger(x.height) && x.height >= 144 && x.height <= 4320
+            ? { kind: 'scale', height: x.height }
+            : null
     if (d && !out.some((o) => sameVariant(o, d)) && out.length < 4) out.push(d)
   }
   return out.length ? out : undefined
@@ -430,6 +436,7 @@ export function cleanVersions(v: unknown): DeliverableVariant[] | undefined {
 export function variantProblem(v: DeliverableVariant, W: number, H: number): string | null {
   if (v.kind === 'scale' && v.height >= H) return `The video is already ${H} pixels high or smaller.`
   if (v.kind === 'vertical' && W * 16 <= H * 9) return 'The video is already vertical.'
+  if (v.kind === 'square' && W === H) return 'The video is already square.'
   return null
 }
 

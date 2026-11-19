@@ -24,7 +24,7 @@ import { KB_DEFAULT_AMOUNT, KB_MAX_AMOUNT, KB_MODES, kenBurnsKeys, kenBurnsRects
 import { ATTR_KINDS, pasteAttributes, planPaste, type AttrKind } from '../montage/pasteAttributes'
 import { cleanNotes, NOTES_MAX } from '../montage/notes'
 import { cleanMarkerText, markerHex, markerTime, MARKER_DEFAULT_COLOR, MARKER_NAME_MAX, MARKER_NOTE_MAX, MAX_MARKERS, newMarkerId, type Marker } from '../montage/markers'
-import { applyLyricOp, lyricTime, type LyricEvent } from '../montage/lyrics'
+import { applyLyricOp, lyricTime, type LyricEvent, type LyricWord } from '../montage/lyrics'
 import { createSubclip, removeSubclip, renameSubclip, type Subclip } from '../montage/subclip'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
@@ -1849,8 +1849,116 @@ function lyricDefs(): OpDef[] {
         write(d, r.next)
         return fx(0, 1, 0, 'Removes a lyric')
       }
+    },
+    {
+      name: 'lyric.splitWords',
+      destructive: false,
+      description:
+        'User-initiated word timing for one lyric line: even or syllable-weighted spans in [t,end); optional snapBeats as decimal-second strings.',
+      target: 'project',
+      params: {
+        id: ID,
+        mode: { t: 'str', max: 16, oneOf: ['even', 'syllable'] },
+        snapBeats: { t: 'strs', max: 8_000, optional: true }
+      },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const mode = a.mode as 'even' | 'syllable'
+        const snap = parseSnapBeatStrs(a.snapBeats)
+        if (snap === null) return 'snapBeats must be non-negative montage seconds'
+        const r = applyLyricOp(list(p), {
+          type: 'splitWords',
+          id: a.id as string,
+          mode,
+          ...(snap ? { snapBeats: snap } : {})
+        })
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const mode = a.mode as 'even' | 'syllable'
+        const snap = parseSnapBeatStrs(a.snapBeats) ?? undefined
+        const r = applyLyricOp(list(d), {
+          type: 'splitWords',
+          id: a.id as string,
+          mode,
+          ...(snap?.length ? { snapBeats: snap } : {})
+        })
+        if (!r.ok) return fx(0, 0, 0, r.reason)
+        write(d, r.next)
+        const n = r.next.find((e) => e.id === a.id)?.words?.length ?? 0
+        return { ...fx(0, 0, 1, 'Splits lyric words'), facts: [`${n} words`] }
+      }
+    },
+    {
+      name: 'lyric.setWords',
+      destructive: false,
+      description:
+        'Replace word timings on one lyric line. `wordsJson` is a JSON array of {t,end?,text}; empty array clears.',
+      target: 'project',
+      params: {
+        id: ID,
+        wordsJson: { t: 'str', max: 64_000, empty: true }
+      },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const words = parseWordsJson(a.wordsJson)
+        if (words === null) return 'wordsJson must be a JSON array of word objects'
+        const r = applyLyricOp(list(p), { type: 'setWords', id: a.id as string, words })
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const words = parseWordsJson(a.wordsJson) ?? []
+        const r = applyLyricOp(list(d), { type: 'setWords', id: a.id as string, words })
+        if (!r.ok) return fx(0, 0, 0, r.reason)
+        write(d, r.next)
+        return fx(0, 0, 1, words.length ? 'Edits lyric words' : 'Clears lyric words')
+      }
+    },
+    {
+      name: 'lyric.clearWords',
+      destructive: false,
+      description: 'Clear word timings on one lyric line (line text and range stay).',
+      target: 'project',
+      params: { id: ID },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const r = applyLyricOp(list(p), { type: 'clearWords', id: a.id as string })
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const r = applyLyricOp(list(d), { type: 'clearWords', id: a.id as string })
+        if (!r.ok) return fx(0, 0, 0, r.reason)
+        write(d, r.next)
+        return fx(0, 0, 1, 'Clears lyric words')
+      }
     }
   ]
+}
+
+/** Parse optional snapBeat strings → montage seconds; null = invalid. */
+function parseSnapBeatStrs(raw: unknown): number[] | null | undefined {
+  if (raw === undefined) return undefined
+  if (!Array.isArray(raw)) return null
+  const out: number[] = []
+  for (const s of raw) {
+    if (typeof s !== 'string' && typeof s !== 'number') return null
+    const n = typeof s === 'number' ? s : Number(s)
+    if (!Number.isFinite(n) || n < 0) return null
+    out.push(n)
+  }
+  return out
+}
+
+/** Parse `wordsJson` → LyricWord[]; null = invalid JSON / not an array. */
+function parseWordsJson(raw: unknown): LyricWord[] | null {
+  if (raw === undefined || raw === '') return []
+  if (typeof raw !== 'string') return null
+  try {
+    const v = JSON.parse(raw) as unknown
+    return Array.isArray(v) ? (v as LyricWord[]) : null
+  } catch {
+    return null
+  }
 }
 
 const IDS = { t: 'strs', max: 500 } as const

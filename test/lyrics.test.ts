@@ -4,17 +4,21 @@ import { enablePatches, produce } from 'immer'
 import {
   LYRIC_ANALYSIS_ASSIST,
   LYRICS_FEATURE,
+  LYRIC_WORDS_FEATURE,
   applyLyricOp,
   cleanLyricEvents,
+  cleanLyricWords,
   eventsFromLrc,
   lyricTime,
   lyricsText,
   parseLrc,
+  projectUsesLyricWords,
+  syllableWeight,
   undoLyricApply,
   type LyricEvent,
 } from '../src/shared/montage/lyrics'
 import { generateArrangement } from '../src/shared/montage/generate'
-import { deriveRequires, KNOWN_FEATURES, normalizeProject, withRequires } from '../src/shared/montage/migrate'
+import { deriveRequires, KNOWN_FEATURES, newerFileReason, normalizeProject, withRequires } from '../src/shared/montage/migrate'
 import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
 import type { Batch, OpsContext } from '../src/shared/oplayer/types'
 import { normalizePanels } from '../src/shared/project'
@@ -255,4 +259,177 @@ test('arrangement.lyrics persist: normalize, requires stamp, regenerate keeps, l
   const p3 = run(p2, 'lyric.remove', { id: 'ly1' })
   assert.equal(p3.arrangement.lyrics, undefined)
   assert.equal(planBatch(p1, batch('lyric.set', { id: 'nope', t: 1 }), 'user', ctx).ok, false)
+})
+
+test('CM-5: cleanLyricWords + requires lyric-words stamp', () => {
+  assert.ok(KNOWN_FEATURES.includes(LYRIC_WORDS_FEATURE))
+  const words = cleanLyricWords(
+    [
+      { t: 1.5, end: 2, text: 'two' },
+      { t: 1, text: 'one' },
+      { t: 0.5, text: 'before-line' },
+      { t: 4, text: 'at-end' },
+      { t: 2.5, text: '' },
+      { t: 2.2, end: 9, text: 'clamp' },
+      7,
+    ],
+    { t: 1, end: 4 },
+  )
+  assert.deepEqual(words, [
+    { t: 1, text: 'one' },
+    { t: 1.5, end: 2, text: 'two' },
+    { t: 2.2, end: 4, text: 'clamp' },
+  ])
+  assert.equal(cleanLyricWords([], { t: 0, end: 1 }), undefined)
+
+  const lineOnly: LyricEvent[] = [{ id: 'ly1', t: 1, end: 3, text: 'Hello world', source: 'manual' }]
+  assert.equal(projectUsesLyricWords(lineOnly), false)
+  const p0 = project()
+  p0.arrangement.lyrics = lineOnly
+  assert.deepEqual(deriveRequires(p0).filter((f) => f === LYRICS_FEATURE || f === LYRIC_WORDS_FEATURE), [
+    LYRICS_FEATURE,
+  ])
+
+  const withWords: LyricEvent[] = [
+    {
+      id: 'ly1',
+      t: 1,
+      end: 3,
+      text: 'Hello world',
+      source: 'manual',
+      words: [
+        { t: 1, end: 2, text: 'Hello' },
+        { t: 2, end: 3, text: 'world' },
+      ],
+    },
+  ]
+  assert.equal(projectUsesLyricWords(withWords), true)
+  p0.arrangement.lyrics = withWords
+  assert.deepEqual(withRequires(p0).requires?.filter((f) => f === LYRICS_FEATURE || f === LYRIC_WORDS_FEATURE), [
+    LYRICS_FEATURE,
+    LYRIC_WORDS_FEATURE,
+  ])
+  assert.equal(newerFileReason({ version: 4, requires: [LYRICS_FEATURE, LYRIC_WORDS_FEATURE] }), null)
+})
+
+test('CM-5: splitWords even vs syllable, snap, undo; set shifts/clears words', () => {
+  assert.ok(syllableWeight('beautiful') > syllableWeight('hi'))
+  const base = applyLyricOp([], {
+    type: 'add',
+    t: 10,
+    end: 14,
+    text: 'Hi beautiful',
+  })
+  assert.equal(base.ok, true)
+  if (!base.ok) return
+
+  const noEnd = applyLyricOp(
+    [{ id: 'ly1', t: 1, text: 'No end', source: 'manual' }],
+    { type: 'splitWords', id: 'ly1', mode: 'even' },
+  )
+  assert.equal(noEnd.ok, false)
+  if (!noEnd.ok) assert.match(noEnd.reason, /end/i)
+
+  const even = applyLyricOp(base.next, { type: 'splitWords', id: 'ly1', mode: 'even' })
+  assert.equal(even.ok, true)
+  if (!even.ok) return
+  assert.deepEqual(
+    even.next[0]!.words!.map((w) => [w.t, w.end, w.text]),
+    [
+      [10, 12, 'Hi'],
+      [12, 14, 'beautiful'],
+    ],
+  )
+  assert.deepEqual(undoLyricApply(even), base.next)
+
+  const syl = applyLyricOp(base.next, { type: 'splitWords', id: 'ly1', mode: 'syllable' })
+  assert.equal(syl.ok, true)
+  if (!syl.ok) return
+  const w0 = syl.next[0]!.words![0]!
+  const w1 = syl.next[0]!.words![1]!
+  assert.equal(w0.text, 'Hi')
+  assert.equal(w1.text, 'beautiful')
+  // "beautiful" has more vowel groups than "Hi" → longer span
+  assert.ok((w1.end! - w1.t) > (w0.end! - w0.t))
+
+  const snapped = applyLyricOp(base.next, {
+    type: 'splitWords',
+    id: 'ly1',
+    mode: 'even',
+    snapBeats: [10.2, 11.9, 13.5, 20],
+  })
+  assert.equal(snapped.ok, true)
+  if (!snapped.ok) return
+  assert.equal(snapped.next[0]!.words![0]!.t, 10.2)
+  assert.equal(snapped.next[0]!.words![1]!.t, 11.9)
+  // Non-decreasing after snap
+  assert.ok(snapped.next[0]!.words![1]!.t >= snapped.next[0]!.words![0]!.t)
+
+  const moved = applyLyricOp(even.next, { type: 'set', id: 'ly1', t: 20 })
+  assert.equal(moved.ok, true)
+  if (!moved.ok) return
+  assert.deepEqual(
+    moved.next[0]!.words!.map((w) => [w.t, w.end, w.text]),
+    [
+      [20, 22, 'Hi'],
+      [22, 24, 'beautiful'],
+    ],
+  )
+
+  const shorter = applyLyricOp(even.next, { type: 'set', id: 'ly1', end: 11 })
+  assert.equal(shorter.ok, true)
+  if (!shorter.ok) return
+  assert.deepEqual(
+    shorter.next[0]!.words!.map((w) => w.text),
+    ['Hi'],
+  )
+
+  const textClears = applyLyricOp(even.next, { type: 'set', id: 'ly1', text: 'New line' })
+  assert.equal(textClears.ok, true)
+  if (!textClears.ok) return
+  assert.equal(textClears.next[0]!.words, undefined)
+
+  const cleared = applyLyricOp(even.next, { type: 'clearWords', id: 'ly1' })
+  assert.equal(cleared.ok, true)
+  if (!cleared.ok) return
+  assert.equal(cleared.next[0]!.words, undefined)
+  assert.equal(cleared.label, 'Clear lyric words')
+  assert.deepEqual(undoLyricApply(cleared), even.next)
+
+  const cleaned = cleanLyricEvents([
+    {
+      id: 'a',
+      t: 1,
+      end: 3,
+      text: 'ok',
+      source: 'manual',
+      words: [
+        { t: 1, end: 2, text: 'ok' },
+        { t: 9, text: 'out' },
+      ],
+    },
+  ])
+  assert.deepEqual(cleaned![0]!.words, [{ t: 1, end: 2, text: 'ok' }])
+
+  const p0 = project()
+  const p1 = run(p0, 'lyric.add', { t: 10, end: 14, text: 'Hi beautiful' })
+  const p2 = run(p1, 'lyric.splitWords', { id: 'ly1', mode: 'even' })
+  assert.equal(p2.arrangement.lyrics![0]!.words!.length, 2)
+  assert.ok(deriveRequires(p2).includes(LYRIC_WORDS_FEATURE))
+  const p3 = run(p2, 'lyric.clearWords', { id: 'ly1' })
+  assert.equal(p3.arrangement.lyrics![0]!.words, undefined)
+  assert.equal(deriveRequires(p3).includes(LYRIC_WORDS_FEATURE), false)
+
+  const kept = generateArrangement({
+    media: p2.media,
+    audio: [],
+    render: p2.render,
+    panels: p2.panels,
+    seed: 2,
+    arrangement: p2.arrangement,
+  })
+  assert.equal(kept.lyrics![0]!.words!.length, 2)
+
+  const lrc = parseLrc('[00:01.00]Line one\n')
+  assert.equal(lrc.events[0]!.words, undefined)
 })

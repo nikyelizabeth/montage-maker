@@ -2,7 +2,16 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { withEstimate } from '../src/shared/exportGoals'
 import { estimateSizesText, versionRows, type BatchEstimate, type DeliverableVariant } from '../src/shared/estimate'
-import { cleanVersions, exportSuffixes, variantProblem, versionsProblem, VERSION_720P, VERSION_VERTICAL, type ExportRequest } from '../src/shared/exportFormats'
+import {
+  cleanVersions,
+  exportSuffixes,
+  variantProblem,
+  versionsProblem,
+  VERSION_720P,
+  VERSION_SQUARE,
+  VERSION_VERTICAL,
+  type ExportRequest
+} from '../src/shared/exportFormats'
 import { batchDoneFiles, batchOutputs, batchPendingFiles, versionsBatch, versionsResume, type RenderBatch } from '../src/shared/jobs'
 import type { Project } from '../src/shared/types'
 
@@ -17,16 +26,20 @@ const project = (scenes: number, batchCount = 1): Pick<Project, 'arrangement' | 
 
 const full = (versions?: DeliverableVariant[]): ExportRequest => ({ scope: 'full', name: 'Trip', collision: 'number', ...(versions ? { versions } : {}) })
 
-test('target names: main name, then " (720p)" and " (vertical)"', () => {
-  assert.deepEqual(exportSuffixes(full([VERSION_720P, VERSION_VERTICAL]), 1), ['', ' (720p)', ' (vertical)'])
+test('target names: main name, then " (720p)", " (vertical)" and " (square)"', () => {
+  assert.deepEqual(exportSuffixes(full([VERSION_720P, VERSION_VERTICAL, VERSION_SQUARE]), 1), ['', ' (720p)', ' (vertical)', ' (square)'])
   assert.deepEqual(exportSuffixes(full(), 1), [''], 'no versions: today')
-  const b = versionsBatch(['C:\\out\\Trip.mp4', 'C:\\out\\Trip (720p).mp4', 'C:\\out\\Trip (vertical).mp4'], [VERSION_720P, VERSION_VERTICAL])
+  const b = versionsBatch(
+    ['C:\\out\\Trip.mp4', 'C:\\out\\Trip (720p).mp4', 'C:\\out\\Trip (vertical).mp4', 'C:\\out\\Trip (square).mp4'],
+    [VERSION_720P, VERSION_VERTICAL, VERSION_SQUARE]
+  )
   assert.equal(b.out, 'C:\\out\\Trip.mp4')
   assert.deepEqual(
     b.versions.map((v) => [v.out, v.variant.kind, v.status]),
     [
       ['C:\\out\\Trip (720p).mp4', 'scale', 'pending'],
-      ['C:\\out\\Trip (vertical).mp4', 'vertical', 'pending']
+      ['C:\\out\\Trip (vertical).mp4', 'vertical', 'pending'],
+      ['C:\\out\\Trip (square).mp4', 'square', 'pending']
     ]
   )
   assert.throws(() => versionsBatch(['a.mp4'], [VERSION_720P]), /own file name/)
@@ -42,13 +55,23 @@ test('refused with a plain reason: multi-scene, several videos, ranges, parts, p
   assert.match(variantProblem(VERSION_720P, 1280, 720)!, /already 720/)
   assert.equal(variantProblem(VERSION_VERTICAL, 1920, 1080), null)
   assert.match(variantProblem(VERSION_VERTICAL, 1080, 1920)!, /already vertical/)
+  assert.equal(variantProblem(VERSION_SQUARE, 1920, 1080), null)
+  assert.match(variantProblem(VERSION_SQUARE, 1080, 1080)!, /already square/)
 })
 
 test('versions from outside are cleaned: known kinds only, no main, no repeats', () => {
-  assert.deepEqual(cleanVersions([{ kind: 'scale', height: 720 }, { kind: 'scale', height: 720 }, { kind: 'vertical' }, { kind: 'main' }, { kind: 'scale', height: 9.5 }, { kind: 'x' }]), [
-    { kind: 'scale', height: 720 },
-    { kind: 'vertical' }
-  ])
+  assert.deepEqual(
+    cleanVersions([
+      { kind: 'scale', height: 720 },
+      { kind: 'scale', height: 720 },
+      { kind: 'vertical' },
+      { kind: 'square' },
+      { kind: 'main' },
+      { kind: 'scale', height: 9.5 },
+      { kind: 'x' }
+    ]),
+    [{ kind: 'scale', height: 720 }, { kind: 'vertical' }, { kind: 'square' }]
+  )
   assert.equal(cleanVersions([]), undefined)
   assert.equal(cleanVersions('nope'), undefined)
 })

@@ -149,9 +149,14 @@ export type ExportStrategy = 'copy' | 'remux' | 'shared' | 'full'
 
 /**
  * What one version of the finished picture changes after the compose: `main` nothing, `scale` a smaller
- * copy `height` pixels high (width kept to the aspect, even), `vertical` a centred 9:16 crop at full height.
+ * copy `height` pixels high (width kept to the aspect, even), `vertical` a centred 9:16 crop at full height,
+ * `square` a centred 1:1 crop (side = min(W,H), even).
  */
-export type DeliverableVariant = { kind: 'main' } | { kind: 'scale'; height: number } | { kind: 'vertical' }
+export type DeliverableVariant =
+  | { kind: 'main' }
+  | { kind: 'scale'; height: number }
+  | { kind: 'vertical' }
+  | { kind: 'square' }
 
 /** One output to plan: `source` is the picture before its per-output filter (scene keys, overlays, cut, size, fps). */
 export interface DeliverableSource {
@@ -203,6 +208,10 @@ export function variantSize(v: DeliverableVariant, W: number, H: number): { widt
     return { width: even((W * h) / H), height: h }
   }
   if (v.kind === 'vertical') return { width: even(Math.min(W, (H * 9) / 16)), height: H }
+  if (v.kind === 'square') {
+    const side = even(Math.min(W, H))
+    return { width: side, height: side }
+  }
   return { width: W, height: H }
 }
 
@@ -211,6 +220,10 @@ export function variantFilter(v: DeliverableVariant, W: number, H: number): stri
   const { width, height } = variantSize(v, W, H)
   if (v.kind === 'scale') return width === W && height === H ? '' : `scale=${width}:${height}:flags=bicubic,setsar=1`
   if (v.kind === 'vertical') return width === W ? '' : `crop=${width}:${height}:${(W - width) >> 1}:0,setsar=1`
+  if (v.kind === 'square') {
+    if (width === W && height === H) return ''
+    return `crop=${width}:${height}:${(W - width) >> 1}:${(H - height) >> 1},setsar=1`
+  }
   return ''
 }
 
@@ -224,9 +237,12 @@ export function sharedStrategy(n: number, pixels: number, freeMB: number): { str
   return { strategy: 'full', reason: `The ${n} versions are made one after another: there is not enough free memory to make them together.` }
 }
 
-/** Row label of a version in the estimate ("720p copy", "Vertical 9:16"). */
+/** Row label of a version in the estimate ("720p copy", "Vertical 9:16", "Square 1:1"). */
 export function variantLabel(v: DeliverableVariant): string {
-  return v.kind === 'scale' ? `${v.height}p copy` : v.kind === 'vertical' ? 'Vertical 9:16' : 'Video'
+  if (v.kind === 'scale') return `${v.height}p copy`
+  if (v.kind === 'vertical') return 'Vertical 9:16'
+  if (v.kind === 'square') return 'Square 1:1'
+  return 'Video'
 }
 
 /**

@@ -69,8 +69,8 @@ test('every segment/background/lane/chunk path uses segmentExt (no hard-coded .m
   for (const l of lines) assert.ok(allowed.some((r) => r.test(l)), `unexpected .mp4 in render.ts: ${l.trim()}`)
   const src = readFileSync(join(root, 'src/main/render.ts'), 'utf8')
   assert.equal(src.match(/slice\(0, -4\)\}\.part/g), null, 'part files use partFile()')
-  // Clip segments, joins, lane files (export + benchmark) and the CPU retry file.
-  assert.equal((src.match(/\$\{segmentExt\(\)\}/g) ?? []).length, 5)
+  // Clip segments, joins, lane files (export + benchmark + CM-6 reframe), and the CPU retry file.
+  assert.equal((src.match(/\$\{segmentExt\(\)\}/g) ?? []).length, 6)
 })
 
 const ff = join(root, 'vendor/ffmpeg/ffmpeg.exe')

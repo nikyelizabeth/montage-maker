@@ -24,13 +24,14 @@ The reason, in the **i** popover:
 
 ![Reason for Reused picture in the popover](images/estimate-strategy-reason-popover.png)
 
-## Also make: a smaller copy and a vertical version
+## Also make: a smaller copy, vertical and square versions
 When you export the **Whole** montage as one video, the Export window offers **Also make** under **What to export**:
 
 - **Smaller 720p copy**: the same video 720 pixels high, saved as “*name* (720p)”. Offered when the video is taller than 720 pixels.
 - **Vertical 9:16 crop**: the middle of the picture cut to a tall 9:16 frame at full height, for Shorts, Reels and stories, saved as “*name* (vertical)”. Offered when the video is wider than 9:16.
+- **Square 1:1 crop**: the middle of the picture cut to a square (side = the shorter side of the finished frame), saved as “*name* (square)”. Offered when the video is not already square.
 
-The extra files go into the same folder as the main file and follow the same “If the file exists” choice. Each one has the same sound, quality and chapters as the main file. **Export** then says how many files it writes (for example **Export 3 files**).
+These crops are centred on the finished picture when no per-shot focus is set (CM-6). If a clip has a Vertical / Square focus override, that version is re-composed at 9:16 or 1:1 around the focus instead. The preview can switch 16:9 / 9:16 / 1:1 without changing the project’s export size. Automatic subject tracking is not offered. The extra files go into the same folder as the main file and follow the same “If the file exists” choice. Each one has the same sound, quality and chapters as the main file. **Export** then says how many files it writes (for example **Export 4 files**).
 
 For a **Part** or **Each panel**, **Also make** stays in its place but is greyed out: its **i** says why, and your ticks are kept for when you go back to **Whole** (nothing extra is made meanwhile). It is not shown for several videos at once, or when the montage changes layout between scenes (or has inserted scenes).
 

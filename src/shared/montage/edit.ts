@@ -1,5 +1,6 @@
 import { cleanTitle } from '../titles'
 import type { Eq, FilterName, Flip, MediaItem, Transition } from '../types'
+import { cloneAspectFocus } from './aspectReframe'
 import { cleanEq } from './eq'
 import { copyPicks, filterScope, putScope, setScope, transitionScope, type EffectScopes, type FilterRule, type OverlayRule, type Scoped, type TransitionRule } from './effects'
 import { cloneKeyframes, shiftKeyframes } from './keyframes'
@@ -203,6 +204,7 @@ function cloneNested<T>(v: T): T {
 const structuredCloneClip = (c: ClipInstance): ClipInstance => ({
   ...c,
   ...(c.crop ? { crop: { ...c.crop } } : {}),
+  ...(c.aspectFocus ? { aspectFocus: cloneAspectFocus(c.aspectFocus) } : {}),
   ...(c.transition ? { transition: { ...c.transition } } : {}),
   ...(c.look ? { look: c.look.map((s) => ({ ...s })) } : {}),
   ...(c.dynamic ? { dynamic: cloneNested(c.dynamic) } : {}),

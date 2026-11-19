@@ -58,6 +58,13 @@ import { inDrawOrder } from '../shared/montage/panelLook'
 import { alpha8, ffOpacity, shownLanes, shownPanelCount } from '../shared/montage/panelOpacity'
 import { effectiveArrangement, lookKey, type FilterStep } from '../shared/montage/effects'
 import { ffDynamic, ffLook, FILTER_PIPELINE, lookCost, originalLook } from '../shared/montage/filters'
+import {
+  arrangementUsesAspectReframe,
+  aspectForVariantKind,
+  focusFor,
+  projectForReframe,
+  type AspectId
+} from '../shared/montage/aspectReframe'
 import { gutterPx, isPlainGrid, panelRects, parseResolution, type PxRect } from '../shared/montage/layouts'
 import type { Arrangement, Scene } from '../shared/montage/model'
 import { clipFrames, croppedSize, panelFraming, sceneFrames } from '../shared/montage/resolve'
@@ -274,7 +281,12 @@ export function planScene(
   byId: Map<string, MediaItem>,
   cache = renderCacheDir(),
   /** False: plan without the media background (the estimate's sample times clips and composition only). */
-  background = true
+  background = true,
+  /**
+   * CM-6 reframe compose: plan at the project's (already reframe-sized) resolution with cover +
+   * focusFor per clip. Omit for the master compose and for post-compose vertical/square crops.
+   */
+  reframeAspect?: AspectId
 ): ScenePlan {
   const s = project.render
   const F = s.fps
@@ -320,24 +332,31 @@ export function planScene(
     const rect = rects[i] ?? rects[0]
     const off = Math.round(lane.offset * F)
     const segments: Segment[] = []
+    /** Cover + focus chain for one clip when this plan is a reframe compose. */
+    const lookOf = (clip: Clip): Look => {
+      if (!reframeAspect) return look
+      const f = focusFor(clip, reframeAspect, { focusX: look.focusX, focusY: look.focusY })
+      return { ...look, fit: 'cover', focusX: f.x, focusY: f.y }
+    }
     /** `at`: the segment's first frame in the stream (the scene shows the stream from `off`). */
-    const padFor = (clip: Clip, at: number, count: number): SlicePad | undefined => {
+    const padFor = (clip: Clip, at: number, count: number, segLook: Look): SlicePad | undefined => {
       // The panel's own background (G4) pads its picture, replacing the montage background there.
       const own = pbg.get(lane.panel)
       if (own) {
-        if (clip.item && (clipFit(clip, look) !== 'contain' || look.letterbox === 'blur')) return undefined
+        if (clip.item && (clipFit(clip, segLook) !== 'contain' || segLook.letterbox === 'blur')) return undefined
         return slicePadAt(own, { x: 0, y: 0 }, FLIPS[lane.flip], at - off, count)
       }
       if (!through || !bg) return undefined
-      if (clip.item && (clipFit(clip, look) !== 'contain' || look.letterbox === 'blur')) return undefined
+      if (clip.item && (clipFit(clip, segLook) !== 'contain' || segLook.letterbox === 'blur')) return undefined
       return slicePadAt(bg, rect, FLIPS[lane.flip], at - off, count)
     }
     const make = (clip: Clip, frames: number, play: number, at: number, skip = 0, lead = 0, count = frames): Segment => {
+      const segLook = lookOf(clip)
       const sig = clip.item ? (signatures.get(clip.item.path) ?? '') : ''
-      const pad = padFor(clip, at, count)
+      const pad = padFor(clip, at, count, segLook)
       const color = needsConversion(clipColor(clip, colors)) ? clipColor(clip, colors) : undefined
-      const key = segmentKey(clip, frames, play, s, look, sig, tag, { skip, lead, count }, pad, color)
-      return { key, file: path.join(cache, `${key}${segmentExt()}`), clip, clipFrames: frames, play, look, frames: count, skip, lead, ...(pad ? { pad } : {}), ...(color ? { color } : {}) }
+      const key = segmentKey(clip, frames, play, s, segLook, sig, tag, { skip, lead, count }, pad, color)
+      return { key, file: path.join(cache, `${key}${segmentExt()}`), clip, clipFrames: frames, play, look: segLook, frames: count, skip, lead, ...(pad ? { pad } : {}), ...(color ? { color } : {}) }
     }
     const at = (): number => segments.reduce((n, g) => n + g.frames, 0)
     const add = (clip: Clip, frames: number, play: number): void => {
@@ -1857,6 +1876,9 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   let sharedDone = false
   /** Resume: only the versions are made (the main file is finished). */
   const skipMain = !!hooks.skipMain && versions.length > 0
+  /** CM-6: any stored aspectFocus → vertical/square use a separate reframe compose. */
+  const reframeActive = arrangementUsesAspectReframe(arrangement)
+  const reframeAspectOf = (v: DeliverableVariant): AspectId | null => (reframeActive ? aspectForVariantKind(v.kind) : null)
 
   const [W, H] = parseResolution(s.resolution)
   const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('render') }, hooks.privateDir)
@@ -2425,12 +2447,64 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           signal
         )
       }
-      versionPass = (enc, v, tmp) =>
-        encode(enc, (threads, lanes) => sharedComposeArgs(sc, lanes, audioFile, s, [{ out: tmp, filter: variantFilter(v.variant, W, H) }], enc, threads, overlays, cut, audioCodec))
-      /** The main file and every version from one compose; false (nothing left behind) when it can't or fails. */
+      /** Versions that still use centred post-compose crops / scale (shareable with the main compose). */
+      const postComposeVersions = versions.filter((v) => !reframeAspectOf(v.variant))
+      /**
+       * One reframe version: planScene at the target size with cover + focusFor, then compose with no
+       * per-output crop. Lane files and segments are separate from the master compose.
+       */
+      const reframeVersionPass = async (enc: EncoderRef, aspect: AspectId, tmp: string): Promise<void> => {
+        const rp = projectForReframe(project, aspect)
+        const sR = rp.render
+        const tag = segmentCacheTag(enc, hdrOf(sR))
+        const scR = planScene(arrangement, 0, rp, hooks.signatures, hooks.colors, tag, byId, dirs.cache, true, aspect)
+        const unique = new Map<string, Segment>()
+        for (const p of scR.lanes) for (const g of p.segments) if (!unique.has(g.key)) unique.set(g.key, g)
+        for (const g of [...unique.values()]) {
+          if (!g.join) continue
+          for (const h of [g.join.a, g.join.b]) if (!unique.has(h.key)) unique.set(h.key, h)
+        }
+        const todo = [...unique.values()].sort((x, y) => Number(!!x.join) - Number(!!y.join))
+        for (const g of todo) {
+          if (((await stat(g.file).catch(() => null))?.size ?? 0) > MIN_SEGMENT_BYTES) continue
+          await hooks.waitIfPaused()
+          const want = encodeWant(enc)
+          await scheduler.run(want, () => encodeSegment(g, sR, enc, want.threads!, signal), signal)
+        }
+        const laneFiles = new Map<number, string>()
+        for (const p of scR.lanes) {
+          await hooks.waitIfPaused()
+          const name = `reframe_${aspect.replace(':', 'x')}_${p.lane.panel}`
+          const laneFile = path.join(work, `${name}${segmentExt()}`)
+          if (!existsSync(laneFile)) await concatCopy(p.segments.map((g) => g.file), laneFile, work, name, signal)
+          laneFiles.set(p.lane.panel, laneFile)
+        }
+        const ovR = await prepareOverlays({ ...rp, arrangement }, arrangement, work, signal, hooks.colors)
+        const want = encodeWant(enc)
+        await scheduler.run(
+          want,
+          () =>
+            ff(sharedComposeArgs(scR, laneFiles, audioFile, sR, [{ out: tmp, filter: '' }], enc, want.threads!, ovR, cut, audioCodec), {
+              signal,
+              onTime: (t) => {
+                setPhase('compose', Math.min(t, outLen) / outLen)
+                report('compose', 0.85 + (Math.min(t, outLen) / outLen) * 0.15, Math.min(t, outLen))
+              }
+            }),
+          signal
+        )
+      }
+      versionPass = async (enc, v, tmp) => {
+        const aspect = reframeAspectOf(v.variant)
+        if (aspect) return reframeVersionPass(enc, aspect, tmp)
+        return encode(enc, (threads, lanes) =>
+          sharedComposeArgs(sc, lanes, audioFile, s, [{ out: tmp, filter: variantFilter(v.variant, W, H) }], enc, threads, overlays, cut, audioCodec)
+        )
+      }
+      /** The main file and every post-compose version from one compose; reframe versions stay separate. */
       const shared = async (enc: EncoderRef): Promise<boolean> => {
-        const n = versions.length + (skipMain ? 0 : 1)
-        // A resume left with one version just makes it.
+        const n = postComposeVersions.length + (skipMain ? 0 : 1)
+        // A resume left with one version just makes it. Reframe-only Also-make never shares.
         if (n < 2) return false
         if (enc.kind !== 'x264') {
           hooks.onShared?.('separate', 'The graphics card encoder makes one version at a time.')
@@ -2444,7 +2518,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           hooks.onShared?.('separate', 'Not enough free memory to make the versions together.')
           return false
         }
-        const vOuts = versions.map((v) => ({ out: partFile(v.out), filter: variantFilter(v.variant, W, H) }))
+        const vOuts = postComposeVersions.map((v) => ({ out: partFile(v.out), filter: variantFilter(v.variant, W, H) }))
         const outs = skipMain ? vOuts : [{ out: part, filter: '' }, ...vOuts]
         try {
           for (const o of outs) await rm(o.out, { force: true })
@@ -2772,12 +2846,14 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           await rename(part, outFile)
           await hooks.onMain?.()
         }
-        // Versions (3514nb): already written and checked by the shared compose, or now one after another.
+        // Versions (3514nb): post-compose outs may already be in part files from shared compose;
+        // reframe outs always need their own compose (never join the shared filter list).
         for (let i = 0; i < versions.length; i++) {
           const v = versions[i]
           const tmp = partFile(v.out)
+          const needsPass = !sharedDone || !!reframeAspectOf(v.variant)
           try {
-            if (!sharedDone) {
+            if (needsPass) {
               await hooks.waitIfPaused()
               await rm(tmp, { force: true })
               await versionPass!(usedEnc ?? finalEnc, v, tmp)

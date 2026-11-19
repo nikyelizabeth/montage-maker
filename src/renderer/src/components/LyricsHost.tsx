@@ -1,13 +1,15 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { LyricsPanel } from './lyricsPanel'
 import { replaceLyrics } from '../store/lyricEdits'
 import { registerCommands } from '../store/commands'
 import * as store from '../store/project'
 import { usePreviewState } from '../preview/active'
+import { markerSnapPoints } from '../../../shared/montage/markers'
 
 /**
  * Mounts LyricsPanel on Music Video (Combined): Edit › Timeline › Lyrics timing… and Ctrl K
  * (`timeline.lyrics`). Persists to `arrangement.lyrics` with undo. Analysis assist stays unfinished.
+ * Word split may snap to arrangement marker times (caller-supplied; no audio align).
  */
 export function LyricsHost(): React.JSX.Element | null {
   const [open, setOpen] = useState(false)
@@ -16,7 +18,10 @@ export function LyricsHost(): React.JSX.Element | null {
   const preview = usePreviewState()
   const events = project.arrangement.lyrics ?? []
   const playhead = preview?.time ?? 0
-
+  const snapBeats = useMemo(
+    () => markerSnapPoints(project.arrangement.markers),
+    [project.arrangement.markers],
+  )
   useEffect(
     () =>
       registerCommands({
@@ -39,6 +44,7 @@ export function LyricsHost(): React.JSX.Element | null {
         events={events}
         editable
         playheadSeconds={playhead}
+        snapBeats={snapBeats}
         onChange={(next, label) => replaceLyrics(next, label)}
         onClose={() => setOpen(false)}
         onNote={setNote}

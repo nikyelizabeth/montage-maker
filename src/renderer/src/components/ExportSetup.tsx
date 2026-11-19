@@ -146,14 +146,16 @@ function AlsoMake({ offer, off, versions, onChange }: { offer: DeliverableVarian
         <InfoTip topic="Also make">
           {off
             ? `${off} Your ticks are kept for when you export the whole montage again; nothing extra is made now.`
-            : 'More versions of the same video, saved next to it with “(720p)” or “(vertical)” added to the name. When the computer has enough free memory they are made together with the main file, in one pass.'}
+            : 'More versions of the same video, saved next to it with “(720p)”, “(vertical)” or “(square)” added to the name. When the computer has enough free memory they are made together with the main file, in one pass.'}
         </InfoTip>
       </legend>
       {offer.map((v) => (
         <Checkbox
           key={versionSuffix(v)}
           testId={`export-also-${v.kind}`}
-          label={v.kind === 'scale' ? `Smaller ${v.height}p copy` : 'Vertical 9:16 crop'}
+          label={
+            v.kind === 'scale' ? `Smaller ${v.height}p copy` : v.kind === 'square' ? 'Square 1:1 crop' : 'Vertical 9:16 crop'
+          }
           disabled={!!off}
           checked={on(v)}
           onChange={(c) => onChange(c ? [...without(v), v] : without(v))}
