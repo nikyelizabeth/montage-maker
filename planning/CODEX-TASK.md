@@ -1,8 +1,9 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) cp4a fit request (IPC library:musicFit); cp3 = d36f7e817, cp2 = f30abd6ef, cp1 = ab283f311
+Last commit: (this commit) report + follow-ups; cp4a = b0d15197b, cp3 = d36f7e817, cp2 = f30abd6ef, cp1 = ab283f311
 Done: deps met; cp1 (fitToLength.ts, 10 tests); cp2 (fitToLengthApply.ts fitPlanCommand/fitInputForRange, 3 tests); cp3 (montage MusicClip.crossfadeShape 'equalPower', Fade.curve 'qsin' in fadeGain + audioEvents, fadeFilter moved to shared/montage/audio.ts with :curve=qsin, fitMontagePieces; test/fitToLengthMontage.test.ts 4/4 incl. real vendor FFmpeg afade parity < 1e-4)
 cp4a (shared fitToLengthRequest.ts validate/plan; MusicAnalyser.fit (detect if needed, decode for bar levels, nothing stored/written); IPC library:musicFit + preload musicFit + renderer store fitMusic; test/fitToLengthRequest.test.ts 3/3)
-Next action: cp4b UI ("Fit to length" dialog, Ctrl K, both studios) + cp5 help -> follow-up queue file (see report)
+Lawyer packet entry appended; report planning/reports/R14-music-remix-to-length.md; follow-ups queued: planning/queue/0200a6b-R14-fit-to-length-ui.md (cp4b UI + cp5 help) and planning/queue/0200a6b1-UIREVIEW-R14-fit-to-length-ui.md
+Next action: none in this task (Result: partial, remainder in 0200a6b)
 Failing: none
 Files in progress (uncommitted): none
 
@@ -14,7 +15,8 @@ Files in progress (uncommitted): none
 5. Help page + offline help + lawyer packet entry; report; UIREVIEW queue file.
 
 # Task
-Status: ready
+Status: done
+Output: ab283f311, f30abd6ef, d36f7e817, b0d15197b (+ report commit)
 Overlap-ok: yes (manager 2026-11-14)
 Model: opus
 Agents: claude-opus

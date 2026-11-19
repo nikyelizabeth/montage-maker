@@ -1,17 +1,17 @@
-# UIREVIEW-R14-analysis-NF6-ui: "Detect tempo" / "Key & chords" panel
+# R14-music-remix-to-length: "Fit to length" engine + apply paths
 
 Agent: claude-opus
-Result: done (verdict FAIL: 0 high, 3 medium, 4 low)
-Journey status: no journey stage changed (review only, no product code).
+Result: partial. The UI, help page and screenshots are in the follow-up planning/queue/0200a6b-R14-fit-to-length-ui.md, and its UI review is queued as planning/queue/0200a6b1-UIREVIEW-R14-fit-to-length-ui.md.
+Journey status: no journey stage changed; nothing is visible to users yet. Existing Quick montage preview/export behaviour is unchanged for existing projects (mix/export tests 30/30).
 
-Independent review of the panel in MIDI Editor → More ▾ → Sampler. I read the 3 builder shots, ran the harness 7 more times (`npm run build` OK; hc, gray, pink, studio, hardware, mirage 150 %, mirage 1366x768; each run 15/15 passed) and read the corrected shots for every theme plus the focus shots for HC and Gray.
-Medium findings:
-- Low-confidence chord segments are ghost buttons that read as plain text ("N").
-- "N" is a cryptic label for "no chord".
-- The Key picker sits above its "Key & chords" heading, and the label style is inconsistent.
-Low findings: BPM/bpm spelling, "Analyse" is a no-op on a stored result, the uncertain chip never appears in a shot, no "?" InfoTip.
-I agree with the builder on the chord-row scroll (it comes from the existing container). All themes, 150 % and 1366x768 are readable with nothing clipped.
-Fix task: planning/queue/4001h1b1a-FIX-R14-analysis-NF6-ui-review.md. No second review is queued (review-loop cap).
-Check script: added an optional window-size argument, the Light shot is now taken only on the Mirage run, and there is one keyboard-focus shot. Review shots: planning/app/shots/music-analysis-*-{hc,gray,pink,studio,hardware,mirage-150,mirage-100-1366x768}.png.
-Full report: planning/reports/UIREVIEW-R14-analysis-NF6-ui.md.
-Dirty paths on entry (not mine, not committed): planning/app/checks/ux-export-versions.mjs, many planning/app/shots/*.png (fx-editors-*), and other runner/lane files present before this session.
+The dependencies are now met (R14-beats-overlay-import and R14-analysis-NF6-ui are done), and lint:boundaries passes again.
+
+Commits:
+- ab283f311 cp1: the planner. It follows the phrase-locked rules of PATENT-CHECKLIST section E: no weighted cost and no DP search.
+- f30abd6ef cp2: Music Studio apply. A clip is replaced by its pieces in one undo step "Fit to length", joined by equal-power seams.
+- d36f7e817 cp3: Quick montage "fit music to video". Seams are equal power in both preview and export (FFmpeg afade curve=qsin, checked against the real binary to within 1e-4).
+- b0d15197b cp4a: IPC library:musicFit. It writes nothing and returns positions only.
+
+Tests: 20 new tests, all passing. Full npm test passed before each commit, 0 failures; at the last commit 6047 passed. Typecheck is clean. I appended the method to the lawyer packet.
+
+Full report: planning/reports/R14-music-remix-to-length.md.
