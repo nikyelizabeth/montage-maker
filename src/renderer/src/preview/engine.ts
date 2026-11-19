@@ -48,6 +48,7 @@ import { blurSigma, COMPOSITE, cssFilter, filterFrame, paint, type PanelPaint } 
 import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoders'
 import { transitionGL } from './transitiongl'
 import { visualAt, visualKeyframes } from '../../../shared/montage/kfVisual'
+import { PictureModulation } from './visualModPreview'
 
 /** One clip of a panel at one frame. `want` is set for videos whose proxy is ready. */
 interface Shot {
@@ -791,8 +792,11 @@ export class PreviewEngine {
     const picture = this.renderPicture(F, frac, playing)
     const layers = this.drawLayers(F, frac, playing)
     const texts = this.drawTexts(F)
+    // Music Video: music-driven whole-picture modulation, after layers and texts as in the export.
+    this.pictureMod.apply(this.g, this.project!, F)
     return picture && layers && texts
   }
+  private pictureMod = new PictureModulation()
 
   // ---- Texts ----
 

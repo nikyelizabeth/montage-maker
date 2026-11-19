@@ -38,6 +38,8 @@ import { readsProtectedContent, renderDirs } from './privateRender'
 import { mmencWriteUsable } from './mmencOutput'
 import { listLine, renderAudio, sec } from './renderAudio'
 import { combinedMusicDecision, combinedMusicSection, combineMix, COMBINED_EXPORT_MIX, MUSIC_NOT_MIXED, planCombinedMusic, type CombinedMusicHook } from './renderCombinedMix'
+import { withPictureModulation } from './visualModExport'
+import { outputKeys, pictureModulation } from '../shared/music/visualModTrack'
 import { laneSealable, sealedConcatCopy, sealedConcatFilter, SEALED_FILTER_MAX } from './segmentContainer'
 import { scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove, scratchRouting, sealedAudioExt, sealedLossyOk } from './scratch'
 import {
@@ -2267,7 +2269,9 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
       return out
     }
     const workBefore = pictureOn ? new Set(await workFiles()) : null
-    const overlays = await prepareOverlays({ ...project, arrangement }, arrangement, work, signal, hooks.colors)
+    // Music Video: music-driven whole-picture modulation goes after the overlays (the edited timeline only, like the music mix).
+    const pictureMod = b === 0 ? outputKeys(pictureModulation(musicSection, s.fps, totalFrames0)) : undefined
+    const overlays = withPictureModulation(await prepareOverlays({ ...project, arrangement }, arrangement, work, signal, hooks.colors), pictureMod, W, H, s.fps)
     // The overlays' part of the picture key: what they wrote (by content) and what they read (by size + time).
     const overlayKey = workBefore ? await overlaysKey(overlays, work, (await workFiles()).filter((f) => !workBefore.has(f)), mediaStat, hdrOf(s)) : null
     if (stats) stats.ms.overlays = Date.now() - a0
