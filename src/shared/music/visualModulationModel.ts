@@ -25,6 +25,20 @@ export type VisualProp = keyof typeof VISUAL_PROPS
 export const VISUAL_PROP_IDS = Object.keys(VISUAL_PROPS) as VisualProp[]
 
 export const VISUAL_MOD_CAPS = { bindings: 64 } as const
+/** Labs flag of the "Modulate picture" UI and its Ctrl K command (the stored bindings play whenever they exist). */
+export const PICTURE_MOD_LABS_ID = 'labs.pictureModulation' as const
+/** What the picture settings are called in the UI. */
+export const VISUAL_PROP_LABELS: Record<VisualProp, string> = {
+  opacity: 'Opacity',
+  scale: 'Size',
+  positionX: 'Position left/right',
+  positionY: 'Position up/down',
+  rotation: 'Rotation',
+  brightness: 'Brightness',
+  contrast: 'Contrast',
+  saturation: 'Saturation',
+  blur: 'Blur'
+}
 /** Layer id of the whole output picture (all layers together). */
 export const VISUAL_OUTPUT_LAYER = 'output'
 

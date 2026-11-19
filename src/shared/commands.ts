@@ -31,6 +31,7 @@ export type NeedKey =
   | 'audio-engine' //         disabled while the audio engine is not ready (unknown = met)
   | 'music-record-target' //  disabled until one MIDI or instrument track is selected and nothing is recording (unknown = met)
   | 'labs:input-presets' //   the Labs flag `labs.inputPresets` is on (hidden while off; Band setup, R12b)
+  | 'labs:picture-modulation' // the Labs flag `labs.pictureModulation` is on (hidden while off; Modulate picture, R14)
 
 /** Capability names from `capabilitiesFor` (shared/entitlements.ts). Display only; main enforces. */
 export type CommandPermission = 'assistant' | 'aiModels'
@@ -237,6 +238,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('music.mixAb', 'Switch mix A/B', 'Edit', 'Mixer.mixAb', 'Keep the current mix in its A/B slot and switch to the other mix (one undo step)', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
   def('music.addMacro', 'Add mixer macro', 'Edit', 'Mixer.addMacro', 'Add a macro: one slider that fades the selected mixer strips together', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
   def('music.modulation', 'Modulation…', 'Edit', 'Mixer.modulation', 'Open Modulation: LFOs, envelopes, step sequences and MIDI sources that move volume, pan and effect parameters', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('music.modulatePicture', 'Modulate picture…', 'Edit', 'Mixer.modulatePicture', 'Open Modulation to let an LFO, step, envelope or MIDI modulator move the whole Music Video picture (opacity, scale, position, rotation, colour, blur) (Labs)', { scope: 'music', needs: ['unlocked', 'studio:combined', 'labs:picture-modulation', 'project-writable'], shortLabel: 'Modulate picture' }),
   def('music.punchIn', 'Set punch-in at playhead', 'Playback', 'TransportBar.punchIn', 'Set the punch-in mark at the music playhead (recording keeps only the punch range when punch is on)', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
   def('music.punchOut', 'Set punch-out at playhead', 'Playback', 'TransportBar.punchOut', 'Set the punch-out mark at the music playhead (it must be after punch-in)', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
   def('music.punchToggle', 'Punch on/off', 'Playback', 'TransportBar.punchToggle', 'Turn punch recording on or off (needs punch-in and punch-out marks)', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
@@ -568,6 +570,8 @@ export interface CommandContext {
   musicRecordable?: boolean
   /** Labs `labs.inputPresets` is on. Unset = off, so `labs:input-presets` commands are hidden. */
   inputPresets?: boolean
+  /** Labs `labs.pictureModulation` is on. Unset = off, so `labs:picture-modulation` commands are hidden. */
+  pictureModulation?: boolean
   capabilities:{ assistant: boolean; aiModels: boolean }
   /** Checked state of toggle commands, from real state. */
   checked?: Readonly<Record<string, boolean>>
@@ -596,6 +600,7 @@ function needHidesCommand(need: NeedKey, ctx: CommandContext): boolean {
       // Video Media imports and View › Montage: not offered in Music Studio (no video project media there).
       return ctx.studio === 'music'
     case 'labs:input-presets': return !ctx.inputPresets
+    case 'labs:picture-modulation': return !ctx.pictureModulation
     case 'project-locked': return !ctx.projectLocked
     case 'project-protected': return ctx.projectLocked || !ctx.projectProtected
     case 'project-unprotected': return ctx.projectLocked || ctx.projectProtected

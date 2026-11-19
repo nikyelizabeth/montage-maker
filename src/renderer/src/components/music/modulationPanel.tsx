@@ -18,6 +18,7 @@ import { musicCommand } from '../../store/musicEdits'
 import { pluginParamLookup, useAllSlotParams } from '../../store/plugins'
 import { Badge, Button, Dialog, Notice, Select, Slider, Switch } from '../../ui'
 import { INSERT_NAMES } from './fx/insertEditorModel'
+import { ModulatePicture, usePictureModFlag } from './modulatePicture'
 import './modulation.css'
 
 /** Effect type id -> the name the effect editor shows ("highpass" -> "High pass"). */
@@ -169,7 +170,7 @@ function nameShowsKind(name: string, kind: ModKind): boolean {
   return name === badge || name.startsWith(`${badge} `) || name === title || name.startsWith(`${title} `)
 }
 
-function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnType<typeof modulationReport>; run: (c: Parameters<typeof musicCommand>[0], coalesce?: string) => void }): React.JSX.Element {
+function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnType<typeof modulationReport>; run: (c: Parameters<typeof musicCommand>[0], coalesce?: string) => void; picture?: boolean }): React.JSX.Element {
   const { section, m, report, run } = p
   const lists = useAllSlotParams()
   // an audio follower is offered only what the engine follows (no plugin parameters, no switch / choice settings) on a track
@@ -204,12 +205,15 @@ function ModulatorCard(p: { section: MusicSection; m: Modulator; report: ReturnT
       <Select label="Modulate" testId="mod-assign" value=""
         options={[{ value: '', label: m.targets.length ? 'Add a parameter…' : 'Choose a parameter…' }, ...options.filter((o) => !taken.has(o.key)).map((o) => ({ value: o.key, label: o.label }))]}
         onChange={(k) => { const o = options.find((x) => x.key === k); if (o) run(assignModulatorCommand(section, m.id, { ...o.target, depth: m.bipolar ? 0.25 : 0.5, ...(o.target.prop === 'pluginParam' ? { base: 0.5 } : {}) })) }} />
+      {p.picture ? <ModulatePicture section={section} m={m} run={run} /> : null}
     </section>
   )
 }
 
-export function ModulationDialog(p: { section: MusicSection; onClose: () => void }): React.JSX.Element {
+export function ModulationDialog(p: { section: MusicSection; onClose: () => void; picture?: boolean }): React.JSX.Element {
   const { section } = p
+  // "Modulate picture": Music Video studio + Labs flag only (R14-modulation-video-b).
+  const picture = usePictureModFlag() && !!p.picture
   const mods = readModulators(section)
   const report = useMemo(() => modulationReport(section), [section])
   const [kind, setKind] = useState<ModKind>('lfo')
@@ -232,7 +236,7 @@ export function ModulationDialog(p: { section: MusicSection; onClose: () => void
         </div>
         {mods.length === 0 ? <p className="muted small mod-empty">No modulators yet. Add one, then choose the parameters it moves.</p> : null}
         <div className="mod-list">
-          {mods.map((m) => <ModulatorCard key={m.id} section={section} m={m} report={report} run={run} />)}
+          {mods.map((m) => <ModulatorCard key={m.id} section={section} m={m} report={report} run={run} picture={picture} />)}
         </div>
         {why ? <p className="mod-why small" role="status">{why}</p> : null}
       </div>

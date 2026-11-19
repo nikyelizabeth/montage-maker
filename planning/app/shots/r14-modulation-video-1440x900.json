@@ -1,0 +1,548 @@
+{
+  "size": "1440x900",
+  "shots": [
+    "r14-modulation-video-mirage-1440x900.png",
+    "r14-modulation-video-studio-1440x900.png",
+    "r14-modulation-video-hardware-1440x900.png",
+    "r14-modulation-video-light-1440x900.png",
+    "r14-modulation-video-gray-1440x900.png",
+    "r14-modulation-video-pink-1440x900.png",
+    "r14-modulation-video-hc-1440x900.png",
+    "r14-modulation-video-mirage-150-1440x900.png",
+    "r14-modulation-video-studio-150-1440x900.png",
+    "r14-modulation-video-hardware-150-1440x900.png",
+    "r14-modulation-video-light-150-1440x900.png",
+    "r14-modulation-video-gray-150-1440x900.png",
+    "r14-modulation-video-pink-150-1440x900.png",
+    "r14-modulation-video-hc-150-1440x900.png",
+    "r14-modulation-video-ctrlk-mirage-1440x900.png"
+  ],
+  "off": [
+    {
+      "id": "m-step",
+      "section": false,
+      "rows": [],
+      "add": false,
+      "follower": null
+    },
+    {
+      "id": "m-off",
+      "section": false,
+      "rows": [],
+      "add": false,
+      "follower": null
+    },
+    {
+      "id": "m-fol",
+      "section": false,
+      "rows": [],
+      "add": false,
+      "follower": null
+    }
+  ],
+  "on": [
+    {
+      "id": "m-step",
+      "section": true,
+      "rows": [
+        {
+          "name": "Picture · Opacity",
+          "why": null
+        },
+        {
+          "name": "Layer p1 · Size",
+          "why": "ℹModulating a single video layer is not available yet. Choose the whole picture."
+        }
+      ],
+      "add": true,
+      "follower": null
+    },
+    {
+      "id": "m-off",
+      "section": true,
+      "rows": [
+        {
+          "name": "Picture · Blur",
+          "why": "ℹSwitched off."
+        }
+      ],
+      "add": true,
+      "follower": null
+    },
+    {
+      "id": "m-fol",
+      "section": true,
+      "rows": [],
+      "add": false,
+      "follower": "ℹAn audio follower cannot move picture settings yet. Use an LFO, step, envelope or MIDI modulator."
+    }
+  ],
+  "added": {
+    "sel": true,
+    "rows": [
+      "Picture · Opacity",
+      "Layer p1 · Size",
+      "Picture · Saturation"
+    ]
+  },
+  "undo": [
+    "Picture · Opacity",
+    "Layer p1 · Size"
+  ],
+  "undoNote": "Ctrl+Z while the dialog is open (informational; undo naming is unit-tested)",
+  "ctrlk": {
+    "input": true,
+    "hit": "Modulate picture…Edit"
+  },
+  "ctrlkRun": true,
+  "passAll": true,
+  "results": [
+    {
+      "name": "Music Video full mixer shows the song mix",
+      "pass": true,
+      "detail": {
+        "switched": true,
+        "full": true,
+        "panel": true
+      }
+    },
+    {
+      "name": "Modulation… opens in Music Video",
+      "pass": true
+    },
+    {
+      "name": "Labs off: no \"Modulate picture\" anywhere",
+      "pass": true,
+      "detail": [
+        {
+          "id": "m-step",
+          "section": false,
+          "rows": [],
+          "add": false,
+          "follower": null
+        },
+        {
+          "id": "m-off",
+          "section": false,
+          "rows": [],
+          "add": false,
+          "follower": null
+        },
+        {
+          "id": "m-fol",
+          "section": false,
+          "rows": [],
+          "add": false,
+          "follower": null
+        }
+      ]
+    },
+    {
+      "name": "dialog opens again",
+      "pass": true
+    },
+    {
+      "name": "Labs on: every card has the picture section",
+      "pass": true,
+      "detail": [
+        {
+          "id": "m-step",
+          "section": true,
+          "rows": [
+            {
+              "name": "Picture · Opacity",
+              "why": null
+            },
+            {
+              "name": "Layer p1 · Size",
+              "why": "ℹModulating a single video layer is not available yet. Choose the whole picture."
+            }
+          ],
+          "add": true,
+          "follower": null
+        },
+        {
+          "id": "m-off",
+          "section": true,
+          "rows": [
+            {
+              "name": "Picture · Blur",
+              "why": "ℹSwitched off."
+            }
+          ],
+          "add": true,
+          "follower": null
+        },
+        {
+          "id": "m-fol",
+          "section": true,
+          "rows": [],
+          "add": false,
+          "follower": "ℹAn audio follower cannot move picture settings yet. Use an LFO, step, envelope or MIDI modulator."
+        }
+      ]
+    },
+    {
+      "name": "step card: Picture · Opacity plays; the single-layer row says it is not drawn yet",
+      "pass": true,
+      "detail": {
+        "id": "m-step",
+        "section": true,
+        "rows": [
+          {
+            "name": "Picture · Opacity",
+            "why": null
+          },
+          {
+            "name": "Layer p1 · Size",
+            "why": "ℹModulating a single video layer is not available yet. Choose the whole picture."
+          }
+        ],
+        "add": true,
+        "follower": null
+      }
+    },
+    {
+      "name": "switched-off LFO: its blur row has a notice",
+      "pass": true,
+      "detail": {
+        "id": "m-off",
+        "section": true,
+        "rows": [
+          {
+            "name": "Picture · Blur",
+            "why": "ℹSwitched off."
+          }
+        ],
+        "add": true,
+        "follower": null
+      }
+    },
+    {
+      "name": "audio follower: notice instead of the picture picker",
+      "pass": true,
+      "detail": {
+        "id": "m-fol",
+        "section": true,
+        "rows": [],
+        "add": false,
+        "follower": "ℹAn audio follower cannot move picture settings yet. Use an LFO, step, envelope or MIDI modulator."
+      }
+    },
+    {
+      "name": "choosing Saturation adds a \"Picture · Saturation\" row",
+      "pass": true,
+      "detail": {
+        "sel": true,
+        "rows": [
+          "Picture · Opacity",
+          "Layer p1 · Size",
+          "Picture · Saturation"
+        ]
+      }
+    },
+    {
+      "name": "mirage 100%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          410,
+          129,
+          620,
+          642
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1
+      }
+    },
+    {
+      "name": "studio 100%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          410,
+          129,
+          620,
+          642
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1
+      }
+    },
+    {
+      "name": "hardware 100%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          410,
+          129,
+          620,
+          642
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1
+      }
+    },
+    {
+      "name": "light 100%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          410,
+          129,
+          620,
+          642
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1
+      }
+    },
+    {
+      "name": "gray 100%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          410,
+          129,
+          620,
+          642
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1
+      }
+    },
+    {
+      "name": "pink 100%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          410,
+          129,
+          620,
+          642
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1
+      }
+    },
+    {
+      "name": "hc 100%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          410,
+          129,
+          620,
+          642
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1
+      }
+    },
+    {
+      "name": "mirage 150%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          255,
+          24,
+          930,
+          852
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1.5
+      }
+    },
+    {
+      "name": "studio 150%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          255,
+          24,
+          930,
+          852
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1.5
+      }
+    },
+    {
+      "name": "hardware 150%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          255,
+          24,
+          930,
+          852
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1.5
+      }
+    },
+    {
+      "name": "light 150%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          255,
+          24,
+          930,
+          852
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1.5
+      }
+    },
+    {
+      "name": "gray 150%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          255,
+          24,
+          930,
+          852
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1.5
+      }
+    },
+    {
+      "name": "pink 150%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          255,
+          24,
+          930,
+          852
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1.5
+      }
+    },
+    {
+      "name": "hc 150%: dialog inside the window, rows inside their cards, no sideways scroll",
+      "pass": true,
+      "detail": {
+        "inside": true,
+        "hScroll": false,
+        "rowsInCards": true,
+        "rows": 3,
+        "dialog": [
+          255,
+          24,
+          930,
+          852
+        ],
+        "win": [
+          1440,
+          900
+        ],
+        "z": 1.5
+      }
+    },
+    {
+      "name": "Ctrl K finds \"Modulate picture…\" and it opens Modulation",
+      "pass": true,
+      "detail": {
+        "input": true,
+        "hit": "Modulate picture…Edit",
+        "opened": true
+      }
+    }
+  ]
+}

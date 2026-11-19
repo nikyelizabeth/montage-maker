@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) 1.6.16 musicvideo: R14-modulation-video-b cp2 preview + export apply whole-picture modulation
-Done: cp1 (bc58483ed), cp2
-Next action: cp3 — Labs flag + "Modulate picture" UI (target = Whole picture only; single layers show the layerNotApplied notice) in the Modulation dialog, Ctrl K command, notices; harness r14-modulation-video.mjs.
+Last commit: (this commit) 1.6.16 musicvideo: R14-modulation-video-b cp3 Labs "Modulate picture" UI + Ctrl K
+Done: cp1 (bc58483ed), cp2 (0491bfd4d), cp3
+Next action: cp4 — help page docs/help/music-video/music-driven-visuals.md (replace stub) with harness shots (npm run help:shot), COVERAGE + OFFLINE-INDEX + offline help regen; full npm test; report; queue FIX ffmpeg graph-file option + UIREVIEW already queued (4001b1).
 Notes: cp2 applies the `output` layer only (shared/music/visualModTrack.ts; main/visualModExport.ts wraps the OverlayPlan in render.ts; renderer/preview/visualModPreview.ts after texts in engine.render). Pre-existing bug found: FFmpeg in vendor refuses `-filter_complex_script` (src/main/ffmpeg.ts:61, sealedOutput.ts:114, scratch.ts:270) -> needs `-/filter_complex`; follow-up FIX task to queue.
 Failing: none (modulationVideo 11/11, modulationVideoParity 6/6, typecheck clean, lint:boundaries ok)
 Files in progress (uncommitted): none

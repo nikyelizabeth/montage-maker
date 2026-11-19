@@ -161,6 +161,8 @@ test('video commands are hidden in Music Studio and offered in Video and Combine
     'music.mixAb',
     // R12b-EP2: Modulation dialog (modulators folded into automation lanes for playback and export); the Mixer registers it.
     'music.modulation',
+    // R14-modulation-video-b: Modulate picture (Labs; preview/export parity tested in modulationVideoParity.test).
+    'music.modulatePicture',
     // R12b-burn-audio-cd: Audio CD dialog (image writer + verifier work; the IMAPI2 burn is tested against a real result image).
     'music.audioCd',
     // R14-exchange-ui: Save / Open exchange package (main IPC + store import tested in exchangeIpc/exchangeImport.test).

@@ -96,6 +96,7 @@ import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
 import { demoMusicSection } from '../../shared/music/demoProject'
 import { INPUT_PRESETS_LABS_ID } from '../../shared/music/inputPresets'
+import { PICTURE_MOD_LABS_ID } from '../../shared/music/visualModulationModel'
 import { labsFlagEnabled } from './components/LabsSettingsSection'
 import { WhatsNewDialog } from './components/WhatsNewDialog'
 import { CombinedMusicLanes } from './components/music/CombinedMusicLanes'
@@ -2454,6 +2455,7 @@ export default function App(): React.JSX.Element {
     instrumentBounce,
     musicStudio: FLAGS.musicStudio,
     inputPresets: labsFlagEnabled(INPUT_PRESETS_LABS_ID),
+    pictureModulation: labsFlagEnabled(PICTURE_MOD_LABS_ID),
     capabilities: { assistant: true, aiModels: true }
   }
   // A menu with no applicable rows (Trim, Timeline, Clip, Playback outside Montage) is left out of the bar.

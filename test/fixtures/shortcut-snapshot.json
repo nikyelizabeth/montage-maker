@@ -998,6 +998,13 @@
     "local": false,
     "menu": []
   },
+  "music.modulatePicture": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
   "music.punchIn": {
     "shortcut": null,
     "also": [],

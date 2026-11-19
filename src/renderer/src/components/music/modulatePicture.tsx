@@ -1,0 +1,91 @@
+/**
+ * "Modulate picture" (R14-modulation-video-b) inside a modulator card of the Modulation dialog: lets the modulator move a
+ * setting of the whole Music Video picture (opacity, size, position, rotation, brightness, contrast, saturation, blur).
+ * Dark: shown only in the Music Video studio while the Labs flag `labs.pictureModulation` is on. Every edit is one
+ * `setVisualModulation` command (a Depth drag is one coalesced undo step). Notices come from `prepareVisualModulation`'s
+ * report (the same evaluation Preview and export use): removed modulator, audio follower, switched off, empty song; a
+ * binding on a single video layer (not drawn yet) says so. Uses the dialog's own row layout (mod-target) and shared controls.
+ */
+import { useEffect, useMemo, useState } from 'react'
+import type { MusicSection } from '../../../../shared/music/model'
+import type { Modulator } from '../../../../shared/music/modulation'
+import type { ModCurve } from '../../../../shared/music/modulationModel'
+import { defaultSync } from '../../../../shared/music/timebase'
+import { prepareVisualModulation, putVisualBinding, readVisualModulation, removeVisualBinding, VISUAL_MOD_NOTICE } from '../../../../shared/music/visualModulation'
+import { VISUAL_LAYER_NOTICE } from '../../../../shared/music/visualModTrack'
+import {
+  PICTURE_MOD_LABS_ID, VISUAL_OUTPUT_LAYER, VISUAL_PROP_IDS, VISUAL_PROP_LABELS, visualBindingKey, type VisualModBinding
+} from '../../../../shared/music/visualModulationModel'
+import type { musicCommand } from '../../store/musicEdits'
+import { Button, Notice, Select, Slider } from '../../ui'
+import { labsFlagEnabled } from '../LabsSettingsSection'
+
+type Run = (c: Parameters<typeof musicCommand>[0], coalesce?: string) => void
+
+const CURVES: Array<{ value: ModCurve; label: string }> = [{ value: 'linear', label: 'Linear' }, { value: 'exp', label: 'Exponential' }, { value: 'log', label: 'Logarithmic' }]
+const pct = (v: number): string => `${v}%`
+
+/** True while the Labs flag is on (follows Settings changes without a reload). */
+export function usePictureModFlag(): boolean {
+  const [on, setOn] = useState(() => labsFlagEnabled(PICTURE_MOD_LABS_ID))
+  useEffect(() => {
+    const sync = (): void => setOn(labsFlagEnabled(PICTURE_MOD_LABS_ID))
+    window.addEventListener('montage-labs-changed', sync)
+    return () => window.removeEventListener('montage-labs-changed', sync)
+  }, [])
+  return on
+}
+
+/** Binding key -> why it does not play (the notices do not depend on the frame rate). */
+export function pictureModNotices(section: MusicSection): Record<string, string> {
+  const report = prepareVisualModulation(section, { num: 25, den: 1 }, defaultSync()).report.bindings
+  const out: Record<string, string> = { ...report }
+  for (const b of readVisualModulation(section)) {
+    const key = visualBindingKey(b)
+    if (!out[key] && b.layer !== VISUAL_OUTPUT_LAYER) out[key] = VISUAL_LAYER_NOTICE
+  }
+  return out
+}
+
+const rowName = (b: VisualModBinding): string => `${b.layer === VISUAL_OUTPUT_LAYER ? 'Picture' : `Layer ${b.layer}`} · ${VISUAL_PROP_LABELS[b.prop]}`
+
+function PictureRow(p: { section: MusicSection; b: VisualModBinding; why: string | undefined; run: Run }): React.JSX.Element {
+  const { section, b } = p
+  const key = visualBindingKey(b)
+  const name = rowName(b)
+  const put = (patch: Partial<VisualModBinding>, coalesce?: string): void => p.run(putVisualBinding(section, { ...b, ...patch }), coalesce && `vmod:${key}:${coalesce}`)
+  return (
+    <li className="mod-target" data-testid="mod-picture-row" data-prop={b.prop}>
+      <span className="mod-target-name">{name}</span>
+      <Slider label="Depth" value={Math.round(b.depth * 100)} min={-100} max={100} format={pct} onChange={(v) => put({ depth: v / 100 }, 'depth')} />
+      <Select label="Response" testId="mod-picture-curve" value={b.curve ?? 'linear'} options={CURVES} onChange={(v) => put({ curve: v })} />
+      <Button kind="ghost" data-testid="mod-picture-remove" aria-label={`Stop modulating ${name}`} title={`Stop modulating ${name}`} onClick={() => p.run(removeVisualBinding(section, key))}>Remove</Button>
+      {p.why ? <div className="mod-why"><Notice tone="neutral" testId="mod-picture-why">{p.why}</Notice></div> : null}
+    </li>
+  )
+}
+
+/** The picture part of one modulator card. */
+export function ModulatePicture(p: { section: MusicSection; m: Modulator; run: Run }): React.JSX.Element {
+  const { section, m, run } = p
+  const notices = useMemo(() => pictureModNotices(section), [section])
+  const mine = readVisualModulation(section).filter((b) => b.modulator === m.id)
+  const taken = new Set(mine.filter((b) => b.layer === VISUAL_OUTPUT_LAYER).map((b) => b.prop))
+  const free = VISUAL_PROP_IDS.filter((x) => !taken.has(x)).map((x) => ({ value: x, label: VISUAL_PROP_LABELS[x] }))
+  return (
+    <div className="mod-picture" role="group" aria-label={`Picture moved by ${m.name}`} data-testid="mod-picture">
+      {mine.length ? (
+        <ul className="mod-targets" aria-label="Modulated picture settings">
+          {mine.map((b) => <PictureRow key={visualBindingKey(b)} section={section} b={b} why={notices[visualBindingKey(b)]} run={run} />)}
+        </ul>
+      ) : null}
+      {m.kind === 'follower'
+        ? <Notice tone="neutral" testId="mod-picture-follower">{VISUAL_MOD_NOTICE.followerVisual}</Notice>
+        : free.length
+          ? <Select label="Modulate picture" testId="mod-picture-add" value=""
+              options={[{ value: '', label: mine.length ? 'Add a picture setting…' : 'Choose a picture setting…' }, ...free]}
+              onChange={(v) => { const prop = VISUAL_PROP_IDS.find((x) => x === v); if (prop) run(putVisualBinding(section, { modulator: m.id, layer: VISUAL_OUTPUT_LAYER, prop, depth: m.bipolar ? 0.25 : 0.5 })) }} />
+          : null}
+    </div>
+  )
+}

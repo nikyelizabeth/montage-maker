@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 388,
+    "commands": 389,
     "menuEntries": 234,
     "withShortcut": 126,
     "localShortcuts": 120,
-    "commandSearchOnly": 162,
+    "commandSearchOnly": 163,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 12
   },
@@ -6613,6 +6613,46 @@
           "where": "Mixer › Add routing track",
           "label": "Modulation…",
           "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.modulatePicture",
+      "label": "Modulate picture…",
+      "shortLabel": "Modulate picture",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "labs:picture-modulation",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.modulatePicture",
+      "owner": "music",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Modulation dialog › modulator card (Music Video, Labs)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Modulate picture"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Modulation dialog › modulator card (Music Video, Labs)",
+          "label": "Modulate picture",
+          "via": "direct"
         }
       ],
       "permission": null

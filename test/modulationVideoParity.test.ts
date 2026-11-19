@@ -20,7 +20,9 @@ import { prepareVisualModulation, type VisualModBinding } from '../src/shared/mu
 import {
   outputKeys, pictureModulation, thinHold, thinLinear, unappliedLayers, visualModAt, visualModOutputChain, visualModTracks, VISUAL_MOD_TOLERANCE
 } from '../src/shared/music/visualModTrack'
-import { VISUAL_PROP_IDS } from '../src/shared/music/visualModulationModel'
+import { PICTURE_MOD_LABS_ID, VISUAL_PROP_IDS } from '../src/shared/music/visualModulationModel'
+import { commandById, commandState, type CommandContext } from '../src/shared/commands'
+import { labsFlagById } from '../src/shared/flags'
 
 const SR = 48000
 const must = (s: MusicSection | undefined, c: MusicCommand): MusicSection => {
@@ -117,6 +119,18 @@ test('preview apply point reads the same keys as the export; preview filter foll
   assert.equal(previewPictureKeys({ ...project, music: undefined }), undefined, 'video-only project: nothing')
   assert.equal(modFilter(visualModAt(undefined, 0), 1), 'none')
   assert.equal(modFilter({ ...visualModAt(undefined, 0), contrast: 1.2, blur: 4 }, 0.5), 'contrast(1.2) blur(2px)')
+})
+
+test('Ctrl K: Modulate picture shows only in Music Video with the Labs flag on; the flag is registered and off by default', () => {
+  const c = commandById('music.modulatePicture')!
+  assert.ok(c)
+  const ctx: CommandContext = { locked: false, workspace: 'montage', musicStudio: true, studio: 'combined', capabilities: { assistant: true, aiModels: true } } as CommandContext
+  assert.equal(commandState(c, ctx).visible, false, 'flag off')
+  assert.equal(commandState(c, { ...ctx, pictureModulation: true }).visible, true)
+  assert.equal(commandState(c, { ...ctx, pictureModulation: true, studio: 'music' }).visible, false, 'not in Music')
+  assert.equal(commandState(c, { ...ctx, pictureModulation: true, studio: 'video' }).visible, false, 'not in Video')
+  const f = labsFlagById(PICTURE_MOD_LABS_ID)
+  assert.equal(f?.defaultEnabled, false)
 })
 
 test('real FFmpeg: the whole-picture chain parses and follows the step modulator (opacity, blur, colour, scale)', () => {
