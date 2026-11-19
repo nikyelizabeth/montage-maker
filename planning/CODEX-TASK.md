@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: 0cc460134 UIREVIEW-R14-fit-to-length-ui: seventh waiting
-Done: none (Result: waiting, eighth time in session 8; manager: move to queue-hold, unblock 0200a6b)
-Next action: wait for R14-fit-to-length-ui (queue/0200a6b, still queued; probably skipped because its Depends R14-music-remix-to-length is logged partial — manager to unblock), then run this review from checkpoint 1.
+Last commit: 5d411534c UIREVIEW-R14-fit-to-length-ui: eighth waiting
+Done: none (Result: waiting, ninth time in session 9; manager: move to queue-hold, unblock 0200a6b)
+Next action: wait for R14-fit-to-length-ui (queue/0200a6b, still queued; manager added Overlap-ok but its Depends R14-music-remix-to-length is still logged partial, so it is still skipped — manager to drop/satisfy that Depends), then run this review from checkpoint 1.
 Failing: none
 Files in progress (uncommitted): none
 
