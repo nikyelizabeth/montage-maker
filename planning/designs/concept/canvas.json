@@ -736,6 +736,48 @@
    "title": "MIDI keyboard v2 \u2014 Keys / Pads / Chords, pitch+mod wheels, 88-key range bar, pop-up",
    "x": 5200,
    "y": 26700
+  },
+  "EntryHomeV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Entry points — Home \"What are you making?\" + How to start (Quick / Story / Timeline)",
+   "x": 0,
+   "y": 27900
+  },
+  "EntryQuickV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Entry points — Quick: media, music, style -> first cut (view-only timeline strip)",
+   "x": 1520,
+   "y": 27900
+  },
+  "EntryStoryV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Entry points — Story: scene cards + outline over the same arrangement",
+   "x": 3040,
+   "y": 27900
+  },
+  "EntryStoryTextV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Entry points — Story Text: transcript lines = ripple cuts (needs Speech pack)",
+   "x": 4560,
+   "y": 27900
+  },
+  "EntryTimelineV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Entry points — Timeline + View > Edit as (Quick / Story / Timeline)",
+   "x": 6080,
+   "y": 27900
+  },
+  "EntryHandoffV1.dc.html": {
+   "h": 900,
+   "w": 1440,
+   "title": "Entry points — hand-off: back to Quick after timeline edits (keep edits / rebuild as new version)",
+   "x": 7600,
+   "y": 27900
   }
  },
  "createdOnFiles": {
@@ -881,7 +923,13 @@
   "TimelineElementsV1.dc.html",
   "TypographyV1.dc.html",
   "KeyboardV1.dc.html",
-  "KeyboardV2.dc.html"
+  "KeyboardV2.dc.html",
+  "EntryHomeV1.dc.html",
+  "EntryQuickV1.dc.html",
+  "EntryStoryV1.dc.html",
+  "EntryStoryTextV1.dc.html",
+  "EntryTimelineV1.dc.html",
+  "EntryHandoffV1.dc.html"
  ],
  "pages": [],
  "title": "Montage Mirage \u2014 DAW and Video Editor concept"

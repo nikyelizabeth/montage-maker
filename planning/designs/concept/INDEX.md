@@ -1,6 +1,6 @@
 # Concept boards — index (owner-approved, 2026-11-07)
 
-Every board on the concept canvas (https://claude.ai/artifact/CKwLk6KHePbf2AT7Nz6ULG) is in this folder as `<Name>.png` (render) + `<Name>.dc.html` (source). `canvas.json` is the canvas layout. 105 boards. Verified byte-identical to the canvas sources on 2026-11-07 19:16 PT.
+Every board on the concept canvas (https://claude.ai/artifact/CKwLk6KHePbf2AT7Nz6ULG) is in this folder as `<Name>.png` (render) + `<Name>.dc.html` (source). `canvas.json` is the canvas layout. 111 boards (2026-11-19, CE-entry-points-design: 111 .dc.html = 111 .png = 111 canvas.json boards). Verified byte-identical to the canvas sources on 2026-11-07 19:16 PT.
 
 ## Which board to build from (latest first)
 
@@ -31,6 +31,7 @@ Every board on the concept canvas (https://claude.ai/artifact/CKwLk6KHePbf2AT7Nz
 | Phone companion | — | CompanionV2 (plan, 1.7.x) | — |
 | Dialogs, prompts, toasts, splash, installer | DialogsV1 (1.6.8 brand/fidelity tasks + 3445 review) | DialogsV1 | — |
 | Logo | LogoLockup + LogoOptical | — | Logo, LogoRefined (history) |
+| Editor entry points (Home "What are you making?", Quick / Story / Timeline) | (not built: OWNER SIGN-OFF PENDING, task 3799a21b held) | EntryHomeV1, EntryQuickV1, EntryStoryV1, EntryTimelineV1, EntryHandoffV1 | EntryStoryTextV1 (Story > Text, only once the Speech pack exists) |
 
 Older versions (V2..V5) are kept for history; when two boards disagree, the newest one in the table wins. "Build target now" = what the current release task matches; the newest board shows features that land with their own tasks.
 Rules: build the look exactly; never fake data (a feature that is not built yet is hidden until its task lands); never remove a feature.
@@ -144,6 +145,12 @@ The File / Edit / View / Media / Tools / Window / Help menu row STAYS on every a
 - DialogsV1.png + DialogsV1.dc.html
 - TimelineElementsV1.png + TimelineElementsV1.dc.html
 - TypographyV1.png + TypographyV1.dc.html
+- EntryHomeV1.png + EntryHomeV1.dc.html
+- EntryQuickV1.png + EntryQuickV1.dc.html
+- EntryStoryV1.png + EntryStoryV1.dc.html
+- EntryStoryTextV1.png + EntryStoryTextV1.dc.html
+- EntryTimelineV1.png + EntryTimelineV1.dc.html
+- EntryHandoffV1.png + EntryHandoffV1.dc.html
 
 ## Round 9 (2026-11-07 20:30 PT) — fonts + timeline elements
 | Board | What | Task |
@@ -158,3 +165,14 @@ The File / Edit / View / Media / Tools / Window / Help menu row STAYS on every a
 |---|---|---|
 | KeyboardV1 | On-screen + computer-key MIDI keyboard: Music bottom tab "Keyboard" (3 octaves, octave/velocity/sustain/scale) + compact transport pop-up; plays/records the selected instrument track | 3444f9j |
 | KeyboardV2 (BUILD TARGET, owner "improve it" 02:25 PT) | Keys / Pads / Chords modes, pitch + mod wheels, 88-key range bar, velocity modes, Latch, scale Off/Dim/Snap, held-notes + chord readout, MIDI-in indicator, REC badge, draggable S/M/L pop-up | 3444f9j (keys, wheels, range, pop-up) + 3444f9k (pads, chords) |
+
+## Round 11 (2026-11-19) — editor entry points (CE-entry-points-design, OWNER SIGN-OFF PENDING)
+One project, one timeline (`Project.arrangement`), three ways in. Source: `entry-points/EntryPoints.html` (states home, quick, story, storytext, timeline, handoff; shots for all 7 themes x 1366x768 + 1920x1080 in `entry-points/`, 84 PNGs). The six `Entry*V1.dc.html` boards load that source for one state (theme via `?theme=`); their PNGs are Mirage 1440x900. Report + owner questions: planning/reports/CE-entry-points-design.md. Build task: queue-hold/3799a21b-CE-entry-points-build.md (held until the owner signs off).
+| Board | What | Task |
+|---|---|---|
+| EntryHomeV1 | Home: "What are you making?" (Video / Music / Music Video = existing create cards) + "How do you want to start?" (Quick / Story / Timeline), "Start this way next time", Recent with last-used mode badge | 3799a21b |
+| EntryQuickV1 | Quick: Media / Music / Style steps (existing QuickView + montage recipe + scene templates), Build first cut, view-only timeline strip, Open in Timeline / Edit as Story | 3799a21b |
+| EntryStoryV1 | Story > Cards: outline + scene cards (existing Storyboard) + preview + scene inspector; card moves are timeline ops (one undo) | 3799a21b |
+| EntryStoryTextV1 | Story > Text: transcript lines, struck-through = ripple cuts; shown ONLY when a transcript exists (Speech pack) — never fake text | later (needs Speech pack) |
+| EntryTimelineV1 | Timeline (existing Advanced view) + studio-bar Quick / Story / Timeline switch + View > Edit as | 3799a21b |
+| EntryHandoffV1 | Back to Quick after timeline edits: Keep my edits (default) / Rebuild a new cut as Version 2 (Version 1 kept); toast after Open in Timeline | 3799a21b |

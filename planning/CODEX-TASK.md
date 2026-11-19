@@ -1,30 +1,34 @@
-﻿# Task
+﻿## STATE (updated 2026-11-19 by claude-opus)
+Last commit: (this commit) CE-entry-points-design boards + report
+Done: cp1, cp2, cp3
+Next action: none — owner sign-off of the Entry*V1 boards releases queue-hold/3799a21b-CE-entry-points-build.md
+Failing: none
+Files in progress (uncommitted): none from this task (entry-dirty planning/app/shots/*, planning/app/checks/ux-export-versions.mjs, deleted ALERT-A file left untouched)
+
+# Task
 
 Status: done
+Output: see git log for "CE-entry-points-design" (claude-opus)
 Model: opus
-Id: UIREVIEW-CE-credits-roll
+Agents: claude-opus
+Id: CE-entry-points-design
 Release: 1.6.17
 Lane: A
-Size: small
-Depends: CE-credits-roll
-Owns: planning/reports/UIREVIEW-CE-credits-roll.md, planning/reports/fidelity (review images only), planning/queue-b (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: medium
+Depends: CE-audit-design
+Owns: planning/designs/concept (boards), planning/design/DESIGN-DECISIONS.md, planning/reports/CE-entry-points-design.md
+Must-not-touch: src/ (design only; NO build until the owner signs off)
+Tests: board count check (boards on canvas = .dc.html = .png), INDEX.md updated
+Patent: none known
+Common: COMMON.md
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Credits roll generator on Video timeline + CreditsEditor in the clip inspector.
-Targets: no concept board (generator feature); use help shots and builder evidence in planning/reports/CE-credits-roll.md.
-Evidence: planning/app/shots/ce-credits-{mirage,light,hc}-1366x768.png and docs/help/video/images/ce-credits-*.png. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ce-credits.mjs 1366x768`.
-
-UX check (owner philosophy 2026-11-08): beyond visuals, judge discoverability (Generators + Media + Ctrl K), CreditsEditor clarity (paste, timing, columns), theme readability, small-window usability, keyboard/Ctrl K access. High/medium findings go in one fix task.
+## Goal
+Owner 2026-11-12 19:24 (ADDENDUM-SUITE-GAPS "Editor entry points"): one project and one timeline, three ways in: Quick (montage wizard / templates / auto montage), Story (storyboard cards / text-based editing), Timeline (pro editing). Every Quick/Story result opens as a normal editable timeline. Home asks "What are you making?". Mockups first; the OWNER signs off before any build task is released. This is an owner-authority UX decision (new navigation concept): ask once, batched, with one recommendation; never block other tasks.
 
 ## Checkpoints
-1. Read EVERY app shot yourself (Read the images). Check standing owner rules (menu row; honest UI; tokens).
-2. Write planning/reports/UIREVIEW-CE-credits-roll.md: verdict PASS or FAIL, difference table (element | expected | app | difference | severity), usability table.
-3. If any high or medium difference: write ONE fix task `planning/queue-b/0400b041a-FIX-CE-credits-roll-review.md` (Status: queued, Model: sonnet, Agents: cursor,claude, Lane: B, Owns from CE-credits-roll, Depends: UIREVIEW-CE-credits-roll) listing differences and requiring a new review `0400b041b-UIREVIEW-...` after. Then set Status: done.
-4. If PASS: set Status: done. Manager writes SIGNOFF if needed.
-Never change product code in this task. Commit the report (git add -f).
+1. Audit existing Quick mode, scene templates, montage wizard, Home screen. Done when the report lists what each entry point reuses (no second editor, no second project format).
+2. Mockup boards (Home "What are you making?", Quick, Story, Timeline switch, hand-off back and forth) in all themes at 2 sizes, committed with `git add -f` as PNG + .dc.html, INDEX.md + canvas.json refreshed. Done when counts match.
+3. Report with ONE recommendation and the open owner questions; write the build task `3799a21b-CE-entry-points-build.md` into queue-hold with `Status: held (owner sign-off)`. Done when the owner decision is recorded as "needs owner" in the log; the release does not wait for it.
 
-
-## Moved from lane B (2026-11-19T13:17:28)
-Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
-
+## Manager decisions
+Entry points do not change project content or hide data (Quick/Standard/Pro rule); Story/text-based editing is a view over the same ops; no new engine.
