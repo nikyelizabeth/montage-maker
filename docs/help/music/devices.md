@@ -26,7 +26,7 @@ The setup window keeps explanations out of the way: point at (or Tab to) the sma
 
 - **Input device**: the input is listed only; monitoring is off, nothing from the input is played back (point at the field or at the **Input** meter for this hint).
 - **Test tone** (i): low level, fades in and out, stops by itself after 3 seconds.
-- **Measure round trip…** (i): connect output 1 to input 1 with a cable, turn monitoring off, then measure. With ASIO and another output pair chosen, the text names that pair's first output (for example "output 3").
+- **Measure round trip…** (i): connect the named output to the input chosen under **Record input** (default Input 1, remembered per input device; list is Input 1…8), turn monitoring off, then measure. With ASIO and another output pair chosen, the text names that pair's first output (for example "output 3").
 - **Output channels** (i, ASIO only): shown when the driver has one output pair, so the list cannot be changed.
 - **Preview conversion quality** (i) and **Recording buffer** (i): see the sections above and below.
 - **Processing threads** (i): how many CPU cores mix your tracks; see [Processing threads](processing-threads.md).
@@ -43,10 +43,10 @@ Notices such as "does not offer a 512-frame buffer; using 480 frames. Your saved
 Drivers report their own input and output latency, and they often report less than the real delay. You can measure the real delay once per device and setting, and new recordings are then lined up with your measurement instead of the driver's figure:
 
 1. Choose the output device and an **Input device** in **Audio device setup…**.
-2. Connect output 1 of your interface to input 1 with a cable, and turn direct/input monitoring off. With ASIO, the click plays on the **Output channels** pair you chose: for the pair starting at output 3, connect output 3 to input 1 (the texts in the window name the right output).
-3. Click **Measure round trip…** next to the **Round-trip latency** value. A small confirm opens first and nothing plays yet: "Connect output 1 to input 1 with a cable and turn monitoring off. A short click plays on output 1." Click **Measure** to play one short click on the open output pair and listen on input 1 for about a second. **Cancel** or Esc closes the confirm without playing anything. By keyboard: Tab to **Measure round trip…**, Enter opens the confirm (focus starts on Cancel), Esc closes it.
+2. Connect the open output of your interface to the input you will choose under **Record input**, and turn direct/input monitoring off. **Record input** defaults to Input 1 and is remembered per input device; the list is fixed Input 1…8 (the service refuses a channel the open device lacks). With ASIO, the click plays on the **Output channels** pair you chose: for the pair starting at output 3, connect output 3 to the chosen record input (the confirm names the right output).
+3. Click **Measure round trip…** next to the **Round-trip latency** value. A small confirm opens first and nothing plays yet: "Connect output 1 to input 1 with a cable and turn monitoring off. A short click plays on output 1." Choose **Record input** (Input 1…8), then click **Measure** to play one short click on the open output pair and listen on that record input for about a second. **Cancel** or Esc closes the confirm without playing anything. By keyboard: Tab to **Measure round trip…**, Enter opens the confirm (focus starts on Cancel), Esc closes it.
 
-   ![The confirm before measuring: cable instruction, Measure and Cancel](images/round-trip-confirm.png)
+   ![The confirm before measuring: cable instruction, Record input select (Input 1…8), Measure and Cancel](images/round-trip-confirm.png)
 
 **Round-trip latency** then reads **Measured: X ms (date)**.
 
