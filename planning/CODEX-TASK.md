@@ -1,12 +1,13 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (cp1 commit) R14-exchange cp1: exchange package write/read
-Done: cp1 (src/shared/exchange.ts, src/main/exchange.ts, test/exchange.test.ts 7/7 incl. protected tests)
-Next action: cp2 help page docs/help/music-video/stem-exchange.md truthful (module only, no UI yet), report, follow-up for UI/IPC wiring, full npm test + build.
+Last commit: (cp2 commit) R14-exchange cp2: help + protected path, report, follow-up (cp1 c9ef496f1)
+Done: cp1, cp2. Full npm test 6034/0 fail, build ok.
+Next action: none, task done; follow-up planning/queue/4001gb-R14-exchange-ui.md.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
+Output: c9ef496f1 + cp2 commit
 Model: opus
 Agents: claude-opus
 Id: R14-exchange

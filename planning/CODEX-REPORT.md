@@ -1,9 +1,12 @@
-# R14-analysis-NF6-ui re-promoted: already done
+# R14-exchange: stem/project exchange package
 
 Agent: claude-opus
 Result: done
-Journey status: no journey stage changed (no product code changed this session).
+Journey status: no journey stage changed (format and engine only, no UI yet; the follow-up wires it in).
 
-The task was already completed: cp2 (sealed protected records) 26854b89b, cp1 + cp3 (panel, Ctrl K `library.analyseMusic`, help page + shots) dfdc7ac74. Full report: planning/reports/R14-analysis-NF6-ui.md (Result: done; full npm test 5956 tests, 0 fail; build OK; harness 9/9).
-Nothing was redone. The UI review that every UI task needs was missing; queued: planning/queue/4001h1b1-UIREVIEW-R14-analysis-NF6-ui.md.
-Dirty paths on entry (not mine, not committed): planning/app/checks/ux-export-versions.mjs, many planning/app/shots/*.png (fx-editors-cp3-*, qa-ui/*, music-analysis-*), planning/design/UX-ORGANISATION-MAP.md, planning/reports/FLAKY-CANDIDATES.md, UI-FEATURE-INVENTORY.md, planning/roadmap/DEFERRED-FEATURES.md, and deleted queue/queue-b/queue-hold files (runner promotions).
+New `src/shared/exchange.ts` (pure format/validation) and `src/main/exchange.ts` (write/read). A package is a folder: plain = manifest.json + stems/ + midi/, which other DAWs can import as files. Protected = MMENC2 entries under opaque names + manifest.mmx, with no plaintext or names on disk. Size + SHA-256 are checked per entry, the write is atomic and never overwrites, and a protected source without a key is refused.
+Tests: test/exchange.test.ts 7/7; typecheck clean; full npm test 6034 tests, 6024 pass, 0 fail, 10 skipped; build OK. Help page updated, offline help regenerated.
+Commits: c9ef496f1 (cp1), plus the cp2 commit (help, report, follow-up).
+Follow-up: planning/queue/4001gb-R14-exchange-ui.md (IPC, commands, import into song, shots, UI review).
+Full report: planning/reports/R14-exchange.md.
+Dirty paths on entry (not mine, not committed): planning/app/checks/ux-export-versions.mjs, many planning/app/shots/*.png and qa-ui/results.json, planning/design/UX-ORGANISATION-MAP.md, planning/reports/FLAKY-CANDIDATES.md, UI-FEATURE-INVENTORY.md, planning/roadmap/DEFERRED-FEATURES.md, and deleted queue/queue-hold files (runner promotions).
