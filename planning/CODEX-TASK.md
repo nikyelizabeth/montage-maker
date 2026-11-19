@@ -1,33 +1,39 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: dfdc7ac74 R14-analysis-NF6-ui cp1+3 (cp2 26854b89b)
-Done: cp1, cp2, cp3 (re-promoted duplicate; verified in git log + planning/reports/R14-analysis-NF6-ui.md, Result: done)
-Next action: none; UIREVIEW queued as planning/queue/4001h1b1-UIREVIEW-R14-analysis-NF6-ui.md
+Last commit: (cp1 commit) R14-exchange cp1: exchange package write/read
+Done: cp1 (src/shared/exchange.ts, src/main/exchange.ts, test/exchange.test.ts 7/7 incl. protected tests)
+Next action: cp2 help page docs/help/music-video/stem-exchange.md truthful (module only, no UI yet), report, follow-up for UI/IPC wiring, full npm test + build.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: done
+Status: ready
 Model: opus
 Agents: claude-opus
-Id: R14-analysis-NF6-ui
+Id: R14-exchange
 Release: 1.6.16
 Lane: A
 Size: medium
-Depends: R14-analysis-NF6 (detectors, cache, corrections, IPC: done, see planning/reports/R14-analysis-NF6.md)
-Owns: new renderer panel/section for "Detect tempo" / "Key & chords" (Library item Inspector / Sample browser), src/main/library/musicAnalysis*.ts, src/shared/music/musicAnalysisStore.ts, new test files, docs/help (new page + COVERAGE row), docs/spec/2026-11-17-music-analysis-detectors.md
-Must-not-touch: stable checkout/data; runner/release scripts; src/shared/music/musicDetect.ts DSP (except a bug fix with a fixture); planning/queue*
-Tests: npm run typecheck; test/musicAnalysis*.test.ts + new UI test; full npm test + build before the last commit; 1-2 harness shots
-Patent: planning/legal/PATENT-CHECKLIST.md section E ("Key & chords", "Detect tempo") â€” UI names exactly these neutral names
+Depends: R12b-stems-midi
+Owns: src/shared/**/exchange*, src/main/**/exchange*, test/**/exchange*, docs/help/**/exchange*, planning/reports/R14-exchange.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue; planning/queue-b; planning/queue-c; planning/queue-hold; unrelated modules; GPL without owner review; plaintext protected media in packages
+Patent: none known
+Tests: npm run typecheck; targeted tests; full npm test + build before last commit; test:native if native touched
+Placed-from: PLAN-lane-a-placement-1.6.12-1.6.13 (Lane C cursor)
+Cursor-suitable: no
 
 # Goal
-Make NF-6 usable: show detected tempo/beats, key and chords with confidence for a Library audio item, let the user correct them (and reset to detected), and keep protected items' corrections safe across lock/restart.
+Stem/project exchange package (encrypted when protected).
 
 ## Checkpoints
-1. UI: on a Library audio item (Inspector or Sample browser, whichever already hosts "Find loop"), an "Analyse" action (command registry id, Ctrl K findable) calling `window.api.library.musicDetect`; shows bpm + confidence, key + confidence, chord list (first N, with "no chord" as N). Corrections: bpm field with Halve / Double, key picker incl. "No key", chord label edit over a selected segment, "Reset to detected" (`musicCorrect(id, null)`). Shared components + tokens only; every theme; low confidence shown as a muted "uncertain" chip, not a paragraph. Done when a UI test drives detect -> correct -> reset against a fake api, and 1-2 harness shots exist (self-review table vs the design standard).
-2. Protected corrections persistence: store protected items' detection + correction encrypted with the area/domain key (pattern: `encryptedPeakStore` in src/main/audioPeaks.ts), never the shared cache or the profile app file; readable only while the area is unlocked. Done when a test shows no plaintext on disk and lock -> unlock -> correction still there.
-3. Help: docs/help page "Detect tempo and Key & chords" (what it does, confidence, how to correct, protected-item behaviour, known limits from the spec doc), COVERAGE row, offline help regenerated; harness shots in the page. Done when help tests pass.
+1. Package write/read round-trip. Done when tests PASS.
+2. Help + protected path. Done when encrypted fixture PASS.
 
-## Manager decisions
-- Analysis stays on request (no background auto-analysis) in this task.
-- Analysis never runs on the main or audio thread (worker exists: src/main/workers/music-worker.ts).
-- Automation exposure of the new command id: only if stated in the report (exposed-commands.json is security-reviewed).
+
+## Binding rules (every task)
+- ONE PROJECT, MULTIPLE CREATIVE WORKSPACES, NO LOSS OF WORK; music optional section; workspace switch never stops recording/plugin state/exports.
+- Read docs/MAP.md + touched module README/contracts before code; narrow Owns; reuse shared registries/tokens.
+- No protected plaintext on disk/shared cache; RT thread never waits on IPC/disk/locks/renderer; video-only never starts audio service.
+- Licence-clean only; no GPL without owner review; no trademark product names in UI/help.
+- Patent: build only patent-safe forms from planning/legal/PATENT-CHECKLIST.md.
+- User-visible feature ships docs/help + COVERAGE + harness shots.
+- Commit after tests with "<release> <area>: <Id> ... (<Agent>)".
