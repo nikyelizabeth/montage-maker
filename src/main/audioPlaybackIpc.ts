@@ -392,7 +392,7 @@ function slotNames(section: { tracks: readonly { id: string; name: string }[] })
  * One job of a stems or multi-format batch: its own section (only `trackIds` soloed; empty = the full mix), instrument score and
  * sampler sources, sink in `plainRequest`'s format, and space check.
  */
-function stemJob(c: StemRenderStart, folder: string, it: { trackIds: readonly string[] }, plainRequest: RenderRequest, target: string, title: string): { job: RenderJobParams } | { error: string } {
+function stemJob(c: StemRenderStart, folder: string, it: { trackIds: readonly string[] }, plainRequest: RenderRequest, target: string, title: string, memory?: () => Promise<RenderSink>): { job: RenderJobParams } | { error: string } {
   const { domain, refs, span } = c
   const container = containerOf(plainRequest)
   // A key source outside the stem plays key-only, so the stem ducks as in the full mix (stemsKey.ts).
@@ -432,7 +432,9 @@ function stemJob(c: StemRenderStart, folder: string, it: { trackIds: readonly st
       },
       openSink: async () => {
         let inner: RenderSink
-        if (!domain) inner = await plainSink(target)
+        // R14-exchange-ui: an exchange package takes the stem from memory (it seals or writes it itself; no file here).
+        if (memory) inner = await memory()
+        else if (!domain) inner = await plainSink(target)
         else {
           await registerProtectedAudioOutput(domain, target)
           const key = protectedAudioKey(domain)
@@ -480,6 +482,66 @@ async function startStemRender(c: StemRenderStart): Promise<unknown> {
   }
   const batch = renderJobs(c.s.service).addBatch(items)
   return batch.ok ? { ok: true, id: batch.ids[0], ids: batch.ids, file: folder, files } : { ok: false, error: batch.error }
+}
+
+/**
+ * R14-exchange-ui: the stems of `raw` for an exchange package, each rendered on demand through the same stem job as File >
+ * Export stems (one job in the Jobs list per stem), into memory instead of a file. Same checks as `audio:render:start`.
+ */
+export async function planExchangeStems(raw: unknown, refsRaw: unknown, fmt: { container: 'wav' | 'flac'; bitDepth: 16 | 24 }, dest: string): Promise<
+  { ok: true; lengthSamples: number; stems: { name: string; render: (signal: AbortSignal) => Promise<Buffer> }[] } | { ok: false; error: string }
+> {
+  const read = readMusic(raw)
+  if (read.status !== 'ok') return { ok: false, error: 'This project has no editable music section.' }
+  const section = withoutInactiveTracks(applyModulation(applyVcas(read.section)))
+  const viaInstruments = instrumentsOn() && !!section.midi?.clips.length
+  const limitation = musicRenderRefusal(viaInstruments ? audioOnlySection(section) : section)
+  if (limitation) return { ok: false, error: limitation }
+  const k = playback()
+  if ('error' in k) return { ok: false, error: k.error }
+  const refs = cleanRefs(refsRaw)
+  if (!refs) return { ok: false, error: 'Bad media references.' }
+  const domain = activeAudioProtectionDomain()
+  if (!domain && Object.values(refs).some((ref) => isProtectedPath(ref) || isProtectedAudioRef(ref))) return { ok: false, error: 'Protect this project before exchanging protected audio; an encrypted package is required.' }
+  const rq = validateRenderRequest({ range: { kind: 'all', tailSeconds: 0 }, bitDepth: fmt.bitDepth, dither: 'none', ...(fmt.container === 'flac' ? { container: 'flac' } : {}), stems: { mode: 'tracks' } })
+  if (!rq.ok) return { ok: false, error: rq.error }
+  const span = renderSpan(section, rq.value.range)
+  if (!span.ok) return { ok: false, error: span.error }
+  const c: StemRenderStart = { sender: null as unknown as Electron.WebContents, section, viaInstruments, domain, s: k.s, refs, request: rq.value, span: span.value, container: containerOf(rq.value) }
+  const plan = planStemVariants(section, 'Mix', rq.value, { mode: 'tracks' })
+  const folder = path.dirname(dest)
+  return {
+    ok: true,
+    lengthSamples: span.value.lengthSamples,
+    stems: plan.map((it) => ({
+      name: it.stem.name,
+      render: async (signal: AbortSignal): Promise<Buffer> => {
+        let bytes: Buffer | null = null
+        const memory = async (): Promise<RenderSink> => {
+          const parts: Buffer[] = []
+          return { write: async (d) => { parts.push(Buffer.from(d)) }, commit: async () => { bytes = Buffer.concat(parts) }, abort: async () => { parts.length = 0 } }
+        }
+        const made = stemJob(c, folder, it.stem, it.request, path.join(dest, it.file), `Exchange stem ${String(it.stem.index).padStart(2, '0')} ${it.stem.name}`, memory)
+        if ('error' in made) throw new Error(made.error)
+        const jobs = renderJobs(k.s.service)
+        const added = jobs.add(made.job)
+        if (!added.ok) throw new Error(added.error)
+        const stop = (): void => { jobs.cancel(added.id) }
+        signal.addEventListener('abort', stop)
+        try {
+          for (;;) {
+            const j = jobs.list().find((x) => x.id === added.id)
+            if (!j || j.status === 'cancelled') throw new Error('cancelled')
+            if (j.status === 'failed') throw new Error(j.error ?? 'The stem could not be rendered.')
+            if (j.status === 'done' && bytes) return bytes
+            await new Promise((r) => setTimeout(r, 100))
+          }
+        } finally {
+          signal.removeEventListener('abort', stop)
+        }
+      }
+    }))
+  }
 }
 
 /**

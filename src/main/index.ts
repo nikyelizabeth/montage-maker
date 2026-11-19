@@ -178,6 +178,7 @@ import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioPro
 import { createLiveLoopFinder } from './library/loopFindLive'
 import { createLiveMusicAnalyser } from './library/musicAnalysisLive'
 import { registerMidiFileIpc } from './midiFileIpc'
+import { registerExchangeIpc } from './exchangeIpc'
 import { registerBurnAudioCdIpc } from './burnAudioCdIpc'
 import { registerBurnDataDiscIpc } from './burnDataDiscIpc'
 import { registerTrackTransferIpc } from './trackTransfer'
@@ -2404,6 +2405,7 @@ function registerIpc(): void {
     return { ok: true }
   })
   registerMidiFileIpc(handle)
+  registerExchangeIpc(handle)
   registerBurnAudioCdIpc(handle)
   registerBurnDataDiscIpc(handle)
   registerTrackTransferIpc(handle)

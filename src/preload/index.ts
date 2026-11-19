@@ -980,6 +980,13 @@ const api = {
       import: (): Promise<unknown> => ipcRenderer.invoke('music:midi:import'),
       export: (section: unknown): Promise<unknown> => ipcRenderer.invoke('music:midi:export', section)
     },
+    /** Exchange packages (R14-exchange-ui). The dialogs run in main; replies are `{ ok, ... }`. Editor window only. */
+    exchange: {
+      save: (section: unknown, refs: unknown, options: unknown): Promise<unknown> => ipcRenderer.invoke('music:exchange:save', section, refs, options),
+      open: (): Promise<unknown> => ipcRenderer.invoke('music:exchange:open'),
+      cancel: (): Promise<unknown> => ipcRenderer.invoke('music:exchange:cancel'),
+      onProgress: (cb: (p: { done: number; total: number; name: string }) => void): (() => void) => listen('music:exchange:progress', cb)
+    },
     /** Audio CD master image + burn (R12b). Dialogs run in main; the window gets opaque file tokens only. Editor window only. */
     audioCd: {
       addTracks: (): Promise<unknown> => ipcRenderer.invoke('music:cd:addTracks'),
