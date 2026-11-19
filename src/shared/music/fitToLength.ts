@@ -371,6 +371,27 @@ export function nudgeSeam(plan: FitPlan, beats: readonly number[], index: number
 }
 
 /**
+ * The same plan at another sample rate (e.g. made at a Library item's 44.1 kHz, applied to a 48 kHz Music Studio
+ * section). Seams and the target are rounded to the nearest sample; the crossfade and end fade keep their length in
+ * time. `sourceLength` (in the new rate) overrides the rounded source length, so the plan matches the clip exactly.
+ * Returns null when the rescaled plan is no longer valid. Additive helper: the planning rules are unchanged.
+ */
+export function rescalePlan(plan: FitPlan, sampleRate: number, sourceLength?: number): FitPlan | null {
+  if (!(sampleRate > 0)) return null
+  if (sampleRate === plan.sampleRate && (sourceLength === undefined || sourceLength === plan.sourceLength)) return plan
+  const k = sampleRate / plan.sampleRate
+  const r = (s: number): number => Math.round(s * k)
+  const len = sourceLength ?? r(plan.sourceLength)
+  if (!Number.isSafeInteger(len) || len <= 0) return null
+  const seams = plan.seams.map((s) => ({ out: Math.min(len, r(s.out)), in: Math.min(len, r(s.in)) }))
+  const targetSamples = Math.max(1, r(plan.targetSamples))
+  const planLength = lengthOf(seams, len)
+  const endFade = Math.max(1, r(plan.endFade))
+  const next: FitPlan = { ...plan, sampleRate, sourceLength: len, targetSamples, seams, crossfade: r(plan.crossfade), planLength, ...endingOf(planLength, targetSamples, sampleRate, endFade) }
+  return planIsValid(next) ? next : null
+}
+
+/**
  * Reference render of a plan: exactly `targetSamples` per channel, the clips from `planClips` mixed with the engine's
  * fade curve (equal power at seams and at the fade-out ending). Used by tests and the offline-parity check.
  */

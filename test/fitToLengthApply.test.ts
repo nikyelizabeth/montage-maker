@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { barLevelsDb, fitToLength, renderFit, type FitChord, type FitInput } from '../src/shared/music/fitToLength'
+import { barLevelsDb, fitToLength, renderFit, rescalePlan, type FitChord, type FitInput } from '../src/shared/music/fitToLength'
 import { FIT_UNDO_LABEL, fitInputForRange, fitPlanCommand } from '../src/shared/music/fitToLengthApply'
 import { applyMusicCommand, emptyMusicSection, type MusicSection } from '../src/shared/music/model'
 import { clipSourceFadeFields } from '../src/shared/audioGraph'
@@ -96,6 +96,45 @@ test('a trimmed clip is planned within its own range and keeps its source offset
   assert.equal(clips[0].sourceStart, from)
   const ref = renderFit([x.subarray(from, to)], plan)[0]
   assert.deepEqual(renderTrack(r.section, 0, plan.targetSamples), ref)
+})
+
+test('rescalePlan: a 44.1 kHz plan applies to a 48 kHz section with the same seams (±1 sample)', () => {
+  const k = 44100 / SR
+  const r = (s: number): number => Math.round(s * k)
+  const len44 = r(LEN)
+  const in44: FitInput = {
+    sampleRate: 44100,
+    lengthSamples: len44,
+    downbeats: downbeats.map(r),
+    chords: chords.map((c) => ({ ...c, startSample: r(c.startSample), endSample: r(c.endSample) })),
+    barLevelsDb: full.barLevelsDb
+  }
+  const plan44 = fitToLength(in44, r(LEN - 8 * BAR))[0]
+  assert.ok(plan44.seams.length >= 1)
+  const plan48 = rescalePlan(plan44, SR, LEN)
+  assert.ok(plan48)
+  assert.equal(plan48.sampleRate, SR)
+  assert.equal(plan48.sourceLength, LEN)
+  assert.ok(Math.abs(plan48.crossfade / SR - plan44.crossfade / 44100) <= 1 / SR)
+  plan48.seams.forEach((s, i) => {
+    // Each seam lands on the 48 kHz bar start it came from.
+    assert.ok(downbeats.some((d) => Math.abs(d - s.out) <= 1), `out ${s.out}`)
+    assert.ok(downbeats.some((d) => Math.abs(d - s.in) <= 1), `in ${s.in}`)
+    assert.ok(Math.abs(s.out - plan44.seams[i].out / k) <= 1)
+  })
+  assert.equal(plan48.ending, 'exact')
+  const s = section(0, LEN, 0)
+  assert.match((fitPlanCommand(s, 'c1', plan44) as { reason: string }).reason, /sample rate/)
+  const cmd = fitPlanCommand(s, 'c1', plan48)
+  assert.ok(!('reason' in cmd), 'reason' in cmd ? cmd.reason : '')
+  const res = applyMusicCommand(s, cmd)
+  assert.ok(res.ok)
+  const out = res.section.tracks[0].clips ?? []
+  assert.equal(out.length, plan48.seams.length + 1)
+  assert.deepEqual(renderTrack(res.section, 0, plan48.targetSamples), renderFit([x], plan48)[0])
+  // Same rate and length: unchanged object; a bad rate: null.
+  assert.equal(rescalePlan(plan48, SR), plan48)
+  assert.equal(rescalePlan(plan48, 0), null)
 })
 
 test('refusals: missing clip, other sample rate, changed clip, stretched clip; a refused batch changes nothing', () => {
