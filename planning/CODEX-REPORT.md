@@ -1,12 +1,10 @@
-# PREP-1.6.16
+# CE-debt
 Journey status: not assessed (Depends unmet).
 Agent: cursor
-Result: waiting (1st)
-Output: e808731a7
-Full report: planning/reports/PREP-1.6.16.md
+Result: waiting (6th; 2026-11-19 session 6)
+Output: (this commit)
+Full report: planning/reports/CE-debt.md
 
-- Depends QA-1.6.16: **not done** — report Result waiting (2nd); no `done (drafts)`; gates never started.
-- Underlying: REVIEW done (`75efb61af`); FIX-REVIEW-1.6.16-ml still queue-hold/`0200z1m`; H1 HIGH open.
-- No version bump, dist, NSIS vault check, or full npm test.
-- package.json remains 1.6.15. Status left ready.
-- ~428 entry dirty paths not committed.
+- Depends CE-help-demo-i18n: **not done** (still queue/0400a3 Status ready; itself Depends CE-keyboard-first, queue/0400a2 Status ready). Checkpoints not started.
+- No code change, no tests. Pre-existing dirty tree paths not committed.
+- Status left ready. Manager: 6th waiting — queue-hold decision.

@@ -1,20 +1,29 @@
-﻿## STATE (updated 2026-11-19T22:17:00Z by cursor)
-Last commit: 40ac54619 PREP-1.6.16: 2nd wait — QA-1.6.16 still not done (cursor)
-Done: none (prep not started — Depends unmet)
-Next action: stop Result: waiting (2nd); Depends QA-1.6.16 still not done (held FIX-REVIEW-1.6.16-ml / H1 HIGH); manager should hold PREP until QA done (drafts)
-Failing: none (not started)
-Files in progress (uncommitted): none for this task (entry tree dirty ~430 unrelated paths — not ours)
+﻿## STATE (updated 2026-11-19T22:22:04Z by cursor)
+Last commit: (pending this wait commit) CE-debt: 6th wait — Depends CE-help-demo-i18n still not done (cursor)
+Done: none
+Next action: manager to decide queue-hold (6th waiting); otherwise wait for CE-help-demo-i18n (queue/0400a3, itself Depends CE-keyboard-first queue/0400a2), then run checkpoint 1 (pick one DEBT.md item).
+Failing: none (not started; Depends unmet: CE-help-demo-i18n, not done as of 2026-11-19 session 6)
+Files in progress (uncommitted): none for this task after wait commit (pre-existing dirty tree listed in report; not committed)
 
 # Task
+
 Status: ready
-Model: sonnet
-Agents: claude-opus,cursor
-Id: PREP-1.6.16
-Release: 1.6.16
+Model: haiku
+Agents: claude-opus,claude,cursor
+Id: CE-debt
+Release: 1.6.17
 Lane: A
 Size: small
-Depends: QA-1.6.16
-Output: 40ac54619
+Depends: CE-help-demo-i18n
+Owns: docs/DEBT.md, docs/FLAGS.md, the one module of the debt item chosen (named at checkpoint 1)
+Must-not-touch: native/, anything outside the chosen item
+Tests: npm run typecheck; the module's covering tests; full npm test + build before last commit
+Patent: none known
+Common: COMMON.md
 
-# Goal
-Release prep for 1.6.16, same as PREP-1.6.15: only after QA report says Result: done (drafts) (or its rerun does). Bump version to 1.6.16 (package.json + lock), changelog/What's new. NSIS installer check: install to %TEMP% on desktop 2, 3 or 4 (never over the owner's install, profiles or keys), check the vault hash and that the vault stays dark without MM_KEY_VAULT, then silent-uninstall and remove temp data. Do not commit or package untracked strays (native/audio-service/src/PluginHost.cpp.tail.txt, vendor/ffmpeg-public-safe/, Testing/). Full npm test once. Report planning/reports/PREP-1.6.16.md.
+## Goal
+MT-1/MT-3 maintainability: take ONE bounded item from docs/DEBT.md that touches the edit/timeline modules (e.g. TimelineView.tsx size) or retire a flag whose retirement criteria in docs/FLAGS.md are met; record any new flag with retirement criteria. If the register has nothing relevant, write why and finish.
+
+## Checkpoints
+1. Pick the item and name exact files and acceptance. Done when written in the report.
+2. Do it with tests unchanged in meaning; never remove a recovery fallback. Done when tests are quoted.
