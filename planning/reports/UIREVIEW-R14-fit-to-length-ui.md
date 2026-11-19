@@ -39,5 +39,8 @@ Re-checked again: queue/0200a6b still `Status: queued`; no builder report, no `f
 Re-checked: queue/0200a6b still `Status: queued`; no builder report, no `fit-to-length-*.png`; `git log -8` has no Fit to length UI commit.
 Probable cause: 0200a6b has `Depends: R14-music-remix-to-length`, and that task's last CODEX-LOG line (754) is `Result: partial` (its UI/help remainder IS 0200a6b). The runner therefore treats 0200a6b's Depends as not done and skips it, then promotes this review (whose Depends is 0200a6b) — a loop. **Manager:** mark R14-music-remix-to-length done for dependency purposes (its engine/IPC scope is complete; the remainder is 0200a6b itself) or drop that Depends from 0200a6b, and move this review to queue-hold until 0200a6b is done.
 
+## Session 5 (2026-11-18, claude-opus): still waiting — deadlock unresolved
+Re-checked: `planning/queue/0200a6b-R14-fit-to-length-ui.md` still present (queued); Glob finds no `planning/reports/R14-fit-to-length-ui.md`; `git log -8` has no Fit to length UI commit since session 4 (only this task's waiting commits). Nothing new; the session-4 deadlock note stands. **Manager:** unblock 0200a6b (drop/satisfy its Depends R14-music-remix-to-length) and hold this review until 0200a6b is done.
+
 ## Follow-ups
 None created (waiting is not partial; the review file itself is the follow-up of 0200a6b).
