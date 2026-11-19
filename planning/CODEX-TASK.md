@@ -8,7 +8,7 @@ Files in progress (uncommitted): none of this task's (pre-existing dirty plannin
 # Task
 
 Status: done
-Output: see `git log -1` (FIX-UIREVIEW-FIX-REVIEW-1.6.16-ml commit)
+Output: ed5e28baf
 Model: opus
 Agents: claude-opus
 Id: FIX-UIREVIEW-FIX-REVIEW-1.6.16-ml
