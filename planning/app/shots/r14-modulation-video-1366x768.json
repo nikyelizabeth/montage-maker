@@ -1,6 +1,10 @@
 {
   "size": "1366x768",
   "shots": [
+    "r14-modulation-video-control-frameA-1366x768.png",
+    "r14-modulation-video-control-frameB-1366x768.png",
+    "r14-modulation-video-lane-frameA-1366x768.png",
+    "r14-modulation-video-lane-frameB-1366x768.png",
     "r14-modulation-video-mirage-1366x768.png",
     "r14-modulation-video-state-off-mirage-1366x768.png",
     "r14-modulation-video-state-follower-mirage-1366x768.png",
@@ -36,6 +40,136 @@
     "r14-modulation-video-ctrlk-mirage-1366x768.png",
     "r14-modulation-video-ctrlk-focus-mirage-1366x768.png"
   ],
+  "control": {
+    "a": [
+      96,
+      97,
+      99,
+      100,
+      96,
+      97,
+      99,
+      100,
+      101,
+      101,
+      104,
+      105,
+      101,
+      101,
+      104,
+      105
+    ],
+    "b": [
+      96,
+      97,
+      99,
+      100,
+      96,
+      97,
+      99,
+      100,
+      101,
+      101,
+      104,
+      105,
+      101,
+      101,
+      104,
+      105
+    ],
+    "drop": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "lane": {
+    "a": [
+      96,
+      97,
+      99,
+      100,
+      96,
+      97,
+      99,
+      100,
+      101,
+      101,
+      104,
+      105,
+      101,
+      101,
+      104,
+      105
+    ],
+    "b": [
+      0,
+      0,
+      99,
+      100,
+      0,
+      0,
+      99,
+      100,
+      101,
+      101,
+      104,
+      105,
+      101,
+      101,
+      104,
+      105
+    ],
+    "drop": [
+      96,
+      97,
+      0,
+      0,
+      96,
+      97,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ]
+  },
+  "laneExtra": [
+    96,
+    97,
+    0,
+    0,
+    96,
+    97,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
   "off": [
     {
       "id": "m-step",
@@ -64,6 +198,13 @@
       "rows": [],
       "add": false,
       "follower": null
+    },
+    {
+      "id": "m-lane",
+      "section": false,
+      "rows": [],
+      "add": false,
+      "follower": null
     }
   ],
   "on": [
@@ -77,7 +218,7 @@
         },
         {
           "name": "Main · Size",
-          "why": "ℹModulating a single video layer is not available yet. Choose the whole picture."
+          "why": null
         }
       ],
       "add": true,
@@ -108,13 +249,51 @@
       "rows": [],
       "add": true,
       "follower": null
+    },
+    {
+      "id": "m-lane",
+      "section": true,
+      "rows": [
+        {
+          "name": "Main · Opacity",
+          "why": null
+        }
+      ],
+      "add": true,
+      "follower": null
     }
   ],
+  "targets": {
+    "label": "Apply to",
+    "options": [
+      [
+        "output",
+        "Picture"
+      ],
+      [
+        "p1",
+        "Main"
+      ],
+      [
+        "p2",
+        "B-roll"
+      ],
+      [
+        "p3",
+        "B-roll 2"
+      ],
+      [
+        "p4",
+        "B-roll 3"
+      ]
+    ]
+  },
   "group": [
     {
       "kids": [
         "head",
         "rows",
+        "target",
         "add"
       ],
       "border": 1,
@@ -127,6 +306,7 @@
       "kids": [
         "head",
         "rows",
+        "target",
         "add"
       ],
       "border": 1,
@@ -149,6 +329,20 @@
     {
       "kids": [
         "head",
+        "target",
+        "add"
+      ],
+      "border": 1,
+      "head": "Modulate picture",
+      "labelled": true,
+      "addLabel": "Add",
+      "paragraphs": 0
+    },
+    {
+      "kids": [
+        "head",
+        "rows",
+        "target",
         "add"
       ],
       "border": 1,
@@ -166,9 +360,22 @@
       "Picture · Saturation"
     ]
   },
+  "laneAdd": {
+    "rows": [
+      {
+        "name": "Main · Opacity",
+        "why": null
+      },
+      {
+        "name": "Main · Position left/right",
+        "why": null
+      }
+    ]
+  },
   "undo": [
     "Picture · Opacity",
-    "Main · Size"
+    "Main · Size",
+    "Picture · Saturation"
   ],
   "undoNote": "Ctrl+Z while the dialog is open (informational; undo naming is unit-tested)",
   "tab": [
@@ -189,6 +396,66 @@
   },
   "passAll": true,
   "results": [
+    {
+      "name": "Preview: lane p1 fades between frame A and B only with its lane binding (control without it)",
+      "pass": true,
+      "detail": {
+        "extra": [
+          96,
+          97,
+          0,
+          0,
+          96,
+          97,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "control": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "lane": [
+          96,
+          97,
+          0,
+          0,
+          96,
+          97,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
     {
       "name": "Music Video full mixer shows the song mix",
       "pass": true,
@@ -233,6 +500,13 @@
           "rows": [],
           "add": false,
           "follower": null
+        },
+        {
+          "id": "m-lane",
+          "section": false,
+          "rows": [],
+          "add": false,
+          "follower": null
         }
       ]
     },
@@ -254,7 +528,7 @@
             },
             {
               "name": "Main · Size",
-              "why": "ℹModulating a single video layer is not available yet. Choose the whole picture."
+              "why": null
             }
           ],
           "add": true,
@@ -285,11 +559,23 @@
           "rows": [],
           "add": true,
           "follower": null
+        },
+        {
+          "id": "m-lane",
+          "section": true,
+          "rows": [
+            {
+              "name": "Main · Opacity",
+              "why": null
+            }
+          ],
+          "add": true,
+          "follower": null
         }
       ]
     },
     {
-      "name": "step card: Picture · Opacity plays; the lane row has the timeline name (not \"p1\") and says it is not drawn yet",
+      "name": "step card: Picture · Opacity plays; the lane row has the timeline name (not \"p1\") and plays too (no notice)",
       "pass": true,
       "detail": {
         "id": "m-step",
@@ -301,11 +587,56 @@
           },
           {
             "name": "Main · Size",
-            "why": "ℹModulating a single video layer is not available yet. Choose the whole picture."
+            "why": null
           }
         ],
         "add": true,
         "follower": null
+      }
+    },
+    {
+      "name": "lane card: the lane fade row plays (no single-layer notice)",
+      "pass": true,
+      "detail": {
+        "id": "m-lane",
+        "section": true,
+        "rows": [
+          {
+            "name": "Main · Opacity",
+            "why": null
+          }
+        ],
+        "add": true,
+        "follower": null
+      }
+    },
+    {
+      "name": "\"Apply to\" lists Picture, then the timeline lanes by name",
+      "pass": true,
+      "detail": {
+        "label": "Apply to",
+        "options": [
+          [
+            "output",
+            "Picture"
+          ],
+          [
+            "p1",
+            "Main"
+          ],
+          [
+            "p2",
+            "B-roll"
+          ],
+          [
+            "p3",
+            "B-roll 2"
+          ],
+          [
+            "p4",
+            "B-roll 3"
+          ]
+        ]
       }
     },
     {
@@ -327,6 +658,7 @@
           "kids": [
             "head",
             "rows",
+            "target",
             "add"
           ],
           "border": 1,
@@ -339,6 +671,7 @@
           "kids": [
             "head",
             "rows",
+            "target",
             "add"
           ],
           "border": 1,
@@ -361,6 +694,20 @@
         {
           "kids": [
             "head",
+            "target",
+            "add"
+          ],
+          "border": 1,
+          "head": "Modulate picture",
+          "labelled": true,
+          "addLabel": "Add",
+          "paragraphs": 0
+        },
+        {
+          "kids": [
+            "head",
+            "rows",
+            "target",
             "add"
           ],
           "border": 1,
@@ -411,13 +758,29 @@
       }
     },
     {
+      "name": "Apply to a lane + Position left/right adds a lane row that plays",
+      "pass": true,
+      "detail": {
+        "rows": [
+          {
+            "name": "Main · Opacity",
+            "why": null
+          },
+          {
+            "name": "Main · Position left/right",
+            "why": null
+          }
+        ]
+      }
+    },
+    {
       "name": "mirage 100%: dialog inside the window, rows inside their cards, no sideways scroll",
       "pass": true,
       "detail": {
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           373,
           93,
@@ -471,7 +834,7 @@
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           373,
           93,
@@ -492,7 +855,7 @@
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           373,
           93,
@@ -513,7 +876,7 @@
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           373,
           93,
@@ -567,7 +930,7 @@
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           373,
           93,
@@ -588,7 +951,7 @@
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           373,
           93,
@@ -609,7 +972,7 @@
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           373,
           93,
@@ -663,7 +1026,7 @@
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           218,
           24,
@@ -717,7 +1080,7 @@
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           218,
           24,
@@ -738,7 +1101,7 @@
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           218,
           24,
@@ -759,7 +1122,7 @@
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           218,
           24,
@@ -813,7 +1176,7 @@
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           218,
           24,
@@ -834,7 +1197,7 @@
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           218,
           24,
@@ -855,7 +1218,7 @@
         "inside": true,
         "hScroll": false,
         "rowsInCards": true,
-        "rows": 3,
+        "rows": 5,
         "dialog": [
           218,
           24,

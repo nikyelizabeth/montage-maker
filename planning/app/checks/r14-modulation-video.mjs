@@ -1,4 +1,6 @@
 // check: regression owner=R14-modulation-video-b retire-after=never
+// R14-modulation-video-c: panel lanes are drawn: a lane row plays (no notice), "Apply to" lists Picture + the timeline lanes,
+// and the Preview fades lane p1 between frame A and B only with its lane binding (control project without it).
 // "Modulate picture" (Labs labs.pictureModulation) in the Music Video studio's Modulation dialog: hidden with the flag off,
 // shown on every modulator card with it on; notices (single layer not drawn yet, audio follower, switched off); adding a
 // picture setting is one command; Ctrl K finds "Modulate picture…" and opens the dialog. Shots in 7 themes at 100% and 150%.
@@ -82,13 +84,53 @@ try {
     { id: 'm-step', name: 'Step sequence 1', kind: 'step', bipolar: false, stepBeats: 1, steps: [0, 1], targets: [] },
     { id: 'm-off', name: 'LFO 1', kind: 'lfo', bipolar: true, shape: 'sine', rateHz: 1, enabled: false, targets: [] },
     { id: 'm-fol', name: 'Audio follower 1', kind: 'follower', bipolar: false, source: { track: 't1' }, targets: [] },
-    { id: 'm-empty', name: 'LFO 2', kind: 'lfo', bipolar: false, shape: 'sine', rateHz: 2, targets: [] }
+    { id: 'm-empty', name: 'LFO 2', kind: 'lfo', bipolar: false, shape: 'sine', rateHz: 2, targets: [] },
+    // R14-modulation-video-c: two-beat steps (0 on beats 0-1, 1 on beats 2-3) fade lane p1; m-step is on the same step at A and B
+    { id: 'm-lane', name: 'Step sequence 2', kind: 'step', bipolar: false, stepBeats: 2, steps: [0, 1], targets: [] }
   ]
-  s.visualModulation = [
+  const base = [
     { modulator: 'm-step', layer: 'output', prop: 'opacity', depth: -0.5 },
     { modulator: 'm-step', layer: 'p1', prop: 'scale', depth: 0.2 },
     { modulator: 'm-off', layer: 'output', prop: 'blur', depth: 0.2 }
   ]
+  const laneFade = { modulator: 'm-lane', layer: 'p1', prop: 'opacity', depth: -1 }
+
+  // Preview moves lane p1 (cp2): frames A (0.25 s, beat 0.5) and B (1.25 s, beat 2.5) with and without the lane fade.
+  // m-step (whole picture, lane size) is on step 0 at both frames, so only m-lane differs between A and B.
+  const blocks = (t) => `const e = window.__mmPreview; e.pause(); e.seek(${t}); await e.settled(15000); await new Promise((r) => setTimeout(r, 300))
+    const c = e.canvas; const g = document.createElement('canvas'); g.width = c.width; g.height = c.height; const x = g.getContext('2d'); x.drawImage(c, 0, 0)
+    const d = x.getImageData(0, 0, g.width, g.height).data; const N = 4; const sum = new Array(N * N).fill(0), cnt = new Array(N * N).fill(0)
+    for (let y = 0; y < g.height; y += 2) for (let X = 0; X < g.width; X += 2) { const i = (y * g.width + X) * 4; const b = Math.min(N - 1, Math.floor(y * N / g.height)) * N + Math.min(N - 1, Math.floor(X * N / g.width)); sum[b] += (d[i] + d[i + 1] + d[i + 2]) / 3; cnt[b]++ }
+    return { means: sum.map((v, i) => Math.round(v / Math.max(1, cnt[i]))), png: g.toDataURL('image/png') }`
+  // the Preview canvas itself (the page may show another step; the engine still draws every frame it is asked for)
+  const canvasShot = (name, r) => {
+    if (!r?.png) return
+    const f = path.join(shotsDir, `r14-modulation-video-${name}-${size}.png`)
+    fs.writeFileSync(f, Buffer.from(r.png.replace(/^data:image\/png;base64,/, ''), 'base64'))
+    out.shots.push(path.basename(f))
+  }
+  const pair = async (name, list) => {
+    project.music = { ...s, visualModulation: list }
+    const f = app.path(`r14mv-${name}.montage.json`)
+    fs.writeFileSync(f, JSON.stringify(project))
+    await app.open(f, { music: true })
+    await wait(1500)
+    const ra = await app.ev(blocks(0.25), 30000)
+    canvasShot(`${name}-frameA`, ra)
+    const rb = await app.ev(blocks(1.25), 30000)
+    canvasShot(`${name}-frameB`, rb)
+    const a = ra?.means
+    const b = rb?.means
+    return { a, b, drop: a && b ? a.map((v, i) => v - b[i]) : null }
+  }
+  out.control = await pair('control', base)
+  out.lane = await pair('lane', [...base, laneFade])
+  // the lane's cells get darker from A to B only with the lane fade (beyond what the footage itself does in the control)
+  const extra = out.lane.drop && out.control.drop ? out.lane.drop.map((v, i) => v - out.control.drop[i]) : []
+  out.laneExtra = extra
+  check('Preview: lane p1 fades between frame A and B only with its lane binding (control without it)', extra.length === 16 && Math.max(...extra) > 25, { extra, control: out.control.drop, lane: out.lane.drop })
+
+  s.visualModulation = [...base, laneFade]
   project.music = s
   fs.writeFileSync(file, JSON.stringify(project))
   await app.open(file, { music: true })
@@ -100,7 +142,7 @@ try {
   // flag off: the dialog has no picture section
   check('Modulation… opens in Music Video', await openDialog())
   out.off = await app.ev(picture)
-  check('Labs off: no "Modulate picture" anywhere', out.off?.length === 4 && out.off.every((c) => !c.section), out.off)
+  check('Labs off: no "Modulate picture" anywhere', out.off?.length === 5 && out.off.every((c) => !c.section), out.off)
   await closeDialog()
 
   // flag on
@@ -108,16 +150,20 @@ try {
   check('dialog opens again', await openDialog())
   out.on = await app.ev(picture)
   const card = (id) => out.on?.find((c) => c.id === id)
-  check('Labs on: every card has the picture section', out.on?.length === 4 && out.on.every((c) => c.section), out.on)
-  check('step card: Picture · Opacity plays; the lane row has the timeline name (not "p1") and says it is not drawn yet', card('m-step')?.rows.some((r) => r.name === 'Picture · Opacity' && !r.why) && card('m-step')?.rows.some((r) => /^(Main|Panel 1 - .+) · Size$/.test(r.name) && /single video layer/i.test(r.why ?? '')) && !card('m-step')?.rows.some((r) => /\bp1\b/.test(r.name)), card('m-step'))
+  check('Labs on: every card has the picture section', out.on?.length === 5 && out.on.every((c) => c.section), out.on)
+  check('step card: Picture · Opacity plays; the lane row has the timeline name (not "p1") and plays too (no notice)', card('m-step')?.rows.some((r) => r.name === 'Picture · Opacity' && !r.why) && card('m-step')?.rows.some((r) => /^(Main|Panel 1 - .+) · Size$/.test(r.name) && !r.why) && !card('m-step')?.rows.some((r) => /\bp1\b/.test(r.name)), card('m-step'))
+  check('lane card: the lane fade row plays (no single-layer notice)', card('m-lane')?.rows.length === 1 && /^(Main|Panel 1 - .+) · Opacity$/.test(card('m-lane').rows[0].name) && !card('m-lane').rows[0].why, card('m-lane'))
+  // "Apply to": Picture first, then the timeline's lanes by their timeline names (never "p1")
+  out.targets = await app.ev(`const sel = document.querySelector('${DLG} [data-mod-id="m-empty"] select[data-testid="mod-picture-target"]'); return sel ? { label: sel.closest('.ui-textfield')?.querySelector('label')?.textContent ?? null, options: [...sel.options].map((o) => [o.value, o.textContent]) } : null`)
+  check('"Apply to" lists Picture, then the timeline lanes by name', out.targets?.label === 'Apply to' && out.targets.options[0]?.[1] === 'Picture' && out.targets.options.length >= 2 && out.targets.options.slice(1).every(([v, t]) => /^p\d+$/.test(v) && !/\bp\d+\b/.test(t)), out.targets)
   check('empty card: picker offers "Choose a picture setting…"', !!card('m-empty')?.add && card('m-empty')?.rows.length === 0 && await app.ev(`return document.querySelector('${DLG} [data-mod-id="m-empty"] select[data-testid="mod-picture-add"] option')?.textContent === 'Choose a picture setting…'`), card('m-empty'))
   // group: divider + heading first, then the rows, then the "Add" picker (no paragraph text)
   out.group = await app.ev(`return [...document.querySelectorAll('${DLG} [data-testid="mod-picture"]')].map((g) => {
-    const kids = [...g.children].map((k) => k.matches('[data-testid="mod-picture-head"]') ? 'head' : k.matches('ul') ? 'rows' : k.querySelector('select[data-testid="mod-picture-add"]') ? 'add' : k.matches('.ui-notice, [data-testid="mod-picture-follower"]') || k.querySelector('[data-testid="mod-picture-follower"]') ? 'notice' : k.tagName.toLowerCase())
+    const kids = [...g.children].map((k) => k.matches('[data-testid="mod-picture-head"]') ? 'head' : k.matches('ul') ? 'rows' : k.querySelector('select[data-testid="mod-picture-add"]') ? 'add' : k.querySelector('select[data-testid="mod-picture-target"]') ? 'target' : k.matches('.ui-notice, [data-testid="mod-picture-follower"]') || k.querySelector('[data-testid="mod-picture-follower"]') ? 'notice' : k.tagName.toLowerCase())
     const cs = getComputedStyle(g); const head = g.querySelector('[data-testid="mod-picture-head"]')
     return { kids, border: parseFloat(cs.borderTopWidth), head: head?.textContent, labelled: g.getAttribute('aria-labelledby') === head?.id, addLabel: g.querySelector('select[data-testid="mod-picture-add"]')?.closest('.ui-textfield')?.querySelector('label')?.textContent ?? null, paragraphs: g.querySelectorAll('p').length }
   })`)
-  check('picture group: divider, heading "Modulate picture" first, rows, then the "Add" picker; no paragraph', out.group?.length === 4 && out.group.every((x) => x.kids[0] === 'head' && x.head === 'Modulate picture' && x.labelled && x.border > 0 && x.paragraphs === 0 && (x.kids.indexOf('rows') < 0 || x.kids.indexOf('rows') === 1) && (x.addLabel === null || (x.addLabel === 'Add' && x.kids[x.kids.length - 1] === 'add'))), out.group)
+  check('picture group: divider, heading "Modulate picture" first, rows, then the "Add" picker; no paragraph', out.group?.length === 5 && out.group.every((x) => x.kids[0] === 'head' && x.head === 'Modulate picture' && x.labelled && x.border > 0 && x.paragraphs === 0 && (x.kids.indexOf('rows') < 0 || x.kids.indexOf('rows') === 1) && (x.addLabel === null || (x.addLabel === 'Add' && x.kids[x.kids.length - 1] === 'add'))), out.group)
   check('switched-off LFO: its blur row has a notice', card('m-off')?.rows.some((r) => /Blur/.test(r.name) && !!r.why), card('m-off'))
   check('audio follower: notice instead of the picture picker', /audio follower cannot move picture/i.test(card('m-fol')?.follower ?? '') && !card('m-fol')?.add, card('m-fol'))
   // add Saturation on the step card (one setVisualModulation command)
@@ -127,6 +173,15 @@ try {
     await new Promise((r) => setTimeout(r, 600))
     return { sel: true, rows: [...document.querySelectorAll('${DLG} [data-mod-id="m-step"] [data-testid="mod-picture-row"] .mod-target-name')].map((x) => x.textContent) }`)
   check('choosing Saturation adds a "Picture · Saturation" row', out.added?.rows?.includes('Picture · Saturation'), out.added)
+  // R14-modulation-video-c: Apply to = the first lane, then a setting -> a lane row that plays
+  out.laneAdd = await app.ev(`const pick = (sel, v) => { const set = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set; set.call(sel, v); sel.dispatchEvent(new Event('change', { bubbles: true })) }
+    const card = () => document.querySelector('${DLG} [data-mod-id="m-lane"]')
+    const t = card()?.querySelector('select[data-testid="mod-picture-target"]'); if (!t) return { target: false }
+    pick(t, 'p1'); await new Promise((r) => setTimeout(r, 300))
+    const a = card()?.querySelector('select[data-testid="mod-picture-add"]'); if (!a) return { add: false }
+    pick(a, 'positionX'); await new Promise((r) => setTimeout(r, 600))
+    return { rows: [...card().querySelectorAll('[data-testid="mod-picture-row"]')].map((r) => ({ name: r.querySelector('.mod-target-name')?.textContent, why: r.querySelector('[data-testid="mod-picture-why"]')?.textContent ?? null })) }`)
+  check('Apply to a lane + Position left/right adds a lane row that plays', out.laneAdd?.rows?.some((r) => /^(Main|Panel 1 - .+) · Position left\/right$/.test(r.name) && !r.why), out.laneAdd)
   out.undo = await app.ev(`document.activeElement?.blur?.(); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })); await new Promise((r) => setTimeout(r, 600)); return [...document.querySelectorAll('${DLG} [data-mod-id="m-step"] [data-testid="mod-picture-row"] .mod-target-name')].map((x) => x.textContent)`)
   out.undoNote = 'Ctrl+Z while the dialog is open (informational; undo naming is unit-tested)'
 

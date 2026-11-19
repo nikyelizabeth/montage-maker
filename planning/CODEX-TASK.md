@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) cp2 Preview lane modulation (cp1 = fa7dea845)
-Done: cp1, cp2 (code + unit test; its harness shot pair is taken in the cp3 harness run)
-Next action: cp3 UI: lane targets in modulatePicture.tsx, drop the single-layer notice for p1.., extend planning/app/checks/r14-modulation-video.mjs (lane shot pair frame A vs B + themes).
+Last commit: (this commit) cp3 UI "Apply to" + harness (cp1 = fa7dea845, cp2 = d01dee255)
+Done: cp1, cp2, cp3 (harness 1366x768 + 1440x900 passAll incl. Preview lane A/B pair)
+Next action: cp4 help page docs/help/music-video/music-driven-visuals.md (lanes, limits) + COVERAGE row; then full npm test + build, MAP, report, follow-ups (UIREVIEW).
 Failing: none
 Files in progress (uncommitted): none (dirty planning/app/shots/*, planning/CODEX-TASK.md history etc. from other sessions are not this task's)
 

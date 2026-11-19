@@ -4,7 +4,8 @@
  * Dark: shown only in the Music Video studio while the Labs flag `labs.pictureModulation` is on. Every edit is one
  * `setVisualModulation` command (a Depth drag is one coalesced undo step). Notices come from `prepareVisualModulation`'s
  * report (the same evaluation Preview and export use): removed modulator, audio follower, switched off, empty song; a
- * binding on a single video layer (not drawn yet) says so. Uses the dialog's own row layout (mod-target) and shared controls.
+ * binding on a layer that is neither the picture nor a timeline lane (not drawn) says so. "Apply to" picks the whole picture
+ * or one timeline lane (R14-modulation-video-c). Uses the dialog's own row layout (mod-target) and shared controls.
  */
 import { useEffect, useId, useMemo, useState } from 'react'
 import { timelinePanelLabel } from '../../../../shared/montage/panelName'
@@ -14,7 +15,8 @@ import type { Modulator } from '../../../../shared/music/modulation'
 import type { ModCurve } from '../../../../shared/music/modulationModel'
 import { defaultSync } from '../../../../shared/music/timebase'
 import { prepareVisualModulation, putVisualBinding, readVisualModulation, removeVisualBinding, VISUAL_MOD_NOTICE } from '../../../../shared/music/visualModulation'
-import { VISUAL_LAYER_NOTICE } from '../../../../shared/music/visualModTrack'
+import { isLaneLayer, VISUAL_LAYER_NOTICE } from '../../../../shared/music/visualModTrack'
+import { panelId } from '../../../../shared/montage/ids'
 import {
   PICTURE_MOD_LABS_ID, VISUAL_OUTPUT_LAYER, VISUAL_PROP_IDS, VISUAL_PROP_LABELS, visualBindingKey, type VisualModBinding
 } from '../../../../shared/music/visualModulationModel'
@@ -44,7 +46,8 @@ export function pictureModNotices(section: MusicSection): Record<string, string>
   const out: Record<string, string> = { ...report }
   for (const b of readVisualModulation(section)) {
     const key = visualBindingKey(b)
-    if (!out[key] && b.layer !== VISUAL_OUTPUT_LAYER) out[key] = VISUAL_LAYER_NOTICE
+    // The whole picture and panel lanes are drawn (R14-modulation-video-c); any other layer is kept but not drawn.
+    if (!out[key] && b.layer !== VISUAL_OUTPUT_LAYER && !isLaneLayer(b.layer)) out[key] = VISUAL_LAYER_NOTICE
   }
   return out
 }
@@ -84,9 +87,18 @@ export function ModulatePicture(p: { section: MusicSection; m: Modulator; run: R
   const { section, m, run } = p
   const notices = useMemo(() => pictureModNotices(section), [section])
   const mine = readVisualModulation(section).filter((b) => b.modulator === m.id)
-  const taken = new Set(mine.filter((b) => b.layer === VISUAL_OUTPUT_LAYER).map((b) => b.prop))
+  const project = useProjectState().project
+  const panels = project.panels
+  // Targets: the whole picture, then every timeline lane (ScenePanel ids p1, p2, ...: the same lane in every scene).
+  const laneCount = Math.max(0, ...project.arrangement.scenes.map((s) => s.panels.length))
+  const targets = [
+    { value: VISUAL_OUTPUT_LAYER, label: 'Picture' },
+    ...Array.from({ length: laneCount }, (_, i) => ({ value: panelId(i), label: pictureLayerName(panelId(i), panels) }))
+  ]
+  const [chosen, setTarget] = useState<string>(VISUAL_OUTPUT_LAYER)
+  const target = targets.some((t) => t.value === chosen) ? chosen : VISUAL_OUTPUT_LAYER
+  const taken = new Set(mine.filter((b) => b.layer === target).map((b) => b.prop))
   const free = VISUAL_PROP_IDS.filter((x) => !taken.has(x)).map((x) => ({ value: x, label: VISUAL_PROP_LABELS[x] }))
-  const panels = useProjectState().project.panels
   const order = [...new Set(readVisualModulation(section).map((b) => b.layer).filter((l) => l !== VISUAL_OUTPUT_LAYER && !/^p\d+$/.test(l)))]
   const headingId = `${useId()}-head`
   return (
@@ -99,11 +111,18 @@ export function ModulatePicture(p: { section: MusicSection; m: Modulator; run: R
       ) : null}
       {m.kind === 'follower'
         ? <Notice tone="neutral" testId="mod-picture-follower">{VISUAL_MOD_NOTICE.followerVisual}</Notice>
-        : free.length
-          ? <Select label="Add" testId="mod-picture-add" value=""
-              options={[{ value: '', label: mine.length ? 'Add a picture setting…' : 'Choose a picture setting…' }, ...free]}
-              onChange={(v) => { const prop = VISUAL_PROP_IDS.find((x) => x === v); if (prop) run(putVisualBinding(section, { modulator: m.id, layer: VISUAL_OUTPUT_LAYER, prop, depth: m.bipolar ? 0.25 : 0.5 })) }} />
-          : null}
+        : (
+          <>
+            {targets.length > 1
+              ? <Select label="Apply to" testId="mod-picture-target" value={target} options={targets} onChange={setTarget} />
+              : null}
+            {free.length
+              ? <Select label="Add" testId="mod-picture-add" value=""
+                  options={[{ value: '', label: mine.length ? 'Add a picture setting…' : 'Choose a picture setting…' }, ...free]}
+                  onChange={(v) => { const prop = VISUAL_PROP_IDS.find((x) => x === v); if (prop) run(putVisualBinding(section, { modulator: m.id, layer: target, prop, depth: m.bipolar ? 0.25 : 0.5 })) }} />
+              : null}
+          </>
+        )}
     </div>
   )
 }
