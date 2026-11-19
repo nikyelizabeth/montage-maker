@@ -35,5 +35,9 @@ Re-checked: `planning/queue/0200a6b-R14-fit-to-length-ui.md` still `Status: queu
 ## Session 3 (2026-11-18, claude-opus): still waiting
 Re-checked again: queue/0200a6b still `Status: queued`; no builder report, no `fit-to-length-*.png` shots; `git log -8` has no Fit to length UI commit. Third `waiting`: the runner's queue-hold rule (2026-11-10 12:18) did not move this task. Manager: please move this review to queue-hold (or run 0200a6b first) so lane A stops re-promoting it. No other in-scope step exists (Owns allows only the review report/shots/one fix task, all of which need the built dialog).
 
+## Session 4 (2026-11-18, claude-opus): still waiting — likely deadlock
+Re-checked: queue/0200a6b still `Status: queued`; no builder report, no `fit-to-length-*.png`; `git log -8` has no Fit to length UI commit.
+Probable cause: 0200a6b has `Depends: R14-music-remix-to-length`, and that task's last CODEX-LOG line (754) is `Result: partial` (its UI/help remainder IS 0200a6b). The runner therefore treats 0200a6b's Depends as not done and skips it, then promotes this review (whose Depends is 0200a6b) — a loop. **Manager:** mark R14-music-remix-to-length done for dependency purposes (its engine/IPC scope is complete; the remainder is 0200a6b itself) or drop that Depends from 0200a6b, and move this review to queue-hold until 0200a6b is done.
+
 ## Follow-ups
 None created (waiting is not partial; the review file itself is the follow-up of 0200a6b).
