@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: (this commit) cp1 export lane modulation
-Done: cp1
-Next action: cp2 Preview: engine.paintShot combines the lane state with the clip kf (combine rule + unit test), harness shot pair.
+Last commit: (this commit) cp2 Preview lane modulation (cp1 = fa7dea845)
+Done: cp1, cp2 (code + unit test; its harness shot pair is taken in the cp3 harness run)
+Next action: cp3 UI: lane targets in modulatePicture.tsx, drop the single-layer notice for p1.., extend planning/app/checks/r14-modulation-video.mjs (lane shot pair frame A vs B + themes).
 Failing: none
 Files in progress (uncommitted): none (dirty planning/app/shots/*, planning/CODEX-TASK.md history etc. from other sessions are not this task's)
 

@@ -48,7 +48,8 @@ import { blurSigma, COMPOSITE, cssFilter, filterFrame, paint, type PanelPaint } 
 import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoders'
 import { transitionGL } from './transitiongl'
 import { visualAt, visualKeyframes } from '../../../shared/montage/kfVisual'
-import { PictureModulation } from './visualModPreview'
+import { combineLaneMod, modFilter, PictureModulation } from './visualModPreview'
+import type { VisualModState } from '../../../shared/music/visualModTrack'
 
 /** One clip of a panel at one frame. `want` is set for videos whose proxy is ready. */
 interface Shot {
@@ -1309,8 +1310,10 @@ export class PreviewEngine {
       // A panel has two video decks; inside a scene transition the other scene may need one of them.
       const free = mode.role === 'solo' || (mode.role === 'active' ? !mode.partners[i] : !mode.activeVideos.has(i))
       const j = free ? joinAt(this.laneJoins(lane).joins, L) : null
+      // Music-driven lane modulation (R14-modulation-video-c), at the output frame the export's scene window gives it.
+      const mod = this.pictureMod.laneAt(p, panel.id, sceneFrames(scene, fps).f0 + localFrame)
       const draw = (shot: Shot, deck: Deck): PanelPaint => {
-        const r = this.paintShot(i, panel, rect, framing, shot, deck)
+        const r = this.paintShot(i, panel, rect, framing, shot, deck, mod)
         if (!r.exact) inexact()
         if (r.video) videos.add(i)
         return r.paint
@@ -1348,7 +1351,9 @@ export class PreviewEngine {
     rect: PxRect,
     framing: { fit: FitMode; focusX: number; focusY: number },
     shot: Shot,
-    deck: Deck
+    deck: Deck,
+    /** The lane's music-driven modulation at this frame (none: the clip's own keyframes only). */
+    mod?: VisualModState
   ): { paint: PanelPaint; exact: boolean; video: boolean } {
     const p = this.project!
     const fps = p.render.fps
@@ -1371,8 +1376,11 @@ export class PreviewEngine {
       const flip = it ? combineFlips(panel.flip, shot.clip?.flip ?? 'none') : panel.flip
       // Picture keyframes (K1d): the same sampler as the export, at the clip-local time of the frame shown.
       const vk = it ? visualKeyframes(shot.clip?.kf) : undefined
-      const kf = vk ? visualAt(vk, (shot.k ?? 0) / fps) : undefined
-      return { rect, flip, frame: null, filter: 'none', fit, focusX: reframe.focusX, focusY: reframe.focusY, blur, crop, ...(kf ? { kf } : {}), ...extra }
+      const clipKf = vk ? visualAt(vk, (shot.k ?? 0) / fps) : undefined
+      // The lane's modulation on top (position adds, scale/opacity multiply, rotation adds; colour/blur as a cell filter).
+      const mf = it && mod ? modFilter(mod, this.scale) : 'none'
+      const kf = it ? (combineLaneMod(clipKf, mod) ?? (mf !== 'none' ? visualAt(undefined, 0) : undefined)) : undefined
+      return { rect, flip, frame: null, filter: 'none', fit, focusX: reframe.focusX, focusY: reframe.focusY, blur, crop, ...(kf ? { kf } : {}), ...(mf !== 'none' ? { modFilter: mf } : {}), ...extra }
     }
     if (!shot.clip || !item) return { paint: paintOf({}), exact: true, video: false }
     const d = shot.clip.dynamic

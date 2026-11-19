@@ -17,7 +17,9 @@ import { sceneFrames } from '../src/shared/montage/resolve'
 import { applyMusicCommand, type MusicCommand, type MusicSection } from '../src/shared/music/model'
 import type { Modulator } from '../src/shared/music/modulation'
 import type { VisualModBinding } from '../src/shared/music/visualModulation'
-import { isLaneLayer, laneTracks, pictureModulation, sliceVisualKeys, unappliedLayers, visualModAt, type VisualModKeys } from '../src/shared/music/visualModTrack'
+import { isLaneLayer, laneTracks, pictureModulation, sliceVisualKeys, unappliedLayers, visualModAt, visualModGeometry, type VisualModKeys } from '../src/shared/music/visualModTrack'
+import { visualAt } from '../src/shared/montage/kfVisual'
+import { combineLaneMod, modFilter } from '../src/renderer/src/preview/visualModPreview'
 import { VISUAL_PROP_IDS } from '../src/shared/music/visualModulationModel'
 import { scenePlans } from './sceneFixture'
 
@@ -122,6 +124,32 @@ test('scene graph: a modulated lane is moved before it is laid in; no keys, grap
   // joined scenes: every lane label and the blur filter name get the scene prefix
   const a = sceneGraph(sc, files[0], project.render, 0, 'A').graph
   assert.ok(!/\[lm[iok]\d/.test(a) && a.includes(`[Almi${n}]`) && a.includes(`gblur@lmbA${n}`), a.slice(0, 300))
+})
+
+test('Preview combine rule: position adds, scale and opacity multiply, rotation adds; crop stays; no clip keys = the export transform', () => {
+  const clip = { ...visualAt(undefined, 0), x: 0.1, y: -0.2, scale: 1.5, rotation: 10, opacity: 0.5, cropX: 0.1, cropW: 0.8 }
+  const st = { ...visualModAt(undefined, 0), positionX: 0.25, positionY: 0.05, scale: 0.5, rotation: -30, opacity: 0.4, blur: 3 }
+  const c = combineLaneMod(clip, st)!
+  assert.ok(Math.abs(c.x - 0.35) < 1e-12 && Math.abs(c.y + 0.15) < 1e-12)
+  assert.equal(c.scale, 0.75)
+  assert.equal(c.rotation, -20)
+  assert.ok(Math.abs(c.opacity - 0.2) < 1e-12)
+  assert.equal(c.cropX, 0.1)
+  assert.equal(c.cropW, 0.8)
+  assert.equal(combineLaneMod(clip, undefined), clip, 'no lane modulation: the clip keys unchanged')
+  assert.equal(combineLaneMod(undefined, visualModAt(undefined, 0)), undefined, 'neutral modulation: nothing to move')
+  assert.equal(combineLaneMod(clip, { ...visualModAt(undefined, 0), blur: 4 }), clip, 'colour/blur only: geometry unchanged')
+  // no clip keys: the state the export's lane chain (visualChain of the geometry keys) evaluates on each frame
+  const fps = 25
+  const full = laneTracks(pictureModulation(song([lfo, step], [bind('p1', 'lf', 'scale', 0.2), bind('p1', 'st', 'positionX', 0.3), bind('p1', 'lf', 'rotation', 0.1), bind('p1', 'st', 'opacity', -0.5)]), fps, 100))
+  const keys = full.get('p1')!
+  const geo = visualModGeometry(keys)!
+  for (let f = 0; f < 100; f++) {
+    const pre = combineLaneMod(undefined, visualModAt(keys, f / fps))!
+    const exp = visualAt(geo, f / fps)
+    for (const k of ['x', 'y', 'scale', 'rotation', 'opacity'] as const) assert.ok(Math.abs(pre[k] - exp[k]) < 1e-9, `frame ${f} ${k}: ${pre[k]} vs ${exp[k]}`)
+  }
+  assert.equal(modFilter({ ...visualModAt(undefined, 0), saturation: 1.5, blur: 2 }, 0.5), 'saturate(1.5) blur(1px)')
 })
 
 test('real FFmpeg: a lane of the second scene follows the step modulator (scene start as time offset)', () => {
