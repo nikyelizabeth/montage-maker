@@ -111,6 +111,8 @@ import { focusAutomationFollow, focusAutomationWriteSelection, focusClipField, f
 import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { MidiFileDialog } from './components/music/MidiFileDialog'
 import { exportMidiFile, importMidiFile, type MidiFileOutcome } from './store/midiFiles'
+import { openExchangePackageIntoSong } from './store/exchangeImport'
+import { ExchangeSaveDialog } from './components/music/ExchangeSaveDialog'
 import { BurnAudioCdDialog } from './components/music/burnAudioCdDialog'
 import { BurnDataDiscDialog } from './components/burnDataDiscDialog'
 import { exportTimelineFile, importTimelineFile, sendTimelineTo } from './store/timelineInterchange'
@@ -362,6 +364,7 @@ export default function App(): React.JSX.Element {
   const [showRenderMix, setShowRenderMix] = useState(false)
   const [showPictureOutput, setShowPictureOutput] = useState(false)
   const [midiFile, setMidiFile] = useState<{ title: string; outcome: MidiFileOutcome } | null>(null)
+  const [showExchangeSave, setShowExchangeSave] = useState(false)
   const [showAudioCd, setShowAudioCd] = useState(false)
   const [showDataDisc, setShowDataDisc] = useState(false)
   const [sendTimeline, setSendTimeline] = useState(false)
@@ -2133,6 +2136,8 @@ export default function App(): React.JSX.Element {
     'music.record': { run: () => { window.dispatchEvent(new Event(MUSIC_RECORD_EVENT)) } },
     'music.importMidi': { run: () => void importMidiFile().then((o) => o && setMidiFile({ title: 'Import MIDI', outcome: o })) },
     'music.exportMidi': { run: () => void exportMidiFile().then((o) => o && setMidiFile({ title: 'Export MIDI', outcome: o })) },
+    'music.exchangeSave': { run: () => setShowExchangeSave(true) },
+    'music.exchangeOpen': { run: () => void openExchangePackageIntoSong().then((o) => o && setMidiFile({ title: 'Open exchange package', outcome: o })) },
     'music.audioCd': { run: () => setShowAudioCd(true) },
     'file.burnDataDisc': { run: () => setShowDataDisc(true) },
     'file.importTimeline': { run: () => void importTimelineFile().then((o) => o && setMidiFile({ title: 'Import timeline', outcome: o })) },
@@ -3104,6 +3109,7 @@ export default function App(): React.JSX.Element {
           />
         )}
         {midiFile && <MidiFileDialog title={midiFile.title} outcome={midiFile.outcome} onClose={() => setMidiFile(null)} />}
+        {showExchangeSave && <ExchangeSaveDialog onClose={() => setShowExchangeSave(false)} onDone={(o) => { setShowExchangeSave(false); setMidiFile({ title: 'Save exchange package', outcome: o }) }} />}
         {showAudioCd && <BurnAudioCdDialog onClose={() => setShowAudioCd(false)} />}
         {showDataDisc && <BurnDataDiscDialog onClose={() => setShowDataDisc(false)} />}
         {sendTimeline && (

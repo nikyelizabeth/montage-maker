@@ -150,7 +150,8 @@ export async function saveExchange(deps: ExchangeServiceDeps, raw: unknown, refs
     if (!key) return { ok: false, error: LOCKED }
     protection = { domain: Buffer.from(domain, 'hex'), key }
   }
-  const dest = await deps.chooseSaveTarget(opts.title)
+  // A protected song's title never reaches the disk as a suggested folder name.
+  const dest = await deps.chooseSaveTarget(domain ? 'Song' : opts.title)
   if (!dest) return { ok: false, cancelled: true }
   // Re-check after the (modal) dialog: the area may have been locked meanwhile.
   if (domain && (deps.protectionDomain() !== domain || !deps.keyFor(domain))) return { ok: false, error: LOCKED }

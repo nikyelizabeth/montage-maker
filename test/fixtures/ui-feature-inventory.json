@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 386,
-    "menuEntries": 232,
+    "commands": 388,
+    "menuEntries": 234,
     "withShortcut": 126,
     "localShortcuts": 120,
     "commandSearchOnly": 162,
@@ -5503,6 +5503,81 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Menu: File > Export > Export MIDI…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.exchangeSave",
+      "label": "Save exchange package…",
+      "shortLabel": "Exchange package",
+      "category": "File",
+      "menus": [
+        "File > Export > Save exchange package…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowExchangeSave",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Export > Save exchange package…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.exchangeOpen",
+      "label": "Open exchange package…",
+      "shortLabel": null,
+      "category": "File",
+      "menus": [
+        "File > Import > Open exchange package…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.openExchangePackage",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Import > Open exchange package…",
       "secondaryAccess": [
         "Ctrl K"
       ],

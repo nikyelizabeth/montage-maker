@@ -797,6 +797,24 @@
       "File > Export"
     ]
   },
+  "music.exchangeSave": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Export"
+    ]
+  },
+  "music.exchangeOpen": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Import"
+    ]
+  },
   "music.audioCd": {
     "shortcut": null,
     "also": [],
