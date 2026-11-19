@@ -2,7 +2,7 @@
 Journey status: not assessed (Depends unmet).
 Agent: cursor
 Result: waiting (6th; 2026-11-19 session 6)
-Output: (this commit)
+Output: 0190ee5b2
 Full report: planning/reports/CE-debt.md
 
 - Depends CE-help-demo-i18n: **not done** (still queue/0400a3 Status ready; itself Depends CE-keyboard-first, queue/0400a2 Status ready). Checkpoints not started.
