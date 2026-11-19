@@ -1,6 +1,6 @@
 ﻿## STATE (updated 2026-11-18 by claude-opus)
-Last commit: 65b1b5cdb UIREVIEW-R14-fit-to-length-ui: waiting on R14-fit-to-length-ui
-Done: none (Result: waiting, second time in session 2)
+Last commit: 65368b342 UIREVIEW-R14-fit-to-length-ui: still waiting on R14-fit-to-length-ui
+Done: none (Result: waiting, third time in session 3; manager: move to queue-hold)
 Next action: wait for R14-fit-to-length-ui (queue/0200a6b, still Status: queued on re-check; no dialog, shots or report exist), then run this review from checkpoint 1.
 Failing: none
 Files in progress (uncommitted): none

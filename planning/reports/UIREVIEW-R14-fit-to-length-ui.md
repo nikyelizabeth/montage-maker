@@ -32,5 +32,8 @@ Worktree was dirty on entry (runner/other-session changes: planning/app/shots/**
 ## Session 2 (2026-11-18, claude-opus): still waiting
 Re-checked: `planning/queue/0200a6b-R14-fit-to-length-ui.md` still `Status: queued`; Glob finds no `planning/reports/R14-fit-to-length-ui.md`, no `planning/app/shots/fit-to-length-*.png`. Nothing to review. This is the second `waiting` on this task; per manager rule 2026-11-10 12:18 the runner moves it to queue-hold until R14-fit-to-length-ui is done. Entry tree dirty as before (not touched, not committed).
 
+## Session 3 (2026-11-18, claude-opus): still waiting
+Re-checked again: queue/0200a6b still `Status: queued`; no builder report, no `fit-to-length-*.png` shots; `git log -8` has no Fit to length UI commit. Third `waiting`: the runner's queue-hold rule (2026-11-10 12:18) did not move this task. Manager: please move this review to queue-hold (or run 0200a6b first) so lane A stops re-promoting it. No other in-scope step exists (Owns allows only the review report/shots/one fix task, all of which need the built dialog).
+
 ## Follow-ups
 None created (waiting is not partial; the review file itself is the follow-up of 0200a6b).
