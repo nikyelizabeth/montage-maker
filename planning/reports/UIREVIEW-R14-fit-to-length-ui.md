@@ -63,5 +63,8 @@ Re-checked: queue/0200a6b header unchanged (`Status: queued`, `Depends: R14-musi
 ## Session 12 (2026-11-18, claude-opus): still waiting — deadlock unresolved
 Re-checked: queue/0200a6b header unchanged (`Status: queued`, `Depends: R14-music-remix-to-length`, `Overlap-ok: yes`); latest CODEX-LOG line for R14-music-remix-to-length is still 754 (partial). Glob finds no `planning/app/shots/fit-to-length-*.png`. Nothing to review. **Manager:** drop/satisfy 0200a6b's Depends and move this review to queue-hold.
 
+## Session 13 (2026-11-18, claude-opus): still waiting — deadlock unresolved
+Re-checked: queue/0200a6b header unchanged (`Status: queued`, `Depends: R14-music-remix-to-length`, `Overlap-ok: yes`); latest CODEX-LOG line for R14-music-remix-to-length is still 754 (partial). Glob finds no `planning/app/shots/fit-to-length-*.png`. Nothing to review. **Manager:** drop/satisfy 0200a6b's Depends and move this review to queue-hold.
+
 ## Follow-ups
 None created (waiting is not partial; the review file itself is the follow-up of 0200a6b).
