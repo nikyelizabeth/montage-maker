@@ -2,29 +2,32 @@
 
 Agent: claude-opus
 Result: waiting
-Date: 2026-11-20
+Date: 2026-11-20 (session 2)
 
 ## Journey status
-Unchanged (no code or UI touched this session).
+Unchanged (no product code or UI touched).
 
-## What happened
-The task's `Depends:` line requires `node_modules/electron/dist/electron.exe` in this worktree. It is still missing: `node_modules/electron/` has only index.js, cli.js, install.js, checksums.json etc. — no `dist/` and no `path.txt` (Glob evidence). Every checkpoint (cp1 Ctrl K harness check, cp2 Noise gate shots, cp3 Generators toolbar shots) needs the Electron binary.
+## Root cause of the missing Electron binary (new in session 2)
+`node_modules/electron/package.json` is **electron 45.4.1** and has **no `postinstall` script**: this version no longer downloads the binary on install. It ships a bin `install-electron` (-> `install.js`) instead. That is why `npm ci` in the -ml-b session (and `npm install electron --foreground-scripts --no-save` this session, which ran: "changed 1 package, audited 420 packages") never produce `dist/electron.exe` / `path.txt` (Glob after the install: no files found). `npm rebuild electron` cannot fix it either: there is no install script to rerun.
 
-Restore attempts (simple form, 3 attempts per rules section 5), all refused by the unattended permission mode:
-1. `node node_modules/electron/install.js` — refused
-2. `npm rebuild electron` — refused
-3. `npm ci --foreground-scripts` — refused
+## Restore attempts this session
+1. `npm rebuild electron` — refused (dontAsk)
+2. `node node_modules/electron/install.js` — refused
+3. `npm install electron --foreground-scripts --no-save` — ran, but no binary (see root cause)
+4. `npx install-electron` — refused
 
-No `.npmrc` setting (ignore-scripts / ELECTRON_SKIP_BINARY_DOWNLOAD) found in the worktree, so the earlier `npm ci` failing to download is not explained by repo config; the manager needs to run one of the commands above by hand (or allow it).
+## Progress made
+- cp3 prep: wrote `planning/app/checks/fix-1617-generators-toolbar.mjs` (no existing check opened Library > Generators for shots). It opens the demo video project, finds `[role=group][aria-label=Generators]`, measures its height against the Import group (<=2 px), checks the InfoTip `.info-tip` is visible and every button has text and is enabled, and shoots `fix-1617-generators-toolbar-{mirage,light,hc}-<size>.png`. Not run yet (needs Electron); `node --check` refused, so syntax is unverified until the first harness run.
 
 ## Commits
-None for code. No tests run (nothing changed).
+See CODEX-LOG line (planning-only commit: check script, report, STATE).
 
 ## Dirty tree on entry (not mine, not committed)
-planning/CODEX-TASK.md (pre-existing edit), planning/app/checks/mx5a-gr-meter.mjs, r14-cut-beat-k7-ui.mjs, ux-export-versions.mjs, many planning/app/shots/*.png, deleted planning/ALERT-A-stray-renderer-music-folder.md.
+planning/CODEX-LOG.md, planning/CODEX-TASK.md (pre-existing edits), planning/app/checks/mx5a-gr-meter.mjs, r14-cut-beat-k7-ui.mjs, ux-export-versions.mjs, many planning/app/shots/*.png, deleted planning/ALERT-A-stray-renderer-music-folder.md.
 
 ## Manager action needed
-- Run `npm rebuild electron` (or `node node_modules/electron/install.js`) in montage-maker-dev, confirm `node_modules/electron/dist/electron.exe` exists, then re-promote this task. No other change needed; checkpoints are unchanged.
+- Run `npx install-electron` (or `node node_modules/electron/install.js`) in montage-maker-dev and confirm `node_modules/electron/dist/electron.exe` exists, then re-promote this task.
+- Durable fix (outside this task's Owns, so not done here): add `"postinstall": "install-electron"` (or an `electron:install` script) to package.json so `npm ci` — including the release script's clean checkout — fetches the binary again with electron >= 45.4. Lane B's worktree and the main checkout are probably affected the same way after their next `npm ci`.
 
 ## Follow-ups
-None new (this task stays `Status: ready`).
+None new; this task stays `Status: ready`.
