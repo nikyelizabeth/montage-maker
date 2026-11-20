@@ -1,43 +1,37 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: e142c8092 (before this re-promotion note)
-Done: cp1, cp2 (59a34db3e), cp3 (f6f2e5636), report 72b43c2d9; UIREVIEW fix 3713b11a done (5424054dd)
-Next action: none (re-promoted after completion; verified on HEAD)
+Last commit: 3410525ea UIREVIEW ME4 oversample dynamics: verdict FAIL, fix task 3713b11a queued (claude-opus)
+Done: 1, 2, 3 (FAIL, fix 3713b11a queued and since done), re-promotion note
+Next action: none; task done (manager writes SIGNOFF)
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none of this task's (entry tree had unrelated dirty planning/app shots/checks, docs/HEALTH.md, docs/journeys results; not committed)
+
+# Task
 
 Status: done
-Overlap-ok: yes (1.6.12 audio/native work, follow-up of 3713b)
 Model: opus
 Agents: claude-opus
-Id: R12b-ME4-oversample-dynamics
+Id: UIREVIEW-R12b-ME4-oversample-dynamics
 Release: 1.6.12
 Lane: A
-Size: medium
-Depends: R12b-ME4-bus-os
-Owns: native/audio-service/src/Dsp.h (compressor/limiter oversampling only), native/audio-service/src/Oversample.h, native/audio-service/test/oversample_test.h, native/audio-service/test/dsp_test.cpp (one call line), src/shared/audioInserts.ts (compressor/limiter oversample params + latency mirror), test/audioInserts.test.ts, docs/help/music/strip-*.md, docs/help/music/effects.md, planning/reports/R12b-ME4-oversample-dynamics.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c; planning/queue-hold; saturation 1x/2x/4x output (bit-identical test must stay green); unrelated modules
+Size: small
+Depends: R12b-ME4-oversample-dynamics
+Owns: planning/reports/UIREVIEW-R12b-ME4-oversample-dynamics.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 Patent: none known
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/dspEngine.test.ts test/audioInserts.test.ts test/multibandNative.test.ts; npm run test:native; full npm test + npm run build before the last commit
 
 # Goal
-Finish ME-4 oversampling: the compressor and the limiter get an Oversampling choice 1x / 2x / 4x / 8x through the shared
-`Oversampler` cascade (native Oversample.h, landed in 3713b), with the latency reported to PDC from `oversampleLatency`.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screen: Music > Mixer > "Effects on <track>" dialog: the Compressor and Limiter editors, which gained an **Oversampling** 1x / 2x / 4x / 8x segmented choice (same control as the Saturation's) after Stereo mode / Peak mode.
+Targets: there is no dedicated board. Judge consistency with the existing insert editors (Saturation's Oversampling, the de-esser / multiband editors, planning/designs/concept boards for the mixer FX dialog if present) and docs/spec/ux-guidelines.md.
+Evidence: planning/app/shots/me4-os-compressor-{mirage,light}-1366x768.png and me4-os-limiter-{mirage,light}-1366x768.png. Check script: planning/app/checks/me4-oversample-dynamics.mjs. To shoot more themes or 1440x900, run it via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/me4-oversample-dynamics.mjs <size>` and extend THEMES in a copy if needed (all-themes rule).
+Builder notes (planning/reports/R12b-ME4-oversample-dynamics.md):
+- There is no separate Advanced tier in the insert editor; the choice sits in the generic parameter grid.
+- On the compressor (11 controls) it sits below the fold at 1366x768 and is reached by scrolling inside the dialog.
+
+UX check (owner philosophy 2026-11-08): duplicate controls; look-alike controls with different behaviour; priority tier (is a 1x default latency/CPU choice placed sensibly next to Stereo mode / Peak mode?); unclear labels or missing tooltip (does the user learn that 2xâ€“8x adds latency and CPU without reading the help?); 1366x768 usability (scroll); keyboard/focus on the segmented control; all 7 themes readable.
 
 ## Checkpoints
-1. Compressor oversampling (appended parameter, default 1x so old projects are bit-identical). Done when: mm-dsp-test shows
-   reported latency == measured impulse latency at 1/2/4/8x, compressor output at 1x bit-identical to before (hash of the
-   existing dynamics golden), offline == RT for 64/333 blocks, no allocation in render.
-2. Limiter oversampling (appended parameter, default 1x; true-peak mode keeps working on top). Done when: latency
-   reported == measured in sample-peak and true-peak modes at every factor, ceiling never exceeded, 1x bit-identical.
-3. UI + help: Oversampling selector in the compressor/limiter editors (generic stepLabels path, Advanced tier), help pages,
-   one harness shot of each editor at 1366x768 in two themes. Done when shots are Read and the help names 8x CPU cost.
-
-## Manager decisions (made in 3713b)
-- One cascade for all nonlinear built-ins: `mmdsp::Oversampler` (A K=21 at 2x, B K=6 at 4x, C K=5 at 8x, holds round each
-  stage to whole frames). Latencies 0 / 43 / 50 / 53 frames at any sample rate; `SATURATION_LATENCY_FRAMES` mirrors them.
-- Appended parameters default to 1x for existing processors (no change to saved projects or their sound); saturation keeps
-  its 2x default.
-- The compressor runs detector + gain computer + gain application at the oversampled rate (the nonlinearity is the gain
-  modulation); keep the key-input/stereo-mode paths at base rate if oversampling them would change the M/S tests.
-- Bus formats (busFormat.ts) are a pure model for now; engine/multichannel bus adoption belongs to the surround/pan task
-  (proposed 3616-F-surround-pan) and the 1.8.8 immersive work, not here.
+1. Read EVERY app shot yourself (Read the images). Check the standing owner rules in planning/CURRENT-RULES.md that apply (help text stays out of the way: no explanation paragraphs in the editor; tooltips/"?" instead).
+2. Write planning/reports/UIREVIEW-R12b-ME4-oversample-dynamics.md: verdict PASS or FAIL, then a table: element | expected | app | difference | severity (high / medium / low), plus the UX table.
+3. If any high or medium finding: write ONE fix task `planning/queue/3713b11a-FIX-R12b-ME4-oversample-dynamics-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns: src/shared/audioInserts.ts (labels/tooltips only), src/renderer/src/components/music/fx/*, docs/help/music/effects.md, Depends: UIREVIEW-R12b-ME4-oversample-dynamics). List every finding with its done-when (re-shoot + Read the image). Review-loop cap: no second UIREVIEW; minor polish goes to queue-hold. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
