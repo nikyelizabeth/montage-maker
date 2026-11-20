@@ -1,30 +1,39 @@
-﻿# Task
+﻿## STATE (updated 2026-11-20 by Claude)
+Last commit: (this commit) ARCH-complexity-main-render-ts cp1-2
+Done: cp1 (read); cp2 partial: mayRenderDirect (renderComplexityHelpers.ts), mixRunAudio, cleanupRenderRun, protectedRun const; renderBatch#1 75 -> 59 (describeBatch already below 40 before this task)
+Next action: extract more own-body branches of renderBatch (sealing/route setup, direct-start block, versions loop in encodeAndDeliver is nested so not counted), then full npm test + build + health:check
+Failing: health:check fails on 8 regressions in other files (TimelineView, ClipInspector, audio.ts, migrate.ts, segmentKey, shared cycle), none in render.ts
+Files in progress (uncommitted): none after commit
 
-Status: done
-Model: opus
-Agents: claude-opus,claude
-Id: AI-endpoints
-Release: 1.6.18
+# Task
+Status: ready
+Model: sonnet
+Agents: one implementation agent; independent review at applicable risk gate
+Id: ARCH-complexity-main-render-ts
+Release: 1.6.11
 Lane: A
 Size: medium
-Depends: AI-credentials
-Owns: src/main/ai/llamaServer.ts (endpoint policy hooks), src/main/ai/cloud.ts (base URL cleaner / SSRF), src/main/ai/endpointPolicy.ts (new if needed), src/main/localServiceAuth.ts (call sites), test/cloud.test.ts, test/llama.test.ts, test/localServiceAuth.test.ts, planning/reports/AI-endpoints.md
-Must-not-touch: native RT audio thread, runner/release scripts, unrelated renderer chrome
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/cloud.test.ts test/llama.test.ts test/localServiceAuth.test.ts; full npm test + npm run build before last commit
-Patent: none known
+Depends: FIX-QA-1.6.9-health-regressions
+Owns: src/main/render.ts, covering tests, docs/MAP.md, planning/reports
+Must-not-touch: native, docs/SECURITY.md, test/ui/baselines, unrelated runtime files
+Schema-risk: no
+Requested: Manager decision 2026-11-11 12:02 in FIX-QA-1.6.9-health-regressions
+Tests: typecheck; covering tests; health:check; full npm test; build; docs:map:check
+Deliverables: bounded extraction, tests, refreshed MAP and evidence report
 
 ## Goal
-LA-3 / AI-P: HTTPS cloud + narrow loopback-only local SSRF policy for custom endpoints. Explicit user opt-in before any network call. Reuse L1 loopback bearer + L7 URL cleaner.
-
-## Manager decisions
-- Lane A (SSRF / network policy = security-sensitive).
-- No automatic discovery probes beyond opt-in â€œTest connectionâ€.
-- Custom endpoints must fail closed on non-https (cloud) and non-loopback (local).
+Reduce accepted complexity in src/main/render.ts::renderBatch#1 = 76; src/main/render.ts::describeBatch#1 = 74 through bounded helper extraction without changing behaviour or public contracts.
 
 ## Checkpoints
-1. Audit current URL cleaner + llama loopback auth; list gaps vs SSRF-safe custom endpoints. Done when listed in report.
-2. Implement shared endpoint policy; fixtures for reject SSRF / accept https + loopback; no network without opt-in flag in API. Done when targeted tests pass quoted.
-3. Commit + report `planning/reports/AI-endpoints.md`.
+1. Read docs/MAP.md, module contracts and covering tests; identify pure or narrowly scoped extractions. Done when the report names helpers and preserved invariants.
+2. Extract helpers and extend meaningful covering tests. Done when listed functions have lower complexity, no new function reaches 40, and covering tests plus typecheck pass. Do not weaken security, recovery, recording or parity tests. Obtain independent review under the applicable gate for sensitive changes.
+3. Run health:check, full npm test, build and docs:map/check. Done when checks pass with actual output in the report; never increase the accepted baseline.
 
-## Security
-- No network without explicit user opt-in. Keys never in URLs/logs. Protected refusal labels unchanged.
+## Tests
+npm run typecheck; targeted covering tests selected after reading contracts; npm run health:check; npm test; npm run build; npm run docs:map; npm run docs:map:check.
+
+## Deliverables
+Focused implementation, test evidence, report and refreshed MAP. Update STATE before each validated checkpoint commit; commit subjects end with agent name in brackets.
+
+## Manager decisions
+2026-11-11 12:02: accept feature growth from owner-requested work for 1.6.9; do bounded cleanup in 1.6.11, one hot file per task. No behavioural, policy or schema change authorized. Existing security and release gates remain authoritative.

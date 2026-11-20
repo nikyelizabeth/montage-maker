@@ -66,3 +66,22 @@ export function pictureCacheStatus(name: string | null, have: boolean): 'cached'
 export function versionsAllowed(versionCount: number, split: boolean, sceneCount: number): boolean {
   return !versionCount || (!split && sceneCount === 1)
 }
+
+/**
+ * A single full-frame matching clip may skip the intermediate segments and encode once from the source.
+ * Not with equal parts, versions, cuts, JPEG 2000, layer media, resume, benchmark timing hooks or lane modulation.
+ */
+export function mayRenderDirect(o: {
+  sceneCount: number
+  split: boolean
+  versions: number
+  cut: boolean
+  j2k: boolean
+  skipMain: boolean
+  layerMedia: boolean
+  timing: boolean
+  referenceOut: boolean
+  laneMod: number
+}): boolean {
+  return o.sceneCount === 1 && !o.split && !o.versions && !o.cut && !o.j2k && !o.skipMain && !o.layerMedia && !o.timing && !o.referenceOut && !o.laneMod
+}
