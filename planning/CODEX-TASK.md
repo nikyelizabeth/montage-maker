@@ -1,40 +1,34 @@
-﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: 2db05edab 1.6.11 plugins: DAW-E5a stale re-promotion closed (claude-opus)
-Done: cp1-cp4 (already shipped 2026-11-12: 38b12492b, 791238b3e, 4800549dc, 94401cb17; cp4 as DAW-E7c2 97a2daa4a, 3d1eebd47, 6003a3f76); stale re-promotion closed
-Next action: none (task done)
-Failing: none (automationWire + automationNative + audioProtocolV2 17/17)
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-20T10:00:00Z by claude-opus)
+Last commit: e9dccb451 1.6.11 automation: DAW-E7c stale re-promotion closed (claude-opus)
+Done: cp1, cp2, cp3 (2bcd245e6), cp4 + report (67110c376); UIREVIEW 44aa72516 + fix 51aac1af1; stale re-promotion closed this session
+Next action: none; task done (runner promotes the next queue file)
+Failing: none (automationControl+Record+Snapshot+Plugin+Modes 24/24)
+Files in progress (uncommitted): none of this task's (unrelated dirty planning/app shots and reports left uncommitted, not mine)
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: DAW-E7c
+Id: DAW-E7d
 Release: 1.6.11
 Lane: A
-Size: large
-Depends: DAW-E7b
-Owns: src/shared/audioProtocol.ts (setAutomation command + PROTOCOL_VERSION bump), src/shared/music/automation*.ts, src/main/audioEngine.ts (send the snapshot), src/renderer/src/store (snapshot rebuild on edit/mode change), native/audio-service/src (Main.cpp setAutomation handler, RtEngine.h snapshot handoff + per-sample apply, OfflineRender.h), native/audio-service/test, test/automation*.test.ts, test/native/automationNative.test.ts, package.json (test:native list only), docs/spec (design note)
-Must-not-touch: stable 1.2.0, real-time thread rules (no IPC/disk/locks/allocation on the audio thread), plugin host processes (mm-plugin-host) except a parameter-change path if cp4 is reached, project format version
+Size: medium
+Depends: DAW-E7c
+Owns: src/renderer/src/components/music/Mixer.tsx (strip automation mode button only), the track header automation button in src/renderer/src/components/music/Arrangement.tsx, src/renderer/src/components/music/AutomationLane.tsx, src/renderer/src/store (automation mode + recorder wiring), src/shared/music/automation*.ts, src/shared/commands.ts (registry entries), the DAW-E7d block in src/renderer/src/styles.css, docs/help/music (automation page + images), planning/app/checks/daw-e7d-automation.mjs, test/automation*.test.ts, planning/reports/UI-FEATURE-INVENTORY.md (rows)
+Must-not-touch: stable 1.2.0, native/, project format version, baselines
 
 ## Goal
-Apply the automation snapshot built by `src/shared/music/automationSnapshot.ts` (DAW-E7b cp2 TS half) in the audio service, sample-accurately, identically live and offline. This is the native half of DAW-E7b cp2.
-
-## Context (already done, do not redo)
-- `buildAutomationSnapshot(section, { gen, tempo, modeOf, overridden, installed })` -> `{ gen, lanes: [{ track, kind: volume|pan|pluginMix|pluginParam, slot?, param?, pts: [sample, value, hold] * n }] }`; `snapshotProblem` validates (caps 256 lanes, 65536 points/lane, 262144 total); `snapshotValueAt(pts, sample)` is the reference evaluator: before first / after last point the end value holds, hold flag keeps v0 until the next point, else `v0 + (v1 - v0) * ((s - s0) / (s1 - s0))` in double.
-- Units: `volume` = dB ADDED to the strip's gainDb (engine gain = dbToLin(gainDb + v), clamp to MAX_GAIN); `pan` replaces the strip pan; `pluginMix` replaces the slot dry/wet; `pluginParam` = normalised 0..1 plugin parameter (stable VST3 ParamID).
-- Native today (explore notes): graph swap via SPSC `Command{CmdType::Swap, Graph*}` applied at an exact sample (RtEngine.h ~:415/:1211/:2232), gain/pan per-sample glide (kSlewSamples 256, renderTrack ~:1615), send level fixed per graph (SendTap ~:274), plugin dry/wet `PluginInsert::mix` atomic with glide (PluginHandoff.h ~:192/:255), offline render = same engine (OfflineRender.h, floatHash parity test test/native/audioRenderNative.test.ts). No plugin parameter path exists.
+The user-facing part of DAW-E7 (DAW-E7b cp4): per-strip automation mode (off / read / write / touch / latch / trim) in the mixer strip and the track header (one shared state, one registry command), live gestures recorded through `AutomationRecorder` + `recordCommand` (src/shared/music/automationRecord.ts, done) as one undo step per gesture, plugin lanes addable from a slot's parameter list.
 
 ## Checkpoints
-1. Design note + review: write the handoff design (new `CmdType::Automation` carrying an immutable, pre-allocated snapshot built on the control thread; retired like Graph; per-track lane pointers resolved at build time by track/slot id; audio thread does a forward-only cursor per lane per block, binary search only after a seek) as a section in docs/spec (or the audio-service design doc). Consult `senior-engineer` (sonnet) ONCE on it before coding. Done when: design section committed with the review verdict and accepted findings.
-2. Protocol + main: `setAutomation { gen, lanes }` in audioProtocol.ts (PROTOCOL_VERSION +1, validated with `snapshotProblem` in main and again in the service); main sends it after setGraph and whenever the snapshot changes (debounced, never per point drag frame faster than ~30 Hz). Done when: protocol tests pass (existing protocol test files + a new case for setAutomation, oversize/invalid refused).
-3. Native apply: volume, pan, pluginMix applied per sample from the snapshot (automation replaces the glide target for that sample; a lane absent = static value with the existing glide). Offline render uses the same code. Done when: a native/offline test renders a linear pluginMix ramp (0 -> 1 over 4096 samples) on MirageStubGain over a DC input and every output sample equals the expected value computed from `snapshotValueAt` with the same float formula (exact), AND the existing realtime-vs-offline floatHash parity test still passes; `npm run test:rt` passes (no allocation/locks: reuse the rt_test allocation guard if present).
-4. (if time) pluginParam: parameter change path service -> mm-plugin-host (sample-offset parameter queue per block, VST3 IParameterChanges). Otherwise split to a follow-up 3570b1 with this text.
-Full `npm test`, `npm run test:native`, `npm run build:native` + `npm run build` before the last commit.
+1. Mode state: per strip mode kept in the renderer store and persisted with the project UI state (NOT the music section; no format change); one command `music.automationMode` in src/shared/commands.ts (Ctrl K). Mixer strip button and track header button show the same mode (shared SegmentedControl / menu button from the component library, no one-off control). Done when: a unit test shows both views read one state and the snapshot (`buildAutomationSnapshot` `modeOf`) follows it.
+2. Recording wiring: fader / pan / dry-wet gestures feed `AutomationRecorder` (touch on pointer down, value on move, release on up, transport start/stop from the transport store); a finished gesture goes through `musicCommand(recordCommand(...))`; while a gesture overrides a lane its curve id is in `overridden` for the snapshot. Done when: test that touch/latch/write gestures on a fader produce one undo step each (store level, like test/automationRecord.test.ts).
+3. Plugin lanes: "Automate parameterâ€¦" in the plugin slot menu lists the plugin's parameters (if DAW-E7c cp4 provided a parameter list; otherwise only "Automate dry/wet") and creates a `pluginParam` / `pluginMix` lane via `automationAddPoint` with `create.param`. Done when: unit test creates both lanes from the menu entries.
+4. In-app check + docs: one check (planning/app/checks/daw-e7d-automation.mjs) draws a ramp on a stub effect dry/wet lane, renders offline, compares with `snapshotValueAt`; screenshots in all 7 themes (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast) at 1366x768; help page docs/help/music/automation.md (modes, recording, plugin lanes, missing-plugin notice) with real images via `npm run help:shot`; inventory rows; queue UIREVIEW 3570c1. Done when: check passes, shots Read and compared, typecheck + full npm test + build pass.
 
 ## Manager decisions (made by DAW-E7b, claude-opus)
-- The audio thread never evaluates easing or tempo: TS compiles; native only interpolates linearly or holds (exactness by construction; eased curves are tessellated every 64 samples).
-- Send-level automation is NOT in the snapshot yet (no automation prop for sends exists); add a `sendLevel` prop + kind in a later task rather than widening this one.
-- Lanes in `off` mode, lanes overridden by a live gesture and plugin lanes whose plugin is missing are left out of the snapshot (static value plays).
-- No new IPC surface beyond the existing audio command set (the new command rides the existing audio protocol channel).
+- Mode is UI/project-UI state, not music data (no music format change, no G4 gate).
+- `off` ignores the lane (static value); `trim` records nothing and clamps to the property range (automationModes.ts).
+- A lane whose plugin is missing stays in the project, unapplied, with its notice (automationPlugin.ts; already shown in the lane).
+- Help text stays behind "?"/tooltips; no hint paragraphs in the strip.

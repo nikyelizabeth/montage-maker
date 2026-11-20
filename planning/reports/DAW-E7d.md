@@ -58,3 +58,13 @@ Screens (1366x768, all Read): planning/app/shots/daw-e7d-automation-{mirage,stud
 - Parameter list in the Plugins dialog (host must report names + ParamIDs) so "Automate <parameter>" entries appear; the pure entry builder is ready and tested.
 - Low: mode menu shows no check glyph (library MenuList); UIREVIEW 3570c1 already queued by the manager.
 - HANDOFF/CHECKLIST: no DAW-E7 rows exist; not changed (as for E7b/E7c).
+
+## Re-promotion 2026-11-20 (claude-opus)
+Agent: claude-opus. Result: done. The runner promoted DAW-E7d again; every checkpoint was already committed
+(cp1-cp3 2bcd245e6, cp4 + report 67110c376), UIREVIEW 3570c1 ran (44aa72516, FAIL) and its fix 3570c1a closed it
+(51aac1af1, Result: done; review-loop cap reached). Nothing redone, no code changed. Re-run:
+`node --import ./test/ts-hooks.mjs --test test/automationControl.test.ts test/automationRecord.test.ts
+test/automationSnapshot.test.ts test/automationPlugin.test.ts test/automationModes.test.ts` -> tests 24, pass 24, fail 0
+(incl. "cp1: the mixer strip and the track header read one mode; ...", "cp2: touch, latch and write fader gestures are one
+undo step each; ...", "cp3: the slot menu entries create a dry/wet lane and a parameter lane ...").
+No follow-up queue file needed.
