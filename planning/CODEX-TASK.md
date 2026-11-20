@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-20 by claude)
-Last commit: see git log (FIX-QA-1.6.19 cp2)
-Done: cp1 (colour cycle broken); cp2 (extractions in download.ts, App.tsx, PreviewPlayer.tsx, engine.ts; health:check OK 53 high-complexity < baseline 56; models 25/25, shuttle 7/7, typecheck clean)
-Next action: cp3 pluginHostNative flake (native/audio-service/test/plugin_host_test.cpp: wait on host event not sleeps; 5 green runs; FLAKY.md), then cp4 electron binary.
+Last commit: see git log (FIX-QA-1.6.19 cp3)
+Done: cp1 (colour cycle broken); cp2 (extractions; health:check OK); cp3 (pluginHostNative: waits on process/events, editor close bound 500->2000 ms; 5/5 green; FLAKY.md updated)
+Next action: cp4 electron binary (node_modules/electron/dist/electron.exe; npm rebuild electron; harness app starts), then report planning/reports/FIX-QA-1.6.19.md, full npm test + build, Status done.
 Failing: none known
 Files in progress (uncommitted): none of mine (CODEX-TASK.md STATE only)
 

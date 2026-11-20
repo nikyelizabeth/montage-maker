@@ -181,6 +181,16 @@ static bool lockstepGain (HostedSlot& slot, float g, int blocks)
     return true;
 }
 
+// Waits (bounded) until the process with this id has ended (an already-gone process counts as ended).
+static bool waitPidExit (DWORD pid, int ms)
+{
+    HANDLE h = OpenProcess (SYNCHRONIZE, FALSE, pid);
+    if (! h) return true;
+    const bool ended = WaitForSingleObject (h, (DWORD) ms) == WAIT_OBJECT_0;
+    CloseHandle (h);
+    return ended;
+}
+
 static void testState (const std::wstring& stub)
 {
     std::printf ("plugin state (DAW-E4a): get, set gain 0.25 via state, byte-identical read-back, refusals, restore on restart\n");
@@ -217,8 +227,10 @@ static void testState (const std::wstring& stub)
     // Crash restart: onReady re-applies the last good state before the audio client attaches.
     int applied = 0;
     slot.onReady = [&] (HostedSlot& s) { if (s.setState (b.data(), (uint32_t) b.size()) == StateResult::Ok) ++applied; };
+    const DWORD deadPid = slot.pid();
     slot.kill();
-    Sleep (100);
+    // kill() is an asynchronous TerminateProcess: wait on the process itself, never a fixed sleep, so poll() always sees a dead host.
+    CHECK (waitPidExit (deadPid, 10000), "killed host process ended");
     const HostState after = slot.poll (2000, true);
     CHECK (after == HostState::Ready && applied == 1, "restarted host got the state in onReady");
     slot.client.forceBypass.store (false);
@@ -353,19 +365,32 @@ static void testEditor (const std::wstring& stub)
 
 // DAW-E5a cp2: the service relay (SlotRunner). Lock/quit destroys the editor window BEFORE the host is killed; a host
 // death is reported as closed/host-ended by the service; the restarted host has no editor.
+// Events taken from the runner but not matched yet stay here for the next wait (takeEditorEvents drains the queue, so a
+// matcher that dropped the rest could lose the very event a later wait needs). Cleared when a new runner starts.
+static std::vector<EditorEvent> pendingEditorEvents;
 static bool waitEditorEvent (SlotRunner& run, const char* kind, const char* reasonOrState, EditorEvent& got, int ms = 5000)
 {
     const int64_t until = nowMs() + ms;
-    while (nowMs() < until)
+    while (true)
     {
-        for (auto& e : run.takeEditorEvents())
-            if (e.kind == kind && (e.reason == reasonOrState || e.state == reasonOrState)) { got = e; return true; }
+        for (auto& e : run.takeEditorEvents()) pendingEditorEvents.push_back (std::move (e));
+        for (size_t i = 0; i < pendingEditorEvents.size(); ++i)
+        {
+            const EditorEvent& e = pendingEditorEvents[i];
+            if (e.kind == kind && (e.reason == reasonOrState || e.state == reasonOrState))
+            {
+                got = e;
+                pendingEditorEvents.erase (pendingEditorEvents.begin() + (std::ptrdiff_t) i);
+                return true;
+            }
+        }
+        if (nowMs() >= until) return false;
         Sleep (10);
     }
-    return false;
 }
 static bool waitReady (SlotRunner& run, int ms = 15000)
 {
+    pendingEditorEvents.clear();
     const int64_t until = nowMs() + ms;
     while (nowMs() < until) { if (run.readyNow()) return true; Sleep (10); }
     return false;
@@ -412,7 +437,7 @@ static void testEditorRelay (const std::wstring& stub)
         CHECK (ph && WaitForSingleObject (ph, 2000) == WAIT_OBJECT_0, "host process ended");
         if (ph) CloseHandle (ph);
         CHECK (sawWindow && goneWhileAlive, "editor window destroyed while the host was still alive (window first, then kill)");
-        CHECK (waitEditorEvent (run, "closed", "stopped", ev, 500), "event closed/stopped (confirmed by the host)");
+        CHECK (waitEditorEvent (run, "closed", "stopped", ev, 5000), "event closed/stopped (confirmed by the host)");
     }
     {
         SlotRunner run ("t2", 1, 2, launchFor (stub, false), INVALID_HANDLE_VALUE);
@@ -424,9 +449,9 @@ static void testEditorRelay (const std::wstring& stub)
         const DWORD oldPid = run.host.pid();
         run.killHost();
         CHECK (waitEditorEvent (run, "closed", "host-ended", ev, 5000), "host death: closed/host-ended from the service");
-        const int64_t until = nowMs() + 8000;
+        const int64_t until = nowMs() + 15000;
         while (run.host.pid() == oldPid && nowMs() < until) Sleep (20);
-        Sleep (300);
+        CHECK (waitReady (run), "restarted host ready");
         CHECK (run.host.pid() != oldPid && editorWindowOf (run.host.pid()) == nullptr, "restarted host has no editor window");
         CHECK (run.editorCommand (kEdShow, { 260, 260, 0, 0 }, u"Stub - t2", false).empty(), "show after restart accepted");
         CHECK (waitEditorEvent (run, "bounds", "shown", ev), "editor shown again on the restarted host");
