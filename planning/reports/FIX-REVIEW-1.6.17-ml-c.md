@@ -54,5 +54,10 @@ planning/CODEX-LOG.md, planning/CODEX-TASK.md (pre-existing edits), planning/app
 - `npm exec install-electron` — refused (dontAsk). Not worked around (e.g. via a package.json script) since that would bypass the refusal's intent.
 - Nothing runnable; Result: waiting (seventh time). Only STATE, this report and the log changed. Manager: run `npx install-electron` in montage-maker-dev by hand, then re-promote; keep this task in queue-hold until electron.exe exists.
 
+## Session 8 (2026-11-20, claude-opus)
+- Glob `node_modules/electron/dist/electron.exe`: no files found — still absent.
+- `npx install-electron` — refused (dontAsk). Not worked around.
+- Agent: claude-opus. Result: waiting (eighth time). Only STATE, this report and the log changed. Manager: run `npx install-electron` in montage-maker-dev by hand before re-promoting; this task should stay in queue-hold until electron.exe exists.
+
 ## Follow-ups
 None new; this task stays `Status: ready`.
