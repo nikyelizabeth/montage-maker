@@ -1,5 +1,5 @@
 import { dbToGain, eventKfGain, fadeGain, type AudioEvent } from '../../../shared/montage/audio'
-import type { ClipGate } from '../../../shared/montage/clipLoudness'
+import { previewGatePlan, type ClipGate } from '../../../shared/montage/clipLoudness'
 import { activeBands, eqOutputDb, webAudioBand } from '../../../shared/montage/eq'
 import type { AudioMix, EqBand } from '../../../shared/types'
 import type { SyncStats } from './decoders'
@@ -15,8 +15,8 @@ export const MAX_PANEL_CHANNELS = 16
 interface Deck {
   el: HTMLAudioElement
   src: MediaElementAudioSourceNode
-  /** Optional noise gate (DynamicsCompressor ≈ FFmpeg agate; same threshold/attack/release as export). */
-  gate: DynamicsCompressorNode | null
+  /** Optional noise gate (envelope → gain graph; same threshold/range/attack/release as export agate). */
+  gate: GateNodes | null
   gateKey: string
   /** The event's EQ, between the gate (or source) and the gain. */
   eq: BiquadFilterNode[]
@@ -26,6 +26,23 @@ interface Deck {
   key: string | null
   url: string | null
 }
+
+/** The preview gate's nodes: audio goes input → vca (= output); the detector drives vca.gain. */
+interface GateNodes {
+  input: AudioNode
+  output: AudioNode
+  nodes: AudioNode[]
+}
+
+const squareCurve = (() => {
+  const n = 4097
+  const c = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1
+    c[i] = x * x
+  }
+  return c
+})()
 
 interface Channel {
   events: AudioEvent[]
@@ -252,7 +269,7 @@ export class AudioMixer {
     const eKey = bandsKey(bands)
     if (gKey === d.gateKey && eKey === d.eqKey) return
     d.src.disconnect()
-    d.gate?.disconnect()
+    for (const n of d.gate?.nodes ?? []) n.disconnect()
     for (const f of d.eq) f.disconnect()
     d.gate = gate ? this.makeGate(gate) : null
     d.gateKey = gKey
@@ -260,8 +277,8 @@ export class AudioMixer {
     d.eqKey = eKey
     let node: AudioNode = d.src
     if (d.gate) {
-      node.connect(d.gate)
-      node = d.gate
+      node.connect(d.gate.input)
+      node = d.gate.output
     }
     if (d.eq.length) {
       node.connect(d.eq[0])
@@ -269,15 +286,31 @@ export class AudioMixer {
     } else node.connect(d.gain)
   }
 
-  /** Hard DynamicsCompressor as a stand-in for FFmpeg agate (hold is ignored in preview). */
-  private makeGate(g: ClipGate): DynamicsCompressorNode {
-    const c = this.ctx.createDynamicsCompressor()
-    c.threshold.value = g.thresholdDb
-    c.knee.value = 0
-    c.ratio.value = 20
-    c.attack.value = Math.max(0, g.attackMs) / 1000
-    c.release.value = Math.max(0.001, g.releaseMs) / 1000
-    return c
+  /**
+   * A real noise gate from audio nodes (REVIEW-1.6.17 M4; math in `previewGatePlan`, reference in
+   * `simulatePreviewGate`): runs on the audio rendering thread, no timers or main-thread polling.
+   */
+  private makeGate(g: ClipGate): GateNodes {
+    const ctx = this.ctx
+    const p = previewGatePlan(g, ctx.sampleRate)
+    const vca = ctx.createGain()
+    vca.gain.value = 0 // the detector's control signal (closedGain..1) is the whole gain
+    const pre = ctx.createGain()
+    pre.gain.value = p.preGain
+    const square = ctx.createWaveShaper()
+    square.curve = squareCurve
+    const env = ctx.createIIRFilter([1 - p.envA], [1, -p.envA])
+    const step = ctx.createWaveShaper()
+    const n = 4097
+    const curve = new Float32Array(n)
+    for (let i = 0; i < n; i++) curve[i] = (i / (n - 1)) * 2 - 1 >= p.stepAt ? 1 : p.closedGain
+    step.curve = curve
+    const smooth = ctx.createIIRFilter([1 - p.smoothA], [1, -p.smoothA])
+    pre.connect(square).connect(env).connect(step).connect(smooth).connect(vca.gain)
+    const input = ctx.createGain()
+    input.connect(vca)
+    input.connect(pre)
+    return { input, output: vca, nodes: [input, pre, square, env, step, smooth, vca] }
   }
 
   private unload(d: Deck): void {

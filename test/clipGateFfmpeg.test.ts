@@ -9,7 +9,7 @@ import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { test } from 'node:test'
 import ffmpegStatic from 'ffmpeg-static'
-import { DEFAULT_CLIP_GATE, ffmpegGateFilter } from '../src/shared/montage/clipLoudness'
+import { DEFAULT_CLIP_GATE, ffmpegGateFilter, simulatePreviewGate } from '../src/shared/montage/clipLoudness'
 
 const vendor = path.join(process.cwd(), 'vendor/ffmpeg/ffmpeg.exe')
 const FFMPEG = existsSync(vendor) ? vendor : (ffmpegStatic as unknown as string)
@@ -53,4 +53,22 @@ test('real FFmpeg: a gated clip mixes without error; quiet sound is gated, loud 
   const lOpen = render(loud, false)
   const lGated = render(loud, true)
   assert.ok(lGated > lOpen * 0.8, `loud clip should pass: ${lGated} vs ${lOpen}`)
+
+  // M4: the preview gate (envelope → gain, reference run) agrees with the export on both: quiet is
+  // pulled down to about the same range, loud passes. The preview is no longer a compressor.
+  const sine = (amp: number): Float32Array => Float32Array.from({ length: RATE }, (_, i) => amp * Math.sin((2 * Math.PI * 440 * i) / RATE))
+  const rmsHalf = (f: Float32Array): number => {
+    const h = f.subarray(f.length / 2)
+    let s = 0
+    for (const v of h) s += v * v
+    return Math.sqrt(s / h.length)
+  }
+  const pq = rmsHalf(simulatePreviewGate(sine(0.001), DEFAULT_CLIP_GATE, RATE)) / rmsHalf(sine(0.001))
+  const pl = rmsHalf(simulatePreviewGate(sine(0.5), DEFAULT_CLIP_GATE, RATE)) / rmsHalf(sine(0.5))
+  const eq = qGated / qOpen
+  const el = lGated / lOpen
+  assert.ok(pq < 0.2 && pl > 0.95, `preview gate: quiet ×${pq}, loud ×${pl}`)
+  const db = (x: number): number => 20 * Math.log10(x)
+  assert.ok(Math.abs(db(pq) - db(eq)) < 6, `quiet attenuation preview ${db(pq).toFixed(1)} dB vs export ${db(eq).toFixed(1)} dB`)
+  assert.ok(Math.abs(db(pl) - db(el)) < 1, `loud preview ${db(pl).toFixed(2)} dB vs export ${db(el).toFixed(2)} dB`)
 })

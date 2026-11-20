@@ -14,12 +14,13 @@ Ctrl K: **Normalize clip loudness**.
 ## Noise gate
 
 1. With a video clip selected, tick **Noise gate** in the same inspector group (or Ctrl K **Clip noise gate on/off**).
-2. Adjust **Threshold**, **Attack**, **Release** and **Hold** if you need to. Defaults suit dialogue beds.
-3. The gate runs on the offline preview and export path only (after the clip is trimmed to length, before EQ and volume). The real-time Music Studio engine is unchanged.
+2. Adjust **Threshold**, **Attack** and **Release** if you need to. Defaults suit dialogue beds.
+3. Sound below the threshold is turned down by up to 24 dB; sound above it passes unchanged. **Attack** is how fast the gate opens, **Release** how long it waits to close after the sound drops.
+4. The gate runs on the offline preview and export path only (after the clip is trimmed to length, before EQ and volume). The real-time Music Studio engine is unchanged.
 
 ## Preview and export
 
-Preview and export share the same gain number and the same gate parameters. Mix-level **Normalize loudness** in the Mixer still applies after every clip is summed.
+Preview and export share the same gain number and the same gate settings. What you hear in the preview is a real gate: quiet noise drops and louder sound passes, at the same threshold as the export. The export uses FFmpeg’s gate, which opens and closes a little more softly, so the very start and end of a word can sound slightly different between preview and export; the level of the noise between words is the same. Mix-level **Normalize loudness** in the Mixer still applies after every clip is summed.
 
 ## Screenshots
 

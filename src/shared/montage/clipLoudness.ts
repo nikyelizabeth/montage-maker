@@ -18,7 +18,7 @@
  * Then: amix (no normalize) → master EQ → master volume (+ mix-level LUFS normalize) → optional alimiter → encode.
  *
  * Preview (`src/renderer/src/preview/audio.ts`): MediaElement (rate = speed) → optional gate
- * (DynamicsCompressor approximation of agate) → EQ biquads → GainNode (event gain × fades × kf)
+ * (envelope → gain node graph, see `previewGatePlan`) → EQ biquads → GainNode (event gain × fades × kf)
  * → channel bus → groups → master EQ → master gain (+ mix normalize) → limiter → monitor.
  *
  * Mix-level loudness (Mixer › Normalize) still uses FFmpeg `ebur128` on the summed mix
@@ -123,6 +123,54 @@ export function ffmpegGateFilter(g: ClipGate): string {
   const t = gateThresholdLinear(g.thresholdDb)
   const range = Math.pow(10, GATE_RANGE_DB / 20)
   return `agate=threshold=${t.toFixed(6)}:ratio=${GATE_RATIO}:range=${range.toFixed(6)}:attack=${Math.max(0.01, g.attackMs).toFixed(3)}:release=${Math.max(0.01, g.releaseMs).toFixed(3)}:detection=rms:link=average`
+}
+
+/**
+ * Preview gate (REVIEW-1.6.17 M4): a real gate built from Web Audio nodes, same threshold / range /
+ * attack / release as the export `agate`:
+ *   input × preGain → square (WaveShaper) → envelope (1-pole, release τ) → step at `stepAt`
+ *   (closed = `closedGain` = GATE_RANGE_DB, open = 1) → smoother (1-pole, attack τ) → VCA gain.
+ * A loud signal pushes the power envelope over the threshold within a few ms; after it stops the
+ * envelope decays with the release time, then the gain falls to the range within about the attack.
+ * Not sample-identical to agate (soft knee, ratio), but it opens and closes at the same level.
+ */
+export interface PreviewGatePlan {
+  /** Gain before squaring: the threshold amplitude lands at 0.25 (so low thresholds stay precise). */
+  preGain: number
+  /** Power after preGain + square at the threshold (0.0625). */
+  stepAt: number
+  closedGain: number
+  /** 1-pole coefficients `a` (y = (1−a)·x + a·y₋₁) for the envelope and the gain smoother. */
+  envA: number
+  smoothA: number
+}
+
+export function previewGatePlan(g: ClipGate, sampleRate: number): PreviewGatePlan {
+  const thr = Math.max(1e-6, gateThresholdLinear(g.thresholdDb))
+  const pole = (ms: number): number => Math.exp(-1 / (Math.max(0.01, ms) / 1000 * sampleRate))
+  return {
+    preGain: 0.25 / thr,
+    stepAt: 0.0625,
+    closedGain: Math.pow(10, GATE_RANGE_DB / 20),
+    envA: pole(g.releaseMs),
+    smoothA: pole(g.attackMs)
+  }
+}
+
+/** Reference run of the preview gate graph on mono samples (tests; the preview uses the node graph). */
+export function simulatePreviewGate(samples: Float32Array, g: ClipGate, sampleRate: number): Float32Array {
+  const p = previewGatePlan(g, sampleRate)
+  const out = new Float32Array(samples.length)
+  let env = 0
+  let gain = p.closedGain
+  for (let i = 0; i < samples.length; i++) {
+    const x = Math.max(-1, Math.min(1, samples[i]! * p.preGain))
+    env = (1 - p.envA) * x * x + p.envA * env
+    const target = env >= p.stepAt ? 1 : p.closedGain
+    gain = (1 - p.smoothA) * target + p.smoothA * gain
+    out[i] = samples[i]! * gain
+  }
+  return out
 }
 
 /**

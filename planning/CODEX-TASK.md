@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: (cp5/6/9 commit) M2 gradient, M3 HDR, M8 frame folders (cp1 = 6d67094e2, cp2-3 = 423becfa1, cp4 = 4478e839e)
-Done: cp0, cp1 (H1 + L1), cp2 (H2), cp3 (H3), cp4 unit part (M1; harness check planning/app/checks/fix-1617-m1-ctrlk-generators.mjs to run after npm run build), cp5 (M2 gradientT + grad2 key), cp6 (M3 nullItemGraph), cp9 (M8 src/main/generatorFrames.ts dispose)
-Next action: checkpoint 7 (M4 preview gate), then cp8 (M5-M7 verify), cp10 lows, build + harness check, report.
+Last commit: (cp7 commit) M4 preview gate (cp1 = 6d67094e2, cp2-3 = 423becfa1, cp4 = 4478e839e, cp5/6/9 = b224abae6)
+Done: cp0, cp1 (H1 + L1), cp2 (H2), cp3 (H3), cp4 unit part (M1; harness check planning/app/checks/fix-1617-m1-ctrlk-generators.mjs to run after npm run build), cp5 (M2 gradientT + grad2 key), cp6 (M3 nullItemGraph), cp9 (M8 src/main/generatorFrames.ts dispose), cp7 (M4 previewGatePlan node-graph gate + help)
+Next action: cp8 (M5-M7 verify), cp10 lows, build + harness Ctrl K check + reshoot ce-clip-normalize (Hold slider gone) in Mirage/Light/HC, report.
 Failing: none
 Files in progress (uncommitted): none
 
