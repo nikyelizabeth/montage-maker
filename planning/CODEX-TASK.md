@@ -1,5 +1,5 @@
-﻿## STATE (updated 2026-11-20 by claude)
-Last commit: d87e0aecb COLOUR-RAW cp1: LibRaw licence matrix, decoder deferred (DEFERRED row), follow-up 0600z0b-COLOUR-RAWb; no code change (Claude)
+﻿## STATE (updated 2026-11-20 by claude, re-checked: artifacts/libraw/ still absent)
+Last commit: 3d504b2cd COLOUR-RAWb: waiting on owner-supplied LibRaw tarball + sha256; STATE, report, log (Claude)
 Done: none
 Next action: Owner supplies the LibRaw source tarball (LGPL 2.1 option) with its sha256 in a folder outside the repo; then do checkpoint 1 (pinned build script + DLL load test).
 Failing: none (nothing run; Bash was denied this session, so no commit)

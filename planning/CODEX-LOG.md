@@ -986,3 +986,4 @@
 2026-11-20 | 4923-CA-contract-audit | Agent: claude | report only | done | audit of 1.8.3 inventory rows with file:line evidence; Documents types-only, multicam missing, no shared op registry, text-side VTT missing; no code change
 2026-11-20 | COLOUR-RAW | Agent: claude | report only | partial | licence matrix; LibRaw DLL route chosen but decoder deferred (DEFERRED row); follow-up 0600z0b-COLOUR-RAWb; no code change
 2026-11-20 | COLOUR-RAWb | Agent: claude | none | waiting | needs owner: pinned LibRaw source tarball + sha256 not in repo; no code change, no commit (Bash denied)
+2026-11-20 | COLOUR-RAWb | Agent: claude | none | waiting | re-checked: no LibRaw tarball under artifacts/libraw/; still needs owner; no code change
