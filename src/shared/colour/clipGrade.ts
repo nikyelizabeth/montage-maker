@@ -17,8 +17,8 @@ import {
   type GradeAdjustments,
   type GradeSpec
 } from './gradeSpec'
-/** COLOUR-C4: register look.* Paste Attributes groups when colour loads. */
-import './lookPaste'
+/* COLOUR-C4: look.* Paste Attributes groups are registered by importing ./lookPaste directly
+   (renderer paste store, oplayer defs). Not imported here: lookPaste imports this module. */
 
 export type Graded = { grade?: GradeSpec }
 
