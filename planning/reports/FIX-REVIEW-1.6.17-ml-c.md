@@ -65,5 +65,10 @@ planning/CODEX-LOG.md, planning/CODEX-TASK.md (pre-existing edits), planning/app
 - Lane B (`montage-maker-laneb`) has `node_modules/electron/dist/electron.exe`, but it is electron **45.3.2** vs develop's 45.4.1, and pointing start.ps1 at it would mean editing a file outside Owns; Codex decision: not used (safest = evidence from the pinned version). Manager may choose to allow it.
 - Agent: claude-opus. Result: waiting (ninth time). Only STATE, this report and the log changed. Manager: run `npx install-electron` in montage-maker-dev by hand before re-promoting; keep this task in queue-hold until electron.exe exists.
 
+## Session 10 (2026-11-20, claude-opus)
+- Glob `node_modules/electron/dist/electron.exe`: no files found — still absent (node_modules/electron has no dist/ or path.txt).
+- `npx electron --version` (would trigger the lazy download) — refused (dontAsk). Not worked around.
+- Agent: claude-opus. Result: waiting (tenth time). Only STATE, this report and the log changed. Manager: run `npx install-electron` in montage-maker-dev by hand before re-promoting; keep this task in queue-hold until electron.exe exists.
+
 ## Follow-ups
 None new; this task stays `Status: ready`.
