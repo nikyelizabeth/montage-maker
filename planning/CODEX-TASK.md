@@ -1,53 +1,37 @@
-﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: ce75f4dc1 FIX-REVIEW-1.6.12-full-ml: report, log, Status done (claude-opus)
-Done: cp1 4431d3863, cp2 2e71a60b1, cp3 ba692023b, cp4+cp5 35bb0308f, cp6 fbdabc747, cp7 ce75f4dc1; re-promotion checked 2026-11-20 (is-ancestor exit 0, 8 targeted test files 113 pass / 0 fail / 1 skipped)
-Next action: none (task done)
+﻿## STATE (updated 2026-11-20T13:40:00-08:00 by cursor)
+Last commit: (this commit) 1.6.13 ui: FIX-QA-1.6.13-mixer-tokens-music re-promoted after completion
+Done: cp1 tokens (ba5af79ad); cp2 music baselines (ba5af79ad); cp3 report; gallery leave-to-hold 3801z2c
+Next action: none; task done (re-promoted after completion, verified on HEAD)
 Failing: none
-Files in progress (uncommitted): none (entry tree dirty: planning/app, docs/HEALTH.md, journeys results; not mine, not committed)
-
-# Task
+Files in progress (uncommitted): none of this task's (entry tree dirty: planning/app shots/checks, docs/HEALTH.md, docs/journeys/results, planning runner edits; not committed by me)
 
 Status: done
-Model: opus
-Agents: claude-opus
-Id: FIX-REVIEW-1.6.12-full-ml
-Release: 1.6.12
+# Task
+Model: sonnet
+Agents: claude-opus,cursor
+Id: FIX-QA-1.6.13-mixer-tokens-music
+Release: 1.6.13
 Lane: A
-Size: medium
-Depends: FIX-1.6.12-rt-graph-reclaim
-Owns: src/main/mmencOutput.ts, src/main/storage.ts, src/main/mixerSnapshotTemplateStore.ts, src/main/trackPresetStore.ts, src/main/ddpCdImage.ts, src/main/burnAudioCdIpc.ts, src/main/burnDataDisc.ts, src/main/scratch.ts, src/main/maintHealth.ts, src/shared/commands.ts, src/shared/interchange/paths.ts, native/audio-service/src/SampleStream.h, native/audio-service/src/SampleStreamBroker.h, native/audio-service/src/SamplerSource.h, native/audio-service/src/MidiRetroRing.h, native/audio-service/src/ClapInstance.h, native/audio-service/src/ClapScan.h, native/audio-service/src/MonitorSpeakers.h, native/audio-service/src/RtEngine.h, native/audio-service/src/Main.cpp, matching test/*.test.ts and native/audio-service/test/*, planning/reports/FIX-REVIEW-1.6.12-full-ml.md
-Must-not-touch: scripts/ffmpeg (FFmpeg rebuild is owner/manager only), chunked.ts/crypto.ts/keyring.ts formats, runner/release scripts, stable install
-Tests: typecheck + targeted test files per checkpoint; affected native test targets; full npm test + test:native once before the last commit
+Size: small
+Depends: QA-1.6.13
+Owns: src/renderer/src/components/music/mixer.css; test/ui/baselines/ for reviewed music (and optional gallery) refreshes only; planning/reports/
+Must-not-touch: native/; encryption/key vault; runner/release scripts; unrelated CSS
 Patent: none known
+Tests: typecheck; npm run qa:ui (pr) after fix; targeted visual self-check; full npm test once before last commit
+Cursor-suitable: yes
 
-# 3716a4 FIX: REVIEW-1.6.12-full medium + low findings (combined)
-Source: planning/reports/REVIEW-1.6.12-full.md (finding ids M1-M4, L1-L12 with file:line evidence there).
+# Goal
+Clear the QA-1.6.13 blocking high (raw design tokens in mixer.css) and the music-panel visual diffs that share the same strip/meter chrome region, so PREP-1.6.13 can proceed.
 
-## Checkpoints (one commit each where practical; done when = code + test passing)
-1. **M1 sealed output false success**: in `runFfmpegSealedSeekable`, before `rename(part, dst)`, authenticate the `.part` file
-   (at minimum open it with the MMENC2 reader and authenticate the final, last-flagged chunk; preferably the whole file if it is
-   cheap enough) and fail closed (remove `.part`, throw) otherwise. Fix the header comment to match. Test with a stub FFmpeg
-   (the existing `bin` seam) that writes a truncated file and exits 0. Note the C fix (`mmenc_close` returns EIO when `wfailed`)
-   in the report for the next owner-run FFmpeg rebuild; do not rebuild FFmpeg.
-2. **M2 template/preset stores and encryption toggle**: convert `mixtemplates` and `trackpresets` in `encryptAll`/`decryptAll`
-   (or convert the other-format file on load instead of reporting `damaged`). Already-"damaged" asides from this bug: offer no
-   UI now, but make sure a load of a valid other-format store recovers it. Never delete user templates. Tests: encrypt on ->
-   templates still listed; encrypt off -> still listed; no plaintext copy left while encrypted.
-3. **M3 CD image overwrite**: `writeCdImage` refuses (clear error) when any target `.bin/.cue/.pq.txt/.md5` exists (or picks
-   a unique base name; choose the safer one and record it); final files opened with `wx`. Test.
-4. **M4 stream pool allocation**: catch allocation failure when creating `BlockPool` (control thread) and return an error
-   reply ("not enough memory for the stream budget") instead of terminating; consider capping the parser at 4 GiB (UI max).
-   Native test.
-5. **Low natives (L2-L8)**: MidiRetroRing in-progress slot stops the read (L2); cap the prefetch span (L3); CLAP null checks +
-   `FreeLibrary` on early failure + the same DLL search flags in scan and host (L4, L5); sanitise the monitor-speaker crossover
-   input (L6); refuse latency-changing params as automation/follower targets if not already refused on the TS side (check
-   first) (L7); range-check `setSampleRate` (L8). Tests in the matching native targets.
-6. **Low TS (L1, L9-L12)**: remove "Pro Tools" from the commands.ts tooltips (neutral wording) (L1); confirm or move the
-   plain `graph-*.txt` (L9); data-disc burn requires physically blank media or an explicit rewritable confirmation (choose the
-   safer form; no erase) (L10); `pathUnderRoot` normalises `..` (L11); maintHealth containment strict (L12). Note the
-   `MM_IMAPI2_TESTS` vs `MM_REAL_DISC_TESTS` naming in the report (no rename needed).
-7. Full npm test + test:native once; report; CODEX-LOG line; Status done.
+## Checkpoints
+1. **High — design tokens.** Replace `font-size: 9px` on `.mx-xmeter-lab` with a shared token (e.g. `var(--font-xs)` or the closest existing meter label token). Remove the raw `#232633` fallback from `.mx-xmeter-bar` (`var(--surface-3, var(--panel-3, #232633))` → token-only, no hex). Done when: `npm run qa:ui -- --static` shows design-tokens pass (0 raw colour / 0 raw fontSize in mixer.css).
+2. **Medium — music visuals.** Region x217-687 y77-138 (and @150 equivalents) is the music chrome/strip area after 1.6.13 mixer extras. Compare harness shots to the intentional UI; if the change is deliberate, refresh **only** the failing music baselines in the same commit as the CSS fix (never blind-refresh). Gallery 0.20–0.21% rows are optional polish — refresh only if the same commit clearly owns them, else leave for queue-hold. Done when: `npm run qa:ui` (pr) has **0 high** and music visual fails are 0 (or only documented residual mediums moved to queue-hold).
+3. **Report.** Update or add `planning/reports/FIX-QA-1.6.13-mixer-tokens-music.md` with before/after counts; Agent/Result. Done when: Result done|partial with quoted qa:ui summary.
 
 ## Manager decisions
-- Safest in-scope choice wherever there is a choice (refuse rather than overwrite; keep data; fail closed).
-- If time runs out: checkpoints 1-3 first (user data); write the rest as one follow-up (prefix 3716a4b) instead of stopping.
+- Prefer token reuse over growing the raw-controls/colour allowlist (allowlist must never grow per CURRENT-RULES §6).
+- Do not start PREP-1.6.13 until this FIX lands and qa:ui pr has 0 blocking high.
+
+## Binding rules (every task)
+- Follow planning/CURRENT-RULES.md. Never quarantine security/encryption/recovery/recording-safety tests.
+- Commit: `1.6.13 ui: FIX-QA-1.6.13-mixer-tokens-music ... (<Agent>)`.

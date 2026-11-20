@@ -1,7 +1,7 @@
-# FIX-QA-1.6.13-nightly-baselines
+# FIX-QA-1.6.13-mixer-tokens-music
 Agent: cursor
 Result: done
 
-Re-promoted after completion. Verified `193e7c1dc` (35 music baseline refresh) and `82304ffc9` (STATE final) are ancestors of HEAD. Music baseline blobs unchanged since that refresh. Gallery still leave-to-hold (`3801z2c`). Later QA-1.6.15 nightly: 2873 / pass 2853 / fail 15 / untested 5 / blocking 0 (gallery mediums only). No re-run; no code or baseline change this session.
+Re-promoted after completion. Verified `ba5af79ad` is an ancestor of HEAD (`git merge-base --is-ancestor` exit 0). `HEAD:src/renderer/src/components/music/mixer.css` blob equals `ba5af79ad:...` (`a0eb2599a`). Re-ran `npm run typecheck` (clean) and `npm run qa:ui -- --static`: design-tokens **pass** (Checks 5 | pass 4 | fail 0 | untested 1 harness-under-static | blocking 1 expected). No product or baseline change this session. Gallery still leave-to-hold (`3801z2c`).
 
-Full report: `planning/reports/FIX-QA-1.6.13-nightly-baselines.md`
+Full report: `planning/reports/FIX-QA-1.6.13-mixer-tokens-music.md`
