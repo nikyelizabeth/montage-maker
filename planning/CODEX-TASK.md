@@ -1,42 +1,45 @@
 ﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: 3530a8abc UIREVIEW-ST6c-timecode-sync-app-wiring-and-ui: stale re-promotion closed, already done (32ee25ef4; fix 432c32167; re-review 41ce6d84a PASS); STATE and Status done (claude-opus)
-Done: stale re-promotion closed. UIREVIEW-ST6c-fix was finished in 41ce6d84a (report planning/reports/UIREVIEW-ST6c-fix.md: PASS, 0 high/0 medium/5 low; both previous medium rows resolved; Follow=Off empty cell accepted; low items + help step-4 "tick" -> "turn on" in planning/queue-hold/3587cb1c-POLISH-ST6c-timecode-sync.md, which exists). Checkpoints 1-5 are covered by that commit.
-Next action: none; runner picks the next queue file. Manager: delete stale planning/queue/3587cb1b-UIREVIEW-ST6c-fix.md (done 41ce6d84a) and the other stale 3587cb/cb1a/cc/cc1 files listed in 3530a8abc, or they will be re-promoted again.
+Last commit: f2c0c73ee UIREVIEW-ST6c-fix: stale re-promotion closed, already done 2026-11-13 (41ce6d84a, PASS; polish 3587cb1c in queue-hold); STATE and Status done (claude-opus)
+Done: stale re-promotion closed. ST6c2 was finished 2026-11-13: cp1 5054b9db9 (native midiOutputSystem, test:native 118/0/2), cp2 3fecbb280 (MtcLeaderPump, mtcLeaderPump 5/5), cp3 0d51e9e8a (Send MTC UI, st6c check 40/40 + 7-theme shots), close 8367389df (full npm test 4492 pass/0 fail/3 skip, test:native 118/0/2, build ok; Result partial). cp4 one-hour drift run is held in planning/queue-hold/3587cca-ST6c2b-timecode-drift-run.md (owner Scarlett + QUIET). UI review d84971f63 PASS; polish landed via lane B 9d0f36b5e. Report: planning/reports/ST6c2-mtc-leader-native-send-and-drift-run.md.
+Next action: none; runner picks the next queue file. Manager: delete stale planning/queue/3587cb-ST6c-timecode-sync-app-wiring-and-ui.md (done), 3587cb1a-FIX-ST6c-review.md (done 432c32167), 3587cc1-UIREVIEW-ST6c2.md (done d84971f63); they keep being re-promoted.
 Failing: none (no code changed; no tests run for this closure)
-Files in progress (uncommitted): none of mine. Pre-existing dirty paths (CODEX-LOG.md, planning/app/checks/*, planning/app/shots/*, deleted ALERT-A-stray-renderer-music-folder.md, etc.) left uncommitted.
+Files in progress (uncommitted): none of mine. Pre-existing dirty paths (CODEX-LOG.md, CODEX-TASK.md history, planning/app/checks/*, planning/app/shots/*, deleted ALERT-A-stray-renderer-music-folder.md, etc.) left uncommitted.
 
 # Task
 
 Status: done
-Output: already done (41ce6d84a PASS; polish note queue-hold/3587cb1c)
+Output: already done (5054b9db9, 3fecbb280, 0d51e9e8a, 8367389df; review d84971f63 PASS; cp4 drift run in queue-hold/3587cca)
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-ST6c-fix
+Id: ST6c2-mtc-leader-native-send-and-drift-run
 Release: 1.6.11
 Lane: A
-Size: small
-Depends: FIX-ST6c-review
-Owns: planning/reports/UIREVIEW-ST6c-fix.md, planning/reports/fidelity (review images only), planning/queue-hold (one polish note file only)
-Must-not-touch: src/, native/, test/, scripts/, docs/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: medium
+Depends: ST6c-timecode-sync-app-wiring-and-ui (cp1-cp5 on develop: 12662f9d, 15f939c0, d243093c, f0dca6a4, cfd198b5 + cp5 commit), 3587cb1-UIREVIEW-ST6c
+Owns: native/audio-service (MIDI output worker system messages for MTC only), src/shared/audioProtocol.ts (one additive request), src/shared/music/mtcLeader.ts, src/main/timecodeSyncIpc.ts, src/main/timecodeSyncPump.ts, src/renderer/src/components/music/TimecodeSyncSetup.tsx, src/renderer/src/store/timecodeSync.ts, test, docs/help/music/timecode-sync.md, docs/spec/timecode-sync.md, planning/reports
+Must-not-touch: Ltc.h / LtcPort.h behaviour; audio thread rules (no IPC/disk/locks/alloc in the callback); project format; existing 3-byte channel Event path semantics
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Settings > Audio & MIDI > Timecode sync after the fix round FIX-ST6c-review.
-Target: planning/designs/concept/SettingsV2.png (latency-test card pattern: bordered card, eyebrow title, action on the right).
-Evidence (Read them yourself): planning/app/shots/st6c-sync-<theme>-1366x768.png and -1440x900.png (7 themes: mirage studio hardware light gray pink hc), st6c-sync-locked-mirage-1366x768.png, st6c-sync-follow-off-mirage-*.png, st6c-sync-follow-mtc-mirage-*.png, st6c-sync-focus-mirage-*.png, st6c-sync-focus-hc-*.png. Builder report: planning/reports/FIX-ST6c-review.md. Previous review: planning/reports/UIREVIEW-ST6c-timecode-sync-app-wiring-and-ui.md. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/st6c-timecode-sync.mjs [1440x900 --shots]` (after `npm run build`).
+Finish the two ST6c checkpoints that could not be done in ST6c: (cp3b) real MTC leader output through the MIDI output worker, and (cp6) the one-hour two-clock drift measurement on owner hardware.
 
-UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): second table for duplicate controls, look-alike buttons, priority tier, unclear labels/icons/tooltips, Ctrl K access, next step obvious, clutter, 1366x768 usability, keyboard/focus, all themes readable, reader vs leader understandable.
+## Manager decisions (made by claude-opus in ST6c; keep them)
+- MTC generator is pure and tested (src/shared/music/mtcLeader.ts, test/mtcLeader.test.ts 7/7: consecutive sets at all 6 rates, one full frame per locate). 23.976 is sent as the 24 code, 29.97 NDF as the 30 code, frame timing stays real.
+- The MIDI output worker (native/audio-service/src/MidiPortOutput.h) only carries 3-byte channel Events today. MTC needs 2-byte system common (0xF1 dd) and a 10-byte SysEx full frame. Add a separate fixed-size system-message queue on PortOutput (worker-owned send, never the audio callback), fed by a control-thread request; do not widen the RT Event struct.
+- Timing: quarter frames are scheduled from the transport playhead + start offset on the service host clock with a short lookahead (<= 40 ms), so jitter is the worker's 1 ms sleep, not IPC. Generation/cancel semantics like channel events (a locate/stop cancels pending quarter frames and sends one full frame).
+- The settings schema already has mtcLeader + mtcOutputId (Off by default); the UI does NOT show them until this task makes them real.
+- Sync stays Off by default; video-only projects never start the audio service; Off/lock/quit stop MTC output.
+- Drift run (cp6) only in QUIET mode with owner hardware; never fake a number.
 
-## Checkpoints
-1. Read SettingsV2.png and EVERY shot above yourself. Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row; help text behind (i); tokens/typography; all themes).
-2. Write planning/reports/UIREVIEW-ST6c-fix.md: verdict PASS or FAIL, table element | board | app | difference | severity, MISSING items with reasons, the usability table. Confirm both previous medium rows (grouping; ragged grid / detached (i)) are resolved or not.
-3. Review-loop cap (manager 2026-11-10 04:20): this is the ONE review after the ONE fix round. Do NOT queue another fix task. Any remaining differences go into ONE note file planning/queue-hold/3587cb1c-POLISH-ST6c-timecode-sync.md (visual polish v5), with the board region to match for each.
-4. Items for the review to verify or carry into the polish note:
-   - docs/help/music/timecode-sync.md step 4 says "tick **Send LTC (leader)**"; the control is now a switch in the "Send LTC" card header. The fix task could not edit help text (its Owns allowed help images only). Carry into the polish note as a one-word help fix ("turn on") unless it is already fixed.
-   - The "Follow = Off" state keeps Frame rate + Start offset (they also drive the leader) and leaves one empty grid cell: judge whether that is acceptable.
-5. Commit the report (git add -f), subject ends with your agent name. Set Status: done. The manager writes the SIGNOFF line.
+## Checkpoints (one commit each; typecheck + named tests before each)
+1. Native: PortOutput system-message queue + request (e.g. `midiOutputSystem {deviceId, packets:[{bytes, dueNs}]}`, protocol bump, TS + native validators agree, bytes limited to 0xF1 dd and F0 7F .. 01 01 .. F7). Done when: native test with the virtual test output (`mm-test-midi-output`) observes quarter frames in order with dueNs respected and a full frame after a cancel; `npm run test:native` green.
+2. Main: MTC leader pump in timecodeSyncIpc (MtcLeader + transport snapshot -> worker request every tick, lookahead), stops on Off/lock/quit. Done when: unit test with a fake service shows a 2 s play produces sets MtcDecoder reads at 25 and 29.97 DF, and a locate sends exactly one full frame.
+3. UI: "Send MTC" checkbox + MIDI output picker in the Timecode sync section (shared controls), Ctrl K text unchanged; help page "MTC send" moves from "not yet" to "tested". Done when: st6c-timecode-sync check extended (virtual output receives quarter frames while playing) passes, shots in all 7 themes at 1366x768 + 1440x900, board/app difference table.
+4. Drift (QUIET, owner hardware): onboard output -> Scarlett Solo 3rd gen input (record driver versions), source LTC 1 h, log TimecodeSyncPump.status().driftPpm every 10 s into planning/reports. If the hardware or QUIET is unavailable: Result partial for this checkpoint only.
+5. Full npm test + npm run test:native + npm run build before the last commit.
 
-## Manager decisions (from FIX-ST6c-review, builder)
-- Send LTC uses the shared Switch (hidden label "Send LTC (leader)", same testId sync-leader-on) in the card header: it fits with no new control and matches the board's on/off switches. Allowed by the parent task's manager decision.
-- Status is a shared Badge chip (dot via currentColor, tone: idle neutral, locking accent, locked ok, freewheel warn) followed by plain-text details; it lives in a footer row with Test loopback on the right.
-- Follow grid: 3 equal columns + a 1.25fr last column so "Jump (music and video)" fits beside its (i) at 1366x768. Send LTC grid: 3 equal columns.
-- "Clock-source selection" is renamed for display only in AudioDeviceSetup ("Audio clock source (word clock)"); src/shared/audioDevices.ts was Must-not-touch.
+## Platform fit
+- Reuses: MIDI output worker, shared Select/Checkbox, Timecode sync section, settings schema (already additive).
+- Registers: nothing new (existing commands).
+- Specialised: none.
+- Tests: native worker test, main pump unit test, harness extension, visual all themes.
+- New shared pattern?: no.
