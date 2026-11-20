@@ -31,6 +31,7 @@ import { effectiveArrangement, type FilterStep } from '../../../shared/montage/e
 import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, scrollOf, scrollOffset, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
 import { burnInActive, burnInFps, burnInImageRect, burnInLinesAt, burnInNamesAt, cleanBurnIn, isBurnInImagePath } from '../../../shared/montage/burnIn'
+import { cleanGenerator, effectiveGenerator, isMissingGenerator, paintGenerator, sineWavBytes } from '../../../shared/montage/generators'
 import { getExportDraft } from '../store/exportRequest'
 import { autoFrame, autoStart, choiceScale, type AutoState, type QualityChoice } from './quality'
 import { panelProxyKey, panelProxyRequest } from '../../../shared/panelProxy'
@@ -127,6 +128,8 @@ export class PreviewEngine {
   private rects: PxRect[] = []
   private proxies = new Map<string, string | false>()
   private proxyPaths: string[] = []
+  /** CE-generators: blob URLs for synth sine WAV previews (keyed by hz|db|dur). */
+  private synthUrls = new Map<string, string>()
   private asked = new Set<string>()
   private askBatch: ProxyRequest[] = []
   private scale: PreviewScale
@@ -339,7 +342,9 @@ export class PreviewEngine {
     }
     const paths = reqs.map(proxyKey)
     // Sound of the videos that are heard (silent copies are what the picture plays).
-    const sound: ProxyRequest[] = [...new Set(this.events.filter((e) => e.channel !== 'music').map((e) => e.path))].map((path) => ({ path, kind: 'audio' }))
+      const sound: ProxyRequest[] = [
+        ...new Set(this.events.filter((e) => e.channel !== 'music' && !e.synth && e.path).map((e) => e.path))
+      ].map((path) => ({ path, kind: 'audio' }))
     const keys = sound.map(proxyKey)
     if (paths.join('\n') === this.proxyPaths.join('\n') && keys.every((k) => this.audioKeys.has(k))) return
     this.proxyPaths = paths
@@ -354,7 +359,20 @@ export class PreviewEngine {
   }
 
   private audioUrl(e: AudioEvent): string | null {
+    if (e.synth) {
+      const key = `${e.synth.hz}|${e.synth.levelDb}|${e.duration.toFixed(4)}`
+      let url = this.synthUrls.get(key)
+      if (!url) {
+        const bytes = sineWavBytes(e.synth.hz, e.synth.levelDb, 48000, Math.max(0.02, e.duration + 0.02))
+        const copy = new Uint8Array(bytes.byteLength)
+        copy.set(bytes)
+        url = URL.createObjectURL(new Blob([copy], { type: 'audio/wav' }))
+        this.synthUrls.set(key, url)
+      }
+      return url
+    }
     if (e.channel === 'music') return mediaUrl(e.path)
+    if (!e.path) return null
     const url = this.proxies.get(proxyKey({ path: e.path, kind: 'audio' }))
     return url || null
   }
@@ -1238,7 +1256,8 @@ export class PreviewEngine {
     const f = clipFrames(clip, fps)
     const k = L - f.f0
     const holding = k >= f.play || k < 0
-    if (!item || item.missing) return { clip, clipIndex: ci, holding }
+    // Generators (and plain black fillers) have no MediaItem; still pass clip-local frame for countdown paint.
+    if (!item || item.missing) return { clip, clipIndex: ci, holding, k: Math.max(0, Math.min(k, Math.max(0, f.play - 1))) }
     const shown = Math.max(0, Math.min(k, f.play - 1))
     if (item.kind === 'image') return { clip, clipIndex: ci, item, holding, k: shown }
     const kk = Math.min(Math.max(0, k), f.play - 1)
@@ -1437,6 +1456,22 @@ export class PreviewEngine {
       const mf = it && mod ? modFilter(mod, this.scale) : 'none'
       const kf = it ? (combineLaneMod(clipKf, mod) ?? (mf !== 'none' ? visualAt(undefined, 0) : undefined)) : undefined
       return { rect, flip, frame: null, filter: 'none', fit, focusX: reframe.focusX, focusY: reframe.focusY, blur, crop, ...(kf ? { kf } : {}), ...(mf !== 'none' ? { modFilter: mf } : {}), ...extra }
+    }
+    // CE-generators: null-source clip with generator → paint shared canvas (same branch as black filler).
+    if (shot.clip && !item) {
+      const gen = effectiveGenerator(shot.clip) ?? (isMissingGenerator(shot.clip) ? null : cleanGenerator(shot.clip.generator))
+      if (gen || isMissingGenerator(shot.clip) || shot.clip.generator) {
+        const localSec = (shot.k ?? 0) / fps
+        const w = Math.max(2, Math.round(rect.w))
+        const h = Math.max(2, Math.round(rect.h))
+        const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h })
+        const ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null
+        if (ctx) {
+          paintGenerator(ctx as CanvasRenderingContext2D, gen ?? null, { w, h, fps }, localSec, shot.clip.duration)
+          return { paint: paintOf({ frame: { source: canvas as unknown as CanvasImageSource, w, h }, fit: 'contain' }), exact: true, video: false }
+        }
+      }
+      return { paint: paintOf({}), exact: true, video: false }
     }
     if (!shot.clip || !item) return { paint: paintOf({}), exact: true, video: false }
     const d = shot.clip.dynamic

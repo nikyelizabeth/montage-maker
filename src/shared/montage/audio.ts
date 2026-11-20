@@ -9,6 +9,8 @@ import type { Scoped } from './effects'
 import { clipAudible, clipSpeed } from './speed'
 import { effectiveJL, JL_EPS } from './jl'
 import { sampleKeys, shiftKeyframes, type Keyframe, type KeyframeMap } from './keyframes'
+import { BARS_TONE_DB, BARS_TONE_HZ, countdownBeeps, effectiveGenerator, generatorHasTone } from './generators'
+import { cleanClipGate, type ClipGate } from './clipLoudness'
 
 /**
  * The sound of a montage as a list of events: pieces of music and of the videos' own sound, each
@@ -74,7 +76,19 @@ function hash(s: string): string {
  * gain or limiter, which come after normalization). The preview only uses a measurement whose key matches.
  */
 export function loudnessKey(events: AudioEvent[], mix: AudioMix, duration: number): string {
-  const ev = events.map((e) => [e.path, e.at, e.in, e.duration, e.loop, e.gain, e.fades, e.eq ?? null, ...(e.kfDb ? [e.kfDb] : []), ...(e.rate ? [e.rate] : [])])
+  const ev = events.map((e) => [
+    e.synth ? `synth:${e.synth.hz}:${e.synth.levelDb}` : e.path,
+    e.at,
+    e.in,
+    e.duration,
+    e.loop,
+    e.gain,
+    e.fades,
+    e.eq ?? null,
+    e.gate ?? null,
+    ...(e.kfDb ? [e.kfDb] : []),
+    ...(e.rate ? [e.rate] : [])
+  ])
   return hash(JSON.stringify([ev, activeBands(mix.eq), Math.round(duration * 1000)]))
 }
 
@@ -92,7 +106,15 @@ export interface AudioEvent {
   channel: string
   /** Stable while the arrangement doesn't change (the preview keeps players by it). */
   key: string
+  /**
+   * Media file path, or empty when `synth` is set (CE-generators tone via lavfi / WAV blob).
+   */
   path: string
+  /**
+   * Built-in sine (CE-generators): export uses lavfi `sine`; preview builds a WAV blob.
+   * Never the RT audio engine. Absent = normal file event.
+   */
+  synth?: { hz: number; levelDb: number }
   /** Output seconds. */
   at: number
   /** Seconds into the source. */
@@ -109,6 +131,11 @@ export interface AudioEvent {
   kfDb?: Keyframe[]
   /** Source seconds played per output second (clip speed, K4; pitch kept). Unset: 1. `in` is the source start; the event uses `duration × rate` of source. */
   rate?: number
+  /**
+   * Optional clip noise gate (CE-clip-normalize): applied after atrim / before EQ in export and
+   * preview. Absent = no gate. Same cleaned params on both paths.
+   */
+  gate?: ClipGate
 }
 
 /** The linear gain of an event's volume keyframes at `local` seconds from its start (1 when not animated). Same curve as the export's `volumeEnvelopeFilter`. */
@@ -367,6 +394,49 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
         const offF = Math.round(p.offset * F)
         const panelDb = (cfg?.gain ?? 0) + mix.panelsGain + eqOutputDb(cfg?.eq)
         lane.clips.forEach((clip, ci) => {
+          // CE-generators: bars tone / countdown beeps (lavfi sine in export; never RT engine).
+          const gen = effectiveGenerator(clip)
+          if (gen && generatorHasTone(gen) && !clip.muteAudio && !clip.disabled) {
+            const { f0, play } = clipFrames(clip, F)
+            const w0 = Math.max(f0, offF)
+            const w1 = Math.min(f0 + play, offF + sceneLen)
+            if (w1 > w0) {
+              const at0 = (sf0 + w0 - offF) / F
+              const dur0 = (w1 - w0) / F
+              const gain = dbToGain((clip.gain ?? 0) + eqOutputDb(clip.eq) + panelDb)
+              if (gain > 0) {
+                if (gen.kind === 'bars') {
+                  events.push({
+                    channel: `panel:${p.index}`,
+                    key: `${scene.id}:${p.index}:${clip.id}:bars-tone`,
+                    path: '',
+                    synth: { hz: BARS_TONE_HZ, levelDb: BARS_TONE_DB },
+                    at: at0,
+                    in: 0,
+                    duration: dur0,
+                    loop: null,
+                    gain,
+                    fades: []
+                  })
+                } else if (gen.kind === 'countdown') {
+                  for (const b of countdownBeeps(gen, dur0, F)) {
+                    events.push({
+                      channel: `panel:${p.index}`,
+                      key: `${scene.id}:${p.index}:${clip.id}:cd-${b.at.toFixed(3)}`,
+                      path: '',
+                      synth: { hz: b.hz, levelDb: b.levelDb },
+                      at: at0 + b.at,
+                      in: 0,
+                      duration: Math.min(b.duration, Math.max(0, dur0 - b.at)),
+                      loop: null,
+                      gain,
+                      fades: []
+                    })
+                  }
+                }
+              }
+            }
+          }
           const item = clip.sourceId ? byId.get(clip.sourceId) : undefined
           if (!item || item.kind !== 'video' || item.hasAudio === false || item.missing) return
           // Reversed and frozen clips are silent, and a clip can leave its sound out (K4).
@@ -425,6 +495,8 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
           }
           const eq = chainEq(clip.eq, cfg?.eq)
           if (eq) base.eq = eq
+          const gate = cleanClipGate(clip.gate)
+          if (gate) base.gate = gate
           // The clip's volume keys run from the clip's start; the event may begin later (panel offset).
           const kfDb = volumeKeys(clip.kf, (w0 - f0) / F - jIn)
           if (kfDb) base.kfDb = kfDb

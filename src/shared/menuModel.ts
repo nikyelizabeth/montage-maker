@@ -69,7 +69,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       },
       {
         submenu: 'Timeline',
-        items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers'), c('timeline.editIndex'), c('timeline.lyrics')]
+        items: [c('timeline.zoomIn'), c('timeline.zoomOut'), c('timeline.zoomFit'), c('timeline.waveformZoomIn'), c('timeline.waveformZoomOut'), c('timeline.waveformZoomReset'), SEP, c('timeline.addMarker'), c('timeline.prevMarker'), c('timeline.nextMarker'), c('timeline.markers'), c('timeline.editIndex'), c('timeline.lyrics')]
       },
       { submenu: 'Clip', items: [c('timeline.split'), SEP, c('clip.addTransition'), c('text.addTitle'), c('render.fitToMusic'), c('timeline.addKeyframe')] },
       {
@@ -196,6 +196,11 @@ export const MENU_MODEL: readonly TopMenu[] = [
       c('media.importFiles'),
       c('media.importFolder'),
       c('media.fromLibrary'),
+      c('media.insertColourBars'),
+      c('media.insertSolidMatte'),
+      c('media.insertGradientMatte'),
+      c('media.insertCountdown'),
+      c('media.insertCredits'),
       SEP,
       // UX-music-commands-studio-scope (F8): in Music Studio video imports hide; Add audio + Import MIDI stay.
       c('music.addAudio'),

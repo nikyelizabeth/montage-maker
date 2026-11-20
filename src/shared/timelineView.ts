@@ -1,10 +1,18 @@
 /**
  * Timeline view state (pure): what a person sets up on the Timeline that is not part of the project — zoom, scroll,
- * hidden panel rows, row height, label column width, density and which text rows are expanded. Kept per project by
- * the editor and shared with the detached Timeline window (`UiState.timelineView`). Never stored in the project
- * and never read by export. Everything a pop-out sends is untrusted, so `parseTimelineView` is strict and bounded.
+ * hidden panel rows, row height, label column width, density, waveform vertical zoom and which text rows are expanded.
+ * Kept per project by the editor and shared with the detached Timeline window (`UiState.timelineView`). Never stored
+ * in the project and never read by export. Everything a pop-out sends is untrusted, so `parseTimelineView` is strict
+ * and bounded.
  */
 import { GROUP_ORDER, isRowDensity, type GroupId, type RowDensity } from './timelineLayout'
+
+/** Vertical waveform zoom (display only; never gain). Bounds match store/waveformMeters. */
+export const WAVEFORM_ZOOM_MIN = 1
+export const WAVEFORM_ZOOM_MAX = 8
+export const WAVEFORM_ZOOM_DEFAULT = 1
+export const clampWaveformZoomView = (z: number): number =>
+  Number.isFinite(z) ? Math.max(WAVEFORM_ZOOM_MIN, Math.min(WAVEFORM_ZOOM_MAX, Math.round(z * 100) / 100)) : WAVEFORM_ZOOM_DEFAULT
 
 export const LABEL_W_MIN = 46
 export const LABEL_W_MAX = 240
@@ -56,6 +64,11 @@ export interface TimelineViewState {
   sbMode: 'tiles' | 'outline'
   /** Outline entries the person opened: a scene id, or `<scene id>|<section>` for its Panels/Text/Backgrounds/Overlays. */
   sbOpen: string[]
+  /**
+   * Vertical zoom of soundtrack (and other) waveforms drawn on the timeline. Display only — never changes gain
+   * or clip audio. 1 = natural; up to 8 enlarges quiet detail (clipped to the clip half-height).
+   */
+  waveformZoom: number
 }
 
 export const defaultTimelineView = (): TimelineViewState => ({
@@ -68,7 +81,8 @@ export const defaultTimelineView = (): TimelineViewState => ({
   rowStep: 0,
   labelW: LABEL_W_DEFAULT,
   density: 'normal',
-  expanded: []
+  expanded: [],
+  waveformZoom: WAVEFORM_ZOOM_DEFAULT
 })
 
 export const clampLabelW = (w: number): number => (Number.isFinite(w) ? Math.max(LABEL_W_MIN, Math.min(LABEL_W_MAX, Math.round(w))) : LABEL_W_DEFAULT)
@@ -156,6 +170,11 @@ export function parseTimelineView(value: unknown): TimelineViewState | null {
     }
     d.collapsedGroups = GROUP_ORDER.filter((id) => set.has(id))
   }
+  if (o['waveformZoom'] !== undefined) {
+    const z = num(o['waveformZoom'], WAVEFORM_ZOOM_MIN, WAVEFORM_ZOOM_MAX)
+    if (z === null) return null
+    d.waveformZoom = clampWaveformZoomView(z)
+  }
   return d
 }
 
@@ -167,6 +186,7 @@ export function sameTimelineView(a: TimelineViewState, b: TimelineViewState): bo
     a.rowStep === b.rowStep &&
     a.labelW === b.labelW &&
     a.density === b.density &&
+    a.waveformZoom === b.waveformZoom &&
     a.sbMode === b.sbMode &&
     a.sbOpen.length === b.sbOpen.length &&
     a.sbOpen.every((r, i) => r === b.sbOpen[i]) &&

@@ -9,8 +9,15 @@ import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs,
 import { formatTestsReady, getHardware } from './hardware'
 import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, hdrOf, hdrRefusal, j2kRequestProblem, resolveBuildProfile, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
 import { cleanJ2k, type J2kOptions } from '../shared/jpeg2000'
-import type { BurnInSettings } from '../shared/montage/burnIn'
 import { prepareBurnInOverlay, withBurnInPlan, withCut } from './burnInExport'
+import type { BurnInSettings } from '../shared/montage/burnIn'
+import {
+  cleanGenerator,
+  generatorFrameSvg,
+  isMissingGenerator,
+  lavfiVideoSource,
+  type ClipGenerator
+} from '../shared/montage/generators'
 import sharp from 'sharp'
 import { writeJ2kMaster } from './jpeg2000Export'
 import { encoderMaxSide } from '../shared/outputLimits'
@@ -29,6 +36,8 @@ import { mapLimit } from './limits'
 import { COLOR_VERSION, graphicsToOutput, HDR_PIX, hdrMetaFor, needsColorProbe, needsConversion, type ColorInfo } from './hdr'
 import { clipColor, FLIPS, inPoint, rangeFilters, SEGMENT_CRF, segmentKey, segmentPicture, segmentSteps } from './segmentGraph'
 import { getMeta, metaCodecs, putMeta } from './metaCache'
+// Clip offline audio filter chain (EQ / gain / fades / CE-clip-normalize gate) lives in mix.ts
+// `eventChain`, shared with loudness measure — see shared/montage/clipLoudness.ts for order.
 import { mixAudio } from './mix'
 import { blendedMpf, chainCount, presetClipName } from './overlayMerge'
 import { layersPlan, overlayPaths, prepareOverlays, type OverlayPlan } from './overlays'
@@ -348,6 +357,8 @@ export function planScene(
     }
     /** `at`: the segment's first frame in the stream (the scene shows the stream from `off`). */
     const padFor = (clip: Clip, at: number, count: number, segLook: Look): SlicePad | undefined => {
+      // Generators fill the cell (like real media); do not replace them with show-through pad.
+      if (!clip.item && (cleanGenerator(clip.generator) || isMissingGenerator({ sourceId: null, generator: clip.generator }))) return undefined
       // The panel's own background (G4) pads its picture, replacing the montage background there.
       const own = pbg.get(lane.panel)
       if (own) {
@@ -462,6 +473,21 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     // A filler in a show-through scene: the background behind the panel.
     input = sliceInput(seg.pad, seg.frames, F)
     graph = `${sliceGraph(seg.pad, 0, cw, ch, seg.frames, F)},format=${hdrOf(s) ? HDR_PIX : 'yuv420p'}[v]`
+  } else if (!item && (cleanGenerator(seg.clip.generator) || isMissingGenerator({ sourceId: null, generator: seg.clip.generator }))) {
+    // CE-generators: same null-item branch, lavfi / SVG frames instead of solid background.
+    const prepared = await prepareGeneratorVideo(
+      seg.clip.generator,
+      cw,
+      ch,
+      F,
+      seg.frames,
+      seg.skip,
+      path.dirname(seg.file),
+      signal,
+      seg.clip.duration
+    )
+    input = prepared.input
+    graph = prepared.graph
   } else if (!item) {
     input = ['-f', 'lavfi', '-i', `color=c=${ffColor(seg.look.background)}:s=${cw}x${ch}:r=${F}`]
     graph = hdrOf(s) ? `[0:v]format=yuv420p,${graphicsToOutput(hdrOf(s)!)}[v]` : '[0:v]format=yuv420p[v]'
@@ -511,9 +537,69 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
   } catch (err) {
     await rm(part, { force: true }).catch(() => {})
     if (signal.aborted) throw new Error('cancelled')
-    const name = item ? path.basename(item.path) : 'black filler'
+    const name = item ? path.basename(item.path) : seg.clip.generator ? 'generator' : 'black filler'
     const what = enc.kind === 'x264' ? `Couldn't read ${name}` : `Couldn't prepare ${name} with ${encoderLabel(enc)}`
     throw Object.assign(new Error(`${what}: ${(err as Error).message.split('\n').slice(-1)[0]}`), { detail: (err as Error).message })
+  }
+}
+
+/**
+ * Lavfi or PNG-sequence inputs for a generator segment (CE-generators).
+ * Countdown / missing / labelled bars use SVG→PNG (no drawtext in vendor FFmpeg).
+ */
+async function prepareGeneratorVideo(
+  raw: ClipGenerator | undefined,
+  cw: number,
+  ch: number,
+  fps: number,
+  frames: number,
+  skip: number,
+  workParent: string,
+  signal: AbortSignal,
+  clipDurationSec?: number
+): Promise<{ input: string[]; graph: string }> {
+  const g = cleanGenerator(raw)
+  const size = { w: cw, h: ch, fps }
+  const yuv0 = '[0:v]format=yuv420p[v]'
+  const clipDur =
+    clipDurationSec && clipDurationSec > 0 ? clipDurationSec : (skip + frames) / Math.max(1, fps)
+
+  if (g && (g.kind === 'solid' || g.kind === 'gradient' || (g.kind === 'bars' && g.label === false))) {
+    const src = lavfiVideoSource(g, size)!
+    return { input: ['-f', 'lavfi', '-i', src], graph: yuv0 }
+  }
+
+  if (g?.kind === 'bars') {
+    // Bars lavfi + labelled SVG overlay (same string as preview label).
+    const src = lavfiVideoSource(g, size)!
+    const dir = path.join(workParent, `gen-bars-${createHash('sha1').update(JSON.stringify(g)).digest('hex').slice(0, 10)}`)
+    await mkdir(dir, { recursive: true })
+    const svg = generatorFrameSvg(g, size, 0, clipDur)
+    const overlay = path.join(dir, 'label.png')
+    if (signal.aborted) throw new Error('cancelled')
+    await sharp(Buffer.from(svg)).png().toFile(overlay)
+    return {
+      input: ['-f', 'lavfi', '-i', src, '-i', overlay],
+      graph: `[0:v]format=yuv420p[base];[1:v]format=rgba[lab];[base][lab]overlay=x=0:y=0:format=auto,format=yuv420p[v]`
+    }
+  }
+
+  // Countdown / credits / missing: one PNG per output frame from shared SVG.
+  const dir = path.join(
+    workParent,
+    `gen-seq-${createHash('sha1').update(`${JSON.stringify(raw ?? null)}:${frames}:${skip}:${clipDur}`).digest('hex').slice(0, 12)}`
+  )
+  await mkdir(dir, { recursive: true })
+  for (let i = 0; i < frames; i++) {
+    if (signal.aborted) throw new Error('cancelled')
+    const localSec = (skip + i) / fps
+    const svg = generatorFrameSvg(g, size, localSec, clipDur) || generatorFrameSvg(null, size, localSec, clipDur)
+    const file = path.join(dir, `f_${String(i + 1).padStart(6, '0')}.png`)
+    await sharp(Buffer.from(svg)).png().toFile(file)
+  }
+  return {
+    input: ['-framerate', String(fps), '-start_number', '1', '-i', path.join(dir, 'f_%06d.png').replace(/\\/g, '/')],
+    graph: yuv0
   }
 }
 

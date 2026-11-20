@@ -1,8 +1,7 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { readMusic, type MusicSection } from '../../../../shared/music/model'
-import { TempoMap } from '../../../../shared/music/timebase'
-import { beatsToSamples } from '../../../../shared/music/transportContract'
+import { songBeats } from '../../store/musicVideo/songBeats'
 import { sectionBands } from '../../../../shared/timelineVisuals'
 import { combinedLabelW } from '../../../../shared/timelineView'
 import { formatTime } from '../../../../shared/timeline'
@@ -50,21 +49,7 @@ function songSeconds(sec: MusicSection): number {
   return end / sec.sampleRate
 }
 
-/** Beat times (seconds) through the tempo map, plus beats per bar from the first time signature. Empty on a bad map. */
-export function songBeats(sec: MusicSection, duration: number): { beats: number[]; perBar: number } {
-  try {
-    const map = new TempoMap({ tempo: sec.tempoMap, sig: sec.timeSigMap }, sec.sampleRate)
-    const beats: number[] = []
-    for (let k = 0; k < 20_000; k++) {
-      const t = beatsToSamples(map, k) / sec.sampleRate
-      if (t >= duration) break
-      beats.push(t)
-    }
-    return { beats, perBar: Math.max(1, sec.timeSigMap[0]?.num ?? 4) }
-  } catch {
-    return { beats: [], perBar: 4 }
-  }
-}
+export { songBeats }
 
 /** Song sections: the project's named range markers; else the named music markers as section starts; else the whole song. */
 function songSections(markers: Parameters<typeof sectionBands>[0], music: MusicSection | null, duration: number): SongSection[] {

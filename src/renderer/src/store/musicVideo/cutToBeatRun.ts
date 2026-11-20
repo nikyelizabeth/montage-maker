@@ -1,10 +1,11 @@
 /**
  * "Cut to beat" for the Music Video timeline (K7 checkpoint 1): moves the cuts the user already has onto the song's beat grid.
  * One `trim.cutToBeat` operation = ONE undo step. Beats are the song's tempo-map beats (the same ones the assists bar uses);
- * nothing is generated or scored.
+ * nothing is generated or scored. Guided creation (cp3) reuses `withGuidedCutToBeat` to align planned scene lengths and append
+ * the same op so Apply stays one undo group.
  */
-import { OPS_VERSION } from '../../../../shared/oplayer/types'
-import type { BeatStep } from '../../../../shared/montage/cutToBeat'
+import { OPS_VERSION, type Batch } from '../../../../shared/oplayer/types'
+import { alignSceneDurations, beatGrid, type BeatStep } from '../../../../shared/montage/cutToBeat'
 import { applyProjectOps } from '../ops'
 import { selectedRefs } from '../selection'
 
@@ -51,6 +52,38 @@ export function cutToBeatNote(fact: string | undefined): string {
   if (moved === 0 && rest.length === 0) return already ? 'Nothing to move: every cut is already on the beat' : 'Nothing to move: no cuts yet'
   const head = moved ? `Moved ${plural(moved, 'cut', 'cuts')} onto the beat` : 'Moved no cuts'
   return [head, ...rest].join(' · ')
+}
+
+/**
+ * Guided "cut to the beat": rewrite `scene.add` durations onto the beat grid (total length kept), then append one
+ * `trim.cutToBeat` op so clip cuts and any leftover scene joins snap when Apply runs. Empty beats = unchanged.
+ */
+export function withGuidedCutToBeat(parts: Batch[], beats: readonly number[], beatsPerBar: number, fps: number): Batch[] {
+  if (beats.length === 0 || parts.length === 0) return parts
+  const out: Batch[] = parts.map((b) => ({ ...b, ops: b.ops.map((o) => ({ ...o, args: { ...o.args } })) }))
+  const sceneOps = out.flatMap((b) => b.ops.filter((o) => o.op === 'scene.add'))
+  if (sceneOps.length) {
+    const durs = sceneOps.map((o) => Number(o.args.duration) || 0)
+    const aligned = alignSceneDurations(durs, beatGrid(beats, [], beatsPerBar, 1), fps)
+    sceneOps.forEach((o, i) => {
+      o.args.duration = aligned[i]
+    })
+  }
+  const last = out[out.length - 1]!
+  const cut = {
+    id: `o${last.ops.length + 1}`,
+    op: 'trim.cutToBeat',
+    args: {
+      step: '1',
+      strength: 1,
+      tolerance: 0,
+      beats: secs(beats),
+      beatsPerBar
+    }
+  }
+  last.ops = [...last.ops, cut]
+  if (!/cut to beat/i.test(last.label)) last.label = `${last.label} + cut to beat`
+  return out
 }
 
 /** Runs the operation. Returns the message to show: what moved, or why nothing did. */

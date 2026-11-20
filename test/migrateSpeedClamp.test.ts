@@ -33,3 +33,14 @@ test('normalizeSpeeds returns the same object when every speed is fine', () => {
   const p = withSpeeds([2, 0.5, 1])
   assert.equal(normalizeSpeeds(p.arrangement), p.arrangement)
 })
+
+test('normalizeSpeeds keeps conform speeds below SPEED_MIN; without conform still clamps', () => {
+  const p = withSpeeds([0.1, 0.1])
+  const clips = p.arrangement.scenes.flatMap((s) => s.panels.flatMap((pn) => pn.clips))
+  ;(clips[0] as { conform?: boolean }).conform = true
+  const out = normalizeProject(p as never)
+  const got = speedsOf(out).slice(0, 2)
+  assert.equal(got[0], 0.1)
+  assert.equal((out.arrangement.scenes[0].panels[0].clips[0] as { conform?: boolean }).conform, true)
+  assert.equal(got[1], SPEED_MIN)
+})

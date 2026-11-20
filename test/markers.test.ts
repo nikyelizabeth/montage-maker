@@ -2,7 +2,24 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { applyPatches, enablePatches, produce, produceWithPatches } from 'immer'
 import { generateArrangement } from '../src/shared/montage/generate'
-import { chapterMetadata, cleanMarkers, markersCsv, markersText, nextMarker, previousMarker, snapTime, youtubeChapterClock, youtubeChapterText, type Marker } from '../src/shared/montage/markers'
+import {
+  chapterMetadata,
+  cleanMarkers,
+  CSV_UTF8_BOM,
+  filterMarkersByColor,
+  markerColorName,
+  markerTimecode,
+  markersClientNotes,
+  markersCsv,
+  markersText,
+  nextMarker,
+  previousMarker,
+  snapTime,
+  youtubeChapterClock,
+  youtubeChapterText,
+  type Marker
+} from '../src/shared/montage/markers'
+import { FPS } from '../src/shared/music/timebase'
 import { normalizeProject } from '../src/shared/montage/migrate'
 import { applyProjectBatch, planBatch } from '../src/shared/oplayer/plan'
 import type { Batch, OpsContext } from '../src/shared/oplayer/types'
@@ -98,16 +115,52 @@ test('list exports and navigation helpers', () => {
     { id: 'b', t: 75.5, name: '=cmd, "x"', color: '#ff0000', note: 'a\nb' },
     { id: 'a', t: 1.25, end: 2, name: 'One', color: '#00ff00' }
   ]
-  const csv = markersCsv(list)
-  assert.equal(csv.split('\r\n')[0], 'Name,Start (s),End (s),Start,Colour,Note')
-  assert.equal(csv.split('\r\n')[1], 'One,1.250,2.000,0:01.250,#00ff00,')
-  assert.ok(csv.includes('"\'=cmd, ""x"""'), csv)
+  const csv = markersCsv(list, { fps: 30 })
+  assert.ok(csv.startsWith(CSV_UTF8_BOM), 'Excel-safe UTF-8 BOM')
+  const lines = csv.slice(CSV_UTF8_BOM.length).split('\r\n')
+  assert.equal(lines[0], 'Name,Start (s),End (s),Duration (s),Start,End,Start TC,End TC,Colour,Colour name,Note')
+  assert.equal(lines[1], 'One,1.250,2.000,0.750,0:01.250,0:02.000,00:00:01:07,00:00:02:00,#00ff00,#00ff00,')
+  assert.ok(lines[2].includes('"\'=cmd, ""x"""'), lines[2])
+  assert.ok(lines[2].includes('00:01:15:15'), lines[2])
   assert.equal(markersText(list).split('\r\n')[0], '0:01.250 -> 0:02.000  One')
   assert.equal(nextMarker(list, 1.25)!.id, 'b')
   assert.equal(previousMarker(list, 75.5)!.id, 'a')
   assert.equal(nextMarker(list, 80), null)
   assert.equal(snapTime(1.3, [1.25, 9], 0.1), 1.25)
   assert.equal(snapTime(2, [1.25, 9], 0.1), 2)
+})
+
+test('marker export: timecode DF, colour name, filter, client notes, formula guard', () => {
+  assert.equal(markerColorName('#ef4444'), 'Red')
+  assert.equal(markerColorName('#EF4444'), 'Red')
+  assert.equal(markerTimecode(1.25, FPS['30'], false), '00:00:01:07')
+  assert.equal(markerTimecode(1, FPS['29.97'], true), '00:00:00;29')
+  const list: Marker[] = [
+    { id: 'a', t: 1.25, end: 2, name: 'One', color: '#22c55e', note: 'take 1' },
+    { id: 'b', t: 10, name: '+bonus', color: '#ef4444', note: '@client' },
+    { id: 'c', t: 20, name: 'Skip', color: '#3b82f6' }
+  ]
+  assert.deepEqual(
+    filterMarkersByColor(list, '#EF4444').map((m) => m.id),
+    ['b']
+  )
+  const csv = markersCsv(list, { fps: 30, color: '#ef4444' })
+  const body = csv.slice(CSV_UTF8_BOM.length)
+  assert.ok(body.includes('Red'))
+  assert.ok(body.includes("'+bonus"), body)
+  assert.ok(body.includes("'@client"), body)
+  assert.ok(!body.includes('One,'))
+  assert.ok(!body.includes('Skip'))
+  const notes = markersClientNotes(list, { fps: 30, color: '#22c55e' })
+  assert.ok(notes.startsWith('Client notes\r\n============\r\n'))
+  assert.ok(notes.includes('00:00:01:07 → 00:00:02:00  One  [Green]'))
+  assert.ok(notes.includes('take 1'))
+  assert.ok(!notes.includes('Skip'))
+  const dfCsv = markersCsv([{ id: 'd', t: 1, name: 'DF', color: '#f5a524' }], {
+    fpsRational: FPS['29.97'],
+    dropFrame: true
+  })
+  assert.ok(dfCsv.includes('00:00:00;29'), dfCsv)
 })
 
 test('YouTube chapter text: clocks, first at 0:00, count and 10 s gap rules', () => {

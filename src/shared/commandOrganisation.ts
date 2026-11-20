@@ -568,7 +568,10 @@ export const SURFACES: Readonly<Record<string, readonly Surface[]>> = {
   'combined.assistCuts': [{ kind: 'studio-bar', where: 'Music Video assists bar', label: 'Cuts', via: 'direct' }],
   'combined.assistCoverage': [{ kind: 'studio-bar', where: 'Music Video assists bar', label: 'Coverage', via: 'direct' }],
   'combined.assistHits': [{ kind: 'studio-bar', where: 'Music Video assists bar', label: 'Hits', via: 'direct' }],
-  'combined.cutToBeat': [{ kind: 'studio-bar', where: 'Music Video assists bar', label: 'Cut to beat', via: 'direct' }],
+  'combined.cutToBeat': [
+    { kind: 'studio-bar', where: 'Music Video assists bar', label: 'Cut to beat', via: 'direct' },
+    { kind: 'context-menu', where: 'Timeline clip menu', label: 'Cut to beat…', via: 'direct' }
+  ],
   'combined.assistAccept': [{ kind: 'panel', where: 'Suggested cut card', label: 'Accept (Tab)', via: 'direct', shortcutText: 'Tab' }],
   'combined.assistDismiss': [{ kind: 'panel', where: 'Suggested cut card', label: 'Dismiss (Esc)', via: 'direct', shortcutText: 'Esc' }],
   'combined.hitsApply': [{ kind: 'toolbar', where: 'Music Video hits toolbar', label: 'Apply', via: 'direct' }],

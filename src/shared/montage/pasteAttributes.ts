@@ -95,15 +95,17 @@ const groups: AttrGroupDef[] = [
   {
     id: 'audio',
     label: 'Audio',
-    hint: 'Volume, EQ and mute of a video clip (and volume keyframes)',
+    hint: 'Volume, EQ, mute, loudness normalize metadata and noise gate of a video clip (and volume keyframes)',
     kinds: ['clip'],
     kf: ['volume'],
-    present: (s) => has(s, 'gain', 'eq', 'muteAudio'),
+    present: (s) => has(s, 'gain', 'eq', 'muteAudio', 'loudness', 'gate'),
     refuse: (_d, t) => (t.media === 'video' ? null : 'It has no sound of its own.'),
     copy: (s, d) => {
       put(d, 'gain', s.gain)
       put(d, 'eq', s.eq)
       put(d, 'muteAudio', s.muteAudio)
+      put(d, 'loudness', s.loudness)
+      put(d, 'gate', s.gate)
       return false
     }
   },
@@ -112,11 +114,20 @@ const groups: AttrGroupDef[] = [
     label: 'Speed',
     hint: 'Playback speed and direction of a video clip (the clip length follows)',
     kinds: ['clip'],
-    present: (s) => has(s, 'speed', 'reverse'),
+    present: (s) => has(s, 'speed', 'reverse', 'conform'),
     refuse: (d, t) => (t.media !== 'video' ? 'Speed applies to videos.' : d.freeze ? 'A freeze frame has no speed.' : null),
     copy: (s, d, t) => {
       const before = d.duration as number
-      setClipSpeed(d as unknown as ClipInstance, { speed: (s.speed as number | undefined) ?? 1, reverse: !!s.reverse }, true, t.fps)
+      setClipSpeed(
+        d as unknown as ClipInstance,
+        {
+          speed: (s.speed as number | undefined) ?? 1,
+          reverse: !!s.reverse,
+          conform: !!(s as { conform?: boolean }).conform
+        },
+        true,
+        t.fps
+      )
       return (d.duration as number) !== before
     }
   },
@@ -266,7 +277,15 @@ export function planPaste(env: PasteEnv, kind: AttrKind, sourceKey: string, targ
     // A speed change must also be a legal one for this clip (reverse limit).
     if (kind === 'clip' && take.includes('speed')) {
       const s = src.item
-      const bad = speedRefusal(dst.item as unknown as ClipInstance, { speed: (s.speed as number | undefined) ?? 1, reverse: !!s.reverse }, env.media.find((m) => m.id === dst.mediaId) as MediaItem | undefined)
+      const bad = speedRefusal(
+        dst.item as unknown as ClipInstance,
+        {
+          speed: (s.speed as number | undefined) ?? 1,
+          reverse: !!s.reverse,
+          conform: !!(s as { conform?: boolean }).conform
+        },
+        env.media.find((m) => m.id === dst.mediaId) as MediaItem | undefined
+      )
       if (bad) {
         take.splice(take.indexOf('speed'), 1)
         why = bad

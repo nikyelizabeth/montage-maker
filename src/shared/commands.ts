@@ -173,7 +173,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('combined.assistNext', 'Next suggested cut', 'Tools', 'MusicVideoAssists.nextSuggestion', 'Open the next suggested cut after the one open now (shows suggestions if hidden); the project is unchanged', { needs: ['unlocked', 'studio:combined'] }),
   def('combined.assistAccept', 'Accept suggested cut', 'Tools', 'MusicVideoAssists.accept', 'Split the footage at the open suggested cut (one undo step)', { needs: ['unlocked', 'studio:combined', 'project-writable'] }),
   def('combined.assistDismiss', 'Dismiss suggested cut', 'Tools', 'assistState.dismissSuggestion', 'Hide the open suggested cut; Show dismissed brings it back (view only)', { needs: ['unlocked', 'studio:combined'] }),
-  def('combined.cutToBeat', 'Cut to beat…', 'Tools', 'MusicVideoAssists.cutToBeat', 'Opens the Cut to beat dialog: move the cuts you already have onto the song beats (every beat, 2, 4 or each bar), with how far and at most chosen there; one undo step, lengths unchanged', { needs: ['unlocked', 'studio:combined', 'project-writable'] }),
+  def('combined.cutToBeat', 'Cut to beat…', 'Tools', 'MusicVideoAssists.cutToBeat', 'Opens the Cut to beat dialog: move the cuts you already have onto the song beats (every beat, 2, 4 or each bar), with how far and at most chosen there; one undo step, lengths unchanged. Music Video uses the song tempo map; Video studio uses detected beats of the soundtrack (incl. beat edits), when a song is present', { needs: ['unlocked', 'studio:not-music', 'project-writable'] }),
   def('combined.hitsApply', 'Apply hit effects', 'Tools', 'MusicVideoHits.apply', 'Put the chosen effect on the picture at every hit that is on (one undo step; locked lanes are skipped)', { needs: ['unlocked', 'studio:combined', 'project-writable'] }),
   def('combined.takesSync', 'Sync takes to the song', 'Tools', 'MusicVideoTakes.sync', 'Line each take up with the song by its sound (Takes on); the project is unchanged', { needs: ['unlocked', 'studio:combined'] }),
   def('combined.takesBuildAngles', 'Build angles', 'Tools', 'MusicVideoTakes.build', 'Stack the synced takes on the video clips as angles, in sync (one undo step)', { needs: ['unlocked', 'studio:combined', 'project-writable'] }),
@@ -366,6 +366,11 @@ export const COMMANDS: readonly CommandDef[] = [
   def('media.importFolder', 'Import folder…', 'Media', 'App.importPaths(pickFolder)', 'Choose a folder whose media to add to this project', { needs: ['unlocked', 'project-writable', 'studio:not-music'], shortLabel: 'Folder' }),
   def('media.openSourceMonitor', 'Open in source monitor', 'Media', 'App.openSourceMonitor(selection)', 'Show the selected media item in the source monitor beside the program monitor, with its own in and out marks (Alt+double-click on a card does the same)', { needs: ['unlocked', 'studio:not-music'], shortLabel: 'Source' }),
   def('media.fromLibrary', 'Add from Library…', 'Media', 'App.setPicker(media)', 'Pick photos, GIFs and videos kept in the Library to add to this project\'s media', { needs: ['unlocked', 'project-writable', 'studio:not-music'] }),
+  def('media.insertColourBars', 'Insert colour bars', 'Media', 'generators.insertGeneratorAtPlayhead(bars)', 'Place SMPTE colour bars with a 1 kHz tone (−18 dBFS) on the timeline at the playhead (no media file)', { needs: ['unlocked', 'project-writable', 'workspace:montage'], shortLabel: 'Colour bars' }),
+  def('media.insertSolidMatte', 'Insert solid colour', 'Media', 'generators.insertGeneratorAtPlayhead(solid)', 'Place a solid colour matte on the timeline at the playhead', { needs: ['unlocked', 'project-writable', 'workspace:montage'], shortLabel: 'Solid' }),
+  def('media.insertGradientMatte', 'Insert gradient matte', 'Media', 'generators.insertGeneratorAtPlayhead(gradient)', 'Place a gradient matte on the timeline at the playhead', { needs: ['unlocked', 'project-writable', 'workspace:montage'], shortLabel: 'Gradient' }),
+  def('media.insertCountdown', 'Insert countdown leader', 'Media', 'generators.insertGeneratorAtPlayhead(countdown)', 'Place a countdown leader (numbers + beeps / 2-pop) on the timeline at the playhead', { needs: ['unlocked', 'project-writable', 'workspace:montage'], shortLabel: 'Countdown' }),
+  def('media.insertCredits', 'Insert credits roll', 'Media', 'generators.insertGeneratorAtPlayhead(credits)', 'Place a rolling or crawling credits clip on the timeline at the playhead (no media file)', { needs: ['unlocked', 'project-writable', 'workspace:montage'], shortLabel: 'Credits' }),
   // AI
   def('ai.openAssistant', 'AI', 'AI', 'App.setShowAssistant', 'Open or close AI', { needs: ['unlocked'], permission: 'assistant' }),
   // Help (App.tsx settingsItems, TopBar tutorial)
@@ -382,6 +387,10 @@ export const COMMANDS: readonly CommandDef[] = [
   def('help.about','About and updates…', 'Help', 'App.setShowUpdates', 'Version, build and channel', { needs: ['unlocked'] }),
   def('text.addTitle', 'Add title', 'Edit', 'texts.addTitle', 'Add a title text over the montage at the preview playhead (the Add title button of the Text section)', { shortcut: 'Mod+Alt+T', needs: ['unlocked', 'project-writable', 'workspace:montage'] }),
   def('clip.addTransition', 'Add transition to selected clips', 'Edit', 'clipEdits.addTransitionToSelection', 'Give the selected clips their own dissolve transition (change its kind in the clip inspector, Effects tab); one undo step', { shortcut: 'Mod+Alt+R', needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'] }),
+  def('clip.normalizeLoudness', 'Normalize clip loudness', 'Edit', 'clipEdits.normalizeSelectedLoudness', 'Measure the selected video clip(s) and write a gain to a LUFS target (non-destructive; clip inspector)', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'], shortLabel: 'Normalize loudness' }),
+  def('clip.toggleGate', 'Clip noise gate on/off', 'Edit', 'clipEdits.toggleSelectedClipGate', 'One-click noise gate on the selected video clip(s) (threshold / attack / release / hold in the clip inspector)', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'], shortLabel: 'Noise gate' }),
+  def('clip.conformToProjectRate', 'Conform to project rate', 'Edit', 'ClipInspector.conformToProjectRate', 'Retime a high-fps video so every source frame plays in this project (speeds below 0.25× only here); same as the Speed inspector button', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'], shortLabel: 'Conform' }),
+  def('clip.undoConform', 'Undo conform (1x)', 'Edit', 'ClipInspector.undoConform', 'Clear high-fps conform and return the selected clip(s) to 1×; same as the Speed inspector button', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'], shortLabel: 'Undo conform' }),
   def('render.fitToMusic', 'Fit video to music', 'Edit', 'renderEdits.editRender(lengthMode audio)', 'Set the video length mode to Fit to music: every item is stretched or shortened so the video ends with the music (the Fit to music button of the Music section); one undo step', { shortcut: 'Mod+Alt+M', needs: ['unlocked', 'project-writable', 'workspace:montage'] }),
   def('section.text', 'Text', 'View', 'App.setModeLayout(sections.text)', 'Open the Text section in Properties', { needs: ['unlocked', 'workspace:montage'] }),
   def('section.effects', 'Effects', 'View', 'App.setModeLayout(sections.effects)', 'Open the Effects section in Properties', { needs: ['unlocked', 'workspace:montage'] }),
@@ -461,11 +470,75 @@ export const COMMANDS: readonly CommandDef[] = [
   def('timeline.zoomIn', 'Zoom in', 'Timeline', 'TimelineView.zoomTo(x1.5)', 'Zoom the timeline in', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.zoomOut', 'Zoom out', 'Timeline', 'TimelineView.zoomTo(/1.5)', 'Zoom the timeline out', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.zoomFit', 'Fit to window', 'Timeline', 'TimelineView.setZoom(null)', 'Fit the whole timeline in view', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def(
+    'timeline.waveformZoomIn',
+    'Waveform zoom in',
+    'Timeline',
+    'TimelineView.waveformZoom(in)',
+    'Enlarge soundtrack waveforms vertically (display only; never changes gain). Alt+scroll on a clip also zooms',
+    { local: true, needs: ['unlocked', 'workspace:montage'], shortLabel: 'Wave +' }
+  ),
+  def(
+    'timeline.waveformZoomOut',
+    'Waveform zoom out',
+    'Timeline',
+    'TimelineView.waveformZoom(out)',
+    'Shrink soundtrack waveforms vertically (display only; never changes gain)',
+    { local: true, needs: ['unlocked', 'workspace:montage'], shortLabel: 'Wave −' }
+  ),
+  def(
+    'timeline.waveformZoomReset',
+    'Waveform zoom reset',
+    'Timeline',
+    'TimelineView.waveformZoom(reset)',
+    'Reset soundtrack waveform height to natural (1×); display only',
+    { local: true, needs: ['unlocked', 'workspace:montage'], shortLabel: 'Wave 1×' }
+  ),
   def('timeline.toggleGroups', 'Collapse/Expand all timeline groups', 'Timeline', 'TimelineView.toggleAllVideoGroups', 'Fold every timeline group (Video, Audio, Overlays, Titles, Backgrounds), or unfold them when any is folded (view only; same as Alt+click on a group header)', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.addMarker', 'Add marker', 'Timeline', 'TimelineView.editKey(M)', 'Add a marker at the playhead (shown on the ruler, saved in the project, exported as chapters)', { shortcut: 'M', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.nextMarker', 'Next marker', 'Timeline', 'TimelineView.onKeyDown(Alt+Shift+Right)', 'Move the playhead to the next marker', { shortcut: 'Alt+Shift+Right', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.prevMarker', 'Previous marker', 'Timeline', 'TimelineView.onKeyDown(Alt+Shift+Left)', 'Move the playhead to the previous marker', { shortcut: 'Alt+Shift+Left', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.markers', 'Markers…', 'Timeline', 'TimelineView.markersPanel', 'List the markers: jump to one, rename, recolour, remove, export chapters list as CSV or text', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def(
+    'timeline.setProgramMarkerIn',
+    'Set In (program)',
+    'Timeline',
+    'MarkersPanel.setIn',
+    'Remember the program playhead as In for a range marker (session only; open Markers… first)',
+    { local: true, needs: ['unlocked', 'workspace:montage'], shortLabel: 'Set In' }
+  ),
+  def(
+    'timeline.setProgramMarkerOut',
+    'Set Out (program)',
+    'Timeline',
+    'MarkersPanel.setOut',
+    'Remember the program playhead as Out for a range marker (session only; open Markers… first)',
+    { local: true, needs: ['unlocked', 'workspace:montage'], shortLabel: 'Set Out' }
+  ),
+  def(
+    'timeline.rangeFromProgramIO',
+    'Range from I/O',
+    'Timeline',
+    'MarkersPanel.rangeFromIo',
+    'Add a range marker from the remembered program In and Out (set both first; open Markers…)',
+    { local: true, needs: ['unlocked', 'workspace:montage'] }
+  ),
+  def(
+    'timeline.copyYoutubeChapters',
+    'Copy chapter list (video platforms)',
+    'Timeline',
+    'MarkersPanel.copyYoutube',
+    'Copy timeline markers as description chapter lines (0:00 Title) for video platforms; open Markers… first',
+    { local: true, needs: ['unlocked', 'workspace:montage'] }
+  ),
+  def(
+    'media.createSubclipFromInOut',
+    'Create subclip from In/Out',
+    'Media',
+    'MediaLibrary.createSubclipFromInOut',
+    'Save the selected clip’s source In/Out as a named subclip (same file, non-destructive)',
+    { needs: ['unlocked', 'project-writable', 'studio:not-music'], shortLabel: 'Subclip' }
+  ),
   def('timeline.editIndex', 'Edit index…', 'Timeline', 'App.setEditIndexOpen', 'List every edit: filter, sort, jump, multi-select on the timeline, export CSV (screen-reader list alternative)', { needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.lyrics', 'Lyrics timing…', 'Timeline', 'LyricsHost.open', 'Time lyric lines on the Music Video clock: add at the playhead, edit, remove, or import LRC (one undo step each; analysis assist unfinished)', { local: true, needs: ['unlocked', 'workspace:montage', 'studio:combined'], shortLabel: 'Lyrics' }),
   def('timeline.addKeyframe', 'Add keyframe', 'Timeline', 'TimelineView.editKey(Mod+Alt+K)', 'Add a keyframe at the playhead for the property you edited last (Volume to start with) on the selected clip or music', { shortcut: 'Mod+Alt+K', local: true, needs: ['unlocked', 'workspace:montage'] }),

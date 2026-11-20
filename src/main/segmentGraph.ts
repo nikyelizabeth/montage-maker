@@ -7,6 +7,7 @@ import { ffLook, FILTER_PIPELINE, originalLook } from '../shared/montage/filters
 import type { Clip } from '../shared/timeline'
 import type { Flip, RenderSettings } from '../shared/types'
 import type { HdrSettings } from '../shared/color'
+import { generatorKeyPart } from '../shared/montage/generators'
 import { visualChain, visualKeyframes } from '../shared/montage/kfVisual'
 import { clipSpeed, isRemapped, sourceSpan } from '../shared/montage/speed'
 import { BLACK, clipFit, framedGraph, keepsAlpha, seeThroughClip, type Fx, type Look, type SlicePad } from './graphs'
@@ -99,9 +100,12 @@ export function segmentKey(
   if (vk) extra.push(`kfv:${KFV_VERSION}:${JSON.stringify(vk)}`)
   const hdr = clip.item ? segmentKeyPart(color) : ''
   if (hdr) extra.push(hdr)
+  // CE-generators: null-item segments with a generator must not share the plain black cache key.
+  const gen = !clip.item && clip.generator ? generatorKeyPart(clip.generator) : ''
+  if (gen) extra.push(`gen:${gen}`)
   const parts = [
     SEGMENT_VERSION,
-    clip.item ? `${clip.item.path}|${sig}|${clip.item.kind}|${clip.item.filter}` : 'black',
+    clip.item ? `${clip.item.path}|${sig}|${clip.item.kind}|${clip.item.filter}` : gen ? `gen:${gen}` : 'black',
     lookKey(clip.look),
     frames,
     play,

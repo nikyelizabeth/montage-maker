@@ -22,7 +22,19 @@ test('the default view state is valid and round-trips through JSON', () => {
   assert.deepEqual(parseTimelineView(JSON.parse(JSON.stringify(d))), d)
   const v = { zoom: 42.5, scrollX: 1200, hiddenRows: [3, 1, 3], rowStep: -1.5, labelW: 120, density: 'large', expanded: ['t1', 't2'] }
   const p = parseTimelineView(JSON.parse(JSON.stringify(v)))
-  assert.deepEqual(p, { zoom: 42.5, scrollX: 1200, hiddenRows: [1, 3], rowStep: -1.5, labelW: 120, density: 'large', expanded: ['t1', 't2'], collapsedGroups: [], sbMode: 'tiles', sbOpen: [] })
+  assert.deepEqual(p, {
+    zoom: 42.5,
+    scrollX: 1200,
+    hiddenRows: [1, 3],
+    rowStep: -1.5,
+    labelW: 120,
+    density: 'large',
+    expanded: ['t1', 't2'],
+    collapsedGroups: [],
+    sbMode: 'tiles',
+    sbOpen: [],
+    waveformZoom: 1
+  })
   assert.ok(p && sameTimelineView(p, parseTimelineView(p)!))
 })
 
@@ -49,9 +61,20 @@ test('missing fields take defaults; out-of-range or oversized input is refused',
     { density: 'huge' },
     { expanded: [1] },
     { expanded: ['x'.repeat(201)] },
-    { expanded: new Array(MAX_EXPANDED + 1).fill('a') }
+    { expanded: new Array(MAX_EXPANDED + 1).fill('a') },
+    { waveformZoom: 0 },
+    { waveformZoom: 9 },
+    { waveformZoom: 'x' }
   ]
   for (const b of bads) assert.equal(parseTimelineView(b), null, JSON.stringify(b)?.slice(0, 60))
+})
+
+test('waveformZoom is view-only, clamped 1..8, and compared by sameTimelineView', () => {
+  assert.equal(defaultTimelineView().waveformZoom, 1)
+  const z = parseTimelineView({ waveformZoom: 2.5 })
+  assert.equal(z?.waveformZoom, 2.5)
+  assert.equal(sameTimelineView(defaultTimelineView(), { ...defaultTimelineView(), waveformZoom: 2 }), false)
+  assert.ok(sameTimelineView(z!, parseTimelineView(z!)!))
 })
 
 test('collapsing groups is view-only: no export, render or project code reads the timeline view state', async () => {

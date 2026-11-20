@@ -10,6 +10,7 @@ import { scheduler } from './scheduler'
 import { volumeEnvelopeFilter } from '../shared/montage/kfExpr'
 import { atempoChain } from '../shared/montage/speed'
 import { audioEvents, audioMix, fadeFilter, loudnessKey, normalizeGain, type AudioEvent, type Loudness } from '../shared/montage/audio'
+import { ffmpegGateFilter } from '../shared/montage/clipLoudness'
 import { activeBands, ffmpegBand } from '../shared/montage/eq'
 import type { Arrangement } from '../shared/montage/model'
 import type { Project } from '../shared/types'
@@ -32,6 +33,7 @@ const num = (n: number): string => n.toFixed(6)
 function eventChain(e: AudioEvent, input: number, label: string): string {
   const samples = Math.max(1, Math.round(e.duration * RATE))
   const fades = e.fades.map((f) => fadeFilter(f, e.duration)).filter((f): f is string => !!f)
+  // Chain order: see shared/montage/clipLoudness.ts (gate after atrim, before EQ + gain).
   return [
     `[${input}:a:0]asetpts=PTS-STARTPTS`,
     `aresample=${RATE}`,
@@ -39,6 +41,7 @@ function eventChain(e: AudioEvent, input: number, label: string): string {
     // Clip speed: `atempo` keeps the pitch (chained below 0.5×).
     ...atempoChain(e.rate ?? 1),
     `atrim=end_sample=${samples}`,
+    ...(e.gate ? [ffmpegGateFilter(e.gate)] : []),
     ...(e.eq ?? []).map(ffmpegBand),
     `volume=${num(e.gain)}:precision=float`,
     ...(e.kfDb?.length ? [volumeEnvelopeFilter(e.kfDb)] : []),
@@ -65,12 +68,39 @@ const WANT = { lane: 'work' as const, priority: 'background' as const, threads: 
 
 /** The events that are heard: those whose files have sound. */
 async function heardEvents(all: AudioEvent[], signal: AbortSignal): Promise<AudioEvent[]> {
-  const paths = [...new Set(all.map((e) => e.path))]
+  const paths = [...new Set(all.filter((e) => !e.synth).map((e) => e.path).filter(Boolean))]
   const sound = new Map<string, boolean>()
   await mapLimit(paths, 4, async (p) => {
     sound.set(p, await hasSound(p, signal))
   }, signal)
-  return all.filter((e) => sound.get(e.path) && e.gain > 0 && e.duration > 0)
+  return all.filter((e) => (e.synth || sound.get(e.path)) && e.gain > 0 && e.duration > 0)
+}
+
+/**
+ * Integrated LUFS of a trimmed source window (CE-clip-normalize). Measures the file alone
+ * (no clip EQ / gain / gate) so the written gain matches `clipNormalizeGain`.
+ */
+export async function measureClipLoudness(
+  file: string,
+  inSec: number,
+  durationSec: number,
+  signal: AbortSignal
+): Promise<number | null> {
+  if (!(durationSec > 0) || !file) return null
+  let log = ''
+  const ss = Math.max(0, inSec)
+  const t = Math.max(0.01, durationSec)
+  await scheduler.run(WANT, () =>
+    runFfmpeg(
+      ['-ss', String(ss), '-t', String(t), '-i', file, '-map', '0:a:0?', '-vn', '-sn', '-dn', '-af', 'ebur128=framelog=quiet', '-f', 'null', '-'],
+      {
+        signal,
+        onStderr: (chunk) => {
+          log = chunk
+        }
+      }
+    ), signal)
+  return integratedLufs(log)
 }
 
 /** Integrated loudness (LUFS) of `file` through `filters`, or null when it is silent. */
@@ -216,7 +246,15 @@ async function sumEvents(events: AudioEvent[], total: number, work: string, sign
   }
   for (let g = 0; g * GROUP < events.length; g++) {
     const group = events.slice(g * GROUP, (g + 1) * GROUP)
-    const inputs = group.flatMap((e) => [...(e.loop ? ['-stream_loop', '-1'] : []), '-ss', num(e.in), '-t', num(e.duration * (e.rate ?? 1) + 0.1), '-i', e.path])
+    const inputs = group.flatMap((e) => {
+      // CE-generators: lavfi sine (never a media file / RT engine).
+      if (e.synth) {
+        const amp = Math.pow(10, e.synth.levelDb / 20)
+        const lavfi = `sine=frequency=${e.synth.hz}:sample_rate=${RATE},volume=${amp.toFixed(8)}`
+        return ['-f', 'lavfi', '-t', num(e.duration + 0.05), '-i', lavfi]
+      }
+      return [...(e.loop ? ['-stream_loop', '-1'] : []), '-ss', num(e.in), '-t', num(e.duration * (e.rate ?? 1) + 0.1), '-i', e.path]
+    })
     const chains = group.map((e, i) => eventChain(e, i, `[e${i}]`))
     const graph = `${chains.join(';')};${sumTo(group.map((_, i) => `[e${i}]`), total)}`
     const out = scratch ? await sealedOut() : path.join(work, `mix_${g}.wav`)
