@@ -66,3 +66,10 @@ Shots (7 themes each, both sizes): `planning/app/shots/space-designer-{level,ver
 ## Codex decisions
 - "Save space" without a reverb to point at (Ctrl K path always has one) still adds source + preset; with a missing insert id only the preset is added (safest: keep data).
 - Cancel cannot stop the native sweep (no cancel request in protocol 29): the reply is ignored and dropped in main; stated in the help page.
+
+## Re-promotion note (2026-11-20, Agent: claude-opus)
+The runner promoted this task again after it was finished. Nothing was redone and no code changed.
+- On HEAD: cp1 4fba4e18b, cp2+cp3 f0094097b, cp4+cp5 2211b337e, review 221aec299, review fix f4dd56303 (`git merge-base --is-ancestor f4dd56303 HEAD` exit 0). The UIREVIEW ran and its one fix round is done, so the review-loop cap applies: no new review is queued.
+- Re-run: `node --import ./test/ts-hooks.mjs --test test/spaceDesigner.test.tsx test/spaceSave.test.ts test/spacePresets.test.ts` gave tests 19, pass 19, fail 0.
+- **Manager:** in the working tree, `planning/CODEX-LOG.md` had been cut down to 2 lines. HEAD has about 990, and the diff was +2/-990. I did not commit it because doing so would delete the log history, and `git checkout HEAD -- planning/CODEX-LOG.md` was refused. Please restore the HEAD version and add the 2 new lines (REVIEW-1.6.20 2nd re-check and UX-cross-app-handoff-b) plus this task's line: `2026-11-20 | FEATURE-acoustic-space-designer-ui | Agent: claude-opus | f4dd56303 | done | stale re-promotion; cp1-cp5 + UIREVIEW + fix on HEAD, space* 19/19 re-run, no code change`.
+- Result: done
