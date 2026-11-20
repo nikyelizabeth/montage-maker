@@ -63,7 +63,8 @@ const PROTECTED = process.argv.includes('--protected')
 const PIN = '7391'
 const tag = PROTECTED ? '-protected' : ''
 const env = { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1366x768', MM_TEST_SAVEAS_PATH: projectFile, MM_TEST_SAVE_WAV: mixPath('wav'), MM_TEST_STEMS_DIR: stemsDir, ...(PROTECTED ? { MM_ENABLE_LOCK: '1' } : {}) }
-const app = await startFresh({ port: PROTECTED ? 9432 : 9431, env }) // (fresh.mjs re-reads this env object at every launch)
+// The session autosave defaults to 60 s (UX-never-lose-work-b); the checks read the autosaved session, so seed the 5 s minimum.
+const app = await startFresh({ port: PROTECTED ? 9432 : 9431, env, initialSettings: { autosaveSeconds: 5 } }) // (fresh.mjs re-reads this env object at every launch)
 const isMmenc = (f) => existsSync(f) && readFileSync(f).subarray(0, 6).toString('latin1') === 'MMENC2'
 async function poll(body, timeout = 15000) { for (const end = Date.now() + timeout; Date.now() < end;) { const r = await app.ev(body).catch(() => null); if (r) return r; await wait(200) } return null }
 const click = (sel) => app.ev(`const el = document.querySelector(${JSON.stringify(sel)}); if (!el) throw new Error('missing ' + ${JSON.stringify(sel)}); el.click(); await new Promise((r) => setTimeout(r, 500)); return true`)
@@ -122,6 +123,8 @@ async function reopenChecks(tag, before) {
   const back = await poll(`return !!document.querySelector('[data-testid="arrangement"]') || !!document.querySelector('[data-testid="mixer-db"]')`, 20000)
   check(`${tag}: relaunch opens directly in Music Studio (no Home, no video studio)`, back && !(await app.ev(`return !!document.querySelector('[data-hub="new-music"]')`)), await app.ev(`return document.body.innerText.slice(0, 120)`))
   await wait(1500)
+  // The audio service restarts with the app: wait until the transport is enabled (engine ready) before the steps that need the engine.
+  await poll(`const b = document.querySelector('[data-testid="transport-play"]'); return !!b && !b.disabled`, 30000)
   const m1 = await music()
   check(`${tag}: reopened music section is identical (canonical hash)`, m1 && hash(m1) === before.hash, { before: before.hash, after: m1 && hash(m1), tracks: m1?.tracks?.length, midi: m1?.midi?.clips?.length, sources: m1?.sources?.length })
   check(`${tag}: reopened project is the saved file`, (await app.ev(`return (await window.api.getSession())?.filePath ?? null`)) === projectFile)
@@ -138,6 +141,7 @@ try {
   await app.ev(`document.querySelector('[data-testid="nm-create"]').click(); return true`)
   check('opens in Music Studio', await poll(`return !!document.querySelector('[data-testid="arrangement"]')`))
   await wait(2500)
+  check('autosave interval is the seeded 5 s (session snapshot follows the editor)', (await app.ev(`return (await window.api.getSettings())?.autosaveSeconds ?? null`)) === 5)
   if (PROTECTED) {
     check('profile PIN set', (await app.ev(`return await window.api.security.setPrimary('', 'pin', '${PIN}')`))?.ok)
     check('profile encryption on', (await app.ev(`return await window.api.security.setEncrypted('${PIN}', true)`))?.ok)
@@ -153,11 +157,15 @@ try {
   check('MIDI instrument track selected', !!midiTrack, midiTrack)
   check('on-screen keyboard chosen as MIDI input', (await app.ev(`return await window.api.audio.midi.selectInputs(['mm-screen-keyboard'])`))?.ok)
   const clipCount = () => app.ev(`return document.querySelectorAll('[data-testid="midi-clip-select"] option').length`)
+  // The main process arms only when ITS session copy already holds a MIDI track (autosave follows the editor after a short delay);
+  // the Record button is enabled from the editor state a moment earlier. Wait for the session so the click is not refused.
+  await musicWhen((m) => (m.tracks ?? []).some((t) => t.type !== 'audio'))
   const midiBefore = await clipCount()
   const canRec = await poll(`const b = document.querySelector('[data-testid="transport-record-midi"]'); return b && !b.disabled`)
   check('Record MIDI enabled', canRec, canRec ? undefined : await app.ev(`const b = document.querySelector('[data-testid="transport-record-midi"]'); return { label: b?.getAttribute('aria-label'), playDisabled: document.querySelector('[data-testid="transport-play"]')?.disabled }`))
   await app.ev(`document.querySelector('[data-testid="transport-record-midi"]').click(); return true`)
-  check('MIDI recording started', await poll(`return document.querySelector('[data-testid="transport-record-midi"]')?.getAttribute('aria-pressed') === 'true'`))
+  const midiStarted = await poll(`return document.querySelector('[data-testid="transport-record-midi"]')?.getAttribute('aria-pressed') === 'true'`)
+  check('MIDI recording started', midiStarted, midiStarted ? undefined : await app.ev(`return { error: document.querySelector('[data-testid="transport-error"]')?.textContent ?? null, disabled: document.querySelector('[data-testid="transport-record-midi"]')?.disabled, label: document.querySelector('[data-testid="transport-record-midi"]')?.getAttribute('aria-label') }`))
   for (const p of [60, 64, 67]) {
     await app.ev(`return await window.api.audio.midi.screenNote([{ kind: 'on', note: ${p}, velocity: 100 }])`)
     await wait(250)
@@ -169,9 +177,12 @@ try {
   check('Stop ends the MIDI take', await poll(`return document.querySelector('[data-testid="transport-record-midi"]')?.getAttribute('aria-pressed') === 'false'`))
   await wait(800)
   check('MIDI take became one new clip', (await clipCount()) === midiBefore + 1, { midiBefore, after: await clipCount() })
-  const rec = await musicWhen((m) => (m.midi?.clips?.at(-1)?.notes?.length ?? 0) >= 3)
-  const recorded = rec?.midi?.clips?.at(-1)?.notes?.map((n) => n.pitch) ?? []
-  check('recorded pitches 60 64 67', recorded.join(' ') === '60 64 67', recorded)
+  // The take is found by its notes, not by position: clip order in the model is not part of the contract.
+  const recClip = (m) => (m?.midi?.clips ?? []).find((c) => (c.notes?.length ?? 0) >= 3)
+  const rec = await musicWhen((m) => !!recClip(m))
+  const recordedClipId = recClip(rec)?.id ?? null
+  const recorded = recClip(rec)?.notes?.map((n) => n.pitch) ?? []
+  check('recorded pitches 60 64 67', recorded.join(' ') === '60 64 67', recorded.length ? recorded : { midiKeys: Object.keys(rec?.midi ?? {}), clips: (rec?.midi?.clips ?? []).map((c) => ({ id: c.id, keys: Object.keys(c), notes: c.notes?.length })), tracks: (rec?.tracks ?? []).map((t) => t.type), optionCount: await clipCount() })
   mark('midiRecorded')
 
   // 3. Audio interface: the manual null clock with two inputs on the first two audio tracks; 2 x 48000 frames, then Stop.
@@ -196,7 +207,7 @@ try {
   // 4. Piano-roll edit on the recorded clip: Edit page, Ctrl+A, Arrow Up (transpose +1), Insert (add a note).
   await click('[data-testid="music-view-edit"]')
   await poll(`return !!document.querySelector('[data-testid="piano-scroll"]')`)
-  const lastClip = await app.ev(`const s = document.querySelector('[data-testid="midi-clip-select"]'); const v = [...s.options].at(-1).value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, v); s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 400)); return v`)
+  const lastClip = await app.ev(`const s = document.querySelector('[data-testid="midi-clip-select"]'); const v = ${JSON.stringify(recordedClipId)} ?? [...s.options].at(-1).value; Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, v); s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 400)); return v`)
   const key = (k, extra = '') => app.ev(`const g = document.querySelector('[data-testid="piano-scroll"]'); g.focus(); g.dispatchEvent(new KeyboardEvent('keydown', { key: '${k}', bubbles: true ${extra} })); await new Promise((r) => setTimeout(r, 400)); return true`)
   await key('a', ', ctrlKey: true')
   check('Ctrl+A selects the 3 recorded notes', (await app.ev(`return document.querySelectorAll('[data-testid="piano-scroll"] [data-testid="piano-note"][aria-pressed="true"]').length`)) === 3)
@@ -244,11 +255,13 @@ try {
   const firstDir = path.join(scratch, 'stems-first')
   mkdirSync(firstDir, { recursive: true })
   for (const n of readdirSync(stemsDir)) renameSync(path.join(stemsDir, n), path.join(firstDir, n))
-  const midiStrip = `[data-testid="mixer-strip"][data-track-type="midi"], [data-testid="mixer-strip"][data-track-type="instrument"], [data-testid="mixer-strip"][data-track-type="drum"]`
+  // Target the strip by track id (the track that holds the recorded clip), not the first strip of a MIDI-like type.
+  const midiTrackOfClip = (await music())?.midi?.clips?.find((c) => c.id === recordedClipId)?.trackId
+  const midiStrip = midiTrackOfClip ? `[data-testid="mixer-strip"][data-track-id="${midiTrackOfClip}"]` : `[data-testid="mixer-strip"][data-track-type="midi"], [data-testid="mixer-strip"][data-track-type="instrument"], [data-testid="mixer-strip"][data-track-type="drum"]`
   check('MIDI track has a fader strip (fader, dB, pan entry, M/S, lock; no arm, no trim)', await app.ev(`const s = document.querySelector(${JSON.stringify(midiStrip)}); if (!s) return false; const q = (t) => !!s.querySelector('[data-testid="' + t + '"]'); return q('mixer-db') && q('mixer-pan') && q('mixer-mute') && q('mixer-solo') && q('mixer-lock') && !q('mixer-arm') && !q('mixer-trim') && !document.querySelector('[data-testid="mixer-pending-track"]')`))
   await typedIn(midiStrip, 'mixer-db', '-6')
   await typedIn(midiStrip, 'mixer-pan', 'R20')
-  const midiId = (await music())?.tracks?.find((t) => t.type !== 'audio')?.id
+  const midiId = midiTrackOfClip ?? (await music())?.tracks?.find((t) => t.type !== 'audio')?.id
   const tm = (await musicWhen((m) => { const t = m.tracks?.find((x) => x.id === midiId); return t?.gainDb === -6 && Math.abs((t?.pan ?? 0) - 0.2) < 0.001 }))?.tracks?.find((x) => x.id === midiId)
   check('MIDI strip edit stored: volume -6 dB, pan +0.2 (R20)', tm?.gainDb === -6 && Math.abs((tm?.pan ?? 0) - 0.2) < 0.001, { name: tm?.name, type: tm?.type, gainDb: tm?.gainDb, pan: tm?.pan })
   await app.shot(path.join(shotsDir, `daw-d18b-midi-strip${tag}.png`))
@@ -272,13 +285,14 @@ try {
 
   // 7. Save (Ctrl+S; the Save As dialog is answered by the test hook), staying on the Mix page.
   await app.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true })); return true`)
-  check('project saved', (await poll(`return (await window.api.getSession())?.filePath ?? null`, 20000)) === projectFile && existsSync(projectFile), { projectFile })
+  const savedPath = await poll(`return (await window.api.getSession())?.filePath ?? null`, 20000)
+  check('project saved', savedPath === projectFile && existsSync(projectFile), { projectFile, savedPath, exists: existsSync(projectFile), notice: await app.ev(`return [...document.querySelectorAll('[role="alert"],[role="status"]')].map((e) => e.textContent).join(' | ').slice(0, 200)`) })
   await wait(1500)
   const m0 = await music()
   let onDisk = null
   try { onDisk = JSON.parse(readFileSync(projectFile, 'utf8')).music } catch { /* an encrypted project file is not JSON */ }
   before = { hash: hash(m0), disk: onDisk && hash(onDisk), tracks: m0.tracks.length, midi: m0.midi?.clips?.length, sources: m0.sources?.length, page: await page() }
-  const savedMidi = m0.tracks.find((t) => t.type !== 'audio')
+  const savedMidi = m0.tracks.find((t) => t.id === midiId) ?? m0.tracks.find((t) => t.type !== 'audio')
   check('saved song holds 2 recorded audio sources, the edited MIDI clip and the mixer values (audio and MIDI strips)', before.sources === 2 && pitches(m0).length === 4 && m0.tracks[0].gainDb === -6 && savedMidi?.gainDb === -6 && Math.abs((savedMidi?.pan ?? 0) - 0.2) < 0.001, { sources: before.sources, midi: pitches(m0), gain: m0.tracks[0].gainDb, midiStrip: savedMidi && [savedMidi.gainDb, savedMidi.pan] })
   if (PROTECTED) check('saved project file (protected profile) is not plaintext JSON', onDisk === null && !readFileSync(projectFile).includes(Buffer.from('"tracks"')), { readable: onDisk !== null })
   else check('saved file holds the same music section as the editor', before.hash === before.disk, { editor: before.hash, disk: before.disk })
@@ -304,14 +318,14 @@ try {
   check('journey ran to the end', false, String(e).slice(0, 400))
   await app.shot(path.join(shotsDir, `daw-d18-journey${tag}-failure.png`)).catch(() => {})
 } finally {
-  await app.stop()
+  await app.stop({ keep: true }) // the post-run scan below reads the profile folder; it is removed after the scan
 }
 {
   // The manual null clock's input signal (as in daw-carry-3e-protected-comp): 8 consecutive stereo float frames from frame 1000.
   const nullInputSample = (n, ch) => (((n * 7 + ch * 13) % 2048) - 1024) / 2048
   // The two inputs are recorded as two mono takes: one marker per input channel (16 consecutive float32 samples).
   const markers = [0, 1].map((ch) => { const b = Buffer.alloc(64); for (let n = 0; n < 16; n++) b.writeFloatLE(nullInputSample(1000 + n, ch), n * 4); return b })
-  const walk = (root) => readdirSync(root, { withFileTypes: true }).flatMap((e) => { const f = path.join(root, e.name); return e.isSymbolicLink() ? [] : e.isDirectory() ? walk(f) : [f] })
+  const walk = (root) => !existsSync(root) ? [] : readdirSync(root,{ withFileTypes: true }).flatMap((e) => { const f = path.join(root, e.name); return e.isSymbolicLink() ? [] : e.isDirectory() ? walk(f) : [f] })
   await wait(1500)
   const files = [...walk(app.data).filter((f) => path.basename(f) !== 'lockfile'), ...walk(scratch)]
   const hits = files.filter((f) => { try { const b = readFileSync(f); return markers.some((m) => b.includes(m)) } catch { return false } })
@@ -320,6 +334,7 @@ try {
   if (PROTECTED) check('no plaintext recorded audio anywhere in the profile or the output folder', hits.length === 0, { scanned: files.length, hits })
   else check('scan control: the unprotected takes do hold the plaintext marker', hits.length > 0, { scanned: files.length, hits: hits.map((f) => path.basename(f)) })
 }
+await app.stop() // removes the isolated data + work folders (stop({ keep: true }) left them for the scan)
 writeFileSync(path.join(shotsDir, `daw-d18-journey${tag}.json`), JSON.stringify({ results, timings, scratch, before }, null, 1))
 const failed = results.filter((r) => !r.pass)
 console.log('timings (s):', JSON.stringify(timings))

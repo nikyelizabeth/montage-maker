@@ -1,28 +1,32 @@
-﻿## STATE (updated 2026-11-20T12:50:00Z by cursor)
-Last commit: ccf7dc5cc 1.6.17: FIX-QA-1.6.17-ui-gate done
-Done: cp1, cp2
-Next action: none (task done)
-Failing: none (qa:ui pr blocking 0; npm test 6234 pass / 0 fail)
-Files in progress (uncommitted): none (Owned paths clean; entry dirty left alone)
-Entry dirty (left alone): docs/HEALTH.md; planning/ALERT-*; planning/app/**; planning/queue/**; other planning/reports/** (pre-existing; not ours)
+﻿## STATE (updated 2026-11-20 by Claude)
+Last commit: (this commit) 1.6.17: FIX-QA-1.6.17-journeys cp1-2
+Done: cp1 stage 4 (22/22 pass), cp2 d18 (45/45 pass); all were stale harness (autosave 60 s, clip order, studio-scoped import, env copy, engine-ready race), no product code changed
+Next action: cp3 Music Video reference production (combined-e2e-journey.mjs: export "Add at least one photo...", Frame rate select, sync clip), then npm run journeys + report
+Failing: combined-e2e-journey 27/46 before cp3
+Files in progress (uncommitted): none
 
 # Task
-Status: done
+Status: ready
 Model: sonnet
 Agents: claude-opus,claude,cursor
-Id: FIX-QA-1.6.17-ui-gate
+Id: FIX-QA-1.6.17-journeys
 Release: 1.6.17
 Lane: A
-Size: medium
+Size: large
 Depends: QA-1.6.17
-Owns: src/renderer/src/components/CreditsEditor.tsx; src/renderer/src/components/TimelineView.tsx; waveform zoom button markup; scripts/design-check-allowlist.json; test/ui/baselines (only reviewed rows); planning/reports/FIX-QA-1.6.17-ui-gate.md; planning/CODEX-TASK.md; planning/CODEX-LOG.md
-Must-not-touch: native/; encryption; runner/release scripts; blind baseline refreshes
-Tests: npm run qa:ui (pr) blocking 0; full npm test once before the last commit (CSS/tokens rule)
-Output: 859a73512, 113867b4e, ccf7dc5cc
+Overlap-ok: yes (manager 04:16)
+Owns: src/ (only what a verified journey bug needs); planning/app/checks/; scripts/journeys.mjs; planning/reports/FIX-QA-1.6.17-journeys.md; planning/CODEX-TASK.md; planning/CODEX-LOG.md
+Must-not-touch: native/; encryption/key vault; runner/release scripts; stable data
+Tests: npm run journeys; typecheck; relevant unit tests; full npm test once before the last commit
 
 # Goal
-Clear QA-1.6.17 qa:ui blocking (see planning/reports/qa-ui-1.6.16.md): design-tokens raw colour in CreditsEditor.tsx and TimelineView.tsx (1 each, allowed 0); axe label-content-name-mismatch on `button[aria-label="Waveform zoom out"]` (visible label vs visible text); video-* visual diffs 5-10% in mirage/light/hc at 1366x768 and 1920x1080, 100/150% (Read diff images; refresh a baseline only for a deliberate signed change with a cause table, otherwise fix the UI); gallery mirage/hc 0.20% (medium, borderline).
+QA-1.6.17 `npm run journeys` gave 27/46 and REGRESSION J1 stage 4 pass -> fail (12/21). Triage every FAIL (see planning/reports/QA-1.6.17.md): decide product bug vs stale harness, fix each. Never weaken a check to pass.
 
 ## Checkpoints
-1. design-tokens + axe fixes. Done when those rows pass.
-2. video visual diffs explained per row (cause table) and fixed/refreshed per rules; run `node planning/app/restore-baselines.mjs`. Done when qa:ui pr blocking is 0.
+1. Stage 4 regression: find the first failing check and the commit that broke it (git log); fix. Done when stage 4 is pass again.
+2. d18 music journey: recorded pitches empty, piano-roll edit, MIDI strip edit, project saved, Mix as FLAC/MP3 ("file must end in .flac"), ENOENT in daw-d18-journey.mjs walk (temp dir missing). Done when stages 1-3 and 8 stay pass and these checks pass or are shown stale with evidence.
+3. Music Video reference production (export "Add at least one photo, gif or video first", Frame rate select, sync clip). Done when no regression vs previous journeys result; J4 timeline edit passes.
+4. Report with before/after counts.
+
+## Manager decisions
+Prefix 0400z2a sorts after QA-1.6.17 and before 0400z2z rerun / PREP.
