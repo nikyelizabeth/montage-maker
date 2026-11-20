@@ -1,38 +1,33 @@
-﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: cad6c9484 1.6.12 music fx: convolution reverb user IR finish cp4 full checks (Claude)
-Done: cp1 aef8b572c, cp2 1902545f8, cp3 b0af0eba7, cp4 cad6c9484 (all on HEAD, is-ancestor exit 0); re-promoted after completion, convIr* 17/17 re-run
-Next action: none (task done; follow-up 3705a0c editor hints and UI review handled by the manager)
+﻿## STATE (updated 2026-11-20 by Claude)
+Last commit: pending (this commit) 1.8.3 boards: 4944-CA-board-model (Claude)
+Done: cp1 audit, cp2 pure board model + 10 tests, cp3 verify (typecheck, npm test x2 6385/0 fail, build)
+Next action: none; storage wiring is queued as 4944b-CA-board-storage
 Failing: none
-Files in progress (uncommitted): none of this task's (entry tree dirty: planning/app shots/checks, docs/HEALTH.md, journeys results, not committed)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: opus
-Agents: claude-opus
-Id: FEATURE-convolution-reverb-user-ir-finish
-Release: 1.6.12
+Id: 4944-CA-board-model
+Release: 1.8.3
 Lane: A
-Size: medium
-Depends: FEATURE-convolution-reverb-user-ir
-Owns: src/shared/commands.ts (one command entry), src/renderer/src/components/music/fx (ConvIrPanel, convIrImport), src/renderer/src/components/music/InsertStrip.tsx, src/renderer/src/store/convIrImport.ts, src/renderer/src/styles or fx css (only if a layout fix is needed, tokens only), test/, docs/help/music/effects.md, docs/help/music/images/, docs/THIRD-PARTY-AUDIO.md, docs/DAW-FEATURE-MATRIX.md, test/fixtures/ui-feature-inventory.json, planning/app/checks/ (one check file)
-Must-not-touch: native/third_party, protected-media store contracts, the protocol 28 `ir` wire format, stable 1.2.0 data
-Patent: none known (convolution reverb with user impulse responses is decades-old common practice)
+Agents: cursor,claude
+Model: sonnet
+Size: small
+Owns: exact allowlist narrowed at checkpoint 1: src/shared/documents/ (board model over the existing document operation model), src/shared/oplayer (board operations), encrypted thumbnail and index storage via the existing protected stores, test/ board model tests (new test/boardModel.test.ts), docs/MAP.md, docs/HANDOFF.md, docs/CHECKLIST.md
+Must-not-touch: stable checkout/data, runner/release scripts, unrelated modules, queue files other than this task, other lanes' active ownership
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/boardModel.test.ts; full npm test twice (report flaky) and npm run build before the last commit
+Depends: 4923-CA-contract-audit
+Output: validated commit SHA(s), actual test output, report planning/reports/4944-CA-board-model.md
+Coverage: DC-7 and DO-8 (shared board model for the storyboard and brainstorm boards)
+Source (binding, read first): planning/roadmap/drafts/1.8.3/492022-CA-board-model.md (full Goal, numbered checkpoints, binding acceptance).
 
 ## Goal
-Finish the convolution reverb user-IR feature: the engine, main-side loading, data model and editor panel are on develop (report planning/reports/FEATURE-convolution-reverb-user-ir.md â€” read it first). What is left is discoverability (Ctrl K), real screenshots, help, and the full checks.
+Extend current document operation model for shared board cards/positions/links with versioning and stable asset IDs, encrypted thumbnails and profile-local indexes. No editor-private persistence.
 
-## Manager decisions (already made, keep them)
-- Stored form: `MusicInsert.ir = { source }` naming a `MusicSource`; p7 = source (0 built-in, 1 own file). Unusable file = built-in plays + reason in the editor.
-- Wire: protocol 28 field-level `ir { clip, clip2?, channels }` on graph chain positions and setInsert (not a separate message). 4-channel IR = two picked stereo clips.
-- IPC lives in `store/convIrImport.ts` (UI-layer ratchet); views call it.
-- Never bundle third-party IRs.
+## Numbered checkpoints
+1. Audit: confirm the document operation model and the documents layer state at activation HEAD; narrow Owns. Done when the board model extension points are named and the missing prerequisites are recorded (block the board tasks if Documents is not wired).
+2. Implement the board model: cards, positions, links, versioning and stable asset IDs; thumbnails and indexes stored encrypted and profile-local. Done when fixtures show stable card IDs across reorder and reload, versioned saves, and no plaintext thumbnail on disk.
+3. Verify, document, commit: typecheck, targeted tests, full suite twice and build before the last commit; commit `1.8.3 boards: 4944-CA-board-model ... (Claude)`; STATE updated.
 
-## Checkpoints
-1. Command: register "Import impulse responseâ€¦" in the shared command registry (`src/shared/commands.ts`) so it appears in Ctrl K; it opens/acts on the open convolution reverb editor (like music.fxOpenEditor). Done when: commands snapshot/registry tests pass and a jsdom/unit test finds the command.
-2. In-app harness (MM_TEST_WINDOW_MODE=desktop, isolated MM_DATA): open a project copy, add a convolution reverb, choose Own file, import a generated stereo WAV IR (test fixture written by the check, never planning/ data in tests), show the readout; also a refused 3-channel file. Screenshots 1366x768 and 1440x900 in Mirage and Light, plus one shot per remaining theme reviewed (all-themes gate). Self-check table (element | board/expectation | app | fixed/MISSING) in the report. Done when: check passes and shots are listed.
-3. Help: docs/help/music/effects.md convolution section gets the own-file steps (Own file, Import impulse responseâ€¦, limits 12 s / mono-stereo-4ch, protected projects keep it encrypted, fallback message) + real harness screenshots via `npm run help:shot`; remove the "planned" limit line; DAW-FEATURE-MATRIX row; THIRD-PARTY-AUDIO note (user files only, nothing bundled); `npm run ui:inventory` for the feature inventory.
-4. Full checks: `npm run build:native` (full, so mm-synth-test relinks), `npm run test:native`, `npm run test:rt`, full `npm test`, `npm run build`, typecheck. Known unrelated failure to re-check and report (not quarantine): test/recordingLock.test.ts "copy.every is not a function". Report planning/reports/FEATURE-convolution-reverb-user-ir-finish.md; Status done; UI review 3591a1 follows.
-
-## Commit rule
-One commit per checkpoint, subject ends with (Claude); STATE updated before every commit.
+Commit rule: one commit per validated checkpoint on develop; never commit planning drafts; no hand publish/push/tag.

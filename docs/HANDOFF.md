@@ -1,5 +1,7 @@
 # Session handoff
 
+- 1.8.3 4944-CA-board-model: pure board model `src/shared/documents/board.ts` (cards, positions, links, stable ids, versioned save, sealed-thumbnail-only, profile-local index entries) + `test/boardModel.test.ts` (10/10). Not wired to project storage: the document layer (`documents/model.ts`) itself is unwired (only `sendTo.ts` imports it), so encrypted persistence of thumbnails/index is deferred until Documents is wired (G-DOCS/G-MIGRATE gate). Board editors must not persist privately.
+
 ## Current checkpoint: 1.6.18 release preparation (2026-11-20)
 PREP-1.6.18 (Agent: claude): package and lockfile are 1.6.18; What's-new lists the AI foundation. Gate basis: [QA-1.6.18d](../planning/reports/QA-1.6.18d.md) `Result: done`, no critical/high open (qa:ui pr blocking 0). Installer checks are static only: no live install/uninstall (manager hold). `build/installer.nsh` customInit refuses a silent install whose `$INSTDIR` differs from the registered InstallLocation; electron-updater passes only `--updated /S` (no `/D=`, `installDirectory` never set), so a silent auto-update into the registered folder is allowed and interactive installs are unaffected. Exact next step: the runner's `R-release-1.6.18`. Do not publish or run `dist:stable` by hand.
 
