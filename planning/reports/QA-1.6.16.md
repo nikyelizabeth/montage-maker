@@ -2,6 +2,7 @@
 
 Agent: cursor  
 Result: **blocked**  
+Gate commit: `c60717967`  
 Commit under test: `6647037c0` (develop; Depends FIX-UIREVIEW landed)  
 Date: 2026-11-19 / 2026-11-20  
 Id: QA-1.6.16  

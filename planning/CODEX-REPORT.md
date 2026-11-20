@@ -2,7 +2,7 @@
 
 Agent: cursor  
 Result: blocked  
-Commit: (this commit)  
+Commit: c60717967  
 Release: 1.6.16
 
 ## Journey status
