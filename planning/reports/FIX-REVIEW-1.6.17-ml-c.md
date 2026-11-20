@@ -59,5 +59,11 @@ planning/CODEX-LOG.md, planning/CODEX-TASK.md (pre-existing edits), planning/app
 - `npx install-electron` — refused (dontAsk). Not worked around.
 - Agent: claude-opus. Result: waiting (eighth time). Only STATE, this report and the log changed. Manager: run `npx install-electron` in montage-maker-dev by hand before re-promoting; this task should stay in queue-hold until electron.exe exists.
 
+## Session 9 (2026-11-20, claude-opus)
+- Glob `node_modules/electron/dist/electron.exe`: no files found — still absent here and in the main checkout (start.ps1's fallback).
+- `node node_modules/electron/cli.js --version` (would trigger index.js's auto-download) — refused (dontAsk). Not worked around.
+- Lane B (`montage-maker-laneb`) has `node_modules/electron/dist/electron.exe`, but it is electron **45.3.2** vs develop's 45.4.1, and pointing start.ps1 at it would mean editing a file outside Owns; Codex decision: not used (safest = evidence from the pinned version). Manager may choose to allow it.
+- Agent: claude-opus. Result: waiting (ninth time). Only STATE, this report and the log changed. Manager: run `npx install-electron` in montage-maker-dev by hand before re-promoting; keep this task in queue-hold until electron.exe exists.
+
 ## Follow-ups
 None new; this task stays `Status: ready`.
