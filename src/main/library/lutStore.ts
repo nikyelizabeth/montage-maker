@@ -5,10 +5,11 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto'
-import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { builtinLuts, type BuiltinLutId } from '../../shared/colour/builtinLuts'
 import {
+  CUBE_MAX_BYTES,
   cubeToText,
   expand1dTo3d,
   parseCube,
@@ -102,6 +103,10 @@ export type LutImportResult =
 export async function importLutFile(filePath: string): Promise<LutImportResult> {
   let text: string
   try {
+    // REVIEW-1.6.19: refuse oversize files before reading them whole into memory.
+    if ((await stat(filePath)).size > CUBE_MAX_BYTES) {
+      return { ok: false, error: 'The LUT file is too large.', code: 'too_large' }
+    }
     const buf = await readFile(filePath)
     text = buf.toString('utf8')
   } catch {

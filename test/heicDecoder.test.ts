@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { describe, it } from 'node:test'
 import {
   HEIC_DECODER_INFO,
@@ -61,5 +62,12 @@ describe('heicOs probe/decode deps (mock branches)', () => {
     assert.equal(hit?.width, 2)
     assert.equal(hit?.png, png)
     setHeicOsDepsForTests(null)
+  })
+})
+
+describe('REVIEW-1.6.19: protected HEIC never takes the OS decode path', () => {
+  it('openImage guards the OS decoder with isProtectedPath', () => {
+    const src = readFileSync(new URL('../src/main/images.ts', import.meta.url), 'utf8')
+    assert.match(src, /!isProtectedPath\(file\)\s*&&\s*\(await resolveOsHeic\(\)\)/)
   })
 })
