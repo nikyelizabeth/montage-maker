@@ -1,43 +1,40 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: e98ef3e31 (this closing commit follows: DAW-E5a stale re-promotion closed)
-Done: cp1 c75b5732b, cp2 52840a7de, cp3 04599993f, cp4 b05b253d1, cp5 207faf90d; UIREVIEW 41b6395ac, fix 5e9586b54/e231b3f6b/fda156875, re-review PASS d5a15db1f
-Next action: none, task done (stale re-promotion; low polish in queue-hold/3550a1c)
-Failing: none (pluginEditors+windows+workspace+pluginEditorProtocol+pluginEditorStore 58/58)
-Files in progress (uncommitted): none of mine (pre-existing dirty planning/app/* etc. left untouched)
+Last commit: 2db05edab 1.6.11 plugins: DAW-E5a stale re-promotion closed (claude-opus)
+Done: cp1-cp4 (already shipped 2026-11-12: 38b12492b, 791238b3e, 4800549dc, 94401cb17; cp4 as DAW-E7c2 97a2daa4a, 3d1eebd47, 6003a3f76); stale re-promotion closed
+Next action: none (task done)
+Failing: none (automationWire + automationNative + audioProtocolV2 17/17)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: DAW-E5a-native-editor-surface-and-wiring
+Id: DAW-E7c
 Release: 1.6.11
 Lane: A
 Size: large
-Depends: DAW-E3a2-service-integration-effect-inserts (3530a), DAW-E5 cp1 (pure logic + broker, this task's parent 3550)
-Owns: native/audio-service/src/PluginHost.cpp, native/audio-service/src/PluginHostSupervisor.h, native/audio-service/src/PluginHandoff.h (editor control only), native/audio-service/src/Main.cpp (editor relay only), native/audio-service/test/*, native/audio-service/CMakeLists.txt (mm_plugin_host GUI modules + stub editor only), src/shared/audioProtocol.ts (editor messages only), src/shared/plugins/editorWindows.ts, src/main/pluginEditors.ts, src/main/storage.ts (APP_FILES 'plugineditors' only), src/main/index.ts (editor broker wiring only), src/main/audio*.ts (editor relay only), src/preload (plugin editor bridge only), src/renderer/src/components/music/* (editor button + dock list only), src/renderer/src/store/plugins.ts, src/shared/commands.ts (editor commands only), docs/help/music/plugins.md, docs/spec/2026-11-05-plugin-host-design.md, test/pluginEditors.test.ts, test/plugin*.test.ts, test/native/plugin*.test.ts
-Must-not-touch: VIEW_INVOKE / VIEW_PANEL_INVOKE / PLAYER_INVOKE in src/main/windows.ts (no plugin channel may be added), windows.json format (src/shared/workspace.ts parseLayout), audio callback DSP, recording path, stable install and its data
-Tests: typecheck; node --import ./test/ts-hooks.mjs --test test/pluginEditors.test.ts test/windows.test.ts test/workspace.test.ts test/native/pluginHostNative.test.ts + new tests; full npm test + npm run test:native + npm run build before the last commit
+Depends: DAW-E7b
+Owns: src/shared/audioProtocol.ts (setAutomation command + PROTOCOL_VERSION bump), src/shared/music/automation*.ts, src/main/audioEngine.ts (send the snapshot), src/renderer/src/store (snapshot rebuild on edit/mode change), native/audio-service/src (Main.cpp setAutomation handler, RtEngine.h snapshot handoff + per-sample apply, OfflineRender.h), native/audio-service/test, test/automation*.test.ts, test/native/automationNative.test.ts, package.json (test:native list only), docs/spec (design note)
+Must-not-touch: stable 1.2.0, real-time thread rules (no IPC/disk/locks/allocation on the audio thread), plugin host processes (mm-plugin-host) except a parameter-change path if cp4 is reached, project format version
 
 ## Goal
-Finish DAW-E5 (parent 3550, done in part). Built and tested in 3550: design section 15 of docs/spec/2026-11-05-plugin-host-design.md (senior-engineer reviewed, findings accepted there), `src/shared/plugins/editorWindows.ts` (keys `pluginEditor:master:<slot>` / `pluginEditor:t.<track>:<slot>`, registry, per-project `plugineditors.json`, monitor recovery, safe titles) and `src/main/pluginEditors.ts` (`PluginEditorBroker` with an injected `EditorSurface`; `UNAVAILABLE_SURFACE` until the host can show editors), `test/pluginEditors.test.ts` 15/15. Left: the native editor in the host, the service relay, main wiring, IPC, dock list UI, in-app checks, help.
+Apply the automation snapshot built by `src/shared/music/automationSnapshot.ts` (DAW-E7b cp2 TS half) in the audio service, sample-accurately, identically live and offline. This is the native half of DAW-E7b cp2.
+
+## Context (already done, do not redo)
+- `buildAutomationSnapshot(section, { gen, tempo, modeOf, overridden, installed })` -> `{ gen, lanes: [{ track, kind: volume|pan|pluginMix|pluginParam, slot?, param?, pts: [sample, value, hold] * n }] }`; `snapshotProblem` validates (caps 256 lanes, 65536 points/lane, 262144 total); `snapshotValueAt(pts, sample)` is the reference evaluator: before first / after last point the end value holds, hold flag keeps v0 until the next point, else `v0 + (v1 - v0) * ((s - s0) / (s1 - s0))` in double.
+- Units: `volume` = dB ADDED to the strip's gainDb (engine gain = dbToLin(gainDb + v), clamp to MAX_GAIN); `pan` replaces the strip pan; `pluginMix` replaces the slot dry/wet; `pluginParam` = normalised 0..1 plugin parameter (stable VST3 ParamID).
+- Native today (explore notes): graph swap via SPSC `Command{CmdType::Swap, Graph*}` applied at an exact sample (RtEngine.h ~:415/:1211/:2232), gain/pan per-sample glide (kSlewSamples 256, renderTrack ~:1615), send level fixed per graph (SendTap ~:274), plugin dry/wet `PluginInsert::mix` atomic with glide (PluginHandoff.h ~:192/:255), offline render = same engine (OfflineRender.h, floatHash parity test test/native/audioRenderNative.test.ts). No plugin parameter path exists.
 
 ## Checkpoints
-1. Native host editor: link juce_audio_processors + juce_gui_basics for mm_plugin_host (not headless), move processing to a second thread, JUCE message loop on the main thread; editor window = top-level tool window (not in taskbar/Alt-Tab, no focus steal on restore), per-monitor DPI v2, DIP<->physical conversion documented, resize via the plugin's constraints, fixed-size reported. Commands from the service over a bounded, versioned control channel: editorShow{bounds,title} / editorMove / editorHide / editorClose; events editorBounds / editorClosed / editorUnavailable{reason}. Give the stub gain VST3 (test only) a minimal editor. Done when: a native test shows, moves, hides and closes the stub editor, a malformed command is refused without crashing, and processing continues (stub output exact) while the editor opens/closes.
-2. Service relay: Main.cpp relays editor commands/events per slot; on lock the service destroys editor windows BEFORE killing the host (design section 12); host death emits editorClosed from the service. Done when: native test proves the lock order and the death event.
-3. Main wiring: `plugineditors` added to storage APP_FILES (encrypted with the profile, converted on encryption on/off); a real `EditorSurface` over the service relay; broker created in index.ts: `save()` before `closeViews()` at shutdown and project close, `closeAll()` from the `onViewsClosed` hook and every lock/logout path (locked set first), `displaysChanged()` from workspaceWindows' display events, `restore()` on project open with `slotView` hostable, `slotsChanged()` on setPluginSlots. IPC `plugin:editor:open|park|close|list` via guardedHandle, editor role only (mayInvoke default), `musicStudio` gate, key validated with parseEditorKey. Done when: unit tests for the IPC validation and wiring order pass, and the existing test pinning that no plugin channel is in a view allowlist still passes.
-4. UI (behind musicStudio, shared components + command registry: "Show plugin editor", "Dock plugin editor", "Close plugin editor"): editor button on each plugin slot; "Plugin editors" list in the music dock (plugin, track, Show, Close); truthful refusal text when the host has no editor. Done when: store tests pass and the list is reachable from the insert strip.
-5. In-app checks (isolated MM_DATA, test instance): (a) open the stub editor, detach it, quit, relaunch: restored at the saved place; (b) lock the profile with an editor open: editor gone, no plugin window visible, no crash. Screenshots in planning/app/shots/. Multi-monitor unplug = manual user check (report it). Help page docs/help/music/plugins.md (editors, docking = parked list, shortcuts do not reach a plugin window). Report, CODEX-LOG line, STATE, Status done. UI review 3550a1 is queued.
+1. Design note + review: write the handoff design (new `CmdType::Automation` carrying an immutable, pre-allocated snapshot built on the control thread; retired like Graph; per-track lane pointers resolved at build time by track/slot id; audio thread does a forward-only cursor per lane per block, binary search only after a seek) as a section in docs/spec (or the audio-service design doc). Consult `senior-engineer` (sonnet) ONCE on it before coding. Done when: design section committed with the review verdict and accepted findings.
+2. Protocol + main: `setAutomation { gen, lanes }` in audioProtocol.ts (PROTOCOL_VERSION +1, validated with `snapshotProblem` in main and again in the service); main sends it after setGraph and whenever the snapshot changes (debounced, never per point drag frame faster than ~30 Hz). Done when: protocol tests pass (existing protocol test files + a new case for setAutomation, oversize/invalid refused).
+3. Native apply: volume, pan, pluginMix applied per sample from the snapshot (automation replaces the glide target for that sample; a lane absent = static value with the existing glide). Offline render uses the same code. Done when: a native/offline test renders a linear pluginMix ramp (0 -> 1 over 4096 samples) on MirageStubGain over a DC input and every output sample equals the expected value computed from `snapshotValueAt` with the same float formula (exact), AND the existing realtime-vs-offline floatHash parity test still passes; `npm run test:rt` passes (no allocation/locks: reuse the rt_test allocation guard if present).
+4. (if time) pluginParam: parameter change path service -> mm-plugin-host (sample-offset parameter queue per block, VST3 IParameterChanges). Otherwise split to a follow-up 3570b1 with this text.
+Full `npm test`, `npm run test:native`, `npm run build:native` + `npm run build` before the last commit.
 
-## Manager decisions (made by the builder in DAW-E5, keep them)
-- The editor is a native top-level window owned by mm-plugin-host, never parented into an Electron window (cross-integrity parenting refused by Windows; plugin could draw over app content). Renderer never gets HWND/handle/pid.
-- "Docked" = parked: native window hidden, editor listed in the dock; "detached" = window shown. Closing/parking never unloads the plugin or touches audio.
-- Placement file `plugineditors.json` per profile, grouped by project record id (no names/paths), caps 64 editors/project and 32 projects; never written for protected or unknown-protection projects, decoy or locked sessions. `windows.json` unchanged and never accepts pluginEditor entries.
-- `closeAll()` never writes; callers save first. Host-reported rects are untrusted (finite, bounded, clamped to work areas).
-- Titles carry names only for a known-unprotected project outside decoy/locked; control/bidi stripped, 120 chars.
-- App shortcuts do not reach a plugin editor window (documented limit, no key forwarding).
-- LPAC-sandboxed hosts may not show plugin GUIs: if 3530b has not landed, test with the stub elevated to Trusted (confirmed warning) and say so in help.
-- Commit rule: "1.6.11 plugins: DAW-E5a ... (claude-opus)" with Co-Authored-By line.
-
-## Platform fit
-Reuses: UI13 placement (clampBounds, display re-fit, mayWrite/mayRestore), C10 role allowlists (unchanged), insert strip, command registry, dock list components. Registers: three editor commands, slot context-menu entry. Specialised: native editor surface (host-owned). New shared pattern: no.
+## Manager decisions (made by DAW-E7b, claude-opus)
+- The audio thread never evaluates easing or tempo: TS compiles; native only interpolates linearly or holds (exactness by construction; eased curves are tessellated every 64 samples).
+- Send-level automation is NOT in the snapshot yet (no automation prop for sends exists); add a `sendLevel` prop + kind in a later task rather than widening this one.
+- Lanes in `off` mode, lanes overridden by a live gesture and plugin lanes whose plugin is missing are left out of the snapshot (static value plays).
+- No new IPC surface beyond the existing audio command set (the new command rides the existing audio protocol channel).
