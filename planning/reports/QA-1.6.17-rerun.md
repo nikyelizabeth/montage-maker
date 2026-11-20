@@ -52,4 +52,4 @@ Old pre-1.6.16 project file open check; J/L and generator preview-vs-export pixe
 planning/queue/0400z2za-FIX-QA-1.6.17-journey-flakes.md, planning/queue/0400z2zb-FIX-QA-1.6.17-nightly-video-baselines.md. PREP-1.6.17 (0400z3) should add FIX-QA-1.6.17-journey-flakes to its Depends (manager).
 
 ## Run 4
-pending
+All green: d18 45/45, stage 4 22/22, reference production 58/58 (exit 0, no FAIL lines). Runs 3 and 4 are clean; flake rate so far 2 of 4 runs, one check each.
