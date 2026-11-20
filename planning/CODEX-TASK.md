@@ -1,28 +1,36 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: 38d7335d2 (this task's re-promotion note commit follows)
-Done: cp1, cp2 (review c9851d005 PASS on HEAD; harness 1366x768 re-run 13/13 passAll)
-Next action: none — task done; manager may check queue-hold/3712d1c against lane-B polish 700f00aa4.
+Last commit: e191745cb 1.6.12 UIREVIEW-FIX-R12b-EP2-modulation-review re-promoted after completion
+Done: cp1 (883c48599, 43d546d92), cp2 (a9e0c4272, 66c3c7788), cp3 (484d2db57, 397a858b0); re-promotion check modulation* 30/30
+Next action: none - task done; follow-ups already queued (3712dbc, 3712dbb1)
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (pre-existing dirty planning/ and docs/ files from other tasks left alone)
 
 # Task
 Status: done
-Overlap-ok: yes
+Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-FIX-R12b-EP2-modulation-review
+Id: R12b-EP2-modulation-finish
 Release: 1.6.12
 Lane: A
-Size: small
-Depends: FIX-R12b-EP2-modulation-review
-Owns: planning/reports/UIREVIEW-FIX-R12b-EP2-modulation-review.md, planning/app/checks/uireview-mixer-modulation.mjs, planning/app/shots/uireview-mixer-modulation-*
-Must-not-touch: stable checkout/data; runner/release scripts; src/** (review only)
+Size: large
+Depends: R12b-EP2-modulation
+Owns: native/audio-service/**/modulat*, native/audio-service/test/rt_test.cpp, src/shared/**/modulat*, src/renderer/**/music/**/modulat*, test/**/modulat*, docs/help/music/modulation*, planning/app/checks/mixer-modulation*.mjs, planning/reports/R12b-EP2-modulation-finish.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; src/shared/automation/** (automation API exposure needs the SECREVIEW); GPL SDKs
 Patent: none known
-Tests: harness review check only (desktop mode)
+Tests: npm run typecheck; test/modulation*.test.ts; npm run test:native + RT soak (test-rt) when native/ changes; full npm test + npm run build before the last commit
 
 # Goal
-Final independent UI review (template planning/templates/UIREVIEW-TEMPLATE.md) of the Modulation dialog after FIX-R12b-EP2-modulation-review. Re-run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/uireview-mixer-modulation.mjs <size>` at 1366x768 and 1440x900, Read the new shots (top/envelope/steps/midi/keyboard mirage + Steps card in all 7 themes) and check every finding #1â€“#7 of planning/reports/UIREVIEW-R12b-EP2-modulation.md is fixed, plus regressions (keyboard walk, Esc, list scroll, 7 themes).
+Finish EP-2 (parent report planning/reports/R12b-EP2-modulation.md, "Not done"): the two sources and pickers the parent left out, plus modulation visible in the arrangement.
 
 ## Checkpoints
-1. Difference table (finding | before | after | fixed?) + verdict in the report. Done when every finding has a row.
-2. Review cap reached: this is the last round. Remaining high/medium -> ONE queue-hold task; low -> queue-hold polish. Done when the verdict is written and any leftover file exists.
+1. Plugin parameter picking: the Modulate picker lists a hosted plugin's parameters by name (the same parameter list the plugin automation lanes use), with a Base (0..100 %) control for the centre. Done when a unit test assigns a plugin parameter through the option list and test/modulationEngine shows the lane on the slot position with that parameter id.
+2. Audio follower (engine side): a follower reads the source track's level in the engine (control-rate envelope, attack/release, on the audio thread with no lock, allocation or IPC wait; pre-allocated per track) and drives its targets in the same combine rule (centre + depth * response). Only this source runs in the engine; every other source keeps the control-plane fold. Done when rt_test has a follower fixture (sidechain-like duck measured in dB, block sizes 64/128/333/480 identical), test:rt passes at 0/1/3 workers, offline render = real-time render, and the dialog offers Follower.
+3. Arrangement: a modulated parameter's automation lane shows the modulated curve as a read-only overlay (from the same `applyModulation` fold) with a "Modulated by <name>" chip. Done when a jsdom test renders the overlay and shots in 7 themes x 2 sizes are read.
+
+## Manager decisions (from the parent task)
+- Modulators that are functions of project time and project data (LFO, envelope, step, MIDI source) fold into ordinary automation lanes on the control plane (`applyModulation`, after `applyVcas`, at playbackSync and audio:render:start). The RT thread gets no new work for them; live = export by construction. Keep this; do not move them into the engine.
+- Combine rule (one for every parameter, normalised 0..1): clamp(lo, hi, centre + sum depth * response(out)); centre = automation lane, else the parameter's own value (fader 0 dB, track pan, insert value / mix, plugin slot mix), else the assignment base. Switching modulation off gives the automation back exactly.
+- Log / choice built-in parameters are written as hold points (no snapshot re-tessellation), 4x finer spacing.
+- Point budget: 16384 per lane, 131072 for all modulation; past the song end + 2 s the last value holds.
+- `music.modulation` stays HELD from the automation API until the SECREVIEW passes.
