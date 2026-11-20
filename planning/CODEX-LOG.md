@@ -867,3 +867,4 @@
 2026-11-20 | SEC-import-remove-original-ui-check | Agent: Claude | none | done | stale re-promotion closed: all checkpoints already done 2026-11-13 (7 themes, 3 help shots); no code change
 2026-11-20 | R14-maintenance-center-layout-FIX | Agent: Claude | none | done | stale re-promotion closed: already shipped by lane B (b56fe4497); typecheck clean, maintenanceCentre+settingsSections 24/24 pass; no code change
 2026-11-20 | SEC-vault-hardening-dumps-rest | Agent: Claude | none | done | stale re-promotion closed: cp1 5eead2c41+1ce658a47, cp2 1ce658a47, cp3 8d40a0826 already on develop; vaultSlabWrap+crashDumpKeyProof+crashSetup 14/14 pass; no code change
+2026-11-20 | UX-convolution-reverb-own-ir-editor-hints | Agent: claude-opus | none | done | stale re-promotion closed: cp1-3 already shipped by lane B (01c56881b, 0bbd79c4f, integrated 3ec9986b0); insertEditor 16/16 pass (three-state decay + Fallback space); no code change
