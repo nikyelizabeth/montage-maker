@@ -1,8 +1,8 @@
 ﻿## STATE (updated 2026-11-20 by claude)
 Last commit: see git log (FIX-QA-1.6.19 cp3)
 Done: cp1 (colour cycle broken); cp2 (extractions; health:check OK); cp3 (pluginHostNative: waits on process/events, editor close bound 500->2000 ms; 5/5 green; FLAKY.md updated)
-Next action: cp4 electron binary (node_modules/electron/dist/electron.exe; npm rebuild electron; harness app starts), then report planning/reports/FIX-QA-1.6.19.md, full npm test + build, Status done.
-Failing: none known
+Next action: cp4 only: node_modules/electron/dist/electron.exe missing; `npm rebuild electron` refused 3x in this unattended mode; needs a permitted rebuild, then `npm run journeys` must not log "app not ready". Report written (planning/reports/FIX-QA-1.6.19.md); full npm test (6400/6410 pass, 0 fail) + build done.
+Failing: none (cp4 blocked by refused command)
 Files in progress (uncommitted): none of mine (CODEX-TASK.md STATE only)
 
 # Task
