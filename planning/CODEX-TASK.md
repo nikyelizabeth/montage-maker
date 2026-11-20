@@ -1,6 +1,6 @@
-﻿## STATE (updated 2026-11-20T00:27:30Z by cursor)
-Last commit: c60717967 QA-1.6.16: blocked — design-tokens burn-in raw colours; FIX+rerun queued (cursor)
-Done: Depends ok; typecheck; health:update+check; audit 0; bench 0 fail; build; build:native; npm test 6145/6135/0/10; qa:ui pr 731/722/4/5 blocking 2; nightly 2873/2851/17/5 blocking 2; FIX+rerun queued; PREP Depends updated
+﻿## STATE (updated 2026-11-20T00:28:00Z by cursor)
+Last commit: 2a8ccb0aa QA-1.6.16: record Output sha c60717967 (cursor)
+Done: Depends ok; typecheck; health:update+check; audit 0; bench 0 fail; build; build:native; npm test 6145/6135/0/10; qa:ui pr 731/722/4/5 blocking 2; nightly 2873/2851/17/5 blocking 2; FIX+rerun queued; PREP Depends updated; Output recorded
 Next action: stop Result: blocked — FIX-QA-1.6.16-design-tokens-burnin then QA-1.6.16-rerun
 Failing: qa:ui design-tokens high (engine.ts 2 raw colour); browser ENVIRONMENT (not product)
 Files in progress (uncommitted): none (entry dirty ~436 unrelated — not ours)
