@@ -1,33 +1,41 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: 4f4f5e700 1.6.11 mixer: MX2j cp3 Solo mode (In place | AFL | PFL) in the Monitoring Speakers box + Ctrl K music.soloMode cycle
-Done: cp1 (7d2cff728), cp2 (0743b6189), cp3 (4f4f5e700); UIREVIEW 395075e06 PASS (re-promoted after completion, verified on HEAD)
-Next action: none (task done)
+Last commit: 432c32167 1.6.11 FIX-ST6c-review timecode sync: Follow and Send LTC as two shared Cards (Claude)
+Done: cp1-cp4 (2026-11-13, 432c32167); review 3587cb1b = UIREVIEW-ST6c-fix 41ce6d84a PASS; re-promotion checked 2026-11-20 (is-ancestor exit 0, timecodeSyncSettings 10/10)
+Next action: none (task done; leftover polish is queue-hold/3587cb1c)
 Failing: none
-Files in progress (uncommitted): none of this task's (entry tree dirty: planning/app, docs/HEALTH.md, docs/journeys/results, planning runner edits; not committed by me)
+Files in progress (uncommitted): none (entry tree dirty: planning/app, docs/HEALTH.md, journeys results; not mine, not committed)
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: MX2j-afl-pfl-solo-playback-wiring
+Id: FIX-ST6c-review
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: MX2i-monitoring-solo-feedback-ui
-Owns: src/shared/audioPlayback.ts, src/main/audioPlaybackIpc.ts, src/main/audioEngine.ts, src/main/audio/*, src/shared/monitorSection.ts, src/renderer/src/components/music/MonitorPanel.tsx, src/renderer/src/store/musicMonitor.ts, src/renderer/src/styles.css (monitor rules only), src/shared/commands.ts (music.soloMode only), src/renderer/src/store/musicShortcuts.ts, docs/help/music/monitoring.md, test/monitor*.test.ts, test/audioPlayback*.test.ts, test/fixtures/shortcut-snapshot.json, test/studioNav.test.ts, docs/spec/2026-11-03-ui-command-map.md, planning/app/checks/mx2i-monitor-panel.mjs
-Must-not-touch: stable 1.2.0 data, native/ (the engine side of the tap is done: setTrack `tap` 0/1/2, MonitorMix solo bus), RtEngine.h render path, export/render solo behaviour (src/shared/audioRender.ts)
+Size: small
+Depends: UIREVIEW-ST6c-timecode-sync-app-wiring-and-ui
+Owns: src/renderer/src/components/music/TimecodeSyncSetup.tsx, src/renderer/src/styles.css (only .mu-sync rules), src/renderer/src/components/music/AudioDeviceSetup.tsx (only the NOT BUILT YET "Clock-source selection" wording), test/timecodeSyncSettings.test.ts, planning/app/checks/st6c-timecode-sync.mjs, planning/app/shots (st6c-*), docs/help/music (timecode-sync images only), planning/reports, planning/queue (one review file only)
+Must-not-touch: native/, src/main/, src/shared/, src/renderer/src/ui/ (reuse only), any baseline, planning/reports/fidelity/SIGNOFF.md
 
-## Context
-MX2i built the native AFL/PFL solo tap (ca7310d8), the feedback guard (6b79c744), the main monitor control + IPC (1bb6bec0) and the Monitoring panel (cp3b commit). What is missing: nothing in the app ever selects AFL/PFL, so the engine tap is never used. `resolveSolo` / `soloTapMode` (src/shared/monitorSection.ts) and `setMonitorSoloActive` (src/main/audio/monitorBridge.ts) exist and are tested but unwired.
+# Goal
+Fix the two medium differences from planning/reports/UIREVIEW-ST6c-timecode-sync-app-wiring-and-ui.md (read its "Board vs app" table and "Recommended fix") on Settings > Audio & MIDI > Timecode sync. Board: planning/designs/concept/SettingsV2.png (latency-test card pattern). Behaviour must not change: same settings, same testIds, same disabled rules, MTC leader stays hidden, varispeed stays "video player only".
 
-## Checkpoints (done when ...)
-1. cp1 solo mode setting: `SoloMode` ('in-place' default | 'afl' | 'pfl') + exclusive flag held in main's MonitorControl state (window setting, not saved in the project), patchable via `audio:monitor:set { soloMode, soloExclusive }`. Done when: test/monitorControl.test.ts covers clean/apply of the new fields.
-2. cp2 playback wiring: when the mode is AFL/PFL, the live graph ignores track solo for the main mix (audible = !mute, per `resolveSolo`), and each track gets `setTrack { tap: soloTapMode(...) }` on sync and on solo changes; `setMonitorSoloActive(anyTap)` is called. In-place keeps today's behaviour exactly. Done when: a unit test shows (a) in-place graph unchanged vs. before, (b) AFL: main graph has no solo applied and the soloed track gets tap 1, PFL tap 2, (c) un-solo sends tap 0 and solo-active false.
-3. cp3 UI + help: Solo mode SegmentedControl (In place / AFL / PFL) in the Monitoring panel Speakers box, Ctrl K `music.soloMode` cycle (no default key), "Speakers play the solo bus" line already in the panel; help page section re-added (it was removed from docs/help/music/monitoring.md because AFL/PFL was not reachable). Harness: extend planning/app/checks/mx2i-monitor-panel.mjs (AFL selected -> main state soloMode 'afl'), shots in every theme. Full npm test + build before the last commit. Queue `3586b4ea1-UIREVIEW-MX2j` after.
+## Differences to fix
+1. MEDIUM grouping: reader (Follow) and leader (Send LTC) controls share one grid. Split into two shared `Card` groups (ui/Display.tsx): "Follow" (Follow, LTC input / MTC input, frame rate, start offset, source offset, freewheel, jump threshold, resolve) and "Send LTC" (the Send toggle in the card header, output channel, level, user bits, main-mix Notice). Status line + Test loopback go in one footer row (status left, button right, like the board's "Run again").
+2. MEDIUM ragged grid: no rows with 2 empty cells. Number fields fill their column (or use a 4-column row). Each (i) InfoTip sits next to its own label/field, not at the column edge. Send toggle aligned with its card header, not on a label line.
+3. LOW (same change): 12-16 px space under the "TIMECODE SYNC" heading. NOT BUILT YET item "Clock-source selection" -> "Audio clock source (word clock)". Optional: status as a small chip with a state dot (idle / locked / freewheel) using existing tokens.
 
-## Manager decisions already made (Claude decisions, MX2i)
-- Exports never follow AFL/PFL: they keep today's in-place solo rule (audioRender.ts untouched). Monitoring never enters the track graph.
-- The solo bus goes to the main monitor bus only (no separate solo output assignment).
-- No default keyboard shortcuts for monitoring commands (Ctrl K only) to avoid key conflicts.
-- Monitor settings are per window session, not saved in the project.
+## Checkpoints
+1. Implement 1-3 with shared components/tokens only (no raw colours/sizes). Done when: `npm run typecheck` passes and `node --import ./test/ts-hooks.mjs --test test/timecodeSyncSettings.test.ts` passes (update only structural assertions if the DOM grouping changed). Run the FULL `npm test` before the commit, because CSS changed (manager rule 2026-11-10 00:50).
+2. Re-shoot with the existing check (`powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/st6c-timecode-sync.mjs` at 1366x768 and with --shots at 1440x900; MM_TEST_WINDOW_MODE=desktop): all 7 themes x 2 sizes. Add the missing shots: Follow=Off, Follow=MTC, locked status during loopback, and keyboard focus on a field in the section (mirage + hc). Done when the check passes and the shots exist.
+3. Read SettingsV2.png AND the new mirage/hc/light shots yourself. Write a difference table (element | board | app | fixed/MISSING-with-reason) in planning/reports/FIX-ST6c-review.md. Done when both medium rows read "fixed" in that table.
+4. Commit (subject ends `(Claude)`), report, CODEX-LOG line. Status: done.
+
+Review `planning/queue/3587cb1b-UIREVIEW-ST6c-fix.md` follows this task: write it (Opus, independent, template planning/templates/UIREVIEW-TEMPLATE.md, Depends: FIX-ST6c-review). Review-loop cap: this is the one fix round. Any differences left after that review go to queue-hold (visual polish), not another fix.
+
+## Manager decisions (reviewer)
+- Grouping uses the shared Card, not a new component. Keep the Checkbox for "Send LTC" unless a Switch fits in the card header with no new control (both are shared library controls; the Audio pane already uses a Checkbox).
+- Keep the uppercase section heading (matches the other Audio pane headings).
+- No behaviour change; ST6a MIDI clock follow will later join the "Follow" card. Do not add a second Sync section.
+- MTC leader stays hidden until 3587cc.

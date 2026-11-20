@@ -3,6 +3,8 @@
 Agent: claude-opus
 Result: done
 
+Re-promotion note (2026-11-20, claude-opus): the runner promoted this task again after completion. Fix 432c32167 is on HEAD (`git merge-base --is-ancestor` exit 0); review UIREVIEW-ST6c-fix 41ce6d84a PASS; polish stays in queue-hold/3587cb1c (loop cap). `test/timecodeSyncSettings.test.ts` re-run: 10 pass / 0 fail. No code change.
+
 ## Journey status
 Music Studio sync journey unchanged and still passing: follow LTC in loopback locks at 01:00:01:xx, timecode − offset = playhead, back to Off ends the loopback (in-app check 27/27 at 1366x768). No behaviour change: same settings, same testIds, same disabled rules, MTC leader still hidden, varispeed still "video player only".
 
