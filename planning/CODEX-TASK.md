@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-20 by Claude)
-Last commit: (this commit) 1.6.17: FIX-QA-1.6.17-journeys cp1-2
-Done: cp1 stage 4 (22/22 pass), cp2 d18 (45/45 pass); all were stale harness (autosave 60 s, clip order, studio-scoped import, env copy, engine-ready race), no product code changed
-Next action: cp3 Music Video reference production (combined-e2e-journey.mjs: export "Add at least one photo...", Frame rate select, sync clip), then npm run journeys + report
-Failing: combined-e2e-journey 27/46 before cp3
+Last commit: see git log (1.6.17: FIX-QA-1.6.17-journeys done)
+Done: cp1 stage 4 22/22, cp2 d18 45/45, cp3 reference production 58/58, cp4 report planning/reports/FIX-QA-1.6.17-journeys.md
+Next action: none for this task; runner promotes 0400z2z QA-1.6.17 rerun
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: sonnet
 Agents: claude-opus,claude,cursor
 Id: FIX-QA-1.6.17-journeys
