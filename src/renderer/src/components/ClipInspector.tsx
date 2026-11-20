@@ -752,11 +752,6 @@ function LoudnessGateFields({ scope, videos }: { scope: Scope; videos: ClipInsta
             <input type="range" min={10} max={1000} step={10} value={gate.releaseMs} onChange={(e) => patchGate({ releaseMs: Number(e.target.value) })} />
             <span className="value">{gate.releaseMs} ms</span>
           </label>
-          <label className="field slider">
-            <span>Hold</span>
-            <input type="range" min={0} max={1000} step={10} value={gate.holdMs} onChange={(e) => patchGate({ holdMs: Number(e.target.value) })} />
-            <span className="value">{gate.holdMs} ms</span>
-          </label>
         </>
       )}
       {note && <p className="muted small">{note}</p>}

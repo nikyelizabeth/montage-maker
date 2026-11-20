@@ -54,16 +54,26 @@ export interface ClipGate {
   attackMs: number
   /** Release time in milliseconds. */
   releaseMs: number
-  /** Hold time in milliseconds before release starts. */
-  holdMs: number
+  /**
+   * Reserved (dark): hold time before release. FFmpeg 9.0.2 `agate` has no hold option, so it is
+   * NOT applied in export or preview and not shown in the UI. Kept only so a value stored by an
+   * earlier dev build is not dropped from the project.
+   */
+  holdMs?: number
 }
 
 export const DEFAULT_CLIP_GATE: ClipGate = {
   thresholdDb: -40,
   attackMs: 20,
-  releaseMs: 250,
-  holdMs: 200
+  releaseMs: 250
 }
+
+/**
+ * Gate shape shared by export (`agate`) and preview: below the threshold the signal is pulled down
+ * steeply (ratio) but never by more than `GATE_RANGE_DB`.
+ */
+export const GATE_RATIO = 20
+export const GATE_RANGE_DB = -24
 
 /** Ordered stage names for the null test (preview descriptor vs export). */
 export const CLIP_OFFLINE_CHAIN: readonly string[] = [
@@ -99,14 +109,20 @@ export function cleanClipGate(raw: Partial<ClipGate> | null | undefined): ClipGa
   const thresholdDb = clamp(raw.thresholdDb ?? DEFAULT_CLIP_GATE.thresholdDb, -80, 0)
   const attackMs = clamp(raw.attackMs ?? DEFAULT_CLIP_GATE.attackMs, 0.1, 2000)
   const releaseMs = clamp(raw.releaseMs ?? DEFAULT_CLIP_GATE.releaseMs, 1, 5000)
-  const holdMs = clamp(raw.holdMs ?? DEFAULT_CLIP_GATE.holdMs, 0, 5000)
-  return { thresholdDb, attackMs, releaseMs, holdMs }
+  const out: ClipGate = { thresholdDb, attackMs, releaseMs }
+  // Reserved field: preserved when present, never applied (see ClipGate.holdMs).
+  if (raw.holdMs !== undefined) out.holdMs = clamp(raw.holdMs, 0, 5000)
+  return out
 }
 
-/** FFmpeg `agate` filter string for one clip event (same params preview reads from `AudioEvent.gate`). */
+/**
+ * FFmpeg `agate` filter string for one clip event (same params preview reads from `AudioEvent.gate`).
+ * Emits only options FFmpeg 9.0.2 `agate` has (libavfilter/af_agate.c): no `hold`.
+ */
 export function ffmpegGateFilter(g: ClipGate): string {
   const t = gateThresholdLinear(g.thresholdDb)
-  return `agate=threshold=${t.toFixed(6)}:attack=${g.attackMs.toFixed(3)}:release=${g.releaseMs.toFixed(3)}:hold=${g.holdMs.toFixed(3)}:detection=rms:link=average`
+  const range = Math.pow(10, GATE_RANGE_DB / 20)
+  return `agate=threshold=${t.toFixed(6)}:ratio=${GATE_RATIO}:range=${range.toFixed(6)}:attack=${Math.max(0.01, g.attackMs).toFixed(3)}:release=${Math.max(0.01, g.releaseMs).toFixed(3)}:detection=rms:link=average`
 }
 
 /**
@@ -137,11 +153,13 @@ export function setClipGate(c: ClipInstance, gate: Partial<ClipGate> | null | un
   else delete c.gate
 }
 
-/** True when any clip in the arrangement uses gate or stored loudness metadata. */
+/**
+ * True when any clip uses a noise gate (an older build would ignore it and sound different).
+ * Stored loudness metadata alone does not count: it is harmless to older builds, which already
+ * play the written `gain` (REVIEW-1.6.17 L1).
+ */
 export function arrangementUsesClipLoudness(a: Arrangement): boolean {
-  return a.scenes.some((s) =>
-    s.panels.some((p) => p.clips.some((c) => !!c.gate || !!c.loudness))
-  )
+  return a.scenes.some((s) => s.panels.some((p) => p.clips.some((c) => !!c.gate)))
 }
 
 /**

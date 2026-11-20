@@ -133,7 +133,9 @@ test('gate + loudness stamp requires; ffmpeg gate filter is stable; audioEvents 
   assert.match(f, /^agate=threshold=/)
   assert.ok(f.includes(`threshold=${gateThresholdLinear(-40).toFixed(6)}`))
   assert.ok(f.includes('attack=20.000'))
-  assert.ok(f.includes('hold=200.000'))
+  // H1: FFmpeg 9.0.2 agate has no `hold` option; emitting it broke every gated export.
+  assert.ok(!f.includes(':hold='))
+  assert.ok(f.includes('ratio=20') && f.includes('range='))
   const events = audioEvents(next, next.arrangement, new Map(next.media.map((m) => [m.id, m])))
   const hit = events.find((e) => e.key.includes(locate(next.arrangement, ref)!.clip.id))
   assert.ok(hit?.gate)

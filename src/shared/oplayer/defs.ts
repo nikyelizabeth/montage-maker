@@ -778,7 +778,7 @@ const defs: OpDef[] = [
     name: 'clip.setGate',
     destructive: false,
     description:
-      'Set or clear the per-clip noise gate (threshold dB, attack/release/hold ms). Offline preview and export only; absent clears the gate.',
+      'Set or clear the per-clip noise gate (threshold dB, attack/release ms; holdMs is accepted but ignored: FFmpeg agate has no hold). Offline preview and export only; absent clears the gate.',
     target: 'project',
     params: {
       refs: { t: 'refs', max: 200 },
@@ -804,7 +804,11 @@ const defs: OpDef[] = [
         const l = locate(arr(d), r)
         if (!l) continue
         if (clear) setClipGate(l.clip, null)
-        else setClipGate(l.clip, { ...DEFAULT_CLIP_GATE, ...(a.gate as object) })
+        else {
+          // holdMs is reserved (not applied anywhere), so a new edit never writes it.
+          const { holdMs: _hold, ...g } = a.gate as Record<string, unknown>
+          setClipGate(l.clip, { ...DEFAULT_CLIP_GATE, ...g })
+        }
         n++
       }
       if (n) settleEdits(arr(d), d.render.fps)
