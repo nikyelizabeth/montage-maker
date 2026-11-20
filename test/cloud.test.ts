@@ -1,11 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
-import { mkdtempSync, rmSync, readFileSync, existsSync } from 'node:fs'
+import { mkdtempSync, rmSync, readFileSync, existsSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { setDataDir, setSealer } from '../src/main/platform'
-import { CLOUD_FILE, CloudClient, removeCloudKey, saveCloudKey } from '../src/main/ai/cloud'
+import { sealText, setDataDir, setSealer } from '../src/main/platform'
+import { CLOUD_FILE, CloudClient, listCloudKeyProviders, removeCloudKey, saveCloudKey } from '../src/main/ai/cloud'
 import { ANTHROPIC, CLOUD_DIALOG_MAX, OPENAI_COMPATIBLE, buildCloudMessages, cleanBaseUrl, cleanCloudConfig, outgoingText } from '../src/shared/assistant/cloud'
 
 const dir = mkdtempSync(join(tmpdir(), 'mm-cloud-'))
@@ -187,4 +187,54 @@ test('adapters build requests without the key; messages are text only', () => {
   assert.equal(buildCloudMessages('  ', 'd'), null)
   // The largest possible request always fits the consent dialog, so what is sent is what was shown.
   assert.ok(outgoingText(buildCloudMessages('q'.repeat(5000), 'd'.repeat(50_000))!).length <= CLOUD_DIALOG_MAX)
+})
+
+const OAI = { provider: 'openai-compatible', baseUrl: 'https://api.example.com/v1', model: 'gpt-x' }
+const ANT = { provider: 'anthropic', baseUrl: 'https://api.anthropic.com', model: 'claude-x' }
+const KEY2 = 'sk-ant-9876543210fedcba'
+const fakeSealer = { available: () => true, seal: (t: string) => Buffer.from(t, 'utf8').reverse(), unseal: (b: Buffer) => Buffer.from(b).reverse().toString('utf8') }
+
+test('multi-provider: both keys stay sealed, last saved is active, revoking one keeps the other', async () => {
+  await removeCloudKey()
+  assert.equal((await saveCloudKey(OAI, KEY)).ok, true)
+  assert.equal((await saveCloudKey(ANT, KEY2)).ok, true)
+  assert.deepEqual((await listCloudKeyProviders()).sort(), ['anthropic', 'openai-compatible'])
+  const raw = readFileSync(join(dir, CLOUD_FILE))
+  assert.equal(raw.includes(KEY) || raw.includes(KEY2), false)
+  const st = await mk().c.status()
+  assert.equal(st.config?.provider, 'anthropic')
+  assert.equal(JSON.stringify(st).includes(KEY2), false)
+  await removeCloudKey('anthropic')
+  assert.deepEqual(await listCloudKeyProviders(), ['openai-compatible'])
+  assert.equal((await mk().c.status()).config?.provider, 'openai-compatible')
+  await removeCloudKey('openai-compatible')
+  assert.equal(existsSync(join(dir, CLOUD_FILE)), false)
+  await removeCloudKey('anthropic') // revoking a key that is not there is a no-op
+})
+
+test('multi-provider: an old single-key (v1) file is still read and then extended', async () => {
+  await removeCloudKey()
+  writeFileSync(join(dir, CLOUD_FILE), sealText(JSON.stringify({ v: 1, config: OAI, key: KEY })))
+  assert.deepEqual(await listCloudKeyProviders(), ['openai-compatible'])
+  assert.equal((await saveCloudKey(ANT, KEY2)).ok, true)
+  assert.equal((await listCloudKeyProviders()).length, 2)
+  await removeCloudKey()
+})
+
+test('multi-provider: keys are per profile data folder; a revoke with no sealer drops everything', async () => {
+  await removeCloudKey()
+  await saveCloudKey(OAI, KEY)
+  await saveCloudKey(ANT, KEY2)
+  const other = mkdtempSync(join(tmpdir(), 'mm-cloud-b-'))
+  try {
+    setDataDir(other)
+    assert.deepEqual(await listCloudKeyProviders(), [], 'another profile sees no keys')
+  } finally {
+    setDataDir(dir)
+    rmSync(other, { recursive: true, force: true })
+  }
+  setSealer({ ...fakeSealer, available: () => false })
+  await removeCloudKey('anthropic')
+  assert.equal(existsSync(join(dir, CLOUD_FILE)), false, 'cannot re-seal: nothing is left readable')
+  setSealer(fakeSealer)
 })

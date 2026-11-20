@@ -12,33 +12,64 @@ import { readCapped } from './assistant'
 import { dataDir, sealText, sealerProblem, unsealText } from '../platform'
 import {
   CLOUD_ADAPTERS, MAX_CLOUD_QUESTION, buildCloudMessages, cleanApiKey, cleanCloudAnswer, cleanCloudConfig, destinationHost, outgoingText,
-  type CloudAskResult, type CloudConfig, type CloudStatus
+  type CloudAskResult, type CloudConfig, type CloudProviderId, type CloudStatus
 } from '../../shared/assistant/cloud'
 
 export const CLOUD_FILE = 'cloud.bin'
 export const CLOUD_TIMEOUT_MS = 60_000
 export const CLOUD_MAX_RESPONSE = 256 * 1024
 
-interface Stored {
-  v: 1
+interface Entry {
   config: CloudConfig
   key: string
 }
 
+/** v2: one sealed entry per provider (the file lives in the profile's own data folder, so keys never cross profiles). */
+interface StoredV2 {
+  v: 2
+  /** Provider the assistant uses now: the one saved last. */
+  active: CloudProviderId
+  keys: Partial<Record<CloudProviderId, Entry>>
+}
+
+/** What a request uses: the active provider's entry. */
+type Stored = Entry
+
 const file = (): string => join(dataDir(), CLOUD_FILE)
 
-async function readStored(): Promise<Stored | null> {
+const cleanEntry = (e: unknown): Entry | null => {
+  const o = (e ?? {}) as Partial<Entry>
+  const config = cleanCloudConfig(o.config)
+  const key = cleanApiKey(o.key)
+  return config && key ? { config, key } : null
+}
+
+/** Reads the sealed file; v1 (single provider) is read as a one-entry v2 and rewritten on the next save. */
+async function readAll(): Promise<StoredV2 | null> {
   try {
-    const v = JSON.parse(unsealText(await fs.readFile(file()))) as Partial<Stored>
-    const config = cleanCloudConfig(v.config)
-    const key = cleanApiKey(v.key)
-    return config && key ? { v: 1, config, key } : null
+    const v = JSON.parse(unsealText(await fs.readFile(file()))) as { v?: number; active?: unknown; keys?: Record<string, unknown>; config?: unknown; key?: unknown }
+    if (v.v === 2 && v.keys && typeof v.keys === 'object') {
+      const keys: StoredV2['keys'] = {}
+      for (const id of Object.keys(CLOUD_ADAPTERS) as CloudProviderId[]) {
+        const e = cleanEntry(v.keys[id])
+        if (e && e.config.provider === id) keys[id] = e
+      }
+      const active = (typeof v.active === 'string' && keys[v.active as CloudProviderId] ? v.active : Object.keys(keys)[0]) as CloudProviderId | undefined
+      return active ? { v: 2, active, keys } : null
+    }
+    const e = cleanEntry(v)
+    return e ? { v: 2, active: e.config.provider, keys: { [e.config.provider]: e } } : null
   } catch {
     return null
   }
 }
 
-/** Saves the provider settings and key. The key is only ever written sealed. */
+async function readStored(): Promise<Stored | null> {
+  const all = await readAll()
+  return all?.keys[all.active] ?? null
+}
+
+/** Saves the provider settings and key for that provider (others are kept) and makes it the active one. Only ever written sealed. */
 export async function saveCloudKey(configIn: unknown, keyIn: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
   const config = cleanCloudConfig(configIn)
   if (!config) return { ok: false, error: 'Check the provider address (https), the model name and the provider.' }
@@ -46,12 +77,34 @@ export async function saveCloudKey(configIn: unknown, keyIn: unknown): Promise<{
   if (!key) return { ok: false, error: 'That does not look like an API key.' }
   const problem = sealerProblem()
   if (problem) return { ok: false, error: problem }
-  await writeAtomic(file(), sealText(JSON.stringify({ v: 1, config, key } satisfies Stored)))
+  const prev = (await readAll())?.keys ?? {}
+  const next: StoredV2 = { v: 2, active: config.provider, keys: { ...prev, [config.provider]: { config, key } } }
+  await writeAtomic(file(), sealText(JSON.stringify(next)))
   return { ok: true }
 }
 
-export async function removeCloudKey(): Promise<void> {
-  await fs.rm(file(), { force: true })
+/** Providers that have a saved key in this profile (ids only, never the keys). */
+export async function listCloudKeyProviders(): Promise<CloudProviderId[]> {
+  const all = await readAll()
+  return all ? (Object.keys(all.keys) as CloudProviderId[]) : []
+}
+
+/** Revokes one provider's key, or every key when no provider is given. The file goes when the last key goes. */
+export async function removeCloudKey(provider?: CloudProviderId): Promise<void> {
+  if (provider === undefined) return void (await fs.rm(file(), { force: true }))
+  const all = await readAll()
+  if (!all || !all.keys[provider]) return
+  const { [provider]: _gone, ...rest } = all.keys
+  const left = Object.keys(rest) as CloudProviderId[]
+  if (left.length === 0) return void (await fs.rm(file(), { force: true }))
+  const problem = sealerProblem()
+  if (problem) {
+    // Cannot re-seal the remainder safely: drop everything rather than leave a revoked key readable.
+    await fs.rm(file(), { force: true })
+    return
+  }
+  const active = all.active === provider ? left[0]! : all.active
+  await writeAtomic(file(), sealText(JSON.stringify({ v: 2, active, keys: rest } satisfies StoredV2)))
 }
 
 export interface CloudDeps {
