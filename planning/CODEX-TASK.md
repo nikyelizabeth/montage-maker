@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-20 by Claude)
-Last commit: (cp1 commit pending) QA-1.6.18d cp1 design-tokens fix
-Done: cp1 (design:check OK 0 files over allowlist; typecheck clean)
-Next action: cp2 keyboard/scale/theme walk of AI settings + Search everything, then cp3 qa:ui PR matrix (background + wait-qa-ui), cp4 qa-engineer.
+Last commit: 65c3f8bf9 QA-1.6.18d cp1 (final commit follows)
+Done: cp1-cp4 (qa:ui blocking 0; qa-engineer reviewed, light-scope fix applied)
+Next action: none, task done.
 Failing: none
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: sonnet
 Agents: claude-opus,claude,cursor
 Id: QA-1.6.18d

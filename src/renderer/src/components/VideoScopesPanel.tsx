@@ -34,13 +34,14 @@ const HIST_G = 'rgba(90,220,90,0.75)' // design-check-allow: scope data colour
 const HIST_B = 'rgba(90,140,255,0.75)' // design-check-allow: scope data colour
 const HIST_LUMA = 'rgba(240,240,240,0.95)' // design-check-allow: scope data colour
 
-/** Scope canvas background = the theme panel token. */
-function panelColour(ctx: CanvasRenderingContext2D): string {
-  return getComputedStyle(ctx.canvas).getPropertyValue('--panel').trim()
+// Scopes keep a fixed dark graticule canvas in every skin (broadcast convention) so pale traces stay readable on Light.
+const SCOPE_BG = '#1a1a1e' // design-check-allow: scope canvas stays dark in every skin
+const SCOPE_GRID = 'rgba(128,128,128,0.4)' // design-check-allow: scope graticule
+function panelColour(_ctx: CanvasRenderingContext2D): string {
+  return SCOPE_BG
 }
-/** Graticule lines: the theme border token. */
-function gridColour(ctx: CanvasRenderingContext2D): string {
-  return getComputedStyle(ctx.canvas).getPropertyValue('--border').trim()
+function gridColour(_ctx: CanvasRenderingContext2D): string {
+  return SCOPE_GRID
 }
 
 function drawWaveform(
