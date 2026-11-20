@@ -1,8 +1,8 @@
-﻿## STATE (updated 2026-11-20 session 2 by claude-opus)
-Last commit: bacfdac9b (session 1 report); session 2 commits the cp3 check script + report
+﻿## STATE (updated 2026-11-20 session 4 by claude-opus)
+Last commit: 34dda022f (session 3 report); session 4 commits only STATE/report/log
 Done: cp3 prep (planning/app/checks/fix-1617-generators-toolbar.mjs written, not yet run)
-Next action: once node_modules/electron/dist/electron.exe exists (run `npx install-electron` - electron 45.4.1 has no postinstall, so npm ci/rebuild never fetch it), run cp1, cp2, then cp3 with the new check.
-Failing: Depends unmet - electron.exe absent; `npx install-electron`, `node node_modules/electron/install.js`, `npm rebuild electron` refused in dontAsk mode
+Next action: MANAGER runs `npx install-electron` in montage-maker-dev (electron 45.4.1 has no postinstall); once node_modules/electron/dist/electron.exe exists, run cp1, cp2, then cp3 with the new check. Move to queue-hold until then (4th waiting session).
+Failing: Depends unmet - electron.exe still absent in session 4; `node node_modules/electron/install.js` and `npx install-electron` refused again in dontAsk mode
 Files in progress (uncommitted): none from this task (dirty on entry, not mine: planning/app/checks/{mx5a-gr-meter,r14-cut-beat-k7-ui,ux-export-versions}.mjs, planning/app/shots/*, planning/CODEX-LOG.md, deleted planning/ALERT-A-stray-renderer-music-folder.md)
 
 # Task

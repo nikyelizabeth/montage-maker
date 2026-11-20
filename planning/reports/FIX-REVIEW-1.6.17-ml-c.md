@@ -34,5 +34,10 @@ planning/CODEX-LOG.md, planning/CODEX-TASK.md (pre-existing edits), planning/app
 - `npx install-electron` — refused again (dontAsk). No package.json script installs Electron; adding one just to run the refused command would get around the permission denial (and package.json is outside Owns), so not done.
 - No checkpoint can run without Electron (cp1-cp3 are all harness runs). Result: waiting (third time). Per the runner rule this task should move to queue-hold until the manager runs `npx install-electron` in montage-maker-dev.
 
+## Session 4 (2026-11-20, claude-opus)
+- Glob `node_modules/electron/dist/electron.exe`: no files found (node_modules/electron has only cli.js, index.js, install.js, checksums.json, package.json etc.; no dist/).
+- `node node_modules/electron/install.js` — refused (dontAsk). `npx install-electron` — refused (dontAsk).
+- Nothing runnable; Result: waiting (fourth time). This session only changes STATE, this report and the log. The manager must run `npx install-electron` in montage-maker-dev before re-promoting; please park the task in queue-hold until then so it stops using sessions.
+
 ## Follow-ups
 None new; this task stays `Status: ready`.
