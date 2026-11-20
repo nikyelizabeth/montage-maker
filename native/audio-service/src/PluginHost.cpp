@@ -327,6 +327,7 @@ struct Unit {
     // DAW-E7c2: automatable parameters by VST3 ParamID (sorted, built at load) and the value this host last set on each.
     std::vector<std::pair<uint32_t, juce::AudioProcessorParameter*>> params;
     std::vector<float> paramLast;
+    juce::AudioProcessorParameter* grParam = nullptr; // MX5d: the plugin's read-only gain-reduction meter parameter, if it has one
     uint64_t paramsUnknown = 0;
     std::unique_ptr<mmph::HandoffServer> server;
     std::unique_ptr<mmph::StateServer> stateServer;
@@ -443,6 +444,13 @@ uint32_t loadUnit(Unit& u) {
                 if (id >= 0 && id <= 0xFFFFFFFFll) u.params.emplace_back((uint32_t)id, p);
             }
         }
+    // MX5d: the plugin's gain-reduction meter: a read-only (not automatable) parameter, either categorised as one or named
+    // "gain reduction" / "GR". VST3 has no standard flag for it, so a plugin that does neither reports none (never a fake 0).
+    for (auto* p : u.plugin->getParameters()) {
+        const auto name = p->getName(64).trim();
+        const bool named = name.containsIgnoreCase("gain reduction") || name.equalsIgnoreCase("GR") || name.endsWithIgnoreCase(" GR");
+        if (p->getCategory() == juce::AudioProcessorParameter::compressorLimiterGainReductionMeter || (named && !p->isAutomatable())) { u.grParam = p; break; }
+    }
     std::sort(u.params.begin(), u.params.end(), [](const auto& x, const auto& y) { return x.first < y.first; });
     u.paramLast.assign(u.params.size(), std::numeric_limits<float>::quiet_NaN());
     u.server = std::make_unique<mmph::HandoffServer>(u.view);
@@ -521,6 +529,14 @@ void serveUnit(Unit& u) {
     // DAW-E6-2: a plugin that changes its latency (restartComponent kLatencyChanged, handled by JUCE on this thread) is
     // re-published here; the service re-plans its delay compensation (untrusted value, clamped by the reader).
     u.header()->latency.store(plugin->getLatencySamples());
+    // MX5d: the plugin's reported gain reduction, read as its own text in dB ("-6.0 dB"); off the audio thread. A text without
+    // "dB" or a number is none (0), never a made-up value.
+    if (u.grParam) {
+        const auto text = u.grParam->getText(u.grParam->getValue(), 32);
+        const bool hasDb = text.containsIgnoreCase("db");
+        u.header()->gainReduction.store(hasDb && text.containsAnyOf("0123456789")
+                                            ? mmph::encodeGr((double)text.upToFirstOccurrenceOf("d", false, true).getFloatValue()) : 0u);
+    }
     if (gCtl) gCtl->busyUnit.store(0);
 }
 

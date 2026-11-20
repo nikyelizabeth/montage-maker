@@ -792,6 +792,23 @@ export function sanitizeInsertGr(raw: unknown): number[] | null {
   return raw.map((v) => (v === 0 ? 0 : (v as number)))
 }
 
+/**
+ * MX5d: the optional `pgr` array of one `meters` track entry: gain reduction (dB, <= 0) each hosted plugin effect slot reports,
+ * by slot; null = that slot reports none (distinct from 0 = nothing reduced or bypassed). Same range rule as `gr`: anything
+ * malformed (not an array, too long, non-finite, a positive value, a non-null non-number) is refused as a whole, and an array with
+ * no value at all is null: never thrown.
+ */
+export function sanitizePluginGr(raw: unknown): (number | null)[] | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_GR_POSITIONS) return null
+  let any = false
+  for (const v of raw) {
+    if (v === null) continue
+    if (typeof v !== 'number' || !Number.isFinite(v) || v > 0 || v < -200) return null
+    any = true
+  }
+  return any ? raw.map((v) => (v === null ? null : v === 0 ? 0 : (v as number))) : null
+}
+
 /** The version both sides speak: the lower of the two, or null when the client is older than we support. */
 export function negotiateVersion(clientVersion: number, serverVersion = PROTOCOL_VERSION): number | null {
   if (!Number.isInteger(clientVersion) || clientVersion < MIN_PROTOCOL_VERSION) return null
