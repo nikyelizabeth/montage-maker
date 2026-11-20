@@ -2,7 +2,7 @@
 
 Agent: cursor
 Release: 1.6.17
-Result: (in progress)
+Result: done
 
 ## What / why
 
@@ -28,7 +28,7 @@ Commit: `859a73512` (cp1)
 
 ## Checkpoint 2 — video visual diffs (cause table)
 
-Read board/app: compared `test/ui/baselines/video-mirage-1366x768@100.png` (pre-refresh HEAD) vs `planning/app/shots/qa-ui/video-mirage-1366x768@100.png` (QA fail shot). Light/hc shots show the same Add-media change.
+Read: compared HEAD baseline `video-mirage-1366x768@100` vs QA shot `planning/app/shots/qa-ui/video-mirage-1366x768@100.png`. Light/hc shots show the same Add-media change.
 
 | Row | Diff (QA) | Cause | Action |
 |---|---|---|---|
@@ -47,18 +47,56 @@ Read board/app: compared `test/ui/baselines/video-mirage-1366x768@100.png` (pre-
 | gallery-mirage-1366x768@100 | 0.20% medium | Borderline / not blocking; no deliberate gallery change attributed | leave HEAD baseline |
 | gallery-hc-1366x768@100 | 0.21% medium | same | leave HEAD baseline |
 
-Codex decision: refresh only the 12 high video rows from the QA shots that already show the signed generators UI. CP1 aria-label edits do not change pixels. Do not refresh gallery (medium, unexplained at 0.2% noise).
+Codex decision: refresh only the 12 high video rows from the QA shots that already show the signed generators UI. CP1 aria-label edits do not change pixels. Do not refresh gallery (medium, unexplained at ~0.2% noise).
 
 Baselines updated by copying `planning/app/shots/qa-ui/<row>.png` → `test/ui/baselines/<row>.png` for the 12 rows above.
 
+`node planning/app/restore-baselines.mjs` → `restore-baselines: 0 changed, 0 restored to HEAD, 0 untracked moved, 0 mismatches, 0 still differ`
+
+Commit: `113867b4e` (cp2 baselines + draft report)
+
 ## Commits
 
-- (pending cp2 baselines + report)
+- `859a73512` cp1 design-tokens + axe
+- `113867b4e` cp2 video baselines + cause table
+- (this commit) report done, STATE, log
 
-## Tests
+## Tests (verbatim)
 
-- (pending `npm run qa:ui` pr; full `npm test` before last commit)
+### design:check
+```
+design:check: OK (0 allowlisted raw literal lines in 0 files, none above the allowlist)
+```
 
-## Follow-ups
+### typecheck
+```
+> tsc --noEmit
+(exit 0)
+```
 
-None planned if qa:ui pr blocking is 0.
+### qa:ui pr (`planning/reports/qa-ui-1.6.16.md`)
+```
+Result: PASS (no critical/high failure)
+Checks: 731 | pass 724 | fail 2 | untested 5 | blocking 0
+```
+Fail 2 = gallery-mirage/hc @100 medium (0.20%/0.21%); design-tokens pass; axe video-* pass; all 12 video visual rows pass.
+
+### npm test (full, before last commit)
+```
+ℹ tests 6244
+ℹ pass 6234
+ℹ fail 0
+ℹ skipped 10
+ℹ duration_ms 332743.1796
+```
+
+### build
+```
+electron-vite build … ✓ built (main/preload/renderer)
+```
+
+## Follow-ups / deviations
+
+- Gallery medium fails left as-is (not blocking). Optional polish later if they stay sticky.
+- Entry tree was dirty (~hundreds of planning/app shots, queue deletes, etc.); left alone; only Owned paths committed.
+- No UIREVIEW queued: visual change is baseline refresh for already-shipped generators toolbar, not a new UI look in this task.
