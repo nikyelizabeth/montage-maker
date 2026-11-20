@@ -863,3 +863,6 @@
 2026-11-19 | SEC-packaged-runtime-capture-cookie | Agent: claude | (this commit) | done | stale re-promotion: cp1/3/4 already done; npm run sec:cookie re-run PASS; cp2 capture screenshot owner-attended; no code changed
 2026-11-19 | 3600s3h3 | Agent: Claude | none | partial | cp1 mmencOutput 10/10 pass; cp2 ffmpeg:audit public-safe FAIL (dev GPL build, expected), needs owner decision on how to audit public-safe; cp3 docs wording confirmed; no code change
 2026-11-19 | 3600s3h3b | Agent: Claude | (this commit) | done | ffmpeg:audit public-safe PASS on vendor/ffmpeg-public-safe (22 encoders); mmencOutput 10/10 incl. sealed byte scans; HANDOFF entry; SEC-scratch-intermediates-rest runnable
+2026-11-20 | SEC-import-remove-original-limitations | Agent: Claude | none | done | closed: cp1/cp3 shipped 2026-11-13, cp2 UI check done in 3600s3ia (7 themes); no code change
+2026-11-20 | SEC-import-remove-original-ui-check | Agent: Claude | none | done | stale re-promotion closed: all checkpoints already done 2026-11-13 (7 themes, 3 help shots); no code change
+2026-11-20 | R14-maintenance-center-layout-FIX | Agent: Claude | none | done | stale re-promotion closed: already shipped by lane B (b56fe4497); typecheck clean, maintenanceCentre+settingsSections 24/24 pass; no code change
