@@ -3,8 +3,8 @@ import assert from 'node:assert/strict'
 import { type CommandContext } from '../src/shared/commands'
 import { registerCommand, clearCommands } from '../src/renderer/src/store/commands'
 import { APP_COMMAND_IDS, LEGACY_MENUS, resolveMenu } from '../src/renderer/src/store/menuItems'
-import { menuCommandIds } from '../src/shared/menuModel'
-import { isCommandId } from '../src/shared/commands'
+import { MENU_MODEL, menuCommandIds } from '../src/shared/menuModel'
+import { commandById, isCommandId } from '../src/shared/commands'
 
 const base: CommandContext = {
   locked: false,
@@ -42,6 +42,22 @@ test('project menu follows the project password state', () => {
   assert.ok(locked.includes('Unlock project…') && !locked.includes('Lock project'))
   const save = resolveMenu(LEGACY_MENUS.project, { ctx: { ...base, projectLocked: true }, platform: 'win32' }).find((i) => i.label === 'Save')
   assert.equal(save?.disabled, true)
+})
+
+test('REVIEW-1.6.17 M1: Media generator Insert commands are App-bound and run from the Media menu', () => {
+  const gen = ['media.insertColourBars', 'media.insertSolidMatte', 'media.insertGradientMatte', 'media.insertCountdown', 'media.insertCredits']
+  for (const id of gen) assert.ok(APP_COMMAND_IDS.includes(id), id)
+  const ran = bindAll()
+  const media = MENU_MODEL.find((m) => m.id === 'media')!
+  const flat = (items: ReturnType<typeof resolveMenu>): ReturnType<typeof resolveMenu> => items.flatMap((i) => (i.items ? flat(i.items) : [i]))
+  const rows = flat(resolveMenu(media.items, { ctx: base, platform: 'win32' }))
+  for (const id of gen) {
+    const row = rows.find((r) => r.label === commandById(id)!.label)
+    assert.ok(row && !row.disabled, `${id} enabled in Media menu`)
+    row.onSelect!()
+  }
+  assert.deepEqual(ran, gen)
+  clearCommands()
 })
 
 test('shortcut labels, run, unbound omission and separator tidying', () => {
