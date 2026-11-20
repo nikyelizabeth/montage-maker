@@ -300,3 +300,30 @@ test('smart collection members: word matches first, then by meaning, locked area
   const noModel = new Suggester({ key: () => null, enabled: () => true, isUnlocked: () => true, runOp: async () => ({}), audit: () => {}, sortSince: () => null, rank: async () => [] })
   assert.deepEqual((await noModel.members(store, dup)).sort(), ['m1', 'm2'])
 })
+
+test('SF-4: analyser honesty + lock clear; index entry uses user face groups only (no OCR/objects invented)', () => {
+  const { sug, plain } = setup()
+  const reports = sug.analyserReports()
+  assert.ok(reports.some((r) => r.signal === 'ocr' && !r.available))
+  assert.ok(reports.some((r) => r.signal === 'objects' && !r.available))
+  assert.ok(reports.some((r) => r.signal === 'faces' && r.available && /user-named/.test(r.reason)))
+  assert.ok(sug.lastAnalyserReports()?.length)
+  sug.clear()
+  assert.equal(sug.lastAnalyserReports(), null)
+
+  const a = plain.assets.find((x) => x.id === 'n1')!
+  a.analysis = {
+    ...(a.analysis as MediaAnalysis),
+    brightness: { mean: 0.2, label: 'dark' },
+    pace: 'calm',
+    faceGroups: ['Band'],
+    scenes: [0, 3]
+  }
+  const entry = sug.indexEntry(a)
+  assert.equal(entry.signals.colour, 'dark')
+  assert.equal(entry.signals.motion, 'calm')
+  assert.deepEqual(entry.signals.faceGroups, ['Band'])
+  assert.equal(entry.signals.ocr, undefined)
+  assert.equal(entry.signals.objects, undefined)
+  assert.ok(entry.unavailable.includes('ocr'))
+})

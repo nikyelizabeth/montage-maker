@@ -9,8 +9,9 @@ import { indexGuard } from '../src/main/library/commit'
 import { LibraryStore } from '../src/main/library/store'
 import { VEC_DIM, quantise, type QVec } from '../src/main/library/vectors'
 import { frameTimes, meanUnit, modelKey, needsEmbedding, orphanVectorIds, refineNearDuplicates, usableVectors, zeroShotTags, type VocabVec } from '../src/main/index/semantic'
+import { buildSf4IndexEntry, sf4IndexTerms } from '../src/main/index/sf4Index'
 import type { Asset, DomainIndex } from '../src/shared/library'
-import { analysisTerms, getAnalyser, mergeAnalysis, type MediaAnalysis } from '../src/shared/mediaIndex'
+import { analysisTerms, getAnalyser, mergeAnalysis, registerTranscriber, sf4AnalyserReports, type MediaAnalysis } from '../src/shared/mediaIndex'
 import { VOCABULARY, promptFor } from '../src/shared/vocabulary'
 
 const MODEL = { id: 'clip-test', revision: 'r1' }
@@ -307,4 +308,73 @@ test('library-semantic analyser is registered on the shared analysis-cache (CLIP
   const reg = getAnalyser('library-semantic')
   assert.ok(reg && reg.sink === 'library-asset' && reg.status === 'active')
   assert.equal(getAnalyser('library-tier1')?.version, 2)
+})
+
+test('SF-4 analyser honesty: reserved OCR/objects unavailable; colour/motion/semantic active; faces user-named only; speech hook needs engine', () => {
+  registerTranscriber(null)
+  const reports = sf4AnalyserReports()
+  const by = Object.fromEntries(reports.map((r) => [r.signal, r]))
+  assert.equal(by.ocr?.available, false)
+  assert.match(by.ocr?.reason ?? '', /optional pack not installed/)
+  assert.equal(by.objects?.available, false)
+  assert.equal(by.semantic?.available, true)
+  assert.equal(by.colour?.available, true)
+  assert.equal(by.motion?.available, true)
+  assert.equal(by.scenes?.available, true)
+  assert.equal(by.faces?.available, true)
+  assert.match(by.faces?.reason ?? '', /user-named face groups only/)
+  assert.equal(by.faces?.status, 'reserved')
+  assert.equal(by.speech?.available, false)
+  assert.match(by.speech?.reason ?? '', /no speech engine registered/)
+  assert.equal(getAnalyser('colour')?.status, 'active')
+  assert.equal(getAnalyser('motion')?.status, 'active')
+})
+
+test('SF-4 index builder: indexes Tier-1 colour/motion/scenes + CLIP tags + user face groups; never invents OCR/objects', () => {
+  const a = analysis({
+    scenes: [1, 4],
+    brightness: { mean: 0.2, label: 'dark' },
+    pace: 'busy',
+    semantic: { model: KEY, at: 't', tags: ['beach', 'sea'] },
+    faceGroups: ['Cast A', ''],
+    transcript: { lang: 'en', by: 'none', segments: [{ start: 0, end: 1, text: 'hello' }] }
+  })
+  const entry = buildSf4IndexEntry('clip1', a)
+  assert.deepEqual(entry.signals.semanticTags, ['beach', 'sea'])
+  assert.deepEqual(entry.signals.scenes, [1, 4])
+  assert.equal(entry.signals.colour, 'dark')
+  assert.equal(entry.signals.motion, 'busy')
+  assert.deepEqual(entry.signals.faceGroups, ['Cast A'])
+  assert.equal(entry.signals.ocr, undefined)
+  assert.equal(entry.signals.objects, undefined)
+  // speech hook has no engine → unavailable; transcript not contributed
+  assert.ok(!entry.contributed.includes('speech'))
+  assert.ok(entry.unavailable.includes('ocr') && entry.unavailable.includes('objects'))
+  assert.ok(entry.contributed.includes('faces') && entry.contributed.includes('colour'))
+  const terms = sf4IndexTerms(entry)
+  assert.match(terms, /beach/)
+  assert.match(terms, /face-group:Cast A/)
+  assert.match(terms, /dark/)
+  assert.match(analysisTerms(a), /face-group:Cast A/)
+  // faceGroups survive same-file reanalysis merge
+  const next = analysis({ scenes: [2] })
+  const merged = mergeAnalysis(a, next)
+  assert.deepEqual(merged.faceGroups, ['Cast A', ''])
+})
+
+test('SF-4 lock clear: dropQueries wipes analyser reports and search result cache', async () => {
+  await withStore(async (s) => {
+    const a = asset('a', { analysis: analysis({ semantic: { model: KEY, at: 't', tags: ['dog'] } }) })
+    const ix = index(null, [a])
+    s.openIndexes = () => [ix]
+    const e = embedder()
+    const set = (await s.loadVectors(null, () => null)).vectors
+    set.set('a', [quantise(hot(promptFor('dog')))])
+    const ids = await e.search(s, 'dog')
+    assert.ok(ids.includes('a'))
+    assert.ok(e.lastAnalyserReports()?.length)
+    assert.ok(e.analyserReports().some((r) => r.signal === 'ocr' && !r.available))
+    e.dropQueries()
+    assert.equal(e.lastAnalyserReports(), null)
+  })
 })

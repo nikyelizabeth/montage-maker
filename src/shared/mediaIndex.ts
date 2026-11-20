@@ -69,6 +69,11 @@ export interface MediaAnalysis {
   transcript?: { lang: string; by: string; segments: TranscriptSegment[] }
   /** Tier 2 (model-based) result: automatic tags, kept apart from the user's tags. Its vectors live in the vector sidecar. */
   semantic?: SemanticInfo
+  /**
+   * SF-4: user-chosen face **group names** only (never biometric identity / embeddings).
+   * Empty or absent until the user labels groups; the `faces` analyser stays reserved (no identity model).
+   */
+  faceGroups?: string[]
 }
 
 export interface SemanticInfo {
@@ -343,7 +348,28 @@ export interface RawFacts {
   partial: boolean
 }
 
-const KNOWN_KEYS = new Set(['v', 'at', 'source', 'version', 'partial', 'error', 'skipped', 'scenes', 'keyframes', 'pace', 'brightness', 'loudness', 'silences', 'activity', 'silent', 'quality', 'hashes', 'transcript', 'semantic'])
+const KNOWN_KEYS = new Set([
+  'v',
+  'at',
+  'source',
+  'version',
+  'partial',
+  'error',
+  'skipped',
+  'scenes',
+  'keyframes',
+  'pace',
+  'brightness',
+  'loudness',
+  'silences',
+  'activity',
+  'silent',
+  'quality',
+  'hashes',
+  'transcript',
+  'semantic',
+  'faceGroups'
+])
 
 /** A new analysis of the same file keeps fields this version does not know (written by a newer one); a changed file starts clean. */
 export function mergeAnalysis(prev: MediaAnalysis | undefined, next: MediaAnalysis): MediaAnalysis {
@@ -352,6 +378,8 @@ export function mergeAnalysis(prev: MediaAnalysis | undefined, next: MediaAnalys
   for (const [k, v] of Object.entries(prev)) if (!KNOWN_KEYS.has(k) && k !== '__proto__') extra[k] = v
   // The model-based result belongs to the file, not to this pass: it stays until the file or the model changes.
   if (prev.semantic && !next.semantic) extra.semantic = prev.semantic
+  // User-named face groups are labels on the file, not from this FFmpeg pass.
+  if (prev.faceGroups?.length && !next.faceGroups) extra.faceGroups = prev.faceGroups
   return { ...extra, ...next } as MediaAnalysis
 }
 
@@ -417,6 +445,7 @@ export function analysisTerms(a: MediaAnalysis | undefined): string {
   }
   if (a.semantic?.tags.length) t.push(a.semantic.tags.join(' '))
   if (a.transcript) t.push(a.transcript.segments.map((s) => s.text).join(' ').slice(0, 20_000))
+  if (a.faceGroups?.length) t.push(a.faceGroups.map((g) => `face-group:${g}`).join(' '))
   return t.join(' ')
 }
 
@@ -556,7 +585,10 @@ export function ensureBuiltinAnalysers(): void {
   registerAnalyser({ id: LIBRARY_TIER1_ANALYSER.id, version: LIBRARY_TIER1_ANALYSER.version, sink: 'library-asset', status: 'active', label: 'Library FFmpeg scenes/loudness/quality' })
   registerAnalyser({ id: 'library-transcript', version: 1, sink: 'library-asset', status: 'hook', label: 'Speech transcript (registerTranscriber)' })
   registerAnalyser({ id: 'library-semantic', version: 1, sink: 'library-asset', status: 'active', label: 'CLIP zero-shot tags + vectors' })
-  // Reserved ids for later jobs — schema only; never invent a second cache.
+  // SF-4 colour/motion: derived from Tier-1 brightness + pace/activity (no extra ONNX pack).
+  registerAnalyser({ id: 'colour', version: 1, sink: 'library-asset', status: 'active', label: 'Colour / brightness (from library-tier1)' })
+  registerAnalyser({ id: 'motion', version: 1, sink: 'library-asset', status: 'active', label: 'Motion / pace (from library-tier1)' })
+  // Reserved ids for later jobs — schema only; never invent a second cache. No biometric identity models.
   for (const [id, label] of [
     ['scene-detect', 'Hard-cut / transition scenes (NF-3)'],
     ['ocr', 'Text in frame'],
@@ -568,6 +600,88 @@ export function ensureBuiltinAnalysers(): void {
     registerAnalyser({ id, version: 1, sink: 'library-asset', status: 'reserved', label })
   }
   builtinsReady = true
+}
+
+// ---- SF-4 index signal honesty (shared; builders in main/index/sf4Index.ts) ----------------------------------------
+
+/** SF-4 search signals (acceptance: objects, scenes, OCR, speech, colour, motion, user-named face groups). */
+export type Sf4Signal = 'objects' | 'scenes' | 'ocr' | 'speech' | 'colour' | 'motion' | 'faces' | 'semantic'
+
+/** One analyser’s availability for SF-4 index / search explain (honest when reserved/hook/missing). */
+export interface Sf4AnalyserReport {
+  signal: Sf4Signal
+  analyserId: string
+  status: AnalyserStatus
+  /** True when this signal can contribute index terms today (active, or hook with a registered engine / user labels). */
+  available: boolean
+  /** Human reason when not available, or a short note when available-but-partial. */
+  reason: string
+}
+
+const SF4_SIGNAL_ANALYSERS: { signal: Sf4Signal; analyserId: string }[] = [
+  { signal: 'semantic', analyserId: 'library-semantic' },
+  { signal: 'scenes', analyserId: 'library-tier1' },
+  { signal: 'colour', analyserId: 'colour' },
+  { signal: 'motion', analyserId: 'motion' },
+  { signal: 'objects', analyserId: 'objects' },
+  { signal: 'ocr', analyserId: 'ocr' },
+  { signal: 'speech', analyserId: 'library-transcript' },
+  { signal: 'faces', analyserId: 'faces' }
+]
+
+/**
+ * Honest status of every SF-4 signal against the shared analysis-cache registry.
+ * Reserved packs stay unavailable (never pretend empty results mean “searched”); hooks need a registered engine;
+ * faces never run identity inference — only user-named groups may be indexed.
+ */
+export function sf4AnalyserReports(): Sf4AnalyserReport[] {
+  ensureBuiltinAnalysers()
+  return SF4_SIGNAL_ANALYSERS.map(({ signal, analyserId }) => {
+    const reg = getAnalyser(analyserId)
+    if (!reg) {
+      return { signal, analyserId, status: 'reserved', available: false, reason: 'analyser not registered on the shared cache' }
+    }
+    if (reg.status === 'reserved') {
+      // Faces: never a biometric model; user-named groups are still indexable labels (labelled fixtures only).
+      if (signal === 'faces') {
+        return {
+          signal,
+          analyserId,
+          status: 'reserved',
+          available: true,
+          reason: 'user-named face groups only; no biometric identity inference'
+        }
+      }
+      return { signal, analyserId, status: 'reserved', available: false, reason: 'optional pack not installed' }
+    }
+    if (reg.status === 'hook') {
+      if (analyserId === 'library-transcript') {
+        const has = currentTranscriber() !== null
+        return {
+          signal,
+          analyserId,
+          status: 'hook',
+          available: has,
+          reason: has ? 'speech engine registered' : 'no speech engine registered (registerTranscriber)'
+        }
+      }
+      return { signal, analyserId, status: 'hook', available: false, reason: 'hook with no engine registered' }
+    }
+    // active
+    if (signal === 'scenes') {
+      return { signal, analyserId, status: 'active', available: true, reason: 'FFmpeg shot boundaries (library-tier1); NF-3 scene-detect remains reserved' }
+    }
+    if (signal === 'colour') {
+      return { signal, analyserId, status: 'active', available: true, reason: 'brightness label from library-tier1 grey frames' }
+    }
+    if (signal === 'motion') {
+      return { signal, analyserId, status: 'active', available: true, reason: 'pace / activity from library-tier1' }
+    }
+    if (signal === 'semantic') {
+      return { signal, analyserId, status: 'active', available: true, reason: 'CLIP zero-shot tags + vectors when Smart indexing is on' }
+    }
+    return { signal, analyserId, status: 'active', available: true, reason: reg.label }
+  })
 }
 
 ensureBuiltinAnalysers()

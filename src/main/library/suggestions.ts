@@ -3,7 +3,9 @@ import { DEFAULT_QUERY, captureOf, contentDomain, queryAssets } from '../../shar
 import { groupNearDuplicates } from '../../shared/mediaIndex'
 import { cleanSmartList, qualityMatches, type SmartCollection } from '../../shared/smart'
 import { refineNearDuplicates, usableVectors } from '../index/semantic'
+import { buildSf4IndexEntry, type Sf4IndexEntry } from '../index/sf4Index'
 import { AUTO_MATCH, PANEL_MATCH, bestFolder, folderCentroids, suggestFolders, suggestTitles, type FolderSuggestion, type SuggestFolder, type SuggestItem, type TitleSuggestion } from '../index/suggest'
+import { sf4AnalyserReports, type Sf4AnalyserReport } from '../../shared/mediaIndex'
 import type { LibraryStore } from './store'
 import type { QVec } from './vectors'
 
@@ -55,6 +57,7 @@ export class Suggester {
   private readonly d: SuggesterDeps
   private readonly journal: Step[] = []
   private readonly fresh = new Set<string>()
+  private sf4Reports: Sf4AnalyserReport[] | null = null
 
   constructor(deps: SuggesterDeps) {
     this.d = deps
@@ -117,10 +120,28 @@ export class Suggester {
     return this.journal[this.journal.length - 1]?.label ?? null
   }
 
-  /** Forgets the undo journal and pending new items (lock, decoy, profile switch, quit). */
+  /** Forgets the undo journal, SF-4 honesty cache and pending new items (lock, decoy, profile switch, quit). */
   clear(): void {
     this.journal.length = 0
     this.fresh.clear()
+    this.sf4Reports = null
+  }
+
+  /** Honest SF-4 analyser availability (shared analysis-cache). Cleared by `clear` on lock. */
+  analyserReports(): Sf4AnalyserReport[] {
+    const r = sf4AnalyserReports()
+    this.sf4Reports = r
+    return r
+  }
+
+  /** Last reports from `analyserReports`, or null after lock `clear`. */
+  lastAnalyserReports(): Sf4AnalyserReport[] | null {
+    return this.sf4Reports
+  }
+
+  /** SF-4 index entry for one open-area asset (no invented OCR/objects; face groups are user names only). */
+  indexEntry(a: Asset): Sf4IndexEntry {
+    return buildSf4IndexEntry(a.id, a.analysis)
   }
 
   /**
