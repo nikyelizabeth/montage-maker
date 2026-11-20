@@ -1,42 +1,26 @@
-﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: 758413b71 FIX-REVIEW-1.6.17-ml: waiting (session 4), lane B files still not on develop
-Done: none (cp0 checked five times: waiting; manager asked to queue-hold)
-Next action: once lane B 146321efc is integrated on develop (src/shared/montage/generators.ts + clipLoudness.ts exist), start at checkpoint 1 (H1 agate hold).
+﻿## STATE (updated 2026-11-20 by Claude)
+Last commit: 8dfcf246c SEC-suspend-wipe-harness-and-theme-check (Claude)
+Done: cp1, cp2, cp3 (stale re-promotion; already done 2026-11-13, report planning/reports/SEC-suspend-wipe-harness-and-theme-check.md, Result: done)
+Next action: none; task closed.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
-
-Status: ready
-Model: opus
-Agents: claude-opus
-Id: FIX-REVIEW-1.6.17-ml
-Release: 1.6.17
+Status: done
+Model: sonnet
+Id: SEC-suspend-wipe-harness-and-theme-check
+Release: 1.6.11
 Lane: A
-Size: medium
-Depends: REVIEW-1.6.17; lane B commit 146321efc (CE generators/credits/clip-normalize) integrated on develop
-Overlap-ok: yes
-Owns: src/shared/montage/clipLoudness.ts, src/shared/montage/generators.ts, src/shared/montage/credits.ts, src/shared/montage/cutToBeat.ts, src/shared/montage/audio.ts, src/shared/oplayer/defs.ts, src/renderer/src/store/generators.ts, src/renderer/src/store/menuItems.ts, src/renderer/src/preview/audio.ts, src/renderer/src/components/MediaLibrary.tsx, src/renderer/src/components/mediaLibraryToolbar.tsx, src/main/render.ts, src/main/segmentGraph.ts, test/*, docs/help/*, planning/reports/FIX-REVIEW-1.6.17-ml.md
-Must-not-touch: stable checkout/data, runner files, native/, encryption/keyring code
-Tests: npm run typecheck; test/clipLoudness*.test.ts, test/generators*.test.ts, test/credits*.test.ts, test/cutToBeat*.test.ts (+ new real-FFmpeg gate test); full npm test + npm run build before the last commit
-Common: COMMON.md
+Size: small
+Depends: SEC-suspend-wipe-bitlocker-status
+Owns: test/, planning/app/checks/, docs/SECURITY.md, docs/help/settings/sleep-and-drive-encryption.md, src/renderer/src/components/SecurityExtras.tsx (disk-encryption row only)
+Must-not-touch: keyring semantics, lock hook order, key formats; never change Windows settings
 
-## Goal
-Fix the HIGH and MEDIUM findings of planning/reports/REVIEW-1.6.17.md (read its Findings section first) before QA-1.6.17.
+Remainder of SEC-suspend-wipe-bitlocker-status (report planning/reports/SEC-suspend-wipe-bitlocker-status.md).
 
-## Checkpoints
-0. Confirm `src/shared/montage/generators.ts` and `clipLoudness.ts` exist on develop (lane B 146321efc integrated). Done when they exist; otherwise stop with `Result: waiting` naming the integration.
-1. H1 gate: `ffmpegGateFilter` emits only options FFmpeg 9.0.2 `agate` has (no `hold`; see artifacts/ffmpeg/src/ffmpeg-9.0.2/libavfilter/af_agate.c). Hide `holdMs` in UI/ops or emulate it truthfully. Done when a real-FFmpeg test mixes a gated clip without error.
-2. H2 credits ops: credits edits with 50+ rows succeed (structured param or a cap matching `cleanCredits`). Done when a test applies a 50-row spec through the op and reads it back.
-3. H3 credits cache key: `generatorKeyPart` hashes the cleaned spec. Done when a test shows two specs differing only in one row's text give different segment keys.
-4. M1 commands: `media.insert*` generator ids in `APP_COMMAND_IDS`; Ctrl K and the Media menu run them. Done when the command reachability test covers them (and a harness Ctrl K check passes).
-5. M2 gradient: centred geq expression; done when a test samples lavfi output (or the expression) at 0/90/180/270Â° and matches the preview gradient's ends.
-6. M3 HDR: generator branch uses the same HDR graph as the black filler. Done when a planScene/encode-args test with HDR settings shows `graphicsToOutput` on a generator segment.
-7. M4 preview gate: a real gate (envelope â†’ gain) or the preview shows the gate as export-only. Done when the preview no longer uses a compressor for the gate and help says what you hear.
-8. M5â€“M7 (reviewer findings, verify first): crawl geometry + canvas padX, cut-to-beat scene roll (shift right-scene clips, respect locks), countdown beep timing. Done when each has a test or is recorded as not reproducible with the reason.
-9. M8 generator frames: written under the render work dir and removed after the segment encode. Done when a test shows no `gen-seq-*` / `gen-bars-*` left in the cache dir after a render.
-10. Lows L1, L4, L5 where cheap; rest listed in the report. Report, STATE, Status done, CODEX-LOG line.
+Checkpoints
+1. In-app harness check (one) that opens Settings > Privacy & security > Overview in every theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast) and screenshots the "Windows drive encryption" row; row readable, button focus ring visible. Done when: screenshots reviewed (Read the PNGs) and a difference table is in the report. Copy one into docs/help/settings/images/ with `npm run help:shot` and reference it from the help page.
+2. Opt-in real-hibernate harness `MM_REAL_HIBERNATE_TESTS=1` (owner-attended, skipped by default): in the packaged dev app, trigger suspend, after resume assert the app is locked and held keys are gone. Done when: the check is skipped without the env var and documented in SECURITY.md.
+3. Full `npm test` and `npm run build` once before the last commit.
 
-## Manager decisions (already made by REVIEW-1.6.17)
-- If H1â€“H3 cannot all be fixed in time for 1.6.17: hide the gate controls and the Credits generator for 1.6.17 (safest), never publish them broken.
-- No UI redesign here; M1 is wiring only. A UIREVIEW is not needed unless a screen changes visibly (gate export-only label: one shot in Mirage/Light/HC).
+Manager decisions already made: lock-screen keeps orderly lock only; suspend wipes everything regardless of the folder sleep setting.
