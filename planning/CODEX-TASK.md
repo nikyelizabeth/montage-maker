@@ -1,20 +1,20 @@
 ﻿## STATE (updated 2026-11-19 by claude)
-Last commit: 1e41d68a0 ARCH-complexity-shared-estimate-ts: stale re-promotion closed
-Done: all checkpoints; stale re-promotion, interchangeTimeline already reduced 54->6 in 312f16a87 (helpers buildVideoLanes, videoTracksFromLanes, appendPanelSoundTracks, appendMusicTracks, appendGlobalNotes, markersFromArrangement)
+Last commit: d79cb5f9b ARCH-complexity-main-interchange-model-ts: stale re-promotion closed
+Done: all checkpoints; stale re-promotion, music model run#1 already reduced 58->2 in 5c876b806 (helpers in musicModelComplexityHelpers.ts; report ARCH-complexity-shared-music-model-ts Result: done)
 Next action: none; task closed
-Failing: none (health:check OK 56 vs baseline 56; test/interchange.test.ts 22/22)
+Failing: none (health:check OK 56 vs baseline 56; musicModelComplexityHelpers + musicModel tests 21/21)
 Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: sonnet
 Agents: one implementation agent; independent review at applicable risk gate
-Id: ARCH-complexity-main-interchange-model-ts
+Id: ARCH-complexity-shared-music-model-ts
 Release: 1.6.11
 Lane: A
 Size: medium
 Depends: FIX-QA-1.6.9-health-regressions
-Owns: src/main/interchange/model.ts, covering tests, docs/MAP.md, planning/reports
+Owns: src/shared/music/model.ts, covering tests, docs/MAP.md, planning/reports
 Must-not-touch: native, docs/SECURITY.md, test/ui/baselines, unrelated runtime files
 Schema-risk: no
 Requested: Manager decision 2026-11-11 12:02 in FIX-QA-1.6.9-health-regressions
@@ -22,7 +22,7 @@ Tests: typecheck; covering tests; health:check; full npm test; build; docs:map:c
 Deliverables: bounded extraction, tests, refreshed MAP and evidence report
 
 ## Goal
-Reduce accepted complexity in src/main/interchange/model.ts::interchangeTimeline#1 = 58 through bounded helper extraction without changing behaviour or public contracts.
+Reduce accepted complexity in src/shared/music/model.ts::run#1 = 51 through bounded helper extraction without changing behaviour or public contracts.
 
 ## Checkpoints
 1. Read docs/MAP.md, module contracts and covering tests; identify pure or narrowly scoped extractions. Done when the report names helpers and preserved invariants.
