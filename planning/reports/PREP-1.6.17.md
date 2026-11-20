@@ -1,25 +1,21 @@
 # PREP-1.6.17
-Agent: cursor
-Result: waiting
+Agent: claude
+Result: done
 
-## Checkpoint 1
-Failed: Depends QA-1.6.17 is not done. Quoted from `planning/reports/QA-1.6.17.md` line 3:
+## Gate (cp1)
+planning/reports/QA-1.6.17-rerun.md line 3: `Result: done (no critical/high open; two medium follow-ups queued, nightly tracked)`. Dependencies FIX-QA-1.6.17-journeys, -ui-gate, -health, -journey-flakes and -nightly-video-baselines are all `done` in CODEX-LOG.md.
 
-> Result: partial (blocking high findings open; fixes queued as 0400z2a/b/c, rerun 0400z2z)
+## Changes (cp2)
+- package.json and package-lock.json (2 places): 1.6.16 -> 1.6.17.
+- docs/help/whats-new.md: "Release 1.6.17: Core editing workflow" section (lists only shipped items; entry-point redesign stated as not in this build).
+- docs/HANDOFF.md, docs/CHECKLIST.md: 1.6.17 checkpoint.
 
-Still queued (content check, not ancestry):
-- `planning/queue/0400z2a-FIX-QA-1.6.17-journeys.md`
-- `planning/queue/0400z2b-FIX-QA-1.6.17-ui-gate.md`
-- `planning/queue/0400z2c-FIX-QA-1.6.17-health.md`
-- `planning/queue/0400z2z-QA-1.6.17-rerun.md`
+## Checks
+- `npm run typecheck`: clean.
+- `npm test`: tests 6248, pass 6238, fail 0, skipped 10.
+- `npm run build`: built OK (main, preload, renderer).
 
-HIGH findings still open per that QA report: journeys J1 stage 4 regression, qa:ui blocking 19, health:check 8 new regressions.
-
-## Checkpoint 2
-Not started (blocked on cp1).
-
-## Entry dirty (not committed)
-~544 tracked dirty paths on entry (planning/app/shots/*, planning/app/checks/*, planning/reports/*, docs/HEALTH.md, deleted ALERT, etc.) plus untracked Testing/, docs/journeys/results/1.6.16.*, native/audio-service/src/PluginHost.cpp.tail.txt, vendor/ffmpeg-public-safe/. Listed; left alone.
-
-## Changes
-No package.json / whats-new / HANDOFF / CHECKLIST edits. Only this report, STATE, CODEX-LOG, CODEX-REPORT.
+## Notes
+- Entry had ~544 unrelated dirty tracked paths (planning/app shots, docs/journeys/results/1.6.16.*); left uncommitted.
+- Untested: real-hardware arming (Scarlett Solo 3rd gen), packaged-build smoke.
+- Exact next step: runner's R-release-1.6.17. Main checkout golden files must be LF.

@@ -1,5 +1,8 @@
 # Session handoff
 
+## Current checkpoint: 1.6.17 release preparation (2026-11-20)
+PREP-1.6.17 (Agent: claude): package and lockfile are 1.6.17; What's-new help page lists the Core editing workflow. Gate basis: [QA-1.6.17-rerun](../planning/reports/QA-1.6.17-rerun.md) `Result: done`, no critical/high open, plus FIX-QA-1.6.17-journeys / ui-gate / health / journey-flakes / nightly-video-baselines. Preconditions for the runner's clean main checkout: golden files LF (CURRENT-RULES), no uncommitted tracked changes. Open mediums (not blocking): journey flakes were harness races (3 green runs); contrastSharpen recorded with owner; gallery visual polish in queue-hold. Untested: real-hardware 2-input arming (Scarlett Solo 3rd gen, QUIET) and packaged-build smoke with encrypted reopen. Exact next step: the runner's `R-release-1.6.17`. Do not publish or run `dist:stable` by hand.
+
 ## REVIEW-1.6.17: core editing review (2026-11-19)
 - Most of the 1.6.17 code (generators, credits, clip normalize + gate, conform, waveform meters, marker export) is still in lane B's unintegrated commit `146321efc`. It was reviewed there; develop since PREP-1.6.16 (MX5d plugin GR, i18n) is clean, and the GR read is off the RT thread.
 - Security: no injection or protected-media leak found.

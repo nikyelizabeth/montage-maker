@@ -17,6 +17,16 @@ After an update, a short What's new notice may appear once while your profile is
 
 More on first start and Setup: [First start, intro and installer](settings/first-run-and-installer.md).
 
+## Release 1.6.17: Core editing workflow
+Editing additions in this release. Each has its own help page; open it from Help or Command Search (**Ctrl+K**).
+- Source monitor with in/out marks, three- and four-point edits, subclips, trim, and J/L cuts, all reachable from the keyboard (see Keyboard editing).
+- Review-copy burn-in on export.
+- Generators (for example colour, gradient, countdown) and a credits editor that inserts a credits roll; they follow the same preview and export result.
+- Clip loudness: Normalize replaces any manual gain (Undo restores it), and a noise gate with Threshold, Attack and Release.
+- Marker and chapter export.
+- Cut to beat keeps locked clips and scene order.
+Not covered here: the Home/Quick/Story entry-point redesign is a design proposal only and is not in this build.
+
 ## Shortcuts
 No dedicated shortcut. Use the Help menu or Command Search (**Ctrl+K**).
 
