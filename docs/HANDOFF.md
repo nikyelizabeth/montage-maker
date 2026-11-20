@@ -1,5 +1,17 @@
 # Session handoff
 
+## REVIEW-1.6.17: core editing review (2026-11-19)
+- Most of the 1.6.17 code (generators, credits, clip normalize + gate, conform, waveform meters, marker export) is still in lane B's unintegrated commit `146321efc`. It was reviewed there; develop since PREP-1.6.16 (MX5d plugin GR, i18n) is clean, and the GR read is off the RT thread.
+- Security: no injection or protected-media leak found.
+- Accepted findings:
+  - **H1:** the clip gate emits `agate hold`, which FFmpeg 9.0.2 lacks, so the export fails.
+  - **H2:** credits edits fail past 500 characters of JSON.
+  - **H3:** the credits cache key ignores row text.
+  - **M1–M8:** dead generator Insert commands, gradient 90–270°, generator HDR, preview gate is a compressor, crawl, cut-to-beat roll, countdown beeps, generator PNG folders left in the cache.
+- All findings are queued to `planning/queue/0400z1m-FIX-REVIEW-1.6.17-ml.md`.
+- Deferred risk: do not publish 1.6.17 with the gate or credits visible until that task is done. The fallback is to hide them.
+- Report: `planning/reports/REVIEW-1.6.17.md`. Agent: claude-opus.
+
 ## Verification: 3600s3h3b sealed FFmpeg output on the public-safe build (2026-11-19)
 `npm run ffmpeg:audit -- --profile public-safe vendor/ffmpeg-public-safe` PASS (22 encoders, all allowed). `test/mmencOutput.test.ts` 10/10 with the mmenc write protocol present in that build (sealed mp4/webm/mkv: no plaintext marker on disk, no .part left). SEC-scratch-intermediates-rest (queue 3600s3ca) is runnable. Agent: Claude
 

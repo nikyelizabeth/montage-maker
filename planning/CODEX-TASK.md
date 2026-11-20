@@ -1,18 +1,28 @@
-﻿Status: done
-Model: sonnet
-Id: 3600s3h3b
-Release: 1.6.12
+﻿## STATE (updated 2026-11-19 by claude-opus)
+Last commit: (this commit) REVIEW-1.6.17 report
+Done: cp1, cp2
+Next action: none; FIX-REVIEW-1.6.17-ml (queue/0400z1m) runs once lane B 146321efc is on develop, then QA-1.6.17
+Failing: none (report-only; no code changed)
+Files in progress (uncommitted): none
+
+# Task
+
+Status: done
+Model: opus
+Agents: claude-opus
+Id: REVIEW-1.6.17
+Release: 1.6.17
 Lane: A
-Size: small
-Depends: 3600s3h3; owner has produced a public-safe FFmpeg build (profile public-safe) in vendor\ffmpeg-public-safe or equivalent
-Owns: docs/SECURITY.md, docs/HANDOFF.md, scripts/ffmpeg/audit (only if the audit needs a path argument)
-Must-not-touch: MMENC2 format, key handling rules, vendor\ffmpeg (full GPL dev build)
+Size: medium
+Depends: CE-debt, FIX-laneb-integration-burnin-slider-cmdmap, FIX-copy-chapter-list-brand-neutral, FIX-laneb-allowlist-marker-ids, FIX-laneb-integration-coverage-allowlist, FIX-CE-burn-in-review, UIREVIEW-CE-burn-in-fix, CE-help-i18n-extract, UIREVIEW-FIX-CE-credits-roll-review, UIREVIEW-CE-burn-in, UIREVIEW-CE-credits-roll, UIREVIEW-CE-waveform-meters, UIREVIEW-CE-generators, FIX-CE-generators-review, UIREVIEW-CE-generators-2, R14-cut-beat-K7-ui2, CE-entry-points-design, FIX-CE-3pt-ui-review, FIX-CE-sync-lock-review, UIREVIEW-CE-sync-lock-fix, FIX-CE-sync-lock-polish, CE-subclips-ranges1a-FIX-subclip-markers-ui, UIREVIEW-CE-edit-index, CE-generators, CE-keyboard-first, CE-credits-roll, CE-waveform-meters, CE-slowmo-conform, CE-clip-normalize, CE-burn-in, CE-marker-export
+Owns: planning/reports/REVIEW-1.6.17.md, small fixes inside files touched by the release
+Must-not-touch: stable checkout/data, runner files
+Tests: npm run typecheck; targeted tests of any fixed file
+Common: COMMON.md
 
-Goal: finish checkpoint 2 and 3 of 3600s3h3. The dev vendor ffmpeg is the full GPL build, so `npm run ffmpeg:audit` public-safe FAILs by design (176 disallowed encoders, --enable-gpl/libx264/libx265). cp1 (mmencOutput.test.ts 10/10) is already verified.
+## Goal
+Review every commit since the previous release against the task files, security first (protected media in waveforms/thumbnails/subclips, new persisted fields and migrations, preview/export parity of J/L, disable, generators, burn-in, conform, normalize). Fix small issues; queue the rest as `3799a91..` follow-ups before QA.
 
-Checkpoints
-1. Done when `npm run ffmpeg:audit` public-safe PASSes against the public-safe build, and the mmenc protocol (`ffmpeg -h protocol=mmenc`) is present in it.
-2. Done when a byte scan of a sealed output written by that build shows no plaintext marker (reuse test/mmencOutput.test.ts approach).
-3. Done when HANDOFF + SECURITY wording is confirmed and SEC-scratch-intermediates-rest is marked runnable.
-
-Manager decisions: agents never run a full FFmpeg rebuild; the owner/manager supplies the public-safe binary. If it does not exist, report `Result: waiting` and do nothing else.
+## Checkpoints
+1. `git log` since the previous release; table commit -> task -> acceptance met / not met. Done when every Depends task has a row.
+2. Fix or queue findings; record accepted findings and deferred risks in HANDOFF. Done when the report ends with `Result: done|partial`.
