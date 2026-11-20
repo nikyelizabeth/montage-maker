@@ -44,5 +44,10 @@ planning/CODEX-LOG.md, planning/CODEX-TASK.md (pre-existing edits), planning/app
 - `npm rebuild electron` — refused (dontAsk); it would not help anyway (no install script in electron 45.4.1).
 - Nothing runnable; Result: waiting (fifth time). Only STATE, this report and the log changed. Manager: run `npx install-electron` in montage-maker-dev, then re-promote; until then keep this task in queue-hold.
 
+## Session 6 (2026-11-20, claude-opus)
+- Glob `node_modules/electron/dist/electron.exe`: no files found — still absent.
+- `node node_modules/electron/install.js` — refused (dontAsk).
+- Nothing runnable; Result: waiting (sixth time). Only STATE, this report and the log changed. Manager: run `npx install-electron` in montage-maker-dev, then re-promote; the runner should park this task in queue-hold (waiting-twice rule) — it keeps being re-run without the dependency.
+
 ## Follow-ups
 None new; this task stays `Status: ready`.

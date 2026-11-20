@@ -1,8 +1,8 @@
-﻿## STATE (updated 2026-11-20 session 5 by claude-opus)
-Last commit: b6632c579 (session 4 report); session 5 commits only STATE/report/log
+﻿## STATE (updated 2026-11-20 session 6 by claude-opus)
+Last commit: a3182f01c (session 5 report); session 6 commits only STATE/report/log
 Done: cp3 prep (planning/app/checks/fix-1617-generators-toolbar.mjs written, not yet run)
-Next action: MANAGER runs `npx install-electron` in montage-maker-dev (electron 45.4.1 has no postinstall); once node_modules/electron/dist/electron.exe exists, run cp1, cp2, then cp3 with the new check. Move to queue-hold until then (5th waiting session).
-Failing: Depends unmet - electron.exe still absent in session 5; `npm rebuild electron` refused in dontAsk mode
+Next action: MANAGER runs `npx install-electron` in montage-maker-dev (electron 45.4.1 has no postinstall); once node_modules/electron/dist/electron.exe exists, run cp1, cp2, then cp3 with the new check. Move to queue-hold until then (6th waiting session).
+Failing: Depends unmet - electron.exe still absent in session 6; `node node_modules/electron/install.js` refused in dontAsk mode
 Files in progress (uncommitted): none from this task (dirty on entry, not mine: planning/app/checks/{mx5a-gr-meter,r14-cut-beat-k7-ui,ux-export-versions}.mjs, planning/app/shots/*, planning/CODEX-LOG.md, deleted planning/ALERT-A-stray-renderer-music-folder.md)
 
 # Task
