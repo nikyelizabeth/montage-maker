@@ -1,46 +1,33 @@
-﻿## STATE (updated 2026-11-20T13:31:52-08:00 by cursor)
-Last commit: (this commit) 1.6.13 ui: FIX-QA-1.6.13-nightly-baselines re-promoted after completion
-Done: cp1 review + cp2 refresh 35 music rows (193e7c1dc); cp3 gallery leave-to-hold 3801z2c; cp4 report (82304ffc9)
-Next action: none; task done (re-promoted after completion, verified on HEAD)
+﻿## STATE (updated 2026-11-20 by claude-opus)
+Last commit: 4f4f5e700 1.6.11 mixer: MX2j cp3 Solo mode (In place | AFL | PFL) in the Monitoring Speakers box + Ctrl K music.soloMode cycle
+Done: cp1 (7d2cff728), cp2 (0743b6189), cp3 (4f4f5e700); UIREVIEW 395075e06 PASS (re-promoted after completion, verified on HEAD)
+Next action: none (task done)
 Failing: none
 Files in progress (uncommitted): none of this task's (entry tree dirty: planning/app, docs/HEALTH.md, docs/journeys/results, planning runner edits; not committed by me)
 
-Status: done
 # Task
-Model: sonnet
-Agents: cursor,claude-opus
-Id: FIX-QA-1.6.13-nightly-baselines
-Release: 1.6.13
+
+Status: done
+Model: opus
+Agents: claude-opus
+Id: MX2j-afl-pfl-solo-playback-wiring
+Release: 1.6.11
 Lane: A
-Size: small
-Depends: QA-1.6.13-rerun
-Owns: test/ui/baselines/music-*.png; test/ui/baselines/gallery-*.png; planning/reports/; planning/app/shots/qa-ui/ (review only)
-Must-not-touch: native/; mixer.css; product code; unrelated baselines; runner/release scripts
-Patent: none known
-Tests: npm run qa:ui -- --matrix=nightly after reviewed refresh (or targeted --only rows if the harness supports); typecheck if any code; full npm test once before last commit if baselines-only skip full suite and quote prior QA
-Cursor-suitable: yes
+Size: medium
+Depends: MX2i-monitoring-solo-feedback-ui
+Owns: src/shared/audioPlayback.ts, src/main/audioPlaybackIpc.ts, src/main/audioEngine.ts, src/main/audio/*, src/shared/monitorSection.ts, src/renderer/src/components/music/MonitorPanel.tsx, src/renderer/src/store/musicMonitor.ts, src/renderer/src/styles.css (monitor rules only), src/shared/commands.ts (music.soloMode only), src/renderer/src/store/musicShortcuts.ts, docs/help/music/monitoring.md, test/monitor*.test.ts, test/audioPlayback*.test.ts, test/fixtures/shortcut-snapshot.json, test/studioNav.test.ts, docs/spec/2026-11-03-ui-command-map.md, planning/app/checks/mx2i-monitor-panel.mjs
+Must-not-touch: stable 1.2.0 data, native/ (the engine side of the tap is done: setTrack `tap` 0/1/2, MonitorMix solo bus), RtEngine.h render path, export/render solo behaviour (src/shared/audioRender.ts)
 
-# Goal
-Clear residual QA-1.6.13 **nightly** visual mediums (blocking 0 already; does not block private-draft PREP). After FIX-QA-1.6.13-mixer-tokens-music refreshed pr mirage/light/hc music baselines, nightly still fails on non-pr music themes and ultrawide 3440 music/gallery.
+## Context
+MX2i built the native AFL/PFL solo tap (ca7310d8), the feedback guard (6b79c744), the main monitor control + IPC (1bb6bec0) and the Monitoring panel (cp3b commit). What is missing: nothing in the app ever selects AFL/PFL, so the engine tap is never used. `resolveSolo` / `soloTapMode` (src/shared/monitorSection.ts) and `setMonitorSoloActive` (src/main/audio/monitorBridge.ts) exist and are tested but unwired.
 
-Quoted nightly summary (QA-1.6.13-rerun):
-```
-Result: PASS (no critical/high failure)
-Checks: 2873 | pass 2818 | fail 50 | untested 5 | blocking 0
-Mode: full (nightly matrix)
-```
+## Checkpoints (done when ...)
+1. cp1 solo mode setting: `SoloMode` ('in-place' default | 'afl' | 'pfl') + exclusive flag held in main's MonitorControl state (window setting, not saved in the project), patchable via `audio:monitor:set { soloMode, soloExclusive }`. Done when: test/monitorControl.test.ts covers clean/apply of the new fields.
+2. cp2 playback wiring: when the mode is AFL/PFL, the live graph ignores track solo for the main mix (audible = !mute, per `resolveSolo`), and each track gets `setTrack { tap: soloTapMode(...) }` on sync and on solo changes; `setMonitorSoloActive(anyTap)` is called. In-place keeps today's behaviour exactly. Done when: a unit test shows (a) in-place graph unchanged vs. before, (b) AFL: main graph has no solo applied and the soloed track gets tap 1, PFL tap 2, (c) un-solo sends tap 0 and solo-active false.
+3. cp3 UI + help: Solo mode SegmentedControl (In place / AFL / PFL) in the Monitoring panel Speakers box, Ctrl K `music.soloMode` cycle (no default key), "Speakers play the solo bus" line already in the panel; help page section re-added (it was removed from docs/help/music/monitoring.md because AFL/PFL was not reachable). Harness: extend planning/app/checks/mx2i-monitor-panel.mjs (AFL selected -> main state soloMode 'afl'), shots in every theme. Full npm test + build before the last commit. Queue `3586b4ea1-UIREVIEW-MX2j` after.
 
-## Checkpoints
-1. **Review.** Compare failing nightly music rows (studio/hardware/gray/pink/hc-light × 1366/1920; mirage+themes × 3440) and gallery 3440/extra-theme rows to actuals in the transport/gallery regions from `planning/reports/qa-ui-1.6.12.md` failure table. Done when: report UI self-review table says intentional chrome drift vs noise for each group.
-2. **Refresh owned rows only.** If deliberate (same 1.6.13 transport icon/chrome as pr music refresh), copy only those failing baselines from `planning/app/shots/qa-ui/` → `test/ui/baselines/`. Never blanket `--update`. Re-run nightly (or equivalent) until those mediums are 0 or remaining noise is documented. Done when: music nightly mediums 0 for reviewed intentional rows, or Result partial with cause.
-3. **Gallery.** Prefer coordinating with queue-hold `3801z2c-FIX-QA-1.6.13-gallery-visual-polish` (pr mirage/hc 1366@100). Extend refresh only if the same intentional diff appears on studio/hardware/gray/pink/hc-light/3440. Done when: gallery plan stated (refresh vs leave vs leave-to-hold).
-4. **Report.** `planning/reports/FIX-QA-1.6.13-nightly-baselines.md` with Agent/Result and quoted qa:ui summary.
-
-## Manager decisions
-- Do not blind-refresh. Prefer leave alone if sub-threshold flicker.
-- Allowlist must never grow.
-- Private-draft PREP may proceed without this (QA Result done; blocking 0).
-
-## Binding rules (every task)
-- Follow planning/CURRENT-RULES.md.
-- Commit: `1.6.13 ui: FIX-QA-1.6.13-nightly-baselines ... (<Agent>)`.
+## Manager decisions already made (Claude decisions, MX2i)
+- Exports never follow AFL/PFL: they keep today's in-place solo rule (audioRender.ts untouched). Monitoring never enters the track graph.
+- The solo bus goes to the main monitor bus only (no separate solo output assignment).
+- No default keyboard shortcuts for monitoring commands (Ctrl K only) to avoid key conflicts.
+- Monitor settings are per window session, not saved in the project.

@@ -60,3 +60,13 @@ No concept board shows a monitoring section (the UIREVIEW-MX2i report says the s
 - Fix: `npm install` (output: "added 4 packages, and audited 413 packages"). package.json and package-lock.json are unchanged (`git status --short -- package.json package-lock.json` prints nothing), so there is no code to commit.
 - `npm run typecheck` -> `tsc --noEmit` exits clean with no errors.
 - npm reports 6 moderate vulnerabilities (as before, from existing deps). Not addressed here; the weekly MAINT pipeline covers them.
+
+## Re-promotion check (2026-11-20, Agent: claude-opus)
+The task was promoted again after it was finished. cp1 7d2cff728, cp2 0743b6189 and cp3 4f4f5e700 are on HEAD (`git merge-base --is-ancestor 0743b618 HEAD`, exit 0); UIREVIEW 395075e06 PASS. Re-ran the covering tests:
+```
+node --import ./test/ts-hooks.mjs --test test/audioPlaybackSoloTap.test.ts test/monitorControl.test.ts test/monitorSoloMode.test.ts
+ℹ tests 15
+ℹ pass 15
+ℹ fail 0
+```
+`npm run typecheck` (`tsc --noEmit`) is clean. No code change. Result: done.
