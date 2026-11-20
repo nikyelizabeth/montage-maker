@@ -94,6 +94,28 @@ export const stepForHeight = (base: number, target: number): number =>
 
 const num = (v: unknown, min: number, max: number): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : null)
 
+/** Distinct row numbers, ascending, or null when the list is too long or holds anything but small whole numbers. */
+function parseHiddenRows(h: unknown): number[] | null {
+  if (!Array.isArray(h) || h.length > MAX_HIDDEN_ROWS) return null
+  const set = new Set<number>()
+  for (const r of h) {
+    if (typeof r !== 'number' || !Number.isSafeInteger(r) || r < 0 || r > MAX_ROW) return null
+    set.add(r)
+  }
+  return [...set].sort((a, b) => a - b)
+}
+
+/** Distinct short strings in first-seen order, or null when the list is too long or holds anything else. */
+function parseIdList(e: unknown): string[] | null {
+  if (!Array.isArray(e) || e.length > MAX_EXPANDED) return null
+  const set = new Set<string>()
+  for (const id of e) {
+    if (typeof id !== 'string' || id.length > MAX_ID_LEN) return null
+    set.add(id)
+  }
+  return [...set]
+}
+
 /**
  * A complete, well-formed view state from untrusted input, or null when any field is out of range or too large.
  * Missing fields take their defaults so an older sender keeps working.
@@ -113,14 +135,9 @@ export function parseTimelineView(value: unknown): TimelineViewState | null {
     d.scrollX = s
   }
   if (o['hiddenRows'] !== undefined) {
-    const h = o['hiddenRows']
-    if (!Array.isArray(h) || h.length > MAX_HIDDEN_ROWS) return null
-    const set = new Set<number>()
-    for (const r of h) {
-      if (typeof r !== 'number' || !Number.isSafeInteger(r) || r < 0 || r > MAX_ROW) return null
-      set.add(r)
-    }
-    d.hiddenRows = [...set].sort((a, b) => a - b)
+    const rows = parseHiddenRows(o['hiddenRows'])
+    if (!rows) return null
+    d.hiddenRows = rows
   }
   if (o['rowStep'] !== undefined) {
     const s = num(o['rowStep'], ROW_STEP_MIN, ROW_STEP_MAX)
@@ -137,28 +154,18 @@ export function parseTimelineView(value: unknown): TimelineViewState | null {
     d.density = o['density']
   }
   if (o['expanded'] !== undefined) {
-    const e = o['expanded']
-    if (!Array.isArray(e) || e.length > MAX_EXPANDED) return null
-    const set = new Set<string>()
-    for (const id of e) {
-      if (typeof id !== 'string' || id.length > MAX_ID_LEN) return null
-      set.add(id)
-    }
-    d.expanded = [...set]
+    const ids = parseIdList(o['expanded'])
+    if (!ids) return null
+    d.expanded = ids
   }
   if (o['sbMode'] !== undefined) {
     if (o['sbMode'] !== 'tiles' && o['sbMode'] !== 'outline') return null
     d.sbMode = o['sbMode']
   }
   if (o['sbOpen'] !== undefined) {
-    const e = o['sbOpen']
-    if (!Array.isArray(e) || e.length > MAX_EXPANDED) return null
-    const set = new Set<string>()
-    for (const id of e) {
-      if (typeof id !== 'string' || id.length > MAX_ID_LEN) return null
-      set.add(id)
-    }
-    d.sbOpen = [...set]
+    const ids = parseIdList(o['sbOpen'])
+    if (!ids) return null
+    d.sbOpen = ids
   }
   if (o['collapsedGroups'] !== undefined) {
     const c = o['collapsedGroups']

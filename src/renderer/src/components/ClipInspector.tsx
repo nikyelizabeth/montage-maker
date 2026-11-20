@@ -44,7 +44,7 @@ import { applyProjectOps } from '../store/ops'
 import { setSelectedGenerators } from '../store/generators'
 import { clearJL, jlStateOf, setJL } from '../store/jlCuts'
 import { OPS_VERSION } from '../../../shared/oplayer/types'
-import type { ClipGenerator } from '../../../shared/montage/generators'
+import type { ClipGenerator, CreditsSpec } from '../../../shared/montage/generators'
 import { CreditsEditor } from './CreditsEditor'
 import { reshuffleEffects, useProjectState } from '../store/project'
 import { getSelection, useSelection } from '../store/selection'
@@ -100,6 +100,52 @@ function common<T>(list: T[], key: (v: T) => string): string {
 }
 
 /** Bulk changes to timeline clips: the selection, its panel or scene, or the whole montage. */
+/** The credits of the selection when it is exactly one credits generator clip, else null. */
+function creditsSpecOf(clips: Located['clip'][]): CreditsSpec | null {
+  const credits = clips.filter((c) => !c.sourceId && c.generator?.kind === 'credits')
+  const gen = credits.length === 1 ? credits[0].generator : undefined
+  return gen?.kind === 'credits' ? gen.credits : null
+}
+
+function ClipCountRow({ clips, photos }: { clips: number; photos: number }): React.JSX.Element {
+  return (
+    <InspectorRow label="Clips">
+      <span className="muted small" title="Changes are one undo step each. Photo length and Flip change the clips chosen in “Apply to”.">
+        <span className="fx-badge scope-label">{SELECTION_SCOPE_LABEL.selected}</span>{' '}
+        {clips.toLocaleString()} clip{clips === 1 ? '' : 's'}
+        {photos ? ` (${photos.toLocaleString()} photo${photos === 1 ? '' : 's'})` : ''}
+      </span>
+    </InspectorRow>
+  )
+}
+
+function PhotoLengthRow({ hasPhotos, photoLen, scope, onFocus, onApply }: { hasPhotos: boolean; photoLen: string; scope: Scope; onFocus: () => void; onApply: (seconds: number) => void }): React.JSX.Element {
+  return (
+    <InspectorRow label="Photo length (s)">
+      <input
+        type="number"
+        min={0.1}
+        step={0.1}
+        disabled={!hasPhotos}
+        placeholder={photoLen === MIXED ? 'Mixed' : ''}
+        key={`${photoLen}:${scope}`}
+        defaultValue={photoLen && photoLen !== MIXED ? Number(photoLen) : undefined}
+        title={
+          hasPhotos
+            ? 'Seconds each photo clip stays on screen (more than 0); press Enter or leave the field to apply. Videos and GIFs are trimmed on the timeline instead.'
+            : 'No photos in these clips; videos and GIFs are trimmed on the timeline instead'
+        }
+        onFocus={onFocus}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        onBlur={(e) => {
+          const v = Number(e.target.value)
+          if (e.target.value !== '' && v > 0 && v.toFixed(2) !== photoLen) onApply(v)
+        }}
+      />
+    </InspectorRow>
+  )
+}
+
 export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSaved: (list: FilterPreset[]) => void }): React.JSX.Element {
   const { project } = useProjectState()
   const selection = useSelection()
@@ -173,11 +219,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
 
   // CE-credits-roll / FIX review: CreditsEditor at the top of the Video tab so it is visible
   // in the short inspector at 1366×768 (not buried under Filters / Masking).
-  const creditsClips = clips.filter((c) => !c.sourceId && c.generator?.kind === 'credits')
-  const creditsSpec =
-    creditsClips.length === 1 && creditsClips[0].generator?.kind === 'credits'
-      ? creditsClips[0].generator.credits
-      : null
+  const creditsSpec = creditsSpecOf(clips)
 
   return (
     <div className="clip-inspector">
@@ -205,35 +247,14 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
           ))}
         </select>
       </InspectorRow>
-      <InspectorRow label="Clips">
-        <span className="muted small" title="Changes are one undo step each. Photo length and Flip change the clips chosen in “Apply to”.">
-          <span className="fx-badge scope-label">{SELECTION_SCOPE_LABEL.selected}</span>{' '}
-          {clips.length.toLocaleString()} clip{clips.length === 1 ? '' : 's'}
-          {photos.length ? ` (${photos.length.toLocaleString()} photo${photos.length === 1 ? '' : 's'})` : ''}
-        </span>
-      </InspectorRow>
-      <InspectorRow label="Photo length (s)">
-        <input
-          type="number"
-          min={0.1}
-          step={0.1}
-          disabled={!photos.length}
-          placeholder={photoLen === MIXED ? 'Mixed' : ''}
-          key={`${photoLen}:${scope}`}
-          defaultValue={photoLen && photoLen !== MIXED ? Number(photoLen) : undefined}
-          title={
-            photos.length
-              ? 'Seconds each photo clip stays on screen (more than 0); press Enter or leave the field to apply. Videos and GIFs are trimmed on the timeline instead.'
-              : 'No photos in these clips; videos and GIFs are trimmed on the timeline instead'
-          }
-          onFocus={touch}
-          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          onBlur={(e) => {
-            const v = Number(e.target.value)
-            if (e.target.value !== '' && v > 0 && v.toFixed(2) !== photoLen) setPhotoDurations(scope, v, key('photo'))
-          }}
-        />
-      </InspectorRow>
+      <ClipCountRow clips={clips.length} photos={photos.length} />
+      <PhotoLengthRow
+        hasPhotos={photos.length > 0}
+        photoLen={photoLen}
+        scope={scope}
+        onFocus={touch}
+        onApply={(v) => setPhotoDurations(scope, v, key('photo'))}
+      />
       <InspectorRow label="Flip">
         <select
           value={flip}

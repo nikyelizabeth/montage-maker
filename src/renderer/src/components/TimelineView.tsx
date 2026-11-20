@@ -1179,6 +1179,83 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
 
   // ---- Drawing ----
   const drawRef = useRef<() => void>(() => {})
+  type CanvasCol = Parameters<typeof meterColors>[0]
+  /** Meter probe canvas for the harness: an untainted copy of the Music lane meter. */
+  const paintMeterProbe = (probe: HTMLCanvasElement, col: CanvasCol): void => {
+    const dpr = Math.max(1, window.devicePixelRatio || 1)
+    const pw = METER_W
+    const ph = MUSIC_H
+    if (probe.width !== Math.round(pw * dpr) || probe.height !== Math.round(ph * dpr)) {
+      probe.width = Math.round(pw * dpr)
+      probe.height = Math.round(ph * dpr)
+      probe.style.width = `${pw}px`
+      probe.style.height = `${ph}px`
+    }
+    const pc = probe.getContext('2d')
+    if (pc) {
+      pc.setTransform(dpr, 0, 0, dpr, 0, 0)
+      pc.clearRect(0, 0, pw, ph)
+      drawLaneHeaderMeter(pc, 0, 0, pw, ph, laneMeterOf('music'), meterColors(col))
+    }
+    probe.dataset['peak'] = String(lastMusicMeterPeak)
+    probe.dataset['rms'] = String(lastMusicMeterRms)
+  }
+  /** Backgrounds group header (arrow, name, count, menu) and, open, a label per layer: eye, lock, name and opacity. */
+  const drawBgGroupLabels = (c: CanvasRenderingContext2D, col: { panel: string; panel2: string; muted: string; text: string; accent: string }): void => {
+    if (!emptyBg) {
+      c.fillStyle = col.panel2
+      c.fillRect(0, bgHdrY, LABEL_W, GROUP_HEADER_H - 1)
+      c.fillStyle = col.text
+      c.textBaseline = 'middle'
+      c.fillText(`${bgOpen ? '▾' : '▸'} Other · ${bgList.length}`, 4, bgHdrY + GROUP_HEADER_H / 2)
+      if (editable) {
+        c.textAlign = 'right'
+        c.fillText('⋯', LABEL_W - 8, bgHdrY + GROUP_HEADER_H / 2)
+        c.textAlign = 'left'
+      }
+    }
+    c.textBaseline = 'middle'
+    if (!bgOpen || emptyBg) return
+    for (let k = 0; k < bgCount; k++) {
+      const ry = bgY + bgRowTops.tops[k]
+      const rh = bgRowH(k)
+      const rule = bgList[k]
+      const sel = bgLayerSel === k
+      c.fillStyle = sel ? withAlpha(col.accent, 0.25) : col.panel
+      c.fillRect(0, ry, LABEL_W, rh)
+      if (!rule) {
+        c.fillStyle = col.muted
+        c.fillText('none', 6, ry + Math.min(rh, BG_H) / 2)
+        continue
+      }
+      const mid = ry + Math.min(rh, BG_H) / 2
+      const shown = rule.enabled !== false
+      c.fillStyle = shown ? col.text : col.muted
+      c.fillText(shown ? '◉' : '○', 4, mid)
+      c.globalAlpha = rule.locked ? 1 : 0.3
+      c.fillStyle = col.text
+      c.fillText(rule.locked ? '🔒' : '🔓', 16, mid)
+      c.globalAlpha = 1
+      const op = layerOpacity(rule)
+      const bl = layerBlend(rule)
+      // The opacity (and a blend other than normal) keeps its place at the right; the name gives way to it.
+      const tail = `${op < 1 ? `${Math.round(op * 100)}%` : ''}${bl !== 'normal' ? ` ${bl}` : ''}`.trim()
+      const tailW = tail ? c.measureText(tail).width + 4 : 0
+      c.fillStyle = shown ? col.text : col.muted
+      c.save()
+      c.beginPath()
+      c.rect(30, ry, LABEL_W - 32, rh)
+      c.clip()
+      c.fillText(fitText(c, layerName(rule, k), Math.max(12, LABEL_W - 36 - tailW)), 31, mid)
+      if (tail) {
+        c.fillStyle = col.accent
+        c.textAlign = 'right'
+        c.fillText(tail, LABEL_W - 3, mid)
+        c.textAlign = 'left'
+      }
+      c.restore()
+    }
+  }
   drawRef.current = () => {
     const el = canvas.current
     const probe = meterProbe.current
@@ -1277,61 +1354,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     c.fillRect(0, 0, LABEL_W, headerH)
     c.fillStyle = col.muted
     if (showScenes) c.fillText(roll ? 'Scenes ⇄' : 'Scenes', 6, rulerH + SCENE_H / 2)
-    // Backgrounds group header (arrow, name, count, menu) and, open, a label per layer: eye, lock, name and opacity.
-    if (!emptyBg) {
-      c.fillStyle = col.panel2
-      c.fillRect(0, bgHdrY, LABEL_W, GROUP_HEADER_H - 1)
-      c.fillStyle = col.text
-      c.textBaseline = 'middle'
-      c.fillText(`${bgOpen ? '▾' : '▸'} Other · ${bgList.length}`, 4, bgHdrY + GROUP_HEADER_H / 2)
-      if (editable) {
-        c.textAlign = 'right'
-        c.fillText('⋯', LABEL_W - 8, bgHdrY + GROUP_HEADER_H / 2)
-        c.textAlign = 'left'
-      }
-    }
-    c.textBaseline = 'middle'
-    if (bgOpen && !emptyBg) {
-      for (let k = 0; k < bgCount; k++) {
-        const ry = bgY + bgRowTops.tops[k]
-        const rh = bgRowH(k)
-        const rule = bgList[k]
-        const sel = bgLayerSel === k
-        c.fillStyle = sel ? withAlpha(col.accent, 0.25) : col.panel
-        c.fillRect(0, ry, LABEL_W, rh)
-        if (!rule) {
-          c.fillStyle = col.muted
-          c.fillText('none', 6, ry + Math.min(rh, BG_H) / 2)
-          continue
-        }
-        const mid = ry + Math.min(rh, BG_H) / 2
-        const shown = rule.enabled !== false
-        c.fillStyle = shown ? col.text : col.muted
-        c.fillText(shown ? '◉' : '○', 4, mid)
-        c.globalAlpha = rule.locked ? 1 : 0.3
-        c.fillStyle = col.text
-        c.fillText(rule.locked ? '🔒' : '🔓', 16, mid)
-        c.globalAlpha = 1
-        const op = layerOpacity(rule)
-        const bl = layerBlend(rule)
-        // The opacity (and a blend other than normal) keeps its place at the right; the name gives way to it.
-        const tail = `${op < 1 ? `${Math.round(op * 100)}%` : ''}${bl !== 'normal' ? ` ${bl}` : ''}`.trim()
-        const tailW = tail ? c.measureText(tail).width + 4 : 0
-        c.fillStyle = shown ? col.text : col.muted
-        c.save()
-        c.beginPath()
-        c.rect(30, ry, LABEL_W - 32, rh)
-        c.clip()
-        c.fillText(fitText(c, layerName(rule, k), Math.max(12, LABEL_W - 36 - tailW)), 31, mid)
-        if (tail) {
-          c.fillStyle = col.accent
-          c.textAlign = 'right'
-          c.fillText(tail, LABEL_W - 3, mid)
-          c.textAlign = 'left'
-        }
-        c.restore()
-      }
-    }
+    drawBgGroupLabels(c, col)
     // Panels (Video) group header only when folded — no clip-summary band under the line (matches Music collapsed height).
     c.fillStyle = col.panel2
     c.fillRect(0, panelsHdrY, LABEL_W, GROUP_HEADER_H - 1)
@@ -1401,25 +1424,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     el.dataset['musicMeterRms'] = String(lastMusicMeterRms)
     el.dataset['waveHalfMax'] = String(lastMusicWaveHalfMax)
     el.dataset['waveformZoom'] = String(getTimelineView().waveformZoom)
-    if (probe) {
-      const dpr = Math.max(1, window.devicePixelRatio || 1)
-      const pw = METER_W
-      const ph = MUSIC_H
-      if (probe.width !== Math.round(pw * dpr) || probe.height !== Math.round(ph * dpr)) {
-        probe.width = Math.round(pw * dpr)
-        probe.height = Math.round(ph * dpr)
-        probe.style.width = `${pw}px`
-        probe.style.height = `${ph}px`
-      }
-      const pc = probe.getContext('2d')
-      if (pc) {
-        pc.setTransform(dpr, 0, 0, dpr, 0, 0)
-        pc.clearRect(0, 0, pw, ph)
-        drawLaneHeaderMeter(pc, 0, 0, pw, ph, laneMeterOf('music'), meterColors(col))
-      }
-      probe.dataset['peak'] = String(lastMusicMeterPeak)
-      probe.dataset['rms'] = String(lastMusicMeterRms)
-    }
+    if (probe) paintMeterProbe(probe, col)
 
     // Playhead: a DOM <Playhead> overlay (ui/Playhead.tsx), positioned here from the same ref.
     placePlayhead(X(playhead.current), g.w)
@@ -3577,59 +3582,67 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     []
   )
   useEffect(() => onPointEditUi(() => requestDraw()), [])
+  /** Tab focuses the Main lock chip (canvas) so keyboard users see a focus ring; a second Tab clears it and leaves. True when the key is used up. */
+  const tabToLaneChip = (e: React.KeyboardEvent, ctrl: boolean): boolean => {
+    if (e.key !== 'Tab' || ctrl || e.altKey || !editable || !headerCtl(0).lockBtns) return false
+    if (!laneChipFocusRef.current) {
+      e.preventDefault()
+      e.stopPropagation()
+      setLaneChipFocusNowRef.current({ row: 0, kind: 'lock' })
+      return true
+    }
+    setLaneChipFocusNowRef.current(null)
+    return false // default Tab moves focus out of the timeline
+  }
+  /** Edit keys (only when the timeline is editable). True when the key was handled (the caller then swallows it). */
+  const editableKeyDown = (e: React.KeyboardEvent, k: string, ctrl: boolean): boolean => {
+    // UQ-3: resolve timeline commands through the effective keymap (presets / custom) before legacy letter matching.
+    const mapped = localCommandForKey(
+      e.nativeEvent,
+      platformOf(),
+      { typing: false, unlocked: true, studio: 'video' },
+      Object.keys(menuActs.current),
+      effectiveCommands()
+    )
+    if (mapped && menuActs.current[mapped]) {
+      void runCommand(mapped)
+      return true
+    }
+    const arrow = k === 'arrowleft' || k === 'arrowright'
+    if (!e.altKey && arrow && getSelection().keys.size) {
+      // Frame trim: Left/Right move the end of the selected clips by a frame (Shift: ten); Ctrl moves the start instead.
+      nudgeSelectedEdge(ctrl ? 'start' : 'end', (k === 'arrowright' ? 1 : -1) * (e.shiftKey ? 10 : 1))
+      return true
+    }
+    if (editKey(k, ctrl, e.shiftKey)) return true // Backspace alias and any legacy keys not in the overlay
+    if (k === 'escape') {
+      if (getPointEditGhost() || blade) {
+        if (getPointEditGhost()) cancelPointEditPreview()
+        if (blade) setBlade(false)
+        requestDraw()
+      } else clearSelection()
+      return true
+    }
+    if (e.altKey && arrow && selectedScenes.length === 1) {
+      // Keyboard reorder: Alt+Left / Alt+Right moves the selected scene earlier / later (one undo step).
+      const i = a.scenes.findIndex((x) => x.id === selectedScenes[0])
+      if (i < 0) return false
+      moveScene(selectedScenes[0], i + (k === 'arrowleft' ? -1 : 1))
+      return true
+    }
+    return false
+  }
   const onKeyDown = (e: React.KeyboardEvent): void => {
     const k = e.key.toLowerCase()
     const ctrl = e.ctrlKey || e.metaKey
-    // Tab focuses the Main lock chip (canvas) so keyboard users see a focus ring; second Tab clears and leaves.
-    if (e.key === 'Tab' && !ctrl && !e.altKey && editable && headerCtl(0).lockBtns) {
-      if (!laneChipFocusRef.current) {
-        e.preventDefault()
-        e.stopPropagation()
-        setLaneChipFocusNowRef.current({ row: 0, kind: 'lock' })
-        return
-      }
-      setLaneChipFocusNowRef.current(null)
-      // fall through: default Tab moves focus out of the timeline
-    }
+    if (tabToLaneChip(e, ctrl)) return
     if (k === '=' || k === '+') zoomTo(pps * 1.5, view.w / 2)
     else if (k === '-') zoomTo(pps / 1.5, view.w / 2)
     else if (k === '0' && !ctrl) setZoom(null)
     else if (e.altKey && e.shiftKey && (k === 'arrowright' || k === 'arrowleft')) {
       gotoMarker(k === 'arrowright' ? 1 : -1, playhead.current)
       e.preventDefault()
-    } else if (!editable) return
-    else {
-      // UQ-3: resolve timeline commands through the effective keymap (presets / custom) before legacy letter matching.
-      const mapped = localCommandForKey(
-        e.nativeEvent,
-        platformOf(),
-        { typing: false, unlocked: true, studio: 'video' },
-        Object.keys(menuActs.current),
-        effectiveCommands()
-      )
-      if (mapped && menuActs.current[mapped]) {
-        e.preventDefault()
-        e.stopPropagation()
-        void runCommand(mapped)
-        return
-      }
-      if (!e.altKey && (k === 'arrowleft' || k === 'arrowright') && getSelection().keys.size) {
-        // Frame trim: Left/Right move the end of the selected clips by a frame (Shift: ten); Ctrl moves the start instead.
-        nudgeSelectedEdge(ctrl ? 'start' : 'end', (k === 'arrowright' ? 1 : -1) * (e.shiftKey ? 10 : 1))
-      } else if (editKey(k, ctrl, e.shiftKey)) {
-        /* Backspace alias and any legacy keys not in the overlay */
-      } else if (k === 'escape' && (getPointEditGhost() || blade)) {
-        if (getPointEditGhost()) cancelPointEditPreview()
-        if (blade) setBlade(false)
-        requestDraw()
-      } else if (k === 'escape') clearSelection()
-      else if (e.altKey && (k === 'arrowleft' || k === 'arrowright') && selectedScenes.length === 1) {
-        // Keyboard reorder: Alt+Left / Alt+Right moves the selected scene earlier / later (one undo step).
-        const i = a.scenes.findIndex((x) => x.id === selectedScenes[0])
-        if (i < 0) return
-        moveScene(selectedScenes[0], i + (k === 'arrowleft' ? -1 : 1))
-      } else return
-    }
+    } else if (!editable || !editableKeyDown(e, k, ctrl)) return
     e.preventDefault()
     e.stopPropagation()
   }

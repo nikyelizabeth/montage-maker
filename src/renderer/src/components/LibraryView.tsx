@@ -911,6 +911,41 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         />
     )
   }
+  /** Import files / folder, favourite folders, Suggestions… and the subfolders switch (shown outside a picker). */
+  function importControls(): React.JSX.Element {
+    return (
+      <div className="row">
+        <button title="Choose photos, GIFs, videos or sound files to add; you will be asked whether to leave them where they are or copy them in" onClick={async () => setImportAsk({ paths: await window.api.pickFiles('media'), recursive: false })}>
+          Import files
+        </button>
+        <button title="Choose a folder whose media to add (with its subfolders if “include subfolders” is ticked); you will be asked how to keep them" onClick={async () => setImportAsk({ paths: await window.api.pickFolder(), recursive })}>
+          Import folder
+        </button>
+        {favorites.length > 0 && (
+          <select
+            aria-label="Import from a favourite folder"
+            title="Favourite source folders (chosen in setup). Picking one asks how to import it, like Import folder."
+            value=""
+            onChange={(e) => e.target.value && setImportAsk({ paths: [e.target.value], recursive })}
+          >
+            <option value="">Favourite folders…</option>
+            {favorites.map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+        )}
+        <button title="Folder and title suggestions from the search model. Nothing changes until you accept, and you can undo it." onClick={() => setSugOpen(true)}>
+          Suggestions…
+        </button>
+        <label className="check small" title="Also import files inside subfolders">
+          <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
+          include subfolders
+        </label>
+      </div>
+    )
+  }
   function browserShellMain(): React.JSX.Element {
     return (
         <section className="lib-main" aria-label="Library items">
@@ -920,38 +955,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
               {headTitle} <span className="muted">{list.length.toLocaleString()} item{list.length === 1 ? '' : 's'}</span>{' '}
               <InfoTip topic="the Library"><span data-testid="lib-banner">{LIBRARY_BANNER}</span></InfoTip>
             </h2>
-            {!picker && (
-              <div className="row">
-                <button title="Choose photos, GIFs, videos or sound files to add; you will be asked whether to leave them where they are or copy them in" onClick={async () => setImportAsk({ paths: await window.api.pickFiles('media'), recursive: false })}>
-                  Import files
-                </button>
-                <button title="Choose a folder whose media to add (with its subfolders if “include subfolders” is ticked); you will be asked how to keep them" onClick={async () => setImportAsk({ paths: await window.api.pickFolder(), recursive })}>
-                  Import folder
-                </button>
-                {favorites.length > 0 && (
-                  <select
-                    aria-label="Import from a favourite folder"
-                    title="Favourite source folders (chosen in setup). Picking one asks how to import it, like Import folder."
-                    value=""
-                    onChange={(e) => e.target.value && setImportAsk({ paths: [e.target.value], recursive })}
-                  >
-                    <option value="">Favourite folders…</option>
-                    {favorites.map((f) => (
-                      <option key={f} value={f}>
-                        {f}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <button title="Folder and title suggestions from the search model. Nothing changes until you accept, and you can undo it." onClick={() => setSugOpen(true)}>
-                  Suggestions…
-                </button>
-                <label className="check small" title="Also import files inside subfolders">
-                  <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
-                  include subfolders
-                </label>
-              </div>
-            )}
+            {!picker && importControls()}
           </div>
           {crumbs.length > 1 && (
           <nav className="lib-crumbs small" aria-label="Current location in the Library">

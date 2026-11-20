@@ -1,6 +1,6 @@
 import { CUT, DEFAULT_AUDIO_MIX, type AudioMix, type AudioTrack, type Eq, type EqBand, type MediaItem, type Project } from '../types'
 import { activeBands, eqOutputDb } from './eq'
-import type { Arrangement, MusicClip } from './model'
+import type { Arrangement, ClipInstance, MusicClip } from './model'
 import { clipFrames, outputDuration, sceneFrames, sourcePanel } from './resolve'
 import { placeLayers } from './layers'
 import { laneJoins, NO_JOINS, sceneJoins, trimsOf, type Joins } from './transitions'
@@ -345,6 +345,61 @@ function take(taken: [number, number][], a: number, b: number): void {
   }
 }
 
+/** Fades after a J/L cut grew the event by `jIn` before and `jOut` after (`duration` is the picture's length). */
+function shiftFadesForJL(fades: Fade[], duration: number, jIn: number, jOut: number): Fade[] {
+  return fades.map((f) =>
+    f.type === 'in' && f.start === 0
+      ? f
+      : f.type === 'out' && f.start + f.length >= duration - 1e-6
+        ? { ...f, start: f.start + jIn + jOut }
+        : { ...f, start: f.start + jIn }
+  )
+}
+
+interface ToneCtx {
+  F: number
+  offF: number
+  sceneLen: number
+  sf0: number
+  panelDb: number
+  sceneId: string
+  panelIndex: number
+}
+
+/** CE-generators: bars tone / countdown beeps of one clip (lavfi sine in export; never the RT engine). */
+function generatorToneEvents(clip: ClipInstance, c: ToneCtx): AudioEvent[] {
+  const { F, offF, sceneLen, sf0, panelDb } = c
+  const gen = effectiveGenerator(clip)
+  if (!gen || !generatorHasTone(gen) || clip.muteAudio || clip.disabled) return []
+  const { f0, play } = clipFrames(clip, F)
+  const w0 = Math.max(f0, offF)
+  const w1 = Math.min(f0 + play, offF + sceneLen)
+  if (w1 <= w0) return []
+  const at0 = (sf0 + w0 - offF) / F
+  const dur0 = (w1 - w0) / F
+  const gain = dbToGain((clip.gain ?? 0) + eqOutputDb(clip.eq) + panelDb)
+  if (gain <= 0) return []
+  const channel = `panel:${c.panelIndex}`
+  const keyBase = `${c.sceneId}:${c.panelIndex}:${clip.id}`
+  if (gen.kind === 'bars') {
+    return [{ channel, key: `${keyBase}:bars-tone`, path: '', synth: { hz: BARS_TONE_HZ, levelDb: BARS_TONE_DB }, at: at0, in: 0, duration: dur0, loop: null, gain, fades: [] }]
+  }
+  if (gen.kind !== 'countdown') return []
+  // Clip-local beep times (like the digits), cut to the window the scene shows (M7).
+  return countdownBeepsInWindow(gen, clip.duration, F, (w0 - f0) / F, dur0).map((b) => ({
+    channel,
+    key: `${keyBase}:cd-${b.at.toFixed(3)}`,
+    path: '',
+    synth: { hz: b.hz, levelDb: b.levelDb },
+    at: at0 + b.at,
+    in: 0,
+    duration: b.duration,
+    loop: null,
+    gain,
+    fades: []
+  }))
+}
+
 /** Every sound event of an arrangement (with effects resolved: `effectiveArrangement`), ordered by start time. */
 export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels' | 'media' | 'layerMedia'>, a: Arrangement, mediaById?: Map<string, MediaItem>): AudioEvent[] {
   const s = project.render
@@ -388,50 +443,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
         const offF = Math.round(p.offset * F)
         const panelDb = (cfg?.gain ?? 0) + mix.panelsGain + eqOutputDb(cfg?.eq)
         lane.clips.forEach((clip, ci) => {
-          // CE-generators: bars tone / countdown beeps (lavfi sine in export; never RT engine).
-          const gen = effectiveGenerator(clip)
-          if (gen && generatorHasTone(gen) && !clip.muteAudio && !clip.disabled) {
-            const { f0, play } = clipFrames(clip, F)
-            const w0 = Math.max(f0, offF)
-            const w1 = Math.min(f0 + play, offF + sceneLen)
-            if (w1 > w0) {
-              const at0 = (sf0 + w0 - offF) / F
-              const dur0 = (w1 - w0) / F
-              const gain = dbToGain((clip.gain ?? 0) + eqOutputDb(clip.eq) + panelDb)
-              if (gain > 0) {
-                if (gen.kind === 'bars') {
-                  events.push({
-                    channel: `panel:${p.index}`,
-                    key: `${scene.id}:${p.index}:${clip.id}:bars-tone`,
-                    path: '',
-                    synth: { hz: BARS_TONE_HZ, levelDb: BARS_TONE_DB },
-                    at: at0,
-                    in: 0,
-                    duration: dur0,
-                    loop: null,
-                    gain,
-                    fades: []
-                  })
-                } else if (gen.kind === 'countdown') {
-                  // Clip-local beep times (like the digits), cut to the window the scene shows (M7).
-                  for (const b of countdownBeepsInWindow(gen, clip.duration, F, (w0 - f0) / F, dur0)) {
-                    events.push({
-                      channel: `panel:${p.index}`,
-                      key: `${scene.id}:${p.index}:${clip.id}:cd-${b.at.toFixed(3)}`,
-                      path: '',
-                      synth: { hz: b.hz, levelDb: b.levelDb },
-                      at: at0 + b.at,
-                      in: 0,
-                      duration: b.duration,
-                      loop: null,
-                      gain,
-                      fades: []
-                    })
-                  }
-                }
-              }
-            }
-          }
+          events.push(...generatorToneEvents(clip, { F, offF, sceneLen, sf0, panelDb, sceneId: scene.id, panelIndex: p.index }))
           const item = clip.sourceId ? byId.get(clip.sourceId) : undefined
           if (!item || item.kind !== 'video' || item.hasAudio === false || item.missing) return
           // Reversed and frozen clips are silent, and a clip can leave its sound out (K4).
@@ -465,13 +477,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
             const grown = duration + jIn + jOut
             // Fades: a fade-in at the event's start stays at its (earlier) start; a fade-out that ended at the
             // picture's end moves to the sound's end; anything else keeps its place relative to the picture.
-            fades = fades.map((f) =>
-              f.type === 'in' && f.start === 0
-                ? f
-                : f.type === 'out' && f.start + f.length >= duration - 1e-6
-                  ? { ...f, start: f.start + jIn + jOut }
-                  : { ...f, start: f.start + jIn }
-            )
+            fades = shiftFadesForJL(fades, duration, jIn, jOut)
             at -= jIn
             inPoint -= jIn * rate
             duration = grown

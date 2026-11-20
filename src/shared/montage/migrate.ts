@@ -98,29 +98,28 @@ export function deriveRequires(p: {
   if (projectUsesGameMetadata(p)) out.push(GAME_METADATA_FEATURE)
   const usesLaneLock = (arr: Arrangement): boolean =>
     !!(arr.musicLocked || arr.musicSyncLock || arr.scenes.some((s) => s.panels.some((pn) => pn.locked === true || pn.syncLock === true)))
-  if (usesLaneLock(a)) out.push('core-edit-lane-lock')
-  if (arrangementUsesTrackState(a)) out.push(TRACK_STATE_FEATURE)
   const usesDisable = (arr: Arrangement): boolean =>
     arr.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => c.disabled === true)))
-  if (usesDisable(a)) out.push('core-edit-disable')
   const usesJL = (arr: Arrangement): boolean => arr.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => hasJL(c))))
-  if (usesJL(a)) out.push(JL_FEATURE)
-  if (arrangementUsesAspectReframe(a)) out.push(ASPECT_REFRAME_FEATURE)
-  if (arrangementUsesGenerators(a)) out.push(GENERATORS_FEATURE)
-  if (arrangementUsesCredits(a)) out.push(CREDITS_FEATURE)
-  if (arrangementUsesClipLoudness(a)) out.push(CLIP_LOUDNESS_FEATURE)
+  // Per-arrangement features, in stamp order; the main arrangement first, then each sequence's (adds only what is missing).
+  const arrangementFeatures: Array<[string, (arr: Arrangement) => boolean]> = [
+    ['core-edit-lane-lock', usesLaneLock],
+    [TRACK_STATE_FEATURE, arrangementUsesTrackState],
+    ['core-edit-disable', usesDisable],
+    [JL_FEATURE, usesJL],
+    [ASPECT_REFRAME_FEATURE, arrangementUsesAspectReframe],
+    [GENERATORS_FEATURE, arrangementUsesGenerators],
+    [CREDITS_FEATURE, arrangementUsesCredits],
+    [CLIP_LOUDNESS_FEATURE, arrangementUsesClipLoudness]
+  ]
+  const stampArrangement = (arr: Arrangement): void => {
+    for (const [feature, uses] of arrangementFeatures) if (uses(arr) && !out.includes(feature)) out.push(feature)
+  }
+  stampArrangement(a)
   if (Array.isArray(p.sequences)) {
     for (const seq of p.sequences) {
       const sa = (seq as { arrangement?: Arrangement } | null)?.arrangement
-      if (!sa) continue
-      if (usesLaneLock(sa) && !out.includes('core-edit-lane-lock')) out.push('core-edit-lane-lock')
-      if (arrangementUsesTrackState(sa) && !out.includes(TRACK_STATE_FEATURE)) out.push(TRACK_STATE_FEATURE)
-      if (usesDisable(sa) && !out.includes('core-edit-disable')) out.push('core-edit-disable')
-      if (usesJL(sa) && !out.includes(JL_FEATURE)) out.push(JL_FEATURE)
-      if (arrangementUsesAspectReframe(sa) && !out.includes(ASPECT_REFRAME_FEATURE)) out.push(ASPECT_REFRAME_FEATURE)
-      if (arrangementUsesGenerators(sa) && !out.includes(GENERATORS_FEATURE)) out.push(GENERATORS_FEATURE)
-      if (arrangementUsesCredits(sa) && !out.includes(CREDITS_FEATURE)) out.push(CREDITS_FEATURE)
-      if (arrangementUsesClipLoudness(sa) && !out.includes(CLIP_LOUDNESS_FEATURE)) out.push(CLIP_LOUDNESS_FEATURE)
+      if (sa) stampArrangement(sa)
     }
   }
   if (p.media?.some((m) => readMarks(m.marks, m.naturalDuration ?? null))) out.push('core-edit-source-marks')

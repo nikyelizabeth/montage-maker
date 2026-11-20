@@ -61,6 +61,23 @@ export const inPoint = (clip: Clip): number => (clip.item && clip.item.kind !== 
 export const clipColor = (clip: Clip, colors: Map<string, ColorInfo>): ColorInfo | undefined =>
   clip.item && clip.item.kind === 'video' ? colors.get(clip.item.path) : undefined
 
+/** Key parts of a clip that has a source (same order as before they were split out of `segmentKey`). */
+function itemKeyParts(clip: Clip, color?: ColorInfo): string[] {
+  const out: string[] = []
+  // Speed, reverse and freeze (K4): the time mapping decides which source frames are used.
+  if (isRemapped(clip)) out.push(`remap:${REMAP_VERSION}:${clipSpeed(clip)},${clip.reverse ? 1 : 0},${clip.freeze ? 1 : 0}`)
+  if (clip.crop) out.push(`crop:${[clip.crop.x, clip.crop.y, clip.crop.w, clip.crop.h].map((v) => v.toFixed(4)).join(',')}`)
+  if (clip.flip && clip.flip !== 'none') out.push(`flip:${clip.flip}`)
+  if (clip.dynamic || !originalLook(segmentSteps(clip))) out.push(`fx:${FILTER_PIPELINE}`)
+  if (clip.dynamic) out.push(`dyn:${JSON.stringify(clip.dynamic)}`)
+  // Visual keyframes (K1c): the keys and the transform's version decide the picture.
+  const vk = visualKeyframes(clip.kf)
+  if (vk) out.push(`kfv:${KFV_VERSION}:${JSON.stringify(vk)}`)
+  const hdr = segmentKeyPart(color)
+  if (hdr) out.push(hdr)
+  return out
+}
+
 /**
  * `tag` is empty for CPU segments, so their keys (and existing caches) are unchanged. Newer
  * properties (framing focus, blurred or coloured bars, in point) are only added when set.
@@ -89,17 +106,7 @@ export function segmentKey(
   if (fit === 'contain' && clip.item && look.letterbox === 'blur') extra.push('bars:blur2')
   else if ((fit === 'contain' || !clip.item) && look.background !== BLACK) extra.push(`bg:${look.background}`)
   if (inPoint(clip)) extra.push(`in:${inPoint(clip).toFixed(4)}`)
-  // Speed, reverse and freeze (K4): the time mapping decides which source frames are used.
-  if (clip.item && isRemapped(clip)) extra.push(`remap:${REMAP_VERSION}:${clipSpeed(clip)},${clip.reverse ? 1 : 0},${clip.freeze ? 1 : 0}`)
-  if (clip.item && clip.crop) extra.push(`crop:${[clip.crop.x, clip.crop.y, clip.crop.w, clip.crop.h].map((v) => v.toFixed(4)).join(',')}`)
-  if (clip.item && clip.flip && clip.flip !== 'none') extra.push(`flip:${clip.flip}`)
-  if (clip.item && (clip.dynamic || !originalLook(segmentSteps(clip)))) extra.push(`fx:${FILTER_PIPELINE}`)
-  if (clip.item && clip.dynamic) extra.push(`dyn:${JSON.stringify(clip.dynamic)}`)
-  // Visual keyframes (K1c): the keys and the transform's version decide the picture.
-  const vk = clip.item ? visualKeyframes(clip.kf) : undefined
-  if (vk) extra.push(`kfv:${KFV_VERSION}:${JSON.stringify(vk)}`)
-  const hdr = clip.item ? segmentKeyPart(color) : ''
-  if (hdr) extra.push(hdr)
+  if (clip.item) extra.push(...itemKeyParts(clip, color))
   // CE-generators: null-item segments with a generator must not share the plain black cache key.
   const gen = !clip.item && clip.generator ? generatorKeyPart(clip.generator) : ''
   if (gen) extra.push(`gen:${gen}`)
