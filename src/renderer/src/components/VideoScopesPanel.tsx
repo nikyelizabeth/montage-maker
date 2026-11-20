@@ -24,6 +24,25 @@ const SAMPLE_EDGE = 160
 
 type Tab = 'waveform' | 'vectorscope' | 'histogram'
 
+// Scope traces are measurement data (R/G/B/luma identity), identical in every skin: not theme colours.
+const PARADE_TRACES = ['rgba(255,80,80,0.85)', 'rgba(80,220,80,0.85)', 'rgba(80,140,255,0.85)'] // design-check-allow: scope data colour
+const LUMA_TRACE = 'rgba(230,230,230,0.9)' // design-check-allow: scope data colour
+const VECTOR_DOT = 'rgba(200,220,255,0.95)' // design-check-allow: scope data colour
+const SKIN_LINE = 'rgba(255,180,120,0.95)' // design-check-allow: scope data colour (skin-tone reference)
+const HIST_R = 'rgba(255,90,90,0.75)' // design-check-allow: scope data colour
+const HIST_G = 'rgba(90,220,90,0.75)' // design-check-allow: scope data colour
+const HIST_B = 'rgba(90,140,255,0.75)' // design-check-allow: scope data colour
+const HIST_LUMA = 'rgba(240,240,240,0.95)' // design-check-allow: scope data colour
+
+/** Scope canvas background = the theme panel token. */
+function panelColour(ctx: CanvasRenderingContext2D): string {
+  return getComputedStyle(ctx.canvas).getPropertyValue('--panel').trim()
+}
+/** Graticule lines: the theme border token. */
+function gridColour(ctx: CanvasRenderingContext2D): string {
+  return getComputedStyle(ctx.canvas).getPropertyValue('--border').trim()
+}
+
 function drawWaveform(
   ctx: CanvasRenderingContext2D,
   cols: number,
@@ -34,15 +53,12 @@ function drawWaveform(
 ): void {
   const w = ctx.canvas.width
   const h = ctx.canvas.height
-  ctx.fillStyle = getComputedStyle(ctx.canvas).getPropertyValue('--panel') || '#1a1a1e'
+  ctx.fillStyle = panelColour(ctx)
   ctx.fillRect(0, 0, w, h)
   let max = 1
   for (let i = 0; i < data.length; i++) max = Math.max(max, data[i]!)
   const bandW = w / bands
-  const colours =
-    mode === 'parade'
-      ? ['rgba(255,80,80,0.85)', 'rgba(80,220,80,0.85)', 'rgba(80,140,255,0.85)']
-      : ['rgba(230,230,230,0.9)']
+  const colours = mode === 'parade' ? PARADE_TRACES : [LUMA_TRACE]
   for (let band = 0; band < bands; band++) {
     const x0 = band * bandW
     for (let col = 0; col < cols; col++) {
@@ -59,7 +75,7 @@ function drawWaveform(
     }
   }
   ctx.globalAlpha = 1
-  ctx.strokeStyle = 'rgba(128,128,128,0.35)'
+  ctx.strokeStyle = gridColour(ctx)
   ctx.beginPath()
   for (let i = 1; i < 4; i++) {
     const y = (h * i) / 4
@@ -83,7 +99,7 @@ function drawVectorscope(
 ): void {
   const w = ctx.canvas.width
   const h = ctx.canvas.height
-  ctx.fillStyle = getComputedStyle(ctx.canvas).getPropertyValue('--panel') || '#1a1a1e'
+  ctx.fillStyle = panelColour(ctx)
   ctx.fillRect(0, 0, w, h)
   let max = 1
   for (let i = 0; i < data.length; i++) max = Math.max(max, data[i]!)
@@ -94,14 +110,14 @@ function drawVectorscope(
       const v = data[y * size + x]! / max
       if (v <= 0.002) continue
       ctx.globalAlpha = Math.min(1, 0.2 + v)
-      ctx.fillStyle = 'rgba(200,220,255,0.95)'
+      ctx.fillStyle = VECTOR_DOT
       ctx.fillRect(x * sx, y * sy, Math.max(1, sx), Math.max(1, sy))
     }
   }
   ctx.globalAlpha = 1
   const cx = w / 2
   const cy = h / 2
-  ctx.strokeStyle = 'rgba(128,128,128,0.4)'
+  ctx.strokeStyle = gridColour(ctx)
   ctx.beginPath()
   ctx.arc(cx, cy, Math.min(cx, cy) * 0.92, 0, Math.PI * 2)
   ctx.moveTo(0, cy)
@@ -109,7 +125,7 @@ function drawVectorscope(
   ctx.moveTo(cx, 0)
   ctx.lineTo(cx, h)
   ctx.stroke()
-  ctx.strokeStyle = 'rgba(255,180,120,0.95)'
+  ctx.strokeStyle = SKIN_LINE
   ctx.lineWidth = 1.5
   ctx.beginPath()
   ctx.moveTo((skin.x0 / size) * w, (skin.y0 / size) * h)
@@ -124,7 +140,7 @@ function drawHistogram(
 ): void {
   const w = ctx.canvas.width
   const h = ctx.canvas.height
-  ctx.fillStyle = getComputedStyle(ctx.canvas).getPropertyValue('--panel') || '#1a1a1e'
+  ctx.fillStyle = panelColour(ctx)
   ctx.fillRect(0, 0, w, h)
   let max = 1
   for (const ch of [bins.luma, bins.r, bins.g, bins.b]) {
@@ -141,10 +157,10 @@ function drawHistogram(
     }
     ctx.stroke()
   }
-  draw(bins.r, 'rgba(255,90,90,0.75)')
-  draw(bins.g, 'rgba(90,220,90,0.75)')
-  draw(bins.b, 'rgba(90,140,255,0.75)')
-  draw(bins.luma, 'rgba(240,240,240,0.95)')
+  draw(bins.r, HIST_R)
+  draw(bins.g, HIST_G)
+  draw(bins.b, HIST_B)
+  draw(bins.luma, HIST_LUMA)
 }
 
 export function VideoScopesPanel({ windowed = false }: { windowed?: boolean } = {}): React.JSX.Element {

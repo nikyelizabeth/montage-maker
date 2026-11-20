@@ -22,10 +22,11 @@ const PAD = 6
 type Channel = keyof GradeCurves
 
 const CHANNELS: { id: Channel; label: string; stroke: string }[] = [
-  { id: 'rgb', label: 'RGB', stroke: 'var(--fg, #e8e8e8)' },
-  { id: 'r', label: 'R', stroke: '#e07070' },
-  { id: 'g', label: 'G', stroke: '#70c070' },
-  { id: 'b', label: 'B', stroke: '#7090e0' }
+  { id: 'rgb', label: 'RGB', stroke: 'var(--text)' },
+  // R/G/B are fixed channel identity colours (data, not theme): same in every skin.
+  { id: 'r', label: 'R', stroke: '#e07070' }, // design-check-allow: channel identity colour
+  { id: 'g', label: 'G', stroke: '#70c070' }, // design-check-allow: channel identity colour
+  { id: 'b', label: 'B', stroke: '#7090e0' } // design-check-allow: channel identity colour
 ]
 
 function toSvg(p: CurvePoint): { cx: number; cy: number } {
@@ -177,7 +178,7 @@ export function GradeCurvesEditor({
           width: '100%',
           maxWidth: W,
           height: 'auto',
-          background: 'var(--surface-2, #1a1a1a)',
+          background: 'var(--panel-2)',
           borderRadius: 4,
           touchAction: 'none'
         }}
@@ -186,7 +187,7 @@ export function GradeCurvesEditor({
         onPointerUp={onPointerUp}
         onPointerLeave={onPointerUp}
       >
-        <line x1={PAD} y1={H - PAD} x2={W - PAD} y2={PAD} stroke="var(--border, #444)" strokeWidth={1} strokeDasharray="3 3" />
+        <line x1={PAD} y1={H - PAD} x2={W - PAD} y2={PAD} stroke="var(--border)" strokeWidth={1} strokeDasharray="3 3" />
         <path d={pathFor(curve)} fill="none" stroke={CHANNELS.find((c) => c.id === channel)?.stroke} strokeWidth={1.5} />
         {curve.points.map((p, i) => {
           const { cx, cy } = toSvg(p)
@@ -196,7 +197,7 @@ export function GradeCurvesEditor({
               cx={cx}
               cy={cy}
               r={5}
-              fill="var(--accent, #7af)"
+              fill="var(--accent)"
               data-testid={`clip-colour-curve-pt-${i}`}
               onPointerDown={(e) => startDrag(i, e)}
             />

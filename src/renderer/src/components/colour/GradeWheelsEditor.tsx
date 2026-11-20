@@ -100,7 +100,7 @@ function WheelPad({
         data-testid={`clip-colour-wheel-${id}-pad`}
         style={{
           borderRadius: '50%',
-          background: 'conic-gradient(from 0deg, #e66, #ee6, #6e6, #6ee, #66e, #e6e, #e66)',
+          background: 'conic-gradient(from 0deg, #e66, #ee6, #6e6, #6ee, #66e, #e6e, #e66)', // design-check-allow: hue wheel is colour data, same in every skin
           touchAction: 'none',
           cursor: 'crosshair',
           flex: 'none'
@@ -119,8 +119,8 @@ function WheelPad({
           dragging.current = false
         }}
       >
-        <circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="rgba(0,0,0,0.35)" stroke="var(--border, #888)" />
-        <circle cx={cx} cy={cy} r={6} fill="#fff" stroke="#222" strokeWidth={1} data-testid={`clip-colour-wheel-${id}-thumb`} />
+        <circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="var(--panel)" fillOpacity={0.35} stroke="var(--border)" />
+        <circle cx={cx} cy={cy} r={6} fill="var(--text)" stroke="var(--panel)" strokeWidth={1} data-testid={`clip-colour-wheel-${id}-thumb`} />
       </svg>
       {/* Master via shared Slider (qa-ui allowlist); clip width so three pads fit ~260px. */}
       <div data-testid={`clip-colour-wheel-${id}-master`} style={{ width: '100%', minWidth: 0, maxWidth: '100%', overflow: 'hidden' }}>

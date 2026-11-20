@@ -1,33 +1,33 @@
 ﻿## STATE (updated 2026-11-20 by Claude)
-Last commit: ccd515e51 QA-1.6.18c cp1: provider-settings check enables online AI via billing confirm
-Done: cp1, cp2 (82 tests, 81 pass, 1 optional skip), cp3 qa:ui run (1 high: design-tokens raw colours in colour/* + VideoScopesPanel, lane B colour work)
-Next action: none here; remainder queued as planning/queue/0500z2d-QA-1.6.18d.md
-Failing: qa:ui lint design-tokens: raw colours (GradeCurvesEditor 7, GradeWheelsEditor 3, VideoScopesPanel 13)
+Last commit: (cp1 commit pending) QA-1.6.18d cp1 design-tokens fix
+Done: cp1 (design:check OK 0 files over allowlist; typecheck clean)
+Next action: cp2 keyboard/scale/theme walk of AI settings + Search everything, then cp3 qa:ui PR matrix (background + wait-qa-ui), cp4 qa-engineer.
+Failing: none
 Files in progress (uncommitted): none
 
-Status: done
+Status: ready
 Model: sonnet
 Agents: claude-opus,claude,cursor
-Id: QA-1.6.18c
+Id: QA-1.6.18d
 Release: 1.6.18
 Lane: A
-Size: large
-Depends: QA-1.6.18b (checkpoint 2 done: typecheck, npm test 6349/0, build, sf4-search and cx1-search pass)
-Owns: planning/app/checks/provider-settings.mjs, planning/reports/QA-1.6.18c.md, docs/FLAKY.md
-Must-not-touch: stable checkout/data, runner files, src (report app defects as new tasks)
-Tests: npm run typecheck; hw.ps1 check provider-settings.mjs; qa:ui PR matrix
+Size: medium
+Depends: QA-1.6.18c (checkpoints 1-2 done, see planning/reports/QA-1.6.18c.md)
+Owns: src/renderer/src/components/colour/GradeCurvesEditor.tsx, src/renderer/src/components/colour/GradeWheelsEditor.tsx, src/renderer/src/components/VideoScopesPanel.tsx, scripts/ui-layers-allowlist.json, planning/reports/QA-1.6.18d.md, docs/FLAKY.md
+Must-not-touch: stable checkout/data, runner files, other src
+Tests: npm run typecheck; test/designTokens* (whichever covers lint:design-tokens); qa:ui PR matrix
 Patent: none known
 Common: COMMON.md
 
 ## Goal
-Finish QA-1.6.18b (see planning/reports/QA-1.6.18b.md). `Result: done` only with no critical/high open.
+Clear the only blocking qa:ui finding and finish QA-1.6.18c. `Result: done` only with no critical/high open.
 
 ## Checkpoints
-1. Fix `planning/app/checks/provider-settings.mjs`: provider controls are hidden in local-only mode (OnlineAssistantSettings.tsx `!cloudSendHidden`). Enable "Use online AI" through the billing confirm in the check (isolated MONTAGE_USER_DATA), then assert Provider select, privacy notice, key field, Test connection, Refresh models, Remove provider. Also assert they are hidden before enabling. Done when `hw.ps1 check provider-settings.mjs` prints no FAIL (quote output).
-2. Protected-profile AI/search: vectors/search encrypted, nothing in the shared cache, no network without opt-in (existing tests or a harness check). Done when output is quoted.
-3. AI settings + Search everything at 100/125/150/200% and all themes, keyboard-only walk; Read the screenshots; rank findings. Run `npm run qa:ui` PR matrix with run_in_background and wait via `node planning/app/wait-qa-ui.mjs <ISO start>` (CURRENT-RULES).
+1. Replace the raw colours in the three files (GradeCurvesEditor 7, GradeWheelsEditor 3, VideoScopesPanel 13) with design tokens (docs/design-system/); no look change in Mirage. Done when the design-tokens lint passes (quote output) and typecheck is clean.
+2. AI settings + Search everything at 100/125/150/200% and all themes with a keyboard-only walk; Read the screenshots; rank findings.
+3. Run `npm run qa:ui` PR matrix with run_in_background and wait via `node planning/app/wait-qa-ui.mjs <ISO start>`. Done when blocking = 0.
 4. qa-engineer review (Sonnet). Done when `Result: done`.
 
 ## Manager decisions already made
-- Local-only hiding of provider controls is the intended privacy-safe default; the check was stale, not the app.
-- Native plugin_host/CLAP editor flakes are logged in docs/FLAKY.md and are not blockers when each passes alone.
+- provider-settings.mjs is fixed (ccd515e51); protected-profile AI/search tests pass (82 tests, 81 pass, 1 optional skip).
+- The 5 untested pages (login, live, capture, image, documents) are not present in this build and are not blockers.
