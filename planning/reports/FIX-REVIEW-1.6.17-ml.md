@@ -23,3 +23,6 @@ None run, because no code changed.
 
 ## Follow-ups
 None. When the integration lands, this task continues from checkpoint 1.
+
+## Session 2 (2026-11-19, claude-opus)
+Re-checked checkpoint 0 at 8c0068bba: `Glob src/shared/montage/{generators,clipLoudness,credits}.ts` still finds no files on develop. Result is still `waiting` on the lane B integration of 146321efc. This is the second waiting result, so under the 2026-11-10 12:18 rule the runner moves the task to queue-hold until the integration lands. No code touched, no tests run.
