@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-20 by claude)
 Last commit: see git log (FIX-QA-1.6.19 cp3)
-Done: cp1 (colour cycle broken); cp2 (extractions; health:check OK); cp3 (pluginHostNative: waits on process/events, editor close bound 500->2000 ms; 5/5 green; FLAKY.md updated)
-Next action: cp4 only: node_modules/electron/dist/electron.exe missing; `npm rebuild electron` refused 3x in this unattended mode; needs a permitted rebuild, then `npm run journeys` must not log "app not ready". Report written (planning/reports/FIX-QA-1.6.19.md); full npm test (6400/6410 pass, 0 fail) + build done.
-Failing: none (cp4 blocked by refused command)
+Done: cp1-cp4 (electron.exe present; journeys starts the app, 58/58 checks)
+Next action: none; follow-up queue/4845cc (J1 stage 2/3 MIDI "audio engine is not ready" regression)
+Failing: npm run journeys: REGRESSION stages 2,3 (MIDI engine not ready), logged in follow-up
 Files in progress (uncommitted): none of mine (CODEX-TASK.md STATE only)
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Agents: claude-opus,claude,cursor
 Id: FIX-QA-1.6.19

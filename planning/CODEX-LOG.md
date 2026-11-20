@@ -4,3 +4,4 @@
 2026-11-20 | FIX-FEATURE-acoustic-space-designer-ui-review | Agent: claude-opus | f4dd56303 | done | re-promoted after completion: fix f4dd56303 on HEAD, spaceDesigner/convIrPanel/spaceSave 15/15 re-run, no code change
 2026-11-20 | FIX-REVIEW-1.6.19-ml | Agent: claude | 9af132048 | done | M1 protected LUT staged+disposed, L1 LUT env hooks test-only, L2 lutImport picked paths only; typecheck clean, LUT tests 17/17
 2026-11-20 | FIX-QA-1.6.19 | Agent: claude | 86748dbfd | partial | cp1-cp3 done (cycle, complexity extractions health OK, pluginHostNative 5/5 green; npm test 6400/6410 pass 0 fail, build OK); cp4 electron binary blocked (npm rebuild refused x3)
+2026-11-20 | FIX-QA-1.6.19 | Agent: claude | 86748dbfd | done | cp4 done: electron.exe present, journeys starts the app (58/58 checks); J1 stage 2/3 MIDI "engine not ready" regression queued as 4845cc
