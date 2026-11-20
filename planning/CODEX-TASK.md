@@ -1,32 +1,30 @@
-﻿## STATE (updated 2026-11-20 by claude)
-Last commit: a9eb68f12 (PREP-1.6.17 commit follows this STATE)
-Done: cp1, cp2
-Next action: runner runs R-release-1.6.17.
+﻿## STATE (updated 2026-11-20 by Claude)
+Last commit: see git log (REVIEW-1.6.18 partial)
+Done: cp1 (AI/credentials/endpoints/search security pass), fix for saved-key relay
+Next action: follow-up queue/0500z1b-REVIEW-1.6.18b.md covers remaining CE/UI review
 Failing: none
-Files in progress (uncommitted): none from this task (unrelated dirty tracked paths left alone)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: sonnet
-Agents: claude-opus,claude,cursor
-Id: PREP-1.6.17
-Release: 1.6.17
+Model: opus
+Agents: claude-opus,claude
+Id: REVIEW-1.6.18
+Release: 1.6.18
 Lane: A
-Size: small
-Depends: QA-1.6.17, FIX-QA-1.6.17-journeys, FIX-QA-1.6.17-ui-gate, FIX-QA-1.6.17-health, QA-1.6.17-rerun, FIX-QA-1.6.17-journey-flakes
-Owns: package.json version fields, docs/whats-new, release notes, docs/HANDOFF.md, docs/CHECKLIST.md
-Must-not-touch: stable checkout/data, release-auto.ps1, runner files
-Tests: npm run typecheck; npm test; npm run build
+Size: large
+Depends: AI-registry, AI-credentials, AI-endpoints, AI-openai, AI-adapters, AI-provider-ui, LA-discovery, LA-controls, analysis-cache, SF4-index, SF4-search, CX1-search
+Owns: planning/reports/REVIEW-1.6.18.md, docs release/evidence records; bounded fixes via new numbered tasks before QA
+Must-not-touch: stable checkout/data, runner/release scripts
+Tests: npm run typecheck; npm test; npm run build (evidence in report); security-first review of all 1.6.18 commits since prior release
+Patent: none known
 Common: COMMON.md
 
 ## Goal
-Release prep: what's-new page for the Core editing workflow, version bump to 1.6.17, HANDOFF/CHECKLIST current, clean main checkout preconditions listed (CURRENT-RULES: golden files LF).
+Review every 1.6.18 commit vs task acceptance and security first (keys, SSRF, protected media, rawKeyBan, no network without opt-in, no GPL models in product). Fix small findings in-session; queue FIX-REVIEW-1.6.18-ml (and friends) for the rest before QA. Sonnet/Opus whole-stage review per CURRENT-RULES; qa-engineer only if used as whole-stage gate companion.
 
 ## Checkpoints
-1. Latest QA is `Result: done`, no critical/high (check content, never ancestry). Done when quoted.
-2. Notes + version + docs committed. Done when full test + build output is quoted.
-
-
-## Runner 2026-11-20T04:04:04: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
+1. Inventory commits/ids for 1.6.18; security pass (credentials, endpoints, sealed analysis). Done when findings table is in the report ranked critical/high/medium/low.
+2. Fix small issues or file FIX-REVIEW-* tasks numbered before QA. Done when no untracked critical/high remains unqueued.
+3. Report `Result: done` only when review complete; append CODEX-LOG line.

@@ -428,6 +428,22 @@ test('AI-openai: connection test refuses no-opt-in, missing key, blocked endpoin
   fSrv.close()
 })
 
+test('REVIEW-1.6.18: the saved key is never sent to a different explicit address', async () => {
+  await removeCloudKey()
+  let calls = 0
+  const f = (async () => {
+    calls++
+    return new Response(JSON.stringify({ data: [{ id: 'm1' }] }), { status: 200 })
+  }) as typeof fetch
+  await saveCloudKey({ provider: 'openai-compatible', baseUrl: 'https://api.example.com/v1', model: 'm' }, KEY)
+  const r = await testOpenAiCompatibleConnection({ optIn: true, baseUrl: 'https://evil.example.org/v1', fetch: f })
+  assert.equal(!r.ok && r.code, 'nokey')
+  assert.equal(calls, 0)
+  assert.equal((await testOpenAiCompatibleConnection({ optIn: true, baseUrl: 'https://api.example.com/v1', fetch: f })).ok, true)
+  assert.equal(calls, 1)
+  await removeCloudKey()
+})
+
 test('AI-openai: model list is opt-in, cached per profile data folder, never stores the key', async () => {
   await removeCloudKey()
   const fSrv = await fakeModels(() => ({ data: [{ id: 'deepseek-chat' }, { id: 'deepseek-reasoner' }] }))

@@ -147,8 +147,11 @@ type OpenAiCompatFail = Extract<OpenAiCompatTestResult, { ok: false }>
 /** Resolve base URL + key for an OpenAI-compatible call: explicit args win; else the saved `openai-compatible` entry. */
 async function resolveOpenAiCompat(baseUrlIn: unknown, keyIn: unknown): Promise<{ baseUrl: string; key: string } | { error: OpenAiCompatFail }> {
   const fromStore = (await readAll())?.keys['openai-compatible']
-  const baseUrl = cleanBaseUrl(baseUrlIn) ?? fromStore?.config.baseUrl ?? null
-  const key = cleanApiKey(keyIn) ?? fromStore?.key ?? null
+  const explicitUrl = cleanBaseUrl(baseUrlIn)
+  const baseUrl = explicitUrl ?? fromStore?.config.baseUrl ?? null
+  // The saved key is bound to the saved address: a different explicit address never receives it (no key relay to a new host).
+  const storedKeyApplies = !!fromStore && (explicitUrl === null || explicitUrl === fromStore.config.baseUrl)
+  const key = cleanApiKey(keyIn) ?? (storedKeyApplies ? fromStore!.key : null)
   if (!key) return { error: { ok: false, code: 'nokey', message: 'Add the provider key first.' } }
   if (!baseUrl) return { error: { ok: false, code: 'format', message: 'Enter an https address (or localhost) for the provider.' } }
   const verdict = classifyEndpoint(baseUrl)
