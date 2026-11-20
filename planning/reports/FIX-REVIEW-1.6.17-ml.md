@@ -29,3 +29,6 @@ Re-checked checkpoint 0 at 8c0068bba: `Glob src/shared/montage/{generators,clipL
 
 ## Session 3 (2026-11-19, claude-opus)
 Re-checked at 059e5e492. Glob still finds none of the three files on develop. `git cat-file -t lane-b:src/shared/montage/generators.ts` prints `blob`, so the code is on lane-b (tip 70891a53f) but has not been integrated. Lane A never merges lane-b, so the result is still `waiting`. Manager: please hold this task until the runner integrates lane B's generators/clipLoudness/credits change, then re-queue it at checkpoint 1. No code touched, no tests run.
+
+## Session 4 (2026-11-19, claude-opus)
+Re-checked at 24b5f307c. `Glob src/shared/montage/{generators,clipLoudness,credits}.ts` returns "No files found". This is the fourth `waiting` result in a row, and the automatic queue-hold (rule 2026-11-10 12:18) has not happened. Manager: please move this task to queue-hold, or integrate lane B's generators/clipLoudness/credits change first. Re-promoting it before then uses up a session for nothing. No code touched, no tests run.
