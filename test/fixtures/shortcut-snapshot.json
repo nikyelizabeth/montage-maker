@@ -2052,51 +2052,6 @@
       "Media"
     ]
   },
-  "media.insertColourBars": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Media"
-    ]
-  },
-  "media.insertSolidMatte": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Media"
-    ]
-  },
-  "media.insertGradientMatte": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Media"
-    ]
-  },
-  "media.insertCountdown": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Media"
-    ]
-  },
-  "media.insertCredits": {
-    "shortcut": null,
-    "also": [],
-    "scope": "global",
-    "local": false,
-    "menu": [
-      "Media"
-    ]
-  },
   "ai.openAssistant": {
     "shortcut": null,
     "also": [],
