@@ -1,30 +1,31 @@
 ﻿## STATE (updated 2026-11-20 by Claude)
-Last commit: 13ec22265 SEC-scratch-intermediates-j2k-wav: stale re-promotion closed
-Done: cp1 (ae7a2b336, in-app sec-sealed-j2k-intermediate 8/8), cp2 (ffb79361c), cp3 (c8e41f6e3, SECURITY.md exceptions; sealed-segments cp3b)
-Next action: none, task closed as stale re-promotion
-Failing: none (renderAudioSealed + jpeg2000Export + laneSealed 15/15)
+Last commit: 3e2d93041 (this closing commit follows)
+Done: cp1 lossy mix (61464d4a2), cp2 segments/lanes (cf6af1013, cp3b) already on develop; stale re-promotion closed
+Next action: none, task done
+Failing: none
 Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: SEC-scratch-intermediates-j2k-wav-cp2
+Id: SEC-scratch-intermediates-sealed-audio-segments
 Release: 1.6.12
 Lane: A
 Overlap-ok: yes
 Size: large
-Depends: SEC-scratch-intermediates-j2k-wav cp1 (commits ce0acdc4f, 898e99e09)
-Owns: src/main/render.ts, src/main/scratch.ts, src/main/mmencOutput.ts, src/main/privateRender.ts, tests, docs/SECURITY.md
+Depends: SEC-scratch-intermediates-sealed-segments cp1 (commit 5e89992c4)
+Owns: src/main/render.ts, src/main/ffmpeg.ts, src/main/scratch.ts, src/main/mmencOutput.ts, src/main/mix.ts, src/main/renderAudio.ts, tests, docs/SECURITY.md
 Must-not-touch: MMENC2 format, key handling rules, export defaults and output formats a user chose
 Design: planning/design/NO-PLAINTEXT-ON-DISK.md 3.3
 
-Goal: finish the sealed-scratch intermediates started in SEC-scratch-intermediates-j2k-wav.
+Goal: remaining checkpoints of SEC-scratch-intermediates-sealed-segments (cp1, the arrangement mixer, is done).
 
-Manager decisions (already made, by the agent, see planning/reports/SEC-scratch-intermediates-j2k-wav.md):
-- cp1 landed: a JPEG 2000 master of protected content (`hooks.privateDir` or `readsProtectedContent`) writes its FFV1 intermediate as sealed scratch (`scratchRouting`, `scratchReadable` in src/main/scratch.ts); `runFfmpegSealedSeekable` now resolves protected inputs with `localArgs`.
-- Loopback HTTP reader kept for probe/frame count/transcode (token in argv is the documented residual risk, same as Library streams); an `mmenc:` input via `scratchFfmpegRead` stays the stronger form for checkpoint 3.
-- The final audio mix (`audio.m4a`/wav in `work`, made by `renderAudio`) is still a plain file in the private work folder; cp2 must say so in SECURITY.md unless it is sealed as well.
+Manager decisions (already made by the agent):
+- cp2 difficulty found: `audioFile` is passed as a plain `-i` to about ten ffmpeg invocations in `runRender` (render.ts: composeArgs, sharedComposeArgs, the copy/mux runs at ~2254, 2400, 2553, 2575, 2612) and `runFfmpeg` cannot carry key pipes for inputs. Plan: add one input-lease-aware run wrapper (like `scratchRouting.run`, which already intercepts by file name) that rewrites `-i <audioFile>` into the `mmenc:` input group from `scratchFfmpegRead`/`scratchFfmpegTransform` and passes `inputLeases`; write `audioFile` as sealed NUT (pcm, or the encoded stream in a sealed MOV/NUT) instead of `audio.m4a`.
+- The encoded audio must stay byte/sample-identical to today's (`-c:a copy` of an encoded AAC needs a container that keeps the packets: sealed fragmented MOV/NUT, not PCM re-encode). Prove with a sample hash; if not provable, keep the documented exception.
+- Consult `senior-engineer` once for the wrapper design before implementing (new run path on protected media).
+
+- UPDATE 2026-11-15 (cp2 done for lossless): `localArgs` now resolves any scratch file named as `-i` to an `mmenc:` input (`registerScratchInputs`), so no wrapper is needed; PCM/FLAC final mixes are sealed NUT and proven sample-equal (renderAudioSealed.test.ts). AAC/MP3/Opus keep plain `audio.*`: a sequential sealed container loses the encoder-delay edit list (AAC copy had 1920 extra samples). Option for the remainder: seal the PCM mix and encode AAC inside each compose command (replace `-c:a copy` with `audioEncodeArgs(audioQ, MIX_SOURCE)` at each site; needs a hash-parity test against today's copied packets), or a sealed MOV with a `-use_editlist`-style trim proven equal. Keep the exception if neither is proven.
 
 Checkpoints
-1. In-app check for cp1 (left over): one protected-profile J2K export (adapt planning/app/checks/sec-sealed-adoption-split.mjs: protected Library folder, `window.api.addRenderJob(..., { j2k })`, poll the work/private folder for `j2k-intermediate.mov` and any plain file with an MP4/MOV marker; copy fixtures to a temp folder first; `MM_TEST_WINDOW_MODE=desktop`). Done when: check passes with real output, no plain intermediate seen.
-2. Per-track `track_i.wav` (render.ts `renderAudio`, ~547) on sealed scratch for protected exports: PCM in NUT through `scratchFfmpegWrite`; the concat step cannot take `mmenc:` entries in a concat-demuxer list, so use one `-i` per sequence entry with the concat filter (or concatenate the sequence once into one sealed NUT and use `-stream_loop` for repeats), via `scratchFfmpegRead`-style key pipes. Done when: a test shows the final mix samples are equal (framemd5 / sample hash) to today's for a loop-audio case, no `track_*.wav` in the work folder, lock mid-run fails without leftovers.
-3. Segments/composites with a concat-list reader, or a documented exception. Done when: grep shows the remaining `privateJobDir` callers equal the SECURITY.md exceptions.
+1. (lossless part DONE) Lossy final mix (AAC/MP3/Opus) sealed. Done when: same decoded samples as today in a protected export, no `audio.*` plain file in the work folder, a lock mid-run leaves nothing; otherwise the exception stays documented.
+2. Segments/composites/lanes as sealed fragmented MOV/NUT with one `-i mmenc:` per entry (or a sealed single-file join), one container at a time with a frame-exact parity test. Done when: `planning/app/checks/sec-sealed-j2k-intermediate.mjs` sees no plain file in staging and SECURITY.md lists no remaining render exceptions, or exactly the ones that could not be proven equal.
