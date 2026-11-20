@@ -2173,8 +2173,11 @@ function registerIpc(): void {
       throw new Error('That LUT file is too large or empty.')
     }
     if (!/\bLUT_3D_SIZE\b/i.test(text)) throw new Error('Not a 3D .cube LUT.')
+    // REVIEW-1.6.19 L1: the env override only exists under the test hooks (never in a packaged build).
     const testPath =
-      typeof process.env['MM_TEST_SAVE_LUT'] === 'string' && process.env['MM_TEST_SAVE_LUT'] ? process.env['MM_TEST_SAVE_LUT'] : null
+      testHooksOn(process.env, app.isPackaged) && typeof process.env['MM_TEST_SAVE_LUT'] === 'string' && process.env['MM_TEST_SAVE_LUT']
+        ? process.env['MM_TEST_SAVE_LUT']
+        : null
     let file = testPath
     if (!file) {
       const res = await dialog.showSaveDialog(win!, {
@@ -2191,6 +2194,8 @@ function registerIpc(): void {
     await writeFile(file, text, 'utf8')
     return { ok: true as const, name: path.basename(file) }
   })
+  /** .cube paths the LUT pick dialog returned; `library:lutImport` accepts only these (REVIEW-1.6.19 L2). */
+  const pickedLutPaths = new Set<string>()
   handle('media:pickFiles', async (_e, kind: 'media' | 'audio' | 'sampleRelink' | 'watermark' | 'lut') => {
     if (kind === 'watermark') {
       // Burn-in watermark image (FIX-REVIEW-1.6.16 M7): one picture file, never a protected / encrypted one.
@@ -2201,8 +2206,14 @@ function registerIpc(): void {
     }
     if (kind === 'lut') {
       // COLOUR-K6: Iridas/Adobe .cube LUTs (validated after pick in lutStore).
-      const test = typeof process.env['MM_TEST_PICK_LUT'] === 'string' && process.env['MM_TEST_PICK_LUT'] ? [process.env['MM_TEST_PICK_LUT']] : null
-      if (test) return test
+      const test =
+        testHooksOn(process.env, app.isPackaged) && typeof process.env['MM_TEST_PICK_LUT'] === 'string' && process.env['MM_TEST_PICK_LUT']
+          ? [process.env['MM_TEST_PICK_LUT']]
+          : null
+      if (test) {
+        for (const f of test) pickedLutPaths.add(f)
+        return test
+      }
       const res = await dialog.showOpenDialog(win!, {
         properties: ['openFile', 'multiSelections'],
         filters: [
@@ -2210,7 +2221,9 @@ function registerIpc(): void {
           { name: 'All files', extensions: ['*'] }
         ]
       })
-      return res.canceled ? [] : res.filePaths
+      if (res.canceled) return []
+      for (const f of res.filePaths) pickedLutPaths.add(f)
+      return res.filePaths
     }
     const answered = kind === 'audio' ? testPickAudio(process.env, app.isPackaged) : kind === 'sampleRelink' ? testPickSample(process.env, app.isPackaged) : kind === 'media' ? testPickMedia(process.env, app.isPackaged) : null
     if (answered) return answered
@@ -2378,9 +2391,16 @@ function registerIpc(): void {
   // COLOUR-K6: Library LUT catalog (built-ins + imported .cube under protected rules).
   handle('library:lutList', () => listLuts())
   handle('library:lutImport', async (_e, paths: unknown) => {
+    // REVIEW-1.6.19 L2: only paths the LUT pick dialog just returned (each usable once), never a protected file.
     const list = (Array.isArray(paths) ? paths : []).filter((p): p is string => typeof p === 'string' && p.length > 0)
     const out: Awaited<ReturnType<typeof importLutFile>>[] = []
-    for (const p of list) out.push(await importLutFile(p))
+    for (const p of list) {
+      if (!pickedLutPaths.delete(p) || isProtectedPath(p)) {
+        out.push({ ok: false, error: 'Choose the LUT file with the Import button.', code: 'not_picked' })
+        continue
+      }
+      out.push(await importLutFile(p))
+    }
     return out
   })
   handle('library:lutRemove', (_e, id: unknown) => (typeof id === 'string' ? removeLut(id) : { ok: false as const, error: 'Missing id' }))

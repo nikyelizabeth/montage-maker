@@ -522,7 +522,17 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     const d = seg.clip.dynamic
     const gradeCube = await ensureGradeCube(path.dirname(seg.file), seg.clip.grade)
     const ul = seg.clip.userLut
-    const userCube = ul?.id ? await ensureUserLutCube(path.dirname(seg.file), ul.id, ul.intensity ?? 1) : ''
+    const userLut = ul?.id ? await ensureUserLutCube(path.dirname(seg.file), ul.id, ul.intensity ?? 1) : { file: '' }
+    const userCube = userLut.file
+    if (userLut.dispose) {
+      // Protected-area LUT: its plain staging copy is removed with the segment's encode (also on failure).
+      const prev = dispose
+      const lutDispose = userLut.dispose
+      dispose = async () => {
+        await lutDispose()
+        await prev?.()
+      }
+    }
     const gradeFx = ffGrade(seg.clip.grade, gradeCube)
     const lutFx = ffUserLut(userCube)
     const lookFx = (w: number, h: number): string => ffLook(steps, w, h) + (d ? ffDynamic(d, w, h) : '')
