@@ -919,3 +919,4 @@
 2026-11-20 | QA-1.6.17-rerun | Agent: claude | see git log | done | npm test 6248/6238/0, test:native 128/126/0, health OK, qa:ui pr blocking 0, nightly 20 blocking visual (tracked), journeys flaky 2 of 3 runs (medium); follow-ups 0400z2za, 0400z2zb
 2026-11-20 | FIX-QA-1.6.17-journey-flakes | Agent: Claude | ad1815787 | done | both flakes were harness races (armed read after engine restart, File menu timing); retries added, strict checks kept, journeys 3 green runs after fix
 2026-11-20 | FIX-QA-1.6.17-nightly-video-baselines | Agent: Claude | 5e7d3a08b | done | 52 nightly visual fails were the deliberate Media GENERATORS row (no clipping, all themes readable); 52 rows refreshed, others restored, nightly re-run PASS blocking 0
+2026-11-20 | SEC-vault-session-key-wrap | Agent: Claude | see git log | done | cp1 slab wrap test 2/2; cp2 real main crash check PASS (no key in any dump), audio service/vault crash test 5/5
