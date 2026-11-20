@@ -1,36 +1,40 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: e191745cb 1.6.12 UIREVIEW-FIX-R12b-EP2-modulation-review re-promoted after completion
-Done: cp1 (883c48599, 43d546d92), cp2 (a9e0c4272, 66c3c7788), cp3 (484d2db57, 397a858b0); re-promotion check modulation* 30/30
-Next action: none - task done; follow-ups already queued (3712dbc, 3712dbb1)
+Last commit: ba6e05258 FIX-app-command-bindings-render-loop (fix on HEAD)
+Done: cp1, cp2 (re-promotion verified; commandBindingsMenu 2/2 re-run)
+Next action: none (task done)
 Failing: none
-Files in progress (uncommitted): none (pre-existing dirty planning/ and docs/ files from other tasks left alone)
+Files in progress (uncommitted): none
 
-# Task
 Status: done
-Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
+Overlap-ok: yes (fixes a lane B REACH-22 regression that crashes lane A's app)
 Model: opus
 Agents: claude-opus
-Id: R12b-EP2-modulation-finish
+Id: FIX-app-command-bindings-render-loop
 Release: 1.6.12
 Lane: A
-Size: large
-Depends: R12b-EP2-modulation
-Owns: native/audio-service/**/modulat*, native/audio-service/test/rt_test.cpp, src/shared/**/modulat*, src/renderer/**/music/**/modulat*, test/**/modulat*, docs/help/music/modulation*, planning/app/checks/mixer-modulation*.mjs, planning/reports/R12b-EP2-modulation-finish.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; src/shared/automation/** (automation API exposure needs the SECREVIEW); GPL SDKs
+Size: small
+Depends: none
+Owns: src/renderer/src/App.tsx, src/renderer/src/store/commands.ts, src/renderer/src/components/MenuBar*.tsx, src/renderer/src/components/menu*/**, test/commandBindings*.test.ts, test/commands*.test.ts, planning/reports/FIX-app-command-bindings-render-loop.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; src/shared/automation/**
 Patent: none known
-Tests: npm run typecheck; test/modulation*.test.ts; npm run test:native + RT soak (test-rt) when native/ changes; full npm test + npm run build before the last commit
+Tests: npm run typecheck; the commands/menu test files; harness planning/app/checks/mixer-modulation.mjs 1366x768 must pass again; full npm test + npm run build before the commit
 
-# Goal
-Finish EP-2 (parent report planning/reports/R12b-EP2-modulation.md, "Not done"): the two sources and pickers the parent left out, plus modulation visible in the arrangement.
+# Goal (CRITICAL: the app goes blank when a music project is created)
+Since lane B commit 06e3de4dd (REACH-22 "menu bind refresh"), `App` calls `useSyncExternalStore(subscribeBindings, getBindingsVersion)`
+(src/renderer/src/App.tsx:486). Every command register/unregister bumps the version and re-renders the WHOLE App; an effect
+cleanup that calls `registerCommands` -> `endBatch` (src/renderer/src/store/commands.ts:38) notifies again during the commit,
+so React throws "Maximum update depth exceeded" (#185) and unmounts the root. Seen 2026-11-15 by claude-opus: in a fresh
+profile, Home > New music > Create gives an empty #root; stack: forceStoreRerender <- endBatch <- commitHookEffectListUnmount.
+The previously passing check planning/app/checks/mixer-modulation.mjs (passAll at efb7d9303) now fails at its setup step.
 
 ## Checkpoints
-1. Plugin parameter picking: the Modulate picker lists a hosted plugin's parameters by name (the same parameter list the plugin automation lanes use), with a Base (0..100 %) control for the centre. Done when a unit test assigns a plugin parameter through the option list and test/modulationEngine shows the lane on the slot position with that parameter id.
-2. Audio follower (engine side): a follower reads the source track's level in the engine (control-rate envelope, attack/release, on the audio thread with no lock, allocation or IPC wait; pre-allocated per track) and drives its targets in the same combine rule (centre + depth * response). Only this source runs in the engine; every other source keeps the control-plane fold. Done when rt_test has a follower fixture (sidechain-like duck measured in dB, block sizes 64/128/333/480 identical), test:rt passes at 0/1/3 workers, offline render = real-time render, and the dialog offers Follower.
-3. Arrangement: a modulated parameter's automation lane shows the modulated curve as a read-only overlay (from the same `applyModulation` fold) with a "Modulated by <name>" chip. Done when a jsdom test renders the overlay and shots in 7 themes x 2 sizes are read.
+1. Move the bindings subscription out of App into the smallest component that resolves the menu rows (the menu bar / resolveMenu
+   consumer), so a binding change re-renders only the menus, never App or the studios. Keep REACH-22's behaviour (late-registered
+   player.* rows appear). If any effect re-registers commands on every render (unstable deps), make it register once (the H2b
+   ref pattern App already uses). Done when: a jsdom/unit test mounts the component that subscribes, registers/unregisters
+   commands from an effect cleanup, and sees no update loop; the menu shows a late-registered row.
+2. Done when `hw.ps1 check planning/app/checks/mixer-modulation.mjs 1366x768` is passAll again and
+   `hw.ps1 check planning/app/checks/mixer-modulation-overlay.mjs 1366x768` gets past its setup step.
 
-## Manager decisions (from the parent task)
-- Modulators that are functions of project time and project data (LFO, envelope, step, MIDI source) fold into ordinary automation lanes on the control plane (`applyModulation`, after `applyVcas`, at playbackSync and audio:render:start). The RT thread gets no new work for them; live = export by construction. Keep this; do not move them into the engine.
-- Combine rule (one for every parameter, normalised 0..1): clamp(lo, hi, centre + sum depth * response(out)); centre = automation lane, else the parameter's own value (fader 0 dB, track pan, insert value / mix, plugin slot mix), else the assignment base. Switching modulation off gives the automation back exactly.
-- Log / choice built-in parameters are written as hold points (no snapshot re-tessellation), 4x finer spacing.
-- Point budget: 16384 per lane, 131072 for all modulation; past the song end + 2 s the last value holds.
-- `music.modulation` stays HELD from the automation API until the SECREVIEW passes.
+## Manager decisions
+- Root-cause fix only (no try/catch around the store, no error boundary that hides it). One commit, [no major tag].

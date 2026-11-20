@@ -28,5 +28,8 @@ Two parts together:
 - Codex decision: `src/renderer/src/components/music/Arrangement.tsx` is outside the Owns line, but checkpoint 1 explicitly asks to make any per-render re-registering effect register once; it was the loop's trigger, so it is fixed here (14-line change). `src/renderer/src/components/MenuBarBindings.tsx` matches `MenuBar*.tsx`. The test is `test/commandBindingsMenu.test.ts` (matches `commandBindings*`).
 - Not committed: pre-existing dirty paths (planning/* line-ending noise, test/fixtures/ui-feature-inventory.json) were already dirty on entry.
 
+## Re-promotion note (2026-11-20, claude-opus)
+The task was promoted again after completion. Verified: fix ba6e05258 is an ancestor of HEAD; the bindings subscription lives only in `MenuBarBindings.tsx:17` (none in App), `Arrangement.tsx:634` still registers with `[inView]` deps. Re-run `test/commandBindingsMenu.test.ts`: tests 2, pass 2, fail 0. No code change, no new task. Result: done.
+
 ## Follow-ups
 None required. The mixer-modulation-overlay shots/host param list follow-up (3712db) can now run.
