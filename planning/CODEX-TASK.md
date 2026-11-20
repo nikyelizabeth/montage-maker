@@ -1,28 +1,18 @@
-﻿## STATE (updated 2026-11-19 by Claude)
-Last commit: 0954bc0b8
-Done: cp1 (via 019d48561, sec:cookie re-run PASS), cp3, cp4 (c26db6fca)
-Next action: none; cp2 capture screenshot is owner-attended
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
-Status: done
+﻿Status: done
 Model: sonnet
-Id: SEC-packaged-runtime-capture-cookie
-Release: 1.6.11
+Id: 3600s3h3b
+Release: 1.6.12
 Lane: A
 Size: small
-Depends: SEC-hardening-electron-ffmpeg-capture-dumps-e
-Owns: planning/reports, planning/app/checks, docs/SECURITY.md, tests
-Must-not-touch: encryption formats, key handling, public release/signing (owner), export defaults, FFmpeg build, `dist:stable`
+Depends: 3600s3h3; owner has produced a public-safe FFmpeg build (profile public-safe) in vendor\ffmpeg-public-safe or equivalent
+Owns: docs/SECURITY.md, docs/HANDOFF.md, scripts/ffmpeg/audit (only if the audit needs a path argument)
+Must-not-touch: MMENC2 format, key handling rules, vendor\ffmpeg (full GPL dev build)
 
-# Manager decisions (already made)
-- Fuses and `--mm-helper` wipe/watchdog already verified on the dev build (`npm run sec:fuses`, `npm run sec:helpers`); do not redo.
-- Use the dev channel build only (`dist-dev/win-unpacked/Montage Maker Dev.exe`), isolated MONTAGE_USER_DATA under %TEMP%, desktop window mode (never foreground).
+Goal: finish checkpoint 2 and 3 of 3600s3h3. The dev vendor ffmpeg is the full GPL build, so `npm run ffmpeg:audit` public-safe FAILs by design (176 disallowed encoders, --enable-gpl/libx264/libx265). cp1 (mmencOutput.test.ts 10/10) is already verified.
 
-# Checkpoints
-1. Start the packaged dev exe with isolated user data; confirm Browser cookie encryption works (a cookie set in the Browser survives restart and the cookie store file does not contain the plain value). Done when the report has the verbatim result.
-2. With a protected profile, take a screenshot of the real desktop at the lock screen: the app window must be blank/excluded (capture protection default on); unlocked app is still capturable. Done when the report has both screenshot paths.
-3. Review the `GrantFileProtocolExtraPrivileges` fuse: if the renderer does not need file:// extra privileges, set it Disabled in scripts/dist config and re-run `npm run sec:fuses`; otherwise record why it stays on in docs/SECURITY.md.
-4. Update the "Open" line in docs/SECURITY.md.
-Proof: report planning/reports/SEC-packaged-runtime-capture-cookie.md.
+Checkpoints
+1. Done when `npm run ffmpeg:audit` public-safe PASSes against the public-safe build, and the mmenc protocol (`ffmpeg -h protocol=mmenc`) is present in it.
+2. Done when a byte scan of a sealed output written by that build shows no plaintext marker (reuse test/mmencOutput.test.ts approach).
+3. Done when HANDOFF + SECURITY wording is confirmed and SEC-scratch-intermediates-rest is marked runnable.
+
+Manager decisions: agents never run a full FFmpeg rebuild; the owner/manager supplies the public-safe binary. If it does not exist, report `Result: waiting` and do nothing else.
