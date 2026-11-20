@@ -39,3 +39,6 @@ planning/app/shots/strip-sidechain-review-gate-missing-{mirage,light,hc}-{1366x7
 ## Deviations / follow-ups
 - No second UIREVIEW (review-loop cap, manager decision). None queued.
 - A very long track name can still exceed three columns; the tooltip and the note carry the full reason.
+
+## Re-promotion note (2026-11-20, Agent: claude-opus)
+The runner promoted this task again after it was done. Fix 677b91298 is on HEAD (`git merge-base --is-ancestor 677b91298 HEAD` exit 0); `node --import ./test/ts-hooks.mjs --test test/stripKeySource.test.tsx` re-run: tests 3, pass 3, fail 0. No code change; review-loop cap, so no new task. Result: done.

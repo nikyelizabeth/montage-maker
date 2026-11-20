@@ -1,44 +1,37 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: 117b5bdca FIX-R12b-strip-core-review (fix, on HEAD); this session = re-promotion note only
-Done: 1, 2, 3, 4, 5 (all, in 117b5bdca); re-verified stripThumb 4/4 on HEAD
-Next action: none; task done (review-loop cap, no follow-up)
+Last commit: 677b91298 1.6.12 mix: FIX-R12b-strip-sidechain-review (Claude)
+Done: cp1, cp2, cp3 (in 677b91298); re-promotion verified (stripKeySource 3/3)
+Next action: none — task done
 Failing: none
-Files in progress (uncommitted): none of mine (entry-dirty paths left untouched)
+Files in progress (uncommitted): none
 
 # Task
-
 Status: done
 Model: opus
 Agents: claude-opus
-Id: FIX-R12b-strip-core-review
+Id: FIX-R12b-strip-sidechain-review
 Release: 1.6.12
 Lane: A
 Size: small
-Depends: UIREVIEW-R12b-strip-core
-Owns: src/renderer/src/components/music/fx/stripThumb.tsx, src/renderer/src/components/music/insertStrip.css, src/shared/music/stripThumb.ts, test/stripThumb.test.ts, planning/app/checks/r12b-strip-core.mjs, docs/help/music/strip-mid-side.md, planning/reports/FIX-R12b-strip-core-review.md
-Must-not-touch: native/, src/main/automation/, src/shared/automation/, src/renderer/src/ui/ (shared SegmentedControl stays as is), planning/reports/fidelity/SIGNOFF.md, any baseline
+Depends: UIREVIEW-R12b-strip-sidechain-finish
+Owns: src/renderer/src/components/music/fx/InsertEditor.tsx, src/renderer/src/components/music/insertStrip.css, test/stripKeySource.test.tsx, planning/app/checks/strip-sidechain-key.mjs, planning/app/checks/uireview-strip-sidechain-key.mjs, planning/app/shots/strip-sidechain-*.png, planning/reports/FIX-R12b-strip-sidechain-review.md
+Must-not-touch: native/**; src/shared/** (keyRouting logic is correct); stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c
 Patent: none known
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/stripThumb.test.ts (+ full npm test before the last commit: CSS change rule 2026-11-10 00:50)
+Tests: node --import ./test/ts-hooks.mjs --test test/stripKeySource.test.tsx; npm run typecheck; FULL npm test before the commit (CSS change, manager rule 2026-11-10); harness shots (desktop mode)
 
 # Goal
-Fix the medium differences in planning/reports/UIREVIEW-R12b-strip-core.md for the "Effects on <track>" dialog: strip thumbnails and the Stereo mode segmented control. Add no features and keep the shared SegmentedControl and the tokens.
+Fix the findings of planning/reports/UIREVIEW-R12b-strip-sidechain-finish.md in the Key source picker of the compressor/gate insert editor.
 
-## Platform fit
-- Reuses: the shared SegmentedControl, the fx-param editor grid, and tokens.
-- Registers: nothing new.
-- Specialised: the strip thumbnail only.
-- New shared pattern: none.
+# Findings to fix
+1. MEDIUM â€” a stored key that does not play shows "Missing t" in the closed select (label "Missing track (not playing)" clipped by the 93 px cell at 1366x768 and 1440x900, all 7 themes); no warning styling, reason only in the tooltip. Evidence: planning/app/shots/strip-sidechain-review-gate-missing-*-{1366x768,1440x900}.png.
+2. LOW (same cell) â€” the select ends 4 px before the "Key high-pass" label; its focus ring nearly touches the label (strip-sidechain-review-focus-*.png).
 
-## Checkpoints
-1. **Stereo mode on one line (review #1, medium).** "Stereo / Mid only / Side only" stays on one line at 1366x768 and 1440x900, at the same height as Detector (Peak / RMS) beside it, with a clear gap (>= the grid gap token) before Dry/wet. Use insertStrip.css only. For example, `.fx-param[data-wide]` spans enough columns for its content, or its segmented buttons get `white-space: nowrap` with the cell growing (`grid-column: span 3` or `1 / -1` when needed). Do not shorten the labels and do not edit the shared ui/ component. Check the gate and parametric EQ editors too, since they share the same grid. Done when: editor-side shots at both sizes (mirage + light + hc), Read by you, show single-line choices at Detector height in all three editors.
-2. **Bypassed thumbnail evidence (review #2, medium).** The harness bypasses one row (for example the gate) and shoots `r12b-strip-rows-bypassed-<theme>-<size>.png` in all 7 themes. The bypassed curve must be clearly grey and still visible in Light and HC, and different from the active accent curve. If `--muted` is too faint in any theme, use a stronger existing token. Done when: you Read the bypassed shots in all 7 themes and record one line per theme in the report.
-3. **M/S tag never hides the curve end (review #3, low, if cheap).** When the curve's last point is in the bottom-right tag area (for example an EQ low-pass in Side only), place the tag top-right. Decide the corner in shared/music/stripThumb.ts (pure) and add a unit test in test/stripThumb.test.ts.
-4. **Keyboard (review #4, low).** The harness checks that Tab reaches the Stereo mode group and Right arrow moves Stereo -> Mid only (one undo step). Record the result.
-5. Re-shoot `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/r12b-strip-core.mjs 1366x768` and `1440x900` after `npm run build`. Read the new images and write planning/reports/FIX-R12b-strip-core-review.md with a before/after table (review # | before | after | fixed?). Update docs/help/music/images/strip-stereo-mode.png (`npm run help:shot`) if it changed, and commit the shots with `git add -f`.
+# Manager decisions (already made by the reviewer)
+- Keep the shared ui `Select` and the stored key (never drop it); keep the tooltip + aria-description reason.
+- Make the not-playing state readable in the closed control: e.g. give the Key source cell more width (span 2 like `.fx-param[data-wide]`) and/or a short closed label such as "<name> â€” not playing", plus a warning style from existing tokens (e.g. the field's error/warning state of the shared component) on the select while `data-problem` is set. Pick the variant that fits both sizes without clipping; no new raw colours.
+- No second UIREVIEW (review-loop cap: this is not a blocking/major defect). Self-review with shots instead.
 
-Review-loop cap (CURRENT-RULES 2026-11-10 04:20 and owner 2026-11-13 03:33): no second UIREVIEW for this fix unless a blocking/major defect remains. Minor polish goes to the queue-hold polish backlog.
-
-## Manager decisions (keep them)
-- Reviewer decision: Key input "External" (with no source to pick) stays as it is. Help already says it keys from the effect's own input, and 3712aa adds the source picker. Do not hide it here.
-- Reviewer decision: the mixer strip insert list does not need an M/S hint. That is out of scope.
-- Mid/side is an appended stereoMode choice on the existing processors (builder decision, R12b-strip-core). Do not change the parameter format.
+# Checkpoints
+1. Picker cell readable. Done when: `node --import ./test/ts-hooks.mjs --test test/stripKeySource.test.tsx` has a case asserting the not-playing control carries the warning state (data-problem + the shared component's warning/invalid attribute) and the full not-playing text, passes; `npm run typecheck` clean.
+2. Shots. Done when: `planning/hw.ps1 check planning/app/checks/uireview-strip-sidechain-key.mjs 1366x768` and `1440x900` both `passAll: true`, the check additionally asserts the closed select shows its whole label (`scrollWidth <= clientWidth` or measured text fits) and the gap to "Key high-pass" is >= 8 px; Read gate-missing in mirage, light, hc at both sizes and confirm "not playing" is fully visible.
+3. Full `npm test` passes; report planning/reports/FIX-R12b-strip-sidechain-review.md with a before/after table; one commit ending `(Claude)`.
