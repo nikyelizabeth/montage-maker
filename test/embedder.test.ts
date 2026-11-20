@@ -10,7 +10,7 @@ import { LibraryStore } from '../src/main/library/store'
 import { VEC_DIM, quantise, type QVec } from '../src/main/library/vectors'
 import { frameTimes, meanUnit, modelKey, needsEmbedding, orphanVectorIds, refineNearDuplicates, usableVectors, zeroShotTags, type VocabVec } from '../src/main/index/semantic'
 import type { Asset, DomainIndex } from '../src/shared/library'
-import { analysisTerms, mergeAnalysis, type MediaAnalysis } from '../src/shared/mediaIndex'
+import { analysisTerms, getAnalyser, mergeAnalysis, type MediaAnalysis } from '../src/shared/mediaIndex'
 import { VOCABULARY, promptFor } from '../src/shared/vocabulary'
 
 const MODEL = { id: 'clip-test', revision: 'r1' }
@@ -301,4 +301,10 @@ test('lock between embedding and saving writes no vector file', async () => {
 test('the vocabulary is non-trivial and has no duplicates', () => {
   assert.ok(VOCABULARY.length >= 250 && VOCABULARY.length <= 340, `vocabulary has ${VOCABULARY.length} words`)
   assert.equal(new Set(VOCABULARY).size, VOCABULARY.length)
+})
+
+test('library-semantic analyser is registered on the shared analysis-cache (CLIP vectors stay per-domain)', () => {
+  const reg = getAnalyser('library-semantic')
+  assert.ok(reg && reg.sink === 'library-asset' && reg.status === 'active')
+  assert.equal(getAnalyser('library-tier1')?.version, 2)
 })

@@ -8,6 +8,7 @@ import { DEFAULT_QUERY, INDEX_VERSION, migrateIndex, queryAssets, type Asset } f
 import {
   ANALYSIS_VERSION,
   BLUR_LIMIT,
+  LIBRARY_TIER1_ANALYSER,
   NEAR_DUPLICATE_BITS,
   QUALITY_FRAMES,
   QUALITY_H,
@@ -15,23 +16,36 @@ import {
   analysisTerms,
   brightnessOf,
   buildAnalysis,
+  clearAnalyserRegistryForTests,
   complement,
+  contentAnalyserKey,
+  contentAnalyserStorage,
   dHash,
+  ensureBuiltinAnalysers,
+  getAnalyser,
   groupNearDuplicates,
   hamming,
+  isStaleAnalyserGeneration,
   keyframesFor,
   laplacianVariance,
   lengthClass,
+  libraryPassAnalyserIds,
+  listAnalysers,
   mergeAnalysis,
   needsAnalysis,
+  putAnalysisEntry,
   qualityOf,
+  queryAnalysisEntry,
+  registerAnalyser,
   resolutionClass,
   paceOf,
   parseLoudness,
   parseSceneLog,
   parseSilenceLog,
+  type AnalysisCacheMaps,
   type MediaAnalysis
 } from '../src/shared/mediaIndex'
+import { analysisCacheKey, analysisStorage, registerMusicAnalyserKeys } from '../src/shared/music/analysis'
 
 test('scene, silence and loudness logs are parsed', () => {
   const scenes = '[Parsed_showinfo_3 @ 0x1] n:   0 pts:  60 pts_time:2.0 ...\n[Parsed_showinfo_3 @ 0x1] n: 1 pts: 70 pts_time:2.2\n[Parsed_showinfo_3 @ 0x1] n: 2 pts: 300 pts_time:10.5'
@@ -214,4 +228,54 @@ test('a real FFmpeg run finds the cut, the silence, the brightness and the loudn
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test('shared analysis-cache: register + query; protected isolation; stale generation', () => {
+  clearAnalyserRegistryForTests()
+  ensureBuiltinAnalysers()
+  registerMusicAnalyserKeys()
+
+  const tier1 = getAnalyser('library-tier1')
+  assert.ok(tier1 && tier1.version === ANALYSIS_VERSION && tier1.sink === 'library-asset' && tier1.status === 'active')
+  assert.equal(getAnalyser('scene-detect')?.status, 'reserved')
+  assert.equal(getAnalyser('key-chords-tempo')?.sink, 'analysis-caches')
+  assert.ok(libraryPassAnalyserIds().includes(LIBRARY_TIER1_ANALYSER.id))
+  assert.ok(listAnalysers().some((a) => a.id === 'ocr' && a.status === 'reserved'))
+
+  const content = 'a'.repeat(64)
+  const analyser = { id: 'key-chords-tempo', version: 1 }
+  const openRef = { contentIdentity: content, analyser, protected: false, hopSize: 1 }
+  const protRef = { contentIdentity: 'b'.repeat(64), analyser, protected: true, hopSize: 1 }
+  assert.equal(contentAnalyserKey(content, analyser, 1), analysisCacheKey({ contentHash: content, analyser, hopSize: 1 }))
+  assert.equal(contentAnalyserStorage(false), analysisStorage({ protected: false }))
+  assert.equal(contentAnalyserStorage(true), analysisStorage({ protected: true }))
+
+  const caches: AnalysisCacheMaps<{ n: number }> = { shared: new Map(), private: new Map() }
+  putAnalysisEntry(caches, openRef, { n: 1 })
+  putAnalysisEntry(caches, protRef, { n: 2 })
+  assert.deepEqual(queryAnalysisEntry(caches, openRef), { n: 1 })
+  assert.deepEqual(queryAnalysisEntry(caches, protRef), { n: 2 })
+  assert.equal(caches.shared.has(contentAnalyserKey(protRef.contentIdentity, analyser, 1)), false, 'protected never in shared')
+  assert.equal(caches.private.has(contentAnalyserKey(content, analyser, 1)), false, 'open never forced into private')
+  // Wrong bucket / cross-leak: entry only in the other map → null (S1 isolation)
+  const leaked = contentAnalyserKey(protRef.contentIdentity, analyser, 1)
+  caches.shared.set(leaked, { n: 99 })
+  caches.private.delete(leaked)
+  assert.equal(queryAnalysisEntry(caches, protRef), null)
+
+  const staleKey = contentAnalyserKey(content, { id: 'key-chords-tempo', version: 2 }, 1)
+  caches.shared.set(staleKey, { n: 3 })
+  assert.equal(queryAnalysisEntry(caches, openRef)?.n, 1, 'current generation still readable')
+  assert.equal(queryAnalysisEntry(caches, { ...openRef, analyser: { id: 'key-chords-tempo', version: 2 } })?.n, 3)
+  assert.equal(isStaleAnalyserGeneration({ id: 'key-chords-tempo', version: 2 }), true)
+  assert.equal(isStaleAnalyserGeneration({ id: 'key-chords-tempo', version: 1 }), false)
+  assert.equal(isStaleAnalyserGeneration({ id: 'library-tier1', version: 1 }, LIBRARY_TIER1_ANALYSER), true)
+
+  registerAnalyser({ id: 'unit-test-only', version: 1, sink: 'analysis-caches', status: 'hook', label: 'unit' })
+  assert.equal(getAnalyser('unit-test-only')?.label, 'unit')
+  clearAnalyserRegistryForTests()
+  ensureBuiltinAnalysers()
+  registerMusicAnalyserKeys()
+  assert.equal(getAnalyser('unit-test-only'), undefined)
+  assert.ok(getAnalyser('library-tier1'))
 })

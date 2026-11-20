@@ -1,8 +1,17 @@
-import { ANALYSIS_VERSION, currentTranscriber, mergeAnalysis, needsAnalysis, MAX_TRANSCRIPT_SEGMENTS } from '../../shared/mediaIndex'
+import {
+  ANALYSIS_VERSION,
+  LIBRARY_TIER1_ANALYSER,
+  currentTranscriber,
+  ensureBuiltinAnalysers,
+  getAnalyser,
+  mergeAnalysis,
+  needsAnalysis,
+  MAX_TRANSCRIPT_SEGMENTS
+} from '../../shared/mediaIndex'
 import { isProtectedPath, sourceKey, type Asset, type DomainIndex } from '../../shared/library'
 import { keyring } from '../keyring'
 import { StrictModeError } from '../protectedPaths'
-import { analyse } from './analyse'
+import { analyse, analysePassAnalyser } from './analyse'
 import { indexGuard } from './commit'
 import { assetSrc } from './service'
 import type { LibraryStore } from './store'
@@ -10,8 +19,17 @@ import type { LibraryStore } from './store'
 /**
  * Local media analysis of one Library item (a phase of the preparation loop, see prepare.ts). FFmpeg reads the
  * file once at background priority; its log and a few raw grey samples are parsed in memory. Nothing is written
- * to disk by this code: the result goes onto the asset, inside the item's own (possibly encrypted) index.
+ * to disk by this code: the result goes onto the asset, inside the item's own (possibly encrypted) index
+ * (shared analysis-cache sink `library-asset`; ADR-005 forbids a second cache store).
  */
+
+/** True when the stored Library analysis generation matches the registered `library-tier1` analyser. */
+export function libraryAnalysisGenerationCurrent(a: { analysis?: { v?: number } | undefined }): boolean {
+  ensureBuiltinAnalysers()
+  const reg = getAnalyser(LIBRARY_TIER1_ANALYSER.id)
+  const want = reg?.version ?? LIBRARY_TIER1_ANALYSER.version
+  return (a.analysis?.v ?? 0) === want && analysePassAnalyser().version === want
+}
 
 /**
  * The next item that needs analysing, or null. Items in protected areas are only picked while their area is unlocked,
@@ -38,6 +56,7 @@ const friendly = (err: unknown): string => {
  * (it is picked again later). Failures are recorded once, so a bad file is not retried in a loop.
  */
 export async function indexAsset(s: LibraryStore, ix: DomainIndex, a: Asset, signal: AbortSignal): Promise<'done' | 'stopped' | 'changed'> {
+  ensureBuiltinAnalysers()
   const file = assetSrc(s, a)
   const base = { source: sourceKey(a), version: a.version }
   const unlocked = (): boolean => !ix.domain || keyring.isUnlocked(ix.domain, 'area')

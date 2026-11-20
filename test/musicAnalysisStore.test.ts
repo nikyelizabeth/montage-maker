@@ -4,7 +4,8 @@ import {
   beatGrid, clearPrivate, correctionOf, createMusicStore, effectiveMusic, loadPrivateRecord, loadShared, musicKey, privateRecord, setCorrection, snapshotShared,
   storeDetection, storedCorrection, storedDetection, validateCorrection
 } from '../src/shared/music/musicAnalysisStore'
-import { analysisCacheKey, validateAnalysisData } from '../src/shared/music/analysis'
+import { analysisCacheKey, registerMusicAnalyserKeys, validateAnalysisData } from '../src/shared/music/analysis'
+import { getAnalyser, queryAnalysisEntry } from '../src/shared/mediaIndex'
 import type { MusicDetection } from '../src/shared/music/musicDetect'
 
 /** NF-6 cp2: detection cache location, user corrections and persistence of the shared entries only. */
@@ -145,4 +146,17 @@ test('R14-beats: onsets/downbeats stored with the detection; beat and bar correc
   assert.ok(loadPrivateRecord(s, prot, JSON.parse(JSON.stringify(rec))))
   assert.deepEqual(storedCorrection(s, prot)?.beats, [0, 24500])
   assert.deepEqual(storedDetection(s, prot)?.onsets, [100, 24100, 48100])
+})
+
+test('music analysers register on the shared analysis-cache; query respects protected bucket', () => {
+  registerMusicAnalyserKeys()
+  assert.equal(getAnalyser('key-chords-tempo')?.status, 'active')
+  assert.equal(getAnalyser('loop')?.sink, 'analysis-caches')
+  const s = createMusicStore()
+  storeDetection(s, open, det, LEN)
+  storeDetection(s, prot, det, LEN)
+  const analyser = { id: 'key-chords-tempo', version: 1 }
+  assert.ok(queryAnalysisEntry(s.caches, { contentIdentity: open.contentHash, analyser, protected: false, hopSize: 1 }))
+  assert.ok(queryAnalysisEntry(s.caches, { contentIdentity: prot.contentHash, analyser, protected: true, hopSize: 1 }))
+  assert.equal(queryAnalysisEntry(s.caches, { contentIdentity: prot.contentHash, analyser, protected: false, hopSize: 1 }), null)
 })
