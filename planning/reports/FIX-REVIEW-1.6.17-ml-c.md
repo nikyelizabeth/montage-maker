@@ -29,5 +29,10 @@ planning/CODEX-LOG.md, planning/CODEX-TASK.md (pre-existing edits), planning/app
 - Run `npx install-electron` (or `node node_modules/electron/install.js`) in montage-maker-dev and confirm `node_modules/electron/dist/electron.exe` exists, then re-promote this task.
 - Durable fix (outside this task's Owns, so not done here): add `"postinstall": "install-electron"` (or an `electron:install` script) to package.json so `npm ci` — including the release script's clean checkout — fetches the binary again with electron >= 45.4. Lane B's worktree and the main checkout are probably affected the same way after their next `npm ci`.
 
+## Session 3 (2026-11-20, claude-opus)
+- Glob `node_modules/electron/dist/electron.exe`: no files found — binary still absent, task not re-armed by the manager.
+- `npx install-electron` — refused again (dontAsk). No package.json script installs Electron; adding one just to run the refused command would get around the permission denial (and package.json is outside Owns), so not done.
+- No checkpoint can run without Electron (cp1-cp3 are all harness runs). Result: waiting (third time). Per the runner rule this task should move to queue-hold until the manager runs `npx install-electron` in montage-maker-dev.
+
 ## Follow-ups
 None new; this task stays `Status: ready`.
