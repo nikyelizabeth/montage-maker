@@ -1,4 +1,14 @@
-# CODEX-REPORT — MX5d-plugin-reported-gain-reduction
+# CODEX-REPORT — UIREVIEW-UI-builtin-fx-editors-dynamics-time
+Agent: claude-opus
+Result: done
+
+## Journey status
+Review only; no product code changed, no journey stage changed.
+Verdict FAIL: 0 high, 5 medium, 4 low. Fix task planning/queue/3589i1a-FIX-UI-builtin-fx-editors-dynamics-time-review.md.
+Full report: planning/reports/UIREVIEW-UI-builtin-fx-editors-dynamics-time.md
+Tests: none (review only).
+
+# Previous: MX5d-plugin-reported-gain-reduction
 Agent: claude
 Result: done
 
