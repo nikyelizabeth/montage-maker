@@ -1,46 +1,36 @@
 ﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: 2bbecedb2 UIREVIEW-MX2i-monitoring-panel: stale re-promotion closed, already done 2026-11-13 (0d53648c5; fix e8d47a22a; leftovers 3586b4e1b in queue-hold); STATE and Status done (claude-opus)
-Done: stale re-promotion closed. UIREVIEW-MX2j-solo-mode was finished 2026-11-13 in 395075e06 (report planning/reports/UIREVIEW-MX2j-solo-mode.md: PASS, 0 high/0 medium/5 low; 7 themes + 1440x900 + 150% read; no fix task needed). Checkpoints 1-3 are covered by that commit.
-Next action: none; runner picks the next queue file. Manager: delete planning/queue/3586b4ea-MX2j-afl-pfl-solo-playback-wiring.md (parent task already done 2026-11-13, 7d2cff72 + 0743b618 + 4f4f5e70; it will otherwise be re-promoted stale).
+Last commit: eef07a7af UIREVIEW-MX2j-solo-mode: stale re-promotion closed, already done 2026-11-13 (395075e06, PASS); STATE and Status done (claude-opus)
+Done: stale re-promotion closed. UIREVIEW-ST6c-timecode-sync-app-wiring-and-ui was finished in 32ee25ef4 (report planning/reports/UIREVIEW-ST6c-timecode-sync-app-wiring-and-ui.md: FAIL, 0 high/2 medium/5 low, 14 shots read; fix task 3587cb1a). Fix round done in 432c32167 (FIX-ST6c-review); re-review 41ce6d84a (UIREVIEW-ST6c-fix: PASS, 0 high/0 medium/5 low; polish to queue-hold/3587cb1c). Checkpoints 1-4 are covered by those commits.
+Next action: none; runner picks the next queue file. Manager: delete stale planning/queue/3587cb-ST6c-timecode-sync-app-wiring-and-ui.md (done cf40b6466, follow-up ST6c2), 3587cb1a-FIX-ST6c-review.md (done 432c32167), 3587cb1b-UIREVIEW-ST6c-fix.md (done 41ce6d84a), 3587cc-ST6c2-mtc-leader-native-send-and-drift-run.md (done 8367389df), 3587cc1-UIREVIEW-ST6c2.md (done d84971f63); they will otherwise be re-promoted stale.
 Failing: none (no code changed; no tests run for this closure)
-Files in progress (uncommitted): none of mine. Pre-existing dirty paths (CODEX-LOG.md, planning/app/checks/*, planning/app/shots/*, deleted ALERT-A-stray-renderer-music-folder.md, etc.) left uncommitted.
+Files in progress (uncommitted): none of mine. Pre-existing dirty paths (CODEX-LOG.md, planning/app/checks/*, planning/app/shots/*, deleted planning/queue/* entries, deleted ALERT-A-stray-renderer-music-folder.md, etc.) left uncommitted.
 
 # Task
 
 Status: done
-Output: already done 2026-11-13 (395075e06)
+Output: already done (32ee25ef4; fix 432c32167; re-review 41ce6d84a PASS)
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-MX2j-solo-mode
+Id: UIREVIEW-ST6c-timecode-sync-app-wiring-and-ui
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: MX2j-afl-pfl-solo-playback-wiring
-Owns: planning/reports/UIREVIEW-MX2j-solo-mode.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Depends: ST6c-timecode-sync-app-wiring-and-ui
+Owns: planning/reports/UIREVIEW-ST6c-timecode-sync-app-wiring-and-ui.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
 Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screen: Music Studio > Tools > Monitoring panel, Speakers box, new **Solo mode** control (In place / AFL / PFL) and Ctrl K "Solo mode: In place / AFL / PFL".
-Targets: no board shows a monitoring section; nearest is planning/designs/concept/MixerV2.png. Judge on consistency with the rest of the panel (Speakers Main/Alt, Cue mix selector) and usability.
-Evidence: planning/app/shots/mx2j-monitor-solo-{mirage,studio,hardware,light,gray,pink,hc}-1366x768.png, mx2i-monitor-mirage-1440x900.png, mx2i-monitor-mirage-1366x768@150.png, and planning/reports/MX2j-afl-pfl-solo-playback-wiring.md. Re-shoot if needed with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/mx2i-monitor-panel.mjs`.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Settings > Audio > Sync (timecode source, LTC reader/leader, chase settings, status line, Test loopback).
+Target: planning/designs/concept/SettingsV2.png (settings layout). Evidence: the shots listed in planning/reports/ST6c-timecode-sync-app-wiring-and-ui.md (every theme: mirage, studio, hardware, light, gray, pink, hc; 1366x768 + 1440x900). Take missing shots with the existing check script via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>`.
 
-UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons with different behaviour; priority tier; unclear labels/tooltips (are "AFL"/"PFL" understandable with their tooltips?); Ctrl K access; 1366x768 usability; keyboard/focus; every theme readable.
+UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons; priority tier (sync is Rare: settings + Ctrl K); unclear labels (e.g. "varispeed" must say video player only; the audio engine has no varispeed); Ctrl K access for the two commands; honest UI (no control that does nothing); one Sync section only (MIDI clock/MTC + LTC, not two); 1366x768 usability; keyboard/focus; all themes readable.
 
 ## Checkpoints
-1. Read every app shot listed (all 7 themes) and MixerV2.png yourself; check standing owner rules in planning/CURRENT-RULES.md (menu row, help text behind "?"/tooltips, tokens).
-   Done when: the report lists each image read.
-2. Write planning/reports/UIREVIEW-MX2j-solo-mode.md: verdict PASS or FAIL, then a table element | expected | app | difference | severity, plus the UX table.
-   Done when: report committed (git add -f).
-3. If any high or medium finding: write ONE fix task `planning/queue/3586b4ea1a-FIX-MX2j-solo-mode-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from MX2j's MonitorPanel/musicMonitor/styles monitor rules/help/check script, Depends: UIREVIEW-MX2j-solo-mode) listing every difference with its done-when (re-shoot + Read images + compare). Review-loop cap: no further UIREVIEW after that fix (leftovers go to queue-hold). Then set Status: done.
-   Done when: fix file exists or verdict PASS; Status: done.
-Never change product code in this task.
-
-## Manager decisions already made (Claude decisions, MX2j)
-- Exports never follow AFL/PFL; they keep the in-place solo rule.
-- The solo bus goes to the main monitor bus only; Solo mode therefore lives in the Speakers box.
-- No default keyboard shortcut for monitoring commands (Ctrl K only).
-- Monitor settings (incl. solo mode) are per window session, not saved in the project.
-- `soloExclusive` has no UI yet (no fake control).
+1. Read the board PNG and EVERY app shot yourself. Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, help text behind "?", tokens, all-themes gate).
+2. Write planning/reports/UIREVIEW-ST6c-timecode-sync-app-wiring-and-ui.md: verdict PASS or FAIL, table element | board | app | difference | severity, MISSING items with reasons, and a usability table.
+3. Any high/medium: write ONE fix task `planning/queue/3587cb1a-FIX-ST6c-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns from the parent, Depends: UIREVIEW-ST6c-timecode-sync-app-wiring-and-ui) with each difference, done-when (re-shoot + Read both images + compare) and the line that review `3587cb1b-UIREVIEW-ST6c-fix` follows it. Review-loop cap: one review + one fix round. Then Status: done.
+4. PASS: Status: done. The manager writes SIGNOFF.
+Never change product code in this task. Commit the report (git add -f).
 
 ## Closure note (claude-opus, 2026-11-19)
-Stale re-promotion of an already finished task (same pattern as 2bbecedb2, 64b194bed, 88395ba4b). Report planning/reports/UIREVIEW-MX2j-solo-mode.md committed in 395075e06 (PASS, 5 low findings, no fix task). Not re-reviewed. No code changed, no new queue file. Manager: delete planning/queue/3586b4ea-MX2j-afl-pfl-solo-playback-wiring.md (stale, already done). CODEX-LOG.md is dirty from before this session, so the log line is not committed here: `2026-11-19 | UIREVIEW-MX2j-solo-mode | Agent: claude-opus | (this commit) | done | stale re-promotion closed; already done 2026-11-13 (395075e06, PASS)`.
+Stale re-promotion of an already finished task (same pattern as eef07a7af, 2bbecedb2, 64b194bed, 88395ba4b). Report committed in 32ee25ef4 (FAIL, 2 medium); fix 432c32167; re-review 41ce6d84a PASS. Not re-reviewed (review-loop cap: one review + one fix round already used). No code changed, no new queue file. Manager: delete the stale 3587cb/cb1a/cb1b/cc/cc1 queue files listed in STATE. CODEX-LOG.md is dirty from before this session, so the log line is not committed here: `2026-11-19 | UIREVIEW-ST6c-timecode-sync-app-wiring-and-ui | Agent: claude-opus | (this commit) | done | stale re-promotion closed; already done (32ee25ef4; fix 432c32167; re-review 41ce6d84a PASS)`.
