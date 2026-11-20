@@ -31,7 +31,7 @@ import type { DropPlan } from '../../../shared/montage/panelDrop'
 import { addToSceneOnly, laneOf } from '../../../shared/montage/panelScope'
 import type { FilterName, MediaItem, Project, TransitionKind } from '../../../shared/types'
 import { nudgeEdge, rippleRemove } from '../../../shared/montage/ripple'
-import { CLIP_LOUDNESS_TARGETS, DEFAULT_CLIP_GATE, type ClipGate } from '../../../shared/montage/clipLoudness'
+import { CLIP_LOUDNESS_TARGETS, clipMeasureKey, DEFAULT_CLIP_GATE, manualClipGain, type ClipGate } from '../../../shared/montage/clipLoudness'
 import { clipSpeed } from '../../../shared/montage/speed'
 import { applyProjectOps } from './ops'
 import { OPS_VERSION } from '../../../shared/oplayer/types'
@@ -560,6 +560,8 @@ export async function normalizeSelectedLoudness(
   const refs = scopeRefs(scope)
   if (!refs.length) return 'Select a video clip first.'
   const ops: { id: string; op: string; args: Record<string, unknown> }[] = []
+  /** Measurement key per op (index-aligned): a clip edited while measuring is skipped. */
+  const keys: string[] = []
   let lastErr: string | null = null
   let i = 0
   for (const r of refs) {
@@ -586,13 +588,32 @@ export async function normalizeSelectedLoudness(
       continue
     }
     ops.push({ id: `n${i++}`, op: 'clip.normalize', args: { refs: [r], measured: measured.lufs, target } })
+    keys.push(clipMeasureKey(c))
   }
   if (!ops.length) return lastErr ?? 'Nothing to normalize.'
+  // The measurements were awaited: re-read the project and keep only clips that did not change meanwhile.
+  const now = store.getState().project.arrangement
+  let stale = 0
+  let manual = 0
+  const live = ops.filter((o, k) => {
+    const c = locate(now, (o.args.refs as ClipRef[])[0]!)?.clip
+    if (!c || clipMeasureKey(c) !== keys[k]) {
+      stale++
+      return false
+    }
+    if (manualClipGain(c)) manual++
+    return true
+  })
+  if (!live.length) return 'The clip changed while it was being measured; try again.'
   const r = applyProjectOps(
-    { v: OPS_VERSION, label: `Normalize loudness (${ops.length} clip${ops.length === 1 ? '' : 's'})`, ops },
+    { v: OPS_VERSION, label: `Normalize loudness (${live.length} clip${live.length === 1 ? '' : 's'})`, ops: live },
     'user'
   )
-  return r.ok ? null : r.error || 'Could not normalize.'
+  if (!r.ok) return r.error || 'Could not normalize.'
+  const notes: string[] = []
+  if (manual) notes.push(`Replaced the manual gain on ${plural(manual, 'clip')} (Undo restores it).`)
+  if (stale) notes.push(`Skipped ${plural(stale, 'clip')} that changed while measuring.`)
+  return notes.length ? notes.join(' ') : null
 }
 
 /** CE-clip-normalize: set or clear the noise gate on a scope (default = selection). */

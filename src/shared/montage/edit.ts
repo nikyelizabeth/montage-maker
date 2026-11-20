@@ -490,6 +490,8 @@ export function setClipSpeed(c: ClipInstance, ch: SpeedChange, ripple: boolean, 
       const scaled = Math.max(frameLen(fps), onGrid((play * before) / next, fps))
       c.duration = scaled + c.hold
     }
+    // The measured source window / tempo changed: re-measure on the next Normalize (like trim / slip).
+    if (next !== before) clearClipLoudness(c)
   } else if (ch.conform === false) {
     delete c.conform
   } else if (ch.conform === true && c.speed && c.speed !== 1) {

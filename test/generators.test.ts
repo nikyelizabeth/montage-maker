@@ -17,6 +17,7 @@ import {
   isMissingGenerator,
   lavfiBarsTone,
   lavfiVideoSource,
+  setClipGenerator,
   sineWavBytes,
   type ClipGenerator
 } from '../src/shared/montage/generators'
@@ -133,6 +134,18 @@ test('insertGeneratorClip + requires stamp', () => {
   assert.ok(req.includes(GENERATORS_FEATURE))
   const stamped = withRequires({ arrangement: a, media: [], audio: [], requires: [] as string[] })
   assert.ok(stamped.requires?.includes(GENERATORS_FEATURE))
+})
+
+test('L5a: a generator clip title follows a generator edit; a typed title is kept', () => {
+  const a = emptyArr()
+  insertGeneratorClip(a, 's0', 'p0', null, { kind: 'countdown', from: 5, beep: true, twoPop: true }, 5, 30)
+  const clip = a.scenes[0].panels[0].clips[0]
+  assert.equal(clip.title, 'Countdown 5')
+  setClipGenerator(clip, { kind: 'countdown', from: 3, beep: true, twoPop: true })
+  assert.equal(clip.title, 'Countdown 3')
+  clip.title = 'Intro count'
+  setClipGenerator(clip, { kind: 'countdown', from: 4, beep: true, twoPop: true })
+  assert.equal(clip.title, 'Intro count')
 })
 
 test('disabled clip drops generator on export extras', () => {

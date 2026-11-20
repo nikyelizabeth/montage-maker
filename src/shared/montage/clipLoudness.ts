@@ -189,7 +189,27 @@ export function applyClipNormalize(c: ClipInstance, measured: number | null, tar
   return gain
 }
 
-/** Clears a stored measurement (trim / slip / duration change → re-measure on next Normalize). */
+/**
+ * What a loudness measurement of this clip depends on (identity, source window, speed, direction,
+ * sound). Normalize compares it before and after its await and skips a clip whose key changed.
+ */
+export function clipMeasureKey(c: ClipInstance): string {
+  return [c.id, c.sourceId ?? '', c.in ?? 0, c.duration, c.hold, c.speed ?? 1, c.reverse ? 1 : 0, c.freeze ? 1 : 0, c.muteAudio ? 1 : 0, c.disabled ? 1 : 0].join('|')
+}
+
+/**
+ * The part of the clip gain the user set by hand (0 when none). A gain written by an earlier
+ * Normalize (matching the stored measurement) is not manual. Normalize REPLACES this gain (the
+ * measurement is taken before clip gain, so keeping it would miss the target); Undo restores it.
+ */
+export function manualClipGain(c: ClipInstance): number {
+  const g = c.gain ?? 0
+  if (!g) return 0
+  if (c.loudness && g === Math.max(-60, Math.min(24, clipNormalizeGain(c.loudness.measured, c.loudness.target)))) return 0
+  return g
+}
+
+/** Clears a stored measurement (trim / slip / duration / speed change → re-measure on next Normalize). */
 export function clearClipLoudness(c: ClipInstance): void {
   delete c.loudness
 }

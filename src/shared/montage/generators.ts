@@ -558,9 +558,12 @@ export function setClipGenerator(c: ClipInstance, generator: ClipGenerator | nul
   }
   const g = cleanGenerator(generator)
   if (!g) return
+  // The title follows the generator while it is still the automatic label (no stale "Countdown 5"
+  // after changing to 3); a title the user typed is kept.
+  const auto = !c.title || c.title === generatorLabel(c.generator ?? null)
   c.sourceId = null
   c.generator = g
-  if (!c.title) c.title = generatorLabel(g)
+  if (auto) c.title = generatorLabel(g)
 }
 
 /** Own (non-mirror) panel under playhead, or first own panel. */

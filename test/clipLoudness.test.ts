@@ -9,6 +9,7 @@ import {
   applyClipNormalize,
   arrangementUsesClipLoudness,
   clearClipLoudness,
+  clipMeasureKey,
   CLIP_LOUDNESS_FEATURE,
   CLIP_OFFLINE_CHAIN,
   clipNormalizeGain,
@@ -16,10 +17,11 @@ import {
   DEFAULT_CLIP_GATE,
   ffmpegGateFilter,
   gateThresholdLinear,
+  manualClipGain,
   setClipGate
 } from '../src/shared/montage/clipLoudness'
 import { audioEvents, normalizeGain } from '../src/shared/montage/audio'
-import { allRefs, locate, setClipDuration, slipClip, trimClipStart } from '../src/shared/montage/edit'
+import { allRefs, locate, setClipDuration, setClipSpeed, slipClip, trimClipStart } from '../src/shared/montage/edit'
 import { generateArrangement } from '../src/shared/montage/generate'
 import { KNOWN_FEATURES, withRequires } from '../src/shared/montage/migrate'
 import type { ClipInstance } from '../src/shared/montage/model'
@@ -173,6 +175,29 @@ test('clip.normalize and clip.setGate ops write gain/gate; clear removes gate', 
 
   const cleared = produce(gated, (d) => applyProjectBatch(d, batch(['clip.setGate', { refs: [ref], clear: true }]), ctx))
   assert.equal(locate(cleared.arrangement, ref)!.clip.gate, undefined)
+})
+
+test('L5c: changing clip speed clears stored loudness (like trim / slip); same speed keeps it', () => {
+  const c = bare({ id: 'c1', sourceId: 'm0', loudness: { measured: -18, target: -14 }, gain: 4 })
+  setClipSpeed(c, { speed: 1 }, true, 30)
+  assert.deepEqual(c.loudness, { measured: -18, target: -14 })
+  setClipSpeed(c, { speed: 2 }, true, 30)
+  assert.equal(c.loudness, undefined)
+  assert.equal(c.gain, 4)
+})
+
+test('L5b: manualClipGain tells a hand-set gain from a Normalize gain; measure key tracks the window', () => {
+  assert.equal(manualClipGain(bare({ id: 'c1' })), 0)
+  assert.equal(manualClipGain(bare({ id: 'c1', gain: 3 })), 3)
+  const c = bare({ id: 'c2', gain: 3 })
+  applyClipNormalize(c, -20, -14)
+  assert.equal(manualClipGain(c), 0)
+  c.gain = 2
+  assert.equal(manualClipGain(c), 2)
+  const k = clipMeasureKey(c)
+  assert.equal(clipMeasureKey({ ...c, gain: 9 }), k)
+  assert.notEqual(clipMeasureKey({ ...c, in: 1 }), k)
+  assert.notEqual(clipMeasureKey({ ...c, speed: 2 }), k)
 })
 
 test('clearClipLoudness is a no-op when absent', () => {
