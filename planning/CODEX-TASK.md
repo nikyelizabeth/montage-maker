@@ -1,34 +1,40 @@
-﻿## STATE (updated 2026-11-20T10:00:00Z by claude-opus)
-Last commit: e9dccb451 1.6.11 automation: DAW-E7c stale re-promotion closed (claude-opus)
-Done: cp1, cp2, cp3 (2bcd245e6), cp4 + report (67110c376); UIREVIEW 44aa72516 + fix 51aac1af1; stale re-promotion closed this session
-Next action: none; task done (runner promotes the next queue file)
-Failing: none (automationControl+Record+Snapshot+Plugin+Modes 24/24)
-Files in progress (uncommitted): none of this task's (unrelated dirty planning/app shots and reports left uncommitted, not mine)
+﻿## STATE (updated 2026-11-20 by Claude)
+Last commit: 72017d283 1.6.11 automation: DAW-E7d stale re-promotion closed
+Done: cp1-cp6 (48c75a2ed, 208ab97e5, 1345e3df1, 022144ab8, 084e20ba5, 1c80de03b, 42d56933b close), UIREVIEW 3575c1 (a20c2bb7f FAIL, 9841ac6fd fix, 9e3eedd76 PASS)
+Next action: none, task closed (stale re-promotion).
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: opus
-Agents: claude-opus
-Id: DAW-E7d
+Model: sonnet
+Id: DAW-E8b
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: DAW-E7c
-Owns: src/renderer/src/components/music/Mixer.tsx (strip automation mode button only), the track header automation button in src/renderer/src/components/music/Arrangement.tsx, src/renderer/src/components/music/AutomationLane.tsx, src/renderer/src/store (automation mode + recorder wiring), src/shared/music/automation*.ts, src/shared/commands.ts (registry entries), the DAW-E7d block in src/renderer/src/styles.css, docs/help/music (automation page + images), planning/app/checks/daw-e7d-automation.mjs, test/automation*.test.ts, planning/reports/UI-FEATURE-INVENTORY.md (rows)
-Must-not-touch: stable 1.2.0, native/, project format version, baselines
+Size: large
+Depends: DAW-E8 (3575, checkpoint 1 pure table done in commit of this task)
+Owns: src/shared/midiControlMap.ts, src/shared/midiControlStore.ts (new), src/main/midiControlIpc.ts (new), src/main/index.ts (registration only), src/renderer/src/components/music/MidiLearnDialog.tsx (new), src/renderer/src/store/midiControl.ts (new), test/midiControl*.test.ts, docs/help/music/controllers.md, docs/MAP.md
+Must-not-touch: native/audio-service (input comes from the existing 1.6.7 lease path, no native change), src/main/midiRecordingCapture.ts, src/main/midiCaptureHost.ts, stable 1.2.0 checkout, real user data, planning/CODEX-TASK.md
 
 ## Goal
-The user-facing part of DAW-E7 (DAW-E7b cp4): per-strip automation mode (off / read / write / touch / latch / trim) in the mixer strip and the track header (one shared state, one registry command), live gestures recorded through `AutomationRecorder` + `recordCommand` (src/shared/music/automationRecord.ts, done) as one undo step per gesture, plugin lanes addable from a slot's parameter list.
+Finish DAW-E8 (3575): wire the pure mapping table in `src/shared/midiControlMap.ts` (done in 3575) to live input, per-profile storage, the learn UI and the on-screen transport/track controls.
 
-## Checkpoints
-1. Mode state: per strip mode kept in the renderer store and persisted with the project UI state (NOT the music section; no format change); one command `music.automationMode` in src/shared/commands.ts (Ctrl K). Mixer strip button and track header button show the same mode (shared SegmentedControl / menu button from the component library, no one-off control). Done when: a unit test shows both views read one state and the snapshot (`buildAutomationSnapshot` `modeOf`) follows it.
-2. Recording wiring: fader / pan / dry-wet gestures feed `AutomationRecorder` (touch on pointer down, value on move, release on up, transport start/stop from the transport store); a finished gesture goes through `musicCommand(recordCommand(...))`; while a gesture overrides a lane its curve id is in `overridden` for the snapshot. Done when: test that touch/latch/write gestures on a fader produce one undo step each (store level, like test/automationRecord.test.ts).
-3. Plugin lanes: "Automate parameterâ€¦" in the plugin slot menu lists the plugin's parameters (if DAW-E7c cp4 provided a parameter list; otherwise only "Automate dry/wet") and creates a `pluginParam` / `pluginMix` lane via `automationAddPoint` with `create.param`. Done when: unit test creates both lanes from the menu entries.
-4. In-app check + docs: one check (planning/app/checks/daw-e7d-automation.mjs) draws a ramp on a stub effect dry/wet lane, renders offline, compares with `snapshotValueAt`; screenshots in all 7 themes (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast) at 1366x768; help page docs/help/music/automation.md (modes, recording, plugin lanes, missing-plugin notice) with real images via `npm run help:shot`; inventory rows; queue UIREVIEW 3570c1. Done when: check passes, shots Read and compared, typecheck + full npm test + build pass.
+## Remaining checkpoints
+1. cp1 per-profile storage: mapping table stored in profile settings (not in the project file), read with `validateMidiControlMap`; a hostile or oversized stored table is dropped with a notice, never partially applied. Done when: test proves a project save/reopen contains no mapping and a corrupt stored table yields an empty map.
+2. cp2 live input pump: while the map is non-empty, the main process reads MIDI input from the audio service through the existing 1.6.7 lease path (not the renderer) and calls `midiControlAction` per message. Done when: a unit test with a stub lease feeds packets and dispatches; no new native code.
+3. cp3 single dispatch path: `setTrack` and `transport` actions call the same store functions the on-screen volume/pan/play/stop/record/loop controls call. Done when: test asserts the mapped action and the button produce identical store calls.
+4. cp4 learn dialog: "Learn" button on a track volume/pan control and on each transport button; the next usable message binds; duplicate/conflict messages from `addMidiControlBinding` shown verbatim; unbind and clear-all. Done when: dialog opens, binds one message, and the refusal text appears (in-app check, 1 screenshot, 7 themes only if the dialog is shown in the UI shot set).
+5. cp5 help + limits: docs/help/music/controllers.md section "Controller mapping" lists supported messages (CC, note-on), no SysEx, no pitch bend, no MPE per-note mapping, MIDI Clock/MTC sync not included (planned); plugin-parameter and send-level targets are not yet included (see below).
+6. cp6 plugin-parameter and send-level targets (DAW-E3 dependency): add targets only if the DAW-E3 plugin parameter API exists on develop; otherwise document as deferred in DEFERRED-FEATURES.md.
 
-## Manager decisions (made by DAW-E7b, claude-opus)
-- Mode is UI/project-UI state, not music data (no music format change, no G4 gate).
-- `off` ignores the lane (static value); `trim` records nothing and clamps to the property range (automationModes.ts).
-- A lane whose plugin is missing stays in the project, unapplied, with its notice (automationPlugin.ts; already shown in the lane).
-- Help text stays behind "?"/tooltips; no hint paragraphs in the strip.
+## Manager decisions (decided by the previous session, DAW-E8)
+- Mapping table is per profile and never project content (decided: storage in profile settings, so a mapping cannot carry project data between profiles).
+- Transport accepts CC or note-on; track volume and pan accept CC only (decided in the pure table).
+- Transport press = note-on or CC value >= 64; volume = value/127; pan = value/127*2-1 (decided in the pure table).
+- Duplicate source, duplicate target and duplicate id are refused with a message; an unbound target can be re-learned.
+- Send-level and plugin-parameter targets are NOT in 3575 (deviation from the task list, recorded in the report). Re-add them only in cp6.
+- MIDI Clock/MTC sync is NOT in scope (planned; record in the traceability matrix).
+
+## Commit rule
+Commit each checkpoint on develop as `1.6.11 control: DAW-E8b cpN ...`; run `npm run typecheck` and the touched test files per checkpoint; full `npm test` + `npm run build` before the last checkpoint commit; `npm run docs:map` after source changes.
