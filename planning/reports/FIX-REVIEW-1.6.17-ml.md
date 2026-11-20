@@ -1,0 +1,25 @@
+# FIX-REVIEW-1.6.17-ml
+Agent: claude-opus
+Result: waiting
+
+## Journey status
+Unchanged. No code was touched.
+
+## What happened
+Checkpoint 0 checks that lane B's commit 146321efc is integrated on develop. It is not:
+- `Glob src/shared/montage/{generators,clipLoudness,credits}.ts` found no files on develop at caf1f276b.
+- `git log -1 146321efc` shows the commit exists as a lane-b runner commit, but its files are not in the develop tree.
+
+The task says to stop with `Result: waiting` in this case. All the code it fixes (agate gate, generators, credits, cut-to-beat roll) lives only in that unintegrated lane B change, so none of checkpoints 1–10 can start yet.
+
+## Waiting on
+The lane B integration of 146321efc (CE generators, credits and clip normalize) onto develop.
+
+## Dirty tree on entry (not committed by this task)
+There are many runner/manager planning changes: queue/ and queue-b/ deletions, planning/app/shots/*, planning/reports/*, RELEASE-MAP, DEFERRED-FEATURES and others. I left them as they were.
+
+## Tests
+None run, because no code changed.
+
+## Follow-ups
+None. When the integration lands, this task continues from checkpoint 1.
