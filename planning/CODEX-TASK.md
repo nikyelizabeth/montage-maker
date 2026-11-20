@@ -1,5 +1,5 @@
 ﻿## STATE (updated 2026-11-20 by cursor)
-Last commit: 5db6baec5 1.6.17: FIX-REVIEW-1.6.17-ml-c
+Last commit: 86afdf61e 1.6.17: PREP-1.6.17 waiting on QA-1.6.17 (cursor)
 Done: none
 Next action: wait for QA-1.6.17 (and rerun 0400z2z) Result: done with no critical/high, then PREP cp1-2.
 Failing: none (blocked on Depends: QA-1.6.17 Result: partial)
