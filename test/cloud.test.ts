@@ -323,3 +323,38 @@ test('AI-P registry: fixtures keep independent providers; no cross-routing on re
   assert.ok(reg.register({ adapter: stub('fixture-a'), capabilities: L7_TEXT_ONLY_CAPABILITIES }).some((e) => e.includes('duplicate')))
   assert.equal(seedBuiltinCloudProviders(createCloudProviderRegistry()).list().length, Object.keys(CLOUD_ADAPTERS).length)
 })
+
+// ---- AI-endpoints: SSRF policy for custom endpoints ----
+import { classifyEndpoint, classifyLocalEndpoint, testEndpointConnection } from '../src/main/ai/endpointPolicy'
+
+test('endpoint policy: public https and loopback accepted', () => {
+  assert.deepEqual(classifyEndpoint('https://api.example.com/v1/'), { ok: true, kind: 'cloud', url: 'https://api.example.com/v1' })
+  for (const u of ['http://127.0.0.1:8080/v1', 'http://localhost:5000', 'http://[::1]:9000/v1', 'https://127.0.0.5/v1']) {
+    const v = classifyEndpoint(u)
+    assert.equal(v.ok && v.kind, 'loopback', u)
+  }
+  assert.equal(classifyLocalEndpoint('http://127.0.0.1:1/v1').ok, true)
+})
+
+test('endpoint policy: SSRF targets, plain http and credentials are refused', () => {
+  const bad = [
+    'http://api.example.com/v1', 'https://169.254.169.254/latest', 'https://10.0.0.5', 'https://192.168.1.10/v1', 'https://172.20.1.1',
+    'https://100.64.0.1', 'https://0.0.0.0', 'https://[fe80::1]/x', 'https://[fd00::1]/x', 'https://[::ffff:10.0.0.1]/x', 'https://[::ffff:a00:1]/x',
+    'https://intranet/v1', 'https://printer.local/v1', 'https://svc.internal', 'https://2852039166/latest', 'https://0xa9fea9fe/latest', 'https://u:p@example.com', 'https://example.com/?k=1',
+    'file:///c:/x', 'ftp://example.com', 'nonsense', 5, ''
+  ]
+  for (const b of bad) assert.equal(classifyEndpoint(b).ok, false, String(b))
+  assert.equal(classifyLocalEndpoint('https://api.example.com/v1').ok, false)
+})
+
+test('endpoint policy: saveCloudKey refuses a private https endpoint; Test connection needs opt-in', async () => {
+  const r = await saveCloudKey({ provider: 'openai-compatible', baseUrl: 'https://192.168.1.5/v1', model: 'm' }, KEY)
+  assert.equal(r.ok, false)
+  let calls = 0
+  const f = (async () => { calls++; return new Response('x', { status: 200 }) }) as typeof fetch
+  assert.deepEqual(await testEndpointConnection('https://api.example.com/v1', { optIn: false, fetch: f }), { ok: false, reason: 'no-opt-in' })
+  assert.deepEqual(await testEndpointConnection('https://10.0.0.1', { optIn: true, fetch: f }), { ok: false, reason: 'private-host' })
+  assert.equal(calls, 0)
+  assert.deepEqual(await testEndpointConnection('https://api.example.com/v1', { optIn: true, fetch: f }), { ok: true, status: 200 })
+  assert.equal(calls, 1)
+})

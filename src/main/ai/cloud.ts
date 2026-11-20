@@ -9,6 +9,7 @@ import { promises as fs } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from '../atomic'
 import { readCapped } from './assistant'
+import { classifyEndpoint, endpointRefusalMessage } from './endpointPolicy'
 import { dataDir, sealText, sealerProblem, unsealText } from '../platform'
 import {
   CLOUD_ADAPTERS, MAX_CLOUD_QUESTION, buildCloudMessages, cleanApiKey, cleanCloudAnswer, cleanCloudConfig, destinationHost, outgoingText,
@@ -73,6 +74,8 @@ async function readStored(): Promise<Stored | null> {
 export async function saveCloudKey(configIn: unknown, keyIn: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
   const config = cleanCloudConfig(configIn)
   if (!config) return { ok: false, error: 'Check the provider address (https), the model name and the provider.' }
+  const verdict = classifyEndpoint(config.baseUrl)
+  if (!verdict.ok) return { ok: false, error: endpointRefusalMessage(verdict.reason) }
   const key = cleanApiKey(keyIn)
   if (!key) return { ok: false, error: 'That does not look like an API key.' }
   const problem = sealerProblem()
@@ -164,6 +167,8 @@ export class CloudClient {
     // Dispatch only through the shared CLOUD_ADAPTERS table (AI-adapters); never invent a second client stack.
     const adapter = CLOUD_ADAPTERS[stored.config.provider]
     if (!adapter) return no('format', 'That provider is not available.')
+    // Re-checked at use: a stored entry from before the endpoint policy never reaches a private address.
+    if (!classifyEndpoint(stored.config.baseUrl).ok) return no('format', 'That provider address is not allowed. Save it again with a public https address.')
     const req = adapter.build(stored.config, messages)
 
     const ac = new AbortController()
