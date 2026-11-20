@@ -1,37 +1,39 @@
 ﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: 78ceefb7d ST6c2-mtc-leader-native-send-and-drift-run: stale re-promotion closed, already done 2026-11-13 (5054b9db9, 3fecbb280, 0d51e9e8a, close 8367389df; review d84971f63 PASS; cp4 drift run in queue-hold/3587cca); STATE and Status done (claude-opus)
-Done: stale re-promotion closed. UIREVIEW-ST6c2-send-mtc was finished in d84971f63 (report planning/reports/UIREVIEW-ST6c2-send-mtc.md exists: PASS, board + 14 shots read, no high/medium, 4 low -> queue-hold/3587cc1p polish). Checkpoints 1-4 are covered by that commit; no fix task needed.
-Next action: none; runner picks the next queue file. Manager: delete stale planning/queue/3587cc1-UIREVIEW-ST6c2*.md (done d84971f63) and the other stale 3587cb/cb1a/cc files named in 78ceefb7d, or they will be re-promoted again.
+Last commit: 9ec72218d UIREVIEW-ST6c2-send-mtc: stale re-promotion closed, already done 2026-11-13 (d84971f63 PASS; polish 3587cc1p in queue-hold); STATE and Status done (claude-opus)
+Done: stale re-promotion closed. NATIVE-builtin-fx-master-latency-and-heavy-pool (3589aa) was finished in cfc8b7c3c on 2026-11-12: cp1 master look-ahead dropped from export pre-roll (getPdc masterSamples/outputSamples, renderPull preRollSamples), cp2 heavy delay/reverb buffers retired after 2 blocks, zeroed and reused, cp3 help paragraph + report planning/reports/NATIVE-builtin-fx-master-latency-and-heavy-pool.md (Result: done; rt_test 0/1/3 workers green, audioRenderNative 16/16, test:pdc ok, npm test 4299/4303 with 1 pre-existing rt flood timing, build ok). Follow-up 3589aab already queued.
+Next action: none; runner picks the next queue file. Manager: delete stale planning/queue/3589a-NATIVE-builtin-fx-live-and-export-wiring.md (done) and any 3589aa queue copy so they are not re-promoted.
 Failing: none (no code changed; no tests run for this closure)
 Files in progress (uncommitted): none of mine. Pre-existing dirty paths (CODEX-LOG.md, planning/app/checks/*, planning/app/shots/*, deleted ALERT-A-stray-renderer-music-folder.md, etc.) left uncommitted.
 
 # Task
 
 Status: done
-Output: already done (d84971f63 PASS; polish note queue-hold/3587cc1p)
+Output: already done (cfc8b7c3c)
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-ST6c2-send-mtc
+Id: NATIVE-builtin-fx-master-latency-and-heavy-pool
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: ST6c2-mtc-leader-native-send-and-drift-run
-Owns: planning/reports/UIREVIEW-ST6c2-send-mtc.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Depends: NATIVE-builtin-fx-live-and-export-wiring
+Owns: native/audio-service/src/RtEngine.h (setGraph chain apply, heavy pool, master latency report only), native/audio-service/src/OfflineRender.h (pre-roll only), native/audio-service/src/Main.cpp (getPdc/renderOffline reply fields only), native/audio-service/test/rt_test.cpp, test/native/audioRenderNative.test.ts, docs/help/music/view-modes.md (insert paragraph)
+Must-not-touch: src/shared/audioInserts.ts parameter tables, src/shared/music/model.ts, renderer UI, native/third_party
+Tests: typecheck; `npm run build:native`; mm-rt-test (planning/hw.ps1 test-rt); mm-pdc-test (`npm run test:pdc`); node --import ./test/ts-hooks.mjs --test test/native/audioRenderNative.test.ts; full npm test + build before the last commit
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Settings > Audio & MIDI > Timecode sync, the new third card "Send MTC" (Switch in the card header, MTC output Select + (i)) and the footer status texts for MTC (sending / ready / "Turn this output on in MIDI devices to send MTC.").
-Target: planning/designs/concept/SettingsV2.png (card pattern of the LATENCY TEST card; the board has no timecode region, same reading as UIREVIEW-ST6c-fix).
-Evidence: planning/app/shots/st6c2-mtc-{mirage,studio,hardware,light,gray,pink,hc}-{1366x768,1440x900}.png and st6c-sync-*.png, listed in planning/reports/ST6c2-mtc-leader-native-send-and-drift-run.md. If a shot is missing, take it with `node planning/app/checks/st6c-timecode-sync.mjs <size> --shots` after `npm run build`.
-
-UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons with different behaviour; priority tier; unclear labels/tooltips; Ctrl K access (no new command was added: Send MTC is a setting, "Toggle timecode leader" stays LTC only); small-window usability; keyboard/focus; honest UI (MTC is sent only to an output turned on in MIDI devices).
+## Goal
+Two residual risks left by 3589a (NATIVE-builtin-fx-live-and-export-wiring, report planning/reports/NATIVE-builtin-fx-live-and-export-wiring.md):
+(a) A **Limiter on the Master** (look-ahead `mmdsp::limiterLook`, 72 samples at 48 kHz) delays the whole mix. PDC only aligns tracks, so the exported file starts 72 samples late against the timeline (live is equally late, so live == offline still holds). For Music Video sync the export must start at the song start.
+(b) Delay/reverb buffers (`Engine::claimHeavy`, 8 per engine) are attached per chain position and never returned, so a long live session that moves delays/reverbs between tracks/positions can hit "no delay/reverb buffer left" although the project itself uses <= 8.
 
 ## Checkpoints
-1. Read the board PNG and EVERY st6c2 app shot yourself. Done when: each is listed as read in the report.
-2. Write planning/reports/UIREVIEW-ST6c2-send-mtc.md: verdict PASS or FAIL, table element | board | app | difference | severity, second table for UX findings. Done when: the file exists with both tables.
-3. Any high/medium: ONE fix task planning/queue/3587cc1a-FIX-ST6c2-review.md (Owns: src/renderer/src/components/music/TimecodeSyncSetup.tsx, docs/help/music/timecode-sync.md, planning/app/checks/st6c-timecode-sync.mjs, planning/app/shots) + review 3587cc1b after it. Review-loop cap: at most one fix round. Low items -> queue-hold polish note.
-4. Set Status: done; commit the report (git add -f).
+1. Master latency in the export: the offline render also drops the master chain's look-ahead (pre-roll = PDC total + master chain latency); live reports the same total through getPdc so video sync can use it. Done when: an rt_test fixture with a master limiter shows the export's first impulse at the timeline sample and live at +latency, and the 3589a live == offline null test still holds after the documented shift.
+2. Heavy pool reuse: a position whose type no longer needs a buffer gives it back to a free list once the audio thread can no longer read it (after the swap/setInsert is applied and 2 blocks rendered, the same rule as plugin inserts), zeroed before reuse on the control thread. Done when: an rt_test fixture moves a reverb across 12 tracks one after another (never more than 8 at once) without refusal, with 0 allocations on the audio thread and bit-identical output to a fresh engine for the final layout.
+3. Help paragraph updated (master limiter + delay/reverb limit), report planning/reports/NATIVE-builtin-fx-master-latency-and-heavy-pool.md, Status: done.
 
-## Manager decisions (made by the builder, claude-opus, in ST6c2)
-- Send MTC is a third Card with the same layout as Send LTC (Switch in header, 3-column grid, field + (i)); the MTC output Select lists all MIDI outputs, and the footer explains when the chosen one is not turned on in MIDI devices (the pump never opens or substitutes a port).
-- The Select is disabled while Send MTC is off (same as the LTC fields).
+## Rules
+Native/RT change: never weaken parity or RT-safety tests; no allocation, lock or wait in the callback. Saved projects unchanged (no format change).
+
+## Manager decisions (from 3589a, claude-opus 2026-11-12)
+- Chains travel inside the graph (GraphSpec::chains, authoritative for protocol graphs); offline renders mix Main's lastSpec, which setInsert patches. Keep that single source of truth.
+- Master latency is compensated by dropping pre-roll in the export (safest: no change to live timing, which video sync already reads from getPdc).
+- Heavy buffers are reused, never freed while the engine lives (memory stays pinned for RT safety).
