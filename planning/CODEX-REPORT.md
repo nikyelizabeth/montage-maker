@@ -1,24 +1,31 @@
-# CODEX-REPORT — PREP-1.6.16
-Agent: cursor
+# CODEX-REPORT — MX5d-plugin-reported-gain-reduction
+Agent: claude
 Result: done
 
 ## Journey status
-No journey regressions from this prep (version bump + packaging only). Prior QA-1.6.16-rerun: npm test 6145/6135/0 fail/10 skip; qa:ui blocking 0.
+No journey stage changed or regressed; the mixer strip GR meter now also shows a hosted plugin's reported gain reduction (stub: -6.0 dB in the real app, 1280x800 shot planning/app/shots/mx5d-plugin-gr-meter-1280x800.png).
+Full report: planning/reports/MX5d-plugin-reported-gain-reduction.md
+Tests: audioProtocolGr 5/5; typecheck ok; pluginHostNative pass (stub -6.00 dB, none, bypass 0); npm test 6160 tests, 0 fail; test:native 128 tests, 1 fail = clapHostNative editor geometry (passes alone, not related); build ok; in-app check ALL PASSED.
 
-## What / why
-Release prep for 1.6.16 after QA-1.6.16-rerun `Result: done (drafts)`. Bumped package/lock, wrote RELEASE notes, built Setup-1.6.16.exe, NSIS vault hash + vault-dark check in `%TEMP%`, full npm test, HANDOFF/CHECKLIST.
+# Previous: CE-debt
+Agent: claude
+Result: done (triage only; no code changed)
 
-## Commits
-- `1e93f5934` — 1.6.16 prep: PREP-1.6.16 package/lock 1.6.16; Setup-1.6.16.exe; NSIS vault hash + vault dark; HANDOFF/CHECKLIST/RELEASE (cursor)
+## Journey status
+No user-facing change. Credits, slow-mo and help journeys untouched.
 
-## Tests
-- typecheck: clean
-- dist: Setup-1.6.16.exe
-- npm test: 6145 / 6135 pass / 0 fail / 10 skip
-- NSIS: HASH_MATCH=True; NEW_VAULT_COUNT=0; uninstall OK
+Full report: planning/reports/CE-debt.md
+Decision: no DEBT.md item in the edit/timeline scope could be changed within this task's Owns (docs/DEBT.md, docs/FLAGS.md). D-003 PanelMenu↔PreviewPanels is the closest; recorded as a follow-up for a UI-owned task.
+Tests: npm run typecheck passed (no errors). Docs-only diff.
 
-## Follow-ups
-Runner `R-release-1.6.16`.
+# Previous: UIREVIEW-FIX-CE-credits-roll-review
+Agent: claude-opus
+Result: done (review verdict FAIL)
 
-## Deviations
-Only primary display present; used `%TEMP%` (same as PREP-1.6.15). Entry dirty tree not committed.
+## Journey status
+Credits generator: insert from the Library chip works. The timeline label and the roll/crawl preview are fixed. Ctrl K insert is disabled in the editing context, and there is no Media-menu entry.
+
+Full report: planning/reports/UIREVIEW-FIX-CE-credits-roll-review.md
+Commit: 8f3ee1adc (report + planning/queue-hold/0400b041c-HOLD-CE-credits-roll-polish.md)
+Tests: none run (review-only task; no product code changed).
+Follow-up: queue-hold/0400b041c (review-loop cap; the manager re-queues it). The manager writes SIGNOFF.

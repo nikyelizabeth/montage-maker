@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-19 by Claude)
-Last commit: (this commit) 1.6.11 mixer: MX5d cp1-2 plugin-reported gain reduction
-Done: cp1 (host header field + SlotRunner::grDb; native test: stub -6 dB -> -6.00, no GR param -> none, bypass -> 0), cp2 (sanitizePluginGr + pgr in meters; audioProtocolGr tests), cp3 store/meter wiring (stripGrOf merges pgr; Strip.tsx unchanged)
-Next action: harness shot at 1280x800 with the MirageStubGr stub (cp3 screenshot), then full npm test + test:native + build, report, Status done.
-Failing: none
+Last commit: c098483fa 1.6.11 mixer: MX5d plugin-reported gain reduction
+Done: cp1-cp4 (host field + SlotRunner::grDb + native test; pgr protocol + tests; strip merge + harness shot; stubs only); full npm test, test:native, build run; report written
+Next action: none (task done)
+Failing: test:native clapHostNative editor geometry failed once under load, passes alone (not related, see report)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: c098483fa (code) + the report commit
 Model: sonnet
 Agents: claude-sonnet
 Id: MX5d-plugin-reported-gain-reduction
