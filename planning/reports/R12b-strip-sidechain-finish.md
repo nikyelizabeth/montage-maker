@@ -58,3 +58,10 @@ Finished the built-in compressor/gate sidechain key started in R12b-strip-sidech
 
 ## Manager: delete
 - none
+
+## Re-promotion note (2026-11-20, Agent: claude-opus)
+The runner promoted this task again after it had finished. No checkpoint was redone and no code changed. Checked on HEAD bf379169c:
+- cp1 ffef86da1, cp2 deb212ed3, cp3 32d3de513, UIREVIEW 57e881948 and its fix 677b91298 are all in history; `git merge-base --is-ancestor 677b91298 HEAD` exit 0.
+- Re-run: `node --import ./test/ts-hooks.mjs --test test/stripSidechainKey.test.ts` → tests 9, pass 9, fail 0.
+- Polish follow-up "widen the Key source cell" was done by FIX-R12b-strip-sidechain-review (677b91298).
+Result: done

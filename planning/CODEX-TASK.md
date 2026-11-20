@@ -1,39 +1,43 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: 92f56b66e FIX-renderPictureStream-overlay-range re-promoted after completion (Claude)
-Done: re-promotion check (review 7e12745c1 + fix a0292c56f/8b38b3d86 on HEAD; H1/M2 confirmed in source)
+Last commit: bf379169c UIREVIEW-R12b-stems-midi re-promoted after completion (claude-opus)
+Done: cp1 ffef86da1, cp2 deb212ed3, cp3 32d3de513 (2026-11-15); review fix 677b91298; re-promotion check (ancestors of HEAD, stripSidechainKey 9/9)
 Next action: none; task done
 Failing: none
-Files in progress (uncommitted): none (entry tree had unrelated dirty planning/app/shots, docs/HEALTH.md, journeys results; not committed)
+Files in progress (uncommitted): none (entry tree had unrelated dirty planning/app/shots, docs/HEALTH.md, journeys results, planning/app/checks; not committed)
 
 # Task
-
 Status: done
+Overlap-ok: yes (manager 2026-11-14 16:45: 1.6.12 audio/native work; lane B is on video CE files)
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-R12b-stems-midi
+Id: R12b-strip-sidechain-finish
 Release: 1.6.12
 Lane: A
-Size: small
-Depends: R12b-stems-midi
-Owns: planning/reports/UIREVIEW-R12b-stems-midi.md, planning/reports/fidelity (review images only), planning/app/checks/r12b-stems-midi.mjs (extra review shots only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline, stable checkout/data
+Size: large
+Depends: R12b-strip-sidechain-routing
+Owns: native/audio-service/test/rt_test.cpp (key fixtures), native/audio-service/src/RtEngine.h (only if a fixture finds a key bug), src/shared/music/keyRouting.ts, src/shared/music/stems*.ts (key under stem solo, only if needed), src/renderer/src/components/music/fx/** (Key source picker), src/renderer/src/components/music/InsertStrip.tsx, src/renderer/src/components/music/insertStrip.css, test/strip*, test/stripSidechainKey.test.ts, planning/app/checks/strip-sidechain-key.mjs, docs/help/music/strip-mid-side.md, docs/help/music/effects.md, docs/help/music/images/strip-sidechain-*.png, planning/reports/R12b-strip-sidechain-finish.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c; planning/queue-hold; plugin sidechain buses (busNegotiation.ts: separate task); shared ui/ library unless a missing control is added there first
+Patent: none known
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/stripSidechainKey.test.ts (+ touched UI tests); npm run build:native + npm run test:rt + npm run test:pdc; full npm run test:native once; RT soak with a keyed chain (powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 soak-rt); full npm test + npm run build before the last commit
+Placed-from: R12b-strip-sidechain-routing (claude-opus, 2026-11-15); original text planning/roadmap/tasks/R12b-strip-sidechain-routing-original.md
+Cursor-suitable: no
+Major: yes
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screen: Music "Mix as audio file" window, Advanced view, Audio group: the new **Also save as (up to 3)** checkbox row under Format (extra formats of the same mix or stems), the shared MP3 quality / dither controls it can reveal, the stems file count (counts every format), and the footer summary ("WAV 24-bit + FLAC 16-bit + MP3 192 kb/s Â· whole song").
-Target: there is no board for this dialog's Advanced groups. Judge against docs/spec/ux-guidelines.md, the other groups of the same dialog, and the export-window family (Normal/Advanced switch, header "?", pinned footer).
-Evidence: planning/app/shots/r12b-stems-midi-also-<theme>-1366x768.png (mirage, studio, hardware, light, gray, pink, hc) and r12b-stems-midi-stems-mirage-1366x768.png; report planning/reports/R12b-stems-midi.md. If a needed shot is missing (e.g. 1440x900, 150% scale, MP3 disabled at 96 kHz, keyboard focus on a checkbox), extend `planning/app/checks/r12b-stems-midi.mjs` and run it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/r12b-stems-midi.mjs` after `npm run build`.
+Finish the sidechain key of the built-in compressor and gate. Already on develop (do not redo):
+- cp1 c80801fa2: MusicInsert.keyFrom, src/shared/music/keyRouting.ts (keyEdges / droppedKeyEdges / keyFromProblem / keySourceCandidates / withoutKey / feedsReachWithKeys), setInserts checks a NEW key, removeTrack clears keys to it, mixOrder orders sources first, send/output loop checks include keys, presets + track transfer drop keys, GraphInsert.key (kinds 4/6, earlier index), insertOnlyChanges sends the whole graph on a key change.
+- cp2 903d3b7b1: protocol 31 native + TS, engine key edges serial + parallel + PDC (rt_test testSidechainKey: 19.65 dB duck, serial == 1/3 workers, 64 == 4096, limiter on source / before keyed comp aligned exactly, offline == real-time, cut swap no reset, refusals; pdc_test key planner).
 
-UX check (owner philosophy 2026-11-08): beyond looks, judge in a second table: discoverability of "Also save as"; label clarity; priority tier (it sits in Advanced only: Normal goals never produce several formats, so extra formats read as Custom in Normal â€” is that clear?); clutter of 7 inline checkboxes vs a compact control; greyed boxes at the cap of 3 (is the reason understandable?); small-window (1366x768) wrapping; keyboard/focus order; all 7 themes readable (checked/disabled states, focus rings).
+# Checkpoints
+1. cp2 remainder (engine evidence). Done when rt_test has: (a) an AUTOMATED keyed chain (a parameter lane on the keyed compressor's threshold, so runChainAutomated cuts the block into 64-sample cells) gives the same output at 64/333/4096 blocks and live == offline; (b) a stem render of the music track (other tracks soloed away in the render request) is ducked exactly as in the full mix (key from the full-mix source state; decide and document if the stem path cannot do that, safest = the key follows the full-mix source); (c) full npm run test:native passes (record the time-limit behaviour if it recurs); (d) keyed RT soak shows no new xruns versus the unkeyed soak (QUIET rules if hardware is used; contaminated runs are not a pass).
+2. UI picker + undo. Done when: the compressor and gate editors show "Key source" (None / every track keySourceCandidates() returns, by name) next to Key input; picking a track sets keyFrom AND Key input = External in ONE setInserts (one undo step, label "Set key source"); None removes keyFrom; a key that does not play (droppedKeyEdges) shows a short reason in the picker's tooltip; the strip thumbnail shows a small key mark when connected; registered in Ctrl K only if the strip registry pattern already does that for insert params; unit tests for the command and the mark.
+3. Harness + help. Done when planning/app/checks/strip-sidechain-key.mjs (desktop mode) picks a key source on a music track, exports the mix, measures the exported music is ducked under the voice (dB printed), Ctrl Z restores (graph without key); 7-theme shots of the picker at 1366x768 and 1440x900 Read and compared; docs/help/music/strip-mid-side.md Limits line replaced by "Duck music under a voice" with a real shot, effects.md Key input line updated (muted source = no ducking; key = what you hear from the source track).
 
-## Checkpoints
-1. Read EVERY app shot yourself (Read the images). Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, estimate chip, honest UI: no control that does nothing, tokens/typography, all-themes gate).
-2. Write planning/reports/UIREVIEW-R12b-stems-midi.md: verdict PASS or FAIL, a difference table (element | expected | app | difference | severity high/medium/low) and the UX table.
-3. If any high or medium finding: write ONE fix task `planning/queue/3711e1a-FIX-R12b-stems-midi-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns: src/renderer/src/components/music/RenderMixDialog.tsx, src/renderer/src/styles.css (render-mix-* rules only), src/shared/exportGoals.ts (mix choice helpers only), docs/help/music/export-wav.md, docs/help/music/images/export-*.png, planning/app/checks/r12b-stems-midi.mjs, planning/reports/FIX-R12b-stems-midi-review.md; Depends: UIREVIEW-R12b-stems-midi) listing every finding, the done-when (re-shoot + Read the images + compare), and note that per the review-loop cap no second UIREVIEW follows unless a blocking/major defect remains. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
-
-## Manager decisions (already made by the builder, R12b-stems-midi)
-- Extra formats are a checkbox row in Advanced > Audio, max 3 (`MAX_RENDER_VARIANTS`), listed in the Format list's order without the main format.
-- Dither box and MP3 quality are shared by every format (no per-format controls).
-- MP3 is greyed (label "(48 kHz or lower)") above 48 kHz; choosing such a rate drops an already-ticked MP3.
-- Extra mix files sit next to the save-dialog file, never overwrite silently (refused with a message); stems overwrite like before (unchanged D17b behaviour).
+# Manager decisions (claude-opus, R12b-strip-sidechain-routing)
+- Key = source post-fader; muted or soloed-away source = silent key (no ducking), documented.
+- A stored key that cannot play (missing/self/master/folder/loop) is kept in the file and not played; never refuses a project load or the graph.
+- An unrelated edit carries a dangling key unchanged; only a NEW or changed key is validated.
+- A folder cannot be a key source (no own output); the master chain takes no key.
+- setInsert never carries `key`; any key change sends the whole graph.
+- A live graph swap crossfades from the DRY outgoing graph (existing behaviour for every chain): keyed or not, a heavily compressed track briefly crossfades from its uncompressed copy. Not a key property; the cut-swap fixture proves the key itself is kept.
+- docs/MAP.md was dirty on entry to the parent task and not committed; regenerate it (npm run docs:map) in this task if it is clean on entry.
