@@ -1,13 +1,14 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: (cp8 commit) M5-M7 (cp1 = 6d67094e2, cp2-3 = 423becfa1, cp4 = 4478e839e, cp5/6/9 = b224abae6, cp7 = a2f4dfd19)
-Done: cp0, cp1 (H1 + L1), cp2 (H2), cp3 (H3), cp4 unit part (M1; harness check planning/app/checks/fix-1617-m1-ctrlk-generators.mjs to run after npm run build), cp5 (M2 gradientT + grad2 key), cp6 (M3 nullItemGraph), cp9 (M8 src/main/generatorFrames.ts dispose), cp7 (M4 previewGatePlan node-graph gate + help), cp8 (M5 crawl travel 2W + no padX, M6 scene roll shifts right panel offsets + locks, M7 countdownBeepsInWindow; L5 fit last frame)
-Next action: cp10 lows (L4), full npm test + build, harness Ctrl K check + reshoot ce-clip-normalize (Hold slider gone) in Mirage/Light/HC, report.
-Failing: none
+Last commit: 1937cab69 L4 subclip row by identity (then the report/STATE commit); cp1 6d67094e2, cp2-3 423becfa1, cp4 4478e839e, cp5/6/9 b224abae6, cp7 a2f4dfd19, cp8 92ed972b9 + f05971fde
+Done: cp0-cp10 (code + tests); full npm test 6226/0 fail/10 skip; build ok. Harness Ctrl K run + Hold-slider reshoot blocked (electron.exe missing in node_modules) -> queue/0400z1mb-FIX-REVIEW-1.6.17-ml-b.md
+Next action: none (task done; follow-up 0400z1mb queued).
+Failing: harness start: spawn ...\electron\dist\electron.exe ENOENT (environment; npm rebuild electron refused)
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
+Output: 6d67094e2, 423becfa1, 4478e839e, b224abae6, a2f4dfd19, 92ed972b9, f05971fde, 1937cab69
 Model: opus
 Agents: claude-opus
 Id: FIX-REVIEW-1.6.17-ml
