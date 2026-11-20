@@ -1,4 +1,5 @@
-﻿2026-11-20 | FIX-QA-1.6.17-journeys | Agent: Claude | (this commit) | done | all FAILs were stale harness (autosave 60 s, clip order, studio-scoped import, env copy, Export Advanced view); no src change; journeys d18 45/45, stage 4 22/22, reference production 58/58 (was 27/46); J1 5/5 possible, no regression
+﻿2026-11-20 | FIX-QA-1.6.17-health | Agent: Claude | (this commit) | done | health:check OK (new src/shared cycle broken via leaf modules; 9 complexity regressions extracted); typecheck clean; full npm test 6238 pass/0 fail; baseline not updated
+2026-11-20 | FIX-QA-1.6.17-journeys | Agent: Claude | (this commit) | done | all FAILs were stale harness (autosave 60 s, clip order, studio-scoped import, env copy, Export Advanced view); no src change; journeys d18 45/45, stage 4 22/22, reference production 58/58 (was 27/46); J1 5/5 possible, no regression
 2026-11-20 | FIX-QA-1.6.17-ui-gate | Agent: cursor | 859a73512..113867b4e + (this commit) | done | cp1 design-check-allow + W-/W1/W+ aria-labels; cp2 refresh 12 video baselines (generators toolbar cause table); qa:ui pr blocking 0 (731/724 pass, 2 medium gallery); npm test 6234 pass/0 fail/10 skip; restore-baselines 0 dirty
 2026-11-20 | PREP-1.6.17 | Agent: cursor | 86afdf61e | waiting | Depends QA-1.6.17 still Result: partial (high open); 0400z2a/b/c + 0400z2z still queued; entry dirty ~544 tracked left alone; no prep changes
 2026-11-20 | PREP-1.6.17 | Agent: claude | 5db6baec5 | waiting | Depends QA-1.6.17 still partial (high findings open); rerun 0400z2z not done; no changes
@@ -910,3 +911,4 @@
 2026-11-20 | PREP-1.6.17 | Agent: claude | no commit | waiting | QA-1.6.17 is partial (blocking high); waits for fixes 0400z2a/b/c + rerun 0400z2z
 2026-11-20 | PREP-1.6.17 | Agent: claude | no commit | waiting | QA-1.6.17 still partial (blocking high); rerun 0400z2z not done
 2026-11-20 | PREP-1.6.17 | Agent: claude | no commit | waiting | QA-1.6.17 still Result: partial; fixes 0400z2a/b/c and rerun 0400z2z still queued
+2026-11-20 | QA-1.6.17-rerun | Agent: claude | see git log | done | npm test 6248/6238/0, test:native 128/126/0, health OK, qa:ui pr blocking 0, nightly 20 blocking visual (tracked), journeys flaky 2 of 3 runs (medium); follow-ups 0400z2za, 0400z2zb
