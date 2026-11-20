@@ -1,33 +1,44 @@
-﻿## STATE (updated 2026-11-20 by Claude)
-Last commit: pending (this commit) 1.8.3 boards: 4944-CA-board-model (Claude)
-Done: cp1 audit, cp2 pure board model + 10 tests, cp3 verify (typecheck, npm test x2 6385/0 fail, build)
-Next action: none; storage wiring is queued as 4944b-CA-board-storage
+﻿## STATE (updated 2026-11-20 by claude)
+Last commit: 9a0adf846 log: 4944-CA-board-model (Claude)
+Done: cp1 licence matrix (planning/reports/COLOUR-RAW.md); decoder deferred
+Next action: none here; follow-up queue/0600z0b-COLOUR-RAWb-libraw-dll.md builds LibRaw DLL (cp2-3)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: 4944-CA-board-model
-Release: 1.8.3
+Overlap-ok: yes
+Model: opus
+Agents: claude-opus,claude
+Id: COLOUR-RAW
+Release: 1.6.19
 Lane: A
-Agents: cursor,claude
-Model: sonnet
-Size: small
-Owns: exact allowlist narrowed at checkpoint 1: src/shared/documents/ (board model over the existing document operation model), src/shared/oplayer (board operations), encrypted thumbnail and index storage via the existing protected stores, test/ board model tests (new test/boardModel.test.ts), docs/MAP.md, docs/HANDOFF.md, docs/CHECKLIST.md
-Must-not-touch: stable checkout/data, runner/release scripts, unrelated modules, queue files other than this task, other lanes' active ownership
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/boardModel.test.ts; full npm test twice (report flaky) and npm run build before the last commit
-Depends: 4923-CA-contract-audit
-Output: validated commit SHA(s), actual test output, report planning/reports/4944-CA-board-model.md
-Coverage: DC-7 and DO-8 (shared board model for the storyboard and brainstorm boards)
-Source (binding, read first): planning/roadmap/drafts/1.8.3/492022-CA-board-model.md (full Goal, numbered checkpoints, binding acceptance).
+Size: medium
+Depends: COLOUR-model
+Owns: src/main/images.ts + workers (RAW decode path), src/shared/stillGif.ts (remove RAW from unsupported once safe), native/ or vendor decode binding only if chosen library needs it, docs/DEPENDENCIES.md, docs/CODEC-LICENSING.md / notices for the chosen decoder, docs/help (RAW stills), test/raw*.test.ts, planning/reports/COLOUR-RAW.md
+Must-not-touch: stable checkout/data, HEIC rebuild (COLOUR-HEIC), FFmpeg build defaults, purchases, runner/release scripts
+Tests: npm run typecheck; targeted RAW tests; npm run build:native + test:native if native binding added; full npm test + build before last commit
+Patent: camera RAW patent/licence landscape â€” record uncertainty; no legal conclusions; no purchases
 
 ## Goal
-Extend current document operation model for shared board cards/positions/links with versioning and stable asset IDs, encrypted thumbnails and profile-local indexes. No editor-private persistence.
+SF-15 RAW half: open camera RAW (DNG/CR2/NEF/ARW as supported by the chosen stack) via a **licence-clean** library (no GPL in proprietary builds; LGPL only dynamically linked and replaceable). Basic develop: exposure, WB, highlights/shadows, profile â€” enough for Video timeline stills; extended Image Studio develop deferred. Today RAW is explicitly unsupported (`UNSUPPORTED_IMAGE_EXTS`).
 
-## Numbered checkpoints
-1. Audit: confirm the document operation model and the documents layer state at activation HEAD; narrow Owns. Done when the board model extension points are named and the missing prerequisites are recorded (block the board tasks if Documents is not wired).
-2. Implement the board model: cards, positions, links, versioning and stable asset IDs; thumbnails and indexes stored encrypted and profile-local. Done when fixtures show stable card IDs across reorder and reload, versioned saves, and no plaintext thumbnail on disk.
-3. Verify, document, commit: typecheck, targeted tests, full suite twice and build before the last commit; commit `1.8.3 boards: 4944-CA-board-model ... (Claude)`; STATE updated.
+## Licence checkpoint (required before code lands)
+Compare candidates (at least): LibRaw (LGPL), Adobe DNG SDK (licence review), OS-provided decode if any. **Record choice + licence + obligations in the report and DEPENDENCIES.md.** If no proprietary-safe option without purchase/agreement â†’ keep interface stub, add `planning/roadmap/DEFERRED-FEATURES.md` row, and mark Result partial with manager follow-up â€” do not silently ship GPL.
 
-Commit rule: one commit per validated checkpoint on develop; never commit planning drafts; no hand publish/push/tag.
+## Manager decisions
+- Prefer dynamic LibRaw **only** if replaceability + notices meet CURRENT-RULES; else defer.
+- Protected RAW originals stay encrypted; derivatives follow protected-media rules.
+- No cloud develop.
+
+## Security
+Main owns decode; untrusted files size-capped; no temp plaintext outside job scratch rules for protected profiles.
+
+## Checkpoints
+1. Licence matrix + chosen stack (or defer). Done when table is in the report; stop for purchase/legal-only blockers with DEFERRED row.
+2. Decode â†’ timeline still + basic develop controls hooked to GradeSpec where possible; tests with a tiny licence-clean fixture. Done when targeted tests pass.
+3. Help + notices; report; commit.
+
+## Commit rule
+After checks pass, commit on develop/lane-A workflow ending `(Claude)` / agent name. Update STATE before each commit/stop.
