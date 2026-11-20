@@ -70,5 +70,10 @@ planning/CODEX-LOG.md, planning/CODEX-TASK.md (pre-existing edits), planning/app
 - `npx electron --version` (would trigger the lazy download) — refused (dontAsk). Not worked around.
 - Agent: claude-opus. Result: waiting (tenth time). Only STATE, this report and the log changed. Manager: run `npx install-electron` in montage-maker-dev by hand before re-promoting; keep this task in queue-hold until electron.exe exists.
 
+## Session 11 (2026-11-20, claude-opus)
+- Glob `node_modules/electron/dist/electron.exe`: no files found — still absent.
+- No new install attempt: every unattended form (npm rebuild, node install.js, npx/npm exec install-electron, cli.js, npx electron) was already refused in sessions 2-10; repeating them would only add refusals, and a package.json wrapper would bypass the permission intent (not done).
+- Agent: claude-opus. Result: waiting (eleventh time). Only STATE, this report and the log changed. Manager: run `npx install-electron` in montage-maker-dev by hand, then re-promote; keep this task in queue-hold until electron.exe exists.
+
 ## Follow-ups
 None new; this task stays `Status: ready`.
