@@ -3,6 +3,7 @@
 Agent: cursor  
 Result: **done (drafts)**  
 Commit under test: `a60d737fa` / product FIX `67a0eaaa8` on develop  
+Report commit: `c74a69be5`  
 Date: 2026-11-20  
 Id: QA-1.6.16-rerun  
 package.json version under test: **1.6.15** (PREP owns the 1.6.16 bump)
