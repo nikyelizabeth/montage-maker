@@ -10,7 +10,7 @@ Not a journey task. Installer verify only.
 Retried VERIFY-installer-1.6.17 with a working shell. Steps 0–3 passed (hash, temp silent install, vault sidecar match, vault dark without MM_KEY_VAULT). Step 4 failed HIGH: uninstall of the temp copy removed `%LOCALAPPDATA%\Programs\Montage Maker`. Stable AppData untouched.
 
 ## Commits
-(see Output after commit)
+- `64f8f9456` — VERIFY report, ALERT, follow-up 0500z1, STATE/LOG/REPORT
 
 ## Evidence (summary)
 - STEP0_MATCH=True (5C24F0A68FF81F10D0EFF240AD5993525F3BCF1D0B064A17ACBE9E31A54E35E3)

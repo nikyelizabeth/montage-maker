@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-20T11:03:26Z by cursor)
-Last commit: (pending this verify commit)
+﻿## STATE (updated 2026-11-20T11:04:30Z by cursor)
+Last commit: 64f8f9456 1.6.17 VERIFY-installer: HIGH — temp NSIS uninstall deleted owner Programs; vault-dark OK (cursor)
 Done: step0 hash match; temp silent install; vault hash match; vault dark NEW_VAULT_COUNT=0; report HIGH + follow-up 0500z1 + ALERT
 Next action: none — Status blocked (HIGH: Programs removed); owner restore + FIX-NSIS queued
 Failing: HIGH — silent temp uninstall deleted %LOCALAPPDATA%\Programs\Montage Maker (Stable AppData untouched)
-Files in progress (uncommitted): only verify report/STATE/LOG/REPORT/queue/ALERT; entry dirty not ours
+Files in progress (uncommitted): none for this task; entry dirty left alone
 
 # Task
 
@@ -17,7 +17,7 @@ Size: small
 Depends: none
 Owns: planning/reports/VERIFY-installer-1.6.17.md
 Must-not-touch: src/, native/, test/, scripts/, the owner's installed app and its data, profiles, keys, release repo/drafts, hardware settings
-Output: (pending this commit)
+Output: 64f8f9456
 
 # Goal
 Retry of VERIFY-installer-1.6.17 (first attempt blocked: the Claude agent's shell was denied). Use an agent with a working PowerShell/terminal (Cursor preferred). Follow exactly the procedure in planning/reports/PREP-1.6.16.md "Installer / vault check" steps 1-4 on C:\Users\nickh\Projects\montage-maker\dist\Montage-Maker-Setup-1.6.17.exe:
