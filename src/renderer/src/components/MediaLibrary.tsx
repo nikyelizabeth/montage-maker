@@ -31,10 +31,12 @@ import { renameMedia } from '../store/titles'
 import { moveItem } from '../util'
 import { enqueuePlayer, playFromList } from '../store/player'
 import { openSourceMonitor } from '../store/sourceMonitor'
-import { removeSubclip, subclipTrim, withSubclips, type Subclip } from '../../../shared/montage/subclip'
+import { markedRange } from '../../../shared/montage/sourceMarks'
+import { createSubclip, removeSubclip, subclipTrim, withSubclips, type Subclip } from '../../../shared/montage/subclip'
 import { rangeTarget } from '../../../shared/montage/edit'
 import { addTrimmedClip } from '../store/clipEdits'
 import { activePreview } from '../preview/active'
+import { registerCommands, runCommand } from '../store/commands'
 import { ContextMenu } from './ContextMenu'
 import type { MenuItem } from './Menu'
 import * as projectStore from '../store/project'
@@ -46,7 +48,7 @@ import { TitleEdit } from './TitleEdit'
 import { VirtualGrid } from './VirtualGrid'
 import { buildMediaLibraryMenuItems } from './mediaLibraryMenu'
 import { filterMediaLibraryVisible } from './mediaLibraryVisible'
-import { MediaLibraryImportToolbar, MediaLibraryManageToolbar } from './mediaLibraryToolbar'
+import { MediaLibraryGeneratorsToolbar, MediaLibraryImportToolbar, MediaLibraryManageToolbar } from './mediaLibraryToolbar'
 
 type Updater = (fn: (m: MediaItem[]) => MediaItem[]) => void
 
@@ -290,8 +292,8 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
   }, [tabReq, n])
 
   // Callbacks read the latest values through refs so memoized cards don't re-render on every change.
-  const live = useRef({ media, selection, dragId, shown: visible })
-  live.current = { media, selection, dragId, shown: visible }
+  const live = useRef({ media, selection, dragId, shown: visible, onChange, setDupNote })
+  live.current = { media, selection, dragId, shown: visible, onChange, setDupNote }
   const handlers = useMemo(
     () => ({
       patch: (id: string, p: Partial<MediaItem>) => onChange((list) => list.map((m) => (m.id === id ? { ...m, ...p } : m))),
@@ -355,8 +357,43 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
     [onChange]
   )
 
-  const menuItems = (ids: string[]) =>
-    buildMediaLibraryMenuItems(ids, media, settings, n, onAddToPanel, onChange, selection, handlers, setDupNote)
+  useEffect(
+    () =>
+      registerCommands({
+        'media.createSubclipFromInOut': {
+          run: () => {
+            const { media: list, selection: sel, onChange: change, setDupNote: note } = live.current
+            const ids = sel.count ? sel.ids() : []
+            if (ids.length !== 1) {
+              note(ids.length ? 'Select one item to create a subclip' : 'Select a clip with source In/Out first')
+              return
+            }
+            const m = list.find((x) => x.id === ids[0])
+            if (!m) return
+            const range = markedRange(m.marks, m.naturalDuration)
+            if (!range) {
+              note('Set In and Out in the source monitor first (I / O)')
+              return
+            }
+            const r = createSubclip(m.subclips as Subclip[] | undefined, { name: displayTitle(m), in: range.start, out: range.end }, m.naturalDuration)
+            if (!r.ok) {
+              note(r.error)
+              return
+            }
+            change((prev) => prev.map((x) => (x.id === m.id ? withSubclips(x, r.list) : x)))
+            note(`Subclip “${r.created.name}” created.`)
+          }
+        }
+      }),
+    []
+  )
+
+  const menuItems = (ids: string[]): MenuItem[] =>
+    buildMediaLibraryMenuItems(ids, media, settings, n, onAddToPanel, onChange, selection, handlers, setDupNote).map((item) =>
+      item.label === 'Create subclip from In/Out'
+        ? { ...item, onSelect: () => void runCommand('media.createSubclipFromInOut') }
+        : item
+    )
 
   const assignTargets = (): string[] => (selection.count ? selection.ids() : visible.map((m) => m.id))
   // The toolbar and the empty state share these, so there is one import path (it adds to the media list only, never the timeline).
@@ -398,6 +435,7 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
             addFiles={() => void addFiles()}
             addFolder={() => void addFolder()}
           />
+          <MediaLibraryGeneratorsToolbar />
           <MediaLibraryManageToolbar
             mediaCount={media.length}
             selectionCount={selection.count}

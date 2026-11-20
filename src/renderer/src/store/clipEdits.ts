@@ -31,6 +31,10 @@ import type { DropPlan } from '../../../shared/montage/panelDrop'
 import { addToSceneOnly, laneOf } from '../../../shared/montage/panelScope'
 import type { FilterName, MediaItem, Project, TransitionKind } from '../../../shared/types'
 import { nudgeEdge, rippleRemove } from '../../../shared/montage/ripple'
+import { CLIP_LOUDNESS_TARGETS, DEFAULT_CLIP_GATE, type ClipGate } from '../../../shared/montage/clipLoudness'
+import { clipSpeed } from '../../../shared/montage/speed'
+import { applyProjectOps } from './ops'
+import { OPS_VERSION } from '../../../shared/oplayer/types'
 import * as store from './project'
 import { getSelection, selectedRefs, setSelection } from './selection'
 
@@ -290,7 +294,7 @@ export function applySpeed(scope: Scope, change: SpeedChange, ripple: boolean, l
       if (!l) continue
       const item = l.clip.sourceId ? items.get(l.clip.sourceId) : undefined
       const only: SpeedChange = { muteAudio: change.muteAudio }
-      const wants = change.speed !== undefined || change.reverse !== undefined
+      const wants = change.speed !== undefined || change.reverse !== undefined || change.conform !== undefined
       if (wants && speedRefusal(l.clip, change, item)) {
         skipped++
         // Sound can still change on a clip that can't take the speed.
@@ -298,6 +302,41 @@ export function applySpeed(scope: Scope, change: SpeedChange, ripple: boolean, l
         continue
       }
       if (item?.kind !== 'video' && change.muteAudio === undefined) {
+        skipped++
+        continue
+      }
+      setClipSpeed(l.clip, change, ripple, fps)
+      changed++
+    }
+  })
+  return { changed, skipped }
+}
+
+/** Probe source fps / VFR for conform (keeps window.api out of ClipInspector). */
+export async function probeSourceRate(file: string): Promise<{ fps: number | null; vfr?: boolean } | null> {
+  const p = await window.api.player.probe(file).catch(() => null)
+  if (!p) return null
+  return { fps: p.fps ?? null, ...(p.vfr ? { vfr: true } : {}) }
+}
+
+/** Apply a distinct speed/conform change per clip (one undo step). Used by high-fps conform after probing each source. */
+export function applySpeedPerRef(entries: { ref: ClipRef; change: SpeedChange }[], ripple: boolean, label: string): { changed: number; skipped: number } {
+  let changed = 0
+  let skipped = 0
+  if (!entries.length) return { changed, skipped }
+  editClips(`${label} (${plural(entries.length, 'clip')})`, (a, items, fps) => {
+    for (const { ref, change } of entries) {
+      const l = locate(a as Arrangement, ref)
+      if (!l) {
+        skipped++
+        continue
+      }
+      const item = l.clip.sourceId ? items.get(l.clip.sourceId) : undefined
+      if (speedRefusal(l.clip, change, item)) {
+        skipped++
+        continue
+      }
+      if (item?.kind !== 'video') {
         skipped++
         continue
       }
@@ -506,6 +545,78 @@ export function otherUses(project: Project = store.getState().project): number {
   const keys = new Set(selectedRefs().map(refKey))
   const ids = new Set(selectedRefs().map((r) => locate(a, r)?.clip.sourceId).filter((s): s is string => !!s))
   return ids.size ? allRefs(a, (_s, _p, c) => !!c.sourceId && ids.has(c.sourceId)).filter((r) => !keys.has(refKey(r))).length : 0
+}
+
+/**
+ * CE-clip-normalize: measure each video's trimmed source (ebur128) and write gain to the target LUFS.
+ * Returns a short status for the inspector / command toast. Default scope = current selection.
+ */
+export async function normalizeSelectedLoudness(
+  target = CLIP_LOUDNESS_TARGETS[0]!.lufs,
+  scope: Scope = 'selected'
+): Promise<string | null> {
+  const project = store.getState().project
+  const media = new Map(project.media.map((m) => [m.id, m]))
+  const refs = scopeRefs(scope)
+  if (!refs.length) return 'Select a video clip first.'
+  const ops: { id: string; op: string; args: Record<string, unknown> }[] = []
+  let lastErr: string | null = null
+  let i = 0
+  for (const r of refs) {
+    const l = locate(project.arrangement, r)
+    if (!l) continue
+    const c = l.clip
+    const item = c.sourceId ? media.get(c.sourceId) : undefined
+    if (!item || item.kind !== 'video' || item.hasAudio === false) {
+      lastErr = 'Normalize needs a video with sound.'
+      continue
+    }
+    if (c.muteAudio || c.reverse || c.freeze || c.disabled) {
+      lastErr = 'Skipped a muted, reversed, frozen or disabled clip.'
+      continue
+    }
+    const duration = Math.max(0.05, (c.duration - c.hold) * clipSpeed(c))
+    const measured = await window.api.preview.measureClipLoudness({ path: item.path, in: c.in ?? 0, duration })
+    if ('error' in measured) {
+      lastErr = measured.error
+      continue
+    }
+    if (measured.lufs === null) {
+      lastErr = 'That clip is silent.'
+      continue
+    }
+    ops.push({ id: `n${i++}`, op: 'clip.normalize', args: { refs: [r], measured: measured.lufs, target } })
+  }
+  if (!ops.length) return lastErr ?? 'Nothing to normalize.'
+  const r = applyProjectOps(
+    { v: OPS_VERSION, label: `Normalize loudness (${ops.length} clip${ops.length === 1 ? '' : 's'})`, ops },
+    'user'
+  )
+  return r.ok ? null : r.error || 'Could not normalize.'
+}
+
+/** CE-clip-normalize: set or clear the noise gate on a scope (default = selection). */
+export function setSelectedClipGate(gate: ClipGate | null, scope: Scope = 'selected'): string | null {
+  const refs = scopeRefs(scope)
+  if (!refs.length) return 'Select a video clip first.'
+  const r = applyProjectOps(
+    {
+      v: OPS_VERSION,
+      label: gate ? 'Clip noise gate' : 'Clear clip noise gate',
+      ops: [{ id: 'o1', op: 'clip.setGate', args: gate ? { refs, gate } : { refs, clear: true } }]
+    },
+    'user'
+  )
+  return r.ok ? null : r.error || 'Could not set the gate.'
+}
+
+/** Ctrl K: turn the gate on with defaults, or off if every selected clip already has one. */
+export function toggleSelectedClipGate(): string | null {
+  const a = store.getState().project.arrangement
+  const refs = selectedRefs()
+  if (!refs.length) return 'Select a video clip first.'
+  const allOn = refs.every((r) => !!locate(a, r)?.clip.gate)
+  return setSelectedClipGate(allOn ? null : DEFAULT_CLIP_GATE)
 }
 
 /** New length for the photos in a scope (videos and GIFs are trimmed on the timeline instead). */

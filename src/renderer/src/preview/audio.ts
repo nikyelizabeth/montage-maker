@@ -1,4 +1,5 @@
 import { dbToGain, eventKfGain, fadeGain, type AudioEvent } from '../../../shared/montage/audio'
+import type { ClipGate } from '../../../shared/montage/clipLoudness'
 import { activeBands, eqOutputDb, webAudioBand } from '../../../shared/montage/eq'
 import type { AudioMix, EqBand } from '../../../shared/types'
 import type { SyncStats } from './decoders'
@@ -14,7 +15,10 @@ export const MAX_PANEL_CHANNELS = 16
 interface Deck {
   el: HTMLAudioElement
   src: MediaElementAudioSourceNode
-  /** The event's EQ, between the source and the gain. */
+  /** Optional noise gate (DynamicsCompressor ≈ FFmpeg agate; same threshold/attack/release as export). */
+  gate: DynamicsCompressorNode | null
+  gateKey: string
+  /** The event's EQ, between the gate (or source) and the gain. */
   eq: BiquadFilterNode[]
   eqKey: string
   gain: GainNode
@@ -239,21 +243,41 @@ export class AudioMixer {
     const src = this.ctx.createMediaElementSource(el)
     src.connect(gain)
     gain.connect(bus)
-    return { el, src, eq: [], eqKey: '', gain, key: null, url: null }
+    return { el, src, gate: null, gateKey: '', eq: [], eqKey: '', gain, key: null, url: null }
   }
 
-  /** Puts the event's EQ between the deck's source and its gain. */
-  private setDeckEq(d: Deck, bands: EqBand[] | undefined): void {
-    const key = bandsKey(bands)
-    if (key === d.eqKey) return
+  /** Gate then EQ between the deck's source and its gain (same order as export `eventChain`). */
+  private setDeckChain(d: Deck, gate: ClipGate | undefined, bands: EqBand[] | undefined): void {
+    const gKey = gate ? JSON.stringify(gate) : ''
+    const eKey = bandsKey(bands)
+    if (gKey === d.gateKey && eKey === d.eqKey) return
     d.src.disconnect()
+    d.gate?.disconnect()
     for (const f of d.eq) f.disconnect()
+    d.gate = gate ? this.makeGate(gate) : null
+    d.gateKey = gKey
     d.eq = bands?.length ? biquads(this.ctx, bands) : []
-    d.eqKey = key
+    d.eqKey = eKey
+    let node: AudioNode = d.src
+    if (d.gate) {
+      node.connect(d.gate)
+      node = d.gate
+    }
     if (d.eq.length) {
-      d.src.connect(d.eq[0])
+      node.connect(d.eq[0])
       d.eq[d.eq.length - 1].connect(d.gain)
-    } else d.src.connect(d.gain)
+    } else node.connect(d.gain)
+  }
+
+  /** Hard DynamicsCompressor as a stand-in for FFmpeg agate (hold is ignored in preview). */
+  private makeGate(g: ClipGate): DynamicsCompressorNode {
+    const c = this.ctx.createDynamicsCompressor()
+    c.threshold.value = g.thresholdDb
+    c.knee.value = 0
+    c.ratio.value = 20
+    c.attack.value = Math.max(0, g.attackMs) / 1000
+    c.release.value = Math.max(0.001, g.releaseMs) / 1000
+    return c
   }
 
   private unload(d: Deck): void {
@@ -339,7 +363,7 @@ export class AudioMixer {
     const el = d.el
     const want = this.sourceTime(e, t)
     if (el.playbackRate !== (e.rate ?? 1)) el.playbackRate = e.rate ?? 1
-    this.setDeckEq(d, e.eq)
+    this.setDeckChain(d, e.gate, e.eq)
     d.gain.gain.setTargetAtTime(e.gain * fadeGain(e.fades, t - e.at) * eventKfGain(e, t - e.at), this.ctx.currentTime, 0.01)
     // A file can decode slightly shorter than its probed length: silence rather than restart it.
     if (!e.loop && (el.ended || (el.duration > 0 && want >= el.duration - 0.005))) {

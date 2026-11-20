@@ -7,7 +7,7 @@ These pages are the offline Markdown map for Music-video tools and polish (relea
 | Topic | Page | App status |
 |---|---|---|
 | Beat / tempo analysis | [Beat and tempo analysis](beat-tempo-analysis.md) | Not available yet |
-| Cut to beat | [Cut to beat](cut-to-beat.md) | Not available yet |
+| Cut to beat | [Cut to beat](cut-to-beat.md) | In app (Music Video assists bar, Edit › Trim, Ctrl K) |
 | Picture / music anchors | [Anchors](anchors.md) | Music Studio › Clip › Anchor (Musical / Absolute); Ctrl K Clip anchor… |
 | Music-driven visuals | [Music-driven visuals](music-driven-visuals.md) | Labs: Modulate picture |
 | Lyrics timing | [Lyrics](lyrics.md) | Music Video › Edit › Timeline › Lyrics timing… |

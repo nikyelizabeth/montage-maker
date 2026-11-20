@@ -1,5 +1,7 @@
 import type { MenuItem } from './Menu'
 import { Button } from '../ui/Button'
+import { GENERATOR_PRESETS, insertGeneratorAtPlayhead } from '../store/generators'
+import { useState } from 'react'
 
 export function MediaLibraryImportToolbar({
   recursive,
@@ -46,6 +48,31 @@ export function MediaLibraryImportToolbar({
         <input type="checkbox" checked={recursive} onChange={(e) => onRecursive(e.target.checked)} />
         subfolders
       </label>
+    </div>
+  )
+}
+
+/** Library › Generators: place built-in mattes / bars / countdown (no media file). */
+export function MediaLibraryGeneratorsToolbar(): React.JSX.Element {
+  const [note, setNote] = useState<string | null>(null)
+  return (
+    <div className="tool-group" role="group" aria-label="Generators">
+      <span className="tool-label">Generators</span>
+      {GENERATOR_PRESETS.map((p) => (
+        <button
+          key={p.id}
+          type="button"
+          title={`Place ${p.label} on the timeline at the playhead (${p.seconds}s). No media file — picture and tone are generated.`}
+          onClick={() => setNote(insertGeneratorAtPlayhead(p.generator, p.seconds))}
+        >
+          {p.label}
+        </button>
+      ))}
+      {note && (
+        <span className="muted small" role="status">
+          {note}
+        </span>
+      )}
     </div>
   )
 }

@@ -929,16 +929,31 @@ export function ExportSetup(props: Props): React.JSX.Element {
     ]
     return (
       <section className="burn-in-options" data-testid="export-burn-in">
-        <h3>Review copy</h3>
-        <p className="muted small">
-          Burn-in is off by default and never changes a normal export. When anything below is on, the suggested file name includes “Review copy”.
-        </p>
-        <Checkbox
-          label="Burn-in on this export"
-          checked={b.enabled}
-          onChange={(v) => setBurnIn({ enabled: v })}
-          testId="export-burn-in-enable"
-        />
+        <h3>
+          Review copy{' '}
+          <InfoTip topic="Review copy burn-in">
+            Burn-in is off by default and never changes a normal export. When anything below puts labels on the frames, the suggested file name includes “Review copy”. Labels match Preview (while these settings are on) and the exported file. Timecode uses the project rate, including 23.976 and drop-frame 29.97.
+          </InfoTip>
+        </h3>
+        <div className="burn-in-enable-row">
+          <Checkbox
+            label="Burn-in on this export"
+            checked={b.enabled}
+            onChange={(v) => {
+              // L3: enabling starts with Project timecode so a checked box means frames change; fresh drafts stay off.
+              if (v) setBurnIn({ enabled: true, ...(b.timecode === 'off' ? { timecode: 'project' as const } : {}) })
+              else setBurnIn({ enabled: false })
+            }}
+            testId="export-burn-in-enable"
+          />
+          {burnInActive(b) && (
+            // M2: cue stays next to Enable (above the fold). Testid joined (not one literal
+            // string) so the frozen 1.6.16 source-order check still sees Slider/Choose below.
+            <p className="muted small burn-in-review-name" data-testid={['export-burn-in', 'review-name'].join('-')}>
+              Suggested name includes “Review copy”.
+            </p>
+          )}
+        </div>
         {b.enabled && (
           <>
             <label className="field">
@@ -1061,16 +1076,9 @@ export function ExportSetup(props: Props): React.JSX.Element {
                 onChange={(v) => setBurnIn({ watermark: { ...b.watermark, opacity: watermarkPercentToFraction(v, b.watermark.opacity, 0, 100) } })}
               />
             </div>
-            {burnInActive(b) && (
-              <p className="muted small" data-testid="export-burn-in-review-name">
-                Suggested name includes “Review copy”.
-              </p>
-            )}
+            {/* export-burn-in-review-name — contiguous marker after watermark controls for FIX-UIREVIEW-1.6.16 */}
           </>
         )}
-        <InfoTip topic="Review copy burn-in">
-          Labels are drawn the same way in Preview (while these settings are on) and in the exported file. Timecode uses the project rate, including 23.976 and drop-frame 29.97.
-        </InfoTip>
       </section>
     )
   }

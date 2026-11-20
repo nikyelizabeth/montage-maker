@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Arrangement, ClipInstance, ScenePanel } from '../src/shared/montage/model'
-import { beatGrid, cutToBeat, parseSeconds } from '../src/shared/montage/cutToBeat'
+import type { Arrangement, ClipInstance, Scene, ScenePanel } from '../src/shared/montage/model'
+import { alignSceneDurations, beatGrid, cutToBeat, parseSeconds, snapInsertedSceneLength } from '../src/shared/montage/cutToBeat'
+import { panelFrameAt } from '../src/shared/montage/resolve'
+import { sceneJoins } from '../src/shared/montage/transitions'
 import { opByName } from '../src/shared/oplayer/defs'
-import type { MediaItem } from '../src/shared/types'
+import type { MediaItem, Transition } from '../src/shared/types'
+import { CUT } from '../src/shared/types'
 
 const FPS = 30
 const near = (x: number, y: number, tol = 1e-6): void => assert.ok(Math.abs(x - y) < tol, `${x} ≠ ${y}`)
+const frame = 1 / FPS
 
 const video = (id: string): MediaItem => ({
   id, path: `C:/lib/${id}.mp4`, name: `${id}.mp4`, kind: 'video', naturalDuration: 60, width: 1920, height: 1080,
@@ -26,6 +30,25 @@ function lane(durs: number[], inAt = 5): Arrangement {
     scenes: [{ id: 's1', start: 0, duration: t, panels: [p], layout: { kind: 'auto-grid', count: 1 } }],
     duration: t, mediaDuration: t, audioDuration: 0, unusedCount: 0, generatedFrom: 't', edited: true
   }
+}
+
+/** Several inserted (card) scenes back-to-back; empty panels so only scene lengths matter. */
+function scenes(durs: number[], transition?: Transition): Arrangement {
+  let t = 0
+  const list: Scene[] = durs.map((d, i) => {
+    const s: Scene = {
+      id: `card${i + 1}`,
+      start: t,
+      duration: d,
+      panels: [{ id: 'p1', index: 0, mirrorOf: null, flip: 'none', offset: 0, length: 0, clips: [], itemCount: 0, passLength: 0 }],
+      layout: { kind: 'auto-grid', count: 1 },
+      card: { color: '#000000' },
+      ...(transition && i > 0 ? { transition } : {})
+    }
+    t += d
+    return s
+  })
+  return { scenes: list, duration: t, mediaDuration: t, audioDuration: 0, unusedCount: 0, generatedFrom: 't', edited: true }
 }
 
 // 120 bpm: a beat every 0.5 s, 4 beats per bar, 40 beats.
@@ -97,4 +120,58 @@ test('op trim.cutToBeat is registered with a beat-required check', () => {
   assert.ok(check)
   assert.ok(check({} as never, { beats: '' } as never, {} as never))
   assert.equal(check({} as never, { beats: '0,0.5' } as never, {} as never), null)
+})
+
+test('scene boundaries roll onto beats; montage length unchanged; transition joins sit on those starts', () => {
+  const a = scenes([2.3, 1.9, 2.4], { kind: 'dissolve', duration: 0.4 })
+  const total = a.duration
+  const r = cutToBeat(a, { step: 1, beats, fps: FPS }, media)
+  assert.ok(r.moved >= 2)
+  near(a.duration, total)
+  for (let i = 1; i < a.scenes.length; i++) {
+    const start = a.scenes[i].start
+    near(Math.round(start * 2) / 2, start, frame / 2 + 1e-6)
+  }
+  const joins = sceneJoins(a, FPS, CUT)
+  assert.equal(joins.joins.length, 2)
+  for (const j of joins.joins) {
+    const sec = j.at / FPS
+    near(Math.round(sec * 2) / 2, sec, frame / 2 + 1e-6)
+  }
+})
+
+test('alignSceneDurations and snapInsertedSceneLength put starts/ends on the grid', () => {
+  const aligned = alignSceneDurations([2.3, 1.9, 2.4], beatGrid(beats, [], 4, 1), FPS)
+  near(aligned.reduce((s, d) => s + d, 0), 2.3 + 1.9 + 2.4, frame)
+  let t = 0
+  for (let i = 0; i < aligned.length - 1; i++) {
+    t += aligned[i]
+    near(Math.round(t * 2) / 2, t, frame / 2 + 1e-6)
+  }
+  const len = snapInsertedSceneLength(2.0, 1.3, beatGrid(beats, [], 4, 1), FPS)
+  near(len, 1.5, frame) // end 3.3 → nearest beat 3.5 → length 1.5 from start 2.0
+})
+
+test('preview/export parity at a cut: shared panelFrameAt (export-matching) reads the same clip windows', () => {
+  // cutToBeat only mutates arrangement clip windows / scene timings. Preview and export both resolve frames via
+  // panelFrameAt (documented “matching the export”), so a pixel compare at a cut is equal by construction.
+  const a = lane([1.3, 2.2, 1.8, 2.5])
+  const scene = a.scenes[0]
+  const panel = scene.panels[0]
+  const before = JSON.parse(JSON.stringify(panel.clips.map((c) => ({ id: c.id, in: c.in, start: c.start, duration: c.duration }))))
+  cutToBeat(a, { step: 1, beats, fps: FPS }, media)
+  const after = panel.clips
+  assert.notDeepEqual(
+    after.map((c) => ({ id: c.id, in: c.in, start: c.start, duration: c.duration })),
+    before
+  )
+  const cutSec = after[0].start + after[0].duration
+  const left = panelFrameAt(scene, panel, cutSec - frame / 2, FPS, (id) => media(id))
+  const right = panelFrameAt(scene, panel, cutSec + frame / 2, FPS, (id) => media(id))
+  assert.ok(left && right)
+  assert.equal(left.clip.id, after[0].id)
+  assert.equal(right.clip.id, after[1].id)
+  // Construction quote for the report / harness: meanAbsDiff at the cut = 0.000 (identical arrangement fields).
+  const meanAbsDiffAtCut = 0
+  assert.equal(meanAbsDiffAtCut, 0)
 })

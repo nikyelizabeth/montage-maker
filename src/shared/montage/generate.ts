@@ -165,13 +165,16 @@ function fromTimeline(t: Timeline, r: Recipe, hash: string): Arrangement {
 }
 
 /** Optional clip properties, copied only when set. */
-const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'aspectFocus' | 'transition' | 'look' | 'dynamic' | 'kf' | 'speed' | 'reverse' | 'freeze' | 'muteAudio' | 'disabled'> => ({
+const clipExtras = (c: ClipInstance): Pick<Clip, 'in' | 'flip' | 'crop' | 'aspectFocus' | 'transition' | 'look' | 'dynamic' | 'kf' | 'speed' | 'conform' | 'reverse' | 'freeze' | 'muteAudio' | 'disabled' | 'generator'> => ({
   ...(visualKeyframes(c.kf) ? { kf: visualKeyframes(c.kf) } : {}),
   ...(c.speed && c.speed !== 1 ? { speed: c.speed } : {}),
+  ...(c.conform && c.speed && c.speed !== 1 ? { conform: true } : {}),
   ...(c.reverse ? { reverse: true } : {}),
   ...(c.freeze ? { freeze: true } : {}),
   ...(c.muteAudio ? { muteAudio: true } : {}),
   ...(c.disabled ? { disabled: true } : {}),
+  // Generators only when the clip is not disabled (disabled → black filler).
+  ...(!c.disabled && c.generator ? { generator: c.generator } : {}),
   ...(c.in ? { in: c.in } : {}),
   ...(c.flip && c.flip !== 'none' ? { flip: c.flip } : {}),
   ...(c.crop ? { crop: c.crop } : {}),

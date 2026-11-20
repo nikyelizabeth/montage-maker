@@ -38,8 +38,14 @@ export interface Design {
 export interface ClipInstance {
   /** Stable id; generated clips use `<panel>.<n>`. */
   id: string
-  /** Library item id, or null for a black filler. */
+  /** Library item id, or null for a black filler (or a built-in generator — see `generator`). */
   sourceId: string | null
+  /**
+   * Built-in generator (CE-generators): picture/tone with no media file. Only meaningful when
+   * `sourceId` is null and the clip is not `disabled`. Older builds ignore it (black filler).
+   * This build stamps `requires: core-edit-generators` when present (see `generators.ts`).
+   */
+  generator?: import('./generators').ClipGenerator
   /** Seconds from the start of the panel's lane (resolved display / absolute default). */
   start: number
   /**
@@ -97,12 +103,28 @@ export interface ClipInstance {
   overlayMask?: boolean
   /** Sound level of this clip in dB (videos). */
   gain?: number
+  /**
+   * Per-clip loudness normalize metadata (CE-clip-normalize): measured LUFS of the trimmed source
+   * and the target used to write `gain`. Absent when never normalized. Older builds ignore it;
+   * `requires: core-edit-clip-loudness` when a gate is also set (see `clipLoudness.ts`).
+   */
+  loudness?: import('./clipLoudness').ClipLoudness
+  /**
+   * Optional noise gate on this clip's own sound (threshold / attack / release / hold). Offline
+   * preview and export only; older builds ignore it.
+   */
+  gate?: import('./clipLoudness').ClipGate
   /** EQ of this clip's sound (before its panel's EQ). */
   eq?: Eq | null
   /** Keyframes (times from the clip's start; see `keyframes.ts`). Older builds ignore them. */
   kf?: KeyframeMap
   /** Playback speed 0.25..4 (unset: 1; see `speed.ts`). Older builds play at normal speed. */
   speed?: number
+  /**
+   * High-fps conform (CE-slowmo-conform): speed came from project_fps/source_fps and may be below 0.25.
+   * Older builds ignore the flag and clamp the stored speed on load.
+   */
+  conform?: boolean
   /** Plays the used stretch of the video backwards (silent). */
   reverse?: boolean
   /** A freeze frame: the single frame at `in`, shown for the clip's whole length (silent). */

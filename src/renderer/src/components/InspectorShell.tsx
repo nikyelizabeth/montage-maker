@@ -15,6 +15,7 @@ import {
   type PropertiesStudio
 } from '../../../shared/inspector'
 import { locate, parseRef } from '../../../shared/montage/edit'
+import { nullSourceClipLabel } from '../../../shared/montage/credits'
 import { displayTitle } from '../../../shared/titles'
 import { projectNameOf } from '../../../shared/projectName'
 import { useProjectState } from '../store/project'
@@ -71,8 +72,17 @@ function useInspectorHead(kind: string): Head {
   const audio = project.audio.length
   const many = sel.keys.size > 1
   const projectName = name?.trim() || (filePath ? projectNameOf(filePath) : 'Untitled')
+  // Null-source generators (credits, bars, …): show clip title / generator label, not bare "Clip".
+  const genName = !item && hit?.clip && !hit.clip.sourceId ? nullSourceClipLabel(hit.clip) : null
   return {
-    name: many && kind === 'clip' ? `${sel.keys.size} clips` : item ? displayTitle(item, hit!.clip) : reg0.kindLabel(kind as InspectorKind),
+    name:
+      many && kind === 'clip'
+        ? `${sel.keys.size} clips`
+        : item
+          ? displayTitle(item, hit!.clip)
+          : genName && genName !== 'black'
+            ? genName
+            : reg0.kindLabel(kind as InspectorKind),
     proxy: kind === 'clip' && item?.kind === 'video' && !!prev && prev.preparing.ready > 0,
     format: `${project.render.resolution.replace('x', ' × ')} · ${project.render.fps} fps`,
     length: dur > 0 ? `${m}:${String(s).padStart(2, '0')}` : '—',

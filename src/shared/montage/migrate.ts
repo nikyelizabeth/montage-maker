@@ -23,11 +23,14 @@ import { normalizeStacking } from './panelLook'
 import { normalizeEdges } from './panelEdges'
 import { normalizePanelBgs } from './panelBackground'
 import { normalizeKeyframes } from './keyframeHolders'
+import { arrangementUsesClipLoudness, CLIP_LOUDNESS_FEATURE } from './clipLoudness'
 import { cleanMarkers } from './markers'
 import { arrangementUsesAspectReframe, ASPECT_REFRAME_FEATURE } from './aspectReframe'
+import { arrangementUsesCredits, CREDITS_FEATURE } from './credits'
+import { arrangementUsesGenerators, GENERATORS_FEATURE } from './generators'
 import { cleanLyricEvents, LYRICS_FEATURE, LYRIC_WORDS_FEATURE, projectUsesLyricWords } from './lyrics'
 import { cleanNotes } from './notes'
-import { clampSpeed } from './speed'
+import { clampConformSpeed, clampSpeed } from './speed'
 import { cleanSubclips, projectUsesSubclips, SUBCLIP_FEATURE } from './subclip'
 import { readMarks } from './sourceMarks'
 import { hasJL, JL_FEATURE } from './jl'
@@ -60,7 +63,10 @@ export const KNOWN_FEATURES: readonly string[] = [
   'surround-master',
   ASPECT_REFRAME_FEATURE,
   'visual-modulation',
-  'crossfade-shape'
+  'crossfade-shape',
+  GENERATORS_FEATURE,
+  CREDITS_FEATURE,
+  CLIP_LOUDNESS_FEATURE
 ]
 
 /**
@@ -100,6 +106,9 @@ export function deriveRequires(p: {
   const usesJL = (arr: Arrangement): boolean => arr.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => hasJL(c))))
   if (usesJL(a)) out.push(JL_FEATURE)
   if (arrangementUsesAspectReframe(a)) out.push(ASPECT_REFRAME_FEATURE)
+  if (arrangementUsesGenerators(a)) out.push(GENERATORS_FEATURE)
+  if (arrangementUsesCredits(a)) out.push(CREDITS_FEATURE)
+  if (arrangementUsesClipLoudness(a)) out.push(CLIP_LOUDNESS_FEATURE)
   if (Array.isArray(p.sequences)) {
     for (const seq of p.sequences) {
       const sa = (seq as { arrangement?: Arrangement } | null)?.arrangement
@@ -109,6 +118,9 @@ export function deriveRequires(p: {
       if (usesDisable(sa) && !out.includes('core-edit-disable')) out.push('core-edit-disable')
       if (usesJL(sa) && !out.includes(JL_FEATURE)) out.push(JL_FEATURE)
       if (arrangementUsesAspectReframe(sa) && !out.includes(ASPECT_REFRAME_FEATURE)) out.push(ASPECT_REFRAME_FEATURE)
+      if (arrangementUsesGenerators(sa) && !out.includes(GENERATORS_FEATURE)) out.push(GENERATORS_FEATURE)
+      if (arrangementUsesCredits(sa) && !out.includes(CREDITS_FEATURE)) out.push(CREDITS_FEATURE)
+      if (arrangementUsesClipLoudness(sa) && !out.includes(CLIP_LOUDNESS_FEATURE)) out.push(CLIP_LOUDNESS_FEATURE)
     }
   }
   if (p.media?.some((m) => readMarks(m.marks, m.naturalDuration ?? null))) out.push('core-edit-source-marks')
@@ -204,15 +216,23 @@ export function normalizeRender(raw: Partial<RenderSettings> | undefined): Rende
   return render
 }
 
-/** Clip speeds from a file brought into the supported range (an out-of-range value is clamped; junk, or a value that clamps to 1, is dropped). */
+/** Clip speeds from a file brought into the supported range (an out-of-range value is clamped; junk, or a value that clamps to 1, is dropped). Conform speeds below SPEED_MIN are kept when `conform` is set. */
 export function normalizeSpeeds(a: Arrangement): Arrangement {
-  const bad = (c: ClipInstance): boolean => c.speed !== undefined && clampSpeed(c.speed as number) !== c.speed
+  const effective = (c: ClipInstance, raw: unknown): number => {
+    if (typeof raw !== 'number') return 1
+    return c.conform ? clampConformSpeed(raw) : clampSpeed(raw)
+  }
+  const bad = (c: ClipInstance): boolean => c.speed !== undefined && effective(c, c.speed) !== c.speed
   if (!a.scenes.some((s) => s.panels.some((p) => p.clips.some(bad)))) return a
   const fix = (c: ClipInstance): ClipInstance => {
     if (!bad(c)) return c
     const { speed: raw, ...rest } = c
-    const v = typeof raw === 'number' ? clampSpeed(raw) : 1
-    return v === 1 ? rest : { ...rest, speed: v }
+    const v = effective(c, raw)
+    if (v === 1) {
+      const { conform: _c, ...plain } = rest
+      return plain
+    }
+    return c.conform ? { ...rest, speed: v, conform: true } : { ...rest, speed: v }
   }
   return { ...a, scenes: a.scenes.map((s) => ({ ...s, panels: s.panels.map((p) => ({ ...p, clips: p.clips.map(fix) })) })) }
 }

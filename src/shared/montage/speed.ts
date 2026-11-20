@@ -1,16 +1,27 @@
 // Clip speed, reverse and freeze frame (K4): how a clip's output frames map to source time, and what the
 // sound does. Pure, shared by the op layer, the Preview and the export so they agree.
+//
+// CE-slowmo-conform: Remap.conform allows speeds below SPEED_MIN (down to CONFORM_SPEED_MIN) when the
+// speed was set by high-fps conform. Manual speed UI and clampSpeed stay at 0.25..4.
 
 export const SPEED_MIN = 0.25
 export const SPEED_MAX = 4
+/** Floor for conform-only speeds (240→24 ≈ 0.1; margin for 23.976/240). Manual clamp stays at SPEED_MIN. */
+export const CONFORM_SPEED_MIN = 0.05
 export const SPEED_PRESETS: readonly number[] = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4]
 /** Longest stretch of source (seconds) a reversed clip may use: the export holds those frames in memory (scaled to at most twice the panel). */
 export const MAX_REVERSE_SOURCE = 20
 
 /** The properties a clip carries for time remapping (all optional; unset is normal playback). */
 export interface Remap {
-  /** 0.25..4; unset: 1. */
+  /** 0.25..4 normally; with `conform`, down to CONFORM_SPEED_MIN. Unset: 1. */
   speed?: number
+  /**
+   * Set when speed came from high-fps conform (CE-slowmo-conform). Allows values below SPEED_MIN.
+   * Cleared when the user picks a normal speed or "Use real-time speed". Older builds ignore it
+   * (they clamp the stored speed on load via migrate).
+   */
+  conform?: boolean
   /** Plays the used stretch of the source backwards. */
   reverse?: boolean
   /** Shows the single source frame at the clip's `in` for the whole clip. */
@@ -21,10 +32,20 @@ export interface Remap {
   disabled?: boolean
 }
 
-export const clampSpeed = (v: number): number => (Number.isFinite(v) ? Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round(v * 1000) / 1000)) : 1)
+const round3 = (v: number): number => Math.round(v * 1000) / 1000
 
-/** The effective speed (1 for a freeze and when unset). */
-export const clipSpeed = (c: Remap): number => (c.freeze ? 1 : c.speed && c.speed > 0 ? clampSpeed(c.speed) : 1)
+export const clampSpeed = (v: number): number => (Number.isFinite(v) ? Math.min(SPEED_MAX, Math.max(SPEED_MIN, round3(v))) : 1)
+
+/** Clamp for conform path only (does not raise SPEED_MIN). */
+export const clampConformSpeed = (v: number): number =>
+  Number.isFinite(v) ? Math.min(SPEED_MAX, Math.max(CONFORM_SPEED_MIN, round3(v))) : 1
+
+/** The effective speed (1 for a freeze and when unset). Honour `conform` so 240→24 = 0.1 is not raised to 0.25. */
+export const clipSpeed = (c: Remap): number => {
+  if (c.freeze) return 1
+  if (!c.speed || !(c.speed > 0)) return 1
+  return c.conform ? clampConformSpeed(c.speed) : clampSpeed(c.speed)
+}
 
 /** Whether the clip's picture needs more than plain playback. */
 export const isRemapped = (c: Remap): boolean => !!c.freeze || !!c.reverse || clipSpeed(c) !== 1
@@ -82,12 +103,13 @@ export function atempoChain(rate: number): string[] {
   return out
 }
 
-/** Short badge for the timeline ("2×", "0.5×", "◀", "❄"), or '' for normal playback. */
+/** Short badge for the timeline ("2×", "0.5×", "◀", "❄", "Conform 0.2×"), or '' for normal playback. */
 export function speedBadge(c: Remap): string {
   if (c.freeze) return 'Freeze'
   const s = clipSpeed(c)
   const parts: string[] = []
   if (c.reverse) parts.push('Rev')
-  if (s !== 1) parts.push(`${+s.toFixed(3)}×`)
+  if (c.conform && s !== 1) parts.push(`Conform ${+s.toFixed(3)}×`)
+  else if (s !== 1) parts.push(`${+s.toFixed(3)}×`)
   return parts.join(' ')
 }

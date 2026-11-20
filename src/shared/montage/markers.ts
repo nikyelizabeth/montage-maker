@@ -3,6 +3,8 @@
  * Saved in `arrangement.markers`, edited only through the `marker.*` operations, exported as MP4/MKV chapters
  * and as a CSV or text list. Old projects have none.
  */
+import { FPS, framesToTimecode, fpsToRational, isDropFrameRate, type Fps } from '../music/timebase'
+
 export interface Marker {
   id: string
   /** Seconds on the montage clock. */
@@ -20,8 +22,36 @@ export const MARKER_NAME_MAX = 120
 export const MARKER_NOTE_MAX = 1000
 export const MARKER_DEFAULT_COLOR = '#f5a524'
 export const MARKER_COLORS: readonly string[] = ['#f5a524', '#ef4444', '#22c55e', '#3b82f6', '#a855f7', '#ec4899', '#14b8a6', '#9ca3af']
+/** Friendly names for the palette (cue lists / client notes); unknown hex stays as hex. */
+export const MARKER_COLOR_NAMES: Readonly<Record<string, string>> = {
+  '#f5a524': 'Amber',
+  '#ef4444': 'Red',
+  '#22c55e': 'Green',
+  '#3b82f6': 'Blue',
+  '#a855f7': 'Purple',
+  '#ec4899': 'Pink',
+  '#14b8a6': 'Teal',
+  '#9ca3af': 'Gray'
+}
 /** Markers closer than this (seconds) count as the same place. */
 export const MARKER_EPS = 0.001
+/** UTF-8 BOM so Excel opens CSV as Unicode. */
+export const CSV_UTF8_BOM = '\uFEFF'
+
+/** Options for cue-list / client-notes export (CE-marker-export). */
+export interface MarkerExportOptions {
+  /** Project frame rate (float). Used with optional `fpsRational`. Defaults to 30. */
+  fps?: number
+  /** Preferred rational rate when the project stores one. */
+  fpsRational?: { num: number; den: number } | null
+  /**
+   * Drop-frame labels for 29.97 / 59.94. Default: on when the rate supports drop-frame.
+   * Ignored for other rates.
+   */
+  dropFrame?: boolean
+  /** Keep only markers of this colour (`#rrggbb`, case-insensitive). */
+  color?: string
+}
 
 const round3 = (n: number): number => Math.round(n * 1000) / 1000
 export const markerHex = (c: unknown): c is string => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
@@ -100,6 +130,45 @@ export function markerTime(t: number): string {
   return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}.${f}` : `${m}:${String(s).padStart(2, '0')}.${f}`
 }
 
+/** Palette name for a marker colour, or the hex when unknown. */
+export function markerColorName(hex: string): string {
+  const key = typeof hex === 'string' ? hex.toLowerCase() : ''
+  return MARKER_COLOR_NAMES[key] ?? (markerHex(hex) ? hex.toLowerCase() : String(hex ?? ''))
+}
+
+/** Rational fps for marker timecode (same rules as burn-in). */
+export function markerExportFps(opts?: MarkerExportOptions): Fps {
+  const rational = opts?.fpsRational
+  if (rational && rational.num > 0 && rational.den > 0) return { num: rational.num, den: rational.den }
+  const fps = opts?.fps
+  if (typeof fps === 'number' && Number.isFinite(fps) && fps > 0) return fpsToRational(fps) ?? FPS['30']
+  return FPS['30']
+}
+
+/** Drop-frame when the rate supports it and the caller did not turn it off. */
+export function markerExportDropFrame(fps: Fps, opts?: MarkerExportOptions): boolean {
+  if (!isDropFrameRate(fps)) return false
+  return opts?.dropFrame !== false
+}
+
+/** Floor seconds → frame index at `fps`. */
+export function secondsToMarkerFrame(t: number, fps: Fps): number {
+  return Math.max(0, Math.floor((Math.max(0, t) * fps.num) / fps.den + 1e-9))
+}
+
+/** HH:MM:SS:FF (semicolon before FF when drop-frame). */
+export function markerTimecode(t: number, fps: Fps, dropFrame: boolean): string {
+  return framesToTimecode(secondsToMarkerFrame(t, fps), fps, dropFrame)
+}
+
+/** Markers matching an optional colour filter (hex, case-insensitive). */
+export function filterMarkersByColor(list: readonly Marker[] | undefined, color?: string): Marker[] {
+  const sorted = sortedMarkers(list)
+  if (!color || !markerHex(color)) return sorted
+  const want = color.toLowerCase()
+  return sorted.filter((m) => m.color === want)
+}
+
 /** One CSV field (markers + edit index): formula-injection guard and quoting. */
 export const csvCell = (s: string): string => {
   // Spreadsheets run text that starts with = + - @ as a formula: keep it text.
@@ -107,16 +176,64 @@ export const csvCell = (s: string): string => {
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
-export function markersCsv(list: readonly Marker[] | undefined): string {
-  const rows = ['Name,Start (s),End (s),Start,Colour,Note']
-  for (const m of sortedMarkers(list)) rows.push([csvCell(m.name), m.t.toFixed(3), m.end !== undefined ? m.end.toFixed(3) : '', markerTime(m.t), m.color, csvCell(m.note ?? '')].join(','))
-  return rows.join('\r\n') + '\r\n'
+const CSV_HEADER =
+  'Name,Start (s),End (s),Duration (s),Start,End,Start TC,End TC,Colour,Colour name,Note'
+
+/**
+ * Excel-safe UTF-8 CSV (BOM + CRLF): cue list with seconds, clock, project timecode,
+ * range end/duration, colour hex + name, and notes. Optional colour filter via `opts.color`.
+ */
+export function markersCsv(list: readonly Marker[] | undefined, opts?: MarkerExportOptions): string {
+  const fps = markerExportFps(opts)
+  const df = markerExportDropFrame(fps, opts)
+  const rows = [CSV_HEADER]
+  for (const m of filterMarkersByColor(list, opts?.color)) {
+    const dur = m.end !== undefined ? Math.max(0, m.end - m.t) : undefined
+    rows.push(
+      [
+        csvCell(m.name),
+        m.t.toFixed(3),
+        m.end !== undefined ? m.end.toFixed(3) : '',
+        dur !== undefined ? dur.toFixed(3) : '',
+        markerTime(m.t),
+        m.end !== undefined ? markerTime(m.end) : '',
+        markerTimecode(m.t, fps, df),
+        m.end !== undefined ? markerTimecode(m.end, fps, df) : '',
+        m.color,
+        csvCell(markerColorName(m.color)),
+        csvCell(m.note ?? '')
+      ].join(',')
+    )
+  }
+  return CSV_UTF8_BOM + rows.join('\r\n') + '\r\n'
 }
 
-/** Plain list, one marker per line: `0:12.500  Name (note)`; a range shows `-> end`. */
-export function markersText(list: readonly Marker[] | undefined): string {
-  const lines = sortedMarkers(list).map((m) => `${markerTime(m.t)}${m.end !== undefined ? ` -> ${markerTime(m.end)}` : ''}  ${m.name || 'Marker'}${m.note ? ` (${m.note.replace(/\s+/g, ' ')})` : ''}`)
+/** Plain cue list, one marker per line: `0:12.500  Name (note)`; a range shows `-> end`. */
+export function markersText(list: readonly Marker[] | undefined, opts?: MarkerExportOptions): string {
+  const lines = filterMarkersByColor(list, opts?.color).map(
+    (m) =>
+      `${markerTime(m.t)}${m.end !== undefined ? ` -> ${markerTime(m.end)}` : ''}  ${m.name || 'Marker'}${m.note ? ` (${m.note.replace(/\s+/g, ' ')})` : ''}`
+  )
   return lines.join('\r\n') + (lines.length ? '\r\n' : '')
+}
+
+/**
+ * Client-notes layout: project timecode, colour name, title and note on following lines.
+ * For sharing a review list with clients (not a machine cue sheet).
+ */
+export function markersClientNotes(list: readonly Marker[] | undefined, opts?: MarkerExportOptions): string {
+  const fps = markerExportFps(opts)
+  const df = markerExportDropFrame(fps, opts)
+  const markers = filterMarkersByColor(list, opts?.color)
+  if (!markers.length) return ''
+  const blocks = markers.map((m) => {
+    const start = markerTimecode(m.t, fps, df)
+    const range = m.end !== undefined ? `${start} → ${markerTimecode(m.end, fps, df)}` : start
+    const title = `${range}  ${m.name || 'Marker'}  [${markerColorName(m.color)}]`
+    const note = m.note?.replace(/\s+/g, ' ').trim()
+    return note ? `${title}\r\n${note}` : title
+  })
+  return `Client notes\r\n============\r\n\r\n${blocks.join('\r\n\r\n')}\r\n`
 }
 
 /**

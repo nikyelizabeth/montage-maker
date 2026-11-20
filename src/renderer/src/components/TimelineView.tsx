@@ -54,7 +54,15 @@ import { useMusicLoop, validLoop } from '../store/musicTransport'
 import { Button } from '../ui/Button'
 import { TIMELINE_EMPTY } from '../../../shared/emptyStates'
 import { EmptyState } from './EmptyState'
-import { clampLabelW, combinedGroupName, combinedLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight } from '../../../shared/timelineView'
+import { clampLabelW, combinedGroupName, combinedLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight, WAVEFORM_ZOOM_DEFAULT } from '../../../shared/timelineView'
+import {
+  createLaneMeterState,
+  drawLaneHeaderMeter,
+  stepWaveformZoom,
+  tickLaneMeter,
+  waveHalfHeight,
+  type LaneMeterState
+} from '../store/waveformMeters'
 import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../../../shared/sceneCollapse'
 import { registerCommands, runCommand } from '../store/commands'
 import { fitSoundtrackTarget } from '../store/fitToLength'
@@ -70,6 +78,7 @@ import { layerRows, moveLayer, trimLayer, type LayerRow } from '../../../shared/
 import type { Layer } from '../../../shared/montage/model'
 import { renameClips, renameMedia, renameMusicClip, renameTracks } from '../store/titles'
 import { displayTitle, titleTip } from '../../../shared/titles'
+import { nullSourceClipLabel } from '../../../shared/montage/credits'
 import { ContextMenu, TitlePrompt } from './ContextMenu'
 import { usePanelMenu } from './PanelMenu'
 import { KeyframeLane } from './KeyframeLane'
@@ -285,6 +294,35 @@ function peaksFor(path: string, ready: () => void): Uint8Array | null {
   return p === 'loading' ? null : p
 }
 
+/** Per-lane peak/RMS hold (display only; from preview.waveform — never starts the audio service). */
+const laneMeters = new Map<string, LaneMeterState>()
+const laneMeterOf = (id: string): LaneMeterState => {
+  let s = laneMeters.get(id)
+  if (!s) {
+    s = createLaneMeterState()
+    laneMeters.set(id, s)
+  }
+  return s
+}
+/** Wide enough to read at the default Music/panel header height (UIREVIEW-CE-waveform-meters #1). */
+const METER_W = 12
+/** Last Music-lane meter sample + max waveform half-height (harness reads these; untainted probe canvas). */
+let lastMusicMeterPeak = 0
+let lastMusicMeterRms = 0
+let lastMusicWaveHalfMax = 0
+const reduceMotionOn = (): boolean =>
+  typeof document !== 'undefined' &&
+  (document.documentElement.dataset['reduceMotion'] === 'true' ||
+    !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+const meterColors = (col: Record<string, string>): { track: string; peak: string; rms: string; clip: string } => ({
+  track: withAlpha(col.muted, 0.45),
+  peak: col.accent,
+  rms: withAlpha(col.accent, 0.7),
+  clip: col.danger
+})
+const isLightTheme = (): boolean =>
+  typeof document !== 'undefined' && document.documentElement.dataset['theme'] === 'light'
+
 /** First block in a row whose end is after `t`. */
 function firstAfter(row: Block[], t: number): number {
   let lo = 0
@@ -487,6 +525,11 @@ function buildTimelineClipContextMenuItems(
             else acts.setSelectedLength(len)
           })
       },
+      {
+        label: commandById('combined.cutToBeat')?.label ?? 'Cut to beat…',
+        title: commandById('combined.cutToBeat')?.description ?? 'Move existing cuts onto the song beats (one undo step)',
+        onSelect: () => void runCommand('combined.cutToBeat')
+      },
       { separator: true, label: '' },
       { label: 'Copy Attributes', title: 'Remember this clip’s settings to paste onto other clips (Ctrl+Alt+C)', shortcut: 'Ctrl+Alt+C', disabled: refs.length !== 1, onSelect: () => acts.copyAttrs() },
       { label: 'Paste Attributes…', title: 'Choose which copied attributes to apply to the selected clips (Ctrl+Alt+V)', shortcut: 'Ctrl+Alt+V', disabled: !acts.hasCopied, onSelect: () => acts.pasteAttrs() },
@@ -643,6 +686,11 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   }
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [panelNote, setPanelNote] = useState<string | null>(null)
+  /** Keyboard focus on a lane-header lock/sync chip (canvas; Tab while the timeline has focus). */
+  const [laneChipFocus, setLaneChipFocus] = useState<{ row: number; kind: 'lock' | 'sync' } | null>(null)
+  const laneChipFocusRef = useRef(laneChipFocus)
+  laneChipFocusRef.current = laneChipFocus
+  const setLaneChipFocusNowRef = useRef<(next: { row: number; kind: 'lock' | 'sync' } | null) => void>(() => {})
   const [removeAsk, setRemoveAsk] = useState<number | null>(null)
   useClearAfter(panelNote, setPanelNote, 5000)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
@@ -654,6 +702,8 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const [prompt, setPrompt] = useState<Omit<React.ComponentProps<typeof TitlePrompt>, 'onClose'> | null>(null)
   const scroller = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
+  /** Untainted Music-lane meter probe for harness asserts (mirrors the header meter; no media images). */
+  const meterProbe = useRef<HTMLCanvasElement>(null)
   const drag = useRef<Drag | null>(null)
   const pendingScroll = useRef<number | null>(null)
   const playhead = useRef(0)
@@ -1131,6 +1181,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const drawRef = useRef<() => void>(() => {})
   drawRef.current = () => {
     const el = canvas.current
+    const probe = meterProbe.current
     const g = geo()
     if (!el || !g.w || !g.h) return
     const dpr = window.devicePixelRatio || 1
@@ -1199,7 +1250,26 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       })
     }
 
-    drawTimelinePanelLabels(c, g, col, v, LABEL_W, rowsTop, rowsBottom, firstRow, lastRow, rowList, rowH, model, project, headerCtl, laneFlagsAt)
+    drawTimelinePanelLabels(
+      c,
+      g,
+      col,
+      v,
+      LABEL_W,
+      rowsTop,
+      rowsBottom,
+      firstRow,
+      lastRow,
+      rowList,
+      rowH,
+      model,
+      project,
+      headerCtl,
+      laneFlagsAt,
+      playhead.current,
+      requestDraw,
+      laneChipFocusRef.current
+    )
 
     drawTimelineRulerBands(c, g, col, LABEL_W, headerH, rulerH, secH, pps, t0, t1, X, sections, mkLayer.current ?? undefined, d, a, showScenes, selectedScenes, scenes, collapsedIds, model, roll)
     drawBackgrounds(c, g, X, t0, t1, col, kinds)
@@ -1299,10 +1369,57 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       timelineCanvasGroupSummary(c, col, LABEL_W, g, X, t0, t1, L.text, bandH, textRows.flatMap((r) => (r.sub ? [] : r.shows.filter((s) => !s.skipped).map((s) => ({ from: s.f0 / fps, to: s.f1 / fps })))))
 
     const my = L.music
-    if (musicOpen && !emptyGroup.music) drawTimelineMusicOpen(c, g, col, LABEL_W, my, editable, music, project, t0, t1, X, pps, musicSel, requestDraw, a, musicEnd, fps)
+    if (musicOpen && !emptyGroup.music) {
+      drawTimelineMusicOpen(
+        c,
+        g,
+        col,
+        LABEL_W,
+        my,
+        editable,
+        music,
+        project,
+        t0,
+        t1,
+        X,
+        pps,
+        musicSel,
+        requestDraw,
+        a,
+        musicEnd,
+        fps,
+        getTimelineView().waveformZoom,
+        playhead.current
+      )
+    }
 
     if (ovH && ovOpen) drawOverlays(c, g, X, t0, t1, col)
     if (bandH && textOpen) drawTexts(c, g, X, t0, t1, col, hatchTile(col.danger))
+
+    // Untainted Music meter probe + datasets for harness (timeline canvas may be cross-origin tainted).
+    el.dataset['musicMeterPeak'] = String(lastMusicMeterPeak)
+    el.dataset['musicMeterRms'] = String(lastMusicMeterRms)
+    el.dataset['waveHalfMax'] = String(lastMusicWaveHalfMax)
+    el.dataset['waveformZoom'] = String(getTimelineView().waveformZoom)
+    if (probe) {
+      const dpr = Math.max(1, window.devicePixelRatio || 1)
+      const pw = METER_W
+      const ph = MUSIC_H
+      if (probe.width !== Math.round(pw * dpr) || probe.height !== Math.round(ph * dpr)) {
+        probe.width = Math.round(pw * dpr)
+        probe.height = Math.round(ph * dpr)
+        probe.style.width = `${pw}px`
+        probe.style.height = `${ph}px`
+      }
+      const pc = probe.getContext('2d')
+      if (pc) {
+        pc.setTransform(dpr, 0, 0, dpr, 0, 0)
+        pc.clearRect(0, 0, pw, ph)
+        drawLaneHeaderMeter(pc, 0, 0, pw, ph, laneMeterOf('music'), meterColors(col))
+      }
+      probe.dataset['peak'] = String(lastMusicMeterPeak)
+      probe.dataset['rms'] = String(lastMusicMeterRms)
+    }
 
     // Playhead: a DOM <Playhead> overlay (ui/Playhead.tsx), positioned here from the same ref.
     placePlayhead(X(playhead.current), g.w)
@@ -1760,6 +1877,25 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       drawRef.current()
     })
   }
+  const setLaneChipFocusNow = (next: { row: number; kind: 'lock' | 'sync' } | null): void => {
+    laneChipFocusRef.current = next
+    setLaneChipFocus(next)
+    requestDraw()
+  }
+  setLaneChipFocusNowRef.current = setLaneChipFocusNow
+  // In-app check hook (same pattern as __mmSel): focus a lane lock/sync chip for harness shots.
+  useEffect(() => {
+    const w = window as unknown as {
+      __mmLaneChipFocus?: { set: (v: { row: number; kind: 'lock' | 'sync' } | null) => void; get: () => { row: number; kind: 'lock' | 'sync' } | null }
+    }
+    w.__mmLaneChipFocus = {
+      set: (v) => setLaneChipFocusNowRef.current(v),
+      get: () => laneChipFocusRef.current
+    }
+    return () => {
+      delete w.__mmLaneChipFocus
+    }
+  }, [])
   useEffect(requestDraw)
   useEffect(() => () => cancelAnimationFrame(frame.current), [])
   // Forgotten (lock) or replaced (custom thumbnail) pictures: draw again so the new state shows at once.
@@ -1848,6 +1984,14 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     const el = scroller.current!
     const stop = (e: WheelEvent): void => {
       if (e.ctrlKey) return e.preventDefault()
+      // Alt+wheel on the timeline: vertical waveform zoom (display only; never gain).
+      if (e.altKey) {
+        e.preventDefault()
+        const dir: 1 | -1 = e.deltaY < 0 ? 1 : -1
+        patchTimelineView({ waveformZoom: stepWaveformZoom(getTimelineView().waveformZoom, dir) })
+        drawRef.current()
+        return
+      }
       // The text band scrolls on its own when it has more rows than it shows.
       const { rows, shown, bandH: h, ovRows: oRows, ovShown: oShown, ovH: oh } = band.current
       const y = e.clientY - el.getBoundingClientRect().top
@@ -3294,7 +3438,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       if (!editable) return
       const refs = selectedRefs()
       if (refs.length) {
-        const why = lockRefusalForRefs(a, refs, (panel) => project.panels[panel.index] ?? null)
+        const why = laneLockRefusalNote(a, refs, project.panels)
         if (why) {
           setPanelNote(why)
           return
@@ -3304,7 +3448,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     },
     'timeline.rippleDelete': () => {
       if (!editable || !getSelection().keys.size) return
-      const why = lockRefusalForRefs(a, selectedRefs(), (panel) => project.panels[panel.index] ?? null)
+      const why = laneLockRefusalNote(a, selectedRefs(), project.panels)
       if (why) {
         setPanelNote(why)
         return
@@ -3342,6 +3486,18 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
     'timeline.zoomIn': () => zoomTo(pps * 1.5, view.w / 2),
     'timeline.zoomOut': () => zoomTo(pps / 1.5, view.w / 2),
     'timeline.zoomFit': () => setZoom(null),
+    'timeline.waveformZoomIn': () => {
+      patchTimelineView({ waveformZoom: stepWaveformZoom(getTimelineView().waveformZoom, 1) })
+      drawRef.current()
+    },
+    'timeline.waveformZoomOut': () => {
+      patchTimelineView({ waveformZoom: stepWaveformZoom(getTimelineView().waveformZoom, -1) })
+      drawRef.current()
+    },
+    'timeline.waveformZoomReset': () => {
+      patchTimelineView({ waveformZoom: WAVEFORM_ZOOM_DEFAULT })
+      drawRef.current()
+    },
     'timeline.toggleGroups': () => toggleAllVideoGroups(),
     'timeline.laneLock': () => {
       if (!editable) return
@@ -3424,6 +3580,17 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const onKeyDown = (e: React.KeyboardEvent): void => {
     const k = e.key.toLowerCase()
     const ctrl = e.ctrlKey || e.metaKey
+    // Tab focuses the Main lock chip (canvas) so keyboard users see a focus ring; second Tab clears and leaves.
+    if (e.key === 'Tab' && !ctrl && !e.altKey && editable && headerCtl(0).lockBtns) {
+      if (!laneChipFocusRef.current) {
+        e.preventDefault()
+        e.stopPropagation()
+        setLaneChipFocusNowRef.current({ row: 0, kind: 'lock' })
+        return
+      }
+      setLaneChipFocusNowRef.current(null)
+      // fall through: default Tab moves focus out of the timeline
+    }
     if (k === '=' || k === '+') zoomTo(pps * 1.5, view.w / 2)
     else if (k === '-') zoomTo(pps / 1.5, view.w / 2)
     else if (k === '0' && !ctrl) setZoom(null)
@@ -3815,7 +3982,49 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
             ] as ToolbarItem[]
           }
         />
-        <span className="tl-zoom">
+        <span
+          className="tl-zoom"
+          data-testid="tl-waveform-zoom"
+          role="group"
+          aria-label="Waveform height"
+          title="Waveform height (display only; never changes gain). Alt+scroll zooms waveforms."
+        >
+          <button
+            className="icon-btn"
+            type="button"
+            aria-label="Waveform zoom out"
+            title="Waveform height − (display only; never changes gain)"
+            onClick={() => {
+              patchTimelineView({ waveformZoom: stepWaveformZoom(getTimelineView().waveformZoom, -1) })
+              drawRef.current()
+            }}
+          >
+            W−
+          </button>
+          <button
+            className="icon-btn"
+            type="button"
+            aria-label="Waveform zoom reset"
+            title={`Waveform height reset to 1× (now ${tv.waveformZoom}×; display only)`}
+            onClick={() => {
+              patchTimelineView({ waveformZoom: WAVEFORM_ZOOM_DEFAULT })
+              drawRef.current()
+            }}
+          >
+            W1
+          </button>
+          <button
+            className="icon-btn"
+            type="button"
+            aria-label="Waveform zoom in"
+            title="Waveform height + (display only; never changes gain; Alt+scroll)"
+            onClick={() => {
+              patchTimelineView({ waveformZoom: stepWaveformZoom(getTimelineView().waveformZoom, 1) })
+              drawRef.current()
+            }}
+          >
+            W+
+          </button>
           <button className="icon-btn" aria-label="Zoom out" title="Zoom out (-)" onClick={() => zoomTo(pps / 1.5, view.w / 2)}>
             −
           </button>
@@ -3928,6 +4137,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           </div>
         )}
         <canvas ref={canvas} className="tl-canvas" aria-hidden />
+        <canvas
+          ref={meterProbe}
+          className="tl-lane-meter"
+          data-testid="tl-lane-meter-music"
+          aria-hidden
+          title="Music lane peak/RMS (from preview waveform)"
+        />
         <div ref={hoverHost} className="tl-ph-host" style={{ display: 'none' }} aria-hidden><HoverLine left={0} testId="timeline-hover" /><div ref={scrubBox} className="tl-clip-scrub" data-testid="timeline-clip-scrub" style={{ display: 'none' }} /></div>
         {(() => {
           // Shared timeline elements (board TimelineElementsV1) over the canvas: marker pins, the music loop band + In/Out flags, trim grips on the selected clip. Never intercepts the pointer.
@@ -4101,6 +4317,23 @@ type PanelRowsDrawCtx = {
   keys: ReadonlySet<string>
 }
 
+/**
+ * Status-pill refusal for a locked lane. Uses the same label as the timeline header
+ * (Main / B-roll / …) so Lift refusal matches what the person sees; laneLock.ts keeps Panel N for ops.
+ */
+function laneLockRefusalNote(
+  a: Arrangement,
+  refs: ClipRef[],
+  panels: { name?: string }[]
+): string | null {
+  for (const r of refs) {
+    const at = locate(a, r)
+    if (!at || at.panel.locked !== true) continue
+    return `${timelinePanelLabel(at.panel.index, panels[at.panel.index] ?? null)} is locked. Unlock it first.`
+  }
+  return lockRefusalForRefs(a, refs, (panel) => panels[panel.index] ?? null)
+}
+
 function drawTimelineRowClipBars(d: PanelRowsDrawCtx, row: Model['rows'][number], y: number, merged: boolean, laneLocked = false): void {
   const { c, col, kinds, rowH, t0, t1, X, pps, keys } = d
   const disabledHatch = c.createPattern(hatchTile(col.muted), 'repeat')
@@ -4149,7 +4382,7 @@ function drawTimelineRowClipBars(d: PanelRowsDrawCtx, row: Model['rows'][number]
       c.rect(x + 3, y, w - 6 - ALT_EDGE_RESERVE * (alternateCount(b.clip) > 0 ? 1 : 0), rowH)
       c.clip()
       c.globalAlpha = disabled ? 0.85 : 1
-      c.fillText(`${marks}${b.item ? displayTitle(b.item, b.clip) : 'black'}`, x + 4 + chipW, y + rowH / 2)
+      c.fillText(`${marks}${b.item ? displayTitle(b.item, b.clip) : nullSourceClipLabel(b.clip)}`, x + 4 + chipW, y + rowH / 2)
       c.restore()
     }
   }
@@ -4161,7 +4394,8 @@ function drawTimelineRowThumbs(
   y: number,
   visual: VisualSize,
   tileBudget: { left: number },
-  requestDraw: () => void
+  requestDraw: () => void,
+  laneLocked = false
 ): void {
   const { c, g, col, LABEL_W, rowH, t0, t1, X, pps, keys } = d
   for (const op of planRow(row, t0, t1, pps, rowH, tileBudget)) {
@@ -4176,7 +4410,9 @@ function drawTimelineRowThumbs(
     c.beginPath()
     c.rect(Math.max(x, LABEL_W), y + 2, Math.min(x + w, g.w) - Math.max(x, LABEL_W), rowH - 4)
     c.clip()
-    c.globalAlpha = (b.ref ? 1 : 0.55) * (b.opacity === undefined ? 1 : 0.25 + 0.5 * b.opacity) * (b.clip.disabled ? 0.35 : 1)
+    // Locked lane: dim thumbnails the same way clip bars dim (Music row has no thumbs; hatch alone is enough there).
+    c.globalAlpha =
+      (b.ref ? 1 : 0.55) * (b.opacity === undefined ? 1 : 0.25 + 0.5 * b.opacity) * (b.clip.disabled ? 0.35 : 1) * (laneLocked ? 0.45 : 1)
     const strip = op.lod === 'strip' && item.naturalDuration && (item.kind === 'video' || item.kind === 'gif') ? stripFor(item.path, item.naturalDuration, requestDraw) : null
     for (const tx of op.xs) {
       if (strip) {
@@ -4191,6 +4427,22 @@ function drawTimelineRowThumbs(
       c.strokeRect(x + 1, y + 2, Math.max(1, w - 2), rowH - 4)
     }
   }
+}
+
+/** Accent hatch over clip bodies after thumbnails so a locked video lane reads locked (not only in gaps). */
+function drawTimelineRowLockedHatch(d: PanelRowsDrawCtx, row: Model['rows'][number], y: number): void {
+  const { c, col, rowH, t0, t1, X, pps } = d
+  const lockedHatch = c.createPattern(hatchTile(col.accent), 'repeat')
+  for (let i = firstAfter(row, t0); i < row.length && row[i].x0 < t1; i++) {
+    const b = row[i]
+    if (b.clip.disabled) continue
+    const x = X(b.x0)
+    const w = Math.max(1, (b.x1 - b.x0) * pps - 1)
+    c.globalAlpha = (b.ref ? 1 : 0.55) * 0.45
+    c.fillStyle = lockedHatch ?? withAlpha(col.accent, 0.35)
+    c.fillRect(x, y + 2, w, rowH - 4)
+  }
+  c.globalAlpha = 1
 }
 
 /** Width kept free at a clip's right end for the stacked edges (also clear of the selected clip's trim grip). */
@@ -4240,6 +4492,39 @@ function drawTimelineRowAltBadges(d: PanelRowsDrawCtx, row: Model['rows'][number
       c.fillStyle = ink
       c.fillText(`${n}▤`, cx + 3, y + rowH / 2)
     }
+  }
+}
+
+/**
+ * High-fps conform badge (CE-slowmo-conform): drawn after bars + thumbnails so frames never cover it.
+ * Opaque chip with readable ink so Mirage / Light / High contrast stay legible.
+ */
+function drawTimelineRowConformBadges(d: PanelRowsDrawCtx, row: Model['rows'][number], y: number): void {
+  const { c, kinds, rowH, t0, t1, X, pps } = d
+  if (rowH < 14) return
+  c.font = '10px system-ui, sans-serif'
+  c.textBaseline = 'middle'
+  for (let i = firstAfter(row, t0); i < row.length && row[i].x0 < t1; i++) {
+    const b = row[i]
+    const badge = speedBadge(b.clip)
+    if (!badge.startsWith('Conform')) continue
+    const x = X(b.x0)
+    const w = Math.max(1, (b.x1 - b.x0) * pps - 1)
+    const label = badge
+    const cw = Math.ceil(c.measureText(label).width) + 8
+    const altW = alternateCount(b.clip) > 0 ? altChipWidth(c, alternateCount(b.clip)) + 3 : 0
+    if (w <= cw + altW + 8) continue
+    const fill = b.item ? kinds[b.item.kind] : '#000000' // design-check-allow: missing-media clip body
+    const ink = readableInk(fill)
+    const ch = Math.min(14, rowH - 6)
+    const cx = Math.round(x + 3 + altW)
+    const cy = Math.round(y + (rowH - ch) / 2)
+    c.fillStyle = fill
+    c.fillRect(cx, cy, cw, ch)
+    c.strokeStyle = ink
+    c.strokeRect(cx + 0.5, cy + 0.5, cw - 1, ch - 1)
+    c.fillStyle = ink
+    c.fillText(label, cx + 4, y + rowH / 2)
   }
 }
 
@@ -4429,8 +4714,11 @@ function drawTimelinePanelRows(c: CanvasRenderingContext2D,
     const merged = row.length * 2 > (t1 - t0) * pps
     const laneLocked = laneFlagsAt?.(r)?.locked === true
     drawTimelineRowClipBars(rowCtx, row, y, merged, laneLocked)
-    if (visual) drawTimelineRowThumbs(rowCtx, row, y, visual, tileBudget, requestDraw)
+    if (visual) drawTimelineRowThumbs(rowCtx, row, y, visual, tileBudget, requestDraw, laneLocked)
+    // Hatch again after thumbnails so lock state covers filmstrip frames (same accent hatch as Music).
+    if (laneLocked) drawTimelineRowLockedHatch(rowCtx, row, y)
     drawTimelineRowAltBadges(rowCtx, row, y)
+    drawTimelineRowConformBadges(rowCtx, row, y)
     drawTimelineRowDecor(rowCtx, row, y, r, model, hatch)
   }
   drawTimelinePanelRowOverlays(c, g, col, LABEL_W, rowsTop, rowsBottom, firstRow, lastRow, rowH, t0, t1, X, pps, d, posOf, spans, panelsOpen, shownRows, selectedScenes, a, scenes, model)
@@ -4453,7 +4741,10 @@ function drawTimelinePanelLabels(c: CanvasRenderingContext2D,
   model: Model,
   project: Project,
   headerCtl: (r: number) => { sub?: string; btns?: boolean; lockBtns?: boolean; trackBtns?: boolean },
-  laneFlagsAt?: (row: number) => { locked?: boolean; syncLock?: boolean; hidden?: boolean; color?: string }
+  laneFlagsAt: ((row: number) => { locked?: boolean; syncLock?: boolean; hidden?: boolean; color?: string }) | undefined,
+  playheadSec: number,
+  requestDraw: () => void,
+  chipFocus: { row: number; kind: 'lock' | 'sync' } | null = null
   ): void {
   // Labels column
   c.fillStyle = col.panel
@@ -4465,6 +4756,10 @@ function drawTimelinePanelLabels(c: CanvasRenderingContext2D,
   c.beginPath()
   c.rect(0, rowsTop, LABEL_W, rowsBottom - rowsTop)
   c.clip()
+  const mCols = meterColors(col)
+  const reduce = reduceMotionOn()
+  const now = performance.now()
+  const showMeter = LABEL_W >= 72 && rowH >= 16
   for (let p = firstRow; p <= lastRow; p++) {
     const r = rowList[p]
     const y = rowsTop + p * rowH - g.sy
@@ -4482,12 +4777,13 @@ function drawTimelinePanelLabels(c: CanvasRenderingContext2D,
     const hdr = headerCtl(r)
     const nBtn = hdr.btns ? (hdr.trackBtns ? 6 : hdr.lockBtns ? 4 : 2) : 0
     const lockGlyph = flags.locked ? 12 : 0
-    const nameW = LABEL_W - 10 - lockGlyph - (nBtn ? nBtn * HDR_BTN_W + (nBtn - 1) * 2 + 4 : 0)
+    const meterGap = showMeter ? METER_W + 3 : 0
+    const nameW = LABEL_W - 10 - lockGlyph - meterGap - (nBtn ? nBtn * HDR_BTN_W + (nBtn - 1) * 2 + 4 : 0)
     const cfgR = project.panels[r]
-    const nameX = 6 + TRACK_BAND_W + lockGlyph
+    const nameX = 6 + TRACK_BAND_W + lockGlyph + meterGap
     const nameY = y + rowH / (hdr.sub ? 3 : 2)
     if (flags.locked) {
-      strokeHeaderIcon(c, ICON_PATHS.lock, 6 + TRACK_BAND_W + 5, nameY, 10, col.accent)
+      strokeHeaderIcon(c, ICON_PATHS.lock, 6 + TRACK_BAND_W + meterGap + 5, nameY, 10, col.accent)
     }
     c.fillStyle = flags.hidden ? withAlpha(col.muted, 0.55) : col.muted
     c.fillText(fitText(c, text, nameW), nameX, nameY)
@@ -4511,9 +4807,31 @@ function drawTimelinePanelLabels(c: CanvasRenderingContext2D,
           : [!!cfgR?.solo, !!cfgR?.mute]
       kinds.forEach((kind, i) => {
         const bx = LABEL_W - 4 - (i + 1) * HDR_BTN_W - i * 2
-        drawLaneHeaderChip(c, col, bx, by, kind, on[i], kind === 'color' ? flags.color : undefined)
+        const focused = !!chipFocus && chipFocus.row === r && (kind === 'lock' || kind === 'sync') && chipFocus.kind === kind
+        drawLaneHeaderChip(c, col, bx, by, kind, on[i], kind === 'color' ? flags.color : undefined, focused)
       })
       c.fillStyle = col.muted
+    }
+    // Per-lane meter from preview.waveform at the playhead (video-only safe; mute → silent).
+    if (showMeter) {
+      const st = laneMeterOf(`panel:${r}`)
+      const muted = !!cfgR?.mute || !!flags.hidden
+      let wave: Uint8Array | null = null
+      let sourceT = 0
+      if (!muted) {
+        const row = model.rows[r] ?? []
+        const i = firstAfter(row, playheadSec)
+        const b = row[i]
+        if (b && b.x0 <= playheadSec && playheadSec < b.x1) {
+          const item = b.item
+          if (item && !item.missing && item.hasAudio !== false && item.kind === 'video') {
+            wave = peaksFor(item.path, requestDraw)
+            sourceT = (b.clip.in ?? 0) + (playheadSec - b.x0)
+          }
+        }
+      }
+      tickLaneMeter(st, muted ? null : wave, sourceT, now, { reduceMotion: reduce })
+      drawLaneHeaderMeter(c, TRACK_BAND_W + 1, y + 2, METER_W, rowH - 4, st, mCols)
     }
     // Track colour band: named lane colour when set, else theme slot (same as Music arrangement).
     c.fillStyle = flags.color ?? v(trackSlotVar(p), '#888') // design-check-allow: theme variable fallback
@@ -4727,7 +5045,10 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
   requestDraw: () => void,
   a: Arrangement,
   musicEnd: number,
-  fps: number): void {
+  fps: number,
+  waveformZoom: number,
+  playheadSec: number
+): void {
   c.fillStyle = col.panel
   c.fillRect(0, my, g.w, MUSIC_H)
   // Track header: colour band, name, sub-label and M/S (+ hide/colour/lock when wide).
@@ -4738,16 +5059,18 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
   const mBtnN = mBtns ? (mTrack ? 6 : mLock ? 4 : 2) : 0
   const musicLocked = a.musicLocked === true
   const musicHidden = a.musicHidden === true
+  const showMeter = LABEL_W >= 72
+  const meterGap = showMeter ? METER_W + 3 : 0
   if (musicLocked) {
     c.fillStyle = withAlpha(col.accent, 0.16)
     c.fillRect(TRACK_BAND_W, my + 1, LABEL_W - TRACK_BAND_W, MUSIC_H - 2)
   }
   const lockGlyph = musicLocked ? 12 : 0
-  const mNameW = LABEL_W - 10 - lockGlyph - (mBtnN ? mBtnN * HDR_BTN_W + (mBtnN - 1) * 2 + 4 : 0)
+  const mNameW = LABEL_W - 10 - lockGlyph - meterGap - (mBtnN ? mBtnN * HDR_BTN_W + (mBtnN - 1) * 2 + 4 : 0)
   c.fillStyle = a.musicColor ?? col.audio
   c.fillRect(0, my + 1, TRACK_BAND_W, MUSIC_H - 2)
-  const nameX = 6 + TRACK_BAND_W + lockGlyph
-  if (musicLocked) strokeHeaderIcon(c, ICON_PATHS.lock, 6 + TRACK_BAND_W + 5, my + MUSIC_H / 3, 10, col.accent)
+  const nameX = 6 + TRACK_BAND_W + lockGlyph + meterGap
+  if (musicLocked) strokeHeaderIcon(c, ICON_PATHS.lock, 6 + TRACK_BAND_W + meterGap + 5, my + MUSIC_H / 3, 10, col.accent)
   c.fillStyle = musicHidden ? withAlpha(col.muted, 0.55) : col.muted
   c.font = '11px system-ui, sans-serif'
   c.fillText('Music', nameX, my + MUSIC_H / 3)
@@ -4773,6 +5096,29 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
     })
     c.fillStyle = col.muted
   }
+  // Music-lane meter from the same preview.waveform peaks (never starts the audio service).
+  lastMusicWaveHalfMax = 0
+  if (showMeter) {
+    const st = laneMeterOf('music')
+    const laneMuted = !!mixM?.musicMute || musicHidden
+    let wave: Uint8Array | null = null
+    let sourceT = 0
+    if (!laneMuted) {
+      const hit = music.find((m) => playheadSec >= m.start && playheadSec < m.start + m.clip.duration)
+      const track = hit ? project.audio.find((tr) => tr.id === hit.clip.sourceId) : undefined
+      if (track && hit) {
+        wave = peaksFor(track.path, requestDraw)
+        sourceT = hit.clip.in + (playheadSec - hit.start)
+      }
+    }
+    tickLaneMeter(st, laneMuted ? null : wave, sourceT, performance.now(), { reduceMotion: reduceMotionOn() })
+    lastMusicMeterPeak = st.sample.peak
+    lastMusicMeterRms = st.sample.rms
+    drawLaneHeaderMeter(c, TRACK_BAND_W + 1, my + 2, METER_W, MUSIC_H - 4, st, meterColors(col))
+  } else {
+    lastMusicMeterPeak = 0
+    lastMusicMeterRms = 0
+  }
   c.save()
   c.beginPath()
   c.rect(LABEL_W, my, g.w - LABEL_W, MUSIC_H)
@@ -4783,6 +5129,11 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
   const bh = MUSIC_H - 6
   const muted = !!project.render.audioMix?.musicMute || musicHidden
   const lockedHatch = musicLocked ? c.createPattern(hatchTile(col.accent), 'repeat') : null
+  const half = bh / 2 - 1
+  const light = isLightTheme()
+  // Past-end wash under the waveform (not over it) so Light keeps readable ink (UIREVIEW #5).
+  const end = a.duration
+  const pastX = end > 0 && musicEnd > end ? X(end) : null
   music.forEach((m, i) => {
     const s = m.start
     const e = s + m.clip.duration
@@ -4794,6 +5145,15 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
     c.globalAlpha = clipFillAlpha(sel, muted) * (musicLocked ? 0.55 : 1)
     c.fillStyle = col.audio
     c.fillRect(x, top, w, bh)
+    if (pastX !== null && e > end) {
+      const sx = Math.max(x, pastX)
+      const sw = Math.max(0, x + w - sx)
+      if (sw > 0) {
+        // design-check-allow: past-end wash (theme-aware; must stay under waveform ink)
+        c.fillStyle = light ? 'rgba(15, 23, 42, 0.12)' : 'rgba(0,0,0,0.35)'
+        c.fillRect(sx, top, sw, bh)
+      }
+    }
     if (musicLocked) {
       c.globalAlpha = 0.45
       c.fillStyle = lockedHatch ?? withAlpha(col.accent, 0.35)
@@ -4806,14 +5166,17 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
       const to = Math.min(Math.ceil(x + w), g.w)
       const per = 100 / pps
       const mid = top + bh / 2
+      // Light: darker ink over the soft past-end wash; dark themes keep accent audio colour.
+      c.fillStyle = light ? col.text : col.audio
       for (let px = from; px < to; px++) {
         const tt = m.clip.in + (px - x) / pps
         const i0 = Math.max(0, Math.floor(tt * 100))
         const i1 = Math.min(wave.length, Math.max(i0 + 1, Math.floor(tt * 100 + per)))
         const stride = Math.max(1, Math.floor((i1 - i0) / 64))
         let peak = 0
-        for (let k = i0; k < i1; k += stride) if (wave[k] > peak) peak = wave[k]
-        const hh = Math.max(0.5, (peak / 255) * (bh / 2 - 1))
+        for (let k = i0; k < i1; k += stride) if (wave[k]! > peak) peak = wave[k]!
+        const hh = waveHalfHeight(peak / 255, half, waveformZoom)
+        if (hh > lastMusicWaveHalfMax) lastMusicWaveHalfMax = hh
         c.fillRect(px, mid - hh, 1, hh * 2)
       }
     }
@@ -4847,12 +5210,9 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
       c.restore()
     }
   })
-  const end = a.duration
-  if (end > 0 && musicEnd > end) {
-    c.fillStyle = 'rgba(0,0,0,0.5)' // design-check-allow: shade over music past the end
-    c.fillRect(X(end), my + 1, (musicEnd - end) * pps, MUSIC_H - 2)
+  if (pastX !== null) {
     c.fillStyle = col.danger
-    c.fillRect(X(end) - 1, my + 1, 2, MUSIC_H - 2)
+    c.fillRect(pastX - 1, my + 1, 2, MUSIC_H - 2)
   }
   c.restore()
 }
@@ -4908,7 +5268,8 @@ function drawLaneHeaderChip(
   by: number,
   kind: LaneHeaderChipKind,
   on: boolean,
-  colorHex?: string
+  colorHex?: string,
+  focused = false
 ): void {
   if (kind === 'color') {
     c.fillStyle = colorHex || col.panel2
@@ -4932,6 +5293,12 @@ function drawLaneHeaderChip(
     strokeHeaderIcon(c, kind === 'lock' ? ICON_PATHS.lock : ICON_PATHS.syncLock, bx + HDR_BTN_W / 2, by + HDR_BTN_H / 2, 12, ink)
   }
   c.globalAlpha = 1
+  if (focused) {
+    // Match CSS :focus-visible (2px accent ring outside the chip).
+    c.strokeStyle = col.accent
+    c.lineWidth = 2
+    c.strokeRect(bx - 2, by - 2, HDR_BTN_W + 4, HDR_BTN_H + 4)
+  }
 }
 
 const hatchTiles = new Map<string, HTMLCanvasElement>()

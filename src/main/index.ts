@@ -150,7 +150,7 @@ import { backupLibrary, copyLibraryTo, libraryFiles, restoreBackup, verifyBackup
 import { scanCloudSyncLocations } from './library/cloudSyncCheck'
 import { clearProtectedClipboard, setProtectedClipboardPrefs, writeProtectedClipboard } from './protectedClipboard'
 import type { BackupCheck, CopyProgress } from '../shared/library'
-import { measureMix } from './mix'
+import { measureClipLoudness, measureMix } from './mix'
 import { readsProtectedContent } from './privateRender'
 import { mmencWriteUsable } from './mmencOutput'
 import { FFMPEG as FFMPEG_BIN } from './ffmpeg'
@@ -3442,6 +3442,30 @@ function registerIpc(): void {
       if (work) await rm(work, { recursive: true, force: true }).catch(() => {})
     }
   })
+  /** Per-clip LUFS of a trimmed source window (CE-clip-normalize); same ebur128 path as mix measure. */
+  handle(
+    'audio:measureClip',
+    async (
+      e,
+      raw: { path?: unknown; in?: unknown; duration?: unknown }
+    ): Promise<{ lufs: number | null } | { error: string }> => {
+      measuring.get(e.sender.id)?.abort()
+      const abort = new AbortController()
+      measuring.set(e.sender.id, abort)
+      try {
+        const file = typeof raw?.path === 'string' ? raw.path : ''
+        const inSec = typeof raw?.in === 'number' && Number.isFinite(raw.in) ? raw.in : 0
+        const duration = typeof raw?.duration === 'number' && Number.isFinite(raw.duration) ? raw.duration : 0
+        if (!file || duration <= 0) return { error: 'Need a media path and a positive duration.' }
+        const lufs = await measureClipLoudness(file, inSec, duration, abort.signal)
+        return { lufs }
+      } catch (err) {
+        return { error: abort.signal.aborted ? 'Cancelled.' : (err as Error).message.split('\n')[0] }
+      } finally {
+        if (measuring.get(e.sender.id) === abort) measuring.delete(e.sender.id)
+      }
+    }
+  )
   handle('layers:probe', async (_e, paths: string[]) =>
     probeOverlayFiles((Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string').slice(0, 200))
   )

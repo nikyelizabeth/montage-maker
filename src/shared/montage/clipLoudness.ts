@@ -1,0 +1,175 @@
+/**
+ * Per-clip loudness normalize and noise gate (CE-clip-normalize).
+ *
+ * ## Clip offline audio chain order (preview and export share this list)
+ *
+ * Export (`src/main/mix.ts` `eventChain`, used by `render.ts` → `mixAudio`):
+ * 1. asetpts=PTS-STARTPTS
+ * 2. aresample=48000
+ * 3. aformat=fltp stereo
+ * 4. atempo… (clip speed; pitch kept)
+ * 5. atrim to event length
+ * 6. **agate** (optional clip noise gate) ← this module
+ * 7. EQ bands (clip, then panel/track)
+ * 8. volume=linear gain (clip.gain + EQ output + panel/track/group)
+ * 9. volume envelope (clip volume keyframes)
+ * 10. afade in/out (joins, end fade)
+ * 11. adelay to place on the timeline
+ * Then: amix (no normalize) → master EQ → master volume (+ mix-level LUFS normalize) → optional alimiter → encode.
+ *
+ * Preview (`src/renderer/src/preview/audio.ts`): MediaElement (rate = speed) → optional gate
+ * (DynamicsCompressor approximation of agate) → EQ biquads → GainNode (event gain × fades × kf)
+ * → channel bus → groups → master EQ → master gain (+ mix normalize) → limiter → monitor.
+ *
+ * Mix-level loudness (Mixer › Normalize) still uses FFmpeg `ebur128` on the summed mix
+ * (`measureMix` / `normalizeGain` in `audio.ts`). Per-clip normalize reuses that same gain formula
+ * on a one-clip measurement of the trimmed source, then writes `ClipInstance.gain` (non-destructive).
+ */
+import { MAX_NORMALIZE_BOOST, normalizeGain } from './audio'
+import type { Arrangement, ClipInstance } from './model'
+
+/** Project `requires` when any clip stores a noise gate (older builds would ignore it and sound louder). */
+export const CLIP_LOUDNESS_FEATURE = 'core-edit-clip-loudness'
+
+/** Targets offered in the clip inspector (same LUFS set as Mixer `LOUDNESS_TARGETS` in audio.ts). */
+export const CLIP_LOUDNESS_TARGETS: readonly { lufs: number; label: string }[] = [
+  { lufs: -14, label: '-14 LUFS (streaming sites)' },
+  { lufs: -16, label: '-16 LUFS (podcasts, mobile)' },
+  { lufs: -23, label: '-23 LUFS (broadcast)' }
+]
+
+/** Measured integrated LUFS of the clip's source window, and the target used to write `gain`. */
+export interface ClipLoudness {
+  /** Integrated LUFS of the trimmed source (before clip gain / EQ / gate). */
+  measured: number
+  /** Target LUFS the stored `gain` was computed for. */
+  target: number
+}
+
+/** One-click noise gate on the clip's own sound (offline path only; RT engine unchanged). */
+export interface ClipGate {
+  /** Open threshold in dBFS (signal above this passes). Default −40. */
+  thresholdDb: number
+  /** Attack time in milliseconds. */
+  attackMs: number
+  /** Release time in milliseconds. */
+  releaseMs: number
+  /** Hold time in milliseconds before release starts. */
+  holdMs: number
+}
+
+export const DEFAULT_CLIP_GATE: ClipGate = {
+  thresholdDb: -40,
+  attackMs: 20,
+  releaseMs: 250,
+  holdMs: 200
+}
+
+/** Ordered stage names for the null test (preview descriptor vs export). */
+export const CLIP_OFFLINE_CHAIN: readonly string[] = [
+  'asetpts',
+  'aresample',
+  'aformat',
+  'atempo',
+  'atrim',
+  'agate',
+  'eq',
+  'volume',
+  'volumeEnvelope',
+  'afade',
+  'adelay'
+] as const
+
+/** Same clamp/round as mix-level normalize so preview and export share one number. */
+export function clipNormalizeGain(measured: number | null, target: number): number {
+  return normalizeGain(measured, target)
+}
+
+export { MAX_NORMALIZE_BOOST }
+
+/** Linear amplitude 0..1 for FFmpeg `agate` threshold from dBFS. */
+export function gateThresholdLinear(thresholdDb: number): number {
+  if (!(thresholdDb > -120)) return 0
+  return Math.min(1, Math.pow(10, thresholdDb / 20))
+}
+
+/** Clamp / clean a raw gate; null/undefined / empty → undefined (field absent). */
+export function cleanClipGate(raw: Partial<ClipGate> | null | undefined): ClipGate | undefined {
+  if (!raw) return undefined
+  const thresholdDb = clamp(raw.thresholdDb ?? DEFAULT_CLIP_GATE.thresholdDb, -80, 0)
+  const attackMs = clamp(raw.attackMs ?? DEFAULT_CLIP_GATE.attackMs, 0.1, 2000)
+  const releaseMs = clamp(raw.releaseMs ?? DEFAULT_CLIP_GATE.releaseMs, 1, 5000)
+  const holdMs = clamp(raw.holdMs ?? DEFAULT_CLIP_GATE.holdMs, 0, 5000)
+  return { thresholdDb, attackMs, releaseMs, holdMs }
+}
+
+/** FFmpeg `agate` filter string for one clip event (same params preview reads from `AudioEvent.gate`). */
+export function ffmpegGateFilter(g: ClipGate): string {
+  const t = gateThresholdLinear(g.thresholdDb)
+  return `agate=threshold=${t.toFixed(6)}:attack=${g.attackMs.toFixed(3)}:release=${g.releaseMs.toFixed(3)}:hold=${g.holdMs.toFixed(3)}:detection=rms:link=average`
+}
+
+/**
+ * Writes normalize result onto the clip: stores measured + target, sets `gain` to the rounded dB
+ * that brings measured to target (0 removes the gain field). Source media is never rewritten.
+ */
+export function applyClipNormalize(c: ClipInstance, measured: number | null, target: number): number {
+  const gain = clipNormalizeGain(measured, target)
+  if (measured === null) {
+    delete c.loudness
+  } else {
+    c.loudness = { measured: round1(measured), target: round1(target) }
+  }
+  if (gain) c.gain = Math.max(-60, Math.min(24, gain))
+  else delete c.gain
+  return gain
+}
+
+/** Clears a stored measurement (trim / slip / duration change → re-measure on next Normalize). */
+export function clearClipLoudness(c: ClipInstance): void {
+  delete c.loudness
+}
+
+/** Sets or removes the clip noise gate. */
+export function setClipGate(c: ClipInstance, gate: Partial<ClipGate> | null | undefined): void {
+  const g = cleanClipGate(gate)
+  if (g) c.gate = g
+  else delete c.gate
+}
+
+/** True when any clip in the arrangement uses gate or stored loudness metadata. */
+export function arrangementUsesClipLoudness(a: Arrangement): boolean {
+  return a.scenes.some((s) =>
+    s.panels.some((p) => p.clips.some((c) => !!c.gate || !!c.loudness))
+  )
+}
+
+/**
+ * Stages present for one offline event after atrim (shared by the export filter builder and the
+ * preview==export null test). Gate is listed only when params are set.
+ */
+export function clipPostTrimStages(e: {
+  gate?: ClipGate
+  eq?: unknown[]
+  gain: number
+  kfDb?: unknown[]
+  fades?: unknown[]
+}): string[] {
+  const out: string[] = []
+  if (e.gate) out.push('agate')
+  if (e.eq && e.eq.length) out.push('eq')
+  out.push('volume')
+  if (e.kfDb && e.kfDb.length) out.push('volumeEnvelope')
+  if (e.fades && e.fades.length) out.push('afade')
+  out.push('adelay')
+  return out
+}
+
+function clamp(n: number, lo: number, hi: number): number {
+  if (!Number.isFinite(n)) return lo
+  return Math.max(lo, Math.min(hi, n))
+}
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10
+}
