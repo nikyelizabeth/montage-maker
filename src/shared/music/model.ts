@@ -34,6 +34,7 @@ import { vcaListProblem } from './vcaModel'
 import { mixSnapshotStoreProblem } from './mixerSnapshotModel'
 import { macroListProblem } from './macroModel'
 import { modulationListProblem } from './modulationModel'
+import { visualModulationProblem } from './visualModulationModel'
 import { recordOnSignalProblem, type RecordOnSignalSettings } from './recordSafe'
 import { DEFAULT_SURROUND_PAN, isSurroundPanFormat, parseSurroundPan, SurroundPanError, type SurroundPan, type SurroundPanFormat } from './surroundPan'
 
@@ -673,6 +674,8 @@ export type MusicCommand =
   | { op: 'setMacros'; macros: unknown[]; label?: string }
   /** EP-2: replaces the modulator list (`modulation.ts` builds it). Validated; an empty list removes the key. */
   | { op: 'setModulation'; modulators: unknown[]; label?: string }
+  /** R14: replaces the music-driven picture bindings (`visualModulation.ts` builds it). Validated; an empty list removes the key. */
+  | { op: 'setVisualModulation'; bindings: unknown[]; label?: string }
   /** MX-8: replaces the mixer snapshot store (`mixerSnapshot.ts` builds it). Validated; `null` removes the key. */
   | { op: 'setMixSnapshots'; store: unknown; label?: string }
   /** `source` (for a `music` media reference): added to `sources` in the same step when its id is not listed yet. */
@@ -761,6 +764,7 @@ export function commandLabel(c: MusicCommand): string {
     case 'setVcas': return c.label ?? 'Change VCA'
     case 'setMacros': return c.label ?? 'Change macros'
     case 'setModulation': return c.label ?? 'Change modulation'
+    case 'setVisualModulation': return c.label ?? 'Change picture modulation'
     case 'setMixSnapshots': return c.label || 'Change mix snapshots'
     case 'addMarker': return c.kind === 'memory' ? 'Add memory location' : 'Add marker'
     case 'renameMarker': return 'Rename location'
@@ -779,7 +783,7 @@ export function commandLabel(c: MusicCommand): string {
 }
 
 /** Fixed undo names; the commands whose name depends on their payload are in `commandLabel`. */
-const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'setSpaces' | 'setVcas' | 'setMacros' | 'setModulation' | 'setMixSnapshots' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
+const COMMAND_LABELS: Record<Exclude<MusicCommand['op'], 'setInstrument' | 'setInserts' | 'setPluginSlots' | 'setSpaces' | 'setVcas' | 'setMacros' | 'setModulation' | 'setVisualModulation' | 'setMixSnapshots' | 'addMarker' | 'renameMarker' | 'removeMarker' | 'setClipEnvelope' | 'setClipStretch' | 'setDrumStep' | 'batch' | AutomationCommand['op']>, string> = {
   setClipOffline: 'Process clip offline',
   addMidiTrack: 'Add MIDI track',
   removeEmptyMidiTrack: 'Remove empty MIDI track',
@@ -1646,6 +1650,16 @@ function runSetModulation(s: MusicSection, cmd: Extract<MusicCommand, { op: 'set
   return { ...s, modulators: structuredClone(cmd.modulators) }
 }
 
+function runSetVisualModulation(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setVisualModulation' }>): MusicSection | Refusal {
+  const p = visualModulationProblem(cmd.bindings)
+  if (p) return no(p)
+  if (cmd.bindings.length === 0) {
+    const { visualModulation: _old, ...rest } = s as MusicSection & { visualModulation?: unknown }
+    return rest as MusicSection
+  }
+  return { ...s, visualModulation: structuredClone(cmd.bindings) } as MusicSection
+}
+
 function runSetMixSnapshots(s: MusicSection, cmd: Extract<MusicCommand, { op: 'setMixSnapshots' }>): MusicSection | Refusal {
   if (cmd.store === null) {
     const { mixSnapshots: _old, ...rest } = s
@@ -1696,7 +1710,9 @@ function dispatchMusicCommand(s: MusicSection, cmd: MusicCommand): MusicSection 
   if (family === 'pluginSlots') return runPluginSlots(s, cmd as Extract<MusicCommand, { op: 'setPluginSlots' }>)
   if (family === 'spaces') return runSetSpaces(s, cmd as Extract<MusicCommand, { op: 'setSpaces' }>)
   if (family === 'vcas') return cmd.op === 'setMacros' ? runSetMacros(s, cmd) : runSetVcas(s, cmd as Extract<MusicCommand, { op: 'setVcas' }>)
-  if (family === 'modulation') return runSetModulation(s, cmd as Extract<MusicCommand, { op: 'setModulation' }>)
+  if (family === 'modulation') {
+    return cmd.op === 'setVisualModulation' ? runSetVisualModulation(s, cmd) : runSetModulation(s, cmd as Extract<MusicCommand, { op: 'setModulation' }>)
+  }
   if (family === 'mixSnapshots') return runSetMixSnapshots(s, cmd as Extract<MusicCommand, { op: 'setMixSnapshots' }>)
   if (family === 'clip') return runClipOps(s, cmd as ClipOpsCommand)
   if (family === 'clipStretch') return runClipStretch(s, cmd as Extract<MusicCommand, { op: 'setClipStretch' }>)

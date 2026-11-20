@@ -48,7 +48,7 @@ const contexts: CommandContext[] = [
   { ...base, studio: 'video', projectProtected: true, projectEncrypted: true },
   { ...base, studio: 'video', projectLocked: true },
   { ...base, studio: 'music', inputPresets: true }, // Band setup is hidden while Labs input presets is off
-  { ...base, studio: 'combined' }
+  { ...base, studio: 'combined', pictureModulation: true } // Modulate picture is hidden while Labs picture modulation is off
 ]
 
 test('inventory: every entry is still a registered command with the same shortcut and scope', () => {

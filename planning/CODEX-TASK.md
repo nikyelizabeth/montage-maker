@@ -1,27 +1,31 @@
-﻿## STATE (updated 2026-11-18T21:30:00Z by cursor)
-Last commit: e6e79dac0 PREP-1.6.15 package/lock 1.6.15; Setup-1.6.15.exe; NSIS vault hash + vault dark; HANDOFF/CHECKLIST/RELEASE (cursor)
-Done: version bump, RELEASE notes, dist NSIS, silent install/uninstall vault checks, typecheck, full npm test, HANDOFF/CHECKLIST/PREP report
-Next action: none — Status done; runner R-release-1.6.15
+﻿## STATE (updated 2026-11-19 by Claude)
+Last commit: (this commit) CE-keyboard-first cp1: source.* registry commands + shared-key table
+Done: cp1 (source.markIn/markOut/clearMarks/makeSubclip registry commands wired in SourceMonitor; test/keyboardFirst.test.ts documents every shared local key; command map updated)
+Next action: cp2 keyboard-walk check in planning/app/checks (tag `// check: regression`) via planning/hw.ps1; then cp3 help page "Keyboard editing" + shortcut sheet + screenshots; full npm test + build before the last commit.
 Failing: none
-Files in progress (uncommitted): none for this task; entry dirty (do not commit): planning/app/shots/fx-editors-cp3-*.png, planning/app/shots/qa-ui/*, planning/reports/FLAKY-CANDIDATES.md, planning/design/UX-ORGANISATION-MAP.md, deleted planning/queue* leftovers, untracked Testing/, native/audio-service/src/PluginHost.cpp.tail.txt, vendor/ffmpeg-public-safe/
+Files in progress (uncommitted): none of mine (other planning/ dirt pre-existing)
 
-# PREP-1.6.15
+# Task
 
-Id: PREP-1.6.15
-Status: done
+Status: ready
 Model: sonnet
-Agents: claude-opus,cursor
-Release: 1.6.15
+Agents: claude-opus,claude,cursor
+Id: CE-keyboard-first
+Release: 1.6.17
 Lane: A
-Depends: QA-1.6.15-rerun, FIX-REVIEW-1.6.15-ml, FIX-QA-1.6.15-estimate-btn-a11y
-Owns: package.json/package-lock.json version, planning/HANDOFF.md, planning/CHECKLIST.md, planning/reports/PREP-1.6.15.md, planning/reports/RELEASE-1.6.15.md
-Output: e6e79dac0
+Size: medium
+Depends: CE-3pt-ui, CE-trim-ui, CE-jl-cuts, CE-disable-clip, CE-edit-index, CE-match-frame
+Overlap-ok: yes (manager 14:54: 1.6.17 lane A)
+Owns: src/shared/commands.ts, src/renderer/src/store/keymap.ts, src/renderer/src/components (focus handling only), test/, docs/help
+Must-not-touch: native/
+Tests: npm run typecheck; command/keymap snapshot tests; keyboard-walk check (planning/app/checks, tag `// check: regression`); full npm test + build before last commit
+Patent: none known
+Common: COMMON.md
 
-# Do
-Version bump to 1.6.15, release notes, build the NSIS installer. Installer check: silent-install to a %TEMP% test folder on desktop
-2/3/4 (never over the owner's install, profiles or keys), confirm resources\vault\mm-vault.exe + .sha256 match, vault stays dark without
-MM_KEY_VAULT=1, silent-uninstall, remove temp data. QA-1.6.15 report must say Result: done (drafts) first. Full npm test once.
+## Goal
+Keyboard-first editing pass: every action in this release (mark in/out, 3/4-point edits, trim, match frame, J/L, disable, subclip, markers, lane lock/sync lock, edit index, monitors) is reachable with the keyboard and Ctrl K, with a logical focus order, visible focus, no key conflicts, and a printable shortcut sheet from the registry.
 
-
-## Runner 2026-11-18T11:53:54: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
+## Checkpoints
+1. Generate the command/shortcut table for the release; list conflicts with existing keys and the user-customised key migration (G4). Done when no conflict remains or each is resolved in writing.
+2. A keyboard-only walk (no mouse): mark a source range, 3-point insert, trim with J/K/L, J cut, disable, undo, export. Done when the check passes and its output is quoted.
+3. Help page "Keyboard editing" + shortcut sheet; screenshots.

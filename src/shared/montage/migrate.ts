@@ -24,7 +24,8 @@ import { normalizeEdges } from './panelEdges'
 import { normalizePanelBgs } from './panelBackground'
 import { normalizeKeyframes } from './keyframeHolders'
 import { cleanMarkers } from './markers'
-import { cleanLyricEvents, LYRICS_FEATURE } from './lyrics'
+import { arrangementUsesAspectReframe, ASPECT_REFRAME_FEATURE } from './aspectReframe'
+import { cleanLyricEvents, LYRICS_FEATURE, LYRIC_WORDS_FEATURE, projectUsesLyricWords } from './lyrics'
 import { cleanNotes } from './notes'
 import { clampSpeed } from './speed'
 import { cleanSubclips, projectUsesSubclips, SUBCLIP_FEATURE } from './subclip'
@@ -44,6 +45,7 @@ export const KNOWN_FEATURES: readonly string[] = [
   'notes',
   'markers',
   LYRICS_FEATURE,
+  LYRIC_WORDS_FEATURE,
   'keyframes',
   'speed',
   'alternates',
@@ -55,7 +57,10 @@ export const KNOWN_FEATURES: readonly string[] = [
   SUBCLIP_FEATURE,
   JL_FEATURE,
   TRACK_STATE_FEATURE,
-  'surround-master'
+  'surround-master',
+  ASPECT_REFRAME_FEATURE,
+  'visual-modulation',
+  'crossfade-shape'
 ]
 
 /**
@@ -77,6 +82,7 @@ export function deriveRequires(p: {
   if (p.notes) out.push('notes')
   if (a.markers?.length) out.push('markers')
   if (a.lyrics?.length) out.push(LYRICS_FEATURE)
+  if (projectUsesLyricWords(a.lyrics)) out.push(LYRIC_WORDS_FEATURE)
   const hasKf = (h: { kf?: object }): boolean => !!h.kf && Object.keys(h.kf).length > 0
   const clips = a.scenes.flatMap((s) => s.panels.flatMap((pn) => pn.clips))
   if (a.scenes.some((s) => s.panels.some(hasKf)) || clips.some(hasKf) || [a.layers, a.texts, a.music].some((l) => l?.some(hasKf))) out.push('keyframes')
@@ -93,6 +99,7 @@ export function deriveRequires(p: {
   if (usesDisable(a)) out.push('core-edit-disable')
   const usesJL = (arr: Arrangement): boolean => arr.scenes.some((s) => s.panels.some((pn) => pn.clips.some((c) => hasJL(c))))
   if (usesJL(a)) out.push(JL_FEATURE)
+  if (arrangementUsesAspectReframe(a)) out.push(ASPECT_REFRAME_FEATURE)
   if (Array.isArray(p.sequences)) {
     for (const seq of p.sequences) {
       const sa = (seq as { arrangement?: Arrangement } | null)?.arrangement
@@ -101,14 +108,27 @@ export function deriveRequires(p: {
       if (arrangementUsesTrackState(sa) && !out.includes(TRACK_STATE_FEATURE)) out.push(TRACK_STATE_FEATURE)
       if (usesDisable(sa) && !out.includes('core-edit-disable')) out.push('core-edit-disable')
       if (usesJL(sa) && !out.includes(JL_FEATURE)) out.push(JL_FEATURE)
+      if (arrangementUsesAspectReframe(sa) && !out.includes(ASPECT_REFRAME_FEATURE)) out.push(ASPECT_REFRAME_FEATURE)
     }
   }
   if (p.media?.some((m) => readMarks(m.marks, m.naturalDuration ?? null))) out.push('core-edit-source-marks')
   if (projectUsesSubclips(p.media)) out.push(SUBCLIP_FEATURE)
   // R12b: an older build would play (and save) a surround-master project as stereo.
   if ((p.music as { master?: { format?: unknown } } | null | undefined)?.master?.format !== undefined) out.push('surround-master')
+  // FIX-REVIEW-1.6.16 L11: an older build would render the picture unmodulated / the Fit crossfade linear, and save that.
+  const vm = (p.music as { visualModulation?: unknown } | null | undefined)?.visualModulation
+  if (Array.isArray(vm) && vm.length) out.push(VISUAL_MODULATION_FEATURE)
+  const equalPower = (arr: Arrangement | undefined): boolean => !!arr?.music?.some((m) => m.crossfadeShape === 'equalPower')
+  if (equalPower(a) || (Array.isArray(p.sequences) && p.sequences.some((seq) => equalPower((seq as { arrangement?: Arrangement } | null)?.arrangement)))) {
+    out.push(CROSSFADE_SHAPE_FEATURE)
+  }
   return out
 }
+
+/** `requires` stamp: the Music Video's music-driven picture modulation (`music.visualModulation`). */
+export const VISUAL_MODULATION_FEATURE = 'visual-modulation'
+/** `requires` stamp: equal-power crossfades between music pieces (`MusicClip.crossfadeShape`, Fit to length). */
+export const CROSSFADE_SHAPE_FEATURE = 'crossfade-shape'
 
 /** The project with `requires` recomputed (what a save writes); any older list is replaced, files needing unknown features are never saved over. */
 export function withRequires<T extends {

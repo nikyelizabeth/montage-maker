@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import {
   LYRIC_ANALYSIS_ASSIST,
   LYRIC_TEXT_MAX,
@@ -11,6 +11,7 @@ import {
 } from '../../../shared/montage/lyrics'
 import { Button, IconButton } from '../ui/Button'
 import { TextArea, TextField } from '../ui/Fields'
+import { Checkbox } from '../ui/Toggle'
 
 export interface LyricsPanelProps {
   events: readonly LyricEvent[]
@@ -20,11 +21,16 @@ export interface LyricsPanelProps {
   onChange: (next: LyricEvent[], label: string) => void
   onClose: () => void
   onNote?: (text: string) => void
+  /**
+   * Optional montage times (markers / beat grid) for "Snap to beats" on word split.
+   * Caller supplies; this panel never reads analysis stores itself.
+   */
+  snapBeats?: readonly number[]
 }
 
 /**
- * Music Video lyric timing list (R14-lyrics). Manual add/edit/remove + LRC import.
- * Analysis assist stays labelled unfinished until R14-analysis-NF6 clears.
+ * Music Video lyric timing list (R14-lyrics / R13-CM-5). Manual add/edit/remove + LRC import
+ * + user-initiated even/syllable word split. Analysis assist stays unfinished.
  * Mounted from Combined timeline via LyricsHost (Edit › Timeline › Lyrics timing… / Ctrl K).
  */
 export function LyricsPanel({
@@ -34,11 +40,13 @@ export function LyricsPanel({
   onChange,
   onClose,
   onNote,
+  snapBeats,
 }: LyricsPanelProps): React.JSX.Element {
   const list = sortedLyricEvents(events)
   const [draft, setDraft] = useState('')
   const [importText, setImportText] = useState('')
   const [showImport, setShowImport] = useState(false)
+  const [snapToBeats, setSnapToBeats] = useState(false)
 
   const run = (op: LyricOp): void => {
     const r = applyLyricOp(events, op)
@@ -47,6 +55,15 @@ export function LyricsPanel({
       return
     }
     onChange(r.next, r.label)
+  }
+
+  const split = (id: string, mode: 'even' | 'syllable'): void => {
+    run({
+      type: 'splitWords',
+      id,
+      mode,
+      ...(snapToBeats && snapBeats?.length ? { snapBeats } : {}),
+    })
   }
 
   return (
@@ -121,6 +138,18 @@ export function LyricsPanel({
           <Button kind="ghost" onClick={() => setShowImport((v) => !v)}>
             Import LRC
           </Button>
+          <Checkbox
+            label="Snap to beats"
+            checked={snapToBeats}
+            disabled={!snapBeats?.length}
+            testId="lyrics-snap-beats"
+            title={
+              snapBeats?.length
+                ? 'When splitting words, snap starts to marker/beat times in the line range'
+                : 'Add timeline markers (or detect tempo) to enable snap'
+            }
+            onChange={setSnapToBeats}
+          />
         </div>
       )}
 
@@ -183,39 +212,91 @@ export function LyricsPanel({
           </li>
         )}
         {list.map((e) => (
-          <li
-            key={e.id}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              padding: '4px 12px',
-              borderBottom: '1px solid var(--border)',
-            }}
-          >
-            <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 'var(--font-sm)', opacity: 0.85, minWidth: 72 }}>
-              {lyricTime(e.t)}
-              {e.end !== undefined ? `–${lyricTime(e.end)}` : ''}
-            </span>
-            {editable ? (
-              <TextField
-                label={`Lyric ${e.id}`}
-                value={e.text}
-                maxLength={LYRIC_TEXT_MAX}
-                onChange={(text) => run({ type: 'set', id: e.id, text })}
-                className="lyrics-row"
-                style={{ flex: 1, minWidth: 0 }}
-              />
-            ) : (
-              <span style={{ flex: 1 }}>{e.text}</span>
-            )}
-            <span style={{ fontSize: 'var(--font-xs)', opacity: 0.55 }}>{e.source}</span>
-            {editable && (
-              <Button kind="ghost" aria-label={`Remove ${e.id}`} onClick={() => run({ type: 'remove', id: e.id })}>
-                Remove
-              </Button>
-            )}
-          </li>
+          <Fragment key={e.id}>
+            <li
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                padding: '4px 12px',
+                borderBottom: e.words?.length ? 'none' : '1px solid var(--border)',
+              }}
+            >
+              <span style={{ fontVariantNumeric: 'tabular-nums', fontSize: 'var(--font-sm)', opacity: 0.85, minWidth: 72 }}>
+                {lyricTime(e.t)}
+                {e.end !== undefined ? `–${lyricTime(e.end)}` : ''}
+              </span>
+              {editable ? (
+                <TextField
+                  label={`Lyric ${e.id}`}
+                  value={e.text}
+                  maxLength={LYRIC_TEXT_MAX}
+                  onChange={(text) => run({ type: 'set', id: e.id, text })}
+                  className="lyrics-row"
+                  style={{ flex: 1, minWidth: 0 }}
+                />
+              ) : (
+                <span style={{ flex: 1 }}>{e.text}</span>
+              )}
+              <span style={{ fontSize: 'var(--font-xs)', opacity: 0.55 }}>{e.source}</span>
+              {editable && e.end !== undefined && e.end > e.t && (
+                <>
+                  <Button
+                    kind="ghost"
+                    aria-label={`Split words evenly ${e.id}`}
+                    title="Split words evenly across the line range (user-initiated; not audio align)"
+                    data-testid={`lyrics-split-even-${e.id}`}
+                    onClick={() => split(e.id, 'even')}
+                  >
+                    Split even
+                  </Button>
+                  <Button
+                    kind="ghost"
+                    aria-label={`Split words by syllable ${e.id}`}
+                    title="Weight word spans by vowel-group syllable counts (user-initiated)"
+                    data-testid={`lyrics-split-syllable-${e.id}`}
+                    onClick={() => split(e.id, 'syllable')}
+                  >
+                    Split syllable
+                  </Button>
+                </>
+              )}
+              {editable && e.words?.length ? (
+                <Button
+                  kind="ghost"
+                  aria-label={`Clear words ${e.id}`}
+                  data-testid={`lyrics-clear-words-${e.id}`}
+                  onClick={() => run({ type: 'clearWords', id: e.id })}
+                >
+                  Clear words
+                </Button>
+              ) : null}
+              {editable && (
+                <Button kind="ghost" aria-label={`Remove ${e.id}`} onClick={() => run({ type: 'remove', id: e.id })}>
+                  Remove
+                </Button>
+              )}
+            </li>
+            {e.words?.length ? (
+              <li
+                data-testid={`lyrics-words-${e.id}`}
+                style={{
+                  padding: '2px 12px 8px 84px',
+                  fontSize: 'var(--font-xs)',
+                  opacity: 0.85,
+                  borderBottom: '1px solid var(--border)',
+                  fontVariantNumeric: 'tabular-nums',
+                }}
+              >
+                {e.words.map((w, i) => (
+                  <span key={`${e.id}-w${i}`} style={{ marginRight: 10 }}>
+                    {lyricTime(w.t)}
+                    {w.end !== undefined ? `–${lyricTime(w.end)}` : ''} {w.text}
+                  </span>
+                ))}
+              </li>
+            ) : null}
+          </Fragment>
         ))}
       </ul>
     </div>

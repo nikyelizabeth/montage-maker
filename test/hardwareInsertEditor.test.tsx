@@ -37,10 +37,10 @@ after(() => {
 })
 const q = (sel: string): HTMLElement[] => [...host.querySelectorAll(sel)] as HTMLElement[]
 
-function mount(ins: Ins, ping: Ping | null, deviceRate = 0): { change: Change; label: string }[] {
+function mount(ins: Ins, ping: Ping | null, deviceRate = 0, deviceBackend?: string): { change: Change; label: string }[] {
   const changes: { change: Change; label: string }[] = []
   act(() => root.render(h(InsertEditor, {
-    ins, owner: 'Guitar', presets: null as never, hardwarePing: ping, deviceRate,
+    ins, owner: 'Guitar', presets: null as never, hardwarePing: ping, deviceRate, deviceBackend,
     onChange: (change: Change, label: string) => { changes.push({ change, label }) },
     onShowLane: () => null,
     hasLane: () => false
@@ -128,4 +128,34 @@ test('editor: failed ping shows the reason and changes nothing; no bridge = Ping
   const btn = q('[data-testid="fx-hw-ping"]')[0] as HTMLButtonElement
   assert.equal(btn.disabled, true)
   assert.match(btn.title, /needs the audio engine/)
+})
+
+test('3715c1a: shared mode warns next to Ping (icon + tooltip), exclusive / ASIO do not; disagreeing pings show the spread', async () => {
+  const shared = /Shared mode can shift the round trip; exclusive or ASIO recommended/
+  assert.match(hw.sharedModeWarning('wasapi-shared') ?? '', shared)
+  for (const b of ['wasapi-exclusive', 'asio', '', undefined]) assert.equal(hw.sharedModeWarning(b), undefined, String(b))
+  assert.deepEqual(hw.parsePingReply({ ok: true, value: { samples: 812, sampleRate: 48000, backend: 'wasapi-shared' } }), { ok: true, samples: 812, sampleRate: 48000, backend: 'wasapi-shared' })
+  const ok: Ping = async () => ({ ok: true, samples: 812, sampleRate: 48000 })
+  mount(insert([3, 1, 812, 0, 0, 0, 48000]), ok, 48000, 'wasapi-shared')
+  const icon = q('[data-testid="fx-hw-shared-warning"]')
+  assert.equal(icon.length, 1)
+  assert.match(icon[0]!.getAttribute('aria-label') ?? '', shared)
+  assert.equal(icon[0]!.getAttribute('tabindex'), '0', 'keyboard reaches the tooltip')
+  act(() => { icon[0]!.dispatchEvent(new dom.window.FocusEvent('focusin', { bubbles: true })) })
+  assert.match(q('[role="tooltip"]')[0]?.textContent ?? '', shared)
+  for (const b of ['wasapi-exclusive', 'asio']) {
+    mount(insert([3, 1, 812, 0, 0, 0, 48000]), ok, 48000, b)
+    assert.equal(q('[data-testid="fx-hw-shared-warning"]').length, 0, b)
+  }
+  // no device backend given: the backend the ping reports decides
+  mount(insert([3, 1, 0, 0, 0, 0, 0]), async () => ({ ok: true, samples: 812, sampleRate: 48000, backend: 'wasapi-shared' }), 48000)
+  assert.equal(q('[data-testid="fx-hw-shared-warning"]').length, 0)
+  await act(async () => { (q('[data-testid="fx-hw-ping"]')[0] as HTMLButtonElement).click() })
+  assert.equal(q('[data-testid="fx-hw-shared-warning"]').length, 1)
+  // the controller's "measurements disagree" refusal is shown as is and changes nothing
+  const msg = 'The round trip changed between measurements (812..1253 samples). 2 of 5 pings came back silent. Use an exclusive-mode or ASIO device for hardware inserts.'
+  const changes = mount(insert([3, 1, 0, 0, 0, 0, 0]), async () => ({ ok: false, error: msg }), 48000, 'wasapi-shared')
+  await act(async () => { (q('[data-testid="fx-hw-ping"]')[0] as HTMLButtonElement).click() })
+  assert.equal(changes.length, 0)
+  assert.equal(q('[data-testid="fx-hw-status"]')[0]!.textContent, msg)
 })

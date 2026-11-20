@@ -75,7 +75,20 @@
 .mv-takes-tools .mv-angle.is-unsure::before { background: transparent; border: 1px solid var(--accent-2); box-sizing: border-box; }
 .mv-takes-tools .mv-take-remove { padding: 0 4px; min-width: 0; }
 
-.mv-assist-bar { display: flex; align-items: center; gap: 4px; min-width: 0; margin-right: 12px; }
+.mv-assist-bar { position: relative; display: flex; align-items: center; gap: 4px; min-width: 0; margin-right: 12px; }
 .mv-assist-bar .mv-assist-density { margin: 0; }
 .mv-assist-bar .mv-assist-density label { display: none; }
-.mv-assist-summary { white-space: nowrap; margin-left: 4px; }
+/* Buttons keep their natural width; the summary text is what shrinks (ellipsis, full text in its title). */
+.mv-assist-bar > * { flex-shrink: 0; }
+.mv-assist-bar > .mv-assist-summary { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 0 var(--space-2, 8px) 0 4px; }
+/* The result note (one short line) sits just above the bar's right end, out of the row: the crowded summary strip has no room
+   for it at 1366x768, and it must never push or squeeze the bar's buttons. It clears itself after a few seconds (title = full text). */
+.mv-assist-bar > .mv-assist-note {
+  position: absolute; right: 0; bottom: calc(100% + 4px); z-index: 30; max-width: 100%; box-sizing: border-box;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: auto;
+  background: var(--panel); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 2px 8px;
+  box-shadow: var(--shadow-2);
+}
+.mv-assist-bar .ui-btn { white-space: nowrap; }
+/* K7 Cut to beat popover: a short column of labelled selects and one action. */
+.mv-cutbeat { display: flex; flex-direction: column; gap: var(--space-2, 8px); min-width: 200px; }

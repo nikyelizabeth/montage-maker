@@ -173,6 +173,13 @@
     "local": false,
     "menu": []
   },
+  "library.beatsUndo": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "browser.back": {
     "shortcut": null,
     "also": [],
@@ -614,6 +621,7 @@
   "combined.assistCuts": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
   "combined.assistCoverage": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
   "combined.assistHits": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
+  "combined.cutToBeat": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": ["Edit > Trim"] },
   "combined.assistNext": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
   "combined.assistAccept": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
   "combined.assistDismiss": { "shortcut": null, "also": [], "scope": "global", "local": false, "menu": [] },
@@ -788,6 +796,24 @@
     "local": false,
     "menu": [
       "File > Export"
+    ]
+  },
+  "music.exchangeSave": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Export"
+    ]
+  },
+  "music.exchangeOpen": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": [
+      "File > Import"
     ]
   },
   "music.audioCd": {
@@ -967,6 +993,13 @@
     "menu": []
   },
   "music.modulation": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.modulatePicture": {
     "shortcut": null,
     "also": [],
     "scope": "music",
@@ -1312,6 +1345,13 @@
     "menu": []
   },
   "music.spotClip": {
+    "shortcut": null,
+    "also": [],
+    "scope": "music",
+    "local": false,
+    "menu": []
+  },
+  "music.fitToLength": {
     "shortcut": null,
     "also": [],
     "scope": "music",
@@ -1802,6 +1842,34 @@
     "local": false,
     "menu": []
   },
+  "source.markIn": {
+    "shortcut": "I",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "source.markOut": {
+    "shortcut": "O",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "source.clearMarks": {
+    "shortcut": "X",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "source.makeSubclip": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
   "storage.open": {
     "shortcut": null,
     "also": [],
@@ -2195,6 +2263,13 @@
     "also": [],
     "scope": "global",
     "local": true,
+    "menu": []
+  },
+  "timeline.fitMusicToVideo": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
     "menu": []
   },
   "timeline.handoffUse": {

@@ -51,5 +51,11 @@ Shots read: dialog-refusal-mirage, dialog-light, dialog-hc, dialog-mirage-150, c
 ## Deviations
 - Pre-existing dirty planning/* paths from entry (runner-managed CODEX-*, check scripts with line-ending changes) were not committed.
 
+## Re-run 2026-11-18 (claude-opus, re-promoted after completion)
+The runner promoted this task again (queue/3499v03a) after it was done in 250e92cf5. Nothing was redone or changed in source. The harness check was re-run as evidence:
+- `hw.ps1 check planning/app/checks/uireview-mx5c.mjs`: `dialog100/125/150` inside true, close and plugins visible true (bottoms 727/737/731 at vh 768); `focusOnOpen` `insert-add`; `chipFocusOnOpen` `insert-open:compressor`; `chipRing-mirage/light/hc` `{ focusVisible: true, outline: "solid 2px", offset: "-2px" }`; `refusal` `{ text: "a send goes to an aux return", scrolledTo: 345, scrollTopAfter: 0, onScreen: true }`; escape/chipEscape/sendEscape restore focus; ctrlK opened "Effects on Audio 1".
+- Refusal shot read again (`uireview-mx5c-dialog-refusal-mirage-1366x768.png`): the refusal line is the first line of the body and on screen; Plugins…/Close pinned in the footer. Refreshed `uireview-mx5c-*` shots committed.
+- No tests run (no code change).
+
 ## Follow-ups
 None queued (size small, self-review; minor polish only). Polish backlog candidates: refusal sentence case in the shared model message; the "+ Insert" focus ring being cut at the body's bottom edge.

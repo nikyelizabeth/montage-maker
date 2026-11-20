@@ -68,10 +68,14 @@ export function usePopoverPlace<A extends HTMLElement, P extends HTMLElement>(
         a = { left, top, width: a.width, height: a.height }
       }
       // Measure the natural height, not one limited by the previous placement; restore the inline value React set.
+      // Lifting the limit for a moment clamps the popover's own scroll to 0 (FIX-R14: the More popover jumped back to the
+      // top on every scroll, since a scroll inside it re-runs this placement): keep and restore it.
       const prev = p.style.maxHeight
+      const scrolled = p.scrollTop
       p.style.maxHeight = 'none'
       const r = p.getBoundingClientRect()
       p.style.maxHeight = prev
+      if (scrolled) p.scrollTop = scrolled
       // Rects and the window size are window px; the fixed left/top/max-height written below are CSS px under the root zoom.
       const z = rootZoom()
       const ca = toCssBox(a, z)

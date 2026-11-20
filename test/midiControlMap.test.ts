@@ -115,5 +115,7 @@ test('FIX-REVIEW cp5: bindings whose track is not in the open project are listed
   ] }
   const extra = midiControlExtraBindings(map, ['here'])
   assert.deepEqual(extra.orphans.map(b => b.id), ['b'])
+  assert.deepEqual(extra.unavailable, [])
   assert.equal(removeMidiControlBinding(map, 'b').bindings.length, 1)
+  assert.equal(map.bindings.length, 2, 'listing orphans never mutates or auto-deletes the stored table')
 })

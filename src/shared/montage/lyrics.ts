@@ -1,16 +1,34 @@
 /**
- * Lyric timing events on the shared montage clock (R14-lyrics / REACH-04).
+ * Lyric timing events on the shared montage clock (R14-lyrics / REACH-04 / R13-CM-5).
  *
- * Pure list model: add / set / remove / import each return a new list plus the previous
- * list for one undo step. Persisted as optional `arrangement.lyrics` with `requires: lyrics`
- * (see migrate.ts). This module never touches Electron, disk or the audio thread.
+ * Pure list model: add / set / remove / import / word ops each return a new list plus the
+ * previous list for one undo step. Persisted as optional `arrangement.lyrics` with
+ * `requires: lyrics` (and `lyric-words` when any event has word timings — see migrate.ts).
+ * This module never touches Electron, disk or the audio thread.
  *
  * Soft-opt analysis assist stays unfinished until R14-analysis-NF6 patent FTO clears —
- * never auto-align from chord/tempo analysis here.
+ * never auto-align from chord/tempo analysis here. Word timing is user-initiated even /
+ * syllable-weighted split only (optional snap to caller-supplied beat/marker times).
  */
 
 /** `requires` stamp when a project stores arrangement lyric events. */
 export const LYRICS_FEATURE = 'lyrics'
+
+/**
+ * `requires` stamp when any lyric event carries word timings. Separate from `lyrics` so an
+ * older lyrics-aware build that would strip `words` on save cannot overwrite this file.
+ */
+export const LYRIC_WORDS_FEATURE = 'lyric-words'
+
+/** One timed word (or token) inside a lyric line; times are absolute montage seconds. */
+export interface LyricWord {
+  /** Start time in seconds on the montage clock (>= line.t). */
+  t: number
+  /** Optional end in seconds; when set must be after `t`. */
+  end?: number
+  /** Display text for this word/token. */
+  text: string
+}
 
 /** One timed lyric line (or word group) on the montage clock. */
 export interface LyricEvent {
@@ -23,12 +41,23 @@ export interface LyricEvent {
   text: string
   /** Provenance: manual edit, LRC/SRT-style import, or future analysis assist. */
   source: 'manual' | 'import' | 'analysis'
+  /** Optional per-word timings (CM-5); omit when empty. Absolute montage seconds. */
+  words?: LyricWord[]
 }
 
 export const MAX_LYRIC_EVENTS = 5_000
 export const LYRIC_TEXT_MAX = 500
+export const MAX_LYRIC_WORDS = 128
+export const LYRIC_WORD_TEXT_MAX = 80
 /** Events closer than this (seconds) count as the same place for snap helpers. */
 export const LYRIC_EPS = 0.001
+
+/** True when any lyric event has at least one word timing (for requires stamp). */
+export function projectUsesLyricWords(
+  lyrics: readonly LyricEvent[] | undefined,
+): boolean {
+  return !!(lyrics?.some((e) => e.words && e.words.length > 0))
+}
 
 /**
  * Soft-opt analysis assist is labelled unfinished while chord/tempo-driven align
@@ -62,6 +91,36 @@ export function newLyricId(list: readonly LyricEvent[] | undefined): string {
 const validSource = (s: unknown): s is LyricEvent['source'] =>
   s === 'manual' || s === 'import' || s === 'analysis'
 
+/**
+ * Clean word timings for one line. Drops junk, caps at MAX_LYRIC_WORDS, sorts by t.
+ * Returns undefined when none remain (caller omits the field).
+ */
+export function cleanLyricWords(raw: unknown, line: { t: number; end?: number }): LyricWord[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const lineEnd = line.end
+  const out: LyricWord[] = []
+  for (const r of raw.slice(0, MAX_LYRIC_WORDS)) {
+    if (!r || typeof r !== 'object') continue
+    const m = r as Record<string, unknown>
+    if (typeof m.t !== 'number' || !Number.isFinite(m.t)) continue
+    const text = cleanLyricText(m.text, LYRIC_WORD_TEXT_MAX)
+    if (!text) continue
+    const t = round3(m.t)
+    if (t < line.t - LYRIC_EPS) continue
+    if (lineEnd !== undefined && t >= lineEnd - LYRIC_EPS) continue
+    const endRaw =
+      typeof m.end === 'number' && Number.isFinite(m.end) && m.end > t ? round3(m.end) : undefined
+    const end =
+      endRaw !== undefined && lineEnd !== undefined && endRaw > lineEnd ? round3(lineEnd) : endRaw
+    out.push({ t, ...(end !== undefined ? { end } : {}), text })
+  }
+  out.sort((a, b) => a.t - b.t || a.text.localeCompare(b.text))
+  return out.length ? out : undefined
+}
+
+const withWords = (e: Omit<LyricEvent, 'words'>, words: LyricWord[] | undefined): LyricEvent =>
+  words?.length ? { ...e, words } : { ...e }
+
 /** Loads whatever a file holds into a clean list (bad entries dropped); undefined when empty. */
 export function cleanLyricEvents(raw: unknown): LyricEvent[] | undefined {
   if (!Array.isArray(raw)) return undefined
@@ -79,7 +138,9 @@ export function cleanLyricEvents(raw: unknown): LyricEvent[] | undefined {
     const end =
       typeof m.end === 'number' && Number.isFinite(m.end) && m.end > t ? round3(m.end) : undefined
     const source = validSource(m.source) ? m.source : 'manual'
-    out.push({ id: m.id, t, ...(end !== undefined ? { end } : {}), text, source })
+    const base = { id: m.id, t, ...(end !== undefined ? { end } : {}), text, source }
+    const words = cleanLyricWords(m.words, { t, ...(end !== undefined ? { end } : {}) })
+    out.push(withWords(base, words))
   }
   return out.length ? out : undefined
 }
@@ -97,6 +158,15 @@ export type LyricOp =
   | { type: 'remove'; id: string }
   | { type: 'importReplace'; events: readonly LyricEvent[] }
   | { type: 'importAppend'; events: readonly LyricEvent[] }
+  | {
+      type: 'splitWords'
+      id: string
+      mode: 'even' | 'syllable'
+      /** Optional montage times (beats/markers) to snap word starts into [line.t, line.end). */
+      snapBeats?: readonly number[]
+    }
+  | { type: 'setWords'; id: string; words: readonly LyricWord[] }
+  | { type: 'clearWords'; id: string }
 
 export type LyricApply =
   | { ok: true; next: LyricEvent[]; undo: LyricEvent[]; label: string }
@@ -105,7 +175,95 @@ export type LyricApply =
 const fail = (reason: string): LyricApply => ({ ok: false, reason })
 
 const snapshot = (list: readonly LyricEvent[] | undefined): LyricEvent[] =>
-  (list ?? []).map((e) => ({ ...e }))
+  (list ?? []).map((e) => {
+    const base = {
+      id: e.id,
+      t: e.t,
+      ...(e.end !== undefined ? { end: e.end } : {}),
+      text: e.text,
+      source: e.source,
+    }
+    return e.words?.length
+      ? { ...base, words: e.words.map((w) => ({ ...w })) }
+      : base
+  })
+
+/** English-ish vowel-group syllable weight (min 1). No dictionary; patent-safe heuristic. */
+export function syllableWeight(token: string): number {
+  const s = token.toLowerCase().replace(/[^a-z']/g, '')
+  if (!s) return 1
+  const groups = s.match(/[aeiouy]+/g)
+  return Math.max(1, groups?.length ?? 1)
+}
+
+const tokenizeLine = (text: string): string[] =>
+  text
+    .split(/\s+/)
+    .map((t) => cleanLyricText(t, LYRIC_WORD_TEXT_MAX))
+    .filter(Boolean)
+
+/** Snap each start to the nearest provided beat inside [lo, hi), then force non-decreasing order. */
+function snapStarts(starts: number[], lo: number, hi: number, beats: readonly number[]): number[] {
+  const inRange = beats
+    .filter((b) => Number.isFinite(b) && b >= lo - LYRIC_EPS && b < hi - LYRIC_EPS)
+    .map(round3)
+  if (!inRange.length) return starts.map(round3)
+  const snapped = starts.map((s) => {
+    let best = s
+    let bestD = Infinity
+    for (const b of inRange) {
+      const d = Math.abs(b - s)
+      if (d < bestD) {
+        bestD = d
+        best = b
+      }
+    }
+    return round3(best)
+  })
+  for (let i = 1; i < snapped.length; i++) {
+    if (snapped[i]! < snapped[i - 1]!) snapped[i] = snapped[i - 1]!
+  }
+  return snapped
+}
+
+function buildSplitWords(
+  line: LyricEvent,
+  mode: 'even' | 'syllable',
+  snapBeats?: readonly number[],
+): LyricWord[] | { ok: false; reason: string } {
+  if (line.end === undefined || !(line.end > line.t)) {
+    return { ok: false, reason: 'word split needs a lyric end after its start' }
+  }
+  const tokens = tokenizeLine(line.text)
+  if (!tokens.length) return { ok: false, reason: 'lyric text has no words to split' }
+  if (tokens.length > MAX_LYRIC_WORDS) {
+    return { ok: false, reason: `up to ${MAX_LYRIC_WORDS} words per line` }
+  }
+  const lo = line.t
+  const hi = line.end
+  const span = hi - lo
+  const weights =
+    mode === 'even' ? tokens.map(() => 1) : tokens.map((tok) => syllableWeight(tok))
+  const total = weights.reduce((a, b) => a + b, 0) || tokens.length
+  const starts: number[] = []
+  let acc = 0
+  for (let i = 0; i < tokens.length; i++) {
+    starts.push(round3(lo + (acc / total) * span))
+    acc += weights[i]!
+  }
+  const snapped = snapBeats?.length ? snapStarts(starts, lo, hi, snapBeats) : starts
+  const words: LyricWord[] = []
+  for (let i = 0; i < tokens.length; i++) {
+    const t = snapped[i]!
+    const end = i + 1 < tokens.length ? snapped[i + 1]! : round3(hi)
+    words.push({
+      t,
+      ...(end > t ? { end: round3(end) } : {}),
+      text: tokens[i]!,
+    })
+  }
+  return words
+}
 
 /**
  * Apply one lyric edit. On success, `undo` is the previous list (restore = one undo step).
@@ -141,6 +299,7 @@ export function applyLyricOp(list: readonly LyricEvent[] | undefined, op: LyricO
     let end = cur.end
     let text = cur.text
     let source = cur.source
+    let words = cur.words
     if (op.t !== undefined) {
       if (typeof op.t !== 'number' || !Number.isFinite(op.t) || op.t < 0) return fail('start time must be a non-negative number of seconds')
       t = round3(op.t)
@@ -166,8 +325,23 @@ export function applyLyricOp(list: readonly LyricEvent[] | undefined, op: LyricO
       }
       source = op.source
     }
+    // L7: word timings are dropped only when the text really changed (a re-commit of the same text keeps the split).
+    if (text !== cur.text) {
+      words = undefined
+    } else if (words?.length) {
+      const dt = round3(t - cur.t)
+      const shifted = words.map((w) => ({
+        t: round3(w.t + dt),
+        ...(w.end !== undefined ? { end: round3(w.end + dt) } : {}),
+        text: w.text,
+      }))
+      words = cleanLyricWords(shifted, { t, ...(end !== undefined ? { end } : {}) })
+    }
     const next = prev.slice()
-    next[i] = { id: cur.id, t, ...(end !== undefined ? { end } : {}), text, source }
+    next[i] = withWords(
+      { id: cur.id, t, ...(end !== undefined ? { end } : {}), text, source },
+      words,
+    )
     return { ok: true, next, undo: prev, label: 'Edit lyric' }
   }
 
@@ -197,6 +371,44 @@ export function applyLyricOp(list: readonly LyricEvent[] | undefined, op: LyricO
     return { ok: true, next: [...prev, ...appended], undo: prev, label: 'Import lyrics' }
   }
 
+  if (op.type === 'splitWords') {
+    const i = prev.findIndex((e) => e.id === op.id)
+    if (i < 0) return fail('lyric event not found')
+    if (op.mode !== 'even' && op.mode !== 'syllable') return fail('split mode must be even or syllable')
+    const built = buildSplitWords(prev[i]!, op.mode, op.snapBeats)
+    if (!Array.isArray(built)) return fail(built.reason)
+    const cur = prev[i]!
+    const next = prev.slice()
+    next[i] = withWords(
+      { id: cur.id, t: cur.t, ...(cur.end !== undefined ? { end: cur.end } : {}), text: cur.text, source: cur.source },
+      built,
+    )
+    return { ok: true, next, undo: prev, label: 'Split lyric words' }
+  }
+
+  if (op.type === 'setWords' || op.type === 'clearWords') {
+    const i = prev.findIndex((e) => e.id === op.id)
+    if (i < 0) return fail('lyric event not found')
+    const cur = prev[i]!
+    const words =
+      op.type === 'clearWords'
+        ? undefined
+        : cleanLyricWords(op.words, { t: cur.t, ...(cur.end !== undefined ? { end: cur.end } : {}) })
+    // L7: a setWords whose words all fall outside the line is refused (clearWords removes them on purpose).
+    if (op.type === 'setWords' && !words?.length) return fail('none of the word timings fit this lyric line')
+    const next = prev.slice()
+    next[i] = withWords(
+      { id: cur.id, t: cur.t, ...(cur.end !== undefined ? { end: cur.end } : {}), text: cur.text, source: cur.source },
+      words,
+    )
+    return {
+      ok: true,
+      next,
+      undo: prev,
+      label: op.type === 'clearWords' || !words?.length ? 'Clear lyric words' : 'Edit lyric words',
+    }
+  }
+
   return fail('unknown lyric op')
 }
 
@@ -205,13 +417,17 @@ export function undoLyricApply(applied: Extract<LyricApply, { ok: true }>): Lyri
   return snapshot(applied.undo)
 }
 
-/** Times a drag or seek may snap to. */
+/** Times a drag or seek may snap to (line and word starts/ends). */
 export function lyricSnapPoints(list: readonly LyricEvent[] | undefined, skipId?: string): number[] {
   const out: number[] = []
   for (const e of list ?? []) {
     if (e.id === skipId) continue
     out.push(e.t)
     if (e.end !== undefined) out.push(e.end)
+    for (const w of e.words ?? []) {
+      out.push(w.t)
+      if (w.end !== undefined) out.push(w.end)
+    }
   }
   return out
 }

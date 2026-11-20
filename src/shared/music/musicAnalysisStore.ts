@@ -14,6 +14,7 @@ import { analysisCacheKey, analysisStorage, validateAnalysisData, type AnalysisD
 import type { AnalysisCaches } from './sampleSlices'
 import { CHORD_QUALITIES, MUSIC_ANALYSER, type ChordQuality, type KeyMode, type MusicDetection } from './musicDetect'
 import { isInt, isObj, isSample } from './check'
+import { setDownbeatAt } from './beatSnap'
 
 export type MusicKeyRef = Pick<AnalysisRef, 'contentHash' | 'protected' | 'sampleRate'>
 
@@ -23,6 +24,12 @@ export interface MusicCorrection {
   bpm?: number
   /** Sample position (at the analysis rate) of a beat the user marked; the grid is shifted to pass through it. */
   firstBeatSample?: number
+  /** R14-beats: the user's hand-edited beat list (sorted samples); replaces the detected/gridded beats. */
+  beats?: number[]
+  /** R14-beats: a beat the user marked as a bar start; downbeats are every `beatsPerBar` beats from it. */
+  downbeatSample?: number
+  /** R14-beats: beats per bar (1..16) for the downbeat grouping. */
+  beatsPerBar?: number
   /** The file's key; null = "no key". */
   key?: { tonic: number; mode: KeyMode } | null
   /** Chord labels the user set over a span; they replace the detected chords there. root/quality null = no chord. */
@@ -31,7 +38,7 @@ export interface MusicCorrection {
 
 export const MIN_CORRECTED_BPM = 20
 export const MAX_CORRECTED_BPM = 400
-export const MUSIC_STORE_CAPS = { chordEdits: 4096, entries: 2000 } as const
+export const MUSIC_STORE_CAPS = { chordEdits: 4096, beatEdits: 100_000, entries: 2000 } as const
 
 export interface CorrectionMaps {
   shared: Map<string, MusicCorrection>
@@ -60,6 +67,16 @@ export function validateCorrection(raw: unknown): MusicCorrection {
   const c = raw as Record<string, unknown>
   if (c.bpm !== undefined && !(typeof c.bpm === 'number' && c.bpm >= MIN_CORRECTED_BPM && c.bpm <= MAX_CORRECTED_BPM)) fail(`tempo must be ${MIN_CORRECTED_BPM}..${MAX_CORRECTED_BPM} bpm`)
   if (c.firstBeatSample !== undefined && !isSample(c.firstBeatSample)) fail('beat position is invalid')
+  if (c.beats !== undefined) {
+    if (!Array.isArray(c.beats) || c.beats.length > MUSIC_STORE_CAPS.beatEdits) fail('beat list is not a list or has too many beats')
+    let prev = -1
+    for (const b of c.beats as unknown[]) {
+      if (!isSample(b) || (b as number) <= prev) fail('beats must be strictly increasing sample positions')
+      prev = b as number
+    }
+  }
+  if (c.downbeatSample !== undefined && !isSample(c.downbeatSample)) fail('bar start position is invalid')
+  if (c.beatsPerBar !== undefined && !(isInt(c.beatsPerBar) && c.beatsPerBar >= 1 && c.beatsPerBar <= 16)) fail('beats per bar must be 1..16')
   if (c.key !== undefined && c.key !== null) {
     const k = c.key
     if (!isObj(k) || !isPc(k.tonic) || (k.mode !== 'major' && k.mode !== 'minor')) fail('key is invalid')
@@ -87,7 +104,42 @@ export function detectionToData(d: MusicDetection, lengthSamples: number): Analy
     key: d.key,
     chords: d.chords.map((c) => ({ ...c }))
   }
+  if (d.structure) {
+    data.onsets = [...d.structure.onsets]
+    data.downbeats = [...d.structure.downbeats]
+    data.beatsPerBar = d.structure.beatsPerBar
+    data.downbeatConfidence = d.structure.downbeatConfidence
+  } else {
+    // Marks a detection made by this analyser (it looked for onsets and found none), unlike an older one (M2).
+    data.onsets = []
+  }
   return validateAnalysisData(data)
+}
+
+/**
+ * A detection stored before onsets / bar starts were detected (R14-beats). It is detected again on request (Analyse
+ * stays available); the user's correction is kept, because it is stored under the same key (FIX-REVIEW-1.6.16 M2).
+ */
+export const analysisOutdated = (d: Pick<AnalysisData, 'onsets'>): boolean => d.onsets === undefined
+
+/** Most beats per second a beat list may hold (16 = 960 bpm); hand-edited beats past the audio are dropped (M1). */
+export const MAX_BEATS_PER_SECOND = 16
+
+/** `beats` inside the audio and at most MAX_BEATS_PER_SECOND per second of it (keeps Fit to length and the overlay bounded). */
+export function boundBeats(beats: readonly number[], lengthSamples: number, sampleRate: number): number[] {
+  if (!(lengthSamples > 0) || !(sampleRate > 0)) return [...beats]
+  const max = Math.ceil((lengthSamples / sampleRate) * MAX_BEATS_PER_SECOND) + 1
+  const out = beats.filter((b) => b >= 0 && b < lengthSamples)
+  return out.length > max ? out.slice(0, max) : out
+}
+
+/** Why the tempo cannot be changed now (M3): hand-edited beats replace the tempo grid, so a tempo change would do nothing. */
+export const TEMPO_LOCKED_BY_BEATS = 'Beats were edited by hand, so they set the tempo. Reset to detected (or undo the beat edits) to change the tempo.'
+
+/** The correction that sets the tempo to `bpm`, or the reason it is refused (hand-edited beats). */
+export function tempoCorrection(m: EffectiveMusic, bpm: number): { ok: true; correction: MusicCorrection } | { ok: false; reason: string } {
+  if (m.corrected.beats) return { ok: false, reason: TEMPO_LOCKED_BY_BEATS }
+  return { ok: true, correction: { ...correctionOf(m), bpm } }
 }
 
 /** Stores a detection in the location its media allows (protected: private only). */
@@ -126,9 +178,16 @@ export interface EffectiveMusic {
   bpm: number | null
   tempoConfidence: number
   beats: number[]
+  /** R14-beats: onsets, bar starts (subset of `beats`) and the beats per bar they use. */
+  onsets: number[]
+  downbeats: number[]
+  beatsPerBar: number
+  downbeatConfidence: number
   key: { tonic: number; mode: KeyMode; confidence: number } | null
   chords: { startSample: number; endSample: number; root: number | null; quality: ChordQuality | null; confidence: number; corrected: boolean }[]
-  corrected: { tempo: boolean; key: boolean; chords: boolean }
+  corrected: { tempo: boolean; key: boolean; chords: boolean; beats: boolean; downbeats: boolean }
+  /** Set when the stored detection predates onsets / bar starts: Analyse detects it again (M2). */
+  outdated?: boolean
 }
 
 /** Beat grid at `bpm` through `anchor`, from the first beat at or after 0 to the end. */
@@ -157,6 +216,15 @@ export function effectiveMusic(data: AnalysisData, correction: MusicCorrection |
     bpm = c.bpm ?? bpm
     if (bpm !== null) beats = beatGrid(bpm, c.firstBeatSample ?? beats[0] ?? 0, data.sampleRate, length)
   }
+  const beatsCorrected = c.beats !== undefined
+  if (c.beats !== undefined) beats = boundBeats(c.beats, length, data.sampleRate)
+  const beatsPerBar = c.beatsPerBar ?? data.beatsPerBar ?? 4
+  // Bar starts: the user's marked beat wins; else the detected ones while the beat list is untouched; else every bar from the first beat.
+  const downbeatsCorrected = c.downbeatSample !== undefined || c.beatsPerBar !== undefined
+  let downbeats: number[]
+  if (c.downbeatSample !== undefined && beats.includes(c.downbeatSample)) downbeats = setDownbeatAt(beats, beats.indexOf(c.downbeatSample), beatsPerBar)
+  else if (!downbeatsCorrected && !beatsCorrected && !tempoCorrected && data.downbeats) downbeats = [...data.downbeats]
+  else downbeats = setDownbeatAt(beats, 0, beatsPerBar)
   const keyCorrected = c.key !== undefined
   const key = keyCorrected ? (c.key ? { ...c.key, confidence: 1 } : null) : (data.key ?? null)
 
@@ -178,9 +246,14 @@ export function effectiveMusic(data: AnalysisData, correction: MusicCorrection |
     bpm,
     tempoConfidence: tempoCorrected ? 1 : (data.tempoConfidence ?? 0),
     beats,
+    onsets: [...(data.onsets ?? [])],
+    downbeats,
+    beatsPerBar,
+    downbeatConfidence: downbeatsCorrected || beatsCorrected || tempoCorrected ? 1 : (data.downbeatConfidence ?? 0),
     key,
     chords,
-    corrected: { tempo: tempoCorrected, key: keyCorrected, chords: (c.chords?.length ?? 0) > 0 }
+    corrected: { tempo: tempoCorrected, key: keyCorrected, chords: (c.chords?.length ?? 0) > 0, beats: beatsCorrected, downbeats: downbeatsCorrected },
+    ...(analysisOutdated(data) ? { outdated: true } : {})
   }
 }
 
@@ -196,6 +269,11 @@ export function correctionOf(m: EffectiveMusic): MusicCorrection {
   if (m.corrected.tempo && m.bpm !== null) {
     c.bpm = m.bpm
     if (m.beats.length > 0) c.firstBeatSample = m.beats[0]
+  }
+  if (m.corrected.beats) c.beats = [...m.beats]
+  if (m.corrected.downbeats) {
+    c.beatsPerBar = m.beatsPerBar
+    if (m.downbeats.length > 0) c.downbeatSample = m.downbeats[0]
   }
   if (m.corrected.key) c.key = m.key ? { tonic: m.key.tonic, mode: m.key.mode } : null
   const edits = m.chords.filter((s) => s.corrected).map((s) => ({ startSample: s.startSample, endSample: s.endSample, root: s.root, quality: s.quality }))

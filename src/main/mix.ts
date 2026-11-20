@@ -9,7 +9,7 @@ import { getMeta } from './metaCache'
 import { scheduler } from './scheduler'
 import { volumeEnvelopeFilter } from '../shared/montage/kfExpr'
 import { atempoChain } from '../shared/montage/speed'
-import { audioEvents, audioMix, loudnessKey, normalizeGain, type AudioEvent, type Fade, type Loudness } from '../shared/montage/audio'
+import { audioEvents, audioMix, fadeFilter, loudnessKey, normalizeGain, type AudioEvent, type Loudness } from '../shared/montage/audio'
 import { activeBands, ffmpegBand } from '../shared/montage/eq'
 import type { Arrangement } from '../shared/montage/model'
 import type { Project } from '../shared/types'
@@ -28,21 +28,6 @@ const RATE = 48000
 const GROUP = 32
 
 const num = (n: number): string => n.toFixed(6)
-
-/** One fade as an `afade`, including fades that started before the event (`silence`/`unity` hold the gain reached so far). */
-function fadeFilter(f: Fade, duration: number): string | null {
-  if (f.start >= duration) return null
-  if (f.type === 'in') {
-    if (f.start >= 0) return `afade=t=in:st=${num(f.start)}:d=${num(f.length)}`
-    const g0 = -f.start / f.length
-    if (g0 >= 1) return null
-    return `afade=t=in:st=0:d=${num(f.length + f.start)}:silence=${num(g0)}`
-  }
-  if (f.start >= 0) return `afade=t=out:st=${num(f.start)}:d=${num(f.length)}`
-  const g0 = 1 - -f.start / f.length
-  if (g0 <= 0) return 'volume=0'
-  return `afade=t=out:st=0:d=${num(f.length + f.start)}:unity=${num(g0)}`
-}
 
 function eventChain(e: AudioEvent, input: number, label: string): string {
   const samples = Math.max(1, Math.round(e.duration * RATE))

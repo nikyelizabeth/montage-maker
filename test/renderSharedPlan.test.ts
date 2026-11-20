@@ -64,5 +64,8 @@ test('variant sizes and per-output filters', () => {
   assert.deepEqual(variantSize({ kind: 'vertical' }, 1920, 1080), { width: 608, height: 1080 })
   assert.equal(variantFilter({ kind: 'vertical' }, 1920, 1080), 'crop=608:1080:656:0,setsar=1')
   assert.equal(variantFilter({ kind: 'vertical' }, 1080, 1920), '') // already narrower than 9:16
+  assert.deepEqual(variantSize({ kind: 'square' }, 1920, 1080), { width: 1080, height: 1080 })
+  assert.equal(variantFilter({ kind: 'square' }, 1920, 1080), 'crop=1080:1080:420:0,setsar=1')
+  assert.equal(variantFilter({ kind: 'square' }, 1080, 1080), '') // already square
   assert.equal(variantFilter({ kind: 'main' }, 1920, 1080), '')
 })

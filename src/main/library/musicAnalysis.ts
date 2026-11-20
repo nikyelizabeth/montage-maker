@@ -14,6 +14,7 @@ import {
   type PrivateMusicRecord
 } from '../../shared/music/musicAnalysisStore'
 import type { LoopSource } from './loopFind'
+import { planFitRequest, validateFitRequest, type FitRequest, type FitResult } from '../../shared/music/fitToLengthRequest'
 
 export interface MusicDeps {
   /** The item's source, or null: unknown id, a locked protected area, not audio. */
@@ -42,11 +43,26 @@ export interface MusicAnalyser {
   /** Stored result with the user's correction, no decode. Null when nothing is stored or the item is unavailable. */
   stored: (assetId: string) => Promise<EffectiveMusic | null>
   /** Stored result, or decode + detect + store. Concurrent requests for the same content share one job. */
-  detect: (assetId: string, signal?: AbortSignal) => Promise<MusicResult>
+  /** `opts.memoryOnly` (import-time only): a protected result this call starts is not sealed to disk. */
+  detect: (assetId: string, signal?: AbortSignal, opts?: { memoryOnly?: boolean }) => Promise<MusicResult>
   /** Sets the user's correction (null = reset to detected). Needs a stored detection. */
   correct: (assetId: string, correction: unknown) => Promise<MusicResult>
   clearPrivate: () => void
+  /**
+   * R14-beats: queues a detection for an item that was just imported. One at a time, off the main thread (the injected
+   * detector runs in a worker), failures ignored (the user can still press Analyse). A protected item's result stays in
+   * memory only (never sealed to disk until the user changes it). Resolves when this item's turn is over.
+   */
+  analyseOnImport: (assetId: string) => Promise<void>
+  /**
+   * R14 "Fit to length": plans that fit the item (or part of it) to a target length, from its analysis (detected first
+   * when none is stored) and its decoded samples (bar levels). Nothing is stored or written: plans are positions only.
+   */
+  fit: (assetId: string, request: unknown, signal?: AbortSignal) => Promise<FitResult>
 }
+
+/** Items waiting for an import-time detection; further imports beyond this are skipped (the user can press Analyse). */
+export const IMPORT_QUEUE_MAX = 500
 
 const UNAVAILABLE = 'This item is not available. If it is in a protected folder, unlock it first.'
 
@@ -71,9 +87,10 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
     }
     return restored
   }
-  const save = async (id: string, s: LoopSource): Promise<void> => {
+  const save = async (id: string, s: LoopSource, memoryOnly = false): Promise<void> => {
     try {
       if (!s.protected) return await deps.persist(snapshotShared(store))
+      if (memoryOnly) return
       const rec = privateRecord(store, s)
       if (rec && deps.sealed) await deps.sealed.write(id, rec)
     } catch {
@@ -92,8 +109,11 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
     return d ? effectiveMusic(d, storedCorrection(store, s)) : null
   }
   const running = new Map<string, Promise<MusicResult>>()
+  const memoryOnlyJobs = new Set<string>()
+  let importQueue: Promise<void> = Promise.resolve()
+  let queued = 0
 
-  return {
+  const api: MusicAnalyser = {
     async stored(id) {
       await ensureRestored()
       const s = await deps.lookup(id)
@@ -101,16 +121,19 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
       await unseal(id, s)
       return effective(s)
     },
-    async detect(id, signal) {
+    async detect(id, signal, opts) {
       await ensureRestored()
       const s = await deps.lookup(id)
       if (!valid(s)) return { ok: false, error: UNAVAILABLE }
       await unseal(id, s)
       const had = effective(s)
-      if (had) return { ok: true, music: had }
+      // An outdated detection (no onsets / bar starts) is detected again; the correction stays (M2).
+      if (had && !had.outdated) return { ok: true, music: had }
       const jobKey = `${s.protected ? 'p' : 's'}|${s.contentHash}|${s.sampleRate}`
       const inFlight = running.get(jobKey)
       if (inFlight) return inFlight
+      // L6: only a job the import itself starts is kept in memory only; joining a user's Analyse never marks it.
+      if (opts?.memoryOnly && s.protected) memoryOnlyJobs.add(jobKey)
       const job = (async (): Promise<MusicResult> => {
         try {
           const samples = await deps.decode(s, MUSIC_MAX_SECONDS * s.sampleRate, signal)
@@ -118,12 +141,13 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
           // A protected area locked while the job ran: drop the result rather than hold it in memory after the clear.
           if (s.protected && !valid(await deps.lookup(id))) return { ok: false, error: UNAVAILABLE }
           storeDetection(store, s, d, samples.length)
-          await save(id, s)
+          await save(id, s, memoryOnlyJobs.has(jobKey))
           return { ok: true, music: effective(s)! }
         } catch (e) {
           return { ok: false, error: e instanceof Error ? e.message : 'The audio could not be analysed.' }
         } finally {
           running.delete(jobKey)
+          memoryOnlyJobs.delete(jobKey)
         }
       })()
       running.set(jobKey, job)
@@ -143,6 +167,42 @@ export function createMusicAnalyser(deps: MusicDeps, store: MusicStore = createM
       await save(id, s)
       return { ok: true, music: effective(s)! }
     },
-    clearPrivate: () => clearPrivate(store)
+    clearPrivate: () => clearPrivate(store),
+    analyseOnImport(id) {
+      if (queued >= IMPORT_QUEUE_MAX) return Promise.resolve()
+      queued++
+      const turn = importQueue.then(async () => {
+        try {
+          // A protected item's result is kept in memory only, but only when this call starts the job (L6).
+          await api.detect(id, undefined, { memoryOnly: true })
+        } catch {
+          // Ignored: Analyse stays available.
+        } finally {
+          queued--
+        }
+      })
+      importQueue = turn
+      return turn
+    },
+    async fit(id, request, signal) {
+      let req: FitRequest
+      try {
+        req = validateFitRequest(request)
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : 'The request is not valid.' }
+      }
+      const r = await api.detect(id, signal)
+      if (!r.ok) return r
+      const s = await deps.lookup(id)
+      if (!valid(s)) return { ok: false, error: UNAVAILABLE }
+      try {
+        const samples = await deps.decode(s, MUSIC_MAX_SECONDS * s.sampleRate, signal)
+        if (s.protected && !valid(await deps.lookup(id))) return { ok: false, error: UNAVAILABLE }
+        return planFitRequest(r.music, samples, req)
+      } catch (e) {
+        return { ok: false, error: e instanceof Error ? e.message : 'The audio could not be read.' }
+      }
+    }
   }
+  return api
 }

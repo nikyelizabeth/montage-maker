@@ -11,14 +11,15 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | accessibility | Accessibility | [accessibility.md](accessibility.md) | Narrator, NVDA, keyboard, screen reader | Partial foundation |
 | mv-index | Music Video tools index | [music-video/README.md](music-video/README.md) | music video, R14, 1.6.15 | Structure (1.6.15) |
 | mv-beat | Beat and tempo analysis | [music-video/beat-tempo-analysis.md](music-video/beat-tempo-analysis.md) | tempo, beat, BPM, analysis | Stub — not in app yet |
-| mv-cut | Cut to beat | [music-video/cut-to-beat.md](music-video/cut-to-beat.md) | cut, beat, snap, montage | Stub — not in app yet |
+| mv-cut | Cut to beat | [music-video/cut-to-beat.md](music-video/cut-to-beat.md) | cut, beat, snap, montage | In app (Music Video assists bar, Edit › Trim, Ctrl K) |
 | mv-anchor | Anchors | [music-video/anchors.md](music-video/anchors.md) | anchor, sync, tempo map | Stub — not in app yet |
-| mv-visuals | Music-driven visuals | [music-video/music-driven-visuals.md](music-video/music-driven-visuals.md) | modulation, visualizer, reactive | Stub — not in app yet |
+| mv-visuals | Music-driven visuals | [music-video/music-driven-visuals.md](music-video/music-driven-visuals.md) | modulation, visualizer, reactive, modulate picture, labs | Labs: Modulate picture (whole picture or a timeline lane, Preview + export) |
 | mv-lyrics | Lyrics | [music-video/lyrics.md](music-video/lyrics.md) | lyrics, lyric video, timing, LRC | Music Video › Edit › Timeline › Lyrics timing… (REACH-04) |
 | mv-transpose | Transpose | [music-video/transpose.md](music-video/transpose.md) | transpose, pitch, picture | Stub — not in app yet |
 | mv-loops | Loop browser | [music-video/loops.md](music-video/loops.md) | loop, sample, pack, download, Ctrl K | Present — Tools › Loop browser… (Library ∪ installed packs; remote download dark) |
 | music-export | Mix as audio file | [music/export-wav.md](music/export-wav.md) | mix, stems, WAV, AIFF, FLAC, MP3, export, File Export | Live — File › Export › Mix as audio file… + Ctrl K (REACH-28) |
-| mv-stems | Stem exchange | [music-video/stem-exchange.md](music-video/stem-exchange.md) | stems, exchange, export | Stub — not in app yet |
+| music-fit-to-length | Fit to length | [music/fit-to-length.md](music/fit-to-length.md) | fit to length, shorten, lengthen, song length, end with the video, phrases, cut, repeat, keep this part, Ctrl K | Live — Music Studio clip menu "Fit to length…" + soundtrack menu "Fit music to video…" + Ctrl K (R14-fit-to-length-ui) |
+| mv-stems | Stem exchange | [music-video/stem-exchange.md](music-video/stem-exchange.md) | stems, exchange, export, package, other DAW, open package, Ctrl K | Live — File › Export › Save exchange package… + File › Import › Open exchange package… + Ctrl K (R14-exchange-ui) |
 | mv-workspace | Music Video workspace | [music-video/workspace.md](music-video/workspace.md) | music video, combined, studio pill | Partial — studio exists |
 | mv-actions | Music and video in one project | [music-video/combined-actions.md](music-video/combined-actions.md) | add video, sync, attach music, montage song, arrangement | Present — Ctrl K + Edit › Music Video + harness shot |
 | mv-assists | Song energy, suggested cuts, coverage, hits and takes | [music-video/music-video-assists.md](music-video/music-video-assists.md) | energy, suggested cuts, Tab, accept, dismiss, coverage, needs footage, density, hits, beat, zoom, flash, swell, multicam, takes, angles, sync, switch angle | Live — Music Video timeline bar (Energy / Cuts / Coverage / Hits / Takes) + harness shots |

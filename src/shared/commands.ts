@@ -31,6 +31,7 @@ export type NeedKey =
   | 'audio-engine' //         disabled while the audio engine is not ready (unknown = met)
   | 'music-record-target' //  disabled until one MIDI or instrument track is selected and nothing is recording (unknown = met)
   | 'labs:input-presets' //   the Labs flag `labs.inputPresets` is on (hidden while off; Band setup, R12b)
+  | 'labs:picture-modulation' // the Labs flag `labs.pictureModulation` is on (hidden while off; Modulate picture, R14)
 
 /** Capability names from `capabilitiesFor` (shared/entitlements.ts). Display only; main enforces. */
 export type CommandPermission = 'assistant' | 'aiModels'
@@ -97,6 +98,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('library.addToProject', 'Library: Add selection to project', 'Edit', 'LibraryView registerCommands(addToProject)', 'Add the selected Library items to the open project', { needs: ['unlocked', 'project-writable'] }),
   def('library.favorite', 'Library: Favourite selection', 'Edit', 'LibraryView registerCommands(favorite)', 'Mark the selected Library items as favourites, or take them out if all already are', { needs: ['unlocked'] }),
   def('library.analyseMusic', 'Detect tempo and Key & chords', 'Tools', 'MusicAnalysisPanel registerCommands(analyse)', 'Detect the tempo, beats, key and chords of the sample picked in the Sample library, with a confidence for each; you can correct them', { needs: ['unlocked'], shortLabel: 'Analyse' }),
+  def('library.beatsUndo', 'Undo beat edit', 'Tools', 'MusicAnalysisPanel registerCommands(beatsUndo)', 'Undo the last change you made to the beats or bars of the picked sample (add, move, delete, bar start)', { needs: ['unlocked'], shortLabel: 'Undo beat' }),
   def('browser.back', 'Browser: Back', 'Tools', 'window.api.browser.do(back)', 'Go back one page in the open Browser tab', { needs: ['unlocked'] }),
   def('browser.forward', 'Browser: Forward', 'Tools', 'window.api.browser.do(forward)', 'Go forward one page in the open Browser tab', { needs: ['unlocked'] }),
   def('browser.reload', 'Browser: Reload page', 'Tools', 'window.api.browser.do(reload)', 'Reload the page in the open Browser tab', { needs: ['unlocked'] }),
@@ -171,6 +173,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('combined.assistNext', 'Next suggested cut', 'Tools', 'MusicVideoAssists.nextSuggestion', 'Open the next suggested cut after the one open now (shows suggestions if hidden); the project is unchanged', { needs: ['unlocked', 'studio:combined'] }),
   def('combined.assistAccept', 'Accept suggested cut', 'Tools', 'MusicVideoAssists.accept', 'Split the footage at the open suggested cut (one undo step)', { needs: ['unlocked', 'studio:combined', 'project-writable'] }),
   def('combined.assistDismiss', 'Dismiss suggested cut', 'Tools', 'assistState.dismissSuggestion', 'Hide the open suggested cut; Show dismissed brings it back (view only)', { needs: ['unlocked', 'studio:combined'] }),
+  def('combined.cutToBeat', 'Cut to beat…', 'Tools', 'MusicVideoAssists.cutToBeat', 'Opens the Cut to beat dialog: move the cuts you already have onto the song beats (every beat, 2, 4 or each bar), with how far and at most chosen there; one undo step, lengths unchanged', { needs: ['unlocked', 'studio:combined', 'project-writable'] }),
   def('combined.hitsApply', 'Apply hit effects', 'Tools', 'MusicVideoHits.apply', 'Put the chosen effect on the picture at every hit that is on (one undo step; locked lanes are skipped)', { needs: ['unlocked', 'studio:combined', 'project-writable'] }),
   def('combined.takesSync', 'Sync takes to the song', 'Tools', 'MusicVideoTakes.sync', 'Line each take up with the song by its sound (Takes on); the project is unchanged', { needs: ['unlocked', 'studio:combined'] }),
   def('combined.takesBuildAngles', 'Build angles', 'Tools', 'MusicVideoTakes.build', 'Stack the synced takes on the video clips as angles, in sync (one undo step)', { needs: ['unlocked', 'studio:combined', 'project-writable'] }),
@@ -203,6 +206,8 @@ export const COMMANDS: readonly CommandDef[] = [
   def('music.addAudio', 'Add audio…', 'Edit', 'App.addMusicAudio', 'Choose audio files and place them at the playhead on an audio track of the music; the files are referenced, not copied', { needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
   def('music.importMidi', 'Import MIDI…', 'File', 'App.importMidiFile', 'Choose a .mid file and add its tracks as new MIDI tracks, merging its tempo and time signatures, as one undo step; anything not kept is listed', { needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
   def('music.exportMidi', 'Export MIDI…', 'File', 'App.exportMidiFile', 'Save the MIDI clips and tempo map as a .mid file (not available for protected projects, because the file is not encrypted)', { needs: ['unlocked', 'studio:music+combined'] }),
+  def('music.exchangeSave', 'Save exchange package…', 'File', 'App.setShowExchangeSave', 'Save the song as a folder other music programs can open: one audio stem per track, one MIDI file per MIDI track, the tempo map and markers (encrypted when the project is protected)', { needs: ['unlocked', 'studio:music+combined'], shortLabel: 'Exchange package' }),
+  def('music.exchangeOpen', 'Open exchange package…', 'File', 'App.openExchangePackage', 'Add an exchange package to the song as one undo step: stems become audio tracks, MIDI files become MIDI tracks, and its tempo map and markers are applied', { needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
   def('music.audioCd', 'Audio CD…', 'File', 'App.setShowAudioCd', 'Sequence rendered WAV files into an album, check it against the CD standard, write a BIN/CUE image and burn it to a blank CD-R (Windows; not available for protected projects, because the image is not encrypted)', { needs: ['unlocked', 'studio:music+combined'] }),
   // Music Studio keys (DAW-B9d): scope music, so they never collide with the video keys or typed text.
   def('music.playStop', 'Play / stop music', 'Playback', 'musicShortcuts.playStop', 'Start or stop the music transport', { shortcut: 'Space', scope: 'music', needs: ['unlocked', 'studio:music+combined'] }),
@@ -234,6 +239,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('music.mixAb', 'Switch mix A/B', 'Edit', 'Mixer.mixAb', 'Keep the current mix in its A/B slot and switch to the other mix (one undo step)', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
   def('music.addMacro', 'Add mixer macro', 'Edit', 'Mixer.addMacro', 'Add a macro: one slider that fades the selected mixer strips together', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
   def('music.modulation', 'Modulation…', 'Edit', 'Mixer.modulation', 'Open Modulation: LFOs, envelopes, step sequences and MIDI sources that move volume, pan and effect parameters', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
+  def('music.modulatePicture', 'Modulate picture…', 'Edit', 'Mixer.modulatePicture', 'Open Modulation to let an LFO, step, envelope or MIDI modulator move the whole Music Video picture (opacity, scale, position, rotation, colour, blur) (Labs)', { scope: 'music', needs: ['unlocked', 'studio:combined', 'labs:picture-modulation', 'project-writable'], shortLabel: 'Modulate picture' }),
   def('music.punchIn', 'Set punch-in at playhead', 'Playback', 'TransportBar.punchIn', 'Set the punch-in mark at the music playhead (recording keeps only the punch range when punch is on)', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
   def('music.punchOut', 'Set punch-out at playhead', 'Playback', 'TransportBar.punchOut', 'Set the punch-out mark at the music playhead (it must be after punch-in)', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
   def('music.punchToggle', 'Punch on/off', 'Playback', 'TransportBar.punchToggle', 'Turn punch recording on or off (needs punch-in and punch-out marks)', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'] }),
@@ -286,6 +292,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('music.editModeShuffle', 'Edit mode: Shuffle', 'Edit', 'Arrangement.setEditMode(shuffle)', 'Move or delete closes the gap on the same track (later clips shift)', { scope: 'music', needs: ['unlocked', 'studio:music+combined'], shortLabel: 'Shuffle' }),
   def('music.editModeSpot', 'Edit mode: Spot', 'Edit', 'Arrangement.setEditMode(spot)', 'Place a clip start at a time you enter', { scope: 'music', needs: ['unlocked', 'studio:music+combined'], shortLabel: 'Spot' }),
   def('music.spotClip', 'Spot clip…', 'Edit', 'Arrangement.openSpot', 'Open the Spot dialog for the selected audio clip and place its start at the time you enter (one undo step)', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'], shortLabel: 'Spot…' }),
+  def('music.fitToLength', 'Fit to length…', 'Edit', 'Arrangement.openFitToLength', 'Shorten or lengthen the selected audio clip to a length you type (or to the end of the video) by cutting or repeating whole phrases (one undo step)', { scope: 'music', needs: ['unlocked', 'studio:music+combined', 'project-writable'], shortLabel: 'Fit…' }),
   def('music.clipSlip', 'Clip source offset…', 'Edit', 'MusicInspector.focusClipField(insp-clip-slip)', 'Go to the selected audio clip\'s source offset field in the Inspector (the value is typed there, not run from search)', { needs: ['unlocked', 'studio:music+combined'] }),
   def('music.clipAnchor', 'Clip anchor…', 'Edit', 'MusicInspector.focusClipField(insp-clip-anchor)', 'Go to the selected audio clip\'s Anchor control in the Inspector (Musical follows tempo changes, Absolute stays at its time; chosen there, not run from search)', { needs: ['unlocked', 'studio:music+combined'] }),
   def('music.clipGain', 'Clip gain…', 'Edit', 'MusicInspector.focusClipField(insp-clip-gain)', 'Go to the selected audio clip\'s gain field in the Inspector (the value is typed there, not run from search)', { needs: ['unlocked', 'studio:music+combined'] }),
@@ -407,6 +414,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('timeline.altPickFinal', 'Pick final alternate', 'Timeline', 'TimelineView.menuActs', 'Keep the shown alternate on the selected clips and drop the others (undo brings them back)', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.bladeAll', 'Blade across all panels', 'Timeline', 'TimelineView.editKey(Mod+Shift+K)', 'Split every clip under the playhead, in all panels, as one undo step', { shortcut: 'Mod+Shift+K', local: true, needs: ['unlocked', 'workspace:montage'], shortLabel: 'Blade all' }),
   def('timeline.handoffSend', 'Edit audio in Music Studio', 'Timeline', 'TimelineView.soundtrackMenu', 'Send the selected soundtrack piece to a linked Music Studio clip (the original audio is kept)', { local: true, needs: ['unlocked', 'workspace:montage'] }),
+  def('timeline.fitMusicToVideo', 'Fit music to video…', 'Timeline', 'TimelineView.fitMusicToVideo', 'Make the one-song soundtrack end with the video by cutting or repeating whole phrases (one undo step)', { needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.handoffUse', 'Use edited audio from Music Studio', 'Timeline', 'TimelineView.soundtrackMenu', 'Bounce the linked Music Studio clip back into the soundtrack piece (undoable)', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.handoffRevert', 'Back to the original audio', 'Timeline', 'TimelineView.soundtrackMenu', 'Restore the soundtrack piece’s original audio after a Music Studio hand-off', { local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.handoffUnlink', 'Unlink from Music Studio', 'Timeline', 'TimelineView.soundtrackMenu', 'Remove the Music Studio link from the soundtrack piece (audio stays as it is)', { local: true, needs: ['unlocked', 'workspace:montage'] }),
@@ -438,6 +446,12 @@ export const COMMANDS: readonly CommandDef[] = [
   def('timeline.overwrite', 'Overwrite edit', 'Timeline', 'SourceMonitor/TimelineView.pointEdit', 'Overwrite the program span with the marked source range (no ripple of later material)', { shortcut: '.', local: true, needs: ['unlocked', 'workspace:montage', 'project-writable'], shortLabel: 'Overwrite' }),
   def('timeline.replace', 'Replace edit', 'Timeline', 'SourceMonitor/TimelineView.pointEdit', 'Replace the selected clip’s source with the marked range (same duration at the current speed)', { shortcut: 'F11', local: true, needs: ['unlocked', 'workspace:montage', 'project-writable', 'selection:clip'], shortLabel: 'Replace' }),
   def('timeline.fitToFill', 'Fit to fill', 'Timeline', 'SourceMonitor/TimelineView.pointEdit', 'Fit the marked source range into the program In/Out by retiming (0.25×..4×)', { shortcut: 'Shift+F11', local: true, needs: ['unlocked', 'workspace:montage', 'project-writable'] }),
+  // CE-keyboard-first: the source monitor's own marks and subclip are registry commands too (Ctrl K, menus, rebinding).
+  // Local without a scope like the other point-edit keys: they only run while the source monitor has focus.
+  def('source.markIn', 'Mark source In', 'Timeline', 'SourceMonitor.markIn', 'Mark the start of the range at the source monitor’s current frame (Alt+I clears it)', { shortcut: 'I', local: true, needs: ['unlocked', 'workspace:montage', 'project-writable'], shortLabel: 'Source In' }),
+  def('source.markOut', 'Mark source Out', 'Timeline', 'SourceMonitor.markOut', 'Mark the end of the range at the source monitor’s current frame (Alt+O clears it)', { shortcut: 'O', local: true, needs: ['unlocked', 'workspace:montage', 'project-writable'], shortLabel: 'Source Out' }),
+  def('source.clearMarks', 'Clear source marks', 'Timeline', 'SourceMonitor.clearMarks', 'Clear both the source In and Out marks', { shortcut: 'X', local: true, needs: ['unlocked', 'workspace:montage', 'project-writable'] }),
+  def('source.makeSubclip', 'Create subclip from In/Out', 'Timeline', 'SourceMonitor.makeSubclip', 'Save the marked source In/Out as a named subclip of the same file (non-destructive; same as the media card menu)', { local: true, needs: ['unlocked', 'workspace:montage', 'project-writable'] }),
   def('timeline.markProgramIn', 'Mark program In', 'Timeline', 'TimelineView.programMarks', 'Set the program In mark at the playhead for three/four-point edits', { shortcut: 'I', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.markProgramOut', 'Mark program Out', 'Timeline', 'TimelineView.programMarks', 'Set the program Out mark at the playhead for three/four-point edits', { shortcut: 'O', local: true, needs: ['unlocked', 'workspace:montage'] }),
   def('timeline.clearProgramMarks', 'Clear program marks', 'Timeline', 'TimelineView.programMarks', 'Clear the program In and Out marks used by insert, overwrite and fit to fill', { local: true, needs: ['unlocked', 'workspace:montage'] }),
@@ -563,6 +577,8 @@ export interface CommandContext {
   musicRecordable?: boolean
   /** Labs `labs.inputPresets` is on. Unset = off, so `labs:input-presets` commands are hidden. */
   inputPresets?: boolean
+  /** Labs `labs.pictureModulation` is on. Unset = off, so `labs:picture-modulation` commands are hidden. */
+  pictureModulation?: boolean
   capabilities:{ assistant: boolean; aiModels: boolean }
   /** Checked state of toggle commands, from real state. */
   checked?: Readonly<Record<string, boolean>>
@@ -591,6 +607,7 @@ function needHidesCommand(need: NeedKey, ctx: CommandContext): boolean {
       // Video Media imports and View › Montage: not offered in Music Studio (no video project media there).
       return ctx.studio === 'music'
     case 'labs:input-presets': return !ctx.inputPresets
+    case 'labs:picture-modulation': return !ctx.pictureModulation
     case 'project-locked': return !ctx.projectLocked
     case 'project-protected': return ctx.projectLocked || !ctx.projectProtected
     case 'project-unprotected': return ctx.projectLocked || ctx.projectProtected

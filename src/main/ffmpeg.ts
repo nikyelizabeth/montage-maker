@@ -58,7 +58,7 @@ export async function runFfmpeg(args: string[], opts: RunOptions = {}): Promise<
   await mkdir(path.dirname(file), { recursive: true })
   await writeFile(file, args[i + 1])
   try {
-    await runFfmpegNow([...args.slice(0, i), '-filter_complex_script', file, ...args.slice(i + 2)], opts)
+    await runFfmpegNow([...args.slice(0, i), '-/filter_complex', file, ...args.slice(i + 2)], opts)
   } finally {
     await rm(file, { force: true }).catch(() => {})
   }

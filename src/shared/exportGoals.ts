@@ -741,9 +741,9 @@ export function mixSummary(c: MixChoices): string {
 
 // ---------- Advanced view ----------
 
-export type AdvancedSectionId = 'format' | 'video' | 'audio' | 'colour' | 'range' | 'captions' | 'meta' | 'batch' | 'after' | 'presets'
+export type AdvancedSectionId = 'format' | 'video' | 'audio' | 'colour' | 'range' | 'captions' | 'meta' | 'batch' | 'after' | 'presets' | 'review'
 
-/** The spec's 10 sections in order; `built: false` = needs render-pipeline work, never listed (no fake controls). */
+/** The spec's sections in order; `built: false` = needs render-pipeline work, never listed (no fake controls). */
 export const ADVANCED_SECTIONS: readonly { id: AdvancedSectionId; label: string; built: boolean; music: boolean }[] = [
   { id: 'format', label: 'Format and encoder', built: true, music: false },
   { id: 'video', label: 'Video', built: true, music: false },
@@ -753,6 +753,7 @@ export const ADVANCED_SECTIONS: readonly { id: AdvancedSectionId; label: string;
   { id: 'captions', label: 'Captions and chapters', built: false, music: false },
   // Video metadata (title, artist, copyright) needs pipeline work; Music writes title, artist, album, year, track, genre, ISRC, comment.
   { id: 'meta', label: 'Metadata', built: false, music: true },
+  { id: 'review', label: 'Review copy', built: true, music: false },
   { id: 'batch', label: 'Several videos', built: true, music: false },
   { id: 'after', label: 'After export', built: true, music: true },
   { id: 'presets', label: 'Presets', built: true, music: true }

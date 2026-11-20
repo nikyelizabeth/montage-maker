@@ -1,5 +1,6 @@
 import type { BackgroundState } from '../shared/background'
 import type { EffectiveMusic, MusicCorrection } from '../shared/music/musicAnalysisStore'
+import type { FitRequest, FitResult } from '../shared/music/fitToLengthRequest'
 import type { PluginListResult, TrustedScanReply } from '../shared/plugins/scan'
 import type { ProjectAdoption, ProjectAdoptionReply } from '../shared/projectLifetime'
 import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
@@ -187,7 +188,7 @@ const api = {
   recoverSession: (recoveryKey: string, next: Secret): Promise<SessionData | LockedSession | { error: string } | null> =>
     invokeSecret('session:recover', [recoveryKey, next], [1]),
 
-  pickFiles: (kind: 'media' | 'audio' | 'sampleRelink'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
+  pickFiles: (kind: 'media' | 'audio' | 'sampleRelink' | 'watermark'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
   pickFolder: (): Promise<string[]> => ipcRenderer.invoke('media:pickFolder'),
   startScan: (paths: string[], recursive: boolean): Promise<number> => ipcRenderer.invoke('scan:start', paths, recursive),
   cancelScan: (scanId: number): Promise<void> => ipcRenderer.invoke('scan:cancel', scanId),
@@ -630,6 +631,8 @@ const api = {
     musicDetect: (id: string): Promise<{ ok: true; music: EffectiveMusic } | { ok: false; error: string }> => ipcRenderer.invoke('library:musicDetect', id),
     /** null = reset to the detected values. */
     musicCorrect: (id: string, correction: MusicCorrection | null): Promise<{ ok: true; music: EffectiveMusic } | { ok: false; error: string }> => ipcRenderer.invoke('library:musicCorrect', id, correction),
+    /** R14 Fit to length: 1-4 plans (sample positions at `sampleRate`) fitting the item, or part of it, to a target length. */
+    musicFit: (id: string, request: FitRequest): Promise<FitResult> => ipcRenderer.invoke('library:musicFit', id, request),
     indexStatus: (): Promise<{ enabled: boolean; indexProtected: boolean; done: number; waiting: number }> => ipcRenderer.invoke('library:indexStatus'),
     analyseNow: (ids: string[]): Promise<void> => ipcRenderer.invoke('library:indexAnalyseNow', ids),
     clearAnalysis: (): Promise<void> => ipcRenderer.invoke('library:indexClear'),
@@ -976,6 +979,13 @@ const api = {
     midiFile: {
       import: (): Promise<unknown> => ipcRenderer.invoke('music:midi:import'),
       export: (section: unknown): Promise<unknown> => ipcRenderer.invoke('music:midi:export', section)
+    },
+    /** Exchange packages (R14-exchange-ui). The dialogs run in main; replies are `{ ok, ... }`. Editor window only. */
+    exchange: {
+      save: (section: unknown, refs: unknown, options: unknown): Promise<unknown> => ipcRenderer.invoke('music:exchange:save', section, refs, options),
+      open: (): Promise<unknown> => ipcRenderer.invoke('music:exchange:open'),
+      cancel: (): Promise<unknown> => ipcRenderer.invoke('music:exchange:cancel'),
+      onProgress: (cb: (p: { done: number; total: number; name: string }) => void): (() => void) => listen('music:exchange:progress', cb)
     },
     /** Audio CD master image + burn (R12b). Dialogs run in main; the window gets opaque file tokens only. Editor window only. */
     audioCd: {

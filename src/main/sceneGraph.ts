@@ -13,6 +13,8 @@ import type { RenderSettings } from '../shared/types'
 import { ffColor, plainStack } from './graphs'
 import { graphicsToOutput, HDR_PIX, outputToSdr } from './hdr'
 import { FLIPS } from './segmentGraph'
+import { laneModChain } from './visualModExport'
+import type { VisualModKeys } from '../shared/music/visualModTrack'
 
 /** What the scene graph needs of a planned scene. */
 export interface SceneGraphPlan {
@@ -23,6 +25,8 @@ export interface SceneGraphPlan {
   owner: Map<number, number>
   /** Its background segment (a file the size of the scene), when the background is not a single colour. */
   bg?: { file: string }
+  /** Music-driven lane modulation (R14-modulation-video-c): panel -> keys in the scene's own time (`withLaneModulation`). */
+  laneMod?: Map<number, VisualModKeys>
 }
 
 /**
@@ -33,7 +37,8 @@ export interface SceneGraphPlan {
 export function sceneGraph(sc: SceneGraphPlan, laneFiles: Map<number, string>, s: RenderSettings, base = 0, pre = ''): { inputs: string[]; graph: string } {
   const g = sceneGraphRaw(sc, laneFiles, s, base)
   if (!pre) return g
-  return { inputs: g.inputs, graph: g.graph.replace(/\[((?:[sbcefghm]|p)\d+|o|v)\]/g, `[${pre}$1]`) }
+  // Lane modulation names its pads `lm?<n>` / `lmk<n>?` and its blur filter `gblur@lmb<n>`: renamed per scene as well.
+  return { inputs: g.inputs, graph: g.graph.replace(/\[((?:[sbcefghm]|p)\d+|lm[io]\d+|lmk\d+[a-z]|o|v)\]/g, `[${pre}$1]`).replace(/@lmb(\d+)/g, `@lmb${pre}$1`) }
 }
 
 export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>, s: RenderSettings, base: number): { inputs: string[]; graph: string } {
@@ -87,9 +92,15 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
   lanes.forEach((lane, i) => {
     // Offsets are whole frames, matching the frame-exact lanes.
     const offset = Math.round(lane.offset * s.fps)
-    const head = `${labelFor.get(lane.panel)}trim=start_frame=${offset},${restamp}${FLIPS[lane.flip]}`
+    let head = `${labelFor.get(lane.panel)}trim=start_frame=${offset},${restamp}${FLIPS[lane.flip]}`
     const e = lane.edges
     const r = rects[i] ?? rects[0]
+    // Music-driven lane modulation: the cell picture is moved/faded over the scene colour before its edges and opacity.
+    const mod = laneModChain(sc.laneMod?.get(lane.panel), lane.panel, r.w, r.h, s.fps, background, pf)
+    if (mod) {
+      parts.push(`${head}[lmi${lane.panel}]`, mod)
+      head = `[lmo${lane.panel}]null`
+    }
     if (!e || (!e.border && !e.radius)) {
       // A see-through panel gets a constant alpha plane, so `overlay` blends it over what is behind it.
       parts.push(`${head}${opacity(lane.opacity)}[p${lane.panel}]`)

@@ -1,26 +1,24 @@
-# PREP-1.6.15
-
+# CODEX-REPORT — PREP-1.6.16
 Agent: cursor
 Result: done
-Output: e6e79dac0
 
 ## Journey status
-No product journey changes in this prep (version bump + installer check only). QA gate already green for drafts.
+No journey regressions from this prep (version bump + packaging only). Prior QA-1.6.16-rerun: npm test 6145/6135/0 fail/10 skip; qa:ui blocking 0.
 
 ## What / why
-PREP for private draft 1.6.15 after Depends met: QA-1.6.15-rerun `done (drafts)`, FIX-REVIEW-1.6.15-ml done, FIX-QA-1.6.15-estimate-btn-a11y done.
+Release prep for 1.6.16 after QA-1.6.16-rerun `Result: done (drafts)`. Bumped package/lock, wrote RELEASE notes, built Setup-1.6.16.exe, NSIS vault hash + vault-dark check in `%TEMP%`, full npm test, HANDOFF/CHECKLIST.
 
-## Gates
-| Gate | Result |
-|---|---|
-| typecheck | clean |
-| npm test | 6004 / 5994 / 0 fail / 10 skip |
-| npm run dist | Setup-1.6.15.exe |
-| NSIS vault hash | MATCH `1f64fe5a…022f` |
-| vault dark without MM_KEY_VAULT | NEW_VAULT_COUNT=0 |
-| silent uninstall | exit 0; temp removed; owner Programs/Stable AppData untouched |
+## Commits
+- `1e93f5934` — 1.6.16 prep: PREP-1.6.16 package/lock 1.6.16; Setup-1.6.16.exe; NSIS vault hash + vault dark; HANDOFF/CHECKLIST/RELEASE (cursor)
+
+## Tests
+- typecheck: clean
+- dist: Setup-1.6.16.exe
+- npm test: 6145 / 6135 pass / 0 fail / 10 skip
+- NSIS: HASH_MATCH=True; NEW_VAULT_COUNT=0; uninstall OK
 
 ## Follow-ups
-Runner `R-release-1.6.15`. Gallery mediums remain in queue-hold. Public release still needs browser real-clicks + senior-engineer public-build list.
+Runner `R-release-1.6.16`.
 
-See `planning/reports/PREP-1.6.15.md`.
+## Deviations
+Only primary display present; used `%TEMP%` (same as PREP-1.6.15). Entry dirty tree not committed.

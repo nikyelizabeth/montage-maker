@@ -38,3 +38,7 @@
 .mod-target-name { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
 .mod-target > .mod-why { grid-column: 1 / -1; }
 .mod-why { margin: 0; }
+/* R14 Modulate picture (Music Video, Labs): the same rows as the parameter targets, as their own group under them in the card:
+   a divider and a small heading first, then its rows, then its "Add" picker */
+.mod-picture { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; margin-top: var(--space-1); padding-top: var(--space-3); border-top: var(--border-thin) solid var(--border); }
+.mod-picture-head { margin: 0; font-size: var(--font-sm); font-weight: 600; color: var(--text); }

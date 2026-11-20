@@ -60,6 +60,8 @@ export interface PanelPaint {
   crop?: { x: number; y: number; w: number; h: number }
   /** Picture keyframes sampled at this frame (K1d): the framed picture is moved, scaled, rotated, cropped and faded. */
   kf?: VisualState
+  /** Music-driven lane colour/blur (R14-modulation-video-c): a canvas filter on the keyed cell picture (with `kf`). */
+  modFilter?: string
   /** Shown in the cell while its media isn't available. */
   label?: string
   /** Drawn over the panel before it (a dissolve): the whole cell, bars included, at this opacity. */
@@ -414,6 +416,7 @@ function paintKeyed(g: CanvasRenderingContext2D, scale: number, p: PanelPaint, w
   // Crop box -> whole cell.
   const cwf = Math.max(1e-3, st.cropW)
   const chf = Math.max(1e-3, st.cropH)
+  if (p.modFilter && p.modFilter !== 'none') g.filter = p.modFilter
   g.drawImage(l.canvas, st.cropX * cw, st.cropY * ch, cwf * cw, chf * ch, 0, 0, w, h)
   g.restore()
 }

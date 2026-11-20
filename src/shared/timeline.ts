@@ -33,6 +33,11 @@ export interface Clip {
   flip?: Flip
   /** Part of the source picture to use, 0..1. */
   crop?: { x: number; y: number; w: number; h: number }
+  /**
+   * CM-6 per-shot focus for vertical / square reframe (from ClipInstance).
+   * Used only when planScene runs with a reframe aspect; ignored by centre-crop Also-make.
+   */
+  aspectFocus?: Partial<Record<'9:16' | '1:1', { x: number; y: number }>>
   /** How this clip takes over from the one before it (unset: the default). */
   transition?: Transition
   /** The clip's picture keyframes (position, scale, rotation, opacity, crop; times from the clip's start; see `kfVisual.ts`). */

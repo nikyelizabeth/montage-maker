@@ -53,7 +53,7 @@ export function TextField({
         className={`ui-input${error ? ' is-error' : ''}`}
         value={value}
         aria-invalid={error ? true : undefined}
-        aria-describedby={note ? `${id}-note` : undefined}
+        aria-describedby={[note ? `${id}-note` : '', rest['aria-describedby'] ?? ''].filter(Boolean).join(' ') || undefined}
         onChange={(e) => onChange(e.target.value)}
       />
       {note ? (

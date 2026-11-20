@@ -767,10 +767,12 @@ function MasterStrip({ gainDb, panLawDb, inserts, pdc, sampleRate }: { gainDb: n
  * selected strip to the same value. The shown values follow the gesture, and the whole gesture is ONE `batch` command (one undo
  * step) when it ends. With no selection only the dragged strip moves. Nothing here creates a group or changes the mix ordering.
  */
-export function Mixer({ section, docked = false }: { section: MusicSection; docked?: boolean }): React.JSX.Element {
+export function Mixer({ section, docked = false, combined = false }: { section: MusicSection; docked?: boolean; combined?: boolean }): React.JSX.Element {
   const [midiMapOpen, setMidiMapOpen] = useState(false)
   const [memoryOpen, setMemoryOpen] = useState(false)
   const [modulationOpen, setModulationOpen] = useState(false)
+  // > 0: opened by "Modulate picture…" (lands on the picture picker); bumped per run so a second run re-focuses an open dialog
+  const [pictureFocus, setPictureFocus] = useState(0)
   // FIX-DAW-E8b #11: Ctrl K "Controller mapping…" opens the same dialog as the Mixer > Tools button (editor window only).
   useEffect(() => isViewWindow() ? undefined : registerCommands({
     'music.controllerMapping': { run: () => setMidiMapOpen(true) },
@@ -831,6 +833,8 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       musicCommand(addMacroCommand(s, { id: `macro-${crypto.randomUUID().slice(0, 8)}`, name: `Macro ${readMacros(s).length + 1}`, value: 1, targets: picked.map((t) => ({ kind: 'gainDb' as const, id: t.id, min: Math.max(MIN_GAIN_DB, t.gainDb - 24), max: t.gainDb })) }))
     } },
     'music.modulation': { run: () => setModulationOpen(true) },
+    // Music Video + Labs only (the registry hides it elsewhere): the same dialog, whose cards then show "Modulate picture".
+    'music.modulatePicture': { run: () => { setPictureFocus((n) => n + 1); setModulationOpen(true) } },
     'music.mixAb': { run: () => { const r = abToggleCommand(sectionRef.current); if (r.ok) musicCommand(r.command) } },
   }), [])
   const [live, setLive] = useState<Record<string, number> | null>(null)
@@ -1030,7 +1034,7 @@ export function Mixer({ section, docked = false }: { section: MusicSection; dock
       {/* Outside the Tools disclosure so the registry command (music.controllerMapping) also opens it while Tools is collapsed. */}
       {!isViewWindow() && midiMapOpen ? <MidiLearnDialog section={section} onClose={() => setMidiMapOpen(false)} /> : null}
       {!isViewWindow() && memoryOpen ? <MemoryLocationsPanel section={section} onClose={() => setMemoryOpen(false)} /> : null}
-      {!isViewWindow() && modulationOpen ? <ModulationDialog section={section} onClose={() => setModulationOpen(false)} /> : null}
+      {!isViewWindow() && modulationOpen ? <ModulationDialog key={pictureFocus} section={section} picture={combined} focus={pictureFocus ? 'picture' : undefined} onClose={() => { setModulationOpen(false); setPictureFocus(0) }} /> : null}
       {(() => {
         if (!slots) return null
         const owner = slots.chain === '@master' ? null : section.tracks.find((x) => x.id === slots.chain)

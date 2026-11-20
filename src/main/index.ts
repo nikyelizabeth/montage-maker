@@ -178,6 +178,7 @@ import { audioMigrationFailure, audioOriginals, domainOwnsAudio, pendingAudioPro
 import { createLiveLoopFinder } from './library/loopFindLive'
 import { createLiveMusicAnalyser } from './library/musicAnalysisLive'
 import { registerMidiFileIpc } from './midiFileIpc'
+import { registerExchangeIpc } from './exchangeIpc'
 import { registerBurnAudioCdIpc } from './burnAudioCdIpc'
 import { registerBurnDataDiscIpc } from './burnDataDiscIpc'
 import { registerTrackTransferIpc } from './trackTransfer'
@@ -419,6 +420,7 @@ import { chainFormatGrowsOnSave } from '../shared/audioInserts'
 import type { ConvertSettings } from '../shared/convert'
 import { cleanVersions, type ExportRequest } from '../shared/exportFormats'
 import { cleanJ2k } from '../shared/jpeg2000'
+import { BURN_IN_IMAGE_EXTS, burnInActive, cleanBurnIn, isBurnInImagePath } from '../shared/montage/burnIn'
 import { MAX_PARTS } from '../shared/parts'
 import { isProjectFileName, planRename, projectNameOf, projectNameProblem, samePath } from '../shared/projectName'
 import {
@@ -1441,7 +1443,15 @@ function exportRequest(v: unknown): ExportRequest {
         ? { mode: 'equal', count: Math.max(1, Math.min(MAX_PARTS, Math.floor(num(r.split.count)))), over: r.split.over === 'all' ? 'all' : 'range' }
         : undefined,
     versions: scope === 'full' ? cleanVersions(r.versions) : undefined,
-    ...(r.j2k !== undefined ? { j2k: cleanJ2k(r.j2k) } : {})
+    ...(r.j2k !== undefined ? { j2k: cleanJ2k(r.j2k) } : {}),
+    ...(() => {
+      const burnIn = r.burnIn !== undefined ? cleanBurnIn(r.burnIn) : null
+      // M7: the watermark image is an ordinary picture file the user picked; protected / encrypted / other files are
+      // never handed to FFmpeg (the picker refuses them too; this covers an old or crafted draft).
+      const img = burnIn?.watermark.imagePath.trim() ?? ''
+      if (burnIn && img && (!path.isAbsolute(img) || !isBurnInImagePath(img) || isProtectedPath(img))) burnIn.watermark.imagePath = ''
+      return burnIn && burnInActive(burnIn) ? { burnIn } : {}
+    })()
   }
 }
 
@@ -2122,7 +2132,14 @@ function registerIpc(): void {
     await writeFile(res.filePath, str(text), 'utf8')
     return { ok: true as const, name: path.basename(res.filePath) }
   })
-  handle('media:pickFiles', async (_e, kind: 'media' | 'audio' | 'sampleRelink') => {
+  handle('media:pickFiles', async (_e, kind: 'media' | 'audio' | 'sampleRelink' | 'watermark') => {
+    if (kind === 'watermark') {
+      // Burn-in watermark image (FIX-REVIEW-1.6.16 M7): one picture file, never a protected / encrypted one.
+      const test = testPickMedia(process.env, app.isPackaged)?.find(isBurnInImagePath)
+      const res = test ? { canceled: false, filePaths: [test] } : await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Images', extensions: [...BURN_IN_IMAGE_EXTS] }] })
+      const f = res.canceled ? undefined : res.filePaths[0]
+      return f && isBurnInImagePath(f) && !isProtectedPath(f) ? [f] : []
+    }
     const answered = kind === 'audio' ? testPickAudio(process.env, app.isPackaged) : kind === 'sampleRelink' ? testPickSample(process.env, app.isPackaged) : kind === 'media' ? testPickMedia(process.env, app.isPackaged) : null
     if (answered) return answered
     const filters =
@@ -2404,6 +2421,7 @@ function registerIpc(): void {
     return { ok: true }
   })
   registerMidiFileIpc(handle)
+  registerExchangeIpc(handle)
   registerBurnAudioCdIpc(handle)
   registerBurnDataDiscIpc(handle)
   registerTrackTransferIpc(handle)
@@ -2608,7 +2626,8 @@ function registerIpc(): void {
         if (!e.sender.isDestroyed()) e.sender.send('library:importProgress', p)
       },
       dupes === 'keep' ? 'keep' : 'skip',
-      undefined,
+      // R14-beats: a newly imported audio item gets its tempo/beats detected in the background (worker, one at a time).
+      (_file, a) => { if (a.kind === 'audio') void musicAnalyser.analyseOnImport(a.id) },
       removeOriginal === 'trash' || removeOriginal === 'delete' ? removeOriginal : 'off'
     )
   })
@@ -2690,6 +2709,9 @@ function registerIpc(): void {
     typeof id === 'string' && id.length <= 200 ? musicAnalyser.detect(id) : { ok: false, error: 'Bad item id.' })
   handle('library:musicCorrect', (_e, id: unknown, correction: unknown) =>
     typeof id === 'string' && id.length <= 200 ? musicAnalyser.correct(id, correction) : { ok: false, error: 'Bad item id.' })
+  // R14 Fit to length: plans only (positions), validated request; same lock rules as the analysis it reads.
+  handle('library:musicFit', (_e, id: unknown, request: unknown) =>
+    typeof id === 'string' && id.length <= 200 ? musicAnalyser.fit(id, request) : { ok: false, error: 'Bad item id.' })
   handle('library:indexStatus', () => indexStatus(sectionLocked('library')))
   handle('library:indexAnalyseNow', (_e, ids: string[]) => resetAnalysis((Array.isArray(ids) ? ids : []).map(str)))
   handle('library:indexClear', () => resetAnalysis())

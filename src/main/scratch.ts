@@ -267,7 +267,7 @@ export function scratchRouting(sealedFile: string, work: string, plain: (args: s
     const script = path.join(work, `graph-${randomBytes(8).toString('hex')}.txt`)
     await writeFile(script, args[i + 1])
     try {
-      await sealedRun([...args.slice(0, i), '-filter_complex_script', script, ...args.slice(i + 2)], opts)
+      await sealedRun([...args.slice(0, i), '-/filter_complex', script, ...args.slice(i + 2)], opts)
     } finally {
       await rm(script, { force: true }).catch(() => {})
     }

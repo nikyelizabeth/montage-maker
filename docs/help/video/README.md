@@ -4,6 +4,7 @@ This folder is reserved for truthful pages written from tested current behavior.
 
 - [Mixer](mixer.md) — listening volume, panel/track levels, mute, EQ, loudness, drawer
 - [Video editing tool names](editing-tool-names.md) — Lift / Extract / Export (Deliver) / Ripple · Roll · Slip glossary
+- [Keyboard editing](keyboard-editing.md) — mark, subclip, insert, trim, J/L cuts, disable and export from the keyboard and Ctrl+K
 - [Disable clip](disable-clip.md) — keep a clip on the timeline (V) without showing or exporting it
 - [Edit index](edit-index.md) — searchable list of every edit (jump, multi-select, CSV)
 - [Source and program monitors](source-and-program-monitors.md) — source In/Out marks beside the program preview

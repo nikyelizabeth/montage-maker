@@ -1170,6 +1170,16 @@ summary.monitor-box-head { cursor: pointer; }
 .arr-toolbar { display: flex; align-items: center; gap: 12px; padding: 4px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .music-section-title { margin: 0; font-size: var(--font-sm); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .arr-toolbar button[aria-pressed='true'] { background: var(--accent); color: var(--accent-fg); }
+.beat-overlay { min-width: 0; max-width: 100%; }
+.beat-scroll { min-width: 0; max-width: 100%; margin: 4px 12px; padding: 0 4px; overflow-x: auto; overflow-y: hidden; background: var(--surface-arrange); border: 1px solid var(--border); border-radius: 4px; }
+.beat-strip { position: relative; box-sizing: border-box; height: 48px; cursor: crosshair; }
+.beat-onset { position: absolute; bottom: 0; width: 0; height: 30%; border-left: 1px dotted var(--muted); pointer-events: none; }
+.beat-strip .beat-line.ui-btn { position: absolute; top: 20%; bottom: 0; height: auto; min-height: 0; min-width: 0; width: 7px; margin: 0 0 0 -3px; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; cursor: ew-resize; }
+.beat-strip .beat-line::before { content: ''; position: absolute; left: 3px; top: 0; bottom: 0; width: 1px; background: var(--muted); }
+.beat-strip .beat-line.is-bar.ui-btn { top: 0; }
+.beat-strip .beat-line.is-bar::before { width: 2px; left: 2px; background: var(--accent); }
+.beat-strip .beat-line.is-selected::before, .beat-strip .beat-line:focus-visible::before { width: 3px; left: 2px; background: var(--accent-2); }
+.beat-strip .beat-line:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 .arr-hint { color: var(--muted); font-size: var(--font-xs); }
 .arr-height-label { color: var(--muted); font-size: var(--font-xs); }
 .arr-more { display: flex; flex-direction: column; gap: 8px; max-width: 280px; }
@@ -4087,6 +4097,22 @@ input.narrow {
 .field.slider {
   grid-template-columns: 60px 1fr 40px;
 }
+/* Export > Review copy (burn-in): one label column so labels stay on one line and every control starts at the same x;
+   Size / Opacity are shared sliders with a percent readout on the same grid. */
+section.burn-in-options .field,
+section.burn-in-options .ui-slider {
+  display: grid;
+  grid-template-columns: calc(var(--space-8) * 3.5) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  margin: var(--space-3) 0;
+}
+section.burn-in-options .ui-slider { grid-template-columns: calc(var(--space-8) * 3.5) minmax(0, 1fr) 6ch; }
+.burn-in-options .field > span:first-child,
+.burn-in-options .ui-slider > .ui-label { white-space: nowrap; }
+.burn-in-options .ui-slider > .ui-range { width: 100%; min-width: 0; margin: 0; }
+.burn-in-options .ui-slider-readout { white-space: nowrap; text-align: start; font-variant-numeric: tabular-nums; }
+.burn-in-checks { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-5); }
 /* JPEG 2000 master options (3514mb1a): the rows share one grid, so labels stay on one line and every control starts at
    the same x as the other formats' Quality select; locked selects use the design-system disabled state. */
 .j2k-options {

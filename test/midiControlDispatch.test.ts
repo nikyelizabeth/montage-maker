@@ -73,4 +73,13 @@ test('FIX-REVIEW cp1: the learn dialog offers no Record row', () => {
   const src = readFileSync(new URL('../src/renderer/src/components/music/MidiLearnDialog.tsx', import.meta.url), 'utf8')
   assert.match(src, /MIDI_LEARNABLE_TRANSPORT_ACTIONS\.map/)
   assert.equal(/MIDI_TRANSPORT_ACTIONS\.map/.test(src), false)
+  assert.equal(/Learn Record/.test(src), false, 'no Learn Record button label in the dialog source')
+})
+
+test('FIX-REVIEW cp5: orphan bindings render under a separate group with Unbind', () => {
+  const src = readFileSync(new URL('../src/renderer/src/components/music/MidiLearnDialog.tsx', import.meta.url), 'utf8')
+  assert.match(src, /midiControlExtraBindings/)
+  assert.match(src, /Tracks not in this project/)
+  assert.match(src, /midi-learn-unbind-extra/)
+  assert.match(src, /Unbind/)
 })

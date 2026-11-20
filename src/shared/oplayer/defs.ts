@@ -13,6 +13,7 @@ import { setLaneColor, setLaneHidden } from '../montage/trackState'
 import { editFitToFill, editInsert, editOverwrite, editReplace, fitSpeed, inferPoints } from '../montage/pointEdit'
 import { rippleRemove } from '../montage/ripple'
 import { rippleTrim, rollTrim, slideTrim, slipTrim } from '../montage/trim'
+import { cutToBeat, parseSeconds } from '../montage/cutToBeat'
 import { SPEED_MAX, SPEED_MIN } from '../montage/speed'
 import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/background'
 import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '../montage/bgAreas'
@@ -24,7 +25,7 @@ import { KB_DEFAULT_AMOUNT, KB_MAX_AMOUNT, KB_MODES, kenBurnsKeys, kenBurnsRects
 import { ATTR_KINDS, pasteAttributes, planPaste, type AttrKind } from '../montage/pasteAttributes'
 import { cleanNotes, NOTES_MAX } from '../montage/notes'
 import { cleanMarkerText, markerHex, markerTime, MARKER_DEFAULT_COLOR, MARKER_NAME_MAX, MARKER_NOTE_MAX, MAX_MARKERS, newMarkerId, type Marker } from '../montage/markers'
-import { applyLyricOp, lyricTime, type LyricEvent } from '../montage/lyrics'
+import { applyLyricOp, lyricTime, type LyricEvent, type LyricWord } from '../montage/lyrics'
 import { createSubclip, removeSubclip, renameSubclip, type Subclip } from '../montage/subclip'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
@@ -387,6 +388,43 @@ function trimDefs(): OpDef[] {
         const r = rollTrim(arr(d), a.ref as ClipRef, a.delta as number, d.render.fps, (id) => mediaOf(d, id))
         if (!r.ok) return fx(0, 0, 0, r.report.reason ?? 'Roll refused')
         return trimFacts(r.report, 'Rolls 1 edit')
+      }
+    },
+    {
+      name: 'trim.cutToBeat',
+      destructive: false,
+      description:
+        'Cut to the beat: roll every edit between neighbouring clips toward the song beat grid (`step` 1, 2, 4 beats or bar), `strength` 0..1 of the way (1 = on the beat), at most `tolerance` seconds (0 = no limit). `beats` / `downbeats` are comma-separated seconds. One undo step; lane lengths and sources never change.',
+      target: 'project',
+      params: {
+        step: { t: 'str', max: 3, oneOf: ['1', '2', '4', 'bar'] },
+        strength: { t: 'num', min: 0, max: 1 },
+        tolerance: { t: 'num', min: 0, max: 60 },
+        beats: { t: 'str', max: 400_000 },
+        downbeats: { t: 'str', max: 400_000, optional: true, empty: true },
+        beatsPerBar: { t: 'num', min: 1, max: 16, int: true, optional: true },
+        sceneIds: { t: 'strs', max: 2000, optional: true }
+      },
+      risk: () => 'safe',
+      check: (_p, a) => (parseSeconds(a.beats as string).length === 0 ? 'No beats to cut to: analyse the song first.' : null),
+      apply: (d, a) => {
+        const step = a.step === 'bar' ? 'bar' : (Number(a.step) as 1 | 2 | 4)
+        const r = cutToBeat(
+          arr(d),
+          {
+            step,
+            strength: a.strength as number,
+            toleranceSeconds: a.tolerance as number,
+            beats: parseSeconds(a.beats as string),
+            downbeats: parseSeconds((a.downbeats as string | undefined) ?? ''),
+            beatsPerBar: (a.beatsPerBar as number | undefined) ?? 4,
+            fps: d.render.fps,
+            sceneIds: a.sceneIds as string[] | undefined
+          },
+          (id) => mediaOf(d, id)
+        )
+        const facts = [`Moved ${r.moved}, already on the beat ${r.already}, out of tolerance ${r.outOfTolerance}, refused ${r.refused}`]
+        return { ...fx(0, 0, r.moved, r.moved ? `Cuts ${r.moved} edit${r.moved === 1 ? '' : 's'} to the beat` : 'No cut needed to move'), facts }
       }
     },
     {
@@ -1753,6 +1791,9 @@ function lyricDefs(): OpDef[] {
   const END = { t: 'num', min: 0, max: 86_400, optional: true } as const
   const TEXT = { t: 'str', max: 500 } as const
   const list = (p: Project | Draft<Project>): LyricEvent[] | undefined => arr(p).lyrics
+  // L8: splitWords / setWords replace word timings the user may have tuned: refused unless `replace` is set.
+  const hasWords = (p: Project | Draft<Project>, id: unknown): boolean => !!list(p)?.find((e) => e.id === id)?.words?.length
+  const WORDS_EXIST = 'This lyric line already has word timings. Set replace to true to replace them.'
   const write = (d: Draft<Project>, next: LyricEvent[]): void => {
     const a2 = arr(d)
     if (next.length) a2.lyrics = next
@@ -1849,8 +1890,121 @@ function lyricDefs(): OpDef[] {
         write(d, r.next)
         return fx(0, 1, 0, 'Removes a lyric')
       }
+    },
+    {
+      name: 'lyric.splitWords',
+      destructive: false,
+      description:
+        'User-initiated word timing for one lyric line: even or syllable-weighted spans in [t,end); optional snapBeats as decimal-second strings.',
+      target: 'project',
+      params: {
+        id: ID,
+        mode: { t: 'str', max: 16, oneOf: ['even', 'syllable'] },
+        snapBeats: { t: 'strs', max: 8_000, optional: true },
+        replace: { t: 'bool', optional: true }
+      },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const mode = a.mode as 'even' | 'syllable'
+        const snap = parseSnapBeatStrs(a.snapBeats)
+        if (snap === null) return 'snapBeats must be non-negative montage seconds'
+        if (hasWords(p, a.id) && a.replace !== true) return WORDS_EXIST
+        const r = applyLyricOp(list(p), {
+          type: 'splitWords',
+          id: a.id as string,
+          mode,
+          ...(snap ? { snapBeats: snap } : {})
+        })
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const mode = a.mode as 'even' | 'syllable'
+        const snap = parseSnapBeatStrs(a.snapBeats) ?? undefined
+        const r = applyLyricOp(list(d), {
+          type: 'splitWords',
+          id: a.id as string,
+          mode,
+          ...(snap?.length ? { snapBeats: snap } : {})
+        })
+        if (!r.ok) return fx(0, 0, 0, r.reason)
+        write(d, r.next)
+        const n = r.next.find((e) => e.id === a.id)?.words?.length ?? 0
+        return { ...fx(0, 0, 1, 'Splits lyric words'), facts: [`${n} words`] }
+      }
+    },
+    {
+      name: 'lyric.setWords',
+      destructive: false,
+      description:
+        'Replace word timings on one lyric line. `wordsJson` is a JSON array of {t,end?,text}; empty array clears.',
+      target: 'project',
+      params: {
+        id: ID,
+        wordsJson: { t: 'str', max: 64_000, empty: true },
+        replace: { t: 'bool', optional: true }
+      },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const words = parseWordsJson(a.wordsJson)
+        if (words === null) return 'wordsJson must be a JSON array of word objects'
+        if (hasWords(p, a.id) && a.replace !== true) return WORDS_EXIST
+        const r = applyLyricOp(list(p), words.length ? { type: 'setWords', id: a.id as string, words } : { type: 'clearWords', id: a.id as string })
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const words = parseWordsJson(a.wordsJson) ?? []
+        // An empty list clears (as described); a non-empty one whose words all fall outside the line is refused (L7).
+        const r = applyLyricOp(list(d), words.length ? { type: 'setWords', id: a.id as string, words } : { type: 'clearWords', id: a.id as string })
+        if (!r.ok) return fx(0, 0, 0, r.reason)
+        write(d, r.next)
+        return fx(0, 0, 1, words.length ? 'Edits lyric words' : 'Clears lyric words')
+      }
+    },
+    {
+      name: 'lyric.clearWords',
+      destructive: false,
+      description: 'Clear word timings on one lyric line (line text and range stay).',
+      target: 'project',
+      params: { id: ID },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const r = applyLyricOp(list(p), { type: 'clearWords', id: a.id as string })
+        return r.ok ? null : r.reason
+      },
+      apply: (d, a) => {
+        const r = applyLyricOp(list(d), { type: 'clearWords', id: a.id as string })
+        if (!r.ok) return fx(0, 0, 0, r.reason)
+        write(d, r.next)
+        return fx(0, 0, 1, 'Clears lyric words')
+      }
     }
   ]
+}
+
+/** Parse optional snapBeat strings → montage seconds; null = invalid. */
+function parseSnapBeatStrs(raw: unknown): number[] | null | undefined {
+  if (raw === undefined) return undefined
+  if (!Array.isArray(raw)) return null
+  const out: number[] = []
+  for (const s of raw) {
+    if (typeof s !== 'string' && typeof s !== 'number') return null
+    const n = typeof s === 'number' ? s : Number(s)
+    if (!Number.isFinite(n) || n < 0) return null
+    out.push(n)
+  }
+  return out
+}
+
+/** Parse `wordsJson` → LyricWord[]; null = invalid JSON / not an array. */
+function parseWordsJson(raw: unknown): LyricWord[] | null {
+  if (raw === undefined || raw === '') return []
+  if (typeof raw !== 'string') return null
+  try {
+    const v = JSON.parse(raw) as unknown
+    return Array.isArray(v) ? (v as LyricWord[]) : null
+  } catch {
+    return null
+  }
 }
 
 const IDS = { t: 'strs', max: 500 } as const

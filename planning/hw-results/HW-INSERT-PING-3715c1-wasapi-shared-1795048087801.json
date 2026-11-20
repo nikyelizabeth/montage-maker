@@ -1,0 +1,218 @@
+{
+ "suite": "3715c1-hw-insert-ping",
+ "started": "2026-11-19T00:28:07.801Z",
+ "host": "NikyPC",
+ "backend": "wasapi-shared",
+ "rate": 44100,
+ "sendOutput": 2,
+ "returnInput": 2,
+ "pings": [
+  {
+   "found": true,
+   "samples": 9641,
+   "confidence": 0.921,
+   "secondBest": 0.491,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1112
+  },
+  {
+   "found": true,
+   "samples": 9641,
+   "confidence": 0.921,
+   "secondBest": 0.543,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1102
+  },
+  {
+   "found": false,
+   "samples": null,
+   "confidence": 0.5,
+   "secondBest": 0.455,
+   "recordedPeak": 0.0014,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1098
+  },
+  {
+   "found": true,
+   "samples": 9641,
+   "confidence": 0.921,
+   "secondBest": 0.456,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1106
+  },
+  {
+   "found": true,
+   "samples": 9994,
+   "confidence": 0.921,
+   "secondBest": 0.458,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1104
+  },
+  {
+   "found": true,
+   "samples": 9641,
+   "confidence": 0.921,
+   "secondBest": 0.476,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1105
+  },
+  {
+   "found": true,
+   "samples": 9994,
+   "confidence": 0.921,
+   "secondBest": 0.51,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1110
+  },
+  {
+   "found": true,
+   "samples": 9994,
+   "confidence": 0.921,
+   "secondBest": 0.485,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1111
+  },
+  {
+   "found": true,
+   "samples": 9994,
+   "confidence": 0.921,
+   "secondBest": 0.508,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1100
+  },
+  {
+   "found": true,
+   "samples": 9641,
+   "confidence": 0.921,
+   "secondBest": 0.478,
+   "recordedPeak": 1,
+   "frames": 44164,
+   "sampleRate": 44100,
+   "tookMs": 1099
+  }
+ ],
+ "verdict": {
+  "ping": {
+   "found": 9,
+   "of": 10,
+   "min": 9641,
+   "max": 9994,
+   "median": 9641,
+   "spread": 353,
+   "medianMs": 218.617
+  },
+  "bounce": {
+   "pass": false,
+   "lagWithin1": true,
+   "dryClicksConsistent": false,
+   "complete": false
+  }
+ },
+ "hello": {
+  "version": 42,
+  "engine": "juce-9.0.5"
+ },
+ "device": {
+  "outputId": "Speakers (Focusrite Usb Audio)",
+  "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+  "listedBuffers": [
+   441
+  ],
+  "bufferFrames": 441
+ },
+ "openResult": {
+  "state": "open",
+  "backend": "wasapi-shared",
+  "outputId": "Speakers (Focusrite Usb Audio)",
+  "inputId": "Analogue 1 + 2 (Focusrite Usb Audio)",
+  "sampleRate": 44100,
+  "bufferFrames": 441,
+  "xruns": 0,
+  "outputLatencyMs": 10,
+  "inputLatencyMs": 10,
+  "outputChannelStart": 0,
+  "tone": false,
+  "nullClock": false,
+  "fallback": false
+ },
+ "bounce": {
+  "clicks": [
+   22050,
+   27053,
+   34374,
+   40487,
+   49416,
+   54923,
+   62664,
+   69283,
+   78386,
+   84225
+  ],
+  "total": 113332,
+  "insertParams": [
+   2,
+   2,
+   9641,
+   0,
+   0,
+   1
+  ],
+  "pdc": {
+   "totalSamples": 9641,
+   "masterSamples": 0,
+   "outputSamples": 9641,
+   "limited": false,
+   "replans": 0,
+   "lowLatency": false,
+   "liveSamples": 9641,
+   "tracks": [
+    {
+     "track": "hw",
+     "latencySamples": 9641
+    },
+    {
+     "track": "dry",
+     "latencySamples": 0
+    }
+   ]
+  },
+  "monitorMute": "ok",
+  "readError": "frames out of range",
+  "captured": 0,
+  "broken": false,
+  "engine": {
+   "xruns": 0,
+   "callbackOverruns": 0
+  },
+  "analysis": {
+   "dryPeak": 0,
+   "returnPeak": 0,
+   "returnPeakDbfs": null,
+   "dryClicksFound": 0,
+   "dryClickOffsets": [],
+   "alignmentLagSamples": 0,
+   "alignmentLagFractional": 0,
+   "polarity": "same",
+   "perClickReturnPeakLag": [],
+   "nullResidualDb": null
+  }
+ },
+ "finished": "2026-11-19T00:28:25.505Z"
+}

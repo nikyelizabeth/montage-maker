@@ -182,6 +182,14 @@ export const LABS_FLAGS: readonly LabsFlag[] = [
       '1.6.12 work-ahead: a surround master format (LCR, 5.1, 7.1, 7.1.4) in Song and a surround panner per track in the Inspector, with automation lanes. The mix is folded to stereo for playback and export. Off until enabled here.',
     risk: 'medium',
     defaultEnabled: false
+  },
+  {
+    id: 'labs.pictureModulation',
+    name: 'Modulate picture',
+    description:
+      '1.6.16: in the Modulation dialog, let an LFO, step, envelope or MIDI modulator move the whole picture of a Music Video (opacity, scale, position, rotation, brightness, contrast, saturation, blur) in Preview and export. Off until enabled here.',
+    risk: 'low',
+    defaultEnabled: false
   }
 ]
 

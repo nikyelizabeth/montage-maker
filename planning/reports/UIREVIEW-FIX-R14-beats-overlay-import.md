@@ -1,0 +1,50 @@
+# UIREVIEW-FIX-R14-beats-overlay-import (Release 1.6.16, lane A)
+Agent: claude-opus
+Result: done (review complete) — Verdict: **FAIL (1 medium left, outside the beat strip)**. The beat strip itself passes: the high and the three medium items from the first review that belong to the strip are fixed. Still there: the More popover scrolls sideways because the Sampler zones table is too wide. This is the second review of this screen (review-loop cap), so no fix task was queued. Everything left over is in **planning/queue-hold/0200a1b1c-FIX2-R14-beats-overlay-import.md**.
+
+Journey status: Music Studio > Sampler > Sample library > analysed sample > beat strip: select / add / move / delete / make bar start / zoom all work (code + unit tests + builder harness 15/15 in 7 themes + 150 %). No journey stage regressed.
+
+Screen: Music Studio > piano roll More > Sampler > Sample library > picked sample > Detect tempo panel > beat / bar / onset strip (`src/renderer/src/components/music/BeatOverlay.tsx`, styles.css 1173-1182). There is no board for this screen. I reviewed it against docs/spec/ux-guidelines.md, the shared component library, the UX philosophy addendum and the first review (planning/reports/UIREVIEW-R14-beats-overlay-import.md). I reviewed independently and did not build the fix (commit 668d69afc).
+
+## Evidence (cp1)
+- I opened and read every shot myself: planning/app/shots/music-beat-overlay-mirage.png, -light.png, -hc.png, -gray.png, -studio.png, -hardware.png, -pink.png, -mirage-150.png (all 1280x800, 150 % is 1920x1200). They come from the builder's run at 668d69afc and were not re-shot. The task says to re-shoot only "if needed". The shots show everything the review needs, and nothing in src/ has changed since that commit (git log -3).
+- Code I read: BeatOverlay.tsx (all of it), styles.css beat-* rules (1173-1182), `editMoveBeat` in src/shared/music/beatEdits.ts:26 (returns null when the beat has not moved, so a plain click adds no undo step), SamplerEditor.tsx:145 (`table.sampler-zones`).
+- Tests I read: test/musicAnalysisPanel.test.tsx 201-279 ("FIX-R14 cp1/cp2" and "FIX-R14 cp4"). The builder reported `tests 6, pass 6, fail 0` for the file and `npm test` 6018 / 0 fail. This review task does not run tests or the harness (it owns the report only), so I make no new pass claim.
+
+## Difference table (cp2)
+| element | expected | app | difference | severity |
+| --- | --- | --- | --- | --- |
+| Mouse selection (first review: HIGH) | press + click selects; a second click deselects; a drag keeps the beat selected | `onPointerDown` records `press {index, wasSelected, moved}` and selects. `onClick` with `detail >= 1` after a press on the same beat deselects only when the beat was already selected and did not move. Keyboard / programmatic clicks (detail 0) toggle. Pointer capture on the pressed beat, so pointerup / click land on the beat even if the pointer leaves the strip. Unit test sends real pointerdown/pointerup/click sequences. | none | fixed |
+| Stale selection (first review: low/medium) | selection dropped when the beat list changes | selection is stored with `beats.join(',')` and is only valid for that list. Undo clears it explicitly. Unit test covers Undo and Halve. After a drag, the moved beat is re-keyed to the new list. | none | fixed |
+| Strip in the popover (first review: medium) | whole 48 px strip visible incl. onset ticks | all 8 shots: the strip is fully visible with a border on all four sides, and the dotted onset ticks show at its bottom (e.g. Mirage x≈213 and x≈382). Light / HC / Pink / Gray: readable. 150 %: the strip fills the body width, nothing cut off. | none | fixed |
+| Popover horizontal overflow (first review: medium) | no sideways scrollbar in the narrow popover | still there in all 8 shots: a horizontal scrollbar at the popover bottom (y≈700). Caption "Zones: each plays its sa…" and column "Low velocit…" are cut off at the right edge. Cause: the Sampler zones table (`table.sampler-zones`, ~1180 px), not the strip (`stripOverflowX 0`, Sampler panel min-width 0). The builder declared it out of scope. | the popover still needs sideways scrolling to read the zones table | **medium** -> queue-hold cp1 |
+| Beat density (first review: medium) | beats usable on real-length files | Zoom Select (Fit/2x/4x/8x, shared `Select`) + `minWidth = shown × 10 px`, and the strip scrolls inside `.beat-scroll`. Unit test: 360 beats -> 3600 px min width, smallest gap 10 px ≥ 7 px button. Every beat is still a button. | the 10 px minimum is an average, not a per-gap guarantee: beats placed close together by hand (Snap Off) can still overlap. Zoom does not keep the view centred. | low (not queued; noted) |
+| Onsets vs beats vs bar starts (first review: low) | three distinguishable line types | onsets are dotted bottom ticks (30 % high), beats are solid from 20 %, bar starts are 2 px `--accent` at full height. All three are distinct in every shot, including HC. | none | fixed |
+| Selected beat vs bar start | clearly different | selected = 3 px `--accent-2`, bar = 2 px `--accent`. Mirage / Pink accents are both pink-ish (builder's note). **No shot shows a selected beat**, so I could not check it by eye. `aria-pressed` carries the state for assistive tech. | the selected state depends on hue + 1 px | low -> queue-hold cp2 |
+| Click jitter | a click never moves a beat | no drag threshold: with Snap Off, a 1 px move between press and release moves the beat (one undo step + "corrected" badge). With the default Snap = Beat, the snap holds it in place. | an accidental nudge is possible on a plain click | low -> queue-hold cp3 |
+| Focus ring | not clipped | `outline-offset: -2px` (inset) inside the scroller. Not shot (the check does not drive keyboard focus). The focused beat also gets the selected line style, so focus and selection look alike apart from the outline. | unverified by shot | low |
+| Labels | "Make bar start"; Undo title explains its scope | "Make bar start" (title: "Make the selected beat the start of a bar"); "Undo beat edit" title: "…on this beat strip (not project undo)"; the help page says Ctrl+Z does not undo strip edits | none | fixed |
+| Shared components / tokens | Button / Select / Badge, tokens only | all shared (`Button kind="ghost"` beats, `Select` ×3, `Badge`); colours only `--muted/--accent/--accent-2/--border/--surface-arrange` | none | ok |
+| Popover over the menu row | menu row stays reachable | while open, the More popover (top y≈5) covers File…Window of the menu row. This is existing placement that fits the work area; it closes with Esc / an outside click. | covers the row only while the popover is open | low (not this task) |
+
+## Usability table (cp2)
+| check | finding | severity |
+| --- | --- | --- |
+| Duplicate controls | "Undo beat edit" button + `library.beatsUndo` (Ctrl K, Tools) share one implementation and are two ways to reach it, which is fine. No other duplicates. | ok |
+| Look-alike buttons | "Make bar start" / "Delete beat" sit on their own row with the "corrected" badge, directly above the strip. "Undo beat edit" sits with Snap / Beats per bar / Zoom, so the strip tools are now grouped. They still use the same default Button style as Halve / Set tempo above, which is acceptable inside one panel. | low |
+| Priority tier | beat editing is Advanced, at the bottom of Sample library inside More ▾. It is now reachable without the popover jumping back to the top (the scrollTop fix in `usePopoverPlace`). | ok |
+| Labels / tooltips | "Snap", "Beats per bar", "Zoom" (Fit/2x/4x/8x) are clear. Buttons have titles. The strip's aria-label explains click / drag. | ok |
+| Registry / Ctrl K | `library.beatsUndo` is registered. Zoom / Snap are panel-local view settings, so no command is needed. | ok |
+| Next step obvious | with nothing selected, Make bar start / Delete beat are disabled and no hint says "pick a beat". The hint is in the help page and the aria-label, which follows the "help text stays out of the way" rule. | low |
+| Clutter / small window | three short rows + strip inside a ~540 px popover. At 150 % everything fits vertically. The only overflow is the zones table below (medium above). | medium (zones table) |
+| Keyboard / focus | beats are buttons: Tab, Space toggles, Delete removes, Enter makes a bar start. You cannot add or move a beat with the keyboard (arrow keys), and long files have many tab stops. Both are unchanged from the first review. | low |
+| Every theme | Mirage, Light, HC, Gray, Studio, Hardware, Pink, Mirage 150 % all read: strip, bar lines, beat lines and onset dots are visible, and text is readable. Studio and Hardware look nearly identical to Mirage in this popover because the skins change other surfaces. | ok |
+
+## Verdict
+**FAIL**, but only because of one medium that is outside the beat strip: the Sampler zones table makes the More popover scroll sideways and cuts off its caption and columns. Everything the first review raised against the beat strip (1 high, 2 medium on the strip, low items) is fixed and backed by code, unit tests and shots in every theme.
+
+Review-loop cap: this is the second review of this screen, so no fix task went to planning/queue. The remaining medium and three low items are in **planning/queue-hold/0200a1b1c-FIX2-R14-beats-overlay-import.md** (Status: queued, Opus): cp1 zones table fits the popover (medium); cp2 selected vs bar start told apart by more than hue (low); cp3 3 px drag threshold (low).
+
+## Deviations
+- Codex decision: I did not re-shoot. The builder's 8 shots match the current src/ (no source commit after 668d69afc) and cover all 7 themes + 150 %. A selected-beat shot is missing, so that check is listed as unverified and moved to queue-hold cp2 rather than claimed.
+- The working tree was dirty on entry (planning/CODEX-TASK.md, planning/app/checks/ux-export-versions.mjs, many planning/app/shots/fx-editors-cp3-*.png and others from earlier sessions). This task did not commit any of them, only this report, the queue-hold file, CODEX-TASK.md / CODEX-REPORT.md / CODEX-LOG.md.

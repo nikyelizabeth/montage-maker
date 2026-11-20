@@ -152,3 +152,7 @@ Performance budget, not security/data. `test/vaultClient.test.ts` "chunk-open th
 ## automationWire engine session re-send under full-suite load (SEC-key-vault cp6, 2026-11-14)
 
 `test/automationWire.test.ts` "engine session: throttled, deduplicated, never interleaves two streams, re-sends after a restart" failed once in a full `npm test` at concurrency 8 (`setAutomation` sent twice after the restart, expected once; test line 124) and passed solo and in the next solo run with owners.test.ts. Unrelated to the vault/security change; throttle timing under CPU load. Not security/data. Root cause not yet isolated: if it recurs, make the throttle timer injectable in the test.
+
+## musicAnalysisSealed protected detection under full-suite load (R14-cut-beat-K7-ui, 2026-11-18)
+
+`test/musicAnalysisSealed.test.ts` "protected detection + correction are sealed: no plaintext on disk, never the shared snapshot" failed once in a full `npm test` (109 ms) and passed alone (3/3, 17 ms). The change under test touched no analysis or sealing code. Not quarantined (security test); if it recurs, capture the assertion text from the full run.

@@ -101,6 +101,11 @@ export interface RenderJobParams {
   prepare: () => Promise<MediaPrep>
   /** Opens the sink at the start of each attempt. */
   openSink: () => Promise<RenderSink>
+  /**
+   * FIX-REVIEW-1.6.16 L3: the job renders into memory for a caller that reads it once (exchange stems): it lists no
+   * output file and cannot be retried from the Jobs list (a retry would render into a buffer nobody reads).
+   */
+  memoryOnly?: boolean
   /** Optional free-space check for the target volume; a message when there is not enough. */
   spaceProblem?: (bytes: number) => Promise<string | null>
   /**
@@ -544,7 +549,7 @@ export class AudioRenderJobs {
       skipped: 0,
       running: j.status === 'running' ? 1 : 0,
       eta: secs,
-      outputs: j.status === 'done' ? [j.p.file] : [],
+      outputs: j.status === 'done' && !j.p.memoryOnly ? [j.p.file] : [],
       stages: j.status === 'running' ? `Rendering the mix: ${pct}%` : containerOf(j.p.request) === 'mp3' ? `MP3, ${j.p.request.kbps ?? 192} kbps` : `${j.p.request.bitDepth === 32 ? '32-bit float' : `${j.p.request.bitDepth}-bit`} ${containerLabel(containerOf(j.p.request))}`,
       warnings: j.warnings,
       archivedAt: j.archivedAt
@@ -579,7 +584,7 @@ export class AudioRenderJobs {
   /** A failed or cancelled render starts again from the beginning (clips are loaded again, a fresh file is written). */
   retry(id: string): boolean {
     const j = this.jobs.find((x) => x.id === id)
-    if (!j) return false
+    if (!j || j.p.memoryOnly) return false
     if (j.status === 'failed' || j.status === 'cancelled') {
       j.status = 'queued'
       j.error = undefined

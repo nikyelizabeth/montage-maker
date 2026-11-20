@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Montage Mirage — Editor entry points (Quick / Story / Timeline), CE-entry-points-design</title>
+<!--
+  Board source for CE-entry-points-design (1.6.17). Shot with:
+  npm run mockup:shoot -- planning/designs/concept/entry-points/EntryPoints.html home,quick,story,storytext,timeline,handoff mirage,studio,hardware,light,gray,pink,hc 1366x768,1920x1080
+  Reads ?state=<home|quick|story|storytext|timeline|handoff>&theme=<mirage|studio|hardware|light|gray|pink|hc>.
+  Design only: one project, one timeline (Project.arrangement); Quick and Story are views over the same ops.
+-->
+<style>
+:root{--bg:#0E0F14;--panel:#13151B;--panel2:#1A1D25;--border:#262A35;--text:#E8E9EE;--muted:#A9AEBB;--accent:#FF4F9A;--accent2:#9B7BFF;--accentfg:#0B0C10;--soft:rgba(255,79,154,.14);--ok:#2ed47a;--warn:#e0a030;--bw:1px}
+[data-theme=studio]{--bg:#101216;--panel:#16181d;--panel2:#1b1e24;--border:#2b2f38;--text:#e6e8ee;--muted:#999faf;--accent:#7c5cff;--accent2:#a48bff;--accentfg:#000;--soft:rgba(124,92,255,.18)}
+[data-theme=hardware]{--bg:#0b0c0e;--panel:#14161a;--panel2:#1c1f24;--border:#343841;--text:#eceef2;--muted:#9aa1b0;--accent:#7c5cff;--accent2:#a48bff;--accentfg:#000;--soft:rgba(124,92,255,.18)}
+[data-theme=gray]{--bg:#2b2d31;--panel:#36393f;--panel2:#40444a;--border:#585d66;--text:#f0f1f3;--muted:#c5c9d0;--accent:#ab90ff;--accent2:#ff66a8;--accentfg:#000;--soft:rgba(171,144,255,.22);--ok:#52dc8f;--warn:#f0b94a}
+[data-theme=pink]{--bg:#1d1018;--panel:#281723;--panel2:#341d2e;--border:#563249;--text:#fbeaf3;--muted:#cfa5bd;--accent:#ff66a8;--accent2:#ab90ff;--accentfg:#000;--soft:rgba(255,102,168,.18);--ok:#4ade90;--warn:#f0b94a}
+[data-theme=light]{--bg:#f4f5f8;--panel:#ffffff;--panel2:#eceef3;--border:#cfd3dc;--text:#1b1e26;--muted:#535b6a;--accent:#be185d;--accent2:#5638c9;--accentfg:#fff;--soft:rgba(190,24,93,.10);--ok:#16794a;--warn:#9a5b00}
+[data-theme=hc]{--bg:#000;--panel:#0a0a0f;--panel2:#14141c;--border:#9aa0b4;--text:#fff;--muted:#d0d4e0;--accent:#FF6FB0;--accent2:#C9A9FF;--accentfg:#000;--soft:rgba(255,111,176,.22);--bw:2px}
+*{box-sizing:border-box}
+button{font-family:Inter,'Segoe UI',system-ui,sans-serif!important}
+.h,.card .ti,h1,h2,.brand,b{font-family:'Space Grotesk',Inter,'Segoe UI',system-ui,sans-serif}
+.h{font-family:Inter,'Segoe UI',system-ui,sans-serif!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:400 13px Inter,'Segoe UI',system-ui,sans-serif;overflow:hidden}
+.app{height:100vh;display:flex;flex-direction:column}
+.menu{height:28px;flex:none;display:flex;align-items:center;gap:2px;padding:0 10px;background:var(--panel);border-bottom:var(--bw) solid var(--border);font-size:12px;color:var(--muted);position:relative;z-index:5}
+.menu span{padding:3px 8px;border-radius:4px}.menu span.open{background:var(--soft);color:var(--text)}
+.top{height:48px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--panel);border-bottom:var(--bw) solid var(--border)}
+.brand{display:flex;align-items:center;gap:8px;font:700 13px 'Space Grotesk',Inter,sans-serif;letter-spacing:4px;white-space:nowrap}
+.brand b{font-weight:400;letter-spacing:6px;background:linear-gradient(135deg,#FF4F9A,#9B7BFF);-webkit-background-clip:text;background-clip:text;color:transparent}
+[data-theme=light] .brand b{background:linear-gradient(135deg,#be185d,#5638c9);-webkit-background-clip:text;background-clip:text}
+.nav{display:flex;gap:2px}.nav a{color:var(--muted);text-decoration:none;padding:6px 10px;border-radius:6px}.nav a.on{background:var(--panel2);color:var(--text);font-weight:600}
+.sp{flex:1}
+.search{display:flex;align-items:center;gap:8px;width:min(340px,26vw);background:var(--panel2);border:var(--bw) solid var(--border);border-radius:8px;padding:6px 10px;color:var(--muted);font-size:12px}
+.kbd{font-size:10px;border:var(--bw) solid var(--border);border-radius:4px;padding:1px 5px;color:var(--muted);white-space:nowrap}
+.ai{height:30px;border:0;border-radius:8px;padding:0 12px;font:700 12px Inter;color:#0B0C10;background:linear-gradient(90deg,#FF4F9A,#9B7BFF)}
+.prof{display:flex;align-items:center;gap:6px;height:30px;border-radius:15px;border:var(--bw) solid var(--border);background:var(--panel2);padding:0 10px 0 3px;font-size:12px}
+.av{width:24px;height:24px;border-radius:12px;background:linear-gradient(135deg,#FF4F9A,#9B7BFF);display:flex;align-items:center;justify-content:center;color:#0B0C10;font-weight:700}
+.bar{height:44px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;background:var(--panel);border-bottom:var(--bw) solid var(--border);position:relative}
+.bar::after{content:"";position:absolute;left:0;right:0;bottom:-2px;height:2px;background:linear-gradient(90deg,#3fa7ff,transparent 70%)}
+.pill{display:flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:15px;background:var(--panel2);border:var(--bw) solid var(--border);font-weight:600;white-space:nowrap}
+.dot{width:10px;height:10px;border-radius:3px;background:#3fa7ff}
+.pname{color:var(--muted);white-space:nowrap}
+.seg{display:flex;padding:2px;border-radius:9px;background:var(--panel2);border:var(--bw) solid var(--border)}
+.seg span{padding:5px 14px;border-radius:7px;color:var(--muted);font-weight:500;white-space:nowrap}
+.seg span.on{background:var(--accent);color:var(--accentfg);font-weight:700}
+.btn{height:30px;display:inline-flex;align-items:center;gap:6px;padding:0 12px;border-radius:7px;border:var(--bw) solid var(--border);background:var(--panel2);color:var(--text);font:500 12px Inter;white-space:nowrap}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--accentfg);font-weight:700}
+.btn.ghost{background:transparent}
+.chip{height:26px;display:inline-flex;align-items:center;padding:0 10px;border-radius:13px;border:var(--bw) solid var(--border);background:var(--panel2);color:var(--muted);font-size:11px;white-space:nowrap}
+.chip.on{border-color:var(--accent);color:var(--text);background:var(--soft)}
+.body{flex:1;min-height:0;display:flex}
+.col{display:flex;flex-direction:column;min-width:0;min-height:0}
+.pane{background:var(--panel);border:var(--bw) solid var(--border);border-radius:10px}
+.h{font:600 11px Inter;letter-spacing:.8px;color:var(--muted);text-transform:uppercase}
+.thumb{border-radius:6px;position:relative;overflow:hidden}
+.t0{background:linear-gradient(135deg,#1f4e79,#3fa7ff 60%,#f3c37a)}.t1{background:linear-gradient(160deg,#0f3d3a,#2ec4b6 55%,#f6e7b0)}.t2{background:linear-gradient(140deg,#4a1f3f,#ff6f91 60%,#ffd27a)}.t3{background:linear-gradient(120deg,#1b2a4a,#5b7bd6 50%,#d7e3ff)}.t4{background:linear-gradient(150deg,#2c3e1f,#7bd389 55%,#f4f1c1)}.t5{background:linear-gradient(130deg,#3a2212,#e69f00 55%,#ffe3a3)}.t6{background:linear-gradient(170deg,#141a2e,#9b7bff 60%,#ffc2e2)}.t7{background:linear-gradient(110deg,#0c2233,#56b4e9 50%,#ffffff)}
+.tl{flex:none;background:var(--panel);border-top:var(--bw) solid var(--border);display:flex;flex-direction:column}
+.lane{display:flex;align-items:center;gap:0;height:24px;position:relative}
+.lh{width:110px;flex:none;font-size:11px;color:var(--muted);padding-left:10px;white-space:nowrap;overflow:hidden}
+.lc{flex:1;position:relative;height:100%}
+.clip{position:absolute;top:3px;bottom:3px;border-radius:4px;border:1px solid rgba(0,0,0,.35);font-size:10px;color:#0B0C10;padding:2px 5px;white-space:nowrap;overflow:hidden;font-weight:600}
+.ph{position:absolute;top:0;bottom:0;width:2px;background:var(--accent);box-shadow:0 0 6px var(--accent)}
+.ro{font-size:11px;color:var(--muted)}
+.card{border:var(--bw) solid var(--border);background:var(--panel);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.card.sel{border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
+.card .ti{font:600 16px 'Space Grotesk',Inter,sans-serif}
+.card .sub{color:var(--muted);font-size:12px;line-height:1.4}
+.tag{display:inline-block;font-size:10px;font-weight:600;padding:1px 7px;border-radius:9px;background:var(--soft);color:var(--text);border:var(--bw) solid var(--border)}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.55);z-index:20}
+.dlg{position:absolute;z-index:21;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,90vw);background:var(--panel);border:var(--bw) solid var(--border);border-radius:12px;box-shadow:0 16px 40px rgba(0,0,0,.5);padding:18px;display:flex;flex-direction:column;gap:12px}
+.radio{display:flex;gap:10px;align-items:flex-start;border:var(--bw) solid var(--border);border-radius:9px;padding:10px;background:var(--panel2)}
+.radio.on{border-color:var(--accent);background:var(--soft)}
+.rb{width:14px;height:14px;border-radius:7px;border:2px solid var(--muted);flex:none;margin-top:2px}.radio.on .rb{border-color:var(--accent);box-shadow:inset 0 0 0 3px var(--panel),inset 0 0 0 7px var(--accent)}
+.toast{position:absolute;z-index:22;left:50%;bottom:18px;transform:translateX(-50%);display:flex;align-items:center;gap:12px;background:var(--panel2);border:var(--bw) solid var(--border);border-radius:10px;padding:9px 12px;box-shadow:0 8px 24px rgba(0,0,0,.4);white-space:nowrap}
+.dd{position:absolute;z-index:30;background:var(--panel);border:var(--bw) solid var(--border);border-radius:9px;box-shadow:0 12px 32px rgba(0,0,0,.45);padding:5px;min-width:250px;font-size:12px}
+.dd div{display:flex;justify-content:space-between;gap:20px;padding:6px 10px;border-radius:5px}.dd div.on{background:var(--soft)}.dd hr{border:0;border-top:var(--bw) solid var(--border);margin:4px 0}
+.focus{outline:2px solid var(--accent2);outline-offset:2px}
+.wave{height:100%;background:repeating-linear-gradient(90deg,var(--accent) 0 2px,transparent 2px 4px);-webkit-mask:linear-gradient(180deg,transparent 10%,#000 40%,#000 60%,transparent 90%);opacity:.75}
+.step{display:flex;gap:10px;align-items:flex-start;padding:7px 10px;border-radius:9px}
+.num{width:22px;height:22px;border-radius:11px;flex:none;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:11px;border:var(--bw) solid var(--border);color:var(--muted)}
+.num.done{background:var(--ok);border-color:var(--ok);color:#000}.num.cur{background:var(--accent);border-color:var(--accent);color:var(--accentfg)}
+.slider{height:6px;border-radius:3px;background:var(--panel2);border:var(--bw) solid var(--border);position:relative}
+.slider i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--accent)}
+.slider b{position:absolute;top:50%;width:14px;height:14px;border-radius:7px;background:var(--text);transform:translate(-50%,-50%)}
+.sc{display:flex;flex-direction:column;gap:6px;border:var(--bw) solid var(--border);background:var(--panel);border-radius:10px;padding:8px;position:relative}
+.sc.sel{border-color:var(--accent);box-shadow:0 0 0 3px var(--soft)}
+.small{font-size:11px;color:var(--muted)}
+.tline{display:flex;gap:10px;padding:6px 8px;border-radius:6px;line-height:1.5}
+.tline.cut{text-decoration:line-through;color:var(--muted);opacity:.7}
+.tline.sel{background:var(--soft)}
+.tc{font:11px 'Share Tech Mono',Consolas,monospace;color:var(--muted);flex:none;width:44px;padding-top:2px}
+.sbar{height:22px;flex:none;display:flex;align-items:center;gap:14px;padding:0 12px;font-size:11px;color:var(--muted);background:var(--panel);border-top:var(--bw) solid var(--border)}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<linearGradient id="mg" gradientUnits="userSpaceOnUse" x1="4" y1="4" x2="60" y2="60"><stop offset="0" stop-color="#FF4F9A"/><stop offset="1" stop-color="#9B7BFF"/></linearGradient>
+<symbol id="mark" viewBox="0 0 64 64"><path d="M5 36 L19 6 L32 27 L45 6 L59 36" fill="none" stroke="url(#mg)" stroke-width="7.5" stroke-linejoin="miter" stroke-miterlimit="12"/><path d="M8 46 L56 46 M12 51 L52 51 M17 56 L47 56" stroke="url(#mg)" stroke-width="2.4" opacity=".5"/></symbol>
+</defs></svg>
+<div class="app" id="app"></div>
+<script>
+{ // block scope: `top` and `status` would collide with window globals
+const q =new URLSearchParams(location.search)
+const state = q.get('state') || 'home'
+const theme = q.get('theme') || 'mirage'
+document.documentElement.dataset.theme = theme
+const W = innerWidth, wide = W >= 1600
+
+const menu = (open) => `<div class="menu">${['File','Edit','View','Media','AI','Tools','Window','Help'].map(m => `<span class="${m === open ? 'open' : ''}">${m}</span>`).join('')}</div>`
+const top = (studio) => `<div class="top">
+  <div class="brand"><svg width="24" height="24" role="img" aria-label="Montage Mirage"><use href="#mark"/></svg>MONTAGE <b>MIRAGE</b></div>
+  ${studio ? '' : `<nav class="nav"><a class="on">Home</a><a>Library</a><a>Player</a><a>Browser</a><a>Documents</a></nav>`}
+  <div class="sp"></div>
+  <div class="search">⌕ <span style="flex:1">Search everything</span><span class="kbd">Ctrl K</span></div>
+  <button class="ai">AI</button>
+  <div class="prof"><span class="av">N</span>Nick</div>
+</div>`
+const modeSeg = (on) => `<div class="seg" role="radiogroup" aria-label="Edit as">${['Quick','Story','Timeline'].map(m => `<span role="radio" aria-checked="${m === on}" class="${m === on ? 'on' : ''}">${m}</span>`).join('')}</div>`
+const studioBar = (on) => `<div class="bar">
+  <div class="pill"><span class="dot"></span>Video ▾</div>
+  <span class="pname">Coast trip · saved</span>
+  ${modeSeg(on)}
+  <div class="sp"></div>
+  ${on === 'Timeline' ? '<button class="btn ghost">↶</button><button class="btn ghost">↷</button>' : ''}
+  <span class="chip">≈ 2:14 · 1080p · 410 MB</span>
+  <button class="btn pri">Export</button>
+</div>`
+const status = (t) => `<div class="sbar"><span>${t}</span><span class="sp"></span><span>1 project · 1 timeline</span><span>Autosaved 12:41</span></div>`
+
+const CLIPS = [[0,9,'t0','Dunes'],[9,7,'t1','Cove'],[16,11,'t2','Sunset'],[27,6,'t3','Pier'],[33,10,'t4','Trail'],[43,8,'t5','Camp'],[51,12,'t6','Night'],[63,9,'t7','Drive'],[72,10,'t0','Dawn'],[82,8,'t2','Waves'],[90,10,'t1','End']]
+const COL = {t0:'#3fa7ff',t1:'#2ec4b6',t2:'#ff6f91',t3:'#5b7bd6',t4:'#7bd389',t5:'#e69f00',t6:'#9b7bff',t7:'#56b4e9'}
+const lane = (name, clips, total = 100) => `<div class="lane"><div class="lh">${name}</div><div class="lc">${clips.map(([s,d,t,l]) => `<div class="clip" style="left:${s/total*100}%;width:${d/total*100 - 0.3}%;background:${COL[t]}">${l}</div>`).join('')}</div></div>`
+const timelineStrip = (label, actions, editable) => `<div class="tl">
+  <div style="display:flex;align-items:center;gap:10px;padding:6px 10px;border-bottom:var(--bw) solid var(--border)">
+    <span class="h">Timeline</span><span class="ro">${label}</span>${editable ? '' : '<span class="tag">view only here</span>'}<div class="sp"></div>${actions}
+  </div>
+  <div style="position:relative;padding:4px 0">
+    ${lane('Scenes', [[0,14,'t3','Intro · 0:14'],[14,24,'t2','Beach · 0:24'],[38,18,'t5','Camp · 0:18'],[56,22,'t6','Road · 0:22'],[78,12,'t7','Night'],[90,10,'t4','Outro']])}
+    ${lane('Video 1', CLIPS)}
+    ${editable ? lane('Video 2', [[20,8,'t6','Title'],[55,6,'t1','Overlay']]) : ''}
+    <div class="lane"><div class="lh">♪ Sunrise Drive</div><div class="lc"><div style="position:absolute;inset:3px 0;border-radius:4px;background:var(--soft);border:var(--bw) solid var(--border)"><div class="wave"></div></div></div></div>
+    <div class="ph" style="left:calc(110px + (100% - 110px) * .38)"></div>
+  </div>
+</div>`
+const preview = (cls = 't2', cap = 'Sunset · 0:41.2') => `<div class="pane col" style="flex:1;padding:10px;gap:8px">
+  <div class="thumb ${cls}" style="flex:1;min-height:120px"><span style="position:absolute;left:8px;bottom:8px;font:11px 'Share Tech Mono',monospace;color:#fff;background:rgba(0,0,0,.55);padding:2px 6px;border-radius:4px">${cap}</span></div>
+  <div style="display:flex;align-items:center;gap:8px"><button class="btn">⏮</button><button class="btn pri">▶</button><button class="btn">⏭</button><span style="font:13px 'Share Tech Mono',monospace;color:var(--accent)">00:00:41:05</span><div class="sp"></div><span class="small">Fit</span></div>
+</div>`
+
+const S = {}
+
+S.home = () => `${menu()}${top(false)}
+<div class="body" style="padding:${wide ? '28px 40px' : '18px 24px'};gap:24px">
+  <div class="col" style="flex:1;gap:${wide ? 22 : 14}px">
+    <h1 style="margin:0;font:600 ${wide ? 30 : 24}px 'Space Grotesk',Inter,sans-serif">What are you making?</h1>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">
+      ${[['Video','Clips, photos and music into a cut','#3fa7ff',true],['Music','Song, beat or podcast','#FF4F9A',false],['Music Video','A song with picture cut to it','#9B7BFF',false]].map(([t,s,c,sel]) => `<div class="card ${sel ? 'sel' : ''}" style="flex-direction:row;align-items:center;gap:12px"><span style="width:${wide?44:36}px;height:${wide?44:36}px;border-radius:10px;flex:none;background:${c};opacity:.9"></span><div class="col"><span class="ti">${t}</span><span class="sub">${s}</span></div></div>`).join('')}
+    </div>
+    <div style="display:flex;align-items:baseline;gap:12px"><h2 style="margin:0;font:600 ${wide ? 20 : 17}px 'Space Grotesk',Inter,sans-serif">How do you want to start?</h2><span class="small">Same project either way · switch any time</span></div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;flex:none">
+      <div class="card sel focus">
+        <div style="display:flex;gap:4px;height:${wide?170:150}px">${['t0','t1','t2','t4'].map(t => `<div class="thumb ${t}" style="flex:1"></div>`).join('')}<span style="align-self:center;color:var(--muted)">→</span><div class="thumb t6" style="flex:1.6"></div></div>
+        <div style="display:flex;align-items:center;gap:8px"><span class="ti">Quick</span><span class="tag">Good first project</span></div>
+        <span class="sub">Pick clips and a song. Mirage builds a first cut.</span>
+        <span class="small">Montage recipe, intro/outro templates</span>
+      </div>
+      <div class="card">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:4px;height:${wide?170:150}px">${['t3','t2','t5','t6','t4','t1'].map((t,i) => `<div class="thumb ${t}" style="border:1px solid rgba(255,255,255,.25)"><span style="position:absolute;left:3px;top:2px;font-size:9px;color:#fff;font-weight:700">${i+1}</span></div>`).join('')}</div>
+        <span class="ti">Story</span>
+        <span class="sub">Lay out scenes as cards, then fill them.</span>
+        <span class="small">Storyboard cards · Text when a transcript exists</span>
+      </div>
+      <div class="card">
+        <div class="col" style="gap:4px;height:${wide?170:150}px;justify-content:center">${[[['t0',30],['t2',22],['t4',34]],[['t6',18],['t1',40]],[['t5',70]]].map(r => `<div style="display:flex;gap:3px;height:${wide?34:28}px">${r.map(([t,w]) => `<div style="width:${w}%;border-radius:3px;background:${COL[t]}"></div>`).join('')}</div>`).join('')}</div>
+        <span class="ti">Timeline</span>
+        <span class="sub">Every lane, trim and effect from the start.</span>
+        <span class="small">Full editor</span>
+      </div>
+    </div>
+    <div style="display:flex;align-items:center;gap:12px">
+      <label style="display:flex;align-items:center;gap:8px;color:var(--muted)"><span style="width:16px;height:16px;border-radius:4px;border:2px solid var(--muted)"></span>Start this way next time</label>
+      <div class="sp"></div>
+      <button class="btn">Open project…</button>
+      <button class="btn pri" style="height:36px;padding:0 18px">Create Video · Quick</button>
+    </div>
+  </div>
+  <div class="pane col" style="width:${wide ? 360 : 280}px;padding:14px;gap:10px;flex:none">
+    <span class="h">Recent</span>
+    ${[['Coast trip','Video','Quick','t2','2 h ago'],['Night drive','Music Video','Timeline','t6','Yesterday'],['Wedding teaser','Video','Story','t5','Mon'],['Beat 04','Music','','t3','Sun'],['Camp week','Video','Timeline','t4','Nov 9']].slice(0, wide ? 5 : 4).map(([n,k,m,t,w]) => `<div style="display:flex;gap:10px;align-items:center"><div class="thumb ${t}" style="width:${wide?84:64}px;height:${wide?48:38}px;flex:none"></div><div class="col" style="gap:2px;flex:1"><span style="font-weight:600">${n}</span><span class="small">${k} · ${w}</span></div>${m ? `<span class="tag">${m}</span>` : ''}</div>`).join('')}
+  </div>
+</div>${status('Home')}`
+
+S.quick = () => `${menu()}${top(true)}${studioBar('Quick')}
+<div class="body" style="padding:10px;gap:10px">
+  <div class="pane col" style="width:${wide ? 360 : 290}px;flex:none;padding:8px;gap:2px;overflow:hidden">
+    <div class="step"><span class="num done">✓</span><div class="col" style="flex:1;gap:6px"><b>Media</b><span class="small">24 clips · 6 photos</span><div style="display:grid;grid-template-columns:repeat(6,1fr);gap:3px">${['t0','t1','t2','t3','t4','t5','t6','t7','t0','t2','t4','t6'].slice(0, wide ? 12 : 6).map(t => `<div class="thumb ${t}" style="height:${wide?30:24}px"></div>`).join('')}</div></div></div>
+    <div class="step"><span class="num done">✓</span><div class="col" style="flex:1;gap:6px"><b>Music</b><div style="display:flex;align-items:center;gap:8px"><span>♪ Sunrise Drive</span><span class="small">3:12 · 118 BPM</span></div><div style="height:22px;border-radius:4px;background:var(--panel2)"><div class="wave"></div></div></div></div>
+    <div class="step" style="background:var(--panel2)"><span class="num cur">3</span><div class="col" style="flex:1;gap:${wide?9:5}px"><b>Style</b>
+      <span class="small">Pace</span><div class="slider"><i style="width:62%"></i><b style="left:62%"></b></div><div style="display:flex;justify-content:space-between" class="small"><span>Calm</span><span>Even</span><span>Fast</span></div>
+      <span class="small">Length</span><div style="display:flex;gap:5px"><span class="chip on">Fit song</span><span class="chip">1:00</span><span class="chip">0:30</span><span class="chip">…</span></div>
+      <span class="small">Scenes</span><div style="display:flex;gap:5px"><span class="chip on">Intro</span><span class="chip">Break</span><span class="chip on">Outro</span></div>
+    </div></div>
+    <div class="sp"></div>
+    <div style="display:flex;gap:6px"><button class="btn" title="New variation (seed)">↻</button><button class="btn pri" style="height:34px;flex:1;justify-content:center">Build first cut</button></div>
+  </div>
+  <div class="col" style="flex:1;gap:10px">
+    ${preview('t2')}
+  </div>
+</div>
+${timelineStrip('First cut · 11 clips · 6 scenes · 1:40', '<button class="btn">Edit as Story</button><button class="btn pri">Open in Timeline →</button>', false)}
+${status('Quick · recipe: Fit song, Even pace, seed 41')}`
+
+const SCENES = [['Intro','t3','0:14',2,'Title card'],['Beach','t2','0:24',3,''],['Camp','t5','0:18',2,''],['Road','t6','0:22',2,''],['Night','t7','0:12',1,''],['Outro','t4','0:10',1,'Template']]
+S.story = () => `${menu()}${top(true)}${studioBar('Story')}
+<div style="flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:var(--bw) solid var(--border);background:var(--panel)">
+  <div class="seg"><span class="on" style="padding:3px 12px">Cards</span><span style="padding:3px 12px">Text</span></div>
+  <button class="btn">+ Scene</button><button class="btn">Template ▾</button><button class="btn ghost">Find scene</button>
+  <div class="sp"></div><span class="small">6 scenes · 11 clips · 1:40</span>
+</div>
+<div class="body" style="padding:10px;gap:10px">
+  <div class="pane col" style="width:${wide?220:170}px;flex:none;padding:8px;gap:2px">
+    <span class="h" style="padding:4px 6px">Outline</span>
+    ${SCENES.map(([n,,d],i) => `<div style="display:flex;gap:8px;padding:6px;border-radius:6px;${i===1?'background:var(--soft)':''}"><span class="small">${i+1}</span><span style="flex:1">${n}</span><span class="small">${d}</span></div>`).join('')}
+  </div>
+  <div class="col" style="flex:1;overflow:hidden">
+    <div style="display:grid;grid-template-columns:repeat(${wide?4:3},1fr);gap:10px">
+      ${SCENES.map(([n,t,d,c,x],i) => `<div class="sc ${i===1?'sel':''}"><div class="thumb ${t}" style="height:${wide?118:72}px"><span style="position:absolute;left:6px;top:4px;color:#fff;font-weight:700;font-size:12px;text-shadow:0 1px 2px #000">${i+1}</span></div><div style="display:flex;align-items:center;gap:6px"><span class="small">⋮⋮</span><b style="flex:1">${n}</b><span class="small">${d}</span></div><span class="small">${c} clip${c>1?'s':''}${x ? ' · ' + x : ''}</span></div>`).join('')}
+      <div class="sc" style="border-style:dashed;align-items:center;justify-content:center;color:var(--muted);min-height:${wide?150:100}px">+ Add scene</div>
+    </div>
+  </div>
+  <div class="col" style="width:${wide?420:300}px;flex:none;gap:10px">
+    ${preview('t2','Scene 2 · Beach')}
+    <div class="pane col" style="padding:10px;gap:6px;flex:none"><span class="h">Scene 2</span><div style="display:flex;gap:8px"><span class="small" style="width:60px">Title</span><span>Beach</span></div><div style="display:flex;gap:8px"><span class="small" style="width:60px">Length</span><span>0:24 · 3 clips</span></div></div>
+  </div>
+</div>
+${timelineStrip('Same cut · scenes follow the card order', '<button class="btn">Quick</button><button class="btn pri">Open in Timeline →</button>', false)}
+${status('Story · drag a card = one undo step (Move scene)')}`
+
+S.storytext = () => `${menu()}${top(true)}${studioBar('Story')}
+<div style="flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:var(--bw) solid var(--border);background:var(--panel)">
+  <div class="seg"><span style="padding:3px 12px">Cards</span><span class="on" style="padding:3px 12px">Text</span></div>
+  <button class="btn">Remove selection</button><button class="btn">Keep only selection</button><button class="btn ghost">Find text</button>
+  <div class="sp"></div><span class="tag">Transcript from the Speech pack</span>
+</div>
+<div class="body" style="padding:10px;gap:10px">
+  <div class="pane col" style="flex:1;padding:${wide?'18px 26px':'12px 16px'};gap:4px;overflow:hidden;font-size:${wide?15:13}px">
+    <span class="h" style="margin-bottom:6px">Scene 2 · Beach</span>
+    <div class="tline"><span class="tc">0:14.0</span><span>Okay, we finally made it down to the water.</span></div>
+    <div class="tline cut"><span class="tc">0:19.4</span><span>Um, hold on, is this thing recording? Yeah.</span></div>
+    <div class="tline sel"><span class="tc">0:22.1</span><span>Look at that light. This is exactly why we drove four hours.</span></div>
+    <div class="tline"><span class="tc">0:27.8</span><span>Race you to the rocks!</span></div>
+    <span class="h" style="margin:10px 0 6px">Scene 3 · Camp</span>
+    <div class="tline"><span class="tc">0:38.0</span><span>Tent's up. Mostly.</span></div>
+    <div class="tline cut"><span class="tc">0:40.2</span><span>[silence 3.1 s]</span></div>
+    <div class="tline"><span class="tc">0:43.3</span><span>Who packed the marshmallows? Nobody? Great.</span></div>
+    ${wide ? '<div class="tline"><span class="tc">0:47.6</span><span>Fine, we eat the emergency cookies.</span></div><span class="h" style="margin:10px 0 6px">Scene 4 · Road</span><div class="tline"><span class="tc">0:56.0</span><span>Last day. Windows down.</span></div>' : ''}
+  </div>
+  <div class="col" style="width:${wide?460:330}px;flex:none;gap:10px">
+    ${preview('t2','Scene 2 · 0:22.1')}
+  </div>
+</div>
+${timelineStrip('Text edits are timeline edits · 2 cuts', '<button class="btn">Cards</button><button class="btn pri">Open in Timeline →</button>', false)}
+${status('Story · Text')}`
+
+const bin = () => `<div class="pane col" style="width:${wide?300:220}px;flex:none;padding:8px;gap:8px"><div style="display:flex;gap:6px"><span class="chip on">Media</span><span class="chip">Effects</span><span class="chip">Titles</span></div><div style="display:grid;grid-template-columns:repeat(${wide?3:2},1fr);gap:6px">${['t0','t1','t2','t3','t4','t5','t6','t7','t0','t2','t4','t6'].slice(0, wide ? 12 : 8).map(t => `<div class="thumb ${t}" style="height:${wide?52:44}px"></div>`).join('')}</div></div>`
+const insp = () => `<div class="pane col" style="width:${wide?300:230}px;flex:none;padding:10px;gap:8px"><span class="h">Clip · Sunset</span>${[['Start','0:16.0'],['Length','0:11.0'],['Speed','100 %'],['Volume','-3 dB'],['Opacity','100 %']].map(([k,v]) => `<div style="display:flex;justify-content:space-between"><span class="small">${k}</span><span>${v}</span></div>`).join('')}</div>`
+const timelineBody = () => `<div class="body" style="padding:10px;gap:10px">${bin()}<div class="col" style="flex:1">${preview('t2')}</div>${insp()}</div>
+${timelineStrip('Coast trip · 1:40', '<span class="chip">Snap</span><span class="chip">Ripple</span><span class="chip">− zoom +</span>', true)}`
+
+S.timeline = () => `${menu('View')}${top(true)}${studioBar('Timeline')}${timelineBody()}${status('Timeline · 23 edits since the first cut')}
+<div class="dd" style="left:${10 + 2*38}px;top:28px">
+  <div class="small" style="padding:4px 10px">Edit as</div>
+  <div><span>Quick</span><span></span></div>
+  <div><span>Story</span><span></span></div>
+  <div class="on"><span>✓ Timeline</span><span></span></div>
+  <hr><div><span>Storyboard strip</span><span class="small">on</span></div><div><span>Zoom to fit</span><span class="kbd">Shift Z</span></div><div><span>Layout ▸</span><span></span></div>
+</div>`
+
+S.handoff = () => `${menu()}${top(true)}${studioBar('Timeline')}${timelineBody()}${status('Timeline')}
+<div class="scrim"></div>
+<div class="dlg" role="dialog" aria-label="Back to Quick">
+  <b style="font:600 17px 'Space Grotesk',Inter,sans-serif">Back to Quick?</b>
+  <span class="sub" style="color:var(--muted);line-height:1.45">You changed this cut on the timeline (23 edits). Nothing is lost either way.</span>
+  <div class="radio on"><span class="rb"></span><div class="col" style="gap:3px"><b>Keep my edits</b><span class="small">Quick shows this cut. Style changes stay off until you rebuild.</span></div></div>
+  <div class="radio"><span class="rb"></span><div class="col" style="gap:3px"><b>Rebuild a new cut</b><span class="small">Saved as Version 2. Your edited cut stays as Version 1.</span></div></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn">Cancel</button><button class="btn pri focus">Switch to Quick</button></div>
+</div>
+<div class="toast"><span style="color:var(--ok)">●</span><span>Opened in Timeline · first cut kept as Version 1</span><button class="btn">Undo</button></div>`
+
+document.getElementById('app').innerHTML = (S[state] || S.home)()
+}
+</script>
+</body>
+</html>

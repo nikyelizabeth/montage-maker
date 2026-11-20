@@ -57,6 +57,8 @@ import { EmptyState } from './EmptyState'
 import { clampLabelW, combinedGroupName, combinedLabelW, clampRowStep, LABEL_W_MAX, LABEL_W_MIN, ROW_STEP_MAX, ROW_STEP_MIN, stepForHeight } from '../../../shared/timelineView'
 import { clipCount, collapsedHeader, collapsedSpans, liveIds, spanAt } from '../../../shared/sceneCollapse'
 import { registerCommands, runCommand } from '../store/commands'
+import { fitSoundtrackTarget } from '../store/fitToLength'
+import { SoundtrackFitDialog } from './music/FitToLengthDialog'
 import { applyProjectOps } from '../store/ops'
 import { OPS_VERSION } from '../../../shared/oplayer/types'
 import { lockRefusalForRefs } from '../../../shared/montage/laneLock'
@@ -359,7 +361,8 @@ function buildTimelineMusicContextMenuItems(
   track: AudioTrack,
   editable: boolean,
   ask: TimelineTitleAsk,
-  setPanelNote: (msg: string) => void
+  setPanelNote: (msg: string) => void,
+  fitProject: Project
 ): MenuItem[] {
   const items: MenuItem[] = []
   if (editable)
@@ -385,6 +388,14 @@ function buildTimelineMusicContextMenuItems(
     items.push({ label: 'Open source in Music Studio', disabled: linked === 'missing', onSelect: () => window.dispatchEvent(new CustomEvent('mm:open-studio', { detail: 'music' })) })
     items.push({ label: 'Unlink from Music Studio', onSelect: () => unlinkPiece(piece.id) })
   }
+  // R14 Fit to length: disabled with the reason (e.g. several songs) in its tooltip.
+  const fit = fitSoundtrackTarget(fitProject)
+  items.push({
+    label: 'Fit music to video…',
+    disabled: 'reason' in fit,
+    title: 'reason' in fit ? fit.reason : 'Make the song end with the video by cutting or repeating whole phrases',
+    onSelect: () => runCommand('timeline.fitMusicToVideo')
+  })
   return items
 }
 
@@ -635,6 +646,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
   const [removeAsk, setRemoveAsk] = useState<number | null>(null)
   useClearAfter(panelNote, setPanelNote, 5000)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [fitOpen, setFitOpen] = useState(false)
   const [markersOpen, setMarkersOpen] = useState(false)
   const pasteOpen = usePasteDialog()
   const [blade, setBlade] = useState(false)
@@ -3052,7 +3064,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
         selectMusic(piece.id)
         clearSelection()
       }
-      setMenu({ ...at, items: buildTimelineMusicContextMenuItems(piece, track, editable, ask, setPanelNote) })
+      setMenu({ ...at, items: buildTimelineMusicContextMenuItems(piece, track, editable, ask, setPanelNote, project) })
       return
     }
     if (inPanelsHdr(y) || (x < LABEL_W && rowAt(y) >= 0)) {
@@ -3395,6 +3407,13 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       clearProgramMarks()
       setPanelNote('Program marks cleared')
       requestDraw()
+    },
+    // Registered by every timeline (the last one wins); the apply goes through the store (musicEditRefusal), so a
+    // read-only timeline view opens it too.
+    'timeline.fitMusicToVideo': () => {
+      const t = fitSoundtrackTarget(project)
+      if ('reason' in t) setPanelNote(t.reason)
+      else setFitOpen(true)
     }
   }
   useEffect(
@@ -4009,6 +4028,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
       <>
         {editable && <KeyframeLane pps={pps} scrollX={scrollX} labelW={LABEL_W} />}
         {menu && <ContextMenu {...menu} onClose={() => setMenu(null)} />}
+        {fitOpen ? <SoundtrackFitDialog onClose={() => setFitOpen(false)} /> : null}
         {panelMenu.view}
         {prompt && <TitlePrompt {...prompt} onClose={() => setPrompt(null)} />}
         {pasteOpen && <PasteAttributesDialog onNote={setPanelNote} />}

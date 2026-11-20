@@ -32,6 +32,8 @@ import {
   subscribeEditMode
 } from '../../../../shared/music/editMode'
 import { ArrangementSpotDialog } from './ArrangementSpotDialog'
+import { MusicClipFitDialog } from './FitToLengthDialog'
+import { fitClipTarget } from '../../store/fitToLength'
 import { stripArm } from '../../../../shared/music/recording'
 import { armSafeReasonLabel, canArmRecordSafe, RECORD_SAFE_LABS_ID } from '../../../../shared/music/recordSafe'
 import { recTrackArmPayload } from '../../store/musicRecord'
@@ -339,6 +341,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
   const editMode = useSyncExternalStore(subscribeEditMode, getEditMode)
   const effectiveGrid = snapGridForEditMode(editMode, grid)
   const [spotClipId, setSpotClipId] = useState<string | null>(null)
+  const [fitClipId, setFitClipId] = useState<string | null>(null)
   const { clips: selected, track: selectedTrack } = useMusicSelection()
   const setSelected = setSelectedClips
   // Selecting a track or clip in a collapsed group expands it (and the Music section).
@@ -546,8 +549,22 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
     return items
   }, [addTrackMenu, section])
   const clipMenuItems = useMemo((): MenuItem[] => {
-    if (!clipMenu || !labsClipMenuOn()) return []
+    if (!clipMenu) return []
     const items: MenuItem[] = []
+    const menuClip = section.tracks.flatMap((t) => t.clips ?? []).find((c) => c.id === clipMenu.clipId)
+    if (menuClip?.media.kind === 'music') {
+      // R14 Fit to length: disabled with the reason when the clip cannot be fitted.
+      const fit = fitClipTarget(projectStore.getState().project, menuClip.id)
+      items.push({
+        label: 'Fit to length…',
+        disabled: 'reason' in fit,
+        title: 'reason' in fit ? fit.reason : 'Shorten or lengthen this clip by cutting or repeating whole phrases',
+        onSelect: () => {
+          setSelected([menuClip.id])
+          setFitClipId(menuClip.id)
+        }
+      })
+    }
     if (labsFlagEnabled(STRIP_SILENCE_LABS_ID)) {
       items.push({
         label: 'Strip silence…',
@@ -599,6 +616,14 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
         return
       }
       setSpotClipId(id)
+    },
+    'music.fitToLength': () => {
+      const id = musicSelection().clips[0]
+      if (!id) {
+        setNote('Select one audio clip to fit to length.')
+        return
+      }
+      setFitClipId(id)
     }
   }
   useEffect(() => {
@@ -1209,7 +1234,8 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
                           onPointerDown={(e) => onClipDown(e, c, ti)}
                           onDoubleClick={() => window.dispatchEvent(new CustomEvent(OPEN_LOWER_EVENT, { detail: 'audio' }))}
                           onContextMenu={(e) => {
-                            if (inView || !labsClipMenuOn()) return
+                            // Audio clips always have "Fit to length…"; the Labs entries add to it when their flags are on.
+                            if (inView || (!labsClipMenuOn() && c.media.kind !== 'music')) return
                             e.preventDefault()
                             e.stopPropagation()
                             setAddTrackMenu(null)
@@ -1371,6 +1397,7 @@ export function Arrangement({ section }: { section: MusicSection }): React.JSX.E
           items={clipMenuItems}
         />
       )}
+      {fitClipId ? <MusicClipFitDialog clipId={fitClipId} onClose={() => setFitClipId(null)} /> : null}
       {spotClipId ? (
         <ArrangementSpotDialog
           clipId={spotClipId}

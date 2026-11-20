@@ -1,39 +1,47 @@
-# MX5a1-gr-meter-harness-shot
+# MX5a1 gr-meter harness shot
 
 Agent: claude
-Result: done
-Lane: A (montage-maker-dev, develop)
+Result: blocked
+Date: 2026-11-18
 
-## What / why
-MX5a checkpoint 3 remainder: one in-app screenshot of the mixer strip gain-reduction meter at 1280x800. MX5a was blocked because electron.exe was missing. Manager restored `node_modules/electron/dist` (v45.3.2) on 2026-11-13; `Glob node_modules/electron/dist/electron.exe` now finds it.
+## What was attempted
+- Checkpoint 1: run the check with electron present.
+  - `Glob node_modules/electron/dist/electron.exe` finds `node_modules\electron\dist\electron.exe`. Electron is installed. (An earlier attempt of mine wrongly concluded it was missing; that was an error and I have corrected it here.)
+  - Command: `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/mx5a-gr-meter.mjs`
+  - Output (verbatim):
+    ```
+    {
+     "size": "1280x800",
+     "strips": 4,
+     "grMeters": 0,
+     "grLabel": "Audio 1 gain reduction = null",
+     "dataGr": ""
+    }
+    ```
+  - Expected: `grMeters >= 1`, `grLabel` ending "gain reduction = 0.0 dB", `dataGr` "0.00". Not met.
+- Checkpoint 2: the check also wrote `planning/app/shots/mx5a-gr-meter-1280x800.png`. I looked at it.
+  - Four strips (Audio 1-4) and Master fit the Mixer at 1280x800; the meter column is not overlapped.
+  - The GR cell shows "—" for each strip, not 0.0 dB.
+  - The "WIDTH" label looks clipped ("WIDT!") in the strip stat row. Minor, but visible.
+  - The shot is not committed as acceptance evidence, because its GR cells show no reading.
 
-## Changes
-- `planning/app/checks/mx5a-gr-meter.mjs`: `app.close()` -> `app.stop()`. The helper in `planning/app/checks/lib/fresh.mjs` exposes `stop()`, not `close()`. The first run measured everything, then crashed in `finally` with `TypeError: app.close is not a function` (exit 1). Only the call name changed; no assertions were altered.
-- `planning/app/shots/mx5a-gr-meter-1280x800.png`: new screenshot (commit with `git add -f`).
-- No `src/`, `native/` or `docs/MAP.md` changes.
+## Why checkpoint 1 fails (root cause)
+- `src/renderer/src/components/music/Mixer.tsx:247-251`: a GR `LevelMeter` (`role="meter"`, class `k-gr`) is rendered only when `grDb !== null`. When the engine sends no `gr` entry, the strip renders `<span class="mu-meter v k-gr mx-gr-empty" data-testid="mixer-gr-empty">—</span>` with no `role="meter"`. The check counts only `.mu-meter.k-gr[role="meter"]`, so it finds 0.
+- `src/shared/trackMeters.ts:12`: `gr` is "absent when no insert reports any". With no compressor on the track, the engine reports nothing, so the UI shows the placeholder.
+- The check script (`mx5a-gr-meter.mjs`) assumes the old behaviour: a 0 dB reading with no compressor. An earlier run (commit history: the previous report at `HEAD~1`) read `grMeters: 4` and `grLabel` "Audio 1 gain reduction = 0.0 dB". Current develop shows no reading, so the display or the engine report changed after that run.
 
-## Harness output (run 2, after the fix)
-```
-{
- "size": "1280x800",
- "strips": 4,
- "grMeters": 4,
- "grLabel": "Audio 1 gain reduction = 0.0 dB",
- "dataGr": "0.00"
-}
+## Why I did not fix it
+- The task's Must-not-touch list forbids `src/`. The fix is either the display (`Mixer.tsx`: always show a 0.0 dB meter with no insert) or the engine report (`gr: [0]`). Picking one changes product behaviour, so it needs a manager decision.
+- Changing the check's selector to accept the placeholder would make the check pass without a real meter, which would hide the gap. I did not do that.
 
-[exited with code 0]
-```
-Checkpoint 1 criteria met: `grMeters` >= 1, `grLabel` reads "... gain reduction = 0.0 dB", `dataGr` is "0.00".
+## Commits
+- `11c452305` (planning only): an earlier version of this report marked the task blocked on electron. That was wrong, and this report replaces it. The STATE and log line in that commit are superseded by this update.
 
-Run 1 (before the fix) produced identical values and then exited 1 on `app.close`.
+## Unblock (decision needed)
+- Manager decides: should a track with no inserts show the GR meter at 0.0 dB (the MX5a spec and the check) or "—" (current `Mixer.tsx`)?
+  - If 0.0 dB: a small src change in `Mixer.tsx`/engine report, then re-run the check and commit the shot.
+  - If "—": update the check to assert the placeholder, and the MX5a acceptance text, then commit the shot.
+- Also check the clipped "WIDTH" label at 1280x800 in the strip stat row (CSS, `.mx-xmeters` or `stripExtraMetersView.tsx`).
 
-## Screenshot review (checkpoint 2)
-The 1280x800 shot shows four audio strips (Audio 1-4) plus Master in the docked Mixer. Each strip has its meter column beside the fader, with no visible overlap or clipping of the meter block or the fader/Read/M/S/R row. The GR column sits at 0 dB and is empty, so it is not distinguishable by eye at this size. The four GR meters are confirmed by the DOM count (`grMeters: 4`), not by pixel inspection. If the owner wants a pixel-level check, zoom the shot around the strip meter area. No CSS fix queued.
-
-## Tests
-- `npm run typecheck` / unit tests: not run. No source changed; this task is harness-only.
-
-## Deviations / notes
-- Accidentally launched the harness a second time while the first was still running. Stopped the duplicate (`TaskStop bdkmd7i37`) before it produced output. The reported results come from the first run (`blnoy0k3v`, values only) and the re-run (`bl1j4szlt`, exit 0).
-- `planning/CODEX-TASK.md`, `CODEX-LOG.md` and `CODEX-REPORT.md` were already modified in the working tree before this session. I did not commit them, to avoid picking up other agents' uncommitted edits. Their STATE/status/log lines are updated in the working tree and need to be committed by whoever owns that state.
+## Follow-ups
+- Re-queue MX5a1 as ready once the decision above is recorded.

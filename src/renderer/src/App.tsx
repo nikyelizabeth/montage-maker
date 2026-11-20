@@ -2,6 +2,7 @@ import { castDraft } from 'immer'
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { toggleFocus, type FocusSnapshot } from '../../shared/focusMode'
 import { getSelection, subscribeSelection } from './store/selection'
+import { fitPreviewRunning } from './store/fitToLength'
 import { focusPanel, useDeriveInspectorKind } from './store/inspectorKind'
 import { assignItems } from '../../shared/assign'
 import type { PerformanceSettings } from '../../shared/perf'
@@ -96,6 +97,7 @@ import { normalizeDevicePrefs } from '../../shared/audioDevices'
 import { starterMusicSection, type StarterOptions } from '../../shared/music/starter'
 import { demoMusicSection } from '../../shared/music/demoProject'
 import { INPUT_PRESETS_LABS_ID } from '../../shared/music/inputPresets'
+import { PICTURE_MOD_LABS_ID } from '../../shared/music/visualModulationModel'
 import { labsFlagEnabled } from './components/LabsSettingsSection'
 import { WhatsNewDialog } from './components/WhatsNewDialog'
 import { CombinedMusicLanes } from './components/music/CombinedMusicLanes'
@@ -111,6 +113,8 @@ import { focusAutomationFollow, focusAutomationWriteSelection, focusClipField, f
 import { RenderMixDialog } from './components/music/RenderMixDialog'
 import { MidiFileDialog } from './components/music/MidiFileDialog'
 import { exportMidiFile, importMidiFile, type MidiFileOutcome } from './store/midiFiles'
+import { openExchangePackageIntoSong } from './store/exchangeImport'
+import { ExchangeSaveDialog } from './components/music/ExchangeSaveDialog'
 import { BurnAudioCdDialog } from './components/music/burnAudioCdDialog'
 import { BurnDataDiscDialog } from './components/burnDataDiscDialog'
 import { exportTimelineFile, importTimelineFile, sendTimelineTo } from './store/timelineInterchange'
@@ -362,6 +366,7 @@ export default function App(): React.JSX.Element {
   const [showRenderMix, setShowRenderMix] = useState(false)
   const [showPictureOutput, setShowPictureOutput] = useState(false)
   const [midiFile, setMidiFile] = useState<{ title: string; outcome: MidiFileOutcome } | null>(null)
+  const [showExchangeSave, setShowExchangeSave] = useState(false)
   const [showAudioCd, setShowAudioCd] = useState(false)
   const [showDataDisc, setShowDataDisc] = useState(false)
   const [sendTimeline, setSendTimeline] = useState(false)
@@ -444,6 +449,9 @@ export default function App(): React.JSX.Element {
     sessionSave.current = createDebouncedSave(() => {
       // While locked the workspace holds an empty stand-in; the sealed autosave must stay as it is.
       if (projectLockRef.current) return
+      // FIX-REVIEW-1.6.16 L12: a Fit to length preview is never autosaved (a crash must not recover the previewed pieces);
+      // ending the preview restores the project and schedules the save again.
+      if (fitPreviewRunning()) return
       window.api.setSession(sessionOf(store.getState())).catch(() => {})
     }, interval, { maxWait: interval })
   }
@@ -2133,6 +2141,8 @@ export default function App(): React.JSX.Element {
     'music.record': { run: () => { window.dispatchEvent(new Event(MUSIC_RECORD_EVENT)) } },
     'music.importMidi': { run: () => void importMidiFile().then((o) => o && setMidiFile({ title: 'Import MIDI', outcome: o })) },
     'music.exportMidi': { run: () => void exportMidiFile().then((o) => o && setMidiFile({ title: 'Export MIDI', outcome: o })) },
+    'music.exchangeSave': { run: () => setShowExchangeSave(true) },
+    'music.exchangeOpen': { run: () => void openExchangePackageIntoSong().then((o) => o && setMidiFile({ title: 'Open exchange package', outcome: o })) },
     'music.audioCd': { run: () => setShowAudioCd(true) },
     'file.burnDataDisc': { run: () => setShowDataDisc(true) },
     'file.importTimeline': { run: () => void importTimelineFile().then((o) => o && setMidiFile({ title: 'Import timeline', outcome: o })) },
@@ -2449,6 +2459,7 @@ export default function App(): React.JSX.Element {
     instrumentBounce,
     musicStudio: FLAGS.musicStudio,
     inputPresets: labsFlagEnabled(INPUT_PRESETS_LABS_ID),
+    pictureModulation: labsFlagEnabled(PICTURE_MOD_LABS_ID),
     capabilities: { assistant: true, aiModels: true }
   }
   // A menu with no applicable rows (Trim, Timeline, Clip, Playback outside Montage) is left out of the bar.
@@ -3104,6 +3115,7 @@ export default function App(): React.JSX.Element {
           />
         )}
         {midiFile && <MidiFileDialog title={midiFile.title} outcome={midiFile.outcome} onClose={() => setMidiFile(null)} />}
+        {showExchangeSave && <ExchangeSaveDialog onClose={() => setShowExchangeSave(false)} onDone={(o) => { setShowExchangeSave(false); setMidiFile({ title: 'Save exchange package', outcome: o }) }} />}
         {showAudioCd && <BurnAudioCdDialog onClose={() => setShowAudioCd(false)} />}
         {showDataDisc && <BurnDataDiscDialog onClose={() => setShowDataDisc(false)} />}
         {sendTimeline && (

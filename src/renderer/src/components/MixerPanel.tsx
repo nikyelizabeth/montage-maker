@@ -605,7 +605,7 @@ export function MixerPanel({ windowed = false, combined = false }: { windowed?: 
       {song && (
         <section className="mixer-section" data-testid="mixer-song">
           <h4>Song mix</h4>
-          <Mixer section={song} />
+          <Mixer section={song} combined />
         </section>
       )}
       <MonitorStrip />

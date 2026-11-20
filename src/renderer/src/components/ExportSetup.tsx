@@ -18,7 +18,7 @@ import { fpsChoices, HIGH_FPS_NOTE } from '../../../shared/setup'
 import { PlainOutputNote } from './ProtectionDialogs'
 import { OutputDestination, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
-import { editExportDraft, resolveExport, retestExportFormats, setExportDialogOpen, useExportDraft, useSharedEstimate } from '../store/exportRequest'
+import { editExportDraft, pickWatermarkImage, resolveExport, retestExportFormats, setExportDialogOpen, useExportDraft, useSharedEstimate } from '../store/exportRequest'
 import type { DeliverableVariant, SpaceStatus } from '../../../shared/estimate'
 import {
   cleanFileName,
@@ -40,6 +40,14 @@ import {
   type PanelFile,
   type PanelSound
 } from '../../../shared/exportFormats'
+import {
+  burnInActive,
+  cleanBurnIn,
+  suggestExportBaseName,
+  type BurnInCorner,
+  type BurnInSettings,
+  type BurnInTimecodeMode
+} from '../../../shared/montage/burnIn'
 import { QUALITY_LABELS, type OutputQuality, type PerfSnapshot } from '../../../shared/perf'
 import type { ExportPreset, Project, RenderSettings, Resolution } from '../../../shared/types'
 import { DEFAULT_REF_WHITE, REF_WHITE_MAX, REF_WHITE_MIN } from '../../../shared/color'
@@ -55,7 +63,7 @@ import {
   type ProjectShape
 } from '../../../shared/exportGoals'
 import { exportCodecs } from '../../../shared/exportFormats'
-import { Button, Checkbox, ListRow, SegmentedControl } from '../ui'
+import { Button, Checkbox, ListRow, SegmentedControl, Slider } from '../ui'
 import { InfoTip } from './InfoTip'
 import { cleanJ2k, j2kProblem, type J2kColour, type J2kDepth, type J2kFileType, type J2kMode, type J2kOptions, type J2kWrapper } from '../../../shared/jpeg2000'
 import { ExportHelp, ExportNormal } from './ExportNormal'
@@ -73,6 +81,8 @@ import {
   orientationOf,
   sizeOf,
   sizesFor,
+  watermarkFractionToPercent,
+  watermarkPercentToFraction,
   type Orientation
 } from './exportSetupComplexityHelpers'
 
@@ -146,14 +156,16 @@ function AlsoMake({ offer, off, versions, onChange }: { offer: DeliverableVarian
         <InfoTip topic="Also make">
           {off
             ? `${off} Your ticks are kept for when you export the whole montage again; nothing extra is made now.`
-            : 'More versions of the same video, saved next to it with “(720p)” or “(vertical)” added to the name. When the computer has enough free memory they are made together with the main file, in one pass.'}
+            : 'More versions of the same video, saved next to it with “(720p)”, “(vertical)” or “(square)” added to the name. When the computer has enough free memory they are made together with the main file, in one pass.'}
         </InfoTip>
       </legend>
       {offer.map((v) => (
         <Checkbox
           key={versionSuffix(v)}
           testId={`export-also-${v.kind}`}
-          label={v.kind === 'scale' ? `Smaller ${v.height}p copy` : 'Vertical 9:16 crop'}
+          label={
+            v.kind === 'scale' ? `Smaller ${v.height}p copy` : v.kind === 'square' ? 'Square 1:1 crop' : 'Vertical 9:16 crop'
+          }
           disabled={!!off}
           checked={on(v)}
           onChange={(c) => onChange(c ? [...without(v), v] : without(v))}
@@ -251,6 +263,10 @@ export function ExportSetup(props: Props): React.JSX.Element {
   const setPicked = (v: number[]): void => editExportDraft({ picked: v })
   const setName = (v: string): void => editExportDraft({ name: v })
   const setCollision = (v: ExportRequest['collision']): void => editExportDraft({ collision: v })
+  const setBurnIn = (patch: Partial<BurnInSettings>): void => {
+    const next = cleanBurnIn({ ...draft.burnIn, ...patch, watermark: { ...draft.burnIn.watermark, ...(patch.watermark ?? {}) } })
+    editExportDraft({ burnIn: next, name: suggestExportBaseName(draft.name, next) })
+  }
   const content = a.scenes.find((x) => !x.card)
   const panelProblem = panelFilesProblem(project)
   const [targets, setTargets] = useState<ExportTargets | null>(null)
@@ -901,6 +917,164 @@ export function ExportSetup(props: Props): React.JSX.Element {
     )
   }
 
+  function exportShellAdvancedReview(): React.JSX.Element | null {
+    if (cur !== 'review') return null
+    const b = cleanBurnIn(draft.burnIn)
+    const corners: { id: BurnInCorner; label: string }[] = [
+      { id: 'top-left', label: 'Top left' },
+      { id: 'top-right', label: 'Top right' },
+      { id: 'bottom-left', label: 'Bottom left' },
+      { id: 'bottom-right', label: 'Bottom right' },
+      { id: 'centre', label: 'Centre' }
+    ]
+    return (
+      <section className="burn-in-options" data-testid="export-burn-in">
+        <h3>Review copy</h3>
+        <p className="muted small">
+          Burn-in is off by default and never changes a normal export. When anything below is on, the suggested file name includes “Review copy”.
+        </p>
+        <Checkbox
+          label="Burn-in on this export"
+          checked={b.enabled}
+          onChange={(v) => setBurnIn({ enabled: v })}
+          testId="export-burn-in-enable"
+        />
+        {b.enabled && (
+          <>
+            <label className="field">
+              <span>Timecode</span>
+              <select
+                aria-label="Timecode burn-in"
+                value={b.timecode}
+                onChange={(e) => setBurnIn({ timecode: e.target.value as BurnInTimecodeMode })}
+                data-testid="export-burn-in-timecode"
+              >
+                <option value="off">Off</option>
+                <option value="project">Project timecode</option>
+                <option value="source">Source timecode</option>
+              </select>
+            </label>
+            {b.timecode !== 'off' && (
+              <Checkbox
+                label="Drop-frame (29.97 / 59.94)"
+                checked={b.dropFrame}
+                onChange={(v) => setBurnIn({ dropFrame: v })}
+                title="Uses a semicolon before the frame field on 29.97 and 59.94. Other rates stay non-drop."
+              />
+            )}
+            <div className="burn-in-checks" data-testid="export-burn-in-names">
+              <Checkbox label="Clip / file name" checked={b.clipName} onChange={(v) => setBurnIn({ clipName: v })} />
+              <Checkbox label="Scene name" checked={b.sceneName} onChange={(v) => setBurnIn({ sceneName: v })} />
+            </div>
+            <label className="field">
+              <span>Free text</span>
+              <input
+                value={b.freeText}
+                maxLength={200}
+                placeholder="Optional note on every frame"
+                onChange={(e) => setBurnIn({ freeText: e.target.value })}
+                data-testid="export-burn-in-free"
+              />
+            </label>
+            <label className="field">
+              <span>Info position</span>
+              <select aria-label="Burn-in info position" value={b.infoPosition} onChange={(e) => setBurnIn({ infoPosition: e.target.value as BurnInCorner })}>
+                {corners.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <h4>Watermark</h4>
+            <label className="field">
+              <span>Text</span>
+              <input
+                value={b.watermark.text}
+                maxLength={200}
+                placeholder="Optional watermark text"
+                onChange={(e) => setBurnIn({ watermark: { ...b.watermark, text: e.target.value } })}
+                data-testid="export-burn-in-wm-text"
+              />
+            </label>
+            <div className="field">
+              <span>Image</span>
+              {/* M7: chosen in the system file dialog (pictures only, never protected items); never typed. */}
+              <div className="row">
+                <span className="muted small" title={b.watermark.imagePath || undefined} data-testid="export-burn-in-wm-image">
+                  {b.watermark.imagePath ? b.watermark.imagePath.split(/[\\/]/).pop() : 'None'}
+                </span>
+                <Button
+                  data-testid="export-burn-in-wm-image-pick"
+                  aria-label="Choose watermark image"
+                  title="Choose a PNG, JPG, WebP or BMP picture for the watermark"
+                  onClick={async () => {
+                    const file = await pickWatermarkImage()
+                    if (file) setBurnIn({ watermark: { ...b.watermark, imagePath: file } })
+                  }}
+                >
+                  Choose…
+                </Button>
+                {b.watermark.imagePath && (
+                  <Button data-testid="export-burn-in-wm-image-clear" onClick={() => setBurnIn({ watermark: { ...b.watermark, imagePath: '' } })}>
+                    Clear
+                  </Button>
+                )}
+              </div>
+            </div>
+            <label className="field">
+              <span>Position</span>
+              <select
+                aria-label="Watermark position"
+                value={b.watermark.position}
+                onChange={(e) => setBurnIn({ watermark: { ...b.watermark, position: e.target.value as BurnInCorner } })}
+              >
+                {corners.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {/* Edited in percent, stored as 0–1 fractions (no project/export format change). */}
+            <div data-testid="export-burn-in-wm-size">
+              <Slider
+                label="Size"
+                value={watermarkFractionToPercent(b.watermark.size)}
+                min={5}
+                max={100}
+                step={1}
+                reset={12}
+                format={(v) => `${v} %`}
+                onChange={(v) => setBurnIn({ watermark: { ...b.watermark, size: watermarkPercentToFraction(v, b.watermark.size, 5, 100) } })}
+              />
+            </div>
+            <div data-testid="export-burn-in-wm-opacity">
+              <Slider
+                label="Opacity"
+                value={watermarkFractionToPercent(b.watermark.opacity)}
+                min={0}
+                max={100}
+                step={5}
+                reset={35}
+                format={(v) => `${v} %`}
+                onChange={(v) => setBurnIn({ watermark: { ...b.watermark, opacity: watermarkPercentToFraction(v, b.watermark.opacity, 0, 100) } })}
+              />
+            </div>
+            {burnInActive(b) && (
+              <p className="muted small" data-testid="export-burn-in-review-name">
+                Suggested name includes “Review copy”.
+              </p>
+            )}
+          </>
+        )}
+        <InfoTip topic="Review copy burn-in">
+          Labels are drawn the same way in Preview (while these settings are on) and in the exported file. Timecode uses the project rate, including 23.976 and drop-frame 29.97.
+        </InfoTip>
+      </section>
+    )
+  }
+
   function exportShellAdvancedAfter(): React.JSX.Element | null {
     if (cur !== 'after') return null
     return (
@@ -984,6 +1158,7 @@ export function ExportSetup(props: Props): React.JSX.Element {
           {exportShellAdvancedAudio()}
           {exportShellAdvancedBatch()}
           {exportShellAdvancedRange()}
+          {exportShellAdvancedReview()}
           {exportShellAdvancedAfter()}
           {exportShellAdvancedTech()}
         </div>

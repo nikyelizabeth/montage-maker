@@ -14,7 +14,7 @@ import { MAX_INSERT_KIND } from '../src/shared/audioGraph'
 import { bounceLatency, chooseBounceMode } from '../src/shared/music/realtimeBounce'
 import { DeviceController, readRoundTripChunks } from '../src/main/audioDevices'
 import { AudioService, devServiceBinaryPath, nativeServiceOptions } from '../src/main/audioService'
-import { findRoundTrip, makeImpulse } from '../src/shared/audioRoundTrip'
+import { UNSTABLE_PING_ADVICE, findRoundTrip, makeImpulse, pingConsensus } from '../src/shared/audioRoundTrip'
 import type { DeviceChoice } from '../src/shared/audioDevices'
 import type { MusicInsert } from '../src/shared/audioInserts'
 
@@ -93,6 +93,85 @@ test('ping: impulse on the send pair, recorded on the return input; result retur
   ctl.allowMeasure = () => false
   const during = await ctl.pingHardwareInsert(3, 1)
   assert.ok(!during.ok && /Stop recording/.test(during.error))
+})
+
+// 3715c1a: a fake service whose n-th ping returns the impulse at lags[n] (null = silent recording).
+function pingService(lags: (number | null)[]) {
+  const total = 48064
+  const recs = lags.map((lag) => {
+    const rec = new Float32Array(total)
+    if (lag !== null) makeImpulse(64).forEach((v, i) => (rec[lag + i] = v * 0.4))
+    return rec
+  })
+  let ping = -1
+  const svc = {
+    status: 'ready' as const,
+    pings: () => ping + 1,
+    ensureStarted: async () => true,
+    request: async (r: unknown) => {
+      const q = r as Req
+      if (q.type === 'openDevice') return { ok: true, result: { state: 'open', backend: q['backend'], outputId: q['outputId'], inputId: q['inputId'], sampleRate: q['sampleRate'], bufferFrames: q['bufferFrames'], xruns: 0 } }
+      if (q.type !== 'measureRoundTrip') return { ok: false, error: 'unexpected' }
+      const off = (q['offset'] as number | undefined) ?? 0
+      if (q['offset'] === undefined) ping++
+      const rec = recs[Math.min(ping, recs.length - 1)]!
+      const n = Math.min(8000, total - off)
+      return { ok: true, result: { frames: total, sampleRate: 48000, offset: off, count: n, data: Buffer.from(rec.buffer, off * 4, n * 4).toString('base64') } }
+    }
+  }
+  return svc
+}
+async function pingWith(lags: (number | null)[]) {
+  const svc = pingService(lags)
+  const ctl = new DeviceController(svc as never, 'fake')
+  let writes = 0
+  ctl.roundTripStore = { read: async () => null, write: async () => { writes++ } }
+  assert.equal((await ctl.open({ backend: 'asio', outputId: 'Focusrite USB ASIO', inputId: 'Focusrite USB ASIO', sampleRate: 48000, bufferFrames: 256 })).ok, true)
+  const r = await ctl.pingHardwareInsert(3, 1)
+  return { r, pings: svc.pings(), writes }
+}
+
+test('pingConsensus: 3 agreeing pings within 1 sample win (median); otherwise wait until 5, then name the spread', () => {
+  assert.deepEqual(pingConsensus([812, 812, 812]), { ok: true, samples: 812, attempts: 3, silent: 0 })
+  assert.equal(pingConsensus([812, 812]), null, 'keep pinging')
+  assert.equal(pingConsensus([812, 900, 812, 1253]), null, 'keep pinging')
+  assert.deepEqual(pingConsensus([812, 900, 812, 1253, 812]), { ok: true, samples: 812, attempts: 5, silent: 0 })
+  assert.deepEqual(pingConsensus([813, 812, 812]), { ok: true, samples: 812, attempts: 3, silent: 0 }, 'within 1 sample agrees')
+  assert.deepEqual(pingConsensus([null, 812, null, 812, 812]), { ok: true, samples: 812, attempts: 5, silent: 2 })
+  const bad = pingConsensus([812, 900, 1253, null, null])
+  assert.ok(bad && !bad.ok)
+  if (bad && !bad.ok) {
+    assert.equal(bad.reason, 'unstable')
+    assert.equal(bad.silent, 2)
+    assert.equal(bad.error, `The round trip changed between measurements (812..1253 samples). 2 of 5 pings came back silent. ${UNSTABLE_PING_ADVICE}`)
+  }
+  const none = pingConsensus([null, null, null, null, null])
+  assert.ok(none && !none.ok && none.reason === 'silent' && none.silent === 5)
+  const one = pingConsensus([null, 812, null, null, null])
+  assert.ok(one && !one.ok && /Only 1 of 5 pings came back/.test(one.error))
+  // the 3715c1 shared-mode evidence (9641/9994/9997/10085 + silent) is refused
+  const shared = pingConsensus([9641, null, 9994, 9997, 10085])
+  assert.ok(shared && !shared.ok && /9641\.\.10085/.test(shared.error))
+  // the exclusive-mode evidence (10127 x N) passes after 3
+  assert.deepEqual(pingConsensus([10127, 10127, 10127]), { ok: true, samples: 10127, attempts: 3, silent: 0 })
+})
+
+test('ping through the controller: stops after 3 identical, refuses disagreeing pings, never stores a device round trip', async () => {
+  const same = await pingWith([812, 812, 812, 812, 812])
+  assert.equal(same.r.ok, true, JSON.stringify(same.r))
+  if (same.r.ok) assert.equal(same.r.value.samples, 812)
+  assert.equal(same.pings, 3, 'stops early after 3 identical')
+  const mixed = await pingWith([812, 900, 812, 1253, 812])
+  assert.equal(mixed.r.ok, true, JSON.stringify(mixed.r))
+  if (mixed.r.ok) assert.equal(mixed.r.value.samples, 812)
+  assert.equal(mixed.pings, 5)
+  const unstable = await pingWith([812, 900, 1253, null, null])
+  assert.ok(!unstable.r.ok)
+  if (!unstable.r.ok) assert.match(unstable.r.error, /changed between measurements \(812\.\.1253 samples\)\. 2 of 5 pings came back silent\. Use an exclusive-mode or ASIO device/)
+  assert.equal(unstable.pings, 5)
+  const silent = await pingWith([null, null, null, null, null])
+  assert.ok(!silent.r.ok && /No signal came back\. Check that outputs 3-4/.test(silent.r.error))
+  for (const x of [same, mixed, unstable, silent]) assert.equal(x.writes, 0, 'the device round trip store is untouched')
 })
 
 const rtExe = path.join(process.cwd(), 'native', 'audio-service', 'build', 'Release', process.platform === 'win32' ? 'mm-rt-test.exe' : 'mm-rt-test')

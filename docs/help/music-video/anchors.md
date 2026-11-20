@@ -16,11 +16,21 @@ Changing the tempo is one undo step: **Undo (Music)** puts the tempo and every m
 
 Each switch is one undo step (**Change clip anchor**). A clip on a locked track cannot be switched; unlock the track first.
 
+![Inspector Clip tab with Anchor set to Musical](images/anchors-clip.png)
+
+## Try it (tutorial step)
+1. Open or create a Music project with at least one library audio clip (Musical by default).
+2. Select the clip → lower panel **Clip** → set **Anchor** to Absolute. Confirm Start (seconds) did not change.
+3. Change the project tempo. The Absolute clip stays put; a Musical clip on the same track moves with the beat.
+4. Switch the Absolute clip back to Musical (still no jump), change tempo again, and use **Undo (Music)** once to restore the previous tempo and clip positions together.
+
+This is the music-side anchor step usable today. Syncing picture moments to musical positions (J1 stage 5) stays on its own journey when Music Video sync ships.
+
 ## Not available yet
 - Locking picture moments (video clips) to musical positions is handled by the picture timing rules, not by this page.
 
 ## Shortcuts
-None.
+None. Use Ctrl K → **Clip anchor…** to jump to the field.
 
 ## Limits and troubleshooting
 - Only clips in the music section follow tempo changes; picture clips do not move when you change the tempo.
@@ -30,4 +40,4 @@ None.
 The Anchor control sits in the Inspector Clip tab, with the other per-clip fields; it is shown at every interface level.
 
 ## Evidence
-`test/tempoAnchorRetime.test.ts` covers the tempo behaviour (musical clips move, absolute clips stay, invalid tempo refused, one undo step). `test/musicClipAnchor.test.ts` covers the switch (both directions, start unchanged, tempo change after the switch, unknown clip, locked track, undo label). Screenshots of the Anchor control are not captured yet.
+`test/tempoAnchorRetime.test.ts` covers the tempo behaviour (musical clips move, absolute clips stay, invalid tempo refused, one undo step). `test/musicClipAnchor.test.ts` covers the switch (both directions, start unchanged, tempo change after the switch, unknown clip, locked track, undo label). Harness `planning/app/checks/r14-anchor-ui.mjs` (`pass: true`): switch Musical↔Absolute with start unchanged, Ctrl K finds **Clip anchor…**, shots in all seven themes at 1366×768 plus Mirage / Light / High contrast at 960×540 (200%-equivalent).

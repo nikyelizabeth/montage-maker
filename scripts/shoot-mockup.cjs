@@ -8,6 +8,12 @@ const { pathToFileURL } = require('node:url')
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--') && !/electron(\.exe)?$/i.test(a) && !a.endsWith('shoot-mockup.cjs'))
 const [board, statesArg, themesArg = 'mirage,light', sizesArg = '1366x768,1920x1080'] = args
+// Optional --out=<file.png>: exact output path for a single shot (one state, one theme, one size), e.g. a concept board PNG.
+const outArg = process.argv.find((a) => a.startsWith('--out='))?.slice(6)
+if (outArg && (statesArg.includes(',') || themesArg.includes(',') || sizesArg.includes(',') || !/\.png$/i.test(outArg))) {
+  console.error('--out=<file.png> needs exactly one state, one theme and one size')
+  process.exit(2)
+}
 if (!board || !statesArg) {
   console.error('usage: npm run mockup:shoot -- <board.html> <states> [themes] [sizes]')
   process.exit(2)
@@ -35,7 +41,7 @@ app.whenReady().then(async () => {
         }
         await new Promise((r) => setTimeout(r, 400))
         const img = await win.webContents.capturePage()
-        fs.writeFileSync(`${base}-${state}-${theme}-${w}x${h}.png`, img.toPNG())
+        fs.writeFileSync(outArg ? path.resolve(outArg) : `${base}-${state}-${theme}-${w}x${h}.png`, img.toPNG())
         win.destroy()
         n++
       }

@@ -54,6 +54,8 @@ export interface MusicDetection {
   tempo: TempoResult | null
   key: KeyResult | null
   chords: ChordSegment[]
+  /** R14-beats: onsets and bar downbeats (absent on results made before it). */
+  structure?: BeatStructure
 }
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : Number.isFinite(v) ? v : 0)
@@ -328,6 +330,68 @@ function tempoFrom(nov: Float64Array, rate: number, factor: number, length: numb
   return { bpm, confidence: Math.round(t.confidence * 1000) / 1000, beats }
 }
 
+// ---- onsets and downbeats (R14-beats) -----------------------------------------------------------------------------------
+
+export interface BeatStructure {
+  /** Sorted onset sample positions (peaks of the same onset strength the tempo uses). */
+  onsets: number[]
+  /** Beats per bar the downbeats were computed for. */
+  beatsPerBar: number
+  /** Sorted sample positions of every bar's first beat (a subset of the tempo beats). Empty without a tempo. */
+  downbeats: number[]
+  /** 0..1: how much stronger the chosen downbeat phase is than the average phase. 0 = no preference. */
+  downbeatConfidence: number
+}
+
+/** Local maxima of the onset strength above `threshold`, at least `minGapFrames` apart (the stronger one wins). */
+function pickOnsetPeaks(nov: Float64Array, threshold: number, minGapFrames: number): number[] {
+  const out: number[] = []
+  for (let t = 1; t < nov.length - 1; t++) {
+    const v = nov[t]
+    if (v < threshold || v < nov[t - 1] || v <= nov[t + 1]) continue
+    const last = out.length ? out[out.length - 1] : -1
+    if (last >= 0 && t - last < minGapFrames) {
+      if (v > nov[last]) out[out.length - 1] = t
+      continue
+    }
+    out.push(t)
+  }
+  return out
+}
+
+/**
+ * Onsets and bar downbeats of mono `samples`. Downbeats group the detected `beats` in `beatsPerBar` and pick the phase
+ * whose beats carry the largest mean onset strength (an accent on beat 1; no timbre or harmony model). `beats` come
+ * from `detectTempo`, or are the user's corrected grid; with none, only onsets are returned.
+ */
+export function detectBeatStructure(samples: ArrayLike<number>, sampleRate: number, beats: readonly number[] | null, beatsPerBar = 4): BeatStructure {
+  checkInput(samples, sampleRate)
+  const bpb = Math.max(1, Math.min(16, Math.floor(beatsPerBar)))
+  const { x, factor, rate } = decimate(samples, sampleRate)
+  const nov = onsetEnvelope(x, rate)
+  const fr = rate / ONSET_HOP
+  const toSample = (frame: number): number => Math.round((frame + ONSET_LEAD_HOPS) * ONSET_HOP * factor)
+  const onsets = pickOnsetPeaks(nov, 0.15, Math.max(1, Math.round(fr * 0.05))).map(toSample).filter((s) => s >= 0 && s < samples.length)
+  const none = { onsets, beatsPerBar: bpb, downbeats: [] as number[], downbeatConfidence: 0 }
+  if (!beats || beats.length < bpb) return none
+  const strength = (s: number): number => {
+    const c = Math.round(s / (ONSET_HOP * factor)) - ONSET_LEAD_HOPS
+    let m = 0
+    for (let j = c - 2; j <= c + 2; j++) if (j >= 0 && j < nov.length && nov[j] > m) m = nov[j]
+    return m
+  }
+  const sum = new Array<number>(bpb).fill(0)
+  const cnt = new Array<number>(bpb).fill(0)
+  beats.forEach((b, i) => { sum[i % bpb] += strength(b); cnt[i % bpb]++ })
+  const mean = sum.map((s, i) => (cnt[i] ? s / cnt[i] : 0))
+  let phase = 0
+  for (let i = 1; i < bpb; i++) if (mean[i] > mean[phase] + 1e-9) phase = i
+  const avg = mean.reduce((a, b) => a + b, 0) / bpb
+  const downbeatConfidence = bpb === 1 || !(mean[phase] > 0) ? 0 : clamp01((mean[phase] - avg) / mean[phase])
+  const downbeats = beats.filter((_b, i) => i % bpb === phase)
+  return { onsets, beatsPerBar: bpb, downbeats, downbeatConfidence: Math.round(downbeatConfidence * 1000) / 1000 }
+}
+
 // ---- chroma, key and chords -------------------------------------------------------------------------------------------
 
 const CHROMA_N = 4096
@@ -491,5 +555,6 @@ export function detectMusic(samples: ArrayLike<number>, sampleRate: number): Mus
   const frames = chromaFrames(x, rate)
   const key = keyFromChroma(sumChroma(frames))
   const chords = chordsFrom(frames, factor, samples.length, sampleRate, tempo && tempo.confidence > 0.05 ? tempo.beats : null)
-  return { sampleRate, tempo, key, chords }
+  const structure = detectBeatStructure(samples, sampleRate, tempo && tempo.confidence > 0.05 ? tempo.beats : null)
+  return { sampleRate, tempo, key, chords, structure }
 }

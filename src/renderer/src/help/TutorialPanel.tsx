@@ -410,6 +410,9 @@ export function TutorialPanel({
                   {!results.length && <li className="muted">Nothing found for “{query}”.</li>}
                 </ul>
                 <h4 className="help-shortcuts-heading">Offline reference</h4>
+                <p className="muted small" data-testid="help-offline-list-note">
+                  Showing 40 of {offlineHelpPages().length} · type above or use Ctrl K to find the rest.
+                </p>
                 <ul className="tutorial-list" aria-label="Offline help pages" data-testid="help-offline-list">
                   {offlineHelpPages()
                     .slice()
@@ -458,7 +461,7 @@ export function TutorialPanel({
         )}
       </div>
       <p className="help-footer" data-testid="help-footer">
-        Works offline · guided topics and Markdown pages ship with the app · no network
+        Works offline · guides ship with the app
       </p>
     </aside>
   )

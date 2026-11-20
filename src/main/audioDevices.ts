@@ -25,7 +25,7 @@ import { MAX_ROUND_TRIP_INPUT, MAX_ROUND_TRIP_OUTPUT, MAX_SWEEP_FRAMES, type Aud
 import { HW_INSERT_MAX_LATENCY } from '../shared/audioInserts'
 import { CONV_IR_MAX_SECONDS } from '../shared/music/convIr'
 import { SWEEP_DEFAULTS, deconvolve, levelVerdict, makeSweep, onsetFrame, peakDb, sweepSpecProblem, type LevelVerdict, type SweepSpec } from '../shared/music/spaceMeasure'
-import { findMeasured, findRoundTrip, makeImpulse, normalizeRoundTrips, storeRoundTrip, type MeasuredRoundTrip, type RoundTripKey } from '../shared/audioRoundTrip'
+import { findMeasured, findRoundTrip, makeImpulse, normalizeRoundTrips, pingConsensus, storeRoundTrip, type MeasuredRoundTrip, type PingConsensus, type PingSample, type RoundTripKey } from '../shared/audioRoundTrip'
 import type { AudioService } from './audioService'
 
 type Svc = Pick<AudioService, 'ensureStarted' | 'request' | 'status'>
@@ -317,14 +317,38 @@ export class DeviceController {
    * R12b-hardware-inserts ping: plays the impulse on the hardware insert's send pair (`sendOutput`, 1-based first output) and
    * records its return input (`returnInput`), so the round trip through the outboard gear is measured. The result is only
    * returned (the insert stores it with the device rate it was measured at); it never replaces the device's own round trip.
+   * 3715c1a: pings up to 5 times (stops once 3 agree within 1 sample, pingConsensus); disagreeing pings are refused with
+   * the spread, because WASAPI shared mode can lose or shift the return between pings.
    */
-  async pingHardwareInsert(sendOutput: number, returnInput: number): Promise<Result<{ samples: number; sampleRate: number; confidence: number }>> {
+  async pingHardwareInsert(sendOutput: number, returnInput: number): Promise<Result<{ samples: number; sampleRate: number; confidence: number; attempts: number; silent: number; backend: string }>> {
     if (!this.allowMeasure()) return fail('Stop recording before measuring the hardware insert.')
     if (!this.roundTripKeyNow()) return fail('Open an audio device first.')
     if (!this.current.inputId) return fail('Choose an input device first: the ping records the return input.')
     if (!Number.isInteger(sendOutput) || sendOutput < 1 || sendOutput > MAX_ROUND_TRIP_OUTPUT) return fail('Choose the send outputs first.')
     if (!Number.isInteger(returnInput) || returnInput < 1 || returnInput > MAX_ROUND_TRIP_INPUT) return fail('Choose the return inputs first.')
     const rate = this.current.sampleRate!
+    const pings: PingSample[] = []
+    let confidence = 0
+    let verdict: PingConsensus | null = null
+    while (verdict === null) {
+      if (!this.allowMeasure()) return fail('Stop recording before measuring the hardware insert.')
+      if (this.current.sampleRate !== rate) return fail('The device changed sample rate during the ping. Try again.')
+      const one = await this.pingOnce(sendOutput, returnInput)
+      if (!one.ok) return one
+      pings.push(one.value ? one.value.samples : null)
+      if (one.value) confidence = Math.max(confidence, one.value.confidence)
+      verdict = pingConsensus(pings)
+    }
+    if (!verdict.ok) {
+      if (verdict.reason === 'silent') return fail(`No signal came back. Check that outputs ${sendOutput}-${sendOutput + 1} feed the device and that it returns to inputs ${returnInput}-${returnInput + 1}.`)
+      return fail(verdict.error)
+    }
+    if (verdict.samples > HW_INSERT_MAX_LATENCY) return fail('The round trip is longer than a hardware insert can compensate.')
+    return { ok: true, value: { samples: verdict.samples, sampleRate: rate, confidence, attempts: verdict.attempts, silent: verdict.silent, backend: this.current.backend ?? '' } }
+  }
+
+  /** One hardware insert ping: the found round trip, or null when no loopback signal was found (silent ping). */
+  private async pingOnce(sendOutput: number, returnInput: number): Promise<Result<{ samples: number; confidence: number } | null>> {
     const first = await this.call({ type: 'measureRoundTrip', inputChannel: returnInput, outputChannel: sendOutput })
     if (!first.ok) return first
     const rec = readRoundTripChunks(first.value)
@@ -335,9 +359,7 @@ export class DeviceController {
       if (!rec.add(more.value)) return fail('The audio engine sent a recording that could not be read.')
     }
     const r = findRoundTrip(makeImpulse(64), rec.samples)
-    if (!r.ok) return fail(`No signal came back. Check that outputs ${sendOutput}-${sendOutput + 1} feed the device and that it returns to inputs ${returnInput}-${returnInput + 1}.`)
-    if (r.samples > HW_INSERT_MAX_LATENCY) return fail('The round trip is longer than a hardware insert can compensate.')
-    return { ok: true, value: { samples: r.samples, sampleRate: rate, confidence: r.confidence } }
+    return { ok: true, value: r.ok ? { samples: r.samples, confidence: r.confidence } : null }
   }
 
   /**

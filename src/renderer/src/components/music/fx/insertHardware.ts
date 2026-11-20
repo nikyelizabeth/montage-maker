@@ -44,15 +44,23 @@ export function roundTripWarning(samples: number, measuredRate: number, deviceRa
   return undefined
 }
 
-export type PingResult = { ok: true; samples: number; sampleRate: number } | { ok: false; error: string }
+export type PingResult = { ok: true; samples: number; sampleRate: number; backend?: string } | { ok: false; error: string }
+
+/** 3715c1a: WASAPI shared mode can lose or shift the return between pings (Scarlett evidence), so the ping row warns there. */
+export const SHARED_MODE_PING_WARNING = 'Shared mode can shift the round trip; exclusive or ASIO recommended'
+
+/** The warning for the open backend ('' / unknown = none). Only WASAPI shared is warned; exclusive and ASIO are sample-exact. */
+export function sharedModeWarning(backend: string | undefined): string | undefined {
+  return backend === 'wasapi-shared' ? SHARED_MODE_PING_WARNING : undefined
+}
 
 /** The main process reply of audio:pingHardwareInsert (untrusted shape: anything else is an error). */
 export function parsePingReply(r: unknown): PingResult {
-  const o = r as { ok?: unknown; value?: { samples?: unknown; sampleRate?: unknown }; error?: unknown } | null
+  const o = r as { ok?: unknown; value?: { samples?: unknown; sampleRate?: unknown; backend?: unknown }; error?: unknown } | null
   if (o && o.ok === true && o.value) {
-    const { samples, sampleRate } = o.value
+    const { samples, sampleRate, backend } = o.value
     if (typeof samples === 'number' && Number.isInteger(samples) && samples >= 0 && samples <= HW_INSERT_MAX_LATENCY && typeof sampleRate === 'number' && sampleRate > 0)
-      return { ok: true, samples, sampleRate }
+      return typeof backend === 'string' && backend ? { ok: true, samples, sampleRate, backend: backend.slice(0, 40) } : { ok: true, samples, sampleRate }
   }
   if (o && o.ok === false && typeof o.error === 'string' && o.error) return { ok: false, error: o.error }
   return { ok: false, error: 'The ping could not be read. Try again.' }

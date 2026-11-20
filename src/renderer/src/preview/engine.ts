@@ -1,4 +1,5 @@
 import { audioEvents, audioMix, loudnessKey, normalizeGain, type AudioEvent } from '../../../shared/montage/audio'
+import { focusFor, reframeAspectOf, type AspectId } from '../../../shared/montage/aspectReframe'
 import { gutterPx, panelRects, parseResolution, type PxRect } from '../../../shared/montage/layouts'
 import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
 import type { Arrangement, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
@@ -29,6 +30,8 @@ import type { ShapedKind } from '../../../shared/montage/txmath'
 import { effectiveArrangement, type FilterStep } from '../../../shared/montage/effects'
 import { dynamicIndex } from '../../../shared/montage/filters'
 import { cueAt, placeTexts, scrollOf, scrollOffset, textAlpha, textScale, type PlacedText } from '../../../shared/montage/text'
+import { burnInActive, burnInFps, burnInImageRect, burnInLinesAt, burnInNamesAt, cleanBurnIn, isBurnInImagePath } from '../../../shared/montage/burnIn'
+import { getExportDraft } from '../store/exportRequest'
 import { autoFrame, autoStart, choiceScale, type AutoState, type QualityChoice } from './quality'
 import { panelProxyKey, panelProxyRequest } from '../../../shared/panelProxy'
 import { CUT, PROXY_IMAGE_EXTS, proxyKey, type FitMode, type MediaItem, type Project, type ProxyRequest } from '../../../shared/types'
@@ -47,6 +50,8 @@ import { blurSigma, COMPOSITE, cssFilter, filterFrame, paint, type PanelPaint } 
 import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoders'
 import { transitionGL } from './transitiongl'
 import { visualAt, visualKeyframes } from '../../../shared/montage/kfVisual'
+import { combineLaneMod, modFilter, PictureModulation } from './visualModPreview'
+import type { VisualModState } from '../../../shared/music/visualModTrack'
 
 /** One clip of a panel at one frame. `want` is set for videos whose proxy is ready. */
 interface Shot {
@@ -790,8 +795,65 @@ export class PreviewEngine {
     const picture = this.renderPicture(F, frac, playing)
     const layers = this.drawLayers(F, frac, playing)
     const texts = this.drawTexts(F)
+    // Music Video: music-driven whole-picture modulation, after layers and texts as in the export.
+    this.pictureMod.apply(this.g, this.project!, F)
+    // The review-copy burn-in goes on last, unmodulated, as in the export (FIX-REVIEW-1.6.16 M4).
+    this.drawBurnIn(F)
     return picture && layers && texts
   }
+
+  private burnImage: { path: string; img: HTMLImageElement } | null = null
+  /** The burn-in watermark image (M7), loaded once per path; null until it is ready or when there is none. */
+  private burnInImage(p: string): HTMLImageElement | null {
+    const file = p.trim()
+    if (!file || !isBurnInImagePath(file) || /^mmlib:/i.test(file)) return null
+    if (this.burnImage?.path !== file) {
+      const img = new Image()
+      img.onload = () => {
+        this.dirty = true
+      }
+      img.src = mediaUrl(file)
+      this.burnImage = { path: file, img }
+    }
+    const img = this.burnImage.img
+    return img.complete && img.naturalWidth > 0 ? img : null
+  }
+
+  /** Review-copy burn-in from the export draft (same lines as export). Off when the draft has none. */
+  private drawBurnIn(F: number): void {
+    const burn = cleanBurnIn(getExportDraft().burnIn)
+    if (!burnInActive(burn) || !this.project) return
+    const [W, H] = parseResolution(this.project.render.resolution)
+    const fps = burnInFps(this.project.render.fps, this.project.render.fpsRational)
+    const names = new Map(this.project.media.map((m) => [m.id, m.name]))
+    const timeSec = frameSeconds(F, this.project.render.fps)
+    const named = burnInNamesAt(this.project.arrangement, names, timeSec, fps)
+    const lines = burnInLinesAt(burn, { frame: F, fps, ...named }, W, H)
+    const wm = this.burnInImage(burn.watermark.imagePath)
+    if (!lines.length && !wm) return
+    const g = this.g
+    const k = this.scale
+    g.save()
+    g.setTransform(k, 0, 0, k, 0, 0)
+    for (const line of lines) {
+      g.font = `${line.fontSize}px Consolas, Menlo, monospace`
+      g.textAlign = line.align === 'right' ? 'right' : line.align === 'center' ? 'center' : 'left'
+      g.textBaseline = 'top'
+      g.lineWidth = Math.max(1, Math.round(line.fontSize / 12))
+      g.strokeStyle = `rgba(0,0,0,${line.opacity})` // design-check-allow: canvas burn-in stroke matches export burn-in
+      g.fillStyle = `rgba(255,255,255,${line.opacity})` // design-check-allow: canvas burn-in fill matches export burn-in
+      g.strokeText(line.text, line.x, line.y)
+      g.fillText(line.text, line.x, line.y)
+    }
+    if (wm) {
+      // Same corner, size and opacity as the export's overlay (burnInImageRect == burnInImageOverlayXY).
+      const r = burnInImageRect(burn.watermark.position, W, H, burn.watermark.size, wm.naturalWidth, wm.naturalHeight)
+      g.globalAlpha = burn.watermark.opacity
+      g.drawImage(wm, r.x, r.y, r.w, r.h)
+    }
+    g.restore()
+  }
+  private pictureMod = new PictureModulation()
 
   // ---- Texts ----
 
@@ -1304,8 +1366,10 @@ export class PreviewEngine {
       // A panel has two video decks; inside a scene transition the other scene may need one of them.
       const free = mode.role === 'solo' || (mode.role === 'active' ? !mode.partners[i] : !mode.activeVideos.has(i))
       const j = free ? joinAt(this.laneJoins(lane).joins, L) : null
+      // Music-driven lane modulation (R14-modulation-video-c), at the output frame the export's scene window gives it.
+      const mod = this.pictureMod.laneAt(p, panel.id, sceneFrames(scene, fps).f0 + localFrame)
       const draw = (shot: Shot, deck: Deck): PanelPaint => {
-        const r = this.paintShot(i, panel, rect, framing, shot, deck)
+        const r = this.paintShot(i, panel, rect, framing, shot, deck, mod)
         if (!r.exact) inexact()
         if (r.video) videos.add(i)
         return r.paint
@@ -1343,22 +1407,36 @@ export class PreviewEngine {
     rect: PxRect,
     framing: { fit: FitMode; focusX: number; focusY: number },
     shot: Shot,
-    deck: Deck
+    deck: Deck,
+    /** The lane's music-driven modulation at this frame (none: the clip's own keyframes only). */
+    mod?: VisualModState
   ): { paint: PanelPaint; exact: boolean; video: boolean } {
     const p = this.project!
     const fps = p.render.fps
     const item = shot.item
+    // CM-6 preview: when the 9:16 / 1:1 aspect chip is chosen, use the same focus chain as the Also-make reframe export.
+    // M8: only the explicit chip reframes; a square or tall project previews with its own fit, as it exports.
+    const viewAspect: AspectId | null = reframeAspectOf(p)
+    const reframe = viewAspect
+      ? (() => {
+          const f = focusFor(shot.clip, viewAspect, framing)
+          return { fit: 'cover' as const, focusX: f.x, focusY: f.y }
+        })()
+      : framing
     const paintOf = (extra: Partial<PanelPaint>, it?: MediaItem): PanelPaint => {
       const crop = it ? shot.clip?.crop : undefined
       const size = it ? croppedSize(it.width, it.height, crop) : null
-      const fit = size ? resolveFit(framing.fit, size.w, size.h, rect.w, rect.h) : 'contain'
+      const fit = size ? resolveFit(reframe.fit, size.w, size.h, rect.w, rect.h) : 'contain'
       const blur = p.render.letterbox === 'blur' && fit === 'contain' ? blurSigma(barBlurRadius(rect.w, rect.h)) : 0
       // The export flips the clip inside its cell, then the panel's cell: together, one combined flip.
       const flip = it ? combineFlips(panel.flip, shot.clip?.flip ?? 'none') : panel.flip
       // Picture keyframes (K1d): the same sampler as the export, at the clip-local time of the frame shown.
       const vk = it ? visualKeyframes(shot.clip?.kf) : undefined
-      const kf = vk ? visualAt(vk, (shot.k ?? 0) / fps) : undefined
-      return { rect, flip, frame: null, filter: 'none', fit, focusX: framing.focusX, focusY: framing.focusY, blur, crop, ...(kf ? { kf } : {}), ...extra }
+      const clipKf = vk ? visualAt(vk, (shot.k ?? 0) / fps) : undefined
+      // The lane's modulation on top (position adds, scale/opacity multiply, rotation adds; colour/blur as a cell filter).
+      const mf = it && mod ? modFilter(mod, this.scale) : 'none'
+      const kf = it ? (combineLaneMod(clipKf, mod) ?? (mf !== 'none' ? visualAt(undefined, 0) : undefined)) : undefined
+      return { rect, flip, frame: null, filter: 'none', fit, focusX: reframe.focusX, focusY: reframe.focusY, blur, crop, ...(kf ? { kf } : {}), ...(mf !== 'none' ? { modFilter: mf } : {}), ...extra }
     }
     if (!shot.clip || !item) return { paint: paintOf({}), exact: true, video: false }
     const d = shot.clip.dynamic

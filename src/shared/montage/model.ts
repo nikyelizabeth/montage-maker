@@ -72,6 +72,12 @@ export interface ClipInstance {
   /** Part of the source picture to use, 0..1 of its width and height. */
   crop?: Rect
   /**
+   * CM-6 per-shot focus for vertical / square reframe (0..1 of the picture after `crop`).
+   * Absent keys use the panel focus, else centre. Older builds ignore it; this build stamps
+   * `requires: aspect-reframe` when any override is stored (see `aspectReframe.ts`).
+   */
+  aspectFocus?: Partial<Record<'9:16' | '1:1', { x: number; y: number }>>
+  /**
    * Resolved only (`effectiveArrangement`): how this clip takes over from the previous one.
    * Version 3 projects stored it here; it is now the clip's transition override in `effects`.
    */
@@ -143,6 +149,11 @@ export interface MusicClip {
   fadeIn?: number
   fadeOut?: number
   crossfade?: number
+  /**
+   * R14 Fit to length: curve of the crossfade INTO this piece. 'equalPower' = sin law (FFmpeg afade curve=qsin, the
+   * Music Studio's equal-power fade). Absent = linear, as before; older builds ignore it and play the crossfade linear.
+   */
+  crossfadeShape?: 'equalPower'
   /** EQ of this piece (before its track's EQ). */
   eq?: Eq | null
   /** Keyframes (volume only; times from the piece's start). */

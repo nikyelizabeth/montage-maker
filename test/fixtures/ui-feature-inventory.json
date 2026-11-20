@@ -1,13 +1,13 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 383,
-    "menuEntries": 232,
-    "withShortcut": 126,
-    "localShortcuts": 120,
-    "commandSearchOnly": 159,
+    "commands": 394,
+    "menuEntries": 235,
+    "withShortcut": 129,
+    "localShortcuts": 124,
+    "commandSearchOnly": 167,
     "dynamicMenus": 4,
-    "keyConflictsSameScope": 12
+    "keyConflictsSameScope": 14
   },
   "dynamicMenus": [
     "File > <recent>",
@@ -1265,6 +1265,59 @@
           "kind": "panel",
           "where": "Sample library › picked sample › Tempo, key & chords",
           "label": "Analyse",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "library.beatsUndo",
+      "label": "Undo beat edit",
+      "shortLabel": "Undo beat",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MusicAnalysisPanel registerCommands(beatsUndo)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Sample library › picked sample › Beats",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Undo beat edit"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Sample library › picked sample › Beats",
+          "label": "Undo beat edit",
           "via": "direct"
         }
       ],
@@ -4171,6 +4224,52 @@
       "permission": null
     },
     {
+      "id": "combined.cutToBeat",
+      "label": "Cut to beat…",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [
+        "Edit > Trim > Cut to beat…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "MusicVideoAssists.cutToBeat",
+      "owner": "shared",
+      "tiers": {
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Video assists bar",
+      "secondaryAccess": [
+        "menu",
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Cut to beat"
+      ],
+      "surfaces": [
+        {
+          "kind": "studio-bar",
+          "where": "Music Video assists bar",
+          "label": "Cut to beat",
+          "via": "direct"
+        }
+      ],
+      "permission": null
+    },
+    {
       "id": "combined.hitsApply",
       "label": "Apply hit effects",
       "shortLabel": null,
@@ -5458,6 +5557,81 @@
       "permission": null
     },
     {
+      "id": "music.exchangeSave",
+      "label": "Save exchange package…",
+      "shortLabel": "Exchange package",
+      "category": "File",
+      "menus": [
+        "File > Export > Save exchange package…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowExchangeSave",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Export > Save exchange package…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.exchangeOpen",
+      "label": "Open exchange package…",
+      "shortLabel": null,
+      "category": "File",
+      "menus": [
+        "File > Import > Open exchange package…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.openExchangePackage",
+      "owner": "music",
+      "tiers": {
+        "music": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: File > Import > Open exchange package…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
       "id": "music.audioCd",
       "label": "Audio CD…",
       "shortLabel": null,
@@ -6485,6 +6659,46 @@
           "where": "Mixer › Add routing track",
           "label": "Modulation…",
           "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
+      "id": "music.modulatePicture",
+      "label": "Modulate picture…",
+      "shortLabel": "Modulate picture",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:combined",
+        "labs:picture-modulation",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Mixer.modulatePicture",
+      "owner": "music",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Modulation dialog › modulator card (Music Video, Labs)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Modulate picture"
+      ],
+      "surfaces": [
+        {
+          "kind": "panel",
+          "where": "Modulation dialog › modulator card (Music Video, Labs)",
+          "label": "Modulate picture",
+          "via": "direct"
         }
       ],
       "permission": null
@@ -8388,6 +8602,51 @@
       ],
       "screenLabels": [],
       "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "music.fitToLength",
+      "label": "Fit to length…",
+      "shortLabel": "Fit…",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "music",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "studio:music+combined",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "Arrangement.openFitToLength",
+      "owner": "music",
+      "tiers": {
+        "music": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "music",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Music Studio audio clip menu",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Fit to length…"
+      ],
+      "surfaces": [
+        {
+          "kind": "context-menu",
+          "where": "Music Studio audio clip menu",
+          "label": "Fit to length…",
+          "via": "registry"
+        }
+      ],
       "permission": null
     },
     {
@@ -12980,6 +13239,50 @@
       "permission": null
     },
     {
+      "id": "timeline.fitMusicToVideo",
+      "label": "Fit music to video…",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "TimelineView.fitMusicToVideo",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline soundtrack piece menu",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [
+        "Fit music to video…"
+      ],
+      "surfaces": [
+        {
+          "kind": "context-menu",
+          "where": "Timeline soundtrack piece menu",
+          "label": "Fit music to video…",
+          "via": "registry"
+        }
+      ],
+      "permission": null
+    },
+    {
       "id": "timeline.handoffUse",
       "label": "Use edited audio from Music Studio",
       "shortLabel": null,
@@ -13755,6 +14058,153 @@
       "primaryLocation": "SourceMonitor/TimelineView (keyboard)",
       "secondaryAccess": [
         "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "source.markIn",
+      "label": "Mark source In",
+      "shortLabel": "Source In",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "I",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SourceMonitor.markIn",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "SourceMonitor (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "source.markOut",
+      "label": "Mark source Out",
+      "shortLabel": "Source Out",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "O",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SourceMonitor.markOut",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "SourceMonitor (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "source.clearMarks",
+      "label": "Clear source marks",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "X",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SourceMonitor.clearMarks",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "SourceMonitor (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "source.makeSubclip",
+      "label": "Create subclip from In/Out",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SourceMonitor.makeSubclip",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "SourceMonitor (keyboard)",
+      "secondaryAccess": [
         "Ctrl K"
       ],
       "screenLabels": [],

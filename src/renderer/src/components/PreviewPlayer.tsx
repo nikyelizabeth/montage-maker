@@ -5,6 +5,7 @@ import { nextShuttle, setShuttleKHeld, type ShuttleAction } from '../store/shutt
 import { stepRate } from '../../../shared/transport'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { PREVIEW_ASPECT_IDS, previewViewSize, projectForReframe, type PreviewAspectId } from '../../../shared/montage/aspectReframe'
 import { readMusic } from '../../../shared/music/model'
 import { TempoMap } from '../../../shared/music/timebase'
 import { counterBars } from '../../../shared/music/arrangementView'
@@ -19,6 +20,7 @@ import { LayerHandles } from './LayerHandles'
 import { previewDrawRefusal } from '../../../shared/montage/sceneAddPanel'
 import { AddPanelButton } from './AddPanelButton'
 import { Icon } from './icons'
+import { Button } from '../ui/Button'
 import { usePreviewPanels, type PanelActions } from './PreviewPanels'
 import { SourceMonitor } from './SourceMonitor'
 import { TrimMonitor, useTrimModeKeys } from './TrimMode'
@@ -108,6 +110,8 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
   const [addScope, setAddScope] = useState<'panel' | 'frame'>('panel')
   // "Draw panel" mode: the next drag on the picture makes a panel in the scene at the playhead.
   const [drawingPanel, setDrawingPanel] = useState(false)
+  /** CM-6 view-only aspect chips — never writes project.render.resolution. */
+  const [previewAspect, setPreviewAspect] = useState<PreviewAspectId>('16:9')
 
   useEffect(() => {
     const e = new PreviewEngine(canvas.current!, choiceScale(choice))
@@ -138,6 +142,7 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
   const zoomRef = useRef<{ zoom: number | null; stage: Size | null; out: [number, number]; fit: number }>({ zoom: null, stage: null, out: [1, 1], fit: 1 })
 
   useEffect(() => setZoom(null), [projectKey])
+  useEffect(() => setPreviewAspect('16:9'), [projectKey])
   useEffect(() => {
     const on = (): void => setFullscreen(document.fullscreenElement === wrap.current)
     document.addEventListener('fullscreenchange', on)
@@ -251,7 +256,11 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
     setPanning(false)
   }
 
-  useEffect(() => engine.current?.setProject(project), [project])
+  const viewProject = useMemo((): Project => {
+    if (previewAspect === '16:9') return project
+    return projectForReframe(project, previewAspect)
+  }, [project, previewAspect])
+  useEffect(() => engine.current?.setProject(viewProject), [viewProject])
   useEffect(() => engine.current?.setQuality(choice), [choice])
 
   useEffect(() => {
@@ -431,7 +440,9 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
     if (drawingPanel && drawWhy) setDrawingPanel(false)
   }, [drawingPanel, drawWhy])
 
-  const [outW, outH] = project.render.resolution.split('x').map(Number)
+  const viewSize = previewViewSize(project, previewAspect)
+  const outW = viewSize.width
+  const outH = viewSize.height
   const stage = avail ? stageSize(avail, outW, outH, zoom) : null
   const shown = stage ? effectiveScale(stage, outW) : 1
   const fit = avail ? fitScale(avail, outW, outH) : 1
@@ -476,6 +487,29 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
           <span className="preview-tool-label">Draw panel</span>
         </button>
         <span className="preview-corner" role="group" aria-label="Zoom, capture and view">
+        <span className="zoom-ctl" role="group" aria-label="Preview aspect" data-testid="preview-aspect-chips">
+          {PREVIEW_ASPECT_IDS.map((id) => (
+            <Button
+              key={id}
+              kind="ghost"
+              className="icon-btn"
+              selected={previewAspect === id}
+              aria-label={`Preview ${id}`}
+              data-testid={`preview-aspect-${id.replace(':', '-')}`}
+              title={
+                id === '16:9'
+                  ? 'Show the project frame (16:9). View only; does not change export resolution.'
+                  : `Preview ${id === '9:16' ? 'Vertical 9:16' : 'Square 1:1'} reframe. View only; does not change export resolution.`
+              }
+              onClick={() => {
+                setPreviewAspect(id)
+                setZoom(null)
+              }}
+            >
+              {id}
+            </Button>
+          ))}
+        </span>
         <span className="zoom-ctl" role="group" aria-label="Zoom">
           <button className="icon-btn" aria-label="Zoom out" title="Zoom the preview out (-). View only; the export is unaffected." onClick={() => zoomTo(stepZoomSnap(shown, -1, fit))}>
             −
@@ -492,7 +526,7 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
             +
           </button>
           <button className="icon-btn" aria-label="Zoom 100%" title="Show the picture at its natural output size (100%)" onClick={() => zoomTo(1)}>
-            1:1
+            100%
           </button>
         </span>
         <button
@@ -544,12 +578,12 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
       >
       <div
         className="preview-stage"
-        style={stage ? { width: stage.w, height: stage.h } : { aspectRatio: project.render.resolution.replace('x', ' / '), width: '100%' }}
+        style={stage ? { width: stage.w, height: stage.h } : { aspectRatio: `${outW} / ${outH}`, width: '100%' }}
         {...panels.dropHandlers}
       >
         <canvas ref={canvas} className="preview-canvas" aria-label="Montage preview" />
         <LayerHandles
-          project={project}
+          project={viewProject}
           time={time}
           canvas={canvas}
           onPoint={panels.onPoint}

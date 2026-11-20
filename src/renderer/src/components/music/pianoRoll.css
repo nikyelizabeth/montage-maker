@@ -18,7 +18,7 @@
 /* N3: the Mode label dims with its disabled list (same token as the shared disabled controls). */
 .instrument-freeze .instrument-bounce-mode:has(select:disabled) > .ui-label { opacity: var(--state-disabled-opacity); }
 /* N2: Sampler is its own section: it starts a new row, so the bounce status + Cancel never push it around. */
-.piano-more-body > .sampler-editor { flex-basis: 100%; }
+.piano-more-body > .sampler-editor { flex-basis: 100%; min-width: 0; }
 .instrument-freeze .instrument-bounce-mode .ui-input { inline-size: auto; }
 .instrument-freeze-status { color: var(--muted); font-size: var(--font-md); white-space: nowrap; }
 .piano-ruler { position: relative; overflow: hidden; block-size: 20px; color: var(--muted); font-size: var(--font-xs); }
