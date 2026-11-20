@@ -1,26 +1,29 @@
 ﻿## STATE (updated 2026-11-19 by Claude)
-Last commit: see git log (SEC-ephemeral-encrypted-scratch)
-Done: cp1 (scratch.ts, scratch 4/4), cp2 (earlier SEC-scratch-intermediates-* commits; markers/sealed tests), cp3 no-store (mediaProtocolNoStore 2/2), cp4 SECURITY.md items 2+3 already truthful
-Next action: run planning/app/checks/sec-scratch-previews.mjs (new Chromium-cache/app-data marker scan) once an electron.exe exists in this worktree's node_modules
-Failing: harness cannot start: no electron.exe in this worktree or main checkout (ENOENT)
+Last commit: 03fb20e92 SEC-secrets-as-bytes-renderer-fields cp2-3 (Claude)
+Done: checkpoints 1-4 (ac1dbfa79, e197f177b, 73817b96a) + renderer fields follow-up (bc975e593, 03fb20e92); stale re-promotion closed, secretBytesChannels/secretEntry/protectionDialogsBytes 8/8 pass re-run
+Next action: none, task done.
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: sonnet
-Id: SEC-ephemeral-encrypted-scratch
+Id: SEC-secrets-as-bytes-rest
 Release: 1.6.11
 Lane: A
-Size: large
-Depends: 3600s3a
-Owns: src/main/library/access.ts, src/main/privateRender.ts, src/main/thumbs.ts, src/main/proxies.ts, src/main/frameStrip.ts, src/main/animatedWebp.ts, protocol handler for mmlib (Cache-Control), tests, docs/SECURITY.md
-Must-not-touch: MMENC2 format, key handling rules
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md 3.3
+Overlap-ok: yes
+Size: medium
+Depends: none
+Owns: src/shared/secretBytes.ts, src/main/keyring.ts, kdf.ts, security.ts, projects.ts, library/protect.ts, profileRegistry.ts, src/main/index.ts (secret IPC handlers only), src/preload/index.ts (secret channels only), renderer LockScreen/SecretPad/ProjectProtection/ProtectionDialogs/SecurityDialog/SecurityReauthGate, tests
+Must-not-touch: wrap formats, KDF parameters, wrap/vault file formats
+Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 4
 
-Goal: every derived file made from protected content that must touch disk is MMENC2-encrypted under a per-session random key held only in memory (crypto-erase on lock/quit); replace `stagingTemp`, `outputStaging`, `privateJobDir` plaintext use; make thumbnails/proxies/peaks use pipes or memory instead of plaintext intermediates.
+Goal: finish SEC-secrets-as-bytes (parent 3600s3d). Done so far (commits 3682b1b38, c64bba96a): `src/shared/secretBytes.ts` (SecretInput, secretFromText/Raw/Digits, nfkcBytes, wipeSecret, withSecretBytes); KDF/wrap/unwrap/verifier accept string|Uint8Array and hash-wasm gets bytes; `security:unlock` (primary + master) sends/receives Uint8Array and wipes in preload and main. Pattern to reuse: preload converts string -> raw UTF-8 bytes for the secret channels and wipes after invoke; handler passes bytes; callee applies `nfkcBytes` and wipes in `finally`; legacy (scrypt, un-normalised) checks use the raw bytes; strings stay accepted.
 
 Checkpoints
-1. Session scratch key + helper (create/open/destroy; key destroyed on lock and quit). Done when: after lock a scratch file cannot be opened.
-2. Convert each item in the design table. Done when: marker scan test (preview, export, convert, split, thumbnails, proxies, waveform) finds no plaintext under %TEMP% or app data.
-3. `Cache-Control: no-store` on protected media responses; test that the Chromium cache holds no marker bytes.
-4. SECURITY.md "Where unencrypted copies can exist" item 2 and 3 rewritten truthfully.
+1. Remaining IPC channels as bytes: `session:unlock`/`recoverSession` (projects.ts unlockSession), `project:unlockFile/recoverFile/protect/unprotect/changePassword`, `library:protectSetup/Unlock/Recover/ChangePassword/newSeparateFolder`, `profiles:createHidden/makeHidden/makeVisible/deleteHiddenSelf`, `security:setPrimary/setMaster/setDecoy` and the `auth` string of the `security:*` settings calls, `unlockSettings`. Done when: tests (one per module family: projects, library protect, profileRegistry, security setters) show the received Uint8Array is all zero after success AND failure.
+2. Renderer: `SecretPad` keypad accumulates digits into a Uint8Array (no string; dots/length from a counter), password fields read once into bytes on submit and clear field + React state immediately; same for ProjectProtection, ProtectionDialogs, SecurityDialog, SecurityReauthGate, LockScreen master/recovery. Done when: a unit test for the pad's byte builder + ONE harness check of a lock-screen PIN unlock (desktop window mode, isolated MONTAGE_USER_DATA).
+3. Lint/test (cheap, structure not source hash): a test greps the audited modules and fails on a NEW `secret|pin|password|recoveryKey: string` field/param outside an allow-list of the remaining deliberate text paths (recovery-key text, security questions, display text), allow-list committed with a reason per entry.
+4. docs: SECURITY.md one line (strings cannot be wiped, V8 copies remain); MAP check.
+
+Manager decisions: renderer sends RAW UTF-8 (not NFKC) so legacy pre-D10 scrypt vaults still match what was typed; main applies NFKC for every newer wrap. Text stays accepted on every channel (tests/other callers) so nothing breaks.

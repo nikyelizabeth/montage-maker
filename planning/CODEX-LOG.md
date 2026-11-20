@@ -851,3 +851,4 @@
 2026-11-19 | SEC-packaged-probe-cookie-capture | Agent: claude | 019d48561 | done | stale re-promotion: cp1/cp3 already committed; npm run sec:cookie re-run PASS (value survives restart, not on disk); cp2 capture-protection needs owner-attended screenshot (no window factory added); no code changed
 2026-11-19 | SEC-protected-stream-server | Agent: Claude | 735b5b6f | done | stale re-promotion closed: already done; protectedStreams 6/6 pass re-run; no code changed
 2026-11-19 | SEC-ephemeral-encrypted-scratch | Agent: Claude | (this commit) | partial | cp1/2/4 already done by earlier commits; scratch+noStore 6/6 pass; added Chromium-cache marker scan to sec-scratch-previews.mjs, not run (no electron.exe in worktree)
+2026-11-19 | SEC-secrets-as-bytes-rest | Agent: Claude | 03fb20e92 | done | stale re-promotion closed: cp1-4 and renderer-fields follow-up already committed; secretBytesChannels/secretEntry/protectionDialogsBytes 8/8 pass re-run; no code changed
