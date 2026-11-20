@@ -27,6 +27,8 @@ import {
   isQwenOrDeepSeekCompatibleLocalId,
   mergeLocalListIds,
   preferredDiscoveredLocalIds,
+  enhanceCatalogueRows,
+  enhancePackLabel,
   preferredLocalLlmRows,
   profileIdentityCopy,
   runtimeRowFromDiscover,
@@ -168,6 +170,20 @@ test('LA-2: preferred local rows favour Qwen/DeepSeek-compatible ids', () => {
     rows.map((m) => m.id),
     ['qwen3-4b-instruct-2507-q4km', 'llama-b1234-cpu']
   )
+})
+
+test('AE-download: enhance catalogue rows are opt-in packs by id', () => {
+  const models: ModelInfo[] = [
+    { id: 'qwen3-4b-instruct-2507-q4km', role: 'llm', state: 'missing', size: 2, licence: 'Apache-2.0', licenceUrl: 'https://x', identity: 'local' },
+    { id: 'real-esrgan-x4', role: 'llm', state: 'missing', size: 67_040_989, licence: 'BSD-3-Clause', licenceUrl: 'https://x', identity: 'local' },
+    { id: 'rife49', role: 'llm', state: 'installed', size: 21_458_882, licence: 'MIT', licenceUrl: 'https://x', identity: 'local' }
+  ]
+  assert.deepEqual(
+    enhanceCatalogueRows(models).map((m) => m.id),
+    ['real-esrgan-x4', 'rife49']
+  )
+  assert.match(enhancePackLabel('real-esrgan-x4'), /Real-ESRGAN/)
+  assert.match(enhancePackLabel('rife49'), /RIFE/)
 })
 
 test('LA-2: VRAM warning is advisory and never claims a live gauge', () => {

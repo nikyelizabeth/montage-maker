@@ -119,6 +119,11 @@ export class ModelManager {
     if (!e) return { ok: false, error: 'Unknown model.' }
     if (!pinned(e)) return { ok: false, error: 'This model is not available in this build yet.' }
     if (this.active.has(e.id)) return { ok: false, error: 'This model is already downloading.' }
+    // Already verified on disk — do not re-fetch (keeps the last verified runtime; no unverified swap).
+    if (await this.isInstalled(e)) {
+      this.d.onEvent?.('model-verified')
+      return { ok: true }
+    }
     const ac = new AbortController()
     this.active.set(e.id, ac)
     this.d.onEvent?.('model-download')
