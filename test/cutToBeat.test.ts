@@ -140,6 +140,58 @@ test('scene boundaries roll onto beats; montage length unchanged; transition joi
   }
 })
 
+/** Two scenes of real clips: lane offsets as given, clip lengths per scene. */
+function twoScenes(leftDurs: number[], rightDurs: number[], rightOffset: number): Arrangement {
+  const mk = (sid: string, durs: number[], offset: number): Scene => {
+    let t = 0
+    const clips: ClipInstance[] = durs.map((d, i) => {
+      const c: ClipInstance = { id: `${sid}c${i}`, sourceId: `v${i}`, start: t, duration: d, hold: 0, filter: 'none', in: 5 }
+      t += d
+      return c
+    })
+    const len = t - offset
+    return {
+      id: sid, start: 0, duration: len, layout: { kind: 'auto-grid', count: 1 },
+      panels: [{ id: 'p1', index: 0, mirrorOf: null, flip: 'none', offset, length: t, clips, itemCount: clips.length, passLength: t }]
+    }
+  }
+  const a: Arrangement = { scenes: [mk('s1', leftDurs, 0), mk('s2', rightDurs, rightOffset)], duration: 0, mediaDuration: 0, audioDuration: 0, unusedCount: 0, generatedFrom: 't', edited: true }
+  a.scenes[1].start = a.scenes[0].duration
+  a.duration = a.scenes[0].duration + a.scenes[1].duration
+  return a
+}
+const programCuts = (a: Arrangement, i: number): number[] => {
+  const s = a.scenes[i]
+  const p = s.panels[0]
+  return p.clips.slice(0, -1).map((c) => s.start - p.offset + c.start + c.duration)
+}
+
+test('M6: a scene roll keeps the right scene’s cuts where they are (on the beat); locks refuse; earlier moves capped by lane offset', () => {
+  // Scene 2 starts at 2.3 (→ 2.5); its inner cut lands on 4.0 after step 1 and must stay there after the scene roll.
+  const a = twoScenes([2.3], [1.6, 1.4, 2], 0.3)
+  const r = cutToBeat(a, { step: 1, beats, fps: FPS }, media)
+  near(a.scenes[1].start, 2.5, frame / 2 + 1e-6)
+  for (const c of programCuts(a, 1)) near(Math.round(c * 2) / 2, c, frame / 2 + 1e-6)
+  assert.ok(r.moved >= 2)
+
+  // Locked lane in the right scene: the scene boundary is not rolled.
+  const b = twoScenes([2.3], [1.5, 2], 0.3)
+  b.scenes[1].panels[0].locked = true
+  const before = b.scenes[1].start
+  cutToBeat(b, { step: 1, beats, fps: FPS, sceneIds: ['s1', 's2'] }, media)
+  near(b.scenes[1].start, before)
+
+  // Earlier move (2.7 → 2.5) needs 0.2 s before the lane's offset 0.1: capped to whole frames within 0.1 s.
+  const c = twoScenes([2.7], [1.5, 2], 0.1)
+  const cutsBefore = programCuts(c, 1)
+  cutToBeat(c, { step: 4, beats, fps: FPS }, media)
+  assert.ok(c.scenes[1].panels[0].offset >= -1e-9)
+  for (const [i, x] of programCuts(c, 1).entries()) {
+    // Cuts move only by their own clip rolls (onto the 2 s grid) or not at all — never by the scene roll.
+    assert.ok(Math.abs(x - cutsBefore[i]!) < 1e-6 || Math.abs((x % 2) - 0) < frame / 2 + 1e-6 || Math.abs((x % 2) - 2) < frame / 2 + 1e-6, `${x}`)
+  }
+})
+
 test('alignSceneDurations and snapInsertedSceneLength put starts/ends on the grid', () => {
   const aligned = alignSceneDurations([2.3, 1.9, 2.4], beatGrid(beats, [], 4, 1), FPS)
   near(aligned.reduce((s, d) => s + d, 0), 2.3 + 1.9 + 2.4, frame)

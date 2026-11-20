@@ -22,7 +22,23 @@ import {
 } from '../src/shared/montage/generators'
 import { deriveRequires, withRequires } from '../src/shared/montage/migrate'
 import type { Arrangement } from '../src/shared/montage/model'
-import { paintGenerator } from '../src/shared/montage/generators'
+import { paintGenerator, countdownBeepsInWindow, generatorFrameSvg as frameSvg } from '../src/shared/montage/generators'
+
+test('M7: countdown beeps stay on their digits when the clip is shown from 1.5 s in (panel offset / scene trim)', () => {
+  const g = { kind: 'countdown' as const, from: 5, beep: true, twoPop: false }
+  const localStart = 1.5
+  const beeps = countdownBeepsInWindow(g, 5, 30, localStart, 3.5)
+  assert.deepEqual(beeps.map((b) => Math.round(b.at * 1000) / 1000), [0.5, 1.5, 2.5])
+  const size = { w: 64, h: 36, fps: 30 }
+  for (const b of beeps) {
+    const local = localStart + b.at
+    const digit = 5 - Math.floor(local)
+    assert.match(frameSvg(g, size, local + 0.01, 5), new RegExp(`>${digit}<`), `beep at window ${b.at} s sits on digit ${digit}`)
+  }
+  // A beep cut by the window start is shortened, not moved.
+  const cut = countdownBeepsInWindow(g, 5, 30, 1.05, 1)
+  assert.ok(Math.abs(cut[0]!.at) < 1e-9 && Math.abs(cut[0]!.duration - 0.05) < 1e-9)
+})
 
 function emptyArr(): Arrangement {
   return {

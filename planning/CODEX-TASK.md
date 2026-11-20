@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: (cp7 commit) M4 preview gate (cp1 = 6d67094e2, cp2-3 = 423becfa1, cp4 = 4478e839e, cp5/6/9 = b224abae6)
-Done: cp0, cp1 (H1 + L1), cp2 (H2), cp3 (H3), cp4 unit part (M1; harness check planning/app/checks/fix-1617-m1-ctrlk-generators.mjs to run after npm run build), cp5 (M2 gradientT + grad2 key), cp6 (M3 nullItemGraph), cp9 (M8 src/main/generatorFrames.ts dispose), cp7 (M4 previewGatePlan node-graph gate + help)
-Next action: cp8 (M5-M7 verify), cp10 lows, build + harness Ctrl K check + reshoot ce-clip-normalize (Hold slider gone) in Mirage/Light/HC, report.
+Last commit: (cp8 commit) M5-M7 (cp1 = 6d67094e2, cp2-3 = 423becfa1, cp4 = 4478e839e, cp5/6/9 = b224abae6, cp7 = a2f4dfd19)
+Done: cp0, cp1 (H1 + L1), cp2 (H2), cp3 (H3), cp4 unit part (M1; harness check planning/app/checks/fix-1617-m1-ctrlk-generators.mjs to run after npm run build), cp5 (M2 gradientT + grad2 key), cp6 (M3 nullItemGraph), cp9 (M8 src/main/generatorFrames.ts dispose), cp7 (M4 previewGatePlan node-graph gate + help), cp8 (M5 crawl travel 2W + no padX, M6 scene roll shifts right panel offsets + locks, M7 countdownBeepsInWindow; L5 fit last frame)
+Next action: cp10 lows (L4), full npm test + build, harness Ctrl K check + reshoot ce-clip-normalize (Hold slider gone) in Mirage/Light/HC, report.
 Failing: none
 Files in progress (uncommitted): none
 

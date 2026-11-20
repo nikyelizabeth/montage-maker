@@ -141,6 +141,23 @@ test('requires stamps core-edit-credits', () => {
   assert.ok(req.includes('core-edit-generators'))
 })
 
+test('M5 + L5: crawl enters from the right edge and has fully left on the last frame; no extra SVG padding; roll fully exits', () => {
+  const size = { w: 640, h: 360, fps: 30 }
+  const dur = 4
+  const n = Math.round(dur * size.fps)
+  const crawl = cleanCredits({ mode: 'crawl', timing: 'fit', rows: [{ kind: 'credit', role: 'Camera', name: 'Lee' }] })!
+  const tx = (svg: string): number => Number(/<g transform="translate\((-?[\d.]+),/.exec(svg)![1])
+  const first = creditsFrameSvg(crawl, size, 0, dur)
+  const last = creditsFrameSvg(crawl, size, (n - 1) / size.fps, dur)
+  assert.equal(tx(first), size.w, 'block starts just off the right edge')
+  assert.equal(tx(last), -size.w, 'one-frame-wide block has fully left the left edge')
+  assert.equal((first.match(/<g /g) ?? []).length, 2, 'only the mask and scroll groups (no padX group the canvas lacks)')
+
+  const roll = cleanCredits({ mode: 'roll', timing: 'fit', rows: [{ kind: 'title', text: 'End' }] })!
+  const plan = creditsScrollPlan(roll, size, dur)
+  assert.equal(creditsSubpixelOffset(roll, n - 1, plan.totalFrames, plan.travel, size.fps), plan.travel)
+})
+
 test('preview/export share offset formula across mid frames', () => {
   const spec: CreditsSpec = cleanCredits({
     mode: 'crawl',

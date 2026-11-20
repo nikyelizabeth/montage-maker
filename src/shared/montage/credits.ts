@@ -236,9 +236,14 @@ export function creditsLayoutLines(spec: CreditsSpec, viewportW: number, viewpor
  * Travel distance (px): viewport + content, same enter/leave model as `drawScrollBlock`.
  */
 export function creditsTravel(mode: CreditsMode, contentLen: number, viewportW: number, viewportH: number): number {
-  const view = mode === 'roll' ? viewportH : viewportW
-  return Math.max(0, view + contentLen)
+  // Crawl moves the block sideways; the block is one frame wide (lines centred on it), so it enters
+  // from the right edge and has fully left at 2 × width. `contentLen` is its height (REVIEW-1.6.17 M5).
+  if (mode === 'crawl') return Math.max(0, viewportW * 2)
+  return Math.max(0, viewportH + contentLen)
 }
+
+/** Bumped when the credits picture for the same spec changes (part of the segment cache key). */
+export const CREDITS_RENDER_VERSION = 2
 
 /**
  * How many frames the scroll covers, and the pixel travel.
@@ -308,7 +313,8 @@ export function creditsSubpixelOffset(
     const moved = (pxPerSec * frame) / F
     return Math.max(0, Math.min(travel, moved))
   }
-  return Math.max(0, Math.min(travel, (travel * frame) / n))
+  // Fit: the last frame (n − 1) reaches the full travel, so the credits have fully left (L5).
+  return Math.max(0, Math.min(travel, (travel * frame) / Math.max(1, n - 1)))
 }
 
 function svgEsc(s: string): string {
@@ -334,7 +340,6 @@ export function creditsFrameSvg(
   const bg = cleanHexColor(spec.background, '#000000')
   const fade = spec.fadeEdges !== false
   const columns = spec.columns !== false
-  const padX = Math.round(W * 0.08)
   const mid = W / 2
 
   let y = 0
@@ -394,12 +399,9 @@ export function creditsFrameSvg(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">` +
     fadeDefs +
     `<rect width="100%" height="100%" fill="${bg}"/>` +
+    // Same geometry as paintCredits (no extra crawl padding: the canvas has none, M5).
     `<g${maskAttr}><g transform="${transform}">` +
-    (spec.mode === 'crawl'
-      ? `<g transform="translate(${padX},0)">`
-      : '') +
     body.join('') +
-    (spec.mode === 'crawl' ? `</g>` : '') +
     `</g></g></svg>`
   )
 }

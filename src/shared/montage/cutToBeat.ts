@@ -128,23 +128,35 @@ function retime(a: Arrangement): void {
   a.edited = true
 }
 
+/** A scene the roll may not change: app-owned with an edit lock, or any of its lanes locked. */
+const sceneLocked = (s: Arrangement['scenes'][number]): boolean =>
+  !!s.owner?.lock.includes('edit') || s.panels.some((p) => !!p.locked)
+
 /**
  * Rolls the join between scene[index-1] and scene[index] by `want` seconds (positive = later). Both scenes keep at
- * least one frame; total montage length is unchanged.
+ * least one frame; total montage length is unchanged. A real roll (REVIEW-1.6.17 M6): the right scene's lanes start
+ * later (or earlier) into their own content by the same amount, so every clip cut inside it stays where it was in
+ * program time (cuts already on the beat stay there). Refused for locked scenes / lanes; an earlier move is capped
+ * by the right lanes' offsets (no lane can start before its own first frame).
  */
 function rollSceneBoundary(a: Arrangement, index: number, want: number, fps: number): number {
   if (index <= 0 || index >= a.scenes.length) return 0
   const left = a.scenes[index - 1]
   const right = a.scenes[index]
+  if (sceneLocked(left) || sceneLocked(right)) return 0
   const frame = editFrameLen(fps)
   const maxPos = Math.max(0, right.duration - frame)
-  const maxNeg = Math.max(0, left.duration - frame)
+  // Lanes with clips cannot start before their first frame; empty lanes (cards, fillers) have no limit.
+  const filled = right.panels.filter((p) => p.clips.length > 0)
+  const headroom = filled.length ? Math.min(...filled.map((p) => Math.max(0, p.offset))) : Infinity
+  const maxNeg = Math.max(0, Math.min(left.duration - frame, headroom))
   let applied = snapEditSeconds(want, fps)
   if (applied > maxPos) applied = snapEditSeconds(maxPos, fps)
-  if (applied < -maxNeg) applied = snapEditSeconds(-maxNeg, fps)
+  if (applied < -maxNeg) applied = -Math.floor(maxNeg / frame + 1e-9) * frame
   if (Math.abs(applied) < frame / 2) return 0
   left.duration = snapEditSeconds(left.duration + applied, fps)
   right.duration = snapEditSeconds(right.duration - applied, fps)
+  for (const p of right.panels) p.offset = Math.max(0, p.offset + applied)
   retime(a)
   return applied
 }

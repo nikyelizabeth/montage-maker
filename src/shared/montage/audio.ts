@@ -9,7 +9,7 @@ import type { Scoped } from './effects'
 import { clipAudible, clipSpeed } from './speed'
 import { effectiveJL, JL_EPS } from './jl'
 import { sampleKeys, shiftKeyframes, type Keyframe, type KeyframeMap } from './keyframes'
-import { BARS_TONE_DB, BARS_TONE_HZ, countdownBeeps, effectiveGenerator, generatorHasTone } from './generators'
+import { BARS_TONE_DB, BARS_TONE_HZ, countdownBeepsInWindow, effectiveGenerator, generatorHasTone } from './generators'
 import { cleanClipGate, type ClipGate } from './clipLoudness'
 
 /**
@@ -419,7 +419,8 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
                     fades: []
                   })
                 } else if (gen.kind === 'countdown') {
-                  for (const b of countdownBeeps(gen, dur0, F)) {
+                  // Clip-local beep times (like the digits), cut to the window the scene shows (M7).
+                  for (const b of countdownBeepsInWindow(gen, clip.duration, F, (w0 - f0) / F, dur0)) {
                     events.push({
                       channel: `panel:${p.index}`,
                       key: `${scene.id}:${p.index}:${clip.id}:cd-${b.at.toFixed(3)}`,
@@ -427,7 +428,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
                       synth: { hz: b.hz, levelDb: b.levelDb },
                       at: at0 + b.at,
                       in: 0,
-                      duration: Math.min(b.duration, Math.max(0, dur0 - b.at)),
+                      duration: b.duration,
                       loop: null,
                       gain,
                       fades: []

@@ -13,6 +13,7 @@ import {
   CREDITS_FEATURE,
   CREDITS_MAX_ROWS,
   CREDITS_MAX_TEXT,
+  CREDITS_RENDER_VERSION,
   cleanCredits,
   creditsFrameSvg,
   creditsLabel,
@@ -170,7 +171,7 @@ export function generatorKeyPart(g: ClipGenerator | null | undefined): string {
     case 'credits': {
       // v2 (REVIEW-1.6.17 H3): hash the whole cleaned spec so any text/speed/column/fade edit re-renders.
       const j = JSON.stringify(c.credits)
-      return `credits2:${hashString(j)}.${hashString(j, 0x9e3779b9)}`
+      return `credits2:${CREDITS_RENDER_VERSION}:${hashString(j)}.${hashString(j, 0x9e3779b9)}`
     }
   }
 }
@@ -271,6 +272,30 @@ export function countdownBeeps(g: Extract<ClipGenerator, { kind: 'countdown' }>,
     }
   }
   return out.filter((b) => b.at < clipDuration - 1e-9)
+}
+
+/**
+ * Beeps heard in a window of a countdown clip (REVIEW-1.6.17 M7). Times stay clip-local like the
+ * digits (`generatorFrameSvg` draws frame `skip + i` at clip-local seconds), so a window that starts
+ * `localStart` seconds into the clip (panel offset, scene trim) keeps each beep on its number.
+ * Returned `at` is relative to the window start; beeps cut by the window edges are shortened.
+ */
+export function countdownBeepsInWindow(
+  g: Extract<ClipGenerator, { kind: 'countdown' }>,
+  clipDuration: number,
+  fps: number,
+  localStart: number,
+  windowLen: number
+): CountdownBeep[] {
+  const end = localStart + windowLen
+  const out: CountdownBeep[] = []
+  for (const b of countdownBeeps(g, clipDuration, fps)) {
+    const s = Math.max(b.at, localStart)
+    const e = Math.min(b.at + b.duration, end)
+    if (e - s <= 1e-9) continue
+    out.push({ ...b, at: s - localStart, duration: e - s })
+  }
+  return out
 }
 
 /** Whether this generator contributes export/preview tone (not RT). */
