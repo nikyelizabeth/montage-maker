@@ -1,33 +1,38 @@
 ﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: (this commit) UIREVIEW-UI-builtin-fx-editors-dynamics-time: FAIL, fix task 3589i1a queued
-Done: 1, 2, 3
-Next action: none (task done; fix task planning/queue/3589i1a-FIX-UI-builtin-fx-editors-dynamics-time-review.md queued, then review 3589i1b)
-Failing: none
-Files in progress (uncommitted): none
+Last commit: 5763c9359 UIREVIEW-UI-builtin-fx-editors-dynamics-time: FAIL (...); fix task queue/3589i1a, then last review 3589i1b (claude-opus)
+Done: stale re-promotion closed. FIX-builtin-limiter-overload-ceiling was finished 2026-11-13 in a8179f751 (ancestor of HEAD, verified with git merge-base --is-ancestor): overload case -1.050 dBTP, TP limiter CPU 1.29 %, test-rt ALL PASSED, app stress -1.063 dBTP 21/21; report planning/reports/FIX-builtin-limiter-overload-ceiling.md (Agent: claude-opus, Result: done).
+Next action: none; runner picks the next queue file. Manager: delete any stale queue copy of this task so it is not re-promoted again.
+Failing: none (no code changed; no tests run for this closure)
+Files in progress (uncommitted): none of mine. Pre-existing dirty paths (CODEX-LOG.md, planning/app/checks/*, planning/app/shots/*, deleted ALERT-A-stray-renderer-music-folder.md, etc.) left uncommitted.
 
 # Task
 
 Status: done
+Output: already done (a8179f751)
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-UI-builtin-fx-editors-dynamics-time
+Id: FIX-builtin-limiter-overload-ceiling
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: UI-builtin-fx-editors-dynamics-time
-Owns: planning/reports/UIREVIEW-UI-builtin-fx-editors-dynamics-time.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Depends: QA-builtin-fx-song-journey-cpu-licences
+Owns: native/audio-service/src/Dsp.h (limiter only), native/audio-service/test/dsp_test.cpp, test/dspEngine.test.ts, docs/help/music/effects.md (Limits), planning/reports/FIX-builtin-limiter-overload-ceiling.md
+Must-not-touch: other insert types, graph/wire format, renderer UI
+Tests: typecheck; `node --import ./test/ts-hooks.mjs --test test/dspEngine.test.ts`; `npm run test:native` via planning/hw.ps1 test-native; planning/hw.ps1 test-rt; the harness check below
+Patent: none known
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Music Mix view, built-in effect editors part 2 (compressor, gate, limiter, delay, reverb, chorus/flanger, saturation, utility) docked in InsertStrip.
-Targets: no board exists for effect editors; judge against planning/designs/concept/MixerV2.png styling and docs/spec/ux-guidelines.md, and consistency with the 3589h editors.
-Evidence: the shots listed in planning/reports/UI-builtin-fx-editors-dynamics-time.md. If a needed shot is missing, take it via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>` (all 7 themes; 1440x900 and 1366x768).
+## Goal
+The built-in limiter must never leave the exported file above its ceiling, even against a large overload. Found by QA-builtin-fx-song-journey-cpu-licences.
 
-UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): second table for duplicate controls, look-alikes, priority tier, labels/tooltips, registry/Ctrl K access, obvious next step, clutter, 1366x768 usability, keyboard/focus, a GR meter that shows nothing honest when the engine is stopped, zero critical a11y violations.
+## Evidence (real output, 2026-11-13)
+`planning/app/checks/song-with-builtin-fx.mjs`, stress stage: four copies of a hot clip (each about -0.4 dBFS, so the sum is about +11 dB over the ceiling) on four tracks, only `Master limiter -1 dBTP` (ceiling -1, release 80 ms, look-ahead 2 ms, true peak) on the master, exported 24-bit WAV:
+`FINDING stress: master limiter alone, hot sum -> {"samplePeakDb":-0.767,"truePeakDb":-0.69}`
+Both the sample peak (0.23 dB over) and the true peak (0.31 dB over) exceed -1. With the full song chain in front of it the same limiter passes (true peak -1.051 dBTP).
 
 ## Checkpoints
-1. Read MixerV2.png and EVERY app shot yourself. Check standing owner rules in planning/CURRENT-RULES.md.
-2. Write planning/reports/UIREVIEW-UI-builtin-fx-editors-dynamics-time.md: verdict PASS or FAIL, then a table: element | reference | app | difference | severity.
-3. If any high or medium difference: write ONE fix task `planning/queue/3589i1a-FIX-UI-builtin-fx-editors-dynamics-time-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3589i, Depends: UIREVIEW-UI-builtin-fx-editors-dynamics-time) listing every difference, done-when (re-shoot + Read both images + compare), and that review `3589i1b-UIREVIEW-...-fix` must follow (last round). Then Status: done.
-4. If PASS: Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+1. Reproduce headless: add a case to `dsp_test.cpp` (true-peak limiter, -1 dBTP, 2 ms look-ahead, 80 ms release, input +11 dB over the ceiling from sample 0, with clicks): measure the output sample peak and a 4x true peak. Done when the case fails today with the numbers above.
+2. Fix inside the limiter only (for example: look-ahead window long enough for the gain ramp to reach the needed reduction before the peak, or a final hard stage that scales a block, never a clip that adds distortion unannounced). Offline == real time stays bit-identical (rt_test graph chains), no allocation in render, latency reporting stays correct (PDC). Done when the new case passes with output true peak <= ceiling + 0.01 dB, all existing dsp/rt tests pass, and the CPU of the true-peak limiter stays <= 3 % at 48 kHz / 128 frames.
+3. Re-run the harness check: the stress line reads INFO, 21/21 pass. Update the help Limits paragraph (remove the overload caveat or state the new bound). Report with real output, `Agent:`, `Result:`.
+
+## Manager decisions
+- Native DSP: this task may touch Dsp.h's limiter only. A change to defaults of the factory preset (e.g. look-ahead 2 -> 5 ms) is allowed if the limiter itself cannot reach the ceiling at 2 ms and it is stated in the report; a format change is not.
