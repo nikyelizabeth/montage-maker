@@ -25,6 +25,9 @@ ce0acdc4f (cp1), 898e99e09 (cp1b mmencOutput inputs).
 ## Not done / follow-ups
 Queue file planning/queue/3706h-SEC-scratch-intermediates-j2k-wav-cp2.md: in-app check, per-track WAV (concat needs one `-i` per entry or one sealed NUT + `-stream_loop`), segments/composites.
 
+## Stale re-promotion closed (2026-11-20, Agent: Claude)
+Re-promoted although all checkpoints already shipped on develop: cp1 JPEG 2000 sealed (ce0acdc4f, 898e99e09, ae7a2b336), cp2 per-track WAV sealed (ffb79361c), cp3 segments/composites (53d1cdd51, 8f95a13d7, 55b10f4ce; exceptions in docs/SECURITY.md). Remaining privateJobDir users: estimate, extract, jobs, library/access, privateRender. Re-run: renderAudioSealed + jpeg2000Export + laneSealed 15/15 pass, 0 fail. No code changed. Result: done
+
 ## Dirty on entry (not mine, not committed)
 test/j2kProbe.scratch.test.ts (empty stub), test/tmpMeasureFrameDrift.test.ts (untracked), many planning/ files.
 Manager: delete test/j2kProbe.scratch.test.ts (empty probe stub), test/tmpMeasureFrameDrift.test.ts if unused.

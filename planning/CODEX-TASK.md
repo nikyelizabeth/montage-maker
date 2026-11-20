@@ -1,32 +1,32 @@
 ﻿## STATE (updated 2026-11-20 by Claude)
-Last commit: b5475e4e7 SEC-scratch-intermediates-sequential: stale re-promotion closed
-Done: cp1, cp2 (this task, report); cp3 (j2k + WAV: 898e99e09, j2k-wav-cp2) and cp4 (segments/composites: sealed-segments cp2/cp3/cp3b, SECURITY.md exceptions) shipped by later tasks
+Last commit: cb70a65eb SEC-scratch-intermediates-sequential-design: stale re-promotion closed
+Done: cp1 (JPEG 2000 sealed: ce0acdc4f, 898e99e09, ae7a2b336), cp2 (per-track WAV sealed: ffb79361c), cp3 (segments/composites: sealed-segments cp2/cp3/cp3b, exceptions in SECURITY.md); re-run laneSealed+renderAudioSealed+jpeg2000Export 15/15
 Next action: none; stale re-promotion closed
 Failing: none
 Files in progress (uncommitted): none
 
 Status: done
 Model: sonnet
-Id: SEC-scratch-intermediates-sequential-design
+Id: SEC-scratch-intermediates-j2k-wav
 Release: 1.6.12
 Lane: A
 Overlap-ok: yes
 Size: large
-Depends: SEC-scratch-intermediates-sequential (cp1 table in planning/reports/SEC-scratch-intermediates-sequential.md)
-Owns: src/main/render.ts, src/main/privateRender.ts, src/main/mmencOutput.ts, src/main/scratch.ts, src/main/jpeg2000Export.ts, src/main/animatedWebp.ts, tests, docs/SECURITY.md
+Depends: SEC-scratch-intermediates-sequential-design (cp1 measurement + cp2 helpers `scratchFfmpegWrite` / `scratchFfmpegRead` in src/main/scratch.ts)
+Owns: src/main/render.ts, src/main/privateRender.ts, src/main/scratch.ts, src/main/jpeg2000Export.ts, tests, docs/SECURITY.md
 Must-not-touch: MMENC2 format, key handling rules, export defaults and output formats a user chose
 Design: planning/design/NO-PLAINTEXT-ON-DISK.md 3.3
 
-Goal: seal the export intermediates that only the next FFmpeg stage reads, smallest first, with measurement before any container change.
+Goal: use the sealed scratch helpers for the first real intermediates.
 
 Manager decisions (already made):
-- Order: (1) JPEG 2000 `j2k-intermediate` (single reader, FFV1 fits NUT/MKV), (2) per-track WAV (PCM in NUT), (3) segments/composites only if measured frame-exact.
-- A consult of `senior-engineer` once for the reader design (registry lease per file, `mmenc:` inputs in concat lists, `-protocol_whitelist`) before code.
-- Animated WebP and alpha previews stay documented exceptions unless a duration is shown to survive (sequential WebM/MOV had none).
+- Fragmented FFV1 `.mov` (`frag_keyframe+empty_moov`) measured frame-exact for concat copy + overlay (segmentContainer.test.ts), so segments/composites ARE candidates after (1) and (2).
+- Order: (1) JPEG 2000 `j2k-intermediate` (render.ts ~1718, single reader jpeg2000Export; FFV1 in NUT/MKV), (2) per-track `track_i.wav` (PCM in NUT, render.ts ~547), (3) segments/composites only with a parity test, one container at a time.
+- One `senior-engineer` consult before (1) on the reader design (the writer/reader helpers exist: `scratchFfmpegWrite`, `scratchFfmpegRead`; concat lists with `mmenc:` inputs still need `-protocol_whitelist` + per-file key pipes, which `scratchFfmpegRead` already does for `-i` inputs only).
+- Animated WebP and alpha previews stay documented exceptions.
 - Never change a user's chosen output format. Public-safe FFV1 `.mov` segments keep the 1/90000 timescale.
 
 Checkpoints
-1. Measure: fragmented MOV/MP4 (`frag_keyframe+empty_moov`) for segments: concat + overlay frame counts equal to today's (extend `segmentContainer.test.ts`). Done when: test output quoted; result decides (3).
-2. Reader side: helper that gives a sealed scratch file as an `mmenc:` input for one FFmpeg run (lease released after). Done when: unit test with the real FFmpeg round trip.
-3. JPEG 2000 intermediate and per-track WAV on sealed scratch. Done when: marker scan test for an export reading protected content, preview/export parity test green, one in-app export check, SECURITY.md updated.
-4. Segments/composites per cp1 result, or documented exception. Done when: grep shows the remaining `privateJobDir` callers equal the SECURITY.md exceptions.
+1. JPEG 2000 intermediate on sealed scratch. Done when: marker-scan test for an export reading protected content, preview/export parity test green, one in-app export check, SECURITY.md updated.
+2. Per-track WAV on sealed scratch. Done when: same tests, samples equal (framemd5 / sample hash) to today.
+3. Segments/composites (fragmented MOV or MP4) with concat-list reader, or documented exception. Done when: grep shows the remaining `privateJobDir` callers equal the SECURITY.md exceptions.
