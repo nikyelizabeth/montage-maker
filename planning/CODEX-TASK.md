@@ -1,40 +1,38 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: 628b2ccdd R12a-G3-CLAP-native-modes-gui cp5 (cp1-3 dcfefb27d, cp4 efb798157); this session only closes the re-promoted task
-Done: cp1, cp2, cp3, cp4, cp5 (verified on HEAD: 628b2ccdd is an ancestor; Main.cpp .clap under MM_CLAP, clapSlotService.test.ts, G4 request present)
-Next action: none (task done; checkpoint 3 waits for G4 approval)
+Last commit: f9eb32f1c UIREVIEW-R12b-dither-src: FAIL (2 medium), fix task 3711c1a queued (Claude); fix landed via lane B (85a22b921, 7784507b8)
+Done: cp1, cp2, cp3 (original run); re-promotion check: fix verified in source + post-fix shots, verdict PASS after fix
+Next action: none (task done; manager writes SIGNOFF)
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
+
 Status: done
-Overlap-ok: yes (1.6.12 audio/native work)
 Model: opus
 Agents: claude-opus
-Id: R12a-G3-CLAP-native-modes-gui
+Id: UIREVIEW-R12b-dither-src
 Release: 1.6.12
 Lane: A
-Size: medium
-Depends: R12a-G3-CLAP-native (commits 609cfd0d7 cp1, 88afbca76 cp2 part); CLAP SDK in artifacts/clap-sdk (present, 1.2.10)
-Owns: native/audio-service/**/clap*, native/audio-service/**/Clap*, native/audio-service/src/PluginHost.cpp (CLAP branch only), native/audio-service/src/Main.cpp (plugin path validator + sandboxed stage name: accept .clap only when the service build has MM_CLAP), native/audio-service/CMakeLists.txt (CLAP fixture/test targets only), test/**/clap*, planning/approvals/G4-CLAP-plugin-format-REQUEST.md, planning/reports/R12a-G3-CLAP-native-modes-gui.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c; planning/queue-hold; src/shared/plugins/pluginState.ts format field and slotActions CLAP filter (G4 not approved yet); GPL SDKs; the VST3 path behaviour
+Size: small
+Depends: R12b-dither-src
+Owns: planning/reports/UIREVIEW-R12b-dither-src.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 Patent: none known
-Tests: npm run typecheck; test/native/clapHostNative.test.ts + test/native/clapScanNative.test.ts + test/native/pluginHostNative.test.ts + test/native/pluginGroupNative.test.ts; npm run test:native; full npm test + npm run build before the last commit
 
-## Goal
-Finish checkpoint 2 of R12a-G3-CLAP-native (original text: planning/roadmap/tasks/R12a-G3-CLAP-native-original.md) and prepare checkpoint 3.
+# Goal
+UI reviewer. You did NOT build this change; review it strictly and independently. Screen: File > Export > Mix as audio fileâ€¦, Advanced view, Audio group. R12b added two selects: **Sample rate** (project rate or 44.1/48/88.2/96/176.4/192 kHz; MP3 rates above 48 kHz disabled) and **Channels** (Stereo / Mono), and removed the old "Sample rate: 48 kHz (project)" hint line (the "?" popover now stands alone under Channels).
+Target: there is no board for this dialog's Advanced audio group; judge against the existing export window (planning/designs/concept/ export boards if any match, otherwise consistency with the surrounding controls) and docs/spec/ux-guidelines.md.
+Evidence: planning/app/shots/r12b-dither-src-mirage-1366x768.png, r12b-dither-src-light-1366x768.png and planning/reports/R12b-dither-src.md. Re-shoot or add themes/sizes with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/r12b-dither-src.mjs` (all-themes rule: check every theme you can switch with data-skin, 1440x900 and 1366x768).
+
+UX check (owner philosophy 2026-11-08): duplicate controls; unclear labels; the lone "?" button placement; priority tier (rate/channels are Secondary, inside Advanced); small-window (1366x768) usability; keyboard/focus; the footer summary agrees with the choices; Normal view goals are unaffected (a converted rate/mono reads as Custom).
 
 ## Checkpoints
-1. Isolation modes + real time. Extend native/audio-service/test/clap_host_test.cpp: the CLAP fixture in Shared / Grouped / Individual group hosts (copy the GroupCtl usage of test/plugin_group_test.cpp) next to the VST3 stub gain, and a paced real-time run (Pacer pattern of plugin_host_test.cpp). Done when: mm-clap-host-test prints ALL PASSED with each mode exercised and a CLAP crash in a group blames only the CLAP unit (add a MirageStubClapPCRASH variant that crashes in process after 0.5 s).
-2. Events. Fixture gets one automatable param (id 7 "gain", 0..1) and a note-port instrument class; test: parameter changes at block offsets reach the plugin sample-accurately (block split path), note on/off arrive at their offsets (CLAP dialect), a MIDI-dialect plugin gets CLAP_EVENT_MIDI. Done when: the native test checks exact sample positions.
-3. Editor. Fixture gains a gui ext (Win32 child window, fixed size 320x200, can_resize false); test the editor protocol through the host as test/plugin_host_test.cpp testEditor does (shown, moved, hidden, closed, rect reported). Done when: test passes in desktop mode (MM_TEST_WINDOW_MODE=desktop; never foreground).
-4. Service path. Main.cpp plugin path validator (line ~1018 `endsWithIgnoreCase(".vst3")`) and the sandboxed stage-name check (~545) accept `.clap` only when built with MM_CLAP (add mm_clap_configure(mm_audio_service)); test through the service (pluginSlotService pattern) that a CLAP slot loads. App side stays dark (no .clap discovery in pluginScanIpc, slots still filter CLAP).
-5. G4 request for checkpoint 3: write planning/approvals/G4-CLAP-plugin-format-REQUEST.md (add 'CLAP' to PluginRef.format, lift the installedFromRows CLAP filter, missing-CLAP reopen non-destructive, migration none: additive enum value, old builds see an unknown format -> keep blob byte-for-byte). Do NOT implement checkpoint 3 until approved.
+1. Read EVERY app shot yourself (Read the images). Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, help text out of the way, tokens/typography, all themes). Done when every shot is listed in the report as read.
+2. Write planning/reports/UIREVIEW-R12b-dither-src.md: verdict PASS or FAIL, then a table: element | expected | app | difference | severity (high/medium/low). Done when the report exists with the table.
+3. If any high or medium difference: write ONE fix task `planning/queue/3711c1a-FIX-R12b-dither-src-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns: src/renderer/src/components/music/RenderMixDialog.tsx + the parent's Owns, Depends: UIREVIEW-R12b-dither-src) listing every difference, the done-when (re-shoot + Read both images + compare). Review-loop cap: no second UIREVIEW after the fix unless a real (blocking/major) defect remains. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
 
-## Manager decisions (already made)
-- CLAP uid = CLAP- + 32 upper-case hex of SHA-256(UTF-8 id) (src/ClapUid.h), shared by scanner and host.
-- CMake MM_CLAP_HOSTING=AUTO: CLAP is built when a verified SDK is in artifacts/clap-sdk (DOWNLOADED.txt + version 1.x >= 1.2.0); ON fails closed; clean checkouts without the SDK build VST3 only. `mm-plugin-scanner --formats` says which.
-- The app keeps CLAP dark: listPluginFiles discovers .clap only with { clap: true }; pluginScanIpc passes VST3 folders only. Turn it on only after the scanner reports CLAP and checkpoint 3 is approved.
-- CLAP state is the plugin's own bytes (no JUCE wrapper); the plugin's state->load decides refusal.
-- CLAP input and output buffers are kept separate (input copied to a scratch buffer), no in-place assumption.
-- request_restart (port/latency change outside activate) is ignored for now; latency is read after activate and when the plugin calls latency.changed.
-- Real installed CLAP plugins only with MM_REAL_PLUGIN_TESTS=1 (owner-attended).
+## Manager decisions (already made by the builder, R12b-dither-src)
+- Conversion happens on the control side (src/main/exportResample.ts), not in the audio service; dither is the last step. Not a review subject for this UI task.
+- Goal picks reset rate/mono to project/stereo, so Normal goals never silently change rate.
