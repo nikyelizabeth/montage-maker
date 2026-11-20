@@ -3,6 +3,12 @@
 Agent: claude-opus
 Result: partial (cp1 + cp3 done; cp2 engine follower -> planning/queue/3712dbb-R12b-EP2-modulation-follower-engine.md)
 
+## Re-promotion note (2026-11-20, claude-opus)
+Task was promoted again after completion. cp1 43d546d92 and cp3 397a858b0 on HEAD; cp2 landed through 3712dbb (a9e0c4272,
+66c3c7788; `git merge-base --is-ancestor 66c3c7788 HEAD` exit 0). Re-run: modulation, modulationEngine, modulationOverlay,
+modulationFollower, pluginParamList: tests 36, pass 36, fail 0. Follow-ups 3712dbb1 (UIREVIEW) and 3712dbc already queued;
+no new task, no code change. Result: done.
+
 Journey status: Music Studio creator journey unchanged (no regression); the slot's Automate menu and the Modulate picker now
 name a hosted plugin's parameters ("Automate Gain", "Bass · Stub Param · Gain") instead of only "Parameter <id>".
 
