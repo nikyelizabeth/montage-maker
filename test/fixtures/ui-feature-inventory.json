@@ -1,13 +1,13 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 390,
+    "commands": 394,
     "menuEntries": 235,
-    "withShortcut": 126,
-    "localShortcuts": 120,
-    "commandSearchOnly": 163,
+    "withShortcut": 129,
+    "localShortcuts": 124,
+    "commandSearchOnly": 167,
     "dynamicMenus": 4,
-    "keyConflictsSameScope": 12
+    "keyConflictsSameScope": 14
   },
   "dynamicMenus": [
     "File > <recent>",
@@ -14058,6 +14058,153 @@
       "primaryLocation": "SourceMonitor/TimelineView (keyboard)",
       "secondaryAccess": [
         "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "source.markIn",
+      "label": "Mark source In",
+      "shortLabel": "Source In",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "I",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SourceMonitor.markIn",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "SourceMonitor (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "source.markOut",
+      "label": "Mark source Out",
+      "shortLabel": "Source Out",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "O",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SourceMonitor.markOut",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "SourceMonitor (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "source.clearMarks",
+      "label": "Clear source marks",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": "X",
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SourceMonitor.clearMarks",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "SourceMonitor (keyboard)",
+      "secondaryAccess": [
+        "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "source.makeSubclip",
+      "label": "Create subclip from In/Out",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "project-writable"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "SourceMonitor.makeSubclip",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "SourceMonitor (keyboard)",
+      "secondaryAccess": [
         "Ctrl K"
       ],
       "screenLabels": [],

@@ -1842,6 +1842,34 @@
     "local": false,
     "menu": []
   },
+  "source.markIn": {
+    "shortcut": "I",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "source.markOut": {
+    "shortcut": "O",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "source.clearMarks": {
+    "shortcut": "X",
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
+  "source.makeSubclip": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": true,
+    "menu": []
+  },
   "storage.open": {
     "shortcut": null,
     "also": [],

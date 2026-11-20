@@ -2,8 +2,8 @@
 // and every key shared between local commands is a documented focus-group resolution.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { COMMANDS, commandById } from '../src/shared/commands.ts'
-import { acceleratorId, parseAccelerator } from '../src/shared/accelerator.ts'
+import { COMMANDS, commandById } from '../src/shared/commands'
+import { acceleratorId, parseAccelerator } from '../src/shared/accelerator'
 
 /** Release actions → registry command ids (the keyboard-only walk uses these). */
 const RELEASE_ACTIONS: Record<string, string> = {

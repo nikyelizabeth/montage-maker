@@ -39,8 +39,8 @@ export const NO_PARAMS: ParamsSchema = { type: 'object', properties: {}, require
  */
 const EXPOSED_CATEGORIES: ReadonlySet<string> = new Set(['View', 'Window', 'Help', 'Playback', 'Timeline', 'Edit'])
 
-/** Inside an exposed category but held back until reviewed: browser, plugin insert/relink/preset/load, recording/arming/microphone, device setup, picture output, frame capture, settings surfaces. */
-const HELD_ID = /^browser\.|^file\.newBrowserWindow$|^music\.(insertPlugin|plugin[A-Z]|fxOpenEditor|fxSavePreset|fxImportIr)|^music\.(record|deviceSetup|talkback|armTrack|measureRoom|punch[A-Z]\w*|addVca|addMacro|modulation|modulatePicture)$|^timecodeSync\.|^output\.|^player\.captureFrame$|^prefs\.|^security\./
+/** Inside an exposed category but held back until reviewed: browser, plugin insert/relink/preset/load, recording/arming/microphone, device setup, picture output, frame capture, settings surfaces, source-monitor marks and subclip (CE-keyboard-first: held until an automation review). */
+const HELD_ID = /^browser\.|^file\.newBrowserWindow$|^music\.(insertPlugin|plugin[A-Z]|fxOpenEditor|fxSavePreset|fxImportIr)|^music\.(record|deviceSetup|talkback|armTrack|measureRoom|punch[A-Z]\w*|addVca|addMacro|modulation|modulatePicture)$|^timecodeSync\.|^output\.|^player\.captureFrame$|^prefs\.|^security\.|^source\./
 
 /** Ids that write data out of the app or reach the network. Export dialogs can include protected media; they stay a human action. */
 const HIDDEN_ID = /export|sendTimeline|saveUnencrypted|trackTransferExport|saveAndExit|checkUpdates|reportProblem|sendFeedback|^profile\./
