@@ -227,10 +227,9 @@ export async function downloadModelFile(entryId: string, opts: DownloadOptions):
   }
 }
 
-/** One attempt: resumes from an existing `.part` when the server answers 206; otherwise starts fresh. */
-async function downloadOnce(entryId: string, opts: DownloadOptions): Promise<PinRecord | null> {
-  const { dir, file, signal } = opts
-  const pin = opts.pinMode === true
+/** Pre-flight checks for one attempt (name, pinned hash, URL, pin policy, cancel). Returns the parsed URL. */
+function validateDownloadRequest(opts: DownloadOptions, pin: boolean): URL {
+  const { file, signal } = opts
   if (!isSafeFileName(file.name)) throw new ModelDownloadError('bad-name', 'Unsafe file name')
   if (!pin && (!file.sha256 || !(file.size > 0))) throw new ModelDownloadError('unpinned', 'This model file has no pinned hash and cannot be installed')
   let url: URL
@@ -241,6 +240,44 @@ async function downloadOnce(entryId: string, opts: DownloadOptions): Promise<Pin
   }
   if (pin && !opts.policy && !isPinnableUrl(file.url, opts.role)) throw new ModelDownloadError('pin', 'Only commit-pinned Hugging Face or GitHub release URLs can be pinned')
   if (signal?.aborted) throw new ModelDownloadError('cancelled', 'Cancelled')
+  return url
+}
+
+/** Rejects a response whose declared Content-Length disagrees with the manifest or exceeds the cap. */
+function checkDeclaredSize(s: { declared: number; expected: number; cap: number; offset: number; append: boolean }): void {
+  const { declared, expected, cap, offset, append } = s
+  if (append) {
+    if (declared && expected && offset + declared !== expected) throw new ModelDownloadError('size', 'Partial size differs from the manifest')
+    if (declared && offset + declared > cap) throw new ModelDownloadError('size', 'File is larger than expected')
+  } else {
+    if (declared && declared > cap) throw new ModelDownloadError('size', 'File is larger than expected')
+    if (declared && expected && declared !== expected) throw new ModelDownloadError('size', 'File size differs from the manifest')
+  }
+}
+
+/** Verifies the computed hash (pin mode: HF x-linked-etag cross-check; otherwise the manifest hash). Returns the pin record in pin mode. */
+function verifyDownloadHash(v: { entryId: string; file: DownloadOptions['file']; url: URL; pin: boolean; sha: string; got: number; etag: string }): PinRecord | null {
+  const { entryId, file, url, pin, sha, got } = v
+  if (!pin) {
+    if (sha !== file.sha256) throw new ModelDownloadError('hash', 'Downloaded file does not match its pinned hash')
+    return null
+  }
+  const etag = v.etag.replace(/^W\//, '').replace(/"/g, '')
+  // Plan 2.3 rule (b): for Hugging Face the computed hash must equal the file's own SHA-256 (x-linked-etag).
+  // (GitHub release assets carry no such header on the download; their API digest is checked by the person copying the pin.)
+  if (url.hostname === 'huggingface.co') {
+    if (!/^[0-9a-f]{64}$/.test(etag)) throw new ModelDownloadError('pin', 'No x-linked-etag from Hugging Face; cannot cross-check the hash')
+    if (etag !== sha) throw new ModelDownloadError('pin', 'Computed SHA-256 differs from the x-linked-etag')
+  }
+  if (file.sha256 && file.sha256 !== sha) throw new ModelDownloadError('hash', 'Downloaded hash differs from the manifest')
+  return { id: entryId, file: file.name, url: file.url, size: got, sha256: sha, etag }
+}
+
+/** One attempt: resumes from an existing `.part` when the server answers 206; otherwise starts fresh. */
+async function downloadOnce(entryId: string, opts: DownloadOptions): Promise<PinRecord | null> {
+  const { dir, file, signal } = opts
+  const pin = opts.pinMode === true
+  const url = validateDownloadRequest(opts, pin)
 
   await mkdir(dir, { recursive: true })
   const expected = file.size > 0 ? file.size : 0
@@ -287,13 +324,7 @@ async function downloadOnce(entryId: string, opts: DownloadOptions): Promise<Pin
     }
 
     const declared = Number(res.headers['content-length'] ?? 0)
-    if (append) {
-      if (declared && expected && offset + declared !== expected) throw new ModelDownloadError('size', 'Partial size differs from the manifest')
-      if (declared && offset + declared > cap) throw new ModelDownloadError('size', 'File is larger than expected')
-    } else {
-      if (declared && declared > cap) throw new ModelDownloadError('size', 'File is larger than expected')
-      if (declared && expected && declared !== expected) throw new ModelDownloadError('size', 'File size differs from the manifest')
-    }
+    checkDeclaredSize({ declared, expected, cap, offset, append })
 
     const hash = createHash('sha256')
     if (append) await feedHash(hash, part)
@@ -328,18 +359,7 @@ async function downloadOnce(entryId: string, opts: DownloadOptions): Promise<Pin
     if (expected && got !== expected) throw new ModelDownloadError('size', 'Downloaded size differs from the manifest')
     if (!got) throw new ModelDownloadError('size', 'Empty download')
     const sha = hash.digest('hex')
-    let record: PinRecord | null = null
-    if (pin) {
-      const etag = (linkedEtag || String(res.headers['x-linked-etag'] ?? '')).replace(/^W\//, '').replace(/"/g, '')
-      // Plan 2.3 rule (b): for Hugging Face the computed hash must equal the file's own SHA-256 (x-linked-etag).
-      // (GitHub release assets carry no such header on the download; their API digest is checked by the person copying the pin.)
-      if (url.hostname === 'huggingface.co') {
-        if (!/^[0-9a-f]{64}$/.test(etag)) throw new ModelDownloadError('pin', 'No x-linked-etag from Hugging Face; cannot cross-check the hash')
-        if (etag !== sha) throw new ModelDownloadError('pin', 'Computed SHA-256 differs from the x-linked-etag')
-      }
-      if (file.sha256 && file.sha256 !== sha) throw new ModelDownloadError('hash', 'Downloaded hash differs from the manifest')
-      record = { id: entryId, file: file.name, url: file.url, size: got, sha256: sha, etag }
-    } else if (sha !== file.sha256) throw new ModelDownloadError('hash', 'Downloaded file does not match its pinned hash')
+    const record = verifyDownloadHash({ entryId, file, url, pin, sha, got, etag: linkedEtag || String(res.headers['x-linked-etag'] ?? '') })
     await activateVerified(part, final)
     return record
   } catch (err) {

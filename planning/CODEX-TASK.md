@@ -1,30 +1,33 @@
-﻿## STATE (updated 2026-11-20T23:10Z by claude)
-Last commit: 9af132048 FIX-REVIEW-1.6.19-ml (report commit follows)
-Done: cp1 (suites run, table in planning/reports/QA-1.6.19.md)
-Next action: run FIX-QA-1.6.19 (0600z2) then QA-1.6.19b (0600z2b); PREP-1.6.19 must wait for it.
-Failing: health:check (6 new regressions incl. clipGrade/lookPaste cycle); test:native pluginHostNative flaky; harness/qa:ui/journeys blocked: node_modules/electron/dist missing (npm rebuild refused unattended)
-Files in progress (uncommitted): none of mine
+﻿## STATE (updated 2026-11-20 by claude)
+Last commit: see git log (FIX-QA-1.6.19 cp2)
+Done: cp1 (colour cycle broken); cp2 (extractions in download.ts, App.tsx, PreviewPlayer.tsx, engine.ts; health:check OK 53 high-complexity < baseline 56; models 25/25, shuttle 7/7, typecheck clean)
+Next action: cp3 pluginHostNative flake (native/audio-service/test/plugin_host_test.cpp: wait on host event not sleeps; 5 green runs; FLAKY.md), then cp4 electron binary.
+Failing: none known
+Files in progress (uncommitted): none of mine (CODEX-TASK.md STATE only)
 
 # Task
 
-Status: blocked
+Status: ready
 Model: sonnet
 Agents: claude-opus,claude,cursor
-Id: QA-1.6.19
+Id: FIX-QA-1.6.19
 Release: 1.6.19
 Lane: A
-Size: large
-Depends: REVIEW-1.6.19, FIX-REVIEW-1.6.19-ml
-Owns: planning/reports/QA-1.6.19.md, docs/FLAKY.md, fixes only via new numbered tasks
-Must-not-touch: stable checkout/data, runner files
-Tests: npm run typecheck; npm test; npm run build; npm run build:native; npm run test:native; npm run health:check; npm run audit:release; npm run bench:budgets; npm run journeys; npm run qa:ui (PR matrix per CURRENT-RULES); nightly matrix tracked
+Size: medium
+Depends: QA-1.6.19
+Owns: src/shared/colour/clipGrade.ts, src/shared/colour/lookPaste.ts, new src/shared/colour helper module, scripts/health baseline only after review, native/audio-service/test/plugin_host_test.cpp, native/audio-service/src (plugin host restart/editor-close timing only), docs/FLAKY.md, planning/reports/FIX-QA-1.6.19.md
+Must-not-touch: stable checkout/data, runner files, encryption/keys code
+Tests: npm run typecheck; npm test; npm run health:check; npm run test:native (pluginHostNative 5 runs in a row)
 Patent: none known
-Common: COMMON.md
 
 ## Goal
-Release gate for Shared colour slice. `Result: done` only with no critical/high open. Extra: colour inspector + LUT import/export + lens + HEIC label + RAW (if shipped); preview/export parity; two profiles incl. protected (LUT/RAW derivatives encrypted); 100/125/150/200% and all themes on colour surfaces; keyboard-only walk; journeys no regression. qa-engineer at end of whole stage (Sonnet).
+Clear the blocking findings of planning/reports/QA-1.6.19.md.
 
 ## Checkpoints
-1. Automated suites + health + audit + budgets; quote counts. Done when table is in the report.
-2. In-app: journeys, qa:ui PR matrix (wait helper), protected-profile colour checks. Done when screenshots Read and findings ranked.
-3. qa-engineer review; fix tasks before prep if needed. Done when `Result: done`.
+1. Break the clipGrade <-> lookPaste dependency cycle (shared types/helpers into a third module); no behaviour change. Done when `npm run health:check` shows no cycle regression and colour tests pass.
+2. Health complexity regressions: `App::appShellShellDialogs` 44, `ProgramMonitor` 40, `paintShot` 40, `App` 49->50 reduced by extraction (no behaviour change). `models/download.ts::downloadOnce` (58) is lane B / 1.6.20 AE-download code: check whether develop's version is the lane-b one; if so extract there too or log it for that owner. Done when health:check passes; never update the baseline just to pass without recording why.
+3. Flaky `pluginHostNative` (editor relay close event; restart state in onReady): find the timing root cause (waits on host event, not sleeps), fix, 5 consecutive green runs. Never quarantine. Done when 5/5 pass; docs/FLAKY.md row updated.
+4. Electron binary: ensure `node_modules/electron/dist/electron.exe` exists in this worktree (`npm rebuild electron`, public registry/GitHub download, allowed by owner package rule); then `npm run journeys` must not log "app not ready". Done when a harness check starts the app.
+
+## Manager decisions
+- Nothing here needs the owner. Complexity fixes are extractions only.

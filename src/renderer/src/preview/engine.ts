@@ -1452,6 +1452,19 @@ export class PreviewEngine {
     }
   }
 
+  /** The clip's imported-LUT paint fields; kicks off the cube load (and a repaint) when it is not cached yet. */
+  private userLutFxOf(clip: Shot['clip']): Pick<PanelPaint, 'userLutCube' | 'userLutIntensity' | 'userLutOrder'> {
+    const ul = userLutOf(clip)
+    if (!ul.id) return {}
+    const peeked = peekUserLutCube(ul.id)
+    if (peeked === undefined) {
+      void ensureUserLutCube(ul.id).then(() => {
+        this.dirty = true
+      })
+    }
+    return { userLutCube: peeked ?? null, userLutIntensity: ul.intensity, userLutOrder: ul.order }
+  }
+
   private paintShot(
     i: number,
     panel: ScenePanel,
@@ -1518,18 +1531,8 @@ export class PreviewEngine {
       : {}
     const lensSpec = lensOf(shot.clip)
     const lensFx = hasLens({ lens: lensSpec }) ? { lens: lensSpec } : {}
-    const ul = userLutOf(shot.clip)
-    let userLutFx: Pick<PanelPaint, 'userLutCube' | 'userLutIntensity' | 'userLutOrder'> = {}
-    if (ul.id) {
-      const peeked = peekUserLutCube(ul.id)
-      if (peeked === undefined) {
-        void ensureUserLutCube(ul.id).then(() => {
-          this.dirty = true
-        })
-      }
-      userLutFx = { userLutCube: peeked ?? null, userLutIntensity: ul.intensity, userLutOrder: ul.order }
-    }
-    const fx = { filter: cssFilter(steps), steps, ...gradeFx, ...lensFx, ...userLutFx }
+    const userLutFx = this.userLutFxOf(shot.clip)
+    const fx ={ filter: cssFilter(steps), steps, ...gradeFx, ...lensFx, ...userLutFx }
     if (item.kind === 'image') {
       const url = needsProxy(item) ? this.proxies.get(item.path) : mediaUrl(item.path)
       if (url === false) return { paint: paintOf({ label: "Can't preview this photo" }), exact: true, video: false }
