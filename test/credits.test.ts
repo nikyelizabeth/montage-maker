@@ -120,7 +120,7 @@ test('generator kind credits: clean + SVG deterministic + no lavfi', () => {
   assert.equal(a, b)
   assert.match(a, /<svg/)
   assert.match(a, /Credits|Directed/)
-  assert.ok(generatorKeyPart(g).startsWith('credits:'))
+  assert.ok(generatorKeyPart(g).startsWith('credits2:'))
 })
 
 test('requires stamps core-edit-credits', () => {

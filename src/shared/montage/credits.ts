@@ -59,12 +59,16 @@ export const DEFAULT_CREDITS: CreditsSpec = {
   ]
 }
 
-const MAX_ROWS = 500
-const MAX_TEXT = 200
+export const CREDITS_MAX_ROWS = 500
+export const CREDITS_MAX_TEXT = 200
+const MAX_ROWS = CREDITS_MAX_ROWS
+const MAX_TEXT = CREDITS_MAX_TEXT
 
 function clampStr(s: unknown, max = MAX_TEXT): string {
   if (typeof s !== 'string') return ''
-  return s.replace(/\s+/g, ' ').trim().slice(0, max)
+  // Control characters are dropped (they cannot be drawn, and keep the JSON size bound in GENERATOR_JSON_MAX).
+  // eslint-disable-next-line no-control-regex
+  return s.replace(/\s+/g, ' ').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, max)
 }
 
 function clampLines(n: unknown): number {

@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: (cp1 commit) FIX-REVIEW-1.6.17-ml cp1 H1 agate without hold + L1
-Done: cp0 (deps on develop), cp1 (H1: agate no hold, ratio 20/range -24 dB, hold slider removed, real-FFmpeg test test/clipGateFfmpeg.test.ts), L1 (requires only for gate)
-Next action: checkpoint 2 (H2 credits op cap).
+Last commit: (cp2-3 commit) FIX-REVIEW-1.6.17-ml cp2-3 credits op cap + key hash (cp1 = 6d67094e2)
+Done: cp0, cp1 (H1 + L1), cp2 (H2: GENERATOR_JSON_MAX + single-generator-op batch cap in plan.ts), cp3 (H3: credits2:<hash of cleaned spec>); tests test/creditsOps.test.ts
+Next action: checkpoint 4 (M1 media.insert* in APP_COMMAND_IDS).
 Failing: none
 Files in progress (uncommitted): none
 

@@ -11,6 +11,8 @@
  */
 import {
   CREDITS_FEATURE,
+  CREDITS_MAX_ROWS,
+  CREDITS_MAX_TEXT,
   cleanCredits,
   creditsFrameSvg,
   creditsLabel,
@@ -19,6 +21,7 @@ import {
   type CreditsSpec
 } from './credits'
 import { editFrameLen, snapEditSeconds } from './edit'
+import { hashString } from './ids'
 import type { Arrangement, ClipInstance, ScenePanel } from './model'
 
 export const GENERATORS_FEATURE = 'core-edit-generators'
@@ -163,10 +166,20 @@ export function generatorKeyPart(g: ClipGenerator | null | undefined): string {
       return `grad:${c.from}:${c.to}:${c.angle ?? 90}`
     case 'countdown':
       return `cd:${c.from}:${c.beep ? 1 : 0}:${c.twoPop ? 1 : 0}`
-    case 'credits':
-      return `credits:${c.credits.mode}:${c.credits.timing ?? 'fit'}:${c.credits.rows.length}:${c.credits.background ?? '#000000'}`
+    case 'credits': {
+      // v2 (REVIEW-1.6.17 H3): hash the whole cleaned spec so any text/speed/column/fade edit re-renders.
+      const j = JSON.stringify(c.credits)
+      return `credits2:${hashString(j)}.${hashString(j, 0x9e3779b9)}`
+    }
   }
 }
+
+/**
+ * Longest `generatorJson` op argument: the JSON of the largest spec `cleanGenerator` keeps
+ * (credits: CREDITS_MAX_ROWS rows of two CREDITS_MAX_TEXT fields, every char escaped at most ×2)
+ * plus room for the row structure (REVIEW-1.6.17 H2).
+ */
+export const GENERATOR_JSON_MAX = CREDITS_MAX_ROWS * (CREDITS_MAX_TEXT * 2 * 2 + 64) + 1024
 
 export interface GenVideoSize {
   w: number

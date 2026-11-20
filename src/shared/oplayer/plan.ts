@@ -2,6 +2,7 @@ import { enablePatches, produce, produceWithPatches, type Draft, type Patch } fr
 import type { Project } from '../types'
 import { OPS, opByName } from './defs'
 import { NOTES_MAX } from '../montage/notes'
+import { GENERATOR_JSON_MAX } from '../montage/generators'
 import { MAX_BATCH_BYTES, MAX_BATCH_OPS, OPS_VERSION, type Args, type Batch, type OpCall, type OpOutcome, type OpSource, type OpsContext, type Plan, type Risk, type Spec } from './types'
 
 enablePatches()
@@ -67,8 +68,12 @@ export function parseBatch(raw: unknown): { ok: true; batch: Batch } | { ok: fal
   }
   const r = raw as Record<string, unknown>
   // A batch that only sets the project notes may carry the whole text (up to 6 bytes per character once escaped); the text itself is capped by the operation's own limit.
-  const notesOnly = Array.isArray(r.ops) && r.ops.length === 1 && (r.ops[0] as { op?: unknown } | null)?.op === 'project.notes.set'
-  if (size > (notesOnly ? NOTES_MAX * 6 + MAX_BATCH_BYTES : MAX_BATCH_BYTES)) return { ok: false, error: 'The batch is too large.' }
+  const onlyOp = Array.isArray(r.ops) && r.ops.length === 1 ? (r.ops[0] as { op?: unknown } | null)?.op : undefined
+  const notesOnly = onlyOp === 'project.notes.set'
+  // Likewise one generator op may carry a full credits list (its JSON is escaped once more here: ×2).
+  const generatorOnly = onlyOp === 'clip.insertGenerator' || onlyOp === 'clip.setGenerator'
+  const cap = notesOnly ? NOTES_MAX * 6 + MAX_BATCH_BYTES : generatorOnly ? GENERATOR_JSON_MAX * 2 + MAX_BATCH_BYTES : MAX_BATCH_BYTES
+  if (size > cap) return { ok: false, error: 'The batch is too large.' }
   if (r.v !== OPS_VERSION) return { ok: false, error: 'Unsupported operations version.' }
   if (typeof r.label !== 'string' || !r.label || r.label.length > 200) return { ok: false, error: 'The batch needs a short label.' }
   if (!Array.isArray(r.ops) || !r.ops.length || r.ops.length > MAX_BATCH_OPS) return { ok: false, error: `A batch has 1 to ${MAX_BATCH_OPS} operations.` }

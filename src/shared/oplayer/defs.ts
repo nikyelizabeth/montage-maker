@@ -2,7 +2,7 @@ import type { Draft } from 'immer'
 import { clearClipJL, JL_MAX, jlRefusal, setClipJL } from '../montage/jl'
 import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, setClipsDisabled, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
 import { applyClipNormalize, DEFAULT_CLIP_GATE, setClipGate } from '../montage/clipLoudness'
-import { cleanGenerator, insertGeneratorClip, setClipGenerator } from '../montage/generators'
+import { cleanGenerator, GENERATOR_JSON_MAX, insertGeneratorClip, setClipGenerator } from '../montage/generators'
 import {
   isMusicLane,
   lockRefusalForPanel,
@@ -503,7 +503,7 @@ const defs: OpDef[] = [
       seconds: { t: 'num', min: 0.04, max: 86_400 },
       before: { t: 'str', max: 120, optional: true },
       /** JSON of ClipGenerator (kind + params). */
-      generatorJson: { t: 'str', max: 500 }
+      generatorJson: { t: 'str', max: GENERATOR_JSON_MAX }
     },
     risk: () => 'safe',
     check: (p, a) => {
@@ -533,7 +533,7 @@ const defs: OpDef[] = [
     destructive: false,
     description: 'Change the parameters of a generator clip (or clear it back to a black filler).',
     target: 'project',
-    params: { refs: { t: 'refs', max: 200 }, generatorJson: { t: 'str', max: 500, empty: true, optional: true } },
+    params: { refs: { t: 'refs', max: 200 }, generatorJson: { t: 'str', max: GENERATOR_JSON_MAX, empty: true, optional: true } },
     risk: () => 'safe',
     check: (p, a) => {
       const bad = clipsCheck(p, refsOf(a), 'edit')
