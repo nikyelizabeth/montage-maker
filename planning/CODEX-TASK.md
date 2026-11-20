@@ -1,37 +1,38 @@
-﻿## STATE (updated 2026-11-20T13:40:00-08:00 by cursor)
-Last commit: (this commit) 1.6.13 ui: FIX-QA-1.6.13-mixer-tokens-music re-promoted after completion
-Done: cp1 tokens (ba5af79ad); cp2 music baselines (ba5af79ad); cp3 report; gallery leave-to-hold 3801z2c
-Next action: none; task done (re-promoted after completion, verified on HEAD)
+﻿## STATE (updated 2026-11-20 by claude-opus)
+Last commit: cad6c9484 1.6.12 music fx: convolution reverb user IR finish cp4 full checks (Claude)
+Done: cp1 aef8b572c, cp2 1902545f8, cp3 b0af0eba7, cp4 cad6c9484 (all on HEAD, is-ancestor exit 0); re-promoted after completion, convIr* 17/17 re-run
+Next action: none (task done; follow-up 3705a0c editor hints and UI review handled by the manager)
 Failing: none
-Files in progress (uncommitted): none of this task's (entry tree dirty: planning/app shots/checks, docs/HEALTH.md, docs/journeys/results, planning runner edits; not committed by me)
+Files in progress (uncommitted): none of this task's (entry tree dirty: planning/app shots/checks, docs/HEALTH.md, journeys results, not committed)
+
+# Task
 
 Status: done
-# Task
-Model: sonnet
-Agents: claude-opus,cursor
-Id: FIX-QA-1.6.13-mixer-tokens-music
-Release: 1.6.13
+Model: opus
+Agents: claude-opus
+Id: FEATURE-convolution-reverb-user-ir-finish
+Release: 1.6.12
 Lane: A
-Size: small
-Depends: QA-1.6.13
-Owns: src/renderer/src/components/music/mixer.css; test/ui/baselines/ for reviewed music (and optional gallery) refreshes only; planning/reports/
-Must-not-touch: native/; encryption/key vault; runner/release scripts; unrelated CSS
-Patent: none known
-Tests: typecheck; npm run qa:ui (pr) after fix; targeted visual self-check; full npm test once before last commit
-Cursor-suitable: yes
+Size: medium
+Depends: FEATURE-convolution-reverb-user-ir
+Owns: src/shared/commands.ts (one command entry), src/renderer/src/components/music/fx (ConvIrPanel, convIrImport), src/renderer/src/components/music/InsertStrip.tsx, src/renderer/src/store/convIrImport.ts, src/renderer/src/styles or fx css (only if a layout fix is needed, tokens only), test/, docs/help/music/effects.md, docs/help/music/images/, docs/THIRD-PARTY-AUDIO.md, docs/DAW-FEATURE-MATRIX.md, test/fixtures/ui-feature-inventory.json, planning/app/checks/ (one check file)
+Must-not-touch: native/third_party, protected-media store contracts, the protocol 28 `ir` wire format, stable 1.2.0 data
+Patent: none known (convolution reverb with user impulse responses is decades-old common practice)
 
-# Goal
-Clear the QA-1.6.13 blocking high (raw design tokens in mixer.css) and the music-panel visual diffs that share the same strip/meter chrome region, so PREP-1.6.13 can proceed.
+## Goal
+Finish the convolution reverb user-IR feature: the engine, main-side loading, data model and editor panel are on develop (report planning/reports/FEATURE-convolution-reverb-user-ir.md â€” read it first). What is left is discoverability (Ctrl K), real screenshots, help, and the full checks.
+
+## Manager decisions (already made, keep them)
+- Stored form: `MusicInsert.ir = { source }` naming a `MusicSource`; p7 = source (0 built-in, 1 own file). Unusable file = built-in plays + reason in the editor.
+- Wire: protocol 28 field-level `ir { clip, clip2?, channels }` on graph chain positions and setInsert (not a separate message). 4-channel IR = two picked stereo clips.
+- IPC lives in `store/convIrImport.ts` (UI-layer ratchet); views call it.
+- Never bundle third-party IRs.
 
 ## Checkpoints
-1. **High — design tokens.** Replace `font-size: 9px` on `.mx-xmeter-lab` with a shared token (e.g. `var(--font-xs)` or the closest existing meter label token). Remove the raw `#232633` fallback from `.mx-xmeter-bar` (`var(--surface-3, var(--panel-3, #232633))` → token-only, no hex). Done when: `npm run qa:ui -- --static` shows design-tokens pass (0 raw colour / 0 raw fontSize in mixer.css).
-2. **Medium — music visuals.** Region x217-687 y77-138 (and @150 equivalents) is the music chrome/strip area after 1.6.13 mixer extras. Compare harness shots to the intentional UI; if the change is deliberate, refresh **only** the failing music baselines in the same commit as the CSS fix (never blind-refresh). Gallery 0.20–0.21% rows are optional polish — refresh only if the same commit clearly owns them, else leave for queue-hold. Done when: `npm run qa:ui` (pr) has **0 high** and music visual fails are 0 (or only documented residual mediums moved to queue-hold).
-3. **Report.** Update or add `planning/reports/FIX-QA-1.6.13-mixer-tokens-music.md` with before/after counts; Agent/Result. Done when: Result done|partial with quoted qa:ui summary.
+1. Command: register "Import impulse responseâ€¦" in the shared command registry (`src/shared/commands.ts`) so it appears in Ctrl K; it opens/acts on the open convolution reverb editor (like music.fxOpenEditor). Done when: commands snapshot/registry tests pass and a jsdom/unit test finds the command.
+2. In-app harness (MM_TEST_WINDOW_MODE=desktop, isolated MM_DATA): open a project copy, add a convolution reverb, choose Own file, import a generated stereo WAV IR (test fixture written by the check, never planning/ data in tests), show the readout; also a refused 3-channel file. Screenshots 1366x768 and 1440x900 in Mirage and Light, plus one shot per remaining theme reviewed (all-themes gate). Self-check table (element | board/expectation | app | fixed/MISSING) in the report. Done when: check passes and shots are listed.
+3. Help: docs/help/music/effects.md convolution section gets the own-file steps (Own file, Import impulse responseâ€¦, limits 12 s / mono-stereo-4ch, protected projects keep it encrypted, fallback message) + real harness screenshots via `npm run help:shot`; remove the "planned" limit line; DAW-FEATURE-MATRIX row; THIRD-PARTY-AUDIO note (user files only, nothing bundled); `npm run ui:inventory` for the feature inventory.
+4. Full checks: `npm run build:native` (full, so mm-synth-test relinks), `npm run test:native`, `npm run test:rt`, full `npm test`, `npm run build`, typecheck. Known unrelated failure to re-check and report (not quarantine): test/recordingLock.test.ts "copy.every is not a function". Report planning/reports/FEATURE-convolution-reverb-user-ir-finish.md; Status done; UI review 3591a1 follows.
 
-## Manager decisions
-- Prefer token reuse over growing the raw-controls/colour allowlist (allowlist must never grow per CURRENT-RULES §6).
-- Do not start PREP-1.6.13 until this FIX lands and qa:ui pr has 0 blocking high.
-
-## Binding rules (every task)
-- Follow planning/CURRENT-RULES.md. Never quarantine security/encryption/recovery/recording-safety tests.
-- Commit: `1.6.13 ui: FIX-QA-1.6.13-mixer-tokens-music ... (<Agent>)`.
+## Commit rule
+One commit per checkpoint, subject ends with (Claude); STATE updated before every commit.
