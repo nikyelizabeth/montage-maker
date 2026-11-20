@@ -1,41 +1,48 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: f4dd56303 FIX-FEATURE-acoustic-space-designer-ui-review (task work); this re-promotion only adds a report note
-Done: cp1, cp2, cp3, cp4, cp5, UIREVIEW 221aec299, fix f4dd56303 (all on HEAD)
-Next action: none. The task is done; it was re-promoted after it was finished (see the report's re-promotion note)
-Failing: none (space* tests 19/19)
-Files in progress (uncommitted): none from this task; planning/CODEX-LOG.md working copy is cut down (manager note in report)
+Last commit: f4dd56303 FIX-FEATURE-acoustic-space-designer-ui-review (fix already on develop)
+Done: cp1-cp8 (f4dd56303); re-promotion verified, 15/15 tests re-run
+Next action: none, task done
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: 4fba4e18b, f0094097b, 2211b337e, 37907c823, f4dd56303
 Model: opus
 Agents: claude-opus
-Id: FEATURE-acoustic-space-designer-ui
-Release: 1.6.12 (owner approved 2026-11-11 19:24 PT)
+Id: FIX-FEATURE-acoustic-space-designer-ui-review
+Release: 1.6.12
 Lane: A
-Size: medium
-Depends: FEATURE-acoustic-space-designer (cp1+cp2 on develop), FIX-FEATURE-convolution-reverb-review (3705a1a, same editor panel)
-Owns: src/shared/music (spacePresets.ts, model ops for spaces), src/renderer/src/components/music/fx (ConvIrPanel + new SpaceDesigner wizard), src/renderer/src/store (space save flow), src/shared/commands.ts + commandOrganisation.ts (one command), test/, docs/help/music, planning/app/checks, planning/reports
-Must-not-touch: native/third_party, native/audio-service (protocol 29 measureSweep is done), src/main/spaceIrStore.ts encryption path (reviewed + tested; change only with a new encrypted-save test)
-Patent: none known (sine-sweep IR measurement is textbook, Farina 2000; convolution reverb already shipped)
+Size: small
+Depends: UIREVIEW-FEATURE-acoustic-space-designer-ui
+Owns: src/shared/music (spacePresets.ts, model ops for spaces), src/renderer/src/components/music/fx (ConvIrPanel + SpaceDesigner), src/renderer/src/store (spaceSave.ts), test/, docs/help/music, planning/app/checks, planning/reports
+Must-not-touch: native/, src/main/automation/, src/shared/automation/, planning/reports/fidelity/SIGNOFF.md, any baseline
+Patent: none known
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/spaceDesigner.test.tsx test/convIrPanel.test.tsx test/spaceSave.test.ts (+ the full npm test before the last commit, CSS change rule 2026-11-10 00:50)
 
-## Goal
-Finish the Acoustic Space Designer on top of what FEATURE-acoustic-space-designer delivered:
-- done already (do not redo): `src/shared/music/spaceMeasure.ts` (sweep, deconvolution, onset, level verdict), protocol 29 `measureSweep` (native + shared), `DeviceController.measureSpace`, `src/shared/music/spacePresets.ts` (SpaceEdit/SpacePreset, applySpaceEdit, encodeWavFloat32, putSpace/removeSpace/sectionSpaces/insertWithSpace/insertSpace), `src/main/spaceIrStore.ts` + `src/main/spaceDesigner.ts`, IPC `audio:space:measure|preview|save|clear`, preload `window.api.audio.space.*`.
-- this task: the project op, the picker, the wizard UI, help, harness shots.
+# Goal
+Fix the medium differences found in planning/reports/UIREVIEW-FEATURE-acoustic-space-designer-ui.md for the Measure a room wizard and the convolution reverb IR panel. Do not add features. Keep the shared Dialog/Select/Slider/SegmentedControl/Button and the tokens.
+
+## Platform fit
+- Reuses: shared Dialog (size L), Button, Select, Slider, SegmentedControl, the fx-notice status style, tokens.
+- Registers: nothing new (music.measureRoom already registered).
+- Specialised: the space overview only.
+- New shared pattern: none. If a "confirm discard" is needed, use the existing shared confirm dialog pattern.
 
 ## Checkpoints
-1. Project op: `setSpaces` music op (or extend `setInserts` with `spaces`) that adds the saved IR source + the preset (and optionally points the current convolution reverb at it) as ONE undo step "Save space". Done when a unit test shows apply + undo restore sources, spaces and the insert exactly, and the protected-project migration (migrateMusicAudio) still converts a plain space IR source (test with a plain `spaces/<sha>.wav` ref).
-2. Picker: ConvIrPanel lists the section's spaces (sectionSpaces) next to "Import impulse responseâ€¦"; choosing one = insertWithSpace; the current one shown (insertSpace). Done when a jsdom test picks a space and the insert plays it (convIrState kind user), and an IR source whose file is missing still falls back with the existing message.
-3. Wizard "Measure a roomâ€¦" (shared Dialog + tokens, ux-guidelines; command registered for Ctrl K): steps Level check (play a short 1 s sweep at the chosen level, show recordedPeakDb + verdict none/low/ok/clipping with what to fix), Sweep (length 3/6/10 s, input channel, progress, Cancel), Result (peak overview from `audio:space:measure`, edit controls trim/length/fades/normalise/reverse/low+high cut with live `audio:space:preview`, name, Save). Also "Editâ€¦" for an imported IR file is OUT of scope here (needs a decode-to-memory path): list it under Not done. Done when a jsdom test walks the three steps with a stubbed `window.api.audio.space` and Save dispatches the op of cp1.
-4. Help page docs/help/music/acoustic-space-designer.md (+ COVERAGE.md row, feature inventory row), harness check planning/app/checks/space-designer.mjs (null device with `loopbackDelayFrames` gives a real measurable "room"), screenshots 1366+1440 in all themes (all-themes gate), fidelity table in the report. Real hardware (Scarlett Solo 3rd gen loopback via hw.ps1) optional; otherwise label "hardware unverified".
-5. Full npm test + build + test:native before the last commit; queue the UIREVIEW (3705c1-UIREVIEW-FEATURE-acoustic-space-designer-ui.md, template planning/templates/UIREVIEW-TEMPLATE.md).
+1. **Result slider values (review #1, #8):** each value sits next to its own slider at 1366x768 AND 1440x900 (and does not touch the next column's label). For example, put label, slider and value in one grid row per control with a fixed value column. Done when: the result shots at both sizes, Read by you, show no value touching a neighbouring label.
+2. **Steady wizard width (review #2):** the wizard keeps one width (Dialog L) through Level check, Sweep and Result, so the frame and footer buttons do not jump. Done when: level/sweep/result shots at 1366 show the same dialog left/right edges.
+3. **IR panel row (review #3, #6, #4):** when a saved space exists, "IR source" + segmented control align to the top of their row with no empty block above. The "IR source" label is left-aligned like the other field labels. Import/Measure may wrap at 1366 but must not leave dead space. Done when: panel + saved shots at both sizes (mirage + light) show no empty block, Read and compared to the review images.
+4. **Footer consistency (U2):** every step has the same secondary-action logic. A "Cancel" (close) is always there except while measuring, when it is "Cancel measuring". Back / Measure again sit as an extra secondary, left of Cancel. Done when: the jsdom test checks the footer buttons per step.
+5. **No silent loss (U6):** closing (Ã— / Escape / Cancel) on the Result step with an unsaved measurement asks to discard (shared confirm pattern), "Keep editing" is the default focus, and the result is cleared only after "Discard". Done when: the jsdom test covers both choices.
+6. **Low items if cheap (review #5, U4):** show the verdict as a status (`fx-notice`-style with a state colour, not an input look, readable in Light). Label "Length (ms)" with a value of "All" at 0. Drop the trailing full stop in the verdict. Shoot one low-level verdict state if the harness can force it.
+7. **Keyboard check (U8):** confirm in the harness or jsdom that Tab order follows the visual order, Escape closes (through checkpoint 5 on Result), and focus returns to "Measure a roomâ€¦". Record the result.
+8. Re-shoot `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/space-designer.mjs` at 1366x768 and 1440x900 (7 themes). Read the new images, add a before/after table to planning/reports/FIX-FEATURE-acoustic-space-designer-ui-review.md, and update the help shots in docs/help/music/images if they changed.
 
-## Manager decisions (made by FEATURE-acoustic-space-designer, keep them)
-- Deconvolution runs in main (TypeScript, offline), not natively: the audio thread only plays the sweep and records (lock-free RoundTripCapture), which meets "not on the RT thread"; the native sweep generator mirrors `sweepSample` exactly (native test: max diff < 1e-6).
-- The measured IR never reaches the renderer; only a 240-bucket peak overview does. It stays in main memory until saved, and is dropped on any keyring lock.
-- Saved spaces are ordinary music sources: protected project/profile â†’ `mmaudio:` encrypted in memory (encryptChunked) + encrypted metadata, registered like recordings; plain â†’ `<data>/spaces/<sha256>.wav`. Content-addressed (same IR = same file).
-- `MusicSection.spaces` is an optional array; unknown/malformed entries are kept and not offered (never a corrupt project). Removing a preset keeps its source.
-- Mono IR per measurement (one microphone input). Stereo = two measurements combined is a later improvement, not required here.
-- Video Studio has no insert chain yet: "use from all studios" means everywhere the convolution reverb exists (Music Studio, Music Video). Record Video dialogue room matching as a follow-up idea in the report, do not build an insert chain for it here.
+A second UIREVIEW follows ONLY for blocking/major defects (owner 2026-11-13 03:33); minor polish goes to the queue-hold polish backlog.
+
+## Manager decisions (keep them)
+- The wizard is a shared Dialog portalled to the body above the effects dialog. Save points the reverb whose panel opened it at the new space (one undo step "Save space").
+- music.measureRoom stays held from the automation API (plays sound + records the microphone).
+- The null test device with a 10 ms simulated cable is the harness "room". Real-room hardware runs are optional ("hardware unverified").
+- Reviewer decision: "Measure a roomâ€¦" stays a secondary button next to Import (correct priority tier). Do not promote or move it into a menu.
