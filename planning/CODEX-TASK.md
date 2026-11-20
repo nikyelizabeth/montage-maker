@@ -1,26 +1,29 @@
 ﻿## STATE (updated 2026-11-19 by Claude)
-Last commit: 019d48561 SEC-packaged-probe-cookie-capture (Claude)
-Done: cp1 (sec:cookie PASS, re-run this session), cp3; cp2 = needs owner-attended screenshot (see report)
-Next action: none; stale re-promotion closed.
+Last commit: 735b5b6fc 1.6.11 SEC-protected-stream-server (report 83f6669a1)
+Done: checkpoints 1-5 (stale re-promotion closed; test/protectedStreams.test.ts 6/6 pass re-run)
+Next action: none, task done.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: sonnet
-Id: SEC-packaged-probe-cookie-capture
+Id: SEC-protected-stream-server
 Release: 1.6.11
 Lane: A
-Size: small
-Depends: SEC-packaged-runtime-capture-cookie
-Owns: src/main/helperMode.ts, src/main/helperSpawn.ts (probe kinds only), planning/app/checks, planning/reports, docs/SECURITY.md, tests
-Must-not-touch: encryption formats, key handling, public release/signing (owner), export defaults, FFmpeg build, `dist:stable`, fuses (GrantFileProtocolExtraPrivileges stays enabled)
+Size: large
+Depends: none
+Owns: src/main/library/access.ts, src/main/protectedPaths.ts, new src/main/protectedStreams.ts, src/main/ffmpeg.ts (input URL only), test/protectedStreams.test.ts, docs/SECURITY.md (limits section), docs/MAP.md
+Must-not-touch: MMENC2 format, key handling rules, stable data
+Design: planning/design/NO-PLAINTEXT-ON-DISK.md sections 3.1, 3.4 (read first; spike planning/spikes/crypto-io/)
 
-# Manager decisions (already made)
-- The packaged exe cannot be driven by the harness (inspector fuse off, test hooks unpackaged-only). Do NOT enable either for the check. Follow the existing `--mm-helper=<kind>` pattern (wipe/watchdog, verified by `npm run sec:helpers`): headless, no window.
-- Dev channel build only (`dist-dev/win-unpacked/Montage Maker Dev.exe`), isolated user data under %TEMP%, never foreground.
+Goal: FFmpeg/ffprobe read protected Library items through a loopback Range server (127.0.0.1, random per-input token, protocol whitelist) instead of a staged plaintext copy. Keep the temp-copy path as a fallback behind a setting for inputs that fail.
 
-# Checkpoints
-1. Helper `--mm-helper=cookie-probe` (reads its own env, isolated userData): sets a cookie with a recognisable value in a partition, flushes, exits; second run reads it back. Check script `sec-packaged-cookie.mjs` also scans the Cookies file bytes for the plain value. Done when `npm run sec:cookie` prints PASS (value survives restart, not in file) with verbatim output in the report.
-2. Capture-protection: a packaged helper creates a hidden-capture window with `setContentProtection(true)` as the lock screen does, and the check captures the desktop (existing screenshot tooling in planning/app) and asserts the window area is blank; same window with protection off is visible. If no safe automated way exists, write "needs owner-attended screenshot" in the report; do not fake. Done when both screenshot paths are in the report.
-3. Update the "Open" line in docs/SECURITY.md; unit test that unknown helper kinds are still refused.
+Manager decisions (already made): HTTP stage first, `mmenc:` later (3600s3h); token on command line accepted in stage 1; registry closes readers on lock (a key wipe alone does not stop them).
+
+Checkpoints
+1. `ProtectedStreamRegistry`: issue/revoke token, open `EncryptedReader`, per-domain close on lock/cancel, revoked flag. Done when: unit test shows a revoked/locked stream serves zero further bytes and wrong token gets 404.
+2. Server (HEAD/GET/Range, Content-Length, destroy on error). Done when: ffmpeg decodes moov-at-end and faststart clips through it (test with a small generated clip).
+3. Wire `local()` for ffmpeg/ffprobe/thumbs/proxies/peaks/split/convert; job runner marks a job failed and deletes output if its stream was revoked, even when FFmpeg exits 0. Done when: lock mid-job test fails the job and leaves no output.
+4. Leak test: marker content in a protected file never appears under %TEMP% or the app data folder during preview, export, conversion and split. Done when: the test passes and fails if the old staging path is used.
+5. SECURITY.md limit 2 updated; MAP regenerated; typecheck, relevant tests, then full npm test once at the end.
