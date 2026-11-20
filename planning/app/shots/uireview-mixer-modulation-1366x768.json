@@ -16,7 +16,7 @@
   "cards": [
     {
       "name": "LFO 1",
-      "badge": "LFO",
+      "badge": "On",
       "notices": [],
       "targets": [
         "Lead vocal · Volume",
@@ -25,8 +25,10 @@
     },
     {
       "name": "Envelope 1",
-      "badge": "Envelope",
+      "badge": "On",
       "notices": [
+        "ℹThe parameter this modulator drives was removed. The assignment is kept but not played.",
+        "ℹ",
         "The parameter this modulator drives was removed. The assignment is kept but not played."
       ],
       "targets": [
@@ -36,7 +38,7 @@
     },
     {
       "name": "Step sequence 1",
-      "badge": "Steps",
+      "badge": "On",
       "notices": [],
       "targets": [
         "Master · Volume"
@@ -44,7 +46,7 @@
     },
     {
       "name": "MIDI source 1",
-      "badge": "MIDI",
+      "badge": "On",
       "notices": [],
       "targets": [
         "Lead vocal · Pan"
@@ -54,9 +56,9 @@
   "geometry": {
     "dialog": [
       373,
-      74,
+      93,
       620,
-      621
+      583
     ],
     "win": [
       1366,
@@ -65,7 +67,7 @@
     "inside": true,
     "list": {
       "client": 461,
-      "scroll": 1429,
+      "scroll": 1437,
       "clientW": 571,
       "scrollW": 571
     },
@@ -120,7 +122,7 @@
     "trigger": "Notes on Keys",
     "signal": "Controller (CC)",
     "gone": [
-      "The parameter this modulator drives was removed. The assignment is kept but not played."
+      "ℹThe parameter this modulator drives was removed. The assignment is kept but not played."
     ]
   },
   "focusOnOpen": "select:select-one|mod-kind|Type|in|ring",
@@ -169,7 +171,7 @@
       "detail": [
         {
           "name": "LFO 1",
-          "badge": "LFO",
+          "badge": "On",
           "notices": [],
           "targets": [
             "Lead vocal · Volume",
@@ -178,8 +180,10 @@
         },
         {
           "name": "Envelope 1",
-          "badge": "Envelope",
+          "badge": "On",
           "notices": [
+            "ℹThe parameter this modulator drives was removed. The assignment is kept but not played.",
+            "ℹ",
             "The parameter this modulator drives was removed. The assignment is kept but not played."
           ],
           "targets": [
@@ -189,7 +193,7 @@
         },
         {
           "name": "Step sequence 1",
-          "badge": "Steps",
+          "badge": "On",
           "notices": [],
           "targets": [
             "Master · Volume"
@@ -197,7 +201,7 @@
         },
         {
           "name": "MIDI source 1",
-          "badge": "MIDI",
+          "badge": "On",
           "notices": [],
           "targets": [
             "Lead vocal · Pan"
@@ -211,9 +215,9 @@
       "detail": {
         "dialog": [
           373,
-          74,
+          93,
           620,
-          621
+          583
         ],
         "win": [
           1366,
@@ -222,7 +226,7 @@
         "inside": true,
         "list": {
           "client": 461,
-          "scroll": 1429,
+          "scroll": 1437,
           "clientW": 571,
           "scrollW": 571
         },
@@ -279,7 +283,7 @@
       "pass": true,
       "detail": {
         "client": 461,
-        "scroll": 1429,
+        "scroll": 1437,
         "clientW": 571,
         "scrollW": 571
       }
@@ -353,7 +357,7 @@
         "trigger": "Notes on Keys",
         "signal": "Controller (CC)",
         "gone": [
-          "The parameter this modulator drives was removed. The assignment is kept but not played."
+          "ℹThe parameter this modulator drives was removed. The assignment is kept but not played."
         ]
       }
     },
