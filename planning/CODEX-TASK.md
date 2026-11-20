@@ -1,33 +1,31 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: 7bb50f704 1.6.12 R12b-surround-lanes re-promoted after completion
-Done: cp1-cp4 (all in 5a5ea2b7c: QUIET, fixture, soak stereo/5.1/stereo 300 s each 0 xruns 0 overruns, QUIET FINISHED)
+Last commit: f4dcd12ed 1.6.12 R12b-surround-soak re-promoted after completion
+Done: cp1 + cp2 (f2c17c37a: review, 9 findings, fix task 3713c1e + polish hold 3713c1e2); fix landed in bc2dae3f7
 Next action: none; task done (re-promoted after completion, verified on HEAD)
 Failing: none
 Files in progress (uncommitted): none of this task's (entry tree dirty: planning/app, docs/HEALTH.md, docs/journeys/results, planning runner edits; not committed by me)
 
 Status: done
 # Task
-Overlap-ok: yes (inherits R12b-surround-lanes: 1.6.12 audio/native work)
+Overlap-ok: yes (review only)
 Model: opus
 Agents: claude-opus
-Id: R12b-surround-soak
+Id: UIREVIEW-R12b-surround-panner
 Release: 1.6.12
 Lane: A
 Size: small
 Depends: R12b-surround-lanes
-Owns: planning/QUIET (create; write FINISHED when done), planning/reports/R12b-surround-soak.md, planning/spikes/surround-soak/* (new soak fixture copies and logs only)
-Must-not-touch: stable checkout/data; runner/release scripts; existing planning/queue* files; native/ and src/ (measure only; a finding becomes a follow-up task); hardware settings, drivers, Focusrite Control
+Owns: planning/reports/UIREVIEW-R12b-surround-panner.md, planning/app/shots/uireview-r12b-surround-*
+Must-not-touch: everything else (review only; findings go into ONE fix task file)
 Patent: none known
-Tests: the RT soak only (QUIET mode, lanes B/C idle); no code changes, so no npm test
+Tests: in-app harness only (planning/app/checks/r12b-surround-pan.mjs, run via planning/hw.ps1 check after npm run build)
 
 # Goal
-The RT soak owed by R12b-surround-engine-ui and R12b-surround-lanes (both reports: "RT soak NOT run: needs QUIET"). Show that a surround master with surround automation lanes adds no xruns compared with the same project on a stereo master.
+One review round of the brand-new surround panner control (src/renderer/src/components/music/SurroundPanner.tsx, mounted in the track Inspector and the Song section's Master format menu) against docs/spec/ux-guidelines.md and the Mirage design standard: every theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast), 100-200 % scale, keyboard-only use (Tab to the pad, arrows, Home), screen reader names (role=slider, aria-valuetext), one undo step per gesture, taskbar-safe at 1366x768. Read the R12b-surround-engine-ui and R12b-surround-lanes reports' self-review sections first.
 
 ## Checkpoints
-1. QUIET: create planning/QUIET, wait until lanes B and C are idle (no AGENT-LOCK-B / AGENT-LOCK-C), take the hardware lock through planning/hw.ps1. Done when the soak can start uncontaminated.
-2. Fixture: a copy (in a temp folder) of a multi-track project (e.g. planning/spikes/tm/*.montage.json) with master format 5.1, every track with a surround panner and at least two tracks with azimuth lanes moving continuously; and the same project on a stereo master.
-3. Soak: the same duration, device, buffer size and worker count for both runs (the existing soak tooling used for earlier RT soaks); record xruns / overruns, worst callback and CPU. Done when both runs are logged and compared in the report (no new xruns vs stereo = pass).
-4. Write FINISHED into planning/QUIET, report `Result: done` (or a follow-up task naming the problem if the surround run shows new xruns).
+1. Run the check, add the missing themes/scales, read every shot; table of findings (severity, where, fix). Done when the report lists all findings.
+2. Put ALL findings into ONE fix task file (planning/queue/3713c1e-FIX-UIREVIEW-R12b-surround-panner.md, Status: ready); minor polish to queue-hold.
 
 ## Manager decisions
-- If QUIET cannot be reached within the session, report `Result: waiting` naming the busy lanes; do not run a contaminated soak.
+- Generic layout names only; no brand names.
