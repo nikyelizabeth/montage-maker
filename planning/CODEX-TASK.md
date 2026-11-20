@@ -1,32 +1,27 @@
 ﻿## STATE (updated 2026-11-20 by Claude)
-Last commit: see git log (1.6.17: FIX-QA-1.6.17-journeys done)
-Done: cp1 stage 4 22/22, cp2 d18 45/45, cp3 reference production 58/58, cp4 report planning/reports/FIX-QA-1.6.17-journeys.md
-Next action: none for this task; runner promotes 0400z2z QA-1.6.17 rerun
-Failing: none
-Files in progress (uncommitted): none
+Last commit: (cp1 commit pending)
+Done: cp1 (cycle broken: leaf modules frameGrid.ts, backgroundSound.ts; normalizeGain moved to clipLoudness; health:check no longer reports a NEW cycle)
+Next action: cp2 reduce complexity: TimelineView current 54->49, ClipInspector 53->48, audio.ts anon#23 48, migrate deriveRequires 48, parseTimelineView 46->44, segmentKey 42, onKeyDown 41, LibraryView browserShellMain 40 (9th, not in task text).
+Failing: health:check (8 complexity regressions, cp2)
+Files in progress (uncommitted): none after cp1 commit
 
 # Task
-Status: done
+Status: ready
 Model: sonnet
 Agents: claude-opus,claude,cursor
-Id: FIX-QA-1.6.17-journeys
+Id: FIX-QA-1.6.17-health
 Release: 1.6.17
 Lane: A
-Size: large
+Size: medium
 Depends: QA-1.6.17
 Overlap-ok: yes (manager 04:16)
-Owns: src/ (only what a verified journey bug needs); planning/app/checks/; scripts/journeys.mjs; planning/reports/FIX-QA-1.6.17-journeys.md; planning/CODEX-TASK.md; planning/CODEX-LOG.md
-Must-not-touch: native/; encryption/key vault; runner/release scripts; stable data
-Tests: npm run journeys; typecheck; relevant unit tests; full npm test once before the last commit
+Owns: src/shared/ (cycle), src/main/segmentGraph.ts; src/shared/montage/audio.ts; src/shared/montage/migrate.ts; src/shared/timelineView.ts; src/renderer/src/components/TimelineView.tsx; src/renderer/src/components/ClipInspector.tsx; planning/reports/FIX-QA-1.6.17-health.md; planning/CODEX-TASK.md; planning/CODEX-LOG.md
+Must-not-touch: native/; encryption; runner/release scripts; docs baseline `--update` without review
+Tests: npm run health:check passes; typecheck; tests covering touched files; full npm test once before the last commit
 
 # Goal
-QA-1.6.17 `npm run journeys` gave 27/46 and REGRESSION J1 stage 4 pass -> fail (12/21). Triage every FAIL (see planning/reports/QA-1.6.17.md): decide product bug vs stale harness, fix each. Never weaken a check to pass.
+`npm run health:check` failed with 8 new regressions: a new 42-file src/shared dependency cycle (background/convert/estimate/.../montage/*/types), complexity grew in TimelineView `current` 49->54, ClipInspector 48->53, parseTimelineView 44->46, new >40: montage/audio.ts anonymous#23=48, migrate.ts deriveRequires=48, segmentGraph.ts segmentKey=42, TimelineView onKeyDown=41. Behaviour-preserving extractions; find the cycle edge added since the last green baseline (git log) and break it. Do not `--update` the baseline to pass.
 
 ## Checkpoints
-1. Stage 4 regression: find the first failing check and the commit that broke it (git log); fix. Done when stage 4 is pass again.
-2. d18 music journey: recorded pitches empty, piano-roll edit, MIDI strip edit, project saved, Mix as FLAC/MP3 ("file must end in .flac"), ENOENT in daw-d18-journey.mjs walk (temp dir missing). Done when stages 1-3 and 8 stay pass and these checks pass or are shown stale with evidence.
-3. Music Video reference production (export "Add at least one photo, gif or video first", Frame rate select, sync clip). Done when no regression vs previous journeys result; J4 timeline edit passes.
-4. Report with before/after counts.
-
-## Manager decisions
-Prefix 0400z2a sorts after QA-1.6.17 and before 0400z2z rerun / PREP.
+1. Break the new cycle. Done when health:check reports cycles at baseline (11).
+2. Reduce each function back to baseline or below 40. Done when health:check passes.

@@ -21,7 +21,7 @@ import {
   paintCredits,
   type CreditsSpec
 } from './credits'
-import { editFrameLen, snapEditSeconds } from './edit'
+import { frameLen as editFrameLen, onGrid as snapEditSeconds } from './frameGrid'
 import { hashString } from './ids'
 import type { Arrangement, ClipInstance, ScenePanel } from './model'
 

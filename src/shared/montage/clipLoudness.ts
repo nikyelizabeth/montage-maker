@@ -25,8 +25,16 @@
  * (`measureMix` / `normalizeGain` in `audio.ts`). Per-clip normalize reuses that same gain formula
  * on a one-clip measurement of the trimmed source, then writes `ClipInstance.gain` (non-destructive).
  */
-import { MAX_NORMALIZE_BOOST, normalizeGain } from './audio'
 import type { Arrangement, ClipInstance } from './model'
+
+/** Largest boost normalization applies to a quiet mix (dB). */
+export const MAX_NORMALIZE_BOOST = 20
+
+/** The one gain normalization applies, in dB (rounded so the preview and the export use the same number). */
+export function normalizeGain(lufs: number | null, target: number): number {
+  if (lufs === null) return 0
+  return Math.round(Math.max(-40, Math.min(MAX_NORMALIZE_BOOST, target - lufs)) * 100) / 100
+}
 
 /** Project `requires` when any clip stores a noise gate (older builds would ignore it and sound louder). */
 export const CLIP_LOUDNESS_FEATURE = 'core-edit-clip-loudness'
@@ -95,7 +103,6 @@ export function clipNormalizeGain(measured: number | null, target: number): numb
   return normalizeGain(measured, target)
 }
 
-export { MAX_NORMALIZE_BOOST }
 
 /** Linear amplitude 0..1 for FFmpeg `agate` threshold from dBFS. */
 export function gateThresholdLinear(thresholdDb: number): number {

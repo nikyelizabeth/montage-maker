@@ -4,13 +4,13 @@ import type { Arrangement, MusicClip } from './model'
 import { clipFrames, outputDuration, sceneFrames, sourcePanel } from './resolve'
 import { placeLayers } from './layers'
 import { laneJoins, NO_JOINS, sceneJoins, trimsOf, type Joins } from './transitions'
-import { bgCoversScene, bgJoins, bgRuleOf, type BackgroundRule, type BgItem } from './background'
-import type { Scoped } from './effects'
+import { bgCoversScene, bgJoins, bgRuleOf, type BgItem } from './background'
 import { clipAudible, clipSpeed } from './speed'
 import { effectiveJL, JL_EPS } from './jl'
 import { sampleKeys, shiftKeyframes, type Keyframe, type KeyframeMap } from './keyframes'
 import { BARS_TONE_DB, BARS_TONE_HZ, countdownBeepsInWindow, effectiveGenerator, generatorHasTone } from './generators'
 import { cleanClipGate, type ClipGate } from './clipLoudness'
+import { backgroundSoundOn } from './backgroundSound'
 
 /**
  * The sound of a montage as a list of events: pieces of music and of the videos' own sound, each
@@ -48,14 +48,8 @@ export interface Loudness {
   lufs: number | null
 }
 
-/** Largest boost normalization applies to a quiet mix (dB). */
-export const MAX_NORMALIZE_BOOST = 20
-
-/** The one gain normalization applies, in dB (rounded so the preview and the export use the same number). */
-export function normalizeGain(lufs: number | null, target: number): number {
-  if (lufs === null) return 0
-  return Math.round(Math.max(-40, Math.min(MAX_NORMALIZE_BOOST, target - lufs)) * 100) / 100
-}
+// Defined in clipLoudness.ts (a leaf) so clipLoudness does not import audio.ts; re-exported for existing callers.
+export { MAX_NORMALIZE_BOOST, normalizeGain } from './clipLoudness'
 
 /** 53-bit string hash (cyrb53). */
 function hash(s: string): string {
@@ -571,11 +565,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
   return events.sort((x, y) => x.at - y.at)
 }
 
-/** Whether any background rule (project or scene) plays its sound. */
-export function backgroundSoundOn(s: Pick<Project['render'], 'effects'>, a: Arrangement): boolean {
-  const on = (r: Scoped<BackgroundRule> | undefined | null): boolean => !!r && r.mode !== 'off' && !!r.value?.sound
-  return on(s.effects?.background) || a.scenes.some((sc) => on(sc.effects?.background))
-}
+export { backgroundSoundOn }
 
 /**
  * The sound of background videos (D2 plan §2.2), on one channel 'background'. Only items the export

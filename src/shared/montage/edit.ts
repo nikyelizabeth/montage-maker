@@ -7,26 +7,7 @@ import { cloneKeyframes, shiftKeyframes } from './keyframes'
 import type { Arrangement, ClipInstance, OverlayLook, Rect, Scene, ScenePanel } from './model'
 import { clampConformSpeed, clampSpeed, clipSpeed, CONFORM_SPEED_MIN, MAX_REVERSE_SOURCE, remapTime, SPEED_MAX, SPEED_MIN } from './speed'
 import { clearClipLoudness, cleanClipGate, type ClipGate } from './clipLoudness'
-import { FPS, fpsToRational, type Fps } from '../music/timebase'
-
-// Frame grid of a project fps: the exact rational (29.97 is 30000/1001), so frame k sits at k * den / num
-// seconds. Edits snap to it and convert back to integer frames, so repeated edits never drift.
-const frameGrid = (fps: number): Fps => fpsToRational(fps) ?? FPS['30']
-/** Length of one frame in seconds. */
-const frameLen = (fps: number): number => {
-  const g = frameGrid(fps)
-  return g.den / g.num
-}
-/** Nearest whole frame count for a time in seconds. */
-const toFrame = (sec: number, fps: number): number => {
-  const g = frameGrid(fps)
-  return Math.round((sec * g.num) / g.den)
-}
-/** A time in seconds snapped to the nearest frame boundary. */
-const onGrid = (sec: number, fps: number): number => {
-  const g = frameGrid(fps)
-  return (toFrame(sec, fps) * g.den) / g.num
-}
+import { frameLen, onGrid, toFrame } from './frameGrid'
 
 /** Length of one frame in seconds on the project fps grid (rational rates included). */
 export const editFrameLen = frameLen
