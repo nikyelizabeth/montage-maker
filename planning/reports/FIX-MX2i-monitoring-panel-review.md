@@ -2,6 +2,9 @@
 Agent: claude-opus
 Result: done
 
+## Stale re-promotion closed (2026-11-20, Agent: claude-opus)
+The runner re-promoted this task; all checkpoints 1-8 already shipped in e8d47a22a (2026-11-13), later extended by 4f4f5e700 (MX2j Solo mode), 07a864672 (speaker setup) and lane B 9002c807b (POLISH-MX2i leftovers). Verified on develop 542f302a0: MonitorPanel.tsx has the box headings, silent-cue/no-input lines (cueHints), Talk release on button/window blur + hidden visibility (releaseTalkOnFocusLoss), tooltips and collapsible Talkback; Mixer.tsx:1055 Tools title names monitoring. `node --import ./test/ts-hooks.mjs --test test/musicMonitorPanel.test.ts`: tests 2, pass 2, fail 0. `npm run typecheck`: clean. No product code changed, nothing redone. Result: done.
+
 Journey status: Music Studio recording/monitoring journey unchanged in scope; the Monitoring panel now explains silent cues, names its boxes and cannot leave a momentary talkback on. No journey stage regressed (full npm test green).
 
 ## What and why
