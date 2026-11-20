@@ -1,6 +1,6 @@
 ﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: d3fd156a1 DAW-E7b: stale re-promotion closed, already done 2026-11-12 (332f96f4e, follow-ups through 51aac1af1); STATE and Status done (claude-opus)
-Done: stale re-promotion closed. DAW-E7c2 was finished 2026-11-12: cp1 97a2daa4a (spec section 8, senior-engineer review accepted), cp2 3d1eebd47 (handoff region v4 ParamEvt area, engine param lanes), cp3+cp4 6003a3f76 (host sub-block apply, MirageStubParam, reply/ help line; full npm test + test:native + test:rt + builds green per that commit); report planning/reports/DAW-E7c2.md Result: done.
+Last commit: 3c42b9a77 DAW-E7c2: stale re-promotion closed, already done 2026-11-12 (97a2daa4a, 3d1eebd47, 6003a3f76); STATE and Status done (claude-opus)
+Done: stale re-promotion closed. UIREVIEW-DAW-E9b was finished 2026-11-12: review 7cc9b9a48 (verdict FAIL, 3 medium + 4 low, fix task 3580b1a queued), fix 87533459 (FIX-DAW-E9b-review, done), re-review 0466fceee (UIREVIEW-DAW-E9b-fix verdict PASS, last round; low N1-N3 in queue-hold/3580b1c). Checkpoints 1-3 below are covered by those commits.
 Next action: none; runner picks the next queue file.
 Failing: none (no code changed; no tests run for this closure)
 Files in progress (uncommitted): none of mine. Pre-existing dirty paths left uncommitted (planning/CODEX-LOG.md, planning/app/checks/*, planning/app/shots/*, planning/reports/*, deleted planning/ALERT-A-stray-renderer-music-folder.md).
@@ -8,38 +8,35 @@ Files in progress (uncommitted): none of mine. Pre-existing dirty paths left unc
 # Task
 
 Status: done
-Output: already done 2026-11-12 (97a2daa4a, 3d1eebd47, 6003a3f76)
+Output: already done 2026-11-12 (7cc9b9a48; fix 87533459; re-review PASS 0466fceee)
 Model: opus
 Agents: claude-opus
-Id: DAW-E7c2
+Id: UIREVIEW-DAW-E9b
 Release: 1.6.11
 Lane: A
-Size: large
-Depends: DAW-E7c
-Owns: native/audio-service/src (PluginHandoff.h region layout: per-block parameter-change area; RtEngine.h pluginParam lanes; PluginHost.cpp / host side IParameterChanges; Main.cpp only if the reply counts change), native/audio-service/test (plugin_handoff_test.cpp, rt_test.cpp, stub plugin with a readable parameter if needed: native/audio-service/test/stubs), test/native/automationNative.test.ts, docs/spec/2026-11-12-automation-native-apply.md (new section), docs/help/music/view-modes.md (one line), package.json (test:native list only)
-Must-not-touch: stable 1.2.0; real-time thread rules (no IPC/disk/locks/allocation/waiting on the audio thread); project format version; src/renderer (UI is DAW-E7d); the setAutomation wire format (protocol 20) unless a reviewed reason
-Tests: npm run typecheck; npm run test:rt; node --import ./test/ts-hooks.mjs --test test/native/automationNative.test.ts test/native/pluginEngineNative.test.ts test/native/pluginSlotService.test.ts test/native/audioRenderNative.test.ts; full npm test + npm run test:native + npm run build:native + npm run build before the last commit
+Size: small
+Depends: DAW-E9b
+Owns: planning/reports/UIREVIEW-DAW-E9b.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-Play `pluginParam` automation lanes (normalised 0..1, stable VST3 ParamID) sample-accurately in hosted plugins, live and offline, through the existing plugin host process. This is DAW-E7c checkpoint 4, split off as the task allowed.
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Music Studio, Clip tab of the lower panel, "Stretch & pitch" group with the new warp-marker controls (Add marker, one row per marker: "Marker N Â· source X s", "Plays at (s)" field, Remove) and the Edit â€º Music clip â€º "Stretch and pitchâ€¦" command (Ctrl K focuses the Stretch field).
+Target: no board exists for these controls. Judge against the neighbouring Clip fields, planning/designs/concept/MainV3.png (lower panel style), docs/spec/ux-guidelines.md and the previous reviews planning/reports/UIREVIEW-DAW-E9.md / UIREVIEW-DAW-E9-fix.md (their accepted fixes must not regress: input, Apply and summary visible together at 1366x768; heading "Stretch & pitch"; "Remove stretch" label).
+Evidence: planning/app/shots/daw-e9-stretch*.png (7 themes at 1366x768, focus, 1440x900) and docs/help/music/images/clip-stretch.png, clip-stretch-warp.png; the check output in planning/reports/DAW-E9b.md. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/daw-e9-stretch.mjs` after `npm run build`.
 
-## Context (done by DAW-E7c, do not redo)
-- Design: docs/spec/2026-11-12-automation-native-apply.md (sections 2-4 and the accepted review in section 7).
-- `setAutomation` (protocol 20) already carries `pluginParam` lanes `{ track, kind: 'pluginParam', pos, param, pts }`; the service validates and stores them (`mmrt::AutomationSpec`), and `Controller::resolveAutomation` currently counts them as `ignored` (reply `ignored`).
-- `Automation` (RtEngine.h) has per-node `vol`/`pan`/`mix[pos]` lane tables, `value(lane, sample)` = snapshotValueAt in double, cursor per lane; `fillMix` shows how per-sample curves are built for insert positions at `pos - autoPre`.
-- Dry/wet automation travels with the audio block through `PluginInsert` (accMix) and `HandoffClient` (curvePrev/curveCur) so it follows the content exactly; lockstep applies it per sample.
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons with different behaviour; priority tier (Add marker on the main row vs in the marker area); unclear labels/tooltips ("Plays at (s)", "source X s"); command registry/menu/Ctrl K access; next step obvious (Apply after editing a marker); clutter at 1366x768; keyboard/focus; every theme readable (all-themes gate). Accessibility: zero critical a11y violations (labels on the marker fields).
 
 ## Checkpoints
-1. Design section + review: per-block parameter changes in the handoff region (fixed-capacity area per ToHost block: up to N changes `{paramId, sampleOffset, value}`; overflow = thin to the last value per parameter per 32 samples, counted), how the host applies them (VST3 `IParameterChanges` / JUCE `AudioProcessorParameter` with sample offsets via the host's process call), and how the engine produces them (per node and insert position: lane table `param[node][pos]` -> list of lanes; changes only where the value changes, linear ramps as points every 32 samples or VST3 ramp segments). Consult `senior-engineer` (sonnet) ONCE (new shared-memory layout = security/RT sensitive). Done when: section committed with the verdict and accepted findings.
-2. Engine side: `Automation` gains param lanes per (node, pos); `PluginInsert`/`HandoffClient` carry the block's parameter changes beside the audio (same block alignment as the dry/wet curve); region layout version bumped, host and service refuse a mismatched layout. Done when: plugin_handoff_test covers changes arriving in the block they belong to, overflow thinning, no allocation (rt guard).
-3. Host side: mm-plugin-host applies the changes at their sample offsets before processing the block. Done when: a stub with a readable gain parameter (add `MirageStubParam` if no stub exposes one) renders a 0 -> 1 parameter ramp offline and every output sample matches the expected value within the stub's own parameter smoothing (exact if the stub applies parameters per sample), and live equals offline after the handoff latency.
-4. Reply: `ignored` no longer counts pluginParam lanes of running slots; help line updated ("plugin parameter lanes play").
+1. Read EVERY app shot listed above yourself (Read the images) and the two help images; check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, help text out of the way, tokens/shared components).
+2. Write planning/reports/UIREVIEW-DAW-E9b.md: verdict PASS or FAIL, then a table: element | expected | app | difference | severity (high / medium / low), and the UX table.
+3. If any high or medium difference: write ONE fix task `planning/queue/3580b1a-FIX-DAW-E9b-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns: src/renderer/src/components/music/ClipStretchControls.tsx, planning/app/checks/daw-e9-stretch.mjs, docs/help/music/time-stretch.md, docs/help/music/images/, Depends: UIREVIEW-DAW-E9b) listing every difference, the done-when (re-shoot + Read the images + compare), and a line that a review `3580b1b-UIREVIEW-DAW-E9b-fix.md` follows it (review-loop cap: at most one fix round; further polish goes to queue-hold). Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
 
-## Manager decisions (made by DAW-E7c, claude-opus)
-- The audio thread never evaluates easing or tempo; TS compiles everything into linear/hold breakpoints (unchanged).
-- Content alignment rule stays: lanes before an insert are evaluated at `pos - arrival`; parameter values travel with their audio block like the dry/wet curve.
-- Master pan stays ignored (the engine has no master pan); instrument-slot (slot -1) dry/wet and parameters are a later task.
-- Main sends at most 10 Hz with content dedupe; modes/overrides come from DAW-E7d (main plays every lane in read until then).
+## Manager decisions (from DAW-E9b, do not reopen)
+- Warp markers only on a whole stretched clip (trimmed/split part: Add marker disabled with the reason in its tooltip); markers keep their base sample and get a target time in the stretched clip; total length still follows Stretch.
+- Status lines (summary/problem) sit directly under the main row and the marker rows below them, so input, Apply and summary stay visible together at 1366x768 (check asserts it).
+- Signalsmith Stretch measured and not adopted (docs/spec/time-stretch-comparison.md); not a UI item.
 
 ## Closure note (claude-opus, 2026-11-19)
-Stale re-promotion of an already finished task (same pattern as DAW-E6-2 3970fc45d and DAW-E7b d3fd156a1). Checkpoints 1-4 are covered by 97a2daa4a, 3d1eebd47, 6003a3f76; report planning/reports/DAW-E7c2.md (Result: done). No code changed, nothing redone, no follow-up queue file needed. CODEX-LOG.md is dirty from before this session, so the log line is not committed here: `2026-11-19 | DAW-E7c2 | Agent: claude-opus | (this commit) | done | stale re-promotion closed; already done 2026-11-12 (97a2daa4a, 3d1eebd47, 6003a3f76)`.
+Stale re-promotion of an already finished task (same pattern as DAW-E6-2 3970fc45d, DAW-E7b d3fd156a1, DAW-E7c2 3c42b9a77). Report planning/reports/UIREVIEW-DAW-E9b.md committed in 7cc9b9a48; its fix round and final review are done (87533459, 0466fceee). Not re-reviewed (review-loop cap: one review + one fix round already used). No code changed, no follow-up queue file needed. CODEX-LOG.md is dirty from before this session, so the log line is not committed here: `2026-11-19 | UIREVIEW-DAW-E9b | Agent: claude-opus | (this commit) | done | stale re-promotion closed; already done 2026-11-12 (7cc9b9a48; fix 87533459; re-review PASS 0466fceee)`.
