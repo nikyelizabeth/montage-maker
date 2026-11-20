@@ -1,20 +1,20 @@
 ﻿## STATE (updated 2026-11-19 by claude)
-Last commit: e93258cb3 FIX-QA-1.6.9e cp1 (useEngineWorkers extracted from AudioDeviceSetup)
-Done: all checkpoints, already done earlier; AudioDeviceSetup absent from docs/benchmarks/health-baseline.json high-complexity list; npm run health:check OK (56 high-complexity functions, baseline 56)
-Next action: none, task closed as stale re-promotion
-Failing: none
+Last commit: db223ecd3 ARCH-complexity-renderer-src-components-music-AudioDeviceSetup-tsx: stale re-promotion closed
+Done: all checkpoints; stale re-promotion, priorStages already reduced 60->1 in 312f16a87 (lane-b merge, report ARCH shared/estimate Result: done)
+Next action: none; task closed
+Failing: none (health:check OK 56 vs baseline 56; test/estimate.test.ts 18/18)
 Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: sonnet
 Agents: one implementation agent; independent review at applicable risk gate
-Id: ARCH-complexity-renderer-src-components-music-AudioDeviceSetup-tsx
+Id: ARCH-complexity-shared-estimate-ts
 Release: 1.6.11
 Lane: A
 Size: medium
 Depends: FIX-QA-1.6.9-health-regressions
-Owns: src/renderer/src/components/music/AudioDeviceSetup.tsx, covering tests, docs/MAP.md, planning/reports
+Owns: src/shared/estimate.ts, covering tests, docs/MAP.md, planning/reports
 Must-not-touch: native, docs/SECURITY.md, test/ui/baselines, unrelated runtime files
 Schema-risk: no
 Requested: Manager decision 2026-11-11 12:02 in FIX-QA-1.6.9-health-regressions
@@ -22,7 +22,7 @@ Tests: typecheck; covering tests; health:check; full npm test; build; docs:map:c
 Deliverables: bounded extraction, tests, refreshed MAP and evidence report
 
 ## Goal
-Reduce accepted complexity in src/renderer/src/components/music/AudioDeviceSetup.tsx::AudioDeviceSetup#1 = 62 through bounded helper extraction without changing behaviour or public contracts.
+Reduce accepted complexity in src/shared/estimate.ts::priorStages#1 = 60 through bounded helper extraction without changing behaviour or public contracts.
 
 ## Checkpoints
 1. Read docs/MAP.md, module contracts and covering tests; identify pure or narrowly scoped extractions. Done when the report names helpers and preserved invariants.
