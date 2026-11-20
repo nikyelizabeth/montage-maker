@@ -1,6 +1,6 @@
 ﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: 8c0068bba FIX-REVIEW-1.6.17-ml: waiting (session 2 re-check: still not integrated)
-Done: none (cp0 checked twice: waiting)
+Last commit: 059e5e492 FIX-REVIEW-1.6.17-ml: waiting again (session 3 re-check: files on lane-b tip 70891a53f, not on develop)
+Done: none (cp0 checked three times: waiting)
 Next action: once lane B 146321efc is integrated on develop (src/shared/montage/generators.ts + clipLoudness.ts exist), start at checkpoint 1 (H1 agate hold).
 Failing: none
 Files in progress (uncommitted): none
