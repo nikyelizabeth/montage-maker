@@ -161,7 +161,9 @@ export class CloudClient {
     if (!stored) return no('nokey', 'Add the provider key first.')
     const messages = buildCloudMessages(typeof question === 'string' ? question : '', typeof digest === 'string' ? digest : undefined)
     if (!messages) return no('empty', 'Type a question first.')
+    // Dispatch only through the shared CLOUD_ADAPTERS table (AI-adapters); never invent a second client stack.
     const adapter = CLOUD_ADAPTERS[stored.config.provider]
+    if (!adapter) return no('format', 'That provider is not available.')
     const req = adapter.build(stored.config, messages)
 
     const ac = new AbortController()

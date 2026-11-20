@@ -10,12 +10,14 @@ import {
   ANTHROPIC,
   CLOUD_ADAPTERS,
   CLOUD_DIALOG_MAX,
+  GEMINI,
   OPENAI_COMPATIBLE,
   buildCloudMessages,
   cleanBaseUrl,
   cleanCloudConfig,
   outgoingText,
-  type CloudAdapter
+  type CloudAdapter,
+  type CloudProviderId
 } from '../src/shared/assistant/cloud'
 import {
   L7_TEXT_ONLY_CAPABILITIES,
@@ -175,7 +177,7 @@ test('a lock while the dialog is open drops the request', async () => {
   f.close()
 })
 
-test('bad replies and server errors fail cleanly; Anthropic adapter shape', async () => {
+test('bad replies and server errors fail cleanly; Anthropic + Gemini adapter shapes', async () => {
   const f = await fake(() => ({ nothing: true }))
   await saveCloudKey({ provider: 'openai-compatible', baseUrl: f.url, model: 'm1' }, KEY)
   assert.equal(((await mk().c.ask('q', '')) as any).code, 'format')
@@ -185,7 +187,18 @@ test('bad replies and server errors fail cleanly; Anthropic adapter shape', asyn
   assert.deepEqual(await mk().c.ask('q', ''), { ok: true, answer: 'Hi from A' })
   assert.equal(g.seen[0]!.headers['x-api-key'], KEY)
   assert.equal(g.seen[0]!.body.messages.every((m: any) => m.role === 'user'), true)
+  assert.equal(typeof g.seen[0]!.body.system, 'string')
+  assert.ok(g.seen[0]!.body.system.length > 0)
   g.close()
+  const gem = await fake(() => ({ candidates: [{ content: { parts: [{ text: 'Hi from G' }] } }] }))
+  await saveCloudKey({ provider: 'gemini', baseUrl: gem.url, model: 'gemini-x' }, KEY)
+  assert.deepEqual(await mk().c.ask('q', ''), { ok: true, answer: 'Hi from G' })
+  assert.equal(gem.seen[0]!.headers['x-goog-api-key'], KEY)
+  assert.equal(Array.isArray(gem.seen[0]!.body.contents), true)
+  assert.equal(gem.seen[0]!.body.contents.every((c: any) => c.role === 'user'), true)
+  assert.equal(typeof gem.seen[0]!.body.systemInstruction?.parts?.[0]?.text, 'string')
+  assert.equal(JSON.stringify(gem.seen[0]!.body).includes(KEY), false)
+  gem.close()
   const dead = await fake(() => ({}))
   const url = dead.url
   dead.close()
@@ -195,11 +208,14 @@ test('bad replies and server errors fail cleanly; Anthropic adapter shape', asyn
 
 test('adapters build requests without the key; messages are text only', () => {
   const m = buildCloudMessages('Q?', 'digest')!
-  for (const a of [OPENAI_COMPATIBLE, ANTHROPIC]) {
-    const r = a.build({ provider: a.id as 'openai-compatible' | 'anthropic', baseUrl: 'https://x.com/v1', model: 'm' }, m)
+  for (const a of [OPENAI_COMPATIBLE, ANTHROPIC, GEMINI]) {
+    const r = a.build({ provider: a.id as CloudProviderId, baseUrl: 'https://x.com/v1', model: 'm' }, m)
     assert.equal(r.body.includes('sk-'), false)
     assert.ok(r.url.startsWith('https://x.com/v1/'))
   }
+  const gemReq = GEMINI.build({ provider: 'gemini', baseUrl: 'https://generativelanguage.googleapis.com/v1beta', model: 'gemini-2.0-flash' }, m)
+  assert.ok(gemReq.url.endsWith('/models/gemini-2.0-flash:generateContent'))
+  assert.equal(gemReq.keyHeader.name, 'x-goog-api-key')
   assert.equal(buildCloudMessages('  ', 'd'), null)
   // The largest possible request always fits the consent dialog, so what is sent is what was shown.
   assert.ok(outgoingText(buildCloudMessages('q'.repeat(5000), 'd'.repeat(50_000))!).length <= CLOUD_DIALOG_MAX)
@@ -259,7 +275,7 @@ test('AI-P registry: builtins listed; unsupported capabilities refused without s
   const listed = cloudProviders.list()
   assert.deepEqual(
     listed.map((r) => r.adapter.id),
-    ['openai-compatible', 'anthropic']
+    ['openai-compatible', 'anthropic', 'gemini']
   )
   assert.equal(listed.length, Object.keys(CLOUD_ADAPTERS).length)
   for (const r of listed) {
@@ -305,5 +321,5 @@ test('AI-P registry: fixtures keep independent providers; no cross-routing on re
   assert.equal(reg.requireContext('fixture-a', 4_000).ok, true)
   assert.equal(reg.requireContext('fixture-b', 4_000).ok, false)
   assert.ok(reg.register({ adapter: stub('fixture-a'), capabilities: L7_TEXT_ONLY_CAPABILITIES }).some((e) => e.includes('duplicate')))
-  assert.ok(seedBuiltinCloudProviders(createCloudProviderRegistry()).list().length === 2)
+  assert.equal(seedBuiltinCloudProviders(createCloudProviderRegistry()).list().length, Object.keys(CLOUD_ADAPTERS).length)
 })
