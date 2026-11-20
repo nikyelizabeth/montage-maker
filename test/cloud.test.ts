@@ -6,7 +6,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sealText, setDataDir, setSealer } from '../src/main/platform'
 import { CLOUD_FILE, CloudClient, listCloudKeyProviders, removeCloudKey, saveCloudKey } from '../src/main/ai/cloud'
-import { ANTHROPIC, CLOUD_DIALOG_MAX, OPENAI_COMPATIBLE, buildCloudMessages, cleanBaseUrl, cleanCloudConfig, outgoingText } from '../src/shared/assistant/cloud'
+import {
+  ANTHROPIC,
+  CLOUD_ADAPTERS,
+  CLOUD_DIALOG_MAX,
+  OPENAI_COMPATIBLE,
+  buildCloudMessages,
+  cleanBaseUrl,
+  cleanCloudConfig,
+  outgoingText,
+  type CloudAdapter
+} from '../src/shared/assistant/cloud'
+import {
+  L7_TEXT_ONLY_CAPABILITIES,
+  cloudProviders,
+  createCloudProviderRegistry,
+  seedBuiltinCloudProviders
+} from '../src/shared/assistant/providers'
 
 const dir = mkdtempSync(join(tmpdir(), 'mm-cloud-'))
 setDataDir(dir)
@@ -180,7 +196,7 @@ test('bad replies and server errors fail cleanly; Anthropic adapter shape', asyn
 test('adapters build requests without the key; messages are text only', () => {
   const m = buildCloudMessages('Q?', 'digest')!
   for (const a of [OPENAI_COMPATIBLE, ANTHROPIC]) {
-    const r = a.build({ provider: a.id, baseUrl: 'https://x.com/v1', model: 'm' }, m)
+    const r = a.build({ provider: a.id as 'openai-compatible' | 'anthropic', baseUrl: 'https://x.com/v1', model: 'm' }, m)
     assert.equal(r.body.includes('sk-'), false)
     assert.ok(r.url.startsWith('https://x.com/v1/'))
   }
@@ -237,4 +253,57 @@ test('multi-provider: keys are per profile data folder; a revoke with no sealer 
   await removeCloudKey('anthropic')
   assert.equal(existsSync(join(dir, CLOUD_FILE)), false, 'cannot re-seal: nothing is left readable')
   setSealer(fakeSealer)
+})
+
+test('AI-P registry: builtins listed; unsupported capabilities refused without silent routing', () => {
+  const listed = cloudProviders.list()
+  assert.deepEqual(
+    listed.map((r) => r.adapter.id),
+    ['openai-compatible', 'anthropic']
+  )
+  assert.equal(listed.length, Object.keys(CLOUD_ADAPTERS).length)
+  for (const r of listed) {
+    assert.deepEqual(r.capabilities, L7_TEXT_ONLY_CAPABILITIES)
+    for (const kind of ['tools', 'vision', 'audio', 'streaming'] as const) {
+      const refuse = cloudProviders.requireCapability(r.adapter.id, kind)
+      assert.equal(refuse.ok, false)
+      assert.equal(!refuse.ok && refuse.code, 'unsupported-capability')
+    }
+    const ctx = cloudProviders.requireContext(r.adapter.id, 1)
+    assert.equal(ctx.ok, false)
+    assert.equal(!ctx.ok && ctx.code, 'context-too-small')
+  }
+  const missing = cloudProviders.requireCapability('no-such-provider', 'tools')
+  assert.equal(missing.ok, false)
+  assert.equal(!missing.ok && missing.code, 'unknown-provider')
+})
+
+test('AI-P registry: fixtures keep independent providers; no cross-routing on refuse', () => {
+  const reg = createCloudProviderRegistry()
+  const stub = (id: string): CloudAdapter => ({
+    id,
+    label: id,
+    defaultBaseUrl: `https://example.test/${id}`,
+    build: () => ({ url: 'https://example.test/x', headers: {}, keyHeader: { name: 'authorization', prefix: 'Bearer ' }, body: '{}' }),
+    parse: () => null
+  })
+  assert.deepEqual(reg.register({ adapter: stub('fixture-a'), capabilities: { ...L7_TEXT_ONLY_CAPABILITIES, tools: true, contextTokens: 8_000 } }), [])
+  assert.deepEqual(reg.register({ adapter: stub('fixture-b'), capabilities: { ...L7_TEXT_ONLY_CAPABILITIES, vision: true, contextTokens: 2_000 } }), [])
+  assert.deepEqual(
+    reg.list().map((r) => r.adapter.id),
+    ['fixture-a', 'fixture-b']
+  )
+  assert.equal(reg.requireCapability('fixture-a', 'tools').ok, true)
+  assert.equal(reg.requireCapability('fixture-a', 'vision').ok, false)
+  assert.equal(reg.requireCapability('fixture-b', 'vision').ok, true)
+  assert.equal(reg.requireCapability('fixture-b', 'tools').ok, false)
+  // Refusing vision on A must not silently use B.
+  const aVision = reg.requireCapability('fixture-a', 'vision')
+  assert.equal(aVision.ok, false)
+  assert.equal(!aVision.ok && aVision.message.includes('fixture-a'), true)
+  assert.equal(!aVision.ok && aVision.message.includes('fixture-b'), false)
+  assert.equal(reg.requireContext('fixture-a', 4_000).ok, true)
+  assert.equal(reg.requireContext('fixture-b', 4_000).ok, false)
+  assert.ok(reg.register({ adapter: stub('fixture-a'), capabilities: L7_TEXT_ONLY_CAPABILITIES }).some((e) => e.includes('duplicate')))
+  assert.ok(seedBuiltinCloudProviders(createCloudProviderRegistry()).list().length === 2)
 })

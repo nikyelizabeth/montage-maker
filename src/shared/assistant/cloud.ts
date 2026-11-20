@@ -1,8 +1,10 @@
 // Optional cloud assistant (AI plan L7, decision D13). Pure: provider adapters, the exact outgoing text, endpoint checks.
 // Hard rules: text only (never media), never protected-item text, nothing is sent without the person seeing the exact text.
+// Multi-provider discovery + capability matrix: `./providers` (AI-P). This file stays the wire adapters; credentials stay in main.
 
 import { cleanUntrusted } from './digest'
 
+/** Shipped L7 wire ids. Registry fixtures may use other string ids on `CloudAdapter.id`. */
 export type CloudProviderId = 'openai-compatible' | 'anthropic'
 
 export const MAX_CLOUD_QUESTION = 1000
@@ -34,7 +36,8 @@ export interface CloudRequest {
 }
 
 export interface CloudAdapter {
-  id: CloudProviderId
+  /** Built-in ids are CloudProviderId; registry fixtures may register other ids for discovery tests. */
+  id: string
   label: string
   defaultBaseUrl: string
   build(cfg: CloudConfig, messages: CloudMessage[]): CloudRequest

@@ -8,6 +8,7 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 |---|---|---|---|---|
 | in-app-help | In-app Help | [settings/in-app-help.md](settings/in-app-help.md) | F1, search, offline, what's this, Ctrl K HELP | Shipped (UQ-5 / HD-3 panel) |
 | maintenance-centre | Maintenance centre | [settings/maintenance-centre.md](settings/maintenance-centre.md) | maintenance, health, repair, cache, temp, confirm | Shipped (R14-maintenance-center-mount) |
+| ai-providers | AI providers (registry) | [settings/ai-providers.md](settings/ai-providers.md) | AI, provider, OpenAI, Anthropic, cloud, capability, registry | Shipped registry docs (AI-registry); multi-provider UI later |
 | accessibility | Accessibility | [accessibility.md](accessibility.md) | Narrator, NVDA, keyboard, screen reader | Partial foundation |
 | mv-index | Music Video tools index | [music-video/README.md](music-video/README.md) | music video, R14, 1.6.15 | Structure (1.6.15) |
 | mv-beat | Beat and tempo analysis | [music-video/beat-tempo-analysis.md](music-video/beat-tempo-analysis.md) | tempo, beat, BPM, analysis | Stub — not in app yet |

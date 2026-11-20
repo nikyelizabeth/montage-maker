@@ -7,7 +7,16 @@ import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
 import { ModelDownloadError, cleanPartFiles, downloadModelFile, modelsRoot, verifyModelFile } from '../src/main/models/download'
-import { MODELS, isAllowedModelUrl, isPinnableUrl, unpinnedFiles, validateManifest, type ModelEntry } from '../src/shared/models'
+import {
+  MODELS,
+  isAllowedModelUrl,
+  isPinnableUrl,
+  isProviderCapabilities,
+  unpinnedFiles,
+  validateManifest,
+  type ModelEntry,
+  type ProviderCapabilities
+} from '../src/shared/models'
 
 const BODY = Buffer.alloc(200_000, 7)
 const SHA = createHash('sha256').update(BODY).digest('hex')
@@ -271,4 +280,14 @@ test('runtime role: jsdelivr only for the exact package path, same host after re
 test('MM_MODELS_DIR overrides the models root', () => {
   assert.equal(modelsRoot('C:\\data\\models', {}), 'C:\\data\\models')
   assert.equal(modelsRoot('C:\\data\\models', { MM_MODELS_DIR: 'D:\\t' }), 'D:\\t')
+})
+
+test('AI-P provider capability types: structural check only (no second model manager)', () => {
+  const good: ProviderCapabilities = { tools: false, vision: false, audio: false, streaming: false, contextTokens: null }
+  assert.equal(isProviderCapabilities(good), true)
+  assert.equal(isProviderCapabilities({ ...good, contextTokens: 128_000 }), true)
+  assert.equal(isProviderCapabilities({ ...good, tools: 'yes' }), false)
+  assert.equal(isProviderCapabilities({ ...good, contextTokens: 0 }), false)
+  assert.equal(isProviderCapabilities({ ...good, contextTokens: 1.5 }), false)
+  assert.equal(isProviderCapabilities({ tools: true, vision: true, audio: true, streaming: true }), false)
 })
