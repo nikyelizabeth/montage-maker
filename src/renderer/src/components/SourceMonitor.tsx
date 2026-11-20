@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { frameStep } from '../../../shared/player'
 import { clearIn, clearMarks, clearOut, markedRange, readMarks, setIn, setOut, withMarks, type SourceMarks } from '../../../shared/montage/sourceMarks'
 import { commandById } from '../../../shared/commands'
+import { displayTitle } from '../../../shared/titles'
+import { createSubclip, withSubclips, type Subclip } from '../../../shared/montage/subclip'
 import type { MediaItem } from '../../../shared/types'
 import { editMedia } from '../store/renderEdits'
 import {
@@ -32,6 +34,7 @@ const FALLBACK_FPS = 30
 const RATES = [1, 2, 4, 8]
 
 const POINT_CMDS = ['timeline.insert', 'timeline.overwrite', 'timeline.replace', 'timeline.fitToFill'] as const
+const SOURCE_KEY_CMDS = [...POINT_CMDS, 'source.markIn', 'source.markOut', 'source.clearMarks', 'source.makeSubclip'] as const
 
 /** hh:mm:ss:ff of a source time (frame-accurate at `fps`). */
 export function sourceTimecode(t: number, fps: number): string {
@@ -154,15 +157,47 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
     [item.id]
   )
 
+  // CE-keyboard-first: marks and subclip as registry commands (the same code the keys and the buttons use).
+  const markHere = useCallback(
+    (which: 'in' | 'out'): void => {
+      if (!timed) return
+      if (which === 'in') storeMarks(setIn(marks, time, fps, duration), 'Mark source In', `In ${sourceTimecode(time, fps)}`)
+      else storeMarks(setOut(marks, time, fps, duration), 'Mark source Out', `Out ${sourceTimecode(time, fps)}`)
+    },
+    [timed, marks, time, fps, duration, storeMarks]
+  )
+  const makeSubclipHere = useCallback((): void => {
+    const r = markedRange(marks, duration)
+    if (!r) {
+      setNote('Set In and Out first (I / O)')
+      return
+    }
+    const made = createSubclip(item.subclips as Subclip[] | undefined, { name: displayTitle(item), in: r.start, out: r.end }, duration)
+    if (!made.ok) {
+      setNote(made.error)
+      return
+    }
+    editMedia('Create subclip', (list) => list.map((m) => (m.id === item.id ? withSubclips(m, made.list) : m)))
+    setNote(`Subclip “${made.created.name}” created`)
+  }, [marks, duration, item, setNote])
+
   useEffect(
     () =>
       registerCommands({
         'timeline.insert': { run: () => runEdit('insert') },
         'timeline.overwrite': { run: () => runEdit('overwrite') },
         'timeline.replace': { run: () => runEdit('replace') },
-        'timeline.fitToFill': { run: () => runEdit('fitToFill') }
+        'timeline.fitToFill': { run: () => runEdit('fitToFill') },
+        'source.markIn': { run: () => markHere('in') },
+        'source.markOut': { run: () => markHere('out') },
+        'source.clearMarks': {
+          run: () => {
+            if (timed) storeMarks(clearMarks(), 'Clear source marks', 'In and Out cleared')
+          }
+        },
+        'source.makeSubclip': { run: makeSubclipHere }
       }),
-    [runEdit]
+    [runEdit, markHere, makeSubclipHere, storeMarks, timed]
   )
 
   const onKey = (e: React.KeyboardEvent): void => {
@@ -174,7 +209,7 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
       e.stopPropagation()
       return
     }
-    const mapped = localCommandForKey(e.nativeEvent, platformOf(), { typing: false, unlocked: true, studio: 'video' }, [...POINT_CMDS], effectiveCommands())
+    const mapped = localCommandForKey(e.nativeEvent, platformOf(), { typing: false, unlocked: true, studio: 'video' }, [...SOURCE_KEY_CMDS], effectiveCommands())
     if (mapped) {
       e.preventDefault()
       e.stopPropagation()
@@ -195,11 +230,8 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
       // Codex decision: frame step moves to arrows so "," / "." can be insert / overwrite (CE-3pt-ui).
       pause()
       seek(frameStep(time, k === 'arrowright' ? 1 : -1, fps, duration ?? 0))
-    } else if (k === 'i' && timed) {
-      storeMarks(e.altKey ? clearIn(marks) : setIn(marks, time, fps, duration), e.altKey ? 'Clear source In' : 'Mark source In', e.altKey ? 'In cleared' : `In ${sourceTimecode(time, fps)}`)
-    } else if (k === 'o' && timed) {
-      storeMarks(e.altKey ? clearOut(marks) : setOut(marks, time, fps, duration), e.altKey ? 'Clear source Out' : 'Mark source Out', e.altKey ? 'Out cleared' : `Out ${sourceTimecode(time, fps)}`)
-    } else if (k === 'x' && timed) storeMarks(clearMarks(), 'Clear source marks', 'In and Out cleared')
+    } else if (k === 'i' && timed && e.altKey) storeMarks(clearIn(marks), 'Clear source In', 'In cleared')
+    else if (k === 'o' && timed && e.altKey) storeMarks(clearOut(marks), 'Clear source Out', 'Out cleared')
     else handled = false
     if (handled) {
       e.preventDefault()

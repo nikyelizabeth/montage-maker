@@ -1,26 +1,31 @@
-﻿## STATE (updated 2026-11-20T03:53:00Z by cursor)
-Last commit: b3903ccdb PREP-1.6.16: record Output sha 1e93f5934 (cursor)
-Done: PREP-1.6.16 complete; Output 1e93f5934; Status done
-Next action: none — runner R-release-1.6.16
+﻿## STATE (updated 2026-11-19 by Claude)
+Last commit: (this commit) CE-keyboard-first cp1: source.* registry commands + shared-key table
+Done: cp1 (source.markIn/markOut/clearMarks/makeSubclip registry commands wired in SourceMonitor; test/keyboardFirst.test.ts documents every shared local key; command map updated)
+Next action: cp2 keyboard-walk check in planning/app/checks (tag `// check: regression`) via planning/hw.ps1; then cp3 help page "Keyboard editing" + shortcut sheet + screenshots; full npm test + build before the last commit.
 Failing: none
-Files in progress (uncommitted): none (entry dirty not ours)
+Files in progress (uncommitted): none of mine (other planning/ dirt pre-existing)
 
 # Task
-Status: done
+
+Status: ready
 Model: sonnet
-Agents: claude-opus,cursor
-Id: PREP-1.6.16
-Release: 1.6.16
+Agents: claude-opus,claude,cursor
+Id: CE-keyboard-first
+Release: 1.6.17
 Lane: A
-Size: small
-Depends: QA-1.6.16, FIX-QA-1.6.16-design-tokens-burnin, QA-1.6.16-rerun
-Output: 1e93f5934
+Size: medium
+Depends: CE-3pt-ui, CE-trim-ui, CE-jl-cuts, CE-disable-clip, CE-edit-index, CE-match-frame
+Overlap-ok: yes (manager 14:54: 1.6.17 lane A)
+Owns: src/shared/commands.ts, src/renderer/src/store/keymap.ts, src/renderer/src/components (focus handling only), test/, docs/help
+Must-not-touch: native/
+Tests: npm run typecheck; command/keymap snapshot tests; keyboard-walk check (planning/app/checks, tag `// check: regression`); full npm test + build before last commit
+Patent: none known
+Common: COMMON.md
 
-# Goal
-Release prep for 1.6.16, same as PREP-1.6.15: only after QA report says Result: done (drafts) (or its rerun does). Depends also FIX-QA-1.6.16-design-tokens-burnin + QA-1.6.16-rerun (queued by QA-1.6.16 for design-tokens high). Bump version to 1.6.16 (package.json + lock), changelog/What's new. NSIS installer check: install to %TEMP% on desktop 2, 3 or 4 (never over the owner's install, profiles or keys), check the vault hash and that the vault stays dark without MM_KEY_VAULT, then silent-uninstall and remove temp data. Do not commit or package untracked strays (native/audio-service/src/PluginHost.cpp.tail.txt, vendor/ffmpeg-public-safe/, Testing/). Full npm test once. Report planning/reports/PREP-1.6.16.md.
+## Goal
+Keyboard-first editing pass: every action in this release (mark in/out, 3/4-point edits, trim, match frame, J/L, disable, subclip, markers, lane lock/sync lock, edit index, monitors) is reachable with the keyboard and Ctrl K, with a logical focus order, visible focus, no key conflicts, and a printable shortcut sheet from the registry.
 
-## Note (QA-1.6.16-rerun 2026-11-20)
-QA-1.6.16-rerun Result: done (drafts); design-tokens HIGH cleared; qa:ui pr+nightly blocking 0. Depends line above is satisfied.
-
-## Runner 2026-11-19T14:16:18: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
+## Checkpoints
+1. Generate the command/shortcut table for the release; list conflicts with existing keys and the user-customised key migration (G4). Done when no conflict remains or each is resolved in writing.
+2. A keyboard-only walk (no mouse): mark a source range, 3-point insert, trim with J/K/L, J cut, disable, undo, export. Done when the check passes and its output is quoted.
+3. Help page "Keyboard editing" + shortcut sheet; screenshots.
