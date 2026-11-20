@@ -1,10 +1,10 @@
-﻿## STATE (updated 2026-11-20T12:20:00Z by cursor)
-Last commit: (pending cp1)
-Done: none
-Next action: commit cp1 design-tokens + axe, then refresh video baselines with cause table and run qa:ui pr
-Failing: none (design:check OK; typecheck OK; visual/axe not re-run yet)
-Files in progress (uncommitted): src/renderer/src/components/CreditsEditor.tsx; src/renderer/src/components/TimelineView.tsx; planning/CODEX-TASK.md
-Entry dirty (left alone): docs/HEALTH.md; planning/ALERT-*; planning/app/**; planning/queue/**; planning/reports/** (pre-existing; not ours)
+﻿## STATE (updated 2026-11-20T12:35:00Z by cursor)
+Last commit: 859a73512 1.6.17: FIX-QA-1.6.17-ui-gate cp1
+Done: cp1
+Next action: commit 12 video baselines with cause table; build; run qa:ui pr; full npm test; finish report
+Failing: none (design:check OK; typecheck OK; visual pending qa:ui)
+Files in progress (uncommitted): test/ui/baselines/video-{mirage,light,hc}-*.png (12 rows); planning/reports/FIX-QA-1.6.17-ui-gate.md; planning/CODEX-TASK.md
+Entry dirty (left alone): docs/HEALTH.md; planning/ALERT-*; planning/app/**; planning/queue/**; other planning/reports/** (pre-existing; not ours)
 
 # Task
 Status: ready
