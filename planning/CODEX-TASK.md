@@ -1,37 +1,40 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: 677b91298 1.6.12 mix: FIX-R12b-strip-sidechain-review (Claude)
-Done: cp1, cp2, cp3 (in 677b91298); re-promotion verified (stripKeySource 3/3)
-Next action: none — task done
+Last commit: 4ea24935f FIX-R12b-strip-finish-review de-esser live GR meter etc. (Claude)
+Done: cp1-cp6 (in 4ea24935f); re-promotion verified, stripDeEsserEditor 6/6 re-run
+Next action: none, task done
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
+
 Status: done
+Output: 4ea24935f
 Model: opus
 Agents: claude-opus
-Id: FIX-R12b-strip-sidechain-review
+Id: FIX-R12b-strip-finish-review
 Release: 1.6.12
 Lane: A
 Size: small
-Depends: UIREVIEW-R12b-strip-sidechain-finish
-Owns: src/renderer/src/components/music/fx/InsertEditor.tsx, src/renderer/src/components/music/insertStrip.css, test/stripKeySource.test.tsx, planning/app/checks/strip-sidechain-key.mjs, planning/app/checks/uireview-strip-sidechain-key.mjs, planning/app/shots/strip-sidechain-*.png, planning/reports/FIX-R12b-strip-sidechain-review.md
-Must-not-touch: native/**; src/shared/** (keyRouting logic is correct); stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c
+Depends: UIREVIEW-R12b-strip-finish
+Owns: planning/reports/FIX-R12b-strip-finish-review.md, src/shared/mixerView.ts, src/renderer/src/components/music/fx/FxVisual.tsx, planning/app/checks/strip-de-esser.mjs, planning/app/shots/strip-de-esser-*, test/stripDeEsserEditor.test.ts, docs/help/music/strip-de-esser.md, docs/help/music/images/strip-de-esser.png
+Must-not-touch: native/ (if native does not publish gain reduction for the de-esser, see cp1), planning/reports/fidelity/SIGNOFF.md, any baseline
+Tests: typecheck; node --import ./test/ts-hooks.mjs --test test/stripDeEsserEditor.test.ts (+ the FxVisual/mixerView suites you touch)
 Patent: none known
-Tests: node --import ./test/ts-hooks.mjs --test test/stripKeySource.test.tsx; npm run typecheck; FULL npm test before the commit (CSS change, manager rule 2026-11-10); harness shots (desktop mode)
 
 # Goal
-Fix the findings of planning/reports/UIREVIEW-R12b-strip-sidechain-finish.md in the Key source picker of the compressor/gate insert editor.
+Fix the differences from planning/reports/UIREVIEW-R12b-strip-finish.md (De-esser editor in "Effects on <track>"). Review-loop cap: no second UIREVIEW; self-review in this task.
 
-# Findings to fix
-1. MEDIUM â€” a stored key that does not play shows "Missing t" in the closed select (label "Missing track (not playing)" clipped by the 93 px cell at 1366x768 and 1440x900, all 7 themes); no warning styling, reason only in the tooltip. Evidence: planning/app/shots/strip-sidechain-review-gate-missing-*-{1366x768,1440x900}.png.
-2. LOW (same cell) â€” the select ends 4 px before the "Key high-pass" label; its focus ring nearly touches the label (strip-sidechain-review-focus-*.png).
+## Checkpoints
+1. (medium) Live reduction indicator: show the shared `GrMeter` (FxVisual.tsx) for `deEsser` inserts, fed with the same `grDb` path the Compressor uses. First check whether the engine reports gain reduction for the de-esser insert (trackMeters `gr`). If it does: wire it. If it does not: do NOT touch native/ here; show the meter only when a value arrives, and queue a native follow-up `3712b1b-NATIVE-deesser-gr-report.md` (Model: opus, Lane: A) and record it in the report. Done when: a unit test shows FxVisual renders the GR meter for a deEsser insert with grDb, and the harness shot while the s-bursts play shows a non-zero GR (or the follow-up file exists with the reason).
+2. (low) Readout wording: shorter, plain sentence that does not repeat every knob, e.g. "Cuts the highs above 6.0 kHz by up to 6.0 dB when they pass -30 dB" (Wideband: "Turns the whole signal down ..."; Listen text unchanged). Update `deEssReadout` tests. Done when tests pass.
+3. (low) Same Frequency format in knob and readout (both "6.0 kHz" or both "6 kHz"; pick the knob's shared formatter). Done when the shot shows the same text.
+4. (low) Second row: align Listen to a knob column and give it a caption like Mode has ("Detector" or "Monitor"), with tooltip "Hear only what the de-esser detects". Done when the shot shows Mode | Listen | Dry/wet aligned to columns.
+5. (low) Keyboard: add steps to planning/app/checks/strip-de-esser.mjs: Tab to Mode, ArrowRight selects Wideband, Space on Listen toggles it, focus ring visible (one focus shot). Done when the check passes and the focus shot is Read.
+6. Re-shoot: `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/strip-de-esser.mjs 1366x768` and 1440x900 (after `npm run build`); Read every theme shot at both sizes and the compressor comparison shot; write a fidelity table (element | review | app | fixed / MISSING-with-reason) in the report. Refresh the help image if it changed. Done when committed.
 
-# Manager decisions (already made by the reviewer)
-- Keep the shared ui `Select` and the stored key (never drop it); keep the tooltip + aria-description reason.
-- Make the not-playing state readable in the closed control: e.g. give the Key source cell more width (span 2 like `.fx-param[data-wide]`) and/or a short closed label such as "<name> â€” not playing", plus a warning style from existing tokens (e.g. the field's error/warning state of the shared component) on the select while `data-problem` is set. Pick the variant that fits both sizes without clipping; no new raw colours.
-- No second UIREVIEW (review-loop cap: this is not a blocking/major defect). Self-review with shots instead.
+Commit rule: one commit per checkpoint group, subject ends with "(Claude)"; full `npm test` + `npm run build` before the last commit.
 
-# Checkpoints
-1. Picker cell readable. Done when: `node --import ./test/ts-hooks.mjs --test test/stripKeySource.test.tsx` has a case asserting the not-playing control carries the warning state (data-problem + the shared component's warning/invalid attribute) and the full not-playing text, passes; `npm run typecheck` clean.
-2. Shots. Done when: `planning/hw.ps1 check planning/app/checks/uireview-strip-sidechain-key.mjs 1366x768` and `1440x900` both `passAll: true`, the check additionally asserts the closed select shows its whole label (`scrollWidth <= clientWidth` or measured text fits) and the gap to "Key high-pass" is >= 8 px; Read gate-missing in mirage, light, hc at both sizes and confirm "not playing" is fully visible.
-3. Full `npm test` passes; report planning/reports/FIX-R12b-strip-sidechain-review.md with a before/after table; one commit ending `(Claude)`.
+## Manager decisions (made by the reviewer, UIREVIEW-R12b-strip-finish)
+- Readout stays in the shared visual slot above the knobs (builder decision accepted); only its content changes.
+- "Listen" keeps its name (common term); clarity comes from caption + tooltip.
+- If native GR reporting is missing for the de-esser, that native change is a separate task, not part of this UI fix.
