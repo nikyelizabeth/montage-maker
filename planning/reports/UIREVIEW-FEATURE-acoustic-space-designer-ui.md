@@ -62,5 +62,8 @@ Music Studio "make my mix sound like a real room" works end to end in the shots:
 - Fix task queued: `planning/queue/3705c1a-FIX-FEATURE-acoustic-space-designer-ui-review.md` (items 1, 2, 3, U2, U6, plus low items 5, 6, U4 if cheap). By the owner rule of 2026-11-13 03:33, a second review follows only for blocking/major defects.
 - Manager: SIGNOFF line after the fix.
 
+## Stale re-promotion 2026-11-20 (Agent: claude-opus)
+The runner promoted this task again. The review was done in 221aec299 and the fix round (3705c1a) landed in f4dd56303 (full npm test 5402 pass / 0 fail). The review-loop cap (one UIREVIEW + one fix round) is reached and no new review or fix task is queued. Result: done. The manager still writes the SIGNOFF line.
+
 ## Dirty tree on entry (not committed by me)
 Many tracked planning/ files were modified on entry (docs/MAP.md, planning/CODEX-LOG*.md, CODEX-TASK*.md, CURRENT-RULES.md, planning/app/checks/*.mjs, planning/app/shots/*.png …). They were left untouched and not committed.

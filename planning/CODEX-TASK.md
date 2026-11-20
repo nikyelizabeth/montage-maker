@@ -1,8 +1,8 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: 1d55be300 UX-convolution-reverb-own-ir-editor-hints: stale re-promotion closed
-Done: cp1-cp7 (already shipped 2026-11-14 in d485433cd + e8b0a0254; stale re-promotion closed)
-Next action: none; task done
-Failing: none (insertEditor + convIrPanel 20/20 re-run 2026-11-20)
+Last commit: f4dd56303 FIX-FEATURE-acoustic-space-designer-ui-review (fix round already shipped)
+Done: stale re-promotion closed; review 221aec299 and fix f4dd56303 already on develop
+Next action: none, task done (manager writes the SIGNOFF line)
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
@@ -10,29 +10,29 @@ Files in progress (uncommitted): none
 Status: done
 Model: opus
 Agents: claude-opus
-Id: FIX-FEATURE-convolution-reverb-review
+Id: UIREVIEW-FEATURE-acoustic-space-designer-ui
 Release: 1.6.12
 Lane: A
 Size: small
-Depends: UIREVIEW-FEATURE-convolution-reverb
-Owns: src/renderer/src/components/music/fx/ConvIrPanel.tsx, src/renderer/src/components/music/fx/InsertEditor.tsx (layout/labels of the convolution editor only), src/renderer/src/components/music/ProModifiedHint.tsx, src/renderer/src/components/music/insertStrip.css, src/renderer/src/components/music/fx/FxVisual.tsx (label precision only), test/insertEditor.test.tsx, test/convIrPanel.test.tsx, planning/app/checks/conv-ir-import.mjs, planning/app/shots/conv-ir-*, docs/help/music/effects.md, docs/help/music/images (refreshed shots via npm run help:shot), planning/reports/FIX-FEATURE-convolution-reverb-review.md
-Must-not-touch: native/, src/shared/audioInserts.ts param ranges/defaults (display only), project format, planning/reports/fidelity/SIGNOFF.md, any baseline
-Patent: none known
+Depends: FEATURE-acoustic-space-designer-ui
+Owns: planning/reports/UIREVIEW-FEATURE-acoustic-space-designer-ui.md, planning/reports/fidelity (review images only), planning/app/checks/space-designer.mjs (extra review shots only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Fix the medium differences from planning/reports/UIREVIEW-FEATURE-convolution-reverb.md in the convolution reverb editor (Effects on <track>, Music Studio). Review-loop cap: this is the one fix round. Leftover low items go to queue-hold polish, never to a second review.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screens: the convolution reverb's IR panel in "Effects on <track>" (Import impulse responseâ€¦ / Measure a roomâ€¦ / Saved space picker / readout) and the new "Measure a room" wizard (shared Dialog, steps Level check â†’ Sweep â†’ Result).
+Targets: there is no concept board for this dialog. Judge it against docs/spec/ux-guidelines.md, the shared Dialog/Select/Slider/SegmentedControl look in the other music dialogs (e.g. Band setup, Export mix), and the existing convolution reverb editor (planning/app/shots/conv-ir-*.png, reviewed in FIX-FEATURE-convolution-reverb-review).
+Evidence: planning/app/shots/space-designer-{panel,level,verdict,sweep,result,saved}-<theme>-{1366x768,1440x900}.png (7 themes: mirage, light, studio, hardware, gray, pink, hc) and the report planning/reports/FEATURE-acoustic-space-designer-ui.md. Re-shoot with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/space-designer.mjs 1366x768` (after `npm run build`) if something is missing.
 
-# Checkpoints
-1. **Banner â†’ compact indicator.** `ProModifiedHint`: replace the 3-line paragraph with a one-line "â— Custom settings" indicator plus a "?"/tooltip carrying the Ctrl K hint. Inside the open editor it must not tell the user to "open this editor". Keep the indicator (custom values stay visible; never hide data). Done when: insertEditor/strip tests pass and the harness shot shows at most one line.
-2. **Fallback space dropdown not clipped.** The selected built-in space name shows in full at 1366x768 and 1440x900 (widen or span the label column; tokens only). Done when: shot shows the full name (e.g. "Studio room").
-3. **Cut filters show "Off" at 0.** Low cut / High cut readouts show "Off" when the value is 0 (display only; param values, automation and project data unchanged). Done when: a jsdom test asserts "Off" at 0 and "200 Hz" at 200.
-4. **IR source next to Import.** Move the IR source Built-in / Own file control out of the knob grid to the row with the Import button (order: IR source â†’ Import impulse responseâ€¦ â†’ readout/fallback/refusal), above the knobs. Done when: shot shows that order, and a Tab walk reaches IR source â†’ Import â†’ first knob in that order (harness assert or jsdom focus-order test).
-5. **Low items if cheap:** decay label length with 2 decimals, the same as the readout (`1.50 s`); first-row grid alignment.
-6. **Evidence:** re-run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/conv-ir-import.mjs <size>` at 1366x768 and 1440x900 (all 7 themes are shot by the check). Read the new shots and MixerV2.png. Write the element | before | after table in the report. Run the a11y check if the harness has one (zero critical). Refresh the help shot in docs/help/music/effects.md via `npm run help:shot`.
-7. typecheck + touched tests; full `npm test` + `npm run build` before the last commit (CSS change rule). Commit with `(<Agent>)`; set Status done. No new UIREVIEW (cap).
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond the look, judge and report in a second table: duplicate controls; look-alike buttons with different behaviour; priority tier (is Measure a roomâ€¦ right as a secondary button next to Import?); unclear labels (Test level dBFS, Length "0 = all", verdict wording); actions not in the command registry or Ctrl K (music.measureRoom); next step obvious in each wizard step (Next disabled until a usable level); clutter vs wasted space in the IR panel at 1366x768 (buttons wrap to two lines); keyboard/focus (Tab order in the wizard, Escape, focus return to "Measure a roomâ€¦" and its tooltip); all-themes readability (verdict box border colours, overview bars, slider value text).
 
-# Manager decisions (already made by the reviewer)
-- No dedicated board: target = MixerV2.png styling + ux-guidelines + owner help-text rule (2026-11-08 02:29).
-- "Off" at 0 Hz is display only. The engine already treats 0 as off.
-- ProModifiedHint is shared: the change applies to every effect editor. That is intended (the same rule violation exists everywhere), and the indicator stays.
-- Keyboard/a11y were untested in the review and are covered by checkpoint 4/6.
+## Checkpoints
+1. Read EVERY app shot listed above yourself (Read the images; do not rely on the builder's report). Check the standing owner rules in planning/CURRENT-RULES.md that apply (menu row, "Music Video" naming, help text out of the way: no long hint lines in the working UI, tokens/typography, taskbar-safe dialog).
+2. Write planning/reports/UIREVIEW-FEATURE-acoustic-space-designer-ui.md: verdict PASS or FAIL, then a table: element | expected (guideline / sibling dialog) | app | difference | severity (high = clearly visible / wrong layout or missing element; medium = noticeable styling or usability; low = pixel-level). List MISSING items with their stated reason separately (Not done list in the builder's report: imported-IR editing, stereo spaces, hardware room run).
+3. If any high or medium difference: write ONE fix task `planning/queue/3705c1a-FIX-FEATURE-acoustic-space-designer-ui-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from FEATURE-acoustic-space-designer-ui: src/shared/music (spacePresets.ts, model ops for spaces), src/renderer/src/components/music/fx (ConvIrPanel + SpaceDesigner), src/renderer/src/store (spaceSave.ts), test/, docs/help/music, planning/app/checks, planning/reports; Depends: UIREVIEW-FEATURE-acoustic-space-designer-ui) listing every difference, the done-when (re-shoot + Read the images + compare), and that a second review only follows for blocking/major defects (owner 2026-11-13 03:33). Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
+
+## Manager decisions (from the builder, keep them)
+- The wizard is a shared Dialog portalled to the body above the effects dialog; Save points the reverb whose panel opened it at the new space (one undo step "Save space").
+- music.measureRoom is held from the automation API (plays sound and records the microphone), like record/device setup.
+- The null test device with a 10 ms simulated cable is the harness "room"; real-room hardware runs are optional ("hardware unverified").
