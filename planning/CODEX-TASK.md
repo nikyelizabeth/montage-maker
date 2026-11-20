@@ -1,29 +1,28 @@
 ﻿## STATE (updated 2026-11-19 by Claude)
-Last commit: 03fb20e92 SEC-secrets-as-bytes-renderer-fields cp2-3 (Claude)
-Done: checkpoints 1-4 (ac1dbfa79, e197f177b, 73817b96a) + renderer fields follow-up (bc975e593, 03fb20e92); stale re-promotion closed, secretBytesChannels/secretEntry/protectionDialogsBytes 8/8 pass re-run
-Next action: none, task done.
+Last commit: 0954bc0b8
+Done: cp1 (via 019d48561, sec:cookie re-run PASS), cp3, cp4 (c26db6fca)
+Next action: none; cp2 capture screenshot is owner-attended
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: sonnet
-Id: SEC-secrets-as-bytes-rest
+Id: SEC-packaged-runtime-capture-cookie
 Release: 1.6.11
 Lane: A
-Overlap-ok: yes
-Size: medium
-Depends: none
-Owns: src/shared/secretBytes.ts, src/main/keyring.ts, kdf.ts, security.ts, projects.ts, library/protect.ts, profileRegistry.ts, src/main/index.ts (secret IPC handlers only), src/preload/index.ts (secret channels only), renderer LockScreen/SecretPad/ProjectProtection/ProtectionDialogs/SecurityDialog/SecurityReauthGate, tests
-Must-not-touch: wrap formats, KDF parameters, wrap/vault file formats
-Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 4
+Size: small
+Depends: SEC-hardening-electron-ffmpeg-capture-dumps-e
+Owns: planning/reports, planning/app/checks, docs/SECURITY.md, tests
+Must-not-touch: encryption formats, key handling, public release/signing (owner), export defaults, FFmpeg build, `dist:stable`
 
-Goal: finish SEC-secrets-as-bytes (parent 3600s3d). Done so far (commits 3682b1b38, c64bba96a): `src/shared/secretBytes.ts` (SecretInput, secretFromText/Raw/Digits, nfkcBytes, wipeSecret, withSecretBytes); KDF/wrap/unwrap/verifier accept string|Uint8Array and hash-wasm gets bytes; `security:unlock` (primary + master) sends/receives Uint8Array and wipes in preload and main. Pattern to reuse: preload converts string -> raw UTF-8 bytes for the secret channels and wipes after invoke; handler passes bytes; callee applies `nfkcBytes` and wipes in `finally`; legacy (scrypt, un-normalised) checks use the raw bytes; strings stay accepted.
+# Manager decisions (already made)
+- Fuses and `--mm-helper` wipe/watchdog already verified on the dev build (`npm run sec:fuses`, `npm run sec:helpers`); do not redo.
+- Use the dev channel build only (`dist-dev/win-unpacked/Montage Maker Dev.exe`), isolated MONTAGE_USER_DATA under %TEMP%, desktop window mode (never foreground).
 
-Checkpoints
-1. Remaining IPC channels as bytes: `session:unlock`/`recoverSession` (projects.ts unlockSession), `project:unlockFile/recoverFile/protect/unprotect/changePassword`, `library:protectSetup/Unlock/Recover/ChangePassword/newSeparateFolder`, `profiles:createHidden/makeHidden/makeVisible/deleteHiddenSelf`, `security:setPrimary/setMaster/setDecoy` and the `auth` string of the `security:*` settings calls, `unlockSettings`. Done when: tests (one per module family: projects, library protect, profileRegistry, security setters) show the received Uint8Array is all zero after success AND failure.
-2. Renderer: `SecretPad` keypad accumulates digits into a Uint8Array (no string; dots/length from a counter), password fields read once into bytes on submit and clear field + React state immediately; same for ProjectProtection, ProtectionDialogs, SecurityDialog, SecurityReauthGate, LockScreen master/recovery. Done when: a unit test for the pad's byte builder + ONE harness check of a lock-screen PIN unlock (desktop window mode, isolated MONTAGE_USER_DATA).
-3. Lint/test (cheap, structure not source hash): a test greps the audited modules and fails on a NEW `secret|pin|password|recoveryKey: string` field/param outside an allow-list of the remaining deliberate text paths (recovery-key text, security questions, display text), allow-list committed with a reason per entry.
-4. docs: SECURITY.md one line (strings cannot be wiped, V8 copies remain); MAP check.
-
-Manager decisions: renderer sends RAW UTF-8 (not NFKC) so legacy pre-D10 scrypt vaults still match what was typed; main applies NFKC for every newer wrap. Text stays accepted on every channel (tests/other callers) so nothing breaks.
+# Checkpoints
+1. Start the packaged dev exe with isolated user data; confirm Browser cookie encryption works (a cookie set in the Browser survives restart and the cookie store file does not contain the plain value). Done when the report has the verbatim result.
+2. With a protected profile, take a screenshot of the real desktop at the lock screen: the app window must be blank/excluded (capture protection default on); unlocked app is still capturable. Done when the report has both screenshot paths.
+3. Review the `GrantFileProtocolExtraPrivileges` fuse: if the renderer does not need file:// extra privileges, set it Disabled in scripts/dist config and re-run `npm run sec:fuses`; otherwise record why it stays on in docs/SECURITY.md.
+4. Update the "Open" line in docs/SECURITY.md.
+Proof: report planning/reports/SEC-packaged-runtime-capture-cookie.md.

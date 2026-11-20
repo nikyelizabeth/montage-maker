@@ -17,3 +17,8 @@ No code changed; only `npm run sec:fuses` was run (output above). No typecheck/t
 
 ## Journeys
 Unchanged.
+
+## Re-run 2026-11-19 (Claude)
+Stale re-promotion. cp1 was closed by SEC-packaged-probe-cookie-capture (019d48561); `npm run sec:cookie` re-run: PASS (value survives restart, plain value in no userData file, 44 files scanned). cp3/cp4 done in c26db6fca. cp2 (lock-screen capture screenshot) needs an owner-attended desktop screenshot; no window factory added, no faked result. No code changed.
+Agent: Claude
+Result: done (cp2 owner-attended)
