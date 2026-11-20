@@ -1,39 +1,38 @@
-﻿## STATE (updated 2026-11-19 by claude)
-Last commit: 3e00780c6 ARCH-complexity-main-security-ts: stale re-promotion closed
-Done: all checkpoints (already done by lane B/cursor in 7f028e92a, report planning/reports/ARCH-complexity-renderer-src-components-timelineViewPointerDown-ts.md; handleTimelinePointerDown 40->9)
-Next action: none; task closed as stale re-promotion.
-Failing: none (health:check OK 56/56; test/timelineViewPointerDownHelpers.test.ts 11/11)
+﻿## STATE (updated 2026-11-19 by claude-opus)
+Last commit: 569db7d0f LEGAL-public-safe-stills-without-mjpeg cp1-3 (already on develop; logged done 2026-11-14)
+Done: cp1, cp2, cp3, cp4 (stale re-promotion; re-verified: test/publicSafeMainCallSites.test.ts 8/8 pass, docs/CODEC-LICENSING.md has no "Open blocker")
+Next action: none; task done (follow-up queue/3600os2d from the original run)
+Failing: none
 Files in progress (uncommitted): none
 
 # Task
+
 Status: done
-Model: sonnet
-Agents: one implementation agent; independent review at applicable risk gate
-Id: ARCH-complexity-renderer-src-components-timelineViewPointerDown-ts
+Model: opus
+Agents: claude-opus
+Id: LEGAL-public-safe-stills-without-mjpeg
 Release: 1.6.11
 Lane: A
 Size: medium
-Depends: FIX-QA-1.6.9-health-regressions
-Owns: src/renderer/src/components/timelineViewPointerDown.ts, covering tests, docs/MAP.md, planning/reports
-Must-not-touch: native, docs/SECURITY.md, test/ui/baselines, unrelated runtime files
-Schema-risk: no
-Requested: Manager decision 2026-11-11 12:02 in FIX-QA-1.6.9-health-regressions
-Tests: typecheck; covering tests; health:check; full npm test; build; docs:map:check
-Deliverables: bounded extraction, tests, refreshed MAP and evidence report
+Depends: LEGAL-public-safe-ffmpeg-release-profile-rest (done)
+Owns: src/main/encoderArgs.ts, src/main/thumbs.ts, src/main/frameStrip.ts, src/main/customThumb.ts, src/main/projectPreviews.ts, src/main/homeBackground.ts, src/main/library/embedder.ts, src/main/benchmark.ts, src/shared/codecBackends.ts (INTERNAL_ENCODER_USES only), docs/CODEC-LICENSING.md, test/
+Must-not-touch: scripts/ffmpeg/profiles.json allow-list (owner/legal decision), planning/release-auto.ps1, native/, storage encryption format (thumbs stay `<hash>.jpg` / `.jpg.enc` names unless a migration is designed)
+Patent: none known (routing to an already-allowed encoder)
 
-## Goal
-Reduce accepted complexity in src/renderer/src/components/timelineViewPointerDown.ts::handleTimelinePointerDown#1 = 40 through bounded helper extraction without changing behaviour or public contracts.
+## Why
+Found by LEGAL-public-safe-ffmpeg-release-profile-rest (report planning/reports/LEGAL-public-safe-ffmpeg-release-profile-rest.md): the public-safe FFmpeg (release builds) has no `mjpeg` encoder (registry `patent: pending-review`, not on the allow-list). Every still that FFmpeg writes as JPEG therefore fails in a release build: video thumbnails, frame strips, custom thumbnails, home preview frames, home backgrounds, library embedding frames, benchmark stills. `test/mediaTabPreviewsPackaged.test.ts` fails 2/4 ("video thumb missing", "Default encoder for format image2 (codec mjpeg) is probably disabled") whenever `dist/win-unpacked` holds a public-safe package (it does in lane A since 2026-11-14). This blocks any public-safe release (owner-controlled, inactive) and turns lane A's full `npm test` red while that dist/ exists.
+
+## Manager decisions (already made)
+- Do NOT add `mjpeg` to the public-safe allow-list (allow-list changes only by owner decision after legal review). Route instead: public-safe stills use the `png` encoder (allowed, LGPL). Private builds keep their mjpeg arguments byte-identical (pin them in tests).
+- Consumers that need JPEG bytes (cache files named .jpg, encrypted .jpg.enc, `mediaProtocol` mime) either convert the PNG with sharp (`.jpeg()`, already in the product) or accept PNG bytes; pick per site, keep cache names and the encryption format unchanged, no migration.
+- Split's Motion-JPEG *video* keep-format stays refused in public-safe (encoderArgs PUBLIC_SAFE_NO_VIDEO).
+- Also check every other implicit default encoder in public-safe (outputs named .jpg/.gif/.mp4 without `-c:v`, `gif` encoder for still/animated GIF export): route or refuse with a reason.
 
 ## Checkpoints
-1. Read docs/MAP.md, module contracts and covering tests; identify pure or narrowly scoped extractions. Done when the report names helpers and preserved invariants.
-2. Extract helpers and extend meaningful covering tests. Done when listed functions have lower complexity, no new function reaches 40, and covering tests plus typecheck pass. Do not weaken security, recovery, recording or parity tests. Obtain independent review under the applicable gate for sensitive changes.
-3. Run health:check, full npm test, build and docs:map/check. Done when checks pass with actual output in the report; never increase the accepted baseline.
+1. Shared helper in src/main/encoderArgs.ts, e.g. `stillFrameArgs(profile)` (file) and `stillPipeArgs(profile)` (image2pipe): private = today's `-q:v N` mjpeg args, public-safe = `-c:v png` (+ sharpâ†’JPEG where the consumer needs JPEG). Done when a unit test pins private args byte-identical and public-safe args only use allow-listed encoders (`allowedEncoders('public-safe','win')`).
+2. Route thumbs.ts (file + pipe), frameStrip.ts (pipe + file), customThumb.ts, projectPreviews.ts home frame, homeBackground.ts, library/embedder.ts, benchmark.ts stills through it; INTERNAL_ENCODER_USES updated. Done when `test/mediaTabPreviewsPackaged.test.ts` passes 4/4 with the public-safe `dist/win-unpacked` present AND with the private vendor binary, and extend test/publicSafeMainCallSites.test.ts with a real public-safe encode of each still path (vendor/ffmpeg-public-safe).
+3. GIF/other implicit defaults: audit `runFfmpeg` outputs for implicit encoders; route or refuse in public-safe with a clear reason. Done when a grep-backed test lists every still/GIF output site and its public-safe encoder.
+4. Full `npm test` (0 fail), typecheck, build; docs/CODEC-LICENSING.md "Open blocker" bullet replaced by the routing; report + log; commit per checkpoint.
 
-## Tests
-npm run typecheck; targeted covering tests selected after reading contracts; npm run health:check; npm test; npm run build; npm run docs:map; npm run docs:map:check.
-
-## Deliverables
-Focused implementation, test evidence, report and refreshed MAP. Update STATE before each validated checkpoint commit; commit subjects end with agent name in brackets.
-
-## Manager decisions
-2026-11-11 12:02: accept feature growth from owner-requested work for 1.6.9; do bounded cleanup in 1.6.11, one hot file per task. No behavioural, policy or schema change authorized. Existing security and release gates remain authoritative.
+## Rules
+No purchases, no publishing, no allow-list change, no legal conclusions. Thumbnails/protected media: never write unencrypted derived stills for protected media (keep the existing encrypt-on-write paths).
