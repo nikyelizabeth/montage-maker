@@ -1944,6 +1944,85 @@ async function renderBatchStartGate(opts: {
   return workload ? { workload, ms: {}, fellBack: [], segmentBytes: 0, compositeBytes: 0, outputBytes: 0, workBytes: 0 } : null
 }
 
+/** The extra versions of a run, and whether only they are made (resume); throws when the run can't make versions. */
+function checkRunVersions(hooks: BatchHooks, split: boolean, sceneCount: number): { versions: NonNullable<BatchHooks['versions']>; skipMain: boolean } {
+  const versions = hooks.versions ?? []
+  if (!versionsAllowed(versions.length, split, sceneCount)) {
+    throw new Error('Several versions of one picture are made only for single-scene montages without equal parts.')
+  }
+  return { versions, skipMain: !!hooks.skipMain && versions.length > 0 }
+}
+
+/** Creates the cache folder and marks every output folder (main file and versions). */
+async function prepareOutputDirs(cacheDir: string, outFile: string, versions: { out: string }[]): Promise<void> {
+  await mkdir(cacheDir, { recursive: true })
+  await markOutputDir(path.dirname(outFile))
+  for (const d of new Set(versions.map((v) => path.dirname(v.out)))) if (d !== path.dirname(outFile)) await markOutputDir(d)
+}
+
+/** Every file under `dir`, recursively (absolute paths). */
+async function filesUnder(dir: string): Promise<string[]> {
+  const out: string[] = []
+  for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const f = path.resolve(dir, e.name)
+    if (e.isDirectory()) out.push(...(await filesUnder(f)))
+    else out.push(f)
+  }
+  return out
+}
+
+/**
+ * The run's output file and its routing. A JPEG 2000 master of protected content has a sealed scratch file as its lossless
+ * intermediate (SECURITY.md, "Sealed scratch"), never plain; `hooks.privateDir` is set by the job for any export that reads
+ * protected content. Sealed output (design NO-PLAINTEXT-ON-DISK 3.2): every file written next to `outFile` (the finished file,
+ * versions, parts) goes through the sealed writer; scratch inside `work`/the cache stays as it is (restricted when protected).
+ */
+async function runOutputSetup(o: { j2k: ReturnType<typeof j2kForRun>; protectedRun: boolean; hooks: BatchHooks; work: string; outFile: string }) {
+  const { j2k, protectedRun, hooks, work, outFile } = o
+  const scratchJ2k = !!j2k && protectedRun
+  const part = scratchJ2k ? await scratchPath('.mov') : pipelineFile(work, outFile, j2k)
+  const sealing = hooks.sealed && !j2k && canSeal(outFile) ? hooks.sealed : undefined
+  if (hooks.sealed && !sealing) hooks.onWarning?.('This format needs a seekable file, so it is written to the protected folder\'s restricted staging first and sealed when it is added.')
+  const plainRun = (a: string[], ro: RunOptions): Promise<void> => runFfmpeg(a, ro)
+  const route = scratchJ2k ? scratchRouting(part, work, plainRun) : sealing ? sealedRouting(sealing, path.dirname(outFile), work, plainRun) : null
+  return { scratchJ2k, part, sealing, route }
+}
+
+/** The overlays (burn-in, graphics, Music Video picture modulation) and the part of the picture key they contribute. */
+async function prepareRunOverlays(o: {
+  project: Project
+  project0: Project
+  arrangement: Arrangement
+  b: number
+  totalFrames0: number
+  cut: Cut | undefined
+  hooks: BatchHooks
+  work: string
+  W: number
+  H: number
+  signal: AbortSignal
+  pictureOn: boolean
+}) {
+  const { project, project0, arrangement, b, totalFrames0, cut, hooks, work, W, H, signal, pictureOn } = o
+  const s = project.render
+  const workBefore = pictureOn ? new Set(await filesUnder(work)) : null
+  // Music Video: music-driven whole-picture modulation goes after the overlays (the edited timeline only, like the music mix).
+  const pictureTracks = b === 0 ? pictureModulation(combinedMusicSection(project0), s.fps, totalFrames0) : null
+  const pictureMod = pictureTracks ? outputKeys(pictureTracks) : undefined
+  // M5: modulation simplified to fit the key cap is said, never silent (lanes and the whole picture share one map).
+  if (pictureTracks && simplifiedTracks(pictureTracks).length) hooks.onWarning?.(VISUAL_MOD_SIMPLIFIED_NOTICE)
+  const cut0 = cut ? cut.f0 : 0
+  const burnFrames = cut ? cut.f1 - cut.f0 : totalFrames0
+  const burnPlan = await prepareBurnInOverlay(hooks.burnIn, { ...project, arrangement }, work, W, H, burnFrames, cut0, signal)
+  const overlays = withBurnInPlan(
+    withPictureModulation(await prepareOverlays({ ...project, arrangement }, arrangement, work, signal, hooks.colors), pictureMod, W, H, s.fps),
+    burnPlan
+  )
+  // The overlays' part of the picture key: what they wrote (by content) and what they read (by size + time).
+  const overlayKey = workBefore ? await overlaysKey(overlays, work, (await filesUnder(work)).filter((f) => !workBefore.has(f)), mediaStat, hdrOf(s)) : null
+  return { overlays, overlayKey }
+}
+
 export async function renderBatch(project0: Project, b: number, outFile: string, hooks: BatchHooks): Promise<void> {
   const project = withJ2kSound(await withSeeThrough(withHdrRun(project0, hooks.colors)))
   const s = project.render
@@ -1974,22 +2053,15 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     protectedWithoutPrivate: readsProtectedContent(project0) && !hooks.privateDir
   })
   /** More versions of this picture (3514nb); `sharedDone`: they were written by the main file's compose. */
-  const versions = hooks.versions ?? []
-  if (!versionsAllowed(versions.length, !!split, sceneCount)) {
-    throw new Error('Several versions of one picture are made only for single-scene montages without equal parts.')
-  }
+  const { versions, skipMain } = checkRunVersions(hooks, !!split, sceneCount)
   let sharedDone = false
-  /** Resume: only the versions are made (the main file is finished). */
-  const skipMain = !!hooks.skipMain && versions.length > 0
   /** CM-6: any stored aspectFocus → vertical/square use a separate reframe compose. */
   const reframeActive = arrangementUsesAspectReframe(arrangement)
   const reframeAspectOf = (v: DeliverableVariant): AspectId | null => (reframeActive ? aspectForVariantKind(v.kind) : null)
 
   const [W, H] = parseResolution(s.resolution)
   const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('render') }, hooks.privateDir)
-  await mkdir(dirs.cache, { recursive: true })
-  await markOutputDir(path.dirname(outFile))
-  for (const d of new Set(versions.map((v) => path.dirname(v.out)))) if (d !== path.dirname(outFile)) await markOutputDir(d)
+  await prepareOutputDirs(dirs.cache, outFile, versions)
 
   const plan = hooks.plan
   const stats = await renderBatchStartGate({ project, b, outFile, hooks, arrangement, s, fmt, dirs, split, spanParts, range, plan })
@@ -2267,16 +2339,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   if (stats) stats.ms.prepare = Date.now() - t0
 
   const work = await dirs.work()
-  // A JPEG 2000 master of protected content: its lossless intermediate is a sealed scratch file (SECURITY.md, "Sealed scratch"), never plain.
-  // `hooks.privateDir` is set by the job for any export that reads protected content (including a password-protected project).
-  const scratchJ2k = !!j2k && protectedRun
-  const part = scratchJ2k ? await scratchPath('.mov') : pipelineFile(work, outFile, j2k)
-  // Sealed output (design NO-PLAINTEXT-ON-DISK 3.2): every file written next to `outFile` (the finished file, versions, parts)
-  // goes through the sealed writer; scratch inside `work`/the cache stays as it is (restricted when the content is protected).
-  const sealing = hooks.sealed && !j2k && canSeal(outFile) ? hooks.sealed : undefined
-  if (hooks.sealed && !sealing) hooks.onWarning?.('This format needs a seekable file, so it is written to the protected folder\'s restricted staging first and sealed when it is added.')
-  const plainRun = (a: string[], o: RunOptions): Promise<void> => runFfmpeg(a, o)
-  const route = scratchJ2k ? scratchRouting(part, work, plainRun) : sealing ? sealedRouting(sealing, path.dirname(outFile), work, plainRun) : null
+  const { scratchJ2k, part, sealing, route } = await runOutputSetup({ j2k, protectedRun, hooks, work, outFile })
   /** `runFfmpeg`, except that a file made next to the output is written sealed. */
   const ff = (args: string[], opts: RunOptions = {}): Promise<void> => (route ? route.run(args, opts) : runFfmpeg(args, opts))
   const readFile = <T,>(file: string, fn: (f: string) => Promise<T>): Promise<T> => (route ? route.read(file, fn) : fn(file))
@@ -2351,30 +2414,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     a0 = Date.now()
     setPhase('overlays', 0)
     report('audio', 0.84)
-    const workFiles = async (dir = work): Promise<string[]> => {
-      const out: string[] = []
-      for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
-        const f = path.resolve(dir, e.name)
-        if (e.isDirectory()) out.push(...(await workFiles(f)))
-        else out.push(f)
-      }
-      return out
-    }
-    const workBefore = pictureOn ? new Set(await workFiles()) : null
-    // Music Video: music-driven whole-picture modulation goes after the overlays (the edited timeline only, like the music mix).
-    const pictureTracks = b === 0 ? pictureModulation(combinedMusicSection(project0), s.fps, totalFrames0) : null
-    const pictureMod = pictureTracks ? outputKeys(pictureTracks) : undefined
-    // M5: modulation simplified to fit the key cap is said, never silent (lanes and the whole picture share one map).
-    if (pictureTracks && simplifiedTracks(pictureTracks).length) hooks.onWarning?.(VISUAL_MOD_SIMPLIFIED_NOTICE)
-    const cut0 = cut ? cut.f0 : 0
-    const burnFrames = cut ? cut.f1 - cut.f0 : totalFrames0
-    const burnPlan = await prepareBurnInOverlay(hooks.burnIn, { ...project, arrangement }, work, W, H, burnFrames, cut0, signal)
-    const overlays = withBurnInPlan(
-      withPictureModulation(await prepareOverlays({ ...project, arrangement }, arrangement, work, signal, hooks.colors), pictureMod, W, H, s.fps),
-      burnPlan
-    )
-    // The overlays' part of the picture key: what they wrote (by content) and what they read (by size + time).
-    const overlayKey = workBefore ? await overlaysKey(overlays, work, (await workFiles()).filter((f) => !workBefore.has(f)), mediaStat, hdrOf(s)) : null
+    const { overlays, overlayKey } = await prepareRunOverlays({ project, project0, arrangement, b, totalFrames0, cut, hooks, work, W, H, signal, pictureOn })
     if (stats) stats.ms.overlays = Date.now() - a0
     hooks.onTiming?.('stitch', Date.now() - t0)
     // Overlays need prepared panel streams: leave the direct path and prepare them now.
