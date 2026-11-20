@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-19 by Claude)
-Last commit: (this commit) CE-help-demo-i18n cp1: 1.6.17 core-editing help coverage footer + helpCoverage1617 test
-Done: cp1 (COVERAGE.md manual-add footer for develop-present 1.6.17 pages; test/helpCoverage1617.test.ts 3/3 pass; typecheck exit 0)
-Next action: cp2 demo project (monitors, 3-point, trim, J cut) + tutorial "Edit a rough cut with the keyboard" fixture walk; cp3 i18n extraction + pseudo-locale test. Blocker for cp1 completeness: generators, credits, clip-normalize, slow-mo, waveform/meters, marker export help pages exist only on lane-b (not ancestors of develop: a7ca880c5 not in HEAD) — pending merge.
+Last commit: (this commit) CE-help-demo-i18n cp2: rough-cut tutorial + roughCutDemo fixture walk (3-point, slip trim, J cut)
+Done: cp1 (COVERAGE footer for develop-present 1.6.17 pages; helpCoverage1617 3/3), cp2 (tutorials/rough-cut-keyboard.md; roughCutDemo.test.ts 4/4; help tests 16/16 incl. offline + Tutorial topics)
+Next action: cp3 i18n: no 1.6.17 string on develop is routed through the catalogue and the fix needs renderer src (Must-not-touch) => blocked; follow-up queued as 0400a3b. Then full npm test + build before final commit, report, log.
 Failing: none
 Files in progress (uncommitted): none of mine (other planning/ dirt pre-existing)
 

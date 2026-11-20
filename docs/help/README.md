@@ -6,6 +6,8 @@ Music Studio views: [Arrange, Mix and Edit, velocity lane, automation lane and m
 
 Development MIDI composition: [Piano roll](music/piano-roll.md), [Drum rack](music/drum-rack.md) and [first MIDI phrase](tutorials/first-midi-phrase.md). MIDI tracks play and export through the built-in instrument ([Hear and export MIDI](music/instruments.md)) or through your own samples ([Sampler](music/sampler.md)); MIDI recording remains unavailable.
 
+Video tutorial: [Edit a rough cut with the keyboard](tutorials/rough-cut-keyboard.md) (monitors, three-point edit, trim mode and a J cut).
+
 MIDI files: [Import and export MIDI files](music/midi-files.md) (Standard MIDI files in and out; protected projects refuse export).
 
 Development on-screen keyboard: [On-screen keyboard](music/on-screen-keyboard.md) plays and records notes on an armed MIDI track.
