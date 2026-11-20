@@ -7,6 +7,7 @@ import { registerCommands } from '../store/commands'
 import { scopeRefs } from '../store/clipEdits'
 import { clearJL, toggleJL } from '../store/jlCuts'
 import { pushToastNotification } from '../store/notifications'
+import { t } from '../store/i18n'
 import { useSelection } from '../store/selection'
 import {
   cancelTrim,
@@ -171,19 +172,19 @@ export function TrimMonitor({ project }: { project: Project }): React.JSX.Elemen
   const shortcutOf = (id: string): string | undefined => commandById(id)?.shortcut
   const applied = trim.shown
   return (
-    <div className="trim-monitor" data-testid="trim-monitor" role="group" aria-label="Trim mode, two-up view of the edit">
+    <div className="trim-monitor" data-testid="trim-monitor" role="group" aria-label={t('ce.trim.label')}>
       <div className="trim-head">
-        <span className="trim-title">Trim · {trimToolLabel(trim.tool)}{trim.tool === 'ripple' ? ` (${trim.side === 'out' ? 'outgoing' : 'incoming'} edge)` : ''}</span>
-        <Button kind="ghost" className="small" aria-label="Leave trim mode" title={`Leave trim mode (${shortcutOf('trimMode.toggle')} or Esc)`} onClick={exitTrimMode}>
+        <span className="trim-title">{t('ce.trim.title', { tool: trimToolLabel(trim.tool) })}{trim.tool === 'ripple' ? t(trim.side === 'out' ? 'ce.trim.edgeOutgoing' : 'ce.trim.edgeIncoming') : ''}</span>
+        <Button kind="ghost" className="small" aria-label={t('ce.trim.leave')} title={t('ce.trim.leaveTip', { shortcut: String(shortcutOf('trimMode.toggle')) })} onClick={exitTrimMode}>
           ✕
         </Button>
       </div>
       <div className="trim-up">
-        <Frame label="Outgoing" clip={outAt?.clip ?? null} item={media(outAt?.clip.sourceId)} which="last" fps={fps} />
-        <Frame label="Incoming" clip={inAt?.clip ?? null} item={media(inAt?.clip.sourceId)} which="first" fps={fps} />
+        <Frame label={t('ce.trim.outgoing')} clip={outAt?.clip ?? null} item={media(outAt?.clip.sourceId)} which="last" fps={fps} />
+        <Frame label={t('ce.trim.incoming')} clip={inAt?.clip ?? null} item={media(inAt?.clip.sourceId)} which="first" fps={fps} />
       </div>
       <div className="trim-bar">
-        <div className="trim-tools" role="toolbar" aria-label="Trim tools">
+        <div className="trim-tools" role="toolbar" aria-label={t('ce.trim.toolsLabel')}>
           {TOOLS.map((t) => (
             <Button
               key={t.tool}
@@ -202,7 +203,7 @@ export function TrimMonitor({ project }: { project: Project }): React.JSX.Elemen
           {deltaLabel(applied, fps)}
         </span>
         <span className="trim-run" data-testid="trim-run">
-          {trim.dir === 0 ? 'Stopped' : `${trim.dir < 0 ? 'J' : 'L'} ${trim.rate}×`}
+          {trim.dir === 0 ? t('ce.trim.stopped') :`${trim.dir < 0 ? 'J' : 'L'} ${trim.rate}×`}
         </span>
       </div>
       {trim.note && (

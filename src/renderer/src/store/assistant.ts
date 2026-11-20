@@ -14,6 +14,9 @@ import { runExportChecks } from './exportChecks'
 import { librarySnapshot, onForgetLibrary } from './library'
 import { applyOps, approveOps, opsContext, previewOps, refreshOpsPolicy, undoLibraryOps, type OpsResult } from './ops'
 import * as store from './project'
+import { readMusic } from '../../../shared/music/model'
+import { NO_BEATS_REASON, withGuidedCutToBeat } from './musicVideo/cutToBeatRun'
+import { songBeats } from './musicVideo/songBeats'
 
 /**
  * The assistant conversation: ONE assistant, many chats. The model decides per reply whether to answer or to propose
@@ -318,6 +321,8 @@ export interface GuidedForm {
   outro: string
   /** Words the material must match (empty: everything). */
   only: string
+  /** Snap planned scene joins (and cuts after Apply) onto the song beat grid. */
+  cutToBeat?: boolean
 }
 
 const mmss = (s: number): string => (s >= 90 ? `${(s / 60).toFixed(1).replace(/\.0$/, '')} min` : `${Math.round(s)} s`)
@@ -414,17 +419,46 @@ export async function sendGuidedRequest(text: string, status: AssistantStatus | 
   await finishGuided(q, msg)
 }
 
+/** Song tempo-map beats for guided cut-to-beat (same source as the Music Video assists bar). Empty without a song map. */
+function projectSongBeats(): { beats: number[]; perBar: number } {
+  const p = store.getState().project
+  const r = readMusic(p.music)
+  if (r.status !== 'ok') return { beats: [], perBar: 4 }
+  return songBeats(r.section, Math.max(p.arrangement.duration, 1))
+}
+
 /** The no-model path: a small form (length, style, panels) straight to the planner. Works before the model is downloaded. */
 export async function sendGuidedForm(f: GuidedForm, status: AssistantStatus | null): Promise<void> {
   if (state.busy) return
   const only = f.only.split(/[,;]/).map((x) => x.trim()).filter(Boolean).slice(0, 6)
-  const q = `Make a ${mmss(f.seconds)} montage, ${f.pace} pace${f.panels ? `, ${f.panels} panel${f.panels === 1 ? '' : 's'}` : ''}${only.length ? `, from “${only.join(', ')}”` : ''}.`
+  const q = `Make a ${mmss(f.seconds)} montage, ${f.pace} pace${f.panels ? `, ${f.panels} panel${f.panels === 1 ? '' : 's'}` : ''}${only.length ? `, from “${only.join(', ')}”` : ''}${f.cutToBeat ? ', cut to the beat' : ''}.`
   set({ ...state, messages: [...state.messages, { id: nextId++, role: 'user', text: q }], busy: true })
   let msg: ChatMessage
   try {
     await refreshOpsPolicy()
     const style: Partial<MontageStyle> = { pace: f.pace, panels: f.panels, intro: f.intro.trim().slice(0, 60), outro: f.outro.trim().slice(0, 60) }
     msg = guidedMessage(`${f.seconds} seconds`, status, { style, onlyTags: only })
+    if (f.cutToBeat && msg.role === 'assistant' && msg.change) {
+      const { beats, perBar } = projectSongBeats()
+      if (!beats.length) {
+        msg = { id: nextId++, role: 'error', text: `${NO_BEATS_REASON} Turn off “Cut to the beat”, or add a song with a tempo map first.` }
+      } else {
+        const fps = store.getState().project.render.fps || 30
+        const patch = (parts: Batch[]): Batch[] => withGuidedCutToBeat(parts, beats, perBar, fps)
+        const c = msg.change
+        const parts = c.proposal.guided?.parts ? patch(c.proposal.guided.parts) : patch([c.proposal.batch])
+        const merged = mergedGuidedPlan(parts)
+        if (!merged.ok) msg = { id: nextId++, role: 'error', text: `The beat-aligned montage could not be built: ${merged.error}` }
+        else {
+          const proposal = { ...c.proposal, batch: merged.batch, plan: merged.plan, guided: { parts } }
+          msg = {
+            ...msg,
+            text: `${msg.text} Scene joins snap to the song beats; Apply is still one undo step.`,
+            change: { ...c, proposal, selected: merged.batch.ops.map((o) => o.id) }
+          }
+        }
+      }
+    }
   } catch {
     msg = { id: nextId++, role: 'error', text: 'The montage could not be planned.' }
   }

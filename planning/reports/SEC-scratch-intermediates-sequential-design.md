@@ -15,5 +15,8 @@ Result: partial (cp1 + cp2 done; cp3-4 queued as 3706g)
 ## Not done
 - Senior-engineer consult and cp3 (j2k intermediate, per-track WAV on sealed scratch, render.ts changes, in-app export check, SECURITY.md) and cp4 (segments/composites): follow-up `planning/queue/3706g-SEC-scratch-intermediates-j2k-wav.md`. No production caller uses the helpers yet; SECURITY.md unchanged and still correct.
 
+## Stale re-promotion closed (2026-11-20, Agent: Claude)
+Re-promoted although cp3 and cp4 already shipped on develop: cp3 by 898e99e09 and SEC-scratch-intermediates-j2k-wav-cp2; cp4 by sealed-segments cp2/cp3/cp3b (53d1cdd51, 8f95a13d7, 55b10f4ce), with plain-file exceptions recorded in docs/SECURITY.md. No code changed. Result: done.
+
 ## Dirty paths on entry
 Many tracked planning/ files (logs, shots) were already modified; none were committed by this task except planning/CODEX-TASK.md (STATE).

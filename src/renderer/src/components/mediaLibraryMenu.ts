@@ -12,6 +12,11 @@ type Handlers = {
   play: (id: string) => void
 }
 
+/** The "Create subclip from In/Out" row, recognised by identity (not its label, which may be translated). */
+const subclipRows = new WeakSet<MenuItem>()
+const subclipRow = (item: MenuItem): MenuItem => (subclipRows.add(item), item)
+export const isSubclipRow = (item: MenuItem): boolean => subclipRows.has(item)
+
 /** Right-click and the card's ⋯ button: panels, filter, length, remove. */
 export function buildMediaLibraryMenuItems(
   ids: string[],
@@ -60,7 +65,7 @@ export function buildMediaLibraryMenuItems(
       title: many ? 'Select one item to open it' : 'Open this item in the source monitor to set in/out marks (also: Alt+double-click)',
       onSelect: () => chosen[0] && openSourceMonitor(chosen[0].id)
     },
-    {
+    subclipRow({
       label: 'Create subclip from In/Out',
       disabled: many || !chosen[0] || !markedRange(chosen[0].marks, chosen[0].naturalDuration),
       title: many
@@ -81,7 +86,7 @@ export function buildMediaLibraryMenuItems(
         onChange((list) => list.map((x) => (x.id === m.id ? withSubclips(x, r.list) : x)))
         setDupNote(`Subclip “${r.created.name}” created.`)
       }
-    },
+    }),
     ...(['next', 'end'] as const).map((where) => ({
       label: where === 'next' ? 'Play next' : 'Add to player queue',
       disabled: !chosen.some((m) => !m.missing),

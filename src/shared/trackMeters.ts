@@ -3,7 +3,7 @@
  * previous report, measured on whole blocks by the audio thread). This module only validates and reduces them; nothing here touches the audio path.
  */
 import { peakHold, type PeakHold } from './musicUi'
-import { sanitizeInsertGr } from './audioProtocol'
+import { sanitizeInsertGr, sanitizePluginGr } from './audioProtocol'
 
 /** Linear peak and RMS per channel (0..MAX_LEVEL, 1 = 0 dBFS). */
 export interface ChannelLevels { peakL: number; peakR: number; rmsL: number; rmsR: number }
@@ -12,7 +12,7 @@ export interface ChannelLevels { peakL: number; peakR: number; rmsL: number; rms
  * `gr`: MX5a gain reduction (dB, <= 0) per insert position; absent when no insert reports any. `pre`: the same levels taken
  * just before the fader (live while muted or at -inf); absent when the service does not meter pre-fader.
  */
-export interface TrackMeter extends ChannelLevels { id: string; gr?: number[]; pre?: ChannelLevels }
+export interface TrackMeter extends ChannelLevels { id: string; gr?: number[]; pgr?: (number | null)[]; pre?: ChannelLevels }
 
 const MAX_TRACKS = 256
 const MAX_LEVEL = 1000 // linear; far above any real level, only to bound garbage
@@ -49,8 +49,9 @@ export function sanitizeTrackMeters(raw: unknown): TrackMeter[] {
     const o = r as Record<string, unknown>
     if (typeof o['id'] !== 'string' || o['id'].length === 0 || o['id'].length > 128) continue
     const gr = sanitizeInsertGr(o['gr'])
+    const pgr = sanitizePluginGr(o['pgr'])
     const pre = preLevels(o)
-    out.push({ id: o['id'], peakL: lvl(o['peakL']), peakR: lvl(o['peakR']), rmsL: lvl(o['rmsL']), rmsR: lvl(o['rmsR']), ...(gr ? { gr } : {}), ...(pre ? { pre } : {}) })
+    out.push({ id: o['id'], peakL: lvl(o['peakL']), peakR: lvl(o['peakR']), rmsL: lvl(o['rmsL']), rmsR: lvl(o['rmsR']), ...(gr ? { gr } : {}), ...(pgr ? { pgr } : {}), ...(pre ? { pre } : {}) })
   }
   return out
 }
@@ -95,7 +96,7 @@ export function nextStripLevel(prev: StripLevel, m: TrackMeter | null, now: numb
     clips: prev.clips + (over && !prev.over ? 1 : 0),
     maxDb: Math.max(prev.maxDb, top),
     over,
-    grDb: m?.gr ? Math.min(0, ...m.gr) : 0,
+    grDb: Math.min(0, ...(m?.gr ?? []), ...(m?.pgr ?? []).filter((v): v is number => v !== null)), // MX5d: deepest of built-in and plugin-reported
     pre: m?.pre ? { peakDbL: linToDb(m.pre.peakL), peakDbR: linToDb(m.pre.peakR), rmsDb: linToDb(Math.max(m.pre.rmsL, m.pre.rmsR)) } : null
   }
 }

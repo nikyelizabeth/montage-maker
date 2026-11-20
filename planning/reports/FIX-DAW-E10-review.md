@@ -2,6 +2,8 @@
 
 Agent: claude-opus · Result: done · 2026-11-12
 
+> 2026-11-20 stale re-promotion (Agent: claude-opus, Result: done): all checkpoints already shipped in 4b328a3f3; UIREVIEW-DAW-E10-fix (c17ecc4cd) verified M1–M3 + L1–L4/L6/L7, its N1–N5 polish is held in queue-hold/35851c. Re-checked on develop: `music.clipTune` in src/shared/commands.ts:301, template names in src/shared/music/starter.ts:98-100; `node --import ./test/ts-hooks.mjs --test test/vocalProduction.test.ts test/musicStarter.test.ts` → `tests 19 / pass 19 / fail 0`. No code changed; nothing queued.
+
 ## Journey status
 Vocal journey (Vocal recording template → takes → comp → change a region's take → pitch-correct the clip) now works end to end with the keyboard as well as the mouse: Up/Down on a comp region can be pressed repeatedly, Delete keeps focus in the panel, and Ctrl K › "Pitch correction…" reaches the group. No earlier stage regressed (full npm test green).
 

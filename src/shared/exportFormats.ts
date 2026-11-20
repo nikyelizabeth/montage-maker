@@ -1,7 +1,7 @@
 import { audioBitrate, cleanAudio, MIX_SOURCE, type AudioCodec, type AudioQuality } from './audioQuality'
 import { resolveBackend, resolveBuildProfile, type BuildProfileId, type Resolution, type ResolveContext, type WorkflowCategory } from './codecBackends'
 import { cleanHdr, type HdrSettings } from './color'
-import { backgroundSoundOn } from './montage/audio'
+import { backgroundSoundOn } from './montage/backgroundSound'
 import type { DeliverableVariant } from './estimate'
 import type { EffectScopes } from './montage/effects'
 import type { BurnInSettings } from './montage/burnIn'

@@ -63,6 +63,7 @@ import { AssignDialog } from './components/AssignDialog'
 import { PanelAddDialog, type PanelAddChoice } from './components/PanelAddDialog'
 import { PanelMediaList } from './components/PanelMediaList'
 import { addFilesToPanel, panelAddKey, rebuildPanelNow } from './store/panelMedia'
+import { GENERATOR_PRESETS, insertGeneratorAtPlayhead } from './store/generators'
 import { panelAddRefusal, type PanelAddMode } from '../../shared/montage/panelAdd'
 import { normalizePanels } from '../../shared/project'
 import { TitlesDialog } from './components/TitlesDialog'
@@ -105,6 +106,7 @@ import { CombinedAudioStatus } from './components/music/CombinedAudioStatus'
 import { readMusic } from '../../shared/music/model'
 import { CombinedPlayhead } from './components/CombinedPlayhead'
 import { MusicVideoAssists } from './components/musicVideo/MusicVideoAssists'
+import { CutToBeatVideoHost } from './components/musicVideo/CutToBeatVideoHost'
 import { pickAndImportAudio } from './store/musicImport'
 import { MUSIC_RECORD_EVENT, playStopMusic } from './store/musicShortcuts'
 import { runClipEdit, runDeleteSelectedClips } from './store/musicEdits'
@@ -237,7 +239,7 @@ import { setHistoryLocationProvider } from './store/project'
 import { HISTORY_MENU_LIMIT } from '../../shared/history'
 import { setAdvancedMode } from './store/editorMode'
 import { addTitle, forgetProtectedText } from './store/texts'
-import { addTransitionToSelection } from './store/clipEdits'
+import { addTransitionToSelection, normalizeSelectedLoudness, toggleSelectedClipGate } from './store/clipEdits'
 import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
@@ -2294,6 +2296,36 @@ export default function App(): React.JSX.Element {
       }
     },
     'media.fromLibrary': { run: () => uiRun.current('fromLibrary', 'media') },
+    'media.insertColourBars': {
+      run: () => {
+        const p = GENERATOR_PRESETS.find((x) => x.id === 'bars')!
+        insertGeneratorAtPlayhead(p.generator, p.seconds)
+      }
+    },
+    'media.insertSolidMatte': {
+      run: () => {
+        const p = GENERATOR_PRESETS.find((x) => x.id === 'solid')!
+        insertGeneratorAtPlayhead(p.generator, p.seconds)
+      }
+    },
+    'media.insertGradientMatte': {
+      run: () => {
+        const p = GENERATOR_PRESETS.find((x) => x.id === 'gradient')!
+        insertGeneratorAtPlayhead(p.generator, p.seconds)
+      }
+    },
+    'media.insertCountdown': {
+      run: () => {
+        const p = GENERATOR_PRESETS.find((x) => x.id === 'countdown')!
+        insertGeneratorAtPlayhead(p.generator, p.seconds)
+      }
+    },
+    'media.insertCredits': {
+      run: () => {
+        const p = GENERATOR_PRESETS.find((x) => x.id === 'credits')!
+        insertGeneratorAtPlayhead(p.generator, p.seconds)
+      }
+    },
     'player.open': { run: () => openPage('player') },
     'player.openFile': { run: () => pickAndPlay() },
     'help.shortcuts': { run: () => setShowShortcuts(true) },
@@ -2373,6 +2405,8 @@ export default function App(): React.JSX.Element {
     'view.collapseSections': { run: () => setAllSections(false) },
     'text.addTitle': { run: () => addTitle() },
     'clip.addTransition': { run: () => void addTransitionToSelection() },
+    'clip.normalizeLoudness': { run: () => void normalizeSelectedLoudness() },
+    'clip.toggleGate': { run: () => void toggleSelectedClipGate() },
     'render.fitToMusic': { run: () => editRender({ lengthMode: 'audio' }) },
     'section.text': { run: () => setModeLayout({ sections: { ...modeLayout.sections, text: true } }) },
     'section.effects': { run: () => setModeLayout({ sections: { ...modeLayout.sections, effects: true } }) },
@@ -2863,7 +2897,10 @@ export default function App(): React.JSX.Element {
                     />
                   </div>
                 ) : (
-                  videoTimeline
+                  <>
+                    {videoTimeline}
+                    {studio === 'video' ? <CutToBeatVideoHost /> : null}
+                  </>
                 )
               })()}
             />

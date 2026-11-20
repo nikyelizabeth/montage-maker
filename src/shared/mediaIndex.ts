@@ -69,6 +69,11 @@ export interface MediaAnalysis {
   transcript?: { lang: string; by: string; segments: TranscriptSegment[] }
   /** Tier 2 (model-based) result: automatic tags, kept apart from the user's tags. Its vectors live in the vector sidecar. */
   semantic?: SemanticInfo
+  /**
+   * SF-4: user-chosen face **group names** only (never biometric identity / embeddings).
+   * Empty or absent until the user labels groups; the `faces` analyser stays reserved (no identity model).
+   */
+  faceGroups?: string[]
 }
 
 export interface SemanticInfo {
@@ -343,7 +348,28 @@ export interface RawFacts {
   partial: boolean
 }
 
-const KNOWN_KEYS = new Set(['v', 'at', 'source', 'version', 'partial', 'error', 'skipped', 'scenes', 'keyframes', 'pace', 'brightness', 'loudness', 'silences', 'activity', 'silent', 'quality', 'hashes', 'transcript', 'semantic'])
+const KNOWN_KEYS = new Set([
+  'v',
+  'at',
+  'source',
+  'version',
+  'partial',
+  'error',
+  'skipped',
+  'scenes',
+  'keyframes',
+  'pace',
+  'brightness',
+  'loudness',
+  'silences',
+  'activity',
+  'silent',
+  'quality',
+  'hashes',
+  'transcript',
+  'semantic',
+  'faceGroups'
+])
 
 /** A new analysis of the same file keeps fields this version does not know (written by a newer one); a changed file starts clean. */
 export function mergeAnalysis(prev: MediaAnalysis | undefined, next: MediaAnalysis): MediaAnalysis {
@@ -352,6 +378,8 @@ export function mergeAnalysis(prev: MediaAnalysis | undefined, next: MediaAnalys
   for (const [k, v] of Object.entries(prev)) if (!KNOWN_KEYS.has(k) && k !== '__proto__') extra[k] = v
   // The model-based result belongs to the file, not to this pass: it stays until the file or the model changes.
   if (prev.semantic && !next.semantic) extra.semantic = prev.semantic
+  // User-named face groups are labels on the file, not from this FFmpeg pass.
+  if (prev.faceGroups?.length && !next.faceGroups) extra.faceGroups = prev.faceGroups
   return { ...extra, ...next } as MediaAnalysis
 }
 
@@ -417,6 +445,7 @@ export function analysisTerms(a: MediaAnalysis | undefined): string {
   }
   if (a.semantic?.tags.length) t.push(a.semantic.tags.join(' '))
   if (a.transcript) t.push(a.transcript.segments.map((s) => s.text).join(' ').slice(0, 20_000))
+  if (a.faceGroups?.length) t.push(a.faceGroups.map((g) => `face-group:${g}`).join(' '))
   return t.join(' ')
 }
 
@@ -429,3 +458,230 @@ export function needsAnalysis(a: { analysis?: MediaAnalysis; size: number; mtime
   if (!x) return true
   return x.v !== ANALYSIS_VERSION || x.source !== source || x.version !== a.version
 }
+
+// ---- Shared analysis-cache registry (ADR-005: one cache; SF-4 / CX-1 foundation) ------------------------------------
+//
+// Library MediaAnalysis stays on the asset index; music time-indexed results stay in AnalysisCaches (shared/private
+// Maps). Both use the same content-identity + analyser-version key and the same protected→private storage rule.
+// New analysers (scene/OCR/speech/…) register here; scene *jobs* stay deferred (NF3-*). Never a second cache store.
+
+/** Where a registered analyser’s results may live. `library-asset` = MediaAnalysis on the item; `analysis-caches` = music Maps. */
+export type AnalyserSink = 'library-asset' | 'analysis-caches'
+
+export type AnalyserStatus = 'active' | 'hook' | 'reserved'
+
+export interface AnalyserRegistration {
+  /** Stable id (music-id shape: letters, digits, `:|._-`). */
+  id: string
+  /** Bump when the result shape or algorithm changes; old keys are never read as current. */
+  version: number
+  sink: AnalyserSink
+  status: AnalyserStatus
+  /** Short label for diagnostics / future search explain. */
+  label: string
+}
+
+const ANALYSER_ID_RE = /^[0-9a-z:|._-]{1,80}$/i
+
+const analyserRegistry = new Map<string, AnalyserRegistration>()
+let builtinsReady = false
+
+/** Registers (or replaces) one analyser on the shared cache. Throws on an invalid id/version. */
+export function registerAnalyser(reg: AnalyserRegistration): AnalyserRegistration {
+  if (!ANALYSER_ID_RE.test(reg.id)) throw new Error(`analyser id is invalid: ${reg.id}`)
+  if (!Number.isInteger(reg.version) || reg.version < 1 || reg.version > 1000) throw new Error(`analyser version out of range: ${reg.id}`)
+  if (reg.sink !== 'library-asset' && reg.sink !== 'analysis-caches') throw new Error(`analyser sink is invalid: ${reg.id}`)
+  if (reg.status !== 'active' && reg.status !== 'hook' && reg.status !== 'reserved') throw new Error(`analyser status is invalid: ${reg.id}`)
+  analyserRegistry.set(reg.id, reg)
+  return reg
+}
+
+export function getAnalyser(id: string): AnalyserRegistration | undefined {
+  return analyserRegistry.get(id)
+}
+
+export function listAnalysers(): readonly AnalyserRegistration[] {
+  return [...analyserRegistry.values()].sort((a, b) => a.id.localeCompare(b.id))
+}
+
+/** Clears the registry (tests only). Built-ins are re-applied by `ensureBuiltinAnalysers`. */
+export function clearAnalyserRegistryForTests(): void {
+  analyserRegistry.clear()
+  builtinsReady = false
+}
+
+/**
+ * Cache key: content identity + analyser id/version + hop size.
+ * Same format as music `analysisCacheKey` (content hash is the usual identity; Library may use size|mtime).
+ */
+export function contentAnalyserKey(contentIdentity: string, analyser: { id: string; version: number }, hopSize = 1): string {
+  return `${contentIdentity}-${analyser.id}-v${analyser.version}-h${hopSize}`
+}
+
+/** Protected media only in the private map (S1); never a cross-profile / shared plaintext oracle. */
+export function contentAnalyserStorage(isProtected: boolean): 'shared' | 'private' {
+  return isProtected ? 'private' : 'shared'
+}
+
+/** The one logical cache shape (music AnalysisCaches). Callers own the Maps; this module never allocates a second store. */
+export interface AnalysisCacheMaps<T = unknown> {
+  shared: Map<string, T>
+  private: Map<string, T>
+}
+
+export interface AnalysisCacheRef {
+  contentIdentity: string
+  analyser: { id: string; version: number }
+  hopSize?: number
+  protected: boolean
+}
+
+/** Look up one entry. Wrong storage, missing key, or a different analyser generation → null (stale never masquerades as current). */
+export function queryAnalysisEntry<T>(caches: AnalysisCacheMaps<T>, ref: AnalysisCacheRef): T | null {
+  const bucket = contentAnalyserStorage(ref.protected)
+  const key = contentAnalyserKey(ref.contentIdentity, ref.analyser, ref.hopSize ?? 1)
+  const other = bucket === 'shared' ? 'private' : 'shared'
+  if (caches[other].has(key)) return null
+  return caches[bucket].get(key) ?? null
+}
+
+/** Store one entry under the correct bucket. Protected never lands in `shared`. */
+export function putAnalysisEntry<T>(caches: AnalysisCacheMaps<T>, ref: AnalysisCacheRef, data: T): string {
+  const bucket = contentAnalyserStorage(ref.protected)
+  const key = contentAnalyserKey(ref.contentIdentity, ref.analyser, ref.hopSize ?? 1)
+  const other = bucket === 'shared' ? 'private' : 'shared'
+  caches[other].delete(key)
+  caches[bucket].set(key, data)
+  return key
+}
+
+/**
+ * True when a stored generation does not match the registered (or requested) analyser version.
+ * Used for fixtures: an older key under the same content identity must not be served as current.
+ */
+export function isStaleAnalyserGeneration(stored: { id: string; version: number }, current?: { id: string; version: number }): boolean {
+  const want = current ?? (() => {
+    const reg = getAnalyser(stored.id)
+    return reg ? { id: reg.id, version: reg.version } : stored
+  })()
+  if (stored.id !== want.id) return true
+  return stored.version !== want.version
+}
+
+/** Library FFmpeg pass covers these registered analysers (result still lives on the asset, not a second Map). */
+export const LIBRARY_TIER1_ANALYSER = { id: 'library-tier1', version: ANALYSIS_VERSION } as const
+
+/** Analyser ids the Library analyse/index pass is responsible for today (hooks for SF-4 honesty). */
+export function libraryPassAnalyserIds(): readonly string[] {
+  ensureBuiltinAnalysers()
+  return listAnalysers()
+    .filter((a) => a.sink === 'library-asset' && a.status === 'active')
+    .map((a) => a.id)
+}
+
+/** Idempotent: registers built-in + reserved analyser keys (scene/OCR/speech jobs stay dark until NF3-*). */
+export function ensureBuiltinAnalysers(): void {
+  if (builtinsReady && analyserRegistry.size > 0) return
+  registerAnalyser({ id: LIBRARY_TIER1_ANALYSER.id, version: LIBRARY_TIER1_ANALYSER.version, sink: 'library-asset', status: 'active', label: 'Library FFmpeg scenes/loudness/quality' })
+  registerAnalyser({ id: 'library-transcript', version: 1, sink: 'library-asset', status: 'hook', label: 'Speech transcript (registerTranscriber)' })
+  registerAnalyser({ id: 'library-semantic', version: 1, sink: 'library-asset', status: 'active', label: 'CLIP zero-shot tags + vectors' })
+  // SF-4 colour/motion: derived from Tier-1 brightness + pace/activity (no extra ONNX pack).
+  registerAnalyser({ id: 'colour', version: 1, sink: 'library-asset', status: 'active', label: 'Colour / brightness (from library-tier1)' })
+  registerAnalyser({ id: 'motion', version: 1, sink: 'library-asset', status: 'active', label: 'Motion / pace (from library-tier1)' })
+  // Reserved ids for later jobs — schema only; never invent a second cache. No biometric identity models.
+  for (const [id, label] of [
+    ['scene-detect', 'Hard-cut / transition scenes (NF-3)'],
+    ['ocr', 'Text in frame'],
+    ['speech', 'Speech activity / diarisation'],
+    ['objects', 'Object labels'],
+    ['faces', 'User-named face groups only'],
+    ['tracking', 'Motion / tracking']
+  ] as const) {
+    registerAnalyser({ id, version: 1, sink: 'library-asset', status: 'reserved', label })
+  }
+  builtinsReady = true
+}
+
+// ---- SF-4 index signal honesty (shared; builders in main/index/sf4Index.ts) ----------------------------------------
+
+/** SF-4 search signals (acceptance: objects, scenes, OCR, speech, colour, motion, user-named face groups). */
+export type Sf4Signal = 'objects' | 'scenes' | 'ocr' | 'speech' | 'colour' | 'motion' | 'faces' | 'semantic'
+
+/** One analyser’s availability for SF-4 index / search explain (honest when reserved/hook/missing). */
+export interface Sf4AnalyserReport {
+  signal: Sf4Signal
+  analyserId: string
+  status: AnalyserStatus
+  /** True when this signal can contribute index terms today (active, or hook with a registered engine / user labels). */
+  available: boolean
+  /** Human reason when not available, or a short note when available-but-partial. */
+  reason: string
+}
+
+const SF4_SIGNAL_ANALYSERS: { signal: Sf4Signal; analyserId: string }[] = [
+  { signal: 'semantic', analyserId: 'library-semantic' },
+  { signal: 'scenes', analyserId: 'library-tier1' },
+  { signal: 'colour', analyserId: 'colour' },
+  { signal: 'motion', analyserId: 'motion' },
+  { signal: 'objects', analyserId: 'objects' },
+  { signal: 'ocr', analyserId: 'ocr' },
+  { signal: 'speech', analyserId: 'library-transcript' },
+  { signal: 'faces', analyserId: 'faces' }
+]
+
+/**
+ * Honest status of every SF-4 signal against the shared analysis-cache registry.
+ * Reserved packs stay unavailable (never pretend empty results mean “searched”); hooks need a registered engine;
+ * faces never run identity inference — only user-named groups may be indexed.
+ */
+export function sf4AnalyserReports(): Sf4AnalyserReport[] {
+  ensureBuiltinAnalysers()
+  return SF4_SIGNAL_ANALYSERS.map(({ signal, analyserId }) => {
+    const reg = getAnalyser(analyserId)
+    if (!reg) {
+      return { signal, analyserId, status: 'reserved', available: false, reason: 'analyser not registered on the shared cache' }
+    }
+    if (reg.status === 'reserved') {
+      // Faces: never a biometric model; user-named groups are still indexable labels (labelled fixtures only).
+      if (signal === 'faces') {
+        return {
+          signal,
+          analyserId,
+          status: 'reserved',
+          available: true,
+          reason: 'user-named face groups only; no biometric identity inference'
+        }
+      }
+      return { signal, analyserId, status: 'reserved', available: false, reason: 'optional pack not installed' }
+    }
+    if (reg.status === 'hook') {
+      if (analyserId === 'library-transcript') {
+        const has = currentTranscriber() !== null
+        return {
+          signal,
+          analyserId,
+          status: 'hook',
+          available: has,
+          reason: has ? 'speech engine registered' : 'no speech engine registered (registerTranscriber)'
+        }
+      }
+      return { signal, analyserId, status: 'hook', available: false, reason: 'hook with no engine registered' }
+    }
+    // active
+    if (signal === 'scenes') {
+      return { signal, analyserId, status: 'active', available: true, reason: 'FFmpeg shot boundaries (library-tier1); NF-3 scene-detect remains reserved' }
+    }
+    if (signal === 'colour') {
+      return { signal, analyserId, status: 'active', available: true, reason: 'brightness label from library-tier1 grey frames' }
+    }
+    if (signal === 'motion') {
+      return { signal, analyserId, status: 'active', available: true, reason: 'pace / activity from library-tier1' }
+    }
+    if (signal === 'semantic') {
+      return { signal, analyserId, status: 'active', available: true, reason: 'CLIP zero-shot tags + vectors when Smart indexing is on' }
+    }
+    return { signal, analyserId, status: 'active', available: true, reason: reg.label }
+  })
+}
+
+ensureBuiltinAnalysers()

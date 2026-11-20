@@ -27,7 +27,7 @@ import { LIBRARY_BANNER, breadcrumbs, emptyState, sourceBadge, statusBadges } fr
 import { registerCommands } from '../store/commands'
 import { redactedPageAddress } from '../../../shared/redactUrl'
 import { formatTime } from '../../../shared/timeline'
-import { Badge, Button, Dialog, SegmentedControl } from '../ui'
+import { Badge, Button, Dialog, SearchField, SegmentedControl, Switch } from '../ui'
 import type { LibraryPrefs } from '../../../shared/types'
 import { useSelection } from '../selection'
 import { ASSET_DRAG, endDrag, startDrag } from '../store/dragPayload'
@@ -74,6 +74,15 @@ import {
   type ResChip,
   type SideExtra
 } from './libraryViewComplexityHelpers'
+import {
+  explainSf4Match,
+  mergeSf4Chips,
+  matchesSf4Attributes,
+  parseSf4SearchQuery,
+  sf4HonestyLine,
+  sf4QueryHasAttributes,
+  type Sf4SearchQuery
+} from './librarySf4Search'
 
 export interface LibraryPicker {
   title: string
@@ -334,6 +343,14 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   const [sideExtra, setSideExtra] = useState<SideExtra>(null)
   const [dateChip, setDateChip] = useState<DateChip>('all')
   const [resChip, setResChip] = useState<ResChip>('all')
+  // SF-4 attribute chips (Library smart search); typed tokens in the box are merged in.
+  const [sf4Colour, setSf4Colour] = useState<'all' | 'dark' | 'bright'>('all')
+  const [sf4Motion, setSf4Motion] = useState<'all' | 'calm' | 'busy' | 'moderate'>('all')
+  const [sf4Scenes, setSf4Scenes] = useState(false)
+  const [sf4Speech, setSf4Speech] = useState(false)
+  const [sf4Face, setSf4Face] = useState('')
+  const [sf4FiltersOpen, setSf4FiltersOpen] = useState(false)
+  const searchRef = useRef<HTMLInputElement | null>(null)
   const place = query.place
   const setPlace = (p: LibraryPlace): void => {
     setSideExtra(null)
@@ -358,12 +375,37 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   const smartId = smartIdOf(place)
   const smartIds = useSmartMembers(smartId, lib.assets, lib.protection.areas)
 
+  const sf4Query: Sf4SearchQuery = useMemo(
+    () =>
+      mergeSf4Chips(parseSf4SearchQuery(query.words), {
+        colour: sf4Colour,
+        motion: sf4Motion,
+        scenes: sf4Scenes,
+        speech: sf4Speech,
+        faceGroup: sf4Face
+      }),
+    [query.words, sf4Colour, sf4Motion, sf4Scenes, sf4Speech, sf4Face]
+  )
+  const sf4Active = sf4QueryHasAttributes(sf4Query) || !!sf4Query.words.trim() || !!query.words.trim()
+  const honesty = useMemo(() => (sf4Active ? sf4HonestyLine() : null), [sf4Active])
+
   const pickerAccept = picker?.accept
   const exact = useMemo(() => {
     const projectAssetIds =
       sideExtra?.type === 'project' ? (lib.references.find((r) => r.path === sideExtra.path)?.assetIds ?? []) : []
+    // Strip attribute tokens so colour:dark does not fail as a literal substring; attributes filter below.
+    const wordsForExact = sf4Query.words
+    const qForExact: LibraryQuery =
+      sf4QueryHasAttributes(sf4Query) || wordsForExact !== query.words.trim()
+        ? { ...query, words: wordsForExact }
+        : query
+    // Attribute-only: start from the unfiltered place view, then apply SF-4 attributes.
+    const base =
+      sf4QueryHasAttributes(sf4Query) && !wordsForExact
+        ? queryAssets(lib, { ...query, words: '' })
+        : queryAssets(lib, qForExact)
     return filterExactAssets({
-      found: queryAssets(lib, query),
+      found: base.filter((a) => matchesSf4Attributes(a, sf4Query)),
       smartId,
       smartIds,
       sideExtra,
@@ -372,7 +414,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
       resChip,
       pickerAccept
     })
-  }, [lib, query, pickerAccept, smartId, smartIds, sideExtra, dateChip, resChip])
+  }, [lib, query, pickerAccept, smartId, smartIds, sideExtra, dateChip, resChip, sf4Query])
 
   // Suggestions panel and the Undo bar for an accepted batch or an automatic sort (AI plan S2).
   const [sugOpen, setSugOpen] = useState(false)
@@ -384,9 +426,9 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     onNotice(r.error ? r.error : `Undone: ${r.restored} change${r.restored === 1 ? '' : 's'} restored.`)
   }
 
-  // Search by meaning (AI plan S1): ids ranked by the main process for the same words; shown after the word matches.
+  // Search by meaning (AI plan S1): free NL words only (attribute tokens stripped); shown after word matches.
   const [meaning, setMeaning] = useState<{ words: string; ids: string[] }>({ words: '', ids: [] })
-  const words = query.words.trim()
+  const words = sf4Query.words.trim()
   useEffect(() => {
     if (words.length < 2) return
     let stale = false
@@ -406,11 +448,34 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     return rankSimilarAssets({
       meaningIds: meaning.ids,
       exactIds: new Set(exact.map((a) => a.id)),
-      candidates: queryAssets(lib, { ...query, words: '' }),
+      candidates: queryAssets(lib, { ...query, words: '' }).filter((a) => matchesSf4Attributes(a, sf4Query)),
       pickerAccept
     })
-  }, [meaning, words, exact, lib, query, pickerAccept])
+  }, [meaning, words, exact, lib, query, pickerAccept, sf4Query])
   const list = useMemo(() => (similar.length ? [...exact, ...similar] : exact), [exact, similar])
+  const whyById = useMemo(() => {
+    if (!sf4Active) return new Map<string, string[]>()
+    const exactIds = new Set(exact.map((a) => a.id))
+    const similarIds = new Set(similar.map((a) => a.id))
+    const m = new Map<string, string[]>()
+    for (const a of list) {
+      m.set(
+        a.id,
+        explainSf4Match(a, sf4Query, {
+          titleHit: exactIds.has(a.id),
+          meaningHit: similarIds.has(a.id)
+        })
+      )
+    }
+    return m
+  }, [sf4Active, exact, similar, list, sf4Query])
+  const clearSf4 = (): void => {
+    setSf4Colour('all')
+    setSf4Motion('all')
+    setSf4Scenes(false)
+    setSf4Speech(false)
+    setSf4Face('')
+  }
   const selection = useSelection(list)
 
   // "Show in Library" from the media player: select the item (clearing search and filters if they hide it) and scroll to it.
@@ -456,17 +521,18 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     [exact, similar, prefs.groupBy, query.sort, place.type, lib.folders]
   )
 
-  const filtered = browserFiltered({
-    words,
-    kindsLen: query.kinds.length,
-    status: query.status,
-    protection: query.protection,
-    tag: query.tag,
-    favorites: query.favorites,
-    sideExtra,
-    dateChip,
-    resChip
-  })
+  const filtered =
+    browserFiltered({
+      words: query.words,
+      kindsLen: query.kinds.length,
+      status: query.status,
+      protection: query.protection,
+      tag: query.tag,
+      favorites: query.favorites,
+      sideExtra,
+      dateChip,
+      resChip
+    }) || sf4QueryHasAttributes(sf4Query)
   const empty = emptyState({ totalAssets: lib.assets.length, place, filtered })
   const allFav = selection.count > 0 && sel().every((a) => a.favorite)
   const missing = useMemo(() => lib.assets.filter((a) => a.missing), [lib.assets])
@@ -535,8 +601,8 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   )
 
   // Registry bindings (UX audit F15): act on the current Library selection, same calls as the action bar buttons.
-  const libCmd = useRef({ sel, op, onAddToProject, allFav })
-  libCmd.current = { sel, op, onAddToProject, allFav }
+  const libCmd = useRef({ sel, op, onAddToProject, allFav, searchRef, setSf4FiltersOpen })
+  libCmd.current = { sel, op, onAddToProject, allFav, searchRef, setSf4FiltersOpen }
   useEffect(() => {
     if (picker) return
     return registerCommands({
@@ -554,6 +620,17 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
           const c = libCmd.current
           const items = c.sel()
           if (items.length) void c.op({ op: 'setFavorite', ids: items.map((a) => a.id), favorite: !c.allFav })
+        }
+      },
+      'library.smartSearch': {
+        run: () => {
+          cSearchFocus(libCmd.current.searchRef)
+        }
+      },
+      'library.smartSearchFilters': {
+        run: () => {
+          libCmd.current.setSf4FiltersOpen(true)
+          cSearchFocus(libCmd.current.searchRef)
         }
       }
     })
@@ -834,6 +911,41 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         />
     )
   }
+  /** Import files / folder, favourite folders, Suggestions… and the subfolders switch (shown outside a picker). */
+  function importControls(): React.JSX.Element {
+    return (
+      <div className="row">
+        <button title="Choose photos, GIFs, videos or sound files to add; you will be asked whether to leave them where they are or copy them in" onClick={async () => setImportAsk({ paths: await window.api.pickFiles('media'), recursive: false })}>
+          Import files
+        </button>
+        <button title="Choose a folder whose media to add (with its subfolders if “include subfolders” is ticked); you will be asked how to keep them" onClick={async () => setImportAsk({ paths: await window.api.pickFolder(), recursive })}>
+          Import folder
+        </button>
+        {favorites.length > 0 && (
+          <select
+            aria-label="Import from a favourite folder"
+            title="Favourite source folders (chosen in setup). Picking one asks how to import it, like Import folder."
+            value=""
+            onChange={(e) => e.target.value && setImportAsk({ paths: [e.target.value], recursive })}
+          >
+            <option value="">Favourite folders…</option>
+            {favorites.map((f) => (
+              <option key={f} value={f}>
+                {f}
+              </option>
+            ))}
+          </select>
+        )}
+        <button title="Folder and title suggestions from the search model. Nothing changes until you accept, and you can undo it." onClick={() => setSugOpen(true)}>
+          Suggestions…
+        </button>
+        <label className="check small" title="Also import files inside subfolders">
+          <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
+          include subfolders
+        </label>
+      </div>
+    )
+  }
   function browserShellMain(): React.JSX.Element {
     return (
         <section className="lib-main" aria-label="Library items">
@@ -843,38 +955,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
               {headTitle} <span className="muted">{list.length.toLocaleString()} item{list.length === 1 ? '' : 's'}</span>{' '}
               <InfoTip topic="the Library"><span data-testid="lib-banner">{LIBRARY_BANNER}</span></InfoTip>
             </h2>
-            {!picker && (
-              <div className="row">
-                <button title="Choose photos, GIFs, videos or sound files to add; you will be asked whether to leave them where they are or copy them in" onClick={async () => setImportAsk({ paths: await window.api.pickFiles('media'), recursive: false })}>
-                  Import files
-                </button>
-                <button title="Choose a folder whose media to add (with its subfolders if “include subfolders” is ticked); you will be asked how to keep them" onClick={async () => setImportAsk({ paths: await window.api.pickFolder(), recursive })}>
-                  Import folder
-                </button>
-                {favorites.length > 0 && (
-                  <select
-                    aria-label="Import from a favourite folder"
-                    title="Favourite source folders (chosen in setup). Picking one asks how to import it, like Import folder."
-                    value=""
-                    onChange={(e) => e.target.value && setImportAsk({ paths: [e.target.value], recursive })}
-                  >
-                    <option value="">Favourite folders…</option>
-                    {favorites.map((f) => (
-                      <option key={f} value={f}>
-                        {f}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <button title="Folder and title suggestions from the search model. Nothing changes until you accept, and you can undo it." onClick={() => setSugOpen(true)}>
-                  Suggestions…
-                </button>
-                <label className="check small" title="Also import files inside subfolders">
-                  <input type="checkbox" checked={recursive} onChange={(e) => setRecursive(e.target.checked)} />
-                  include subfolders
-                </label>
-              </div>
-            )}
+            {!picker && importControls()}
           </div>
           {crumbs.length > 1 && (
           <nav className="lib-crumbs small" aria-label="Current location in the Library">
@@ -914,6 +995,22 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
             onDateChip={setDateChip}
             resChip={resChip}
             onResChip={setResChip}
+            searchRef={searchRef}
+            sf4={{
+              open: sf4FiltersOpen,
+              setOpen: setSf4FiltersOpen,
+              colour: sf4Colour,
+              setColour: setSf4Colour,
+              motion: sf4Motion,
+              setMotion: setSf4Motion,
+              scenes: sf4Scenes,
+              setScenes: setSf4Scenes,
+              speech: sf4Speech,
+              setSpeech: setSf4Speech,
+              face: sf4Face,
+              setFace: setSf4Face,
+              honesty
+            }}
           />
           <div className="library-bar">
             {(picker || selection.count === 0) && (
@@ -1027,6 +1124,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
                         setSideExtra(null)
                         setDateChip('all')
                         setResChip('all')
+                        clearSf4()
                         setQuery((q) => ({ ...DEFAULT_QUERY, place: q.place, sort: q.sort, desc: q.desc }))
                       }}
                     >
@@ -1040,7 +1138,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
             <VirtualGrid
               items={entries}
               minCardWidth={prefs.thumb}
-              cardHeight={Math.round(prefs.thumb * 0.62) + 76}
+              cardHeight={Math.round(prefs.thumb * 0.62) + 76 + (sf4Active ? 18 : 0)}
               reveal={revealReq && { key: revealReq.id, n: revealReq.n }}
               getKey={(e) => e.id}
               fullRow={(e) => e.type === 'head'}
@@ -1048,7 +1146,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
                 e.type === 'head' ? (
                   <GroupHead label={e.label} count={e.count} />
                 ) : (
-                  <Card a={e.a} selected={selection.has(e.id)} dim={!accept(e.a)} h={handlers} />
+                  <Card a={e.a} selected={selection.has(e.id)} dim={!accept(e.a)} h={handlers} why={whyById.get(e.a.id)} />
                 )
               }
             />
@@ -1080,7 +1178,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
                   e.type === 'head' ? (
                     <GroupHead label={e.label} count={e.count} />
                   ) : (
-                    <Row a={e.a} table={prefs.view === 'table'} selected={selection.has(e.id)} dim={!accept(e.a)} h={handlers} />
+                    <Row a={e.a} table={prefs.view === 'table'} selected={selection.has(e.id)} dim={!accept(e.a)} h={handlers} why={whyById.get(e.a.id)} />
                   )
                 }
               />
@@ -1796,6 +1894,29 @@ function Sidebar({
   )
 }
 
+function cSearchFocus(ref: React.RefObject<HTMLInputElement | null>): void {
+  const el = ref.current
+  if (!el) return
+  el.focus()
+  el.select()
+}
+
+type Sf4Toolbar = {
+  open: boolean
+  setOpen: (v: boolean) => void
+  colour: 'all' | 'dark' | 'bright'
+  setColour: (v: 'all' | 'dark' | 'bright') => void
+  motion: 'all' | 'calm' | 'busy' | 'moderate'
+  setMotion: (v: 'all' | 'calm' | 'busy' | 'moderate') => void
+  scenes: boolean
+  setScenes: (v: boolean) => void
+  speech: boolean
+  setSpeech: (v: boolean) => void
+  face: string
+  setFace: (v: string) => void
+  honesty: string | null
+}
+
 function Toolbar({
   lib,
   query,
@@ -1806,7 +1927,9 @@ function Toolbar({
   dateChip,
   onDateChip,
   resChip,
-  onResChip
+  onResChip,
+  searchRef,
+  sf4
 }: {
   lib: LibrarySnapshot
   query: LibraryQuery
@@ -1818,6 +1941,8 @@ function Toolbar({
   onDateChip: (v: DateChip) => void
   resChip: ResChip
   onResChip: (v: ResChip) => void
+  searchRef: React.RefObject<HTMLInputElement | null>
+  sf4: Sf4Toolbar
 }): React.JSX.Element {
   const set = (patch: Partial<LibraryQuery>): void => setQuery((q) => ({ ...q, ...patch }))
   const dateSort = query.sort === 'imported' || query.sort === 'captured' || query.sort === 'modified'
@@ -1898,13 +2023,25 @@ function Toolbar({
       </div>
       <div className="lib-toolbar-row" aria-label="Search and filters" role="group">
       <input
+        ref={searchRef}
         type="search"
-        placeholder="Search titles, file names and tags"
-        aria-label="Search the Library"
-        title="Show only items whose title, original file name or tags contain every word typed. Filters this view only."
+        data-testid="lib-smart-search"
+        placeholder="Search words, colour:dark, motion:calm, face:Name…"
+        aria-label="Smart search the Library"
+        title="Words match titles, file names, tags and analysis. Add colour:dark, motion:calm, face:Name, scenes or speech. Similar items follow when search by meaning is on. Locked folders never appear."
         value={query.words}
         onChange={(e) => set({ words: e.target.value })}
       />
+      <button
+        type="button"
+        className="lib-toolbar-toggle small"
+        data-testid="lib-smart-filters-toggle"
+        aria-expanded={sf4.open}
+        title="Show colour, motion, scenes, speech and face-group filters"
+        onClick={() => sf4.setOpen(!sf4.open)}
+      >
+        Attributes ▾
+      </button>
       <select aria-label="State" title="Preparation state, missing files and exact duplicates" value={query.status} onChange={(e) => set({ status: e.target.value as LibraryQuery['status'] })}>
         <option value="all">Any state</option>
         <option value="pending">Being prepared</option>
@@ -1936,6 +2073,59 @@ function Toolbar({
         Sort ▾
       </button>
       </div>
+      {sf4.open && (
+        <div className="lib-filter-chips lib-sf4-chips" role="group" aria-label="Smart search attributes" data-testid="lib-smart-filters">
+          <div className="lib-filter-chip" data-testid="lib-sf4-colour">
+            <span className="lib-filter-chip-label">Colour</span>
+            <SegmentedControl
+              label="Colour attribute"
+              value={sf4.colour}
+              onChange={(id) => sf4.setColour(id as 'all' | 'dark' | 'bright')}
+              items={[
+                { id: 'all', label: 'Any', title: 'Any colour analysis' },
+                { id: 'dark', label: 'Dark', title: 'Dark / underexposed look' },
+                { id: 'bright', label: 'Bright', title: 'Bright look' }
+              ]}
+            />
+          </div>
+          <div className="lib-filter-chip" data-testid="lib-sf4-motion">
+            <span className="lib-filter-chip-label">Motion</span>
+            <SegmentedControl
+              label="Motion attribute"
+              value={sf4.motion}
+              onChange={(id) => sf4.setMotion(id as 'all' | 'calm' | 'busy' | 'moderate')}
+              items={[
+                { id: 'all', label: 'Any', title: 'Any motion / pace' },
+                { id: 'calm', label: 'Calm', title: 'Calm / slow pace' },
+                { id: 'moderate', label: 'Mid', title: 'Moderate pace' },
+                { id: 'busy', label: 'Busy', title: 'Busy / fast cuts' }
+              ]}
+            />
+          </div>
+          <div className="lib-filter-chip" data-testid="lib-sf4-scenes">
+            <span className="lib-filter-chip-label">Scenes</span>
+            <Switch label="Has scene changes" checked={sf4.scenes} onChange={sf4.setScenes} title="Only items with scene-change analysis" />
+          </div>
+          <div className="lib-filter-chip" data-testid="lib-sf4-speech">
+            <span className="lib-filter-chip-label">Speech</span>
+            <Switch label="Has speech transcript" checked={sf4.speech} onChange={sf4.setSpeech} title="Only items with a speech transcript (when a speech engine is registered)" />
+          </div>
+          <div className="lib-filter-chip" data-testid="lib-sf4-face">
+            <SearchField
+              label="Face group"
+              value={sf4.face}
+              onChange={sf4.setFace}
+              placeholder="Name…"
+              testId="lib-sf4-face-input"
+            />
+          </div>
+        </div>
+      )}
+      {sf4.honesty && (
+        <p className="muted small lib-sf4-honesty" data-testid="lib-sf4-honesty" role="note">
+          {sf4.honesty}
+        </p>
+      )}
       <div className={`lib-toolbar-row lib-toolbar-more${more ? ' open' : ''}`} aria-label="Sort, group and view" role="group">
       <select aria-label="Sort by" title="What the list is sorted by. Remembered for the Library view; doesn't change any item." value={prefs.sort} onChange={(e) => { const sort = e.target.value as LibrarySort; onPrefs({ ...prefs, sort, desc: defaultLibraryDesc(sort) }) }}>
         {(Object.keys(SORT_LABEL) as LibrarySort[]).map((s) => (
@@ -2043,7 +2233,8 @@ function SourceChip({ a }: { a: AssetView }): React.JSX.Element {
   )
 }
 
-const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selected: boolean; dim: boolean; h: ItemHandlers }) {
+const Card = memo(function Card({ a, selected, dim, h, why }: { a: AssetView; selected: boolean; dim: boolean; h: ItemHandlers; why?: string[] }) {
+  const whyLine = why?.length ? why.join(' · ') : ''
   return (
     <div
       className={`card lib-card ${selected ? 'selected' : ''} ${a.missing ? 'is-missing' : ''} ${dim ? 'dim' : ''}`}
@@ -2094,6 +2285,11 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
             .filter(Boolean)
             .join(' · ')}
         </div>
+        {whyLine ? (
+          <div className="muted small lib-why" data-testid="lib-why-matched" title={whyLine}>
+            {whyLine}
+          </div>
+        ) : null}
         <div className="lib-status" aria-label="Status">
           {statusBadges(a)
             .filter((b) => b.label !== 'Preparing' && b.label !== 'Prep failed') // the thumbnail already carries the preparation chip
@@ -2108,8 +2304,9 @@ const Card = memo(function Card({ a, selected, dim, h }: { a: AssetView; selecte
   )
 })
 
-const Row = memo(function Row({ a, table, selected, dim, h }: { a: AssetView; table: boolean; selected: boolean; dim: boolean; h: ItemHandlers }) {
+const Row = memo(function Row({ a, table, selected, dim, h, why }: { a: AssetView; table: boolean; selected: boolean; dim: boolean; h: ItemHandlers; why?: string[] }) {
   const taken = captureOf(a)
+  const whyLine = why?.length ? why.join(' · ') : ''
   return (
     <div
       role="row"
@@ -2124,7 +2321,7 @@ const Row = memo(function Row({ a, table, selected, dim, h }: { a: AssetView; ta
       onClick={(e) => h.click(e, a.id)}
       onDoubleClick={() => h.open(a)}
       onContextMenu={(e) => h.menu(e, a.id)}
-      title={tipOf(a)}
+      title={[tipOf(a), whyLine].filter(Boolean).join('\n')}
     >
       <span className="lib-row-title">
         {a.favorite ? '★ ' : ''}
@@ -2142,11 +2339,12 @@ const Row = memo(function Row({ a, table, selected, dim, h }: { a: AssetView; ta
             {a.captureDate ? '' : ' (file)'}
           </span>
           <span>{a.missing ? 'Missing' : PREP_LABEL[a.prep]}</span>
-          <span className="lib-row-where" title={[sourceBadge(a).tip, sourceText(a.source)].filter(Boolean).join('\n')}>{sourceBadge(a).label} · {whereOf(a)}</span>
+          <span className="lib-row-where" title={[sourceBadge(a).tip, sourceText(a.source), whyLine].filter(Boolean).join('\n')}>{sourceBadge(a).label} · {whereOf(a)}</span>
         </>
       ) : (
-        <span className="muted small">
+        <span className="muted small" data-testid={whyLine ? 'lib-why-matched' : undefined}>
           {KIND_LABEL[a.kind]} {a.duration ? formatTime(a.duration) : ''} {a.missing ? '· missing' : ''} · {sourceBadge(a).label}
+          {whyLine ? ` · ${whyLine}` : ''}
           {a.plainCopy ? ' · unencrypted copy' : ''}
         </span>
       )}

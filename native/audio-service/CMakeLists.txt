@@ -402,6 +402,23 @@ if(WIN32)
     target_compile_definitions(mm_host_stub_param PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0
         JUCE_FORCE_USE_LEGACY_PARAM_IDS=1)
     target_link_libraries(mm_host_stub_param PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    # MX5d test-only VST3 effect (never shipped): pass-through reporting -6 dB through a read-only "Gain Reduction" meter
+    # parameter. Bundle under build/mm_host_stub_gr_artefacts/.
+    juce_add_plugin(mm_host_stub_gr
+        PRODUCT_NAME "MirageStubGr"
+        COMPANY_NAME "Montage Mirage Test"
+        BUNDLE_ID "com.montagemirage.test.stubgr"
+        PLUGIN_MANUFACTURER_CODE Mmts
+        PLUGIN_CODE Mgsr
+        FORMATS VST3
+        IS_SYNTH FALSE
+        NEEDS_MIDI_INPUT FALSE
+        VST3_AUTO_MANIFEST FALSE
+        COPY_PLUGIN_AFTER_BUILD FALSE)
+    target_sources(mm_host_stub_gr PRIVATE test/host_stub_gr.cpp)
+    target_compile_definitions(mm_host_stub_gr PUBLIC JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_VST3_CAN_REPLACE_VST2=0)
+    target_link_libraries(mm_host_stub_gr PRIVATE juce::juce_audio_processors juce::juce_recommended_config_flags)
+    add_dependencies(mm_plugin_host_test mm_host_stub_gr)
     # DAW-E3b test-only VST3 instrument (never shipped): 0.25 on every channel while a note is held, sample-exact at the
     # MIDI offsets, no input bus. Bundle under build/mm_host_stub_inst_artefacts/.
     juce_add_plugin(mm_host_stub_inst

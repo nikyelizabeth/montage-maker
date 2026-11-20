@@ -1,5 +1,23 @@
 # Session handoff
 
+## Current checkpoint: 1.6.17 release preparation (2026-11-20)
+PREP-1.6.17 (Agent: claude): package and lockfile are 1.6.17; What's-new help page lists the Core editing workflow. Gate basis: [QA-1.6.17-rerun](../planning/reports/QA-1.6.17-rerun.md) `Result: done`, no critical/high open, plus FIX-QA-1.6.17-journeys / ui-gate / health / journey-flakes / nightly-video-baselines. Preconditions for the runner's clean main checkout: golden files LF (CURRENT-RULES), no uncommitted tracked changes. Open mediums (not blocking): journey flakes were harness races (3 green runs); contrastSharpen recorded with owner; gallery visual polish in queue-hold. Untested: real-hardware 2-input arming (Scarlett Solo 3rd gen, QUIET) and packaged-build smoke with encrypted reopen. Exact next step: the runner's `R-release-1.6.17`. Do not publish or run `dist:stable` by hand.
+
+## REVIEW-1.6.17: core editing review (2026-11-19)
+- Most of the 1.6.17 code (generators, credits, clip normalize + gate, conform, waveform meters, marker export) is still in lane B's unintegrated commit `146321efc`. It was reviewed there; develop since PREP-1.6.16 (MX5d plugin GR, i18n) is clean, and the GR read is off the RT thread.
+- Security: no injection or protected-media leak found.
+- Accepted findings:
+  - **H1:** the clip gate emits `agate hold`, which FFmpeg 9.0.2 lacks, so the export fails.
+  - **H2:** credits edits fail past 500 characters of JSON.
+  - **H3:** the credits cache key ignores row text.
+  - **M1–M8:** dead generator Insert commands, gradient 90–270°, generator HDR, preview gate is a compressor, crawl, cut-to-beat roll, countdown beeps, generator PNG folders left in the cache.
+- All findings are queued to `planning/queue/0400z1m-FIX-REVIEW-1.6.17-ml.md`.
+- Deferred risk: do not publish 1.6.17 with the gate or credits visible until that task is done. The fallback is to hide them.
+- Report: `planning/reports/REVIEW-1.6.17.md`. Agent: claude-opus.
+
+## Verification: 3600s3h3b sealed FFmpeg output on the public-safe build (2026-11-19)
+`npm run ffmpeg:audit -- --profile public-safe vendor/ffmpeg-public-safe` PASS (22 encoders, all allowed). `test/mmencOutput.test.ts` 10/10 with the mmenc write protocol present in that build (sealed mp4/webm/mkv: no plaintext marker on disk, no .part left). SEC-scratch-intermediates-rest (queue 3600s3ca) is runnable. Agent: Claude
+
 ## Current checkpoint: 1.6.16 release preparation, private draft (2026-11-20)
 
 PREP-1.6.16 (Agent: cursor): package and lockfile are 1.6.16. Gate basis: [QA-1.6.16-rerun](../planning/reports/QA-1.6.16.md) (`Result: done (drafts)`; product sha `a60d737fa` / FIX `67a0eaaa8` under test after REVIEW-1.6.16 + FIX-REVIEW-1.6.16-ml + FIX-UIREVIEW + FIX-QA-1.6.16-design-tokens-burnin), REVIEW-1.6.16 (H1 fixed in FIX-REVIEW), FIX-QA-1.6.16-design-tokens-burnin. No critical/high open. Medium gallery visual polish remains in queue-hold (not blocking). Full `npm test` at QA: 6145 tests / 6135 pass / 0 fail / 10 skipped; qa:ui pr + nightly blocking 0; typecheck clean; `npm run dist` built `dist-dev/Montage-Maker-Setup-1.6.16.exe`. NSIS installer silent-installed to `%TEMP%\mm-prep-1.6.16-inst`: vault hash match + vault stays dark without `MM_KEY_VAULT`; then silent-uninstalled (owner Programs / Stable AppData untouched). Release notes: [prep report](../planning/reports/PREP-1.6.16.md) and [RELEASE-1.6.16.md](../planning/reports/RELEASE-1.6.16.md). Hardware (Scarlett) and macOS/Linux untested. Exact next step: the runner's `R-release-1.6.16`. Do not publish or run `dist:stable` by hand.

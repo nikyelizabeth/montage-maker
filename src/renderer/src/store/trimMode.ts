@@ -5,6 +5,7 @@ import { OPS_VERSION } from '../../../shared/oplayer/types'
 import { applyProjectOps } from './ops'
 import { selectedRefs, setSelection } from './selection'
 import * as store from './project'
+import { t } from './i18n'
 
 /**
  * Trim mode (1.6.18 CE-trim-ui): the selected clip's end is the edit point (outgoing = the selected clip,
@@ -93,8 +94,7 @@ export function measure(a: Arrangement, ep: EditPoint, tool: TrimTool, side: Tri
   return o.clip.start
 }
 
-const LABEL: Record<TrimTool, string> = { ripple: 'Ripple trim', roll: 'Roll trim', slip: 'Slip', slide: 'Slide' }
-export const trimToolLabel = (t: TrimTool): string => LABEL[t]
+export const trimToolLabel = (tool: TrimTool): string => t(`ce.trim.tool.${tool}`)
 
 /** The operation call for a tool at an edit point, or null when the tool does not apply (no incoming clip for roll, ...). */
 export function trimCall(ep: EditPoint, tool: TrimTool, side: TrimSide, delta: number): { op: string; args: Record<string, unknown> } | null {
@@ -181,7 +181,7 @@ export function trimFrames(frames: number): number {
   }
   const g = beginGesture()
   const before = measure(p.arrangement, ep, st.tool, st.side)
-  const r = applyProjectOps({ v: OPS_VERSION, label: LABEL[st.tool], ops: [{ id: 'o1', ...call }] }, 'user', undefined, g.group)
+  const r = applyProjectOps({ v: OPS_VERSION, label: trimToolLabel(st.tool), ops: [{ id: 'o1', ...call }] }, 'user', undefined, g.group)
   if (!r.ok) {
     emit({ note: r.error || 'Could not trim.' })
     return 0

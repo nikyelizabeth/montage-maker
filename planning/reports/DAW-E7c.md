@@ -61,3 +61,11 @@ docs/help/music/view-modes.md (no new screenshot: nothing visible changed).
 ## Follow-ups
 - queue/3570b1-DAW-E7c2-plugin-parameter-automation.md (cp4: pluginParam through the plugin host; senior-engineer once).
 - Already queued: 3570c DAW-E7d (mode button + recording UI) and its UIREVIEW 3570c1.
+
+## Re-promotion 2026-11-20 (claude-opus)
+Agent: claude-opus. Result: done. The runner promoted DAW-E7c again; every checkpoint was already committed
+(cp1 38b12492b, cp2 791238b3e, cp3 4800549dc, report 94401cb17; cp4 shipped as DAW-E7c2 97a2daa4a, 3d1eebd47, 6003a3f76).
+Nothing redone, no code changed. Re-run: `node --import ./test/ts-hooks.mjs --test test/automationWire.test.ts
+test/native/automationNative.test.ts test/audioProtocolV2.test.ts` -> tests 17, pass 17, fail 0 (incl. "DAW-E7c: pluginMix
+ramp on the stub gain, offline, exact per sample" and "DAW-E7c2 live: output latency 512, 10976 samples equal the offline render").
+No follow-up queue file needed.

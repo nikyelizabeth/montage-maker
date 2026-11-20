@@ -1,5 +1,10 @@
 # Checklist
 
+## 1.6.17 release checkpoint (2026-11-20)
+
+- [x] QA-1.6.17-rerun `Result: done` (planning/reports/QA-1.6.17-rerun.md): no critical/high open; qa:ui pr blocking 0; nightly video baselines refreshed with stated cause.
+- [x] PREP-1.6.17: package and lockfile 1.6.17; What's new (docs/help/whats-new.md) and HANDOFF updated.
+
 ## 1.6.16 release checkpoint (2026-11-20, private draft)
 
 - [x] QA-1.6.16-rerun gate `Result: done (drafts)` (planning/reports/QA-1.6.16.md / QA-1.6.16-rerun.md; product sha `a60d737fa` / FIX `67a0eaaa8`): npm test 6145 / 6135 pass / 0 fail / 10 skipped; qa:ui pr blocking 0; nightly blocking 0; design-tokens HIGH cleared.

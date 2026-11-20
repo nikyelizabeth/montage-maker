@@ -1,6 +1,8 @@
 import type { Draft } from 'immer'
 import { clearClipJL, JL_MAX, jlRefusal, setClipJL } from '../montage/jl'
 import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, setClipsDisabled, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
+import { applyClipNormalize, DEFAULT_CLIP_GATE, setClipGate } from '../montage/clipLoudness'
+import { cleanGenerator, GENERATOR_JSON_MAX, insertGeneratorClip, setClipGenerator } from '../montage/generators'
 import {
   isMusicLane,
   lockRefusalForPanel,
@@ -14,7 +16,7 @@ import { editFitToFill, editInsert, editOverwrite, editReplace, fitSpeed, inferP
 import { rippleRemove } from '../montage/ripple'
 import { rippleTrim, rollTrim, slideTrim, slipTrim } from '../montage/trim'
 import { cutToBeat, parseSeconds } from '../montage/cutToBeat'
-import { SPEED_MAX, SPEED_MIN } from '../montage/speed'
+import { CONFORM_SPEED_MIN, SPEED_MAX, SPEED_MIN } from '../montage/speed'
 import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/background'
 import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '../montage/bgAreas'
 import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom, splitLayers } from '../montage/bgLayers'
@@ -394,7 +396,7 @@ function trimDefs(): OpDef[] {
       name: 'trim.cutToBeat',
       destructive: false,
       description:
-        'Cut to the beat: roll every edit between neighbouring clips toward the song beat grid (`step` 1, 2, 4 beats or bar), `strength` 0..1 of the way (1 = on the beat), at most `tolerance` seconds (0 = no limit). `beats` / `downbeats` are comma-separated seconds. One undo step; lane lengths and sources never change.',
+        'Cut to the beat: roll every edit between neighbouring clips, and every scene boundary, toward the song beat grid (`step` 1, 2, 4 beats or bar), `strength` 0..1 of the way (1 = on the beat), at most `tolerance` seconds (0 = no limit). Transitions stay centred on the beat-aligned joins. `beats` / `downbeats` are comma-separated seconds. One undo step; lane and montage lengths and sources never change.',
       target: 'project',
       params: {
         step: { t: 'str', max: 3, oneOf: ['1', '2', '4', 'bar'] },
@@ -488,6 +490,73 @@ const defs: OpDef[] = [
       const made = insertClips(arr(d), a.scene as string, a.panel as string, (a.before as string) ?? null, [{ item: item as never, seconds: a.seconds as number }], d.render.fps)
       settleEdits(arr(d), d.render.fps)
       return fx(made.length, 0, 0, 'Adds 1 clip')
+    }
+  },
+  {
+    name: 'clip.insertGenerator',
+    destructive: false,
+    description: 'Place a built-in generator (colour bars, solid, gradient, countdown) on a lane like a clip — no media file.',
+    target: 'project',
+    params: {
+      scene: ID,
+      panel: ID,
+      seconds: { t: 'num', min: 0.04, max: 86_400 },
+      before: { t: 'str', max: 120, optional: true },
+      /** JSON of ClipGenerator (kind + params). */
+      generatorJson: { t: 'str', max: GENERATOR_JSON_MAX }
+    },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.scene)
+      const panel = s?.panels.find((x) => x.id === a.panel)
+      if (!s || !panel || panel.mirrorOf !== null) return 'That scene or panel is not there, or the panel only mirrors another.'
+      if (ownerLocks(s, 'edit')) return 'That scene is kept fixed by the app.'
+      const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+      if (locked) return locked
+      if (a.before && !panel.clips.some((c) => c.id === a.before)) return 'The clip to insert before is not there.'
+      try {
+        if (!cleanGenerator(JSON.parse(String(a.generatorJson)))) return 'That generator is not supported.'
+      } catch {
+        return 'That generator is not supported.'
+      }
+      return null
+    },
+    apply: (d, a) => {
+      const g = cleanGenerator(JSON.parse(String(a.generatorJson)))!
+      const made = insertGeneratorClip(arr(d), a.scene as string, a.panel as string, (a.before as string) ?? null, g, a.seconds as number, d.render.fps)
+      if (made) settleEdits(arr(d), d.render.fps)
+      return fx(made ? 1 : 0, 0, 0, 'Adds 1 generator')
+    }
+  },
+  {
+    name: 'clip.setGenerator',
+    destructive: false,
+    description: 'Change the parameters of a generator clip (or clear it back to a black filler).',
+    target: 'project',
+    params: { refs: { t: 'refs', max: 200 }, generatorJson: { t: 'str', max: GENERATOR_JSON_MAX, empty: true, optional: true } },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const bad = clipsCheck(p, refsOf(a), 'edit')
+      if (bad) return bad
+      if (a.generatorJson != null && String(a.generatorJson).trim()) {
+        try {
+          if (!cleanGenerator(JSON.parse(String(a.generatorJson)))) return 'That generator is not supported.'
+        } catch {
+          return 'That generator is not supported.'
+        }
+      }
+      return null
+    },
+    apply: (d, a) => {
+      const raw = a.generatorJson != null && String(a.generatorJson).trim() ? cleanGenerator(JSON.parse(String(a.generatorJson))) : null
+      let n = 0
+      for (const ref of refsOf(a)) {
+        const l = locate(arr(d), ref)
+        if (!l || l.clip.sourceId) continue
+        setClipGenerator(l.clip, raw)
+        n++
+      }
+      return fx(0, 0, n, `Updates ${n} generator${n === 1 ? '' : 's'}`)
     }
   },
   {
@@ -606,11 +675,12 @@ const defs: OpDef[] = [
     name: 'clip.set',
     destructive: false,
     description:
-      'Change a clip: mirror, volume (dB), its own title, filter or the transition into it; speed (0.25 to 4, videos; the sound keeps its pitch), reverse (silent), muteAudio. With `ripple` (default true) a new speed changes the clip length (later clips follow); with ripple false the length stays.',
+      'Change a clip: mirror, volume (dB), its own title, filter or the transition into it; speed (0.25 to 4, videos; the sound keeps its pitch; with conform true down to 0.05 for high-fps slow motion), reverse (silent), muteAudio, conform. With `ripple` (default true) a new speed changes the clip length (later clips follow); with ripple false the length stays.',
     target: 'project',
     params: {
       ref: { t: 'ref' },
-      speed: { t: 'num', min: SPEED_MIN, max: SPEED_MAX, optional: true },
+      speed: { t: 'num', min: CONFORM_SPEED_MIN, max: SPEED_MAX, optional: true },
+      conform: { t: 'bool', optional: true },
       reverse: { t: 'bool', optional: true },
       muteAudio: { t: 'bool', optional: true },
       ripple: { t: 'bool', optional: true },
@@ -626,15 +696,33 @@ const defs: OpDef[] = [
       if (a.gain !== undefined && a.gainBy !== undefined) return 'Give either gain or gainBy, one of them.'
       const bad = clipsCheck(p, [a.ref as ClipRef], 'edit')
       if (bad) return bad
-      if (a.speed === undefined && a.reverse === undefined) return null
+      if (a.speed === undefined && a.reverse === undefined && a.conform === undefined) return null
       const l = locate(arr(p), a.ref as ClipRef)!
-      return speedRefusal(l.clip, { speed: a.speed as number | undefined, reverse: a.reverse as boolean | undefined }, p.media.find((m) => m.id === l.clip.sourceId) as never)
+      return speedRefusal(
+        l.clip,
+        {
+          speed: a.speed as number | undefined,
+          reverse: a.reverse as boolean | undefined,
+          conform: a.conform as boolean | undefined
+        },
+        p.media.find((m) => m.id === l.clip.sourceId) as never
+      )
     },
     apply: (d, a) => {
       const l = locate(arr(d), a.ref as ClipRef)!
       const lenBefore = l.clip.duration
-      if (a.speed !== undefined || a.reverse !== undefined || a.muteAudio !== undefined) {
-        setClipSpeed(l.clip, { speed: a.speed as number | undefined, reverse: a.reverse as boolean | undefined, muteAudio: a.muteAudio as boolean | undefined }, a.ripple !== false, d.render.fps)
+      if (a.speed !== undefined || a.reverse !== undefined || a.muteAudio !== undefined || a.conform !== undefined) {
+        setClipSpeed(
+          l.clip,
+          {
+            speed: a.speed as number | undefined,
+            reverse: a.reverse as boolean | undefined,
+            muteAudio: a.muteAudio as boolean | undefined,
+            conform: a.conform as boolean | undefined
+          },
+          a.ripple !== false,
+          d.render.fps
+        )
         if (l.clip.duration !== lenBefore) settleEdits(arr(d), d.render.fps)
       }
       const gainNow = l.clip.gain ?? 0
@@ -650,6 +738,81 @@ const defs: OpDef[] = [
       if (gain !== undefined && gain !== gainNow) facts.push(`Clip volume: ${db1(gainNow)} -> ${db1(gain)}`)
       if (l.clip.duration !== lenBefore) facts.push(`Clip length: ${sec1(lenBefore)} -> ${sec1(l.clip.duration)}`)
       return { ...fx(0, 0, 1, 'Changes 1 clip'), ...(facts.length ? { facts } : {}) }
+    }
+  },
+  {
+    name: 'clip.normalize',
+    destructive: false,
+    description:
+      'Per-clip loudness normalize (CE-clip-normalize): set gain from a measured integrated LUFS and a target (−14 / −16 / −23). Non-destructive (gain only); re-measure after trim. Caller supplies measured LUFS from the trimmed source.',
+    target: 'project',
+    params: {
+      refs: { t: 'refs', max: 200 },
+      measured: { t: 'num', min: -70, max: 0 },
+      target: { t: 'num', min: -40, max: 0 }
+    },
+    risk: (a) => bigger(refsOf(a).length),
+    check: (p, a) => {
+      const bad = clipsCheck(p, refsOf(a), 'edit')
+      if (bad) return bad
+      if (typeof a.measured !== 'number' || !Number.isFinite(a.measured)) return 'Measured loudness is required.'
+      if (typeof a.target !== 'number' || !Number.isFinite(a.target)) return 'A loudness target is required.'
+      return null
+    },
+    apply: (d, a) => {
+      const refs = refsOf(a)
+      const measured = a.measured as number
+      const target = a.target as number
+      let n = 0
+      for (const r of refs) {
+        const l = locate(arr(d), r)
+        if (!l) continue
+        applyClipNormalize(l.clip, measured, target)
+        n++
+      }
+      if (n) settleEdits(arr(d), d.render.fps)
+      return fx(0, 0, n, `Normalizes ${n} clip${n === 1 ? '' : 's'} to ${target} LUFS`)
+    }
+  },
+  {
+    name: 'clip.setGate',
+    destructive: false,
+    description:
+      'Set or clear the per-clip noise gate (threshold dB, attack/release ms; holdMs is accepted but ignored: FFmpeg agate has no hold). Offline preview and export only; absent clears the gate.',
+    target: 'project',
+    params: {
+      refs: { t: 'refs', max: 200 },
+      gate: {
+        t: 'obj',
+        optional: true,
+        of: {
+          thresholdDb: { t: 'num', min: -80, max: 0, optional: true },
+          attackMs: { t: 'num', min: 0.1, max: 2000, optional: true },
+          releaseMs: { t: 'num', min: 1, max: 5000, optional: true },
+          holdMs: { t: 'num', min: 0, max: 5000, optional: true }
+        }
+      },
+      clear: { t: 'bool', optional: true }
+    },
+    risk: (a) => bigger(refsOf(a).length),
+    check: (p, a) => clipsCheck(p, refsOf(a), 'edit'),
+    apply: (d, a) => {
+      const refs = refsOf(a)
+      const clear = !!a.clear || a.gate == null
+      let n = 0
+      for (const r of refs) {
+        const l = locate(arr(d), r)
+        if (!l) continue
+        if (clear) setClipGate(l.clip, null)
+        else {
+          // holdMs is reserved (not applied anywhere), so a new edit never writes it.
+          const { holdMs: _hold, ...g } = a.gate as Record<string, unknown>
+          setClipGate(l.clip, { ...DEFAULT_CLIP_GATE, ...g })
+        }
+        n++
+      }
+      if (n) settleEdits(arr(d), d.render.fps)
+      return fx(0, 0, n, clear ? `Clears gate on ${n} clip${n === 1 ? '' : 's'}` : `Sets gate on ${n} clip${n === 1 ? '' : 's'}`)
     }
   },
   {

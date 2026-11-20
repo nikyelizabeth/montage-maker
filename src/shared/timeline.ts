@@ -44,11 +44,18 @@ export interface Clip {
   kf?: KeyframeMap
   /** Speed, reverse, freeze and sound of the clip (see `montage/speed.ts`). */
   speed?: number
+  /** High-fps conform flag (see `montage/conform.ts`); allows speed below 0.25. */
+  conform?: boolean
   reverse?: boolean
   freeze?: boolean
   muteAudio?: boolean
   /** Disabled clips project as black fillers (`item: null`) and stay silent. */
   disabled?: boolean
+  /**
+   * Built-in generator (CE-generators) when `item` is null. Older builds ignore it.
+   * See `montage/generators.ts`.
+   */
+  generator?: import('./montage/generators').ClipGenerator
 }
 
 export interface Lane {

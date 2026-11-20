@@ -31,5 +31,8 @@ None run (no code or tests changed).
 ## Follow-up
 `planning/queue/3706f-SEC-scratch-intermediates-sequential-design.md`.
 
+## Update 2026-11-20 (Agent: Claude)
+Result: done. Stale re-promotion closed. cp2 was delivered by 3706f, 3706g, 3706h, 3706hb and sealed-segments cp3/cp3b (in-app 9/9). cp3: animated WebP conversion is a documented exception in docs/SECURITY.md; remaining `privateJobDir` callers (estimate.ts, extract.ts, jobs.ts) are those exceptions. No code changed, no tests run.
+
 ## Codex decision
 Safest option: write the inventory and a measured-first plan rather than move segment containers unmeasured; keep plaintext restricted folder as documented.

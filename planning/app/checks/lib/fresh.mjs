@@ -49,7 +49,10 @@ export async function startFresh(opts = {}) {
   // A fixed test size needs a scale the display can hold: at the OS scale (300 % on a 3840x2160 panel = 1281x720 DIP) Windows
   // clamps a 1366x768 or 1440x900 window to the screen, so every size gave the same 1285x700 layout. Scale 1 unless the
   // check sets MM_TEST_DPR itself (the shot is then pinned to exactly WxH, see shot()).
-  if (/^\d+x\d+$/.test(opts.env?.MM_TEST_WINDOW_SIZE ?? '') && !opts.env.MM_TEST_DPR) opts = { ...opts, env: { ...opts.env, MM_TEST_DPR: '1' } }
+  // The caller's env object is kept by reference (checks change it between relaunches, e.g. MM_TEST_SAVE_WAV): the DPR default is applied at launch.
+  const callerEnv = opts.env
+  const dprDefault = /^\d+x\d+$/.test(callerEnv?.MM_TEST_WINDOW_SIZE ?? '') && !callerEnv.MM_TEST_DPR
+  if (dprDefault) opts = { ...opts, env: new Proxy(callerEnv, { get: (t, k) => (k === 'MM_TEST_DPR' && !t[k] ? '1' : t[k]), ownKeys: (t) => [...new Set([...Reflect.ownKeys(t), 'MM_TEST_DPR'])], getOwnPropertyDescriptor: (t, k) => (k === 'MM_TEST_DPR' && !t[k] ? { value: '1', enumerable: true, configurable: true, writable: true } : Reflect.getOwnPropertyDescriptor(t, k)) }) }
   const port = opts.port ?? 9371
   // Page.bringToFront can activate the OS window (and switch the owner to the test desktop): only in foreground mode.
   const foreground = (opts.env?.MM_TEST_WINDOW_MODE ?? process.env.MM_TEST_WINDOW_MODE) === 'foreground'

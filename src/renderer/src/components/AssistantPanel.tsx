@@ -124,6 +124,7 @@ function GuidedFormView({ status, busy, onDone }: { status: AssistantStatus | nu
   const [intro, setIntro] = useState('')
   const [outro, setOutro] = useState('')
   const [only, setOnly] = useState('')
+  const [cutToBeat, setCutToBeat] = useState(false)
   const seconds = Math.round(Number(minutes.replace(',', '.')) * 60)
   const ok = Number.isFinite(seconds) && seconds >= MIN_TARGET_SECONDS && seconds <= MAX_TARGET_SECONDS
   return (
@@ -166,12 +167,17 @@ function GuidedFormView({ status, busy, onDone }: { status: AssistantStatus | nu
         <span>Outro title (optional)</span>
         <input value={outro} maxLength={60} aria-label="Outro title" onChange={(e) => setOutro(e.target.value)} />
       </label>
+      <label className="field check">
+        <input type="checkbox" checked={cutToBeat} data-testid="assistant-guided-cut-to-beat" aria-label="Cut to the beat" onChange={(e) => setCutToBeat(e.target.checked)} />
+        <span>Cut to the beat</span>
+      </label>
+      <span className="hint"> Needs a song with a tempo map; scene joins land on those beats.</span>
       <button
         className="primary"
         disabled={!ok || busy}
         data-testid="assistant-guided-go"
         onClick={() => {
-          void sendGuidedForm({ seconds, pace, panels: panels === 'auto' ? null : Number(panels), intro, outro, only }, status)
+          void sendGuidedForm({ seconds, pace, panels: panels === 'auto' ? null : Number(panels), intro, outro, only, cutToBeat }, status)
           onDone()
         }}
       >

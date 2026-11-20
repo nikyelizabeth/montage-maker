@@ -13,6 +13,8 @@ Current source/CHECKLIST/release availability audit,2026-11-06. Runtime stage st
 | 7. Deliver with QC | 1.8.13 | partial | Fixed deliverable passes stated frame/audio/colour/text checks, no silent unsupported effects; QC report attached. Then save/close/reopen, compare canonical content/source/output hashes, and record time/crashes/data loss/workarounds/UX/budgets. | Current video export exists; automated pro QC pending |
 | 8. Archive | 1.8.21 | not yet | Verified portable package opens on fresh isolated path with all permitted dependencies; encrypted package stays encrypted. Then save/close/reopen, compare canonical content/source/output hashes, and record time/crashes/data loss/workarounds/UX/budgets. | Project management/package plan |
 
+Cut to beat (R14-cut-beat-K7-ui2, 1.6.17): Music Video and Video studios can snap existing cuts and scene joins to song beats (tempo map or detected soundtrack beats); guided creation offers “Cut to the beat”; one undo step; preview/export share clip windows.
+
 Fixtures: manifest stereo marker PCM/chart/script for deterministic plumbing; add hashed reviewed realistic material appropriate to each stage. A stage needing unavailable input hardware, licence, future engine or missing fixture stays partial/not-run and is never mocked. Explicit publication/broadcast stages require separately authorized safe endpoints; documentation does not send anything.
 
 Evidence baseline: docs/CHECKLIST.md, docs/RELEASE-1.6.6.md, planning/reports/QA-1.6.6b.md, current shared/music/model and workspaceMode plus relevant current PLAN overrides. Historical checklist x-marks may describe pure models or partial UI; limitations in release notes/QA win over inferred complete workflows.

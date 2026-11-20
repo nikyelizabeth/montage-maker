@@ -1,0 +1,332 @@
+{
+ "version": "1.6.16",
+ "date": "2026-11-20T13:32:35.268Z",
+ "host": "NIKYPC",
+ "mode": "live",
+ "harnesses": [
+  {
+   "id": "daw-d18-journey",
+   "exit": 0,
+   "checks": 45,
+   "failed": 0,
+   "wallSeconds": 98.1,
+   "timings": {
+    "newProject": 8.9,
+    "midiRecorded": 18.3,
+    "audioRecorded": 21.1,
+    "pianoEdit": 26.3,
+    "mixed": 33.5,
+    "midiStem": {
+     "before": [
+      -43.1,
+      -43.1
+     ],
+     "after": [
+      -50.7,
+      -48
+     ],
+     "drop": -6.04
+    },
+    "midiStrip": 55.1,
+    "exportedWav": 59.4,
+    "saved": 66.1,
+    "reopen1Flac": 80.8,
+    "reopen2Mp3": 94.7
+   }
+  },
+  {
+   "id": "j1-stage4-footage",
+   "exit": 0,
+   "checks": 22,
+   "failed": 0,
+   "wallSeconds": 95.7,
+   "timings": {
+    "songReady": 18.2,
+    "imported": 26.5,
+    "saved": 33.1,
+    "reopen1": 63.2,
+    "reopen2": 94
+   }
+  }
+ ],
+ "journeys": {
+  "J1": {
+   "title": "Musician",
+   "possible": 5,
+   "passing": 5,
+   "total": 8,
+   "stages": [
+    {
+     "stage": 1,
+     "title": "New song",
+     "status": "pass",
+     "milestone": "1.6.5",
+     "checks": {
+      "passed": 3,
+      "total": 3
+     },
+     "failed": [],
+     "crashes": 0,
+     "dataLoss": 0,
+     "workarounds": "none in the UI (the harness answers file dialogs and drives the test audio clock)",
+     "xruns": "unknown (measured by daw-d18-busy-capture, not by this runner)",
+     "note": ""
+    },
+    {
+     "stage": 2,
+     "title": "Record instruments/vocals",
+     "status": "pass",
+     "milestone": "1.6.6 basic; 1.6.7 protected placement",
+     "checks": {
+      "passed": 17,
+      "total": 17
+     },
+     "failed": [],
+     "crashes": 0,
+     "dataLoss": 0,
+     "workarounds": "none in the UI (the harness answers file dialogs and drives the test audio clock)",
+     "xruns": "unknown (measured by daw-d18-busy-capture, not by this runner)",
+     "note": "test clock inputs and the on-screen MIDI keyboard; no physical interface or controller"
+    },
+    {
+     "stage": 3,
+     "title": "Mix and master",
+     "status": "pass",
+     "milestone": "1.6.12",
+     "checks": {
+      "passed": 8,
+      "total": 8
+     },
+     "failed": [],
+     "crashes": 0,
+     "dataLoss": 0,
+     "workarounds": "none in the UI (the harness answers file dialogs and drives the test audio clock)",
+     "xruns": "unknown (measured by daw-d18-busy-capture, not by this runner)",
+     "note": "gain/pan/mute/solo, stems and WAV/FLAC/MP3 only; no processors, no LUFS/true-peak targets"
+    },
+    {
+     "stage": 4,
+     "title": "Import camera footage",
+     "status": "pass",
+     "milestone": "1.6.3",
+     "checks": {
+      "passed": 22,
+      "total": 22
+     },
+     "failed": [],
+     "crashes": 0,
+     "dataLoss": 0,
+     "workarounds": "none in the UI (the harness answers file dialogs and drives the test audio clock)",
+     "xruns": "unknown (measured by daw-d18-busy-capture, not by this runner)",
+     "note": "generated 2 s test clip, not real camera footage"
+    },
+    {
+     "stage": 5,
+     "title": "Sync/edit music video",
+     "status": "not-yet-available",
+     "detail": "not yet available (release 1.6.12 Combined)"
+    },
+    {
+     "stage": 6,
+     "title": "Cover artwork",
+     "status": "not-yet-available",
+     "detail": "not yet available (release 1.7.2 Image core)"
+    },
+    {
+     "stage": 7,
+     "title": "Vertical promo variants",
+     "status": "not-yet-available",
+     "detail": "not yet available (release 1.8.4 linked variations)"
+    },
+    {
+     "stage": 8,
+     "title": "Export/archive/reopen",
+     "status": "pass",
+     "milestone": "1.6.6 basic save/WAV",
+     "checks": {
+      "passed": 17,
+      "total": 17
+     },
+     "failed": [],
+     "crashes": 0,
+     "dataLoss": 0,
+     "workarounds": "none in the UI (the harness answers file dialogs and drives the test audio clock)",
+     "xruns": "unknown (measured by daw-d18-busy-capture, not by this runner)",
+     "note": "save + Mix as WAV/FLAC/MP3 and reopen; no archive package (1.8.21)"
+    }
+   ]
+  }
+ },
+ "referenceProduction": {
+  "id": "combined-e2e-journey",
+  "exit": 0,
+  "checks": 58,
+  "failed": 0,
+  "steps": {
+   "1": {
+    "verdict": "PASS"
+   },
+   "2": {
+    "verdict": "PARTIAL",
+    "note": "clips + effects + transition work; beat-synchronised cuts/transitions NOT AVAILABLE YET (no beat grid or snap on the video timeline)"
+   },
+   "3": {
+    "verdict": "PARTIAL",
+    "note": "music anchors behave; beat-anchored VIDEO events NOT AVAILABLE YET (video clips have no anchor field; all video is absolute)"
+   },
+   "4": {
+    "verdict": "PASS"
+   },
+   "5": {
+    "verdict": "PASS",
+    "note": "one shared history for music + video edits; no single cross-studio transaction op exists yet (each studio edit is its own step)"
+   },
+   "6": {
+    "verdict": "PARTIAL",
+    "note": "video export + measured A/V sync of the video audio pass; the SONG is NOT mixed into the video export yet (NOT AVAILABLE YET)"
+   },
+   "7": {
+    "verdict": "PASS",
+    "note": "render interruption = jobs.cancel (a hard kill of the FFmpeg child is not done: no per-app handle); no in-app \"kill audio service\" hook, external taskkill of this app's service PID used"
+   },
+   "8": {
+    "verdict": "PASS"
+   },
+   "9": {
+    "verdict": "PASS",
+    "note": "set through the Export setup UI: the ops registry has no render/fps op (finding, not a failure)"
+   },
+   "10": {
+    "verdict": "PARTIAL",
+    "note": "with the null clock there is no device to disconnect (debugUnplug only marks a real open device); no crash and hashes unchanged, but the disconnect path itself needs the real interface (Scarlett, QUIET mode)"
+   },
+   "11": {
+    "verdict": "PARTIAL",
+    "note": "10 s playback: deadline misses {\"callbackOverruns\":0,\"lateCommands\":0,\"missingFrames\":0,\"xruns\":0,\"blocks\":2071}, memory measured; engine tracks while playing: 0 (the song is NOT loaded into the engine from the Music Video studio: transport runs silent); null clock (paced, silent): real-device misses need the Scarlett in QUIET mode"
+   }
+  },
+  "perf": {
+   "startup": 5.6,
+   "step1": 13.8,
+   "step2": 23.5,
+   "step3": 37.3,
+   "step5": 48.1,
+   "reopenSeconds": 8.4,
+   "step4": 66,
+   "step7": 73.6,
+   "exportSeconds": 1.5,
+   "avSync": [
+    {
+     "flash": 1,
+     "click": 1.00002,
+     "offsetMs": 0
+    },
+    {
+     "flash": 2,
+     "click": 2.00002,
+     "offsetMs": 0
+    }
+   ],
+   "songInVideoExport": "not available: video export does not mix the song; the song exports separately (Mix as)",
+   "step6": 81.7,
+   "rendererHeapMB": 26,
+   "step8": 111,
+   "export25Seconds": 3,
+   "avSync25": [
+    {
+     "flash": 1,
+     "click": 1.00002,
+     "offsetMs": 0
+    },
+    {
+     "flash": 2,
+     "click": 2.00002,
+     "offsetMs": 0
+    }
+   ],
+   "step9": 119.8,
+   "unplug": {
+    "observed": false,
+    "during": {
+     "state": "open",
+     "reason": null,
+     "status": null
+    },
+    "afterState": {
+     "state": "open",
+     "reason": null,
+     "status": null
+    },
+    "playing0": {
+     "playing": true,
+     "samplePosition": 70144,
+     "xruns": 0,
+     "clockSource": "null",
+     "syncState": "locked",
+     "n": 29
+    },
+    "playing1": {
+     "playing": true,
+     "samplePosition": 446208,
+     "xruns": 0,
+     "clockSource": "null",
+     "syncState": "locked",
+     "n": 111
+    },
+    "started": "playback.transport API",
+    "realDevice": null
+   },
+   "step10": 134.3,
+   "playback10s": {
+    "advancedSeconds": 10.011,
+    "xrunsDelta": 0,
+    "engineTracks": 0,
+    "clockSource": "null",
+    "mem0": {
+     "heapMB": 22,
+     "mainMB": 151,
+     "serviceMB": 47
+    },
+    "mem1": {
+     "heapMB": 22,
+     "mainMB": 152,
+     "serviceMB": 47
+    },
+    "counters": {
+     "start": {
+      "callbackOverruns": 0,
+      "lateCommands": 0,
+      "missingFrames": 0,
+      "xruns": 0,
+      "blocks": 3266,
+      "cpuPeak": 0.0042
+     },
+     "stop": {
+      "callbackOverruns": 0,
+      "lateCommands": 0,
+      "missingFrames": 0,
+      "xruns": 0,
+      "blocks": 5337,
+      "cpuPeak": 0.0029
+     },
+     "delta": {
+      "callbackOverruns": 0,
+      "lateCommands": 0,
+      "missingFrames": 0,
+      "xruns": 0,
+      "blocks": 2071
+     }
+    }
+   },
+   "step11": 151.1,
+   "audioDeadlineMisses": {
+    "callbackOverruns": 0,
+    "lateCommands": 0,
+    "missingFrames": 0,
+    "xruns": 0,
+    "blocks": 2071
+   }
+  }
+ },
+ "regressions": []
+}

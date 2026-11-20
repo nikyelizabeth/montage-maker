@@ -5,7 +5,7 @@
 // Footage is a generated 2 s test clip (ffmpeg testsrc, deterministic) because no owned camera footage ships in the repo.
 // Run via: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/j1-stage4-footage.mjs   (after `npm run build`)
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import os from 'node:os'
@@ -29,7 +29,8 @@ check('footage fixture generated', gen.status === 0 && existsSync(footage), Stri
 const footageHash = existsSync(footage) ? fileHash(footage) : null
 
 const env = { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1366x768', MM_TEST_SAVEAS_PATH: projectFile, MM_TEST_PICK_MEDIA: footage }
-const app = await startFresh({ port: 9433, env })
+// The session autosave defaults to 60 s (UX-never-lose-work-b); the checks read the autosaved session, so seed the 5 s minimum.
+const app = await startFresh({ port: 9433, env, initialSettings: { autosaveSeconds: 5 } })
 async function poll(body, timeout = 15000) { for (const end = Date.now() + timeout; Date.now() < end;) { const r = await app.ev(body).catch(() => null); if (r) return r; await wait(200) } return null }
 const music = async () => { for (let i = 0; i < 20; i++) { const m = await app.ev(`return (await window.api.getSession())?.project?.music ?? null`).catch(() => null); if (m) return m; await wait(250) } return null }
 const media = () => app.ev(`return ((await window.api.getSession())?.project?.media ?? []).map((m) => ({ path: m.path, kind: m.kind }))`).catch(() => [])
@@ -66,6 +67,8 @@ try {
   await wait(800)
   await app.ev(`const b = [...document.querySelectorAll('[data-testid="arr-track-select"]')].find((x) => !/^Audio/.test(x.textContent)); b?.click(); return true`)
   await app.ev(`return await window.api.audio.midi.selectInputs(['mm-screen-keyboard'])`)
+  // The main process arms only when its session copy already holds the MIDI track (autosave follows the editor).
+  for (const end = Date.now() + 12000; Date.now() < end;) { const m = await music(); if ((m?.tracks ?? []).some((t) => t.type !== 'audio')) break; await wait(400) }
   await poll(`const b = document.querySelector('[data-testid="transport-record-midi"]'); return b && !b.disabled`)
   await app.ev(`document.querySelector('[data-testid="transport-record-midi"]').click(); return true`)
   await poll(`return document.querySelector('[data-testid="transport-record-midi"]')?.getAttribute('aria-pressed') === 'true'`)
@@ -78,12 +81,17 @@ try {
   await app.ev(`document.querySelector('[data-testid="transport-stop"]').click(); return true`)
   await wait(1500)
   let m0 = null
-  for (const end = Date.now() + 12000; Date.now() < end;) { m0 = await music(); if ((m0?.midi?.clips?.at(-1)?.notes?.length ?? 0) >= 3) break; await wait(400) }
-  check('song has a recorded MIDI clip of 3 notes', (m0?.midi?.clips?.at(-1)?.notes?.length ?? 0) >= 3, m0?.midi?.clips?.length)
+  const hasTake = (m) => (m?.midi?.clips ?? []).some((c) => (c.notes?.length ?? 0) >= 3) // found by its notes, not by position
+  for (const end = Date.now() + 20000; Date.now() < end;) { m0 = await music(); if (hasTake(m0)) break; await wait(400) }
+  const takeDiag = hasTake(m0) ? undefined : { clips: (m0?.midi?.clips ?? []).map((c) => ({ id: c.id, notes: c.notes?.length })), tracks: (m0?.tracks ?? []).map((t) => t.type), recording: await app.ev(`return (await window.api.audio.rec.status())?.status ?? null`).catch((e) => String(e)), armedPressed: await app.ev(`return document.querySelector('[data-testid="transport-record-midi"]')?.getAttribute('aria-pressed') ?? null`).catch(() => null), scratch: (() => { try { return readdirSync(process.env.MONTAGE_USER_DATA || os.tmpdir()).filter((f) => /mmrec|take|midi/i.test(f)) } catch { return 'unreadable' } })() }
+  check('song has a recorded MIDI clip of 3 notes', hasTake(m0), takeDiag ?? m0?.midi?.clips?.length)
   const musicHash = m0 && hash(m0)
   mark('songReady')
 
   // Stage 4: import the footage into the same project (Media > Import files…; the file dialog is answered by the test hook).
+  // Video import is hidden in the Music Studio by design (media.importFiles needs studio:not-music): go to the Music Video studio first.
+  const inCombined = await app.ev(`const t = document.querySelector('[role="radio"][data-studio="combined"]'); if (t) { t.click(); await new Promise((r) => setTimeout(r, 1200)); return true } const p = document.querySelector('.studio-pill button, button.studio-pill, .studio-pill'); if (!p) return false; p.click(); await new Promise((r) => setTimeout(r, 500)); const it = [...document.querySelectorAll('[role="menuitemradio"], [role="menuitem"]')].find((e) => (e.textContent || '').trim().replace(/^[✓●\\s]+/, '').startsWith('Music Video')); if (!it) return false; it.click(); await new Promise((r) => setTimeout(r, 1200)); return true`).catch(() => false)
+  check('switched to the Music Video studio for the import', inCombined && /Music Video/.test(await app.ev(`return document.querySelector('.studio-pill')?.textContent ?? ''`)))
   check('Media > Import files… found and used', await menu('Media', 'Import files'), undefined)
   let med = []
   for (const end = Date.now() + 15000; Date.now() < end;) { med = await media(); if (med.length) break; await wait(400) }

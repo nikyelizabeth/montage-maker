@@ -10,6 +10,8 @@ import { onAudioMeters } from './viewUi'
 let levels = new Map<string, StripLevel>()
 /** Gain reduction (dB, <= 0) per insert position of each track in the latest report; [] = reported, nothing reducing. */
 let insertGr = new Map<string, readonly number[]>()
+/** MX5d: gain reduction (dB, <= 0) each hosted plugin effect that reports one gives; slots that report none are left out. */
+let pluginGr = new Map<string, readonly number[]>()
 const listeners = new Set<() => void>()
 let off: (() => void) | null = null
 
@@ -20,6 +22,7 @@ function ingest(m: unknown): void {
   for (const id of new Set([...levels.keys(), ...reported.keys()])) next.set(id, nextStripLevel(levels.get(id) ?? SILENT_LEVEL, reported.get(id) ?? null, now))
   levels = next
   insertGr = new Map([...reported].map(([id, t]) => [id, t.gr ?? []]))
+  pluginGr = new Map([...reported].map(([id, t]) => [id, (t.pgr ?? []).filter((v): v is number => v !== null)]))
   for (const l of listeners) l()
 }
 
@@ -56,11 +59,12 @@ export function useInsertGr(id: string, pos: number): number | null {
 /**
  * Deepest live gain reduction (dB, <= 0) for strip `id` from the latest meters `gr` array.
  * Null while the track is absent from the report OR the report carried no `gr` field (never invent 0 dB).
+ * MX5d: the deepest of the built-in inserts and the hosted plugins that report a value; a plugin that reports none adds nothing.
  */
 export function stripGrOf(id: string): number | null {
-  const gr = insertGr.get(id)
-  if (!gr || gr.length === 0) return null
-  return Math.min(0, ...gr)
+  const all = [...(insertGr.get(id) ?? []), ...(pluginGr.get(id) ?? [])]
+  if (all.length === 0) return null
+  return Math.min(0, ...all)
 }
 export function useStripGr(id: string): number | null {
   return useSyncExternalStore(subscribe, () => stripGrOf(id))

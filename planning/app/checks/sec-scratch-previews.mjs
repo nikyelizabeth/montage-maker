@@ -4,7 +4,7 @@
 // Real app, a protected Library folder with a video. The video and audio previews (proxies) are made while a poller looks for any
 // non-MMENC2 file under the work folder's staging; the preview then plays through the media protocol with a known duration and seeks.
 import { startFresh, shotsDir, wait } from './lib/fresh.mjs'
-import { copyFileSync, mkdtempSync, readFileSync, readdirSync, statSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 await import('../../../test/ts-hooks.mjs')
@@ -16,7 +16,8 @@ copyFileSync(path.join(tm, 'videos/clip01.mp4'), path.join(fix, 'clip01.mp4'))
 
 const results = []
 const check = (name, pass, detail) => { results.push({ name, pass: !!pass, detail }); console.log(pass ? 'PASS' : 'FAIL', name, detail === undefined ? '' : JSON.stringify(detail)) }
-const app = await startFresh({ port: 9398, env: { MM_ENABLE_LOCK: '1', MM_TEST_WINDOW_SIZE: '1280x800' } })
+const dataDir = mkdtempSync(path.join(tmpdir(), 'mm-scratchprev-data-'))
+const app = await startFresh({ port: 9398, data: dataDir, env: { MM_ENABLE_LOCK: '1', MM_TEST_WINDOW_SIZE: '1280x800' } })
 // The DevTools target list has a 2 s timeout in the shared lib, which a busy main process (encryption set-up, an encode) can miss:
 // only that lookup is retried (read-only calls here), never a call that may already have run.
 const readOnly = async (body, ms) => {
@@ -94,13 +95,41 @@ try {
   // The audio preview (m4a) is covered by test/sealedOutput.test.ts; the fixture clip's sound is not guaranteed.
   await wait(500)
   check('no plain preview file was ever seen under staging, scratch or the caches', seenPlain.size === 0, [...seenPlain].slice(0, 5))
+  // Checkpoint 3: play the protected ORIGINAL through the media protocol too (the responses are no-store), then look for its bytes.
+  const orig = await play('video', vFile)
+  check('the protected original plays through the media protocol', orig.ok, orig)
   await app.shot(path.join(shotsDir, 'sec-scratch-previews.png')).catch(() => {})
 } catch (error) {
   console.error(error)
   check('check ran to completion', false, String(error?.stack ?? error))
 } finally {
   clearInterval(poller)
-  await app.stop()
+  await app.stop({ keep: true })
+  await wait(1500) // Chromium flushes its caches on exit
+  try {
+    // Marker bytes: distinctive slices of the plain clip. None may appear in any file of the app data folder (Chromium cache, code cache,
+    // GPU cache, session storage) or in the work folder (staging, scratch, proxies).
+    const plain = readFileSync(path.join(fix, 'clip01.mp4'))
+    const markers = [0.3, 0.5, 0.7].map((f) => plain.subarray(Math.floor(plain.length * f), Math.floor(plain.length * f) + 2048))
+    const found = []
+    const scan = (dir) => {
+      let entries = []
+      try { entries = readdirSync(dir) } catch { return }
+      for (const n of entries) {
+        const p = path.join(dir, n)
+        let st; try { st = statSync(p) } catch { continue }
+        if (st.isDirectory()) { scan(p); continue }
+        if (st.size < 2048 || st.size > 512 * 1024 * 1024) continue
+        let buf; try { buf = readFileSync(p) } catch { continue }
+        if (markers.some((m) => buf.includes(m))) found.push(p)
+      }
+    }
+    scan(dataDir)
+    for (const r of workRoots()) scan(r)
+    check('no plaintext marker bytes of the protected clip in app data (Chromium caches) or the work folder', found.length === 0, found.slice(0, 5))
+  } finally {
+    try { rmSync(dataDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) } catch { /* best effort */ }
+  }
 }
 console.log(`${results.filter((x) => x.pass).length}/${results.length} passed`)
 process.exit(results.every((x) => x.pass) ? 0 : 1)

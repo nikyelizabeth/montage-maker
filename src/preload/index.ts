@@ -290,6 +290,12 @@ const api = {
     waveform: (file: string): Promise<Uint8Array | null> => ipcRenderer.invoke('preview:waveform', file),
     /** Mixes the project's sound in the work folder and measures its loudness (for normalization in the preview). */
     measureLoudness: (p: Project): Promise<Loudness | { error: string }> => ipcRenderer.invoke('audio:measure', p),
+    /** CE-clip-normalize: integrated LUFS of a trimmed source window (before clip gain / EQ / gate). */
+    measureClipLoudness: (p: {
+      path: string
+      in?: number
+      duration: number
+    }): Promise<{ lufs: number | null } | { error: string }> => ipcRenderer.invoke('audio:measureClip', p),
     /** Reads overlay files (size, length, transparency). */
     overlayFiles: (paths: string[]): Promise<{ items: MediaItem[]; failed: string[] }> => ipcRenderer.invoke('layers:probe', paths),
     onProxy: (cb: (r: ProxyResult) => void): (() => void) => listen('preview:proxy', cb)

@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 394,
-    "menuEntries": 235,
+    "commands": 413,
+    "menuEntries": 243,
     "withShortcut": 129,
-    "localShortcuts": 124,
-    "commandSearchOnly": 167,
+    "localShortcuts": 131,
+    "commandSearchOnly": 178,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -1215,6 +1215,94 @@
           "via": "direct"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "library.smartSearch",
+      "label": "Library: Smart search",
+      "shortLabel": "Smart search",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(smartSearch)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "library.smartSearchFilters",
+      "label": "Library: Smart search filters",
+      "shortLabel": "Search filters",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LibraryView registerCommands(smartSearchFilters)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {
@@ -4237,7 +4325,7 @@
       "local": false,
       "needs": [
         "unlocked",
-        "studio:combined",
+        "studio:not-music",
         "project-writable"
       ],
       "commandSearch": true,
@@ -4245,25 +4333,43 @@
       "handler": "MusicVideoAssists.cutToBeat",
       "owner": "shared",
       "tiers": {
-        "combined": "secondary"
+        "video": "advanced",
+        "combined": "secondary",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
       },
       "availableIn": [
-        "combined"
+        "video",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Music Video assists bar",
       "secondaryAccess": [
         "menu",
+        "context-menu",
         "Ctrl K"
       ],
       "screenLabels": [
-        "Cut to beat"
+        "Cut to beat",
+        "Cut to beat…"
       ],
       "surfaces": [
         {
           "kind": "studio-bar",
           "where": "Music Video assists bar",
           "label": "Cut to beat",
+          "via": "direct"
+        },
+        {
+          "kind": "context-menu",
+          "where": "Timeline clip menu",
+          "label": "Cut to beat…",
           "via": "direct"
         }
       ],
@@ -11367,6 +11473,196 @@
       "permission": null
     },
     {
+      "id": "media.insertColourBars",
+      "label": "Insert colour bars",
+      "shortLabel": "Colour bars",
+      "category": "Media",
+      "menus": [
+        "Media > Insert colour bars"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "generators.insertGeneratorAtPlayhead(bars)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Media > Insert colour bars",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "media.insertSolidMatte",
+      "label": "Insert solid colour",
+      "shortLabel": "Solid",
+      "category": "Media",
+      "menus": [
+        "Media > Insert solid colour"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "generators.insertGeneratorAtPlayhead(solid)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Media > Insert solid colour",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "media.insertGradientMatte",
+      "label": "Insert gradient matte",
+      "shortLabel": "Gradient",
+      "category": "Media",
+      "menus": [
+        "Media > Insert gradient matte"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "generators.insertGeneratorAtPlayhead(gradient)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Media > Insert gradient matte",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "media.insertCountdown",
+      "label": "Insert countdown leader",
+      "shortLabel": "Countdown",
+      "category": "Media",
+      "menus": [
+        "Media > Insert countdown leader"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "generators.insertGeneratorAtPlayhead(countdown)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Media > Insert countdown leader",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "media.insertCredits",
+      "label": "Insert credits roll",
+      "shortLabel": "Credits",
+      "category": "Media",
+      "menus": [
+        "Media > Insert credits roll"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "generators.insertGeneratorAtPlayhead(credits)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Media > Insert credits roll",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
       "id": "ai.openAssistant",
       "label": "AI",
       "shortLabel": null,
@@ -12052,6 +12348,154 @@
       "primaryLocation": "Menu: Edit > Clip > Add transition to selected clips",
       "secondaryAccess": [
         "shortcut",
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "clip.normalizeLoudness",
+      "label": "Normalize clip loudness",
+      "shortLabel": "Normalize loudness",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "clipEdits.normalizeSelectedLoudness",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "clip.toggleGate",
+      "label": "Clip noise gate on/off",
+      "shortLabel": "Noise gate",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "clipEdits.toggleSelectedClipGate",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "clip.conformToProjectRate",
+      "label": "Conform to project rate",
+      "shortLabel": "Conform",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "ClipInspector.conformToProjectRate",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "clip.undoConform",
+      "label": "Undo conform (1x)",
+      "shortLabel": "Undo conform",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "ClipInspector.undoConform",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
         "Ctrl K"
       ],
       "screenLabels": [],
@@ -14568,6 +15012,117 @@
       "permission": null
     },
     {
+      "id": "timeline.waveformZoomIn",
+      "label": "Waveform zoom in",
+      "shortLabel": "Wave +",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Timeline > Waveform zoom in"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.waveformZoom(in)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.waveformZoomOut",
+      "label": "Waveform zoom out",
+      "shortLabel": "Wave −",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Timeline > Waveform zoom out"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.waveformZoom(out)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.waveformZoomReset",
+      "label": "Waveform zoom reset",
+      "shortLabel": "Wave 1×",
+      "category": "Timeline",
+      "menus": [
+        "Edit > Timeline > Waveform zoom reset"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "TimelineView.waveformZoom(reset)",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
       "id": "timeline.toggleGroups",
       "label": "Collapse/Expand all timeline groups",
       "shortLabel": null,
@@ -14746,6 +15301,195 @@
       ],
       "offeredOutsideOwner": [],
       "primaryLocation": "Timeline (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.setProgramMarkerIn",
+      "label": "Set In (program)",
+      "shortLabel": "Set In",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MarkersPanel.setIn",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "MarkersPanel (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.setProgramMarkerOut",
+      "label": "Set Out (program)",
+      "shortLabel": "Set Out",
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MarkersPanel.setOut",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "MarkersPanel (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.rangeFromProgramIO",
+      "label": "Range from I/O",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MarkersPanel.rangeFromIo",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "MarkersPanel (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timeline.copyYoutubeChapters",
+      "label": "Copy chapter list (video platforms)",
+      "shortLabel": null,
+      "category": "Timeline",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": true,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MarkersPanel.copyYoutube",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "MarkersPanel (keyboard)",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "media.createSubclipFromInOut",
+      "label": "Create subclip from In/Out",
+      "shortLabel": "Subclip",
+      "category": "Media",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "studio:not-music"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "MediaLibrary.createSubclipFromInOut",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary",
+        "home": "secondary",
+        "library": "secondary",
+        "browser": "secondary",
+        "player": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
         "Ctrl K"
       ],

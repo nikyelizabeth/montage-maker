@@ -9,9 +9,9 @@ import { audioOut, blockEncoder, containerArgs, forcedIdrArgs, formatEncodeArgs,
 import { formatTestsReady, getHardware } from './hardware'
 import { codecEncoders, DEFAULT_FORMAT, estimateOutputBytes, exportAudio, formatEncoderLabel, formatOf, formatTestId, hdrOf, hdrRefusal, j2kRequestProblem, resolveBuildProfile, type ExportFormat, type FormatTest, type VideoCodecId } from '../shared/exportFormats'
 import { cleanJ2k, type J2kOptions } from '../shared/jpeg2000'
-import type { BurnInSettings } from '../shared/montage/burnIn'
 import { prepareBurnInOverlay, withBurnInPlan, withCut } from './burnInExport'
-import sharp from 'sharp'
+import type { BurnInSettings } from '../shared/montage/burnIn'
+import { cleanGenerator, isMissingGenerator } from '../shared/montage/generators'
 import { writeJ2kMaster } from './jpeg2000Export'
 import { encoderMaxSide } from '../shared/outputLimits'
 import { audioBitrate, audioEncodeArgs, defaultAudio, MIX_SOURCE, probeCodec, type AudioQuality } from '../shared/audioQuality'
@@ -26,9 +26,12 @@ import { canSeal, runSealedTo, sealedRouting, type SealedTarget } from './sealed
 import { imageMeta, needsImagePipe, pipeStill, sharpInput } from './images'
 import { webpAnimation } from './animatedWebp'
 import { mapLimit } from './limits'
-import { COLOR_VERSION, graphicsToOutput, HDR_PIX, hdrMetaFor, needsColorProbe, needsConversion, type ColorInfo } from './hdr'
-import { clipColor, FLIPS, inPoint, rangeFilters, SEGMENT_CRF, segmentKey, segmentPicture, segmentSteps } from './segmentGraph'
+import { COLOR_VERSION, HDR_PIX, hdrMetaFor, needsColorProbe, needsConversion, type ColorInfo } from './hdr'
+import { clipColor, FLIPS, inPoint, nullItemGraph, rangeFilters, SEGMENT_CRF, segmentKey, segmentPicture, segmentSteps } from './segmentGraph'
+import { prepareGeneratorVideo } from './generatorFrames'
 import { getMeta, metaCodecs, putMeta } from './metaCache'
+// Clip offline audio filter chain (EQ / gain / fades / CE-clip-normalize gate) lives in mix.ts
+// `eventChain`, shared with loudness measure — see shared/montage/clipLoudness.ts for order.
 import { mixAudio } from './mix'
 import { blendedMpf, chainCount, presetClipName } from './overlayMerge'
 import { layersPlan, overlayPaths, prepareOverlays, type OverlayPlan } from './overlays'
@@ -48,6 +51,7 @@ import { scratchFfmpegTransform, scratchFfmpegWrite, scratchPath, scratchRemove,
 import {
   batchFinalMode,
   batchOutFrames,
+  mayRenderDirect,
   mixTreeCounts,
   pictureCacheStatus,
   pictureStreamPlanWorthy,
@@ -348,6 +352,8 @@ export function planScene(
     }
     /** `at`: the segment's first frame in the stream (the scene shows the stream from `off`). */
     const padFor = (clip: Clip, at: number, count: number, segLook: Look): SlicePad | undefined => {
+      // Generators fill the cell (like real media); do not replace them with show-through pad.
+      if (!clip.item && (cleanGenerator(clip.generator) || isMissingGenerator({ sourceId: null, generator: clip.generator }))) return undefined
       // The panel's own background (G4) pads its picture, replacing the montage background there.
       const own = pbg.get(lane.panel)
       if (own) {
@@ -457,14 +463,33 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
   let input: string[]
   let stdin: Buffer | undefined
   let graph: string
+  // Generator frame folder (M8): removed right after this segment's encode.
+  let dispose: (() => Promise<void>) | undefined
 
   if (!item && seg.pad) {
     // A filler in a show-through scene: the background behind the panel.
     input = sliceInput(seg.pad, seg.frames, F)
     graph = `${sliceGraph(seg.pad, 0, cw, ch, seg.frames, F)},format=${hdrOf(s) ? HDR_PIX : 'yuv420p'}[v]`
+  } else if (!item && (cleanGenerator(seg.clip.generator) || isMissingGenerator({ sourceId: null, generator: seg.clip.generator }))) {
+    // CE-generators: same null-item branch, lavfi / SVG frames instead of solid background.
+    const prepared = await prepareGeneratorVideo(
+      seg.clip.generator,
+      cw,
+      ch,
+      F,
+      seg.frames,
+      seg.skip,
+      path.dirname(seg.file),
+      signal,
+      seg.clip.duration,
+      hdrOf(s)
+    )
+    input = prepared.input
+    graph = prepared.graph
+    dispose = prepared.dispose
   } else if (!item) {
     input = ['-f', 'lavfi', '-i', `color=c=${ffColor(seg.look.background)}:s=${cw}x${ch}:r=${F}`]
-    graph = hdrOf(s) ? `[0:v]format=yuv420p,${graphicsToOutput(hdrOf(s)!)}[v]` : '[0:v]format=yuv420p[v]'
+    graph = nullItemGraph('plain', hdrOf(s))
   } else {
     // Source seconds the segment reads: more or less than the output's with a clip speed, one frame for a freeze.
     const playSeconds = sourceSpan(seg.clip, seg.play / F, item.naturalDuration ?? null) + 1
@@ -511,9 +536,11 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
   } catch (err) {
     await rm(part, { force: true }).catch(() => {})
     if (signal.aborted) throw new Error('cancelled')
-    const name = item ? path.basename(item.path) : 'black filler'
+    const name = item ? path.basename(item.path) : seg.clip.generator ? 'generator' : 'black filler'
     const what = enc.kind === 'x264' ? `Couldn't read ${name}` : `Couldn't prepare ${name} with ${encoderLabel(enc)}`
     throw Object.assign(new Error(`${what}: ${(err as Error).message.split('\n').slice(-1)[0]}`), { detail: (err as Error).message })
+  } finally {
+    await dispose?.()
   }
 }
 
@@ -1807,6 +1834,72 @@ function renderBatchWindow(
   return { done: false, split, span, spanParts, range, cut, outLen, audioRange }
 }
 
+/**
+ * The finished sound of one video: the project mix (plus the Music Video music, when it is mixed) and the audio args
+ * every compose that muxes it uses. Sealed mixes are pushed to `sealedAudioFiles` for removal at the end of the run.
+ */
+async function mixRunAudio(o: {
+  project: Project
+  project0: Project
+  arrangement: Arrangement
+  b: number
+  total: number
+  split: boolean
+  audioRange: { start: number; end: number } | undefined
+  work: string
+  signal: AbortSignal
+  hooks: BatchHooks
+  sealedAudioFiles: string[]
+}) {
+  const { project, project0, arrangement, b, total, audioRange, work, signal, hooks, sealedAudioFiles } = o
+  const s = project.render
+  const audioQ = exportAudio(s)
+  const F32: AudioQuality = { codec: 'pcm', depth: 32 }
+  // Equal parts: the sound is mixed once in 32-bit float and each part's samples are encoded on their own.
+  const mixQ: AudioQuality = o.split ? F32 : audioQ
+  const sealAudio = (!!hooks.privateDir || readsProtectedContent(project0)) && (await mmencWriteUsable(FFMPEG))
+  // Lossy mix (AAC/Opus): sealed as float PCM when the result is proven equal for this container (`sealedLossyOk`), else a plain encoded audio.*.
+  const sealMixFor = (q: AudioQuality): boolean => sealAudio && (!!sealedAudioExt(q.codec) || sealedLossyOk(q.codec, formatOf(s).container))
+  const sealMix = sealMixFor(mixQ)
+  // Music Video (dark): the music lanes rendered by the audio service are summed with the finished video mix (renderCombinedMix.ts).
+  const musicSection = combinedMusicSection(project0)
+  const musicWay = combinedMusicDecision({ flag: COMBINED_EXPORT_MIX, batch: b, hasMusic: !!musicSection, hasHook: !!hooks.combinedMusic })
+  if (musicWay === 'warn') hooks.onWarning?.(MUSIC_NOT_MIXED)
+  const musicPlan = musicWay === 'mix' ? planCombinedMusic(audioRange ?? { start: 0, end: total }, musicSection!.sampleRate, musicSection!.sync) : null
+  // With music the video mix stays 32-bit float (after its master, before encoding): the sum is encoded once.
+  const videoQ = musicPlan ? F32 : mixQ
+  const videoSeal = musicPlan ? sealMixFor(F32) : sealMix
+  const videoMix = isLegacyMix(project, arrangement)
+    ? await renderAudio(project.audio, s, total, work, signal, videoQ, audioRange, sealAudio, videoSeal)
+    : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, videoQ, audioRange, sealAudio, videoSeal)
+  if (videoMix && sealAudio) sealedAudioFiles.push(videoMix)
+  let combined: string | null = null
+  if (musicPlan) {
+    const music = await hooks.combinedMusic!({ sampleRate: musicPlan.sampleRate, startSample: musicPlan.startSample, lengthSamples: musicPlan.lengthSamples, sealed: sealAudio, dir: work, signal })
+    combined = await combineMix({ video: videoMix, music, plan: musicPlan, quality: mixQ, work, signal, sealed: sealAudio, sealedMix: sealMix, onWarning: hooks.onWarning })
+    if (sealAudio) sealedAudioFiles.push(combined)
+  }
+  const audioFile = combined ?? videoMix
+  // A sealed lossy mix is float PCM (never an encoded plain file): every compose that muxes it encodes it with the export's audio settings.
+  const audioCodec = audioFile && sealMix && !sealedAudioExt(mixQ.codec) ? audioEncodeArgs(mixQ, MIX_SOURCE) : COPY_AUDIO
+  return { audioQ, audioFile, audioCodec }
+}
+
+/** What a run leaves behind is removed: an unfinished file under the part name, sealed scratch files and the work folder. */
+async function cleanupRenderRun(o: {
+  finished: boolean
+  part: string
+  versionParts: string[]
+  scratchJ2k: boolean
+  sealedFiles: string[]
+  work: string
+}): Promise<void> {
+  if (!o.finished) await removeUnfinished([o.part, ...o.versionParts])
+  if (o.scratchJ2k) await scratchRemove(o.part)
+  for (const f of o.sealedFiles) await scratchRemove(f)
+  await rm(o.work, { recursive: true, force: true }).catch(() => {})
+}
+
 /** Disk / beforeStart gate and optional describeBatch workload for stats. */
 async function renderBatchStartGate(opts: {
   project: Project
@@ -1851,6 +1944,85 @@ async function renderBatchStartGate(opts: {
   return workload ? { workload, ms: {}, fellBack: [], segmentBytes: 0, compositeBytes: 0, outputBytes: 0, workBytes: 0 } : null
 }
 
+/** The extra versions of a run, and whether only they are made (resume); throws when the run can't make versions. */
+function checkRunVersions(hooks: BatchHooks, split: boolean, sceneCount: number): { versions: NonNullable<BatchHooks['versions']>; skipMain: boolean } {
+  const versions = hooks.versions ?? []
+  if (!versionsAllowed(versions.length, split, sceneCount)) {
+    throw new Error('Several versions of one picture are made only for single-scene montages without equal parts.')
+  }
+  return { versions, skipMain: !!hooks.skipMain && versions.length > 0 }
+}
+
+/** Creates the cache folder and marks every output folder (main file and versions). */
+async function prepareOutputDirs(cacheDir: string, outFile: string, versions: { out: string }[]): Promise<void> {
+  await mkdir(cacheDir, { recursive: true })
+  await markOutputDir(path.dirname(outFile))
+  for (const d of new Set(versions.map((v) => path.dirname(v.out)))) if (d !== path.dirname(outFile)) await markOutputDir(d)
+}
+
+/** Every file under `dir`, recursively (absolute paths). */
+async function filesUnder(dir: string): Promise<string[]> {
+  const out: string[] = []
+  for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const f = path.resolve(dir, e.name)
+    if (e.isDirectory()) out.push(...(await filesUnder(f)))
+    else out.push(f)
+  }
+  return out
+}
+
+/**
+ * The run's output file and its routing. A JPEG 2000 master of protected content has a sealed scratch file as its lossless
+ * intermediate (SECURITY.md, "Sealed scratch"), never plain; `hooks.privateDir` is set by the job for any export that reads
+ * protected content. Sealed output (design NO-PLAINTEXT-ON-DISK 3.2): every file written next to `outFile` (the finished file,
+ * versions, parts) goes through the sealed writer; scratch inside `work`/the cache stays as it is (restricted when protected).
+ */
+async function runOutputSetup(o: { j2k: ReturnType<typeof j2kForRun>; protectedRun: boolean; hooks: BatchHooks; work: string; outFile: string }) {
+  const { j2k, protectedRun, hooks, work, outFile } = o
+  const scratchJ2k = !!j2k && protectedRun
+  const part = scratchJ2k ? await scratchPath('.mov') : pipelineFile(work, outFile, j2k)
+  const sealing = hooks.sealed && !j2k && canSeal(outFile) ? hooks.sealed : undefined
+  if (hooks.sealed && !sealing) hooks.onWarning?.('This format needs a seekable file, so it is written to the protected folder\'s restricted staging first and sealed when it is added.')
+  const plainRun = (a: string[], ro: RunOptions): Promise<void> => runFfmpeg(a, ro)
+  const route = scratchJ2k ? scratchRouting(part, work, plainRun) : sealing ? sealedRouting(sealing, path.dirname(outFile), work, plainRun) : null
+  return { scratchJ2k, part, sealing, route }
+}
+
+/** The overlays (burn-in, graphics, Music Video picture modulation) and the part of the picture key they contribute. */
+async function prepareRunOverlays(o: {
+  project: Project
+  project0: Project
+  arrangement: Arrangement
+  b: number
+  totalFrames0: number
+  cut: Cut | undefined
+  hooks: BatchHooks
+  work: string
+  W: number
+  H: number
+  signal: AbortSignal
+  pictureOn: boolean
+}) {
+  const { project, project0, arrangement, b, totalFrames0, cut, hooks, work, W, H, signal, pictureOn } = o
+  const s = project.render
+  const workBefore = pictureOn ? new Set(await filesUnder(work)) : null
+  // Music Video: music-driven whole-picture modulation goes after the overlays (the edited timeline only, like the music mix).
+  const pictureTracks = b === 0 ? pictureModulation(combinedMusicSection(project0), s.fps, totalFrames0) : null
+  const pictureMod = pictureTracks ? outputKeys(pictureTracks) : undefined
+  // M5: modulation simplified to fit the key cap is said, never silent (lanes and the whole picture share one map).
+  if (pictureTracks && simplifiedTracks(pictureTracks).length) hooks.onWarning?.(VISUAL_MOD_SIMPLIFIED_NOTICE)
+  const cut0 = cut ? cut.f0 : 0
+  const burnFrames = cut ? cut.f1 - cut.f0 : totalFrames0
+  const burnPlan = await prepareBurnInOverlay(hooks.burnIn, { ...project, arrangement }, work, W, H, burnFrames, cut0, signal)
+  const overlays = withBurnInPlan(
+    withPictureModulation(await prepareOverlays({ ...project, arrangement }, arrangement, work, signal, hooks.colors), pictureMod, W, H, s.fps),
+    burnPlan
+  )
+  // The overlays' part of the picture key: what they wrote (by content) and what they read (by size + time).
+  const overlayKey = workBefore ? await overlaysKey(overlays, work, (await filesUnder(work)).filter((f) => !workBefore.has(f)), mediaStat, hdrOf(s)) : null
+  return { overlays, overlayKey }
+}
+
 export async function renderBatch(project0: Project, b: number, outFile: string, hooks: BatchHooks): Promise<void> {
   const project = withJ2kSound(await withSeeThrough(withHdrRun(project0, hooks.colors)))
   const s = project.render
@@ -1859,6 +2031,8 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   const j2k = j2kForRun(formatOf(s), hooks)
   const arrangement = batchArrangement(project, b)
   const byId = new Map(project.media.map((m) => [m.id, m]))
+  /** Set by the job for any export that reads protected content (including a password-protected project). */
+  const protectedRun = !!hooks.privateDir || readsProtectedContent(project0)
   const sceneCount = arrangement.scenes.length
   const totalFrames0 = Math.round(arrangement.duration * s.fps)
   const total = totalFrames0 / s.fps
@@ -1879,22 +2053,15 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     protectedWithoutPrivate: readsProtectedContent(project0) && !hooks.privateDir
   })
   /** More versions of this picture (3514nb); `sharedDone`: they were written by the main file's compose. */
-  const versions = hooks.versions ?? []
-  if (!versionsAllowed(versions.length, !!split, sceneCount)) {
-    throw new Error('Several versions of one picture are made only for single-scene montages without equal parts.')
-  }
+  const { versions, skipMain } = checkRunVersions(hooks, !!split, sceneCount)
   let sharedDone = false
-  /** Resume: only the versions are made (the main file is finished). */
-  const skipMain = !!hooks.skipMain && versions.length > 0
   /** CM-6: any stored aspectFocus → vertical/square use a separate reframe compose. */
   const reframeActive = arrangementUsesAspectReframe(arrangement)
   const reframeAspectOf = (v: DeliverableVariant): AspectId | null => (reframeActive ? aspectForVariantKind(v.kind) : null)
 
   const [W, H] = parseResolution(s.resolution)
   const dirs = renderDirs({ cache: renderCacheDir(), work: () => makeWorkDir('render') }, hooks.privateDir)
-  await mkdir(dirs.cache, { recursive: true })
-  await markOutputDir(path.dirname(outFile))
-  for (const d of new Set(versions.map((v) => path.dirname(v.out)))) if (d !== path.dirname(outFile)) await markOutputDir(d)
+  await prepareOutputDirs(dirs.cache, outFile, versions)
 
   const plan = hooks.plan
   const stats = await renderBatchStartGate({ project, b, outFile, hooks, arrangement, s, fmt, dirs, split, spanParts, range, plan })
@@ -1954,7 +2121,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     // Protected export: every segment is a sealed scratch file of this run, when all of them can be (no piped stills or
     // masked transitions, lanes short enough for the concat filter); otherwise the segments stay plain restricted cache files.
     segSeal = undefined
-    if ((!!hooks.privateDir || readsProtectedContent(project0)) && (await mmencWriteUsable(FFMPEG))) {
+    if (protectedRun && (await mmencWriteUsable(FFMPEG))) {
       const ok = scenes.every((sc) =>
         sc.lanes.every(
           (p) =>
@@ -2141,17 +2308,18 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   // Single full-frame matching clip: skip intermediate segments and encode once from the source.
   // Not with equal parts, versions, cuts, JPEG 2000, layer media, or benchmark timing hooks.
   // (Picture-stream remux is skipped for this path; one encode writes the finished file.)
-  const mayDirect =
-    sceneCount === 1 &&
-    !split &&
-    !versions.length &&
-    !cut &&
-    !j2k &&
-    !skipMain &&
-    !(project.layerMedia?.length) &&
-    !hooks.onTiming &&
-    !hooks.referenceOut &&
-    !laneMod.size
+  const mayDirect = mayRenderDirect({
+    sceneCount,
+    split: !!split,
+    versions: versions.length,
+    cut: !!cut,
+    j2k: !!j2k,
+    skipMain,
+    layerMedia: !!project.layerMedia?.length,
+    timing: !!hooks.onTiming,
+    referenceOut: !!hooks.referenceOut,
+    laneMod: laneMod.size
+  })
   const segTag = segmentCacheTag(segmentEncoderFor(plan.segmentEncoder, s, plan.encoder, W * H), hdrOf(s))
   const directProbe = mayDirect ? directClipOf(planAll(segTag)[0], s, hooks.colors) : null
 
@@ -2171,16 +2339,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   if (stats) stats.ms.prepare = Date.now() - t0
 
   const work = await dirs.work()
-  // A JPEG 2000 master of protected content: its lossless intermediate is a sealed scratch file (SECURITY.md, "Sealed scratch"), never plain.
-  // `hooks.privateDir` is set by the job for any export that reads protected content (including a password-protected project).
-  const scratchJ2k = !!j2k && (!!hooks.privateDir || readsProtectedContent(project0))
-  const part = scratchJ2k ? await scratchPath('.mov') : pipelineFile(work, outFile, j2k)
-  // Sealed output (design NO-PLAINTEXT-ON-DISK 3.2): every file written next to `outFile` (the finished file, versions, parts)
-  // goes through the sealed writer; scratch inside `work`/the cache stays as it is (restricted when the content is protected).
-  const sealing = hooks.sealed && !j2k && canSeal(outFile) ? hooks.sealed : undefined
-  if (hooks.sealed && !sealing) hooks.onWarning?.('This format needs a seekable file, so it is written to the protected folder\'s restricted staging first and sealed when it is added.')
-  const plainRun = (a: string[], o: RunOptions): Promise<void> => runFfmpeg(a, o)
-  const route = scratchJ2k ? scratchRouting(part, work, plainRun) : sealing ? sealedRouting(sealing, path.dirname(outFile), work, plainRun) : null
+  const { scratchJ2k, part, sealing, route } = await runOutputSetup({ j2k, protectedRun, hooks, work, outFile })
   /** `runFfmpeg`, except that a file made next to the output is written sealed. */
   const ff = (args: string[], opts: RunOptions = {}): Promise<void> => (route ? route.run(args, opts) : runFfmpeg(args, opts))
   const readFile = <T,>(file: string, fn: (f: string) => Promise<T>): Promise<T> => (route ? route.read(file, fn) : fn(file))
@@ -2189,7 +2348,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   const sealedAudioFiles: string[] = []
   /** Lane files of a protected export are sealed scratch too (removed with the audio files). */
   const sealedLanes = new Map<string, string>()
-  const sealScratch = (!!hooks.privateDir || readsProtectedContent(project0)) && (await mmencWriteUsable(FFMPEG))
+  const sealScratch = protectedRun && (await mmencWriteUsable(FFMPEG))
   try {
     t0 = Date.now()
     const laneCount = scenes.reduce((n, sc) => n + sc.lanes.length, 0) || 1
@@ -2238,63 +2397,24 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     let a0 = Date.now()
     setPhase('audio', 0)
     report('audio', 0.83)
-    const audioQ = exportAudio(s)
-    const F32: AudioQuality = { codec: 'pcm', depth: 32 }
-    // Equal parts: the sound is mixed once in 32-bit float and each part's samples are encoded on their own.
-    const mixQ: AudioQuality = split ? F32 : audioQ
-    const sealAudio = (!!hooks.privateDir || readsProtectedContent(project0)) && (await mmencWriteUsable(FFMPEG))
-    // Lossy mix (AAC/Opus): sealed as float PCM when the result is proven equal for this container (`sealedLossyOk`), else a plain encoded audio.*.
-    const sealMixFor = (q: AudioQuality): boolean => sealAudio && (!!sealedAudioExt(q.codec) || sealedLossyOk(q.codec, formatOf(s).container))
-    const sealMix = sealMixFor(mixQ)
-    // Music Video (dark): the music lanes rendered by the audio service are summed with the finished video mix (renderCombinedMix.ts).
-    const musicSection = combinedMusicSection(project0)
-    const musicWay = combinedMusicDecision({ flag: COMBINED_EXPORT_MIX, batch: b, hasMusic: !!musicSection, hasHook: !!hooks.combinedMusic })
-    if (musicWay === 'warn') hooks.onWarning?.(MUSIC_NOT_MIXED)
-    const musicPlan = musicWay === 'mix' ? planCombinedMusic(audioRange ?? { start: 0, end: total }, musicSection!.sampleRate, musicSection!.sync) : null
-    // With music the video mix stays 32-bit float (after its master, before encoding): the sum is encoded once.
-    const videoQ = musicPlan ? F32 : mixQ
-    const videoSeal = musicPlan ? sealMixFor(F32) : sealMix
-    const videoMix = isLegacyMix(project, arrangement)
-      ? await renderAudio(project.audio, s, total, work, signal, videoQ, audioRange, sealAudio, videoSeal)
-      : await mixAudio(project, arrangement, total, work, signal, hooks.onWarning, videoQ, audioRange, sealAudio, videoSeal)
-    if (videoMix && sealAudio) sealedAudioFiles.push(videoMix)
-    let combined: string | null = null
-    if (musicPlan) {
-      const music = await hooks.combinedMusic!({ sampleRate: musicPlan.sampleRate, startSample: musicPlan.startSample, lengthSamples: musicPlan.lengthSamples, sealed: sealAudio, dir: work, signal })
-      combined = await combineMix({ video: videoMix, music, plan: musicPlan, quality: mixQ, work, signal, sealed: sealAudio, sealedMix: sealMix, onWarning: hooks.onWarning })
-      if (sealAudio) sealedAudioFiles.push(combined)
-    }
-    const audioFile = combined ?? videoMix
-    // A sealed lossy mix is float PCM (never an encoded plain file): every compose that muxes it encodes it with the export's audio settings.
-    const audioCodec = audioFile && sealMix && !sealedAudioExt(mixQ.codec) ? audioEncodeArgs(mixQ, MIX_SOURCE) : COPY_AUDIO
+    const { audioQ, audioFile, audioCodec } = await mixRunAudio({
+      project,
+      project0,
+      arrangement,
+      b,
+      total,
+      split: !!split,
+      audioRange,
+      work,
+      signal,
+      hooks,
+      sealedAudioFiles
+    })
     if (stats) stats.ms.audio = Date.now() - a0
     a0 = Date.now()
     setPhase('overlays', 0)
     report('audio', 0.84)
-    const workFiles = async (dir = work): Promise<string[]> => {
-      const out: string[] = []
-      for (const e of await readdir(dir, { withFileTypes: true }).catch(() => [])) {
-        const f = path.resolve(dir, e.name)
-        if (e.isDirectory()) out.push(...(await workFiles(f)))
-        else out.push(f)
-      }
-      return out
-    }
-    const workBefore = pictureOn ? new Set(await workFiles()) : null
-    // Music Video: music-driven whole-picture modulation goes after the overlays (the edited timeline only, like the music mix).
-    const pictureTracks = b === 0 ? pictureModulation(musicSection, s.fps, totalFrames0) : null
-    const pictureMod = pictureTracks ? outputKeys(pictureTracks) : undefined
-    // M5: modulation simplified to fit the key cap is said, never silent (lanes and the whole picture share one map).
-    if (pictureTracks && simplifiedTracks(pictureTracks).length) hooks.onWarning?.(VISUAL_MOD_SIMPLIFIED_NOTICE)
-    const cut0 = cut ? cut.f0 : 0
-    const burnFrames = cut ? cut.f1 - cut.f0 : totalFrames0
-    const burnPlan = await prepareBurnInOverlay(hooks.burnIn, { ...project, arrangement }, work, W, H, burnFrames, cut0, signal)
-    const overlays = withBurnInPlan(
-      withPictureModulation(await prepareOverlays({ ...project, arrangement }, arrangement, work, signal, hooks.colors), pictureMod, W, H, s.fps),
-      burnPlan
-    )
-    // The overlays' part of the picture key: what they wrote (by content) and what they read (by size + time).
-    const overlayKey = workBefore ? await overlaysKey(overlays, work, (await workFiles()).filter((f) => !workBefore.has(f)), mediaStat, hdrOf(s)) : null
+    const { overlays, overlayKey } = await prepareRunOverlays({ project, project0, arrangement, b, totalFrames0, cut, hooks, work, W, H, signal, pictureOn })
     if (stats) stats.ms.overlays = Date.now() - a0
     hooks.onTiming?.('stitch', Date.now() - t0)
     // Overlays need prepared panel streams: leave the direct path and prepare them now.
@@ -2904,11 +3024,14 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     finished = true
   } finally {
     // An unfinished file never stays behind under the part name (a stopped or failed export starts it over).
-    if (!finished) await removeUnfinished([part, ...versions.map((v) => partFile(v.out))])
-    if (scratchJ2k) await scratchRemove(part)
-    for (const f of sealedAudioFiles) await scratchRemove(f)
-    for (const f of sealedSegments.values()) await scratchRemove(f)
-    await rm(work, { recursive: true, force: true }).catch(() => {})
+    await cleanupRenderRun({
+      finished,
+      part,
+      versionParts: versions.map((v) => partFile(v.out)),
+      scratchJ2k,
+      sealedFiles: [...sealedAudioFiles, ...sealedSegments.values()],
+      work
+    })
   }
 }
 

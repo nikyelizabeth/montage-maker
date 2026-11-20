@@ -900,6 +900,22 @@ public:
         return out;
     }
 
+    // MX5d: gain reduction (dB, <= 0) each hosted effect slot of `track` reports, indexed by slot and trimmed after the last slot
+    // that reports one; NaN = that slot reports none. Empty = no slot of the track reports anything. Control thread.
+    std::vector<float> gainReduction (const std::string& track) const
+    {
+        std::vector<float> out;
+        for (const auto& e : slots)
+        {
+            if (e.node < 0 || e.r->track != track || e.r->slot < 0 || e.r->slot >= mmrt::Engine::kMaxPluginSlots) continue;
+            const auto g = e.r->grDb();
+            if (! g) continue;
+            if ((int) out.size() <= e.r->slot) out.resize ((size_t) e.r->slot + 1, std::numeric_limits<float>::quiet_NaN());
+            out[(size_t) e.r->slot] = *g;
+        }
+        return out;
+    }
+
     // DAW-E6: per-track plugin latency (sum of the published slots) handed to the engine's PDC; the Controller re-plans only
     // when a track's value changed. Control thread.
     void syncLatency()
@@ -3901,6 +3917,12 @@ public:
                         juce::Array<juce::var> g;
                         for (float v : gr) g.add ((double) v);
                         t.getDynamicObject()->setProperty ("gr", g);
+                    }
+                    if (auto pg = plugins.gainReduction (tid); ! pg.empty()) // MX5d: hosted plugin slots, null = that slot reports none
+                    {
+                        juce::Array<juce::var> g;
+                        for (float v : pg) g.add (std::isnan (v) ? juce::var() : juce::var ((double) v));
+                        t.getDynamicObject()->setProperty ("pgr", g);
                     }
                     list.add (t);
                 }

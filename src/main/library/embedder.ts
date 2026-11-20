@@ -9,6 +9,8 @@ import { FFMPEG } from '../ffmpeg'
 import { deliverKeys, keyStdio, mmencUsable, type MmencLease } from '../mmencInput'
 import { EmbedServiceError } from '../index/embedService'
 import { MAX_FRAMES, QueryCache, frameTimes, meanUnit, modelKey, needsEmbedding, normaliseQuery, orphanVectorIds, rankByMeaning, usableVectors, zeroShotTags, type VocabVec } from '../index/semantic'
+import { Sf4ResultCache, buildSf4IndexEntry, sf4IndexTerms, type Sf4IndexEntry } from '../index/sf4Index'
+import { sf4AnalyserReports, type Sf4AnalyserReport } from '../../shared/mediaIndex'
 import { localArgs } from '../protectedPaths'
 import { scheduler } from '../scheduler'
 import { indexGuard } from './commit'
@@ -100,6 +102,8 @@ export class Embedder {
   private readonly pruned = new WeakSet<VecSet>()
   private readonly queries = new QueryCache(20)
   private queriesKey: string | null = null
+  /** SF-4 attribute/semantic result cache; cleared with queries on lock. */
+  private readonly sf4 = new Sf4ResultCache()
 
   constructor(deps: EmbedderDeps) {
     this.d = deps
@@ -107,6 +111,23 @@ export class Embedder {
 
   get active(): boolean {
     return this.d.enabled() && this.d.model() !== null
+  }
+
+  /** Honest SF-4 analyser availability from the shared analysis-cache (reserved packs stay unavailable). */
+  analyserReports(): Sf4AnalyserReport[] {
+    const r = sf4AnalyserReports()
+    this.sf4.setReports(r)
+    return r
+  }
+
+  /** SF-4 index entry for one asset (CLIP tags + Tier-1 colour/motion/scenes + user face groups; no invented OCR/objects). */
+  indexEntry(a: Asset): Sf4IndexEntry {
+    return buildSf4IndexEntry(a.id, a.analysis)
+  }
+
+  /** Flattened SF-4 index terms for one asset (for attribute search / explain). */
+  indexTerms(a: Asset): string {
+    return sf4IndexTerms(this.indexEntry(a))
   }
 
   private key(): string | null {
@@ -222,23 +243,30 @@ export class Embedder {
     }
   }
 
-  /** Forgets remembered query vectors (lock, decoy, profile switch). */
+  /** Forgets remembered query vectors and SF-4 result cache (lock, decoy, profile switch). */
   dropQueries(): void {
     this.queries.clear()
+    this.sf4.clear()
   }
 
   /**
    * Item ids ranked by meaning for the search words, best first. Only open (unlocked) areas count; a locked area
    * has no vectors in memory and is never loaded here. Empty when search by meaning is off or not available.
+   * Also records SF-4 analyser honesty for the session (cleared by `dropQueries` on lock).
    */
   async search(s: LibraryStore, text: string): Promise<string[]> {
     const key = this.key()
     const q = normaliseQuery(text)
-    if (!key || !q || !this.d.enabled()) return []
+    if (!key || !q || !this.d.enabled()) {
+      this.sf4.clear()
+      return []
+    }
     if (this.queriesKey !== key) {
       this.queries.clear()
+      this.sf4.clear()
       this.queriesKey = key
     }
+    this.sf4.setReports(sf4AnalyserReports())
     let vec = this.queries.get(q)
     if (!vec) {
       try {
@@ -247,7 +275,10 @@ export class Embedder {
         return []
       }
       // Locked or switched while the model worked: remember nothing and answer nothing.
-      if (!this.d.enabled()) return []
+      if (!this.d.enabled()) {
+        this.sf4.clear()
+        return []
+      }
       this.queries.set(q, vec)
     }
     const items: { id: string; vecs: QVec[] }[] = []
@@ -261,7 +292,14 @@ export class Embedder {
         if (vecs?.length) items.push({ id: a.id, vecs })
       }
     }
-    return rankByMeaning(vec, items).map((x) => x.id)
+    const ids = rankByMeaning(vec, items).map((x) => x.id)
+    this.sf4.set(q, ids)
+    return ids
+  }
+
+  /** Last SF-4 analyser reports from search / analyserReports, or null after lock clear. */
+  lastAnalyserReports(): Sf4AnalyserReport[] | null {
+    return this.sf4.getReports()
   }
 
   /** Writes the vector files of these domains (those still open). Called with the index flush; a lock in between skips. */

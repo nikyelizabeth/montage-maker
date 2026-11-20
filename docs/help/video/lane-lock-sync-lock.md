@@ -8,7 +8,7 @@ Keep a timeline lane from changing by accident, silence or hide it in Preview an
 
 1. Select a clip on the lane (or a music piece on the Music row).
 2. Press the **lock** chip (padlock icon) on the lane header when the label column is wide enough, or run **Lock track** from Command Search (Ctrl K).
-3. A locked lane refuses inserts, trims, moves, deletes and panel look edits (border, background). Moving clips *onto* a locked lane is also refused. The refusal names the lane (for example “Panel 1 is locked” or “Music is locked”). The header tints and shows a lock glyph; clips on that lane look dimmed and hatched.
+3. A locked lane refuses inserts, trims, moves, deletes and panel look edits (border, background). Moving clips *onto* a locked lane is also refused. The refusal names the lane the same way the header does (for example “Main is locked” or “Music is locked”). The header tints and shows a lock glyph; clips on that lane look dimmed and hatched (including over thumbnails).
 4. Click the lock chip again (or run the command again) to unlock.
 
 Lock is saved in the project. Old projects open unlocked.

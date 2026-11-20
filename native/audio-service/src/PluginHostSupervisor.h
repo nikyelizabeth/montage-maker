@@ -25,6 +25,7 @@
 #include <memory>
 #include <mutex>
 #include <new>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -679,6 +680,12 @@ public:
         const int32_t l = cur->view.header()->latency.load (std::memory_order_relaxed);
         return l < 0 ? 0 : (l > 192000 ? 192000 : l); // untrusted: clamped
     }
+    // MX5d: gain reduction the plugin reports, centi-dB magnitude (0 .. 20000, untrusted: clamped); -1 = none / no host.
+    int grCenti() const
+    {
+        if (! cur) return -1;
+        return decodeGr (cur->view.header()->gainReduction.load (std::memory_order_relaxed));
+    }
     // DAW-G2: output buses the hosted instrument enabled (untrusted: clamped to 1 .. channels / 2); 0 = no host.
     uint32_t outputsEnabled() const
     {
@@ -998,6 +1005,17 @@ public:
         return (int32_t) own + lat.load();
     }
     bool readyNow() const { return ready.load(); }
+    // MX5d: gain reduction (dB, <= 0) this effect slot reports for the strip meter; any thread. nullopt = none (the plugin exposes
+    // no gain-reduction value, or is not running); 0 = a bypassed insert (not processing, so no reduction). An instrument slot
+    // has none.
+    std::optional<float> grDb() const
+    {
+        if (slot < 0 || ! ready.load()) return std::nullopt;
+        if (host.client.userBypass.load (std::memory_order_relaxed) || host.client.forceBypass.load (std::memory_order_relaxed)) return 0.0f;
+        const int c = grC.load();
+        if (c < 0) return std::nullopt;
+        return c == 0 ? 0.0f : -(float) c / 100.0f;
+    }
 
     // ---- DAW-E4a state (protocol 15). Control thread: put/apply/get/pull/release; the runner thread talks to the host.
     std::string statePut (uint32_t offset, uint32_t total, const uint8_t* d, size_t n)
@@ -1215,6 +1233,7 @@ private:
     std::atomic<uint32_t> crashes { 0 }, restarts { 0 };
     std::atomic<uint32_t> cpuAvg { 0 }, cpuPeak { 0 }; // DAW-E6-2: thousandths of the block budget
     std::atomic<uint32_t> memMb { 0 };                 // DAW-E6-2 cp4: host private bytes, MiB
+    std::atomic<int> grC { -1 };                       // MX5d: the plugin's reported gain reduction (centi-dB magnitude), -1 = none
 
     void post (const char* state, const char* reason = "")
     {
@@ -1275,6 +1294,7 @@ private:
                 uint32_t held = cpuPeak.load();
                 while (p > held && ! cpuPeak.compare_exchange_weak (held, p)) {}
                 memMb.store (host.memoryMb()); // cp4
+                grC.store (host.grCenti());    // MX5d
             }
             const uint32_t before = host.crashes, collBefore = host.collateral;
             const HostState s = host.poll (2000, true);

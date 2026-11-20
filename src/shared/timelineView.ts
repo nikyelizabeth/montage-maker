@@ -1,10 +1,18 @@
 /**
  * Timeline view state (pure): what a person sets up on the Timeline that is not part of the project — zoom, scroll,
- * hidden panel rows, row height, label column width, density and which text rows are expanded. Kept per project by
- * the editor and shared with the detached Timeline window (`UiState.timelineView`). Never stored in the project
- * and never read by export. Everything a pop-out sends is untrusted, so `parseTimelineView` is strict and bounded.
+ * hidden panel rows, row height, label column width, density, waveform vertical zoom and which text rows are expanded.
+ * Kept per project by the editor and shared with the detached Timeline window (`UiState.timelineView`). Never stored
+ * in the project and never read by export. Everything a pop-out sends is untrusted, so `parseTimelineView` is strict
+ * and bounded.
  */
 import { GROUP_ORDER, isRowDensity, type GroupId, type RowDensity } from './timelineLayout'
+
+/** Vertical waveform zoom (display only; never gain). Bounds match store/waveformMeters. */
+export const WAVEFORM_ZOOM_MIN = 1
+export const WAVEFORM_ZOOM_MAX = 8
+export const WAVEFORM_ZOOM_DEFAULT = 1
+export const clampWaveformZoomView = (z: number): number =>
+  Number.isFinite(z) ? Math.max(WAVEFORM_ZOOM_MIN, Math.min(WAVEFORM_ZOOM_MAX, Math.round(z * 100) / 100)) : WAVEFORM_ZOOM_DEFAULT
 
 export const LABEL_W_MIN = 46
 export const LABEL_W_MAX = 240
@@ -56,6 +64,11 @@ export interface TimelineViewState {
   sbMode: 'tiles' | 'outline'
   /** Outline entries the person opened: a scene id, or `<scene id>|<section>` for its Panels/Text/Backgrounds/Overlays. */
   sbOpen: string[]
+  /**
+   * Vertical zoom of soundtrack (and other) waveforms drawn on the timeline. Display only — never changes gain
+   * or clip audio. 1 = natural; up to 8 enlarges quiet detail (clipped to the clip half-height).
+   */
+  waveformZoom: number
 }
 
 export const defaultTimelineView = (): TimelineViewState => ({
@@ -68,7 +81,8 @@ export const defaultTimelineView = (): TimelineViewState => ({
   rowStep: 0,
   labelW: LABEL_W_DEFAULT,
   density: 'normal',
-  expanded: []
+  expanded: [],
+  waveformZoom: WAVEFORM_ZOOM_DEFAULT
 })
 
 export const clampLabelW = (w: number): number => (Number.isFinite(w) ? Math.max(LABEL_W_MIN, Math.min(LABEL_W_MAX, Math.round(w))) : LABEL_W_DEFAULT)
@@ -79,6 +93,28 @@ export const stepForHeight = (base: number, target: number): number =>
   base > 0 && target > 0 && Number.isFinite(base) && Number.isFinite(target) ? clampRowStep(Math.log(target / base) / Math.log(1.25)) : 0
 
 const num = (v: unknown, min: number, max: number): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : null)
+
+/** Distinct row numbers, ascending, or null when the list is too long or holds anything but small whole numbers. */
+function parseHiddenRows(h: unknown): number[] | null {
+  if (!Array.isArray(h) || h.length > MAX_HIDDEN_ROWS) return null
+  const set = new Set<number>()
+  for (const r of h) {
+    if (typeof r !== 'number' || !Number.isSafeInteger(r) || r < 0 || r > MAX_ROW) return null
+    set.add(r)
+  }
+  return [...set].sort((a, b) => a - b)
+}
+
+/** Distinct short strings in first-seen order, or null when the list is too long or holds anything else. */
+function parseIdList(e: unknown): string[] | null {
+  if (!Array.isArray(e) || e.length > MAX_EXPANDED) return null
+  const set = new Set<string>()
+  for (const id of e) {
+    if (typeof id !== 'string' || id.length > MAX_ID_LEN) return null
+    set.add(id)
+  }
+  return [...set]
+}
 
 /**
  * A complete, well-formed view state from untrusted input, or null when any field is out of range or too large.
@@ -99,14 +135,9 @@ export function parseTimelineView(value: unknown): TimelineViewState | null {
     d.scrollX = s
   }
   if (o['hiddenRows'] !== undefined) {
-    const h = o['hiddenRows']
-    if (!Array.isArray(h) || h.length > MAX_HIDDEN_ROWS) return null
-    const set = new Set<number>()
-    for (const r of h) {
-      if (typeof r !== 'number' || !Number.isSafeInteger(r) || r < 0 || r > MAX_ROW) return null
-      set.add(r)
-    }
-    d.hiddenRows = [...set].sort((a, b) => a - b)
+    const rows = parseHiddenRows(o['hiddenRows'])
+    if (!rows) return null
+    d.hiddenRows = rows
   }
   if (o['rowStep'] !== undefined) {
     const s = num(o['rowStep'], ROW_STEP_MIN, ROW_STEP_MAX)
@@ -123,28 +154,18 @@ export function parseTimelineView(value: unknown): TimelineViewState | null {
     d.density = o['density']
   }
   if (o['expanded'] !== undefined) {
-    const e = o['expanded']
-    if (!Array.isArray(e) || e.length > MAX_EXPANDED) return null
-    const set = new Set<string>()
-    for (const id of e) {
-      if (typeof id !== 'string' || id.length > MAX_ID_LEN) return null
-      set.add(id)
-    }
-    d.expanded = [...set]
+    const ids = parseIdList(o['expanded'])
+    if (!ids) return null
+    d.expanded = ids
   }
   if (o['sbMode'] !== undefined) {
     if (o['sbMode'] !== 'tiles' && o['sbMode'] !== 'outline') return null
     d.sbMode = o['sbMode']
   }
   if (o['sbOpen'] !== undefined) {
-    const e = o['sbOpen']
-    if (!Array.isArray(e) || e.length > MAX_EXPANDED) return null
-    const set = new Set<string>()
-    for (const id of e) {
-      if (typeof id !== 'string' || id.length > MAX_ID_LEN) return null
-      set.add(id)
-    }
-    d.sbOpen = [...set]
+    const ids = parseIdList(o['sbOpen'])
+    if (!ids) return null
+    d.sbOpen = ids
   }
   if (o['collapsedGroups'] !== undefined) {
     const c = o['collapsedGroups']
@@ -155,6 +176,11 @@ export function parseTimelineView(value: unknown): TimelineViewState | null {
       set.add(id as GroupId)
     }
     d.collapsedGroups = GROUP_ORDER.filter((id) => set.has(id))
+  }
+  if (o['waveformZoom'] !== undefined) {
+    const z = num(o['waveformZoom'], WAVEFORM_ZOOM_MIN, WAVEFORM_ZOOM_MAX)
+    if (z === null) return null
+    d.waveformZoom = clampWaveformZoomView(z)
   }
   return d
 }
@@ -167,6 +193,7 @@ export function sameTimelineView(a: TimelineViewState, b: TimelineViewState): bo
     a.rowStep === b.rowStep &&
     a.labelW === b.labelW &&
     a.density === b.density &&
+    a.waveformZoom === b.waveformZoom &&
     a.sbMode === b.sbMode &&
     a.sbOpen.length === b.sbOpen.length &&
     a.sbOpen.every((r, i) => r === b.sbOpen[i]) &&

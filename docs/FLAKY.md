@@ -156,3 +156,17 @@ Performance budget, not security/data. `test/vaultClient.test.ts` "chunk-open th
 ## musicAnalysisSealed protected detection under full-suite load (R14-cut-beat-K7-ui, 2026-11-18)
 
 `test/musicAnalysisSealed.test.ts` "protected detection + correction are sealed: no plaintext on disk, never the shared snapshot" failed once in a full `npm test` (109 ms) and passed alone (3/3, 17 ms). The change under test touched no analysis or sealing code. Not quarantined (security test); if it recurs, capture the assertion text from the full run.
+
+## Native CLAP editor + plugin_host instrument-crash under full test:native load (QA-1.6.17, 2026-11-20)
+
+`npm run test:native` (QA-1.6.17 run 2): 2 of 128 failed: CLAP editor (`clap_host_test.cpp:373/399`) and plugin_host instrument-crash (`plugin_host_test.cpp:530`); both files passed 2/2 when re-run alone. In the QA-1.6.17-rerun full run: tests 128, pass 126, fail 0, skipped 2. Load/timing flake of real child processes; not quarantined (plugin isolation / crash recovery tests stay). If it recurs, record the assertion text and the time of the run relative to other builds.
+
+## journeys harness start-of-journey timing (QA-1.6.17-rerun, 2026-11-20)
+
+`npm run journeys`, 3 consecutive runs on the same tree: run 1 stage 4 `song has a recorded MIDI clip of 3 notes` failed (12 s poll in planning/app/checks/j1-stage4-footage.mjs found no take); run 2 reference production `[1] test interface opened, two audio inputs armed` armed only 1 of 2 inputs (`{"d":true,"c":false,"a":false,"b":false}`) and the journey ended on a null click; run 3 all green (45/45, 22/22, 58/58). Each run failed a different first-minute check; passes on re-run. Not data loss. Candidate fix: wait for the armed state (or the take) with a longer, event-based poll in those two checks.
+
+**Diagnosis (FIX-QA-1.6.17-journey-flakes, 2026-11-20): harness races, not product defects.**
+- `armed` check: `audio.close()` then `debugNull(2)` then `rec.configure` ran back to back; when the audio service had not finished restarting, `configure` replied `{ok:false,error:"engine stopped"}` and both `rec.track` calls `"engine not ready"`. `rec.track` is only ok after a settled `configure`, so the product never reported ok with one input armed. The harness (combined-e2e-journey.mjs, daw-d18-journey.mjs) now retries the whole open/configure/arm sequence for up to 20 s and prints tries, the last errors and the armed array on failure. Observed after the fix: one run needed `tries:2` with `errs:[{"c":"engine stopped","a":"engine not ready","b":"engine not ready"}]` and ended `armed:[true,true]`; all others `tries:1`.
+- MIDI take check: poll window raised 12 s to 20 s; a failure now prints clips, track types, recorder status, the record button state and take/scratch file names. It did not fail again in 3 runs, so its cause is still not observed (the 12 s window was the only suspect).
+- New flake seen in run 1 of this task: daw-d18 `openMixAs` clicked `File` then the `Export ▸` entry with fixed 400 ms waits and threw on a null click. It now retries opening the menu up to 5 times and waits for the entry. No check was loosened.
+- Result: `npm run journeys` 3 consecutive fully green runs after the fixes (45/45, 22/22, 58/58 each).

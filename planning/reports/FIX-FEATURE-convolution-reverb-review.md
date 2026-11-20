@@ -3,6 +3,9 @@
 Agent: claude-opus
 Result: done
 
+## 2026-11-20 stale re-promotion (Agent: claude-opus)
+Task was re-promoted after it had already shipped (d485433cd + e8b0a0254, 2026-11-14). Code verified present on develop (InsertEditor `offAtZero`, one-line "Custom settings" in insertStrip.css). Re-ran `node --import ./test/ts-hooks.mjs --test test/insertEditor.test.tsx test/convIrPanel.test.tsx`: tests 20, pass 20, fail 0. Nothing redone; no follow-up, no new UIREVIEW (cap). Status set done.
+
 ## Journey status
 Music Studio → Effects on <track> → convolution reverb editor: no journey stage regressed. Import of own IR, refusal and fallback still pass in the harness (both sizes).
 

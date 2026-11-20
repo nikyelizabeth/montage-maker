@@ -1,31 +1,32 @@
-﻿## STATE (updated 2026-11-19 by Claude)
-Last commit: (this commit) CE-keyboard-first cp1: source.* registry commands + shared-key table
-Done: cp1 (source.markIn/markOut/clearMarks/makeSubclip registry commands wired in SourceMonitor; test/keyboardFirst.test.ts documents every shared local key; command map updated)
-Next action: cp2 keyboard-walk check in planning/app/checks (tag `// check: regression`) via planning/hw.ps1; then cp3 help page "Keyboard editing" + shortcut sheet + screenshots; full npm test + build before the last commit.
+﻿## STATE (updated 2026-11-20 by claude)
+Last commit: a9eb68f12 (PREP-1.6.17 commit follows this STATE)
+Done: cp1, cp2
+Next action: runner runs R-release-1.6.17.
 Failing: none
-Files in progress (uncommitted): none of mine (other planning/ dirt pre-existing)
+Files in progress (uncommitted): none from this task (unrelated dirty tracked paths left alone)
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Agents: claude-opus,claude,cursor
-Id: CE-keyboard-first
+Id: PREP-1.6.17
 Release: 1.6.17
 Lane: A
-Size: medium
-Depends: CE-3pt-ui, CE-trim-ui, CE-jl-cuts, CE-disable-clip, CE-edit-index, CE-match-frame
-Overlap-ok: yes (manager 14:54: 1.6.17 lane A)
-Owns: src/shared/commands.ts, src/renderer/src/store/keymap.ts, src/renderer/src/components (focus handling only), test/, docs/help
-Must-not-touch: native/
-Tests: npm run typecheck; command/keymap snapshot tests; keyboard-walk check (planning/app/checks, tag `// check: regression`); full npm test + build before last commit
-Patent: none known
+Size: small
+Depends: QA-1.6.17, FIX-QA-1.6.17-journeys, FIX-QA-1.6.17-ui-gate, FIX-QA-1.6.17-health, QA-1.6.17-rerun, FIX-QA-1.6.17-journey-flakes
+Owns: package.json version fields, docs/whats-new, release notes, docs/HANDOFF.md, docs/CHECKLIST.md
+Must-not-touch: stable checkout/data, release-auto.ps1, runner files
+Tests: npm run typecheck; npm test; npm run build
 Common: COMMON.md
 
 ## Goal
-Keyboard-first editing pass: every action in this release (mark in/out, 3/4-point edits, trim, match frame, J/L, disable, subclip, markers, lane lock/sync lock, edit index, monitors) is reachable with the keyboard and Ctrl K, with a logical focus order, visible focus, no key conflicts, and a printable shortcut sheet from the registry.
+Release prep: what's-new page for the Core editing workflow, version bump to 1.6.17, HANDOFF/CHECKLIST current, clean main checkout preconditions listed (CURRENT-RULES: golden files LF).
 
 ## Checkpoints
-1. Generate the command/shortcut table for the release; list conflicts with existing keys and the user-customised key migration (G4). Done when no conflict remains or each is resolved in writing.
-2. A keyboard-only walk (no mouse): mark a source range, 3-point insert, trim with J/K/L, J cut, disable, undo, export. Done when the check passes and its output is quoted.
-3. Help page "Keyboard editing" + shortcut sheet; screenshots.
+1. Latest QA is `Result: done`, no critical/high (check content, never ancestry). Done when quoted.
+2. Notes + version + docs committed. Done when full test + build output is quoted.
+
+
+## Runner 2026-11-20T04:04:04: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+

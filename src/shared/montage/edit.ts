@@ -5,27 +5,9 @@ import { cleanEq } from './eq'
 import { copyPicks, filterScope, putScope, setScope, transitionScope, type EffectScopes, type FilterRule, type OverlayRule, type Scoped, type TransitionRule } from './effects'
 import { cloneKeyframes, shiftKeyframes } from './keyframes'
 import type { Arrangement, ClipInstance, OverlayLook, Rect, Scene, ScenePanel } from './model'
-import { clampSpeed, clipSpeed, MAX_REVERSE_SOURCE, remapTime, SPEED_MAX, SPEED_MIN } from './speed'
-import { FPS, fpsToRational, type Fps } from '../music/timebase'
-
-// Frame grid of a project fps: the exact rational (29.97 is 30000/1001), so frame k sits at k * den / num
-// seconds. Edits snap to it and convert back to integer frames, so repeated edits never drift.
-const frameGrid = (fps: number): Fps => fpsToRational(fps) ?? FPS['30']
-/** Length of one frame in seconds. */
-const frameLen = (fps: number): number => {
-  const g = frameGrid(fps)
-  return g.den / g.num
-}
-/** Nearest whole frame count for a time in seconds. */
-const toFrame = (sec: number, fps: number): number => {
-  const g = frameGrid(fps)
-  return Math.round((sec * g.num) / g.den)
-}
-/** A time in seconds snapped to the nearest frame boundary. */
-const onGrid = (sec: number, fps: number): number => {
-  const g = frameGrid(fps)
-  return (toFrame(sec, fps) * g.den) / g.num
-}
+import { clampConformSpeed, clampSpeed, clipSpeed, CONFORM_SPEED_MIN, MAX_REVERSE_SOURCE, remapTime, SPEED_MAX, SPEED_MIN } from './speed'
+import { clearClipLoudness, cleanClipGate, type ClipGate } from './clipLoudness'
+import { frameLen, onGrid, toFrame } from './frameGrid'
 
 /** Length of one frame in seconds on the project fps grid (rational rates included). */
 export const editFrameLen = frameLen
@@ -279,6 +261,8 @@ export function setClipDuration(c: ClipInstance, seconds: number, fps: number): 
   }
   c.duration = d
   c.hold = Math.min(c.hold, Math.max(0, d - frameLen(fps)))
+  // CE-clip-normalize: source window changed → stored LUFS is stale (re-measure on next Normalize).
+  if (delta) clearClipLoudness(c)
 }
 
 /**
@@ -295,6 +279,7 @@ export function trimClipStart(c: ClipInstance, delta: number, fps: number, item:
   c.duration = onGrid(c.duration - dt, fps)
   c.hold = Math.min(c.hold, Math.max(0, c.duration - frameLen(fps)))
   if (c.kf && dt) setKf(c, shiftKeyframes(c.kf, dt))
+  if (dt) clearClipLoudness(c)
 }
 
 /**
@@ -313,6 +298,7 @@ export function slipClip(c: ClipInstance, delta: number, fps: number, item: Medi
   if (Math.abs(next - before) < 1e-9) return 0
   if (next > 1e-6) c.in = next
   else delete c.in
+  if (next !== before) clearClipLoudness(c)
   return next - before
 }
 
@@ -377,6 +363,8 @@ export interface ClipFields {
   title?: string | null
   /** The clip's EQ; null (or an EQ that changes nothing) removes it. */
   eq?: Eq | null
+  /** Noise gate; null removes it. */
+  gate?: ClipGate | null
 }
 
 export interface ClipRules {
@@ -408,6 +396,11 @@ export function setClipFields(c: ClipInstance, f: ClipFields): void {
     if (eq) c.eq = eq
     else delete c.eq
   }
+  if (f.gate !== undefined) {
+    const g = cleanClipGate(f.gate)
+    if (g) c.gate = g
+    else delete c.gate
+  }
   if (f.filter !== undefined) setScope(c, 'filter', f.filter === 'inherit' ? null : filterScope(f.filter))
   if (f.flip !== undefined) {
     if (f.flip === 'none') delete c.flip
@@ -421,8 +414,10 @@ export function setClipFields(c: ClipInstance, f: ClipFields): void {
 }
 
 export interface SpeedChange {
-  /** 0.25..4 (1 removes it). */
+  /** 0.25..4 normally; with `conform: true`, down to CONFORM_SPEED_MIN (1 removes it). */
   speed?: number
+  /** High-fps conform: keep speeds below SPEED_MIN. `false` clears the flag. */
+  conform?: boolean
   reverse?: boolean
   muteAudio?: boolean
 }
@@ -433,10 +428,23 @@ export function speedRefusal(c: ClipInstance, ch: SpeedChange, item: MediaItem |
     if (ch.speed !== undefined && ch.speed !== 1) return 'Speed applies to videos.'
     if (ch.reverse) return 'Reverse applies to videos.'
   }
-  if (c.freeze && (ch.speed !== undefined || ch.reverse)) return 'A freeze frame has no speed or direction; remove the freeze first.'
-  if (ch.speed !== undefined && !(ch.speed >= SPEED_MIN && ch.speed <= SPEED_MAX)) return `Speed must be between ${SPEED_MIN}× and ${SPEED_MAX}×.`
+  if (c.freeze && (ch.speed !== undefined || ch.reverse || ch.conform)) return 'A freeze frame has no speed or direction; remove the freeze first.'
+  if (ch.speed !== undefined) {
+    if (ch.conform) {
+      if (!(ch.speed >= CONFORM_SPEED_MIN && ch.speed <= SPEED_MAX)) {
+        return `Conform speed must be between ${CONFORM_SPEED_MIN}× and ${SPEED_MAX}×.`
+      }
+    } else if (!(ch.speed >= SPEED_MIN && ch.speed <= SPEED_MAX)) {
+      return `Speed must be between ${SPEED_MIN}× and ${SPEED_MAX}×.`
+    }
+  }
   const reverse = ch.reverse ?? c.reverse
-  const speed = ch.speed !== undefined ? clampSpeed(ch.speed) : clipSpeed(c)
+  const speed =
+    ch.speed !== undefined
+      ? ch.conform
+        ? clampConformSpeed(ch.speed)
+        : clampSpeed(ch.speed)
+      : clipSpeed(c)
   if (reverse && (c.duration - c.hold) * speed > MAX_REVERSE_SOURCE + 1e-6) return `A reversed clip can use at most ${MAX_REVERSE_SOURCE} seconds of its video; shorten it first.`
   return null
 }
@@ -449,14 +457,26 @@ export function speedRefusal(c: ClipInstance, ch: SpeedChange, item: MediaItem |
 export function setClipSpeed(c: ClipInstance, ch: SpeedChange, ripple: boolean, fps: number): void {
   if (ch.speed !== undefined) {
     const before = clipSpeed(c)
-    const next = clampSpeed(ch.speed)
-    if (next === 1) delete c.speed
-    else c.speed = next
+    const next = ch.conform ? clampConformSpeed(ch.speed) : clampSpeed(ch.speed)
+    if (next === 1) {
+      delete c.speed
+      delete c.conform
+    } else {
+      c.speed = next
+      if (ch.conform) c.conform = true
+      else delete c.conform
+    }
     if (ripple && next !== before) {
       const play = c.duration - c.hold
       const scaled = Math.max(frameLen(fps), onGrid((play * before) / next, fps))
       c.duration = scaled + c.hold
     }
+    // The measured source window / tempo changed: re-measure on the next Normalize (like trim / slip).
+    if (next !== before) clearClipLoudness(c)
+  } else if (ch.conform === false) {
+    delete c.conform
+  } else if (ch.conform === true && c.speed && c.speed !== 1) {
+    c.conform = true
   }
   if (ch.reverse !== undefined) {
     if (ch.reverse) c.reverse = true

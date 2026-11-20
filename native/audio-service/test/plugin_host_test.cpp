@@ -812,6 +812,45 @@ static void testLpacCapability (const std::wstring& stage, const std::wstring& s
     DeleteFileW (stagedSelf.c_str());
 }
 
+// MX5d: the gain reduction a hosted plugin reports. The stub (-6 dB through a read-only "Gain Reduction" parameter) yields -6;
+// a plugin without one (the gain stub) yields "none"; a bypassed insert yields 0. The GR stub sits beside the gain stub.
+static void testGainReduction (const std::wstring& gainStub)
+{
+    std::printf ("plugin-reported gain reduction (MX5d)\n");
+    std::wstring grStub = gainStub;
+    auto swap = [&] (const std::wstring& a, const std::wstring& b) { for (size_t p; (p = grStub.find (a)) != std::wstring::npos;) grStub.replace (p, a.size(), b); };
+    swap (L"mm_host_stub_gain", L"mm_host_stub_gr");
+    swap (L"MirageStubGain", L"MirageStubGr");
+    if (GetFileAttributesW (grStub.c_str()) == INVALID_FILE_ATTRIBUTES) { std::printf ("  (GR stub not built: skipped)\n"); return; }
+    {
+        SlotRunner run ("gr1", 0, 1, launchFor (grStub, false), INVALID_HANDLE_VALUE);
+        run.reconfigure (cfg());
+        CHECK (waitReady (run), "GR stub ready");
+        float got = 1.0f;
+        const int64_t until = nowMs() + 5000;
+        while (nowMs() < until) { const auto g = run.grDb(); if (g && *g != 0.0f) { got = *g; break; } Sleep (20); }
+        std::printf ("  reported %.2f dB\n", (double) got);
+        CHECK (std::fabs (got - -6.0f) < 0.011f, "the stub's -6 dB reaches the status value");
+        run.host.client.userBypass.store (true);
+        const auto b = run.grDb();
+        CHECK (b && *b == 0.0f, "a bypassed insert reports 0, not the stale value");
+        run.host.client.userBypass.store (false);
+        run.quit();
+        const int64_t end = nowMs() + 5000;
+        while (! run.finished() && nowMs() < end) Sleep (5);
+    }
+    {
+        SlotRunner run ("gr2", 0, 2, launchFor (gainStub, false), INVALID_HANDLE_VALUE);
+        run.reconfigure (cfg());
+        CHECK (waitReady (run), "gain stub ready");
+        Sleep (500); // several runner passes
+        CHECK (! run.grDb().has_value(), "a plugin with no gain-reduction parameter reports none (distinct from 0)");
+        run.quit();
+        const int64_t end = nowMs() + 5000;
+        while (! run.finished() && nowMs() < end) Sleep (5);
+    }
+}
+
 int wmain (int argc, wchar_t** argv)
 {
     if (argc == 4 && std::wstring (argv[1]) == L"--lpac-probe") ExitProcess ((UINT) lpacProbeChild (argv[2], argv[3]));
@@ -825,6 +864,7 @@ int wmain (int argc, wchar_t** argv)
     testState (stub);
     testEditor (stub);
     testEditorRelay (stub);
+    testGainReduction (stub);
     testRealtimeAndCrash (stub, false, exeDir() + L"\\mm-plugin-host.exe");
 
     // Sandboxed (RH-2 LPAC): host exe and plugin bundle staged in a Mirage-owned folder that gets the container ACE.

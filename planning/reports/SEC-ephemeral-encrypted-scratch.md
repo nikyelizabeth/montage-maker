@@ -1,30 +1,18 @@
 # SEC-ephemeral-encrypted-scratch
 Agent: Claude
-Result: partial (checkpoints 1, 3, 4 done; checkpoint 2 partly; remainder queued as 3600s3ca-SEC-scratch-intermediates)
-Touched modules: `src/main/scratch.ts` (new), `src/main/library/access.ts`, `src/main/ffmpeg.ts`, `src/main/thumbs.ts`, `src/main/frameStrip.ts`, `src/main/proxies.ts`, docs/SECURITY.md, docs/MAP.md.
+Result: partial (code and docs already met; one in-app proof written but not run)
 
-## Commits
-- 30703eea cp1: scratch key + helper, destroyed from `clearStaging` (every lock and quit)
-- 9791a6f1 cp2a: protected thumbnails, filmstrips, waveform outlines, photo previews without a plaintext file
-- final commit: cp3 test, cp4 SECURITY.md, MAP, follow-up queue file, report
+## Finding
+Checkpoints 1, 2 and 4 were already delivered by earlier commits (src/main/scratch.ts, the SEC-scratch-intermediates-* series 6e0cd8be0..55b10f4ce, SECURITY.md "Where unencrypted copies can exist" items 2 and 3, which already describe the per-session scratch key and crypto-erase truthfully). Checkpoint 3's `Cache-Control: no-store` is in src/main/mediaProtocol.ts and protectedStreams.ts.
 
-## What
-- cp1 `scratch.ts`: one random 256-bit key + random domain per session, memory only. `scratchPath/Write/Writer/Read/openScratch/scratchRemove`, `destroyScratch` zeroes the key synchronously, closes readers, aborts writers, removes the folder; `resetScratch` starts a new session with a new key. `clearStaging()` (called on every lock and on quit) crypto-erases scratch; `cleanStaleStaging` removes a crash leftover. Codex decision: scratch is session-wide (a lock of any area ends it) because it is the safe option; a job of another area re-runs.
-- cp2a: new `runFfmpegBuffer` (ffmpeg.ts): FFmpeg result on stdout via the protected stream input, fails on lock mid-run, size cap. Used for thumbnails (thumbs.ts), filmstrip tiles (frameStrip.ts), waveform PCM (proxies.ts). Photo/alpha-still previews are made in memory and sealed with `writeEncrypted` (no part file).
-- cp3: `Cache-Control: no-store` was already set on every decrypted `media:` response (`mediaProtocol.ts`, `decryptedHeaders`); added `test/mediaProtocolNoStore.test.ts` pinning it for whole/range/416/empty responses and that plain files are unchanged. A Chromium-cache folder scan in the real app was not run (header + unit test only).
-- cp4: SECURITY.md items 2 and 3 rewritten with what is done and what remains.
+## Tests run (real output)
+`node --import ./test/ts-hooks.mjs --test test/mediaProtocolNoStore.test.ts test/scratch.test.ts`: 6 tests, 6 pass, 0 fail (scratch: marker never on disk, destroy makes an old file unopenable and stops an open reader, a new session key cannot open old files).
 
-## Not done (checkpoint 2 remainder) and why
-Video/audio/alpha-motion previews (`stagingTemp` in proxies.ts), conversion/split outputs (`outputStaging`), export intermediates (`privateJobDir`), animated WebP. FFmpeg cannot write an encrypted file; seekable outputs (faststart MP4) cannot go to a pipe, and fragmented MP4 without sidx has unknown duration in Chromium, which I could not verify without the player harness. Replacing them blind risked regressing preview/export. Plan and manager decisions are in `planning/queue/3600s3ca-SEC-scratch-intermediates.md` (depends on 3600s3b, which owns the protected-output pipe). The "marker scan finds nothing under %TEMP% for preview, export, convert, split, thumbnails, proxies, waveform" criterion is therefore met for thumbnails, strips, waveform, photo proxies (test below) only.
+## Change
+`planning/app/checks/sec-scratch-previews.mjs`: now also plays the protected original through `media://`, quits the app, and scans the isolated app data folder (Chromium caches) and the work folder for three 2 KB marker slices of the plain clip (checkpoint 3's "Chromium cache holds no marker bytes").
 
-## Tests (real output)
-- `test/scratch.test.ts` 4/4: no marker in files; read back; after destroy old file, open reader and new calls fail; new session after reset.
-- `test/protectedStreams.test.ts` 6/6 (new: runFfmpegBuffer returns JPEG/PCM, size cap, nothing under TEMP).
-- `test/mediaProtocolNoStore.test.ts` 2/2; `test/privateRender.test.ts`, `foundations/assetSecurityIntegrity`, `qaFixes162` pass.
-- `npm run typecheck` ok; `npm run docs:map:check`: "docs/MAP.md is current."
-- Full `npm test`: tests 4507, pass 4504, fail 0, cancelled 0.
-- No in-app harness check run (no UI change).
+## Not proven
+The harness could not start: `electron.exe` is missing in this worktree and in the fallback main-checkout path (ENOENT). So the Chromium-cache scan has not run, and I did not syntax-check it (node --check was refused). Do not treat checkpoint 3's cache part as passed.
 
-## Follow-ups
-- queue/3600s3ca-SEC-scratch-intermediates.md (cp2 remainder).
-- Deferred risk: until it lands, SECURITY.md limit 2 still lists staging for video previews, conversion outputs, export intermediates.
+## Follow-up
+Run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/sec-scratch-previews.mjs` once electron is installed here (npm install is allowed). No queue file created: it is a re-run only.

@@ -27,3 +27,11 @@ Other themes not shot (the UIREVIEW re-shoots in every theme after 3575c).
 
 ## Follow-ups
 - planning/queue/3575c1-UIREVIEW-DAW-E8b.md (UI review, Depends on 3575c).
+
+## Re-promotion 2026-11-20 (Claude)
+Agent: Claude. Result: done. The runner promoted DAW-E8b again; every checkpoint was already committed
+(cp1 48c75a2ed, cp2 208ab97e5/1345e3df1, cp3 022144ab8, cp4 084e20ba5, cp5/cp6 1c80de03b, close 42d56933b),
+UIREVIEW 3575c1 ran (a20c2bb7f FAIL), fix 9841ac6fd, re-review PASS 9e3eedd76. Nothing redone, no code changed.
+Re-run: `node --import ./test/ts-hooks.mjs --test test/midiControlMap.test.ts test/midiControlStore.test.ts
+test/midiControlPump.test.ts test/midiControlIpc.test.ts test/midiControlDispatch.test.ts` -> tests 34, pass 34, fail 0.
+No follow-up queue file needed.

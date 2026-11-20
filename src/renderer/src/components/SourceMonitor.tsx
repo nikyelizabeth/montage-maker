@@ -6,6 +6,7 @@ import { displayTitle } from '../../../shared/titles'
 import { createSubclip, withSubclips, type Subclip } from '../../../shared/montage/subclip'
 import type { MediaItem } from '../../../shared/types'
 import { editMedia } from '../store/renderEdits'
+import { t } from '../store/i18n'
 import {
   closeSourceMonitor,
   peekPendingSourceSeek,
@@ -278,17 +279,17 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
   }[] = [
     {
       testId: 'source-insert',
-      label: 'Insert',
+      label: t('ce.edit.insert'),
       mode: 'insert',
       commandId: 'timeline.insert',
-      hint: 'Or drag this button onto a timeline lane',
+      hint: t('ce.monitor.insertHint'),
       disabled: !hasSourceRange
     },
-    { testId: 'source-overwrite', label: 'Overwrite', mode: 'overwrite', commandId: 'timeline.overwrite', disabled: !hasSourceRange },
-    { testId: 'source-replace', label: 'Replace', mode: 'replace', commandId: 'timeline.replace', disabled: !hasSourceRange },
+    { testId: 'source-overwrite', label: t('ce.edit.overwrite'), mode: 'overwrite', commandId: 'timeline.overwrite', disabled: !hasSourceRange },
+    { testId: 'source-replace', label: t('ce.edit.replace'), mode: 'replace', commandId: 'timeline.replace', disabled: !hasSourceRange },
     {
       testId: 'source-fit-to-fill',
-      label: 'Fit to fill',
+      label: t('ce.edit.fitToFill'),
       mode: 'fitToFill',
       commandId: 'timeline.fitToFill',
       disabled: !hasSourceRange || !hasProgramOut
@@ -301,7 +302,7 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
       data-testid="source-monitor"
       tabIndex={0}
       role="group"
-      aria-label={`Source monitor: ${item.title ?? item.name}. Keys: Space or K play, L faster, J back, Left and Right step a frame, I In, O Out, X clear marks, comma insert, full stop overwrite, F11 replace, Shift+F11 fit to fill.`}
+      aria-label={t('ce.monitor.label', { name: item.title ?? item.name })}
       onKeyDown={onKey}
       onFocus={() => setKeysHere(true)}
       onBlur={(e) => {
@@ -310,12 +311,12 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
     >
       <div className="source-monitor-head">
         <span className="source-monitor-title" title={item.path}>
-          Source · {item.title ?? item.name}
+          {t('ce.monitor.title', { name: item.title ?? item.name })}
         </span>
         <span className="source-monitor-focus" data-testid="source-monitor-focus" role="status">
-          {keysHere ? 'Keys control the source' : 'Click here for source keys'}
+          {keysHere ? t('ce.monitor.keysHere') : t('ce.monitor.clickForKeys')}
         </span>
-        <Button kind="ghost" className="small" aria-label="Close source monitor" title="Close the source monitor (single-monitor layout)" onClick={closeSourceMonitor}>
+        <Button kind="ghost" className="small" aria-label={t('ce.monitor.close')} title={t('ce.monitor.closeTip')} onClick={closeSourceMonitor}>
           ✕
         </Button>
       </div>
@@ -324,7 +325,7 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
           className="source-monitor-picture"
           draggable
           data-testid="source-monitor-drag"
-          title="Drag onto a timeline lane for the armed edit (use the Insert / Overwrite buttons, or hold Shift while dragging for overwrite)"
+          title={t('ce.monitor.dragTip')}
           onDragStart={(e) => {
             const mode: PointEditMode = e.shiftKey ? 'overwrite' : 'insert'
             dragMode(mode)(e)
@@ -359,7 +360,7 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
           <>
             <Slider
               className="source-monitor-scrub"
-              label="Source position"
+              label={t('ce.monitor.position')}
               min={0}
               max={duration ?? 0}
               step={1 / fps}
@@ -372,15 +373,15 @@ export function SourceMonitor({ item }: Props): React.JSX.Element {
               <span className="source-monitor-marks" aria-live="polite">
                 {markText}
               </span>
-              <span className="source-monitor-rate">{playing ? `${RATES[rateIx]}×` : 'Paused'}</span>
+              <span className="source-monitor-rate">{playing ? `${RATES[rateIx]}×` : t('ce.monitor.paused')}</span>
             </div>
           </>
         )}
       </div>
-      <div className="source-monitor-edits" data-testid="source-monitor-edits" role="toolbar" aria-label="Three and four point edits">
+      <div className="source-monitor-edits" data-testid="source-monitor-edits" role="toolbar" aria-label={t('ce.monitor.editsLabel')}>
         {editButtons.map((b) => {
           const shortcut = shortcutOf(b.commandId)
-          const tip = b.hint ? `${b.label}: ${b.hint}` : b.label
+          const tip = b.hint ? t('ce.edit.tipWithHint', { label: b.label, hint: b.hint }) : b.label
           return (
             <Button
               key={b.testId}

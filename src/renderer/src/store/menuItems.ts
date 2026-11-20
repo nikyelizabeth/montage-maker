@@ -80,7 +80,9 @@ export interface AppCommand {
 export const APP_COMMAND_IDS: readonly string[] = [
   'file.home', 'file.new', 'file.open', 'file.newBrowserWindow', 'browser.newPrivateWindow', 'browser.privateToggle', 'browser.history', 'browser.bookmarks', 'browser.downloads', 'browser.captures', 'browser.settings', 'browser.bookmarksBar', 'browser.media', 'browser.saveToLibrary', 'browser.sendToProject', 'browser.home', 'browser.lock', 'file.save', 'file.saveAs', 'file.rename', 'file.cover', 'file.versionHistory', 'file.restoreBackup','file.saveUnencrypted', 'file.export', 'file.importTimeline', 'file.exportTimeline', 'file.sendTimeline', 'file.burnDataDisc',
   'project.unlock', 'project.lock', 'project.changePassword', 'project.recovery', 'project.removePassword', 'project.protect', 'project.collect',
-  'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'media.fromLibrary', 'media.openSourceMonitor', 'player.openFile', 'player.open', 'help.shortcuts', 'search.open',
+  'security.lockNow', 'security.open', 'profile.open', 'security.signOut', 'media.importFiles', 'media.importFolder', 'media.fromLibrary', 'media.openSourceMonitor',
+  // REVIEW-1.6.17 M1: Media › Generators / Ctrl K (handlers live in App.tsx).
+  'media.insertColourBars', 'media.insertSolidMatte', 'media.insertGradientMatte', 'media.insertCountdown', 'media.insertCredits', 'player.openFile', 'player.open', 'help.shortcuts', 'search.open',
   'edit.undo', 'edit.redo', 'edit.history', 'prefs.open',
   'studio.video', 'studio.music', 'studio.combined', 'file.newMusic', 'music.deviceSetup', 'music.pluginBrowser', 'music.performance', 'music.addAudio', 'music.exportWav', 'music.importMidi', 'music.exportMidi', 'music.exchangeSave', 'music.exchangeOpen', 'music.audioCd', 'music.cancelBounce',
   // REACH-16: play/record must be App-bound so Edit › Playback resolves while Music Studio is selected (Lazy MusicWorkspace binds too late for the first menu paint).

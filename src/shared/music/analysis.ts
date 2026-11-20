@@ -11,6 +11,7 @@
  */
 import { SAMPLE_RATES, framesToSamples, samplesToFrames, MAX_BPM, MIN_BPM, type Fps } from './timebase'
 import { isInt, isMusicId, isObj, isSample } from './check'
+import { contentAnalyserKey, contentAnalyserStorage, registerAnalyser } from '../mediaIndex'
 
 /** Same shape as the music model's `MediaRef` (declared here so this module does not import `model.ts`, which imports it). */
 type MediaRef = { kind: 'project' | 'library' | 'music'; id: string }
@@ -78,12 +79,12 @@ function fail(m: string): never {
   throw new Error(m)
 }
 
-/** Where an analysis lives: protected media only in the private location. */
-export const analysisStorage = (ref: Pick<AnalysisRef, 'protected'>): 'shared' | 'private' => (ref.protected ? 'private' : 'shared')
+/** Where an analysis lives: protected media only in the private location (shared mediaIndex rule). */
+export const analysisStorage = (ref: Pick<AnalysisRef, 'protected'>): 'shared' | 'private' => contentAnalyserStorage(ref.protected)
 
 /** Cache key: content hash + analyser id and version + hop size. A new analyser version never reads an old result. */
 export const analysisCacheKey = (ref: Pick<AnalysisRef, 'contentHash' | 'analyser' | 'hopSize'>): string =>
-  `${ref.contentHash}-${ref.analyser.id}-v${ref.analyser.version}-h${ref.hopSize}`
+  contentAnalyserKey(ref.contentHash, ref.analyser, ref.hopSize)
 
 /** Throws with the reason when `raw` is not a valid list of analysis references. Caps are checked before any element is read. */
 export function validateAnalysisRefs(raw: unknown): AnalysisRef[] {
@@ -211,6 +212,18 @@ export function eventFrames(data: AnalysisData, kind: 'onsets' | 'beats', sr: nu
 
 /** The deterministic test analyser used by fixtures. Real analysers (beats, bands) plug in later under their own ids. */
 export const RMS_TEST_ANALYSER = { id: 'test-rms', version: 1 } as const
+
+/**
+ * Registers music analyser keys on the shared media-analysis cache (ADR-005: one cache).
+ * Ids match `MUSIC_ANALYSER` / `LOOP_ANALYSER` without importing those modules (Owns: keys only).
+ */
+export function registerMusicAnalyserKeys(): void {
+  registerAnalyser({ id: RMS_TEST_ANALYSER.id, version: RMS_TEST_ANALYSER.version, sink: 'analysis-caches', status: 'active', label: 'Test RMS (fixtures)' })
+  registerAnalyser({ id: 'key-chords-tempo', version: 1, sink: 'analysis-caches', status: 'active', label: 'Key, chords and tempo (NF-6)' })
+  registerAnalyser({ id: 'loop', version: 1, sink: 'analysis-caches', status: 'active', label: 'Loop finder (DAW-D13c)' })
+}
+
+registerMusicAnalyserKeys()
 
 /** dBFS RMS per hop of `samples` (mono, values in -1..1). Same input, same output, in any run. */
 export function analyseRmsTest(samples: ArrayLike<number>, sampleRate: number, hopSize: number): AnalysisData {

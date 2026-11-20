@@ -39,3 +39,8 @@ None this session (no user-visible change yet); the follow-up's cp3 has the in-a
 ## Follow-ups
 - planning/queue/3540a0-DAW-E4a2-plugin-state-ui-and-incheck.md (save refresh IPC + renderer, slot UI, presets UI, in-app check, help).
 - Original task text: planning/roadmap/tasks/DAW-E4a-plugin-state-host-and-slot-ui-original.md.
+
+## Stale re-promotion 2026-11-20 (Agent: claude-opus)
+The runner promoted this task again. All four checkpoints are on develop: cp1-3 here (a81403b0a, 3dbaf56ed, a58516c52, 2a49775d9), the remainder in DAW-E4a2 (7272bf51e, 1f1c2ff6f, fa66dd167: save refresh, slot UI, presets, in-app check 23/23, help). UIREVIEW (a019fd52c), fix round (0c98402ac) and re-review PASS (73bc630e2) are done; low polish items are in queue-hold/3540a1c. Re-run now: `node --import ./test/ts-hooks.mjs --test test/pluginState.test.ts test/pluginStateRelay.test.ts test/pluginSlotActions.test.ts test/pluginSaveRefresh.test.ts` -> tests 25, pass 25, fail 0. No code changed, no follow-up queued. Result: done.
+
+Dirty tree on entry (not committed by me): many tracked planning/ files (planning/app/checks/*.mjs, planning/app/shots/*.png, deleted planning/ALERT-A-stray-renderer-music-folder.md, ...). Left untouched.

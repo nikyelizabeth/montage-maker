@@ -80,7 +80,8 @@ function ourServicePids() {
 const spawns = () => (existsSync(spawnLog) ? readFileSync(spawnLog, 'utf8').split(/\r?\n/).filter(Boolean).length : 0)
 
 const env = { MM_FLAG_MUSIC_STUDIO: '1', MM_TEST_WINDOW_SIZE: '1366x768', MM_TEST_SAVEAS_PATH: projectFile, MM_TEST_SPAWN_LOG: spawnLog }
-const app = await startFresh({ port: PORT, env })
+// The session autosave defaults to 60 s (UX-never-lose-work-b); the checks read the autosaved session, so seed the 5 s minimum.
+const app = await startFresh({ port: PORT, env, initialSettings: { autosaveSeconds: 5 } })
 mark('startup')
 async function poll(body, timeout = 15000) { for (const end = Date.now() + timeout; Date.now() < end;) { const r = await app.ev(body).catch(() => null); if (r) return r; await wait(200) } return null }
 const click = (sel) => app.ev(`const el = document.querySelector(${JSON.stringify(sel)}); if (!el) throw new Error('missing ' + ${JSON.stringify(sel)}); el.click(); await new Promise((r) => setTimeout(r, 500)); return true`)
@@ -126,7 +127,7 @@ try {
     await wait(900)
   }
   // Two audio takes on the manual null clock (as d18): 2 x 48000 frames on Audio 1 and Audio 2.
-  const dev = await app.ev(`await window.api.audio.close(); const d = await window.api.audio.debugNull(2); const c = await window.api.audio.rec.configure([[0], [1]]); const a = await window.api.audio.rec.track(0, { armed: true }); const b = await window.api.audio.rec.track(1, { armed: true }); return { d: d?.ok, c: c?.ok, a: a?.ok, b: b?.ok }`)
+  const dev = await app.ev(`await window.api.audio.close(); let d, c, a, b, tries = 0; const errs = []; for (const end = Date.now() + 20000; Date.now() < end;) { tries++; d = await window.api.audio.debugNull(2); c = await window.api.audio.rec.configure([[0], [1]]); a = await window.api.audio.rec.track(0, { armed: true }); b = await window.api.audio.rec.track(1, { armed: true }); if (d?.ok && c?.ok && a?.ok && b?.ok) break; errs.push({ d: d?.error, c: c?.error, a: a?.error, b: b?.error }); await new Promise((r) => setTimeout(r, 500)) } const st = await window.api.audio.rec.status().catch((e) => String(e)); return { d: d?.ok, c: c?.ok, a: a?.ok, b: b?.ok, tries, errs: errs.slice(-2), armed: st?.status?.tracks?.map((t) => t.armed) ?? st }`)
   check(1, 'test interface opened, two audio inputs armed', dev.d && dev.c && dev.a && dev.b, dev)
   await poll(`return !!document.querySelector('[data-testid="rec-start"]')`)
   await wait(900)
@@ -447,6 +448,13 @@ async function stepFrameRate() {
 const btn = document.querySelector('[data-testid="export-video-btn"]') ?? document.querySelector('[data-testid="export-tab"]') ?? [...document.querySelectorAll('button')].find((b) => /^Export( video)?$/.test((b.textContent || '').trim()) && !b.disabled && b.offsetParent !== null);
 if (!btn) return { error: 'no Export button', buttons: [...document.querySelectorAll('button')].map((b) => (b.textContent || '').trim()).filter((t) => /export/i.test(t)).slice(0, 8) };
 btn.click();
+// 3514l: the export dialog opens in Normal (goal cards); the Frame rate select is in the Advanced view of the same request.
+for (let i = 0; i < 20 && !document.querySelector('[data-testid="export-view-advanced"], select[aria-label="Frame rate"]'); i++) await new Promise((r) => setTimeout(r, 250));
+document.querySelector('[data-testid="export-view-advanced"]')?.click();
+await new Promise((r) => setTimeout(r, 400));
+// Advanced shows one section at a time (list on the side): Video holds Orientation, Size and Frame rate.
+[...document.querySelectorAll('[role="dialog"] button.ui-list-row')].find((b) => (b.textContent || '').trim().startsWith('Video'))?.click();
+await new Promise((r) => setTimeout(r, 400));
 let sel = null;
 for (let i = 0; i < 20 && !sel; i++) { await new Promise((r) => setTimeout(r, 250)); sel = document.querySelector('select[aria-label="Frame rate"]') }
 if (!sel) { for (const d of document.querySelectorAll('details:not([open])')) d.open = true; await new Promise((r) => setTimeout(r, 400)); sel = document.querySelector('select[aria-label="Frame rate"]') }

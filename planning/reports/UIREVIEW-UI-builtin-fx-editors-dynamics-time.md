@@ -1,40 +1,57 @@
 # UIREVIEW-UI-builtin-fx-editors-dynamics-time — report
 Agent: claude-opus
-Result: waiting
-Date: 2026-11-12
+Result: done
+Date: 2026-11-19
+Verdict: **FAIL** (0 high, 5 medium, 4 low). Fix task queued: planning/queue/3589i1a-FIX-UI-builtin-fx-editors-dynamics-time-review.md (one fix round, then the last review 3589i1b).
 
-Journey: no change (review task, nothing to review yet).
+Journey: no change (review only, no product code changed).
 
-## Depends check
-| Depends | State | Evidence |
+## Scope and evidence
+- Depends met: UI-builtin-fx-editors-dynamics-time was built in 88eb4e770 (cp1-cp3) and da5cb6ab8 / 5d1f4c4a9 / 90ed03c8a (cp4: harness, help, matrix). Reports: planning/reports/UI-builtin-fx-editors-dynamics-time.md and -cp4.md.
+- Reference: planning/designs/concept/MixerV2.png (no board for effect editors), docs/spec/ux-guidelines.md, consistency with the 3589h editors.
+- Shots read myself (planning/app/shots/fx-dyn-time-*): compressor mirage/light/studio/hardware 1366x768, limiter mirage/hc 1366x768, delay mirage/hardware 1366x768 + light 1440x900, reverb mirage/gray 1366x768 + pink 1440x900, utility mirage 1366x768 + hc 1440x900. Plus MixerV2.png. 15 of 70 shots read. They cover all 5 editors, all 7 themes and both sizes. The remaining shots of each editor are the same layout re-coloured: studio and hardware render the same as mirage in this dialog.
+- The shots are older than later editor changes: live GR reaches every insert editor since 4ea24935f, and FIX-R12b-ME4 (4dfa2628c) changed the saturation layout. Before writing any medium finding I checked it against the current code (src/renderer/src/components/music/fx/InsertEditor.tsx, FxVisual.tsx; src/shared/audioInserts.ts). Every medium finding below is still present on develop HEAD 5ddca3ae8.
+- No shots exist for gate, chorus/flanger or saturation. Those three editors are therefore not reviewed visually (M5). I did not shoot them here: the harness script is outside this task's Owns, so the fix task extends it.
+
+## Differences (element | reference | app | difference | severity)
+| # | element | reference | app | difference | severity |
+|---|---|---|---|---|---|
+| M1 | Limiter Ceiling unit | 3589i cp1: "limiter mode sample/true-peak with ceiling in dBTP" | True peak selected, curve label "dBTP", Ceiling knob "-1.0 dBFS" (limiter-mirage/hc-1366) | The same value is shown with two different units. FxVisual.tsx:48 switches the unit; the knob format comes from the audioInserts spec (dBFS) and is not overridden | medium |
+| M2 | Delay Time knob while Tempo sync on | ux-guidelines: one value per concept, inactive controls look inactive | Time knob "350 ms" looks fully active next to the "1/4 = 500 ms at 120 BPM" readout (delay-mirage/hardware-1366, light-1440); the readout floats alone under Presets, away from Tempo sync / Note value | Two conflicting delay times on screen; the user cannot tell which one plays. Current code has no inactive state for it | medium |
+| M3 | Reverb Low cut / High cut | Off when below the off threshold (audioInserts.ts:200 comment "below 20 Hz / below 1000 Hz = off"); SpaceDesigner and conv reverb already show "Off" | "High cut 0 Hz" (reverb-mirage/gray-1366, pink-1440) | Reads as "everything cut" but means off. InsertEditor.tsx:103-104/307 applies `offAtZero` only to convReverb | medium |
+| M4 | Utility layout | MixerV2 / 3589h editors: knobs in an even row, toggles grouped | Invert left sits in the knob row; Invert right, Mono, Swap left/right and DC filter share a ragged row; Dry/wet is alone on a third row; "Invert left", "Invert right", "Swap left / right" wrap (utility-mirage-1366, hc-1440) | Cluttered, look-alike grouping with no clear structure | medium |
+| M5 | Evidence coverage | task: all part-2 editors in 7 themes, 2 sizes | no shots of gate, chorus/flanger or saturation; 1440 reverb shots older than the RT60 label fix (pink-1440 still shows "2.02 s" on the tail line); all shots older than live GR and ME4 | Gate, chorus/flanger and saturation have never been visually reviewed | medium |
+| L1 | Limiter Peak mode segmented | one-line segments (3589h segmented style) | "Sample peak" and "True peak" wrap to 2 lines | wrapping | low |
+| L2 | Compressor bottom row | aligned control row | Key high-pass knob, Detector segmented and Dry/wet sit on different baselines | alignment | low |
+| L3 | Curve axis labels | labels inside or attached to the plot | "dB"/"dBTP" and "GR –" float in the gap right of the curve's bottom corner | detached labels; acceptable, polish | low |
+| L4 | Dialog height at 1366x768 | footer reachable | compressor/reverb: Plugins…/Close footer below the fold (dialog scrolls; scrollbar visible) | needs a scroll, but works | low |
+| ok | Compressor transfer curve | knee bend at threshold | bend at -14 dB, soft knee, grid in theme colours | — | ok |
+| ok | Reverb decay drawing | label matches the Decay knob | "RT60 2.00 s" top-right (1366 shots, after the fix) | — | ok |
+| ok | Themes | readable in all 7 | light/gray/pink/hc readable; HC gives segmented controls and buttons outlines; pink tint consistent | — | ok |
+| ok | Shell around the dialog | menu row, studio pill on the left, AI button, Ctrl K | present in every shot | — | ok |
+
+## UX check (ADDENDUM-UX-DESIGN-PHILOSOPHY)
+| check | finding | severity |
 |---|---|---|
-| UI-builtin-fx-editors-dynamics-time (3589i) | NOT done | still queued as planning/queue/3589i-UI-builtin-fx-editors-dynamics-time.md; no CODEX-LOG line; no builder report planning/reports/UI-builtin-fx-editors-dynamics-time.md |
+| Duplicate controls | delay Time knob vs synced note value (M2) | medium |
+| Look-alikes | utility switches mixed into the knob grid (M4) | medium |
+| Priority tier | Presets / A / Reset primary in the editor header; params secondary; Plugins… in the footer: right | ok |
+| Labels / tooltips | dBFS vs dBTP (M1); "0 Hz" meaning Off (M3) | medium |
+| Registry / Ctrl K | the editor opens from the strip's Effects dialog; Ctrl K in the shell; no new commands in this screen | ok |
+| Obvious next step | "+ Insert" select under the chain; Sends section with a hint to Add return | ok |
+| Clutter | utility (M4); compressor bottom row (L2) | medium/low |
+| 1366x768 usability | everything reachable; footer needs a scroll (L4); no clipping (builder harness: widthInside true, clipped 0) | low |
+| Keyboard / focus | builder harness: every param a Tab stop, Left/Right on segmented; focus rings visible in shots (Presets, Decay knob) | ok |
+| GR meter when the engine is stopped | shots: "GR –", no fake value. Live GR has existed since 4ea24935f; the fix task re-checks that it still shows "–" when stopped | ok |
+| a11y critical | no axe run in the builder harness for this screen; nothing critical seen in the shots (contrast fine in HC/light); the fix task's re-shoot should include axe | untested |
 
-Upstream chain still blocked: planning/queue/3589b-ARCH-builtin-fx-format-v2-g4.md and 3589g-FEATURE-builtin-fx-automation-presets.md still queued; UI-builtin-fx-editors (3589h) has only `waiting` log lines.
+## Owner rules checked
+Menu row present; one page selector on the left; AI button in brand gradient; no help paragraphs in the editor (the sync readout is a value, not a hint); "Music Video" naming in the studio tabs; taskbar-safe (dialog inside the work area). All OK.
 
-## Why no review
-No built screen and no builder shots exist; shooting the current InsertStrip would not show this screen. Visual checks are also deferred until 3499t is merged (CURRENT-RULES, owner 2026-11-12 20:38).
+## Commits
+- this report + queue/3589i1a + task STATE/Status + log line (one commit).
 
-## Verdict
-None (not reviewable). No fix task queued (would be fake work).
+Tests: none run (review only, no code changed).
 
-## 2nd session (2026-11-12, claude-opus): still waiting
-Re-checked: planning/queue still holds 3589b, 3589g, 3589i (and 3589j); CODEX-LOG has no done line for UI-builtin-fx-editors or UI-builtin-fx-editors-dynamics-time; HEAD 46e231f0 (no new builder commits). Second `waiting` -> per manager rule 2026-11-10 12:18 this task goes to queue-hold until 3589i lands.
-
-## 3rd session (2026-11-13, claude-opus): still waiting
-The manager's 03:58 note sets the order: 3499ug automation+presets -> 3499uh editors -> uh1 review -> 3499ui editors 2 -> ui1 review (this task) -> 3499uj QA. Re-checked on HEAD 308e29bc:
-| Depends / upstream | State | Evidence |
-|---|---|---|
-| UI-builtin-fx-editors-dynamics-time | NOT done | still queued as planning/queue/3499ui-3589i-UI-builtin-fx-editors-dynamics-time.md; no builder report planning/reports/UI-builtin-fx-editors-dynamics-time.md |
-| UI-builtin-fx-editors (3499uh) | NOT done | planning/queue/3499uh-UI-builtin-fx-editors.md still queued |
-| automation+presets (3499ug) | NOT done | planning/queue/3499ug-3589g-FEATURE-builtin-fx-automation-presets.md still queued |
-
-The screen has not been built and there are no builder shots, so there is nothing to review. No shots taken. No fix task written, because that would be invented work. Following the sibling review's 5th-run precedent, I did not re-queue this task: re-queueing would only repeat the loop. Status stays `ready`, and the runner's waiting rule moves it to queue-hold until 3499ui is done. Manager: when you re-queue it, give it a name that sorts after 3499ui (for example 3499ui1-UIREVIEW-...), as your 03:58 order says.
-
-## 4th session (2026-11-13, claude-opus): still waiting
-Agent: claude-opus. Re-checked on HEAD acd81ce2: planning/queue still holds 3499ug, 3499uh, 3499ui and 3499uj. There is still no builder report at planning/reports/UI-builtin-fx-editors-dynamics-time.md, and no builder commit since the 3rd session. Nothing to review, so I took no shots and wrote no fix task. I did not re-queue this task (same reason as the 3rd session). Result: waiting. Manager: the runner keeps promoting this task ahead of its dependency. Please keep it in queue-hold until 3499ui is done, then re-queue it as 3499ui1-UIREVIEW-....
-
-## Follow-up
-Re-run after 3589b -> 3589g -> 3589h -> 3589i land and 3499t is merged.
-
-Tests: none run (no code changed). Commits: report + task STATE + log only. Dirty planning files present at session start (runner/manager edits) were not committed.
+## Dirty on entry
+The worktree started with many modified planning/ files (check scripts, shots, CODEX-LOG/CODEX-TASK, deleted planning/ALERT-A-stray-renderer-music-folder.md) from other sessions. Only this task's files and its own CODEX-LOG line / CODEX-TASK STATE are committed.

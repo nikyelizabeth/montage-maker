@@ -4098,7 +4098,25 @@ input.narrow {
   grid-template-columns: 60px 1fr 40px;
 }
 /* Export > Review copy (burn-in): one label column so labels stay on one line and every control starts at the same x;
-   Size / Opacity are shared sliders with a percent readout on the same grid. */
+   Size / Opacity are shared sliders with a percent readout on the same grid. Help stays in the heading InfoTip;
+   the short “Review copy” name cue sits next to enable (above the fold at 1366×768). */
+section.burn-in-options > h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block: 0 var(--space-2);
+}
+.burn-in-enable-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin-block-end: var(--space-2);
+}
+.burn-in-enable-row .burn-in-review-name {
+  margin: 0;
+}
 section.burn-in-options .field,
 section.burn-in-options .ui-slider {
   display: grid;
@@ -8322,6 +8340,18 @@ button.lib-place.locked:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.lib-why {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.lib-sf4-chips {
+  margin-top: 4px;
+}
+.lib-sf4-honesty {
+  margin: 4px 0 0;
+}
 .lib-rows {
   flex: 1;
   min-height: 0;
@@ -10903,7 +10933,19 @@ html[data-chrome='integrated'] .view-head :is(button, input, select, a) {
 .sbo-clips .sb-pic { height: 44px; }
 .sb-pic img.scene-shot, .sbo-pic img.scene-shot { object-fit: contain; background: #000; } /* design-check-allow: legacy literal with no token yet */
 .tl-toolbar .tl-jump { width: 170px; }
-.tl-zoom { display: inline-flex; gap: 6px; flex-wrap: nowrap; }
+.tl-zoom { display: inline-flex; gap: 6px; flex-wrap: nowrap; align-items: center; }
+/* Waveform height group (W− / W1 / W+): keep the trio tight and discoverable next to timeline zoom. */
+.tl-zoom[aria-label='Waveform height'] { gap: 4px; }
+.tl-zoom[aria-label='Waveform height'] > .icon-btn { min-width: 28px; }
+/* Untainted Music-lane meter probe for harness asserts (mirrors header meter; not a second on-screen control). */
+.tl-lane-meter {
+  position: absolute;
+  width: 12px;
+  height: 28px;
+  left: -9999px;
+  pointer-events: none;
+  opacity: 0;
+}
 .tl-toolbar .tl-jump { min-width: 90px; width: 140px; flex: 0 1 140px; }
 .tl-hint { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tl-rows { position: relative; display: inline-block; }

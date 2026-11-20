@@ -1,9 +1,11 @@
 // Optional cloud assistant (AI plan L7, decision D13). Pure: provider adapters, the exact outgoing text, endpoint checks.
 // Hard rules: text only (never media), never protected-item text, nothing is sent without the person seeing the exact text.
+// Multi-provider discovery + capability matrix: `./providers` (AI-P). This file stays the wire adapters; credentials stay in main.
 
 import { cleanUntrusted } from './digest'
 
-export type CloudProviderId = 'openai-compatible' | 'anthropic'
+/** Shipped L7 wire ids. Registry fixtures may use other string ids on `CloudAdapter.id`. */
+export type CloudProviderId = 'openai-compatible' | 'anthropic' | 'gemini'
 
 export const MAX_CLOUD_QUESTION = 1000
 /** Small enough that the whole outgoing text fits the consent dialog (`CLOUD_DIALOG_MAX`): nothing is sent that was not shown. */
@@ -34,7 +36,8 @@ export interface CloudRequest {
 }
 
 export interface CloudAdapter {
-  id: CloudProviderId
+  /** Built-in ids are CloudProviderId; registry fixtures may register other ids for discovery tests. */
+  id: string
   label: string
   defaultBaseUrl: string
   build(cfg: CloudConfig, messages: CloudMessage[]): CloudRequest
@@ -59,21 +62,96 @@ export const OPENAI_COMPATIBLE: CloudAdapter = {
   }
 }
 
+/**
+ * Named OpenAI-compatible connections (same wire adapter / sealed key id `openai-compatible`).
+ * OpenAI, DeepSeek and a custom base URL all speak the chat/completions + /models shape; only the default host differs.
+ */
+export type OpenAiCompatiblePresetId = 'openai' | 'deepseek' | 'custom'
+
+export interface OpenAiCompatiblePreset {
+  id: OpenAiCompatiblePresetId
+  label: string
+  /** Empty for `custom` — the person pastes their own https base. */
+  defaultBaseUrl: string
+  /** Short data-handling notice shown before first send (not legal advice). */
+  dataNotice: string
+}
+
+export const OPENAI_COMPATIBLE_PRESETS: readonly OpenAiCompatiblePreset[] = Object.freeze([
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    defaultBaseUrl: 'https://api.openai.com/v1',
+    dataNotice: 'OpenAI processes requests on OpenAI’s servers under OpenAI’s terms. Review their privacy policy before sending any project text. Montage Mirage never bundles an OpenAI key.'
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    defaultBaseUrl: 'https://api.deepseek.com/v1',
+    dataNotice: 'DeepSeek processes requests on DeepSeek’s servers under DeepSeek’s terms. Review their privacy policy before sending any project text. Montage Mirage never bundles a DeepSeek key.'
+  },
+  {
+    id: 'custom',
+    label: 'Custom OpenAI-compatible',
+    defaultBaseUrl: '',
+    dataNotice: 'A custom OpenAI-compatible endpoint sends your text to the host you enter. Only use a provider you trust. Public https or this computer (localhost) only.'
+  }
+])
+
+/** GET `{base}/models` for OpenAI-compatible discovery. Key is never in the request object. */
+export function buildOpenAiModelsRequest(baseUrl: string): CloudRequest | null {
+  const cleaned = cleanBaseUrl(baseUrl)
+  if (!cleaned) return null
+  return {
+    url: `${trimSlash(cleaned)}/models`,
+    headers: { accept: 'application/json' },
+    keyHeader: { name: 'authorization', prefix: 'Bearer ' },
+    body: ''
+  }
+}
+
+/** OpenAI-compatible `{ data: [{ id }] }` list → unique sorted model ids. Null when the shape is wrong. */
+export function parseOpenAiModelsList(json: unknown): string[] | null {
+  const data = (json as { data?: unknown } | null)?.data
+  if (!Array.isArray(data)) return null
+  const ids: string[] = []
+  for (const row of data) {
+    const id = row && typeof row === 'object' ? (row as { id?: unknown }).id : null
+    if (typeof id !== 'string') continue
+    const t = id.trim()
+    if (t && t.length <= 200 && /^[A-Za-z0-9._:/-]+$/.test(t)) ids.push(t)
+  }
+  return [...new Set(ids)].sort((a, b) => a.localeCompare(b))
+}
+
+export type OpenAiCompatFailCode = 'nokey' | 'no-opt-in' | 'endpoint-blocked' | 'unreachable' | 'format' | 'unavailable'
+export type OpenAiCompatTestResult =
+  | { ok: true; status: number; models: string[] }
+  | { ok: false; code: OpenAiCompatFailCode; message: string }
+export type OpenAiCompatModelsResult =
+  | { ok: true; models: string[]; fromCache: boolean; baseUrl: string }
+  | { ok: false; code: OpenAiCompatFailCode; message: string }
+
 export const ANTHROPIC: CloudAdapter = {
   id: 'anthropic',
   label: 'Anthropic',
   defaultBaseUrl: 'https://api.anthropic.com/v1',
-  build: (cfg, messages) => ({
-    url: `${trimSlash(cfg.baseUrl)}/messages`,
-    headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01' },
-    keyHeader: { name: 'x-api-key', prefix: '' },
-    body: JSON.stringify({
+  build: (cfg, messages) => {
+    const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n')
+    const body: Record<string, unknown> = {
       model: cfg.model,
       max_tokens: CLOUD_MAX_TOKENS,
-      system: messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n'),
-      messages: messages.filter((m) => m.role === 'user')
-    })
-  }),
+      // Messages API: only user turns in `messages`; system is a top-level string (omit when empty).
+      messages: messages.filter((m) => m.role === 'user').map((m) => ({ role: 'user', content: m.content }))
+    }
+    if (system) body.system = system
+    return {
+      url: `${trimSlash(cfg.baseUrl)}/messages`,
+      headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01' },
+      keyHeader: { name: 'x-api-key', prefix: '' },
+      body: JSON.stringify(body)
+    }
+  },
   parse: (json) => {
     const blocks = (json as { content?: { type?: string; text?: unknown }[] } | null)?.content
     if (!Array.isArray(blocks)) return null
@@ -82,7 +160,44 @@ export const ANTHROPIC: CloudAdapter = {
   }
 }
 
-export const CLOUD_ADAPTERS: Record<CloudProviderId, CloudAdapter> = { 'openai-compatible': OPENAI_COMPATIBLE, anthropic: ANTHROPIC }
+/**
+ * Google Gemini generateContent (Generative Language API). User-supplied API key; no SDK purchase.
+ * Text-only L7: systemInstruction + user parts; key via `x-goog-api-key` (never in the URL).
+ */
+export const GEMINI: CloudAdapter = {
+  id: 'gemini',
+  label: 'Google Gemini',
+  defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+  build: (cfg, messages) => {
+    const system = messages.filter((m) => m.role === 'system').map((m) => m.content).join('\n')
+    const contents = messages
+      .filter((m) => m.role === 'user')
+      .map((m) => ({ role: 'user', parts: [{ text: m.content }] }))
+    const body: Record<string, unknown> = {
+      contents,
+      generationConfig: { maxOutputTokens: CLOUD_MAX_TOKENS, temperature: 0.3 }
+    }
+    if (system) body.systemInstruction = { parts: [{ text: system }] }
+    return {
+      url: `${trimSlash(cfg.baseUrl)}/models/${encodeURIComponent(cfg.model)}:generateContent`,
+      headers: { 'content-type': 'application/json' },
+      keyHeader: { name: 'x-goog-api-key', prefix: '' },
+      body: JSON.stringify(body)
+    }
+  },
+  parse: (json) => {
+    const parts = (json as { candidates?: { content?: { parts?: { text?: unknown }[] } }[] } | null)?.candidates?.[0]?.content?.parts
+    if (!Array.isArray(parts)) return null
+    const t = parts.filter((p) => typeof p?.text === 'string').map((p) => p.text as string).join('\n')
+    return t || null
+  }
+}
+
+export const CLOUD_ADAPTERS: Record<CloudProviderId, CloudAdapter> = {
+  'openai-compatible': OPENAI_COMPATIBLE,
+  anthropic: ANTHROPIC,
+  gemini: GEMINI
+}
 
 const isLoopback = (h: string): boolean => h === 'localhost' || h === '127.0.0.1' || h === '[::1]' || h === '::1'
 
@@ -104,11 +219,11 @@ export function cleanCloudConfig(v: unknown): CloudConfig | null {
   if (!v || typeof v !== 'object') return null
   const o = v as Record<string, unknown>
   const provider = o['provider']
-  if (provider !== 'openai-compatible' && provider !== 'anthropic') return null
+  if (typeof provider !== 'string' || !(provider in CLOUD_ADAPTERS)) return null
   const baseUrl = cleanBaseUrl(o['baseUrl'])
   const model = typeof o['model'] === 'string' ? o['model'].trim() : ''
   if (!baseUrl || !/^[A-Za-z0-9._:/-]{1,100}$/.test(model)) return null
-  return { provider, baseUrl, model }
+  return { provider: provider as CloudProviderId, baseUrl, model }
 }
 
 /** A key as pasted: one line of printable ASCII, no spaces. */

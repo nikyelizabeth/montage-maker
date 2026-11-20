@@ -72,7 +72,20 @@ struct Header
     // DAW-G2: output buses the instrument OFFERS (its bus count, whatever is enabled), so the UI can offer "Outputs".
     // Untrusted (status only): the reader clamps it to 1 .. 8.
     std::atomic<uint32_t> outputBuses;
+    // MX5d: gain reduction the plugin reports (compressor/limiter/gate), published by the host's message thread (never the audio
+    // thread): 0 = the plugin exposes none, else (reduction in 1/100 dB, magnitude) + 1. Zero-initialised, so an older host is
+    // "none". Untrusted (status only): the reader clamps it. See encodeGr / decodeGr.
+    std::atomic<uint32_t> gainReduction;
 };
+// MX5d: reduction (dB, any sign: only the magnitude counts) -> header value; non-finite = none (0).
+inline uint32_t encodeGr (double db)
+{
+    if (! (db == db) || db > 1.0e9 || db < -1.0e9) return 0;
+    const double m = db < 0 ? -db : db;
+    return (uint32_t) (m >= 200.0 ? 20000 : (uint32_t) (m * 100.0 + 0.5)) + 1u;
+}
+// Header value -> centi-dB magnitude (0 .. 20000), or -1 = none.
+inline int decodeGr (uint32_t v) { return v == 0 ? -1 : (int) (v - 1u > 20000u ? 20000u : v - 1u); }
 static_assert (sizeof (Header) <= 128, "the header must stay within the first two cache lines (region offsets)");
 
 // DAW-E6-2 (host side): measures one block from construction to destruction and publishes it into the header counters.

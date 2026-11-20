@@ -1,14 +1,16 @@
 import { CUT, DEFAULT_AUDIO_MIX, type AudioMix, type AudioTrack, type Eq, type EqBand, type MediaItem, type Project } from '../types'
 import { activeBands, eqOutputDb } from './eq'
-import type { Arrangement, MusicClip } from './model'
+import type { Arrangement, ClipInstance, MusicClip } from './model'
 import { clipFrames, outputDuration, sceneFrames, sourcePanel } from './resolve'
 import { placeLayers } from './layers'
 import { laneJoins, NO_JOINS, sceneJoins, trimsOf, type Joins } from './transitions'
-import { bgCoversScene, bgJoins, bgRuleOf, type BackgroundRule, type BgItem } from './background'
-import type { Scoped } from './effects'
+import { bgCoversScene, bgJoins, bgRuleOf, type BgItem } from './background'
 import { clipAudible, clipSpeed } from './speed'
 import { effectiveJL, JL_EPS } from './jl'
 import { sampleKeys, shiftKeyframes, type Keyframe, type KeyframeMap } from './keyframes'
+import { BARS_TONE_DB, BARS_TONE_HZ, countdownBeepsInWindow, effectiveGenerator, generatorHasTone } from './generators'
+import { cleanClipGate, type ClipGate } from './clipLoudness'
+import { backgroundSoundOn } from './backgroundSound'
 
 /**
  * The sound of a montage as a list of events: pieces of music and of the videos' own sound, each
@@ -46,14 +48,8 @@ export interface Loudness {
   lufs: number | null
 }
 
-/** Largest boost normalization applies to a quiet mix (dB). */
-export const MAX_NORMALIZE_BOOST = 20
-
-/** The one gain normalization applies, in dB (rounded so the preview and the export use the same number). */
-export function normalizeGain(lufs: number | null, target: number): number {
-  if (lufs === null) return 0
-  return Math.round(Math.max(-40, Math.min(MAX_NORMALIZE_BOOST, target - lufs)) * 100) / 100
-}
+// Defined in clipLoudness.ts (a leaf) so clipLoudness does not import audio.ts; re-exported for existing callers.
+export { MAX_NORMALIZE_BOOST, normalizeGain } from './clipLoudness'
 
 /** 53-bit string hash (cyrb53). */
 function hash(s: string): string {
@@ -74,7 +70,19 @@ function hash(s: string): string {
  * gain or limiter, which come after normalization). The preview only uses a measurement whose key matches.
  */
 export function loudnessKey(events: AudioEvent[], mix: AudioMix, duration: number): string {
-  const ev = events.map((e) => [e.path, e.at, e.in, e.duration, e.loop, e.gain, e.fades, e.eq ?? null, ...(e.kfDb ? [e.kfDb] : []), ...(e.rate ? [e.rate] : [])])
+  const ev = events.map((e) => [
+    e.synth ? `synth:${e.synth.hz}:${e.synth.levelDb}` : e.path,
+    e.at,
+    e.in,
+    e.duration,
+    e.loop,
+    e.gain,
+    e.fades,
+    e.eq ?? null,
+    e.gate ?? null,
+    ...(e.kfDb ? [e.kfDb] : []),
+    ...(e.rate ? [e.rate] : [])
+  ])
   return hash(JSON.stringify([ev, activeBands(mix.eq), Math.round(duration * 1000)]))
 }
 
@@ -92,7 +100,15 @@ export interface AudioEvent {
   channel: string
   /** Stable while the arrangement doesn't change (the preview keeps players by it). */
   key: string
+  /**
+   * Media file path, or empty when `synth` is set (CE-generators tone via lavfi / WAV blob).
+   */
   path: string
+  /**
+   * Built-in sine (CE-generators): export uses lavfi `sine`; preview builds a WAV blob.
+   * Never the RT audio engine. Absent = normal file event.
+   */
+  synth?: { hz: number; levelDb: number }
   /** Output seconds. */
   at: number
   /** Seconds into the source. */
@@ -109,6 +125,11 @@ export interface AudioEvent {
   kfDb?: Keyframe[]
   /** Source seconds played per output second (clip speed, K4; pitch kept). Unset: 1. `in` is the source start; the event uses `duration × rate` of source. */
   rate?: number
+  /**
+   * Optional clip noise gate (CE-clip-normalize): applied after atrim / before EQ in export and
+   * preview. Absent = no gate. Same cleaned params on both paths.
+   */
+  gate?: ClipGate
 }
 
 /** The linear gain of an event's volume keyframes at `local` seconds from its start (1 when not animated). Same curve as the export's `volumeEnvelopeFilter`. */
@@ -324,6 +345,61 @@ function take(taken: [number, number][], a: number, b: number): void {
   }
 }
 
+/** Fades after a J/L cut grew the event by `jIn` before and `jOut` after (`duration` is the picture's length). */
+function shiftFadesForJL(fades: Fade[], duration: number, jIn: number, jOut: number): Fade[] {
+  return fades.map((f) =>
+    f.type === 'in' && f.start === 0
+      ? f
+      : f.type === 'out' && f.start + f.length >= duration - 1e-6
+        ? { ...f, start: f.start + jIn + jOut }
+        : { ...f, start: f.start + jIn }
+  )
+}
+
+interface ToneCtx {
+  F: number
+  offF: number
+  sceneLen: number
+  sf0: number
+  panelDb: number
+  sceneId: string
+  panelIndex: number
+}
+
+/** CE-generators: bars tone / countdown beeps of one clip (lavfi sine in export; never the RT engine). */
+function generatorToneEvents(clip: ClipInstance, c: ToneCtx): AudioEvent[] {
+  const { F, offF, sceneLen, sf0, panelDb } = c
+  const gen = effectiveGenerator(clip)
+  if (!gen || !generatorHasTone(gen) || clip.muteAudio || clip.disabled) return []
+  const { f0, play } = clipFrames(clip, F)
+  const w0 = Math.max(f0, offF)
+  const w1 = Math.min(f0 + play, offF + sceneLen)
+  if (w1 <= w0) return []
+  const at0 = (sf0 + w0 - offF) / F
+  const dur0 = (w1 - w0) / F
+  const gain = dbToGain((clip.gain ?? 0) + eqOutputDb(clip.eq) + panelDb)
+  if (gain <= 0) return []
+  const channel = `panel:${c.panelIndex}`
+  const keyBase = `${c.sceneId}:${c.panelIndex}:${clip.id}`
+  if (gen.kind === 'bars') {
+    return [{ channel, key: `${keyBase}:bars-tone`, path: '', synth: { hz: BARS_TONE_HZ, levelDb: BARS_TONE_DB }, at: at0, in: 0, duration: dur0, loop: null, gain, fades: [] }]
+  }
+  if (gen.kind !== 'countdown') return []
+  // Clip-local beep times (like the digits), cut to the window the scene shows (M7).
+  return countdownBeepsInWindow(gen, clip.duration, F, (w0 - f0) / F, dur0).map((b) => ({
+    channel,
+    key: `${keyBase}:cd-${b.at.toFixed(3)}`,
+    path: '',
+    synth: { hz: b.hz, levelDb: b.levelDb },
+    at: at0 + b.at,
+    in: 0,
+    duration: b.duration,
+    loop: null,
+    gain,
+    fades: []
+  }))
+}
+
 /** Every sound event of an arrangement (with effects resolved: `effectiveArrangement`), ordered by start time. */
 export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels' | 'media' | 'layerMedia'>, a: Arrangement, mediaById?: Map<string, MediaItem>): AudioEvent[] {
   const s = project.render
@@ -367,6 +443,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
         const offF = Math.round(p.offset * F)
         const panelDb = (cfg?.gain ?? 0) + mix.panelsGain + eqOutputDb(cfg?.eq)
         lane.clips.forEach((clip, ci) => {
+          events.push(...generatorToneEvents(clip, { F, offF, sceneLen, sf0, panelDb, sceneId: scene.id, panelIndex: p.index }))
           const item = clip.sourceId ? byId.get(clip.sourceId) : undefined
           if (!item || item.kind !== 'video' || item.hasAudio === false || item.missing) return
           // Reversed and frozen clips are silent, and a clip can leave its sound out (K4).
@@ -400,13 +477,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
             const grown = duration + jIn + jOut
             // Fades: a fade-in at the event's start stays at its (earlier) start; a fade-out that ended at the
             // picture's end moves to the sound's end; anything else keeps its place relative to the picture.
-            fades = fades.map((f) =>
-              f.type === 'in' && f.start === 0
-                ? f
-                : f.type === 'out' && f.start + f.length >= duration - 1e-6
-                  ? { ...f, start: f.start + jIn + jOut }
-                  : { ...f, start: f.start + jIn }
-            )
+            fades = shiftFadesForJL(fades, duration, jIn, jOut)
             at -= jIn
             inPoint -= jIn * rate
             duration = grown
@@ -425,6 +496,8 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
           }
           const eq = chainEq(clip.eq, cfg?.eq)
           if (eq) base.eq = eq
+          const gate = cleanClipGate(clip.gate)
+          if (gate) base.gate = gate
           // The clip's volume keys run from the clip's start; the event may begin later (panel offset).
           const kfDb = volumeKeys(clip.kf, (w0 - f0) / F - jIn)
           if (kfDb) base.kfDb = kfDb
@@ -498,11 +571,7 @@ export function audioEvents(project: Pick<Project, 'audio' | 'render' | 'panels'
   return events.sort((x, y) => x.at - y.at)
 }
 
-/** Whether any background rule (project or scene) plays its sound. */
-export function backgroundSoundOn(s: Pick<Project['render'], 'effects'>, a: Arrangement): boolean {
-  const on = (r: Scoped<BackgroundRule> | undefined | null): boolean => !!r && r.mode !== 'off' && !!r.value?.sound
-  return on(s.effects?.background) || a.scenes.some((sc) => on(sc.effects?.background))
-}
+export { backgroundSoundOn }
 
 /**
  * The sound of background videos (D2 plan §2.2), on one channel 'background'. Only items the export

@@ -6,6 +6,8 @@ Music Studio views: [Arrange, Mix and Edit, velocity lane, automation lane and m
 
 Development MIDI composition: [Piano roll](music/piano-roll.md), [Drum rack](music/drum-rack.md) and [first MIDI phrase](tutorials/first-midi-phrase.md). MIDI tracks play and export through the built-in instrument ([Hear and export MIDI](music/instruments.md)) or through your own samples ([Sampler](music/sampler.md)); MIDI recording remains unavailable.
 
+Video tutorial: [Edit a rough cut with the keyboard](tutorials/rough-cut-keyboard.md) (monitors, three-point edit, trim mode and a J cut).
+
 MIDI files: [Import and export MIDI files](music/midi-files.md) (Standard MIDI files in and out; protected projects refuse export).
 
 Development on-screen keyboard: [On-screen keyboard](music/on-screen-keyboard.md) plays and records notes on an armed MIDI track.
@@ -23,7 +25,7 @@ Video projects: [Review copy burn-in](video/review-copy-burn-in.md) overlays tim
 
 Music Video tools (1.6.15 structure): [Music Video tools index](music-video/README.md) maps beat/tempo analysis, cut to beat, anchors, music-driven visuals, lyrics, transpose, loop browser and stem exchange. Feature pages are honest stubs until each tool ships. Offline catalog: [OFFLINE-INDEX.md](OFFLINE-INDEX.md).
 
-Settings: [Accessibility](settings/accessibility.md) covers reduce motion, UI scale, colour-blind-safe tracks and keyboard use. [Appearance](settings/appearance.md) covers themes, accent, accessibility options and Command Search. [Keyboard shortcuts](settings/keyboard-shortcuts.md) covers presets, the shortcut editor, conflict checks and import/export. [In-app Help](settings/in-app-help.md) covers the Help panel (F1 / ? Help), what's this, first-use tips and HELP results in Ctrl K. [Notification centre](settings/notification-centre.md) covers the top-bar bell, filters, toast linking and Do not disturb. [Maintenance centre](settings/maintenance-centre.md) covers Settings → Maintenance (health + confirm-gated cleanup). [First start, intro and installer](settings/first-run-and-installer.md) covers Setup, Replay intro and start routing.
+Settings: [Accessibility](settings/accessibility.md) covers reduce motion, UI scale, colour-blind-safe tracks and keyboard use. [Appearance](settings/appearance.md) covers themes, accent, accessibility options and Command Search. [Keyboard shortcuts](settings/keyboard-shortcuts.md) covers presets, the shortcut editor, conflict checks and import/export. [In-app Help](settings/in-app-help.md) covers the Help panel (F1 / ? Help), what's this, first-use tips and HELP results in Ctrl K. [Notification centre](settings/notification-centre.md) covers the top-bar bell, filters, toast linking and Do not disturb. [Maintenance centre](settings/maintenance-centre.md) covers Settings → Maintenance (health + confirm-gated cleanup). [AI providers](settings/ai-providers.md) covers the shared provider registry and capability matrix (multi-provider UI not finished yet). [First start, intro and installer](settings/first-run-and-installer.md) covers Setup, Replay intro and start routing.
 
 What's new: [What's new and Help replay](whats-new.md) covers dismissible Help > What's new…, the generated demo copy (Keys and Bass), and Help > Replay intro.
 

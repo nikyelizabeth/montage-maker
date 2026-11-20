@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { registerCommands } from '../store/commands'
 import { SELECTION_SCOPE_LABEL } from '../../../shared/scopeLabels'
 import { locate, type ClipRef, type Located } from '../../../shared/montage/edit'
 import { layersOverClip, type LayerOverClip } from '../../../shared/montage/layers'
@@ -8,22 +9,50 @@ import type { Eq, FilterPreset, Flip, MediaItem } from '../../../shared/types'
 import { EqEditor } from './EqEditor'
 import { renameClips, renameMedia } from '../store/titles'
 import { TitleFields } from './TitleEdit'
+import { conformChange, conformRefusal, realtimeChange } from '../../../shared/montage/conform'
 import { clampSpeed, clipSpeed, MAX_REVERSE_SOURCE, SPEED_MAX, SPEED_MIN, SPEED_PRESETS } from '../../../shared/montage/speed'
 import type { SpeedChange } from '../../../shared/montage/edit'
+import {
+  CLIP_LOUDNESS_TARGETS,
+  DEFAULT_CLIP_GATE,
+  type ClipGate
+} from '../../../shared/montage/clipLoudness'
 import { displayTitle } from '../../../shared/titles'
 import { Button } from '../ui/Button'
 import { Select, TextField } from '../ui/Fields'
 import { alternateCount } from '../../../shared/montage/alternates'
-import { addAlternateToSelected, cycleSelectedAlternates, pickFinalSelected, applyFields, applySpeed, applyToRefs, applyToSource, freezeAt, otherUses, SCOPE_LABELS, scopeRefs, setPhotoDurations, type Scope } from '../store/clipEdits'
+import {
+  addAlternateToSelected,
+  cycleSelectedAlternates,
+  pickFinalSelected,
+  applyFields,
+  applySpeed,
+  applySpeedPerRef,
+  applyToRefs,
+  applyToSource,
+  freezeAt,
+  normalizeSelectedLoudness,
+  otherUses,
+  probeSourceRate,
+  SCOPE_LABELS,
+  scopeRefs,
+  setPhotoDurations,
+  setSelectedClipGate,
+  type Scope
+} from '../store/clipEdits'
 import { applyProjectOps } from '../store/ops'
+import { setSelectedGenerators } from '../store/generators'
 import { clearJL, jlStateOf, setJL } from '../store/jlCuts'
 import { OPS_VERSION } from '../../../shared/oplayer/types'
+import type { ClipGenerator, CreditsSpec } from '../../../shared/montage/generators'
+import { CreditsEditor } from './CreditsEditor'
 import { reshuffleEffects, useProjectState } from '../store/project'
 import { getSelection, useSelection } from '../store/selection'
 import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlayRuleText, ScopeCard, transitionRuleText, TransitionRuleFields } from './EffectRules'
 import { CATEGORY_HELP, CATEGORY_TITLES } from './EffectsPanel'
 import { OverlayRuleFields } from './OverlayRuleFields'
 import { InspectorGroup } from './InspectorGroup'
+import { t } from '../store/i18n'
 import { InspectorRow } from '../ui/Layout'
 import { AutoKeyToggle, KeyframeDiamond } from './KeyframeControls'
 import { kenBurnsRun, setValueAtPlayhead, useKfSubject, valueAt } from '../store/keyframeEdits'
@@ -71,6 +100,52 @@ function common<T>(list: T[], key: (v: T) => string): string {
 }
 
 /** Bulk changes to timeline clips: the selection, its panel or scene, or the whole montage. */
+/** The credits of the selection when it is exactly one credits generator clip, else null. */
+function creditsSpecOf(clips: Located['clip'][]): CreditsSpec | null {
+  const credits = clips.filter((c) => !c.sourceId && c.generator?.kind === 'credits')
+  const gen = credits.length === 1 ? credits[0].generator : undefined
+  return gen?.kind === 'credits' ? gen.credits : null
+}
+
+function ClipCountRow({ clips, photos }: { clips: number; photos: number }): React.JSX.Element {
+  return (
+    <InspectorRow label="Clips">
+      <span className="muted small" title="Changes are one undo step each. Photo length and Flip change the clips chosen in “Apply to”.">
+        <span className="fx-badge scope-label">{SELECTION_SCOPE_LABEL.selected}</span>{' '}
+        {clips.toLocaleString()} clip{clips === 1 ? '' : 's'}
+        {photos ? ` (${photos.toLocaleString()} photo${photos === 1 ? '' : 's'})` : ''}
+      </span>
+    </InspectorRow>
+  )
+}
+
+function PhotoLengthRow({ hasPhotos, photoLen, scope, onFocus, onApply }: { hasPhotos: boolean; photoLen: string; scope: Scope; onFocus: () => void; onApply: (seconds: number) => void }): React.JSX.Element {
+  return (
+    <InspectorRow label="Photo length (s)">
+      <input
+        type="number"
+        min={0.1}
+        step={0.1}
+        disabled={!hasPhotos}
+        placeholder={photoLen === MIXED ? 'Mixed' : ''}
+        key={`${photoLen}:${scope}`}
+        defaultValue={photoLen && photoLen !== MIXED ? Number(photoLen) : undefined}
+        title={
+          hasPhotos
+            ? 'Seconds each photo clip stays on screen (more than 0); press Enter or leave the field to apply. Videos and GIFs are trimmed on the timeline instead.'
+            : 'No photos in these clips; videos and GIFs are trimmed on the timeline instead'
+        }
+        onFocus={onFocus}
+        onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+        onBlur={(e) => {
+          const v = Number(e.target.value)
+          if (e.target.value !== '' && v > 0 && v.toFixed(2) !== photoLen) onApply(v)
+        }}
+      />
+    </InspectorRow>
+  )
+}
+
 export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSaved: (list: FilterPreset[]) => void }): React.JSX.Element {
   const { project } = useProjectState()
   const selection = useSelection()
@@ -142,8 +217,22 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
   }
   const pct = (v: number): number => Math.round(v * 100)
 
+  // CE-credits-roll / FIX review: CreditsEditor at the top of the Video tab so it is visible
+  // in the short inspector at 1366×768 (not buried under Filters / Masking).
+  const creditsSpec = creditsSpecOf(clips)
+
   return (
     <div className="clip-inspector">
+      {creditsSpec && (
+        <InspectorGroup title="Credits" hint="Rolling or crawling credit rows for this clip" openFor={FILTER_OPEN}>
+          <CreditsEditor
+            value={creditsSpec}
+            onChange={(c) => {
+              setSelectedGenerators({ kind: 'credits', credits: c })
+            }}
+          />
+        </InspectorGroup>
+      )}
       <div className="clip-props">
       <InspectorRow label="Apply to">
         <select
@@ -158,35 +247,14 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
           ))}
         </select>
       </InspectorRow>
-      <InspectorRow label="Clips">
-        <span className="muted small" title="Changes are one undo step each. Photo length and Flip change the clips chosen in “Apply to”.">
-          <span className="fx-badge scope-label">{SELECTION_SCOPE_LABEL.selected}</span>{' '}
-          {clips.length.toLocaleString()} clip{clips.length === 1 ? '' : 's'}
-          {photos.length ? ` (${photos.length.toLocaleString()} photo${photos.length === 1 ? '' : 's'})` : ''}
-        </span>
-      </InspectorRow>
-      <InspectorRow label="Photo length (s)">
-        <input
-          type="number"
-          min={0.1}
-          step={0.1}
-          disabled={!photos.length}
-          placeholder={photoLen === MIXED ? 'Mixed' : ''}
-          key={`${photoLen}:${scope}`}
-          defaultValue={photoLen && photoLen !== MIXED ? Number(photoLen) : undefined}
-          title={
-            photos.length
-              ? 'Seconds each photo clip stays on screen (more than 0); press Enter or leave the field to apply. Videos and GIFs are trimmed on the timeline instead.'
-              : 'No photos in these clips; videos and GIFs are trimmed on the timeline instead'
-          }
-          onFocus={touch}
-          onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-          onBlur={(e) => {
-            const v = Number(e.target.value)
-            if (e.target.value !== '' && v > 0 && v.toFixed(2) !== photoLen) setPhotoDurations(scope, v, key('photo'))
-          }}
-        />
-      </InspectorRow>
+      <ClipCountRow clips={clips.length} photos={photos.length} />
+      <PhotoLengthRow
+        hasPhotos={photos.length > 0}
+        photoLen={photoLen}
+        scope={scope}
+        onFocus={touch}
+        onApply={(v) => setPhotoDurations(scope, v, key('photo'))}
+      />
       <InspectorRow label="Flip">
         <select
           value={flip}
@@ -383,6 +451,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
           />
         </div>
       )}
+      {videos.length > 0 && <LoudnessGateFields scope={scope} videos={videos} />}
 
       <fieldset className="crop-fields">
         <legend>
@@ -437,12 +506,18 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
         <AlternatesFields clips={clips} items={project.media} />
       </InspectorGroup>
 
+      {clips.some((c) => !c.sourceId && c.generator) && (
+        <InspectorGroup title="Generator" hint="Built-in picture / tone with no media file" openFor={FILTER_OPEN}>
+          <GeneratorFields clips={clips} />
+        </InspectorGroup>
+      )}
+
       <InspectorGroup title="Disable" hint="Keep the clip on the timeline but hide it from preview and export (V)" openFor={NONE_OPEN}>
         <DisableFields scope={scope} clips={clips} />
       </InspectorGroup>
 
       {videos.length > 0 && (
-        <InspectorGroup title="Sound offset (J/L cut)" hint="Let a clip's sound start before its picture (J) or play on after it (L); Shift+J / Shift+L" openFor={NONE_OPEN}>
+        <InspectorGroup title={t('ce.jl.title')} hint={t('ce.jl.hint')} openFor={NONE_OPEN}>
           <JLFields scope={scope} />
         </InspectorGroup>
       )}
@@ -505,6 +580,201 @@ function JLFields({ scope }: { scope: Scope }): React.JSX.Element {
           Line up with picture
         </Button>
       </div>
+      {note && <p className="muted small">{note}</p>}
+    </div>
+  )
+}
+
+/** Parameters for a selected generator clip (CE-generators). */
+function GeneratorFields({ clips }: { clips: ClipInstance[] }): React.JSX.Element {
+  const [note, setNote] = useState<string | null>(null)
+  const gens = clips.map((c) => c.generator).filter(Boolean)
+  const kind = common(gens, (g) => (g && 'kind' in g ? String(g.kind) : ''))
+  const solid = gens.find((g) => g?.kind === 'solid')
+  const bars = gens.find((g) => g?.kind === 'bars')
+  const grad = gens.find((g) => g?.kind === 'gradient')
+  const cd = gens.find((g) => g?.kind === 'countdown')
+  const credits = gens.find((g) => g?.kind === 'credits')
+  const patch = (next: ClipGenerator): void => {
+    setNote(setSelectedGenerators(next))
+  }
+  return (
+    <div className="inspector-fieldset">
+      <p className="muted small">{kind === MIXED ? 'Mixed generators' : kind || 'Generator'}</p>
+      {credits?.kind === 'credits' && (
+        <p className="muted small">Edit rows, timing and columns in the Credits group above.</p>
+      )}
+      {solid?.kind === 'solid' && (
+        <label className="field">
+          <span>Colour</span>
+          <input type="color" value={solid.color} onChange={(e) => patch({ kind: 'solid', color: e.target.value })} />
+        </label>
+      )}
+      {bars?.kind === 'bars' && (
+        <>
+          <Select
+            label="Standard"
+            value={bars.standard}
+            options={[
+              { value: 'smpte', label: 'SMPTE' },
+              { value: 'ebu', label: 'EBU (PAL 75%)' }
+            ]}
+            onChange={(v) => patch({ ...bars, standard: v as 'smpte' | 'ebu' })}
+          />
+          <label className="field check">
+            <input type="checkbox" checked={bars.tone !== false} onChange={(e) => patch({ ...bars, tone: e.target.checked })} />
+            <span>1 kHz tone (−18 dBFS)</span>
+          </label>
+          <label className="field check">
+            <input type="checkbox" checked={bars.label !== false} onChange={(e) => patch({ ...bars, label: e.target.checked })} />
+            <span>Label on picture</span>
+          </label>
+        </>
+      )}
+      {grad?.kind === 'gradient' && (
+        <>
+          <label className="field">
+            <span>From</span>
+            <input type="color" value={grad.from} onChange={(e) => patch({ ...grad, from: e.target.value })} />
+          </label>
+          <label className="field">
+            <span>To</span>
+            <input type="color" value={grad.to} onChange={(e) => patch({ ...grad, to: e.target.value })} />
+          </label>
+          <TextField
+            label="Angle °"
+            value={String(grad.angle ?? 90)}
+            onChange={(t) => {
+              const n = Number(t)
+              if (Number.isFinite(n)) patch({ ...grad, angle: ((n % 360) + 360) % 360 })
+            }}
+          />
+        </>
+      )}
+      {cd?.kind === 'countdown' && (
+        <>
+          <TextField
+            label="From"
+            value={String(cd.from)}
+            onChange={(t) => {
+              const n = Math.round(Number(t))
+              if (Number.isFinite(n)) patch({ ...cd, from: Math.max(1, Math.min(30, n)) })
+            }}
+          />
+          <label className="field check">
+            <input type="checkbox" checked={cd.beep !== false} onChange={(e) => patch({ ...cd, beep: e.target.checked })} />
+            <span>Beep each second</span>
+          </label>
+          <label className="field check">
+            <input type="checkbox" checked={cd.twoPop !== false} onChange={(e) => patch({ ...cd, twoPop: e.target.checked })} />
+            <span>2-pop at 2</span>
+          </label>
+        </>
+      )}
+      {note && <p className="muted small">{note}</p>}
+    </div>
+  )
+}
+
+/** Per-clip loudness normalize + noise gate (CE-clip-normalize); offline preview/export only. */
+function LoudnessGateFields({ scope, videos }: { scope: Scope; videos: ClipInstance[] }): React.JSX.Element {
+  const [target, setTarget] = useState<number>(CLIP_LOUDNESS_TARGETS[0]!.lufs)
+  const [busy, setBusy] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
+  const measured = common(videos, (c) => (c.loudness ? String(c.loudness.measured) : ''))
+  const gateOn = common(videos, (c) => String(!!c.gate))
+  const gate = videos.length === 1 && videos[0]!.gate ? videos[0]!.gate : DEFAULT_CLIP_GATE
+
+  const normalize = async (): Promise<void> => {
+    if (busy) return
+    setBusy(true)
+    setNote(null)
+    try {
+      setNote(await normalizeSelectedLoudness(target, scope))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const setGate = (next: ClipGate | null): void => {
+    setNote(setSelectedClipGate(next, scope))
+  }
+
+  const patchGate = (patch: Partial<ClipGate>): void => {
+    setGate({ ...gate, ...patch })
+  }
+
+  return (
+    <div className="inspector-fieldset" data-testid="clip-loudness-gate">
+      <div className="row">
+        <label className="field">
+          <span>Normalize to</span>
+          <select
+            data-testid="clip-normalize-target"
+            value={target}
+            onChange={(e) => setTarget(Number(e.target.value))}
+            title="Integrated LUFS target for this clip's own sound (gain only; the file is not rewritten)"
+          >
+            {CLIP_LOUDNESS_TARGETS.map((t) => (
+              <option key={t.lufs} value={t.lufs}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button
+          data-testid="clip-normalize"
+          disabled={busy}
+          onClick={() => void normalize()}
+          title="Measure this clip's trimmed source with ebur128, then write a gain so it hits the target. Trim clears the measurement."
+        >
+          {busy ? 'Measuring…' : 'Normalize loudness'}
+        </Button>
+      </div>
+      {measured && measured !== MIXED && (
+        <p className="muted small" data-testid="clip-loudness-readout">
+          Last measured {Number(measured).toFixed(1)} LUFS
+        </p>
+      )}
+      {measured === MIXED && <p className="muted small">Measured loudness differs across the selection.</p>}
+      <label className="field check" title="One-click noise gate on this clip's own sound (offline preview and export). Threshold, attack, release and hold.">
+        <input
+          data-testid="clip-gate"
+          type="checkbox"
+          checked={gateOn === 'true'}
+          ref={(el) => {
+            if (el) el.indeterminate = gateOn === MIXED
+          }}
+          onChange={(e) => setGate(e.target.checked ? DEFAULT_CLIP_GATE : null)}
+        />
+        <span>Noise gate</span>
+      </label>
+      {gateOn === 'true' && (
+        <>
+          <label className="field slider">
+            <span>Threshold</span>
+            <input
+              type="range"
+              min={-80}
+              max={0}
+              step={1}
+              value={gate.thresholdDb}
+              onChange={(e) => patchGate({ thresholdDb: Number(e.target.value) })}
+            />
+            <span className="value">{gate.thresholdDb} dB</span>
+          </label>
+          <label className="field slider">
+            <span>Attack</span>
+            <input type="range" min={1} max={200} step={1} value={gate.attackMs} onChange={(e) => patchGate({ attackMs: Number(e.target.value) })} />
+            <span className="value">{gate.attackMs} ms</span>
+          </label>
+          <label className="field slider">
+            <span>Release</span>
+            <input type="range" min={10} max={1000} step={10} value={gate.releaseMs} onChange={(e) => patchGate({ releaseMs: Number(e.target.value) })} />
+            <span className="value">{gate.releaseMs} ms</span>
+          </label>
+        </>
+      )}
       {note && <p className="muted small">{note}</p>}
     </div>
   )
@@ -581,49 +851,169 @@ function AlternatesFields({ clips, items }: { clips: ClipInstance[]; items: Medi
   )
 }
 
-/** Speed (0.25×–4×), reverse, sound and freeze frame for the video clips of the chosen scope (K4). */
+/** Speed (0.25×–4×), reverse, sound, freeze frame and high-fps conform for the video clips of the chosen scope (K4 / CE-slowmo-conform). */
 function SpeedFields({ scope, videos, playhead }: { scope: Scope; videos: ClipInstance[]; playhead: number }): React.JSX.Element {
   const [ripple, setRipple] = useState(true)
   const [custom, setCustom] = useState('')
   const [freezeFor, setFreezeFor] = useState(2)
   const [note, setNote] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [offerConform, setOfferConform] = useState(false)
+  const { project } = useProjectState()
+  const mediaById = useMemo(() => new Map(project.media.map((m) => [m.id, m])), [project.media])
   const speed = common(videos, (c) => String(clipSpeed(c)))
   const rev = common(videos, (c) => String(!!c.reverse))
   const muted = common(videos, (c) => String(!!c.muteAudio))
+  const conformed = common(videos, (c) => String(!!c.conform))
   const frozen = videos.every((c) => c.freeze)
   const run = (change: SpeedChange, label: string): void => {
     const r = applySpeed(scope, change, ripple, label)
     setNote(r.skipped ? `${r.skipped} clip${r.skipped === 1 ? '' : 's'} skipped (a freeze frame, a photo, or a reversed clip that would use more than ${MAX_REVERSE_SOURCE} s of video).` : null)
   }
+  const conformToProject = async (): Promise<void> => {
+    if (busy || frozen) return
+    setBusy(true)
+    try {
+      const refs = scopeRefs(scope)
+      const entries: { ref: ClipRef; change: SpeedChange }[] = []
+      let lastErr: string | null = null
+      for (const r of refs) {
+        const l = locate(project.arrangement, r)
+        if (!l || l.clip.freeze) continue
+        const item = l.clip.sourceId ? mediaById.get(l.clip.sourceId) : undefined
+        if (!item || item.kind !== 'video') {
+          lastErr = 'Conform applies to videos.'
+          continue
+        }
+        const probe = await probeSourceRate(item.path)
+        const source = { fps: probe?.fps ?? null, vfr: probe?.vfr, kind: item.kind }
+        const why = conformRefusal(project.render.fps, source)
+        if (why || source.fps == null) {
+          lastErr = why ?? 'Source frame rate is unknown; probe the file first.'
+          continue
+        }
+        entries.push({ ref: r, change: conformChange(project.render.fps, source.fps) })
+      }
+      if (!entries.length) {
+        setNote(lastErr)
+        return
+      }
+      const r = applySpeedPerRef(entries, ripple, 'Conform to project rate')
+      setNote(
+        r.changed
+          ? `Conformed ${r.changed} clip${r.changed === 1 ? '' : 's'} to the project rate.`
+          : lastErr ?? 'Could not conform these clips.'
+      )
+    } finally {
+      setBusy(false)
+    }
+  }
+  const undoConform = (): void => {
+    if (frozen || busy || conformed !== 'true') return
+    run(realtimeChange(), 'Undo conform (1x)')
+  }
+  // Probe so Conform sits at the top of Speed when the source is faster than the project (CE-slowmo-conform review).
+  useEffect(() => {
+    let cancelled = false
+    void (async () => {
+      let offer = false
+      for (const c of videos) {
+        const item = c.sourceId ? mediaById.get(c.sourceId) : undefined
+        if (!item || item.kind !== 'video') continue
+        const probe = await probeSourceRate(item.path)
+        if (probe?.fps != null && !probe.vfr && probe.fps > project.render.fps + 1e-6) {
+          offer = true
+          break
+        }
+      }
+      if (!cancelled) setOfferConform(offer)
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [videos, mediaById, project.render.fps])
+  const conformRef = useRef(conformToProject)
+  conformRef.current = conformToProject
+  const undoRef = useRef(undoConform)
+  undoRef.current = undoConform
+  useEffect(
+    () =>
+      registerCommands({
+        'clip.conformToProjectRate': { run: () => void conformRef.current() },
+        'clip.undoConform': { run: () => undoRef.current() }
+      }),
+    []
+  )
+  const conformFirst = conformed === 'true' || offerConform
+  const conformRow = (
+    <div className="row" role="group" aria-label="Frame-rate conform" style={{ flexWrap: 'wrap' }}>
+      <button
+        type="button"
+        data-testid="clip-conform-rate"
+        disabled={frozen || busy}
+        className={conformed === 'true' ? 'primary' : ''}
+        onClick={() => void conformToProject()}
+        title="Play every source frame in a lower-fps project (high-fps slow motion). Speeds below 0.25× are allowed only here."
+      >
+        Conform to project rate
+      </button>
+      <button
+        type="button"
+        data-testid="clip-undo-conform"
+        disabled={frozen || busy || conformed !== 'true'}
+        onClick={() => undoConform()}
+        title="Clear conform and play at 1×"
+      >
+        Undo conform (1x)
+      </button>
+    </div>
+  )
+  const presetRow = (
+    <div className="row" role="group" aria-label="Speed presets" style={{ flexWrap: 'wrap' }}>
+      {SPEED_PRESETS.map((p) => (
+        <button key={p} className={speed === String(p) ? 'primary' : ''} disabled={frozen} onClick={() => run({ speed: p, conform: false }, 'Clip speed')} title={p === 1 ? 'Normal speed' : `Play at ${p}× speed`}>
+          {p}×
+        </button>
+      ))}
+    </div>
+  )
+  const customField = (
+    <label className="field">
+      <span>Custom speed</span>
+      <input
+        type="number"
+        min={SPEED_MIN}
+        max={SPEED_MAX}
+        step={0.05}
+        value={custom || (speed === MIXED ? '' : speed)}
+        placeholder="0.25 to 4"
+        disabled={frozen}
+        onChange={(e) => setCustom(e.target.value)}
+        onBlur={() => {
+          const v = Number(custom)
+          if (custom && Number.isFinite(v)) run({ speed: clampSpeed(v), conform: false }, 'Clip speed')
+          setCustom('')
+        }}
+        title="Any speed from 0.25× (slow motion) to 4× (fast)"
+      />
+      <span className="value">×</span>
+    </label>
+  )
   return (
     <div>
-      <div className="row" role="group" aria-label="Speed presets">
-        {SPEED_PRESETS.map((p) => (
-          <button key={p} className={speed === String(p) ? 'primary' : ''} disabled={frozen} onClick={() => run({ speed: p }, 'Clip speed')} title={p === 1 ? 'Normal speed' : `Play at ${p}× speed`}>
-            {p}×
-          </button>
-        ))}
-      </div>
-      <label className="field">
-        <span>Custom speed</span>
-        <input
-          type="number"
-          min={SPEED_MIN}
-          max={SPEED_MAX}
-          step={0.05}
-          value={custom || (speed === MIXED ? '' : speed)}
-          placeholder="0.25 to 4"
-          disabled={frozen}
-          onChange={(e) => setCustom(e.target.value)}
-          onBlur={() => {
-            const v = Number(custom)
-            if (custom && Number.isFinite(v)) run({ speed: clampSpeed(v) }, 'Clip speed')
-            setCustom('')
-          }}
-          title="Any speed from 0.25× (slow motion) to 4× (fast)"
-        />
-        <span className="value">×</span>
-      </label>
+      {conformFirst ? (
+        <>
+          {conformRow}
+          {presetRow}
+          {customField}
+        </>
+      ) : (
+        <>
+          {presetRow}
+          {customField}
+          {conformRow}
+        </>
+      )}
       <label className="field check" title="On: the clip gets shorter or longer to match its new speed and the clips after it move. Off: the clip keeps its length and uses more or less of the video.">
         <input type="checkbox" checked={ripple} onChange={(e) => setRipple(e.target.checked)} />
         <span>Change the clip's length with the speed</span>
