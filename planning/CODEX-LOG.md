@@ -920,3 +920,4 @@
 2026-11-20 | FIX-QA-1.6.17-journey-flakes | Agent: Claude | ad1815787 | done | both flakes were harness races (armed read after engine restart, File menu timing); retries added, strict checks kept, journeys 3 green runs after fix
 2026-11-20 | FIX-QA-1.6.17-nightly-video-baselines | Agent: Claude | 5e7d3a08b | done | 52 nightly visual fails were the deliberate Media GENERATORS row (no clipping, all themes readable); 52 rows refreshed, others restored, nightly re-run PASS blocking 0
 2026-11-20 | SEC-vault-session-key-wrap | Agent: Claude | see git log | done | cp1 slab wrap test 2/2; cp2 real main crash check PASS (no key in any dump), audio service/vault crash test 5/5
+2026-11-20 | R12a-G3-CLAP-native-modes-gui | Agent: claude-opus | 628b2ccdd | done | task was promoted again after it was finished; all 5 checkpoints confirmed on HEAD, no code changed; manager: queue/3710b1b already landed (6ede2a0a1), remove it so it does not run twice
