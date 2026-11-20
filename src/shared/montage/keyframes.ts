@@ -22,6 +22,22 @@ export interface Keyframe {
   e: Easing
 }
 
+/**
+ * SF-2 value-graph handle in item-local (t, v) space. Derived from the segment's CSS cubic-bezier; not a second
+ * storage format — project keys stay `{t,v,e}` (additive fields only if a later editor needs them).
+ */
+export interface GraphHandle {
+  t: number
+  v: number
+}
+
+/** Finite Bezier handle Y limits (CSS y may overshoot 0..1; cleaned to this range). */
+export const BEZIER_HANDLE_Y_MIN = -2
+export const BEZIER_HANDLE_Y_MAX = 3
+/** X of CSS bezier controls stays in 0..1 so bx(s) is monotonic. */
+export const BEZIER_HANDLE_X_MIN = 0
+export const BEZIER_HANDLE_X_MAX = 1
+
 /** Animatable properties and their value ranges. */
 export const KF_PROPS = {
   /** Offset from the item's place, as a fraction of the frame (clip/panel/overlay/text) width / height. */
@@ -72,7 +88,74 @@ export function cleanEasing(raw: unknown): Easing {
   if (r.k !== 'bezier') return { k: r.k as EasingKind }
   const b = r.b
   if (!Array.isArray(b) || b.length !== 4 || b.some((n) => typeof n !== 'number' || !Number.isFinite(n))) return { k: 'linear' }
-  return { k: 'bezier', b: [clamp(b[0], 0, 1), clamp(b[1], -2, 3), clamp(b[2], 0, 1), clamp(b[3], -2, 3)] }
+  return {
+    k: 'bezier',
+    b: [
+      clamp(b[0], BEZIER_HANDLE_X_MIN, BEZIER_HANDLE_X_MAX),
+      clamp(b[1], BEZIER_HANDLE_Y_MIN, BEZIER_HANDLE_Y_MAX),
+      clamp(b[2], BEZIER_HANDLE_X_MIN, BEZIER_HANDLE_X_MAX),
+      clamp(b[3], BEZIER_HANDLE_Y_MIN, BEZIER_HANDLE_Y_MAX)
+    ]
+  }
+}
+
+/**
+ * CSS cubic-bezier points that visualise a non-bezier easing in the value graph (same mapping as the easing popover).
+ * Hold has no continuous curve; callers should treat it as a step (see `segmentHandles`).
+ */
+export function easingControlPoints(e: Easing): [number, number, number, number] {
+  if (e.k === 'bezier' && e.b) return e.b
+  switch (e.k) {
+    case 'in':
+      return [0.42, 0, 1, 1]
+    case 'out':
+      return [0, 0, 0.58, 1]
+    case 'inOut':
+      return [0.42, 0, 0.58, 1]
+    default:
+      return [0.33, 0.33, 0.67, 0.67]
+  }
+}
+
+/**
+ * Absolute value-graph handles for the segment from `a` toward `b` (item-local seconds / property units).
+ * Hold: both handles sit on the held value so the graph reads as a flat step until `b`.
+ */
+export function segmentHandles(a: Keyframe, b: Keyframe): { out: GraphHandle; inn: GraphHandle } {
+  const dt = b.t - a.t
+  const dv = b.v - a.v
+  if (a.e.k === 'hold' || dt <= 0) {
+    return { out: { t: a.t, v: a.v }, inn: { t: b.t, v: a.v } }
+  }
+  const [x1, y1, x2, y2] = easingControlPoints(a.e)
+  return {
+    out: { t: a.t + x1 * dt, v: a.v + y1 * dv },
+    inn: { t: a.t + x2 * dt, v: a.v + y2 * dv }
+  }
+}
+
+/**
+ * Outgoing easing on `a` from absolute graph handles toward `b`. Maps back to CSS bezier (finite limits);
+ * near-flat held handles become `hold`. Never invents a second curve store.
+ */
+export function easingFromHandles(a: Keyframe, b: Keyframe, outH: GraphHandle, inH: GraphHandle): Easing {
+  const dt = b.t - a.t
+  const dv = b.v - a.v
+  if (!(dt > 0) || !Number.isFinite(dt) || !Number.isFinite(dv)) return { k: 'linear' }
+  if (Math.abs(dv) < 1e-12) {
+    // Flat segment: hold if handles stay on the value, else linear.
+    if (Math.abs(outH.v - a.v) < 1e-9 && Math.abs(inH.v - a.v) < 1e-9) return { k: 'hold' }
+    return { k: 'linear' }
+  }
+  const x1 = clamp((outH.t - a.t) / dt, BEZIER_HANDLE_X_MIN, BEZIER_HANDLE_X_MAX)
+  const y1 = clamp((outH.v - a.v) / dv, BEZIER_HANDLE_Y_MIN, BEZIER_HANDLE_Y_MAX)
+  const x2 = clamp((inH.t - a.t) / dt, BEZIER_HANDLE_X_MIN, BEZIER_HANDLE_X_MAX)
+  const y2 = clamp((inH.v - a.v) / dv, BEZIER_HANDLE_Y_MIN, BEZIER_HANDLE_Y_MAX)
+  // Hold heuristic: outgoing curve stays at a.v until the end (y≈0) with handles near the ends.
+  if (Math.abs(y1) < 1e-6 && Math.abs(y2) < 1e-6 && Math.abs(outH.v - a.v) < 1e-9 && Math.abs(inH.v - a.v) < 1e-9) {
+    return { k: 'hold' }
+  }
+  return cleanEasing({ k: 'bezier', b: [x1, y1, x2, y2] })
 }
 
 /** Cubic bezier easing y(x) for control points (0,0),(x1,y1),(x2,y2),(1,1); x in 0..1. */
@@ -132,8 +215,62 @@ export function sampleKeys(keys: readonly Keyframe[] | undefined, t: number, fal
   return a.v + (b.v - a.v) * ease(a.e, (t - a.t) / span)
 }
 
-/** Value of a property of a map at item-local time (the static `fallback` when the property is not animated). */
-export const sampleProp = (m: KeyframeMap | undefined, prop: KfProp, t: number, fallback: number): number => sampleKeys(m?.[prop], t, fallback)
+/**
+ * Value of a property of a map at item-local time (the static `fallback` when the property is not animated).
+ * SF-2 overshoot clamp: bezier y may leave the mathematical curve outside `KF_PROPS`, but property sampling
+ * always returns a finite value inside the property range (Preview and export must both use this path).
+ */
+export function sampleProp(m: KeyframeMap | undefined, prop: KfProp, t: number, fallback: number): number {
+  return clampKfValue(prop, sampleKeys(m?.[prop], t, fallback))
+}
+
+/**
+ * Instantaneous speed dv/dt (property units per second) at item-local time. Flat outside the keyed span and
+ * inside hold segments; finite-difference elsewhere so Preview/graph and any later Image/Live target share one model.
+ */
+export function sampleSpeed(keys: readonly Keyframe[] | undefined, t: number, eps = 1e-4): number {
+  if (!keys || keys.length === 0) return 0
+  if (keys.length === 1) return 0
+  const first = keys[0]
+  const last = keys[keys.length - 1]
+  if (t <= first.t || t >= last.t) return 0
+  // Segment containing t: [a, b) with a.t <= t < b.t.
+  let lo = 0
+  let hi = keys.length - 1
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1
+    if (keys[mid].t <= t) lo = mid
+    else hi = mid
+  }
+  const a = keys[lo]
+  const b = keys[hi]
+  if (a.e.k === 'hold' || b.t - a.t <= 0) return 0
+  const h = Math.min(eps, (b.t - a.t) / 4, Math.max(1e-6, t - a.t), Math.max(1e-6, b.t - t))
+  const v1 = sampleKeys(keys, t - h, a.v)
+  const v2 = sampleKeys(keys, t + h, a.v)
+  const s = (v2 - v1) / (2 * h)
+  return Number.isFinite(s) ? s : 0
+}
+
+/** Dense value-graph samples for drawing (item-local). Empty keys → one point at fallback. */
+export function sampleValueGraph(
+  keys: readonly Keyframe[] | undefined,
+  t0: number,
+  t1: number,
+  steps: number,
+  fallback: number
+): { t: number; v: number }[] {
+  const n = Math.max(1, Math.min(4096, Math.floor(steps)))
+  const lo = Math.min(t0, t1)
+  const hi = Math.max(t0, t1)
+  if (!(hi > lo)) return [{ t: lo, v: sampleKeys(keys, lo, fallback) }]
+  const out: { t: number; v: number }[] = []
+  for (let i = 0; i <= n; i++) {
+    const t = lo + ((hi - lo) * i) / n
+    out.push({ t, v: sampleKeys(keys, t, fallback) })
+  }
+  return out
+}
 
 /** Item-local time of an absolute time, for an item starting at `itemStart` (same units). */
 export const localTime = (itemStart: number, t: number): number => t - itemStart

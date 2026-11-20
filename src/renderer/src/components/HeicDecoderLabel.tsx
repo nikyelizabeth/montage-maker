@@ -1,5 +1,6 @@
 import { Badge } from '../ui'
 import { heicDecoderInfo, heicPrefersOs } from '../../../shared/stillGif'
+import { t } from '../store/i18n'
 import { InfoTip } from './InfoTip'
 
 function platformWin(): boolean {
@@ -22,9 +23,7 @@ export function HeicDecoderLabel(): React.JSX.Element {
       <Badge tone="neutral">{info.badge}</Badge>
       <InfoTip topic="HEIC decoder">
         <p>{info.detail}</p>
-        {prefersOs && info.id === 'os' && (
-          <p>If Windows HEIF is not installed or a photo fails to decode that way, Montage Mirage falls back to the bundled libheif decoder automatically.</p>
-        )}
+        {prefersOs && info.id === 'os' && <p>{t('colour.heic.fallbackTip')}</p>}
       </InfoTip>
     </span>
   )

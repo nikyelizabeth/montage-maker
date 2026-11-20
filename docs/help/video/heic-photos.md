@@ -18,7 +18,7 @@ Convert → **HEIC/HEIF → JPEG** shows a short **Decoder** badge (Windows HEIF
 
 ## Limits
 
-- Camera RAW is separate (not HEIC).
+- Camera RAW is separate (not HEIC) and [not supported yet](raw-stills.md).
 - Do not remove the libheif fallback without a working substitute on every supported OS.
 - Notices still list heic-decode / libheif for the bundled path.
 

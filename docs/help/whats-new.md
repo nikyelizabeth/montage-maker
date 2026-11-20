@@ -17,6 +17,15 @@ After an update, a short What's new notice may appear once while your profile is
 
 More on first start and Setup: [First start, intro and installer](settings/first-run-and-installer.md).
 
+## Release 1.6.19: Colour grade, LUTs, lens, HEIC
+Help pages live under Video in Offline reference (and Ctrl K help pages).
+- **Colour correction** on a clip (Selection → Colour): exposure through vibrance, lift/gamma/gain wheels, RGB curves, match colour, Graded/Split/Before compare. Preview and export share one baked 3D LUT.
+- **User LUTs**: import Iridas/Adobe `.cube` into the Library, intensity and order vs colour; Clear LUT leaves the grade alone.
+- **Export grade as LUT**: bake the grade (optional active user LUT) to a `.cube` at 17³ / 33³ / 65³ with colour-space metadata.
+- **Lens correction**: synthetic Mirage profiles or imported JSON; optical distortion / CA / vignette (not creative Look filters).
+- **HEIC/HEIF** photos: Windows prefers the OS HEIF decoder, with bundled libheif as fallback; Convert shows a Decoder badge.
+- **Camera RAW** stills are still unsupported — convert to JPEG/PNG/TIFF/HEIC first ([Camera RAW stills](video/raw-stills.md)).
+
 ## Release 1.6.18: AI foundation
 Everything here is off until you switch it on, and nothing is sent anywhere in local-only mode.
 - Online AI providers: in Settings, **Use online AI** (with a spend confirmation) reveals Provider, address, model and key fields, **Test connection**, **Refresh models** and **Remove this provider**. Keys are not sent to a different address.

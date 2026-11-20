@@ -3,17 +3,30 @@ import { test } from 'node:test'
 import { audioEvents, eventKfGain } from '../src/shared/montage/audio'
 import { generateArrangement } from '../src/shared/montage/generate'
 import { kfExpr, volumeEnvelopeFilter } from '../src/shared/montage/kfExpr'
-import { sampleKeys, type Keyframe } from '../src/shared/montage/keyframes'
+import { KF_PROPS, sampleKeys, sampleProp, type Keyframe } from '../src/shared/montage/keyframes'
 import type { Arrangement, MusicClip, Recipe } from '../src/shared/montage/model'
 import { normalizePanels } from '../src/shared/project'
 import { DEFAULT_AUDIO_MIX, DEFAULT_RENDER_SETTINGS, type MediaItem, type Project } from '../src/shared/types'
 
 const k = (t: number, v: number, e: Keyframe['e'] = { k: 'linear' }): Keyframe => ({ t, v, e })
 
-/** Evaluates the FFmpeg expression (only if/lt and `t` are used) the way FFmpeg would. */
+/** Evaluates the FFmpeg expression (if/lt/min/max and `t`) the way FFmpeg would. */
 function evalExpr(expr: string, t: number): number {
   const js = expr.replace(/\bif\(/g, 'iff(')
-  return new Function('t', 'iff', 'lt', `return ${js}`)(t, (c: boolean, a: number, b: number) => (c ? a : b), (a: number, b: number) => a < b) as number
+  return new Function(
+    't',
+    'iff',
+    'lt',
+    'min',
+    'max',
+    `return ${js}`
+  )(
+    t,
+    (c: boolean, a: number, b: number) => (c ? a : b),
+    (a: number, b: number) => a < b,
+    Math.min,
+    Math.max
+  ) as number
 }
 
 const KEYS: Keyframe[] = [
@@ -46,15 +59,30 @@ test('constant and single-key expressions are plain numbers', () => {
   assert.equal(volumeEnvelopeFilter([]), '')
 })
 
+test('clamped export expression matches sampleProp (overshoot)', () => {
+  const keys = [k(0, 0, { k: 'bezier', b: [0.1, 1.8, 0.2, 1.8] }), k(1, 1)]
+  const expr = kfExpr(keys, 't', KF_PROPS.opacity)
+  let worst = 0
+  for (let t = -0.2; t <= 1.2; t += 0.02) {
+    const want = sampleProp({ opacity: keys }, 'opacity', t, 0)
+    const got = evalExpr(expr, t)
+    worst = Math.max(worst, Math.abs(want - got))
+  }
+  console.log(`# clamped opacity worst vs sampleProp: ${worst.toFixed(5)}`)
+  assert.ok(worst < 0.05, `worst ${worst}`)
+  assert.ok(expr.includes('min(max('))
+})
+
 test('graph size: 20 keyframes stay one small filter', () => {
   const keys = Array.from({ length: 20 }, (_, i) => k(i * 0.5, (i % 5) * 3 - 6, { k: i % 4 === 3 ? 'bezier' : i % 4 === 1 ? 'inOut' : 'linear', b: [0.3, 0, 0.7, 1] }))
   const f = volumeEnvelopeFilter(keys)
   const plain = volumeEnvelopeFilter(keys.map((x) => ({ ...x, e: { k: 'linear' as const } })))
   console.log(`# 20 keys: ${f.length} chars with easings/bezier, ${plain.length} chars all linear`)
   assert.ok(f.length < 8000)
-  assert.ok(plain.length < 1500)
+  assert.ok(plain.length < 1600)
   assert.ok(f.startsWith("volume=volume='pow(10,("))
   assert.ok(f.endsWith(")/20)':eval=frame:precision=float"))
+  assert.ok(f.includes('min(max('))
 })
 
 function project(audio: { id: string; path: string; name: string; duration: number }[], n = 2): Project {

@@ -18,6 +18,7 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [LUTs (.cube)](luts.md) — import Library LUTs, intensity, order vs colour; preview/export `lut3d`
 - [Export grade as LUT](lut-export.md) — bake colour grade (+ optional user LUT) to `.cube` 17/33/65
 - [HEIC and HEIF photos](heic-photos.md) — Windows HEIF preferred, libheif fallback, Convert decoder label
+- [Camera RAW stills](raw-stills.md) — not supported yet; convert to JPEG/PNG/TIFF/HEIC first
 - [Edit index](edit-index.md) — searchable list of every edit (jump, multi-select, CSV)
 - [Source and program monitors](source-and-program-monitors.md) — source In/Out marks beside the program preview
 - [Insert, overwrite, replace and fit to fill](three-four-point-edits.md) — three/four-point edits from the source monitor

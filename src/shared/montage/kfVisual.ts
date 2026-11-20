@@ -86,7 +86,9 @@ export function perspectiveOptions(kf: KeyframeMap, W: number, H: number, fps: n
   // `perspective` counts `in` from 1 (frame_count_out + 1), unlike `N`: subtract 1 so frame 0 is clip time 0 as in the Preview.
   const tv = `((in-1)/${num(fps)})`
   const P = {} as Record<(typeof VISUAL_KF_PROPS)[number], string>
-  for (const p of VISUAL_KF_PROPS) P[p] = par(kf[p]?.length ? kfExpr(kf[p] as Keyframe[], tv) : num(VISUAL_DEFAULT[p]))
+  for (const p of VISUAL_KF_PROPS) {
+    P[p] = par(kf[p]?.length ? kfExpr(kf[p] as Keyframe[], tv, KF_PROPS[p]) : num(VISUAL_DEFAULT[p]))
+  }
   const rot = kf.rotation?.length ? `${P.rotation}*PI/180` : num((VISUAL_DEFAULT.rotation * Math.PI) / 180)
   const cos = `cos(${rot})`
   const sin = `sin(${rot})`
@@ -128,7 +130,7 @@ export function visualChain(kf: KeyframeMap | undefined, W: number, H: number, f
   }
   // The moved picture (transparent where it does not reach) over the cell colour; opacity blends that with the plain colour.
   if (!v.opacity?.length) return `${pic}[kp];${col}[kc];[kc][kp]overlay=format=auto:shortest=1,${back}`
-  const op = kfExpr(v.opacity, tv)
+  const op = kfExpr(v.opacity, tv, KF_PROPS.opacity)
   return `${pic}[kp];${col},split[kc][kd];[kc][kp]overlay=format=auto:shortest=1[ko];[kd][ko]blend=all_expr='A+(B-A)*(${op})':shortest=1,${back}`
 }
 

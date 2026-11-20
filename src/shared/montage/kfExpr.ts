@@ -7,7 +7,7 @@
  * is the same function `sampleKeys` computes for the Preview: linear/in/out/in-out/hold are exact; a cubic
  * bezier segment is flattened into BEZIER_STEPS linear pieces (error well under 1% of the segment's range; see test/kfExport.test.ts).
  */
-import { ease, type Keyframe } from './keyframes'
+import { ease, KF_PROPS, type Keyframe } from './keyframes'
 
 /** Linear pieces a bezier segment becomes. */
 export const BEZIER_STEPS = 24
@@ -48,15 +48,22 @@ function easeExpr(kind: Keyframe['e']['k'], u: string): string {
   }
 }
 
+export type KfExprClamp = { min: number; max: number }
+
 /**
  * The expression of a property over `tvar` (FFmpeg's `t`, or a shifted time such as `(t-1.5)`): before the first key the
  * first value, after the last key the last value, between them the eased value. Constant when one key (or all equal).
  * Commas are plain: put the result in a single-quoted option value.
+ * Optional `clamp` wraps the result in min/max so export matches SF-2 overshoot-clamped `sampleProp` (same clock).
  */
-export function kfExpr(keys: readonly Keyframe[], tvar = 't'): string {
+export function kfExpr(keys: readonly Keyframe[], tvar = 't', clamp?: KfExprClamp): string {
   const ks = flattenBezier(keys)
-  if (ks.length === 0) return '0'
-  if (ks.length === 1 || ks.every((k) => k.v === ks[0].v)) return n(ks[0].v)
+  const wrap = (expr: string): string => {
+    if (!clamp || !(clamp.max > clamp.min) || !Number.isFinite(clamp.min) || !Number.isFinite(clamp.max)) return expr
+    return `min(max(${expr},${n(clamp.min)}),${n(clamp.max)})`
+  }
+  if (ks.length === 0) return wrap('0')
+  if (ks.length === 1 || ks.every((k) => k.v === ks[0].v)) return wrap(n(ks[0].v))
   const last = ks[ks.length - 1]
   const segment = (i: number): string => {
     const a = ks[i]
@@ -73,11 +80,12 @@ export function kfExpr(keys: readonly Keyframe[], tvar = 't'): string {
     const mid = (lo + hi) >> 1
     return `if(lt(${tvar},${n(ks[mid].t)}),${tree(lo, mid)},${tree(mid, hi)})`
   }
-  return `if(lt(${tvar},${n(ks[0].t)}),${n(ks[0].v)},if(lt(${tvar},${n(last.t)}),${tree(0, ks.length - 1)},${n(last.v)}))`
+  return wrap(`if(lt(${tvar},${n(ks[0].t)}),${n(ks[0].v)},if(lt(${tvar},${n(last.t)}),${tree(0, ks.length - 1)},${n(last.v)}))`)
 }
 
 /** The `volume` filter of a dB envelope on top of a static gain already applied (eval per frame), or ''. */
 export function volumeEnvelopeFilter(keysDb: readonly Keyframe[] | undefined): string {
   if (!keysDb?.length) return ''
-  return `volume=volume='pow(10,(${kfExpr(keysDb)})/20)':eval=frame:precision=float`
+  // Clamp to KF volume range so export agrees with sampleProp overshoot clamp.
+  return `volume=volume='pow(10,(${kfExpr(keysDb, 't', KF_PROPS.volume)})/20)':eval=frame:precision=float`
 }
