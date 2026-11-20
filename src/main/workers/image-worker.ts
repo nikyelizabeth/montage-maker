@@ -1,3 +1,8 @@
+/**
+ * Bundled heic-decode / libheif fallback for HEIC/HEIF (COLOUR-HEIC).
+ * Main prefers the Windows WIC/OS decoder when available (`heicOs.ts` / `images.openImage`); this worker runs only
+ * when that path is missing or fails. Do not remove without a working substitute.
+ */
 import { readFile } from 'node:fs/promises'
 import { parentPort } from 'node:worker_threads'
 import decode from 'heic-decode'

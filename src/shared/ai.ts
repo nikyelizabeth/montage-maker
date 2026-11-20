@@ -63,6 +63,11 @@ export interface ModelInfo {
   size: number
   licence: string
   licenceUrl: string
+  /**
+   * LA-2: where this catalogue entry lives. Downloadable model-manager entries are always `local`.
+   * Cloud provider models are listed by Online AI, not here.
+   */
+  identity?: 'local' | 'cloud'
 }
 
 export interface ModelsStatus {

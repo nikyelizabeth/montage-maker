@@ -62,11 +62,16 @@ import { encoderTag, evictionOrder, overlaysKey, pictureFamily, pictureFileName,
 import { checkSpace, makeWorkDir, markOutputDir } from './work'
 import { CPU_ENCODER, encoderLabel, type Budget, type EncoderRef } from '../shared/perf'
 import { sceneBaseColor, showsThrough, singleColorBackground } from '../shared/montage/background'
+import { attachGradesToTimeline } from '../shared/colour/clipGrade'
+import { attachLensToTimeline } from '../shared/colour/clipLens'
+import { attachUserLutsToTimeline } from '../shared/colour/clipUserLut'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
+import { ensureGradeCube } from './gradeCubes'
+import { ensureUserLutCube } from './library/lutStore'
 import { inDrawOrder } from '../shared/montage/panelLook'
 import { alpha8, ffOpacity, shownLanes, shownPanelCount } from '../shared/montage/panelOpacity'
 import { effectiveArrangement, lookKey, type FilterStep } from '../shared/montage/effects'
-import { ffDynamic, ffLook, FILTER_PIPELINE, lookCost, originalLook } from '../shared/montage/filters'
+import { ffDynamic, ffGrade, ffLens, ffLook, ffUserLut, FILTER_PIPELINE, lookCost, originalLook } from '../shared/montage/filters'
 import {
   arrangementUsesAspectReframe,
   aspectForVariantKind,
@@ -306,6 +311,10 @@ export function planScene(
   const scene = arrangement.scenes[index]
   // Hidden/muted/non-solo picture panels get opacity 0 (track-state); timing stays the scene's.
   const all = sceneTimeline(arrangement, byId, index, project.panels)
+  // COLOUR-K5/K6/lens: copy ClipInstance.grade / userLut / lens onto timeline Clips (generate.ts clipExtras stays untouched).
+  attachGradesToTimeline(arrangement, index, all)
+  attachUserLutsToTimeline(arrangement, index, all)
+  attachLensToTimeline(arrangement, index, all)
   const shown = shownLanes(all.lanes, panelRects(scene.layout, W, H, gutterPx(s, W, H)))
   // Stacking order (G2): lanes and their rectangles back to front, as the Preview draws them.
   const stacked = inDrawOrder(shown.lanes, shown.rects)
@@ -511,7 +520,18 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     }
     const steps = segmentSteps(seg.clip)
     const d = seg.clip.dynamic
-    const fx: Fx = (w, h) => ffLook(steps, w, h) + (d ? ffDynamic(d, w, h) : '')
+    const gradeCube = await ensureGradeCube(path.dirname(seg.file), seg.clip.grade)
+    const ul = seg.clip.userLut
+    const userCube = ul?.id ? await ensureUserLutCube(path.dirname(seg.file), ul.id, ul.intensity ?? 1) : ''
+    const gradeFx = ffGrade(seg.clip.grade, gradeCube)
+    const lutFx = ffUserLut(userCube)
+    const lookFx = (w: number, h: number): string => ffLook(steps, w, h) + (d ? ffDynamic(d, w, h) : '')
+    // SF-11: lens correction before grade (shared coeffs with preview CPU warp).
+    // Default: lens → grade → looks → user LUT; lut-then-grade puts the user LUT before the colour grade.
+    const fx: Fx =
+      ul?.order === 'lut-then-grade'
+        ? (w, h) => ffLens(seg.clip.lens, w) + lutFx + gradeFx + lookFx(w, h)
+        : (w, h) => ffLens(seg.clip.lens, w) + gradeFx + lookFx(w, h) + lutFx
     const picture = segmentPicture(seg, F, fx, hdrOf(s))
     if (seg.pad) {
       // Show-through: centred on its slice of the scene's background instead of padded with a colour.

@@ -1,6 +1,7 @@
 import { memo, useMemo, useRef, useState } from 'react'
 import { ErrorNotice } from '../ui'
 import { Dialog } from '../ui/Dialog'
+import { HeicDecoderLabel } from './HeicDecoderLabel'
 import { AUDIO_CODECS, AUDIO_FILE_FORMATS, audioSummary, type AudioFileFormat } from '../../../shared/audioQuality'
 import {
   audioSeconds,
@@ -391,6 +392,12 @@ export function ConvertOpPicker({ op, notice, onChange }: { op: ConvertOp; notic
         </select>
       </label>
       <p className="muted small">{OPS[op].description}</p>
+      {op === 'heicToJpeg' && (
+        <div className="row" style={{ alignItems: 'center', gap: 8, marginTop: 4 }}>
+          <span className="muted small">Decoder</span>
+          <HeicDecoderLabel />
+        </div>
+      )}
       {notice && (
         <p className="muted small" role="status" data-testid="convert-op-fallback">
           {notice}

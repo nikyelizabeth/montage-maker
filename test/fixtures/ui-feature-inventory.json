@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 413,
+    "commands": 423,
     "menuEntries": 243,
     "withShortcut": 129,
     "localShortcuts": 131,
-    "commandSearchOnly": 178,
+    "commandSearchOnly": 188,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -3180,6 +3180,94 @@
       "screenLabels": [],
       "surfaces": [],
       "permission": null
+    },
+    {
+      "id": "prefs.aiProviders",
+      "label": "AI provider settings…",
+      "shortLabel": null,
+      "category": "AI",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.openPrefsAt(advanced, assistant-panel)",
+      "owner": "settings",
+      "tiers": {
+        "video": "rare",
+        "music": "rare",
+        "combined": "rare",
+        "home": "rare",
+        "library": "rare",
+        "browser": "rare",
+        "player": "rare"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": "assistant"
+    },
+    {
+      "id": "prefs.localModels",
+      "label": "Local models…",
+      "shortLabel": null,
+      "category": "AI",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.openPrefsAt(advanced, local-models-panel)",
+      "owner": "settings",
+      "tiers": {
+        "video": "rare",
+        "music": "rare",
+        "combined": "rare",
+        "home": "rare",
+        "library": "rare",
+        "browser": "rare",
+        "player": "rare"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": "assistant"
     },
     {
       "id": "account.saveAndExit",
@@ -11943,6 +12031,50 @@
       "permission": null
     },
     {
+      "id": "search.everything",
+      "label": "Search everything…",
+      "shortLabel": "Search everything",
+      "category": "Help",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.setShowEverythingSearch",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
       "id": "help.shortcuts",
       "label": "Keyboard shortcuts",
       "shortLabel": null,
@@ -12410,6 +12542,264 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "clipEdits.toggleSelectedClipGate",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "clip.resetColourGrade",
+      "label": "Reset colour grade",
+      "shortLabel": "Reset colour",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "clipEdits.resetSelectedColourGrade",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "clip.toggleColourBeforeAfter",
+      "label": "Colour grade before/after",
+      "shortLabel": "Grade before/after",
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "gradePreview.toggleGradeBeforeAfter",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "clip.importLut",
+      "label": "Import LUT…",
+      "shortLabel": "Import LUT",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "ClipInspector.importLut",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "clip.clearLut",
+      "label": "Clear LUT",
+      "shortLabel": null,
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "clipEdits.resetSelectedUserLut",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "clip.exportLut",
+      "label": "Export grade as LUT…",
+      "shortLabel": "Export LUT",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "ClipInspector.exportLut",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "clip.resetLensCorrection",
+      "label": "Reset lens correction",
+      "shortLabel": "Reset lens",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "clipEdits.resetSelectedLens",
+      "owner": "video",
+      "tiers": {
+        "video": "secondary",
+        "combined": "secondary"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "clip.importLensProfile",
+      "label": "Import lens profile…",
+      "shortLabel": "Import lens",
+      "category": "Edit",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "project-writable",
+        "workspace:montage",
+        "selection:clip"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "ClipInspector.importLensProfile",
       "owner": "video",
       "tiers": {
         "video": "secondary",

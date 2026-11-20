@@ -320,6 +320,7 @@ import { Suggester } from './library/suggestions'
 import { modelKey } from './index/semantic'
 import { starterSet } from '../shared/smart'
 import { assetSrc } from './library/service'
+import { importLutFile, listLuts, loadLutCube, removeLut } from './library/lutStore'
 import { createPackIndexer } from './library/samplePacks'
 import { PRODUCTION_SOUND_PACK_PINS, SoundPackService } from './library/soundPackService'
 import { configureCombine, defaultRemoveAdded, startCombineJob, removeCombineAdded, combineJobReport } from './library/combine'
@@ -377,8 +378,14 @@ import { indexingEnabled, type AssistantStatus, type ModelsProgress } from '../s
 import { Assistant } from './ai/assistant'
 import { ChatStore, fileIo } from './ai/chatStore'
 import { contextFor, visibleMessages } from '../shared/assistant/chats'
-import { CloudClient, removeCloudKey, saveCloudKey } from './ai/cloud'
-import { CLOUD_DIALOG_MAX, NEUTRAL_CLOUD_STATUS } from '../shared/assistant/cloud'
+import { CloudClient, listCloudKeyProviders, removeCloudKey, saveCloudKey } from './ai/cloud'
+import {
+  builtinLlamaSnapshot,
+  discoverLocalRuntimes,
+  testLocalRuntimeConnection
+} from './ai/localRuntimeDiscovery'
+import type { LocalRuntimeKind } from '../shared/models'
+import { CLOUD_ADAPTERS, CLOUD_DIALOG_MAX, NEUTRAL_CLOUD_STATUS, type CloudProviderId } from '../shared/assistant/cloud'
 import { MAX_DIGEST_CHARS } from '../shared/assistant/digest'
 import { checkFolder } from './setupCheck'
 import { demoDir, prepareDemo } from './demo'
@@ -1702,6 +1709,34 @@ function registerIpc(): void {
   handle('models:download', (_e, id: unknown) => models.download(id))
   handle('models:cancel', (_e, id: unknown) => models.cancel(id))
   handle('models:remove', (_e, id: unknown) => models.remove(id))
+  // LA-1 opt-in local runtime probes (loopback only via classifyLocalEndpoint). Never auto-scan.
+  handle('localRuntime:discover', (_e, opts: unknown) => {
+    if (inDecoy() || isLocked()) {
+      const msg = 'Local runtime discovery is not available.'
+      return {
+        ollama: { ok: false as const, kind: 'ollama' as const, code: 'blocked' as const, message: msg },
+        lmstudio: { ok: false as const, kind: 'lmstudio' as const, code: 'blocked' as const, message: msg }
+      }
+    }
+    const o = opts && typeof opts === 'object' ? (opts as Record<string, unknown>) : {}
+    return discoverLocalRuntimes({ optIn: o['optIn'] === true })
+  })
+  handle('localRuntime:test', (_e, opts: unknown) => {
+    if (inDecoy() || isLocked()) {
+      return { ok: false as const, kind: 'ollama' as const, code: 'blocked' as const, message: 'Local runtime test is not available.' }
+    }
+    const o = opts && typeof opts === 'object' ? (opts as Record<string, unknown>) : {}
+    const kind = o['kind'] === 'lmstudio' || o['kind'] === 'ollama' ? (o['kind'] as LocalRuntimeKind) : null
+    if (!kind) {
+      return { ok: false as const, kind: 'ollama' as const, code: 'blocked' as const, message: 'Choose Ollama or LM Studio.' }
+    }
+    const baseUrl = typeof o['baseUrl'] === 'string' ? o['baseUrl'] : undefined
+    return testLocalRuntimeConnection(kind, { optIn: o['optIn'] === true, ...(baseUrl ? { baseUrl } : {}) })
+  })
+  handle('localRuntime:builtinSnapshot', () => {
+    if (inDecoy() || isLocked()) return builtinLlamaSnapshot({ running: false, endpoint: null })
+    return builtinLlamaSnapshot(llama)
+  })
   // Sound packs (REACH-03): list/listLoops feed the Loop browser; install is local-zip only (empty pins → unknown-pack).
   handle('soundPacks:list', () => soundPacks.list())
   handle('soundPacks:listLoops', () => soundPacks.listLoops())
@@ -2132,13 +2167,50 @@ function registerIpc(): void {
     await writeFile(res.filePath, str(text), 'utf8')
     return { ok: true as const, name: path.basename(res.filePath) }
   })
-  handle('media:pickFiles', async (_e, kind: 'media' | 'audio' | 'sampleRelink' | 'watermark') => {
+  // COLOUR-SF12: write a renderer-baked grade .cube (dialog / MM_TEST_SAVE_LUT only; no J2K path).
+  handle('colour:exportLut', async (_e, suggested: unknown, text: unknown) => {
+    if (typeof text !== 'string' || text.length === 0 || text.length > 20 * 1024 * 1024) {
+      throw new Error('That LUT file is too large or empty.')
+    }
+    if (!/\bLUT_3D_SIZE\b/i.test(text)) throw new Error('Not a 3D .cube LUT.')
+    const testPath =
+      typeof process.env['MM_TEST_SAVE_LUT'] === 'string' && process.env['MM_TEST_SAVE_LUT'] ? process.env['MM_TEST_SAVE_LUT'] : null
+    let file = testPath
+    if (!file) {
+      const res = await dialog.showSaveDialog(win!, {
+        title: 'Export grade as LUT',
+        defaultPath: path.join(app.getPath('documents'), str(suggested) || 'Montage Mirage grade.cube'),
+        filters: [
+          { name: 'LUT (.cube)', extensions: ['cube'] },
+          { name: 'All files', extensions: ['*'] }
+        ]
+      })
+      if (res.canceled || !res.filePath) return null
+      file = res.filePath
+    }
+    await writeFile(file, text, 'utf8')
+    return { ok: true as const, name: path.basename(file) }
+  })
+  handle('media:pickFiles', async (_e, kind: 'media' | 'audio' | 'sampleRelink' | 'watermark' | 'lut') => {
     if (kind === 'watermark') {
       // Burn-in watermark image (FIX-REVIEW-1.6.16 M7): one picture file, never a protected / encrypted one.
       const test = testPickMedia(process.env, app.isPackaged)?.find(isBurnInImagePath)
       const res = test ? { canceled: false, filePaths: [test] } : await dialog.showOpenDialog(win!, { properties: ['openFile'], filters: [{ name: 'Images', extensions: [...BURN_IN_IMAGE_EXTS] }] })
       const f = res.canceled ? undefined : res.filePaths[0]
       return f && isBurnInImagePath(f) && !isProtectedPath(f) ? [f] : []
+    }
+    if (kind === 'lut') {
+      // COLOUR-K6: Iridas/Adobe .cube LUTs (validated after pick in lutStore).
+      const test = typeof process.env['MM_TEST_PICK_LUT'] === 'string' && process.env['MM_TEST_PICK_LUT'] ? [process.env['MM_TEST_PICK_LUT']] : null
+      if (test) return test
+      const res = await dialog.showOpenDialog(win!, {
+        properties: ['openFile', 'multiSelections'],
+        filters: [
+          { name: 'LUT (.cube)', extensions: ['cube'] },
+          { name: 'All files', extensions: ['*'] }
+        ]
+      })
+      return res.canceled ? [] : res.filePaths
     }
     const answered = kind === 'audio' ? testPickAudio(process.env, app.isPackaged) : kind === 'sampleRelink' ? testPickSample(process.env, app.isPackaged) : kind === 'media' ? testPickMedia(process.env, app.isPackaged) : null
     if (answered) return answered
@@ -2303,6 +2375,28 @@ function registerIpc(): void {
   })
 
   handle('library:snapshot', () => librarySnapshot())
+  // COLOUR-K6: Library LUT catalog (built-ins + imported .cube under protected rules).
+  handle('library:lutList', () => listLuts())
+  handle('library:lutImport', async (_e, paths: unknown) => {
+    const list = (Array.isArray(paths) ? paths : []).filter((p): p is string => typeof p === 'string' && p.length > 0)
+    const out: Awaited<ReturnType<typeof importLutFile>>[] = []
+    for (const p of list) out.push(await importLutFile(p))
+    return out
+  })
+  handle('library:lutRemove', (_e, id: unknown) => (typeof id === 'string' ? removeLut(id) : { ok: false as const, error: 'Missing id' }))
+  handle('library:lutCube', async (_e, id: unknown) => {
+    if (typeof id !== 'string' || !id) return null
+    const cube = await loadLutCube(id)
+    if (!cube) return null
+    return {
+      title: cube.title,
+      kind: cube.kind,
+      size: cube.size,
+      domainMin: cube.domainMin,
+      domainMax: cube.domainMax,
+      data: Array.from(cube.data)
+    }
+  })
   handle('library:create', async () => {
     await createLibrary()
     const snap = await librarySnapshot()
@@ -2589,9 +2683,34 @@ function registerIpc(): void {
     if (inDecoy() || isLocked()) return { ok: false, error: 'The assistant is not available.' }
     return saveCloudKey(config, key)
   })
-  handle('cloud:removeKey', async () => {
+  handle('cloud:removeKey', async (_e, provider?: unknown) => {
     if (inDecoy() || isLocked()) return
-    await removeCloudKey()
+    // Undefined/null = remove every key. A bad id must not wipe all keys.
+    if (provider === undefined || provider === null) {
+      await removeCloudKey()
+      return
+    }
+    if (typeof provider !== 'string' || !(provider in CLOUD_ADAPTERS)) return
+    await removeCloudKey(provider as CloudProviderId)
+  })
+  handle('cloud:listProviders', async () => {
+    if (inDecoy() || isLocked()) return [] as CloudProviderId[]
+    return listCloudKeyProviders()
+  })
+  handle('cloud:testOpenAiCompatible', (_e, opts: unknown) => {
+    if (inDecoy() || isLocked()) return { ok: false, code: 'unavailable' as const, message: 'The assistant is not available.' }
+    const o = opts && typeof opts === 'object' ? (opts as Record<string, unknown>) : {}
+    return cloud.testOpenAiCompatible({ optIn: o['optIn'] === true, baseUrl: o['baseUrl'], key: o['key'] })
+  })
+  handle('cloud:listOpenAiModels', (_e, opts: unknown) => {
+    if (inDecoy() || isLocked()) return { ok: false, code: 'unavailable' as const, message: 'The assistant is not available.' }
+    const o = opts && typeof opts === 'object' ? (opts as Record<string, unknown>) : {}
+    return cloud.listOpenAiModels({
+      optIn: o['optIn'] === true,
+      refresh: o['refresh'] === true,
+      baseUrl: o['baseUrl'],
+      key: o['key']
+    })
   })
   handle('cloud:ask', (_e, question: unknown, digest: unknown) => cloud.ask(question, digest))
   handle('assistant:finish', () => assistant.finish())

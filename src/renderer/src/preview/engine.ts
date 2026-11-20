@@ -47,8 +47,13 @@ import { attachTransportFollow, type TransportFollow } from './followTransport'
 import { AudioMixer, type MixLevels } from './audio'
 import { measuredLufs, onLoudness } from './loudness'
 import { BackgroundPainter } from './backgrounds'
+import { gradeOf, hasGrade } from '../../../shared/colour/clipGrade'
+import { hasLens, lensOf } from '../../../shared/colour/clipLens'
+import { userLutOf } from '../../../shared/colour/clipUserLut'
+import { ensureUserLutCube, peekUserLutCube } from '../store/userLutPreview'
 import { blurSigma, COMPOSITE, cssFilter, filterFrame, paint, type PanelPaint } from './compositor'
 import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoders'
+import { gradeBypass, gradeSplitView } from './gradePreview'
 import { transitionGL } from './transitiongl'
 import { visualAt, visualKeyframes } from '../../../shared/montage/kfVisual'
 import { combineLaneMod, modFilter, PictureModulation } from './visualModPreview'
@@ -631,6 +636,33 @@ export class PreviewEngine {
   /** True while the preview plays (picture captures of other times wait for it to pause). */
   get isPlaying(): boolean {
     return this.wantPlaying
+  }
+
+  /**
+   * COLOUR-C2: downscaled RGBA of the current program canvas (post-colour / post-LUT).
+   * Memory-only for scopes — never written to disk or the shared media cache.
+   */
+  private scopeScratch: HTMLCanvasElement | null = null
+  sampleScopeRgba(maxEdge = 160): { width: number; height: number; data: Uint8ClampedArray } | null {
+    const src = this.canvas
+    if (!src.width || !src.height) return null
+    const edge = Math.max(32, Math.min(512, maxEdge | 0))
+    const scale = Math.min(1, edge / Math.max(src.width, src.height))
+    const w = Math.max(1, Math.round(src.width * scale))
+    const h = Math.max(1, Math.round(src.height * scale))
+    if (!this.scopeScratch) this.scopeScratch = document.createElement('canvas')
+    const sc = this.scopeScratch
+    if (sc.width !== w || sc.height !== h) {
+      sc.width = w
+      sc.height = h
+    }
+    const g = sc.getContext('2d', { willReadFrequently: true })
+    if (!g) return null
+    g.imageSmoothingEnabled = true
+    g.clearRect(0, 0, w, h)
+    g.drawImage(src, 0, 0, w, h)
+    const img = g.getImageData(0, 0, w, h)
+    return { width: w, height: h, data: img.data }
   }
 
   /**
@@ -1480,7 +1512,24 @@ export class PreviewEngine {
       ...(shot.clip.look ?? []),
       ...(d ? (d.options[dynamicIndex(d, this.flashing ? (shot.k ?? 0) : 0)] ?? []) : [])
     ]
-    const fx = { filter: cssFilter(steps), steps }
+    const g = gradeOf(shot.clip)
+    const gradeFx = hasGrade({ grade: g })
+      ? { grade: g, gradeBypass: gradeBypass(), gradeSplit: gradeSplitView() }
+      : {}
+    const lensSpec = lensOf(shot.clip)
+    const lensFx = hasLens({ lens: lensSpec }) ? { lens: lensSpec } : {}
+    const ul = userLutOf(shot.clip)
+    let userLutFx: Pick<PanelPaint, 'userLutCube' | 'userLutIntensity' | 'userLutOrder'> = {}
+    if (ul.id) {
+      const peeked = peekUserLutCube(ul.id)
+      if (peeked === undefined) {
+        void ensureUserLutCube(ul.id).then(() => {
+          this.dirty = true
+        })
+      }
+      userLutFx = { userLutCube: peeked ?? null, userLutIntensity: ul.intensity, userLutOrder: ul.order }
+    }
+    const fx = { filter: cssFilter(steps), steps, ...gradeFx, ...lensFx, ...userLutFx }
     if (item.kind === 'image') {
       const url = needsProxy(item) ? this.proxies.get(item.path) : mediaUrl(item.path)
       if (url === false) return { paint: paintOf({ label: "Can't preview this photo" }), exact: true, video: false }

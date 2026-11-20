@@ -12,6 +12,8 @@ import { FFMPEG } from './ffmpeg'
 import { decodeJ2k } from './j2kDecode'
 import { isJ2kExt } from '../shared/jpeg2000'
 import type { WorkerRequest, WorkerResponse } from './workers/image-worker'
+import { decodeHeicViaOs, probeOsHeicAvailable } from './heicOs'
+import { heicPrefersOs, selectHeicDecoder, type HeicDecoderId } from '../shared/stillGif'
 
 // libvips keeps its own decode cache; thousands of files would otherwise pile up in RAM.
 sharp.cache(false)
@@ -91,10 +93,30 @@ class HeicPool {
 
 const heicPool = new HeicPool(Math.max(1, Math.min(3, Math.floor(CPU_COUNT / 4))))
 
+/** Last HEIC decode path used in this process (for UI / diagnostics labels). */
+let lastHeicDecoder: HeicDecoderId = heicPrefersOs(process.platform) ? 'os' : 'libheif'
+let osHeicKnown: boolean | null = null
+
 /** HEIC decoders and libvips threads follow the performance budget. */
 export function applyImageBudget(b: Budget): void {
   heicPool.setSize(b.heicWorkers)
   sharp.concurrency(Math.max(1, Math.min(4, Math.floor(b.threads / 4))))
+}
+
+/** Active (or preferred-before-first-decode) HEIC decoder id for labelling. */
+export function getHeicDecoderId(): HeicDecoderId {
+  return selectHeicDecoder(process.platform, osHeicKnown)
+}
+
+/** Last path that actually decoded a HEIC in this process. */
+export function getLastHeicDecoderId(): HeicDecoderId {
+  return lastHeicDecoder
+}
+
+async function resolveOsHeic(): Promise<boolean> {
+  if (osHeicKnown != null) return osHeicKnown
+  osHeicKnown = heicPrefersOs(process.platform) ? await probeOsHeicAvailable() : false
+  return osHeicKnown
 }
 
 export interface ImageMeta {
@@ -178,9 +200,21 @@ export async function imageCaptureDate(file: string): Promise<string | null> {
 /** A sharp pipeline for any supported still image, already upright. */
 export async function openImage(file: string): Promise<Sharp> {
   if (isHeif(file)) {
-    const r = await withHeifFile(file, (f) => heicPool.run({ op: 'heicDecode', file: f }))
-    if (r.error || !r.data) throw new Error(r.error ?? 'Could not decode HEIC')
-    return sharp(Buffer.from(r.data), { raw: { width: r.width!, height: r.height!, channels: 4 } })
+    return withHeifFile(file, async (f) => {
+      // Prefer Windows WIC/OS HEIF when present (owner codec decision 2026-11-12); else heic-decode/libheif.
+      if (await resolveOsHeic()) {
+        const os = await decodeHeicViaOs(f)
+        if (os) {
+          lastHeicDecoder = 'os'
+          return sharp(os.png)
+        }
+        osHeicKnown = false
+      }
+      lastHeicDecoder = 'libheif'
+      const r = await heicPool.run({ op: 'heicDecode', file: f })
+      if (r.error || !r.data) throw new Error(r.error ?? 'Could not decode HEIC')
+      return sharp(Buffer.from(r.data), { raw: { width: r.width!, height: r.height!, channels: 4 } })
+    })
   }
   return sharp(await sharpInput(file), { failOn: 'none', limitInputPixels: 0x3fff * 0x3fff }).rotate()
 }

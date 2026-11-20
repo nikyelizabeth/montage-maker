@@ -213,7 +213,11 @@ test('server: starts once for concurrent callers, key only in the environment, e
   assert.equal(calls[0]!.cwd, PREP.dir)
   assert.equal((await srv.start()).key, a.key, 'running: same endpoint')
   assert.equal(children.length, 1)
+  // LA-discovery hook: endpoint getter never starts; exposes loopback base only while running.
+  assert.equal(srv.endpoint?.baseUrl, a.baseUrl)
+  assert.equal(srv.endpoint?.key, a.key)
   await srv.stop()
+  assert.equal(srv.endpoint, null)
   assert.deepEqual(events, ['assistant-start', 'assistant-end'])
 })
 

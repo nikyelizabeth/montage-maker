@@ -2,7 +2,14 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import {
   Suggester,
+  CX1_DOCS_EMPTY,
+  cx1HitFromLibraryAsset,
+  cx1SearchMusicMarkers,
+  cx1SearchPresets,
+  cx1SearchVideoMarkers,
+  cx1TextMatch,
   explainSf4Match,
+  federateCx1,
   matchesSf4Attributes,
   parseSf4SearchQuery,
   type SuggesterDeps
@@ -374,4 +381,55 @@ test('SF-4 search: parse attributes, why-matched, explainSearch skips locked; un
   assert.ok(sug.explainSearch(store, 'colour:dark').some((h) => h.id === 'p1'))
   lock.v = true
   assert.ok(!sug.explainSearch(store, 'colour:dark').some((h) => h.id === 'p1'), 'locked area contributes nothing')
+})
+
+test('CX-1: text match, library hit kinds, markers/comments/presets, docs empty, federateLibrary lock', () => {
+  assert.equal(cx1TextMatch('Beach Walk', 'beach'), true)
+  assert.equal(cx1TextMatch('Beach Walk', 'city'), false)
+  assert.equal(cx1TextMatch('Beach Walk', ''), false)
+
+  const clip = cx1HitFromLibraryAsset({ id: 'a1', kind: 'video', title: 'Clip A', originalName: 'a.mp4' }, ['Matched title'])
+  assert.equal(clip.kind, 'clip')
+  assert.equal(clip.studio, 'library')
+  assert.equal(clip.open.action, 'reveal-library')
+  assert.equal(cx1HitFromLibraryAsset({ id: 's1', kind: 'audio', originalName: 'song.wav' }, []).kind, 'song')
+  assert.equal(cx1HitFromLibraryAsset({ id: 'i1', kind: 'image', originalName: 'p.png' }, []).kind, 'image')
+
+  const videoHits = cx1SearchVideoMarkers(
+    [
+      { id: 'm1', name: 'Chorus', note: 'client note about colour' },
+      { id: 'm2', name: 'Intro' }
+    ],
+    'colour'
+  )
+  assert.ok(videoHits.some((h) => h.kind === 'comment' && h.id === 'video-comment:m1'))
+  assert.ok(!videoHits.some((h) => h.id === 'video-marker:m2'))
+  assert.ok(cx1SearchVideoMarkers([{ id: 'm1', name: 'Chorus' }], 'chorus').some((h) => h.kind === 'marker'))
+
+  assert.ok(cx1SearchMusicMarkers([{ id: 'mm1', name: 'Verse drop' }], 'verse').some((h) => h.studio === 'music'))
+  assert.ok(cx1SearchPresets([{ id: 'p1', name: 'Music Video Production' }], 'music video').some((h) => h.kind === 'preset'))
+
+  const groups = federateCx1({
+    query: 'chorus',
+    libraryHits: [clip],
+    videoMarkers: [{ id: 'm1', name: 'Chorus hit' }],
+    musicMarkers: [{ id: 'mm1', name: 'Chorus mem' }],
+    presets: [{ id: 'p1', name: 'Other' }],
+    docsIndexReady: false
+  })
+  assert.ok(groups.some((g) => g.studio === 'library' && g.hits.length === 1))
+  assert.ok(groups.some((g) => g.studio === 'video' && g.hits.some((h) => h.kind === 'marker')))
+  assert.ok(groups.some((g) => g.studio === 'music' && g.hits.length === 1))
+  const docs = groups.find((g) => g.studio === 'documents')
+  assert.ok(docs && docs.hits.length === 0 && docs.emptyNote === CX1_DOCS_EMPTY)
+
+  const { sug, store, plain, lock } = setup()
+  plain.assets.find((a) => a.id === 'n1')!.title = 'beach walk'
+  const fed = sug.federateLibrary(store, 'beach')
+  assert.ok(fed.some((h) => h.id === 'library:n1' && h.kind === 'image'), `expected library:n1 image, got ${JSON.stringify(fed)}`)
+  const p = store.openIndexes().find((ix) => ix.domain)?.assets.find((x) => x.id === 'p1')
+  if (p) p.title = 'beach secret'
+  assert.ok(sug.federateLibrary(store, 'beach').some((h) => h.id === 'library:p1'))
+  lock.v = true
+  assert.ok(!sug.federateLibrary(store, 'beach').some((h) => h.id === 'library:p1'), 'locked area absent from CX-1 library federation')
 })

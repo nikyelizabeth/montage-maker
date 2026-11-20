@@ -128,7 +128,14 @@ export function shrinkForTonemap(w: number, h: number): string {
   return `scale=w='if(${big},${2 * w},iw)':h='if(${big},${2 * h},ih)':force_original_aspect_ratio=increase:force_divisible_by=2,`
 }
 
-/** `toSdr(c)` followed by a comma, or '' when the source needs no conversion (a prefix for a `-vf` chain). */
+/**
+ * `toSdr(c)` followed by a comma, or '' when the source needs no conversion (a prefix for a `-vf` chain).
+ *
+ * COLOUR-HDR grade insertion: the nondestructive colour grade (`lut3d` / CPU bake), creative looks
+ * and user LUT are appended **after** this prefix. Never grade before tonemap while preview stays
+ * SDR (`HDR_PREVIEW_ALLOWED` false). Contract: `src/shared/colour/hdrGradeOrder.ts`.
+ * MaxCLL / MaxFALL / mastering SEI are written by `hdrMetaFor` / `x265OutParams`, not by the grade.
+ */
 export const toSdrPrefix = (c: ColorInfo | undefined): string => (needsConversion(c) ? `${toSdr(c)},` : '')
 
 /** Explicit colour tags for an encoder that keeps an HDR source's HDR (Split/Trim re-encode, plan §2.1). */

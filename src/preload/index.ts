@@ -3,10 +3,18 @@ import type { EffectiveMusic, MusicCorrection } from '../shared/music/musicAnaly
 import type { FitRequest, FitResult } from '../shared/music/fitToLengthRequest'
 import type { PluginListResult, TrustedScanReply } from '../shared/plugins/scan'
 import type { ProjectAdoption, ProjectAdoptionReply } from '../shared/projectLifetime'
-import type { CloudAskResult, CloudConfig, CloudStatus } from '../shared/assistant/cloud'
+import type {
+  CloudAskResult,
+  CloudConfig,
+  CloudProviderId,
+  CloudStatus,
+  OpenAiCompatModelsResult,
+  OpenAiCompatTestResult
+} from '../shared/assistant/cloud'
 import type { ChangeStatus, ChatExchange, ChatProject, ChatSummary, OpenChat } from '../shared/assistant/chats'
 import type { PresetApplyResult, PresetListResult, WorkspacePreset } from '../shared/workspacePreset'
 import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, ModelsProgress, ModelsResult, ModelsStatus } from '../shared/ai'
+import type { LocalRuntimeKind } from '../shared/models'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import { insertPresetBridge } from './insertPresets'
 import type { FolderCheck } from '../shared/setup'
@@ -103,6 +111,15 @@ import type {
 /** A PIN/password as typed text or as bytes (a keypad or field that already reads bytes). */
 type Secret = string | Uint8Array
 
+/** IPC shapes for LA-1 local runtime discover/test (main validates loopback; never secrets). */
+type LocalRuntimeDiscoverIpcResult =
+  | { ok: true; kind: LocalRuntimeKind; baseUrl: string; models: Array<{ id: string; runtime: LocalRuntimeKind }> }
+  | { ok: false; kind: LocalRuntimeKind; code: string; message: string; reason?: string }
+type LocalRuntimeTestIpcResult =
+  | { ok: true; kind: LocalRuntimeKind; baseUrl: string; status: number; modelCount: number }
+  | { ok: false; kind: LocalRuntimeKind; code: string; message: string; reason?: string }
+type BuiltinLlamaSnapshotIpc = { kind: 'llama-builtin'; running: boolean; baseUrl: string | null }
+
 /**
  * Invokes a channel whose arguments at `secretAt` are secrets. Text is sent as raw UTF-8 bytes (NOT NFKC: main
  * normalises, so a pre-D10 vault still matches what was typed); null stays null. Every byte array sent, the
@@ -188,7 +205,7 @@ const api = {
   recoverSession: (recoveryKey: string, next: Secret): Promise<SessionData | LockedSession | { error: string } | null> =>
     invokeSecret('session:recover', [recoveryKey, next], [1]),
 
-  pickFiles: (kind: 'media' | 'audio' | 'sampleRelink' | 'watermark'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
+  pickFiles: (kind: 'media' | 'audio' | 'sampleRelink' | 'watermark' | 'lut'): Promise<string[]> => ipcRenderer.invoke('media:pickFiles', kind),
   pickFolder: (): Promise<string[]> => ipcRenderer.invoke('media:pickFolder'),
   startScan: (paths: string[], recursive: boolean): Promise<number> => ipcRenderer.invoke('scan:start', paths, recursive),
   cancelScan: (scanId: number): Promise<void> => ipcRenderer.invoke('scan:cancel', scanId),
@@ -304,6 +321,11 @@ const api = {
     openPatch: (): Promise<{ name: string; dir: string; sfz: boolean; text: string } | { error: string } | null> => ipcRenderer.invoke('sampler:openPatch'),
     resolveSample: (dir: string, sample: string): Promise<string | null> => ipcRenderer.invoke('sampler:resolveSample', dir, sample),
     savePatch: (suggested: string, text: string): Promise<{ ok: true; name: string } | null> => ipcRenderer.invoke('sampler:savePatch', suggested, text)
+  },
+  /** COLOUR-SF12: save a baked grade .cube (dialog write only; body built in shared/colour). */
+  colour: {
+    exportLut: (suggested: string, text: string): Promise<{ ok: true; name: string } | null> =>
+      ipcRenderer.invoke('colour:exportLut', suggested, text)
   },
   text: {
     /** Asks for font files; returns their paths. */
@@ -470,7 +492,23 @@ const api = {
     status: (): Promise<CloudStatus> => ipcRenderer.invoke('cloud:status'),
     setEnabled: (on: boolean): Promise<boolean> => ipcRenderer.invoke('cloud:setEnabled', on),
     saveKey: (config: CloudConfig, key: string): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('cloud:saveKey', config, key),
-    removeKey: (): Promise<void> => ipcRenderer.invoke('cloud:removeKey'),
+    /** Omit provider to clear every key; pass a CloudProviderId to revoke that provider only. */
+    removeKey: (provider?: CloudProviderId): Promise<void> => ipcRenderer.invoke('cloud:removeKey', provider),
+    /** Saved provider ids for this profile (never keys). */
+    listProviders: (): Promise<CloudProviderId[]> => ipcRenderer.invoke('cloud:listProviders'),
+    /** Opt-in OpenAI-compatible connection test (SSRF policy in main). Paste key optional when one is already sealed. */
+    testOpenAiCompatible: (opts: {
+      optIn: boolean
+      baseUrl?: string
+      key?: string
+    }): Promise<OpenAiCompatTestResult> => ipcRenderer.invoke('cloud:testOpenAiCompatible', opts),
+    /** Opt-in OpenAI-compatible model list (per-profile cache in main; never keys). */
+    listOpenAiModels: (opts: {
+      optIn: boolean
+      refresh?: boolean
+      baseUrl?: string
+      key?: string
+    }): Promise<OpenAiCompatModelsResult> => ipcRenderer.invoke('cloud:listOpenAiModels', opts),
     ask: (question: string, digest?: string): Promise<CloudAskResult> => ipcRenderer.invoke('cloud:ask', question, digest)
   },
   /** Downloadable models (AI plan 2.3). Downloading and removing need the owner/administrator capability, checked in main. */
@@ -479,7 +517,23 @@ const api = {
     download: (id: string): Promise<ModelsResult> => ipcRenderer.invoke('models:download', id),
     cancel: (id: string): Promise<ModelsResult> => ipcRenderer.invoke('models:cancel', id),
     remove: (id: string): Promise<ModelsResult> => ipcRenderer.invoke('models:remove', id),
-    onProgress: (cb: (p: ModelsProgress) => void): (() => void) => listen('models:progress', cb)
+    onProgress: (cb: (p: ModelsProgress) => void): (() => void) => listen('models:progress', cb),
+    /**
+     * LA-1 opt-in Ollama + LM Studio discover (loopback only in main). Requires optIn: true from an explicit UI action.
+     * Model manager remains the single catalogue — this never installs or replaces catalogue rows.
+     */
+    discoverLocalRuntimes: (opts: { optIn: boolean }): Promise<{
+      ollama: LocalRuntimeDiscoverIpcResult
+      lmstudio: LocalRuntimeDiscoverIpcResult
+    }> => ipcRenderer.invoke('localRuntime:discover', opts),
+    /** Opt-in connection test for one local runtime (loopback policy in main). */
+    testLocalRuntime: (opts: {
+      kind: LocalRuntimeKind
+      optIn: boolean
+      baseUrl?: string
+    }): Promise<LocalRuntimeTestIpcResult> => ipcRenderer.invoke('localRuntime:test', opts),
+    /** Built-in llama-server snapshot (never starts the process; never returns the bearer key). */
+    builtinLlamaSnapshot: (): Promise<BuiltinLlamaSnapshotIpc> => ipcRenderer.invoke('localRuntime:builtinSnapshot')
   },
 
   /**
@@ -669,6 +723,18 @@ const api = {
     onMediaDuplicateProgress: (cb: (p: { done: number; total: number }) => void): (() => void) => listen('media:dupProgress', cb),
     /** Groups of identical files among these paths (a project's sources). */
     pathDuplicates: (paths: string[]): Promise<string[][]> => ipcRenderer.invoke('library:pathDuplicates', paths),
+    /** COLOUR-K6: Library LUT catalog (built-ins + imported .cube). */
+    lutList: (): Promise<{ id: string; title: string; kind: '1d' | '3d'; size: number; sha256: string; builtin?: string; encrypted: boolean }[]> =>
+      ipcRenderer.invoke('library:lutList'),
+    lutImport: (
+      paths: string[]
+    ): Promise<({ ok: true; entry: { id: string; title: string; kind: '1d' | '3d'; size: number; sha256: string; encrypted: boolean } } | { ok: false; error: string; code?: string })[]> =>
+      ipcRenderer.invoke('library:lutImport', paths),
+    lutRemove: (id: string): Promise<{ ok: true } | { ok: false; error: string }> => ipcRenderer.invoke('library:lutRemove', id),
+    lutCube: (
+      id: string
+    ): Promise<{ title: string; kind: '1d' | '3d'; size: number; domainMin: [number, number, number]; domainMax: [number, number, number]; data: number[] } | null> =>
+      ipcRenderer.invoke('library:lutCube', id),
     cancelImport: (id: number): Promise<void> => ipcRenderer.invoke('library:cancelImport', id),
     checkMissing: (): Promise<number> => ipcRenderer.invoke('library:checkMissing'),
     relink: (ids: string[]): Promise<{ found: number; total: number } | null> => ipcRenderer.invoke('library:relink', ids),

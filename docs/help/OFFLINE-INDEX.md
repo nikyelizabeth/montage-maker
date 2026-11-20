@@ -8,7 +8,8 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 |---|---|---|---|---|
 | in-app-help | In-app Help | [settings/in-app-help.md](settings/in-app-help.md) | F1, search, offline, what's this, Ctrl K HELP | Shipped (UQ-5 / HD-3 panel) |
 | maintenance-centre | Maintenance centre | [settings/maintenance-centre.md](settings/maintenance-centre.md) | maintenance, health, repair, cache, temp, confirm | Shipped (R14-maintenance-center-mount) |
-| ai-providers | AI providers (registry) | [settings/ai-providers.md](settings/ai-providers.md) | AI, provider, OpenAI, Anthropic, cloud, capability, registry | Shipped registry docs (AI-registry); multi-provider UI later |
+| ai-providers | AI providers | [settings/ai-providers.md](settings/ai-providers.md) | AI, provider, OpenAI, Anthropic, Gemini, cloud, local-only, privacy, key | Preferences → Advanced → Online AI; Ctrl K “AI provider settings…” |
+| local-models | Local models | [settings/local-models.md](settings/local-models.md) | local models, VRAM, Qwen, Ollama, LM Studio, identity | Preferences → Advanced → Local models; Ctrl K “Local models…” |
 | accessibility | Accessibility | [accessibility.md](accessibility.md) | Narrator, NVDA, keyboard, screen reader | Partial foundation |
 | mv-index | Music Video tools index | [music-video/README.md](music-video/README.md) | music video, R14, 1.6.15 | Structure (1.6.15) |
 | mv-beat | Beat and tempo analysis | [music-video/beat-tempo-analysis.md](music-video/beat-tempo-analysis.md) | tempo, beat, BPM, analysis | Stub — not in app yet |
@@ -26,5 +27,6 @@ How to use without the app: open any path below in a Markdown viewer, or search 
 | mv-assists | Song energy, suggested cuts, coverage, hits and takes | [music-video/music-video-assists.md](music-video/music-video-assists.md) | energy, suggested cuts, Tab, accept, dismiss, coverage, needs footage, density, hits, beat, zoom, flash, swell, multicam, takes, angles, sync, switch angle | Live — Music Video timeline bar (Energy / Cuts / Coverage / Hits / Takes) + harness shots |
 | mv-send-to | Send to another studio | [music-video/send-to.md](music-video/send-to.md) | send to, live link, copy, Ctrl K, Edit, Tools, song, clip | Live — Edit/Tools › Send to + Ctrl K (REACH-01/12) |
 | whats-new | What's new and Help replay | [whats-new.md](whats-new.md) | what's new, demo, dismiss, replay intro | Shipped dialog (1.6.9 list); 1.6.15 help + i18n scaffold |
+| heic-photos | HEIC and HEIF photos | [video/heic-photos.md](video/heic-photos.md) | HEIC, HEIF, Windows HEIF, libheif, Convert decoder | COLOUR-HEIC — OS prefer + label |
 
 Studio folders (`music/`, `video/`, `library/`, `settings/`, `tutorials/`, …) keep their own pages; see [README.md](README.md). [COVERAGE.md](COVERAGE.md) remains the conservative feature inventory.

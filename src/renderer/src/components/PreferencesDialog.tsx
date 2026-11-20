@@ -11,6 +11,7 @@ import {
 import { AppearanceSettings } from './AppearanceSettings'
 import { AccessibilitySettings } from './AccessibilitySettings'
 import { OnlineAssistantSettings } from './OnlineAssistantSettings'
+import { LocalAiControlsSection } from './LocalAiControlsSection'
 import { UpdateSettingsSection } from './UpdateSettingsSection'
 import { LabsSettingsSection } from './LabsSettingsSection'
 import { PrefsBooleanRow } from './PrefsBooleanRow'
@@ -701,6 +702,10 @@ export function PreferencesDialog({
               <h3 className="settings-subhead">Online AI (optional)</h3>
               <div data-setting="assistant-panel">
                 <OnlineAssistantSettings onEnabled={onCloudEnabled} />
+              </div>
+              <h3 className="settings-subhead">Local models</h3>
+              <div data-setting="local-models-panel">
+                <LocalAiControlsSection />
               </div>
             </div>
           ) : null}

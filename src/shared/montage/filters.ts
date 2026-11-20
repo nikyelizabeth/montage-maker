@@ -1,3 +1,11 @@
+import type { GradeSpec } from '../colour/gradeSpec'
+import { isIdentityGrade, cleanGradeSpec } from '../colour/gradeSpec'
+import {
+  effectiveLensCoeffs,
+  isIdentityLens,
+  type LensSpec
+} from '../colour/lensProfile'
+import { filterPath } from '../jpeg2000'
 import type { FilterName } from '../types'
 import type { FilterStep } from './effects'
 
@@ -5,6 +13,14 @@ import type { FilterStep } from './effects'
  * Filter maths shared by the export (FFmpeg graphs, here) and the preview (the WebGL pass in
  * `preview/filtergl.ts`, which implements the same formulas). Strength runs 0..1; at 1 the three
  * original filters produce exactly their old FFmpeg strings, so old cached segments stay valid.
+ *
+ * COLOUR-K5: `ffGrade` appends `lut3d` from a shared bake (after HDR→SDR, before looks).
+ * COLOUR-K6: `ffUserLut` appends `lut3d` (tetrahedral) after looks by default; intensity is baked into the cube.
+ * COLOUR-lens: `ffLens` appends FFmpeg `lenscorrection` (+ TCA plane split + vignette backward)
+ * from the same coeffs as preview CPU warp (`colour/lensWarp.ts`), before grade.
+ * COLOUR-HDR: order contract `../colour/hdrGradeOrder.ts`; join helper `./hdrColourPipeline.ts`
+ * (`colourFxAfterTonemap`). Preview: tonemap → grade → looks → user LUT. HDR export with a grade
+ * takes the SDR-limited route (same order, then SDR→HDR output). Metadata stays on `hdr.ts`.
  */
 
 /** Bump when a filter's FFmpeg graph changes; part of the cache key of every look except the original single filters. */
@@ -111,6 +127,56 @@ const withEnable = (f: string, expr: string): string => (f.includes('=') ? `${f}
 export function ffLook(steps: FilterStep[], w: number, h: number, enable?: string): string {
   const fs = steps.flatMap((s) => ffFilter(s, w, h))
   return fs.map((f) => `,${enable ? withEnable(f, enable) : f}`).join('')
+}
+
+/**
+ * Colour grade as FFmpeg `lut3d` (COLOUR-K5). `cubePath` is the baked .cube from shared colour bake.
+ * Empty string when the grade is identity or the path is missing. Runs after SDR tonemap, before looks.
+ */
+export function ffGrade(grade: GradeSpec | null | undefined, cubePath: string): string {
+  if (!cubePath || !grade || isIdentityGrade(cleanGradeSpec(grade))) return ''
+  return `,lut3d=file=${filterPath(cubePath)}`
+}
+
+/**
+ * User Library LUT as FFmpeg `lut3d` with tetrahedral interp (COLOUR-K6).
+ * `cubePath` should already bake intensity (identity↔LUT blend). Empty when missing.
+ */
+export function ffUserLut(cubePath: string): string {
+  if (!cubePath) return ''
+  return `,lut3d=file=${filterPath(cubePath)}:interp=tetrahedral`
+}
+
+const ffNum = (n: number): string => {
+  const s = n.toFixed(6)
+  return s.replace(/\.?0+$/, '') || '0'
+}
+
+/**
+ * Optical lens correction (SF-11 / COLOUR-lens). Same coeffs as preview `applyLensRgba8`.
+ * Linear filter-chain safe (no labeled pads). Order: after decode/scale, before colour grade.
+ * Radial `lenscorrection` → TCA `rgbashift` → vignette `mode=backward`. Empty when identity.
+ * `w` is the picture width after scale (needed for TCA pixel shifts).
+ */
+export function ffLens(spec: LensSpec | null | undefined, w = 1920): string {
+  if (!spec || isIdentityLens(spec)) return ''
+  const c = effectiveLensCoeffs(spec)
+  const parts: string[] = []
+  if (c.k1 !== 0 || c.k2 !== 0) {
+    parts.push(`lenscorrection=cx=${ffNum(c.cx)}:cy=${ffNum(c.cy)}:k1=${ffNum(c.k1)}:k2=${ffNum(c.k2)}`)
+  }
+  // Same scale as colour/lensWarp.caPixelShift and artistic chromaticShift.
+  const rh = Math.round(c.caRed * 0.004 * w)
+  const bh = Math.round(c.caBlue * 0.004 * w)
+  if (rh !== 0 || bh !== 0) {
+    parts.push(`rgbashift=rh=${rh}:bh=${bh}`)
+  }
+  if (c.vignette > 0) {
+    const angle = c.vignette * (Math.PI / 4)
+    parts.push(`vignette=angle=${ffNum(angle)}:mode=backward`)
+  }
+  if (!parts.length) return ''
+  return ',' + parts.join(',')
 }
 
 /** Rough export cost per pixel of filters, relative to one simple colour filter (for estimates). */

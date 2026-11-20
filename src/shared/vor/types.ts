@@ -90,7 +90,7 @@ export interface PreviewVariant {
   note?: string
 }
 
-export type OpGroup = 'look' | 'blend' | 'opacity' | 'transform' | 'crop' | 'transition' | 'text'
+export type OpGroup = 'look' | 'blend' | 'opacity' | 'transform' | 'crop' | 'transition' | 'text' | 'grade'
 
 export interface ParityFixtureRef {
   /** Id in docs/benchmarks/parity-fixtures.json. */

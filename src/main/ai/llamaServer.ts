@@ -172,6 +172,14 @@ export class LlamaServer {
     return this.state === 'running'
   }
 
+  /**
+   * Live endpoint when the built-in server is running; null when stopped/starting.
+   * Discovery (LA-1) may read this without starting the process — never starts or touches idle timers.
+   */
+  get endpoint(): LlamaEndpoint | null {
+    return this.state === 'running' ? this.endpoint_ : null
+  }
+
   /** Starts the server if needed (one start at a time) and returns the endpoint. Refreshes the idle timer. */
   start(): Promise<LlamaEndpoint> {
     if (this.d.blocked?.()) return Promise.reject(new LlamaError('blocked', 'The assistant is not available right now.'))
