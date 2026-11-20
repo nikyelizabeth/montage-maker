@@ -130,7 +130,7 @@ function retime(a: Arrangement): void {
 
 /** A scene the roll may not change: app-owned with an edit lock, or any of its lanes locked. */
 const sceneLocked = (s: Arrangement['scenes'][number]): boolean =>
-  !!s.owner?.lock.includes('edit') || s.panels.some((p) => !!p.locked)
+  !!s.card?.owner?.lock.includes('edit') || s.panels.some((p) => !!p.locked)
 
 /**
  * Rolls the join between scene[index-1] and scene[index] by `want` seconds (positive = later). Both scenes keep at
