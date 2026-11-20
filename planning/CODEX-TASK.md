@@ -1,64 +1,43 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: acb593b67 FIX-R12b-combined cp4 (task work); this session adds the re-promotion note only
-Done: cp1, cp2, cp3, cp4, cp5, cp6 (all, 2026-11-16); re-verified 2026-11-20 (64/64 tests, typecheck clean)
-Next action: none — task done; runner promotes the next queue file.
+Last commit: e142c8092 (before this re-promotion note)
+Done: cp1, cp2 (59a34db3e), cp3 (f6f2e5636), report 72b43c2d9; UIREVIEW fix 3713b11a done (5424054dd)
+Next action: none (re-promoted after completion; verified on HEAD)
 Failing: none
-Files in progress (uncommitted): none (unrelated pre-existing dirty paths left untouched)
+Files in progress (uncommitted): none
 
-# Task
 Status: done
-Overlap-ok: yes (combined review fix)
+Overlap-ok: yes (1.6.12 audio/native work, follow-up of 3713b)
 Model: opus
 Agents: claude-opus
-Id: FIX-R12b-combined-review
+Id: R12b-ME4-oversample-dynamics
 Release: 1.6.12
 Lane: A
 Size: medium
-Depends: UIREVIEW-R12b-combined-modulation-multiband-snapshots-refmatch
-Owns: src/renderer/src/components/music/modulationPanel.tsx, src/shared/music/modulation.ts, src/renderer/src/components/music/fx/multibandVisual.tsx, src/renderer/src/components/music/fx/multibandModel.ts, src/renderer/src/components/music/fx/InsertEditor.tsx (multiband layout only), src/renderer/src/components/music/snapshotPanel.tsx, src/renderer/src/components/music/referenceMatchPanel.tsx, src/renderer/src/styles (only the modulation / multiband / snapshot / reference-match selectors), planning/app/checks/uireview-mixer-modulation*.mjs, planning/app/checks/strip-multiband.mjs, planning/app/checks/mixer-snapshots.mjs, planning/app/checks/reference-match.mjs, planning/app/checks/lib/fresh.mjs (H1 only), planning/app/shots/*modulation*, planning/app/shots/*multiband*, planning/app/shots/*snapshots*, planning/app/shots/reference-match*, docs/help/music/modulation.md, docs/help/music/strip-multiband.md, docs/help/music/mixer-snapshots.md, docs/help/music/reference-match.md, docs/help/music/images/*, src/shared/offlineHelpPages.generated.ts, test/ (tests for the changed pure logic), planning/reports/FIX-R12b-combined-review.md
-Must-not-touch: native/, engine behaviour of modulation / multiband / snapshots / reference match, project format, command ids
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/<modulation*|multiband*|mixerSnapshot*|referenceMatch*|offlineHelp>.test.ts; full npm test once before the last commit (CSS changes)
+Depends: R12b-ME4-bus-os
+Owns: native/audio-service/src/Dsp.h (compressor/limiter oversampling only), native/audio-service/src/Oversample.h, native/audio-service/test/oversample_test.h, native/audio-service/test/dsp_test.cpp (one call line), src/shared/audioInserts.ts (compressor/limiter oversample params + latency mirror), test/audioInserts.test.ts, docs/help/music/strip-*.md, docs/help/music/effects.md, planning/reports/R12b-ME4-oversample-dynamics.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; planning/queue-c; planning/queue-hold; saturation 1x/2x/4x output (bit-identical test must stay green); unrelated modules
+Patent: none known
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/dspEngine.test.ts test/audioInserts.test.ts test/multibandNative.test.ts; npm run test:native; full npm test + npm run build before the last commit
 
-## Goal
-Fix every medium finding of planning/reports/UIREVIEW-R12b-combined-1.md in one task. Read that report first (tables per feature).
-No board exists; follow docs/spec/ux-guidelines.md and the shared components/tokens. No re-review round (no high finding):
-self-check with shots and a difference table in the report.
-
-## Platform fit
-Reuses: shared Notice, MenuButton/Popover, Segmented, Knob, table styles. Registers: nothing new (no command ids). Specialised:
-multiband per-band rows. New shared pattern: none.
+# Goal
+Finish ME-4 oversampling: the compressor and the limiter get an Oversampling choice 1x / 2x / 4x / 8x through the shared
+`Oversampler` cascade (native Oversample.h, landed in 3713b), with the latency reported to PDC from `oversampleLatency`.
 
 ## Checkpoints
-1. Follower (F1-F3). F1: the Modulate picker and target names use the effect display name (as the editor/strip uses, e.g.
-   "High-pass"), never the internal type id (`modTargetOptions` label in src/shared/music/modulation.ts). F2: a follower's
-   picker does not offer its own source track nor targets the follower cannot play (the "plays before" rule), except the
-   master; keep the existing notice for stored assignments. F3: the "plays before" notice uses the same boxed notice as the
-   removed-source notice. Done when: a unit test covers F1/F2 labels/filtering, uireview-mixer-modulation-follower.mjs
-   asserts no `highpass` in the picker and no `Kick Â· ` option on a Kick follower, and the re-shot cards are Read.
-2. Multiband (M1-M3). M1: frequency labels on the drawing (e.g. 100 Hz, 1 kHz, 10 kHz ticks) and each crossover value at its
-   line. M2: one row per band with a "Band n" header (threshold, ratio, attack, release, gain) and the crossovers in their own
-   row; no crossover knob in a band row. M3: the drawing keeps its width whether or not GR shows a value (reserve the meter
-   column). Done when strip-multiband.mjs shoots 3 and 5 bands + GR at 1366x768 in all 7 themes, measures drawing width with
-   and without GR (equal Â±1 px), adds a real-key Tab walk across Bands (focus ring visible), and the shots are Read.
-3. Snapshots (S1-S2). S1: "Snapshots" opens from the shared menu button (same chrome as the mixer's "â€¦"/view menus, space
-   after the caret). S2: the panel gets the popover elevation (shadow) and is placed so it does not cover the mixer header
-   row; toasts stay above popovers or the panel avoids the toast area. Done when mixer-snapshots.mjs adds a shot with 8 saved
-   snapshots (panel scrolls inside 70vh), a Tab walk through the panel (rings visible), all 7 themes Read.
-4. Reference match (R1-R3). R1: comparison table rows left-aligned regular weight with a header row (like the snapshot Compare
-   table). R2: each move shows one short line inline; the explanation goes behind the row's "?" / tooltip (help text out of
-   the way); drop the bullets next to the tick boxes. R3: reference-match.mjs also shoots the top of the box (reference / mix
-   lines, Choose referenceâ€¦, Capture mix while playing, Mix from fileâ€¦) before and during capture, in all 7 themes.
-   Done when the shots are Read and the capture next step is judged in the report.
-5. Harness H1: the follower check reports `win [1285,700]` for both 1366x768 and 1440x900. Find why MM_TEST_WINDOW_SIZE does
-   not resize in desktop mode (planning/app/checks/lib/fresh.mjs or the main-process test hook); if the fix is outside Owns,
-   write it in the report under "Manager" instead. Done when a 1440x900 run reports a larger inner size, or the cause is
-   documented.
-6. Help: update the four help pages' shots where the UI changed (`npm run help:shot`), regenerate offline help, offlineHelp
-   tests pass. Report planning/reports/FIX-R12b-combined-review.md with a difference table (element | review | app now |
-   fixed/reason) and a UI self-review section.
+1. Compressor oversampling (appended parameter, default 1x so old projects are bit-identical). Done when: mm-dsp-test shows
+   reported latency == measured impulse latency at 1/2/4/8x, compressor output at 1x bit-identical to before (hash of the
+   existing dynamics golden), offline == RT for 64/333 blocks, no allocation in render.
+2. Limiter oversampling (appended parameter, default 1x; true-peak mode keeps working on top). Done when: latency
+   reported == measured in sample-peak and true-peak modes at every factor, ceiling never exceeded, 1x bit-identical.
+3. UI + help: Oversampling selector in the compressor/limiter editors (generic stepLabels path, Advanced tier), help pages,
+   one harness shot of each editor at 1366x768 in two themes. Done when shots are Read and the help names 8x CPU cost.
 
-## Manager decisions (from the combined review, claude-opus)
-- No new command id for Reference match (stays under music.masteringPanel).
-- Per-strip snapshot A/B stays in the menu (strip entry = polish in queue-hold).
-- Low polish items are in planning/queue-hold/3713a2p-POLISH-R12b-combined-review.md; do not do them here.
-- One review round only: no UIREVIEW after this fix.
+## Manager decisions (made in 3713b)
+- One cascade for all nonlinear built-ins: `mmdsp::Oversampler` (A K=21 at 2x, B K=6 at 4x, C K=5 at 8x, holds round each
+  stage to whole frames). Latencies 0 / 43 / 50 / 53 frames at any sample rate; `SATURATION_LATENCY_FRAMES` mirrors them.
+- Appended parameters default to 1x for existing processors (no change to saved projects or their sound); saturation keeps
+  its 2x default.
+- The compressor runs detector + gain computer + gain application at the oversampled rate (the nonlinearity is the gain
+  modulation); keep the key-input/stereo-mode paths at base rate if oversampling them would change the M/S tests.
+- Bus formats (busFormat.ts) are a pure model for now; engine/multichannel bus adoption belongs to the surround/pan task
+  (proposed 3616-F-surround-pan) and the 1.8.8 immersive work, not here.
