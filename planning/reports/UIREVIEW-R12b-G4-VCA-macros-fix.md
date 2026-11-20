@@ -5,6 +5,7 @@ Result: done (verdict PASS for findings #1-#5; one medium leftover + low polish 
 Reviewed commit: b93fc0efb FIX-R12b-G4-VCA-macros-review
 
 > Re-promotion note (2026-11-20, Agent: claude-opus): the runner promoted this task again after it was done. Checked: `git merge-base --is-ancestor` confirms fix b93fc0efb and final review 5e9882b3d are on HEAD; leftover file planning/queue-hold/3712c1bc-FIX-R12b-G4-VCA-spill-1366-polish.md exists. Review cap reached, so no new review or fix task. No code change. Result stays done.
+> Second re-promotion (2026-11-20, Agent: claude-opus): promoted yet again. `git merge-base --is-ancestor` exit 0 for b93fc0efb and 5e9882b3d; queue-hold/3712c1bc still exists. Nothing new to review; no code change, no new task. The manager may want to stop the runner re-promoting this file.
 
 ## Verdict: PASS (with 1 medium leftover, not blocking)
 All five findings from planning/reports/UIREVIEW-R12b-G4-VCA-macros.md are fixed in the shots. The VCA settings panel is now an opaque, bordered popover in every theme I opened, and the strip's dB/M/S/Spill/⋯ are visible at 1366x768 with Activity open. One new medium issue: at 1366x768 **in Spill state**, the Spill banner row pushes the board down, which clips the bottom of the VCA strip's Spill button and the ⋯ button (mixer-vca-spill-mirage-1366x768). You can still leave Spill with the visible "Show all" button or Esc, so this doesn't block. Per the review cap, it goes to queue-hold.
