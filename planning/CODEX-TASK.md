@@ -1,23 +1,48 @@
-﻿## STATE (updated 2026-11-20T00:28:00Z by cursor)
-Last commit: 2a8ccb0aa QA-1.6.16: record Output sha c60717967 (cursor)
-Done: Depends ok; typecheck; health:update+check; audit 0; bench 0 fail; build; build:native; npm test 6145/6135/0/10; qa:ui pr 731/722/4/5 blocking 2; nightly 2873/2851/17/5 blocking 2; FIX+rerun queued; PREP Depends updated; Output recorded
-Next action: stop Result: blocked — FIX-QA-1.6.16-design-tokens-burnin then QA-1.6.16-rerun
-Failing: qa:ui design-tokens high (engine.ts 2 raw colour); browser ENVIRONMENT (not product)
-Files in progress (uncommitted): none (entry dirty ~436 unrelated — not ours)
+﻿## STATE (updated 2026-11-19T18:15-08:00 by cursor)
+Last commit: (pending this commit) 1.6.16 ui: FIX-QA-1.6.16-design-tokens-burnin
+Done: cp1 design-tokens allow comments + design:check OK; typecheck OK; qa:ui pr blocking 0 (design-tokens pass); full npm test 6135/0 fail; report
+Next action: none — Status done after commit
+Failing: none
+Files in progress (uncommitted): Owns only for this commit; entry dirty shots/queue/reports/Testing/vendor left uncommitted
 
 # Task
-Status: blocked
+Status: done
 Model: sonnet
 Agents: claude-opus,cursor
-Id: QA-1.6.16
+Id: FIX-QA-1.6.16-design-tokens-burnin
 Release: 1.6.16
 Lane: A
-Size: medium
-Depends: REVIEW-1.6.16, FIX-REVIEW-1.6.16-ml, UIREVIEW-FIX-REVIEW-1.6.16-ml, FIX-UIREVIEW-FIX-REVIEW-1.6.16-ml
-Output: c60717967
+Size: small
+Depends: QA-1.6.16
+Overlap-ok: yes (manager 17:57)
+Owns: src/renderer/src/preview/engine.ts; scripts/design-check-allowlist.json; planning/reports/FIX-QA-1.6.16-design-tokens-burnin.md; planning/CODEX-TASK.md; planning/CODEX-LOG.md
+Must-not-touch: native/; encryption/key vault; runner/release scripts; unrelated UI; blind baseline refreshes
+Patent: none known
+Tests: npm run design:check (or qa:ui lint stage); typecheck; npm run qa:ui (pr) — blocking 0 on design-tokens row; full npm test once before last commit
+Cursor-suitable: yes
+Output: (filled after commit)
+
 
 # Goal
-Release QA for 1.6.16, same as QA-1.6.15: typecheck, health:check (baseline changes only per reviewed row with a cause table), audit:release, bench:budgets, build, build:native, full npm test once, qa:ui pr then nightly (test windows on desktops 2-4; browser real-clicks may be ENVIRONMENT-BLOCKED by Bitdefender = allowed for drafts). Blocking findings: queue each fix in planning/queue/0200z2b-FIX-QA-1.6.16-<slug>.md and a rerun planning/queue/0200z2z-QA-1.6.16-rerun.md (Id QA-1.6.16-rerun, Depends the fix ids), and add them to PREP's Depends. Report planning/reports/QA-1.6.16.md with "Result: done (drafts)" only when blocking is 0.
+Clear the QA-1.6.16 blocking **high** `design-tokens: raw colours / font sizes within allowlist` failure on `src/renderer/src/preview/engine.ts` (2 raw colour, allowed 0), introduced by preview burn-in draw (`drawBurnIn` stroke/fill `rgba(0,0,0,â€¦)` / `rgba(255,255,255,â€¦)` matching export burn-in). So QA-1.6.16-rerun / PREP can proceed for private drafts.
 
+## Evidence (QA-1.6.16)
+From `planning/reports/qa-ui-1.6.15.md` (package still 1.6.15) after FIX-REVIEW / FIX-UIREVIEW for burn-in:
+- high | fail | lint | design-tokens | `src/renderer/src/preview/engine.ts 2 raw colour (allowed 0)`
+- Checks: 731 | pass 722 | fail 4 | untested 5 | **blocking 2** (other high = browser real OS clicks ENVIRONMENT â€” Google interstitial / OS-click env; allowed for drafts per task text)
 
-## Runner 2026-11-19T14:13:35: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+Lines ~843â€“844 in `drawBurnIn`: canvas 2d stroke (black) + fill (white) with burn-in opacity â€” same look as export burn-in text, not UI chrome. Nearby `#000000` already uses `design-check-allow`.
+
+## Checkpoints
+1. **High â€” design tokens.** Make `engine.ts` pass the design-tokens allowlist (prefer `// design-check-allow: â€¦` on the two canvas burn-in colour lines with a one-line reason that they match export burn-in; only bump `scripts/design-check-allowlist.json` if a comment is wrong for the checker). Done when: `npm run design:check` clean (or qa:ui lint design-tokens **pass**) and `npm run qa:ui` (pr) has **blocking 0** excluding ENVIRONMENT-BLOCKED browser-clicks (quote report summary).
+2. **Report.** `planning/reports/FIX-QA-1.6.16-design-tokens-burnin.md` with Agent/Result and quoted checks. Status done.
+
+## Manager decisions
+- Queue prefix `0200z2b` sorts after QA-1.6.16 gate files and before `0200z2z` rerun / `0200z3` PREP.
+- No product-code change in the QA task itself (QA Owns reports/benchmarks/queue only).
+- Gallery mediums stay on existing hold `3801z2c` / `3716a6` â€” not this task.
+- Browser real-clicks remain ENVIRONMENT for private drafts (Google interstitial observed 2026-11-19; Bitdefender class).
+
+## Binding rules
+- Follow planning/CURRENT-RULES.md. Never quarantine security/encryption/recovery/recording-safety tests.
+- Commit: `1.6.16 ui: FIX-QA-1.6.16-design-tokens-burnin ... (<Agent>)`.

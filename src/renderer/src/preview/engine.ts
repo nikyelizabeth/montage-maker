@@ -840,8 +840,8 @@ export class PreviewEngine {
       g.textAlign = line.align === 'right' ? 'right' : line.align === 'center' ? 'center' : 'left'
       g.textBaseline = 'top'
       g.lineWidth = Math.max(1, Math.round(line.fontSize / 12))
-      g.strokeStyle = `rgba(0,0,0,${line.opacity})`
-      g.fillStyle = `rgba(255,255,255,${line.opacity})`
+      g.strokeStyle = `rgba(0,0,0,${line.opacity})` // design-check-allow: canvas burn-in stroke matches export burn-in
+      g.fillStyle = `rgba(255,255,255,${line.opacity})` // design-check-allow: canvas burn-in fill matches export burn-in
       g.strokeText(line.text, line.x, line.y)
       g.fillText(line.text, line.x, line.y)
     }
