@@ -17,6 +17,14 @@ After an update, a short What's new notice may appear once while your profile is
 
 More on first start and Setup: [First start, intro and installer](settings/first-run-and-installer.md).
 
+## Release 1.6.18: AI foundation
+Everything here is off until you switch it on, and nothing is sent anywhere in local-only mode.
+- Online AI providers: in Settings, **Use online AI** (with a spend confirmation) reveals Provider, address, model and key fields, **Test connection**, **Refresh models** and **Remove this provider**. Keys are not sent to a different address.
+- Local AI models and runtimes: a local-models panel in the same settings; downloads and removal need your opt-in, and restricted profiles cannot download or remove models.
+- Analysis cache and search: clip analysis results and search vectors are cached; in protected profiles they are stored encrypted and cleared when you lock.
+- Smart search: search everything by meaning across your library (also in Command Search, **Ctrl+K**).
+- Colour scopes and grade curves/wheels now follow the theme (Light keeps a dark scope canvas).
+
 ## Release 1.6.17: Core editing workflow
 Editing additions in this release. Each has its own help page; open it from Help or Command Search (**Ctrl+K**).
 - Source monitor with in/out marks, three- and four-point edits, subclips, trim, and J/L cuts, all reachable from the keyboard (see Keyboard editing).

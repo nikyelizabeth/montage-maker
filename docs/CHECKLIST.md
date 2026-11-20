@@ -1,5 +1,10 @@
 # Checklist
 
+## 1.6.18 release checkpoint (2026-11-20)
+
+- [x] QA-1.6.18d `Result: done` (planning/reports/QA-1.6.18d.md): no critical/high open; qa:ui pr blocking 0.
+- [x] PREP-1.6.18: package and lockfile 1.6.18; What's new (docs/help/whats-new.md) and HANDOFF updated.
+
 ## 1.6.17 release checkpoint (2026-11-20)
 
 - [x] QA-1.6.17-rerun `Result: done` (planning/reports/QA-1.6.17-rerun.md): no critical/high open; qa:ui pr blocking 0; nightly video baselines refreshed with stated cause.
