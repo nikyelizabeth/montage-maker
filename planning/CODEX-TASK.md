@@ -1,12 +1,12 @@
 ﻿## STATE (updated 2026-11-20 by Claude)
-Last commit: (this commit) ARCH-complexity-main-render-ts cp1-2
-Done: cp1 (read); cp2 partial: mayRenderDirect (renderComplexityHelpers.ts), mixRunAudio, cleanupRenderRun, protectedRun const; renderBatch#1 75 -> 59 (describeBatch already below 40 before this task)
-Next action: extract more own-body branches of renderBatch (sealing/route setup, direct-start block, versions loop in encodeAndDeliver is nested so not counted), then full npm test + build + health:check
+Last commit: 898ae61d3 ARCH-complexity-main-render-ts cp1-2 (checkpoint 3 evidence committed after it)
+Done: cp1, cp2 (renderBatch#1 75 -> 59, describeBatch already <40), cp3 (typecheck, npm test 6234 pass/0 fail, build, docs:map:check)
+Next action: none; remaining reduction to <40 is queued in planning/queue/3599y04b-ARCH-complexity-main-render-ts-b.md
 Failing: health:check fails on 8 regressions in other files (TimelineView, ClipInspector, audio.ts, migrate.ts, segmentKey, shared cycle), none in render.ts
-Files in progress (uncommitted): none after commit
+Files in progress (uncommitted): none
 
 # Task
-Status: ready
+Status: done
 Model: sonnet
 Agents: one implementation agent; independent review at applicable risk gate
 Id: ARCH-complexity-main-render-ts
