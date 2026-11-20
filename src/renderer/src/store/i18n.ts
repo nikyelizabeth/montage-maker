@@ -2,7 +2,7 @@
 // main process only for isolated developer runs) and t() renders catalogue keys for it. See docs/adr/2026-11-09-i18n-layer.md.
 import { sanitizeLocale, translate, type MessageParams } from '../../../shared/i18n'
 
-const locale = sanitizeLocale(typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('locale'))
+const locale = sanitizeLocale(typeof window === 'undefined' ? null : new URLSearchParams(window.location?.search ?? '').get('locale'))
 
 export const appLocale = (): string => locale
 

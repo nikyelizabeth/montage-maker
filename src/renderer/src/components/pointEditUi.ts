@@ -14,6 +14,7 @@ import { playheadNow } from '../store/keyframeEdits'
 import { selectedRefs } from '../store/selection'
 import { getSourceMonitorId } from '../store/sourceMonitor'
 import * as store from '../store/project'
+import { t } from '../store/i18n'
 
 export type PointEditMode = 'insert' | 'overwrite' | 'replace' | 'fitToFill'
 
@@ -246,12 +247,13 @@ export function previewGhostAt(
   }
 }
 
-const LABELS: Record<PointEditMode, string> = {
-  insert: 'Insert',
-  overwrite: 'Overwrite',
-  replace: 'Replace',
-  fitToFill: 'Fit to fill'
+const LABEL_KEYS: Record<PointEditMode, string> = {
+  insert: 'ce.edit.insert',
+  overwrite: 'ce.edit.overwrite',
+  replace: 'ce.edit.replace',
+  fitToFill: 'ce.edit.fitToFill'
 }
+const labelOf = (mode: PointEditMode): string => t(LABEL_KEYS[mode])
 
 /** Commits one point edit (one undo step). Clears ghost/arm on success. */
 export function commitPointEdit(mode: PointEditMode, mediaId?: string, panelIndex: number | null = null): string | null {
@@ -261,7 +263,7 @@ export function commitPointEdit(mode: PointEditMode, mediaId?: string, panelInde
   const preview = previewGhostAt(p, id, mode, panelIndex)
   if (!preview.ok) return preview.reason
   const g = preview.ghost
-  const label = `${LABELS[mode]} from source`
+  const label = t('ce.edit.fromSource', { label: labelOf(mode) })
   let ops: { id: string; op: string; args: Record<string, unknown> }[]
   if (mode === 'replace') {
     if (!g.ref) return 'Select a clip to replace.'
@@ -301,7 +303,7 @@ export function commitPointEdit(mode: PointEditMode, mediaId?: string, panelInde
     ]
   }
   const r = applyProjectOps({ v: OPS_VERSION, label, ops }, 'user')
-  if (!r.ok) return r.error || `Could not ${LABELS[mode].toLowerCase()}.`
+  if (!r.ok) return r.error || `Could not ${labelOf(mode).toLowerCase()}.`
   cancelPointEditPreview()
   return null
 }

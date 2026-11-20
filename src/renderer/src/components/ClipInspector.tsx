@@ -24,6 +24,7 @@ import { filterRuleText, FilterRuleFields, freshFilter, freshTransition, overlay
 import { CATEGORY_HELP, CATEGORY_TITLES } from './EffectsPanel'
 import { OverlayRuleFields } from './OverlayRuleFields'
 import { InspectorGroup } from './InspectorGroup'
+import { t } from '../store/i18n'
 import { InspectorRow } from '../ui/Layout'
 import { AutoKeyToggle, KeyframeDiamond } from './KeyframeControls'
 import { kenBurnsRun, setValueAtPlayhead, useKfSubject, valueAt } from '../store/keyframeEdits'
@@ -442,7 +443,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
       </InspectorGroup>
 
       {videos.length > 0 && (
-        <InspectorGroup title="Sound offset (J/L cut)" hint="Let a clip's sound start before its picture (J) or play on after it (L); Shift+J / Shift+L" openFor={NONE_OPEN}>
+        <InspectorGroup title={t('ce.jl.title')} hint={t('ce.jl.hint')} openFor={NONE_OPEN}>
           <JLFields scope={scope} />
         </InspectorGroup>
       )}
