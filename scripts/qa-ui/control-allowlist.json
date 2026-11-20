@@ -55,7 +55,7 @@
   "src/renderer/src/components/LayoutPanel.tsx": 21,
   "src/renderer/src/components/LibraryBackup.tsx": 9,
   "src/renderer/src/components/LibraryTransfer.tsx": 11,
-  "src/renderer/src/components/LibraryView.tsx": 80,
+  "src/renderer/src/components/LibraryView.tsx": 81,
   "src/renderer/src/components/LockScreen.tsx": 12,
   "src/renderer/src/components/LoginTiles.tsx": 1,
   "src/renderer/src/components/MarkersPanel.tsx": 12,
