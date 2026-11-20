@@ -1,5 +1,6 @@
 import type { MenuItem } from './Menu'
 import { Button } from '../ui/Button'
+import { InfoTip } from './InfoTip'
 import { GENERATOR_PRESETS, insertGeneratorAtPlayhead } from '../store/generators'
 import { useState } from 'react'
 
@@ -58,15 +59,13 @@ export function MediaLibraryGeneratorsToolbar(): React.JSX.Element {
   return (
     <div className="tool-group" role="group" aria-label="Generators">
       <span className="tool-label">Generators</span>
+      <InfoTip topic="Generators">
+        Each button places a clip on the timeline at the playhead. There is no media file: the picture (and the tone of bars and countdown) is generated.
+      </InfoTip>
       {GENERATOR_PRESETS.map((p) => (
-        <button
-          key={p.id}
-          type="button"
-          title={`Place ${p.label} on the timeline at the playhead (${p.seconds}s). No media file — picture and tone are generated.`}
-          onClick={() => setNote(insertGeneratorAtPlayhead(p.generator, p.seconds))}
-        >
+        <Button key={p.id} title={`Place at the playhead (${p.seconds}s)`} onClick={() => setNote(insertGeneratorAtPlayhead(p.generator, p.seconds))}>
           {p.label}
-        </button>
+        </Button>
       ))}
       {note && (
         <span className="muted small" role="status">

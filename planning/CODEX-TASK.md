@@ -1,50 +1,40 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: 1937cab69 L4 subclip row by identity (then the report/STATE commit); cp1 6d67094e2, cp2-3 423becfa1, cp4 4478e839e, cp5/6/9 b224abae6, cp7 a2f4dfd19, cp8 92ed972b9 + f05971fde
-Done: cp0-cp10 (code + tests); full npm test 6226/0 fail/10 skip; build ok. Harness Ctrl K run + Hold-slider reshoot blocked (electron.exe missing in node_modules) -> queue/0400z1mb-FIX-REVIEW-1.6.17-ml-b.md
-Next action: none (task done; follow-up 0400z1mb queued).
-Failing: harness start: spawn ...\electron\dist\electron.exe ENOENT (environment; npm rebuild electron refused)
+Last commit: e2e007b19 cp3 L5a-d; final commit = cp4 toolbar + MAP + report/log/follow-up
+Done: cp3, cp4 (code; shots blocked), cp5
+Next action: none here; in-app evidence (cp1, cp2, cp4 shots) continues in queue/0400z1mc-FIX-REVIEW-1.6.17-ml-c.md once electron.exe is restored
+Failing: none (full npm test 6231 / 0 fail / 10 skip; build ok). Blocked: electron.exe missing after npm ci
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: 6d67094e2, 423becfa1, 4478e839e, b224abae6, a2f4dfd19, 92ed972b9, f05971fde, 1937cab69
 Model: opus
 Agents: claude-opus
-Id: FIX-REVIEW-1.6.17-ml
+Id: FIX-REVIEW-1.6.17-ml-b
 Release: 1.6.17
 Lane: A
-Size: medium
-Depends: REVIEW-1.6.17; lane B commit 146321efc (CE generators/credits/clip-normalize) integrated on develop
-Overlap-ok: yes
-Owns: src/shared/montage/clipLoudness.ts, src/shared/montage/generators.ts, src/shared/montage/credits.ts, src/shared/montage/cutToBeat.ts, src/shared/montage/audio.ts, src/shared/oplayer/defs.ts, src/renderer/src/store/generators.ts, src/renderer/src/store/menuItems.ts, src/renderer/src/preview/audio.ts, src/renderer/src/components/MediaLibrary.tsx, src/renderer/src/components/mediaLibraryToolbar.tsx, src/main/render.ts, src/main/segmentGraph.ts, test/*, docs/help/*, planning/reports/FIX-REVIEW-1.6.17-ml.md
+Size: small
+Depends: FIX-REVIEW-1.6.17-ml (done, commits 6d67094e2..1937cab69); Electron binary present in this worktree (node_modules/electron/dist/electron.exe)
+Owns: planning/app/checks/fix-1617-m1-ctrlk-generators.mjs, planning/app/checks/ce-clip-normalize.mjs, planning/app/shots/*, docs/help/video/clip-normalize-gate.md, docs/help/video/images/ce-clip-normalize-*, src/renderer/src/components/mediaLibraryToolbar.tsx, src/renderer/src/store/clipEdits.ts, src/renderer/src/store/generators.ts, src/shared/montage/clipLoudness.ts, src/shared/montage/generators.ts, test/*, planning/reports/FIX-REVIEW-1.6.17-ml-b.md
 Must-not-touch: stable checkout/data, runner files, native/, encryption/keyring code
-Tests: npm run typecheck; test/clipLoudness*.test.ts, test/generators*.test.ts, test/credits*.test.ts, test/cutToBeat*.test.ts (+ new real-FFmpeg gate test); full npm test + npm run build before the last commit
+Tests: npm run typecheck; test/clipLoudness*.test.ts, test/generators*.test.ts, test/credits*.test.ts, test/menuItems.test.ts; full npm test + npm run build before the last commit
 Common: COMMON.md
 
 ## Goal
-Fix the HIGH and MEDIUM findings of planning/reports/REVIEW-1.6.17.md (read its Findings section first) before QA-1.6.17.
+Finish the in-app evidence and the cheap lows left by FIX-REVIEW-1.6.17-ml (report planning/reports/FIX-REVIEW-1.6.17-ml.md). The parent could not start the app: `node_modules/electron/dist/electron.exe` is missing in montage-maker-dev and `npm rebuild electron` was refused in the unattended session. Manager: restore the Electron binary first (npm ci / npm rebuild electron), or this task will be blocked the same way.
 
 ## Checkpoints
-0. Confirm `src/shared/montage/generators.ts` and `clipLoudness.ts` exist on develop (lane B 146321efc integrated). Done when they exist; otherwise stop with `Result: waiting` naming the integration.
-1. H1 gate: `ffmpegGateFilter` emits only options FFmpeg 9.0.2 `agate` has (no `hold`; see artifacts/ffmpeg/src/ffmpeg-9.0.2/libavfilter/af_agate.c). Hide `holdMs` in UI/ops or emulate it truthfully. Done when a real-FFmpeg test mixes a gated clip without error.
-2. H2 credits ops: credits edits with 50+ rows succeed (structured param or a cap matching `cleanCredits`). Done when a test applies a 50-row spec through the op and reads it back.
-3. H3 credits cache key: `generatorKeyPart` hashes the cleaned spec. Done when a test shows two specs differing only in one row's text give different segment keys.
-4. M1 commands: `media.insert*` generator ids in `APP_COMMAND_IDS`; Ctrl K and the Media menu run them. Done when the command reachability test covers them (and a harness Ctrl K check passes).
-5. M2 gradient: centred geq expression; done when a test samples lavfi output (or the expression) at 0/90/180/270Â° and matches the preview gradient's ends.
-6. M3 HDR: generator branch uses the same HDR graph as the black filler. Done when a planScene/encode-args test with HDR settings shows `graphicsToOutput` on a generator segment.
-7. M4 preview gate: a real gate (envelope â†’ gain) or the preview shows the gate as export-only. Done when the preview no longer uses a compressor for the gate and help says what you hear.
-8. M5â€“M7 (reviewer findings, verify first): crawl geometry + canvas padX, cut-to-beat scene roll (shift right-scene clips, respect locks), countdown beep timing. Done when each has a test or is recorded as not reproducible with the reason.
-9. M8 generator frames: written under the render work dir and removed after the segment encode. Done when a test shows no `gen-seq-*` / `gen-bars-*` left in the cache dir after a render.
-10. Lows L1, L4, L5 where cheap; rest listed in the report. Report, STATE, Status done, CODEX-LOG line.
+1. Run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/fix-1617-m1-ctrlk-generators.mjs` (after `npm run build`). Done when it prints ALL PASS (Ctrl K "Insert colour bars" and "Insert credits roll" are enabled and add a generator clip).
+2. Re-shoot the clip inspector Noise gate group (the Hold slider is gone since 6d67094e2) with planning/app/checks/ce-clip-normalize.mjs in Mirage, Light and High contrast at 1366x768; copy them over docs/help/video/images/ce-clip-normalize-{mirage,light,hc}-1366x768.png with `npm run help:shot`. Done when the three help images show Threshold / Attack / Release only, and the report has the board/app difference check for that group.
+3. L5 leftovers, each with a small test: (a) a generator clip's `title` follows a generator edit (no stale "Countdown 5" after changing to 3); (b) Normalize loudness says it replaces a manual gain (undo restores it) or keeps the manual part â€” pick the safest, record it; (c) changing clip speed clears stored `loudness` (like trim/slip); (d) `normalizeSelectedLoudness` re-reads the selection after its await and skips refs that changed meanwhile. Done when each has a passing test.
+4. L4 part 2: the Library Generators toolbar uses the shared Button + InfoTip instead of raw `<button>` + long `title`. Done when the toolbar renders through the shared components and one shot per theme (Mirage/Light/HC) shows no visual regression; if this changes the screen visibly, queue the UIREVIEW file per the UI reviewer rule.
+5. Report, STATE, Status done, CODEX-LOG line.
 
-## Manager decisions (already made by REVIEW-1.6.17)
-- If H1â€“H3 cannot all be fixed in time for 1.6.17: hide the gate controls and the Credits generator for 1.6.17 (safest), never publish them broken.
-- No UI redesign here; M1 is wiring only. A UIREVIEW is not needed unless a screen changes visibly (gate export-only label: one shot in Mirage/Light/HC).
-
-
-## Runner 2026-11-19T23:59:50: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
-
-
-## Manager 2026-11-20 01:17
-Deps MET: lane-b 77d093f9d2 (generators, clipLoudness, credits, slowmo, etc.) merged into develop at 01:04 (validated, green). Do not report waiting; fix H1-H3 + mediums now.
+## Manager decisions (made by FIX-REVIEW-1.6.17-ml, claude-opus)
+- Gate hold: FFmpeg 9.0.2 agate has no hold. `holdMs` is reserved/dark: preserved if an older dev build stored it, never applied, not shown, ignored by `clip.setGate`. Export emits `agate=threshold:ratio=20:range=-24 dB:attack:release`.
+- Preview gate: a real gate from Web Audio nodes (square â†’ 1-pole envelope with the release time â†’ step at the threshold â†’ 1-pole smoother with the attack time â†’ VCA), math in `previewGatePlan`, reference `simulatePreviewGate` checked against real FFmpeg (quiet within 6 dB, loud within 1 dB). Help says what you hear.
+- Credits op size: `GENERATOR_JSON_MAX` (fits 500 rows of 2Ã—200 escaped chars); a batch with a single generator op may be up to 2Ã—GENERATOR_JSON_MAX + 64 KB (like the notes exception). Control characters are dropped from credits text.
+- Segment keys: credits `credits2:<CREDITS_RENDER_VERSION>:<hash of cleaned spec>`, gradient `grad2:`.
+- Cut-to-beat scene roll: the right scene's lane offsets move with the boundary so its cuts stay put; refused for locked lanes / edit-locked app scenes; an earlier move is capped by the smallest offset of the right scene's lanes that have clips (counted as refused when nothing fits). Extending the right scene's first clip head instead is NOT done (deferred).
+- Credits crawl: the block is one frame wide; travel = 2 Ã— width; no extra SVG padding (canvas and SVG share one geometry). Fit timing reaches the full travel on the last frame.
+- Not done here (recorded only): L2 MX5d GR text parse, L3 conform speeds < 0.25 silent in Chromium preview, L6 songBeats offset/trim check.
