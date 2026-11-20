@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-19 by Claude)
-Last commit: (this commit) CE-help-demo-i18n cp2: rough-cut tutorial + roughCutDemo fixture walk (3-point, slip trim, J cut)
-Done: cp1 (COVERAGE footer for develop-present 1.6.17 pages; helpCoverage1617 3/3), cp2 (tutorials/rough-cut-keyboard.md; roughCutDemo.test.ts 4/4; help tests 16/16 incl. offline + Tutorial topics)
-Next action: cp3 i18n: no 1.6.17 string on develop is routed through the catalogue and the fix needs renderer src (Must-not-touch) => blocked; follow-up queued as 0400a3b. Then full npm test + build before final commit, report, log.
-Failing: none
+Last commit: (this commit) CE-help-demo-i18n final: report + STATE; cp2 c0078d68f before it
+Done: cp1 643c21c46 (COVERAGE footer for develop-present 1.6.17 pages; helpCoverage1617 3/3), cp2 c0078d68f (tutorials/rough-cut-keyboard.md; roughCutDemo 4/4; help tests 16/16), full npm test run 2 6155 tests / 6145 pass / 0 fail / 10 skipped, npm run build ok
+Next action: none in this task. cp3 (i18n) blocked by Must-not-touch src; follow-up planning/queue/0400a3b-CE-help-i18n-extract.md (runner-promoted). Demo .montage.json + in-app Open demo project need a src task.
+Failing: none (full npm test run 1 exited 1 with no visible summary; not reproduced in run 2; see report)
 Files in progress (uncommitted): none of mine (other planning/ dirt pre-existing)
 
 # Task
 
-Status: ready
+Status: done
 Model: haiku
 Agents: claude-opus,claude,cursor
 Id: CE-help-demo-i18n
