@@ -1,8 +1,12 @@
 # Session handoff
 
-## Current checkpoint: 1.6.16 QA blocked on design-tokens (2026-11-19)
+## Current checkpoint: 1.6.16 release preparation, private draft (2026-11-20)
 
-QA-1.6.16 (Agent: cursor): gates ran on `6647037c0` after REVIEW + FIX-REVIEW-1.6.16-ml + UIREVIEW + FIX-UIREVIEW. typecheck clean; health baseline updated with cause table (FIX-REVIEW complexity); audit 0; bench 0 fail; build + build:native ok; full npm test 6145 / 6135 pass / 0 fail / 10 skip. qa:ui pr blocking 2 and nightly blocking 2 — product **high** `design-tokens` on `src/renderer/src/preview/engine.ts` burn-in canvas colours (queued `0200z2b-FIX-QA-1.6.16-design-tokens-burnin` + `0200z2z-QA-1.6.16-rerun`; PREP Depends updated). Browser real OS clicks ENVIRONMENT-BLOCKED (Google interstitial / ECONNRESET). Gallery mediums remain in existing hold. Exact next step: FIX-QA-1.6.16-design-tokens-burnin, then QA-1.6.16-rerun, then PREP-1.6.16. Report: [QA-1.6.16](../planning/reports/QA-1.6.16.md).
+PREP-1.6.16 (Agent: cursor): package and lockfile are 1.6.16. Gate basis: [QA-1.6.16-rerun](../planning/reports/QA-1.6.16.md) (`Result: done (drafts)`; product sha `a60d737fa` / FIX `67a0eaaa8` under test after REVIEW-1.6.16 + FIX-REVIEW-1.6.16-ml + FIX-UIREVIEW + FIX-QA-1.6.16-design-tokens-burnin), REVIEW-1.6.16 (H1 fixed in FIX-REVIEW), FIX-QA-1.6.16-design-tokens-burnin. No critical/high open. Medium gallery visual polish remains in queue-hold (not blocking). Full `npm test` at QA: 6145 tests / 6135 pass / 0 fail / 10 skipped; qa:ui pr + nightly blocking 0; typecheck clean; `npm run dist` built `dist-dev/Montage-Maker-Setup-1.6.16.exe`. NSIS installer silent-installed to `%TEMP%\mm-prep-1.6.16-inst`: vault hash match + vault stays dark without `MM_KEY_VAULT`; then silent-uninstalled (owner Programs / Stable AppData untouched). Release notes: [prep report](../planning/reports/PREP-1.6.16.md) and [RELEASE-1.6.16.md](../planning/reports/RELEASE-1.6.16.md). Hardware (Scarlett) and macOS/Linux untested. Exact next step: the runner's `R-release-1.6.16`. Do not publish or run `dist:stable` by hand.
+
+## Current checkpoint: 1.6.16 QA done via rerun (2026-11-20)
+
+QA-1.6.16-rerun (Agent: cursor): after FIX-QA-1.6.16-design-tokens-burnin (`67a0eaaa8`), design-tokens HIGH cleared; qa:ui pr + nightly blocking 0; Result: done (drafts). Report: [QA-1.6.16-rerun](../planning/reports/QA-1.6.16-rerun.md).
 
 ## Current checkpoint: 1.6.15 release preparation, private draft (2026-11-18)
 

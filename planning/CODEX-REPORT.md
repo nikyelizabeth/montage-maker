@@ -1,30 +1,24 @@
-# CODEX-REPORT — QA-1.6.16-rerun
-
-Agent: cursor  
-Result: **done (drafts)**  
-Id: QA-1.6.16-rerun  
-Release: 1.6.16  
-Commit under test: `a60d737fa` (FIX product `67a0eaaa8`)
+# CODEX-REPORT — PREP-1.6.16
+Agent: cursor
+Result: done
 
 ## Journey status
-Full npm test 6145/6135/0 fail/10 skip. qa:ui pr + nightly blocking 0. No journey regressions.
+No journey regressions from this prep (version bump + packaging only). Prior QA-1.6.16-rerun: npm test 6145/6135/0 fail/10 skip; qa:ui blocking 0.
 
 ## What / why
-Cleared the QA-1.6.16 block after FIX-QA-1.6.16-design-tokens-burnin. Re-ran all release gates.
+Release prep for 1.6.16 after QA-1.6.16-rerun `Result: done (drafts)`. Bumped package/lock, wrote RELEASE notes, built Setup-1.6.16.exe, NSIS vault hash + vault-dark check in `%TEMP%`, full npm test, HANDOFF/CHECKLIST.
 
-## Gates
-- typecheck clean
-- health:check OK (no baseline update)
-- audit:release 0
-- bench:budgets 0 failing
-- build + build:native ok
-- npm test 6145 / 6135 pass / 0 fail / 10 skip
-- qa:ui pr: 731/724/2/5 **blocking 0** (design-tokens pass; browser clicks pass)
-- qa:ui nightly: 2873/2853/15/5 **blocking 0** (design-tokens pass; browser clicks pass)
-- test:native / Scarlett: untested
+## Commits
+(see Output after commit)
+
+## Tests
+- typecheck: clean
+- dist: Setup-1.6.16.exe
+- npm test: 6145 / 6135 pass / 0 fail / 10 skip
+- NSIS: HASH_MATCH=True; NEW_VAULT_COUNT=0; uninstall OK
 
 ## Follow-ups
-Gallery mediums remain in existing hold. PREP Depends already include this Id.
+Runner `R-release-1.6.16`.
 
 ## Deviations
-Entry dirty tree (~436 unrelated paths) not committed. No product code touched.
+Only primary display present; used `%TEMP%` (same as PREP-1.6.15). Entry dirty tree not committed.

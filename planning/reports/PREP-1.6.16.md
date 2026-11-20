@@ -1,51 +1,80 @@
-# PREP-1.6.16 — release prep
+# PREP-1.6.16
+Agent: cursor
+Result: done
 
-Agent: cursor  
-Result: **waiting** (2nd wait)  
-Commit under test: n/a (prep not started)  
-Wait commits: `e808731a7` (1st), `40ac54619` (2nd)  
-Date: 2026-11-19  
-Id: PREP-1.6.16
+## What
+- Bumped `package.json` / `package-lock.json` to 1.6.16.
+- Built `dist-dev/Montage-Maker-Setup-1.6.16.exe` via `npm run dist`.
+- Finished the manager NSIS install check: silent install to `%TEMP%\mm-prep-1.6.16-inst`, vault hash + vault-dark without `MM_KEY_VAULT=1`, silent uninstall; owner Programs / Stable AppData untouched.
+- Refreshed docs/HANDOFF.md, docs/CHECKLIST.md (1.6.16 checkpoint), release notes artifact planning/reports/RELEASE-1.6.16.md.
 
-## Journey status
-Not assessed — dependency unmet before any prep step ran.
+## Gate basis (checkpoint 1)
+- QA Id: QA-1.6.16-rerun — planning/reports/QA-1.6.16.md / QA-1.6.16-rerun.md (`Result: done (drafts)`).
+- Also: REVIEW-1.6.16, FIX-REVIEW-1.6.16-ml, FIX-UIREVIEW-FIX-REVIEW-1.6.16-ml, FIX-QA-1.6.16-design-tokens-burnin (`67a0eaaa8`).
+- QA product sha under test: `a60d737fa` / FIX `67a0eaaa8`.
+- Version collision: no `v1.6.16` git tag; no official draft release named 1.6.16 (only private `1.6.16-dev.*` pre-releases). Free to bump.
+- Exact commands proving Depends this session:
+  ```
+  Select-String -Path planning\reports\QA-1.6.16-rerun.md -Pattern "^Result:|^Agent:|^Date:|^Commit"
+  Agent: cursor
+  Result: **done (drafts)**
+  Commit under test: `a60d737fa` / product FIX `67a0eaaa8`
+  Date: 2026-11-20
+  CODEX-LOG: FIX-QA-1.6.16-design-tokens-burnin done (67a0eaaa8); QA-1.6.16-rerun done (drafts) c74a69be5
+  ```
 
-## Checkpoint — dependencies
+## Critical/high check (checkpoint 2)
+- No critical.
+- No high (design-tokens cleared by FIX; qa:ui pr + nightly blocking 0 from QA-1.6.16-rerun).
+- Medium gallery polish remains in queue-hold — not blocking.
 
-| Depend | Status | Evidence |
-|--------|--------|----------|
-| QA-1.6.16 | **not done** | `planning/reports/QA-1.6.16.md` Result: **waiting** (2nd wait); held as `planning/queue-hold/QA-1.6.16-waiting.md`; CODEX-LOG `11212e795` / `15cd78fb2`; no `Result: done (drafts)`; gates never started |
+## Installer / vault check (manager note 2026-11-18 01:20)
+Only one display (primary ultrawide); used `%TEMP%` install path like PREP-1.6.15 (task asked desktop 2/3/4 when available).
 
-Underlying chain still open:
+Commands and results (verbatim):
 
-| Item | Status | Evidence |
-|------|--------|----------|
-| REVIEW-1.6.16 | done | CODEX-LOG `75efb61af` |
-| FIX-REVIEW-1.6.16-ml | **not done** | `Test-Path planning/queue-hold/0200z1m-FIX-REVIEW-1.6.16-ml.md` = True; `Test-Path planning/reports/FIX-REVIEW-1.6.16-ml.md` = False |
-| H1 HIGH (burn-in ranged/part) | **open** | REVIEW report; blocks QA `done` and therefore PREP |
+1. Silent install  
+   `Start-Process Montage-Maker-Setup-1.6.16.exe -ArgumentList '/S',"/D=%TEMP%\mm-prep-1.6.16-inst" -Wait`  
+   `INSTALL_EXIT=0`; exe and `resources\vault\mm-vault.exe` + `.sha256` present.
 
-Per CURRENT-RULES §1 + Goal ("only after QA report says Result: done (drafts)"): Depends not met → `Result: waiting`. This is the **2nd** wait on PREP-1.6.16 (1st: `e808731a7`). No version bump, dist, NSIS install, or npm test started.
+2. Hash match  
+   `EXPECTED=1f64fe5a138822e158f83a804261118d757ea826c8ec638c6c25cf052c5b022f`  
+   `ACTUAL=1f64fe5a138822e158f83a804261118d757ea826c8ec638c6c25cf052c5b022f`  
+   `HASH_MATCH=True`
 
-## Why wait
-Goal forbids prep until QA is `done (drafts)`. QA cannot finish while FIX-REVIEW-1.6.16-ml is held and H1 HIGH remains open. Running prep now would violate the release gate order. Manager rule: two waits on the same Id → auto-hold until dependency is done.
+3. Vault stays dark without `MM_KEY_VAULT`  
+   Launched installed `Montage Maker Dev.exe` with `MONTAGE_USER_DATA`/`MM_DATA` under `%TEMP%\mm-prep-1.6.16-data`, `MM_TEST_WINDOW_MODE=desktop`, `MM_KEY_VAULT` unset.  
+   Pre-existing unrelated `mm-vault` PID 30088 left alone.  
+   `NEW_VAULT_COUNT=0`, `VAULT_CHILD_OF_APP=0`. Test app then killed; temp data removed.
 
-## Prep steps run
-None (version bump, changelog/What's new, `npm run dist`, NSIS vault check, full `npm test`).
+4. Silent uninstall  
+   `Uninstall Montage Maker Dev.exe /S _?=%TEMP%\mm-prep-1.6.16-inst` → `UNINSTALL_EXIT=0`; temp inst/data removed (`INST_REMAINING=False`, `DATA_REMAINING=False`).  
+   `OWNER_PROGRAMS_EXISTS=True`, `OWNER_STABLE_APPDATA_EXISTS=True` (untouched).
 
-## Current version (unchanged)
-`package.json` still `"version": "1.6.15"`.
+## Tests (real output)
+- `npm run typecheck`: clean (`tsc --noEmit`, exit 0; package already `@1.6.16`).
+- `npm run dist`: built `dist-dev/Montage-Maker-Setup-1.6.16.exe` (check-no-tokens OK before/after package).
+- Full `npm test` (once, before this prep's final commit):
+  ```
+  ℹ tests 6145
+  ℹ pass 6135
+  ℹ fail 0
+  ℹ cancelled 0
+  ℹ skipped 10
+  ```
+  No `src/` / `native/` product changes in this prep beyond the version bump.
 
-## Entry dirty tree (NOT committed)
-~430 unrelated dirty paths on entry (shots, queue deletions, reports leftovers, untracked `Testing/`, `native/audio-service/src/PluginHost.cpp.tail.txt`, `vendor/ffmpeg-public-safe/`, etc.). Listed for the log; not staged. Not ours to commit.
-
-## Follow-ups
-1. Manager: hold this PREP (2nd wait) until QA-1.6.16 logs `Result: done (drafts)` (after promoting and completing `queue-hold/0200z1m-FIX-REVIEW-1.6.16-ml.md`, then finishing QA gates).
-2. Do not create FIX-QA / rerun queue files from this wait (no PREP findings).
-3. Agents must not promote queue-hold themselves.
+## Dirty on entry (not committed)
+Large unrelated dirty set (shots, checks, queue leftovers, reports leftovers, deleted ALERT, untracked `Testing/`, `native/audio-service/src/PluginHost.cpp.tail.txt`, `vendor/ffmpeg-public-safe/`, etc.). Listed for the log; not staged. Task forbids packaging those strays.
 
 ## Manager: delete
-none
+None for this prep. Strays remain untracked for the manager: `Testing/`, `PluginHost.cpp.tail.txt`, `vendor/ffmpeg-public-safe/`.
+
+## Follow-ups
+None for prep. Exact next step: runner `R-release-1.6.16`. Public release still blocked on senior-engineer public-build list.
 
 ## Decisions
-- Safest option: wait on unmet Depends rather than bump/package while QA is still waiting and H1 HIGH is open.
-- Status left `ready` (2nd wait on this task Id; expect manager auto-hold).
+- Edited `docs/HANDOFF.md` and `docs/CHECKLIST.md` (draft Owns listed `docs/` paths); same as PREP-1.6.15.
+- Expanded Owns to include `planning/reports/RELEASE-1.6.16.md` (release-auto notes artifact).
+- Did not change `src/shared/whatsNew.ts` / Help › What's new catalogue (still 1.6.9 demo list); RELEASE-1.6.16.md is the release-notes source of truth (same as 1.6.15).
+- Single-display PC: `%TEMP%` install satisfies the vault check without touching owner Programs/Stable.
