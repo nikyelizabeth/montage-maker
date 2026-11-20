@@ -8340,6 +8340,18 @@ button.lib-place.locked:not(:disabled) {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.lib-why {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.lib-sf4-chips {
+  margin-top: 4px;
+}
+.lib-sf4-honesty {
+  margin: 4px 0 0;
+}
 .lib-rows {
   flex: 1;
   min-height: 0;

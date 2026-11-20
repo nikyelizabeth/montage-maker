@@ -166,6 +166,20 @@
     "local": false,
     "menu": []
   },
+  "library.smartSearch": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
+  "library.smartSearchFilters": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "library.analyseMusic": {
     "shortcut": null,
     "also": [],

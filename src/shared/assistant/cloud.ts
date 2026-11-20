@@ -62,6 +62,76 @@ export const OPENAI_COMPATIBLE: CloudAdapter = {
   }
 }
 
+/**
+ * Named OpenAI-compatible connections (same wire adapter / sealed key id `openai-compatible`).
+ * OpenAI, DeepSeek and a custom base URL all speak the chat/completions + /models shape; only the default host differs.
+ */
+export type OpenAiCompatiblePresetId = 'openai' | 'deepseek' | 'custom'
+
+export interface OpenAiCompatiblePreset {
+  id: OpenAiCompatiblePresetId
+  label: string
+  /** Empty for `custom` — the person pastes their own https base. */
+  defaultBaseUrl: string
+  /** Short data-handling notice shown before first send (not legal advice). */
+  dataNotice: string
+}
+
+export const OPENAI_COMPATIBLE_PRESETS: readonly OpenAiCompatiblePreset[] = Object.freeze([
+  {
+    id: 'openai',
+    label: 'OpenAI',
+    defaultBaseUrl: 'https://api.openai.com/v1',
+    dataNotice: 'OpenAI processes requests on OpenAI’s servers under OpenAI’s terms. Review their privacy policy before sending any project text. Montage Mirage never bundles an OpenAI key.'
+  },
+  {
+    id: 'deepseek',
+    label: 'DeepSeek',
+    defaultBaseUrl: 'https://api.deepseek.com/v1',
+    dataNotice: 'DeepSeek processes requests on DeepSeek’s servers under DeepSeek’s terms. Review their privacy policy before sending any project text. Montage Mirage never bundles a DeepSeek key.'
+  },
+  {
+    id: 'custom',
+    label: 'Custom OpenAI-compatible',
+    defaultBaseUrl: '',
+    dataNotice: 'A custom OpenAI-compatible endpoint sends your text to the host you enter. Only use a provider you trust. Public https or this computer (localhost) only.'
+  }
+])
+
+/** GET `{base}/models` for OpenAI-compatible discovery. Key is never in the request object. */
+export function buildOpenAiModelsRequest(baseUrl: string): CloudRequest | null {
+  const cleaned = cleanBaseUrl(baseUrl)
+  if (!cleaned) return null
+  return {
+    url: `${trimSlash(cleaned)}/models`,
+    headers: { accept: 'application/json' },
+    keyHeader: { name: 'authorization', prefix: 'Bearer ' },
+    body: ''
+  }
+}
+
+/** OpenAI-compatible `{ data: [{ id }] }` list → unique sorted model ids. Null when the shape is wrong. */
+export function parseOpenAiModelsList(json: unknown): string[] | null {
+  const data = (json as { data?: unknown } | null)?.data
+  if (!Array.isArray(data)) return null
+  const ids: string[] = []
+  for (const row of data) {
+    const id = row && typeof row === 'object' ? (row as { id?: unknown }).id : null
+    if (typeof id !== 'string') continue
+    const t = id.trim()
+    if (t && t.length <= 200 && /^[A-Za-z0-9._:/-]+$/.test(t)) ids.push(t)
+  }
+  return [...new Set(ids)].sort((a, b) => a.localeCompare(b))
+}
+
+export type OpenAiCompatFailCode = 'nokey' | 'no-opt-in' | 'endpoint-blocked' | 'unreachable' | 'format' | 'unavailable'
+export type OpenAiCompatTestResult =
+  | { ok: true; status: number; models: string[] }
+  | { ok: false; code: OpenAiCompatFailCode; message: string }
+export type OpenAiCompatModelsResult =
+  | { ok: true; models: string[]; fromCache: boolean; baseUrl: string }
+  | { ok: false; code: OpenAiCompatFailCode; message: string }
+
 export const ANTHROPIC: CloudAdapter = {
   id: 'anthropic',
   label: 'Anthropic',

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Suggester, type SuggesterDeps } from '../src/main/library/suggestions'
+import {
+  Suggester,
+  explainSf4Match,
+  matchesSf4Attributes,
+  parseSf4SearchQuery,
+  type SuggesterDeps
+} from '../src/main/library/suggestions'
 import type { LibraryStore } from '../src/main/library/store'
 import { VEC_DIM, cosine, quantise } from '../src/main/library/vectors'
 import { modelKey } from '../src/main/index/semantic'
@@ -326,4 +332,46 @@ test('SF-4: analyser honesty + lock clear; index entry uses user face groups onl
   assert.equal(entry.signals.ocr, undefined)
   assert.equal(entry.signals.objects, undefined)
   assert.ok(entry.unavailable.includes('ocr'))
+})
+
+test('SF-4 search: parse attributes, why-matched, explainSearch skips locked; unavailable never claimed', () => {
+  const q = parseSf4SearchQuery('beach colour:dark motion:calm face:Band scenes')
+  assert.equal(q.words, 'beach')
+  assert.equal(q.colour, 'dark')
+  assert.equal(q.motion, 'calm')
+  assert.equal(q.faceGroup, 'Band')
+  assert.equal(q.scenes, true)
+
+  const { sug, store, plain, lock } = setup()
+  const a = plain.assets.find((x) => x.id === 'n1')!
+  a.title = 'beach walk'
+  a.analysis = {
+    ...(a.analysis as MediaAnalysis),
+    brightness: { mean: 0.15, label: 'dark' },
+    pace: 'calm',
+    faceGroups: ['Band'],
+    scenes: [0, 2.5, 5],
+    semantic: { model: KEY, tags: ['beach', 'sand'], at: '' }
+  }
+  const entry = sug.indexEntry(a)
+  assert.equal(matchesSf4Attributes(entry, q), true)
+  const why = explainSf4Match(entry, q, { titleHit: true })
+  assert.ok(why.some((w) => /title/i.test(w)))
+  assert.ok(why.some((w) => /colour: dark/i.test(w)))
+  assert.ok(why.some((w) => /motion: calm/i.test(w)))
+  assert.ok(why.some((w) => /face group: Band/i.test(w)))
+  assert.ok(why.some((w) => /scenes/i.test(w)))
+  assert.ok(why.some((w) => /tags:.*beach/i.test(w)))
+  assert.ok(!why.some((w) => /ocr|objects/i.test(w)), 'never claim unavailable analysers')
+
+  const hits = sug.explainSearch(store, 'colour:dark face:Band')
+  assert.ok(hits.some((h) => h.id === 'n1' && h.why.some((w) => /colour: dark/i.test(w))))
+  assert.ok(sug.lastAnalyserReports()?.some((r) => r.signal === 'ocr' && !r.available))
+
+  // Give the protected item matching colour so lock filtering is meaningful.
+  const p = store.openIndexes().find((ix) => ix.domain)?.assets.find((x) => x.id === 'p1')
+  if (p) p.analysis = { ...(p.analysis as MediaAnalysis), brightness: { mean: 0.1, label: 'dark' } }
+  assert.ok(sug.explainSearch(store, 'colour:dark').some((h) => h.id === 'p1'))
+  lock.v = true
+  assert.ok(!sug.explainSearch(store, 'colour:dark').some((h) => h.id === 'p1'), 'locked area contributes nothing')
 })

@@ -9,6 +9,116 @@ import { sf4AnalyserReports, type Sf4AnalyserReport } from '../../shared/mediaIn
 import type { LibraryStore } from './store'
 import type { QVec } from './vectors'
 
+// ---- SF-4 search explain (keep aligned with renderer `librarySf4Search.ts`) ----------------------------------------
+
+/** Parsed Library smart-search query (free words + optional SF-4 attribute filters). */
+export interface Sf4SearchQuery {
+  words: string
+  colour?: 'dark' | 'bright'
+  motion?: 'calm' | 'busy' | 'moderate'
+  faceGroup?: string
+  scenes?: boolean
+  speech?: boolean
+}
+
+const SF4_COLOUR = new Set(['dark', 'bright'])
+const SF4_MOTION = new Set(['calm', 'busy', 'moderate'])
+
+const sf4Take = (raw: string, key: string): string | undefined => {
+  const m = raw.match(new RegExp(`(?:^|\\s)${key}:([^\\s]+)`, 'i'))
+  return m?.[1]
+}
+
+/** Parse `colour:dark motion:calm face:Band scenes speech …free words…`. */
+export function parseSf4SearchQuery(text: string): Sf4SearchQuery {
+  const raw = (text ?? '').trim()
+  if (!raw) return { words: '' }
+  let rest = raw
+  const colourRaw = sf4Take(rest, '(?:colour|color)')
+  const motionRaw = sf4Take(rest, '(?:motion|pace)')
+  const faceRaw = sf4Take(rest, '(?:face|face-group|person)')
+  const scenes = /(?:^|\s)scenes?(?:\s|$)/i.test(rest)
+  const speech = /(?:^|\s)speech(?:\s|$)/i.test(rest)
+  rest = rest
+    .replace(/(?:^|\s)(?:colour|color):[^\s]+/gi, ' ')
+    .replace(/(?:^|\s)(?:motion|pace):[^\s]+/gi, ' ')
+    .replace(/(?:^|\s)(?:face|face-group|person):[^\s]+/gi, ' ')
+    .replace(/(?:^|\s)scenes?(?:\s|$)/gi, ' ')
+    .replace(/(?:^|\s)speech(?:\s|$)/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  const colour = colourRaw && SF4_COLOUR.has(colourRaw.toLowerCase()) ? (colourRaw.toLowerCase() as 'dark' | 'bright') : undefined
+  const motion = motionRaw && SF4_MOTION.has(motionRaw.toLowerCase()) ? (motionRaw.toLowerCase() as 'calm' | 'busy' | 'moderate') : undefined
+  const faceGroup = faceRaw?.trim() || undefined
+  return {
+    words: rest,
+    ...(colour ? { colour } : {}),
+    ...(motion ? { motion } : {}),
+    ...(faceGroup ? { faceGroup } : {}),
+    ...(scenes ? { scenes: true } : {}),
+    ...(speech ? { speech: true } : {})
+  }
+}
+
+export function sf4QueryHasAttributes(q: Sf4SearchQuery): boolean {
+  return !!(q.colour || q.motion || q.faceGroup || q.scenes || q.speech)
+}
+
+/** Whether an SF-4 index entry satisfies attribute filters (AND). */
+export function matchesSf4Attributes(entry: Sf4IndexEntry, q: Sf4SearchQuery): boolean {
+  if (!sf4QueryHasAttributes(q)) return true
+  const s = entry.signals
+  if (q.colour && s.colour !== q.colour) return false
+  if (q.motion) {
+    const m = s.motion
+    if (!m) return false
+    if (q.motion === 'busy' && !(m === 'busy' || m === 'activity')) return false
+    if (q.motion === 'calm' && m !== 'calm') return false
+    if (q.motion === 'moderate' && m !== 'moderate') return false
+  }
+  if (q.scenes && !(s.scenes && s.scenes.length > 0)) return false
+  if (q.speech && !(s.speech && s.speech.trim())) return false
+  if (q.faceGroup) {
+    const needle = q.faceGroup.toLowerCase()
+    if (!(s.faceGroups ?? []).some((g) => g.toLowerCase().includes(needle))) return false
+  }
+  return true
+}
+
+export type Sf4ExplainOpts = { titleHit?: boolean; meaningHit?: boolean }
+
+/** Short “why matched” lines from an SF-4 index entry (never claims unavailable OCR/objects). */
+export function explainSf4Match(entry: Sf4IndexEntry, q: Sf4SearchQuery, opts: Sf4ExplainOpts = {}): string[] {
+  const why: string[] = []
+  const s = entry.signals
+  if (opts.titleHit) why.push('Matched title, file name or tags')
+  if (opts.meaningHit) why.push('Similar by meaning')
+  if (q.colour && s.colour === q.colour) why.push(`Matched colour: ${s.colour}`)
+  if (q.motion && s.motion) {
+    if (q.motion === 'busy' && (s.motion === 'busy' || s.motion === 'activity')) why.push('Matched motion: busy')
+    else if (s.motion === q.motion) why.push(`Matched motion: ${s.motion}`)
+  }
+  if (q.scenes && s.scenes?.length) why.push(`Matched scenes (${s.scenes.length} change${s.scenes.length === 1 ? '' : 's'})`)
+  if (q.speech && s.speech) why.push('Matched speech transcript')
+  if (q.faceGroup && s.faceGroups?.length) {
+    const needle = q.faceGroup.toLowerCase()
+    const hit = s.faceGroups.find((g) => g.toLowerCase().includes(needle))
+    if (hit) why.push(`Matched face group: ${hit}`)
+  }
+  const words = q.words.toLowerCase().split(/\s+/).filter(Boolean)
+  if (words.length && s.semanticTags?.length) {
+    const tags = s.semanticTags.filter((t) => words.some((w) => t.toLowerCase().includes(w)))
+    if (tags.length) why.push(`Matched tags: ${tags.slice(0, 4).join(', ')}`)
+  }
+  if (!why.length && (q.words || sf4QueryHasAttributes(q))) why.push('Matched analysis terms')
+  return why
+}
+
+export interface Sf4SearchHit {
+  id: string
+  why: string[]
+}
+
 /**
  * Suggestions, "Sort new items automatically" and smart collections of the Library (AI plan S2).
  *
@@ -304,5 +414,44 @@ export class Suggester {
       if (sem && sem.model === key && !sem.failed) for (const t of sem.tags) out.set(t, (out.get(t) ?? 0) + 1)
     }
     return out
+  }
+
+  /**
+   * SF-4 search explain over open areas only: attribute filters + why-matched lines.
+   * Free words still go through `queryAssets` (title / tags / analysisTerms); meaning ids are optional.
+   * Locked areas contribute nothing. Records analyser honesty (cleared by `clear` on lock).
+   */
+  explainSearch(s: LibraryStore, text: string, meaningIds: string[] = []): Sf4SearchHit[] {
+    this.sf4Reports = sf4AnalyserReports()
+    const parsed = parseSf4SearchQuery(text)
+    const open = this.open(s)
+    const assets = open.flatMap((ix) => ix.assets.filter((a) => !a.missing && !a.moving))
+    const view = { assets, folders: [], collections: [], recent: [] }
+    const wordsForExact = parsed.words || (sf4QueryHasAttributes(parsed) ? '' : text.trim())
+    const exact = wordsForExact
+      ? queryAssets(view, { ...DEFAULT_QUERY, words: wordsForExact, sort: 'imported', desc: true })
+      : sf4QueryHasAttributes(parsed)
+        ? assets
+        : []
+    const exactIds = new Set(exact.map((a) => a.id))
+    const meaning = new Set(meaningIds.filter((id) => !exactIds.has(id)))
+    const pool = new Map(assets.map((a) => [a.id, a]))
+    const ordered: Asset[] = [
+      ...exact,
+      ...[...meaning].map((id) => pool.get(id)).filter((a): a is Asset => !!a)
+    ]
+    // Attribute-only search: every open asset that matches filters.
+    const candidates = ordered.length ? ordered : sf4QueryHasAttributes(parsed) ? assets : []
+    const hits: Sf4SearchHit[] = []
+    for (const a of candidates) {
+      const entry = buildSf4IndexEntry(a.id, a.analysis)
+      if (!matchesSf4Attributes(entry, parsed)) continue
+      const why = explainSf4Match(entry, parsed, {
+        titleHit: exactIds.has(a.id),
+        meaningHit: meaning.has(a.id)
+      })
+      hits.push({ id: a.id, why })
+    }
+    return hits
   }
 }

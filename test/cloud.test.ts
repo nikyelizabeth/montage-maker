@@ -5,17 +5,29 @@ import { mkdtempSync, rmSync, readFileSync, existsSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { sealText, setDataDir, setSealer } from '../src/main/platform'
-import { CLOUD_FILE, CloudClient, listCloudKeyProviders, removeCloudKey, saveCloudKey } from '../src/main/ai/cloud'
+import {
+  CLOUD_FILE,
+  CloudClient,
+  listCloudKeyProviders,
+  listOpenAiCompatibleModels,
+  OPENAI_MODELS_CACHE_FILE,
+  removeCloudKey,
+  saveCloudKey,
+  testOpenAiCompatibleConnection
+} from '../src/main/ai/cloud'
 import {
   ANTHROPIC,
   CLOUD_ADAPTERS,
   CLOUD_DIALOG_MAX,
   GEMINI,
   OPENAI_COMPATIBLE,
+  OPENAI_COMPATIBLE_PRESETS,
   buildCloudMessages,
+  buildOpenAiModelsRequest,
   cleanBaseUrl,
   cleanCloudConfig,
   outgoingText,
+  parseOpenAiModelsList,
   type CloudAdapter,
   type CloudProviderId
 } from '../src/shared/assistant/cloud'
@@ -357,4 +369,94 @@ test('endpoint policy: saveCloudKey refuses a private https endpoint; Test conne
   assert.equal(calls, 0)
   assert.deepEqual(await testEndpointConnection('https://api.example.com/v1', { optIn: true, fetch: f }), { ok: true, status: 200 })
   assert.equal(calls, 1)
+})
+
+// ---- AI-openai: OpenAI-compatible connection test + model list ----
+
+async function fakeModels(
+  reply: (req: http.IncomingMessage) => unknown
+): Promise<{ url: string; hits: http.IncomingMessage[]; close: () => void }> {
+  const hits: http.IncomingMessage[] = []
+  const srv = http.createServer((req, res) => {
+    hits.push(req)
+    if (req.method !== 'GET' || !req.url?.endsWith('/models')) {
+      res.statusCode = 404
+      res.end('no')
+      return
+    }
+    const body = reply(req)
+    res.setHeader('content-type', 'application/json')
+    res.end(JSON.stringify(body))
+  })
+  await new Promise<void>((r) => srv.listen(0, '127.0.0.1', r))
+  const port = (srv.address() as { port: number }).port
+  return { url: `http://127.0.0.1:${port}/v1`, hits, close: () => srv.close() }
+}
+
+test('AI-openai: presets + /models request/parse shapes (no key on the wire object)', () => {
+  assert.deepEqual(
+    OPENAI_COMPATIBLE_PRESETS.map((p) => p.id),
+    ['openai', 'deepseek', 'custom']
+  )
+  assert.ok(OPENAI_COMPATIBLE_PRESETS.find((p) => p.id === 'deepseek')!.dataNotice.includes('DeepSeek'))
+  const req = buildOpenAiModelsRequest('https://api.deepseek.com/v1/')
+  assert.equal(req?.url, 'https://api.deepseek.com/v1/models')
+  assert.equal(req?.keyHeader.name, 'authorization')
+  assert.equal(req?.body, '')
+  assert.deepEqual(parseOpenAiModelsList({ data: [{ id: 'gpt-x' }, { id: 'a' }, { id: 'gpt-x' }, { id: ' bad!' }] }), ['a', 'gpt-x'])
+  assert.equal(parseOpenAiModelsList({ data: 'nope' }), null)
+  assert.equal(buildOpenAiModelsRequest('http://example.com/v1'), null)
+})
+
+test('AI-openai: connection test refuses no-opt-in, missing key, blocked endpoint; succeeds with /models', async () => {
+  await removeCloudKey()
+  let calls = 0
+  const f = (async () => {
+    calls++
+    return new Response(JSON.stringify({ data: [{ id: 'm1' }] }), { status: 200 })
+  }) as typeof fetch
+  assert.equal((await testOpenAiCompatibleConnection({ optIn: false, baseUrl: 'https://api.example.com/v1', key: KEY, fetch: f })).ok, false)
+  assert.equal((await testOpenAiCompatibleConnection({ optIn: true, baseUrl: 'https://api.example.com/v1', fetch: f }) as any).code, 'nokey')
+  assert.equal((await testOpenAiCompatibleConnection({ optIn: true, baseUrl: 'https://192.168.1.5/v1', key: KEY, fetch: f }) as any).code, 'endpoint-blocked')
+  assert.equal(calls, 0)
+  const fSrv = await fakeModels(() => ({ data: [{ id: 'gpt-a' }, { id: 'gpt-b' }] }))
+  const ok = await testOpenAiCompatibleConnection({ optIn: true, baseUrl: fSrv.url, key: KEY })
+  assert.equal(ok.ok, true)
+  assert.equal(ok.ok && ok.status, 200)
+  assert.deepEqual(ok.ok && ok.models, ['gpt-a', 'gpt-b'])
+  assert.equal(fSrv.hits[0]!.headers.authorization, `Bearer ${KEY}`)
+  fSrv.close()
+})
+
+test('AI-openai: model list is opt-in, cached per profile data folder, never stores the key', async () => {
+  await removeCloudKey()
+  const fSrv = await fakeModels(() => ({ data: [{ id: 'deepseek-chat' }, { id: 'deepseek-reasoner' }] }))
+  await saveCloudKey({ provider: 'openai-compatible', baseUrl: fSrv.url, model: 'deepseek-chat' }, KEY)
+  assert.equal((await listOpenAiCompatibleModels({ optIn: false, refresh: true }) as any).code, 'no-opt-in')
+  const first = await listOpenAiCompatibleModels({ optIn: true, refresh: true })
+  assert.equal(first.ok, true)
+  assert.equal(first.ok && first.fromCache, false)
+  assert.deepEqual(first.ok && first.models, ['deepseek-chat', 'deepseek-reasoner'])
+  assert.equal(fSrv.hits.length, 1)
+  const second = await listOpenAiCompatibleModels({ optIn: false })
+  assert.equal(second.ok, true)
+  assert.equal(second.ok && second.fromCache, true)
+  assert.deepEqual(second.ok && second.models, ['deepseek-chat', 'deepseek-reasoner'])
+  assert.equal(fSrv.hits.length, 1, 'cache hit does not re-fetch')
+  const cacheRaw = readFileSync(join(dir, OPENAI_MODELS_CACHE_FILE), 'utf8')
+  assert.equal(cacheRaw.includes(KEY), false)
+  assert.ok(cacheRaw.includes('deepseek-chat'))
+  const other = mkdtempSync(join(tmpdir(), 'mm-cloud-models-'))
+  try {
+    setDataDir(other)
+    const miss = await listOpenAiCompatibleModels({ optIn: false, baseUrl: fSrv.url, key: KEY })
+    assert.equal(miss.ok, false, 'another profile has no shared cache')
+    assert.equal(!miss.ok && miss.code, 'no-opt-in')
+  } finally {
+    setDataDir(dir)
+    rmSync(other, { recursive: true, force: true })
+  }
+  assert.equal((await mk({ usable: () => false }).c.testOpenAiCompatible({ optIn: true, baseUrl: fSrv.url, key: KEY }) as any).code, 'unavailable')
+  fSrv.close()
+  await removeCloudKey()
 })
