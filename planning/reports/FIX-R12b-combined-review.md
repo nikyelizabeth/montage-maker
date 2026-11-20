@@ -143,3 +143,14 @@ Tests: test/modulationFollower.test.ts, test/modulationFollowerDialog.test.tsx, 
 test/insertEditor.test.tsx.
 Checks: uireview-mixer-modulation-follower.mjs, strip-multiband.mjs, mixer-snapshots.mjs, reference-match.mjs, lib/fresh.mjs.
 Help: docs/help/music/{modulation,strip-multiband,mixer-snapshots,reference-match}.md + images, offline help regenerated.
+
+## Re-promotion note (2026-11-20, Agent: claude-opus)
+The runner promoted this task again after completion (logged done 2026-11-16). Verified, no code change:
+- cp1+cp5 7ba1a238d, cp2 67772ddc2, cp3 b74eb3a77, cp4 acb593b67 are on develop (`git merge-base --is-ancestor acb593b67 HEAD`
+  exit 0); the low polish items were done since by lane B 0db6fcf29 (POLISH-R12b-combined-review).
+- `node --import ./test/ts-hooks.mjs --test` modulationFollower, modulationFollowerDialog, modulation, multibandEditor,
+  mixerSnapshot, mixerSnapshotTemplates, referenceMatch, offlineHelp: tests 64, pass 64, fail 0.
+- `npm run typecheck`: clean.
+- Entry tree was dirty (planning/app shots/checks, docs/HEALTH.md, docs/journeys/results, queue deletions); not touched,
+  not committed.
+Result: done (no new follow-up).

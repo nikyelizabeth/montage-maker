@@ -1,43 +1,64 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: 67c764d6d R12b-EP2-follower-effect-targets cp3+cp4 (re-promotion verification commit follows)
-Done: cp1, cp2 (81de0e566), cp3, cp4 (67c764d6d); re-verified 58/58 modulation*/followerWire, typecheck clean
-Next action: none; task done (re-promoted after completion)
+Last commit: acb593b67 FIX-R12b-combined cp4 (task work); this session adds the re-promotion note only
+Done: cp1, cp2, cp3, cp4, cp5, cp6 (all, 2026-11-16); re-verified 2026-11-20 (64/64 tests, typecheck clean)
+Next action: none — task done; runner promotes the next queue file.
 Failing: none
-Files in progress (uncommitted): none (entry tree dirt in planning/app, docs/HEALTH.md, docs/journeys/results is not this task's)
+Files in progress (uncommitted): none (unrelated pre-existing dirty paths left untouched)
 
+# Task
 Status: done
-Overlap-ok: yes (1.6.12 audio/native work)
+Overlap-ok: yes (combined review fix)
 Model: opus
 Agents: claude-opus
-Id: R12b-EP2-follower-effect-targets
+Id: FIX-R12b-combined-review
 Release: 1.6.12
 Lane: A
 Size: medium
-Depends: R12b-EP2-modulation-follower-engine
-Owns: native/audio-service/src/RtEngine.h, native/audio-service/src/Main.cpp, native/audio-service/test/rt_test.cpp, src/shared/audioGraph.ts, src/shared/audioProtocol.ts, src/shared/audioPlayback.ts, src/shared/music/modulat*, src/shared/music/stemsKey.ts, src/renderer/**/music/**/modulat*, test/**/modulat*, test/**/follower*, docs/help/music/modulation*, planning/reports/R12b-EP2-follower-effect-targets.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; src/shared/automation/** (SECREVIEW); GPL SDKs
-Patent: none known
-Tests: npm run typecheck; test/modulation*.test.ts; test/follower*.test.ts; npm run test:rt at 0/1/3 workers; full npm test + npm run build before the last commit
+Depends: UIREVIEW-R12b-combined-modulation-multiband-snapshots-refmatch
+Owns: src/renderer/src/components/music/modulationPanel.tsx, src/shared/music/modulation.ts, src/renderer/src/components/music/fx/multibandVisual.tsx, src/renderer/src/components/music/fx/multibandModel.ts, src/renderer/src/components/music/fx/InsertEditor.tsx (multiband layout only), src/renderer/src/components/music/snapshotPanel.tsx, src/renderer/src/components/music/referenceMatchPanel.tsx, src/renderer/src/styles (only the modulation / multiband / snapshot / reference-match selectors), planning/app/checks/uireview-mixer-modulation*.mjs, planning/app/checks/strip-multiband.mjs, planning/app/checks/mixer-snapshots.mjs, planning/app/checks/reference-match.mjs, planning/app/checks/lib/fresh.mjs (H1 only), planning/app/shots/*modulation*, planning/app/shots/*multiband*, planning/app/shots/*snapshots*, planning/app/shots/reference-match*, docs/help/music/modulation.md, docs/help/music/strip-multiband.md, docs/help/music/mixer-snapshots.md, docs/help/music/reference-match.md, docs/help/music/images/*, src/shared/offlineHelpPages.generated.ts, test/ (tests for the changed pure logic), planning/reports/FIX-R12b-combined-review.md
+Must-not-touch: native/, engine behaviour of modulation / multiband / snapshots / reference match, project format, command ids
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/<modulation*|multiband*|mixerSnapshot*|referenceMatch*|offlineHelp>.test.ts; full npm test once before the last commit (CSS changes)
 
-# Goal
-Follow-up of R12b-EP2-modulation-follower-engine (report planning/reports/R12b-EP2-modulation-follower-engine.md; design
-section there): extend the engine audio follower beyond track volume / pan, and keep stems faithful.
+## Goal
+Fix every medium finding of planning/reports/UIREVIEW-R12b-combined-1.md in one task. Read that report first (tables per feature).
+No board exists; follow docs/spec/ux-guidelines.md and the shared components/tokens. No re-review round (no high finding):
+self-check with shots and a difference table in the report.
+
+## Platform fit
+Reuses: shared Notice, MenuButton/Popover, Segmented, Knob, table styles. Registers: nothing new (no command ids). Specialised:
+multiband per-band rows. New shared pattern: none.
 
 ## Checkpoints
-1. Built-in effect targets (insertMix / insertParam): the follower value joins the built-in chain's 64-sample parameter grid
-   (kInsertAutoGrid) with the same combine rule; wire = `follow.prop` 2 insertMix / 3 insertParam + `pos` / `param` (new
-   protocol version, field-level). Done when rt_test shows a follower opening a filter (insertParam) bit-identical at
-   64/128/333/480 blocks and 0/1/3 workers, offline == real-time, no allocation.
-2. Master volume as a follower target (all tracks are earlier than the master). Done when rt_test ducks the master from a
-   track with the same checks.
-3. Stems: a stem render that leaves the follower source out still plays the follower movement (stemsKey: play the source
-   key-only, as sidechain keys do). Done when a stem test shows the ducked target in its stem equals the full mix's target.
-4. Control plane + help: notices updated, dialog offers the new targets, help Limits updated, offline help regenerated.
-Plugin parameter targets stay out (plugin parameter queue timing needs its own design + senior-engineer review).
+1. Follower (F1-F3). F1: the Modulate picker and target names use the effect display name (as the editor/strip uses, e.g.
+   "High-pass"), never the internal type id (`modTargetOptions` label in src/shared/music/modulation.ts). F2: a follower's
+   picker does not offer its own source track nor targets the follower cannot play (the "plays before" rule), except the
+   master; keep the existing notice for stored assignments. F3: the "plays before" notice uses the same boxed notice as the
+   removed-source notice. Done when: a unit test covers F1/F2 labels/filtering, uireview-mixer-modulation-follower.mjs
+   asserts no `highpass` in the picker and no `Kick Â· ` option on a Kick follower, and the re-shot cards are Read.
+2. Multiband (M1-M3). M1: frequency labels on the drawing (e.g. 100 Hz, 1 kHz, 10 kHz ticks) and each crossover value at its
+   line. M2: one row per band with a "Band n" header (threshold, ratio, attack, release, gain) and the crossovers in their own
+   row; no crossover knob in a band row. M3: the drawing keeps its width whether or not GR shows a value (reserve the meter
+   column). Done when strip-multiband.mjs shoots 3 and 5 bands + GR at 1366x768 in all 7 themes, measures drawing width with
+   and without GR (equal Â±1 px), adds a real-key Tab walk across Bands (focus ring visible), and the shots are Read.
+3. Snapshots (S1-S2). S1: "Snapshots" opens from the shared menu button (same chrome as the mixer's "â€¦"/view menus, space
+   after the caret). S2: the panel gets the popover elevation (shadow) and is placed so it does not cover the mixer header
+   row; toasts stay above popovers or the panel avoids the toast area. Done when mixer-snapshots.mjs adds a shot with 8 saved
+   snapshots (panel scrolls inside 70vh), a Tab walk through the panel (rings visible), all 7 themes Read.
+4. Reference match (R1-R3). R1: comparison table rows left-aligned regular weight with a header row (like the snapshot Compare
+   table). R2: each move shows one short line inline; the explanation goes behind the row's "?" / tooltip (help text out of
+   the way); drop the bullets next to the tick boxes. R3: reference-match.mjs also shoots the top of the box (reference / mix
+   lines, Choose referenceâ€¦, Capture mix while playing, Mix from fileâ€¦) before and during capture, in all 7 themes.
+   Done when the shots are Read and the capture next step is judged in the report.
+5. Harness H1: the follower check reports `win [1285,700]` for both 1366x768 and 1440x900. Find why MM_TEST_WINDOW_SIZE does
+   not resize in desktop mode (planning/app/checks/lib/fresh.mjs or the main-process test hook); if the fix is outside Owns,
+   write it in the report under "Manager" instead. Done when a 1440x900 run reports a larger inner size, or the cause is
+   documented.
+6. Help: update the four help pages' shots where the UI changed (`npm run help:shot`), regenerate offline help, offlineHelp
+   tests pass. Report planning/reports/FIX-R12b-combined-review.md with a difference table (element | review | app now |
+   fixed/reason) and a UI self-review section.
 
-## Manager decisions (carried over)
-- Follower source must be an EARLIER track (mix order), like sidechain keys; detection once per block per edge; envelope
-  handed over on graph swaps; play-from-stop / locate reset the envelope (live == offline).
-- Combine rule clamp(lo, hi, centre + sum depth * response(out)); folded drivers' lane is clamped first, then the follower
-  adds (documented deviation).
-- Level mapping -60..0 dBFS -> 0..1 on a 32-sample content grid (peak detector).
+## Manager decisions (from the combined review, claude-opus)
+- No new command id for Reference match (stays under music.masteringPanel).
+- Per-strip snapshot A/B stays in the menu (strip entry = polish in queue-hold).
+- Low polish items are in planning/queue-hold/3713a2p-POLISH-R12b-combined-review.md; do not do them here.
+- One review round only: no UIREVIEW after this fix.
