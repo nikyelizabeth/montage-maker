@@ -1,40 +1,36 @@
 ﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: be291f5dc FIX-DAW-E9b-review: stale re-promotion closed, already done 2026-11-12 (875334594; review PASS 0466fceee); STATE and Status done (claude-opus)
-Done: stale re-promotion closed. UIREVIEW-DAW-E9b-fix was finished 2026-11-12 in 0466fceee (report planning/reports/UIREVIEW-DAW-E9b-fix.md, Result: done, Verdict: PASS, last review round; 10 shots + 2 help images read; new low N1-N3 held in planning/queue-hold/3580b1c-FIX-DAW-E9b-polish.md, which exists). Checkpoints 1-3 below are covered by that commit.
-Next action: none; runner picks the next queue file.
+Last commit: 91eddd3d4 UIREVIEW-DAW-E9b-fix: stale re-promotion closed, already done 2026-11-12 (0466fceee, PASS); STATE and Status done (claude-opus)
+Done: stale re-promotion closed. UIREVIEW-DAW-E10 was finished 2026-11-12 in 5ff62130f (report planning/reports/UIREVIEW-DAW-E10.md: Agent claude-opus, Result: done, Verdict FAIL, 0 high/3 medium/7 low; fix 35851a + review 35851b queued). Fix round done in 4b328a3f3 (FIX-DAW-E10-review) and last review in c17ecc4cd (UIREVIEW-DAW-E10-fix, FAIL last round, polish held in queue-hold/35851c-FIX-DAW-E10-polish.md, which exists). Checkpoints 1-3 below are covered by those commits.
+Next action: none; runner picks the next queue file. Manager: delete planning/queue/35851a-FIX-DAW-E10-review.md and planning/queue/35851b-UIREVIEW-DAW-E10-fix.md (both already done 4b328a3f3 / c17ecc4cd; they will otherwise be re-promoted stale).
 Failing: none (no code changed; no tests run for this closure)
-Files in progress (uncommitted): none of mine. Pre-existing dirty paths (CODEX-LOG.md, planning/app/checks/*, planning/app/shots/*, deleted ALERT-A-stray-renderer-music-folder.md, etc.) left uncommitted.
+Files in progress (uncommitted): none of mine. Pre-existing dirty paths (CODEX-LOG.md, CODEX-TASK.md history, planning/app/checks/*, planning/app/shots/*, deleted ALERT-A-stray-renderer-music-folder.md, etc.) left uncommitted.
 
 # Task
 
 Status: done
-Output: already done 2026-11-12 (0466fceee)
+Output: already done 2026-11-12 (5ff62130f; fix 4b328a3f3; last review c17ecc4cd)
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-DAW-E9b-fix
+Id: UIREVIEW-DAW-E10
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: FIX-DAW-E9b-review
-Owns: planning/reports/UIREVIEW-DAW-E9b-fix.md, planning/reports/fidelity (review images only)
+Depends: DAW-E10
+Owns: planning/reports/UIREVIEW-DAW-E10.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
 Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this fix; review it strictly and independently. Screen: Music Studio, Clip tab, "Stretch & pitch" group with warp-marker rows.
-Previous review: planning/reports/UIREVIEW-DAW-E9b.md (3 medium, 4 low). Fix report: planning/reports/FIX-DAW-E9b-review.md.
-Evidence: planning/app/shots/daw-e9-stretch-edited-1366x768.png, daw-e9-stretch-mirage-1440x900.png, daw-e9-stretch-{mirage,studio,hardware,light,gray,pink,hc}-1366x768.png, daw-e9-stretch-focus-mirage-1366x768.png; help page docs/help/music/time-stretch.md + images/clip-stretch.png, clip-stretch-warp.png. If a shot is missing, re-run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/daw-e9-stretch.mjs` (after `npm run build`).
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review strictly and independently. Screens: Music Studio Arrange view, Takes panel (comp regions: Previous take, Next take, Remove region, keyboard Up/Down/Delete) and Clip inspector > Pitch correction group (Scale, Key, Amount, Speed, Apply pitch correction, Remove correction), plus the New Music Project template choice "Vocal recording (3 tracks)".
+No board exists for these controls; compare with the neighbouring shared controls (Stretch & pitch group, Takes panel) for consistency and judge usability.
+Evidence: planning/reports/DAW-E10.md, planning/app/shots/daw-e10-comp.png (Mirage, 1920x1080), docs/help/music/images/comp-regions.png. Take what is missing with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/daw-e10-comp.mjs` (extend it for the Pitch correction group shot) in ALL themes (mirage, studio, hardware, light, gray, pink, high contrast) at 1366x768 and 1440x900.
 
-UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): alignment of the marker row with the main row; look-alike buttons; unique accessible names; small-window (1366x768) usability after Add marker; number format consistency; wording matches the help page; all 7 themes readable; keyboard/focus.
+UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): duplicate controls; look-alike buttons with different behaviour (Remove region vs Clear comp vs Remove correction vs Remove stretch); priority tiers; unclear labels (Speed 0 slow, 100 instant); command registry / Ctrl K access (none yet for comp region or pitch correction: judge whether needed); next step obvious; 1366x768 usability; keyboard and focus; accessible names unique.
 
 ## Checkpoints
-1. Read EVERY listed shot and both help images yourself. Done when: each is listed in the report as read.
-2. Write planning/reports/UIREVIEW-DAW-E9b-fix.md: verdict PASS or FAIL, table element | previous review | now | difference | severity, covering the 7 items of UIREVIEW-DAW-E9b plus the must-not-regress items (heading "Stretch & pitch", "Remove stretch", input + Apply + summary visible at 1366x768, focus ring). Done when: every row has a severity or "fixed".
-3. Review-loop cap (manager 2026-11-10 04:20): this is the LAST review round. Do NOT queue a fix task in planning/queue; any remaining difference goes as one file in planning/queue-hold/ (visual polish v5) and is named in the report. Set Status: done, commit the report (git add -f), CODEX-REPORT + CODEX-LOG line.
-
-## Manager decisions (do not reopen)
-- Warp markers only on a whole stretched clip; markers keep their base sample; total length follows Stretch.
-- Status lines stay directly under the main row; marker rows below them; Add marker stays on the main row.
-- Builder decisions in the fix (accepted unless they cause a real usability problem): marker text is the field's visible label (no differing aria-label, WCAG 2.5.3 label-in-name); times shown with at most 3 decimals, trailing zeros trimmed (fixed 3 decimals clipped in the narrow field); the theme shots scroll the heading to the top on purpose, so the marker field may be cut there â€” the Add-marker flow itself is judged on the edited shot and the check's `afterAdd.inside`.
+1. Read EVERY app shot yourself and the rules in planning/CURRENT-RULES.md that apply.
+2. Write planning/reports/UIREVIEW-DAW-E10.md: verdict PASS or FAIL and a difference table (element | expectation | app | difference | severity) plus the UX table.
+3. Review-loop cap: at most ONE fix task `planning/queue/35851a-FIX-DAW-E10-review.md` (same headers, Depends: UIREVIEW-DAW-E10) for high/medium findings, then a new review `35851b-UIREVIEW-DAW-E10-fix.md`; further findings go to queue-hold. Then set Status: done.
+Never change product code in this task. Commit the report (git add -f).
 
 ## Closure note (claude-opus, 2026-11-19)
-Stale re-promotion of an already finished task (same pattern as UIREVIEW-DAW-E9b 5d3eb17c7, FIX-DAW-E9b-review be291f5dc). Report planning/reports/UIREVIEW-DAW-E9b-fix.md committed in 0466fceee with Verdict PASS (last round). Not re-reviewed (review-loop cap reached). No code changed, no follow-up queue file needed (remaining low items already in queue-hold/3580b1c-FIX-DAW-E9b-polish.md). CODEX-LOG.md is dirty from before this session, so the log line is not committed here: `2026-11-19 | UIREVIEW-DAW-E9b-fix | Agent: claude-opus | (this commit) | done | stale re-promotion closed; already done 2026-11-12 (0466fceee, PASS)`.
+Stale re-promotion of an already finished task (same pattern as UIREVIEW-DAW-E9b 5d3eb17c7, UIREVIEW-DAW-E9b-fix 91eddd3d4). Report planning/reports/UIREVIEW-DAW-E10.md committed in 5ff62130f; its one fix round (4b328a3f3) and last review (c17ecc4cd) are done, remaining polish in queue-hold/35851c. Not re-reviewed (review-loop cap reached). No code changed, no new queue file. Manager: delete planning/queue/35851a-FIX-DAW-E10-review.md and planning/queue/35851b-UIREVIEW-DAW-E10-fix.md (stale, already done). CODEX-LOG.md is dirty from before this session, so the log line is not committed here: `2026-11-19 | UIREVIEW-DAW-E10 | Agent: claude-opus | (this commit) | done | stale re-promotion closed; already done 2026-11-12 (5ff62130f; fix 4b328a3f3; last review c17ecc4cd)`.
