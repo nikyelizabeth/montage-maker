@@ -228,3 +228,37 @@ export function validateManifest(entries: readonly ModelEntry[]): string[] {
 /** Files with no pinned hash. Release prep asserts this is empty for the shipped MODELS. */
 export const unpinnedFiles = (entries: readonly ModelEntry[]): string[] =>
   entries.flatMap((e) => e.files.filter((f) => !f.sha256 || !f.size).map((f) => `${e.id}/${f.name}`))
+
+// ---- AI-P provider capability types (shared with assistant/providers.ts; not a second model manager) ----
+
+/** Capability kinds a cloud/local provider may advertise. `context` is sized via `contextTokens`. */
+export const PROVIDER_CAPABILITY_KINDS = ['tools', 'vision', 'audio', 'streaming', 'context'] as const
+export type ProviderCapabilityKind = (typeof PROVIDER_CAPABILITY_KINDS)[number]
+
+/** Boolean capability flags (everything except context window size). */
+export type ProviderBooleanCapability = Exclude<ProviderCapabilityKind, 'context'>
+
+/**
+ * Capability matrix for one registered AI provider (AI-P).
+ * Honest defaults for today's L7 text-only adapters: all booleans false, contextTokens null.
+ */
+export interface ProviderCapabilities {
+  tools: boolean
+  vision: boolean
+  audio: boolean
+  streaming: boolean
+  /** Advertised context window in tokens; null = unknown / not advertised. */
+  contextTokens: number | null
+}
+
+/** Structural check for registry fixtures and callers. */
+export function isProviderCapabilities(v: unknown): v is ProviderCapabilities {
+  if (!v || typeof v !== 'object') return false
+  const o = v as Record<string, unknown>
+  for (const k of ['tools', 'vision', 'audio', 'streaming'] as const) {
+    if (typeof o[k] !== 'boolean') return false
+  }
+  const ctx = o['contextTokens']
+  if (ctx !== null && !(typeof ctx === 'number' && Number.isInteger(ctx) && ctx > 0)) return false
+  return true
+}
