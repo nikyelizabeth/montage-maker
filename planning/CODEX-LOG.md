@@ -833,3 +833,4 @@
 2026-11-19 | PQ5-macos-first-ci-run | Agent: claude | none | waiting | repeat of the line above, nothing new; gh variable list still refused; needs owner: MAC_CI_ENABLED=true + macOS minutes; no code changed
 2026-11-19 | ARCH-complexity-main-browser-ts | Agent: claude | de2645f8e | done | stale re-promotion: act/chooseMenu already reduced; health:check OK, typecheck clean, browser.test 12/12; no code changed
 2026-11-19 | ARCH-complexity-renderer-src-components-BrowserView-tsx | Agent: claude | 83a5c5e4c | done | stale re-promotion: BrowserView already reduced (absent from health-baseline complexity list); health:check OK (56 vs baseline 56); no code changed
+2026-11-19 | ARCH-complexity-renderer-src-components-AudioDeviceSetup-tsx | Agent: claude | e93258cb3 | done | stale re-promotion: AudioDeviceSetup already reduced (useEngineWorkers extracted in e93258cb3; absent from health-baseline complexity list); health:check OK (56 vs baseline 56); no code changed
