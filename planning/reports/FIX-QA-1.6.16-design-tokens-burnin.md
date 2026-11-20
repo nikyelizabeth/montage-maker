@@ -14,7 +14,7 @@ Preview burn-in (`drawBurnIn` in `src/renderer/src/preview/engine.ts`) draws can
 Touched module: `src/renderer` preview engine (contract: docs/MAP.md → ui / src/renderer/README.md). Bounded comment-only change; no product behaviour change.
 
 ## Commits
-(See Output / CODEX-LOG after commit.)
+- `67a0eaaa8` — 1.6.16 ui: FIX-QA-1.6.16-design-tokens-burnin allow canvas burn-in rgba (cursor)
 
 ## Checks (verbatim)
 

@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-19T18:15-08:00 by cursor)
-Last commit: (pending this commit) 1.6.16 ui: FIX-QA-1.6.16-design-tokens-burnin
-Done: cp1 design-tokens allow comments + design:check OK; typecheck OK; qa:ui pr blocking 0 (design-tokens pass); full npm test 6135/0 fail; report
-Next action: none — Status done after commit
+﻿## STATE (updated 2026-11-19T18:16-08:00 by cursor)
+Last commit: 67a0eaaa8 1.6.16 ui: FIX-QA-1.6.16-design-tokens-burnin allow canvas burn-in rgba (cursor)
+Done: cp1–cp2; design:check OK; typecheck OK; qa:ui pr blocking 0 (design-tokens pass); npm test 6135/0 fail; report; Status done
+Next action: none
 Failing: none
-Files in progress (uncommitted): Owns only for this commit; entry dirty shots/queue/reports/Testing/vendor left uncommitted
+Files in progress (uncommitted): none for this task; entry dirty shots/queue/reports/Testing/vendor left uncommitted
 
 # Task
 Status: done
@@ -20,7 +20,7 @@ Must-not-touch: native/; encryption/key vault; runner/release scripts; unrelated
 Patent: none known
 Tests: npm run design:check (or qa:ui lint stage); typecheck; npm run qa:ui (pr) — blocking 0 on design-tokens row; full npm test once before last commit
 Cursor-suitable: yes
-Output: (filled after commit)
+Output: 67a0eaaa8
 
 
 # Goal
