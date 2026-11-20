@@ -1,44 +1,39 @@
 ﻿## STATE (updated 2026-11-20 by claude)
-Last commit: 9a0adf846 log: 4944-CA-board-model (Claude)
-Done: cp1 licence matrix (planning/reports/COLOUR-RAW.md); decoder deferred
-Next action: none here; follow-up queue/0600z0b-COLOUR-RAWb-libraw-dll.md builds LibRaw DLL (cp2-3)
-Failing: none
-Files in progress (uncommitted): none
+Last commit: d87e0aecb COLOUR-RAW cp1: LibRaw licence matrix, decoder deferred (DEFERRED row), follow-up 0600z0b-COLOUR-RAWb; no code change (Claude)
+Done: none
+Next action: Owner supplies the LibRaw source tarball (LGPL 2.1 option) with its sha256 in a folder outside the repo; then do checkpoint 1 (pinned build script + DLL load test).
+Failing: none (nothing run; Bash was denied this session, so no commit)
+Files in progress (uncommitted): planning/CODEX-TASK.md, planning/reports/COLOUR-RAWb.md, planning/CODEX-LOG.md
 
 # Task
 
-Status: done
+Status: ready
 Overlap-ok: yes
 Model: opus
 Agents: claude-opus,claude
-Id: COLOUR-RAW
+Id: COLOUR-RAWb
 Release: 1.6.19
 Lane: A
-Size: medium
-Depends: COLOUR-model
-Owns: src/main/images.ts + workers (RAW decode path), src/shared/stillGif.ts (remove RAW from unsupported once safe), native/ or vendor decode binding only if chosen library needs it, docs/DEPENDENCIES.md, docs/CODEC-LICENSING.md / notices for the chosen decoder, docs/help (RAW stills), test/raw*.test.ts, planning/reports/COLOUR-RAW.md
+Size: large
+Depends: COLOUR-RAW
+Owns: native/ (new libraw-decode target), scripts/ (LibRaw pinned build script), src/main/images.ts + workers (RAW decode path), src/shared/stillGif.ts, docs/DEPENDENCIES.md, docs/CODEC-LICENSING.md, docs/help (RAW stills), test/raw*.test.ts, planning/reports/COLOUR-RAWb.md
 Must-not-touch: stable checkout/data, HEIC rebuild (COLOUR-HEIC), FFmpeg build defaults, purchases, runner/release scripts
-Tests: npm run typecheck; targeted RAW tests; npm run build:native + test:native if native binding added; full npm test + build before last commit
-Patent: camera RAW patent/licence landscape â€” record uncertainty; no legal conclusions; no purchases
+Tests: npm run typecheck; targeted raw tests; npm run build:native + test:native; full npm test + build before last commit
+Patent: camera RAW patent/licence landscape: record uncertainty, no legal conclusions, no purchases
 
 ## Goal
-SF-15 RAW half: open camera RAW (DNG/CR2/NEF/ARW as supported by the chosen stack) via a **licence-clean** library (no GPL in proprietary builds; LGPL only dynamically linked and replaceable). Basic develop: exposure, WB, highlights/shadows, profile â€” enough for Video timeline stills; extended Image Studio develop deferred. Today RAW is explicitly unsupported (`UNSUPPORTED_IMAGE_EXTS`).
+Finish COLOUR-RAW checkpoints 2-3. The licence matrix is in planning/reports/COLOUR-RAW.md.
 
-## Licence checkpoint (required before code lands)
-Compare candidates (at least): LibRaw (LGPL), Adobe DNG SDK (licence review), OS-provided decode if any. **Record choice + licence + obligations in the report and DEPENDENCIES.md.** If no proprietary-safe option without purchase/agreement â†’ keep interface stub, add `planning/roadmap/DEFERRED-FEATURES.md` row, and mark Result partial with manager follow-up â€” do not silently ship GPL.
-
-## Manager decisions
-- Prefer dynamic LibRaw **only** if replaceability + notices meet CURRENT-RULES; else defer.
-- Protected RAW originals stay encrypted; derivatives follow protected-media rules.
-- No cloud develop.
-
-## Security
-Main owns decode; untrusted files size-capped; no temp plaintext outside job scratch rules for protected profiles.
+## Manager decisions (already made)
+- Stack: LibRaw (LGPL 2.1 option), built by us from a pinned source tarball (sha256 recorded in scripts/ffmpeg-style versions file), shipped as a separate replaceable DLL, with LGPL notice and relink/replace instructions.
+- Do not adopt npm `libraw` (abandoned 2022).
+- If the source tarball needs an owner download, log "needs owner" and add it to the report. Do not fetch it unpinned.
+- Decode runs in main or a worker, size-capped, with protected RAW decoded in memory only.
 
 ## Checkpoints
-1. Licence matrix + chosen stack (or defer). Done when table is in the report; stop for purchase/legal-only blockers with DEFERRED row.
-2. Decode â†’ timeline still + basic develop controls hooked to GradeSpec where possible; tests with a tiny licence-clean fixture. Done when targeted tests pass.
-3. Help + notices; report; commit.
+1. Pinned LibRaw build and DLL loads. Done when a build script runs and a test loads the DLL version.
+2. Decode a tiny licence-clean DNG fixture to the timeline still, with exposure/WB/highlights/shadows mapped to GradeSpec. Done when test/raw*.test.ts passes.
+3. Remove RAW from `UNSUPPORTED_IMAGE_EXTS` only for the decoded formats, then help page, notices, DEPENDENCIES.md, report, commit.
 
 ## Commit rule
-After checks pass, commit on develop/lane-A workflow ending `(Claude)` / agent name. Update STATE before each commit/stop.
+Commit each validated checkpoint ending `(Claude)`. Update STATE first.

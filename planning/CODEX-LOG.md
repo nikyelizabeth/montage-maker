@@ -985,3 +985,4 @@
 2026-11-20 | SEC-secrets-as-bytes | Agent: claude | 76a4cfbdc | done | re-promoted after completion: cp1-cp4 (3682b1b38..03fb20e92) on HEAD; secretBytes/Channels/secretEntry/protectionDialogsBytes 13/13 re-run; no code change; report note, STATE done
 2026-11-20 | 4923-CA-contract-audit | Agent: claude | report only | done | audit of 1.8.3 inventory rows with file:line evidence; Documents types-only, multicam missing, no shared op registry, text-side VTT missing; no code change
 2026-11-20 | COLOUR-RAW | Agent: claude | report only | partial | licence matrix; LibRaw DLL route chosen but decoder deferred (DEFERRED row); follow-up 0600z0b-COLOUR-RAWb; no code change
+2026-11-20 | COLOUR-RAWb | Agent: claude | none | waiting | needs owner: pinned LibRaw source tarball + sha256 not in repo; no code change, no commit (Bash denied)
