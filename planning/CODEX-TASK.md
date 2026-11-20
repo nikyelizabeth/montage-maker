@@ -1,38 +1,32 @@
 ﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: 5763c9359 UIREVIEW-UI-builtin-fx-editors-dynamics-time: FAIL (...); fix task queue/3589i1a, then last review 3589i1b (claude-opus)
-Done: stale re-promotion closed. FIX-builtin-limiter-overload-ceiling was finished 2026-11-13 in a8179f751 (ancestor of HEAD, verified with git merge-base --is-ancestor): overload case -1.050 dBTP, TP limiter CPU 1.29 %, test-rt ALL PASSED, app stress -1.063 dBTP 21/21; report planning/reports/FIX-builtin-limiter-overload-ceiling.md (Agent: claude-opus, Result: done).
-Next action: none; runner picks the next queue file. Manager: delete any stale queue copy of this task so it is not re-promoted again.
-Failing: none (no code changed; no tests run for this closure)
-Files in progress (uncommitted): none of mine. Pre-existing dirty paths (CODEX-LOG.md, planning/app/checks/*, planning/app/shots/*, deleted ALERT-A-stray-renderer-music-folder.md, etc.) left uncommitted.
+Last commit: f0ba56ea9 UIREVIEW-FEATURE-convolution-reverb: verdict FAIL ... fix task 3705a1a queued
+Done: all (stale re-promotion: review done 2026-11-14 in f0ba56ea9, verdict FAIL 4 medium; fix FIX-FEATURE-convolution-reverb-review done in d485433cd/e8b0a0254; low polish in queue-hold/3705a1b)
+Next action: none; review-loop cap reached (one review + one fix round), manager writes SIGNOFF
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: already done (a8179f751)
 Model: opus
 Agents: claude-opus
-Id: FIX-builtin-limiter-overload-ceiling
-Release: 1.6.11
+Id: UIREVIEW-FEATURE-convolution-reverb
+Release: 1.6.12
 Lane: A
 Size: small
-Depends: QA-builtin-fx-song-journey-cpu-licences
-Owns: native/audio-service/src/Dsp.h (limiter only), native/audio-service/test/dsp_test.cpp, test/dspEngine.test.ts, docs/help/music/effects.md (Limits), planning/reports/FIX-builtin-limiter-overload-ceiling.md
-Must-not-touch: other insert types, graph/wire format, renderer UI
-Tests: typecheck; `node --import ./test/ts-hooks.mjs --test test/dspEngine.test.ts`; `npm run test:native` via planning/hw.ps1 test-native; planning/hw.ps1 test-rt; the harness check below
-Patent: none known
+Depends: FEATURE-convolution-reverb-user-ir
+Owns: planning/reports/UIREVIEW-FEATURE-convolution-reverb.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-The built-in limiter must never leave the exported file above its ceiling, even against a large overload. Found by QA-builtin-fx-song-journey-cpu-licences.
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: the convolution reverb editor in **Effects on <track>** (Music Studio): IR choice, knobs, decay drawing, IR source + import button and readout (added by 3591a).
+Targets: the existing built-in effect editor pattern (planning/designs/concept boards used by UI-builtin-fx-editors; see planning/reports/UI-builtin-fx-editors*.md for the board names) and docs/spec/ux-guidelines.md.
+Evidence: the shots listed in planning/reports/FEATURE-convolution-reverb-user-ir.md. If a needed shot is missing, take it with the existing check script via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>` (every theme; 1440x900 and 1366x768).
 
-## Evidence (real output, 2026-11-13)
-`planning/app/checks/song-with-builtin-fx.mjs`, stress stage: four copies of a hot clip (each about -0.4 dBFS, so the sum is about +11 dB over the ceiling) on four tracks, only `Master limiter -1 dBTP` (ceiling -1, release 80 ms, look-ahead 2 ms, true peak) on the master, exported 24-bit WAV:
-`FINDING stress: master limiter alone, hot sum -> {"samplePeakDb":-0.767,"truePeakDb":-0.69}`
-Both the sample peak (0.23 dB over) and the true peak (0.31 dB over) exceed -1. With the full song chain in front of it the same limiter passes (true peak -1.051 dBTP).
-
+UX check (owner philosophy 2026-11-08, planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): beyond matching the board, also judge and report in a second table: duplicate controls; look-alike buttons with different behaviour; control in the wrong priority tier; unclear labels/tooltips (does "Impulse response", "Decay trim" read clearly?); import action missing from Ctrl K; next step not obvious; clutter; 1366x768 usability; keyboard/focus; screen reader names (zero critical a11y violations).
 ## Checkpoints
-1. Reproduce headless: add a case to `dsp_test.cpp` (true-peak limiter, -1 dBTP, 2 ms look-ahead, 80 ms release, input +11 dB over the ceiling from sample 0, with clicks): measure the output sample peak and a 4x true peak. Done when the case fails today with the numbers above.
-2. Fix inside the limiter only (for example: look-ahead window long enough for the gain ramp to reach the needed reduction before the peak, or a final hard stage that scales a block, never a clip that adds distortion unannounced). Offline == real time stays bit-identical (rt_test graph chains), no allocation in render, latency reporting stays correct (PDC). Done when the new case passes with output true peak <= ceiling + 0.01 dB, all existing dsp/rt tests pass, and the CPU of the true-peak limiter stays <= 3 % at 48 kHz / 128 frames.
-3. Re-run the harness check: the stress line reads INFO, 21/21 pass. Update the help Limits paragraph (remove the overload caveat or state the new bound). Report with real output, `Agent:`, `Result:`.
-
-## Manager decisions
-- Native DSP: this task may touch Dsp.h's limiter only. A change to defaults of the factory preset (e.g. look-ahead 2 -> 5 ms) is allowed if the limiter itself cannot reach the ceiling at 2 ms and it is stated in the report; a format change is not.
+1. Read EVERY target board PNG and EVERY app shot yourself. Check the standing owner rules in planning/CURRENT-RULES.md that apply (honest UI: no control that does nothing; tokens/typography; help text behind "?" only).
+2. Write planning/reports/UIREVIEW-FEATURE-convolution-reverb.md: verdict PASS or FAIL, then a table: element | board | app | difference | severity.
+3. If any high or medium difference: write ONE fix task `planning/queue/3591a1a-FIX-FEATURE-convolution-reverb-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3591a, Depends: UIREVIEW-FEATURE-convolution-reverb) listing every difference, done-when (re-shoot + Read both images + compare). Review-loop cap: at most one fix round. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
