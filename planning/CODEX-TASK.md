@@ -1,37 +1,37 @@
-﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: 3410525ea UIREVIEW ME4 oversample dynamics: verdict FAIL, fix task 3713b11a queued (claude-opus)
-Done: 1, 2, 3 (FAIL, fix 3713b11a queued and since done), re-promotion note
-Next action: none; task done (manager writes SIGNOFF)
+﻿Status: done
+## STATE (updated 2026-11-20 by claude-opus)
+Last commit: af41c9741 R12b-surround-pan-wire cp2 (re-promotion closed with report note commit)
+Done: cp0, cp1, cp2 (cp3/cp4 delivered by follow-up R12b-surround-engine-ui / lanes / soak / UIREVIEW, all on HEAD)
+Next action: none (task done; manager may retire queue/3713c1b, already delivered)
 Failing: none
-Files in progress (uncommitted): none of this task's (entry tree had unrelated dirty planning/app shots/checks, docs/HEALTH.md, docs/journeys results; not committed)
-
+Files in progress (uncommitted): none of this task's
 # Task
-
-Status: done
+Overlap-ok: yes (inherits R12b-surround-pan: 1.6.12 audio/native work)
 Model: opus
 Agents: claude-opus
-Id: UIREVIEW-R12b-ME4-oversample-dynamics
+Id: R12b-surround-pan-wire
 Release: 1.6.12
 Lane: A
-Size: small
-Depends: R12b-ME4-oversample-dynamics
-Owns: planning/reports/UIREVIEW-R12b-ME4-oversample-dynamics.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
-Patent: none known
+Size: large
+Depends: R12b-surround-pan
+Owns: src/shared/music/model.ts (MusicTrack.surroundPan?, MusicSection.master.format? only), src/shared/music/automation.ts (surround lane props only), src/shared/music/surroundPan.ts, native/audio-service/src/SurroundPanner.h, native/audio-service/src/RtEngine.h (master bus width + per-track pan matrix only), native/audio-service/test/surround*, native/audio-service/CMakeLists.txt (one test target), src/main/**/audioEngine* (pan matrix in the engine snapshot only), src/renderer/src/components/music/SurroundPanner.tsx, src/renderer/src/components/music/Inspector* (mount point only), docs/help/music/surround-panner.md, docs/help COVERAGE row, test/**/surround*, planning/app/checks/r12b-surround-pan.mjs, planning/app/shots/r12b-surround-*, planning/reports/R12b-surround-pan-wire.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue*; the stereo pan law and stereo master path (byte-identical output for stereo projects); unrelated modules; Atmos/Dolby or other brand layout names in UI/help
+Patent: none known (pairwise amplitude panning; HOA/Ambisonics clear per checklist; no brand layouts)
+Tests: npm run typecheck; test/surroundPan.test.ts + new targeted tests; native surround test target; full npm test + npm run build + npm run test:native before the last commit; RT soak when the RT path changes
+Feature flag: the whole surround master/panner stays DARK behind MM_SURROUND=1 until cp4 passes.
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screen: Music > Mixer > "Effects on <track>" dialog: the Compressor and Limiter editors, which gained an **Oversampling** 1x / 2x / 4x / 8x segmented choice (same control as the Saturation's) after Stereo mode / Peak mode.
-Targets: there is no dedicated board. Judge consistency with the existing insert editors (Saturation's Oversampling, the de-esser / multiband editors, planning/designs/concept boards for the mixer FX dialog if present) and docs/spec/ux-guidelines.md.
-Evidence: planning/app/shots/me4-os-compressor-{mirage,light}-1366x768.png and me4-os-limiter-{mirage,light}-1366x768.png. Check script: planning/app/checks/me4-oversample-dynamics.mjs. To shoot more themes or 1440x900, run it via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/me4-oversample-dynamics.mjs <size>` and extend THEMES in a copy if needed (all-themes rule).
-Builder notes (planning/reports/R12b-ME4-oversample-dynamics.md):
-- There is no separate Advanced tier in the insert editor; the choice sits in the generic parameter grid.
-- On the compressor (11 controls) it sits below the fold at 1366x768 and is reached by scrolling inside the dialog.
-
-UX check (owner philosophy 2026-11-08): duplicate controls; look-alike controls with different behaviour; priority tier (is a 1x default latency/CPU choice placed sensibly next to Stereo mode / Peak mode?); unclear labels or missing tooltip (does the user learn that 2xâ€“8x adds latency and CPU without reading the help?); 1366x768 usability (scroll); keyboard/focus on the segmented control; all 7 themes readable.
+Make the surround panner from R12b-surround-pan (src/shared/music/surroundPan.ts, commit 53acbdcb3) audible and editable: a surround master bus in the engine, the native pan kernel, the project fields, automation lanes, the Inspector panner and its help page. Stereo projects stay byte-identical.
 
 ## Checkpoints
-1. Read EVERY app shot yourself (Read the images). Check the standing owner rules in planning/CURRENT-RULES.md that apply (help text stays out of the way: no explanation paragraphs in the editor; tooltips/"?" instead).
-2. Write planning/reports/UIREVIEW-R12b-ME4-oversample-dynamics.md: verdict PASS or FAIL, then a table: element | expected | app | difference | severity (high / medium / low), plus the UX table.
-3. If any high or medium finding: write ONE fix task `planning/queue/3713b11a-FIX-R12b-ME4-oversample-dynamics-review.md` (Status: ready, Model: opus, Agents: claude-opus, Lane: A, Owns: src/shared/audioInserts.ts (labels/tooltips only), src/renderer/src/components/music/fx/*, docs/help/music/effects.md, Depends: UIREVIEW-R12b-ME4-oversample-dynamics). List every finding with its done-when (re-shoot + Read the image). Review-loop cap: no second UIREVIEW; minor polish goes to queue-hold. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+0. Design note in the report (master bus width, where the pan matrix is applied, gain smoothing, how a surround master folds to the stereo device via busConversion, snapshot fields). One `senior-engineer` consult on that note (new engine bus = new architecture). Done when the note + accepted findings are in the report.
+1. Project fields (additive, optional): `MusicSection.master.format?: BusFormatId` (absent = stereo) and `MusicTrack.surroundPan?: SurroundPan` parsed with `parseSurroundPan`; add `requires-features` only when a non-stereo master is set. Done when model round-trip tests pass and a stereo project saves with no new fields.
+2. Native kernel `SurroundPanner.h` (header-only, audio thread: no allocation, no locks; per-block linear gain ramp between matrices) with a native test that matches `surroundPanMatrix` fixtures (generate the fixture table from the TS reference in a TS test, compare in C++ within 1e-6). Done when the native target passes and the TS fixture test passes.
+3. Engine: when the master format is surround, each track's post-fader signal goes through its pan matrix into the wide master, then `busConversion(master, device)` to the device channels; otherwise the existing stereo path runs unchanged. Automation lanes `surroundAzimuth|surroundElevation|surroundSpread|surroundWidth|surroundLfe` (0..1 like effect lanes, mapped by `surroundPanFromNorm`). Done when: a stereo-project offline render is bit-identical before/after (test), a 5.1 offline render of a mono click at azimuth 30 has energy on L only, and the RT soak shows no new xruns.
+4. UI + help: `SurroundPanner.tsx` (circular pad with speaker dots from `surroundPannerLayout`, draggable source, Elevation/Spread/Width/LFE controls from the shared ui library, keyboard nudges, every theme, 100-200 % scale) mounted in the track Inspector only when the master is surround; help page docs/help/music/surround-panner.md + COVERAGE; harness check + shots (Mirage, Light, High contrast at 1366x768 and 1440x900); UI self-review table in the report (brand-new control -> queue one UIREVIEW task). Done when shots are read and the help page is generated into offline help.
+
+## Manager decisions
+- Generic layout names only (LCR, 5.1, 7.1, 7.1.4). No object-audio authoring; no binaural renderer in this task.
+- Speaker angles are nominal (L/R Â±30, C 0, Ls/Rs Â±110, Lss/Rss Â±90, Lrs/Rrs Â±150, heights Â±45/Â±135 at 45Â°); no per-room speaker calibration yet.
+- Azimuth automation interpolates linearly in degrees (documented in surroundPan.ts); a shortest-arc option is polish for queue-hold.
+- If the engine change cannot keep stereo output bit-identical, stop at cp2 and report partial (never change the stereo path to make surround fit).

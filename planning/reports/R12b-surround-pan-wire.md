@@ -64,3 +64,7 @@ No UI in this task (cp4 moved to the follow-up), so no screenshots.
 
 ## Manager: delete
 none
+
+## Re-promotion note (2026-11-20, claude-opus)
+Task was promoted again after completion. cp0+cp1 58a829964 and cp2 af41c9741 are on HEAD; the follow-up work (engine wide master caf072e1b, lanes 59aad8b4f/b8e188a7d, RT soak 5a5ea2b7c, UIREVIEW f2c17c37a + fix bc2dae3f7) is also on HEAD. Re-run: surroundModel + surroundPan + surroundPanFixture + surroundNative 20/20 pass, 0 fail; `npm run typecheck` clean. No code change, no new task. Note: planning/queue/3713c1b-R12b-surround-engine-ui.md still says `Status: ready` although its work is on HEAD (caf072e1b etc.); left untouched (agents do not edit queue files) — manager may retire it. Entry tree was dirty (planning/app shots/checks, docs/HEALTH.md, journeys results, planning/CODEX-TASK.md); those paths were not committed.
+Result: done (original partial + follow-up already delivered)
