@@ -20,6 +20,7 @@ electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm
 ## Checked advisories
 | Date | Scope | Result |
 |---|---|---|
+| 2026-11-20 | 4922-CA-PQ8-refresh (1.8.3 PQ-8, Agent: claude): `npm update` within current majors, lockfile only (package.json ranges unchanged): 55 changed / 26 added / 7 removed transitive packages (e.g. undici 7.30.2 / 8.13.1, @babel/* 7.29.x, postcss 8.5.33, tar 7.5.23, semver, tslib 2.9.1; electron 45.4.1 already recorded). No new direct deps, no direct major bumps; licences unchanged (all MIT/ISC/BSD/Apache-2.0 families). `npm audit --omit=dev`: 0 vulnerabilities (6 moderate in dev-only tree, not packaged). `npm run typecheck` clean. | 0 production vulnerabilities |
 | 2026-11-20 | COLOUR-deps (1.6.19 PQ-8): `npm audit --omit=dev` | 0 vulnerabilities after electron 45.4.1 + axe-core 4.14.1 within-major refresh |
 | 2026-11-06 | `npm audit --omit=dev` | 0 vulnerabilities (info/low/moderate/high/critical all 0) |
 | 2026-11-06 | PQ-8 refresh: `npm audit --omit=dev` / `audit:release` | 0 production vulnerabilities after install |
