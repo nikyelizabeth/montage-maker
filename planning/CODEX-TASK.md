@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-20 by Claude)
-Last commit: (this commit) QA-1.6.18c cp1: provider-settings check enables online AI via billing confirm
-Done: cp1 (hw.ps1 check provider-settings.mjs: all PASS, pass:true)
-Next action: cp2 protected-profile AI/search tests, then cp3 screenshots + qa:ui PR matrix, cp4 qa-engineer, report planning/reports/QA-1.6.18c.md
-Failing: none
+Last commit: ccd515e51 QA-1.6.18c cp1: provider-settings check enables online AI via billing confirm
+Done: cp1, cp2 (82 tests, 81 pass, 1 optional skip), cp3 qa:ui run (1 high: design-tokens raw colours in colour/* + VideoScopesPanel, lane B colour work)
+Next action: none here; remainder queued as planning/queue/0500z2d-QA-1.6.18d.md
+Failing: qa:ui lint design-tokens: raw colours (GradeCurvesEditor 7, GradeWheelsEditor 3, VideoScopesPanel 13)
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Model: sonnet
 Agents: claude-opus,claude,cursor
 Id: QA-1.6.18c
