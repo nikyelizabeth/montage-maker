@@ -36,3 +36,8 @@ Music Studio: insert a VST3 effect, open its own editor window, dock/show it, qu
 
 ## Follow-ups
 - UI review queued: planning/queue/3550a1-UIREVIEW-DAW-E5a.md.
+
+## Stale re-promotion 2026-11-20 (Agent: claude-opus)
+The runner promoted this task again. All five checkpoints are on develop: cp1 c75b5732b (native host editor), cp2 52840a7de (service relay), cp3 04599993f (main wiring), cp4 b05b253d1 (renderer UI), cp5 207faf90d (in-app check 28/28, help). UIREVIEW (41b6395ac, FAIL 3 medium), fix round (5e9586b54, e231b3f6b, fda156875) and re-review PASS 0 high 0 medium (d5a15db1f) are done; low polish items are in queue-hold/3550a1c. Re-run now: `node --import ./test/ts-hooks.mjs --test test/pluginEditors.test.ts test/windows.test.ts test/workspace.test.ts test/pluginEditorProtocol.test.ts test/pluginEditorStore.test.ts` -> tests 58, pass 58, fail 0. No code changed, no follow-up queued. Result: done.
+
+Dirty tree on entry (not committed by me): many tracked planning/ files (planning/app/checks/*.mjs, planning/app/shots/*.png, deleted planning/ALERT-A-stray-renderer-music-folder.md, ...). Left untouched.
