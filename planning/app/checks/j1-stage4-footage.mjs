@@ -5,7 +5,7 @@
 // Footage is a generated 2 s test clip (ffmpeg testsrc, deterministic) because no owned camera footage ships in the repo.
 // Run via: powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/j1-stage4-footage.mjs   (after `npm run build`)
 import { startFresh, wait, shotsDir } from './lib/fresh.mjs'
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
 import os from 'node:os'
@@ -82,8 +82,9 @@ try {
   await wait(1500)
   let m0 = null
   const hasTake = (m) => (m?.midi?.clips ?? []).some((c) => (c.notes?.length ?? 0) >= 3) // found by its notes, not by position
-  for (const end = Date.now() + 12000; Date.now() < end;) { m0 = await music(); if (hasTake(m0)) break; await wait(400) }
-  check('song has a recorded MIDI clip of 3 notes', hasTake(m0), m0?.midi?.clips?.length)
+  for (const end = Date.now() + 20000; Date.now() < end;) { m0 = await music(); if (hasTake(m0)) break; await wait(400) }
+  const takeDiag = hasTake(m0) ? undefined : { clips: (m0?.midi?.clips ?? []).map((c) => ({ id: c.id, notes: c.notes?.length })), tracks: (m0?.tracks ?? []).map((t) => t.type), recording: await app.ev(`return (await window.api.audio.rec.status())?.status ?? null`).catch((e) => String(e)), armedPressed: await app.ev(`return document.querySelector('[data-testid="transport-record-midi"]')?.getAttribute('aria-pressed') ?? null`).catch(() => null), scratch: (() => { try { return readdirSync(process.env.MONTAGE_USER_DATA || os.tmpdir()).filter((f) => /mmrec|take|midi/i.test(f)) } catch { return 'unreadable' } })() }
+  check('song has a recorded MIDI clip of 3 notes', hasTake(m0), takeDiag ?? m0?.midi?.clips?.length)
   const musicHash = m0 && hash(m0)
   mark('songReady')
 

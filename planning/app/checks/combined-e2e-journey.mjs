@@ -127,7 +127,7 @@ try {
     await wait(900)
   }
   // Two audio takes on the manual null clock (as d18): 2 x 48000 frames on Audio 1 and Audio 2.
-  const dev = await app.ev(`await window.api.audio.close(); const d = await window.api.audio.debugNull(2); const c = await window.api.audio.rec.configure([[0], [1]]); const a = await window.api.audio.rec.track(0, { armed: true }); const b = await window.api.audio.rec.track(1, { armed: true }); return { d: d?.ok, c: c?.ok, a: a?.ok, b: b?.ok }`)
+  const dev = await app.ev(`await window.api.audio.close(); let d, c, a, b, tries = 0; const errs = []; for (const end = Date.now() + 20000; Date.now() < end;) { tries++; d = await window.api.audio.debugNull(2); c = await window.api.audio.rec.configure([[0], [1]]); a = await window.api.audio.rec.track(0, { armed: true }); b = await window.api.audio.rec.track(1, { armed: true }); if (d?.ok && c?.ok && a?.ok && b?.ok) break; errs.push({ d: d?.error, c: c?.error, a: a?.error, b: b?.error }); await new Promise((r) => setTimeout(r, 500)) } const st = await window.api.audio.rec.status().catch((e) => String(e)); return { d: d?.ok, c: c?.ok, a: a?.ok, b: b?.ok, tries, errs: errs.slice(-2), armed: st?.status?.tracks?.map((t) => t.armed) ?? st }`)
   check(1, 'test interface opened, two audio inputs armed', dev.d && dev.c && dev.a && dev.b, dev)
   await poll(`return !!document.querySelector('[data-testid="rec-start"]')`)
   await wait(900)

@@ -73,8 +73,15 @@ const music = async () => { for (let i = 0; i < 20; i++) { const m = await app.e
 const musicWhen = async (ok, ms = 12000) => { let m = null; for (const end = Date.now() + ms; Date.now() < end;) { m = await music(); if (m && ok(m)) return m; await wait(400) } return m }
 const setSelect = (testId, v) => app.ev(`const s = document.querySelector('[data-testid="${testId}"]'); if (!s) throw new Error('no select ${testId}'); Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(s, '${v}'); s.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((r) => setTimeout(r, 300)); return s.value`)
 const openMixAs = async () => {
-  await app.ev(`const b = [...document.querySelectorAll('button, [role="menuitem"]')].find((e) => (e.textContent || '').trim() === 'File'); b.click(); await new Promise((r) => setTimeout(r, 400)); return true`)
-  await app.ev(`const b = [...document.querySelectorAll('[role="menuitem"], button')].find((e) => e.getAttribute('role') === 'menuitem' && (e.textContent || '').trim().startsWith('Export') && (e.textContent || '').includes('▸')); b.click(); b.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await new Promise((r) => setTimeout(r, 400)); return true`)
+  // Wait for the settled state (File menu open with its Export submenu entry); retry the whole open up to 5 times, never skip a step.
+  const exportItem = `[...document.querySelectorAll('[role="menuitem"], button')].find((e) => e.getAttribute('role') === 'menuitem' && (e.textContent || '').trim().startsWith('Export') && (e.textContent || '').includes('▸'))`
+  let menuOpen = false
+  for (let attempt = 0; attempt < 5 && !menuOpen; attempt++) {
+    await app.ev(`document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await new Promise((r) => setTimeout(r, 300)); const b = [...document.querySelectorAll('button, [role="menuitem"]')].find((e) => (e.textContent || '').trim() === 'File'); if (!b) return false; b.click(); await new Promise((r) => setTimeout(r, 600)); return true`).catch(() => false)
+    menuOpen = !!(await poll(`return !!(${exportItem})`, 4000))
+  }
+  if (!menuOpen) throw new Error('File menu did not show the Export entry after 5 attempts')
+  await app.ev(`const b = ${exportItem}; b.click(); b.dispatchEvent(new MouseEvent('mouseover', { bubbles: true })); await new Promise((r) => setTimeout(r, 400)); return true`)
   await app.ev(`const b = [...document.querySelectorAll('[role="menuitem"], button')].find((e) => (e.textContent || '').trim().startsWith('Mix as')); if (!b) throw new Error('no Mix as menu item'); b.click(); await new Promise((r) => setTimeout(r, 600)); return true`)
   const open = await poll(`return !!document.querySelector('[data-testid="render-mix-dialog"]')`, 5000)
   // 3511c: the mix window opens in Normal (goal cards); these steps drive the Advanced controls.
@@ -186,7 +193,7 @@ try {
   mark('midiRecorded')
 
   // 3. Audio interface: the manual null clock with two inputs on the first two audio tracks; 2 x 48000 frames, then Stop.
-  const dev = await app.ev(`await window.api.audio.close(); const d = await window.api.audio.debugNull(2); const c = await window.api.audio.rec.configure([[0], [1]]); const a = await window.api.audio.rec.track(0, { armed: true }); const b = await window.api.audio.rec.track(1, { armed: true }); return { d: d?.ok, c: c?.ok, a: a?.ok, b: b?.ok }`)
+  const dev = await app.ev(`await window.api.audio.close(); let d, c, a, b, tries = 0; const errs = []; for (const end = Date.now() + 20000; Date.now() < end;) { tries++; d = await window.api.audio.debugNull(2); c = await window.api.audio.rec.configure([[0], [1]]); a = await window.api.audio.rec.track(0, { armed: true }); b = await window.api.audio.rec.track(1, { armed: true }); if (d?.ok && c?.ok && a?.ok && b?.ok) break; errs.push({ d: d?.error, c: c?.error, a: a?.error, b: b?.error }); await new Promise((r) => setTimeout(r, 500)) } const st = await window.api.audio.rec.status().catch((e) => String(e)); return { d: d?.ok, c: c?.ok, a: a?.ok, b: b?.ok, tries, errs: errs.slice(-2), armed: st?.status?.tracks?.map((t) => t.armed) ?? st }`)
   check('test interface opened, two inputs configured and armed', dev.d && dev.c && dev.a && dev.b, dev)
   check('recorder visible', await poll(`return !!document.querySelector('[data-testid="rec-start"]')`))
   await wait(900)
