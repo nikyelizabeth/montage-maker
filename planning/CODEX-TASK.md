@@ -1,30 +1,23 @@
-﻿# Task
+﻿## STATE (updated 2026-11-20T00:26:00Z by cursor)
+Last commit: (this commit) QA-1.6.16 blocked — design-tokens burn-in raw colours; FIX+rerun queued (cursor)
+Done: Depends ok; typecheck; health:update+check; audit 0; bench 0 fail; build; build:native; npm test 6145/6135/0/10; qa:ui pr 731/722/4/5 blocking 2; nightly 2873/2851/17/5 blocking 2; FIX+rerun queued; PREP Depends updated
+Next action: stop Result: blocked — FIX-QA-1.6.16-design-tokens-burnin then QA-1.6.16-rerun
+Failing: qa:ui design-tokens high (engine.ts 2 raw colour); browser ENVIRONMENT (not product)
+Files in progress (uncommitted): none after this commit (entry dirty ~436 unrelated — not ours)
 
-Status: done
-Model: opus
-Id: UIREVIEW-FIX-CE-slowmo-conform-review
-Release: 1.6.17
+# Task
+Status: blocked
+Model: sonnet
+Agents: claude-opus,cursor
+Id: QA-1.6.16
+Release: 1.6.16
 Lane: A
-Size: small
-Depends: FIX-CE-slowmo-conform-review
-Owns: planning/reports/UIREVIEW-FIX-CE-slowmo-conform-review.md, planning/reports/fidelity (review images only), planning/queue-b (one fix task file only â€” review-cap: further diffs â†’ queue-hold)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: medium
+Depends: REVIEW-1.6.16, FIX-REVIEW-1.6.16-ml, UIREVIEW-FIX-REVIEW-1.6.16-ml, FIX-UIREVIEW-FIX-REVIEW-1.6.16-ml
+Output:
 
 # Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review the FIX round for CE-slowmo-conform strictly and independently. Screen: Video clip inspector Speed group (Conform to project rate / Undo conform (1x)) and timeline Conform â€¦Ã— badge.
-Targets: no concept board (feature control); judge against ux-guidelines, shared tokens, Ctrl K (clip.conformToProjectRate / clip.undoConform), and the prior FAIL findings in planning/reports/UIREVIEW-CE-slowmo-conform.md.
-Evidence: planning/app/shots/ce-slowmo-conform-{mirage,light,hc}-1366x768.png, docs/help/video/images/ce-slowmo-conform-mirage.png, planning/reports/FIX-CE-slowmo-conform-review.md. If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/ce-slowmo-conform.mjs 1366x768`.
-
-UX check (owner philosophy 2026-11-08): duplicate controls; wrong priority tier; unclear labels; missing Ctrl K; 1366x768 usability; honest UI; keyboard/focus. This is the one fix round (review cap); further high/medium diffs go to queue-hold, not another fix.
-
-## Checkpoints
-1. Read EVERY app shot yourself (Read the images). Check CURRENT-RULES UI rules (menu row; Music Video naming; honest UI; tokens). Confirm Conform + Undo buttons and the timeline Conform â€¦Ã— badge are visibly in-frame (not DOM-only).
-2. Write planning/reports/UIREVIEW-FIX-CE-slowmo-conform-review.md: verdict PASS or FAIL, difference table (element | expected | app | difference | severity). List MISSING with reason.
-3. If high/medium: do NOT queue another fix (review cap). List remaining items under Not done / queue-hold recommendation. Status: done.
-4. If PASS: Status: done. Manager writes SIGNOFF.
-Never change product code. Commit the report (git add -f).
+Release QA for 1.6.16, same as QA-1.6.15: typecheck, health:check (baseline changes only per reviewed row with a cause table), audit:release, bench:budgets, build, build:native, full npm test once, qa:ui pr then nightly (test windows on desktops 2-4; browser real-clicks may be ENVIRONMENT-BLOCKED by Bitdefender = allowed for drafts). Blocking findings: queue each fix in planning/queue/0200z2b-FIX-QA-1.6.16-<slug>.md and a rerun planning/queue/0200z2z-QA-1.6.16-rerun.md (Id QA-1.6.16-rerun, Depends the fix ids), and add them to PREP's Depends. Report planning/reports/QA-1.6.16.md with "Result: done (drafts)" only when blocking is 0.
 
 
-## Moved from lane B (2026-11-19T15:28:19)
-Reason: no lane B agent available until ?. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
-
+## Runner 2026-11-19T14:13:35: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
