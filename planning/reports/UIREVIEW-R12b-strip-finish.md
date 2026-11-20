@@ -35,3 +35,6 @@ UX questions from the task:
 
 ## Not done / follow-ups
 - Fix task: planning/queue/3712b1a-FIX-R12b-strip-finish-review.md (all 5 rows).
+
+## Re-promotion note (2026-11-20, claude-opus)
+Task re-promoted after completion. Review commit f26317b86 and fix commit 4ea24935f (FIX-R12b-strip-finish-review, all 5 rows) are both on HEAD. Confirmed in source: `FxVisual.tsx` `DeEss` renders `<GrMeter grDb={grDb} />` beside the readout (line 102), `deEssReadout` uses `formatParam` (line 90). Re-run `node --import ./test/ts-hooks.mjs --test test/stripDeEsserEditor.test.tsx`: `tests 6, pass 6, fail 0`. Review-loop cap: no second UIREVIEW, no new fix task, no code change. Agent: claude-opus. Result: done.

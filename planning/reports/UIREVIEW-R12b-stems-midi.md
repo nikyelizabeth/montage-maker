@@ -72,3 +72,12 @@ Not shot: 1440x900 and 150 % scale (the row is a `flex-wrap` fieldset, `.render-
 ## Deviations
 - Extended `planning/app/checks/r12b-stems-midi.mjs` with review-only shots/probes (allowed by Owns) and relaxed `themeShots` to `>=` so the added shots do not fail the builder's criterion.
 - 1440x900 / 150 % not shot (judged from CSS; see Evidence).
+
+## Re-promotion note (2026-11-20, Agent: claude-opus)
+The runner promoted this task again after it had finished. Nothing was reviewed again and no code changed. Checked on HEAD 92f56b66e:
+- Review commit 7e12745c1 and fix commits a0292c56f + 8b38b3d86 are ancestors of HEAD (`git merge-base --is-ancestor`, exit 0).
+- H1 fixed in source: `audioRecipeChoices` sets `also: []` (src/shared/exportGoals.ts:701), so a goal pick or Reset clears the extras.
+- M2 fixed in source: disabled boxes carry `title={why}` (RenderMixDialog.tsx:241).
+- FIX-R12b-stems-midi-review report: `Result: done` (M1 and L1 fixed there, with re-shots and the image check).
+Verdict stays FAIL at review time, **fixed after the fix task**. No new fix task (review-loop cap).
+Result: done

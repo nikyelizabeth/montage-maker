@@ -50,3 +50,6 @@ Shots (all Read): planning/app/shots/strip-de-esser-{mirage,studio,hardware,ligh
 
 ## Commits
 See CODEX-LOG line / Output in the task file.
+
+## Re-promotion note (2026-11-20, claude-opus)
+Task was re-promoted after completion. Fix 4ea24935f is on HEAD (`git merge-base --is-ancestor` ok); GrMeter/Detector present in FxVisual.tsx. Re-run `node --import ./test/ts-hooks.mjs --test test/stripDeEsserEditor.test.tsx`: `tests 6, pass 6, fail 0`. Review-loop cap: no new task. No code change. Result: done.

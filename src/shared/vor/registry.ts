@@ -278,10 +278,13 @@ export const OPERATIONS: readonly OperationDef[] = [
   TEXT
 ]
 
+// Grade ops are declared in gradeOps.ts but not merged here until COLOUR-K5 adds parity fixtures.
+export { GRADE_ADJUST, GRADE_OPERATIONS, gradeOperation, gradeOpColourSpace } from './gradeOps'
+
 const BY_ID: ReadonlyMap<string, OperationDef> = new Map(OPERATIONS.map((o) => [o.id, o]))
 
 export const operation = (id: string): OperationDef | undefined => BY_ID.get(id)
-export const operationId = (group: 'look' | 'blend' | 'transition', name: string): string => `${group}.${name}`
+export const operationId = (group: 'look' | 'blend' | 'transition' | 'grade', name: string): string => `${group}.${name}`
 
 /** Implementation to use on a backend, or null with level 'unsupported'. */
 export function backendFor(op: OperationDef, backend: ImplRef['backend']): { impl: ImplRef | null; level: ImplRef['level'] } {

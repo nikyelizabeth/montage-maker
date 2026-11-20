@@ -1,6 +1,9 @@
 # Session handoff
 
-## Current checkpoint: 1.6.17 release preparation (2026-11-20)
+## Current checkpoint: 1.6.18 release preparation (2026-11-20)
+PREP-1.6.18 (Agent: claude): package and lockfile are 1.6.18; What's-new lists the AI foundation. Gate basis: [QA-1.6.18d](../planning/reports/QA-1.6.18d.md) `Result: done`, no critical/high open (qa:ui pr blocking 0). Installer checks are static only: no live install/uninstall (manager hold). `build/installer.nsh` customInit refuses a silent install whose `$INSTDIR` differs from the registered InstallLocation; electron-updater passes only `--updated /S` (no `/D=`, `installDirectory` never set), so a silent auto-update into the registered folder is allowed and interactive installs are unaffected. Exact next step: the runner's `R-release-1.6.18`. Do not publish or run `dist:stable` by hand.
+
+## Previous checkpoint: 1.6.17 release preparation (2026-11-20)
 PREP-1.6.17 (Agent: claude): package and lockfile are 1.6.17; What's-new help page lists the Core editing workflow. Gate basis: [QA-1.6.17-rerun](../planning/reports/QA-1.6.17-rerun.md) `Result: done`, no critical/high open, plus FIX-QA-1.6.17-journeys / ui-gate / health / journey-flakes / nightly-video-baselines. Preconditions for the runner's clean main checkout: golden files LF (CURRENT-RULES), no uncommitted tracked changes. Open mediums (not blocking): journey flakes were harness races (3 green runs); contrastSharpen recorded with owner; gallery visual polish in queue-hold. Untested: real-hardware 2-input arming (Scarlett Solo 3rd gen, QUIET) and packaged-build smoke with encrypted reopen. Exact next step: the runner's `R-release-1.6.17`. Do not publish or run `dist:stable` by hand.
 
 ## REVIEW-1.6.17: core editing review (2026-11-19)

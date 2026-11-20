@@ -6,7 +6,7 @@
  */
 import { spawn } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { readFile, stat, writeFile } from 'node:fs/promises'
 import { app, BrowserWindow, dialog, shell } from 'electron'
 import { applyInterchange, formatFromImportName, parseInterchange } from '../../shared/interchange'
 import { normalizeProject } from '../../shared/montage/migrate'
@@ -19,6 +19,8 @@ import { INTERCHANGE_FORMATS, buildInterchange, defaultTimelineName, formatForFi
 type Handle = (channel: string, fn: (e: unknown, ...args: any[]) => unknown) => void // eslint-disable-line @typescript-eslint/no-explicit-any
 const hooks = (): boolean => testHooksOn(process.env, app.isPackaged)
 const win = (e: unknown): BrowserWindow | undefined => BrowserWindow.fromWebContents((e as { sender: Electron.WebContents }).sender) ?? undefined
+
+const MAX_TIMELINE_IMPORT_BYTES = 64 * 1024 * 1024
 
 export const PROTECTED_TIMELINE_REFUSAL =
   "Timelines can't be exported from a protected project or while encryption is on: the file isn't encrypted and lists your file names."
@@ -125,6 +127,8 @@ async function openTimeline(e: unknown, raw: unknown, protectedBy: unknown): Pro
   if (activeAudioProtectionDomain()) return { ok: false, error: PROTECTED_TIMELINE_IMPORT_REFUSAL }
   let text: string
   try {
+    // A timeline is text: refuse anything unreasonably large before it is read into memory.
+    if ((await stat(file)).size > MAX_TIMELINE_IMPORT_BYTES) return { ok: false, error: 'That timeline file is too large to import (over 64 MB).' }
     text = await readFile(file, 'utf8')
   } catch (err) {
     return { ok: false, error: `The timeline couldn't be opened: ${(err as Error).message}` }

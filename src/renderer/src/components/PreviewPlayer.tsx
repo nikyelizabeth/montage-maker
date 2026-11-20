@@ -26,6 +26,7 @@ import { SourceMonitor } from './SourceMonitor'
 import { TrimMonitor, useTrimModeKeys } from './TrimMode'
 import { useTrimState } from '../store/trimMode'
 import { useSourceMonitorId } from '../store/sourceMonitor'
+import { setVideoScopesOpen, useVideoScopesOpen } from '../store/videoScopesPanel'
 
 interface Props extends Omit<PanelActions, 'onLeaveFocus'> {
   project: Project
@@ -447,6 +448,7 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
   const shown = stage ? effectiveScale(stage, outW) : 1
   const fit = avail ? fitScale(avail, outW, outH) : 1
   zoomRef.current = { zoom, stage, out: [outW, outH], fit }
+  const scopesOpen = useVideoScopesOpen()
   const zoomTo = (z: number | null): void => {
     setZoom(z)
     if (z == null && view.current) view.current.scrollTo(0, 0)
@@ -553,6 +555,17 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
         <button className="icon-btn" aria-pressed={focus} aria-label="Focus preview" title={focus ? 'Leave focus (Esc)' : 'Enlarge the preview inside the window, hiding the other regions'} onClick={() => onFocus(!focus)}>
           ⤢
         </button>
+        <Button
+          kind="ghost"
+          className="icon-btn"
+          selected={scopesOpen}
+          aria-label="Video scopes"
+          data-testid="preview-scopes-toggle"
+          title={scopesOpen ? 'Hide Waveform Monitor, Vectorscope and Histogram' : 'Show Waveform Monitor, Vectorscope and Histogram (post-colour preview; display only)'}
+          onClick={() => setVideoScopesOpen(!scopesOpen)}
+        >
+          ◫
+        </Button>
         <button
           className="icon-btn"
           aria-label="Full screen"

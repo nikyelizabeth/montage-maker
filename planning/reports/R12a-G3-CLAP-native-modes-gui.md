@@ -70,6 +70,13 @@ Finishes checkpoint 2 of R12a-G3-CLAP-native and prepares checkpoint 3 (G4 reque
 - Temporary trace file C:\Users\nickh\AppData\Local\Temp\mm-clap-gui-dbg.txt was written by a debug build of the fixture
   during diagnosis (outside the repo; trace code removed before commit).
 
+## Session 2026-11-20 (claude-opus): task re-promoted after completion
+The runner put this task back in CODEX-TASK.md as `Status: ready`, but it was already finished. I checked HEAD:
+628b2ccdd (cp5) is an ancestor of HEAD, and the cp4 `.clap` validator in Main.cpp, test/native/clapSlotService.test.ts
+and the G4 request are all present. Its follow-up 3710b1b also landed (6ede2a0a1), yet
+planning/queue/3710b1b-R12a-editor-focus-vst3-and-clap-tests.md is still in the queue. Manager: delete or hold that
+file so it does not run twice. I did not redo any work and changed no code. The task is closed as done again.
+
 ## Follow-ups
 - planning/queue/3710b1b-R12a-editor-focus-vst3-and-clap-tests.md (VST3 editor focus fix; CLAP tests into test:native).
 - G4 approval for checkpoint 3 (planning/approvals/G4-CLAP-plugin-format-REQUEST.md), manager.

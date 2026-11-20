@@ -7,19 +7,20 @@ Rules: pin/refresh within current majors only; never auto-accept breaking or sec
 ## Bundled engines (checked 2026-11-06 by `npm run audit:release`)
 | Component | Version | Source |
 |---|---|---|
-| Electron | 45.3.2 | npm devDependency `^45.3.2` (was 45.2.3; Chromium/Node versions to be re-read from the packaged build); Chromium 156.0.8078.80, Node 24.22.2 |
+| Electron | 45.4.1 | npm devDependency `^45.4.1` (was 45.3.2; Chromium/Node versions to be re-read from the packaged build); prior note Chromium 156.0.8078.80, Node 24.22.2 |
 | FFmpeg binary | release tag b6.1.1 | npm `ffmpeg-static` 5.3.0 |
-| sharp | 0.35.5 | npm dependency |
+| sharp | 0.35.5 | npm dependency (within-major tip; no bump in COLOUR-deps) |
 | libvips | 8.18.7 (`sharp.versions.vips`) | bundled in `@img/sharp-win32-x64` |
 | JUCE | 9.0.5 | vendored in `native/third_party/JUCE` (VENDORED.txt, JUCE.spdx.json) |
 | Fonts: Inter, Space Grotesk, Share Tech Mono, Courier Prime | npm `@fontsource/*` | SIL OFL 1.1 (LICENSE checked in each package); woff2 bundled offline via `src/renderer/src/fonts/fonts.css` |
 
 ## Production npm dependencies
-electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm 4.13.0 (pinned), heic-decode ^2.1.0, immer ^11.2.9, sharp ^0.35.5.
+electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm 4.13.0 (pinned), heic-decode ^2.1.0, immer ^11.2.10, sharp ^0.35.5.
 
 ## Checked advisories
 | Date | Scope | Result |
 |---|---|---|
+| 2026-11-20 | COLOUR-deps (1.6.19 PQ-8): `npm audit --omit=dev` | 0 vulnerabilities after electron 45.4.1 + axe-core 4.14.1 within-major refresh |
 | 2026-11-06 | `npm audit --omit=dev` | 0 vulnerabilities (info/low/moderate/high/critical all 0) |
 | 2026-11-06 | PQ-8 refresh: `npm audit --omit=dev` / `audit:release` | 0 production vulnerabilities after install |
 | 2026-11-06 | Full `npm audit` (includes development tools) | 6 moderate, 0 high/critical: minimatch GHSA-g3hv-75wg-m249 and five affected packaging ancestors; development dependency tree, absent from production audit. No force-fix or major downgrade applied. |
@@ -31,6 +32,9 @@ Add a row each time the gate is run for a release. Advisories for Electron/FFmpe
 ## Refresh log
 | Date | Change |
 |---|---|
+| 2026-11-20 | Agent: cursor (COLOUR-deps / 1.6.19 PQ-8). Stills/colour/image stack inventory: sharp 0.35.5 (Apache-2.0) and heic-decode 2.1.0 (ISC) already at within-major tip; no colour/RAW/OCIO libraries installed (manager: later COLOUR-* tasks). Within-major PQ-8 bumps: electron 45.3.2 -> 45.4.1 (MIT), axe-core 4.14.0 -> 4.14.1 (MPL-2.0, test-only, never packaged). Licences unchanged; no new packages. `npm audit --omit=dev`: 0. `npm outdated` after refresh: none. |
+| 2026-11-20 | Agent: cursor (COLOUR-HEIC / 1.6.19). No new packages. HEIC decode routing: Windows prefers OS WIC/Microsoft HEIF Image Extensions (WinRT BitmapDecoder via PowerShell bridge in `src/main/heicOs.ts`); falls back to existing heic-decode 2.1.0 / libheif (LGPL-3.0). Notices use-line updated. HEVC-in-HEIC patents remain counsel items — no clearance claim. |
+| 2026-11-20 | Agent: cursor (COLOUR-lens / 1.6.19 SF-11). No new packages. Builtin lens profiles are first-party synthetic (see Lens profiles section). Lensfun not linked. |
 | 2026-11-06 | Baseline recorded; no dependency was upgraded in this step (refresh within current majors still to do: `npm outdated` was not runnable in the unattended session). |
 | 2026-11-06 | Agent: Codex. Public npm registry refresh: Electron 45.1.0 -> 45.2.3, Vite 8.3.5 -> 8.3.6, @vitejs/plugin-react 6.1.2 -> 6.2.1. All three remain MIT in both old/new lockfile metadata and registry responses; no licence changes or new packages. Integrity hashes committed in package-lock.json. |
 | 2026-11-14 | Agent: Claude (4842-PQ8-refresh). `npm run maint:apply -- --level=minor`: electron 45.2.3 -> 45.3.2 (MIT), @vitejs/plugin-react 6.2.1 -> 6.3.0 (MIT), hash-wasm 4.12.0 -> 4.13.0 (MIT), playwright-core 1.65.0 -> 1.65.1 (Apache-2.0); licences re-checked via `npm view`, unchanged, no new packages. `npm audit --omit=dev`: 0 vulnerabilities. Typecheck + full npm test + build passed inside maint:apply. Electron 45 is still the latest major (45.3.2 = latest stable); no advisory review of upstream Electron 45.3.x notes was possible here, owed to release QA. Pinned natives (not changed): ffmpeg 6.1.1 (latest 9.0.2, major), svt-av1 1.8.0 (latest 4.3.0, major), libvpx 1.14.1 (1.17.0), zimg 3.0.5 (3.0.6); JUCE 9.0.5 current. Majors deferred to separate bounded tasks: @babel/parser 7 -> 8.1.2, FFmpeg, SVT-AV1 (FFmpeg rebuild needs owner tarballs in artifacts/ffmpeg/src). |
@@ -98,6 +102,18 @@ Licence: MIT License, Copyright (c) 2023 AJA Video Systems. Full permission noti
 Source: https://github.com/aja-video/libajantv2
 Status: NOT SHIPPED until manager accepts planning/legal/VIDEO-IO-SDK.md go/no-go; no proprietary AJA drivers in Mirage packages.
 ```
+
+## Lens / distortion profiles (COLOUR-lens, 2026-11-20)
+
+Primary matrix: `planning/reports/CO-lens-licence-matrix.md`. Attribution file: `docs/help/video/lens-profiles-ATTRIBUTION.md`.
+
+| Component | Version / pin | Licence | Source | Ship OK? | Obligations |
+|---|---|---|---|---|---|
+| Mirage synthetic lens profiles (`mm.phone-wide-mild`, `mm.phone-ultrawide`, `mm.action-cam-fisheye`) | product 1.6.19 | First-party Montage Mirage | `src/shared/colour/builtinLensProfiles.ts` | **YES** | Keep provenance; not OEM factory packs |
+| User-imported Mirage lens JSON | per file | User-authored | User file via Inspector › Lens › Import JSON | **YES** | User retains rights; coeffs stored on clip |
+| Lensfun database (`data/db`) | — | CC BY-SA 3.0 | https://github.com/lensfun/lensfun | **Deferred** 1.6.21+ | Not shipped until legal task |
+| Lensfun library (`libs/`) | — | LGPL-3.0 | same | **Deferred** 1.6.21+ | Dynamic+replaceable only if ever linked |
+| Adobe LCP factory library | — | Adobe EULA | — | **NO** | User-created LCP import only (future); never bundle Adobe DB |
 
 ## Mirage Web prototype (devDependencies, 2026-11-13, WEB-local-first-prototype)
 

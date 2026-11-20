@@ -147,6 +147,22 @@ export const COMMANDS: readonly CommandDef[] = [
     'Open Settings at Maintenance: health summary and confirm-gated cache cleanup',
     { needs: ['unlocked'] }
   ),
+  def(
+    'prefs.aiProviders',
+    'AI provider settings…',
+    'AI',
+    'App.openPrefsAt(advanced, assistant-panel)',
+    'Open Settings at Online AI: providers, privacy notices, local-only mode and keys',
+    { needs: ['unlocked'], permission: 'assistant' }
+  ),
+  def(
+    'prefs.localModels',
+    'Local models…',
+    'AI',
+    'App.openPrefsAt(advanced, local-models-panel)',
+    'Open Settings at Local models: local vs cloud identity, catalogue rows and VRAM advisory',
+    { needs: ['unlocked'], permission: 'assistant' }
+  ),
   // Account menu (UX-username-account-menu): Save and exit composes the existing dirty-project guard + window close.
   def('account.saveAndExit', 'Save and exit', 'File', 'App.guard(window.close)', 'Save open work (with the usual unsaved prompt), then quit', { needs: ['unlocked'] }),
   // Workspaces (App.tsx setView)
@@ -380,6 +396,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('help.tutorial', 'Help', 'Help', 'App.setShowTutorial', 'Open the Help panel (guides, this screen, shortcuts). F1 or ? on a control shows what\'s this?', { shortcut: 'F1', needs: ['unlocked'] }),
   def('help.whatsNew', "What's new…", 'Help', 'App.setShowWhatsNew', 'The new features in this release, with a demo project that shows them (opened as an unsaved copy)', { needs: ['unlocked'] }),
   def('search.open', 'Command Search…', 'Help', 'App.setShowSearch', 'Find any command by name', { shortcut: 'Mod+K', also: ['Mod+Shift+P'], needs: ['unlocked'] }),
+  def('search.everything', 'Search everything…', 'Help', 'App.setShowEverythingSearch', 'Find clips, songs, markers, images, comments and presets across studios (not commands — use Command Search for those)', { needs: ['unlocked'], shortLabel: 'Search everything' }),
   def('help.shortcuts','Keyboard shortcuts', 'Help', 'App.setShowShortcuts', 'List every keyboard shortcut', { needs: ['unlocked'] }),
   def('help.setup','Setup…', 'Help', 'App.setShowSetup', 'Folders, protection, performance and defaults, step by step', { needs: ['unlocked'] }),
   def('help.replayIntro','Replay intro', 'Help', 'App.setShowIntro', 'Show the short introduction again; it changes nothing', { needs: ['unlocked'] }),
@@ -391,6 +408,13 @@ export const COMMANDS: readonly CommandDef[] = [
   def('clip.addTransition', 'Add transition to selected clips', 'Edit', 'clipEdits.addTransitionToSelection', 'Give the selected clips their own dissolve transition (change its kind in the clip inspector, Effects tab); one undo step', { shortcut: 'Mod+Alt+R', needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'] }),
   def('clip.normalizeLoudness', 'Normalize clip loudness', 'Edit', 'clipEdits.normalizeSelectedLoudness', 'Measure the selected video clip(s) and write a gain to a LUFS target (non-destructive; clip inspector)', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'], shortLabel: 'Normalize loudness' }),
   def('clip.toggleGate', 'Clip noise gate on/off', 'Edit', 'clipEdits.toggleSelectedClipGate', 'One-click noise gate on the selected video clip(s) (threshold / attack / release / hold in the clip inspector)', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'], shortLabel: 'Noise gate' }),
+  def('clip.resetColourGrade', 'Reset colour grade', 'Edit', 'clipEdits.resetSelectedColourGrade', 'Clear the nondestructive colour grade on the selected clip(s) (Inspector › Colour)', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'], shortLabel: 'Reset colour' }),
+  def('clip.toggleColourBeforeAfter', 'Colour grade before/after', 'View', 'gradePreview.toggleGradeBeforeAfter', 'Cycle graded, split view and before for the colour grade in the preview', { needs: ['unlocked', 'workspace:montage', 'selection:clip'], shortLabel: 'Grade before/after' }),
+  def('clip.importLut', 'Import LUT…', 'Edit', 'ClipInspector.importLut', 'Import an Iridas/Adobe .cube LUT into the Library and apply it to the selected clip(s)', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'], shortLabel: 'Import LUT' }),
+  def('clip.clearLut', 'Clear LUT', 'Edit', 'clipEdits.resetSelectedUserLut', 'Remove the user LUT from the selected clip(s)', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'] }),
+  def('clip.exportLut', 'Export grade as LUT…', 'Edit', 'ClipInspector.exportLut', 'Bake the selected clip colour grade (and optional active user LUT) to an Iridas .cube (17/33/65)', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'], shortLabel: 'Export LUT' }),
+  def('clip.resetLensCorrection', 'Reset lens correction', 'Edit', 'clipEdits.resetSelectedLens', 'Clear optical lens correction on the selected clip(s) (Inspector › Lens)', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'], shortLabel: 'Reset lens' }),
+  def('clip.importLensProfile', 'Import lens profile…', 'Edit', 'ClipInspector.importLensProfile', 'Import a user-made Mirage lens JSON profile and apply it to the selected clip(s)', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'], shortLabel: 'Import lens' }),
   def('clip.conformToProjectRate', 'Conform to project rate', 'Edit', 'ClipInspector.conformToProjectRate', 'Retime a high-fps video so every source frame plays in this project (speeds below 0.25× only here); same as the Speed inspector button', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'], shortLabel: 'Conform' }),
   def('clip.undoConform', 'Undo conform (1x)', 'Edit', 'ClipInspector.undoConform', 'Clear high-fps conform and return the selected clip(s) to 1×; same as the Speed inspector button', { needs: ['unlocked', 'project-writable', 'workspace:montage', 'selection:clip'], shortLabel: 'Undo conform' }),
   def('render.fitToMusic', 'Fit video to music', 'Edit', 'renderEdits.editRender(lengthMode audio)', 'Set the video length mode to Fit to music: every item is stretched or shortened so the video ends with the music (the Fit to music button of the Music section); one undo step', { shortcut: 'Mod+Alt+M', needs: ['unlocked', 'project-writable', 'workspace:montage'] }),

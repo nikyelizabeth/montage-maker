@@ -53,3 +53,13 @@ None. This was a review of the committed shots only, with no product code change
 
 ## Deviations
 - The keyboard walk (#5) was not run in this review. It's moved into the fix task's done-when instead of a separate harness file here, to keep this review small.
+
+## Re-promotion note (2026-11-20, Agent: claude-opus)
+The runner promoted this task again after it was finished. Nothing new to review:
+- Review ce39415ca (FAIL, 2 high / 3 medium), fix b93fc0efb (FIX-R12b-G4-VCA-macros-review) and final review 5e9882b3d (UIREVIEW-R12b-G4-VCA-macros-fix, PASS; review cap reached, Spill-at-1366 medium parked in queue-hold/3712c1bc) are all on HEAD (`git merge-base --is-ancestor` exit 0 for b93fc0efb and 5e9882b3d).
+- Fix confirmed in source: src/renderer/src/components/music/mixer.css:51-57 gives `.mm-details-menu-panel > .mx-vca-tools` the opaque bordered surface (220px, `--surface-mixer`), which addresses findings #1 and #3.
+- `node --import ./test/ts-hooks.mjs --test test/vca.test.ts`: tests 11, pass 11, fail 0.
+- No new fix task (review-loop cap) and no code change.
+- Manager: delete these stale queue files. Their work is already done: planning/queue/3712c1a-FIX-R12b-G4-VCA-macros-review.md, planning/queue/3712c1b-UIREVIEW-R12b-G4-VCA-macros-fix.md, planning/queue/3712c1bb-UIREVIEW-R12b-G4-VCA-macros-fix.md, planning/queue-hold/3712c1bb-UIREVIEW-R12b-G4-VCA-macros-fix.md.
+
+Result: done

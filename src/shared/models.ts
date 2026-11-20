@@ -262,3 +262,45 @@ export function isProviderCapabilities(v: unknown): v is ProviderCapabilities {
   if (ctx !== null && !(typeof ctx === 'number' && Number.isInteger(ctx) && ctx > 0)) return false
   return true
 }
+
+// ---- LA-1 local runtime descriptors (discovery only; not downloadable ModelEntry rows) ----
+
+/** User-installed local AI runtimes discovered on loopback (never auto-installed). */
+export type LocalRuntimeKind = 'ollama' | 'lmstudio'
+
+/**
+ * Descriptor for an optional external local runtime. Listed by the existing model manager —
+ * never a second manager. Default bases are loopback only; main still re-checks via classifyLocalEndpoint.
+ */
+export interface LocalRuntimeDescriptor {
+  kind: LocalRuntimeKind
+  /** Stable id for settings / model manager rows. */
+  id: string
+  label: string
+  /** Default base URL (no trailing slash). */
+  defaultBaseUrl: string
+  /** Path appended for model listing. */
+  modelsPath: string
+}
+
+/** Built-in downloadable llama runtime stays in MODELS; these are external opt-in probes only. */
+export const LOCAL_RUNTIME_DESCRIPTORS: readonly LocalRuntimeDescriptor[] = [
+  {
+    kind: 'ollama',
+    id: 'local-ollama',
+    label: 'Ollama',
+    defaultBaseUrl: 'http://127.0.0.1:11434',
+    modelsPath: '/api/tags'
+  },
+  {
+    kind: 'lmstudio',
+    id: 'local-lmstudio',
+    label: 'LM Studio',
+    defaultBaseUrl: 'http://127.0.0.1:1234',
+    modelsPath: '/v1/models'
+  }
+]
+
+export function localRuntimeDescriptor(kind: LocalRuntimeKind): LocalRuntimeDescriptor | undefined {
+  return LOCAL_RUNTIME_DESCRIPTORS.find((d) => d.kind === kind)
+}

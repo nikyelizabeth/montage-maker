@@ -20,5 +20,8 @@ overlay+range: 54 frames, video+audio identical; remux 106 ms
 ```
 Full `npm test` was not re-run (test-only change in one file).
 
+## Re-promotion check (2026-11-20, Agent: Claude)
+Task was promoted again after completion. Fix `d6f2f9505` is on HEAD; re-ran the test, no code change: `✔ single pass vs picture stream + copy mux` (pass 1, fail 0; whole 75 frames, overlay+range 54 frames, video+audio identical).
+
 ## Manager: delete
 planning/reports/scratch-overlay-range.test.ts (diagnostic scratch, agents cannot delete).

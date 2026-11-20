@@ -51,3 +51,8 @@ Remaining minor: envelope "Attack"/"Decay" labels sit ~4 px lower than "Trigger"
 - Pre-existing dirty files in the worktree (other planning/checks, shots, queue deletions, `test/j2kProbe.scratch.test.ts`, `test/tmpMeasureFrameDrift.test.ts`, line-ending-only `test/fixtures/ui-feature-inventory.json`) were not committed.
 
 Agent: claude-opus
+
+## Re-promotion note (2026-11-20, claude-opus)
+The runner re-promoted the stale queue file `3712d1a-FIX-R12b-EP2-modulation-review.md` after the task was finished. The fix commit efb7d9303 and the final review c9851d005 (PASS) are both on HEAD. `modTargetLabel` still returns "Removed effect parameter" (src/shared/music/modulation.ts:766). Re-ran `node --import ./test/ts-hooks.mjs --test test/modulation.test.ts`: tests 17, pass 17, fail 0. No code change. `queue/3712d1b-UIREVIEW-FIX-R12b-EP2-modulation-review.md` is also stale (the review already ran as c9851d005).
+Manager: delete planning/queue/3712d1a-FIX-R12b-EP2-modulation-review.md (if it is still there) and planning/queue/3712d1b-UIREVIEW-FIX-R12b-EP2-modulation-review.md.
+Result: done

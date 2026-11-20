@@ -59,4 +59,4 @@ Tests for step 2 belong to the stage that implements it (not SA3).
 - Limits (encoder sizes, bit depths in the encoder tables) are recorded in `2026-11-05-limits-register.md`, not changed here.
 
 ## Related
-[Resource tiers](2026-11-05-resource-tiers.md) · [Limits register](2026-11-05-limits-register.md) · [Visual operation registry](2026-11-05-visual-operation-registry.md) · [Render plan](2026-11-05-render-plan.md) · [HDR plan](2026-11-01-hdr-plan.md)
+[GradeSpec (1.6.19)](2026-11-20-grade-spec.md) · [Resource tiers](2026-11-05-resource-tiers.md) · [Limits register](2026-11-05-limits-register.md) · [Visual operation registry](2026-11-05-visual-operation-registry.md) · [Render plan](2026-11-05-render-plan.md) · [HDR plan](2026-11-01-hdr-plan.md)

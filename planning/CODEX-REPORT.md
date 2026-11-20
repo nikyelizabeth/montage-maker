@@ -1,7 +1,27 @@
-# CODEX-REPORT: FIX-QA-1.6.17-journeys
-Agent: Claude
-Result: done
+# CODEX-REPORT — VERIFY-installer-1.6.17-retry
 
-Journeys (first): before 27/46 with J1 stage 4 regression; now d18 45/45, stage 4 22/22, Music Video reference production 58/58; J1 5 passing / 5 possible, no regression.
-All failures were stale harness, not product bugs (session autosave default 60 s, clip order assumption, studio-scoped Import files, env object copied in lib/fresh.mjs, Export dialog Normal/Advanced + sections, post-relaunch engine race). No src/ change.
-Full details, cause table and caveats: planning/reports/FIX-QA-1.6.17-journeys.md
+Agent: cursor
+Result: blocked
+
+## Journey status
+Not a journey task. Installer verify only.
+
+## What / why
+Retried VERIFY-installer-1.6.17 with a working shell. Steps 0–3 passed (hash, temp silent install, vault sidecar match, vault dark without MM_KEY_VAULT). Step 4 failed HIGH: uninstall of the temp copy removed `%LOCALAPPDATA%\Programs\Montage Maker`. Stable AppData untouched.
+
+## Commits
+- `64f8f9456` — VERIFY report, ALERT, follow-up 0500z1, STATE/LOG/REPORT
+
+## Evidence (summary)
+- STEP0_MATCH=True (5C24F0A68FF81F10D0EFF240AD5993525F3BCF1D0B064A17ACBE9E31A54E35E3)
+- INSTALL_EXIT=0; HASH_MATCH=True; NEW_VAULT_COUNT=0; VAULT_CHILD_OF_APP=0
+- UNINSTALL_EXIT=0; INST_REMAINING=False; DATA_REMAINING=False
+- OWNER_PROGRAMS_EXISTS=False after (was True before); OWNER_STABLE_MTIME_UNCHANGED=True
+
+## Follow-ups
+- Owner restore Programs (not agent).
+- planning/queue/0500z1-FIX-NSIS-temp-install-isolation.md
+- planning/ALERT-A-owner-programs-removed-by-verify.md
+
+## Deviations
+Only primary display; used %TEMP% (same as PREP-1.6.16). Entry dirty tree not committed.

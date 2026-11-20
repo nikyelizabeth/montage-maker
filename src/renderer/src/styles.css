@@ -7499,6 +7499,93 @@ section.burn-in-options .ui-slider { grid-template-columns: calc(var(--space-8) 
   align-items: center;
   gap: 4px;
 }
+/* COLOUR-C2 video scopes: floating dock next to Preview (left; mixer/history keep the right); taskbar-safe insets. */
+.video-scopes-panel {
+  position: fixed;
+  top: max(48px, calc(var(--space-8) * 4.5));
+  left: 8px;
+  right: auto;
+  bottom: 8px;
+  z-index: 58;
+  width: 340px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 56px);
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5); /* design-check-allow: legacy literal with no token yet */
+  color: var(--text);
+}
+.video-scopes-panel.windowed {
+  position: static;
+  width: auto;
+  max-width: none;
+  max-height: none;
+  height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.video-scopes-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
+.video-scopes-head h3 {
+  margin: 0;
+  font-size: var(--font-md);
+}
+.video-scopes-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.video-scopes-pause {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-sm);
+  white-space: nowrap;
+}
+.video-scopes-hint {
+  margin: 0;
+}
+.video-scopes-tabs,
+.video-scopes-wf-mode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.video-scopes-tabs button,
+.video-scopes-wf-mode button {
+  border: 1px solid var(--border);
+  background: var(--surface, var(--panel));
+  color: var(--text);
+  border-radius: 4px;
+  padding: 2px 8px;
+  font-size: var(--font-sm);
+  cursor: pointer;
+}
+.video-scopes-tabs button.is-active,
+.video-scopes-wf-mode button.is-active,
+.video-scopes-tabs button[aria-selected='true'] {
+  border-color: var(--accent, var(--focus));
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+.video-scopes-canvas {
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+}
 .history-list {
   flex: 1;
   overflow-y: auto;

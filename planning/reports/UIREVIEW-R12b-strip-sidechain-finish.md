@@ -55,3 +55,6 @@ Shots Read by me: comp-none mirage 1366, comp-voice light 1366, gate-missing hc 
 
 ## Manager: delete
 - none
+
+## Re-promotion note (2026-11-20, claude-opus)
+Task was promoted again after it was finished. Review commit 57e881948 and fix 677b91298 are on HEAD (`git merge-base --is-ancestor 677b91298 HEAD` exit 0); fix confirmed in source (`InsertEditor.tsx:76` "— not playing" label, `:83` `data-wide`/`data-problem`). Re-run `node --import ./test/ts-hooks.mjs --test test/stripKeySource.test.tsx`: tests 3, pass 3, fail 0. No re-shoot (the fix task already shot and read the post-fix gate-missing images at both sizes), no code change, no new fix task (review-loop cap reached). Result: done. Entry tree was dirty (planning/app shots/checks, docs/HEALTH.md, journeys results, planning/CODEX-TASK.md of other tasks): not committed.

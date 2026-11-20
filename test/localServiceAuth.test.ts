@@ -26,6 +26,17 @@ test('localServiceAuthOk: missing token refused; wrong origin refused; loopback 
   assert.equal(localServiceAuthStatus('token'), 401)
 })
 
+// LA-discovery boundary: localServiceAuth gates our llama-server (bearer + Origin). External Ollama/LM Studio
+// probes use classifyLocalEndpoint only and never weaken this gate for the built-in server.
+test('LA-discovery boundary: non-loopback peers stay refused (auth gate unchanged)', () => {
+  const token = 'c'.repeat(24)
+  for (const addr of ['192.168.0.5', '10.1.2.3', '172.16.0.9']) {
+    const r = localServiceAuthOk({ authorization: `Bearer ${token}`, remoteAddress: addr }, token)
+    assert.equal(r.ok, false)
+    if (!r.ok) assert.equal(r.reason, 'host')
+  }
+})
+
 test('HTTP gate: request without token is refused (401)', async () => {
   const token = 'b'.repeat(24)
   const server = http.createServer((req, res) => {

@@ -1,4 +1,7 @@
 // Video colour description shared by the main process, the Library index and the UI (docs/spec/2026-11-01-hdr-plan.md §1).
+// Nondestructive grades: see ./colour/gradeSpec (GradeSpec). This file stays HDR ColorInfo only.
+
+export { GRADE_SPEC_VERSION } from './colour/gradeSpec'
 
 export type Transfer = 'pq' | 'hlg'
 

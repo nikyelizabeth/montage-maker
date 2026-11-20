@@ -454,4 +454,230 @@ export class Suggester {
     }
     return hits
   }
+
+  /**
+   * CX-1: Library half of federated Search everything — same open-area `explainSearch` + SF-4 index,
+   * never a second index. Maps assets to stable hit ids / studios / open intents for the renderer.
+   */
+  federateLibrary(s: LibraryStore, text: string, meaningIds: string[] = []): Cx1Hit[] {
+    const hits = this.explainSearch(s, text, meaningIds)
+    const pool = new Map<string, Asset>()
+    for (const ix of this.open(s)) for (const a of ix.assets) pool.set(a.id, a)
+    const out: Cx1Hit[] = []
+    for (const h of hits) {
+      const a = pool.get(h.id)
+      if (!a) continue
+      out.push(cx1HitFromLibraryAsset(a, h.why))
+    }
+    return out
+  }
+}
+
+// ---- CX-1 Search everything (federated; pure model + open intents) ---------------------------------------------
+
+/** Studio bucket for grouped results (documents is always present; empty until G-DOCS index). */
+export type Cx1Studio = 'library' | 'video' | 'music' | 'documents'
+
+/** Result kinds CX-1 can surface (documents/lyrics stay empty without a docs index). */
+export type Cx1Kind = 'clip' | 'song' | 'image' | 'marker' | 'comment' | 'preset' | 'document' | 'lyric'
+
+/** How the renderer opens a hit in place (no second navigation stack). */
+export type Cx1Open =
+  | { action: 'reveal-library'; assetId: string }
+  | { action: 'video-markers' }
+  | { action: 'music-memory-locations' }
+  | { action: 'manage-presets' }
+  | { action: 'none' }
+
+export interface Cx1Hit {
+  /** Stable federated id (`library:<assetId>`, `video-marker:<id>`, …). */
+  id: string
+  kind: Cx1Kind
+  studio: Cx1Studio
+  title: string
+  subtitle?: string
+  why: string[]
+  open: Cx1Open
+}
+
+export interface Cx1Group {
+  studio: Cx1Studio
+  label: string
+  hits: Cx1Hit[]
+  /** Honest empty copy when the studio has no searchable index yet. */
+  emptyNote?: string
+}
+
+/** Shown for Documents until docs-AI-bridge / G-DOCS ships a document index. */
+export const CX1_DOCS_EMPTY =
+  'Documents and lyrics are not searchable yet. A document index arrives with the documents bridge (G-DOCS).'
+
+export const CX1_STUDIO_ORDER: readonly Cx1Studio[] = ['library', 'video', 'music', 'documents']
+
+export function cx1StudioLabel(studio: Cx1Studio): string {
+  switch (studio) {
+    case 'library':
+      return 'Library'
+    case 'video':
+      return 'Video'
+    case 'music':
+      return 'Music'
+    case 'documents':
+      return 'Documents'
+  }
+}
+
+const cx1Words = (q: string): string[] =>
+  q
+    .trim()
+    .toLowerCase()
+    .split(/\s+/)
+    .filter(Boolean)
+
+/** All query words must appear in the haystack (case-insensitive). Empty query matches nothing. */
+export function cx1TextMatch(haystack: string, query: string): boolean {
+  const words = cx1Words(query)
+  if (!words.length) return false
+  const h = haystack.toLowerCase()
+  return words.every((w) => h.includes(w))
+}
+
+function cx1KindFromAsset(kind: Asset['kind']): Cx1Kind {
+  if (kind === 'audio') return 'song'
+  if (kind === 'image') return 'image'
+  return 'clip'
+}
+
+/** Map one Library asset + why-matched lines to a CX-1 hit (Library studio). */
+export function cx1HitFromLibraryAsset(
+  a: Pick<Asset, 'id' | 'kind' | 'title' | 'originalName'>,
+  why: string[]
+): Cx1Hit {
+  const kind = cx1KindFromAsset(a.kind)
+  const title = (a.title && a.title.trim()) || a.originalName || a.id
+  return {
+    id: `library:${a.id}`,
+    kind,
+    studio: 'library',
+    title,
+    subtitle: kind === 'song' ? 'Song' : kind === 'image' ? 'Image' : 'Clip',
+    why: why.length ? why : ['Matched Library search'],
+    open: { action: 'reveal-library', assetId: a.id }
+  }
+}
+
+export type Cx1MarkerRow = { id: string; name: string; note?: string }
+
+/** Video timeline markers (name) + notes as comments — Video studio. */
+export function cx1SearchVideoMarkers(markers: readonly Cx1MarkerRow[], query: string): Cx1Hit[] {
+  const out: Cx1Hit[] = []
+  for (const m of markers) {
+    const nameHit = cx1TextMatch(m.name, query)
+    const noteHit = !!(m.note && cx1TextMatch(m.note, query))
+    if (!nameHit && !noteHit) continue
+    if (nameHit) {
+      out.push({
+        id: `video-marker:${m.id}`,
+        kind: 'marker',
+        studio: 'video',
+        title: m.name || 'Marker',
+        subtitle: 'Timeline marker',
+        why: ['Matched marker name'],
+        open: { action: 'video-markers' }
+      })
+    }
+    if (noteHit) {
+      out.push({
+        id: `video-comment:${m.id}`,
+        kind: 'comment',
+        studio: 'video',
+        title: m.note!.trim().slice(0, 80) || 'Comment',
+        subtitle: m.name ? `Note on ${m.name}` : 'Marker note',
+        why: ['Matched marker note'],
+        open: { action: 'video-markers' }
+      })
+    }
+  }
+  return out
+}
+
+/** Music section markers / memory locations — Music studio. */
+export function cx1SearchMusicMarkers(markers: readonly Cx1MarkerRow[], query: string): Cx1Hit[] {
+  const out: Cx1Hit[] = []
+  for (const m of markers) {
+    if (!cx1TextMatch(m.name, query)) continue
+    out.push({
+      id: `music-marker:${m.id}`,
+      kind: 'marker',
+      studio: 'music',
+      title: m.name || 'Memory location',
+      subtitle: 'Music marker',
+      why: ['Matched music marker name'],
+      open: { action: 'music-memory-locations' }
+    })
+  }
+  return out
+}
+
+export type Cx1PresetRow = { id: string; name: string }
+
+/** Workspace layout presets — Library studio (window manage-presets). */
+export function cx1SearchPresets(presets: readonly Cx1PresetRow[], query: string): Cx1Hit[] {
+  const out: Cx1Hit[] = []
+  for (const p of presets) {
+    if (!cx1TextMatch(p.name, query)) continue
+    out.push({
+      id: `preset:${p.id}`,
+      kind: 'preset',
+      studio: 'library',
+      title: p.name,
+      subtitle: 'Workspace layout',
+      why: ['Matched preset name'],
+      open: { action: 'manage-presets' }
+    })
+  }
+  return out
+}
+
+export type Cx1FederateInput = {
+  query: string
+  /** From `Suggester.federateLibrary` / Library snapshot + similar ids (no second index). */
+  libraryHits: Cx1Hit[]
+  videoMarkers?: readonly Cx1MarkerRow[]
+  musicMarkers?: readonly Cx1MarkerRow[]
+  presets?: readonly Cx1PresetRow[]
+  /** When true (future docs index), documents/lyrics may contribute hits; today always false. */
+  docsIndexReady?: boolean
+  documentHits?: Cx1Hit[]
+}
+
+/**
+ * Federate Library + project graph hits into studio groups.
+ * Documents group is always present; empty with honest note until a docs index exists.
+ */
+export function federateCx1(input: Cx1FederateInput): Cx1Group[] {
+  const q = input.query.trim()
+  const hits: Cx1Hit[] = []
+  if (q) {
+    hits.push(...input.libraryHits)
+    hits.push(...cx1SearchVideoMarkers(input.videoMarkers ?? [], q))
+    hits.push(...cx1SearchMusicMarkers(input.musicMarkers ?? [], q))
+    hits.push(...cx1SearchPresets(input.presets ?? [], q))
+    if (input.docsIndexReady) hits.push(...(input.documentHits ?? []))
+  }
+  const by = new Map<Cx1Studio, Cx1Hit[]>()
+  for (const s of CX1_STUDIO_ORDER) by.set(s, [])
+  for (const h of hits) {
+    const list = by.get(h.studio) ?? []
+    list.push(h)
+    by.set(h.studio, list)
+  }
+  return CX1_STUDIO_ORDER.map((studio) => {
+    const list = by.get(studio) ?? []
+    const g: Cx1Group = { studio, label: cx1StudioLabel(studio), hits: list }
+    if (studio === 'documents' && !input.docsIndexReady) {
+      g.emptyNote = CX1_DOCS_EMPTY
+    }
+    return g
+  }).filter((g) => g.hits.length > 0 || !!g.emptyNote)
 }

@@ -4,6 +4,11 @@ Agent: claude-opus
 Result: done
 Commits: 6ede2a0a1 (code + tests + test:native), plus the report/log commit that follows it.
 
+Re-promotion note (2026-11-20, claude-opus): the task was promoted again after completion. 6ede2a0a1 and d32da174c are on
+HEAD (`git merge-base --is-ancestor 6ede2a0a1 HEAD` exit 0); package.json test:native already lists the CLAP tests.
+Re-run `node --import ./test/ts-hooks.mjs --test test/native/pluginHostNative.test.ts test/native/pluginSlotService.test.ts
+test/native/clapHostNative.test.ts`: tests 13, pass 13, fail 0 (incl. "activate: editor took the foreground"). No code change.
+
 Journey status: no journey stage changes. Plugin editors (Music Studio > Effects on a track > plugin editor) keep working;
 the change only stops a VST3 editor from grabbing the focus when the service shows or re-shows it.
 

@@ -28,6 +28,12 @@ export interface ModelManagerDeps {
 const totalSize = (e: ModelEntry): number => e.files.reduce((n, f) => n + f.size, 0)
 const pinned = (e: ModelEntry): boolean => e.files.every((f) => !!f.sha256 && f.size > 0)
 
+/** LA-2: every downloadable catalogue entry is on-disk local (never a cloud provider row). */
+export type CatalogueIdentity = 'local' | 'cloud'
+export function catalogueIdentity(_entry: Pick<ModelEntry, 'role' | 'id'>): CatalogueIdentity {
+  return 'local'
+}
+
 const defaultFree = async (p: string): Promise<number> => {
   const s = await statfs(p)
   return Number(s.bavail) * Number(s.bsize)
@@ -85,7 +91,15 @@ export class ModelManager {
     const models: ModelInfo[] = []
     for (const e of this.d.entries) {
       const state = this.active.has(e.id) ? 'downloading' : !pinned(e) ? 'unpinned' : (await this.quickInstalled(e)) ? 'installed' : 'missing'
-      models.push({ id: e.id, role: e.role, state, size: totalSize(e), licence: e.licence, licenceUrl: e.licenceUrl })
+      models.push({
+        id: e.id,
+        role: e.role,
+        state,
+        size: totalSize(e),
+        licence: e.licence,
+        licenceUrl: e.licenceUrl,
+        identity: catalogueIdentity(e)
+      })
     }
     let freeBytes: number | null = null
     try {

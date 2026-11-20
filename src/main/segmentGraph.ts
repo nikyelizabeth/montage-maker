@@ -2,6 +2,9 @@
 // of render.ts (which reaches a bundler-only worker) so the SDR goldens and HDR tests can load them.
 
 import { createHash } from 'node:crypto'
+import { gradeKeyPart, hasGrade } from '../shared/colour/clipGrade'
+import { hasLens, lensKeyPart } from '../shared/colour/clipLens'
+import { userLutKeyPart } from '../shared/colour/clipUserLut'
 import { lookKey, type FilterStep } from '../shared/montage/effects'
 import { ffLook, FILTER_PIPELINE, originalLook } from '../shared/montage/filters'
 import type { Clip } from '../shared/timeline'
@@ -70,6 +73,15 @@ function itemKeyParts(clip: Clip, color?: ColorInfo): string[] {
   if (clip.flip && clip.flip !== 'none') out.push(`flip:${clip.flip}`)
   if (clip.dynamic || !originalLook(segmentSteps(clip))) out.push(`fx:${FILTER_PIPELINE}`)
   if (clip.dynamic) out.push(`dyn:${JSON.stringify(clip.dynamic)}`)
+  // COLOUR-K5: non-identity grade changes the picture (lut3d after SDR tonemap).
+  const gk = gradeKeyPart(clip.grade)
+  if (gk) out.push(gk)
+  // COLOUR-K6: user Library LUT after looks (or before grade when order is lut-then-grade).
+  const uk = userLutKeyPart(clip.userLut)
+  if (uk) out.push(uk)
+  // COLOUR-lens: optical correction before grade.
+  const lk = lensKeyPart(clip.lens)
+  if (lk) out.push(lk)
   // Visual keyframes (K1c): the keys and the transform's version decide the picture.
   const vk = visualKeyframes(clip.kf)
   if (vk) out.push(`kfv:${KFV_VERSION}:${JSON.stringify(vk)}`)
@@ -190,7 +202,7 @@ export function hdrNative(
   padded = false
 ): boolean {
   if (!hdr || !clip.item || clip.item.kind !== 'video' || !color || color.transfer === 'sdr') return false
-  if (clip.dynamic || ffLook(segmentSteps(clip), 16, 16) || visualKeyframes(clip.kf)) return false
+  if (clip.dynamic || ffLook(segmentSteps(clip), 16, 16) || visualKeyframes(clip.kf) || hasGrade(clip) || hasLens(clip)) return false
   const coloredBars = clipFit(clip, look) === 'contain' && look.letterbox !== 'blur' && !padded && look.background !== BLACK
   return !coloredBars
 }
@@ -198,7 +210,7 @@ export function hdrNative(
 /** Why an HDR clip is limited to SDR in an HDR export (for the export dialog), or null. */
 export function hdrLimit(clip: Clip, look: Look, color: ColorInfo | undefined, hdr: HdrSettings | null | undefined): string | null {
   if (!hdr || !clip.item || clip.item.kind !== 'video' || !color || color.transfer === 'sdr') return null
-  if (clip.dynamic || ffLook(segmentSteps(clip), 16, 16)) return 'effects'
+  if (clip.dynamic || ffLook(segmentSteps(clip), 16, 16) || hasGrade(clip) || hasLens(clip)) return 'effects'
   if (visualKeyframes(clip.kf)) return 'keyframes'
   return hdrNative(clip, look, color, hdr) ? null : 'coloured bars'
 }

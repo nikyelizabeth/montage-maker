@@ -1,3 +1,12 @@
+import { applyGradeRgba8 } from '../../../shared/colour/bake'
+import { hasGrade } from '../../../shared/colour/clipGrade'
+import { hasLens } from '../../../shared/colour/clipLens'
+import type { GradeSpec } from '../../../shared/colour/gradeSpec'
+import type { ParsedCube } from '../../../shared/colour/cubeParse'
+import type { LensSpec } from '../../../shared/colour/lensProfile'
+import { applyLensRgba8 } from '../../../shared/colour/lensWarp'
+import { applyUserLutRgba8 } from '../../../shared/colour/userLut'
+import type { LutOrder } from '../../../shared/colour/userLut'
 import type { FilterStep } from '../../../shared/montage/effects'
 import { COMPOSITE } from '../../../shared/montage/blendOps'
 import { strengthOf } from '../../../shared/montage/filters'
@@ -48,6 +57,18 @@ export interface PanelPaint {
   filter: string
   /** Filters of the picture, in order (drawn through the WebGL pass). */
   steps?: FilterStep[]
+  /** COLOUR-K5 nondestructive grade (same bake as export lut3d). */
+  grade?: GradeSpec
+  /** Preview before/after: skip grade when true. */
+  gradeBypass?: boolean
+  /** Preview split: left ungraded, right graded. */
+  gradeSplit?: boolean
+  /** SF-11 lens correction (same coeffs as export ffLens); applied before grade. */
+  lens?: LensSpec
+  /** COLOUR-K6 user LUT lattice (already expanded to 3D when needed). */
+  userLutCube?: ParsedCube | null
+  userLutIntensity?: number
+  userLutOrder?: LutOrder
   /** Fit or Fill for this picture (Adaptive already decided). */
   fit: Exclude<FitMode, 'adaptive'>
   focusX: number
@@ -381,8 +402,68 @@ function drawCellPicture(g: CanvasRenderingContext2D, scale: number, p: PanelPai
       g.drawImage(p.frame.source, f.sx, f.sy, f.sw, f.sh, f.dx, f.dy, f.dw, f.dh)
       g.filter = 'none'
     }
+    applyGradeAndLutOnCell(g, scale, p, f.dx, f.dy, f.dw, f.dh)
   }
   g.restore()
+}
+
+/** Apply shared CPU lens + grade + user LUT (COLOUR-lens/K5/K6) to the drawn cell picture. */
+function applyGradeAndLutOnCell(
+  g: CanvasRenderingContext2D,
+  _scale: number,
+  p: PanelPaint,
+  dx: number,
+  dy: number,
+  dw: number,
+  dh: number
+): void {
+  const wantLens = Boolean(p.lens && hasLens({ lens: p.lens }))
+  const wantGrade = Boolean(p.grade && hasGrade({ grade: p.grade }) && !p.gradeBypass)
+  const wantLut = Boolean(p.userLutCube && (p.userLutIntensity ?? 1) > 0)
+  if (!wantLens && !wantGrade && !wantLut) return
+  try {
+    const m = g.getTransform()
+    const x0 = m.a * dx + m.c * dy + m.e
+    const y0 = m.b * dx + m.d * dy + m.f
+    const x1 = m.a * (dx + dw) + m.c * (dy + dh) + m.e
+    const y1 = m.b * (dx + dw) + m.d * (dy + dh) + m.f
+    const x = Math.max(0, Math.floor(Math.min(x0, x1)))
+    const y = Math.max(0, Math.floor(Math.min(y0, y1)))
+    const w = Math.max(1, Math.ceil(Math.abs(x1 - x0)))
+    const h = Math.max(1, Math.ceil(Math.abs(y1 - y0)))
+    const run = (img: ImageData): void => {
+      // Export order: lens → grade → looks(WebGL) → user LUT. Looks already drawn; lens before grade.
+      if (wantLens && p.lens) applyLensRgba8(img.data, img.width, img.height, p.lens)
+      const order = p.userLutOrder ?? 'grade-then-lut'
+      const gradeFirst = order !== 'lut-then-grade'
+      const grade = (): void => {
+        if (wantGrade && p.grade) applyGradeRgba8(img.data, p.grade)
+      }
+      const lut = (): void => {
+        if (wantLut && p.userLutCube) applyUserLutRgba8(img.data, p.userLutCube, p.userLutIntensity ?? 1)
+      }
+      if (gradeFirst) {
+        grade()
+        lut()
+      } else {
+        lut()
+        grade()
+      }
+    }
+    if (p.gradeSplit) {
+      const mid = Math.floor(w / 2)
+      if (mid <= 0 || mid >= w) return
+      const img = g.getImageData(x + mid, y, w - mid, h)
+      run(img)
+      g.putImageData(img, x + mid, y)
+      return
+    }
+    const img = g.getImageData(x, y, w, h)
+    run(img)
+    g.putImageData(img, x, y)
+  } catch {
+    // Tainted canvas (rare); skip lens/grade/LUT rather than break preview.
+  }
 }
 
 let kfLayer: CanvasRenderingContext2D | null = null

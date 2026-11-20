@@ -3,6 +3,7 @@
 Agent: claude-opus
 Result: done
 Verdict: **FAIL** (2 high, 5 medium, 5 low) → fix task `planning/queue/3712d1a-FIX-R12b-EP2-modulation-review.md` + review `3712d1b` queued.
+Re-promoted 2026-11-20 (claude-opus): already complete — review 0ed8528a2, fix efb7d9303 and final review c9851d005 (PASS) are on HEAD (`git merge-base --is-ancestor c9851d005 HEAD` exit 0); low leftovers in queue-hold/3712d1c. No new review, no fix task, no code change. Manager: delete the stale copies planning/queue/3712d1a-FIX-R12b-EP2-modulation-review.md and planning/queue/3712d1b-UIREVIEW-FIX-R12b-EP2-modulation-review.md (both already done) so they are not re-promoted.
 
 ## Journey status
 Music studio › Mixer › Modulation: open, add, pick a target, set depth, close — works at both sizes with mouse and keyboard (no crash, no data loss). The Step sequence card and every multi-slider grid are visually broken (labels and values collide), and the dialog grows a horizontal scrollbar, so the Step-sequence and Envelope journeys are usable only with effort.

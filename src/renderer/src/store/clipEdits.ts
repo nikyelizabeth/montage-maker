@@ -31,6 +31,12 @@ import type { DropPlan } from '../../../shared/montage/panelDrop'
 import { addToSceneOnly, laneOf } from '../../../shared/montage/panelScope'
 import type { FilterName, MediaItem, Project, TransitionKind } from '../../../shared/types'
 import { nudgeEdge, rippleRemove } from '../../../shared/montage/ripple'
+import { setClipGrade } from '../../../shared/colour/clipGrade'
+import { setClipLens } from '../../../shared/colour/clipLens'
+import { setClipUserLut } from '../../../shared/colour/clipUserLut'
+import { cleanGradeSpec, identityGrade, type GradeAdjustments, type GradeSpec } from '../../../shared/colour/gradeSpec'
+import { cleanLensSpec, identityLens, type LensSpec } from '../../../shared/colour/lensProfile'
+import type { UserLutRef } from '../../../shared/colour/userLut'
 import { CLIP_LOUDNESS_TARGETS, clipMeasureKey, DEFAULT_CLIP_GATE, manualClipGain, type ClipGate } from '../../../shared/montage/clipLoudness'
 import { clipSpeed } from '../../../shared/montage/speed'
 import { applyProjectOps } from './ops'
@@ -478,6 +484,85 @@ export function slipDrag(drag: string, r: ClipRef, original: ClipInstance, delta
 /** Clip fields (filter, flip, crop) for a scope. `coalesce` merges a slider's movement into one step. */
 export function applyFields(scope: Scope, fields: ClipFields, label: string, coalesce?: string): number {
   return applyToRefs(scopeRefs(scope), fields, label, coalesce)
+}
+
+/**
+ * COLOUR-K5: set or clear the nondestructive colour grade on clips in a scope (one undo step).
+ * Identity / null clears the field so old projects stay field-free.
+ */
+export function applyGrade(scope: Scope, grade: GradeSpec | GradeAdjustments | null, label = 'Colour grade', coalesce?: string): number {
+  const refs = scopeRefs(scope)
+  if (!refs.length) return 0
+  const next = grade == null ? identityGrade() : 'adjustments' in (grade as GradeSpec) ? cleanGradeSpec(grade) : cleanGradeSpec({ adjustments: grade as GradeAdjustments })
+  editClips(
+    `${label} (${plural(refs.length, 'clip')})`,
+    (a) => {
+      for (const r of refs) {
+        const l = locate(a as Arrangement, r)
+        if (l) setClipGrade(l.clip, next)
+      }
+    },
+    coalesce,
+    true
+  )
+  return refs.length
+}
+
+/** Reset colour grade on the selection (Ctrl K: Reset colour grade). */
+export function resetSelectedColourGrade(): number {
+  return applyGrade('selected', null, 'Reset colour grade')
+}
+
+/**
+ * SF-11 / COLOUR-lens: set or clear optical lens correction on clips in a scope (one undo step).
+ * Identity / null clears the field.
+ */
+export function applyLens(scope: Scope, lens: LensSpec | null, label = 'Lens correction', coalesce?: string): number {
+  const refs = scopeRefs(scope)
+  if (!refs.length) return 0
+  const next = lens == null ? identityLens() : cleanLensSpec(lens)
+  editClips(
+    `${label} (${plural(refs.length, 'clip')})`,
+    (a) => {
+      for (const r of refs) {
+        const l = locate(a as Arrangement, r)
+        if (l) setClipLens(l.clip, next)
+      }
+    },
+    coalesce,
+    true
+  )
+  return refs.length
+}
+
+/** Reset lens correction on the selection (Ctrl K: Reset lens correction). */
+export function resetSelectedLens(): number {
+  return applyLens('selected', null, 'Reset lens correction')
+}
+
+/**
+ * COLOUR-K6: set or clear the user Library LUT on clips in a scope (one undo step).
+ */
+export function applyUserLut(scope: Scope, ref: UserLutRef | null, label = 'User LUT', coalesce?: string): number {
+  const refs = scopeRefs(scope)
+  if (!refs.length) return 0
+  editClips(
+    `${label} (${plural(refs.length, 'clip')})`,
+    (a) => {
+      for (const r of refs) {
+        const l = locate(a as Arrangement, r)
+        if (l) setClipUserLut(l.clip, ref)
+      }
+    },
+    coalesce,
+    true
+  )
+  return refs.length
+}
+
+/** Clear user LUT on the selection. */
+export function resetSelectedUserLut(): number {
+  return applyUserLut('selected', null, 'Clear LUT')
 }
 
 /**

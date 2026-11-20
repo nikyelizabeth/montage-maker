@@ -1,6 +1,7 @@
 /**
  * Colour and alpha policy types (SA3). Policy: docs/spec/2026-11-05-colour-policy.md.
- * Types only: no code reads these yet, and no render output changes in 1.6.5.
+ * Readers: ./stageColour.ts. Grades: ./gradeSpec.ts (docs/spec/2026-11-20-grade-spec.md).
+ * No render output changes until COLOUR-K5 wires preview/export.
  */
 
 /** Working precision of a stage. 8 is the only one used today (preview and SDR export). */
@@ -43,5 +44,9 @@ export interface StageColour {
   alpha: AlphaMode
 }
 
-/** The SDR/HDR boundary: HDR stays on the FFmpeg path until 10-bit is proven in preview and GPU. */
+/**
+ * The SDR/HDR boundary: HDR stays on the FFmpeg path until 10-bit is proven in preview and GPU.
+ * While false, preview tone-maps HDR→SDR before the display-referred grade (COLOUR-HDR /
+ * `hdrGradeOrder.ts`). Flip only with an explicit product policy change.
+ */
 export const HDR_PREVIEW_ALLOWED = false as const

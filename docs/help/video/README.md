@@ -10,6 +10,13 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [Credits roll and crawl](credits-roll.md) — rolling / crawling credits generator
 - [Waveform zoom and lane meters](waveform-zoom-lane-meters.md) — vertical waveform zoom (display only) and per-lane peak/RMS meters
 - [Slow-motion conform](slow-motion-conform.md) — high-fps source → every frame in a lower-fps project (Conform to project rate)
+- [Colour correction](colour-correction.md) — nondestructive grade (exposure…vibrance); preview/export share one LUT bake
+- [Video scopes](scopes.md) — Waveform Monitor, Vectorscope (skin-tone line), Histogram from the post-colour Preview
+- [Colour grade and HDR](colour-and-hdr.md) — tonemap before grade in preview; SDR-limited HDR export with a grade; MaxCLL/MaxFALL preserved
+- [Lens correction](lens-correction.md) — optical distortion / CA / vignette (synthetic + user JSON); [attribution](lens-profiles-ATTRIBUTION.md)
+- [LUTs (.cube)](luts.md) — import Library LUTs, intensity, order vs colour; preview/export `lut3d`
+- [Export grade as LUT](lut-export.md) — bake colour grade (+ optional user LUT) to `.cube` 17/33/65
+- [HEIC and HEIF photos](heic-photos.md) — Windows HEIF preferred, libheif fallback, Convert decoder label
 - [Edit index](edit-index.md) — searchable list of every edit (jump, multi-select, CSV)
 - [Source and program monitors](source-and-program-monitors.md) — source In/Out marks beside the program preview
 - [Insert, overwrite, replace and fit to fill](three-four-point-edits.md) — three/four-point edits from the source monitor

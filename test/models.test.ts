@@ -17,6 +17,8 @@ import {
   type ModelEntry,
   type ProviderCapabilities
 } from '../src/shared/models'
+import { catalogueIdentity, ModelManager } from '../src/main/models/manager'
+import { capabilitiesFor } from '../src/shared/entitlements'
 
 const BODY = Buffer.alloc(200_000, 7)
 const SHA = createHash('sha256').update(BODY).digest('hex')
@@ -290,4 +292,28 @@ test('AI-P provider capability types: structural check only (no second model man
   assert.equal(isProviderCapabilities({ ...good, contextTokens: 0 }), false)
   assert.equal(isProviderCapabilities({ ...good, contextTokens: 1.5 }), false)
   assert.equal(isProviderCapabilities({ tools: true, vision: true, audio: true, streaming: true }), false)
+})
+
+test('LA-2: catalogue identity is local for every downloadable entry', () => {
+  for (const e of MODELS) assert.equal(catalogueIdentity(e), 'local')
+})
+
+test('LA-2: ModelManager.status labels catalogue rows as local', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'mm-la-id-'))
+  try {
+    const caps = capabilitiesFor({ inProfile: false, isAdmin: true })
+    const entry: ModelEntry = {
+      id: 'clip-test',
+      role: 'embed',
+      licence: 'MIT',
+      licenceUrl: 'https://example.com/LICENSE',
+      revision: 'a'.repeat(40),
+      files: [{ name: 'm.bin', url: `https://huggingface.co/o/r/resolve/${'a'.repeat(40)}/m.bin`, size: BODY.length, sha256: SHA }]
+    }
+    const m = new ModelManager({ root, entries: [entry], caps: () => caps, freeBytes: async () => 1e12 })
+    const st = await m.status()
+    assert.equal(st.models[0]?.identity, 'local')
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
 })

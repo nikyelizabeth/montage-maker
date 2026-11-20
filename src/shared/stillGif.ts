@@ -58,3 +58,56 @@ export const needsImagePipeFor = (ext: string, orientation = 1): boolean => DECO
 export function asStillImageItem<T extends { kind: string; naturalDuration: number | null }>(m: T): T {
   return m.kind === 'gif' ? { ...m, kind: 'image', naturalDuration: null } : m
 }
+
+/**
+ * HEIC/HEIF decode routing (COLOUR-HEIC / owner codec decision 2026-11-12): prefer the OS decoder when present,
+ * else bundled heic-decode/libheif. Pure selection helpers — no I/O. Not a patent or licence clearance.
+ */
+export type HeicDecoderId = 'os' | 'libheif'
+
+export interface HeicDecoderInfo {
+  id: HeicDecoderId
+  /** Short badge / status chip. */
+  badge: string
+  /** One-line summary under Convert / import. */
+  summary: string
+  /** Longer InfoTip / help wording. */
+  detail: string
+}
+
+export const HEIC_DECODER_INFO: Record<HeicDecoderId, HeicDecoderInfo> = {
+  os: {
+    id: 'os',
+    badge: 'Windows HEIF',
+    summary: 'Decoded by Windows HEIF (operating system).',
+    detail:
+      'This computer’s Windows HEIF decoder (WIC / Microsoft HEIF Image Extensions) is used for HEIC and HEIF photos. HEVC-in-HEIC may also need Microsoft’s HEVC Video Extensions. This is a routing choice, not a patent clearance.'
+  },
+  libheif: {
+    id: 'libheif',
+    badge: 'libheif (bundled)',
+    summary: 'Decoded by the bundled libheif decoder.',
+    detail:
+      'HEIC and HEIF photos are decoded with the bundled heic-decode / libheif path. On Windows, Montage Mirage prefers the operating system HEIF decoder when it is installed; this fallback is used when that path is missing or fails. Not a patent clearance.'
+  }
+}
+
+/** Windows is the only platform with an OS HEIF path in this release; macOS/Linux keep libheif and say so. */
+export function heicPrefersOs(platform: string): boolean {
+  return platform === 'win32'
+}
+
+/**
+ * Pick the decoder id for labelling / routing. `osAvailable` is null when not probed yet: on Windows we still
+ * advertise the OS preference; elsewhere we keep libheif.
+ */
+export function selectHeicDecoder(platform: string, osAvailable: boolean | null): HeicDecoderId {
+  if (!heicPrefersOs(platform)) return 'libheif'
+  if (osAvailable === false) return 'libheif'
+  return 'os'
+}
+
+/** User-facing info for the active (or preferred) decoder. */
+export function heicDecoderInfo(platform: string, osAvailable: boolean | null): HeicDecoderInfo {
+  return HEIC_DECODER_INFO[selectHeicDecoder(platform, osAvailable)]
+}

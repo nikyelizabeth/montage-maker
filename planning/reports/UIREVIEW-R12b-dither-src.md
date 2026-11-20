@@ -50,5 +50,13 @@ Checks that passed:
 ## Follow-ups
 - planning/queue/3711c1a-FIX-R12b-dither-src-review.md (D1-D7). Review-loop cap: no second UIREVIEW unless a blocking/major defect remains after the fix.
 
+## Re-promotion check (2026-11-20, Agent: claude-opus)
+The runner promoted this task again after it was finished. The review (f9eb32f1c) and its fix FIX-R12b-dither-src-review (cursor, lane B: 85a22b921, 7784507b8) had already landed. Nothing was redone and no new fix task was queued, because 3711c1a has already run.
+Verified on develop HEAD 774ce7c0a:
+- Source: `RenderMixDialog.tsx:194-205`. The "?" sits on the Audio heading (`.render-mix-section-head`), and `.render-mix-rate-row` is gone (D1, D5). At :253 the dither label is "Add dither when reducing to 16-bit" (D4). At :270 the MP3-blocked rates read "(WAV/FLAC only)" (D3).
+- Post-fix shots I read myself: `r12b-dither-src-studio-1366x768.png` (the "?" is next to AUDIO, there is no lone row, and Metadata starts above the fold), `r12b-dither-src-hc-1440x900.png` (high contrast: selects, checkbox and focus outline on the primary button are all readable), and `r12b-dither-src-normal-custom-mirage-1366x768.png` (Normal shows "● Custom settings", no goal is pressed, and the summary says "Custom settings from Advanced") (D2, D6).
+- Remaining (low, not filed, review-loop cap): the tracked `r12b-dither-src-mirage-1366x768.png` and `-light-1366x768.png` on develop still show the pre-fix layout. Lane B merges leave out planning/, so the re-shot copies stayed in lane B. The next run of `planning/app/checks/r12b-dither-src.mjs` in lane A refreshes them.
+Verdict after the fix: PASS. No blocking or major difference remains. Signoff is the manager's.
+
 ## Commits
 - this report: see CODEX-LOG line / git log ("UIREVIEW-R12b-dither-src: ... (Claude)")

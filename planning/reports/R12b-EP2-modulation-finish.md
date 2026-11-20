@@ -55,5 +55,13 @@ Result: partial. cp1 is done in shared code; the plugin host does not report par
 - Audio follower in the engine (rt_test fixtures, test:rt 0/1/3 workers, offline = real-time, dialog offers Follower).
 - Overlay shots in 7 themes x 2 sizes, read and fixed; help image.
 
+## Re-promoted after completion (2026-11-20, Agent: claude-opus)
+The runner promoted this task again. Every checkpoint is already on HEAD through its follow-ups:
+- cp1 plugin parameter picking: 883c48599 (picker + Base), 43d546d92 (host parameter list, 3712db).
+- cp2 audio follower in the engine: a9e0c4272 (protocol 33 `follow`, rt_test testFollower ALL PASSED at 0/1/3 workers, blocks 64/128/333/480 bit-identical, offline == real-time) + 66c3c7788 (dialog offers Audio follower) from 3712dbb.
+- cp3 arrangement overlay: 484d2db57 (overlay + chip) + 397a858b0 (harness passAll 1366x768 and 1440x900, 7 themes, shots read).
+Re-run on HEAD e191745cb: `node --import ./test/ts-hooks.mjs --test test/modulation.test.ts test/modulationEngine.test.ts test/modulationOverlay.test.ts test/modulationFollower.test.ts` -> tests 30, pass 30, fail 0. No code change, no new queue file (remaining effect/master targets are queue/3712dbc, UIREVIEW queue/3712dbb1).
+Result: done.
+
 ## Dirty on entry (not committed by me)
 Many planning/ files (AGENT-PROMPT.md, CODEX-LOG-C.md, CODEX-TASK-C.md, CURRENT-RULES.md, MANAGER-DECISIONS/BUILTIN-FX-FORMAT.md, planning/app/checks/*.mjs and planning/app/shots/* of other tasks), plus untracked test/j2kProbe.scratch.test.ts and test/tmpMeasureFrameDrift.test.ts.

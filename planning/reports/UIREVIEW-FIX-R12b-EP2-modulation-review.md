@@ -47,6 +47,7 @@ No board exists for this dialog; judged against docs/spec/ux-guidelines.md, the 
 - Low only: `planning/queue-hold/3712d1c-POLISH-modulation-dialog.md` (empty-state spacing, badge repetition). No high/medium left, so no fix task.
 
 ## Notes
+- Re-promoted 2026-11-20 after completion (claude-opus): review c9851d005 is on HEAD (`git merge-base --is-ancestor` exit 0). Re-ran `planning/hw.ps1 check planning/app/checks/uireview-mixer-modulation.mjs 1366x768` on current develop (dialog since touched by R14 picture modulation and lane-B polish 700f00aa4): **passAll, 13/13 PASS** (`scrollW 571 = clientW 571`, Depth 275 / Controller 328 / Step 91 px, `collide 0, clipped 0, wrapped 0`, Tab 18 stops `in|ring`, ArrowRight 25→27, Esc closes with focus on `mixer-modulation`). Re-read steps + envelope mirage shots: no regression; the kind-badge repetition (#11) is already gone via 700f00aa4, so queue-hold/3712d1c may be partly/fully done — manager to check before re-queuing it. Harness notice list shows the removed-target text twice because of nested DOM text; the shot shows one notice. Verdict unchanged: PASS. Refreshed 1366x768 shots/json committed. No new task (review cap), no code change.
 - Review only; no product code changed. The working tree had pre-existing unrelated dirty planning files (shots/checks from other tasks); they were not committed.
 
 Agent: claude-opus

@@ -48,3 +48,6 @@ Touched modules: shared automation model (`src/shared/music/automation*.ts`), sh
 
 ## Deviations
 - No in-app checks: there is no UI in this task.
+
+## Re-promotion note (2026-11-20, Agent: claude-opus)
+The runner promoted this task again after it was finished. Commits cp1 6495490a2, cp2 3458df913 and cp3/cp4 54507bd46 are on HEAD. Re-ran `node --import ./test/ts-hooks.mjs --test test/automationInsert.test.ts test/insertPresets.test.ts`: tests 11, pass 11, fail 0. No code changed. Result: done.

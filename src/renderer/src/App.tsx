@@ -200,6 +200,9 @@ import { SignOutDialog } from './components/SignOutDialog'
 import { ShortcutsDialog } from './components/ShortcutsDialog'
 import { initKeymapFromStorage } from './store/keymap'
 import { CommandSearch } from './components/CommandSearch'
+import { EverythingSearch } from './components/EverythingSearch'
+import type { Cx1Open } from './components/cx1Search'
+import { requestReveal } from './store/revealRequest'
 import { LyricsHost } from './components/LyricsHost'
 import { AddAccountDialog } from './components/AddAccountDialog'
 import { ACCOUNT_SETTINGS_CHANGED } from '../../shared/accounts'
@@ -207,6 +210,7 @@ import { PreviewPlayer } from './components/PreviewPlayer'
 import { MixerPanel } from './components/MixerPanel'
 import { HistoryPanel } from './components/HistoryPanel'
 import { EditIndexPanel } from './components/EditIndexPanel'
+import { VideoScopesPanel } from './components/VideoScopesPanel'
 import { LibraryPickerDialog, LibraryView, type LibraryPicker } from './components/LibraryView'
 import { assetToMedia, assetToTrack, forgetLibrary, movedAssets, refreshLibrary, useLibrary, useLibraryTitles } from './store/library'
 import {
@@ -235,11 +239,13 @@ import { lockOpenProjectsWhenAppLocks as lockProjectsOnAppLockPref } from '../..
 import { setMixerOpen, useMixerOpen } from './store/mixer'
 import { captureHistoryLocation, jumpHistory, setHistoryOpen, setHistoryStudioHooks, useHistoryOpen } from './store/historyPanel'
 import { setEditIndexOpen, useEditIndexOpen } from './store/editIndexPanel'
+import { setVideoScopesOpen, useVideoScopesOpen } from './store/videoScopesPanel'
 import { setHistoryLocationProvider } from './store/project'
 import { HISTORY_MENU_LIMIT } from '../../shared/history'
 import { setAdvancedMode } from './store/editorMode'
 import { addTitle, forgetProtectedText } from './store/texts'
-import { addTransitionToSelection, normalizeSelectedLoudness, toggleSelectedClipGate } from './store/clipEdits'
+import { addTransitionToSelection, normalizeSelectedLoudness, resetSelectedColourGrade, toggleSelectedClipGate } from './store/clipEdits'
+import { toggleGradeBeforeAfter } from './preview/gradePreview'
 import { onMonitor, setMonitor } from './preview/monitor'
 import { activePreview } from './preview/active'
 import { forgetProtectedThumbs } from './components/Thumb'
@@ -406,6 +412,7 @@ export default function App(): React.JSX.Element {
   const [showWhatsNew, setShowWhatsNew] = useState(false)
   const [showSendFeedback, setShowSendFeedback] = useState(false)
   const [showSearch, setShowSearch] = useState(false)
+  const [showEverythingSearch, setShowEverythingSearch] = useState(false)
   /** Focus before Command Search opened; Dialogs opened from a command restore to this (not body). */
   const searchReturnFocus = useRef<HTMLElement | null>(null)
   // Accounts: what the Home page's "Add account" does here, whether this is a guest session, and the pending request to open it.
@@ -613,12 +620,17 @@ export default function App(): React.JSX.Element {
   useEffect(() => {
     if (!unlocked) {
       setShowSearch(false) // Command Search must not reappear after the next unlock
+      setShowEverythingSearch(false)
       setHistoryOpen(false) // History panel chrome must not reopen empty after the next unlock
+      setVideoScopesOpen(false)
     } else markUnlockedOnce() // a later lock is an in-session lock: its lock screen carries the one profile chooser
   }, [unlocked])
   // Decoy sessions stay "unlocked"; close History so the decoy never inherits the real session's open chrome.
   useEffect(() => {
-    if (security?.decoy) setHistoryOpen(false)
+    if (security?.decoy) {
+      setHistoryOpen(false)
+      setVideoScopesOpen(false)
+    }
   }, [security?.decoy])
   unlockedRef.current = unlocked
 
@@ -1097,6 +1109,7 @@ export default function App(): React.JSX.Element {
   const mixerOpen = useMixerOpen()
   const historyOpen = useHistoryOpen()
   const editIndexOpen = useEditIndexOpen()
+  const videoScopesOpen = useVideoScopesOpen()
   useEffect(() => {
     setHistoryLocationProvider(captureHistoryLocation)
     setHistoryStudioHooks({
@@ -2341,7 +2354,23 @@ export default function App(): React.JSX.Element {
             document.querySelector<HTMLElement>('.studio-switch button.active, .header .studio-switch [aria-pressed="true"]')
           if (fallback) searchReturnFocus.current = fallback
         }
+        setShowEverythingSearch(false)
         setShowSearch(true)
+      }
+    },
+    'search.everything': {
+      run: () => {
+        const a = document.activeElement
+        if (a instanceof HTMLElement && a !== document.body && document.body.contains(a)) {
+          searchReturnFocus.current = a
+        } else {
+          const fallback =
+            document.querySelector<HTMLElement>('[data-testid="topbar-search"]') ??
+            document.querySelector<HTMLElement>('.studio-switch button.active, .header .studio-switch [aria-pressed="true"]')
+          if (fallback) searchReturnFocus.current = fallback
+        }
+        setShowSearch(false)
+        setShowEverythingSearch(true)
       }
     },
     'music.deviceSetup': {
@@ -2379,6 +2408,8 @@ export default function App(): React.JSX.Element {
       }
     },
     'prefs.maintenance': { run: () => openPrefsAt('maintenance') },
+    'prefs.aiProviders': { run: () => openPrefsAt('advanced', { pref: 'assistant-panel' }) },
+    'prefs.localModels': { run: () => openPrefsAt('advanced', { pref: 'local-models-panel' }) },
     'timecodeSync.openSettings': { run: () => openPrefsAt('audio-midi', { pref: 'timecode-sync' }) }, // ST6c
     'timecodeSync.toggleLeader': { run: () => void toggleTimecodeLeader() },
     'account.saveAndExit': {
@@ -2407,6 +2438,8 @@ export default function App(): React.JSX.Element {
     'clip.addTransition': { run: () => void addTransitionToSelection() },
     'clip.normalizeLoudness': { run: () => void normalizeSelectedLoudness() },
     'clip.toggleGate': { run: () => void toggleSelectedClipGate() },
+    'clip.resetColourGrade': { run: () => void resetSelectedColourGrade() },
+    'clip.toggleColourBeforeAfter': { run: () => void toggleGradeBeforeAfter() },
     'render.fitToMusic': { run: () => editRender({ lengthMode: 'audio' }) },
     'section.text': { run: () => setModeLayout({ sections: { ...modeLayout.sections, text: true } }) },
     'section.effects': { run: () => setModeLayout({ sections: { ...modeLayout.sections, effects: true } }) },
@@ -2909,6 +2942,7 @@ export default function App(): React.JSX.Element {
         {view === 'montage' && !projectLock && mixerOpen && !detached.includes('mixer') && <MixerPanel combined={studio === 'combined' && FLAGS.musicStudio} />}
         {!projectLock && historyOpen && !detached.includes('history') && <HistoryPanel />}
         {view === 'montage' && !projectLock && editIndexOpen && !detached.includes('editIndex') && <EditIndexPanel />}
+        {view === 'montage' && !projectLock && videoScopesOpen && <VideoScopesPanel />}
       </>
     )
   }
@@ -3297,6 +3331,46 @@ export default function App(): React.JSX.Element {
               setHelpOfflinePage(id)
               setHelpTab('guides')
               setShowTutorial(true)
+            }}
+          />
+        )}
+        {showEverythingSearch && unlocked && (
+          <EverythingSearch
+            assets={lib?.assets ?? []}
+            videoMarkers={(doc.project.arrangement?.markers ?? []).map((m) => ({
+              id: m.id,
+              name: m.name,
+              ...(m.note ? { note: m.note } : {})
+            }))}
+            musicMarkers={(((doc.project as { music?: { markers?: { id: string; name: string }[] } }).music)?.markers ?? []).map((m) => ({
+              id: m.id,
+              name: m.name
+            }))}
+            presets={(settings?.layoutPresets ?? []).map((p) => ({ id: p.id, name: p.name }))}
+            fetchSimilar={(words) =>
+              window.api.library.similar(words).then((ids) => (Array.isArray(ids) ? ids : [])).catch(() => [] as string[])
+            }
+            returnFocus={searchReturnFocus.current}
+            onClose={() => setShowEverythingSearch(false)}
+            onOpen={(open: Cx1Open) => {
+              if (open.action === 'reveal-library') {
+                openPage('library')
+                requestReveal('library', open.assetId)
+                return
+              }
+              if (open.action === 'video-markers') {
+                openPage('montage')
+                window.setTimeout(() => void runCommand('timeline.markers'), 80)
+                return
+              }
+              if (open.action === 'music-memory-locations') {
+                switchStudio('music')
+                window.setTimeout(() => void runCommand('music.memoryLocations'), 80)
+                return
+              }
+              if (open.action === 'manage-presets') {
+                setPresetDialog('manage')
+              }
             }}
           />
         )}
