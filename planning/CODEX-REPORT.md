@@ -9,7 +9,7 @@ No journey regressions from this prep (version bump + packaging only). Prior QA-
 Release prep for 1.6.16 after QA-1.6.16-rerun `Result: done (drafts)`. Bumped package/lock, wrote RELEASE notes, built Setup-1.6.16.exe, NSIS vault hash + vault-dark check in `%TEMP%`, full npm test, HANDOFF/CHECKLIST.
 
 ## Commits
-(see Output after commit)
+- `1e93f5934` — 1.6.16 prep: PREP-1.6.16 package/lock 1.6.16; Setup-1.6.16.exe; NSIS vault hash + vault dark; HANDOFF/CHECKLIST/RELEASE (cursor)
 
 ## Tests
 - typecheck: clean
