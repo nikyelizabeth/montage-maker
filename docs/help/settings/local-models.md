@@ -16,6 +16,17 @@ Open **Local models…** from Command Search (Ctrl K), or open Preferences → A
 
 Download or remove assistant weights from the AI panel’s **Download assistant model** dialog (same catalogue).
 
+## Optional enhance model packs (not installed yet)
+
+The same model-manager catalogue also lists **optional** enhance weights for a later download step. They are **not** part of the installer and are **never** installed until you choose to download them:
+
+| Pack | About | Approx. size | Licence (summary) |
+|---|---|---|---|
+| Real-ESRGAN x4 | Still / frame upscale (×4) | ~64 MB | BSD-3-Clause code; weights on-demand with a legal-packet note |
+| RIFE v4.9 | Frame interpolation / slow motion | ~20 MB | MIT (code and weights) |
+
+Still and video enhance **jobs** are not in this version yet — only the catalogue pins (size, hash, scale/tile hints, separate code vs weights licence status). Nothing is downloaded automatically; there is no background network use for these packs.
+
 ## Related
 
 - [AI providers](ai-providers.md) — Online AI, keys, privacy notices

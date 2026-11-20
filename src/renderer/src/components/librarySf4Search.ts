@@ -15,6 +15,11 @@ export interface Sf4SearchQuery {
   faceGroup?: string
   /** Prefer items with scene-change analysis. */
   scenes?: boolean
+  /**
+   * NF-3 Library shot filter: items with any shot-boundary analysis
+   * (`single shot`, `scene changes`, or `many scenes` in terms).
+   */
+  shot?: boolean
   /** Prefer items with speech / transcript text. */
   speech?: boolean
 }
@@ -44,12 +49,14 @@ export function parseSf4SearchQuery(text: string): Sf4SearchQuery {
   const motionRaw = take(rest, '(?:motion|pace)')
   const faceRaw = take(rest, '(?:face|face-group|person)')
   const scenes = /(?:^|\s)scenes?(?:\s|$)/i.test(rest)
+  const shot = /(?:^|\s)shots?(?:\s|$)/i.test(rest)
   const speech = /(?:^|\s)speech(?:\s|$)/i.test(rest)
   rest = rest
     .replace(/(?:^|\s)(?:colour|color):[^\s]+/gi, ' ')
     .replace(/(?:^|\s)(?:motion|pace):[^\s]+/gi, ' ')
     .replace(/(?:^|\s)(?:face|face-group|person):[^\s]+/gi, ' ')
     .replace(/(?:^|\s)scenes?(?:\s|$)/gi, ' ')
+    .replace(/(?:^|\s)shots?(?:\s|$)/gi, ' ')
     .replace(/(?:^|\s)speech(?:\s|$)/gi, ' ')
     .replace(/\s+/g, ' ')
     .trim()
@@ -62,19 +69,31 @@ export function parseSf4SearchQuery(text: string): Sf4SearchQuery {
     ...(motion ? { motion } : {}),
     ...(faceGroup ? { faceGroup } : {}),
     ...(scenes ? { scenes: true } : {}),
+    ...(shot ? { shot: true } : {}),
     ...(speech ? { speech: true } : {})
   }
 }
 
 /** True when any SF-4 attribute filter (chip or typed) is active. */
 export function sf4QueryHasAttributes(q: Sf4SearchQuery): boolean {
-  return !!(q.colour || q.motion || q.faceGroup || q.scenes || q.speech)
+  return !!(q.colour || q.motion || q.faceGroup || q.scenes || q.shot || q.speech)
 }
+
+/** Terms that mean the item has shot / scene-boundary analysis (incl. single-shot). */
+const hasShotTerms = (t: string): boolean =>
+  t.includes('scene changes') || t.includes('many scenes') || t.includes('single shot')
 
 /** Merge toolbar attribute chips into a parsed query (chips win over typed tokens of the same kind). */
 export function mergeSf4Chips(
   parsed: Sf4SearchQuery,
-  chips: { colour: 'all' | 'dark' | 'bright'; motion: 'all' | 'calm' | 'busy' | 'moderate'; scenes: boolean; speech: boolean; faceGroup: string }
+  chips: {
+    colour: 'all' | 'dark' | 'bright'
+    motion: 'all' | 'calm' | 'busy' | 'moderate'
+    scenes: boolean
+    shot: boolean
+    speech: boolean
+    faceGroup: string
+  }
 ): Sf4SearchQuery {
   return {
     words: parsed.words,
@@ -82,6 +101,7 @@ export function mergeSf4Chips(
     motion: chips.motion === 'all' ? parsed.motion : chips.motion,
     faceGroup: chips.faceGroup.trim() || parsed.faceGroup,
     scenes: chips.scenes || parsed.scenes,
+    shot: chips.shot || parsed.shot,
     speech: chips.speech || parsed.speech
   }
 }
@@ -97,6 +117,7 @@ export function matchesSf4Attributes(a: Sf4SearchAsset, q: Sf4SearchQuery): bool
   if (q.motion === 'calm' && !(t.includes('calm') || t.includes('slow'))) return false
   if (q.motion === 'moderate' && !t.includes('moderate')) return false
   if (q.scenes && !(t.includes('scene changes') || t.includes('many scenes'))) return false
+  if (q.shot && !hasShotTerms(t)) return false
   if (q.speech) {
     // Speech terms exist only when a transcript was produced; honesty strip covers “engine not registered”.
     const speechOk = sf4AnalyserReports().some((r) => r.signal === 'speech' && r.available)
@@ -127,6 +148,7 @@ export function explainSf4Match(a: Sf4SearchAsset, q: Sf4SearchQuery, opts: Sf4E
   else if (q.motion === 'calm' && (t.includes('calm') || t.includes('slow'))) why.push('Matched motion: calm')
   else if (q.motion === 'moderate' && t.includes('moderate')) why.push('Matched motion: moderate')
   if (q.scenes && (t.includes('scene changes') || t.includes('many scenes'))) why.push('Matched scenes')
+  if (q.shot && hasShotTerms(t)) why.push('Matched shots')
   if (q.speech && matchesSf4Attributes(a, { words: '', speech: true })) why.push('Matched speech transcript')
   if (q.faceGroup) {
     const needle = q.faceGroup.toLowerCase()

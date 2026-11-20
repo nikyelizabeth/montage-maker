@@ -347,6 +347,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
   const [sf4Colour, setSf4Colour] = useState<'all' | 'dark' | 'bright'>('all')
   const [sf4Motion, setSf4Motion] = useState<'all' | 'calm' | 'busy' | 'moderate'>('all')
   const [sf4Scenes, setSf4Scenes] = useState(false)
+  const [sf4Shot, setSf4Shot] = useState(false)
   const [sf4Speech, setSf4Speech] = useState(false)
   const [sf4Face, setSf4Face] = useState('')
   const [sf4FiltersOpen, setSf4FiltersOpen] = useState(false)
@@ -381,10 +382,11 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
         colour: sf4Colour,
         motion: sf4Motion,
         scenes: sf4Scenes,
+        shot: sf4Shot,
         speech: sf4Speech,
         faceGroup: sf4Face
       }),
-    [query.words, sf4Colour, sf4Motion, sf4Scenes, sf4Speech, sf4Face]
+    [query.words, sf4Colour, sf4Motion, sf4Scenes, sf4Shot, sf4Speech, sf4Face]
   )
   const sf4Active = sf4QueryHasAttributes(sf4Query) || !!sf4Query.words.trim() || !!query.words.trim()
   const honesty = useMemo(() => (sf4Active ? sf4HonestyLine() : null), [sf4Active])
@@ -473,6 +475,7 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
     setSf4Colour('all')
     setSf4Motion('all')
     setSf4Scenes(false)
+    setSf4Shot(false)
     setSf4Speech(false)
     setSf4Face('')
   }
@@ -1005,6 +1008,8 @@ function Browser({ lib, prefs, onPrefs, onAddToProject, panelCount = 0, onAddToP
               setMotion: setSf4Motion,
               scenes: sf4Scenes,
               setScenes: setSf4Scenes,
+              shot: sf4Shot,
+              setShot: setSf4Shot,
               speech: sf4Speech,
               setSpeech: setSf4Speech,
               face: sf4Face,
@@ -1910,6 +1915,8 @@ type Sf4Toolbar = {
   setMotion: (v: 'all' | 'calm' | 'busy' | 'moderate') => void
   scenes: boolean
   setScenes: (v: boolean) => void
+  shot: boolean
+  setShot: (v: boolean) => void
   speech: boolean
   setSpeech: (v: boolean) => void
   face: string
@@ -2037,7 +2044,7 @@ function Toolbar({
         className="lib-toolbar-toggle small"
         data-testid="lib-smart-filters-toggle"
         aria-expanded={sf4.open}
-        title="Show colour, motion, scenes, speech and face-group filters"
+        title="Show colour, motion, scenes, shots, speech and face-group filters"
         onClick={() => sf4.setOpen(!sf4.open)}
       >
         Attributes ▾
@@ -2105,6 +2112,15 @@ function Toolbar({
           <div className="lib-filter-chip" data-testid="lib-sf4-scenes">
             <span className="lib-filter-chip-label">Scenes</span>
             <Switch label="Has scene changes" checked={sf4.scenes} onChange={sf4.setScenes} title="Only items with scene-change analysis" />
+          </div>
+          <div className="lib-filter-chip" data-testid="lib-sf4-shot">
+            <span className="lib-filter-chip-label">Shots</span>
+            <Switch
+              label="Has shot boundaries"
+              checked={sf4.shot}
+              onChange={sf4.setShot}
+              title="Only items with shot / scene-boundary analysis (including single-shot)"
+            />
           </div>
           <div className="lib-filter-chip" data-testid="lib-sf4-speech">
             <span className="lib-filter-chip-label">Speech</span>

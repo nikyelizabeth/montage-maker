@@ -9,7 +9,10 @@ import type { AddressInfo } from 'node:net'
 import { ModelDownloadError, cleanPartFiles, downloadModelFile, modelsRoot, verifyModelFile } from '../src/main/models/download'
 import {
   MODELS,
+  REAL_ESRGAN_X4_ID,
+  RIFE49_ID,
   isAllowedModelUrl,
+  isEnhanceRole,
   isPinnableUrl,
   isProviderCapabilities,
   unpinnedFiles,
@@ -296,6 +299,43 @@ test('AI-P provider capability types: structural check only (no second model man
 
 test('LA-2: catalogue identity is local for every downloadable entry', () => {
   for (const e of MODELS) assert.equal(catalogueIdentity(e), 'local')
+})
+
+test('AE-1: enhance roles carry separate code/weights licences and runtime hints', () => {
+  const up = MODELS.find((e) => e.id === REAL_ESRGAN_X4_ID)
+  const ri = MODELS.find((e) => e.id === RIFE49_ID)
+  assert.ok(up && isEnhanceRole(up.role) && up.role === 'upscale')
+  assert.ok(ri && isEnhanceRole(ri.role) && ri.role === 'interpolate')
+  assert.equal(up.enhance?.scale, 4)
+  assert.equal(up.enhance?.temporal, false)
+  assert.equal(up.codeLicence, 'BSD-3-Clause')
+  assert.ok(up.weightsLicence?.includes('legal packet'))
+  assert.equal(ri.enhance?.temporal, true)
+  assert.equal(ri.enhance?.scale, 1)
+  assert.equal(ri.codeLicence, 'MIT')
+  assert.equal(ri.weightsLicence, 'MIT')
+  assert.ok(up.files.every((f) => f.sha256 && f.size > 0))
+  assert.ok(ri.files.every((f) => f.sha256 && f.size > 0))
+  assert.ok(isPinnableUrl(up.files[0]!.url, up.role))
+  assert.ok(isPinnableUrl(ri.files[0]!.url, ri.role))
+})
+
+test('AE-1: enhance schema refuses missing licences, bad hints, and non-enhance enhance blocks', () => {
+  const base = MODELS.find((e) => e.id === REAL_ESRGAN_X4_ID)!
+  const bad = (m: Partial<ModelEntry>): string[] => validateManifest([{ ...base, ...m }])
+  assert.ok(bad({ enhance: undefined }).some((x) => /enhance hints/.test(x)))
+  assert.ok(bad({ codeLicence: '' }).some((x) => /codeLicence/.test(x)))
+  assert.ok(bad({ weightsLicence: '' }).some((x) => /weightsLicence/.test(x)))
+  assert.ok(bad({ enhance: { ...base.enhance!, scale: 0 } }).some((x) => /scale/.test(x)))
+  assert.ok(bad({ enhance: { ...base.enhance!, tile: 10, overlap: 10 } }).some((x) => /overlap/.test(x)))
+  const embed = MODELS.find((e) => e.role === 'embed')!
+  assert.ok(validateManifest([{ ...embed, enhance: base.enhance }]).some((x) => /enhance hints only/.test(x)))
+})
+
+test('AE-1: unpinned enhance files are listed; shipped enhance entries stay pinned', () => {
+  const up = MODELS.find((e) => e.id === REAL_ESRGAN_X4_ID)!
+  assert.deepEqual(unpinnedFiles([{ ...up, files: [{ ...up.files[0]!, sha256: '', size: 0 }] }]), [`${REAL_ESRGAN_X4_ID}/${up.files[0]!.name}`])
+  assert.ok(!unpinnedFiles(MODELS).some((p) => p.startsWith(REAL_ESRGAN_X4_ID) || p.startsWith(RIFE49_ID)))
 })
 
 test('LA-2: ModelManager.status labels catalogue rows as local', async () => {

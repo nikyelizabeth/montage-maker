@@ -31,6 +31,12 @@ import { cleanNotes, NOTES_MAX } from '../montage/notes'
 import { cleanMarkerText, markerHex, markerTime, MARKER_DEFAULT_COLOR, MARKER_NAME_MAX, MARKER_NOTE_MAX, MAX_MARKERS, newMarkerId, type Marker } from '../montage/markers'
 import { applyLyricOp, lyricTime, type LyricEvent, type LyricWord } from '../montage/lyrics'
 import { createSubclip, removeSubclip, renameSubclip, type Subclip } from '../montage/subclip'
+import {
+  applySceneMarkers,
+  applySceneSubclips,
+  parseSceneCutTimes,
+  sceneApplyModeOk
+} from './sceneApply'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
 import { bgPatch, copyPanelBg, setPanelBg } from '../montage/panelBackground'
@@ -1411,6 +1417,7 @@ const defs: OpDef[] = [
   ...markerDefs(),
   ...lyricDefs(),
   ...subclipDefs(),
+  ...sceneApplyDefs(),
   {
     name: 'project.notes.set',
     destructive: false,
@@ -1850,6 +1857,78 @@ function kenBurnsDefs(): OpDef[] {
         const list = hits(d, a) as Hit[]
         for (const h of list) put(d, h, null)
         return fx(0, list.length, 0, `Removes pan and zoom from ${list.length} clip${list.length === 1 ? '' : 's'}`)
+      }
+    }
+  ]
+}
+
+/**
+ * NF-3: one undoable apply of stored scene-detect cuts → additive subclips and/or timeline markers.
+ * Cuts are passed as numeric texts (no MediaAnalysis in the window). Originals never re-encoded.
+ */
+function sceneApplyDefs(): OpDef[] {
+  const MEDIA = { t: 'str', max: 120 } as const
+  const MODE = { t: 'str', max: 16, oneOf: ['subclips', 'markers', 'both'] } as const
+  const CUTS = { t: 'strs', max: 200 } as const
+  const findMedia = (p: Project | Draft<Project>, id: unknown): MediaItem | undefined =>
+    typeof id === 'string' ? p.media.find((m) => m.id === id) : undefined
+  return [
+    {
+      name: 'scenes.apply',
+      destructive: false,
+      description:
+        'Apply detected scene cuts as named source subclips on a project media item and/or montage markers at those times. `cuts` is a list of cut times in seconds (texts). `mode` is subclips, markers, or both. Additive only; the source file is never re-encoded or overwritten.',
+      target: 'project',
+      params: { mediaId: MEDIA, mode: MODE, cuts: CUTS },
+      risk: () => 'safe',
+      check: (p, a) => {
+        if (!sceneApplyModeOk(a.mode)) return 'Choose subclips, markers, or both.'
+        const cuts = parseSceneCutTimes(a.cuts)
+        if (!cuts) return 'Give at least one scene-cut time.'
+        const mode = a.mode as 'subclips' | 'markers' | 'both'
+        if (mode === 'subclips' || mode === 'both') {
+          const m = findMedia(p, a.mediaId)
+          if (!m) return 'That media item is not in the project.'
+          const r = applySceneSubclips(m.subclips as Subclip[] | undefined, cuts, m.naturalDuration)
+          if (!r.ok && mode === 'subclips') return r.error
+          if (!r.ok && mode === 'both') {
+            const mk = applySceneMarkers(arr(p).markers, cuts)
+            if (!mk.ok) return r.error
+          }
+        }
+        if (mode === 'markers') {
+          const mk = applySceneMarkers(arr(p).markers, cuts)
+          if (!mk.ok) return mk.error
+        }
+        return null
+      },
+      apply: (d, a) => {
+        const cuts = parseSceneCutTimes(a.cuts)!
+        const mode = a.mode as 'subclips' | 'markers' | 'both'
+        let added = 0
+        let removed = 0
+        let changed = 0
+        const facts: string[] = []
+        if (mode === 'subclips' || mode === 'both') {
+          const m = findMedia(d, a.mediaId)!
+          const r = applySceneSubclips(m.subclips as Subclip[] | undefined, cuts, m.naturalDuration)
+          if (r.ok) {
+            m.subclips = r.list
+            added += r.added
+            facts.push(`${r.added} subclip${r.added === 1 ? '' : 's'}`)
+          }
+        }
+        if (mode === 'markers' || mode === 'both') {
+          const A = arr(d)
+          const r = applySceneMarkers(A.markers, cuts)
+          if (r.ok) {
+            A.markers = r.list
+            added += r.added
+            facts.push(`${r.added} marker${r.added === 1 ? '' : 's'}`)
+          }
+        }
+        if (!added) return fx(0, 0, 0, 'No change')
+        return { ...fx(added, removed, changed, 'Applies scene cuts'), facts }
       }
     }
   ]

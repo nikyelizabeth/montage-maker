@@ -14,7 +14,18 @@ Protected Library folders keep scene reports with the item’s encrypted index, 
 
 ## Apply
 
-Turning detections into timeline markers or subclips is a separate step. Originals are never re-encoded or overwritten by detection alone.
+When scene cuts are on a Library item, open the project Media library, select the linked clip, and choose **Apply detected shots…**. That runs one undoable operation (`scenes.apply`) which:
+
+- Adds named **subclips** for each shot range (source In/Out on the same file — no re-encode, no sidecar).
+- Adds **timeline markers** at each cut time (montage clock).
+
+Apply is additive: existing subclips and markers stay. Undo takes the whole apply back in one step. Save and reopen keep the new project data. The original media file is never overwritten or re-encoded.
+
+![After apply (save/reopen)](images/nf3-apply-after-reopen.png)
+
+## Library shot filter
+
+In Library smart search, open the attribute chips and turn on **Shots**, or type `shot` / `shots` in the search box. That keeps items that already have shot-boundary analysis (including single-shot clips). The older **Scenes** chip still means “has scene changes” only.
 
 ## Related
 

@@ -219,3 +219,24 @@ export async function runSceneDetectJob(
     return 'stopped'
   }
 }
+
+/**
+ * Sanitized cut times for AssetView (NF3-apply). Prefers typed sceneDetect cuts; falls back to tier-1 `scenes`.
+ * Never returns analysis blobs — only finite non-negative seconds, capped.
+ */
+export function sceneCutsForView(analysis: MediaAnalysis | undefined): number[] | undefined {
+  if (!analysis || analysis.error || analysis.skipped) return undefined
+  const fromReport = analysis.sceneDetect?.cuts?.map((c) => c.t)
+  const raw = fromReport?.length ? fromReport : analysis.scenes
+  if (!raw?.length) return undefined
+  const out: number[] = []
+  const seen = new Set<number>()
+  for (const t of raw.slice(0, 200)) {
+    if (typeof t !== 'number' || !Number.isFinite(t) || t < 0) continue
+    const r = Math.round(t * 1000) / 1000
+    if (seen.has(r)) continue
+    seen.add(r)
+    out.push(r)
+  }
+  return out.length ? out : undefined
+}

@@ -93,7 +93,8 @@ export class ModelManager {
       const state = this.active.has(e.id) ? 'downloading' : !pinned(e) ? 'unpinned' : (await this.quickInstalled(e)) ? 'installed' : 'missing'
       models.push({
         id: e.id,
-        role: e.role,
+        // ModelInfo.role is still the pre-AE union; enhance roles are cast until a follow-up widens ai.ts.
+        role: e.role as import('../../shared/ai').ModelInfo['role'],
         state,
         size: totalSize(e),
         licence: e.licence,
