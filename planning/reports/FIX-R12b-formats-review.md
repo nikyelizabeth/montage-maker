@@ -51,3 +51,6 @@ Touched module: renderer Music export dialog (`src/renderer/src/components/music
 ## Follow-ups
 - None queued for this screen (review-loop cap; the minor wrap is acceptable).
 - Intermittent full-suite failure (two tasks in a row: first `npm test` exit 1 with truncated output, rerun green). A future QA run should run with `--test-reporter=spec --test-reporter-destination` so the failing test is captured and recorded in docs/FLAKY.md.
+
+## Re-promoted after completion (2026-11-20, Agent: claude-opus)
+The runner promoted this task again after it was done (log line 2026-11-15). `git merge-base --is-ancestor 142b9a333 HEAD` exited 0, so all three commits (106ef7888, b950ed498, 142b9a333) are on develop HEAD. `RenderMixDialog.tsx` still has the TextField/inputMode/scroll code. I re-ran `node --import ./test/ts-hooks.mjs --test test/exportAudioFormats.test.ts`: tests 5, pass 5, fail 0. No code change and no new task (review-loop cap). Result: done.
