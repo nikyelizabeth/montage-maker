@@ -429,3 +429,145 @@ export function needsAnalysis(a: { analysis?: MediaAnalysis; size: number; mtime
   if (!x) return true
   return x.v !== ANALYSIS_VERSION || x.source !== source || x.version !== a.version
 }
+
+// ---- Shared analysis-cache registry (ADR-005: one cache; SF-4 / CX-1 foundation) ------------------------------------
+//
+// Library MediaAnalysis stays on the asset index; music time-indexed results stay in AnalysisCaches (shared/private
+// Maps). Both use the same content-identity + analyser-version key and the same protected→private storage rule.
+// New analysers (scene/OCR/speech/…) register here; scene *jobs* stay deferred (NF3-*). Never a second cache store.
+
+/** Where a registered analyser’s results may live. `library-asset` = MediaAnalysis on the item; `analysis-caches` = music Maps. */
+export type AnalyserSink = 'library-asset' | 'analysis-caches'
+
+export type AnalyserStatus = 'active' | 'hook' | 'reserved'
+
+export interface AnalyserRegistration {
+  /** Stable id (music-id shape: letters, digits, `:|._-`). */
+  id: string
+  /** Bump when the result shape or algorithm changes; old keys are never read as current. */
+  version: number
+  sink: AnalyserSink
+  status: AnalyserStatus
+  /** Short label for diagnostics / future search explain. */
+  label: string
+}
+
+const ANALYSER_ID_RE = /^[0-9a-z:|._-]{1,80}$/i
+
+const analyserRegistry = new Map<string, AnalyserRegistration>()
+let builtinsReady = false
+
+/** Registers (or replaces) one analyser on the shared cache. Throws on an invalid id/version. */
+export function registerAnalyser(reg: AnalyserRegistration): AnalyserRegistration {
+  if (!ANALYSER_ID_RE.test(reg.id)) throw new Error(`analyser id is invalid: ${reg.id}`)
+  if (!Number.isInteger(reg.version) || reg.version < 1 || reg.version > 1000) throw new Error(`analyser version out of range: ${reg.id}`)
+  if (reg.sink !== 'library-asset' && reg.sink !== 'analysis-caches') throw new Error(`analyser sink is invalid: ${reg.id}`)
+  if (reg.status !== 'active' && reg.status !== 'hook' && reg.status !== 'reserved') throw new Error(`analyser status is invalid: ${reg.id}`)
+  analyserRegistry.set(reg.id, reg)
+  return reg
+}
+
+export function getAnalyser(id: string): AnalyserRegistration | undefined {
+  return analyserRegistry.get(id)
+}
+
+export function listAnalysers(): readonly AnalyserRegistration[] {
+  return [...analyserRegistry.values()].sort((a, b) => a.id.localeCompare(b.id))
+}
+
+/** Clears the registry (tests only). Built-ins are re-applied by `ensureBuiltinAnalysers`. */
+export function clearAnalyserRegistryForTests(): void {
+  analyserRegistry.clear()
+  builtinsReady = false
+}
+
+/**
+ * Cache key: content identity + analyser id/version + hop size.
+ * Same format as music `analysisCacheKey` (content hash is the usual identity; Library may use size|mtime).
+ */
+export function contentAnalyserKey(contentIdentity: string, analyser: { id: string; version: number }, hopSize = 1): string {
+  return `${contentIdentity}-${analyser.id}-v${analyser.version}-h${hopSize}`
+}
+
+/** Protected media only in the private map (S1); never a cross-profile / shared plaintext oracle. */
+export function contentAnalyserStorage(isProtected: boolean): 'shared' | 'private' {
+  return isProtected ? 'private' : 'shared'
+}
+
+/** The one logical cache shape (music AnalysisCaches). Callers own the Maps; this module never allocates a second store. */
+export interface AnalysisCacheMaps<T = unknown> {
+  shared: Map<string, T>
+  private: Map<string, T>
+}
+
+export interface AnalysisCacheRef {
+  contentIdentity: string
+  analyser: { id: string; version: number }
+  hopSize?: number
+  protected: boolean
+}
+
+/** Look up one entry. Wrong storage, missing key, or a different analyser generation → null (stale never masquerades as current). */
+export function queryAnalysisEntry<T>(caches: AnalysisCacheMaps<T>, ref: AnalysisCacheRef): T | null {
+  const bucket = contentAnalyserStorage(ref.protected)
+  const key = contentAnalyserKey(ref.contentIdentity, ref.analyser, ref.hopSize ?? 1)
+  const other = bucket === 'shared' ? 'private' : 'shared'
+  if (caches[other].has(key)) return null
+  return caches[bucket].get(key) ?? null
+}
+
+/** Store one entry under the correct bucket. Protected never lands in `shared`. */
+export function putAnalysisEntry<T>(caches: AnalysisCacheMaps<T>, ref: AnalysisCacheRef, data: T): string {
+  const bucket = contentAnalyserStorage(ref.protected)
+  const key = contentAnalyserKey(ref.contentIdentity, ref.analyser, ref.hopSize ?? 1)
+  const other = bucket === 'shared' ? 'private' : 'shared'
+  caches[other].delete(key)
+  caches[bucket].set(key, data)
+  return key
+}
+
+/**
+ * True when a stored generation does not match the registered (or requested) analyser version.
+ * Used for fixtures: an older key under the same content identity must not be served as current.
+ */
+export function isStaleAnalyserGeneration(stored: { id: string; version: number }, current?: { id: string; version: number }): boolean {
+  const want = current ?? (() => {
+    const reg = getAnalyser(stored.id)
+    return reg ? { id: reg.id, version: reg.version } : stored
+  })()
+  if (stored.id !== want.id) return true
+  return stored.version !== want.version
+}
+
+/** Library FFmpeg pass covers these registered analysers (result still lives on the asset, not a second Map). */
+export const LIBRARY_TIER1_ANALYSER = { id: 'library-tier1', version: ANALYSIS_VERSION } as const
+
+/** Analyser ids the Library analyse/index pass is responsible for today (hooks for SF-4 honesty). */
+export function libraryPassAnalyserIds(): readonly string[] {
+  ensureBuiltinAnalysers()
+  return listAnalysers()
+    .filter((a) => a.sink === 'library-asset' && a.status === 'active')
+    .map((a) => a.id)
+}
+
+/** Idempotent: registers built-in + reserved analyser keys (scene/OCR/speech jobs stay dark until NF3-*). */
+export function ensureBuiltinAnalysers(): void {
+  if (builtinsReady && analyserRegistry.size > 0) return
+  registerAnalyser({ id: LIBRARY_TIER1_ANALYSER.id, version: LIBRARY_TIER1_ANALYSER.version, sink: 'library-asset', status: 'active', label: 'Library FFmpeg scenes/loudness/quality' })
+  registerAnalyser({ id: 'library-transcript', version: 1, sink: 'library-asset', status: 'hook', label: 'Speech transcript (registerTranscriber)' })
+  registerAnalyser({ id: 'library-semantic', version: 1, sink: 'library-asset', status: 'active', label: 'CLIP zero-shot tags + vectors' })
+  // Reserved ids for later jobs — schema only; never invent a second cache.
+  for (const [id, label] of [
+    ['scene-detect', 'Hard-cut / transition scenes (NF-3)'],
+    ['ocr', 'Text in frame'],
+    ['speech', 'Speech activity / diarisation'],
+    ['objects', 'Object labels'],
+    ['faces', 'User-named face groups only'],
+    ['tracking', 'Motion / tracking']
+  ] as const) {
+    registerAnalyser({ id, version: 1, sink: 'library-asset', status: 'reserved', label })
+  }
+  builtinsReady = true
+}
+
+ensureBuiltinAnalysers()

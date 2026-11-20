@@ -1,5 +1,16 @@
 import { spawn } from 'node:child_process'
-import { ANALYSIS_SECONDS, QUALITY_FRAMES, QUALITY_H, QUALITY_W, SILENCE_DB, SILENCE_MIN, buildAnalysis, type MediaAnalysis } from '../../shared/mediaIndex'
+import {
+  ANALYSIS_SECONDS,
+  LIBRARY_TIER1_ANALYSER,
+  QUALITY_FRAMES,
+  QUALITY_H,
+  QUALITY_W,
+  SILENCE_DB,
+  SILENCE_MIN,
+  buildAnalysis,
+  ensureBuiltinAnalysers,
+  type MediaAnalysis
+} from '../../shared/mediaIndex'
 import type { Asset } from '../../shared/library'
 import { FFMPEG } from '../ffmpeg'
 import { deliverKeys, keyStdio, mmencUsable, type MmencLease } from '../mmencInput'
@@ -9,7 +20,14 @@ import { scheduler } from '../scheduler'
 /**
  * Local media analysis of one file: FFmpeg reads it once at background priority; its log and a few raw grey
  * samples are parsed in memory. Nothing is written to disk by this code (Electron-free so it can be tested).
+ * Results stay on the Library asset (shared analysis-cache sink `library-asset`); never a second cache file.
  */
+
+/** Analyser registration covered by this FFmpeg pass (SF-4 / CX-1 honesty). */
+export function analysePassAnalyser(): { id: string; version: number } {
+  ensureBuiltinAnalysers()
+  return { id: LIBRARY_TIER1_ANALYSER.id, version: LIBRARY_TIER1_ANALYSER.version }
+}
 
 const MAX_LOG = 4_000_000
 const MAX_GREY = 1_000_000
@@ -66,6 +84,7 @@ function run(args: string[], signal: AbortSignal, keys: MmencLease[] = []): Prom
 
 /** Everything from the scene filter's lines and the closing sound summary share one log; the parsers pick their own lines. */
 export async function analyse(file: string, a: Pick<Asset, 'kind' | 'duration' | 'hasAudio'> & Partial<Pick<Asset, 'width' | 'height'>>, base: Pick<MediaAnalysis, 'source' | 'version'>, signal: AbortSignal): Promise<MediaAnalysis> {
+  ensureBuiltinAnalysers()
   const duration = a.duration ?? 0
   const both = AbortSignal.any([signal, AbortSignal.timeout(LIMIT_MS)])
   const local = await localArgs(analysisArgs(file, a.kind, !!a.hasAudio), both, { mmenc: await mmencUsable(FFMPEG) })

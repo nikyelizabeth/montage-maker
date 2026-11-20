@@ -9,6 +9,8 @@ import { sealedMusicFiles, sealedMusicName } from '../src/main/library/musicAnal
 import type { MusicSnapshot } from '../src/shared/music/musicAnalysisStore'
 import type { MusicDetection } from '../src/shared/music/musicDetect'
 import type { LoopSource } from '../src/main/library/loopFind'
+import { getAnalyser } from '../src/shared/mediaIndex'
+import { registerMusicAnalyserKeys } from '../src/shared/music/analysis'
 
 /** NF-6 UI cp2: protected items' detection + correction sealed with the area key; lock -> unlock keeps the correction. */
 const SR = 48000
@@ -109,4 +111,10 @@ test('a damaged or wrong-key sealed file is ignored (re-analysed), never trusted
   } finally {
     await rm(t.dir, { recursive: true, force: true })
   }
+})
+
+test('sealed music path uses the shared registered key-chords-tempo analyser (no second cache)', () => {
+  registerMusicAnalyserKeys()
+  const reg = getAnalyser('key-chords-tempo')
+  assert.ok(reg && reg.sink === 'analysis-caches' && reg.version === 1)
 })
