@@ -127,7 +127,7 @@ export function CreditsEditor({ value, onChange }: CreditsEditorProps): React.JS
       <div className="row gap" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <TextField
           label="Background"
-          value={value.background ?? '#000000'}
+          value={value.background ?? '#000000'} // design-check-allow: default of saved project data
           onChange={(t) => {
             if (/^#[0-9a-fA-F]{6}$/.test(t.trim())) patch({ background: t.trim().toLowerCase() })
           }}

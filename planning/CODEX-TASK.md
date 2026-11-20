@@ -1,28 +1,27 @@
-﻿## STATE (updated 2026-11-20 by cursor)
-Last commit: 82b11f5b3 1.6.17: PREP-1.6.17 report + STATE sha (cursor)
+﻿## STATE (updated 2026-11-20T12:20:00Z by cursor)
+Last commit: (pending cp1)
 Done: none
-Next action: wait for QA-1.6.17 (and rerun 0400z2z) Result: done with no critical/high, then PREP cp1-2.
-Failing: none (blocked on Depends: QA-1.6.17 Result: partial)
-Files in progress (uncommitted): none from this task (entry dirty: ~544 tracked paths under planning/app, planning/reports, docs/HEALTH.md, etc. — not mine, not committed)
+Next action: commit cp1 design-tokens + axe, then refresh video baselines with cause table and run qa:ui pr
+Failing: none (design:check OK; typecheck OK; visual/axe not re-run yet)
+Files in progress (uncommitted): src/renderer/src/components/CreditsEditor.tsx; src/renderer/src/components/TimelineView.tsx; planning/CODEX-TASK.md
+Entry dirty (left alone): docs/HEALTH.md; planning/ALERT-*; planning/app/**; planning/queue/**; planning/reports/** (pre-existing; not ours)
 
 # Task
-
 Status: ready
 Model: sonnet
 Agents: claude-opus,claude,cursor
-Id: PREP-1.6.17
+Id: FIX-QA-1.6.17-ui-gate
 Release: 1.6.17
 Lane: A
-Size: small
+Size: medium
 Depends: QA-1.6.17
-Owns: package.json version fields, docs/whats-new, release notes, docs/HANDOFF.md, docs/CHECKLIST.md
-Must-not-touch: stable checkout/data, release-auto.ps1, runner files
-Tests: npm run typecheck; npm test; npm run build
-Common: COMMON.md
+Owns: src/renderer/src/components/CreditsEditor.tsx; src/renderer/src/components/TimelineView.tsx; waveform zoom button markup; scripts/design-check-allowlist.json; test/ui/baselines (only reviewed rows); planning/reports/FIX-QA-1.6.17-ui-gate.md; planning/CODEX-TASK.md; planning/CODEX-LOG.md
+Must-not-touch: native/; encryption; runner/release scripts; blind baseline refreshes
+Tests: npm run qa:ui (pr) blocking 0; full npm test once before the last commit (CSS/tokens rule)
 
-## Goal
-Release prep: what's-new page for the Core editing workflow, version bump to 1.6.17, HANDOFF/CHECKLIST current, clean main checkout preconditions listed (CURRENT-RULES: golden files LF).
+# Goal
+Clear QA-1.6.17 qa:ui blocking (see planning/reports/qa-ui-1.6.16.md): design-tokens raw colour in CreditsEditor.tsx and TimelineView.tsx (1 each, allowed 0); axe label-content-name-mismatch on `button[aria-label="Waveform zoom out"]` (visible label vs visible text); video-* visual diffs 5-10% in mirage/light/hc at 1366x768 and 1920x1080, 100/150% (Read diff images; refresh a baseline only for a deliberate signed change with a cause table, otherwise fix the UI); gallery mirage/hc 0.20% (medium, borderline).
 
 ## Checkpoints
-1. Latest QA is `Result: done`, no critical/high (check content, never ancestry). Done when quoted.
-2. Notes + version + docs committed. Done when full test + build output is quoted.
+1. design-tokens + axe fixes. Done when those rows pass.
+2. video visual diffs explained per row (cause table) and fixed/refreshed per rules; run `node planning/app/restore-baselines.mjs`. Done when qa:ui pr blocking is 0.

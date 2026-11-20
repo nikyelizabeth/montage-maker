@@ -3992,7 +3992,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           <button
             className="icon-btn"
             type="button"
-            aria-label="Waveform zoom out"
+            aria-label="W− Waveform zoom out"
             title="Waveform height − (display only; never changes gain)"
             onClick={() => {
               patchTimelineView({ waveformZoom: stepWaveformZoom(getTimelineView().waveformZoom, -1) })
@@ -4004,7 +4004,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           <button
             className="icon-btn"
             type="button"
-            aria-label="Waveform zoom reset"
+            aria-label="W1 Waveform zoom reset"
             title={`Waveform height reset to 1× (now ${tv.waveformZoom}×; display only)`}
             onClick={() => {
               patchTimelineView({ waveformZoom: WAVEFORM_ZOOM_DEFAULT })
@@ -4016,7 +4016,7 @@ export function TimelineView({ project, timeline, editable, scenes, selectedScen
           <button
             className="icon-btn"
             type="button"
-            aria-label="Waveform zoom in"
+            aria-label="W+ Waveform zoom in"
             title="Waveform height + (display only; never changes gain; Alt+scroll)"
             onClick={() => {
               patchTimelineView({ waveformZoom: stepWaveformZoom(getTimelineView().waveformZoom, 1) })
@@ -5149,8 +5149,7 @@ function drawTimelineMusicOpen(c: CanvasRenderingContext2D,
       const sx = Math.max(x, pastX)
       const sw = Math.max(0, x + w - sx)
       if (sw > 0) {
-        // design-check-allow: past-end wash (theme-aware; must stay under waveform ink)
-        c.fillStyle = light ? 'rgba(15, 23, 42, 0.12)' : 'rgba(0,0,0,0.35)'
+        c.fillStyle = light ? 'rgba(15, 23, 42, 0.12)' : 'rgba(0,0,0,0.35)' // design-check-allow: past-end wash (theme-aware; must stay under waveform ink)
         c.fillRect(sx, top, sw, bh)
       }
     }
