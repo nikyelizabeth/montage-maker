@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-20T03:52:00Z by cursor)
-Last commit: 1e93f5934 1.6.16 prep: PREP-1.6.16 package/lock 1.6.16; Setup-1.6.16.exe; NSIS vault hash + vault dark; HANDOFF/CHECKLIST/RELEASE (cursor)
-Done: Depends verified; package/lock 1.6.16; dist Setup-1.6.16.exe; NSIS vault hash+dark; typecheck; npm test 6145/6135/0/10; HANDOFF/CHECKLIST/RELEASE/PREP report
-Next action: none — Status done; runner R-release-1.6.16
+﻿## STATE (updated 2026-11-20T03:53:00Z by cursor)
+Last commit: b3903ccdb PREP-1.6.16: record Output sha 1e93f5934 (cursor)
+Done: PREP-1.6.16 complete; Output 1e93f5934; Status done
+Next action: none — runner R-release-1.6.16
 Failing: none
 Files in progress (uncommitted): none (entry dirty not ours)
 
