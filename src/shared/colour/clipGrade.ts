@@ -17,6 +17,8 @@ import {
   type GradeAdjustments,
   type GradeSpec
 } from './gradeSpec'
+/** COLOUR-C4: register look.* Paste Attributes groups when colour loads. */
+import './lookPaste'
 
 export type Graded = { grade?: GradeSpec }
 

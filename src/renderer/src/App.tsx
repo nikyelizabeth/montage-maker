@@ -2638,6 +2638,8 @@ export default function App(): React.JSX.Element {
     onTextPresets: (textPresets) => patchSettings({ textPresets }),
     filterPresets: settings.filterPresets ?? [],
     onFilterPresets: (filterPresets) => patchSettings({ filterPresets }),
+    lookPresets: settings.lookPresets ?? [],
+    onLookPresets: (lookPresets) => patchSettings({ lookPresets }),
     onPreferences: () => setShowPrefs(true)
   }
   const [outW, outH] = parseResolution(r.resolution)

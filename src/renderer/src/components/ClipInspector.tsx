@@ -6,6 +6,8 @@ import { layersOverClip, type LayerOverClip } from '../../../shared/montage/laye
 import type { ClipInstance, Rect } from '../../../shared/montage/model'
 import { common as commonValue, effectiveArrangement, effectiveAt, usesPicks, type Effective, type FilterRule, type OverlayRule, type ReshuffleScope, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
 import type { Eq, FilterPreset, Flip, MediaItem } from '../../../shared/types'
+import type { LookPreset } from '../../../shared/colour/lookPreset'
+import { LookPresets } from './colour/LookPresets'
 import { EqEditor } from './EqEditor'
 import { renameClips, renameMedia } from '../store/titles'
 import { TitleFields } from './TitleEdit'
@@ -26,6 +28,7 @@ import { gradeOf, hasGrade } from '../../../shared/colour/clipGrade'
 import { hasLens, lensOf } from '../../../shared/colour/clipLens'
 import { userLutOf } from '../../../shared/colour/clipUserLut'
 import { IDENTITY_ADJUSTMENTS, type GradeAdjustments, type GradeSpec } from '../../../shared/colour/gradeSpec'
+import { ColourMatchEditor } from './colour/ColourMatchEditor'
 import { GradeCurvesEditor } from './colour/GradeCurvesEditor'
 import { GradeWheelsEditor } from './colour/GradeWheelsEditor'
 import {
@@ -173,7 +176,17 @@ function PhotoLengthRow({ hasPhotos, photoLen, scope, onFocus, onApply }: { hasP
   )
 }
 
-export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSaved: (list: FilterPreset[]) => void }): React.JSX.Element {
+export function ClipInspector({
+  saved,
+  onSaved,
+  lookPresets = [],
+  onLookPresets
+}: {
+  saved: FilterPreset[]
+  onSaved: (list: FilterPreset[]) => void
+  lookPresets?: LookPreset[]
+  onLookPresets?: (list: LookPreset[]) => void
+}): React.JSX.Element {
   const { project } = useProjectState()
   const selection = useSelection()
   const [scope, setScope] = useState<Scope>('selected')
@@ -331,7 +344,7 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
       </InspectorGroup>
 
       <InspectorGroup title="Colour" hint="Exposure, contrast, temperature and more (preview matches export)" openFor={FILTER_OPEN}>
-        <ColourGradeFields scope={scope} clips={clips} coalesceKey={key} />
+        <ColourGradeFields scope={scope} clips={clips} coalesceKey={key} lookPresets={lookPresets} onLookPresets={onLookPresets} />
       </InspectorGroup>
 
       <InspectorGroup title="Lens" hint="Optical distortion, CA and vignette correction (not look filters)" openFor={FILTER_OPEN}>
@@ -728,11 +741,15 @@ const GRADE_SLIDERS: { id: keyof GradeAdjustments; label: string; min: number; m
 function ColourGradeFields({
   scope,
   clips,
-  coalesceKey
+  coalesceKey,
+  lookPresets = [],
+  onLookPresets
 }: {
   scope: Scope
   clips: ClipInstance[]
   coalesceKey: (name: string) => string
+  lookPresets?: LookPreset[]
+  onLookPresets?: (list: LookPreset[]) => void
 }): React.JSX.Element {
   const [, bump] = useState(0)
   const [exportSize, setExportSize] = useState<ExportLutSize>(DEFAULT_EXPORT_LUT_SIZE)
@@ -820,6 +837,8 @@ function ColourGradeFields({
       })}
       <GradeWheelsEditor grade={baseGrade} onChange={setGrade} coalesceKey={coalesceKey} />
       <GradeCurvesEditor grade={baseGrade} onChange={setGrade} coalesceKey={coalesceKey} />
+      {onLookPresets ? <LookPresets clips={clips} scope={scope} saved={lookPresets} onSaved={onLookPresets} /> : null}
+      <ColourMatchEditor targets={clips} targetRefs={scopeRefs(scope)} />
       {clips.some((c) => hasGrade(c)) ? null : <p className="muted small">Identity</p>}
       <div className="inspector-fieldset" data-testid="clip-colour-export-lut" style={{ marginTop: 12 }}>
         <div className="row gap" style={{ alignItems: 'center' }}>

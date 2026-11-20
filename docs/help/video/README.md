@@ -11,6 +11,7 @@ This folder is reserved for truthful pages written from tested current behavior.
 - [Waveform zoom and lane meters](waveform-zoom-lane-meters.md) — vertical waveform zoom (display only) and per-lane peak/RMS meters
 - [Slow-motion conform](slow-motion-conform.md) — high-fps source → every frame in a lower-fps project (Conform to project rate)
 - [Colour correction](colour-correction.md) — nondestructive grade (exposure…vibrance); preview/export share one LUT bake
+- [Copy and paste look](copy-paste-look.md) — Paste Attributes checklist (colour / curves / wheels / LUT / effects) and named look presets
 - [Video scopes](scopes.md) — Waveform Monitor, Vectorscope (skin-tone line), Histogram from the post-colour Preview
 - [Colour grade and HDR](colour-and-hdr.md) — tonemap before grade in preview; SDR-limited HDR export with a grade; MaxCLL/MaxFALL preserved
 - [Lens correction](lens-correction.md) — optical distortion / CA / vignette (synthetic + user JSON); [attribution](lens-profiles-ATTRIBUTION.md)

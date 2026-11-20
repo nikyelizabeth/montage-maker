@@ -2,6 +2,8 @@ import type { Draft } from 'immer'
 import { clearClipJL, JL_MAX, jlRefusal, setClipJL } from '../montage/jl'
 import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, setClipsDisabled, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
 import { applyClipNormalize, DEFAULT_CLIP_GATE, setClipGate } from '../montage/clipLoudness'
+import { gradeOf, setClipGrade } from '../colour/clipGrade'
+import { cleanLabStats, matchGradeFromLab } from '../colour/colourMatch'
 import { cleanGenerator, GENERATOR_JSON_MAX, insertGeneratorClip, setClipGenerator } from '../montage/generators'
 import {
   isMusicLane,
@@ -772,6 +774,68 @@ const defs: OpDef[] = [
       }
       if (n) settleEdits(arr(d), d.render.fps)
       return fx(0, 0, n, `Normalizes ${n} clip${n === 1 ? '' : 's'} to ${target} LUFS`)
+    }
+  },
+  {
+    name: 'clip.matchColour',
+    destructive: false,
+    description:
+      'Match a clip\'s colour to a reference (COLOUR-C3): caller supplies Lab mean/std for the source and reference pictures; writes editable GradeSpec adjustments (exposure, contrast, temperature, tint, saturation) scaled by strength 0–100. Strength 0 changes nothing. Preserves existing curves/wheels. Preview and export use the same grade bake. No network.',
+    target: 'project',
+    params: {
+      refs: { t: 'refs', max: 200 },
+      strength: { t: 'num', min: 0, max: 100 },
+      source: {
+        t: 'obj',
+        of: {
+          L: { t: 'num', min: 0, max: 100 },
+          a: { t: 'num', min: -128, max: 128 },
+          b: { t: 'num', min: -128, max: 128 },
+          Lstd: { t: 'num', min: 0, max: 100 },
+          aStd: { t: 'num', min: 0, max: 128 },
+          bStd: { t: 'num', min: 0, max: 128 },
+          n: { t: 'num', min: 0, max: 100_000_000, optional: true, int: true }
+        }
+      },
+      reference: {
+        t: 'obj',
+        of: {
+          L: { t: 'num', min: 0, max: 100 },
+          a: { t: 'num', min: -128, max: 128 },
+          b: { t: 'num', min: -128, max: 128 },
+          Lstd: { t: 'num', min: 0, max: 100 },
+          aStd: { t: 'num', min: 0, max: 128 },
+          bStd: { t: 'num', min: 0, max: 128 },
+          n: { t: 'num', min: 0, max: 100_000_000, optional: true, int: true }
+        }
+      }
+    },
+    risk: (a) => bigger(refsOf(a).length),
+    check: (p, a) => {
+      const bad = clipsCheck(p, refsOf(a), 'edit')
+      if (bad) return bad
+      if (typeof a.strength !== 'number' || !Number.isFinite(a.strength)) return 'Match strength 0–100 is required.'
+      const src = cleanLabStats(a.source)
+      const ref = cleanLabStats(a.reference)
+      if (!src || src.n < 1) return 'Source colour statistics are required.'
+      if (!ref || ref.n < 1) return 'Reference colour statistics are required.'
+      return null
+    },
+    apply: (d, a) => {
+      const strength = a.strength as number
+      if (strength <= 0) return fx(0, 0, 0, 'Match colour strength is 0 (no change)')
+      const src = cleanLabStats(a.source)!
+      const ref = cleanLabStats(a.reference)!
+      const refs = refsOf(a)
+      let n = 0
+      for (const r of refs) {
+        const l = locate(arr(d), r)
+        if (!l) continue
+        const next = matchGradeFromLab(src, ref, strength, gradeOf(l.clip))
+        setClipGrade(l.clip, next)
+        n++
+      }
+      return fx(0, 0, n, n ? `Matches colour on ${n} clip${n === 1 ? '' : 's'} (${Math.round(strength)}%)` : 'No clips matched')
     }
   },
   {
