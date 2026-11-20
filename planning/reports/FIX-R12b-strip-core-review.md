@@ -50,3 +50,7 @@ The sizes are 1366x768 and 1440x900. I Read these: editor-side mirage 1366, edit
 - `npm run docs:map:check` reports docs/MAP.md stale. docs/MAP.md was already modified in the worktree before this task started, so I left it uncommitted (rule: dirty paths at entry are not committed). The manager or the next task should run `npm run docs:map`.
 - In the EQ editor the gap to Dry/wet is 7 px. That meets the "at least the grid gap" rule (4 px) but is tighter than in the gate (25 px). This is minor polish only.
 - No second UIREVIEW (review-loop cap). No follow-up queued.
+
+## Re-promoted after completion (2026-11-20, Agent: claude-opus)
+The runner promoted this task again after it was finished. Fix 117b5bdca is an ancestor of HEAD (`git merge-base --is-ancestor` exit 0). `tagCorner` is in src/shared/music/stripThumb.ts:42, and the nowrap rule is in insertStrip.css:88. Re-run of `test/stripThumb.test.ts`: 4 tests, 4 pass, 0 fail. I made no code change and queued no new task (review-loop cap). Dirty paths in the worktree on entry (docs/HEALTH.md, journeys results, planning/app shots/checks, CODEX-LOG/TASK, etc.) are not mine and stay uncommitted.
+Result: done
