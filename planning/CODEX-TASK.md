@@ -1,35 +1,43 @@
-﻿## STATE (updated 2026-11-20 by claude)
-Last commit: see git log (PREP-1.6.18 prep commit)
-Done: cp1 gate check, cp2 notes+version+docs+test+build, installer static check
-Next action: runner's R-release-1.6.18
+﻿## STATE (updated 2026-11-20 by claude-opus)
+Last commit: 67c764d6d R12b-EP2-follower-effect-targets cp3+cp4 (re-promotion verification commit follows)
+Done: cp1, cp2 (81de0e566), cp3, cp4 (67c764d6d); re-verified 58/58 modulation*/followerWire, typecheck clean
+Next action: none; task done (re-promoted after completion)
 Failing: none
-Files in progress (uncommitted): none
-
-# Task
+Files in progress (uncommitted): none (entry tree dirt in planning/app, docs/HEALTH.md, docs/journeys/results is not this task's)
 
 Status: done
-Model: sonnet
-Agents: claude-opus,claude,cursor
-Id: PREP-1.6.18
-Release: 1.6.18
+Overlap-ok: yes (1.6.12 audio/native work)
+Model: opus
+Agents: claude-opus
+Id: R12b-EP2-follower-effect-targets
+Release: 1.6.12
 Lane: A
-Size: small
-Depends: QA-1.6.18, REVIEW-1.6.18b, QA-1.6.18b, QA-1.6.18c, QA-1.6.18d
-Owns: package.json version fields, docs/whats-new, release notes, docs/HANDOFF.md, docs/CHECKLIST.md, planning/reports/PREP-1.6.18.md
-Must-not-touch: stable checkout/data, release-auto.ps1, runner files
-Tests: npm run typecheck; npm test; npm run build
+Size: medium
+Depends: R12b-EP2-modulation-follower-engine
+Owns: native/audio-service/src/RtEngine.h, native/audio-service/src/Main.cpp, native/audio-service/test/rt_test.cpp, src/shared/audioGraph.ts, src/shared/audioProtocol.ts, src/shared/audioPlayback.ts, src/shared/music/modulat*, src/shared/music/stemsKey.ts, src/renderer/**/music/**/modulat*, test/**/modulat*, test/**/follower*, docs/help/music/modulation*, planning/reports/R12b-EP2-follower-effect-targets.md
+Must-not-touch: stable checkout/data; runner/release scripts; planning/queue-b; src/shared/automation/** (SECREVIEW); GPL SDKs
 Patent: none known
-Common: COMMON.md
+Tests: npm run typecheck; test/modulation*.test.ts; test/follower*.test.ts; npm run test:rt at 0/1/3 workers; full npm test + npm run build before the last commit
 
-## Goal
-Release prep: what's-new for AI foundation (providers, local runtimes, analysis cache, smart search), version bump to 1.6.18, HANDOFF/CHECKLIST current, clean main checkout preconditions (CURRENT-RULES: golden files LF).
+# Goal
+Follow-up of R12b-EP2-modulation-follower-engine (report planning/reports/R12b-EP2-modulation-follower-engine.md; design
+section there): extend the engine audio follower beyond track volume / pan, and keep stems faithful.
 
 ## Checkpoints
-1. Latest QA is `Result: done`, no critical/high (check content, never ancestry). Done when quoted.
-2. Notes + version + docs committed. Done when full test + build output is quoted in `planning/reports/PREP-1.6.18.md`.
+1. Built-in effect targets (insertMix / insertParam): the follower value joins the built-in chain's 64-sample parameter grid
+   (kInsertAutoGrid) with the same combine rule; wire = `follow.prop` 2 insertMix / 3 insertParam + `pos` / `param` (new
+   protocol version, field-level). Done when rt_test shows a follower opening a filter (insertParam) bit-identical at
+   64/128/333/480 blocks and 0/1/3 workers, offline == real-time, no allocation.
+2. Master volume as a follower target (all tracks are earlier than the master). Done when rt_test ducks the master from a
+   track with the same checks.
+3. Stems: a stem render that leaves the follower source out still plays the follower movement (stemsKey: play the source
+   key-only, as sidechain keys do). Done when a stem test shows the ducked target in its stem equals the full mix's target.
+4. Control plane + help: notices updated, dialog offers the new targets, help Limits updated, offline help regenerated.
+Plugin parameter targets stay out (plugin parameter queue timing needs its own design + senior-engineer review).
 
-## Manager addition (2026-11-20 19:20 UTC, REPLACES the 18:25 installer-check note)
-DO NOT run any silent install or uninstall of the built installer (not to %TEMP%, not anywhere). On 2026-11-20 a %TEMP% verify install + silent uninstall of 1.6.17 deleted the owner's real install (%LOCALAPPDATA%\Programs\Montage Maker). Until FIX-NSIS-temp-install-isolation is done AND the owner explicitly approves a live installer test, installer checks are static only: hash the installer, list its contents (7z l / electron-builder output), confirm the vault sidecar + .sha256 are inside and match, and record "live install test deferred (manager hold)". Never touch %LOCALAPPDATA%\Programs\Montage Maker.
-
-## Manager addition (2026-11-20 20:36 UTC): installer guard
-FIX-NSIS (0175aab1d) added build/installer.nsh customInit that refuses a SILENT install to a folder other than the registered one. Statically confirm (read the guard + electron-updater NSIS invocation) that a normal silent auto-update into the SAME registered folder is still allowed, and that interactive installs are unaffected. Quote the lines. Still no live install/uninstall.
+## Manager decisions (carried over)
+- Follower source must be an EARLIER track (mix order), like sidechain keys; detection once per block per edge; envelope
+  handed over on graph swaps; play-from-stop / locate reset the envelope (live == offline).
+- Combine rule clamp(lo, hi, centre + sum depth * response(out)); folded drivers' lane is clamped first, then the follower
+  adds (documented deviation).
+- Level mapping -60..0 dBFS -> 0..1 on a 32-sample content grid (peak detector).
