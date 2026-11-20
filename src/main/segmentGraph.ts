@@ -121,6 +121,18 @@ export function segmentKey(
 }
 
 /**
+ * Filter graph of a null-item segment (black filler or CE generator; input 0 = lavfi / PNG frames,
+ * input 1 = the bars label PNG for `overlay`). Ends 8-bit yuv420p and, in an HDR export, maps the
+ * graphics to the HDR output like the black filler always did (REVIEW-1.6.17 M3).
+ */
+export function nullItemGraph(kind: 'plain' | 'overlay', hdr: HdrSettings | null | undefined): string {
+  const tail = hdr ? `format=yuv420p,${graphicsToOutput(hdr)}` : 'format=yuv420p'
+  return kind === 'overlay'
+    ? `[0:v]format=yuv420p[base];[1:v]format=rgba[lab];[base][lab]overlay=x=0:y=0:format=auto,${tail}[v]`
+    : `[0:v]${tail}[v]`
+}
+
+/**
  * Right after decoding an HDR (or BT.2020) source: shrink very large pictures to about twice the panel
  * (the tone map costs about ten times a plain scale), then convert to SDR BT.709. Empty for SDR sources.
  * A cropped clip keeps its full size (the crop picks the detail it needs). Ends with a comma.

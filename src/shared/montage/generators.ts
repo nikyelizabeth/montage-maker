@@ -163,7 +163,8 @@ export function generatorKeyPart(g: ClipGenerator | null | undefined): string {
     case 'bars':
       return `bars:${c.standard}:${c.tone ? 1 : 0}:${c.label ? 1 : 0}`
     case 'gradient':
-      return `grad:${c.from}:${c.to}:${c.angle ?? 90}`
+      // v2: centred geq (REVIEW-1.6.17 M2) — segments cached with the old formula are not reused.
+      return `grad2:${c.from}:${c.to}:${c.angle ?? 90}`
     case 'countdown':
       return `cd:${c.from}:${c.beep ? 1 : 0}:${c.twoPop ? 1 : 0}`
     case 'credits': {
@@ -204,8 +205,10 @@ export function lavfiVideoSource(g: ClipGenerator, size: GenVideoSize): string |
       const a = ((g.angle ?? 90) * Math.PI) / 180
       const cos = Math.cos(a)
       const sin = Math.sin(a)
-      // 0° = left→right, 90° = top→bottom (CSS-like).
-      const t = `clip((X/${w}*${cos.toFixed(6)}+Y/${h}*${sin.toFixed(6)}),0,1)`
+      // 0° = left→right, 90° = top→bottom (CSS-like). Centred like the preview canvas gradient
+      // (`paintGenerator`, see `gradientT`), sampled at pixel centres (REVIEW-1.6.17 M2).
+      const hyp = Math.hypot(w, h)
+      const t = `clip(((X+0.5-${w / 2})*${cos.toFixed(6)}+(Y+0.5-${h / 2})*${sin.toFixed(6)})/${hyp.toFixed(6)}+0.5,0,1)`
       const [fr, fg, fb] = hexRgb(g.from)
       const [tr, tg, tb] = hexRgb(g.to)
       const expr = (a0: number, a1: number): string => `${a0}+(${a1}-${a0})*${t}`
@@ -218,6 +221,17 @@ export function lavfiVideoSource(g: ClipGenerator, size: GenVideoSize): string |
     case 'credits':
       return null
   }
+}
+
+/**
+ * Gradient position 0..1 at point (x, y) of a w×h frame: the same line the preview canvas gradient
+ * uses (centred, from centre − d·len to centre + d·len, len = half the diagonal). Export's geq
+ * expression in `lavfiVideoSource` is this formula at pixel centres.
+ */
+export function gradientT(x: number, y: number, w: number, h: number, angle = 90): number {
+  const a = (angle * Math.PI) / 180
+  const t = ((x - w / 2) * Math.cos(a) + (y - h / 2) * Math.sin(a)) / Math.hypot(w, h) + 0.5
+  return Math.max(0, Math.min(1, t))
 }
 
 /** Continuous 1 kHz tone at −18 dBFS for colour bars (lavfi). */

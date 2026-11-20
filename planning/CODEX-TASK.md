@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: (cp4 commit) M1 generator commands App-bound (cp1 = 6d67094e2, cp2-3 = 423becfa1)
-Done: cp0, cp1 (H1 + L1), cp2 (H2), cp3 (H3), cp4 unit part (M1 in APP_COMMAND_IDS + menuItems test); harness check written: planning/app/checks/fix-1617-m1-ctrlk-generators.mjs (run after npm run build)
-Next action: checkpoint 5 (M2 gradient geq centred), then M3, M4, M5-M7, M8, then build + harness check.
+Last commit: (cp5/6/9 commit) M2 gradient, M3 HDR, M8 frame folders (cp1 = 6d67094e2, cp2-3 = 423becfa1, cp4 = 4478e839e)
+Done: cp0, cp1 (H1 + L1), cp2 (H2), cp3 (H3), cp4 unit part (M1; harness check planning/app/checks/fix-1617-m1-ctrlk-generators.mjs to run after npm run build), cp5 (M2 gradientT + grad2 key), cp6 (M3 nullItemGraph), cp9 (M8 src/main/generatorFrames.ts dispose)
+Next action: checkpoint 7 (M4 preview gate), then cp8 (M5-M7 verify), cp10 lows, build + harness check, report.
 Failing: none
 Files in progress (uncommitted): none
 
