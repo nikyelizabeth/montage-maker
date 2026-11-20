@@ -1,53 +1,40 @@
 ﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: 5d3eb17c7 UIREVIEW-DAW-E9b: stale re-promotion closed, already done 2026-11-12 (7cc9b9a48; fix 87533459; re-review PASS 0466fceee); STATE and Status done (claude-opus)
-Done: stale re-promotion closed. FIX-DAW-E9b-review was finished 2026-11-12 in 875334594 (Result: done; check daw-e9-stretch pass:true, clipStretch 7/7, typecheck + build ok; review 3580b1b queued) and its review 0466fceee (UIREVIEW-DAW-E9b-fix verdict PASS, last round; low N1-N3 held in queue-hold/3580b1c). Checkpoints 1-4 below are covered by those commits. Verified today: ClipStretchControls.tsx:55-56 has aria-label `Remove marker ${n}` and the "Remove marker" label.
+Last commit: be291f5dc FIX-DAW-E9b-review: stale re-promotion closed, already done 2026-11-12 (875334594; review PASS 0466fceee); STATE and Status done (claude-opus)
+Done: stale re-promotion closed. UIREVIEW-DAW-E9b-fix was finished 2026-11-12 in 0466fceee (report planning/reports/UIREVIEW-DAW-E9b-fix.md, Result: done, Verdict: PASS, last review round; 10 shots + 2 help images read; new low N1-N3 held in planning/queue-hold/3580b1c-FIX-DAW-E9b-polish.md, which exists). Checkpoints 1-3 below are covered by that commit.
 Next action: none; runner picks the next queue file.
 Failing: none (no code changed; no tests run for this closure)
-Files in progress (uncommitted): none of mine. Pre-existing dirty paths left uncommitted (planning/CODEX-LOG.md, planning/app/checks/*, planning/app/shots/*, planning/reports/*, deleted planning/ALERT-A-stray-renderer-music-folder.md).
+Files in progress (uncommitted): none of mine. Pre-existing dirty paths (CODEX-LOG.md, planning/app/checks/*, planning/app/shots/*, deleted ALERT-A-stray-renderer-music-folder.md, etc.) left uncommitted.
 
 # Task
 
 Status: done
-Output: already done 2026-11-12 (875334594; review PASS 0466fceee)
+Output: already done 2026-11-12 (0466fceee)
 Model: opus
 Agents: claude-opus
-Id: FIX-DAW-E9b-review
+Id: UIREVIEW-DAW-E9b-fix
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: UIREVIEW-DAW-E9b
-Owns: src/renderer/src/components/music/ClipStretchControls.tsx, planning/app/checks/daw-e9-stretch.mjs, docs/help/music/time-stretch.md, docs/help/music/images/, planning/reports/FIX-DAW-E9b-review.md, planning/queue (one review file only)
-Must-not-touch: src/shared/music/clipStretch.ts behaviour, native/, any baseline, planning/reports/fidelity/SIGNOFF.md
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/clipStretch.test.ts; in-app check daw-e9-stretch
+Depends: FIX-DAW-E9b-review
+Owns: planning/reports/UIREVIEW-DAW-E9b-fix.md, planning/reports/fidelity (review images only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Fix the medium and low differences from planning/reports/UIREVIEW-DAW-E9b.md in the Music Studio Clip tab "Stretch & pitch" warp-marker rows. UI only; marker behaviour unchanged.
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this fix; review it strictly and independently. Screen: Music Studio, Clip tab, "Stretch & pitch" group with warp-marker rows.
+Previous review: planning/reports/UIREVIEW-DAW-E9b.md (3 medium, 4 low). Fix report: planning/reports/FIX-DAW-E9b-review.md.
+Evidence: planning/app/shots/daw-e9-stretch-edited-1366x768.png, daw-e9-stretch-mirage-1440x900.png, daw-e9-stretch-{mirage,studio,hardware,light,gray,pink,hc}-1366x768.png, daw-e9-stretch-focus-mirage-1366x768.png; help page docs/help/music/time-stretch.md + images/clip-stretch.png, clip-stretch-warp.png. If a shot is missing, re-run `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/daw-e9-stretch.mjs` (after `npm run build`).
 
-## Platform fit
-- Reuses: shared TextField, Button, `ui-inspector-row`, tokens. No new control.
-- Registers: nothing new (`music.clipStretch` already registered).
-- Specialised: none. New shared pattern? No.
-
-## Differences to fix (from the review)
-1. (medium) Marker row alignment: marker text, "Plays at (s)" field and Remove on three baselines; make the row read like the main Stretch row.
-2. (medium) Rename the marker button to "Remove marker".
-3. (medium) Unique accessible names ("Marker N plays at (s)", "Remove marker N").
-4. (low) Scroll the new marker row into view after Add marker at 1366x768.
-5. (low) Same precision for source time and field value.
-6. (low) "source X s" -> "Original X s" (help page in sync).
-7. (low) Re-take help images; add an edited-but-not-applied check shot.
+UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): alignment of the marker row with the main row; look-alike buttons; unique accessible names; small-window (1366x768) usability after Add marker; number format consistency; wording matches the help page; all 7 themes readable; keyboard/focus.
 
 ## Checkpoints
-1. Fix 1-6; update daw-e9-stretch.mjs; check pass:true.
-2. Re-shoot, read images, compare in planning/reports/FIX-DAW-E9b-review.md.
-3. Help page + images; commit, report, CODEX-LOG line.
-4. Write planning/queue/3580b1b-UIREVIEW-DAW-E9b-fix.md.
+1. Read EVERY listed shot and both help images yourself. Done when: each is listed in the report as read.
+2. Write planning/reports/UIREVIEW-DAW-E9b-fix.md: verdict PASS or FAIL, table element | previous review | now | difference | severity, covering the 7 items of UIREVIEW-DAW-E9b plus the must-not-regress items (heading "Stretch & pitch", "Remove stretch", input + Apply + summary visible at 1366x768, focus ring). Done when: every row has a severity or "fixed".
+3. Review-loop cap (manager 2026-11-10 04:20): this is the LAST review round. Do NOT queue a fix task in planning/queue; any remaining difference goes as one file in planning/queue-hold/ (visual polish v5) and is named in the report. Set Status: done, commit the report (git add -f), CODEX-REPORT + CODEX-LOG line.
 
 ## Manager decisions (do not reopen)
-- Warp markers only on a whole stretched clip; markers keep their base sample; total length follows Stretch (DAW-E9b).
-- Status lines (summary/problem) stay directly under the main row; marker rows below them.
-- Add marker stays on the main row (reviewer: acceptable Secondary tier).
-- Theme rendering of this group passed in all 7 themes; no theme work needed.
+- Warp markers only on a whole stretched clip; markers keep their base sample; total length follows Stretch.
+- Status lines stay directly under the main row; marker rows below them; Add marker stays on the main row.
+- Builder decisions in the fix (accepted unless they cause a real usability problem): marker text is the field's visible label (no differing aria-label, WCAG 2.5.3 label-in-name); times shown with at most 3 decimals, trailing zeros trimmed (fixed 3 decimals clipped in the narrow field); the theme shots scroll the heading to the top on purpose, so the marker field may be cut there â€” the Add-marker flow itself is judged on the edited shot and the check's `afterAdd.inside`.
 
 ## Closure note (claude-opus, 2026-11-19)
-Stale re-promotion of an already finished task (same pattern as DAW-E6-2 3970fc45d, DAW-E7b d3fd156a1, DAW-E7c2 3c42b9a77, UIREVIEW-DAW-E9b 5d3eb17c7). All checkpoints done in 875334594 (report planning/reports/FIX-DAW-E9b-review.md); its review 0466fceee passed (last round). Not redone (review-loop cap: one fix round already used). No code changed, no follow-up queue file needed. CODEX-LOG.md is dirty from before this session, so the log line is not committed here: `2026-11-19 | FIX-DAW-E9b-review | Agent: claude-opus | (this commit) | done | stale re-promotion closed; already done 2026-11-12 (875334594; review PASS 0466fceee)`.
+Stale re-promotion of an already finished task (same pattern as UIREVIEW-DAW-E9b 5d3eb17c7, FIX-DAW-E9b-review be291f5dc). Report planning/reports/UIREVIEW-DAW-E9b-fix.md committed in 0466fceee with Verdict PASS (last round). Not re-reviewed (review-loop cap reached). No code changed, no follow-up queue file needed (remaining low items already in queue-hold/3580b1c-FIX-DAW-E9b-polish.md). CODEX-LOG.md is dirty from before this session, so the log line is not committed here: `2026-11-19 | UIREVIEW-DAW-E9b-fix | Agent: claude-opus | (this commit) | done | stale re-promotion closed; already done 2026-11-12 (0466fceee, PASS)`.
