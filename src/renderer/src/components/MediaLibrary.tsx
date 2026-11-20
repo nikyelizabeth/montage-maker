@@ -46,7 +46,7 @@ import { Button } from '../ui/Button'
 import { Thumb } from './Thumb'
 import { TitleEdit } from './TitleEdit'
 import { VirtualGrid } from './VirtualGrid'
-import { buildMediaLibraryMenuItems } from './mediaLibraryMenu'
+import { buildMediaLibraryMenuItems, isSubclipRow } from './mediaLibraryMenu'
 import { filterMediaLibraryVisible } from './mediaLibraryVisible'
 import { MediaLibraryGeneratorsToolbar, MediaLibraryImportToolbar, MediaLibraryManageToolbar } from './mediaLibraryToolbar'
 
@@ -390,8 +390,8 @@ export function MediaLibrary({ media, settings, scan, onCancelScan, onChange, on
 
   const menuItems = (ids: string[]): MenuItem[] =>
     buildMediaLibraryMenuItems(ids, media, settings, n, onAddToPanel, onChange, selection, handlers, setDupNote).map((item) =>
-      item.label === 'Create subclip from In/Out'
-        ? { ...item, onSelect: () => void runCommand('media.createSubclipFromInOut') }
+      isSubclipRow(item)
+        ?{ ...item, onSelect: () => void runCommand('media.createSubclipFromInOut') }
         : item
     )
 
