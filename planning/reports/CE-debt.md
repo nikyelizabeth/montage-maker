@@ -1,33 +1,39 @@
-# CE-debt
+# CE-debt — 1.6.17 maintainability triage
 
-Agent: cursor
-Result: waiting (6th)
-Output: 0190ee5b2
-Release: 1.6.17
-Lane: A
+Agent: claude
+Result: done (triage only; no code changed)
+Lane: A (develop)
 
-## Why waiting
-- Task header `Depends: CE-help-demo-i18n`. That id is **not done**: its only file is `planning/queue/0400a3-CE-help-tutorial-demo-i18n.md` (`Status: ready`), with no report in `planning/reports/` and no CODEX-LOG done line.
-- That queued task itself `Depends: CE-keyboard-first`, which is also not done (`planning/queue/0400a2-CE-keyboard-first-pass.md`, `Status: ready`).
-- Verified this session (2026-11-19T22:22Z): both queue files still `Status: ready`; Grep of CODEX-LOG shows no done line for either id.
-- Per CURRENT-RULES section 1, the task is skipped; no checkpoint was started.
+## What and why
+Depends (CE-help-demo-i18n, partial c0078d68f + CE-help-i18n-extract 21dc7ed76) is met per the manager decision of 2026-11-19 21:37, so the waiting state from earlier sessions is cleared.
 
-## Dirty on entry (not committed)
-- Tree is dirty with many pre-existing paths (planning/app/shots/*, planning/queue deletions, planning/reports/*, Testing/, vendor/, etc.). Listed per CURRENT-RULES §1; none are from this session's product work. Not committed. Only this wait's planning/CODEX-* + reports/CE-debt.md are committed.
+Checkpoint 1: pick ONE item from docs/DEBT.md touching the edit/timeline modules, or retire a flag whose criteria in docs/FLAGS.md are met.
 
-## Not done
-- Checkpoint 1 (pick the DEBT.md item, name files and acceptance): not started. Nothing read from docs/DEBT.md or docs/FLAGS.md beyond the task text.
-- Checkpoint 2: not started. No code changed, no tests run.
+Findings:
+- No DEBT.md row is scoped to the edit/timeline modules. TimelineView/Arrangement have no row. D-006 is music/UI carry work.
+- Closest candidate: D-003 `PanelMenu.tsx` ↔ `PreviewPanels.tsx` (`openSection` move). Needs `src/renderer` Owns and gesture/undo preservation tests; this task's Owns is docs/DEBT.md + docs/FLAGS.md only. Not taken.
+- D-007 `App.tsx::App` complexity: renderer composition, out of scope. Not taken.
+- FLAGS.md: TRANSPORT_FOLLOW and COMBINED_EXPORT_MIX retirement criteria are unmet (2026-11-19 audit in that file). MM_KEY_VAULT, JUCE_ASIO and others are intentional. No flag retired; no new flag recorded.
 
-## Commits
-- This wait commit only (STATE / report / log).
+Decision (Claude): the register has nothing relevant to the edit/timeline modules that this task may safely change, so per the task text ("write why and finish") the change is documentation only.
+
+## Checkpoint status
+- Checkpoint 1 (pick item, name files and acceptance): done as a triage. Recorded in docs/DEBT.md section "CE-debt triage (1.6.17, 2026-11-19)".
+- Checkpoint 2 (do the item): n/a, no item chosen.
+
+## Files changed
+- docs/DEBT.md (triage section appended)
+- planning/reports/CE-debt.md (this report)
+- planning/CODEX-TASK.md (STATE, Status: done)
+- planning/CODEX-REPORT.md, planning/CODEX-LOG.md (one line)
 
 ## Tests
-- None run (nothing to test; no change made).
+- `npm run typecheck`: passed, no errors (`tsc --noEmit` printed nothing).
+- Full `npm test` and `npm run build`: not run. Docs-only diff; no code, test or contract changed, so the stage-end rule does not apply. The task's Tests line still lists them for a code change.
+
+## Commits
+- Single commit on develop (see CODEX-LOG line for sha).
 
 ## Follow-ups
-- Re-run CE-debt once CE-help-demo-i18n is done.
-- 2026-11-19 session 6 (cursor): CE-help-demo-i18n (queue/0400a3, Status ready) and CE-keyboard-first (queue/0400a2, Status ready) still not done; sixth `waiting`, no checkpoint started. Queue-hold move for CE-debt left to the manager (agent must not promote/delete queue files).
-- Prior sessions 1–5: same Depends unmet; ALERT-WAITING after 2nd waiting per 2026-11-10 rule is a manager action.
-
-Status left: ready.
+- Re-open D-003 `PanelMenu` ↔ `PreviewPanels` when a UI task owns `src/renderer` and can add preservation tests (right-click groups, Advanced-only refusals, undo names).
+- Manager: move this task out of queue-hold / mark closed as the triage completed. Agent did not promote or delete queue files.

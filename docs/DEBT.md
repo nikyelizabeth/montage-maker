@@ -33,4 +33,8 @@ Evidence: `npm run lint:boundaries` → `7 cyclic components`, including the thr
 
 Codex decision (cursor): skip code extraction in this session. Reason: Owns exclude `src/renderer`; manager freeze on tokens/baselines until QA-1.6.11b; cycles are maintainability WARNs with no demonstrated crash/data-loss/gesture bug; smallest justified product work is documentation so a later UI-owned task can extract without rediscovering edges.
 
+## CE-debt triage (1.6.17, 2026-11-19)
+
+Checkpoint 1 result: **no register item was taken for code change.** No item is scoped to the edit/timeline modules (TimelineView/Arrangement have no D-row; D-006 is music/UI carry work). The closest item, D-003 `PanelMenu.tsx` ↔ `PreviewPanels.tsx`, is an inspector/preview pair: extracting `openSection` needs `src/renderer` Owns and gesture/undo preservation tests, which this task does not grant. D-007 (`App.tsx::App` complexity) is renderer composition, also out of scope. FLAGS.md: no retirement criteria are met (see the 2026-11-19 combined/mastering audit there), so no flag is retired and no new flag is recorded.
+
 Historical debt does not make a release test pass. Confirm critical/high product risks in the current QA; a real protected-data leak or recording-loss issue blocks release and receives an immediate fix task. D-005 is a documented contract conflict requiring path-specific evidence, not a claim that the new audio protection leaks.
