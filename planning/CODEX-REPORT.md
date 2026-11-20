@@ -1,19 +1,30 @@
-# CODEX-REPORT — QA-1.6.16
+# CODEX-REPORT — QA-1.6.16-rerun
 
 Agent: cursor  
-Result: blocked  
-Commit: c60717967  
-Release: 1.6.16
+Result: **done (drafts)**  
+Id: QA-1.6.16-rerun  
+Release: 1.6.16  
+Commit under test: `a60d737fa` (FIX product `67a0eaaa8`)
 
 ## Journey status
-Unit suite green (6145 / 6135 pass / 0 fail / 10 skip). Release blocked on design-tokens high from preview burn-in colours.
+Full npm test 6145/6135/0 fail/10 skip. qa:ui pr + nightly blocking 0. No journey regressions.
 
 ## What / why
-Ran the full 1.6.16 QA gate after Depends (REVIEW + FIX-REVIEW-ml + UIREVIEW + FIX-UIREVIEW) completed. Gates otherwise green; qa:ui pr + nightly both **blocking 2** (design-tokens product high + browser ENVIRONMENT high).
+Cleared the QA-1.6.16 block after FIX-QA-1.6.16-design-tokens-burnin. Re-ran all release gates.
+
+## Gates
+- typecheck clean
+- health:check OK (no baseline update)
+- audit:release 0
+- bench:budgets 0 failing
+- build + build:native ok
+- npm test 6145 / 6135 pass / 0 fail / 10 skip
+- qa:ui pr: 731/724/2/5 **blocking 0** (design-tokens pass; browser clicks pass)
+- qa:ui nightly: 2873/2853/15/5 **blocking 0** (design-tokens pass; browser clicks pass)
+- test:native / Scarlett: untested
 
 ## Follow-ups
-- `0200z2b-FIX-QA-1.6.16-design-tokens-burnin.md`
-- `0200z2z-QA-1.6.16-rerun.md`
-- PREP Depends updated
+Gallery mediums remain in existing hold. PREP Depends already include this Id.
 
-Canonical detail: `planning/reports/QA-1.6.16.md`.
+## Deviations
+Entry dirty tree (~436 unrelated paths) not committed. No product code touched.

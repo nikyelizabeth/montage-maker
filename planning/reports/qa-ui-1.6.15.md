@@ -1,18 +1,16 @@
 # qa:ui report 1.6.15
 
 Date: 2026-11-20
-Result: FAIL (release blocked)
-Checks: 2873 | pass 2851 | fail 17 | untested 5 | blocking 2
+Result: PASS (no critical/high failure)
+Checks: 2873 | pass 2853 | fail 15 | untested 5 | blocking 0
 Mode: full (nightly matrix)
 Test window mode: desktop
-Focus log: 115 events (suppress 0, steal 3, reveal 49, moved to desktop 25)
+Focus log: 116 events (suppress 0, steal 3, reveal 49, moved to desktop 25)
 
 ## Failures and untested
 
 | Severity | Status | Stage | Check | Detail |
 |---|---|---|---|---|
-| high | fail | lint | design-tokens: raw colours / font sizes within allowlist | src/renderer/src/preview/engine.ts 2 raw colour (allowed 0) |
-| high | fail | driver | browser real OS clicks (menus + page pill + account + All bookmarks) | exit 1; t writeBuffer (node:internal/deps/undici/undici:8202:20)       at writeH1 (node:internal/deps/undici/undici:8104:9)       at Object.write (node:internal/deps/undici/undici:7804:18) {     errno: -4077,     code: 'ECONNRESET',     syscall: 'write'   } }  Node.js v24.22.1  |
 | medium | fail | visual | gallery-mirage-1366x768@100 | 0.20% of pixels differ (limit 0.2%) (region x16-1362 y129-647) |
 | medium | fail | visual | gallery-studio-1366x768@100 | 0.25% of pixels differ (limit 0.2%) (region x16-1362 y129-647) |
 | medium | fail | visual | gallery-hardware-1366x768@100 | 0.26% of pixels differ (limit 0.2%) (region x16-1362 y129-647) |
@@ -38,7 +36,7 @@ Focus log: 115 events (suppress 0, steal 3, reveal 49, moved to desktop 25)
 
 | Stage | Check | Status |
 |---|---|---|
-| lint | design-tokens: raw colours / font sizes within allowlist | fail |
+| lint | design-tokens: raw colours / font sizes within allowlist | pass |
 | lint | one-off controls: raw button/select/input outside ui/ within allowlist (use the shared library) | pass |
 | functional | feature reachability vs inventory + shortcut map unchanged (test/uiReachability.test.ts) | pass |
 | functional | video-job click count: at least 25% fewer clicks than 1.6.6 (stored ux-click-count results) | pass |
@@ -1003,7 +1001,7 @@ Focus log: 115 events (suppress 0, steal 3, reveal 49, moved to desktop 25)
 | driver | undo-redo add title | pass |
 | driver | undo-redo add transition | pass |
 | driver | undo-redo clip volume | pass |
-| driver | browser real OS clicks (menus + page pill + account + All bookmarks) | fail |
+| driver | browser real OS clicks (menus + page pill + account + All bookmarks) | pass |
 | taskbar | taskbar work area: window inside the display work area | pass |
 | taskbar | taskbar work area: menus, popovers and toasts inside the visible window | pass |
 | layout | uiScale 150 at 1366x768: layout checks | pass |
