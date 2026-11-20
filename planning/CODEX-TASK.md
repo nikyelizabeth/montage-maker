@@ -1,39 +1,38 @@
 ﻿## STATE (updated 2026-11-19 by claude-opus)
-Last commit: 9ec72218d UIREVIEW-ST6c2-send-mtc: stale re-promotion closed, already done 2026-11-13 (d84971f63 PASS; polish 3587cc1p in queue-hold); STATE and Status done (claude-opus)
-Done: stale re-promotion closed. NATIVE-builtin-fx-master-latency-and-heavy-pool (3589aa) was finished in cfc8b7c3c on 2026-11-12: cp1 master look-ahead dropped from export pre-roll (getPdc masterSamples/outputSamples, renderPull preRollSamples), cp2 heavy delay/reverb buffers retired after 2 blocks, zeroed and reused, cp3 help paragraph + report planning/reports/NATIVE-builtin-fx-master-latency-and-heavy-pool.md (Result: done; rt_test 0/1/3 workers green, audioRenderNative 16/16, test:pdc ok, npm test 4299/4303 with 1 pre-existing rt flood timing, build ok). Follow-up 3589aab already queued.
-Next action: none; runner picks the next queue file. Manager: delete stale planning/queue/3589a-NATIVE-builtin-fx-live-and-export-wiring.md (done) and any 3589aa queue copy so they are not re-promoted.
+Last commit: e402e9dde NATIVE-builtin-fx-master-latency-and-heavy-pool: stale re-promotion closed, already done 2026-11-12 (cfc8b7c3c; follow-up 3589aab queued); STATE and Status done (claude-opus)
+Done: stale re-promotion closed. NATIVE-output-latency-ts-and-master-plugins was finished in 270ce1a8d (ancestor of HEAD, verified with git merge-base --is-ancestor): cp1 PdcReport/audioPdc/pdcDisplay carry masterSamples + outputSamples, cp2 pdcChanged on @master chain change / graph swap, cp3 masterLatency() includes hosted @master plugin latency dropped from the export pre-roll, cp4 report planning/reports/NATIVE-output-latency-ts-and-master-plugins.md (Result: done; audioPdc+pdcDisplay+protocol 26/26, pluginSlotService 11/11, test-rt ALL PASSED, audioRenderNative 16/16, npm test 4301/4304 0 fail, build ok). Report lists no follow-ups.
+Next action: none; runner picks the next queue file. Manager: delete any stale queue copy of this task so it is not re-promoted again.
 Failing: none (no code changed; no tests run for this closure)
 Files in progress (uncommitted): none of mine. Pre-existing dirty paths (CODEX-LOG.md, planning/app/checks/*, planning/app/shots/*, deleted ALERT-A-stray-renderer-music-folder.md, etc.) left uncommitted.
 
 # Task
 
 Status: done
-Output: already done (cfc8b7c3c)
+Output: already done (270ce1a8d)
 Model: opus
 Agents: claude-opus
-Id: NATIVE-builtin-fx-master-latency-and-heavy-pool
+Id: NATIVE-output-latency-ts-and-master-plugins
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: NATIVE-builtin-fx-live-and-export-wiring
-Owns: native/audio-service/src/RtEngine.h (setGraph chain apply, heavy pool, master latency report only), native/audio-service/src/OfflineRender.h (pre-roll only), native/audio-service/src/Main.cpp (getPdc/renderOffline reply fields only), native/audio-service/test/rt_test.cpp, test/native/audioRenderNative.test.ts, docs/help/music/view-modes.md (insert paragraph)
+Depends: NATIVE-builtin-fx-master-latency-and-heavy-pool
+Owns: src/shared/audioProtocol.ts (PdcReport fields only), src/main/audioPdc.ts, src/shared/music/pdcDisplay.ts (parse only), native/audio-service/src/RtEngine.h (masterLatency incl. master plugins only), native/audio-service/src/OfflineRender.h (pre-roll only), native/audio-service/src/Main.cpp (pdcChanged on master chain change, getPdc fields only), native/audio-service/test/rt_test.cpp, test/native/pluginSlotService.test.ts, test/audioPdc*.test.ts
 Must-not-touch: src/shared/audioInserts.ts parameter tables, src/shared/music/model.ts, renderer UI, native/third_party
-Tests: typecheck; `npm run build:native`; mm-rt-test (planning/hw.ps1 test-rt); mm-pdc-test (`npm run test:pdc`); node --import ./test/ts-hooks.mjs --test test/native/audioRenderNative.test.ts; full npm test + build before the last commit
+Tests: typecheck; `npm run build:native`; mm-rt-test (planning/hw.ps1 test-rt); node --import ./test/ts-hooks.mjs --test test/native/pluginSlotService.test.ts test/native/audioRenderNative.test.ts; the audioPdc unit test; full npm test + build before the last commit
 
 ## Goal
-Two residual risks left by 3589a (NATIVE-builtin-fx-live-and-export-wiring, report planning/reports/NATIVE-builtin-fx-live-and-export-wiring.md):
-(a) A **Limiter on the Master** (look-ahead `mmdsp::limiterLook`, 72 samples at 48 kHz) delays the whole mix. PDC only aligns tracks, so the exported file starts 72 samples late against the timeline (live is equally late, so live == offline still holds). For Music Video sync the export must start at the song start.
-(b) Delay/reverb buffers (`Engine::claimHeavy`, 8 per engine) are attached per chain position and never returned, so a long live session that moves delays/reverbs between tracks/positions can hit "no delay/reverb buffer left" although the project itself uses <= 8.
+Residuals of 3589aa (report planning/reports/NATIVE-builtin-fx-master-latency-and-heavy-pool.md): the service now reports `masterSamples` + `outputSamples` in getPdc/pdcChanged, but (a) the TS `PdcReport` type, its validator and audioPdc.ts drop them, (b) a master-only chain change (setInsert on `@master`, e.g. adding a master limiter) emits no pdcChanged, so a consumer never learns the new output latency, (c) hosted VST3 latency on the master is neither compensated nor dropped by the export.
 
 ## Checkpoints
-1. Master latency in the export: the offline render also drops the master chain's look-ahead (pre-roll = PDC total + master chain latency); live reports the same total through getPdc so video sync can use it. Done when: an rt_test fixture with a master limiter shows the export's first impulse at the timeline sample and live at +latency, and the 3589a live == offline null test still holds after the documented shift.
-2. Heavy pool reuse: a position whose type no longer needs a buffer gives it back to a free list once the audio thread can no longer read it (after the swap/setInsert is applied and 2 blocks rendered, the same rule as plugin inserts), zeroed before reuse on the control thread. Done when: an rt_test fixture moves a reverb across 12 tracks one after another (never more than 8 at once) without refusal, with 0 allocations on the audio thread and bit-identical output to a fresh engine for the final layout.
-3. Help paragraph updated (master limiter + delay/reverb limit), report planning/reports/NATIVE-builtin-fx-master-latency-and-heavy-pool.md, Status: done.
+1. `PdcReport` gains optional `masterSamples` / `outputSamples` (old services: absent = 0 / totalSamples); audioPdc forwards them and its change key includes them. Done when: a unit test parses a reply with and without the fields and a change in outputSamples alone emits a change.
+2. Main emits pdcChanged when the master chain's look-ahead changes (setInsert on `@master`, graph swap). Done when: a native service test adds and removes a master limiter and sees pdcChanged with outputSamples 72 then 0.
+3. Master hosted plugin latency: `masterLatency()` includes the live master plugin slots' latency (pluginLatencyOf("@master")); the offline render adds its lockstep master plugin latency to the dropped pre-roll. Done when: a pluginSlotService test with the latency stub on the master shows outputSamples = stub latency and the export's first impulse on the timeline sample.
+4. Report planning/reports/NATIVE-output-latency-ts-and-master-plugins.md, Status: done.
 
 ## Rules
-Native/RT change: never weaken parity or RT-safety tests; no allocation, lock or wait in the callback. Saved projects unchanged (no format change).
+Native/RT change: never weaken parity or RT-safety tests; no allocation, lock or wait in the callback. Saved projects unchanged. Do not change the meaning of `totalSamples` (mixer PDC display).
 
-## Manager decisions (from 3589a, claude-opus 2026-11-12)
-- Chains travel inside the graph (GraphSpec::chains, authoritative for protocol graphs); offline renders mix Main's lastSpec, which setInsert patches. Keep that single source of truth.
-- Master latency is compensated by dropping pre-roll in the export (safest: no change to live timing, which video sync already reads from getPdc).
-- Heavy buffers are reused, never freed while the engine lives (memory stays pinned for RT safety).
+## Manager decisions (from 3589aa, claude-opus 2026-11-12)
+- Master look-ahead is compensated by dropping pre-roll in the export; live timing is unchanged and reported as `outputSamples` (= totalSamples + masterSamples).
+- `totalSamples` stays the track PDC total (mixer display, existing tests); new fields are additive.
+- Heavy buffers are reused after 2 blocks AND kMaxBlock + kSlewSamples frames; never freed while the engine lives. Fx resets when a delay/reverb gets a different buffer (Dsp.h guard).
