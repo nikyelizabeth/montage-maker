@@ -18,6 +18,11 @@ Waiting on: LAY-pip lane B merge (b5aea4847 content on develop).
 - `git log -1 --format=%H lane-b -- src/renderer/src/components/PipTemplatesFields.tsx`: `2754284eb3cbf20a91231cc6a2e56085063111af` (newer lane-b commit on the file; still not integrated into develop).
 - Result: waiting again (second time). Per the 2026-11-10 12:18 rule the runner moves this task to queue-hold; the manager re-queues it when LAY-pip lands on develop.
 
+## Third check (session 3, 2026-11-20, claude-opus)
+- Glob `src/renderer/src/components/PipTemplatesFields.tsx` on develop (HEAD a59d2fd96): **No files found**.
+- `git log --oneline -3 lane-b`: top is `2754284eb lane-b: ... 1.6.22 LAY-pip: PiP S/M/L placements + split templates + Inspector (cursor)`; develop has no merge of it.
+- Result: waiting (third time). Lane A never merges lane-b itself (CURRENT-RULES section 9); the runner/manager must integrate LAY-pip or move this task to queue-hold.
+
 ## Commits
 Only the STATE/report/log commit for this session. No code changed.
 
