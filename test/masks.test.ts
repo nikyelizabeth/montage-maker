@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import ffmpegStatic from 'ffmpeg-static'
+import sharp from 'sharp'
+import { drawnMaskSteps, ensureMaskPng } from '../src/main/maskPng'
+import { sceneGraph } from '../src/main/sceneGraph'
+import { DEFAULT_RENDER_SETTINGS } from '../src/shared/types'
+import { scenePlans } from './sceneFixture'
 import {
   applyMasksRgba,
+  drawnMaskKey,
+  drawnMaskSize,
+  ffDrawnMaskSteps,
+  masksNeedDrawn,
   arrangementMaskExportNotices,
   arrangementUsesVectorMasks,
   MASK_EXPORT_NOTICE_KEYFRAMED,
@@ -180,14 +189,86 @@ test('FFmpeg accepts geq mask on a solid colour (smoke)', () => {
   }
 })
 
-// FIX-REVIEW-1.6.22-ml: preview/export differences are always said (never silent).
-test('export notices: polygon/Bezier masks on a clip, panel and layer are warned about', () => {
+// FIX-REVIEW-1.6.22-ml-export: polygon/Bezier masks are exported (drawn gray PNG + alphamerge), so no shape notice remains.
+test('export notices: polygon/Bezier masks on a clip, panel and layer no longer warn (they are exported)', () => {
   const poly = [defaultPolygonMask('p')]
   const mk = (a: object): Arrangement => ({ layers: [], scenes: [{ panels: [{ clips: [{}] }] }], ...a }) as unknown as Arrangement
-  assert.deepEqual(arrangementMaskExportNotices(mk({ scenes: [{ panels: [{ clips: [{ masks: poly }] }] }] })), [MASK_EXPORT_NOTICE_SHAPE])
-  assert.deepEqual(arrangementMaskExportNotices(mk({ scenes: [{ panels: [{ masks: poly, clips: [] }] }] })), [MASK_EXPORT_NOTICE_SHAPE])
-  assert.deepEqual(arrangementMaskExportNotices(mk({ layers: [{ masks: poly }] })), [MASK_EXPORT_NOTICE_SHAPE])
+  assert.deepEqual(arrangementMaskExportNotices(mk({ scenes: [{ panels: [{ clips: [{ masks: poly }] }] }] })), [])
+  assert.deepEqual(arrangementMaskExportNotices(mk({ scenes: [{ panels: [{ masks: poly, clips: [] }] }] })), [])
+  assert.deepEqual(arrangementMaskExportNotices(mk({ layers: [{ masks: poly }] })), [])
   assert.deepEqual(arrangementMaskExportNotices(mk({ layers: [{ masks: [defaultRectMask()] }] })), [])
+  assert.ok(MASK_EXPORT_NOTICE_SHAPE.length > 0, 'the notice text stays available for any future gap')
+})
+
+test('drawn mask steps: alphamerge of a gray PNG, unique pads, escaped path, masksNeedDrawn only for polygon/Bezier', () => {
+  assert.equal(masksNeedDrawn([defaultPolygonMask('p')]), true)
+  assert.equal(masksNeedDrawn([defaultRectMask()]), false)
+  assert.equal(masksNeedDrawn(undefined), false)
+  const steps = ffDrawnMaskSteps('C:\\work\\mask_1.png', 320, 180, 'x')
+  assert.ok(steps.includes('alphamerge'))
+  assert.ok(steps.includes('movie=filename=C\\\\:/work/mask_1.png'))
+  assert.ok(steps.includes('scale=320:180'))
+  assert.notEqual(ffDrawnMaskSteps('a.png', 1, 1, 'x0'), ffDrawnMaskSteps('a.png', 1, 1, 'x1'))
+  assert.deepEqual(drawnMaskSize(3840, 2160), { w: 1280, h: 720 })
+  assert.deepEqual(drawnMaskSize(640, 360), { w: 640, h: 360 })
+  assert.notEqual(drawnMaskKey([defaultPolygonMask('p')], 640, 360), drawnMaskKey([defaultPolygonMask('p')], 800, 360))
+})
+
+test('filter plan: a polygon mask on a panel yields an alphamerge step (not dropped)', () => {
+  const { plans, files } = scenePlans({}, ['2x1'], 2)
+  const sc = plans[0]!
+  const lane = sc.timeline.lanes[0]!
+  lane.masks = [defaultPolygonMask('p')]
+  assert.throws(() => sceneGraph(sc, files[0]!, DEFAULT_RENDER_SETTINGS), /drawn mask file/)
+  sc.maskFiles = new Map([[lane.panel, 'C:/work/mask_a.png']])
+  const g = sceneGraph(sc, files[0]!, { ...DEFAULT_RENDER_SETTINGS, fps: 30, resolution: '1920x1080' })
+  assert.ok(g.graph.includes('alphamerge'), g.graph)
+  assert.ok(g.graph.includes('movie=filename=C\\\\:/work/mask_a.png'))
+  const renamed = sceneGraph(sc, files[0]!, { ...DEFAULT_RENDER_SETTINGS, fps: 30, resolution: '1920x1080' }, 0, 'A')
+  assert.ok(renamed.graph.includes(`[Amk${lane.panel}a]`), 'pads are renamed per scene')
+})
+
+test('filter plan: the clip / overlay / adjustment mask helper writes a gray PNG and yields alphamerge steps', async () => {
+  // overlays.ts and render.ts build their clip, overlay-layer and adjustment-layer steps with this helper (they need the
+  // Electron image worker, so node:test loads the helper they share instead).
+  const dir = mkdtempSync(path.join(tmpdir(), 'mm-maskplan-'))
+  try {
+    const steps = await drawnMaskSteps(dir, [defaultPolygonMask('p'), defaultEllipseMask('e')], 400, 300, 'o3')
+    assert.ok(steps.includes('alphamerge'))
+    assert.ok(steps.includes('[mko3a]') && steps.includes('scale=400:300'))
+    const pngs = readdirSync(dir).filter((n) => /^mask_.*\.png$/.test(n))
+    assert.equal(pngs.length, 1, 'one gray mask PNG was written')
+    const meta = await sharp(path.join(dir, pngs[0]!)).metadata()
+    assert.equal(meta.channels, 1)
+    assert.equal(meta.width, 400)
+    // Same geometry and size again: the file is reused.
+    await drawnMaskSteps(dir, [defaultPolygonMask('p'), defaultEllipseMask('e')], 400, 300, 'o4')
+    assert.equal(readdirSync(dir).filter((n) => /^mask_.*\.png$/.test(n)).length, 1)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('FFmpeg: drawn polygon mask makes the outside transparent and the inside opaque (smoke)', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mm-maskdraw-'))
+  try {
+    const tri: VectorMask = {
+      ...defaultPolygonMask('t'),
+      feather: 0,
+      points: [{ x: 0.5, y: 0.05 }, { x: 0.95, y: 0.95 }, { x: 0.05, y: 0.95 }]
+    }
+    const png = await ensureMaskPng(dir, [tri], 64, 64)
+    const out = path.join(dir, 'out.png')
+    const graph = `color=c=white:s=64x64:d=0.04,${ffDrawnMaskSteps(png, 64, 64, 'z')},format=rgba`
+    const r = spawnSync(FFMPEG_BIN, ['-y', '-filter_complex', graph, '-frames:v', '1', out], { encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr?.slice(-600))
+    const { data, info } = await sharp(out).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+    const alphaAt = (x: number, y: number): number => data[(y * info.width + x) * info.channels + 3]!
+    assert.equal(alphaAt(2, 2), 0, 'top-left corner is outside the triangle')
+    assert.equal(alphaAt(32, 50), 255, 'inside the triangle stays opaque')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })
 
 test('export notices: keyframed mask values are warned about, plain static rect is not', () => {

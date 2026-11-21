@@ -1,6 +1,6 @@
 # Vector masks and garbage mattes
 
-Shape masks (**rectangle**, **ellipse**, **polygon**, **Bezier**) on a clip, overlay layer or panel, with **feather**, **invert**, **opacity**, and optional **garbage mattes** (subtractive shapes in the same family). Rectangle and ellipse masks are exported; polygon, Bezier and animated mask values currently show in the preview only (see Notes).
+Shape masks (**rectangle**, **ellipse**, **polygon**, **Bezier**) on a clip, overlay layer or panel, with **feather**, **invert**, **opacity**, and optional **garbage mattes** (subtractive shapes in the same family). Rectangle, ellipse, polygon and Bezier masks are all exported; animated mask values currently show in the preview only (see Notes).
 
 ![Vector mask on a clip — Selection properties](images/lay-masks-1366x768.png)
 
@@ -20,7 +20,7 @@ Undo/redo uses the same clip / layer / panel ops. Save and reopen keeps the sett
 ## Notes
 
 - **What export does:** static **rectangle** and **ellipse** masks are applied in the exported video (FFmpeg `geq` on alpha; soft edges may differ by a few levels, EN-8).
-- **Polygon and Bezier masks are preview-only for now.** The preview draws them, but the exported video does not apply them. The Inspector shows a warning while one is present, and the export reports the same warning.
+- **Polygon and Bezier masks are exported too.** The export draws the same coverage the preview uses into a small grey picture (shapes only, never your media) and multiplies it into the clip, overlay, adjustment layer or panel. The picture is drawn at up to 1280 px on its longest side and scaled to fit, so very soft edges on a 4K export can differ by a few levels from the preview. A panel with rounded corners or a border does not apply a mask in the export yet.
 - **Animated mask values are preview-only for now.** The export holds the mask at its stored (first-frame) values. The Inspector and the export both say so.
 - Protected projects: mask intermediates stay in private storage (same rules as other overlays). There is no shared plaintext mask cache.
 - Motion tracking and redaction are not in this build.

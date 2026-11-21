@@ -20,7 +20,8 @@ import {
 import { FF_BLEND } from '../shared/montage/blendOps'
 import { filterPath } from '../shared/jpeg2000'
 import { ffLumaKeySuffix, keyActive } from '../shared/montage/keyOps'
-import { ffMasksSuffix, masksActive, masksGeQCapable } from '../shared/montage/maskOps'
+import { ffMasksSuffix, masksActive, masksGeQCapable, masksNeedDrawn } from '../shared/montage/maskOps'
+import { drawnMaskSteps } from './maskPng'
 import { parseResolution } from '../shared/montage/layouts'
 import { blendOf, clipToPanel, placeLayers, rotatedOrigin, shapeScale, shapeSvg, type PlacedLayer } from '../shared/montage/layers'
 import type { Arrangement, BlendMode, OverlayPreset } from '../shared/montage/model'
@@ -327,8 +328,11 @@ async function adjustmentInput(pl: PlacedLayer, W: number, H: number, work: stri
   if (!c) return null
   const cube = await ensureGradeCube(work, adjustmentGradeOf(l))
   const op = l.opacity ?? 1
-  const maskSuffix =
-    masksActive(l.masks) && masksGeQCapable(l.masks) ? ffMasksSuffix(l.masks) : ''
+  const maskSuffix = masksNeedDrawn(l.masks)
+    ? `,${await drawnMaskSteps(work, l.masks!, c.w, c.h, `o${pl.index}`)}`
+    : masksActive(l.masks) && masksGeQCapable(l.masks)
+      ? ffMasksSuffix(l.masks)
+      : ''
   // Identity grade + full opacity + no mask: skip (no picture change).
   if (!cube && op >= 1 && !maskSuffix) return null
   return {
@@ -346,7 +350,7 @@ async function adjustmentInput(pl: PlacedLayer, W: number, H: number, work: stri
 }
 
 /** Luma-key then vector-mask filter steps (same params as the preview), in graph order. */
-function keyMaskSteps(l: PlacedLayer['layer']): string[] {
+function keyMaskSteps(l: PlacedLayer['layer'], drawn?: string): string[] {
   const out: string[] = []
   // LAY-luma-key: shared softstep on alpha before opacity/fades.
   if (keyActive(l.key)) {
@@ -358,6 +362,8 @@ function keyMaskSteps(l: PlacedLayer['layer']): string[] {
     const mask = ffMasksSuffix(l.masks)
     if (mask) out.push(mask.slice(1))
   }
+  // Polygon/Bezier: drawn gray mask multiplied into alpha (`drawn` = the steps built by `layerInput`).
+  if (drawn) out.push(drawn)
   return out
 }
 
@@ -428,6 +434,8 @@ async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work
     h = c.h
   }
   const steps: string[] = []
+  // Polygon/Bezier masks: the PNG is drawn at the layer's final (cut) size, multiplied into alpha with the key/geq masks.
+  const drawn = masksNeedDrawn(l.masks) ? await drawnMaskSteps(work, l.masks!, w, h, `o${pl.index}`) : undefined
   let input: string[] | string
   const moving = item && item.kind !== 'image'
   const merge = preset ? mergeKey(pl, F) : null
@@ -437,7 +445,7 @@ async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work
     steps.push('format=rgba', 'setsar=1')
     if (rot) steps.push(`rotate=${n6((rot * Math.PI) / 180)}:ow=${o.w}:oh=${o.h}:c=none:bilinear=1`)
     if (crop) steps.push(crop.slice(1))
-    steps.push(...keyMaskSteps(l))
+    steps.push(...keyMaskSteps(l, drawn))
     const op = l.opacity ?? 1
     if (op < 1) steps.push(`colorchannelmixer=aa=${n6(Math.max(0, op))}`)
     const c: Chain = {
@@ -467,7 +475,7 @@ async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work
   steps.push('setsar=1')
   if (rot) steps.push(`rotate=${n6((rot * Math.PI) / 180)}:ow=${o.w}:oh=${o.h}:c=none:bilinear=1`)
   if (crop) steps.push(crop.slice(1))
-  steps.push(...keyMaskSteps(l))
+  steps.push(...keyMaskSteps(l, drawn))
   const op = l.opacity ?? 1
   if (op < 1) steps.push(`colorchannelmixer=aa=${n6(Math.max(0, op))}`)
   if (l.fadeIn && l.fadeIn > 0) steps.push(`fade=t=in:st=0:d=${n6(l.fadeIn)}:alpha=1`)

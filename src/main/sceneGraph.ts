@@ -7,7 +7,7 @@ import { ffLook } from '../shared/montage/filters'
 import { visualChain, visualKeyframes } from '../shared/montage/kfVisual'
 import { gutterPx, isPlainGrid, parseResolution, type PxRect } from '../shared/montage/layouts'
 import { ffLumaKeySuffix, keyActive } from '../shared/montage/keyOps'
-import { ffMasksSuffix, masksActive, masksGeQCapable } from '../shared/montage/maskOps'
+import { ffDrawnMaskSteps, ffMasksSuffix, masksActive, masksGeQCapable, masksNeedDrawn } from '../shared/montage/maskOps'
 import { alpha8, ffOpacity } from '../shared/montage/panelOpacity'
 import { cornerMask, hasBorder, isRounded, ringSource, shadowSource } from './panelEdgesGraph'
 import { hdrOf } from '../shared/exportFormats'
@@ -30,6 +30,8 @@ export interface SceneGraphPlan {
   bg?: { file: string }
   /** Music-driven lane modulation (R14-modulation-video-c): panel -> keys in the scene's own time (`withLaneModulation`). */
   laneMod?: Map<number, VisualModKeys>
+  /** Panel -> gray PNG of its polygon/Bezier mask (drawn by `ensureMaskPng`, geometry only), for the alphamerge step. */
+  maskFiles?: Map<number, string>
 }
 
 /**
@@ -41,7 +43,7 @@ export function sceneGraph(sc: SceneGraphPlan, laneFiles: Map<number, string>, s
   const g = sceneGraphRaw(sc, laneFiles, s, base)
   if (!pre) return g
   // Lane modulation names its pads `lm?<n>` / `lmk<n>?` and its blur filter `gblur@lmb<n>`: renamed per scene as well.
-  return { inputs: g.inputs, graph: g.graph.replace(/\[((?:[sbcefghm]|p)\d+|lm[io]\d+|lmk\d+[a-z]|o|v)\]/g, `[${pre}$1]`).replace(/@lmb(\d+)/g, `@lmb${pre}$1`) }
+  return { inputs: g.inputs, graph: g.graph.replace(/\[((?:[sbcefghm]|p)\d+|lm[io]\d+|lmk\d+[a-z]|mk\d+[a-e]|o|v)\]/g, `[${pre}$1]`).replace(/@lmb(\d+)/g, `@lmb${pre}$1`) }
 }
 
 export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>, s: RenderSettings, base: number): { inputs: string[]; graph: string } {
@@ -66,14 +68,23 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
     return !hdr || a >= 255 ? ffOpacity(o) : `,format=yuva420p10le,lut=a=${Math.round((a * 1023) / 255)}`
   }
   /** Panel opacity, with optional luma key + vector masks (LAY-masks) multiplying alpha first. */
-  const panelAlpha = (lane: {
-    opacity?: number
-    key?: import('../shared/montage/keyOps').KeySpec
-    masks?: import('../shared/montage/maskOps').VectorMask[]
-  }): string => {
+  const panelAlpha = (
+    lane: {
+      panel: number
+      opacity?: number
+      key?: import('../shared/montage/keyOps').KeySpec
+      masks?: import('../shared/montage/maskOps').VectorMask[]
+    },
+    r: PxRect
+  ): string => {
     const key = keyActive(lane.key) ? ffLumaKeySuffix(lane.key) : ''
-    const mask =
-      masksActive(lane.masks) && masksGeQCapable(lane.masks) ? ffMasksSuffix(lane.masks) : ''
+    let mask = masksActive(lane.masks) && masksGeQCapable(lane.masks) ? ffMasksSuffix(lane.masks) : ''
+    if (masksNeedDrawn(lane.masks)) {
+      // Polygon/Bezier: the drawn gray PNG (render.ts `laneFilesFor`) multiplied into alpha, labels renamed per scene.
+      const file = sc.maskFiles?.get(lane.panel)
+      if (!file) throw new Error(`Panel ${lane.panel} has a polygon/Bezier mask but no drawn mask file`)
+      mask = `,${ffDrawnMaskSteps(file, r.w, r.h, String(lane.panel))}`
+    }
     const fx = `${key}${mask}`
     if (!fx) return opacity(lane.opacity)
     const a = alpha8(lane.opacity ?? 1)
@@ -138,7 +149,7 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
     }
     if (!e || (!e.border && !e.radius)) {
       // A see-through panel gets a constant alpha plane, so `overlay` blends it over what is behind it.
-      parts.push(`${head}${panelAlpha(lane)}[p${lane.panel}]`)
+      parts.push(`${head}${panelAlpha(lane, r)}[p${lane.panel}]`)
       return
     }
     // Border (G3): a ring-shaped stream of the border colour over the picture, then the rounded corners and the
@@ -160,7 +171,7 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
         parts.push(`${cornerMask(r.w, r.h, e.radius, alpha8(lane.opacity ?? 1), env)}[m${n}]`)
         parts.push(`[f${n}][m${n}]alphamerge[p${n}]`)
       }
-    } else parts.push(`[f${n}]null${panelAlpha(lane)}[p${n}]`)
+    } else parts.push(`[f${n}]null${panelAlpha(lane, r)}[p${n}]`)
   })
   const plain = plainStack({
     mediaBackground: !!sc.bg,

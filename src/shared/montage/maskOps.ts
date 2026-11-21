@@ -12,6 +12,7 @@
  */
 import type { Arrangement } from './model'
 import type { Timeline } from '../timeline'
+import { filterPath } from '../jpeg2000'
 
 /** Project `requires` when any clip / overlay / panel stores an active vector mask. */
 export const VECTOR_MASK_FEATURE = 'vector-masks'
@@ -433,6 +434,42 @@ export function ffMasksSuffix(list: VectorMask[] | null | undefined): string {
   return body ? `,${body}` : ''
 }
 
+/** Longest side of a drawn export mask; FFmpeg scales it to the picture (soft edges stay smooth). */
+const DRAWN_MASK_MAX = 1280
+
+/** Pixel size the gray mask PNG is drawn at for a w x h picture (aspect kept, capped). */
+export function drawnMaskSize(w: number, h: number): { w: number; h: number } {
+  const k = Math.min(1, DRAWN_MASK_MAX / Math.max(1, w, h))
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) }
+}
+
+/** Stable key of a drawn mask (geometry + size): names the PNG so identical masks share one file. */
+export function drawnMaskKey(list: VectorMask[] | null | undefined, w: number, h: number): string {
+  const d = drawnMaskSize(w, h)
+  return `${d.w}x${d.h}|${masksCachePart(list)}`
+}
+
+/**
+ * Filter chain (no leading comma) multiplying the picture's alpha by a drawn gray mask (`file`, a PNG of
+ * `drawMaskGray`), for polygon/Bezier stacks. Contains `;` sub-chains, so it must sit inside a filter_complex
+ * graph; `tag` keeps its pad labels unique. Geometry only: the PNG never holds media.
+ */
+export function ffDrawnMaskSteps(file: string, w: number, h: number, tag: string): string {
+  const l = (s: string): string => `[mk${tag}${s}]`
+  return [
+    `format=yuva420p,split${l('a')}${l('b')}`,
+    `${l('b')}alphaextract${l('c')}`,
+    `movie=filename=${filterPath(file)},format=gray,scale=${w}:${h}${l('d')}`,
+    `${l('c')}${l('d')}blend=all_mode=multiply${l('e')}`,
+    `${l('a')}${l('e')}alphamerge`
+  ].join(';')
+}
+
+/** True when the stack needs the drawn-mask route (any polygon/Bezier). */
+export function masksNeedDrawn(list: VectorMask[] | null | undefined): boolean {
+  return masksActive(list) && !masksGeQCapable(list)
+}
+
 /** Cache / segment key fragment. */
 export function masksCachePart(list: VectorMask[] | null | undefined): string {
   if (!masksActive(list)) return ''
@@ -456,7 +493,7 @@ export function arrangementUsesVectorMasks(a: Arrangement): boolean {
 }
 
 export const MASK_EXPORT_NOTICE_SHAPE =
-  'Polygon and Bezier masks show in the preview but are not applied in the exported video yet.'
+  'Polygon and Bezier masks show in the preview but are not applied in the exported video.'
 export const MASK_EXPORT_NOTICE_KEYFRAMED =
   'Animated mask values show in the preview; the export holds the mask at its stored (first-frame) values.'
 
@@ -474,7 +511,9 @@ export function maskExportGaps(
   kf?: unknown
 ): { shape: boolean; keyframed: boolean } {
   if (!masksActive(list)) return { shape: false, keyframed: false }
-  return { shape: !masksGeQCapable(list), keyframed: hasMaskKeys(kf) }
+  // Polygon/Bezier are exported as a drawn gray mask (alphamerge) since FIX-REVIEW-1.6.22-ml-export, so `shape` stays
+  // false; the field and notice stay for any future gap. Animated values are still held at their stored values.
+  return { shape: false, keyframed: hasMaskKeys(kf) }
 }
 
 /** User-visible export warnings for every mask holder in the arrangement (deduplicated, stable order). */
