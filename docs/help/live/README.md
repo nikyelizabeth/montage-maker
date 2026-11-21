@@ -30,7 +30,7 @@ Filters reuse the shared picture operations (crop, colour grade, LUT, chroma key
 
 Select a camera source and open **Background and framing** in the Inspector. You can turn on background blur or removal (mode, quality, strength, feather) and auto-framing (zoom, smoothness, speed). Both are off by default and only start when you turn them on. Changes can be undone like other scene edits.
 
-There is no local segmentation or tracking model pack yet, so for now turning either on shows a notice ("no local model is installed") and your picture is left unchanged. Preview and program use the same path, so they will match once a model is available.
+Auto-framing uses a small face-detection model (YuNet, MIT licence). When it is not installed, turning auto-framing on shows a **Download face model** button; the download happens only when you press it, and the file is checked against a pinned hash before use. The in-app download button and the verified model loader are in place, but the frame-by-frame connection to the Live preview is not finished yet, so framing does not move the picture yet, and accuracy with a real camera is hardware unverified. There is no background segmentation model yet, so background blur/removal shows a notice ("no local model is installed") and your picture is left unchanged. Preview and program use the same path, so they will match once a model is available.
 
 They run only on your computer, with no frame ever sent anywhere. If the local model is missing, fails or is too slow, the effect switches itself off with a short notice and your picture and recording carry on unchanged. Turning auto-framing off returns your own crop exactly.
 

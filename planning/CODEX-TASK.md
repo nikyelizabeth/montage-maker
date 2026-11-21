@@ -1,29 +1,30 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: (this commit) SEC-scratch-intermediates-composites-mmenc-shared-key cp1
-Done: cp1 (patch mmencproto.c shared-key read mode via env MM_MMENC_SHARED_KEYFD/PATHS, HKDF in C, allowed set, EACCES, zero at exit; src/main/mmencShared.ts probe + env helper; test/mmencShared.test.ts 2 pass 1 skipped)
-Next action: manager rebuilds FFmpeg with the patch (npm run build:ffmpeg); then cp2 (seal composites under a per-run key via runFfmpegSealedSeekable key callback, sealed concat list, join with runWithSharedKey; 6 codec/container frame-equality test) and cp3-4. The patch is uncompiled: first compile may need fixes.
-Failing: none (shared probe skipped: binary not rebuilt)
+Last commit: see git log (LIVE-blur-frame-model-pack-wiring cp1+cp2)
+Done: cp1 provider, cp2 download button, cp3 docs text
+Next action: none; frame path queued as 1200cc-LIVE-blur-frame-model-pack-frame-path
+Failing: none
 Files in progress (uncommitted): none
 
-# Task
-Status: ready
+Status: done
+Overlap-ok: yes
 Model: sonnet
-Id: SEC-scratch-intermediates-composites-mmenc-shared-key
-Release: 1.6.11
+Id: LIVE-blur-frame-model-pack-wiring
+Release: 1.7.0
 Lane: A
-Size: large
-Depends: SEC-scratch-intermediates-composites-webp
-Owns: scripts/ffmpeg/patches/mmencproto.c, scripts/ffmpeg, src/main/render.ts, src/main/segmentContainer.ts, src/main/scratch.ts, src/main/mmencOutput.ts, src/main/animatedWebp.ts, src/main/protectedPaths.ts, tests, docs/SECURITY.md, docs/CODEC-LICENSING.md
-Must-not-touch: MMENC2 format, key handling rules for existing single-file callers
-Design: planning/reports/SEC-scratch-intermediates-composites-webp.md
+Size: medium
+Depends: LIVE-blur-frame-model-pack-followup
+Owns: src/renderer/src/components/live/LiveWorkspace.tsx, src/shared/live/yunetTracker.ts (extend only), src/main/models/manager.ts (live-track role only), docs/help/live/*, test/live-yunet-tracker.test.ts, test/live-blur-effects.test.ts
+Must-not-touch: encryption, key vault, RT audio, export defaults
 
-## Manager decisions (made)
-- Route (a): opt-in shared per-run key mode in the mmenc protocol so the concat demuxer opens `mmenc:` entries; (b) and TS-pipe rejected (measured).
-- Existing `-mmenc_keyfd` behaviour unchanged. Capability probe gates use; unpatched builds keep the restricted-folder fallback as one unit.
-- The FFmpeg rebuild is done by the manager; this task writes the patch and tests and stops with `waiting` if the rebuilt binary is absent.
+## Goal
+Finish cp3 of LIVE-blur-frame-model-pack: use the installed pinned YuNet model in the Live workspace.
+
+## Manager decisions (already made)
+- Model pin, sha256 and licence (MIT) are in src/shared/models.ts `yunet-2023mar`; never download in an agent session, only on explicit user opt-in through the model manager (sha256 verified).
+- Tracker adapter `createYunetTracker(session, makeTensor)` exists and is unit-tested on synthetic tensors. Load the session with the existing verified ort runtime (src/main/index/ortRuntime.ts, `loadOrtRuntime`), in the index utilityProcess or a worker, never on the frame path.
+- Segmentation pack is deferred (DEFERRED-FEATURES 2026-11-21); blur/remove keep the simple backend.
 
 ## Checkpoints
-1. Patch mmencproto.c (shared-key option, allowed-path set, zero on close). Done when: patch + build-script/manifest updated, notices updated.
-2. Wire composites: sealed composite per scene, sealed concat list, join to sealed output. Done when: frame-equality test for 6 codec/container pairs, unlisted-path refusal test, marker scan shows no plain composite.
-3. Animated WebP: sharp from `protectedBuffer`, raw frames on stdin to a sealed write, mmenc lease in `localArgs`. Done when: marker scan test.
-4. Full `npm test` + `npm run build`; one protected multi-scene in-app export.
+1. Session provider: when `yunet-2023mar` is installed and verified, build an OrtSession via `loadOrtRuntime` + `InferenceSession.create`, expose it to LiveWorkspace as a LiveTracker (null when not installed). Done when a test with a fake importer/session returns a SubjectBox and a missing/unverified model returns null.
+2. LiveWorkspace: replace the null tracker with the provider; Inspector "Auto-frame" shows "Download face model" when not installed. Done when live-blur-effects + live-framing tests pass and typecheck is clean.
+3. docs/help/live page section for auto-framing + one real harness screenshot (label real-camera accuracy "hardware unverified"); report, STATE, log.

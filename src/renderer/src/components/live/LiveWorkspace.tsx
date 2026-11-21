@@ -68,6 +68,24 @@ export function LiveWorkspace(): React.JSX.Element {
   const [templateId, setTemplateId] = useState<LiveTemplateId>('starting-soon')
   const [countdownSec, setCountdownSec] = useState(300)
   const [templateNote, setTemplateNote] = useState<string | null>(null)
+  const [faceModel, setFaceModel] = useState<'unknown' | 'installed' | 'missing' | 'busy'>('unknown')
+  const refreshFaceModel = useCallback(() => {
+    void window.api.models.status().then((s) => {
+      const parts = s.available ? s.models.filter((m) => m.id === 'yunet-2023mar' || m.id === 'ort-web-1.22.0') : []
+      setFaceModel(parts.length === 2 && parts.every((m) => m.state === 'installed') ? 'installed' : 'missing')
+    }).catch(() => setFaceModel('missing'))
+  }, [])
+  useEffect(() => refreshFaceModel(), [refreshFaceModel])
+  const downloadFaceModel = (): void => {
+    setFaceModel('busy')
+    void (async () => {
+      for (const id of ['ort-web-1.22.0', 'yunet-2023mar']) {
+        const r = await window.api.models.download(id)
+        if (!r.ok) { setError(r.cancelled ? 'Face model download cancelled.' : r.error); break }
+      }
+      refreshFaceModel()
+    })()
+  }
   const [, setTick] = useState(0)
   const [frames, setFrames] = useState<LivePictureFrame[]>([])
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
@@ -357,6 +375,11 @@ export function LiveWorkspace(): React.JSX.Element {
                       checked={fr.enabled}
                       onChange={(on) => apply(setSourceFraming(set, selected.id, { enabled: on }), set)}
                     />
+                    {fr.enabled && faceModel !== 'installed' ? (
+                      <Button data-testid="live-download-face-model" disabled={faceModel === 'busy' || faceModel === 'unknown'} onClick={downloadFaceModel}>
+                        {faceModel === 'busy' ? 'Downloading face model…' : 'Download face model'}
+                      </Button>
+                    ) : null}
                     {fr.enabled ? (
                       <>
                         <Slider label="Zoom" min={1} max={3} step={0.1} value={fr.zoom} onChange={(v) => apply(setSourceFraming(set, selected.id, { zoom: v }), set)} />
