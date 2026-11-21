@@ -1,6 +1,6 @@
-﻿## STATE (updated 2026-11-21T01:00-08:00 by claude-opus)
-Last commit: df87f5f1b 1.6.22 FIX-LAY-pip-review-b: waiting (8th) - PipTemplatesFields.tsx still only on lane-b
-Done: none (dependency check only, nine times; lane-b 2754284eb still not integrated; ALERT-A-waiting-loop-FIX-LAY-pip-review-b.md written)
+﻿## STATE (updated 2026-11-21T01:30-08:00 by claude-opus)
+Last commit: e23a7beff 1.6.22 FIX-LAY-pip-review-b: waiting (9th) - PipTemplatesFields.tsx still only on lane-b
+Done: none (dependency check only, ten times; lane-b 2754284eb still not integrated; ALERT-A-waiting-loop-FIX-LAY-pip-review-b.md written)
 Next action: wait until LAY-pip (lane-b b5aea4847, latest 2754284eb) is integrated on develop, i.e. src/renderer/src/components/PipTemplatesFields.tsx exists, then start cp1.
 Failing: none
 Files in progress (uncommitted): none
