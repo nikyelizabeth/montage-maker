@@ -148,6 +148,7 @@ DAW-D4 piano-focus local handlers: `piano.addNote` (Insert), `piano.deleteNotes`
 | View | Restore workspace | `view.restoreWorkspace` | `setUi(... DEFAULT_MODE_LAYOUT)` |
 | AI | Assistant | `ai.openAssistant` | `setShowAssistant`; only with the `assistant` capability |
 | Tools | Convert, Split/Trim, Browser, Background jobs | `workspace.convert`, `workspace.split`, `workspace.browser`, `workspace.jobs`, `workspace.live` (dev flag `liveStudio`: hidden while off) | `setView` |
+| Tools | Privacy curtain (LIVE-privacy / LV-7; Ctrl+Shift+H; Ctrl K; Live page button; hidden while `liveStudio` off; not in exposed-commands automation list) | `live.privacyCurtain` | `LiveWorkspace.togglePrivacyCurtain` → shared `privacyCurtain` output gate + `live:privacy-set` IPC; safe scene / slate; Stop stays available |
 | Tools | Performance…, Storage and cache… | `perf.open`, `storage.open` | `setShowPerf`, `setShowStorage` |
 | (Command Search) | Pin tools to Home… | `home.pinTools` | `openPage('home')`, then focus the first tool star; the star calls the one `toggleHubToolPin` store function |
 | Security | Lock now | `security.lockNow` | `lockNow` (Ctrl+L) |

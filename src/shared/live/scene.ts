@@ -13,7 +13,7 @@ import { cleanLiveFraming, type LiveFramingSettings } from './framing'
 export const LIVE_MAX_CAMERAS = 2
 export const LIVE_MAX_SOURCES = 8
 
-export type LiveSourceKind = 'camera' | 'display' | 'window' | 'image' | 'text'
+export type LiveSourceKind = 'camera' | 'display' | 'window' | 'image' | 'text' | 'browser'
 
 /** Optional text/image styling from Live templates (LV-6). Unknown keys stay for round-trip. */
 export interface LiveSourceStyle {
@@ -28,8 +28,10 @@ export interface LiveSource {
   id: string
   kind: LiveSourceKind
   label: string
-  /** Opaque device/grant id for camera/display/window; library path for image; unused for text. */
+  /** Opaque device/grant id for camera/display/window; library path for image; authorized https URL for browser; unused for text. */
   ref?: string
+  /** Browser source: last authorized URL (same as ref when authorized); absent until the user authorizes. */
+  browserUrl?: string
   text?: string
   muted?: boolean
   /** Audio gain in dB, clamped to [-60, 12]. */

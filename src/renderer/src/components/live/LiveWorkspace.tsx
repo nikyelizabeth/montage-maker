@@ -3,13 +3,22 @@ import { createRoot } from 'react-dom/client'
 import { Badge, Button, Checkbox, ErrorNotice, ListRow, Section, Select, SegmentedControl, Slider, TextField } from '../../ui'
 import { CaptureRecordIndicator } from '../CaptureRecordIndicator'
 import { liveService } from '../../store/liveService'
+import { registerCommands } from '../../store/commands'
 import { isMicRunning, liveInputs, startMic, stopAllMics, stopMic } from '../../store/liveAudioCapture'
 import { refreshCaptureUiSession, useCaptureUiSession } from '../../store/captureUiSession'
-import { composeLiveProgram, type LivePictureFrame } from '../../../../shared/live/compositor'
+import type { LivePictureFrame } from '../../../../shared/live/compositor'
 import { LIVE_FILTER_CATALOGUE, cloneSceneSet, popLiveUndo, pushLiveUndo, type LiveFilterOpId } from '../../../../shared/live/filters'
 import { LiveEffectsHost, setSourceBackground, setSourceFraming } from '../../../../shared/live/effects'
 import { cleanLiveBackground } from '../../../../shared/live/background'
 import { cleanLiveFraming } from '../../../../shared/live/framing'
+import {
+  composeAuthorizedLiveProgram,
+  ensurePrivacySafeScene,
+  idlePrivacyCurtain,
+  isPrivacySafeSlate,
+  LiveOutputFrameQueue,
+  type LivePrivacyCurtainState
+} from '../../../../shared/live/privacyCurtain'
 import { LIVE_LAYOUTS, liveSceneRects, type LiveLayoutId, type LiveSceneSet, type LiveSourceKind } from '../../../../shared/live/scene'
 import {
   addScene,
@@ -35,12 +44,19 @@ import {
 
 type LiveFrameHook = {
   __mmLiveSetFrames?: (frames: LivePictureFrame[]) => void
-  __mmLiveLastCompose?: { painted: string[]; skipped: string[]; meanSample: number }
+  __mmLiveLastCompose?: { painted: string[]; skipped: string[]; meanSample: number; curtain?: boolean; safeSlate?: boolean }
+  __mmLiveAddSource?: (kind: LiveSourceKind, label?: string) => void
+  __mmLiveAuthorizeBrowser?: (sourceId: string, url: string) => Promise<string | null>
+  __mmLiveDebugSet?: () => LiveSceneSet | null
+  __mmLiveToggleCurtain?: () => Promise<boolean>
+  __mmLiveCurtainActive?: () => boolean
 }
 
 /**
- * Live workspace (dark behind `liveStudio`): scenes, sources, layout preview, and per-source filter Inspector
- * (LIVE-filters). Start/Stop use gated live IPC over the shared CaptureController; filters reuse VOR live-safe ops.
+ * Live workspace (dark behind `liveStudio`): scenes, sources, layout preview, per-source filter Inspector
+ * (LIVE-filters), sandboxed browser sources (LIVE-browser), and privacy curtain (LIVE-privacy / LV-7).
+ * Start/Stop use gated live IPC over the shared CaptureController; the curtain hides capture frames before
+ * preview/program output and never disables Stop.
  */
 const PREVIEW_W = 320
 const PREVIEW_H = 180
@@ -49,7 +65,8 @@ const KINDS: { value: LiveSourceKind; label: string }[] = [
   { value: 'display', label: 'Display' },
   { value: 'window', label: 'Window' },
   { value: 'image', label: 'Image' },
-  { value: 'text', label: 'Text' }
+  { value: 'text', label: 'Text' },
+  { value: 'browser', label: 'Browser' }
 ]
 
 const api = (): typeof liveService => liveService
@@ -70,7 +87,7 @@ export function LiveWorkspace(): React.JSX.Element {
   const [templateNote, setTemplateNote] = useState<string | null>(null)
   const [faceModel, setFaceModel] = useState<'unknown' | 'installed' | 'missing' | 'busy'>('unknown')
   const refreshFaceModel = useCallback(() => {
-    void liveService.modelsStatus().then((s) => {
+    void api().modelsStatus().then((s) => {
       const parts = s.available ? s.models.filter((m) => m.id === 'yunet-2023mar' || m.id === 'ort-web-1.22.0') : []
       setFaceModel(parts.length === 2 && parts.every((m) => m.state === 'installed') ? 'installed' : 'missing')
     }).catch(() => setFaceModel('missing'))
@@ -80,17 +97,27 @@ export function LiveWorkspace(): React.JSX.Element {
     setFaceModel('busy')
     void (async () => {
       for (const id of ['ort-web-1.22.0', 'yunet-2023mar']) {
-        const r = await liveService.modelsDownload(id)
+        const r = await api().modelsDownload(id)
         if (!r.ok) { setError(r.cancelled ? 'Face model download cancelled.' : r.error); break }
       }
       refreshFaceModel()
     })()
   }
+  const [browserUrlDraft, setBrowserUrlDraft] = useState('')
+  const [curtain, setCurtain] = useState<LivePrivacyCurtainState>(() => idlePrivacyCurtain())
+  const [notifyWarn, setNotifyWarn] = useState<string | null>(null)
   const [, setTick] = useState(0)
   const [frames, setFrames] = useState<LivePictureFrame[]>([])
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   // No local segmentation/tracking model pack is installed yet: enabling an effect shows an honest notice.
   const effectsHost = useMemo(() => new LiveEffectsHost({ segmenter: null, tracker: null }), [])
+  const outputQueue = useMemo(() => new LiveOutputFrameQueue(), [])
+  const setRef = useRef<LiveSceneSet | null>(null)
+  const sceneIdRef = useRef<string | null>(null)
+  const curtainRef = useRef(curtain)
+  setRef.current = set
+  sceneIdRef.current = sceneId
+  curtainRef.current = curtain
 
   useEffect(() => {
     const t = setInterval(() => setTick((n) => n + 1), 100)
@@ -99,21 +126,72 @@ export function LiveWorkspace(): React.JSX.Element {
   useEffect(() => () => stopAllMics(), [])
 
   useEffect(() => {
+    let cancelled = false
     api().scenesLoad().then((s) => {
+      if (cancelled) return
+      // Do not clobber in-session edits if load resolves late (harness / slow IPC).
+      if (setRef.current !== null) return
       const loaded = s as LiveSceneSet
       setSet(loaded)
       setSceneId(loaded.scenes[0]?.id ?? null)
       setSourceId(loaded.sources[0]?.id ?? null)
-    }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Live Studio is not available.'))
+    }).catch((e: unknown) => {
+      if (!cancelled) setError(e instanceof Error ? e.message : 'Live Studio is not available.')
+    })
+    return () => { cancelled = true }
   }, [])
 
-  // Test / harness hook: inject fixture picture frames so preview paints through composeLiveProgram.
+  // Test / harness hooks: fixture frames + add source by kind (avoids flaky controlled Kind Select in checks).
   useEffect(() => {
     const w = window as Window & LiveFrameHook
     w.__mmLiveSetFrames = (next) => setFrames(Array.isArray(next) ? next : [])
     return () => {
       delete w.__mmLiveSetFrames
       delete w.__mmLiveLastCompose
+      delete w.__mmLiveAddSource
+    }
+  }, [])
+
+  useEffect(() => {
+    const w = window as Window & LiveFrameHook
+    w.__mmLiveAddSource = (kind, label) => {
+      const cur = setRef.current
+      if (!cur) return
+      const r = addSource(cur, kind, label ?? kind)
+      setError(r.error)
+      if (r.error === null) {
+        setRef.current = r.set
+        setSet(r.set)
+        setSaved(false)
+        const added = r.set.sources[r.set.sources.length - 1]
+        if (added) setSourceId(added.id)
+      }
+    }
+    w.__mmLiveAuthorizeBrowser = async (sourceId, url) => {
+      const cur = setRef.current
+      if (!cur) return 'not ready'
+      try {
+        const r = (await api().browserAuthorize(cur, sourceId, url, true)) as { ok: boolean; error?: string; set?: LiveSceneSet }
+        if (!r.ok) { setError(r.error ?? 'Could not authorize that address.'); return r.error ?? 'authorize failed' }
+        if (r.set) {
+          setRef.current = r.set
+          setSet(r.set)
+          setSaved(true)
+          setBrowserUrlDraft(r.set.sources.find((x) => x.id === sourceId)?.browserUrl ?? url)
+        }
+        setError(null)
+        return null
+      } catch (e: unknown) {
+        const msg = e instanceof Error ? e.message : 'Could not authorize that address.'
+        setError(msg)
+        return msg
+      }
+    }
+    w.__mmLiveDebugSet = () => setRef.current
+    return () => {
+      delete w.__mmLiveAddSource
+      delete w.__mmLiveAuthorizeBrowser
+      delete w.__mmLiveDebugSet
     }
   }, [])
 
@@ -123,16 +201,26 @@ export function LiveWorkspace(): React.JSX.Element {
 
   useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas || !set || !scene || frames.length === 0) {
+    if (!canvas || !set || !scene || (frames.length === 0 && !curtain.active)) {
       const w = window as Window & LiveFrameHook
-      if (frames.length === 0) delete w.__mmLiveLastCompose
+      if (frames.length === 0 && !curtain.active) delete w.__mmLiveLastCompose
       return
     }
     effectsHost.sync(set)
-    const composed = composeLiveProgram(scene, set.sources, frames, PREVIEW_W, PREVIEW_H, {
-      backend: 'preview-canvas',
-      effects: effectsHost
-    })
+    const composed = composeAuthorizedLiveProgram(
+      curtain,
+      scene,
+      set.sources,
+      frames,
+      PREVIEW_W,
+      PREVIEW_H,
+      {
+        backend: 'preview-canvas',
+        effects: effectsHost,
+        nowMs: Date.now(),
+        queue: outputQueue
+      }
+    )
     canvas.width = PREVIEW_W
     canvas.height = PREVIEW_H
     const ctx = canvas.getContext('2d')
@@ -147,9 +235,61 @@ export function LiveWorkspace(): React.JSX.Element {
     ;(window as Window & LiveFrameHook).__mmLiveLastCompose = {
       painted: composed.painted,
       skipped: composed.skipped,
-      meanSample: n ? sum / n : 0
+      meanSample: n ? sum / n : 0,
+      curtain: composed.auth.curtain,
+      safeSlate: isPrivacySafeSlate(composed.rgba)
     }
-  }, [set, scene, frames, effectsHost])
+  }, [set, scene, frames, effectsHost, curtain, outputQueue])
+
+  const togglePrivacyCurtain = useCallback(async (reason: 'hotkey' | 'command' = 'command'): Promise<boolean> => {
+    const cur = setRef.current
+    if (!cur) return false
+    const nextActive = !curtainRef.current.active
+    let working = cur
+    let safeId = curtainRef.current.safeSceneId
+    if (nextActive) {
+      const ensured = ensurePrivacySafeScene(working)
+      working = ensured.set
+      safeId = ensured.safeSceneId
+      if (ensured.created) {
+        setRef.current = working
+        setSet(working)
+        setSaved(false)
+      }
+      outputQueue.clear()
+    }
+    try {
+      const r = (await api().privacySet(nextActive, true, {
+        safeSceneId: safeId ?? 'live-privacy-safe',
+        currentSceneId: sceneIdRef.current,
+        reason
+      })) as { privacy: LivePrivacyCurtainState }
+      setCurtain(r.privacy)
+      if (r.privacy.active && r.privacy.safeSceneId) setSceneId(r.privacy.safeSceneId)
+      else if (!r.privacy.active && r.privacy.previousSceneId) setSceneId(r.privacy.previousSceneId)
+      return r.privacy.active
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : 'Privacy curtain is not available.')
+      return curtainRef.current.active
+    }
+  }, [outputQueue])
+
+  useEffect(() => registerCommands({
+    'live.privacyCurtain': {
+      run: () => { void togglePrivacyCurtain('command') },
+      checked: () => curtainRef.current.active
+    }
+  }), [togglePrivacyCurtain])
+
+  useEffect(() => {
+    const w = window as Window & LiveFrameHook
+    w.__mmLiveToggleCurtain = async () => togglePrivacyCurtain('hotkey')
+    w.__mmLiveCurtainActive = () => curtainRef.current.active
+    return () => {
+      delete w.__mmLiveToggleCurtain
+      delete w.__mmLiveCurtainActive
+    }
+  }, [togglePrivacyCurtain])
 
   const remember = useCallback((current: LiveSceneSet) => {
     setUndoStack((h) => pushLiveUndo(h, cloneSceneSet(current)))
@@ -186,12 +326,20 @@ export function LiveWorkspace(): React.JSX.Element {
   }
   const start = async (): Promise<void> => {
     if (!set) return
-    const r = (await api().programStart(set, sceneId ?? undefined, true)) as { error?: string }
+    const r = (await api().programStart(set, sceneId ?? undefined, true)) as {
+      error?: string
+      notificationWarning?: string
+      privacy?: LivePrivacyCurtainState
+    }
     setError(r.error ?? null)
+    setNotifyWarn(r.notificationWarning ?? null)
+    if (r.privacy) setCurtain(r.privacy)
     await refreshCaptureUiSession()
   }
   const stop = async (): Promise<void> => {
-    await api().programStop()
+    const r = (await api().programStop()) as { privacy?: LivePrivacyCurtainState }
+    if (r.privacy) setCurtain(r.privacy)
+    setNotifyWarn(null)
     await refreshCaptureUiSession()
   }
 
@@ -239,7 +387,7 @@ export function LiveWorkspace(): React.JSX.Element {
       </Section>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3, 12px)' }}>
-        <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+        <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
           <Badge tone={rec.recording ? 'error' : 'neutral'}>{rec.recording ? '● Recording program' : 'Not recording'}</Badge>
           <CaptureRecordIndicator />
           {rec.recording ? (
@@ -247,10 +395,19 @@ export function LiveWorkspace(): React.JSX.Element {
           ) : (
             <Button kind="primary" data-testid="live-record" disabled={!scene} onClick={() => void start()}>Record program</Button>
           )}
+          <Button
+            data-testid="live-privacy-curtain"
+            selected={curtain.active}
+            tone={curtain.active ? 'danger' : undefined}
+            shortcut="Mod+Shift+H"
+            onClick={() => void togglePrivacyCurtain('command')}
+          >{curtain.active ? 'Lift curtain' : 'Privacy curtain'}</Button>
+          {curtain.active ? <span data-testid="live-privacy-badge"><Badge tone="warn">Curtain on</Badge></span> : null}
           <Button data-testid="live-save" disabled={saved} onClick={() => void save()}>{saved ? 'Saved' : 'Save scenes'}</Button>
           <Button data-testid="live-undo" disabled={undoStack.length === 0} onClick={undo}>Undo</Button>
         </div>
         {error ? <ErrorNotice>{error}</ErrorNotice> : null}
+        {notifyWarn ? <div data-testid="live-notify-warn"><ErrorNotice>{notifyWarn}</ErrorNotice></div> : null}
         <div
           data-testid="live-preview"
           role="img"
@@ -300,7 +457,7 @@ export function LiveWorkspace(): React.JSX.Element {
 
       <Section title="Sources">
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
-          <Select label="Kind" value={newKind} onChange={(v) => setNewKind(v as LiveSourceKind)} options={KINDS} />
+          <Select testId="live-kind-select" label="Kind" value={newKind} onChange={(v) => setNewKind(v as LiveSourceKind)} options={KINDS} />
           <TextField label="Name" value={newLabel} onChange={setNewLabel} />
           <Button data-testid="live-add-source" onClick={() => { apply(addSource(set, newKind, newLabel)); setNewLabel('') }}>Add</Button>
         </div>
@@ -334,6 +491,45 @@ export function LiveWorkspace(): React.JSX.Element {
                     <div style={{ width: `${Math.min(1, liveInputs.meter(s.id).held) * 100}%`, height: '100%', background: 'var(--accent)' }} />
                   </div>
                 ) : null}
+              </div>
+            ) : null}
+            {s.kind === 'browser' ? (
+              <div data-testid={`live-browser-${s.id}`} style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+                <TextField
+                  label="Overlay URL"
+                  value={s.id === sourceId ? browserUrlDraft || (s.browserUrl ?? s.ref ?? '') : (s.browserUrl ?? s.ref ?? '')}
+                  onChange={(v) => { setSourceId(s.id); setBrowserUrlDraft(v) }}
+                />
+                <Button
+                  data-testid={`live-browser-authorize-${s.id}`}
+                  onClick={() => {
+                    const url = (s.id === sourceId ? browserUrlDraft : '') || s.browserUrl || s.ref || browserUrlDraft
+                    void api().browserAuthorize(set, s.id, url, true).then((r) => {
+                      const res = r as { ok: boolean; error?: string; set?: LiveSceneSet }
+                      if (!res.ok) { setError(res.error ?? 'Could not authorize that address.'); return }
+                      if (res.set) { setSet(res.set); setSaved(true); setBrowserUrlDraft(res.set.sources.find((x) => x.id === s.id)?.browserUrl ?? '') }
+                      setError(null)
+                    }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not authorize that address.'))
+                  }}
+                >Authorize</Button>
+                <Button
+                  data-testid={`live-browser-revoke-${s.id}`}
+                  kind="danger"
+                  onClick={() => {
+                    void api().browserRevoke(set, s.id, true).then((r) => {
+                      const res = r as { ok: boolean; error?: string; set?: LiveSceneSet }
+                      if (!res.ok) { setError(res.error ?? 'Could not revoke.'); return }
+                      if (res.set) {
+                        setSet(res.set)
+                        setSaved(true)
+                        setSourceId(res.set.sources[0]?.id ?? null)
+                        setBrowserUrlDraft('')
+                      }
+                      setError(null)
+                    }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not revoke.'))
+                  }}
+                >Revoke</Button>
+                {s.browserUrl || s.ref ? <Badge tone="ok">Authorized</Badge> : <Badge>Needs authorize</Badge>}
               </div>
             ) : null}
           </div>

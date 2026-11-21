@@ -255,6 +255,8 @@ import { createRecentsCleaner } from './winTraces'
 import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
 import { CAPTURE_CHANNELS, createCaptureHandlers } from './captureIpc'
 import { LIVE_CHANNELS, createLiveHandlers } from './liveIpc'
+import { createLiveBrowserBroker } from './liveBrowser'
+import { createLiveNotificationSuppressAdapter, restoreLiveNotificationsAfterCrash } from './liveNotifications'
 import { CaptureController } from './captureController'
 import { CaptureStore } from './captureStore'
 import { ProjectLockedError } from './projectFile'
@@ -2524,8 +2526,17 @@ function registerIpc(): void {
       editorSenderId: () => (win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win.webContents.id : null)
     })
     for (const ch of CAPTURE_CHANNELS) handle(ch, captureHandlers[ch])
-    // LIVE-scenes-sources-ui cp1: Live Studio IPC, dark behind MM_FLAG_LIVE_STUDIO. Scene set is stored in the profile folder.
+    // LIVE-scenes-sources-ui cp1 + LIVE-browser + LIVE-privacy: Live Studio IPC, dark behind MM_FLAG_LIVE_STUDIO.
+    // Scene set is stored in the profile folder. Browser sources use per-source in-memory partitions (no persist:).
     const liveFile = path.join(app.getPath('userData'), 'live', 'scenes.json')
+    const liveNotifyDir = path.join(app.getPath('userData'), 'live')
+    const liveNotifications = createLiveNotificationSuppressAdapter({ journalDir: () => liveNotifyDir })
+    void restoreLiveNotificationsAfterCrash(liveNotifications, liveNotifyDir)
+    const liveBrowser = createLiveBrowserBroker({
+      protectedProfile: () => isEncrypted(),
+      profileKey: () => path.basename(app.getPath('userData')),
+      sessionFactory: (partition) => session.fromPartition(partition) as unknown as import('./liveBrowser').LiveBrowserSession
+    })
     const liveHandlers = createLiveHandlers({
       controller: captureController,
       enabled: () => devLiveStudioFlag(process.env, app.isPackaged),
@@ -2537,7 +2548,9 @@ function registerIpc(): void {
         const tmp = `${liveFile}.tmp`
         await writeFile(tmp, JSON.stringify(set), 'utf8')
         await rename(tmp, liveFile)
-      }
+      },
+      browser: liveBrowser,
+      notifications: liveNotifications
     })
     for (const ch of LIVE_CHANNELS) handle(ch, liveHandlers[ch])
   }

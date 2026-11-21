@@ -1,12 +1,25 @@
 /**
- * Live Studio IPC surface (LIVE-scenes-sources-ui cp1). Electron-free: returns a channel -> handler map that `index.ts` registers
- * through its guarded `handle` (locked app / decoy rules apply there). Dark behind `enabled()`: every channel refuses while the
- * `liveStudio` flag is off. Program record goes through `startLiveProgram` over the SHARED CaptureController (no second pipeline)
- * and never starts without `userInitiated === true`. The renderer never names a path: the scene set lives in the profile folder.
+ * Live Studio IPC surface (LIVE-scenes-sources-ui cp1 + LIVE-browser + LIVE-privacy). Electron-free: returns a channel ->
+ * handler map that `index.ts` registers through its guarded `handle` (locked app / decoy rules apply there). Dark behind
+ * `enabled()`: every channel refuses while the `liveStudio` flag is off. Program record goes through `startLiveProgram`
+ * over the SHARED CaptureController (no second pipeline) and never starts without `userInitiated === true`. Browser
+ * sources use the restricted session broker (`liveBrowser`); the renderer never names a path: the scene set lives in the
+ * profile folder. Privacy curtain state is mirrored here so program start/stop can suppress/restore notifications.
  */
 import type { CaptureController } from './captureController'
+import type { LiveBrowserBroker } from './liveBrowser'
 import { startLiveProgram } from './liveRecord'
+import {
+  activatePrivacyCurtain,
+  deactivatePrivacyCurtain,
+  failClosedPrivacyCurtain,
+  idlePrivacyCurtain,
+  type LivePrivacyCurtainReason,
+  type LivePrivacyCurtainState
+} from '../shared/live/privacyCurtain'
+import type { NotificationSuppressAdapter } from '../shared/live/notificationsSuppress'
 import { cleanLiveSources, validateLiveSceneSet, type LiveSceneSet } from '../shared/live/scene'
+import { setBrowserSourceUrl, removeSource } from '../shared/live/sceneEdit'
 
 export interface LiveIpcDeps {
   controller: CaptureController
@@ -14,17 +27,43 @@ export interface LiveIpcDeps {
   /** Reads the stored scene set (null = none yet). Real storage lives in index.ts. */
   load: () => Promise<unknown | null>
   save: (set: LiveSceneSet) => Promise<void>
+  /** LIVE-browser session broker; omit only in legacy tests (browser channels then refuse). */
+  browser?: LiveBrowserBroker
+  /** LIVE-privacy: OS notification quiet-mode adapter (null-device / warn path OK). */
+  notifications?: NotificationSuppressAdapter
+  /** Clock for curtain latency (tests inject). */
+  nowMs?: () => number
 }
 
 type Fn = (e: unknown, ...args: unknown[]) => unknown
 
-export const LIVE_CHANNELS = ['live:scenes-load', 'live:scenes-save', 'live:program-start', 'live:program-stop'] as const
+export const LIVE_CHANNELS = [
+  'live:scenes-load',
+  'live:scenes-save',
+  'live:program-start',
+  'live:program-stop',
+  'live:browser-authorize',
+  'live:browser-revoke',
+  'live:browser-status',
+  'live:privacy-get',
+  'live:privacy-set',
+  'live:notifications-suppress',
+  'live:notifications-restore'
+] as const
 
 export const LIVE_MAX_JSON_BYTES = 256 * 1024
 const NOT_AVAILABLE = 'Live Studio is not available.'
 
 /** Empty set shown the first time: no sources, no scenes. */
 export const emptyLiveSceneSet = (): LiveSceneSet => ({ sources: [], scenes: [] })
+
+const PRIVACY_REASONS = new Set<LivePrivacyCurtainReason>([
+  'hotkey',
+  'command',
+  'lock',
+  'fail-closed',
+  'stop'
+])
 
 /** Structural check on data from the renderer/disk before the model validator runs. Returns a clean copy or an error. */
 export function parseLiveSceneSet(raw: unknown): { set: LiveSceneSet; error: null } | { set: null; error: string } {
@@ -43,6 +82,16 @@ export function parseLiveSceneSet(raw: unknown): { set: LiveSceneSet; error: nul
 export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS)[number], Fn> {
   const gate = (): void => { if (!d.enabled()) throw new Error(NOT_AVAILABLE) }
   const view = () => ({ session: d.controller.state, indicator: d.controller.indicator, captureId: d.controller.captureId })
+  const browser = (): LiveBrowserBroker => {
+    if (!d.browser) throw new Error('Browser sources are not available.')
+    return d.browser
+  }
+  const notifications = (): NotificationSuppressAdapter => {
+    if (!d.notifications) throw new Error('Notification quiet mode is not available.')
+    return d.notifications
+  }
+  let curtain: LivePrivacyCurtainState = idlePrivacyCurtain()
+  const now = (): number => (d.nowMs ? d.nowMs() : Date.now())
   return {
     'live:scenes-load': async () => {
       gate()
@@ -65,13 +114,109 @@ export function createLiveHandlers(d: LiveIpcDeps): Record<(typeof LIVE_CHANNELS
       if (userInitiated !== true) return { ...view(), error: 'Start the program with the Record button.' }
       const parsed = parseLiveSceneSet(raw)
       if (parsed.error !== null) return { ...view(), error: parsed.error }
-      const r = await startLiveProgram(d.controller, parsed.set, true, { enabled: d.enabled }, typeof sceneId === 'string' ? sceneId : undefined)
-      return { ...view(), error: r.error }
+      // Curtain on: record the safe scene id when present so capture never targets a sensitive layout by id.
+      const sid =
+        curtain.active && curtain.safeSceneId
+          ? curtain.safeSceneId
+          : typeof sceneId === 'string'
+            ? sceneId
+            : undefined
+      const r = await startLiveProgram(d.controller, parsed.set, true, { enabled: d.enabled }, sid)
+      let notificationWarning: string | undefined
+      if (r.error === null && d.notifications) {
+        const n = await d.notifications.suppress()
+        if (n.warning) notificationWarning = n.warning
+      }
+      return { ...view(), error: r.error, privacy: curtain, notificationWarning }
     },
     'live:program-stop': async () => {
       gate()
       const journal = await d.controller.stop()
-      return { ...view(), journal }
+      let notificationRestore: unknown
+      if (d.notifications) notificationRestore = await d.notifications.restore()
+      return { ...view(), journal, privacy: curtain, notificationRestore }
+    },
+    'live:browser-authorize': async (_e, rawSet: unknown, sourceId: unknown, url: unknown, userInitiated: unknown, limits: unknown) => {
+      gate()
+      const parsed = parseLiveSceneSet(rawSet)
+      if (parsed.error !== null) return { ok: false as const, error: parsed.error, set: null }
+      const id = typeof sourceId === 'string' ? sourceId : ''
+      const src = parsed.set.sources.find((s) => s.id === id)
+      if (!src || src.kind !== 'browser') return { ok: false as const, error: 'Pick a browser source first.', set: null }
+      const lim =
+        limits && typeof limits === 'object'
+          ? (limits as { width?: number; height?: number; fps?: number })
+          : undefined
+      const r = await browser().authorize(id, typeof url === 'string' ? url : '', userInitiated === true, lim)
+      if (!r.ok) return { ok: false as const, error: r.error, set: null }
+      const next = setBrowserSourceUrl(parsed.set, id, r.url)
+      if (next.error) return { ok: false as const, error: next.error, set: null }
+      await d.save(next.set)
+      return { ok: true as const, url: r.url, partition: r.partition, set: next.set }
+    },
+    'live:browser-revoke': async (_e, rawSet: unknown, sourceId: unknown, userInitiated: unknown) => {
+      gate()
+      const parsed = parseLiveSceneSet(rawSet)
+      if (parsed.error !== null) return { ok: false as const, error: parsed.error, set: null }
+      const id = typeof sourceId === 'string' ? sourceId : ''
+      const rev = await browser().revoke(id, userInitiated === true)
+      if (!rev.ok) return { ok: false as const, error: rev.error, set: null }
+      const next = removeSource(parsed.set, id)
+      if (next.error) {
+        // Source already gone from the set: still ok (partition cleared).
+        await d.save(parsed.set)
+        return { ok: true as const, set: parsed.set }
+      }
+      await d.save(next.set)
+      return { ok: true as const, set: next.set }
+    },
+    'live:browser-status': async (_e, sourceId: unknown) => {
+      gate()
+      return browser().status(typeof sourceId === 'string' ? sourceId : undefined)
+    },
+    'live:privacy-get': async () => {
+      gate()
+      return { privacy: curtain }
+    },
+    'live:privacy-set': async (
+      _e,
+      active: unknown,
+      userInitiated: unknown,
+      meta: unknown
+    ) => {
+      gate()
+      if (userInitiated !== true) throw new Error('Invalid request.')
+      const m = meta && typeof meta === 'object' ? (meta as Record<string, unknown>) : {}
+      const safeSceneId = typeof m['safeSceneId'] === 'string' ? m['safeSceneId'] : 'live-privacy-safe'
+      const currentSceneId = typeof m['currentSceneId'] === 'string' ? m['currentSceneId'] : null
+      const reasonRaw = typeof m['reason'] === 'string' ? m['reason'] : 'command'
+      const reason: LivePrivacyCurtainReason = PRIVACY_REASONS.has(reasonRaw as LivePrivacyCurtainReason)
+        ? (reasonRaw as LivePrivacyCurtainReason)
+        : 'command'
+      if (active === true) {
+        curtain =
+          reason === 'fail-closed' || reason === 'lock'
+            ? failClosedPrivacyCurtain(curtain, { nowMs: now(), safeSceneId })
+            : activatePrivacyCurtain(curtain, {
+                nowMs: now(),
+                currentSceneId,
+                safeSceneId,
+                reason
+              })
+      } else {
+        curtain = deactivatePrivacyCurtain(curtain)
+      }
+      return { privacy: curtain }
+    },
+    'live:notifications-suppress': async (_e, userInitiated: unknown) => {
+      gate()
+      if (userInitiated !== true) throw new Error('Invalid request.')
+      return notifications().suppress()
+    },
+    'live:notifications-restore': async (_e, userInitiated: unknown) => {
+      gate()
+      if (userInitiated !== true) throw new Error('Invalid request.')
+      return notifications().restore()
     }
   }
 }

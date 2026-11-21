@@ -6,15 +6,24 @@ Live Studio is switched off for everyone except developers running test builds. 
 
 ![Live scene templates (Mirage)](images/live-templates-mirage-1366x768.png)
 
+![Browser source authorize (Mirage)](images/live-browser-mirage-1366x768.png)
+
+![Privacy curtain on (Mirage)](images/live-privacy-mirage-1366x768.png)
+
 ## How to use it
 
-1. Open the Live page. Add a scene, then add sources (camera, display, window, image or text) and tick **Add to scene** for the ones you want.
+1. Open the Live page. Add a scene, then add sources (camera, display, window, image, text or browser) and tick **Add to scene** for the ones you want.
 2. Or pick a **Scene template** (Starting Soon, Be Right Back, Ending, Intermission, Countdown) and click **Apply template**. That adds a new scene and new text sources; it never replaces your existing sources. **Undo** reverses the apply in one step.
 3. Pick a layout: single, side by side, picture in picture or grid. Without a picture frame the preview shows layout boxes; when a source has a picture frame, filters paint through the shared stack on that frame.
 4. For a camera, display or window source, set **Mute**, **Gain** (-60 to +12 dB) and **Sync** (-500 to +500 ms).
 5. Select a source, then use **Filters** to add crop, colour, LUT or chroma key. Bypass skips a step without removing it; **Reset** clears the stack; **Undo** restores the last edit.
 6. Click **Use microphone** on a source to see its level meter. Your system asks permission first. Click **Mic on** again to turn it off. Leaving the page also turns it off.
 7. Click **Record program** to start a local recording, and **Stop** (here or in the recording indicator) to finish it. Save the scene list with **Save scenes**.
+8. Press **Privacy curtain** (or **Ctrl+Shift+H**) to hide the program behind a safe scene instantly. Queued capture frames are dropped so nothing sensitive leaves preview or local recording. **Stop** stays available while the curtain is on. Press **Lift curtain** (or the same shortcut) to return.
+
+## Privacy curtain
+
+The privacy curtain is one control for preview, local program recording and (later) virtual camera output. It switches to a built-in safe scene and paints a safe slate — it does not pause or disable **Stop**. If the system cannot quiet desktop notifications while you record, Live shows a short warning; recording still works. Turn off system notifications yourself when you need silence. Automation never drives the curtain (it is not in the exposed-commands list).
 
 ## Scene templates
 
@@ -26,13 +35,16 @@ Quick, Standard and Pro all see the same templates when Live is on; nothing is h
 
 Filters reuse the shared picture operations (crop, colour grade, LUT, chroma key). Only live-safe steps are offered. Preview and program use the same compositor path so filters match on both. If a LUT is not loaded, or the picture backend is missing, that step is skipped and the picture is left unchanged — nothing is faked.
 
-## Background blur / removal and auto-framing (controls added; no model yet)
+## Browser sources
 
-Select a camera source and open **Background and framing** in the Inspector. You can turn on background blur or removal (mode, quality, strength, feather) and auto-framing (zoom, smoothness, speed). Both are off by default and only start when you turn them on. Changes can be undone like other scene edits.
+Browser sources show a web overlay (for example an alert widget) inside the Live program. They are sandboxed: no Node, no app preload, no arbitrary file access, and each source uses its own in-memory session so cookies and cache are never shared with the Browser workspace or another profile.
 
-Auto-framing uses a small face-detection model (YuNet, MIT licence). When it is not installed, turning auto-framing on shows a **Download face model** button; the download happens only when you press it, and the file is checked against a pinned hash before use. The in-app download button and the verified model loader are in place, but the frame-by-frame connection to the Live preview is not finished yet, so framing does not move the picture yet, and accuracy with a real camera is hardware unverified. There is no background segmentation model yet, so background blur/removal shows a notice ("no local model is installed") and your picture is left unchanged. Preview and program use the same path, so they will match once a model is available.
+1. Add a source and set **Kind** to **Browser**.
+2. Type an **http** or **https** address and click **Authorize**. Nothing loads until you authorize. There is no default remote URL.
+3. Click **Revoke** to remove that source and wipe its session storage.
+4. Protected profiles refuse browser sources under the current policy.
 
-They run only on your computer, with no frame ever sent anywhere. If the local model is missing, fails or is too slow, the effect switches itself off with a short notice and your picture and recording carry on unchanged. Turning auto-framing off returns your own crop exactly.
+If the overlay crashes or overloads, Live paints a safe fallback frame so a local program recording can continue. Browser sources never send the program over the network.
 
 ## Current limits
 
@@ -40,7 +52,9 @@ They run only on your computer, with no frame ever sent anywhere. If the local m
 - Audio is kept in memory only and is never written to disk by Live itself.
 - While protected media is open, system and project audio are refused for Live; a microphone still works.
 - Live camera capture into the preview is not finished yet. When a picture frame is present (including test fixtures), filters already paint through the shared preview/program stack; otherwise you still see layout boxes.
+- Browser source picture capture into the program compositor is dry-run / placeholder until a real overlay session is attached; Authorize and Revoke already enforce the sandbox policy.
 - Brand kit (SF-8) is not shipping yet; templates use the built-in Live style until it does.
+- System-wide notification quiet mode is not available through a supported OS API on every platform yet; Live warns and continues. Real-device notification evidence needs an owner-present run.
 
 ## What it will never do without you
 

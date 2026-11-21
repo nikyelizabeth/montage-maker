@@ -1184,7 +1184,17 @@ const api = {
     scenesLoad: (): Promise<unknown> => ipcRenderer.invoke('live:scenes-load'),
     scenesSave: (set: unknown, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:scenes-save', set, userInitiated),
     programStart: (set: unknown, sceneId: string | undefined, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:program-start', set, sceneId, userInitiated),
-    programStop: (): Promise<unknown> => ipcRenderer.invoke('live:program-stop')
+    programStop: (): Promise<unknown> => ipcRenderer.invoke('live:program-stop'),
+    browserAuthorize: (set: unknown, sourceId: string, url: string, userInitiated: boolean, limits?: { width?: number; height?: number; fps?: number }): Promise<unknown> =>
+      ipcRenderer.invoke('live:browser-authorize', set, sourceId, url, userInitiated, limits),
+    browserRevoke: (set: unknown, sourceId: string, userInitiated: boolean): Promise<unknown> =>
+      ipcRenderer.invoke('live:browser-revoke', set, sourceId, userInitiated),
+    browserStatus: (sourceId?: string): Promise<unknown> => ipcRenderer.invoke('live:browser-status', sourceId),
+    privacyGet: (): Promise<unknown> => ipcRenderer.invoke('live:privacy-get'),
+    privacySet: (active: boolean, userInitiated: boolean, meta?: { safeSceneId?: string; currentSceneId?: string | null; reason?: string }): Promise<unknown> =>
+      ipcRenderer.invoke('live:privacy-set', active, userInitiated, meta ?? {}),
+    notificationsSuppress: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:notifications-suppress', userInitiated),
+    notificationsRestore: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:notifications-restore', userInitiated)
   },
   /** Capture profiles (CAP-profiles / CP-9). Apply never starts recording — Start remains a separate action. */
   captureProfiles: {

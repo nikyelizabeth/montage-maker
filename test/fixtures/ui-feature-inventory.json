@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 456,
+    "commands": 457,
     "menuEntries": 245,
-    "withShortcut": 130,
+    "withShortcut": 131,
     "localShortcuts": 131,
-    "commandSearchOnly": 219,
+    "commandSearchOnly": 220,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -5020,6 +5020,36 @@
       "offeredOutsideOwner": [],
       "primaryLocation": "Ctrl K only",
       "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "live.privacyCurtain",
+      "label": "Privacy curtain",
+      "shortLabel": "Curtain",
+      "category": "Tools",
+      "menus": [],
+      "shortcut": "Mod+Shift+H",
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "live-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "LiveWorkspace.togglePrivacyCurtain",
+      "owner": "shared",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "shortcut",
         "Ctrl K"
       ],
       "screenLabels": [],

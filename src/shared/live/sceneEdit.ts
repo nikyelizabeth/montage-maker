@@ -46,8 +46,36 @@ export function addSource(set: LiveSceneSet, kind: LiveSourceKind, label: string
   if (set.sources.length >= LIVE_MAX_SOURCES) return keep(set, `At most ${LIVE_MAX_SOURCES} sources`)
   if (kind === 'camera' && set.sources.filter((s) => s.kind === 'camera').length >= LIVE_MAX_CAMERAS)
     return keep(set, `At most ${LIVE_MAX_CAMERAS} cameras`)
-  const src: LiveSource = { id: nextId('src', set.sources.map((s) => s.id)), kind, label: label.trim() || kind, ...(ref ? { ref } : {}) }
+  // Browser sources never carry a URL until the user authorizes (LIVE-browser); ignore a stray ref.
+  const src: LiveSource = {
+    id: nextId('src', set.sources.map((s) => s.id)),
+    kind,
+    label: label.trim() || kind,
+    ...(ref && kind !== 'browser' ? { ref } : {})
+  }
   return accept(set, { ...set, sources: [...set.sources, src] })
+}
+
+/** Attach an already-authorized URL to a browser source (main has validated). */
+export function setBrowserSourceUrl(set: LiveSceneSet, sourceId: string, url: string): EditResult {
+  const src = set.sources.find((s) => s.id === sourceId)
+  if (!src) return keep(set, 'Source not found')
+  if (src.kind !== 'browser') return keep(set, 'Only browser sources can hold an authorized URL.')
+  const u = url.trim()
+  if (!u) return keep(set, 'Type a web address to authorize.')
+  return accept(set, {
+    ...set,
+    sources: set.sources.map((s) => (s.id === sourceId ? { ...s, ref: u, browserUrl: u } : s))
+  })
+}
+
+/** Remove a source from the set and every scene (used by browser revoke). */
+export function removeSource(set: LiveSceneSet, sourceId: string): EditResult {
+  if (!set.sources.some((s) => s.id === sourceId)) return keep(set, 'Source not found')
+  return accept(set, {
+    sources: set.sources.filter((s) => s.id !== sourceId),
+    scenes: set.scenes.map((sc) => ({ ...sc, sources: sc.sources.filter((x) => x !== sourceId) }))
+  })
 }
 
 export function setSourceAudio(set: LiveSceneSet, sourceId: string, patch: { muted?: boolean; gainDb?: number; syncMs?: number }): LiveSceneSet {
