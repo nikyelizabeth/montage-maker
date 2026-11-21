@@ -1,33 +1,34 @@
-﻿## STATE (updated 2026-11-21 by claude-opus)
-Last commit: e10491e48 CP1 (CP2 commit follows this STATE)
-Done: CP1, CP2 (help Ctrl K section + image; harness PASS 2->3 panels, undo "Add PiP panel (BR M)"; npm test 6477 pass 0 fail; build ok)
-Next action: none - task done.
+﻿## STATE (updated 2026-11-21 by claude)
+Last commit: a37758b1d (REVIEW-1.6.22 commit follows)
+Done: CP1 inventory+security+parity pass, CP2 FIX queued (0900z1), CP3 report+log
+Next action: none; runner promotes 0900z1-FIX-REVIEW-1.6.22-ml then QA-1.6.22.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: opus
-Agents: claude-opus
-Id: FIX-LAY-pip-command
+Id: REVIEW-1.6.22
 Release: 1.6.22
 Lane: A
-Size: small
-Depends: FIX-LAY-pip-review-b
-Owns: src/shared/commands.ts (one PiP command entry); src/renderer/src/components/PipTemplatesFields.tsx; docs/spec/2026-11-03-ui-command-map.md (one row); test/fixtures/shortcut-snapshot.json (one row); test/fixtures/ui-feature-inventory.json; docs/MAP.md; docs/help/video/picture-in-picture.md; planning/app/checks/lay-pip.mjs; planning/app/shots/lay-pip-*; planning/reports/FIX-LAY-pip-command.md
-Must-not-touch: stable checkout or data, automation exposure policy, runner or release scripts, preview toolbar layout, unrelated Inspector sections
-Tests: typecheck, layers, commands, automation, shortcutSnapshot, uiReachability, docs:map:check, full npm test and build, lay-pip harness with --check-command
+Model: opus
+Agents: claude-opus,claude
+Size: large
+Depends: LAY-contract, LAY-blend, LAY-masks, LAY-luma-key, LAY-adjustment, LAY-pip, LAY-shot-match, UIREVIEW-LAY-masks, UIREVIEW-LAY-adjustment, UIREVIEW-LAY-pip, R-release-1.6.21, FIX-UIREVIEW-LAY-masks, FIX-UIREVIEW-LAY-adjustment, FIX-LAY-pip-review-b, FIX-LAY-pip-command
+Owns: planning/reports/REVIEW-1.6.22.md; bounded fixes via new numbered tasks before QA
+Must-not-touch: stable checkout/data; runner/release scripts
+Tests: npm run typecheck; npm test; npm run build (evidence in report); security-first review of all 1.6.22 commits since prior release
+Patent: review user-initiated match/key paths (Aâ€“E); no silent network
 
-## Checkpoints
+# Goal
+Review every 1.6.22 commit vs task acceptance and security first (protected mask/caches, additive project format, no GPL in product, **preview/export compositing parity**, no brand names, GPU compositor not promoted to production). Fix small findings in-session; queue FIX-REVIEW-1.6.22-ml (and friends) before QA.
 
-1. Apply and review the candidate patch in `planning/roadmap/tasks/FIX-LAY-pip-command.patch`. Add the command-map row and update both registry fixtures for this id. Regenerate the codebase map. Done when command, shortcut snapshot, UI inventory and automation tests pass with the same exposure allow-list.
-2. Document Ctrl+K and the medium bottom-right default in the PiP help page. Run the harness at 1366Ã—768 with `--check-command`. Done when the Ctrl+K image visibly shows the command and the result confirms one new panel with undo label `Add PiP panel (BR M)`. Run full tests and build before committing.
+# Acceptance
+- Findings table ranked critical/high/medium/low in the report.
+- No untracked critical/high remains unqueued.
+- Result: done only when review complete; CODEX-LOG line appended.
 
-## Manager decisions
-
-- Place repositions an existing overlay. The Inspector and Command Search add an empty panel through the same binding. Command Search uses the medium bottom-right default.
-- Use the Tools category to keep this edit internal to the app's command surfaces. The automation exposure policy does not change.
-- This completes the existing review fix round. Preserve the review-loop cap and leave the preview-toolbar layout alone.
-
-Commit each validated checkpoint with an agent-suffixed subject and update STATE before committing.
+# Checkpoints
+1. Inventory commits/ids; security + parity pass.
+2. Fix small or file FIX-REVIEW-* before QA.
+3. Report + log.
