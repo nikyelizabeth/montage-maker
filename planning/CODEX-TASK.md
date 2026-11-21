@@ -1,34 +1,33 @@
-﻿## STATE (updated 2026-11-20 by Claude)
-Last commit: ffc86c6df (fix commit follows this one)
-Done: cp1 size caps, cp2 import re-check, cp3 proto keys, report
-Next action: none, task complete
+﻿## STATE (updated 2026-11-20T00:00 by claude-opus)
+Last commit: (this commit) UIREVIEW-3715c1b: FAIL, 2 medium (help glyph as warning, hit target < 24px), fix task 3715c1b1a queued
+Done: cp1, cp2, cp3
+Next action: none; fix task planning/queue/3715c1b1a-FIX-3715c1b-review.md queued.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Id: FIX-REVIEW-1.6.21-ml
-Release: 1.6.21
+Output: (this commit; see CODEX-LOG)
+Model: opus
+Agents: claude-opus
+Id: UIREVIEW-3715c1b
+Release: 1.6.12 follow-up (not a release blocker)
 Lane: A
-Model: sonnet
-Agents: claude,claude-opus,cursor
 Size: small
-Depends: REVIEW-1.6.21; lane B integration of FX-W1-store (src/main/fxPresets.ts must exist on develop; if not, stop with Result: waiting)
-Owns: src/main/fxPresets.ts, src/shared/montage/fxPresets.ts, test/fxPresets*.test.ts, planning/reports/FIX-REVIEW-1.6.21-ml.md
-Must-not-touch: stable checkout/data; runner/release scripts; src/main/storage.ts conversion logic
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/fxPresets*.test.ts (names as they exist)
-Patent: none
+Depends: 3715c1b-FIX-insert-editor-device-backend-rate
+Owns: planning/reports/UIREVIEW-3715c1b.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Fix the three REVIEW-1.6.21 findings in the FX preset store (report: planning/reports/REVIEW-1.6.21.md).
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screen: Music Studio effects, Hardware insert editor ping row (Round trip readout, Ping button, shared-mode warning icon + tooltip, "measurements disagree" status text) from 3715c1a + 3715c1b.
+Target: there is no board for this row; judge against docs/spec/ux-guidelines.md, the existing insert editor (docs/help/music/images/hardware-insert.png) and planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md.
+Evidence: the shots listed in planning/reports/3715c1b-*.md. If a needed shot is missing, take it with the existing check script via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>` (mirage/light/hc; 1440x900 and 1366x768).
 
-# Manager decisions (already made)
-- Keep data over delete: no store is ever dropped; an over-size preset is refused, never truncated.
-- Do not change the file format or version.
-
-# Checkpoints
-1. Per-preset and total size: `parseFxPreset` refuses a preset whose `JSON.stringify` exceeds a named cap (use 64 KB, equal to the file cap, and set `MAX_FX_PRESET_STORE` from the real worst case or keep the 500-preset cap but refuse in `addFxPreset` when the resulting store JSON would exceed `MAX_FX_PRESET_STORE`). Done when: a test adds presets with 60 KB extras until add refuses, and the store still loads as `ok`.
-2. `importFxPresetFile`: `stat` (follows links), require `isFile()`, re-check `Buffer.byteLength(text)` against `fileBytes`. Done when: a test with a text over the cap but a small reported size is refused.
-3. `extrasOf` skips `__proto__`, `constructor`, `prototype`. Done when: a test with a JSON `"__proto__"` key round-trips without it and the preset is otherwise accepted.
-4. Report, STATE, one commit `FIX-REVIEW-1.6.21-ml: ... (Claude)`, CODEX-LOG line.
+UX check: icon meaning clear (warning vs help glyph), tooltip readable in every theme, keyboard focus visible, no layout shift of the Ping row, error text wraps inside the editor at 1366x768 and 150 %, no long hint line in the working UI (help-text rule).
+## Checkpoints
+1. Read EVERY app shot yourself. Check the standing owner rules in planning/CURRENT-RULES.md that apply.
+2. Write planning/reports/UIREVIEW-3715c1b.md: verdict PASS or FAIL, then a table: element | expected | app | difference | severity.
+3. If any high or medium difference: write ONE fix task `planning/queue/3715c1b1a-FIX-3715c1b-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3715c1b, Depends: UIREVIEW-3715c1b) listing every difference and its done-when, and a line that a new review `3715c1b1b-UIREVIEW-...` must follow it. Then set Status: done.
+4. If PASS: set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task. Commit the report (git add -f).
