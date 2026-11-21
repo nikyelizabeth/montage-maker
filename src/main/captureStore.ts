@@ -17,6 +17,7 @@ import { randomBytes } from 'node:crypto'
 import { decryptBuffer, encryptBuffer, type BufferKey } from './crypto'
 import { crc32, type Protection } from './recordingStore'
 import { cleanMarkers, type Marker } from '../shared/montage/markers'
+import { cleanManifest, type AudioManifest } from '../shared/captureAudioTracks'
 
 export type CaptureFileState = 'recording' | 'paused' | 'stopped'
 
@@ -51,6 +52,7 @@ const ID_RE = /^[0-9a-f]{32}$/
 const SEG_RE = /^s(\d{1,5})\.mmcap$/
 
 const MARKERS_FILE = 'markers.json'
+const AUDIO_FILE = 'audio-tracks.json'
 
 async function writeAtomic(file: string, data: string | Buffer): Promise<void> {
   const tmp = `${file}.tmp`
@@ -291,6 +293,29 @@ export class CaptureStore {
       const j = JSON.parse(text) as { markers?: unknown }
       return cleanMarkers(j.markers) ?? []
     } catch { return [] }
+  }
+
+  /** Audio-track layout of a capture (CAP-audio-tracks). Same sealing rule as markers: protected profiles never get a plaintext file. */
+  async saveAudioManifest(id: string, manifest: AudioManifest): Promise<void> {
+    const prot = this.protection()
+    const text = JSON.stringify(manifest)
+    if (prot.protected) {
+      const key = prot.key()
+      if (!key) throw new Error('The profile is locked; the audio track layout cannot be saved.')
+      await writeAtomic(path.join(this.dirOf(id), AUDIO_FILE), encryptBuffer(key, Buffer.from(text, 'utf8')))
+    } else {
+      await writeAtomic(path.join(this.dirOf(id), AUDIO_FILE), text)
+    }
+  }
+
+  async loadAudioManifest(id: string): Promise<AudioManifest | null> {
+    let raw: Buffer
+    try { raw = await readFile(path.join(this.dirOf(id), AUDIO_FILE)) } catch { return null }
+    const prot = this.protection()
+    try {
+      const text = prot.protected ? decryptBuffer(prot.key() ?? (() => { throw new Error('locked') })(), raw).toString('utf8') : raw.toString('utf8')
+      return cleanManifest(JSON.parse(text))
+    } catch { return null }
   }
 
   /** Deletes leftover replay rings (disposable buffers) of every capture, e.g. after a crash. Recordings and markers are untouched. */
