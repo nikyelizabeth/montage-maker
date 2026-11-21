@@ -13,6 +13,11 @@ The task says to check first and stop with `Result: waiting` if `src/renderer/sr
 
 Waiting on: LAY-pip lane B merge (b5aea4847 content on develop).
 
+## Second check (session 2, 2026-11-20, claude-opus)
+- Glob `src/renderer/src/components/PipTemplatesFields.tsx` on develop (HEAD 37891f587): **No files found**.
+- `git log -1 --format=%H lane-b -- src/renderer/src/components/PipTemplatesFields.tsx`: `2754284eb3cbf20a91231cc6a2e56085063111af` (newer lane-b commit on the file; still not integrated into develop).
+- Result: waiting again (second time). Per the 2026-11-10 12:18 rule the runner moves this task to queue-hold; the manager re-queues it when LAY-pip lands on develop.
+
 ## Commits
 Only the STATE/report/log commit for this session. No code changed.
 
