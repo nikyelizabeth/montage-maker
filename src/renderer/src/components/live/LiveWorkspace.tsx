@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Badge, Button, ErrorNotice, ListRow, Section, Select, SegmentedControl, Slider, TextField } from '../../ui'
 import { CaptureRecordIndicator } from '../CaptureRecordIndicator'
 import { liveService } from '../../store/liveService'
+import { isMicRunning, liveInputs, startMic, stopAllMics, stopMic } from '../../store/liveAudioCapture'
 import { refreshCaptureUiSession, useCaptureUiSession } from '../../store/captureUiSession'
 import { LIVE_LAYOUTS, liveSceneRects, type LiveLayoutId, type LiveSceneSet, type LiveSourceKind } from '../../../../shared/live/scene'
 import { addScene, addSource, removeScene, renameScene, setSceneLayout, setSourceAudio, toggleSceneSource } from '../../../../shared/live/sceneEdit'
@@ -33,6 +34,13 @@ export function LiveWorkspace(): React.JSX.Element {
   const [newLabel, setNewLabel] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(true)
+  const [, setTick] = useState(0)
+
+  useEffect(() => {
+    const t = setInterval(() => setTick((n) => n + 1), 100)
+    return () => clearInterval(t)
+  }, [])
+  useEffect(() => () => stopAllMics(), [])
 
   useEffect(() => {
     api().scenesLoad().then((s) => {
@@ -147,6 +155,19 @@ export function LiveWorkspace(): React.JSX.Element {
                 <Button selected={s.muted === true} tone="warn" onClick={() => edit(setSourceAudio(set, s.id, { muted: !s.muted }))}>Mute</Button>
                 <Slider label="Gain (dB)" min={-60} max={12} step={1} value={s.gainDb ?? 0} onChange={(v) => edit(setSourceAudio(set, s.id, { gainDb: v }))} />
                 <Slider label="Sync (ms)" min={-500} max={500} step={5} value={s.syncMs ?? 0} onChange={(v) => edit(setSourceAudio(set, s.id, { syncMs: v }))} />
+                <Button
+                  data-testid={`live-mic-${s.id}`}
+                  selected={isMicRunning(s.id)}
+                  onClick={() => {
+                    if (isMicRunning(s.id)) { stopMic(s.id); setTick((t) => t + 1); return }
+                    void startMic(s.id, { muted: s.muted === true, gainDb: s.gainDb ?? 0, syncMs: s.syncMs ?? 0 }).then((err) => { setError(err); setTick((t) => t + 1) })
+                  }}
+                >{isMicRunning(s.id) ? 'Mic on' : 'Use microphone'}</Button>
+                {isMicRunning(s.id) ? (
+                  <div data-testid={`live-meter-${s.id}`} role="meter" aria-label={`${s.label} level`} aria-valuemin={0} aria-valuemax={1} aria-valuenow={Math.min(1, liveInputs.meter(s.id).peak)} style={{ width: 120, height: 8, background: 'var(--panel-2)', border: 'var(--border-thin) solid var(--border)' }}>
+                    <div style={{ width: `${Math.min(1, liveInputs.meter(s.id).held) * 100}%`, height: '100%', background: 'var(--accent)' }} />
+                  </div>
+                ) : null}
               </div>
             ) : null}
           </div>

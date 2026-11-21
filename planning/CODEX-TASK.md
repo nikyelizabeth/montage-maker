@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
 Last commit: see git log (LIVE-scenes-sources-ui boundary fix)
-Done: boundary fix (window.api moved to src/renderer/src/store/liveService.ts; lint:boundaries ratchet ok, typecheck clean); cp1 (live IPC); cp2 (src/shared/live/sceneEdit.ts + test/live-scene-edit.test.ts 4/4, LiveWorkspace.tsx mounted via MM_TEST_GALLERY=live -> view=live-studio, `liveStudio` in flags:get; harness live-studio-ui.mjs 13/13 PASS: 7 themes 1366x768 fit + keyboard walk; live-* 20/20; typecheck clean; build ok; MAP regenerated)
-Next action: cp3 real mic/system audio into LiveAudioTap with non-blocking meters, protected-content guard, help page how-to with shots; also wire Live as a nav page/command when `liveStudio` (still only reachable via the test gallery).
+Done (cp3 part 1, 2026-11-21): src/shared/live/audioInput.ts (LiveAudioInputs: non-blocking feed, meters, protected-content guard), renderer mic capture store/liveAudioCapture.ts + per-source "Use microphone"/meter in LiveWorkspace, help page how-to; live-* 23/23, typecheck clean, lint:boundaries ratchet ok, MAP regenerated. NOT yet: harness shot of mic row (needs fake media device), nav/command wiring, full npm test + build, report/log. Earlier: boundary fix (window.api moved to src/renderer/src/store/liveService.ts; lint:boundaries ratchet ok, typecheck clean); cp1 (live IPC); cp2 (src/shared/live/sceneEdit.ts + test/live-scene-edit.test.ts 4/4, LiveWorkspace.tsx mounted via MM_TEST_GALLERY=live -> view=live-studio, `liveStudio` in flags:get; harness live-studio-ui.mjs 13/13 PASS: 7 themes 1366x768 fit + keyboard walk; live-* 20/20; typecheck clean; build ok; MAP regenerated)
+Next action: help shots + harness check of the mic row (Chromium fake-device flag), then full npm test + build, report, log line; also wire Live as a nav page/command when `liveStudio` (still only reachable via the test gallery).
 Failing: none
 Files in progress (uncommitted): none
 
