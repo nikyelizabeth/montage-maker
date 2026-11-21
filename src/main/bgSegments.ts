@@ -4,6 +4,7 @@ import { areaPx } from '../shared/montage/bgAreas'
 import { bgCoversScene, bgJoins, itemsCoverScene, singleColorBackground, type BgItem, type BgLayer } from '../shared/montage/background'
 import { lookKey } from '../shared/montage/effects'
 import { ffLook, FILTER_PIPELINE } from '../shared/montage/filters'
+import { FF_BLEND } from '../shared/montage/blendOps'
 import type { BlendMode, Layer, Scene } from '../shared/montage/model'
 import { alpha8 } from '../shared/montage/panelOpacity'
 import type { PlacedLayer } from '../shared/montage/layers'
@@ -293,7 +294,7 @@ export function bgPieceJob(p: BgPiece, W: number, H: number, F: number, opts: { 
   return toHdr({ ...job, inputs: [...job.inputs, ...o.inputs], graph })
 }
 
-export const FF_BLEND: Record<BlendMode, string> = { normal: 'normal', screen: 'screen', multiply: 'multiply', overlay: 'overlay', add: 'addition' }
+export { FF_BLEND }
 
 /**
  * Layers laid bottom-up over the base colour, in RGB: each step is `blend` with the layer's mode

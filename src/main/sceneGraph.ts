@@ -6,6 +6,8 @@ import type { Scene } from '../shared/montage/model'
 import { ffLook } from '../shared/montage/filters'
 import { visualChain, visualKeyframes } from '../shared/montage/kfVisual'
 import { gutterPx, isPlainGrid, parseResolution, type PxRect } from '../shared/montage/layouts'
+import { ffLumaKeySuffix, keyActive } from '../shared/montage/keyOps'
+import { ffMasksSuffix, masksActive, masksGeQCapable } from '../shared/montage/maskOps'
 import { alpha8, ffOpacity } from '../shared/montage/panelOpacity'
 import { cornerMask, hasBorder, isRounded, ringSource, shadowSource } from './panelEdgesGraph'
 import { hdrOf } from '../shared/exportFormats'
@@ -63,6 +65,25 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
     const a = alpha8(o ?? 1)
     return !hdr || a >= 255 ? ffOpacity(o) : `,format=yuva420p10le,lut=a=${Math.round((a * 1023) / 255)}`
   }
+  /** Panel opacity, with optional luma key + vector masks (LAY-masks) multiplying alpha first. */
+  const panelAlpha = (lane: {
+    opacity?: number
+    key?: import('../shared/montage/keyOps').KeySpec
+    masks?: import('../shared/montage/maskOps').VectorMask[]
+  }): string => {
+    const key = keyActive(lane.key) ? ffLumaKeySuffix(lane.key) : ''
+    const mask =
+      masksActive(lane.masks) && masksGeQCapable(lane.masks) ? ffMasksSuffix(lane.masks) : ''
+    const fx = `${key}${mask}`
+    if (!fx) return opacity(lane.opacity)
+    const a = alpha8(lane.opacity ?? 1)
+    if (hdr) {
+      const scaled = a >= 255 ? '' : `,lut=a='a*${(a / 255).toFixed(6)}'`
+      return `${fx},format=yuva420p10le${scaled}`
+    }
+    if (a >= 255) return `${fx},format=yuva420p`
+    return `${fx},format=yuva420p,lut=a='a*${(a / 255).toFixed(6)}'`
+  }
   // At fractional rates the lanes' 1/90000 timestamps are rounded differently once trimmed, and xstack or
   // overlay would make a frame for every distinct timestamp; frame numbers keep them on one grid.
   const restamp = Number.isInteger(s.fps) ? 'setpts=PTS-STARTPTS' : `settb=1/${s.fps},setpts=N`
@@ -117,7 +138,7 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
     }
     if (!e || (!e.border && !e.radius)) {
       // A see-through panel gets a constant alpha plane, so `overlay` blends it over what is behind it.
-      parts.push(`${head}${opacity(lane.opacity)}[p${lane.panel}]`)
+      parts.push(`${head}${panelAlpha(lane)}[p${lane.panel}]`)
       return
     }
     // Border (G3): a ring-shaped stream of the border colour over the picture, then the rounded corners and the
@@ -129,9 +150,17 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
       parts.push(`[e${n}][g${n}]overlay=x=0:y=0:shortest=1${ov}[f${n}]`)
     } else parts.push(`${head},null[f${n}]`)
     if (isRounded(e, r.w, r.h)) {
-      parts.push(`${cornerMask(r.w, r.h, e.radius, alpha8(lane.opacity ?? 1), env)}[m${n}]`)
-      parts.push(`[f${n}][m${n}]alphamerge[p${n}]`)
-    } else parts.push(`[f${n}]null${opacity(lane.opacity)}[p${n}]`)
+      // Rounded path: corner mask carries panel opacity; luma key applied before alphamerge when set.
+      const keyed = ffLumaKeySuffix(lane.key)
+      if (keyed) {
+        parts.push(`[f${n}]${keyed.slice(1)}[fk${n}]`)
+        parts.push(`${cornerMask(r.w, r.h, e.radius, alpha8(lane.opacity ?? 1), env)}[m${n}]`)
+        parts.push(`[fk${n}][m${n}]alphamerge[p${n}]`)
+      } else {
+        parts.push(`${cornerMask(r.w, r.h, e.radius, alpha8(lane.opacity ?? 1), env)}[m${n}]`)
+        parts.push(`[f${n}][m${n}]alphamerge[p${n}]`)
+      }
+    } else parts.push(`[f${n}]null${panelAlpha(lane)}[p${n}]`)
   })
   const plain = plainStack({
     mediaBackground: !!sc.bg,

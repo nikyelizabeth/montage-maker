@@ -8,6 +8,8 @@ import type { Arrangement, ClipInstance, OverlayLook, Rect, Scene, ScenePanel } 
 import { clampConformSpeed, clampSpeed, clipSpeed, CONFORM_SPEED_MIN, MAX_REVERSE_SOURCE, remapTime, SPEED_MAX, SPEED_MIN } from './speed'
 import { clearClipLoudness, cleanClipGate, type ClipGate } from './clipLoudness'
 import { frameLen, onGrid, toFrame } from './frameGrid'
+import { setKey } from './keyOps'
+import { setMasks, type VectorMask } from './maskOps'
 
 /** Length of one frame in seconds on the project fps grid (rational rates included). */
 export const editFrameLen = frameLen
@@ -365,6 +367,10 @@ export interface ClipFields {
   eq?: Eq | null
   /** Noise gate; null removes it. */
   gate?: ClipGate | null
+  /** Luma key (LAY-luma-key); null removes it. */
+  key?: import('./keyOps').KeySpec | null
+  /** Vector masks (LAY-masks); null / [] removes them. Distinct from overlayMask. */
+  masks?: VectorMask[] | null
 }
 
 export interface ClipRules {
@@ -401,6 +407,8 @@ export function setClipFields(c: ClipInstance, f: ClipFields): void {
     if (g) c.gate = g
     else delete c.gate
   }
+  if (f.key !== undefined) setKey(c, f.key)
+  if (f.masks !== undefined) setMasks(c, f.masks)
   if (f.filter !== undefined) setScope(c, 'filter', f.filter === 'inherit' ? null : filterScope(f.filter))
   if (f.flip !== undefined) {
     if (f.flip === 'none') delete c.flip

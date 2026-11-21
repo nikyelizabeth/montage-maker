@@ -2,10 +2,13 @@ import { CUT, type FitMode, type Letterbox, type MediaItem, type PanelConfig, ty
 import type { EffectScopes, FilterRule, FilterStep, Frequency, OverlayRule, Scoped, TransitionRule } from './effects'
 import { normalizeArea, type BgArea } from './bgAreas'
 import { gutterPx, panelRects, parseResolution } from './layouts'
+import { BLEND_MODES, isBlendMode } from './blendOps'
 import type { Arrangement, BlendMode, OverlayLook, Scene } from './model'
 import { alpha8 } from './panelOpacity'
 import { clipFrames, croppedSize, fitRect, panelFraming, resolveFit, sceneFrames } from './resolve'
 import { joinAt, mixAt, planJoins, transitionSpan, type Join, type Mix } from './transitions'
+
+export { BLEND_MODES }
 
 /**
  * Backgrounds (D2 plan, docs/spec/2026-11-01-d2-backgrounds-plan.md): what shows behind the panels,
@@ -279,10 +282,9 @@ export interface BgStack {
 
 /** Most layers one scope may stack (keeps exports and the preview bounded). */
 export const MAX_BG_LAYERS = 8
-export const BLEND_MODES: readonly BlendMode[] = ['normal', 'screen', 'multiply', 'overlay', 'add']
 /** Opacity of a layer rule (unset or junk = 1). */
 export const layerOpacity = (r: Pick<BackgroundRule, 'opacity'>): number => (typeof r.opacity === 'number' && isFinite(r.opacity) ? Math.max(0, Math.min(1, r.opacity)) : 1)
-export const layerBlend = (r: Pick<BackgroundRule, 'blend'>): BlendMode => (r.blend && BLEND_MODES.includes(r.blend) ? r.blend : 'normal')
+export const layerBlend = (r: Pick<BackgroundRule, 'blend'>): BlendMode => (r.blend && isBlendMode(r.blend) ? r.blend : 'normal')
 
 /** The drawn layers of a rule, bottom first, with their index in the full list (the rule itself is index 0). */
 export function drawnLayers(rule: BackgroundRule): { rule: BackgroundRule; k: number }[] {
@@ -610,7 +612,7 @@ export function normalizeBackgroundRule(r: unknown, a: Arrangement, fps: number,
     if (n) x.name = n
     else delete x.name
   }
-  if (x.blend !== undefined && (!BLEND_MODES.includes(x.blend) || x.blend === 'normal')) delete x.blend
+  if (x.blend !== undefined && (!isBlendMode(x.blend) || x.blend === 'normal')) delete x.blend
   if (x.enabled !== undefined && x.enabled !== false) delete x.enabled
   if (!['single', 'random', 'cycle'].includes(x.pick)) x.pick = 'single'
   const baseColor = validHex(base) ? base.toLowerCase() : '#000000'

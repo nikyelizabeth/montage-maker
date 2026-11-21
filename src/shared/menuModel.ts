@@ -241,6 +241,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
     items: [
       c('workspace.convert'),
       c('workspace.split'),
+      c('fx.openPresetBrowser'), // FX-preset-browser; Video / Music Video montage workspace
       c('music.pluginBrowser'), // DAW-E2; hidden outside Music / Music Video and while the musicStudio flag is off
       c('music.loopBrowser'), // REACH-02; Library audio loops; same visibility as Plugins
       c('music.performance'), // DAW-E6c performance panel; same visibility as Plugins

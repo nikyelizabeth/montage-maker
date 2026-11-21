@@ -182,6 +182,7 @@ import { registerExchangeIpc } from './exchangeIpc'
 import { registerBurnAudioCdIpc } from './burnAudioCdIpc'
 import { registerBurnDataDiscIpc } from './burnDataDiscIpc'
 import { registerTrackTransferIpc } from './trackTransfer'
+import { registerFxPresetIpc } from './fxPresets'
 import { registerTrackPresetIpc } from './trackPresetStore'
 import { registerMixTemplateIpc } from './mixerSnapshotTemplateStore'
 import { registerInterchangeIpc } from './interchange/ipc'
@@ -2542,6 +2543,29 @@ function registerIpc(): void {
   const mainProtected = (): boolean => keyring.unlockedIds().length > 0 || editorProject?.protectedProject !== false
   registerTrackPresetIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle }, mainProtected })
   registerMixTemplateIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle }, mainProtected })
+  // FX-W1: effect stacks / transition sets / looks (profile store; same data key as other presets).
+  {
+    const fxFilters = [{ name: 'Effect preset', extensions: ['json'] }]
+    const owner = (e: unknown): BrowserWindow | null => BrowserWindow.fromWebContents((e as IpcMainInvokeEvent).sender)
+    registerFxPresetIpc(handle, {
+      decoy: inDecoy,
+      dir: () => app.getPath('userData'),
+      crypto: { encrypted: isEncrypted, key: getDataKeyHandle },
+      newId: () => `fx-${randomUUID()}`,
+      pickImport: async (e) => {
+        const win = owner(e)
+        const opts = { title: 'Import an effect preset', filters: fxFilters, properties: ['openFile' as const] }
+        const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts)
+        return r.canceled ? null : (r.filePaths[0] ?? null)
+      },
+      pickExport: async (e, defaultPath) => {
+        const win = owner(e)
+        const opts = { title: 'Export the effect preset', defaultPath, filters: fxFilters }
+        const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts)
+        return r.canceled ? null : (r.filePath ?? null)
+      }
+    })
+  }
   registerInterchangeIpc(handle)
   // DAW-D3 cp1c2b: the production MIDI capture host. Everything it needs (routes, tempo, clock position, project identity, lock
   // epoch, protection scope) is resolved here in main; the window only names intents and track ids. Available only behind musicStudio.

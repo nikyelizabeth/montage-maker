@@ -1,7 +1,13 @@
-# FIX-QA-1.6.13-mixer-tokens-music
-Agent: cursor
+# 3715c1b-FIX-insert-editor-device-backend-rate
+
+Journey status: Music Studio › mixer › hardware insert: shared-mode warning and the "measured at another rate" warning show as soon as the editor opens; no journey stage regressed.
+
+Agent: claude-opus
 Result: done
 
-Re-promoted after completion. Verified `ba5af79ad` is an ancestor of HEAD (`git merge-base --is-ancestor` exit 0). `HEAD:src/renderer/src/components/music/mixer.css` blob equals `ba5af79ad:...` (`a0eb2599a`). Re-ran `npm run typecheck` (clean) and `npm run qa:ui -- --static`: design-tokens **pass** (Checks 5 | pass 4 | fail 0 | untested 1 harness-under-static | blocking 1 expected). No product or baseline change this session. Gallery still leave-to-hold (`3801z2c`).
+Full report: planning/reports/3715c1b-FIX-insert-editor-device-backend-rate.md
 
-Full report: `planning/reports/FIX-QA-1.6.13-mixer-tokens-music.md`
+- New read-only `useOpenDevice` (listens to `audio:state` only); `InsertStrip` passes `deviceRate` + `deviceBackend` to `InsertEditor`.
+- hardwareInsertEditor 5/5, typecheck clean, npm test 6425 tests / 6414 pass / 0 fail / 11 skipped, build ok.
+- Harness `hw-insert-shared-warning.mjs` 9/9 PASS; shots Mirage / Light / HC at 1366x768 in planning/app/shots/hw-insert-shared-warning-*.png; help page updated with the Light shot.
+- Follow-up: 3715c1b1-UIREVIEW-3715c1b (already queued).

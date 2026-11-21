@@ -19,9 +19,12 @@ import {
   DEFAULT_CLIP_GATE,
   type ClipGate
 } from '../../../shared/montage/clipLoudness'
+import { keyActive } from '../../../shared/montage/keyOps'
 import { displayTitle } from '../../../shared/titles'
 import { Button } from '../ui/Button'
 import { Select, TextField } from '../ui/Fields'
+import { LumaKeyFields } from '../ui/LumaKeyFields'
+import { MaskFields } from '../ui/MaskFields'
 import { alternateCount } from '../../../shared/montage/alternates'
 import { listBuiltinLensProfiles } from '../../../shared/colour/builtinLensProfiles'
 import { gradeOf, hasGrade } from '../../../shared/colour/clipGrade'
@@ -349,6 +352,14 @@ export function ClipInspector({
 
       <InspectorGroup title={t('colour.lens.group.title')} hint={t('colour.lens.group.hint')} openFor={FILTER_OPEN}>
         <LensCorrectionFields scope={scope} clips={clips} coalesceKey={key} />
+      </InspectorGroup>
+
+      <InspectorGroup title="Luma key" hint="Key out dark or bright areas (preview = export). Colour key comes later." openFor={FILTER_OPEN}>
+        <ClipLumaKeyFields scope={scope} clips={clips} coalesceKey={key} />
+      </InspectorGroup>
+
+      <InspectorGroup title="Vector mask" hint="Shape masks and garbage mattes (preview = export). Separate from whole-frame overlay exclusion." openFor={FILTER_OPEN}>
+        <ClipMaskFields scope={scope} clips={clips} coalesceKey={key} />
       </InspectorGroup>
 
       <InspectorGroup title="Transition" hint="The transition into these clips" openFor={FILTER_OPEN}>
@@ -1153,6 +1164,58 @@ function LensCorrectionFields({
       ) : null}
       {clips.some((c) => hasLens(c)) ? null : <p className="muted small">{t('colour.lens.none')}</p>}
     </div>
+  )
+}
+
+function ClipLumaKeyFields({
+  scope,
+  clips,
+  coalesceKey
+}: {
+  scope: Scope
+  clips: ClipInstance[]
+  coalesceKey: (id: string) => string
+}): React.JSX.Element {
+  const keys = clips.map((c) => c.key)
+  const mixed = keys.length > 1 && keys.some((k) => JSON.stringify(k ?? null) !== JSON.stringify(keys[0] ?? null))
+  const value = mixed ? undefined : keys[0]
+  return (
+    <>
+      {mixed && <p className="muted small">Luma key differs across the selection; changing a control sets all of them.</p>}
+      <LumaKeyFields
+        testId="clip-luma-key"
+        value={keyActive(value) ? value : undefined}
+        onChange={(next, label, coalesce) => {
+          applyFields(scope, { key: next ?? null }, label, coalesce ? coalesceKey(coalesce) : undefined)
+        }}
+      />
+    </>
+  )
+}
+
+function ClipMaskFields({
+  scope,
+  clips,
+  coalesceKey
+}: {
+  scope: Scope
+  clips: ClipInstance[]
+  coalesceKey: (id: string) => string
+}): React.JSX.Element {
+  const lists = clips.map((c) => c.masks)
+  const mixed = lists.length > 1 && lists.some((m) => JSON.stringify(m ?? null) !== JSON.stringify(lists[0] ?? null))
+  const value = mixed ? undefined : lists[0]
+  return (
+    <>
+      {mixed && <p className="muted small">Masks differ across the selection; changing a control sets all of them.</p>}
+      <MaskFields
+        testId="clip-vector-mask"
+        value={value}
+        onChange={(next, label, coalesce) => {
+          applyFields(scope, { masks: next ?? null }, label, coalesce ? coalesceKey(coalesce) : undefined)
+        }}
+      />
+    </>
   )
 }
 

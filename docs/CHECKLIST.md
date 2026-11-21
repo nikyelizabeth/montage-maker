@@ -1,5 +1,10 @@
 # Checklist
 
+## 1.6.21 release checkpoint (2026-11-20)
+
+- [x] QA gate: QA-1.6.21 partial (only `health:check` failed); FIX-QA-1.6.21-health done, `health:check` OK. No QA re-run (manager gate note 2026-11-21).
+- [x] PREP-1.6.21: package and lockfile 1.6.21; What's new lists the value/speed graph, panel motion, film looks, effect presets + Preset browser; deferred items stated. Report: planning/reports/PREP-1.6.21.md.
+
 ## 1.6.20 release checkpoint (2026-11-20)
 
 - [x] QA-1.6.20 `Result: done` (planning/reports/QA-1.6.20.md): no critical/high open; qa:ui pr 731 checks, 0 fail.

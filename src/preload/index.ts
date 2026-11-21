@@ -17,6 +17,7 @@ import type { AssistantGuidedResult, AssistantStatus, AssistantSuggestResult, Mo
 import type { LocalRuntimeKind } from '../shared/models'
 import { contextBridge, ipcRenderer, webFrame, webUtils } from 'electron'
 import { insertPresetBridge } from './insertPresets'
+import { fxPresetBridge } from './fxPresets'
 import type { FolderCheck } from '../shared/setup'
 import type { WindowInfo, WindowState } from '../shared/chrome'
 import type { SystemStats } from '../shared/statusStrip'
@@ -1152,6 +1153,9 @@ const api = {
       offline: (section: unknown, clipId: string, history: unknown, refs: Record<string, string>): Promise<unknown> => ipcRenderer.invoke('audio:derive:offline', section, clipId, history, refs)
     }
   },
+
+  /** FX-W1 effect stacks / transition sets / looks (main: fxPresets.ts). Conflict preview on import; no path crosses. */
+  fxPresets: fxPresetBridge((channel, ...args) => ipcRenderer.invoke(channel, ...args)),
 
   /** Data disc burner (R12b): dialogs run in main; the window gets opaque file tokens only. Editor window only. */
   dataDisc: {

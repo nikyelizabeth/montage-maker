@@ -7,6 +7,8 @@ import { hasLens, lensKeyPart } from '../shared/colour/clipLens'
 import { userLutKeyPart } from '../shared/colour/clipUserLut'
 import { lookKey, type FilterStep } from '../shared/montage/effects'
 import { ffLook, FILTER_PIPELINE, originalLook } from '../shared/montage/filters'
+import { keyCachePart } from '../shared/montage/keyOps'
+import { masksCachePart } from '../shared/montage/maskOps'
 import type { Clip } from '../shared/timeline'
 import type { Flip, RenderSettings } from '../shared/types'
 import type { HdrSettings } from '../shared/color'
@@ -82,6 +84,12 @@ function itemKeyParts(clip: Clip, color?: ColorInfo): string[] {
   // COLOUR-lens: optical correction before grade.
   const lk = lensKeyPart(clip.lens)
   if (lk) out.push(lk)
+  // LAY-luma-key: keyed clips must not share an unkeyed segment cache entry.
+  const kk = keyCachePart(clip.key)
+  if (kk) out.push(`key:${kk}`)
+  // LAY-masks: masked clips must not share an unmasked segment cache entry.
+  const mk = masksCachePart(clip.masks)
+  if (mk) out.push(`masks:${mk}`)
   // Visual keyframes (K1c): the keys and the transform's version decide the picture.
   const vk = visualKeyframes(clip.kf)
   if (vk) out.push(`kfv:${KFV_VERSION}:${JSON.stringify(vk)}`)

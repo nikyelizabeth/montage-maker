@@ -124,6 +124,7 @@ import { SendTimelineDialog } from './components/SendTimelineDialog'
 import { NewMusicDialog } from './components/music/NewMusicDialog'
 import { AudioDeviceSetup } from './components/music/AudioDeviceSetup'
 import { PluginBrowser } from './components/music/PluginBrowser'
+import { FxPresetBrowser } from './components/FxPresetBrowser'
 import { PerformancePanel } from './components/music/PerformancePanel'
 import { parseWorkspaceMode, studioWindowPlan, switchStudioLayouts, workspaceView, type WorkspaceMode } from '../../shared/workspaceMode'
 import { StudioNotice } from './components/StudioNotice'
@@ -375,6 +376,7 @@ export default function App(): React.JSX.Element {
   const [newMusicAsk, setNewMusicAsk] = useState<{ sampleRate?: number } | null>(null)
   const [showAudioSetup, setShowAudioSetup] = useState(false)
   const [showPlugins, setShowPlugins] = useState(false)
+  const [showFxPresetBrowser, setShowFxPresetBrowser] = useState(false)
   const [showPerformance, setShowPerformance] = useState(false) // DAW-E6c
   const [showRenderMix, setShowRenderMix] = useState(false)
   const [showPictureOutput, setShowPictureOutput] = useState(false)
@@ -2153,6 +2155,7 @@ export default function App(): React.JSX.Element {
     'file.new': { run: newProject },
     'file.newMusic': { run: newMusicProject },
     'music.pluginBrowser': { run: () => setShowPlugins(true) },
+    'fx.openPresetBrowser': { run: () => setShowFxPresetBrowser(true) },
     'music.performance': { run: () => setShowPerformance(true) },
     'music.exportWav': { run: () => setShowRenderMix(true) },
     'music.addAudio': { run: () => void pickAndImportAudio().then((m) => m && setNotice(m)) },
@@ -3221,6 +3224,7 @@ export default function App(): React.JSX.Element {
             <PluginBrowser />
           </UiDialog>
         )}
+        {showFxPresetBrowser ? <FxPresetBrowser onClose={() => setShowFxPresetBrowser(false)} /> : null}
         {showPerformance && (
           <UiDialog title="Performance" size="L" onClose={() => setShowPerformance(false)} actions={<button onClick={() => setShowPerformance(false)}>Close</button>}>
             <PerformancePanel />

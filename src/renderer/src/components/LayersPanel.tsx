@@ -19,10 +19,14 @@ import { OVERLAY_PRESETS, PRESET_KINDS, PRESET_LOOP } from '../../../shared/mont
 import { displayTitle } from '../../../shared/titles'
 import type { LayerPreset, Project } from '../../../shared/types'
 import { activePreview } from '../preview/active'
-import { addLayerFiles, addPreset, addShape, editLayers, layerProblem, selectLayer, setLayer, targetFraction, useLayerSelection } from '../store/layers'
+import { adjustmentGradeOf, isAdjustmentLayer } from '../../../shared/montage/adjustmentLayers'
+import { addAdjustmentLayer, addLayerFiles, addPreset, addShape, editLayers, layerProblem, selectLayer, setLayer, targetFraction, useLayerSelection } from '../store/layers'
 import * as store from '../store/project'
 import { useSelection } from '../store/selection'
 import { BLEND_LABELS, OverlayRuleFields } from './OverlayRuleFields'
+import { AddAdjustmentButton, AdjustmentGradeFields } from '../ui/AdjustmentGradeFields'
+import { LumaKeyFields } from '../ui/LumaKeyFields'
+import { MaskFields } from '../ui/MaskFields'
 
 const SHAPES: { type: ShapeType; label: string }[] = [
   { type: 'rect', label: 'Rectangle' },
@@ -48,6 +52,7 @@ export function layerWarnings(p: Project): string[] {
 }
 
 function kindIcon(p: Project, l: Layer): string {
+  if (isAdjustmentLayer(l)) return '◐'
   if (l.preset) return '✦'
   if (l.shape) return '◆'
   const m = layerItem(p, l)
@@ -78,6 +83,7 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
         <button title="Choose a picture, GIF or video to lay over the whole montage (transparent PNGs and videos keep their transparency)" onClick={() => void add()}>
           Add picture or video…
         </button>
+        <AddAdjustmentButton onClick={() => addAdjustmentLayer()} />
         <select
           aria-label="Add a shape"
           title="Add a rectangle, ellipse, line or other shape as a new overlay layer"
@@ -212,6 +218,29 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
   )
 }
 
+/** The "Shows on" choices: whole frame, every panel, the layer's own clip and the selected clip. */
+function layerScopeOptions(
+  scenes: Project['arrangement']['scenes'],
+  l: Layer,
+  places: ReturnType<typeof clipPlaces>,
+  selectedClip: string | undefined,
+  clipName: (id: string) => string
+): { value: string; label: string }[] {
+  const out: { value: string; label: string }[] = [{ value: 'frame', label: 'Whole frame' }]
+  const content = scenes.filter((s) => !s.card)
+  content.forEach((s, si) =>
+    [...s.panels]
+      .sort((a, b) => a.index - b.index)
+      .forEach((sp) => out.push({ value: `${s.id}|${sp.index}`, label: content.length > 1 ? `Scene ${si + 1}, panel ${sp.index + 1}` : `Panel ${sp.index + 1}` }))
+  )
+  // Panels of inserted scenes (they have their own).
+  for (const s of scenes)
+    if (s.card) for (const sp of [...s.panels].sort((a, b) => a.index - b.index)) out.push({ value: `${s.id}|${sp.index}`, label: `${insertedLabel(s)} at ${formatTime(s.start)}, panel ${sp.index + 1}` })
+  if (l.target === 'clip' && l.clip) out.push({ value: `clip|${l.clip}`, label: `Clip: ${clipName(l.clip)}` })
+  if (selectedClip && selectedClip !== l.clip && places.has(selectedClip)) out.push({ value: `clip|${selectedClip}`, label: `Selected clip: ${clipName(selectedClip)}` })
+  return out
+}
+
 function LayerInspector({ project: p, layer: l, presets, onPresets }: { project: Project; layer: Layer; presets: LayerPreset[]; onPresets: (presets: LayerPreset[]) => void }): React.JSX.Element {
   const [keepAspect, setKeepAspect] = useState(true)
   const [presetName, setPresetName] = useState('')
@@ -280,18 +309,9 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
   )
 
   const scopeValue = l.target === 'frame' ? 'frame' : l.target === 'clip' ? `clip|${l.clip}` : `${l.scene}|${l.panel}`
-  const scopeOptions: { value: string; label: string }[] = [{ value: 'frame', label: 'Whole frame' }]
-  const content = scenes.filter((s) => !s.card)
-  content.forEach((s, si) =>
-    [...s.panels]
-      .sort((a, b) => a.index - b.index)
-      .forEach((sp) => scopeOptions.push({ value: `${s.id}|${sp.index}`, label: content.length > 1 ? `Scene ${si + 1}, panel ${sp.index + 1}` : `Panel ${sp.index + 1}` }))
-  )
-  // Panels of inserted scenes (they have their own).
-  for (const s of scenes)
-    if (s.card) for (const sp of [...s.panels].sort((a, b) => a.index - b.index)) scopeOptions.push({ value: `${s.id}|${sp.index}`, label: `${insertedLabel(s)} at ${formatTime(s.start)}, panel ${sp.index + 1}` })
-  if (l.target === 'clip' && l.clip) scopeOptions.push({ value: `clip|${l.clip}`, label: `Clip: ${clipName(l.clip)}` })
-  if (selectedClip && selectedClip !== l.clip && places.has(selectedClip)) scopeOptions.push({ value: `clip|${selectedClip}`, label: `Selected clip: ${clipName(selectedClip)}` })
+  const scopeOptions = layerScopeOptions(scenes, l, places, selectedClip, clipName)
+  /** Word for what the layer's times count from. */
+  const scopeWord = l.target === 'clip' ? 'clip' : l.target === 'panel' ? 'scene' : 'montage'
 
   return (
     <div className="layer-inspector">
@@ -343,7 +363,7 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
           min: 0,
           step: 0.1,
           unit: 's',
-          title: `Seconds from the start of the ${l.target === 'clip' ? 'clip' : l.target === 'panel' ? 'scene' : 'montage'} when the layer appears (0 or more)`
+          title: `Seconds from the start of the ${scopeWord} when the layer appears (0 or more)`
         })}
         {num('Length', sec(l.duration), (v) => set({ duration: Math.max(0.05, v) }, 'Layer length', 'duration'), {
           min: 0.05,
@@ -368,8 +388,8 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
           disabled={locked || span <= l.start}
           title={tip(
             span <= l.start
-              ? `The layer starts after the end of its ${l.target === 'clip' ? 'clip' : l.target === 'panel' ? 'scene' : 'montage'}`
-              : `Make the layer last until the end of its ${l.target === 'clip' ? 'clip' : l.target === 'panel' ? 'scene' : 'montage'}`
+              ? `The layer starts after the end of its ${scopeWord}`
+              : `Make the layer last until the end of its ${scopeWord}`
           )}
           onClick={() => set({ duration: sec(span - l.start) }, 'Layer to the end')}
         >
@@ -451,20 +471,44 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
         )}
       </div>
       {slider('Rotation', l.rotation ?? 0, -180, 180, 1, `${l.rotation ?? 0}°`, (v) => set({ rotation: v || undefined }, 'Rotate layer', 'rotation'), 'Turn the layer, −180° to 180°')}
-      {slider('Opacity', l.opacity ?? 1, 0, 1, 0.01, `${Math.round((l.opacity ?? 1) * 100)}%`, (v) => set({ opacity: v < 1 ? v : undefined }, 'Layer opacity', 'opacity'), 'How solid the layer is, 0–100 %; lower lets the montage show through')}
+      {slider('Opacity', l.opacity ?? 1, 0, 1, 0.01, `${Math.round((l.opacity ?? 1) * 100)}%`, (v) => set({ opacity: v < 1 ? v : undefined }, 'Layer opacity', 'opacity'), isAdjustmentLayer(l) ? 'How strongly the grade mixes with the picture beneath, 0–100 %' : 'How solid the layer is, 0–100 %; lower lets the montage show through')}
       {slider('Fade in', l.fadeIn ?? 0, 0, 3, 0.05, `${(l.fadeIn ?? 0).toFixed(2)} s`, (v) => set({ fadeIn: v || undefined }, 'Layer fade in', 'fadeIn'), 'Seconds the layer takes to fade in when it appears, 0–3')}
       {slider('Fade out', l.fadeOut ?? 0, 0, 3, 0.05, `${(l.fadeOut ?? 0).toFixed(2)} s`, (v) => set({ fadeOut: v || undefined }, 'Layer fade out', 'fadeOut'), 'Seconds the layer takes to fade out before it ends, 0–3')}
 
-      <label className="field">
-        <span>Blend</span>
-        <select value={l.blend ?? 'normal'} disabled={locked} title={tip('How the layer mixes with the picture under it; Normal simply covers it')} onChange={(e) => set({ blend: e.target.value === 'normal' ? undefined : (e.target.value as BlendMode) }, 'Layer blend')}>
-          {(Object.keys(BLEND_LABELS) as BlendMode[]).map((b) => (
-            <option key={b} value={b}>
-              {BLEND_LABELS[b]}
-            </option>
-          ))}
-        </select>
-      </label>
+      {isAdjustmentLayer(l) ? (
+        <AdjustmentGradeFields
+          grade={adjustmentGradeOf(l)}
+          locked={locked}
+          onChange={(grade, label, coalesce) => set({ grade }, label, coalesce)}
+        />
+      ) : (
+        <label className="field">
+          <span>Blend</span>
+          <select value={l.blend ?? 'normal'} disabled={locked} title={tip('How the layer mixes with the picture under it; Normal simply covers it')} onChange={(e) => set({ blend: e.target.value === 'normal' ? undefined : (e.target.value as BlendMode) }, 'Layer blend')}>
+            {(Object.keys(BLEND_LABELS) as BlendMode[]).map((b) => (
+              <option key={b} value={b}>
+                {BLEND_LABELS[b]}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+
+      {!isAdjustmentLayer(l) && (
+        <LumaKeyFields
+          testId="layer-luma-key"
+          value={l.key}
+          disabled={locked}
+          onChange={(key, label, coalesce) => set({ key }, label, coalesce)}
+        />
+      )}
+
+      <MaskFields
+        testId="layer-vector-mask"
+        value={l.masks}
+        disabled={locked}
+        onChange={(masks, label, coalesce) => set({ masks }, label, coalesce)}
+      />
 
       {l.shape && <ShapeFields shape={l.shape} locked={locked} onChange={(shape, coalesce) => set({ shape }, 'Shape style', coalesce ? 'shape' : undefined)} />}
       {l.preset && <PresetFields preset={l.preset} locked={locked} onChange={(preset, coalesce) => set({ preset }, 'Preset settings', coalesce ? 'preset' : undefined)} />}

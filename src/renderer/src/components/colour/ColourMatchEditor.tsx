@@ -1,5 +1,6 @@
 /**
- * COLOUR-C3: match selected clip(s) to a reference clip (Lab mean/std → editable GradeSpec).
+ * COLOUR-C3 + LAY-shot-match: match selected clip(s) to a reference, or match other
+ * panels in the scene to the selection (compositing). Lab mean/std → editable GradeSpec.
  * Samples Library thumbnails locally; one undo via clip.matchColour oplayer batch.
  */
 import { useMemo, useState } from 'react'
@@ -8,11 +9,15 @@ import { locate, refKey } from '../../../../shared/montage/edit'
 import type { ClipInstance } from '../../../../shared/montage/model'
 import type { MediaItem, Project } from '../../../../shared/types'
 import {
-  labStatsArgs,
   labStatsFromRgba8,
   type LabChannelStats,
   type MatchFrame
 } from '../../../../shared/colour/colourMatch'
+import {
+  buildShotMatchOps,
+  otherPanelLeadClipRefs,
+  SHOT_MATCH_BATCH_LABEL
+} from '../../../../shared/colour/shotMatch'
 import { Button } from '../../ui/Button'
 import { Select, Slider } from '../../ui/Fields'
 import { InfoTip } from '../InfoTip'
@@ -76,6 +81,36 @@ function sceneClipOptions(
   return out
 }
 
+/** LAY-shot-match: the focus clip is the look reference; other panels in its scene become targets. Returns the note to show. */
+async function matchOthersToFocus(project: Project, focus: ClipRef, strength: number): Promise<string> {
+  const targetsOther = otherPanelLeadClipRefs(project.arrangement, focus)
+  if (!targetsOther.length) return 'Need another panel in this scene to match.'
+  const refLocated = locate(project.arrangement, focus)
+  const refItem = refLocated ? mediaOf(project, refLocated.clip) : undefined
+  if (!refItem?.path) return 'Reference media is missing.'
+  const refFrame = await frameFromPath(refItem.path)
+  if (!refFrame) return 'Could not sample the reference picture.'
+  const refStats = labStatsFromRgba8(refFrame, 2)
+  if (refStats.n < 1) return 'Reference sample was empty.'
+  const pairs: { target: ClipRef; source: LabChannelStats; reference: LabChannelStats }[] = []
+  for (const r of targetsOther) {
+    const l = locate(project.arrangement, r)
+    if (!l) continue
+    const item = mediaOf(project, l.clip)
+    if (!item?.path) continue
+    const frame = await frameFromPath(item.path)
+    if (!frame) continue
+    const src = labStatsFromRgba8(frame, 2)
+    if (src.n < 1) continue
+    pairs.push({ target: r, source: src, reference: refStats })
+  }
+  const ops = buildShotMatchOps(pairs, strength)
+  if (!ops.length) return 'Could not sample the other panel clip(s).'
+  const result = applyProjectOps({ v: OPS_VERSION, label: SHOT_MATCH_BATCH_LABEL, ops }, 'user')
+  if (!result.ok) return result.error || 'Match failed.'
+  return `Matched ${ops.length} other panel${ops.length === 1 ? '' : 's'} to this look at ${strength}%. Undo restores the previous grade.`
+}
+
 export function ColourMatchEditor({
   targets,
   targetRefs
@@ -93,7 +128,7 @@ export function ColourMatchEditor({
   const options = useMemo(() => sceneClipOptions(project, exclude), [project, exclude])
   const effectiveRefKey = refKeySel || options[0]?.value || ''
 
-  const runMatch = async (mode: 'reference' | 'scene'): Promise<void> => {
+  const runMatch = async (mode: 'reference' | 'scene' | 'others'): Promise<void> => {
     if (busy) return
     setBusy(true)
     setNote(null)
@@ -102,6 +137,17 @@ export function ColourMatchEditor({
         setNote('Select a clip to match.')
         return
       }
+      if (strength <= 0) {
+        setNote('Strength is 0% — nothing changed.')
+        return
+      }
+
+      // LAY-shot-match: selection is the look reference; other panels in the scene become targets.
+      if (mode === 'others') {
+        setNote(await matchOthersToFocus(project, targetRefs[0]!, strength))
+        return
+      }
+
       let ref: ClipRef | null = null
       if (mode === 'reference') {
         const opt = options.find((o) => o.value === effectiveRefKey)
@@ -150,8 +196,7 @@ export function ColourMatchEditor({
         return
       }
 
-      const ops: { id: string; op: string; args: Record<string, unknown> }[] = []
-      let i = 0
+      const pairs: { target: ClipRef; source: LabChannelStats; reference: LabChannelStats }[] = []
       for (const r of targetRefs) {
         const l = locate(project.arrangement, r)
         if (!l) continue
@@ -161,23 +206,11 @@ export function ColourMatchEditor({
         if (!frame) continue
         const src: LabChannelStats = labStatsFromRgba8(frame, 2)
         if (src.n < 1) continue
-        ops.push({
-          id: `m${i++}`,
-          op: 'clip.matchColour',
-          args: {
-            refs: [r],
-            strength,
-            source: labStatsArgs(src),
-            reference: labStatsArgs(refStats)
-          }
-        })
+        pairs.push({ target: r, source: src, reference: refStats })
       }
+      const ops = buildShotMatchOps(pairs, strength)
       if (!ops.length) {
         setNote('Could not sample the selected clip(s).')
-        return
-      }
-      if (strength <= 0) {
-        setNote('Strength is 0% — nothing changed.')
         return
       }
       const result = applyProjectOps({ v: OPS_VERSION, label: 'Match colour', ops }, 'user')
@@ -192,12 +225,18 @@ export function ColourMatchEditor({
   }
 
   return (
-    <div className="inspector-fieldset" data-testid="clip-colour-match" style={{ marginTop: 12 }}>
+    <div
+      className="inspector-fieldset"
+      data-testid="clip-colour-match"
+      data-shot-match="1"
+      style={{ marginTop: 12 }}
+    >
       <div className="row gap" style={{ alignItems: 'center' }}>
-        <span className="muted small">Match colour</span>
+        <span className="muted small">Match colour / shot match</span>
         <InfoTip topic="match colour">
-          Match the selected clip to a reference clip using Lab colour statistics. Writes editable grade
-          controls (not a baked look). Strength 0% does nothing. Help: Colour correction.
+          Match the selected clip to a reference, or match other panels in this scene to the
+          selection (shot match for multi-panel compositing). Uses Lab colour statistics and writes
+          editable grade controls (not a baked look). Strength 0% does nothing. Help: Shot matching.
         </InfoTip>
       </div>
       <Select
@@ -241,6 +280,15 @@ export function ColourMatchEditor({
           onClick={() => void runMatch('scene')}
         >
           Match scene panels
+        </Button>
+        <Button
+          type="button"
+          data-testid="clip-shot-match-others"
+          disabled={busy}
+          title="Keep this clip’s look; match the lead clip of every other panel in the scene to it"
+          onClick={() => void runMatch('others')}
+        >
+          Match others to this
         </Button>
       </div>
       {note ? (

@@ -13,12 +13,21 @@ import { classify } from './scan'
 import { renderCacheDir } from './storage'
 import { presetFrames, renderTextImages } from './textRender'
 import { extraMediaPaths } from '../shared/montage/background'
+import {
+  adjustmentGradeOf,
+  isAdjustmentLayer
+} from '../shared/montage/adjustmentLayers'
+import { FF_BLEND } from '../shared/montage/blendOps'
+import { filterPath } from '../shared/jpeg2000'
+import { ffLumaKeySuffix, keyActive } from '../shared/montage/keyOps'
+import { ffMasksSuffix, masksActive, masksGeQCapable } from '../shared/montage/maskOps'
 import { parseResolution } from '../shared/montage/layouts'
 import { blendOf, clipToPanel, placeLayers, rotatedOrigin, shapeScale, shapeSvg, type PlacedLayer } from '../shared/montage/layers'
 import type { Arrangement, BlendMode, OverlayPreset } from '../shared/montage/model'
 import { presetLoopFrames } from '../shared/montage/overlayPresets'
 import { placeTexts, scrollCropExpr, scrollOf, textScale, type PlacedText } from '../shared/montage/text'
 import type { MediaItem, Project, TextJob } from '../shared/types'
+import { ensureGradeCube } from './gradeCubes'
 
 /**
  * Overlay layers in the export: stills and shapes are drawn once at their box size (sharp), moving
@@ -150,6 +159,11 @@ export async function layersPlan(
   const shared = new Map<string, { k: number; users: number[] }>()
   let count = 0
   chains.forEach((c, i) => {
+    if (c.adjustment) {
+      // No media input — graph grades a crop of the picture beneath.
+      at[i] = -1
+      return
+    }
     if (typeof c.input === 'string') {
       let sh = shared.get(c.input)
       if (!sh) {
@@ -185,6 +199,37 @@ export async function layersPlan(
         const next = g === groups.length - 1 ? '[olv]' : `[olb${g}]`
         let c: Timed & { blend: BlendMode } = group[0]
         let top: string
+        // LAY-adjustment: crop under → lut3d → opacity/mask alpha → overlay back (below-only).
+        if (group.length === 1 && group[0].adjustment) {
+          const adj = group[0]
+          const a = adj.adjustment!
+          const on = shown(adj)
+          parts.push(`${cur}split[olu${g}][olk${g}]`)
+          cur = `[olu${g}]`
+          const op = Math.max(0, Math.min(1, a.opacity))
+          const steps = [
+            `trim=start_frame=${adj.f0}:end_frame=${adj.f1}`,
+            `crop=${adj.w}:${adj.h}:${adj.x}:${adj.y}`,
+            ...(hdr ? [outputToSdr(hdr)] : []),
+            'format=gbrp',
+            ...(a.cube ? [`lut3d=file=${filterPath(a.cube)}`] : []),
+            'format=rgba',
+            ...(op < 1 ? [`colorchannelmixer=aa=${n6(op)}`] : [])
+          ]
+          const maskBody = a.maskSuffix.startsWith(',') ? a.maskSuffix.slice(1) : a.maskSuffix
+          if (maskBody) steps.push(maskBody)
+          parts.push(`[olk${g}]${steps.join(',')}[olx${g}]`)
+          top = `[olx${g}]`
+          if (hdr) {
+            parts.push(`${top}${graphicsToOutput(hdr, 'yuva444p10le')}[olh${g}]`)
+            top = `[olh${g}]`
+          }
+          parts.push(
+            `${cur}${top}overlay=x=${adj.x}:y=${adj.y}:eof_action=pass:repeatlast=0${hdr ? ':format=yuv420p10' : ''}:enable='${on}'${next}`
+          )
+          cur = next
+          return
+        }
         if (group.length === 1) top = laid(group[0])
         else {
           // Chains that don't touch, drawn on one transparent canvas over their bounds.
@@ -211,9 +256,10 @@ export async function layersPlan(
           parts.push(`${top}split[olc${g}][ola${g}]`, `[ola${g}]alphaextract[olm${g}]`, `[olc${g}]format=gbrp[olg${g}]`)
           if (c.blend === 'add') {
             // Canvas 'lighter': the layer's light weighted by its transparency, added (clipped at white).
-            parts.push(`[olg${g}][olm${g}]alphamerge,premultiply=inplace=1,format=gbrp[olp${g}]`, `[olr${g}][olp${g}]blend=all_mode=addition:enable='${on}',format=rgba[olx${g}]`)
+            parts.push(`[olg${g}][olm${g}]alphamerge,premultiply=inplace=1,format=gbrp[olp${g}]`, `[olr${g}][olp${g}]blend=all_mode=${FF_BLEND.add}:enable='${on}',format=rgba[olx${g}]`)
           } else {
-            parts.push(`[olr${g}][olg${g}]blend=all_mode=${c.blend}:enable='${on}',format=gbrap[olx0${g}]`, `[olx0${g}][olm${g}]alphamerge,format=rgba[olx${g}]`)
+            // Shared FF_BLEND map (LAY-blend): same names as background stackJob.
+            parts.push(`[olr${g}][olg${g}]blend=all_mode=${FF_BLEND[c.blend]}:enable='${on}',format=gbrap[olx0${g}]`, `[olx0${g}][olm${g}]alphamerge,format=rgba[olx${g}]`)
           }
           top = `[olx${g}]`
         }
@@ -237,6 +283,11 @@ interface Chain extends Timed {
   /** The chain from the input's label. */
   chain: (src: string) => string
   blend: BlendMode
+  /**
+   * LAY-adjustment: grade the picture under the box (no media input). `cube` may be '' for
+   * identity grade (opacity/mask still apply). Graph builder must not call `chain`/`laid`.
+   */
+  adjustment?: { cube: string; opacity: number; maskSuffix: string }
 }
 
 /**
@@ -268,11 +319,96 @@ async function presetClip(p: OverlayPreset, w: number, h: number, F: number, nam
   return file
 }
 
+/** LAY-adjustment: no media — the graph grades a crop of the picture beneath. */
+async function adjustmentInput(pl: PlacedLayer, W: number, H: number, work: string): Promise<Chain | null> {
+  const { layer: l, box } = pl
+  const cut = pl.clip ?? { x: 0, y: 0, w: W, h: H }
+  const c = clipToPanel(box.x, box.y, box.w, box.h, cut)
+  if (!c) return null
+  const cube = await ensureGradeCube(work, adjustmentGradeOf(l))
+  const op = l.opacity ?? 1
+  const maskSuffix =
+    masksActive(l.masks) && masksGeQCapable(l.masks) ? ffMasksSuffix(l.masks) : ''
+  // Identity grade + full opacity + no mask: skip (no picture change).
+  if (!cube && op >= 1 && !maskSuffix) return null
+  return {
+    input: [],
+    chain: () => '',
+    x: c.x,
+    y: c.y,
+    w: c.w,
+    h: c.h,
+    f0: pl.f0,
+    f1: pl.f1,
+    blend: 'normal',
+    adjustment: { cube, opacity: Math.max(0, Math.min(1, op)), maskSuffix }
+  }
+}
+
+/** Luma-key then vector-mask filter steps (same params as the preview), in graph order. */
+function keyMaskSteps(l: PlacedLayer['layer']): string[] {
+  const out: string[] = []
+  // LAY-luma-key: shared softstep on alpha before opacity/fades.
+  if (keyActive(l.key)) {
+    const key = ffLumaKeySuffix(l.key)
+    if (key) out.push(key.slice(1))
+  }
+  // LAY-masks vector shapes (distinct from panel-exclusion drawbox holes).
+  if (masksActive(l.masks) && masksGeQCapable(l.masks)) {
+    const mask = ffMasksSuffix(l.masks)
+    if (mask) out.push(mask.slice(1))
+  }
+  return out
+}
+
+/** Steps that read a still image or a drawn shape from a PNG written into `work`. */
+async function stillSteps(pl: PlacedLayer, F: number, W: number, H: number, work: string): Promise<{ input: string[]; steps: string[] }> {
+  const { layer: l, box, item } = pl
+  const n = pl.f1 - pl.f0
+  const png = path.join(work, `layer_${pl.index}.png`)
+  if (l.shape) {
+    const svg = shapeSvg(l.shape, box.w, box.h, shapeScale(W, H))
+    await sharp(Buffer.from(svg), { density: 72 }).resize(box.w, box.h, { fit: 'fill' }).png().toFile(png)
+  } else {
+    const img = await openImage(item!.path)
+    await img.ensureAlpha().resize(box.w, box.h, { fit: 'fill' }).png().toFile(png)
+  }
+  return {
+    input: ['-loop', '1', '-framerate', String(F), '-t', n6(n / F + 1 / F), '-i', png],
+    steps: ['setpts=PTS-STARTPTS', `trim=end_frame=${n}`, 'format=rgba']
+  }
+}
+
+/** Steps that decode a video / GIF layer file (alpha decoder, HDR to SDR, loop / freeze, fps). */
+function movingSteps(pl: PlacedLayer, F: number, colors?: Map<string, ColorInfo>): { input: string[]; steps: string[] } {
+  const { layer: l, box } = pl
+  const item = pl.item!
+  const n = pl.f1 - pl.f0
+  const steps: string[] = []
+  const end = l.end ?? 'loop'
+  const inPoint = l.in ?? 0
+  const gif = item.kind === 'gif'
+  const decoder = alphaDecoder({ videoCodec: item.codec ?? null, alpha: !!item.alpha })
+  const seek = !gif && inPoint > 0 ? ['-ss', n6(inPoint)] : []
+  const input = [...(end === 'loop' ? ['-stream_loop', '-1'] : []), ...(gif ? ['-ignore_loop', '1'] : []), ...seek, ...decoder, '-i', item.path]
+  steps.push('setpts=PTS-STARTPTS')
+  // An HDR video layer is converted to SDR before it is cut to its box (SDR layers: nothing added).
+  const hdrIn = !gif ? colors?.get(item.path) : undefined
+  if (needsConversion(hdrIn)) steps.push(`${shrinkForTonemap(box.w, box.h)}${toSdr(hdrIn)}`)
+  if (gif && inPoint > 0) steps.push(`trim=start=${n6(inPoint)}`, 'setpts=PTS-STARTPTS')
+  // Nearest rounding, as for clips: frame k shows the clip at layerSourceTime(k).
+  steps.push(`fps=${F}`)
+  if (end === 'freeze') steps.push('tpad=stop=-1:stop_mode=clone')
+  steps.push(`trim=end_frame=${n}`, 'format=rgba', `scale=${box.w}:${box.h}:flags=bicubic`)
+  return { input, steps }
+}
+
 async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work: string, preset?: string, colors?: Map<string, ColorInfo>): Promise<Chain | null> {
   const { layer: l, box, item } = pl
   const n = pl.f1 - pl.f0
   const D = n / F
   const blend = blendOf(l)
+  if (isAdjustmentLayer(l)) return adjustmentInput(pl, W, H, work)
   const rot = ((l.rotation ?? 0) % 360 + 360) % 360
   const o = rotatedOrigin(box, rot)
   let x = o.x
@@ -301,6 +437,7 @@ async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work
     steps.push('format=rgba', 'setsar=1')
     if (rot) steps.push(`rotate=${n6((rot * Math.PI) / 180)}:ow=${o.w}:oh=${o.h}:c=none:bilinear=1`)
     if (crop) steps.push(crop.slice(1))
+    steps.push(...keyMaskSteps(l))
     const op = l.opacity ?? 1
     if (op < 1) steps.push(`colorchannelmixer=aa=${n6(Math.max(0, op))}`)
     const c: Chain = {
@@ -322,37 +459,15 @@ async function layerInput(pl: PlacedLayer, F: number, W: number, H: number, work
     // The loop runs on the montage's clock (as in the preview), so the layer starts mid-loop.
     input = preset
     steps.push(`trim=start_frame=${pl.f0}:end_frame=${pl.f1}`, 'setpts=PTS-STARTPTS', 'format=rgba')
-  } else if (!moving) {
-    const png = path.join(work, `layer_${pl.index}.png`)
-    if (l.shape) {
-      const svg = shapeSvg(l.shape, box.w, box.h, shapeScale(W, H))
-      await sharp(Buffer.from(svg), { density: 72 }).resize(box.w, box.h, { fit: 'fill' }).png().toFile(png)
-    } else {
-      const img = await openImage(item!.path)
-      await img.ensureAlpha().resize(box.w, box.h, { fit: 'fill' }).png().toFile(png)
-    }
-    input = ['-loop', '1', '-framerate', String(F), '-t', n6(D + 1 / F), '-i', png]
-    steps.push('setpts=PTS-STARTPTS', `trim=end_frame=${n}`, 'format=rgba')
   } else {
-    const end = l.end ?? 'loop'
-    const inPoint = l.in ?? 0
-    const gif = item.kind === 'gif'
-    const decoder = alphaDecoder({ videoCodec: item.codec ?? null, alpha: !!item.alpha })
-    const seek = !gif && inPoint > 0 ? ['-ss', n6(inPoint)] : []
-    input = [...(end === 'loop' ? ['-stream_loop', '-1'] : []), ...(gif ? ['-ignore_loop', '1'] : []), ...seek, ...decoder, '-i', item.path]
-    steps.push('setpts=PTS-STARTPTS')
-    // An HDR video layer is converted to SDR before it is cut to its box (SDR layers: nothing added).
-    const hdrIn = !gif ? colors?.get(item.path) : undefined
-    if (needsConversion(hdrIn)) steps.push(`${shrinkForTonemap(box.w, box.h)}${toSdr(hdrIn)}`)
-    if (gif && inPoint > 0) steps.push(`trim=start=${n6(inPoint)}`, 'setpts=PTS-STARTPTS')
-    // Nearest rounding, as for clips: frame k shows the clip at layerSourceTime(k).
-    steps.push(`fps=${F}`)
-    if (end === 'freeze') steps.push('tpad=stop=-1:stop_mode=clone')
-    steps.push(`trim=end_frame=${n}`, 'format=rgba', `scale=${box.w}:${box.h}:flags=bicubic`)
+    const src = !moving ? await stillSteps(pl, F, W, H, work) : movingSteps(pl, F, colors)
+    input = src.input
+    steps.push(...src.steps)
   }
   steps.push('setsar=1')
   if (rot) steps.push(`rotate=${n6((rot * Math.PI) / 180)}:ow=${o.w}:oh=${o.h}:c=none:bilinear=1`)
   if (crop) steps.push(crop.slice(1))
+  steps.push(...keyMaskSteps(l))
   const op = l.opacity ?? 1
   if (op < 1) steps.push(`colorchannelmixer=aa=${n6(Math.max(0, op))}`)
   if (l.fadeIn && l.fadeIn > 0) steps.push(`fade=t=in:st=0:d=${n6(l.fadeIn)}:alpha=1`)

@@ -1,8 +1,8 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 423,
-    "menuEntries": 243,
+    "commands": 424,
+    "menuEntries": 244,
     "withShortcut": 129,
     "localShortcuts": 131,
     "commandSearchOnly": 188,
@@ -13017,6 +13017,43 @@
           "via": "registry"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "fx.openPresetBrowser",
+      "label": "Preset browser…",
+      "shortLabel": "Presets",
+      "category": "Tools",
+      "menus": [
+        "Tools > Preset browser…"
+      ],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "workspace:montage"
+      ],
+      "commandSearch": true,
+      "nativeMenu": true,
+      "handler": "App.setShowFxPresetBrowser",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "combined": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "combined"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Menu: Tools > Preset browser…",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {

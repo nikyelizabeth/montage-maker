@@ -17,6 +17,11 @@ g.cancelAnimationFrame = (id: ReturnType<typeof setTimeout>) => clearTimeout(id)
 const RO = class { observe(): void {} disconnect(): void {} }
 ;(dom.window as unknown as Record<string, unknown>).ResizeObserver = RO
 Object.defineProperty(g, 'ResizeObserver', { value: RO, configurable: true, writable: true })
+// 3715c1b: a fake bridge whose `audio:state` broadcast the test drives (everything else answers { ok: false }).
+let emitState: (s: unknown) => void = () => {}
+const stub: unknown = new Proxy(function () {}, { get: (_t, k) => (k === 'then' ? undefined : stub), apply: () => Promise.resolve({ ok: false }) })
+const audio = new Proxy({ onState: (cb: (s: unknown) => void) => { emitState = cb; return () => {} } } as Record<string | symbol, unknown>, { get: (t, k) => (k === 'then' ? undefined : k in t ? t[k] : stub) })
+;(dom.window as unknown as Record<string, unknown>).api = new Proxy({}, { get: (_t, k) => (k === 'then' ? undefined : k === 'audio' ? audio : stub) })
 
 const { createRoot } = await import('react-dom/client')
 const { InsertEditor } = await import('../src/renderer/src/components/music/fx/InsertEditor')
@@ -158,4 +163,35 @@ test('3715c1a: shared mode warns next to Ping (icon + tooltip), exclusive / ASIO
   await act(async () => { (q('[data-testid="fx-hw-ping"]')[0] as HTMLButtonElement).click() })
   assert.equal(changes.length, 0)
   assert.equal(q('[data-testid="fx-hw-status"]')[0]!.textContent, msg)
+})
+
+test('3715c1b: InsertStrip passes the open device backend + rate: shared-mode icon and rate warning before any ping', async () => {
+  const { InsertStrip } = await import('../src/renderer/src/components/music/InsertStrip')
+  const { openDeviceOf } = await import('../src/renderer/src/components/music/useOpenDevice')
+  const { parseDeviceState } = await import('../src/shared/audioDevices')
+  // pure: only an open device with a rate counts; a driver-changed rate wins
+  assert.equal(openDeviceOf(parseDeviceState({ state: 'closed', backend: 'asio', sampleRate: 48000 })), null)
+  assert.equal(openDeviceOf(parseDeviceState({ state: 'disconnected', backend: 'wasapi-shared', sampleRate: 48000 })), null)
+  assert.equal(openDeviceOf(parseDeviceState(undefined)), null)
+  assert.deepEqual(openDeviceOf(parseDeviceState({ state: 'open', backend: 'wasapi-shared', sampleRate: 48000 })), { sampleRate: 48000, backend: 'wasapi-shared' })
+  assert.deepEqual(openDeviceOf(parseDeviceState({ state: 'open', backend: 'asio', sampleRate: 48000, sampleRateChangedTo: 44100 })), { sampleRate: 44100, backend: 'asio' })
+
+  const open = (backend: string, sampleRate: number): void => act(() => emitState({ state: 'open', backend, sampleRate, bufferFrames: 256, xruns: 0 }))
+  const strip = (params: number[]): void => act(() => root.render(h(InsertStrip, { target: 't1', name: 'Guitar', inserts: [insert(params)], sampleRate: 48000, initialOpen: 'h1' })))
+  // no device state yet: no icon (nothing pinged either)
+  strip([3, 1, 0, 0, 0, 0, 0])
+  assert.equal(q('[data-testid="fx-hw-ping"]').length, 1, 'the hardware editor is open')
+  assert.equal(q('[data-testid="fx-hw-shared-warning"]').length, 0)
+  // shared mode open: icon shows before any ping
+  open('wasapi-shared', 48000)
+  assert.equal(q('[data-testid="fx-hw-shared-warning"]').length, 1)
+  // ASIO open: none
+  open('asio', 48000)
+  assert.equal(q('[data-testid="fx-hw-shared-warning"]').length, 0)
+  // a round trip measured at 44.1 kHz while the device runs at 48 kHz: the rate warning fires in the app
+  strip([3, 1, 812, 0, 0, 0, 44100])
+  assert.match(host.textContent ?? '', /Measured at 44\.1 kHz; the device runs at 48 kHz/)
+  // device closed: back to no device info (the ping's own backend would decide again)
+  act(() => emitState({ state: 'closed' }))
+  assert.doesNotMatch(host.textContent ?? '', /the device runs at/)
 })

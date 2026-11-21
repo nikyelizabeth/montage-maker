@@ -19,6 +19,14 @@
     "blend.multiply": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject" },
     "blend.add": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject" },
     "blend.overlay": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject" },
+    "blend.darken": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject; unit map in test/blendOps.test.ts" },
+    "blend.lighten": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject; unit map in test/blendOps.test.ts" },
+    "blend.softLight": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject; unit map in test/blendOps.test.ts" },
+    "blend.hardLight": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject; unit map in test/blendOps.test.ts" },
+    "blend.difference": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject; unit map in test/blendOps.test.ts" },
+    "blend.exclusion": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject; unit map in test/blendOps.test.ts" },
+    "blend.colorDodge": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject; unit map in test/blendOps.test.ts" },
+    "blend.colorBurn": { "harness": "needs-harness", "need": "panel/layer blend option in makeProject; unit map in test/blendOps.test.ts" },
     "transform.affine": { "harness": "needs-harness", "need": "panel keyframes (x, y, scale, rotation) in makeProject; fx-m2-panel check covers panel.kf fade parity via page ops" },
     "geometry.crop": { "harness": "needs-harness", "need": "panel crop in makeProject", "existing": "P4 covers fit-to-panel only" },
     "transition.dissolve": { "harness": "needs-harness", "need": "two scenes and a transition in makeProject; compare at the join" },
@@ -30,6 +38,8 @@
     "transition.tunnel": { "harness": "needs-harness", "need": "two scenes and a transition in makeProject; compare at the join" },
     "transition.lumaWipe": { "harness": "needs-harness", "need": "two scenes and a transition in makeProject; compare at the join" },
     "transition.lumaWipeInverse": { "harness": "needs-harness", "need": "two scenes and a transition in makeProject; compare at the join" },
-    "text.render": { "harness": "needs-harness", "need": "a text script in makeProject" }
+    "text.render": { "harness": "needs-harness", "need": "a text script in makeProject" },
+    "key.luma": { "harness": "needs-harness", "need": "clip/layer/panel key option in makeProject; unit softstep in test/lumaKey.test.ts" },
+    "mask.vector": { "harness": "needs-harness", "need": "clip/layer/panel masks option in makeProject; unit coverage in test/masks.test.ts" }
   }
 }

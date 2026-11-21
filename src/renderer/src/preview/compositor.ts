@@ -7,6 +7,8 @@ import type { LensSpec } from '../../../shared/colour/lensProfile'
 import { applyLensRgba8 } from '../../../shared/colour/lensWarp'
 import { applyUserLutRgba8 } from '../../../shared/colour/userLut'
 import type { LutOrder } from '../../../shared/colour/userLut'
+import { applyLumaKeyRgba, keyActive, lumaParamsOf, type KeySpec } from '../../../shared/montage/keyOps'
+import { applyMasksRgba, masksActive, type VectorMask } from '../../../shared/montage/maskOps'
 import type { FilterStep } from '../../../shared/montage/effects'
 import { COMPOSITE } from '../../../shared/montage/blendOps'
 import { strengthOf } from '../../../shared/montage/filters'
@@ -71,6 +73,14 @@ export interface PanelPaint {
   userLutCube?: ParsedCube | null
   userLutIntensity?: number
   userLutOrder?: LutOrder
+  /** LAY-luma-key on the clip (applied after grade/LUT). */
+  key?: KeySpec
+  /** LAY-luma-key on the scene panel (applied after clip key). */
+  panelKey?: KeySpec
+  /** LAY-masks vector masks on the clip (after luma key). */
+  masks?: VectorMask[]
+  /** LAY-masks on the scene panel (after clip masks). */
+  panelMasks?: VectorMask[]
   /** Fit or Fill for this picture (Adaptive already decided). */
   fit: Exclude<FitMode, 'adaptive'>
   focusX: number
@@ -422,7 +432,11 @@ function applyGradeAndLutOnCell(
   const wantLens = Boolean(p.lens && hasLens({ lens: p.lens }))
   const wantGrade = Boolean(p.grade && hasGrade({ grade: p.grade }) && !p.gradeBypass)
   const wantLut = Boolean(p.userLutCube && (p.userLutIntensity ?? 1) > 0)
-  if (!wantLens && !wantGrade && !wantLut) return
+  const wantKey = keyActive(p.key)
+  const wantPanelKey = keyActive(p.panelKey)
+  const wantMasks = masksActive(p.masks)
+  const wantPanelMasks = masksActive(p.panelMasks)
+  if (!wantLens && !wantGrade && !wantLut && !wantKey && !wantPanelKey && !wantMasks && !wantPanelMasks) return
   try {
     const m = g.getTransform()
     const x0 = m.a * dx + m.c * dy + m.e
@@ -434,7 +448,7 @@ function applyGradeAndLutOnCell(
     const w = Math.max(1, Math.ceil(Math.abs(x1 - x0)))
     const h = Math.max(1, Math.ceil(Math.abs(y1 - y0)))
     const run = (img: ImageData): void => {
-      // Export order: lens → grade → looks(WebGL) → user LUT. Looks already drawn; lens before grade.
+      // Export order: lens → grade → looks(WebGL) → user LUT → clip luma key → panel luma key → masks.
       if (wantLens && p.lens) applyLensRgba8(img.data, img.width, img.height, p.lens)
       const order = p.userLutOrder ?? 'grade-then-lut'
       const gradeFirst = order !== 'lut-then-grade'
@@ -451,6 +465,10 @@ function applyGradeAndLutOnCell(
         lut()
         grade()
       }
+      if (wantKey && p.key) applyLumaKeyRgba(img.data, lumaParamsOf(p.key))
+      if (wantPanelKey && p.panelKey) applyLumaKeyRgba(img.data, lumaParamsOf(p.panelKey))
+      if (wantMasks && p.masks) applyMasksRgba(img.data, img.width, img.height, p.masks)
+      if (wantPanelMasks && p.panelMasks) applyMasksRgba(img.data, img.width, img.height, p.panelMasks)
     }
     if (p.gradeSplit) {
       const mid = Math.floor(w / 2)

@@ -24,6 +24,9 @@ import { normalizeEdges } from './panelEdges'
 import { normalizePanelBgs } from './panelBackground'
 import { normalizeKeyframes } from './keyframeHolders'
 import { arrangementUsesClipLoudness, CLIP_LOUDNESS_FEATURE } from './clipLoudness'
+import { arrangementUsesAdjustmentLayers, ADJUSTMENT_LAYER_FEATURE } from './adjustmentLayers'
+import { arrangementUsesLumaKey, LUMA_KEY_FEATURE } from './keyOps'
+import { arrangementUsesVectorMasks, VECTOR_MASK_FEATURE } from './maskOps'
 import { cleanMarkers } from './markers'
 import { arrangementUsesAspectReframe, ASPECT_REFRAME_FEATURE } from './aspectReframe'
 import { arrangementUsesCredits, CREDITS_FEATURE } from './credits'
@@ -66,7 +69,10 @@ export const KNOWN_FEATURES: readonly string[] = [
   'crossfade-shape',
   GENERATORS_FEATURE,
   CREDITS_FEATURE,
-  CLIP_LOUDNESS_FEATURE
+  CLIP_LOUDNESS_FEATURE,
+  LUMA_KEY_FEATURE,
+  VECTOR_MASK_FEATURE,
+  ADJUSTMENT_LAYER_FEATURE
 ]
 
 /**
@@ -110,7 +116,10 @@ export function deriveRequires(p: {
     [ASPECT_REFRAME_FEATURE, arrangementUsesAspectReframe],
     [GENERATORS_FEATURE, arrangementUsesGenerators],
     [CREDITS_FEATURE, arrangementUsesCredits],
-    [CLIP_LOUDNESS_FEATURE, arrangementUsesClipLoudness]
+    [CLIP_LOUDNESS_FEATURE, arrangementUsesClipLoudness],
+    [LUMA_KEY_FEATURE, arrangementUsesLumaKey],
+    [VECTOR_MASK_FEATURE, arrangementUsesVectorMasks],
+    [ADJUSTMENT_LAYER_FEATURE, arrangementUsesAdjustmentLayers]
   ]
   const stampArrangement = (arr: Arrangement): void => {
     for (const [feature, uses] of arrangementFeatures) if (uses(arr) && !out.includes(feature)) out.push(feature)

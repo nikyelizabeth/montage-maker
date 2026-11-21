@@ -2,7 +2,12 @@ import type { Draft } from 'immer'
 import { clearClipJL, JL_MAX, jlRefusal, setClipJL } from '../montage/jl'
 import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, setClipsDisabled, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
 import { applyClipNormalize, DEFAULT_CLIP_GATE, setClipGate } from '../montage/clipLoudness'
+import { defaultAdjustmentLayer, isAdjustmentLayer, setAdjustmentGrade } from '../montage/adjustmentLayers'
+import { cleanKey, setKey, type KeySpec } from '../montage/keyOps'
+import { cleanMasks, MASKS_JSON_MAX, setMasks, type VectorMask } from '../montage/maskOps'
 import { gradeOf, setClipGrade } from '../colour/clipGrade'
+import { cleanGradeSpec, identityGrade, type GradeSpec } from '../colour/gradeSpec'
+import { newLayerId } from '../montage/layers'
 import { cleanLabStats, matchGradeFromLab } from '../colour/colourMatch'
 import { cleanGenerator, GENERATOR_JSON_MAX, insertGeneratorClip, setClipGenerator } from '../montage/generators'
 import {
@@ -22,7 +27,7 @@ import { CONFORM_SPEED_MIN, SPEED_MAX, SPEED_MIN } from '../montage/speed'
 import { BLEND_MODES, type BackgroundRule, type BgFit } from '../montage/background'
 import { matchPanelAreas, presetAreas, SPLIT_PRESETS, type SplitPreset } from '../montage/bgAreas'
 import { addLayerTo, colorLayer, fromList, layerList, MAX_BG_LAYERS, mediaLayer, moveLayerIn, patchLayer, removeLayerFrom, splitLayers } from '../montage/bgLayers'
-import type { EffectScopes } from '../montage/effects'
+import { linkedPanels, type EffectScopes } from '../montage/effects'
 import { findKfHolder } from '../montage/keyframeHolders'
 import { cleanEasing, cleanKeys, EASING_KINDS, KF_ALLOWED, KF_PROP_NAMES, keyIndex, MAX_KEY_TIME, MAX_KEYS, type Easing, type Keyframe, type KeyframeMap, type KfKind, type KfProp, type KfTarget } from '../montage/keyframes'
 import { KB_DEFAULT_AMOUNT, KB_MAX_AMOUNT, KB_MODES, kenBurnsKeys, kenBurnsRects, type KbMode } from '../montage/kenBurns'
@@ -914,6 +919,302 @@ const defs: OpDef[] = [
     }
   },
   {
+    name: 'clip.setKey',
+    destructive: false,
+    description:
+      'Set or clear a classical luma key on clips (threshold 0–1, softness 0–1, invert). Preview and export share the same softstep. Full colour key is not available in this build. Pass clear true (or omit key) to turn it off.',
+    target: 'project',
+    params: {
+      refs: { t: 'refs', max: 200 },
+      key: {
+        t: 'obj',
+        optional: true,
+        of: {
+          mode: { t: 'str', oneOf: ['luma'] },
+          threshold: { t: 'num', min: 0, max: 1, optional: true },
+          softness: { t: 'num', min: 0, max: 1, optional: true },
+          invert: { t: 'bool', optional: true }
+        }
+      },
+      clear: { t: 'bool', optional: true }
+    },
+    risk: (a) => bigger(refsOf(a).length),
+    check: (p, a) => clipsCheck(p, refsOf(a), 'edit'),
+    apply: (d, a) => {
+      const refs = refsOf(a)
+      const clear = !!a.clear || a.key == null
+      const cleaned = clear ? undefined : cleanKey(a.key)
+      let n = 0
+      for (const r of refs) {
+        const l = locate(arr(d), r)
+        if (!l) continue
+        setKey(l.clip, cleaned as KeySpec | undefined)
+        n++
+      }
+      if (n) arr(d).edited = true
+      return fx(0, 0, n, clear ? `Clears luma key on ${n} clip${n === 1 ? '' : 's'}` : `Sets luma key on ${n} clip${n === 1 ? '' : 's'}`)
+    }
+  },
+  {
+    name: 'panel.setKey',
+    destructive: false,
+    description:
+      'Set or clear a classical luma key on one scene panel (threshold / softness / invert). Linked panels change together. Clear with clear true or omit key.',
+    target: 'project',
+    params: {
+      scene: ID,
+      panel: ID,
+      key: {
+        t: 'obj',
+        optional: true,
+        of: {
+          mode: { t: 'str', oneOf: ['luma'] },
+          threshold: { t: 'num', min: 0, max: 1, optional: true },
+          softness: { t: 'num', min: 0, max: 1, optional: true },
+          invert: { t: 'bool', optional: true }
+        }
+      },
+      clear: { t: 'bool', optional: true }
+    },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.scene)
+      if (!s) return 'That scene is not in the project.'
+      const panel = s.panels.find((x) => x.id === a.panel)
+      if (!panel) return 'That panel is not in this scene.'
+      if (ownerLocks(s, 'edit')) return 'This scene is kept fixed by the app.'
+      const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+      if (locked) return locked
+      return null
+    },
+    apply: (d, a) => {
+      const aArr = arr(d)
+      const clear = !!a.clear || a.key == null
+      const cleaned = clear ? undefined : cleanKey(a.key)
+      const linked = linkedPanels(aArr, a.scene as string, a.panel as string)
+      for (const { panel } of linked) setKey(panel, cleaned as KeySpec | undefined)
+      if (linked.length) aArr.edited = true
+      return fx(0, 0, linked.length, clear ? 'Clears panel luma key' : 'Sets panel luma key')
+    }
+  },
+  {
+    name: 'layer.setKey',
+    destructive: false,
+    description:
+      'Set or clear a classical luma key on one overlay layer by id (threshold / softness / invert). Clear with clear true or omit key.',
+    target: 'project',
+    params: {
+      id: ID,
+      key: {
+        t: 'obj',
+        optional: true,
+        of: {
+          mode: { t: 'str', oneOf: ['luma'] },
+          threshold: { t: 'num', min: 0, max: 1, optional: true },
+          softness: { t: 'num', min: 0, max: 1, optional: true },
+          invert: { t: 'bool', optional: true }
+        }
+      },
+      clear: { t: 'bool', optional: true }
+    },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const layers = arr(p).layers ?? []
+      if (!layers.some((l) => l.id === a.id)) return 'That overlay layer is not in the project.'
+      return null
+    },
+    apply: (d, a) => {
+      const layers = arr(d).layers ?? []
+      const layer = layers.find((l) => l.id === a.id)
+      if (!layer) return fx(0, 0, 0, 'No change')
+      const clear = !!a.clear || a.key == null
+      setKey(layer, clear ? undefined : (cleanKey(a.key) as KeySpec | undefined))
+      arr(d).edited = true
+      return fx(0, 0, 1, clear ? 'Clears layer luma key' : 'Sets layer luma key')
+    }
+  },
+  {
+    name: 'clip.setMasks',
+    destructive: false,
+    description:
+      'Set or clear vector masks on clips (rectangle, ellipse, polygon, Bezier; feather / invert / opacity; garbage mattes). Distinct from "Mask whole-frame overlays". Pass clear true or empty masksJson to remove. masksJson is a JSON array of mask objects.',
+    target: 'project',
+    params: {
+      refs: { t: 'refs', max: 200 },
+      masksJson: { t: 'str', max: MASKS_JSON_MAX, empty: true, optional: true },
+      clear: { t: 'bool', optional: true }
+    },
+    risk: (a) => bigger(refsOf(a).length),
+    check: (p, a) => {
+      const base = clipsCheck(p, refsOf(a), 'edit')
+      if (base) return base
+      if (a.clear || a.masksJson == null || !String(a.masksJson).trim()) return null
+      try {
+        if (!cleanMasks(JSON.parse(String(a.masksJson)))) return 'Those masks are not valid.'
+      } catch {
+        return 'Those masks are not valid JSON.'
+      }
+      return null
+    },
+    apply: (d, a) => {
+      const refs = refsOf(a)
+      const clear = !!a.clear || a.masksJson == null || !String(a.masksJson).trim()
+      const cleaned = clear ? undefined : cleanMasks(JSON.parse(String(a.masksJson)))
+      let n = 0
+      for (const r of refs) {
+        const l = locate(arr(d), r)
+        if (!l) continue
+        setMasks(l.clip, cleaned as VectorMask[] | undefined)
+        n++
+      }
+      if (n) arr(d).edited = true
+      return fx(0, 0, n, clear ? `Clears masks on ${n} clip${n === 1 ? '' : 's'}` : `Sets masks on ${n} clip${n === 1 ? '' : 's'}`)
+    }
+  },
+  {
+    name: 'panel.setMasks',
+    destructive: false,
+    description:
+      'Set or clear vector masks on one scene panel. Linked panels change together. Clear with clear true or empty masksJson.',
+    target: 'project',
+    params: {
+      scene: ID,
+      panel: ID,
+      masksJson: { t: 'str', max: MASKS_JSON_MAX, empty: true, optional: true },
+      clear: { t: 'bool', optional: true }
+    },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const s = sceneOf(p, a.scene)
+      if (!s) return 'That scene is not in the project.'
+      const panel = s.panels.find((x) => x.id === a.panel)
+      if (!panel) return 'That panel is not in this scene.'
+      if (ownerLocks(s, 'edit')) return 'This scene is kept fixed by the app.'
+      const locked = lockRefusalForPanel(panel, p.panels[panel.index] ?? null)
+      if (locked) return locked
+      if (a.clear || a.masksJson == null || !String(a.masksJson).trim()) return null
+      try {
+        if (!cleanMasks(JSON.parse(String(a.masksJson)))) return 'Those masks are not valid.'
+      } catch {
+        return 'Those masks are not valid JSON.'
+      }
+      return null
+    },
+    apply: (d, a) => {
+      const aArr = arr(d)
+      const clear = !!a.clear || a.masksJson == null || !String(a.masksJson).trim()
+      const cleaned = clear ? undefined : cleanMasks(JSON.parse(String(a.masksJson)))
+      const linked = linkedPanels(aArr, a.scene as string, a.panel as string)
+      for (const { panel } of linked) setMasks(panel, cleaned as VectorMask[] | undefined)
+      if (linked.length) aArr.edited = true
+      return fx(0, 0, linked.length, clear ? 'Clears panel masks' : 'Sets panel masks')
+    }
+  },
+  {
+    name: 'layer.setMasks',
+    destructive: false,
+    description:
+      'Set or clear vector masks on one overlay layer by id. Clear with clear true or empty masksJson.',
+    target: 'project',
+    params: {
+      id: ID,
+      masksJson: { t: 'str', max: MASKS_JSON_MAX, empty: true, optional: true },
+      clear: { t: 'bool', optional: true }
+    },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const layers = arr(p).layers ?? []
+      if (!layers.some((l) => l.id === a.id)) return 'That overlay layer is not in the project.'
+      if (a.clear || a.masksJson == null || !String(a.masksJson).trim()) return null
+      try {
+        if (!cleanMasks(JSON.parse(String(a.masksJson)))) return 'Those masks are not valid.'
+      } catch {
+        return 'Those masks are not valid JSON.'
+      }
+      return null
+    },
+    apply: (d, a) => {
+      const layers = arr(d).layers ?? []
+      const layer = layers.find((l) => l.id === a.id)
+      if (!layer) return fx(0, 0, 0, 'No change')
+      const clear = !!a.clear || a.masksJson == null || !String(a.masksJson).trim()
+      setMasks(layer, clear ? undefined : (cleanMasks(JSON.parse(String(a.masksJson))) as VectorMask[] | undefined))
+      arr(d).edited = true
+      return fx(0, 0, 1, clear ? 'Clears layer masks' : 'Sets layer masks')
+    }
+  },
+  {
+    name: 'layer.addAdjustment',
+    destructive: false,
+    description:
+      'Add an adjustment layer that grades everything beneath it (shared GradeSpec / COLOUR-K5 bake). Default: whole frame, 5 s from start=0, mild exposure so it is visible. One undo with the project edit that applies this op.',
+    target: 'project',
+    params: {
+      start: { t: 'num', min: 0, max: 1e6, optional: true },
+      duration: { t: 'num', min: 0.1, max: 1e6, optional: true }
+    },
+    risk: () => 'safe',
+    check: () => null,
+    apply: (d, a) => {
+      const aArr = arr(d)
+      const layers = aArr.layers ?? (aArr.layers = [])
+      const id = newLayerId(layers)
+      const start = typeof a.start === 'number' ? a.start : 0
+      const duration = typeof a.duration === 'number' ? a.duration : Math.min(5, Math.max(0.1, aArr.duration - start))
+      layers.push(defaultAdjustmentLayer(id, { target: 'frame', start, duration }))
+      aArr.edited = true
+      return fx(0, 0, 1, `Adds adjustment layer ${id}`)
+    }
+  },
+  {
+    name: 'layer.setGrade',
+    destructive: false,
+    description:
+      'Set or clear the GradeSpec on an adjustment layer by id (same bake as clip colour). Clear with clear true. Refuses on non-adjustment overlays.',
+    target: 'project',
+    params: {
+      id: ID,
+      exposure: { t: 'num', min: -5, max: 5, optional: true },
+      contrast: { t: 'num', min: -1, max: 1, optional: true },
+      saturation: { t: 'num', min: -1, max: 1, optional: true },
+      temperature: { t: 'num', min: -1, max: 1, optional: true },
+      tint: { t: 'num', min: -1, max: 1, optional: true },
+      clear: { t: 'bool', optional: true }
+    },
+    risk: () => 'safe',
+    check: (p, a) => {
+      const layers = arr(p).layers ?? []
+      const layer = layers.find((l) => l.id === a.id)
+      if (!layer) return 'That overlay layer is not in the project.'
+      if (!isAdjustmentLayer(layer)) return 'That layer is not an adjustment layer.'
+      return null
+    },
+    apply: (d, a) => {
+      const layers = arr(d).layers ?? []
+      const layer = layers.find((l) => l.id === a.id)
+      if (!layer || !isAdjustmentLayer(layer)) return fx(0, 0, 0, 'No change')
+      if (a.clear) {
+        setAdjustmentGrade(layer, null)
+        arr(d).edited = true
+        return fx(0, 0, 1, 'Clears adjustment grade')
+      }
+      const base = identityGrade()
+      const next: GradeSpec = cleanGradeSpec({
+        adjustments: {
+          ...base.adjustments,
+          ...(typeof a.exposure === 'number' ? { exposure: a.exposure } : {}),
+          ...(typeof a.contrast === 'number' ? { contrast: a.contrast } : {}),
+          ...(typeof a.saturation === 'number' ? { saturation: a.saturation } : {}),
+          ...(typeof a.temperature === 'number' ? { temperature: a.temperature } : {}),
+          ...(typeof a.tint === 'number' ? { tint: a.tint } : {})
+        }
+      })
+      setAdjustmentGrade(layer, next)
+      arr(d).edited = true
+      return fx(0, 0, 1, 'Sets adjustment grade')
+    }
+  },
+  {
     name: 'clip.disable',
     destructive: false,
     description:
@@ -1500,7 +1801,7 @@ function backgroundDefs(): OpDef[] {
     {
       name: 'background.addLayer',
       destructive: false,
-      description: 'Add a background layer on top of the others in a scope (`scope` is "project" or a scene id): a colour (`color`, #rrggbb) or an extra file already in the project (`source`), with an optional opacity 0-1, blend (normal, screen, multiply, overlay, add) and place (`at`, 0 is the bottom).',
+      description: 'Add a background layer on top of the others in a scope (`scope` is "project" or a scene id): a colour (`color`, #rrggbb) or an extra file already in the project (`source`), with an optional opacity 0-1, blend (registered BlendMode from BLEND_MODES) and place (`at`, 0 is the bottom).',
       target: 'project',
       params: { scope: SCOPE, color: COLOR, source: { t: 'str', max: 120, optional: true }, opacity: OPACITY, blend: BLEND, at: { t: 'num', min: 0, max: MAX_BG_LAYERS, int: true, optional: true } },
       risk: () => 'safe',

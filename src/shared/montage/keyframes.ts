@@ -56,7 +56,14 @@ export const KF_PROPS = {
   /** Sound level in dB added to the item's own gain (clips, music). */
   volume: { min: -60, max: 24 },
   /** Strength of the item's look/effect, 0..1 (clips, panels). */
-  fx: { min: 0, max: 1 }
+  fx: { min: 0, max: 1 },
+  /** Primary vector mask (LAY-masks): box / feather / opacity of the first mask in `masks`. */
+  maskX: { min: -1, max: 2 },
+  maskY: { min: -1, max: 2 },
+  maskW: { min: 0.01, max: 2 },
+  maskH: { min: 0.01, max: 2 },
+  maskFeather: { min: 0, max: 1 },
+  maskOpacity: { min: 0, max: 1 }
 } as const
 export type KfProp = keyof typeof KF_PROPS
 export const KF_PROP_NAMES = Object.keys(KF_PROPS) as KfProp[]
@@ -64,11 +71,12 @@ export type KeyframeMap = Partial<Record<KfProp, Keyframe[]>>
 
 export type KfKind = 'clip' | 'panel' | 'layer' | 'text' | 'music'
 const VISUAL: KfProp[] = ['x', 'y', 'scale', 'rotation', 'opacity']
+const MASK_KF: KfProp[] = ['maskX', 'maskY', 'maskW', 'maskH', 'maskFeather', 'maskOpacity']
 /** Which properties each kind of item can animate. */
 export const KF_ALLOWED: Record<KfKind, readonly KfProp[]> = {
-  clip: [...VISUAL, 'cropX', 'cropY', 'cropW', 'cropH', 'volume', 'fx'],
-  panel: [...VISUAL, 'cropX', 'cropY', 'cropW', 'cropH', 'fx'],
-  layer: VISUAL,
+  clip: [...VISUAL, 'cropX', 'cropY', 'cropW', 'cropH', 'volume', 'fx', ...MASK_KF],
+  panel: [...VISUAL, 'cropX', 'cropY', 'cropW', 'cropH', 'fx', ...MASK_KF],
+  layer: [...VISUAL, ...MASK_KF],
   text: VISUAL,
   music: ['volume']
 }
