@@ -28,6 +28,7 @@ import {
 } from '../../shared/library'
 import type { AudioTrack, MediaItem } from '../../shared/types'
 import { analysisTerms } from '../../shared/mediaIndex'
+import { sceneCutsForView } from './sceneDetect'
 import { markNotIndexed } from '../winTraces'
 import { MAX_SMART, cleanSmart, cleanSmartList, type SmartCollection } from '../../shared/smart'
 import { CHANNEL } from '../channel'
@@ -215,8 +216,23 @@ export async function snapshot(): Promise<LibrarySnapshot> {
     for (const a of ix.assets) if (!domainOf.has(a.id) || a.moving) domainOf.set(a.id, ix.domain)
     for (const c of ix.collections) collectionDomain.set(c.id, ix.domain)
   }
-  // The analysis itself stays in main: the window only gets search words and a flag.
-  const assets: AssetView[] = view.assets.map(({ analysis, ...a }) => ({ ...a, path: assetPath(s, a), src: assetSrc(s, a), domain: domainOf.get(a.id) ?? null, ...(analysis ? { terms: analysisTerms(analysis), analysed: !analysis.error && !analysis.skipped } : {}) }))
+  // The analysis itself stays in main: the window only gets search words, a flag, and NF-3 cut times (never the full report).
+  const assets: AssetView[] = view.assets.map(({ analysis, ...a }) => {
+    const cuts = sceneCutsForView(analysis)
+    return {
+      ...a,
+      path: assetPath(s, a),
+      src: assetSrc(s, a),
+      domain: domainOf.get(a.id) ?? null,
+      ...(analysis
+        ? {
+            terms: analysisTerms(analysis),
+            analysed: !analysis.error && !analysis.skipped,
+            ...(cuts ? { sceneCuts: cuts } : {})
+          }
+        : {})
+    }
+  })
   const collections = view.collections.map((c) => ({ ...c, domain: collectionDomain.get(c.id) ?? null }))
   const stored = view.assets.reduce((n, a) => n + (a.storage.type === 'object' ? a.size : 0), 0)
   const removedCount = (await readdir(s.removedDir).catch(() => [])).length

@@ -1,7 +1,33 @@
 // Model manifest (AI plan 2.3): every downloadable model/runtime file is listed here with size and SHA-256.
 // The hash is the trust anchor; the host rules only narrow where a download may come from.
 
-export type ModelRole = 'embed' | 'embed-runtime' | 'llm' | 'llm-runtime'
+export type ModelRole = 'embed' | 'embed-runtime' | 'llm' | 'llm-runtime' | 'upscale' | 'interpolate'
+
+/** AE-1 enhance family roles (optional on-demand packs; never bundled in the installer). */
+export const ENHANCE_ROLES = new Set<ModelRole>(['upscale', 'interpolate'])
+export const isEnhanceRole = (role: ModelRole): boolean => ENHANCE_ROLES.has(role)
+
+export type EnhanceInput = 'still' | 'frame' | 'frame-pair'
+export type EnhancePrecision = 'fp32' | 'fp16' | 'int8' | 'other'
+
+/**
+ * Runtime hints for enhance/upscale/interpolate entries (HW-1). Advisory only until AE jobs land;
+ * download/verify still uses `files` size + sha256 only.
+ */
+export interface EnhanceHints {
+  inputs: readonly EnhanceInput[]
+  /** Spatial scale factor; 1 = no spatial upscale (e.g. frame interpolate). */
+  scale: number
+  /** Preferred tile edge in px; 0 = full frame / not tiled. */
+  tile: number
+  /** Tile overlap in px. */
+  overlap: number
+  precision: EnhancePrecision
+  /** Advisory peak VRAM in MiB; null = not measured for product labelling. */
+  vramMb: number | null
+  /** True when the model consumes more than one frame (interpolation / temporal). */
+  temporal: boolean
+}
 
 export interface ModelFile {
   /** File name inside the model's folder: no separators, no "..". */
@@ -17,6 +43,7 @@ export interface ModelEntry {
   id: string
   role: ModelRole
   files: ModelFile[]
+  /** Display / ModelInfo licence summary (may combine code + weights). */
   licence: string
   licenceUrl: string
   revision: string
@@ -25,6 +52,16 @@ export interface ModelEntry {
    * so a zip that grows a file after the pin is not unpacked.
    */
   extract?: string[]
+  /**
+   * Separate code vs weights licence pins (required for enhance roles). Existing embed/llm rows omit these
+   * and keep a single `licence` field.
+   */
+  codeLicence?: string
+  codeLicenceUrl?: string
+  weightsLicence?: string
+  weightsLicenceUrl?: string
+  /** Required for enhance roles (`upscale` / `interpolate`). */
+  enhance?: EnhanceHints
 }
 
 /** llama.cpp `llama-server` (MIT), plan L1a: a pinned release tag, two Windows builds, extracted to `<models>/llama/<id>/`. */
@@ -77,6 +114,18 @@ const clipFile = (name: string, dir: string, size: number, sha256: string): Mode
   size,
   sha256
 })
+
+/** Real-ESRGAN x4 still/frame upscale (AE-1); weights on demand — not in the installer. Pins: planning/research/recognition/models/real-esrgan.md. */
+export const REAL_ESRGAN_X4_ID = 'real-esrgan-x4'
+export const REAL_ESRGAN_X4_FILE = 'RealESRGAN_x4.pth'
+export const REAL_ESRGAN_REPO = 'ai-forever/Real-ESRGAN'
+export const REAL_ESRGAN_COMMIT = '8110204ebf8d25c031b66c26c2d1098aa831157e'
+
+/** RIFE v4.9 frame interpolate (AE-1 related); ONNX on demand. Pins: planning/research/recognition/models/rife.md. */
+export const RIFE49_ID = 'rife49'
+export const RIFE49_FILE = 'rife49.onnx'
+export const RIFE_REPO = 'edgetools/rife'
+export const RIFE_COMMIT = '321b593c5f36c26f5b08fa2838dcf5eece382fa0'
 
 /** Entries are added by the tasks that first download the real files (E1, L1a/L1b); pins are copied in from planning/app/pins. */
 export const MODELS: readonly ModelEntry[] = [
@@ -135,6 +184,64 @@ export const MODELS: readonly ModelEntry[] = [
     licence: 'Apache-2.0',
     licenceUrl: 'https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507/blob/main/LICENSE',
     revision: LLM_COMMIT
+  },
+  // AE-1 / HW-1: optional enhance packs. Pinned hashes from Lane C/B research; nothing installed by default;
+  // still/video enhance *jobs* stay deferred (AE-download activates weights; AE-still/video later).
+  {
+    id: REAL_ESRGAN_X4_ID,
+    role: 'upscale',
+    files: [
+      {
+        name: REAL_ESRGAN_X4_FILE,
+        url: `https://huggingface.co/${REAL_ESRGAN_REPO}/resolve/${REAL_ESRGAN_COMMIT}/${REAL_ESRGAN_X4_FILE}`,
+        size: 67040989,
+        sha256: 'aa00f09ad753d88576b21ed977e97d634976377031b178acc3b5b238df463400'
+      }
+    ],
+    licence: 'BSD-3-Clause (code); weights on-demand + legal packet',
+    licenceUrl: 'https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE',
+    revision: REAL_ESRGAN_COMMIT,
+    codeLicence: 'BSD-3-Clause',
+    codeLicenceUrl: 'https://github.com/xinntao/Real-ESRGAN/blob/master/LICENSE',
+    weightsLicence: 'BSD-3-Clause (legal packet: training-data confirmation open — #1015/#1016)',
+    weightsLicenceUrl: `https://huggingface.co/${REAL_ESRGAN_REPO}/tree/${REAL_ESRGAN_COMMIT}`,
+    enhance: {
+      inputs: ['still', 'frame'],
+      scale: 4,
+      tile: 400,
+      overlap: 10,
+      precision: 'fp32',
+      vramMb: null,
+      temporal: false
+    }
+  },
+  {
+    id: RIFE49_ID,
+    role: 'interpolate',
+    files: [
+      {
+        name: RIFE49_FILE,
+        url: `https://huggingface.co/${RIFE_REPO}/resolve/${RIFE_COMMIT}/${RIFE49_FILE}`,
+        size: 21458882,
+        sha256: '76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f'
+      }
+    ],
+    licence: 'MIT',
+    licenceUrl: 'https://github.com/hzwer/Practical-RIFE/blob/main/LICENSE',
+    revision: RIFE_COMMIT,
+    codeLicence: 'MIT',
+    codeLicenceUrl: 'https://github.com/hzwer/Practical-RIFE/blob/main/LICENSE',
+    weightsLicence: 'MIT',
+    weightsLicenceUrl: `https://huggingface.co/${RIFE_REPO}/tree/${RIFE_COMMIT}`,
+    enhance: {
+      inputs: ['frame-pair'],
+      scale: 1,
+      tile: 0,
+      overlap: 0,
+      precision: 'fp32',
+      vramMb: null,
+      temporal: true
+    }
   }
 ]
 
@@ -178,7 +285,41 @@ export const isSafeFileName = (n: unknown): n is string =>
   typeof n === 'string' && n.length > 0 && n.length <= 200 && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(n) && !n.includes('..') && !/\.part$/i.test(n)
 
 const SHA = /^[0-9a-f]{64}$/
-const ROLES = new Set<string>(['embed', 'embed-runtime', 'llm', 'llm-runtime'])
+const ROLES = new Set<string>(['embed', 'embed-runtime', 'llm', 'llm-runtime', 'upscale', 'interpolate'])
+const ENHANCE_INPUTS = new Set<string>(['still', 'frame', 'frame-pair'])
+const ENHANCE_PREC = new Set<string>(['fp32', 'fp16', 'int8', 'other'])
+
+const httpsOk = (raw: unknown, label: string, errs: string[]): void => {
+  try {
+    if (typeof raw !== 'string' || new URL(raw).protocol !== 'https:') errs.push(label)
+  } catch {
+    errs.push(label)
+  }
+}
+
+const validateEnhance = (at: string, e: ModelEntry, errs: string[]): void => {
+  const h = e.enhance
+  if (!h || typeof h !== 'object') {
+    errs.push(`${at}: enhance role needs enhance hints`)
+    return
+  }
+  if (!Array.isArray(h.inputs) || h.inputs.length === 0 || !h.inputs.every((i) => ENHANCE_INPUTS.has(i))) {
+    errs.push(`${at}: bad enhance.inputs`)
+  }
+  if (typeof h.scale !== 'number' || !(h.scale >= 1) || !Number.isFinite(h.scale)) errs.push(`${at}: bad enhance.scale`)
+  if (!Number.isInteger(h.tile) || h.tile < 0) errs.push(`${at}: bad enhance.tile`)
+  if (!Number.isInteger(h.overlap) || h.overlap < 0) errs.push(`${at}: bad enhance.overlap`)
+  if (h.tile > 0 && h.overlap >= h.tile) errs.push(`${at}: enhance.overlap must be < tile`)
+  if (!ENHANCE_PREC.has(h.precision)) errs.push(`${at}: bad enhance.precision`)
+  if (h.vramMb !== null && (!(typeof h.vramMb === 'number') || !Number.isFinite(h.vramMb) || h.vramMb < 0)) {
+    errs.push(`${at}: bad enhance.vramMb`)
+  }
+  if (typeof h.temporal !== 'boolean') errs.push(`${at}: bad enhance.temporal`)
+  if (typeof e.codeLicence !== 'string' || !e.codeLicence) errs.push(`${at}: missing codeLicence`)
+  if (typeof e.weightsLicence !== 'string' || !e.weightsLicence) errs.push(`${at}: missing weightsLicence`)
+  httpsOk(e.codeLicenceUrl, `${at}: bad codeLicenceUrl`, errs)
+  httpsOk(e.weightsLicenceUrl, `${at}: bad weightsLicenceUrl`, errs)
+}
 
 /** Returns a list of problems (empty = valid). Unpinned (empty sha256) entries are valid here; see `unpinnedFiles`. */
 export function validateManifest(entries: readonly ModelEntry[]): string[] {
@@ -192,15 +333,13 @@ export function validateManifest(entries: readonly ModelEntry[]): string[] {
     if (!ROLES.has(e?.role)) errs.push(`${at}: bad role`)
     if (typeof e?.licence !== 'string' || !e.licence) errs.push(`${at}: missing licence`)
     if (typeof e?.revision !== 'string' || !e.revision) errs.push(`${at}: missing revision`)
-    try {
-      if (new URL(e.licenceUrl).protocol !== 'https:') errs.push(`${at}: licenceUrl must be https`)
-    } catch {
-      errs.push(`${at}: bad licenceUrl`)
-    }
+    httpsOk(e?.licenceUrl, `${at}: licenceUrl must be https`, errs)
     if (e?.extract !== undefined) {
       if (e.role !== 'llm-runtime') errs.push(`${at}: extract list only for llm-runtime`)
       else if (!Array.isArray(e.extract) || e.extract.length === 0 || !e.extract.every((n) => isSafeFileName(n) || /^LICENSE(-[a-z]+)?$/.test(n))) errs.push(`${at}: bad extract list`)
     } else if (e?.role === 'llm-runtime') errs.push(`${at}: llm-runtime needs an extract list`)
+    if (isEnhanceRole(e?.role as ModelRole)) validateEnhance(at, e, errs)
+    else if (e?.enhance !== undefined) errs.push(`${at}: enhance hints only for upscale/interpolate`)
     if (!Array.isArray(e?.files) || e.files.length === 0) {
       errs.push(`${at}: no files`)
       continue

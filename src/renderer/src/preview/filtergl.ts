@@ -1,5 +1,15 @@
 import type { FilterStep } from '../../../shared/montage/effects'
-import { bwContrast, chromaticShift, gradeGains, greyMatrix, sepiaMatrix, strengthOf, vignetteAngle } from '../../../shared/montage/filters'
+import {
+  bwContrast,
+  chromaticShift,
+  gradeGains,
+  grainAmp,
+  greyMatrix,
+  sepiaMatrix,
+  softGlowAmount,
+  strengthOf,
+  vignetteAngle
+} from '../../../shared/montage/filters'
 import type { FilterName } from '../../../shared/types'
 
 /**
@@ -58,6 +68,18 @@ void main() {
   } else if (uKind == 7) {
     float dx = uV.x * px.x;
     c = vec3(at(p + vec2(dx, 0.0)).r, c.g, at(p - vec2(dx, 0.0)).b);
+  } else if (uKind == 8) {
+    // Deterministic grain: same trig as filters.grainSample / FFmpeg geq (ARCH-7).
+    vec2 xy = p * uPic;
+    float g = uV.x * sin(xy.x * 0.37 + xy.y * 0.73) * cos(xy.x * 0.19 - xy.y * 0.41) / 255.0;
+    c = c + g;
+  } else if (uKind == 9) {
+    // Soft glow: negative unsharp (7×7 box), same intent as FFmpeg unsharp=7:7:amount.
+    float y = luma(c);
+    float sum = 0.0;
+    for (int j = -3; j <= 3; j++) for (int i = -3; i <= 3; i++) sum += luma(at(p + vec2(float(i), float(j)) * px));
+    float detail = y - sum / 49.0;
+    c = c + detail * uV.x;
   }
   o = vec4(clamp(c, 0.0, 1.0), 1.0);
 }`
@@ -96,6 +118,12 @@ function passOf(step: FilterStep, picW: number): Pass | null {
     case 'chromatic': {
       const d = chromaticShift(s, picW)
       return d > 0 ? { kind: 7, v: [d, 0, 0] } : null
+    }
+    case 'grain':
+      return { kind: 8, v: [grainAmp(s), 0, 0] }
+    case 'softGlow': {
+      const a = softGlowAmount(s)
+      return a !== 0 ? { kind: 9, v: [a, 0, 0] } : null
     }
   }
   return null

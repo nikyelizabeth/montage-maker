@@ -119,7 +119,7 @@ test('manager: restricted profile cannot download or remove; decoy sees nothing;
   }
 })
 
-test('manager: unpinned entry is reported and refused; cancel leaves no .part', async () => {
+test('manager: unpinned entry is reported and refused; cancel keeps .part for resume', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'mm-aiset-'))
   const srv = http.createServer((_q, r) => {
     r.setHeader('content-length', BODY.length)
@@ -142,8 +142,10 @@ test('manager: unpinned entry is reported and refused; cancel leaves no .part', 
     const res = await run
     assert.equal(res.ok, false)
     assert.equal(res.ok === false && res.cancelled, true)
-    const left = await readdir(path.join(root, 'clip-test')).catch(() => [])
-    assert.deepEqual(left.filter((n) => n.endsWith('.part')), [])
+    const left: string[] = await readdir(path.join(root, 'clip-test')).catch((): string[] => [])
+    // AE-download: cancel keeps `.part` so the next download can HTTP Range-resume.
+    assert.ok(left.some((n) => n.endsWith('.part')))
+    assert.ok(!left.includes('a.bin'), 'cancelled download must not activate an unverified file')
   } finally {
     await new Promise<void>((r) => (srv.closeAllConnections(), srv.close(() => r())))
     await rm(root, { recursive: true, force: true })

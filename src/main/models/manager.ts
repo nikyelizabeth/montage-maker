@@ -93,7 +93,8 @@ export class ModelManager {
       const state = this.active.has(e.id) ? 'downloading' : !pinned(e) ? 'unpinned' : (await this.quickInstalled(e)) ? 'installed' : 'missing'
       models.push({
         id: e.id,
-        role: e.role,
+        // ModelInfo.role is still the pre-AE union; enhance roles are cast until a follow-up widens ai.ts.
+        role: e.role as import('../../shared/ai').ModelInfo['role'],
         state,
         size: totalSize(e),
         licence: e.licence,
@@ -118,6 +119,11 @@ export class ModelManager {
     if (!e) return { ok: false, error: 'Unknown model.' }
     if (!pinned(e)) return { ok: false, error: 'This model is not available in this build yet.' }
     if (this.active.has(e.id)) return { ok: false, error: 'This model is already downloading.' }
+    // Already verified on disk — do not re-fetch (keeps the last verified runtime; no unverified swap).
+    if (await this.isInstalled(e)) {
+      this.d.onEvent?.('model-verified')
+      return { ok: true }
+    }
     const ac = new AbortController()
     this.active.set(e.id, ac)
     this.d.onEvent?.('model-download')

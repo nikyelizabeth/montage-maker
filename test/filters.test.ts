@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { effectiveArrangement, resolveEffects, setScope, type FilterRule, type Scoped } from '../src/shared/montage/effects'
-import { dynamicIndex, ffDynamic, ffDynamicIndex, ffFilter, ffLook, originalLook, type DynamicLook } from '../src/shared/montage/filters'
+import {
+  dynamicIndex,
+  ffDynamic,
+  ffDynamicIndex,
+  ffFilter,
+  ffLook,
+  FILM_LOOK_STEPS,
+  grainAmp,
+  grainSample,
+  originalLook,
+  softGlowAmount,
+  type DynamicLook
+} from '../src/shared/montage/filters'
 import { generateArrangement } from '../src/shared/montage/generate'
 import { normalizePanels } from '../src/shared/project'
 import { DEFAULT_RENDER_SETTINGS, FILTER_LABELS, type FilterName, type MediaItem, type Project, type RenderSettings } from '../src/shared/types'
@@ -105,6 +117,31 @@ test('a flashing rule resolves to a per-clip flashing look; Off and Replace belo
   const rand = project({ layout: 2, effects: { filter: { mode: 'override', value: { ...flashing.value!, pick: 'random' } } } })
   const seeds = new Set(effectiveArrangement(rand).scenes[0].panels.flatMap((x) => x.clips.map((c) => c.dynamic?.seed)))
   assert.ok(seeds.size > 1)
+})
+
+test('film-look grain and softGlow share preview/export maths helpers', () => {
+  assert.equal(grainAmp(1), 15.3)
+  assert.equal(softGlowAmount(1), -1.2)
+  assert.equal(softGlowAmount(0.5), -0.6)
+  assert.ok(Math.abs(grainSample(10, 20, 1)) <= 15.3)
+  assert.equal(grainSample(0, 0, 0), 0)
+  const grain = ffFilter({ name: 'grain' }, 1920, 1080)
+  assert.equal(grain.length, 1)
+  assert.match(grain[0], /^geq=r='clip\(r\+15\.3\*sin/)
+  assert.match(grain[0], /cos\(X\*0\.19-Y\*0\.41\)/)
+  assert.deepEqual(ffFilter({ name: 'grain', strength: 0 }, 100, 100), [])
+  assert.equal(ffFilter({ name: 'softGlow' }, 640, 360)[0], 'unsharp=7:7:-1.2:7:7:0')
+  assert.equal(ffFilter({ name: 'softGlow', strength: 0.5 }, 640, 360)[0], 'unsharp=7:7:-0.6:7:7:0')
+  assert.deepEqual(ffFilter({ name: 'softGlow', strength: 0 }, 10, 10), [])
+  // Suggested stack reuses existing vignette (no duplicate look).
+  assert.deepEqual(
+    FILM_LOOK_STEPS.map((s) => s.name),
+    ['grain', 'softGlow', 'vignette']
+  )
+  const stacked = ffLook([...FILM_LOOK_STEPS], 640, 360)
+  assert.match(stacked, /geq=/)
+  assert.match(stacked, /unsharp=7:7:-0\.66/)
+  assert.match(stacked, /vignette=angle=/)
 })
 
 test('whole-picture filters resolve per scene, separately from clip filters', () => {

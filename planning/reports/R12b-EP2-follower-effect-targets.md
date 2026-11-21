@@ -82,3 +82,11 @@ source track is not in the stem. No passing journey stage regressed (full npm te
 - Plugin parameter follower targets stay out (plugin parameter queue timing needs its own design + senior-engineer review),
   as the task states; not queued here.
 - 3712dbb1 UIREVIEW (already queued) reviews the longer follower target list.
+
+## Re-promotion note (2026-11-20, Agent: claude-opus)
+The runner promoted this task again after completion. Verified, no code change:
+- `git merge-base --is-ancestor 81de0e566 HEAD` and `... 67c764d6d HEAD`: both exit 0 (cp1+cp2, cp3+cp4 on develop).
+- `node --import ./test/ts-hooks.mjs --test` on test/modulation*.test.ts + test/followerWire.test.ts: tests 58, pass 58, fail 0.
+- `npm run typecheck`: clean.
+- Entry tree was dirty (planning/app shots/checks, docs/HEALTH.md, docs/journeys/results); not touched, not committed.
+Result: done (no new follow-up; the plugin-parameter target stays out of scope as the task states).

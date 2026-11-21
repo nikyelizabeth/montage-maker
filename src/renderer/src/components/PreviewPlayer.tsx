@@ -92,6 +92,12 @@ export function PreviewPlayer(props: Props): React.JSX.Element {
   )
 }
 
+/** Why "Draw panel" mode must end (null: it can continue or is not active). */
+function drawWhyFor(drawing: boolean, project: Project, sceneId: string | undefined): string | null {
+  if (!drawing) return null
+  return sceneId ? previewDrawRefusal(project, sceneId) : 'There is no scene at the playhead.'
+}
+
 function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, onAddToPanel, mediaProblem }: Props): React.JSX.Element {
   const wrap = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -436,7 +442,7 @@ function ProgramMonitor({ project, projectKey, focus, onFocus, onPanelSettings, 
   }
   // The mode ends when the scene it was started for can no longer take a panel (project changed, playhead moved off).
   const drawScene = drawingPanel ? panels.sceneNow() : undefined
-  const drawWhy = drawingPanel ? (drawScene ? previewDrawRefusal(project, drawScene.id) : 'There is no scene at the playhead.') : null
+  const drawWhy = drawWhyFor(drawingPanel, project, drawScene?.id)
   useEffect(() => {
     if (drawingPanel && drawWhy) setDrawingPanel(false)
   }, [drawingPanel, drawWhy])

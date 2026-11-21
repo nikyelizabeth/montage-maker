@@ -4,6 +4,7 @@
 import { sceneBaseColor } from '../shared/montage/background'
 import type { Scene } from '../shared/montage/model'
 import { ffLook } from '../shared/montage/filters'
+import { visualChain, visualKeyframes } from '../shared/montage/kfVisual'
 import { gutterPx, isPlainGrid, parseResolution, type PxRect } from '../shared/montage/layouts'
 import { alpha8, ffOpacity } from '../shared/montage/panelOpacity'
 import { cornerMask, hasBorder, isRounded, ringSource, shadowSource } from './panelEdgesGraph'
@@ -95,6 +96,19 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
     let head = `${labelFor.get(lane.panel)}trim=start_frame=${offset},${restamp}${FLIPS[lane.flip]}`
     const e = lane.edges
     const r = rects[i] ?? rects[0]
+    // Panel motion (M2): ScenePanel.kf in scene-local time via the same visualChain as transform.affine / clip KF.
+    // Own pad names (like laneMod) so opacity chains with `;` and [kp]/[kc] do not collide across lanes.
+    const panel = sc.scene.panels.find((p) => p.index === lane.panel)
+    const pvk = visualKeyframes(panel?.kf)
+    if (pvk) {
+      const n = lane.panel
+      const chain = visualChain(pvk, r.w, r.h, s.fps, background).replace(/\[k([pcdo])\]/g, `[pmk${n}$1]`)
+      if (chain) {
+        const body = chain.replace(/format=yuv420p,$/, `format=${pf},`)
+        parts.push(`${head}[pmi${n}]`, `[pmi${n}]${body}null[pmo${n}]`)
+        head = `[pmo${n}]null`
+      }
+    }
     // Music-driven lane modulation: the cell picture is moved/faded over the scene colour before its edges and opacity.
     const mod = laneModChain(sc.laneMod?.get(lane.panel), lane.panel, r.w, r.h, s.fps, background, pf)
     if (mod) {

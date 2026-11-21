@@ -7,10 +7,15 @@ import type { ModelInfo } from '../../../shared/ai'
 import {
   LOCAL_RUNTIME_DESCRIPTORS,
   LLM_MODEL_ID,
+  REAL_ESRGAN_X4_ID,
+  RIFE49_ID,
   localRuntimeDescriptor,
   type LocalRuntimeDescriptor,
   type LocalRuntimeKind
 } from '../../../shared/models'
+
+/** Optional enhance pack ids (AE-download). Filtered by id until ModelInfo.role widens for upscale/interpolate. */
+export const ENHANCE_MODEL_IDS: readonly string[] = [REAL_ESRGAN_X4_ID, RIFE49_ID]
 
 /** Catalogue downloadables are always on-disk local (never cloud). */
 export type ModelIdentity = 'local' | 'cloud'
@@ -47,6 +52,18 @@ export function preferredLocalLlmRows(models: readonly ModelInfo[]): ModelInfo[]
   const local = localCatalogueRows(models)
   const preferred = local.filter((m) => isQwenOrDeepSeekCompatibleLocalId(m.id))
   return preferred.length > 0 ? preferred : local
+}
+
+/** Optional enhance packs from the same model manager (user-initiated download only; jobs deferred). */
+export function enhanceCatalogueRows(models: readonly ModelInfo[]): ModelInfo[] {
+  const want = new Set(ENHANCE_MODEL_IDS)
+  return models.filter((m) => want.has(m.id))
+}
+
+export function enhancePackLabel(id: string): string {
+  if (id === REAL_ESRGAN_X4_ID) return 'Real-ESRGAN x4 (upscale)'
+  if (id === RIFE49_ID) return 'RIFE v4.9 (interpolate)'
+  return id
 }
 
 export type ExternalRuntimeRow = {

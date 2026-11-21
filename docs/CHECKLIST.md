@@ -1,5 +1,10 @@
 # Checklist
 
+## 1.6.19 release checkpoint (2026-11-20)
+
+- [x] QA-1.6.19c `Result: done` (planning/reports/QA-1.6.19c.md): no critical/high open; native gate at concurrency 1; CLAP editor flake carried as a deferred risk (FIX-QA-1.6.19e done).
+- [x] PREP-1.6.19: package and lockfile 1.6.19; What's new (docs/help/whats-new.md) already lists Shared colour; licence checks (heic-decode external module, no Lensfun, RAW deferred) in planning/reports/PREP-1.6.19.md.
+
 ## 1.6.18 release checkpoint (2026-11-20)
 
 - [x] QA-1.6.18d `Result: done` (planning/reports/QA-1.6.18d.md): no critical/high open; qa:ui pr blocking 0.

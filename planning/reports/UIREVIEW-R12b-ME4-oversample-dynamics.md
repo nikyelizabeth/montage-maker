@@ -47,3 +47,6 @@ See CODEX-LOG line for this task (report + fix task + task status).
 
 ## Manager
 SIGNOFF line is the manager's; not written here.
+
+## Re-promotion note (2026-11-20, Agent: claude-opus)
+Task re-promoted after completion. Review commit 3410525ea is on HEAD (`git merge-base --is-ancestor` exit 0); the fix task 3713b11a was done 2026-11-16 (CODEX-LOG: per-factor tooltips, 7 themes x 2 sizes + focus shots). Not reviewed again (review-loop cap: no second UIREVIEW). No product change. Result: done.

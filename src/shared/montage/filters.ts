@@ -39,11 +39,31 @@ export const FILTER_HELP: Record<FilterName, string> = {
   bwContrast: 'Black and white with strong contrast.',
   warm: 'Shifts colours towards orange and red.',
   cool: 'Shifts colours towards blue.',
-  chromatic: 'Splits red and blue sideways, like a cheap lens (a colour fringe on edges).'
+  chromatic: 'Splits red and blue sideways, like a cheap lens (a colour fringe on edges).',
+  grain: 'Fine film-style grain (deterministic pattern; preview and export share the same formula).',
+  softGlow: 'Soft glow around detail (negative unsharp bloom; preview and export match).'
 }
 
 /** Filters whose preview needs the WebGL pass (no CSS equivalent). */
-export const SHADER_ONLY: ReadonlySet<FilterName> = new Set(['contrastSharpen', 'vignette', 'warm', 'cool', 'chromatic'])
+export const SHADER_ONLY: ReadonlySet<FilterName> = new Set([
+  'contrastSharpen',
+  'vignette',
+  'warm',
+  'cool',
+  'chromatic',
+  'grain',
+  'softGlow'
+])
+
+/**
+ * Suggested first-slice film-look stack: Grain + Soft glow + existing Vignette.
+ * No brand/stock names. Gate-weave deferred (parity/temporal cost).
+ */
+export const FILM_LOOK_STEPS: ReadonlyArray<{ name: FilterName; strength: number }> = [
+  { name: 'grain', strength: 0.45 },
+  { name: 'softGlow', strength: 0.55 },
+  { name: 'vignette', strength: 0.5 }
+]
 
 const clamp01 = (v: number | undefined): number => (typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(1, v)) : 1)
 export const strengthOf = (f: FilterStep): number => clamp01(f.strength)
@@ -82,6 +102,21 @@ export const vignetteAngle = (s: number): number => (s * Math.PI) / 4
 /** Chromatic aberration: red and blue shift by this many pixels of a picture `w` wide. */
 export const chromaticShift = (s: number, w: number): number => Math.round(s * 0.004 * w)
 
+/**
+ * Deterministic grain amplitude in 0..255 channel units (±amp at full strength).
+ * Same trig pattern as the WebGL pass (ARCH-7); not stochastic FFmpeg `noise`.
+ */
+export const grainAmp = (s: number): number => s * 15.3
+
+/** Soft-glow unsharp amount (negative → bloom). Matrix size is 7×7 in FFmpeg and preview. */
+export const softGlowAmount = (s: number): number => -1.2 * s
+
+/** Shared grain sample in −1..1 scaled by strength (x,y in picture pixels). */
+export const grainSample = (x: number, y: number, s: number): number => {
+  if (s <= 0) return 0
+  return Math.sin(x * 0.37 + y * 0.73) * Math.cos(x * 0.19 - y * 0.41) * grainAmp(s)
+}
+
 const mixer = (m: number[]): string => {
   const k = ['rr', 'rg', 'rb', 'gr', 'gg', 'gb', 'br', 'bg', 'bb']
   return `colorchannelmixer=${m.map((v, i) => `${k[i]}=${num(v)}`).join(':')}`
@@ -116,6 +151,17 @@ export function ffFilter(step: FilterStep, w: number, h: number): string[] {
     case 'chromatic': {
       const d = chromaticShift(s, w)
       return d > 0 ? [`rgbashift=rh=${-d}:bh=${d}`] : []
+    }
+    case 'grain': {
+      const a = num(grainAmp(s))
+      // Deterministic spatial pattern (same formula as preview grainSample).
+      const expr = (c: string): string => `${c}='clip(${c}+${a}*sin(X*0.37+Y*0.73)*cos(X*0.19-Y*0.41),0,255)'`
+      return [`geq=${expr('r')}:${expr('g')}:${expr('b')}`]
+    }
+    case 'softGlow': {
+      const a = softGlowAmount(s)
+      if (a === 0) return []
+      return [`unsharp=7:7:${num(a)}:7:7:0`]
     }
   }
   return []
@@ -180,7 +226,13 @@ export function ffLens(spec: LensSpec | null | undefined, w = 1920): string {
 }
 
 /** Rough export cost per pixel of filters, relative to one simple colour filter (for estimates). */
-const COST: Partial<Record<FilterName, number>> = { contrastSharpen: 2.5, chromatic: 2, vignette: 1.5 }
+const COST: Partial<Record<FilterName, number>> = {
+  contrastSharpen: 2.5,
+  chromatic: 2,
+  vignette: 1.5,
+  grain: 1.5,
+  softGlow: 2.5
+}
 
 /** Relative export cost of a look (0 for none); a flashing look costs about its average option. */
 export function lookCost(steps: FilterStep[] | undefined, dynamic?: DynamicLook): number {

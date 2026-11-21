@@ -2,6 +2,8 @@ import type { Draft } from 'immer'
 import { clearClipJL, JL_MAX, jlRefusal, setClipJL } from '../montage/jl'
 import { duplicateClips, freezeFrameAt, insertClips, locate, moveClips, removeClips, setClipDuration, setClipFields, setClipSpeed, setClipsDisabled, settleEdits, speedRefusal, splitClip, trimClipStart, type ClipRef } from '../montage/edit'
 import { applyClipNormalize, DEFAULT_CLIP_GATE, setClipGate } from '../montage/clipLoudness'
+import { gradeOf, setClipGrade } from '../colour/clipGrade'
+import { cleanLabStats, matchGradeFromLab } from '../colour/colourMatch'
 import { cleanGenerator, GENERATOR_JSON_MAX, insertGeneratorClip, setClipGenerator } from '../montage/generators'
 import {
   isMusicLane,
@@ -24,20 +26,41 @@ import type { EffectScopes } from '../montage/effects'
 import { findKfHolder } from '../montage/keyframeHolders'
 import { cleanEasing, cleanKeys, EASING_KINDS, KF_ALLOWED, KF_PROP_NAMES, keyIndex, MAX_KEY_TIME, MAX_KEYS, type Easing, type Keyframe, type KeyframeMap, type KfKind, type KfProp, type KfTarget } from '../montage/keyframes'
 import { KB_DEFAULT_AMOUNT, KB_MAX_AMOUNT, KB_MODES, kenBurnsKeys, kenBurnsRects, type KbMode } from '../montage/kenBurns'
+import {
+  cleanPanelMotionDefaults,
+  clearPanelMotionKeys,
+  layoutMorphKeys,
+  mergePanelMotionKeys,
+  PANEL_MOTION_DEFAULT_DURATION,
+  PANEL_MOTION_DEFAULT_EASING,
+  PANEL_MOTION_DEFAULT_STAGGER,
+  PANEL_MOTION_PRESETS,
+  panelMotionKeys,
+  staggerDelay,
+  type PanelMotionEasing,
+  type PanelMotionPreset
+} from '../montage/panelMotion'
 import { ATTR_KINDS, pasteAttributes, planPaste, type AttrKind } from '../montage/pasteAttributes'
+import '../colour/lookPaste'
 import { cleanNotes, NOTES_MAX } from '../montage/notes'
 import { cleanMarkerText, markerHex, markerTime, MARKER_DEFAULT_COLOR, MARKER_NAME_MAX, MARKER_NOTE_MAX, MAX_MARKERS, newMarkerId, type Marker } from '../montage/markers'
 import { applyLyricOp, lyricTime, type LyricEvent, type LyricWord } from '../montage/lyrics'
 import { createSubclip, removeSubclip, renameSubclip, type Subclip } from '../montage/subclip'
+import {
+  applySceneMarkers,
+  applySceneSubclips,
+  parseSceneCutTimes,
+  sceneApplyModeOk
+} from './sceneApply'
 import type { Arrangement, BlendMode, Scene, TextScript } from '../montage/model'
 import { cleanColor, copyEdges, edgesPatch, MAX_BORDER, MAX_RADIUS, MAX_SHADOW_BLUR, MAX_SHADOW_OFFSET, setEdges } from '../montage/panelEdges'
 import { bgPatch, copyPanelBg, setPanelBg } from '../montage/panelBackground'
 import { cleanPanelName, setPanelName } from '../montage/panelName'
 import { mergeMedia, mergeRefusal } from '../montage/mediaMerge'
-import { gutterPx, parseResolution } from '../montage/layouts'
+import { gutterPx, panelRects, parseResolution } from '../montage/layouts'
 import { addScenePanel, sceneAddRefusal } from '../montage/sceneAddPanel'
 import { duplicatePanel, duplicateRefusal } from '../montage/panelDuplicate'
-import { restackPanel, restackWhy, type Restack } from '../montage/panelLook'
+import { drawOrder, restackPanel, restackWhy, type Restack } from '../montage/panelLook'
 import { addPanel, addRefusal, movePanel, moveRefusal, removePanel, removeRefusal } from '../montage/panelStructure'
 import { duplicateScene, insertScene,moveScene, removeScene, setSceneLength, setScenePanels } from '../montage/scenes'
 import { TITLE_STYLE, TEXT_PLACEMENTS, newTextId } from '../montage/text'
@@ -46,7 +69,20 @@ import type { Args, Effect, OpDef, OpsContext, Risk } from './types'
 import { groupClips, groupRefusal, ungroupClip, ungroupRefusal } from './compound'
 import { cleanSequenceName, createSequence, duplicateSequence, MAX_SEQUENCES, removeSequence, removeSequenceRefusal, renameSequence, SEQUENCE_NAME_MAX, sequenceArrangement } from './sequences'
 
-const FILTERS: readonly FilterName[] = ['none', 'contrastSharpen', 'colorBoost', 'sepia', 'invert', 'vignette', 'bwContrast', 'warm', 'cool', 'chromatic']
+const FILTERS: readonly FilterName[] = [
+  'none',
+  'contrastSharpen',
+  'colorBoost',
+  'sepia',
+  'invert',
+  'vignette',
+  'bwContrast',
+  'warm',
+  'cool',
+  'chromatic',
+  'grain',
+  'softGlow'
+]
 const TRANSITIONS: readonly TransitionKind[] = ['cut', 'dissolve', 'fade', 'spiral', 'pulseZoom', 'radialWipe', 'breathe', 'tunnel', 'lumaWipe', 'lumaWipeInverse']
 const MANY = 20
 const MANY_MOVES = 10
@@ -775,6 +811,68 @@ const defs: OpDef[] = [
     }
   },
   {
+    name: 'clip.matchColour',
+    destructive: false,
+    description:
+      'Match a clip\'s colour to a reference (COLOUR-C3): caller supplies Lab mean/std for the source and reference pictures; writes editable GradeSpec adjustments (exposure, contrast, temperature, tint, saturation) scaled by strength 0–100. Strength 0 changes nothing. Preserves existing curves/wheels. Preview and export use the same grade bake. No network.',
+    target: 'project',
+    params: {
+      refs: { t: 'refs', max: 200 },
+      strength: { t: 'num', min: 0, max: 100 },
+      source: {
+        t: 'obj',
+        of: {
+          L: { t: 'num', min: 0, max: 100 },
+          a: { t: 'num', min: -128, max: 128 },
+          b: { t: 'num', min: -128, max: 128 },
+          Lstd: { t: 'num', min: 0, max: 100 },
+          aStd: { t: 'num', min: 0, max: 128 },
+          bStd: { t: 'num', min: 0, max: 128 },
+          n: { t: 'num', min: 0, max: 100_000_000, optional: true, int: true }
+        }
+      },
+      reference: {
+        t: 'obj',
+        of: {
+          L: { t: 'num', min: 0, max: 100 },
+          a: { t: 'num', min: -128, max: 128 },
+          b: { t: 'num', min: -128, max: 128 },
+          Lstd: { t: 'num', min: 0, max: 100 },
+          aStd: { t: 'num', min: 0, max: 128 },
+          bStd: { t: 'num', min: 0, max: 128 },
+          n: { t: 'num', min: 0, max: 100_000_000, optional: true, int: true }
+        }
+      }
+    },
+    risk: (a) => bigger(refsOf(a).length),
+    check: (p, a) => {
+      const bad = clipsCheck(p, refsOf(a), 'edit')
+      if (bad) return bad
+      if (typeof a.strength !== 'number' || !Number.isFinite(a.strength)) return 'Match strength 0–100 is required.'
+      const src = cleanLabStats(a.source)
+      const ref = cleanLabStats(a.reference)
+      if (!src || src.n < 1) return 'Source colour statistics are required.'
+      if (!ref || ref.n < 1) return 'Reference colour statistics are required.'
+      return null
+    },
+    apply: (d, a) => {
+      const strength = a.strength as number
+      if (strength <= 0) return fx(0, 0, 0, 'Match colour strength is 0 (no change)')
+      const src = cleanLabStats(a.source)!
+      const ref = cleanLabStats(a.reference)!
+      const refs = refsOf(a)
+      let n = 0
+      for (const r of refs) {
+        const l = locate(arr(d), r)
+        if (!l) continue
+        const next = matchGradeFromLab(src, ref, strength, gradeOf(l.clip))
+        setClipGrade(l.clip, next)
+        n++
+      }
+      return fx(0, 0, n, n ? `Matches colour on ${n} clip${n === 1 ? '' : 's'} (${Math.round(strength)}%)` : 'No clips matched')
+    }
+  },
+  {
     name: 'clip.setGate',
     destructive: false,
     description:
@@ -1344,9 +1442,11 @@ const defs: OpDef[] = [
   ...backgroundDefs(),
   ...keyframeDefs(),
   ...kenBurnsDefs(),
+  ...panelMotionDefs(),
   ...markerDefs(),
   ...lyricDefs(),
   ...subclipDefs(),
+  ...sceneApplyDefs(),
   {
     name: 'project.notes.set',
     destructive: false,
@@ -1786,6 +1886,300 @@ function kenBurnsDefs(): OpDef[] {
         const list = hits(d, a) as Hit[]
         for (const h of list) put(d, h, null)
         return fx(0, list.length, 0, `Removes pan and zoom from ${list.length} clip${list.length === 1 ? '' : 's'}`)
+      }
+    }
+  ]
+}
+
+/**
+ * Panel / layout motion (M2): write entrance/exit/morph recipes onto ScenePanel.kf (K1). Same sampler
+ * as transform.affine; stacking (G2) and borders (G3) stay on the layout cell.
+ */
+function panelMotionDefs(): OpDef[] {
+  const PRESET = { t: 'str', oneOf: PANEL_MOTION_PRESETS } as const
+  const EASING = { t: 'str', oneOf: ['linear', 'in', 'out', 'inOut'], optional: true } as const
+  const sceneOf = (p: Project | Draft<Project>, id: unknown): Scene | undefined =>
+    typeof id === 'string' ? arr(p).scenes.find((s) => s.id === id) : undefined
+  const locked = (s: Scene): boolean => !!s.card?.owner?.lock.includes('edit')
+  return [
+    {
+      name: 'panelMotion.apply',
+      destructive: false,
+      description:
+        'Apply a panel entrance or exit recipe (fade, slide, zoom, or combined) as scene-local keyframes on each panel of a scene. `phase` is enter (from scene start) or exit (toward scene end). `stagger` delays each panel in draw order. Writes x/y/scale/opacity keys only (crop and other keys stay).',
+      target: 'project',
+      params: {
+        scene: ID,
+        phase: { t: 'str', oneOf: ['enter', 'exit'] },
+        preset: PRESET,
+        duration: { t: 'num', min: 0, max: 30, optional: true },
+        stagger: { t: 'num', min: 0, max: 5, optional: true },
+        easing: EASING,
+        panel: { t: 'str', max: 120, optional: true }
+      },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const s = sceneOf(p, a.scene)
+        if (!s) return 'That scene is not there.'
+        if (locked(s)) return 'That scene is kept fixed by the app.'
+        if (a.panel && !s.panels.some((x) => x.id === a.panel)) return 'That panel is not there.'
+        if ((a.preset as string) === 'none') return 'Choose a motion preset (not none).'
+        return null
+      },
+      apply: (d, a) => {
+        const s = sceneOf(d, a.scene)!
+        const phase = a.phase as 'enter' | 'exit'
+        const preset = a.preset as PanelMotionPreset
+        const duration = (a.duration as number | undefined) ?? PANEL_MOTION_DEFAULT_DURATION
+        const stagger = (a.stagger as number | undefined) ?? PANEL_MOTION_DEFAULT_STAGGER
+        const easing = (a.easing as PanelMotionEasing | undefined) ?? PANEL_MOTION_DEFAULT_EASING
+        const order = drawOrder(s.panels)
+        let n = 0
+        order.forEach((pi, oi) => {
+          const panel = s.panels[pi]
+          if (a.panel && panel.id !== a.panel) return
+          if (panel.mirrorOf !== null) return
+          const keys = panelMotionKeys({
+            preset,
+            phase,
+            sceneDuration: s.duration,
+            duration,
+            delay: staggerDelay(oi, stagger),
+            easing
+          })
+          if (!keys) return
+          panel.kf = mergePanelMotionKeys(panel.kf, keys) as never
+          n++
+        })
+        return fx(0, 0, n, `Panel ${phase} (${preset}) on ${n} panel${n === 1 ? '' : 's'}`)
+      }
+    },
+    {
+      name: 'panelMotion.clear',
+      destructive: false,
+      description: 'Remove panel motion keyframes (x, y, scale, rotation, opacity) from the panels of a scene. Crop and other keys stay. Optional `panel` limits to one panel.',
+      target: 'project',
+      params: { scene: ID, panel: { t: 'str', max: 120, optional: true } },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const s = sceneOf(p, a.scene)
+        if (!s) return 'That scene is not there.'
+        if (locked(s)) return 'That scene is kept fixed by the app.'
+        if (a.panel && !s.panels.some((x) => x.id === a.panel)) return 'That panel is not there.'
+        return null
+      },
+      apply: (d, a) => {
+        const s = sceneOf(d, a.scene)!
+        let n = 0
+        for (const panel of s.panels) {
+          if (a.panel && panel.id !== a.panel) continue
+          if (!panel.kf) continue
+          const next = clearPanelMotionKeys(panel.kf)
+          if (next) panel.kf = next as never
+          else delete panel.kf
+          n++
+        }
+        return fx(0, n, 0, `Clears panel motion on ${n} panel${n === 1 ? '' : 's'}`)
+      }
+    },
+    {
+      name: 'panelMotion.setDefaults',
+      destructive: false,
+      description:
+        'Set panel-motion defaults for a scene (`scope` scene) or the whole project (`scope` project): enter/exit presets, duration, stagger and easing. Recipes are applied with panelMotion.apply; this only stores the defaults. Pass preset none (or omit) to clear that side.',
+      target: 'project',
+      params: {
+        scope: { t: 'str', oneOf: ['project', 'scene'] },
+        scene: { t: 'str', max: 120, optional: true },
+        enter: { t: 'str', oneOf: PANEL_MOTION_PRESETS, optional: true },
+        exit: { t: 'str', oneOf: PANEL_MOTION_PRESETS, optional: true },
+        duration: { t: 'num', min: 0, max: 30, optional: true },
+        stagger: { t: 'num', min: 0, max: 5, optional: true },
+        easing: EASING
+      },
+      risk: () => 'safe',
+      check: (p, a) => {
+        if (a.scope === 'scene') {
+          if (!a.scene) return 'Give the scene.'
+          const s = sceneOf(p, a.scene)
+          if (!s) return 'That scene is not there.'
+          if (locked(s)) return 'That scene is kept fixed by the app.'
+        }
+        return null
+      },
+      apply: (d, a) => {
+        const next = cleanPanelMotionDefaults({
+          enter: a.enter,
+          exit: a.exit,
+          duration: a.duration,
+          stagger: a.stagger,
+          easing: a.easing
+        })
+        if (a.scope === 'project') {
+          if (next) d.panelMotion = next
+          else delete d.panelMotion
+          return fx(0, 0, 1, next ? 'Sets project panel-motion defaults' : 'Clears project panel-motion defaults')
+        }
+        const s = sceneOf(d, a.scene)!
+        if (next) s.panelMotion = next
+        else delete s.panelMotion
+        return fx(0, 0, 1, next ? 'Sets scene panel-motion defaults' : 'Clears scene panel-motion defaults')
+      }
+    },
+    {
+      name: 'panelMotion.morphLayout',
+      destructive: false,
+      description:
+        'Animate panels of a scene from previous rectangles into the current layout (rectangle morph with easing). `fromRects` is JSON: an array of {x,y,w,h} in 0..1 of the frame, one per panel index. Optional `toRects` same shape; omit to use the scene’s current layout. Writes x/y/scale keys on each source panel.',
+      target: 'project',
+      params: {
+        scene: ID,
+        fromRects: { t: 'str', max: 8000 },
+        toRects: { t: 'str', max: 8000, optional: true },
+        duration: { t: 'num', min: 0, max: 30, optional: true },
+        stagger: { t: 'num', min: 0, max: 5, optional: true },
+        easing: EASING
+      },
+      risk: () => 'safe',
+      check: (p, a) => {
+        const s = sceneOf(p, a.scene)
+        if (!s) return 'That scene is not there.'
+        if (locked(s)) return 'That scene is kept fixed by the app.'
+        const parsed = parseRectList(a.fromRects, s.panels.length)
+        if (typeof parsed === 'string') return parsed
+        if (a.toRects) {
+          const to = parseRectList(a.toRects, s.panels.length)
+          if (typeof to === 'string') return to
+        }
+        return null
+      },
+      apply: (d, a) => {
+        const s = sceneOf(d, a.scene)!
+        const [W, H] = parseResolution(d.render.resolution)
+        const gutter = gutterPx(d.render, W, H)
+        const cur = panelRects(s.layout, W, H, gutter)
+        const duration = (a.duration as number | undefined) ?? PANEL_MOTION_DEFAULT_DURATION
+        const stagger = (a.stagger as number | undefined) ?? PANEL_MOTION_DEFAULT_STAGGER
+        const easing = (a.easing as PanelMotionEasing | undefined) ?? PANEL_MOTION_DEFAULT_EASING
+        const fromList = parseRectList(a.fromRects, s.panels.length) as FracRect[]
+        const toList = a.toRects ? (parseRectList(a.toRects, s.panels.length) as FracRect[]) : null
+        let n = 0
+        const order = drawOrder(s.panels)
+        order.forEach((pi, oi) => {
+          const panel = s.panels[pi]
+          if (panel.mirrorOf !== null) return
+          const i = panel.index
+          const fr = fromList[i]
+          if (!fr) return
+          const from = { x: fr.x * W, y: fr.y * H, w: fr.w * W, h: fr.h * H }
+          const tr = toList?.[i]
+          const destPx = cur[i] ?? cur[0]
+          const to = tr ? { x: tr.x * W, y: tr.y * H, w: tr.w * W, h: tr.h * H } : destPx
+          if (!to) return
+          const keys = layoutMorphKeys(from, to, { duration, delay: staggerDelay(oi, stagger), easing })
+          if (!keys) return
+          panel.kf = mergePanelMotionKeys(panel.kf, keys) as never
+          n++
+        })
+        return fx(0, 0, n, `Layout morph on ${n} panel${n === 1 ? '' : 's'}`)
+      }
+    }
+  ]
+}
+
+type FracRect = { x: number; y: number; w: number; h: number }
+
+/** Parse a JSON array of {x,y,w,h} fractions; error text or the list (length ≥ n). */
+function parseRectList(raw: unknown, n: number): FracRect[] | string {
+  if (typeof raw !== 'string' || !raw.length) return 'Give fromRects as JSON.'
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return 'fromRects / toRects must be valid JSON.'
+  }
+  if (!Array.isArray(parsed) || parsed.length < n) return `Give at least ${n} rectangles (one per panel index).`
+  const out: FracRect[] = []
+  for (let i = 0; i < n; i++) {
+    const r = parsed[i] as Record<string, unknown>
+    if (!r || typeof r !== 'object') return `Rectangle ${i} is invalid.`
+    const x = r.x
+    const y = r.y
+    const w = r.w
+    const h = r.h
+    if (![x, y, w, h].every((v) => typeof v === 'number' && Number.isFinite(v))) return `Rectangle ${i} needs numeric x,y,w,h.`
+    out.push({ x: x as number, y: y as number, w: w as number, h: h as number })
+  }
+  return out
+}
+
+/**
+ * NF-3: one undoable apply of stored scene-detect cuts → additive subclips and/or timeline markers.
+ * Cuts are passed as numeric texts (no MediaAnalysis in the window). Originals never re-encoded.
+ */
+function sceneApplyDefs(): OpDef[] {
+  const MEDIA = { t: 'str', max: 120 } as const
+  const MODE = { t: 'str', max: 16, oneOf: ['subclips', 'markers', 'both'] } as const
+  const CUTS = { t: 'strs', max: 200 } as const
+  const findMedia = (p: Project | Draft<Project>, id: unknown): MediaItem | undefined =>
+    typeof id === 'string' ? p.media.find((m) => m.id === id) : undefined
+  return [
+    {
+      name: 'scenes.apply',
+      destructive: false,
+      description:
+        'Apply detected scene cuts as named source subclips on a project media item and/or montage markers at those times. `cuts` is a list of cut times in seconds (texts). `mode` is subclips, markers, or both. Additive only; the source file is never re-encoded or overwritten.',
+      target: 'project',
+      params: { mediaId: MEDIA, mode: MODE, cuts: CUTS },
+      risk: () => 'safe',
+      check: (p, a) => {
+        if (!sceneApplyModeOk(a.mode)) return 'Choose subclips, markers, or both.'
+        const cuts = parseSceneCutTimes(a.cuts)
+        if (!cuts) return 'Give at least one scene-cut time.'
+        const mode = a.mode as 'subclips' | 'markers' | 'both'
+        if (mode === 'subclips' || mode === 'both') {
+          const m = findMedia(p, a.mediaId)
+          if (!m) return 'That media item is not in the project.'
+          const r = applySceneSubclips(m.subclips as Subclip[] | undefined, cuts, m.naturalDuration)
+          if (!r.ok && mode === 'subclips') return r.error
+          if (!r.ok && mode === 'both') {
+            const mk = applySceneMarkers(arr(p).markers, cuts)
+            if (!mk.ok) return r.error
+          }
+        }
+        if (mode === 'markers') {
+          const mk = applySceneMarkers(arr(p).markers, cuts)
+          if (!mk.ok) return mk.error
+        }
+        return null
+      },
+      apply: (d, a) => {
+        const cuts = parseSceneCutTimes(a.cuts)!
+        const mode = a.mode as 'subclips' | 'markers' | 'both'
+        let added = 0
+        let removed = 0
+        let changed = 0
+        const facts: string[] = []
+        if (mode === 'subclips' || mode === 'both') {
+          const m = findMedia(d, a.mediaId)!
+          const r = applySceneSubclips(m.subclips as Subclip[] | undefined, cuts, m.naturalDuration)
+          if (r.ok) {
+            m.subclips = r.list
+            added += r.added
+            facts.push(`${r.added} subclip${r.added === 1 ? '' : 's'}`)
+          }
+        }
+        if (mode === 'markers' || mode === 'both') {
+          const A = arr(d)
+          const r = applySceneMarkers(A.markers, cuts)
+          if (r.ok) {
+            A.markers = r.list
+            added += r.added
+            facts.push(`${r.added} marker${r.added === 1 ? '' : 's'}`)
+          }
+        }
+        if (!added) return fx(0, 0, 0, 'No change')
+        return { ...fx(added, removed, changed, 'Applies scene cuts'), facts }
       }
     }
   ]

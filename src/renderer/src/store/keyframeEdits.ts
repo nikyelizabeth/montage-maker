@@ -241,6 +241,45 @@ export function moveKeys(s: KfSubject, keys: { prop: KfProp; t: number }[], delt
   )
 }
 
+/**
+ * Relocate keys in the value/speed graph (SF-2 editor): optional new time and/or value per key, one undo step.
+ * Ordered so simultaneous moves cannot collide on the same time. Uses existing `keyframe.move` / `keyframe.set` only.
+ */
+export function relocateKeys(
+  s: KfSubject,
+  moves: { prop: KfProp; t: number; to?: number; value?: number }[],
+  coalesce?: string
+): string | null {
+  if (!moves.length) return null
+  const limT = (t: number): number => round3(Math.min(s.duration, Math.max(0, t)))
+  const calls: KfCall[] = []
+  const ordered = [...moves].sort((a, b) => {
+    const ta = a.to ?? a.t
+    const tb = b.to ?? b.t
+    return ta !== tb ? tb - ta : b.t - a.t
+  })
+  for (const m of ordered) {
+    const to = m.to !== undefined ? limT(m.to) : m.t
+    const timeChanged = Math.abs(to - m.t) >= KEY_EPS / 2
+    if (timeChanged) {
+      calls.push({
+        op: 'keyframe.move',
+        args: at(s, m.prop, m.value !== undefined ? { t: m.t, to, value: m.value } : { t: m.t, to })
+      })
+    } else if (m.value !== undefined) {
+      calls.push({ op: 'keyframe.set', args: at(s, m.prop, { t: m.t, value: m.value }) })
+    }
+  }
+  if (!calls.length) return null
+  const label = calls.length === 1 ? 'Edit keyframe' : `Edit ${calls.length} keyframes`
+  return kfRun(label, calls, coalesce)
+}
+
+/** Value-only edit at an existing key (graph Y-drag / numeric). */
+export function setKeyValue(s: KfSubject, prop: KfProp, t: number, value: number, coalesce?: string): string | null {
+  return kfRun(`Edit ${PROP_LABELS[prop] ?? prop} keyframe`, [{ op: 'keyframe.set', args: at(s, prop, { t, value }) }], coalesce)
+}
+
 let keyClip: KeyClip | null = null
 export const hasKeyClip = (): boolean => keyClip !== null
 /** The shared key clipboard, also read and written by the arrangement automation lanes (SE-5 cp4). */

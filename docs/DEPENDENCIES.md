@@ -20,6 +20,7 @@ electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm
 ## Checked advisories
 | Date | Scope | Result |
 |---|---|---|
+| 2026-11-20 | 4922-CA-PQ8-refresh (1.8.3 PQ-8, Agent: claude): `npm update` within current majors, lockfile only (package.json ranges unchanged): 55 changed / 26 added / 7 removed transitive packages (e.g. undici 7.30.2 / 8.13.1, @babel/* 7.29.x, postcss 8.5.33, tar 7.5.23, semver, tslib 2.9.1; electron 45.4.1 already recorded). No new direct deps, no direct major bumps; licences unchanged (all MIT/ISC/BSD/Apache-2.0 families). `npm audit --omit=dev`: 0 vulnerabilities (6 moderate in dev-only tree, not packaged). `npm run typecheck` clean. | 0 production vulnerabilities |
 | 2026-11-20 | COLOUR-deps (1.6.19 PQ-8): `npm audit --omit=dev` | 0 vulnerabilities after electron 45.4.1 + axe-core 4.14.1 within-major refresh |
 | 2026-11-06 | `npm audit --omit=dev` | 0 vulnerabilities (info/low/moderate/high/critical all 0) |
 | 2026-11-06 | PQ-8 refresh: `npm audit --omit=dev` / `audit:release` | 0 production vulnerabilities after install |
@@ -29,9 +30,21 @@ electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm
 
 Add a row each time the gate is run for a release. Advisories for Electron/FFmpeg/libvips/JUCE are not covered by npm audit: check the vendor release notes manually and record them here.
 
+## Optional on-demand enhance model packs (AE-manifest, 2026-11-20)
+
+Catalogue only in `src/shared/models.ts` (`MODELS`); **not** bundled in the installer; download/verify is AE-download. Still/video enhance jobs remain deferred. Pins from `planning/research/recognition/models/{real-esrgan,rife}.md` + `measure-av/pins.json`. Proprietary-safe: no GPL model code; nothing auto-networked.
+
+| Id | Role | Size | SHA-256 (file) | Code licence | Weights licence | Notes |
+|---|---|---:|---|---|---|---|
+| `real-esrgan-x4` | upscale | 67040989 (`RealESRGAN_x4.pth`) | `aa00f09ad753d88576b21ed977e97d634976377031b178acc3b5b238df463400` | BSD-3-Clause (`xinntao/Real-ESRGAN`) | BSD-3-Clause mirror (`ai-forever/Real-ESRGAN` @ `8110204e…`); legal packet for training-data Qs (#1015/#1016) | scale 4, tile 400, overlap 10, fp32, non-temporal; runtime path (ncnn/ORT) later |
+| `rife49` | interpolate | 21458882 (`rife49.onnx`) | `76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f` | MIT (`hzwer/Practical-RIFE`) | MIT (`edgetools/rife` @ `321b593c…`) | temporal frame-pair; scale 1 |
+
+Unreviewed enhance weights must not be added to `MODELS` or shipped. Tamper / empty hash / path-escape downloads stay refused by the existing model manager.
+
 ## Refresh log
 | Date | Change |
 |---|---|
+| 2026-11-20 | Agent: cursor (AE-manifest / 1.6.20). Optional enhance catalogue pins Real-ESRGAN x4 + RIFE v4.9 (sizes/SHA-256/code vs weights licences). No npm packages; weights not bundled. |
 | 2026-11-20 | Agent: cursor (COLOUR-deps / 1.6.19 PQ-8). Stills/colour/image stack inventory: sharp 0.35.5 (Apache-2.0) and heic-decode 2.1.0 (ISC) already at within-major tip; no colour/RAW/OCIO libraries installed (manager: later COLOUR-* tasks). Within-major PQ-8 bumps: electron 45.3.2 -> 45.4.1 (MIT), axe-core 4.14.0 -> 4.14.1 (MPL-2.0, test-only, never packaged). Licences unchanged; no new packages. `npm audit --omit=dev`: 0. `npm outdated` after refresh: none. |
 | 2026-11-20 | Agent: cursor (COLOUR-HEIC / 1.6.19). No new packages. HEIC decode routing: Windows prefers OS WIC/Microsoft HEIF Image Extensions (WinRT BitmapDecoder via PowerShell bridge in `src/main/heicOs.ts`); falls back to existing heic-decode 2.1.0 / libheif (LGPL-3.0). Notices use-line updated. HEVC-in-HEIC patents remain counsel items — no clearance claim. |
 | 2026-11-20 | Agent: cursor (COLOUR-lens / 1.6.19 SF-11). No new packages. Builtin lens profiles are first-party synthetic (see Lens profiles section). Lensfun not linked. |

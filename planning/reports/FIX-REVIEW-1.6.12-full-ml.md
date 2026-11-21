@@ -64,3 +64,8 @@ No UI layout changed. User-visible text changes: two neutral tooltips (L1), a CD
 (M3), and a not-blank message for data discs (L10). No screenshots were needed.
 
 Manager: delete — none.
+
+## Re-promotion check (2026-11-20, Agent: claude-opus)
+The runner promoted this task again after it was done. `git merge-base --is-ancestor ce75f4dc1 HEAD` exit 0 (cp1-cp7 on HEAD).
+Re-ran mmencOutput, mixerSnapshotTemplates, trackPresetStore, ddpCdImage, burnDataDisc, interchange, maintenanceCentre and
+commands: tests 114, pass 113, fail 0, skipped 1 (opt-in IMAPI2). Native targets not re-run (no native change since). No code change.

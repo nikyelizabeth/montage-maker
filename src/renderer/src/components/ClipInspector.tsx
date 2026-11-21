@@ -6,6 +6,8 @@ import { layersOverClip, type LayerOverClip } from '../../../shared/montage/laye
 import type { ClipInstance, Rect } from '../../../shared/montage/model'
 import { common as commonValue, effectiveArrangement, effectiveAt, usesPicks, type Effective, type FilterRule, type OverlayRule, type ReshuffleScope, type Scoped, type TransitionRule } from '../../../shared/montage/effects'
 import type { Eq, FilterPreset, Flip, MediaItem } from '../../../shared/types'
+import type { LookPreset } from '../../../shared/colour/lookPreset'
+import { LookPresets } from './colour/LookPresets'
 import { EqEditor } from './EqEditor'
 import { renameClips, renameMedia } from '../store/titles'
 import { TitleFields } from './TitleEdit'
@@ -26,6 +28,7 @@ import { gradeOf, hasGrade } from '../../../shared/colour/clipGrade'
 import { hasLens, lensOf } from '../../../shared/colour/clipLens'
 import { userLutOf } from '../../../shared/colour/clipUserLut'
 import { IDENTITY_ADJUSTMENTS, type GradeAdjustments, type GradeSpec } from '../../../shared/colour/gradeSpec'
+import { ColourMatchEditor } from './colour/ColourMatchEditor'
 import { GradeCurvesEditor } from './colour/GradeCurvesEditor'
 import { GradeWheelsEditor } from './colour/GradeWheelsEditor'
 import {
@@ -173,7 +176,17 @@ function PhotoLengthRow({ hasPhotos, photoLen, scope, onFocus, onApply }: { hasP
   )
 }
 
-export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSaved: (list: FilterPreset[]) => void }): React.JSX.Element {
+export function ClipInspector({
+  saved,
+  onSaved,
+  lookPresets = [],
+  onLookPresets
+}: {
+  saved: FilterPreset[]
+  onSaved: (list: FilterPreset[]) => void
+  lookPresets?: LookPreset[]
+  onLookPresets?: (list: LookPreset[]) => void
+}): React.JSX.Element {
   const { project } = useProjectState()
   const selection = useSelection()
   const [scope, setScope] = useState<Scope>('selected')
@@ -330,11 +343,11 @@ export function ClipInspector({ saved, onSaved }: { saved: FilterPreset[]; onSav
       </ScopeCard>
       </InspectorGroup>
 
-      <InspectorGroup title="Colour" hint="Exposure, contrast, temperature and more (preview matches export)" openFor={FILTER_OPEN}>
-        <ColourGradeFields scope={scope} clips={clips} coalesceKey={key} />
+      <InspectorGroup title={t('colour.group.title')} hint={t('colour.group.hint')} openFor={FILTER_OPEN}>
+        <ColourGradeFields scope={scope} clips={clips} coalesceKey={key} lookPresets={lookPresets} onLookPresets={onLookPresets} />
       </InspectorGroup>
 
-      <InspectorGroup title="Lens" hint="Optical distortion, CA and vignette correction (not look filters)" openFor={FILTER_OPEN}>
+      <InspectorGroup title={t('colour.lens.group.title')} hint={t('colour.lens.group.hint')} openFor={FILTER_OPEN}>
         <LensCorrectionFields scope={scope} clips={clips} coalesceKey={key} />
       </InspectorGroup>
 
@@ -712,27 +725,31 @@ function GeneratorFields({ clips }: { clips: ClipInstance[] }): React.JSX.Elemen
 }
 
 /** Per-clip loudness normalize + noise gate (CE-clip-normalize); offline preview/export only. */
-const GRADE_SLIDERS: { id: keyof GradeAdjustments; label: string; min: number; max: number; step: number }[] = [
-  { id: 'exposure', label: 'Exposure', min: -5, max: 5, step: 0.05 },
-  { id: 'contrast', label: 'Contrast', min: -1, max: 1, step: 0.01 },
-  { id: 'highlights', label: 'Highlights', min: -1, max: 1, step: 0.01 },
-  { id: 'shadows', label: 'Shadows', min: -1, max: 1, step: 0.01 },
-  { id: 'whites', label: 'Whites', min: -1, max: 1, step: 0.01 },
-  { id: 'blacks', label: 'Blacks', min: -1, max: 1, step: 0.01 },
-  { id: 'temperature', label: 'Temperature', min: -1, max: 1, step: 0.01 },
-  { id: 'tint', label: 'Tint', min: -1, max: 1, step: 0.01 },
-  { id: 'saturation', label: 'Saturation', min: -1, max: 1, step: 0.01 },
-  { id: 'vibrance', label: 'Vibrance', min: -1, max: 1, step: 0.01 }
+const GRADE_SLIDERS: { id: keyof GradeAdjustments; min: number; max: number; step: number }[] = [
+  { id: 'exposure', min: -5, max: 5, step: 0.05 },
+  { id: 'contrast', min: -1, max: 1, step: 0.01 },
+  { id: 'highlights', min: -1, max: 1, step: 0.01 },
+  { id: 'shadows', min: -1, max: 1, step: 0.01 },
+  { id: 'whites', min: -1, max: 1, step: 0.01 },
+  { id: 'blacks', min: -1, max: 1, step: 0.01 },
+  { id: 'temperature', min: -1, max: 1, step: 0.01 },
+  { id: 'tint', min: -1, max: 1, step: 0.01 },
+  { id: 'saturation', min: -1, max: 1, step: 0.01 },
+  { id: 'vibrance', min: -1, max: 1, step: 0.01 }
 ]
 
 function ColourGradeFields({
   scope,
   clips,
-  coalesceKey
+  coalesceKey,
+  lookPresets = [],
+  onLookPresets
 }: {
   scope: Scope
   clips: ClipInstance[]
   coalesceKey: (name: string) => string
+  lookPresets?: LookPreset[]
+  onLookPresets?: (list: LookPreset[]) => void
 }): React.JSX.Element {
   const [, bump] = useState(0)
   const [exportSize, setExportSize] = useState<ExportLutSize>(DEFAULT_EXPORT_LUT_SIZE)
@@ -747,7 +764,7 @@ function ColourGradeFields({
     void exportSelectedGradeLut(clips, { size: exportSize, includeUserLut })
       .then((r) => {
         if (r == null) setExportNote(null)
-        else if (r.ok) setExportNote(`Saved ${r.name}`)
+        else if (r.ok) setExportNote(t('colour.exportLut.saved', { name: r.name }))
         else setExportNote(r.error)
       })
       .finally(() => setExportBusy(false))
@@ -776,34 +793,37 @@ function ColourGradeFields({
   const resetOne = (id: keyof GradeAdjustments): void => setAdj(id, 0)
   // Honest current compare mode (cycle graded → split → before → graded); not a destination label.
   const compareMode = gradeSplitView() ? 'split' : gradeBypass() ? 'before' : 'graded'
-  const compareLabel = compareMode === 'split' ? 'Split' : compareMode === 'before' ? 'Before' : 'Graded'
+  const compareLabel =
+    compareMode === 'split'
+      ? t('colour.compare.split')
+      : compareMode === 'before'
+        ? t('colour.compare.before')
+        : t('colour.compare.graded')
   const hasActiveLut = Boolean(userLutOf(clips[0]).id)
   return (
     <div className="inspector-fieldset" data-testid="clip-colour-grade">
       <div className="row gap" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Button type="button" data-testid="clip-colour-reset" onClick={() => applyGrade(scope, null, 'Reset colour grade')}>
-          Reset all
+          {t('colour.resetAll')}
         </Button>
         <Button
           type="button"
           data-testid="clip-colour-before-after"
           selected={compareMode !== 'graded'}
           onClick={() => toggleGradeBeforeAfter()}
-          title="Cycle compare: graded → split → before → graded (also Ctrl K › Colour grade before/after)"
+          title={t('colour.compare.tip')}
         >
           {compareLabel}
         </Button>
-        <InfoTip topic="colour grade order">
-          After HDR tone mapping, before looks and any user LUT. Preview and export share one 3D LUT bake. Help: Colour correction.
-        </InfoTip>
+        <InfoTip topic="colour grade order">{t('colour.pipeline.tip')}</InfoTip>
       </div>
       {GRADE_SLIDERS.map((s) => {
         const v = mixed(s.id) ? 0 : base[s.id]
         return (
           <label key={s.id} className="field slider" data-testid={`clip-colour-${s.id}`}>
             <span>
-              {s.label}
-              {mixed(s.id) ? ' (mixed)' : ''}
+              {t(`colour.adj.${s.id}`)}
+              {mixed(s.id) ? t('colour.mixed') : ''}
             </span>
             <input
               type="range"
@@ -820,35 +840,35 @@ function ColourGradeFields({
       })}
       <GradeWheelsEditor grade={baseGrade} onChange={setGrade} coalesceKey={coalesceKey} />
       <GradeCurvesEditor grade={baseGrade} onChange={setGrade} coalesceKey={coalesceKey} />
-      {clips.some((c) => hasGrade(c)) ? null : <p className="muted small">Identity</p>}
+      {onLookPresets ? <LookPresets clips={clips} scope={scope} saved={lookPresets} onSaved={onLookPresets} /> : null}
+      <ColourMatchEditor targets={clips} targetRefs={scopeRefs(scope)} />
+      {clips.some((c) => hasGrade(c)) ? null : <p className="muted small">{t('colour.identity')}</p>}
       <div className="inspector-fieldset" data-testid="clip-colour-export-lut" style={{ marginTop: 12 }}>
         <div className="row gap" style={{ alignItems: 'center' }}>
-          <span className="muted small">Export grade as LUT</span>
-          <InfoTip topic="export grade LUT">
-            Bakes colour grade and optional active user LUT into one .cube (sizes 17 / 33 / 65). Looks are omitted. Help: Export grade as LUT.
-          </InfoTip>
+          <span className="muted small">{t('colour.exportLut.title')}</span>
+          <InfoTip topic="export grade LUT">{t('colour.exportLut.tip')}</InfoTip>
         </div>
         <Select
-          label="Size"
+          label={t('colour.exportLut.size')}
           testId="clip-colour-export-lut-size"
           value={String(exportSize)}
           onChange={(v) => setExportSize(Number(v) as ExportLutSize)}
           options={EXPORT_LUT_SIZES.map((s) => ({ value: String(s), label: `${s}³` }))}
         />
         <Select
-          label="Include user LUT"
+          label={t('colour.exportLut.include')}
           testId="clip-colour-export-lut-include"
           value={includeUserLut ? 'yes' : 'no'}
           disabled={!hasActiveLut}
           onChange={(v) => setIncludeUserLut(v === 'yes')}
           options={[
-            { value: 'yes', label: hasActiveLut ? 'Yes (active LUT)' : 'No active LUT' },
-            { value: 'no', label: 'Grade only' }
+            { value: 'yes', label: hasActiveLut ? t('colour.exportLut.yesActive') : t('colour.exportLut.noActive') },
+            { value: 'no', label: t('colour.exportLut.gradeOnly') }
           ]}
         />
         <div className="row gap">
           <Button type="button" data-testid="clip-colour-export-lut-btn" disabled={exportBusy} onClick={() => doExportLut()}>
-            {exportBusy ? 'Exporting…' : 'Export .cube…'}
+            {exportBusy ? t('colour.exportLut.exporting') : t('colour.exportLut.export')}
           </Button>
         </div>
         {exportNote ? (
@@ -921,26 +941,24 @@ function UserLutFields({
   return (
     <div className="inspector-fieldset" data-testid="clip-colour-lut" style={{ marginTop: 12 }}>
       <div className="row gap" style={{ alignItems: 'center' }}>
-        <span className="muted small">User LUT</span>
-        <InfoTip topic="user LUT">
-          Library .cube LUTs. After looks by default; intensity blends toward the picture before the LUT. Help: LUTs.
-        </InfoTip>
+        <span className="muted small">{t('colour.lut.title')}</span>
+        <InfoTip topic="user LUT">{t('colour.lut.tip')}</InfoTip>
       </div>
       <Select
-        label={`LUT${mixedId ? ' (mixed)' : ''}`}
+        label={`${t('colour.lut.label')}${mixedId ? t('colour.mixed') : ''}`}
         testId="clip-colour-lut-select"
         value={mixedId ? '' : base.id}
         onChange={(v) => setId(v)}
         options={[
-          { value: '', label: 'None' },
+          { value: '', label: t('colour.lut.none') },
           ...list.map((e) => ({
             value: e.id,
-            label: `${e.title}${e.builtin ? ' (built-in)' : ''}${e.encrypted ? ' (protected)' : ''}`
+            label: `${e.title}${e.builtin ? t('colour.lut.builtin') : ''}${e.encrypted ? t('colour.lut.protected') : ''}`
           }))
         ]}
       />
       <label className="field slider" data-testid="clip-colour-lut-intensity">
-        <span>Intensity</span>
+        <span>{t('colour.lut.intensity')}</span>
         <input
           type="range"
           min={0}
@@ -953,22 +971,22 @@ function UserLutFields({
         <span className="muted small">{base.id ? `${Math.round(base.intensity * 100)}%` : '—'}</span>
       </label>
       <Select
-        label="Order vs colour"
+        label={t('colour.lut.order')}
         testId="clip-colour-lut-order"
         value={base.order}
         disabled={!base.id || mixedId}
         onChange={(v) => setOrder(v as LutOrder)}
         options={[
-          { value: 'grade-then-lut', label: 'Colour then LUT' },
-          { value: 'lut-then-grade', label: 'LUT then colour' }
+          { value: 'grade-then-lut', label: t('colour.lut.orderGradeThen') },
+          { value: 'lut-then-grade', label: t('colour.lut.orderLutThen') }
         ]}
       />
       <div className="row gap">
         <Button type="button" data-testid="clip-colour-lut-import" onClick={() => doImport()}>
-          Import .cube…
+          {t('colour.lut.import')}
         </Button>
         <Button type="button" data-testid="clip-colour-lut-clear" onClick={() => applyUserLut(scope, null, 'Clear LUT')} disabled={!base.id && !mixedId}>
-          Clear LUT
+          {t('colour.lut.clear')}
         </Button>
       </div>
       {error ? (
@@ -980,15 +998,25 @@ function UserLutFields({
   )
 }
 
-const LENS_SLIDERS: { id: keyof LensCoeffs; label: string; min: number; max: number; step: number }[] = [
-  { id: 'k1', label: 'Distortion k1', min: -1, max: 1, step: 0.01 },
-  { id: 'k2', label: 'Distortion k2', min: -1, max: 1, step: 0.01 },
-  { id: 'caRed', label: 'CA red', min: -1, max: 1, step: 0.01 },
-  { id: 'caBlue', label: 'CA blue', min: -1, max: 1, step: 0.01 },
-  { id: 'vignette', label: 'Vignette correct', min: 0, max: 1, step: 0.01 },
-  { id: 'cx', label: 'Centre X', min: 0, max: 1, step: 0.01 },
-  { id: 'cy', label: 'Centre Y', min: 0, max: 1, step: 0.01 }
+const LENS_SLIDERS: { id: keyof LensCoeffs; min: number; max: number; step: number }[] = [
+  { id: 'k1', min: -1, max: 1, step: 0.01 },
+  { id: 'k2', min: -1, max: 1, step: 0.01 },
+  { id: 'caRed', min: -1, max: 1, step: 0.01 },
+  { id: 'caBlue', min: -1, max: 1, step: 0.01 },
+  { id: 'vignette', min: 0, max: 1, step: 0.01 },
+  { id: 'cx', min: 0, max: 1, step: 0.01 },
+  { id: 'cy', min: 0, max: 1, step: 0.01 }
 ]
+
+const LENS_SLIDER_KEYS: Record<keyof LensCoeffs, string> = {
+  k1: 'colour.lens.k1',
+  k2: 'colour.lens.k2',
+  caRed: 'colour.lens.caRed',
+  caBlue: 'colour.lens.caBlue',
+  vignette: 'colour.lens.vignette',
+  cx: 'colour.lens.cx',
+  cy: 'colour.lens.cy'
+}
 
 function LensCorrectionFields({
   scope,
@@ -1043,13 +1071,13 @@ function LensCorrectionFields({
         const json = JSON.parse(text) as unknown
         const profile = parseUserLensProfile(json)
         if (!profile) {
-          setImportNote('Not a Mirage lens profile (need non-identity coeffs).')
+          setImportNote(t('colour.lens.badProfile'))
           return
         }
         applyLens(scope, lensSpecFromProfile(profile, 1), `Import lens ${profile.label}`)
-        setImportNote(`Applied “${profile.label}”`)
+        setImportNote(t('colour.lens.applied', { label: profile.label }))
       } catch {
-        setImportNote('Could not read JSON profile.')
+        setImportNote(t('colour.lens.readFail'))
       }
     }
     reader.readAsText(file)
@@ -1058,24 +1086,22 @@ function LensCorrectionFields({
     <div className="inspector-fieldset" data-testid="clip-lens-correction">
       <div className="row gap" style={{ alignItems: 'center', flexWrap: 'wrap' }}>
         <Button type="button" data-testid="clip-lens-reset" onClick={() => applyLens(scope, null, 'Reset lens correction')}>
-          Reset
+          {t('colour.lens.reset')}
         </Button>
-        <InfoTip topic="lens correction">
-          Optical fix for barrel/fisheye, chromatic aberration and vignette — separate from Look filters named Vignette / Chromatic aberration. Preview and export share one coeff set. Help: Lens correction.
-        </InfoTip>
+        <InfoTip topic="lens correction">{t('colour.lens.tip')}</InfoTip>
       </div>
       <Select
-        label={`Profile${mixedProfile ? ' (mixed)' : ''}`}
+        label={`${t('colour.lens.profile')}${mixedProfile ? t('colour.mixed') : ''}`}
         testId="clip-lens-profile"
         value={mixedProfile ? '' : base.profileId}
         onChange={(v) => setProfile(v)}
         options={[
-          { value: '', label: 'Manual / none' },
+          { value: '', label: t('colour.lens.manual') },
           ...builtins.map((p) => ({ value: p.id, label: p.label }))
         ]}
       />
       <label className="field slider" data-testid="clip-lens-strength">
-        <span>Strength</span>
+        <span>{t('colour.lens.strength')}</span>
         <input
           type="range"
           min={0}
@@ -1090,7 +1116,7 @@ function LensCorrectionFields({
         const v = base.coeffs[s.id]
         return (
           <label key={s.id} className="field slider" data-testid={`clip-lens-${s.id}`}>
-            <span>{s.label}</span>
+            <span>{t(LENS_SLIDER_KEYS[s.id])}</span>
             <input
               type="range"
               min={s.min}
@@ -1106,7 +1132,7 @@ function LensCorrectionFields({
       })}
       <div className="row gap">
         <Button type="button" data-testid="clip-lens-import" onClick={() => fileRef.current?.click()}>
-          Import JSON…
+          {t('colour.lens.import')}
         </Button>
         <input
           ref={fileRef}
@@ -1125,7 +1151,7 @@ function LensCorrectionFields({
           {importNote}
         </p>
       ) : null}
-      {clips.some((c) => hasLens(c)) ? null : <p className="muted small">No correction</p>}
+      {clips.some((c) => hasLens(c)) ? null : <p className="muted small">{t('colour.lens.none')}</p>}
     </div>
   )
 }

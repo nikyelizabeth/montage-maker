@@ -1149,6 +1149,11 @@ export interface AssetView extends Omit<Asset, 'analysis'> {
   /** Search words derived from the analysis (never the analysis itself). */
   terms?: string
   analysed?: boolean
+  /**
+   * NF-3: sanitized shot-boundary times (seconds) from scene-detect / tier-1 scenes.
+   * Never the full MediaAnalysis — only cut times for apply → subclips/markers.
+   */
+  sceneCuts?: number[]
   /** The file on disk (a reference or an unencrypted copy); null for encrypted copies. */
   path: string | null
   /** What projects, the preview and jobs read: the file, or a protected reference for encrypted copies. */

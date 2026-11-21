@@ -55,3 +55,6 @@ True-peak mode at 2x–8x on full-band white noise pushed about 20 dB into the l
 
 ## Follow-ups
 None queued. The meter-aligned true-peak idea is noted above.
+
+## Re-promotion check (2026-11-20, Agent: claude-opus)
+The runner promoted this task again after it was finished. Nothing was redone. 59a34db3e, f6f2e5636 and 72b43c2d9 are ancestors of HEAD (`git merge-base --is-ancestor`, exit 0). The UIREVIEW fix (3713b11a: 86ac34d7a, 4dfa2628c, 5424054dd) is logged as done in CODEX-LOG.md. Re-run: dspEngine + audioInserts + multibandNative 18/18 pass, 0 fail, including "compressor / limiter oversampling: appended choice, 1x default, latency mirror" and the native headless tests. `npm run typecheck` is clean. No code changed. Result: done.

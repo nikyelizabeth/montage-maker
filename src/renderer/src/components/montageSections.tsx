@@ -1,6 +1,7 @@
 import type { Timeline } from '../../../shared/timeline'
 import { ClipInspector } from './ClipInspector'
 import type { EditorMode, FilterPreset, LayerPreset, LayoutPreset, PanelConfig, Project, RenderSettings, TextPreset } from '../../../shared/types'
+import type { LookPreset } from '../../../shared/colour/lookPreset'
 import { layersSummary, LayersPanel, layerWarnings } from './LayersPanel'
 import { TextPanel, textsSummary, textWarnings } from './TextPanel'
 import { maxPanelsShown } from './LayoutPanel'
@@ -54,6 +55,9 @@ export interface MontageCtx {
   /** Filter looks saved from the effect editors (app settings). */
   filterPresets: FilterPreset[]
   onFilterPresets: (presets: FilterPreset[]) => void
+  /** COLOUR-C4 named look presets (grade / LUT / effects) in profile settings. */
+  lookPresets?: LookPreset[]
+  onLookPresets?: (presets: LookPreset[]) => void
   /** Opens Preferences (the Inspector's project overview links to it). Not available in a detached window. */
   onPreferences?: () => void
 }
@@ -252,7 +256,14 @@ export function montageSections(ctx: MontageCtx, advanced = false): Record<strin
       title: 'Clips',
       summary: p.arrangement.edited ? 'Timeline edited by hand' : 'Select clips in the timeline or the preview',
       info: 'Length, filter, flip and crop for the selected clips, their panel or scene, or the whole montage. Edit the order, trims and splits on the timeline.',
-      body: <ClipInspector saved={ctx.filterPresets} onSaved={ctx.onFilterPresets} />,
+      body: (
+        <ClipInspector
+          saved={ctx.filterPresets}
+          onSaved={ctx.onFilterPresets}
+          lookPresets={ctx.lookPresets ?? []}
+          onLookPresets={ctx.onLookPresets}
+        />
+      ),
       open: { quick: false, advanced: true }
     },
     layers: {

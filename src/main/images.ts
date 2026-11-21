@@ -202,7 +202,8 @@ export async function openImage(file: string): Promise<Sharp> {
   if (isHeif(file)) {
     return withHeifFile(file, async (f) => {
       // Prefer Windows WIC/OS HEIF when present (owner codec decision 2026-11-12); else heic-decode/libheif.
-      if (await resolveOsHeic()) {
+      // REVIEW-1.6.19: never for protected media; the OS path writes a plaintext PNG into the shared temp folder.
+      if (!isProtectedPath(file) && (await resolveOsHeic())) {
         const os = await decodeHeicViaOs(f)
         if (os) {
           lastHeicDecoder = 'os'

@@ -52,3 +52,15 @@ ALL PASSED
 ## Notes
 - `native/audio-service/src/PluginHost.cpp.tail.txt` is untracked. I did not create it, so it is not committed. Manager: delete if stray.
 - No follow-ups.
+
+## Re-promotion check (2026-11-20, claude-opus)
+The task was promoted again after it was finished. Fix eadb9905f is an ancestor of HEAD (`git merge-base --is-ancestor`, exit 0).
+`Controller::reclaim` on HEAD (RtEngine.h ~3729) still checks `applied` first, then current, then fading. RtEngine.h has changed
+since then, so I rebuilt (`npm run build:native`: built, mm-rt-test.exe relinked) and re-ran the stress test:
+```
+> native\audio-service\build\Release\mm-rt-test.exe reclaimrace
+graph reclaim vs audio-thread swap
+  370906 swaps, 812614 audio blocks, 0 reclaimed-while-referenced
+ALL PASSED
+```
+No code change. Result: done.

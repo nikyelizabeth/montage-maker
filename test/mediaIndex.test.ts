@@ -237,7 +237,8 @@ test('shared analysis-cache: register + query; protected isolation; stale genera
 
   const tier1 = getAnalyser('library-tier1')
   assert.ok(tier1 && tier1.version === ANALYSIS_VERSION && tier1.sink === 'library-asset' && tier1.status === 'active')
-  assert.equal(getAnalyser('scene-detect')?.status, 'reserved')
+  assert.equal(getAnalyser('scene-detect')?.status, 'active')
+  assert.equal(getAnalyser('scene-detect')?.sink, 'library-asset')
   assert.equal(getAnalyser('key-chords-tempo')?.sink, 'analysis-caches')
   assert.ok(libraryPassAnalyserIds().includes(LIBRARY_TIER1_ANALYSER.id))
   assert.ok(listAnalysers().some((a) => a.id === 'ocr' && a.status === 'reserved'))

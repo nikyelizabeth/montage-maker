@@ -159,7 +159,7 @@ import { SetupIntro, SetupWizard } from './components/SetupWizard'
 import { TutorialPanel, type HelpTab } from './help/TutorialPanel'
 import { useWhatsThis } from './help/WhatsThis'
 import { FirstUseTipCard } from './help/FirstUseTip'
-import { NotificationCentre } from './components/NotificationCentre'
+import { NotificationCentre, type NotificationHandlers } from './components/NotificationCentre'
 import {
   pushNotification,
   pushToastNotification,
@@ -319,6 +319,11 @@ const sessionOf = (s: store.ProjectState): SessionData => ({
 type ProjectDialog = 'protect' | 'change' | 'remove' | 'recovery' | 'collect'
 /** The autosaved project, or a file being opened, asks for its own password. */
 type UnlockAsk = { kind: 'session'; recovery: boolean } | { kind: 'file'; filePath: string; recovery: boolean }
+
+/** A section is usable unless its lock is on and it is not unlocked right now (no security state: usable). */
+function sectionIsOpen(section: { on: boolean; open: boolean } | undefined): boolean {
+  return section?.on !== true || section.open
+}
 
 export default function App(): React.JSX.Element {
   const [settings, setSettings] = useState<AppSettings | null>(null)
@@ -669,8 +674,8 @@ export default function App(): React.JSX.Element {
     return () => window.clearInterval(id)
   }, [view, doc.filePath, unlocked, settings?.ui.workspaceMode, profile?.displayName])
 
-  const libraryOpen = security?.sections.library.on !== true || security.sections.library.open
-  const jobsOpen = security?.sections.jobs.on !== true || security.sections.jobs.open
+  const libraryOpen = sectionIsOpen(security?.sections.library)
+  const jobsOpen = sectionIsOpen(security?.sections.jobs)
   useEffect(() => {
     if (unlocked) void refreshLibrary()
     else forgetLibrary()
@@ -2638,6 +2643,8 @@ export default function App(): React.JSX.Element {
     onTextPresets: (textPresets) => patchSettings({ textPresets }),
     filterPresets: settings.filterPresets ?? [],
     onFilterPresets: (filterPresets) => patchSettings({ filterPresets }),
+    lookPresets: settings.lookPresets ?? [],
+    onLookPresets: (lookPresets) => patchSettings({ lookPresets }),
     onPreferences: () => setShowPrefs(true)
   }
   const [outW, outH] = parseResolution(r.resolution)
@@ -3223,6 +3230,75 @@ export default function App(): React.JSX.Element {
     )
   }
 
+  const onNotificationAction: NotificationHandlers['onAction'] = (n, action) => {
+    if (action === 'open-centre') {
+      setNotificationsOpen(true)
+      return
+    }
+    if (action === 'retry' && n.jobId) {
+      void window.api.jobs.retry(n.jobId)
+      return
+    }
+    if (action === 'open-folder' && n.jobId) {
+      const job = jobs.find((j) => j.id === n.jobId)
+      if (job?.destRoot) void window.api.openPath(job.destRoot)
+      else void runCommand('workspace.jobs')
+      return
+    }
+    if (action === 'play' && n.jobId) {
+      const job = jobs.find((j) => j.id === n.jobId)
+      const out = job?.outputs?.[0]
+      if (out) void window.api.openPath(out)
+      return
+    }
+    // 'change-folder' / 'details' are ids of cards stored before they were relabelled.
+    if (action === 'open-jobs' || action === 'change-folder' || action === 'details') {
+      void runCommand('workspace.jobs')
+      return
+    }
+    if (action === 'restart-update') {
+      setInstalling(true)
+      return
+    }
+    if (action === 'tonight-update') {
+      void window.api.updates.installWhenClosed(true)
+      return
+    }
+    if (action === 'view' && n.kind === 'update') {
+      setShowUpdates(true)
+      return
+    }
+    if (action === 'view' && n.kind === 'warning') {
+      openPrefsAt('privacy-security', { securityTab: 'activity' })
+      void window.api.security.dismissAlert()
+      return
+    }
+    if (action === 'view' && n.kind === 'backup') {
+      setSnapshotsAsk(doc.filePath)
+    }
+  }
+
+  const onEverythingOpen = (open: Cx1Open): void => {
+    if (open.action === 'reveal-library') {
+      openPage('library')
+      requestReveal('library', open.assetId)
+      return
+    }
+    if (open.action === 'video-markers') {
+      openPage('montage')
+      window.setTimeout(() => void runCommand('timeline.markers'), 80)
+      return
+    }
+    if (open.action === 'music-memory-locations') {
+      switchStudio('music')
+      window.setTimeout(() => void runCommand('music.memoryLocations'), 80)
+      return
+    }
+    if (open.action === 'manage-presets') {
+      setPresetDialog('manage')
+    }
+  }
+
   function appShellShellDialogs(): React.JSX.Element {
     return (
       <>
@@ -3352,26 +3428,7 @@ export default function App(): React.JSX.Element {
             }
             returnFocus={searchReturnFocus.current}
             onClose={() => setShowEverythingSearch(false)}
-            onOpen={(open: Cx1Open) => {
-              if (open.action === 'reveal-library') {
-                openPage('library')
-                requestReveal('library', open.assetId)
-                return
-              }
-              if (open.action === 'video-markers') {
-                openPage('montage')
-                window.setTimeout(() => void runCommand('timeline.markers'), 80)
-                return
-              }
-              if (open.action === 'music-memory-locations') {
-                switchStudio('music')
-                window.setTimeout(() => void runCommand('music.memoryLocations'), 80)
-                return
-              }
-              if (open.action === 'manage-presets') {
-                setPresetDialog('manage')
-              }
-            }}
+            onOpen={onEverythingOpen}
           />
         )}
         {/* REACH-04: Lyrics timing — registered while musicStudio is on; command needs Music Video studio. */}
@@ -3381,6 +3438,14 @@ export default function App(): React.JSX.Element {
           <ContextMenu x={Math.round(window.innerWidth / 2) - 100} y={Math.round(window.innerHeight / 3)} items={scopeMenu.items} onClose={() => setScopeMenu(null)} />
         )}
         {showAddAccount && <AddAccountDialog onClose={() => setShowAddAccount(false)} />}
+        {appShellSetupDialogs()}
+      </>
+    )
+  }
+
+  function appShellSetupDialogs(): React.JSX.Element {
+    return (
+      <>
         {showSetup && readySecurity && (
           <SetupWizard
             settings={readySettings}
@@ -3414,53 +3479,7 @@ export default function App(): React.JSX.Element {
         {notifUi.open && (
           <NotificationCentre
             onClose={() => setNotificationsOpen(false)}
-            onAction={(n, action) => {
-              if (action === 'open-centre') {
-                setNotificationsOpen(true)
-                return
-              }
-              if (action === 'retry' && n.jobId) {
-                void window.api.jobs.retry(n.jobId)
-                return
-              }
-              if (action === 'open-folder' && n.jobId) {
-                const job = jobs.find((j) => j.id === n.jobId)
-                if (job?.destRoot) void window.api.openPath(job.destRoot)
-                else void runCommand('workspace.jobs')
-                return
-              }
-              if (action === 'play' && n.jobId) {
-                const job = jobs.find((j) => j.id === n.jobId)
-                const out = job?.outputs?.[0]
-                if (out) void window.api.openPath(out)
-                return
-              }
-              // 'change-folder' / 'details' are ids of cards stored before they were relabelled.
-              if (action === 'open-jobs' || action === 'change-folder' || action === 'details') {
-                void runCommand('workspace.jobs')
-                return
-              }
-              if (action === 'restart-update') {
-                setInstalling(true)
-                return
-              }
-              if (action === 'tonight-update') {
-                void window.api.updates.installWhenClosed(true)
-                return
-              }
-              if (action === 'view' && n.kind === 'update') {
-                setShowUpdates(true)
-                return
-              }
-              if (action === 'view' && n.kind === 'warning') {
-                openPrefsAt('privacy-security', { securityTab: 'activity' })
-                void window.api.security.dismissAlert()
-                return
-              }
-              if (action === 'view' && n.kind === 'backup') {
-                setSnapshotsAsk(doc.filePath)
-              }
-            }}
+            onAction={onNotificationAction}
           />
         )}
         {unlocked &&

@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
-import { parseRef } from '../../../shared/montage/edit'
+import { parseRef, refKey } from '../../../shared/montage/edit'
 import { attrGroupIds, findAttrItem, planPaste, presentGroups, type AttrGroupDef, type AttrKind, type PastePlan } from '../../../shared/montage/pasteAttributes'
+/** Ensure COLOUR-C4 look.* groups are registered before presentGroups runs. */
+import '../../../shared/colour/lookPaste'
 import { opByName } from '../../../shared/oplayer/defs'
 import { applyProjectBatch } from '../../../shared/oplayer/plan'
 import type { Batch } from '../../../shared/oplayer/types'
@@ -9,6 +11,7 @@ import { onForgetLibrary } from './library'
 import { opsContext } from './ops'
 import * as store from './project'
 import { getSelection } from './selection'
+import { scopeRefs, type Scope } from './clipEdits'
 
 /**
  * Paste Attributes (ED-PA), the editor's side: an in-memory "copied" marker (which item attributes come from, never the values:
@@ -64,6 +67,15 @@ export function offered(p: Project, c: Copied): AttrGroupDef[] {
 /** The selected clips as paste targets. */
 export const selectedTargets = (): string[] => [...getSelection().keys].filter((k) => !!parseRef(k).clip)
 
+/** Targets for a paste scope (selected / scene / whole montage). Excludes the source when known. */
+export function targetsForScope(scope: Scope, p: Project = store.getState().project, source?: string): string[] {
+  const keys =
+    scope === 'selected'
+      ? selectedTargets()
+      : scopeRefs(scope === 'panel' ? 'panel' : scope, p).map((r) => refKey(r))
+  return source ? keys.filter((k) => k !== source) : keys
+}
+
 export function planFor(p: Project, c: Copied, targets: string[], groups: string[]): PastePlan | { error: string } {
   return planPaste(env(p), c.kind, c.source, targets, groups)
 }
@@ -100,6 +112,24 @@ export function rememberGroups(ids: string[]): void {
   }
 }
 
+const SCOPE_KEY = 'mm.pasteAttributes.scope'
+export function rememberedScope(): Scope {
+  try {
+    const raw = localStorage.getItem(SCOPE_KEY)
+    if (raw === 'scene' || raw === 'all' || raw === 'selected' || raw === 'panel') return raw
+  } catch {
+    /* default */
+  }
+  return 'selected'
+}
+export function rememberScope(scope: Scope): void {
+  try {
+    localStorage.setItem(SCOPE_KEY, scope)
+  } catch {
+    /* session only */
+  }
+}
+
 // ---- The dialog's open state ----
 
 let dialogOpen = false
@@ -123,7 +153,20 @@ export function openPasteDialog(): string | null {
   if (!copied) return 'Copy attributes first: select a clip and choose Edit > Copy Attributes.'
   const p = store.getState().project
   if (!offered(p, copied).length) return 'The copied clip is gone or has nothing left to copy.'
-  if (!selectedTargets().length) return 'Select the clips to paste onto first.'
+  if (!targetsForScope(rememberedScope(), p, copied.source).length && !selectedTargets().length) {
+    return 'Select the clips to paste onto first.'
+  }
   setPasteDialog(true)
   return null
+}
+
+/** In-app check hook (same pattern as `__mmOps`). */
+if (typeof window !== 'undefined') {
+  ;(window as unknown as { __mmPasteAttr?: unknown }).__mmPasteAttr = {
+    copy: copyAttributes,
+    open: openPasteDialog,
+    getCopied,
+    offered: (c: Copied) => offered(store.getState().project, c),
+    targetsForScope
+  }
 }

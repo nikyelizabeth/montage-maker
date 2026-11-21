@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { identityCubeFixture } from '../src/shared/colour/bake'
 import { builtinLut } from '../src/shared/colour/builtinLuts'
@@ -25,6 +26,25 @@ test('soft-contrast LUT changes pixels; identity does not', () => {
   applyUserLutRgba8(b, soft, 1)
   assert.deepEqual([...a], [...src])
   assert.ok(b[0] !== src[0] || b[1] !== src[1] || b[2] !== src[2])
+})
+
+const src = (p: string): string => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
+
+test('REVIEW-1.6.19 M1: protected LUT copy goes to a disposable staging dir, not the shared cache', () => {
+  const store = src('src/main/library/lutStore.ts')
+  assert.match(store, /isProtected \? await mkdtemp\(/)
+  assert.match(store, /if \(!isProtected\) \{\s*try \{\s*await access\(file\)/)
+  const render = src('src/main/render.ts')
+  assert.match(render, /userLut\.dispose/)
+  assert.match(render, /finally \{\s*await dispose\?\.\(\)/)
+})
+
+test('REVIEW-1.6.19 L1/L2: LUT env hooks are test-only; import takes only picked, unprotected paths', () => {
+  const idx = src('src/main/index.ts')
+  assert.match(idx, /testHooksOn\(process\.env, app\.isPackaged\) && typeof process\.env\['MM_TEST_SAVE_LUT'\]/)
+  assert.match(idx, /testHooksOn\(process\.env, app\.isPackaged\) && typeof process\.env\['MM_TEST_PICK_LUT'\]/)
+  assert.match(idx, /!pickedLutPaths\.delete\(p\) \|\| isProtectedPath\(p\)/)
+  assert.doesNotMatch(src('src/main/library/lutStore.ts'), /const msg = e instanceof Error \? e\.message/)
 })
 
 test('clip userLut save/clear + cache key', () => {

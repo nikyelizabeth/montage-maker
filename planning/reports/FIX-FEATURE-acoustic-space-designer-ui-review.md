@@ -70,5 +70,8 @@ Images refreshed from the new shots (via `npm run help:shot`):
 - Dirty tree on entry: many tracked planning/ files (CODEX-LOG*, CODEX-TASK*, CURRENT-RULES, AGENT-PROMPT, other checks and shots, reports) and two untracked test scratch files. They were not touched and not committed.
 - By the owner rule of 2026-11-13 03:33, no second UIREVIEW was queued: no blocking/major defect is left. Manager SIGNOFF is pending.
 
+## Re-promotion note (2026-11-20, Agent: claude-opus)
+Task re-promoted after completion. `git merge-base --is-ancestor f4dd56303 HEAD` succeeded (fix is on develop at 135a304e1). Re-ran the task tests: `node --import ./test/ts-hooks.mjs --test test/spaceDesigner.test.tsx test/convIrPanel.test.tsx test/spaceSave.test.ts` → tests 15, pass 15, fail 0. No code change. Result stays done.
+
 ## Follow-ups
 None needed. Optional polish backlog: a harness hook to force a low or clipping verdict for shots.

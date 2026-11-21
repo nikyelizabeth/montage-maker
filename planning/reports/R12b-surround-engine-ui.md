@@ -3,6 +3,9 @@ Agent: claude-opus
 Date: 2026-11-16
 Result: partial (cp1, cp2, cp4 done; cp3 lanes, the protocol gate, the Labs row and the RT soak moved to planning/queue/3713c1c-R12b-surround-lanes.md)
 
+## Re-promotion note (2026-11-20, Agent: claude-opus)
+Result: done. The runner promoted this task again after completion. Everything is on HEAD: cp1 4b2d94f8a, cp2 caf072e1b, cp4 699effdb5; cp3 (lanes, protocol gate, Labs row) 59aad8b4f + b8e188a7d; RT soak 5a5ea2b7c (0 xruns, 0 overruns, 3 x 300 s); UIREVIEW f2c17c37a + fix bc2dae3f7. Re-run: the 7 surround* test files, 34/34 pass, 0 fail; `npm run typecheck` clean. I changed no code. The working tree was already dirty when I started (planning/app shots/checks, docs/HEALTH.md, docs/journeys/results/1.6.16.*), and I left those files out of the commit.
+
 ## What and why
 The surround panner from R12b-surround-pan-wire is now audible and editable: a song can mix into an LCR / 5.1 / 7.1 / 7.1.4 master that the engine folds to stereo before the master gain, and each track has a panner in the Inspector. All of it is dark (Labs flag `labs.surroundPanner`); stereo projects are bit-identical.
 

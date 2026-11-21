@@ -44,7 +44,23 @@ const LOOKS: LookRow[] = [
   { name: 'bwContrast', label: 'Black and white, high contrast', weight: 1, outOfCore: { class: 'per-pixel' }, shader: false },
   { name: 'warm', label: 'Warm', weight: 1, outOfCore: { class: 'per-pixel' }, shader: true },
   { name: 'cool', label: 'Cool', weight: 1, outOfCore: { class: 'per-pixel' }, shader: true },
-  { name: 'chromatic', label: 'Chromatic aberration', weight: 2, outOfCore: { class: 'neighbourhood', haloPx: 'strength-scaled' }, shader: true }
+  { name: 'chromatic', label: 'Chromatic aberration', weight: 2, outOfCore: { class: 'neighbourhood', haloPx: 'strength-scaled' }, shader: true },
+  {
+    name: 'grain',
+    label: 'Grain',
+    weight: 1.5,
+    outOfCore: { class: 'per-pixel', needsFrameCoords: true },
+    shader: true,
+    knownDifference: 'trig grain is deterministic; sub-pixel sampling may differ by ~1–2 mean abs (EN-8)'
+  },
+  {
+    name: 'softGlow',
+    label: 'Soft glow',
+    weight: 2.5,
+    outOfCore: { class: 'neighbourhood', haloPx: 3 },
+    shader: true,
+    knownDifference: '7×7 box unsharp vs FFmpeg unsharp kernel; edges may differ slightly'
+  }
 ]
 
 const look = (r: LookRow): OperationDef => ({
@@ -203,9 +219,12 @@ const TRANSFORM: OperationDef = {
   live: 'safe',
   outOfCore: { class: 'geometric-roi', mapping: 'perspective' },
   previewVariant: { skippable: false, reducedResolution: 'same', note: 'placement is the layout; skipping it would show the wrong picture' },
+  // Clip picture KF and panel motion (M2 ScenePanel.kf / panelMotion recipes) share visualAt + visualChain.
   impls: [
     impl('preview-canvas', 'native', 'src/renderer/src/preview/compositor.ts', 'paint'),
-    impl('ffmpeg', 'native', 'src/shared/montage/kfVisual.ts', 'visualChain')
+    impl('ffmpeg', 'native', 'src/shared/montage/kfVisual.ts', 'visualChain'),
+    impl('ffmpeg', 'native', 'src/main/sceneGraph.ts', 'sceneGraphRaw'),
+    impl('preview-canvas', 'native', 'src/shared/montage/panelMotion.ts', 'combinePanelMotion')
   ],
   cpuPath: 'ffmpeg',
   parity: { id: 'transform.affine' }

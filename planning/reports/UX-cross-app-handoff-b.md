@@ -14,3 +14,7 @@ Result: done
 
 ## Follow-ups
 None. Image round-trip (cp2) returns when an image studio exists.
+
+## Re-run note (2026-11-20, Agent: claude)
+The task was re-promoted as `ready`. Verified cp1 is already on develop (80039df87; image and help reference present) and re-ran `test/help.test.ts`: 6 pass, 0 fail. No code change.
+The working tree on entry held many unrelated uncommitted tracked files (planning reports/shots, docs/HEALTH.md, docs/journeys/results, CODEX-LOG.md truncated to one line vs ~1000 at HEAD). None were committed; manager should check CODEX-LOG.md.

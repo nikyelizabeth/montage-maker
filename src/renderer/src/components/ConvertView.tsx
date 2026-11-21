@@ -30,6 +30,7 @@ import { ScanStatus } from './MediaLibrary'
 import { PlainOutputNote } from './ProtectionDialogs'
 import { NO_LIBRARY, OutputDestination, libraryChoice, targetProblem, type OutputTarget } from './OutputDestination'
 import { useLibrary } from '../store/library'
+import { t } from '../store/i18n'
 import { Thumb } from './Thumb'
 import { VirtualGrid } from './VirtualGrid'
 
@@ -394,7 +395,7 @@ export function ConvertOpPicker({ op, notice, onChange }: { op: ConvertOp; notic
       <p className="muted small">{OPS[op].description}</p>
       {op === 'heicToJpeg' && (
         <div className="row" style={{ alignItems: 'center', gap: 8, marginTop: 4 }}>
-          <span className="muted small">Decoder</span>
+          <span className="muted small">{t('colour.heic.decoder')}</span>
           <HeicDecoderLabel />
         </div>
       )}

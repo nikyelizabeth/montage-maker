@@ -56,6 +56,7 @@ import { ImageCache, VideoPool, type SyncStats, type VideoWant } from './decoder
 import { gradeBypass, gradeSplitView } from './gradePreview'
 import { transitionGL } from './transitiongl'
 import { visualAt, visualKeyframes } from '../../../shared/montage/kfVisual'
+import { combinePanelMotion } from '../../../shared/montage/panelMotion'
 import { combineLaneMod, modFilter, PictureModulation } from './visualModPreview'
 import type { VisualModState } from '../../../shared/music/visualModTrack'
 
@@ -1339,8 +1340,24 @@ export class PreviewEngine {
       }
       const start = paints.length
       this.panelPaints(scene, sceneIndex, panel, i, rects[i] ?? rects[0], localFrame, frac, playing, mode, paints, videos, () => (exact = false))
+      // Panel motion (M2): ScenePanel.kf at scene-local time, composed outer like lane modulation (same rule as export visualChain on the cell).
+      const pvk = visualKeyframes(panel.kf)
+      const pst = pvk ? visualAt(pvk, localFrame / this.project!.render.fps) : undefined
+      if (pst) {
+        for (let k = start; k < paints.length; k++) {
+          const cur = paints[k]
+          const combined = combinePanelMotion(cur.kf, pst)
+          paints[k] = { ...cur, ...(combined ? { kf: combined } : {}) }
+        }
+      }
       // A see-through panel: its paints are drawn on their own and laid over what is behind them.
       if (isSeeThrough(panel)) for (let k = start; k < paints.length; k++) paints[k] = { ...paints[k], opacity: opacityOf(panel) }
+      // Empty cell + keyed opacity: no paintKeyed path, so fold into the panel opacity field (with static opacity).
+      else if (pst && pst.opacity < 1) {
+        for (let k = start; k < paints.length; k++) {
+          if (!paints[k].frame) paints[k] = { ...paints[k], opacity: opacityOf(panel) * pst.opacity }
+        }
+      }
       // Border, rounded corners, shadow (G3): one shared object per panel so the compositor groups its paints.
       const edges = laneEdges(panel).edges
       if (edges) for (let k = start; k < paints.length; k++) paints[k] = { ...paints[k], edges }
@@ -1452,6 +1469,19 @@ export class PreviewEngine {
     }
   }
 
+  /** The clip's imported-LUT paint fields; kicks off the cube load (and a repaint) when it is not cached yet. */
+  private userLutFxOf(clip: Shot['clip']): Pick<PanelPaint, 'userLutCube' | 'userLutIntensity' | 'userLutOrder'> {
+    const ul = userLutOf(clip)
+    if (!ul.id) return {}
+    const peeked = peekUserLutCube(ul.id)
+    if (peeked === undefined) {
+      void ensureUserLutCube(ul.id).then(() => {
+        this.dirty = true
+      })
+    }
+    return { userLutCube: peeked ?? null, userLutIntensity: ul.intensity, userLutOrder: ul.order }
+  }
+
   private paintShot(
     i: number,
     panel: ScenePanel,
@@ -1518,18 +1548,8 @@ export class PreviewEngine {
       : {}
     const lensSpec = lensOf(shot.clip)
     const lensFx = hasLens({ lens: lensSpec }) ? { lens: lensSpec } : {}
-    const ul = userLutOf(shot.clip)
-    let userLutFx: Pick<PanelPaint, 'userLutCube' | 'userLutIntensity' | 'userLutOrder'> = {}
-    if (ul.id) {
-      const peeked = peekUserLutCube(ul.id)
-      if (peeked === undefined) {
-        void ensureUserLutCube(ul.id).then(() => {
-          this.dirty = true
-        })
-      }
-      userLutFx = { userLutCube: peeked ?? null, userLutIntensity: ul.intensity, userLutOrder: ul.order }
-    }
-    const fx = { filter: cssFilter(steps), steps, ...gradeFx, ...lensFx, ...userLutFx }
+    const userLutFx = this.userLutFxOf(shot.clip)
+    const fx ={ filter: cssFilter(steps), steps, ...gradeFx, ...lensFx, ...userLutFx }
     if (item.kind === 'image') {
       const url = needsProxy(item) ? this.proxies.get(item.path) : mediaUrl(item.path)
       if (url === false) return { paint: paintOf({ label: "Can't preview this photo" }), exact: true, video: false }

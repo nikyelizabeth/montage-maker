@@ -5,10 +5,12 @@
  */
 
 import { createHash, randomBytes } from 'node:crypto'
-import { access, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { access, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { builtinLuts, type BuiltinLutId } from '../../shared/colour/builtinLuts'
 import {
+  CUBE_MAX_BYTES,
   cubeToText,
   expand1dTo3d,
   parseCube,
@@ -102,6 +104,10 @@ export type LutImportResult =
 export async function importLutFile(filePath: string): Promise<LutImportResult> {
   let text: string
   try {
+    // REVIEW-1.6.19: refuse oversize files before reading them whole into memory.
+    if ((await stat(filePath)).size > CUBE_MAX_BYTES) {
+      return { ok: false, error: 'The LUT file is too large.', code: 'too_large' }
+    }
     const buf = await readFile(filePath)
     text = buf.toString('utf8')
   } catch {
@@ -111,8 +117,14 @@ export async function importLutFile(filePath: string): Promise<LutImportResult> 
   try {
     cube = parseCube(text)
   } catch (e) {
-    const msg = e instanceof Error ? e.message : 'Invalid .cube file.'
     const code = e && typeof e === 'object' && 'code' in e ? String((e as { code: string }).code) : 'parse'
+    // REVIEW-1.6.19 L2: never echo file text (an unknown keyword is file content).
+    const msg =
+      code === 'unknown_keyword'
+        ? 'The .cube file has an unsupported keyword.'
+        : code === 'bad_size'
+          ? 'The .cube file has an invalid LUT size.'
+          : e instanceof Error ? e.message : 'Invalid .cube file.'
     return { ok: false, error: msg, code }
   }
   const normalized = cubeToText(cube)
@@ -205,22 +217,29 @@ export async function ensureUserLutCube(
   cacheDir: string,
   id: string,
   intensity: number
-): Promise<string> {
-  if (!id || intensity <= 0) return ''
+): Promise<{ file: string; dispose?: () => Promise<void> }> {
+  const none = { file: '' }
+  if (!id || intensity <= 0) return none
   const cube = await loadLutCube(id)
-  if (!cube) return ''
+  if (!cube) return none
   const c3 = expand1dTo3d(cube)
   const t = Math.max(0, Math.min(1, intensity))
   const key = `ul:${id}:${t.toFixed(4)}:${c3.size}`
-  const dir = path.join(cacheDir, 'user-luts')
+  // A LUT held in a protected Library area never reaches the shared cache: its plain copy lives in a
+  // per-render staging folder that the caller removes with `dispose` right after the encode.
+  const isProtected = !id.startsWith('builtin:') && (await readIndex()).entries.some((e) => e.id === id && e.encrypted)
+  const dir = isProtected ? await mkdtemp(path.join(tmpdir(), 'mm-lut-')) : path.join(cacheDir, 'user-luts')
   await mkdir(dir, { recursive: true })
   const name = `u-${createHash('sha1').update(key).digest('hex').slice(0, 16)}.cube`
   const file = path.join(dir, name)
-  try {
-    await access(file)
-    return file
-  } catch {
-    /* write */
+  const dispose = isProtected ? async (): Promise<void> => void (await rm(dir, { recursive: true, force: true }).catch(() => {})) : undefined
+  if (!isProtected) {
+    try {
+      await access(file)
+      return { file }
+    } catch {
+      /* write */
+    }
   }
   // Bake intensity: lerp identity → LUT
   const s = c3.size
@@ -251,6 +270,11 @@ export async function ensureUserLutCube(
     domainMax: [1, 1, 1],
     data
   })
-  await writeFile(file, text, 'utf8')
-  return file
+  try {
+    await writeFile(file, text, 'utf8')
+  } catch (err) {
+    await dispose?.()
+    throw err
+  }
+  return dispose ? { file, dispose } : { file }
 }

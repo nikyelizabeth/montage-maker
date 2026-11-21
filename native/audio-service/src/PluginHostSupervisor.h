@@ -1119,7 +1119,8 @@ private:
     {
         if (editorOpen && host.state == HostState::Ready)
         {
-            const bool confirmed = host.editorCloseAndWait (500);
+            // Bounded, but long enough for a busy machine: a host that is alive confirms within a few ms; a dead one returns at once.
+            const bool confirmed = host.editorCloseAndWait (2000);
             postEditor ("closed", "closed", confirmed ? reason : "host-ended", EditorClient::Report {});
             editorOpen = false; editorSeen = EditorClient::Report {};
             std::lock_guard<std::mutex> g (mu);

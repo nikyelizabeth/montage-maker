@@ -1,16 +1,31 @@
 import { useMemo, useState } from 'react'
-import { Button, Dialog } from '../ui'
+import { Button, Checkbox, Dialog, Select } from '../ui'
 import { parseRef, locate } from '../../../shared/montage/edit'
+import { SCOPE_LABELS, type Scope } from '../store/clipEdits'
 import * as project from '../store/project'
-import { getCopied, offered, planFor, rememberedGroups, rememberGroups, runPaste, selectedTargets, setPasteDialog } from '../store/pasteAttributes'
+import {
+  getCopied,
+  offered,
+  planFor,
+  rememberedGroups,
+  rememberedScope,
+  rememberGroups,
+  rememberScope,
+  runPaste,
+  targetsForScope,
+  setPasteDialog
+} from '../store/pasteAttributes'
 
-/** Paste Attributes (ED-PA): choose which of the copied clip's attributes go onto the selected clips; incompatible clips are listed and left alone. */
+const PASTE_SCOPES: Scope[] = ['selected', 'scene', 'all']
+
+/** Paste Attributes (ED-PA): choose which of the copied clip's attributes go onto the chosen scope; incompatible clips are listed and left alone. */
 export function PasteAttributesDialog({ onNote }: { onNote: (text: string) => void }): React.JSX.Element | null {
   const state = project.useProjectState()
   const copied = getCopied()
   const p = state.project
   const list = useMemo(() => (copied ? offered(p, copied) : []), [p, copied])
-  const [targets] = useState(() => selectedTargets())
+  const [scope, setScope] = useState<Scope>(() => rememberedScope())
+  const targets = useMemo(() => (copied ? targetsForScope(scope, p, copied.source) : []), [scope, p, copied])
   const [checked, setChecked] = useState<string[]>(() => (rememberedGroups() ?? []).filter((id) => list.some((g) => g.id === id)))
   const [error, setError] = useState<string | null>(null)
   const close = (): void => setPasteDialog(false)
@@ -23,6 +38,10 @@ export function PasteAttributesDialog({ onNote }: { onNote: (text: string) => vo
     return l ? `Panel ${l.panel.index + 1}, clip ${l.index + 1}` : 'Missing clip'
   }
   const toggle = (id: string): void => setChecked((c) => (c.includes(id) ? c.filter((x) => x !== id) : [...c, id]))
+  const onScope = (next: Scope): void => {
+    setScope(next)
+    rememberScope(next)
+  }
   const apply = (): void => {
     const bad = runPaste(copied, targets, checked)
     if (bad) {
@@ -30,6 +49,7 @@ export function PasteAttributesDialog({ onNote }: { onNote: (text: string) => vo
       return
     }
     rememberGroups(checked)
+    rememberScope(scope)
     const n = 'error' in plan ? 0 : plan.targets.length
     const skipped = 'error' in plan ? 0 : plan.skipped.length
     onNote(`Pasted attributes onto ${n} clip${n === 1 ? '' : 's'}${skipped ? `, skipped ${skipped}` : ''}. Undo reverts all at once.`)
@@ -42,20 +62,27 @@ export function PasteAttributesDialog({ onNote }: { onNote: (text: string) => vo
       actions={
         <>
           <Button onClick={close}>Cancel</Button>
-          <Button kind="primary" disabled={!ok} title={ok ? 'Paste the chosen attributes in one step (Undo reverts all of them)' : 'Choose at least one attribute that the selected clips can take'} onClick={apply}>
+          <Button kind="primary" disabled={!ok} title={ok ? 'Paste the chosen attributes in one step (Undo reverts all of them)' : 'Choose at least one attribute that the target clips can take'} onClick={apply}>
             Paste onto {count} clip{count === 1 ? '' : 's'}
           </Button>
         </>
       }
     >
       <>
-        <p className="muted">Choose what to copy onto {targets.length.toLocaleString()} selected clip{targets.length === 1 ? '' : 's'}. Only what the copied clip has is listed.</p>
-        <div style={{ display: 'grid', gap: 6, margin: '8px 0' }}>
+        <p className="muted">Choose what to copy. Only what the copied clip has is listed. Colour correction, curves, wheels, LUT and filters appear when present.</p>
+        <Select
+          label="Paste onto"
+          testId="paste-attr-scope"
+          value={scope}
+          onChange={onScope}
+          options={PASTE_SCOPES.map((s) => ({
+            value: s,
+            label: `${SCOPE_LABELS[s]} (${targetsForScope(s, p, copied.source).length})`
+          }))}
+        />
+        <div style={{ display: 'grid', gap: 6, margin: '8px 0' }} data-testid="paste-attr-groups">
           {list.map((g) => (
-            <label key={g.id} className="check" title={g.hint}>
-              <input type="checkbox" checked={checked.includes(g.id)} onChange={() => toggle(g.id)} /> {g.label}
-              <span className="muted small"> · {g.hint}</span>
-            </label>
+            <Checkbox key={g.id} label={`${g.label} · ${g.hint}`} checked={checked.includes(g.id)} onChange={() => toggle(g.id)} testId={`paste-attr-${g.id}`} title={g.hint} />
           ))}
         </div>
         {!('error' in plan) && plan.skipped.length > 0 && (

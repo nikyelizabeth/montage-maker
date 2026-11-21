@@ -4,7 +4,23 @@ import { applyPatches, enablePatches, produce } from 'immer'
 import { allRefs, splitClip, trimClipStart } from '../src/shared/montage/edit'
 import { generateArrangement } from '../src/shared/montage/generate'
 import { normalizeKeyframes } from '../src/shared/montage/keyframeHolders'
-import { bezierEase, cleanKeyframeMap, cleanKeys, ease, sampleKeys, shiftKeyframes, type Keyframe, type KeyframeMap } from '../src/shared/montage/keyframes'
+import {
+  BEZIER_HANDLE_Y_MAX,
+  bezierEase,
+  cleanEasing,
+  cleanKeyframeMap,
+  cleanKeys,
+  ease,
+  easingFromHandles,
+  sampleKeys,
+  sampleProp,
+  sampleSpeed,
+  sampleValueGraph,
+  segmentHandles,
+  shiftKeyframes,
+  type Keyframe,
+  type KeyframeMap
+} from '../src/shared/montage/keyframes'
 import { normalizeProject } from '../src/shared/montage/migrate'
 import { applyProjectBatch, batchPatches, planBatch } from '../src/shared/oplayer/plan'
 import type { Batch, OpsContext } from '../src/shared/oplayer/types'
@@ -56,6 +72,38 @@ test('cleanKeys sorts, merges equal times, clamps values and drops junk', () => 
   assert.equal(cleanKeyframeMap({ opacity: [], bogus: [k(0, 1)] }), undefined)
   assert.deepEqual(cleanKeyframeMap({ volume: [k(0, 99)] }, ['opacity']), undefined)
   assert.equal(cleanKeys('scale', Array.from({ length: 500 }, (_, i) => k(i, 1))).length, 200)
+  // Finite input: Inf/NaN dropped; bezier y limited.
+  assert.deepEqual(cleanKeys('opacity', [k(0, Number.POSITIVE_INFINITY), k(1, Number.NaN), k(2, 0.5)]), [k(2, 0.5)])
+  const badBez = cleanEasing({ k: 'bezier', b: [0.2, 99, 0.8, -99] })
+  assert.equal(badBez.k, 'bezier')
+  assert.ok(badBez.b![1] <= BEZIER_HANDLE_Y_MAX && badBez.b![3] >= -2)
+})
+
+test('SF-2 value/speed graph: handles, hold, overshoot clamp, speed', () => {
+  const lin = [k(0, 0), k(2, 10)]
+  const h = segmentHandles(lin[0], lin[1])
+  near(h.out.t, 0.66, 0.02)
+  near(h.inn.t, 1.34, 0.02)
+  const round = easingFromHandles(lin[0], lin[1], h.out, h.inn)
+  assert.equal(round.k, 'bezier')
+  const held = [k(0, 3, { k: 'hold' }), k(2, 9)]
+  assert.deepEqual(segmentHandles(held[0], held[1]), { out: { t: 0, v: 3 }, inn: { t: 2, v: 3 } })
+  assert.equal(easingFromHandles(held[0], held[1], { t: 0, v: 3 }, { t: 2, v: 3 }).k, 'hold')
+  assert.equal(sampleSpeed(held, 1), 0)
+  near(sampleSpeed(lin, 1), 5, 0.05)
+  assert.equal(sampleSpeed(lin, -1), 0)
+  assert.equal(sampleSpeed(lin, 99), 0)
+  // Overshooting bezier math may leave 0..1; sampleProp clamps opacity.
+  const over = {
+    opacity: [k(0, 0, { k: 'bezier', b: [0.1, 1.8, 0.2, 1.8] }), k(1, 1)]
+  }
+  const raw = sampleKeys(over.opacity, 0.15, 0)
+  assert.ok(raw > 1, `raw overshoot ${raw}`)
+  assert.equal(sampleProp(over, 'opacity', 0.15, 0), 1)
+  assert.equal(sampleProp(over, 'opacity', -1, 0), 0)
+  const graph = sampleValueGraph(lin, 0, 2, 4, 0)
+  assert.equal(graph.length, 5)
+  near(graph[2].v, 5, 1e-6)
 })
 
 test('trim and split keep the animation on the picture; move needs nothing', () => {

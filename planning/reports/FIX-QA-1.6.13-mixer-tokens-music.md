@@ -56,3 +56,6 @@ Mode: full (pr matrix)
 ## Decisions
 - Used `var(--border)` not undefined `--surface-3`/`--panel-3` (token reuse, CURRENT-RULES §6).
 - Gallery not refreshed (task: optional polish; this commit does not own gallery).
+
+## Re-promotion note (2026-11-20, Agent: cursor)
+Task was re-promoted after completion. Verified `ba5af79ad` is an ancestor of HEAD (`git merge-base --is-ancestor` exit 0). Mixer.css blob `HEAD:...` equals `ba5af79ad:...` (`a0eb2599a`). Re-ran typecheck (clean) and `npm run qa:ui -- --static`: design-tokens **pass** (pass 4 / fail 0; harness untested under --static → expected blocking 1). No baseline or product change. Gallery still leave-to-hold (`3801z2c`). Result: done.

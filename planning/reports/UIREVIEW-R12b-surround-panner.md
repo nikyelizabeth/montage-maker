@@ -3,6 +3,8 @@
 Agent: claude-opus
 Result: done
 
+Re-promoted 2026-11-20 (claude-opus): the review (f2c17c37a) and its fix FIX-UIREVIEW-R12b-surround-panner (bc2dae3f7, findings 1-5 + 9) are both on HEAD (`git merge-base --is-ancestor` exit 0 for each). The fix's `test/surroundPannerKeys.test.ts` re-run: 3/3 pass, 0 fail. The low polish (findings 6-8) stays in queue-hold/3713c1e2. No second review, because of the loop cap. Harness not re-run (no UI change since the fix). No code change.
+
 ## What / why
 One review round of the new surround panner (`src/renderer/src/components/music/SurroundPanner.tsx`: pad + Spread/Width/LFE/Elevation sliders in the track Inspector, Master format menu in Song) against docs/spec/ux-guidelines.md and the Mirage design standard. Read first: the UI self-review sections of R12b-surround-engine-ui and R12b-surround-lanes. No product code changed.
 

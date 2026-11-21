@@ -3,6 +3,8 @@ import { Badge, Button, Notice } from '../ui'
 import type { ModelInfo, ModelsStatus } from '../../../shared/ai'
 import type { LocalRuntimeKind } from '../../../shared/models'
 import {
+  enhanceCatalogueRows,
+  enhancePackLabel,
   externalRuntimeAbsentRows,
   formatBuiltinLlamaLabel,
   formatDiscoverSummary,
@@ -45,6 +47,9 @@ export function LocalAiControlsSection(): React.JSX.Element {
   const [builtinLabel, setBuiltinLabel] = useState(() => formatBuiltinLlamaLabel({ running: false, baseUrl: null }))
   const [toolMsg, setToolMsg] = useState('')
   const [busy, setBusy] = useState(false)
+  const [enhanceMsg, setEnhanceMsg] = useState('')
+  const [enhanceBusy, setEnhanceBusy] = useState(false)
+  const [enhanceProgress, setEnhanceProgress] = useState<{ id: string; pct: number } | null>(null)
 
   const load = useCallback((): void => {
     modelsApi()
@@ -57,8 +62,15 @@ export function LocalAiControlsSection(): React.JSX.Element {
       .catch(() => setBuiltinLabel(formatBuiltinLlamaLabel({ running: false, baseUrl: null })))
   }, [])
   useEffect(load, [load])
+  useEffect(() => {
+    return modelsApi().onProgress((p) => {
+      const pct = p.total > 0 ? Math.min(100, Math.floor((p.done / p.total) * 100)) : 0
+      setEnhanceProgress({ id: p.id, pct })
+    })
+  }, [])
 
   const catalogueRows: ModelInfo[] = status?.available ? preferredLocalLlmRows(status.models) : []
+  const enhanceRows: ModelInfo[] = status?.available ? enhanceCatalogueRows(status.models) : []
   const warning = vramWarningCopy({
     llmInstalled: catalogueRows.find((m) => m.role === 'llm')?.state === 'installed',
     llmSizeBytes: catalogueRows.find((m) => m.role === 'llm')?.size ?? null
@@ -68,6 +80,38 @@ export function LocalAiControlsSection(): React.JSX.Element {
     discovered
   )
   const catalogueById = new Map(catalogueRows.map((m) => [m.id, m]))
+
+  const downloadEnhance = async (id: string): Promise<void> => {
+    setEnhanceBusy(true)
+    setEnhanceMsg('')
+    setEnhanceProgress(null)
+    try {
+      const res = await modelsApi().download(id)
+      setEnhanceMsg(res.ok ? 'Download finished and verified.' : res.error || 'Download failed.')
+    } catch {
+      setEnhanceMsg('Download could not start.')
+    } finally {
+      setEnhanceBusy(false)
+      setEnhanceProgress(null)
+      load()
+    }
+  }
+  const cancelEnhance = (id: string): void => {
+    void modelsApi().cancel(id)
+  }
+  const removeEnhance = async (id: string): Promise<void> => {
+    setEnhanceBusy(true)
+    setEnhanceMsg('')
+    try {
+      const res = await modelsApi().remove(id)
+      setEnhanceMsg(res.ok ? 'Pack removed.' : res.error || 'Could not remove.')
+    } catch {
+      setEnhanceMsg('Remove could not run.')
+    } finally {
+      setEnhanceBusy(false)
+      load()
+    }
+  }
 
   const discover = async (): Promise<void> => {
     setBusy(true)
@@ -197,6 +241,54 @@ export function LocalAiControlsSection(): React.JSX.Element {
           {toolMsg}
         </p>
       ) : null}
+
+      <div className="field" data-testid="local-ai-enhance-packs">
+        <span>Optional enhance packs</span>
+        <span className="prefs-actions" style={{ flexWrap: 'wrap', gap: 'var(--space-2)', flexDirection: 'column', alignItems: 'flex-start' }}>
+          <span className="hint">
+            Download only when you choose — never at start-up. Interrupted downloads resume; a failed verify keeps the last
+            good pack. Still / video enhance jobs are not in this version yet.
+          </span>
+          {!status?.available || enhanceRows.length === 0 ? (
+            <span className="hint" data-testid="local-ai-enhance-empty">
+              No enhance packs listed in this build.
+            </span>
+          ) : (
+            enhanceRows.map((m) => {
+              const downloading = m.state === 'downloading' || (enhanceBusy && enhanceProgress?.id === m.id)
+              const pct = enhanceProgress?.id === m.id ? enhanceProgress.pct : null
+              return (
+                <span key={m.id} data-testid={`local-ai-enhance-${m.id}`} style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', alignItems: 'center' }}>
+                  <Badge tone={m.state === 'installed' ? 'accent' : 'neutral'}>
+                    {enhancePackLabel(m.id)} — {formatModelState(m.state)}
+                    {pct != null ? ` (${pct}%)` : ''}
+                  </Badge>
+                  {m.state !== 'installed' && status?.canManage ? (
+                    <Button onClick={() => void downloadEnhance(m.id)} disabled={enhanceBusy || downloading} data-testid={`local-ai-enhance-download-${m.id}`}>
+                      Download
+                    </Button>
+                  ) : null}
+                  {downloading ? (
+                    <Button onClick={() => cancelEnhance(m.id)} data-testid={`local-ai-enhance-cancel-${m.id}`}>
+                      Cancel
+                    </Button>
+                  ) : null}
+                  {m.state === 'installed' && status?.canManage ? (
+                    <Button onClick={() => void removeEnhance(m.id)} disabled={enhanceBusy} data-testid={`local-ai-enhance-remove-${m.id}`}>
+                      Remove
+                    </Button>
+                  ) : null}
+                </span>
+              )
+            })
+          )}
+          {enhanceMsg ? (
+            <span className="hint" role="status" data-testid="local-ai-enhance-msg">
+              {enhanceMsg}
+            </span>
+          ) : null}
+        </span>
+      </div>
     </section>
   )
 }

@@ -46,3 +46,6 @@ Mode: full (nightly matrix)
 - Did not chase post-run menu-bar flicker on music (leave alone).
 - Did not refresh gallery (leave-to-hold).
 - Restored `planning/reports/qa-ui-1.6.12.md` to HEAD after verification so the gate artifact is not overwritten by this noisier rerun; evidence quoted above from the live run output.
+
+## Re-promotion note (2026-11-20, Agent: cursor)
+Task was re-promoted after completion. Verified `193e7c1dc` and `82304ffc9` are ancestors of HEAD (`git merge-base --is-ancestor` exit 0). Blob `HEAD:test/ui/baselines/music-studio-1366x768@100.png` equals `193e7c1dc:...` (`31eac1e0a90d…`). Later QA-1.6.15 nightly: pass 2853 / fail 15 / blocking 0 — residual fails are gallery mediums only (hold `3801z2c`). Nothing re-run; no baseline or product change. Result: done.

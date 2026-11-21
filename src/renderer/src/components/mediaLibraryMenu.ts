@@ -3,13 +3,44 @@ import { FILTER_LABELS, type FilterName, type MediaItem, type RenderSettings } f
 import { displayTitle } from '../../../shared/titles'
 import { markedRange } from '../../../shared/montage/sourceMarks'
 import { createSubclip, withSubclips, type Subclip } from '../../../shared/montage/subclip'
+import { OPS_VERSION, type Batch } from '../../../shared/oplayer/types'
 import { patchSelectedMedia } from './MediaItemFields'
 import { enqueuePlayer } from '../store/player'
 import { openSourceMonitor } from '../store/sourceMonitor'
+import { applyOps } from '../store/ops'
+import { librarySnapshot } from '../store/library'
 import type { Selection } from '../selection'
 
 type Handlers = {
   play: (id: string) => void
+}
+
+/** Right-click identity for "Apply detected shots…" (label may be translated). */
+const applyScenesRows = new WeakSet<MenuItem>()
+const applyScenesRow = (item: MenuItem): MenuItem => (applyScenesRows.add(item), item)
+export const isApplyScenesRow = (item: MenuItem): boolean => applyScenesRows.has(item)
+
+/** Scene-cut times for a project media item from the Library snapshot (NF-3; never full analysis). */
+export function sceneCutsForMedia(m: MediaItem): number[] | null {
+  const id = m.assetId
+  if (!id) return null
+  const cuts = librarySnapshot()?.assets.find((a) => a.id === id)?.sceneCuts
+  return cuts?.length ? cuts : null
+}
+
+/** One undoable `scenes.apply` batch (subclips + markers). */
+export function applyDetectedScenesBatch(mediaId: string, cuts: number[]): Batch {
+  return {
+    v: OPS_VERSION,
+    label: 'Apply scenes',
+    ops: [
+      {
+        id: 'o0',
+        op: 'scenes.apply',
+        args: { mediaId, mode: 'both', cuts: cuts.map((t) => String(t)) }
+      }
+    ]
+  }
 }
 
 /** The "Create subclip from In/Out" row, recognised by identity (not its label, which may be translated). */
@@ -85,6 +116,27 @@ export function buildMediaLibraryMenuItems(
         }
         onChange((list) => list.map((x) => (x.id === m.id ? withSubclips(x, r.list) : x)))
         setDupNote(`Subclip “${r.created.name}” created.`)
+      }
+    }),
+    applyScenesRow({
+      label: 'Apply detected shots…',
+      disabled: many || !chosen[0] || !sceneCutsForMedia(chosen[0]!),
+      title: many
+        ? 'Select one item'
+        : sceneCutsForMedia(chosen[0]!)
+          ? 'Turn Library scene cuts into subclips and timeline markers (one undo; source file unchanged)'
+          : 'Run scene detect on this Library item first',
+      onSelect: () => {
+        const m = chosen[0]
+        if (!m) return
+        const cuts = sceneCutsForMedia(m)
+        if (!cuts) {
+          setDupNote('No scene cuts on this Library item yet.')
+          return
+        }
+        void applyOps(applyDetectedScenesBatch(m.id, cuts), 'user').then((r) => {
+          setDupNote(r.ok ? 'Applied detected shots (subclips + markers).' : (r.error ?? 'Could not apply scenes.'))
+        })
       }
     }),
     ...(['next', 'end'] as const).map((where) => ({

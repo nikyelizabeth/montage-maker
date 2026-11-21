@@ -2,17 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { ease, KEY_EPS, type Easing, type EasingKind, type KfProp } from '../../../shared/montage/keyframes'
 import { useAutoKey, gotoKey, keyState, localAt, PROP_LABELS, setAutoKey, setKeyEasing, toggleKey, type KfSubject } from '../store/keyframeEdits'
 import { usePreviewState } from '../preview/active'
+import { IconButton } from '../ui'
+import { KeyframeGraph } from './KeyframeGraph'
+import { EASING_PRESETS, easingName } from './keyframePresets'
 
-/** The easing presets of the popover (the cubic-bezier points are the CSS ones). */
-export const EASING_PRESETS: { label: string; e: Easing; tip: string }[] = [
-  { label: 'Linear', e: { k: 'linear' }, tip: 'Steady change to the next keyframe' },
-  { label: 'Ease in', e: { k: 'in' }, tip: 'Starts slowly, speeds up' },
-  { label: 'Ease out', e: { k: 'out' }, tip: 'Starts fast, slows down at the next keyframe' },
-  { label: 'Ease in-out', e: { k: 'inOut' }, tip: 'Slow at both ends' },
-  { label: 'Hold', e: { k: 'hold' }, tip: 'Keeps this value until the next keyframe, then jumps' }
-]
-
-export const easingName = (e: Easing): string => (e.k === 'bezier' ? 'Custom curve' : (EASING_PRESETS.find((p) => p.e.k === e.k)?.label ?? 'Linear'))
+export { EASING_PRESETS, easingName } from './keyframePresets'
 
 /** A diamond shape: empty (not animated), half (animated, between keyframes) or filled (on a keyframe). */
 export function Diamond({ state, size = 14 }: { state: 'none' | 'between' | 'on'; size?: number }): React.JSX.Element {
@@ -145,11 +139,16 @@ export function KeyframeDiamond({ s, prop, onNote }: { s: KfSubject; prop: KfPro
   const state = keyState(s, prop, local)
   const label = PROP_LABELS[prop] ?? prop
   const [easeAt, setEase] = useState<{ x: number; y: number } | null>(null)
+  const [graphAt, setGraph] = useState<{ x: number; y: number } | null>(null)
   const animated = state !== 'none'
   const keyT = local !== null && state === 'on' ? (s.kf?.[prop]?.find((k) => Math.abs(k.t - local) < KEY_EPS)?.t ?? null) : null
   const openEase = (x: number, y: number): void => {
     if (keyT === null) onNote?.('Move the playhead onto a keyframe to change its easing.')
     else setEase({ x, y })
+  }
+  const openGraph = (x: number, y: number): void => {
+    if (!animated) onNote?.('Add at least one keyframe to open the value graph.')
+    else setGraph({ x, y })
   }
   return (
     <span className="kf-ctl">
@@ -196,7 +195,22 @@ export function KeyframeDiamond({ s, prop, onNote }: { s: KfSubject; prop: KfPro
           ∿
         </button>
       )}
+      {animated && (
+        <IconButton
+          className="kf-graph-open"
+          label={`Value graph for ${label}`}
+          title="Open the value/speed graph for this property"
+          data-testid="kf-graph-open"
+          onClick={(e) => {
+            const r = e.currentTarget.getBoundingClientRect()
+            openGraph(r.left, r.bottom + 4)
+          }}
+        >
+          ▤
+        </IconButton>
+      )}
       {easeAt && keyT !== null && <KeyEasingPopover s={s} prop={prop} t={keyT} x={easeAt.x} y={easeAt.y} onClose={() => setEase(null)} />}
+      {graphAt && <KeyframeGraph s={s} prop={prop} x={graphAt.x} y={graphAt.y} onClose={() => setGraph(null)} onNote={onNote} />}
     </span>
   )
 }

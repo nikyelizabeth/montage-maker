@@ -2,6 +2,8 @@
 Agent: claude-opus
 Result: done
 
+Re-promoted 2026-11-20 (claude-opus): all work is on HEAD (5a5ea2b7c is an ancestor of HEAD, `git merge-base --is-ancestor` exit 0). The log planning/spikes/surround-soak/soak-2026-11-16.log still reads `SURROUNDSOAK result: PASS: surround xruns+overruns 0 vs stereo max 0`. Soak not re-run (it needs QUIET and the verified result stands); no stale planning/QUIET present. No code change.
+
 ## What / why
 The RT soak owed by R12b-surround-engine-ui and R12b-surround-lanes: does a 5.1 master with surround panners and moving surround automation lanes add xruns compared with the same project on a stereo master? No code changes (native/ and src/ untouched).
 

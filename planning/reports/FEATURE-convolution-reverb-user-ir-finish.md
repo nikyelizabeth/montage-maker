@@ -55,3 +55,6 @@ Shots (planning/app/shots/): `conv-ir-stereo-{mirage,light,studio,hardware,gray,
 - planning/queue/3705a0c-UX-convolution-reverb-own-ir-editor-hints.md: decay drawing should describe the own file; Impulse response choice reads "Fallback space" while Own file is chosen (FxVisual / InsertEditor, outside this task's Owns). Sorts before the UI review.
 - UI review: planning/queue-hold/UIREVIEW-FEATURE-convolution-reverb-waiting.md is now unblocked (its dependency chain is done); manager re-queues it as 3705a1-*. Evidence: the conv-ir-* shots above (every theme, both sizes).
 - Manager: delete — none. `test/j2kProbe.scratch.test.ts` (untracked, not this task's) left untouched.
+
+## Re-promoted after completion (2026-11-20, Agent: claude-opus)
+The runner promoted this task again although it was done. Verified, nothing redone: cp1 aef8b572c, cp2 1902545f8, cp3 b0af0eba7, cp4 cad6c9484 are ancestors of HEAD (`git merge-base --is-ancestor` exit 0). Re-run: convIr 6/6, convIrCommand + convIrPanel + convIrLoad 11/11 (17 pass, 0 fail). No code change. Status done. Result: done.

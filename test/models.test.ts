@@ -6,10 +6,13 @@ import { mkdtemp, readdir, rm, writeFile, readFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import type { AddressInfo } from 'node:net'
-import { ModelDownloadError, cleanPartFiles, downloadModelFile, modelsRoot, verifyModelFile } from '../src/main/models/download'
+import { ModelDownloadError, activateVerified, cleanPartFiles, downloadModelFile, modelsRoot, verifyModelFile } from '../src/main/models/download'
 import {
   MODELS,
+  REAL_ESRGAN_X4_ID,
+  RIFE49_ID,
   isAllowedModelUrl,
+  isEnhanceRole,
   isPinnableUrl,
   isProviderCapabilities,
   unpinnedFiles,
@@ -147,7 +150,7 @@ test('redirect to another host is refused; redirect loops are cut', async () => 
   }
 })
 
-test('cancel mid-download deletes the .part', async () => {
+test('cancel mid-download keeps the .part for resume', async () => {
   const s = await serve((_q, r) => {
     r.write(Buffer.alloc(1000))
     // never finishes
@@ -157,14 +160,129 @@ test('cancel mid-download deletes the .part', async () => {
     const ac = new AbortController()
     const p = downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local, signal: ac.signal, onProgress: () => ac.abort() })
     await assert.rejects(p, code('cancelled'))
-    assert.deepEqual(await readdir(t.dir), [])
+    assert.deepEqual(await readdir(t.dir), ['m.bin.part'])
+    assert.ok((await readFile(path.join(t.dir, 'm.bin.part'))).length >= 1000)
   } finally {
     await s.close()
     await t.done()
   }
 })
 
-test('stale .part files are removed at start; http errors and low disk refuse', async () => {
+test('AE-download: HTTP Range resume completes a cancelled .part', async () => {
+  let sawRange = false
+  const s = await serve((q, r) => {
+    const range = q.headers.range
+    if (range) {
+      sawRange = true
+      const m = /^bytes=(\d+)-$/.exec(String(range))
+      assert.ok(m)
+      const start = Number(m![1])
+      const slice = BODY.subarray(start)
+      r.statusCode = 206
+      r.setHeader('content-range', `bytes ${start}-${BODY.length - 1}/${BODY.length}`)
+      r.setHeader('content-length', slice.length)
+      r.end(slice)
+      return
+    }
+    r.setHeader('content-length', BODY.length)
+    r.write(BODY.subarray(0, 50_000))
+    // hang — client will cancel
+  })
+  const t = await tmp()
+  try {
+    const ac = new AbortController()
+    await assert.rejects(
+      downloadModelFile('m', {
+        dir: t.dir,
+        file: file(s.base),
+        policy: local,
+        signal: ac.signal,
+        onProgress: (d) => {
+          if (d >= 50_000) ac.abort()
+        }
+      }),
+      code('cancelled')
+    )
+    assert.ok((await readdir(t.dir)).includes('m.bin.part'))
+    await downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local, retryDelayMs: 0, maxAttempts: 1 })
+    assert.equal(sawRange, true)
+    assert.deepEqual(await readdir(t.dir), ['m.bin'])
+    assert.equal(await verifyModelFile(t.dir, file(s.base)), true)
+  } finally {
+    await s.close()
+    await t.done()
+  }
+})
+
+test('AE-download: hash mismatch / disk-full / interrupt keep last verified runtime', async () => {
+  const s = await serve((_q, r) => (r.setHeader('content-length', BODY.length), r.end(BODY)))
+  const t = await tmp()
+  try {
+    await downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local })
+    assert.equal(await verifyModelFile(t.dir, file(s.base)), true)
+    const before = await readFile(path.join(t.dir, 'm.bin'))
+
+    // Disk-full refuse before touching the verified file.
+    await assert.rejects(
+      downloadModelFile('m', { dir: t.dir, file: file(s.base), policy: local, freeBytes: async () => 0, maxAttempts: 1 }),
+      code('disk')
+    )
+    assert.deepEqual(await readFile(path.join(t.dir, 'm.bin')), before)
+
+    // Hash mismatch of a re-download (via activate path): plant a bad .part and force activateVerified after a failed hash — manager skips re-download when installed; exercise activate + failed download keeping final.
+    await writeFile(path.join(t.dir, 'm.bin.part'), Buffer.alloc(BODY.length, 9))
+    await assert.rejects(
+      downloadModelFile('m', { dir: t.dir, file: file(s.base, { sha256: '0'.repeat(64) }), policy: local, retryDelayMs: 0, maxAttempts: 1 }),
+      code('hash')
+    )
+    // Wrong-hash attempt discarded the .part; verified live file unchanged.
+    assert.deepEqual(await readFile(path.join(t.dir, 'm.bin')), before)
+    assert.ok(!(await readdir(t.dir)).includes('m.bin.part'))
+
+    // Interrupt while replacing: cancel keeps .part, verified final stays.
+    const s2 = await serve((_q, r) => {
+      r.setHeader('content-length', BODY.length)
+      r.write(Buffer.alloc(8000, 3))
+    })
+    try {
+      const ac = new AbortController()
+      await assert.rejects(
+        downloadModelFile('m', {
+          dir: t.dir,
+          file: file(s2.base),
+          policy: local,
+          signal: ac.signal,
+          onProgress: () => ac.abort()
+        }),
+        code('cancelled')
+      )
+      assert.deepEqual(await readFile(path.join(t.dir, 'm.bin')), before)
+      assert.ok((await readdir(t.dir)).includes('m.bin.part'))
+    } finally {
+      await s2.close()
+    }
+  } finally {
+    await s.close()
+    await t.done()
+  }
+})
+
+test('AE-download: activateVerified swaps on Windows without leaving unverified live bytes', async () => {
+  const t = await tmp()
+  try {
+    const final = path.join(t.dir, 'm.bin')
+    const part = `${final}.part`
+    await writeFile(final, 'old-verified')
+    await writeFile(part, 'new-verified')
+    await activateVerified(part, final)
+    assert.equal(await readFile(final, 'utf8'), 'new-verified')
+    assert.deepEqual(await readdir(t.dir), ['m.bin'])
+  } finally {
+    await t.done()
+  }
+})
+
+test('stale .part files can be cleaned; http errors and low disk refuse', async () => {
   const s = await serve((_q, r) => ((r.statusCode = 404), r.end()))
   const t = await tmp()
   try {
@@ -296,6 +414,43 @@ test('AI-P provider capability types: structural check only (no second model man
 
 test('LA-2: catalogue identity is local for every downloadable entry', () => {
   for (const e of MODELS) assert.equal(catalogueIdentity(e), 'local')
+})
+
+test('AE-1: enhance roles carry separate code/weights licences and runtime hints', () => {
+  const up = MODELS.find((e) => e.id === REAL_ESRGAN_X4_ID)
+  const ri = MODELS.find((e) => e.id === RIFE49_ID)
+  assert.ok(up && isEnhanceRole(up.role) && up.role === 'upscale')
+  assert.ok(ri && isEnhanceRole(ri.role) && ri.role === 'interpolate')
+  assert.equal(up.enhance?.scale, 4)
+  assert.equal(up.enhance?.temporal, false)
+  assert.equal(up.codeLicence, 'BSD-3-Clause')
+  assert.ok(up.weightsLicence?.includes('legal packet'))
+  assert.equal(ri.enhance?.temporal, true)
+  assert.equal(ri.enhance?.scale, 1)
+  assert.equal(ri.codeLicence, 'MIT')
+  assert.equal(ri.weightsLicence, 'MIT')
+  assert.ok(up.files.every((f) => f.sha256 && f.size > 0))
+  assert.ok(ri.files.every((f) => f.sha256 && f.size > 0))
+  assert.ok(isPinnableUrl(up.files[0]!.url, up.role))
+  assert.ok(isPinnableUrl(ri.files[0]!.url, ri.role))
+})
+
+test('AE-1: enhance schema refuses missing licences, bad hints, and non-enhance enhance blocks', () => {
+  const base = MODELS.find((e) => e.id === REAL_ESRGAN_X4_ID)!
+  const bad = (m: Partial<ModelEntry>): string[] => validateManifest([{ ...base, ...m }])
+  assert.ok(bad({ enhance: undefined }).some((x) => /enhance hints/.test(x)))
+  assert.ok(bad({ codeLicence: '' }).some((x) => /codeLicence/.test(x)))
+  assert.ok(bad({ weightsLicence: '' }).some((x) => /weightsLicence/.test(x)))
+  assert.ok(bad({ enhance: { ...base.enhance!, scale: 0 } }).some((x) => /scale/.test(x)))
+  assert.ok(bad({ enhance: { ...base.enhance!, tile: 10, overlap: 10 } }).some((x) => /overlap/.test(x)))
+  const embed = MODELS.find((e) => e.role === 'embed')!
+  assert.ok(validateManifest([{ ...embed, enhance: base.enhance }]).some((x) => /enhance hints only/.test(x)))
+})
+
+test('AE-1: unpinned enhance files are listed; shipped enhance entries stay pinned', () => {
+  const up = MODELS.find((e) => e.id === REAL_ESRGAN_X4_ID)!
+  assert.deepEqual(unpinnedFiles([{ ...up, files: [{ ...up.files[0]!, sha256: '', size: 0 }] }]), [`${REAL_ESRGAN_X4_ID}/${up.files[0]!.name}`])
+  assert.ok(!unpinnedFiles(MODELS).some((p) => p.startsWith(REAL_ESRGAN_X4_ID) || p.startsWith(RIFE49_ID)))
 })
 
 test('LA-2: ModelManager.status labels catalogue rows as local', async () => {

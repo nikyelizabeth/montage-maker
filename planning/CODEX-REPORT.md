@@ -1,27 +1,7 @@
-# CODEX-REPORT — VERIFY-installer-1.6.17-retry
-
+# FIX-QA-1.6.13-mixer-tokens-music
 Agent: cursor
-Result: blocked
+Result: done
 
-## Journey status
-Not a journey task. Installer verify only.
+Re-promoted after completion. Verified `ba5af79ad` is an ancestor of HEAD (`git merge-base --is-ancestor` exit 0). `HEAD:src/renderer/src/components/music/mixer.css` blob equals `ba5af79ad:...` (`a0eb2599a`). Re-ran `npm run typecheck` (clean) and `npm run qa:ui -- --static`: design-tokens **pass** (Checks 5 | pass 4 | fail 0 | untested 1 harness-under-static | blocking 1 expected). No product or baseline change this session. Gallery still leave-to-hold (`3801z2c`).
 
-## What / why
-Retried VERIFY-installer-1.6.17 with a working shell. Steps 0–3 passed (hash, temp silent install, vault sidecar match, vault dark without MM_KEY_VAULT). Step 4 failed HIGH: uninstall of the temp copy removed `%LOCALAPPDATA%\Programs\Montage Maker`. Stable AppData untouched.
-
-## Commits
-- `64f8f9456` — VERIFY report, ALERT, follow-up 0500z1, STATE/LOG/REPORT
-
-## Evidence (summary)
-- STEP0_MATCH=True (5C24F0A68FF81F10D0EFF240AD5993525F3BCF1D0B064A17ACBE9E31A54E35E3)
-- INSTALL_EXIT=0; HASH_MATCH=True; NEW_VAULT_COUNT=0; VAULT_CHILD_OF_APP=0
-- UNINSTALL_EXIT=0; INST_REMAINING=False; DATA_REMAINING=False
-- OWNER_PROGRAMS_EXISTS=False after (was True before); OWNER_STABLE_MTIME_UNCHANGED=True
-
-## Follow-ups
-- Owner restore Programs (not agent).
-- planning/queue/0500z1-FIX-NSIS-temp-install-isolation.md
-- planning/ALERT-A-owner-programs-removed-by-verify.md
-
-## Deviations
-Only primary display; used %TEMP% (same as PREP-1.6.16). Entry dirty tree not committed.
+Full report: `planning/reports/FIX-QA-1.6.13-mixer-tokens-music.md`

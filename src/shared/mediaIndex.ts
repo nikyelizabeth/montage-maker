@@ -54,6 +54,11 @@ export interface MediaAnalysis {
   skipped?: 'strict'
   /** Shot boundaries, seconds. */
   scenes?: number[]
+  /**
+   * NF-3 scene-detect report (hard cuts + gradual transitions). Lives on the asset with other analysis
+   * (shared analysis-cache sink `library-asset`); never a second cache file.
+   */
+  sceneDetect?: SceneDetectReport
   keyframes?: number[]
   pace?: Pace
   brightness?: { mean: number; label: Brightness }
@@ -75,6 +80,48 @@ export interface MediaAnalysis {
    */
   faceGroups?: string[]
 }
+
+/** NF-3 cut kind: hard cut vs gradual (dissolve / fade / wipe-like) transition. */
+export type SceneCutKind = 'hard' | 'gradual'
+
+/** One detected shot boundary (seconds from start). */
+export interface SceneCut {
+  t: number
+  kind: SceneCutKind
+  /** Peak FFmpeg scene-score that triggered this cut when known (0..1). */
+  score?: number
+}
+
+/**
+ * Opt-in scene-detect result (analyser id `scene-detect`). Tolerances are part of the contract so fixtures
+ * and apply steps share one acceptance band.
+ */
+export interface SceneDetectReport {
+  v: number
+  by: 'scene-detect'
+  analyserVersion: number
+  at: string
+  source: string
+  /** Nominal fps used for the ±1-frame hard-cut band (fixture / probe hint). */
+  fps: number
+  cuts: SceneCut[]
+  /** Acceptance bands (recorded; hard = ±1 frame at `fps`; gradual midpoint within this many seconds). */
+  tolerances: { hardFrames: number; gradualSec: number }
+  /** Scene-score thresholds used (hard = high; gradual = lower histogram/scene-score tier). */
+  thresholds: { hard: number; gradual: number }
+}
+
+/** Shared analysis-cache registration for the NF-3 FFmpeg scene-detect job. */
+export const SCENE_DETECT_ANALYSER = { id: 'scene-detect', version: 1 } as const
+/** FFmpeg `select=gt(scene,…)` hard-cut tier (matches library-tier1). */
+export const SCENE_HARD_SCORE = 0.35
+/** Lower scene-score / histogram tier for gradual transitions (soft fades need ~0.05). */
+export const SCENE_GRADUAL_SCORE = 0.05
+/** Hard-cut acceptance: within this many frames of the known cut (draft / AI-audit). */
+export const SCENE_HARD_TOLERANCE_FRAMES = 1
+/** Gradual midpoint acceptance band (seconds); recorded for fixtures and apply. */
+export const SCENE_GRADUAL_TOLERANCE_SEC = 0.5
+export const SCENE_DETECT_REPORT_VERSION = 1
 
 export interface SemanticInfo {
   /** Model, revision and vocabulary version it was made with; another value means it is stale. */
@@ -254,6 +301,48 @@ export function parseSceneLog(log: string, gap = 0.5): number[] {
   return out
 }
 
+/** Absolute hard-cut acceptance window in seconds (±`SCENE_HARD_TOLERANCE_FRAMES` at `fps`). */
+export function sceneHardToleranceSec(fps: number): number {
+  const f = fps > 0 && Number.isFinite(fps) ? fps : 25
+  return SCENE_HARD_TOLERANCE_FRAMES / f
+}
+
+/**
+ * Merge hard-tier and gradual-tier scene times into classified cuts.
+ * Times that appear (or sit within `mergeGap`) of a hard cut stay hard; remaining gradual-tier hits are gradual.
+ */
+export function classifySceneCuts(hardTimes: number[], gradualTimes: number[], mergeGap = 0.5): SceneCut[] {
+  const hard = [...hardTimes].filter((t) => t > 0 && Number.isFinite(t)).sort((a, b) => a - b)
+  const cuts: SceneCut[] = hard.map((t) => ({ t: r1(t), kind: 'hard' as const, score: SCENE_HARD_SCORE }))
+  for (const raw of [...gradualTimes].filter((t) => t > 0 && Number.isFinite(t)).sort((a, b) => a - b)) {
+    const t = r1(raw)
+    if (hard.some((h) => Math.abs(h - t) < mergeGap)) continue
+    if (cuts.some((c) => Math.abs(c.t - t) < mergeGap)) continue
+    cuts.push({ t, kind: 'gradual', score: SCENE_GRADUAL_SCORE })
+  }
+  return cuts.sort((a, b) => a.t - b.t).slice(0, MAX_SCENES)
+}
+
+/** Build a scene-detect report for the shared analysis-cache (library-asset sink). */
+export function buildSceneDetectReport(
+  cuts: SceneCut[],
+  base: { source: string; fps?: number },
+  at = new Date().toISOString()
+): SceneDetectReport {
+  const fps = base.fps && base.fps > 0 ? base.fps : 25
+  return {
+    v: SCENE_DETECT_REPORT_VERSION,
+    by: 'scene-detect',
+    analyserVersion: SCENE_DETECT_ANALYSER.version,
+    at,
+    source: base.source,
+    fps,
+    cuts: cuts.slice(0, MAX_SCENES),
+    tolerances: { hardFrames: SCENE_HARD_TOLERANCE_FRAMES, gradualSec: SCENE_GRADUAL_TOLERANCE_SEC },
+    thresholds: { hard: SCENE_HARD_SCORE, gradual: SCENE_GRADUAL_SCORE }
+  }
+}
+
 /** Silent spans from `silencedetect` lines; an unfinished span runs to `duration`. */
 export function parseSilenceLog(log: string, duration: number): [number, number][] {
   const out: [number, number][] = []
@@ -357,6 +446,7 @@ const KNOWN_KEYS = new Set([
   'error',
   'skipped',
   'scenes',
+  'sceneDetect',
   'keyframes',
   'pace',
   'brightness',
@@ -380,6 +470,8 @@ export function mergeAnalysis(prev: MediaAnalysis | undefined, next: MediaAnalys
   if (prev.semantic && !next.semantic) extra.semantic = prev.semantic
   // User-named face groups are labels on the file, not from this FFmpeg pass.
   if (prev.faceGroups?.length && !next.faceGroups) extra.faceGroups = prev.faceGroups
+  // NF-3 scene-detect report stays across a library-tier1 re-analysis of the same file.
+  if (prev.sceneDetect && !next.sceneDetect) extra.sceneDetect = prev.sceneDetect
   return { ...extra, ...next } as MediaAnalysis
 }
 
@@ -463,7 +555,7 @@ export function needsAnalysis(a: { analysis?: MediaAnalysis; size: number; mtime
 //
 // Library MediaAnalysis stays on the asset index; music time-indexed results stay in AnalysisCaches (shared/private
 // Maps). Both use the same content-identity + analyser-version key and the same protected→private storage rule.
-// New analysers (scene/OCR/speech/…) register here; scene *jobs* stay deferred (NF3-*). Never a second cache store.
+// New analysers (OCR/speech/…) register here; NF-3 scene-detect is active (opt-in job). Never a second cache store.
 
 /** Where a registered analyser’s results may live. `library-asset` = MediaAnalysis on the item; `analysis-caches` = music Maps. */
 export type AnalyserSink = 'library-asset' | 'analysis-caches'
@@ -579,7 +671,7 @@ export function libraryPassAnalyserIds(): readonly string[] {
     .map((a) => a.id)
 }
 
-/** Idempotent: registers built-in + reserved analyser keys (scene/OCR/speech jobs stay dark until NF3-*). */
+/** Idempotent: registers built-in + reserved analyser keys (OCR/speech/… stay dark; NF-3 scene-detect is active). */
 export function ensureBuiltinAnalysers(): void {
   if (builtinsReady && analyserRegistry.size > 0) return
   registerAnalyser({ id: LIBRARY_TIER1_ANALYSER.id, version: LIBRARY_TIER1_ANALYSER.version, sink: 'library-asset', status: 'active', label: 'Library FFmpeg scenes/loudness/quality' })
@@ -588,9 +680,16 @@ export function ensureBuiltinAnalysers(): void {
   // SF-4 colour/motion: derived from Tier-1 brightness + pace/activity (no extra ONNX pack).
   registerAnalyser({ id: 'colour', version: 1, sink: 'library-asset', status: 'active', label: 'Colour / brightness (from library-tier1)' })
   registerAnalyser({ id: 'motion', version: 1, sink: 'library-asset', status: 'active', label: 'Motion / pace (from library-tier1)' })
+  // NF-3: FFmpeg scene-score / histogram tiers (opt-in job in main/library/sceneDetect.ts). Same library-asset sink.
+  registerAnalyser({
+    id: SCENE_DETECT_ANALYSER.id,
+    version: SCENE_DETECT_ANALYSER.version,
+    sink: 'library-asset',
+    status: 'active',
+    label: 'Hard-cut / transition scenes (NF-3 FFmpeg)'
+  })
   // Reserved ids for later jobs — schema only; never invent a second cache. No biometric identity models.
   for (const [id, label] of [
-    ['scene-detect', 'Hard-cut / transition scenes (NF-3)'],
     ['ocr', 'Text in frame'],
     ['speech', 'Speech activity / diarisation'],
     ['objects', 'Object labels'],
@@ -669,7 +768,13 @@ export function sf4AnalyserReports(): Sf4AnalyserReport[] {
     }
     // active
     if (signal === 'scenes') {
-      return { signal, analyserId, status: 'active', available: true, reason: 'FFmpeg shot boundaries (library-tier1); NF-3 scene-detect remains reserved' }
+      return {
+        signal,
+        analyserId,
+        status: 'active',
+        available: true,
+        reason: 'FFmpeg shot boundaries (library-tier1); NF-3 scene-detect opt-in job also active on the same cache'
+      }
     }
     if (signal === 'colour') {
       return { signal, analyserId, status: 'active', available: true, reason: 'brightness label from library-tier1 grey frames' }

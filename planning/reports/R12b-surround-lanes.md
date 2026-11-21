@@ -3,6 +3,8 @@ Agent: claude-opus
 Date: 2026-11-16
 Result: partial (cp1-cp4 done; cp5 RT soak not run: no QUIET mode, lanes B and C held their locks; moved to planning/queue/3713c1cb-R12b-surround-soak.md)
 
+Re-promoted 2026-11-20 (claude-opus): all work is on HEAD. cp1+cp2 59aad8b4f, cp3+cp4 b8e188a7d, cp5 RT soak done by the follow-up in 5a5ea2b7c (QUIET, 5.1 + 6 moving surround lanes, 0 xruns). Re-run on HEAD: `npm run typecheck` clean; surround* tests 34/34 pass, 0 fail. No code change. Task Result now: done.
+
 ## What and why
 Finishes what R12b-surround-engine-ui left: the protocol gate for the surround graph fields, surround automation lanes end to end (project -> snapshot -> wire -> engine), the Labs switch in Settings, and the panner polish from that task's self-review. Everything stays dark behind `labs.surroundPanner`; stereo projects are unchanged (graph text, protocol needs, output).
 
