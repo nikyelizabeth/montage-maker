@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-21T15:35:00Z by cursor)
-Last commit: a05ce1144 1.8.8 immersive: IMM-foundation-audit limits register and gap list (Cursor)
-Done: cp1 audit table, cp2 immersive-limits.md, cp3 gaps + report + commit
+﻿## STATE (updated 2026-11-21T15:36:00Z by cursor)
+Last commit: 1ca12d329 1.8.8 immersive: IMM-foundation-audit mark done and log (Cursor)
+Done: cp1 audit table, cp2 immersive-limits.md, cp3 gaps + report + commits a05ce1144 / 1ca12d329
 Next action: none (task done)
 Failing: none for this task (full npm test had 1 unrelated sampleStreamNative fail left untouched)
-Files in progress (uncommitted): none for this task
+Files in progress (uncommitted): none
 
 # Task
 
@@ -18,7 +18,7 @@ Owns: docs/spec/immersive-limits.md (new), planning/reports/
 Must-not-touch: stable checkout/data, runner scripts, src/ and native/ code (audit only)
 Tests: npm run typecheck; targeted: node --import ./test/ts-hooks.mjs --test test/channelLayout.test.ts (and the surround panner/monitor speaker tests found at checkpoint 1)
 Depends: PQ8-1.8.8
-Output: docs/spec/immersive-limits.md, planning/reports/IMM-foundation-audit.md
+Output: a05ce1144, 1ca12d329; docs/spec/immersive-limits.md, planning/reports/IMM-foundation-audit.md
 
 ## Goal
 Verify the surround foundations that already exist and register the limits, so later tasks add only what is missing (never a second layout registry, panner or monitor stage). Journey: J1 stage mix/master/export, J4 sound-mix/delivery (preserve, no status change).
