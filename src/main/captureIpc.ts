@@ -25,9 +25,11 @@ type Fn = (e: unknown, ...args: unknown[]) => unknown
 export const CAPTURE_CHANNELS = ['capture:state', 'capture:start', 'capture:chunk', 'capture:pause', 'capture:resume', 'capture:stop', 'capture:recoverable'] as const
 
 export function createCaptureHandlers(d: CaptureIpcDeps): Record<(typeof CAPTURE_CHANNELS)[number], Fn> {
-  const gate = <T>(fn: () => Promise<T> | T) => async (): Promise<T> => {
-    if (!d.enabled()) throw new Error('Recording is not available.')
-    return fn()
+  function gate<T>(fn: () => Promise<T> | T): () => Promise<T> {
+    return async () => {
+      if (!d.enabled()) throw new Error('Recording is not available.')
+      return fn()
+    }
   }
   let source: CaptureSource | null = null
   const view = () => ({ session: d.controller.state, indicator: d.controller.indicator, captureId: d.controller.captureId })
