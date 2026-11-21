@@ -1,50 +1,38 @@
-﻿## STATE (updated 2026-11-21 by claude-opus)
-Last commit: (this commit) cp4+cp5 help, report, review queue; 4123295d7 cp3; c0d08105a cp1+cp2
-Done: cp1, cp2, cp3, cp4 (help effects.md + 4 images, offline help, MAP, inventory), cp5 (queue/3589i1b UIREVIEW)
-Next action: none (task done; next is the 3589i1b UIREVIEW, last round)
-Failing: none (insertEditor 19/19; npm test 6605 tests 6594 pass 0 fail 11 skipped; typecheck + build ok)
-Files in progress (uncommitted): none of mine (entry tree had unrelated dirty planning/docs files, not committed)
+﻿## STATE (updated 2026-11-21T00:00 by claude-opus)
+Last commit: e83a77160 FIX-UI-builtin-fx-editors-dynamics-time-review cp4+cp5 (this task's review commit follows)
+Done: cp1 (31 shots + MixerV2 read; M1-M5, L1, L2 fixed), cp2 (report PASS fix round), cp3 (polish backlog queue-hold/3589i1c)
+Next action: none (task done; manager writes SIGNOFF)
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: FIX-UI-builtin-fx-editors-dynamics-time-review
+Id: UIREVIEW-UI-builtin-fx-editors-dynamics-time-fix
 Release: 1.6.11
 Lane: A
 Size: small
-Depends: UIREVIEW-UI-builtin-fx-editors-dynamics-time
-Owns: src/renderer/src/components/music/fx/ (dynamics, time, modulation, saturation, utility editors), src/renderer/src/components/music/insertStrip.css, src/shared/music/dynamicsCurve.ts (new pure helper), src/main/ (status read of grDb only, reuse the MX5a path if landed), test/, docs/help/ (music effects page + images), test/fixtures/ui-feature-inventory.json (regenerated), planning/app/checks/fx-editors-dyn-time.mjs, planning/app/shots/fx-dyn-time-*
-Must-not-touch: native/, src/shared/audioInserts.ts parameter tables, Mixer strip layout, the 3589h generic/EQ editors except shared fixes, planning/reports/fidelity/SIGNOFF.md
-Tests: typecheck; test/insertEditor.test.tsx (+ any editor test you touch); harness fx-editors-dyn-time; full npm test + build before the last commit (CSS change: full npm test is mandatory)
+Depends: FIX-UI-builtin-fx-editors-dynamics-time-review
+Owns: planning/reports/UIREVIEW-UI-builtin-fx-editors-dynamics-time-fix.md, planning/reports/fidelity (review images only), planning/queue-hold (one polish file only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
-## Goal
-Fix the medium differences from planning/reports/UIREVIEW-UI-builtin-fx-editors-dynamics-time.md (review 2026-11-19, verdict FAIL). Each one was checked against the current code on develop (InsertEditor.tsx, FxVisual.tsx), not only the old shots. Only renderer formatting and layout changes: do not change the audioInserts.ts parameter tables or the native code.
+# Goal
+UI reviewer (owner 2026-11-08 17:30 PT), LAST review round for this screen (review-loop cap, manager 2026-11-10 04:20): you did NOT build this; review strictly and independently. Screen: the built-in effect editors docked in "Effects on <track>" for compressor, gate, limiter, delay, chorus, flanger, reverb, saturation and utility, after the fix task FIX-UI-builtin-fx-editors-dynamics-time-review (commits c0d08105a, 4123295d7 and its final commit).
+Targets: no board exists for effect editors: planning/designs/concept/MixerV2.png styling + docs/spec/ux-guidelines.md + consistency with the 3589h generic/EQ editors (manager decision in the parent review).
+Evidence: planning/app/shots/fx-dyn-time-<type>-<theme>-<size>.png (9 types x 7 themes x 1366x768 + 1440x900, taken with planning/app/checks/fx-editors-dyn-time.mjs) and planning/reports/FIX-UI-builtin-fx-editors-dynamics-time-review.md (before/after table). Previous review: planning/reports/UIREVIEW-UI-builtin-fx-editors-dynamics-time.md (M1-M5, L1-L2).
 
-## Platform fit
-Reuses: InsertEditor/ParamControl, the shared Switch/Segmented/Knob, design tokens. Registers: nothing new. Specialised: per-effect formatting only. New shared pattern?: no (ParamControl already accepts `format`; a `disabled`/`inactive` hint may be added to ParamControl as a shared fix).
-
-## Differences to fix (from the review)
-| # | element | now | wanted | sev |
-|---|---|---|---|---|
-| M1 | Limiter Ceiling knob unit | knob reads "-1.0 dBFS" while the curve and Peak mode say True peak / dBTP (FxVisual.tsx:48 switches unit, the knob does not) | in True peak mode the knob value reads dBTP (format override in the editor, like the conv `offAtZero` path); Sample peak keeps dBFS. 3589i cp1 asked for "ceiling in dBTP" | medium |
-| M2 | Delay (and chorus/flanger rate if synced) Time knob while Tempo sync is on | Time knob looks active at "350 ms" next to the readout "1/4 = 500 ms at 120 BPM": two values for the same thing | while sync is on, the Time knob is shown inactive (dimmed + `aria-disabled` or a title "Not used while Tempo sync is on"; still reachable by keyboard so it can be set for when sync is off), and the readout sits next to Tempo sync / Note value, not alone above the knobs | medium |
-| M3 | Algorithmic reverb Low cut / High cut at 0 | "High cut 0 Hz" (0 = off per audioInserts.ts comment "below 20 Hz / below 1000 Hz = off"), which reads as "everything cut" | show "Off" below the off threshold for reverb too (extend the CONV_OFF_AT_ZERO/offAtZero formatting, InsertEditor.tsx:103-104 and :307, to the algorithmic reverb's lowcut/highcut and use the documented off thresholds) | medium |
-| M4 | Utility layout | 5 switches mixed into the knob grid (Invert left beside Width, Invert right / Mono / Swap / DC filter on a row, Dry/wet alone on a third row); labels wrap ("Invert left", "Swap left / right") | knobs in one row (Gain, Balance, Width, Dry/wet), switches in their own row or column with one-line labels, same order as the strip (MX5b) labels | medium |
-| M5 | Evidence gap | no shots exist for gate, chorus/flanger, saturation; the 1440x900 reverb shots predate the RT60 fix; all shots predate later editor changes (live GR 4ea24935f, ME4 layout 4dfa2628c) | re-shoot all editors (compressor, gate, limiter, delay, chorus/flanger, reverb, saturation, utility) in 7 themes at 1366x768 + 1440x900 with the current build | medium |
-| L1 | Limiter Peak mode | "Sample peak" wraps to two lines in the segmented control | one line (shorter label "Sample" / "True peak" with the full name in the tooltip, or a wider control) | low |
-| L2 | Compressor bottom row | Key high-pass, Detector segmented, Dry/wet sit on different baselines | align them on one row baseline | low |
+UX check (planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md): also judge duplicate controls, look-alike controls with different behaviour, priority tiers, unclear labels/tooltips, keyboard/focus, clutter vs wasted space, 1366x768 usability, every theme readable (all-themes gate).
 
 ## Checkpoints
-1. M1 + M3 formatting (InsertEditor format overrides), with insertEditor tests: limiter true peak value text contains "dBTP", sample peak "dBFS"; reverb highcut 0 renders "Off". Done when: the tests pass and typecheck is clean.
-2. M2 delay sync inactive Time knob + readout placement, and M4 utility layout, L1, L2. Done when: insertEditor tests cover the inactive Time knob (aria-disabled or title) and the utility switch row; typecheck clean.
-3. M5: extend planning/app/checks/fx-editors-dyn-time.mjs to gate, chorus/flanger and saturation; run it through `planning/hw.ps1 check` in 7 themes at 1366x768 and 1440x900. Done when: Read the new app shots AND planning/designs/concept/MixerV2.png yourself, report a table element | before | after | fixed/MISSING-with-reason, every M row fixed.
-4. Help: docs/help music/effects.md text/images updated where the screens changed (Ceiling dBTP, Off, sync note). Full npm test + build before the last commit. Report planning/reports/FIX-UI-builtin-fx-editors-dynamics-time-review.md, log line, Status: done.
-5. Queue `planning/queue/3589i1b-UIREVIEW-UI-builtin-fx-editors-dynamics-time-fix.md` (Opus, template planning/templates/UIREVIEW-TEMPLATE.md, Depends: FIX-UI-builtin-fx-editors-dynamics-time-review). It is the LAST review round (review-loop cap): further differences go to queue-hold polish, no further fix task.
+1. Read MixerV2.png and the app shots yourself (at least every type in Mirage, Light and High contrast at 1366x768, plus delay/chorus/utility/limiter at 1440x900). Done when: each M1-M5 / L1-L2 row of the previous review has a verdict fixed / not fixed with the shot that proves it.
+2. Write planning/reports/UIREVIEW-UI-builtin-fx-editors-dynamics-time-fix.md: verdict PASS or FAIL, table element | target | app | difference | severity, plus the UX table. Done when: the report is committed (git add -f).
+3. Review-loop cap: this is the last round. Do NOT queue another fix task. Remaining differences go into ONE file planning/queue-hold/3589i1c-POLISH-builtin-fx-editors-dynamics-time.md (visual polish v5 backlog) with the list and the board/rule to match. Then set Status: done. The manager writes the SIGNOFF line.
+Never change product code in this task.
 
-## Manager decisions (already made by the reviewer)
-- No board exists for effect editors: MixerV2.png styling + docs/spec/ux-guidelines.md + consistency with the 3589h editors are the target.
-- The GR meter "honest empty state" finding from the old shots is superseded: live GR reaches every insert editor since 4ea24935f. Only check that it still shows "â€“" when the engine is stopped.
-- Studio and Hardware skins look the same as Mirage inside this dialog in the old shots. That is not a defect of this task (shared dialog tokens); only report it if a control is unreadable.
-- Do not edit audioInserts.ts (must-not-touch): fix units and Off labels with renderer formatting only.
+## Manager decisions (already made)
+- No board for effect editors: MixerV2.png styling + ux-guidelines + 3589h editors are the target.
+- GR meter: live since 4ea24935f; only check it still reads "â€“" when the engine is stopped (the shots show "GR â€“").
+- Studio and Hardware skins look like Mirage inside this dialog (shared dialog tokens): report only if a control is unreadable.
+- Builder decisions in FIX-...-review (see its report): Time/Rate knob while synced stays focusable and editable (dimmed + tooltip, not aria-disabled, because it still applies when the project has no tempo); limiter Peak mode pills "Sample" / "True peak" with the full name as tooltip; reverb Low/High cut read Off below 20 Hz / 1000 Hz (renderer only, audioInserts.ts untouched); utility switches may wrap to a second row in the 510 px editor (each label stays one line).
