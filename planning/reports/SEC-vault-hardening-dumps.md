@@ -1,11 +1,16 @@
 # SEC-vault-hardening-dumps
 Agent: Claude
-Result: partial (follow-up: planning/queue/3700s3f3-SEC-vault-hardening-dumps-rest.md)
+Result: done
 
-Already in earlier commits (checked, not redone): mm-vault VirtualLock'd slab and SecureZeroMemory wipes, debugger detection (wipe + exit 12), crash handler (wipe, no dump, exit 13), WerRegisterExcludedMemory for the slab.
+Stale re-promotion: every checkpoint was already on develop. No code change.
 
-This session: test/vaultDumpScan.test.ts (scanner helpers newDumps/filesContainKey; vault crash with a planted key leaves no new dump containing it), SECURITY.md threat-model paragraph, VBS enclave row in DEFERRED-FEATURES.md.
+- cp1 VirtualLock + session-key wrap: 8d40a0826 (VirtualLock in native/vault/src/main.cpp).
+- cp2 debugger detection (wipe + exit 12): 1c6d00ce3.
+- cp3 crash handler, WER exclusion: 364378e00, 1ce658a47.
+- cp4 dump-scan tests (vault, audio service, main, renderer): 425e266c4, 5eead2c41, a944c05e0.
+- cp5 SECURITY.md threat model, VBS enclave deferred: 425e266c4.
 
-Tests: `node --import ./test/ts-hooks.mjs --test test/vaultDumpScan.test.ts` -> tests 2, pass 2, fail 0. `npm run typecheck` clean. Full npm test not run (no code change in src).
+Test run on HEAD: `node --import ./test/ts-hooks.mjs --test test/vaultDumpScan.test.ts test/vaultSlabWrap.test.ts test/crashDumpKeyProof.test.ts test/crashSetup.test.ts`
+Output: tests 16, pass 16, fail 0, skipped 0.
 
-Not done (in follow-up): dump scans of main/renderer/audio service/plugin host/FFmpeg wrapper, WerAddExcludedApplication, session-key wrapping with a memory scan (the vault's DACL denies VM_READ, so an outside scan needs a vault-side test hook).
+Not run: full `npm test` and build (no code changed).

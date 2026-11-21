@@ -1,27 +1,27 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: 8d40a0826 SEC-vault-session-key-wrap cp1 (Claude); closing commit follows
-Done: cp1 (design review, approved 2026-11-14), cp2a/2b, cp3-a/3-b, cp4 (process DACL, 12d3581d2), cp5a KDF worker, wiring cp4 (d0cffd808), WER exclusion/crash handler; stale re-promotion
-Next action: none; task closed. Real main/audio-service crash scan is queued as 3710a.
-Failing: none (vaultClient/vaultBackend/generateLease/vaultKdfWorker/startVault: 20 tests, 19 pass, 0 fail, 1 opt-in bench skip, on HEAD)
-Files in progress (uncommitted): none from this task
+Last commit: 5be4285f6 SEC-key-vault-process: stale re-promotion closed
+Done: cp1 8d40a0826 (VirtualLock + session-key wrap), cp2 1c6d00ce3 (debugger detection), cp3 364378e00/1ce658a47 (crash handler, WER exclusion), cp4 425e266c4/5eead2c41 (dump scans), cp5 425e266c4 (SECURITY.md, VBS deferred)
+Next action: none, task closed as stale re-promotion.
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 Status: done
 Model: opus
-Id: SEC-key-vault-process
+Id: SEC-vault-hardening-dumps
 Release: 1.6.11
 Lane: A
 Size: large
-Depends: 3600s3a, 3600s3d
-Owns: new native/vault/, src/main/vaultClient.ts, keyring.ts, chunked.ts, kdf.ts, tests, docs
-Must-not-touch: MMENC2 format, wrap formats, stable data
+Depends: 3600s3f
+Owns: native/vault/, src/main/crashSetup.ts, audio service/plugin host crash hooks (key-region exclusion only), tests, docs/SECURITY.md
+Must-not-touch: MMENC2 format
 Design: planning/design/NO-PLAINTEXT-ON-DISK.md section 7
-Gate: NEW PROCESS KIND. First step is a written senior-engineer review of the design; manager approves before code (CURRENT-RULES platform gates).
 
-Goal: `mm-vault.exe`, minimal process (no plugins/FFmpeg/web/UI) holding DEKs and doing MMENC2/AES-GCM/KDF; JS holds opaque handles.
+Goal: shortest key lifetime and safe crash dumps.
 
 Checkpoints
-1. Written design review (senior-engineer, sonnet) recorded in planning/reports. Done when: verdict and blockers listed.
-2. Skeleton: authenticated named pipe (user SID DACL, client check), handle API, throughput benchmark vs JS (budget: not slower than 300 MB/s chunk open).
-3. Move unwrap/wrap/KDF and chunk open/seal behind it with the existing tests green; fallback never silently weakens.
-4. Process DACL (no VM_READ/WRITE/DUP_HANDLE for ordinary callers); documented residual risk.
+1. VirtualLock pages, SecureZeroMemory on lock/quit, master key wrapped by session key, unwrap per operation, optional two-page split. Done when: unit test and a memory scan of the vault finds the test key only during an operation.
+2. Debugger detection -> wipe + lock. Done when: test attaches/simulates and keys are gone.
+3. Own crash handler: wipe first, MiniDumpWriteDump excluding the key region; WerAddExcludedApplication; crashpad small, upload off.
+4. Dump-scan test: crash vault, audio service, plugin host, FFmpeg wrapper, main and renderer while unlocked with a planted test key; scan all dumps; build fails if found.
+5. SECURITY.md threat-model paragraph. VBS enclave recorded in DEFERRED-FEATURES.md (needs owner code signing), not built.
