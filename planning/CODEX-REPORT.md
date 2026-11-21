@@ -19,3 +19,4 @@ Surround foundations confirmed in place (layout registry, bus up/down-mix throug
 ## Output
 - `docs/spec/immersive-limits.md`
 - `planning/reports/IMM-foundation-audit.md`
+- Commit: `a05ce1144`

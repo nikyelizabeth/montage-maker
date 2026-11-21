@@ -95,7 +95,7 @@ Written: `docs/spec/immersive-limits.md` (device, plugin, file/codec, mixer/CPU,
 - Dirty tree on entry: many unrelated planning/docs/shots paths — listed in CODEX-LOG; **not** committed.
 
 ## Commits
-(filled after commit)
+- `a05ce1144` 1.8.8 immersive: IMM-foundation-audit limits register and gap list (Cursor)
 
 ## Follow-ups
 None required from this audit beyond the already-queued `5124-IMM-foundation-gaps.md` consuming G1–G8.

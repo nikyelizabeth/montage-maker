@@ -1,13 +1,13 @@
-﻿## STATE (updated 2026-11-21T15:30:00Z by cursor)
-Last commit: 10b8db7f1 1.8.7 music: M87-debt-D import validation re-audit, justified no-op (Claude)
-Done: cp1 audit table, cp2 immersive-limits.md, cp3 gaps + report
-Next action: commit deliverables then stop
-Failing: npm test 1 unrelated fail test/sampleStreamNative.test.ts (voice prefetch); targeted immersive tests 0 fail
-Files in progress (uncommitted): docs/spec/immersive-limits.md, planning/reports/IMM-foundation-audit.md (plus finishing planning/*)
+﻿## STATE (updated 2026-11-21T15:35:00Z by cursor)
+Last commit: a05ce1144 1.8.8 immersive: IMM-foundation-audit limits register and gap list (Cursor)
+Done: cp1 audit table, cp2 immersive-limits.md, cp3 gaps + report + commit
+Next action: none (task done)
+Failing: none for this task (full npm test had 1 unrelated sampleStreamNative fail left untouched)
+Files in progress (uncommitted): none for this task
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: IMM-foundation-audit
 Release: 1.8.8

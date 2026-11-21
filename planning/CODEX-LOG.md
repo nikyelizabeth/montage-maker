@@ -1,4 +1,9 @@
-﻿2026-11-21 | M87-QA-A | Agent: Claude | none | waiting | Depends M87-REVIEW-A not done (queue/5095-REVIEW-A.md still queued, no report); no checks run, nothing committed
+2026-11-21 | IMM-foundation-audit | Agent: cursor | a05ce1144 | done | Surround foundations audited; docs/spec/immersive-limits.md + gaps G1-G8; targeted 99 pass; full suite 1 unrelated native fail left
+2026-11-21 | M87-T03-D | Agent: claude-opus | none | waiting | Depends M87-help-demo-D (queue/5101i) still Status: queued; HEAD 10b8db7f1; nothing run or committed (repeat waiting: runner should queue-hold or run 5101i first)
+2026-11-21 | M87-T03-D | Agent: cursor | none | waiting | Depends M87-help-demo-D (queue/5101i) still Status: queued, no commit; HEAD 10b8db7f1; 703 dirty entry paths left untouched; nothing run
+2026-11-21 | M87-QA-A | Agent: Claude | none | waiting | Depends M87-REVIEW-A not done (queue/5095-REVIEW-A.md still queued, no report); no checks run, nothing committed
+2026-11-21 | M87-T03-D | Agent: Claude | none | waiting | 3rd waiting: help-demo-D (queue/5101i) still Status: queued, HEAD 10b8db7f1, nothing run or committed. Earlier: 2nd waiting: M87-help-demo-D still Status: queued (queue/5101i-help-demo-D.md, no commit; HEAD 10b8db7f1 is M87-debt-D); no journey/drills/soak run, nothing committed; unrelated dirty paths left untouched
+2026-11-21 | M87-T03-D | Agent: Claude | none | waiting | Depends M87-help-demo-D not done (queue/5101i-help-demo-D.md still Status: queued, no commit; its own Depends M87-debt-D is done); no journey/drills/soak run, nothing committed
 2026-11-21 | M87-AE2-soak | Agent: Claude | none | waiting | Depends M87-AE2-ui not done (queue/5101g2-AE2-ui.md and upstream 5101f-AE2-classify still queued, no AE-2 implementation commit); no soak run, nothing committed
 2026-11-21 | M87-AE2-soak | Agent: Claude | none | waiting | 2nd waiting: M87-AE2-ui still queued (5101g2, Depends M87-AE2-plugin-host; chain 5101f classify -> preprocess -> plugin-host -> ui all unbuilt, no AE-2 commits); parity/soak not run, nothing committed
 2026-11-21 | M87-T03-A | Agent: Claude | 773483501 | waiting | Depends M87-help-demo-A and M87-UIREVIEW-fx-rack-ui still queued; nothing run
@@ -129,3 +134,7 @@
 2026-11-21 | M87-AE2-preprocess | Agent: Claude | none | waiting | Depends M87-AE2-classify still queued (2nd waiting); nothing changed
 2026-11-21 | M87-AE2-soak | Agent: Claude | see git log | partial | parity test:adaptive ALL PASSED; device soak untested (owner not present); flag stays OFF; follow-up in queue-hold
 2026-11-21 | M87-debt-D | Agent: Claude | see git log | done | justified no-op: only duplicate is beatMap.ts:165 vs timebase.ts:133, kept; 25 tests pass, health:check OK
+2026-11-21 | M87-T03-D | Agent: Claude | none | waiting | Depends M87-help-demo-D (5101i) still queued; nothing run (repeat waiting)
+
+2026-11-21 | M87-T03-D | Agent: Codex | none | waiting | M87-help-demo-D (5101i) still queued; no checks run; 703 dirty entry paths listed in planning/reports/M87-T03-D.md
+2026-11-21 | PLAN-1.8.8 | Agent: claude | none (planning not committed) | done | refreshed draft against code (surround panner + monitor speaker stage already exist); queue 5122-5157 (23 files incl. new IAMF evaluation 5132), common acceptance planning/replan/IMM-1.8.8-COMMON.md, split proposal slices A/B/C in reports/PLAN-1.8.8.md; manager: move 5157 to queue-hold
