@@ -1,9 +1,12 @@
 /**
- * Documents workspace edits (DOC-workspace + DOC-script-math-maps). All mutations go through
- * `store.edit` + `applyDocumentOp` so undo/redo stays in project history — no editor-private persistence.
+ * Documents workspace edits (DOC-workspace + DOC-script-math-maps + DOC-pdf). All mutations go
+ * through `store.edit` + `applyDocumentOp` so undo/redo stays in project history — no editor-private
+ * persistence.
  */
 import type { BoardCard, BoardLink } from '../../../shared/documents/board'
 import { applyDocumentOp, type DocumentOp } from '../../../shared/documents/ops'
+import { createBlankPdfBody } from '../../../shared/documents/pdfBake'
+import type { PdfAnnotation, PdfDocumentBody, PdfVisualSignature } from '../../../shared/documents/pdfDocument'
 import {
   clearRecoveryDraft,
   applyRecoveryDraft as applyDraft,
@@ -108,6 +111,41 @@ export function newMathDocument(name?: string): string {
   })
   if ('refused' in r) return ''
   return id
+}
+
+/** Create a blank one-page PDF (async pdf-lib). Returns '' on refusal. */
+export async function newPdfDocument(name?: string): Promise<string> {
+  const id = `pdf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`
+  const pdf = await createBlankPdfBody({ name: name ?? 'Untitled.pdf' })
+  const r = runDocumentOp({
+    type: 'documents.createPdf',
+    id,
+    name: name ?? 'Untitled.pdf',
+    profileId: legacyMeta().profileId,
+    protected: store.getState().protection !== null,
+    pdf
+  })
+  if ('refused' in r) return ''
+  return id
+}
+
+export function setPdfBody(id: string, pdf: PdfDocumentBody): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.setPdf', id, pdf })
+}
+
+export function addPdfAnnotation(id: string, annotation: PdfAnnotation): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.pdfAddAnnotation', id, annotation })
+}
+
+export function setPdfFormValue(id: string, name: string, value: string): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.pdfSetFormValue', id, name, value })
+}
+
+export function addPdfVisualSignature(
+  id: string,
+  signature: PdfVisualSignature
+): { ok: true } | { refused: string } {
+  return runDocumentOp({ type: 'documents.pdfAddSignature', id, signature })
 }
 
 export function setDocumentText(id: string, text: string, format?: TextFormat): void {
@@ -253,8 +291,13 @@ if (typeof window !== 'undefined') {
     newText: newTextDocument,
     newMindMap: newMindMapDocument,
     newMath: newMathDocument,
+    newPdf: newPdfDocument,
     setText: setDocumentText,
     setMath: setMathLatex,
+    setPdf: setPdfBody,
+    addPdfAnnotation,
+    addPdfSignature: addPdfVisualSignature,
+    setPdfFormValue,
     addMindMapCard,
     addMindMapLink,
     /** DOC-timing-outline harness: last successful jump target in ms. */

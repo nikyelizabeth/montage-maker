@@ -1,7 +1,8 @@
 /**
- * Documents workspace page (DOC-workspace + DOC-script-math-maps): tree, tabs, TXT/Markdown/script
- * editors, mind maps, math/LaTeX, find/replace, recovery banner, truthful empty state.
- * Persistence via documentsEdits → project history. Video ScriptDialog / captions stay separate.
+ * Documents workspace page (DOC-workspace + DOC-script-math-maps + DOC-pdf): tree, tabs,
+ * TXT/Markdown/script editors, mind maps, math/LaTeX, PDF annotate/form/visual stamp, find/replace,
+ * recovery banner, truthful empty state. Persistence via documentsEdits → project history.
+ * Video ScriptDialog / captions stay separate.
  */
 import { useEffect, useMemo, useState } from 'react'
 import { DocumentsChordAside } from './DocumentsChordAside'
@@ -32,6 +33,7 @@ import {
   documentsOf,
   newMathDocument,
   newMindMapDocument,
+  newPdfDocument,
   newTextDocument,
   recoverDocument,
   renameDocument,
@@ -40,11 +42,13 @@ import {
 } from '../../store/documentsEdits'
 import { MathEditor } from './MathEditor'
 import { MindMapEditor } from './MindMapEditor'
+import { PdfEditor } from './PdfEditor'
 
 function kindLabel(kind: string, format?: string): string {
   if (kind === 'script-document') return 'Script'
   if (kind === 'mind-map') return 'Mind map'
   if (kind === 'math-document') return 'Math'
+  if (kind === 'pdf-document') return 'PDF'
   if (format === 'markdown') return 'Markdown'
   return 'Plain text'
 }
@@ -72,6 +76,7 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
   const body = activeId ? block.bodies[activeId] : undefined
   const board = activeId ? block.boards?.[activeId] : undefined
   const math = activeId ? block.mathBodies?.[activeId] : undefined
+  const pdf = activeId ? block.pdfBodies?.[activeId] : undefined
   const doc = activeId ? block.set.documents.find((d) => d.id === activeId) : undefined
   const viewer = safeViewerFor({
     kind: doc?.kind ?? 'text-document',
@@ -127,6 +132,18 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
     setStatus('Created math document.')
   }
 
+  const createPdf = (): void => {
+    void (async () => {
+      const id = await newPdfDocument()
+      if (!id) {
+        setStatus('Could not create the PDF.')
+        return
+      }
+      setWs((s) => openTab(s, id))
+      setStatus('Created PDF document.')
+    })()
+  }
+
   const onText = (text: string): void => {
     if (!activeId || !editableText) return
     setDocumentText(activeId, text, body?.format)
@@ -144,7 +161,8 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
     'documents.newMarkdown': () => createText('markdown'),
     'documents.newScript': () => createText('script'),
     'documents.newMindMap': () => createMindMap(),
-    'documents.newMath': () => createMath()
+    'documents.newMath': () => createMath(),
+    'documents.newPdf': () => createPdf()
   }
 
   return (
@@ -165,6 +183,9 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
         </Button>
         <Button disabled={readOnly} data-testid="documents-new-math" onClick={createMath} title="New math / LaTeX document">
           New math
+        </Button>
+        <Button disabled={readOnly} data-testid="documents-new-pdf" onClick={createPdf} title="New PDF for annotate, form fill and visual stamps">
+          New PDF
         </Button>
         {protection && <span className="muted small">Protected project — documents stay encrypted with the project.</span>}
       </header>
@@ -210,7 +231,8 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
               { id: 'documents.newMarkdown', label: 'New Markdown', title: 'Create a Markdown document' },
               { id: 'documents.newScript', label: 'New script', title: 'Create a screenplay document' },
               { id: 'documents.newMindMap', label: 'New mind map', title: 'Create a mind map' },
-              { id: 'documents.newMath', label: 'New math', title: 'Create a math document' }
+              { id: 'documents.newMath', label: 'New math', title: 'Create a math document' },
+              { id: 'documents.newPdf', label: 'New PDF', title: 'Create a PDF for annotate and visual stamps' }
             ]
           }}
           handlers={emptyActions}
@@ -398,6 +420,10 @@ export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean })
 
                 {doc.kind === 'math-document' && math && (
                   <MathEditor documentId={doc.id} body={math} readOnly={readOnly || viewer.mode === 'view-math'} />
+                )}
+
+                {doc.kind === 'pdf-document' && pdf && (
+                  <PdfEditor documentId={doc.id} body={pdf} readOnly={readOnly || viewer.mode === 'view-pdf'} />
                 )}
 
                 {viewer.mode === 'unsupported' && <p role="status">{viewer.reason}</p>}

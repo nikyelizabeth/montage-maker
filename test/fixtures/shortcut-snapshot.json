@@ -678,6 +678,13 @@
     "local": false,
     "menu": []
   },
+  "documents.newPdf": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "documents.toggleOutline": {
     "shortcut": null,
     "also": [],

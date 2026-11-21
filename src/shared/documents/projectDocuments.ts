@@ -1,8 +1,9 @@
 /**
- * Additive project documents block (DOC-workspace + DOC-script-math-maps). Optional on Project;
- * stamped into `requires` as DOCUMENTS_FEATURE so older builds open read-only instead of dropping
- * text/script/mind-map/math documents. Pure load/validate — persistence goes through the existing
- * project save/autosave/recovery path (no editor-private store). Compatible operation bridge ≠ I07/G-DOCS.
+ * Additive project documents block (DOC-workspace + DOC-script-math-maps + DOC-pdf). Optional on
+ * Project; stamped into `requires` as DOCUMENTS_FEATURE so older builds open read-only instead of
+ * dropping text/script/mind-map/math/pdf documents. Pure load/validate — persistence goes through
+ * the existing project save/autosave/recovery path (no editor-private store). Compatible operation
+ * bridge ≠ I07/G-DOCS.
  */
 import { emptyBoard, loadBoard, validateBoard, type Board } from './board'
 import {
@@ -15,6 +16,7 @@ import {
   type Issue
 } from './model'
 import { cleanMathBody, mathFingerprint, type MathDocumentBody } from './mathDocument'
+import { cleanPdfBody, pdfFingerprint, type PdfDocumentBody } from './pdfDocument'
 import { cleanScriptBody } from './scriptDocument'
 import { cleanTextBody, type TextDocumentBody, type TextFormat } from './textDocument'
 
@@ -49,6 +51,8 @@ export interface ProjectDocumentsBlock {
   boards?: Record<string, Board>
   /** Math / LaTeX bodies (kind `math-document`). */
   mathBodies?: Record<string, MathDocumentBody>
+  /** PDF bodies (kind `pdf-document`) — original + working base64 ride project encryption when protected. */
+  pdfBodies?: Record<string, PdfDocumentBody>
   /** In-progress drafts cleared on a clean project save. */
   recoveryDrafts?: DocumentRecoveryDraft[]
   /**
@@ -111,6 +115,12 @@ export function loadProjectDocuments(
       if (typeof id === 'string' && id) mathBodies[id] = cleanMathBody(body)
     }
   }
+  const pdfBodies: Record<string, PdfDocumentBody> = {}
+  if (r.pdfBodies && typeof r.pdfBodies === 'object') {
+    for (const [id, body] of Object.entries(r.pdfBodies)) {
+      if (typeof id === 'string' && id) pdfBodies[id] = cleanPdfBody(body)
+    }
+  }
   const recoveryDrafts = Array.isArray(r.recoveryDrafts)
     ? r.recoveryDrafts
         .map((d) => cleanDraft(d))
@@ -123,11 +133,15 @@ export function loadProjectDocuments(
     bodies,
     ...(Object.keys(boards).length ? { boards } : {}),
     ...(Object.keys(mathBodies).length ? { mathBodies } : {}),
+    ...(Object.keys(pdfBodies).length ? { pdfBodies } : {}),
     ...(recoveryDrafts?.length ? { recoveryDrafts } : {}),
     ...(versionHistory ? { versionHistory } : {})
   }
   const nonempty =
-    Object.keys(bodies).length > 0 || Object.keys(boards).length > 0 || Object.keys(mathBodies).length > 0
+    Object.keys(bodies).length > 0 ||
+    Object.keys(boards).length > 0 ||
+    Object.keys(mathBodies).length > 0 ||
+    Object.keys(pdfBodies).length > 0
   return {
     block,
     migrated: setLoad.migrated && !nonempty,
@@ -203,6 +217,13 @@ export function validateProjectDocuments(block: ProjectDocumentsBlock): Issue[] 
       if (doc && doc.kind !== 'math-document') issues.push({ code: 'math-kind-mismatch', detail: id })
     }
   }
+  for (const id of Object.keys(block.pdfBodies ?? {})) {
+    if (!ids.has(id)) issues.push({ code: 'orphan-pdf', detail: id })
+    else {
+      const doc = block.set.documents.find((d) => d.id === id)
+      if (doc && doc.kind !== 'pdf-document') issues.push({ code: 'pdf-kind-mismatch', detail: id })
+    }
+  }
   for (const d of block.set.documents) {
     if (TEXTUAL_KINDS.includes(d.kind) && !block.bodies[d.id]) {
       issues.push({ code: 'missing-body', detail: d.id })
@@ -212,6 +233,9 @@ export function validateProjectDocuments(block: ProjectDocumentsBlock): Issue[] 
     }
     if (d.kind === 'math-document' && !(block.mathBodies ?? {})[d.id]) {
       issues.push({ code: 'missing-math', detail: d.id })
+    }
+    if (d.kind === 'pdf-document' && !(block.pdfBodies ?? {})[d.id]) {
+      issues.push({ code: 'missing-pdf', detail: d.id })
     }
   }
   for (const draft of block.recoveryDrafts ?? []) {
@@ -229,8 +253,14 @@ export function documentsFeatureUsed(block: ProjectDocumentsBlock | undefined | 
   if (Object.keys(block.bodies).length > 0) return true
   if (Object.keys(block.boards ?? {}).length > 0) return true
   if (Object.keys(block.mathBodies ?? {}).length > 0) return true
-  return block.set.documents.some((d) =>
-    d.kind === 'text-document' || d.kind === 'script-document' || d.kind === 'mind-map' || d.kind === 'math-document'
+  if (Object.keys(block.pdfBodies ?? {}).length > 0) return true
+  return block.set.documents.some(
+    (d) =>
+      d.kind === 'text-document' ||
+      d.kind === 'script-document' ||
+      d.kind === 'mind-map' ||
+      d.kind === 'math-document' ||
+      d.kind === 'pdf-document'
   )
 }
 
@@ -292,6 +322,25 @@ export function createMathDocumentRecord(input: {
   }
 }
 
+export function createPdfDocumentRecord(input: {
+  id: string
+  name: string
+  profileId: string
+  contentHash: string
+  protected?: boolean
+}): DocumentRecord {
+  return {
+    id: input.id,
+    kind: 'pdf-document',
+    name: input.name,
+    version: 1,
+    contentHash: input.contentHash,
+    profileId: input.profileId,
+    ...(input.protected ? { protected: true } : {}),
+    links: []
+  }
+}
+
 export function defaultBody(format: TextFormat = 'txt'): TextDocumentBody {
   if (format === 'script') return cleanScriptBody({ format: 'script', text: '' })
   return cleanTextBody({ format, text: '' })
@@ -311,7 +360,7 @@ export function boardFingerprint(board: Board): string {
   return `board|${board.version}|${board.order.length}|${board.cards.length}|${board.links.length}`
 }
 
-export { mathFingerprint }
+export { mathFingerprint, pdfFingerprint }
 
 export function isKnownDocumentKind(kind: string): boolean {
   return (DOCUMENT_KINDS as readonly string[]).includes(kind)

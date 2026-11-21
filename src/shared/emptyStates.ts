@@ -113,7 +113,8 @@ export const DOCUMENTS_EMPTY: EmptyModel = {
     { id: 'documents.newMarkdown', label: 'New Markdown', title: 'Create a Markdown document' },
     { id: 'documents.newScript', label: 'New script', title: 'Create a screenplay document' },
     { id: 'documents.newMindMap', label: 'New mind map', title: 'Create a mind map' },
-    { id: 'documents.newMath', label: 'New math', title: 'Create a math document' }
+    { id: 'documents.newMath', label: 'New math', title: 'Create a math document' },
+    { id: 'documents.newPdf', label: 'New PDF', title: 'Create a PDF for annotate and visual stamps' }
   ]
 }
 

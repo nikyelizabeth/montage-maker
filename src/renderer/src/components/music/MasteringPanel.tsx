@@ -70,8 +70,7 @@ export function MasteringPanel({ section }: { section: MusicSection }): React.JS
       registerCommands({
         'music.masteringPanel': {
           run: () => {
-            const tools = document.querySelector<HTMLDetailsElement>('[data-testid="mixer-tools"]')
-            if (tools) tools.open = true
+            window.dispatchEvent(new CustomEvent('mm-open-mixer-tools'))
             document.querySelector<HTMLElement>('[data-testid="mastering-panel"]')?.scrollIntoView({ block: 'nearest' })
           }
         },

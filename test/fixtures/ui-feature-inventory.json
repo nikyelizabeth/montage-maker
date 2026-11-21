@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 454,
+    "commands": 455,
     "menuEntries": 245,
     "withShortcut": 130,
     "localShortcuts": 131,
-    "commandSearchOnly": 217,
+    "commandSearchOnly": 218,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -4284,6 +4284,50 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "App.documentsNewMath",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "documents.newPdf",
+      "label": "New PDF document",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.documentsNewPdf",
       "owner": "shared",
       "tiers": {
         "video": "advanced",

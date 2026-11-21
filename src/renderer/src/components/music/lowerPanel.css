@@ -1,0 +1,44 @@
+/* FIX-OWNER-music-mixer-tools-resize: lower body height must follow --lower-h (styles.css had height:auto + flex grow). */
+.music-main > .lower-panel[data-open='true'] {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+.music-main > .lower-panel[data-open='true'] .lower-body {
+  flex: none;
+  height: var(--lower-h, 280px);
+  min-height: var(--lower-h, 280px);
+  max-height: var(--lower-h, 280px);
+  overflow: auto;
+}
+/* Shared Splitter host: same hit target as the old .split-handle row. */
+.lower-panel > .lower-split-host {
+  flex: none;
+  height: 6px;
+  min-height: 6px;
+}
+.lower-panel > .lower-split-host > .splitter.horizontal {
+  height: 6px;
+  width: 100%;
+  cursor: row-resize;
+  background: var(--border);
+  touch-action: none;
+}
+.lower-panel > .lower-split-host > .splitter.horizontal:hover,
+.lower-panel > .lower-split-host > .splitter.horizontal:focus-visible {
+  background: var(--accent);
+  outline: none;
+}
+/* One boundary: the lower panel Splitter. Hide the older arr-mixer-split so it cannot steal the drag. */
+.music-main > .split-handle:has(+ .lower-panel) {
+  display: none;
+}
+/* Arrangement fills remaining column height; lower body uses --lower-h from the Splitter. */
+.music-main > .split-arr:has(+ .split-handle + .lower-panel[data-open='true']),
+.music-main > .split-arr:has(+ .lower-panel[data-open='true']) {
+  flex: 1 1 0;
+  min-height: 150px;
+}
+.music-main > .split-arr:has(+ .split-handle + .lower-panel[data-open='true']) .arr-scroll,
+.music-main > .split-arr:has(+ .lower-panel[data-open='true']) .arr-scroll {
+  max-height: none;
+}

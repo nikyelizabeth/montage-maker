@@ -51,7 +51,7 @@ import {
 import { openSplitFile } from './store/split'
 import { JobsPanel } from './components/JobsPanel'
 import { DocumentsWorkspace } from './components/documents/DocumentsWorkspace'
-import { newMathDocument, newMindMapDocument, newTextDocument } from './store/documentsEdits'
+import { newMathDocument, newMindMapDocument, newPdfDocument, newTextDocument } from './store/documentsEdits'
 import { RelinkDialog } from './components/RelinkDialog'
 import { FailedUnlockNotice, LockScreen, formatFailedUnlockAlert } from './components/LockScreen'
 import { HomePage, NamePrompt } from './components/HomePage'
@@ -2494,6 +2494,12 @@ export default function App(): React.JSX.Element {
       run: () => {
         openPage('documents')
         newMathDocument()
+      }
+    },
+    'documents.newPdf': {
+      run: () => {
+        openPage('documents')
+        void newPdfDocument()
       }
     },
     'documents.toggleOutline': {

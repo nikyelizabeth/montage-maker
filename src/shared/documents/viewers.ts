@@ -1,7 +1,7 @@
 /**
- * Safe read-only viewers (DOC-workspace + DOC-script-math-maps). TXT/Markdown/script may edit when
- * the project is writable; mind maps and math have their own edit modes; unknown kinds stay
- * view-only with an honest refusal (no active HTML/script execution except KaTeX output).
+ * Safe read-only viewers (DOC-workspace + DOC-script-math-maps + DOC-pdf). TXT/Markdown/script may
+ * edit when the project is writable; mind maps, math and PDF have their own edit modes; unknown
+ * kinds stay view-only with an honest refusal (no active HTML/script execution except KaTeX output).
  */
 import type { DocumentKind } from './model'
 import type { TextFormat } from './textDocument'
@@ -13,6 +13,8 @@ export type SafeViewerMode =
   | 'view-mind-map'
   | 'edit-math'
   | 'view-math'
+  | 'edit-pdf'
+  | 'view-pdf'
   | 'unsupported'
 
 export interface SafeViewerInfo {
@@ -39,9 +41,13 @@ export function safeViewerFor(input: {
   if (input.kind === 'math-document') {
     return { mode: input.readOnlyProject ? 'view-math' : 'edit-math' }
   }
+  if (input.kind === 'pdf-document') {
+    return { mode: input.readOnlyProject ? 'view-pdf' : 'edit-pdf' }
+  }
   return {
     mode: 'unsupported',
-    reason: 'This document kind opens in its own studio when available. Documents workspace edits text, script, mind maps and math.'
+    reason:
+      'This document kind opens in its own studio when available. Documents workspace edits text, script, mind maps, math and PDF.'
   }
 }
 

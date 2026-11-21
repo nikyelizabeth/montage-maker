@@ -17,6 +17,8 @@ export type DocumentKind =
   | 'mind-map'
   /** LaTeX equation document; render with KaTeX (MIT). */
   | 'math-document'
+  /** PDF annotate / form-fill / visual stamp (DOC-pdf); pdf-lib MIT — no PKI crypto sign. */
+  | 'pdf-document'
 
 export const DOCUMENT_KINDS: readonly DocumentKind[] = [
   'video-timeline',
@@ -27,7 +29,8 @@ export const DOCUMENT_KINDS: readonly DocumentKind[] = [
   'text-document',
   'script-document',
   'mind-map',
-  'math-document'
+  'math-document',
+  'pdf-document'
 ]
 
 /** live follows the target's current state; pinned follows one saved version; frozen uses a rendered asset; override replaces the link locally. */
