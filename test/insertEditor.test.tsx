@@ -137,7 +137,9 @@ test('modes are segmented controls, on/off choices are switches; each pick is on
 
   hns = mount(newInsert('i1', 'limiter'))
   const lm = q('[data-testid="fx-param"][data-key="mode"] [role="tab"]')
-  assert.deepEqual(lm.map((b) => b.textContent), ['Sample peak', 'True peak'])
+  // short one-line pills, the full name in the tooltip (FIX-...-review L1)
+  assert.deepEqual(lm.map((b) => b.textContent), ['Sample', 'True peak'])
+  assert.equal(lm[0].getAttribute('title'), 'Sample peak')
   act(() => lm[1].click())
   assert.deepEqual(hns.changes.map((c) => c.change), [{ params: { 3: 1 } }])
 
@@ -258,6 +260,63 @@ test('convolution: cut filters read "Off" at 0 Hz (display only), IR source sits
   assert.ok(src >= 0 && src < imp && imp < knob, `tab order source ${src} < import ${imp} < first knob ${knob}`)
   assert.ok(q('[data-testid="vis"]')[0].compareDocumentPosition(row) & dom.window.Node.DOCUMENT_POSITION_FOLLOWING, 'drawing above the row')
   assert.equal(q('.fx-params [data-key="ir"]')[0].hasAttribute('data-wide'), true, 'built-in space select spans two columns')
+})
+
+test('limiter Ceiling reads dBTP in True peak mode, dBFS in Sample peak; reverb cut filters read "Off" below their thresholds', () => {
+  const text = (k: string) => q(`[data-testid="fx-param"][data-key="${k}"] [role="slider"]`)[0].getAttribute('aria-valuetext')
+  const lim = newInsert('i1', 'limiter')
+  mount(lim)
+  assert.equal(text('ceiling'), '-1.0 dBFS')
+  lim.params = fullParams('limiter', lim.params).map((v, i) => (INSERT_PARAMS.limiter[i].key === 'mode' ? 1 : v))
+  let hns = mount(lim)
+  assert.equal(text('ceiling'), '-1.0 dBTP')
+  assert.equal(hns.changes.length, 0, 'display only')
+
+  const rv = newInsert('i1', 'reverb')
+  const at = (k: string) => INSERT_PARAMS.reverb.findIndex((s) => s.key === k)
+  mount(rv)
+  assert.equal(text('lowcut'), 'Off')
+  assert.equal(text('highcut'), 'Off')
+  rv.params = fullParams('reverb', rv.params).map((v, i) => (i === at('lowcut') ? 19 : i === at('highcut') ? 999 : v))
+  mount(rv)
+  assert.equal(text('lowcut'), 'Off', 'below 20 Hz the low cut is off')
+  assert.equal(text('highcut'), 'Off', 'below 1000 Hz the high cut is off')
+  rv.params = fullParams('reverb', rv.params).map((v, i) => (i === at('lowcut') ? 20 : i === at('highcut') ? 8000 : v))
+  hns = mount(rv)
+  assert.equal(text('lowcut'), '20 Hz')
+  assert.equal(text('highcut'), '8 kHz')
+  assert.equal(hns.changes.length, 0)
+})
+
+test('tempo sync: the Time / Rate knob is inactive (tooltip, still a Tab stop) and the readout follows Note value', () => {
+  for (const [type, knob] of [['delay', 'time'], ['chorus', 'rate'], ['flanger', 'rate']] as const) {
+    const ins = newInsert('i1', type)
+    const vis = h('p', { className: 'fx-readout', 'data-testid': 'fx-sync' }, 'readout')
+    const show = (i: Ins): void => { act(() => root.render(h(InsertEditor, { ins: i, owner: 'Vocal', presets: null, onChange: () => {}, onShowLane: () => null, hasLane: () => false }, vis))) }
+    show(ins)
+    const cell = (): HTMLElement => q(`[data-testid="fx-param"][data-key="${knob}"]`)[0]
+    assert.equal(cell().hasAttribute('data-inactive'), false, `${type}: sync off -> ${knob} active`)
+    assert.equal(q('[data-testid="fx-sync"]').length, 0, `${type}: no readout while sync is off`)
+    ins.params = fullParams(type, ins.params).map((v, i) => (INSERT_PARAMS[type][i].key === 'sync' ? 1 : v))
+    show(ins)
+    assert.equal(cell().hasAttribute('data-inactive'), true, `${type}: sync on -> ${knob} inactive`)
+    assert.match(cell().getAttribute('title') ?? '', /^Not used while (Tempo|Rate) sync is on/)
+    const dial = q('[role="slider"]', cell())[0]
+    assert.equal(dial.getAttribute('tabindex'), '0', `${type}: still a Tab stop`)
+    const params = q('.fx-params > *')
+    const note = params.findIndex((e) => e.getAttribute('data-key') === 'note')
+    assert.ok(params[note + 1]?.classList.contains('fx-sync-cell'), `${type}: readout right after Note value`)
+    assert.equal(q('[data-testid="fx-sync"]', params[note + 1]).length, 1)
+  }
+})
+
+test('utility: knobs + dry/wet on one row, the five switches on their own row in table order', () => {
+  mount(newInsert('i1', 'utility'))
+  const knobs = q('[data-testid="fx-knob-row"] > *').map((e) => e.getAttribute('data-key'))
+  assert.deepEqual(knobs, ['gain', 'balance', 'width', 'mix'])
+  const sw = q('[data-testid="fx-switch-row"] > .fx-param')
+  assert.deepEqual(sw.map((e) => e.getAttribute('data-key')), ['invertL', 'invertR', 'mono', 'swap', 'dcFilter'])
+  for (const e of sw) assert.equal(q('[role="switch"]', e).length, 1)
 })
 
 test('custom settings: one-line indicator with a "?" (no paragraph, no "open this editor")', () => {

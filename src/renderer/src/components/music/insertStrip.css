@@ -108,6 +108,17 @@
 /* POLISH-conv-reverb: decay spans the editor width like the EQ curve. */
 .fx-decay { width: 100%; height: 80px; background: var(--panel-2); border-radius: var(--radius-sm); }
 .fx-readout { margin: 0; font-size: var(--font-xs); font-variant-numeric: tabular-nums; }
+/* a parameter that has no effect right now (Time while Tempo sync is on): dimmed, still focusable; the reason is its tooltip */
+.fx-param[data-inactive] { opacity: 0.45; }
+.fx-param[data-inactive]:focus-within { opacity: 0.8; }
+/* synced delay / chorus / flanger: the "1/4 = 500 ms at 120 BPM" readout follows Note value in the grid */
+.fx-sync-cell { grid-column: span 2; align-self: center; min-width: 0; }
+/* Utility: switches on their own row under the knobs, each label on one line */
+.fx-switch-row { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); }
+.fx-switch-row .fx-param { flex: none; }
+.fx-switch-row .ui-field { white-space: nowrap; }
+/* dynamics: a segmented choice (Detector, Key input, Stereo mode) centres on the knob row it shares (L2) */
+.fx-editor:is([data-insert-type="compressor"], [data-insert-type="gate"], [data-insert-type="limiter"]) .fx-params > .fx-param[data-wide] { align-self: center; }
 /* Multiband: the drawing takes the row, the GR meter + look-ahead sit in a fixed side column so the drawing never changes
    width when the meter starts showing a value. Crossover values label their lines. */
 .fx-mb { align-items: stretch; }
