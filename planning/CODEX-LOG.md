@@ -128,3 +128,4 @@
 2026-11-21 | M87-AE2-preprocess | Agent: Claude | none | waiting | Depends M87-AE2-classify (queue/5101f-AE2-classify.md) still queued, no AE2 commits; nothing changed
 2026-11-21 | M87-AE2-preprocess | Agent: Claude | none | waiting | Depends M87-AE2-classify still queued (2nd waiting); nothing changed
 2026-11-21 | M87-AE2-soak | Agent: Claude | see git log | partial | parity test:adaptive ALL PASSED; device soak untested (owner not present); flag stays OFF; follow-up in queue-hold
+2026-11-21 | M87-debt-D | Agent: Claude | see git log | done | justified no-op: only duplicate is beatMap.ts:165 vs timebase.ts:133, kept; 25 tests pass, health:check OK
