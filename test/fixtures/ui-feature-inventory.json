@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 455,
+    "commands": 456,
     "menuEntries": 245,
     "withShortcut": 130,
     "localShortcuts": 131,
-    "commandSearchOnly": 218,
+    "commandSearchOnly": 219,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -4995,6 +4995,35 @@
           "via": "registry"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "workspace.live",
+      "label": "Live",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "live-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.setView(live)",
+      "owner": "tools",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {

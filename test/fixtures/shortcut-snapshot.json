@@ -785,6 +785,13 @@
       "Tools > Browser"
     ]
   },
+  "workspace.live": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "studio.video": {
     "shortcut": "Mod+Alt+1",
     "also": [],

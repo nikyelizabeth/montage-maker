@@ -8,7 +8,8 @@ import { runCommand } from '../store/commands'
 import { setHomeCustomizing, useHomeCustomizing } from '../store/homeCustomize'
 import { useWindowChrome } from '../store/windowChrome'
 import type { View } from './viewTypes'
-import { PAGE_DESTINATIONS } from '../../../shared/pageDestinations'
+import { pageDestinationsFor } from '../../../shared/pageDestinations'
+import { useLiveStudioFlag } from '../store/liveStudioFlag'
 import { CAPTION_RESERVE_PX, homeMenuRowLayout } from '../../../shared/headerLayout'
 import { HeaderAiButton } from './HeaderStudioBars'
 import { AccountMenu } from './AccountMenu'
@@ -32,8 +33,6 @@ interface Props {
   onLock: () => void
 }
 
-/** Tabs of the Home top bar: the shared page list (the studio-bar pill lists the same pages); only destinations that exist. */
-const TABS = PAGE_DESTINATIONS
 
 const HINT = 'every command is also in Ctrl K'
 
@@ -44,6 +43,7 @@ const HINT = 'every command is also in Ctrl K'
  */
 export function HomeTopBar({ menus, userName, guest = false, unlocked = true, dev, assistantShown, assistantOpen, onAssistant, lockTitle, onLock }: Props): React.JSX.Element {
   const customizing = useHomeCustomizing()
+  const TABS = pageDestinationsFor({ liveStudio: useLiveStudioFlag() })
   const chrome = useWindowChrome()
   const rowRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(1280)

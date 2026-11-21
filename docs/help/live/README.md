@@ -4,10 +4,12 @@ Live Studio is switched off for everyone except developers running test builds. 
 
 ## How to use it
 
-1. Open the Live page. Add a scene, then add sources (camera, display, window, image or text) and tick **Add to scene** for the ones you want.
+1. Open the Live page (in a test build with the Live flag: the page pill's **Live** entry, or Ctrl K › Live). Add a scene, then add sources (camera, display, window, image or text) and tick **Add to scene** for the ones you want.
 2. Pick a layout: single, side by side, picture in picture or grid. The preview shows the layout boxes only; it is not a live picture yet.
 3. For a camera, display or window source, set **Mute**, **Gain** (-60 to +12 dB) and **Sync** (-500 to +500 ms).
 4. Click **Use microphone** on a source to see its level meter. Your system asks permission first. Click **Mic on** again to turn it off. Leaving the page also turns it off.
+
+   ![A camera source with the microphone on and its level meter moving](images/live-mic-row.png)
 5. Click **Record program** to start a local recording, and **Stop** (here or in the recording indicator) to finish it. Save the scene list with **Save scenes**.
 
 ## Current limits

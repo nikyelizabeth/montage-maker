@@ -18,6 +18,7 @@ export async function startMic(sourceId: string, settings: Partial<TapSettings>)
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }, video: false })
     const ctx = new AudioContext()
+    void ctx.resume().catch(() => {}) // never leave the meter on a suspended context
     const an = ctx.createAnalyser()
     an.fftSize = 1024
     ctx.createMediaStreamSource(stream).connect(an)

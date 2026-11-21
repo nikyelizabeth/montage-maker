@@ -1,0 +1,28 @@
+{
+  "results": [
+    {
+      "name": "live workspace renders behind the flag",
+      "pass": true
+    },
+    {
+      "name": "camera source added",
+      "pass": true
+    },
+    {
+      "name": "mic row is present on the camera source",
+      "pass": true
+    },
+    {
+      "name": "Use microphone -> Mic on (fake device)",
+      "pass": true
+    },
+    {
+      "name": "level meter shows signal from the fake device",
+      "pass": true
+    },
+    {
+      "name": "second click stops the mic and removes the meter",
+      "pass": true
+    }
+  ]
+}
