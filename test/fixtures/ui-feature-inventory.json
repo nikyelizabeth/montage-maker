@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 444,
+    "commands": 445,
     "menuEntries": 245,
     "withShortcut": 130,
     "localShortcuts": 131,
-    "commandSearchOnly": 207,
+    "commandSearchOnly": 208,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -9276,6 +9276,50 @@
       "commandSearch": true,
       "nativeMenu": false,
       "handler": "App.openPrefsAt(audio-midi, timecode-sync)",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
+      "id": "timecodeSync.toggleClockLeader",
+      "label": "Toggle MIDI Clock leader",
+      "shortLabel": null,
+      "category": "Playback",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "timecodeSync.toggleClockLeader",
       "owner": "shared",
       "tiers": {
         "video": "advanced",

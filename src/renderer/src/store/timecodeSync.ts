@@ -11,6 +11,8 @@ export interface TimecodeSyncStatusView {
   running: boolean; serviceRunning: boolean; loopback: boolean
   /** MTC sender on a MIDI output (absent from an older main). error = plain reason it cannot send. */
   mtcSend?: { running: boolean; outputId: string | null; sent: number; refused: number; error: string | null }
+  /** MIDI Clock leader sender (same shape as mtcSend). */
+  clockSend?: { running: boolean; outputId: string | null; sent: number; refused: number; error: string | null }
 }
 
 const bridge = () => window.api.audio?.timecodeSync
@@ -44,6 +46,13 @@ export async function loadMidiInputs(): Promise<MidiDeviceList | null> {
 export async function toggleTimecodeLeader(): Promise<void> {
   const { settings } = await loadTimecodeSync()
   await saveTimecodeSync({ ...settings, leader: !settings.leader })
+  window.dispatchEvent(new CustomEvent(TIMECODE_SYNC_CHANGED))
+}
+
+/** Ctrl K "Toggle MIDI Clock leader": flips Send MIDI Clock in the saved settings (the output is chosen in Timecode sync settings). */
+export async function toggleClockLeader(): Promise<void> {
+  const { settings } = await loadTimecodeSync()
+  await saveTimecodeSync({ ...settings, clockLeader: !settings.clockLeader })
   window.dispatchEvent(new CustomEvent(TIMECODE_SYNC_CHANGED))
 }
 

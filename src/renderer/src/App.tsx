@@ -59,7 +59,7 @@ import { FALLBACK_NAME, needsNamePrompt, startRoute, type Profile } from '../../
 import { type Tab as SecurityTab } from './components/SecurityDialog'
 import { queuePrefsJump } from './components/prefsSectionMemory'
 import { requestApplyCaptureProfile } from './store/captureProfileActions'
-import { toggleTimecodeLeader } from './store/timecodeSync'
+import { toggleTimecodeLeader, toggleClockLeader } from './store/timecodeSync'
 import { SectionLock } from './components/SectionLock'
 import { PerformanceDialog } from './components/PerformanceDialog'
 import { AssignDialog } from './components/AssignDialog'
@@ -2450,6 +2450,7 @@ export default function App(): React.JSX.Element {
     // capture.record / stop / pause: held registry; bound by CaptureRecordIndicator (Home + studio headers).
     'timecodeSync.openSettings': { run: () => openPrefsAt('audio-midi', { pref: 'timecode-sync' }) }, // ST6c
     'timecodeSync.toggleLeader': { run: () => void toggleTimecodeLeader() },
+    'timecodeSync.toggleClockLeader': { run: () => void toggleClockLeader() },
     'account.saveAndExit': {
       run: () =>
         guard('before exiting', () => {

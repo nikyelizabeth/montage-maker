@@ -50,6 +50,11 @@ function statusDetail(status: TimecodeSyncStatusView | null, s: TimecodeSyncSett
         ? (status.mtcSend?.error ?? (status.mtcSend?.running ? 'MTC sending' : 'MTC ready (sends while playing)'))
         : 'MTC: choose an output')
       : '',
+    s.clockLeader
+      ? (s.clockOutputId
+        ? (status.clockSend?.error ?? (status.clockSend?.running ? 'Clock sending' : 'Clock ready (sends while playing)'))
+        : 'Clock: choose an output')
+      : '',
   ].filter(Boolean).join(' · ')
 }
 

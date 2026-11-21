@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
 Last commit: see git log (ST6a2 cp4)
-Done: cp4 (build:native ok; test:native 129 tests, 127 pass, 0 fail, 2 skipped; new test "MIDI output system messages (ST6a clock leader)" passes)
-Next action: cp5 Sync settings UI (Clock leader toggle + output picker next to Send MTC, Ctrl K entry, clockSend error text).
+Done: cp4 (e2f60a796: build:native ok; test:native 129 tests, 127 pass, 0 fail, 2 skipped); cp5 code (rows existed from ST6a cp4a/b; added clockSend status/error text, Ctrl K timecodeSync.toggleClockLeader, inventory + command map; typecheck ok, commands 29/29, timecodeSyncSettings ok). Harness screenshot of the row deferred to cp7.
+Next action: cp6 follower: clock input feeds MidiClockFollower tempo/position into the transport (transient tempo follow), loopback + 1 h drift test.
 Failing: none
 Files in progress (uncommitted): none
 
