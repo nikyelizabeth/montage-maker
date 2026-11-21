@@ -29,6 +29,11 @@ Waiting on: LAY-pip lane B merge (b5aea4847 content on develop).
 - None of checkpoints 1-5 can start without the file: every one needs the PiP Inspector section or `addPipPanel`, which only exist on lane-b.
 - Result: waiting (fourth time). Manager: please move this task to queue-hold (the 12:18 auto-hold did not fire) or integrate lane-b LAY-pip first.
 
+## Fifth check (session 5, 2026-11-20, claude-opus)
+- Glob `src/renderer/src/components/PipTemplatesFields.tsx` on develop (HEAD b91666c93): **No files found**.
+- `git log -1 --format=%h lane-b -- src/renderer/src/components/PipTemplatesFields.tsx`: `2754284eb`. Still not integrated on develop.
+- Result: waiting (fifth time). Manager: this task keeps being re-promoted without its dependency; please move it to queue-hold until lane-b LAY-pip is integrated.
+
 ## Commits
 Only the STATE/report/log commit for this session. No code changed.
 
