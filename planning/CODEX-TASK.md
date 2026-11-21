@@ -1,35 +1,34 @@
-﻿## STATE (updated 2026-11-20T00:00 by claude-opus)
-Last commit: (this commit) 3715c1b-FIX-insert-editor-device-backend-rate
-Done: cp1, cp2, cp3
-Next action: none; UI review 3715c1b1 is queued.
+﻿## STATE (updated 2026-11-20 by Claude)
+Last commit: ffc86c6df (fix commit follows this one)
+Done: cp1 size caps, cp2 import re-check, cp3 proto keys, report
+Next action: none, task complete
 Failing: none
 Files in progress (uncommitted): none
 
-# 3715c1b FIX: pass the open device's backend and rate to the insert editor (shared-mode icon before the first ping)
+# Task
 
 Status: done
-Output: (this commit; see CODEX-LOG)
-Model: opus
-Agents: claude-opus
-Id: 3715c1b-FIX-insert-editor-device-backend-rate
-Release: 1.6.12 follow-up (not a release blocker)
+Id: FIX-REVIEW-1.6.21-ml
+Release: 1.6.21
 Lane: A
+Model: sonnet
+Agents: claude,claude-opus,cursor
 Size: small
-Depends: 3715c1a
-Owns: src/renderer/src/components/music/InsertStrip.tsx (InsertEditor props only), a small read-only renderer hook/store for the open device state if none exists (src/renderer/src/components/music/useOpenDevice.ts), test/hardwareInsertEditor.test.tsx, docs/help/music/hardware-insert.md (Limits line), docs/help/music/images/hardware-insert*.png, planning/app/checks/hw-insert-shared-warning.mjs, planning/app/shots/hw-insert-*, planning/reports/3715c1b-*.md
-Must-not-touch: native/audio-service/**, src/main/audioDevices.ts, the ping logic (3715c1a), device/driver settings
+Depends: REVIEW-1.6.21; lane B integration of FX-W1-store (src/main/fxPresets.ts must exist on develop; if not, stop with Result: waiting)
+Owns: src/main/fxPresets.ts, src/shared/montage/fxPresets.ts, test/fxPresets*.test.ts, planning/reports/FIX-REVIEW-1.6.21-ml.md
+Must-not-touch: stable checkout/data; runner/release scripts; src/main/storage.ts conversion logic
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/fxPresets*.test.ts (names as they exist)
+Patent: none
 
-## Why
-3715c1a added `deviceBackend` to InsertEditor (warning icon + tooltip for wasapi-shared, Tooltip + Icon from the shared library). InsertStrip passes neither `deviceBackend` nor `deviceRate` (the latter predates 3715c1a), so today the icon shows only after the first successful ping in shared mode, and the "measured at another rate" warning never fires in the app.
+# Goal
+Fix the three REVIEW-1.6.21 findings in the FX preset store (report: planning/reports/REVIEW-1.6.21.md).
 
-## Checkpoints
-1. InsertStrip passes `deviceRate` and `deviceBackend` from the open device state (window.api.audio.onState / the existing device state source; read only, no device opened, nothing at app startup; video-only projects never start the audio service). Done when: a jsdom test renders InsertStrip (or the hook) with a fake state 'wasapi-shared' 48000 and the hardware insert editor shows fx-hw-shared-warning before any ping; 'asio' shows none.
-2. Harness shot of the hardware insert editor with the shared-mode icon focused (tooltip visible) in Mirage + Light + HC at 1366x768 (null device can be reported as wasapi-shared only via an existing test hook; if none exists, take the shot after a ping on the real device in 3715c1c and say so). Help page Limits line updated (remove "after the first Ping"). Done when: shots Read and listed in the report; help text matches the app.
-3. Full npm test + build before the commit.
+# Manager decisions (already made)
+- Keep data over delete: no store is ever dropped; an over-size preset is refused, never truncated.
+- Do not change the file format or version.
 
-A UI review `3715c1b1-UIREVIEW-3715c1b.md` follows this task (queued with it).
-
-## Manager decisions (already made in 3715c1a)
-- Warning icon uses the shared `help` Icon in `ui-hint ui-tone-warn`, wrapped in the shared Tooltip, focusable (tabIndex 0, aria-label = tooltip text); no new control or icon added to the library.
-- Device backend prop wins over the backend reported by the last ping.
-- Shared mode stays the default backend; hardware inserts are never hidden there.
+# Checkpoints
+1. Per-preset and total size: `parseFxPreset` refuses a preset whose `JSON.stringify` exceeds a named cap (use 64 KB, equal to the file cap, and set `MAX_FX_PRESET_STORE` from the real worst case or keep the 500-preset cap but refuse in `addFxPreset` when the resulting store JSON would exceed `MAX_FX_PRESET_STORE`). Done when: a test adds presets with 60 KB extras until add refuses, and the store still loads as `ok`.
+2. `importFxPresetFile`: `stat` (follows links), require `isFile()`, re-check `Buffer.byteLength(text)` against `fileBytes`. Done when: a test with a text over the cap but a small reported size is refused.
+3. `extrasOf` skips `__proto__`, `constructor`, `prototype`. Done when: a test with a JSON `"__proto__"` key round-trips without it and the preset is otherwise accepted.
+4. Report, STATE, one commit `FIX-REVIEW-1.6.21-ml: ... (Claude)`, CODEX-LOG line.

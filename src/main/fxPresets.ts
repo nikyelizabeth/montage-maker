@@ -5,7 +5,7 @@
 // is written. Protected profiles: sealed with the data key; plaintext export refused.
 
 import { existsSync } from 'node:fs'
-import { lstat, readFile, rename, rm } from 'node:fs/promises'
+import { lstat, readFile, rename, rm, stat } from 'node:fs/promises'
 import path from 'node:path'
 import {
   FX_PRESET_CAPS,
@@ -30,7 +30,7 @@ import type { CacheCrypto } from './pluginScanner'
 
 export const FX_PRESETS_NAME = 'fxpresets'
 /** Store size cap before reading + encryption overhead. */
-export const MAX_FX_PRESET_STORE = FX_PRESET_CAPS.presets * FX_PRESET_CAPS.storeBytesPerPreset + 64 * 1024
+export const MAX_FX_PRESET_STORE = FX_PRESET_CAPS.storeBytes
 
 export type FxPresetLoad = { store: FxPresetStore; state: 'ok' | 'new' | 'damaged' | 'locked' }
 
@@ -178,7 +178,9 @@ export async function saveFxPresets(dir: string, crypto: CacheCrypto, store: FxP
 export async function importFxPresetFile(file: string, newId: () => string): Promise<FxFileResult> {
   let size: number
   try {
-    size = (await lstat(file)).size
+    const st = await stat(file)
+    if (!st.isFile()) return { ok: false, reason: 'The preset file could not be read.' }
+    size = st.size
   } catch {
     return { ok: false, reason: 'The preset file could not be read.' }
   }
@@ -191,7 +193,7 @@ export async function importFxPresetFile(file: string, newId: () => string): Pro
   } catch {
     return { ok: false, reason: 'The preset file could not be read.' }
   }
-  return parseFxPresetFile(text, size, newId)
+  return parseFxPresetFile(text, Math.max(size, Buffer.byteLength(text, 'utf8')), newId)
 }
 
 /** Writes one preset as a `montage-fx-preset` file. Refused while the profile is protected. */

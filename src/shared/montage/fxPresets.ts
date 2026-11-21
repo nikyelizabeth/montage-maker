@@ -22,8 +22,14 @@ export const FX_PRESET_CAPS = {
   steps: 32,
   transitions: 32,
   fileBytes: 64 * 1024,
-  storeBytesPerPreset: 8192
+  storeBytesPerPreset: 8192,
+  /** One preset's JSON size (same as the file cap). */
+  presetBytes: 64 * 1024,
+  /** Whole store JSON size; `addFxPreset` refuses past this (same value main uses for its read cap). */
+  storeBytes: 500 * 8192 + 64 * 1024
 } as const
+
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
 /** First-slice kinds. `textStyle` is a schema hook only (refused in v1 store bodies). */
 export const FX_PRESET_KINDS = ['effectStack', 'transitionSet', 'look', 'textStyle'] as const
@@ -125,7 +131,7 @@ const presetId = (n: unknown): string | null => {
 function extrasOf(raw: Record<string, unknown>, known: Set<string>): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(raw)) {
-    if (known.has(k)) continue
+    if (known.has(k) || UNSAFE_KEYS.has(k)) continue
     if (v === undefined) continue
     out[k] = JSON.parse(JSON.stringify(v))
   }
@@ -179,6 +185,12 @@ export function fxPresetLeaksMedia(preset: unknown): boolean {
  * Unknown supported fields (keys outside the known set) are preserved.
  */
 export function parseFxPreset(raw: unknown): FxPreset | null {
+  const out = parseFxPresetBody(raw)
+  // An over-size preset is refused, never truncated.
+  return out && JSON.stringify(out).length <= FX_PRESET_CAPS.presetBytes ? out : null
+}
+
+function parseFxPresetBody(raw: unknown): FxPreset | null {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return null
   if (fxPresetLeaksMedia(raw)) return null
   const o = raw as Record<string, unknown>
@@ -303,7 +315,7 @@ export function addFxPreset(
       return { ok: false, reason: 'That preset id cannot be used.' }
     }
     const presets = store.presets.map((p) => (p.id === opts.replaceId ? parsed : p))
-    return { ok: true, store: { ...store, presets } }
+    return capStore({ ...store, presets })
   }
   const conflicts = previewFxPresetImport(store, parsed)
   if (conflicts.length) {
@@ -312,7 +324,14 @@ export function addFxPreset(
       reason: conflicts[0]!.field === 'id' ? 'A preset with that id is already saved.' : 'A preset with that name is already saved.'
     }
   }
-  return { ok: true, store: { ...store, presets: [...store.presets, parsed] } }
+  return capStore({ ...store, presets: [...store.presets, parsed] })
+}
+
+function capStore(store: FxPresetStore): FxStoreResult {
+  if (JSON.stringify(store).length > FX_PRESET_CAPS.storeBytes) {
+    return { ok: false, reason: 'The preset store is full; delete a preset first.' }
+  }
+  return { ok: true, store }
 }
 
 export function renameFxPreset(store: FxPresetStore, id: string, name: string): FxStoreResult {
@@ -345,7 +364,8 @@ export function fxPresetFileText(preset: FxPreset): string {
  */
 export function parseFxPresetFile(text: string, bytes = new TextEncoder().encode(text).length, newId: () => string = () => `fx_${Date.now().toString(36)}`): FxFileResult {
   const bad = (reason: string): FxFileResult => ({ ok: false, reason })
-  if (bytes > FX_PRESET_CAPS.fileBytes) return bad(`This preset file is too large (at most ${FX_PRESET_CAPS.fileBytes / 1024} KB).`)
+  // The reported size is not trusted: the text itself is measured too.
+  if (Math.max(bytes, text.length > FX_PRESET_CAPS.fileBytes / 3 ? new TextEncoder().encode(text).length : 0) > FX_PRESET_CAPS.fileBytes) return bad(`This preset file is too large (at most ${FX_PRESET_CAPS.fileBytes / 1024} KB).`)
   let raw: unknown
   try {
     raw = JSON.parse(text.replace(/^\uFEFF/, ''))
