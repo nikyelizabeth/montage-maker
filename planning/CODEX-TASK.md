@@ -1,32 +1,32 @@
 ﻿## STATE (updated 2026-11-20 by Claude)
-Last commit: see git log (FIX-QA-1.6.19b instrument wait on killed process)
-Done: cp1 (instrument section fixed, build:native ok), cp2 single test 10/10, cp3 FLAKY row updated
-Next action: follow-up 0600z2ca (FIX-QA-1.6.19c) finds why full `npm run test:native` still exits 1 (all files pass in chunks).
-Failing: npm run test:native (full) exit 1 in 3/3 runs, failing item not visible (output truncated; junit ends at pluginSlotService)
-Files in progress (uncommitted): none of mine (native/audio-service/src/PluginHost.cpp.tail.txt is untracked and not mine)
+Last commit: see git log (FIX-QA-1.6.19c)
+Done: cp1 (cause named), cp2 partial (CLAP editor test fixed; full run green once, stalled once), cp3 FLAKY.md
+Next action: FIX-QA-1.6.19d (queue/0600z2cb) finds the file that stalls at 129/148 in the full run.
+Failing: full test:native 2nd run stalled (no failure printed)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
 Model: sonnet
 Agents: claude-opus,claude,cursor
-Id: FIX-QA-1.6.19b
+Id: FIX-QA-1.6.19c
 Release: 1.6.19
 Lane: A
 Size: small
-Depends: QA-1.6.19b
-Owns: native/audio-service/test/plugin_host_test.cpp, docs/FLAKY.md, planning/reports/FIX-QA-1.6.19b.md
-Must-not-touch: stable checkout/data, runner files, native/audio-service/src (product code) unless a real product race is proven and reported
-Tests: npm run build:native; npm run test:native (full, twice); node --import ./test/ts-hooks.mjs --test test/native/pluginHostNative.test.ts (repeat 10x)
+Depends: FIX-QA-1.6.19b
+Owns: native/audio-service/test/, test/native/, docs/FLAKY.md, planning/reports/FIX-QA-1.6.19c.md
+Must-not-touch: stable checkout/data, runner files, native/audio-service/src unless a real product race is proven and reported
+Tests: npm run test:native (full, twice); each test/native file alone
 Patent: none known
 
 ## Goal
-QA-1.6.19b found `npm run test:native` still red: `plugin_host_test.cpp:555` "instrument crash detected, host restarted" fails in the full run (passes alone). Cause (see docs/FLAKY.md, QA-1.6.19b row): the instrument section at ~549-555 still does `slot.kill(); Sleep (100);` then `poll (2000, true)`; FIX-QA-1.6.19 cp3 only changed the effect-host and state/editor sections. Security-adjacent plugin-host isolation test: never quarantine or weaken.
+After FIX-QA-1.6.19b, `npm run test:native` (full) still exits 1 (3 of 3 runs) although `pluginHostNative` now passes 10/10 alone and in the full run, and every file passes when run in 3 chunks (62 + 32 + 22 + 9 tests, 0 fail). The full-run output is cut by the tool in the middle and again at the end (ends inside pluginInstrumentNative "cycle 1"), and a junit report written for one full run listed only 127 tests / 0 fail ending at pluginSlotService, so the run appears to end early without a recorded failure. Find which file/process fails only in the full (parallel) run.
 
 ## Checkpoints
-1. Apply the same fix as cp3 to the instrument section: wait on the killed process handle (not a sleep) before `poll`; on failure print `slot.crashes` and the returned state. Search the whole file for any other `kill(); Sleep (` pattern and fix those too. Done when build:native + the single test pass.
-2. Stability: run test/native/pluginHostNative.test.ts 10 times in a row and `npm run test:native` twice in full; quote the output. Done when all green. If a product (non-test) race appears, report it and fix it with a small test.
-3. Update the docs/FLAKY.md row (QA-1.6.19b) to `fixed` with the evidence.
+1. Run the full list with `--test-concurrency=1` (add via `npm run test:native -- --test-concurrency=1`) and with the default; note which files never report (missing from the junit XML: perfService, pluginInstrumentNative, clap*) and the exit cause. Done when the failing file/test or the abnormal termination is named with real output.
+2. Fix it test-side (wait on events, not sleeps; same assertions) or, if a product race, fix with a small test. Done when the full run is green twice.
+3. Update docs/FLAKY.md.
 
 ## Manager decisions
-- Test-only change; checks keep their strength (same assertions, only the wait changes). Also while here: the journeys j1-stage4-footage MIDI-take check flaked once under load (FLAKY.md); only widen/retry it if it recurs, not in this task.
+- Never quarantine or weaken plugin-host / crash-isolation tests.
