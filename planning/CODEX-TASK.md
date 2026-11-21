@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: f437235d4 1.6.22 FIX-LAY-pip-review-b: waiting (10th)
+Last commit: 09303495d 1.6.22 UIREVIEW-LAY-pip-b: waiting - depends FIX-LAY-pip-review-b (in queue-hold)
 Done: none
-Next action: wait until FIX-LAY-pip-review-b (now in queue-hold) is done and LAY-pip is on develop, then do cp1-cp3.
+Next action: (waiting 2nd time, expect auto queue-hold) wait until FIX-LAY-pip-review-b (now in queue-hold) is done and LAY-pip is on develop, then do cp1-cp3.
 Failing: none
 Files in progress (uncommitted): none (dirty entry tree not ours)
 

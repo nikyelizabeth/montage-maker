@@ -70,3 +70,4 @@
 2026-11-20 | FIX-LAY-pip-review-b | Agent: claude-opus | see git log | waiting | ninth waiting: PipTemplatesFields.tsx still absent on develop (HEAD df87f5f1b; lane-b 2754284eb not integrated); wrote ALERT-A-waiting-loop-FIX-LAY-pip-review-b.md; no code changed
 2026-11-20 | FIX-LAY-pip-review-b | Agent: claude-opus | see git log | waiting | tenth waiting: PipTemplatesFields.tsx still absent on develop (HEAD e23a7beff; lane-b 2754284eb not integrated); manager please integrate or queue-hold; no code changed
 2026-11-20 | UIREVIEW-LAY-pip-b | Agent: claude-opus | see git log | waiting | Depends FIX-LAY-pip-review-b not done (in queue-hold); PipTemplates* absent on develop; no review possible; manager please queue-hold; no code changed
+2026-11-20 | UIREVIEW-LAY-pip-b | Agent: claude-opus | see git log | waiting | 2nd wait: dependency still in queue-hold, PipTemplatesFields.tsx absent at 09303495d; auto queue-hold expected; no code changed

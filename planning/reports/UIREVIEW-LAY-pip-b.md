@@ -19,3 +19,7 @@ No change (no product code touched).
 ## Notes
 - Dirty entry tree (docs/FLAKY.md, docs/HEALTH.md, journeys results, planning/app shots/checks, etc.) was present on entry and was not committed.
 - Manager: this review should also go to queue-hold until LAY-pip and its fix are integrated into develop.
+
+## Session 2 (2026-11-20, claude-opus)
+- Re-checked at HEAD 09303495d: `src/renderer/**/PipTemplatesFields.tsx` still has no match; `FIX-LAY-pip-review-b` is still in `planning/queue-hold/` (its report says `Result: waiting`).
+- Result: waiting (second time). Under the 2026-11-10 12:18 rule the runner should now move this task to queue-hold; the manager re-queues it once LAY-pip and its fix are on develop.
