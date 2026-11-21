@@ -6,7 +6,7 @@
  */
 import type { CaptureController } from './captureController'
 import { startLiveProgram } from './liveRecord'
-import { validateLiveSceneSet, type LiveSceneSet } from '../shared/live/scene'
+import { cleanLiveSources, validateLiveSceneSet, type LiveSceneSet } from '../shared/live/scene'
 
 export interface LiveIpcDeps {
   controller: CaptureController
@@ -35,6 +35,7 @@ export function parseLiveSceneSet(raw: unknown): { set: LiveSceneSet; error: nul
   try { size = JSON.stringify(raw).length } catch { return { set: null, error: 'Invalid scene set.' } }
   if (size > LIVE_MAX_JSON_BYTES) return { set: null, error: 'The scene set is too large.' }
   const set = JSON.parse(JSON.stringify(raw)) as LiveSceneSet
+  set.sources = cleanLiveSources(set.sources)
   const bad = validateLiveSceneSet(set)
   return bad ? { set: null, error: bad } : { set, error: null }
 }

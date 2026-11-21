@@ -4,6 +4,14 @@
  * unchanged plus a short reason, so the UI shows the reason instead of saving something invalid.
  */
 import {
+  LIVE_MAX_FILTERS,
+  cleanLiveFilterStack,
+  defaultParams,
+  resolveLiveFilterOp,
+  type LiveFilterOpId,
+  type LiveFilterStep
+} from './filters'
+import {
   LIVE_MAX_CAMERAS,
   LIVE_MAX_SOURCES,
   clampGainDb,
@@ -95,4 +103,98 @@ export function toggleSceneSource(set: LiveSceneSet, sceneId: string, sourceId: 
       s.id !== sceneId ? s : { ...s, sources: s.sources.includes(sourceId) ? s.sources.filter((x) => x !== sourceId) : [...s.sources, sourceId] }
     )
   })
+}
+
+const withFilters = (set: LiveSceneSet, sourceId: string, filters: LiveFilterStep[]): LiveSceneSet => ({
+  ...set,
+  sources: set.sources.map((s) => {
+    if (s.id !== sourceId) return s
+    if (filters.length === 0) {
+      const { filters: _drop, ...rest } = s
+      return rest
+    }
+    return { ...s, filters }
+  })
+})
+
+/** Replace the whole filter stack (cleaned). Refuses unknown / offline-only ops. */
+export function setSourceFilters(set: LiveSceneSet, sourceId: string, filters: LiveFilterStep[]): EditResult {
+  if (!set.sources.some((s) => s.id === sourceId)) return keep(set, 'Source not found')
+  const cleaned = cleanLiveFilterStack(filters)
+  if (cleaned.length > LIVE_MAX_FILTERS) return keep(set, `At most ${LIVE_MAX_FILTERS} filters`)
+  for (const step of cleaned) {
+    const r = resolveLiveFilterOp(step.opId)
+    if (!r.ok) return keep(set, r.reason)
+  }
+  return accept(set, withFilters(set, sourceId, cleaned))
+}
+
+export function addSourceFilter(set: LiveSceneSet, sourceId: string, opId: LiveFilterOpId): EditResult {
+  const src = set.sources.find((s) => s.id === sourceId)
+  if (!src) return keep(set, 'Source not found')
+  const r = resolveLiveFilterOp(opId)
+  if (!r.ok) return keep(set, r.reason)
+  const cur = cleanLiveFilterStack(src.filters)
+  if (cur.length >= LIVE_MAX_FILTERS) return keep(set, `At most ${LIVE_MAX_FILTERS} filters`)
+  const step: LiveFilterStep = {
+    id: nextId('flt', cur.map((f) => f.id)),
+    opId,
+    params: defaultParams(opId)
+  }
+  return setSourceFilters(set, sourceId, [...cur, step])
+}
+
+export function removeSourceFilter(set: LiveSceneSet, sourceId: string, filterId: string): EditResult {
+  const src = set.sources.find((s) => s.id === sourceId)
+  if (!src) return keep(set, 'Source not found')
+  return setSourceFilters(
+    set,
+    sourceId,
+    cleanLiveFilterStack(src.filters).filter((f) => f.id !== filterId)
+  )
+}
+
+export function bypassSourceFilter(set: LiveSceneSet, sourceId: string, filterId: string, bypass: boolean): EditResult {
+  const src = set.sources.find((s) => s.id === sourceId)
+  if (!src) return keep(set, 'Source not found')
+  return setSourceFilters(
+    set,
+    sourceId,
+    cleanLiveFilterStack(src.filters).map((f) => (f.id === filterId ? { ...f, bypass: bypass || undefined } : f))
+  )
+}
+
+/** Move filter at index `from` to index `to` (0-based). */
+export function reorderSourceFilter(set: LiveSceneSet, sourceId: string, from: number, to: number): EditResult {
+  const src = set.sources.find((s) => s.id === sourceId)
+  if (!src) return keep(set, 'Source not found')
+  const cur = cleanLiveFilterStack(src.filters)
+  if (from < 0 || from >= cur.length || to < 0 || to >= cur.length) return keep(set, 'Invalid filter order')
+  if (from === to) return { set, error: null }
+  const next = cur.slice()
+  const [row] = next.splice(from, 1)
+  next.splice(to, 0, row!)
+  return setSourceFilters(set, sourceId, next)
+}
+
+export function resetSourceFilters(set: LiveSceneSet, sourceId: string): EditResult {
+  return setSourceFilters(set, sourceId, [])
+}
+
+export function setSourceFilterParam(
+  set: LiveSceneSet,
+  sourceId: string,
+  filterId: string,
+  paramId: string,
+  value: number | string
+): EditResult {
+  const src = set.sources.find((s) => s.id === sourceId)
+  if (!src) return keep(set, 'Source not found')
+  return setSourceFilters(
+    set,
+    sourceId,
+    cleanLiveFilterStack(src.filters).map((f) =>
+      f.id !== filterId ? f : { ...f, params: { ...f.params, [paramId]: value } }
+    )
+  )
 }

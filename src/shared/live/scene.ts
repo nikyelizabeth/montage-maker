@@ -6,11 +6,21 @@
  */
 import { panelRects, type PxRect } from '../montage/layouts'
 import { pipInsetPx, type PipCorner, type PipSize } from '../montage/layers'
+import { cleanLiveFilterStack, type LiveFilterStep } from './filters'
 
 export const LIVE_MAX_CAMERAS = 2
 export const LIVE_MAX_SOURCES = 8
 
 export type LiveSourceKind = 'camera' | 'display' | 'window' | 'image' | 'text'
+
+/** Optional text/image styling from Live templates (LV-6). Unknown keys stay for round-trip. */
+export interface LiveSourceStyle {
+  fill?: string
+  fontFamily?: string
+  role?: 'headline' | 'subline' | 'countdown' | 'logo' | string
+  templateId?: string
+  [k: string]: unknown
+}
 
 export interface LiveSource {
   id: string
@@ -24,6 +34,12 @@ export interface LiveSource {
   gainDb?: number
   /** Audio sync offset in ms, clamped to [-500, 500]. */
   syncMs?: number
+  /** Per-source Live filter stack (VOR live-safe catalogue). Absent = none. */
+  filters?: LiveFilterStep[]
+  /** Remaining countdown seconds (countdown template text sources). */
+  countdownSec?: number
+  /** Brand/template styling for text/image template sources. */
+  style?: LiveSourceStyle
 }
 
 export type LiveLayoutId = 'single' | 'side-by-side' | 'pip' | 'grid'
@@ -40,6 +56,8 @@ export interface LiveScene {
   layout: LiveLayout
   /** Source ids in panel order (first = main/background for PiP). */
   sources: string[]
+  /** When set, this scene was created from a Live LV-6 template id. */
+  templateId?: string
 }
 
 export interface LiveSceneSet {
@@ -74,6 +92,19 @@ export function liveSceneRects(scene: LiveScene, W: number, H: number): PxRect[]
   const cols = n <= 4 ? 2 : 3
   const rows = Math.ceil(Math.min(n, LIVE_MAX_SOURCES) / cols)
   return panelRects({ kind: 'grid', cols, rows }, W, H).slice(0, Math.min(n, cols * rows))
+}
+
+/** Drop unknown filter ops and clamp stacks so saved JSON stays Live-safe. */
+export function cleanLiveSources(sources: LiveSource[]): LiveSource[] {
+  return sources.map((s) => {
+    const filters = cleanLiveFilterStack(s.filters)
+    if (filters.length === 0) {
+      if (!s.filters) return s
+      const { filters: _drop, ...rest } = s
+      return rest
+    }
+    return { ...s, filters }
+  })
 }
 
 /** Null when valid, else a short reason. Enforces the LS-1 limits (≤2 cameras, known source ids). */

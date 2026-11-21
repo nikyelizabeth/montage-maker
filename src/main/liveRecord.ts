@@ -3,10 +3,15 @@
  * the same `CaptureController` (path-B MMCAP1 writer, encrypt-before-disk, journal recovery) with a dry-run/null program source.
  * It is a second entry point, not a second pipeline. Nothing starts without `userInitiated`, and nothing starts while `liveStudio` is dark.
  * No network send exists here (broadcasting is out of scope for this stage).
+ *
+ * Program picture frames (when present) go through `composeLiveProgram` → `applyLiveFilterStack` — the same path as Live preview.
  */
 import type { CaptureController } from './captureController'
 import { validateLiveSceneSet, type LiveSceneSet } from '../shared/live/scene'
 import type { CaptureSession, CaptureSource } from '../shared/capture'
+
+/** Shared Live program/preview compositor (filters per source). */
+export { composeLiveProgram, type LivePictureFrame, type ComposeLiveResult } from '../shared/live/compositor'
 
 export interface LiveRecordOpts { enabled: () => boolean }
 

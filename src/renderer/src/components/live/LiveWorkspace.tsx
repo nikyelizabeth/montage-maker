@@ -1,18 +1,43 @@
-import { StrictMode, useCallback, useEffect, useMemo, useState } from 'react'
+import { StrictMode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { Badge, Button, ErrorNotice, ListRow, Section, Select, SegmentedControl, Slider, TextField } from '../../ui'
+import { Badge, Button, Checkbox, ErrorNotice, ListRow, Section, Select, SegmentedControl, Slider, TextField } from '../../ui'
 import { CaptureRecordIndicator } from '../CaptureRecordIndicator'
 import { liveService } from '../../store/liveService'
 import { isMicRunning, liveInputs, startMic, stopAllMics, stopMic } from '../../store/liveAudioCapture'
 import { refreshCaptureUiSession, useCaptureUiSession } from '../../store/captureUiSession'
+import { composeLiveProgram, type LivePictureFrame } from '../../../../shared/live/compositor'
+import { LIVE_FILTER_CATALOGUE, cloneSceneSet, popLiveUndo, pushLiveUndo, type LiveFilterOpId } from '../../../../shared/live/filters'
 import { LIVE_LAYOUTS, liveSceneRects, type LiveLayoutId, type LiveSceneSet, type LiveSourceKind } from '../../../../shared/live/scene'
-import { addScene, addSource, removeScene, renameScene, setSceneLayout, setSourceAudio, toggleSceneSource } from '../../../../shared/live/sceneEdit'
+import {
+  addScene,
+  addSource,
+  addSourceFilter,
+  bypassSourceFilter,
+  removeScene,
+  removeSourceFilter,
+  renameScene,
+  reorderSourceFilter,
+  resetSourceFilters,
+  setSceneLayout,
+  setSourceAudio,
+  setSourceFilterParam,
+  toggleSceneSource
+} from '../../../../shared/live/sceneEdit'
+import {
+  LIVE_TEMPLATE_LIST,
+  applyLiveTemplate,
+  defaultLiveBrandStyle,
+  type LiveTemplateId
+} from '../../../../shared/live/templates'
+
+type LiveFrameHook = {
+  __mmLiveSetFrames?: (frames: LivePictureFrame[]) => void
+  __mmLiveLastCompose?: { painted: string[]; skipped: string[]; meanSample: number }
+}
 
 /**
- * Live workspace (LIVE-scenes-sources-ui cp2, dark behind the `liveStudio` flag): scene list, layout picker,
- * source rows (mute / gain / sync) and a program preview of the layout geometry. Start/Stop go through the gated
- * live IPC over the shared capture controller; the shared CaptureRecordIndicator shows the one-click Stop. The
- * preview shows layout boxes only: there is no compositor stream yet, so no fake picture is drawn.
+ * Live workspace (dark behind `liveStudio`): scenes, sources, layout preview, and per-source filter Inspector
+ * (LIVE-filters). Start/Stop use gated live IPC over the shared CaptureController; filters reuse VOR live-safe ops.
  */
 const PREVIEW_W = 320
 const PREVIEW_H = 180
@@ -34,7 +59,15 @@ export function LiveWorkspace(): React.JSX.Element {
   const [newLabel, setNewLabel] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(true)
+  const [sourceId, setSourceId] = useState<string | null>(null)
+  const [undoStack, setUndoStack] = useState<LiveSceneSet[]>([])
+  const [addFilterOp, setAddFilterOp] = useState<LiveFilterOpId>('geometry.crop')
+  const [templateId, setTemplateId] = useState<LiveTemplateId>('starting-soon')
+  const [countdownSec, setCountdownSec] = useState(300)
+  const [templateNote, setTemplateNote] = useState<string | null>(null)
   const [, setTick] = useState(0)
+  const [frames, setFrames] = useState<LivePictureFrame[]>([])
+  const canvasRef = useRef<HTMLCanvasElement | null>(null)
 
   useEffect(() => {
     const t = setInterval(() => setTick((n) => n + 1), 100)
@@ -47,17 +80,79 @@ export function LiveWorkspace(): React.JSX.Element {
       const loaded = s as LiveSceneSet
       setSet(loaded)
       setSceneId(loaded.scenes[0]?.id ?? null)
+      setSourceId(loaded.sources[0]?.id ?? null)
     }).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Live Studio is not available.'))
   }, [])
 
+  // Test / harness hook: inject fixture picture frames so preview paints through composeLiveProgram.
+  useEffect(() => {
+    const w = window as Window & LiveFrameHook
+    w.__mmLiveSetFrames = (next) => setFrames(Array.isArray(next) ? next : [])
+    return () => {
+      delete w.__mmLiveSetFrames
+      delete w.__mmLiveLastCompose
+    }
+  }, [])
+
   const scene = useMemo(() => set?.scenes.find((s) => s.id === sceneId) ?? null, [set, sceneId])
+  const selected = useMemo(() => set?.sources.find((s) => s.id === sourceId) ?? null, [set, sourceId])
   const rects = useMemo(() => (scene ? liveSceneRects(scene, PREVIEW_W, PREVIEW_H) : []), [scene])
 
-  const apply = useCallback((r: { set: LiveSceneSet; error: string | null }) => {
-    setError(r.error)
-    if (r.error === null) { setSet(r.set); setSaved(false) }
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas || !set || !scene || frames.length === 0) {
+      const w = window as Window & LiveFrameHook
+      if (frames.length === 0) delete w.__mmLiveLastCompose
+      return
+    }
+    const composed = composeLiveProgram(scene, set.sources, frames, PREVIEW_W, PREVIEW_H, {
+      backend: 'preview-canvas'
+    })
+    canvas.width = PREVIEW_W
+    canvas.height = PREVIEW_H
+    const ctx = canvas.getContext('2d')
+    if (ctx) {
+      const pixels = new Uint8ClampedArray(composed.rgba)
+      const img = new ImageData(pixels, composed.width, composed.height)
+      ctx.putImageData(img, 0, 0)
+    }
+    let sum = 0
+    const n = Math.min(composed.rgba.length, 64)
+    for (let i = 0; i < n; i++) sum += composed.rgba[i]!
+    ;(window as Window & LiveFrameHook).__mmLiveLastCompose = {
+      painted: composed.painted,
+      skipped: composed.skipped,
+      meanSample: n ? sum / n : 0
+    }
+  }, [set, scene, frames])
+
+  const remember = useCallback((current: LiveSceneSet) => {
+    setUndoStack((h) => pushLiveUndo(h, cloneSceneSet(current)))
   }, [])
-  const edit = (next: LiveSceneSet): void => { setSet(next); setSaved(false); setError(null) }
+
+  const apply = useCallback((r: { set: LiveSceneSet; error: string | null }, before?: LiveSceneSet) => {
+    setError(r.error)
+    if (r.error === null) {
+      if (before) remember(before)
+      setSet(r.set)
+      setSaved(false)
+    }
+  }, [remember])
+  const edit = (next: LiveSceneSet, before?: LiveSceneSet): void => {
+    if (before) remember(before)
+    setSet(next)
+    setSaved(false)
+    setError(null)
+  }
+  const undo = (): void => {
+    if (!set) return
+    const { history, restored } = popLiveUndo(undoStack)
+    if (!restored) return
+    setUndoStack(history)
+    setSet(restored)
+    setSaved(false)
+    setError(null)
+  }
 
   const save = async (): Promise<void> => {
     if (!set) return
@@ -94,6 +189,28 @@ export function LiveWorkspace(): React.JSX.Element {
             <Button kind="danger" onClick={() => { edit(removeScene(set, scene.id)); setSceneId(set.scenes.find((s) => s.id !== scene.id)?.id ?? null) }}>Delete scene</Button>
           </>
         ) : null}
+        <div data-testid="live-templates" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+          <Select
+            label="Scene template"
+            value={templateId}
+            onChange={(v) => setTemplateId(v as LiveTemplateId)}
+            options={LIVE_TEMPLATE_LIST.map((t) => ({ value: t.id, label: t.label }))}
+          />
+          {templateId === 'countdown' ? (
+            <Slider label="Countdown (sec)" min={1} max={3600} step={1} value={countdownSec} onChange={setCountdownSec} />
+          ) : null}
+          <Button
+            data-testid="live-apply-template"
+            onClick={() => {
+              const r = applyLiveTemplate(set, templateId, defaultLiveBrandStyle(), templateId === 'countdown' ? { countdownSec } : {})
+              setTemplateNote(r.warnings.length ? r.warnings.join(' ') : r.error)
+              apply({ set: r.set, error: r.error }, set)
+              if (!r.error && r.sceneId) setSceneId(r.sceneId)
+            }}
+          >Apply template</Button>
+          <div className="ui-hint">Adds a new scene and text sources. Existing sources stay; use Undo to reverse. Brand kit colours/fonts apply when a brand kit is available — today the built-in Live style is used.</div>
+          {templateNote ? <ErrorNotice>{templateNote}</ErrorNotice> : null}
+        </div>
       </Section>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3, 12px)' }}>
@@ -106,6 +223,7 @@ export function LiveWorkspace(): React.JSX.Element {
             <Button kind="primary" data-testid="live-record" disabled={!scene} onClick={() => void start()}>Record program</Button>
           )}
           <Button data-testid="live-save" disabled={saved} onClick={() => void save()}>{saved ? 'Saved' : 'Save scenes'}</Button>
+          <Button data-testid="live-undo" disabled={undoStack.length === 0} onClick={undo}>Undo</Button>
         </div>
         {error ? <ErrorNotice>{error}</ErrorNotice> : null}
         <div
@@ -114,10 +232,32 @@ export function LiveWorkspace(): React.JSX.Element {
           aria-label={scene ? `Program layout: ${LIVE_LAYOUTS.find((l) => l.id === scene.layout.id)?.label}, ${scene.sources.length} sources` : 'No scene selected'}
           style={{ position: 'relative', width: PREVIEW_W, height: PREVIEW_H, background: 'var(--panel-2)', border: 'var(--border-thin) solid var(--border)' }}
         >
+          {frames.length > 0 ? (
+            <canvas
+              ref={canvasRef}
+              data-testid="live-preview-canvas"
+              width={PREVIEW_W}
+              height={PREVIEW_H}
+              style={{ position: 'absolute', inset: 0, width: PREVIEW_W, height: PREVIEW_H }}
+            />
+          ) : null}
           {rects.map((r, i) => (
             <div
               key={i}
-              style={{ position: 'absolute', left: r.x, top: r.y, width: r.w, height: r.h, boxSizing: 'border-box', border: 'var(--border-thin) solid var(--accent)', background: 'var(--surface-raised)', color: 'var(--text)', fontSize: 11, overflow: 'hidden' }}
+              style={{
+                position: 'absolute',
+                left: r.x,
+                top: r.y,
+                width: r.w,
+                height: r.h,
+                boxSizing: 'border-box',
+                border: 'var(--border-thin) solid var(--accent)',
+                background: frames.length > 0 ? 'transparent' : 'var(--surface-raised)',
+                color: 'var(--text)',
+                fontSize: 'var(--font-xs)',
+                overflow: 'hidden',
+                pointerEvents: 'none'
+              }}
             >
               {set.sources.find((s) => s.id === scene?.sources[i])?.label}
             </div>
@@ -143,18 +283,19 @@ export function LiveWorkspace(): React.JSX.Element {
         {set.sources.map((s) => (
           <div key={s.id} data-testid={`live-source-${s.id}`} style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingBlock: 6 }}>
             <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-              <strong>{s.label}</strong> <span className="ui-hint">{s.kind}</span>
+              <Button selected={s.id === sourceId} onClick={() => setSourceId(s.id)}>{s.label}</Button>
+              <span className="ui-hint">{s.kind}</span>
               {scene ? (
-                <Button selected={scene.sources.includes(s.id)} onClick={() => apply(toggleSceneSource(set, scene.id, s.id))}>
+                <Button selected={scene.sources.includes(s.id)} onClick={() => apply(toggleSceneSource(set, scene.id, s.id), set)}>
                   {scene.sources.includes(s.id) ? 'In scene' : 'Add to scene'}
                 </Button>
               ) : null}
             </div>
             {s.kind === 'camera' || s.kind === 'display' || s.kind === 'window' ? (
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                <Button selected={s.muted === true} tone="warn" onClick={() => edit(setSourceAudio(set, s.id, { muted: !s.muted }))}>Mute</Button>
-                <Slider label="Gain (dB)" min={-60} max={12} step={1} value={s.gainDb ?? 0} onChange={(v) => edit(setSourceAudio(set, s.id, { gainDb: v }))} />
-                <Slider label="Sync (ms)" min={-500} max={500} step={5} value={s.syncMs ?? 0} onChange={(v) => edit(setSourceAudio(set, s.id, { syncMs: v }))} />
+                <Button selected={s.muted === true} tone="warn" onClick={() => edit(setSourceAudio(set, s.id, { muted: !s.muted }), set)}>Mute</Button>
+                <Slider label="Gain (dB)" min={-60} max={12} step={1} value={s.gainDb ?? 0} onChange={(v) => edit(setSourceAudio(set, s.id, { gainDb: v }), set)} />
+                <Slider label="Sync (ms)" min={-500} max={500} step={5} value={s.syncMs ?? 0} onChange={(v) => edit(setSourceAudio(set, s.id, { syncMs: v }), set)} />
                 <Button
                   data-testid={`live-mic-${s.id}`}
                   selected={isMicRunning(s.id)}
@@ -172,6 +313,77 @@ export function LiveWorkspace(): React.JSX.Element {
             ) : null}
           </div>
         ))}
+        {selected ? (
+          <div data-testid="live-filters">
+          <Section title="Filters">
+            <div className="ui-hint">Crop, colour, LUT and chroma key for this source. Bypass or reset without deleting the stack.</div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
+              <Select
+                label="Add filter"
+                value={addFilterOp}
+                onChange={(v) => setAddFilterOp(v as LiveFilterOpId)}
+                options={LIVE_FILTER_CATALOGUE.map((c) => ({ value: c.opId, label: c.label }))}
+              />
+              <Button
+                data-testid="live-add-filter"
+                onClick={() => apply(addSourceFilter(set, selected.id, addFilterOp), set)}
+              >Add</Button>
+              <Button
+                data-testid="live-reset-filters"
+                kind="danger"
+                disabled={!selected.filters?.length}
+                onClick={() => apply(resetSourceFilters(set, selected.id), set)}
+              >Reset</Button>
+            </div>
+            {(selected.filters ?? []).length === 0 ? <div className="ui-hint">No filters on this source.</div> : null}
+            {(selected.filters ?? []).map((f, index) => {
+              const label = LIVE_FILTER_CATALOGUE.find((c) => c.opId === f.opId)?.label ?? f.opId
+              return (
+                <div key={f.id} data-testid={`live-filter-${f.id}`} style={{ display: 'flex', flexDirection: 'column', gap: 4, paddingBlock: 6, borderTop: 'var(--border-thin) solid var(--border)' }}>
+                  <div className="row" style={{ gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <strong>{label}</strong>
+                    <Checkbox
+                      label="Bypass"
+                      checked={f.bypass === true}
+                      onChange={(on) => apply(bypassSourceFilter(set, selected.id, f.id, on), set)}
+                    />
+                    <Button disabled={index === 0} onClick={() => apply(reorderSourceFilter(set, selected.id, index, index - 1), set)}>Up</Button>
+                    <Button disabled={index >= (selected.filters?.length ?? 0) - 1} onClick={() => apply(reorderSourceFilter(set, selected.id, index, index + 1), set)}>Down</Button>
+                    <Button kind="danger" onClick={() => apply(removeSourceFilter(set, selected.id, f.id), set)}>Remove</Button>
+                  </div>
+                  {f.opId === 'geometry.crop' ? (
+                    <>
+                      <Slider label="Crop X" min={0} max={1} step={0.01} value={Number(f.params.cropX ?? 0)} onChange={(v) => apply(setSourceFilterParam(set, selected.id, f.id, 'cropX', v), set)} />
+                      <Slider label="Crop Y" min={0} max={1} step={0.01} value={Number(f.params.cropY ?? 0)} onChange={(v) => apply(setSourceFilterParam(set, selected.id, f.id, 'cropY', v), set)} />
+                      <Slider label="Crop W" min={0.01} max={1} step={0.01} value={Number(f.params.cropW ?? 1)} onChange={(v) => apply(setSourceFilterParam(set, selected.id, f.id, 'cropW', v), set)} />
+                      <Slider label="Crop H" min={0.01} max={1} step={0.01} value={Number(f.params.cropH ?? 1)} onChange={(v) => apply(setSourceFilterParam(set, selected.id, f.id, 'cropH', v), set)} />
+                    </>
+                  ) : null}
+                  {f.opId === 'grade.adjust' ? (
+                    <>
+                      <Slider label="Exposure" min={-5} max={5} step={0.1} value={Number(f.params.exposure ?? 0)} onChange={(v) => apply(setSourceFilterParam(set, selected.id, f.id, 'exposure', v), set)} />
+                      <Slider label="Contrast" min={-1} max={1} step={0.05} value={Number(f.params.contrast ?? 0)} onChange={(v) => apply(setSourceFilterParam(set, selected.id, f.id, 'contrast', v), set)} />
+                      <Slider label="Saturation" min={-1} max={1} step={0.05} value={Number(f.params.saturation ?? 0)} onChange={(v) => apply(setSourceFilterParam(set, selected.id, f.id, 'saturation', v), set)} />
+                      <Slider label="Temperature" min={-1} max={1} step={0.05} value={Number(f.params.temperature ?? 0)} onChange={(v) => apply(setSourceFilterParam(set, selected.id, f.id, 'temperature', v), set)} />
+                    </>
+                  ) : null}
+                  {f.opId === 'colour.lut' ? (
+                    <Slider label="LUT intensity" min={0} max={1} step={0.05} value={Number(f.params.intensity ?? 1)} onChange={(v) => apply(setSourceFilterParam(set, selected.id, f.id, 'intensity', v), set)} />
+                  ) : null}
+                  {f.opId === 'key.chroma' ? (
+                    <>
+                      <Slider label="Key green" min={0} max={1} step={0.05} value={Number(f.params.keyG ?? 1)} onChange={(v) => apply(setSourceFilterParam(set, selected.id, f.id, 'keyG', v), set)} />
+                      <Slider label="Threshold" min={0} max={1} step={0.05} value={Number(f.params.threshold ?? 0.35)} onChange={(v) => apply(setSourceFilterParam(set, selected.id, f.id, 'threshold', v), set)} />
+                      <Slider label="Softness" min={0} max={1} step={0.05} value={Number(f.params.softness ?? 0.1)} onChange={(v) => apply(setSourceFilterParam(set, selected.id, f.id, 'softness', v), set)} />
+                      <Slider label="Spill" min={0} max={1} step={0.05} value={Number(f.params.spill ?? 0.25)} onChange={(v) => apply(setSourceFilterParam(set, selected.id, f.id, 'spill', v), set)} />
+                    </>
+                  ) : null}
+                </div>
+              )
+            })}
+          </Section>
+          </div>
+        ) : null}
       </Section>
     </div>
   )
