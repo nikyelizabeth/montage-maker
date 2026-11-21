@@ -1,36 +1,31 @@
-﻿## STATE (updated 2026-11-21T01:30-08:00 by claude-opus)
-Last commit: e23a7beff 1.6.22 FIX-LAY-pip-review-b: waiting (9th) - PipTemplatesFields.tsx still only on lane-b
-Done: none (dependency check only, ten times; lane-b 2754284eb still not integrated; ALERT-A-waiting-loop-FIX-LAY-pip-review-b.md written)
-Next action: wait until LAY-pip (lane-b b5aea4847, latest 2754284eb) is integrated on develop, i.e. src/renderer/src/components/PipTemplatesFields.tsx exists, then start cp1.
+﻿## STATE (updated 2026-11-20 by claude-opus)
+Last commit: f437235d4 1.6.22 FIX-LAY-pip-review-b: waiting (10th)
+Done: none
+Next action: wait until FIX-LAY-pip-review-b (now in queue-hold) is done and LAY-pip is on develop, then do cp1-cp3.
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (dirty entry tree not ours)
 
 # Task
 
 Status: ready
 Model: opus
 Agents: claude-opus
-Id: FIX-LAY-pip-review-b
+Id: UIREVIEW-LAY-pip-b
 Release: 1.6.22
 Lane: A
 Size: small
-Depends: LAY-pip integrated on develop (src/renderer/src/components/PipTemplatesFields.tsx exists on develop; lane-b commit b5aea4847)
-Owns: planning/app/checks/lay-pip.mjs; planning/app/shots (lay-pip-*); docs/help/video (lay-pip images + picture-in-picture.md); planning/reports/FIX-LAY-pip-review-b.md; src/renderer/src/components/PipTemplatesFields.tsx; src/renderer/src/components/LayersPanel.tsx (Place select only); src/renderer/src/store/pipTemplates.ts; src/shared/commands.ts (one PiP command entry); test/layers.test.ts
-Must-not-touch: stable checkout/data; runner/release scripts; unrelated Inspector sections; preview toolbar layout
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/layers.test.ts; harness check via planning/hw.ps1 check planning/app/checks/lay-pip.mjs 1366x768
-Patent: none
+Depends: FIX-LAY-pip-review-b
+Owns: planning/reports/UIREVIEW-LAY-pip-b.md, planning/reports/fidelity (review images only)
+Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
 
 # Goal
-Remainder of FIX-LAY-pip-review (0900b21a). That task could not shoot anything: the LAY-pip code was only on lane-b (b5aea4847), not on develop. Check first: if `src/renderer/src/components/PipTemplatesFields.tsx` is still missing on develop, stop with `Result: waiting` (LAY-pip lane B merge).
+UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Video studio, Advanced â€º Selection â€º Picture-in-picture Inspector section, and Layers â€º Place select. No concept board exists; review against docs/spec/ux-guidelines.md, Layout gallery / Layers Place patterns and CURRENT-RULES.
+Evidence: planning/app/shots/lay-pip-*.png (inspector, every theme, Place select, Ctrl K), docs/help/video/picture-in-picture.md, planning/reports/FIX-LAY-pip-review-b.md and planning/reports/UIREVIEW-LAY-pip.md (the first review's findings). If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/lay-pip.mjs 1366x768`.
 
-# Checkpoints
-1. Inspector PiP section (Advanced, Selection tab) at 1366x768: scrolled into view (`[data-testid="pip-templates"]`.scrollIntoView), size select focused/open. Write to `lay-pip-inspector-1366x768.png` (do NOT overwrite `lay-pip-1366x768.png`, it is the help image source). Done when the PNG is Read and shows Inset size S/M/L, Add Top left..Bottom right, Side by side, Top/bottom.
-2. Layers Place select (`[data-testid="layer-placement"]`) with an overlay layer selected, showing the Basic + "Picture-in-picture (S/M/L)" optgroups (native selects do not render open in a capture: list the option/optgroup labels from the DOM in the check JSON and shoot the select focused). Done when the PNG is Read and the JSON lists the optgroups.
-3. Inspector PiP section in every theme (Mirage, Studio, Hardware, Light, Gray, Pink, High contrast): `lay-pip-inspector-<theme>-1366x768.png`. Fix any unreadable/invisible control with tokens only. Done when every PNG is Read.
-4. Registry gap (found in 0900b21a): Inspector "Add <corner>" calls `addPipPanel` directly, Layers Place calls the layer `set(..., 'Layer: <label>')`, and src/shared/commands.ts has no PiP entry, so Ctrl K finds nothing for "Picture-in-picture". Add ONE registry command (e.g. `video.pip.addCorner`, title "Picture-in-picture: add corner panel", keywords pip/inset/corner) that runs `addPipPanel` for the selected scene with the default size, and route the Inspector buttons through it. Layers Place stays a layer-placement action (it moves an existing overlay layer, it does not add a panel): document that in the report as two different actions, not a duplicate. Record the undo label of each. Done when Ctrl K shot `lay-pip-ctrlk-1366x768.png` is Read and shows the command, and layers.test.ts + typecheck pass.
-5. Help: docs/help/video/picture-in-picture.md mentions the Ctrl K entry. Copy the inspector shot with `npm run help:shot`.
+UX check (owner philosophy 2026-11-08): second table for duplicate controls, look-alike buttons, priority tier, labels/tooltips, registry/Ctrl K access, next step, clutter, 1366x768 usability, keyboard/focus.
 
-# Manager decisions (from 0900b21a, claude-opus)
-- Preview-toolbar right-edge clipping at 1366x768 is PRE-EXISTING, not LAY-pip: b5aea4847 touches no preview-toolbar code (only LayersPanel Place select, PanelVisibility mounting PipTemplatesFields, store/pipTemplates, shared/montage/layers, fxPresetBrowser). Do not fix it here.
-- Layers Place (moves an existing overlay layer) and Inspector Add corner (adds an empty panel) are different operations; only the Inspector one becomes the registry command.
-- Review-loop cap: this is still the one fix round (continuation of 0900b21a). `0900b21b-UIREVIEW-LAY-pip` follows it.
+## Checkpoints
+1. Read EVERY app shot yourself. Confirm the 4 medium findings of UIREVIEW-LAY-pip are closed.
+2. Write planning/reports/UIREVIEW-LAY-pip-b.md: verdict PASS or FAIL, difference table + usability table.
+3. Review-loop cap: this is the final review. Remaining high/medium differences go to planning/queue-hold/ as one visual-polish file, not a new fix round. Then set Status: done.
+Never change product code in this task. Commit the report (git add -f).
