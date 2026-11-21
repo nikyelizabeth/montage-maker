@@ -49,6 +49,11 @@ Waiting on: LAY-pip lane B merge (b5aea4847 content on develop).
 - `git log -1 --format=%h lane-b -- src/renderer/src/components/PipTemplatesFields.tsx`: `2754284eb`. Still not integrated on develop.
 - Result: waiting (eighth time). Manager: lane-b integration of 2754284eb still has not happened; please integrate it or move this task to queue-hold.
 
+## Ninth check (session 9, 2026-11-20, claude-opus)
+- Glob `src/renderer/src/components/PipTemplatesFields.tsx` on develop (HEAD df87f5f1b): **No files found**.
+- `git log --oneline -3 lane-b -- src/renderer/src/components/PipTemplatesFields.tsx`: only `2754284eb`. Still not integrated on develop.
+- Result: waiting (ninth time). Wrote planning/ALERT-A-waiting-loop-FIX-LAY-pip-review-b.md so the manager sees the loop (auto-hold after two waits has not fired).
+
 ## Commits
 Only the STATE/report/log commit for this session. No code changed.
 
