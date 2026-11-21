@@ -1,4 +1,18 @@
-import type { BlendMode } from './model'
+/** How an overlay / background layer mixes with the picture under it ('add' sums the light, clips at white). */
+export type BlendMode =
+  | 'normal'
+  | 'screen'
+  | 'multiply'
+  | 'add'
+  | 'overlay'
+  | 'darken'
+  | 'lighten'
+  | 'softLight'
+  | 'hardLight'
+  | 'difference'
+  | 'exclusion'
+  | 'colorDodge'
+  | 'colorBurn'
 
 /**
  * Shared blend registry (LAY-blend): one id set for project fields, canvas preview (`COMPOSITE`),

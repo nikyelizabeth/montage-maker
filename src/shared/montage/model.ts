@@ -598,20 +598,8 @@ export interface OverlayPreset {
  * Registry lives in `blendOps.ts` (`BLEND_MODES` / `COMPOSITE` / `FF_BLEND`).
  * 'add' sums the light (brightens, clips at white). Extended modes are classical canvas+FFmpeg pairs.
  */
-export type BlendMode =
-  | 'normal'
-  | 'screen'
-  | 'multiply'
-  | 'add'
-  | 'overlay'
-  | 'darken'
-  | 'lighten'
-  | 'softLight'
-  | 'hardLight'
-  | 'difference'
-  | 'exclusion'
-  | 'colorDodge'
-  | 'colorBurn'
+import type { BlendMode } from './blendOps'
+export type { BlendMode }
 
 /** One overlay a rule repeats inside panels: a preset with its opacity and blend. */
 export interface OverlayLook {

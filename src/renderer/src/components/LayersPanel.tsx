@@ -218,6 +218,29 @@ export function LayersPanel({ project: p, presets, onPresets }: Props): React.JS
   )
 }
 
+/** The "Shows on" choices: whole frame, every panel, the layer's own clip and the selected clip. */
+function layerScopeOptions(
+  scenes: Project['arrangement']['scenes'],
+  l: Layer,
+  places: ReturnType<typeof clipPlaces>,
+  selectedClip: string | undefined,
+  clipName: (id: string) => string
+): { value: string; label: string }[] {
+  const out: { value: string; label: string }[] = [{ value: 'frame', label: 'Whole frame' }]
+  const content = scenes.filter((s) => !s.card)
+  content.forEach((s, si) =>
+    [...s.panels]
+      .sort((a, b) => a.index - b.index)
+      .forEach((sp) => out.push({ value: `${s.id}|${sp.index}`, label: content.length > 1 ? `Scene ${si + 1}, panel ${sp.index + 1}` : `Panel ${sp.index + 1}` }))
+  )
+  // Panels of inserted scenes (they have their own).
+  for (const s of scenes)
+    if (s.card) for (const sp of [...s.panels].sort((a, b) => a.index - b.index)) out.push({ value: `${s.id}|${sp.index}`, label: `${insertedLabel(s)} at ${formatTime(s.start)}, panel ${sp.index + 1}` })
+  if (l.target === 'clip' && l.clip) out.push({ value: `clip|${l.clip}`, label: `Clip: ${clipName(l.clip)}` })
+  if (selectedClip && selectedClip !== l.clip && places.has(selectedClip)) out.push({ value: `clip|${selectedClip}`, label: `Selected clip: ${clipName(selectedClip)}` })
+  return out
+}
+
 function LayerInspector({ project: p, layer: l, presets, onPresets }: { project: Project; layer: Layer; presets: LayerPreset[]; onPresets: (presets: LayerPreset[]) => void }): React.JSX.Element {
   const [keepAspect, setKeepAspect] = useState(true)
   const [presetName, setPresetName] = useState('')
@@ -286,18 +309,9 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
   )
 
   const scopeValue = l.target === 'frame' ? 'frame' : l.target === 'clip' ? `clip|${l.clip}` : `${l.scene}|${l.panel}`
-  const scopeOptions: { value: string; label: string }[] = [{ value: 'frame', label: 'Whole frame' }]
-  const content = scenes.filter((s) => !s.card)
-  content.forEach((s, si) =>
-    [...s.panels]
-      .sort((a, b) => a.index - b.index)
-      .forEach((sp) => scopeOptions.push({ value: `${s.id}|${sp.index}`, label: content.length > 1 ? `Scene ${si + 1}, panel ${sp.index + 1}` : `Panel ${sp.index + 1}` }))
-  )
-  // Panels of inserted scenes (they have their own).
-  for (const s of scenes)
-    if (s.card) for (const sp of [...s.panels].sort((a, b) => a.index - b.index)) scopeOptions.push({ value: `${s.id}|${sp.index}`, label: `${insertedLabel(s)} at ${formatTime(s.start)}, panel ${sp.index + 1}` })
-  if (l.target === 'clip' && l.clip) scopeOptions.push({ value: `clip|${l.clip}`, label: `Clip: ${clipName(l.clip)}` })
-  if (selectedClip && selectedClip !== l.clip && places.has(selectedClip)) scopeOptions.push({ value: `clip|${selectedClip}`, label: `Selected clip: ${clipName(selectedClip)}` })
+  const scopeOptions = layerScopeOptions(scenes, l, places, selectedClip, clipName)
+  /** Word for what the layer's times count from. */
+  const scopeWord = l.target === 'clip' ? 'clip' : l.target === 'panel' ? 'scene' : 'montage'
 
   return (
     <div className="layer-inspector">
@@ -349,7 +363,7 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
           min: 0,
           step: 0.1,
           unit: 's',
-          title: `Seconds from the start of the ${l.target === 'clip' ? 'clip' : l.target === 'panel' ? 'scene' : 'montage'} when the layer appears (0 or more)`
+          title: `Seconds from the start of the ${scopeWord} when the layer appears (0 or more)`
         })}
         {num('Length', sec(l.duration), (v) => set({ duration: Math.max(0.05, v) }, 'Layer length', 'duration'), {
           min: 0.05,
@@ -374,8 +388,8 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
           disabled={locked || span <= l.start}
           title={tip(
             span <= l.start
-              ? `The layer starts after the end of its ${l.target === 'clip' ? 'clip' : l.target === 'panel' ? 'scene' : 'montage'}`
-              : `Make the layer last until the end of its ${l.target === 'clip' ? 'clip' : l.target === 'panel' ? 'scene' : 'montage'}`
+              ? `The layer starts after the end of its ${scopeWord}`
+              : `Make the layer last until the end of its ${scopeWord}`
           )}
           onClick={() => set({ duration: sec(span - l.start) }, 'Layer to the end')}
         >

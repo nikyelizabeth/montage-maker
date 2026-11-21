@@ -81,6 +81,36 @@ function sceneClipOptions(
   return out
 }
 
+/** LAY-shot-match: the focus clip is the look reference; other panels in its scene become targets. Returns the note to show. */
+async function matchOthersToFocus(project: Project, focus: ClipRef, strength: number): Promise<string> {
+  const targetsOther = otherPanelLeadClipRefs(project.arrangement, focus)
+  if (!targetsOther.length) return 'Need another panel in this scene to match.'
+  const refLocated = locate(project.arrangement, focus)
+  const refItem = refLocated ? mediaOf(project, refLocated.clip) : undefined
+  if (!refItem?.path) return 'Reference media is missing.'
+  const refFrame = await frameFromPath(refItem.path)
+  if (!refFrame) return 'Could not sample the reference picture.'
+  const refStats = labStatsFromRgba8(refFrame, 2)
+  if (refStats.n < 1) return 'Reference sample was empty.'
+  const pairs: { target: ClipRef; source: LabChannelStats; reference: LabChannelStats }[] = []
+  for (const r of targetsOther) {
+    const l = locate(project.arrangement, r)
+    if (!l) continue
+    const item = mediaOf(project, l.clip)
+    if (!item?.path) continue
+    const frame = await frameFromPath(item.path)
+    if (!frame) continue
+    const src = labStatsFromRgba8(frame, 2)
+    if (src.n < 1) continue
+    pairs.push({ target: r, source: src, reference: refStats })
+  }
+  const ops = buildShotMatchOps(pairs, strength)
+  if (!ops.length) return 'Could not sample the other panel clip(s).'
+  const result = applyProjectOps({ v: OPS_VERSION, label: SHOT_MATCH_BATCH_LABEL, ops }, 'user')
+  if (!result.ok) return result.error || 'Match failed.'
+  return `Matched ${ops.length} other panel${ops.length === 1 ? '' : 's'} to this look at ${strength}%. Undo restores the previous grade.`
+}
+
 export function ColourMatchEditor({
   targets,
   targetRefs
@@ -114,53 +144,7 @@ export function ColourMatchEditor({
 
       // LAY-shot-match: selection is the look reference; other panels in the scene become targets.
       if (mode === 'others') {
-        const focus = targetRefs[0]!
-        const targetsOther = otherPanelLeadClipRefs(project.arrangement, focus)
-        if (!targetsOther.length) {
-          setNote('Need another panel in this scene to match.')
-          return
-        }
-        const refLocated = locate(project.arrangement, focus)
-        const refItem = refLocated ? mediaOf(project, refLocated.clip) : undefined
-        if (!refItem?.path) {
-          setNote('Reference media is missing.')
-          return
-        }
-        const refFrame = await frameFromPath(refItem.path)
-        if (!refFrame) {
-          setNote('Could not sample the reference picture.')
-          return
-        }
-        const refStats = labStatsFromRgba8(refFrame, 2)
-        if (refStats.n < 1) {
-          setNote('Reference sample was empty.')
-          return
-        }
-        const pairs: { target: ClipRef; source: LabChannelStats; reference: LabChannelStats }[] = []
-        for (const r of targetsOther) {
-          const l = locate(project.arrangement, r)
-          if (!l) continue
-          const item = mediaOf(project, l.clip)
-          if (!item?.path) continue
-          const frame = await frameFromPath(item.path)
-          if (!frame) continue
-          const src = labStatsFromRgba8(frame, 2)
-          if (src.n < 1) continue
-          pairs.push({ target: r, source: src, reference: refStats })
-        }
-        const ops = buildShotMatchOps(pairs, strength)
-        if (!ops.length) {
-          setNote('Could not sample the other panel clip(s).')
-          return
-        }
-        const result = applyProjectOps({ v: OPS_VERSION, label: SHOT_MATCH_BATCH_LABEL, ops }, 'user')
-        if (!result.ok) {
-          setNote(result.error || 'Match failed.')
-          return
-        }
-        setNote(
-          `Matched ${ops.length} other panel${ops.length === 1 ? '' : 's'} to this look at ${strength}%. Undo restores the previous grade.`
-        )
+        setNote(await matchOthersToFocus(project, targetRefs[0]!, strength))
         return
       }
 

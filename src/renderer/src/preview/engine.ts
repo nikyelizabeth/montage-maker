@@ -120,6 +120,22 @@ const STALL_MS = 250
  * The live preview: draws the stored arrangement on a canvas at the clock's time, using the same
  * shared frame maths (`resolve.ts`) and panel geometry (`layouts.ts`) as the export.
  */
+/** The clip's primary vector mask sampled at clip-local time `tSec` (its mask keyframes applied), as paint fields. */
+function primaryMaskFx(clip: NonNullable<Shot['clip']>, tSec: number): { masks?: ReturnType<typeof samplePrimaryMask> } {
+  if (!masksActive(clip.masks)) return {}
+  const primary = clip.masks![0]!
+  const kf = clip.kf
+  const mkf: NonNullable<Parameters<typeof samplePrimaryMask>[1]> = {}
+  if (kf?.maskX?.length) mkf.maskX = sampleKeys(kf.maskX, tSec, primary.x ?? 0.1)
+  if (kf?.maskY?.length) mkf.maskY = sampleKeys(kf.maskY, tSec, primary.y ?? 0.1)
+  if (kf?.maskW?.length) mkf.maskW = sampleKeys(kf.maskW, tSec, primary.w ?? 0.8)
+  if (kf?.maskH?.length) mkf.maskH = sampleKeys(kf.maskH, tSec, primary.h ?? 0.8)
+  if (kf?.maskFeather?.length) mkf.maskFeather = sampleKeys(kf.maskFeather, tSec, primary.feather ?? 0)
+  if (kf?.maskOpacity?.length) mkf.maskOpacity = sampleKeys(kf.maskOpacity, tSec, primary.opacity ?? 1)
+  const sampled = samplePrimaryMask(clip.masks, Object.keys(mkf).length ? mkf : undefined)
+  return sampled ? { masks: sampled } : {}
+}
+
 export class PreviewEngine {
   private canvas: HTMLCanvasElement
   private g: CanvasRenderingContext2D
@@ -1158,125 +1174,155 @@ export class PreviewEngine {
     let exact = true
     if (placed.length) {
       const fps = this.project!.render.fps
-      const g = this.g
-      const k = this.scale
       for (const pl of placed) {
         if (F < pl.f0 || F >= pl.f1) continue
         const l = pl.layer
-        const kf = F - pl.f0
-        const alpha = layerAlpha(l, kf, pl.f1 - pl.f0, fps)
-        const { box, item } = pl
+        const alpha = layerAlpha(l, F - pl.f0, pl.f1 - pl.f0, fps)
         // LAY-adjustment: grade the picture already drawn beneath this layer's box (below-only).
         if (isAdjustmentLayer(l)) {
           if (alpha <= 0) continue
-          const tw = Math.max(1, Math.round(box.w * k))
-          const th = Math.max(1, Math.round(box.h * k))
-          const sx = Math.round(box.x * k)
-          const sy = Math.round(box.y * k)
-          try {
-            const img = g.getImageData(sx, sy, tw, th)
-            applyAdjustmentRgba8(img.data, tw, th, adjustmentGradeOf(l), alpha, l.masks)
-            // putImageData ignores clip; draw via a temp canvas so panel scopes stay cut.
-            const off =
-              typeof OffscreenCanvas !== 'undefined'
-                ? new OffscreenCanvas(tw, th)
-                : Object.assign(document.createElement('canvas'), { width: tw, height: th })
-            const og = off.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null
-            if (!og) {
-              exact = false
-              continue
-            }
-            og.putImageData(img, 0, 0)
-            g.save()
-            g.setTransform(k, 0, 0, k, 0, 0)
-            if (pl.clip) {
-              g.beginPath()
-              g.rect(pl.clip.x, pl.clip.y, pl.clip.w, pl.clip.h)
-              g.clip()
-            }
-            g.drawImage(off as unknown as CanvasImageSource, box.x, box.y, box.w, box.h)
-            g.restore()
-          } catch {
-            // Tainted canvas: skip this frame (CPU/offline export still applies). Honest fallback.
-            exact = false
-          }
+          if (!this.drawAdjustmentLayer(pl, alpha)) exact = false
           continue
         }
-        let src: CanvasImageSource | null = null
-        if (l.preset) {
-          src = this.presetFrame(l.id, l.preset, Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k)), presetPhase(l.preset, F, fps))
-          drawn.add(l.id)
-        } else if (l.shape && !item) {
-          src = this.shapeImage(l, Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k)))
-          if (!src) exact = false
-        } else if (item) {
-          const url = this.layerUrl(item)
-          if (url === undefined) this.askLayer(item)
-          if (!url) continue
-          if (item.kind === 'image') {
-            const f = this.images.get(url, box.w * k, box.h * k)
-            if (f === null) exact = false
-            src = f ? f.source : null
-          } else {
-            const slot = this.layerSlots.get(l.id)
-            if (slot === undefined) continue
-            used.add(slot)
-            const len = clipLength(l, item) ?? 0
-            const time = layerSourceTime(l, kf, fps, item)
-            const loop = (l.end ?? 'loop') === 'loop'
-            const want: VideoWant = { clip: `layer:${l.id}:${l.in ?? 0}`, url, time, now: playing ? time - 0.5 / fps + frac / fps : undefined, period: loop ? (item.naturalDuration ?? undefined) : undefined }
-            const holding = !loop && kf / fps >= len - 1 / fps
-            const r = this.layerVideos.frame(slot, want, null, playing, holding, fps)
-            if (!r.exact) exact = false
-            src = r.frame?.source ?? null
-          }
-        }
-        if (!src || alpha <= 0) continue
-        let drawSrc: CanvasImageSource = src
-        if (keyActive(l.key) || masksActive(l.masks)) {
-          const tw = Math.max(1, Math.round(box.w * k))
-          const th = Math.max(1, Math.round(box.h * k))
-          const off = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(tw, th) : Object.assign(document.createElement('canvas'), { width: tw, height: th })
-          const og = off.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null
-          if (og) {
-            og.clearRect(0, 0, tw, th)
-            og.drawImage(src, 0, 0, tw, th)
-            try {
-              const img = og.getImageData(0, 0, tw, th)
-              if (keyActive(l.key)) applyLumaKeyRgba(img.data, lumaParamsOf(l.key))
-              if (masksActive(l.masks)) applyMasksRgba(img.data, tw, th, l.masks)
-              og.putImageData(img, 0, 0)
-              drawSrc = off as unknown as CanvasImageSource
-            } catch {
-              // Tainted canvas: draw unmasked/unkeyed rather than break preview (honest CPU fallback).
-            }
-          }
-        }
-        g.save()
-        g.setTransform(k, 0, 0, k, 0, 0)
-        if (pl.clip) {
-          g.beginPath()
-          g.rect(pl.clip.x, pl.clip.y, pl.clip.w, pl.clip.h)
-          g.clip()
-        }
-        const masks = pl.masks?.filter((m) => F >= m.f0 && F < m.f1)
-        if (masks?.length) {
-          g.beginPath()
-          g.rect(0, 0, this.canvas.width / k, this.canvas.height / k)
-          for (const m of masks) g.rect(m.rect.x, m.rect.y, m.rect.w, m.rect.h)
-          g.clip('evenodd')
-        }
-        g.globalCompositeOperation = COMPOSITE[blendOf(l)]
-        g.globalAlpha = Math.min(1, alpha)
-        g.translate(box.x + box.w / 2, box.y + box.h / 2)
-        if (l.rotation) g.rotate((l.rotation * Math.PI) / 180)
-        g.drawImage(drawSrc, -box.w / 2, -box.h / 2, box.w, box.h)
-        g.restore()
+        const got = this.layerSource(pl, F, frac, playing, used, drawn)
+        if (got.inexact) exact = false
+        if (got.skip || !got.src || alpha <= 0) continue
+        this.paintLayer(pl, F, got.src, alpha)
       }
     }
     for (const slot of this.layerSlots.values()) if (!used.has(slot)) this.layerVideos.idle(slot)
     for (const id of this.presetCanvases.keys()) if (!drawn.has(id)) this.presetCanvases.delete(id)
     return exact
+  }
+
+  /** A canvas for per-layer pixel work (OffscreenCanvas where available). */
+  private scratchCanvas(w: number, h: number): OffscreenCanvas | HTMLCanvasElement {
+    return typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h })
+  }
+
+  /** Clips to the layer's panel scope when it has one. */
+  private clipToLayerScope(pl: PlacedLayer): void {
+    if (!pl.clip) return
+    const g = this.g
+    g.beginPath()
+    g.rect(pl.clip.x, pl.clip.y, pl.clip.w, pl.clip.h)
+    g.clip()
+  }
+
+  /** LAY-adjustment: grades the picture already drawn beneath the layer's box (below-only). False when not exact. */
+  private drawAdjustmentLayer(pl: PlacedLayer, alpha: number): boolean {
+    const g = this.g
+    const k = this.scale
+    const { box, layer: l } = pl
+    const tw = Math.max(1, Math.round(box.w * k))
+    const th = Math.max(1, Math.round(box.h * k))
+    try {
+      const img = g.getImageData(Math.round(box.x * k), Math.round(box.y * k), tw, th)
+      applyAdjustmentRgba8(img.data, tw, th, adjustmentGradeOf(l), alpha, l.masks)
+      // putImageData ignores clip; draw via a temp canvas so panel scopes stay cut.
+      const off = this.scratchCanvas(tw, th)
+      const og = off.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null
+      if (!og) return false
+      og.putImageData(img, 0, 0)
+      g.save()
+      g.setTransform(k, 0, 0, k, 0, 0)
+      this.clipToLayerScope(pl)
+      g.drawImage(off as unknown as CanvasImageSource, box.x, box.y, box.w, box.h)
+      g.restore()
+      return true
+    } catch {
+      // Tainted canvas: skip this frame (CPU/offline export still applies). Honest fallback.
+      return false
+    }
+  }
+
+  /** The picture a non-adjustment layer shows at frame `F`: `skip` = nothing to draw yet, `inexact` = not the exact frame. */
+  private layerSource(
+    pl: PlacedLayer,
+    F: number,
+    frac: number,
+    playing: boolean,
+    used: Set<number>,
+    drawn: Set<string>
+  ): { src: CanvasImageSource | null; skip: boolean; inexact: boolean } {
+    const k = this.scale
+    const fps = this.project!.render.fps
+    const { layer: l, box, item } = pl
+    if (l.preset) {
+      const src = this.presetFrame(l.id, l.preset, Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k)), presetPhase(l.preset, F, fps))
+      drawn.add(l.id)
+      return { src, skip: false, inexact: false }
+    }
+    if (l.shape && !item) {
+      const src = this.shapeImage(l, Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k)))
+      return { src, skip: false, inexact: !src }
+    }
+    if (!item) return { src: null, skip: false, inexact: false }
+    const url = this.layerUrl(item)
+    if (url === undefined) this.askLayer(item)
+    if (!url) return { src: null, skip: true, inexact: false }
+    if (item.kind === 'image') {
+      const f = this.images.get(url, box.w * k, box.h * k)
+      return { src: f ? f.source : null, skip: false, inexact: f === null }
+    }
+    const slot = this.layerSlots.get(l.id)
+    if (slot === undefined) return { src: null, skip: true, inexact: false }
+    used.add(slot)
+    const kf = F - pl.f0
+    const len = clipLength(l, item) ?? 0
+    const time = layerSourceTime(l, kf, fps, item)
+    const loop = (l.end ?? 'loop') === 'loop'
+    const want: VideoWant = { clip: `layer:${l.id}:${l.in ?? 0}`, url, time, now: playing ? time - 0.5 / fps + frac / fps : undefined, period: loop ? (item.naturalDuration ?? undefined) : undefined }
+    const holding = !loop && kf / fps >= len - 1 / fps
+    const r = this.layerVideos.frame(slot, want, null, playing, holding, fps)
+    return { src: r.frame?.source ?? null, skip: false, inexact: !r.exact }
+  }
+
+  /** Applies the layer's luma key / vector masks on a scratch canvas; the source itself when it has neither (or the canvas is tainted). */
+  private keyMaskedSource(pl: PlacedLayer, src: CanvasImageSource): CanvasImageSource {
+    const l = pl.layer
+    if (!keyActive(l.key) && !masksActive(l.masks)) return src
+    const tw = Math.max(1, Math.round(pl.box.w * this.scale))
+    const th = Math.max(1, Math.round(pl.box.h * this.scale))
+    const off = this.scratchCanvas(tw, th)
+    const og = off.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null
+    if (!og) return src
+    og.clearRect(0, 0, tw, th)
+    og.drawImage(src, 0, 0, tw, th)
+    try {
+      const img = og.getImageData(0, 0, tw, th)
+      if (keyActive(l.key)) applyLumaKeyRgba(img.data, lumaParamsOf(l.key))
+      if (masksActive(l.masks)) applyMasksRgba(img.data, tw, th, l.masks)
+      og.putImageData(img, 0, 0)
+      return off as unknown as CanvasImageSource
+    } catch {
+      // Tainted canvas: draw unmasked/unkeyed rather than break preview (honest CPU fallback).
+      return src
+    }
+  }
+
+  /** Draws one layer picture in its box with scope clip, panel-exclusion holes, blend, opacity and rotation. */
+  private paintLayer(pl: PlacedLayer, F: number, src: CanvasImageSource, alpha: number): void {
+    const g = this.g
+    const k = this.scale
+    const { layer: l, box } = pl
+    const drawSrc = this.keyMaskedSource(pl, src)
+    g.save()
+    g.setTransform(k, 0, 0, k, 0, 0)
+    this.clipToLayerScope(pl)
+    const masks = pl.masks?.filter((m) => F >= m.f0 && F < m.f1)
+    if (masks?.length) {
+      g.beginPath()
+      g.rect(0, 0, this.canvas.width / k, this.canvas.height / k)
+      for (const m of masks) g.rect(m.rect.x, m.rect.y, m.rect.w, m.rect.h)
+      g.clip('evenodd')
+    }
+    g.globalCompositeOperation = COMPOSITE[blendOf(l)]
+    g.globalAlpha = Math.min(1, alpha)
+    g.translate(box.x + box.w / 2, box.y + box.h / 2)
+    if (l.rotation) g.rotate((l.rotation * Math.PI) / 180)
+    g.drawImage(drawSrc, -box.w / 2, -box.h / 2, box.w, box.h)
+    g.restore()
   }
 
   /** Preset overlays are drawn live, one canvas per layer, with the export's own drawing code. */
@@ -1601,13 +1647,12 @@ export class PreviewEngine {
     if (shot.clip && !item) {
       const gen = effectiveGenerator(shot.clip) ?? (isMissingGenerator(shot.clip) ? null : cleanGenerator(shot.clip.generator))
       if (gen || isMissingGenerator(shot.clip) || shot.clip.generator) {
-        const localSec = (shot.k ?? 0) / fps
         const w = Math.max(2, Math.round(rect.w))
         const h = Math.max(2, Math.round(rect.h))
-        const canvas = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h })
+        const canvas = this.scratchCanvas(w, h)
         const ctx = canvas.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null
         if (ctx) {
-          paintGenerator(ctx as CanvasRenderingContext2D, gen ?? null, { w, h, fps }, localSec, shot.clip.duration)
+          paintGenerator(ctx as CanvasRenderingContext2D, gen ?? null, { w, h, fps }, (shot.k ?? 0) / fps, shot.clip.duration)
           return { paint: paintOf({ frame: { source: canvas as unknown as CanvasImageSource, w, h }, fit: 'contain' }), exact: true, video: false }
         }
       }
@@ -1628,20 +1673,7 @@ export class PreviewEngine {
     const lensFx = hasLens({ lens: lensSpec }) ? { lens: lensSpec } : {}
     const userLutFx = this.userLutFxOf(shot.clip)
     const keyFx = keyActive(shot.clip.key) ? { key: shot.clip.key } : {}
-    let masksFx: { masks?: ReturnType<typeof samplePrimaryMask> } = {}
-    if (masksActive(shot.clip.masks)) {
-      const tSec = (shot.k ?? 0) / this.project!.render.fps
-      const primary = shot.clip.masks![0]!
-      const mkf: Parameters<typeof samplePrimaryMask>[1] = {}
-      if (shot.clip.kf?.maskX?.length) mkf!.maskX = sampleKeys(shot.clip.kf.maskX, tSec, primary.x ?? 0.1)
-      if (shot.clip.kf?.maskY?.length) mkf!.maskY = sampleKeys(shot.clip.kf.maskY, tSec, primary.y ?? 0.1)
-      if (shot.clip.kf?.maskW?.length) mkf!.maskW = sampleKeys(shot.clip.kf.maskW, tSec, primary.w ?? 0.8)
-      if (shot.clip.kf?.maskH?.length) mkf!.maskH = sampleKeys(shot.clip.kf.maskH, tSec, primary.h ?? 0.8)
-      if (shot.clip.kf?.maskFeather?.length) mkf!.maskFeather = sampleKeys(shot.clip.kf.maskFeather, tSec, primary.feather ?? 0)
-      if (shot.clip.kf?.maskOpacity?.length) mkf!.maskOpacity = sampleKeys(shot.clip.kf.maskOpacity, tSec, primary.opacity ?? 1)
-      const sampled = samplePrimaryMask(shot.clip.masks, Object.keys(mkf!).length ? mkf : undefined)
-      if (sampled) masksFx = { masks: sampled }
-    }
+    const masksFx = primaryMaskFx(shot.clip, (shot.k ?? 0) / fps)
     const fx = { filter: cssFilter(steps), steps, ...gradeFx, ...lensFx, ...userLutFx, ...keyFx, ...masksFx }
     if (item.kind === 'image') {
       const url = needsProxy(item) ? this.proxies.get(item.path) : mediaUrl(item.path)

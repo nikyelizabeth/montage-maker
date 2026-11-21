@@ -1,35 +1,34 @@
-﻿## STATE (updated 2026-11-20 by Claude)
-Last commit: (this commit) 4944b-CA-board-storage
-Done: cp1, cp2, cp3
-Next action: none, task done
-Failing: none
-Files in progress (uncommitted): none
-
-# Task
+﻿# Task
 
 Status: done
-Id: 4944b-CA-board-storage
-Release: 1.8.3
+Overlap-ok: yes
+Id: FIX-QA-1.6.21-health
+Release: 1.6.21
 Lane: A
-Agents: cursor,claude
 Model: sonnet
-Size: small
-Owns: src/main/ board storage module (new), src/shared/documents/board.ts, test/ board storage tests (new test/boardStorage.test.ts), docs/MAP.md, docs/HANDOFF.md, docs/CHECKLIST.md
-Must-not-touch: stable checkout/data, runner/release scripts, project file format of existing studios, queue files other than this task
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/boardModel.test.ts test/boardStorage.test.ts; full npm test and npm run build before the last commit
-Depends: 4944-CA-board-model
-Output: validated commit SHA(s), actual test output, report planning/reports/4944b-CA-board-storage.md
+Agents: claude,claude-opus,cursor
+Size: medium
+Depends: QA-1.6.21
+Owns: src/renderer/src/preview/engine.ts, src/renderer/src/components/LayersPanel.tsx, src/main/overlays.ts, src/renderer/src/components/colour/ColourMatchEditor.tsx, src/shared (import-cycle fix only), planning/reports/FIX-QA-1.6.21-health.md
+Must-not-touch: stable checkout/data; scripts/health baseline (do not run --update to hide regressions); runner/release scripts
+Tests: npm run typecheck; npm run health:check (must pass); tests covering the touched files; preview/export parity tests
 
-## Goal
-Persist boards through the existing protected stores: sealed thumbnails and profile-local sealed index, atomic versioned saves keeping the previous version. Boards 4945/4946 depend on it.
+# Goal
+`npm run health:check` failed in QA-1.6.21 with 6 new serious regressions, all introduced by the 1.6.22 LAY-* merges now on develop. Fix them by refactoring, not by updating the baseline.
 
-## Manager decisions (made by 4944)
-- The pure model (src/shared/documents/board.ts) is done; storage is a separate bounded step because documents/model.ts is not wired to project persistence.
-- Boards are stored as a profile-local sealed file next to the project's protected data, NOT inside the existing project format (no G-MIGRATE trigger); if that proves impossible, stop with a decision brief instead of changing the project format.
+# Regressions (verbatim from QA)
+- NEW dependency cycle across src/shared/* (background, convert, estimate, exportFormats, filter, jobs, library, mediaOrder, montage/*, outputLimits, perf, project, setup, split, startup, timeline, titles, types, windowState, workspaceMode, workspacePreset). Find the new import edge (likely from the LAY-* model/key/mask files) and break it.
+- LayersPanel.tsx::LayerInspector#1 complexity 68 -> 71.
+- src/main/overlays.ts::layerInput#1 complexity 41 -> 60.
+- src/renderer/src/preview/engine.ts::paintShot#1 = 54 (threshold 40).
+- src/renderer/src/preview/engine.ts::drawLayers#1 = 48 (threshold 40).
+- ColourMatchEditor.tsx::runMatch#1 = 41 (threshold 40).
 
-## Numbered checkpoints
-1. Audit the existing protected store/atomic-write helpers and name the one to reuse. Done when named in the report.
-2. Implement save/load (temp + rename, previous version kept, newer-format refusal via loadBoard), sealed thumbnail and index storage. Done when a test shows no plaintext thumbnail or index bytes on disk in a temp profile dir and a crash mid-save leaves the previous version loadable.
-3. Verify, document, commit with full suite and build.
+# Checkpoints
+1. Break the new shared dependency cycle. Done when `npm run health:check` reports 11 cycles (baseline 11).
+2. Split layerInput, paintShot, drawLayers, runMatch and LayerInspector into smaller helpers with no behaviour change. Done when health:check prints no FAIL lines and the relevant tests pass.
+3. Report: planning/reports/FIX-QA-1.6.21-health.md with real output.
 
-Commit rule: one commit per validated checkpoint on develop; no hand publish/push/tag.
+# Manager decisions
+- Preview and export parity must not change: run the parity tests that cover engine.ts and overlays.ts.
+- Re-run QA gate health:check only; the QA-1.6.21 result stays as written.
