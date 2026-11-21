@@ -1,5 +1,5 @@
-﻿## STATE (updated 2026-11-21T19:13:00Z by cursor)
-Last commit: adbe3b16d VERIFY-installer-live-dev: Dev identity live install/vault/guard PASS; owner mtimes unchanged (cursor)
+﻿## STATE (updated 2026-11-21T19:14:00Z by cursor)
+Last commit: 9f26a2505 VERIFY-installer-live-dev: record commit sha in STATE and log (cursor)
 Done: step0–6 all PASS (build SHA 3dbadccc…; INSTALL/UNINSTALL_EXIT=0; NEW_VAULT_COUNT=0; OWNER_*_MTIME_UNCHANGED=True)
 Next action: none — Status done
 Failing: none
