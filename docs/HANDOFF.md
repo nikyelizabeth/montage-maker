@@ -6,7 +6,10 @@
 ## Known tolerance: colour preview/export parity (QA-1.6.19c, 2026-11-20)
 CPU colour path, grade case: mean abs diff 2.66-2.7, max 225, 7200 px over 8 (identity: mean 0.80, max 8). In `planning/app/shots/h1-colour-parity-grade-{preview,export}.png` the interior is the same flat colour; the picture edge sits 1 px apart (preview x=138..1140, export x=139..1141), which accounts for the max 225 (black vs. colour). The 7200 count is not fully explained by that 1 px shift alone (about 10 columns of 720 rows): treat as edge/resampling pixels, unverified pixel-by-pixel. GPU colour path untested (CPU only in 1.6.19). `colour-k5-inspector.mjs` has fixed themes (mirage, light, hc); gray/pink/studio/hardware are untested for it.
 
-## Current checkpoint: 1.6.20 release preparation (2026-11-20)
+## Current checkpoint: 1.6.21 release preparation (2026-11-20)
+PREP-1.6.21 (Agent: claude): package and lockfile are 1.6.21; What's-new lists the value/speed graph, panel motion, Grain and Soft glow looks, and effect presets with the Preset browser; it states brand kit, particles, shared layers, capture, text letter motion and Lensfun are not in this cut (no Lensfun code or data in src; comments only). Gate basis: [QA-1.6.21](../planning/reports/QA-1.6.21.md) was `Result: partial` (tests, build, qa:ui pr passed; only `health:check` failed) and [FIX-QA-1.6.21-health](../planning/reports/FIX-QA-1.6.21-health.md) `Result: done` shows `health:check` OK; no QA re-run was made, so this is the manager's gate (note 2026-11-21 05:41). Installer checks static only (manager hold; no live install). Exact next step: the runner's `R-release-1.6.21`. Do not publish or run `dist:stable` by hand.
+
+## Previous checkpoint: 1.6.20 release preparation (2026-11-20)
 PREP-1.6.20 (Agent: claude): package and lockfile are 1.6.20; What's-new lists curves/wheels, scopes, match colour, copy/paste look + presets, scene detect/apply, optional enhance model packs (weights only; still/video enhance jobs not in this cut). Gate basis: [QA-1.6.20](../planning/reports/QA-1.6.20.md) `Result: done`, no critical/high open (qa:ui pr 731 checks, 0 fail). Installer checks static only (manager hold; no live install). Exact next step: the runner's `R-release-1.6.20`. Do not publish or run `dist:stable` by hand.
 
 ## Previous checkpoint: 1.6.19 release preparation (2026-11-20)

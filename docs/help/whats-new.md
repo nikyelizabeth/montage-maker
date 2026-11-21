@@ -17,6 +17,13 @@ After an update, a short What's new notice may appear once while your profile is
 
 More on first start and Setup: [First start, intro and installer](settings/first-run-and-installer.md).
 
+## Release 1.6.21: Shared effects (first slice)
+- **Value and speed graph** for animated properties: the keyframe diamond in the Inspector opens a graph of the selected property. Keyframes are the same ones saved in your project.
+- **Panel motion**: fade, slide, zoom and stagger recipes for scene panels, plus a layout morph between panel rectangles. Preview and export sample the same keyframes. Text letter-by-letter motion is **not in this release**.
+- **Film looks**: **Grain** and **Soft glow** join Vignette in the Effects filter palette.
+- **Effect presets**: named effect stacks, transition sets and looks are kept in a profile-local store (sealed on protected profiles) with file import and export. Open **Tools › Preset browser…** (or Ctrl K) to search, favourite and tag them, then **Apply to selection** in one undo.
+- Not in this release: brand kit, particles, shared layers, capture, and lens-database (Lensfun) profiles.
+
 ## Release 1.6.20: Curves, wheels, scopes, scenes
 - **Curves and colour wheels** in Selection → Colour: RGB and per-channel tone curves plus lift/gamma/gain wheels with master sliders. Preview and export use the same bake. Hue-vs-saturation is not available yet.
 - **Video scopes**: a floating Scopes panel next to Preview with Waveform (luma and RGB parade), Vectorscope with a skin-tone line, and Histogram, sampled from the graded picture. **Pause on play** freezes it during playback. It does not change export pixels.

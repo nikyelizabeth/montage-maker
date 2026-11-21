@@ -1,34 +1,42 @@
-﻿# Task
+﻿## STATE (updated 2026-11-20 by Claude)
+Last commit: e21eae704 FIX-QA-1.6.21-health: log line (Claude)
+Done: 1, 2, 3 (version 1.6.21, What's new, HANDOFF/CHECKLIST, report)
+Next action: runner's R-release-1.6.21.
+Failing: none
+Files in progress (uncommitted): none of mine
+
+# Task
 
 Status: done
-Overlap-ok: yes
-Id: FIX-QA-1.6.21-health
+Id: PREP-1.6.21
 Release: 1.6.21
 Lane: A
 Model: sonnet
 Agents: claude,claude-opus,cursor
-Size: medium
-Depends: QA-1.6.21
-Owns: src/renderer/src/preview/engine.ts, src/renderer/src/components/LayersPanel.tsx, src/main/overlays.ts, src/renderer/src/components/colour/ColourMatchEditor.tsx, src/shared (import-cycle fix only), planning/reports/FIX-QA-1.6.21-health.md
-Must-not-touch: stable checkout/data; scripts/health baseline (do not run --update to hide regressions); runner/release scripts
-Tests: npm run typecheck; npm run health:check (must pass); tests covering the touched files; preview/export parity tests
+Size: small
+Depends: QA-1.6.21, FIX-QA-1.6.21-health
+Owns: docs/whats-new / release notes for 1.6.21, planning/reports/PREP-1.6.21.md, version bump files only as release-auto expects
+Must-not-touch: stable checkout/data; publishing by hand; runner/release-auto internals except documented prep inputs; **NO live install/uninstall** (manager hold) â€” static installer checks only
+Tests: npm run typecheck; npm test; npm run build (prep evidence); static installer/package inspections only (no live install/uninstall)
+Patent: none
 
 # Goal
-`npm run health:check` failed in QA-1.6.21 with 6 new serious regressions, all introduced by the 1.6.22 LAY-* merges now on develop. Fix them by refactoring, not by updating the baseline.
+Prep 1.6.21 for release-auto: whatâ€™s new / release notes covering Shared effects first slice (graph curves/editor, panel motion, film-look, effect presets/browser); confirm QA Result done and no critical/high; gather one-line notes from feature tasks. Static installer checks only.
 
-# Regressions (verbatim from QA)
-- NEW dependency cycle across src/shared/* (background, convert, estimate, exportFormats, filter, jobs, library, mediaOrder, montage/*, outputLimits, perf, project, setup, split, startup, timeline, titles, types, windowState, workspaceMode, workspacePreset). Find the new import edge (likely from the LAY-* model/key/mask files) and break it.
-- LayersPanel.tsx::LayerInspector#1 complexity 68 -> 71.
-- src/main/overlays.ts::layerInput#1 complexity 41 -> 60.
-- src/renderer/src/preview/engine.ts::paintShot#1 = 54 (threshold 40).
-- src/renderer/src/preview/engine.ts::drawLayers#1 = 48 (threshold 40).
-- ColourMatchEditor.tsx::runMatch#1 = 41 (threshold 40).
+# Acceptance
+- Release notes truthful (no mock features); deferred brand kit/particles/M1 text/Shared layers/Capture stated as not in this cut if UI could imply them.
+- Confirm Lensfun not shipped unless owner OK recorded.
+- PREP report green before R-release.
+- No live install/uninstall performed by the agent.
 
 # Checkpoints
-1. Break the new shared dependency cycle. Done when `npm run health:check` reports 11 cycles (baseline 11).
-2. Split layerInput, paintShot, drawLayers, runMatch and LayerInspector into smaller helpers with no behaviour change. Done when health:check prints no FAIL lines and the relevant tests pass.
-3. Report: planning/reports/FIX-QA-1.6.21-health.md with real output.
+1. Collect release notes from feature reports.
+2. Confirm QA gate + health; static package checks only.
+3. Report ready for R-release-1.6.21.
 
-# Manager decisions
-- Preview and export parity must not change: run the parity tests that cover engine.ts and overlays.ts.
-- Re-run QA gate health:check only; the QA-1.6.21 result stays as written.
+
+## Runner 2026-11-20T21:25:30: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
+
+## Manager note (2026-11-21 05:41 UTC)
+Gate = QA-1.6.21 (all green except health) + FIX-QA-1.6.21-health report showing `npm run health:check` OK. Then prep as usual (static installer only).
