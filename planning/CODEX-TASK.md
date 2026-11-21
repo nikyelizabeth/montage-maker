@@ -1,41 +1,35 @@
-﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: da3d86a4f R12b-monitoring-soak: already done (Claude)
-Done: cp1-cp5 (86ac34d7a, 4dfa2628c, report done 2026-11-16); re-verified 2026-11-20
-Next action: none, task done
+﻿## STATE (updated 2026-11-20T00:00 by claude-opus)
+Last commit: (this commit) 3715c1b-FIX-insert-editor-device-backend-rate
+Done: cp1, cp2, cp3
+Next action: none; UI review 3715c1b1 is queued.
 Failing: none
 Files in progress (uncommitted): none
 
-# Task
+# 3715c1b FIX: pass the open device's backend and rate to the insert editor (shared-mode icon before the first ping)
 
 Status: done
+Output: (this commit; see CODEX-LOG)
 Model: opus
 Agents: claude-opus
-Id: FIX-R12b-ME4-oversample-dynamics-review
-Release: 1.6.12
+Id: 3715c1b-FIX-insert-editor-device-backend-rate
+Release: 1.6.12 follow-up (not a release blocker)
 Lane: A
 Size: small
-Depends: UIREVIEW-R12b-ME4-oversample-dynamics
-Owns: src/shared/audioInserts.ts (labels/tooltips only), src/renderer/src/components/music/fx/*, docs/help/music/effects.md, planning/app/checks/me4-oversample-dynamics.mjs, planning/app/shots/me4-os-*, planning/reports/FIX-R12b-ME4-oversample-dynamics-review.md
-Must-not-touch: native/, src/renderer/src/ui/* (shared library), planning/reports/fidelity/SIGNOFF.md, any baseline
-Patent: none known
+Depends: 3715c1a
+Owns: src/renderer/src/components/music/InsertStrip.tsx (InsertEditor props only), a small read-only renderer hook/store for the open device state if none exists (src/renderer/src/components/music/useOpenDevice.ts), test/hardwareInsertEditor.test.tsx, docs/help/music/hardware-insert.md (Limits line), docs/help/music/images/hardware-insert*.png, planning/app/checks/hw-insert-shared-warning.mjs, planning/app/shots/hw-insert-*, planning/reports/3715c1b-*.md
+Must-not-touch: native/audio-service/**, src/main/audioDevices.ts, the ping logic (3715c1a), device/driver settings
 
-# Goal
-Fix the medium findings of planning/reports/UIREVIEW-R12b-ME4-oversample-dynamics.md (Music > Mixer > "Effects on <track>": compressor / limiter / saturation Oversampling 1x / 2x / 4x / 8x). Small UI task: self-review in this task (Read the shots, difference table in the report). Review-loop cap: NO second UIREVIEW; leftover minor polish goes to planning/queue-hold.
-
-## Platform fit
-Reuses: SegmentedControl (`TabItem.title` already supported), `oversampleParam`, OVERSAMPLE_LATENCY_FRAMES / limiterLatencyFrames. Registers: nothing new. Specialised: none. New shared pattern: no (an optional per-step tooltip on ParamSpec, read by the existing segmented branch).
+## Why
+3715c1a added `deviceBackend` to InsertEditor (warning icon + tooltip for wasapi-shared, Tooltip + Icon from the shared library). InsertStrip passes neither `deviceBackend` nor `deviceRate` (the latter predates 3715c1a), so today the icon shows only after the first successful ping in shared mode, and the "measured at another rate" warning never fires in the app.
 
 ## Checkpoints
-1. Tooltip with the cost of each factor (finding 1). Add an optional per-step tooltip to the oversample ParamSpec (e.g. `stepTitles`) and pass it as `title` on each SegmentedControl item in InsertEditor's segmented branch. Text short, neutral, no paragraph in the editor: 1x "No oversampling: no added latency"; 2x/4x/8x "Less aliasing; adds N samples of latency and about Fx the CPU" with N from OVERSAMPLE_LATENCY_FRAMES (compressor/saturation) â€” for the limiter either the limiter's own extra latency or a generic "adds latency" wording; never a wrong number. Applies to saturation, compressor and limiter alike.
-   Done when: a unit test (test/insertEditor.test.tsx or test/audioInserts.test.ts) asserts each Oversampling pill has a non-empty title naming latency; typecheck clean.
-2. All-themes + keyboard evidence (finding 2). Extend planning/app/checks/me4-oversample-dynamics.mjs THEMES to Mirage, Studio, Hardware, Light, Gray, Pink, High contrast; shoot compressor + limiter at 1366x768 and 1440x900; one shot with keyboard focus on the Oversampling group (Tab to it, Right arrow) showing the focus ring; one shot hovering a pill showing the tooltip if the harness can capture it (else assert the title attribute).
-   Done when: check passAll, and you Read every new image and list per theme: label readable, selected pill distinct from unselected, focus ring visible, nothing clipped.
-3. Compressor row (finding 3, low, only if cheap inside fx/*): Dry/wet should not float half-cut beside Oversampling at 1366x768 (e.g. keep Dry/wet in the knob rows or give Oversampling its own full row). If it needs shared grid/ui changes, skip and note it.
-   Done when: re-shot compressor at 1366x768 Read and the row reads cleanly; or a one-line skip reason in the report.
-4. Help: docs/help/music/effects.md Oversampling bullet mentions the tooltip only if wording changed; regenerate offline help if the md changes.
-5. Report planning/reports/FIX-R12b-ME4-oversample-dynamics-review.md with the self-review difference table (finding | before | after | fixed/skipped-with-reason), tests (real output), shots. Targeted tests + typecheck per checkpoint; full npm test once before the last commit.
+1. InsertStrip passes `deviceRate` and `deviceBackend` from the open device state (window.api.audio.onState / the existing device state source; read only, no device opened, nothing at app startup; video-only projects never start the audio service). Done when: a jsdom test renders InsertStrip (or the hook) with a fake state 'wasapi-shared' 48000 and the hardware insert editor shows fx-hw-shared-warning before any ping; 'asio' shows none.
+2. Harness shot of the hardware insert editor with the shared-mode icon focused (tooltip visible) in Mirage + Light + HC at 1366x768 (null device can be reported as wasapi-shared only via an existing test hook; if none exists, take the shot after a ping on the real device in 3715c1c and say so). Help page Limits line updated (remove "after the first Ping"). Done when: shots Read and listed in the report; help text matches the app.
+3. Full npm test + build before the commit.
 
-## Manager decisions (from the review)
-- Oversampling stays in the generic grid after Stereo mode / Peak mode (priority tier accepted); no Advanced tier is to be invented here.
-- Compressor needing an inner scroll at 1366x768 is acceptable.
-- Duplicate `ui-tab-<value>` ids in shared Tabs and the compressor's empty right column are polish backlog, out of scope.
+A UI review `3715c1b1-UIREVIEW-3715c1b.md` follows this task (queued with it).
+
+## Manager decisions (already made in 3715c1a)
+- Warning icon uses the shared `help` Icon in `ui-hint ui-tone-warn`, wrapped in the shared Tooltip, focusable (tabIndex 0, aria-label = tooltip text); no new control or icon added to the library.
+- Device backend prop wins over the backend reported by the last ping.
+- Shared mode stays the default backend; hardware inserts are never hidden there.

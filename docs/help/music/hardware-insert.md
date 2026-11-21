@@ -14,6 +14,8 @@ Add it from **+ Insert** in **Effects on <track>** (pick **Hardware insert**). O
 
 **Use an exclusive-mode or ASIO device for hardware inserts.** With **WASAPI (shared)**, Windows mixes the app with other sounds, and the delay between output and input can change from one click to the next (on a Scarlett Solo it moved by up to 441 samples and some clicks were lost). The editor shows a warning icon next to **Ping** while the device runs in shared mode; point at it or focus it to read *Shared mode can shift the round trip; exclusive or ASIO recommended*. Hardware inserts still work in shared mode, but the compensation may be off. Choose **WASAPI (exclusive)** or **ASIO** in Settings › Audio & MIDI and ping again.
 
+![Effects on Guitar in the Light theme, device open in WASAPI shared mode at 48 kHz: next to Ping the focused warning icon shows the tooltip "Shared mode can shift the round trip; exclusive or ASIO recommended", and below it the round trip measured at 44.1 kHz gets the warning "Measured at 44.1 kHz; the device runs at 48 kHz. Ping again."](images/hardware-insert-shared-warning.png)
+
 | Control | What it does |
 |---|---|
 | **Send to** (Outputs 1-2 … 31-32; Mono: Output 1 … 32) | Where the track's sound leaves the interface. **Outputs 1-2** are usually your speakers: the send is then heard there too (the picker says so). |
@@ -41,6 +43,6 @@ Checked on every build (native test "R12b-hardware-inserts", 0, 1 and 3 mixer th
 
 - The pickers list channel numbers, not the interface's own channel names.
 - Ping and the hardware path were tested with the engine's simulated cable and on a Focusrite Scarlett Solo (3rd gen) with a cable from an output straight back to an input (no gear): in WASAPI exclusive mode every ping gave the same round trip and a real-time bounce lined up exactly; in WASAPI shared mode the pings disagreed (see above). A ping through real outboard gear has not been measured yet.
-- The warning icon appears as soon as the editor knows the device runs in shared mode; in the current Music Studio that is after the first Ping.
+- The warning icon and the sample-rate check follow the open audio device: they show as soon as the editor opens, no Ping needed. With no device open the editor goes by the backend and rate of the last Ping.
 - The export does not contain the gear's sound (see above).
 - Music Studio is behind the development `musicStudio` flag.

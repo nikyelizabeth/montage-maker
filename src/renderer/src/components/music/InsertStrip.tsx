@@ -29,6 +29,7 @@ import { readMusic } from '../../../../shared/music/model'
 import { MusicUxLevelSwitch } from './MusicUxLevelSwitch'
 import { insertUsesProSettings, showModifiedIndicator } from './musicUxLevels'
 import { useMusicUxLevel } from './musicUxLevelStore'
+import { useOpenDevice } from './useOpenDevice'
 import './insertStrip.css'
 
 /**
@@ -39,6 +40,8 @@ import './insertStrip.css'
 export function InsertStrip({ target, name, inserts, sampleRate = 48000, initialOpen = null }: { target: string; name: string; inserts: MusicInsert[] | undefined; /** Project rate in Hz (EQ curve near Nyquist). */ sampleRate?: number; /** Insert id whose editor starts open (the chip that was clicked). */ initialOpen?: string | null }): React.JSX.Element {
   const chain = inserts ?? []
   const level = useMusicUxLevel()
+  // open device (read only): the hardware insert's shared-mode icon and rate check need no ping first
+  const device = useOpenDevice()
   const [open, setOpen] = useState<string | null>(initialOpen)
   const [notice, setNotice] = useState('')
   useEffect(() => { setOpenFx(target, open); return () => setOpenFx(target, null) }, [target, open])
@@ -112,6 +115,8 @@ export function InsertStrip({ target, name, inserts, sampleRate = 48000, initial
                 onShowLane={(key) => showInsertLane(target, ins, key)}
                 hasLane={(key) => hasInsertLane(target, ins.id, key)}
                 keySource={keyed?.picker}
+                deviceRate={device?.sampleRate}
+                deviceBackend={device?.backend}
               >
                 {ins.type === 'parametricEq' ? (
                   <EqCurve params={fullParams(ins.type, ins.params)} rate={sampleRate} owner={name} onCommit={(params, l) => send(changeInsert(chain, ins.id, { params }), l)} />
