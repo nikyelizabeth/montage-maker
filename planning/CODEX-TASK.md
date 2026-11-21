@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: (this commit) CAP-record-ui cp1b: real user-chosen screen broker in index.ts (desktopCapturer + explicit dialog); typecheck, lint:boundaries, capture-record-ipc (5/5) pass
-Done: cp1 (IPC + dev flag + test), cp1b (broker wired, dark behind dev flag; lint fix earlier)
-Next action: cp2 Library destination for the finished journal + recovery prompt (kill/lock fixture test), then cp3 indicator/Stop UI, help page, full npm test + build.
+Last commit: (this commit) CAP-record-ui cp2: capture:library + capture:discard IPC (main side); typecheck, lint:boundaries, capture-record-ipc (8/8) pass
+Done: cp1, cp1b, cp2 main-side (Library listing of finished captures, recoverable list, explicit discard, kill + locked-profile fixture tests). Renderer Library view/recovery prompt UI goes with cp3.
+Next action: cp3 renderer: recording indicator + Stop, Library list + recovery prompt (docs/spec/ux-guidelines.md, shared components, registry), preload bridge for capture:* channels, help page docs/help/capture/*, harness shots, full npm test + build.
 Failing: none
 Files in progress (uncommitted): none
 

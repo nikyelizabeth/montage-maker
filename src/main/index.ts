@@ -2494,7 +2494,8 @@ function registerIpc(): void {
         const picked = screens[r.response]
         return picked ? { id: picked.id, kind: 'monitor' as const, label: picked.name, grant: 'granted' as const } : null
       },
-      scan: () => captureStore.scan()
+      scan: () => captureStore.scan(),
+      discard: (id) => captureStore.discardCapture(id)
     })
     for (const ch of CAPTURE_CHANNELS) handle(ch, captureHandlers[ch])
   }

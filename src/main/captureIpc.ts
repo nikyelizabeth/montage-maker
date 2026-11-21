@@ -16,13 +16,18 @@ export interface CaptureIpcDeps {
   brokerSource: () => Promise<CaptureSource | null>
   /** Interrupted captures found on disk (journal state recording/paused). */
   scan: () => Promise<CaptureScan[]>
+  /** Removes one capture; only called for an explicit user request on a non-active capture. */
+  discard: (id: string) => Promise<void>
 }
+
+/** What the Library shows for a finished capture: labels and counts only, never bytes or paths. */
+export interface LibraryCapture { id: string; label: string; createdAt: number; chunks: number; protected: boolean; locked: boolean; problems: string[] }
 
 export const MAX_CHUNK_BYTES = 8 * 1024 * 1024
 
 type Fn = (e: unknown, ...args: unknown[]) => unknown
 
-export const CAPTURE_CHANNELS = ['capture:state', 'capture:start', 'capture:chunk', 'capture:pause', 'capture:resume', 'capture:stop', 'capture:recoverable'] as const
+export const CAPTURE_CHANNELS = ['capture:state', 'capture:start', 'capture:chunk', 'capture:pause', 'capture:resume', 'capture:stop', 'capture:recoverable', 'capture:library', 'capture:discard'] as const
 
 export function createCaptureHandlers(d: CaptureIpcDeps): Record<(typeof CAPTURE_CHANNELS)[number], Fn> {
   function gate<T>(fn: () => Promise<T> | T): () => Promise<T> {
@@ -61,6 +66,21 @@ export function createCaptureHandlers(d: CaptureIpcDeps): Record<(typeof CAPTURE
       source = null
       return { ...view(), journal }
     }),
-    'capture:recoverable': gate(async () => (await d.scan()).filter((s) => s.journal && s.journal.state !== 'stopped').map((s) => ({ id: s.id, journal: s.journal, problems: s.problems, locked: s.locked })))
+    'capture:recoverable': gate(async () => (await d.scan()).filter((s) => s.journal && s.journal.state !== 'stopped').map((s) => ({ id: s.id, journal: s.journal, problems: s.problems, locked: s.locked }))),
+    'capture:library': gate(async (): Promise<LibraryCapture[]> =>
+      (await d.scan())
+        .filter((s) => s.journal?.state === 'stopped')
+        .map((s) => ({
+          id: s.id, label: s.journal!.sourceLabel, createdAt: s.journal!.createdAt, chunks: s.journal!.chunks ?? 0,
+          protected: s.journal!.protected, locked: s.locked, problems: s.problems
+        }))
+        .sort((a, b) => b.createdAt - a.createdAt)),
+    'capture:discard': async (_e, id: unknown, userInitiated: unknown) => {
+      if (!d.enabled()) throw new Error('Recording is not available.')
+      if (userInitiated !== true || typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) throw new Error('Invalid request.')
+      if (d.controller.captureId === id) throw new Error('Stop the recording before discarding it.')
+      await d.discard(id)
+      return { ok: true }
+    }
   }
 }
