@@ -1,4 +1,4 @@
-﻿2026-11-21 | VERIFY-installer-live-dev | Agent: cursor | none | waiting | Depends 1.6.22 cut unmet (no v1.6.22 release; R-release-1.6.22 parked/blocked); 685 dirty entry paths left untouched; no build/install
+﻿2026-11-21 | VERIFY-installer-live-dev | Agent: cursor | ee1d91804 | waiting | Depends 1.6.22 cut unmet (no v1.6.22 release; R-release-1.6.22 parked/blocked); 685 dirty entry paths left untouched; no build/install
 2026-11-21 | FIX-REVIEW-1.6.22-ml-keyframed-panel | Agent: Claude | (this commit) | done | panel keyframed masks export per frame (PNG sequence); layers left as-is (preview does not animate them), notice narrowed to layers; masks/panelEdges/layers 46/0 fail
 2026-11-21 | FIX-REVIEW-1.6.22-ml-keyframed-export | Agent: Claude | (this commit) | partial | clip keyframed masks export per frame (PNG sequence), masks.test 22/0 fail; panel/layer follow in 0900z1e
 2026-11-21 | FIX-REVIEW-1.6.22-ml-keyframed | Agent: Claude | (this commit) | partial | rounded/bordered panels keep rect+polygon masks (corner-mask multiply), masks.test 20/0 fail; keyframed export follows in 0900z1d

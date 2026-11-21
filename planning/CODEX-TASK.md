@@ -1,9 +1,9 @@
-﻿## STATE (updated 2026-11-21T12:59:00Z by cursor)
-Last commit: 0e9d275ca PREP-1.6.22: version 1.6.22, What's new Shared layers section, report (Claude)
+﻿## STATE (updated 2026-11-21T13:02:00Z by cursor)
+Last commit: ee1d91804 VERIFY-installer-live-dev: waiting on R-release-1.6.22 cut (cursor)
 Done: none (Depends unmet)
 Next action: wait for R-release-1.6.22 published, then run steps 0–6 of VERIFY-installer-live-dev
 Failing: none
-Files in progress (uncommitted): planning/reports/VERIFY-installer-live-dev.md, planning/CODEX-REPORT.md, planning/CODEX-LOG.md, planning/CODEX-TASK.md (this STATE); 685 dirty entry paths left untouched
+Files in progress (uncommitted): none (685 dirty entry paths left untouched)
 
 # Task
 
