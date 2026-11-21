@@ -1,29 +1,35 @@
-﻿# Task
+﻿## STATE (updated 2026-11-21 by Claude)
+Last commit: see git log (PREP-1.6.22)
+Done: CP1 notes, CP2 gate check, CP3 report
+Next action: runner's R-release-1.6.22
+Failing: none
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
-Id: QA-1.6.22
+Id: PREP-1.6.22
 Release: 1.6.22
 Lane: A
 Model: sonnet
 Agents: claude
-Size: large
-Depends: REVIEW-1.6.22, FIX-REVIEW-1.6.22-ml, FIX-REVIEW-1.6.22-ml-keyframed-export
-Owns: planning/reports/QA-1.6.22.md, docs/FLAKY.md (flake rows only)
-Must-not-touch: stable checkout/data; weakening security/parity tests; runner/release scripts
-Tests: npm run typecheck; npm test; npm run build; npm run build:native + test:native if touched; npm run health:check; npm run qa:ui -- --matrix=pr (blocking); journeys relevant to compositing/layers; hardware via hw.ps1 when needed
-Patent: none beyond feature tasks
+Size: small
+Depends: QA-1.6.22, FIX-REVIEW-1.6.22-ml-keyframed-export
+Owns: docs/whats-new / release notes for 1.6.22, planning/reports/PREP-1.6.22.md, version bump files only as release-auto expects
+Must-not-touch: stable checkout/data; publishing by hand; runner/release-auto internals except documented prep inputs; **NO live install/uninstall** (manager hold) â€” static installer checks only; never run npm install that drops node_modules/electron/dist
+Tests: npm run typecheck; npm test; npm run build (prep evidence); static installer/package inspections only (no live install/uninstall)
+Patent: none
 
 # Goal
-Release QA for 1.6.22 Shared layers first slice: LAY-contract, blend, masks (+ garbage mattes), luma key, adjustment layers, PiP/split templates, shot match (C3 reuse). Result: done only with no critical/high open. Hardware lacking = â€œuntestedâ€, not a blocker unless it hides critical/high risk.
+Prep 1.6.22 for release-auto: whatâ€™s new / release notes covering Shared layers first slice (layer contract, blends, masks/garbage mattes, luma key, adjustment layers, PiP/split templates, shot match via C3); confirm QA Result done and no critical/high; gather one-line notes from feature tasks. Static installer checks only.
 
 # Acceptance
-- Quote real command output/counts; record flakes in FLAKY.md.
-- qa:ui pr matrix blocking failures = high.
-- Confirm every compositing feature has preview/export parity evidence; GPU compositor not required for pass.
-- Confirm depth/relight/NR/rolling-shutter/hyperlapse **not** claimed shipped.
-- Report lists journey status first.
+- Release notes truthful (no mock features); deferred depth/relight/NR/rolling-shutter/hyperlapse/chroma/Capture/Documents stated as not in this cut if UI could imply them.
+- Confirm GPU compositor not shipped as production path.
+- PREP report green before R-release.
+- No live install/uninstall performed by the agent.
 
 # Checkpoints
-1. Run typecheck, full test, build, health.
-2. qa:ui pr + relevant harness/journeys + parity samples.
-3. Report Result done|partial with follow-ups numbered before prep if needed.
+1. Collect release notes from feature reports.
+2. Confirm QA gate + health; static package checks only.
+3. Report ready for R-release-1.6.22.
