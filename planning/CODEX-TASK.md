@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-21 by claude)
 Last commit: see git log (LIVE-blur-frame-model-pack-followup cp1)
-Done: cp1 (models.ts role live-track + yunet-2023mar pinned entry, src/shared/live/yunet.ts decoder + pickSubject, test/live-yunet.test.ts 4/4, models.test 26/26, typecheck clean, DEPENDENCIES row)
-Next action: cp1b wire a YuNet LiveTracker (ONNX session adapter returning SubjectBox via decodeYunet/pickSubject) behind the model manager; then cp2 segmentation pack decision (defer in 90-DEFERRED if no licence-clean pin), cp3 LiveWorkspace wiring + docs/help/live + report.
+Done: cp1, cp1b (src/shared/live/yunetTracker.ts + test/live-yunet-tracker.test.ts, 7/7 with live-yunet, typecheck clean), cp2 (segmentation deferred in DEFERRED-FEATURES)
+Next action: cp3 LiveWorkspace wiring + help + shot, queued as planning/queue/1200cb-LIVE-blur-frame-model-pack-wiring.md; this task is done.
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Id: LIVE-blur-frame-model-pack-followup
 Release: 1.7.0
