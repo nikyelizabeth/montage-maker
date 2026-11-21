@@ -69,7 +69,7 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
     return () => window.removeEventListener(TIMECODE_SYNC_CHANGED, reload)
   }, [reload])
   useEffect(() => { void loadMidiInputs().then(setMidi) }, [])
-  const active = s.source !== 'off' || s.leader || s.mtcLeader
+  const active = s.source !== 'off' || s.leader || s.mtcLeader || s.clockLeader
   useEffect(() => {
     if (!active) { setStatus(null); return }
     let alive = true
@@ -211,6 +211,27 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
             testId="sync-mtc-output"
           />
           <InfoTip topic="MTC output">Sends MIDI timecode at the frame rate and start offset above. Turn the output on in MIDI devices first. 23.976 is sent as 24 and 29.97 non-drop as 30, as usual for MTC.</InfoTip>
+        </div>
+      </div>
+      </div>
+      </Card>
+      <Card className="mu-sync-card">
+      <div role="group" aria-labelledby={`${ids}-clk`} data-testid="sync-clock-leader">
+      <div className="mu-sync-head">
+        <span className="mu-sync-eyebrow" id={`${ids}-clk`}>Send MIDI Clock</span>
+        <Switch label="Send MIDI Clock" hideLabel checked={s.clockLeader} onChange={(clockLeader) => update({ ...s, clockLeader })} testId="sync-clock-leader-on" />
+      </div>
+      <div className="mu-sync-grid is-3">
+        <div className="mu-sync-field">
+          <Select
+            label="Clock output"
+            value={s.clockOutputId ?? ''}
+            disabled={!s.clockLeader}
+            options={[{ value: '', label: midi?.outputs.length ? 'Choose a MIDI output' : 'No MIDI outputs found' }, ...(midi?.outputs ?? []).map(d => ({ value: d.id, label: d.name }))]}
+            onChange={(v) => update({ ...s, clockOutputId: v || null })}
+            testId="sync-clock-output"
+          />
+          <InfoTip topic="Clock output">Sends Start, Stop, Continue, song position and 24 clocks per quarter note from the project tempo while playing. Turn the output on in MIDI devices first.</InfoTip>
         </div>
       </div>
       </div>
