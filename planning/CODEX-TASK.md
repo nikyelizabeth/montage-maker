@@ -1,31 +1,39 @@
-﻿## STATE (updated 2026-11-20 by claude-opus)
-Last commit: 09303495d 1.6.22 UIREVIEW-LAY-pip-b: waiting - depends FIX-LAY-pip-review-b (in queue-hold)
-Done: none
-Next action: (waiting 2nd time, expect auto queue-hold) wait until FIX-LAY-pip-review-b (now in queue-hold) is done and LAY-pip is on develop, then do cp1-cp3.
+﻿## STATE (updated 2026-11-20 by claude)
+Last commit: (this commit) PLAN-1.8.7b queue files for slices B, C, D
+Done: checkpoints 1-5 (slice B 5099a-r, slice C 5100a-o, slice D 5101a-n incl. AE-2 g1-g3; REPORT.md coverage; numbering and Depends checks)
+Next action: none for PLAN-1.8.7b. Planner: assign R-release-B/C/D versions, move REVIEW/QA gates if wanted, write release gates 5113-5117.
 Failing: none
-Files in progress (uncommitted): none (dirty entry tree not ours)
+Files in progress (uncommitted): planning/CODEX-LOG.md (other agents' 4 lines are uncommitted; not committed by this task)
 
-# Task
+# Task: PLAN 1.8.7 follow-up - write queue files for slices B, C, D (PLAN-1.8.7 remainder)
 
-Status: ready
-Model: opus
-Agents: claude-opus
-Id: UIREVIEW-LAY-pip-b
-Release: 1.6.22
+Status: done
+Model: haiku
+Id: PLAN-1.8.7b
+Release: 1.8.7
 Lane: A
-Size: small
-Depends: FIX-LAY-pip-review-b
-Owns: planning/reports/UIREVIEW-LAY-pip-b.md, planning/reports/fidelity (review images only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Size: medium
+Depends: none
+Owns: planning/queue/ (new task files only), planning/queue-hold/ (new gate files only), planning/reports/, planning/REPORT.md
+Must-not-touch: product code, src/, native/, test/, docs/ (planning only), stable checkout/data, runner/release scripts, agents.json, queue files that already exist (do not rename or delete), queue/PAUSE
+Tests: none (planning-only task; no product tests required by the PLAN)
+Output: list of new task files, REPORT.md coverage table, updated report
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this screen; review it strictly and independently. Screen: Video studio, Advanced â€º Selection â€º Picture-in-picture Inspector section, and Layers â€º Place select. No concept board exists; review against docs/spec/ux-guidelines.md, Layout gallery / Layers Place patterns and CURRENT-RULES.
-Evidence: planning/app/shots/lay-pip-*.png (inspector, every theme, Place select, Ctrl K), docs/help/video/picture-in-picture.md, planning/reports/FIX-LAY-pip-review-b.md and planning/reports/UIREVIEW-LAY-pip.md (the first review's findings). If a needed shot is missing, take it with `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/lay-pip.mjs 1366x768`.
+Preservation: source of the remaining scope: planning/roadmap/drafts/1.8.7/508019-... through 508064-... plus 00-overview.md, source-ledger.md, validation.txt, task-index.json.
 
-UX check (owner philosophy 2026-11-08): second table for duplicate controls, look-alike buttons, priority tier, labels/tooltips, registry/Ctrl K access, next step, clutter, 1366x768 usability, keyboard/focus.
+## Context
+Slice A was written by PLAN-1.8.7 (planning/reports/PLAN-1.8.7.md): queue files 5082-5096 (feature + hygiene + review + QA) and queue-hold 5097-prep-A, 5098-R-release-A. Read that report first. Slices B-D still need queue files. The slice split is in planning/roadmap/drafts/1.8.7/00-overview.md ('Proposed split').
 
-## Checkpoints
-1. Read EVERY app shot yourself. Confirm the 4 medium findings of UIREVIEW-LAY-pip are closed.
-2. Write planning/reports/UIREVIEW-LAY-pip-b.md: verdict PASS or FAIL, difference table + usability table.
-3. Review-loop cap: this is the final review. Remaining high/medium differences go to planning/queue-hold/ as one visual-polish file, not a new fix round. Then set Status: done.
-Never change product code in this task. Commit the report (git add -f).
+## Numbered checkpoints
+1. Slice B (instruments + launcher, drafts 508018-508028 plus 508029/30/31/32/33/34/35 hygiene and gates). Write queue files numbered 5099 onward with letters where needed (e.g. 5099a) so they sort after slice A's 5098 and before the 1.8.8 PLAN at 5120. Use the same header format as planning/queue/5084-delay-reverb.md (Status: queued, Model, Id, Release: 1.8.7, Lane, Size, Depends, Owns, Must-not-touch, Tests, Output, numbered checkpoints with done-when, Manager decisions). Gate files for slice B go to planning/queue-hold/. Done when each draft in slice B has a queue file and the Depends chain links to slice A's last ids.
+2. Slice C (vocal + scoring + tempo ramps; drafts 508036-508050). Same rules. Done when every slice C draft has a queue file.
+3. Slice D (DAW import + AE-2 conditional; drafts 508051-508064). AE-2 tasks: write the decision/classify/preprocess files, but mark any file whose GO evidence is missing as `Status: queued` with a first checkpoint "record explicit deferral" (planning/reports/PROTO-adaptive-audio-scheduling.md is absent at this baseline). Do not invent a GO. Done when every slice D draft has a queue file or an explicit deferral line.
+4. Write planning/REPORT.md: one table of every queue file for 1.8.7 and the feature-inventory rows it covers (MS-1..MS-12, SW-5, AE-2, I04, T03). Done when every MS row and SW-5 has at least one task.
+5. Check numbering: no duplicate prefixes against planning/queue/ and planning/queue-hold/ (use a grep for the prefix). Done when the check output is quoted in the report.
+
+## Manager decisions
+- Do not promote anything: write queue files only with Status: queued; the runner promotes.
+- Model rules: sonnet for native/RT, security, encryption, migrations and release gates; haiku for docs/help/mechanical tasks; never opus.
+- Keep every draft's binding acceptance by pointing to its draft file lines, as slice A does.
+- Owner rules apply: no purchases, no GPL product dependency, no public release, no Stable 1.2.0 touch, tests never read planning/.
+- No "Manager stop" section exists in planning/CODEX-TASK.md at the time of writing, so follow-up queue files are allowed.
