@@ -1,47 +1,45 @@
-﻿## STATE (updated 2026-11-20T22:05 by claude-opus)
-Last commit: 817c2029c 1.6.12 mix: R12b-resampling-b cp2: record source picker (+ a5b2edca6 command map row)
-Done: cp1 (45728fe65), cp2 (817c2029c); re-promoted 2026-11-20 21:57, nothing left in scope
-Next action: none; RT soak of the record tap is in queue-hold/R12b-resampling-tap-soak-waiting.md (needs a QUIET window)
-Failing: none
+﻿## STATE (updated 2026-11-20 by claude-opus)
+Last commit: 57a22382b (before this task's commit)
+Done: D1, D2, D5, D6-measured, help; D3+D6 fix -> queue/3715c1b1aa; review -> queue/3715c1b1b
+Next action: none (task done; 3715c1b1aa then 3715c1b1b run next)
+Failing: none (full npm test exit 0 on rerun; first run exit 1, failing test not visible)
 Files in progress (uncommitted): none
+
+# Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: R12b-resampling-b
-Release: 1.6.12
+Id: 3715c1b1a-FIX-3715c1b-review
+Release: 1.6.12 follow-up (not a release blocker)
 Lane: A
-Size: medium
-Depends: R12b-resampling
-Owns: native/audio-service/src/RecEngine.h, native/audio-service/src/RtEngine.h (record tap accessors only), native/audio-service/src/Main.cpp (rec configure + callback tap only), native/audio-service/test/rec_test.cpp, src/shared/audioProtocol.ts (recConfigure source fields), src/main/audioRecording.ts, src/shared/music/recordRouting.ts, src/renderer/src/components/music/RecordInputs.tsx, src/renderer/src/components/music/RecordSourcePicker.tsx (new), test/resamplingRecord.test.ts, docs/help/music/recording.md, docs/help/COVERAGE.md, planning/app/checks/r12b-record-sources.mjs, planning/reports/R12b-resampling-b.md
-Must-not-touch: stable checkout/data; runner/release scripts; other queue files; unrelated modules
-Patent: none known
-Tests: npm run typecheck; test/resamplingRecord.test.ts + musicRecordedTakes + loopRecordTakes; npm run test:native (rec_test, test:rt); full npm test + build before last commit; RT soak in QUIET mode for the tap
+Size: small
+Depends: UIREVIEW-3715c1b
+Owns: src/renderer/src/components/music/InsertStrip.tsx (InsertEditor props only), src/renderer/src/components/music/useOpenDevice.ts, test/hardwareInsertEditor.test.tsx, docs/help/music/hardware-insert.md, docs/help/music/images/hardware-insert*.png, planning/app/checks/hw-insert-shared-warning.mjs, planning/app/shots/hw-insert-*, planning/reports/3715c1b1a-*.md; added by the reviewer for D1-D3: src/renderer/src/components/music/fx/InsertEditor.tsx (shared-mode icon in the ping row only, lines ~456-462), src/renderer/src/components/icons.tsx (add ONE `warning` glyph), test/fixtures/ui-feature-inventory.json and docs/MAP.md if regenerated
+Must-not-touch: native/audio-service/**, src/main/audioDevices.ts, the ping logic (3715c1a, src/shared/audioRoundTrip.ts), device/driver settings, any qa:ui baseline, planning/reports/fidelity/SIGNOFF.md
 
 # Goal
-Finish R12b-resampling: record a track output, a bus/aux return or the master onto an audio track (engine side + picker UI).
-Parent R12b-resampling (report planning/reports/R12b-resampling.md) delivered: the pure model src/shared/music/recordRouting.ts
-(RecordSource, checkRecordSource feedback rule, recordSourceOptions picker rows with disabled reasons, convertSamples /
-startForEngine / placementAtProjectRate) and takes at a different device rate are now added (converted placement; file keeps its rate).
+Fix the UI review findings for the hardware insert ping row (planning/reports/UIREVIEW-3715c1b.md). Function stays as it is; this is only about meaning, hit target and evidence.
+
+## Platform fit
+- Reuses: shared `Icon` set, `Tooltip` (ui/Popup), `--hit-target-min`, `ui-tone-warn` tokens.
+- Registers: nothing new (no command or panel).
+- Specialised: none.
+- New shared pattern?: no. One new glyph in the existing icon set (library addition, not a new pattern).
+- Tests: test/hardwareInsertEditor.test.tsx + typecheck; full `npm test` before the commit (icons/CSS touch, manager rule 2026-11-10 00:50).
 
 ## Checkpoints
-1. Engine record tap (senior-engineer design review first: new RT path). RtEngine publishes post-fader per-node output pointers
-   for the current block (track/bus/aux, preallocated, no allocation on the RT thread) and the master mix (mixL/mixR before the
-   monitor section). RecEngine::TrackConfig gains a source kind: device inputs (today) or an internal tap id; process() reads the
-   tap pointers for the block like input channels. While a track records the master, its own output is excluded from the mix
-   (`silenceTarget`). recConfigure carries the source per recorder track (protocol bump, old requests unchanged = inputs).
-   Done when rec_test fixtures PASS: a tone on track A recorded onto track B equals A's post-fader output sample-exact; the master
-   print equals an offline bounce of the same range (the recorder's own track silent); refused feedback configs never reach native.
-2. Input picker UI: per recording strip a source picker (shared Select from src/renderer/src/ui) listing recordSourceOptions rows,
-   disabled rows show the reason as tooltip; Ctrl K command "Record sourceâ€¦". Done when harness r12b-record-sources passes
-   (record master onto a track in an empty-input null-device session, clip added), shots mirage/light/hc 1366x768, UI self-review
-   in the report, help recording.md section "Recording a track, bus or the master" updated from "not available yet".
+1. D1 (medium) warning glyph: add a `warning` icon (triangle with "!", same stroke/size grid as the set) to `components/icons.tsx` and use it for `fx-hw-shared-warning` instead of `help`. Done when: the jsdom test asserts the shared-mode icon renders the `warning` glyph (not `help`), and the shots show a triangle that does not look like the "Custom settings ?" help button in Mirage, Light and HC.
+2. D2 (medium) hit target: the focusable icon wrapper is at least `--hit-target-min` (24 px) in both width and height, with no growth of the Ping row height (centre the glyph; use the token, no raw px). Done when: the harness check measures the icon's getBoundingClientRect â‰¥ 24x24 and the Ping row height is unchanged versus a backend with no icon (asio) in the same run; check PASS lines quoted in the report.
+3. D3 (low) tooltip placement: the tooltip must not cover the "Measured at â€¦ kHz" warning line (e.g. prefer placement above/right if the shared Tooltip supports it; do not change the Tooltip component's default for other callers). Done when: the harness check asserts the tooltip rect does not intersect the rate-warning element in all three themes.
+4. D5 (low, evidence) 150 %: add an optional scale argument to planning/app/checks/hw-insert-shared-warning.mjs (zoom factor via the existing harness pattern used by other checks) and shoot Mirage/Light/HC at 1366x768 150 %. Done when: shots exist, are Read, and the rate warning wraps inside the editor with nothing clipped.
+5. D6 (low) Light contrast: measure the warn text colour against the insert panel background in Light (computed styles in the harness). Done when: the ratio is in the report; if below 4.5:1, use the existing `--state-error-text`-style warn text token if one exists, otherwise record it as a follow-up (no new token in this task).
+6. Help: update docs/help/music/hardware-insert.md wording if it describes the icon as "?" and refresh docs/help/music/images/hardware-insert-shared-warning.png via `npm run help:shot`. Then typecheck, full `npm test`, `npm run build`, `npm run docs:map` if needed, commit.
 
-## Manager decisions
-- Master print silences the target track only (not its sends' destinations); a bus the target already feeds is refused (no
-  "allow feedback" option).
-- Resampling of a take recorded at a different device rate stays in the decoder (FFmpeg swresample, LGPL, already in both
-  profiles); no new resampler code on the RT thread.
+D4 (raw status sentence vs `Notice`) is NOT in scope: kept consistent with the existing "Not compensated" line (reviewer decision).
 
-## Manager decision (2026-11-21 05:59 UTC) - overrides the RT soak step
-Do NOT run any real-device / QUIET soak now (owner not present). QUIET released. Finish the code + null-device/automated tests only, then write Result: done for that part and queue `planning/queue-hold/<this-task>-device-soak-owner.md` (Status: ready, Overlap-ok: yes) for an owner-attended session. Do not create planning/QUIET again.
+A new UI review `3715c1b1b-UIREVIEW-3715c1b1a.md` (Opus, template planning/templates/UIREVIEW-TEMPLATE.md) must follow this task; the builder queues it with this commit. Review-loop cap: this is the one fix round; further differences go to queue-hold.
+
+## Manager decisions (already made)
+- Reviewer: adding one `warning` glyph to the shared icon set is a small compliant library addition, no gate.
+- Earlier (3715c1a/b): Tooltip + focusable icon with aria-label = tooltip text; device backend prop wins over the last ping's backend; shared mode stays the default backend; hardware inserts never hidden in shared mode.

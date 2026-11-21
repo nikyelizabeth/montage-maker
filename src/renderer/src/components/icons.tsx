@@ -47,6 +47,8 @@ const PATHS = {
   captures: 'M2 5h3l1.5-1.5h3L11 5h3v8H2zM8 7.2a2.3 2.3 0 1 1 0 4.6 2.3 2.3 0 0 1 0-4.6z',
   folderAdd: 'M2 4h4l1.5 2H14v7H2zM8 7.5v4M6 9.5h4',
   help: 'M6 6a2 2 0 1 1 2.8 1.8c-.5.3-.8.7-.8 1.2v.5M8 12h.01',
+  /** Warning: a triangle with "!" (status warnings; never the help "?"). */
+  warning: 'M8 2.2 14.3 13.3H1.7zM8 6.3v3.3M8 11.4h.01',
   /** Preview "+ Add panel": a frame with a plus (readable in every theme, including Light). */
   panelAdd: 'M3 3h10v10H3zM8 5.5v5M5.5 8h5',
   /** Preview "Draw panel": a dashed frame suggesting drag-to-draw. */

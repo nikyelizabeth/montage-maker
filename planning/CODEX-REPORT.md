@@ -1,13 +1,12 @@
-# R12b-meter-prefader-signal
+# 3715c1b1a-FIX-3715c1b-review
 
-Journey status: Music Studio › mix: strips can be metered pre-fader (live while muted or at -inf), mastering scopes proven with a real signal, both meter surfaces in Ctrl K; no journey stage regressed.
+Journey status: Music Studio › mixer › hardware insert unchanged in function; the shared-mode icon now reads as a warning and meets the hit target. No journey stage regressed.
 
 Agent: claude-opus
 Result: done
 
-Full report: planning/reports/R12b-meter-prefader-signal.md
+- D1 warning glyph (icons.tsx `warning`), D2 24x24 hit target (token), D5 150 % shots: fixed; harness 18/18 PASS at 1366x768 100 % and 150 %; hardwareInsertEditor 5/5; typecheck clean; build OK; full npm test exit 0 on rerun (first run exit 1, failing test not visible in truncated output).
+- D3 (tooltip covers rate warning) and D6 (Light warn text 3.47:1) measured; fixes need shared Tooltip/token files outside Owns → planning/queue/3715c1b1aa-FIX-hw-insert-tooltip-side-warn-contrast.md.
+- Review queued: planning/queue/3715c1b1b-UIREVIEW-3715c1b1a.md.
 
-- All four checkpoints were already committed in an earlier session: cp1 403824caa (engine pre-fader meter, test:rt ALL PASSED), cp2 90c70c2ce (UI pre tap), cp4 899131c32 (Ctrl K), cp3 9afc239e7 (harness 22/22 with live values, help shots). That session ended before setting Status/log.
-- This session: closed the task. The one open item, the QUIET soak analysis-on vs off, could not run: lane B was active (LANE-B-ON, AGENT-LOCK-B, no LANE-B-IDLE). Queued as planning/queue/3711ac-R12b-meter-prefader-soak.md.
-- No code changed this session, so no tests were re-run; test evidence is in the full report (verbatim counts from the earlier session).
-- Entry tree had unrelated dirty paths (harness shots, docs/FLAKY.md, docs/HEALTH.md, journeys results, two untracked files); not committed.
+Full report: planning/reports/3715c1b1a-FIX-3715c1b-review.md
