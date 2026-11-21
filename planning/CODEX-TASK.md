@@ -1,36 +1,49 @@
-﻿## STATE (updated 2026-11-21T13:04:00Z by cursor)
-Last commit: 639d04499 VERIFY-installer-live-dev: 2nd waiting — R-1.6.22 cut still not published (cursor)
-Done: none (Depends unmet — 2nd waiting re-check)
-Next action: wait for R-release-1.6.22 published (release-result currently STOPPED: stable app running), then run steps 0–6
+﻿## STATE (updated 2026-11-21 by claude, checkpoint 1 + first slice of 2)
+Last commit: 8a0cc227a VERIFY-installer-live-dev: record waiting STATE sha (cursor) (CAP-record-core commit follows this one)
+Done: checkpoint 1 (ledger audited, CAP-contract Result: done); checkpoint 2 slice: src/shared/capture.ts state machine, src/main/captureStore.ts writer/recovery, test/capture-record-core.test.ts (6 pass)
+Next action: Wire a real source (Chromium display-media grant brokered in main) and encoder chunks into CaptureWriter + Library/jobs destination, indicator UI + Stop, help, then final full test + build.
 Failing: none
-Files in progress (uncommitted): none (684 dirty entry paths left untouched)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: ready
 Overlap-ok: yes
-Id: VERIFY-installer-live-dev
-Release: 1.6.22
+Id: CAP-record-core
+Release: 1.6.23
 Lane: A
-Model: opus
-Agents: cursor,claude-opus
-Size: small
-Depends: 1.6.22 cut (R-release-1.6.22 published first)
-Owns: planning/reports/VERIFY-installer-live-dev.md, dist-dev/ (build output only)
-Must-not-touch: %LOCALAPPDATA%\Programs\Montage Maker (owner's stable install), %APPDATA%\Montage Maker Stable, any registry key of com.montagemaker.app (stable), dist/, the release repo (NO --upload, NO publish), hardware settings, the owner's open apps
+Model: sonnet
+Agents: claude,claude-opus
+Size: medium
+Owner-present: yes
+Depends: CAP-contract
+Owns: capture-source registration + recorder start/stop/pause where supported; recording indicator + immediate Stop; path-B writer/segment/recovery via existing jobs/encrypted Library; docs/help/capture/*; tests with null-device dry-run; narrow symbols at activation from CAP-contract ledger
+Must-not-touch: stable checkout/data; runner/release scripts; queues; OBS/libobs; ASIO/AAX; purchases; second capture pipeline; DAW RT thread waits; I06 self-approval; hardware/driver settings
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/capture-record-core*.test.ts (create or map at checkpoint 1); full npm test + build before final; recording-safety never quarantined; hw.ps1 only when Owner-present
+Patent: Aâ€“E user-initiated only
 
 # Goal
-OWNER APPROVED (2026-11-21 04:12 PT, in chat, to the manager) ONE live installer test using the separate DEV identity (appId com.montagemaker.app.dev, productName "Montage Maker Dev"), which cannot collide with the owner's stable install. Verify the NSIS guard (build/installer.nsh) and the vault on a real install. Use ONLY the dev identity. Never private-dev (it shares the stable identity) and never the stable Setup.
+Ship Capture recording core (LC-1..6 / CC-5 merge, privacy CC-6): monitor/window/region sources via existing OS/Chromium grants (no silent capture); start/stop/(pause); unmistakable recording indicator + immediate Stop; crash/interrupt recovery; destinations to Library/project without surprise Timeline insert; isolated from DAW RT. Dry-run/null-device path for CI; real-device evidence only when Owner-present.
 
-# Steps (quote output for each; any surprise -> STOP, Result: blocked, touch nothing more)
-0. PRECHECK, before building:
-   - Record path + mtime of `%LOCALAPPDATA%\Programs\Montage Maker` and `%APPDATA%\Montage Maker Stable`, and dump (read-only) the HKCU Uninstall + Software keys whose name/DisplayName contains "Montage Maker" (reg query ... /s /f "Montage Maker").
-   - If ANY "Montage Maker Dev" install is already registered (HKCU\Software\<dev APP_GUID> InstallLocation or an Uninstall entry with DisplayName "Montage Maker Dev"), STOP with Result: blocked ("owner has a Dev install; not touching it"). Also stop if a "Montage Maker Dev" process is running.
-1. Build: `node scripts/dist.mjs` (dev mode; NO --upload, NO --sign). Output in dist-dev/. Quote the installer name + SHA-256 (certutil).
-2. Install silently: `"<dev Setup>.exe" /S /D=%TEMP%\mm-verify-dev-inst` (the /D path must be the last argument). INSTALL_EXIT, exe present, resources\vault\mm-vault.exe + .sha256 present and matching.
-3. Launch the installed dev app once with MONTAGE_USER_DATA/MM_DATA under %TEMP%\mm-verify-dev-data, MM_TEST_WINDOW_MODE=desktop (desktop 2/3/4 if available), MM_KEY_VAULT unset: NEW_VAULT_COUNT=0 and VAULT_CHILD_OF_APP=0. Kill only the PID you started. Leave any pre-existing process alone.
-4. Uninstall silently: `"%TEMP%\mm-verify-dev-inst\Uninstall Montage Maker Dev.exe" /S _?=%TEMP%\mm-verify-dev-inst`. UNINSTALL_EXIT. Then remove the temp inst/data folders you created.
-5. POSTCHECK: the same paths, mtimes and registry dump as step 0. OWNER_PROGRAMS_MTIME_UNCHANGED=True, OWNER_STABLE_MTIME_UNCHANGED=True, stable registry keys identical. Any difference -> report HIGH at once.
-6. Guard check (static + harmless): quote build/installer.nsh customInit and confirm (from the step 0/5 registry dumps) that the dev install registered only under the dev keys.
+# Acceptance
+- Explicit user action + OS permission; revoke/disconnect pauses with notice â€” never silently records the wrong area.
+- Protected captures encrypted at rest; no plaintext temp/shared-cache; no protected-profile / Private Browsing URL leakage; lock revokes pixels.
+- Recovery retains recoverable segments; never delete the only copy; kill/lock fixtures pass.
+- Help + COVERAGE + harness shots; unfinished controls stay dark.
+- No GPL/libobs; E05 EXPERIMENT; I06 blocked without G-CAPTURE owner record.
 
-Result: done with all PASS lines quoted; otherwise blocked/HIGH.
+# Checkpoints
+1. Audit CAP-contract ledger; name Owns/tests/fixtures; null-device harness design. Done when no verified work repeated.
+2. Implement smallest missing writer/controller/indicator slice. Done when acceptance tests quote real output; CI dry-run green.
+3. Help/shots + typecheck + targeted + final full test/build; Owner-present real run optional evidence only â€” never claim untested hardware.
+
+# Manager decisions
+- Path B + Chromium fallback OK without implying I06.
+- Real matrix stays in queue-hold CAP-HW-owner (see 90-DEFERRED).
+
+## Manager note (2026-11-21 06:42 UTC)
+The owner is NOT present unless planning/OWNER-PRESENT exists and is dated today. Without it: dry-run/null-device only; never start a real screen/game/webcam/audio capture; never create planning/QUIET for a device soak. Record "real-device evidence deferred (owner not present)" and finish.
+
+
+## Runner 2026-11-20T22:47:59: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+
