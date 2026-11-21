@@ -25,7 +25,10 @@ export function renderMathHtml(body: MathDocumentBody): MathRenderResult {
       throwOnError: false,
       displayMode: body.displayMode,
       output: 'html',
-      strict: 'ignore'
+      strict: 'ignore',
+      trust: false,
+      maxExpand: 1000,
+      maxSize: 50
     })
     return { ok: true, html }
   } catch (e) {

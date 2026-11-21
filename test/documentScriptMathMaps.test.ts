@@ -155,6 +155,15 @@ test('math document body + KaTeX render', () => {
   assert.ok(html.html.length > 0)
 })
 
+test('math render never emits links or images for href / includegraphics (trust:false)', () => {
+  for (const latex of ['\\href{https://example.com}{x}', '\\includegraphics{https://example.com/a.png}', '\\url{https://example.com}']) {
+    const r = renderMathHtml({ latex, displayMode: false } as never)
+    assert.ok(!/<a[\s>]/i.test(r.html), `no anchor: ${latex}`)
+    assert.ok(!/<img[\s>]/i.test(r.html), `no image: ${latex}`)
+    assert.ok(!/href=/i.test(r.html), `no href: ${latex}`)
+  }
+})
+
 test('viewers and tree include script, mind-map, math', () => {
   assert.equal(safeViewerFor({ kind: 'script-document', format: 'script', readOnlyProject: false }).mode, 'edit-text')
   assert.equal(safeViewerFor({ kind: 'mind-map', readOnlyProject: false }).mode, 'edit-mind-map')

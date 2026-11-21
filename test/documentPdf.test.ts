@@ -124,6 +124,25 @@ test('form fill unavailable is honest; filled fields bake when AcroForm exists',
   assert.notEqual(baked.workingBase64, b64)
 })
 
+test('protected project: PDF bytes never appear as plaintext in the sealed file', async () => {
+  const { Keyring } = await import('../src/main/keyring')
+  const { sealProject, openEnvelope } = await import('../src/main/projectFile')
+  const k = new Keyring()
+  k.setKdf({ N: 1024, r: 8, p: 1 })
+  const { record } = await k.create('project', 'project pass 01')
+  const key = k.keyFor(record.id)!
+  const bytes = await createBlankPdfBytes('Secret PDF 5521')
+  assert.equal(Buffer.from(bytes).subarray(0, 5).toString('latin1'), '%PDF-', 'fixture is a PDF')
+  const b64 = Buffer.from(bytes).toString('base64')
+  const project = { version: 4, media: [], documents: { pdf: { originalBase64: b64, workingBase64: b64 } } }
+  const text = JSON.stringify(sealProject(key, record, project))
+  assert.ok(!text.includes('%PDF'), 'no plaintext %PDF header')
+  assert.ok(!text.includes('JVBERi'), 'no base64 %PDF header')
+  assert.ok(!text.includes(b64.slice(0, 40)), 'no base64 body')
+  const back = openEnvelope(key, JSON.parse(text)) as typeof project
+  assert.equal(back.documents.pdf.workingBase64, b64)
+})
+
 test('create / annotate / setPdf / delete PDF documents with undo ops', async () => {
   const pdf = await createBlankPdfBody({ name: 'demo.pdf' })
   let block = emptyProjectDocuments(legacy)
