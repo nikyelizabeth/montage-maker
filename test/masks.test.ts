@@ -6,7 +6,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import ffmpegStatic from 'ffmpeg-static'
 import sharp from 'sharp'
-import { drawnMaskSteps, ensureMaskPng } from '../src/main/maskPng'
+import { drawnMaskSteps, ensureMaskPng, ensureMaskSequence } from '../src/main/maskPng'
 import { cornerMask } from '../src/main/panelEdgesGraph'
 import { sceneGraph } from '../src/main/sceneGraph'
 import { DEFAULT_RENDER_SETTINGS } from '../src/shared/types'
@@ -33,6 +33,7 @@ import {
   masksActive,
   masksCachePart,
   masksGeQCapable,
+  sampleMasksAt,
   samplePrimaryMask,
   setMasks,
   stackCoverageAt,
@@ -323,6 +324,57 @@ test('export notices: keyframed mask values are warned about, plain static rect 
   assert.deepEqual(maskExportGaps([defaultRectMask()], kf), { shape: false, keyframed: true })
   assert.deepEqual(maskExportGaps([defaultRectMask()], {}), { shape: false, keyframed: false })
   assert.deepEqual(maskExportGaps(undefined, kf), { shape: false, keyframed: false })
-  const a = { layers: [], scenes: [{ panels: [{ clips: [{ masks: [defaultRectMask()], kf }] }] }] } as unknown as Arrangement
+  const a = { layers: [], scenes: [{ panels: [{ masks: [defaultRectMask()], kf, clips: [] }] }] } as unknown as Arrangement
   assert.deepEqual(arrangementMaskExportNotices(a), [MASK_EXPORT_NOTICE_KEYFRAMED])
+  // Clip masks are exported per frame now, so a keyframed clip mask raises no warning.
+  const c = { layers: [], scenes: [{ panels: [{ clips: [{ masks: [defaultRectMask()], kf }] }] }] } as unknown as Arrangement
+  assert.deepEqual(arrangementMaskExportNotices(c), [])
+})
+
+// FIX-REVIEW-1.6.22-ml-keyframed-export: animated mask values export as a per-frame gray PNG sequence.
+test('animated mask: ensureMaskSequence writes one PNG per frame equal to the preview sample at three frames', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mm-maskseq-'))
+  try {
+    const list: VectorMask[] = [{ ...defaultRectMask(), feather: 0, x: 0.1, y: 0.1, w: 0.4, h: 0.8 }]
+    const kf = { maskX: [{ t: 0, v: 0.05, e: { k: 'linear' as const } }, { t: 1, v: 0.55, e: { k: 'linear' as const } }] }
+    const fps = 10
+    const pattern = await ensureMaskSequence(dir, list, kf, 11, fps, 64, 36)
+    assert.match(pattern, /mask_%05d\.png$/)
+    const d = drawnMaskSize(64, 36)
+    const frame = (i: number): string => pattern.replace('%05d', String(i).padStart(5, '0'))
+    for (const i of [0, 5, 10]) {
+      const got = await sharp(frame(i)).extractChannel(0).raw().toBuffer()
+      const want = drawMaskGray(d.w, d.h, sampleMasksAt(list, kf, i / fps)!)
+      assert.deepEqual(Uint8Array.from(got), Uint8Array.from(want), `frame ${i} equals the preview sample`)
+    }
+    const first = await sharp(frame(0)).extractChannel(0).raw().toBuffer()
+    const last = await sharp(frame(10)).extractChannel(0).raw().toBuffer()
+    assert.notDeepEqual(Uint8Array.from(first), Uint8Array.from(last), 'first and last frame differ')
+    const steps = ffDrawnMaskSteps(pattern, 64, 36, 'k', fps)
+    assert.match(steps, /movie=filename=.*mask_%05d\.png:f=image2:format_opts=framerate=10/)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('FFmpeg: animated mask sequence moves the opaque window between the first and last frame (smoke)', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'mm-maskseq2-'))
+  try {
+    const list: VectorMask[] = [{ ...defaultRectMask(), feather: 0, x: 0, y: 0, w: 0.4, h: 1 }]
+    const kf = { maskX: [{ t: 0, v: 0, e: { k: 'linear' as const } }, { t: 0.5, v: 0.6, e: { k: 'linear' as const } }] }
+    const pattern = await ensureMaskSequence(dir, list, kf, 6, 10, 64, 64)
+    const graph = `color=c=white:s=64x64:r=10:d=0.6,${ffDrawnMaskSteps(pattern, 64, 64, 'q', 10)},format=rgba`
+    const r = spawnSync(FFMPEG_BIN, ['-y', '-filter_complex', graph, '-frames:v', '6', path.join(dir, 'o_%02d.png')], { encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr?.slice(-600))
+    const alpha = async (n: number, x: number): Promise<number> => {
+      const { data, info } = await sharp(path.join(dir, `o_0${n}.png`)).ensureAlpha().raw().toBuffer({ resolveWithObject: true })
+      return data[(32 * info.width + x) * info.channels + 3]!
+    }
+    assert.equal(await alpha(1, 10), 255, 'frame 0: window on the left')
+    assert.equal(await alpha(1, 56), 0, 'frame 0: right side hidden')
+    assert.equal(await alpha(6, 10), 0, 'last frame: left hidden')
+    assert.equal(await alpha(6, 56), 255, 'last frame: window moved right')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

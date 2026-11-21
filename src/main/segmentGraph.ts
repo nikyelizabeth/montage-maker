@@ -8,7 +8,7 @@ import { userLutKeyPart } from '../shared/colour/clipUserLut'
 import { lookKey, type FilterStep } from '../shared/montage/effects'
 import { ffLook, FILTER_PIPELINE, originalLook } from '../shared/montage/filters'
 import { keyCachePart } from '../shared/montage/keyOps'
-import { masksCachePart } from '../shared/montage/maskOps'
+import { hasMaskKeyframes, masksCachePart } from '../shared/montage/maskOps'
 import type { Clip } from '../shared/timeline'
 import type { Flip, RenderSettings } from '../shared/types'
 import type { HdrSettings } from '../shared/color'
@@ -90,6 +90,11 @@ function itemKeyParts(clip: Clip, color?: ColorInfo): string[] {
   // LAY-masks: masked clips must not share an unmasked segment cache entry.
   const mk = masksCachePart(clip.masks)
   if (mk) out.push(`masks:${mk}`)
+  // Animated mask values export one PNG per frame: the keys are part of the picture.
+  if (mk && hasMaskKeyframes(clip.kf)) {
+    const mkf = Object.fromEntries(Object.entries(clip.kf ?? {}).filter(([k]) => k.startsWith('mask')))
+    out.push(`maskkf:${JSON.stringify(mkf)}`)
+  }
   // Visual keyframes (K1c): the keys and the transform's version decide the picture.
   const vk = visualKeyframes(clip.kf)
   if (vk) out.push(`kfv:${KFV_VERSION}:${JSON.stringify(vk)}`)

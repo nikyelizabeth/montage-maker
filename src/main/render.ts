@@ -34,7 +34,7 @@ import { getMeta, metaCodecs, putMeta } from './metaCache'
 // `eventChain`, shared with loudness measure — see shared/montage/clipLoudness.ts for order.
 import { mixAudio } from './mix'
 import { blendedMpf, chainCount, presetClipName } from './overlayMerge'
-import { ensureMaskPng } from './maskPng'
+import { ensureMaskPng, ensureMaskSequence } from './maskPng'
 import { layersPlan, overlayPaths, prepareOverlays, type OverlayPlan } from './overlays'
 import { audioEvents, audioMix, isLegacyMix } from '../shared/montage/audio'
 import { classify } from './scan'
@@ -66,7 +66,7 @@ import { sceneBaseColor, showsThrough, singleColorBackground } from '../shared/m
 import { attachGradesToTimeline } from '../shared/colour/clipGrade'
 import { attachLensToTimeline } from '../shared/colour/clipLens'
 import { attachKeysToTimeline, ffFlattenKeyed, ffLumaKeySuffix, keyActive } from '../shared/montage/keyOps'
-import { arrangementMaskExportNotices, attachMasksToTimeline, ffDrawnMaskSteps, ffMasksSuffix, masksActive, masksGeQCapable, masksNeedDrawn } from '../shared/montage/maskOps'
+import { arrangementMaskExportNotices, attachMasksToTimeline, ffDrawnMaskSteps, ffMasksSuffix, hasMaskKeyframes, masksActive, masksGeQCapable, masksNeedDrawn } from '../shared/montage/maskOps'
 import { attachUserLutsToTimeline } from '../shared/colour/clipUserLut'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
 import { ensureGradeCube } from './gradeCubes'
@@ -552,11 +552,17 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
     const maskList = seg.clip.masks
     const maskFlat = seg.pad || keyActive(seg.clip.key) ? '' : `,${ffFlattenKeyed(seg.look.background)}`
     // Polygon/Bezier: one gray PNG (same coverage as the preview) multiplied into alpha, scaled to the picture at each call.
-    const drawnPng = masksNeedDrawn(maskList) ? await ensureMaskPng(path.dirname(seg.file), maskList!, cw, ch) : ''
+    // Animated mask values (maskX|Y|W|H|Feather|Opacity keys): one PNG per output frame, sampled like the preview.
+    const animated = masksActive(maskList) && hasMaskKeyframes(seg.clip.kf)
+    const drawnPng = animated
+      ? await ensureMaskSequence(path.dirname(seg.file), maskList!, seg.clip.kf, Math.max(1, seg.play), F, cw, ch)
+      : masksNeedDrawn(maskList)
+        ? await ensureMaskPng(path.dirname(seg.file), maskList!, cw, ch)
+        : ''
     let maskCalls = 0
     const maskFx = (w: number, h: number): string =>
       drawnPng
-        ? `,${ffDrawnMaskSteps(drawnPng, w, h, `c${maskCalls++}`)}${maskFlat}`
+        ? `${animated ? `,fps=${F}` : ''},${ffDrawnMaskSteps(drawnPng, w, h, `c${maskCalls++}`, animated ? F : undefined)}${maskFlat}`
         : masksActive(maskList) && masksGeQCapable(maskList)
           ? ffMasksSuffix(maskList) + maskFlat
           : ''
