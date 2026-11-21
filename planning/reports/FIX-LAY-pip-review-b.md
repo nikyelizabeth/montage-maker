@@ -39,6 +39,11 @@ Waiting on: LAY-pip lane B merge (b5aea4847 content on develop).
 - `git log -3 --oneline lane-b`: `c6878f9c7` (runner MAP regen), `2754284eb` (LAY-pip). Not integrated on develop.
 - Result: waiting (sixth time). No independent sub-step exists: checkpoint 4 needs `addPipPanel` (lane-b only). Manager: please move this task to queue-hold or integrate lane-b; re-promoting it burns a session each time.
 
+## Seventh check (session 7, 2026-11-20, claude-opus)
+- Glob `src/renderer/src/components/PipTemplatesFields.tsx` on develop (HEAD 8a2777316): **No files found**.
+- `git log lane-b -3 --oneline`: `c6878f9c7` (runner MAP regen), `2754284eb` (LAY-pip), `37891f587`. Not integrated on develop.
+- Result: waiting (seventh time). Lane B integration of 2754284eb looks stuck (no develop merge since b5aea4847). Manager: please integrate lane-b or move this task to queue-hold; the auto-hold after two waits has not fired.
+
 ## Commits
 Only the STATE/report/log commit for this session. No code changed.
 
