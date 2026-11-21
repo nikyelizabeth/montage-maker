@@ -1,0 +1,29 @@
+Status: queued
+Overlap-ok: yes
+Id: LIVE-scenes-sources-ui
+Release: 1.7.0
+Lane: A
+Model: sonnet
+Agents: claude
+Size: medium
+Owner-present: no
+Depends: LIVE-scenes-sources
+Owns: Live workspace UI (scene list, layout picker, source rows with mute/gain/sync, program preview) behind the `liveStudio` flag; CaptureRecordIndicator reuse while Live records; mixer-tap wiring from real mic/system capture into LiveAudioTap; Live IPC channels (gated by devLiveStudioFlag); docs/help/live/*; harness shots; tests test/live-*.test.ts
+Must-not-touch: stable checkout/data; runner/release scripts; queues; OBS/libobs; ASIO/AAX; purchases; second capture pipeline; DAW RT thread waits; RTMP/network program send; hardware/driver settings; docs/automation/exposed-commands.json
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/live-*.test.ts; full npm test + build before final
+Patent: A-E user-initiated only
+
+# Goal
+Finish LS-1 on top of the shipped model/adapters: the real Live screen, still dark behind `MM_FLAG_LIVE_STUDIO`.
+
+# Done already (do not redo)
+src/shared/live/scene.ts (model, layouts, clamps), src/shared/live/audioTap.ts (drop-on-full tap, gain/mute/sync maths), src/main/liveRecord.ts (`startLiveProgram` over CaptureController/MMCAP1), `devLiveStudioFlag` + FLAGS.md row, docs/help/live/README.md (placeholder). Tests: test/live-scenes.test.ts, test/live-record.test.ts.
+
+# Checkpoints
+1. Gated IPC channels for Live (scene set load/save in the profile, start/stop program record) via createCaptureHandlers pattern. Done when an IPC test shows: dark = refused, not user-initiated = refused.
+2. Live workspace UI using shared components/tokens + ux-guidelines; indicator + one-click Stop from CaptureRecordIndicator. Done when a harness shot (all themes, 1366x768) and keyboard walk are captured and the board self-check table is in the report.
+3. Real mic/system audio into LiveAudioTap with non-blocking meters; protected-content guard; help page rewritten as a how-to with shots. Real camera/mic evidence only if Owner-present.
+
+# Manager decisions
+- Reuse CaptureController, never a second pipeline; program source stays `null` kind until a real compositor stream exists.
+- No network send; no UIREVIEW cap exceptions.

@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: (see git log) LIVE-scenes-sources cp1+cp2a scene/source/layout model
-Done: cp1 (ledger audited, planning/reports/LIVE-contract.md); cp2a pure model src/shared/live/scene.ts + test/live-scenes.test.ts (6/6 pass, typecheck clean, MAP regenerated)
-Next action: cp2b: extend CaptureController/captureIpc for Live program record (null-device), liveStudio flag in testHooks+FLAGS.md, indicator reuse; then audio tap adapter (drop-on-full), help docs/help/live, final full npm test + build.
+Last commit: (see git log) LIVE-scenes-sources cp2b record adapter + audio tap + flag
+Done: cp1; cp2a model; cp2b liveRecord.ts + audioTap.ts + MM_FLAG_LIVE_STUDIO + help placeholder (live-record 5/5, full npm test 6640 pass 0 fail, build ok)
+Next action: task closed partial; continue in planning/queue/1200a-LIVE-scenes-sources-ui.md (IPC, Live UI, real audio into tap).
 Failing: none
 Files in progress (uncommitted): none of mine (pre-existing dirty planning/shots untouched)
 
 # Task
 
-Status: ready
+Status: done
 Overlap-ok: yes
 Id: LIVE-scenes-sources
 Release: 1.7.0
