@@ -1,3 +1,5 @@
+2026-11-21 | IMM-object-model | Agent: claude | none | waiting | Depends IMM-foundation-gaps (queue/5124 still Status: queued, no report); nothing run or committed
+2026-11-21 | IMM-object-model | Agent: claude | none | waiting | Depends IMM-foundation-gaps (queue/5124 still Status: queued, no report); second waiting same Depends — runner should queue-hold; HEAD ce4992404; nothing run or committed
 2026-11-21 | IMM-calibration-model | Agent: cursor | none | waiting | Depends IMM-foundation-gaps (queue/5124 still Status: queued, no report); second waiting same Depends — runner should queue-hold; HEAD dfa990122; ~704 dirty paths untouched; nothing run or committed
 2026-11-21 | IMM-calibration-model | Agent: cursor | none | waiting | Depends IMM-foundation-gaps (queue/5124 still Status: queued, no report); HEAD a36c4e9c7; ~704 dirty paths untouched; nothing run or committed
 2026-11-21 | IMM-binaural-dsp | Agent: cursor | none | waiting | Depends IMM-HRTF-licences (queue/5128 queued, no report) and IMM-object-dsp (queue-hold, waiting on IMM-object-model); second waiting same Depends — runner should queue-hold; HEAD a36c4e9c7; ~704 dirty paths untouched; nothing run or committed
@@ -134,6 +136,8 @@
 2026-11-21 | M87-QA-A | Agent: Claude | none | waiting | Depends M87-REVIEW-A not done (queue/5095-REVIEW-A.md still queued, no report); no checks run, nothing committed
 2026-11-21 | M87-debt-B | Agent: Claude | none | waiting | Depends M87-launcher-ui not done (queue/5099k still queued); no code changed, nothing committed; read-only pre-audit notes in reports/M87-debt-B.md
 2026-11-21 | M87-debt-B | Agent: Claude | none | waiting | Depends M87-launcher-ui still not done (queue/5099k-launcher-ui.md still queued); nothing changed
+2026-11-21 | PQ8-1.8.8 | Agent: Claude | none | waiting | Depends R-release-1.8.7 not done (no 1.8.7 R-release in CODEX-LOG, package.json or HANDOFF; PLAN-1.8.7 only partial); no npm outdated/audit/update run, nothing committed; tree dirty on entry
+2026-11-21 | PQ8-1.8.8 | Agent: Claude | none | waiting | re-check: Depends R-release-1.8.7 still not done (no queue file, no log entry, package.json 1.6.22); nothing run or committed; see reports/PQ8-1.8.8.md
 2026-11-21 | M87-T03-B | Agent: Claude | none | waiting | Depends M87-help-demo-B (queue/5099m-help-demo-B.md) still queued, no report; nothing run, nothing committed
 2026-11-21 | M87-T03-C | Agent: Claude | none | waiting | Depends M87-help-demo-C (queue/5100j-help-demo-C.md) still queued; nothing run, nothing committed
 2026-11-21 | M87-T03-C | Agent: Claude | none | waiting | Re-checked: M87-help-demo-C still Status: queued; nothing run, nothing committed
@@ -149,3 +153,4 @@
 2026-11-21 | ST6a-midi-sync-engine-and-ui-wiring | Agent: Claude | 4d0732e2c | partial | MIDI Clock follower drives transport (MidiClockChase, clockChase 4/4), help section rewritten; harness shot, drift/loopback test, hardware check remain
 2026-11-21 | ST6a-midi-sync-engine-and-ui-wiring | Agent: Claude | ae28b5728 | partial | loopback/1 h drift test 3/3, help coverage regenerated, report; harness shot + native zero-alloc check remain
 2026-11-21 | ST6a-midi-sync-engine-and-ui-wiring | Agent: Claude | (this commit) | done | clock-cards harness check 5/5 + shots, test-native 126/128 pass 0 fail, midiQueue zero-alloc 1/1, full npm test 6589 pass 0 fail
+2026-11-21 | IMM-HRTF-licences | Agent: Claude | (uncommitted) | partial | own synthesised head model chosen + HrtfProvider slot; dataset licence rows unverified (no web access)

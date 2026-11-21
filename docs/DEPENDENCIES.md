@@ -30,6 +30,14 @@ electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm
 
 Add a row each time the gate is run for a release. Advisories for Electron/FFmpeg/libvips/JUCE are not covered by npm audit: check the vendor release notes manually and record them here.
 
+## HRTF sources (IMM-HRTF-licences, 2026-11-21; see docs/spec/binaural-hrtf.md)
+| Source | Code licence | Data licence | Status |
+|---|---|---|---|
+| Own synthesised spherical-head model | Ours | none | Chosen default; nothing third-party bundled |
+| libmysofa | BSD-3-Clause (unverified, no web access that day) | n/a | Not bundled; needs verification before adoption |
+| SADIE II, ITA | n/a | CC BY 4.0 (unverified) | Not bundled; needs verification |
+| MIT KEMAR, CIPIC, ARI (CC BY-SA, unverified) | n/a | unclear | Not bundled; needs owner/legal |
+
 ## Optional on-demand enhance model packs (AE-manifest, 2026-11-20)
 
 Catalogue only in `src/shared/models.ts` (`MODELS`); **not** bundled in the installer; download/verify is AE-download. Still/video enhance jobs remain deferred. Pins from `planning/research/recognition/models/{real-esrgan,rife}.md` + `measure-av/pins.json`. Proprietary-safe: no GPL model code; nothing auto-networked.
