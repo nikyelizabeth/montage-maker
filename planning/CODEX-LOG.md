@@ -1,4 +1,6 @@
-﻿2026-11-21 | VERIFY-installer-live-dev | Agent: cursor | 639d04499 | waiting | 2nd re-check: Depends 1.6.22 cut unmet (no v1.6.22; R parked/blocked; release-result STOPPED stable app running); 684 dirty paths untouched; no build/install
+﻿2026-11-21 | PERF-parallelism-64gb | Agent: Claude | 8a0cc227a | waiting | 2nd waiting: Depends 1.6.22 cut still unmet; no measurements, no code changes; move to queue-hold
+2026-11-21 | PERF-parallelism-64gb | Agent: Claude | 8a0cc227a | waiting | Depends 1.6.22 cut unmet (R-release-1.6.22 not published); no measurements, no code changes
+2026-11-21 | VERIFY-installer-live-dev | Agent: cursor | 639d04499 | waiting | 2nd re-check: Depends 1.6.22 cut unmet (no v1.6.22; R parked/blocked; release-result STOPPED stable app running); 684 dirty paths untouched; no build/install
 2026-11-21 | VERIFY-installer-live-dev | Agent: cursor | ee1d91804 | waiting | Depends 1.6.22 cut unmet (no v1.6.22 release; R-release-1.6.22 parked/blocked); 685 dirty entry paths left untouched; no build/install
 2026-11-21 | FIX-REVIEW-1.6.22-ml-keyframed-panel | Agent: Claude | (this commit) | done | panel keyframed masks export per frame (PNG sequence); layers left as-is (preview does not animate them), notice narrowed to layers; masks/panelEdges/layers 46/0 fail
 2026-11-21 | FIX-REVIEW-1.6.22-ml-keyframed-export | Agent: Claude | (this commit) | partial | clip keyframed masks export per frame (PNG sequence), masks.test 22/0 fail; panel/layer follow in 0900z1e
@@ -84,6 +86,7 @@
 2026-11-20 | PLAN-1.8.7b | Agent: claude (Haiku 5.5) | (this commit) | done | slices B 5099a-r, C 5100a-o, D 5101a-n (AE-2 as GO: g1-g3) queued; REPORT.md + reports/PLAN-1.8.7b.md; numbering and Depends checks pass; CODEX-LOG.md not committed (other agents' lines are dirty)
 2026-11-21 | CAP-record-core | Agent: claude | none | waiting | Depends CAP-contract still queued in queue-b (Status: ready); no code changed; report planning/reports/CAP-record-core.md
 2026-11-21 | CAP-record-core | Agent: claude | none | waiting | 2nd check: CAP-contract (queue-b/1000b10) still Status: ready; no code changed
+2026-11-21 | CAP-record-core | Agent: claude | 10a9116cf | partial | capture state machine + encrypted path-B writer/recovery + null-device tests (6 pass); real source, indicator UI, help, final full test/build remain
 2026-11-21 | CAP-audio-tracks | Agent: claude | none | waiting | Depends CAP-record-core not done (in queue-hold, waits on CAP-contract); no code changed; report planning/reports/CAP-audio-tracks.md
 2026-11-20 | CAP-audio-tracks | Agent: claude | none | waiting | 2nd check: CAP-record-core still not done; no code changed
 2026-11-20 | CAP-audio-tracks | Agent: claude | none | waiting | 3rd check: CAP-record-core still in queue-hold, CAP-contract still queued; no code changed
