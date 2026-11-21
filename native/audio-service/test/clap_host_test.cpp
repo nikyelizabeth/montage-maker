@@ -108,7 +108,10 @@ static void testUnit (const std::wstring& plugin, bool sandboxed, const std::wst
     int applied = 0;
     slot.onReady = [&] (HostedSlot& h) { if (h.setState (b.data(), (uint32_t) b.size()) == StateResult::Ok) ++applied; };
     const DWORD oldPid = slot.pid();
+    HANDLE oldProc = OpenProcess (SYNCHRONIZE, FALSE, oldPid);
     slot.kill();
+    // kill is asynchronous: wait for the old host to be really gone (bounded) so poll cannot see it still alive under load.
+    if (oldProc) { WaitForSingleObject (oldProc, 5000); CloseHandle (oldProc); }
     Sleep (100);
     const HostState after = slot.poll (5000, true);
     std::printf ("  after kill: %s, crashes %u, restarts %u, state re-applied %d\n", hostStateName (after), slot.crashes, slot.restarts, applied);
