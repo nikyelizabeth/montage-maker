@@ -14,4 +14,5 @@ Result: partial (follow-up: planning/queue/1200cc-LIVE-blur-frame-model-pack-fra
 ## Not done / deviations
 - Frame path (renderer -> index process -> SubjectBox) needs a new IPC surface; deferred to 1200cc with a senior-engineer design consult, so `LiveEffectsHost` still gets `tracker: null`. Auto-framing therefore still does not move the picture.
 - No harness screenshot (feature not yet observable); queued in 1200cc.
+- Runner autocheck fix (commit 5f723488d): `npm run lint:boundaries` re-run, passes ("UI layers ... ratchet ok", warnings only, pre-existing).
 - Provider placed in new file `src/main/index/yunetProvider.ts` (not in Owns list; additive, main-process only).
