@@ -42,3 +42,14 @@
 2026-11-21 | PREP-1.6.21 | Agent: Claude | n/a | waiting | Depends QA-1.6.21 is partial (health:check red); FIX 0800z2 still queued; nothing prepared
 2026-11-21 | PREP-1.6.21 | Agent: Claude | n/a | waiting | second waiting: QA-1.6.21 still partial, FIX 0800z2 still queued; report written, nothing prepared
 2026-11-21 | UIREVIEW-3715c1b | Agent: claude-opus | (this commit) | done | FAIL: 2 medium (help "?" glyph used as warning icon, focus target ~20px < 24px hit-target-min), 4 low (tooltip covers rate warning, 150% untested, Light warn contrast, raw status line kept); 6 shots Read (1366x768 + new 1440x900 harness 9/9 PASS); fix task queue/3715c1b1a-FIX-3715c1b-review.md
+2026-11-21 | P-colour-parity | Agent: claude | none | waiting | Depends P-captions-output, P-graphics, P-guests-media not done (no done log entries; P-guests-media waiting 5x); no work done, no code changed
+2026-11-21 | P-colour-parity | Agent: claude | none | waiting | 2nd waiting: P-captions-output, P-graphics, P-guests-media reports all still Result: waiting, none done; no work done, no code changed
+2026-11-21 | P-debt-flags | Agent: claude | none | waiting | Depends P-replay-save, P-macro-pads, P-guests-media not done (all reports Result: waiting, in queue-hold); no work done, no code changed
+2026-11-21 | P-debt-flags | Agent: claude | none | waiting | 2nd waiting: P-replay-save, P-macro-pads, P-guests-media reports still Result: waiting; no work done, no code changed
+2026-11-21 | P-bench-journeys | Agent: claude | none | waiting | Depends (12 P-* tasks incl. P-studio-panel, P-guests-media) all still in queue-hold, none done; no work done, no code changed
+2026-11-21 | P-bench-journeys | Agent: claude | none | waiting | 2nd waiting: same 12 Depends still in queue-hold (*-waiting.md), none done; no work done, no code changed
+2026-11-20 | P-help-onboarding | Agent: claude | none | waiting | Depends P-bench-journeys not done (its report Result: waiting, queue-hold); no work done, no code changed; worktree has 666 pre-existing dirty paths, not committed
+2026-11-20 | P-help-onboarding | Agent: claude | none | waiting | 2nd waiting: P-bench-journeys still Result: waiting (queue-hold, its 12 Depends undone); no work done, no code changed, nothing committed
+2026-11-20 | FIX-QA-1.6.21-health | Agent: Claude | 74d811176 | done | blendOps leaf (cycle fixed), layerInput/drawLayers/paintShot/runMatch/LayerInspector split; health:check OK (11 cycles, 52 high-complexity), typecheck clean, 92 related tests pass; MAP regenerated
+2026-11-20 | P-i18n | Agent: claude | none | waiting | Depends P-help-onboarding not done (queue-hold, waiting on P-bench-journeys); no work done, no code changed, nothing committed; worktree has 667 pre-existing dirty paths
+2026-11-20 | P-i18n | Agent: claude | none | waiting | 2nd waiting: P-help-onboarding still Result: waiting (queue-hold); no work done, no code changed, nothing committed
