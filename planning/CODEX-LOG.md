@@ -1,3 +1,4 @@
+2026-11-21 | FIX-REVIEW-1.6.23-capture-guard | Agent: Claude | (see git log) | done | scheduled capture needs acked editor + first-chunk watchdog; one-preload-bridge test; full npm test 6629/6640 pass, 0 fail
 2026-11-21 | VERIFY-installer-live-dev | Agent: cursor | adbe3b16d | done | Dev identity live install: SETUP SHA 3dbadccc…; INSTALL/UNINSTALL_EXIT=0; vault dark NEW_VAULT_COUNT=0; OWNER_PROGRAMS/STABLE mtimes unchanged; Dev GUID 3270c10e only
 2026-11-21 | REVIEW-1.6.23 | Agent: claude | 73f3895e0 | done | manager checks 1-5 reviewed; check 4 HIGH fixed (duplicate preload capture bridge merged); 2 MEDIUM deferred in report; typecheck clean, capture tests 25/25
 2026-11-21 | MT6-runtime-support-check | Agent: claude | 1e68a8303 | partial | support table in docs/DEPENDENCIES.md; vendor EOL dates unverified (no web access); no upgrade follow-up

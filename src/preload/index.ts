@@ -1174,7 +1174,10 @@ const api = {
     arm: (body: { mode: 'delay' | 'interval'; everyMs: number; maxFires?: number }, userInitiated: boolean): Promise<unknown> =>
       ipcRenderer.invoke('capture:arm', body, userInitiated),
     armCancel: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('capture:arm-cancel', userInitiated),
-    onScheduleFire: (cb: (payload: unknown) => void): (() => void) => listen<unknown>('capture:schedule-fire', cb)
+    onScheduleFire: (cb: (payload: unknown) => void): (() => void) => listen<unknown>('capture:schedule-fire', cb),
+    /** The editor confirms its schedule-fire listener + recording indicator are live; main starts no scheduled capture without it. */
+    scheduleAck: (): Promise<unknown> => ipcRenderer.invoke('capture:schedule-ack'),
+    scheduleUnack: (): Promise<unknown> => ipcRenderer.invoke('capture:schedule-unack')
   },
   /** Capture profiles (CAP-profiles / CP-9). Apply never starts recording — Start remains a separate action. */
   captureProfiles: {

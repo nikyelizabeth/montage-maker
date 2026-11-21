@@ -1,30 +1,30 @@
-﻿## STATE (updated 2026-11-21 by cursor)
-Last commit: 3eac2cbc7 PERF-parallelism-64gb: raise npm test concurrency to 12 and qa:ui default shards to 6 (cursor)
-Done: Host 20 CPUs / ~40 GB free. Raised test concurrency 8→12 and qa:ui default shards min(4,…)→min(6,…). Stability: 3× npm test @12 (sole fail documentPdf/pdf-lib missing, same as @8 re-baseline; ~163 s mean vs 200 s @8). 2× qa:ui (blocking 24 both; run2 696/30 matches Claude baseline). Report planning/reports/PERF-parallelism-64gb.md.
-Next action: none — task done.
-Failing: none from this change (documentPdf = missing node_modules pdf-lib, env)
-Files in progress (uncommitted): none after this commit (Owns only)
+﻿## STATE (updated 2026-11-21 by Claude)
+Last commit: see git log (FIX-REVIEW-1.6.23-capture-guard)
+Done: M1 main-side guard + watchdog, M2 preload bridge test
+Next action: none; task complete
+Failing: none
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
 Overlap-ok: yes
-Id: PERF-parallelism-64gb
+Id: FIX-REVIEW-1.6.23-capture-guard
 Release: 1.6.23
 Lane: A
-Model: sonnet
-Agents: claude,claude-opus,cursor
+Model: opus
+Agents: claude-opus,claude
 Size: small
-Depends: 1.6.22 cut (R-release-1.6.22 published first)
-Owns: package.json ("test" script line only), scripts/qa-ui/run.mjs (default shard count only), docs/QA-UI.md, docs/FLAKY.md, planning/reports/PERF-parallelism-64gb.md
-Must-not-touch: test logic, timeouts, baselines, quarantines, dependencies, runner/release scripts, hardware settings
+Depends: REVIEW-1.6.23
+Owns: src/main/captureIpc.ts, src/main/index.ts (capture block only), src/renderer/src/store/captureUiSession.ts, test/ (capture tests only), planning/reports/FIX-REVIEW-1.6.23-capture-guard.md
+Must-not-touch: docs/automation/exposed-commands.json, package.json, installer files
 
 # Goal
-Owner (2026-11-21 04:40 PT): the PC now has 64 GB RAM. Use it to make test runs faster WITHOUT making timing tests flakier.
-1. Measure first: record logical core count and free RAM; time `npm test` (concurrency 8) and `npm run qa:ui` (default shards) once each as the baseline.
-2. Raise `npm test` --test-concurrency from 8 to min(12, cores) and qa:ui default shards from min(4, cores/2) to min(6, cores/2) (only if cores allow). Keep --shards=1 as the serial release gate unchanged.
-3. Stability proof: 3 consecutive full `npm test` runs and 2 `npm run qa:ui` runs at the new settings: 0 new failures, no new flakes vs docs/FLAKY.md, and record the times. If any timing test becomes flaky, step back one notch (or revert) and record why. Never raise a timeout or quarantine to make it pass.
-4. Report old vs new times and the chosen values. Result: done only with the measured proof.
+Manager decision on planning/reports/REVIEW-1.6.23.md findings (treated as privacy-blocking for 1.6.23):
+1. M1: a scheduled capture must NEVER enter the recording state unless an editor renderer has acknowledged the schedule-fire listener and is showing the always-visible recording indicator with one-click Stop. Add a main-side guard in onFire: if no acknowledged editor window, do not start (log + notice "Scheduled capture skipped: open the editor to record"). Also auto-stop and clear recording state if no chunk arrives within a short timeout. Cover Player-only and locked-profile cases.
+2. M2: add a structural test pinning exactly one `capture` bridge in src/preload/index.ts.
+Capture stays dark behind devCaptureFlag; null-device paths only; no real devices.
 
-
-## Runner 2026-11-21T05:03:25: held — agent reported 'Result: waiting' twice (Depends unmet). Manager re-queues when the dependency is done.
+# Done when
+- New tests for: fire with no editor -> no recording + notice; fire then no chunk -> auto-stop; one preload capture bridge. Relevant capture tests pass, typecheck clean, full npm test once at the end.
+- Report written to planning/reports/FIX-REVIEW-1.6.23-capture-guard.md.

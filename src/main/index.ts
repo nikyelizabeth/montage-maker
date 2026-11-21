@@ -2516,7 +2516,9 @@ function registerIpc(): void {
       discard: (id) => captureStore.discardCapture(id),
       loadAudioManifest: (id) => captureStore.loadAudioManifest(id),
       // CAP-schedule: tell the renderer a timer fired so it can attach MediaRecorder after the main-process start.
-      notifyScheduleFire: (payload) => { broadcast('capture:schedule-fire', payload) }
+      notifyScheduleFire: (payload) => { broadcast('capture:schedule-fire', payload) },
+      // Scheduled fires start only while the editor window is alive and has acknowledged its listener (Player-only = no capture).
+      editorSenderId: () => (win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win.webContents.id : null)
     })
     for (const ch of CAPTURE_CHANNELS) handle(ch, captureHandlers[ch])
   }
