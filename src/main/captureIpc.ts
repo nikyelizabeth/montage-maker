@@ -27,7 +27,7 @@ export const MAX_CHUNK_BYTES = 8 * 1024 * 1024
 
 type Fn = (e: unknown, ...args: unknown[]) => unknown
 
-export const CAPTURE_CHANNELS = ['capture:state', 'capture:start', 'capture:chunk', 'capture:pause', 'capture:resume', 'capture:stop', 'capture:recoverable', 'capture:library', 'capture:discard'] as const
+export const CAPTURE_CHANNELS = ['capture:state', 'capture:start', 'capture:chunk', 'capture:pause', 'capture:resume', 'capture:stop', 'capture:recoverable', 'capture:library', 'capture:discard', 'capture:marker', 'capture:replay-config', 'capture:replay-preview', 'capture:replay-save'] as const
 
 export function createCaptureHandlers(d: CaptureIpcDeps): Record<(typeof CAPTURE_CHANNELS)[number], Fn> {
   function gate<T>(fn: () => Promise<T> | T): () => Promise<T> {
@@ -75,6 +75,24 @@ export function createCaptureHandlers(d: CaptureIpcDeps): Record<(typeof CAPTURE
           protected: s.journal!.protected, locked: s.locked, problems: s.problems
         }))
         .sort((a, b) => b.createdAt - a.createdAt)),
+    // Marker hotkey/button: name and colour are cleaned by the shared marker helpers; the time is the main process's recorded clock.
+    'capture:marker': async (_e, opts: unknown) => {
+      if (!d.enabled()) throw new Error('Recording is not available.')
+      const o = (opts && typeof opts === 'object' ? opts : {}) as { name?: unknown; color?: unknown }
+      return d.controller.addMarker({ name: typeof o.name === 'string' ? o.name : undefined, color: typeof o.color === 'string' ? o.color : undefined })
+    },
+    'capture:replay-config': async (_e, seconds: unknown) => {
+      if (!d.enabled()) throw new Error('Recording is not available.')
+      return d.controller.setReplay(seconds === null ? null : typeof seconds === 'number' ? seconds : null)
+    },
+    'capture:replay-preview': gate(async () => ({ status: d.controller.replayStatus, preview: await d.controller.previewReplay() })),
+    // Save is always a deliberate click (userInitiated) and never stops the recording.
+    'capture:replay-save': async (_e, userInitiated: unknown) => {
+      if (!d.enabled()) throw new Error('Recording is not available.')
+      if (userInitiated !== true) throw new Error('Invalid request.')
+      const journal = await d.controller.saveReplay()
+      return { journal, status: d.controller.replayStatus }
+    },
     'capture:discard': async (_e, id: unknown, userInitiated: unknown) => {
       if (!d.enabled()) throw new Error('Recording is not available.')
       if (userInitiated !== true || typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id)) throw new Error('Invalid request.')

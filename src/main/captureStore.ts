@@ -16,6 +16,7 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { decryptBuffer, encryptBuffer, type BufferKey } from './crypto'
 import { crc32, type Protection } from './recordingStore'
+import { cleanMarkers, type Marker } from '../shared/montage/markers'
 
 export type CaptureFileState = 'recording' | 'paused' | 'stopped'
 
@@ -49,7 +50,9 @@ const MAX_BODY = 16 * 1024 * 1024
 const ID_RE = /^[0-9a-f]{32}$/
 const SEG_RE = /^s(\d{1,5})\.mmcap$/
 
-async function writeAtomic(file: string, data: string): Promise<void> {
+const MARKERS_FILE = 'markers.json'
+
+async function writeAtomic(file: string, data: string | Buffer): Promise<void> {
   const tmp = `${file}.tmp`
   const fh = await open(tmp, 'w')
   try {
@@ -256,6 +259,45 @@ export class CaptureStore {
     }
     if (!problem && pos < buf.length) problem = 'cut-off or damaged tail'
     return { index, chunks, bytes, damagedBytes: buf.length - pos, ...(problem ? { problem } : {}) }
+  }
+
+  currentProtection(): Protection { return this.protection() }
+
+  /** Capture directory (for the replay ring, which lives beside the segments). */
+  captureDir(id: string): string { return this.dirOf(id) }
+
+  /**
+   * Markers saved with the capture (shared `Marker` model, same cleaner as project markers). Atomic replace; a protected profile seals
+   * the file (names are user content) and a locked one refuses rather than writing plaintext.
+   */
+  async saveMarkers(id: string, markers: readonly Marker[]): Promise<void> {
+    const prot = this.protection()
+    const text = JSON.stringify({ format: 1, markers })
+    if (prot.protected) {
+      const key = prot.key()
+      if (!key) throw new Error('The profile is locked; markers cannot be saved.')
+      await writeAtomic(path.join(this.dirOf(id), MARKERS_FILE), encryptBuffer(key, Buffer.from(text, 'utf8')))
+    } else {
+      await writeAtomic(path.join(this.dirOf(id), MARKERS_FILE), text)
+    }
+  }
+
+  async loadMarkers(id: string): Promise<Marker[]> {
+    let raw: Buffer
+    try { raw = await readFile(path.join(this.dirOf(id), MARKERS_FILE)) } catch { return [] }
+    const prot = this.protection()
+    try {
+      const text = prot.protected ? decryptBuffer(prot.key() ?? (() => { throw new Error('locked') })(), raw).toString('utf8') : raw.toString('utf8')
+      const j = JSON.parse(text) as { markers?: unknown }
+      return cleanMarkers(j.markers) ?? []
+    } catch { return [] }
+  }
+
+  /** Deletes leftover replay rings (disposable buffers) of every capture, e.g. after a crash. Recordings and markers are untouched. */
+  async purgeRings(): Promise<void> {
+    let ids: string[]
+    try { ids = (await readdir(this.root)).filter((n) => ID_RE.test(n)) } catch { return }
+    for (const id of ids) await rm(path.join(this.root, id, 'ring'), { recursive: true, force: true })
   }
 
   /** Only for an explicit user request. */

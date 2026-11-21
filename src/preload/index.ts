@@ -1094,7 +1094,11 @@ const api = {
       stop: (): Promise<unknown> => ipcRenderer.invoke('capture:stop'),
       recoverable: (): Promise<unknown> => ipcRenderer.invoke('capture:recoverable'),
       library: (): Promise<unknown> => ipcRenderer.invoke('capture:library'),
-      discard: (id: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('capture:discard', id, userInitiated)
+      discard: (id: string, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('capture:discard', id, userInitiated),
+      marker: (opts?: { name?: string; color?: string }): Promise<unknown> => ipcRenderer.invoke('capture:marker', opts),
+      replayConfig: (seconds: number | null): Promise<unknown> => ipcRenderer.invoke('capture:replay-config', seconds),
+      replayPreview: (): Promise<unknown> => ipcRenderer.invoke('capture:replay-preview'),
+      replaySave: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('capture:replay-save', userInitiated)
     },
     /** Controller mapping (DAW-E8b). The table is per profile; `onAction` delivers mapped messages read by main. Editor window only. */
     midiControl: {
