@@ -1,35 +1,43 @@
-﻿## STATE (updated 2026-11-21 by claude)
-Last commit: see git log (PQ8-dependency-refresh)
-Done: cp1 audit, cp2 (no in-range updates; katex low deferred to 5225), cp3 docs + report
-Next action: none, task done
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-21 by claude-opus)
+Last commit: d876fa223 FIX-DAW-E6-3-review (task already done; this session closes a stale re-promotion)
+Done: cp1 23f529c19, cp2+cp3 bae93bb14, cp4+cp5 d38737e09, UIREVIEW 4ef9c4407, fix d876fa223
+Next action: none; task done.
+Failing: none (audioPdc + pdcDisplay 17/17 pass on re-check)
+Files in progress (uncommitted): none (pre-existing dirty files from other sessions left untouched)
 
 # Task
 
 Status: done
-Id: PQ8-dependency-refresh
-Release: 1.8.10
+Model: opus
+Agents: claude-opus
+Id: DAW-E6-3
+Release: 1.6.11
 Lane: A
-Agents: claude
-Model: sonnet
-Size: small
-Owns: package.json, package-lock.json, docs/DEPENDENCIES.md
-Must-not-touch: stable checkout/data, runner infrastructure, feature code
-Tests: npm run typecheck; npm run audit:release (blocker); npm run bench:budgets (blocker); full npm test and npm run build before the release's last commit
-Depends: none
-Output: validated commit SHA, npm audit --omit=dev output, licence table delta in docs/DEPENDENCIES.md
+Size: medium
+Depends: DAW-E6-2 (3560b)
+Owns: src/main (audio session: getPdc polling), src/shared, src/renderer (mixer strip latency/CPU readout, plugin slot details), docs/help, test/, planning/app/checks, planning/reports
+Must-not-touch: native/, stable 1.2.0 checkout and data
 
 ## Goal
-First task of 1.8.10 (ADDENDUM-RELEASE-HYGIENE, PQ-8). Refresh dependencies within current majors only. No major upgrade here (that is 5225).
+The user-visible half of DAW-E6 (original text: planning/roadmap/tasks/DAW-E6-original.md): show the compensated latency total, latency and CPU per track/plugin, and underruns; warn when a plugin latency changes during recording. The full performance panel and dropout log stay in 3565-DAW-E6c (do not build them here).
 
-## Numbered checkpoints
-1. Audit: `npm outdated` and `npm audit --omit=dev`. Done when the list of in-major updates and advisories is recorded in the report.
-2. Apply in-major updates, commit package-lock.json. Record every new or changed licence in docs/DEPENDENCIES.md (proprietary-safe policy). Done when typecheck passes and `npm run audit:release` shows no critical or high advisory.
-3. Verify and document: full npm test and npm run build (this is the last commit of the release only if the task is otherwise empty), report with real output, commit `1.8.10 release-hygiene: PQ8 dependency refresh (Claude)`.
+## Checkpoints
+1. Main polls `getPdc` (protocol >= 17, music session only, never for video-only projects) on graph/slot changes and at most 2 Hz while the Mix view is open; ids only cross IPC (no plugin paths; nothing shown for protected items when locked). Done when: unit test of the poller + IPC validator.
+2. Mixer strip + plugin slot details: per-strip latency in ms and samples (ADDENDUM-MIXER-UX), slot CPU % of budget, memory, underruns next to the CPU figure; master shows "PDC total". Overload (cpu > 0.9 of budget) shows the shared warning style; no plugin-count cap. Explanations behind the "?" popover (owner rule: no hint paragraphs). Shared components and tokens only. Done when: renderer tests.
+3. Recording warning: a `pdcChanged` notice with `duringRecording` shows a toast ("Plugin latency changed while recording; timing of this take may be off") once per take. Done when: renderer test.
+4. In-app check (one): stub plugin with latency on a track -> strip shows the latency figure and track CPU figure; screenshot in all 7 themes at 1366x768 (planning/app/shots/daw-e6-*.png). Long-session soak: report as manual.
+5. Help page docs/help (mixer latency/CPU), UI-FEATURE-INVENTORY row, fidelity self-check table vs MixerV2 board; queue 3560c1-UIREVIEW (already queued). Report planning/reports/DAW-E6-3.md, Status: done.
 
-## Binding
-planning/replan/1.8.10-common-rules.md. Package installs: public npm registry only.
+## Platform fit
+Reuses: mixer strip components, shared warning/toast, "?" popover. Registers: nothing new in the command registry (read-only display). Specialised: Music Studio mixer only. Tests: renderer + harness. New shared pattern: no.
 
-## Manager decisions
-- Package updates are allowed within current majors (owner 2026-11-06 21:43). Majors go to 5225 only.
+## Manager decisions (claude-opus, 2026-11-12)
+- Display lives in the existing mixer strip and slot details; the dedicated performance panel is 3565 (DAW-E6c) and reuses this data.
+- Latency shown in ms (1 decimal) and samples; total from getPdc.totalSamples.
+
+## As delivered by DAW-E6-2 (claude-opus, 2026-11-12; report planning/reports/DAW-E6-2.md)
+- `pluginSlot` event / `pluginSlotStatus` entries carry optional `cpu` and `peakCpu` (fraction of the block budget; 1 = whole budget), `memoryMb` (host private bytes) and `underruns` (device xruns since the slot became ready), beside `hostLate`; validated in src/shared/plugins/pluginSlotProtocol.ts. Sent at most 1/s per slot.
+- Service event `pdcChanged` (`validPdcChangedEvent`, src/shared/audioProtocol.ts) = getPdc body + `duringRecording`. src/main/audioService.ts currently coalesces it (latest per event name): add it to the never-coalesced names next to `pluginSlot`/`clipAck` so a duringRecording notice is not overwritten by a later re-plan.
+
+## Tests
+`npm run typecheck` + touched tests; CSS/token changes => full npm test before the last commit (manager rule 2026-11-10).
