@@ -1,33 +1,35 @@
-﻿## STATE (updated 2026-11-20T00:00 by claude-opus)
-Last commit: (this commit) UIREVIEW-3715c1b: FAIL, 2 medium (help glyph as warning, hit target < 24px), fix task 3715c1b1a queued
+﻿## STATE (updated 2026-11-20 by Claude)
+Last commit: (this commit) 4944b-CA-board-storage
 Done: cp1, cp2, cp3
-Next action: none; fix task planning/queue/3715c1b1a-FIX-3715c1b-review.md queued.
+Next action: none, task done
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Output: (this commit; see CODEX-LOG)
-Model: opus
-Agents: claude-opus
-Id: UIREVIEW-3715c1b
-Release: 1.6.12 follow-up (not a release blocker)
+Id: 4944b-CA-board-storage
+Release: 1.8.3
 Lane: A
+Agents: cursor,claude
+Model: sonnet
 Size: small
-Depends: 3715c1b-FIX-insert-editor-device-backend-rate
-Owns: planning/reports/UIREVIEW-3715c1b.md, planning/reports/fidelity (review images only), planning/queue (one fix task file only)
-Must-not-touch: src/, native/, test/, scripts/, planning/reports/fidelity/SIGNOFF.md (manager only), any baseline
+Owns: src/main/ board storage module (new), src/shared/documents/board.ts, test/ board storage tests (new test/boardStorage.test.ts), docs/MAP.md, docs/HANDOFF.md, docs/CHECKLIST.md
+Must-not-touch: stable checkout/data, runner/release scripts, project file format of existing studios, queue files other than this task
+Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/boardModel.test.ts test/boardStorage.test.ts; full npm test and npm run build before the last commit
+Depends: 4944-CA-board-model
+Output: validated commit SHA(s), actual test output, report planning/reports/4944b-CA-board-storage.md
 
-# Goal
-UI reviewer (owner 2026-11-08 17:30 PT). You did NOT build this; review it strictly and independently. Screen: Music Studio effects, Hardware insert editor ping row (Round trip readout, Ping button, shared-mode warning icon + tooltip, "measurements disagree" status text) from 3715c1a + 3715c1b.
-Target: there is no board for this row; judge against docs/spec/ux-guidelines.md, the existing insert editor (docs/help/music/images/hardware-insert.png) and planning/roadmap/ADDENDUM-UX-DESIGN-PHILOSOPHY-2026-11-08.md.
-Evidence: the shots listed in planning/reports/3715c1b-*.md. If a needed shot is missing, take it with the existing check script via `powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check <script>` (mirage/light/hc; 1440x900 and 1366x768).
+## Goal
+Persist boards through the existing protected stores: sealed thumbnails and profile-local sealed index, atomic versioned saves keeping the previous version. Boards 4945/4946 depend on it.
 
-UX check: icon meaning clear (warning vs help glyph), tooltip readable in every theme, keyboard focus visible, no layout shift of the Ping row, error text wraps inside the editor at 1366x768 and 150 %, no long hint line in the working UI (help-text rule).
-## Checkpoints
-1. Read EVERY app shot yourself. Check the standing owner rules in planning/CURRENT-RULES.md that apply.
-2. Write planning/reports/UIREVIEW-3715c1b.md: verdict PASS or FAIL, then a table: element | expected | app | difference | severity.
-3. If any high or medium difference: write ONE fix task `planning/queue/3715c1b1a-FIX-3715c1b-review.md` (Status: queued, Model: opus, Agents: claude-opus, Lane: A, Owns copied from 3715c1b, Depends: UIREVIEW-3715c1b) listing every difference and its done-when, and a line that a new review `3715c1b1b-UIREVIEW-...` must follow it. Then set Status: done.
-4. If PASS: set Status: done. The manager writes the SIGNOFF line.
-Never change product code in this task. Commit the report (git add -f).
+## Manager decisions (made by 4944)
+- The pure model (src/shared/documents/board.ts) is done; storage is a separate bounded step because documents/model.ts is not wired to project persistence.
+- Boards are stored as a profile-local sealed file next to the project's protected data, NOT inside the existing project format (no G-MIGRATE trigger); if that proves impossible, stop with a decision brief instead of changing the project format.
+
+## Numbered checkpoints
+1. Audit the existing protected store/atomic-write helpers and name the one to reuse. Done when named in the report.
+2. Implement save/load (temp + rename, previous version kept, newer-format refusal via loadBoard), sealed thumbnail and index storage. Done when a test shows no plaintext thumbnail or index bytes on disk in a temp profile dir and a crash mid-save leaves the previous version loadable.
+3. Verify, document, commit with full suite and build.
+
+Commit rule: one commit per validated checkpoint on develop; no hand publish/push/tag.
