@@ -1,7 +1,7 @@
 // Model manifest (AI plan 2.3): every downloadable model/runtime file is listed here with size and SHA-256.
 // The hash is the trust anchor; the host rules only narrow where a download may come from.
 
-export type ModelRole = 'embed' | 'embed-runtime' | 'llm' | 'llm-runtime' | 'upscale' | 'interpolate'
+export type ModelRole = 'embed' | 'embed-runtime' | 'llm' | 'llm-runtime' | 'upscale' | 'interpolate' | 'live-track'
 
 /** AE-1 enhance family roles (optional on-demand packs; never bundled in the installer). */
 export const ENHANCE_ROLES = new Set<ModelRole>(['upscale', 'interpolate'])
@@ -102,7 +102,13 @@ export const LLM_COMMIT = 'a06e946bb6b655725eafa393f4a9745d460374c9'
 export const ORT_RUNTIME_ID = 'ort-web-1.22.0'
 export const ORT_RUNTIME_ENTRY_FILE = 'ort.wasm.min.mjs'
 const ORT_BASE = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/'
-const ortFile = (name: string, size: number, sha256: string): ModelFile => ({ name, url: ORT_BASE + name, size, sha256 })
+export const YUNET_ID = 'yunet-2023mar'
+export const YUNET_FILE = 'face_detection_yunet_2023mar.onnx'
+const YUNET_REPO = 'opencv/face_detection_yunet'
+// HF repo commit (manager-pinned 2026-11-21); upstream opencv_zoo f12e12798e8314f7c074a6656816c048dcc95b7a.
+const YUNET_COMMIT = '3cc26e7f1014a5ee5d74a42acee58bafc9d0a310'
+
+const ortFile =(name: string, size: number, sha256: string): ModelFile => ({ name, url: ORT_BASE + name, size, sha256 })
 
 /** CLIP ViT-B/32 (int8) image + text towers and the BPE tokenizer data (plan E1). */
 export const CLIP_MODEL_ID = 'clip-vit-b32-q'
@@ -242,6 +248,23 @@ export const MODELS: readonly ModelEntry[] = [
       vramMb: null,
       temporal: true
     }
+  },
+  // LIVE auto-framing: YuNet face detector (opencv_zoo 2023mar, MIT). Optional on-demand pack; downloaded only on
+  // explicit user opt-in through the model manager (sha256 verified, refused on mismatch).
+  {
+    id: YUNET_ID,
+    role: 'live-track',
+    files: [
+      {
+        name: YUNET_FILE,
+        url: `https://huggingface.co/${YUNET_REPO}/resolve/${YUNET_COMMIT}/${YUNET_FILE}`,
+        size: 232589,
+        sha256: '8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4'
+      }
+    ],
+    licence: 'MIT (Copyright (c) 2020 Shiqi Yu)',
+    licenceUrl: 'https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE',
+    revision: YUNET_COMMIT
   }
 ]
 
@@ -285,7 +308,7 @@ export const isSafeFileName = (n: unknown): n is string =>
   typeof n === 'string' && n.length > 0 && n.length <= 200 && /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(n) && !n.includes('..') && !/\.part$/i.test(n)
 
 const SHA = /^[0-9a-f]{64}$/
-const ROLES = new Set<string>(['embed', 'embed-runtime', 'llm', 'llm-runtime', 'upscale', 'interpolate'])
+const ROLES = new Set<string>(['embed', 'embed-runtime', 'llm', 'llm-runtime', 'upscale', 'interpolate', 'live-track'])
 const ENHANCE_INPUTS = new Set<string>(['still', 'frame', 'frame-pair'])
 const ENHANCE_PREC = new Set<string>(['fp32', 'fp16', 'int8', 'other'])
 

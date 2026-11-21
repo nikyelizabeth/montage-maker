@@ -59,6 +59,7 @@ Catalogue only in `src/shared/models.ts` (`MODELS`); **not** bundled in the inst
 |---|---|---:|---|---|---|---|
 | `real-esrgan-x4` | upscale | 67040989 (`RealESRGAN_x4.pth`) | `aa00f09ad753d88576b21ed977e97d634976377031b178acc3b5b238df463400` | BSD-3-Clause (`xinntao/Real-ESRGAN`) | BSD-3-Clause mirror (`ai-forever/Real-ESRGAN` @ `8110204e…`); legal packet for training-data Qs (#1015/#1016) | scale 4, tile 400, overlap 10, fp32, non-temporal; runtime path (ncnn/ORT) later |
 | `rife49` | interpolate | 21458882 (`rife49.onnx`) | `76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f` | MIT (`hzwer/Practical-RIFE`) | MIT (`edgetools/rife` @ `321b593c…`) | temporal frame-pair; scale 1 |
+| `yunet-2023mar` | live-track | 232589 (`face_detection_yunet_2023mar.onnx`) | `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` | MIT, Copyright (c) 2020 Shiqi Yu (`opencv/opencv_zoo`) | HF mirror `opencv/face_detection_yunet` @ `3cc26e7f…` (upstream zoo `f12e1279…`) | optional on-demand LIVE auto-framing face detector; opt-in download, sha256-verified |
 
 Unreviewed enhance weights must not be added to `MODELS` or shipped. Tamper / empty hash / path-escape downloads stay refused by the existing model manager.
 
