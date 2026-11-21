@@ -1,7 +1,7 @@
-﻿## STATE (updated 2026-11-21 by claude, checkpoint 1 + first slice of 2)
-Last commit: 8a0cc227a VERIFY-installer-live-dev: record waiting STATE sha (cursor) (CAP-record-core commit follows this one)
-Done: checkpoint 1 (ledger audited, CAP-contract Result: done); checkpoint 2 slice: src/shared/capture.ts state machine, src/main/captureStore.ts writer/recovery, test/capture-record-core.test.ts (6 pass)
-Next action: Wire a real source (Chromium display-media grant brokered in main) and encoder chunks into CaptureWriter + Library/jobs destination, indicator UI + Stop, help, then final full test + build.
+﻿## STATE (updated 2026-11-21 by claude, checkpoint 2 second slice)
+Last commit: 4956ebb58 CAP-record-core: log partial result (Claude) (controller commit follows this one)
+Done: checkpoint 1; checkpoint 2 slices: src/shared/capture.ts, src/main/captureStore.ts, src/main/captureController.ts (session+writer glue), test/capture-record-core.test.ts (6) + test/capture-record-controller.test.ts (5), all pass
+Next action: Wire a real source (Chromium display-media grant brokered in main) feeding CaptureController.push, IPC + Library/jobs destination, indicator UI + Stop, docs/help/capture, then final full test + build.
 Failing: none
 Files in progress (uncommitted): none
 
