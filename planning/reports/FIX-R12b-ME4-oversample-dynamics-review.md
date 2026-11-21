@@ -76,6 +76,12 @@ are, not something this change caused.
 ## Follow-ups
 None queued (review-loop cap; findings 4 and 6 remain backlog per the manager decisions).
 
+## Re-promotion note (2026-11-20, Agent: claude-opus)
+Task re-promoted after completion. `git merge-base --is-ancestor 4dfa2628c HEAD` exit 0; `stepTitles` present in
+src/shared/audioInserts.ts:38/90 and used in InsertEditor.tsx:166. Re-ran
+`node --import ./test/ts-hooks.mjs --test test/insertEditor.test.tsx test/audioInserts.test.ts`: tests 32, pass 32, fail 0
+(incl. "every Oversampling pill names its latency cost in a tooltip"); `npm run typecheck` clean. No product change. Result: done.
+
 ## Notes
 - Owns: src/shared/audioInserts.ts was limited to "labels/tooltips only"; the change there is the tooltip field, its text, and
   moving `OVERSAMPLE_LATENCY_FRAMES` a few lines up (needed so the tooltip can read it). Values and exports are unchanged.

@@ -1,34 +1,41 @@
-﻿## STATE (updated 2026-11-20T20:40 by claude-opus)
-Last commit: 981116c67 R12b-monitoring-soak cp2 (QUIET device soak, 0 xruns/0 overruns x3) — task was already complete; this re-run only re-validated
-Done: cp1 (0929b3fdd), cp2 (981116c67)
-Next action: none (task done); manager deletes the uncommitted duplicates listed in the report
+﻿## STATE (updated 2026-11-20 by claude-opus)
+Last commit: da3d86a4f R12b-monitoring-soak: already done (Claude)
+Done: cp1-cp5 (86ac34d7a, 4dfa2628c, report done 2026-11-16); re-verified 2026-11-20
+Next action: none, task done
 Failing: none
-Files in progress (uncommitted): none of mine to commit; duplicates for Manager: delete = test/monitorDeviceSoak.test.ts, planning/app/checks/r12b-monitor-soak.mjs, planning/queue-hold/R12b-monitoring-soak-cp2-owner.md, planning/QUIET
+Files in progress (uncommitted): none
+
+# Task
 
 Status: done
-Output: 0929b3fdd, 981116c67
 Model: opus
 Agents: claude-opus
-Id: R12b-monitoring-soak
+Id: FIX-R12b-ME4-oversample-dynamics-review
 Release: 1.6.12
 Lane: A
-Size: medium
-Depends: R12b-monitoring
-Owns: native/audio-service/src/MonitorSpeakers.h, native/audio-service/src/MonitorMix.h, native/audio-service/src/Main.cpp (device write + monitorSection apply only), native/audio-service/test/monitor_mix_test.cpp, src/shared/monitorSection.ts, src/shared/monitorSpeakers.ts, src/main/audio/monitorControl.ts, test/monitor*.test.ts, docs/help/music/monitoring.md, planning/spikes/**/monitor*, planning/reports/R12b-monitoring-soak.md
-Must-not-touch: stable checkout/data; runner/release scripts; planning/queue*; RtEngine mix/export paths; hardware settings / Focusrite Control
+Size: small
+Depends: UIREVIEW-R12b-ME4-oversample-dynamics
+Owns: src/shared/audioInserts.ts (labels/tooltips only), src/renderer/src/components/music/fx/*, docs/help/music/effects.md, planning/app/checks/me4-oversample-dynamics.mjs, planning/app/shots/me4-os-*, planning/reports/FIX-R12b-ME4-oversample-dynamics-review.md
+Must-not-touch: native/, src/renderer/src/ui/* (shared library), planning/reports/fidelity/SIGNOFF.md, any baseline
 Patent: none known
-Tests: npm run typecheck; test/monitorSection.test.ts, test/monitorControl.test.ts, test/monitorSpeakers.test.ts, test/monitorMix.test.ts, test/native/monitorNative.test.ts; full npm test + test:native + test:rt once before the last commit; RT soak in QUIET
 
 # Goal
-Finish the monitor section from R12b-monitoring (report planning/reports/R12b-monitoring.md): make Dim / Mute speakers / Mono check act on song playback too, and soak the staged speaker path on the real device.
+Fix the medium findings of planning/reports/UIREVIEW-R12b-ME4-oversample-dynamics.md (Music > Mixer > "Effects on <track>": compressor / limiter / saturation Oversampling 1x / 2x / 4x / 8x). Small UI task: self-review in this task (Read the shots, difference table in the report). Review-loop cap: NO second UIREVIEW; leftover minor polish goes to planning/queue-hold.
+
+## Platform fit
+Reuses: SegmentedControl (`TabItem.title` already supported), `oversampleParam`, OVERSAMPLE_LATENCY_FRAMES / limiterLatencyFrames. Registers: nothing new. Specialised: none. New shared pattern: no (an optional per-step tooltip on ParamSpec, read by the existing segmented branch).
 
 ## Checkpoints
-1. Section gain on playback. Today `MonitorMix::secGain` / mono only scale monitored inputs and the AFL/PFL solo bus; song playback (mixL/mixR) is not dimmed/muted/mono-checked. Apply the resolved section (gain = trim x dim, 0 = mute; mono) to the whole speaker signal at the device write (speaker stage or just before it), and stop applying it a second time inside MonitorMix's main-bus pass. Cues, bounce, capture and exports stay untouched; with the default section (gain 1, stereo) the output stays bit-identical. Feedback auto-mute keeps muting the speakers. Done when native fixtures show dim -20 dB / mute / mono on a playback-only signal, monitored inputs are scaled once (not twice), default is bit-identical, no allocation; TS parity test updated; help Limits line removed.
-2. RT soak in QUIET (planning/QUIET, Scarlett Solo or the default WASAPI device): 300 s each of (a) default map, (b) Sub on Out 3 + bass management 80 Hz + 5 ms Left delay + -3 dB trim, (c) (b) with Dim on. Done when 0 xruns and 0 callback overruns in every run, CPU peak recorded, spike script + log committed; write FINISHED into planning/QUIET.
+1. Tooltip with the cost of each factor (finding 1). Add an optional per-step tooltip to the oversample ParamSpec (e.g. `stepTitles`) and pass it as `title` on each SegmentedControl item in InsertEditor's segmented branch. Text short, neutral, no paragraph in the editor: 1x "No oversampling: no added latency"; 2x/4x/8x "Less aliasing; adds N samples of latency and about Fx the CPU" with N from OVERSAMPLE_LATENCY_FRAMES (compressor/saturation) â€” for the limiter either the limiter's own extra latency or a generic "adds latency" wording; never a wrong number. Applies to saturation, compressor and limiter alike.
+   Done when: a unit test (test/insertEditor.test.tsx or test/audioInserts.test.ts) asserts each Oversampling pill has a non-empty title naming latency; typecheck clean.
+2. All-themes + keyboard evidence (finding 2). Extend planning/app/checks/me4-oversample-dynamics.mjs THEMES to Mirage, Studio, Hardware, Light, Gray, Pink, High contrast; shoot compressor + limiter at 1366x768 and 1440x900; one shot with keyboard focus on the Oversampling group (Tab to it, Right arrow) showing the focus ring; one shot hovering a pill showing the tooltip if the harness can capture it (else assert the title attribute).
+   Done when: check passAll, and you Read every new image and list per theme: label readable, selected pill distinct from unselected, focus ring visible, nothing clipped.
+3. Compressor row (finding 3, low, only if cheap inside fx/*): Dry/wet should not float half-cut beside Oversampling at 1366x768 (e.g. keep Dry/wet in the knob rows or give Oversampling its own full row). If it needs shared grid/ui changes, skip and note it.
+   Done when: re-shot compressor at 1366x768 Read and the row reads cleanly; or a one-line skip reason in the report.
+4. Help: docs/help/music/effects.md Oversampling bullet mentions the tooltip only if wording changed; regenerate offline help if the md changes.
+5. Report planning/reports/FIX-R12b-ME4-oversample-dynamics-review.md with the self-review difference table (finding | before | after | fixed/skipped-with-reason), tests (real output), shots. Targeted tests + typecheck per checkpoint; full npm test once before the last commit.
 
-## Manager decisions
-- Default section and default speaker map must stay bit-identical to today's output.
-- No hardware or driver setting changes; measurement only through planning/hw.ps1.
-
-## Manager decision (2026-11-21 04:10 UTC) - overrides checkpoint 2
-Do NOT run the real-device soak now: real hardware tests only when the owner says they are present (not confirmed tonight). QUIET released. Finish cp1 (commit, tests incl. test:native), then write Result: done for cp1 and queue `planning/queue-hold/R12b-monitoring-soak-cp2-owner.md` (Status: ready, Release: 1.6.23, Overlap-ok: yes) describing cp2 for a session when the owner is present. Do not create planning/QUIET again in this task.
+## Manager decisions (from the review)
+- Oversampling stays in the generic grid after Stereo mode / Peak mode (priority tier accepted); no Advanced tier is to be invented here.
+- Compressor needing an inner scroll at 1366x768 is acceptable.
+- Duplicate `ui-tab-<value>` ids in shared Tabs and the compressor's empty right column are polish backlog, out of scope.
