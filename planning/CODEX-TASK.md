@@ -1,7 +1,8 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
 Last commit: see git log (ST6a cp3 MIDI clock leader)
 Done: cp2 follower pump (earlier), MTC leader/chase (ST6c), cp3 MIDI Clock leader sender: main pump + settings (clockLeader/clockOutputId) + wire/native validator widened for F8/FA/FB/FC/F2
-Next action: (a) build:native via hw.ps1 and run test:native for the widened system-message validator (C++ not compiled yet); (b) Sync settings UI rows for Clock leader (output picker) + clock follower input; (c) clock follower -> transport tempo/position apply in the renderer; (d) rewrite the "not yet in the app" section of docs/help/music/controllers.md, DAW-FEATURE-MATRIX row, COVERAGE, harness screenshot
+Native verified 2026-11-21 (Claude): build:native compiled; audioServiceV2 28/28 pass after test fix (F2 SPP now valid, old test refused it); clap/instrument native 9/9.
+Next action: (b) Sync settings UI rows for Clock leader (output picker) + clock follower input; (c) clock follower -> transport tempo/position apply in the renderer; (d) rewrite the "not yet in the app" section of docs/help/music/controllers.md, DAW-FEATURE-MATRIX row, COVERAGE, harness screenshot
 Failing: none (C++ change untested: not built this session)
 Files in progress (uncommitted): none after the cp3 commit
 

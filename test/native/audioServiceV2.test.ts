@@ -315,7 +315,7 @@ test('MIDI output system messages (MTC send): quarter frames in order at their d
     assert.ok((await s.hello(PROTOCOL_VERSION)).ok)
     assert.equal((await send(false, [])).ok, false, 'needs a selected output')
     assert.ok((await s.req({ type: 'midiOutputSelect', ids: [deviceId] })).ok)
-    for (const bad of [[0x90, 60, 100], [0xf1, 0x80], [0xf2, 1, 2], [0xf0, 0x7f, 0x7f, 1, 1, 0, 0, 0, 0, 0xf8]]) {
+    for (const bad of [[0x90, 60, 100], [0xf1, 0x80], [0xf2, 0x80, 2], [0xf2, 1], [0xf8, 1], [0xfe], [0xf0, 0x7f, 0x7f, 1, 1, 0, 0, 0, 0, 0xf8]]) {
       assert.equal((await send(false, [{ bytes: bad, dueNs: 0 }])).ok, false, `refuses ${bad.join(',')}`)
     }
     const now = Number((await send(false, [])).result!['nowHostNs'])
