@@ -216,3 +216,4 @@
 2026-11-21 | PERF-parallelism-64gb | Agent: cursor | 3eac2cbc7 | done | concurrency 8->12, qa:ui shards default 4->6; 3x npm test stable (~163s mean vs 200s @8); 2x qa:ui blocking 24; report PERF-parallelism-64gb.md
 2026-11-21 | PREP-1.6.23 | Agent: Claude | (this commit) | done | version 1.6.23, whats-new Capture engine core section (game capture binding not shipped), typecheck clean, help tests 11/11
 2026-11-21 | ST6c-timecode-sync-app-wiring-and-ui | Agent: claude-opus | (this commit) | done | stale re-promotion: already done 2026-11-13 (cp1-5,7 + ST6c2 MTC send, review PASS); 29/29 ST6c tests green on HEAD; no code change; drift run stays in queue-hold/3587cca
+2026-11-21 | FEATURE-convolution-reverb-user-ir | Agent: claude-opus | (this commit) | done | stale re-promotion: cp1-6 already shipped (98292a288..cad6c9484, review fixes d485433cd); convIr*/audioInsertsCompat/insertEditor 48/48 green on HEAD; no code change

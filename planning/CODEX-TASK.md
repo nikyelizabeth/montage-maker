@@ -1,53 +1,41 @@
-﻿## STATE (updated 2026-11-21T00:00Z by claude-opus)
-Last commit: c8ad4907d PREP-1.6.23: version 1.6.23, What's new Capture engine core section, report (Claude)
-Done: cp1-cp5, cp7 (2026-11-13: 12662f9d6, 15f939c09, d243093c3, f0dca6a47, cfd198b5c, cf40b6466); MTC send via ST6c2 (5054b9db9, 3fecbb280, 0d51e9e8a); UI review fix 432c32167, re-review 41ce6d84a PASS. Stale re-promotion: closed with no code change; 29/29 ST6c tests re-run green on HEAD.
-Next action: none; cp6 two-clock drift run stays in queue-hold/3587cca (owner hardware + QUIET), polish in queue-hold/3587cb1c and 3587cc1p.
-Failing: none
-Files in progress (uncommitted): none
+﻿## STATE (updated 2026-11-21 by claude-opus)
+Last commit: c7a64bf18 (before this close-out commit)
+Done: cp1-cp6 (already shipped 98292a288..cad6c9484 + d485433cd; stale re-promotion closed)
+Next action: none; task done
+Failing: none (convIr*/audioInsertsCompat/insertEditor 48/48 pass on HEAD)
+Files in progress (uncommitted): none of this task's (dirty-on-entry planning/app, journeys, benchmarks files left untouched)
 
 # Task
 
 Status: done
 Model: opus
 Agents: claude-opus
-Id: ST6c-timecode-sync-app-wiring-and-ui
-Release: 1.6.11
+Id: FEATURE-convolution-reverb-user-ir
+Release: 1.6.12
 Lane: A
 Size: large
-Depends: ST6b-ltc-timecode-chase-and-machine-link (cp1-cp4 on develop: 9b55141a, f714aced, 64918011, 6520404d)
-Owns: src/main (timecodeSyncPump registration, sync IPC, settings), src/preload (sync bridge), src/renderer (Sync settings section, transport follow hook, video player follow), src/shared (sync settings schema, commands), native/audio-service (MTC leader output only), test, docs/help, docs/spec/timecode-sync.md, planning/reports
-Must-not-touch: project format beyond additive sync settings; native Ltc.h / LtcPort.h behaviour (bug fixes only, with mm-ltc-test); audio thread rules (no IPC/disk/locks)
+Depends: FEATURE-convolution-reverb
+Owns: native/audio-service/src (Convolver.h, ConvIr.h, Dsp.h, RtEngine.h, Main.cpp: IR attach message), native/audio-service/test (dsp_test.cpp, rt_test.cpp), src/shared (audioInserts.ts, audioProtocol.ts, new shared/music/convIr*.ts), src/main (IR decode + attach via the clip pipeline, protected media path), src/renderer/src/components/music/fx (IR import button, IR name), test/, docs/help/music/effects.md, docs/THIRD-PARTY-AUDIO.md, docs/DAW-FEATURE-MATRIX.md
+Must-not-touch: native/third_party, the protected-media store contracts (use them, do not change them), stable 1.2.0 data
+Patent: none known (convolution reverb with user impulse responses is decades-old common practice; planning/legal/PATENT-CHECKLIST.md has no entry)
 
-# Goal
-Make ST6b's timecode sync usable in the app (owner 2026-11-09 14:46 "add it"). Engine, service protocol (ltcSet/ltcPull, protocol 22), chase engine (src/shared/music/timecodeChase.ts) and main pump (src/main/timecodeSyncPump.ts) exist and are tested. Read docs/spec/timecode-sync.md first; it is the behaviour contract.
+## Goal
+Finish FEATURE-convolution-reverb (parent, done: engine, built-in IRs, params, presets, decay drawing, help text): the user's own impulse-response files, the editor's import button, the remaining tests, and the real in-app screenshots for the help page. Read the parent report planning/reports/FEATURE-convolution-reverb.md first (design, what exists, decisions).
 
-## Manager decisions (made by claude-opus in ST6b; keep them)
-- Native audio engine has NO varispeed: music transport resolves by jump only. "Resolve: varispeed" applies only to the video player (playbackRate). The UI must say so (no fake control for audio).
-- Leader LTC overwrites its chosen output channel (never mixed); UI warns when the channel is 1/2 (main mix).
-- MTC chase input comes from MidiSyncPump.onMtc (one consumer of the MIDI sync queue); never a second midiSyncPull consumer.
-- Loopback self-test (ltcSet loopback) is a diagnostics action, not a sync mode.
-- Sync is Off by default; video-only projects never start the audio service for sync (Off stays Off).
-- ST6a's remaining Sync UI (queue-hold/ST6a-midi-sync-engine-and-ui-wiring-waiting.md) shares this settings section: build ONE Sync section (MIDI clock/MTC + LTC), do not build two.
+## Manager decisions (made by the parent task, keep them)
+- Own JUCE-free convolver (native/audio-service/src/Convolver.h), not juce::dsp::Convolution: Dsp.h and its test targets are JUCE-free and JUCE's background IR loading would break offline == real-time and 0/1/N-worker bit-identity. Latency 128 frames (mmconv::kLat), reported via latencyFor -> PDC.
+- The control thread builds a convolver per insert (Controller::syncConv -> Engine::attachConv); the old one moves to InsertParams::convOld and is crossfaded (equal power, mmdsp::convFadeFrames ~50 ms), detached after 2 blocks + kMaxBlock + fade frames, freed 2 blocks later (Engine::collectConv). Keep that lifecycle for user IRs.
+- Param layout (append-only): p0 built-in IR 0..5, p1 pre-delay ms, p2 decay trim %, p3 width %, p4 low cut, p5 high cut, p6 output dB, p7 source 0 built-in / 1 user file. p7 is `hidden: true` in INSERT_PARAMS until this task shows it. p0/p2/p7 are not automatable.
+- A user IR the insert references but cannot load (missing file, refused) = the built-in IR p0 plays and the editor says why (never silence without a message).
+- Never bundle third-party IRs; the owner decides from the research table in the parent report.
 
-## Checkpoints (one commit each; typecheck + named tests before each)
-1. Settings + registration: additive sync settings schema in src/shared (source off/ltc/mtc, input channel, leader on/channel/userBits/level, ChaseSettings) with validation + defaults; main creates TimecodeSyncPump (and MidiSyncPump with onMtc) only when source != off or leader on, ticks every 25 ms, stops on Off / sign-out / lock / shutdown. Done when: unit test for schema validation + a main registration test with a fake service (pump starts/stops with settings; Off sends ltcSet reader:false leader:false).
-2. Transport follow: main forwards TimecodeSyncStep to the window owning the transport (new event channel registered in windows.ts); the renderer applies locate/play/stop through its existing audio:transport path (instruments path included) and the video player follows (locate + playbackRate when resolve=varispeed). Done when: renderer hook unit test (steps -> transport calls, throttle respected) + one harness check: loopback self-test leader -> reader with source LTC moves the music transport to the start-offset timecode.
-3. MTC leader out: quarter frames (encodeQuarterFrames) + full frame on locate via the existing MIDI output worker, from the transport playhead + start offset. Done when: test that a 2 s play produces consecutive quarter-frame sets decodable by MtcDecoder at each rate, and a locate sends one full frame.
-4. Sync settings UI in Settings > Audio (or the existing Sync section of ST6a): source, input/output channel pickers from the device's channel list, rate, start offset (timecode field), per-source offset ms, freewheel frames, jump threshold, resolve (varispeed labelled "video player only"), leader on/channel/level/user bits, status line (state, incoming TC, drift ppm, errors), "Test loopback" button; commands registered in src/shared/commands.ts (Ctrl K: "Timecode sync settings", "Toggle timecode leader"). Follow docs/spec/ux-guidelines.md, shared components/tokens; SettingsV2.png is the board for the settings layout. Done when: harness shots in every theme (mirage, studio, hardware, light, gray, pink, hc) at 1366x768 + 1440x900, Read board + shots, difference table in the report.
-5. Help: docs/help page "Timecode sync and machine link" (two-computer setup, calibration, cabling, clock reference, what is tested), linked from the settings "?" popover; tutorial step for the new journey stage; DAW-FEATURE-MATRIX row; UI-FEATURE-INVENTORY entries (npm run ui:inventory).
-6. Drift measurement (QUIET mode, owner hardware): two independently clocked devices (onboard output -> Scarlett Solo 3rd gen input, record driver versions), 1 h with source LTC, log TimecodeSyncPump.status().driftPpm every 10 s into the report. If the owner hardware is unavailable: Result partial for this checkpoint only, never fake a number.
-7. Full npm test + npm run test:native + npm run build before the last commit; then queue 3587cb1-UIREVIEW-ST6c (already queued) runs.
+## Checkpoints
+1. Data model: an insert's user IR reference (project media id / protected media ref, channel layout, original rate, length) stored next to the insert without changing the 8-param layout (e.g. an optional `ir` object on MusicInsert; forward-compatible reader keeps unknown fields). Old files unchanged; backup-before-grow rule (BUILTIN-FX-FORMAT.md) applies. Done when: round-trip fixture test/fixtures/inserts/chains-1.6.12-conv-user.json loads/saves byte-identical and a pre-feature build path still reads it (unknown field kept).
+2. Main process: decode WAV/AIFF (mono/stereo/4-ch true stereo) to float at the ENGINE rate through the existing clip pipeline (audioPump ClipPump: loadClip/chunks/endClip, handles not paths); refuse > 12 s at the engine rate, > 4 channels, unreadable/corrupt files with a clear message; protected projects: the IR is stored as protected project media and streamed through the decrypting resolver (protectedAudioInput), never plaintext on disk or in the shared cache. Done when: unit tests for refusals (huge, 3-channel, corrupt header, zero length) and a protected-project test proving no plaintext file is written.
+3. Engine: new protocol message (protocol 28, field-level gate like 27) `setInsertIr { track, pos, clip }` -> Controller builds the convolver from the clip's ClipBuf on the control thread (channels 1/2/4 map as in Convolver::build), tag includes the clip handle; p7 = 1 uses it, p7 = 0 the built-in. Done when: dsp_test/rt_test: user IR == direct convolution, offline == real time 0 diff at 64/128/512 x workers 0/1/3, IR swap during playback no allocation + no click (existing check pattern), unload frees memory.
+4. Editor: show the IR source choice (remove `hidden`), an "Import impulse responseâ€¦" button in the convolution reverb editor (design-system button, registered command for Ctrl K), the file name + length + channel layout readout, the refusal message inline. Done when: jsdom test + in-app harness check (desktop mode) with screenshots at 1366x768 and 1440x900 in Mirage and Light, every theme screenshot reviewed (all-themes gate).
+5. Help: docs/help/music/effects.md convolution section gets the own-file steps + real harness screenshots (copied with npm run help:shot); remove the "planned" limit line; DAW-FEATURE-MATRIX row updated; ui feature inventory updated.
+6. Full npm test, test:native, test:rt, build; report planning/reports/FEATURE-convolution-reverb-user-ir.md; Status done. A UI review follows (queued: 3591a1-UIREVIEW-FEATURE-convolution-reverb.md).
 
-## Platform fit
-- Reuses: shared Settings section layout, form controls (select, number, toggle, timecode input if present; else add a TimecodeField to the shared library first), status chip, "?" help popover.
-- Registers: commands timecodeSync.openSettings, timecodeSync.toggleLeader in src/shared/commands.ts; settings section via the settings registry.
-- Specialised: none; sync is app-wide (music + video).
-- Tests: unit (schema, pump registration, renderer follow hook, MTC leader), harness (loopback follow), visual (all themes, 2 sizes); compatibility: settings additive with defaults, projects untouched.
-- New shared pattern?: no (TimecodeField would be a new shared control: add to the library, not one-off).
-- Workflow: Settings > Audio > Sync: pick source/leader, test loopback, play; transport follows.
-- Priority tier: Rare (settings + Ctrl K); status visible only while sync is on.
-- Map: UI inventory rows for the Sync section and the two commands.
-- Deviations from the board: none planned.
-
-## Manager decision (2026-11-21 14:45 UTC)
-Real hardware (Scarlett Solo, Komplete Kontrol, QUIET RT soaks, test:rt on a device) only when planning/OWNER-PRESENT exists and is dated today. Without it: never create planning/QUIET, null-device/automated checks only, record "device part untested (owner not present)" and queue the device part to planning/queue-hold/<id>-device-owner.md.
+## Commit rule
+One commit per checkpoint, subject ends with (Claude); STATE updated before every commit.

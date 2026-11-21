@@ -40,3 +40,7 @@ None this session (follow-up cp1: harness desktop-mode shots 1366x768 + 1440x900
 - planning/queue/3591a0b-FEATURE-convolution-reverb-user-ir-finish.md: Ctrl K command (`shared/commands.ts` registry), harness screenshots + all-themes review, fidelity table, help page + DAW-FEATURE-MATRIX + THIRD-PARTY-AUDIO + UI feature inventory, test:native, full npm test, build. UI review 3591a1 stays queued after it.
 - Engine sample-rate change without a re-sync keeps the old IR (as in the parent); a sync after a rate change reloads the clip at the new rate.
 - Manager: delete — none.
+
+## Re-promotion 2026-11-21 (claude-opus)
+Agent: claude-opus
+Result: done (stale re-promotion, no code change). All six checkpoints were already shipped: cp1–cp4 in 98292a288, 14e32b76a, b4e49db7f; the finish follow-up 3591a0b in aef8b572c, 1902545f8, b0af0eba7, cad6c9484 (full npm test, test:native, test:rt, build there); review fixes d485433cd. Re-run on HEAD c7a64bf18: `node --import ./test/ts-hooks.mjs --test test/convIr.test.ts test/convIrLoad.test.ts test/convIrPanel.test.tsx test/convIrCommand.test.tsx test/audioInsertsCompat.test.ts test/insertEditor.test.tsx` → tests 48, pass 48, fail 0 (includes chains-1.6.12-conv-user.json byte-identical round-trip). Working tree was dirty on entry (planning/app shots/checks, journeys results, benchmarks, CODEX-TASK.md, REPORT.md); none of it was committed.
