@@ -1,14 +1,19 @@
 /**
- * Capture IPC surface (CAP-record-ui cp1). Electron-free: returns a channel -> handler map that `index.ts` registers through its
- * guarded `handle` (locked app / decoy rules apply there). Dark behind `enabled()`; every channel refuses while the flag is off.
+ * Capture IPC surface (CAP-record-ui cp1 + CAP-schedule). Electron-free: returns a channel -> handler map that `index.ts`
+ * registers through its guarded `handle` (locked app / decoy rules apply there). Dark behind `enabled()`; every channel
+ * refuses while the flag is off.
  *
  * The renderer never names a path or a source it was not granted: `capture:start` needs a user-initiated call and a source the main
  * process brokered (`brokerSource`, the Chromium display-media grant). Chunks arrive on `capture:chunk` as bytes only.
+ * Scheduled arming (`capture:arm`) is also user-initiated; when the timer fires, start goes through the same broker +
+ * `controller.start(..., true)` path — never a silent background capture.
  */
 import { CaptureController } from './captureController'
+import { CaptureScheduleHost } from './captureScheduleHost'
 import type { CaptureScan } from './captureStore'
 import type { CaptureSource } from '../shared/capture'
 import { openCaptureAudio, type AudioManifest, type OpenLane } from '../shared/captureAudioTracks'
+import type { CaptureArmRequest, CaptureScheduleMode } from '../shared/captureSchedule'
 
 export interface CaptureIpcDeps {
   controller: CaptureController
@@ -21,6 +26,10 @@ export interface CaptureIpcDeps {
   discard: (id: string) => Promise<void>
   /** Sealed audio-track manifest of one capture (null when it has none or it fails its checks). */
   loadAudioManifest: (id: string) => Promise<AudioManifest | null>
+  /** Injected schedule host (tests). When omitted, a real-timer host is created that fires into broker + start. */
+  scheduleHost?: CaptureScheduleHost
+  /** Notifies the renderer that a scheduled fire started (or attempted) so MediaRecorder can attach. */
+  notifyScheduleFire?: (payload: { ok: boolean; mode: CaptureScheduleMode; fireIndex: number; notice: string | null }) => void
 }
 
 /** What the Library shows for a finished capture: labels and counts only, never bytes or paths. */
@@ -30,7 +39,40 @@ export const MAX_CHUNK_BYTES = 8 * 1024 * 1024
 
 type Fn = (e: unknown, ...args: unknown[]) => unknown
 
-export const CAPTURE_CHANNELS = ['capture:state', 'capture:start', 'capture:chunk', 'capture:pause', 'capture:resume', 'capture:stop', 'capture:recoverable', 'capture:library', 'capture:discard', 'capture:marker', 'capture:replay-config', 'capture:replay-preview', 'capture:replay-save', 'capture:audio-open'] as const
+export const CAPTURE_CHANNELS = [
+  'capture:state',
+  'capture:start',
+  'capture:chunk',
+  'capture:pause',
+  'capture:resume',
+  'capture:stop',
+  'capture:recoverable',
+  'capture:library',
+  'capture:discard',
+  'capture:marker',
+  'capture:replay-config',
+  'capture:replay-preview',
+  'capture:replay-save',
+  'capture:audio-open',
+  'capture:arm',
+  'capture:arm-cancel'
+] as const
+
+function parseArmBody(body: unknown): CaptureArmRequest | { error: string } {
+  const o = body && typeof body === 'object' ? (body as Record<string, unknown>) : null
+  if (!o) return { error: 'Choose a delay or an interval.' }
+  const mode = o['mode']
+  if (mode !== 'delay' && mode !== 'interval') return { error: 'Choose a delay or an interval.' }
+  const everyMs = o['everyMs']
+  if (typeof everyMs !== 'number' || !Number.isFinite(everyMs)) return { error: 'Choose how long to wait.' }
+  const maxFires = o['maxFires']
+  return {
+    mode,
+    everyMs,
+    userInitiated: true,
+    maxFires: typeof maxFires === 'number' ? maxFires : undefined
+  }
+}
 
 export function createCaptureHandlers(d: CaptureIpcDeps): Record<(typeof CAPTURE_CHANNELS)[number], Fn> {
   function gate<T>(fn: () => Promise<T> | T): () => Promise<T> {
@@ -40,12 +82,43 @@ export function createCaptureHandlers(d: CaptureIpcDeps): Record<(typeof CAPTURE
     }
   }
   let source: CaptureSource | null = null
-  const view = () => ({ session: d.controller.state, indicator: d.controller.indicator, captureId: d.controller.captureId })
+  const schedule =
+    d.scheduleHost ??
+    new CaptureScheduleHost({
+      onFire: async (ev) => {
+        if (ev.userInitiated !== true) return
+        if (d.controller.state.state === 'recording' || d.controller.state.state === 'paused') {
+          d.notifyScheduleFire?.({ ok: false, mode: ev.mode, fireIndex: ev.fireIndex, notice: 'A recording is already running.' })
+          return
+        }
+        const picked = await d.brokerSource()
+        if (!picked) {
+          d.notifyScheduleFire?.({ ok: false, mode: ev.mode, fireIndex: ev.fireIndex, notice: 'Recording cancelled.' })
+          return
+        }
+        source = picked
+        const started = await d.controller.start(picked, true)
+        const ok = started.state === 'recording'
+        d.notifyScheduleFire?.({
+          ok,
+          mode: ev.mode,
+          fireIndex: ev.fireIndex,
+          notice: ok ? null : started.notice
+        })
+      }
+    })
+  const view = () => ({
+    session: d.controller.state,
+    indicator: d.controller.indicator,
+    captureId: d.controller.captureId,
+    schedule: schedule.status
+  })
   return {
     'capture:state': gate(() => view()),
     'capture:start': async (_e, userInitiated: unknown) => {
       if (!d.enabled()) throw new Error('Recording is not available.')
       if (userInitiated !== true) return view()
+      schedule.cancel()
       const picked = await d.brokerSource()
       if (!picked) return view()
       source = picked
@@ -69,6 +142,24 @@ export function createCaptureHandlers(d: CaptureIpcDeps): Record<(typeof CAPTURE
       source = null
       return { ...view(), journal }
     }),
+    // CAP-schedule: explicit arm only. Timer fire uses broker + controller.start(..., true); cancel leaves no capture.
+    'capture:arm': async (_e, body: unknown, userInitiated: unknown) => {
+      if (!d.enabled()) throw new Error('Recording is not available.')
+      if (userInitiated !== true) return view()
+      if (d.controller.state.state === 'recording' || d.controller.state.state === 'paused') {
+        return { ...view(), schedule: { ...schedule.status, notice: 'Stop the recording before arming a timer.' } }
+      }
+      const parsed = parseArmBody(body)
+      if ('error' in parsed) return { ...view(), schedule: { ...schedule.status, notice: parsed.error } }
+      schedule.arm(parsed)
+      return view()
+    },
+    'capture:arm-cancel': async (_e, userInitiated: unknown) => {
+      if (!d.enabled()) throw new Error('Recording is not available.')
+      if (userInitiated !== true) return view()
+      schedule.cancel()
+      return view()
+    },
     'capture:recoverable': gate(async () => (await d.scan()).filter((s) => s.journal && s.journal.state !== 'stopped').map((s) => ({ id: s.id, journal: s.journal, problems: s.problems, locked: s.locked }))),
     'capture:library': gate(async (): Promise<LibraryCapture[]> =>
       (await d.scan())

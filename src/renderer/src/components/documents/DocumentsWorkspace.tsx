@@ -1,0 +1,364 @@
+/**
+ * Documents workspace page (DOC-workspace + DOC-script-math-maps): tree, tabs, TXT/Markdown/script
+ * editors, mind maps, math/LaTeX, find/replace, recovery banner, truthful empty state.
+ * Persistence via documentsEdits → project history. Video ScriptDialog / captions stay separate.
+ */
+import { useEffect, useMemo, useState } from 'react'
+import { DOCUMENTS_EMPTY } from '../../../../shared/emptyStates'
+import { TEXT_DOCUMENT_MAX } from '../../../../shared/documents/textDocument'
+import { parseScriptElements, scriptSceneList } from '../../../../shared/documents/scriptDocument'
+import { splitScript } from '../../../../shared/montage/text'
+import {
+  emptyWorkspaceState,
+  findHitsForActive,
+  markTabDirty,
+  openTab,
+  reconcileTabs,
+  setFindReplace,
+  treeFromBlock,
+  type DocumentsWorkspaceState
+} from '../../../../shared/documents/workspace'
+import { recoveryOffers } from '../../../../shared/documents/recovery'
+import { markdownPreviewSafe, safeViewerFor } from '../../../../shared/documents/viewers'
+import { Button, TextArea, TextField } from '../../ui'
+import { EmptyState } from '../EmptyState'
+import { useProjectState } from '../../store/project'
+import {
+  deleteDocument,
+  discardDocumentDraft,
+  documentsOf,
+  newMathDocument,
+  newMindMapDocument,
+  newTextDocument,
+  recoverDocument,
+  renameDocument,
+  replaceInDocument,
+  setDocumentText
+} from '../../store/documentsEdits'
+import { MathEditor } from './MathEditor'
+import { MindMapEditor } from './MindMapEditor'
+
+function kindLabel(kind: string, format?: string): string {
+  if (kind === 'script-document') return 'Script'
+  if (kind === 'mind-map') return 'Mind map'
+  if (kind === 'math-document') return 'Math'
+  if (format === 'markdown') return 'Markdown'
+  return 'Plain text'
+}
+
+export function DocumentsWorkspace({ readOnly = false }: { readOnly?: boolean }): React.JSX.Element {
+  const { project, protection } = useProjectState()
+  const block = useMemo(() => documentsOf(), [project.documents])
+  const tree = useMemo(() => treeFromBlock(block), [block])
+  const offers = useMemo(() => recoveryOffers(block), [block])
+  const [ws, setWs] = useState<DocumentsWorkspaceState>(() => emptyWorkspaceState(readOnly))
+  const [status, setStatus] = useState('')
+
+  useEffect(() => {
+    setWs((s) => reconcileTabs({ ...s, readOnly }, block))
+  }, [block, readOnly])
+
+  const activeId = ws.activeId
+  const body = activeId ? block.bodies[activeId] : undefined
+  const board = activeId ? block.boards?.[activeId] : undefined
+  const math = activeId ? block.mathBodies?.[activeId] : undefined
+  const doc = activeId ? block.set.documents.find((d) => d.id === activeId) : undefined
+  const viewer = safeViewerFor({
+    kind: doc?.kind ?? 'text-document',
+    format: body?.format,
+    readOnlyProject: readOnly || ws.readOnly
+  })
+  const hits = findHitsForActive(block, ws)
+  const editableText = viewer.mode === 'edit-text'
+  const scenes = body?.format === 'script' ? scriptSceneList(body.text) : []
+  const scriptPreview =
+    body?.format === 'script' && body.text
+      ? splitScript(
+          parseScriptElements(body.text)
+            .filter((e) => e.kind === 'dialogue' || e.kind === 'action')
+            .map((e) => e.text.trim())
+            .filter(Boolean)
+            .join('\n'),
+          'lines'
+        ).slice(0, 8)
+      : []
+
+  const openDoc = (id: string): void => setWs((s) => openTab(s, id))
+
+  const createText = (format: 'txt' | 'markdown' | 'script'): void => {
+    const id = newTextDocument(format)
+    if (!id) {
+      setStatus('Could not create the document.')
+      return
+    }
+    setWs((s) => openTab(s, id))
+    setStatus(
+      format === 'script' ? 'Created script document.' : format === 'markdown' ? 'Created Markdown document.' : 'Created text document.'
+    )
+  }
+
+  const createMindMap = (): void => {
+    const id = newMindMapDocument()
+    if (!id) {
+      setStatus('Could not create the mind map.')
+      return
+    }
+    setWs((s) => openTab(s, id))
+    setStatus('Created mind map.')
+  }
+
+  const createMath = (): void => {
+    const id = newMathDocument()
+    if (!id) {
+      setStatus('Could not create the math document.')
+      return
+    }
+    setWs((s) => openTab(s, id))
+    setStatus('Created math document.')
+  }
+
+  const onText = (text: string): void => {
+    if (!activeId || !editableText) return
+    setDocumentText(activeId, text, body?.format)
+    setWs((s) => markTabDirty(s, activeId, true))
+  }
+
+  const onReplace = (): void => {
+    if (!activeId || !editableText) return
+    const r = replaceInDocument(activeId, ws.findQuery, ws.replaceText)
+    setStatus('refused' in r ? 'No matches.' : 'Replaced matches.')
+  }
+
+  const emptyActions = {
+    'documents.newTxt': () => createText('txt'),
+    'documents.newMarkdown': () => createText('markdown'),
+    'documents.newScript': () => createText('script'),
+    'documents.newMindMap': () => createMindMap(),
+    'documents.newMath': () => createMath()
+  }
+
+  return (
+    <div className="documents-workspace" data-testid="documents-workspace">
+      <header className="documents-workspace-bar row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+        <h2 style={{ margin: 0, fontSize: '1.1rem' }}>Documents</h2>
+        <Button kind="primary" disabled={readOnly} data-testid="documents-new-txt" onClick={() => createText('txt')} title="New plain text document">
+          New text
+        </Button>
+        <Button disabled={readOnly} data-testid="documents-new-md" onClick={() => createText('markdown')} title="New Markdown document">
+          New Markdown
+        </Button>
+        <Button disabled={readOnly} data-testid="documents-new-script" onClick={() => createText('script')} title="New screenplay / script document">
+          New script
+        </Button>
+        <Button disabled={readOnly} data-testid="documents-new-mindmap" onClick={createMindMap} title="New mind map">
+          New mind map
+        </Button>
+        <Button disabled={readOnly} data-testid="documents-new-math" onClick={createMath} title="New math / LaTeX document">
+          New math
+        </Button>
+        {protection && <span className="muted small">Protected project — documents stay encrypted with the project.</span>}
+      </header>
+
+      {offers.length > 0 && (
+        <div className="documents-recovery" data-testid="documents-recovery" role="status" style={{ marginBottom: 8, padding: 8, border: '1px solid var(--border)', borderRadius: 4 }}>
+          <p style={{ margin: '0 0 6px' }}>Unsaved document drafts were found after a previous session.</p>
+          {offers.map((o) => (
+            <div key={o.documentId} className="row" style={{ gap: 8, marginBottom: 4 }}>
+              <span>
+                Recover “{o.savedName}”? ({o.draft.body.text.length.toLocaleString()} characters)
+              </span>
+              <Button
+                kind="primary"
+                data-testid={`documents-recover-${o.documentId}`}
+                onClick={() => {
+                  const r = recoverDocument(o.documentId)
+                  setStatus('ok' in r ? 'Draft recovered.' : 'Could not recover.')
+                }}
+              >
+                Recover
+              </Button>
+              <Button
+                data-testid={`documents-discard-${o.documentId}`}
+                onClick={() => {
+                  discardDocumentDraft(o.documentId)
+                  setStatus('Draft discarded.')
+                }}
+              >
+                Discard
+              </Button>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!tree.length ? (
+        <EmptyState
+          model={{
+            ...DOCUMENTS_EMPTY,
+            actions: [
+              { id: 'documents.newTxt', label: 'New text', title: 'Create a plain text document', primary: true },
+              { id: 'documents.newMarkdown', label: 'New Markdown', title: 'Create a Markdown document' },
+              { id: 'documents.newScript', label: 'New script', title: 'Create a screenplay document' },
+              { id: 'documents.newMindMap', label: 'New mind map', title: 'Create a mind map' },
+              { id: 'documents.newMath', label: 'New math', title: 'Create a math document' }
+            ]
+          }}
+          handlers={emptyActions}
+          disabled={readOnly}
+        />
+      ) : (
+        <div className="documents-workspace-body" style={{ display: 'grid', gridTemplateColumns: 'minmax(160px, 220px) 1fr', gap: 12, minHeight: 360 }}>
+          <nav aria-label="Document list" data-testid="documents-tree" style={{ borderRight: '1px solid var(--border)', paddingRight: 8 }}>
+            <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+              {tree.map((n) => (
+                <li key={n.id} style={{ marginBottom: 4 }}>
+                  <Button
+                    kind={n.id === activeId ? 'primary' : 'secondary'}
+                    selected={n.id === activeId}
+                    data-testid={`documents-tree-${n.id}`}
+                    aria-current={n.id === activeId ? 'true' : undefined}
+                    onClick={() => openDoc(n.id)}
+                    style={{ width: '100%', textAlign: 'left' }}
+                  >
+                    {n.name}
+                    <span className="muted small"> · {kindLabel(n.kind)}</span>
+                    {n.protected ? ' · sealed' : ''}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <div>
+            {ws.tabs.length > 0 && (
+              <div className="documents-tabs row" data-testid="documents-tabs" style={{ gap: 4, flexWrap: 'wrap', marginBottom: 8 }}>
+                {ws.tabs.map((t) => {
+                  const name = block.set.documents.find((d) => d.id === t.documentId)?.name ?? t.documentId
+                  return (
+                    <Button
+                      key={t.documentId}
+                      kind={t.documentId === activeId ? 'primary' : 'ghost'}
+                      selected={t.documentId === activeId}
+                      data-testid={`documents-tab-${t.documentId}`}
+                      onClick={() => openDoc(t.documentId)}
+                    >
+                      {name}
+                      {t.dirty ? ' •' : ''}
+                    </Button>
+                  )
+                })}
+              </div>
+            )}
+
+            {doc && (
+              <>
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8, alignItems: 'flex-end' }}>
+                  <TextField
+                    label="Name"
+                    value={doc.name}
+                    disabled={readOnly || viewer.mode.startsWith('view')}
+                    data-testid="documents-rename"
+                    onChange={(v) => renameDocument(doc.id, v)}
+                  />
+                  <span className="muted small">{kindLabel(doc.kind, body?.format)}</span>
+                  <Button
+                    disabled={readOnly}
+                    data-testid="documents-delete"
+                    onClick={() => {
+                      deleteDocument(doc.id)
+                      setStatus('Document deleted.')
+                    }}
+                  >
+                    Delete
+                  </Button>
+                </div>
+
+                {(doc.kind === 'text-document' || doc.kind === 'script-document') && body && (
+                  <>
+                    <div className="row documents-find" data-testid="documents-find" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 8, alignItems: 'flex-end' }}>
+                      <TextField label="Find" value={ws.findQuery} onChange={(v) => setWs((s) => setFindReplace(s, { findQuery: v }))} data-testid="documents-find-query" />
+                      <TextField
+                        label="Replace"
+                        value={ws.replaceText}
+                        disabled={!editableText}
+                        onChange={(v) => setWs((s) => setFindReplace(s, { replaceText: v }))}
+                        data-testid="documents-replace-text"
+                      />
+                      <Button disabled={!editableText || !ws.findQuery} data-testid="documents-replace-all" onClick={onReplace}>
+                        Replace all
+                      </Button>
+                      <span className="muted small">{hits.length ? `${hits.length} match${hits.length === 1 ? '' : 'es'}` : ''}</span>
+                    </div>
+
+                    {doc.kind === 'script-document' && scenes.length > 0 && (
+                      <nav aria-label="Scenes" data-testid="documents-script-scenes" className="muted small" style={{ marginBottom: 8 }}>
+                        Scenes: {scenes.join(' · ')}
+                      </nav>
+                    )}
+
+                    <TextArea
+                      label={doc.name}
+                      data-testid="documents-editor"
+                      value={body.text}
+                      disabled={!editableText}
+                      maxLength={TEXT_DOCUMENT_MAX}
+                      rows={18}
+                      spellCheck
+                      placeholder={
+                        body.format === 'script'
+                          ? 'INT. LOCATION - DAY\n\nCHARACTER\nDialogue…'
+                          : body.format === 'markdown'
+                            ? 'Markdown text…'
+                            : 'Plain text…'
+                      }
+                      style={{
+                        width: '100%',
+                        boxSizing: 'border-box',
+                        resize: 'vertical',
+                        fontFamily: body.format === 'script' ? 'Courier Prime, ui-monospace, Consolas, monospace' : 'ui-monospace, Consolas, monospace'
+                      }}
+                      onChange={(v) => onText(v)}
+                    />
+
+                    {body.format === 'markdown' && (
+                      <pre data-testid="documents-md-preview" className="muted small" style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
+                        {markdownPreviewSafe(body.text) || '(empty)'}
+                      </pre>
+                    )}
+
+                    {body.format === 'script' && scriptPreview.length > 0 && (
+                      <pre data-testid="documents-script-split-preview" className="muted small" style={{ whiteSpace: 'pre-wrap', marginTop: 8 }}>
+                        {scriptPreview.map((line, i) => `${i + 1}. ${line}`).join('\n')}
+                      </pre>
+                    )}
+
+                    <p className="muted small">
+                      {body.text.length.toLocaleString()} / {TEXT_DOCUMENT_MAX.toLocaleString()}
+                      {body.attachments?.length ? ` · ${body.attachments.length} attachment ref(s)` : ''}
+                    </p>
+                  </>
+                )}
+
+                {doc.kind === 'mind-map' && board && (
+                  <MindMapEditor documentId={doc.id} board={board} readOnly={readOnly || viewer.mode === 'view-mind-map'} />
+                )}
+
+                {doc.kind === 'math-document' && math && (
+                  <MathEditor documentId={doc.id} body={math} readOnly={readOnly || viewer.mode === 'view-math'} />
+                )}
+
+                {viewer.mode === 'unsupported' && <p role="status">{viewer.reason}</p>}
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {status && (
+        <p role="status" data-testid="documents-status">
+          {status}
+        </p>
+      )}
+    </div>
+  )
+}

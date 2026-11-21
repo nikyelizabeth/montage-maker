@@ -14,7 +14,7 @@ const on = { musicStudio: true }
 
 test('video-only: every current tab is still there, in today\'s order, and no DAW destination is drawn', () => {
   const n = navFor({ studio: 'video', flags: off })
-  assert.deepEqual(n.tabs, ['montage', 'library', 'convert', 'split', 'jobs', 'browser'])
+  assert.deepEqual(n.tabs, ['montage', 'library', 'convert', 'split', 'jobs', 'documents', 'browser'])
   assert.deepEqual(n.overflow, [])
   // preservation: each of them still has its workspace command
   for (const id of n.tabs) assert.ok(commandById(`workspace.${id}`), id)

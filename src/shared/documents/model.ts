@@ -1,11 +1,34 @@
 /**
  * Document and asset-link model (SA4). Spec: docs/spec/2026-11-05-document-link-model.md.
- * Pure types and validators. Nothing here is wired to the app: projects on disk, preview and export are unchanged.
+ * Pure types and validators. DOC-workspace adds `text-document` and wires an additive project block
+ * (see projectDocuments.ts); preview/export timelines are unchanged. Compatible bridge ≠ I07/G-DOCS.
  */
 
-export type DocumentKind = 'video-timeline' | 'music-arrangement' | 'image-document' | 'live-scene-collection' | 'preset-template'
+export type DocumentKind =
+  | 'video-timeline'
+  | 'music-arrangement'
+  | 'image-document'
+  | 'live-scene-collection'
+  | 'preset-template'
+  | 'text-document'
+  /** Screenplay / script mode in Documents (DC-1); not the video ScriptDialog / caption track. */
+  | 'script-document'
+  /** First-class mind-map board body (DO-8 / SA4); not a third-party embed. */
+  | 'mind-map'
+  /** LaTeX equation document; render with KaTeX (MIT). */
+  | 'math-document'
 
-export const DOCUMENT_KINDS: readonly DocumentKind[] = ['video-timeline', 'music-arrangement', 'image-document', 'live-scene-collection', 'preset-template']
+export const DOCUMENT_KINDS: readonly DocumentKind[] = [
+  'video-timeline',
+  'music-arrangement',
+  'image-document',
+  'live-scene-collection',
+  'preset-template',
+  'text-document',
+  'script-document',
+  'mind-map',
+  'math-document'
+]
 
 /** live follows the target's current state; pinned follows one saved version; frozen uses a rendered asset; override replaces the link locally. */
 export type LinkMode = 'live' | 'pinned' | 'frozen' | 'override'

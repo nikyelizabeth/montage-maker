@@ -62,6 +62,19 @@
       "metrics": {},
       "status": "unmeasured",
       "reason": "No low-end machine or VM run exists; add measurements when one is available. Never copy reference numbers here."
+    },
+    "capture": {
+      "machine": "none yet (synthetic CI clamps; see docs/benchmarks/capture-budget.md)",
+      "warnOnly": true,
+      "note": "CAP-trim-parity-budget / G9-CAP-4. All rows are estimated planning ceilings for admitCaptureSession — not a measured 4K60 soak. Replace with measured values only after an owner-present quiet-PC run.",
+      "metrics": {
+        "capture.4k60.maxWidth": { "status": "estimated", "value": 3840, "direction": "max", "unit": "px", "source": "src/shared/captureBudget.ts CAPTURE_4K60_BUDGET; docs/benchmarks/capture-budget.md" },
+        "capture.4k60.maxHeight": { "status": "estimated", "value": 2160, "direction": "max", "unit": "px", "source": "src/shared/captureBudget.ts CAPTURE_4K60_BUDGET" },
+        "capture.4k60.maxFps": { "status": "estimated", "value": 60, "direction": "max", "unit": "fps", "source": "src/shared/captureBudget.ts CAPTURE_4K60_BUDGET" },
+        "capture.4k60.maxDiskMBps": { "status": "estimated", "value": 40, "direction": "max", "unit": "MiB/s", "source": "src/shared/captureBudget.ts CAPTURE_4K60_BUDGET" },
+        "capture.4k60.maxCpuOneCorePercent": { "status": "estimated", "value": 85, "direction": "max", "unit": "% of one core", "source": "src/shared/captureBudget.ts CAPTURE_4K60_BUDGET" },
+        "capture.4k60.soak": { "status": "unmeasured", "reason": "No owner-present 4K60 capture soak yet; do not invent a go/no-go number" }
+      }
     }
   }
 }

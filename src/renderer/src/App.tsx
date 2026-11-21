@@ -50,12 +50,15 @@ import {
 } from './components/lazyViews'
 import { openSplitFile } from './store/split'
 import { JobsPanel } from './components/JobsPanel'
+import { DocumentsWorkspace } from './components/documents/DocumentsWorkspace'
+import { newMathDocument, newMindMapDocument, newTextDocument } from './store/documentsEdits'
 import { RelinkDialog } from './components/RelinkDialog'
 import { FailedUnlockNotice, LockScreen, formatFailedUnlockAlert } from './components/LockScreen'
 import { HomePage, NamePrompt } from './components/HomePage'
 import { FALLBACK_NAME, needsNamePrompt, startRoute, type Profile } from '../../shared/profile'
 import { type Tab as SecurityTab } from './components/SecurityDialog'
 import { queuePrefsJump } from './components/prefsSectionMemory'
+import { requestApplyCaptureProfile } from './store/captureProfileActions'
 import { toggleTimecodeLeader } from './store/timecodeSync'
 import { SectionLock } from './components/SectionLock'
 import { PerformanceDialog } from './components/PerformanceDialog'
@@ -2418,6 +2421,32 @@ export default function App(): React.JSX.Element {
     'prefs.maintenance': { run: () => openPrefsAt('maintenance') },
     'prefs.aiProviders': { run: () => openPrefsAt('advanced', { pref: 'assistant-panel' }) },
     'prefs.localModels': { run: () => openPrefsAt('advanced', { pref: 'local-models-panel' }) },
+    'capture.profiles': { run: () => openPrefsAt('cameras', { pref: 'capture-profiles' }) },
+    'capture.applyTutorial': {
+      run: () => {
+        requestApplyCaptureProfile('builtin-tutorial')
+        openPrefsAt('cameras', { pref: 'capture-profiles' })
+      }
+    },
+    'capture.applyGameplay': {
+      run: () => {
+        requestApplyCaptureProfile('builtin-gameplay')
+        openPrefsAt('cameras', { pref: 'capture-profiles' })
+      }
+    },
+    'capture.applyStreamArchive': {
+      run: () => {
+        requestApplyCaptureProfile('builtin-stream-archive')
+        openPrefsAt('cameras', { pref: 'capture-profiles' })
+      }
+    },
+    'capture.applyMeeting': {
+      run: () => {
+        requestApplyCaptureProfile('builtin-meeting')
+        openPrefsAt('cameras', { pref: 'capture-profiles' })
+      }
+    },
+    'capture.schedule': { run: () => openPrefsAt('cameras', { pref: 'capture-schedule' }) },
     'timecodeSync.openSettings': { run: () => openPrefsAt('audio-midi', { pref: 'timecode-sync' }) }, // ST6c
     'timecodeSync.toggleLeader': { run: () => void toggleTimecodeLeader() },
     'account.saveAndExit': {
@@ -2434,6 +2463,37 @@ export default function App(): React.JSX.Element {
     'workspace.convert': { run: () => openPage('convert') },
     'workspace.split': { run: () => openPage('split') },
     'workspace.jobs': { run: () => openPage('jobs') },
+    'workspace.documents': { run: () => openPage('documents') },
+    'documents.newTxt': {
+      run: () => {
+        openPage('documents')
+        newTextDocument('txt')
+      }
+    },
+    'documents.newMarkdown': {
+      run: () => {
+        openPage('documents')
+        newTextDocument('markdown')
+      }
+    },
+    'documents.newScript': {
+      run: () => {
+        openPage('documents')
+        newTextDocument('script')
+      }
+    },
+    'documents.newMindMap': {
+      run: () => {
+        openPage('documents')
+        newMindMapDocument()
+      }
+    },
+    'documents.newMath': {
+      run: () => {
+        openPage('documents')
+        newMathDocument()
+      }
+    },
     'workspace.browser': { run: () => openPage('browser') },
     'view.focusPreview': { run: () => setFocusPreview(!focusPreview), label: () => (focusPreview ? 'Leave focus' : 'Focus preview') },
     'view.modeQuick': { run: () => setUi((ui) => ({ ...ui, mode: 'quick' })), checked: () => mode === 'quick' },
@@ -2864,6 +2924,9 @@ export default function App(): React.JSX.Element {
               })
             }
           />
+        )}
+        {view === 'documents' && unlocked && (
+          <DocumentsWorkspace readOnly={!!(readOnly && doc.filePath === readOnly.file)} />
         )}
       </>
     )
@@ -3464,7 +3527,7 @@ export default function App(): React.JSX.Element {
         )}
         {showTutorial && (
           <TutorialPanel
-            view={view === 'home' || view === 'player' ? 'montage' : view}
+            view={view === 'home' || view === 'player' || view === 'documents' ? 'montage' : view}
             mode={mode}
             screen={helpScreen}
             initialTopic={helpTopic}

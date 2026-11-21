@@ -174,6 +174,7 @@ export const MENU_MODEL: readonly TopMenu[] = [
       SEP,
       c('workspace.montage'),
       c('workspace.library'),
+      c('workspace.documents'),
       SEP,
       c('view.focusPreview'),
       c('view.mixer'),

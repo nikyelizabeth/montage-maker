@@ -164,6 +164,14 @@ export const COMMANDS: readonly CommandDef[] = [
     'Open Settings at Local models: local vs cloud identity, catalogue rows and VRAM advisory',
     { needs: ['unlocked'], permission: 'assistant' }
   ),
+  // Capture profiles (CAP-profiles / CP-9): apply loads a setup only — never starts recording.
+  def('capture.profiles', 'Capture profiles…', 'Tools', 'App.openPrefsAt(cameras, capture-profiles)', 'Open Preferences at Capture profiles: Tutorial, Gameplay, Stream archive, Meeting and your custom setups', { needs: ['unlocked'] }),
+  def('capture.applyTutorial', 'Apply Tutorial capture profile', 'Tools', 'CaptureProfiles.apply(builtin-tutorial)', 'Load the Tutorial capture setup (source, quality, audio, cursor). Recording still starts only when you press Record', { needs: ['unlocked'] }),
+  def('capture.applyGameplay', 'Apply Gameplay capture profile', 'Tools', 'CaptureProfiles.apply(builtin-gameplay)', 'Load the Gameplay capture setup. Recording still starts only when you press Record', { needs: ['unlocked'] }),
+  def('capture.applyStreamArchive', 'Apply Stream archive capture profile', 'Tools', 'CaptureProfiles.apply(builtin-stream-archive)', 'Load the Stream archive capture setup. Recording still starts only when you press Record', { needs: ['unlocked'] }),
+  def('capture.applyMeeting', 'Apply Meeting capture profile', 'Tools', 'CaptureProfiles.apply(builtin-meeting)', 'Load the Meeting capture setup. Recording still starts only when you press Record', { needs: ['unlocked'] }),
+  // CAP-schedule: open the arming controls; arming never starts capture silently — Cancel is available until the timer fires.
+  def('capture.schedule', 'Scheduled recording…', 'Tools', 'App.openPrefsAt(cameras, capture-schedule)', 'Open Preferences at scheduled recording: arm a delay or interval. Recording still needs the system screen picker when the timer fires', { needs: ['unlocked'] }),
   // Account menu (UX-username-account-menu): Save and exit composes the existing dirty-project guard + window close.
   def('account.saveAndExit', 'Save and exit', 'File', 'App.guard(window.close)', 'Save open work (with the usual unsaved prompt), then quit', { needs: ['unlocked'] }),
   // Workspaces (App.tsx setView)
@@ -172,6 +180,12 @@ export const COMMANDS: readonly CommandDef[] = [
   def('workspace.convert', 'Convert', 'Tools', 'App.setView(convert)', 'Go to the Convert workspace', { needs: ['unlocked'] }),
   def('workspace.split', 'Split / Trim', 'Tools', 'App.setView(split)', 'Go to the Split / Trim workspace', { needs: ['unlocked'] }),
   def('workspace.jobs', 'Jobs', 'Tools', 'App.setView(jobs)', 'Go to the Jobs workspace', { needs: ['unlocked'] }),
+  def('workspace.documents', 'Documents', 'View', 'App.setView(documents)', 'Go to the Documents workspace', { needs: ['unlocked'] }),
+  def('documents.newTxt', 'New text document', 'View', 'App.documentsNewTxt', 'Create a plain text document in the Documents workspace', { needs: ['unlocked'] }),
+  def('documents.newMarkdown', 'New Markdown document', 'View', 'App.documentsNewMarkdown', 'Create a Markdown document in the Documents workspace', { needs: ['unlocked'] }),
+  def('documents.newScript', 'New script document', 'View', 'App.documentsNewScript', 'Create a screenplay / script document in Documents (not video captions)', { needs: ['unlocked'] }),
+  def('documents.newMindMap', 'New mind map', 'View', 'App.documentsNewMindMap', 'Create a mind map document in the Documents workspace', { needs: ['unlocked'] }),
+  def('documents.newMath', 'New math document', 'View', 'App.documentsNewMath', 'Create a LaTeX / math document in the Documents workspace', { needs: ['unlocked'] }),
   def('workspace.browser', 'Browser', 'Tools', 'App.setView(browser)', 'Go to the Browser workspace', { needs: ['unlocked'] }),
   // Studios (SH-2): the Video / Music / Combined workspace of the one project. A view change only.
   def('studio.video', 'Video Studio', 'View', 'App.switchStudio(video)', 'Switch this window to Video Studio; the project is unchanged', { shortcut: 'Mod+Alt+1', needs: ['unlocked'], shortLabel: 'Video' }),

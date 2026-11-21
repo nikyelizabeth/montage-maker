@@ -27,6 +27,7 @@ export const NAV_DESTS: readonly NavDest[] = [
   { id: 'convert', kind: 'universal' },
   { id: 'split', kind: 'context', studios: ['video', 'combined'] },
   { id: 'jobs', kind: 'universal' },
+  { id: 'documents', kind: 'universal' },
   { id: 'browser', kind: 'universal' },
   // DAW destinations (1.6.5 and later): registered, not drawn while the flag is off.
   { id: 'arrange', kind: 'context', studios: ['music', 'combined'], flag: 'musicStudio' },

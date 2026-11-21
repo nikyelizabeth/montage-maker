@@ -29,7 +29,8 @@ export const NOTICES: Notice[] = [
   { name: 'Inter', use: 'Interface font (bundled woff2 via @fontsource/inter)', licence: 'SIL Open Font License 1.1', source: 'https://github.com/rsms/inter and https://openfontlicense.org' },
   { name: 'Space Grotesk', use: 'Headings and wordmark font (bundled woff2 via @fontsource/space-grotesk)', licence: 'SIL Open Font License 1.1', source: 'https://github.com/floriankarsten/space-grotesk and https://openfontlicense.org' },
   { name: 'Share Tech Mono', use: 'Counters, timecode and meters font (bundled woff2 via @fontsource/share-tech-mono)', licence: 'SIL Open Font License 1.1', source: 'https://fonts.google.com/specimen/Share+Tech+Mono and https://openfontlicense.org' },
-  { name: 'Courier Prime', use: 'Stage script font (bundled woff2 via @fontsource/courier-prime)', licence: 'SIL Open Font License 1.1', source: 'https://github.com/quoteunquoteapps/CourierPrime and https://openfontlicense.org' }
+  { name: 'Courier Prime', use: 'Stage script font (bundled woff2 via @fontsource/courier-prime)', licence: 'SIL Open Font License 1.1', source: 'https://github.com/quoteunquoteapps/CourierPrime and https://openfontlicense.org' },
+  { name: 'KaTeX', use: 'Rendering LaTeX equations in Documents math mode', licence: 'MIT', source: 'https://katex.org and https://github.com/KaTeX/KaTeX' }
 ]
 
 /**
@@ -76,5 +77,6 @@ export const NOTICE_PACKAGES: Record<string, string> = {
   '@fontsource/inter': 'Inter',
   '@fontsource/space-grotesk': 'Space Grotesk',
   '@fontsource/share-tech-mono': 'Share Tech Mono',
-  '@fontsource/courier-prime': 'Courier Prime'
+  '@fontsource/courier-prime': 'Courier Prime',
+  katex: 'KaTeX'
 }

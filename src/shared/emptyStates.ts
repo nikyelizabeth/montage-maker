@@ -97,14 +97,24 @@ export const LIBRARY_FIRST: Pick<EmptyModel, 'id' | 'icon' | 'actions'> = {
   ]
 }
 
-/** Slot for the Documents area (not built yet): the same component renders it once it has content. */
+/**
+ * Documents workspace empty state (DOC-workspace + DOC-script-math-maps).
+ * Actions are owned by the Documents view handlers (createText / createMindMap / createMath), like Library —
+ * not in EMPTY_STATE_COMMANDS (editor workspace only; not a pop-out allow-list surface).
+ */
 export const DOCUMENTS_EMPTY: EmptyModel = {
   id: 'documents',
   icon: '📄',
   title: 'No documents yet',
-  text: 'Documents you keep with your projects will be listed here.',
-  srText: 'No documents yet.',
-  actions: []
+  text: 'Create a text, Markdown, script, mind map or math document kept with this project. Documents are saved and recovered with the project (encrypted when it is protected).',
+  srText: 'No documents yet. Create a text, Markdown, script, mind map or math document.',
+  actions: [
+    { id: 'documents.newTxt', label: 'New text', title: 'Create a plain text document', primary: true },
+    { id: 'documents.newMarkdown', label: 'New Markdown', title: 'Create a Markdown document' },
+    { id: 'documents.newScript', label: 'New script', title: 'Create a screenplay document' },
+    { id: 'documents.newMindMap', label: 'New mind map', title: 'Create a mind map' },
+    { id: 'documents.newMath', label: 'New math', title: 'Create a math document' }
+  ]
 }
 
 /** Home's Recent list with no projects yet. Shown in the editor window only; the Hub runs the commands itself (not in EMPTY_STATE_COMMANDS). */
@@ -120,10 +130,10 @@ export const RECENT_EMPTY: EmptyModel = {
   ]
 }
 
-/** Command ids the empty states may ask the editor to run from a pop-out window (anything else is refused). */
+/** Command ids the empty states may ask the editor to run from a pop-out window (anything else is refused). Documents uses view handlers, not this allow-list. */
 export const EMPTY_STATE_COMMANDS: readonly string[] = [
   ...new Set(
-    [TIMELINE_EMPTY, JOBS_EMPTY, JOBS_ARCHIVE_EMPTY, LIBRARY_NONE, DOCUMENTS_EMPTY].flatMap((m) => m.actions.flatMap((a) => (a.command ? [a.command] : [])))
+    [TIMELINE_EMPTY, JOBS_EMPTY, JOBS_ARCHIVE_EMPTY, LIBRARY_NONE].flatMap((m) => m.actions.flatMap((a) => (a.command ? [a.command] : [])))
   )
 ]
 

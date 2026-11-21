@@ -184,6 +184,7 @@ import { registerExchangeIpc } from './exchangeIpc'
 import { registerBurnAudioCdIpc } from './burnAudioCdIpc'
 import { registerBurnDataDiscIpc } from './burnDataDiscIpc'
 import { registerTrackTransferIpc } from './trackTransfer'
+import { registerCaptureProfileIpc } from './captureProfileStore'
 import { registerFxPresetIpc } from './fxPresets'
 import { registerTrackPresetIpc } from './trackPresetStore'
 import { registerMixTemplateIpc } from './mixerSnapshotTemplateStore'
@@ -2510,7 +2511,9 @@ function registerIpc(): void {
       },
       scan: () => captureStore.scan(),
       discard: (id) => captureStore.discardCapture(id),
-      loadAudioManifest: (id) => captureStore.loadAudioManifest(id)
+      loadAudioManifest: (id) => captureStore.loadAudioManifest(id),
+      // CAP-schedule: tell the renderer a timer fired so it can attach MediaRecorder after the main-process start.
+      notifyScheduleFire: (payload) => { broadcast('capture:schedule-fire', payload) }
     })
     for (const ch of CAPTURE_CHANNELS) handle(ch, captureHandlers[ch])
   }
@@ -2589,6 +2592,7 @@ function registerIpc(): void {
   const mainProtected = (): boolean => keyring.unlockedIds().length > 0 || editorProject?.protectedProject !== false
   registerTrackPresetIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle }, mainProtected })
   registerMixTemplateIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle }, mainProtected })
+  registerCaptureProfileIpc(handle, { decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle } })
   // FX-W1: effect stacks / transition sets / looks (profile store; same data key as other presets).
   {
     const fxFilters = [{ name: 'Effect preset', extensions: ['json'] }]

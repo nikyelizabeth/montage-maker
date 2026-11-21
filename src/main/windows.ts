@@ -67,7 +67,9 @@ export const DELIVERY: Readonly<Record<string, Delivery>> = {
   'timecodeSync:step': 'editor',
   // Picture output (Phase 1a): open state to the editor; clock/config go via sendTo the picture window only.
   'pictureOutput:state': 'editor',
-  'pictureOutput:displayGone': 'editor'
+  'pictureOutput:displayGone': 'editor',
+  // CAP-schedule: timer fire so the editor can attach MediaRecorder after main starts the session.
+  'capture:schedule-fire': 'editor'
 }
 
 export const deliveryOf = (channel: string): Delivery => DELIVERY[channel] ?? 'editor'

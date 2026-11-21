@@ -7,7 +7,7 @@
  */
 import { commandById } from './commands'
 
-export type PageId = 'home' | 'library' | 'player' | 'browser' | 'split' | 'convert' | 'jobs'
+export type PageId = 'home' | 'library' | 'player' | 'browser' | 'split' | 'convert' | 'jobs' | 'documents'
 
 export interface PageDestination {
   id: PageId
@@ -29,7 +29,8 @@ export const PAGE_DESTINATIONS: readonly PageDestination[] = [
   page('browser', 'workspace.browser', 'Browse the web in an isolated window'),
   page('split', 'workspace.split', 'Cut a video into parts'),
   page('convert', 'workspace.convert', 'Convert files to another format'),
-  page('jobs', 'workspace.jobs', 'Exports and other background work')
+  page('jobs', 'workspace.jobs', 'Exports and other background work'),
+  page('documents', 'workspace.documents', 'Text and Markdown documents kept with the project')
 ]
 
 /** The page shown, or null when a studio (the montage view) is shown. The Player is a page (OP-2). */

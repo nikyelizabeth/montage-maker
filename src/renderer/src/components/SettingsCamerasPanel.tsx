@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Button, Notice, Select } from '../ui'
+import { CaptureProfilesPanel } from './CaptureProfilesPanel'
 import { CaptureRecordPanel } from './CaptureRecordPanel'
 
 export type CameraDevice = { deviceId: string; label: string }
@@ -124,6 +125,7 @@ export function SettingsCamerasPanel({ onSummary }: Props): React.JSX.Element {
       </div>
       {!previewing ? <p className="muted" data-testid="camera-preview-placeholder">Press Preview to start the camera</p> : null}
       <video aria-label="Camera preview" ref={videoRef} className="settings-camera-preview" playsInline muted data-testid="settings-camera-preview" />
+      <CaptureProfilesPanel />
       <CaptureRecordPanel />
     </div>
   )
