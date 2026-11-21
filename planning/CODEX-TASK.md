@@ -1,35 +1,35 @@
-﻿## STATE (updated 2026-11-21T00:00 by claude-opus)
-Last commit: 5eed3887f UX-public-safe-gif-convert cp3 (task already done; this is a stale re-promotion)
-Done: cp1 5ba441707, cp2 553a4ba19, cp3 5eed3887f (report planning/reports/UX-public-safe-gif-convert.md, Result: done)
-Next action: none; re-check publicSafeGifConvert 5/5 + publicSafeGifConvertView 3/3 pass
+﻿## STATE (updated 2026-11-21 by claude)
+Last commit: see git log (PQ8-dependency-refresh)
+Done: cp1 audit, cp2 (no in-range updates; katex low deferred to 5225), cp3 docs + report
+Next action: none, task done
 Failing: none
-Files in progress (uncommitted): none (pre-existing untracked test/monitorDeviceSoak.test.ts and dirty planning/docs files are not this task's, left alone)
+Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: opus
-Agents: claude-opus
-Id: UX-public-safe-gif-convert
-Release: 1.6.11
+Id: PQ8-dependency-refresh
+Release: 1.8.10
 Lane: A
+Agents: claude
+Model: sonnet
 Size: small
-Depends: LEGAL-public-safe-stills-without-mjpeg (done)
-Owns: src/shared/extract.ts, src/shared/convert.ts, src/shared/mediaTools.ts, src/renderer/src/components/ConvertView.tsx, src/renderer/src/components/MediaToolsView.tsx, docs/help/, test/
-Must-not-touch: scripts/ffmpeg/profiles.json allow-list (owner/legal decision), src/main/encoderArgs.ts GIF_NOT_IN_BUILD semantics, planning/release-auto.ps1, native/
-Patent: none known
+Owns: package.json, package-lock.json, docs/DEPENDENCIES.md
+Must-not-touch: stable checkout/data, runner infrastructure, feature code
+Tests: npm run typecheck; npm run audit:release (blocker); npm run bench:budgets (blocker); full npm test and npm run build before the release's last commit
+Depends: none
+Output: validated commit SHA, npm audit --omit=dev output, licence table delta in docs/DEPENDENCIES.md
 
-## Why
-LEGAL-public-safe-stills-without-mjpeg (report planning/reports/LEGAL-public-safe-stills-without-mjpeg.md) refuses Convert â†’ animated GIF in public-safe builds at run time (`assertGifEncoder` in src/main/convert.ts; FFmpeg's `gif` encoder is not on the public-safe allow-list). The UI (Convert view, Media tools "to GIF", extract planner `target === 'gif'`) still offers GIF there, so a public-safe user picks it and gets an error only when the job runs.
+## Goal
+First task of 1.8.10 (ADDENDUM-RELEASE-HYGIENE, PQ-8). Refresh dependencies within current majors only. No major upgrade here (that is 5225).
 
-## Manager decisions (already made)
-- Hide-over-expose: in public-safe builds (`resolveBuildProfile()`), the GIF target is hidden or shown disabled with the reason `GIF_NOT_IN_BUILD` (same pattern as HEVC / Edit master hidden in public-safe). Private builds unchanged.
-- Do not add `gif` to the allow-list. A sharp/libvips animated-GIF route is a separate idea (needs review of quality/size); not in this task.
-- Saved Convert presets that name GIF fall back with a notice, never crash.
+## Numbered checkpoints
+1. Audit: `npm outdated` and `npm audit --omit=dev`. Done when the list of in-major updates and advisories is recorded in the report.
+2. Apply in-major updates, commit package-lock.json. Record every new or changed licence in docs/DEPENDENCIES.md (proprietary-safe policy). Done when typecheck passes and `npm run audit:release` shows no critical or high advisory.
+3. Verify and document: full npm test and npm run build (this is the last commit of the release only if the task is otherwise empty), report with real output, commit `1.8.10 release-hygiene: PQ8 dependency refresh (Claude)`.
 
-## Checkpoints
-1. Shared: a pure `gifConvertAvailable(profile)` (or reuse of the existing per-format availability helper) used by extract.ts/convert.ts/mediaTools.ts planners. Done when a unit test shows private offers GIF and public-safe does not (or marks it unavailable with GIF_NOT_IN_BUILD).
-2. UI: ConvertView/MediaToolsView hide or disable GIF in public-safe with the reason in a tooltip/InfoTip (shared components only). Done when a renderer test (MM_BUILD_PROFILE=public-safe) shows no enabled GIF choice, private unchanged.
-3. Help page line + one harness screenshot (desktop mode, public-safe build via `npm run build:public-safe`); typecheck, relevant tests; full npm test + build before the last commit; report + log.
+## Binding
+planning/replan/1.8.10-common-rules.md. Package installs: public npm registry only.
 
-Commit rule: one commit per checkpoint, subject ends with `(Claude)`.
+## Manager decisions
+- Package updates are allowed within current majors (owner 2026-11-06 21:43). Majors go to 5225 only.
