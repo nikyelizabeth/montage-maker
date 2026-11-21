@@ -5,7 +5,8 @@ Native verified 2026-11-21 (Claude): build:native compiled; audioServiceV2 28/28
 Done (b1): Clock leader card (switch + output picker) in TimecodeSyncSetup.tsx; typecheck ok, no UI test/harness shot yet.
 Done (b2): clockFollower/clockInputId settings (additive, Off), "Follow MIDI Clock" card, main MidiSyncPump config enables clock on that input (MTC wins if both; same-device only for both); typecheck ok, timecodeSyncSettings 10/10.
 Done (c): src/shared/music/clockChase.ts (pure MidiClockChase: running clock -> locate+play via project tempo map, Stop stops a driven transport, re-locate >50 ms with 300 ms settle) wired in timecodeSyncIpc.ts chaseClock (same deps.apply path; MTC/LTC win); clockChase 4/4, timecodeSyncSettings + midiSyncPump green, typecheck ok. External tempo does NOT change the project tempo (document).
-Next action: (d) rewrite the "not yet in the app" section of docs/help/music/controllers.md, DAW-FEATURE-MATRIX row, COVERAGE, harness screenshot
+Done (d): controllers.md sync section rewritten truthfully, help:offline:gen run (offlineHelp/help tests 9/9), DAW-FEATURE-MATRIX row C updated.
+Next action: help COVERAGE (help:coverage:gen), one harness screenshot of the Timecode sync section, loopback/drift-over-hour test (task item 5), planning/reports/ST6a.md + CODEX-LOG line; then Status done
 Failing: none (C++ change untested: not built this session)
 Files in progress (uncommitted): none after the cp3 commit
 
