@@ -1,36 +1,31 @@
-﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: 42d8e2af4 (this task's commit follows)
-Done: checkpoints 1-3 (audit, justified no-op, health check)
-Next action: none, task done
-Failing: none
-Files in progress (uncommitted): docs/DEBT.md, planning/CODEX-TASK.md, planning/reports/M87-debt-D.md, planning/CODEX-LOG.md
+﻿## STATE (updated 2026-11-21T15:30:00Z by cursor)
+Last commit: 10b8db7f1 1.8.7 music: M87-debt-D import validation re-audit, justified no-op (Claude)
+Done: cp1 audit table, cp2 immersive-limits.md, cp3 gaps + report
+Next action: commit deliverables then stop
+Failing: npm test 1 unrelated fail test/sampleStreamNative.test.ts (voice prefetch); targeted immersive tests 0 fail
+Files in progress (uncommitted): docs/spec/immersive-limits.md, planning/reports/IMM-foundation-audit.md (plus finishing planning/*)
 
-# Task: 1.8.7 slice D - import validation debt re-audit (M87-debt-D)
+# Task
 
-Status: done
+Status: ready
 Model: sonnet
-Id: M87-debt-D
-Release: 1.8.7
+Id: IMM-foundation-audit
+Release: 1.8.8
+Slice: A (objects and speakers)
 Lane: A
 Size: small
-Depends: M87-AE2-soak
-Owns: src/shared/music/ import validation, related test/, docs/DEBT.md, docs/FLAGS.md
-Must-not-touch: stable checkout/data, runner/release scripts, unrelated modules, queue files except planner follow-up
-Tests: npm run typecheck; node --import ./test/ts-hooks.mjs --test test/musicModel.test.ts plus the import adversarial tests; npm run health:check; npm test and npm run build once before the last commit
-Output: commit sha(s) or a justified no-op recorded in the report
+Owns: docs/spec/immersive-limits.md (new), planning/reports/
+Must-not-touch: stable checkout/data, runner scripts, src/ and native/ code (audit only)
+Tests: npm run typecheck; targeted: node --import ./test/ts-hooks.mjs --test test/channelLayout.test.ts (and the surround panner/monitor speaker tests found at checkpoint 1)
+Depends: PQ8-1.8.8
+Output: docs/spec/immersive-limits.md, planning/reports/IMM-foundation-audit.md
 
-Preservation: MT-1, D-007. Binding acceptance: planning/roadmap/drafts/1.8.7/508058-debt-D.md lines 16-37 and 00-overview.md lines 31-41 and docs/DEBT.md D-007.
+## Goal
+Verify the surround foundations that already exist and register the limits, so later tasks add only what is missing (never a second layout registry, panner or monitor stage). Journey: J1 stage mix/master/export, J4 sound-mix/delivery (preserve, no status change).
 
-## Goal and acceptance
-Re-audit input-validation duplication introduced by the bounded import and scheduling work. Preserve validation order, caps and every rejection fixture. Done when a small, evidenced cleanup keeps the health check and the adversarial tests unchanged, or a justified no-op is recorded. No new parser framework and no refactor for its own sake.
+## Checkpoints
+1. Audit table (feature | file/symbol | test | verdict exists/partial/missing) for: layout registry + routing (channelLayout.ts), surround panner (surroundPan.ts, SurroundPanner.h/.tsx), monitor speaker stage (monitorSpeakers.ts, MonitorSpeakers.h), VST3 bus negotiation, downmix/upmix rules, WAVE channel masks / RF64 / W64 > 4 GB, FLAC/AAC/Opus channel ceilings, device channel counts (WASAPI shared/exclusive, ASIO, CoreAudio). Done when every row has a file path and a quoted test result or "untested".
+2. Write docs/spec/immersive-limits.md: measured/known limits register (device, plugin, file, CPU) and the verified 11.1 / 7.1.4 / 9.1.6 speaker positions the panner needs (source requires verification before spatial panning). Done when each limit cites a source or a measurement.
+3. List gaps for IMM-foundation-gaps in the report. Done when every gap names a bounded fix <= 3 h or is deferred with reason.
 
-Journey: J1 (infrastructure); preserves every passing journey.
-
-## Numbered checkpoints
-1. Audit the validation paths for duplication with file:line evidence. Done when each candidate is listed or ruled out.
-2. Make only the evidenced cleanup, or record the no-op. Done when the adversarial tests pass with output quoted.
-3. Health check; commit `1.8.7 music: M87-debt-D ... (Claude)` or record the no-op. Update STATE first.
-
-## Manager decisions
-- Do not promote. Status stays queued until the runner promotes it.
-- Keep every rejection fixture and cap unchanged.
+Acceptance: planning/replan/IMM-1.8.8-COMMON.md (binding). Commit: `1.8.8 immersive: IMM-foundation-audit ... (Claude)`.
