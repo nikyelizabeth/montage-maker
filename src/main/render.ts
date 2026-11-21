@@ -2423,9 +2423,17 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
       const files = new Map<number, string>()
       // Polygon/Bezier panel masks: drawn once per panel, applied by the scene graph with alphamerge.
       for (const [i, ln] of sc.timeline.lanes.entries()) {
-        if (!masksNeedDrawn(ln.masks)) continue
+        // Animated mask values (ScenePanel.kf mask keys) get one PNG per scene frame (scene-local time, like the preview).
+        const pkf = sc.scene.panels.find((p) => p.index === ln.panel)?.kf
+        const animated = masksActive(ln.masks) && hasMaskKeyframes(pkf)
+        if (!animated && !masksNeedDrawn(ln.masks)) continue
         const r = sc.rects[i] ?? sc.rects[0]
-        ;(sc.maskFiles ??= new Map()).set(ln.panel, await ensureMaskPng(work, ln.masks!, r.w, r.h))
+        ;(sc.maskFiles ??= new Map()).set(
+          ln.panel,
+          animated
+            ? await ensureMaskSequence(work, ln.masks!, pkf, Math.max(1, sc.frames), s.fps, r.w, r.h)
+            : await ensureMaskPng(work, ln.masks!, r.w, r.h)
+        )
       }
       // A background of several pieces is joined once (cached) without re-encoding.
       if (sc.bg && sc.bg.pieces.length > 1 && !(await cachedFile(sc.bg.file))) {

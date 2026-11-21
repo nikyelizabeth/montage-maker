@@ -517,7 +517,7 @@ export function arrangementUsesVectorMasks(a: Arrangement): boolean {
 export const MASK_EXPORT_NOTICE_SHAPE =
   'Polygon and Bezier masks show in the preview but are not applied in the exported video.'
 export const MASK_EXPORT_NOTICE_KEYFRAMED =
-  'Animated mask values on panels and layers show in the preview; the export holds those masks at their stored (first-frame) values. Clip masks export animated.'
+  'Animated mask values on layers are not played yet: the preview and the export both hold the mask at its stored values. Clip and panel masks animate in both.'
 
 const MASK_KF_KEYS = ['maskX', 'maskY', 'maskW', 'maskH', 'maskFeather', 'maskOpacity'] as const
 
@@ -550,8 +550,8 @@ export function arrangementMaskExportNotices(a: Arrangement): string[] {
   for (const l of a.layers ?? []) see(l.masks, (l as { kf?: unknown }).kf)
   for (const s of a.scenes)
     for (const pn of s.panels) {
-      see(pn.masks, (pn as { kf?: unknown }).kf)
-      // Clip masks export per frame (ensureMaskSequence): no gap to warn about.
+      // Panel and clip masks export per frame (ensureMaskSequence, same sample as the preview): no gap to warn about.
+      see(pn.masks, undefined)
       for (const c of pn.clips) see(c.masks, undefined)
     }
   return [...(shape ? [MASK_EXPORT_NOTICE_SHAPE] : []), ...(keyed ? [MASK_EXPORT_NOTICE_KEYFRAMED] : [])]

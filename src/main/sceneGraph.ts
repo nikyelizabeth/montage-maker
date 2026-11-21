@@ -77,11 +77,13 @@ export function sceneGraphRaw(sc: SceneGraphPlan, laneFiles: Map<number, string>
   const keyMaskFx = (lane: KeyMaskLane, r: PxRect): string => {
     const key = keyActive(lane.key) ? ffLumaKeySuffix(lane.key) : ''
     let mask = masksActive(lane.masks) && masksGeQCapable(lane.masks) ? ffMasksSuffix(lane.masks) : ''
-    if (masksNeedDrawn(lane.masks)) {
-      // Polygon/Bezier: the drawn gray PNG (render.ts `laneFilesFor`) multiplied into alpha, labels renamed per scene.
-      const file = sc.maskFiles?.get(lane.panel)
+    // Polygon/Bezier, or animated mask values: the drawn gray PNG / PNG sequence (render.ts `laneFilesFor`) multiplied
+    // into alpha, labels renamed per scene.
+    const file = sc.maskFiles?.get(lane.panel)
+    const seq = !!file && file.includes('%05d')
+    if (masksNeedDrawn(lane.masks) || (masksActive(lane.masks) && seq)) {
       if (!file) throw new Error(`Panel ${lane.panel} has a polygon/Bezier mask but no drawn mask file`)
-      mask = `,${ffDrawnMaskSteps(file, r.w, r.h, String(lane.panel))}`
+      mask = `,${ffDrawnMaskSteps(file, r.w, r.h, String(lane.panel), seq ? s.fps : undefined)}`
     }
     return `${key}${mask}`
   }

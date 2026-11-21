@@ -324,8 +324,12 @@ test('export notices: keyframed mask values are warned about, plain static rect 
   assert.deepEqual(maskExportGaps([defaultRectMask()], kf), { shape: false, keyframed: true })
   assert.deepEqual(maskExportGaps([defaultRectMask()], {}), { shape: false, keyframed: false })
   assert.deepEqual(maskExportGaps(undefined, kf), { shape: false, keyframed: false })
+  // Panel masks are exported per frame (FIX-REVIEW-1.6.22-ml-keyframed-panel): no warning. Layer mask keys are not played
+  // by the preview either, so the narrowed notice stays for layers only.
   const a = { layers: [], scenes: [{ panels: [{ masks: [defaultRectMask()], kf, clips: [] }] }] } as unknown as Arrangement
-  assert.deepEqual(arrangementMaskExportNotices(a), [MASK_EXPORT_NOTICE_KEYFRAMED])
+  assert.deepEqual(arrangementMaskExportNotices(a), [])
+  const lay = { layers: [{ masks: [defaultRectMask()], kf }], scenes: [] } as unknown as Arrangement
+  assert.deepEqual(arrangementMaskExportNotices(lay), [MASK_EXPORT_NOTICE_KEYFRAMED])
   // Clip masks are exported per frame now, so a keyframed clip mask raises no warning.
   const c = { layers: [], scenes: [{ panels: [{ clips: [{ masks: [defaultRectMask()], kf }] }] }] } as unknown as Arrangement
   assert.deepEqual(arrangementMaskExportNotices(c), [])
@@ -355,6 +359,19 @@ test('animated mask: ensureMaskSequence writes one PNG per frame equal to the pr
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+// FIX-REVIEW-1.6.22-ml-keyframed-panel: panel masks with animated values use the PNG sequence at the scene fps.
+test('filter plan: a keyframed panel rect mask uses the per-frame mask sequence at the export fps', () => {
+  const { plans, files } = scenePlans({}, ['2x1'], 2)
+  const sc = plans[0]!
+  const lane = sc.timeline.lanes[0]!
+  lane.masks = [defaultRectMask()]
+  sc.maskFiles = new Map([[lane.panel, 'C:/work/maskseq_a/mask_%05d.png']])
+  const g = sceneGraph(sc, files[0]!, { ...DEFAULT_RENDER_SETTINGS, fps: 30, resolution: '1920x1080' })
+  assert.ok(g.graph.includes('alphamerge'), g.graph)
+  assert.match(g.graph, /movie=filename=.*mask_%05d\.png:f=image2:format_opts=framerate=30/)
+  assert.ok(!g.graph.includes('geq='), 'the held geq mask is replaced by the sequence')
 })
 
 test('FFmpeg: animated mask sequence moves the opaque window between the first and last frame (smoke)', async () => {
