@@ -9,6 +9,7 @@ A capture can keep each audio source on its own track: system sound, microphone 
 - **Never blocks.** If the disk falls behind, new audio chunks are dropped and counted instead of making the audio source wait.
 - **Private.** Tracks are saved like any other capture: encrypted in a protected profile, with no unencrypted temporary copy. A locked profile cannot record or read them.
 - **Opening in a studio.** Video Studio and Music Studio read the saved track layout and show one lane per track, each with its own offset. The Mixed track is added muted so it does not double the others.
+  (The lane layout is built and tested; the on-screen Open button is not connected yet.)
 - **Limit.** At most 8 tracks per capture.
 
 Not yet verified: real microphone and system-audio recording on hardware (needs the owner present).

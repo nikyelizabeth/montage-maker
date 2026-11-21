@@ -159,3 +159,21 @@ export interface StudioLane { trackId: string; captureId: string; name: string; 
 export function studioLayout(m: AudioManifest): StudioLane[] {
   return m.tracks.map((t) => ({ trackId: t.id, captureId: t.captureId, name: t.label, kind: t.kind, offsetMs: t.offsetMs, muted: t.kind === 'mixed' }))
 }
+
+export type OpenStudio = 'video' | 'music'
+
+/** A lane in a studio's own units: Video places on the timeline in seconds, Music also gets the beat position at the project tempo. */
+export interface OpenLane extends StudioLane { studio: OpenStudio; startSec: number; startBeat?: number }
+
+/**
+ * Open path for Video Studio and Music Studio (CAP-audio-tracks-open). Both read the same `studioLayout`, so lanes, order, offsets
+ * and the muted mixed track are identical; the studio only changes the unit of the start position. `bpm` is required for Music.
+ */
+export function openCaptureAudio(m: AudioManifest, studio: OpenStudio, opts: { bpm?: number } = {}): OpenLane[] {
+  const bpm = opts.bpm
+  if (studio === 'music' && !(typeof bpm === 'number' && Number.isFinite(bpm) && bpm > 0)) throw new Error('Music Studio needs a tempo to place capture audio.')
+  return studioLayout(m).map((l) => {
+    const startSec = l.offsetMs / 1000
+    return studio === 'music' ? { ...l, studio, startSec, startBeat: (startSec * bpm!) / 60 } : { ...l, studio, startSec }
+  })
+}
