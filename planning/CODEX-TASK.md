@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-21 by claude-opus)
-Last commit: (this commit) FIX-UI-builtin-fx-editors-dynamics-time-review cp1+cp2
-Done: cp1 (M1 dBTP, M3 reverb Off), cp2 (M2 inactive Time/Rate + readout after Note value, M4 utility rows, L1 short Peak mode pills, L2 dynamics segmented centred)
-Next action: cp3 extend planning/app/checks/fx-editors-dyn-time.mjs (gate, chorus/flanger, saturation, synced inactive Time) and shoot 7 themes x 2 sizes via planning/hw.ps1 check
+Last commit: (this commit) cp3 harness + shots; c0d08105a cp1+cp2
+Done: cp1 (M1 dBTP, M3 reverb Off), cp2 (M2 inactive Time/Rate + readout after Note value, M4 utility rows, L1 short Peak mode pills, L2 dynamics segmented centred), cp3 (harness 9 editors x 7 themes x 1366x768 + 1440x900, 0 clipped, every param a Tab stop)
+Next action: cp4 help docs/help/music/effects.md (dBTP knob, Off, sync note, utility rows), full npm test, report, log, Status done; cp5 queue 3589i1b UIREVIEW
 Failing: none (insertEditor 19/19, typecheck clean)
 Files in progress (uncommitted): none of mine (entry tree had unrelated dirty planning/docs files, not committed)
 
