@@ -1,7 +1,7 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: see git log (LIVE-scenes-sources-ui cp1)
-Done: cp1 (src/main/liveIpc.ts, preload `live`, index.ts wiring on the shared CaptureController, test/live-ipc.test.ts 5/5, live-* 16/16, typecheck clean, docs:map regenerated)
-Next action: cp2 Live workspace UI behind `liveStudio` (scene list, layout picker, source rows, indicator reuse), harness shots in all themes + keyboard walk; renderer flag exposure in `flags:get` needed first.
+Last commit: see git log (LIVE-scenes-sources-ui cp2)
+Done: cp1 (live IPC); cp2 (src/shared/live/sceneEdit.ts + test/live-scene-edit.test.ts 4/4, LiveWorkspace.tsx mounted via MM_TEST_GALLERY=live -> view=live-studio, `liveStudio` in flags:get; harness live-studio-ui.mjs 13/13 PASS: 7 themes 1366x768 fit + keyboard walk; live-* 20/20; typecheck clean; build ok; MAP regenerated)
+Next action: cp3 real mic/system audio into LiveAudioTap with non-blocking meters, protected-content guard, help page how-to with shots; also wire Live as a nav page/command when `liveStudio` (still only reachable via the test gallery).
 Failing: none
 Files in progress (uncommitted): none
 

@@ -1,0 +1,114 @@
+{
+  "results": [
+    {
+      "name": "live workspace renders behind the flag",
+      "pass": true
+    },
+    {
+      "name": "add scene",
+      "pass": true
+    },
+    {
+      "name": "two sources added to the scene",
+      "pass": true
+    },
+    {
+      "name": "side-by-side preview shows two boxes",
+      "pass": true
+    },
+    {
+      "name": "fits 1366x768 in mirage",
+      "pass": true
+    },
+    {
+      "name": "fits 1366x768 in studio",
+      "pass": true
+    },
+    {
+      "name": "fits 1366x768 in hardware",
+      "pass": true
+    },
+    {
+      "name": "fits 1366x768 in light",
+      "pass": true
+    },
+    {
+      "name": "fits 1366x768 in gray",
+      "pass": true
+    },
+    {
+      "name": "fits 1366x768 in pink",
+      "pass": true
+    },
+    {
+      "name": "fits 1366x768 in hc",
+      "pass": true
+    },
+    {
+      "name": "keyboard walk reaches controls",
+      "pass": true
+    },
+    {
+      "name": "every focus stop shows a ring",
+      "pass": true
+    }
+  ],
+  "stops": [
+    {
+      "label": "▾ Scenes",
+      "ring": true
+    },
+    {
+      "label": "Add scene",
+      "ring": true
+    },
+    {
+      "label": "Scene 1",
+      "ring": true
+    },
+    {
+      "label": "",
+      "ring": true
+    },
+    {
+      "label": "Delete scene",
+      "ring": true
+    },
+    {
+      "label": "Record program",
+      "ring": true
+    },
+    {
+      "label": "Save scenes",
+      "ring": true
+    },
+    {
+      "label": "Side by side",
+      "ring": true
+    },
+    {
+      "label": "▾ Sources",
+      "ring": true
+    },
+    {
+      "label": "CameraDisplayWindowImageText",
+      "ring": true
+    },
+    {
+      "label": "",
+      "ring": true
+    },
+    {
+      "label": "Add",
+      "ring": true
+    },
+    {
+      "label": "In scene",
+      "ring": true
+    },
+    {
+      "label": "Mute",
+      "ring": true
+    }
+  ]
+}

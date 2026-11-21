@@ -1167,7 +1167,7 @@ function createWindow(): void {
 
   // Internal Music Studio primitives gallery (SH-3): never in a packaged build or without the test hooks.
   // MM_TEST_GALLERY=audio opens Audio Device Setup (DAW-B2) the same way: the Music Studio has no entry point yet.
-  const galleryView = testHooksOn(process.env, app.isPackaged) ? (galleryRequested(process.env) ? 'music-gallery' : process.env['MM_TEST_GALLERY'] === 'audio' ? 'audio-setup' : process.env['MM_TEST_GALLERY'] === 'ui' ? 'ui-gallery' : '') : ''
+  const galleryView = testHooksOn(process.env, app.isPackaged) ? (galleryRequested(process.env) ? 'music-gallery' : process.env['MM_TEST_GALLERY'] === 'audio' ? 'audio-setup' : process.env['MM_TEST_GALLERY'] === 'ui' ? 'ui-gallery' : process.env['MM_TEST_GALLERY'] === 'live' && devLiveStudioFlag(process.env, app.isPackaged) ? 'live-studio' : '') : ''
   // Pseudo-locale for layout checks (PQ-3b): MM_LOCALE=en-XA, isolated unpackaged runs only.
   const uiLocale = resolveLocale(process.env, app.isPackaged)
   const search = [galleryView ? `view=${galleryView}` : '', uiLocale !== SOURCE_LOCALE ? `locale=${uiLocale}` : ''].filter(Boolean).join('&')
@@ -2475,7 +2475,7 @@ function registerIpc(): void {
   // Feature flags for the renderer. The dev override (unpackaged + MM_TEST_HOOKS=1 + isolated data + MM_FLAG_MUSIC_STUDIO=1) is the only way to turn Music Studio on.
   if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
   // testHooks: read-only, lets the renderer install harness-only globals (no extra IPC power; main still gates every hook itself).
-  handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true, testHooks: testHooksOn(process.env, app.isPackaged) }))
+  handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true, liveStudio: devLiveStudioFlag(process.env, app.isPackaged), testHooks: testHooksOn(process.env, app.isPackaged) }))
   // CAP-record-ui cp1/cp1b: capture IPC, dark behind the dev flag. The broker only grants a screen the person chose in a dialog.
   {
     const captureStore = new CaptureStore(path.join(app.getPath('userData'), 'captures'), currentRecordingProtection)
