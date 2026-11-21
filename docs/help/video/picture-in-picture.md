@@ -2,7 +2,7 @@
 
 Quick **picture-in-picture** corner insets and **side-by-side / top-bottom** splits. Overlay Place and panel templates share the same corner maths; splits reuse the existing Layout grids (2×1 and 1×2) — there is no second layout engine.
 
-![Picture-in-picture templates in Selection properties](images/lay-pip-1366x768.png)
+![Picture-in-picture templates in Selection properties](images/lay-pip-inspector-1366x768.png)
 
 ## Overlay Place (S/M/L)
 
