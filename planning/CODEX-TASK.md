@@ -3,26 +3,27 @@
 Status: done
 Model: sonnet
 Agents: claude-opus,claude,cursor
-Id: FIX-QA-1.6.19d
+Id: QA-1.6.19c
 Release: 1.6.19
 Lane: A
-Size: small
-Depends: FIX-QA-1.6.19c
-Owns: native/audio-service/test/, test/native/, docs/FLAKY.md, planning/reports/FIX-QA-1.6.19d.md
-Must-not-touch: stable checkout/data, runner files, native/audio-service/src unless a real product race is proven and reported
-Tests: full test:native twice (quiet reporter, see below)
+Size: medium
+Depends: FIX-QA-1.6.19b, FIX-QA-1.6.19c, FIX-QA-1.6.19d
+Owns: planning/reports/QA-1.6.19c.md, docs/FLAKY.md, fixes only via new numbered tasks
+Must-not-touch: stable checkout/data, runner files
+Tests: npm run typecheck; npm run build:native; npm run test:native; npm run health:check; npm test
 Patent: none known
 
 ## Goal
-FIX-QA-1.6.19c found: (1) the earlier "exit 1" was the CLAP editor flake (clap_host_test.cpp show/move checks) hidden because the tool truncates the failure summary at the end of the long spec output; use `node --import ./test/ts-hooks.mjs --test --test-timeout=60000 --test-reporter=dot <25 files>` (reporter flag BEFORE the files) to see failures. (2) After the test-side CLAP editor fix, full run 1 was green (148 tests), full run 2 stalled at 129/148 for 10 min (no per-test 60 s timeout fired) and was killed. Find which file hangs.
+Re-run the gate items QA-1.6.19b left open (see planning/reports/QA-1.6.19b.md): full `test:native` green, then close the remaining gaps it listed. `Result: done` only with no critical/high open; then PREP-1.6.19 may run.
 
 ## Checkpoints
-1. Run the full list with `--test-reporter=spec --test-reporter-destination=<file under %TEMP%>` or per-file in order (clapScanNative, clapHostNative, clapSlotService, pluginInstrumentNative last) to name the stalled file/test; if it stalls again, list child processes (mm-plugin-host / test exes) and report. Done when named with real output.
-2. Fix test-side (bounded waits, child kill on timeout) or prove a product race with a small test. Done when 2 consecutive full runs are green.
-3. Update docs/FLAKY.md.
+1. `npm run test:native` green in a full run (quote the counts), plus typecheck, health:check, full npm test. Done when quoted.
+2. Protected-profile colour: add one behavioural test (not a source regex) that applies a LUT to a protected clip and asserts the staging dir is emptied and no plaintext path remains in the derived record; run it. Done when it passes. If it needs a product change, report it.
+3. Record the colour preview/export parity tolerance (mean 2.7, max 225, 7200 pixels over 8 on the grade case) in HANDOFF as a known tolerance and confirm the outliers are edge/quantisation pixels (inspect planning/app/shots/h1-colour-parity-grade-*.png). Run planning/app/checks/colour-k5-inspector.mjs at 1366x768 in gray, pink, studio and hardware themes if the check accepts a theme; otherwise list as untested.
+4. qa-engineer (Sonnet) final review of the result; copy it into the report.
 
 ## Manager decisions
-- Never quarantine or weaken plugin-host / crash-isolation tests. The CLAP editor "shown" report can lag (216 vs 239 height) and the child can appear late under load; the test now waits for stable rect + visible child.
+- QA-1.6.19b already passed: typecheck, npm test (6410/6400/0), build, audit:release, bench:budgets, health:check, journeys (on rerun), qa:ui PR matrix (731, 0 fail), colour harness checks. Do not redo those unless code changed.
 
-## Manager time-box (2026-11-21 01:16 UTC)
-Spend at most ~60 min. If the hanging file is not found by then: record what you found in docs/FLAKY.md, queue a follow-up `planning/queue/0700a0-FIX-native-full-run-hang.md` (Status: ready, Release: 1.6.20, Overlap-ok: yes) for the root cause, and finish with Result: done (the 1.6.19 gate will use a concurrency-1/chunked native run per manager decision). Never quarantine.
+## Manager decision (2026-11-21 01:16 UTC): native gate
+Run `npm run test:native` once in full (dot reporter, reporter flag before files). If the full parallel run hangs or fails ONLY on a known flake (CLAP editor / plugin_host timing, recorded in docs/FLAKY.md) while every file passes when run with `--test-concurrency=1` or in chunks, the native gate PASSES for 1.6.19 on the concurrency-1/chunked run (quote it). Do not quarantine anything. A real product failure (a test that fails alone) is still HIGH.

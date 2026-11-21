@@ -1,4 +1,5 @@
-﻿2026-11-20 | FIX-QA-1.6.19d | Agent: Claude | (this commit) | done | CLAP crash-isolation test waits on the killed host's handle (kill is async); 2 full test:native runs green (128 tests, 0 fail)
+﻿2026-11-20 | QA-1.6.19c | Agent: Claude | (this commit) | done | npm test 6410/0, native concurrency-1 126/0 (parallel run: known CLAP editor flake + stall), health OK, new protected-LUT behavioural test; follow-up 0600z2cc
+2026-11-20 | FIX-QA-1.6.19d | Agent: Claude | (this commit) | done | CLAP crash-isolation test waits on the killed host's handle (kill is async); 2 full test:native runs green (128 tests, 0 fail)
 2026-11-20 | FIX-QA-1.6.19c | Agent: Claude | (this commit) | partial | exit 1 was the CLAP editor flake hidden by output truncation; test-side wait fix; 1 full run green, 1 stalled at 129/148; follow-up 0600z2cb
 2026-11-20 | FIX-QA-1.6.19b | Agent: claude | (this commit) | partial | instrument section waits on killed process; pluginHostNative 10/10; full test:native still exit 1 (cause not visible), follow-up 0600z2ca
 2026-11-20 | 4850-TL-compound-render | Agent: claude | 39a3b9cdd | waiting | Depends 4845/4848 only partial (4845cb, 4848b still queued); no code changed
