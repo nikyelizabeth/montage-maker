@@ -8,6 +8,7 @@
  * is injected so a fake service can drive it.
  */
 import { MidiSyncPump } from './midiSyncPump'
+import { MidiClockChase } from '../shared/music/clockChase'
 import { MidiClockLeaderPump, type MidiClockLeaderStatus } from './midiClockLeaderPump'
 import type { TempoMap } from '../shared/music/timebase'
 import { MtcLeaderPump, TimecodeSyncPump, type MtcLeaderStatus, type TimecodeSyncStatus, type TimecodeSyncStep, type TransportSnapshot } from './timecodeSyncPump'
@@ -120,10 +121,26 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
     return { timecode, midi, mtc, clock }
   }
 
+  /** ST6a (c): MIDI Clock follower -> transport, through the same apply path as the timecode chase. MTC/LTC win when chosen. */
+  const clockChase = new MidiClockChase()
+  const chaseClock = (p: Pumps): void => {
+    if (settings.source !== 'off' || !settings.clockFollower || !settings.clockInputId) { clockChase.reset(); return }
+    const tr = deps.transport()
+    if (!tr || !(tr.sampleRate > 0)) return
+    const now = p.midi.status().lastPullNowSeconds
+    if (!(now > 0)) return
+    const positionSec = tr.samplePosition / tr.sampleRate + (tr.playing ? Math.max(0, now - tr.hostTimeNs / 1e9) : 0)
+    const step = clockChase.update(now, { enabled: p.midi.status().active, running: p.midi.clock.isRunning, beatAt: t => p.midi.clock.beatAt(t) }, { playing: tr.playing, positionSec }, deps.tempoMap?.() ?? null)
+    lastChase = step.state === 'idle' ? null : { state: step.state, targetSec: step.targetSec }
+    if (step.command.kind === 'none') return
+    try { deps.apply({ ...step, timecode: null, sampleRate: tr.sampleRate }) } catch { /* a failing window never blocks the pump */ }
+  }
+
   /** Reader + leader off and the MIDI sync queue stopped (inactive, lock, sign-out, quit). */
   const halt = (): Promise<void> => {
     loopback = false
     lastChase = null
+    clockChase.reset()
     if (!running || !pumps) { running = false; return stopping ?? Promise.resolve() }
     running = false
     const p = pumps
@@ -145,7 +162,7 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
     if (!timecodeSyncActive(settings)) { void halt(); return }
     if (stopping) return
     running = true
-    void pumps.midi.tick()
+    void pumps.midi.tick().then(() => { if (pumps) chaseClock(pumps) })
     void pumps.timecode.tick()
     void pumps.mtc.tick()
     void pumps.clock.tick()
