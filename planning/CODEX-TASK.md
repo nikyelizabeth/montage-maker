@@ -7,13 +7,14 @@ Done (b2): clockFollower/clockInputId settings (additive, Off), "Follow MIDI Clo
 Done (c): src/shared/music/clockChase.ts (pure MidiClockChase: running clock -> locate+play via project tempo map, Stop stops a driven transport, re-locate >50 ms with 300 ms settle) wired in timecodeSyncIpc.ts chaseClock (same deps.apply path; MTC/LTC win); clockChase 4/4, timecodeSyncSettings + midiSyncPump green, typecheck ok. External tempo does NOT change the project tempo (document).
 Done (d): controllers.md sync section rewritten truthfully, help:offline:gen run (offlineHelp/help tests 9/9), DAW-FEATURE-MATRIX row C updated.
 Done (e): help:coverage:gen, test/midiClockLoopback.test.ts 3/3 (1 h drift, tempo step, Stop/Continue+SPP), planning/reports/ST6a.md, CODEX-LOG line.
-Next action: one harness screenshot of the Timecode sync section (needs hw.ps1) and native zero-allocation check of the sync callback; then Status done
-Failing: none (C++ change untested: not built this session)
-Files in progress (uncommitted): none after the cp3 commit
+Done (f): harness check st6a-midi-clock-cards 5/5 + shots read; native test-native 126/128 pass 0 fail; midiQueue (zero-alloc sync section) 1/1; full npm test 6589 pass 0 fail 11 skipped.
+Next action: none, task done.
+Failing: none
+Files in progress (uncommitted): none after the final commit
 
 # Task
 
-Status: ready
+Status: done
 Model: sonnet
 Agents: claude
 Id: ST6a-midi-sync-engine-and-ui-wiring

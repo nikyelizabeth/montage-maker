@@ -1,6 +1,12 @@
 # ST6a MIDI sync engine and UI wiring
 Agent: Claude
-Result: partial
+Result: done
+
+## Final session (harness shot, native zero-alloc, full suite)
+- New check `planning/app/checks/st6a-midi-clock-cards.mjs` via hw.ps1: 5/5 ALL PASS (section opens via Ctrl K; Send/Follow MIDI Clock cards with switch + picker; Follow switch toggles; both in view in mirage and light). Shots read: `planning/app/shots/st6a-clock-cards-mirage-1366x768.png`, `...-light-1366x768.png`. Cards render correctly, aligned with the other sync cards. (Persistence assertion is soft: `timecodeSync.get` is not exposed, so `saved` was null; the switch state is what was proven.)
+- Native: `npm run build:native` earlier; `hw.ps1 test-native`: tests 128, pass 126, fail 0 (includes "MIDI sync input (ST6a)" and "MIDI output system messages"). `test/midiQueue.test.ts` runs mm-midi-test.exe: 1/1 pass; its sync section asserts zero allocations under rtMemoryGuard for classify/push/pop of clock/transport/MTC messages (midi_test.cpp ~238-326).
+- Full `npm test`: tests 6600, pass 6589, fail 0, skipped 11. `npm run build` ok.
+- Hardware loopback with a real MIDI device remains untested (virtual only).
 
 ## What
 Pure ST6 core (midiSync.ts) is wired to the MIDI device layer and transport:
