@@ -2478,6 +2478,8 @@ function registerIpc(): void {
   // CAP-record-ui cp1/cp1b: capture IPC, dark behind the dev flag. The broker only grants a screen the person chose in a dialog.
   {
     const captureStore = new CaptureStore(path.join(app.getPath('userData'), 'captures'), currentRecordingProtection)
+    // CAP-markers-ui: leftover save-last rings after a crash are disposable; never touch recordings or markers.
+    void captureStore.purgeRings()
     // One-shot grant: getDisplayMedia in the renderer succeeds only for the screen the person just chose; any other request is refused.
     let grantedScreenId: string | null = null
     session.defaultSession.setDisplayMediaRequestHandler((_req, cb) => {

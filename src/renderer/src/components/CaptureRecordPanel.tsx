@@ -5,7 +5,13 @@ import {
   type CaptureArmStatus,
   type CaptureScheduleMode
 } from '../../../shared/captureSchedule'
-import { Button, Notice, Select } from '../ui'
+import {
+  REPLAY_DEFAULT_SECONDS,
+  REPLAY_MAX_SECONDS,
+  REPLAY_MIN_SECONDS,
+  type ReplayStatus
+} from '../../../shared/captureReplay'
+import { Button, Checkbox, Dialog, Notice, Select } from '../ui'
 
 interface CaptureApi {
   state: () => Promise<unknown>
@@ -17,6 +23,10 @@ interface CaptureApi {
   recoverable: () => Promise<unknown>
   library: () => Promise<unknown>
   discard: (id: string, userInitiated: boolean) => Promise<unknown>
+  marker: (opts?: { name?: string; color?: string }) => Promise<unknown>
+  replayConfig: (seconds: number | null) => Promise<unknown>
+  replayPreview: () => Promise<unknown>
+  replaySave: (userInitiated: boolean) => Promise<unknown>
   arm: (body: { mode: CaptureScheduleMode; everyMs: number; maxFires?: number }, userInitiated: boolean) => Promise<unknown>
   armCancel: (userInitiated: boolean) => Promise<unknown>
   onScheduleFire?: (cb: (payload: unknown) => void) => () => void
@@ -27,6 +37,14 @@ interface StateView {
   session?: { state?: string }
   schedule?: CaptureArmStatus
 }
+interface ReplayPreview {
+  seconds: number
+  chunks: number
+  bytes: number
+}
+
+/** Presets shown in the Save-last control (clamped by the shared min/max). */
+export const REPLAY_UI_PRESETS_SEC = [15, 30, 60, 120] as const
 
 function api(): CaptureApi | null {
   return (window as unknown as { api?: { capture?: CaptureApi } }).api?.capture ?? null
@@ -44,10 +62,33 @@ function intervalLabel(ms: number): string {
   return `${ms / 1000} s`
 }
 
+function formatMb(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return '0 MB'
+  if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`
+  if (bytes >= 1e6) return `${(bytes / 1e6).toFixed(1)} MB`
+  return `${Math.max(1, Math.round(bytes / 1e3))} KB`
+}
+
+/** Buffer budget line for the recording indicator (CAP-markers-ui). */
+export function formatReplayBudget(st: Pick<ReplayStatus, 'enabled' | 'heldSeconds' | 'heldBytes' | 'maxBytes' | 'keepSeconds' | 'truncated'>): string {
+  if (!st.enabled) return 'Save last: off'
+  const held = Math.max(0, Math.round(st.heldSeconds))
+  const keep = Math.max(REPLAY_MIN_SECONDS, Math.min(REPLAY_MAX_SECONDS, Math.round(st.keepSeconds)))
+  const base = `Buffer ${held}s of ${keep}s · ${formatMb(st.heldBytes)} of ${formatMb(st.maxBytes)}`
+  return st.truncated ? `${base} (disk limit)` : base
+}
+
+/** Preview dialog body summary. */
+export function formatReplayPreviewSummary(p: ReplayPreview): string {
+  const sec = Math.max(0, Math.round(p.seconds))
+  return `${sec} s · ${p.chunks} chunk${p.chunks === 1 ? '' : 's'} · ${formatMb(p.bytes)}`
+}
+
 /**
- * Screen recording (CAP-record-ui cp3 + CAP-schedule). Dark: while the main-process flag is off every capture call
+ * Screen recording (CAP-record-ui + CAP-schedule + CAP-markers-ui). Dark: while the main-process flag is off every capture call
  * rejects and this renders nothing. Delayed / interval arming is explicit; cancel before the timer fires leaves no
  * capture. When a timer fires, main starts the session (same broker + indicator rules) and this attaches MediaRecorder.
+ * Markers (M) and Save-last use the existing capture IPC only.
  */
 export function CaptureRecordPanel(): React.JSX.Element | null {
   const [available, setAvailable] = useState(false)
@@ -59,10 +100,34 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
   const [mode, setMode] = useState<CaptureScheduleMode>('delay')
   const [everyMs, setEveryMs] = useState<number>(CAPTURE_DELAY_PRESETS_MS[1] ?? 5_000)
   const [schedule, setSchedule] = useState<CaptureArmStatus | null>(null)
+  const [replayOn, setReplayOn] = useState(false)
+  const [replaySeconds, setReplaySeconds] = useState<number>(REPLAY_DEFAULT_SECONDS)
+  const [replayStatus, setReplayStatus] = useState<ReplayStatus | null>(null)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [preview, setPreview] = useState<ReplayPreview | null>(null)
+  const [markerNotice, setMarkerNotice] = useState('')
   const recorder = useRef<MediaRecorder | null>(null)
   const stream = useRef<MediaStream | null>(null)
   const pending = useRef<Promise<unknown>>(Promise.resolve())
   const attachMedia = useRef<() => Promise<void>>(async () => {})
+  const recordingRef = useRef(false)
+  const pausedRef = useRef(false)
+
+  recordingRef.current = recording
+  pausedRef.current = paused
+
+  const refreshReplay = useCallback(async () => {
+    const c = api()
+    if (!c?.replayPreview) return
+    try {
+      const r = (await c.replayPreview()) as { status?: ReplayStatus; preview?: ReplayPreview | null }
+      if (r?.status) {
+        setReplayStatus(r.status)
+        setReplayOn(r.status.enabled)
+        if (r.status.enabled && r.status.keepSeconds) setReplaySeconds(r.status.keepSeconds)
+      }
+    } catch { /* flag off */ }
+  }, [])
 
   const refresh = useCallback(async () => {
     const c = api()
@@ -78,10 +143,11 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
         setRecording(false)
         setPaused(false)
       }
+      await refreshReplay()
     } catch {
       setAvailable(false)
     }
-  }, [])
+  }, [refreshReplay])
 
   const finish = useCallback(async () => {
     stream.current?.getTracks().forEach((t) => t.stop())
@@ -89,6 +155,9 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
     recorder.current = null
     setRecording(false)
     setPaused(false)
+    setPreviewOpen(false)
+    setPreview(null)
+    setMarkerNotice('')
     try {
       await pending.current
       await api()?.stop()
@@ -117,6 +186,10 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
       r.start(2000)
       setRecording(true)
       setPaused(false)
+      if (replayOn) {
+        try { await c.replayConfig(replaySeconds) } catch { /* buffer optional */ }
+      }
+      await refreshReplay()
     } catch (e) {
       stream.current?.getTracks().forEach((t) => t.stop())
       stream.current = null
@@ -124,7 +197,7 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
       setError(e instanceof Error ? e.message : 'Could not start recording.')
       await refresh()
     }
-  }, [finish, refresh])
+  }, [finish, refresh, refreshReplay, replayOn, replaySeconds])
 
   attachMedia.current = attachRecorder
 
@@ -142,6 +215,7 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
         try {
           const v = (await api()?.state()) as StateView | undefined
           if (v?.schedule) setSchedule(v.schedule)
+          if (recordingRef.current) await refreshReplay()
         } catch { /* flag off */ }
       })()
     }, 250)
@@ -150,6 +224,85 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
       window.clearInterval(poll)
       recorder.current?.state !== 'inactive' && recorder.current?.stop()
       stream.current?.getTracks().forEach((t) => t.stop())
+    }
+  }, [refresh, refreshReplay])
+
+  const addMarker = useCallback(async () => {
+    const c = api()
+    if (!c?.marker || !recordingRef.current || pausedRef.current) return
+    setMarkerNotice('')
+    try {
+      const r = (await c.marker()) as { marker?: { name?: string } | null; notice?: string | null }
+      if (r?.notice) setMarkerNotice(r.notice)
+      else if (r?.marker?.name) setMarkerNotice(`Added ${r.marker.name}`)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not add a marker.')
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!recording) return
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key !== 'm' && e.key !== 'M') return
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target as HTMLElement | null
+      if (t && (/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable)) return
+      e.preventDefault()
+      void addMarker()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [recording, addMarker])
+
+  const setReplay = useCallback(async (on: boolean, seconds: number) => {
+    const c = api()
+    if (!c?.replayConfig) return
+    setError('')
+    try {
+      const st = (await c.replayConfig(on ? seconds : null)) as ReplayStatus
+      setReplayOn(st.enabled)
+      setReplaySeconds(st.keepSeconds || seconds)
+      setReplayStatus(st)
+      if (st.notice) setError(st.notice)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not change Save last.')
+    }
+  }, [])
+
+  const openPreview = useCallback(async () => {
+    const c = api()
+    if (!c?.replayPreview) return
+    setError('')
+    try {
+      const r = (await c.replayPreview()) as { status?: ReplayStatus; preview?: ReplayPreview | null }
+      if (r?.status) setReplayStatus(r.status)
+      if (!r?.preview) {
+        setError('Nothing is in the Save-last buffer yet.')
+        return
+      }
+      setPreview(r.preview)
+      setPreviewOpen(true)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not preview the buffer.')
+    }
+  }, [])
+
+  const confirmSaveLast = useCallback(async () => {
+    const c = api()
+    if (!c?.replaySave) return
+    setError('')
+    try {
+      const r = (await c.replaySave(true)) as { journal?: { id?: string } | null; status?: ReplayStatus }
+      if (r?.status) setReplayStatus(r.status)
+      setPreviewOpen(false)
+      setPreview(null)
+      if (!r?.journal) {
+        setError('Nothing was saved from the buffer.')
+        return
+      }
+      await refresh()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save the last seconds.')
     }
   }, [refresh])
 
@@ -220,15 +373,63 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
 
   const presets = mode === 'delay' ? CAPTURE_DELAY_PRESETS_MS : CAPTURE_INTERVAL_PRESETS_MS
   const armed = schedule?.phase === 'armed'
+  const budgetLine = replayStatus ? formatReplayBudget(replayStatus) : (replayOn ? formatReplayBudget({
+    enabled: true,
+    heldSeconds: 0,
+    heldBytes: 0,
+    maxBytes: 512 * 1024 * 1024,
+    keepSeconds: replaySeconds,
+    truncated: false
+  }) : 'Save last: off')
 
   if (!available) return null
   return (
     <section className="capture-record" data-testid="capture-record" aria-label="Screen recording">
       {error ? <Notice tone="warn">{error}</Notice> : null}
+      {markerNotice ? <Notice tone="accent" testId="capture-marker-notice">{markerNotice}</Notice> : null}
+      <div className="row wrap" data-testid="capture-save-last" data-setting="capture-save-last" style={{ gap: 8, marginBottom: 8 }} aria-label="Save last seconds">
+        <Checkbox
+          label="Save last"
+          checked={replayOn}
+          testId="capture-save-last-toggle"
+          title="Keep the last N seconds of a recording you start (encrypted on a protected profile)"
+          onChange={(on) => void setReplay(on, replaySeconds)}
+        />
+        <Select
+          label="Seconds"
+          value={String(replaySeconds)}
+          disabled={!replayOn}
+          onChange={(v) => {
+            const n = Number(v)
+            setReplaySeconds(n)
+            if (replayOn) void setReplay(true, n)
+          }}
+          options={REPLAY_UI_PRESETS_SEC.map((s) => ({ value: String(s), label: `${s} s` }))}
+        />
+        <span className="muted" data-testid="capture-save-last-budget">{budgetLine}</span>
+      </div>
       {recording ? (
         <div className="row wrap" role="status" data-testid="capture-indicator" style={{ gap: 8 }}>
           <strong>{paused ? 'Recording paused' : 'Recording your screen'}</strong>
           <Button type="button" onClick={() => void togglePause()}>{paused ? 'Resume' : 'Pause'}</Button>
+          <Button
+            type="button"
+            data-testid="capture-marker"
+            title="Add a marker at the current recorded time (M)"
+            disabled={paused}
+            onClick={() => void addMarker()}
+          >
+            Marker
+          </Button>
+          <Button
+            type="button"
+            data-testid="capture-save-last-preview"
+            disabled={!replayOn}
+            title="Preview what Save last would keep"
+            onClick={() => void openPreview()}
+          >
+            Preview last…
+          </Button>
           <Button type="button" kind="primary" data-testid="capture-stop" onClick={stop}>Stop</Button>
         </div>
       ) : (
@@ -295,6 +496,25 @@ export function CaptureRecordPanel(): React.JSX.Element | null {
             </li>
           ))}
         </ul>
+      ) : null}
+      {previewOpen && preview ? (
+        <Dialog
+          title="Save last seconds"
+          size="S"
+          onClose={() => { setPreviewOpen(false); setPreview(null) }}
+          actions={
+            <>
+              <Button type="button" onClick={() => { setPreviewOpen(false); setPreview(null) }}>Cancel</Button>
+              <Button type="button" kind="primary" data-testid="capture-save-last-confirm" data-primary onClick={() => void confirmSaveLast()}>
+                Save
+              </Button>
+            </>
+          }
+        >
+          <p data-testid="capture-save-last-preview-body">
+            Save a new recording with the buffered clip ({formatReplayPreviewSummary(preview)}). The current recording keeps going.
+          </p>
+        </Dialog>
       ) : null}
     </section>
   )
