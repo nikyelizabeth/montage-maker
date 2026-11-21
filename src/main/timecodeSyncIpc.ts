@@ -94,7 +94,14 @@ export function registerTimecodeSyncIpc(handle: Handle, deps: TimecodeSyncIpcDep
     })
     const midi = new MidiSyncPump({
       request,
-      config: () => ({ mode: settings.source === 'mtc' && settings.mtcInputId ? 'follower' : 'off', inputId: settings.mtcInputId, mtc: true, clock: false }),
+      config: () => {
+        // One MIDI input per pump: MTC wins when both are on; MIDI Clock rides the same port only if it is the same device.
+        const mtcOn = settings.source === 'mtc' && !!settings.mtcInputId
+        const clockOn = settings.clockFollower && !!settings.clockInputId
+        if (mtcOn) return { mode: 'follower' as const, inputId: settings.mtcInputId, mtc: true, clock: clockOn && settings.clockInputId === settings.mtcInputId }
+        if (clockOn) return { mode: 'follower' as const, inputId: settings.clockInputId, mtc: false, clock: true }
+        return { mode: 'off' as const, inputId: null, mtc: true, clock: false }
+      },
       onMtc: (tc, t) => timecode.observeMtc(tc, t),
     })
     // The MTC sender reads the raw reply envelope itself (it reports the service's refusal reason).

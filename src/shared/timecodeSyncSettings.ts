@@ -28,12 +28,15 @@ export interface TimecodeSyncSettings {
   /** ST6a: MIDI Clock leader (Start/Continue/Stop, Song Position, 24 ppqn pulses from the project tempo) to a MIDI output. Off by default. */
   clockLeader: boolean
   clockOutputId: string | null
+  /** ST6a: MIDI Clock follower input (tempo/start/stop/SPP from another device). Off by default. */
+  clockFollower: boolean
+  clockInputId: string | null
   chase: ChaseSettings
 }
 
 export const DEFAULT_TIMECODE_SYNC_SETTINGS: TimecodeSyncSettings = {
   source: 'off', ltcInputChannel: 0, mtcInputId: null, leader: false, leaderChannel: 1, userBits: 0, level: 0.25,
-  mtcLeader: false, mtcOutputId: null, clockLeader: false, clockOutputId: null, chase: { ...DEFAULT_CHASE },
+  mtcLeader: false, mtcOutputId: null, clockLeader: false, clockOutputId: null, clockFollower: false, clockInputId: null, chase: { ...DEFAULT_CHASE },
 }
 
 export const TIMECODE_SYNC_LIMITS = {
@@ -78,11 +81,13 @@ export function validateTimecodeSyncSettings(v: unknown): TimecodeSyncSettings |
   // ST6a fields are additive: absent (an older stored value or window) means Off; present must be valid.
   const clockLeader = v['clockLeader'] ?? false
   const clockOutputId = v['clockOutputId'] ?? null
-  if (typeof clockLeader !== 'boolean' || !id(clockOutputId)) return null
+  const clockFollower = v['clockFollower'] ?? false
+  const clockInputId = v['clockInputId'] ?? null
+  if (typeof clockLeader !== 'boolean' || !id(clockOutputId) || typeof clockFollower !== 'boolean' || !id(clockInputId)) return null
   const chase = validateChase(v['chase'])
   if (!chase) return null
   return {
-    clockLeader, clockOutputId,
+    clockLeader, clockOutputId, clockFollower, clockInputId,
     source: v['source'] as TimecodeSyncSource, ltcInputChannel: v['ltcInputChannel'], mtcInputId: v['mtcInputId'], leader: v['leader'],
     leaderChannel: v['leaderChannel'], userBits: v['userBits'], level: v['level'], mtcLeader: v['mtcLeader'], mtcOutputId: v['mtcOutputId'], chase,
   }
@@ -123,5 +128,5 @@ export const levelToDb = (level: number): number => (level > 0 ? Math.round(20 *
 
 /** True when anything needs the pumps: a follow source, the LTC leader or the MTC leader. */
 export function timecodeSyncActive(s: TimecodeSyncSettings): boolean {
-  return s.source !== 'off' || s.leader || s.mtcLeader || s.clockLeader
+  return s.source !== 'off' || s.leader || s.mtcLeader || s.clockLeader || s.clockFollower
 }

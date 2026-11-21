@@ -69,7 +69,7 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
     return () => window.removeEventListener(TIMECODE_SYNC_CHANGED, reload)
   }, [reload])
   useEffect(() => { void loadMidiInputs().then(setMidi) }, [])
-  const active = s.source !== 'off' || s.leader || s.mtcLeader || s.clockLeader
+  const active = s.source !== 'off' || s.leader || s.mtcLeader || s.clockLeader || s.clockFollower
   useEffect(() => {
     if (!active) { setStatus(null); return }
     let alive = true
@@ -232,6 +232,27 @@ export function TimecodeSyncSetup({ input, output }: { input?: DeviceInfo; outpu
             testId="sync-clock-output"
           />
           <InfoTip topic="Clock output">Sends Start, Stop, Continue, song position and 24 clocks per quarter note from the project tempo while playing. Turn the output on in MIDI devices first.</InfoTip>
+        </div>
+      </div>
+      </div>
+      </Card>
+      <Card className="mu-sync-card">
+      <div role="group" aria-labelledby={`${ids}-clkin`} data-testid="sync-clock-follower">
+      <div className="mu-sync-head">
+        <span className="mu-sync-eyebrow" id={`${ids}-clkin`}>Follow MIDI Clock</span>
+        <Switch label="Follow MIDI Clock" hideLabel checked={s.clockFollower} onChange={(clockFollower) => update({ ...s, clockFollower })} testId="sync-clock-follower-on" />
+      </div>
+      <div className="mu-sync-grid is-3">
+        <div className="mu-sync-field">
+          <Select
+            label="Clock input"
+            value={s.clockInputId ?? ''}
+            disabled={!s.clockFollower}
+            options={[{ value: '', label: midi?.inputs.length ? 'Choose a MIDI input' : 'No MIDI inputs found' }, ...(midi?.inputs ?? []).map(d => ({ value: d.id, label: d.name }))]}
+            onChange={(v) => update({ ...s, clockInputId: v || null })}
+            testId="sync-clock-input"
+          />
+          <InfoTip topic="Clock input">Receives Start, Stop, Continue, song position and clock from another device. Turn the input on in MIDI devices first. If MTC is also followed it must use the same input.</InfoTip>
         </div>
       </div>
       </div>
