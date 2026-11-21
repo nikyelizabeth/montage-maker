@@ -1,4 +1,4 @@
-2026-11-21 | IMM-foundation-audit | Agent: cursor | a05ce1144 | done | Surround foundations audited; docs/spec/immersive-limits.md + gaps G1-G8; targeted 99 pass; full suite 1 unrelated native fail left
+2026-11-21 | IMM-foundation-audit | Agent: cursor | a05ce1144..44843758f | done | Surround foundations audited; docs/spec/immersive-limits.md + gaps G1-G8; targeted 99 pass; full suite 1 unrelated native fail left
 2026-11-21 | M87-T03-D | Agent: claude-opus | none | waiting | Depends M87-help-demo-D (queue/5101i) still Status: queued; HEAD 10b8db7f1; nothing run or committed (repeat waiting: runner should queue-hold or run 5101i first)
 2026-11-21 | M87-T03-D | Agent: cursor | none | waiting | Depends M87-help-demo-D (queue/5101i) still Status: queued, no commit; HEAD 10b8db7f1; 703 dirty entry paths left untouched; nothing run
 2026-11-21 | M87-QA-A | Agent: Claude | none | waiting | Depends M87-REVIEW-A not done (queue/5095-REVIEW-A.md still queued, no report); no checks run, nothing committed
