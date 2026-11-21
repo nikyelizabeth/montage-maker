@@ -1,3 +1,10 @@
+2026-11-21 | IMM-calibration-model | Agent: cursor | none | waiting | Depends IMM-foundation-gaps (queue/5124 still Status: queued, no report); second waiting same Depends — runner should queue-hold; HEAD dfa990122; ~704 dirty paths untouched; nothing run or committed
+2026-11-21 | IMM-calibration-model | Agent: cursor | none | waiting | Depends IMM-foundation-gaps (queue/5124 still Status: queued, no report); HEAD a36c4e9c7; ~704 dirty paths untouched; nothing run or committed
+2026-11-21 | IMM-binaural-dsp | Agent: cursor | none | waiting | Depends IMM-HRTF-licences (queue/5128 queued, no report) and IMM-object-dsp (queue-hold, waiting on IMM-object-model); second waiting same Depends — runner should queue-hold; HEAD a36c4e9c7; ~704 dirty paths untouched; nothing run or committed
+2026-11-21 | IMM-binaural-dsp | Agent: cursor | none | waiting | Depends IMM-HRTF-licences (queue/5128 queued, no report) and IMM-object-dsp (queue-hold, waiting on IMM-object-model); HEAD a36c4e9c7; ~704 dirty paths untouched; nothing run or committed
+2026-11-21 | IMM-object-dsp | Agent: cursor | none | waiting | Depends IMM-object-model still Status: queued (queue/5125, no report); second waiting same Depends — runner should queue-hold; HEAD a36c4e9c7; ~702 dirty paths untouched; nothing run or committed
+
+2026-11-21 | IMM-object-dsp | Agent: cursor | none | waiting | Depends IMM-object-model still Status: queued (queue/5125, no report); HEAD a36c4e9c7; ~702 dirty entry paths left untouched; nothing run or committed
 2026-11-21 | IMM-foundation-audit | Agent: cursor | a05ce1144..44843758f | done | Surround foundations audited; docs/spec/immersive-limits.md + gaps G1-G8; targeted 99 pass; full suite 1 unrelated native fail left
 2026-11-21 | M87-T03-D | Agent: claude-opus | none | waiting | Depends M87-help-demo-D (queue/5101i) still Status: queued; HEAD 10b8db7f1; nothing run or committed (repeat waiting: runner should queue-hold or run 5101i first)
 2026-11-21 | M87-T03-D | Agent: cursor | none | waiting | Depends M87-help-demo-D (queue/5101i) still Status: queued, no commit; HEAD 10b8db7f1; 703 dirty entry paths left untouched; nothing run
@@ -138,3 +145,5 @@
 
 2026-11-21 | M87-T03-D | Agent: Codex | none | waiting | M87-help-demo-D (5101i) still queued; no checks run; 703 dirty entry paths listed in planning/reports/M87-T03-D.md
 2026-11-21 | PLAN-1.8.8 | Agent: claude | none (planning not committed) | done | refreshed draft against code (surround panner + monitor speaker stage already exist); queue 5122-5157 (23 files incl. new IAMF evaluation 5132), common acceptance planning/replan/IMM-1.8.8-COMMON.md, split proposal slices A/B/C in reports/PLAN-1.8.8.md; manager: move 5157 to queue-hold
+2026-11-21 | ST6a-midi-sync-engine-and-ui-wiring | Agent: Claude | 46b81fbcd | partial | MIDI Clock leader sender (main pump, settings, widened wire/native validator); tests green, C++ not built; UI/follower apply/help in queue/3587bb
+2026-11-21 | ST6a-midi-sync-engine-and-ui-wiring | Agent: Claude | 4d0732e2c | partial | MIDI Clock follower drives transport (MidiClockChase, clockChase 4/4), help section rewritten; harness shot, drift/loopback test, hardware check remain
