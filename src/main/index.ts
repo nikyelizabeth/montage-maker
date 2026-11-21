@@ -35,6 +35,7 @@ import {
   protocol,
   safeStorage,
   screen,
+  session,
   shell,
   systemPreferences,
   type IpcMainInvokeEvent
@@ -2475,6 +2476,18 @@ function registerIpc(): void {
   // CAP-record-ui cp1/cp1b: capture IPC, dark behind the dev flag. The broker only grants a screen the person chose in a dialog.
   {
     const captureStore = new CaptureStore(path.join(app.getPath('userData'), 'captures'), currentRecordingProtection)
+    // One-shot grant: getDisplayMedia in the renderer succeeds only for the screen the person just chose; any other request is refused.
+    let grantedScreenId: string | null = null
+    session.defaultSession.setDisplayMediaRequestHandler((_req, cb) => {
+      const id = grantedScreenId
+      grantedScreenId = null
+      if (!id || !devCaptureFlag(process.env, app.isPackaged)) return cb({})
+      void desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).then((all) => {
+        const s = all.find((x) => x.id === id)
+        if (s) cb({ video: s })
+        else cb({})
+      }, () => cb({}))
+    })
     const captureHandlers = createCaptureHandlers({
       controller: new CaptureController(captureStore),
       enabled: () => devCaptureFlag(process.env, app.isPackaged),
@@ -2492,6 +2505,7 @@ function registerIpc(): void {
           defaultId: screens.length
         })
         const picked = screens[r.response]
+        if (picked) grantedScreenId = picked.id
         return picked ? { id: picked.id, kind: 'monitor' as const, label: picked.name, grant: 'granted' as const } : null
       },
       scan: () => captureStore.scan(),

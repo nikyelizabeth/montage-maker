@@ -10,8 +10,7 @@ Status: the recording engine exists and is tested with a dry-run (null) device. 
 - After a crash, a scan finds the recoverable segments. The recovery scan reports damage and never deletes anything.
 
 ## Not built yet
-- Choosing a screen, window or region, and the on-screen recording indicator with Stop.
-- Saving to the Library and the recovery prompt.
+- Choosing a window or region. The screen picker, indicator with Stop, Library list and recovery notice are described in `recording-ui.md` (dark behind a dev flag).
 - Real-device checks (not run: owner not present).
 
 Tests: `test/capture-record-core.test.ts`, `test/capture-record-controller.test.ts`.

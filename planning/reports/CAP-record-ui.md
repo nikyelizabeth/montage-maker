@@ -1,15 +1,25 @@
-# CAP-record-ui (partial)
+# CAP-record-ui report
 Agent: Claude
-Result: partial
+Result: partial (code complete; harness shots and real-device run not done)
 
-## Done (commit bdd476e07)
-- cp1 (partial): `src/main/captureIpc.ts` — typed handlers capture:state/start/chunk/pause/resume/stop/recoverable. Flag-gated (`devCaptureFlag`: unpackaged + MM_TEST_HOOKS + MM_FLAG_CAPTURE=1), start needs `userInitiated === true` and a brokered source, chunk payloads validated (bytes only, 1..8 MiB), interrupted captures are listed and never deleted. Registered in `src/main/index.ts` through the guarded `handle` (locked/decoy rules apply).
-- Tests: `node --import ./test/ts-hooks.mjs --test test/capture-record-ipc.test.ts` -> 5 pass, 0 fail. `npm run typecheck` clean.
+## What
+cp3: the renderer side of screen recording, dark behind the dev capture flag (`devCaptureFlag`); every `capture:*` call rejects while off and the panel renders nothing.
+- `src/preload/index.ts`: `api.capture` bridge (state/start/chunk/pause/resume/stop/recoverable/library/discard); bytes and ids only.
+- `src/main/index.ts`: `session.defaultSession.setDisplayMediaRequestHandler` grants a one-shot screen, only the id the person just chose in the main-process dialog and only with the flag on; anything else is refused.
+- `src/renderer/src/components/CaptureRecordPanel.tsx` (mounted under the camera preview in Settings): Record screen button, visible indicator with Pause and Stop while recording, Library list of finished captures, recovery notice for interrupted ones, explicit Discard.
+- `docs/help/capture/recording-ui.md` (truthful: off by default), `recording-core.md` updated, `docs/MAP.md` regenerated.
+
+## Tests (real output)
+- `npm run typecheck`: pass.
+- `npm run lint:boundaries`: pass (existing warnings only).
+- `npm test`: tests 6518, pass 6506, fail 1: `every planning/app/checks/*.mjs has a // check: registry tag` — `untagged check files: doc-workspace-open-recover.mjs`. That file is untracked in git (another session's); not touched here.
+- `npm run build`: pass.
+- No new unit test for the panel (React + MediaRecorder); main-side IPC is covered by `test/capture-record-ipc.test.ts` (8/8 at cp2).
 
 ## Not done
-- Real Chromium display-media source broker: `brokerSource` is a stub returning null, so nothing can record yet (honest: feature is dark and inert).
-- No preload exposure yet (no renderer consumer).
-- cp2 Library destination + recovery prompt; cp3 indicator/Stop UI, help page, harness shots, full npm test + build (not run this session).
+- Harness screenshots and a real-device recording run: need an owner-attended session (OWNER-PRESENT not dated today). The panel is untested in a real window; MediaRecorder `video/webm` and the display-media grant are unproven on hardware.
+- Placement under Settings > Cameras is a pragmatic home while dark; a registry command / studio entry should come with the owner-approved flag-on step.
 
-## Codex decision
-Kept handlers in an Electron-free module so the null-device test needs no Electron; the real broker is the only Electron-specific piece left.
+## Deviations / decisions
+- Chose a one-shot grant on the default session over a persistent permission (safest).
+- Chose the Settings camera panel as the mount point to avoid new navigation while the feature is dark.

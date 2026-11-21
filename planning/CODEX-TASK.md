@@ -1,11 +1,11 @@
 ﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: (this commit) CAP-record-ui cp2: capture:library + capture:discard IPC (main side); typecheck, lint:boundaries, capture-record-ipc (8/8) pass
-Done: cp1, cp1b, cp2 main-side (Library listing of finished captures, recoverable list, explicit discard, kill + locked-profile fixture tests). Renderer Library view/recovery prompt UI goes with cp3.
-Next action: cp3 renderer: recording indicator + Stop, Library list + recovery prompt (docs/spec/ux-guidelines.md, shared components, registry), preload bridge for capture:* channels, help page docs/help/capture/*, harness shots, full npm test + build.
-Failing: none
+Last commit: (this commit) CAP-record-ui cp3: preload bridge, one-shot screen grant, CaptureRecordPanel (indicator + Stop, Library list, recovery notice), help page
+Done: cp1, cp1b, cp2, cp3 (code, help page, MAP). Typecheck, lint:boundaries, build pass; npm test 6506/6507 (one failure: checkRegistry, untracked planning/app/checks/doc-workspace-open-recover.mjs lacks a // check: tag; not from this task).
+Next action: none for this task. Harness shots and a real-device run need an owner-attended session (planning/OWNER-PRESENT not dated today); panel is dark behind the dev capture flag.
+Failing: test/checkRegistry.test.ts (untracked doc-workspace-open-recover.mjs, other session's file)
 Files in progress (uncommitted): none
 
-Status: ready
+Status: done
 Overlap-ok: yes
 Id: CAP-record-ui
 Release: 1.6.23

@@ -102,3 +102,4 @@
 2026-11-21 | PREP-1.6.22 | Agent: Claude | (this commit) | done | version 1.6.22, whats-new Shared layers section, typecheck clean, help tests 11/11
 2026-11-21 | CAP-record-core | Agent: claude | (this commit) | partial | CaptureController (session+writer glue, pause-on-lock/revoke) + 5 null-device tests, 11/11 pass, typecheck clean; real source, indicator UI, help, final full test/build remain
 2026-11-21 | CAP-record-core | Agent: claude | (this commit) | partial | engine-only help page added, 11/11 tests + typecheck pass; follow-up queue/1000a11b-CAP-record-ui.md written (real source, IPC, indicator UI, full test/build)
+2026-11-21 | CAP-record-ui | Agent: Claude | (this commit) | partial | cp3 renderer: preload bridge, one-shot screen grant, indicator+Stop, Library, recovery notice, help page; typecheck/build pass, npm test 6506/6507 (unrelated untracked check file); harness shots + real-device run need owner
