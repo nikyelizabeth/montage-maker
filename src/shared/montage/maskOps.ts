@@ -12,6 +12,8 @@
  */
 import type { Arrangement } from './model'
 import type { Timeline } from '../timeline'
+import { filterPath } from '../jpeg2000'
+import { sampleKeys, type KeyframeMap } from './keyframes'
 
 /** Project `requires` when any clip / overlay / panel stores an active vector mask. */
 export const VECTOR_MASK_FEATURE = 'vector-masks'
@@ -206,6 +208,25 @@ export function samplePrimaryMask(
     if (kf.maskOpacity !== undefined) primary.opacity = clamp01(kf.maskOpacity)
   }
   return out
+}
+
+/** The mask list with its primary mask's keyframes sampled at clip-local time `tSec` (shared by preview and export). */
+export function sampleMasksAt(list: VectorMask[] | null | undefined, kf: KeyframeMap | undefined, tSec: number): VectorMask[] | undefined {
+  if (!masksActive(list)) return undefined
+  const p = list![0]!
+  const mkf: NonNullable<Parameters<typeof samplePrimaryMask>[1]> = {}
+  if (kf?.maskX?.length) mkf.maskX = sampleKeys(kf.maskX, tSec, p.x ?? 0.1)
+  if (kf?.maskY?.length) mkf.maskY = sampleKeys(kf.maskY, tSec, p.y ?? 0.1)
+  if (kf?.maskW?.length) mkf.maskW = sampleKeys(kf.maskW, tSec, p.w ?? 0.8)
+  if (kf?.maskH?.length) mkf.maskH = sampleKeys(kf.maskH, tSec, p.h ?? 0.8)
+  if (kf?.maskFeather?.length) mkf.maskFeather = sampleKeys(kf.maskFeather, tSec, p.feather ?? 0)
+  if (kf?.maskOpacity?.length) mkf.maskOpacity = sampleKeys(kf.maskOpacity, tSec, p.opacity ?? 1)
+  return samplePrimaryMask(list, Object.keys(mkf).length ? mkf : undefined)
+}
+
+/** True when any of the six mask keyframe tracks has keys. */
+export function hasMaskKeyframes(kf: unknown): boolean {
+  return hasMaskKeys(kf)
 }
 
 function pointInPoly(px: number, py: number, pts: MaskPoint[]): boolean {
@@ -433,6 +454,44 @@ export function ffMasksSuffix(list: VectorMask[] | null | undefined): string {
   return body ? `,${body}` : ''
 }
 
+/** Longest side of a drawn export mask; FFmpeg scales it to the picture (soft edges stay smooth). */
+const DRAWN_MASK_MAX = 1280
+
+/** Pixel size the gray mask PNG is drawn at for a w x h picture (aspect kept, capped). */
+export function drawnMaskSize(w: number, h: number): { w: number; h: number } {
+  const k = Math.min(1, DRAWN_MASK_MAX / Math.max(1, w, h))
+  return { w: Math.max(1, Math.round(w * k)), h: Math.max(1, Math.round(h * k)) }
+}
+
+/** Stable key of a drawn mask (geometry + size): names the PNG so identical masks share one file. */
+export function drawnMaskKey(list: VectorMask[] | null | undefined, w: number, h: number): string {
+  const d = drawnMaskSize(w, h)
+  return `${d.w}x${d.h}|${masksCachePart(list)}`
+}
+
+/**
+ * Filter chain (no leading comma) multiplying the picture's alpha by a drawn gray mask (`file`, a PNG of
+ * `drawMaskGray`), for polygon/Bezier stacks. Contains `;` sub-chains, so it must sit inside a filter_complex
+ * graph; `tag` keeps its pad labels unique. Geometry only: the PNG never holds media.
+ */
+export function ffDrawnMaskSteps(file: string, w: number, h: number, tag: string, seqFps?: number): string {
+  const l = (s: string): string => `[mk${tag}${s}]`
+  // A `%05d` file is a per-frame PNG sequence (animated mask values), read at the export frame rate.
+  const src = seqFps ? `movie=filename=${filterPath(file)}:f=image2:format_opts=framerate=${seqFps}` : `movie=filename=${filterPath(file)}`
+  return [
+    `format=yuva420p,split${l('a')}${l('b')}`,
+    `${l('b')}alphaextract${l('c')}`,
+    `${src},format=gray,scale=${w}:${h}${l('d')}`,
+    `${l('c')}${l('d')}blend=all_mode=multiply${l('e')}`,
+    `${l('a')}${l('e')}alphamerge`
+  ].join(';')
+}
+
+/** True when the stack needs the drawn-mask route (any polygon/Bezier). */
+export function masksNeedDrawn(list: VectorMask[] | null | undefined): boolean {
+  return masksActive(list) && !masksGeQCapable(list)
+}
+
 /** Cache / segment key fragment. */
 export function masksCachePart(list: VectorMask[] | null | undefined): string {
   if (!masksActive(list)) return ''
@@ -453,6 +512,49 @@ export function arrangementUsesVectorMasks(a: Arrangement): boolean {
   return a.scenes.some((s) =>
     s.panels.some((pn) => masksActive(pn.masks) || pn.clips.some((c) => masksActive(c.masks)))
   )
+}
+
+export const MASK_EXPORT_NOTICE_SHAPE =
+  'Polygon and Bezier masks show in the preview but are not applied in the exported video.'
+export const MASK_EXPORT_NOTICE_KEYFRAMED =
+  'Animated mask values on layers are not played yet: the preview and the export both hold the mask at its stored values. Clip and panel masks animate in both.'
+
+const MASK_KF_KEYS = ['maskX', 'maskY', 'maskW', 'maskH', 'maskFeather', 'maskOpacity'] as const
+
+function hasMaskKeys(kf: unknown): boolean {
+  if (!kf || typeof kf !== 'object') return false
+  const m = kf as Record<string, unknown>
+  return MASK_KF_KEYS.some((k) => Array.isArray(m[k]) && (m[k] as unknown[]).length > 0)
+}
+
+/** Which preview/export differences apply to one mask holder (never silent: Inspector + export both say so). */
+export function maskExportGaps(
+  list: VectorMask[] | null | undefined,
+  kf?: unknown
+): { shape: boolean; keyframed: boolean } {
+  if (!masksActive(list)) return { shape: false, keyframed: false }
+  // Polygon/Bezier are exported as a drawn gray mask (alphamerge) since FIX-REVIEW-1.6.22-ml-export, so `shape` stays
+  // false; the field and notice stay for any future gap. Animated values are still held at their stored values.
+  return { shape: false, keyframed: hasMaskKeys(kf) }
+}
+
+/** User-visible export warnings for every mask holder in the arrangement (deduplicated, stable order). */
+export function arrangementMaskExportNotices(a: Arrangement): string[] {
+  let shape = false
+  let keyed = false
+  const see = (list: VectorMask[] | undefined, kf: unknown): void => {
+    const g = maskExportGaps(list, kf)
+    shape ||= g.shape
+    keyed ||= g.keyframed
+  }
+  for (const l of a.layers ?? []) see(l.masks, (l as { kf?: unknown }).kf)
+  for (const s of a.scenes)
+    for (const pn of s.panels) {
+      // Panel and clip masks export per frame (ensureMaskSequence, same sample as the preview): no gap to warn about.
+      see(pn.masks, undefined)
+      for (const c of pn.clips) see(c.masks, undefined)
+    }
+  return [...(shape ? [MASK_EXPORT_NOTICE_SHAPE] : []), ...(keyed ? [MASK_EXPORT_NOTICE_KEYFRAMED] : [])]
 }
 
 /** Copy clip/panel masks from arrangement onto timeline (after sceneTimeline). */

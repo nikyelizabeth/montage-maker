@@ -2,7 +2,7 @@ import type { LayerPreset, MediaItem, Project } from '../types'
 import { isAdjustmentLayer } from './adjustmentLayers'
 import { gutterPx, panelRects, parseResolution, type PxRect } from './layouts'
 import { isBlendMode } from './blendOps'
-import type { Arrangement, BlendMode, ClipInstance, Layer, Scene, ShapeStyle } from './model'
+import type { Arrangement, BlendMode, ClipInstance, Layer, LayoutRef, Scene, ShapeStyle } from './model'
 import { OVERLAY_PRESETS } from './overlayPresets'
 import { clipFrames, sceneFrames } from './resolve'
 
@@ -440,23 +440,149 @@ export function defaultLayerBox(l: Pick<Layer, 'sourceId' | 'shape' | 'preset'>,
   return { x: 0, y: 0, w: 1, h: 1 }
 }
 
+/** PiP inset size ladder (LAY-pip). Medium matches the historical corner width (0.18). */
+export type PipSize = 's' | 'm' | 'l'
+/** Corner for PiP inset placements / add-panel. */
+export type PipCorner = 'tl' | 'tr' | 'bl' | 'br'
+
+/** Fraction of the target width for each PiP size (aspect preserved via `corner`). */
+export const PIP_SIZE_WIDTH: Record<PipSize, number> = { s: 0.12, m: 0.18, l: 0.28 }
+/** Default margin from the frame/panel edge (same as the historical corner placement). */
+export const PIP_MARGIN = 0.04
+
+const CORNER_XY: Record<PipCorner, { cx: 0 | 1; cy: 0 | 1; label: string }> = {
+  tl: { cx: 0, cy: 0, label: 'Top left' },
+  tr: { cx: 1, cy: 0, label: 'Top right' },
+  bl: { cx: 0, cy: 1, label: 'Bottom left' },
+  br: { cx: 1, cy: 1, label: 'Bottom right' }
+}
+
+const SIZE_LABEL: Record<PipSize, string> = { s: 'S', m: 'M', l: 'L' }
+
 /** Built-in placements; `aspect` is the picture's width / height and `targetAspect` the frame's or panel's. */
 export const PLACEMENTS: { id: string; label: string; box: (aspect: number, targetAspect: number) => Pick<Layer, 'x' | 'y' | 'w' | 'h'> }[] = [
   { id: 'full', label: 'Fill the frame', box: () => ({ x: 0, y: 0, w: 1, h: 1 }) },
   { id: 'centre', label: 'Centre', box: (a, t) => fittedBox(a, t, 0.4) },
+  // Legacy corner ids keep medium size + margin (existing projects / muscle memory).
   { id: 'tl', label: 'Top left', box: (a, t) => corner(a, t, 0, 0) },
   { id: 'tr', label: 'Top right', box: (a, t) => corner(a, t, 1, 0) },
   { id: 'bl', label: 'Bottom left', box: (a, t) => corner(a, t, 0, 1) },
   { id: 'br', label: 'Bottom right (watermark)', box: (a, t) => corner(a, t, 1, 1) },
+  // LAY-pip: explicit S/M/L ladder (M duplicates the legacy ids for discoverability).
+  ...(['tl', 'tr', 'bl', 'br'] as PipCorner[]).flatMap((c) =>
+    (['s', 'm', 'l'] as PipSize[]).map((sz) => {
+      const meta = CORNER_XY[c]
+      const id = `${c}-${sz}`
+      const watermark = c === 'br' && sz === 'm' ? ' (watermark)' : ''
+      return {
+        id,
+        label: `${meta.label} (${SIZE_LABEL[sz]})${watermark}`,
+        box: (a: number, t: number) => corner(a, t, meta.cx, meta.cy, sz)
+      }
+    })
+  ),
   { id: 'lower', label: 'Lower third', box: () => ({ x: 0.05, y: 0.72, w: 0.9, h: 0.18 }) }
 ]
 
-function corner(aspect: number, targetAspect: number, cx: 0 | 1, cy: 0 | 1): Pick<Layer, 'x' | 'y' | 'w' | 'h'> {
-  const m = 0.04
-  const w = 0.18
-  const h = Math.min(0.4, (w * targetAspect) / aspect)
-  const ww = (h * aspect) / targetAspect
+/**
+ * Corner inset with aspect preserved. Default size/margin match the pre-LAY-pip corner placement
+ * (`w=0.18`, `m=0.04`) so `tl`/`tr`/`bl`/`br` stay bit-identical.
+ */
+export function corner(
+  aspect: number,
+  targetAspect: number,
+  cx: 0 | 1,
+  cy: 0 | 1,
+  size: PipSize = 'm',
+  margin = PIP_MARGIN
+): Pick<Layer, 'x' | 'y' | 'w' | 'h'> {
+  const m = Math.max(0, Math.min(0.45, margin))
+  const w = PIP_SIZE_WIDTH[size] ?? PIP_SIZE_WIDTH.m
+  const h = Math.min(0.4, (w * targetAspect) / Math.max(1e-9, aspect))
+  const ww = (h * aspect) / Math.max(1e-9, targetAspect)
   return { x: cx ? 1 - m - ww : m, y: cy ? 1 - m * targetAspect - h : m * targetAspect, w: ww, h }
+}
+
+/** Normalized inset box for a PiP corner (layer placement or add-panel rect). */
+export function pipInsetBox(
+  aspect: number,
+  targetAspect: number,
+  pipCorner: PipCorner,
+  size: PipSize = 'm',
+  margin = PIP_MARGIN
+): Pick<Layer, 'x' | 'y' | 'w' | 'h'> {
+  const { cx, cy } = CORNER_XY[pipCorner]
+  return corner(aspect, targetAspect, cx, cy, size, margin)
+}
+
+/** Output-pixel rectangle for adding a PiP panel (empty until media is chosen — never inserts media). */
+export function pipInsetPx(
+  W: number,
+  H: number,
+  pipCorner: PipCorner,
+  size: PipSize = 'm',
+  margin = PIP_MARGIN,
+  aspect = 16 / 9
+): PxRect {
+  const box = pipInsetBox(aspect, W / Math.max(1e-9, H), pipCorner, size, margin)
+  return {
+    x: Math.round(box.x * W),
+    y: Math.round(box.y * H),
+    w: Math.max(2, Math.round(box.w * W)),
+    h: Math.max(2, Math.round(box.h * H))
+  }
+}
+
+/** Split-screen templates reuse the existing layout gallery (never a second layout engine). */
+export type PipSplitId = 'side-by-side' | 'top-bottom'
+
+export const PIP_SPLIT_TEMPLATES: { id: PipSplitId; label: string; layoutId: string }[] = [
+  { id: 'side-by-side', label: 'Side by side', layoutId: '2x1' },
+  { id: 'top-bottom', label: 'Top / bottom', layoutId: '1x2' }
+]
+
+/**
+ * LayoutRef for a named split; null if unknown.
+ * Same geometry as the layout gallery `2x1` / `1x2` (never a second layout engine).
+ */
+export function pipSplitLayout(id: PipSplitId | string): LayoutRef | null {
+  const row = PIP_SPLIT_TEMPLATES.find((t) => t.id === id)
+  if (!row) return null
+  if (row.layoutId === '2x1') return { kind: 'grid', cols: 2, rows: 1 }
+  if (row.layoutId === '1x2') return { kind: 'grid', cols: 1, rows: 2 }
+  return null
+}
+
+/** Suggested G3 edges for a new PiP panel (optional; apply only when the caller asks). */
+export const PIP_DEFAULT_BORDER = { w: 4, color: '#ffffff' as const }
+export const PIP_DEFAULT_SHADOW = { dx: 6, dy: 6, blur: 8, color: '#000000' as const, a: 0.45 }
+
+export type PipTemplate =
+  | { kind: 'inset'; id: string; label: string; corner: PipCorner; size: PipSize }
+  | { kind: 'split'; id: PipSplitId; label: string; layoutId: string }
+
+/** Named PiP / split templates (Inspector + tests). Insets map to PLACEMENTS; splits to layout grids. */
+export const PIP_TEMPLATES: PipTemplate[] = [
+  ...(['tl', 'tr', 'bl', 'br'] as PipCorner[]).flatMap((c) =>
+    (['s', 'm', 'l'] as PipSize[]).map((sz) => ({
+      kind: 'inset' as const,
+      id: `pip-${c}-${sz}`,
+      label: `${CORNER_XY[c].label} (${SIZE_LABEL[sz]})`,
+      corner: c,
+      size: sz
+    }))
+  ),
+  ...PIP_SPLIT_TEMPLATES.map((t) => ({ kind: 'split' as const, id: t.id, label: t.label, layoutId: t.layoutId }))
+]
+
+/** Lookup a built-in placement by id (legacy or S/M/L). */
+export function placementById(id: string): (typeof PLACEMENTS)[number] | undefined {
+  return PLACEMENTS.find((p) => p.id === id)
+}
+
+/** Lookup a PiP template by id. */
+export function pipTemplateById(id: string): PipTemplate | undefined {
+  return PIP_TEMPLATES.find((t) => t.id === id)
 }
 
 /** A preset's look applied to a layer (the file stays). */

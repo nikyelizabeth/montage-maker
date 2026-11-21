@@ -57,9 +57,18 @@ export const DENSITY = { normal: { row: 28, pad: 1 }, compact: { row: 24, pad: 0
  */
 export const STATE_ERROR_TEXT_TOWARD = 0.45
 
+/**
+ * `--state-warning-text` (3715c1b1aa D6): warn body text on panels and `--surface-raised`; fills/icons keep `--state-warning`.
+ * Dark skins use `--warn` as is, except Gray (its raised surface is light enough that plain warn is ~3.7:1), which mixes
+ * toward white; light skins mix toward black. Smallest mixes that keep ≥4.5:1 on --surface-raised and still read amber.
+ */
+export const STATE_WARNING_TEXT_TOWARD = { light: 0.25, gray: 0.4 } as const
+
 const lines = (pairs: [string, string | number][]): string[] => pairs.map(([k, v]) => `  --${k}: ${v};`)
 const px = (n: number): string => `${n}px`
 const dangerPct = Math.round((1 - STATE_ERROR_TEXT_TOWARD) * 100)
+const warnLightPct = Math.round((1 - STATE_WARNING_TEXT_TOWARD.light) * 100)
+const warnGrayPct = Math.round((1 - STATE_WARNING_TEXT_TOWARD.gray) * 100)
 
 export function tokenVars(): [string, string][] {
   const out: [string, string][] = [
@@ -78,6 +87,7 @@ export function tokenVars(): [string, string][] {
     // Body/error text on panels and --surface-raised; fills/borders keep --state-error.
     ['state-error-text', `color-mix(in srgb, var(--danger) ${dangerPct}%, white)`],
     ['state-warning', 'var(--warn)'],
+    ['state-warning-text', 'var(--warn)'],
     ['state-success', 'var(--ok)'],
     ['state-disabled-opacity', '0.4'],
     ['scrim', 'rgba(0, 0, 0, 0.65)'],
@@ -122,7 +132,10 @@ export function tokensCss(): string {
   ]).join('\n')}\n}\n`
   const errorTextLight =
     `/* Light skins: mix --danger toward black so error body text stays ≥4.5:1 on --surface-raised (STATE_ERROR_TEXT_TOWARD). */\n` +
-    `:root[data-theme='light'] {\n  --state-error-text: color-mix(in srgb, var(--danger) ${dangerPct}%, black);\n}\n`
+    `:root[data-theme='light'] {\n  --state-error-text: color-mix(in srgb, var(--danger) ${dangerPct}%, black);\n` +
+    `  --state-warning-text: color-mix(in srgb, var(--warn) ${warnLightPct}%, black);\n}\n` +
+    `/* Gray: plain --warn is ~3.7:1 on --surface-raised; mix toward white (STATE_WARNING_TEXT_TOWARD). */\n` +
+    `:root[data-skin='gray'] {\n  --state-warning-text: color-mix(in srgb, var(--warn) ${warnGrayPct}%, white);\n}\n`
   const reduce =
     '@media (prefers-reduced-motion: reduce) {\n  :root {\n    --motion-fast: 0ms;\n    --motion-base: 0ms;\n    --motion-slow: 0ms;\n  }\n}\n' +
     ":root[data-reduce-motion='true'] {\n  --motion-fast: 0ms;\n  --motion-base: 0ms;\n  --motion-slow: 0ms;\n}\n" +

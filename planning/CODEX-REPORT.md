@@ -1,13 +1,9 @@
-# 3715c1b-FIX-insert-editor-device-backend-rate
-
-Journey status: Music Studio › mixer › hardware insert: shared-mode warning and the "measured at another rate" warning show as soon as the editor opens; no journey stage regressed.
+# FIX-UI-builtin-fx-editors-dynamics-time-review
 
 Agent: claude-opus
 Result: done
 
-Full report: planning/reports/3715c1b-FIX-insert-editor-device-backend-rate.md
-
-- New read-only `useOpenDevice` (listens to `audio:state` only); `InsertStrip` passes `deviceRate` + `deviceBackend` to `InsertEditor`.
-- hardwareInsertEditor 5/5, typecheck clean, npm test 6425 tests / 6414 pass / 0 fail / 11 skipped, build ok.
-- Harness `hw-insert-shared-warning.mjs` 9/9 PASS; shots Mirage / Light / HC at 1366x768 in planning/app/shots/hw-insert-shared-warning-*.png; help page updated with the Light shot.
-- Follow-up: 3715c1b1-UIREVIEW-3715c1b (already queued).
+Journey: built-in effect editing unchanged/working; full npm test 6605 tests, 6594 pass, 0 fail, 11 skipped; typecheck + build ok.
+Fixed M1 (limiter Ceiling dBTP), M2 (synced Time/Rate dimmed + tooltip, readout after Note value), M3 (reverb cuts Off below 20 Hz / 1000 Hz), M4 (utility knob row + switch row), M5 (9 editors x 7 themes x 2 sizes re-shot), L1 (Sample / True peak pills), L2 (dynamics segmented centred). insertEditor 19/19.
+Commits c0d08105a, 4123295d7 + final. Follow-up: queue/3589i1b-UIREVIEW-UI-builtin-fx-editors-dynamics-time-fix.md (last review round).
+Full report: planning/reports/FIX-UI-builtin-fx-editors-dynamics-time-review.md

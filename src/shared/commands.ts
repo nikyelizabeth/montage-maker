@@ -138,6 +138,7 @@ export const COMMANDS: readonly CommandDef[] = [
   // (same as the Color timeline preset). Player fullscreen still owns F while the media player has focus.
   def('edit.matchFrame', 'Match frame', 'Edit', 'store/matchFrameApply.applyMatchFrame', 'Open the clip under the playhead in the source monitor at the same source frame', { shortcut: 'F', scope: 'video', needs: ['unlocked', 'workspace:montage'], shortLabel: 'Match' }),
   def('edit.reverseMatchFrame', 'Reverse match frame', 'Edit', 'store/matchFrameApply.applyReverseMatchFrame', 'Move the timeline playhead to the next place that uses the source monitor’s current frame (wraps; Ctrl K lists Match frame / Reverse match frame)', { shortcut: 'Shift+R', scope: 'video', needs: ['unlocked', 'workspace:montage'], shortLabel: 'Rev match' }),
+  def('video.addPipCorner', 'Picture-in-picture: add corner panel', 'Tools', 'PipTemplatesFields.addCorner', 'Add an empty PiP inset at the bottom right (medium) of the selected scene', { needs: ['unlocked', 'workspace:montage', 'studio:not-music', 'project-writable'] }),
   def('prefs.open', 'Preferences…', 'Edit', 'App.setShowPrefs', 'Start-up mode and workspace', { needs: ['unlocked'] }),
   def(
     'prefs.maintenance',
@@ -163,6 +164,18 @@ export const COMMANDS: readonly CommandDef[] = [
     'Open Settings at Local models: local vs cloud identity, catalogue rows and VRAM advisory',
     { needs: ['unlocked'], permission: 'assistant' }
   ),
+  // Capture profiles (CAP-profiles / CP-9): apply loads a setup only — never starts recording.
+  def('capture.profiles', 'Capture profiles…', 'Tools', 'App.openPrefsAt(cameras, capture-profiles)', 'Open Preferences at Capture profiles: Tutorial, Gameplay, Stream archive, Meeting and your custom setups', { needs: ['unlocked'] }),
+  def('capture.applyTutorial', 'Apply Tutorial capture profile', 'Tools', 'CaptureProfiles.apply(builtin-tutorial)', 'Load the Tutorial capture setup (source, quality, audio, cursor). Recording still starts only when you press Record', { needs: ['unlocked'] }),
+  def('capture.applyGameplay', 'Apply Gameplay capture profile', 'Tools', 'CaptureProfiles.apply(builtin-gameplay)', 'Load the Gameplay capture setup. Recording still starts only when you press Record', { needs: ['unlocked'] }),
+  def('capture.applyStreamArchive', 'Apply Stream archive capture profile', 'Tools', 'CaptureProfiles.apply(builtin-stream-archive)', 'Load the Stream archive capture setup. Recording still starts only when you press Record', { needs: ['unlocked'] }),
+  def('capture.applyMeeting', 'Apply Meeting capture profile', 'Tools', 'CaptureProfiles.apply(builtin-meeting)', 'Load the Meeting capture setup. Recording still starts only when you press Record', { needs: ['unlocked'] }),
+  // CAP-schedule: open the arming controls; arming never starts capture silently — Cancel is available until the timer fires.
+  def('capture.schedule', 'Scheduled recording…', 'Tools', 'App.openPrefsAt(cameras, capture-schedule)', 'Open Preferences at scheduled recording: arm a delay or interval. Recording still needs the system screen picker when the timer fires', { needs: ['unlocked'] }),
+  // FIX-UIREVIEW-CAP-record-core: Record / Stop / Pause stay in the registry (Ctrl K) but are HELD — never add to exposed-commands.json.
+  def('capture.record', 'Record screen…', 'Tools', 'CaptureRecordPanel.start / App.openPrefsAt(cameras)', 'Open the system screen picker to start recording, or open Cameras & capture when capture is unavailable. Recording never starts silently', { needs: ['unlocked'] }),
+  def('capture.stop', 'Stop screen recording', 'Tools', 'captureUiSession.stop', 'Stop the active screen recording immediately. Always available from the header indicator while recording', { needs: ['unlocked'], shortcut: 'Mod+Shift+Escape' }),
+  def('capture.pause', 'Pause or resume screen recording', 'Tools', 'captureUiSession.togglePause', 'Pause or resume the active screen recording', { needs: ['unlocked'] }),
   // Account menu (UX-username-account-menu): Save and exit composes the existing dirty-project guard + window close.
   def('account.saveAndExit', 'Save and exit', 'File', 'App.guard(window.close)', 'Save open work (with the usual unsaved prompt), then quit', { needs: ['unlocked'] }),
   // Workspaces (App.tsx setView)
@@ -171,6 +184,25 @@ export const COMMANDS: readonly CommandDef[] = [
   def('workspace.convert', 'Convert', 'Tools', 'App.setView(convert)', 'Go to the Convert workspace', { needs: ['unlocked'] }),
   def('workspace.split', 'Split / Trim', 'Tools', 'App.setView(split)', 'Go to the Split / Trim workspace', { needs: ['unlocked'] }),
   def('workspace.jobs', 'Jobs', 'Tools', 'App.setView(jobs)', 'Go to the Jobs workspace', { needs: ['unlocked'] }),
+  def('workspace.documents', 'Documents', 'View', 'App.setView(documents)', 'Go to the Documents workspace', { needs: ['unlocked'] }),
+  def('documents.newTxt', 'New text document', 'View', 'App.documentsNewTxt', 'Create a plain text document in the Documents workspace', { needs: ['unlocked'] }),
+  def('documents.newMarkdown', 'New Markdown document', 'View', 'App.documentsNewMarkdown', 'Create a Markdown document in the Documents workspace', { needs: ['unlocked'] }),
+  def('documents.newScript', 'New script document', 'View', 'App.documentsNewScript', 'Create a screenplay / script document in Documents (not video captions)', { needs: ['unlocked'] }),
+  def('documents.newMindMap', 'New mind map', 'View', 'App.documentsNewMindMap', 'Create a mind map document in the Documents workspace', { needs: ['unlocked'] }),
+  def('documents.newMath', 'New math document', 'View', 'App.documentsNewMath', 'Create a LaTeX / math document in the Documents workspace', { needs: ['unlocked'] }),
+  def('documents.toggleOutline', 'Toggle document outline', 'View', 'DocumentsTiming.toggleOutline', 'Show or hide the Documents outline pane (headings / scene headings)', { needs: ['unlocked'] }),
+  def('documents.toggleLyricsCues', 'Toggle document lyric cues', 'View', 'DocumentsTiming.toggleLyrics', 'Show or hide line-level lyric cues for the open Documents text (not Music Video lyrics)', { needs: ['unlocked'] }),
+  def('documents.jumpTimecode', 'Jump to document timecode link', 'View', 'DocumentsTiming.jumpTimecode', 'Seek the playhead to the [[tc:…]] link at the caret in Documents', { needs: ['unlocked'] }),
+  def('documents.insertTimecode', 'Insert document timecode link', 'View', 'DocumentsTiming.insertTimecode', 'Insert a [[tc:…]] link at the caret from the current playhead time', { needs: ['unlocked', 'project-writable'] }),
+  def('documents.toggleBacklinks', 'Toggle document backlinks', 'View', 'DocumentsGraph.toggleBacklinks', 'Show or hide inbound backlinks for the open Documents note', { needs: ['unlocked'] }),
+  def('documents.toggleTasks', 'Toggle document tasks', 'View', 'DocumentsGraph.toggleTasks', 'Show or hide checkbox tasks for the open Documents note', { needs: ['unlocked'] }),
+  def('documents.toggleVersions', 'Toggle document versions', 'View', 'DocumentsGraph.toggleVersions', 'Show or hide saved versions for the open Documents note', { needs: ['unlocked'] }),
+  def('documents.saveVersion', 'Save document version', 'View', 'DocumentsGraph.saveVersion', 'Snapshot the current Documents text as a restorable version', { needs: ['unlocked', 'project-writable'] }),
+  def('documents.insertTask', 'Insert document task', 'View', 'DocumentsGraph.insertTask', 'Insert a checkbox task at the caret in Documents', { needs: ['unlocked', 'project-writable'] }),
+  def('documents.toggleChordTrack', 'Toggle document chord track', 'View', 'DocumentsChord.toggleChordTrack', 'Show or hide Documents section/chord links (pads and markers; not a second chord engine)', { needs: ['unlocked'] }),
+  def('documents.insertSectionLink', 'Insert document section link', 'View', 'DocumentsChord.insertSection', 'Insert a [[sec:…]] section marker token at the playhead in Documents', { needs: ['unlocked', 'project-writable'] }),
+  def('documents.insertChordLink', 'Insert document chord link', 'View', 'DocumentsChord.insertChord', 'Insert a [[chord:…]] token at the playhead using existing diatonic pads / degrees', { needs: ['unlocked', 'project-writable'] }),
+  def('documents.syncChordMarkers', 'Sync document chords to arrangement', 'View', 'DocumentsChord.syncMarkers', 'Link the open document to the music arrangement and sync section/chord markers (edit path only)', { needs: ['unlocked', 'project-writable'] }),
   def('workspace.browser', 'Browser', 'Tools', 'App.setView(browser)', 'Go to the Browser workspace', { needs: ['unlocked'] }),
   // Studios (SH-2): the Video / Music / Combined workspace of the one project. A view change only.
   def('studio.video', 'Video Studio', 'View', 'App.switchStudio(video)', 'Switch this window to Video Studio; the project is unchanged', { shortcut: 'Mod+Alt+1', needs: ['unlocked'], shortLabel: 'Video' }),
@@ -299,6 +331,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('music.monitorMute', 'Mute speakers on/off', 'Playback', 'musicShortcuts.monitorMute', 'Silence the monitor speakers; cue (headphone) mixes keep playing', { scope: 'music', needs: ['unlocked', 'studio:music+combined'] }),
   def('music.soloMode', 'Solo mode: In place / AFL / PFL', 'Playback', 'musicShortcuts.soloMode', 'Switch how a soloed track is heard while playing: in place (only soloed tracks), AFL or PFL (the speakers play the solo bus; the mix and every export stay the same)', { scope: 'music', needs: ['unlocked', 'studio:music+combined'] }),
   def('timecodeSync.openSettings', 'Timecode sync settings', 'Playback', 'App.openPrefsAt(audio-midi, timecode-sync)', 'Follow another machine by LTC or MTC, or send LTC from this one (Settings > Audio & MIDI > Timecode sync)', { needs: ['unlocked'] }),
+  def('timecodeSync.toggleClockLeader', 'Toggle MIDI Clock leader', 'Playback', 'timecodeSync.toggleClockLeader', 'Start or stop sending MIDI Clock, Start/Stop and song position on the MIDI output chosen in Timecode sync settings (sends only while playing)', { needs: ['unlocked'] }),
   def('timecodeSync.toggleLeader', 'Toggle timecode leader', 'Playback', 'timecodeSync.toggleTimecodeLeader', 'Start or stop sending LTC on the output channel chosen in Timecode sync settings (sends only while playing)', { needs: ['unlocked'] }),
   def('music.talkback', 'Talkback on/off', 'Playback', 'musicShortcuts.talkback', 'Talk into the chosen cue (headphone) mixes through the talkback mic; set it up under Mixer > Tools > Monitoring', { scope: 'music', needs: ['unlocked', 'studio:music+combined'] }),
   def('music.deleteClips', 'Delete selected clips', 'Edit', 'Arrangement.onKeyDown(Delete)', 'Remove the selected clips from the arrangement (the audio files stay); Undo brings them back', { shortcut: 'Delete', scope: 'music', local: true, needs: ['unlocked', 'studio:music+combined'] }),

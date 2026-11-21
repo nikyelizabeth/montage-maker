@@ -5,12 +5,13 @@ import { useMenuDismiss } from './useMenuDismiss'
 
 /**
  * Tooltip with an optional shortcut hint. Shows on hover and keyboard focus, hides on Escape; the trigger gets aria-describedby.
- * Placement uses placePopover, so it stays inside the window (and so out from under the taskbar).
+ * Placement uses placePopover, so it stays inside the window (and so out from under the taskbar). `side` is the preferred
+ * side (default 'below'); 'above' falls back below when it does not fit.
  */
-export function Tooltip({ text, shortcut, children }: { text: string; shortcut?: string; children: React.ReactNode }): React.JSX.Element {
+export function Tooltip({ text, shortcut, side = 'below', children }: { text: string; shortcut?: string; side?: 'below' | 'above'; children: React.ReactNode }): React.JSX.Element {
   const [open, setOpen] = useState(false)
   const id = useId()
-  const { anchor, ref, style } = usePopoverPlace<HTMLSpanElement, HTMLSpanElement>(open)
+  const { anchor, ref, style } = usePopoverPlace<HTMLSpanElement, HTMLSpanElement>(open, 'left', side)
   return (
     <span
       ref={anchor}

@@ -1,7 +1,7 @@
 # R12b-meter-prefader-signal — report
 
 Agent: claude-opus
-Result: done (see "Not done" for the QUIET soak, which was not run in this session)
+Result: done (QUIET soak follow-up: planning/queue/3711ac-R12b-meter-prefader-soak.md)
 
 ## Journey status
 Music Studio mix journey: a strip can now be metered before its fader (live while muted or at -inf), the mastering scopes are proven with a real signal in the app, and both meter surfaces are in Ctrl K. No journey stage regressed.
@@ -17,7 +17,7 @@ Music Studio mix journey: a strip can now be metered before its fader (live whil
 - 403824caa cp1 engine pre-fader meter
 - 90c70c2ce cp2 UI pre tap
 - 899131c32 cp4 Ctrl K entries
-- (final) cp3 harness, null-clock meters, idempotent sanitize, peak readout follows the tap, help + shots
+- 9afc239e7 cp3 harness, null-clock meters, idempotent sanitize, peak readout follows the tap, help + shots
 
 ## Tests (real output)
 - `npm run test:rt`: **ALL PASSED** at engine workers 0/1/3. New case: "pre-fader meters: pre = post / gain on the plain, routed and insert paths". The post minus pre difference is -12.041 dB for a fader of -12.041 dB at block sizes 64/480/1024. Muted and -inf strips report all 48000 frames with post = 0 and pre live. 0 allocations.
@@ -48,7 +48,8 @@ Shots: `planning/app/shots/meters-{options,scopes}-{mirage,light,hc}-1366x768.pn
 - **Fixture files outside Owns, touched only because the registry tests require them:** `src/shared/commandOrganisation.ts` (tiers and surfaces), `docs/spec/2026-11-03-ui-command-map.md`, `test/fixtures/shortcut-snapshot.json`, `test/fixtures/ui-feature-inventory.json` (regenerated), `test/studioNav.test.ts` (works-list), and `docs/automation/exposed-commands.json`. The last one is a **sensitive automation path, for manager review**: it adds two display-only View commands (open a panel, and toggle off-thread analysis), with no data or export effect.
 
 ## Not done / follow-ups
-- **QUIET soak 128 with analysis on vs off** was not run. Creating QUIET pauses lanes B/C, and agents cannot remove QUIET. The audio-thread change is 4 multiply-adds and 2 compares per sample per track, plus a 20-byte larger ring record. test:rt timing stays within its bounds; the perf-overhead WARN at 0 workers is the known benchmark-only warning on a loaded PC. A manager-scheduled soak can confirm it.
+- **QUIET soak 128 with analysis on vs off** was not run. Creating QUIET pauses lanes B/C, and agents cannot remove QUIET. The audio-thread change is 4 multiply-adds and 2 compares per sample per track, plus a 20-byte larger ring record. test:rt timing stays within its bounds; the perf-overhead WARN at 0 workers is the known benchmark-only warning on a loaded PC. A manager-scheduled soak can confirm it. Closing session (2026-11-20, claude-opus): lane B was running (LANE-B-ON, AGENT-LOCK-B, no LANE-B-IDLE), so a quiet window was not available; the soak is queued as planning/queue/3711ac-R12b-meter-prefader-soak.md.
+- Entry state: the working tree had many unrelated dirty paths (harness shots, docs/FLAKY.md, docs/HEALTH.md, journeys results, `?? native/audio-service/src/PluginHost.cpp.tail.txt`, `?? test/monitorDeviceSoak.test.ts`); none was committed by this task.
 - No UIREVIEW queued: this is a small UI change (a switch is enabled and the readout follows the tap), with a self-review of the shots above.
 
 ## Fidelity / self-check

@@ -1,0 +1,180 @@
+{
+  "size": "1366x768",
+  "inspector": [
+    {
+      "theme": "mirage",
+      "ok": true,
+      "visible": true,
+      "sizes": [
+        "S",
+        "M",
+        "L"
+      ],
+      "labels": [
+        "Add Top left",
+        "Add Top right",
+        "Add Bottom left",
+        "Add Bottom right",
+        "Side by side",
+        "Top / bottom"
+      ]
+    },
+    {
+      "theme": "studio",
+      "ok": true,
+      "visible": true,
+      "sizes": [
+        "S",
+        "M",
+        "L"
+      ],
+      "labels": [
+        "Add Top left",
+        "Add Top right",
+        "Add Bottom left",
+        "Add Bottom right",
+        "Side by side",
+        "Top / bottom"
+      ]
+    },
+    {
+      "theme": "hardware",
+      "ok": true,
+      "visible": true,
+      "sizes": [
+        "S",
+        "M",
+        "L"
+      ],
+      "labels": [
+        "Add Top left",
+        "Add Top right",
+        "Add Bottom left",
+        "Add Bottom right",
+        "Side by side",
+        "Top / bottom"
+      ]
+    },
+    {
+      "theme": "light",
+      "ok": true,
+      "visible": true,
+      "sizes": [
+        "S",
+        "M",
+        "L"
+      ],
+      "labels": [
+        "Add Top left",
+        "Add Top right",
+        "Add Bottom left",
+        "Add Bottom right",
+        "Side by side",
+        "Top / bottom"
+      ]
+    },
+    {
+      "theme": "gray",
+      "ok": true,
+      "visible": true,
+      "sizes": [
+        "S",
+        "M",
+        "L"
+      ],
+      "labels": [
+        "Add Top left",
+        "Add Top right",
+        "Add Bottom left",
+        "Add Bottom right",
+        "Side by side",
+        "Top / bottom"
+      ]
+    },
+    {
+      "theme": "pink",
+      "ok": true,
+      "visible": true,
+      "sizes": [
+        "S",
+        "M",
+        "L"
+      ],
+      "labels": [
+        "Add Top left",
+        "Add Top right",
+        "Add Bottom left",
+        "Add Bottom right",
+        "Side by side",
+        "Top / bottom"
+      ]
+    },
+    {
+      "theme": "hc",
+      "ok": true,
+      "visible": true,
+      "sizes": [
+        "S",
+        "M",
+        "L"
+      ],
+      "labels": [
+        "Add Top left",
+        "Add Top right",
+        "Add Bottom left",
+        "Add Bottom right",
+        "Side by side",
+        "Top / bottom"
+      ]
+    }
+  ],
+  "ui": {
+    "ok": true,
+    "panels": 2,
+    "hasBorder": true,
+    "hasShadow": true,
+    "note": "Add PiP panel (BR S). Undo takes it back."
+  },
+  "command": {
+    "ok": true,
+    "label": "Picture-in-picture: add corner panelTools",
+    "before": 2,
+    "after": 3,
+    "undo": "Undo Add PiP panel (BR M) (Ctrl+Z)"
+  },
+  "layers": {
+    "ok": true,
+    "placeUndo": "Undo Layer: top left (s) (Ctrl+Z)",
+    "groups": [
+      {
+        "label": "Basic",
+        "options": [
+          "Fill the frame",
+          "Centre",
+          "Top left",
+          "Top right",
+          "Bottom left",
+          "Bottom right (watermark)",
+          "Lower third"
+        ]
+      },
+      {
+        "label": "Picture-in-picture (S/M/L)",
+        "options": [
+          "Top left (S)",
+          "Top left (M)",
+          "Top left (L)",
+          "Top right (S)",
+          "Top right (M)",
+          "Top right (L)",
+          "Bottom left (S)",
+          "Bottom left (M)",
+          "Bottom left (L)",
+          "Bottom right (S)",
+          "Bottom right (M) (watermark)",
+          "Bottom right (L)"
+        ]
+      }
+    ]
+  }
+}

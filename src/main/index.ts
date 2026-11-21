@@ -29,11 +29,13 @@ import {
   BrowserWindow,
   dialog,
   crashReporter,
+  desktopCapturer,
   Menu,
   powerMonitor,
   protocol,
   safeStorage,
   screen,
+  session,
   shell,
   systemPreferences,
   type IpcMainInvokeEvent
@@ -71,7 +73,7 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, invokeInstallPrevious, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { devCaptureFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { desktopState, moveToDesktop } from './testDesktop'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
@@ -182,6 +184,7 @@ import { registerExchangeIpc } from './exchangeIpc'
 import { registerBurnAudioCdIpc } from './burnAudioCdIpc'
 import { registerBurnDataDiscIpc } from './burnDataDiscIpc'
 import { registerTrackTransferIpc } from './trackTransfer'
+import { registerCaptureProfileIpc } from './captureProfileStore'
 import { registerFxPresetIpc } from './fxPresets'
 import { registerTrackPresetIpc } from './trackPresetStore'
 import { registerMixTemplateIpc } from './mixerSnapshotTemplateStore'
@@ -190,6 +193,7 @@ import { checkShellPath } from './shellOpen'
 import { registerMaintIpc } from './maintHealth'
 import { cancelRenders, midiCaptureSources, pluginEditorRelay, registerAudioPlaybackIpc, resetPlayback, setPluginEditorHooks, transportSnapshot } from './audioPlaybackIpc'
 import { registerTimecodeSyncIpc } from './timecodeSyncIpc'
+import { TempoMap } from '../shared/music/timebase'
 import type { ChaseTransportView } from '../shared/pictureOutputChase'
 import { closeTextWorker,FONT_EXTS, forgetTextWorker, readFontFile } from './textRender'
 import { benchProgress, cancelBenchmark, initBenchmark, lastBenchmark, loadBenchmarkHint, runBenchmark } from './benchmark'
@@ -249,6 +253,9 @@ import { bindSuspendWipe } from './suspendWipe'
 import { diskEncryptionStatus, DISK_ENCRYPTION_SETTINGS_URI } from './diskEncryptionStatus'
 import { createRecentsCleaner } from './winTraces'
 import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
+import { CAPTURE_CHANNELS, createCaptureHandlers } from './captureIpc'
+import { CaptureController } from './captureController'
+import { CaptureStore } from './captureStore'
 import { ProjectLockedError } from './projectFile'
 import {
   changeProjectPassword,
@@ -2468,6 +2475,51 @@ function registerIpc(): void {
   if (devMusicStudioFlag(process.env, app.isPackaged)) FLAGS.musicStudio = true
   // testHooks: read-only, lets the renderer install harness-only globals (no extra IPC power; main still gates every hook itself).
   handle('flags:get', () => ({ musicStudio: FLAGS.musicStudio === true, testHooks: testHooksOn(process.env, app.isPackaged) }))
+  // CAP-record-ui cp1/cp1b: capture IPC, dark behind the dev flag. The broker only grants a screen the person chose in a dialog.
+  {
+    const captureStore = new CaptureStore(path.join(app.getPath('userData'), 'captures'), currentRecordingProtection)
+    // CAP-markers-ui: leftover save-last rings after a crash are disposable; never touch recordings or markers.
+    void captureStore.purgeRings()
+    // One-shot grant: getDisplayMedia in the renderer succeeds only for the screen the person just chose; any other request is refused.
+    let grantedScreenId: string | null = null
+    session.defaultSession.setDisplayMediaRequestHandler((_req, cb) => {
+      const id = grantedScreenId
+      grantedScreenId = null
+      if (!id || !devCaptureFlag(process.env, app.isPackaged)) return cb({})
+      void desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).then((all) => {
+        const s = all.find((x) => x.id === id)
+        if (s) cb({ video: s })
+        else cb({})
+      }, () => cb({}))
+    })
+    const captureHandlers = createCaptureHandlers({
+      controller: new CaptureController(captureStore),
+      enabled: () => devCaptureFlag(process.env, app.isPackaged),
+      // User-initiated grant: the person picks a screen in an explicit dialog; nothing is captured without that choice.
+      brokerSource: async () => {
+        const screens = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })).slice(0, 4)
+        if (screens.length === 0) return null
+        const r = await dialog.showMessageBox(win!, {
+          type: 'question',
+          title: 'Record screen',
+          message: 'Which screen do you want to record?',
+          detail: 'Recording starts right after you choose. A recording indicator with Stop stays visible.',
+          buttons: [...screens.map((s) => s.name), 'Cancel'],
+          cancelId: screens.length,
+          defaultId: screens.length
+        })
+        const picked = screens[r.response]
+        if (picked) grantedScreenId = picked.id
+        return picked ? { id: picked.id, kind: 'monitor' as const, label: picked.name, grant: 'granted' as const } : null
+      },
+      scan: () => captureStore.scan(),
+      discard: (id) => captureStore.discardCapture(id),
+      loadAudioManifest: (id) => captureStore.loadAudioManifest(id),
+      // CAP-schedule: tell the renderer a timer fired so it can attach MediaRecorder after the main-process start.
+      notifyScheduleFire: (payload) => { broadcast('capture:schedule-fire', payload) }
+    })
+    for (const ch of CAPTURE_CHANNELS) handle(ch, captureHandlers[ch])
+  }
   // UX-home-previews-complete-a: pause Home preview generation while a recording take is open.
   // audio:rec:status is broadcast to the renderer; main mirrors take open/close here without starting the audio service from projectPreviews.
   registerAudioIpc((channel, fn) => {
@@ -2543,6 +2595,7 @@ function registerIpc(): void {
   const mainProtected = (): boolean => keyring.unlockedIds().length > 0 || editorProject?.protectedProject !== false
   registerTrackPresetIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle }, mainProtected })
   registerMixTemplateIpc(handle, { enabled: () => FLAGS.musicStudio === true || testHooksOn(process.env, app.isPackaged), decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle }, mainProtected })
+  registerCaptureProfileIpc(handle, { decoy: inDecoy, dir: () => app.getPath('userData'), crypto: { encrypted: isEncrypted, key: getDataKeyHandle } })
   // FX-W1: effect stacks / transition sets / looks (profile store; same data key as other presets).
   {
     const fxFilters = [{ name: 'Effect preset', extensions: ['json'] }]
@@ -2636,6 +2689,19 @@ function registerIpc(): void {
     storage: { read: () => readAppJson<unknown>('timecode-sync'), write: v => writeAppJson('timecode-sync', v) },
     service: () => midiCaptureSources.service(),
     transport: transportSnapshot,
+    // ST6a: MIDI Clock leader pulses come from main's copy of the synced section's tempo map (never from a window).
+    tempoMap: (() => {
+      let cached: { sec: object; map: TempoMap | null } | null = null
+      return (): TempoMap | null => {
+        const sec = midiCaptureSources.section()
+        if (!sec) return null
+        if (cached?.sec === sec) return cached.map
+        let map: TempoMap | null = null
+        try { map = new TempoMap({ tempo: sec.tempoMap, sig: sec.timeSigMap }, sec.sampleRate) } catch { map = null }
+        cached = { sec, map }
+        return map
+      }
+    })(),
     apply: (step) => broadcast('timecodeSync:step', step) // editor only (windows.ts): the window that owns the transport
   })
   // Picture output (Phase 3) reads the same chase snapshot the transport follow uses — no second policy.

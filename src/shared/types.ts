@@ -774,6 +774,11 @@ export interface Project {
   /** Free-text planning/production notes (`shared/montage/notes.ts`). Absent when empty; never exported into the video. */
   notes?: string
   /**
+   * Optional Documents workspace block (`shared/documents/projectDocuments.ts`). Absent until the user
+   * creates a text document; stamps `requires: documents-workspace`. Bodies ride project encryption when protected.
+   */
+  documents?: import('./documents/projectDocuments').ProjectDocumentsBlock
+  /**
    * Optional game-audio project block (export-profile selection + defaults). Absent unless used;
    * see `gameMetadata.ts`. Older builds ignore it; this build stamps `requires: game-metadata` when present.
    */

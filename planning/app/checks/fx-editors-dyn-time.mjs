@@ -1,6 +1,7 @@
 // check: oneoff owner=UI-builtin-fx-editors-dynamics-time-cp4 retire-after=1.6.11
-// Dynamics and time editors docked in "Effects on <track>": compressor (transfer curve + GR meter empty state), limiter in
-// true-peak mode, delay synced to the tempo, reverb with a 2 s decay, utility (switches). Every editor in all 7 themes;
+// Dynamics and time editors docked in "Effects on <track>": compressor (transfer curve + GR meter empty state), gate, limiter in
+// true-peak mode (Ceiling dBTP), delay synced to the tempo (Time inactive, readout after Note value), chorus synced, flanger,
+// reverb with a 2 s decay (cuts Off), saturation, utility (knob row + switch row). Every editor in all 7 themes;
 // keyboard walk (every knob, segmented control and switch is a Tab stop; Left/Right moves the segmented choice).
 // Fresh isolated profile, desktop window mode. Run after `npm run build`:
 //   powershell -NoProfile -ExecutionPolicy Bypass -File planning/hw.ps1 check planning/app/checks/fx-editors-dyn-time.mjs 1366x768
@@ -50,7 +51,15 @@ const state = `const e = document.querySelector('[data-testid="fx-editor"]'); if
   return { type: e.dataset.insertType, w: Math.round(r.width), h: Math.round(r.height), widthInside: r.x >= 0 && r.right <= innerWidth + 1, clipped: kids.filter((k) => k.width > 0 && (k.right > r.right + 1 || k.left < r.left - 1)).length,
     knobs: e.querySelectorAll('[data-testid="fx-param"] [role="slider"]').length, segmented: e.querySelectorAll('[data-testid="fx-param"] [role="tablist"]').length, switches: e.querySelectorAll('[data-testid="fx-param"] [role="switch"], [data-testid="fx-param"] input[type="checkbox"]').length, selects: e.querySelectorAll('[data-testid="fx-param"] select').length,
     transfer: a('[data-testid="fx-transfer"]'), gr: t('[data-testid="fx-gr"]'), grLive: e.querySelector('[data-testid="fx-gr"]')?.dataset.live ?? null, decay: a('[data-testid="fx-decay"]'), decayNone: t('[data-testid="fx-decay-none"]'), sync: t('[data-testid="fx-sync"]'),
-    selected: [...e.querySelectorAll('[data-testid="fx-param"] [role="tab"][aria-selected="true"]')].map((x) => x.textContent.trim()) }`
+    selected: [...e.querySelectorAll('[data-testid="fx-param"] [role="tab"][aria-selected="true"]')].map((x) => x.textContent.trim()),
+    // FIX-...-review: value texts (dBTP / Off), inactive knobs + their tooltip, readout cell after Note value, utility rows, grid boxes
+    vt: Object.fromEntries([...e.querySelectorAll('[data-testid="fx-param"] [role="slider"]')].map((x) => [x.closest('[data-key]').dataset.key, x.getAttribute('aria-valuetext')])),
+    inactive: [...e.querySelectorAll('[data-testid="fx-param"][data-inactive]')].map((x) => ({ key: x.dataset.key, title: x.title, opacity: getComputedStyle(x).opacity, tab: x.querySelector('[role="slider"]')?.tabIndex })),
+    syncAfterNote: e.querySelector('[data-key="note"] + .fx-sync-cell [data-testid="fx-sync"]') !== null,
+    switchRow: (() => { const row = e.querySelector('[data-testid="fx-switch-row"]'); if (!row) return null; const items = [...row.children].map((x) => x.getBoundingClientRect()); return { n: items.length, rows: new Set(items.map((b) => Math.round(b.top))).size, maxH: Math.max(...items.map((b) => Math.round(b.height))) } })(),
+    knobRow: (() => { const row = e.querySelector('[data-testid="fx-knob-row"]'); return row ? new Set([...row.children].map((x) => Math.round(x.getBoundingClientRect().top))).size : null })(),
+    tabs: [...e.querySelectorAll('[data-testid="fx-param"] [role="tab"]')].map((x) => ({ t: x.textContent.trim(), h: Math.round(x.getBoundingClientRect().height) })),
+    grid: [...e.querySelectorAll('.fx-params > *')].map((x) => { const b = x.getBoundingClientRect(); return (x.dataset.key ?? x.className) + '@' + Math.round(b.left - r.left) + ',' + Math.round(b.top - r.top) + '/' + Math.round(b.height) }) }`
 // keyboard: every parameter control has a Tab stop (tabindex >= 0, enabled) in document order; Left/Right on each segmented control
 const keys = `const e = document.querySelector('[data-testid="fx-editor"]'); if (!e) return null;
   const tabbable = (x) => !x.disabled && x.tabIndex >= 0 && (x.offsetParent !== null || x instanceof SVGElement);
@@ -81,11 +90,17 @@ const decayTo2 = `const k = document.querySelector('[data-testid="fx-editor"] [d
   const read = () => parseFloat((document.querySelector('[data-testid="fx-editor"] [data-key="decay"] [role="slider"]').getAttribute('aria-valuetext') ?? '').replace(/[^0-9.]/g, ''));
   for (let i = 0; i < 60 && !(read() >= 2); i++) { const el = document.activeElement; el.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true })); await new Promise((r) => setTimeout(r, 60)); el.dispatchEvent(new KeyboardEvent('keyup', { key: 'ArrowUp', bubbles: true })); await new Promise((r) => setTimeout(r, 120)) }
   return read()`
+// turn a switch of the open editor on (chorus Rate sync), one click
+const switchOn = (key) => `const s = document.querySelector('[data-testid="fx-editor"] [data-key="${key}"] [role="switch"]'); if (!s) return 'no ${key} switch'; if (s.getAttribute('aria-checked') !== 'true') s.click(); await new Promise((r) => setTimeout(r, 600)); return document.querySelector('[data-testid="fx-editor"] [data-key="${key}"] [role="switch"]').getAttribute('aria-checked')`
 const EFFECTS = [
   { type: 'compressor', preset: 'Drum bus glue' },
+  { type: 'gate', preset: null },
   { type: 'limiter', preset: 'Master limiter -1 dBTP' },
   { type: 'delay', preset: 'Quarter echo' },
+  { type: 'chorus', preset: null, after: switchOn('sync') },
+  { type: 'flanger', preset: null },
   { type: 'reverb', preset: 'Plate-ish', after: decayTo2 },
+  { type: 'saturation', preset: null },
   { type: 'utility', preset: null }
 ]
 try {
@@ -104,6 +119,8 @@ try {
     r.keys = await app.ev(keys)
     r.stateAfterKeys = (await app.ev(state))?.selected
     await shoot(fx.type)
+    // a strip holds MAX_INSERTS (6): remove this one before the next type (also keeps one editor open at a time)
+    r.removed = await click(`[data-testid="insert-item"][data-insert-type="${fx.type}"] button[aria-label^="Remove"]`)
     out[fx.type] = r
   }
   console.log(JSON.stringify(out, null, 1))

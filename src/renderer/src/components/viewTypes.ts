@@ -1,1 +1,1 @@
-export type View = 'home' | 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser' | 'player'
+export type View = 'home' | 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser' | 'player' | 'documents'

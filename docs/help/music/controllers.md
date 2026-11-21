@@ -31,21 +31,29 @@ Map a hardware controller to the mixer and transport: press Ctrl+K and type "con
 
 - Supported messages: control change (CC) and note-on. Transport targets accept either; volume and pan need a CC. A transport press is a note-on, or a CC value crossing up to 64 or more (a knob held or swept above 64 fires once; it must drop below 64 to fire again). Pan is centred at CC 64.
 - Bindings for a track that is not in the open project are listed under **Tracks not in this project**, with an **Unbind** button; they are never deleted automatically.
-- Not supported: SysEx, pitch bend, aftertouch, program change, note-off and per-note (MPE) mapping. MIDI Clock and MTC sync are not included yet (planned).
+- Not supported: SysEx, pitch bend, aftertouch, program change, note-off and per-note (MPE) mapping. MIDI Clock and MTC sync are separate: see the sync section below.
 - Not yet available: Record from a controller (it has no row; an older Record binding stays listed as "Not available yet"), locate/jump, plugin-parameter targets and send-level targets.
 - The mapping belongs to your profile, not the project: it is not saved in project files or shared with a project you send. While a MIDI recording take is running, mapped control pauses so the take keeps the input.
 - A mapped fader or pan move is one undo step per sweep and goes through the same command as dragging the control.
 - The dialog **?** button opens a short reminder and **Open Help: Controller mapping**, which opens in-app Help on Guides › Music, mixer and EQ › Controller mapping (this page is the full offline reference).
 - If the Mixer panel is hidden, Ctrl K still lists **Controller mapping…** but marks it unavailable with “Open the Mixer first” (Enter does nothing).
 
-## MIDI Clock and MTC chase (not yet in the app)
+## MIDI Clock and MTC sync
 
-The sync logic is built and unit tested, but it is not connected to a MIDI port or shown in the app yet, so nothing here changes what you hear. How it will chase, as implemented in `src/shared/music/midiSync.ts`:
+Sync lives in the **Timecode sync** section of the music sync settings and is off until you turn it on. Turn the MIDI input or output on in MIDI devices first.
+
+- **Send MIDI Clock** (pick an output): sends Start, Continue, Stop, Song Position and 24 pulses per quarter note from the project tempo, including tempo changes.
+- **Follow MIDI Clock** (pick an input): when the other device starts, the transport locates to its position and plays; when it stops, a transport that clock was driving stops. If the position drifts more than about 50 ms the transport locates again. Following does **not** change the project tempo: set the project tempo to match the other device, otherwise the transport keeps re-locating. If you choose MTC or LTC as the timecode source, that source is followed instead of MIDI Clock. MIDI Clock and MTC can share one input only if you pick the same device for both.
+- Ctrl K has **Toggle MIDI Clock leader** to switch sending on or off without opening Settings (the output is still chosen in the section).
+- Not yet verified on real hardware (tested with a simulated hour-long loopback and the system MIDI output only).
+
+![Send MIDI Clock and Follow MIDI Clock in Settings > Audio & MIDI > Timecode sync](images/midi-clock-sync.png)
+
+How the sync core behaves, as implemented in `src/shared/music/midiSync.ts`:
 
 - Clock follower: 24 pulses per quarter note. Tempo is a trimmed average of the last 24 pulses, so a late packet or a lost pulse does not jerk the tempo, and a real tempo change is followed within about one beat. Start goes to the beginning, Song Position Pointer jumps to the position (16th notes), Continue resumes, Stop freezes; pulses that arrive while stopped are ignored. A cable that stalls does not run the position away.
 - Clock leader: sends the same messages, and a tempo change keeps the pulse phase continuous.
 - MTC follower: reads quarter-frame messages (24, 25, 29.97 drop-frame and 30 fps) and full-frame locate messages. A broken sequence is thrown away rather than guessed; lock is lost after a quarter second of silence and the position then stays where it was.
-- Sync is off until you turn it on.
 
 ## Evidence
 

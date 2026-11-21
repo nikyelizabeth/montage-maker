@@ -38,17 +38,18 @@ The compressor, limiter and gate editors start with a **transfer curve**: input 
 
 - **Detector** (Peak / RMS) and **Key input** (Self / External) are segmented buttons: click one, or Tab to the group and use Left/Right. **Key source** (next to Key input) picks the track whose sound drives the detector, for example the voice that ducks the music ([how](strip-mid-side.md#duck-music-under-a-voice)). The key is what you hear from that track (after its effects and fader): a muted source gives no key, so nothing is ducked. **External** with no source (None) keys from the effect's own input.
 - **Stereo mode** (Stereo / Mid only / Side only, also on the parametric EQ) processes the whole signal, only the mid or only the side: see [Channel strip: mid/side and strip thumbnails](strip-mid-side.md).
-- The limiter's **Peak mode** chooses **Sample peak** or **True peak**. In True peak mode the curve labels the ceiling in **dBTP** (the Ceiling knob keeps its dBFS readout, same number), so a -1 dBTP ceiling also catches peaks between samples. The factory presets **Master limiter -1 dBTP** and **Streaming limiter -1 dBTP** use it.
+- The limiter's **Peak mode** chooses **Sample** (sample peak) or **True peak**; hover a button for its full name. In True peak mode the curve and the Ceiling knob both read the ceiling in **dBTP** (in Sample mode the knob reads dBFS, same number), so a -1 dBTP ceiling also catches peaks between samples. The factory presets **Master limiter -1 dBTP** and **Streaming limiter -1 dBTP** use it.
 - **Oversampling** (1x / 2x / 4x / 8x, compressor and limiter, like the saturation's) runs the effect at 2, 4 or 8 times the sample rate. Fast attack and release settings then stop adding harsh, out-of-tune tones in the highs (on a 10 kHz tone with a very fast compressor, 8x is about 30 dB cleaner than 1x), and the limiter also sees peaks between samples. Each step adds a short delay that the mixer compensates (compressor 43 / 50 / 53 samples, limiter about one more), and costs CPU: **8x does about eight times the work of 1x**, so keep it for the master or a few busses. 1x is the default and sounds exactly like effects made before the choice existed. In True peak mode at 2x to 8x the limiter holds the dBTP ceiling on music; on extreme full-band noise pushed far into it the true peak can end up to about 0.15 dB over, so for strict delivery specs use True peak at 1x or set the ceiling 0.2 dB lower.
 
 ![The limiter editor: transfer curve with the ceiling, the empty GR meter, Ceiling, Release and Input gain knobs, and Peak mode set to True peak](images/fx-editor-limiter.png)
 
 ## Time: delay, reverb, chorus, flanger
 
-- **Tempo sync** (a switch) locks the delay time, or the chorus/flanger rate, to the project tempo; **Note value** picks the length (1/4, 1/8 dotted, 1/16 …). The line under the header says what it works out to, for example **1/4 = 500 ms at 120 BPM**. It uses the tempo in force at the playhead (on a tempo ramp, the BPM where the ramp starts) and names that BPM. With no project tempo it says so and the **Time** (or **Rate**) knob is used instead. While sync is on, the Time knob is kept for that case and does not change the sound.
+- **Tempo sync** (a switch) locks the delay time, or the chorus/flanger rate, to the project tempo; **Note value** picks the length (1/4, 1/8 dotted, 1/16 …). The line next to Note value says what it works out to, for example **1/4 = 500 ms at 120 BPM**. It uses the tempo in force at the playhead (on a tempo ramp, the BPM where the ramp starts) and names that BPM. With no project tempo it says so and the **Time** (or **Rate**) knob is used instead. While sync is on, the Time (or Rate) knob is dimmed: it does not change the sound then, but you can still turn it (or Tab to it) to set it for when sync is off; hover it for the reason.
 - The reverb editor draws its **decay**: pre-delay first, then the tail falling 60 dB over the **Decay time**, labelled **RT60** with the same value as the knob. Below 0.2 s there is no fixed decay: the editor says **Tail length follows Size**, and Size and Damping set the tail.
+- The reverb's **Low cut** and **High cut** read **Off** where they have no effect: Low cut below 20 Hz, High cut below 1000 Hz (0, the default, is off).
 
-![The delay editor in the Light theme with Tempo sync on: "1/4 = 500 ms at 120 BPM" under the header](images/fx-editor-delay.png)
+![The delay editor in the Light theme with Tempo sync on: the Time knob dimmed and "1/4 = 500 ms at 120 BPM" next to Note value](images/fx-editor-delay.png)
 
 ![The reverb editor with a 2 s decay: the decay curve labelled RT60 2.00 s above the Size, Damping, Width, Pre-delay and Decay time knobs](images/fx-editor-reverb.png)
 
@@ -91,7 +92,9 @@ You can use an impulse-response file of your own instead of a built-in space:
 
 ## Utility
 
-**Utility** has Gain, Balance and Width knobs and switches for **Invert left**, **Invert right**, **Mono**, **Swap left / right** and **DC filter**. Its invert switches flip one channel inside the effect; the mixer strip's own **Invert polarity** button is a separate, track-level control.
+**Utility** has its Gain, Balance, Width and Dry/wet knobs on one row and, below them, switches for **Invert left**, **Invert right**, **Mono**, **Swap left / right** and **DC filter**. Its invert switches flip one channel inside the effect; the mixer strip's own **Invert polarity** button is a separate, track-level control.
+
+![The Utility editor: Gain, Balance, Width and Dry/wet knobs on one row, the five switches on the row below](images/fx-editor-utility.png)
 
 ## Presets
 

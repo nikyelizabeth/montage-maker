@@ -7,7 +7,7 @@ import {
   isAdjustmentLayer
 } from '../../../shared/montage/adjustmentLayers'
 import { applyLumaKeyRgba, keyActive, lumaParamsOf } from '../../../shared/montage/keyOps'
-import { applyMasksRgba, masksActive, samplePrimaryMask } from '../../../shared/montage/maskOps'
+import { applyMasksRgba, masksActive, sampleMasksAt, samplePrimaryMask } from '../../../shared/montage/maskOps'
 import { sampleKeys } from '../../../shared/montage/keyframes'
 import { blendOf, clipLength, layerAlpha, layerSourceTime, placeLayers, shapeScale, shapeSvg, type PlacedLayer } from '../../../shared/montage/layers'
 import type { Arrangement, ClipInstance, Layer, OverlayPreset, Scene, ScenePanel } from '../../../shared/montage/model'
@@ -123,16 +123,7 @@ const STALL_MS = 250
 /** The clip's primary vector mask sampled at clip-local time `tSec` (its mask keyframes applied), as paint fields. */
 function primaryMaskFx(clip: NonNullable<Shot['clip']>, tSec: number): { masks?: ReturnType<typeof samplePrimaryMask> } {
   if (!masksActive(clip.masks)) return {}
-  const primary = clip.masks![0]!
-  const kf = clip.kf
-  const mkf: NonNullable<Parameters<typeof samplePrimaryMask>[1]> = {}
-  if (kf?.maskX?.length) mkf.maskX = sampleKeys(kf.maskX, tSec, primary.x ?? 0.1)
-  if (kf?.maskY?.length) mkf.maskY = sampleKeys(kf.maskY, tSec, primary.y ?? 0.1)
-  if (kf?.maskW?.length) mkf.maskW = sampleKeys(kf.maskW, tSec, primary.w ?? 0.8)
-  if (kf?.maskH?.length) mkf.maskH = sampleKeys(kf.maskH, tSec, primary.h ?? 0.8)
-  if (kf?.maskFeather?.length) mkf.maskFeather = sampleKeys(kf.maskFeather, tSec, primary.feather ?? 0)
-  if (kf?.maskOpacity?.length) mkf.maskOpacity = sampleKeys(kf.maskOpacity, tSec, primary.opacity ?? 1)
-  const sampled = samplePrimaryMask(clip.masks, Object.keys(mkf).length ? mkf : undefined)
+  const sampled = sampleMasksAt(clip.masks, clip.kf, tSec)
   return sampled ? { masks: sampled } : {}
 }
 

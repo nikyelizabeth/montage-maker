@@ -33,7 +33,7 @@ import {
   type Surfaces,
   type ThemeSkin
 } from '../src/shared/appearance'
-import { STATE_ERROR_TEXT_TOWARD, TRACK_PALETTE } from '../src/shared/designTokens'
+import { STATE_ERROR_TEXT_TOWARD, STATE_WARNING_TEXT_TOWARD, TRACK_PALETTE } from '../src/shared/designTokens'
 
 const SKINS = THEME_MODES.filter((m): m is ThemeSkin => m !== 'system')
 
@@ -121,6 +121,26 @@ test('every theme: --state-error-text reads on --surface-raised (4.5:1; danger a
     const toward = v.base === 'dark' ? '#ffffff' : '#000000'
     const errText = mix(v.s.danger, toward, STATE_ERROR_TEXT_TOWARD)
     need(out, `${v.name} state-error-text on raised`, errText, raised, 4.5)
+  })
+  assert.deepEqual(bad, [])
+})
+
+test('every theme: --state-warning-text reads on every surface and on --surface-raised (4.5:1; 3715c1b1aa D6)', () => {
+  const tokens = readSource(new URL('../src/renderer/src/ui/tokens.css', import.meta.url))
+  const lightPct = Math.round((1 - STATE_WARNING_TEXT_TOWARD.light) * 100)
+  const grayPct = Math.round((1 - STATE_WARNING_TEXT_TOWARD.gray) * 100)
+  assert.match(tokens, /:root \{[^}]*--state-warning-text: var\(--warn\);/)
+  assert.match(tokens, new RegExp(`:root\\[data-theme='light'\\][^{]*\\{[^}]*--state-warning-text: color-mix\\(in srgb, var\\(--warn\\) ${lightPct}%, black\\)`))
+  assert.match(tokens, new RegExp(`:root\\[data-skin='gray'\\][^{]*\\{[^}]*--state-warning-text: color-mix\\(in srgb, var\\(--warn\\) ${grayPct}%, white\\)`))
+  const ui = readSource(new URL('../src/renderer/src/ui/ui.css', import.meta.url))
+  assert.match(ui, /\.ui-tone-warn \{\s*color: var\(--state-warning-text\);/)
+  const bad = failures((v, out) => {
+    const warnText =
+      v.base === 'light' ? mix(v.s.warn, '#000000', STATE_WARNING_TEXT_TOWARD.light)
+      : v.name === 'gray' ? mix(v.s.warn, '#ffffff', STATE_WARNING_TEXT_TOWARD.gray)
+      : v.s.warn
+    const raised = mix(v.s.panel2, v.s.text, 0.15)
+    for (const [sn, sv] of [...surfaces(v.s), ['surface-raised', raised] as [string, string]]) need(out, `${v.name} state-warning-text on ${sn}`, warnText, sv, 4.5)
   })
   assert.deepEqual(bad, [])
 })

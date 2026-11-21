@@ -15,12 +15,13 @@ Rules: pin/refresh within current majors only; never auto-accept breaking or sec
 | Fonts: Inter, Space Grotesk, Share Tech Mono, Courier Prime | npm `@fontsource/*` | SIL OFL 1.1 (LICENSE checked in each package); woff2 bundled offline via `src/renderer/src/fonts/fonts.css` |
 
 ## Production npm dependencies
-electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm 4.13.0 (pinned), heic-decode ^2.1.0, immer ^11.2.10, sharp ^0.35.5.
+electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm 4.13.0 (pinned), heic-decode ^2.1.0, immer ^11.2.10, katex ^0.16.47 (resolved 0.19.1, MIT — Documents math/LaTeX render; DOC-script-math-maps), sharp ^0.35.5.
 
 ## Checked advisories
 | Date | Scope | Result |
 |---|---|---|
 | 2026-11-20 | 4922-CA-PQ8-refresh (1.8.3 PQ-8, Agent: claude): `npm update` within current majors, lockfile only (package.json ranges unchanged): 55 changed / 26 added / 7 removed transitive packages (e.g. undici 7.30.2 / 8.13.1, @babel/* 7.29.x, postcss 8.5.33, tar 7.5.23, semver, tslib 2.9.1; electron 45.4.1 already recorded). No new direct deps, no direct major bumps; licences unchanged (all MIT/ISC/BSD/Apache-2.0 families). `npm audit --omit=dev`: 0 vulnerabilities (6 moderate in dev-only tree, not packaged). `npm run typecheck` clean. | 0 production vulnerabilities |
+| 2026-11-21 | PQ8-dependency-refresh (1.8.10 PQ-8, Agent: claude): `npm update --dry-run` shows no in-range change (katex 0.16.47 => 0.16.47 only); package.json and package-lock.json unchanged; no licence changes. `npm audit --omit=dev`: 1 low, katex 0.11.0 - 0.18.1 prototype pollution GHSA-238p-pmpm-9mq7; the fix is katex 0.19.1, outside the `^0.16.47` range (0.x minor = breaking), so it is deferred to 5225 (major upgrades). `audit:release`: no high/critical production advisories. | 1 low (katex), deferred to 5225 |
 | 2026-11-20 | COLOUR-deps (1.6.19 PQ-8): `npm audit --omit=dev` | 0 vulnerabilities after electron 45.4.1 + axe-core 4.14.1 within-major refresh |
 | 2026-11-06 | `npm audit --omit=dev` | 0 vulnerabilities (info/low/moderate/high/critical all 0) |
 | 2026-11-06 | PQ-8 refresh: `npm audit --omit=dev` / `audit:release` | 0 production vulnerabilities after install |
@@ -29,6 +30,26 @@ electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm
 | 2026-11-06 | JUCE latest release | Official latest is 9.0.5, matching vendored version; no refresh available. |
 
 Add a row each time the gate is run for a release. Advisories for Electron/FFmpeg/libvips/JUCE are not covered by npm audit: check the vendor release notes manually and record them here.
+
+## Runtime support status (MT6-runtime-support-check, 2026-11-21, Agent: claude)
+Installed versions are read from the repo. Vendor end-of-support dates could NOT be verified in this session (no web access for the agent), so the date columns are deliberately "unverified"; no date is guessed. Re-check each against the source column and fill in.
+
+| Component | Installed (source in repo) | Vendor support policy (source to check) | End-of-support date | Status |
+|---|---|---|---|---|
+| Electron | 45.4.1 (`package.json` `^45.4.1`) | Vendor supports only the latest few stable majors; see https://www.electronjs.org/docs/latest/tutorial/electron-timelines | unverified | Newest major line in use; a new major is due on the vendor's roughly 8-week cadence, so a major upgrade will become due within about 3 majors (about 6 months); plan 5225 |
+| Node (dev/build) | `@types/node ^26.6.6`; the runtime in the app is Electron's bundled Node | https://nodejs.org/en/about/previous-releases | unverified | Not a separate shipped runtime; follows Electron |
+| JUCE | 9.0.5 (`native/third_party/JUCE`, VENDORED.txt) | https://github.com/juce-framework/JUCE/releases (no published EOL schedule) | none published | Matches latest as of the 2026-11-06 check; not re-checked today |
+| FFmpeg | self-built n9.0.2 (`scripts/ffmpeg/versions.json`); the table above still lists `ffmpeg-static` b6.1.1 (npm fallback) | https://ffmpeg.org/download.html (release branches get security fixes only while listed) | unverified | The shipped build is the self-built one; the b6.1.1 npm binary is an older branch and should be checked first |
+
+Result: partial. Table written; dates await a manual check against the sources above. No upgrade follow-up was written because no end-of-support date within 6 months was confirmed. If the owner finds one, add a Sonnet task in planning/queue/ after 5225.
+
+## HRTF sources (IMM-HRTF-licences, 2026-11-21; see docs/spec/binaural-hrtf.md)
+| Source | Code licence | Data licence | Status |
+|---|---|---|---|
+| Own synthesised spherical-head model | Ours | none | Chosen default; nothing third-party bundled |
+| libmysofa | BSD-3-Clause (unverified, no web access that day) | n/a | Not bundled; needs verification before adoption |
+| SADIE II, ITA | n/a | CC BY 4.0 (unverified) | Not bundled; needs verification |
+| MIT KEMAR, CIPIC, ARI (CC BY-SA, unverified) | n/a | unclear | Not bundled; needs owner/legal |
 
 ## Optional on-demand enhance model packs (AE-manifest, 2026-11-20)
 
@@ -44,6 +65,7 @@ Unreviewed enhance weights must not be added to `MODELS` or shipped. Tamper / em
 ## Refresh log
 | Date | Change |
 |---|---|
+| 2026-11-21 | Agent: cursor (DOC-script-math-maps / 1.6.24). Added production dependency **katex** `^0.16.47` (resolved **0.19.1**, licence **MIT**) for Documents math/LaTeX rendering. No MathJax. About notice + NOTICE_PACKAGES row added. `npm audit --omit=dev` re-check owed with next PQ-8. |
 | 2026-11-20 | Agent: cursor (AE-manifest / 1.6.20). Optional enhance catalogue pins Real-ESRGAN x4 + RIFE v4.9 (sizes/SHA-256/code vs weights licences). No npm packages; weights not bundled. |
 | 2026-11-20 | Agent: cursor (COLOUR-deps / 1.6.19 PQ-8). Stills/colour/image stack inventory: sharp 0.35.5 (Apache-2.0) and heic-decode 2.1.0 (ISC) already at within-major tip; no colour/RAW/OCIO libraries installed (manager: later COLOUR-* tasks). Within-major PQ-8 bumps: electron 45.3.2 -> 45.4.1 (MIT), axe-core 4.14.0 -> 4.14.1 (MPL-2.0, test-only, never packaged). Licences unchanged; no new packages. `npm audit --omit=dev`: 0. `npm outdated` after refresh: none. |
 | 2026-11-20 | Agent: cursor (COLOUR-HEIC / 1.6.19). No new packages. HEIC decode routing: Windows prefers OS WIC/Microsoft HEIF Image Extensions (WinRT BitmapDecoder via PowerShell bridge in `src/main/heicOs.ts`); falls back to existing heic-decode 2.1.0 / libheif (LGPL-3.0). Notices use-line updated. HEVC-in-HEIC patents remain counsel items — no clearance claim. |

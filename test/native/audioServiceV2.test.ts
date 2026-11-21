@@ -315,7 +315,7 @@ test('MIDI output system messages (MTC send): quarter frames in order at their d
     assert.ok((await s.hello(PROTOCOL_VERSION)).ok)
     assert.equal((await send(false, [])).ok, false, 'needs a selected output')
     assert.ok((await s.req({ type: 'midiOutputSelect', ids: [deviceId] })).ok)
-    for (const bad of [[0x90, 60, 100], [0xf1, 0x80], [0xf2, 1, 2], [0xf0, 0x7f, 0x7f, 1, 1, 0, 0, 0, 0, 0xf8]]) {
+    for (const bad of [[0x90, 60, 100], [0xf1, 0x80], [0xf2, 0x80, 2], [0xf2, 1], [0xf8, 1], [0xfe], [0xf0, 0x7f, 0x7f, 1, 1, 0, 0, 0, 0, 0xf8]]) {
       assert.equal((await send(false, [{ bytes: bad, dueNs: 0 }])).ok, false, `refuses ${bad.join(',')}`)
     }
     const now = Number((await send(false, [])).result!['nowHostNs'])
@@ -336,6 +336,28 @@ test('MIDI output system messages (MTC send): quarter frames in order at their d
     system.push(...(await read()).filter(e => e.system))
     assert.deepEqual(system.slice(8).map(e => e.bytes), [full], 'cancelled quarter frames never sent; one full frame')
     assert.ok(system.every(e => !e.panic))
+  } finally { await s.close() }
+})
+
+test('MIDI output system messages (ST6a clock leader): F8/FA/FB/FC and F2 lo hi accepted and sent in order; other 1/2/3-byte shapes refused', { skip }, async () => {
+  const s = await new Raw().start(['--test-hooks'])
+  const deviceId = 'mm-test-midi-output'
+  type Sent = { bytes: number[]; dueNs: number; sentNs: number; panic: boolean; system: boolean }
+  const read = async () => ((await s.req({ type: 'midiOutputTestRead', deviceId })).result! as { events: Sent[] }).events
+  const send = async (cancel: boolean, packets: Array<{ bytes: number[]; dueNs: number }>) => s.req({ type: 'midiOutputSystem', deviceId, cancel, packets })
+  try {
+    assert.ok((await s.hello(PROTOCOL_VERSION)).ok)
+    assert.ok((await s.req({ type: 'midiOutputSelect', ids: [deviceId] })).ok)
+    for (const bad of [[0xf9], [0xfd], [0xfe], [0xff], [0xf3, 1, 2], [0xf2, 0x80, 0], [0xf2, 0, 0x80], [0xf8, 0], [0xf2, 1], [0x90, 60, 100], [0xf2]]) {
+      assert.equal((await send(false, [{ bytes: bad, dueNs: 0 }])).ok, false, `refuses ${bad.join(',')}`)
+    }
+    const now = Number((await send(false, [])).result!['nowHostNs'])
+    const msgs = [[0xf2, 0x10, 0x01], [0xfa], [0xf8], [0xfb], [0xfc]]
+    const r = await send(false, msgs.map((bytes, k) => ({ bytes, dueNs: now + 30e6 + k * 5e6 })))
+    assert.equal(r.ok, true); assert.equal(r.result!['queued'], 5)
+    const got: Sent[] = []
+    for (const end = Date.now() + 3000; Date.now() < end && got.length < 5;) { got.push(...(await read()).filter(e => e.system)); await sleep(5) }
+    assert.deepEqual(got.map(e => e.bytes), msgs, 'in order, exact bytes')
   } finally { await s.close() }
 })
 

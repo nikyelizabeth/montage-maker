@@ -1,0 +1,62 @@
+diff --git a/src/renderer/src/components/PipTemplatesFields.tsx b/src/renderer/src/components/PipTemplatesFields.tsx
+index d6df3a058..d97eccab2 100644
+--- a/src/renderer/src/components/PipTemplatesFields.tsx
++++ b/src/renderer/src/components/PipTemplatesFields.tsx
+@@ -2,13 +2,14 @@
+  * LAY-pip: Picture-in-picture / split templates in the panel Inspector (Advanced).
+  * Add-panel insets never insert media; splits reuse the existing 2×1 / 1×2 grids.
+  */
+-import { useState } from 'react'
++import { useEffect, useMemo, useState } from 'react'
+ import { PIP_SPLIT_TEMPLATES, PIP_TEMPLATES, type PipCorner, type PipSize } from '../../../shared/montage/layers'
+ import { InfoTip } from './InfoTip'
+ import { Button } from '../ui/Button'
+ import { Select } from '../ui/Fields'
+ import { addPipPanel, applyPipSplit } from '../store/pipTemplates'
+ import { useAdvancedMode } from '../store/editorMode'
++import { registerCommand } from '../store/commands'
+ 
+ const CORNERS: { id: PipCorner; label: string }[] = [
+   { id: 'tl', label: 'Top left' },
+@@ -26,12 +27,16 @@ export function PipTemplatesFields({ sceneId }: Props): React.JSX.Element | null
+   const advanced = useAdvancedMode()
+   const [note, setNote] = useState<string | null>(null)
+   const [size, setSize] = useState<PipSize>('m')
++  const addCorner = useMemo(() => ({
++    run(corner: PipCorner = 'br', insetSize: PipSize = 'm'): void {
++      setNote(addPipPanel(sceneId, corner, insetSize).message)
++    }
++  }), [sceneId])
++  useEffect(() => {
++    if (advanced) return registerCommand('video.addPipCorner', addCorner)
++  }, [advanced, addCorner])
+   if (!advanced) return null
+ 
+-  const add = (corner: PipCorner): void => {
+-    const r = addPipPanel(sceneId, corner, size, true)
+-    setNote(r.message)
+-  }
+   const split = (id: (typeof PIP_SPLIT_TEMPLATES)[number]['id']): void => {
+     const r = applyPipSplit(sceneId, id)
+     setNote(r.message)
+@@ -62,7 +67,7 @@ export function PipTemplatesFields({ sceneId }: Props): React.JSX.Element | null
+             data-testid={`pip-add-${c.id}`}
+             className="ui-btn ui-btn-secondary"
+             title={`Add an empty ${c.label} panel at size ${size.toUpperCase()} (border + shadow). Undo removes it.`}
+-            onClick={() => add(c.id)}
++            onClick={() => addCorner.run(c.id, size)}
+           >
+             Add {c.label}
+           </Button>
+diff --git a/src/shared/commands.ts b/src/shared/commands.ts
+index c54b4cfa8..3f5b4b3ee 100644
+--- a/src/shared/commands.ts
++++ b/src/shared/commands.ts
+@@ -138,6 +138,7 @@ export const COMMANDS: readonly CommandDef[] = [
+   // (same as the Color timeline preset). Player fullscreen still owns F while the media player has focus.
+   def('edit.matchFrame', 'Match frame', 'Edit', 'store/matchFrameApply.applyMatchFrame', 'Open the clip under the playhead in the source monitor at the same source frame', { shortcut: 'F', scope: 'video', needs: ['unlocked', 'workspace:montage'], shortLabel: 'Match' }),
+   def('edit.reverseMatchFrame', 'Reverse match frame', 'Edit', 'store/matchFrameApply.applyReverseMatchFrame', 'Move the timeline playhead to the next place that uses the source monitor’s current frame (wraps; Ctrl K lists Match frame / Reverse match frame)', { shortcut: 'Shift+R', scope: 'video', needs: ['unlocked', 'workspace:montage'], shortLabel: 'Rev match' }),
++  def('video.addPipCorner', 'Picture-in-picture: add corner panel', 'Tools', 'PipTemplatesFields.addCorner', 'Add an empty PiP inset at the bottom right (medium) of the selected scene', { needs: ['unlocked', 'workspace:montage', 'studio:not-music', 'project-writable'] }),
+   def('prefs.open', 'Preferences…', 'Edit', 'App.setShowPrefs', 'Start-up mode and workspace', { needs: ['unlocked'] }),
+   def(
+     'prefs.maintenance',

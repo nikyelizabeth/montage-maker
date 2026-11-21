@@ -1584,7 +1584,7 @@ bool validateEngineRequest (juce::DynamicObject* obj, const juce::String& t, Req
                 auto* p = list[n].getDynamicObject();
                 if (p == nullptr || p->getProperties().size() != 2) { error = "invalid MIDI system messages"; return false; }
                 const auto bytes = p->getProperty ("bytes");
-                if (! bytes.isArray() || (bytes.size() != 2 && bytes.size() != 10) || ! intIn (p->getProperty ("dueNs"), 0, int64_t (1) << 53, i)) { error = "invalid MIDI system messages"; return false; }
+                if (! bytes.isArray() || (bytes.size() != 1 && bytes.size() != 2 && bytes.size() != 3 && bytes.size() != 10) || ! intIn (p->getProperty ("dueNs"), 0, int64_t (1) << 53, i)) { error = "invalid MIDI system messages"; return false; }
                 mmmidi::SystemPacket packet; packet.dueNs = i; packet.size = (uint8_t) bytes.size();
                 for (int k = 0; k < bytes.size(); ++k) { int64_t b = 0; if (! intIn (bytes[k], 0, 255, b)) { error = "invalid MIDI system messages"; return false; } packet.bytes[(size_t) k] = (uint8_t) b; }
                 if (! mmmidi::validMtcSystemMessage (packet.bytes.data(), packet.size)) { error = "invalid MIDI system messages"; return false; }

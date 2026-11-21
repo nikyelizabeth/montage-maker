@@ -34,6 +34,7 @@ import { getMeta, metaCodecs, putMeta } from './metaCache'
 // `eventChain`, shared with loudness measure — see shared/montage/clipLoudness.ts for order.
 import { mixAudio } from './mix'
 import { blendedMpf, chainCount, presetClipName } from './overlayMerge'
+import { ensureMaskPng, ensureMaskSequence } from './maskPng'
 import { layersPlan, overlayPaths, prepareOverlays, type OverlayPlan } from './overlays'
 import { audioEvents, audioMix, isLegacyMix } from '../shared/montage/audio'
 import { classify } from './scan'
@@ -65,7 +66,7 @@ import { sceneBaseColor, showsThrough, singleColorBackground } from '../shared/m
 import { attachGradesToTimeline } from '../shared/colour/clipGrade'
 import { attachLensToTimeline } from '../shared/colour/clipLens'
 import { attachKeysToTimeline, ffFlattenKeyed, ffLumaKeySuffix, keyActive } from '../shared/montage/keyOps'
-import { attachMasksToTimeline, ffMasksSuffix, masksActive, masksGeQCapable } from '../shared/montage/maskOps'
+import { arrangementMaskExportNotices, attachMasksToTimeline, ffDrawnMaskSteps, ffMasksSuffix, hasMaskKeyframes, masksActive, masksGeQCapable, masksNeedDrawn } from '../shared/montage/maskOps'
 import { attachUserLutsToTimeline } from '../shared/colour/clipUserLut'
 import { generateArrangement, sceneTimeline } from '../shared/montage/generate'
 import { ensureGradeCube } from './gradeCubes'
@@ -155,6 +156,8 @@ export interface ScenePlan {
   pbg: Map<number, BgPlan>
   /** Music-driven lane modulation in the scene's own time (`withLaneModulation`, R14-modulation-video-c). */
   laneMod?: Map<number, VisualModKeys>
+  /** Panel -> gray PNG of its polygon/Bezier mask, drawn when the lanes are joined (`laneFilesFor`). */
+  maskFiles?: Map<number, string>
 }
 
 export interface BatchHooks {
@@ -547,16 +550,28 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
       : ''
     // LAY-masks: rect/ellipse via geq; polygon/Bezier need drawn alphamerge (unit path covers geq; harness for drawn).
     const maskList = seg.clip.masks
-    const maskFx =
-      masksActive(maskList) && masksGeQCapable(maskList)
-        ? ffMasksSuffix(maskList) + (seg.pad || keyActive(seg.clip.key) ? '' : `,${ffFlattenKeyed(seg.look.background)}`)
+    const maskFlat = seg.pad || keyActive(seg.clip.key) ? '' : `,${ffFlattenKeyed(seg.look.background)}`
+    // Polygon/Bezier: one gray PNG (same coverage as the preview) multiplied into alpha, scaled to the picture at each call.
+    // Animated mask values (maskX|Y|W|H|Feather|Opacity keys): one PNG per output frame, sampled like the preview.
+    const animated = masksActive(maskList) && hasMaskKeyframes(seg.clip.kf)
+    const drawnPng = animated
+      ? await ensureMaskSequence(path.dirname(seg.file), maskList!, seg.clip.kf, Math.max(1, seg.play), F, cw, ch)
+      : masksNeedDrawn(maskList)
+        ? await ensureMaskPng(path.dirname(seg.file), maskList!, cw, ch)
         : ''
+    let maskCalls = 0
+    const maskFx = (w: number, h: number): string =>
+      drawnPng
+        ? `${animated ? `,fps=${F}` : ''},${ffDrawnMaskSteps(drawnPng, w, h, `c${maskCalls++}`, animated ? F : undefined)}${maskFlat}`
+        : masksActive(maskList) && masksGeQCapable(maskList)
+          ? ffMasksSuffix(maskList) + maskFlat
+          : ''
     // SF-11: lens correction before grade (shared coeffs with preview CPU warp).
     // Default: lens → grade → looks → user LUT; lut-then-grade puts the user LUT before the colour grade.
     const fx: Fx =
       ul?.order === 'lut-then-grade'
-        ? (w, h) => ffLens(seg.clip.lens, w) + lutFx + gradeFx + lookFx(w, h) + keyFx + maskFx
-        : (w, h) => ffLens(seg.clip.lens, w) + gradeFx + lookFx(w, h) + lutFx + keyFx + maskFx
+        ? (w, h) => ffLens(seg.clip.lens, w) + lutFx + gradeFx + lookFx(w, h) + keyFx + maskFx(w, h)
+        : (w, h) => ffLens(seg.clip.lens, w) + gradeFx + lookFx(w, h) + lutFx + keyFx + maskFx(w, h)
     const picture = segmentPicture(seg, F, fx, hdrOf(s))
     if (seg.pad) {
       // Show-through: centred on its slice of the scene's background instead of padded with a colour.
@@ -2056,6 +2071,8 @@ async function prepareRunOverlays(o: {
   const pictureMod = pictureTracks ? outputKeys(pictureTracks) : undefined
   // M5: modulation simplified to fit the key cap is said, never silent (lanes and the whole picture share one map).
   if (pictureTracks && simplifiedTracks(pictureTracks).length) hooks.onWarning?.(VISUAL_MOD_SIMPLIFIED_NOTICE)
+  // LAY-masks: preview/export differences (polygon/Bezier, animated mask values) are said, never silent.
+  for (const n of arrangementMaskExportNotices(arrangement)) hooks.onWarning?.(n)
   const cut0 = cut ? cut.f0 : 0
   const burnFrames = cut ? cut.f1 - cut.f0 : totalFrames0
   const burnPlan = await prepareBurnInOverlay(hooks.burnIn, { ...project, arrangement }, work, W, H, burnFrames, cut0, signal)
@@ -2404,6 +2421,20 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     /** Joins each stream's segments; scene composites that are already cached don't need theirs. */
     const laneFilesFor = async (sc: ScenePlan): Promise<Map<number, string>> => {
       const files = new Map<number, string>()
+      // Polygon/Bezier panel masks: drawn once per panel, applied by the scene graph with alphamerge.
+      for (const [i, ln] of sc.timeline.lanes.entries()) {
+        // Animated mask values (ScenePanel.kf mask keys) get one PNG per scene frame (scene-local time, like the preview).
+        const pkf = sc.scene.panels.find((p) => p.index === ln.panel)?.kf
+        const animated = masksActive(ln.masks) && hasMaskKeyframes(pkf)
+        if (!animated && !masksNeedDrawn(ln.masks)) continue
+        const r = sc.rects[i] ?? sc.rects[0]
+        ;(sc.maskFiles ??= new Map()).set(
+          ln.panel,
+          animated
+            ? await ensureMaskSequence(work, ln.masks!, pkf, Math.max(1, sc.frames), s.fps, r.w, r.h)
+            : await ensureMaskPng(work, ln.masks!, r.w, r.h)
+        )
+      }
       // A background of several pieces is joined once (cached) without re-encoding.
       if (sc.bg && sc.bg.pieces.length > 1 && !(await cachedFile(sc.bg.file))) {
         const name = `bg_${sc.index}`

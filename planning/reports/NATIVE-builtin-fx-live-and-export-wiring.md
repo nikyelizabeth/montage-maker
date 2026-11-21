@@ -118,3 +118,9 @@ the first and reused by the second), still be running in the older graph; same p
 5. Multicore: done (whole rt_test suite runs at 0, 1 and 3 workers; the new fixtures pass at each).
 6. RT safety: done (0 allocations on the audio thread and workers while rendering chains and while chains change through new graphs).
 7. Help + feature matrix + this report: done.
+
+## Re-promotion 2026-11-21 (claude-opus)
+- The runner promoted this task again although it was finished in a3088a324 (2026-11-12). `git merge-base --is-ancestor a3088a324 HEAD` = yes (HEAD 9b7622437). Closed without code changes; nothing redone or reverted.
+- Re-check on current develop: `node --import ./test/ts-hooks.mjs --test test/builtinFxWiring.test.ts test/musicAvailability.test.ts` -> tests 8, pass 8, fail 0.
+- Native suite not re-run (no native change in this session).
+- Agent: claude-opus. Result: done.

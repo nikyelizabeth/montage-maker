@@ -11,6 +11,28 @@ test('zoomOf: root style.zoom string; empty or invalid is 1', () => {
   assert.equal(zoomOf('abc'), 1)
 })
 
+test('placePopover prefer above: above when it fits, falls back below when not; default unchanged', () => {
+  const vp = { width: 1366, height: 768 }
+  const pop = { width: 240, height: 60 }
+  // Above fits (anchor mid-window).
+  const anchor = { left: 400, top: 400, width: 16, height: 16 }
+  const up = placePopover(anchor, pop, vp, 'left', 'above')
+  assert.equal(up.side, 'above')
+  assert.equal(up.top, 400 - 60)
+  assert.ok(up.top + 60 <= anchor.top, 'popover ends above the anchor')
+  // Above does not fit (anchor near the top): falls back below, still inside the window.
+  const nearTop = { left: 400, top: 20, width: 16, height: 16 }
+  const down = placePopover(nearTop, pop, vp, 'left', 'above')
+  assert.equal(down.side, 'below')
+  assert.equal(down.top, 36)
+  assert.ok(down.top + 60 <= vp.height)
+  // Default (no preference) is unchanged: below, and identical to an explicit 'below'.
+  const def = placePopover(anchor, pop, vp)
+  assert.equal(def.side, 'below')
+  assert.equal(def.top, 416)
+  assert.deepEqual(def, placePopover(anchor, pop, vp, 'left', 'below'))
+})
+
 test('UI scale 150 %: window-px anchor converted to CSS px lands next to its control, inside the window', () => {
   // Measured in UI-builtin-fx-editors-cp3: compressor knob at window x 424 / bottom 619 in a 1440x900 window at 150 %.
   const z = zoomOf('1.5')

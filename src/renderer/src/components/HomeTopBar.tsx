@@ -13,6 +13,7 @@ import { CAPTION_RESERVE_PX, homeMenuRowLayout } from '../../../shared/headerLay
 import { HeaderAiButton } from './HeaderStudioBars'
 import { AccountMenu } from './AccountMenu'
 import { NotificationBellButton } from './NotificationCentre'
+import { CaptureRecordIndicator } from './CaptureRecordIndicator'
 
 interface Props {
   menus: BarMenu[]
@@ -121,6 +122,7 @@ export function HomeTopBar({ menus, userName, guest = false, unlocked = true, de
             </Button>
           ))}
         </nav>
+        <CaptureRecordIndicator />
         <button /* qa-ui-allow: search field look-alike (icon + hint + key), a layout surface not a plain button */
           className="home-search" data-testid="topbar-search" aria-keyshortcuts="Control+K" aria-label="Search projects, media, commands… Ctrl K" title="Search every command and setting (Ctrl+K)" onClick={() => void runCommand('search.open')}>
           <Icon name="search" />

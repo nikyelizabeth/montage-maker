@@ -12,6 +12,7 @@ import { getDataKeyHandle, isEncrypted } from './security'
 import type { KeyHandle } from './vault/cryptoBackend'
 import { isProtectedEnvelope } from './projectFile'
 import { convertMixTemplates } from './mixerSnapshotTemplateStore'
+import { convertCaptureProfiles } from './captureProfileStore'
 import { convertFxPresets } from './fxPresets'
 import { convertTrackPresets } from './trackPresetStore'
 
@@ -351,6 +352,7 @@ export async function encryptAll(key: BufferKey): Promise<void> {
   await convertMixTemplates(userDir(), key, true).catch(() => undefined)
   await convertTrackPresets(userDir(), key, true).catch(() => undefined)
   await convertFxPresets(userDir(), key, true).catch(() => undefined)
+  await convertCaptureProfiles(userDir(), key, true).catch(() => undefined)
   await mkdir(thumbsDir(), { recursive: true })
   for (const f of await readdir(thumbsDir())) {
     if (!f.endsWith('.jpg')) continue
@@ -407,6 +409,7 @@ export async function decryptAll(key: BufferKey): Promise<void> {
   await convertMixTemplates(userDir(), key, false).catch(() => undefined)
   await convertTrackPresets(userDir(), key, false).catch(() => undefined)
   await convertFxPresets(userDir(), key, false).catch(() => undefined)
+  await convertCaptureProfiles(userDir(), key, false).catch(() => undefined)
   await mkdir(thumbsDir(), { recursive: true })
   for (const f of await readdir(thumbsDir())) {
     if (!f.endsWith('.jpg.enc')) continue

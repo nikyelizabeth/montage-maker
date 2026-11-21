@@ -102,18 +102,33 @@ const DEESS_LISTEN_TIP = 'Hear only what the de-esser detects'
 /** Convolution cut filters: 0 Hz means the filter is off (display only; the value stays 0). */
 const CONV_OFF_AT_ZERO = new Set(['lowcut', 'highcut'])
 const offAtZero = (spec: ParamSpec) => (v: number): string => (v === 0 ? 'Off' : formatParam(spec, v))
+/** Algorithmic reverb cut filters: the engine bypasses them below these values (audioInserts.ts: below 20 Hz / 1000 Hz = off). */
+const REVERB_OFF_BELOW: Readonly<Record<string, number>> = { lowcut: 20, highcut: 1000 }
+const offBelow = (spec: ParamSpec, min: number) => (v: number): string => (v < min ? 'Off' : formatParam(spec, v))
+/** Limiter in True peak mode: the ceiling is a true-peak level, so the knob reads dBTP like the curve (display only). */
+const dbtp = (v: number): string => `${v.toFixed(1)} dBTP`
+/** Limiter Peak mode: short pill names (one line), the full name in the tooltip. */
+const PEAK_MODE_SHORT = { stepLabels: ['Sample', 'True peak'], stepTitles: ['Sample peak', 'True peak (4x oversampled detector)'] }
+/** Synced delay / chorus / flanger: the time knob the note value replaces while sync is on. */
+const SYNC_REPLACES: Partial<Record<string, string>> = { delay: 'time', chorus: 'rate', flanger: 'rate' }
+const syncInactiveTip = (key: string): string =>
+  `Not used while ${key === 'time' ? 'Tempo' : 'Rate'} sync is on (only when the project has no tempo); set it for when sync is off`
 
 /**
  * One parameter: a list for choices (each pick commits), else a knob on the automation-lane scale (log for Hz / ms ranges)
  * that changes locally while dragged or keyed and commits once when the pointer or key is released (one undo step).
  * Right-click or Shift+F10 opens the parameter menu.
  */
-function ParamControl({ spec, value, onCommit, onMenu, testId, title, format, wide, caption }: {
+function ParamControl({ spec, value, onCommit, onMenu, testId, title, format, wide, caption, inactive }: {
   spec: ParamSpec; value: number; onCommit: (v: number) => void; onMenu: (at: { x: number; y: number }) => void; testId: string
   /** Optional tooltip on the control (e.g. Fallback space). */ title?: string
   /** Value text override (display only). */ format?: (v: number) => string
   /** Span two grid columns so a long choice name is not clipped. */ wide?: boolean
   /** Group caption above a switch, like a segmented control's label, so it lines up with the knob row. */ caption?: string
+  /**
+   * Why the parameter has no effect right now (e.g. Time while Tempo sync is on): dimmed, the reason as tooltip; still focusable
+   * and editable (a Tab stop) so it can be set for when it applies again.
+   */ inactive?: string
 }): React.JSX.Element {
   const text = format ?? ((v: number) => formatParam(spec, v))
   const [local, setLocalState] = useState<number | null>(null)
@@ -141,7 +156,8 @@ function ParamControl({ spec, value, onCommit, onMenu, testId, title, format, wi
     className: 'fx-param',
     'data-testid': testId,
     'data-key': spec.key,
-    title,
+    'data-inactive': inactive ? '' : undefined,
+    title: inactive ?? title,
     onContextMenu: (e: React.MouseEvent) => {
       e.preventDefault()
       onMenu({ x: e.clientX, y: e.clientY })
@@ -289,12 +305,23 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
   const conv = ins.type === 'convReverb'
   const sourceIndex = conv ? specs.findIndex((s) => s.key === 'source' && !s.hidden) : -1
   const [visual, ...rest] = conv ? Children.toArray(children) : []
-  const control = (k: number, shortLabel?: string): React.JSX.Element => {
+  const at = (key: string): number | undefined => {
+    const i = specs.findIndex((s) => s.key === key)
+    return i >= 0 ? values[i] : undefined
+  }
+  // delay / chorus / flanger with sync on: the readout (children) sits right after Note value instead of above the knobs
+  const synced = SYNC_REPLACES[ins.type] !== undefined && at('sync') === 1
+  const control =(k: number, shortLabel?: string): React.JSX.Element => {
     const s = specs[k]
     // Own file: the built-in space picker is the fallback; keep it enabled and rename it so that is clear.
     const fallbackSpace = conv && s.key === 'ir' && convWantsUserIr(ins)
-    const spec = fallbackSpace ? { ...s, label: 'Fallback space' } : s
+    const limiter = ins.type === 'limiter'
+    const spec = fallbackSpace ? { ...s, label: 'Fallback space' } : limiter && s.key === 'mode' ? { ...s, ...PEAK_MODE_SHORT } : s
     const listen = ins.type === 'deEsser' && s.key === 'listen'
+    const format = conv && CONV_OFF_AT_ZERO.has(s.key) ? offAtZero(s)
+      : ins.type === 'reverb' && REVERB_OFF_BELOW[s.key] !== undefined ? offBelow(s, REVERB_OFF_BELOW[s.key])
+        : limiter && s.key === 'ceiling' && at('mode') === 1 ? dbtp
+          : undefined
     return (
       <ParamControl
         key={s.key}
@@ -304,7 +331,8 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
         testId="fx-param"
         title={fallbackSpace ? FALLBACK_SPACE_TIP : listen ? DEESS_LISTEN_TIP : undefined}
         caption={listen ? 'Detector' : undefined}
-        format={conv && CONV_OFF_AT_ZERO.has(s.key) ? offAtZero(s) : undefined}
+        inactive={synced && SYNC_REPLACES[ins.type] === s.key ? syncInactiveTip(s.key) : undefined}
+        format={format}
         wide={conv && s.key === 'ir'}
         onCommit={(v) => onChange({ params: { [k]: v } }, `Change ${spec.label}`)}
         onMenu={(at) => setMenu({ at, key: s.key, index: k })}
@@ -377,9 +405,20 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
             {rest}
           </div>
         </>
-      ) : children}
+      ) : SYNC_REPLACES[ins.type] !== undefined ? null : children}
       {ins.type === 'multiband' ? (
         <MultibandParams ins={ins} control={control} mix={mixControl} />
+      ) : ins.type === 'utility' ? (
+        // knobs (and dry/wet) on one row, the on/off switches on their own row below, both in table order
+        <>
+          <div className="fx-params" data-testid="fx-knob-row">
+            {specs.map((s, k) => (s.hidden || s.steps ? null : control(k)))}
+            {mixControl}
+          </div>
+          <div className="fx-params fx-switch-row" data-testid="fx-switch-row">
+            {specs.map((s, k) => (s.hidden || !s.steps ? null : control(k)))}
+          </div>
+        </>
       ) : ins.type === 'hardware' ? (
         <HardwareParams values={values} control={control} mix={mixControl} onChange={onChange} ping={hardwarePing === undefined ? defaultHardwarePing() : hardwarePing} deviceRate={deviceRate ?? 0} deviceBackend={deviceBackend} />
       ) : (
@@ -389,6 +428,8 @@ export function InsertEditor({ ins, owner, onChange, onShowLane, hasLane, preset
           ) : s.key === 'oversample' ? (
             // Dry/wet stays with the knobs; the advanced Oversampling choice ends the grid instead of sharing a row with a knob
             <Fragment key={s.key}>{mixControl}{control(k)}</Fragment>
+          ) : s.key === 'note' && synced ? (
+            <Fragment key={s.key}>{control(k)}<div className="fx-sync-cell">{children}</div></Fragment>
           ) : control(k)))}
           {specs.some((s) => s.key === 'oversample') ? null : mixControl}
         </div>
@@ -454,9 +495,11 @@ function HardwareParams({ values, control, mix, onChange, ping, deviceRate, devi
           {busy ? 'Pinging…' : 'Ping'}
         </Button>
         {sharedWarn ? (
-          <Tooltip text={sharedWarn}>
-            <span className="ui-hint ui-tone-warn" role="img" tabIndex={0} aria-label={sharedWarn} data-testid="fx-hw-shared-warning">
-              <Icon name="help" size={14} />
+          <Tooltip text={sharedWarn} side="above">
+            {/* 3715c1b1a: warning glyph (not the help "?"), focus box >= --hit-target-min with the glyph centred */}
+            <span className="ui-hint ui-tone-warn" role="img" tabIndex={0} aria-label={sharedWarn} data-testid="fx-hw-shared-warning" data-icon="warning"
+              style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', verticalAlign: 'middle', minWidth: 'var(--hit-target-min)', minHeight: 'var(--hit-target-min)' }}>
+              <Icon name="warning" size={14} />
             </span>
           </Tooltip>
         ) : null}

@@ -33,6 +33,10 @@ Evidence: `npm run lint:boundaries` → `7 cyclic components`, including the thr
 
 Codex decision (cursor): skip code extraction in this session. Reason: Owns exclude `src/renderer`; manager freeze on tokens/baselines until QA-1.6.11b; cycles are maintainability WARNs with no demonstrated crash/data-loss/gesture bug; smallest justified product work is documentation so a later UI-owned task can extract without rediscovering edges.
 
+## M87-debt-D re-audit (2026-11-21): justified no-op
+
+Import validation duplication re-audited, no code change. Only candidate: `beatMap.ts:165` (`MAX_TEMPO_EVENTS` check) repeats `timebase.ts:133` (`TempoMap` constructor). Kept: it runs before the map is built, gives a specific import-time reason, and the cap is the same constant. Cap checks in `trackTransfer.ts`, `instrumentScore.ts`, `model.ts` guard different inputs. Evidence: musicModel/musicImportTarget/musicAnalysisImport/midiFileIo tests 25 pass, `npm run health:check` OK.
+
 ## CE-debt triage (1.6.17, 2026-11-19)
 
 Checkpoint 1 result: **no register item was taken for code change.** No item is scoped to the edit/timeline modules (TimelineView/Arrangement have no D-row; D-006 is music/UI carry work). The closest item, D-003 `PanelMenu.tsx` ↔ `PreviewPanels.tsx`, is an inspector/preview pair: extracting `openSection` needs `src/renderer` Owns and gesture/undo preservation tests, which this task does not grant. D-007 (`App.tsx::App` complexity) is renderer composition, also out of scope. FLAGS.md: no retirement criteria are met (see the 2026-11-19 combined/mastering audit there), so no flag is retired and no new flag is recorded.

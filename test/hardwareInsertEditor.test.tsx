@@ -146,6 +146,13 @@ test('3715c1a: shared mode warns next to Ping (icon + tooltip), exclusive / ASIO
   assert.equal(icon.length, 1)
   assert.match(icon[0]!.getAttribute('aria-label') ?? '', shared)
   assert.equal(icon[0]!.getAttribute('tabindex'), '0', 'keyboard reaches the tooltip')
+  // 3715c1b1a D1/D2: the warning triangle, never the help "?"; the focus box uses the hit-target token
+  const { ICON_PATHS } = await import('../src/renderer/src/components/icons')
+  const d = icon[0]!.querySelector('svg path')?.getAttribute('d')
+  assert.equal(d, ICON_PATHS.warning)
+  assert.notEqual(d, ICON_PATHS.help)
+  assert.equal(icon[0]!.style.minWidth, 'var(--hit-target-min)')
+  assert.equal(icon[0]!.style.minHeight, 'var(--hit-target-min)')
   act(() => { icon[0]!.dispatchEvent(new dom.window.FocusEvent('focusin', { bubbles: true })) })
   assert.match(q('[role="tooltip"]')[0]?.textContent ?? '', shared)
   for (const b of ['wasapi-exclusive', 'asio']) {

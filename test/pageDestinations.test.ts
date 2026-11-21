@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { PAGE_DESTINATIONS, currentPage, pillDotColour, studioTabStates } from '../src/shared/pageDestinations'
 import { commandById } from '../src/shared/commands'
 
-const PAGES = ['home', 'library', 'player', 'browser', 'split', 'convert', 'jobs']
+const PAGES = ['home', 'library', 'player', 'browser', 'split', 'convert', 'jobs', 'documents']
 
 test('every page appears exactly once in the shared page list, each opened by a registry command', () => {
   assert.deepEqual(PAGE_DESTINATIONS.map((d) => d.id), PAGES)

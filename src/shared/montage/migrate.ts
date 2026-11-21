@@ -39,6 +39,7 @@ import { readMarks } from './sourceMarks'
 import { hasJL, JL_FEATURE } from './jl'
 import { arrangementUsesTrackState, TRACK_STATE_FEATURE } from './trackState'
 import { cleanGameAudioProject, GAME_METADATA_FEATURE, projectUsesGameMetadata } from '../gameMetadata'
+import { DOCUMENTS_FEATURE, documentsFeatureUsed, type ProjectDocumentsBlock } from '../documents/projectDocuments'
 
 export const PROJECT_VERSION = 4
 
@@ -72,7 +73,8 @@ export const KNOWN_FEATURES: readonly string[] = [
   CLIP_LOUDNESS_FEATURE,
   LUMA_KEY_FEATURE,
   VECTOR_MASK_FEATURE,
-  ADJUSTMENT_LAYER_FEATURE
+  ADJUSTMENT_LAYER_FEATURE,
+  'documents-workspace'
 ]
 
 /**
@@ -85,6 +87,7 @@ export function deriveRequires(p: {
   arrangement: Arrangement
   sequences?: unknown[]
   gameAudio?: unknown
+  documents?: ProjectDocumentsBlock
   media?: Array<{ game?: unknown; marks?: unknown; subclips?: unknown; naturalDuration?: number | null }>
   audio?: Array<{ game?: unknown }>
   music?: unknown
@@ -92,6 +95,7 @@ export function deriveRequires(p: {
   const a = p.arrangement
   const out: string[] = []
   if (p.notes) out.push('notes')
+  if (documentsFeatureUsed(p.documents)) out.push(DOCUMENTS_FEATURE)
   if (a.markers?.length) out.push('markers')
   if (a.lyrics?.length) out.push(LYRICS_FEATURE)
   if (projectUsesLyricWords(a.lyrics)) out.push(LYRIC_WORDS_FEATURE)
@@ -156,6 +160,7 @@ export function withRequires<T extends {
   arrangement: Arrangement
   requires?: string[]
   gameAudio?: unknown
+  documents?: ProjectDocumentsBlock
   media?: Array<{ game?: unknown; marks?: unknown; subclips?: unknown; naturalDuration?: number | null }>
   audio?: Array<{ game?: unknown }>
   music?: unknown

@@ -17,6 +17,15 @@ After an update, a short What's new notice may appear once while your profile is
 
 More on first start and Setup: [First start, intro and installer](settings/first-run-and-installer.md).
 
+## Release 1.6.22: Shared layers (first slice)
+- **Layers** on the timeline with **blend modes**; preview and export use the same blend maths.
+- **Masks and garbage mattes**: rectangle, polygon and Bezier masks with feather, on clips, overlays, adjustment layers and scene panels. Export draws the mask into the picture. Keyframed masks export frame by frame on clips and panels. Keyframed masks on layers are **not animated in the preview** yet (the Inspector says so); export is not affected.
+- **Luma key**: key out light or dark areas, with preview and export sharing one key.
+- **Adjustment layers**: a colour grade that affects only what is below it.
+- **Picture-in-picture and split templates**: small, medium and large PiP placements and split-screen templates, with an Inspector section and a Ctrl K command to add a bottom-right PiP.
+- **Match others to this**: reuses the Match colour tool to match other shots to the selected one, as editable adjustments in one undo.
+- Not in this release: depth, relight, noise reduction, rolling-shutter, hyperlapse, chroma key, Capture, Documents, and a GPU compositor.
+
 ## Release 1.6.21: Shared effects (first slice)
 - **Value and speed graph** for animated properties: the keyframe diamond in the Inspector opens a graph of the selected property. Keyframes are the same ones saved in your project.
 - **Panel motion**: fade, slide, zoom and stagger recipes for scene panels, plus a layout morph between panel rectangles. Preview and export sample the same keyframes. Text letter-by-letter motion is **not in this release**.

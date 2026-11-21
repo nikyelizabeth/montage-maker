@@ -479,7 +479,7 @@
   color: var(--state-success);
 }
 .ui-tone-warn {
-  color: var(--state-warning);
+  color: var(--state-warning-text);
 }
 .ui-tone-error {
   color: var(--state-error-text);

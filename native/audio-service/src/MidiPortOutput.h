@@ -14,9 +14,12 @@ struct OutputPacket { Event event; int64_t dueNs = 0; };
 // the control thread (midiOutputSystem), never from the audio callback. dueNs is on the service host clock.
 struct SystemPacket { std::array<uint8_t, 10> bytes {}; uint8_t size = 0; int64_t dueNs = 0; uint64_t epoch = 0; };
 struct SentPacket { uint32_t eventId = 0; uint64_t generation = 0; int64_t dueNs = 0, sentNs = 0; std::array<uint8_t, 10> bytes {}; uint8_t size = 0; bool panic = false, system = false; };
-// Exactly the two MTC shapes: F1 dd, or F0 7F <dev> 01 01 hr mn sc fr F7 with 7-bit data bytes.
+// Exactly these shapes (ST6a adds MIDI clock): F1 dd (MTC quarter frame), F0 7F <dev> 01 01 hr mn sc fr F7 (MTC full frame, 7-bit
+// data), F8/FA/FB/FC (clock, start, continue, stop) and F2 lo hi (song position pointer, 7-bit data).
 inline bool validMtcSystemMessage (const uint8_t* b, int size) noexcept
 {
+    if (size == 1) return b[0] == 0xf8 || b[0] == 0xfa || b[0] == 0xfb || b[0] == 0xfc;
+    if (size == 3) return b[0] == 0xf2 && b[1] < 0x80 && b[2] < 0x80;
     if (size == 2) return b[0] == 0xf1 && b[1] < 0x80;
     if (size != 10 || b[0] != 0xf0 || b[1] != 0x7f || b[3] != 0x01 || b[4] != 0x01 || b[9] != 0xf7) return false;
     for (int i = 2; i < 9; ++i) if (b[i] >= 0x80) return false;
