@@ -169,7 +169,7 @@ test('IPC: marker, replay config/preview/save are gated and need a user action t
   const store = new CaptureStore(await tmp(), () => PLAIN)
   const controller = new CaptureController(store, true, k.now)
   let enabled = false
-  const h = createCaptureHandlers({ controller, enabled: () => enabled, brokerSource: async () => src, scan: () => store.scan(), discard: (id) => store.discardCapture(id) })
+  const h = createCaptureHandlers({ controller, enabled: () => enabled, brokerSource: async () => src, scan: () => store.scan(), discard: (id) => store.discardCapture(id), loadAudioManifest: (id) => store.loadAudioManifest(id) })
   await assert.rejects(Promise.resolve(h['capture:marker'](null, {})), /not available/)
   enabled = true
   await h['capture:replay-config'](null, 10)

@@ -1098,7 +1098,9 @@ const api = {
       marker: (opts?: { name?: string; color?: string }): Promise<unknown> => ipcRenderer.invoke('capture:marker', opts),
       replayConfig: (seconds: number | null): Promise<unknown> => ipcRenderer.invoke('capture:replay-config', seconds),
       replayPreview: (): Promise<unknown> => ipcRenderer.invoke('capture:replay-preview'),
-      replaySave: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('capture:replay-save', userInitiated)
+      replaySave: (userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('capture:replay-save', userInitiated),
+      /** Audio lanes of a capture for 'video' or 'music' studio (Music needs `bpm`). */
+      audioOpen: (id: string, studio: 'video' | 'music', bpm?: number): Promise<unknown> => ipcRenderer.invoke('capture:audio-open', id, studio, bpm)
     },
     /** Controller mapping (DAW-E8b). The table is per profile; `onAction` delivers mapped messages read by main. Editor window only. */
     midiControl: {

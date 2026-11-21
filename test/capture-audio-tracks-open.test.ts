@@ -6,6 +6,8 @@ import path from 'node:path'
 import { randomBytes } from 'node:crypto'
 import { CaptureStore } from '../src/main/captureStore'
 import { CaptureAudioSession } from '../src/main/captureAudioTracks'
+import { CaptureController } from '../src/main/captureController'
+import { createCaptureHandlers } from '../src/main/captureIpc'
 import type { Protection } from '../src/main/recordingStore'
 import { openCaptureAudio, type AudioSource } from '../src/shared/captureAudioTracks'
 
@@ -31,6 +33,27 @@ test('Video Studio opens one lane per track with offsets; mixed lane muted', asy
   assert.deepEqual(lanes.map((l) => [l.studio, l.kind, l.startSec, l.muted]), [['video', 'system', 0, false], ['video', 'mic', 0.012, false], ['video', 'mixed', 0, true]])
   assert.equal(new Set(lanes.map((l) => l.captureId)).size, 3)
   assert.equal(lanes[0]!.startBeat, undefined)
+})
+
+test('capture:audio-open IPC returns lanes, validates input, refuses when the flag is off', async () => {
+  const store = new CaptureStore(await mkdtemp(path.join(tmpdir(), 'mm-capaud-ipc-')), () => PLAIN)
+  const owner = await store.begin('Screen')
+  await owner.finish()
+  const s = await CaptureAudioSession.begin(store, owner.id, [src('sys', 'system')])
+  s.offer('t0', { data: randomBytes(32), startMs: 0, endMs: 100 })
+  await s.finish()
+  let enabled = true
+  const h = createCaptureHandlers({ controller: new CaptureController(store), enabled: () => enabled, brokerSource: async () => null, scan: () => store.scan(), discard: (id) => store.discardCapture(id), loadAudioManifest: (id) => store.loadAudioManifest(id) })
+  const open = h['capture:audio-open']
+  const lanes = (await open(null, owner.id, 'music', 90)) as Array<{ studio: string; startBeat?: number }>
+  assert.equal(lanes.length, 1)
+  assert.equal(lanes[0]!.studio, 'music')
+  await assert.rejects(async () => open(null, '../x', 'video'), /Invalid/)
+  await assert.rejects(async () => open(null, owner.id, 'other'), /Invalid/)
+  await assert.rejects(async () => open(null, owner.id, 'music'), /tempo/)
+  await assert.rejects(async () => open(null, 'a'.repeat(32), 'video'), /no separate audio/)
+  enabled = false
+  await assert.rejects(async () => open(null, owner.id, 'video'), /not available/)
 })
 
 test('Music Studio opens the same lanes with beat positions at the project tempo', async () => {

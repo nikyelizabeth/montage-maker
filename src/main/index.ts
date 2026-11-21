@@ -2509,7 +2509,8 @@ function registerIpc(): void {
         return picked ? { id: picked.id, kind: 'monitor' as const, label: picked.name, grant: 'granted' as const } : null
       },
       scan: () => captureStore.scan(),
-      discard: (id) => captureStore.discardCapture(id)
+      discard: (id) => captureStore.discardCapture(id),
+      loadAudioManifest: (id) => captureStore.loadAudioManifest(id)
     })
     for (const ch of CAPTURE_CHANNELS) handle(ch, captureHandlers[ch])
   }

@@ -14,7 +14,7 @@ const src: CaptureSource = { id: 'null:1', kind: 'null', label: 'Null device', g
 async function setup(enabled = true, picked: CaptureSource | null = src) {
   const store = new CaptureStore(await mkdtemp(path.join(tmpdir(), 'mm-capipc-')), () => ({ protected: false }))
   const controller = new CaptureController(store)
-  const h = createCaptureHandlers({ controller, enabled: () => enabled, brokerSource: async () => picked, scan: () => store.scan(), discard: (id) => store.discardCapture(id) })
+  const h = createCaptureHandlers({ controller, enabled: () => enabled, brokerSource: async () => picked, scan: () => store.scan(), discard: (id) => store.discardCapture(id), loadAudioManifest: (id) => store.loadAudioManifest(id) })
   return { h, store, controller }
 }
 
@@ -62,7 +62,7 @@ test('interrupted capture is listed as recoverable and never deleted', async () 
   await h['capture:start'](null, true)
   await h['capture:chunk'](null, new Uint8Array(8))
   // simulate a crash: a fresh controller/handlers over the same store; the journal is still "recording"
-  const h2 = createCaptureHandlers({ controller: new CaptureController(store), enabled: () => true, brokerSource: async () => src, scan: () => store.scan(), discard: (id) => store.discardCapture(id) })
+  const h2 = createCaptureHandlers({ controller: new CaptureController(store), enabled: () => true, brokerSource: async () => src, scan: () => store.scan(), discard: (id) => store.discardCapture(id), loadAudioManifest: (id) => store.loadAudioManifest(id) })
   const list = (await h2['capture:recoverable'](null)) as { id: string }[]
   assert.equal(list.length, 1)
   assert.equal((await store.scan()).length, 1)
@@ -77,7 +77,7 @@ test('Library lists only finished captures; a killed one stays recoverable, neve
   const done = (await h['capture:stop'](null)) as { journal: { id: string } }
   await h['capture:start'](null, true)
   await h['capture:chunk'](null, new Uint8Array(8)) // killed here: never stopped
-  const h2 = createCaptureHandlers({ controller: new CaptureController(store), enabled: () => true, brokerSource: async () => src, scan: () => store.scan(), discard: (id) => store.discardCapture(id) })
+  const h2 = createCaptureHandlers({ controller: new CaptureController(store), enabled: () => true, brokerSource: async () => src, scan: () => store.scan(), discard: (id) => store.discardCapture(id), loadAudioManifest: (id) => store.loadAudioManifest(id) })
   const lib = (await h2['capture:library'](null)) as Lib[]
   assert.deepEqual(lib.map((l) => [l.id, l.chunks, l.label]), [[done.journal.id, 1, 'Null device']])
   const rec = (await h2['capture:recoverable'](null)) as { id: string }[]
@@ -104,7 +104,7 @@ test('locked profile: protected capture is listed as locked, not readable, and n
   const domain = randomBytes(16).toString('hex')
   let live: Buffer | null = key
   const store = new CaptureStore(root, () => ({ protected: true, domain, key: () => live }))
-  const h = createCaptureHandlers({ controller: new CaptureController(store), enabled: () => true, brokerSource: async () => src, scan: () => store.scan(), discard: (id) => store.discardCapture(id) })
+  const h = createCaptureHandlers({ controller: new CaptureController(store), enabled: () => true, brokerSource: async () => src, scan: () => store.scan(), discard: (id) => store.discardCapture(id), loadAudioManifest: (id) => store.loadAudioManifest(id) })
   await h['capture:start'](null, true)
   await h['capture:chunk'](null, new Uint8Array(8))
   await h['capture:stop'](null)

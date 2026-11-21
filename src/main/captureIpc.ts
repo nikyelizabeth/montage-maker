@@ -8,6 +8,7 @@
 import { CaptureController } from './captureController'
 import type { CaptureScan } from './captureStore'
 import type { CaptureSource } from '../shared/capture'
+import { openCaptureAudio, type AudioManifest, type OpenLane } from '../shared/captureAudioTracks'
 
 export interface CaptureIpcDeps {
   controller: CaptureController
@@ -18,6 +19,8 @@ export interface CaptureIpcDeps {
   scan: () => Promise<CaptureScan[]>
   /** Removes one capture; only called for an explicit user request on a non-active capture. */
   discard: (id: string) => Promise<void>
+  /** Sealed audio-track manifest of one capture (null when it has none or it fails its checks). */
+  loadAudioManifest: (id: string) => Promise<AudioManifest | null>
 }
 
 /** What the Library shows for a finished capture: labels and counts only, never bytes or paths. */
@@ -27,7 +30,7 @@ export const MAX_CHUNK_BYTES = 8 * 1024 * 1024
 
 type Fn = (e: unknown, ...args: unknown[]) => unknown
 
-export const CAPTURE_CHANNELS = ['capture:state', 'capture:start', 'capture:chunk', 'capture:pause', 'capture:resume', 'capture:stop', 'capture:recoverable', 'capture:library', 'capture:discard', 'capture:marker', 'capture:replay-config', 'capture:replay-preview', 'capture:replay-save'] as const
+export const CAPTURE_CHANNELS = ['capture:state', 'capture:start', 'capture:chunk', 'capture:pause', 'capture:resume', 'capture:stop', 'capture:recoverable', 'capture:library', 'capture:discard', 'capture:marker', 'capture:replay-config', 'capture:replay-preview', 'capture:replay-save', 'capture:audio-open'] as const
 
 export function createCaptureHandlers(d: CaptureIpcDeps): Record<(typeof CAPTURE_CHANNELS)[number], Fn> {
   function gate<T>(fn: () => Promise<T> | T): () => Promise<T> {
@@ -92,6 +95,14 @@ export function createCaptureHandlers(d: CaptureIpcDeps): Record<(typeof CAPTURE
       if (userInitiated !== true) throw new Error('Invalid request.')
       const journal = await d.controller.saveReplay()
       return { journal, status: d.controller.replayStatus }
+    },
+    // Lanes for Video/Music Studio (CAP-audio-tracks-open): ids and offsets only, never paths. Music needs the project tempo.
+    'capture:audio-open': async (_e, id: unknown, studio: unknown, bpm: unknown): Promise<OpenLane[]> => {
+      if (!d.enabled()) throw new Error('Recording is not available.')
+      if (typeof id !== 'string' || !/^[0-9a-f]{32}$/.test(id) || (studio !== 'video' && studio !== 'music')) throw new Error('Invalid request.')
+      const manifest = await d.loadAudioManifest(id)
+      if (!manifest) throw new Error('This recording has no separate audio tracks.')
+      return openCaptureAudio(manifest, studio, { bpm: typeof bpm === 'number' ? bpm : undefined })
     },
     'capture:discard': async (_e, id: unknown, userInitiated: unknown) => {
       if (!d.enabled()) throw new Error('Recording is not available.')
