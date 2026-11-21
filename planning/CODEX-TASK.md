@@ -1,39 +1,35 @@
-﻿## STATE (updated 2026-11-21 by claude)
-Last commit: e3caafe90 UIREVIEW-UI-builtin-fx-editors-dynamics-time-fix
-Done: cp1-cp5 (bf64e0945 on 2026-11-13; finding 3589ja fixed by a8179f751). Stale re-promotion closed, no new work needed; the Nov 21 hardware rule does not apply (nothing left to measure on a device).
-Next action: none, task closed.
+﻿## STATE (updated 2026-11-21T00:00 by claude-opus)
+Last commit: 5eed3887f UX-public-safe-gif-convert cp3 (task already done; this is a stale re-promotion)
+Done: cp1 5ba441707, cp2 553a4ba19, cp3 5eed3887f (report planning/reports/UX-public-safe-gif-convert.md, Result: done)
+Next action: none; re-check publicSafeGifConvert 5/5 + publicSafeGifConvertView 3/3 pass
 Failing: none
-Files in progress (uncommitted): none
+Files in progress (uncommitted): none (pre-existing untracked test/monitorDeviceSoak.test.ts and dirty planning/docs files are not this task's, left alone)
 
 # Task
 
 Status: done
-Model: sonnet
-Agents: claude
-Id: QA-builtin-fx-song-journey-cpu-licences
+Model: opus
+Agents: claude-opus
+Id: UX-public-safe-gif-convert
 Release: 1.6.11
 Lane: A
-Size: medium
-Depends: NATIVE-builtin-fx-live-and-export-wiring, NATIVE-builtin-fx-parametric-eq, NATIVE-builtin-fx-dynamics-truepeak-sidechain, NATIVE-builtin-fx-delay-reverb-chorus, NATIVE-builtin-fx-saturation-utility, FEATURE-builtin-fx-automation-presets, UI-builtin-fx-editors-dynamics-time
-Owns: test/ (journey + budget tests), planning/app/checks/ (new song-with-fx check), docs/DAW-FEATURE-MATRIX.md (rows E), docs/THIRD-PARTY-AUDIO.md, docs/help/ (music effects page: final pass), planning/reports/QA-builtin-fx-song-journey-cpu-licences.md
-Must-not-touch: native/ DSP code, renderer UI (findings become fix tasks), native/third_party
-Tests: typecheck; full npm test; `npm run test:native` via planning/hw.ps1 test-native; npm run build; the new harness check
+Size: small
+Depends: LEGAL-public-safe-stills-without-mjpeg (done)
+Owns: src/shared/extract.ts, src/shared/convert.ts, src/shared/mediaTools.ts, src/renderer/src/components/ConvertView.tsx, src/renderer/src/components/MediaToolsView.tsx, docs/help/, test/
+Must-not-touch: scripts/ffmpeg/profiles.json allow-list (owner/legal decision), src/main/encoderArgs.ts GIF_NOT_IN_BUILD semantics, planning/release-auto.ps1, native/
+Patent: none known
 
-## Goal
-Close PLAN-DAW-built-in-effects: prove a musician with NO plugins installed can mix a song with built-in effects and export it, with offline == live, inside the CPU budget, licence-clean.
+## Why
+LEGAL-public-safe-stills-without-mjpeg (report planning/reports/LEGAL-public-safe-stills-without-mjpeg.md) refuses Convert â†’ animated GIF in public-safe builds at run time (`assertGifEncoder` in src/main/convert.ts; FFmpeg's `gif` encoder is not on the public-safe allow-list). The UI (Convert view, Media tools "to GIF", extract planner `target === 'gif'`) still offers GIF there, so a public-safe user picks it and gets an error only when the job runs.
+
+## Manager decisions (already made)
+- Hide-over-expose: in public-safe builds (`resolveBuildProfile()`), the GIF target is hidden or shown disabled with the reason `GIF_NOT_IN_BUILD` (same pattern as HEVC / Edit master hidden in public-safe). Private builds unchanged.
+- Do not add `gif` to the allow-list. A sharp/libvips animated-GIF route is a separate idea (needs review of quality/size); not in this task.
+- Saved Convert presets that name GIF fall back with a notice, never crash.
 
 ## Checkpoints
-1. Journey: harness check `song-with-builtin-fx` on a COPY of a fixture project (never the shared fixture): 4 tracks + master; EQ + compressor on vocal, gate + saturation on drums, synced delay + reverb on a bus, true-peak limiter on master; one automated EQ band; save, reopen, export mix. Done when: the export succeeds (no 'Saved insert effects' refusal), the exported file's true peak <= ceiling (measured with the engine meter), and reopen restores every insert and the automation lane. Screenshots committed (git add -f).
-2. Parity: the same project rendered offline and played through the real-time null device gives bit-identical output (or the documented tolerance from 3589a). Multicore 0/1/N workers bit-identical if MC2 is on develop.
-3. CPU table: per-type, per-instance CPU at 44.1/48 kHz and 64/128/512 frames, plus the journey project's total, measured on a quiet PC (create planning/QUIET per rules or mark numbers "contaminated"). Done when: the table is in the report and any type over its budget has a fix task.
-4. Licences: docs/THIRD-PARTY-AUDIO.md has a row per built-in effect (own code + any public-domain/permissive reference); no GPL source. Help page final pass (truthful list of effects, presets, automation). DAW-FEATURE-MATRIX rows E ("Insertsâ€¦", "Built-in effects", "Bus/sidechainâ€¦") updated with evidence and release 1.6.11.
-5. Report, Status: done. Any failure becomes a follow-up `3589j<letter>-â€¦` queued before 3590.
+1. Shared: a pure `gifConvertAvailable(profile)` (or reuse of the existing per-format availability helper) used by extract.ts/convert.ts/mediaTools.ts planners. Done when a unit test shows private offers GIF and public-safe does not (or marks it unavailable with GIF_NOT_IN_BUILD).
+2. UI: ConvertView/MediaToolsView hide or disable GIF in public-safe with the reason in a tooltip/InfoTip (shared components only). Done when a renderer test (MM_BUILD_PROFILE=public-safe) shows no enabled GIF choice, private unchanged.
+3. Help page line + one harness screenshot (desktop mode, public-safe build via `npm run build:public-safe`); typecheck, relevant tests; full npm test + build before the last commit; report + log.
 
-## Rules
-Never quarantine parity, recovery or encryption tests. Hardware/harness via planning/hw.ps1. In-app checks copy fixtures to a temp folder first.
-
-## Manager decisions (PLAN-DAW-built-in-effects, claude-opus 2026-11-12)
-- Sonnet: measurement + docs, no DSP authoring. Reviews of native/RT work use sonnet per CURRENT-RULES.
-
-## Manager decision (2026-11-21 14:45 UTC)
-Real hardware (Scarlett Solo, Komplete Kontrol, QUIET RT soaks, test:rt on a device) only when planning/OWNER-PRESENT exists and is dated today. Without it: never create planning/QUIET, null-device/automated checks only, record "device part untested (owner not present)" and queue the device part to planning/queue-hold/<id>-device-owner.md.
+Commit rule: one commit per checkpoint, subject ends with `(Claude)`.
