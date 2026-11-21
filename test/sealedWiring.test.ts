@@ -127,11 +127,25 @@ test('cp1 convert: audio extraction (m4a) and a picture are sealed too', async (
   assert.deepEqual(audit(), [])
 })
 
-test('cp1 convert: a format that needs a seekable file stays on the restricted staging path with a visible note', async () => {
+test('cp1 convert: a GIF is written sealed (the muxer never seeks back) and reads back', async () => {
   const out = path.join(stage, 'c.gif')
-  const note = await convertOne(source(src), out, settings({ op: 'videoToGif' }), ctx(target()), new AbortController().signal)
+  let note: string | undefined
+  const plain = await watched(async () => {
+    note = await convertOne(source(src), out, settings({ op: 'videoToGif' }), ctx(target()), new AbortController().signal)
+  })
+  assert.deepEqual(plain, [], `plain files seen in staging: ${plain.join(', ')}`)
+  assert.equal(note, undefined)
+  assert.ok(await isSealedFile(out))
+  const info = await target().readable(out, (url) => probeMedia(url))
+  assert.ok(info.hasVideo, `probe ${JSON.stringify(info)}`)
+  await rm(out)
+})
+
+test('cp1 convert: a format that needs a seekable file (WAV) stays on the restricted staging path with a visible note', async () => {
+  const out = path.join(stage, 'c.wav')
+  const note = await convertOne(source(src), out, settings({ op: 'extractAudio', audioFormat: 'wav', audioCopy: false }), ctx(target()), new AbortController().signal)
   assert.match(note ?? '', /seekable/)
-  assert.ok(existsSync(out) && !(await isSealedFile(out)), 'the gif is the declared plain staging fallback')
+  assert.ok(existsSync(out) && !(await isSealedFile(out)), 'the wav is the declared plain staging fallback')
   await rm(out)
 })
 
