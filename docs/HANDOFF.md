@@ -5,7 +5,10 @@
 ## Known tolerance: colour preview/export parity (QA-1.6.19c, 2026-11-20)
 CPU colour path, grade case: mean abs diff 2.66-2.7, max 225, 7200 px over 8 (identity: mean 0.80, max 8). In `planning/app/shots/h1-colour-parity-grade-{preview,export}.png` the interior is the same flat colour; the picture edge sits 1 px apart (preview x=138..1140, export x=139..1141), which accounts for the max 225 (black vs. colour). The 7200 count is not fully explained by that 1 px shift alone (about 10 columns of 720 rows): treat as edge/resampling pixels, unverified pixel-by-pixel. GPU colour path untested (CPU only in 1.6.19). `colour-k5-inspector.mjs` has fixed themes (mirage, light, hc); gray/pink/studio/hardware are untested for it.
 
-## Current checkpoint: 1.6.18 release preparation (2026-11-20)
+## Current checkpoint: 1.6.19 release preparation (2026-11-20)
+PREP-1.6.19 (Agent: claude): package and lockfile are 1.6.19; What's-new lists Shared colour (grade, LUT import/export, lens, HEIC; RAW still unsupported). Gate basis: [QA-1.6.19c](../planning/reports/QA-1.6.19c.md) `Result: done`, no critical/high open. Licence checks: `heic-decode` stays an external `require` in `out/main/image-worker-*.js` (libheif-js resolved from node_modules, not merged into a chunk); no Lensfun code/data; RAW deferred. Installer checks are static only (manager hold; no live install). Exact next step: the runner's `R-release-1.6.19`. Do not publish or run `dist:stable` by hand.
+
+## Previous checkpoint: 1.6.18 release preparation (2026-11-20)
 PREP-1.6.18 (Agent: claude): package and lockfile are 1.6.18; What's-new lists the AI foundation. Gate basis: [QA-1.6.18d](../planning/reports/QA-1.6.18d.md) `Result: done`, no critical/high open (qa:ui pr blocking 0). Installer checks are static only: no live install/uninstall (manager hold). `build/installer.nsh` customInit refuses a silent install whose `$INSTDIR` differs from the registered InstallLocation; electron-updater passes only `--updated /S` (no `/D=`, `installDirectory` never set), so a silent auto-update into the registered folder is allowed and interactive installs are unaffected. Exact next step: the runner's `R-release-1.6.18`. Do not publish or run `dist:stable` by hand.
 
 ## Previous checkpoint: 1.6.17 release preparation (2026-11-20)
