@@ -1,31 +1,47 @@
-﻿## STATE (updated 2026-11-21 by Claude)
-Last commit: see git log (ST6a2 cp4)
-Done: cp4 (e2f60a796: build:native ok; test:native 129 tests, 127 pass, 0 fail, 2 skipped); cp5 code (rows existed from ST6a cp4a/b; added clockSend status/error text, Ctrl K timecodeSync.toggleClockLeader, inventory + command map; typecheck ok, commands 29/29, timecodeSyncSettings ok). Harness screenshot of the row deferred to cp7.
-cp6 verified done (ae28b5728; loopback 1 h 3/3); cp7 docs + shot done.
-Next action: none, task done (see planning/reports/ST6a2-midi-clock-ui-follow-native-verify.md).
+﻿## STATE (updated 2026-11-21T23:00:00Z by claude)
+Last commit: 375b5557d UIREVIEW-LIVE-templates: FAIL 1 medium (help paragraph); reserve FIX Ids (cursor)
+Done: UIREVIEW-LIVE-templates (FAIL: 0 high, 1 medium — always-visible templates help paragraph; FIX Ids 1200b23a/1200b23b reserved for manager)
+Next action: stop — task complete; manager places FIX if desired
 Failing: none
 Files in progress (uncommitted): none
 
 # Task
 
 Status: done
-Model: sonnet
-Agents: claude
-Id: ST6a2-midi-clock-ui-follow-native-verify
-Release: 1.6.11
+Id: UIREVIEW-LIVE-templates
+Release: 1.7.0
 Lane: A
+Model: opus
 Size: medium
-Depends: ST6a-midi-sync-engine-and-ui-wiring (cp3 clock leader sender, commit 46b81fbcd)
-Owns: src/main/midiSyncPump.ts, src/main/timecodeSyncIpc.ts, native/audio-service (system-message validator only), src/renderer (Sync settings rows, timecodeFollow), src/shared/timecodeSyncSettings.ts, test/midiSync*.test.ts, test/midiClock*.test.ts, docs/help/music, docs/DAW-FEATURE-MATRIX.md, docs/help/COVERAGE*, planning/reports
-Must-not-touch: project format beyond additive sync settings
+Overlap-ok: yes
+Depends: LIVE-templates
+Owns: planning/reports/UIREVIEW-LIVE-templates.md; follow-up FIX task file only if high/medium findings (manager places)
+Must-not-touch: product code unless filing a FIX task; stable checkout/data; runner/release scripts; queues (except naming FIX Id in report)
+Tests: none (read-only review); Read board/app PNGs per UIREVIEW-TEMPLATE
+Patent: none
+Common: planning/templates/UIREVIEW-TEMPLATE.md
 
 # Goal
-Finish ST6a after cp3 (MIDI Clock leader sender, main + settings + widened wire/native validator).
-1. cp4 native verify: `npm run build:native` and `npm run test:native` via planning/hw.ps1; add a native test that midiOutputSystem accepts F8/FA/FB/FC/F2 and still refuses other 1/3-byte shapes. Done when: both pass, output quoted.
-2. cp5 Sync settings UI: Clock leader toggle + output picker next to Send MTC (same shared components, Ctrl K entries through the command registry); shows `clockSend` status error text. Done when: harness check shows the row, saving round-trips, Off default.
-3. cp6 follower: source `clock` (input picker) feeds MidiClockFollower tempo/position into the transport (tempo follow applies to the project tempo as a transient follow, never rewrites the saved tempo map; SPP/Start/Stop locate/play/stop through the existing timecodeFollow path). Done when: loopback test (leader pump -> follower) drives a fake transport and a simulated one-hour drift test stays within 1 tick.
-4. cp7 docs: replace "MIDI Clock and MTC chase (not yet in the app)" in docs/help/music/controllers.md with the real behaviour; DAW-FEATURE-MATRIX row; help/COVERAGE; real harness screenshot.
+Independent UI review of Live scene-template picker/apply/edit flows against brand kit intent and ux-guidelines: five templates discoverable, apply is undoable, missing-asset states honest, themes readable.
 
-# Manager decisions
-- Leader pulses come from the tempo map (not a free-running bpm), so tempo changes stay phase continuous; clock leader needs no new protocol version (validator widening only; service and app ship together).
-- Sync stays Off by default; 29.97 is drop-frame only.
+# Acceptance
+- Difference table + verdict PASS only with 0 critical/high; medium â†’ one FIX + re-review Ids.
+- Reviewer Reads real harness shots from LIVE-templates.
+- Confirm apply never looks destructive without undo; no third-party brand names.
+
+# Manager decisions (2026-11-21 20:05 UTC)
+- Agents must NEVER create planning/OWNER-PRESENT or planning/QUIET. Real-device steps only if planning/OWNER-PRESENT already exists and is dated today; otherwise null-device path only and report real-device evidence as not done.
+- Never change hardware/driver settings, gain, INST, Focusrite Control. Test windows on desktops 2/3/4; never close the owner's apps.
+- No network sending, no RTMP/RTMPS, no OBS/libobs, no kernel driver, no AWS/hosting, no purchases, no GPL/AGPL (LGPL only dynamically linked). Browser sources load only URLs the user explicitly adds (no default remote URLs). Local AI models: no download or network call without explicit user opt-in.
+- Capture/Live: explicit user start, always-visible indicator + one-click Stop; dark behind dev flag; nothing added to docs/automation/exposed-commands.json.
+- No install/uninstall of any Montage Maker installer (installer HOLD).
+
+
+## Runner automatic check FAILED (2026-11-21T14:31:12)
+After commit(s) 041e367..0fd8598: typecheck exit 1, lint:boundaries exit 0. Log: planning/logs/autocheck-B-20261121-143111.log. FIX THIS FIRST (read the log), commit the fix, then continue the task. If the task is done, set Status: ready again until this passes.
+
+
+
+## Moved from lane B (2026-11-21T14:31:18)
+Reason: no lane B agent available until Sat 14:58. Lane B may already have commits for this task on branch lane-b: check `git log develop..lane-b` first and continue from them (do not redo verified work). Commit on develop as usual.
+

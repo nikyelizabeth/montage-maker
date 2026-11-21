@@ -12,7 +12,7 @@
 import type { EditorMode } from './types'
 import { BAR_HIDE_ITEMS, studioDescriptor, type BarHideItem } from './studioRegistry'
 
-export type HeaderWorkspace = 'home' | 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser' | 'player' | 'documents'
+export type HeaderWorkspace = 'home' | 'montage' | 'library' | 'convert' | 'split' | 'jobs' | 'browser' | 'player' | 'documents' | 'live'
 export type RightItem = 'undo' | 'mode' | 'estimate' | 'export' | 'assistant'
 
 /** Static widths in CSS px at zoom 1 (labels as drawn by Header.tsx). */

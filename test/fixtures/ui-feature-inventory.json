@@ -1,11 +1,11 @@
 {
   "generatedFrom": "src/shared/commands.ts, menuModel.ts, nativeMenu.ts, shortcuts.ts",
   "counts": {
-    "commands": 454,
+    "commands": 456,
     "menuEntries": 245,
     "withShortcut": 130,
     "localShortcuts": 131,
-    "commandSearchOnly": 217,
+    "commandSearchOnly": 219,
     "dynamicMenus": 4,
     "keyConflictsSameScope": 14
   },
@@ -4313,6 +4313,50 @@
       "permission": null
     },
     {
+      "id": "documents.newPdf",
+      "label": "New PDF document",
+      "shortLabel": null,
+      "category": "View",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.documentsNewPdf",
+      "owner": "shared",
+      "tiers": {
+        "video": "advanced",
+        "music": "advanced",
+        "combined": "advanced",
+        "home": "advanced",
+        "library": "advanced",
+        "browser": "advanced",
+        "player": "advanced"
+      },
+      "availableIn": [
+        "video",
+        "music",
+        "combined",
+        "home",
+        "library",
+        "browser",
+        "player"
+      ],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
+      "permission": null
+    },
+    {
       "id": "documents.toggleOutline",
       "label": "Toggle document outline",
       "shortLabel": null,
@@ -4951,6 +4995,35 @@
           "via": "registry"
         }
       ],
+      "permission": null
+    },
+    {
+      "id": "workspace.live",
+      "label": "Live",
+      "shortLabel": null,
+      "category": "Tools",
+      "menus": [],
+      "shortcut": null,
+      "also": [],
+      "scope": "global",
+      "local": false,
+      "needs": [
+        "unlocked",
+        "live-studio"
+      ],
+      "commandSearch": true,
+      "nativeMenu": false,
+      "handler": "App.setView(live)",
+      "owner": "tools",
+      "tiers": {},
+      "availableIn": [],
+      "offeredOutsideOwner": [],
+      "primaryLocation": "Ctrl K only",
+      "secondaryAccess": [
+        "Ctrl K"
+      ],
+      "screenLabels": [],
+      "surfaces": [],
       "permission": null
     },
     {

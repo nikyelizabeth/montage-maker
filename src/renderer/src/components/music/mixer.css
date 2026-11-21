@@ -106,3 +106,126 @@
 .mixer.narrow .mx-xmeter-lab { display: none; }
 .mixer.narrow .mx-xmeter-phase { grid-template-columns: 1fr; }
 .mixer.narrow .mx-xmeter-val { text-align: center; }
+
+/* FIX-OWNER-music-mixer-tools-resize: Tools scrolls in its own area; Undock float; Close chrome. */
+.music-dock > .mixer.docked,
+.music-body[data-mode='mix'] > .mixer {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.music-dock > .mixer.docked > .mixer-tools[data-mode='docked'],
+.music-body[data-mode='mix'] > .mixer > .mixer-tools[data-mode='docked'],
+.mixer .mixer-tools[data-mode='docked'] {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  max-height: min(42vh, 360px);
+  overflow: hidden;
+  border-top: 1px solid var(--border);
+  padding-top: var(--space-1, 4px);
+  order: 4;
+  box-sizing: border-box;
+}
+.mixer .mixer-tools[data-mode='docked'][open] {
+  min-height: 120px;
+}
+.mixer .mixer-tools-sum {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  cursor: pointer;
+  font-size: var(--font-sm);
+  color: var(--muted);
+  list-style: none;
+  flex: none;
+}
+.mixer .mixer-tools-sum::-webkit-details-marker { display: none; }
+.mixer .mixer-tools-sum-text { flex: 1 1 auto; min-width: 0; }
+.mixer .mixer-tools-sum-actions,
+.mixer .mixer-tools-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1, 4px);
+  flex: none;
+}
+.mixer .mixer-tools-body,
+.mixer-tools-float > .mixer-tools-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: var(--space-2, 8px);
+  margin-top: var(--space-2, 6px);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-bottom: var(--space-2, 8px);
+}
+/* Cap the scrollport itself so a native <details> cannot grow past the dock. */
+.mixer .mixer-tools[data-mode='docked'] > .mixer-tools-body {
+  max-height: min(36vh, 300px);
+  flex: 0 1 auto;
+}
+.mixer .mixer-tools-body > .mixer-midi-map { align-self: flex-start; }
+.mixer .mixer-tools.is-closed,
+.mixer .mixer-tools.is-away {
+  max-height: none;
+  min-height: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  padding: var(--space-1, 4px) 0;
+}
+.mixer-tools-float {
+  position: fixed;
+  z-index: 40;
+  inset-block-start: max(72px, 10vh);
+  inset-inline-end: max(12px, 2vw);
+  inline-size: min(520px, calc(100vw - 24px));
+  block-size: min(420px, calc(100vh - 96px));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding: var(--space-2, 8px);
+  background: var(--surface-mixer, var(--panel-2));
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md, 8px);
+  box-shadow: var(--shadow-2);
+}
+.mixer-tools-float > .mixer-tools-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  flex: none;
+  margin-bottom: var(--space-2, 6px);
+}
+.mixer-tools-float > .mixer-tools-title,
+.mixer-tools-float .mixer-tools-title { flex: 1 1 auto; font-weight: 600; font-size: var(--font-sm); }
+.mixer-tools-float > .mixer-tools-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: var(--space-2, 8px);
+}
+
+/* Visual clean-up: tighter header row, consistent strip gutters, less label clutter. */
+.mixer .mx-view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2, 8px);
+  padding-block: var(--space-1, 4px);
+}
+.mixer .mx-view > .music-section-title { margin: 0; }
+.mixer.docked .mx-board { gap: 4px; }
+.mixer.docked .mx-strip { gap: 2px; }
+.mixer .mx-name { letter-spacing: 0; }
+.mixer .mx-add { gap: var(--space-2, 8px); padding-block: var(--space-1, 4px); }

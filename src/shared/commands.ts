@@ -30,6 +30,7 @@ export type NeedKey =
   | 'bounce-realtime' //      disabled unless a real-time bounce is running
   | 'audio-engine' //         disabled while the audio engine is not ready (unknown = met)
   | 'music-record-target' //  disabled until one MIDI or instrument track is selected and nothing is recording (unknown = met)
+  | 'live-studio' //         the dev `liveStudio` flag is on (Live page; hidden everywhere while off)
   | 'labs:input-presets' //   the Labs flag `labs.inputPresets` is on (hidden while off; Band setup, R12b)
   | 'labs:picture-modulation' // the Labs flag `labs.pictureModulation` is on (hidden while off; Modulate picture, R14)
 
@@ -190,6 +191,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('documents.newScript', 'New script document', 'View', 'App.documentsNewScript', 'Create a screenplay / script document in Documents (not video captions)', { needs: ['unlocked'] }),
   def('documents.newMindMap', 'New mind map', 'View', 'App.documentsNewMindMap', 'Create a mind map document in the Documents workspace', { needs: ['unlocked'] }),
   def('documents.newMath', 'New math document', 'View', 'App.documentsNewMath', 'Create a LaTeX / math document in the Documents workspace', { needs: ['unlocked'] }),
+  def('documents.newPdf', 'New PDF document', 'View', 'App.documentsNewPdf', 'Create a blank PDF in Documents for annotate, form fill and visual stamps (not a legal e-sign)', { needs: ['unlocked'] }),
   def('documents.toggleOutline', 'Toggle document outline', 'View', 'DocumentsTiming.toggleOutline', 'Show or hide the Documents outline pane (headings / scene headings)', { needs: ['unlocked'] }),
   def('documents.toggleLyricsCues', 'Toggle document lyric cues', 'View', 'DocumentsTiming.toggleLyrics', 'Show or hide line-level lyric cues for the open Documents text (not Music Video lyrics)', { needs: ['unlocked'] }),
   def('documents.jumpTimecode', 'Jump to document timecode link', 'View', 'DocumentsTiming.jumpTimecode', 'Seek the playhead to the [[tc:…]] link at the caret in Documents', { needs: ['unlocked'] }),
@@ -204,6 +206,7 @@ export const COMMANDS: readonly CommandDef[] = [
   def('documents.insertChordLink', 'Insert document chord link', 'View', 'DocumentsChord.insertChord', 'Insert a [[chord:…]] token at the playhead using existing diatonic pads / degrees', { needs: ['unlocked', 'project-writable'] }),
   def('documents.syncChordMarkers', 'Sync document chords to arrangement', 'View', 'DocumentsChord.syncMarkers', 'Link the open document to the music arrangement and sync section/chord markers (edit path only)', { needs: ['unlocked', 'project-writable'] }),
   def('workspace.browser', 'Browser', 'Tools', 'App.setView(browser)', 'Go to the Browser workspace', { needs: ['unlocked'] }),
+  def('workspace.live', 'Live', 'Tools', 'App.setView(live)', 'Go to the Live page: scenes, sources and program record (dev flag)', { needs: ['unlocked', 'live-studio'] }),
   // Studios (SH-2): the Video / Music / Combined workspace of the one project. A view change only.
   def('studio.video', 'Video Studio', 'View', 'App.switchStudio(video)', 'Switch this window to Video Studio; the project is unchanged', { shortcut: 'Mod+Alt+1', needs: ['unlocked'], shortLabel: 'Video' }),
   def('studio.music', 'Music Studio', 'View', 'App.switchStudio(music)', 'Switch this window to Music Studio; the project is unchanged', { shortcut: 'Mod+Alt+2', needs: ['unlocked', 'music-studio'], shortLabel: 'Music' }),
@@ -702,6 +705,8 @@ export interface CommandContext {
   clipSelected?: boolean
   /** The `musicStudio` feature flag. Unset: off, so every `music-studio` command is hidden. */
   musicStudio?: boolean
+  /** The dev `liveStudio` flag. Unset: off, so every `live-studio` command is hidden. */
+  liveStudio?: boolean
   /** Freeze/Bounce state of the piano roll (DAW-D16b): an unfrozen instrument track is open, a bounce is being made, it is real time. */
   instrumentBounce?: { trackOpen: boolean; busy: boolean; realtime: boolean }
   /** The audio engine is ready. Unset = not known by this context, so the `audio-engine` need counts as met. */
@@ -739,6 +744,7 @@ function needHidesCommand(need: NeedKey, ctx: CommandContext): boolean {
     case 'studio:not-music':
       // Video Media imports and View › Montage: not offered in Music Studio (no video project media there).
       return ctx.studio === 'music'
+    case 'live-studio': return !ctx.liveStudio
     case 'labs:input-presets': return !ctx.inputPresets
     case 'labs:picture-modulation': return !ctx.pictureModulation
     case 'project-locked': return !ctx.projectLocked

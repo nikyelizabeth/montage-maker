@@ -1,7 +1,8 @@
 /**
- * Document workspace operations (DOC-workspace + DOC-script-math-maps). Pure apply/undo pairs for
- * the shared command/ops authority — no editor-private persistence. Callers push the named undo
- * label through project history.
+ * Document workspace operations (DOC-workspace + DOC-script-math-maps + DOC-pdf). Pure apply/undo
+ * pairs for the shared command/ops authority — no editor-private persistence. Callers push the
+ * named undo label through project history. PDF bake (pdf-lib) is async and applied by the
+ * renderer before `documents.setPdf`; ops themselves stay sync.
  */
 import {
   addBoardLink,
@@ -15,10 +16,19 @@ import {
 } from './board'
 import { cleanMathBody, mathFingerprint, type MathDocumentBody } from './mathDocument'
 import {
+  cleanPdfBody,
+  pdfFingerprint,
+  type PdfAnnotation,
+  type PdfDocumentBody,
+  type PdfFormFieldValue,
+  type PdfVisualSignature
+} from './pdfDocument'
+import {
   bodyFingerprint,
   boardFingerprint,
   createMathDocumentRecord,
   createMindMapRecord,
+  createPdfDocumentRecord,
   createTextDocumentRecord,
   defaultMindMapBoard,
   type ProjectDocumentsBlock
@@ -62,8 +72,34 @@ export type DocumentOp =
       latex?: string
       displayMode?: boolean
     }
+  | {
+      type: 'documents.createPdf'
+      id: string
+      name: string
+      profileId: string
+      protected?: boolean
+      /** Initial PDF body (blank or imported). Required so create is sync. */
+      pdf: PdfDocumentBody
+    }
   | { type: 'documents.setText'; id: string; text: string; format?: TextFormat }
   | { type: 'documents.setMath'; id: string; latex: string; displayMode?: boolean }
+  | { type: 'documents.setPdf'; id: string; pdf: PdfDocumentBody }
+  | {
+      type: 'documents.pdfAddAnnotation'
+      id: string
+      annotation: PdfAnnotation
+    }
+  | {
+      type: 'documents.pdfSetFormValue'
+      id: string
+      name: string
+      value: string
+    }
+  | {
+      type: 'documents.pdfAddSignature'
+      id: string
+      signature: PdfVisualSignature
+    }
   | { type: 'documents.rename'; id: string; name: string }
   | { type: 'documents.delete'; id: string }
   | { type: 'documents.replace'; id: string; query: string; replacement: string }
@@ -90,7 +126,70 @@ export interface DocumentOpResult {
   undo: DocumentOp | null
 }
 
-export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): DocumentOpResult | { refused: string } {
+type OpOf<T extends DocumentOp['type']> = Extract<DocumentOp, { type: T }>
+type OpOutcome = DocumentOpResult | { refused: string }
+type CreateOp = OpOf<'documents.create' | 'documents.createMindMap' | 'documents.createMath' | 'documents.createPdf'>
+type EditOp = OpOf<'documents.setText' | 'documents.setMath'>
+type LifecycleOp = OpOf<'documents.rename' | 'documents.delete' | 'documents.replace'>
+type MindMapOp = OpOf<
+  | 'documents.mindMap.addCard'
+  | 'documents.mindMap.moveCard'
+  | 'documents.mindMap.removeCard'
+  | 'documents.mindMap.addLink'
+  | 'documents.mindMap.removeLink'
+>
+type LinkOp = OpOf<
+  | 'documents.saveVersion'
+  | 'documents.restoreVersion'
+  | 'documents.syncWikiLinks'
+  | 'documents.toggleTask'
+  | 'documents.insertTask'
+>
+type ChordOp = OpOf<'documents.syncChordLinks' | 'documents.insertSectionLink' | 'documents.insertChordLink'>
+type PdfEditOp = OpOf<'documents.setPdf' | 'documents.pdfAddAnnotation' | 'documents.pdfSetFormValue' | 'documents.pdfAddSignature'>
+
+/** Dispatcher only: each group handler below owns its own switch (keeps complexity per function low). */
+export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): OpOutcome {
+  switch (op.type) {
+    case 'documents.create':
+    case 'documents.createMindMap':
+    case 'documents.createMath':
+    case 'documents.createPdf':
+      return applyCreateOp(block, op)
+    case 'documents.setText':
+    case 'documents.setMath':
+      return applyEditOp(block, op)
+    case 'documents.setPdf':
+    case 'documents.pdfAddAnnotation':
+    case 'documents.pdfSetFormValue':
+    case 'documents.pdfAddSignature':
+      return applyPdfEditOp(block, op)
+    case 'documents.rename':
+    case 'documents.delete':
+    case 'documents.replace':
+      return applyLifecycleOp(block, op)
+    case 'documents.mindMap.addCard':
+    case 'documents.mindMap.moveCard':
+    case 'documents.mindMap.removeCard':
+    case 'documents.mindMap.addLink':
+    case 'documents.mindMap.removeLink':
+      return applyMindMapOp(block, op)
+    case 'documents.saveVersion':
+    case 'documents.restoreVersion':
+    case 'documents.syncWikiLinks':
+    case 'documents.toggleTask':
+    case 'documents.insertTask':
+      return applyLinkOp(block, op)
+    case 'documents.syncChordLinks':
+    case 'documents.insertSectionLink':
+    case 'documents.insertChordLink':
+      return applyChordOp(block, op)
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyCreateOp(block: ProjectDocumentsBlock, op: CreateOp): OpOutcome {
   switch (op.type) {
     case 'documents.create': {
       if (block.set.documents.some((d) => d.id === op.id)) return { refused: 'duplicate-id' }
@@ -149,6 +248,31 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
       }
       return { block: next, undoLabel: `New math document “${rec.name}”`, undo: { type: 'documents.delete', id: op.id } }
     }
+    case 'documents.createPdf': {
+      if (block.set.documents.some((d) => d.id === op.id)) return { refused: 'duplicate-id' }
+      const pdf = cleanPdfBody(op.pdf)
+      if (!pdf.originalBase64 && !pdf.workingBase64) return { refused: 'pdf-empty' }
+      const rec = createPdfDocumentRecord({
+        id: op.id,
+        name: op.name.trim() || pdf.sourceName || 'Untitled.pdf',
+        profileId: op.profileId,
+        contentHash: pdfFingerprint(pdf),
+        protected: op.protected
+      })
+      const next: ProjectDocumentsBlock = {
+        ...block,
+        set: { ...block.set, documents: [...block.set.documents, rec] },
+        pdfBodies: { ...(block.pdfBodies ?? {}), [op.id]: pdf }
+      }
+      return { block: next, undoLabel: `New PDF “${rec.name}”`, undo: { type: 'documents.delete', id: op.id } }
+    }
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyEditOp(block: ProjectDocumentsBlock, op: EditOp): OpOutcome {
+  switch (op.type) {
     case 'documents.setText': {
       const prev = block.bodies[op.id]
       const doc = block.set.documents.find((d) => d.id === op.id)
@@ -183,6 +307,80 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
         undo: { type: 'documents.setMath', id: op.id, latex: prev.latex, displayMode: prev.displayMode }
       }
     }
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyPdfEditOp(block: ProjectDocumentsBlock, op: PdfEditOp): OpOutcome {
+  switch (op.type) {
+    case 'documents.setPdf': {
+      const prev = (block.pdfBodies ?? {})[op.id]
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!prev || !doc || doc.kind !== 'pdf-document') return { refused: 'missing-document' }
+      const pdf = cleanPdfBody(op.pdf)
+      // Preserve original bytes unless the caller explicitly keeps them (never silently wipe).
+      const merged = cleanPdfBody({
+        ...pdf,
+        originalBase64: pdf.originalBase64 || prev.originalBase64
+      })
+      const next = withPdf(block, op.id, merged)
+      return {
+        block: next,
+        undoLabel: 'Edit PDF',
+        undo: { type: 'documents.setPdf', id: op.id, pdf: prev }
+      }
+    }
+    case 'documents.pdfAddAnnotation': {
+      const prev = (block.pdfBodies ?? {})[op.id]
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!prev || !doc || doc.kind !== 'pdf-document') return { refused: 'missing-document' }
+      if (prev.annotations.some((a) => a.id === op.annotation.id)) return { refused: 'duplicate-annotation' }
+      const pdf = cleanPdfBody({ ...prev, annotations: [...prev.annotations, op.annotation] })
+      if (!pdf.annotations.some((a) => a.id === op.annotation.id)) return { refused: 'invalid-annotation' }
+      return {
+        block: withPdf(block, op.id, pdf),
+        undoLabel: 'Annotate PDF',
+        undo: { type: 'documents.setPdf', id: op.id, pdf: prev }
+      }
+    }
+    case 'documents.pdfSetFormValue': {
+      const prev = (block.pdfBodies ?? {})[op.id]
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!prev || !doc || doc.kind !== 'pdf-document') return { refused: 'missing-document' }
+      if (!prev.formFillAvailable) return { refused: 'form-fill-unavailable' }
+      const idx = prev.formValues.findIndex((f) => f.name === op.name)
+      if (idx < 0) return { refused: 'unknown-form-field' }
+      const formValues: PdfFormFieldValue[] = prev.formValues.map((f, i) =>
+        i === idx ? { name: f.name, value: op.value.slice(0, 4000) } : f
+      )
+      const pdf = cleanPdfBody({ ...prev, formValues })
+      return {
+        block: withPdf(block, op.id, pdf),
+        undoLabel: 'Fill PDF form field',
+        undo: { type: 'documents.setPdf', id: op.id, pdf: prev }
+      }
+    }
+    case 'documents.pdfAddSignature': {
+      const prev = (block.pdfBodies ?? {})[op.id]
+      const doc = block.set.documents.find((d) => d.id === op.id)
+      if (!prev || !doc || doc.kind !== 'pdf-document') return { refused: 'missing-document' }
+      if (prev.signatures.some((s) => s.id === op.signature.id)) return { refused: 'duplicate-signature' }
+      const pdf = cleanPdfBody({ ...prev, signatures: [...prev.signatures, op.signature] })
+      if (!pdf.signatures.some((s) => s.id === op.signature.id)) return { refused: 'invalid-signature' }
+      return {
+        block: withPdf(block, op.id, pdf),
+        undoLabel: 'Add visual signature stamp',
+        undo: { type: 'documents.setPdf', id: op.id, pdf: prev }
+      }
+    }
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyLifecycleOp(block: ProjectDocumentsBlock, op: LifecycleOp): OpOutcome {
+  switch (op.type) {
     case 'documents.rename': {
       const doc = block.set.documents.find((d) => d.id === op.id)
       if (!doc) return { refused: 'missing-document' }
@@ -202,11 +400,14 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
       const prevBody = block.bodies[op.id]
       const prevBoard = (block.boards ?? {})[op.id]
       const prevMath = (block.mathBodies ?? {})[op.id]
+      const prevPdf = (block.pdfBodies ?? {})[op.id]
       const { [op.id]: _removed, ...restBodies } = block.bodies
       const restBoards = { ...(block.boards ?? {}) }
       delete restBoards[op.id]
       const restMath = { ...(block.mathBodies ?? {}) }
       delete restMath[op.id]
+      const restPdf = { ...(block.pdfBodies ?? {}) }
+      delete restPdf[op.id]
       const restHistory = { ...(block.versionHistory ?? {}) }
       delete restHistory[op.id]
       const next: ProjectDocumentsBlock = {
@@ -215,6 +416,7 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
         bodies: restBodies,
         boards: Object.keys(restBoards).length ? restBoards : undefined,
         mathBodies: Object.keys(restMath).length ? restMath : undefined,
+        pdfBodies: Object.keys(restPdf).length ? restPdf : undefined,
         recoveryDrafts: (block.recoveryDrafts ?? []).filter((d) => d.documentId !== op.id),
         versionHistory: Object.keys(restHistory).length ? restHistory : undefined
       }
@@ -262,6 +464,20 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
           }
         }
       }
+      if (doc.kind === 'pdf-document' && prevPdf) {
+        return {
+          block: next,
+          undoLabel: `Delete PDF “${doc.name}”`,
+          undo: {
+            type: 'documents.createPdf',
+            id: doc.id,
+            name: doc.name,
+            profileId: doc.profileId,
+            protected: doc.protected,
+            pdf: prevPdf
+          }
+        }
+      }
       void prevBoard
       return { block: next, undoLabel: `Delete document “${doc.name}”`, undo: null }
     }
@@ -279,6 +495,13 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
         undo: { type: 'documents.setText', id: op.id, text: prev.text, format: prev.format }
       }
     }
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyMindMapOp(block: ProjectDocumentsBlock, op: MindMapOp): OpOutcome {
+  switch (op.type) {
     case 'documents.mindMap.addCard': {
       const board = (block.boards ?? {})[op.id]
       const doc = block.set.documents.find((d) => d.id === op.id)
@@ -355,6 +578,13 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
         undo: { type: 'documents.mindMap.addLink', id: op.id, link: prev }
       }
     }
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyLinkOp(block: ProjectDocumentsBlock, op: LinkOp): OpOutcome {
+  switch (op.type) {
     case 'documents.saveVersion': {
       const prev = block.bodies[op.id]
       const doc = block.set.documents.find((d) => d.id === op.id)
@@ -423,6 +653,13 @@ export function applyDocumentOp(block: ProjectDocumentsBlock, op: DocumentOp): D
         undo: { type: 'documents.setText', id: op.id, text: prev.text, format: prev.format }
       }
     }
+    default:
+      return { refused: 'unknown-op' }
+  }
+}
+
+function applyChordOp(block: ProjectDocumentsBlock, op: ChordOp): OpOutcome {
+  switch (op.type) {
     case 'documents.syncChordLinks': {
       const doc = block.set.documents.find((d) => d.id === op.id)
       if (!doc) return { refused: 'missing-document' }
@@ -505,6 +742,18 @@ function withBoard(block: ProjectDocumentsBlock, id: string, board: Board): Proj
   return {
     ...block,
     boards: { ...(block.boards ?? {}), [id]: board },
+    set: {
+      ...block.set,
+      documents: block.set.documents.map((d) => (d.id === id ? { ...d, contentHash: fp } : d))
+    }
+  }
+}
+
+function withPdf(block: ProjectDocumentsBlock, id: string, pdf: PdfDocumentBody): ProjectDocumentsBlock {
+  const fp = pdfFingerprint(pdf)
+  return {
+    ...block,
+    pdfBodies: { ...(block.pdfBodies ?? {}), [id]: pdf },
     set: {
       ...block.set,
       documents: block.set.documents.map((d) => (d.id === id ? { ...d, contentHash: fp } : d))

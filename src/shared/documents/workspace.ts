@@ -35,7 +35,8 @@ const WORKSPACE_KINDS: readonly DocumentKind[] = [
   'text-document',
   'script-document',
   'mind-map',
-  'math-document'
+  'math-document',
+  'pdf-document'
 ]
 
 export function treeFromBlock(block: ProjectDocumentsBlock): DocTreeNode[] {

@@ -3,14 +3,16 @@ import { noteEventToScreen, type ScreenNoteEvent } from '../../../../shared/scre
 import { heldPitchesFromInputState, samePitches } from '../../../../shared/heldNotes'
 import type { NoteSink } from '../../../../shared/music/onScreenKeyboard'
 import type { MusicSection } from '../../../../shared/music/model'
-import { LOWER_LABELS, LOWER_TABS, LOWER_MIN, LOWER_MAX, clampLowerHeight, lowerAutoCollapsed, openFor, setHeight, setTab, toggleOpen, type LowerTab } from '../../../../shared/music/lowerPanel'
+import { LOWER_DEFAULT, LOWER_LABELS, LOWER_TABS, LOWER_MIN, LOWER_MAX, clampLowerHeight, lowerAutoCollapsed, openFor, setHeight, setTab, toggleOpen, type LowerTab } from '../../../../shared/music/lowerPanel'
 import { getLower, OPEN_LOWER_EVENT, putLower, useLower } from '../../store/lowerPanel'
 import * as projectStore from '../../store/project'
 import { Button, IconButton, Tabs } from '../../ui'
+import { Splitter } from '../Splitter'
 import { MusicInspector } from './MusicInspector'
 import { PianoRoll } from './PianoRoll'
 import { Detached } from '../PopOut'
 import { useDetached } from '../../store/workspace'
+import './lowerPanel.css'
 import { DrumEditor } from './DrumEditor'
 import { OnScreenKeyboard } from './OnScreenKeyboard'
 import { BeatMapPanel, useBeatMapAnalysis } from './BeatMapPanel'
@@ -151,34 +153,19 @@ export function LowerPanel({ section }: { section: MusicSection }): React.JSX.El
   const tabId = (t: LowerTab): string => `ui-tab-${t}`
   return (
     <section className="lower-panel" data-testid="lower-panel" data-open={open} data-tab={st.tab} style={{ ['--lower-h' as string]: `${st.height}px` }} aria-label="Lower panel">
-      <div
-        className="split-handle"
-        role="separator"
-        aria-orientation="horizontal"
-        aria-label="Resize lower panel"
-        aria-valuemin={LOWER_MIN}
-        aria-valuemax={LOWER_MAX}
-        aria-valuenow={st.height}
-        tabIndex={0}
-        data-testid="lower-split"
-        onPointerDown={(e) => {
-          const y0 = e.clientY
-          const h0 = st.height
-          const move = (ev: PointerEvent): void => edit(setHeight(getLower(filePath), clampLowerHeight(h0 - (ev.clientY - y0))))
-          const up = (): void => {
-            window.removeEventListener('pointermove', move)
-            window.removeEventListener('pointerup', up)
-          }
-          window.addEventListener('pointermove', move)
-          window.addEventListener('pointerup', up)
-        }}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowUp') edit(setHeight(st, st.height + 20))
-          else if (e.key === 'ArrowDown') edit(setHeight(st, st.height - 20))
-          else return
-          e.preventDefault()
-        }}
-      />
+      <div className="lower-split-host" data-testid="lower-split">
+        <Splitter
+          orientation="horizontal"
+          label="Resize arrangement and lower panel"
+          value={st.height}
+          min={LOWER_MIN}
+          max={LOWER_MAX}
+          after
+          onChange={(h) => edit(setHeight(getLower(filePath), h))}
+          onCommit={(h) => edit(setHeight(getLower(filePath), h))}
+          onReset={() => edit(setHeight(getLower(filePath), LOWER_DEFAULT))}
+        />
+      </div>
       <Tabs
         label="Lower panel tabs"
         className="lower-tabs"

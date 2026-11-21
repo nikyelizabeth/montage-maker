@@ -1,6 +1,6 @@
 {
   "name": "montage-maker",
-  "version": "1.6.22",
+  "version": "1.6.23",
   "description": "Desktop app for making compilation/montage videos from photos, gifs, videos and music",
   "main": "out/main/index.js",
   "scripts": {
@@ -11,7 +11,7 @@
     "mirage": "node scripts/mirage-cli.mjs",
     "mirage:catalogue": "node --import ./test/ts-hooks.mjs scripts/mirage-cli.mjs commands --offline",
     "check:tokens": "node scripts/check-no-tokens.mjs out package.json",
-    "test": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 --test-concurrency=8 test/*.test.ts test/*.test.tsx test/ui/*.test.ts",
+    "test": "node --import ./test/ts-hooks.mjs --test --test-timeout=60000 --test-concurrency=12 test/*.test.ts test/*.test.tsx test/ui/*.test.ts",
     "design:check": "node scripts/design-check.mjs",
     "qa:ui": "node scripts/qa-ui/run.mjs",
     "qa:ui:serial": "node scripts/qa-ui/run.mjs --shards=1",
@@ -333,6 +333,7 @@
     "heic-decode": "^2.1.0",
     "immer": "^11.2.10",
     "katex": "^0.16.47",
+    "pdf-lib": "^1.17.1",
     "sharp": "^0.35.5"
   },
   "devDependencies": {

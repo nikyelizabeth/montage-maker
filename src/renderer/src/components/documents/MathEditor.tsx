@@ -43,7 +43,10 @@ export function MathEditor({
           border: '1px solid var(--border)',
           borderRadius: 4,
           minHeight: 64,
-          overflow: 'auto'
+          overflow: 'auto',
+          // KaTeX uses currentColor — inherit theme text so dark/HC stay readable.
+          color: 'var(--text)',
+          background: 'var(--surface)'
         }}
         // KaTeX HTML only (MIT renderer); latex string remains the stored authority.
         dangerouslySetInnerHTML={{ __html: rendered.html || '<span class="muted">(empty)</span>' }}

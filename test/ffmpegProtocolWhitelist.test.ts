@@ -35,6 +35,7 @@ const SITES: Record<string, string> = {
   'src/main/library/sceneDetect.ts': 'whitelisted: NF-3 scene-detect tiers pass localArgs (mmenc: or stream whitelist, plain inputs local-only)',
   'src/main/sealedOutput.ts': 'whitelisted: sealed runs pass localArgs (mmenc: or stream whitelist, plain inputs local-only)',
   'src/main/mmencInput.ts': 'whitelisted: capability probe only, its own throwaway file, explicit -protocol_whitelist mmenc,file',
+  'src/main/mmencShared.ts': 'whitelisted: shared-key capability probe only, its own throwaway file, explicit -protocol_whitelist mmenc,file; runWithSharedKey callers must build args via localArgs (none exist yet)',
   'src/main/mmencOutput.ts': 'whitelisted: sequential sealed output passes explicit -protocol_whitelist mmenc,file (writes only mmenc:<dst>.part, key on fd 3); no network protocol; caller input args are built by the caller (localArgs) and no caller of this helper exists yet'
 }
 

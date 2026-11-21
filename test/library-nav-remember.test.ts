@@ -13,8 +13,8 @@ test('a studio tab leaves the open page for the editor (switchStudio goes throug
 })
 
 test('page pill and Home tabs both read the one shared page list', () => {
-  assert.match(src('src/renderer/src/components/HeaderStudioBars.tsx'), /PAGE_DESTINATIONS\.map/)
-  assert.match(src('src/renderer/src/components/HomeTopBar.tsx'), /const TABS = PAGE_DESTINATIONS/)
+  assert.match(src('src/renderer/src/components/HeaderStudioBars.tsx'), /pageDestinationsFor\(/)
+  assert.match(src('src/renderer/src/components/HomeTopBar.tsx'), /const TABS = pageDestinationsFor\(/)
 })
 
 test('library calls wait for the settings (the remembered folder) before resolving the folder', () => {

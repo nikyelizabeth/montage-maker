@@ -16,8 +16,7 @@ export function MeterOptionsPanel(): React.JSX.Element {
       registerCommands({
         'music.meterOptions': {
           run: () => {
-            const tools = document.querySelector<HTMLDetailsElement>('[data-testid="mixer-tools"]')
-            if (tools) tools.open = true
+            window.dispatchEvent(new CustomEvent('mm-open-mixer-tools'))
             const panel = document.querySelector<HTMLElement>('[data-testid="meter-options"]')
             panel?.scrollIntoView({ block: 'nearest' })
             panel?.querySelector<HTMLElement>('select, button, input')?.focus()

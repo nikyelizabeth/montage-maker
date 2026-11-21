@@ -1,9 +1,5 @@
-# FIX-UI-builtin-fx-editors-dynamics-time-review
-
-Agent: claude-opus
+# CODEX-REPORT — PERF-parallelism-64gb
+Agent: cursor
 Result: done
 
-Journey: built-in effect editing unchanged/working; full npm test 6605 tests, 6594 pass, 0 fail, 11 skipped; typecheck + build ok.
-Fixed M1 (limiter Ceiling dBTP), M2 (synced Time/Rate dimmed + tooltip, readout after Note value), M3 (reverb cuts Off below 20 Hz / 1000 Hz), M4 (utility knob row + switch row), M5 (9 editors x 7 themes x 2 sizes re-shot), L1 (Sample / True peak pills), L2 (dynamics segmented centred). insertEditor 19/19.
-Commits c0d08105a, 4123295d7 + final. Follow-up: queue/3589i1b-UIREVIEW-UI-builtin-fx-editors-dynamics-time-fix.md (last review round).
-Full report: planning/reports/FIX-UI-builtin-fx-editors-dynamics-time-review.md
+Raised `npm test` concurrency 8→12 and qa:ui default shards min(4,cores/2)→min(6,cores/2) on a 20-core / ~64 GB host. Three npm test runs at 12 kept the same sole failure as concurrency-8 re-baseline (`documentPdf` missing `pdf-lib`); mean ~163 s vs 200 s. Two qa:ui runs kept blocking 24; run 2 matched baseline pass 696 / fail 30. Full write-up: planning/reports/PERF-parallelism-64gb.md.

@@ -19,6 +19,7 @@ else if (view === 'monitor') {
   void import('./MonitorApp').then((m) => m.mountMonitor(q.get('scene') ?? '', q.get('panel') ?? ''))
 } else if (view === 'music-gallery') void import('./components/music/Gallery').then((m) => m.mountGallery())
 else if (view === 'ui-gallery') void import('./ui/Gallery').then((m) => m.mountGallery())
+else if (view === 'live-studio') void import('./components/live/LiveWorkspace').then((m) => m.mountLiveWorkspace())
 else if (view === 'audio-setup') void import('./components/music/AudioSetupPage').then((m) => m.mountAudioSetup())
 else if (view === 'player') void import('./PlayerApp').then((m) => m.mountPlayer())
 else if (view === 'pictureOutput') void import('./PictureOutputApp').then((m) => m.mountPictureOutput())

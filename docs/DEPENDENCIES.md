@@ -15,7 +15,7 @@ Rules: pin/refresh within current majors only; never auto-accept breaking or sec
 | Fonts: Inter, Space Grotesk, Share Tech Mono, Courier Prime | npm `@fontsource/*` | SIL OFL 1.1 (LICENSE checked in each package); woff2 bundled offline via `src/renderer/src/fonts/fonts.css` |
 
 ## Production npm dependencies
-electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm 4.13.0 (pinned), heic-decode ^2.1.0, immer ^11.2.10, katex ^0.16.47 (resolved 0.19.1, MIT — Documents math/LaTeX render; DOC-script-math-maps), sharp ^0.35.5.
+electron-updater ^6.8.11, ffmpeg-static ^5.3.0, ffprobe-static ^3.1.0, hash-wasm 4.13.0 (pinned), heic-decode ^2.1.0, immer ^11.2.10, katex ^0.16.47 (resolved 0.19.1, MIT — Documents math/LaTeX render; DOC-script-math-maps), pdf-lib ^1.17.1 (resolved 1.17.1, MIT — Documents PDF annotate / form fill / visual stamp bake; DOC-pdf; no PKI crypto sign), sharp ^0.35.5.
 
 ## Checked advisories
 | Date | Scope | Result |
@@ -59,6 +59,7 @@ Catalogue only in `src/shared/models.ts` (`MODELS`); **not** bundled in the inst
 |---|---|---:|---|---|---|---|
 | `real-esrgan-x4` | upscale | 67040989 (`RealESRGAN_x4.pth`) | `aa00f09ad753d88576b21ed977e97d634976377031b178acc3b5b238df463400` | BSD-3-Clause (`xinntao/Real-ESRGAN`) | BSD-3-Clause mirror (`ai-forever/Real-ESRGAN` @ `8110204e…`); legal packet for training-data Qs (#1015/#1016) | scale 4, tile 400, overlap 10, fp32, non-temporal; runtime path (ncnn/ORT) later |
 | `rife49` | interpolate | 21458882 (`rife49.onnx`) | `76e4cef9ab42fa7dd4e8f6e4aba47462051e3faa969e4bca6479784fbab0ac6f` | MIT (`hzwer/Practical-RIFE`) | MIT (`edgetools/rife` @ `321b593c…`) | temporal frame-pair; scale 1 |
+| `yunet-2023mar` | live-track | 232589 (`face_detection_yunet_2023mar.onnx`) | `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` | MIT, Copyright (c) 2020 Shiqi Yu (`opencv/opencv_zoo`) | HF mirror `opencv/face_detection_yunet` @ `3cc26e7f…` (upstream zoo `f12e1279…`) | optional on-demand LIVE auto-framing face detector; opt-in download, sha256-verified |
 
 Unreviewed enhance weights must not be added to `MODELS` or shipped. Tamper / empty hash / path-escape downloads stay refused by the existing model manager.
 
@@ -66,6 +67,7 @@ Unreviewed enhance weights must not be added to `MODELS` or shipped. Tamper / em
 | Date | Change |
 |---|---|
 | 2026-11-21 | Agent: cursor (DOC-script-math-maps / 1.6.24). Added production dependency **katex** `^0.16.47` (resolved **0.19.1**, licence **MIT**) for Documents math/LaTeX rendering. No MathJax. About notice + NOTICE_PACKAGES row added. `npm audit --omit=dev` re-check owed with next PQ-8. |
+| 2026-11-21 | Agent: cursor (DOC-pdf / 1.6.24). Licence review: **pdf-lib** `^1.17.1` (resolved **1.17.1**, licence **MIT**) chosen for PDF create/inspect AcroForm/bake annotations + visual stamps. Rejected GPL PDF stacks. **pdfjs-dist** (Apache-2.0) deferred this cut — Chromium iframe blob preview + pdf-lib bake covers annotate/save; full page-raster viewer can follow under G-DOCS. Crypto/PKI digital signature deferred (90-DEFERRED; purchase/cert). About notice + NOTICE_PACKAGES row added. `npm audit --omit=dev`: 1 low (pre-existing katex advisory), no new production advisories from pdf-lib. |
 | 2026-11-20 | Agent: cursor (AE-manifest / 1.6.20). Optional enhance catalogue pins Real-ESRGAN x4 + RIFE v4.9 (sizes/SHA-256/code vs weights licences). No npm packages; weights not bundled. |
 | 2026-11-20 | Agent: cursor (COLOUR-deps / 1.6.19 PQ-8). Stills/colour/image stack inventory: sharp 0.35.5 (Apache-2.0) and heic-decode 2.1.0 (ISC) already at within-major tip; no colour/RAW/OCIO libraries installed (manager: later COLOUR-* tasks). Within-major PQ-8 bumps: electron 45.3.2 -> 45.4.1 (MIT), axe-core 4.14.0 -> 4.14.1 (MPL-2.0, test-only, never packaged). Licences unchanged; no new packages. `npm audit --omit=dev`: 0. `npm outdated` after refresh: none. |
 | 2026-11-20 | Agent: cursor (COLOUR-HEIC / 1.6.19). No new packages. HEIC decode routing: Windows prefers OS WIC/Microsoft HEIF Image Extensions (WinRT BitmapDecoder via PowerShell bridge in `src/main/heicOs.ts`); falls back to existing heic-decode 2.1.0 / libheif (LGPL-3.0). Notices use-line updated. HEVC-in-HEIC patents remain counsel items — no clearance claim. |

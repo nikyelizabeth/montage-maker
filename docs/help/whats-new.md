@@ -17,6 +17,13 @@ After an update, a short What's new notice may appear once while your profile is
 
 More on first start and Setup: [First start, intro and installer](settings/first-run-and-installer.md).
 
+## Release 1.6.23: Capture engine core (first slice)
+- **Capture engine** behind the capture setting: recording core with a visible indicator and Stop, separate audio tracks, markers and save-last, capture profiles (stored encrypted), scheduled recording with a visible countdown and Cancel, and quick trim that saves a new clip and never changes the original.
+- Recording only ever starts from your action or a schedule you armed, and stops keep what was recorded.
+- **Game capture** uses Windows operating-system capture APIs only (no injection, no overlay, no anti-cheat workaround). The adapter and its honest "unsupported" notices are in; the native Windows capture binding is **not in this release**, so game capture does not record yet. macOS and Linux capture are not verified and are labelled that way.
+- A 4K60 budget and preview/export parity notes are documented; the figures are estimates, not a measured soak.
+- Not in this release: advanced time-lapse, Capture depth (panel polish), Documents, and live streaming. Real-device recording evidence is still pending.
+
 ## Release 1.6.22: Shared layers (first slice)
 - **Layers** on the timeline with **blend modes**; preview and export use the same blend maths.
 - **Masks and garbage mattes**: rectangle, polygon and Bezier masks with feather, on clips, overlays, adjustment layers and scene panels. Export draws the mask into the picture. Keyframed masks export frame by frame on clips and panels. Keyframed masks on layers are **not animated in the preview** yet (the Inspector says so); export is not affected.

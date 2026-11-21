@@ -53,5 +53,5 @@ There is no deep side-by-side version diff in this release, and no cross-profile
 - Attachments are stored as sealed references only; protected projects never keep attachment bytes as plaintext beside the document.
 - Script, mind maps and math: see [Script, mind maps and math](script-mind-math.md).
 - Section and chord links: see [Document sections and chord links](chord-sections.md).
-- PDF arrives in a later Documents task.
+- PDF annotate / visual stamps: see [PDF annotate and visual stamps](pdf-annotate.md).
 - Project **Notes** in the Video inspector remain available; Documents can adopt the same text without a second store.

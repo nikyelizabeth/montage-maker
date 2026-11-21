@@ -18,7 +18,7 @@ import { deliverKeys, keyStdio, mmencUsable } from './mmencInput'
 import { localArgs } from './protectedPaths'
 
 /** Containers FFmpeg can write to a non-seekable output as they are. WAV is not here: streamed, its header has no length (the audio renderer writes WAV itself). */
-const SEEK_FREE = new Set(['mkv', 'matroska', 'webm', 'ts', 'mpegts', 'flac', 'mp3', 'ogg', 'opus', 'adts', 'aac', 'mka'])
+const SEEK_FREE = new Set(['mkv', 'matroska', 'webm', 'ts', 'mpegts', 'flac', 'mp3', 'ogg', 'opus', 'adts', 'aac', 'mka', 'gif'])
 const FRAGMENTED = 'frag_keyframe+empty_moov+default_base_moof'
 
 export type SealedContainer = { fmt: string; args: string[] }

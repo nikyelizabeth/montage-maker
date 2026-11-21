@@ -678,6 +678,13 @@
     "local": false,
     "menu": []
   },
+  "documents.newPdf": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
+  },
   "documents.toggleOutline": {
     "shortcut": null,
     "also": [],
@@ -777,6 +784,13 @@
     "menu": [
       "Tools > Browser"
     ]
+  },
+  "workspace.live": {
+    "shortcut": null,
+    "also": [],
+    "scope": "global",
+    "local": false,
+    "menu": []
   },
   "studio.video": {
     "shortcut": "Mod+Alt+1",

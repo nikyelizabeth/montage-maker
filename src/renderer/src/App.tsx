@@ -51,7 +51,9 @@ import {
 import { openSplitFile } from './store/split'
 import { JobsPanel } from './components/JobsPanel'
 import { DocumentsWorkspace } from './components/documents/DocumentsWorkspace'
-import { newMathDocument, newMindMapDocument, newTextDocument } from './store/documentsEdits'
+import { LiveWorkspace } from './components/live/LiveWorkspace'
+import { useLiveStudioFlag } from './store/liveStudioFlag'
+import { newMathDocument, newMindMapDocument, newPdfDocument, newTextDocument } from './store/documentsEdits'
 import { RelinkDialog } from './components/RelinkDialog'
 import { FailedUnlockNotice, LockScreen, formatFailedUnlockAlert } from './components/LockScreen'
 import { HomePage, NamePrompt } from './components/HomePage'
@@ -356,6 +358,7 @@ export default function App(): React.JSX.Element {
   const [rendering, setRendering] = useState<false | { details: boolean }>(false)
   // Navigation store (ARCH-navigation-store): the only place page and session studio change. App renders by its state.
   const nav = useNavigation(FLAGS)
+  const liveStudio = useLiveStudioFlag()
   const { openPage, enterEditor } = nav
   const view = nav.state.page
   const playerQ = usePlayerQueue()
@@ -2466,6 +2469,7 @@ export default function App(): React.JSX.Element {
     'workspace.split': { run: () => openPage('split') },
     'workspace.jobs': { run: () => openPage('jobs') },
     'workspace.documents': { run: () => openPage('documents') },
+    'workspace.live': { run: () => openPage('live') },
     'documents.newTxt': {
       run: () => {
         openPage('documents')
@@ -2494,6 +2498,12 @@ export default function App(): React.JSX.Element {
       run: () => {
         openPage('documents')
         newMathDocument()
+      }
+    },
+    'documents.newPdf': {
+      run: () => {
+        openPage('documents')
+        void newPdfDocument()
       }
     },
     'documents.toggleOutline': {
@@ -2673,6 +2683,7 @@ export default function App(): React.JSX.Element {
     clipSelected,
     instrumentBounce,
     musicStudio: FLAGS.musicStudio,
+    liveStudio,
     inputPresets: labsFlagEnabled(INPUT_PRESETS_LABS_ID),
     pictureModulation: labsFlagEnabled(PICTURE_MOD_LABS_ID),
     capabilities: { assistant: true, aiModels: true }
@@ -3005,6 +3016,7 @@ export default function App(): React.JSX.Element {
             }
           />
         )}
+        {view === 'live' && unlocked && liveStudio && <LiveWorkspace />}
         {view === 'documents' && unlocked && (
           <DocumentsWorkspace readOnly={!!(readOnly && doc.filePath === readOnly.file)} />
         )}
@@ -3607,7 +3619,7 @@ export default function App(): React.JSX.Element {
         )}
         {showTutorial && (
           <TutorialPanel
-            view={view === 'home' || view === 'player' || view === 'documents' ? 'montage' : view}
+            view={view === 'home' || view === 'player' || view === 'documents' || view === 'live' ? 'montage' : view}
             mode={mode}
             screen={helpScreen}
             initialTopic={helpTopic}

@@ -1,10 +1,29 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { PAGE_DESTINATIONS, currentPage, pillDotColour, studioTabStates } from '../src/shared/pageDestinations'
-import { commandById } from '../src/shared/commands'
+import { PAGE_DESTINATIONS, currentPage, pageDestinationsFor, pillDotColour, studioTabStates } from '../src/shared/pageDestinations'
+import { commandById, commandState } from '../src/shared/commands'
+import { navFor } from '../src/shared/navModel'
 
 const PAGES = ['home', 'library', 'player', 'browser', 'split', 'convert', 'jobs', 'documents']
+
+test('Live page (LIVE-scenes-sources-ui-finish): hidden while liveStudio is dark, one more page + nav tab + visible command when flagged', () => {
+  assert.deepEqual(pageDestinationsFor({}), PAGE_DESTINATIONS)
+  assert.deepEqual(pageDestinationsFor({ liveStudio: false }).map((d) => d.id), PAGES)
+  const on = pageDestinationsFor({ liveStudio: true })
+  assert.deepEqual(on.map((d) => d.id), [...PAGES, 'live'])
+  assert.ok(commandById(on[on.length - 1]!.command), 'Ctrl K command exists')
+  assert.equal(currentPage('live'), 'live')
+  for (const studio of ['video', 'music', 'combined'] as const) {
+    assert.ok(!navFor({ studio, flags: { musicStudio: true } }).tabs.includes('live'), `${studio}: dark`)
+    assert.ok(navFor({ studio, flags: { musicStudio: true, liveStudio: true } }).tabs.includes('live'), `${studio}: flagged`)
+  }
+  const c = commandById('workspace.live')!
+  const base = { locked: false, projectLocked: false, projectProtected: false, projectEncrypted: false, windowsOpen: false, workspace: 'jobs', capabilities: { assistant: true, aiModels: true } }
+  assert.equal(commandState(c, base).visible, false, 'dark: no palette entry')
+  assert.equal(commandState(c, { ...base, liveStudio: true }).visible, true)
+  assert.equal(commandState(c, { ...base, liveStudio: true, locked: true }).visible, false)
+})
 
 test('every page appears exactly once in the shared page list, each opened by a registry command', () => {
   assert.deepEqual(PAGE_DESTINATIONS.map((d) => d.id), PAGES)
@@ -68,7 +87,7 @@ test('the studio bar has one page selector: the left pill (studios + every page 
   assert.doesNotMatch(src, /title="Switch page"/)
   // The pill menu: the studios, a separator, then every page of the shared list (each once).
   const items = bars.slice(bars.indexOf('function pagePillItems'), bars.indexOf('export function HeaderPagePill'))
-  assert.equal(items.match(/PAGE_DESTINATIONS\.map/g)?.length, 1)
+  assert.equal(items.match(/pages\.map/g)?.length, 1)
   assert.match(items, /modes\.map/)
   // Every non-Home bar gets a pill instance from Header (null = studio, page = every page incl. the Player page, OP-2).
   assert.equal(header.match(/<HeaderPagePill /g)?.length, 2)

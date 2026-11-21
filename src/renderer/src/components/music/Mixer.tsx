@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { MusicSection } from '../../../../shared/music/model'
 import type { MusicInsert } from '../../../../shared/audioInserts'
 import { INSTRUMENT_HOST_TRACK_TYPES, MASTER_OUTPUT, MAX_GAIN_DB, MIN_GAIN_DB, OUTPUT_TARGET_TYPES, SEND_TRACK_TYPES } from '../../../../shared/music/model'
-import { Button, Select } from '../../ui'
+import { Button, IconButton, Select } from '../../ui'
+import {
+  closeMixerTools,
+  dockMixerTools,
+  openMixerTools,
+  undockMixerTools
+} from '../../../../shared/music/mixerTools'
+import { getMixerTools, setMixerTools, useMixerTools } from '../../store/mixerTools'
 import './mixer.css'
 import { DetailsMenu } from '../../ui/DetailsMenu'
 import { TrackPresetDialog } from './TrackPresetDialog'
@@ -898,7 +906,7 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
   return (
     <div className={`mixer${view.wide ? '' : ' narrow'}${docked ? ' docked' : ''}`} data-docked={docked} data-testid="mixer" data-wide={view.wide} data-fader-height={view.faderHeight} style={{ '--mx-fader-h': `${view.faderHeight}px` } as React.CSSProperties} role="group" aria-label="Mixer">
       <div className="mx-view" role="group" aria-label="Mixer view">
-        <h3 className="music-section-title">Mixer{docked ? <span className="muted small"> · docked right · drag to resize</span> : null}</h3>
+        <h3 className="music-section-title">Mixer</h3>
         {!docked ? (
           <div className="mx-filter" role="group" aria-label="Show strips" data-testid="mixer-filter">
             <Button selected={filter === 'all'} data-testid="mixer-filter-all" onClick={() => setFilter('all')}>All</Button>
@@ -1050,21 +1058,150 @@ export function Mixer({ section, docked = false, combined = false }: { section: 
           />
         )
       })()}
-      {!isViewWindow() && (
-        <details className="mixer-tools" data-testid="mixer-tools">
-          <summary className="mixer-tools-sum">Tools: recorder, monitoring, meters, mastering, metronome, tuner, memory</summary>
-          <div className="mixer-tools-body">
-            <RecordInputs />
-            <MonitorPanel />
-            <MeterOptionsPanel />
-            <MasteringPanel section={section} />
-            <Button className="mixer-midi-map" data-testid="mixer-midi-map" title="Map a MIDI controller to faders, pan and transport" onClick={() => setMidiMapOpen(true)}>Controller mapping…</Button>
-            <Button data-testid="mixer-memory-locations" title="Add, rename and recall memory locations and markers" onClick={() => setMemoryOpen(true)}>Memory locations…</Button>
-            <MetronomePanel />
-            <TunerPanel />
-          </div>
-        </details>
-      )}
+      {!isViewWindow() ? (
+        <MixerToolsPanel
+          section={section}
+          onMidiMap={() => setMidiMapOpen(true)}
+          onMemory={() => setMemoryOpen(true)}
+        />
+      ) : null}
     </div>
+  )
+}
+
+/** Mixer › Tools: scrolls in its own area; Undock floats in the main window (audio IPC stays here); Close remembers closed. */
+function MixerToolsPanel({
+  section,
+  onMidiMap,
+  onMemory
+}: {
+  section: MusicSection
+  onMidiMap: () => void
+  onMemory: () => void
+}): React.JSX.Element {
+  const tools = useMixerTools()
+  useEffect(() => {
+    const onOpen = (): void => setMixerTools(openMixerTools(getMixerTools()))
+    window.addEventListener('mm-open-mixer-tools', onOpen)
+    return () => window.removeEventListener('mm-open-mixer-tools', onOpen)
+  }, [])
+  const body = (
+    <div className="mixer-tools-body" data-testid="mixer-tools-body">
+      <RecordInputs />
+      <MonitorPanel />
+      <MeterOptionsPanel />
+      <MasteringPanel section={section} />
+      <Button className="mixer-midi-map" data-testid="mixer-midi-map" title="Map a MIDI controller to faders, pan and transport" onClick={onMidiMap}>
+        Controller mapping…
+      </Button>
+      <Button data-testid="mixer-memory-locations" title="Add, rename and recall memory locations and markers" onClick={onMemory}>
+        Memory locations…
+      </Button>
+      <MetronomePanel />
+      <TunerPanel />
+    </div>
+  )
+  const head = (undocked: boolean): React.JSX.Element => (
+    <div className="mixer-tools-head" data-testid="mixer-tools-head">
+      <span className="mixer-tools-title">{undocked ? 'More tools' : 'Tools'}</span>
+      <span className="mixer-tools-actions">
+        {undocked ? (
+          <Button kind="ghost" data-testid="mixer-tools-dock" title="Dock tools back under the mixer" onClick={() => setMixerTools(dockMixerTools(tools))}>
+            Dock
+          </Button>
+        ) : (
+          <Button kind="ghost" data-testid="mixer-tools-undock" title="Show tools in a floating panel (stays in this window so recording and the metronome keep working)" onClick={() => setMixerTools(undockMixerTools(tools))}>
+            Undock
+          </Button>
+        )}
+        <IconButton
+          label="Close tools"
+          data-testid="mixer-tools-close"
+          title="Close tools (remembered for this profile)"
+          onClick={() => setMixerTools(closeMixerTools(tools))}
+        >
+          ✕
+        </IconButton>
+      </span>
+    </div>
+  )
+
+  if (tools.mode === 'closed') {
+    return (
+      <div className="mixer-tools is-closed" data-testid="mixer-tools" data-mode="closed">
+        <Button kind="ghost" className="mixer-tools-reopen" data-testid="mixer-tools-open" title="Show recorder, monitoring, meters, mastering, metronome and tuner" onClick={() => setMixerTools(openMixerTools(tools))}>
+          More tools…
+        </Button>
+        {/* Keep child panels mounted so Ctrl K commands (meters / mastering) stay registered. */}
+        <div hidden>{body}</div>
+      </div>
+    )
+  }
+
+  if (tools.mode === 'undocked') {
+    const float = (
+      <aside className="mixer-tools-float" data-testid="mixer-tools" data-mode="undocked" role="dialog" aria-label="More tools">
+        {head(true)}
+        {body}
+      </aside>
+    )
+    return (
+      <>
+        <div className="mixer-tools is-away" data-testid="mixer-tools-away">
+          <span className="muted small">More tools are in a floating panel.</span>
+          <Button kind="ghost" data-testid="mixer-tools-dock" onClick={() => setMixerTools(dockMixerTools(tools))}>
+            Dock back
+          </Button>
+        </div>
+        {typeof document !== 'undefined' ? createPortal(float, document.body) : float}
+      </>
+    )
+  }
+
+  return (
+    <details
+      className="mixer-tools"
+      data-testid="mixer-tools"
+      data-mode="docked"
+      open
+      onToggle={(e) => {
+        if (!e.currentTarget.open) setMixerTools(closeMixerTools(tools))
+      }}
+    >
+      <summary className="mixer-tools-sum">
+        <span className="mixer-tools-sum-text">Tools: recorder, monitoring, meters, mastering, metronome, tuner, memory</span>
+        <span
+          className="mixer-tools-sum-actions"
+          onClick={(e) => e.preventDefault()}
+          onKeyDown={(e) => e.stopPropagation()}
+        >
+          <Button
+            kind="ghost"
+            data-testid="mixer-tools-undock"
+            title="Show tools in a floating panel (stays in this window so recording and the metronome keep working)"
+            onClick={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              setMixerTools(undockMixerTools(tools))
+            }}
+          >
+            Undock
+          </Button>
+          <IconButton
+            label="Close tools"
+            data-testid="mixer-tools-close"
+            title="Close tools (remembered for this profile)"
+            onClick={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              setMixerTools(closeMixerTools(tools))
+            }}
+          >
+            ✕
+          </IconButton>
+        </span>
+      </summary>
+      {body}
+    </details>
   )
 }

@@ -18,6 +18,8 @@ interface CaptureApi {
   replayConfig?: (seconds: number | null) => Promise<unknown>
   replayPreview?: () => Promise<unknown>
   onScheduleFire?: (cb: (payload: unknown) => void) => () => void
+  scheduleAck?: () => Promise<unknown>
+  scheduleUnack?: () => Promise<unknown>
 }
 
 interface StateView {
@@ -155,6 +157,8 @@ export async function refreshCaptureUiSession(): Promise<void> {
         else void refreshCaptureUiSession()
       })
     }
+    // Acknowledge only once the listener is attached; the header indicator (CaptureRecordIndicator) renders from this session state.
+    if (scheduleOff) await c.scheduleAck?.()
   } catch {
     publish({ available: false })
   }
@@ -206,6 +210,7 @@ export async function toggleCaptureUiPause(): Promise<void> {
 export function resetCaptureUiSession(): void {
   scheduleOff?.()
   scheduleOff = null
+  void api()?.scheduleUnack?.()
   if (recorder && recorder.state !== 'inactive') {
     try {
       recorder.onstop = null

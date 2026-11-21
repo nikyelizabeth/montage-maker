@@ -7,7 +7,8 @@ import { studioDescriptor } from '../../../shared/studioRegistry'
 import { runCommand } from '../store/commands'
 import type { NavFlags } from '../../../shared/navModel'
 import { commandCompactLabel } from '../../../shared/commands'
-import { PAGE_DESTINATIONS, pillDotColour, studioTabStates, type PageId } from '../../../shared/pageDestinations'
+import { pageDestinationsFor, pillDotColour, studioTabStates, type PageDestination, type PageId } from '../../../shared/pageDestinations'
+import { useLiveStudioFlag } from '../store/liveStudioFlag'
 import { availableModes, MODE_LABEL, type WorkspaceMode } from '../../../shared/workspaceMode'
 import { Menu, type MenuItem } from './Menu'
 import { Icon } from './icons'
@@ -82,16 +83,17 @@ export function HeaderToolRow({
   )
 }
 
-function pagePillItems(page: PageId | null, studio: WorkspaceMode, modes: WorkspaceMode[]): MenuItem[] {
+function pagePillItems(page: PageId | null, studio: WorkspaceMode, modes: WorkspaceMode[], pages: readonly PageDestination[]): MenuItem[] {
   return [
     ...modes.map((m) => ({ label: MODE_LABEL[m], checked: !page && studio === m, radio: true, title: STUDIO_TITLE[m], onSelect: () => void runCommand(`studio.${m}`) }) as MenuItem),
     { separator: true, label: '' } as MenuItem,
-    ...PAGE_DESTINATIONS.map((d) => ({ label: d.label, checked: page === d.id, radio: true, title: d.title, onSelect: () => void runCommand(d.command) }) as MenuItem)
+    ...pages.map((d) => ({ label: d.label, checked: page === d.id, radio: true, title: d.title, onSelect: () => void runCommand(d.command) }) as MenuItem)
   ]
 }
 
 export function HeaderPagePill({ page, studio, modes }: { page: PageId | null; studio: WorkspaceMode; modes: WorkspaceMode[] }): React.JSX.Element {
-  const name = page ? (PAGE_DESTINATIONS.find((d) => d.id === page)?.label ?? 'Page') : `${STUDIO_SHORT[studio]} studio`
+  const pages = pageDestinationsFor({ liveStudio: useLiveStudioFlag() })
+  const name = page ? (pages.find((d) => d.id === page)?.label ?? 'Page') : `${STUDIO_SHORT[studio]} studio`
   return (
     <Menu
       label={
@@ -102,7 +104,7 @@ export function HeaderPagePill({ page, studio, modes }: { page: PageId | null; s
       ariaLabel={`Page: ${name} (switch studio or page)`}
       title="Switch studio or page"
       className="studio-pill"
-      items={pagePillItems(page, studio, modes)}
+      items={pagePillItems(page, studio, modes, pages)}
     />
   )
 }

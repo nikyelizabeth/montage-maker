@@ -9,6 +9,8 @@ import type { WorkspaceMode } from './workspaceMode'
 
 export interface NavFlags {
   musicStudio: boolean
+  /** Dev flag: the Live page (scenes and sources). Unset = dark. */
+  liveStudio?: boolean
 }
 
 export interface NavDest {
@@ -32,7 +34,9 @@ export const NAV_DESTS: readonly NavDest[] = [
   // DAW destinations (1.6.5 and later): registered, not drawn while the flag is off.
   { id: 'arrange', kind: 'context', studios: ['music', 'combined'], flag: 'musicStudio' },
   { id: 'pianoRoll', kind: 'context', studios: ['music', 'combined'], flag: 'musicStudio' },
-  { id: 'musicMixer', kind: 'context', studios: ['music', 'combined'], flag: 'musicStudio' }
+  { id: 'musicMixer', kind: 'context', studios: ['music', 'combined'], flag: 'musicStudio' },
+  // Live Studio (LIVE-scenes-sources-ui-finish): a page of every studio, drawn only while the dev flag is on.
+  { id: 'live', kind: 'universal', flag: 'liveStudio' }
 ]
 
 export interface NavInput {
@@ -49,7 +53,7 @@ export interface NavResult {
   overflow: string[]
 }
 
-const available = (d: NavDest, flags: NavFlags): boolean => !d.flag || flags[d.flag]
+const available = (d: NavDest, flags: NavFlags): boolean => !d.flag || flags[d.flag] === true
 
 export function navFor(inp: NavInput): NavResult {
   const pinned = new Set(inp.pinned ?? [])

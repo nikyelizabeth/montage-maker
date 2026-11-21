@@ -33,5 +33,8 @@ The tests skip (with a message) if mm-vault.exe is not built; this PC built it w
 - Manager: delete `test/vaultPing.scratch.test.ts` (placeholder; agents cannot delete files).
 Follow-up queue file: none (task continues from STATE).
 
+## Closure (2026-11-21, Agent: Claude)
+Result: done. Stale re-promotion: cp3 and cp4 shipped after this report was written (cp3-a c412d02af, KDF/wrap fa69dad82/33ff6552f, cp4 DACL 12d3581d2, KDF worker fd4b1dad9, wiring d0cffd808, slab wrap 8d40a0826). On HEAD: vaultClient, vaultBackend, generateLease, vaultKdfWorker, startVault = 20 tests, 19 pass, 0 fail, 1 opt-in bench skip. No code change. Real main/audio-service crash scan stays queued as 3710a.
+
 ## Commits
 See git log (subject ends with `(Claude)`).

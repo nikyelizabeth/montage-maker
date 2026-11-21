@@ -57,3 +57,11 @@ New journey stage, Music Studio / Music Video: "follow or lead another machine b
 
 ## Manager: delete
 - planning/app/shots/st6c-debug-ctrlk-1366x768.png (debug shot from a failing run, not committed)
+
+## Re-promotion 2026-11-21 (Agent: claude-opus, Result: done)
+CODEX-TASK.md was promoted again with this task. Everything in it is already on develop: cp1-cp5 + cp7 (this report),
+cp3b MTC send by ST6c2 (5054b9db9, 3fecbb280, 0d51e9e8a), UI review fix 432c32167 + re-review 41ce6d84a PASS. No code
+change. Re-run on HEAD c8ad4907d: `node --import ./test/ts-hooks.mjs --test test/timecodeSyncSettings.test.ts
+test/timecodeFollow.test.ts test/timecodeSyncPump.test.ts test/mtcLeader.test.ts test/mtcLeaderPump.test.ts` ->
+tests 29, pass 29, fail 0. cp6 (two-clock one-hour drift) remains in queue-hold/3587cca-ST6c2b-timecode-drift-run.md
+(owner hardware + QUIET; manager decision 2026-11-21: only with planning/OWNER-PRESENT dated today). No new queue file.
