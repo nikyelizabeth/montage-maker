@@ -70,7 +70,7 @@ export function LiveWorkspace(): React.JSX.Element {
   const [templateNote, setTemplateNote] = useState<string | null>(null)
   const [faceModel, setFaceModel] = useState<'unknown' | 'installed' | 'missing' | 'busy'>('unknown')
   const refreshFaceModel = useCallback(() => {
-    void window.api.models.status().then((s) => {
+    void liveService.modelsStatus().then((s) => {
       const parts = s.available ? s.models.filter((m) => m.id === 'yunet-2023mar' || m.id === 'ort-web-1.22.0') : []
       setFaceModel(parts.length === 2 && parts.every((m) => m.state === 'installed') ? 'installed' : 'missing')
     }).catch(() => setFaceModel('missing'))
@@ -80,7 +80,7 @@ export function LiveWorkspace(): React.JSX.Element {
     setFaceModel('busy')
     void (async () => {
       for (const id of ['ort-web-1.22.0', 'yunet-2023mar']) {
-        const r = await window.api.models.download(id)
+        const r = await liveService.modelsDownload(id)
         if (!r.ok) { setError(r.cancelled ? 'Face model download cancelled.' : r.error); break }
       }
       refreshFaceModel()

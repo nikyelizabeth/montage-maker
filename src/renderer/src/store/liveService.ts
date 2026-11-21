@@ -12,5 +12,7 @@ export const liveService = {
   scenesSave: (set: unknown, userInitiated: boolean): Promise<unknown> => api().scenesSave(set, userInitiated),
   programStart: (set: unknown, sceneId: string | undefined, userInitiated: boolean): Promise<unknown> =>
     api().programStart(set, sceneId, userInitiated),
-  programStop: (): Promise<unknown> => api().programStop()
+  programStop: (): Promise<unknown> => api().programStop(),
+  modelsStatus: (): ReturnType<typeof window.api.models.status> => window.api.models.status(),
+  modelsDownload: (id: string): ReturnType<typeof window.api.models.download> => window.api.models.download(id)
 }
