@@ -3,7 +3,7 @@
 //   npm run qa:ui -- --static          static stages only (design lint, one-off control ratchet, inventory/shortcut reachability); harness stage is
 //                                      then reported "untested" (high severity), so a static-only run never passes a release by itself
 //   npm run qa:ui -- --matrix=nightly  all themes x 3 sizes x 2 scales (default "pr": Mirage/Light/High-contrast x 2 sizes x 2 scales)
-//   npm run qa:ui -- --shards=N        run N parallel size/scale groups (default min(4, cores/2)); --shards=1 is the serial release gate
+//   npm run qa:ui -- --shards=N        run N parallel size/scale groups (default min(6, cores/2)); --shards=1 is the serial release gate
 //   npm run qa:ui -- --shard=K/N      CI/local single shard (1-based K); shard 1 owns static+common; K=1..N together equal the full pr check count
 //   npm run qa:ui -- --update-baselines  rewrite visual baselines (test/ui/baselines/*.png) in the same commit as a deliberate UI change
 //   npm run qa:ui -- --update-controls   rewrite scripts/qa-ui/control-allowlist.json (only when lowering counts or a justified exception)
@@ -237,7 +237,7 @@ export async function reservePortRanges(count, span = 16) {
 }
 
 /** Keep themes together: later themes intentionally inherit the previous surface navigation. */
-export function splitCombos(matrix = 'pr', only = '', count = Math.min(4, Math.max(1, Math.floor(cpus().length / 2)))) {
+export function splitCombos(matrix = 'pr', only = '', count = Math.min(6, Math.max(1, Math.floor(cpus().length / 2)))) {
   if (!Number.isInteger(count) || count < 1) throw new Error('--shards must be a positive integer')
   const sizes = matrix === 'nightly' ? ['1366x768', '1920x1080', '3440x1440'] : matrix === 'smoke' ? ['1366x768'] : ['1366x768', '1920x1080']
   const combos = sizes.flatMap((s) => (matrix === 'smoke' ? [100] : [100, 150]).map((scale) => `${s}@${scale}`)).filter((c) => !only || c === only)

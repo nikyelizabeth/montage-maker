@@ -21,7 +21,7 @@ Home (command `file.home`), Montage, Music and Combined studios (`MM_FLAG_MUSIC_
 
 ## Parallel harness
 
-`npm run qa:ui -- --shards=N` defaults to `min(4, max(1, floor(cpu cores / 2)))`; `--shards=1` runs the serial matrix. Themes stay together within each size/scale group to preserve navigation state, so concurrency is capped by the selected size/scale groups (four for pr). `--only=1920x1080@150` still selects all themes for that group. Each worker has a unique TEMP root, isolated app data and debugging-port range, writes `results-<shard>.json`, and the coordinator writes `results.json` only after every worker succeeds; duplicate result keys fail the merge. Common drivers and unavailable-surface rows run once. The existing report name and Checks count are retained.
+`npm run qa:ui -- --shards=N` defaults to `min(6, max(1, floor(cpu cores / 2)))`; `--shards=1` runs the serial matrix. Themes stay together within each size/scale group to preserve navigation state, so concurrency is capped by the selected size/scale groups (four for pr; six for nightly). `--only=1920x1080@150` still selects all themes for that group. Each worker has a unique TEMP root, isolated app data and debugging-port range, writes `results-<shard>.json`, and the coordinator writes `results.json` only after every worker succeeds; duplicate result keys fail the merge. Common drivers and unavailable-surface rows run once. The existing report name and Checks count are retained.
 
 Agent rule: run the parallel matrix under the single shared hardware lock (the qa:ui coordinator does this through `planning/hw.ps1`), and wait for the merged report with `node planning/app/wait-qa-ui.mjs <ISO start>` before ending the session.
 
