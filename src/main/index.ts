@@ -65,7 +65,7 @@ import { appendFileSync, existsSync, readdirSync } from 'node:fs'
 import { testWindowPlacement } from './windows'
 import { stubDialogsForTests, type DialogLike } from './testDialogs'
 import { buildBundleEntries, bundlePreview, zipEntries, type BundleEntry, type FeedbackInput } from './diagnosticsBundle'
-import { readFile, rm, stat, statfs, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rename, rm, stat, statfs, writeFile } from 'node:fs/promises'
 import type { SystemStats } from '../shared/statusStrip'
 import os from 'node:os'
 import path from 'node:path'
@@ -73,7 +73,7 @@ import { BRAND_NAME } from '../shared/brand'
 import { APP_TITLE, DISPLAY_TITLE, CHANNEL, DATA_FOLDER, WORK_FOLDER } from './channel'
 import { initUpdates, invokeInstallPrevious, startAutoChecks } from './updates'
 import { RELEASES_URL, testSaveAsPath } from '../shared/updates'
-import { devCaptureFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
+import { devCaptureFlag, devLiveStudioFlag, devMusicStudioFlag, pickTestDesktop, testBundleSavePath, testCrashTarget, testDesktopPlacement, testDeviceScale, testHooksOn, testLane, testOpenPath, testPickAudio, testPickMedia, testPickPatch, testPickSample, testPlantKey, testWindowMode, testWindowSize } from '../shared/testHooks'
 import { desktopState, moveToDesktop } from './testDesktop'
 import { FLAGS } from '../shared/startup'
 import { galleryRequested } from '../shared/musicUi'
@@ -254,6 +254,7 @@ import { diskEncryptionStatus, DISK_ENCRYPTION_SETTINGS_URI } from './diskEncryp
 import { createRecentsCleaner } from './winTraces'
 import { captureForcedOff, setCaptureHidden, shouldHideFromCapture } from './captureProtection'
 import { CAPTURE_CHANNELS, createCaptureHandlers } from './captureIpc'
+import { LIVE_CHANNELS, createLiveHandlers } from './liveIpc'
 import { CaptureController } from './captureController'
 import { CaptureStore } from './captureStore'
 import { ProjectLockedError } from './projectFile'
@@ -2492,8 +2493,10 @@ function registerIpc(): void {
         else cb({})
       }, () => cb({}))
     })
+    // One controller for screen capture and Live program record: Live is a second entry point, never a second pipeline.
+    const captureController = new CaptureController(captureStore)
     const captureHandlers = createCaptureHandlers({
-      controller: new CaptureController(captureStore),
+      controller: captureController,
       enabled: () => devCaptureFlag(process.env, app.isPackaged),
       // User-initiated grant: the person picks a screen in an explicit dialog; nothing is captured without that choice.
       brokerSource: async () => {
@@ -2521,6 +2524,22 @@ function registerIpc(): void {
       editorSenderId: () => (win && !win.isDestroyed() && !win.webContents.isDestroyed() ? win.webContents.id : null)
     })
     for (const ch of CAPTURE_CHANNELS) handle(ch, captureHandlers[ch])
+    // LIVE-scenes-sources-ui cp1: Live Studio IPC, dark behind MM_FLAG_LIVE_STUDIO. Scene set is stored in the profile folder.
+    const liveFile = path.join(app.getPath('userData'), 'live', 'scenes.json')
+    const liveHandlers = createLiveHandlers({
+      controller: captureController,
+      enabled: () => devLiveStudioFlag(process.env, app.isPackaged),
+      load: async () => {
+        try { return JSON.parse(await readFile(liveFile, 'utf8')) as unknown } catch { return null }
+      },
+      save: async (set) => {
+        await mkdir(path.dirname(liveFile), { recursive: true })
+        const tmp = `${liveFile}.tmp`
+        await writeFile(tmp, JSON.stringify(set), 'utf8')
+        await rename(tmp, liveFile)
+      }
+    })
+    for (const ch of LIVE_CHANNELS) handle(ch, liveHandlers[ch])
   }
   // UX-home-previews-complete-a: pause Home preview generation while a recording take is open.
   // audio:rec:status is broadcast to the renderer; main mirrors take open/close here without starting the audio service from projectPreviews.

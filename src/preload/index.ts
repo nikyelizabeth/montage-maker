@@ -1179,6 +1179,13 @@ const api = {
     scheduleAck: (): Promise<unknown> => ipcRenderer.invoke('capture:schedule-ack'),
     scheduleUnack: (): Promise<unknown> => ipcRenderer.invoke('capture:schedule-unack')
   },
+  /** Live Studio (LIVE-scenes-sources-ui cp1, dark behind the liveStudio dev flag). Program record always needs a user click. */
+  live: {
+    scenesLoad: (): Promise<unknown> => ipcRenderer.invoke('live:scenes-load'),
+    scenesSave: (set: unknown, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:scenes-save', set, userInitiated),
+    programStart: (set: unknown, sceneId: string | undefined, userInitiated: boolean): Promise<unknown> => ipcRenderer.invoke('live:program-start', set, sceneId, userInitiated),
+    programStop: (): Promise<unknown> => ipcRenderer.invoke('live:program-stop')
+  },
   /** Capture profiles (CAP-profiles / CP-9). Apply never starts recording — Start remains a separate action. */
   captureProfiles: {
     list: (): Promise<unknown> => ipcRenderer.invoke('captureProfiles:list'),
