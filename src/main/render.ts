@@ -434,6 +434,26 @@ interface SegSeal {
   files: Map<string, string>
 }
 
+/** Sealed scratch file of each background piece and joined background made in this run, by its plain cache path. */
+interface BgSeal {
+  files: Map<string, string>
+}
+
+/**
+ * Whether every background plan (stacks and transitions included) can be sealed: no piped photo, no overlay presets (their
+ * layer files are plain), no shaped-transition mask on stdin, and joins short enough for the concat filter.
+ */
+function bgSealable(plans: BgPlan[]): boolean {
+  const ok = (p: BgPiece): boolean => {
+    if (p.comp) return p.comp.layers.every((l) => planOk(l.plan))
+    if (p.join) return !maskInput(p.join.j, p.w, p.h, 1).input && ok(p.join.a) && ok(p.join.b)
+    const m = p.media
+    return !p.item.overlays.length && !(m?.kind === 'image' && needsImagePipe(m.path, m.orientation))
+  }
+  const planOk = (pl: BgPlan): boolean => pl.pieces.length <= SEALED_FILTER_MAX && pl.pieces.every(ok)
+  return plans.every(planOk)
+}
+
 async function encodeJoin(seg: Segment, s: RenderSettings, enc: EncoderRef, threads: number, signal: AbortSignal, seal?: SegSeal): Promise<void> {
   const { a, b, j } = seg.join!
   const part = partFile(seg.file)
@@ -605,7 +625,7 @@ async function encodeSegment(seg: Segment, s: RenderSettings, enc: EncoderRef, t
 }
 
 /** Encodes one piece of a background segment (see `bgPieceJob`); failures are marked `background`. */
-async function encodeBgPiece(p: BgPiece, project: Project, enc: EncoderRef, threads: number, signal: AbortSignal): Promise<void> {
+async function encodeBgPiece(p: BgPiece, project: Project, enc: EncoderRef, threads: number, signal: AbortSignal, seal?: BgSeal): Promise<void> {
   const s = project.render
   const F = s.fps
   // The picture's own size: the frame, or the cell of a panel background.
@@ -625,16 +645,23 @@ async function encodeBgPiece(p: BgPiece, project: Project, enc: EncoderRef, thre
       input = piped.data
       job.inputs.splice(0, job.inputs.length, ...piped.args, '-framerate', String(F), '-i', 'pipe:0')
     }
-    await runFfmpeg(
-      [
-        ...e.pre,
-        ...job.inputs,
-        '-filter_complex', withSuffix(job.graph, e.filterSuffix),
-        '-map', '[v]', '-an', '-frames:v', String(p.count), ...e.codec, '-r', String(F), '-video_track_timescale', '90000',
-        part
-      ],
-      { signal, input }
-    )
+    const body = (inputs: string[]): string[] => [
+      ...e.pre,
+      ...inputs,
+      '-filter_complex', withSuffix(job.graph, e.filterSuffix),
+      '-map', '[v]', '-an', '-frames:v', String(p.count), ...e.codec, '-r', String(F), '-video_track_timescale', '90000'
+    ]
+    if (seal) {
+      // Sealed (protected export): this piece is a sealed scratch file of this run; the finished pieces it reads resolve to
+      // their sealed paths (`localArgs` opens scratch paths through `mmenc:`). Never a plain file in the cache.
+      if (input || job.pipe) throw new Error('a piped background cannot be sealed')
+      const dst = await scratchPath(segmentExt())
+      await scratchFfmpegWrite({ args: ['-y', ...body(job.inputs.map((x) => seal.files.get(x) ?? x))], dst, signal })
+      if (!(await stat(dst)).size) throw new Error('empty segment')
+      seal.files.set(p.file, dst)
+      return
+    }
+    await runFfmpeg([...body(job.inputs), part], { signal, input })
     const info = await stat(part)
     if (!info.size) throw new Error('empty segment')
     await rename(part, p.file)
@@ -2163,9 +2190,21 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   const planAll = (tag: string): ScenePlan[] =>
     arrangement.scenes.map((_, i) => withLaneModulation(planScene(arrangement, i, project, hooks.signatures, hooks.colors, tag, byId, dirs.cache), laneMod, s.fps))
 
+  /** Sealed scratch file of each background piece/join of this run; `bgSeal` is set while the current plan's backgrounds are sealed. */
+  const sealedBackgrounds = new Map<string, string>()
+  let bgSeal: BgSeal | undefined
+  /** A background file is reusable when cached; a sealed run reuses only its own sealed files (never a plain cache file). */
+  const bgCached = async (file: string): Promise<boolean> => (bgSeal ? sealedBackgrounds.has(file) : cachedFile(file))
   /** A background of several pieces is joined once (cached) without re-encoding; one piece is the file itself. */
   const joinBackground = async (bg: BgPlan): Promise<void> => {
-    if (bg.pieces.length <= 1 || (await cachedFile(bg.file))) return
+    if (bg.pieces.length <= 1 || (await bgCached(bg.file))) return
+    if (bgSeal) {
+      // Frames equal to the plain copy-join (lossless FFV1 through the concat filter), written sealed.
+      const parts = bg.pieces.map((p) => sealedBackgrounds.get(p.file))
+      if (parts.some((x) => !x)) throw new Error('sealed background pieces missing')
+      sealedBackgrounds.set(bg.file, await sealedConcatFilter(parts as string[], signal))
+      return
+    }
     const work = await dirs.work()
     const tmp = partFile(bg.file)
     try {
@@ -2196,6 +2235,12 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         )
       )
       if (ok) segSeal = { files: sealedSegments }
+    }
+    // Backgrounds are a unit of their own: all sealed, or (documented exception) all plain restricted cache files.
+    bgSeal = undefined
+    if (protectedRun && (await mmencWriteUsable(FFMPEG)) && laneSealable(1, segmentExt())) {
+      const plans = scenes.flatMap((sc) => [...(sc.bg ? [sc.bg] : []), ...sc.pbg.values()])
+      if (bgSealable(plans)) bgSeal = { files: sealedBackgrounds }
     }
     const unique = new Map<string, Segment>()
     for (const sc of scenes) for (const p of sc.lanes) for (const g of p.segments) if (!unique.has(g.key)) unique.set(g.key, g)
@@ -2258,10 +2303,10 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
           Math.max(1, plan.segmentWorkers),
           async (p) => {
             await hooks.waitIfPaused()
-            await scheduler.run(bgWant, () => encodeBgPiece(p, project, enc, bgWant.threads!, signal), signal)
+            await scheduler.run(bgWant, () => encodeBgPiece(p, project, enc, bgWant.threads!, signal, bgSeal), signal)
             segmentsDone++
             doneFrames += p.count
-            if (stats) stats.segmentBytes += (await stat(p.file).catch(() => null))?.size ?? 0
+            if (stats) stats.segmentBytes += (await stat(sealedBackgrounds.get(p.file) ?? p.file).catch(() => null))?.size ?? 0
             setPhase('prepare', (doneFrames - reusedFrames) / freshFrames)
             report('segments', (doneFrames / totalFrames) * 0.8)
           },
@@ -2278,7 +2323,16 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
       }
     }
     const padded = new Set(todo.filter((g) => g.pad).map((g) => g.pad!.file))
-    for (const sc of scenes) if (sc.bg && padded.has(sc.bg.file)) await joinBackground(sc.bg)
+    if (bgSeal) {
+      // Sealed: every background is joined now and the plans (and the pads that read them) point at the sealed files.
+      const seal = (file: string): string => sealedBackgrounds.get(file) ?? file
+      for (const sc of scenes) {
+        for (const pl of [...(sc.bg ? [sc.bg] : []), ...sc.pbg.values()]) await joinBackground(pl)
+        if (sc.bg) sc.bg = { ...sc.bg, file: seal(sc.bg.file) }
+        for (const [k, pl] of sc.pbg) sc.pbg.set(k, { ...pl, file: seal(pl.file) })
+      }
+      for (const g of allSegments) for (const x of [g, g.join?.a, g.join?.b]) if (x?.pad) x.pad = { ...x.pad, file: seal(x.pad.file) }
+    } else for (const sc of scenes) if (sc.bg && padded.has(sc.bg.file)) await joinBackground(sc.bg)
     // One failure stops the remaining segment encodes instead of letting them run on.
     const stop = new AbortController()
     const onAbort = (): void => stop.abort()
@@ -2325,12 +2379,12 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
   const backgroundTodo = async (scenes: ScenePlan[]): Promise<BgPiece[]> => {
     const plans: BgPlan[] = []
     for (const sc of scenes) {
-      for (const pl of [...(sc.bg ? [sc.bg] : []), ...sc.pbg.values()]) if (!(await cachedFile(pl.file)) && !plans.some((p) => p.key === pl.key)) plans.push(pl)
+      for (const pl of [...(sc.bg ? [sc.bg] : []), ...sc.pbg.values()]) if (!(await bgCached(pl.file)) && !plans.some((p) => p.key === pl.key)) plans.push(pl)
     }
     const ready = new Set<string>()
     const look = async (pl: BgPlan): Promise<void> => {
       for (const p of pl.pieces) {
-        for (const x of p.join ? [p, p.join.a, p.join.b] : [p]) if (!ready.has(x.key) && (await cachedFile(x.file))) ready.add(x.key)
+        for (const x of p.join ? [p, p.join.a, p.join.b] : [p]) if (!ready.has(x.key) && (await bgCached(x.file))) ready.add(x.key)
         // Stacked layers: their pieces are needed while the composite isn't cached.
         if (p.comp && !ready.has(p.key)) for (const l of p.comp.layers) await look(l.plan)
       }
@@ -2436,7 +2490,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
         )
       }
       // A background of several pieces is joined once (cached) without re-encoding.
-      if (sc.bg && sc.bg.pieces.length > 1 && !(await cachedFile(sc.bg.file))) {
+      if (!bgSeal && sc.bg && sc.bg.pieces.length > 1 && !(await cachedFile(sc.bg.file))) {
         const name = `bg_${sc.index}`
         const tmp = partFile(sc.bg.file)
         await rm(tmp, { force: true })
@@ -3105,7 +3159,7 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
       part,
       versionParts: versions.map((v) => partFile(v.out)),
       scratchJ2k,
-      sealedFiles: [...sealedAudioFiles, ...sealedSegments.values()],
+      sealedFiles: [...sealedAudioFiles, ...sealedSegments.values(), ...sealedBackgrounds.values()],
       work
     })
   }
