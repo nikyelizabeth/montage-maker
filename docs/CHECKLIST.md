@@ -1,5 +1,10 @@
 # Checklist
 
+## 1.6.20 release checkpoint (2026-11-20)
+
+- [x] QA-1.6.20 `Result: done` (planning/reports/QA-1.6.20.md): no critical/high open; qa:ui pr 731 checks, 0 fail.
+- [x] PREP-1.6.20: package and lockfile 1.6.20; What's new lists curves/wheels, scopes, match colour, copy/paste look + presets, scene detect/apply, optional enhance packs (weights only; still/video enhance jobs not in this cut). Report: planning/reports/PREP-1.6.20.md.
+
 ## 1.6.19 release checkpoint (2026-11-20)
 
 - [x] QA-1.6.19c `Result: done` (planning/reports/QA-1.6.19c.md): no critical/high open; native gate at concurrency 1; CLAP editor flake carried as a deferred risk (FIX-QA-1.6.19e done).

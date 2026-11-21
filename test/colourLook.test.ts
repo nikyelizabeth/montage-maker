@@ -128,6 +128,27 @@ test('look preset round-trip; rejects media path / cube lattice leaks', () => {
   assert.ok(cleanLookPreset({ ...preset, name: '  ' }) === null)
 })
 
+test('FIX-REVIEW-1.6.20-ml: preset effects are cleaned; bad blobs drop the preset', () => {
+  const base = { name: 'fx', parts: { effects: true } }
+  const good = { filter: { mode: 'override', value: { pick: 'single', options: [[{ name: 'sepia' }]] } } }
+  const ok = cleanLookPreset({ ...base, effects: good })
+  assert.ok(ok)
+  assert.deepEqual(ok!.effects, good) // valid stack round-trips unchanged
+  assert.notEqual(ok!.effects, good) // and is a copy
+  assert.equal(cleanLookPreset({ ...base, effects: { ...good, evil: { mode: 'off' } } }), null) // unknown key
+  assert.equal(cleanLookPreset({ ...base, effects: { filter: { mode: 'run' } } }), null) // bad mode
+  assert.equal(cleanLookPreset({ ...base, effects: [good] }), null) // non-object
+  assert.equal(cleanLookPreset({ ...base, effects: 'x' }), null)
+  const big = { filter: { mode: 'override', value: { pick: 'single', options: [[{ name: 'x'.repeat(70000) }]] } } }
+  assert.equal(cleanLookPreset({ ...base, effects: big }), null) // oversized
+  // Apply re-cleans: a tampered stored preset applies nothing.
+  const dst = {} as never
+  applyLookPresetToClip(dst, { ...ok!, effects: { junk: 1 } })
+  assert.equal((dst as { effects?: unknown }).effects, undefined)
+  applyLookPresetToClip(dst, ok!)
+  assert.deepEqual((dst as { effects?: unknown }).effects, good)
+})
+
 test('old project without look fields: paste plan offers no look groups', () => {
   const plain = project()
   assert.deepEqual(

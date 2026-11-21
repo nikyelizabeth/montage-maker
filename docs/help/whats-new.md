@@ -17,6 +17,14 @@ After an update, a short What's new notice may appear once while your profile is
 
 More on first start and Setup: [First start, intro and installer](settings/first-run-and-installer.md).
 
+## Release 1.6.20: Curves, wheels, scopes, scenes
+- **Curves and colour wheels** in Selection → Colour: RGB and per-channel tone curves plus lift/gamma/gain wheels with master sliders. Preview and export use the same bake. Hue-vs-saturation is not available yet.
+- **Video scopes**: a floating Scopes panel next to Preview with Waveform (luma and RGB parade), Vectorscope with a skin-tone line, and Histogram, sampled from the graded picture. **Pause on play** freezes it during playback. It does not change export pixels.
+- **Match colour** (auto): pick a reference and a strength; the result is written as ordinary editable grade adjustments, one undo. No model or network is used.
+- **Copy and paste a look**: Edit → Copy Attributes / Paste Attributes can carry colour correction, curves, wheels, LUT and filters to other clips in one undo. Selection → Colour → **Look presets** saves and applies named looks (grade, LUT choice and filters; never media paths).
+- **Scene detect and apply** (opt-in): detect cuts in a clip with progress and cancel, then apply them as subclips and timeline markers in one undo. The Library **Shots** filter lists them. Originals are never re-encoded.
+- **Optional enhance model packs** (Real-ESRGAN x4, RIFE): download, resume, verify and remove from the local models panel. Only the model files are downloaded, and only when you choose. Still-image and video enhance jobs are **not in this release**.
+
 ## Release 1.6.19: Colour grade, LUTs, lens, HEIC
 Help pages live under Video in Offline reference (and Ctrl K help pages).
 - **Colour correction** on a clip (Selection → Colour): exposure through vibrance, lift/gamma/gain wheels, RGB curves, match colour, Graded/Split/Before compare. Preview and export share one baked 3D LUT.
