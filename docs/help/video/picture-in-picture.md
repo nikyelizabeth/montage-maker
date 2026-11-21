@@ -18,6 +18,12 @@ Quick **picture-in-picture** corner insets and **side-by-side / top-bottom** spl
 4. **Side by side** / **Top / bottom** switch this scene to the same grids as Layout (adds one empty panel when the scene has only one).
 5. One undo restores panel count, geometry and edges.
 
+## From Command Search (Ctrl K)
+
+While the Advanced panel Inspector is shown, press **Ctrl K** and search **Picture-in-picture: add corner panel**. It adds the default inset: an empty **medium** panel at the **bottom right**, the same as **Inspector → Add Bottom right** at size M. Undo names it **Add PiP panel (BR M)**. Use the Inspector buttons for other corners or sizes.
+
+![Picture-in-picture command in Command Search](images/lay-pip-ctrlk-1366x768.png)
+
 ## Notes
 
 - Preview and export use the same panel rectangles and G3 border/shadow path.

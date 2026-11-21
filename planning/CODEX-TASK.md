@@ -1,13 +1,13 @@
 ﻿## STATE (updated 2026-11-21 by claude-opus)
-Last commit: 69f22cf5f Update PiP help and queue command validation (Codex)
-Done: CP1 (patch applied, command-map row, snapshot + inventory fixtures, MAP; 75/75 targeted tests)
-Next action: CP2 help page Ctrl K text + lay-pip harness --check-command at 1366x768, then full npm test + build.
+Last commit: e10491e48 CP1 (CP2 commit follows this STATE)
+Done: CP1, CP2 (help Ctrl K section + image; harness PASS 2->3 panels, undo "Add PiP panel (BR M)"; npm test 6477 pass 0 fail; build ok)
+Next action: none - task done.
 Failing: none
-Files in progress (uncommitted): none after CP1 commit
+Files in progress (uncommitted): none
 
 # Task
 
-Status: ready
+Status: done
 Model: opus
 Agents: claude-opus
 Id: FIX-LAY-pip-command

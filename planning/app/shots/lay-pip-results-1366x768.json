@@ -135,7 +135,13 @@
     "hasShadow": true,
     "note": "Add PiP panel (BR S). Undo takes it back."
   },
-  "command": null,
+  "command": {
+    "ok": true,
+    "label": "Picture-in-picture: add corner panelTools",
+    "before": 2,
+    "after": 3,
+    "undo": "Undo Add PiP panel (BR M) (Ctrl+Z)"
+  },
   "layers": {
     "ok": true,
     "placeUndo": "Undo Layer: top left (s) (Ctrl+Z)",
