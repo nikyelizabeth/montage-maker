@@ -2216,9 +2216,8 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
     }
   }
 
-  /** Reuses cached segments and encodes the rest with a bounded pool of workers. */
-  const prepareSegments = async (enc: EncoderRef): Promise<ScenePlan[]> => {
-    const scenes = planAll(segmentCacheTag(enc, hdrOf(s)))
+  /** Decides whether segments and backgrounds of a protected run can be sealed scratch files. */
+  const decideSeals = async (scenes: ScenePlan[]): Promise<void> => {
     // Protected export: every segment is a sealed scratch file of this run, when all of them can be (no piped stills or
     // masked transitions, lanes short enough for the concat filter); otherwise the segments stay plain restricted cache files.
     segSeal = undefined
@@ -2242,6 +2241,12 @@ export async function renderBatch(project0: Project, b: number, outFile: string,
       const plans = scenes.flatMap((sc) => [...(sc.bg ? [sc.bg] : []), ...sc.pbg.values()])
       if (bgSealable(plans)) bgSeal = { files: sealedBackgrounds }
     }
+  }
+
+  /** Reuses cached segments and encodes the rest with a bounded pool of workers. */
+  const prepareSegments = async (enc: EncoderRef): Promise<ScenePlan[]> => {
+    const scenes = planAll(segmentCacheTag(enc, hdrOf(s)))
+    await decideSeals(scenes)
     const unique = new Map<string, Segment>()
     for (const sc of scenes) for (const p of sc.lanes) for (const g of p.segments) if (!unique.has(g.key)) unique.set(g.key, g)
     // An MP4 with no frames in it is a few hundred bytes; never reuse one. A sealed run reuses only its own sealed files.
