@@ -153,6 +153,18 @@ registerFxPresetProvider({
   list: async () => ({ state: 'ok', items: [] })
 })
 
+/**
+ * LAY-pip: thin preset-browser registration. Layout/PiP templates apply from the panel Inspector
+ * (and Layer Place); sealed W1 kinds stay effect/transition/look only until a layout kind exists.
+ */
+registerFxPresetProvider({
+  id: 'pip',
+  label: 'Picture-in-picture',
+  available: false,
+  kinds: ['look'],
+  list: async () => ({ state: 'ok', items: [] })
+})
+
 export async function listFxBrowserItems(): Promise<{ state: string; items: FxBrowserItem[] }> {
   const parts = await Promise.all(availableFxPresetProviders().map((p) => p.list()))
   const items = parts.flatMap((p) => p.items)

@@ -16,6 +16,7 @@ import { LumaKeyFields } from '../ui/LumaKeyFields'
 import { MaskFields } from '../ui/MaskFields'
 import { PanelBackgroundFields } from './PanelBackgroundFields'
 import { PanelEdgesFields } from './PanelEdgesFields'
+import { PipTemplatesFields } from './PipTemplatesFields'
 
 let drags = 0
 
@@ -110,6 +111,7 @@ export function PanelVisibility({
           <span className="muted small">%</span>
         </label>
       )}
+      {!quick && <PipTemplatesFields sceneId={sceneId} />}
       {!quick && <PanelEdgesFields sceneId={sceneId} panelId={panelId} />}
       {!quick && <PanelBackgroundFields sceneId={sceneId} panelId={panelId} />}
       {!quick && (

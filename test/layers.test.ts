@@ -5,11 +5,18 @@ import { generateArrangement } from '../src/shared/montage/generate'
 import {
   clipToPanel,
   copyToAllPanels,
+  corner,
   duplicateLayer,
   layerAlpha,
   layerFrames,
   layerSourceTime,
+  PIP_SPLIT_TEMPLATES,
+  PIP_TEMPLATES,
+  pipInsetBox,
+  pipInsetPx,
+  pipSplitLayout,
   placeLayers,
+  placementById,
   reorderLayer,
   rotatedOrigin,
   rotatedSize,
@@ -192,4 +199,25 @@ test('transparency is explained, never dropped silently', () => {
   assert.match(transparencyNote(item('b', 'video', { codec: 'hevc' })), /HEVC/)
   assert.match(transparencyNote(item('c', 'video', { codec: 'h264' })), /WebM/)
   assert.match(transparencyNote({ ...item('d', 'image'), path: 'C:/x.jpg' }), /JPEG/)
+})
+
+test('LAY-pip: legacy corner placements stay medium; S/M/L ladder and splits are deterministic', () => {
+  const a = 16 / 9
+  const t = 16 / 9
+  const legacy = placementById('br')!.box(a, t)
+  const medium = placementById('br-m')!.box(a, t)
+  assert.deepEqual(legacy, medium)
+  assert.deepEqual(legacy, corner(a, t, 1, 1, 'm'))
+  const small = pipInsetBox(a, t, 'tl', 's')
+  const large = pipInsetBox(a, t, 'tl', 'l')
+  assert.ok(small.w < medium.w && large.w > medium.w, 'S < M < L width')
+  assert.ok(small.x >= 0 && small.y >= 0 && small.x + small.w <= 1 + 1e-9)
+  assert.equal(PIP_TEMPLATES.filter((x) => x.kind === 'inset').length, 12)
+  assert.equal(PIP_SPLIT_TEMPLATES.length, 2)
+  assert.deepEqual(pipSplitLayout('side-by-side'), { kind: 'grid', cols: 2, rows: 1 })
+  assert.deepEqual(pipSplitLayout('top-bottom'), { kind: 'grid', cols: 1, rows: 2 })
+  assert.equal(pipSplitLayout('nope'), null)
+  const px = pipInsetPx(1920, 1080, 'br', 'm')
+  assert.ok(px.w >= 2 && px.h >= 2)
+  assert.ok(px.x + px.w <= 1920 && px.y + px.h <= 1080)
 })

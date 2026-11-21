@@ -426,18 +426,28 @@ function LayerInspector({ project: p, layer: l, presets, onPresets }: { project:
         <select
           value=""
           disabled={locked}
-          title={tip('Move and size the layer to a ready-made spot, such as a corner or the centre')}
+          data-testid="layer-placement"
+          title={tip('Move and size the layer to a ready-made spot, such as a corner (S/M/L) or the centre')}
           onChange={(e) => {
             const pl = PLACEMENTS.find((x) => x.id === e.target.value)
             if (pl) set(pl.box(sourceAspect ?? l.w * targetAspect / Math.max(1e-6, l.h), targetAspect), `Layer: ${pl.label.toLowerCase()}`)
           }}
         >
           <option value="">Choose a placement…</option>
-          {PLACEMENTS.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.label}
-            </option>
-          ))}
+          <optgroup label="Basic">
+            {PLACEMENTS.filter((x) => !/^(tl|tr|bl|br)-[sml]$/.test(x.id)).map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.label}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Picture-in-picture (S/M/L)">
+            {PLACEMENTS.filter((x) => /^(tl|tr|bl|br)-[sml]$/.test(x.id)).map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.label}
+              </option>
+            ))}
+          </optgroup>
         </select>
       </label>
       <div className="grid2">
