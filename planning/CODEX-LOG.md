@@ -64,3 +64,4 @@
 2026-11-20 | FIX-LAY-pip-review-b | Agent: claude-opus | see git log | waiting | third waiting: PipTemplatesFields.tsx still absent on develop (lane-b 2754284eb not integrated); no code changed; dirty entry tree not committed
 2026-11-20 | FIX-LAY-pip-review-b | Agent: claude-opus | see git log | waiting | fourth waiting: PipTemplatesFields.tsx still absent on develop (HEAD 6162ffb0d; lane-b 2754284eb not integrated); runner should hold this task; no code changed
 2026-11-20 | FIX-LAY-pip-review-b | Agent: claude-opus | see git log | waiting | fifth waiting: PipTemplatesFields.tsx still absent on develop (HEAD b91666c93; lane-b 2754284eb not integrated); manager please queue-hold; no code changed
+2026-11-20 | FIX-LAY-pip-review-b | Agent: claude-opus | see git log | waiting | sixth waiting: PipTemplatesFields.tsx/addPipPanel still absent on develop (HEAD db93dc6c7; lane-b 2754284eb not integrated); manager please queue-hold; no code changed
